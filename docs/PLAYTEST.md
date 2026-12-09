@@ -249,22 +249,22 @@ Settings: local or `--host` + joiner, `testbed`, bots on, unless stated.
   - CORE only: the beard while looking down. Down to about 60 degrees it hangs free ahead of the chest; straight down it is hidden between chin and chest (ISSUE 26-11-18-05 (c)). Wrong is strands through the chest or the chin, or strands jumping while the view moves.
 - P-MOV-35 Route replay video: judge a found route as a video.
   1. `bazel run //tools/route_search:route_search -- --map katabatic_ta --out generated/routes/katabatic_ta.json`
-  2. `bazel run //tools/route_replay:route_replay -- --route generated/routes/katabatic_ta.json --out generated/routes/katabatic_ta.ubreplay`; its `return_ms` equals step 1's.
-  3. `./play --replay generated/routes/katabatic_ta.ubreplay`: watch at 100 %, then at 25 % around the grab and the capture.
-  4. `./play --replay generated/routes/katabatic_ta.ubreplay --capture generated/routes/kata_frames --capture-view third`, then `python3 tools/capture/mux.py generated/routes/kata_frames generated/routes/katabatic_ta.mp4`; play the mp4.
+  2. `bazel run //tools/route_replay:route_replay -- --route generated/routes/katabatic_ta.json --out generated/routes/katabatic_ta.replay.ubd`; its `return_ms` equals step 1's.
+  3. `./play --replay generated/routes/katabatic_ta.replay.ubd`: watch at 100 %, then at 25 % around the grab and the capture.
+  4. `./play --replay generated/routes/katabatic_ta.replay.ubd --capture generated/routes/kata_frames --capture-view third`, then `python3 tools/capture/mux.py generated/routes/kata_frames generated/routes/katabatic_ta.mp4`; play the mp4.
   Results:
   - Correct: opens on katabatic_ta with the runner followed from the start, already steering while it falls from the spawn height, then ski and jet along the route, enemy flag taken, carried home, capped; length about grab + return + 2 s; jet flame and ski pose show.
   - Wrong: does not open, wrong map, or a free camera with no runner followed; teleports or stutter (a recording gap); flag not taken or not carried although step 1 reports a capture; no jet or ski presentation (missing fold).
   - Also note: whether the route looks humanly flyable (turns, landings) and whether the armor loss is visible.
 - P-MOV-36 Route video with leg modes and the flick disc jump: judge how a route uses height and the flick.
   1. `bazel run //tools/route_search:route_search -- --map dangerous_crossing_t2 --out generated/routes/dc.json` and `bazel run //tools/route_search:route_search -- --map katabatic_ta --out generated/routes/kata.json`. The stderr line names the winning seed family (plain or modes). dangerous_crossing_t2's winner uses the modes family. Note each leg's `"mode"` and `"jump"` in the JSON.
-  2. For each file: `bazel run //tools/route_replay:route_replay -- --route generated/routes/<f>.json --out generated/routes/<f>.ubreplay`, then `./play --replay generated/routes/<f>.ubreplay` (100 %, then 25 % around high legs and flicks).
+  2. For each file: `bazel run //tools/route_replay:route_replay -- --route generated/routes/<f>.json --out generated/routes/<f>.replay.ubd`, then `./play --replay generated/routes/<f>.replay.ubd` (100 %, then 25 % around high legs and flicks).
   Results:
   - Correct: high legs climb, then come down near the next waypoint and keep skiing. Low legs stay near the ground with short forward jet bursts. A flick, where the route has one, reads as a quick look back with a strong forward push.
   - Wrong: the runner hovers or stalls mid-air at a high leg's end, or lands far past the waypoint and turns back. A flick that fires without a push.
   - Over-corrected: high legs that never use their height (coasting before the climb).
 - P-MOV-37 Route start from the spawn: judge the first second of every route.
-  1. Recorded replays from a fresh default search (team 1, light), one per map: `generated/route-baseline-air/<map>.ubreplay` for katabatic_ta, raindance_t1, dangerous_crossing_t2 and arx_novena_ta. To make your own: `bazel run //tools/route_search:route_search -- --map <map> --out generated/routes/<map>.json`, then `bazel run //tools/route_replay:route_replay -- --route generated/routes/<map>.json --out generated/routes/<map>.ubreplay`.
+  1. Recorded replays from a fresh default search (team 1, light), one per map: `generated/route-baseline-air/<map>.replay.ubd` for katabatic_ta, raindance_t1, dangerous_crossing_t2 and arx_novena_ta. To make your own: `bazel run //tools/route_search:route_search -- --map <map> --out generated/routes/<map>.json`, then `bazel run //tools/route_replay:route_replay -- --route generated/routes/<map>.json --out generated/routes/<map>.replay.ubd`.
   2. `./play --replay <file>`, at 25 % for the first 3 s. Note whether leg 0 of the route JSON (`policies[0]`) has `"jump": "disc_45_behind"` (a jump start; raindance_t1's recorded route has one, the other three jet from the spawn).
   Results:
   - Correct: the runner moves from the first frame after the spawn: either jetting along the first leg while it falls, or, with a jump start, dropping without jet, landing, and flicking at once.
@@ -278,15 +278,15 @@ Settings: local or `--host` + joiner, `testbed`, bots on, unless stated.
   - Wrong: a gate points into a wall, or a launch runs uphill.
   - Over-corrected: a gate is missing where you know a runner enters straight.
 - P-MOV-39 Route search breadth: judge the default search's winners.
-  1. The orchestrator's default search (all seed families) on the four maps is in `routes/<map>.json` and `generated/route-baseline-site/` (stdout, stderr progress, `.ubreplay`).
-  2. Open `./play --configure`, record > routes, and roll each route out; watch the `.ubreplay` files with `./play --replay`.
+  1. The orchestrator's default search (all seed families) on the four maps is in `routes/<map>.json` and `generated/route-baseline-site/` (stdout, stderr progress, `.replay.ubd`).
+  2. Open `./play --configure`, record > routes, and roll each route out; watch the `.replay.ubd` files with `./play --replay`.
   Results:
   - Correct: the dangerous_crossing_t2 route enters the base through a tunnel mouth. At least one map's winner starts with a launch (a downhill run or a disc jump onto a slope) and builds speed before heading for the flag.
   - Wrong: a route leaves the play area, a launch start runs uphill, or the stderr progress stops for minutes without a start line.
   - Over-corrected: every winner takes a long launch detour although a direct line is faster on that map.
 - P-MOV-40 Route search depth: judge the deepened winners.
-  1. The orchestrator's default search (depth stage on, `--depth-bases 4`) on the four maps is in `routes/<map>.json` and `generated/route-baseline-depth/` (stdout, stderr progress, `.ubreplay`; the site-baseline JSONs it replaced are in `site-before/`).
-  2. Open `./play --configure`, record > routes, and roll each route out; watch the `.ubreplay` files with `./play --replay`.
+  1. The orchestrator's default search (depth stage on, `--depth-bases 4`) on the four maps is in `routes/<map>.json` and `generated/route-baseline-depth/` (stdout, stderr progress, `.replay.ubd`; the site-baseline JSONs it replaced are in `site-before/`).
+  2. Open `./play --configure`, record > routes, and roll each route out; watch the `.replay.ubd` files with `./play --replay`.
   Results:
   - Correct: no map's return time is worse than its site baseline (katabatic_ta 24.21 s, raindance_t1 19.48 s, dangerous_crossing_t2 25.31 s, arx_novena_ta 24.76 s). Where depth won (`depth base` >= 1 in the summary) the route takes a line the straight legs did not: on katabatic_ta the carrier leaves the enemy stand through its front gate, down the slope; on raindance_t1 the runner enters the stand from the 270° side.
   - Wrong: a time worse than the baseline; a return waypoint that sends the carrier away from home without a visible gain in speed; stderr silent for more than a minute during the depth stage.
@@ -1105,11 +1105,11 @@ Settings: local `./play`, default `hud` config (delete the personal hud file so 
 - P-REN-142 Tube stripes without outline slivers (stills `generated/sv/backside-slivers/after6/`, before in `before2/`; script `after6.sh`). `./play`, team CORE, each suit (light, medium, heavy), `suit_model = mesh`, flat map, third person at 1280x720 and 1920x1080. Orbit the suit at rest and while jetting up and back, at 2 m, at the default 5 m and at 8 m; then first person with a tube-arm weapon in view; then once with an effect colour override from the colour menu. Correct: stripes run along the middle of each tube; turning toward the outline, a stripe fades smoothly into the body colour, highlight included, before reaching it, and from some sides a tube shows no stripe; at 8 m the stripes dim into the body; no steps or blocks where a tube bends, no flicker in motion; under the override the stripe fades straight from its colour into the tube's. Wrong: a thin, 1 px or dashed cyan or pale line hugging a tube's outline; a stripe fading in facet-wide blocks; a dark flat band with a hard edge where a stripe faded; a pale-grey fringe round an overridden stripe. Over-corrected: most tubes plain from most angles at 2 m; stripes dim while facing the camera at 5 m. Known: a stripe at the edge of the facing band narrows to a 1 px partly faded line 5 to 14 px inside the outline (ISSUE 26-12-05-05: say whether it reads as the old sliver); the back bars' stripe stays white under a colour override (ISSUE 26-12-05-04); the tube body's own 1 to 2 px rim highlight along the top outline is unchanged from before. Say whether the gaps (tubes with no stripe from the 3/4 and back views) read badly: that decides the fourth-stripe follow-up in ISSUE 26-12-05-05.
 - P-REN-143 Skin over the shoulder caps (stills `generated/sv/backside-leftovers-caps/arm/`, before in `arm/before/`, arms at rest in `arm/extra/`; script `arm/shots.sh`). `./play`, `suit_model = mesh`, flat map, third person at 1280x720 and 1920x1080. Each faction (CORE, DEEP, MERC) and each suit: (1) sword drawn (the pistol raises both arms, so the arms hang only with the sword): look down over each shoulder from about 1 m above and outside it; (2) from above-behind at 1.5 m; (3) draw the pistol, fire, switch weapons, so the arms rise and swing. Correct: the shoulder cap carries the same pattern as the yoke beside it (pebbles on CORE, hex cells with glowing seams on MERC, plate mail on DEEP medium and heavy); with the arms hanging, the cap's cells continue the yoke top's; DEEP light unchanged (plain). Wrong: a plain dome on the arm's top beside a patterned yoke; cells pinched to a point or stretched into streaks on the cap; a bright line where the cap's sides meet its top. Acceptable: the cap's cells slide against the yoke's while the arm moves (the skin rides the arm); a soft half-faded band between the cap's sides and its top, as on the torso (on CORE light and medium a smooth crescent on the cap's outboard side, and smaller ring cells next to the flat patch). Known: on MERC light a ragged glowing seam fragment on the cap's rear upper face (ISSUE 26-12-01-02). Not photographed: the arms in motion.
 - P-REN-146 Rail beam in 3D without the cache (`./play --host`, 3D, 1280x720, `/force map ubdev_rolling_hills`, `/force mode tdm`; a second client `./play --connect 127.0.0.1` on team 2 with the railgun as arm weapon; then a replay of that session).
-- P-REN-145 Flag patch in team hue. `./play --replay generated/advent/02/katabatic_ta.ubreplay`, third person on the carrier after the grab.
+- P-REN-145 Flag patch in team hue. `./play --replay generated/advent/02/katabatic_ta.replay.ubd`, third person on the carrier after the grab.
   - Correct: a patch in the team's yellow with the pole visible through its middle, the same hue close up and far away, and no halo.
   - Wrong: white or lemon.
   - Over-corrected: a dull, dark square at distance.
-- P-REN-144 Smooth rounds in slowed captures (stills and frames `generated/sv/smooth-slow/`, scripts `shots.sh`, `r2.sh`, `r3.sh`). (1) Capture `replays/20261202-203218-ubd_rabbit_hole-client-low.ubreplay` from 520000 to 520500 ms with `--capture-speed 25`, mux and play at 60 fps. Correct: the disc glides toward the target in every frame. Wrong: it stutters in groups or blinks. (2) `./play`, first person, each suit, throw a grenade level and 45 degrees down. Correct: a thin streak leaves the hand and stays one unbroken line, no wider than a pencil stroke at 1280x720 and 1920x1080; the hand stays visible. Wrong: a string of separate dots; a wide translucent band over the upper right. Over-corrected: no trail visible near the hand. Say whether the faint brighter beads along the line read as texture or as noise. (3) Grapple at the ground nearby in a 25 % capture or replay at 25 %. Correct: the cord shortens every frame as it reels in. Known: the grenade head fills the corner for one tick at release (ISSUE 26-12-06-13); a flying hook steps per tick (ISSUE 26-12-06-12); the first-person view in a slowed capture turns once per tick (ISSUE 26-12-06-11).
+- P-REN-144 Smooth rounds in slowed captures (stills and frames `generated/sv/smooth-slow/`, scripts `shots.sh`, `r2.sh`, `r3.sh`). (1) Capture `replays/20261202-203218-ubd_rabbit_hole-client-low.replay.ubd` from 520000 to 520500 ms with `--capture-speed 25`, mux and play at 60 fps. Correct: the disc glides toward the target in every frame. Wrong: it stutters in groups or blinks. (2) `./play`, first person, each suit, throw a grenade level and 45 degrees down. Correct: a thin streak leaves the hand and stays one unbroken line, no wider than a pencil stroke at 1280x720 and 1920x1080; the hand stays visible. Wrong: a string of separate dots; a wide translucent band over the upper right. Over-corrected: no trail visible near the hand. Say whether the faint brighter beads along the line read as texture or as noise. (3) Grapple at the ground nearby in a 25 % capture or replay at 25 %. Correct: the cord shortens every frame as it reels in. Known: the grenade head fills the corner for one tick at release (ISSUE 26-12-06-13); a flying hook steps per tick (ISSUE 26-12-06-12); the first-person view in a slowed capture turns once per tick (ISSUE 26-12-06-11).
 - P-HUD-01 Minimap (`ubdev_rolling_hills`, HUD tab line 15; sizes and ranges are in `tools/scene_viewer/scenes/hud_a_minimap.sh`):
   - `range=200`: scrolls to map edge, outside is background, no jump.
   - F8 alive: minimap stays, white ring vanishes; following a bot gives it the ring and centres on it when `range>0` (Wrong: minimap gone without a body).
@@ -1505,7 +1505,7 @@ Settings: two real machines on a LAN where possible, else `--host` + `--connect 
 - P-NET-39 Map switch countdown (unphotographed: chat). Listen host plus one joiner. (a) `/force map <other map>` on the host. Correct: both see "switching map to <map> (<mode>) in 3 s", then "switching map in 2 s", "switching map in 1 s" in chat, play goes on for 3 s, then both land on the new map's spawn screen. Wrong: an instant switch, a missing line, the countdown continuing after the switch. (b) The joiner calls `/vote <map> ctf`, the host votes yes: "vote passed" then the same countdown naming ctf. (c) During a countdown `/force map <third map>`: the countdown starts again for the third map and only that one loads.
 - P-NET-40 Capture memory stays flat: a long capture neither grows GTT nor crashes.
   1. From the repo root, start a logger: `( while sleep 2; do p=$(pgrep -nx play) || continue; echo "$(date +%T) rss_kb=$(awk '/VmRSS/{print $2}' /proc/$p/status) gtt1=$(cat /sys/class/drm/card1/device/mem_info_gtt_used)"; done ) | tee generated/routes/capmem_fixed.txt &`
-  2. `./play --replay generated/routes/kata_high.ubreplay --capture generated/routes/kata_fixed --capture-view third`, the whole replay (more than 1954 frames), then `kill %1`.
+  2. `./play --replay generated/routes/kata_high.replay.ubd --capture generated/routes/kata_fixed --capture-view third`, the whole replay (more than 1954 frames), then `kill %1`.
   3. `python3 tools/capture/mux.py generated/routes/kata_fixed generated/routes/kata_fixed.mp4`.
   Correct: GTT stays within about 100 MB of its value after the first frames, the capture prints its summary line, `audio.wav` exists, the mp4 plays, frames look as before. Wrong: GTT climbs by about 8 MB per frame, a radv out-of-memory error, or black, torn or stale frames (a buffer reused before its download finished).
 - P-NET-41 Commands skip the chat cooldown, the cooldown survives a reconnect:
@@ -1521,12 +1521,12 @@ Settings: two real machines on a LAN where possible, else `--host` + `--connect 
 
 ## MOD Server, modes, tutorial
 - P-NET-42 Replay rounds leave the muzzle (3D, 1280x720).
-  1. `./play --replay replays/20261202-211148-ubd_drop-client-low.ubreplay`; follow a remote player firing chaingun or disc launcher, first and third person (Keypad . / Keypad 3), at 25 % (Keypad -).
+  1. `./play --replay replays/20261202-211148-ubd_drop-client-low.replay.ubd`; follow a remote player firing chaingun or disc launcher, first and third person (Keypad . / Keypad 3), at 25 % (Keypad -).
      - Correct: each round starts at that player's drawn gun and flies out; close-range chaingun hits now show briefly.
      - Wrong: rounds pop in 15-120 m ahead of the gun.
      - Over-corrected: rounds visible before the shot, standing at the gun, or lingering at an impact.
-  2. The same with the file's own player in `replays/20261201-150522-katabatic_t2-server-low.ubreplay`.
-  3. `bazel run //src/unbound/replay:replay_enrich -- $PWD/replays/20261202-211148-ubd_drop-client-low.ubreplay $PWD/generated/enriched.ubreplay` prints the stats line; `./play --replay generated/enriched.ubreplay` looks the same as step 1.
+  2. The same with the file's own player in `replays/20261201-150522-katabatic_t2-server-low.replay.ubd`.
+  3. `bazel run //src/unbound/replay:replay_enrich -- $PWD/replays/20261202-211148-ubd_drop-client-low.replay.ubd $PWD/generated/enriched.replay.ubd` prints the stats line; `./play --replay generated/enriched.replay.ubd` looks the same as step 1.
 - P-MOD-01 Duel (`game_mode = duel`, `bots = 0`, two machines): both walk team, loadout, spawn; both get a body, and after warmup the round goes live with fresh bodies in their spawn orbs.
   - Third player queued, round ends: promoted challenger gets a body at the spot it last picked (not map origin, not an unchosen suit); a standing player is not moved or re-suited then.
   - Host alive: M, pick a new point, release; die and get promoted: spawn at the NEW point (host and joiner).
@@ -1687,7 +1687,7 @@ Settings: two real machines on a LAN where possible, else `--host` + `--connect 
   - Wrong: no Score column; rows ordered by kills; Score showing hundreds per kill in ffa.
   - Over-corrected: `/force mode tdm` or `/force mode ctf` (on `skatepark`): rows inside a team no longer ordered by kills (tdm) or captures (ctf).
   - Also judge at 1280x720 in ctf: whether the eleven columns still fit their headers (ISSUE 26-10-29-21 (f)); and a duel set's cards show "Score: N" as their last line.
-  - Any `.ubreplay` recorded before this change: opening it reports a version error instead of playing.
+  - Any `.replay.ubd` recorded before this change: opening it reports a version error instead of playing.
 
 ## REP Replay, spectating, kill-cam
 Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `spectator_rewind_buffer = true`, testbed, 720p and 1080p; joiner via `--connect`; record settings in the server/player config.
@@ -1785,14 +1785,14 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Popups: first shock grenade -> SHOCK; first impulse grenade -> IMPULSE; protector (heavy) -> PROTECTOR and the heavy bot sets its own; marker -> MARKER; railgun, hook or an arm gun -> ARM WEAPONS; each once, each readable at both resolutions, none flashing away (take two quickly: the second follows the first).
   - Take the hook, go into the tunnel: the arm returns to grenades with the tutor line; respawn (K): still grenades.
   - Easter egg: from the top floor west of the pipe's end, jet up the north wall into the niche with the ball launcher; take it (Wrong: unreachable for heavy; Over: visible from the hall entrance as an obvious target).
-- P-REP-01 Recording: `--host` with `bots = 4`: red "REC low" under the time-label position within a second; after 60 s `replays/<date>-<map>-server-low.ubreplay` exists and grows.
+- P-REP-01 Recording: `--host` with `bots = 4`: red "REC low" under the time-label position within a second; after 60 s `replays/<date>-<map>-server-low.replay.ubd` exists and grows.
   - F9: "SAVED <name>" amber ~3 s, file stops growing; F9 again: "REC low", new file with a later timestamp.
   - Chat: `/record` -> "recording (low)"; `/record stop` -> "stopping the recording" then "saved <name>"; `/record start high` -> "starting a high recording", "recording to <name>", "REC high"; `/record start` -> "already recording (high)"; `/record fast` -> usage line.
   - Local play `/record start`: exactly "local play does not record".
   - Label readable at both sizes, alone and with the TIME label, overlapping neither score nor announce line.
 - P-REP-02 Files: `bazel run //src/unbound/replay:replay_info -- $PWD/replays/<file>` on a low and a high file (~60 s, 4 bots + you): report `bytes_per_min` (estimate ~2 and 5-6 MB/min at 8 players). Wrong: error, `truncated: yes` on a cleanly stopped file, `orphan_deltas` > 0.
   - Joiner with `client_record_replays = true`, play 60 s, quit: `-client-low` file; `replay_info` shows `world_key`/`world_delta`, `viewer`, `message 16` after a hit.
-  - `replay_ring = true`, host 90+ s, F10: "SAVED ...-server-high-ring.ubreplay", duration 60-65 s; `replay_ring = false`: "replay ring is off", nothing written.
+  - `replay_ring = true`, host 90+ s, F10: "SAVED ...-server-high-ring.replay.ubd", duration 60-65 s; `replay_ring = false`: "replay ring is off", nothing written.
   - `--serve`, join, play 30 s, Ctrl-C: `replay_info` reads the file, duration within 1 s.
   - `/force map <other>` while recording starts a new file with the new map's stem; `/force restart` keeps the same file.
 - P-REP-03 Playback: record 2 min (low), `./play --replay replays/<file>` (opens in 3D even with `render_mode = 2d`): own first-person view with the recorded look, bots smooth, label "REPLAY 0:00 / 2:0x  100 %" readable.
@@ -1800,10 +1800,10 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Right x3, Shift+Left, Home, End: jumps as labelled, event log and chat show the last 30 s, after Home the scoreboard shows only the file's start.
   - At 5 % a high file shows every tick (compare a ski bounce with the low file).
   - Client file: first person shows your predicted view with own shots and reconstructed remote rounds.
-  - `--replay missing.ubreplay` or a file whose map is missing: clear message, exit code 1; config menu's "Open loadout screen" does nothing in a replay.
+  - `--replay missing.replay.ubd` or a file whose map is missing: clear message, exit code 1; config menu's "Open loadout screen" does nothing in a replay.
 - P-REP-04 Replay controls and browser: timeline at the bottom with times, buttons above; click the middle: half time; drag the handle: scrubs; play/pause, +-5 s, +-30 s, speed -/label/+; dragging the bar under the speed dial (replay or live rewind) follows in 5 % steps (0 skipped), live speeds of 100 % or more ignored.
   - `./play --configure` replays tab (two recorded matches): both listed newest first with map, duration, size; click a row: minimap shows the start; slider moves players, shots and flags appear; play runs at normal speed, restarts at the end; Watch opens that replay and the panel keeps working.
-  - A random file renamed `x.ubreplay`: red broken row, rest works; missing map previews "map '<stem>' not found".
+  - A random file renamed `x.replay.ubd`: red broken row, rest works; missing map previews "map '<stem>' not found".
 - P-REP-05 Spectator cameras (bot match, F8; also in a replay, which starts in the recorded player's eyes): cursor visible, RMB held looks around, release returns the cursor.
   - F6 free fly: WASD 15 m/s, Shift 60 m/s, smooth start/stop within half a second, wheel changes base speed.
   - Keypad 1/2/4/5 step through each team's players instantly; Shift+Keypad 1 glides, never whips faster than you can follow, onto a jetting player hands over without a cut.
@@ -1869,7 +1869,7 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Correct: a cut at the first boundary, a soft crossfade at the second, a centred title that fades in and out, a lower-third, and music ducked under game sound.
   - Wrong: a black flash at a cut, a title flicker, or audio out of sync after the crossfade.
 - P-REP-22 Offline replay capture (unphotographed: the scene viewer cannot show a capture). Outside the sandbox (GPU): run `bazel build //src/unbound/app:main //tools/scene_replay:scene_replay`, then `tools/scene_replay/scenes/demo_b_clutch_capture.sh`.
-  1. **Video preset:** run `./play --replay generated/scene_replay/demo_b_clutch_capture.ubreplay --capture generated/capture/demo_b_video`, then `python3 tools/capture/mux.py generated/capture/demo_b_video generated/capture/demo_b_video.mp4`.
+  1. **Video preset:** run `./play --replay generated/scene_replay/demo_b_clutch_capture.replay.ubd --capture generated/capture/demo_b_video`, then `python3 tools/capture/mux.py generated/capture/demo_b_video generated/capture/demo_b_video.mp4`.
      - Correct:
        - no window appears;
        - the terminal ends with `capture: 241 frames at 60 fps (4016 ms of video) and audio.wav in generated/capture/demo_b_video`; the frame count follows the replay's length, and 241 frames is a 4000 ms recording;
@@ -1883,7 +1883,7 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
        - a visible window;
        - motion that steps every few frames;
        - sound drifting from the picture by the end.
-  2. **POV preset at 25 %:** run `./play --replay generated/scene_replay/demo_b_clutch_capture.ubreplay --capture generated/capture/demo_b_pov --capture-hud pov --capture-from 0 --capture-to 2000 --capture-speed 25`, then mux it.
+  2. **POV preset at 25 %:** run `./play --replay generated/scene_replay/demo_b_clutch_capture.replay.ubd --capture generated/capture/demo_b_pov --capture-hud pov --capture-from 0 --capture-to 2000 --capture-speed 25`, then mux it.
      - Correct:
        - 481 frames (8.0 s);
        - status bars, weapons, speed bars, compass, crosshair, minimap, score and kill feed of Alpha;
@@ -1904,7 +1904,7 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   ```
   1. Run:
      ```sh
-     ./play --replay generated/scene_replay/demo_b_clutch_capture.ubreplay --capture generated/capture/demo_b_track --capture-track tools/capture/examples/demo_b.track
+     ./play --replay generated/scene_replay/demo_b_clutch_capture.replay.ubd --capture generated/capture/demo_b_track --capture-track tools/capture/examples/demo_b.track.ubd
      python3 tools/capture/mux.py generated/capture/demo_b_track generated/capture/demo_b_track.mp4
      ```
      - Correct:
@@ -1921,13 +1921,13 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
        - a FOV that glides into the wide shot instead of cutting;
        - a pop at 1.0 s instead of a smooth swing;
        - a camera inside terrain in the wide shot (fix the example's eye and note it in the result).
-  2. Add `--capture-track generated/capture/nope.track` to step 1's command, with a new directory.
-     - Correct: it exits at once with `--capture-track: cannot read generated/capture/nope.track`, and no window or directory is created.
+  2. Add `--capture-track generated/capture/nope.track.ubd` to step 1's command, with a new directory.
+     - Correct: it exits at once with `--capture-track: cannot read generated/capture/nope.track.ubd`, and no window or directory is created.
 - P-REP-24 Slow-motion capture (unphotographed: the scene viewer cannot show a capture). Run it outside the sandbox (GPU):
   ```sh
   bazel build //src/unbound/app:main //tools/scene_replay:scene_replay
   tools/scene_replay/scenes/demo_b_clutch_capture.sh
-  ./play --replay generated/scene_replay/demo_b_clutch_capture.ubreplay --capture generated/capture/demo_b_slowmo --capture-track tools/capture/examples/demo_b_slowmo.track
+  ./play --replay generated/scene_replay/demo_b_clutch_capture.replay.ubd --capture generated/capture/demo_b_slowmo --capture-track tools/capture/examples/demo_b_slowmo.track.ubd
   python3 tools/capture/mux.py generated/capture/demo_b_slowmo generated/capture/demo_b_slowmo.mp4
   ```
   - Correct:
@@ -1946,7 +1946,7 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   ```sh
   bazel build //src/unbound/app:main //tools/scene_replay:scene_replay
   tools/scene_replay/scenes/demo_b_clutch_capture.sh
-  ./play --replay generated/scene_replay/demo_b_clutch_capture.ubreplay --camera-track tools/capture/examples/demo_b_slowmo.track
+  ./play --replay generated/scene_replay/demo_b_clutch_capture.replay.ubd --camera-track tools/capture/examples/demo_b_slowmo.track.ubd
   ```
   1. Watch from the start.
      - Correct:
@@ -1962,7 +1962,7 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
      - Wrong: the track snapping back on the next frame.
   3. Restart and press keypad `+` during the slow stretch.
      - Correct: the speed goes up by 5 % and stays under your control, and the camera returns to the spectator's.
-  4. Run `./play --camera-track tools/capture/examples/demo_b.track`.
+  4. Run `./play --camera-track tools/capture/examples/demo_b.track.ubd`.
      - Correct: it exits at once with `--camera-track needs --replay FILE`.
 - P-REP-26 Title cards. Run `python3 tools/logo/make_title.py "grab a flag" generated/titles/grab.png`, the same for "... and shenanigans" and "protect yourself", once with `--size 1280x720`, and once `"enjoy a fjord" generated/titles/j.png` for the `j`. The art critic's renders are in `generated/titles/` and `generated/sv/unbound-alphabet/` (glyph sheets `sheet1_1080.png`, `sheet2_1080.png`).
   - Correct: each letter reads at a glance as the logo's lettering (hollow green-glow stroke on black, round bowls); "in unbound" sits under the title's right end, smaller, not touching a descender (g, y, p); the title is centred; the dots of "..." are evenly spaced; the 720p card is the 1080p one scaled; "enjoy" and "fjord" read as one word.
@@ -1981,7 +1981,7 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
 - P-REP-28 Bullet cam and agent POV (frames already shot at `generated/capture/track-chase-pov-r2/`, 60 fps). Run outside the sandbox:
   1. `bazel build //tools/scene_replay:scene_replay //src/unbound/app:main`
   2. `tools/scene_replay/scenes/demo_a_disc.sh`
-  3. `./play --replay generated/scene_replay/demo_a_disc.ubreplay --capture generated/capture/chase --capture-track tools/capture/examples/demo_a_chase.track`, then `python3 tools/capture/mux.py generated/capture/chase generated/capture/chase.mp4`.
+  3. `./play --replay generated/scene_replay/demo_a_disc.replay.ubd --capture generated/capture/chase --capture-track tools/capture/examples/demo_a_chase.track.ubd`, then `python3 tools/capture/mux.py generated/capture/chase generated/capture/chase.mp4`.
   - Correct: Alpha's own first-person view with Bravo about 50 m ahead; slow motion from 0.9 s; from 1.01 s the camera rides 0.8 m behind and above Alpha's disc toward Bravo without jumping; at 1.33 s (the explosion beside Bravo) a cut to a still wide shot from high on the low ground; normal speed again at 1.8 s.
   - Wrong: a third-person or Bravo view at the start, a chase stretch that looks like the opening, a few frames of Alpha's view between the chase and the wide shot, or terrain upside down in the wide shot.
   - Judge too: in the last one or two chase frames the disc slows on impact and the camera turns with its last move (frame 156 of the shot set); acceptable or worth smoothing.
@@ -1989,24 +1989,24 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   1. `./play --host` on `t2_katabatic` in tdm with two clients, or a host plus one joiner.
   2. Player A (team 1) stands out of sight of player B (team 2), behind a ridge more than 100 m away.
   3. A third player C (team 1, medium) lasers B with the wrist laser (V) for a second.
-  4. Open the host's replay with `./play --replay replays/<file>.ubreplay` and follow A in first person (F7 to A, first-person view).
+  4. Open the host's replay with `./play --replay replays/<file>.replay.ubd` and follow A in first person (F7 to A, first-person view).
   - Correct: before C's laser, B is not drawn, or drawn with no information as the knowledge rules allow; during and after the laser, B is drawn with its marker and information, as A saw it live. Third person or free fly draws B in full at all times.
   - Wrong: B drawn in full in A's first person before the mark (the old rule), or B never shown after the mark.
   - Over-corrected: teammates of A or A's own body hidden.
   - Also in the live match of step 3: A (and C) still see B's tracked tube while the mark lasts, and a kill-cam of a death to B draws B in full (live play keeps its rule).
-- P-REP-30 Route runner in a scene replay. Run `bazel build //tools/scene_replay:scene_replay //src/unbound/app:main`, then `tools/scene_replay/scenes/demo_c_route_runner.sh`, then `./play --replay generated/scene_replay/demo_c_route_runner.ubreplay`.
+- P-REP-30 Route runner in a scene replay. Run `bazel build //tools/scene_replay:scene_replay //src/unbound/app:main`, then `tools/scene_replay/scenes/demo_c_route_runner.sh`, then `./play --replay generated/scene_replay/demo_c_route_runner.replay.ubd`.
   - Correct: the light spawns in the air over its base, flies the route, grabs the enemy flag (about 71 s) and caps at home (about 95 s), as `route_replay`'s file of the same route shows.
   - Wrong: the runner stands still, spirals at a waypoint, or starts on the ground.
   - Over-corrected: none.
 - P-REP-31 Spectator fly-to speed after a death.
   1. In `configs/tumi.game.cfg` set `spectator_flyto_max_speed_mps = 139` and `spectator_flyto_accel_mps2 = 60` (or delete both lines; the saved old values 60 and 30 override the new defaults).
-  2. Run `./play --replay replays/20261202-203218-ubd_rabbit_hole-client-low.ubreplay`.
+  2. Run `./play --replay replays/20261202-203218-ubd_rabbit_hole-client-low.replay.ubd`.
   3. Follow a player in first person (F7) until it dies. Watch at 100 %, then once at 400 %.
   - Correct: after the death the camera glides to the top view and, on respawn, to the player within a few seconds at 100 %; it speeds up and brakes smoothly with no jump or overshoot and turns no faster than before.
   - Wrong: the glide still crawls (about 60 m/s), or it jumps or overshoots the target.
   - Over-corrected: the camera snaps, or arrives so fast that the start is a visible jerk.
 - P-REP-32 Weapons in a replay's first-person view. Not photographed: a weapon swap, a grapple, a steep downward look at `high`, the kill-cam and a live spectator's follow.
-  1. With `self_view = med` in `configs/tumi.graphics.cfg`, run `./play --replay replays/20261202-203218-ubd_rabbit_hole-client-low.ubreplay`.
+  1. With `self_view = med` in `configs/tumi.graphics.cfg`, run `./play --replay replays/20261202-203218-ubd_rabbit_hole-client-low.replay.ubd`.
   2. F7 to a player, first-person view; watch a weapon swap, a disc shot and a grapple, and look for a moment where the player looks steeply down.
   3. Repeat with `self_view = none`, `low` and `high`.
   4. Die in a live match and watch the kill-cam; spectate a live match and follow a player in first person.
@@ -2014,8 +2014,8 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Wrong: no weapon in first-person follow; the weapon drawn at a wrong place, lagging the view, or pointing elsewhere than the crosshair.
   - Over-corrected: the full third-person body or the capsule shell draws around the camera; the ego's own first-person view changed (compare live play at each level).
 - P-REP-33 Highlight markers on the replay timeline. Not photographed (captures carry no markers and the scene viewer's timeline takes none).
-  1. `./play --replay replays/20261202-211148-ubd_drop-client-low.ubreplay` at 1280×720, then at 1920×1080.
-  2. Hover each tick; seek a few seconds before one; also open `replays/20261202-203218-ubd_rabbit_hole-client-low.ubreplay` (two rebuilt midair candidates).
+  1. `./play --replay replays/20261202-211148-ubd_drop-client-low.replay.ubd` at 1280×720, then at 1920×1080.
+  2. Hover each tick; seek a few seconds before one; also open `replays/20261202-203218-ubd_rabbit_hole-client-low.replay.ubd` (two rebuilt midair candidates).
   - Correct: orange ticks (5 solid midair kills on the drop file; hollow candidates on the rabbit file, visibly different from solid ones), red multi-kill ticks if any; hovering a tick shows e.g. "midair kill  <name> -> <name>  90 m  @3:28" fully inside the window; seeking a few seconds before a tick shows that play.
   - Wrong: ticks at the wrong place (a midair kill tick away from where the kill-feed line appears), a hollow tick that looks filled, the label cut off at a window edge, the label shown without hovering.
   - Over-corrected: ticks so tall or wide that the bar's played fill is hard to read.
@@ -2027,10 +2027,10 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Over-corrected: so little of the hit that it does not register.
   - Known and filed, not for this step: the "spectating | up next" strip and name plates in every gameplay frame (do you publish with them?), the white carried flag in a few fast-forward frames (54-57, 265, 380-381, 423), flat blue weapon boxes, no blast at the second midair; the raindance still reads 0:0 under the capture banner.
 - P-REP-35 Clean capture frames and the queue line. Use a fresh config dir (`--config-dir` a copy of `configs/`): a personal `player.hud.cfg` from before keeps `spectator_element_14` empty and shows no queue line (ISSUE 26-12-06-14). Not photographed: the queue line itself (the scene viewer cannot stage a spectating player).
-  1. `./play --replay replays/20261202-203218-ubd_rabbit_hole-client-low.ubreplay` (default HUD) at 1280x720 and 1920x1080. In free look, free fly and top view: the spectator layout (player list, timeline, transport) with "spectating | up next: <name>" in a small dark box at the top between the minimap and the score, touching neither. Follow a player in first and in third person: the player layout (vitals, weapons, speed bars, crosshair in first person) with the box left of the score, below fps and ping; a click on the HUD does nothing; back to free look the spectator layout returns with no stuck drag. Also as a queued spectator in a live match ("in queue: #2 | up next: ..."). Wrong: spectator rows over a followed player's HUD; the box over the minimap, score or fps. Over-corrected: no queue line at all while following. Known: long lines are clipped (ISSUE 26-12-06-18).
+  1. `./play --replay replays/20261202-203218-ubd_rabbit_hole-client-low.replay.ubd` (default HUD) at 1280x720 and 1920x1080. In free look, free fly and top view: the spectator layout (player list, timeline, transport) with "spectating | up next: <name>" in a small dark box at the top between the minimap and the score, touching neither. Follow a player in first and in third person: the player layout (vitals, weapons, speed bars, crosshair in first person) with the box left of the score, below fps and ping; a click on the HUD does nothing; back to free look the spectator layout returns with no stuck drag. Also as a queued spectator in a live match ("in queue: #2 | up next: ..."). Wrong: spectator rows over a followed player's HUD; the box over the minimap, score or fps. Over-corrected: no queue line at all while following. Known: long lines are clipped (ISSUE 26-12-06-18).
   2. Configure page, HUD tab: the `queue` element is in the spectator layout list; disabling it removes the line in the running replay within a second.
   3. `--capture $TMPDIR/cap --capture-from 500000 --capture-to 502000 --capture-hud no` on the same replay: `frame_000000.png` and a later frame show no text, tag, plate, bar or box. With `--capture-hud video`: score bar and event log already on frame 0, no queue line.
-- P-REP-36 Capture-track follow eyes near walls. Run `bazel-bin/src/unbound/app/main --config-dir generated/advent/02/config --replay generated/advent/02/dangerous_crossing_t2.ubreplay --capture generated/sv/p-rep-36 --capture-view third --capture-hud video --capture-track generated/sv/track-cameras/follow_in_base.track --capture-from 63400 --capture-to 64600` (the track holds one line, `follow  @63450 0 eye 2600,-4200,2400 at 0,2500,1200`), then mux and watch, or open the replay with `--camera-track` on that file and scrub to 63.4 s.
+- P-REP-36 Capture-track follow eyes near walls. Run `bazel-bin/src/unbound/app/main --config-dir generated/advent/02/config --replay generated/advent/02/dangerous_crossing_t2.replay.ubd --capture generated/sv/p-rep-36 --capture-view third --capture-hud video --capture-track generated/sv/track-cameras/follow_in_base.track --capture-from 63400 --capture-to 64600` (the track holds one line, `follow  @63450 0 eye 2600,-4200,2400 at 0,2500,1200`), then mux and watch, or open the replay with `--camera-track` on that file and scrub to 63.4 s.
   - Correct: from 63.5 s the bot carrying the flag stands in the base, seen from inside the room; no frame shows the grey inside of a wall or the flag pole through a solid.
   - Wrong: a frame of flat grey wall with the name tag floating over it, or the camera flicking between inside and outside a wall.
   - Over-corrected: the camera hugging the bot for the whole stretch although the room has space behind it.
@@ -2038,12 +2038,12 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
 
 ## FUNNEL Spawn screen column
 
-- P-REP-37 Spectator speed and HUD keys. `./play --replay replays/20261202-211148-ubd_drop-client-low.ubreplay`. These keys share letters with melee, reload, the voice grid and the trajectory preview on purpose; they act only while spectating.
+- P-REP-37 Spectator speed and HUD keys. `./play --replay replays/20261202-211148-ubd_drop-client-low.replay.ubd`. These keys share letters with melee, reload, the voice grid and the trajectory preview on purpose; they act only while spectating.
   1. In free fly or freelook (speed dial shown) press Q four times: 80 %. E twice: 90 %. X pauses, X resumes. Z returns to 100 % and plays. Wrong: Q or E move the camera or open the voice menu.
   2. Follow a player (Keypad 3), press R: every HUD element, the spectating line, score, name plates, health bars, flag markers and the build stamp vanish; world, trails and effects stay. R again brings everything back. Over-corrected: R also hides trails or the world.
   3. With the HUD hidden, F6 (free fly) and Keypad 0 (top view) keep it hidden. Quit and restart the replay: the HUD is shown.
   4. Join a live server as a spectator: R hides and shows the HUD; Q does nothing unless you rewind with Left.
-- P-REP-38 Free fly on the move keys. `./play --replay replays/20261202-211148-ubd_drop-client-low.ubreplay` at 1280x720.
+- P-REP-38 Free fly on the move keys. `./play --replay replays/20261202-211148-ubd_drop-client-low.replay.ubd` at 1280x720.
 - P-REP-39 Advent shenanigans sections: watch `generated/advent/02/shenanigans.mp4`, `03/`, `04/` and `05/` (rebuild with `tools/capture/advent/shenanigans.sh` from the main checkout; needs a display). Correct: 02 tumi swings imot round twice on a taut tether; 03 imot circles the small orb about four times, then is flung north at about 44 m/s; 04 imot drops onto the rubber patch and climbs to nearly 485 m, the last part at 4x speed; 05 three players spin round each other, each tethered to the next. Wrong: a player out of frame for more than a few frames, or a camera inside the hill or orb. Over-corrected: the camera so far out that the ropes cannot be seen. 04 passes when a static ground-based camera catches the jet-down trail and the bounce itself; the speck-on-sky stretches of the fall and climb are acceptable. Jet trails piling round circling players are by design. If a scene is not the one you remember, the spares are in `tools/capture/advent/SHENANIGANS.md`.
 - P-REP-40 Advent video 2, assembled: watch `generated/advent/final/02.mp4` (rebuild with `python3 tools/capture/advent/assemble.py 02` from the main checkout after `tools/capture/advent/02/feature.sh` and `gameplay.sh`; ASSEMBLY.md). Correct: the logo fade of P-REP-46; the title cards "grab a flag", "midair a friend" and "... and shenanigans", each with "in unbound" under it; the three sections, the raindance clips on green ground; "coming soon" to the end; every join dips to black. Wrong: a section cut short, a title clipped, a join that cuts or flashes, brown raindance ground. Over-corrected: dips so long the sections' first or last moments are lost. Decide while watching: "in unbound" sits right-aligned under the title line, which reads the draft's "lower right".
   1. Follow a player (Keypad 3), press W: the camera flies forward from exactly where it was. Wrong: a snap to another place first, or no movement.
@@ -2127,7 +2127,7 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Wrong: no ping on the minimap; the swing before the ping; the rail victim gone before the slow part; imot out of frame in the ground shot.
   - Over-corrected: slow motion so long that the rail clip drags past about 6 s.
   - Decide while watching: the "ROUND OVER" announce text sits mid-screen through the rail kill (`gameplay_pov.mp4`, from about raw frame 208); keep it or drop the announce element from the `ego` set.
-- P-REP-53 Rail beams in a replay (`./play --replay replays/20261202-202000-arx_novena_ta-client-low.ubreplay`, 1280x720; seek to 4:14, spectate tumi in first person, play at 25 %).
+- P-REP-53 Rail beams in a replay (`./play --replay replays/20261202-202000-arx_novena_ta-client-low.replay.ubd`, 1280x720; seek to 4:14, spectate tumi in first person, play at 25 %).
   - Correct: at 4:16.8 tumi's rail beam appears from above his right shoulder (the arm muzzle) to imot as the shot lands, holds about 1.3 s and fades. The minimap shows the same line.
   - Wrong: no beam; a beam that appears only when the kill feed line arrives, about 0.1 s later, with the camera already past its start; two beams for one shot.
   - Over-corrected: beams for shots that missed nothing visible appear twice, or a beam appears before the shooter fires.
@@ -2159,6 +2159,9 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Wrong: corners already showing at the first frame of a POV shot; no marker; the heavy looking away from the light; a spotter shot from inside the terrain.
   - Known: the medium is half cut off at the left edge in shot (1) (ISSUE 26-12-07-08); the spotter shots show the callout before the POV rewinds, so it arrives twice.
   - Decide: whether the turret POV (light 640 m away, barely a dot) reads, or the heavy should stand nearer the field in a later round; whether the "knows nothing" moment (about 0.25 s per POV) is long enough.
+- P-REP-59 Replay suffix: first rename old recordings (`for f in replays/*.ubreplay; do mv "$f" "${f%.ubreplay}.replay.ubd"; done`). `./play`, record a short match (default recording config), quit.
+  - Correct: `replays/` holds a new `<date>-<time>-<map>-client-low.replay.ubd`; `./play --replay replays/<that file>` plays it; `./play --configure`, Replays tab lists it and its route view opens; renamed old files of the current format version are listed too.
+  - Wrong: the file is missing from the list, or a name ends in `.replay.ubd.replay.ubd`, or a first save gets `-2.replay.ubd`.
 - P-FUNNEL-01 `./play --host`, fresh join. Correct: only SELECT TEAM bright; the map dim; the compact scoreboard over the lower two panels. Hover CORE, then DEEP: each lights its own zones only while hovered. Wrong: zones light without a hover, or the map stays bright. Over-corrected: the map so dark the zones are unreadable.
 - P-FUNNEL-02 Pick CORE. Correct: SELECT TEAM collapses to a title at 60 %, SELECT LOADOUT bright, SELECT SPAWN fainter at 20 %. Each loadout row shows H/M/L and `n / m` matching the team (`n / -` where the mode caps nothing). Wrong: counts of the other team.
 - P-FUNNEL-03 Pick a loadout (click and keypad). Correct: it glows, the map brightens, SELECT SPAWN shows the drag hint. Click outside the zone: the map greys briefly and the panel says why. Press-drag-release inside: you spawn facing the drag, the screen gone at once.
@@ -2976,8 +2979,8 @@ Build first: `bazel build //...`.
   - Wrong: no files, a 0-frame thread, slices not nested, the first 2 s present.
 - P-PERF-03 Reproducible replay runs.
   - Terminal 1: `./play --serve` with server cfg `map_path = maps/ubd_skatepark.map.ubd`, `record_replays = true`, `replay_fidelity = high`, `bots = 8`. Terminal 2: `./play --connect 127.0.0.1` with player cfg `client_record_replays = true`, `client_replay_fidelity = high`. Play 60 s with laser and fire, then quit both.
-  - Bench the client file: `bazel-bin/tools/bench/bench --out generated/bench/session_client --replay replays/<...>-client-high.ubreplay`, then the server file with `--out generated/bench/session_server`.
-  - Twice: `./play --replay replays/<...>-client-high.ubreplay --profile-out generated/profile/replay_a --profile-seconds 50` (then `replay_b`), then `python3 tools/bench/compare.py generated/profile/replay_a generated/profile/replay_b`.
+  - Bench the client file: `bazel-bin/tools/bench/bench --out generated/bench/session_client --replay replays/<...>-client-high.replay.ubd`, then the server file with `--out generated/bench/session_server`.
+  - Twice: `./play --replay replays/<...>-client-high.replay.ubd --profile-out generated/profile/replay_a --profile-seconds 50` (then `replay_b`), then `python3 tools/bench/compare.py generated/profile/replay_a generated/profile/replay_b`.
   - Correct: the client bench has main frames and no sim frames; the server bench has sim frames and no main frames. The two replay runs show no REGRESSED row for `main.draw`, `render.world` and `frame`, beyond one or two noisy small scopes.
   - Wrong: the bench exits 5 on a fresh file; large REGRESSED rows between identical runs (not reproducible).
 - P-PERF-04 perf.
@@ -3041,7 +3044,7 @@ Build first: `bazel build //...`.
 - P-WIN-09 Linux tarball on a fresh desktop (VM or machine with Ubuntu 26.04 or Fedora 44, no dev tools, Vulkan driver present): unpack `dist-out/unbound-linux-x64.tar.gz` in the home folder, run `./unbound` in a terminal. Correct: the browser panel opens; "play" starts a local game with picture and sound; settings changed in the panel are in `unbound/configs/` afterwards. Then host from it and join with a Windows zip client built from the same commit, and the other way round. Wrong: "cannot open shared object file", no window on a Wayland session, no sound (report the desktop and whether `pipewire-alsa` is installed), or a join that fails only across the two OSes.
 - P-WIN-10 Windows zip README (Windows build PC): `bazel build //dist:unbound_windows_zip`. Correct: the zip holds `unbound/README.txt` with the Windows text, once. Wrong: no README, or a duplicate-entry error.
 - P-WIN-11 Both tarballs (developer machine, docker running): `tools/package-linux.sh`. Correct: two `glibc floor (...): GLIBC_2.43` lines, two `ldd` listings without "not found" (the server's without `libSDL3`), two `OK:` lines. Wrong: a missing tarball in `dist-out/`, a different floor, or `FAIL: unresolved library in ...`.
-- P-WIN-12 Server tarball on a headless machine (Ubuntu 26.04 VM or VPS, or the README's container line on an older distro; UDP 7777 open): unpack in the home folder, `cd /` and start it by its full path. Correct: `[server] map '.../unbound-server/maps/ubd_drop.map.ubd'`, a client from the same commit joins by address and plays, after the match a `.ubreplay` is in `unbound-server/replays/`, and nothing was created in `/`. Stop it, start with `--config rabbit`: the rabbit map loads; start again without flags: still rabbit; `--config default`: back to `drop`. Wrong: "Failed to load map", a `replays` or `configs` folder outside `unbound-server/`, or a client that cannot join although the port is open.
+- P-WIN-12 Server tarball on a headless machine (Ubuntu 26.04 VM or VPS, or the README's container line on an older distro; UDP 7777 open): unpack in the home folder, `cd /` and start it by its full path. Correct: `[server] map '.../unbound-server/maps/ubd_drop.map.ubd'`, a client from the same commit joins by address and plays, after the match a `.replay.ubd` is in `unbound-server/replays/`, and nothing was created in `/`. Stop it, start with `--config rabbit`: the rabbit map loads; start again without flags: still rabbit; `--config default`: back to `drop`. Wrong: "Failed to load map", a `replays` or `configs` folder outside `unbound-server/`, or a client that cannot join although the port is open.
 - P-WIN-13 Package with backends (developer machine, docker running): `tools/package-linux.sh`. Correct: the image is rebuilt once, five `SDL backend: ...` lines are printed, then `OK: ...`. Wrong: `FAIL: libSDL3.so.0 was built without <name>`; then report the name and the lines for it in the image's `bazel-bin/third_party/sdl3/sdl3_linux_foreign_cc/CMake.log` (`tools/docker/run.sh bash`, build `//third_party/sdl3:sdl3_linux --output_groups=+CMake_logs`).
 - P-WIN-14 Tarball on a Wayland desktop (GNOME or KDE Wayland session, PipeWire, from P-WIN-13's tarball): start `SDL_VIDEO_DRIVER=wayland SDL_AUDIO_DRIVER=pipewire ./unbound`, play a local game. Correct: window with a title bar, mouselook captures the pointer, fullscreen toggles, sound plays. Then start plain `./unbound`: same result. Wrong: "wayland not available" or "pipewire not available" on the console, no title bar (note whether `libdecor` is installed), a pointer that leaves the window during mouselook, or sound only with `SDL_AUDIO_DRIVER=alsa`.
 - P-WIN-15 Stamp on Windows (Windows build PC): `.\build.ps1`, then start the game and host `drop` `tdm`. Correct: `<8 hex>_win drop_tdm`, the hash matching `git rev-parse --short=8 HEAD`. Wrong: the build fails at "workspace status", or the line shows `unknown` or `lnx`.
