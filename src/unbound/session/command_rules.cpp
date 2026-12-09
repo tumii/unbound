@@ -19,25 +19,6 @@ std::string moveRefusedLine(std::uint8_t team) {
 
 bool mapHostsSliceWars(GameMap const& map) { return !sliceWarsLayoutError(map).has_value(); }
 
-std::optional<std::string> flagModeRefusal(ModeRules const& rules, std::string_view mode_name,
-                                           MapFlagModes offered, std::string_view map_stem) {
-    std::string_view kind;
-    switch (flagModeNeed(rules)) {
-        case FlagModeNeed::k_two_flag:
-            if (offered.two_flag) return std::nullopt;
-            kind = "two-flag";
-            break;
-        case FlagModeNeed::k_one_flag:
-            if (offered.one_flag) return std::nullopt;
-            kind = "one-flag";
-            break;
-        case FlagModeNeed::k_none:
-            return std::nullopt;
-    }
-    return std::string(mode_name) + " needs a " + std::string(kind) + " map; " +
-           std::string(map_stem) + " is not one";
-}
-
 std::vector<BotEntry> newBotEntries(SpawnBotsCommand const& command) {
     std::vector<BotEntry> entries;
     for (int index = 0; index < command.count; ++index) {
@@ -46,26 +27,6 @@ std::vector<BotEntry> newBotEntries(SpawnBotsCommand const& command) {
                      command.suit.value_or(rotatedBotSuit(static_cast<std::size_t>(index)))});
     }
     return entries;
-}
-
-ModeRules rulesForCommandedMode(ModeKind kind, ModeRules const& configured,
-                                std::int32_t ctf_overtime_min) {
-    ModeRules rules = rulesFor(kind);
-    rules.friendly_fire = configured.friendly_fire;
-    rules.flag_return_s = configured.flag_return_s;
-    rules.flag_kill_holder = configured.flag_kill_holder;
-    rules.flag_kill_others = configured.flag_kill_others;
-    rules.flag_hold_score = configured.flag_hold_score;
-    if (kind == ModeKind::k_ctf) rules.overtime_min = ctf_overtime_min;
-    return rules;
-}
-
-ModeRules rulesForModeChange(ModeKind kind, std::string_view preset, ModeRules const& configured,
-                             std::int32_t ctf_overtime_min, RuleOverlay const& overlay) {
-    ModeRules rules = rulesForCommandedMode(kind, configured, ctf_overtime_min);
-    if (ModePreset const* const named = findModePreset(preset))
-        rules = withModePreset(rules, *named);
-    return withRuleOverlay(rules, overlay);
 }
 
 std::string ruleSettingStoredLine(std::string_view key, std::int64_t value) {

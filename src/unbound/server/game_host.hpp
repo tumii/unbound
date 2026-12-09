@@ -34,6 +34,7 @@
 #include "src/unbound/world/chat_rate.hpp"
 #include "src/unbound/world/map_catalog.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/match_event.hpp"
 #include "unbound/game/player_role.hpp"
@@ -84,6 +85,12 @@ inline constexpr std::string_view k_forfeit_refused_line = "forfeit is possible 
 /// \brief The private line a joiner's spawn request answers with while the joiner has picked no
 ///   team yet.
 inline constexpr std::string_view k_pick_team_first_line = "pick a team first";
+
+/// \brief The suits a ladder entrant with no spawn pick on record may be promoted in, in order of
+///   preference: spawnPromoted takes the first one spawnRefusalFor does not refuse (the first one
+///   when every one is refused), with its defaultLoadout.
+inline constexpr std::array<suit::SuitType, 3> k_unpicked_entrant_suits = {
+    suit::SuitType::k_medium, suit::SuitType::k_light, suit::SuitType::k_heavy};
 
 /// \brief A joiner's poll actions closer together than this are dropped.
 inline constexpr std::int64_t k_poll_action_min_interval_ns = 1'000'000'000;
@@ -206,8 +213,10 @@ struct PendingMapSwitch {
 ///     the next tick's promotion spectates it. Refused: that joiner alone gets
 ///     k_forfeit_refused_line privately; its slot, team and body are kept.
 ///   - Team request role: a k_team_request's `role` is applied after its team part: for a joiner
-///     with an id, after a k_join_team or k_auto_team request, GameServer::setAgentRole(id, role)
-///     (a refusal is silent); a k_spectate request ignores it. A joiner without an id keeps the
+///     with an id, after a k_auto_team request, GameServer::setAgentRole(id, role) (a refusal is
+///     silent); after a k_join_team request only when its assignTeam succeeded or the joiner
+///     already was on the requested team (a refused switch leaves the role on the current team
+///     untouched); a k_spectate request ignores it. A joiner without an id keeps the
 ///     role beside its pending team (k_spectate resets it to k_flex), and when addAgent mints its
 ///     id, setAgentRole(id, pending role) runs right after the pending team's assignTeam.
 ///     resetTeamsForNewMode resets every joiner's pending role to k_flex with its pending team.
@@ -249,7 +258,13 @@ struct PendingMapSwitch {
 ///     replayed request (spawnPromoted) and respawnLocal run the same check with the promoted
 ///     id or k_ego_agent_id. The request a promotion replays is the entrant's latest
 ///     SpawnRequest as received, reserve_only or not (the joiner's last_spawn_request, the
-///     ego's last respawnLocal), recorded whether that request was refused or not. A promotion
+///     ego's last respawnLocal), recorded whether that request was refused or not. A ladder
+///     entrant that went through the join funnel once (any joiner with an id; the ego once
+///     respawnLocal ran) promoted with no request on record (none since the last map or mode
+///     change) gets the server's default pick instead: the
+///     defaultLoadout of the first k_unpicked_entrant_suits entry spawnRefusalFor does not refuse
+///     (else the first entry, refused as any request is), at defaultSpawnRequest of its team,
+///     placed by selectSpawn like any request and not recorded as its last request. A promotion
 ///     that gives a joiner's agent a body sends that joiner one plain k_welcome, as a
 ///     k_spawn_request does.
 ///   Everything per-joiner (id, inputs, ack baseline, reliable streams, identity, spawn marker,
@@ -535,6 +550,13 @@ class GameHost {
     ///   silently dropped.
     void deliverPrivateChat(std::uint64_t agent, std::span<std::string const> lines);
 
+    /// \brief Answers the requester of a command: deliverPrivateChat(agent, lines) when `agent`
+    ///   can read it (k_ego_agent_id on a listen server, i.e. configureServerInfo's
+    ///   local_player_is_playing, or an id a connected joiner holds); otherwise each line goes
+    ///   to everyone through broadcastServerLine, so a reply whose requester has left or has no
+    ///   chat (the dedicated server's ego) is still seen.
+    void replyToRequester(std::uint64_t agent, std::span<std::string const> lines);
+
     /// \brief Removes `agent_id` from the session.
     /// \detail A joiner: sends it k_join_refused(k_kicked) three times, then releases it as a
     ///   timeout does (k_player_left on the next tick, roster re-broadcast); true. A bot (in the
@@ -654,6 +676,14 @@ class GameHost {
     ///   (empty: a plain mode). Called by the session thread after every executed command; both
     ///   empty until then.
     void setCommandRuleState(RuleOverlay overlay, std::string running_preset);
+
+    /// \brief Sets the configured rules and CTF overtime (GameConfig) runChatCommand starts a
+    ///   commanded mode change from in its parse-time flag-mode check
+    ///   (CommandContext::configured_rules, ctf_overtime_min). Called once by the session; unset
+    ///   until then, which skips that check for a mode change. The active map's flag modes
+    ///   (map().flag_modes, the stem of configureServerInfo's map name) and the catalogue's
+    ///   (setMapCatalog) are passed on every command as well.
+    void setCommandConfiguredRules(ModeRules configured_rules, std::int32_t ctf_overtime_min);
 
     /// \brief Every client gets `line` as a server chat line (deliverChat, k_server_chat_agent_id,
     ///   ChatScope::k_all, clamped to k_max_chat_text_bytes): the local ego, every admitted joiner,
@@ -1052,11 +1082,13 @@ class GameHost {
     // request's spot, the spawn factory's body for the request's loadout (its timed hold, never
     // hold_until_release), the spawn marker updated, a joiner sent one plain k_welcome. With
     // `replace_body` false an agent that already has a body is left alone; with true its body is
-    // replaced. No request on record, an id that is neither the ego nor a joiner, or a
-    // spawnRefusalFor refusal (the marker still recorded, spawnRefusalLine sent privately) builds
-    // nothing. Returns whether this call built a body (resetAgent called and it stored one; a
-    // silent resetAgent gate leaves any old body and gives false); false for the
-    // replace_body=false early return and every case above.
+    // replaced. With `replace_body` false a joiner, or the ego once respawnLocal ran, with no
+    // request on record uses the default pick (see the class comment: k_unpicked_entrant_suits at
+    // defaultSpawnRequest of its team), unrecorded. No request on record with `replace_body` true,
+    // an id that is neither the ego nor a joiner, or a spawnRefusalFor refusal (the marker still
+    // recorded, spawnRefusalLine sent privately) builds nothing. Returns whether this call built a
+    // body (resetAgent called and it stored one; a silent resetAgent gate leaves any old body and
+    // gives false); false for the replace_body=false early return and every case above.
     bool spawnPromoted(std::uint64_t agent_id, bool replace_body);
     // Go-live respawn (see tick(); not in k_shootout): every agent with a body gets a fresh
     // spawn-factory body at a re-selected spawn point; a joiner's agent is sent a k_welcome.
@@ -1174,6 +1206,11 @@ class GameHost {
     bool m_map_hosts_slice_wars = false;
     RuleOverlay m_command_rule_overlay;
     std::string m_command_running_preset;
+    // Whether respawnLocal ever ran: the ego went through the join funnel once, so a promotion
+    // with no pick on record may use the default pick (see spawnPromoted).
+    bool m_local_picked_once = false;
+    std::optional<ModeRules> m_command_configured_rules;
+    std::int32_t m_command_ctf_overtime_min = 0;
     std::string m_admin_password;
     BanList m_bans;
     std::set<std::uint64_t> m_muted_uids;

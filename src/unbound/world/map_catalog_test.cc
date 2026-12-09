@@ -14,6 +14,8 @@
 #include <string>
 #include <vector>
 
+#include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/map_flag_modes.hpp"
 #include "unbound/common/file_kinds.hpp"
 
 namespace unbound {
@@ -195,6 +197,22 @@ TEST_F(TempMapDir, AMissingMapsDirectoryGivesAnEmptyCatalogue) {
 }
 
 // --- the shipped manifest -------------------------------------------------------------------
+
+TEST_F(TempMapDir, TheCatalogueKnowsEachReadableMapsFlagModes) {
+    GameMap two_flag;
+    two_flag.flag_modes = MapFlagModes{.one_flag = false, .two_flag = true};
+    saveMap(two_flag, dir() + "/ctf" + std::string(k_map_file_suffix));
+    saveMap(GameMap{}, dir() + "/plain" + std::string(k_map_file_suffix));
+    touchFile("broken" + std::string(k_map_file_suffix));
+
+    MapCatalog const catalog = discoverMapCatalog(dir());
+    EXPECT_EQ(catalog.all, (Names{"broken", "ctf", "plain"}));
+    ASSERT_TRUE(catalog.flag_modes.contains("ctf"));
+    EXPECT_EQ(catalog.flag_modes.at("ctf"), two_flag.flag_modes);
+    ASSERT_TRUE(catalog.flag_modes.contains("plain"));
+    EXPECT_EQ(catalog.flag_modes.at("plain"), MapFlagModes{});
+    EXPECT_FALSE(catalog.flag_modes.contains("broken")) << "an unreadable head is unknown";
+}
 
 TEST(ShippedInternalMapsTest, EveryManifestStemNamesABakedMap) {
     std::ifstream in("maps/" + std::string(k_internal_maps_file_name));

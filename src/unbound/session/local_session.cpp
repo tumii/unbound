@@ -485,6 +485,11 @@ void runPhysicsThread(
             context.rights = CommandRights::k_host;
             context.rule_overlay = rule_overlay;
             context.running_preset = running_preset;
+            context.configured_rules = configured_rules;
+            context.ctf_overtime_min = ctf_overtime_min;
+            context.active_map_flag_modes = active_map->flag_modes;
+            context.active_map_stem = stemOfMapPath(loaded_map_name);
+            context.map_flag_modes = &map_catalog.flag_modes;
             std::variant<std::monostate, ChatLine, CommandReply> result = handleChatOrCommand(
                 server, k_ego_agent_id, chat_request->scope, chat_request->text, context);
             if (auto* line = std::get_if<ChatLine>(&result)) {

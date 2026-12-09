@@ -157,6 +157,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
     host.setCommandSessionFacts(bot_roster.size(), mapHostsSliceWars(*map));
     std::string map_stem = stemOfMapPath(serve_settings.map_name);
     ModeRules const configured_rules = mode_rules;
+    host.setCommandConfiguredRules(configured_rules, ctf_overtime_min);
     RuleOverlay rule_overlay;
     std::string running_preset;
     replay::RecordingSession replay(replay::Role::k_server, serve_settings.replay);

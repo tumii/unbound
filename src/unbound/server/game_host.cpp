@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <exception>
 #include <optional>
 #include <span>
@@ -28,6 +29,7 @@
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/file_kinds.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/game/loadout.hpp"
 #include "unbound/game/mode_change.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent_identity.hpp"
@@ -210,19 +212,26 @@ bool GameHost::spawnPromoted(std::uint64_t agent_id, bool replace_body) {
     if (!replace_body && has_body()) return false;
 
     std::optional<SpawnRequestData> request;
+    bool const entrant =
+        agent_id == k_ego_agent_id ? m_local_picked_once : joinerForAgent(agent_id) != nullptr;
     if (agent_id == k_ego_agent_id) {
         request = m_local_last_spawn_request;
     } else if (Joiner* const joiner = joinerForAgent(agent_id); joiner != nullptr) {
         request = joiner->last_spawn_request;
     }
-    // With nothing on record (an ego promoted before ever calling
-    // respawnLocal, e.g. a fresh --host straight into duel) there is no
-    // legitimate spot to replay -- inventing a suit/point here would spawn the
-    // entrant outside its own funnel pick, exactly the invariant "joining
-    // always lands you in the funnel" exists to guarantee. Leave
-    // it bodyless: its team is already real, so the moment it actually sends a
-    // SpawnRequest, resetAgent's spectator gate is open and the ordinary path
-    // spawns it.
+    if (!request && entrant && !replace_body) {
+        std::uint8_t const team = m_server.teamOf(agent_id);
+        SpawnPoint const fallback =
+            defaultSpawnRequest(m_server.map(), team, m_server.zoneOwners());
+        auto const allowed = std::ranges::find_if(k_unpicked_entrant_suits, [&](suit::SuitType s) {
+            return !m_server.spawnRefusalFor(agent_id, team, s).has_value();
+        });
+        suit::SuitType const entrant_suit =
+            allowed != k_unpicked_entrant_suits.end() ? *allowed : k_unpicked_entrant_suits.front();
+        request = SpawnRequestData{.loadout = defaultLoadout(entrant_suit),
+                                   .x_mm = std::llround(fallback.x_mm),
+                                   .y_mm = std::llround(fallback.y_mm)};
+    }
     if (!request) return false;
     SpawnPoint const point = selectSpawn(
         m_server.map(), m_server.teamOf(agent_id), m_server.zoneOwners(),
@@ -421,7 +430,12 @@ void GameHost::routeChatOrCommand(std::uint64_t from_agent, ChatScope scope,
                                  rights,
                                  m_admin_password,
                                  m_command_rule_overlay,
-                                 m_command_running_preset};
+                                 m_command_running_preset,
+                                 m_command_configured_rules,
+                                 m_command_ctf_overtime_min,
+                                 m_server.map().flag_modes,
+                                 std::string(mapStemOfPath(m_server_info_base.map_name)),
+                                 &m_map_catalog.flag_modes};
     std::variant<std::monostate, ChatLine, CommandReply> result =
         handleChatOrCommand(m_server, from_agent, scope, text, context);
     if (auto* line = std::get_if<ChatLine>(&result)) {
@@ -549,6 +563,12 @@ void GameHost::setCommandRuleState(RuleOverlay overlay, std::string running_pres
     m_command_running_preset = std::move(running_preset);
 }
 
+void GameHost::setCommandConfiguredRules(ModeRules configured_rules,
+                                         std::int32_t ctf_overtime_min) {
+    m_command_configured_rules = configured_rules;
+    m_command_ctf_overtime_min = ctf_overtime_min;
+}
+
 void GameHost::broadcastServerLine(std::string_view line) {
     deliverChat(ChatLine{k_server_chat_agent_id, ChatScope::k_all, clampLine(std::string(line))});
 }
@@ -642,6 +662,16 @@ void GameHost::deliverPrivateChat(std::uint64_t agent, std::span<std::string con
     Joiner* const joiner = joinerForAgent(agent);
     if (joiner == nullptr) return;
     sendServerLines(*joiner, lines);
+}
+
+void GameHost::replyToRequester(std::uint64_t agent, std::span<std::string const> lines) {
+    bool const reachable =
+        agent == k_ego_agent_id ? m_local_player_is_playing : joinerForAgent(agent) != nullptr;
+    if (reachable) {
+        deliverPrivateChat(agent, lines);
+        return;
+    }
+    for (std::string const& line : lines) broadcastServerLine(line);
 }
 
 void GameHost::sendServerLines(Joiner& joiner, std::span<std::string const> lines) {
@@ -903,6 +933,7 @@ void GameHost::respawnLocal(PlayerState spawn, Vec3d const& direction, bool rese
     // Remembered regardless of whether this request lands right now (see
     // resetAgent's spectator gate) -- a later promotion out of spectator
     // replays it via spawnPromoted.
+    m_local_picked_once = true;
     m_local_last_spawn_request = SpawnRequestData{loadout,
                                                   static_cast<std::int64_t>(x_mm),
                                                   static_cast<std::int64_t>(y_mm),
@@ -1136,7 +1167,7 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
     std::optional<PeerId> stale_uid_twin;
     std::optional<PeerId> banned_peer;
     switch (type) {
-        // ISSUE 26-08-04-11 Join funnel: spawner id, spawn refusal and duel entry pick
+        // ISSUE 26-08-04-11 Join funnel: spawner id and spawn refusal
         case MessageType::k_spawn_request: {
             SpawnRequestData request = decodeSpawnRequest(datagram);
             // A client-supplied loadout is untrusted: repair it (rather than discard it) whenever
@@ -1319,9 +1350,9 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
             } else if (request.kind == TeamRequestKind::k_spectate) {
                 m_server.assignSpectator(*joiner->agent_id);
             } else {
-                (void)m_server.assignTeam(*joiner->agent_id, request.team_id);
-                // ISSUE 26-11-17-07 Decide: a refused team part still sets the role
-                std::ignore = m_server.setAgentRole(*joiner->agent_id, request.role);
+                bool const on_team = m_server.assignTeam(*joiner->agent_id, request.team_id) ||
+                                     m_server.teamOf(*joiner->agent_id) == request.team_id;
+                if (on_team) std::ignore = m_server.setAgentRole(*joiner->agent_id, request.role);
             }
             break;
         }

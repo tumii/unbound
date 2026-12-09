@@ -4807,6 +4807,74 @@ struct WireDuel {
     void tick() { tickHost(host, link, {&a, &c}); }
 };
 
+// --- replyToRequester ------------------------------------------------------------------
+
+TEST(GameHostReplyTest, AConnectedJoinerAloneHearsItsReply) {
+    WireDuel d(600);
+    std::array<std::string, 1> const line{"failed to load nowhere"};
+    d.host.replyToRequester(d.a.agent_id, line);
+    for (int t = 0; t < 5; ++t) d.tick();
+    EXPECT_TRUE(clientHeard(d.a, line[0]));
+    EXPECT_FALSE(clientHeard(d.c, line[0]));
+}
+
+TEST(GameHostReplyTest, AReplyWhoseRequesterIsGoneReachesEveryone) {
+    WireDuel d(600);
+    (void)d.host.takeLocalChat();
+    std::array<std::string, 1> const line{"failed to load nowhere"};
+    d.host.replyToRequester(d.c.agent_id + 100, line);
+    for (int t = 0; t < 5; ++t) d.tick();
+    EXPECT_TRUE(clientHeard(d.a, line[0]));
+    EXPECT_TRUE(clientHeard(d.c, line[0]));
+    std::vector<ChatLine> const local = d.host.takeLocalChat();
+    EXPECT_TRUE(std::ranges::any_of(local, [&](ChatLine const& l) { return l.text == line[0]; }));
+}
+
+TEST(GameHostReplyTest, TheEgosReplyIsPrivateOnlyOnAListenServer) {
+    std::array<std::string, 1> const line{"failed to load nowhere"};
+    {
+        WireDuel d(600);
+        d.host.configureServerInfo("listen", "flat", 8, true);
+        d.host.replyToRequester(k_ego_agent_id, line);
+        for (int t = 0; t < 5; ++t) d.tick();
+        EXPECT_FALSE(clientHeard(d.a, line[0])) << "the listen host reads its own line";
+    }
+    {
+        WireDuel d(600);
+        d.host.configureServerInfo("dedicated", "flat", 8, false);
+        d.host.replyToRequester(k_ego_agent_id, line);
+        for (int t = 0; t < 5; ++t) d.tick();
+        EXPECT_TRUE(clientHeard(d.a, line[0])) << "a dedicated server has no ego to read it";
+    }
+}
+
+// A map change clears every spawn pick and body. C waits on the ladder without a pick when A's
+// forfeit promotes it: the server picks a default spawn for it, a body in a suit the duel allows.
+TEST(GameHostForfeitTest, AnEntrantPromotedWithNoSpawnPickOnRecordGetsADefaultBody) {
+    WireDuel d(600);
+    ASSERT_NE(d.c.agent_id, k_unspawned_agent_id);
+    d.tick();
+    ASSERT_TRUE(isDuelistIn(d.host.match(), d.a.agent_id)) << "setup: A holds a slot";
+    ASSERT_FALSE(isDuelistIn(d.host.match(), d.c.agent_id)) << "setup: C waits";
+    d.host.changeMap("flat", d.map, WorldState{});
+    for (int t = 0; t < 5; ++t) d.tick();
+    ASSERT_EQ(d.host.match().phase, MatchPhase::k_warmup);
+    ASSERT_FALSE(hasAgent(d.host.state(), d.c.agent_id));
+
+    sendTeamRequest(d.a, TeamRequestKind::k_spectate, 0);
+    for (int t = 0; t < 20 && !isDuelistIn(d.host.match(), d.c.agent_id); ++t) d.tick();
+    ASSERT_TRUE(isDuelistIn(d.host.match(), d.c.agent_id)) << "setup: A's forfeit promotes C";
+    for (int t = 0; t < 5 && !hasAgent(d.host.state(), d.c.agent_id); ++t) d.tick();
+    ASSERT_TRUE(hasAgent(d.host.state(), d.c.agent_id)) << "the promotion built a body";
+    for (PlayerState const& agent : d.host.state().agents) {
+        if (agent.spawn.agent_id != d.c.agent_id) continue;
+        EXPECT_NE(
+            d.host.match().rules.suit_cap_thirds[static_cast<std::size_t>(agent.spawn.suit_type)],
+            0)
+            << "a suit the duel allows";
+    }
+}
+
 TEST(GameHostForfeitTest, ADuelistJoinersSpectateRequestInWarmupForfeits) {
     WireDuel d(600);
     ASSERT_NE(d.c.agent_id, k_unspawned_agent_id);
@@ -6815,6 +6883,28 @@ TEST(GameHostRoleTest, AJoinerWithAnIdGetsTheRoleOfItsJoinTeamRequest) {
 
     f.sendReliable(encodeTeamRequest({TeamRequestKind::k_join_team, 1, PlayerRole::k_defense}));
     EXPECT_EQ(f.rowRole(id), PlayerRole::k_defense);
+}
+
+TEST(GameHostRoleTest, ARefusedTeamSwitchKeepsTheRoleOnTheCurrentTeam) {
+    CtfHost f;
+    std::uint64_t const id = handshakeWithTeamPick(f.host, f.link, f.link.client(), f.stream, 1);
+    ASSERT_NE(id, k_unspawned_agent_id);
+    f.sendReliable(encodeTeamRequest({TeamRequestKind::k_join_team, 1, PlayerRole::k_defense}));
+    ASSERT_EQ(f.rowRole(id), PlayerRole::k_defense);
+
+    auto const missing_team = static_cast<std::uint8_t>(f.host.match().rules.team_count + 1);
+    f.sendReliable(
+        encodeTeamRequest({TeamRequestKind::k_join_team, missing_team, PlayerRole::k_capper}));
+    EXPECT_EQ(f.rowRole(id), PlayerRole::k_defense) << "the switch was refused";
+}
+
+TEST(GameHostRoleTest, ARequestForTheTeamAlreadyHeldAppliesItsRole) {
+    CtfHost f;
+    std::uint64_t const id = handshakeWithTeamPick(f.host, f.link, f.link.client(), f.stream, 1);
+    ASSERT_NE(id, k_unspawned_agent_id);
+    f.sendReliable(encodeTeamRequest({TeamRequestKind::k_join_team, 1, PlayerRole::k_defense}));
+    f.sendReliable(encodeTeamRequest({TeamRequestKind::k_join_team, 1, PlayerRole::k_capper}));
+    EXPECT_EQ(f.rowRole(id), PlayerRole::k_capper);
 }
 
 TEST(GameHostRoleTest, AnIdLessJoinersRoleIsAppliedAtItsFirstSpawn) {

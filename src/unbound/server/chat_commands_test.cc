@@ -6,6 +6,8 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <functional>
+#include <map>
 #include <optional>
 #include <span>
 #include <string>
@@ -17,11 +19,13 @@
 
 #include "src/unbound/replay/replay_format.hpp"
 #include "src/unbound/server/bot_roster.hpp"
+#include "src/unbound/server/flag_presence.hpp"
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/server/server_command.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/chat_command.hpp"
+#include "src/unbound/world/map_flag_modes.hpp"
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/bot_limit.hpp"
@@ -334,6 +338,70 @@ TEST(ModeCommandTest, AUniqueNeedleSetsThatMode) {
     EXPECT_EQ(std::get<SetModeCommand>(*reply.command).kind, ModeKind::k_tdm);
     ASSERT_EQ(reply.lines.size(), 1u);
     EXPECT_EQ(reply.lines[0], "changing mode to tdm");
+}
+
+// --- Parse-time flag-mode refusal ----------------------------------------------------------
+
+// The running map offers one flag only; "twoflag" in the catalogue offers both layouts.
+std::vector<std::string> const k_flag_maps{"oneflag", "twoflag"};
+std::map<std::string, MapFlagModes, std::less<>> const k_flag_catalogue{
+    {"oneflag", MapFlagModes{.one_flag = true}},
+    {"twoflag", MapFlagModes{.one_flag = true, .two_flag = true}}};
+
+CommandContext flagContext(ModeKind kind) {
+    CommandContext context = modeContext(kind);
+    context.map_names = k_flag_maps;
+    context.configured_rules = rulesFor(kind);
+    context.active_map_flag_modes = MapFlagModes{.one_flag = true};
+    context.active_map_stem = "oneflag";
+    context.map_flag_modes = &k_flag_catalogue;
+    return context;
+}
+
+TEST(FlagModeAtParseTest, AModeTheActiveMapHasNoFlagsForIsRefusedWithoutACommand) {
+    CommandContext const context = flagContext(ModeKind::k_tdm);
+    CommandReply const reply = runChatCommand(forceCommand("mode", {"ctf"}), context);
+    expectWellFormed(reply);
+    EXPECT_FALSE(reply.command.has_value());
+    std::optional<std::string> const want = flagModeRefusal(
+        rulesFor(ModeKind::k_ctf), "ctf", MapFlagModes{.one_flag = true}, "oneflag");
+    ASSERT_TRUE(want.has_value());
+    EXPECT_EQ(reply.lines, std::vector<std::string>{*want});
+}
+
+TEST(FlagModeAtParseTest, AVoteOnARefusedModeIsNeverCalled) {
+    CommandContext context = flagContext(ModeKind::k_tdm);
+    context.rights = CommandRights::k_player;
+    CommandReply const reply = runChatCommand(cmd("vote", {"mode", "ctf"}), context);
+    EXPECT_FALSE(reply.command.has_value()) << "no vote is called";
+    EXPECT_FALSE(reply.lines.empty());
+}
+
+TEST(FlagModeAtParseTest, AMapThatOffersTheModesFlagsIsAccepted) {
+    CommandContext const context = flagContext(ModeKind::k_tdm);
+    CommandReply const reply = runChatCommand(forceCommand("map", {"twoflag", "ctf"}), context);
+    ASSERT_TRUE(reply.command.has_value());
+    EXPECT_TRUE(std::holds_alternative<ChangeMapCommand>(*reply.command));
+}
+
+TEST(FlagModeAtParseTest, AMapChangeToAMapWithoutTheModesFlagsIsRefused) {
+    CommandContext const context = flagContext(ModeKind::k_tdm);
+    CommandReply const reply = runChatCommand(forceCommand("mode", {"ctf", "oneflag"}), context);
+    EXPECT_FALSE(reply.command.has_value());
+    ASSERT_EQ(reply.lines.size(), 1u);
+    EXPECT_NE(reply.lines[0].find("oneflag"), std::string::npos);
+}
+
+TEST(FlagModeAtParseTest, AFlaglessModeAndUnknownFlagsAreNotChecked) {
+    CommandContext context = flagContext(ModeKind::k_ctf);
+    EXPECT_TRUE(runChatCommand(forceCommand("mode", {"tdm"}), context).command.has_value());
+    context.active_map_flag_modes.reset();
+    EXPECT_TRUE(runChatCommand(forceCommand("mode", {"ctf"}), context).command.has_value())
+        << "unknown active flags leave the check to the executor";
+    context.map_flag_modes = nullptr;
+    EXPECT_TRUE(
+        runChatCommand(forceCommand("map", {"oneflag", "ctf"}), context).command.has_value())
+        << "an unknown catalogue leaves the check to the executor";
 }
 
 TEST(ModeCommandTest, SeveralMatchesListThemWithoutACommand) {
