@@ -49,12 +49,12 @@ constexpr double k_tunnel_y_mm = 0.0;
 constexpr double k_tunnel_z_mm = -3344.0;
 
 GameMap const& rabbitHole() {
-    static GameMap const k_map = loadMap("maps/ubd_rabbit_hole.ubdmap");
+    static GameMap const k_map = loadMap("maps/ubd_rabbit_hole.map.ubd");
     return k_map;
 }
 
 GameMap const& skatepark() {
-    static GameMap const k_map = loadMap("maps/ubd_skatepark.ubdmap");
+    static GameMap const k_map = loadMap("maps/ubd_skatepark.map.ubd");
     return k_map;
 }
 

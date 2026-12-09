@@ -19,7 +19,7 @@ namespace {
 class RefinedMapsTest : public ::testing::TestWithParam<std::string> {};
 
 TEST_P(RefinedMapsTest, BakesAtOneMetreCellsWithAFiniteSurface) {
-    GameMap const map = loadMap("maps/" + GetParam() + ".ubdmap");
+    GameMap const map = loadMap("maps/" + GetParam() + ".map.ubd");
     EXPECT_DOUBLE_EQ(map.cell_size_m, 1.0);
     ASSERT_EQ(map.layers.size(), 1u);
     MapLayer const& layer = map.layers[0];
@@ -41,7 +41,7 @@ class RefinedSourceTest : public ::testing::TestWithParam<std::string> {};
 
 TEST_P(RefinedSourceTest, AuthoredGridPointsKeepTheirDecodedHeights) {
     std::string const& name = GetParam();
-    GameMap const shipped = loadMap("maps/" + name + ".ubdmap");
+    GameMap const shipped = loadMap("maps/" + name + ".map.ubd");
     GameMap const coarse = compileMap("maps/" + name + "_source/" + name + ".json", 1);
     ASSERT_EQ(shipped.layers.size(), 1u);
     ASSERT_EQ(coarse.layers.size(), 1u);

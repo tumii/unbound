@@ -97,7 +97,7 @@ P2 edgePoint(int e, double t) {
 
 class KatabaticT2Test : public ::testing::Test {
    protected:
-    static void SetUpTestSuite() { map = new GameMap(loadMap("maps/katabatic_t2.ubdmap")); }
+    static void SetUpTestSuite() { map = new GameMap(loadMap("maps/katabatic_t2.map.ubd")); }
     static void TearDownTestSuite() {
         delete map;
         map = nullptr;
@@ -436,7 +436,7 @@ TEST_F(KatabaticT2Test, ClassicBoxesAboveThePadBackWallAreGone) {
 }
 
 TEST_F(KatabaticT2Test, ClassicTerrainHolesAreGone) {
-    GameMap const classic = loadMap("maps/t2_katabatic.ubdmap");
+    GameMap const classic = loadMap("maps/t2_katabatic.map.ubd");
     ASSERT_FALSE(classic.regions.empty());
     auto same = [&](Region const& a, Region const& b) {
         if (a.shape != b.shape || a.sign != b.sign || a.extent != b.extent ||

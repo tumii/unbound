@@ -2,7 +2,7 @@
 
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 
-# The map as data: GameMap and its parts, .ubdmap I/O, the region index, layer-0 sampling and the
+# The map as data: GameMap and its parts, .map.ubd I/O, the region index, layer-0 sampling and the
 # plan-shape tests. Nothing here needs a column query.
 cc_library(
     name = "map_data",
@@ -424,7 +424,7 @@ cc_library(
 cc_test(
     name = "top_surface_test",
     srcs = ["top_surface_test.cc"],
-    data = ["//maps:all_ubdmaps"],
+    data = ["//maps:all"],
     deps = [
         ":top_surface",
         ":map_data",
@@ -441,7 +441,7 @@ cc_test(
 cc_test(
     name = "overview_surface_test",
     srcs = ["overview_surface_test.cc"],
-    data = ["//maps:all_ubdmaps"],
+    data = ["//maps:all"],
     deps = [
         ":map_data",
         ":overview_surface",
@@ -458,11 +458,11 @@ cc_test(
     name = "overview_terrain_test",
     srcs = ["overview_terrain_test.cc"],
     data = [
-        "//maps:dangerous_crossing_t2_ubdmap",
-        "//maps:ubdev_pipe_park_ubdmap",
-        "//maps:ubd_skatepark_ubdmap",
-        "//maps:ta_dangerous_crossing_ubdmap",
-        "//maps:ubd_stalactite_ubdmap",
+        "//maps:dangerous_crossing_t2",
+        "//maps:ubdev_pipe_park",
+        "//maps:ubd_skatepark",
+        "//maps:ta_dangerous_crossing",
+        "//maps:ubd_stalactite",
     ],
     deps = [
         ":overview_terrain",
@@ -484,8 +484,8 @@ cc_test(
     size = "large",
     srcs = ["region_test.cc"],
     data = [
-        "//maps:ubd_cave_ubdmap",
-        "//maps:ubd_skatepark_ubdmap",
+        "//maps:ubd_cave",
+        "//maps:ubd_skatepark",
     ],
     tags = [
         "manual",
@@ -531,9 +531,9 @@ cc_test(
     name = "jet_clearance_test",
     srcs = ["jet_clearance_test.cc"],
     data = [
-        "//maps:ubd_cave_ubdmap",
-        "//maps:ubd_skatepark_ubdmap",
-        "//maps:ubdev_testbed_ubdmap",
+        "//maps:ubd_cave",
+        "//maps:ubd_skatepark",
+        "//maps:ubdev_testbed",
     ],
     deps = [
         ":jet_clearance",
@@ -595,20 +595,21 @@ cc_test(
     ],
 )
 
-# maps/*.ubdmap discovery for the server's /map command -- deps std::filesystem only, kept
+# maps/*.map.ubd discovery for the server's /map command -- deps std::filesystem only, kept
 # apart from :map_data and :volume_sample so a catalogue consumer never links the map data/algorithm library.
 cc_library(
     name = "map_catalog",
     srcs = ["map_catalog.cpp"],
     hdrs = ["map_catalog.hpp"],
     visibility = ["//visibility:public"],
+    deps = ["//unbound/common:file_kinds"],
 )
 
 cc_test(
     name = "map_catalog_test",
     srcs = ["map_catalog_test.cc"],
     data = [
-        "//maps:all_ubdmaps",
+        "//maps:all",
         "//maps:internal_maps",
     ],
     deps = [
@@ -744,8 +745,8 @@ cc_test(
     name = "map_data_test",
     srcs = ["map_data_test.cc"],
     data = [
-        "//maps:ubdev_testbed_ubdmap",
-        "//maps:ubd_tutorial_ubdmap",
+        "//maps:ubdev_testbed",
+        "//maps:ubd_tutorial",
     ],
     deps = [
         ":spawn_surface",
@@ -896,11 +897,11 @@ cc_test(
 )
 
 # The baked integration fixture: an in-test builder of the testbed
-# map's own geometry, checked against the actual compiled maps/ubdev_testbed.ubdmap.
+# map's own geometry, checked against the actual compiled maps/ubdev_testbed.map.ubd.
 cc_test(
     name = "testbed_map_test",
     srcs = ["testbed_map_test.cc"],
-    data = ["//maps:ubdev_testbed_ubdmap"],
+    data = ["//maps:ubdev_testbed"],
     deps = [
         ":map_data",
         ":terrain_refine",
@@ -912,11 +913,11 @@ cc_test(
 
 # The cave's baked integration fixture, matching testbed_map_test.cc: an
 # in-test builder of the cave's own geometry, checked against the actual
-# compiled maps/ubd_cave.ubdmap.
+# compiled maps/ubd_cave.map.ubd.
 cc_test(
     name = "cave_map_test",
     srcs = ["cave_map_test.cc"],
-    data = ["//maps:ubd_cave_ubdmap"],
+    data = ["//maps:ubd_cave"],
     deps = [
         ":map_data",
         ":terrain_refine",
@@ -930,7 +931,7 @@ cc_test(
 cc_test(
     name = "rabbit_hole_map_test",
     srcs = ["rabbit_hole_map_test.cc"],
-    data = ["//maps:ubd_rabbit_hole_ubdmap"],
+    data = ["//maps:ubd_rabbit_hole"],
     deps = [
         ":layer_pair",
         ":map_data",
@@ -954,13 +955,13 @@ cc_binary(
     name = "gen_rolling_hills",
     srcs = ["gen_rolling_hills.cpp"],
     deps = [
-        ":map_catalog",
+        "//unbound/common:file_kinds",
         ":map_data",
     ],
 )
 
 # Build-time map authoring tool: bakes a JSON manifest + 16-bit PNG heightmaps
-# into a .ubdmap. Its stb_image / nlohmann-json deps are tool-scoped and must
+# into a .map.ubd. Its stb_image / nlohmann-json deps are tool-scoped and must
 # never enter the game/server graph -- keep them out of :map_data and :volume_sample.
 cc_library(
     name = "map_compile_lib",
@@ -992,17 +993,18 @@ cc_binary(
     # tool's stb/json deps stay out of the game graph.
     visibility = ["//maps:__pkg__"],
     deps = [
-        ":map_catalog",
+        "//unbound/common:file_kinds",
         ":map_compile_lib",
     ],
 )
 
-# Inverse of map_compile: bakes an existing .ubdmap back to editable source
+# Inverse of map_compile: bakes an existing .map.ubd back to editable source
 # (16-bit PNG layers + JSON manifest).
 cc_binary(
     name = "map_export",
     srcs = ["map_export.cpp"],
     deps = [
+        "//unbound/common:file_kinds",
         ":map_compile_lib",
         ":map_data",
     ],
@@ -1012,30 +1014,30 @@ cc_test(
     name = "classic_maps_test",
     srcs = ["classic_maps_test.cc"],
     data = [
-        "//maps:arx_novena_ta_ubdmap",
-        "//maps:dangerous_crossing_t1_ubdmap",
-        "//maps:dangerous_crossing_t2_ubdmap",
-        "//maps:dangerous_crossing_ta_ubdmap",
-        "//maps:katabatic_t2_ubdmap",
-        "//maps:katabatic_ta_ubdmap",
-        "//maps:raindance_t1_ubdmap",
-        "//maps:raindance_t2_ubdmap",
-        "//maps:raindance_ta_ubdmap",
-        "//maps:t1_dangerous_crossing_ubdmap",
-        "//maps:t1_raindance_ubdmap",
-        "//maps:t1_rollercoaster_ubdmap",
-        "//maps:t1_scarabrae_ubdmap",
-        "//maps:t1_stonehenge_ubdmap",
-        "//maps:t2_dangerous_crossing_ubdmap",
-        "//maps:t2_katabatic_ubdmap",
-        "//maps:t2_raindance_ubdmap",
-        "//maps:t2_riverdance_ubdmap",
-        "//maps:t2_scarabrae_ubdmap",
-        "//maps:ta_arx_novena_ubdmap",
-        "//maps:ta_dangerous_crossing_ubdmap",
-        "//maps:ta_drydock_ubdmap",
-        "//maps:ta_katabatic_ubdmap",
-        "//maps:ta_raindance_ubdmap",
+        "//maps:arx_novena_ta",
+        "//maps:dangerous_crossing_t1",
+        "//maps:dangerous_crossing_t2",
+        "//maps:dangerous_crossing_ta",
+        "//maps:katabatic_t2",
+        "//maps:katabatic_ta",
+        "//maps:raindance_t1",
+        "//maps:raindance_t2",
+        "//maps:raindance_ta",
+        "//maps:t1_dangerous_crossing",
+        "//maps:t1_raindance",
+        "//maps:t1_rollercoaster",
+        "//maps:t1_scarabrae",
+        "//maps:t1_stonehenge",
+        "//maps:t2_dangerous_crossing",
+        "//maps:t2_katabatic",
+        "//maps:t2_raindance",
+        "//maps:t2_riverdance",
+        "//maps:t2_scarabrae",
+        "//maps:ta_arx_novena",
+        "//maps:ta_dangerous_crossing",
+        "//maps:ta_drydock",
+        "//maps:ta_katabatic",
+        "//maps:ta_raindance",
     ],
     deps = [
         ":structure_contains",
@@ -1051,7 +1053,7 @@ cc_test(
 cc_test(
     name = "raindance_t1_test",
     srcs = ["raindance_t1_test.cc"],
-    data = ["//maps:raindance_t1_ubdmap"],
+    data = ["//maps:raindance_t1"],
     deps = [
         ":map_data",
         ":structure_contains",
@@ -1068,7 +1070,7 @@ cc_test(
 cc_test(
     name = "raindance_t2_test",
     srcs = ["raindance_t2_test.cc"],
-    data = ["//maps:raindance_t2_ubdmap"],
+    data = ["//maps:raindance_t2"],
     deps = [
         ":map_data",
         ":structure_contains",
@@ -1083,7 +1085,7 @@ cc_test(
 cc_test(
     name = "raindance_ta_test",
     srcs = ["raindance_ta_test.cc"],
-    data = ["//maps:raindance_ta_ubdmap"],
+    data = ["//maps:raindance_ta"],
     deps = [
         ":map_data",
         ":structure_contains",
@@ -1100,7 +1102,7 @@ cc_test(
 cc_test(
     name = "katabatic_ta_test",
     srcs = ["katabatic_ta_test.cc"],
-    data = ["//maps:katabatic_ta_ubdmap"],
+    data = ["//maps:katabatic_ta"],
     deps = [
         ":map_data",
         ":map_feature",
@@ -1123,8 +1125,8 @@ cc_test(
     name = "katabatic_t2_test",
     srcs = ["katabatic_t2_test.cc"],
     data = [
-        "//maps:katabatic_t2_ubdmap",
-        "//maps:t2_katabatic_ubdmap",
+        "//maps:katabatic_t2",
+        "//maps:t2_katabatic",
     ],
     deps = [
         ":map_data",
@@ -1143,7 +1145,7 @@ cc_test(
 cc_test(
     name = "arx_novena_ta_test",
     srcs = ["arx_novena_ta_test.cc"],
-    data = ["//maps:arx_novena_ta_ubdmap"],
+    data = ["//maps:arx_novena_ta"],
     deps = [
         ":map_data",
         ":structure_contains",
@@ -1159,7 +1161,7 @@ cc_test(
 cc_test(
     name = "dangerous_crossing_t1_test",
     srcs = ["dangerous_crossing_t1_test.cc"],
-    data = ["//maps:dangerous_crossing_t1_ubdmap"],
+    data = ["//maps:dangerous_crossing_t1"],
     deps = [
         ":map_data",
         ":structure_contains",
@@ -1177,7 +1179,7 @@ cc_test(
 cc_test(
     name = "dangerous_crossing_t2_test",
     srcs = ["dangerous_crossing_t2_test.cc"],
-    data = ["//maps:dangerous_crossing_t2_ubdmap"],
+    data = ["//maps:dangerous_crossing_t2"],
     deps = [
         ":map_data",
         ":structure_contains",
@@ -1196,7 +1198,7 @@ cc_test(
 cc_test(
     name = "dangerous_crossing_ta_test",
     srcs = ["dangerous_crossing_ta_test.cc"],
-    data = ["//maps:dangerous_crossing_ta_ubdmap"],
+    data = ["//maps:dangerous_crossing_ta"],
     deps = [
         ":map_data",
         ":structure_contains",
@@ -1208,7 +1210,7 @@ cc_test(
 )
 
 # Box cuts: expandBoxCuts tiling, order and errors; manifest, bake, mirror and export of "cuts";
-# the render-only grid offset through flipLocalY and the .ubdmap round trip.
+# the render-only grid offset through flipLocalY and the .map.ubd round trip.
 cc_test(
     name = "box_cuts_test",
     srcs = ["box_cuts_test.cc"],
@@ -1244,11 +1246,11 @@ cc_test(
     name = "map_flag_modes_test",
     srcs = ["map_flag_modes_test.cc"],
     data = [
-        "//maps:katabatic_t2_ubdmap",
-        "//maps:raindance_ta_ubdmap",
-        "//maps:ubd_cave_ubdmap",
-        "//maps:ubd_drop_ubdmap",
-        "//maps:ubd_tutorial_ubdmap",
+        "//maps:katabatic_t2",
+        "//maps:raindance_ta",
+        "//maps:ubd_cave",
+        "//maps:ubd_drop",
+        "//maps:ubd_tutorial",
     ],
     deps = [
         ":map_compile_lib",
@@ -1301,7 +1303,7 @@ cc_test(
 cc_test(
     name = "map_compile_feature_test",
     srcs = ["map_compile_feature_test.cc"],
-    data = ["//maps:ubdev_rock_garden_ubdmap"],
+    data = ["//maps:ubdev_rock_garden"],
     deps = [
         ":map_compile_lib",
         ":map_data",
@@ -1413,7 +1415,7 @@ cc_test(
 cc_test(
     name = "skatepark_map_test",
     srcs = ["skatepark_map_test.cc"],
-    data = ["//maps:ubd_skatepark_ubdmap"],
+    data = ["//maps:ubd_skatepark"],
     deps = [
         ":spawn_surface",
         ":structure_contains",
@@ -1437,8 +1439,8 @@ cc_test(
     name = "stalactite_map_test",
     srcs = ["stalactite_map_test.cc"],
     data = [
-        "//maps:ubd_stalactite_s_ubdmap",
-        "//maps:ubd_stalactite_ubdmap",
+        "//maps:ubd_stalactite_s",
+        "//maps:ubd_stalactite",
     ],
     deps = [
         ":map_data",
@@ -1467,7 +1469,7 @@ cc_test(
 cc_test(
     name = "drop_map_test",
     srcs = ["drop_map_test.cc"],
-    data = ["//maps:ubd_drop_ubdmap"],
+    data = ["//maps:ubd_drop"],
     deps = [
         ":spawn_surface",
         ":structure_contains",
@@ -1609,13 +1611,13 @@ cc_test(
     name = "refined_layered_maps_test",
     srcs = ["refined_layered_maps_test.cc"],
     data = [
-        "//maps:ubd_cave_ubdmap",
+        "//maps:ubd_cave",
         "//maps:ubd_cave_source_files",
-        "//maps:ubdev_cave_stress_ubdmap",
+        "//maps:ubdev_cave_stress",
         "//maps:ubdev_cave_stress_source_files",
-        "//maps:ubd_skatepark_ubdmap",
+        "//maps:ubd_skatepark",
         "//maps:ubd_skatepark_source_files",
-        "//maps:ubdev_testbed_ubdmap",
+        "//maps:ubdev_testbed",
         "//maps:ubdev_testbed_source_files",
     ],
     deps = [
@@ -1634,29 +1636,29 @@ cc_test(
     name = "refined_maps_test",
     srcs = ["refined_maps_test.cc"],
     data = [
-        "//maps:arx_novena_ta_ubdmap",
+        "//maps:arx_novena_ta",
         "//maps:arx_novena_ta_source_files",
-        "//maps:dangerous_crossing_t1_ubdmap",
+        "//maps:dangerous_crossing_t1",
         "//maps:dangerous_crossing_t1_source_files",
-        "//maps:dangerous_crossing_t2_ubdmap",
+        "//maps:dangerous_crossing_t2",
         "//maps:dangerous_crossing_t2_source_files",
-        "//maps:dangerous_crossing_ta_ubdmap",
+        "//maps:dangerous_crossing_ta",
         "//maps:dangerous_crossing_ta_source_files",
-        "//maps:katabatic_t2_ubdmap",
+        "//maps:katabatic_t2",
         "//maps:katabatic_t2_source_files",
-        "//maps:katabatic_ta_ubdmap",
+        "//maps:katabatic_ta",
         "//maps:katabatic_ta_source_files",
-        "//maps:raindance_t1_ubdmap",
+        "//maps:raindance_t1",
         "//maps:raindance_t1_source_files",
-        "//maps:raindance_t2_ubdmap",
+        "//maps:raindance_t2",
         "//maps:raindance_t2_source_files",
-        "//maps:raindance_ta_ubdmap",
+        "//maps:raindance_ta",
         "//maps:raindance_ta_source_files",
-        "//maps:ubd_slice_valley_ubdmap",
+        "//maps:ubd_slice_valley",
         "//maps:ubd_slice_valley_source_files",
-        "//maps:ubdev_carve_slope_ubdmap",
+        "//maps:ubdev_carve_slope",
         "//maps:ubdev_carve_slope_source_files",
-        "//maps:ubdev_rolling_hills_ubdmap",
+        "//maps:ubdev_rolling_hills",
         "//maps:ubdev_rolling_hills_source_files",
     ],
     deps = [
@@ -1770,7 +1772,7 @@ cc_test(
 )
 
 # pitch_rad and roll_rad through the frame, containment, footprint, bounds, mirroring, map
-# orientation, the .ubdmap round trip and a clearanceAlong cast on a loaded map.
+# orientation, the .map.ubd round trip and a clearanceAlong cast on a loaded map.
 cc_test(
     name = "structure_tilt_test",
     srcs = ["structure_tilt_test.cc"],
@@ -1833,7 +1835,7 @@ cc_test(
     ],
 )
 
-# GameMap::features: mapFeaturesError, the .ubdmap round trip and rejections, and the load path.
+# GameMap::features: mapFeaturesError, the .map.ubd round trip and rejections, and the load path.
 cc_test(
     name = "map_features_test",
     srcs = ["map_features_test.cc"],

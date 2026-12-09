@@ -9,16 +9,13 @@
 
 namespace unbound {
 
-/// \brief Sorted, unique stems of every regular `*.ubdmap` file directly in `dir`; empty when the
+/// \brief Sorted, unique stems of every regular `*.map.ubd` file directly in `dir`; empty when the
 ///   directory does not exist or cannot be read.
 /// \detail Not pure (reads the filesystem). A subdirectory whose own name happens to end in
-///   `.ubdmap` is not a regular file and is skipped. Callers discover once at session startup and
-///   keep the returned vector -- never per-command I/O.
+///   `.map.ubd` is not a regular file and is skipped; a file whose name only contains the suffix
+///   (`x.map.ubd.bak`) or ends in another one is not listed. Callers discover once at session
+///   startup and keep the returned vector -- never per-command I/O.
 [[nodiscard]] std::vector<std::string> discoverMapNames(std::string const& dir);
-
-/// \brief The file extension of a baked map, leading dot included: a map file is
-///   `<stem>` followed by it.
-inline constexpr std::string_view k_map_file_extension = ".ubdmap";
 
 /// \brief The file in a maps directory that lists the internal-testing-only map stems.
 inline constexpr std::string_view k_internal_maps_file_name = "internal_maps.txt";

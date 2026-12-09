@@ -332,9 +332,9 @@ struct SceneScript {
 
     std::string out_dir;
     /// `--map`. Empty (no `--map`) => the viewers' stage (`viewerStageMap`); `"flat"` => the 400 m
-    /// floor (`scene_map.hpp`); a name ending in `.ubdmap` => that file as-is;
+    /// floor (`scene_map.hpp`); a name ending in `.map.ubd` => that file as-is;
     /// otherwise a map name resolved the same way the game resolves `config.map_path`
-    /// (`maps/<name>.ubdmap` via `resolveRuntimePath`).
+    /// (`maps/<name>.map.ubd` via `resolveRuntimePath`).
     std::string map_name;
     suit::SuitType suit = suit::SuitType::k_light;
     /// 0 => `defaultLoadout(suit)`; 1..9 => the matching saved config loadout

@@ -1,6 +1,6 @@
 /// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
-// The map's spawn and overview layer keys: upmostGroundLayer, the .ubdmap presence-flag encoding
+// The map's spawn and overview layer keys: upmostGroundLayer, the .map.ubd presence-flag encoding
 // (saveMap/loadMap), the manifest keys (parseManifest, bakeMap's defaults and checks,
 // serializeManifest, exportMap).
 #include <array>
@@ -91,7 +91,7 @@ TEST(MapLayerKeysFile, AllFourPresenceCombinationsRoundTripAtIndexZeroAndTheUpmo
                 GameMap map = mapWithLayers(3);
                 map.spawn_layer = spawn;
                 map.overview_layer = overview;
-                GameMap const back = saveAndLoad(map, "keys_rt.ubdmap");
+                GameMap const back = saveAndLoad(map, "keys_rt.map.ubd");
                 EXPECT_EQ(back.spawn_layer, spawn) << g;
                 EXPECT_EQ(back.overview_layer, overview) << g;
             }
@@ -103,7 +103,7 @@ TEST(MapLayerKeysFile, BothKeysRoundTripOnASingleLayerMap) {
     GameMap map = mapWithLayers(1);
     map.spawn_layer = 0u;
     map.overview_layer = 0u;
-    GameMap const back = saveAndLoad(map, "keys_rt1.ubdmap");
+    GameMap const back = saveAndLoad(map, "keys_rt1.map.ubd");
     EXPECT_EQ(back.spawn_layer, Key{0u});
     EXPECT_EQ(back.overview_layer, Key{0u});
 }
@@ -112,7 +112,7 @@ TEST(MapLayerKeysFile, SpawnLayerAtTheLayerCountOrOddFailsToLoad) {
     for (std::uint32_t const bad : {3u, 1u}) {
         GameMap map = mapWithLayers(3);
         map.spawn_layer = bad;
-        std::string const path = tempDir() + "/bad_spawn.ubdmap";
+        std::string const path = tempDir() + "/bad_spawn.map.ubd";
         saveMap(map, path);
         EXPECT_NE(loadError(path).find("bad spawn layer"), std::string::npos) << bad;
     }
@@ -122,7 +122,7 @@ TEST(MapLayerKeysFile, OverviewLayerAtTheLayerCountOrOddFailsToLoad) {
     for (std::uint32_t const bad : {3u, 1u}) {
         GameMap map = mapWithLayers(3);
         map.overview_layer = bad;
-        std::string const path = tempDir() + "/bad_overview.ubdmap";
+        std::string const path = tempDir() + "/bad_overview.map.ubd";
         saveMap(map, path);
         EXPECT_NE(loadError(path).find("bad overview layer"), std::string::npos) << bad;
     }
@@ -131,25 +131,25 @@ TEST(MapLayerKeysFile, OverviewLayerAtTheLayerCountOrOddFailsToLoad) {
 // The presence bytes follow the 8-byte magic and the flag-modes byte: the spawn layer's at 9,
 // and with the spawn layer absent the overview layer's directly after it, at 10.
 TEST(MapLayerKeysFile, SpawnPresenceByteOfTwoFailsWithBadLayerKey) {
-    std::string const path = tempDir() + "/presence_spawn.ubdmap";
+    std::string const path = tempDir() + "/presence_spawn.map.ubd";
     saveMap(mapWithLayers(3), path);
     std::string bytes = readFile(path);
     ASSERT_GT(bytes.size(), 10u);
     ASSERT_EQ(bytes[9], '\0');
     bytes[9] = static_cast<char>(2);
-    std::string const patched = tempDir() + "/presence_spawn_patched.ubdmap";
+    std::string const patched = tempDir() + "/presence_spawn_patched.map.ubd";
     writeFile(patched, bytes);
     EXPECT_NE(loadError(patched).find("bad layer key"), std::string::npos);
 }
 
 TEST(MapLayerKeysFile, OverviewPresenceByteOfTwoFailsWithBadLayerKey) {
-    std::string const path = tempDir() + "/presence_overview.ubdmap";
+    std::string const path = tempDir() + "/presence_overview.map.ubd";
     saveMap(mapWithLayers(3), path);
     std::string bytes = readFile(path);
     ASSERT_GT(bytes.size(), 10u);
     ASSERT_EQ(bytes[10], '\0');
     bytes[10] = static_cast<char>(2);
-    std::string const patched = tempDir() + "/presence_overview_patched.ubdmap";
+    std::string const patched = tempDir() + "/presence_overview_patched.map.ubd";
     writeFile(patched, bytes);
     EXPECT_NE(loadError(patched).find("bad layer key"), std::string::npos);
 }

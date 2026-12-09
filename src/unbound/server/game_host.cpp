@@ -25,8 +25,8 @@
 #include "src/unbound/world/chat_command.hpp"
 #include "src/unbound/world/chat_line_rated.hpp"
 #include "src/unbound/world/chat_rate.hpp"
-#include "src/unbound/world/map_catalog.hpp"
 #include "src/unbound/world/team_palette.hpp"
+#include "unbound/common/file_kinds.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/game/mode_change.hpp"
 #include "unbound/kinematics/tuning.hpp"
@@ -842,9 +842,9 @@ void GameHost::changeMap(std::string map_name, GameMap map, WorldState initial) 
     m_bot_identities.clear();
     m_snapshot_ring.clear();
     // The wire/browser form every OTHER map_name field already carries (ServeSettings::map_name,
-    // GameConfig::map_path): "maps/<stem>.ubdmap", never the bare catalogue stem this function
+    // GameConfig::map_path): "maps/<stem>.map.ubd", never the bare catalogue stem this function
     // itself takes.
-    m_server_info_base.map_name = "maps/" + map_name + std::string(k_map_file_extension);
+    m_server_info_base.map_name = mapFilePath(map_name);
     for (Joiner& joiner : m_joiners) {
         if (joiner.agent_id) m_server.setAuthored(*joiner.agent_id);
         joiner.spawn_marker.reset();

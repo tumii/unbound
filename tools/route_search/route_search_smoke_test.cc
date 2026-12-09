@@ -35,7 +35,7 @@ using namespace unbound::route;
 namespace {
 
 GameMap const& katabatic() {
-    static GameMap const* const k_map = new GameMap(loadMap("maps/katabatic_ta.ubdmap"));
+    static GameMap const* const k_map = new GameMap(loadMap("maps/katabatic_ta.map.ubd"));
     return *k_map;
 }
 
@@ -235,7 +235,7 @@ TEST(RouteSearchSmoke, CappedSearchIsIndependentOfJobsAndNeverWorseThanItsBestSe
 
 GameMap const& dangerousCrossingT2() {
     static GameMap const* const k_map = [] {
-        auto* m = new GameMap(loadMap("maps/dangerous_crossing_t2.ubdmap"));
+        auto* m = new GameMap(loadMap("maps/dangerous_crossing_t2.map.ubd"));
         buildRegionIndex(m);
         return m;
     }();
@@ -271,7 +271,7 @@ TEST(RouteSearchSmoke, DangerousCrossingT2StandsHaveTwoTunnelGates) {
 
 GameMap const& katabaticIndexed() {
     static GameMap const* const k_map = [] {
-        auto* m = new GameMap(loadMap("maps/katabatic_ta.ubdmap"));
+        auto* m = new GameMap(loadMap("maps/katabatic_ta.map.ubd"));
         buildRegionIndex(m);
         return m;
     }();

@@ -41,10 +41,9 @@ inline constexpr std::size_t k_max_match_event_backlog = 32;
 ///   lines are stamped with (the sound thread schedules against the same clock).
 [[nodiscard]] std::int64_t nowNs();
 
-/// \brief The catalogue path for a resolved map stem (map_catalog.hpp's vocabulary), e.g.
-/// "ubd_cave"
-///   -> "maps/ubd_cave.ubdmap" -- the same shape GameConfig::map_path/ServeSettings::map_name
-///   carry.
+/// \brief The catalogue path for a resolved map stem (map_catalog.hpp's vocabulary):
+///   "maps/" + stem + k_map_file_suffix, e.g. "ubd_cave" -> "maps/ubd_cave.map.ubd", the shape
+///   mapFilePath (unbound/common/file_kinds.hpp) gives for a stem.
 [[nodiscard]] std::string mapPathForStem(std::string const& stem);
 
 /// \brief Appends `ChatLineTag{line.from_agent, line.scope, line.text, now_ns,

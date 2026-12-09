@@ -720,7 +720,7 @@ TEST(MessagesTest, DecodeStatsRejectsTruncationInsideTheNameAndBeforePresent) {
 TEST(MessagesTest, ServerInfoRoundTrips) {
     ServerInfoData info;
     info.server_name = "unbound test server";
-    info.map_name = "maps/ubdev_rolling_hills.ubdmap";
+    info.map_name = "maps/ubdev_rolling_hills.map.ubd";
     info.player_count = 3;
     info.max_players = 8;
     std::vector<std::byte> const request = encodeServerInfoRequest();
@@ -750,13 +750,13 @@ TEST(MessagesTest, PingPongRoundTripsAndRejectsCrossDecoding) {
 
 TEST(MessagesTest, SessionInfoCarriesTheSessionClampAndRespawnDelayAndMapName) {
     std::vector<std::byte> const free_dg = encodeSessionInfo(
-        SessionInfoData{freeHeading(), 2.5, 7.5, "maps/ubdev_rolling_hills.ubdmap"});
+        SessionInfoData{freeHeading(), 2.5, 7.5, "maps/ubdev_rolling_hills.map.ubd"});
     EXPECT_EQ(messageType(free_dg), MessageType::k_session_info);
     SessionInfoData const free_info = decodeSessionInfo(free_dg);
     EXPECT_FALSE(free_info.constraint.clamped());
     EXPECT_DOUBLE_EQ(free_info.respawn_delay_s, 2.5);
     EXPECT_DOUBLE_EQ(free_info.spawn_reservation_distance_m, 7.5);
-    EXPECT_EQ(free_info.map_name, "maps/ubdev_rolling_hills.ubdmap");
+    EXPECT_EQ(free_info.map_name, "maps/ubdev_rolling_hills.map.ubd");
 
     std::vector<std::byte> const clamped_dg =
         encodeSessionInfo(SessionInfoData{clampedTo(Slice{}), 0.0, 0.0, ""});
@@ -772,7 +772,7 @@ TEST(MessagesTest, SessionInfoCarriesTheSessionClampAndRespawnDelayAndMapName) {
 
 TEST(MessagesTest, SessionInfoRoundTripsSliceViewAllowedBothWays) {
     for (bool const allowed : {true, false}) {
-        SessionInfoData info{freeHeading(), 2.5, 7.5, "maps/ubdev_rolling_hills.ubdmap"};
+        SessionInfoData info{freeHeading(), 2.5, 7.5, "maps/ubdev_rolling_hills.map.ubd"};
         info.slice_view_allowed = allowed;
         SessionInfoData const decoded = decodeSessionInfo(encodeSessionInfo(info));
         EXPECT_EQ(decoded.slice_view_allowed, allowed);
@@ -780,12 +780,12 @@ TEST(MessagesTest, SessionInfoRoundTripsSliceViewAllowedBothWays) {
         EXPECT_FALSE(decoded.constraint.clamped());
         EXPECT_DOUBLE_EQ(decoded.respawn_delay_s, 2.5);
         EXPECT_DOUBLE_EQ(decoded.spawn_reservation_distance_m, 7.5);
-        EXPECT_EQ(decoded.map_name, "maps/ubdev_rolling_hills.ubdmap");
+        EXPECT_EQ(decoded.map_name, "maps/ubdev_rolling_hills.map.ubd");
     }
 }
 
 TEST(MessagesTest, SessionInfoRejectsEveryTruncation) {
-    SessionInfoData info{freeHeading(), 2.5, 7.5, "maps/ubdev_testbed.ubdmap"};
+    SessionInfoData info{freeHeading(), 2.5, 7.5, "maps/ubdev_testbed.map.ubd"};
     info.slice_view_allowed = false;
     std::vector<std::byte> const full = encodeSessionInfo(info);
     for (std::size_t len = 0; len < full.size(); ++len) {
@@ -796,7 +796,7 @@ TEST(MessagesTest, SessionInfoRejectsEveryTruncation) {
 }
 
 TEST(MessagesTest, SessionInfoRejectsASliceViewByteOtherThanZeroOrOne) {
-    SessionInfoData on{freeHeading(), 2.5, 7.5, "maps/ubdev_testbed.ubdmap"};
+    SessionInfoData on{freeHeading(), 2.5, 7.5, "maps/ubdev_testbed.map.ubd"};
     SessionInfoData off = on;
     off.slice_view_allowed = false;
     std::vector<std::byte> const on_dg = encodeSessionInfo(on);

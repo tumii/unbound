@@ -16,7 +16,7 @@ out="${1:-/tmp/unbound_sv/map_e_carve_slope}"
 shoot() {
     bazel-bin/tools/scene_viewer/scene_viewer \
         --out "$out/$1" \
-        --map bazel-bin/maps/ubdev_carve_slope.ubdmap \
+        --map bazel-bin/maps/ubdev_carve_slope.map.ubd \
         --suit medium \
         --camera free \
         --camera-frame world \

@@ -177,7 +177,7 @@ TEST(BuildOverviewTerrainTest, ShadesTheNormalisedTopSurfaceOnStackedFixtures) {
 }
 
 TEST(BuildOverviewTerrainTest, ShadesTheNormalisedTopSurfaceOnShippedMaps) {
-    for (char const* path : {"maps/ubd_skatepark.ubdmap", "maps/ubdev_pipe_park.ubdmap"}) {
+    for (char const* path : {"maps/ubd_skatepark.map.ubd", "maps/ubdev_pipe_park.map.ubd"}) {
         GameMap const map = loadMap(path);
         expectNormalisedTopSurface(map, 1, 1);
         expectNormalisedTopSurface(map, 16, 16);
@@ -203,8 +203,8 @@ TEST(BuildOverviewTerrainTest, FlatLayerZeroUnderAnUnevenTopIsNotConstant) {
 // On single-layer maps without carve regions the top surface is layer 0 bit for bit at every
 // overview cell centre, so the overview shades exactly what it shaded from layer 0.
 TEST(BuildOverviewTerrainTest, SingleLayerShippedMapsShadeLayerZeroUnchanged) {
-    for (char const* path : {"maps/dangerous_crossing_t2.ubdmap", "maps/ubdev_pipe_park.ubdmap",
-                             "maps/ta_dangerous_crossing.ubdmap"}) {
+    for (char const* path : {"maps/dangerous_crossing_t2.map.ubd", "maps/ubdev_pipe_park.map.ubd",
+                             "maps/ta_dangerous_crossing.map.ubd"}) {
         GameMap const map = loadMap(path);
         ASSERT_TRUE(map.regions.empty()) << path;
         double const w_mm = map.width_m * 1000.0;
@@ -223,7 +223,7 @@ TEST(BuildOverviewTerrainTest, SingleLayerShippedMapsShadeLayerZeroUnchanged) {
 }
 
 TEST(BuildOverviewTerrainTest, SkateparkIsNotConstant) {
-    GameMap const map = loadMap("maps/ubd_skatepark.ubdmap");
+    GameMap const map = loadMap("maps/ubd_skatepark.map.ubd");
     EXPECT_FALSE(
         isConstant(buildOverviewTerrain(map, k_overview_terrain_cells, k_overview_terrain_cells)));
 }
@@ -242,7 +242,7 @@ TEST(BuildOverviewTerrainTest, ShadesTheOverviewLayerNotTheTopSurface) {
 // Smoke: the shipped cave reads its floor, so the high flag levels and walls shade brighter than
 // the pool at the centre instead of the flat roof shading uniformly.
 TEST(BuildOverviewTerrainTest, StalactiteShadesItsFloorWithTheHighGroundBrighterThanThePool) {
-    GameMap const map = loadMap("maps/ubd_stalactite.ubdmap");
+    GameMap const map = loadMap("maps/ubd_stalactite.map.ubd");
     std::uint32_t const n = k_overview_terrain_cells;
     OverviewTerrain const terrain = buildOverviewTerrain(map, n, n);
     ASSERT_EQ(terrain.shade.size(), static_cast<std::size_t>(n) * n);

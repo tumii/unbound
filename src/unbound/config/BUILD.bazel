@@ -19,8 +19,8 @@ cc_library(
     ],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/common:file_kinds",
         ":window_mode",
-        "//src/unbound/world:map_catalog",
         "//unbound/game:bot_limit",
         "//unbound/game:game_mode",
         "//unbound/game:offered_modes",
@@ -83,7 +83,7 @@ cc_test(
     srcs = ["default_config_files_test.cc"],
     data = [
         "//configs:default_cfgs",
-        "//maps:all_ubdmaps",
+        "//maps:all",
     ],
     deps = [
         ":config",

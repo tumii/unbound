@@ -1,6 +1,6 @@
 /// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
-// The baked maps/ubd_tutorial.ubdmap's bounded tunnel roof, as relations: layer 1 alone is bounded
+// The baked maps/ubd_tutorial.map.ubd's bounded tunnel roof, as relations: layer 1 alone is bounded
 // and the roof rectangle is its only footprint; columns inside the footprint carry the slab between
 // layers 1 and 2 over a void, columns outside it are the ground alone; the roof's wall is drawn on
 // its south border over the tunnel's mouth and not on its west and east borders, where the three
@@ -30,7 +30,7 @@ namespace {
 constexpr double k_quantum_mm = 3.0;
 
 GameMap const& tutorialMap() {
-    static GameMap const k_map = loadMap("maps/ubd_tutorial.ubdmap");
+    static GameMap const k_map = loadMap("maps/ubd_tutorial.map.ubd");
     return k_map;
 }
 

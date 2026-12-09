@@ -26,7 +26,7 @@ namespace {
 // appendFeatureMeshes and featureLights. The map carries both a crystal and a non-crystal feature,
 // so both mesh paths and the light path run.
 TEST(FeatureMeshSmokeTest, RockGardenBuildsBoundedFeatureMeshesAndOneLightPerCrystal) {
-    GameMap const map = loadMap("maps/ubdev_rock_garden.ubdmap");
+    GameMap const map = loadMap("maps/ubdev_rock_garden.map.ubd");
     auto const crystal_count = static_cast<std::size_t>(std::ranges::count_if(
         map.features, [](MapFeature const& f) { return f.look == FeatureLook::k_crystal; }));
     ASSERT_GT(crystal_count, 0u);

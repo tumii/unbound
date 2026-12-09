@@ -1398,7 +1398,7 @@ TEST(GameConfigTest, DomainRoundTripEveryDomain) {
     custom.effect_color_r = 40;
     custom.effect_color_g = 50;
     custom.effect_color_b = 60;
-    custom.map_path = "maps/custom.ubdmap";
+    custom.map_path = "maps/custom.map.ubd";
     custom.net_port = 1234;
     custom.server_name = "custom server";
     custom.max_players = 16;
@@ -1847,7 +1847,7 @@ TEST(GameConfigTest, MigrationFromLegacyCoversEveryField) {
     custom.effect_color_r = 44;
     custom.effect_color_g = 55;
     custom.effect_color_b = 66;
-    custom.map_path = "maps/custom.ubdmap";
+    custom.map_path = "maps/custom.map.ubd";
     custom.net_port = 1234;
     custom.server_name = "custom server";
     custom.max_players = 16;
@@ -2153,7 +2153,7 @@ TEST(GameConfigTest, DiscoverConfigNamesFindsMatchingDomainOnly) {
 // The compiled fallback hosts the 1v1 duel on drop with no bots.
 TEST(GameConfigTest, DefaultMatchIsTheDuelOnDropWithNoBots) {
     GameConfig const config;
-    EXPECT_EQ(config.map_path, "maps/ubd_drop.ubdmap");
+    EXPECT_EQ(config.map_path, "maps/ubd_drop.map.ubd");
     EXPECT_EQ(config.game_mode, "duel");
     EXPECT_EQ(config.bots, 0);
 }

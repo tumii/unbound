@@ -33,6 +33,7 @@ cc_library(
     hdrs = ["config_server.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/common:file_kinds",
         ":first_start",
         ":model_shot_spec",
         ":route_view",

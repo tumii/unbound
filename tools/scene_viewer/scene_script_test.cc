@@ -84,7 +84,7 @@ TEST(ParseSceneArgsTest, MapNameIsEmptyWithoutMapAndVerbatimWithIt) {
     std::variant<SceneScript, std::string> const none = parseSceneArgs({"--out", "/tmp/s"});
     ASSERT_TRUE(std::holds_alternative<SceneScript>(none));
     EXPECT_EQ(std::get<SceneScript>(none).map_name, "");
-    for (std::string const name : {"flat", "testbed", "custom.ubdmap"}) {
+    for (std::string const name : {"flat", "testbed", "custom.map.ubd"}) {
         std::variant<SceneScript, std::string> const result =
             parseSceneArgs({"--out", "/tmp/s", "--map", name});
         ASSERT_TRUE(std::holds_alternative<SceneScript>(result)) << name;

@@ -5,7 +5,7 @@
 // (two flag stands, two spawn zones inside the map and over terrain, flags
 // on opposite halves of the base axis at a base-to-base distance a
 // 30 s no-boost travel time supports, every structure a well-formed box inside the map), plus the
-// skybox face size and the baked cell pitch. Loads the actual baked //maps:*_ubdmap products, not
+// skybox face size and the baked cell pitch. Loads the actual baked //maps:<stem> products, not
 // an in-test rebuild -- unlike cave_map_test.cc/testbed_map_test.cc there is no independent
 // generator to cross-check against; ter_to_source.py's own tests (maps/tools/ter_to_source_test.py)
 // cover the converter's numeric core instead. Real (non-centred) missions are not equidistant from
@@ -31,7 +31,7 @@
 namespace unbound {
 namespace {
 
-std::string mapPath(std::string const& name) { return "maps/" + name + ".ubdmap"; }
+std::string mapPath(std::string const& name) { return "maps/" + name + ".map.ubd"; }
 
 class ClassicMapsTest : public ::testing::TestWithParam<std::string> {};
 

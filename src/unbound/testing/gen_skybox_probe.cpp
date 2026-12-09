@@ -17,7 +17,7 @@
 #include <vector>
 
 #include "src/unbound/testing/equirect_fixture.hpp"
-#include "src/unbound/world/map_catalog.hpp"
+#include "unbound/common/file_kinds.hpp"
 
 namespace {
 
@@ -149,7 +149,7 @@ int main(int argc, char** argv) {
     std::string const heightmap_path = out_dir + "/probe_layer0.png";
     std::string const sky_path = out_dir + "/probe_sky.png";
     std::string const manifest_path = out_dir + "/probe_manifest.json";
-    std::string const ubdmap_path = out_dir + "/probe" + std::string(unbound::k_map_file_extension);
+    std::string const ubdmap_path = out_dir + "/probe" + std::string(unbound::k_map_file_suffix);
 
     if (!writeFlatHeightmap16(heightmap_path, k_heightmap_n, k_flat_height_value)) {
         std::fprintf(stderr, "failed to write %s\n", heightmap_path.c_str());

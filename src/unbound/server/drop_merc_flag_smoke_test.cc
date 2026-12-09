@@ -32,7 +32,7 @@ constexpr double k_drop_height_mm = 2000.0;
 constexpr std::uint64_t k_body = 1;
 
 GameMap const& dropMap() {
-    static GameMap const k_map = loadMap("maps/ubd_drop.ubdmap");
+    static GameMap const k_map = loadMap("maps/ubd_drop.map.ubd");
     return k_map;
 }
 

@@ -250,19 +250,19 @@ GameMap bakedWithAllStands(MapFlagModes m) {
 
 TEST(MapFlagModesFile, SaveLoadRoundTripsAllFourValues) {
     for (MapFlagModes const m : k_all_modes) {
-        std::string const path = tempDir() + "/modes_rt.ubdmap";
+        std::string const path = tempDir() + "/modes_rt.map.ubd";
         saveMap(bakedWithAllStands(m), path);
         EXPECT_EQ(loadMap(path).flag_modes, m);
     }
 }
 
 TEST(MapFlagModesFile, UnknownFlagModesByteThrows) {
-    std::string const path = tempDir() + "/modes_bad.ubdmap";
+    std::string const path = tempDir() + "/modes_bad.map.ubd";
     saveMap(bakedWithAllStands({}), path);
     std::string bytes = readFile(path);
     ASSERT_GT(bytes.size(), 8u);
     bytes[8] = static_cast<char>(0x04);
-    std::string const patched = tempDir() + "/modes_bad_patched.ubdmap";
+    std::string const patched = tempDir() + "/modes_bad_patched.map.ubd";
     {
         std::ofstream out(patched, std::ios::binary);
         out << bytes;
@@ -291,11 +291,11 @@ TEST(MapFlagModesExport, ModesSurviveExportThenParse) {
 
 TEST(MapFlagModesBakedMaps, ShippedMapsDeclareTheirModes) {
     std::vector<std::pair<std::string, MapFlagModes>> const cases = {
-        {"maps/ubd_drop.ubdmap", {.one_flag = true, .two_flag = false}},
-        {"maps/raindance_ta.ubdmap", {.one_flag = false, .two_flag = true}},
-        {"maps/katabatic_t2.ubdmap", {.one_flag = false, .two_flag = true}},
-        {"maps/ubd_tutorial.ubdmap", {.one_flag = false, .two_flag = true}},
-        {"maps/ubd_cave.ubdmap", {.one_flag = false, .two_flag = false}},
+        {"maps/ubd_drop.map.ubd", {.one_flag = true, .two_flag = false}},
+        {"maps/raindance_ta.map.ubd", {.one_flag = false, .two_flag = true}},
+        {"maps/katabatic_t2.map.ubd", {.one_flag = false, .two_flag = true}},
+        {"maps/ubd_tutorial.map.ubd", {.one_flag = false, .two_flag = true}},
+        {"maps/ubd_cave.map.ubd", {.one_flag = false, .two_flag = false}},
     };
     for (auto const& [path, modes] : cases) {
         SCOPED_TRACE(path);

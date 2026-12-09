@@ -334,6 +334,7 @@ cc_library(
     hdrs = ["session_feed.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/common:file_kinds",
         ":replay_beams",
         ":session_view",
         ":sound_feed",
@@ -349,7 +350,6 @@ cc_library(
         "//src/unbound/shell:playback_command",
         "//src/unbound/ui:bodiless_kind",
         "//src/unbound/world:chat",
-        "//src/unbound/world:map_catalog",
         "//unbound/common:playback_speed",
         "//unbound/common:vec3",
         "//unbound/common:weapon",
@@ -499,6 +499,7 @@ cc_library(
     hdrs = ["session_world.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/common:file_kinds",
         "//src/unbound/rules:spawn_select",
         "//src/unbound/rules:spawn_state",
         "//src/unbound/server:bot_roster",
@@ -808,7 +809,7 @@ cc_library(
 cc_test(
     name = "host_commands_test",
     srcs = ["host_commands_test.cc"],
-    data = ["//maps:all_ubdmaps"],
+    data = ["//maps:all"],
     deps = [
         ":command_rules",
         ":host_commands",
@@ -1232,7 +1233,7 @@ cc_test(
 cc_test(
     name = "flag_mode_gate_smoke_test",
     srcs = ["flag_mode_gate_smoke_test.cc"],
-    data = ["//maps:all_ubdmaps"],
+    data = ["//maps:all"],
     deps = [
         ":command_rules",
         ":local_commands",
@@ -1261,7 +1262,7 @@ cc_test(
 cc_test(
     name = "local_commands_test",
     srcs = ["local_commands_test.cc"],
-    data = ["//maps:all_ubdmaps"],
+    data = ["//maps:all"],
     deps = [
         ":command_rules",
         ":local_commands",
@@ -1486,8 +1487,8 @@ cc_test(
     srcs = ["client_session_test.cc"],
     # A server-administered map change: a second, distinct real map to reload.
     data = [
-        "//maps:ubd_cave_ubdmap",
-        "//maps:ubdev_testbed_ubdmap",
+        "//maps:ubd_cave",
+        "//maps:ubdev_testbed",
     ],
     deps = [
         "//src/unbound/shell:session_datums",

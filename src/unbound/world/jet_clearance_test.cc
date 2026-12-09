@@ -664,7 +664,7 @@ TEST(ClearanceAlongReferenceTest, LayersOnDifferentGridsMatchTheReference) {
 
 TEST(ClearanceAlongReferenceTest, RandomRaysOnRealMapsMatchTheReference) {
     for (std::string const path :
-         {"maps/ubd_skatepark.ubdmap", "maps/ubd_cave.ubdmap", "maps/ubdev_testbed.ubdmap"}) {
+         {"maps/ubd_skatepark.map.ubd", "maps/ubd_cave.map.ubd", "maps/ubdev_testbed.map.ubd"}) {
         SCOPED_TRACE(path);
         GameMap const map = loadMap(path);
         ASSERT_FALSE(map.layers.empty());
@@ -900,7 +900,7 @@ double highestFloorMm(GameMap const& map, double x_mm, double y_mm) {
 // so stacked floors and low ground all get starts. Skatepark's canyon (a void through the upper
 // slab along y = 40 m * sin(pi * x / 268 m), 66 m wide) always gets columns of its own.
 TEST(ClearanceAlongReferenceTest, StartsAboveEveryFloorOfTheRealMapsMatchTheReference) {
-    for (std::string const path : {"maps/ubd_skatepark.ubdmap", "maps/ubd_cave.ubdmap"}) {
+    for (std::string const path : {"maps/ubd_skatepark.map.ubd", "maps/ubd_cave.map.ubd"}) {
         SCOPED_TRACE(path);
         GameMap const map = loadMap(path);
         ASSERT_FALSE(map.layers.empty());
@@ -933,7 +933,7 @@ TEST(ClearanceAlongReferenceTest, StartsAboveEveryFloorOfTheRealMapsMatchTheRefe
             }
             return floors;
         };
-        if (path == "maps/ubd_skatepark.ubdmap") {
+        if (path == "maps/ubd_skatepark.map.ubd") {
             // Canyon centre-line points, each beside a point 53 m off the line on the upper slab.
             for (auto const& [x, y, beside_y] :
                  {std::tuple{0.0, 0.0, 53'000.0}, std::tuple{134'000.0, 40'000.0, -13'000.0},
@@ -967,7 +967,7 @@ TEST(ClearanceAlongReferenceTest, StartsAboveEveryFloorOfTheRealMapsMatchTheRefe
 }
 
 TEST(PointInSolidColumnTest, AgreesWithSolidIntervalsMembershipOnTheRealMaps) {
-    for (std::string const path : {"maps/ubd_skatepark.ubdmap", "maps/ubd_cave.ubdmap"}) {
+    for (std::string const path : {"maps/ubd_skatepark.map.ubd", "maps/ubd_cave.map.ubd"}) {
         SCOPED_TRACE(path);
         GameMap const map = loadMap(path);
         ASSERT_FALSE(map.layers.empty());
@@ -1104,7 +1104,7 @@ TEST(ClearanceAlongGridTest, CoveringGridEmptyGridAndNonCoveringGridGiveEqualHit
 
 TEST(ClearanceAlongGridTest, RandomRaysOnRealMapsAreEqualWithTheLoadedGridAndWithoutIt) {
     for (std::string const path :
-         {"maps/ubd_skatepark.ubdmap", "maps/ubd_cave.ubdmap", "maps/ubdev_testbed.ubdmap"}) {
+         {"maps/ubd_skatepark.map.ubd", "maps/ubd_cave.map.ubd", "maps/ubdev_testbed.map.ubd"}) {
         SCOPED_TRACE(path);
         GameMap const map = loadMap(path);
         ASSERT_FALSE(map.layers.empty());

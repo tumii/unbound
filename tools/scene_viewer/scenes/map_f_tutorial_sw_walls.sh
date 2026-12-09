@@ -17,7 +17,7 @@ out="${1:-/tmp/unbound_sv/map_f_tutorial_sw_walls}"
 shoot() {
     bazel-bin/tools/scene_viewer/scene_viewer \
         --out "$out/$1" \
-        --map bazel-bin/maps/ubd_tutorial.ubdmap \
+        --map bazel-bin/maps/ubd_tutorial.map.ubd \
         --suit medium \
         --camera free \
         --camera-frame world \

@@ -286,7 +286,7 @@ values.
 
 | item | ubd_stalactite | ubd_stalactite_s |
 |---|---|---|
-| map file | maps/ubd_stalactite.ubdmap | maps/ubd_stalactite_s.ubdmap |
+| map file | maps/ubd_stalactite.map.ubd | maps/ubd_stalactite_s.map.ubd |
 | extent, roof | 900 m, 400 m | 600 m, 300 m |
 | outline half, corner radius | 430, 50 | 290, 35 |
 | flags (y, z) | ±356, 280 | ±237, 186.67 |

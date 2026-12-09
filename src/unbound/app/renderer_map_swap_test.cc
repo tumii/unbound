@@ -33,7 +33,7 @@ GameMap loadRunfileMap(std::string const& name) {
         ADD_FAILURE() << "Runfiles::CreateForTest failed: " << error;
         return GameMap{};
     }
-    return loadMap(runfiles->Rlocation("unbound/maps/" + name + ".ubdmap"));
+    return loadMap(runfiles->Rlocation("unbound/maps/" + name + ".map.ubd"));
 }
 
 GameMap const& rollingHills() {

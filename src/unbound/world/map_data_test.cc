@@ -89,7 +89,7 @@ TEST(MapDataTest, RoundTripPreservesStructures) {
     arc.arc_edge = ArcEdge::k_rounded;
     map.structures.push_back(arc);
 
-    std::string const path = tempPath("roundtrip.ubdmap");
+    std::string const path = tempPath("roundtrip.map.ubd");
     saveMap(map, path);
     GameMap const loaded = loadMap(path);
 
@@ -123,7 +123,7 @@ TEST(MapDataTest, RoundTripPreservesStructures) {
 TEST(MapDataTest, LoadLeavesTheSkyColourEmptyEvenWhenTheSavedMapHadOne) {
     GameMap map = makeMap();
     map.sky_color = LayerRgba{0.1f, 0.2f, 0.3f, 1.0f};
-    std::string const path = tempPath("sky.ubdmap");
+    std::string const path = tempPath("sky.map.ubd");
     saveMap(map, path);
     GameMap const loaded = loadMap(path);
     EXPECT_FALSE(loaded.sky_color.has_value());
@@ -146,7 +146,7 @@ TEST(MapDataTest, RoundTripPreservesSkyboxSunWithAndWithoutFaces) {
                     map.skybox.rgba[i] = static_cast<std::uint8_t>((i * 37 + 11) % 256);
                 }
                 if (has_sun) map.skybox.sun = sun;
-                std::string const path = tempPath("sun.ubdmap");
+                std::string const path = tempPath("sun.map.ubd");
                 saveMap(map, path);
                 GameMap const loaded = loadMap(path);
                 SCOPED_TRACE(::testing::Message() << "has_sun " << has_sun << " face_size "
@@ -205,7 +205,7 @@ TEST(MapDataTest, RoundTripPreservesStructureStyleMapDefaultAndPerStructure) {
     plain.half_x_mm = 2000.0;
     map.structures.push_back(plain);  // left at StructureStyle{}, the type default
 
-    std::string const path = tempPath("structure_style.ubdmap");
+    std::string const path = tempPath("structure_style.map.ubd");
     saveMap(map, path);
     GameMap const loaded = loadMap(path);
 
@@ -251,7 +251,7 @@ TEST(MapDataTest, RoundTripPreservesZonesAndLinkedSpawnZoneIndex) {
     unlinked.zone_index = k_spawn_zone_unlinked;
     map.spawn_zones.push_back(unlinked);
 
-    std::string const path = tempPath("zones.ubdmap");
+    std::string const path = tempPath("zones.map.ubd");
     saveMap(map, path);
     GameMap const loaded = loadMap(path);
 
@@ -279,7 +279,7 @@ TEST(MapDataTest, LoadRejectsUnknownZoneKindByte) {
     bad.kind = static_cast<MapZoneKind>(2);  // >= k_map_zone_kind_count (2)
     map.zones.push_back(bad);
 
-    std::string const path = tempPath("bad_zone_kind.ubdmap");
+    std::string const path = tempPath("bad_zone_kind.map.ubd");
     saveMap(map, path);
     EXPECT_THROW(loadMap(path), std::runtime_error);
 }
@@ -321,7 +321,7 @@ TEST(EffectivePlayBoundsTest, DefaultGameMapIsAllZeros) {
 
 TEST(MapDataTest, RoundTripAbsentPlayBoundsAndDefaultStyle) {
     GameMap const map = makeMap();
-    std::string const path = tempPath("no_play_bounds.ubdmap");
+    std::string const path = tempPath("no_play_bounds.map.ubd");
     saveMap(map, path);
     GameMap const loaded = loadMap(path);
     EXPECT_FALSE(loaded.play_bounds.has_value());
@@ -334,7 +334,7 @@ TEST(MapDataTest, RoundTripPreservesPlayBoundsAndStyle) {
     map.bounds_style.color = LayerRgba{0.2f, 0.9f, 1.0f, 0.8f};
     map.bounds_style.grid_spacing_mm = 2000.0;
 
-    std::string const path = tempPath("play_bounds.ubdmap");
+    std::string const path = tempPath("play_bounds.map.ubd");
     saveMap(map, path);
     GameMap const loaded = loadMap(path);
 
@@ -365,7 +365,7 @@ TEST(MapDataTest, RoundTripPreservesEverySignField) {
     suit_name.max_distance_mm = 0.0;
     map.signs = {text, weapon_stats, suit_name};
 
-    std::string const path = tempPath("signs.ubdmap");
+    std::string const path = tempPath("signs.map.ubd");
     saveMap(map, path);
     GameMap const loaded = loadMap(path);
 
@@ -377,7 +377,7 @@ TEST(MapDataTest, RoundTripPreservesEverySignField) {
 
 // Smoke: the build bakes the testbed map with its demo sign; loading it gives that sign back.
 TEST(MapDataTest, TestbedMapLoadsItsDemoSign) {
-    GameMap const map = loadMap("maps/ubdev_testbed.ubdmap");
+    GameMap const map = loadMap("maps/ubdev_testbed.map.ubd");
     ASSERT_EQ(map.signs.size(), 1u);
     MapSign const& sign = map.signs[0];
     EXPECT_EQ(sign.content.source, SignSource::k_text);
@@ -388,14 +388,14 @@ TEST(MapDataTest, TestbedMapLoadsItsDemoSign) {
 
 TEST(MapDataTest, RoundTripWithoutSignsLoadsNone) {
     GameMap const map = makeMap();
-    std::string const path = tempPath("no_signs.ubdmap");
+    std::string const path = tempPath("no_signs.map.ubd");
     saveMap(map, path);
     EXPECT_TRUE(loadMap(path).signs.empty());
 }
 
 TEST(MapDataTest, RoundTripWithNoStructures) {
     GameMap const map = makeMap();
-    std::string const path = tempPath("empty_structures.ubdmap");
+    std::string const path = tempPath("empty_structures.map.ubd");
     saveMap(map, path);
     GameMap const loaded = loadMap(path);
     EXPECT_TRUE(loaded.structures.empty());
@@ -634,7 +634,7 @@ TEST(MapDataTest, RoundTripPreservesCourseKindAndZSpanPresence) {
     spawn_open.z_span.reset();
     map.spawn_zones.push_back(spawn_open);
 
-    std::string const path = tempPath("course_zones.ubdmap");
+    std::string const path = tempPath("course_zones.map.ubd");
     saveMap(map, path);
     GameMap const loaded = loadMap(path);
 
@@ -848,7 +848,7 @@ TEST(MapFormatTest, CircleBoundsFrustumAndSphereRoundTripThroughTheBinary) {
     sp.radius_mm = 1250.0;
     map.structures.push_back(sp);
 
-    std::string const path = tempPath("drop_roundtrip.ubdmap");
+    std::string const path = tempPath("drop_roundtrip.map.ubd");
     saveMap(map, path);
     GameMap const loaded = loadMap(path);
     ASSERT_TRUE(loaded.play_bounds.has_value());
@@ -886,7 +886,7 @@ TEST(MapDataTest, RoundTripPreservesRegionStyleSetAndAbsent) {
     all_default.style = StructureStyle{};
     map.regions.push_back(all_default);
 
-    std::string const path = tempPath("region_style.ubdmap");
+    std::string const path = tempPath("region_style.map.ubd");
     saveMap(map, path);
     GameMap const loaded = loadMap(path);
 
@@ -1021,7 +1021,7 @@ TEST(MapDataLayerRoundTrip, OneLayerComesBackBitForBitWithPairBoundedClearAndSet
     for (bool const bounded : {false, true}) {
         GameMap map = makeMap();
         map.layers = {distinctLayer(3, 2, 1.0f, bounded)};
-        GameMap const loaded = roundTrip(map, "one_layer.ubdmap");
+        GameMap const loaded = roundTrip(map, "one_layer.map.ubd");
         ASSERT_EQ(loaded.layers.size(), 1u);
         expectLayerBitIdentical(loaded.layers[0], map.layers[0], 0);
     }
@@ -1031,16 +1031,16 @@ TEST(MapDataLayerRoundTrip, ThreeLayersComeBackBitForBitInOrder) {
     GameMap map = makeMap();
     map.layers = {distinctLayer(3, 2, 0.0f, false), distinctLayer(3, 2, 5.0f, true),
                   distinctLayer(3, 2, 9.0f, false)};
-    GameMap const loaded = roundTrip(map, "three_layers.ubdmap");
+    GameMap const loaded = roundTrip(map, "three_layers.map.ubd");
     ASSERT_EQ(loaded.layers.size(), 3u);
     for (std::size_t l = 0; l < 3; ++l) expectLayerBitIdentical(loaded.layers[l], map.layers[l], l);
 }
 
 // Smoke: the shipped tutorial map saved again and reloaded equals itself in every layer field.
 TEST(MapDataLayerRoundTrip, TheTutorialMapRoundTripsEveryLayerField) {
-    GameMap const map = loadMap("maps/ubd_tutorial.ubdmap");
+    GameMap const map = loadMap("maps/ubd_tutorial.map.ubd");
     ASSERT_FALSE(map.layers.empty());
-    GameMap const loaded = roundTrip(map, "tutorial_again.ubdmap");
+    GameMap const loaded = roundTrip(map, "tutorial_again.map.ubd");
     ASSERT_EQ(loaded.layers.size(), map.layers.size());
     for (std::size_t l = 0; l < map.layers.size(); ++l) {
         expectLayerBitIdentical(loaded.layers[l], map.layers[l], l);
@@ -1055,7 +1055,7 @@ TEST(MapDataFiniteHeights, FiniteBoundaryValuesLoadBitForBit) {
         GameMap map = makeMap();
         map.layers = {distinctLayer(3, 2, 1.0f, false)};
         map.layers[0].heights_m[2] = value;
-        GameMap const loaded = roundTrip(map, "finite_boundary.ubdmap");
+        GameMap const loaded = roundTrip(map, "finite_boundary.map.ubd");
         ASSERT_EQ(loaded.layers.size(), 1u);
         expectLayerBitIdentical(loaded.layers[0], map.layers[0], 0);
     }
@@ -1077,7 +1077,7 @@ TEST(MapDataFiniteHeights, LoadRejectsANonFiniteHeightOnAnyLayerAtEitherEnd) {
                               distinctLayer(3, 2, 9.0f, false)};
                 std::vector<float>& h = map.layers[layer].heights_m;
                 h[last ? h.size() - 1 : 0] = bad;
-                std::string const path = tempPath("non_finite.ubdmap");
+                std::string const path = tempPath("non_finite.map.ubd");
                 saveMap(map, path);
                 try {
                     (void)loadMap(path);
@@ -1094,9 +1094,9 @@ TEST(MapDataFiniteHeights, LoadRejectsANonFiniteHeightOnAnyLayerAtEitherEnd) {
 // Smoke: the tutorial map saved unchanged reloads equal; with one layer-1 height set to NaN the
 // saved copy fails to load.
 TEST(MapDataFiniteHeights, TutorialCopyLoadsAndANaNInLayerOneIsRejected) {
-    GameMap map = loadMap("maps/ubd_tutorial.ubdmap");
+    GameMap map = loadMap("maps/ubd_tutorial.map.ubd");
     ASSERT_GE(map.layers.size(), 2u);
-    GameMap const loaded = roundTrip(map, "tutorial_finite.ubdmap");
+    GameMap const loaded = roundTrip(map, "tutorial_finite.map.ubd");
     ASSERT_EQ(loaded.layers.size(), map.layers.size());
     for (std::size_t l = 0; l < map.layers.size(); ++l) {
         expectLayerBitIdentical(loaded.layers[l], map.layers[l], l);
@@ -1104,7 +1104,7 @@ TEST(MapDataFiniteHeights, TutorialCopyLoadsAndANaNInLayerOneIsRejected) {
     ASSERT_FALSE(map.layers[1].heights_m.empty());
     map.layers[1].heights_m[map.layers[1].heights_m.size() / 2] =
         std::numeric_limits<float>::quiet_NaN();
-    std::string const path = tempPath("tutorial_nan.ubdmap");
+    std::string const path = tempPath("tutorial_nan.map.ubd");
     saveMap(map, path);
     EXPECT_THROW((void)loadMap(path), std::runtime_error);
 }
@@ -1158,7 +1158,7 @@ std::vector<char> fileBytes(std::string const& path) {
 TEST(MapDataTest, LoadBuildsTheStructureGridOverTheLoadedStructures) {
     GameMap const map = mapWithSomeStructures();
     ASSERT_TRUE(map.structure_grid.boxes.empty());
-    std::string const path = tempPath("structure_grid.ubdmap");
+    std::string const path = tempPath("structure_grid.map.ubd");
     saveMap(map, path);
     GameMap const loaded = loadMap(path);
     ASSERT_EQ(loaded.structures.size(), map.structures.size());
@@ -1168,11 +1168,11 @@ TEST(MapDataTest, LoadBuildsTheStructureGridOverTheLoadedStructures) {
 
 TEST(MapDataTest, SaveDoesNotWriteTheStructureGrid) {
     GameMap map = mapWithSomeStructures();
-    std::string const without = tempPath("grid_absent.ubdmap");
+    std::string const without = tempPath("grid_absent.map.ubd");
     saveMap(map, without);
     map.structure_grid = buildStructureGrid(map.structures);
     ASSERT_TRUE(structureGridCovers(map.structure_grid, map.structures.size()));
-    std::string const with = tempPath("grid_present.ubdmap");
+    std::string const with = tempPath("grid_present.map.ubd");
     saveMap(map, with);
     std::vector<char> const a = fileBytes(without);
     ASSERT_FALSE(a.empty());

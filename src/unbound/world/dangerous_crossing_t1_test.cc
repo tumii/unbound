@@ -39,7 +39,7 @@ Vec3<double> toWorld(Frame const& f, double u, double v, double z) {
 class DangerousCrossingT1Test : public ::testing::Test {
    protected:
     static void SetUpTestSuite() {
-        auto* loaded = new GameMap(loadMap("maps/dangerous_crossing_t1.ubdmap"));
+        auto* loaded = new GameMap(loadMap("maps/dangerous_crossing_t1.map.ubd"));
         buildRegionIndex(loaded);
         map = loaded;
     }
