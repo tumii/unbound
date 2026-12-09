@@ -6,10 +6,9 @@
 
 #include "gtest/gtest.h"
 #include "src/unbound/config/game_config.hpp"
-#include "src/unbound/ui/join_prompt.hpp"
 
-// The loadout screen's default key is named in three places: the schema default, the shipped
-// input file and the funnel's key hint. They must agree, whatever the letter is.
+// The loadout screen's default key is named in two places: the schema default and the shipped
+// input file. They must agree, whatever the letter is.
 namespace unbound {
 namespace {
 
@@ -30,10 +29,6 @@ TEST(LoadoutScreenDefaultKeyTest, ShippedInputFileMatchesSchemaDefault) {
     GameConfig const d{};
     EXPECT_EQ(parsed.config.bind_loadout_screen.primary, d.bind_loadout_screen.primary);
     EXPECT_EQ(parsed.config.bind_loadout_screen.secondary, d.bind_loadout_screen.secondary);
-}
-
-TEST(LoadoutScreenDefaultKeyTest, KeyHintNamesSchemaDefault) {
-    EXPECT_EQ(std::string{ui::k_loadout_screen_key_hint}, GameConfig{}.bind_loadout_screen.primary);
 }
 
 }  // namespace

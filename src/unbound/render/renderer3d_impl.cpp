@@ -1067,9 +1067,9 @@ class Renderer3d final : public Renderer {
     }
 
     /// \brief `aim` with `large_frame` set by `withLaunchFrame(aim, look_state, T, s.aim_clamp)`
-    ///   for the first entry of `s.ballistic_tilts` whose `agent_id` is `look_state`'s, `T` its
-    ///   `aim_point_mm` moved by `look_state.live.body.position - agent_position_mm` (the drawn
-    ///   sub-tick blend) and rounded to whole mm (`roundedAimPoint`); `aim` unchanged when it has
+    ///   for the first entry of `s.ballistic_tilts` whose `agent_id` is `look_state`'s, `T`
+    ///   `ballisticTiltDrawnAimPointMm(tilt, look_state.live.body.position)` (the drawn sub-tick
+    ///   blend) rounded to whole mm (`roundedAimPoint`); `aim` unchanged when it has
     ///   none. `frame` and `target` are kept, so only the large carrier's gun, its muzzle and its
     ///   arm's elbow tilt onto the launch.
     [[nodiscard]] static WeaponAim withBallisticTilt(FrameScene const& s,
@@ -1077,13 +1077,10 @@ class Renderer3d final : public Renderer {
         for (BallisticTilt const& tilt : s.ballistic_tilts) {
             if (tilt.agent_id != look_state.spawn.agent_id) continue;
             unbound::Vec3<Length> const feet = toLength(look_state.live.body.position);
+            Vec3d const drawn_feet_mm{feet.x.numerical_value_in(mm), feet.y.numerical_value_in(mm),
+                                      feet.z.numerical_value_in(mm)};
             return withLaunchFrame(
-                aim, look_state,
-                roundedAimPoint(Vec3d{
-                    tilt.aim_point_mm.x + feet.x.numerical_value_in(mm) - tilt.agent_position_mm.x,
-                    tilt.aim_point_mm.y + feet.y.numerical_value_in(mm) - tilt.agent_position_mm.y,
-                    tilt.aim_point_mm.z + feet.z.numerical_value_in(mm) -
-                        tilt.agent_position_mm.z}),
+                aim, look_state, roundedAimPoint(ballisticTiltDrawnAimPointMm(tilt, drawn_feet_mm)),
                 s.aim_clamp);
         }
         return aim;

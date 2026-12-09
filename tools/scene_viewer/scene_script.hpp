@@ -336,7 +336,7 @@ struct SceneScript {
     std::string map_name;
     suit::SuitType suit = suit::SuitType::k_light;
     /// 0 => `defaultLoadout(suit)`; 1..9 => the matching saved config loadout
-    /// (`app::loadoutFromConfig`).
+    /// (`loadoutFromConfig`).
     int loadout_index = 0;
     SceneCamera camera = SceneCamera::k_front;
     /// `--camera-at a,b,c`: the free camera's eye, three comma-separated finite doubles in mm, read

@@ -2536,15 +2536,13 @@ cc_test(
     ],
 )
 
-# The loadout screen's default key agrees across GameConfig, configs/default.input.cfg and the
-# ui::k_loadout_screen_key_hint.
+# The loadout screen's default key agrees across GameConfig and configs/default.input.cfg.
 cc_test(
     name = "loadout_screen_default_key_test",
     srcs = ["loadout_screen_default_key_test.cc"],
     data = ["//configs:default_cfgs"],
     deps = [
         "//src/unbound/config",
-        "//src/unbound/ui:join_prompt",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

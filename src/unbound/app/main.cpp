@@ -390,7 +390,7 @@ std::optional<std::string> hostedMapRefusal(unbound::ModeRules const& rules,
 int main(int argc, char** argv) {
     // Fills the loadouts domain's enum choices from the game's own weapon/suit tables, before
     // anything touches the schema (config dir seeding just below, /schema, any parse).
-    unbound::app::installLoadoutChoices();
+    unbound::installLoadoutChoices();
     // A bootstrap parse just for the flags needed before the config loads
     // (config dir/set, --configure): the real net-role parse (below) needs
     // config.net_port as its default, so parseNetConfig runs again once the
@@ -488,7 +488,8 @@ int main(int argc, char** argv) {
             [&self_path, &config_dir](unbound::ModelShotSpec const& spec) {
                 return unbound::app::renderModelShot(self_path, config_dir, spec,
                                                      unbound::app::modelViewPngPath());
-            });
+            },
+            {}, [&panel_children] { (void)panel_children.runningCount(); });
         panel_children.stopAll(unbound::app::k_panel_child_stop_grace);
         return 0;
     }
@@ -2093,8 +2094,8 @@ int main(int argc, char** argv) {
                 .choose_loadout =
                     [&](int index, unbound::Loadout const&) {
                         next_panel_actions.funnel_loadout = unbound::shell::PanelLoadoutPick{
-                            index, unbound::app::loadoutFromConfig(config, index),
-                            unbound::app::loadoutName(config, index)};
+                            index, unbound::loadoutFromConfig(config, index),
+                            unbound::loadoutName(config, index)};
                     },
                 .open_team_panel = [&] { next_panel_actions.open_team_panel = true; },
                 .open_loadout_editor =

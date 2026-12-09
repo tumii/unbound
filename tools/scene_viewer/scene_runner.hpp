@@ -37,7 +37,7 @@ inline constexpr double k_aim_distance_mm = 10'000.0;
 [[nodiscard]] std::string sceneConfigDir();
 
 /// \brief The config a scene runs with; never writes a file and never mints a player uid.
-/// \pre `app::installLoadoutChoices()` ran.
+/// \pre `installLoadoutChoices()` ran.
 /// \detail `GameConfig{}` when every agent has `loadout_index == 0`, with no file read. Otherwise
 ///   the `default` set of `sceneConfigDir()` via `loadGameConfigNamedSet`, so `active.cfg` and
 ///   personal sets are ignored. A missing domain file falls to schema defaults.

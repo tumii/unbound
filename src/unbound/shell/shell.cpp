@@ -417,7 +417,7 @@ class Frame {
                     m_out.panels.emplace_back(SelectLoadoutPanelRow{c.row});
                     Loadout const loadout =
                         m_loadout_rows_seeded
-                            ? app::loadoutFromConfig(m_config, c.row)
+                            ? loadoutFromConfig(m_config, c.row)
                             : m_in.loadout_screen_rows[static_cast<std::size_t>(c.row - 1)];
                     static_cast<void>(chooseLoadout(m_s.funnel, m_s.death, m_view, c.row, loadout));
                 } else if constexpr (std::is_same_v<T, Screenshot>) {
@@ -444,8 +444,8 @@ class Frame {
                         funnelPanelsOf(m_s.funnel, m_session).team == ui::PanelState::k_active;
                     if (!team_panel_active) {
                         chooseSavedLoadout(m_s.funnel, m_s.screen, m_s.death, m_view, c.index,
-                                           app::loadoutFromConfig(m_config, c.index),
-                                           app::loadoutName(m_config, c.index), m_in.now_ns,
+                                           loadoutFromConfig(m_config, c.index),
+                                           loadoutName(m_config, c.index), m_in.now_ns,
                                            m_config.auto_close_spawn_screen,
                                            m_session.tutorial_active);
                     }

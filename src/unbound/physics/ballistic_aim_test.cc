@@ -1079,11 +1079,19 @@ TEST(BallisticLaunchTest, TheMuzzleIsNearTheRealFiringPointTowardTheAimPoint) {
     std::optional<BallisticLaunch> const launch =
         ballisticLaunch(agents, map, freeHeading(), p, slotOf(k_w4), firstId(p));
     ASSERT_TRUE(launch.has_value());
-    Vec3<Length> const real = asLength(fireLaunchBasis(p, launch->aim_point, firstId(p)).origin);
-    Vec3<Length> const gap = asLength(launch->muzzle) - real;
-    // O2 is the muzzle for the first-pass direction; the real one is for the final aim point, a
-    // barrel rotation of a fraction of a degree away. Loose: well under a barrel length.
-    EXPECT_LT(std::hypot(horizontalMm(gap), gap.z.numerical_value_in(mm)), 500.0);
+    Vec3<Length> const real =
+        asLength(tickStartLaunchBasis(p, fireLaunchBasis(p, launch->aim_point, firstId(p))).origin);
+    Vec3<Length> const first_pass =
+        asLength(tickStartLaunchBasis(p, fireLaunchBasis(p, launch->mark, firstId(p))).origin);
+    auto const length_mm = [](Vec3<Length> const& d) {
+        return std::hypot(horizontalMm(d), d.z.numerical_value_in(mm));
+    };
+    double const first_gap_mm = length_mm(first_pass - real);
+    ASSERT_GT(first_gap_mm, 4.0) << "fixture: the arc must turn the barrel off the mark's line";
+    // O2 is the muzzle for the first-pass aim point T1; the real one is for the final aim point.
+    // The second pass corrects the first: O2 lies at least four times closer to the real muzzle
+    // than the first-pass muzzle O1 (aimed straight at the mark) does, within the 1 mm rounding.
+    EXPECT_LE(length_mm(asLength(launch->muzzle) - real), first_gap_mm / 4.0 + 1.0);
 }
 
 }  // namespace
