@@ -267,6 +267,18 @@ void drawHudColorPickerButton(StringField const& field, GameConfig* config) {
     }
 }
 
+// `name` as it fits in `width` pixels of the current font: whole when it fits, else its longest
+// prefix that fits with "..." appended (just "..." when not even one character does).
+std::string ellipsizedToWidth(std::string const& name, float width) {
+    if (ImGui::CalcTextSize(name.c_str()).x <= width) return name;
+    std::string shortened = name;
+    while (!shortened.empty()) {
+        shortened.pop_back();
+        if (ImGui::CalcTextSize((shortened + "...").c_str()).x <= width) break;
+    }
+    return shortened + "...";
+}
+
 // The per-domain "config: [load v] [new name] [save]" bar drawn atop each tab's field list. A load
 // or a save also records the domain's fields in menu->saved.
 void drawDomainBar(ConfigMenuState* menu, GameConfig* config, ConfigSection domain,
@@ -274,18 +286,25 @@ void drawDomainBar(ConfigMenuState* menu, GameConfig* config, ConfigSection doma
     ImGui::PushID(static_cast<int>(domain));
     ImGui::TextUnformatted("config:");
     ImGui::SameLine();
-    // ISSUE 26-10-29-12 Config menu set combo cuts long names mid-glyph
-    ImGui::SetNextItemWidth(160.0f);
+    // A name too long for the combo's preview is shortened with an ellipsis; hovering the combo
+    // shows it whole.
+    float const combo_width = 160.0f;
+    ImGui::SetNextItemWidth(combo_width);
     std::string& active = menu->active_selection[domain];
-    if (ImGui::BeginCombo("##load", active.c_str())) {
+    float const preview_width =
+        combo_width - ImGui::GetFrameHeight() - 2.0f * ImGui::GetStyle().FramePadding.x;
+    std::string const preview = ellipsizedToWidth(active, preview_width);
+    bool const combo_open = ImGui::BeginCombo("##load", preview.c_str());
+    if (preview != active && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", active.c_str());
+    if (combo_open) {
         for (std::string const& name : menu->discovered_names[domain]) {
             bool const selected = name == active;
             if (ImGui::Selectable(name.c_str(), selected) && name != active) {
                 loadDomainInto(menu->config_dir, domain, name, config);
                 active = name;
                 copyDomainFields(domain, *config, &menu->saved);
-                // Prefills "save as" with the just-loaded name, so a plain
-                // Save-as click overwrites it without retyping.
+                // Prefills the name field with the just-loaded name, so a plain
+                // "save" click overwrites it without retyping.
                 menu->save_as_name[domain] = name;
                 writeActiveSelection(menu->config_dir, menu->active_selection);
                 if (domain == ConfigSection::k_input) *input_domain_loaded = true;
@@ -302,7 +321,7 @@ void drawDomainBar(ConfigMenuState* menu, GameConfig* config, ConfigSection doma
     if (ImGui::InputTextWithHint("##saveas", "new name (optional)", buf, sizeof(buf)))
         menu->save_as_name[domain] = buf;
     ImGui::SameLine();
-    // Empty save-as text falls back to the active/loaded name, so re-saving
+    // An empty name field falls back to the active/loaded name, so re-saving
     // over it needs no retyping (the dropdown selection above already
     // prefills this text; this also covers a fresh menu open before any
     // selection is made).
@@ -460,12 +479,23 @@ void openConfigMenu(ConfigMenuState* menu, std::string const& config_dir) {
     for (ConfigSection const domain : allConfigSections()) {
         menu->discovered_names[domain] = discoverConfigNames(config_dir, domain);
         auto const it = menu->active_selection.find(domain);
-        std::string const name =
+        std::string name =
             it != menu->active_selection.end() ? it->second : std::string(k_protected_config_name);
+        // The same fallback loadGameConfigFromDomains takes: an invalid name, or a name whose
+        // file is missing, reads default.<domain>.cfg.
+        if (!isValidConfigName(name) ||
+            (!isProtectedConfigName(name) &&
+             !std::filesystem::exists(config_dir + "/" + domainFileName(name, domain)))) {
+            name = std::string(k_protected_config_name);
+        }
         loadDomainInto(config_dir, domain, name, &menu->saved);
     }
     menu->capturing.reset();
     menu->quit_confirm_open = false;
+}
+
+void recordDomainSaved(ConfigMenuState* menu, ConfigSection domain, GameConfig const& on_disk) {
+    copyDomainFields(domain, on_disk, &menu->saved);
 }
 
 namespace {

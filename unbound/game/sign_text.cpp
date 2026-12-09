@@ -101,8 +101,9 @@ std::vector<std::string> weaponStatLines(weapon::WeaponType w) {
     }
     if (weapon::describe(w).firing.pellets == 0) return lines;
     WeaponStats const s = weaponStats(w);
-    if (s.dps > 0.0) lines.push_back("DPS " + std::to_string(shownDps(s.dps)));
-    if (s.splash_dps > 0.0) lines.push_back("SPLASH DPS " + std::to_string(shownDps(s.splash_dps)));
+    if (shownDps(s.dps) > 0) lines.push_back("DPS " + std::to_string(shownDps(s.dps)));
+    if (shownDps(s.splash_dps) > 0)
+        lines.push_back("SPLASH DPS " + std::to_string(shownDps(s.splash_dps)));
     if (s.pouch_refill_s > 0.0) {
         std::string hits = "HITS ";
         for (std::size_t i = 0; i < s.hits_to_kill.size(); ++i) {

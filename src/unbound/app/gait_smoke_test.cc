@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <numbers>
+#include <optional>
 
 #include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/body_motion_drive.hpp"
@@ -112,6 +113,10 @@ TEST_P(GaitStrafeTest, TheFeetKeepTheirPlaceLandBetweenTurnsAndKeepTheAirBound) 
         std::array<bool, 2> was_planted = {true, true};
         int landings = 0;
         int turns = 0;
+        // The foot on the old travel side at the last turn, until it is seen planted: on the
+        // turn's frame or the next one.
+        std::optional<std::size_t> old_side_foot;
+        int frames_since_turn = 0;
         std::int64_t const start_ns = toNanos(world.tick);
         while (toNanos(world.tick) - start_ns < k_run_ns) {
             std::int64_t const since_ns = toNanos(world.tick) - start_ns;
@@ -152,6 +157,17 @@ TEST_P(GaitStrafeTest, TheFeetKeepTheirPlaceLandBetweenTurnsAndKeepTheAirBound) 
                 if (turns > 0) EXPECT_GE(landings, 1) << "before turn " << turns;
                 ++turns;
                 landings = 0;
+                old_side_foot = static_cast<std::size_t>(
+                    previous_sideways > 0.0 ? GaitFoot::k_right : GaitFoot::k_left);
+                frames_since_turn = 0;
+            }
+            if (old_side_foot.has_value()) {
+                if (gait.feet[*old_side_foot].planted) {
+                    old_side_foot.reset();
+                } else if (++frames_since_turn > 1) {
+                    ADD_FAILURE() << "old-side foot not down within a frame of turn " << turns;
+                    old_side_foot.reset();
+                }
             }
             if (sideways != 0.0) previous_sideways = sideways;
         }

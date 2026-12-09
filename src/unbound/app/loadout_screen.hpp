@@ -186,7 +186,7 @@ void applyUtilityChassis(Loadout& loadout, UtilityChassisOption option,
 ///   `scrolled_to_slot` the column scrolls to centre that card and records it there), the arm line,
 ///   the chassis/payload description lines under the grenade arm, the warning line in red when
 ///   present. No-op while `screen->open` is false.
-/// \todo ISSUE 26-09-19-02 Loadout screen focus marker, card polish and combo dirty guard
+/// \todo ISSUE 26-09-19-02 Loadout screen focus marker and card polish
 void drawLoadoutScreen(LoadoutScreen* screen, GameConfig* config, std::string const& config_dir,
                        LoadoutSelectCallback const& on_select);
 

@@ -494,11 +494,11 @@ int main(int argc, char** argv) {
     }
     std::vector<std::string> config_warnings;
     // Mutable: the in-game settings menu (config_menu.hpp) edits this
-    // directly via the descriptor table's member pointers. Most fields are
-    // launch constants regardless (read into local variables below and never
-    // re-read); the live ones re-read or republish from here -- bindings via
-    // apply_bindings, identity/master_volume_percent via the diff blocks in the render
-    // loop, mouse sensitivity straight off `config` at the mouselook site.
+    // directly via the descriptor table's member pointers. The fields
+    // fieldAppliesLive names are re-read or republished from here -- bindings via
+    // apply_bindings, identity and the volumes via the diff blocks in the render
+    // loop, the rest straight off `config` where they are used; every other field
+    // is read once at launch.
     unbound::GameConfig config = unbound::loadGameConfigFromDomains(config_dir, &config_warnings);
     for (std::string const& warning : config_warnings) {
         std::printf("[config] %s\n", warning.c_str());
@@ -1473,6 +1473,8 @@ int main(int argc, char** argv) {
                 // ISSUE 26-09-20-17 Config save writes more than intended
                 unbound::app::saveConfigDomain(config_dir, unbound::ConfigSection::k_graphics,
                                                graphics_name, config);
+                unbound::app::recordDomainSaved(&config_menu, unbound::ConfigSection::k_graphics,
+                                                config);
             }
             std::printf("[window] mode = %s (%dx%d)\n", config.window_mode.c_str(), window_width,
                         window_height);
@@ -1723,6 +1725,8 @@ int main(int argc, char** argv) {
         }
         if (out.reload.hud_domain.has_value()) {
             unbound::shell::copyHudDomainFields(*out.reload.hud_domain, &config);
+            unbound::app::recordDomainSaved(&config_menu, unbound::ConfigSection::k_hud,
+                                            *out.reload.hud_domain);
         }
         for (unbound::shell::PanelCommand const& command : out.panels) {
             std::visit(

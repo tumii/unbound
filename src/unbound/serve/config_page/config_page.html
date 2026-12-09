@@ -1780,7 +1780,8 @@ function renderDomainForm(domain) {
 let loadoutTables = { suits: [], weapons: [], melee_weapons: [], arm_items: [], chassis: [],
                       payloads: [], grenade_blasts: [], default_deployable: '', warning: '' };
 // Card index (1..9) -> the weapon-slot number (1..4) last edited on that card, for the right
-// column's own weapon block -- mirrors the in-game screen's `LoadoutScreen::focused_slot`.
+// column's own weapon block. It follows the last edit only; the in-game screen's
+// `LoadoutScreen::focused_slot` also follows a hovered closed combo.
 let loadoutFocusSlot = {};
 
 async function loadLoadoutTables() {
@@ -1810,7 +1811,7 @@ function loadoutArmItemInfo(token) {
 // tokens over the four numbered positions; "none" ignored) must stay within `suitToken`'s sidearm
 // capacity; for each class c from large down to small, the count whose own category ranks >= c
 // must stay within the suit's own capacity summed over classes >= c.
-// ISSUE 26-10-31-02 Browser loadout mirrors and the info page slot sentence have no test
+// ISSUE 26-10-31-02 Browser loadout mirrors have no test
 function loadoutCapacityHolds(suitToken, tokens) {
   const rank = { sidearm: 0, small: 1, medium: 2, large: 3 };
   const used = [0, 0, 0, 0];
