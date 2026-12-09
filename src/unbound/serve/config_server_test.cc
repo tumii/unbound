@@ -1076,6 +1076,28 @@ TEST(ConfigServerTest, HudDomainNamedConfigRoundTripsAnElementLine) {
     });
 }
 
+// A hud save lists both layouts' grammar errors, one "<key>: <message>" line each, and saves the
+// file regardless.
+TEST(ConfigServerTest, HudSaveReportsGrammarErrorsOfBothLayoutsAndSavesTheFile) {
+    std::string const config_dir = tempConfigDir("config_server_test_hud_both_reports");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        std::string const body =
+            "hud_element_4 = type=no_such_type anchor=top-left\n"
+            "spectator_element_2 = type=no_such_type anchor=top-left\n";
+        auto const saved = httpRequest(port, "POST", "/configs/hud/brokenhud", body);
+        ASSERT_TRUE(saved.has_value());
+        EXPECT_NE(saved->find("200 OK"), std::string::npos);
+        EXPECT_NE(saved->find("saved"), std::string::npos);
+        EXPECT_NE(saved->find("\nhud_element_4: "), std::string::npos) << *saved;
+        EXPECT_NE(saved->find("\nspectator_element_2: "), std::string::npos) << *saved;
+
+        auto const read_back = httpRequest(port, "GET", "/configs/hud/brokenhud");
+        ASSERT_TRUE(read_back.has_value());
+        EXPECT_NE(read_back->find("200 OK"), std::string::npos);
+        EXPECT_NE(read_back->find("spectator_element_2 = type=no_such_type"), std::string::npos);
+    });
+}
+
 // The preview's undo-drag button and the click-to-select state variable, the same
 // page-string pins the tabs get in ServesEditsAndStartsLikeTheBrowserFlow above -- the JS behaviour
 // itself (drag/undo/selection sync) is playtest-only (no JS harness in this repo).

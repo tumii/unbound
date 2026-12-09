@@ -2,10 +2,10 @@
 
 #pragma once
 
-#include <algorithm>
 #include <cstdint>
 #include <string>
 
+#include "src/unbound/render/spectator_hud_geometry.hpp"
 #include "src/unbound/render/view_state.hpp"
 #include "src/unbound/replay/replay_format.hpp"
 #include "src/unbound/replay/status.hpp"
@@ -27,24 +27,20 @@ namespace unbound::app {
 ///   (end_ns - start_ns). A live buffer at live (`view.live && view.at_live`): "LIVE" alone (no
 ///   percent, no PAUSED). A live buffer behind live (`view.live && !view.at_live`):
 ///   "LIVE -<delay>  <percent> %" with the delay as "m:ss" of (end_ns - position_ns), its minus
-///   sign (ASCII '-') always written. Every "m:ss" is whole minutes unpadded and whole seconds
-///   rounded down as two digits; a negative duration shows as 0:00. The percent is a plain integer
+///   sign (ASCII '-') always written. Every "m:ss" is `render::playbackClockText` of its duration
+///   (whole minutes unpadded, whole seconds rounded down as two digits; a negative duration shows
+///   as 0:00). The percent is a plain integer
 ///   (a minus sign only when negative). "  PAUSED" is appended when paused, except at live. E.g.
 ///   "REPLAY 1:05 / 12:00  -25 %  PAUSED", "LIVE -0:07  95 %  PAUSED". Pure.
 [[nodiscard]] inline std::string playbackLabel(PlaybackView const& view) {
     if (!view.active) return {};
     if (view.live && view.at_live) return "LIVE";
-    auto const minutes_seconds = [](std::int64_t duration_ns) {
-        std::int64_t const total_s = std::max<std::int64_t>(duration_ns, 0) / 1'000'000'000;
-        std::int64_t const seconds = total_s % 60;
-        return std::to_string(total_s / 60) + ":" + (seconds < 10 ? "0" : "") +
-               std::to_string(seconds);
-    };
-    std::string label = view.live ? "LIVE -" + minutes_seconds(view.end_ns - view.position_ns) +
-                                        "  " + std::to_string(view.percent) + " %"
-                                  : "REPLAY " + minutes_seconds(view.position_ns - view.start_ns) +
-                                        " / " + minutes_seconds(view.end_ns - view.start_ns) +
-                                        "  " + std::to_string(view.percent) + " %";
+    std::string label =
+        view.live ? "LIVE -" + render::playbackClockText(view.end_ns - view.position_ns) + "  " +
+                        std::to_string(view.percent) + " %"
+                  : "REPLAY " + render::playbackClockText(view.position_ns - view.start_ns) +
+                        " / " + render::playbackClockText(view.end_ns - view.start_ns) + "  " +
+                        std::to_string(view.percent) + " %";
     if (view.paused) label += "  PAUSED";
     return label;
 }

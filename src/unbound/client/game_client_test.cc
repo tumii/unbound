@@ -822,6 +822,43 @@ TEST(GameClientPresentationTest, APredictedShieldBlockKeepsItsStampWhenTheSnapsh
     EXPECT_EQ(shown(client, k_remote).last_shield_block, predicted);
 }
 
+// An incomplete snapshot tick past the predicted hit that does not carry the remote leaves that
+// remote's predicted shield block on record, so the complete snapshot revealing the hit later
+// keeps the predicted stamp.
+TEST(GameClientPresentationTest, AnIncompleteSnapshotWithoutTheRemoteKeepsItsPredictedBlock) {
+    WorldState initial = twoAgents();
+    initial.agents[1].live.vitals.shield = 100;
+    for (ProjectileState const& p : roundsAt(initial.agents[1], 0, 100)) {
+        initial.projectiles.push_back(p);
+    }
+    GameClient client(makeFlatMap(), 0, initial, 512);
+    WorldState baseline = nextSnapshotBase(client);
+    ASSERT_FALSE(agentIn(baseline, k_remote).live.vitals.last_damage)
+        << "test setup: the hit comes after the baseline";
+    client.applySnapshot(baseline);
+    std::optional<TickPoint> predicted;
+    WorldState snap;
+    for (int t = 0; t < 20 && !predicted; ++t) {
+        snap = nextSnapshotBase(client);
+        if (agentIn(snap, k_remote).live.vitals.last_damage.has_value()) {
+            predicted = shown(client, k_remote).last_shield_block;
+        }
+    }
+    ASSERT_TRUE(predicted.has_value()) << "test setup: a predicted step blocks with the shield";
+    ASSERT_LT(agentIn(snap, k_remote).live.vitals.shield, 100) << "test setup";
+    WorldState partial = snap;
+    std::erase_if(partial.agents,
+                  [](PlayerState const& agent) { return agent.spawn.agent_id == k_remote; });
+    for (int t = 0; t < 4; ++t) (void)client.predict(PlayerInputState{});
+    client.applySnapshot(partial, /*full=*/false, k_every_action_received, /*complete=*/false);
+    WorldState revealing = nextSnapshotBase(client);
+    ASSERT_EQ(agentIn(revealing, k_remote).live.vitals.last_damage, predicted)
+        << "test setup: the revealing snapshot carries the predicted hit";
+    ASSERT_NE(toNanos(client.tick()), toNanos(*predicted)) << "test setup: the snapshot lags";
+    client.applySnapshot(revealing);
+    EXPECT_EQ(shown(client, k_remote).last_shield_block, predicted);
+}
+
 // ---- shared agent helpers ---------------------------------------------------------------------
 
 constexpr std::uint64_t k_local = 0;

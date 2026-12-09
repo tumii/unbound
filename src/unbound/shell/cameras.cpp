@@ -137,11 +137,18 @@ double cameraDt(std::int64_t& last_ns, std::int64_t now_ns) {
     return dt_s;
 }
 
+/// \brief True while the spectator camera is on an agent: following one, flying to one, or
+///   awaiting one.
+bool cameraOnAgent(CameraState const& state) {
+    return state.spectate.following || state.spectator_camera.flyingToAgent() ||
+           state.spectator_camera.awaiting();
+}
+
 /// \brief Applies the queued spectator keys and the click pick.
 void applySpectatorCommands(CameraState& state, std::vector<PlayerState> const& bots, bool teamless,
                             std::optional<Ray3d> const& click_ray) {
     ui::SpectatorCamera& camera = state.spectator_camera;
-    bool const on_agent = state.spectate.following || camera.flyingToAgent() || camera.awaiting();
+    bool const on_agent = cameraOnAgent(state);
     ui::FollowView const team_view = on_agent ? camera.followView() : ui::FollowView::k_first;
     auto const go_to = [&](std::optional<std::uint64_t> agent_id, bool fly) {
         if (!agent_id.has_value()) return;
@@ -437,10 +444,9 @@ MouseDelta updateCameraLook(CameraState& state, LookContext const& context) {
 }
 
 void followFromHud(CameraState& state, std::uint64_t agent_id) {
-    bool const on_agent = state.spectate.following || state.spectator_camera.flyingToAgent() ||
-                          state.spectator_camera.awaiting();
-    state.spectator_camera.flyToAgent(
-        agent_id, on_agent ? state.spectator_camera.followView() : ui::FollowView::k_first);
+    state.spectator_camera.flyToAgent(agent_id, cameraOnAgent(state)
+                                                    ? state.spectator_camera.followView()
+                                                    : ui::FollowView::k_first);
 }
 
 WatchOutput updateWatching(CameraState& state, FrameInputs const& in, CameraRequest const& request,

@@ -1837,6 +1837,7 @@ float drawTextSegments(ImDrawList* draw_list, std::vector<HudTextSegment> const&
 ///   drawn in the row's grey) then the word "flag" in team `flag_team`'s resolved effect colour
 ///   (white for a team that is not numbered) -- the HUD-side twin of ui::flagWordSegment, never a
 ///   colour word.
+/// \todo ISSUE 26-12-08-21 Decide: the flag word's colour for a team that is not numbered
 std::vector<HudTextSegment> scoreFlagCarriedSegments(ColorPalette const& palette,
                                                      std::uint8_t flag_team) {
     SegmentColor flag_color{255, 255, 255};

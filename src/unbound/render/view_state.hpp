@@ -376,7 +376,7 @@ struct HudState {
     ///   `PlayerInputState::view_yaw` and `overview/overview.hpp`'s `OverviewAgent::
     ///   heading_milli_x/y` use), for the minimap's heading tick on the viewer's own row
     ///   (`OverviewAgent::is_viewer`). `nullopt` leaves that tick on the overview's own
-    ///   velocity-derived heading. Filled by each backend's `drawFrame` through
+    ///   replicated-yaw heading. Filled by each backend's `drawFrame` through
     ///   `minimapViewerHeadingYaw`: while the local ego itself is the viewer, the 3D backend's
     ///   mouselook yaw (`FrameScene::look_heading_yaw`) or the 2D backend's mouse-aim heading (the
     ///   yaw of the `weaponAim` frame the ego's held weapon already aims by); while following

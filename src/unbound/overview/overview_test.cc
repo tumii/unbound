@@ -6,10 +6,12 @@
 
 #include <cmath>
 #include <cstdint>
+#include <numbers>
 #include <optional>
 #include <vector>
 
 #include "src/unbound/testing/net_test_util.hpp"
+#include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/common/units.hpp"
@@ -28,8 +30,8 @@
 #include "unbound/state/world.hpp"
 
 // buildOverviewFrame's own contract (both overloads): order preserved, caps enforced by
-// truncation keeping the first entries, is_viewer set on exactly the matching id, heading zeroed
-// below the documented speed floor, and the WorldState overload matching the span overload on
+// truncation keeping the first entries, is_viewer set on exactly the matching id, heading taken
+// from the view yaw, and the WorldState overload matching the span overload on
 // identical data. OverviewSource's members are spans, so every test below keeps its own backing
 // vector alive for as long as the span into it is read.
 namespace unbound {
@@ -114,36 +116,33 @@ TEST(BuildOverviewFrameTest, IsViewerIsSetOnlyForTheMatchingId) {
     EXPECT_FALSE(buildOverviewFrame(source, map).agents[0].is_viewer);
 }
 
-TEST(BuildOverviewFrameTest,
-     HeadingIsZeroBelowTheSpeedFloorAndAUnitDirectionTimesAThousandAtOrAboveIt) {
+TEST(BuildOverviewFrameTest, HeadingIsTheViewYawUnitDirectionTimesAThousandWhateverTheVelocity) {
     GameMap const map = makeFlatMap();
 
-    auto heading_for = [&](std::int64_t vx, std::int64_t vy) {
-        std::vector<PlayerState> const agents = {withVelocity(makePlayer(0, 0, 0), vx, vy)};
+    auto heading_for = [&](double yaw_radians, std::int64_t vx, std::int64_t vy) {
+        PlayerState agent = withVelocity(makePlayer(0, 0, 0), vx, vy);
+        agent.live.look.view_yaw = yawToQuantum(yaw_radians);
+        std::vector<PlayerState> const agents = {agent};
         OverviewSource source;
         source.agents = agents;
         return buildOverviewFrame(source, map).agents[0];
     };
 
-    // Zero velocity -> zero heading.
-    OverviewAgent oa = heading_for(0, 0);
-    EXPECT_EQ(oa.heading_milli_x, 0);
+    OverviewAgent oa = heading_for(0.0, 0, 0);
+    EXPECT_EQ(oa.heading_milli_x, 1000);
     EXPECT_EQ(oa.heading_milli_y, 0);
 
-    // 50 mm/s < the 100 mm/s floor -> still zero.
-    oa = heading_for(50, 0);
+    oa = heading_for(std::numbers::pi / 2.0, 5000, 0);
     EXPECT_EQ(oa.heading_milli_x, 0);
-    EXPECT_EQ(oa.heading_milli_y, 0);
+    EXPECT_EQ(oa.heading_milli_y, 1000);
 
-    // (300, 400) mm/s -> magnitude 500, unit (0.6, 0.8) * 1000 = (600, 800).
-    oa = heading_for(300, 400);
-    EXPECT_EQ(oa.heading_milli_x, 600);
-    EXPECT_EQ(oa.heading_milli_y, 800);
-
-    // (-1000, 0) mm/s -> unit (-1, 0) * 1000 = (-1000, 0).
-    oa = heading_for(-1000, 0);
+    oa = heading_for(std::numbers::pi, 0, 3000);
     EXPECT_EQ(oa.heading_milli_x, -1000);
     EXPECT_EQ(oa.heading_milli_y, 0);
+
+    oa = heading_for(std::numbers::pi / 4.0, -2000, -2000);
+    EXPECT_EQ(oa.heading_milli_x, 707);
+    EXPECT_EQ(oa.heading_milli_y, 707);
 }
 
 TEST(BuildOverviewFrameTest, AgentOrderIsPreserved) {

@@ -1028,6 +1028,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//src/unbound/render:api",
+        "//src/unbound/render:spectator_hud_geometry",
         "//src/unbound/replay:format",
         "//src/unbound/replay:status",
     ],
