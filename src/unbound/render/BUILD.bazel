@@ -4218,6 +4218,8 @@ cc_library(
         ":tube_vert",
         ":view_cull",
         "//third_party/sdl3",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
     ],
 )
 

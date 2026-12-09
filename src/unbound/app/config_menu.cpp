@@ -562,23 +562,30 @@ void drawFieldRow(FieldDescriptor const& field, ConfigMenuState* menu, GameConfi
     ImGui::PopID();
 }
 
+/// \brief Draws one layout's parse status: "<label>: 0 errors" in green, or "<label>: N error(s)"
+///   in orange followed by one "  line <index + 1>: <message>" row per error.
+void drawLayoutErrors(char const* label, std::vector<render::HudParseError> const& errors) {
+    if (errors.empty()) {
+        ImGui::TextColored(ImVec4(0.6f, 0.9f, 0.6f, 1.0f), "%s: 0 errors", label);
+        return;
+    }
+    ImGui::TextColored(ImVec4(0.95f, 0.6f, 0.3f, 1.0f), "%s: %zu error(s)", label, errors.size());
+    for (render::HudParseError const& error : errors) {
+        ImGui::TextWrapped("  line %zu: %s", error.line_index + 1, error.message.c_str());
+    }
+}
+
 /// \brief Draws one section tab's content: the domain bar, the hud or loadouts extras, the
 ///   restart line when a shown field needs a restart, then the field rows in a scrolling child.
 void drawSectionTab(ConfigMenuState* menu, GameConfig* config, ConfigSection section,
                     std::vector<render::HudParseError> const& hud_errors,
+                    std::vector<render::HudParseError> const& spectator_hud_errors,
                     bool* out_open_hud_browser, bool* out_open_loadout_screen,
                     bool* input_domain_loaded) {
     drawDomainBar(menu, config, section, input_domain_loaded);
     if (section == ConfigSection::k_hud) {
-        if (hud_errors.empty()) {
-            ImGui::TextColored(ImVec4(0.6f, 0.9f, 0.6f, 1.0f), "layout: 0 errors");
-        } else {
-            ImGui::TextColored(ImVec4(0.95f, 0.6f, 0.3f, 1.0f), "layout: %zu error(s)",
-                               hud_errors.size());
-            for (render::HudParseError const& error : hud_errors) {
-                ImGui::TextWrapped("  line %zu: %s", error.line_index + 1, error.message.c_str());
-            }
-        }
+        drawLayoutErrors("layout", hud_errors);
+        drawLayoutErrors("spectator layout", spectator_hud_errors);
         if (hudConfigLooksStale(*config)) {
             ImGui::TextColored(ImVec4(0.95f, 0.85f, 0.4f, 1.0f),
                                "this file looks older than the current default.hud.cfg (a missing "
@@ -618,6 +625,7 @@ void drawSectionTab(ConfigMenuState* menu, GameConfig* config, ConfigSection sec
 
 bool drawConfigMenu(ConfigMenuState* menu, GameConfig* config,
                     std::vector<render::HudParseError> const& hud_errors,
+                    std::vector<render::HudParseError> const& spectator_hud_errors,
                     bool* out_open_hud_browser, bool* out_open_loadout_screen,
                     TimeScale* time_scale, bool time_scale_allowed, bool* out_quit_game) {
     *out_open_hud_browser = false;
@@ -646,8 +654,8 @@ bool drawConfigMenu(ConfigMenuState* menu, GameConfig* config,
                 flags |= ImGuiTabItemFlags_UnsavedDocument;
             if (select_tab == name) flags |= ImGuiTabItemFlags_SetSelected;
             if (!ImGui::BeginTabItem(name.c_str(), nullptr, flags)) continue;
-            drawSectionTab(menu, config, section, hud_errors, out_open_hud_browser,
-                           out_open_loadout_screen, &input_domain_loaded);
+            drawSectionTab(menu, config, section, hud_errors, spectator_hud_errors,
+                           out_open_hud_browser, out_open_loadout_screen, &input_domain_loaded);
             ImGui::EndTabItem();
         }
         ImGuiTabItemFlags const dev_flags = select_tab == std::string_view("development")

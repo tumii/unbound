@@ -956,7 +956,7 @@ int main(int argc, char** argv) {
                 bool open_loadout_screen_unused = false;
                 unbound::app::TimeScale time_scale_unused;
                 bool quit_game_unused = false;
-                unbound::app::drawConfigMenu(&config_menu, &config, hud.layout.errors,
+                unbound::app::drawConfigMenu(&config_menu, &config, hud.layout.errors, {},
                                              &open_hud_browser, &open_loadout_screen_unused,
                                              &time_scale_unused, false, &quit_game_unused);
                 break;

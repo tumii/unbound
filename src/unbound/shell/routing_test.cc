@@ -1316,6 +1316,14 @@ TEST_F(RoutingTest, LeftPressInReplayGivesHudPress) {
     EXPECT_EQ(countOf<HudPress>(route(press(k_button_left)).commands), 1u);
 }
 
+TEST_F(RoutingTest, SpectatorLeftPressWhileConnectingGivesNoHudPress) {
+    m_context.spectating = true;
+    m_context.app_mode = AppMode::k_connecting;
+    EXPECT_EQ(countOf<HudPress>(route(press(k_button_left)).commands), 0u);
+    m_session.replay_mode = true;
+    EXPECT_EQ(countOf<HudPress>(route(press(k_button_left)).commands), 0u);
+}
+
 // --- routeEvents freezes the context except the two panel flags
 // -----------------------------------
 
