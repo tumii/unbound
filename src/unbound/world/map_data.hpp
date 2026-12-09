@@ -239,8 +239,11 @@ struct RegionAabbMm {
 void buildRegionIndex(GameMap* map);
 
 /// \brief The .map.ubd layout version saveMap writes right after the 8-byte magic and loadMap
-///   requires. Bumped by hand with every change to the file layout.
-inline constexpr std::uint32_t k_map_format_version = 1;
+///   requires. Bumped by hand with every change to the file layout, by adding 0x10000.
+/// \detail The low 16 bits stay 0x4D56, so the word's first byte (read little-endian) is 0x56 and
+///   its second 0x4D. A file without the version word had its flag-modes byte (0 to 3) and a
+///   spawn-layer presence byte (0 or 1) there, so no such file matches any version.
+inline constexpr std::uint32_t k_map_format_version = 0x0001'4D56;
 
 /// \brief How to rebuild the baked maps after a format change; ends every format-version
 ///   mismatch message and the map-load failure hints.
@@ -249,15 +252,14 @@ inline constexpr char k_map_rebake_hint[] =
 
 /// \brief Loads a .map.ubd file written by saveMap().
 /// \detail A layer round-trips as its grid size, heights, normals, style and `pair_bounded`, each
-///   bit for bit. A file written by a build with a different layout fails to load or yields a
-///   wrong map. `structure_grid` is `buildStructureGrid(structures)`, so it covers the loaded
-///   structures. `flag_modes` round-trips with saveMap; its byte follows the 8-byte magic and the
-///   uint32 format version.
-///   `spawn_layer` and `overview_layer` round-trip with saveMap, absent included.
-///   `region_index_offsets` and `region_index_ids` come back exactly as saveMap wrote them;
-///   loadMap never rebuilds them. A baked map (bakeMap runs buildRegionIndex) therefore loads with
-///   its index built; a map saved with an empty or stale index loads with that index, and a caller
-///   must run buildRegionIndex before topSurfaceHeight or any other index reader.
+///   bit for bit. A file whose layout changed without a k_map_format_version bump fails to load or
+///   yields a wrong map. `structure_grid` is `buildStructureGrid(structures)`, so it covers the
+///   loaded structures. `flag_modes` round-trips with saveMap; its byte follows the 8-byte magic
+///   and the uint32 format version. `spawn_layer` and `overview_layer` round-trip with saveMap,
+///   absent included. `region_index_offsets` and `region_index_ids` come back exactly as saveMap
+///   wrote them; loadMap never rebuilds them. A baked map (bakeMap runs buildRegionIndex) therefore
+///   loads with its index built; a map saved with an empty or stale index loads with that index,
+///   and a caller must run buildRegionIndex before topSurfaceHeight or any other index reader.
 /// \throws std::runtime_error on any read/format error. Throws when a layer height is not finite
 ///   (NaN, +infinity or -infinity); that message contains "non-finite height", the layer index and
 ///   the sample index. Throws when a callout's name count exceeds k_max_callout_name_bytes or its
