@@ -47,9 +47,9 @@ struct Pose {
 };
 
 GameMap const& cachedMap(std::string const& name) {
-    static GameMap const k_testbed = loadMap("maps/ubdev_testbed.ubdmap");
-    static GameMap const k_cave = loadMap("maps/ubd_cave.ubdmap");
-    static GameMap const k_tutorial = loadMap("maps/ubd_tutorial.ubdmap");
+    static GameMap const k_testbed = loadMap("maps/ubdev_testbed.map.ubd");
+    static GameMap const k_cave = loadMap("maps/ubd_cave.map.ubd");
+    static GameMap const k_tutorial = loadMap("maps/ubd_tutorial.map.ubd");
     if (name == "testbed") return k_testbed;
     if (name == "cave") return k_cave;
     return k_tutorial;

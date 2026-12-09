@@ -60,7 +60,9 @@ cc_library(
     name = "map_load_notice",
     hdrs = ["map_load_notice.hpp"],
     visibility = ["//visibility:public"],
-    deps = ["//src/unbound/world:map_catalog"],
+    deps = [
+        "//unbound/common:file_kinds",
+    ],
 )
 
 # A staged load's checklist, bar fill and log lines (pure, header-only).
@@ -86,6 +88,7 @@ cc_test(
     srcs = ["map_load_notice_test.cc"],
     deps = [
         ":map_load_notice",
+        "//unbound/common:file_kinds",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -291,7 +294,7 @@ cc_test(
 cc_test(
     name = "hud_state_test",
     srcs = ["hud_state_test.cc"],
-    data = ["//maps:ubd_drop_ubdmap"],
+    data = ["//maps:ubd_drop"],
     deps = [
         ":hud_state",
         ":session_datums",

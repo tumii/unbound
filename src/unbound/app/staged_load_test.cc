@@ -37,7 +37,7 @@ GameMap const& testMap() {
             ADD_FAILURE() << "Runfiles::CreateForTest failed: " << error;
             return GameMap{};
         }
-        return loadMap(runfiles->Rlocation("unbound/maps/ubdev_rolling_hills.ubdmap"));
+        return loadMap(runfiles->Rlocation("unbound/maps/ubdev_rolling_hills.map.ubd"));
     }();
     return k_map;
 }
@@ -75,7 +75,7 @@ std::vector<std::function<void()>> appendingSteps(std::vector<int>& ran, int cou
 }
 
 TEST_F(StagedLoadTest, StepsRunInOrderAndFinishTheLoad) {
-    shell::LoadProgress progress = shell::startLoadProgress("maps/x.ubdmap", {"a", "b", "c"}, 0);
+    shell::LoadProgress progress = shell::startLoadProgress("maps/x.map.ubd", {"a", "b", "c"}, 0);
     std::vector<int> ran;
     EXPECT_EQ(run(progress, appendingSteps(ran, 3)), StagedLoadEnd::k_done);
     EXPECT_EQ(ran, (std::vector<int>{0, 1, 2}));
@@ -84,7 +84,7 @@ TEST_F(StagedLoadTest, StepsRunInOrderAndFinishTheLoad) {
 }
 
 TEST_F(StagedLoadTest, AlreadyFinishedStepIsKeptAndTheRestRun) {
-    shell::LoadProgress progress = shell::startLoadProgress("maps/x.ubdmap", {"a", "b", "c"}, 0);
+    shell::LoadProgress progress = shell::startLoadProgress("maps/x.map.ubd", {"a", "b", "c"}, 0);
     shell::finishLoadStep(progress, 5);
     std::vector<int> ran;
     EXPECT_EQ(run(progress, appendingSteps(ran, 2)), StagedLoadEnd::k_done);
@@ -95,7 +95,7 @@ TEST_F(StagedLoadTest, AlreadyFinishedStepIsKeptAndTheRestRun) {
 }
 
 TEST_F(StagedLoadTest, ThrowingStepPropagatesAndStopsTheLoad) {
-    shell::LoadProgress progress = shell::startLoadProgress("maps/x.ubdmap", {"a", "b", "c"}, 0);
+    shell::LoadProgress progress = shell::startLoadProgress("maps/x.map.ubd", {"a", "b", "c"}, 0);
     std::vector<int> ran;
     std::vector<std::function<void()>> steps;
     steps.emplace_back([&ran] { ran.push_back(0); });
@@ -108,7 +108,7 @@ TEST_F(StagedLoadTest, ThrowingStepPropagatesAndStopsTheLoad) {
 }
 
 TEST_F(StagedLoadTest, QueuedQuitReturnsBeforeAnyStep) {
-    shell::LoadProgress progress = shell::startLoadProgress("maps/x.ubdmap", {"a", "b"}, 0);
+    shell::LoadProgress progress = shell::startLoadProgress("maps/x.map.ubd", {"a", "b"}, 0);
     SDL_Event quit{};
     quit.type = SDL_EVENT_QUIT;
     ASSERT_TRUE(SDL_PushEvent(&quit));
@@ -119,7 +119,7 @@ TEST_F(StagedLoadTest, QueuedQuitReturnsBeforeAnyStep) {
 }
 
 TEST_F(StagedLoadTest, EmptyStepsOnFinishedProgressIsDone) {
-    shell::LoadProgress progress = shell::startLoadProgress("maps/x.ubdmap", {"a"}, 0);
+    shell::LoadProgress progress = shell::startLoadProgress("maps/x.map.ubd", {"a"}, 0);
     shell::finishLoadStep(progress, 3);
     EXPECT_EQ(run(progress, {}), StagedLoadEnd::k_done);
     EXPECT_EQ(progress.durations_ns, std::vector<std::int64_t>{3});

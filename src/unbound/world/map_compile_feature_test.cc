@@ -828,7 +828,7 @@ Vec3<double> capsuleEnd(StructurePrimitive const& s, double sign) {
 }
 
 TEST(MapCompileSmoke, RockGardenBakesItsFeaturesAsTheGameLoadsIt) {
-    GameMap const map = loadMap("maps/ubdev_rock_garden.ubdmap");
+    GameMap const map = loadMap("maps/ubdev_rock_garden.map.ubd");
     EXPECT_EQ(mapFeaturesError(map), std::nullopt);
     ASSERT_EQ(map.structures.size(), 28u);
     for (StructurePrimitive const& s : map.structures) {

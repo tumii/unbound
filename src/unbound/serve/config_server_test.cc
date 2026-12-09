@@ -2011,14 +2011,14 @@ struct ReplayDirs {
     std::string maps;
 };
 
-// Fresh config/replays/maps dirs under TEST_TMPDIR; the maps dir holds "floor.ubdmap".
+// Fresh config/replays/maps dirs under TEST_TMPDIR; the maps dir holds "floor.map.ubd".
 ReplayDirs replayDirs(std::string const& name) {
     ReplayDirs dirs{tempConfigDir((name + "_config").c_str()),
                     tempConfigDir((name + "_replays").c_str()),
                     tempConfigDir((name + "_maps").c_str())};
     std::filesystem::create_directories(dirs.replays);
     std::filesystem::create_directories(dirs.maps);
-    saveMap(flatFloor(), dirs.maps + "/floor.ubdmap");
+    saveMap(flatFloor(), dirs.maps + "/floor.map.ubd");
     return dirs;
 }
 
@@ -2176,7 +2176,7 @@ TEST(ReplayRoutesTest, OverviewAtStartMidAndPastTheEndIsClampedAndMatchesTheRead
     ReplayDirs const dirs = replayDirs("replay_routes_overview");
     std::string const name = writeReplay(dirs.replays, "floor", 1'700'000'000);
     std::string const path = dirs.replays + "/" + name;
-    std::string const map_path = dirs.maps + "/floor.ubdmap";
+    std::string const map_path = dirs.maps + "/floor.map.ubd";
     std::int64_t const duration_ms = (k_replay_worlds - 1) * k_replay_step_ns / k_replay_ms;
     std::string const duration = "\"duration_ms\":" + std::to_string(duration_ms);
     withReplayPanel(dirs, nullptr, [&](std::uint16_t port) {
@@ -2320,7 +2320,7 @@ TEST(ReplayRoutesTest, OverviewOfAClientFileWithAViewerAndOfAHighFidelityFileMat
         dirs.replays, {replay::Role::k_server, replay::Fidelity::k_low, "floor", 1'650'000'000});
     std::string const high = writeReplayAs(
         dirs.replays, {replay::Role::k_server, replay::Fidelity::k_high, "floor", 1'600'000'000});
-    std::string const map_path = dirs.maps + "/floor.ubdmap";
+    std::string const map_path = dirs.maps + "/floor.map.ubd";
     std::int64_t const mid = 333;
     withReplayPanel(dirs, nullptr, [&](std::uint16_t port) {
         std::string const at = " " + std::to_string(mid);
@@ -2372,7 +2372,7 @@ TEST(ReplayRoutesTest, ThePreviewedFileStaysOpenUntilItsModificationTimeChanges)
                                 1'700'000'000};
     std::string const name = writeReplayAs(dirs.replays, header);
     std::string const path = dirs.replays + "/" + name;
-    std::string const map_path = dirs.maps + "/floor.ubdmap";
+    std::string const map_path = dirs.maps + "/floor.map.ubd";
     auto const mtime = std::filesystem::last_write_time(path);
     std::vector<std::byte> const shifted = replayFileBytes(header, true, std::nullopt, 500.0);
     ASSERT_EQ(shifted.size(), std::filesystem::file_size(path));
@@ -2436,12 +2436,12 @@ struct RouteDirs {
     std::string routes;
 };
 
-// replayDirs plus a routes dir; the maps dir also holds "flat2.ubdmap" (twoStandFloor).
+// replayDirs plus a routes dir; the maps dir also holds "flat2.map.ubd" (twoStandFloor).
 RouteDirs routeDirs(std::string const& name) {
     RouteDirs dirs{replayDirs(name), tempConfigDir((name + "_routes").c_str())};
     std::filesystem::create_directories(dirs.routes);
-    saveMap(twoStandFloor(), dirs.base.maps + "/flat2.ubdmap");
-    saveMap(flatFloor(), dirs.base.maps + "/bare.ubdmap");
+    saveMap(twoStandFloor(), dirs.base.maps + "/flat2.map.ubd");
+    saveMap(flatFloor(), dirs.base.maps + "/bare.map.ubd");
     return dirs;
 }
 
@@ -2523,7 +2523,7 @@ TEST(RouteRoutesTest, RouteRolloutOfALegalRouteIsTheViewRunAsJson) {
         auto const rollout = httpRequest(port, "POST", "/route_rollout", " ok.json\n");
         ASSERT_TRUE(rollout.has_value());
         EXPECT_TRUE(hasStatus(*rollout, "200")) << rollout->substr(0, 200);
-        GameMap const map = loadMap(dirs.base.maps + "/flat2.ubdmap");
+        GameMap const map = loadMap(dirs.base.maps + "/flat2.map.ubd");
         std::string const body = responseBody(rollout);
         EXPECT_EQ(body, serve::routeRolloutJson("ok.json", serve::runRouteForView(map, r)));
         // The route spawns 10 m short of the enemy stand on open ground: it captures.
@@ -3739,7 +3739,7 @@ std::string mapsDirWith(std::string const& name, std::vector<std::string> const&
                         std::optional<std::string> const& internal_manifest) {
     std::string const dir = tempConfigDir(name.c_str());
     std::filesystem::create_directories(dir);
-    for (std::string const& stem : stems) saveMap(flatFloor(), dir + "/" + stem + ".ubdmap");
+    for (std::string const& stem : stems) saveMap(flatFloor(), dir + "/" + stem + ".map.ubd");
     if (internal_manifest.has_value()) {
         std::ofstream(dir + "/" + std::string(k_internal_maps_file_name)) << *internal_manifest;
     }
@@ -3790,7 +3790,7 @@ TEST(MapsRouteTest, AMissingMapsDirAnswersAnEmptyListWith200) {
 }
 
 // Smoke: the host tab's flow -- list the maps, read the schema, and every offered
-// "maps/<stem>.ubdmap" is a map_path the server domain accepts without warning.
+// "maps/<stem>.map.ubd" is a map_path the server domain accepts without warning.
 TEST(MapsRouteTest, SmokeEveryListedStemIsAnAcceptedMapPath) {
     ReplayDirs dirs = replayDirs("maps_route_smoke");
     dirs.maps = mapsDirWith("maps_route_smoke_m", {"drop", "ring", "lab"}, std::string("lab\n"));
@@ -3801,7 +3801,7 @@ TEST(MapsRouteTest, SmokeEveryListedStemIsAnAcceptedMapPath) {
         std::string const schema = responseBody(httpRequest(port, "GET", "/schema"));
         EXPECT_NE(schema.find("\"map_path\""), std::string::npos);
         for (std::string const& stem : *stems) {
-            std::string const value = "maps/" + stem + ".ubdmap";
+            std::string const value = "maps/" + stem + ".map.ubd";
             DomainParseResult const parsed =
                 parseGameConfigDomain(ConfigSection::k_server, "map_path = " + value + "\n");
             EXPECT_TRUE(parsed.ok()) << stem;

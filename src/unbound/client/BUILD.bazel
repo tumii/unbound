@@ -308,7 +308,7 @@ cc_test(
 cc_test(
     name = "remote_projectile_reconstructor_grid_test",
     srcs = ["remote_projectile_reconstructor_grid_test.cc"],
-    data = ["//maps:katabatic_t2_ubdmap"],
+    data = ["//maps:katabatic_t2"],
     deps = [
         ":remote_projectile_reconstructor",
         "//src/unbound/net:game_events",

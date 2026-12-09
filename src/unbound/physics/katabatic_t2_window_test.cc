@@ -150,7 +150,7 @@ Extremes shotHeights() {
 }
 
 TEST(KatabaticT2WindowTest, EverySuitShootsThroughAndNoneFits) {
-    GameMap const map = loadMap("maps/katabatic_t2.ubdmap");
+    GameMap const map = loadMap("maps/katabatic_t2.map.ubd");
     Extremes const ex = shotHeights();
     ASSERT_GT(ex.count, 0);
     ASSERT_TRUE(ex.lo <= ex.hi);

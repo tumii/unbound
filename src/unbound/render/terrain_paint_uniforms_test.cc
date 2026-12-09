@@ -241,7 +241,7 @@ TEST(TerrainPaintUniforms, EntriesPastTheCountAreZeroAfterALargerBlock) {
 }
 
 TEST(TerrainPaintUniformsSmoke, TestbedLayersEachPackOnePaintThatHoldsItsCentre) {
-    GameMap const map = loadMap("maps/ubdev_testbed.ubdmap");
+    GameMap const map = loadMap("maps/ubdev_testbed.map.ubd");
     for (std::size_t layer = 0; layer < 3; ++layer) {
         SCOPED_TRACE(layer);
         auto const u = makeTerrainPaintFragUniforms(map.terrain_paints, layer, false);

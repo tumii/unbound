@@ -67,7 +67,7 @@ constexpr std::size_t k_test_history_capacity = 256;
 /// \brief The GameHost snapshot period, in ticks, every session test runs with.
 constexpr int k_test_snapshot_period_ticks = 5;
 
-/// A catalogue stem baked into //maps:all_ubdmaps.
+/// A catalogue stem baked into //maps:all.
 constexpr char const* k_catalogue_stem = "ubd_cave";
 // A catalogue map whose flag modes admit the rabbit preset (one_flag).
 constexpr char const* k_one_flag_stem = "ubd_rabbit_hole";

@@ -219,9 +219,10 @@ struct ModelRenderResult {
 //                                 line); writes the active-selection file
 //   GET  /maps                   JSON {"maps":[stem...]}: mapListJson of
 //                                discoverMapCatalog(maps_dir, or the runtime maps dir when
-//                                maps_dir is empty): every *.ubdmap stem not named in
+//                                maps_dir is empty): every *.map.ubd stem not named in
 //                                internal_maps.txt, ascending. The host tab's map_path
-//                                dropdown offers "maps/<stem>.ubdmap" for each.
+//                                dropdown offers each stem as the value; a stored
+//                                "maps/<stem>.map.ubd" selects that stem's entry.
 //   GET  /crosshairs               JSON array of discovered crosshair names (default first)
 //   GET  /crosshairs/<name>        that crosshair file's raw text; 404 on an invalid name or
 //                                 an absent file, except an absent "default", which answers
@@ -506,9 +507,9 @@ class ConfigServer {
     /// \detail Every start action is handed to `launch` (which spawns a game/server instance and
     ///   returns a one-line status shown in the browser); serving continues until the page's quit
     ///   action (or a broken socket). The replay routes list and open files in `replays_dir` and
-    ///   load a replay's map from `maps_dir` + "/" + stem + ".ubdmap". An empty `replays_dir`
+    ///   load a replay's map from `maps_dir` + "/" + stem + ".map.ubd". An empty `replays_dir`
     ///   means platform::resolveRuntimePath("replays"), the directory recordings are written to;
-    ///   an empty `maps_dir` means platform::resolveRuntimePath("maps/" + stem + ".ubdmap").
+    ///   an empty `maps_dir` means platform::resolveRuntimePath("maps/" + stem + ".map.ubd").
     ///   `render_model` serves POST /model_view: it renders the parsed spec and returns the PNG
     ///   path or an error message; it is called on the serving thread and blocks it. When empty,
     ///   POST /model_view answers 503. `routes_dir` is the directory GET /routes lists and POST

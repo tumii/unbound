@@ -96,7 +96,7 @@ TEST(SliceGroundColumns, ColumnsSampleAlongOffsetDiagonalSlice) {
 
 // On the tutorial's open ground, outside the tunnel roof's bounded pair, layer 0 is the surface.
 TEST(SliceGroundColumns, TutorialStartColumnTopsAtTheSpawnSurfaceWhichIsLayerZero) {
-    GameMap const map = loadMap("maps/ubd_tutorial.ubdmap");
+    GameMap const map = loadMap("maps/ubd_tutorial.map.ubd");
     auto const columns = sliceGroundColumns(map, xSlice(), -190000.0, -189000.0, 1);
     ASSERT_FALSE(columns[0].spans.empty());
     auto const& top = columns[0].spans.back();

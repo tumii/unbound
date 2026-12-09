@@ -257,7 +257,7 @@ TEST(ClearLaunchStartTest, ADeployableInSolidsBlocksAndTheSameBoxAbsentDoesNot) 
 }
 
 TEST(ClearLaunchStartTest, ARegionWallBlocksAnOriginInsideTheRock) {
-    GameMap const map = loadMap("maps/ubd_skatepark.ubdmap");
+    GameMap const map = loadMap("maps/ubd_skatepark.map.ubd");
     // The entrance centre is (120, 200) m, its wall face 17 m out on +x; the origin is 300 mm into
     // the rock, the light author's capsule touching the face.
     std::int64_t const face_x = 137'000;
@@ -295,7 +295,7 @@ TEST(ClearLaunchStartTest, AnOriginWhoseSphereOverlapsAFaceIsBlockedAndOneClearO
 // `on_axis_and_push`: the FireEvent and push-back assertions, which the plan makes only for the
 // light case (the heavy launch may or may not count as blocked).
 void discIntoTheWall(suit::SuitType const k_suit, WeaponType const w, bool on_axis_and_push) {
-    static GameMap const k_map = loadMap("maps/ubd_skatepark.ubdmap");
+    static GameMap const k_map = loadMap("maps/ubd_skatepark.map.ubd");
     constexpr double k_cx = 120'000.0;
     constexpr double k_cy = 200'000.0;
     std::int64_t const face_x = 137'000;

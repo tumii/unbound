@@ -1504,8 +1504,9 @@ function makeSelectRow(parent, field, key, value) {
 // or when that fetch failed.
 let mapStems = [];
 
-// The map_path row: a dropdown of maps/<stem>.ubdmap per listed stem, plus a first entry for a
-// current value that is not listed. Without any listed stem it is the plain text row.
+// The map_path row: a dropdown with one entry per listed stem, whose value is the bare stem. The
+// current value selects the entry it names, as the stem or as maps/<stem>.map.ubd; any other
+// value gets a first entry of its own. Without any listed stem it is the plain text row.
 function makeMapRow(parent, field, value) {
   if (mapStems.length === 0) {
     makeRow(parent, field, 'map_path', value);
@@ -1519,15 +1520,16 @@ function makeMapRow(parent, field, value) {
   row.append(label);
   const select = document.createElement('select');
   select.id = 'k_map_path';
-  const entries = mapStems.map(stem => ({ value: 'maps/' + stem + '.ubdmap', label: stem }));
-  if (value && !entries.some(entry => entry.value === value)) {
+  const names = (entry, v) => v === entry.value || v === 'maps/' + entry.value + '.map.ubd';
+  const entries = mapStems.map(stem => ({ value: stem, label: stem }));
+  if (value && !entries.some(entry => names(entry, value))) {
     entries.unshift({ value: value, label: value });
   }
   for (const entry of entries) {
     const option = document.createElement('option');
     option.value = entry.value;
     option.textContent = entry.label;
-    if (entry.value === value) option.selected = true;
+    if (names(entry, value)) option.selected = true;
     select.append(option);
   }
   select.onchange = () => { values.map_path = select.value; };

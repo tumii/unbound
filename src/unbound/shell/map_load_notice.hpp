@@ -7,7 +7,7 @@
 #include <string>
 #include <string_view>
 
-#include "src/unbound/world/map_catalog.hpp"
+#include "unbound/common/file_kinds.hpp"
 
 // The "loading <map> (<mode>)" box the client shows around its blocking session-map load
 // (app/shell_panels.hpp's drawMapLoadBox): its text and the state machine that defers the load by
@@ -18,15 +18,12 @@ namespace unbound::shell {
 ///   words after a load that takes one frame).
 inline constexpr std::int64_t k_map_load_box_hold_ns = 1'000'000'000;
 
-/// \brief The map's short name from a session map name: the text after the last '/', without a
-///   trailing ".ubdmap". "maps/ubd_drop.ubdmap" gives "ubd_drop"; "ubd_drop" gives "ubd_drop"; ""
-///   gives "";
-///   ".ubdmap" gives "".
+/// \brief The map's short name from a session map name: `mapStemOfPath(map_name)` as a string,
+///   so the text after the last '/' or '\\', without a trailing ".map.ubd".
+///   "maps/ubd_drop.map.ubd" gives "ubd_drop"; "maps\\ubd_drop.map.ubd" gives "ubd_drop";
+///   "ubd_drop" gives "ubd_drop"; "" gives ""; ".map.ubd" gives "".
 [[nodiscard]] inline std::string mapStemOf(std::string_view map_name) {
-    std::size_t const slash = map_name.rfind('/');
-    std::string_view stem = slash == std::string_view::npos ? map_name : map_name.substr(slash + 1);
-    if (stem.ends_with(k_map_file_extension)) stem.remove_suffix(k_map_file_extension.size());
-    return std::string(stem);
+    return std::string(mapStemOfPath(map_name));
 }
 
 /// \brief The box's line: "loading <stem>" followed by " (<mode>)", stem = mapStemOf(map_name);
@@ -98,7 +95,7 @@ struct MapLoadFrame {
 
 /// \brief A map the session thread is loading right now, as its thread publishes it.
 struct SessionMapLoad {
-    std::string map_name;   ///< the session map name being loaded ("maps/<stem>.ubdmap")
+    std::string map_name;   ///< the session map name being loaded ("maps/<stem>.map.ubd")
     std::string mode_name;  ///< the mode the new map runs, modeName of its ModeKind
 };
 

@@ -1249,7 +1249,7 @@ cc_test(
 cc_test(
     name = "region_wall_rabbit_hole_test",
     srcs = ["region_wall_rabbit_hole_test.cc"],
-    data = ["//maps:ubd_rabbit_hole_ubdmap"],
+    data = ["//maps:ubd_rabbit_hole"],
     deps = [
         ":layer_clip",
         ":region_wall_faces",
@@ -1264,12 +1264,12 @@ cc_test(
     ],
 )
 
-# The baked maps/ubd_tutorial.ubdmap's bounded tunnel roof: layer 1 is bounded, the roof rectangle is
+# The baked maps/ubd_tutorial.map.ubd's bounded tunnel roof: layer 1 is bounded, the roof rectangle is
 # its only footprint, the column classes in and around it, and the seam walls on its borders.
 cc_test(
     name = "tutorial_tunnel_roof_test",
     srcs = ["tutorial_tunnel_roof_test.cc"],
-    data = ["//maps:ubd_tutorial_ubdmap"],
+    data = ["//maps:ubd_tutorial"],
     deps = [
         ":structure_mesh",
         ":styled_region_wall_mesh",
@@ -1355,11 +1355,12 @@ cc_test(
 cc_test(
     name = "structure_mesh_test",
     srcs = ["structure_mesh_test.cc"],
-    data = ["//maps:all_ubdmaps"],
+    data = ["//maps:all"],
     deps = [
         ":structure_mesh",
         "//src/unbound/world:map_data",
         "//src/unbound/world:structure_contains",
+        "//unbound/common:file_kinds",
         "//unbound/structure:structure_primitive",
         "//unbound/structure:structure_style",
         "@googletest//:gtest",
@@ -1403,14 +1404,14 @@ cc_test(
     name = "cutaway_test",
     srcs = ["cutaway_test.cc"],
     data = [
-        "//maps:ubd_cave_ubdmap",
-        "//maps:ubd_rabbit_hole_ubdmap",
-        "//maps:ubd_skatepark_ubdmap",
-        "//maps:ubd_stalactite_ubdmap",
-        "//maps:ubd_stalactite_s_ubdmap",
-        "//maps:ubd_tutorial_ubdmap",
-        "//maps:ubdev_cave_stress_ubdmap",
-        "//maps:ubdev_testbed_ubdmap",
+        "//maps:ubd_cave",
+        "//maps:ubd_rabbit_hole",
+        "//maps:ubd_skatepark",
+        "//maps:ubd_stalactite",
+        "//maps:ubd_stalactite_s",
+        "//maps:ubd_tutorial",
+        "//maps:ubdev_cave_stress",
+        "//maps:ubdev_testbed",
     ],
     deps = [
         ":cutaway",
@@ -1430,7 +1431,7 @@ cc_test(
     name = "cutaway_smoke_test",
     timeout = "long",
     srcs = ["cutaway_smoke_test.cc"],
-    data = ["//maps:ubd_stalactite_ubdmap"],
+    data = ["//maps:ubd_stalactite"],
     tags = [
         "manual",
         "smoke",
@@ -1466,7 +1467,7 @@ cc_library(
 cc_test(
     name = "spawn_zone_mesh_test",
     srcs = ["spawn_zone_mesh_test.cc"],
-    data = ["//maps:all_ubdmaps"],
+    data = ["//maps:all"],
     deps = [
         ":spawn_zone_mesh",
         ":terrain_mesh",
@@ -1500,7 +1501,7 @@ cc_library(
 cc_test(
     name = "slice_ground_test",
     srcs = ["slice_ground_test.cc"],
-    data = ["//maps:ubd_tutorial_ubdmap"],
+    data = ["//maps:ubd_tutorial"],
     deps = [
         ":slice_ground",
         "//src/unbound/testing:map_fixtures",
@@ -1647,8 +1648,8 @@ cc_test(
     name = "terrain_clip_test",
     srcs = ["terrain_clip_test.cc"],
     data = [
-        "//maps:ubd_rabbit_hole_ubdmap",
-        "//maps:ubd_skatepark_ubdmap",
+        "//maps:ubd_rabbit_hole",
+        "//maps:ubd_skatepark",
     ],
     deps = [
         ":terrain_mesh",
@@ -1678,17 +1679,17 @@ cc_test(
     size = "medium",
     srcs = ["terrain_shipped_faces_test.cc"],
     data = [
-        "//maps:ubd_cave_ubdmap",
-        "//maps:ubdev_cave_stress_ubdmap",
-        "//maps:ubd_drop_ubdmap",
-        "//maps:katabatic_t2_ubdmap",
-        "//maps:ubd_rabbit_hole_ubdmap",
-        "//maps:raindance_t2_ubdmap",
-        "//maps:ubd_skatepark_ubdmap",
-        "//maps:ubd_stalactite_ubdmap",
-        "//maps:ubd_stalactite_s_ubdmap",
-        "//maps:ubdev_testbed_ubdmap",
-        "//maps:ubd_tutorial_ubdmap",
+        "//maps:ubd_cave",
+        "//maps:ubdev_cave_stress",
+        "//maps:ubd_drop",
+        "//maps:katabatic_t2",
+        "//maps:ubd_rabbit_hole",
+        "//maps:raindance_t2",
+        "//maps:ubd_skatepark",
+        "//maps:ubd_stalactite",
+        "//maps:ubd_stalactite_s",
+        "//maps:ubdev_testbed",
+        "//maps:ubd_tutorial",
     ],
     deps = [
         ":layer_clip",
@@ -1706,8 +1707,8 @@ cc_test(
     name = "terrain_mesh_test",
     srcs = ["terrain_mesh_test.cc"],
     data = [
-        "//maps:katabatic_t2_ubdmap",
-        "//maps:ubd_skatepark_ubdmap",
+        "//maps:katabatic_t2",
+        "//maps:ubd_skatepark",
     ],
     deps = [
         ":terrain_mesh",
@@ -3370,7 +3371,7 @@ cc_test(
     name = "terrain_paint_uniforms_test",
     size = "small",
     srcs = ["terrain_paint_uniforms_test.cc"],
-    data = ["//maps:ubdev_testbed_ubdmap"],
+    data = ["//maps:ubdev_testbed"],
     deps = [
         ":terrain_paint_uniforms",
         "//src/unbound/world:map_data",
@@ -3458,7 +3459,7 @@ cc_test(
     name = "feature_mesh_smoke_test",
     timeout = "long",
     srcs = ["feature_mesh_smoke_test.cc"],
-    data = ["//maps:ubdev_rock_garden_ubdmap"],
+    data = ["//maps:ubdev_rock_garden"],
     tags = [
         "manual",
         "smoke",
@@ -4462,7 +4463,7 @@ cc_library(
 cc_test(
     name = "camera_boom_maps_test",
     srcs = ["camera_boom_maps_test.cc"],
-    data = ["//maps:all_ubdmaps"],
+    data = ["//maps:all"],
     deps = [
         ":camera3d",
         ":camera_arm",
@@ -4506,7 +4507,7 @@ cc_test(
 cc_test(
     name = "first_person_eye_rabbit_hole_test",
     srcs = ["first_person_eye_rabbit_hole_test.cc"],
-    data = ["//maps:ubd_rabbit_hole_ubdmap"],
+    data = ["//maps:ubd_rabbit_hole"],
     deps = [
         ":camera3d",
         ":view_cameras",

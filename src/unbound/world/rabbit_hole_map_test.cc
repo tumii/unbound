@@ -1,6 +1,6 @@
 /// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
-// The baked maps/ubd_rabbit_hole.ubdmap against the generator's "Map contract"
+// The baked maps/ubd_rabbit_hole.map.ubd against the generator's "Map contract"
 // (maps/ubd_rabbit_hole_source/gen_rabbit_hole.py), every bullet as a relation. No hill amplitude,
 // tunnel profile, pad height or orb position is pinned: the map is retuned by hand.
 #include <algorithm>
@@ -34,7 +34,7 @@ namespace {
 constexpr double k_quant_mm = 4.0;  // one 16-bit quantisation step
 
 GameMap const& rabbitHole() {
-    static GameMap const k_map = loadMap("maps/ubd_rabbit_hole.ubdmap");
+    static GameMap const k_map = loadMap("maps/ubd_rabbit_hole.map.ubd");
     return k_map;
 }
 

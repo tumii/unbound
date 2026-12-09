@@ -1,6 +1,6 @@
 /// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
-// Every suit through the rabbit_hole tunnels on the real maps/ubd_rabbit_hole.ubdmap: the main W-E
+// Every suit through the rabbit_hole tunnels on the real maps/ubd_rabbit_hole.map.ubd: the main W-E
 // tunnel and both N-S cross tunnels, end to end both ways, holding move_forward along the axis,
 // never buried and ending back on the hill surface; a body dropped down the shaft lands at the
 // flag stand. The smoke case walks the main tunnel through stepWorld, the path the game runs.
@@ -38,7 +38,7 @@ constexpr std::size_t k_tunnel_ceiling_layer = 1;
 constexpr std::size_t k_surface_layer = 2;
 
 GameMap const& rabbitHole() {
-    static GameMap const k_map = loadMap("maps/ubd_rabbit_hole.ubdmap");
+    static GameMap const k_map = loadMap("maps/ubd_rabbit_hole.map.ubd");
     return k_map;
 }
 

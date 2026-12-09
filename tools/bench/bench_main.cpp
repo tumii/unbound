@@ -17,12 +17,12 @@
 #include "src/unbound/config/loadout_config.hpp"
 #include "src/unbound/platform/paths.hpp"
 #include "src/unbound/replay/replay_codec.hpp"
-#include "src/unbound/world/map_catalog.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "tools/bench/bench_args.hpp"
 #include "tools/bench/bench_runner.hpp"
 #include "tools/scene_viewer/scene_map.hpp"
 #include "tools/scene_viewer/scene_script.hpp"
+#include "unbound/common/file_kinds.hpp"
 #include "unbound/profile/capture_json.hpp"
 #include "unbound/profile/summary.hpp"
 
@@ -138,7 +138,7 @@ int main(int argc, char** argv) {
             unbound::replay::DecodedReplay const replay =
                 unbound::replay::decodeReplay(readFile(*bench_args.replay_path));
             unbound::GameMap const map = unbound::loadMap(unbound::platform::resolveRuntimePath(
-                "maps/" + replay.header.map_stem + std::string(unbound::k_map_file_extension)));
+                unbound::mapFilePath(replay.header.map_stem)));
             unbound::installLoadoutChoices();
             unbound::bench::ReplayBenchOptions options;
             options.viewer = bench_args.viewer;

@@ -490,7 +490,7 @@ TEST(MapCompileBoundedSmoke, LoadedBoundedPairIsASlabOnlyInsideItsFootprint) {
     GameMap const baked =
         bakeMap(spec, stackImages(Wrong::k_inverted_pair, [](double, double) { return false; }));
 
-    std::string const path = tempDir() + "/bounded_smoke.ubdmap";
+    std::string const path = tempDir() + "/bounded_smoke.map.ubd";
     saveMap(baked, path);
     GameMap const map = loadMap(path);
 

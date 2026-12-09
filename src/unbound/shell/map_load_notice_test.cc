@@ -10,6 +10,8 @@
 #include <string_view>
 #include <vector>
 
+#include "unbound/common/file_kinds.hpp"
+
 namespace unbound::shell {
 namespace {
 
@@ -17,36 +19,60 @@ constexpr std::int64_t k_t0 = 5'000'000'000;
 constexpr std::int64_t k_frame = 16'000'000;
 
 TEST(MapStemOf, StripsDirectoryAndExtension) {
-    EXPECT_EQ(mapStemOf("maps/ubd_drop.ubdmap"), "ubd_drop");
+    EXPECT_EQ(mapStemOf("maps/ubd_drop.map.ubd"), "ubd_drop");
 }
 
 TEST(MapStemOf, BareNameIsUnchanged) { EXPECT_EQ(mapStemOf("ubd_drop"), "ubd_drop"); }
 
-TEST(MapStemOf, ExtensionWithoutDirectory) { EXPECT_EQ(mapStemOf("ubd_drop.ubdmap"), "ubd_drop"); }
+TEST(MapStemOf, ExtensionWithoutDirectory) { EXPECT_EQ(mapStemOf("ubd_drop.map.ubd"), "ubd_drop"); }
 
 TEST(MapStemOf, DirectoryWithoutExtension) { EXPECT_EQ(mapStemOf("maps/ubd_drop"), "ubd_drop"); }
 
 TEST(MapStemOf, SeveralSlashesKeepTextAfterTheLast) {
-    EXPECT_EQ(mapStemOf("a/b/maps/ubd_skatepark.ubdmap"), "ubd_skatepark");
+    EXPECT_EQ(mapStemOf("a/b/maps/ubd_skatepark.map.ubd"), "ubd_skatepark");
 }
 
 TEST(MapStemOf, EmptyGivesEmpty) { EXPECT_EQ(mapStemOf(""), ""); }
 
 TEST(MapStemOf, OnlyExtensionGivesEmpty) {
-    EXPECT_EQ(mapStemOf(".ubdmap"), "");
-    EXPECT_EQ(mapStemOf("maps/.ubdmap"), "");
+    EXPECT_EQ(mapStemOf(".map.ubd"), "");
+    EXPECT_EQ(mapStemOf("maps/.map.ubd"), "");
+}
+
+TEST(MapStemOf, CutsAtABackslash) {
+    EXPECT_EQ(mapStemOf("maps\\ubd_drop" + std::string(k_map_file_suffix)), "ubd_drop");
+    EXPECT_EQ(mapStemOf("a/b\\ubd_drop"), "ubd_drop");
+}
+
+// The mapStemOfPath class list (unbound/common/file_kinds_test.cc), built from the suffix.
+std::vector<std::string> mapPathClasses() {
+    std::string const sfx(k_map_file_suffix);
+    return {"maps/ubd_cave" + sfx,
+            "maps\\ubd_drop" + sfx,
+            "/abs/dir/x" + sfx,
+            "ubd_drop",
+            "",
+            sfx,
+            "a" + sfx + "x",
+            "x.ubdmap",
+            "maps/x.ubdmap",
+            "x" + sfx + sfx};
+}
+
+TEST(MapStemOf, AgreesWithMapStemOfPath) {
+    for (std::string const& p : mapPathClasses()) EXPECT_EQ(mapStemOf(p), mapStemOfPath(p)) << p;
 }
 
 TEST(MapLoadText, WithModeAppendsParenthesizedMode) {
-    EXPECT_EQ(mapLoadText("maps/ubd_drop.ubdmap", "duel"), "loading ubd_drop (duel)");
+    EXPECT_EQ(mapLoadText("maps/ubd_drop.map.ubd", "duel"), "loading ubd_drop (duel)");
 }
 
 TEST(MapLoadText, EmptyModeIsLoadingStemOnly) {
-    EXPECT_EQ(mapLoadText("maps/ubd_drop.ubdmap", ""), "loading ubd_drop");
+    EXPECT_EQ(mapLoadText("maps/ubd_drop.map.ubd", ""), "loading ubd_drop");
 }
 
 TEST(MapLoadText, NamesTheStemOfMapStemOf) {
-    for (char const* name : {"a/b/ubd_skatepark.ubdmap", "ubd_drop", "maps/x"}) {
+    for (char const* name : {"a/b/ubd_skatepark.map.ubd", "ubd_drop", "maps/x"}) {
         EXPECT_EQ(mapLoadText(name, ""), "loading " + mapStemOf(name)) << name;
         EXPECT_EQ(mapLoadText(name, "ctf"), "loading " + mapStemOf(name) + " (ctf)") << name;
     }
@@ -63,7 +89,7 @@ TEST(StepMapLoad, NoChangeDrawsAndLoadsNothing) {
     MapLoadState s;
     for (int i = 0; i < 5; ++i) {
         MapLoadFrame const f =
-            stepMapLoad(s, "maps/ubd_drop.ubdmap", "maps/ubd_drop.ubdmap", k_t0 + i);
+            stepMapLoad(s, "maps/ubd_drop.map.ubd", "maps/ubd_drop.map.ubd", k_t0 + i);
         EXPECT_FALSE(f.load_now);
         EXPECT_FALSE(f.draw_box);
         markMapLoadBoxPresented(s);
@@ -73,14 +99,14 @@ TEST(StepMapLoad, NoChangeDrawsAndLoadsNothing) {
 
 TEST(StepMapLoad, ChangePresentedLoadHoldGone) {
     MapLoadState s;
-    MapLoadFrame f = stepMapLoad(s, "maps/b.ubdmap", "maps/a.ubdmap", k_t0);
+    MapLoadFrame f = stepMapLoad(s, "maps/b.map.ubd", "maps/a.map.ubd", k_t0);
     EXPECT_TRUE(f.draw_box);
     EXPECT_FALSE(f.load_now);
-    EXPECT_EQ(s.shown, "maps/b.ubdmap");
+    EXPECT_EQ(s.shown, "maps/b.map.ubd");
     markMapLoadBoxPresented(s);
     EXPECT_TRUE(s.box_presented);
 
-    f = stepMapLoad(s, "maps/b.ubdmap", "maps/a.ubdmap", k_t0 + k_frame);
+    f = stepMapLoad(s, "maps/b.map.ubd", "maps/a.map.ubd", k_t0 + k_frame);
     EXPECT_TRUE(f.draw_box);
     EXPECT_TRUE(f.load_now);
     std::int64_t const t = k_t0 + 2 * k_frame;
@@ -89,14 +115,14 @@ TEST(StepMapLoad, ChangePresentedLoadHoldGone) {
     EXPECT_FALSE(s.box_presented);
     ASSERT_TRUE(s.loaded_at_ns.has_value());
     EXPECT_EQ(*s.loaded_at_ns, t);
-    EXPECT_EQ(s.shown, "maps/b.ubdmap");
+    EXPECT_EQ(s.shown, "maps/b.map.ubd");
 
-    f = stepMapLoad(s, "maps/b.ubdmap", "maps/b.ubdmap", t);
+    f = stepMapLoad(s, "maps/b.map.ubd", "maps/b.map.ubd", t);
     EXPECT_TRUE(f.draw_box);
     EXPECT_FALSE(f.load_now);
-    EXPECT_EQ(s.shown, "maps/b.ubdmap");
+    EXPECT_EQ(s.shown, "maps/b.map.ubd");
 
-    f = stepMapLoad(s, "maps/b.ubdmap", "maps/b.ubdmap", t + k_map_load_box_hold_ns);
+    f = stepMapLoad(s, "maps/b.map.ubd", "maps/b.map.ubd", t + k_map_load_box_hold_ns);
     EXPECT_FALSE(f.draw_box);
     EXPECT_FALSE(f.load_now);
     EXPECT_FALSE(s.loaded_at_ns.has_value());
@@ -237,35 +263,35 @@ void expectLoadOnceThenHoldThenGone(std::vector<FrameLog> const& log) {
 
 TEST(MapLoadSmoke, JoinToAHostOnAnotherMapThanTheConfigMap) {
     MapLoadState s;
-    std::string current = "maps/ubd_drop.ubdmap";  // the config map
+    std::string current = "maps/ubd_drop.map.ubd";  // the config map
     std::int64_t now = k_t0;
     int const frames = static_cast<int>(2 * k_map_load_box_hold_ns / k_frame);
-    auto const log = runFrames(s, current, "maps/ubd_skatepark.ubdmap", frames, now);
+    auto const log = runFrames(s, current, "maps/ubd_skatepark.map.ubd", frames, now);
     expectLoadOnceThenHoldThenGone(log);
-    EXPECT_EQ(current, "maps/ubd_skatepark.ubdmap");
+    EXPECT_EQ(current, "maps/ubd_skatepark.map.ubd");
     EXPECT_EQ(mapLoadText(s.shown, "ctf"), "loading ubd_skatepark (ctf)");
 }
 
 TEST(MapLoadSmoke, MapChangeDuringPlay) {
     MapLoadState s;
-    std::string current = "maps/ubd_drop.ubdmap";
+    std::string current = "maps/ubd_drop.map.ubd";
     std::int64_t now = k_t0;
     int const frames = static_cast<int>(2 * k_map_load_box_hold_ns / k_frame);
-    auto const quiet = runFrames(s, current, "maps/ubd_drop.ubdmap", 10, now);
+    auto const quiet = runFrames(s, current, "maps/ubd_drop.map.ubd", 10, now);
     for (auto const& e : quiet) {
         EXPECT_FALSE(e.drew);
         EXPECT_FALSE(e.loaded);
     }
-    auto const log = runFrames(s, current, "maps/ubd_skatepark.ubdmap", frames, now);
+    auto const log = runFrames(s, current, "maps/ubd_skatepark.map.ubd", frames, now);
     expectLoadOnceThenHoldThenGone(log);
-    EXPECT_EQ(current, "maps/ubd_skatepark.ubdmap");
+    EXPECT_EQ(current, "maps/ubd_skatepark.map.ubd");
 }
 
 // stepSessionMapLoad: the session thread's own load drives the box.
 
-constexpr char k_x[] = "maps/ubd_skatepark.ubdmap";
-constexpr char k_y[] = "maps/ubd_rabbit_hole.ubdmap";
-constexpr char k_cur[] = "maps/ubd_drop.ubdmap";
+constexpr char k_x[] = "maps/ubd_skatepark.map.ubd";
+constexpr char k_y[] = "maps/ubd_rabbit_hole.map.ubd";
+constexpr char k_cur[] = "maps/ubd_drop.map.ubd";
 
 void expectMatchesStepMapLoad(MapLoadState const& start, std::string_view loading,
                               std::string_view announced, std::string_view current,

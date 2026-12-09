@@ -18,6 +18,7 @@
 #include "gtest/gtest.h"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/structure_contains.hpp"
+#include "unbound/common/file_kinds.hpp"
 #include "unbound/structure/structure_primitive.hpp"
 #include "unbound/structure/structure_style.hpp"
 
@@ -975,7 +976,7 @@ TEST(BendRevolutionStepsTest, NulloptIsTheStepCountOfTheBendsRuleCount) {
 TEST(StructureMeshShippedMapsTest, EveryShippedMapBuildsInRuleModeWithOneBatchPerStructure) {
     int maps = 0;
     for (auto const& entry : std::filesystem::directory_iterator("maps")) {
-        if (entry.path().extension() != ".ubdmap") continue;
+        if (!entry.path().filename().string().ends_with(k_map_file_suffix)) continue;
         std::string const path = entry.path().string();
         GameMap const map = loadMap(path);
         StructureMesh const mesh = buildStructureMesh(map);

@@ -1,7 +1,7 @@
 /// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
 // Terrain paints through the map pipeline: manifest parse, bake validation, orientation,
-// serializeManifest/exportMap and the .ubdmap round trip.
+// serializeManifest/exportMap and the .map.ubd round trip.
 
 #include <cmath>
 #include <cstdint>
@@ -415,7 +415,7 @@ TEST(TerrainPaintOrientation, FlipAndQuarterTurnsKeepTheInsideTestRigid) {
 
 TEST(TerrainPaintRoundTrip, SaveLoadKeepsEveryField) {
     GameMap map = bakeMap(specWithLayers(3), imagesFor(3));
-    std::string const path = tempDir() + "/terrain_paint_round_trip.ubdmap";
+    std::string const path = tempDir() + "/terrain_paint_round_trip.map.ubd";
     for (std::vector<TerrainPaint> const& paints : {
              std::vector<TerrainPaint>{},
              std::vector<TerrainPaint>{paint(circleOutline(1234.5), maskOf({0, 2}))},
@@ -476,8 +476,8 @@ TEST(TerrainPaintSmoke, CompileSaveLoadKeepsThePaintsInsideAnswers) {
     EXPECT_EQ(baked.terrain_paints[0].layer_mask, maskOf({0, 1}));
     EXPECT_EQ(baked.terrain_paints[1].layer_mask, maskOf({2}));
 
-    saveMap(baked, dir + "/smoke.ubdmap");
-    GameMap const loaded = loadMap(dir + "/smoke.ubdmap");
+    saveMap(baked, dir + "/smoke.map.ubd");
+    GameMap const loaded = loadMap(dir + "/smoke.map.ubd");
     ASSERT_EQ(loaded.terrain_paints.size(), baked.terrain_paints.size());
     for (std::size_t i = 0; i < baked.terrain_paints.size(); ++i) {
         int in_count = 0;

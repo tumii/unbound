@@ -23,8 +23,8 @@
 # serrated edges from the mesh cells, a hole or crack, a grid on a rock, a crystal that is one
 # flat blob or throws no light, colours far from the authored fills, a rock floating over or sunk
 # into the ground it stands on, a chamfer or a gap under the foot of an upright or the altar.
-# Run `bazel build //tools/scene_viewer //maps:ubdev_rock_garden_ubdmap && cp -f
-# bazel-bin/maps/ubdev_rock_garden.ubdmap maps/` first; this only runs the already-built binary.
+# Run `bazel build //tools/scene_viewer //maps:ubdev_rock_garden && cp -f
+# bazel-bin/maps/ubdev_rock_garden.map.ubd maps/` first; this only runs the already-built binary.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
