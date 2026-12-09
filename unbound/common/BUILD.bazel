@@ -29,6 +29,11 @@ cc_library(
 )
 
 cc_library(
+    name = "file_kinds",
+    hdrs = ["file_kinds.hpp"],
+)
+
+cc_library(
     name = "playback_speed",
     hdrs = ["playback_speed.hpp"],
 )
