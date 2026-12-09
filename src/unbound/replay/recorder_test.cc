@@ -335,6 +335,29 @@ TEST(RecorderTest, ServerHighKeysLandOnZeroAndTheKeyframeMultiples) {
     EXPECT_EQ(input_keys, expected);
 }
 
+TEST(RecorderTest, AForcedWorldKeyLandsOnTheNextWorldWithItsGroupAndKeepsThePeriodicKeys) {
+    StreamMemory memory;
+    memory.setViewer(7);
+    Recorder recorder(Role::k_server, Fidelity::k_high);
+    std::int64_t const forced_at = 3;
+    std::vector<Record> records;
+    for (std::int64_t n = 0; n <= k_keyframe_period_ticks; ++n) {
+        if (n == forced_at) recorder.forceWorldKey();
+        recorder.recordServerTick(worldAt(n), nullptr, {}, memory);
+        std::vector<Record> taken = recorder.takeRecords();
+        records.insert(records.end(), taken.begin(), taken.end());
+    }
+    std::vector<std::int64_t> world_keys;
+    std::vector<std::int64_t> viewer_ticks;
+    for (Record const& r : records) {
+        if (r.kind == RecordKind::k_world_key) world_keys.push_back(tickOf(r));
+        if (r.kind == RecordKind::k_viewer) viewer_ticks.push_back(tickOf(r));
+    }
+    std::vector<std::int64_t> const expected{0, forced_at, k_keyframe_period_ticks};
+    EXPECT_EQ(world_keys, expected);
+    EXPECT_EQ(viewer_ticks, expected) << "each key restates the viewer";
+}
+
 // --- Recorder: messages -------------------------------------------------------------------------
 
 TEST(RecorderTest, ServerRecordsAllowedMessagesInOrderAndSkipsTheRest) {

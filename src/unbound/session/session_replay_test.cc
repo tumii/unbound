@@ -90,6 +90,49 @@ TEST(RunReplayRequestTest, SaveRingWithTheRingOffReturnsTheSessionsOwnRefusalUnp
     expectChatSafe(line);
 }
 
+TEST(ClientReplayKeyLineTest, AFailedRecordingStartIsAServerChatLine) {
+    std::filesystem::path const dir = freshDirectory();
+    std::filesystem::path const blocker = dir / "not_a_directory";
+    std::ofstream(blocker) << "a file where the directory would go";
+    replay::RecordingSession session(replay::Role::k_client,
+                                     replay::Settings{.directory = blocker / "replays"});
+    session.beginMap("cave", 0);
+
+    ChatLine const line =
+        clientReplayKeyLine(session, ReplayRequestKind::k_toggle_recording, /*map_begun=*/true);
+
+    EXPECT_EQ(line.from_agent, k_server_chat_agent_id);
+    EXPECT_EQ(line.scope, ChatScope::k_all);
+    EXPECT_TRUE(startsWith(line.text, "recording failed: ")) << line.text;
+    EXPECT_FALSE(session.status().recording.has_value());
+    expectChatSafe(line.text);
+}
+
+TEST(ClientReplayKeyLineTest, ARingSaveRefusalIsAServerChatLine) {
+    replay::RecordingSession session(replay::Role::k_client,
+                                     replay::Settings{.directory = freshDirectory()});
+    session.beginMap("cave", 0);
+
+    ChatLine const line =
+        clientReplayKeyLine(session, ReplayRequestKind::k_save_ring, /*map_begun=*/true);
+
+    EXPECT_EQ(line.from_agent, k_server_chat_agent_id);
+    EXPECT_FALSE(line.text.empty());
+    EXPECT_EQ(session.status().saves, 0u);
+}
+
+TEST(ClientReplayKeyLineTest, BeforeAnyMapTheKeyIsAnsweredWithoutTouchingTheRecording) {
+    replay::RecordingSession session(replay::Role::k_client,
+                                     replay::Settings{.directory = freshDirectory()});
+
+    ChatLine const line =
+        clientReplayKeyLine(session, ReplayRequestKind::k_toggle_recording, /*map_begun=*/false);
+
+    EXPECT_EQ(line.from_agent, k_server_chat_agent_id);
+    EXPECT_EQ(line.text, "no map announced yet");
+    EXPECT_FALSE(session.status().recording.has_value());
+}
+
 TEST(BeginReplayMapTest, AnUncreatableAutoRecordDirectoryDoesNotThrowAndDoesNotRecord) {
     std::filesystem::path const dir = freshDirectory();
     std::filesystem::path const blocker = dir / "not_a_directory";

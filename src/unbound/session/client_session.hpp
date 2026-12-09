@@ -102,8 +102,9 @@ namespace unbound {
 ///   name was begun before. So a rebuild under an unchanged map name restarts once; a new-name
 ///   Welcome adopted before its k_session_info restarts under the old stem, and that
 ///   k_session_info then begins the new one. Each new `replay_buffer` request (nullable, as for
-///   runHostThread, session/host_session.hpp) acts as on the host, its line printed as
-///   "[replay] <line>" ("[replay] no map announced yet" before any map).
+///   runHostThread, session/host_session.hpp) is answered by `clientReplayKeyLine` (acting as on
+///   the host once a map was announced, "no map announced yet" before), its line printed as
+///   "[replay] <line>" and published to the chat overlay through publishChatLine.
 ///   `SessionView::replay_status` is published every iteration that publishes a world. After
 ///   the remote reconstructor's last step of the iteration, the iteration's own predicted
 ///   bounces (`PredictedTick::bounces`, in predict order) then the

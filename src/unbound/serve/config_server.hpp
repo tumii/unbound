@@ -348,7 +348,8 @@ struct ModelRenderResult {
 //                                 {"file","ok":true,"map","role":"server"|"client",
 //                                 "fidelity":"low"|"high","started_unix_s","duration_s","bytes",
 //                                 "truncated"} from replay::scanReplay ("duration_s" is
-//                                 last_time - first_time in seconds, "bytes" the file size), or
+//                                 world_end - world_start in seconds, the span /replay_overview's
+//                                 "duration_ms" covers; "bytes" the file size), or
 //                                 {"file","ok":false,"error":"<reason>"} for a file that cannot
 //                                 be read or that scanReplay rejects. Good entries come first,
 //                                 by descending started_unix_s then ascending file name; bad

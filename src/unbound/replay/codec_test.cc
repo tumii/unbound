@@ -406,6 +406,26 @@ TEST(ScanReplayTest, CountsOnlyWorldKeysAndDeltas) {
     EXPECT_QUANTITY_EQ(scan.last_time, NanosecondI64{9 * ns});
 }
 
+TEST(ScanReplayTest, TheWorldSpanRunsFromTheFirstKeyToTheLastRebuildableWorld) {
+    std::vector<Record> const records = {rec(RecordKind::k_message, 0, {}),
+                                         rec(RecordKind::k_world_delta, 2, bytesOf("orphan")),
+                                         rec(RecordKind::k_world_key, 5, bytesOf("w")),
+                                         rec(RecordKind::k_world_delta, 7, bytesOf("d")),
+                                         rec(RecordKind::k_world_key, 8, bytesOf("w2")),
+                                         rec(RecordKind::k_message, 12, {})};
+    ReplayScan const scan = scanReplay(fileOf(sampleHeader(), records));
+    EXPECT_QUANTITY_EQ(scan.world_start, NanosecondI64{5 * ns});
+    EXPECT_QUANTITY_EQ(scan.world_end, NanosecondI64{8 * ns});
+}
+
+TEST(ScanReplayTest, AFileWithoutAWorldKeyHasAnEmptyWorldSpan) {
+    std::vector<Record> const records = {rec(RecordKind::k_world_delta, 3, bytesOf("orphan")),
+                                         rec(RecordKind::k_message, 9, {})};
+    ReplayScan const scan = scanReplay(fileOf(sampleHeader(), records));
+    EXPECT_QUANTITY_EQ(scan.world_start, NanosecondI64{0 * ns});
+    EXPECT_QUANTITY_EQ(scan.world_end, NanosecondI64{0 * ns});
+}
+
 TEST(ScanReplayTest, ThrowsOnTheSameCorruptionsAsDecode) {
     std::vector<std::byte> const good = fileOf(sampleHeader(), sampleRecords());
     std::vector<std::vector<std::byte>> bad;

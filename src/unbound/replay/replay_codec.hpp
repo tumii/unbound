@@ -60,6 +60,11 @@ struct ReplayScan {
     NanosecondI64 last_time{};
     /// \brief How many complete k_world_key and k_world_delta records the file holds.
     std::size_t world_records = 0;
+    /// \brief The time of the first k_world_key (ReplayReader::start); 0 when there is none.
+    NanosecondI64 world_start{};
+    /// \brief The time of the last world record at or after the first k_world_key in file order
+    ///   (ReplayReader::end); 0 when there is no k_world_key.
+    NanosecondI64 world_end{};
     /// \brief Whether an incomplete trailing record was dropped (decodeReplay's rule).
     bool truncated = false;
 };
@@ -68,8 +73,10 @@ struct ReplayScan {
 /// \detail The same errors and truncation rule as `decodeReplay`: it throws std::runtime_error on
 ///   exactly the bytes `decodeReplay` throws on, and otherwise yields `decodeReplay`'s header,
 ///   its `truncated`, the times of its first and last record as `first_time` and `last_time`
-///   (both 0 when it has no record), and the count of its k_world_key plus k_world_delta
-///   records as `world_records`. Payloads are skipped by their length, never copied or decoded.
+///   (both 0 when it has no record), the count of its k_world_key plus k_world_delta
+///   records as `world_records`, and the span a ReplayReader over it would have as `world_start`
+///   and `world_end` (both 0 when it has no k_world_key). Payloads are skipped by their length,
+///   never copied or decoded.
 [[nodiscard]] ReplayScan scanReplay(std::span<std::byte const> bytes);
 
 /// \brief Which delta chain a key or delta record belongs to.

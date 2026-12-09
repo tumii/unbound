@@ -126,7 +126,7 @@ PlayerScore tutorScoreRow() {
 }
 
 // ISSUE 26-08-04-07 Simulated-ping local mode lacks the reliable event channel
-// ISSUE 26-09-30-43 Local-play recording, client record failures and file start order
+// ISSUE 26-09-30-43 Local-play recording
 void runPhysicsThread(
     std::stop_token stop_token, LatchedInputBuffer* input_buffer,
     SnapshotBuffer<SessionView>* session_view_buffer,

@@ -124,14 +124,17 @@ class RecordingSession {
     /// \brief Client role: sets the memory's viewer, then Recorder::recordViewer.
     /// \pre `agent_id != k_unspawned_agent_id` (use clearClientViewer for "no body").
     void clientViewer(std::uint64_t agent_id);
-    /// \brief Client role: clears the memory's viewer and writes no record, so the next keyframe
-    ///   group carries no k_viewer (free camera from there on; see RecordKind's \detail).
+    /// \brief Client role: clears the memory's viewer and writes no record itself, but makes each
+    ///   recorder's next world record a key (Recorder::forceWorldKey), so the cleared viewer takes
+    ///   effect at that keyframe group, which carries no k_viewer (free camera from there on; see
+    ///   RecordKind's \detail).
     void clearClientViewer();
     /// \brief Client role: Recorder::recordOwnTick on each recorder.
     void clientOwnTick(std::span<PlayerControls const> controls,
                        std::span<AgentAction const> actions);
 
-    /// \brief The current status (see Status).
+    /// \brief The current status (see Status); its `session` is this session's id, fixed at
+    ///   construction and distinct from every other RecordingSession's in the process.
     [[nodiscard]] Status status() const;
 
     /// \brief The live buffer's reader: nullptr when `settings.live_buffer` is off or the live
@@ -194,6 +197,7 @@ class RecordingSession {
     std::vector<Record> m_live_pending;
     std::optional<ReplayReader> m_live_reader;
     std::uint64_t m_live_clears = 0;
+    std::uint64_t m_session_id = 0;
     std::uint32_t m_saves = 0;
     std::string m_last_saved;
 };

@@ -2678,6 +2678,12 @@ function replayCell(row, text) {
   return td;
 }
 async function loadReplays() {
+  // A reload drops the preview: its file may be gone or changed.
+  stopReplayPlay();
+  replayFile = null;
+  replayTerrain = null;
+  document.getElementById('replay-preview').style.display = 'none';
+  document.getElementById('replays-info').textContent = 'click a replay to preview it.';
   const r = await (await fetch('/replays')).json();
   document.getElementById('replays-dir').textContent = r.dir;
   const table = document.getElementById('replays-table');
@@ -2693,7 +2699,6 @@ async function loadReplays() {
   table.appendChild(head);
   for (const rep of r.replays) {
     const row = document.createElement('tr');
-    row.style.cursor = 'pointer';
     if (!rep.ok) {
       const td = replayCell(row, rep.file + ' -- broken: ' + rep.error);
       td.colSpan = 7;
@@ -2702,6 +2707,7 @@ async function loadReplays() {
       continue;
     }
     row.title = rep.file;
+    row.style.cursor = 'pointer';
     replayCell(row, rep.map);
     replayCell(row, rep.role);
     replayCell(row, rep.fidelity);

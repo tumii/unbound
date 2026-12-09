@@ -374,6 +374,41 @@ TEST(ReplayReaderTest, OneShotsNeverHoldConvergentOrUnreadableMessages) {
               (std::vector<std::vector<std::byte>>{chat("c1"), chat("c2"), chat("c3")}));
 }
 
+// A client file's start: messages at time 0, before the first world key at a later time.
+TEST(ReplayReaderTest, MessagesBeforeTheFirstWorldKeyAreReadableAndDoNotMoveTheStart) {
+    ReplayReader reader(decoded({
+        rec(RecordKind::k_message, 0, roster("early")),
+        rec(RecordKind::k_message, 0, chat("connecting")),
+        rec(RecordKind::k_world_key, timeOf(1), bytesOf(worldN(1))),
+        rec(RecordKind::k_message, timeOf(2), chat("later")),
+        rec(RecordKind::k_world_key, timeOf(4), bytesOf(worldN(4))),
+    }));
+    ASSERT_TRUE(reader.hasWorld());
+    EXPECT_QUANTITY_EQ(at(timeOf(1)), reader.start());
+    EXPECT_EQ(reader.worldAt(reader.start()).tick, worldN(1).tick);
+    EXPECT_EQ(reader.convergentAt(reader.start()),
+              (std::vector<std::vector<std::byte>>{roster("early")}));
+    EXPECT_EQ(datagrams(reader.oneShotsBetween(at(-1), at(timeOf(4)))),
+              (std::vector<std::vector<std::byte>>{chat("connecting"), chat("later")}));
+}
+
+TEST(ReplayReaderTest, ScanReplaysWorldSpanIsTheReadersStartToEnd) {
+    std::vector<Record> records = {rec(RecordKind::k_message, 0, chat("early"))};
+    std::vector<Record> const segments = threeSegments();
+    records.insert(records.end(), segments.begin(), segments.end());
+    records.push_back(rec(RecordKind::k_message, timeOf(13), chat("late")));
+    std::vector<std::byte> bytes =
+        encodeHeader(Header{Role::k_client, Fidelity::k_high, "flat", 0});
+    for (Record const& r : records) {
+        std::vector<std::byte> const one = encodeRecord(r);
+        bytes.insert(bytes.end(), one.begin(), one.end());
+    }
+    ReplayScan const scan = scanReplay(bytes);
+    ReplayReader const reader(decodeReplay(bytes));
+    EXPECT_QUANTITY_EQ(scan.world_start, reader.start());
+    EXPECT_QUANTITY_EQ(scan.world_end, reader.end());
+}
+
 // --- viewer -------------------------------------------------------------------------------------
 
 TEST(ReplayReaderTest, ViewerFollowsTheLatestViewerOfTheKeyframeGroup) {

@@ -251,6 +251,10 @@ std::string displayName(AssemblyState const& state, std::vector<AgentIdentity> c
 
 ReplayLabelView replayLabelFor(AssemblyState& state, replay::Status const& status,
                                std::int64_t now_ns) {
+    if (status.session != state.seen_replay_session) {
+        state.seen_replay_session = status.session;
+        state.seen_replay_saves = 0;
+    }
     if (status.saves != state.seen_replay_saves) {
         state.seen_replay_saves = status.saves;
         state.replay_saved_until_ns = now_ns + (k_saved_label_ms * 1'000'000);

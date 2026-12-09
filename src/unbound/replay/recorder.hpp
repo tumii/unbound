@@ -23,13 +23,21 @@ namespace unbound::replay {
 ///   Chains: a world or input record is a key when it is its chain's first record, or its
 ///   chain's first record at or after a tick index that is a multiple of k_keyframe_period_ticks
 ///   since the chain's last key (so with records every tick, keys land exactly on n = 0 and the
-///   multiples of k_keyframe_period_ticks); otherwise it is `encodeByteDelta` of its full bytes
+///   multiples of k_keyframe_period_ticks), or the first world record after `forceWorldKey`;
+///   otherwise it is `encodeByteDelta` of its full bytes
 ///   against the full bytes of the previous record of its chain. After every k_world_key the
 ///   recorder writes, at the same time, one k_message per `memory.convergentMessages()` entry (in
 ///   that order), then a k_viewer (little-endian `u64` agent id) when `memory.viewer()` is set.
 ///   The world payload is always `serializeWorldState(world, k_full | k_loadouts | k_presentation,
 ///   &presentation)`, `presentation` the one the tick call passed (an empty `WorldPresentation`
 ///   by default).
+///
+///   Record order at a file's start is accepted as it falls, and readers tolerate it: a client
+///   file begins with the k_messages received before its first presented world, at time 0 and
+///   before the first k_world_key (which lands on the first tick its fidelity records a world);
+///   on the listen host, a file opened by a map change can carry up to one tick of the old map's
+///   chat at time 0. A ring save keeps the records' original times (its first record need not be
+///   at 0), and its header's `started_unix_s` is the save time, not the recording's start.
 class Recorder {
    public:
     /// \brief A recorder for `role` at `fidelity`, at recording time 0 with no tick call yet and
@@ -63,6 +71,11 @@ class Recorder {
     ///   otherwise, and for an empty or unrecognised datagram, nothing.
     /// \pre Role::k_client; `beginClientTick` called at least once.
     void recordReceivedMessage(std::vector<std::byte> const& datagram);
+
+    /// \brief Makes the next world record a k_world_key with its keyframe group, so a change of
+    ///   `memory.viewer()` (e.g. a cleared viewer) is restated without waiting for the periodic
+    ///   key. Later periodic keys keep landing on the multiples of k_keyframe_period_ticks.
+    void forceWorldKey();
 
     /// \brief Client role: a k_viewer record for `agent_id`.
     /// \pre Role::k_client; `beginClientTick` called at least once.
