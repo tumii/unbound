@@ -46,6 +46,7 @@
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/session/round_ledger.hpp"
 #include "src/unbound/session/session_view.hpp"
+#include "src/unbound/shell/cameras.hpp"
 #include "src/unbound/shell/frame_scene.hpp"
 #include "src/unbound/shell/hud_state.hpp"
 #include "src/unbound/shell/hud_weapon_keys.hpp"
@@ -240,23 +241,6 @@ struct HudLayoutResolution {
         std::printf("[crosshair] line %zu: %s\n", error.line_index + 1, error.message.c_str());
     }
     return set;
-}
-
-// `--camera third`'s framing: `GameConfig{}`'s default rig for view port `port` (1..3), metres
-// converted to mm, the same values the game's own third-person ports start from.
-// ISSUE 26-09-13-08 Port-to-rig conversion written three times
-[[nodiscard]] unbound::ThirdPersonRig defaultThirdPortRig(int port) {
-    unbound::GameConfig const defaults{};
-    double const distance_m = port == 1   ? defaults.third_1_distance_m
-                              : port == 2 ? defaults.third_2_distance_m
-                                          : defaults.third_3_distance_m;
-    double const height_m = port == 1   ? defaults.third_1_height_m
-                            : port == 2 ? defaults.third_2_height_m
-                                        : defaults.third_3_height_m;
-    double const side_m = port == 1   ? defaults.third_1_side_m
-                          : port == 2 ? defaults.third_2_side_m
-                                      : defaults.third_3_side_m;
-    return unbound::ThirdPersonRig{distance_m * 1000.0, height_m * 1000.0, side_m * 1000.0};
 }
 
 /// \brief The render view of `camera`: first-person for `k_first`, else third-person, under which
@@ -671,7 +655,8 @@ int main(int argc, char** argv) {
         scene_input.fov_target_deg = script.fov_deg;
         scene_input.fov_transition_ms = 0.0;
         if (script.camera == unbound::tools::SceneCamera::k_third) {
-            scene_input.third_person_rig = defaultThirdPortRig(script.third_port);
+            scene_input.third_person_rig =
+                unbound::shell::thirdPortRig(unbound::GameConfig{}, script.third_port);
         }
         scene_input.ego_has_body = !world.agents.empty();
         if (!world.agents.empty()) {

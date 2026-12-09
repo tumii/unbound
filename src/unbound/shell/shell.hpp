@@ -326,8 +326,18 @@ struct ShellOutputs {
 ///   Reads a value a later step writes: the death module's kill-cam flags as beginDeathFrame set
 ///   them for the whole of routing; the HUD pointer and assembly's spectator layout from last
 ///   frame's death state (beginAssemblyFrame); the panel actions against last frame's
-///   syncFunnelFromView; in.aim_world from last frame's cameras and slice.
-// ISSUE 26-12-06-22 the PlaybackKey mapping and the one-frame spectating lag are not stated
+///   syncFunnelFromView; in.aim_world from last frame's cameras and slice; the routing context's
+///   `spectating` from CameraState::spectating as last frame's updateWatching left it, so it lags
+///   one frame: on the frame the local player starts watching (the first frame of a replay, or
+///   the first frame whose view is bodiless with bodiless_kind k_watching) the spectator keys and
+///   spectator clicks are not routed yet; they are from the next frame on.
+///   Playback keys: each routed PlaybackKey issues a PlaybackCommand{0, kind, value_ns} into
+///   requests.playback: k_faster, k_slower, k_reset and k_toggle_pause give the same-named
+///   PlaybackCommandKind with value 0; k_back gives k_jump_by -j and k_forward k_jump_by +j, j =
+///   k_jump_long_ns with `shift` held, else k_jump_short_ns; k_start gives k_jump_to the start
+///   (the view's replay_playback.start_ns while a live rewind plays outside a replay, else
+///   session.replay_start_ns); k_end gives k_jump_to the end (INT64_MAX while a live rewind plays
+///   outside a replay, else session.replay_end_ns).
 [[nodiscard]] ShellOutputs stepShell(ShellState& state, FrameInputs const& in);
 
 /// \brief The agent whose first person the drawn shot shows, for whose side knowledge filters

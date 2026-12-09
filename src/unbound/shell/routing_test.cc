@@ -953,6 +953,26 @@ TEST_F(RoutingTest, RoleStepDigitsPickRolesByRoleDigit) {
     EXPECT_EQ(funnelCommandCount(route(down(KeyCode{k_key_1 + 4}))), 0u);
 }
 
+TEST_F(RoutingTest, AFiredFunnelDigitBoundAsALoadoutKeyActsOnce) {
+    m_context.app_mode = AppMode::k_birds_eye_select_spawn;
+    m_context.funnel_input_live = true;
+    m_context.team_count = 2;
+    m_bindings.loadout[1] = key(KeyCode{k_key_1 + 1});
+    m_context.funnel_key_step = ui::FunnelKeyStep::k_role;
+    EventRoute r = route(down(KeyCode{k_key_1 + 1}));
+    ASSERT_EQ(countOf<PickRole>(r.commands), 1u);
+    EXPECT_EQ(std::get<PickRole>(r.commands[*indexOf<PickRole>(r.commands)]).role,
+              PlayerRole::k_offense);
+    EXPECT_EQ(countOf<ChooseLoadout>(r.commands), 0u);
+    m_context.funnel_key_step = ui::FunnelKeyStep::k_team;
+    r = route(down(KeyCode{k_key_1 + 1}));
+    EXPECT_EQ(countOf<PickTeam>(r.commands), 1u);
+    EXPECT_EQ(countOf<ChooseLoadout>(r.commands), 0u);
+    m_context.funnel_key_step = ui::FunnelKeyStep::k_loadout;
+    r = route(down(KeyCode{k_key_1 + 1}));
+    EXPECT_EQ(countOf<ChooseLoadout>(r.commands), 1u);
+}
+
 TEST_F(RoutingTest, LoadoutStepDigitNineChoosesNineAndZeroNothing) {
     m_context.app_mode = AppMode::k_birds_eye_select_spawn;
     m_context.funnel_input_live = true;

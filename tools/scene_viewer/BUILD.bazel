@@ -408,6 +408,7 @@ cc_binary(
         "//src/unbound/app:build_stamp_text",
         "//unbound/game:game_mode",
         "//src/unbound/app:config_menu",
+        "//src/unbound/shell:cameras",
         "//src/unbound/shell:frame_scene",
         "//src/unbound/shell:hud_state",
         "//src/unbound/shell:hud_weapon_keys",
