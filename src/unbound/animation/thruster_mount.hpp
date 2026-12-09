@@ -19,9 +19,10 @@
 
 // The mesh-mode thruster mounts: every orb's stalk, the arm sockets and the chest-and-pack solid,
 // as exact solids in the body frame at rest (`(right, forward, up)`, mm, origin at the feet).
-// Mounts are drawn only in mesh mode. Stalks and sockets are never obstacles of the firing rule
-// (animation/thruster_firing.hpp) or of any layout check; the pack body is an obstacle of the
-// firing rule (animation/pack_shell.hpp). Pure; presentation only.
+// Mounts are drawn only in mesh mode. Stalks, sockets and the pack body are never obstacles of the
+// firing rule (animation/thruster_firing.hpp); stalks and sockets are no obstacle of any layout
+// check, and the pack body is only measured against the flames (animation/pack_shell.hpp). Pure;
+// presentation only.
 namespace unbound {
 
 /// \brief One orb's stalk at rest in the body frame (mm, `(right, forward, up)`): a tube of radius

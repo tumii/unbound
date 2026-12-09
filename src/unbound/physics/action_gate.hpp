@@ -62,7 +62,6 @@ inline constexpr ExactSpeed k_action_shooter_velocity_tolerance = 20'000 * (mm /
 /// \brief The melee gate: the melee cooldown, already decayed by this tick, is at or below 0, the
 ///   START-of-tick energy covers the melee weapon's `energy_cost` (0 for the blade), and
 ///   `bucklerDeployGate(prev, prev.live.vitals.energy, now)`.
-/// \todo ISSUE 26-09-29-10 Melee swing during a weapon switch overrides outgoing left-hand hold
 [[nodiscard]] bool meleeGate(PlayerState const& prev, NanosecondI64 decayed_melee_cooldown,
                              TickPoint now);
 

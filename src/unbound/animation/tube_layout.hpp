@@ -295,8 +295,8 @@ struct LiftArmClearance {
 };
 
 /// \brief The utility arm, turning into its switch lift as the arm follower draws it on a fresh
-///   switch, against the folded gun box of `layout`'s gun on both switch paths of `keys`, pitch
-///   0, zero motion.
+///   switch (`tubeLiftWeight`'s blend with the follower's slew on top), against the folded gun box
+///   of `layout`'s gun on both switch paths of `keys`, pitch 0, zero motion.
 /// \detail The arm at hand direction `h` is `armForward` from the utility root
 ///   (`detail::weaponArmRootOn(state, torso, 1)`) with the first two segment directions of
 ///   `armKeyframeDirections(k_idle, suit, 1)` and `h` as the third; its distance to a box is the
@@ -304,9 +304,16 @@ struct LiftArmClearance {
 ///   (negative: inside, at most minus the segment radius). With `h_0`, `h_1` the hand directions
 ///   of `k_idle` and `k_switch_lift`, `D` the suit's switch duration in ms, `s =
 ///   k_lift_arm_sample_ms` and `N = round(D / s)`:
-///   - `inside_ms`: `s` times the number of `k` in `0, 1, ..., N` at which, with `t = k s` (ms),
-///     the arm at `h = slewedAxis(h_0, h_1, k_switch_lift_turn_rad_s * t / 1000)` has a negative
-///     distance to the incoming or the outgoing box at switch share `k / N`;
+///   - `inside_ms`: `s` times the number of `k` in `0, 1, ..., N` at which the drawn hand `h_k`
+///     has a negative distance to the incoming or the outgoing box at switch share `k / N`. The
+///     drawn hand follows the authored one as the arm follower does: with `L_k =
+///     tubeLiftWeight(S, t_0 + k s, P)` (`S` the layout state drawing `layout.slot` fresh from
+///     melee at `t_0`, `P` its folded presentation) the authored hand is `unit((1 - L_k) h_0 + L_k
+///     h_1)` (a hand-direction blend that approximates `armPose`'s joint-position blend toward
+///   `k_switch_lift`), `h_0` is the drawn hand at `k = 0`,
+///     and `h_k = slewedAxis(h_{k-1}, authored_k, r_k s / 1000)` with `r_k =
+///     max(k_switch_lift_turn_rad_s, k_arm_follow_floor_rad_s)` while `L_k > 0`, else
+///     `k_arm_follow_floor_rad_s` (the idle arm's authored rate is 0);
 ///   - `return_mm`: the least distance, over `i = 0..40`, of the arm at `h = slewedAxis(h_1, h_0,
 ///     (i / 40) * angle(h_0, h_1))` to both boxes at share 1.
 ///   Pure.

@@ -825,7 +825,9 @@ TEST(ResolveHandFollowTest, TurningTheViewOrMovingTheBodyInsideTheWindowKeepsZer
 
 // --- resolveHandFollow: a stale stamp ---
 
-TEST(ResolveHandFollowTest, AStaleStampWithZeroOffsetsResolvesAsIdle) {
+// A stale stamp whose authored hands at `now` are where the last resolve drew them carries a zero
+// offset across: no offset, and the entry takes the stamp and the hands of `now`.
+TEST(ResolveHandFollowTest, AStaleStampOntoTheSameHandsCarriesNoOffsetAndTakesTheStamp) {
     for (SuitType const suit : k_suits) {
         SCOPED_TRACE(suit::name(suit));
         Rig const settled = settledOn(suit, layoutRig(suit).small);
@@ -844,9 +846,9 @@ TEST(ResolveHandFollowTest, AStaleStampWithZeroOffsetsResolvesAsIdle) {
     }
 }
 
-// With offsets, a stale stamp carries nothing across (the entry's authored hands are far from the
-// stamp's) and sub-steps nothing: only the floor runs.
-TEST(ResolveHandFollowTest, AStaleStampWithOffsetsOnlyDecaysThem) {
+// With offsets, a stale stamp carries the offset across at `now` (P - A(now), no sub-steps) and
+// then the floor runs.
+TEST(ResolveHandFollowTest, AStaleStampCarriesTheOffsetAcrossAtNowAndThenDecaysIt) {
     for (SuitType const suit : k_suits) {
         SCOPED_TRACE(suit::name(suit));
         Rig stale = settledOn(suit, layoutRig(suit).side);
@@ -854,25 +856,68 @@ TEST(ResolveHandFollowTest, AStaleStampWithOffsetsOnlyDecaysThem) {
         HandFollowHoldEntry e = entryOf(stale, k_t0 - k_ms, k_some_offsets);
         e.switched_at.reset();
         for (ChestHand& h : e.authored) h.palm = h.palm + Vec3<double>{200.0, -150.0, 100.0};
+        std::array<ChestHand, 2> const now_hands = authored(stale, k_t0, aimOf(stale.state));
         HandFollowHold hold;
         hold[k_id] = e;
         std::optional<HandOffsets> const out = resolve(hold, stale, k_t0);
         ASSERT_TRUE(out.has_value());
         double const dt = static_cast<double>(k_ms) * 1e-6;
         for (std::size_t i = 0; i < 2; ++i) {
+            ASSERT_LT(turnAngle(now_hands[i], e.authored[i]), 1e-9) << "test setup: no turn";
             HandOffset const& a = handOf(k_some_offsets, i);
             HandOffset const& b = handOf(*out, i);
-            double const palm = magnitude(a.palm) - k_hand_follow_floor_mm_per_ms * dt;
+            Vec3<double> const carried = a.palm + (e.authored[i].palm - now_hands[i].palm);
+            double const palm = magnitude(carried) - k_hand_follow_floor_mm_per_ms * dt;
             double const turn = magnitude(a.turn) - k_hand_follow_floor_rad_per_ms * dt;
             ASSERT_GT(palm, 0.0) << "test setup";
             ASSERT_GT(turn, 0.0) << "test setup";
-            expectVecNear(a.palm * (palm / magnitude(a.palm)), b.palm, 1e-9, "palm");
-            expectVecNear(a.turn * (turn / magnitude(a.turn)), b.turn, 1e-12, "turn");
+            expectVecNear(carried * (palm / magnitude(carried)), b.palm, 1e-6, "palm");
+            expectVecNear(a.turn * (turn / magnitude(a.turn)), b.turn, 1e-6, "turn");
         }
-        expectSameChestHands(authored(stale, k_t0, aimOf(stale.state)), hold.at(k_id).authored,
-                             0.0);
+        expectSameChestHands(now_hands, hold.at(k_id).authored, 0.0);
         EXPECT_EQ(hold.at(k_id).switched_at, stale.state.live.slots.switched_at);
     }
+}
+
+// Acceptance: a switch the server refuses, reconciled back to an old stamp mid-reach, does not
+// pop the drawn hands: across the stale stamp each drawn palm moves by at most the floor's run.
+TEST(ResolveHandFollowTest, AReconciledOldStampKeepsTheDrawnHandsWhereTheyWere) {
+    std::int64_t const k_frame = k_frame_60;
+    double const dt = static_cast<double>(k_frame) * 1e-6;
+    int moved = 0;
+    for (SuitType const suit : k_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        Rig const base = layoutRig(suit);
+        Rig predicted = settledOn(suit, base.small);
+        select(predicted, base.side, k_t0 - 80 * k_ms);
+        Rig reconciled = settledOn(suit, base.side);
+        select(reconciled, base.small, k_t0 - k_hand_follow_window_ns - 50 * k_ms);
+        HandFollowHold hold;
+        (void)resolve(hold, predicted, k_t0 - 80 * k_ms);
+        for (std::int64_t t = k_t0 - 80 * k_ms + k_frame; t < k_t0; t += k_frame) {
+            (void)resolve(hold, predicted, t);
+        }
+        HandFollowHoldEntry const before = hold.at(k_id);
+        (void)resolve(hold, reconciled, before.last_ns + k_frame);
+        HandFollowHoldEntry const& after = hold.at(k_id);
+        for (std::size_t i = 0; i < 2; ++i) {
+            Vec3<double> const drawn_before =
+                before.authored[i].palm + handOf(before.offsets, i).palm;
+            Vec3<double> const drawn_after = after.authored[i].palm + handOf(after.offsets, i).palm;
+            EXPECT_LE(magnitude(drawn_after - drawn_before),
+                      (k_hand_follow_floor_mm_per_ms * dt) + 1e-6)
+                << "hand " << i;
+            EXPECT_LE(turnAngle(drawnHand(before.authored[i], handOf(before.offsets, i)),
+                                drawnHand(after.authored[i], handOf(after.offsets, i))),
+                      (k_hand_follow_floor_rad_per_ms * dt) + 1e-6)
+                << "hand " << i;
+            if (magnitude(after.authored[i].palm - before.authored[i].palm) >
+                k_hand_follow_floor_mm_per_ms * dt + 1.0) {
+                ++moved;
+            }
+        }
+    }
+    EXPECT_GT(moved, 0) << "test setup: the authored hands jump across the reconcile";
 }
 
 // --- resolveHandFollow: the snap edge ---

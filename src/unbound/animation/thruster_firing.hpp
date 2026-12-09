@@ -27,11 +27,11 @@
 #include "unbound/modelling/suit/thruster_field.hpp"
 #include "unbound/modelling/suit/thruster_placement.hpp"
 
-// The rest-pose check that a thruster orb's flame stays out of the suit and out of the mesh-mode
-// pack body (animation/pack_shell.hpp; the shared exhaust geometry is
-// animation/thruster_exhaust.hpp), the per-orb table of clear exhaust directions built from
-// it, and the firing rule (`thrusterFiring`: which orbs fire along the wanted exhaust, the dark
-// ones following it, a split fallback) over the thruster table in
+// The rest-pose check that a thruster orb's flame stays out of the suit (and, as a measure the
+// table does not read, out of the pack body of animation/pack_shell.hpp; the shared exhaust
+// geometry is animation/thruster_exhaust.hpp), the per-orb table of clear exhaust directions
+// built from the suit check, and the firing rule (`thrusterFiring`: which orbs fire along the
+// wanted exhaust, the dark ones following it, a split fallback) over the thruster table in
 // //unbound/modelling:suit (`suitThrusters`). Pure; never read by the
 // simulation.
 namespace unbound {
@@ -60,11 +60,11 @@ inline constexpr Vec3<double> k_thruster_idle_axis{0.0, -std::numbers::sqrt2 / 2
 ///   the exhaust of pod `index` from its slid centre `c' = c + thrusterSlideMm(suit, role, side,
 ///   exhaust)` (modelling/suit/thruster_slide.hpp; the chest bone's axes are the body frame at
 ///   rest) clears the drawn body (arm parts excluded, the boots for a heel orb, the legs for a
-///   main's forward-and-down exhaust: the role overload of `flameObstaclePart`). The pack is
-///   `exhaustClearsPack`'s. Other orbs are not obstacles here. On every shipped suit the right main
-///   pods (roles `k_main_lower`, `k_main_upper`, `k_main_lower_outer`, `k_main_rear`) clear the
-///   body along straight down and along straight down tilted forward (`+y`) by 2 and by 4 degrees,
-///   for a 3000 mm flame.
+///   main's forward-and-down exhaust: the role overload of `flameObstaclePart`). The pack body is
+///   no flame obstacle (`exhaustClearsPack` measures it). Other orbs are not obstacles here. On
+///   every shipped suit the right main pods (roles `k_main_lower`, `k_main_upper`,
+///   `k_main_lower_outer`, `k_main_rear`) clear the body along straight down and along straight
+///   down tilted forward (`+y`) by 2 and by 4 degrees, for a 3000 mm flame.
 ///   \pre `suit` valid; `index < suitThrusters(suit).size()`; `exhaust` unit;
 ///   `length >= 0`.
 /// \todo ISSUE 26-10-01-16 Raised mains, test gaps
@@ -83,7 +83,8 @@ inline constexpr Vec3<double> k_thruster_idle_axis{0.0, -std::numbers::sqrt2 / 2
 ///   centres), at any length.
 ///   The implementation skips samples outside `packShellBounds(suit)` grown by `f_k +
 ///   k_thruster_clearance_margin_mm`, which cannot change the result: the result is as if every
-///   sample were tested. Pure, deterministic.
+///   sample were tested. A measure only: the clearance table and the firing rule do not read it.
+///   Pure, deterministic.
 /// \pre `suit` valid; `index < suitThrusters(suit).size()`; `exhaust` unit; `length >= 0`.
 [[nodiscard]] bool exhaustClearsPack(suit::SuitType suit, std::size_t index,
                                      Vec3<double> const& exhaust, MilliMeterF64 length);
@@ -105,18 +106,11 @@ struct FieldViolation {
 /// \brief The table of `suit`: `pods = suitThrusters(suit).size()`; bit `c` of `clear[i]` set iff
 ///   the column of pod `i` along `e_c = thrusterClearanceCellRepresentative(c)` from `c_i +
 ///   thrusterSlideMm(suit, role_i, side_i, e_c)` clears the body (`flameObstaclePart`'s role
-///   overload over `suitBody(suit)`) and the pack body (as `exhaustClearsPack`); that is,
-///   `exhaustClearsBody(suit, i, e_c, length)` and `exhaustClearsPack(suit, i, e_c, length)`;
-///   entries at or past `pods` have no bit set. For every cell whose slide is zero the table is
-///   the span overload's on `suitBody(suit)` and `suitThrusters(suit)` with the pack body as one
-///   more obstacle: every such bit set here is set there; at every `length >=
-///   k_thruster_flame_length`, for every orb every such cell open for its role
-///   (`thrusterCellOpen(suit, role, side, c)`, animation/thruster_exhaust.hpp; so every cell
-///   whose representative `thrusterForbidden` lets through) has the span overload's bit exactly:
-///   the pack body is cut clear along each such representative the body leaves clear
-///   (`packBodyOutsideMm`), and so are the allowed jet directions of every chest orb at any
-///   length. Only cells closed to the orb (every sample direction of `thrusterCellOpen` inside a
-///   forbidden cone) can lose a bit to the pack.
+///   overload over `suitBody(suit)`); that is, `exhaustClearsBody(suit, i, e_c, length)`. The
+///   pack body (`packBodyOutsideMm`) is no obstacle: a cell the body leaves clear is clear even
+///   where `exhaustClearsPack` fails. Entries at or past `pods` have no bit set. For every cell
+///   whose slide is zero the table is the span overload's on `suitBody(suit)` and
+///   `suitThrusters(suit)` bit for bit.
 ///   Every cell whose closure contains a jet direction
 ///   (each tied edge and corner cell included, `thrusterClearanceCellRepresentative`) holds that
 ///   jet direction's exact clearance: a lookup `thrusterClearanceCell(b)` of any `b` in such a
@@ -134,10 +128,9 @@ struct FieldViolation {
 /// \detail As `buildThrusterClearance(suit, length)` with `thrusterTuckedBody(suit, tuck_step *
 ///   k_thruster_tuck_step)`'s parts and pods in place of `suitBody(suit)` and
 ///   `suitThrusters(suit)`: per pod `i` of the tucked pods and cell `c`, the body test (the role
-///   overload of `flameObstaclePart` over the tucked parts) and the pack test
-///   (`exhaustClearsPack`'s rule) both from the tucked centre plus `thrusterSlideMm(suit, role_i,
-///   side_i, e_c)`. The pack body does not move with the legs and is carved for every cell a chest
-///   orb's flame clears at rest or at some step. `tuck_step == 0` equals
+///   overload of `flameObstaclePart` over the tucked parts) from the tucked centre plus
+///   `thrusterSlideMm(suit, role_i, side_i, e_c)`; the pack body is no obstacle.
+///   `tuck_step == 0` equals
 ///   `buildThrusterClearance(suit, length)` bit for bit. At every step, for every main pod
 ///   (`k_main_lower`, `k_main_lower_outer`, `k_main_upper`, `k_main_rear`), the cell of the
 ///   straight-down direction in the pod's axes `(0, 0, -1)` is clear (its slide is zero). Nothing
@@ -174,9 +167,9 @@ struct FieldViolation {
 ///   `parts`; through the role overload a heel orb's column passes the `k_foot` parts and a main's
 ///   forward-and-down column passes the leg parts);
 ///   entries at or past `pods.size()` have no bit set; no slide (every column starts at the rest
-///   centre). The suit overload slides the mains' centres and adds the pack body as an obstacle
-///   (see there). Each pod's bits depend only on its
-///   own centre and radius, so moving one pod changes only that pod's bits. Pure, deterministic.
+///   centre). The suit overload slides the mains' centres (see there). Each pod's bits depend only
+///   on its own centre and radius, so moving one pod changes only that pod's bits. Pure,
+///   deterministic.
 /// \pre every radius > 0; `length >= 0`; `pods.size() <= k_max_thrusters`.
 [[nodiscard]] ThrusterClearance buildThrusterClearance(std::span<BodyPart const> parts,
                                                        std::span<ThrusterGeometry const> pods,

@@ -763,6 +763,7 @@ cc_library(
     hdrs = ["tube_layout.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":arm_follow",
         ":arm_rig",
         ":body_motion",
         ":human_arm",
@@ -1120,7 +1121,7 @@ cc_test(
 )
 
 # The mesh-mode pack shell (spine, cowls, socket bosses, shoulder brackets) as exact solids at
-# rest; the pack body is a flame obstacle of :thruster_firing.
+# rest; :thruster_firing measures the pack body against the flames (no flame obstacle).
 cc_library(
     name = "pack_shell",
     srcs = ["pack_shell.cpp"],

@@ -96,17 +96,17 @@ using HandFollowHold = std::unordered_map<std::uint64_t, HandFollowHoldEntry>;
 ///   - A stale stamp: `state.live.slots.switched_at` set, differing from the entry's and older
 ///     than the window (`now - *switched_at > k_hand_follow_window_ns`; its switch is over, as
 ///     after a mispredicted switch reconciled back to an old stamp or a remote agent's snapshot
-///     after an outage): it is not followed across and nothing is sub-stepped; the resolve is the
-///     Idle case below when both offsets are zero, else the last case with no sub-steps (step 3
-///     only), so the drawn hands take the authored ones of `now` plus the decayed offsets.
+///     after an outage): it is carried across at `now` and nothing is sub-stepped: the last case
+///     with step 1 taken at `S = A(now)` (`t_0 = now`) and no sub-steps, so right after the
+///     carry the drawn hand is where the last resolve drew it, and then step 3 decays the offset.
 ///   - Idle: both offsets zero (component for component), `state.live.slots.switched_at` equal
-///     to the entry's (both unset included) or a stale stamp, and no stamp or `now -
-///     *switched_at > k_hand_follow_window_ns`: `authored = A(now)`, `switched_at` the state's;
-///     nullopt. One `humanArmPoses` evaluation.
+///     to the entry's (both unset included), and no stamp or `now - *switched_at >
+///     k_hand_follow_window_ns`: `authored = A(now)`, `switched_at` the state's; nullopt. One
+///     `humanArmPoses` evaluation.
 ///   - Otherwise, per hand, with `dt = (pose_ns - last_ns) * 1e-6` ms and `t_0 = now - (pose_ns
 ///     - last_ns)`:
-///     1. when `state.live.slots.switched_at` is set, differs from the entry's and is not stale
-///        (a new stamp `s`, `now - s <= k_hand_follow_window_ns`): with `S = A(s)` and `P` the
+///     1. when `state.live.slots.switched_at` is set and differs from the entry's (a new stamp
+///        `s`; for a stale one read `now` for `s` below): with `S = A(s)` and `P` the
 ///        entry's `authored` hand, `palm += P.palm - S.palm` and the rotation becomes `Q M_P M_S^T`
 ///        (`Q` the rotation of the entry's `turn`); `t_0 = s`, the hand compared from is `S`. Else
 ///        the hand compared from is `A(t_0)`. So across a stamp the drawn hand is where the last
@@ -135,14 +135,16 @@ using HandFollowHold = std::unordered_map<std::uint64_t, HandFollowHoldEntry>;
 ///   from `s`; likewise the drawn hand's axes (`Q` times the authored axes) turn between two
 ///   resolves by at most the sum over the sub-steps of `min(w, k_hand_follow_jump_rad_per_ms h)`
 ///   plus `k_hand_follow_floor_rad_per_ms dt` (radians), and across a new stamp from the drawn
-///   axes of the last resolve; with the authored hand free of jumps from some time on, the offset
-///   is zero after at most `|palm| / k_hand_follow_floor_mm_per_ms` ms (the turn likewise with
-///   `k_hand_follow_floor_rad_per_ms`); a second call with the same `pose_ns` and arguments
-///   changes nothing and returns the same value. Entries of different agents are independent.
-///   Cost: one `humanArmPoses` evaluation, plus one per sub-step and one for the hand compared
-///   from; the sub-steps span at most `k_hand_follow_window_ns` after a new stamp and `pose_ns -
-///   last_ns <= k_hand_follow_snap_ns` otherwise, whatever the stamp's age.
-/// \todo ISSUE 26-11-17-14 Hand follower leftovers: stale-stamp pop, unset stamp, out-of-reach
+///   axes of the last resolve; across a stale stamp the drawn palm moves by at most
+///   `k_hand_follow_floor_mm_per_ms dt` from the last resolve's (the axes by
+///   `k_hand_follow_floor_rad_per_ms dt`); with the authored hand free of jumps from some time on,
+///   the offset is zero after at most `|palm| / k_hand_follow_floor_mm_per_ms` ms (the turn
+///   likewise with `k_hand_follow_floor_rad_per_ms`); a second call with the same `pose_ns` and
+///   arguments changes nothing and returns the same value. Entries of different agents are
+///   independent. Cost: one `humanArmPoses` evaluation, plus one per sub-step and one for the hand
+///   compared from; the sub-steps span at most `k_hand_follow_window_ns` after a new stamp and
+///   `pose_ns - last_ns <= k_hand_follow_snap_ns` otherwise, whatever the stamp's age.
+/// \todo ISSUE 26-11-17-14 Hand follower leftovers: unset stamp, out-of-reach
 [[nodiscard]] std::optional<HandOffsets> resolveHandFollow(
     HandFollowHold& hold, PlayerState const& state, WeaponAim const& aim, TickPoint now,
     BodyMotion const& motion, AgentPresentation const& presentation, std::int64_t pose_ns);

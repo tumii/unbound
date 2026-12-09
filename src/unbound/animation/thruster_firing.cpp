@@ -41,15 +41,6 @@ Vec3<double> slidCenter(suit::SuitType suit, ThrusterGeometry const& pod,
     return pointOf(pod.center) + thrusterSlideMm(suit, pod.role, pod.side, exhaust);
 }
 
-/// \brief The pack test of `exhaustClearsPack` for an orb at `center` with ball `radius`.
-bool clearsPackFrom(suit::SuitType suit, Vec3<double> const& center, MilliMeterI32 radius,
-                    Vec3<double> const& exhaust, MilliMeterF64 length) {
-    PackBounds const shell = packShellBounds(suit);
-    return exhaustClearsSolid(
-        center, radius, exhaust, length, shell.low, shell.high,
-        [suit](Vec3<double> const& p) { return packBodyOutsideMm(suit, p.x, p.y, p.z); });
-}
-
 }  // namespace
 
 bool exhaustClearsBody(suit::SuitType suit, std::size_t index, Vec3<double> const& exhaust,
@@ -63,14 +54,17 @@ bool exhaustClearsBody(suit::SuitType suit, std::size_t index, Vec3<double> cons
 bool exhaustClearsPack(suit::SuitType suit, std::size_t index, Vec3<double> const& exhaust,
                        MilliMeterF64 length) {
     ThrusterGeometry const& pod = suitThrusters(suit)[index];
-    return clearsPackFrom(suit, slidCenter(suit, pod, exhaust), pod.radius, exhaust, length);
+    PackBounds const shell = packShellBounds(suit);
+    return exhaustClearsSolid(
+        slidCenter(suit, pod, exhaust), pod.radius, exhaust, length, shell.low, shell.high,
+        [suit](Vec3<double> const& p) { return packBodyOutsideMm(suit, p.x, p.y, p.z); });
 }
 
 namespace {
 
 /// \brief The suit table over `parts` and `pods` (the rest or a tucked body): per pod and cell the
-///   body test (role overload of `flameObstaclePart`) and then the pack test of
-///   `exhaustClearsPack`, both from the pod's slid centre for the cell's representative.
+///   body test (role overload of `flameObstaclePart`) from the pod's slid centre for the cell's
+///   representative.
 ThrusterClearance suitClearance(suit::SuitType suit, std::span<BodyPart const> parts,
                                 std::span<ThrusterGeometry const> pods, MilliMeterF64 length) {
     ThrusterClearance table;
@@ -81,8 +75,7 @@ ThrusterClearance suitClearance(suit::SuitType suit, std::span<BodyPart const> p
             Vec3<double> const center = slidCenter(suit, pods[i], representative);
             if (!flameObstaclePart(parts, center, pods[i].radius, representative, length,
                                    pods[i].role)
-                     .has_value() &&
-                clearsPackFrom(suit, center, pods[i].radius, representative, length)) {
+                     .has_value()) {
                 table.clear[i].set(c);
             }
         }

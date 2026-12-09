@@ -7,3 +7,5 @@ Severity: low. Area: modelling, animation.
 Fix: either let the reach gate honour the row (and check the pose), or cut the rows back to where the left arm reaches and say so in the row's Doxygen.
 
 Decided: cut the rows back to about -40..50 (re-run `tools/arm_layout` `search --steady`) and say so in the row's Doxygen.
+
+Decided, not yet implemented: re-running `search --suit medium --steady` prints -89..50 again for these rows, because the search never consults the support's reach gate (`steadyWeight(supportMargin(...))`); `support_search_test` pins the side-arm rows to what the search prints, so a hand cut fails it. Teaching the search the gate (for each side arm on the side-arm carrier, step the interval in past every grid pitch where the settled targets with an unbounded interval are not a full `k_support`) prints medium -40..35, heavy unchanged at -40..35, and light -40..40 for every side arm (today -40..80 and -70..80 to -70..85). Open: whether the light rows may move with it, and whether the upper end follows the search (35) or stays at 50.
