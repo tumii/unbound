@@ -560,6 +560,14 @@ cc_test(
     ],
 )
 
+# The shield blink's half period: a dependency-free leaf for the HUD pulse, the overcharge blink
+# and the deployable shield shell.
+cc_library(
+    name = "shield_blink",
+    hdrs = ["shield_blink.hpp"],
+    visibility = ["//visibility:public"],
+)
+
 # The one team/entity palette both render paths draw from. SDL-free (SDL_FColor
 # is a plain-old-data struct, not a live SDL resource).
 cc_library(
@@ -567,6 +575,7 @@ cc_library(
     hdrs = ["visuals.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":shield_blink",
         "//src/unbound/world:chat",
         "//src/unbound/world:color_palette",
         "//src/unbound/world:team_palette",
@@ -1057,17 +1066,17 @@ cc_test(
 
 # Pure overcharge-blink gate: the caller's isOvercharged(state) plus the shield-regen blink's
 # OPPOSITE half-period, so a suit that is both regenerating shield and overcharged alternates
-# blue/cyan instead of the two colours ever lighting the same frame. :visuals (the shared
+# blue/cyan instead of the two colours ever lighting the same frame. :shield_blink (the shared
 # blink-period constant) plus //unbound/common only, so both renderer backends and the HUD
 # can depend on it without pulling in the 3D mesh/GPU leaves suit_render carries.
-# //unbound/common:projectile_palette is the k_shock_hue source k_overcharge_color derives from.
+# //unbound/common:projectile_palette is the k_shock_color source k_overcharge_color derives from.
 cc_library(
     name = "overcharge_visual",
     visibility = ["//visibility:public"],
     srcs = ["overcharge_visual.cpp"],
     hdrs = ["overcharge_visual.hpp"],
     deps = [
-        ":visuals",
+        ":shield_blink",
         "//unbound/common:color",
         "//unbound/common:projectile_palette",
         "//unbound/common:units",

@@ -296,8 +296,14 @@ TEST(SkiDishPoseTest, UpIsWorldUpWhenTheFeetAreBeyondToleranceAboveTheGround) {
     auto const ground_z =
         static_cast<std::int64_t>(std::lround(g.height_mm.numerical_value_in(mm)));
     auto const tol = static_cast<std::int64_t>(k_ski_dish_ground_tolerance_mm);
-    std::optional<SkiDishPose> const p =
-        dishOf(caveSkier(suit::SuitType::k_light, ground_z + tol + 1000), map);
+    std::int64_t const feet_z = ground_z + tol + 1000;
+    std::vector<SolidInterval> const runs =
+        solidIntervals(map, 0.0 * mm, static_cast<double>(k_cave_y_mm) * mm);
+    ASSERT_GE(runs.size(), 2U) << "fixture should have a slab over the cave";
+    ASSERT_TRUE(runs[1].lower.has_value());
+    ASSERT_LT(static_cast<double>(feet_z), runs[1].lower->height_mm.numerical_value_in(mm))
+        << "the feet should stay in the cave, below the slab underside";
+    std::optional<SkiDishPose> const p = dishOf(caveSkier(suit::SuitType::k_light, feet_z), map);
     ASSERT_TRUE(p.has_value());
     EXPECT_NEAR(p->up.x, 0.0, 1e-9);
     EXPECT_NEAR(p->up.y, 0.0, 1e-9);
@@ -1933,6 +1939,56 @@ TEST(SkiDishStackedTest, ResolveSkiDishOnTheUpperFloorLiesOnTheSlabForEverySuit)
             expectNearVec(d->pose.up, n);
             EXPECT_GT(d->pose.bottom_mm.z, k_slab_top_mm);
         }
+    }
+}
+
+// -- a map without layers: no floor anywhere ------------------------------------
+
+TEST(SkiDishNoFloorTest, UpIsWorldUpWithoutAFloor) {
+    GameMap const map;
+    for (std::int64_t const feet : {std::int64_t{0}, std::int64_t{100}, std::int64_t{-100}}) {
+        std::optional<SkiDishPose> const p =
+            dishOf(skier(suit::SuitType::k_medium, Vec3<double>{1.0, 0.0, 0.0}, feet), map);
+        ASSERT_TRUE(p.has_value());
+        EXPECT_NEAR(p->up.x, 0.0, 1e-9) << "feet " << feet;
+        EXPECT_NEAR(p->up.y, 0.0, 1e-9) << "feet " << feet;
+        EXPECT_NEAR(p->up.z, 1.0, 1e-9) << "feet " << feet;
+        expectNearVec(topOf(*p), Vec3d{0.0, 0.0, static_cast<double>(feet)});
+    }
+}
+
+TEST(SkiDishNoFloorTest, OverGroundReturnsThePoseUnchanged) {
+    GameMap const map;
+    for (double const feet : {0.0, toMillimetersF64(k_ski_layer)}) {
+        SkiDishPose const p = lensAt(map, feet);
+        SkiDishPose const r = skiDiscOverGround(p, map);
+        expectNearVec(r.bottom_mm, p.bottom_mm);
+        expectNearVec(r.up, p.up);
+        expectNearVec(r.long_axis, p.long_axis);
+        EXPECT_DOUBLE_EQ(r.height_mm, p.height_mm);
+        EXPECT_DOUBLE_EQ(r.long_radius_mm, p.long_radius_mm);
+        EXPECT_DOUBLE_EQ(r.short_radius_mm, p.short_radius_mm);
+    }
+}
+
+TEST(SkiDishNoFloorTest, NoSampleAddsALift) {
+    GameMap const map;
+    for (double const feet : {0.0, -500.0, toMillimetersF64(k_ski_layer)}) {
+        EXPECT_EQ(skiDiscRequiredLiftMm(lensAt(map, feet), map), 0.0) << "feet " << feet;
+    }
+}
+
+TEST(SkiDishNoFloorTest, TheGroundFitFallsBackToThePose) {
+    GameMap const map;
+    for (double const max_lift : {0.0, 500.0}) {
+        SkiDishPose const p = lensAt(map, 0.0);
+        SkiDishPose const r = skiDiscGroundFit(p, map, max_lift);
+        expectNearVec(r.bottom_mm, p.bottom_mm);
+        expectNearVec(r.up, p.up);
+        expectNearVec(r.long_axis, p.long_axis);
+        EXPECT_DOUBLE_EQ(r.height_mm, p.height_mm);
+        EXPECT_DOUBLE_EQ(r.long_radius_mm, p.long_radius_mm);
+        EXPECT_DOUBLE_EQ(r.short_radius_mm, p.short_radius_mm);
     }
 }
 

@@ -70,24 +70,24 @@ static_assert(render::k_hud_weapons_max_rows == k_inventory_slot_count);
 
 namespace {
 
-/// \brief `color`'s r, g, b bytes as an ImU32 at `alpha` in [0, 1] (rounded to the nearest byte);
-///   `color.a` is ignored. The palette's own bytes, never a float round trip.
-/// \pre 0 <= alpha <= 1.
-/// \todo ISSUE 26-09-30-19 Palette/Hue cleanup and colour doc nits
+/// \brief `color`'s r, g, b bytes as an ImU32 at `alpha` clamped to [0, 1] (rounded to the
+///   nearest byte); `color.a` is ignored. The palette's own bytes, never a float round trip.
 ImU32 colorU32FromPalette(Color const& color, float alpha) {
-    return IM_COL32(color.r, color.g, color.b, static_cast<int>(alpha * 255.0f + 0.5f));
+    return IM_COL32(color.r, color.g, color.b,
+                    static_cast<int>(std::clamp(alpha, 0.0f, 1.0f) * 255.0f + 0.5f));
 }
 
-/// \brief `weaponHue(weapon_type)` (the colour `render/visuals.hpp`'s `weaponColor` draws) as an
+/// \brief `weapon::color(weapon_type)` (the colour `render/visuals.hpp`'s `weaponColor` draws) as
+/// an
 ///   opaque ImU32 -- the one shared weapon colour table, so the HUD and the world agree.
 ImU32 imColorForWeapon(weapon::WeaponType weapon_type) {
-    return colorU32FromPalette(weaponHue(weapon_type), 1.0f);
+    return colorU32FromPalette(weapon::color(weapon_type), 1.0f);
 }
 
-/// \brief `weaponHue(weapon_type)` as an opaque ImU32: the melee row's own bar/active-outline
+/// \brief `weapon::color(weapon_type)` as an opaque ImU32: the melee row's own bar/active-outline
 ///   colour -- cyan for the shock baton, `imColorForWeapon`'s light grey for the sword, unchanged.
 ImU32 imColorForMeleeBlade(weapon::WeaponType weapon_type) {
-    return colorU32FromPalette(weaponHue(weapon_type), 1.0f);
+    return colorU32FromPalette(weapon::color(weapon_type), 1.0f);
 }
 
 // The weapon-row dim grey a bar/pip reads while its own item is unavailable: the arm row while
@@ -1731,14 +1731,12 @@ void drawCenteredText(ImDrawList* draw_list, float center_x, float y, float font
     addTextWithHalo(draw_list, ImVec2(center_x - size.x * 0.5f, y), color, text.c_str(), font_px);
 }
 
-/// \brief One segment's resolved draw colour: its own `color` (a player's roster/team colour) if
-///   set, else `tone_color` -- both at `alpha`.
+/// \brief One segment's resolved draw colour: its own `color` (a player's roster/team colour,
+///   its bytes exactly) if set, else `tone_color` -- both at `alpha`.
 ImU32 segmentColorU32(HudTextSegment const& segment, SDL_FColor const& tone_color, float alpha) {
     if (segment.color) {
-        SDL_FColor const c{static_cast<float>(segment.color->r) / 255.0f,
-                           static_cast<float>(segment.color->g) / 255.0f,
-                           static_cast<float>(segment.color->b) / 255.0f, 1.0f};
-        return colorU32FromSDL(c, alpha);
+        return colorU32FromPalette(Color{segment.color->r, segment.color->g, segment.color->b, 255},
+                                   alpha);
     }
     return colorU32FromSDL(tone_color, alpha);
 }
@@ -2721,7 +2719,7 @@ void drawOverviewShotSymbol(ImDrawList* draw_list, ImVec2 center, float radius_p
 
 void drawOverviewBlastSymbol(ImDrawList* draw_list, ImVec2 center, float radius_px,
                              weapon::ProjectileType kind, float alpha) {
-    draw_list->AddCircle(center, radius_px, colorU32FromPalette(projectileHue(kind), alpha));
+    draw_list->AddCircle(center, radius_px, colorU32FromPalette(projectileColor(kind), alpha));
 }
 
 void drawOverviewFlagSymbol(ImDrawList* draw_list, ImVec2 base, float height_px, float scale,

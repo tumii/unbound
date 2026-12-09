@@ -271,7 +271,7 @@ void drawMonospaced(ImDrawList* draw_list, ImVec2 top_left, float font_px, std::
 void drawOverviewShotSymbol(ImDrawList* draw_list, ImVec2 center, float radius_px, ImU32 color);
 
 /// \brief Draws one explosion's fading overview ring at an already-resolved screen point.
-/// \detail Unfilled ring, colour `projectileHue(kind)` (common/weapon/projectile_palette.hpp) at
+/// \detail Unfilled ring, colour `projectileColor(kind)` (common/weapon/projectile_palette.hpp) at
 ///   `alpha` -- the caller fades `alpha` down over the blast's age (1 = just spawned, 0 = about to
 ///   disappear).
 /// \pre 0 <= alpha <= 1.

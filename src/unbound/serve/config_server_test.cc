@@ -398,12 +398,12 @@ TEST(ConfigServerTest, ConfigPostNeverWritesDefaultDomainFiles) {
     });
 }
 
-// GET / carries the watch view's projectile colour table built from projectileHue, one row per
+// GET / carries the watch view's projectile colour table built from projectileColor, one row per
 // ProjectileType in ascending order (config_server.hpp's GET / doc).
 TEST(ConfigServerTest, PageCarriesTheProjectileColourTableFromThePalette) {
     std::string expected = "const overviewProjectileRgb = [";
     for (std::uint8_t kind = 0; kind < toUnderlying(weapon::ProjectileType::k_count); ++kind) {
-        Color const c = projectileHue(static_cast<weapon::ProjectileType>(kind));
+        Color const c = projectileColor(static_cast<weapon::ProjectileType>(kind));
         if (kind != 0) expected += ", ";
         expected += "[" + std::to_string(c.r) + ", " + std::to_string(c.g) + ", " +
                     std::to_string(c.b) + "]";

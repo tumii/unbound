@@ -856,7 +856,9 @@ render:hud -> render:overcharge_visual
 render:backend_2d -> render:overcharge_visual
 render:entity_visual_tuning -> render:overcharge_visual
 render:entity_visual_tuning -> render:faction_style
-render:overcharge_visual -> render:visuals
+# :shield_blink is the shared blink half period, a leaf without deps.
+render:overcharge_visual -> render:shield_blink
+render:visuals -> render:shield_blink
 
 # Death debris: a vanished suit's parts as loose pieces against the static map. :debris reads
 # state and kinematics only, never physics (check_structural_deps.sh assertion 11).

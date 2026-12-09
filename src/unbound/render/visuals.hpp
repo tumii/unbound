@@ -8,6 +8,7 @@
 #include <deque>
 #include <optional>
 
+#include "src/unbound/render/shield_blink.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/color_palette.hpp"
 #include "src/unbound/world/team_palette.hpp"
@@ -57,41 +58,45 @@ namespace unbound {
     return SDL_FColor{f.r, f.g, f.b, 1.0f};
 }
 
-/// \brief A projectile body's own color, `opaqueSdlColor(projectileHue(kind))`
+/// \brief A projectile body's own color, `opaqueSdlColor(projectileColor(kind))`
 ///   (`unbound/common/weapon/projectile_palette.hpp`), for the call sites that know only the body
 ///   (the overview symbols): white for a body without a color of its own. Everything that knows the
 ///   firing weapon draws with `colorForProjectile`.
 /// \todo ISSUE 26-09-07-02 Fix railgun colour and model readability
 inline constexpr SDL_FColor colorForProjectileKind(weapon::ProjectileType kind) {
-    return opaqueSdlColor(projectileHue(kind));
+    return opaqueSdlColor(projectileColor(kind));
 }
 
-/// \brief A round's, its trail's and its explosion's colour: `opaqueSdlColor(weaponHue(fired_by))`
-///   (`unbound/common/weapon/projectile_palette.hpp`; `weaponHue` is `weapon::color`) -- the body's
+/// \brief A round's, its trail's and its explosion's colour:
+/// `opaqueSdlColor(weapon::color(fired_by))`
+///   (`unbound/common/weapon/weapons.hpp`) -- the body's
 ///   color, mixed with a tinting payload's (a shuriken is a white-blue disc), or the payload's own
 ///   color for a body without one (a grenade reads red/orange/cyan by payload).
 /// \detail A round whose behavior hovers (a mine) draws its two-disc figure in its payload's
 ///   colour (`mineCoreColor`), the same as the settled hover mine deployable it becomes.
 /// \todo ISSUE 26-09-16-01 Fix shuriken round, launcher and trail look
 inline constexpr SDL_FColor colorForProjectile(weapon::WeaponType fired_by) {
-    return opaqueSdlColor(weaponHue(fired_by));
+    return opaqueSdlColor(weapon::color(fired_by));
 }
 
 /// \brief A round's (and its trail's) draw colour as the palette resolves it for its owner:
-///   `opaqueSdlColor(paletteProjectile(palette, owner_agent, owner_team, weaponHue(fired_by)))`.
-///   Equals `colorForProjectile(fired_by)` whenever the palette leaves the round unmixed.
+///   `opaqueSdlColor(paletteProjectile(palette, owner_agent, owner_team,
+///   weapon::color(fired_by)))`. Equals `colorForProjectile(fired_by)` whenever the palette leaves
+///   the round unmixed.
 [[nodiscard]] inline SDL_FColor roundColor(ColorPalette const& palette, std::uint64_t owner_agent,
                                            std::uint8_t owner_team, weapon::WeaponType fired_by) {
-    return opaqueSdlColor(paletteProjectile(palette, owner_agent, owner_team, weaponHue(fired_by)));
+    return opaqueSdlColor(
+        paletteProjectile(palette, owner_agent, owner_team, weapon::color(fired_by)));
 }
 
 /// \brief `roundColor` for a call site that knows only the round's body kind:
-///   `opaqueSdlColor(paletteProjectile(palette, owner_agent, owner_team, projectileHue(kind)))`.
+///   `opaqueSdlColor(paletteProjectile(palette, owner_agent, owner_team, projectileColor(kind)))`.
 ///   Equals `colorForProjectileKind(kind)` whenever the palette leaves the round unmixed.
 [[nodiscard]] inline SDL_FColor roundKindColor(ColorPalette const& palette,
                                                std::uint64_t owner_agent, std::uint8_t owner_team,
                                                weapon::ProjectileType kind) {
-    return opaqueSdlColor(paletteProjectile(palette, owner_agent, owner_team, projectileHue(kind)));
+    return opaqueSdlColor(
+        paletteProjectile(palette, owner_agent, owner_team, projectileColor(kind)));
 }
 
 // --- Weapon box palette ----------------------------------------------------
@@ -401,11 +406,6 @@ inline constexpr SDL_Color k_shield_bar_color{70, 140, 255, 130};
 /// \brief Alpha of an agent's shield overlay over its health bar; the RGB is the agent's own
 ///   effect colour (both backends).
 inline constexpr std::uint8_t k_shield_bar_overlay_alpha = k_shield_bar_color.a;
-// Still used for the HUD shield bar's own regen pulse (drawShieldRegenPulse, hud.cpp), the
-// overcharge indicator's complementary blink (overcharge_visual.hpp) and a DEPLOYABLE's own
-// shield-shell blink (suit_render.hpp's shieldDrawBorder) -- not by a suit's own world-space shield
-// border/shell, which fades from render::shieldFlashAlpha instead (see above).
-inline constexpr std::int64_t k_shield_blink_half_period_ns = 150'000'000;  // 150ms on/off
 
 // --- Deployable slice cross-section outline (2D) ----------------------
 // The 2D view is a vertical cut through the world along the slice line; a
@@ -455,12 +455,12 @@ inline constexpr SDL_FColor k_mine_alert_color{1.0f, 0.12f, 0.12f, 1.0f};  // re
 inline constexpr double k_mine_core_radius_scale = 0.5;
 inline constexpr double k_mine_core_cap_half_thickness_mm = 8.0;
 
-/// \brief A `k_mine` deployable's payload core colour: `opaqueSdlColor(payloadHue(payload))`
+/// \brief A `k_mine` deployable's payload core colour: `opaqueSdlColor(payloadColor(payload))`
 ///   (`unbound/common/weapon/projectile_palette.hpp`) -- explosive red, kinetic orange or
-///   `k_shock_hue` cyan, drawn at `k_mine_core_radius_scale` of the mine's own radius, ON TOP of
+///   `k_shock_color` cyan, drawn at `k_mine_core_radius_scale` of the mine's own radius, ON TOP of
 ///   (never instead of) the `mineBodyColor` body.
 [[nodiscard]] constexpr SDL_FColor mineCoreColor(weapon::PayloadType payload) {
-    return opaqueSdlColor(payloadHue(payload));
+    return opaqueSdlColor(payloadColor(payload));
 }
 
 /// \brief How long a mine flashes k_mine_alert_color right after arming -- engineering value,
