@@ -101,7 +101,7 @@ KeyEvent keyDown(KeyCode key) { return KeyEvent{key, true, false, 0}; }
 class StepShellTest : public ::testing::Test {
    protected:
     StepShellTest() {
-        m_session.local_play = true;
+        m_session.net_mode = ShellNetMode::k_local;
         m_session.config_dir = ::testing::TempDir();
         m_bindings.open_menu.keys[0] = k_menu_key;
         m_bindings.loadout_screen.keys[0] = k_loadout_key;
@@ -217,7 +217,7 @@ TEST_F(StepShellTest, AcceptedLoadoutKeyLabelsAnAmberNoticeWithoutAReason) {
 
 TEST(MakeShellStateTest, LocalPlayStartsOnTheSpawnScreenWithTheDefaultSlice) {
     ShellSession session;
-    session.local_play = true;
+    session.net_mode = ShellNetMode::k_local;
     session.config_dir = ::testing::TempDir();
     ShellState const state = makeShellState(session, GameConfig{});
     EXPECT_EQ(state.screen.app_mode, AppMode::k_birds_eye_select_spawn);
@@ -230,14 +230,14 @@ TEST(MakeShellStateTest, LocalPlayStartsOnTheSpawnScreenWithTheDefaultSlice) {
 
 TEST(MakeShellStateTest, JoinedClientStartsConnecting) {
     ShellSession session;
-    session.joined_client = true;
+    session.net_mode = ShellNetMode::k_joined_client;
     session.config_dir = ::testing::TempDir();
     EXPECT_EQ(makeShellState(session, GameConfig{}).screen.app_mode, AppMode::k_connecting);
 }
 
 TEST(MakeShellStateTest, TutorialStartsInPlay) {
     ShellSession session;
-    session.local_play = true;
+    session.net_mode = ShellNetMode::k_local;
     session.tutorial_active = true;
     session.config_dir = ::testing::TempDir();
     EXPECT_EQ(makeShellState(session, GameConfig{}).screen.app_mode, AppMode::k_playing);
@@ -355,7 +355,7 @@ TEST_F(StepShellTest, ReplayKeyIssuesAReplayRequest) {
 TEST_F(StepShellTest, SmokeReplayHudKeyHidesThenSlowerKeyThenHudKeyShows) {
     constexpr KeyCode k_hud_key = 21;  // R
     constexpr KeyCode k_slower_key = k_key_q;
-    m_session.local_play = false;
+    m_session.net_mode = ShellNetMode::k_none;
     m_session.replay_mode = true;
     m_bindings.map = ResolvedKey{};
     m_bindings.spec_hud.keys[0] = k_hud_key;
@@ -686,7 +686,7 @@ void setFullOverride(GameConfig& config) {
 
 TEST(MakeShellStateTest, PaletteIsBuiltFromTheConfigsColourSettings) {
     ShellSession session;
-    session.local_play = true;
+    session.net_mode = ShellNetMode::k_local;
     session.config_dir = ::testing::TempDir();
     GameConfig config;
     config.color_scheme = "override";
@@ -760,7 +760,7 @@ TEST(ReplayPaletteTest, AReplayViewerUnderAFullOverrideSeesTheCanonicalPalette) 
 }
 
 TEST_F(StepShellTest, AReplayFrameUnderAFullOverrideKeepsTheCanonicalPalette) {
-    m_session.local_play = false;
+    m_session.net_mode = ShellNetMode::k_none;
     m_session.replay_mode = true;
     setFullOverride(m_config);
     frame(view(true));
@@ -801,7 +801,7 @@ std::shared_ptr<SessionView> bodilessViewNextTo(std::optional<std::uint64_t> age
 }
 
 TEST_F(StepShellTest, AnUnspawnedRemoteClientNeverTakesTheHostsAgentZeroAsItsOwn) {
-    m_session.local_play = false;
+    m_session.net_mode = ShellNetMode::k_none;
     setFullOverride(m_config);
     ShellOutputs const out = frame(bodilessViewNextTo(std::nullopt, 1, 0, 2));
     EXPECT_EQ(m_state.palette.viewer.agent_id, std::nullopt);
@@ -816,7 +816,7 @@ TEST_F(StepShellTest, AnUnspawnedRemoteClientNeverTakesTheHostsAgentZeroAsItsOwn
 }
 
 TEST_F(StepShellTest, AnUnspawnedRemoteClientDrawsAnAbsentAgentZeroInItsTeamColours) {
-    m_session.local_play = false;
+    m_session.net_mode = ShellNetMode::k_none;
     setFullOverride(m_config);
     auto v = bodilessViewNextTo(std::nullopt, 1, 0, 2);
     v->others = std::make_shared<std::vector<PlayerState> const>();
@@ -827,7 +827,7 @@ TEST_F(StepShellTest, AnUnspawnedRemoteClientDrawsAnAbsentAgentZeroInItsTeamColo
 }
 
 TEST_F(StepShellTest, ABodilessRemoteClientWithAnIdOwnsThatIdsThings) {
-    m_session.local_play = false;
+    m_session.net_mode = ShellNetMode::k_none;
     setFullOverride(m_config);
     ShellOutputs const out = frame(bodilessViewNextTo(7, 2, 0, 1));
     EXPECT_EQ(m_state.palette.viewer.agent_id, std::optional<std::uint64_t>{7});
@@ -844,7 +844,7 @@ TEST_F(StepShellTest, LocalPlayWithBodyZeroHasViewerIdZero) {
 }
 
 TEST_F(StepShellTest, AReplayViewerIsNoAgentOnTheSpectatorTeam) {
-    m_session.local_play = false;
+    m_session.net_mode = ShellNetMode::k_none;
     m_session.replay_mode = true;
     m_state = makeShellState(m_session, m_config);
     EXPECT_EQ(m_state.palette.viewer, (ColorViewer{std::nullopt, k_spectator_team}));
@@ -856,7 +856,7 @@ TEST_F(StepShellTest, AReplayViewerIsNoAgentOnTheSpectatorTeam) {
 
 TEST(MakeShellStateTest, ALivePaletteViewerStartsAsNoAgentOnTeamZero) {
     ShellSession session;
-    session.local_play = true;
+    session.net_mode = ShellNetMode::k_local;
     session.config_dir = ::testing::TempDir();
     EXPECT_EQ(makeShellState(session, GameConfig{}).palette.viewer, (ColorViewer{std::nullopt, 0}));
 }
@@ -975,7 +975,7 @@ class ReplayStartCameraTest : public StepShellTest {
     static constexpr std::uint64_t k_viewer = 7;
 
     ReplayStartCameraTest() {
-        m_session.local_play = false;
+        m_session.net_mode = ShellNetMode::k_none;
         m_session.replay_mode = true;
     }
 

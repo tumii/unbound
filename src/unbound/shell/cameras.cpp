@@ -27,7 +27,9 @@ ViewMode mouselookViewMode(int index) { return index == 0 ? ViewMode::k_first : 
 ///   pure client never publishes one.
 void publishConstraint(MovementConstraint const& constraint, ShellSession const& session,
                        RequestState& ids, ShellRequests& requests) {
-    if (!session.local_play && !session.listen_host) return;
+    if (session.net_mode != ShellNetMode::k_local &&
+        session.net_mode != ShellNetMode::k_listen_host)
+        return;
     issue(ids, requests, ConstraintRequest{0, constraint});
 }
 
@@ -261,8 +263,8 @@ CameraState makeCameraState(ShellSession const& session, GameConfig const& confi
 }
 
 bool sessionFreeHeading(CameraState const& state, ShellSession const& session) {
-    if (session.local_play) return true;
-    if (session.listen_host) return session.host_session_unclamped;
+    if (session.net_mode == ShellNetMode::k_local) return true;
+    if (session.net_mode == ShellNetMode::k_listen_host) return session.host_session_unclamped;
     return state.client_session_unclamped;
 }
 
@@ -334,7 +336,8 @@ CameraEffects beginCameraFrame(CameraState& state, SessionView const& view,
                                ShellSession const& session, CameraContext const& context,
                                RequestState& ids, ShellRequests& requests) {
     state.client_session_unclamped = view.session.unclamped;
-    app::ViewPolicyInputs const policy{!session.local_play, !sessionFreeHeading(state, session),
+    app::ViewPolicyInputs const policy{session.net_mode != ShellNetMode::k_local,
+                                       !sessionFreeHeading(state, session),
                                        view.session.slice_view_allowed};
     bool const forced = app::forcesMouselook(policy);
     if (!forced) state.mouselook_swap_failed = false;

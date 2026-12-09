@@ -84,7 +84,8 @@ void issueSpeed(RequestState& ids, ShellRequests& requests, int percent) {
         }
         markers.push_back(std::move(marker));
     }
-    if ((in.session->local_play || !view.local.agent_id) && !playing && funnel.remembered_spawn) {
+    if ((in.session->net_mode == ShellNetMode::k_local || !view.local.agent_id) && !playing &&
+        funnel.remembered_spawn) {
         SpawnMarker marker;
         marker.origin = funnel.remembered_spawn->origin;
         marker.direction = funnel.remembered_spawn->direction;

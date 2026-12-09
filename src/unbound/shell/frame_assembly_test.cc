@@ -1597,7 +1597,7 @@ TEST_F(FrameAssemblyTest, TheLiveSpawnPickReachesTheOverlays) {
 
 TEST_F(FrameAssemblyTest, AViewSpawnMarkerOfARosterAgentCarriesItsName) {
     m_screen.app_mode = AppMode::k_birds_eye_select_spawn;
-    m_session.local_play = false;
+    m_session.net_mode = ShellNetMode::k_none;
     m_view->local.agent_id = 0;
     m_view->roster = std::make_shared<std::vector<AgentIdentity> const>(
         std::vector<AgentIdentity>{AgentIdentity{9, "bob"}});
@@ -1746,7 +1746,7 @@ class OwnSpawnMarkerTest : public FrameAssemblyTest {
 };
 
 TEST_F(OwnSpawnMarkerTest, AnUnspawnedJoinedClientDrawsItsRememberedSpawn) {
-    m_session.local_play = false;
+    m_session.net_mode = ShellNetMode::k_none;
     m_view->local.agent_id = std::nullopt;
     begin();
     FrameAssembly const out = assemble();
@@ -1759,14 +1759,14 @@ TEST_F(OwnSpawnMarkerTest, AnUnspawnedJoinedClientDrawsItsRememberedSpawn) {
 }
 
 TEST_F(OwnSpawnMarkerTest, TheListenHostDrawsNoExtraMarker) {
-    m_session.local_play = false;
+    m_session.net_mode = ShellNetMode::k_none;
     m_view->local.agent_id = 0;  // "0 is a real id": the listen host's ego
     begin();
     EXPECT_TRUE(assemble().overlays.spawn_markers.empty());
 }
 
 TEST_F(OwnSpawnMarkerTest, LocalPlayDrawsItsRememberedSpawn) {
-    m_session.local_play = true;
+    m_session.net_mode = ShellNetMode::k_local;
     m_view->local.agent_id = 0;
     begin();
     FrameAssembly const out = assemble();

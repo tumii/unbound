@@ -131,8 +131,7 @@ void chooseSavedLoadout(FunnelState& state, ScreenState& screen, DeathState& dea
                         std::string_view name, std::int64_t now_ns, bool auto_close, bool tutorial);
 
 /// \brief Performs one routed funnel command; every other command is ignored (nothing changes).
-/// \pre `in.view`, `in.config` and `in.session` are non-null; `context.map` and
-///   `context.make_body` are non-null.
+/// \pre `in.view`, `in.config` and `in.session` are non-null; `context.make_body` is non-null.
 /// \detail "Held" is heldForRelease of the view; "waiting" is held or
 ///   death.automatic_respawn_in_flight; "alive" is the funnel's has_body and not held.
 ///   Every confirm below passes AfterPick::k_close, except MapRelease.
@@ -172,17 +171,21 @@ void chooseSavedLoadout(FunnelState& state, ScreenState& screen, DeathState& dea
 ///     spawn_veil_at_ns to in.now_ns; a missing pick or any other refusal changes nothing else.
 ///   - MapRelease: have_live_pick clears and confirmRespawn runs at pending_spawn_point facing
 ///     ui::spawnDirectionFromDrag(pending_spawn_point, release pick, pixels moved from the
-///     anchor), with AfterPick::k_close when ui::spawnScreenClosesOnPick(k_spawn,
+///     anchor: the Euclidean distance from (drag_anchor_px_x, drag_anchor_px_y) to the release
+///     pixel), with AfterPick::k_close when ui::spawnScreenClosesOnPick(k_spawn,
 ///     reopen_with_spot, in.config->auto_close_spawn_screen, in.session->tutorial_active), else
-///     k_keep_open.
+///     k_keep_open. It reads pending_spawn_point whether or not have_live_pick was set: routing
+///     gives MapRelease only while have_live_pick (routeEventStep's k_spawn_drag_release), which
+///     keeps a stale point from being confirmed.
 void applyFunnelCommand(FunnelState& state, ScreenState& screen, DeathState& death,
                         ShellCommand const& command, FrameInputs const& in,
                         FunnelContext const& context, RequestState& ids, ShellRequests& requests);
 
-/// \brief Performs the last frame's panel clicks (in.panel_actions), in the order the panels are
-///   drawn.
+/// \brief Performs the last frame's panel clicks (in.panel_actions).
 /// \pre As applyFunnelCommand.
-/// \detail hovered_team is copied to the funnel on every call; open_team_panel sets
+/// \detail In this order: hovered_team, open_team_panel, loadout_screen_select, pick_team,
+///   auto_team, pick_role, spectate, funnel_loadout (each one sees what the earlier ones changed).
+///   hovered_team is copied to the funnel on every call; open_team_panel sets
 ///   team_panel_open when funnelPanelsOf's team is k_done and is ignored otherwise.
 ///   loadout_screen_select is chooseLoadout with its row and never leaves the screen; pick_team,
 ///   auto_team, pick_role and spectate act as PickTeam, AutoTeam, PickRole and Spectate, except in

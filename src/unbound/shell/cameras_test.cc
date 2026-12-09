@@ -48,7 +48,7 @@ PlayerState makeAgent(std::uint64_t id) {
 class CamerasTest : public ::testing::Test {
    protected:
     CamerasTest() {
-        m_session.local_play = true;
+        m_session.net_mode = ShellNetMode::k_local;
         m_in.config = &m_config;
         m_in.bindings = &m_bindings;
         m_in.input_bindings = &m_input_bindings;
@@ -177,7 +177,7 @@ TEST_F(CamerasTest, SwitchingMouselookViewsKeepsTheHeading) {
 }
 
 TEST_F(CamerasTest, ClampedSessionRefusesToEnterMouselook) {
-    m_session.local_play = false;  // a client whose announced session is clamped
+    m_session.net_mode = ShellNetMode::k_none;  // a client whose announced session is clamped
     m_state.client_session_unclamped = false;
     ASSERT_FALSE(sessionFreeHeading(m_state, m_session));
     (void)run({ToggleView{}});
@@ -236,7 +236,7 @@ TEST_F(CamerasTest, SessionFreeHeadingPerSessionKind) {
     EXPECT_TRUE(sessionFreeHeading(m_state, m_session));
 
     ShellSession host;
-    host.listen_host = true;
+    host.net_mode = ShellNetMode::k_listen_host;
     host.host_session_unclamped = true;
     EXPECT_TRUE(sessionFreeHeading(m_state, host));
     host.host_session_unclamped = false;

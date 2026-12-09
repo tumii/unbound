@@ -176,8 +176,7 @@ void applyDeathCommand(DeathState& state, ScreenState& screen, FunnelState& funn
 ///   death edge, the zoom-out, the release latch, the loadout re-pick, the body's arrival, the
 ///   grace and the after-death clock. Returns k_start_death_zoom when a zoom-out started this
 ///   frame, else k_none.
-/// \pre `in.view`, `in.config` and `in.session` are non-null; `context.map` and
-///   `context.make_body` are non-null.
+/// \pre `in.view`, `in.config` and `in.session` are non-null; `context.make_body` is non-null.
 /// \detail It runs after the cameras' updateWatching and reads screen.app_mode and
 ///   funnel.map_edit_mode as the watching start left them (startWatching sets k_playing and ends
 ///   map-edit mode). "Watching" is funnel.join_funnel.watching. "Waiting" for its turn is

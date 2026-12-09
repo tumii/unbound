@@ -468,7 +468,7 @@ TEST_F(RoutingTest, RepeatsOfRepeatGatedKeysGiveNoCommand) {
     EXPECT_EQ(countOf<MapKey>(route(down(k_m, true)).commands), 0u);
     EXPECT_EQ(countOf<ReplayKey>(route(down(k_r, true)).commands), 0u);
     EXPECT_EQ(countOf<CycleWindowMode>(route(down(k_key_f11, true)).commands), 0u);
-    m_session.local_play = true;
+    m_session.net_mode = ShellNetMode::k_local;
     EXPECT_EQ(countOf<TimeScaleKey>(route(down(k_p, true)).commands), 0u);
     m_context.app_mode = AppMode::k_birds_eye_select_spawn;
     EXPECT_EQ(countOf<SpawnScreenExit>(route(down(k_key_escape, true)).commands), 0u);
@@ -480,7 +480,7 @@ TEST_F(RoutingTest, NonRepeatDownsOfThoseKeysGiveTheirCommand) {
     EXPECT_EQ(countOf<ReplayKey>(route(down(k_r)).commands), 1u);
     EXPECT_EQ(countOf<CycleWindowMode>(route(down(k_key_f11)).commands), 1u);
     EXPECT_EQ(countOf<CycleWindowMode>(route(down(k_key_return, false, k_mod_alt)).commands), 1u);
-    m_session.local_play = true;
+    m_session.net_mode = ShellNetMode::k_local;
     EventRoute r = route(down(k_p));
     ASSERT_EQ(countOf<TimeScaleKey>(r.commands), 1u);
     EXPECT_EQ(std::get<TimeScaleKey>(r.commands[*indexOf<TimeScaleKey>(r.commands)]).command,
@@ -1127,6 +1127,15 @@ TEST_F(RoutingTest, SpectatorClickNeedsImGuiNotWantingMouse) {
     EXPECT_EQ(countOf<HudPress>(route(press(k_button_left)).commands), 0u);
 }
 
+TEST_F(RoutingTest, SpectatorClickGivesNothingWhileTheMouseIsRelative) {
+    m_context.spectating = true;
+    m_in.supports_mouselook = true;
+    m_context.relative_mouse = true;
+    EXPECT_EQ(countOf<SpectatorClick>(route(press(k_button_left)).commands), 0u);
+    m_context.relative_mouse = false;
+    EXPECT_EQ(countOf<SpectatorClick>(route(press(k_button_left)).commands), 1u);
+}
+
 // --- documented gates (panels, spawn release, kill-cam verdicts) -------------------------------
 
 TEST_F(RoutingTest, TutorialDialogIsNotAPanelForLaterHandlers) {
@@ -1296,8 +1305,16 @@ TEST_F(RoutingTest, ReplayAndTimeScaleKeysAreGatedByMode) {
     m_in.imgui.want_text_input = true;
     EXPECT_EQ(countOf<ReplayKey>(route(down(k_r)).commands), 0u);
     m_in.imgui.want_text_input = false;
-    m_session.local_play = false;
+    m_session.net_mode = ShellNetMode::k_none;
     EXPECT_EQ(countOf<TimeScaleKey>(route(down(k_p)).commands), 0u);
+}
+
+TEST_F(RoutingTest, TimeScaleKeysGiveNothingWhileATextFieldHasFocus) {
+    m_session.net_mode = ShellNetMode::k_local;
+    m_in.imgui.want_text_input = true;
+    EXPECT_EQ(countOf<TimeScaleKey>(route(down(k_p)).commands), 0u);
+    m_in.imgui.want_text_input = false;
+    EXPECT_EQ(countOf<TimeScaleKey>(route(down(k_p)).commands), 1u);
 }
 
 TEST_F(RoutingTest, SpectatorLeftPressOnHudGivesHudPressUnlessMouseRelative) {

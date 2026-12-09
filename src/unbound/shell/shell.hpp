@@ -239,6 +239,8 @@ struct ShellOutputs {
 ///      feeds them the routed events). The kill-cam's camera keys include the free-fly keys
 ///      (flyKeyCodes of `*in.input_bindings` and `bindings.spec_fly_boost`) only while the
 ///      spectator camera is in SpectatorMode::k_free_fly; no key counts as a fly key unless bound.
+///      A camera key down while a kill-cam is on issues KillCamRequest{k_interact} (which keeps
+///      the kill-cam up) into `requests.killcam`.
 ///      An event routed to RouteConsumer::k_quit (a QuitEvent) sets window.quit.
 ///   3. After the events: an open voice menu closes when voiceMenuAllowed fails on the live
 ///      state or its page is no longer ui::voiceMenuOpen under the live availability (a role or
@@ -326,7 +328,6 @@ struct ShellOutputs {
 ///   frame's death state (beginAssemblyFrame); the panel actions against last frame's
 ///   syncFunnelFromView; in.aim_world from last frame's cameras and slice.
 // ISSUE 26-12-06-22 the PlaybackKey mapping and the one-frame spectating lag are not stated
-// ISSUE 26-12-06-23 debug-spectate, death-zoom and kill-cam fly-key rules lack shell-level tests
 [[nodiscard]] ShellOutputs stepShell(ShellState& state, FrameInputs const& in);
 
 /// \brief The agent whose first person the drawn shot shows, for whose side knowledge filters

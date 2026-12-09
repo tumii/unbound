@@ -79,7 +79,7 @@ Vec3d const k_pick{-4000.0, 500.0, 0.0};
 class ShellSmokeTest : public ::testing::Test {
    protected:
     ShellSmokeTest() {
-        m_session.local_play = true;
+        m_session.net_mode = ShellNetMode::k_local;
         m_session.config_dir = ::testing::TempDir();
         m_config.respawn_delay_s = 3.0;
         m_bindings.loadout[0].keys[0] = k_key_1;
