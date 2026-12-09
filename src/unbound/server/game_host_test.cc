@@ -4835,9 +4835,14 @@ TEST(GameHostReplyTest, TheEgosReplyIsPrivateOnlyOnAListenServer) {
     {
         WireDuel d(600);
         d.host.configureServerInfo("listen", "flat", 8, true);
+        (void)d.host.takeLocalChat();
         d.host.replyToRequester(k_ego_agent_id, line);
         for (int t = 0; t < 5; ++t) d.tick();
         EXPECT_FALSE(clientHeard(d.a, line[0])) << "the listen host reads its own line";
+        std::vector<ChatLine> const local = d.host.takeLocalChat();
+        EXPECT_TRUE(std::ranges::any_of(local, [&](ChatLine const& l) {
+            return l.text == line[0];
+        })) << "the ego reads its reply";
     }
     {
         WireDuel d(600);

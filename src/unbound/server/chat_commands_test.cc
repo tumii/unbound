@@ -392,6 +392,19 @@ TEST(FlagModeAtParseTest, AMapChangeToAMapWithoutTheModesFlagsIsRefused) {
     EXPECT_NE(reply.lines[0].find("oneflag"), std::string::npos);
 }
 
+TEST(FlagModeAtParseTest, AMapChangeWithoutAModeIsCheckedAgainstTheRunningMode) {
+    CommandContext context = flagContext(ModeKind::k_ctf);
+    CommandReply const refused = runChatCommand(forceCommand("map", {"oneflag"}), context);
+    EXPECT_FALSE(refused.command.has_value()) << "the running ctf needs flags oneflag lacks";
+    ASSERT_EQ(refused.lines.size(), 1u);
+    EXPECT_NE(refused.lines[0].find("oneflag"), std::string::npos);
+    context.rights = CommandRights::k_player;
+    EXPECT_FALSE(runChatCommand(cmd("vote", {"map", "oneflag"}), context).command.has_value())
+        << "no vote is called";
+    context.rights = CommandRights::k_host;
+    EXPECT_TRUE(runChatCommand(forceCommand("map", {"twoflag"}), context).command.has_value());
+}
+
 TEST(FlagModeAtParseTest, AFlaglessModeAndUnknownFlagsAreNotChecked) {
     CommandContext context = flagContext(ModeKind::k_ctf);
     EXPECT_TRUE(runChatCommand(forceCommand("mode", {"tdm"}), context).command.has_value());
