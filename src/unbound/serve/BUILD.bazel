@@ -182,7 +182,8 @@ py_test(
     target_compatible_with = ["@platforms//os:linux"],
 )
 
-# The generated page's real weapon table: no blank cell, and each absent readout explained.
+# The generated page's real weapon table (no blank cell, each absent readout explained) and its
+# Slots card against the suit capacities.
 py_test(
     name = "info_page_table_test",
     srcs = ["info_page/info_page_table_test.py"],

@@ -1108,7 +1108,7 @@ void drawFpsElement(HudState const& hud_state, render::HudRect const& rect,
         if (frac < 0.5) {
             color = IM_COL32(235, 60, 40, 255);
         } else if (frac < 0.95) {
-            color = IM_COL32(240, 210, 60, 255);
+            color = render::k_hud_warning_amber;
         }
     }
     addTextAt(ImGui::GetBackgroundDrawList(), ImVec2(rect.x, rect.y), color, text, e.font_px);

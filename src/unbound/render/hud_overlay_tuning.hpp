@@ -17,8 +17,13 @@
 // ImU32 colors, kept apart from the drawing code (hud_overlays.cpp) as a data
 // leaf. Colors/sizes shared with the 2D path live in render/visuals.hpp. The
 // center crosshair's constants live in render/hud_layout.hpp's
-// defaultHudLines (it is a HUD layout element, not a fixed overlay).
+// defaultHudLines (it is a HUD layout element, not a fixed overlay). Also the
+// HUD's warning amber, which the loadout screen shares.
 namespace unbound::render {
+
+// The HUD's warning amber: the fps readout below 95% of its cap (hud.cpp), and the loadout
+// screen's preview card title (app/loadout_screen.cpp).
+constexpr ImU32 k_hud_warning_amber = IM_COL32(240, 210, 60, 255);
 
 // Hit-confirmation marker: an X (diagonal arms), distinct from the + crosshair,
 // shown over the aim point for k_hitmarker_duration_ns after a confirmed hit.

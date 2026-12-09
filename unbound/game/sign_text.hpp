@@ -25,7 +25,8 @@ inline constexpr std::size_t k_sign_wrap_columns = 14;
 ///     that stands alone on its own line, unbroken.
 ///   - k_weapon_stats: for a melee-category weapon, `meleeStatLines(weapon)`. Otherwise, when
 ///     `weapon::describe(weapon).firing.pellets > 0`, from `weaponStats(weapon)` in this order,
-///     each only when its value is > 0: "DPS <round(dps)>", "SPLASH DPS <round(splash_dps)>",
+///     each only when its value is > 0 (for DPS and SPLASH DPS the rounded value): "DPS
+///     <round(dps)>", "SPLASH DPS <round(splash_dps)>",
 ///     for `pouch_refill_s > 0` (the railgun) "HITS <l>/<m>/<h>" (`hits_to_kill`, slash-joined)
 ///     and "REFILL <round(pouch_refill_s)> S", "PER HIT <round(shot_damage)>",
 ///     "SHOTS/S <shots_per_second, one decimal>", "SPEED <round(muzzle_speed_kph)> KM/H",
