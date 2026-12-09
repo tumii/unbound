@@ -4,7 +4,15 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdlib>
+#include <cstring>
+#include <string_view>
 #include <utility>
+
+#if defined(__linux__)
+#include <pthread.h>
+#include <sched.h>
+#endif
 
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/session/live_profile.hpp"
@@ -50,7 +58,6 @@ void mainFrame(BenchProfiles& profiles, ClientFrameWork& work, WorldState const&
         profile::FrameScope const frame;
         static_cast<void>(work.run(world, presentation, viewer, held, map));
     }
-    // ISSUE 26-10-21-11 Bench: sim rows flag regressions after the main frame idles in settle
     work.settle();
 }
 
@@ -92,11 +99,52 @@ BenchResult resultOf(BenchProfiles const& profiles, ClientFrameWork& work, std::
 
 }  // namespace
 
+bool benchPinningEnabled() {
+    char const* const value = std::getenv(k_bench_no_pin_env);
+    if (value == nullptr) return true;
+    std::string_view const text(value);
+    return text.empty() || text == "0";
+}
+
+#if defined(__linux__)
+
+BenchThreadPin::BenchThreadPin(bool enabled) {
+    if (!enabled) return;
+    cpu_set_t saved;
+    CPU_ZERO(&saved);
+    if (pthread_getaffinity_np(pthread_self(), sizeof(saved), &saved) != 0) return;
+    int const cpu = sched_getcpu();
+    if (cpu < 0 || cpu >= CPU_SETSIZE) return;
+    cpu_set_t one;
+    CPU_ZERO(&one);
+    CPU_SET(cpu, &one);
+    if (pthread_setaffinity_np(pthread_self(), sizeof(one), &one) != 0) return;
+    m_saved_mask.resize(sizeof(saved));
+    std::memcpy(m_saved_mask.data(), &saved, sizeof(saved));
+    m_cpu = cpu;
+}
+
+BenchThreadPin::~BenchThreadPin() {
+    if (!m_cpu.has_value()) return;
+    cpu_set_t saved;
+    std::memcpy(&saved, m_saved_mask.data(), sizeof(saved));
+    static_cast<void>(pthread_setaffinity_np(pthread_self(), sizeof(saved), &saved));
+}
+
+#else
+
+BenchThreadPin::BenchThreadPin(bool /*enabled*/) {}
+
+BenchThreadPin::~BenchThreadPin() = default;
+
+#endif
+
 BenchResult runSceneBench(tools::SceneScript const& script, GameMap const& base_map,
                           GameConfig const& config, DebrisBenchOptions debris) {
     tools::SceneSetup setup = tools::buildSceneSetup(script, base_map, config);
     BenchProfiles profiles;
     ClientFrameWork work(debris);
+    BenchThreadPin const pin(benchPinningEnabled());
     WorldState world = std::move(setup.world);
     std::size_t const agents_first = world.agents.size();
     std::int64_t const last_tick = tools::lastSceneTick(script);
@@ -118,6 +166,7 @@ BenchResult runReplayBench(replay::DecodedReplay const& replay, GameMap const& m
                            ReplayBenchOptions const& options) {
     BenchProfiles profiles;
     ClientFrameWork work(options.debris);
+    BenchThreadPin const pin(benchPinningEnabled());
     replay::ChainDecoder decoder;
     std::optional<WorldState> current;
     WorldPresentation current_presentation;

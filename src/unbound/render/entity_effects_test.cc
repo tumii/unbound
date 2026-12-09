@@ -2931,118 +2931,82 @@ void expectEffectRgb(std::array<SDL_FColor, 4> const& palette) {
     }
 }
 
-void expectEqualAlphas(std::array<SDL_FColor, 4> const& palette) {
-    for (SDL_FColor const& c : palette) EXPECT_FLOAT_EQ(c.a, palette[0].a);
+void expectEffectRgb(SDL_FColor const& c) {
+    EXPECT_FLOAT_EQ(c.r, k_buckler_effect.r);
+    EXPECT_FLOAT_EQ(c.g, k_buckler_effect.g);
+    EXPECT_FLOAT_EQ(c.b, k_buckler_effect.b);
 }
 
-TEST(BucklerPaletteTest, TheProjectorPaletteIsTheEffectRgbAtTheProjectorAlpha) {
-    auto const palette = bucklerProjectorPalette(k_buckler_effect);
-    expectEffectRgb(palette);
-    for (SDL_FColor const& c : palette) EXPECT_FLOAT_EQ(c.a, k_buckler_projector_alpha);
+TEST(BucklerColorTest, TheProjectorColorIsTheEffectRgbAtTheProjectorAlpha) {
+    SDL_FColor const color = bucklerProjectorColor(k_buckler_effect);
+    expectEffectRgb(color);
+    EXPECT_FLOAT_EQ(color.a, k_buckler_projector_alpha);
 }
 
-TEST(BucklerPaletteTest, TheProjectorAlphaIgnoresTheEffectsOwnAlpha) {
+TEST(BucklerColorTest, TheProjectorAlphaIgnoresTheEffectsOwnAlpha) {
     SDL_FColor const faint{k_buckler_effect.r, k_buckler_effect.g, k_buckler_effect.b, 0.1f};
-    auto const palette = bucklerProjectorPalette(faint);
-    expectEffectRgb(palette);
-    for (SDL_FColor const& c : palette) EXPECT_FLOAT_EQ(c.a, k_buckler_projector_alpha);
+    SDL_FColor const color = bucklerProjectorColor(faint);
+    expectEffectRgb(color);
+    EXPECT_FLOAT_EQ(color.a, k_buckler_projector_alpha);
 }
 
-TEST(BucklerPaletteTest, TheDomePaletteIsTheEffectRgbAtOneAlphaPerOpen) {
-    for (double const open : {0.0, 0.5, 1.0}) {
-        auto const palette = bucklerDomePalette(k_buckler_effect, open);
-        expectEffectRgb(palette);
-        expectEqualAlphas(palette);
-    }
+TEST(BucklerColorTest, TheDomeColorIsTheEffectRgb) {
+    for (double const open : {0.0, 0.5, 1.0})
+        expectEffectRgb(bucklerDomeColor(k_buckler_effect, open));
 }
 
-TEST(BucklerPaletteTest, TheDomePaletteIsClearWhenClosed) {
-    EXPECT_FLOAT_EQ(bucklerDomePalette(k_buckler_effect, 0.0)[0].a, 0.0f);
+TEST(BucklerColorTest, TheDomeColorIsClearWhenClosed) {
+    EXPECT_FLOAT_EQ(bucklerDomeColor(k_buckler_effect, 0.0).a, 0.0f);
 }
 
-TEST(BucklerPaletteTest, TheDomeAlphaIsLinearInOpen) {
-    float const full = bucklerDomePalette(k_buckler_effect, 1.0)[0].a;
-    float const half = bucklerDomePalette(k_buckler_effect, 0.5)[0].a;
+TEST(BucklerColorTest, TheDomeAlphaIsLinearInOpen) {
+    float const full = bucklerDomeColor(k_buckler_effect, 1.0).a;
+    float const half = bucklerDomeColor(k_buckler_effect, 0.5).a;
     EXPECT_GT(full, 0.0f);
     EXPECT_NEAR(half, full / 2.0f, 1e-6);
 }
 
-TEST(BucklerPaletteTest, TheViewDomeGrowsTowardTheEdgeAndStaysFainterThanTheDome) {
+TEST(BucklerViewPaletteTest, TheViewDomeGrowsTowardTheEdgeAndStaysFainterThanTheDome) {
     auto const palette = bucklerViewDomePalette(k_buckler_effect, 1.0);
     expectEffectRgb(palette);
     for (std::size_t i = 1; i < palette.size(); ++i) EXPECT_LT(palette[i - 1].a, palette[i].a);
-    EXPECT_LT(palette[3].a, bucklerDomePalette(k_buckler_effect, 1.0)[0].a);
+    EXPECT_LT(palette[3].a, bucklerDomeColor(k_buckler_effect, 1.0).a);
 }
 
-TEST(BucklerPaletteTest, TheViewDomeIsClearWhenClosed) {
+TEST(BucklerViewPaletteTest, TheViewDomeIsClearWhenClosed) {
     auto const palette = bucklerViewDomePalette(k_buckler_effect, 0.0);
     expectEffectRgb(palette);
     for (SDL_FColor const& c : palette) EXPECT_FLOAT_EQ(c.a, 0.0f);
 }
 
-TEST(BucklerViewDomeBandAlphaTest,
-     PositiveRisingThroughTheFirstBandBeyondSixtyThenHeldInSmallSteps) {
-    for (double const open : {1.0, 0.5}) {
-        auto const palette = bucklerViewDomePalette(k_buckler_effect, open);
-        std::array<float, 5> const anchors{0.0f, palette[0].a, palette[1].a, palette[2].a,
-                                           palette[3].a};
-        float largest_step = 0.0f;
-        for (std::size_t i = 1; i < anchors.size(); ++i) {
-            largest_step = std::max(largest_step, anchors[i] - anchors[i - 1]);
-        }
-        int const step = render3d::k_hemisphere_ring_step_deg;
-        float previous = 0.0f;
-        double previous_mid = 0.0;
-        for (int band = 0; band < render3d::k_hemisphere_ring_bands; ++band) {
-            float const alpha = bucklerViewDomeBandAlpha(palette, band);
-            double const mid = step * (band + 0.5);
-            EXPECT_GT(alpha, 0.0f) << open << " " << band;
-            if (band > 0) {
-                EXPECT_LE(alpha - previous, largest_step / 3.0f + 1e-6f) << open << " " << band;
-                // Rising through the first band whose mid angle lies beyond 60 degrees, flat after.
-                if (previous_mid <= 60.0) {
-                    EXPECT_GT(alpha, previous) << open << " " << band;
-                } else {
-                    EXPECT_FLOAT_EQ(alpha, previous) << open << " " << band;
-                }
-            }
-            if (mid > 60.0) EXPECT_FLOAT_EQ(alpha, palette[3].a) << open << " " << band;
-            previous_mid = mid;
-            previous = alpha;
-        }
-    }
-}
-
-// --- the block flash and the break flash on the dome palettes ---
+// --- the block flash and the break flash on the dome colours ---
 
 constexpr std::array<double, 3> k_shares{0.0, 0.5, 1.0};
 
-TEST(BucklerFlashPaletteTest, TheDomePaletteAtNoFlashIsTheTwoArgumentPalette) {
+TEST(BucklerFlashColorTest, TheDomeColorAtNoFlashIsTheTwoArgumentColor) {
     for (double const open : k_shares) {
-        auto const flashed = bucklerDomePalette(k_buckler_effect, open, 0.0);
-        auto const plain = bucklerDomePalette(k_buckler_effect, open);
-        for (std::size_t i = 0; i < flashed.size(); ++i) EXPECT_FLOAT_EQ(flashed[i].a, plain[i].a);
+        EXPECT_FLOAT_EQ(bucklerDomeColor(k_buckler_effect, open, 0.0).a,
+                        bucklerDomeColor(k_buckler_effect, open).a);
     }
 }
 
-TEST(BucklerFlashPaletteTest, TheDomePaletteAtFullFlashIsTheFlashAlphaForEveryOpen) {
+TEST(BucklerFlashColorTest, TheDomeColorAtFullFlashIsTheFlashAlphaForEveryOpen) {
     for (double const open : k_shares) {
-        auto const palette = bucklerDomePalette(k_buckler_effect, open, 1.0);
-        expectEffectRgb(palette);
-        for (SDL_FColor const& c : palette) EXPECT_FLOAT_EQ(c.a, k_buckler_flash_dome_alpha);
+        SDL_FColor const color = bucklerDomeColor(k_buckler_effect, open, 1.0);
+        expectEffectRgb(color);
+        EXPECT_FLOAT_EQ(color.a, k_buckler_flash_dome_alpha);
     }
 }
 
-TEST(BucklerFlashPaletteTest, TheDomePaletteIsNonDecreasingInFlashAndKeepsTheRgb) {
+TEST(BucklerFlashColorTest, TheDomeColorIsNonDecreasingInFlashAndKeepsTheRgb) {
     for (double const open : k_shares) {
         float previous = 0.0f;
         for (int k = 0; k <= 10; ++k) {
             double const flash = k / 10.0;
-            auto const palette = bucklerDomePalette(k_buckler_effect, open, flash);
-            expectEffectRgb(palette);
-            expectEqualAlphas(palette);
-            EXPECT_GE(palette[0].a, previous) << open << " " << flash;
-            previous = palette[0].a;
+            SDL_FColor const color = bucklerDomeColor(k_buckler_effect, open, flash);
+            expectEffectRgb(color);
+            EXPECT_GE(color.a, previous) << open << " " << flash;
+            previous = color.a;
         }
     }
 }
@@ -3050,7 +3014,7 @@ TEST(BucklerFlashPaletteTest, TheDomePaletteIsNonDecreasingInFlashAndKeepsTheRgb
 TEST(BucklerDomeGlowTest, AlphaTimesGlowIsTheRimsEmissivePeak) {
     for (double const open : {0.25, 0.5, 1.0}) {
         for (double const flash : k_shares) {
-            float const a = bucklerDomePalette(k_buckler_effect, open, flash)[0].a;
+            float const a = bucklerDomeColor(k_buckler_effect, open, flash).a;
             double const rim = std::lerp(static_cast<double>(k_glow_peak_buckler_rim) * open,
                                          static_cast<double>(k_glow_peak_buckler_flash_rim), flash);
             EXPECT_NEAR(a * bucklerDomeGlow(open, flash), rim, 1e-5) << open << " " << flash;
@@ -3067,7 +3031,7 @@ TEST(BucklerDomeGlowTest, WithoutAFlashItIsTheSteadyRimsGlow) {
 
 TEST(BucklerDomeGlowTest, AtFullFlashTheRimPeaksBelowTheBloomThreshold) {
     for (double const open : {0.25, 0.5, 1.0}) {
-        float const a = bucklerDomePalette(k_buckler_effect, open, 1.0)[0].a;
+        float const a = bucklerDomeColor(k_buckler_effect, open, 1.0).a;
         float const peak = a * bucklerDomeGlow(open, 1.0);
         EXPECT_NEAR(peak, k_glow_peak_buckler_flash_rim, 1e-5) << open;
         EXPECT_LT(peak, k_bloom_threshold) << open;
@@ -3076,30 +3040,28 @@ TEST(BucklerDomeGlowTest, AtFullFlashTheRimPeaksBelowTheBloomThreshold) {
 
 TEST(BucklerDomeGlowTest, ClosedWithoutAFlashIsZero) { EXPECT_EQ(bucklerDomeGlow(0.0, 0.0), 0.0f); }
 
-TEST(BucklerBreakPaletteTest, TheAlphaIsTheBreakAlphaTimesTheFlashInTheEffectRgb) {
+TEST(BucklerBreakColorTest, TheAlphaIsTheBreakAlphaTimesTheFlashInTheEffectRgb) {
     for (double const flash : k_shares) {
-        auto const palette = bucklerBreakPalette(k_buckler_effect, flash);
-        expectEffectRgb(palette);
-        for (SDL_FColor const& c : palette) {
-            EXPECT_NEAR(c.a, k_buckler_break_dome_alpha * flash, 1e-6) << flash;
-        }
+        SDL_FColor const color = bucklerBreakColor(k_buckler_effect, flash);
+        expectEffectRgb(color);
+        EXPECT_NEAR(color.a, k_buckler_break_dome_alpha * flash, 1e-6) << flash;
     }
 }
 
-TEST(BucklerBreakPaletteTest, ThePeakIsAboveTheBlockFlashsPeak) {
-    EXPECT_GT(bucklerBreakPalette(k_buckler_effect, 1.0)[0].a,
-              bucklerDomePalette(k_buckler_effect, 1.0, 1.0)[0].a);
+TEST(BucklerBreakColorTest, ThePeakIsAboveTheBlockFlashsPeak) {
+    EXPECT_GT(bucklerBreakColor(k_buckler_effect, 1.0).a,
+              bucklerDomeColor(k_buckler_effect, 1.0, 1.0).a);
 }
 
 TEST(BucklerBreakGlowTest, ZeroWithoutAFlash) { EXPECT_EQ(bucklerBreakGlow(0.0), 0.0f); }
 
 TEST(BucklerBreakGlowTest, AlphaTimesGlowIsTheBreakRimTimesTheFlash) {
     for (double const flash : {0.5, 1.0}) {
-        float const a = bucklerBreakPalette(k_buckler_effect, flash)[0].a;
+        float const a = bucklerBreakColor(k_buckler_effect, flash).a;
         EXPECT_NEAR(a * bucklerBreakGlow(flash), k_glow_peak_buckler_break_rim * flash, 1e-5)
             << flash;
     }
-    float const peak = bucklerBreakPalette(k_buckler_effect, 1.0)[0].a * bucklerBreakGlow(1.0);
+    float const peak = bucklerBreakColor(k_buckler_effect, 1.0).a * bucklerBreakGlow(1.0);
     EXPECT_GT(peak, k_glow_peak_buckler_flash_rim);
 }
 
@@ -3229,17 +3191,6 @@ TEST(BucklerViewDomeRampAlphaTest, ContinuousAtRingEdgesAndAnchors) {
     }
 }
 
-TEST(BucklerViewDomeBandAlphaTest, IsTheRampAtTheBandsMidAngle) {
-    for (auto const& palette : rampPalettes()) {
-        for (int band = 0; band < render3d::k_hemisphere_ring_bands; ++band) {
-            double const mid = render3d::k_hemisphere_ring_step_deg * (band + 0.5);
-            EXPECT_FLOAT_EQ(bucklerViewDomeBandAlpha(palette, band),
-                            bucklerViewDomeRampAlpha(palette, mid))
-                << band;
-        }
-    }
-}
-
 // --- bucklerDomeDraw / bucklerProjectorDraw ---
 
 constexpr TickPoint k_buckler_deploy = k_tick_origin + 1'000'000'000 * ns;
@@ -3267,13 +3218,11 @@ void expectSameShell(BucklerShell const& a, BucklerShell const& b) {
     EXPECT_DOUBLE_EQ(a.open, b.open);
 }
 
-void expectSamePalette(std::array<SDL_FColor, 4> const& a, std::array<SDL_FColor, 4> const& b) {
-    for (std::size_t i = 0; i < a.size(); ++i) {
-        EXPECT_FLOAT_EQ(a[i].r, b[i].r) << i;
-        EXPECT_FLOAT_EQ(a[i].g, b[i].g) << i;
-        EXPECT_FLOAT_EQ(a[i].b, b[i].b) << i;
-        EXPECT_FLOAT_EQ(a[i].a, b[i].a) << i;
-    }
+void expectSameColor(SDL_FColor const& a, SDL_FColor const& b) {
+    EXPECT_FLOAT_EQ(a.r, b.r);
+    EXPECT_FLOAT_EQ(a.g, b.g);
+    EXPECT_FLOAT_EQ(a.b, b.b);
+    EXPECT_FLOAT_EQ(a.a, b.a);
 }
 
 TEST(BucklerDomeDrawTest, LoweredWithNoBreakFlashDrawsNothing) {
@@ -3293,7 +3242,7 @@ TEST(BucklerDomeDrawTest, RaisedIsTheDomeShellWithItsOpenScaledPaletteGlowAndRim
             bucklerDomeDraw(state, AgentPresentation{}, now, k_buckler_effect);
         ASSERT_TRUE(draw.has_value());
         expectSameShell(draw->shell, *shell);
-        expectSamePalette(draw->palette, bucklerDomePalette(k_buckler_effect, shell->open, 0.0));
+        expectSameColor(draw->color, bucklerDomeColor(k_buckler_effect, shell->open, 0.0));
         EXPECT_FLOAT_EQ(draw->glow, bucklerDomeGlow(shell->open, 0.0));
         EXPECT_FLOAT_EQ(draw->rim_exponent, k_glow_buckler_rim_exponent);
     }
@@ -3307,7 +3256,7 @@ TEST(BucklerDomeDrawTest, HalfSetUpTheDomeAlphaIsHalfTheFullOne) {
         state, AgentPresentation{}, k_buckler_deploy + k_buckler_setup, k_buckler_effect);
     ASSERT_TRUE(half.has_value());
     ASSERT_TRUE(full.has_value());
-    EXPECT_FLOAT_EQ(half->palette[0].a, 0.5f * full->palette[0].a);
+    EXPECT_FLOAT_EQ(half->color.a, 0.5f * full->color.a);
 }
 
 TEST(BucklerDomeDrawTest, ABlockFlashUsesTheFlashedPaletteAndGlow) {
@@ -3318,7 +3267,7 @@ TEST(BucklerDomeDrawTest, ABlockFlashUsesTheFlashedPaletteAndGlow) {
     std::optional<BucklerHemisphereDraw> const draw =
         bucklerDomeDraw(state, presentation, now, k_buckler_effect);
     ASSERT_TRUE(draw.has_value());
-    expectSamePalette(draw->palette, bucklerDomePalette(k_buckler_effect, 1.0, 1.0));
+    expectSameColor(draw->color, bucklerDomeColor(k_buckler_effect, 1.0, 1.0));
     EXPECT_FLOAT_EQ(draw->glow, bucklerDomeGlow(1.0, 1.0));
 }
 
@@ -3331,7 +3280,7 @@ TEST(BucklerDomeDrawTest, LoweredWithABreakFlashIsTheFullDomeInTheBreakPalette) 
         bucklerDomeDraw(state, presentation, now, k_buckler_effect);
     ASSERT_TRUE(draw.has_value());
     expectSameShell(draw->shell, bucklerFullDomeShell(state));
-    expectSamePalette(draw->palette, bucklerBreakPalette(k_buckler_effect, 1.0));
+    expectSameColor(draw->color, bucklerBreakColor(k_buckler_effect, 1.0));
     EXPECT_FLOAT_EQ(draw->glow, bucklerBreakGlow(1.0));
     EXPECT_FLOAT_EQ(draw->rim_exponent, k_glow_buckler_rim_exponent);
 }
@@ -3366,7 +3315,7 @@ TEST(BucklerProjectorDrawTest, RaisedIsTheProjectorShellInTheProjectorPaletteWit
             state, AgentPresentation{}, now, aim, k_buckler_effect, BodyMotion{});
         ASSERT_TRUE(draw.has_value());
         expectSameShell(draw->shell, *shell);
-        expectSamePalette(draw->palette, bucklerProjectorPalette(k_buckler_effect));
+        expectSameColor(draw->color, bucklerProjectorColor(k_buckler_effect));
         EXPECT_FLOAT_EQ(draw->glow, 0.0f);
         EXPECT_FLOAT_EQ(draw->rim_exponent, 0.0f);
     }

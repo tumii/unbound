@@ -127,7 +127,7 @@ Meshes and forms:
 
 Thrusters and flames:
 - 26-11-25-16 flames pass the legs and heel orbs (leg animation, out of scope of the backside plan); 26-11-25-19 mains blocked by their own cluster; 26-11-16-13 firing positions with the seat form; 26-10-01-15 flames through arms and guns; 26-10-01-16 raised mains; 26-11-14-17 slew leftovers.
-- 26-11-17-05 jet visuals; 26-11-16-03 `addThrusters` piece counts untestable; 26-11-16-04 roots float with the camera inside a suit; 26-10-01-04 pod lighting; 26-10-10-03 thruster layout leftovers.
+- 26-11-17-05 jet visuals; 26-11-16-03 `addThrusters` piece counts untestable; 26-10-01-04 pod lighting; 26-10-10-03 thruster layout leftovers.
 
 Poses:
 - 26-10-19-00 interrupted carry paths (above); 26-11-14-19 backward ground lean capped by a gun clash; 26-11-17-13 and 26-11-17-14 hand followers; 26-11-18-00 and 26-11-18-05 look-down leftovers; 26-10-19-03 tubes read as rails.

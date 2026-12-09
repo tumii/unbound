@@ -103,7 +103,9 @@ const vec3 k_fog_color = vec3(20.0 / 255.0, 20.0 / 255.0, 30.0 / 255.0);
 const float k_fog_density_per_mm = 1.2e-6;
 
 // Speed-perception aids (no textures yet): a bright x/y ground grid plus
-// subtle topographic contour lines, both faded by fog like any other detail.
+// subtle topographic contour lines, both faded by fog like any other detail; the
+// host fades their strengths (grid_color.a, height_line_color.a) out with camera
+// height as the fog clears (render/terrain_renderer.hpp makeTerrainFragUniforms).
 const float k_grid_spacing_mm = 5000.0;      // grid line every 5 m in world x/y
 const float k_grid_line_width_px = 1.25;     // AA line half-width, in screen px
 

@@ -31,20 +31,6 @@ double polarDeg(V3 p) {
     return std::acos(std::clamp(p[2] / len(p), -1.0, 1.0)) * 180.0 / std::numbers::pi;
 }
 
-TEST(HemisphereBandTest, BandsFollowTheEdgesInclusiveFromBelow) {
-    std::array<std::pair<double, std::uint32_t>, 10> const cases{{{-1.0, 0},
-                                                                  {0.0, 0},
-                                                                  {15.0 - 1e-9, 0},
-                                                                  {15.0, 1},
-                                                                  {30.0 - 1e-9, 1},
-                                                                  {30.0, 2},
-                                                                  {45.0 - 1e-9, 2},
-                                                                  {45.0, 3},
-                                                                  {90.0, 3},
-                                                                  {180.0, 3}}};
-    for (auto const& [theta, band] : cases) EXPECT_EQ(hemisphereBand(theta), band) << theta;
-}
-
 TEST(HemisphereMeshTest, VerticesAreOnTheUpperUnitSphereWithOutwardNormals) {
     EntityMeshData const mesh = buildHemisphereMesh();
     ASSERT_FALSE(mesh.vertices.empty());
@@ -87,20 +73,22 @@ TEST(HemisphereMeshTest, IndicesAreTriplesInRange) {
     for (std::uint32_t const i : mesh.indices) EXPECT_LT(i, mesh.vertices.size());
 }
 
-TEST(HemisphereMeshTest, EachTriangleHasOneToneMatchingTheBandOfItsMidAngle) {
+TEST(HemisphereMeshTest, EveryVertexHasToneZero) {
     EntityMeshData const mesh = buildHemisphereMesh();
-    ASSERT_EQ(mesh.indices.size() % 3, 0u);
+    for (EntityVertex const& v : mesh.vertices) EXPECT_EQ(v.tone, 0u);
+}
+
+TEST(HemisphereMeshTest, EachTriangleSpansOneRingStep) {
+    EntityMeshData const mesh = buildHemisphereMesh();
+    double const step = k_hemisphere_ring_step_deg;
     for (std::size_t t = 0; t + 2 < mesh.indices.size(); t += 3) {
-        EntityVertex const& a = mesh.vertices[mesh.indices[t]];
-        EntityVertex const& b = mesh.vertices[mesh.indices[t + 1]];
-        EntityVertex const& c = mesh.vertices[mesh.indices[t + 2]];
-        EXPECT_EQ(a.tone, b.tone) << t;
-        EXPECT_EQ(a.tone, c.tone) << t;
-        double const ta = polarDeg(pos(a));
-        double const tb = polarDeg(pos(b));
-        double const tc = polarDeg(pos(c));
-        double const mid = (std::min({ta, tb, tc}) + std::max({ta, tb, tc})) / 2.0;
-        EXPECT_EQ(a.tone, hemisphereBand(mid)) << t << " mid " << mid;
+        std::array<double, 3> const theta{polarDeg(pos(mesh.vertices[mesh.indices[t]])),
+                                          polarDeg(pos(mesh.vertices[mesh.indices[t + 1]])),
+                                          polarDeg(pos(mesh.vertices[mesh.indices[t + 2]]))};
+        double const lo = *std::min_element(theta.begin(), theta.end());
+        double const hi = *std::max_element(theta.begin(), theta.end());
+        EXPECT_NEAR(hi - lo, step, 1e-3) << t;
+        EXPECT_NEAR(std::fmod(lo + 1e-3, step), 1e-3, 2e-3) << t;
     }
 }
 
@@ -113,13 +101,6 @@ TEST(HemisphereMeshTest, TrianglesAreCounterClockwiseFromOutside) {
         V3 const centroid3{a[0] + b[0] + c[0], a[1] + b[1] + c[1], a[2] + b[2] + c[2]};
         EXPECT_GT(dot(cross(sub(b, a), sub(c, a)), centroid3), 0.0) << t;
     }
-}
-
-TEST(HemisphereMeshTest, EveryToneOccurs) {
-    EntityMeshData const mesh = buildHemisphereMesh();
-    std::set<std::uint32_t> tones;
-    for (std::uint32_t const i : mesh.indices) tones.insert(mesh.vertices[i].tone);
-    EXPECT_EQ(tones, (std::set<std::uint32_t>{0, 1, 2, 3}));
 }
 
 TEST(HemisphereMeshTest, AreaApproachesTheHemispheresFromBelow) {
@@ -145,37 +126,6 @@ TEST(HemisphereMeshTest, IsDeterministic) {
         EXPECT_EQ(a.vertices[i].position, b.vertices[i].position);
         EXPECT_EQ(a.vertices[i].normal, b.vertices[i].normal);
         EXPECT_EQ(a.vertices[i].tone, b.vertices[i].tone);
-    }
-}
-
-TEST(HemisphereMeshTest, RingBandsTileTheIndexListFromThePole) {
-    EntityMeshData const mesh = buildHemisphereMesh();
-    std::uint32_t next = 0;
-    for (int band = 0; band < k_hemisphere_ring_bands; ++band) {
-        HemisphereIndexRange const range = hemisphereRingBand(band);
-        EXPECT_EQ(range.first, next) << band;
-        EXPECT_GT(range.count, 0u) << band;
-        EXPECT_EQ(range.count % 3, 0u) << band;
-        next = range.first + range.count;
-    }
-    EXPECT_EQ(next, mesh.indices.size());
-}
-
-TEST(HemisphereMeshTest, EachRingBandHoldsOnlyTheTrianglesOfItsStrip) {
-    EntityMeshData const mesh = buildHemisphereMesh();
-    double const step = k_hemisphere_ring_step_deg;
-    for (int band = 0; band < k_hemisphere_ring_bands; ++band) {
-        HemisphereIndexRange const range = hemisphereRingBand(band);
-        ASSERT_LE(range.first + range.count, mesh.indices.size());
-        for (std::uint32_t t = range.first; t + 2 < range.first + range.count; t += 3) {
-            std::array<double, 3> const theta{polarDeg(pos(mesh.vertices[mesh.indices[t]])),
-                                              polarDeg(pos(mesh.vertices[mesh.indices[t + 1]])),
-                                              polarDeg(pos(mesh.vertices[mesh.indices[t + 2]]))};
-            EXPECT_NEAR(*std::min_element(theta.begin(), theta.end()), step * band, 1e-3)
-                << band << " " << t;
-            EXPECT_NEAR(*std::max_element(theta.begin(), theta.end()), step * (band + 1), 1e-3)
-                << band << " " << t;
-        }
     }
 }
 
