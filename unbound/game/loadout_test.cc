@@ -16,6 +16,7 @@
 
 #include "unbound/common/extension.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/common/weapon/explosion.hpp"
 #include "unbound/common/weapon/protector.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 
@@ -181,7 +182,8 @@ TEST(WeaponFitsLoadoutTest, KNoneAlwaysFitsASlotTheSuitHas) {
 
 // weaponFitsLoadout's own \detail: a slot the suit lacks never fits anything, not even k_none.
 TEST(WeaponFitsLoadoutTest, NeverFitsASlotTheSuitLacksNotEvenKNone) {
-    Loadout const loadout = defaultLoadout(suit::SuitType::k_light);  // no weapon_3/weapon_4
+    // no weapon_3/weapon_4
+    Loadout const loadout = defaultLoadout(suit::SuitType::k_light);
     EXPECT_FALSE(weaponFitsLoadout(loadout, InventorySlot::k_weapon_3, weapon::WeaponType::k_none));
     EXPECT_FALSE(
         weaponFitsLoadout(loadout, InventorySlot::k_weapon_3, weapon::WeaponType::k_pistol));
@@ -614,7 +616,8 @@ TEST(SanitizeLoadoutTest, ResultAlwaysValidatesEvenForGarbageInput) {
     EXPECT_TRUE(validateLoadout(sanitizeLoadout(garbage)));
 
     Loadout mismatched = defaultLoadout(suit::SuitType::k_heavy);
-    mismatched.suit = suit::SuitType::k_light;  // heavy's own weapons, now on a light suit
+    // heavy's own weapons, now on a light suit
+    mismatched.suit = suit::SuitType::k_light;
     EXPECT_TRUE(validateLoadout(sanitizeLoadout(mismatched)));
 }
 
@@ -636,9 +639,12 @@ TEST(NthWeaponSlotTest, AGapIsSkippedSoLaterNsShiftDownToTheNextOccupiedIndex) {
         weapon::WeaponType::k_sword, weapon::WeaponType::k_pistol,
         weapon::WeaponType::k_none,  weapon::WeaponType::k_disc_launcher_m,
         weapon::WeaponType::k_none,  weapon::WeaponType::k_none};
-    EXPECT_EQ(nthWeaponSlot(weapons, 1), 1);  // sidearm (index 1)
-    EXPECT_EQ(nthWeaponSlot(weapons, 2), 3);  // medium (index 3) -- small (index 2) is empty
-    EXPECT_EQ(nthWeaponSlot(weapons, 3), std::nullopt);  // only two non-melee slots occupied
+    // sidearm (index 1)
+    EXPECT_EQ(nthWeaponSlot(weapons, 1), 1);
+    // medium (index 3) -- small (index 2) is empty
+    EXPECT_EQ(nthWeaponSlot(weapons, 2), 3);
+    // only two non-melee slots occupied
+    EXPECT_EQ(nthWeaponSlot(weapons, 3), std::nullopt);
 }
 
 TEST(NthWeaponSlotTest, OnlyMeleeOccupiedHasNoFirstNonMeleeSlot) {
@@ -951,6 +957,27 @@ TEST(ArmThrowFromNamesTest, EveryPayloadRoundTripsThroughItsToken) {
     }
 }
 
+// A placed ground mine's blast reads the hover mine row of its payload, so for every arm throw
+// payload the ground mine (k_placed) and the hover mine (k_hover) rows explode alike: the same
+// radius, push and yield.
+TEST(ArmThrowPayloadsTest, EveryGroundMineExplodesLikeTheHoverMineOfItsPayload) {
+    for (weapon::PayloadType const payload : armThrowPayloads()) {
+        weapon::WeaponType const ground =
+            weapon::armThrowWeapon(weapon::ImpactBehavior::k_placed, payload);
+        weapon::WeaponType const hover =
+            weapon::armThrowWeapon(weapon::ImpactBehavior::k_hover, payload);
+        ASSERT_NE(ground, weapon::WeaponType::k_none) << weapon::name(payload);
+        ASSERT_NE(hover, weapon::WeaponType::k_none) << weapon::name(payload);
+        weapon::Explosion const* const ground_blast = extension<weapon::Explosion>(ground);
+        weapon::Explosion const* const hover_blast = extension<weapon::Explosion>(hover);
+        ASSERT_NE(ground_blast, nullptr) << weapon::name(payload);
+        ASSERT_NE(hover_blast, nullptr) << weapon::name(payload);
+        EXPECT_EQ(ground_blast->radius, hover_blast->radius) << weapon::name(payload);
+        EXPECT_EQ(ground_blast->peak_impulse, hover_blast->peak_impulse) << weapon::name(payload);
+        EXPECT_EQ(ground_blast->blast_yield, hover_blast->blast_yield) << weapon::name(payload);
+    }
+}
+
 TEST(ArmThrowFromNamesTest, PayloadTokensAreTheDocumentedLowercaseSpellings) {
     EXPECT_EQ(weapon::name(weapon::PayloadType::k_explosive), "explosive");
     EXPECT_EQ(weapon::name(weapon::PayloadType::k_impulse), "impulse");
@@ -1246,10 +1273,12 @@ TEST(SlotSwitchDurationTest, TheRobotArmDrawTakesFourHundredMilliseconds) {
 // the occupied arm slot and the large carrier's slot take k_robot_arm_draw_duration, every other
 // carrier (small, medium, melee) and every empty slot takes the suit's duration unchanged.
 TEST(SlotSwitchDurationTest, EveryOtherCarrierAndEmptySlotTakesTheSuitDuration) {
-    std::array<bool, 6> seen{};  // side arm, small, medium, large, melee, arm
+    // side arm, small, medium, large, melee, arm
+    std::array<bool, 6> seen{};
     for (suit::SuitType const suit : k_carrier_suits) {
         SlotWeapons weapons = defaultLoadout(suit).weapons;
-        weapons[k_slot_arm] = weapon::WeaponType::k_railgun;  // an arm-carried weapon
+        // an arm-carried weapon
+        weapons[k_slot_arm] = weapon::WeaponType::k_railgun;
         NanosecondI64 const full = suit::describe(suit).slot_switch_duration;
         for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
             auto const slot = static_cast<InventorySlot>(i);

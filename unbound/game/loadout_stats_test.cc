@@ -55,8 +55,8 @@ TEST(LoadoutStatsTest, HeavyDefaultReadsTheSuitAndTableStraight) {
 
     // Melee never spawns a projectile (pellets == 0), so its own weapon stats are nullopt.
     EXPECT_FALSE(stats.weapons[melee_index].has_value());
-    // The heavy default's sidearm (shotgun) and large slot (mortar) both actually fire, so both
-    // must carry a real WeaponStats with a positive dps.
+    // The heavy default's side-arm carrier weapon (shotgun) and large carrier weapon (mortar) both
+    // actually fire, so both must carry a real WeaponStats with a positive dps.
     ASSERT_TRUE(stats.weapons[weapon_1_index].has_value());
     ASSERT_TRUE(stats.weapons[weapon_4_index].has_value());
     EXPECT_GT(stats.weapons[weapon_1_index]->dps, 0.0);
@@ -69,7 +69,8 @@ TEST(LoadoutStatsTest, HeavyDefaultReadsTheSuitAndTableStraight) {
               weapon::describe(weapon::WeaponType::k_mortar).display_name);
 }
 
-// An empty (k_none) slot -- the light default's medium and large slots -- has no weapon stats.
+// An empty (k_none) slot -- the light default's third and fourth weapon slots -- has no weapon
+// stats.
 TEST(LoadoutStatsTest, EmptySlotHasNoWeaponStats) {
     Loadout const light = defaultLoadout(suit::SuitType::k_light);
     LoadoutStats const stats = loadoutStats(light);
@@ -84,7 +85,6 @@ TEST(LoadoutStatsTest, EmptySlotHasNoWeaponStats) {
 
 // arm_capacity/arm_line -- the arm's own line, read straight from
 // suit.hpp/loadout.hpp's token functions, per loadoutStats' own doc comment.
-// ISSUE 26-09-19-05 Loadout and weapon test literals and coverage
 TEST(LoadoutStatsTest, ArmCapacityMatchesGrenadeCountForSuit) {
     Loadout const heavy = defaultLoadout(suit::SuitType::k_heavy);
     LoadoutStats const stats = loadoutStats(heavy);
@@ -96,7 +96,9 @@ TEST(LoadoutStatsTest, ArmLineIsTheDocumentedCountTimesCapitalizedChassisPayload
     setGrenade(loadout, weapon::armThrowWeapon(weapon::ImpactBehavior::k_bouncy,
                                                weapon::PayloadType::k_explosive));
     LoadoutStats const stats = loadoutStats(loadout);
-    EXPECT_EQ(stats.arm_line, "Arm: 3 x Bouncy Explosive");
+    EXPECT_EQ(stats.arm_line,
+              "Arm: " + std::to_string(suit::describe(suit::SuitType::k_light).grenades) +
+                  " x Bouncy Explosive");
 }
 
 TEST(LoadoutStatsTest, ArmLineReflectsANonDefaultChassisAndPayload) {
@@ -104,7 +106,9 @@ TEST(LoadoutStatsTest, ArmLineReflectsANonDefaultChassisAndPayload) {
     setGrenade(loadout, weapon::armThrowWeapon(weapon::ImpactBehavior::k_hover,
                                                weapon::PayloadType::k_impulse));
     LoadoutStats const stats = loadoutStats(loadout);
-    EXPECT_EQ(stats.arm_line, "Arm: 5 x Mine Impulse");
+    EXPECT_EQ(stats.arm_line,
+              "Arm: " + std::to_string(suit::describe(suit::SuitType::k_heavy).grenades) +
+                  " x Mine Impulse");
 }
 
 TEST(LoadoutStatsTest, ArmLineSpellsAnUnderscoredChassisTokenWithASpace) {
@@ -364,7 +368,6 @@ TEST(LoadoutStatsTest, WeaponStatsDpsForTheFourKineticRowsEqualsSustainedDps) {
 TEST(LoadoutStatsTest, WeaponStatsForAMagazineWeaponReadsMagazineAndReloadSeconds) {
     WeaponStats const stats = weaponStats(weapon::WeaponType::k_impaler_m);
     EXPECT_EQ(stats.magazine, magazineRounds(weapon::WeaponType::k_impaler_m));
-    EXPECT_EQ(stats.magazine, 4);
     double const expected_reload_s =
         static_cast<double>(toNanos(magazineReload(weapon::WeaponType::k_impaler_m))) * 1e-9;
     EXPECT_DOUBLE_EQ(stats.magazine_reload_s, expected_reload_s);
@@ -379,7 +382,6 @@ TEST(LoadoutStatsTest, WeaponStatsForASplashWeaponReadsTheExplosionRadiusInMetre
             .explosion_radius_mm.numerical_value_in(mm) /
         1000.0;
     EXPECT_DOUBLE_EQ(stats.splash_radius_m, expected_m);
-    EXPECT_DOUBLE_EQ(stats.splash_radius_m, 4.5);
 }
 
 // A bullet weapon (no splash, no magazine) reads both as zero; k_chaingun_s (a plain cooldown

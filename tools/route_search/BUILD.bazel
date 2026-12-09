@@ -57,6 +57,7 @@ cc_library(
     hdrs = ["route_site.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//src/unbound/physics:flag_line",
         "//src/unbound/route",
         "//src/unbound/route:follow",
         "//src/unbound/rules:spawn_select",
@@ -66,6 +67,7 @@ cc_library(
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/common:vec3",
+        "//unbound/state:agent",
     ],
 )
 

@@ -23,32 +23,43 @@ fail() {
     exit 1
 }
 
-# ISSUE 26-09-03-10 Harden structural-deps check and dependency graph rendering
-# 1. render3d/render_api are not packages -- every label lives in //src/unbound/render.
-out=$(bazel query 'kind(rule, //src/unbound/render3d/... + //src/unbound/render_api/...)' 2>/dev/null || true)
+# Assertions 1-5 fail when their query errors: a query error never reads as "no offending label".
+# 1. render3d/render_api are not packages -- every label lives in //src/unbound/render. Checked on
+# the tracked files (no BUILD file under either directory), since querying a package that does not
+# exist is itself an error.
+out=$(git ls-files 'src/unbound/render3d/*' 'src/unbound/render_api/*' | grep -E '(^|/)BUILD(\.bazel)?$' || true)
 if [ -n "$out" ]; then
-    fail "no label under //src/unbound/render3d or //src/unbound/render_api" "$out"
+    fail "no package (BUILD file) under src/unbound/render3d or src/unbound/render_api" "$out"
 fi
 
 # 2. nothing under render depends on app ("app has no in-edges").
-out=$(bazel query 'somepath(//src/unbound/render:all, //src/unbound/app:all)' 2>/dev/null || true)
+if ! out=$(bazel query 'somepath(//src/unbound/render:all, //src/unbound/app:all)' 2>/dev/null); then
+    fail "bazel query 'somepath(//src/unbound/render:all, //src/unbound/app:all)' succeeds" "$out"
+fi
 if [ -n "$out" ]; then
     fail "somepath(//src/unbound/render:all, //src/unbound/app:all) is empty" "$out"
 fi
 
 # 3. the 2D and 3D backends never depend on each other.
-out=$(bazel query 'somepath(//src/unbound/render:backend_2d, //src/unbound/render:backend_3d)' 2>/dev/null || true)
+if ! out=$(bazel query 'somepath(//src/unbound/render:backend_2d, //src/unbound/render:backend_3d)' 2>/dev/null); then
+    fail "bazel query 'somepath(//src/unbound/render:backend_2d, //src/unbound/render:backend_3d)' succeeds" "$out"
+fi
 if [ -n "$out" ]; then
     fail "backend_2d does not reach backend_3d" "$out"
 fi
-out=$(bazel query 'somepath(//src/unbound/render:backend_3d, //src/unbound/render:backend_2d)' 2>/dev/null || true)
+if ! out=$(bazel query 'somepath(//src/unbound/render:backend_3d, //src/unbound/render:backend_2d)' 2>/dev/null); then
+    fail "bazel query 'somepath(//src/unbound/render:backend_3d, //src/unbound/render:backend_2d)' succeeds" "$out"
+fi
 if [ -n "$out" ]; then
     fail "backend_3d does not reach backend_2d" "$out"
 fi
 
 # 4. input:keymap and input:bindings stay config- and SDL-free (input_sampler.hpp/:input is
 # the only SDL-touching target in this package).
-out=$(bazel query 'deps(//src/unbound/input:keymap + //src/unbound/input:bindings)' 2>/dev/null | grep -E '^//src/unbound/config|third_party/sdl3' || true)
+if ! input_deps=$(bazel query 'deps(//src/unbound/input:keymap + //src/unbound/input:bindings)' 2>/dev/null); then
+    fail "bazel query 'deps(//src/unbound/input:keymap + //src/unbound/input:bindings)' succeeds" "$input_deps"
+fi
+out=$(printf '%s\n' "$input_deps" | grep -E '^//src/unbound/config|third_party/sdl3' || true)
 if [ -n "$out" ]; then
     fail "deps(//src/unbound/input:keymap + //src/unbound/input:bindings) is free of config and sdl3" "$out"
 fi
@@ -56,7 +67,10 @@ fi
 # 5. only physics's own targets (and the packages scripts/dependency_rules.txt already allows, e.g.
 # server/client/net/app/testing) may depend on the simulation kernel -- audio, render and ui never
 # (assertion 11 keeps them off physics altogether).
-out=$(bazel query 'rdeps(//src/..., //src/unbound/physics:sim)' 2>/dev/null | grep -v '^//src/unbound/physics' | grep -E '^//src/unbound/(audio|render|ui)[:/]' || true)
+if ! sim_rdeps=$(bazel query 'rdeps(//src/..., //src/unbound/physics:sim)' 2>/dev/null); then
+    fail "bazel query 'rdeps(//src/..., //src/unbound/physics:sim)' succeeds" "$sim_rdeps"
+fi
+out=$(printf '%s\n' "$sim_rdeps" | grep -v '^//src/unbound/physics' | grep -E '^//src/unbound/(audio|render|ui)[:/]' || true)
 if [ -n "$out" ]; then
     fail "rdeps(//src/..., //src/unbound/physics:sim) outside physics/ has no audio/render/ui member" "$out"
 fi
@@ -244,12 +258,12 @@ if [ -n "$out" ]; then
     fail "deps(//unbound/profile/...) contains no first-party label outside //unbound/profile" "$out"
 fi
 
-# ISSUE 26-10-29-09 Structural guards 17 and 19: spellings and shapes they miss
 # 17. OS socket and windows headers stay behind platform/: a tracked file under src/ or unbound/
 # that includes one must be a .cpp under src/unbound/platform/, or platform/socket_os.hpp itself,
 # so no public header drags <winsock2.h> and its `near`/`far`/`min`/`max` macros into includers.
+# The header names match case-insensitively (<Windows.h>, <WinSock2.h>).
 os_headers='windows\.h|winsock2\.h|ws2tcpip\.h|iphlpapi\.h|sys/socket\.h|netinet/in\.h|netinet/tcp\.h|arpa/inet\.h'
-out=$(git ls-files 'src/**' 'unbound/**' | xargs grep -nE "^[[:space:]]*#[[:space:]]*include[[:space:]]*[<\"]($os_headers)[>\"]" 2>/dev/null \
+out=$(git ls-files 'src/**' 'unbound/**' | xargs grep -inE "^[[:space:]]*#[[:space:]]*include[[:space:]]*[<\"]($os_headers)[>\"]" 2>/dev/null \
     | grep -vE '^[^:]*src/unbound/platform/[^:/]*\.cpp:|^[^:]*src/unbound/platform/socket_os\.hpp:' || true)
 if [ -n "$out" ]; then
     fail "os-headers-in-platform: OS socket/windows headers are included only by platform/*.cpp and platform/socket_os.hpp" "$out"
@@ -263,10 +277,42 @@ if [ -n "$out" ]; then
 fi
 
 # 19. a genrule runs its tool through a py_binary/sh_binary or a toolchain, never a bare host
-# interpreter (absent on a Windows host).
-out=$(git ls-files '*BUILD.bazel' '*.bzl' | xargs grep -nE 'cmd *= *"(python3?|bash|sh|perl) ' 2>/dev/null || true)
+# interpreter (absent on a Windows host). Every `cmd`/`cmd_bash` value is read whole (its string
+# literals joined, across lines), and no command in it -- at its start or after `&&`, `||`, `;`,
+# `|`, `(` or a newline -- is python3, python, bash, sh or perl.
+if ! out=$(git ls-files '*BUILD.bazel' '*.bzl' | python3 -c '
+import re, sys
+interp = re.compile(r"(?:^|&&|\|\||;|\||\(|\n)\s*(?:python3?|bash|sh|perl)(?:\s|$)")
+literal = re.compile(r"\"\"\"(.*?)\"\"\"|\x27\x27\x27(.*?)\x27\x27\x27|\"((?:[^\"\\\n]|\\.)*)\"|\x27((?:[^\x27\\\n]|\\.)*)\x27", re.S)
+for path in sys.stdin.read().split():
+    text = open(path, encoding="utf-8").read()
+    for m in re.finditer(r"\bcmd(?:_bash)?\s*=\s*", text):
+        depth, i = 0, m.end()
+        while i < len(text):
+            lit = literal.match(text, i)
+            if lit:
+                i = lit.end()
+                continue
+            c = text[i]
+            if c in "([{":
+                depth += 1
+            elif c in ")]}":
+                if depth == 0:
+                    break
+                depth -= 1
+            elif c in ",\n" and depth == 0:
+                break
+            i += 1
+        value = "".join(next(g for g in x.groups() if g is not None) for x in literal.finditer(text, m.end(), i))
+        value = value.replace("\\n", "\n")
+        if interp.search(value):
+            line = text.count("\n", 0, m.start()) + 1
+            print(f"{path}:{line}: {value}")
+'); then
+    fail "the genrule cmd scan runs" "$out"
+fi
 if [ -n "$out" ]; then
-    fail "no-bare-interpreter-in-genrule: no genrule cmd starts with python3, python, bash, sh or perl" "$out"
+    fail "no-bare-interpreter-in-genrule: no command of a genrule cmd or cmd_bash is python3, python, bash, sh or perl" "$out"
 fi
 
 # 20. //src/unbound/session holds the session threads' code, SDL- and ImGui-free and below app: no

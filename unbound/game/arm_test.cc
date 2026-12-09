@@ -83,6 +83,14 @@ TEST(ArmCapacityTest, WeaponAndGrappleShareTheGrenadePouchSizeLadder) {
     }
 }
 
+TEST(ArmCapacityTest, AGrenadePouchHoldsTheSuitsGrenades) {
+    for (suit::SuitType const suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        EXPECT_EQ(armCapacity(suit, ArmItem::k_grenade), suit::describe(suit).grenades)
+            << static_cast<int>(suit);
+    }
+}
+
 TEST(ArmReloadNsTest, WeaponAndGrappleShareTheirOwnDedicatedReload) {
     EXPECT_EQ(armReloadNs(ArmItem::k_weapon), k_railgun_reload_ns);
     EXPECT_EQ(armReloadNs(ArmItem::k_grapple),
