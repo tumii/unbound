@@ -53,11 +53,12 @@ namespace {
 Loadout resolveAgentLoadout(SceneAgentSpec const& spec, GameConfig const& config) {
     Loadout loadout = spec.loadout_index == 0 ? defaultLoadout(spec.suit)
                                               : loadoutFromConfig(config, spec.loadout_index);
+    ArmItem const arm_item = spec.arm_item.value_or(armItem(loadout));
     if (spec.weapons.has_value()) loadout.weapons = *spec.weapons;
     weapon::WeaponType const loadout_arm = armWeapon(loadout);
     weapon::WeaponType const throwable = spec.grenade.value_or(
         weapon::isArmThrowable(loadout_arm) ? loadout_arm : weapon::k_default_arm_throw);
-    setArmChoices(loadout, spec.arm_item, weapon::behavior(throwable), weapon::payload(throwable),
+    setArmChoices(loadout, arm_item, weapon::behavior(throwable), weapon::payload(throwable),
                   loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)]);
     return sanitizeLoadout(loadout);
 }
@@ -212,6 +213,22 @@ SceneSetup buildSceneSetup(SceneScript const& script, GameMap const& base_map,
     world.tick = tickFromNanos(0);
     world.rules.constraint = freeHeading();
 
+    auto const ego_relative_slot = static_cast<std::ptrdiff_t>(base_map.structures.size());
+    for (SceneStructureSpec const& spec : script.structures) {
+        StructurePrimitive structure;
+        structure.kind =
+            spec.kind == SceneStructureKind::k_box ? StructureKind::k_box : StructureKind::k_wedge;
+        structure.center_x_mm = spec.center_mm.x;
+        structure.center_y_mm = spec.center_mm.y;
+        structure.center_z_mm = spec.center_mm.z;
+        structure.half_x_mm = spec.half_extents_mm.x;
+        structure.half_y_mm = spec.half_extents_mm.y;
+        structure.half_z_mm = spec.half_extents_mm.z;
+        structure.yaw_rad = spec.yaw_deg * std::numbers::pi / 180.0;
+        structure.style = setup.map.structure_style;
+        setup.map.structures.push_back(structure);
+    }
+
     for (std::size_t i = 0; i < script.agents.size(); ++i) {
         SceneAgentSpec const& spec = script.agents[i];
         Loadout const loadout = resolveAgentLoadout(spec, config);
@@ -304,7 +321,7 @@ SceneSetup buildSceneSetup(SceneScript const& script, GameMap const& base_map,
         pole.radius_mm = script.pole->radius_mm;
         pole.top_radius_mm = script.pole->radius_mm;
         pole.style = setup.map.structure_style;
-        setup.map.structures.push_back(pole);
+        setup.map.structures.insert(setup.map.structures.begin() + ego_relative_slot, pole);
     }
 
     if (script.box_ahead_mm.has_value()) {
@@ -332,22 +349,8 @@ SceneSetup buildSceneSetup(SceneScript const& script, GameMap const& base_map,
         if (script.box_style.outline_color) {
             box.style.outline_color = to_layer_rgba(*script.box_style.outline_color);
         }
-        setup.map.structures.push_back(box);
-    }
-
-    for (SceneStructureSpec const& spec : script.structures) {
-        StructurePrimitive structure;
-        structure.kind =
-            spec.kind == SceneStructureKind::k_box ? StructureKind::k_box : StructureKind::k_wedge;
-        structure.center_x_mm = spec.center_mm.x;
-        structure.center_y_mm = spec.center_mm.y;
-        structure.center_z_mm = spec.center_mm.z;
-        structure.half_x_mm = spec.half_extents_mm.x;
-        structure.half_y_mm = spec.half_extents_mm.y;
-        structure.half_z_mm = spec.half_extents_mm.z;
-        structure.yaw_rad = spec.yaw_deg * std::numbers::pi / 180.0;
-        structure.style = setup.map.structure_style;
-        setup.map.structures.push_back(structure);
+        std::ptrdiff_t const after_pole = ego_relative_slot + (script.pole.has_value() ? 1 : 0);
+        setup.map.structures.insert(setup.map.structures.begin() + after_pole, box);
     }
 
     for (std::size_t i = 0; i < script.agents.size(); ++i) {

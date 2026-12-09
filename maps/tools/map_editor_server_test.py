@@ -37,7 +37,7 @@ def _png(width, height, bit_depth, fill=0):
     sample = struct.pack(">H", fill) if bit_depth == 16 else struct.pack(">B", fill)
     raw = b"".join(b"\x00" + sample * width for _ in range(height))
     return (
-        map_pack._PNG_SIGNATURE
+        map_pack.PNG_SIGNATURE
         + _chunk(b"IHDR", ihdr)
         + _chunk(b"IDAT", zlib.compress(raw, 9))
         + _chunk(b"IEND", b"")

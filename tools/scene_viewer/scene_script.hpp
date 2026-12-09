@@ -274,7 +274,9 @@ struct SceneAgentSpec {
     /// 0 => `defaultLoadout(suit)`; 1..9 => the matching saved config loadout.
     int loadout_index = 0;
     std::optional<std::array<weapon::WeaponType, k_inventory_slot_count>> weapons;
-    ArmItem arm_item = ArmItem::k_grenade;
+    /// `--agent arm=` and `--arm-item`: replaces the arm item of the base loadout (default or
+    ///   saved row, before `weapons`). nullopt keeps that base loadout's own arm item.
+    std::optional<ArmItem> arm_item;
     /// `--agent grenade=` and `--grenade`: behaviour and payload must each name an arm throwable's,
     ///   else `"--agent: unknown grenade '<v>'"` / `"unknown --grenade '<v>'"`. nullopt keeps the
     ///   loadout's own.
@@ -483,17 +485,18 @@ struct SceneScript {
     /// carry no size of their own; what a suit may carry is a per-suit capacity count), then the
     /// arm slot -- the rest `k_none`, replacing the loadout's weapons after `--loadout`;
     /// `parseSceneArgs` requires `validateLoadout` of that loadout with its arm set by
-    /// `setArmChoices(arm_item, k_bouncy, k_explosive, weapons[k_arm])`. `nullopt` = the loadout's
-    /// own weapons.
+    /// `setArmChoices(arm_item.value_or(k_grenade), k_bouncy, k_explosive, weapons[k_arm])`.
+    /// `nullopt` = the loadout's own weapons.
     std::optional<std::array<weapon::WeaponType, k_inventory_slot_count>> weapons;
     /// `--arm-item grenade|protector|marker|weapon|grapple`: replaces the loadout's `arm_item`
     /// after `--loadout`/`--weapons`; `resolveLoadout` then runs
     /// `sanitizeLoadout` so the result always satisfies `validateLoadout` regardless of what
     /// `--weapons` did or didn't set in the arm slot (e.g. `--arm-item weapon` with no
-    /// railgun/pistol/... token in the sixth `--weapons` slot repairs to the railgun). Defaults to
-    /// `ArmItem::k_grenade`, the loadout's own default arm.
+    /// railgun/pistol/... token in the sixth `--weapons` slot repairs to the railgun). `nullopt`
+    /// (no `--arm-item`) keeps the base loadout's own arm item: `k_grenade` for the default
+    /// loadout, the saved row's for `--loadout N`; an explicit `--arm-item grenade` replaces it.
     /// \todo ISSUE 26-09-07-16 Scene pictures: railgun back stack, protector arm, thruster
-    ArmItem arm_item = ArmItem::k_grenade;
+    std::optional<ArmItem> arm_item;
     /// `--grenade <chassis>:<payload>`: replaces the ego's arm throwable after
     /// `--loadout`/`--weapons`/`--arm-item`, copied into `agents[0].grenade`; see
     /// `SceneAgentSpec::grenade`. Parse input only: the loadout reads `agents[0]`. `nullopt` (the
@@ -567,7 +570,8 @@ struct SceneScript {
     bool flag_dropped = false;
     /// `--flag-ahead <mm>`: seeds one team-2 `k_home` flag on a stand this many mm straight ahead
     /// of the ego's spawn (its default +x facing, view_yaw 0), the ego not carrying it -- an ego of
-    /// another team reaches for it within grab radius + 1 m and grabs it within the grab radius.
+    /// another team reaches for it from `k_flag_reach_lead_mm` (horizontal) outside the grab
+    /// radius and grabs it within the grab radius.
     /// Independent of `--flags`. `nullopt` (the default) seeds nothing.
     std::optional<double> flag_ahead_mm;
     /// `--structure`: see SceneStructureSpec.
@@ -690,7 +694,8 @@ struct SceneScript {
     ///   window expanded. Needs `--debug-panel`, else `"--profile-fixture needs --debug-panel"`.
     bool profile_fixture = false;
     /// `--death-prompt <ms>|ready`: the K/M prompt, with `<ms>` of hold left (a non-negative
-    ///   integer whose nanoseconds fit `std::int64_t`) or ready; anything else is `"invalid
+    ///   integer whose nanoseconds plus half a tenth of a second, the timer text's rounding, fit
+    ///   `std::int64_t`: at most 9223372036804) or ready; anything else is `"invalid
     ///   --death-prompt '<v>'"`. See SceneDeathPrompt.
     std::optional<SceneDeathPrompt> death_prompt;
     /// `--death-prompt-blink`: the prompt blinks at the shot's time. Needs `--death-prompt`, else

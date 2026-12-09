@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <memory>
@@ -412,7 +413,8 @@ TEST(SceneTraceSmokeTest, TheCombinedScenarioWritesItsTraceToStdout) {
     EXPECT_EQ(trace.back(), '\n');
 }
 
-// A short trace sits in stdout's buffer, so only a checked flush can see this failure.
+// A short trace sits in stdout's buffer, so only a checked flush can see this failure; the
+// failed write names the tool and the path on stderr.
 TEST(SceneTraceSmokeTest, AShortTraceToAFullStdoutFails) {
     if (!std::filesystem::exists("/dev/full")) {
         GTEST_SKIP() << "no /dev/full here";
@@ -427,6 +429,52 @@ TEST(SceneTraceSmokeTest, AShortTraceToAFullStdoutFails) {
                             "/dev/full", err),
               5)
         << fileText(err);
+    EXPECT_NE(fileText(err).find("scene_trace: cannot write '-'\n"), std::string::npos)
+        << fileText(err);
+}
+
+// `--loadout 1` reads row 1 of the `default` loadouts file in UNBOUND_CONFIG_DIR: its protector
+// arm item reaches the ego's trace line.
+TEST(SceneTraceSmokeTest, LoadoutOneSpawnsTheSavedRowFromThePopulatedLoadoutsFile) {
+    ASSERT_NE(runfiles(), nullptr);
+    std::string const binary = runfiles()->Rlocation("unbound/tools/scene_viewer/scene_trace");
+    ASSERT_FALSE(binary.empty());
+    std::filesystem::path const config_dir =
+        std::filesystem::path(testing::TempDir()) / "scene_trace_loadout_config";
+    std::filesystem::remove_all(config_dir);
+    std::filesystem::create_directories(config_dir);
+    std::ofstream(config_dir / "default.loadouts.cfg") << "loadout_1_name = Saved\n"
+                                                          "loadout_1_suit = heavy\n"
+                                                          "loadout_1_melee = buckler\n"
+                                                          "loadout_1_weapon_1 = shotgun\n"
+                                                          "loadout_1_weapon_2 = disc_launcher_s\n"
+                                                          "loadout_1_weapon_3 = chaingun_m\n"
+                                                          "loadout_1_weapon_4 = none\n"
+                                                          "loadout_1_grenade_chassis = bouncy\n"
+                                                          "loadout_1_grenade_payload = explosive\n"
+                                                          "loadout_1_arm_item = protector\n"
+                                                          "loadout_1_arm_weapon = none\n";
+    std::string const out = testing::TempDir() + "/scene_trace_loadout.out";
+    std::string const err = testing::TempDir() + "/scene_trace_loadout.err";
+    ASSERT_EQ(setenv("UNBOUND_CONFIG_DIR", config_dir.c_str(), 1), 0);
+    int const code = runRedirected(binary,
+                                   {"--out", testing::TempDir() + "/scene_trace_loadout", "--map",
+                                    "flat", "--loadout", "1", "--trace", "-", "--until", "0"},
+                                   out, err);
+    unsetenv("UNBOUND_CONFIG_DIR");
+    ASSERT_EQ(code, 0) << fileText(err);
+
+    std::istringstream trace(fileText(out));
+    std::string line;
+    while (std::getline(trace, line) && line.rfind("agent 0 ", 0) != 0) {
+    }
+    ASSERT_EQ(line.rfind("agent 0 ", 0), 0u) << fileText(out).substr(0, 400);
+    std::istringstream fields(line);
+    std::vector<std::string> tokens;
+    for (std::string token; fields >> token;) tokens.push_back(token);
+    constexpr std::size_t k_arm_item_token_field = 15;
+    ASSERT_GT(tokens.size(), k_arm_item_token_field) << line;
+    EXPECT_EQ(tokens[k_arm_item_token_field], "protector") << line;
 }
 
 TEST(SceneViewerSmokeTest, UnknownCameraExitsWithArgumentError) {

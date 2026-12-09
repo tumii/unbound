@@ -174,7 +174,8 @@ genrule(
 )
 
 # Tribes: Ascend: converted from the extracted level bundles by ta_to_source.py;
-# defaults --refine 2. See maps/tools/README.md.
+# each default variant bakes its own source folder, whose manifest carries
+# "refine": 2. See maps/tools/README.md.
 genrule(
     name = "ta_katabatic_ubdmap_gen",
     srcs = glob(["ta_katabatic_source/**"]),
@@ -259,8 +260,16 @@ genrule(
     tools = ["//src/unbound/world:map_compile"],
 )
 
-# maps/tools/map_pack_test.py's smoke scenario: pack_dir/check_bundle
-# exercised against a real map source directory, not a synthetic fixture.
+# Every map source directory, for maps/tools/map_pack_test.py's byte-exact
+# pack_dir/unpack_bytes round trip over each real source.
+filegroup(
+    name = "map_source_files",
+    srcs = glob(["*_source/**"]),
+    visibility = ["//maps/tools:__pkg__"],
+)
+
+# The testbed source, a real map source directory for the map tools' and the
+# world compiler's tests.
 filegroup(
     name = "ubdev_testbed_source_files",
     srcs = glob(["ubdev_testbed_source/**"]),

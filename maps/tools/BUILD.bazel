@@ -29,7 +29,7 @@ py_test(
         "map_pack.py",
         "map_pack_test.py",
     ],
-    data = ["//maps:ubdev_testbed_source_files"],
+    data = ["//maps:map_source_files"],
     legacy_create_init = False,
     main = "map_pack_test.py",
     # A Linux-side authoring tool: the Windows box (no Python) skips it as
