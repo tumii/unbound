@@ -564,7 +564,7 @@ void applyRowsToConfig(LoadoutScreen* screen, GameConfig* config) {
 // Writes `config`'s loadouts domain to `<name>.loadouts.cfg` under `config_dir`.
 void writeLoadoutsFile(std::string const& config_dir, std::string const& name,
                        GameConfig const& config) {
-    if (isProtectedConfigName(name)) return;
+    if (isReadOnlyConfigFile(name, ConfigSection::k_loadouts)) return;
     std::error_code ec;
     std::filesystem::create_directories(config_dir, ec);
     std::ofstream file(config_dir + "/" + domainFileName(name, ConfigSection::k_loadouts),
@@ -572,19 +572,18 @@ void writeLoadoutsFile(std::string const& config_dir, std::string const& name,
     file << serializeGameConfigDomain(ConfigSection::k_loadouts, config);
 }
 
-// Save: writes the active loadouts file, or -- over the protected default -- opens the "Save
-// loadouts as" prompt when the rows changed and only clears `dirty` when they did not.
+// Save: writes the active loadouts file, or -- over a read-only one -- opens the "Save loadouts
+// as" prompt when the rows changed and only clears `dirty` when they did not.
 void saveLoadoutScreen(LoadoutScreen* screen, GameConfig* config, std::string const& config_dir) {
     std::map<ConfigSection, std::string> const selection = readActiveSelection(config_dir);
     auto const it = selection.find(ConfigSection::k_loadouts);
     std::string const name =
         it != selection.end() ? it->second : std::string(k_protected_config_name);
-    if (isProtectedConfigName(name)) {
+    if (isReadOnlyConfigFile(name, ConfigSection::k_loadouts)) {
         GameConfig candidate = *config;
         applyRowsToConfig(screen, &candidate);
-        GameConfig const default_config =
-            loadGameConfigNamedSet(config_dir, std::string(k_protected_config_name));
-        if (domainDiffers(ConfigSection::k_loadouts, candidate, default_config)) {
+        GameConfig const read_only_config = loadGameConfigNamedSet(config_dir, name);
+        if (domainDiffers(ConfigSection::k_loadouts, candidate, read_only_config)) {
             screen->save_prompt = std::string();
             screen->save_error.clear();
             return;
@@ -598,14 +597,15 @@ void saveLoadoutScreen(LoadoutScreen* screen, GameConfig* config, std::string co
     screen->dirty = false;
 }
 
-// The "Save loadouts as" modal: OK with a valid, unprotected name writes and activates it.
+// The "Save loadouts as" modal: OK with a valid name that is not read-only writes and activates
+// it.
 void drawSaveLoadoutsPrompt(LoadoutScreen* screen, GameConfig* config,
                             std::string const& config_dir) {
     if (!screen->save_prompt.has_value()) return;
     char const* const title = "Save loadouts as";
     if (!ImGui::IsPopupOpen(title)) ImGui::OpenPopup(title);
     if (!ImGui::BeginPopupModal(title, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
-    ImGui::TextUnformatted("The default config is read-only. Name for your loadouts:");
+    ImGui::TextUnformatted("These loadouts are read-only. Name for your loadouts:");
     char buf[64];
     std::strncpy(buf, screen->save_prompt->c_str(), sizeof(buf) - 1);
     buf[sizeof(buf) - 1] = '\0';
@@ -617,8 +617,8 @@ void drawSaveLoadoutsPrompt(LoadoutScreen* screen, GameConfig* config,
         std::string const name = *screen->save_prompt;
         if (!isValidConfigName(name)) {
             screen->save_error = "'" + name + "' is not a valid name (a-z, 0-9, _ and -)";
-        } else if (isProtectedConfigName(name)) {
-            screen->save_error = "default is read-only; choose another name";
+        } else if (isReadOnlyConfigFile(name, ConfigSection::k_loadouts)) {
+            screen->save_error = name + " is read-only; choose another name";
         } else {
             applyRowsToConfig(screen, config);
             writeLoadoutsFile(config_dir, name, *config);

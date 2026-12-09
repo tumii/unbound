@@ -569,6 +569,18 @@ TEST(SaveConfigDomainTest, ProtectedDefaultNameWritesNothing) {
     EXPECT_EQ(readFile(path), "player_name = sentinel\n");
 }
 
+TEST(SaveConfigDomainTest, TutorialLoadoutsWriteNothing) {
+    std::string const dir = tempConfigMenuDir("config_menu_save_domain_tutorial");
+    std::filesystem::create_directories(dir);
+    std::string const name(k_tutorial_loadouts_name);
+    std::string const path = dir + "/" + domainFileName(name, ConfigSection::k_loadouts);
+    std::ofstream(path) << "loadout_1_name = sentinel\n";
+    GameConfig config;
+    config.loadout_1_name = "Overwriter";
+    saveConfigDomain(dir, ConfigSection::k_loadouts, name, config);
+    EXPECT_EQ(readFile(path), "loadout_1_name = sentinel\n");
+}
+
 // -- loadoutHintText --------------------------------------------------
 
 TEST(ConfigMenuLoadoutHintTextTest, NamesTheConfiguredPrimaryBinding) {
@@ -711,6 +723,23 @@ TEST(CommitSaveAsPromptTest, RejectsProtectedAndInvalidNamesWritingNothing) {
         EXPECT_FALSE(menu.save_prompt->error.empty()) << bad;
         EXPECT_EQ(snapshotConfigDir(dir), before) << bad;
     }
+}
+
+TEST(CommitSaveAsPromptTest, RejectsTheTutorialNameForTheLoadoutsWritingNothing) {
+    std::string const dir = tempConfigMenuDir("config_menu_commit_rejects_tutorial");
+    GameConfig const defaults;
+    ConfigMenuState menu = defaultGuardMenu(dir, defaults);
+    GameConfig changed;
+    changed.loadout_1_name = "Changed";
+    auto const before = snapshotConfigDir(dir);
+
+    std::string const name(k_tutorial_loadouts_name);
+    menu.save_prompt =
+        SaveAsPrompt{{ConfigSection::k_graphics, ConfigSection::k_loadouts}, name, ""};
+    EXPECT_FALSE(commitSaveAsPrompt(&menu, changed));
+    ASSERT_TRUE(menu.save_prompt.has_value());
+    EXPECT_EQ(menu.save_prompt->error, name + " is read-only; choose another name");
+    EXPECT_EQ(snapshotConfigDir(dir), before);
 }
 
 TEST(CommitSaveAsPromptTest, ValidNameWritesThePromptDomainsOnly) {

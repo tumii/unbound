@@ -5,7 +5,6 @@
 #include <cstddef>
 #include <filesystem>
 #include <fstream>
-#include <sstream>
 #include <system_error>
 
 namespace unbound {
@@ -73,12 +72,8 @@ std::string uniqueConfigName(std::string const& dir, std::string const& base) {
 }
 
 GameConfig withLoadoutsOf(GameConfig config, std::string const& dir, std::string const& set_name) {
-    std::string text;
-    if (std::ifstream file(dir + "/" + domainFileName(set_name, ConfigSection::k_loadouts)); file) {
-        std::ostringstream buffer;
-        buffer << file.rdbuf();
-        text = buffer.str();
-    }
+    std::string const text =
+        readConfigDomainFile(dir, set_name, ConfigSection::k_loadouts).value_or(std::string());
     GameConfig const set = parseGameConfigDomain(ConfigSection::k_loadouts, text).config;
     return parseGameConfigDomain(ConfigSection::k_loadouts,
                                  serializeGameConfigDomain(ConfigSection::k_loadouts, set), config)

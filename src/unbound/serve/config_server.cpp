@@ -1191,11 +1191,14 @@ std::optional<std::string> activePlayerSet(std::string const& config_dir) {
 }
 
 /// \brief Writes `domains` of `config` to `config_dir`/<name>.<domain>.cfg; false on the first
-///   file that cannot be opened (files written before it stay); false, writing nothing, for the
-///   protected name "default".
+///   file that cannot be opened (files written before it stay); false, writing nothing, when any
+///   of the files is read-only (isReadOnlyConfigFile).
 bool writeSetDomains(std::string const& config_dir, std::string const& name,
                      GameConfig const& config, std::vector<ConfigSection> const& domains) {
-    if (isProtectedConfigName(name)) return false;
+    if (std::ranges::any_of(
+            domains, [&](ConfigSection domain) { return isReadOnlyConfigFile(name, domain); })) {
+        return false;
+    }
     std::error_code ec;
     std::filesystem::create_directories(config_dir, ec);
     for (ConfigSection const domain : domains) {
@@ -1472,20 +1475,24 @@ void ConfigServer::servePanel(std::string const& config_dir,
             std::vector<std::string> warnings;
             GameConfig const parsed = parseGameConfig(request.body, &warnings);
             std::map<ConfigSection, std::string> const selection = readActiveSelection(config_dir);
-            GameConfig default_config =
-                loadGameConfigNamedSet(config_dir, std::string(k_protected_config_name));
-            default_config.player_uid = parsed.player_uid;
-            std::string changed_protected;
+            std::map<std::string, std::string> changed_read_only;
             for (ConfigSection const domain : allConfigSections()) {
-                if (!isProtectedConfigName(selection.at(domain))) continue;
-                if (!domainDiffers(domain, parsed, default_config)) continue;
-                if (!changed_protected.empty()) changed_protected += ", ";
-                changed_protected += configSectionName(domain);
+                std::string const& name = selection.at(domain);
+                if (!isReadOnlyConfigFile(name, domain)) continue;
+                GameConfig read_only_config = loadGameConfigNamedSet(config_dir, name);
+                read_only_config.player_uid = parsed.player_uid;
+                if (!domainDiffers(domain, parsed, read_only_config)) continue;
+                std::string& domains_changed = changed_read_only[name];
+                if (!domains_changed.empty()) domains_changed += ", ";
+                domains_changed += configSectionName(domain);
             }
-            if (!changed_protected.empty()) {
-                respond(fd, "409 Conflict", "text/plain",
-                        "default is read-only: " + changed_protected +
-                            " changed; save under another name\n");
+            if (!changed_read_only.empty()) {
+                std::string body;
+                for (auto const& [name, domains_changed] : changed_read_only) {
+                    body += name + " is read-only: " + domains_changed +
+                            " changed; save under another name\n";
+                }
+                respond(fd, "409 Conflict", "text/plain", body);
                 platform::closeSocket(fd);
                 continue;
             }
@@ -1495,7 +1502,7 @@ void ConfigServer::servePanel(std::string const& config_dir,
             bool write_failed = false;
             for (ConfigSection const domain : allConfigSections()) {
                 std::string const name = selection.at(domain);
-                if (isProtectedConfigName(name)) continue;
+                if (isReadOnlyConfigFile(name, domain)) continue;
                 std::string const path = config_dir + "/" + domainFileName(name, domain);
                 std::ofstream file(path, std::ios::trunc);
                 if (!file) {
@@ -1518,9 +1525,9 @@ void ConfigServer::servePanel(std::string const& config_dir,
             std::optional<ConfigSection> const domain = configSectionFromName(domain_name);
             if (!isValidConfigName(config_name) || !domain.has_value()) {
                 respond(fd, "404 Not Found", "text/plain", "unknown config\n");
-            } else if (request.method == "POST" && isProtectedConfigName(config_name)) {
+            } else if (request.method == "POST" && isReadOnlyConfigFile(config_name, *domain)) {
                 respond(fd, "403 Forbidden", "text/plain",
-                        "default is read-only; save under another name\n");
+                        config_name + " is read-only; save under another name\n");
             } else if (request.method == "GET") {
                 std::string const path = config_dir + "/" + domainFileName(config_name, *domain);
                 std::ifstream file(path);

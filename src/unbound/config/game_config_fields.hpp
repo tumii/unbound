@@ -19,7 +19,8 @@ namespace unbound {
 // it reads/writes -- no name-string lookup at the call site.
 
 /// \brief A decimal integer key bounded to [min, max]: a value outside the range (or not an
-///   integer) is a bad value, so the parse keeps the default and adds one note.
+///   integer) is a bad value, so the parse keeps the default and adds one note, which names the
+///   key, the value and the allowed range as `allowed [<min>, <max>]`.
 struct IntField {
     int GameConfig::* member;
     int min;
@@ -40,14 +41,16 @@ struct BoolField {
 };
 /// \brief A decimal floating-point key bounded to [min, max]: a value outside the range, a
 ///   non-finite value (nan, inf) or one that is not a number is a bad value, so the parse keeps
-///   the default and adds one note.
+///   the default and adds one note, which names the key, the value and the allowed range as
+///   `allowed [<min>, <max>]`.
 struct DoubleField {
     double GameConfig::* member;
     double min;
     double max;
 };
-// Free text, unconstrained.
-/// \todo ISSUE 26-11-24-01 StringField has no Doxygen: empty value parsing undocumented
+/// \brief A free-text key: any value is accepted as written, after the line parser trims the
+///   whitespace around it, and never adds a note. An empty value (`key =`) parses to the empty
+///   string without a warning.
 struct StringField {
     std::string GameConfig::* member;
 };

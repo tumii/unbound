@@ -1,9 +1,8 @@
-# FOV limits, range messages and look-site consistency
+# FOV hard limits
 
 Area: config/front-end
-Where: config/game_config_fields.cpp:391-393 (fov_min_deg, fov_deg, fov_max_deg); IntField/FloatField; mouse look sites; normalizeFovRange; game_config.hpp mouse_fov_scaling
+Where: config/game_config_fields.cpp (fov_min_deg, fov_deg, fov_max_deg); render/fov.hpp k_fov_hard_min_deg, k_fov_hard_max_deg
 
-Widen and report FOV limits and make FOV handling consistent across look sites; done when each item below is resolved.
+Widen the FOV hard limits; done when the item below is resolved.
 
-- [ ] (a) `fov_min_deg`/`fov_deg`/`fov_max_deg` hard limits are 20..120; widen to 10..180. The out-of-range report for every `IntField`/`FloatField` must name the hard limits, not only say the value was wrong. Done when the limits are 10..180 and range errors print them.
-- [ ] (b) The spectator look site uses this frame's FOV target, the play and fly sites last frame's; `normalizeFovRange` is recomputed per look site. `game_config.hpp`'s comment on `mouse_fov_scaling` says `fovSensitivityScale(current FOV, fov_deg)`; the code uses the target and the normalised rest, and names no domain. Unify and fix the comment.
+- [ ] (a) `fov_min_deg`/`fov_deg`/`fov_max_deg` hard limits are 20..120; widen to 10..180. Waits on ISSUE 26-12-08-61 (180 is degenerate for a perspective projection).

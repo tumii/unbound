@@ -498,7 +498,7 @@ std::vector<FieldDescriptor>& mutableFieldDescriptors() {
              &GameConfig::window_mode,
              {windowModeToken(WindowMode::k_borderless), windowModeToken(WindowMode::k_fullscreen),
               windowModeToken(WindowMode::k_windowed)}}},
-        // ISSUE 26-09-07-14 FOV limits, range messages and look-site consistency
+        // ISSUE 26-09-07-14 FOV hard limits
         {"fov_min_deg", ConfigSection::k_game, IntField{&GameConfig::fov_min_deg, 20, 120}},
         {"fov_deg", ConfigSection::k_game, IntField{&GameConfig::fov_deg, 20, 120}},
         {"fov_max_deg", ConfigSection::k_game, IntField{&GameConfig::fov_max_deg, 20, 120}},
