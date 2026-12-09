@@ -166,4 +166,21 @@ TEST(HudOverlaysHiddenTest, HidesForAModalOrAnOverlayFreePictureOnly) {
     EXPECT_TRUE(unbound::hudOverlaysHidden(hud));
 }
 
+// The drawn tilt aim point keeps the solved aim point's offset from the feet: unchanged when the
+// feet are drawn where the tilt was listed, shifted by exactly the feet's drawn displacement.
+TEST(BallisticTiltDrawnAimPointTest, FollowsTheDrawnFeetAndKeepsTheOffset) {
+    unbound::BallisticTilt tilt;
+    tilt.aim_point_mm = {30'000.0, -2'000.0, 150.0};
+    tilt.agent_position_mm = {1'000.0, 500.0, 0.0};
+    unbound::Vec3d const same = unbound::ballisticTiltDrawnAimPointMm(tilt, tilt.agent_position_mm);
+    EXPECT_DOUBLE_EQ(same.x, tilt.aim_point_mm.x);
+    EXPECT_DOUBLE_EQ(same.y, tilt.aim_point_mm.y);
+    EXPECT_DOUBLE_EQ(same.z, tilt.aim_point_mm.z);
+    unbound::Vec3d const moved =
+        unbound::ballisticTiltDrawnAimPointMm(tilt, unbound::Vec3d{1'040.0, 470.0, 12.5});
+    EXPECT_DOUBLE_EQ(moved.x, 30'040.0);
+    EXPECT_DOUBLE_EQ(moved.y, -2'030.0);
+    EXPECT_DOUBLE_EQ(moved.z, 162.5);
+}
+
 }  // namespace

@@ -1582,7 +1582,7 @@ class ScopedConfigDir {
     explicit ScopedConfigDir(std::string const& name)
         : m_dir(std::filesystem::path(::testing::TempDir()) / name) {
         // loadSceneConfig's \pre, met by every test that holds a config directory.
-        unbound::app::installLoadoutChoices();
+        unbound::installLoadoutChoices();
         std::filesystem::remove_all(m_dir);
         std::filesystem::create_directories(m_dir);
         ::setenv("UNBOUND_CONFIG_DIR", m_dir.c_str(), 1);
@@ -1613,7 +1613,7 @@ class ScopedConfigDir {
 
 std::string loadoutsFile(unbound::suit::SuitType suit) {
     GameConfig config;
-    unbound::app::loadoutToConfig(config, 1, "fixture", unbound::defaultLoadout(suit));
+    unbound::loadoutToConfig(config, 1, "fixture", unbound::defaultLoadout(suit));
     return unbound::serializeGameConfigDomain(unbound::ConfigSection::k_loadouts, config);
 }
 
@@ -1642,7 +1642,7 @@ TEST(LoadSceneConfigTest, ASavedLoadoutReadsTheDefaultSetAndLeavesTheDirectoryUn
 
     SceneScript const script = parsedScript({"--loadout", "1"});
     GameConfig const config = unbound::tools::loadSceneConfig(script);
-    EXPECT_EQ(unbound::app::loadoutFromConfig(config, 1).suit, unbound::suit::SuitType::k_heavy);
+    EXPECT_EQ(unbound::loadoutFromConfig(config, 1).suit, unbound::suit::SuitType::k_heavy);
     EXPECT_EQ(dir.contents(), before);
 }
 

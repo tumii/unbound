@@ -2,6 +2,7 @@
 
 #include "src/unbound/serve/config_server.hpp"
 
+#include <atomic>
 #include <cctype>
 #include <cmath>
 #include <cstdlib>
@@ -72,7 +73,7 @@ namespace {
 
 // The loadouts domain's suit/weapon-slot EnumFields start with EMPTY choices (config stays free
 // of a `physics` dependency -- see game_config_fields.hpp's setEnumFieldChoices, filled for real
-// by config/loadout_config.hpp's installLoadoutChoices at startup, unreachable from this package).
+// by config/loadout_config.hpp's installLoadoutChoices at startup).
 // A global constructor installs a minimal set -- covering exactly GameConfig's own loadout
 // defaults -- once, before any TEST body runs, the same fixture shape config_server_test's
 // sibling game_config_test.cc uses.
@@ -102,7 +103,7 @@ bool const k_g_loadout_test_choices_installed = [] {
 // The game's real loadout choices for one test's scope (the shipped tutorial loadouts name
 // weapons the stub lacks); the stub is back afterwards.
 struct RealLoadoutChoices {
-    RealLoadoutChoices() { app::installLoadoutChoices(); }
+    RealLoadoutChoices() { installLoadoutChoices(); }
     ~RealLoadoutChoices() { installStubLoadoutChoices(); }
     RealLoadoutChoices(RealLoadoutChoices const&) = delete;
     RealLoadoutChoices& operator=(RealLoadoutChoices const&) = delete;
@@ -310,6 +311,32 @@ TEST(ConfigServerTest, StartTutorialMapsToTutorialMode) {
 
     ASSERT_EQ(launched.size(), 1u);
     EXPECT_EQ(launched[0].mode, StartAction::Mode::k_tutorial);
+}
+
+// servePanel's on_request runs once per accepted connection, before the request is handled: two
+// GETs and the quit request make three calls, the third already made when the quit answers.
+TEST(ConfigServerTest, OnRequestRunsOncePerServedRequest) {
+    std::string const config_dir = tempConfigDir("config_server_test_on_request");
+    std::optional<ConfigServer> server;
+    try {
+        server.emplace(0);
+    } catch (std::exception const& e) {
+        GTEST_SKIP() << "no loopback TCP here: " << e.what();
+    }
+    std::uint16_t const port = server->port();
+    std::atomic<int> calls{0};
+    std::thread serve_thread([&] {
+        server->servePanel(
+            config_dir, [](StartAction const&) { return "launched (test)"; }, {}, {}, {}, {},
+            [&calls] { ++calls; });
+    });
+    ASSERT_TRUE(httpRequest(port, "GET", "/schema").has_value());
+    ASSERT_TRUE(httpRequest(port, "GET", "/config").has_value());
+    EXPECT_EQ(calls.load(), 2);
+    auto const quit = httpRequest(port, "POST", "/start", "quit");
+    ASSERT_TRUE(quit.has_value());
+    serve_thread.join();
+    EXPECT_EQ(calls.load(), 3);
 }
 
 // Runs `body` against a freshly bound panel over `config_dir`, then quits it
@@ -1412,7 +1439,7 @@ TEST(ConfigServerTest, LoadoutTablesSuitObjectsCarryEveryDocumentedKeyInOrder) {
     });
 }
 
-// Every suit object carries its default loadout's tokens, equal to app::loadoutTokens of
+// Every suit object carries its default loadout's tokens, equal to loadoutTokens of
 // defaultLoadout(suit), under the documented keys.
 TEST(ConfigServerTest, LoadoutTablesSuitsCarryTheirDefaultLoadoutTokens) {
     std::string const config_dir = tempConfigDir("config_server_test_loadout_tables_default");
@@ -1433,7 +1460,7 @@ TEST(ConfigServerTest, LoadoutTablesSuitsCarryTheirDefaultLoadoutTokens) {
             std::size_t const end = response->find('}', def);
             ASSERT_NE(end, std::string::npos);
             std::string const object = response->substr(def, end - def);
-            app::LoadoutTokens const want = app::loadoutTokens(defaultLoadout(t));
+            LoadoutTokens const want = loadoutTokens(defaultLoadout(t));
             std::vector<std::pair<std::string, std::string>> const fields = {
                 {"melee", want.melee},
                 {"weapon_1", want.weapon_1},

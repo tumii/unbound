@@ -361,7 +361,7 @@ int main(int argc, char** argv) {
     }
 
     std::string const config_dir = unbound::tools::sceneConfigDir();
-    unbound::app::installLoadoutChoices();
+    unbound::installLoadoutChoices();
     unbound::GameConfig config = unbound::tools::loadSceneConfig(script);
 
     std::variant<HudLayoutResolution, std::string> hud_resolved = resolveHudLayout(script);

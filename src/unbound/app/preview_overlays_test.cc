@@ -146,7 +146,17 @@ TEST(BuildPreviewOverlaysTest, ShowPathWithoutASubjectGivesNoTube) {
     EXPECT_TRUE(buildPreviewOverlays(in, egoColorScene(), k_palette).tubes.empty());
 }
 
-// ISSUE 26-09-30-33 Laser and ballistic test gaps
+TEST(BuildPreviewOverlaysTest, AnUnwarmedLaserKeyGivesNoBeamAndNoTube) {
+    Scene const scene;
+    PreviewOverlayInputs in = scene.inputs();
+    in.ego.live.look.laser_on = true;
+    in.ego.live.look.laser_warmup_ns = k_laser_warmup_ns - std::int64_t{1} * ns;
+    PreviewOverlays const out = buildPreviewOverlays(in, egoColorScene(), k_palette);
+    EXPECT_FALSE(out.beam.has_value());
+    EXPECT_TRUE(out.tubes.empty());
+    EXPECT_FALSE(out.lasered_agent.has_value());
+}
+
 TEST(BuildPreviewOverlaysTest, TheLaserWithoutABodyGivesNoBeamAndNoTube) {
     Scene const scene;
     PreviewOverlayInputs in = scene.inputs();

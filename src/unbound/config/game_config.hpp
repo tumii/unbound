@@ -817,7 +817,7 @@ struct GameConfig {
     // Nine named loadouts (bind_loadout_screen, default L; keys 1-9 pick one on the map screen
     // or inside that screen). Stored here as plain WEAPON/SUIT NAMES rather than physics types --
     // this module stays free of a `physics` dependency (world only) -- and mapped
-    // onto unbound/game/loadout.hpp's Loadout at the app edge (config/loadout_config.hpp). Suit
+    // onto unbound/game/loadout.hpp's Loadout by the config:loadout_config bridge. Suit
     // choices
     // are "light"/"medium"/"heavy"; weapon_1..4 are the four numbered POSITIONS (a position carries
     // no size of its own; what a suit may carry is a per-suit

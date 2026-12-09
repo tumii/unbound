@@ -1570,6 +1570,37 @@ TEST(HumanArmPosesTest, LaserOnPointsTheLeftArmForEveryCarrierAndLeavesTheRightA
     }
 }
 
+// Below the warm-up the laser is not shown whatever laser_on says: no arm points it (the arm
+// carrier's left arm holds k_laser by its own rule, key or not), and both arms are exactly those
+// of the same state with the key released.
+TEST(HumanArmPosesTest, AnUnwarmedLaserOnPointsNoArm) {
+    for (HoldCase const& hc : laserCases()) {
+        PlayerState released = holding(hc.suit, hc.weapons, hc.slot);
+        released.live.look.laser_warmup_ns = k_laser_warmup_ns - std::int64_t{1} * ns;
+        PlayerState held = released;
+        held.live.look.laser_on = true;
+        ASSERT_FALSE(laserShown(held));
+        for (double const pitch_deg : {-30.0, 0.0, 30.0}) {
+            Vec3<double> const view = aimDirFromYawPitch(0.0, pitch_deg * k_deg);
+            WeaponAim const aim = aimAlong(released, view);
+            SCOPED_TRACE(::testing::Message()
+                         << suit::name(hc.suit) << " slot " << static_cast<int>(hc.slot)
+                         << " pitch " << pitch_deg);
+            HumanArmPoses const with = humanArmPoses(held, aim, k_now);
+            HumanArmPoses const without = humanArmPoses(released, aim, k_now);
+            if (carrierClass(hc.suit, hc.weapons, hc.slot) != Category::k_arm) {
+                EXPECT_NE(with.left.hold, HandHold::k_laser);
+            }
+            EXPECT_EQ(with.left.hold, without.left.hold);
+            EXPECT_EQ(with.right.hold, without.right.hold);
+            expectVecNear(without.left.elbow, with.left.elbow, k_tol);
+            expectVecNear(without.left.wrist, with.left.wrist, k_tol);
+            expectVecNear(without.right.elbow, with.right.elbow, k_tol);
+            expectVecNear(without.right.wrist, with.right.wrist, k_tol);
+        }
+    }
+}
+
 // Halfway through a switch to a carrier that is not tube-stowed, the laser arm's target is the
 // blend halfway from the ready target; a small gun's laser arm rests at the ready target until
 // k_tube_in_end and at t = 3/4 is the share (3/4 - k_tube_in_end) / (1 - k_tube_in_end) of the way

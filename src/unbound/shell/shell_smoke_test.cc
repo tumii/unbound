@@ -375,7 +375,7 @@ TEST_F(ShellSmokeTest, FirstWalkThenReopensCloseOnALoadoutKeyAsTheSettingSays) {
 // labels carry the refusal with the closed-suit reason, and the pick did not take.
 TEST_F(ShellSmokeTest, RefusedHeavyRowKeyLabelsTheRefusalWithTheDisabledReason) {
     m_bindings.loadout[1].keys[0] = k_key_2;
-    app::loadoutToConfig(m_config, 2, "Heavy", defaultLoadout(suit::SuitType::k_heavy));
+    loadoutToConfig(m_config, 2, "Heavy", defaultLoadout(suit::SuitType::k_heavy));
     auto closed = view(false);
     closed->match.suit_cap_thirds = {3, 3, 0};
     closed->match.team_count = 2;
@@ -406,7 +406,7 @@ TEST_F(ShellSmokeTest, SpectateOnAFreshJoinClosesTheScreen) {
 TEST_F(ShellSmokeTest, HeldLoadoutKeyOnAReopenRespawnsWithTheNewLoadout) {
     m_bindings.map.keys[0] = k_key_q;
     m_bindings.loadout[1].keys[0] = k_key_2;
-    app::loadoutToConfig(m_config, 2, "Heavy", defaultLoadout(suit::SuitType::k_heavy));
+    loadoutToConfig(m_config, 2, "Heavy", defaultLoadout(suit::SuitType::k_heavy));
     (void)frame(view(false), {keyDown(k_key_1)});
     (void)frame(view(false), {keyDown(k_key_1)});
     MouseButtonEvent press{k_button_left, true, 600.0F, 300.0F, 1, k_pick, std::nullopt};

@@ -44,7 +44,7 @@ namespace {
 // The loadout one agent spec spawns with; see resolveLoadout.
 Loadout resolveAgentLoadout(SceneAgentSpec const& spec, GameConfig const& config) {
     Loadout loadout = spec.loadout_index == 0 ? defaultLoadout(spec.suit)
-                                              : app::loadoutFromConfig(config, spec.loadout_index);
+                                              : loadoutFromConfig(config, spec.loadout_index);
     if (spec.weapons.has_value()) loadout.weapons = *spec.weapons;
     weapon::WeaponType const loadout_arm = armWeapon(loadout);
     weapon::WeaponType const throwable = spec.grenade.value_or(

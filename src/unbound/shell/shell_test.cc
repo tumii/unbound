@@ -183,7 +183,7 @@ class StepShellTest : public ::testing::Test {
 
 // Team 1 picked, then the digit of a saved heavy row while the match closes heavy.
 TEST_F(StepShellTest, RefusedLoadoutKeyLabelsARefusedNoticeWithItsReasonUntilTheFadeEnds) {
-    app::loadoutToConfig(m_config, 2, "Tank", defaultLoadout(suit::SuitType::k_heavy));
+    loadoutToConfig(m_config, 2, "Tank", defaultLoadout(suit::SuitType::k_heavy));
     auto closed = view(false);
     closed->match.suit_cap_thirds = {3, 3, 0};
     closed->match.team_count = 2;

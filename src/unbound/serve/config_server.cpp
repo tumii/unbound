@@ -352,7 +352,7 @@ std::string loadoutTablesJson() {
             << ",\"small\":" << static_cast<int>(cap.small)
             << ",\"medium\":" << static_cast<int>(cap.medium)
             << ",\"large\":" << static_cast<int>(cap.large) << "}";
-        app::LoadoutTokens const defaults = app::loadoutTokens(defaultLoadout(suit));
+        LoadoutTokens const defaults = loadoutTokens(defaultLoadout(suit));
         out << ",\"default_loadout\":{\"melee\":" << jsonString(defaults.melee)
             << ",\"weapon_1\":" << jsonString(defaults.weapon_1)
             << ",\"weapon_2\":" << jsonString(defaults.weapon_2)
@@ -1393,7 +1393,7 @@ void ConfigServer::servePanel(std::string const& config_dir,
                               std::function<std::string(StartAction const&)> launch,
                               std::string const& replays_dir, std::string const& maps_dir,
                               std::function<ModelRenderResult(ModelShotSpec const&)> render_model,
-                              std::string const& routes_dir) {
+                              std::string const& routes_dir, std::function<void()> on_request) {
     ModelViewState model_view;
     ReplayPanel replay_panel;
     replay_panel.replays_dir = replays_dir;
@@ -1405,6 +1405,7 @@ void ConfigServer::servePanel(std::string const& config_dir,
             if (platform::lastSocketError() == platform::SocketError::k_interrupted) continue;
             return;  // listen socket broke
         }
+        if (on_request) on_request();
         // A stuck client must not hang the panel: bounded per-request time.
         (void)platform::setReceiveTimeout(fd, std::chrono::seconds(2));
 

@@ -235,7 +235,7 @@ struct ModelRenderResult {
 //                                 "capacity":{"sidearm","small","medium","large"},
 //                                 "default_loadout":{"melee","weapon_1".."weapon_4","arm_item",
 //                                 "grenade_chassis","grenade_payload","arm_weapon"} (the
-//                                 suit default's loadout tokens, app::loadoutTokens)}…],
+//                                 suit default's loadout tokens, loadoutTokens)}…],
 //                                 "weapons":[{"token","name","category","profile","dps",
 //                                 "splash_dps","hits_to_kill","refill_s","shot_damage",
 //                                 "knockback_ns","rate","speed_kph","splash_m",
@@ -484,12 +484,14 @@ class ConfigServer {
     ///   path or an error message; it is called on the serving thread and blocks it. When empty,
     ///   POST /model_view answers 503. `routes_dir` is the directory GET /routes lists and POST
     ///   /route_rollout reads, or platform::resolveRuntimePath("routes") when empty; the routes
-    ///   tab loads maps the same way the replay routes do.
+    ///   tab loads maps the same way the replay routes do. `on_request`, when set, is called on
+    ///   the serving thread once per accepted connection, before its request is read; the panel
+    ///   uses it to reap launched children that have exited.
     void servePanel(std::string const& config_dir,
                     std::function<std::string(StartAction const&)> launch,
                     std::string const& replays_dir = {}, std::string const& maps_dir = {},
                     std::function<ModelRenderResult(ModelShotSpec const&)> render_model = {},
-                    std::string const& routes_dir = {});
+                    std::string const& routes_dir = {}, std::function<void()> on_request = {});
 
    private:
     platform::SocketHandle m_listen_fd = platform::k_invalid_socket;
