@@ -264,6 +264,7 @@ struct Loadout {
 /// \brief Whether `t` may sit in the arm slot: an arm item (throwable, grapple, protector,
 ///   marker), the railgun, or a small-category weapon. Never a side arm, a medium or large weapon,
 ///   `k_none` or `weapon::WeaponType::k_flag_throw`.
+/// \todo ISSUE 26-09-16-10 Protector turret chaingun damage and arm_only small-category check
 [[nodiscard]] constexpr bool fitsArmSlot(weapon::WeaponType t) {
     if (t == weapon::WeaponType::k_flag_throw) return false;
     if (weapon::isArmItemWeapon(t) || weapon::isArmOnly(t)) return true;
