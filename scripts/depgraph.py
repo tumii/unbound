@@ -355,7 +355,6 @@ def computeRanks(nodes: list[str], edges: set[tuple[str, str]]) -> dict[str, int
     return rank
 
 
-# ISSUE 26-09-03-10 Harden structural-deps check and dependency graph rendering
 def writeFallbackSvg(edges: set[tuple[str, str]], path: Path) -> None:
     r"""\brief Writes `edges` as a self-contained SVG, used when `dot` isn't on PATH.
     \detail A plain rank-layered box-and-arrow layout (computeRanks), not graphviz's algorithm,

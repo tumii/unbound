@@ -47,8 +47,9 @@ namespace unbound {
 
 /// \brief Whether an agent on `agent_team` may grab or return `flag` by touch: a flag that is not
 ///   its own (`!flagIsOwn`) while `k_home` or `k_dropped`; its own flag while `k_dropped`. False
-///   for `k_carried` and `k_flying` whatever the team. The GRAB-or-RETURN target rule of
-///   `resolveFlagTouches`. Pure.
+///   for `k_carried` and `k_flying` whatever the team. It covers the GRAB-or-RETURN targets of
+///   `resolveFlagTouches` that rest (`k_home`, `k_dropped`); a `k_flying` flag is grabbed or
+///   returned there by its own catch rule (physics/flag_step.hpp). Pure.
 [[nodiscard]] constexpr bool flagHandleable(FlagState const& flag, std::uint8_t agent_team) {
     bool const free =
         flag.live.phase == FlagPhase::k_home || flag.live.phase == FlagPhase::k_dropped;
