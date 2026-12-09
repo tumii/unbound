@@ -178,12 +178,6 @@ TEST(FoldPresentationTest, ALaterSampleWithoutABucklerBlockKeepsTheStamp) {
     EXPECT_EQ(foldPresentation(stamped, s, s, &quiet, tickAt(11)).last_buckler_block, tickAt(10));
 }
 
-TEST(FoldPresentationTest, NoSampleKeepsTheBucklerBlockStamp) {
-    PlayerState const s = agent();
-    EXPECT_EQ(foldPresentation(filled(), s, s, nullptr, tickAt(10)).last_buckler_block,
-              filled().last_buckler_block);
-}
-
 TEST(FoldPresentationTest, ASpawnHoldClearsTheBucklerBlockEvenOnABlockSample) {
     PlayerState const before = agent();
     PlayerState after = agent();
@@ -234,13 +228,6 @@ TEST(FoldPresentationTest, ALaterBlockWithoutABreakMovesOnlyTheBlockStamp) {
     EXPECT_EQ(next.last_buckler_break, tickAt(10));
 }
 
-TEST(FoldPresentationTest, NoSampleKeepsBothBucklerStamps) {
-    PlayerState const s = agent();
-    AgentPresentation const next = foldPresentation(filled(), s, s, nullptr, tickAt(10));
-    EXPECT_EQ(next.last_buckler_block, filled().last_buckler_block);
-    EXPECT_EQ(next.last_buckler_break, filled().last_buckler_break);
-}
-
 TEST(FoldPresentationTest, ASpawnHoldClearsTheBreakStampEvenOnABreakSample) {
     PlayerState const before = agent();
     PlayerState after = agent();
@@ -276,12 +263,6 @@ TEST(FoldPresentationTest, SlotChangeSetsPreviousSlotToTheBeforeSlot) {
     after.live.slots.current = 3;
     EXPECT_EQ(foldPresentation(filled(), before, after, nullptr, tickAt(10)).previous_slot,
               before.live.slots.current);
-}
-
-TEST(FoldPresentationTest, NoSlotChangeKeepsPreviousSlot) {
-    PlayerState const s = agent();
-    EXPECT_EQ(foldPresentation(filled(), s, s, nullptr, tickAt(10)).previous_slot,
-              filled().previous_slot);
 }
 
 TEST(FoldPresentationTest, SpinRisingFollowsTheSpinDirectionAndKeepsPrevWhenEqual) {

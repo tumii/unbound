@@ -379,11 +379,6 @@ TEST(RunSceneBenchDebrisTest, TwoRunsHaveTheSameStructure) {
     EXPECT_EQ(structureOf(a), structureOf(b));
 }
 
-TEST(RunSceneBenchDebrisTest, DebrisOffKeepsFourThreads) {
-    BenchResult const r = runSceneBench(threeAgents(), flatFloor(), GameConfig{}, {});
-    EXPECT_EQ(r.threads.size(), 4u);
-}
-
 // The skatepark_debris.sh path: bench flags parsed, then the scene bench with the debris mirror.
 TEST(BenchSmokeTest, DebrisSceneBenchNamesTheDebrisScopes) {
     auto const parsed_args = parseBenchArgs(

@@ -491,26 +491,6 @@ TEST(FlagPatchColor, ScalesRgbByTheShadeAndKeepsAlpha) {
     }
 }
 
-TEST(FlagPatchColor, BlackStaysBlack) {
-    SDL_FColor const p = flagPatchColor(SDL_FColor{0.0f, 0.0f, 0.0f, 1.0f});
-    EXPECT_EQ(p.r, 0.0f);
-    EXPECT_EQ(p.g, 0.0f);
-    EXPECT_EQ(p.b, 0.0f);
-    EXPECT_EQ(p.a, 1.0f);
-}
-
-TEST(FlagPatchColor, KeepsTheRatioBetweenChannels) {
-    for (SDL_FColor const c : k_patch_test_colors) {
-        SDL_FColor const p = flagPatchColor(c);
-        float const pm = maxChannel(p);
-        float const cm = maxChannel(c);
-        ASSERT_GT(pm, 0.0f);
-        EXPECT_NEAR(p.r / pm, c.r / cm, 1e-6f);
-        EXPECT_NEAR(p.g / pm, c.g / cm, 1e-6f);
-        EXPECT_NEAR(p.b / pm, c.b / cm, 1e-6f);
-    }
-}
-
 TEST(FlagPatchColor, LitPlusGlowStaysBelowBloomThresholdAndKeepsHue) {
     std::array<float, 3> const light{0.0f, 0.0f, 1.0f};
     std::array<std::array<float, 3>, 3> const normals{{

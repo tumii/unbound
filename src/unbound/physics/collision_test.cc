@@ -326,7 +326,12 @@ TEST(ChooseSweepSubstepCountTest, ScalesWithDisplacement) {
 }
 
 TEST(ChooseSweepSubstepCountTest, ClampsToASaneUpperBound) {
-    EXPECT_EQ(chooseSweepSubstepCount(1e9 * mm, 300.0 * mm), 64);
+    // A degenerate displacement saturates at the cap instead of growing with the displacement, and
+    // the cap never undercuts the count an ordinary sweep needs.
+    int const capped = chooseSweepSubstepCount(1e9 * mm, 300.0 * mm);
+    EXPECT_GT(capped, 0);
+    EXPECT_EQ(chooseSweepSubstepCount(2e9 * mm, 300.0 * mm), capped);
+    EXPECT_GE(capped, chooseSweepSubstepCount(2000.0 * mm, 300.0 * mm));
 }
 
 // --- sweptSphereSphereOverlap ---

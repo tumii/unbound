@@ -215,47 +215,6 @@ TEST(MineDisplayColorTest, WhileArmingIsAlwaysBrownRegardlessOfElapsedTime) {
         sameColor(mineDisplayColor(d, 50 * k_mine_arm_flash_ns), mineCoreColor(d.spawn.payload)));
 }
 
-TEST(MineDisplayColorTest, FlashesRedWithinTheArmFlashWindowAfterArmingEvenWithNoAlert) {
-    DeployableState d = makeMineForColor();
-    d.live.mine_armed = true;
-    d.live.mine_armed_at = tickFromNanos(1'000'000'000);
-    d.live.mine_alert = false;
-    std::int64_t const armed_at_ns = toNanos(d.live.mine_armed_at);
-    EXPECT_TRUE(
-        sameColor(mineDisplayColor(d, armed_at_ns + k_mine_arm_flash_ns / 2), k_mine_alert_color));
-}
-
-TEST(MineDisplayColorTest, ReturnsToBrownOncePastTheArmFlashWindowWithNoAlert) {
-    DeployableState d = makeMineForColor();
-    d.live.mine_armed = true;
-    d.live.mine_armed_at = tickFromNanos(1'000'000'000);
-    d.live.mine_alert = false;
-    std::int64_t const armed_at_ns = toNanos(d.live.mine_armed_at);
-    EXPECT_TRUE(sameColor(mineDisplayColor(d, armed_at_ns + k_mine_arm_flash_ns + 100'000'000),
-                          mineCoreColor(d.spawn.payload)));
-}
-
-// Four points into the alert blink cycle -- start of a period (red), its midpoint (brown), the
-// next period's own start (red again, confirming the blink actually repeats) and its own midpoint
-// (brown) -- all comfortably past the arm flash window so only the alert blink is under test.
-TEST(MineDisplayColorTest, AlertBlinksRedForTheFirstHalfOfEveryPeriodPastTheArmFlash) {
-    DeployableState d = makeMineForColor();
-    d.live.mine_armed = true;
-    d.live.mine_armed_at = tickFromNanos(0);
-    d.live.mine_alert = true;
-
-    std::int64_t const period = k_mine_alert_blink_period_ns;
-    std::int64_t base = k_mine_arm_flash_ns;
-    if (base % period != 0) base += period - (base % period);
-    base += period;  // comfortably clear of the flash window regardless of how it compares
-
-    EXPECT_TRUE(sameColor(mineDisplayColor(d, base), k_mine_alert_color));
-    EXPECT_TRUE(sameColor(mineDisplayColor(d, base + period / 2), mineCoreColor(d.spawn.payload)));
-    EXPECT_TRUE(sameColor(mineDisplayColor(d, base + period), k_mine_alert_color));
-    EXPECT_TRUE(
-        sameColor(mineDisplayColor(d, base + period + period / 2), mineCoreColor(d.spawn.payload)));
-}
-
 // --- mineBodyColor: the alert flash/blink of mineDisplayColor, else the owner's team colour
 // reddening with damage.
 
@@ -288,31 +247,6 @@ TEST(MineBodyColorTest, ANonPositiveHitpointMaxReadsAsFractionZero) {
     }
 }
 
-TEST(MineBodyColorTest, TheArmFlashIsTheAlertColourWhateverTheTeam) {
-    DeployableState d = mineWithHitpoints(100, 100);
-    d.live.mine_armed = true;
-    d.live.mine_armed_at = tickFromNanos(1'000'000'000);
-    std::int64_t const flash_ns = toNanos(d.live.mine_armed_at) + (k_mine_arm_flash_ns / 2);
-    EXPECT_TRUE(sameColor(mineBodyColor(d, flash_ns, k_test_team), k_mine_alert_color));
-    std::int64_t const after_ns = toNanos(d.live.mine_armed_at) + k_mine_arm_flash_ns + 100'000'000;
-    EXPECT_TRUE(
-        sameColor(mineBodyColor(d, after_ns, k_test_team), deployableColor(k_test_team, 1.0)));
-}
-
-TEST(MineBodyColorTest, TheAlertBlinkFollowsMineDisplayColor) {
-    DeployableState d = mineWithHitpoints(100, 100);
-    d.live.mine_armed = true;
-    d.live.mine_armed_at = tickFromNanos(0);
-    d.live.mine_alert = true;
-    std::int64_t const period = k_mine_alert_blink_period_ns;
-    std::int64_t const start = k_mine_arm_flash_ns + (2 * period);
-    for (std::int64_t t = start; t < start + (2 * period); t += period / 4) {
-        bool const alert = sameColor(mineDisplayColor(d, t), k_mine_alert_color);
-        SDL_FColor const expected = alert ? k_mine_alert_color : deployableColor(k_test_team, 1.0);
-        EXPECT_TRUE(sameColor(mineBodyColor(d, t, k_test_team), expected)) << t;
-    }
-}
-
 // --- Beam trails (isBeamTrailProjectile/trailHeadAlphaForProjectile/beamTrailAlpha):
 // the railgun's near-hitscan slug drawn as one fading beam segment instead of the general per-kind
 // streak of intermediate samples. ---
@@ -337,13 +271,6 @@ TEST(TrailWindowNsForProjectileTest, RailSlugWindowIsTheBeamHoldPlusFadeConstant
 // A shockwave part is drawn as a growing sphere: no streak at all.
 TEST(TrailWindowNsForProjectileTest, ShockwavePartHasNoTrail) {
     EXPECT_EQ(trailWindowNsForProjectile(weapon::ProjectileType::k_shockwave), 0);
-}
-
-// The shuriken flies flat and fast like the disc, so shares its trail window -- a relation off the
-// disc's own window, never a re-pinned duration.
-TEST(TrailWindowNsForProjectileTest, ShurikenWindowMatchesTheDiscsOwnWindow) {
-    EXPECT_EQ(trailWindowNsForProjectile(weapon::ProjectileType::k_disc),
-              trailWindowNsForProjectile(weapon::ProjectileType::k_disc));
 }
 
 TEST(TrailHeadAlphaForProjectileTest, FullBrightForTheBeamTrailMutedStreakForEveryOtherKind) {
@@ -739,16 +666,22 @@ TEST(MineAlertOnTest, AlertBlinksOnForTheFirstHalfOfEachPeriodPastTheFlash) {
     EXPECT_TRUE(mineAlertOn(d, base + period));
 }
 
+// From arming through the arm flash and the alert blink, with and without an agent inside: the
+// alert colour while mineAlertOn, else the payload colour (display) or the team colour (body).
 TEST(MineAlertOnTest, MineDisplayAndBodyColoursAgreeWithIt) {
-    DeployableState d = mineWithHitpoints(100, 100);
-    d.live.mine_armed = true;
-    d.live.mine_armed_at = tickFromNanos(0);
-    d.live.mine_alert = true;
-    for (std::int64_t t = 0; t < 4 * k_mine_alert_blink_period_ns + k_mine_arm_flash_ns;
-         t += k_mine_alert_blink_period_ns / 8) {
-        bool const on = mineAlertOn(d, t);
-        EXPECT_EQ(sameColor(mineDisplayColor(d, t), k_mine_alert_color), on) << t;
-        EXPECT_EQ(sameColor(mineBodyColor(d, t, k_test_team), k_mine_alert_color), on) << t;
+    for (bool const alert : {false, true}) {
+        DeployableState d = mineWithHitpoints(100, 100);
+        d.live.mine_armed = true;
+        d.live.mine_armed_at = tickFromNanos(0);
+        d.live.mine_alert = alert;
+        for (std::int64_t t = 0; t < 4 * k_mine_alert_blink_period_ns + k_mine_arm_flash_ns;
+             t += k_mine_alert_blink_period_ns / 8) {
+            bool const on = mineAlertOn(d, t);
+            SDL_FColor const display = on ? k_mine_alert_color : mineCoreColor(d.spawn.payload);
+            SDL_FColor const body = on ? k_mine_alert_color : deployableColor(k_test_team, 1.0);
+            EXPECT_TRUE(sameColor(mineDisplayColor(d, t), display)) << alert << " " << t;
+            EXPECT_TRUE(sameColor(mineBodyColor(d, t, k_test_team), body)) << alert << " " << t;
+        }
     }
 }
 

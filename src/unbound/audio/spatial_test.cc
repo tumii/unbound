@@ -205,7 +205,10 @@ TEST(ReverseLeadTest, InBandRateLeadsByTheDuration) {
 }
 
 TEST(ReverseLeadTest, BelowTheBandLeadsLess) {
-    EXPECT_EQ(reverseLeadNs(400'000'000, -0.05), 80'000'000);
+    double const slow = k_playback_rate_min / 5.0;
+    auto const lead = reverseLeadNs(400'000'000, -slow);
+    EXPECT_EQ(lead, std::llround(400'000'000.0 * slow / k_playback_rate_min));
+    EXPECT_LT(lead, 400'000'000);
 }
 
 TEST(ReverseLeadTest, ZeroDurationLeadsZero) { EXPECT_EQ(reverseLeadNs(0, -1.0), 0); }

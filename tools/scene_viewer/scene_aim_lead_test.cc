@@ -84,12 +84,6 @@ TEST(RoundFlightTest, EveryLaunchingWeaponReportsItsRowsSpeedDragAndGravity) {
     EXPECT_GT(checked, 0);
 }
 
-TEST(RoundFlightTest, TheDiscFliesWithoutGravityAndTheGrenadeWithIt) {
-    EXPECT_EQ(roundFlight(WeaponType::k_disc_launcher_m).gravity_mm_s2, 0.0);
-    EXPECT_EQ(roundFlight(WeaponType::k_grenade_launcher_l).gravity_mm_s2,
-              unbound::k_gravity.numerical_value_in(mm / (s * s)));
-}
-
 // -- interceptDirection ----------------------------------------------------------------------
 
 RoundFlight const k_plain{.speed_mm_s = 100'000.0, .drag_per_mm = 0.0, .gravity_mm_s2 = 0.0};

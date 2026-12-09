@@ -330,7 +330,7 @@ TEST(FlagMeshQualityTest, TheDefaultIsHigh) {
 
 // --- Smoke: the round parts as the renderer's mesh upload builds them, at k_high ---
 
-TEST(RoundPartsSmokeTest, EverySuitsArmsAndOrbAndEveryFlagBuildNonEmptyAndClosed) {
+TEST(RoundPartsSmokeTest, EverySuitsArmsAndOrbBuildNonEmptyAndClosed) {
     for (suit::SuitType const suit : k_suits) {
         SCOPED_TRACE(suit::name(suit));
         ArmMeshSet const arms = armMeshSet(suit, MeshQuality::k_high);
@@ -349,12 +349,6 @@ TEST(RoundPartsSmokeTest, EverySuitsArmsAndOrbAndEveryFlagBuildNonEmptyAndClosed
         EntityMeshData const orb = buildThrusterOrb(r, MeshQuality::k_high);
         expectValidIndices(orb);
         EXPECT_TRUE(closedByPosition(orb));
-    }
-    for (Faction const f : k_factions) {
-        SCOPED_TRACE(static_cast<int>(f));
-        EntityMeshData const flag = buildFlagMesh(f, MeshQuality::k_high);
-        expectValidIndices(flag);
-        EXPECT_TRUE(closedByPosition(flag));
     }
 }
 

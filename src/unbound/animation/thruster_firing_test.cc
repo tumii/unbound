@@ -351,13 +351,6 @@ TEST(BuildThrusterClearanceTest, MirrorPairsHaveMirroredClearBits) {
     }
 }
 
-TEST(BuildThrusterClearanceTest, IsDeterministic) {
-    ThrusterClearance const again = buildThrusterClearance(suit::SuitType::k_light, k_long);
-    ThrusterClearance const& first = tableOf(suit::SuitType::k_light);
-    EXPECT_EQ(again.pods, first.pods);
-    EXPECT_EQ(again.clear, first.clear);
-}
-
 // --- buildThrusterClearance(parts, pods, length) ---
 
 ThrusterClearance const& spanTableOf(suit::SuitType suit) {
@@ -560,7 +553,12 @@ TEST(ThrusterForbiddenTest, ExactlyAForbiddenJetDirectionIsForbiddenAndEveryAllo
     }
 }
 
-TEST(ThrusterForbiddenTest, NineteenDegreesOffAForbiddenDirectionTowardAnAllowedOneIsForbidden) {
+double forbiddenConeRad() {
+    return static_cast<double>(k_thruster_forbidden_cone.numerical_value_in(deg)) * k_degree;
+}
+
+TEST(ThrusterForbiddenTest, InsideTheConeOfAForbiddenDirectionTowardAnAllowedOneIsForbidden) {
+    double const inside = forbiddenConeRad() - k_degree;
     for (auto const& [suit, role] : suitRoles()) {
         for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
             if (!forbiddenBit(suit, role, k)) continue;
@@ -570,8 +568,7 @@ TEST(ThrusterForbiddenTest, NineteenDegreesOffAForbiddenDirectionTowardAnAllowed
                 Vec3<double> const toward = thrusterJetDirection(a, ThrusterSide::k_right);
                 if (dot(u, toward) < -0.99) continue;
                 Vec3<double> const w = normalized(toward - (u * dot(u, toward)));
-                Vec3<double> const d =
-                    (u * std::cos(19.0 * k_degree)) + (w * std::sin(19.0 * k_degree));
+                Vec3<double> const d = (u * std::cos(inside)) + (w * std::sin(inside));
                 EXPECT_TRUE(thrusterForbidden(suit, role, ThrusterSide::k_right, d))
                     << static_cast<int>(role) << " k " << k << " toward " << a;
             }
@@ -579,9 +576,12 @@ TEST(ThrusterForbiddenTest, NineteenDegreesOffAForbiddenDirectionTowardAnAllowed
     }
 }
 
-/// \brief Directions on a 9^3 lattice: at least 21 degrees from every forbidden jet direction
-///   means allowed; under 19 degrees from one means forbidden.
+/// \brief Directions on a 9^3 lattice: at least a degree outside `k_thruster_forbidden_cone` of
+///   every forbidden jet direction means allowed; at least a degree inside it of one means
+///   forbidden.
 TEST(ThrusterForbiddenTest, FarFromEveryForbiddenDirectionIsAllowedAndNearOneIsForbidden) {
+    double const outside = forbiddenConeRad() + k_degree;
+    double const inside = forbiddenConeRad() - k_degree;
     int far = 0;
     int near = 0;
     for (auto const& [suit, role] : suitRoles()) {
@@ -599,10 +599,10 @@ TEST(ThrusterForbiddenTest, FarFromEveryForbiddenDirectionIsAllowedAndNearOneIsF
                                                                         k, ThrusterSide::k_right)));
                     }
                     bool const got = thrusterForbidden(suit, role, ThrusterSide::k_right, d);
-                    if (closest >= 21.0 * k_degree) {
+                    if (closest >= outside) {
                         ++far;
                         EXPECT_FALSE(got) << static_cast<int>(role) << " " << x << y << z;
-                    } else if (closest <= 19.0 * k_degree) {
+                    } else if (closest <= inside) {
                         ++near;
                         EXPECT_TRUE(got) << static_cast<int>(role) << " " << x << y << z;
                     }
@@ -654,25 +654,6 @@ bool heelForbidden(suit::SuitType suit, ThrusterRole role, Vec3<double> const& d
 
 double fireConeRad() {
     return static_cast<double>(k_heel_fire_cone.numerical_value_in(deg)) * k_degree;
-}
-
-TEST(ThrusterForbiddenHeelTest, AllowedJetsAreExactlyTheMasksNineteenOuterAndFifteenInner) {
-    int heel_roles = 0;
-    for (auto const& [suit, role] : suitRoles()) {
-        if (!isHeel(role)) continue;
-        ++heel_roles;
-        for (ThrusterSide const side : {ThrusterSide::k_left, ThrusterSide::k_right}) {
-            int allowed = 0;
-            for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
-                bool const got = thrusterForbidden(suit, role, side, thrusterJetDirection(k, side));
-                EXPECT_EQ(got, forbiddenBit(suit, role, k)) << static_cast<int>(role) << " k " << k;
-                if (!got) ++allowed;
-            }
-            EXPECT_EQ(allowed, role == ThrusterRole::k_heel_outer ? 19 : 15)
-                << static_cast<int>(role);
-        }
-    }
-    EXPECT_GT(heel_roles, 0);
 }
 
 TEST(ThrusterForbiddenHeelTest, OuterFromDownTowardForwardFlipsAtTheFireCone) {

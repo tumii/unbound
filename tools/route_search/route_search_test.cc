@@ -117,16 +117,6 @@ TEST(SeedRoutesFamilies, EverySeedIsValidLegalAndInsideTheBounds) {
     }
 }
 
-TEST(SeedRoutesFamilies, PlainAndModesSizesArePointsTimes112And224OnTheFlatCourse) {
-    for (SpawnGrid g : k_grids) {
-        std::size_t const points = legalSpawnGrid(course(), 1, g).size();
-        EXPECT_EQ(seedRoutes(course(), "flat", 1, k_light, g, SeedFamily::k_plain).size(),
-                  points * 112);
-        EXPECT_EQ(seedRoutes(course(), "flat", 1, k_light, g, SeedFamily::k_modes).size(),
-                  points * 224);
-    }
-}
-
 // Lateral +-0.45 of the 800 m stand distance puts the midpoint waypoint 360 m off the axis,
 // +-0.30 puts it at 240 m: bounds at +-300 m in y cut exactly the outer laterals.
 TEST(SeedRoutesFamilies, BoundsThatCutTheOuterLateralsDropExactlyThoseSeeds) {

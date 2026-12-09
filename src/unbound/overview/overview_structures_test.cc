@@ -32,13 +32,6 @@ TEST(BuildOverviewStructuresTest, EmptyMapYieldsEmptyVector) {
     EXPECT_TRUE(buildOverviewStructures(map).empty());
 }
 
-TEST(BuildOverviewStructuresTest, BoxAboveGroundIsListed) {
-    GameMap map = flatFloor();
-    map.structures.push_back(boxAt(0.0, 0.0, 1000.0, 500.0));  // top = 1500, ground = 0
-    OverviewStructures const structures = buildOverviewStructures(map);
-    ASSERT_EQ(structures.size(), 1u);
-}
-
 TEST(BuildOverviewStructuresTest, BuriedBoxIsAbsent) {
     GameMap map = flatFloor();
     map.structures.push_back(boxAt(0.0, 0.0, -1000.0, 0.0));  // top = -1000, below ground (0)

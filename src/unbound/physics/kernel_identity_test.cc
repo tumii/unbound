@@ -576,9 +576,11 @@ TEST(KernelIdentityTest, ScenarioHashMatchesCommittedHash) {
     EXPECT_TRUE(first.box_damaged) << "box never damaged";
     EXPECT_EQ(first.hash, k_kernel_identity_hash)
         << "computed kernel identity hash: 0x" << std::hex << first.hash;
+    if (first.hash != k_kernel_identity_hash) {
+        // A second run tells nondeterminism apart from a deliberate kernel change.
+        EXPECT_EQ(run().hash, first.hash) << "the scenario is not reproducible: two runs differ";
+    }
 }
-
-TEST(KernelIdentityTest, ScenarioHashIsReproducible) { EXPECT_EQ(run().hash, run().hash); }
 
 constexpr std::uint64_t k_ski_lock_identity_hash = 0xfb37eaff72c91d7aULL;
 
@@ -818,10 +820,11 @@ TEST(KernelIdentityTest, SkiLockScenarioHashMatchesCommittedHash) {
     EXPECT_EQ(first.alive, k_ski_suits.size());
     EXPECT_EQ(first.hash, k_ski_lock_identity_hash)
         << "computed ski lock identity hash: 0x" << std::hex << first.hash;
-}
-
-TEST(KernelIdentityTest, SkiLockScenarioHashIsReproducible) {
-    EXPECT_EQ(runSkiLock().hash, runSkiLock().hash);
+    if (first.hash != k_ski_lock_identity_hash) {
+        // A second run tells nondeterminism apart from a deliberate kernel change.
+        EXPECT_EQ(runSkiLock().hash, first.hash)
+            << "the ski lock scenario is not reproducible: two runs differ";
+    }
 }
 
 }  // namespace

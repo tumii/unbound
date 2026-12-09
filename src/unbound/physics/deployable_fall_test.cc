@@ -131,22 +131,6 @@ TEST(DeployableMassTest, IsHitpointsMaxOverTheHitpointsPerKgForEveryKind) {
     }
 }
 
-TEST(DeployableMassTest, RatiosBetweenKindsFollowTheirHitpointsMax) {
-    DeployableState const mine = fallingAt(DeployableKind::k_mine, 0, 0, 0, 0, 0, 0);
-    DeployableState const protector =
-        fallingAt(DeployableKind::k_protector_turret, 0, 0, 0, 0, 0, 0);
-    DeployableState const marker = fallingAt(DeployableKind::k_marker_turret, 0, 0, 0, 0, 0, 0);
-    double const hp_ratio = static_cast<double>(protector.spawn.hitpoints_max) /
-                            static_cast<double>(marker.spawn.hitpoints_max);
-    EXPECT_NEAR(
-        (deployableMass(protector) / deployableMass(marker)).numerical_value_in(mp_units::one),
-        hp_ratio, 1e-9);
-    EXPECT_NEAR((deployableMass(marker) / deployableMass(mine)).numerical_value_in(mp_units::one),
-                static_cast<double>(marker.spawn.hitpoints_max) /
-                    static_cast<double>(mine.spawn.hitpoints_max),
-                1e-9);
-}
-
 // --- stepDeployableFall: not falling ---
 
 TEST(StepDeployableFallTest, ANotFallingDeployableIsReturnedUnchanged) {
@@ -295,19 +279,21 @@ TEST(StepDeployableFallTest, TurretsLoseTheSameShareOfTheirHitpointsAtTheSameSpe
     EXPECT_NEAR(shares[0], shares[1], 1.0 / static_cast<double>(marker.spawn.hitpoints_max));
 }
 
-// The mine's boundary lies near 55 m/s; each side is tested with a wide margin.
-TEST(StepDeployableFallTest, AMineSurvivesA50MpsLandingAndDiesAtA60MpsOne) {
+// A landing far past any kind's lethal speed removes exactly the hitpoints left: none below zero.
+TEST(StepDeployableFallTest, ALethalLandingRemovesExactlyTheHitpointsLeft) {
     GameMap const map = flatFloor();
-    std::int64_t const z = bottomAbove(DeployableKind::k_mine, 0, 1);
-    DeployableFallTick const slow =
-        step(fallingAt(DeployableKind::k_mine, 0, 0, z, 0, 0, -50'000), map);
-    EXPECT_FALSE(slow.next.live.falling);
-    EXPECT_GT(slow.next.live.hitpoints, 0);
-
-    DeployableFallTick const fast =
-        step(fallingAt(DeployableKind::k_mine, 0, 0, z, 0, 0, -60'000), map);
-    EXPECT_FALSE(fast.next.live.falling);
-    EXPECT_EQ(fast.next.live.hitpoints, 0);
+    for (DeployableKind const kind : k_placed_kinds) {
+        DeployableState const d =
+            fallingAt(kind, 0, 0, bottomAbove(kind, 0, 1), 0, 0, std::int64_t{-150'000});
+        Speed const w = -oneTickVelocity(d.live.fall_velocity).z;
+        ASSERT_GE(contactArmorHitpoints(contactHitpoints(deployableMass(d), 0.0, w)),
+                  d.live.hitpoints)
+            << "test setup: the demand must exceed the pool " << static_cast<int>(kind);
+        DeployableFallTick const r = step(d, map);
+        EXPECT_FALSE(r.next.live.falling) << static_cast<int>(kind);
+        EXPECT_EQ(r.contact_hitpoints, d.live.hitpoints) << static_cast<int>(kind);
+        EXPECT_EQ(r.next.live.hitpoints, 0) << static_cast<int>(kind);
+    }
 }
 
 TEST(StepDeployableFallTest, AStartWithItsBottomInsideTheGroundLandsOnTheTopThatTick) {

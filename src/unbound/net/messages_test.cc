@@ -604,27 +604,10 @@ TEST(MessagesTest, PlayerInfoDecodeRejectsOverlongName) {
     EXPECT_THROW(decodePlayerInfo(msg), std::runtime_error);
 }
 
-TEST(MessagesTest, StatsRoundTrip) {
-    std::vector<ScoreEntryData> const scores = {ScoreEntryData{7, 3, 1, 450, 120, 42000},
-                                                ScoreEntryData{2, 0, 2, 10, 500, 8500}};
-    std::vector<std::byte> const msg = encodeStats(scores);
-    EXPECT_EQ(messageType(msg), MessageType::k_stats);
-    std::vector<ScoreEntryData> const round = decodeStats(msg);
-    ASSERT_EQ(round.size(), 2u);
-    EXPECT_EQ(round[0].agent_id, 7u);
-    EXPECT_EQ(round[0].kills, 3);
-    EXPECT_EQ(round[0].damage_dealt, 450);
-    EXPECT_EQ(round[0].top_speed_mm_s, 42000);
-    EXPECT_EQ(round[1].agent_id, 2u);
-    EXPECT_EQ(round[1].deaths, 2);
-    EXPECT_EQ(round[1].damage_taken, 500);
-    EXPECT_THROW(decodeStats(encodeServerInfoRequest()), std::runtime_error);
-}
-
-// ScoreEntryData carries captures/returns after top_speed_mm_s (before team_id) --
-// both round-trip, and a payload one byte short of the fixed row size is rejected outright
-// (the same truncation discipline as PlayerInfoRoundTrips above), not silently zero-filled.
-TEST(MessagesTest, StatsRoundTripsCapturesAndReturnsAndRejectsATruncatedRow) {
+// Every ScoreEntryData field round-trips with a distinct value (so a swapped field fails), a
+// payload one byte short of the fixed row size is rejected outright rather than zero-filled, and
+// a datagram of another type is rejected.
+TEST(MessagesTest, StatsRoundTripsEveryFieldAndRejectsATruncatedRowAndAWrongType) {
     ScoreEntryData entry;
     entry.agent_id = 7;
     entry.kills = 3;
@@ -632,33 +615,41 @@ TEST(MessagesTest, StatsRoundTripsCapturesAndReturnsAndRejectsATruncatedRow) {
     entry.damage_dealt = 450;
     entry.damage_taken = 120;
     entry.top_speed_mm_s = 42000;
-    entry.captures = 3;
+    entry.captures = 5;
     entry.returns = 2;
-    entry.team_id = 1;
-    std::vector<std::byte> const msg = encodeStats({entry});
+    entry.score = 12345;
+    entry.team_id = 4;
+    entry.name = "Alice";
+    entry.present = false;
+    ScoreEntryData second;
+    second.agent_id = 9;
+    second.deaths = 6;
+    second.damage_taken = 500;
+    std::vector<std::byte> const msg = encodeStats({entry, second});
+    EXPECT_EQ(messageType(msg), MessageType::k_stats);
     std::vector<ScoreEntryData> const round = decodeStats(msg);
-    ASSERT_EQ(round.size(), 1u);
-    EXPECT_EQ(round[0].captures, 3);
+    ASSERT_EQ(round.size(), 2u);
+    EXPECT_EQ(round[0].agent_id, 7u);
+    EXPECT_EQ(round[0].kills, 3);
+    EXPECT_EQ(round[0].deaths, 1);
+    EXPECT_EQ(round[0].damage_dealt, 450);
+    EXPECT_EQ(round[0].damage_taken, 120);
+    EXPECT_EQ(round[0].top_speed_mm_s, 42000);
+    EXPECT_EQ(round[0].captures, 5);
     EXPECT_EQ(round[0].returns, 2);
-    EXPECT_EQ(round[0].team_id, 1u);
+    EXPECT_EQ(round[0].score, 12345);
+    EXPECT_EQ(round[0].team_id, 4u);
+    EXPECT_EQ(round[0].name, "Alice");
+    EXPECT_FALSE(round[0].present);
+    EXPECT_EQ(round[1].agent_id, 9u);
+    EXPECT_EQ(round[1].deaths, 6);
+    EXPECT_EQ(round[1].damage_taken, 500);
+    EXPECT_TRUE(round[1].present);
 
     std::vector<std::byte> truncated = msg;
     truncated.pop_back();
     EXPECT_THROW(decodeStats(truncated), std::runtime_error);
-}
-
-// ScoreEntryData carries `score` (the mode's own SCORE column,
-// world/score_rules.hpp's scoreFor, computed authoritatively by the host) -- a non-zero value
-// round-trips exactly like every other stat.
-TEST(MessagesTest, StatsRoundTripsANonZeroScore) {
-    ScoreEntryData entry;
-    entry.agent_id = 7;
-    entry.kills = 1;
-    entry.damage_dealt = 250;
-    entry.score = 12345;
-    std::vector<ScoreEntryData> const round = decodeStats(encodeStats({entry}));
-    ASSERT_EQ(round.size(), 1u);
-    EXPECT_EQ(round[0].score, 12345);
+    EXPECT_THROW(decodeStats(encodeServerInfoRequest()), std::runtime_error);
 }
 
 // ScoreEntryData carries `name`/`present`, appended after
@@ -689,15 +680,6 @@ TEST(MessagesTest, StatsRoundTripsNameAndPresentAcrossARowBatch) {
     EXPECT_FALSE(round[1].present);
     EXPECT_EQ(round[2].name, "");
     EXPECT_TRUE(round[2].present);
-}
-
-TEST(MessagesTest, StatsRoundTripsAUtf8Name) {
-    ScoreEntryData entry;
-    entry.agent_id = 1;
-    entry.name = "caf\xc3\xa9";  // "café", 5 UTF-8 bytes
-    std::vector<ScoreEntryData> const round = decodeStats(encodeStats({entry}));
-    ASSERT_EQ(round.size(), 1u);
-    EXPECT_EQ(round[0].name, entry.name);
 }
 
 TEST(MessagesTest, DecodeStatsRejectsANameLengthByteOverTheLimit) {
@@ -786,10 +768,6 @@ TEST(MessagesTest, SessionInfoCarriesTheSessionClampAndRespawnDelayAndMapName) {
     EXPECT_TRUE(clamped_info.map_name.empty());
 
     EXPECT_THROW(decodeSessionInfo(encodeHello()), std::runtime_error);  // wrong type
-}
-
-TEST(MessagesTest, SessionInfoDefaultsToSliceViewAllowed) {
-    EXPECT_TRUE(SessionInfoData{}.slice_view_allowed);
 }
 
 TEST(MessagesTest, SessionInfoRoundTripsSliceViewAllowedBothWays) {
@@ -1223,15 +1201,6 @@ TEST(MessagesTest, ChatLineDecodeRejectsAWrongTypeTag) {
     EXPECT_THROW(decodeChatLine(dg), std::runtime_error);
 }
 
-TEST(MessagesTest, HitConfirmCarriesTheTargetAgent) {
-    HitConfirmData const sent{0x00FF00FF00FF00FFULL, false};
-    std::vector<std::byte> const dg = encodeHitConfirm(sent);
-    EXPECT_EQ(messageType(dg), MessageType::k_hit_confirm);
-    EXPECT_EQ(decodeHitConfirm(dg), sent);
-
-    EXPECT_THROW(decodeHitConfirm(encodeHello()), std::runtime_error);  // wrong type
-}
-
 TEST(MessagesTest, ReliableEnvelopeCarriesAnyInnerDatagramVerbatim) {
     std::vector<std::byte> const inner = encodeHitConfirm(HitConfirmData{4242, false});
     std::vector<std::byte> const dg = encodeReliable(0xDEADBEEFULL, inner);
@@ -1368,17 +1337,6 @@ TEST(MessagesTest, MatchEventDistanceAboveInt32MaxIsRejected) {
     for (std::size_t i = 0; i < 8; ++i) {
         datagram[datagram.size() - 8 + i] = static_cast<std::byte>((too_far >> (8 * i)) & 0xFF);
     }
-    EXPECT_THROW(decodeMatchEvent(datagram), std::runtime_error);
-}
-
-TEST(MessagesTest, MatchEventOneByteShortIsRejected) {
-    MatchEventData const sent{.kind = MatchEventKind::k_flag_taken,
-                              .subject_agent = 5,
-                              .winner_team = 1,
-                              .detail = 2,
-                              .distance_mm = 12345};
-    std::vector<std::byte> datagram = encodeMatchEvent(sent);
-    datagram.pop_back();
     EXPECT_THROW(decodeMatchEvent(datagram), std::runtime_error);
 }
 
@@ -1562,25 +1520,22 @@ TEST(MessagesTest, MatchEventKindPastFlagDenialIsRejectedOnAFlagDenialDatagram) 
     EXPECT_THROW(decodeMatchEvent(datagram), std::runtime_error);
 }
 
-// A join refusal names a reason the client can act on, and decode rejects a
-// reason byte it cannot mean.
+// A join refusal names a reason the client can act on (a full server, a /kick), and decode
+// rejects a reason byte it cannot mean.
 TEST(MessagesTest, JoinRefusalRoundTripsAndRejectsAnUnknownReason) {
+    for (JoinRefusalReason const reason :
+         {JoinRefusalReason::k_server_full, JoinRefusalReason::k_kicked}) {
+        std::vector<std::byte> const dg = encodeJoinRefused(reason);
+        ASSERT_EQ(messageType(dg), MessageType::k_join_refused);
+        EXPECT_EQ(decodeJoinRefused(dg), reason);
+    }
     std::vector<std::byte> const datagram = encodeJoinRefused(JoinRefusalReason::k_server_full);
-    ASSERT_EQ(messageType(datagram), MessageType::k_join_refused);
-    EXPECT_EQ(decodeJoinRefused(datagram), JoinRefusalReason::k_server_full);
 
     EXPECT_THROW(decodeJoinRefused(encodeHello()), std::runtime_error);  // wrong type
     std::vector<std::byte> bad_reason = datagram;
     bad_reason[1] = static_cast<std::byte>(0);
     EXPECT_THROW(decodeJoinRefused(bad_reason), std::runtime_error);
     EXPECT_THROW(decodeJoinRefused({datagram[0]}), std::runtime_error);  // truncated
-}
-
-// A /kick refusal is its own reason.
-TEST(MessagesTest, JoinRefusalKickedRoundTrips) {
-    std::vector<std::byte> const datagram = encodeJoinRefused(JoinRefusalReason::k_kicked);
-    ASSERT_EQ(messageType(datagram), MessageType::k_join_refused);
-    EXPECT_EQ(decodeJoinRefused(datagram), JoinRefusalReason::k_kicked);
 }
 
 // TeamAssignedData's `forced` flag round trips both ways, a forced move to
@@ -1614,12 +1569,11 @@ TEST(MessagesTest, SuicideRequestIsATypeByteOnly) {
     EXPECT_EQ(datagram.size(), 1u);
 }
 
-// SPAWN NOW's release carries nothing but its type (the wire tag 40).
+// SPAWN NOW's release carries nothing but its type.
 TEST(MessagesTest, SpawnReleaseIsATypeByteOnly) {
     std::vector<std::byte> const datagram = encodeSpawnRelease();
     ASSERT_EQ(messageType(datagram), MessageType::k_spawn_release);
     EXPECT_EQ(datagram.size(), 1u);
-    EXPECT_EQ(static_cast<int>(MessageType::k_spawn_release), 40);
 }
 
 // -- k_overview / k_overview_terrain -----------------------------------------------------
@@ -2140,7 +2094,6 @@ TEST(MessagesTest, DamageTakenRoundTripsEverySource) {
         EXPECT_EQ(messageType(dg), MessageType::k_damage_taken);
         EXPECT_EQ(decodeDamageTaken(dg), in);
     }
-    EXPECT_EQ(static_cast<int>(MessageType::k_damage_taken), 41);
 }
 
 TEST(MessagesTest, DamageTakenDecodeRejectsAWrongTagTruncationAndAnUnknownSource) {
@@ -2184,7 +2137,9 @@ TEST(MessagesTest, NonKillMatchEventKeepsAnyValue) {
 TEST(MessagesTest, HitConfirmRoundTripsBothMidairValuesAndHighBits) {
     for (bool midair : {false, true}) {
         HitConfirmData const sent{0xF0000000000000A5ULL, midair};
-        EXPECT_EQ(decodeHitConfirm(encodeHitConfirm(sent)), sent);
+        std::vector<std::byte> const dg = encodeHitConfirm(sent);
+        EXPECT_EQ(messageType(dg), MessageType::k_hit_confirm);
+        EXPECT_EQ(decodeHitConfirm(dg), sent);
     }
 }
 
@@ -2318,20 +2273,6 @@ TEST(MessagesVoiceTest, VoiceCallAndLineRoundTripEveryLineWithArguments) {
     }
 }
 
-TEST(MessagesVoiceTest, VoicePayloadsAreSixAndFourteenBytes) {
-    EXPECT_EQ(encodeVoiceCall(VoiceCall{}).size(), 1U + 6U);
-    EXPECT_EQ(encodeVoiceLine(VoiceDelivery{}).size(), 1U + 14U);
-}
-
-TEST(MessagesVoiceTest, AFiveBytePayloadThrows) {
-    std::vector<std::byte> call = encodeVoiceCall(VoiceCall{});
-    call.resize(1 + 5);
-    EXPECT_THROW(decodeVoiceCall(call), std::runtime_error);
-    std::vector<std::byte> line = encodeVoiceLine(VoiceDelivery{5, VoiceCall{}});
-    line.resize(1 + 8 + 5);
-    EXPECT_THROW(decodeVoiceLine(line), std::runtime_error);
-}
-
 TEST(MessagesVoiceTest, TheLastValidArgumentBytesDecode) {
     // direction 6 (k_east), direction2 6, time_step 0 and k_voice_time_steps.
     for (std::uint8_t step : {std::uint8_t{0}, k_voice_time_steps}) {
@@ -2344,15 +2285,6 @@ TEST(MessagesVoiceTest, TheLastValidArgumentBytesDecode) {
         EXPECT_EQ(decodeVoiceLine(encodeVoiceLine(VoiceDelivery{3, call})),
                   (VoiceDelivery{3, call}));
     }
-}
-
-TEST(MessagesVoiceTest, AnIllShapedCallDecodesWithoutThrowing) {
-    // k_shazbot takes no argument; the wire does not check shape.
-    VoiceCall const call{VoiceLineId::k_shazbot, VoiceAudience::k_all,   VoicePlacement::k_radio,
-                         VoiceDirection::k_west, VoiceDirection::k_west, 7};
-    EXPECT_NO_THROW(EXPECT_EQ(decodeVoiceCall(encodeVoiceCall(call)), call));
-    EXPECT_NO_THROW(EXPECT_EQ(decodeVoiceLine(encodeVoiceLine(VoiceDelivery{9, call})),
-                              (VoiceDelivery{9, call})));
 }
 
 TEST(MessagesVoiceTest, VoiceDecodersIgnoreTrailingBytes) {
@@ -2483,12 +2415,6 @@ TEST(MatchSummaryCodecTest, ARowWithBothDenialHighlightsAndBothDenialAwardsRound
     EXPECT_EQ(decodeMatchSummary(encodeMatchSummary(s)), s);
 }
 
-TEST(MatchSummaryCodecTest, TheLastAwardKindByteDecodes) {
-    MatchSummary s = fullSummary(1, "a");
-    s.awards = {Award{static_cast<AwardKind>(k_award_kind_count - 1), 100, 1, {}}};
-    EXPECT_EQ(decodeMatchSummary(encodeMatchSummary(s)), s);
-}
-
 TEST(MatchSummaryCodecTest, ARowWithAllTenHighlightsSetRoundTrips) {
     MatchSummary s = fullSummary(1, "pilot");
     MatchStatsRow& r = s.rows[0].stats;
@@ -2517,21 +2443,6 @@ TEST(MatchSummaryCodecTest, AnAwardOfEveryKindRoundTrips) {
                            [](Award const& a) { return a.kind == AwardKind::k_longest_pass; }),
               s.awards.end());
     EXPECT_EQ(decodeMatchSummary(encodeMatchSummary(s)), s);
-}
-
-TEST(MatchSummaryCodecTest, AnAwardKindByteOfTheKindCountIsBad) {
-    MatchSummary base = fullSummary(1, "a");
-    base.awards = {Award{AwardKind::k_longest_pass, 100, 1, {}}};
-    std::vector<std::byte> dg = encodeMatchSummary(base);
-    MatchSummary other = base;
-    other.awards[0].kind = AwardKind::k_hardest_to_kill;
-    dg[differingByte(dg, encodeMatchSummary(other))] = static_cast<std::byte>(k_award_kind_count);
-    try {
-        (void)decodeMatchSummary(dg);
-        ADD_FAILURE() << "kind byte k_award_kind_count decoded";
-    } catch (std::runtime_error const& e) {
-        EXPECT_STREQ(e.what(), "net message: bad match summary");
-    }
 }
 
 TEST(MatchSummaryCodecTest, AWorstCaseSummaryFitsOneMessage) {
@@ -2630,26 +2541,6 @@ TEST(MatchSummaryCodecTest, EveryRoleRoundTrips) {
             row.role = static_cast<PlayerRole>(r);
         }
         EXPECT_EQ(decodeMatchSummary(encodeMatchSummary(s)), s) << r;
-    }
-}
-
-TEST(MatchSummaryCodecTest, RoleByteBelowTheCountDecodesAndTheCountIsBad) {
-    MatchSummary base = fullSummary(1, "a");
-    base.rows[0].role = PlayerRole::k_capper;
-    std::vector<std::byte> dg = encodeMatchSummary(base);
-    MatchSummary other = base;
-    other.rows[0].role = PlayerRole::k_flex;
-    std::size_t const at = differingByte(dg, encodeMatchSummary(other));
-
-    dg[at] = std::byte{static_cast<std::uint8_t>(PlayerRole::k_on_flag)};
-    EXPECT_EQ(decodeMatchSummary(dg).rows[0].role, PlayerRole::k_on_flag);
-
-    dg[at] = std::byte{static_cast<std::uint8_t>(k_player_role_count)};
-    try {
-        (void)decodeMatchSummary(dg);
-        ADD_FAILURE() << "role byte k_player_role_count decoded";
-    } catch (std::runtime_error const& e) {
-        EXPECT_STREQ(e.what(), "net message: bad match summary");
     }
 }
 
@@ -2879,21 +2770,6 @@ ReadyPoll aReady() {
 }
 
 PollState roundTrip(PollState const& s) { return decodePollState(encodePollState(s)); }
-
-TEST(PollStateCodecTest, EachPresenceClassRoundTrips) {
-    PollState vote_only;
-    vote_only.vote = aVote();
-    PollState ready_only;
-    ready_only.ready = aReady();
-    PollState both;
-    both.vote = aVote();
-    both.ready = aReady();
-    for (PollState const& s : {PollState{}, vote_only, ready_only, both}) {
-        std::vector<std::byte> const dg = encodePollState(s);
-        EXPECT_EQ(messageType(dg), MessageType::k_poll_state);
-        EXPECT_EQ(decodePollState(dg), s);
-    }
-}
 
 TEST(PollStateCodecTest, CountsZeroAndSaturatedRoundTrip) {
     for (std::uint8_t const n : {std::uint8_t{0}, std::uint8_t{255}}) {

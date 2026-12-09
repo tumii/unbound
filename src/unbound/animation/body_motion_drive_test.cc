@@ -369,13 +369,6 @@ std::array<double, 5> remaining(BodyMotion const& m) {
                 (k_from.drop - k_to.drop).numerical_value_in(mm)};
 }
 
-TEST(ApproachBodyMotionTest, ZeroAndNegativeElapsedReturnTheCurrentMotion) {
-    for (std::int64_t const elapsed :
-         {std::int64_t{0}, std::int64_t{-1}, std::int64_t{-50'000'000}}) {
-        expectSameMotion(k_from, approachBodyMotion(k_from, k_to, elapsed));
-    }
-}
-
 TEST(ApproachBodyMotionTest, EveryFieldApproachesMonotonicallyAndNeverPassesTheTarget) {
     double previous_max = 1.0;
     for (std::int64_t elapsed = 1'000'000; elapsed <= 2'000'000'000; elapsed *= 2) {
@@ -434,15 +427,6 @@ TEST(BodyMotionHoldTest, ALaterCallApproachesTheNewTarget) {
     EXPECT_LT(second.root_pitch, target.root_pitch);
 }
 
-TEST(BodyMotionHoldTest, TheSamePoseTimeTwiceIsIdempotent) {
-    BodyMotionHold hold;
-    static_cast<void>(resolveBodyMotion(hold, agent(3, 0.0), aimAt(0.0), k_t0));
-    BodyMotion const once = resolveBodyMotion(hold, agent(3, 15'000.0), aimAt(0.0), k_t0 + k_frame);
-    BodyMotion const twice =
-        resolveBodyMotion(hold, agent(3, 15'000.0), aimAt(0.0), k_t0 + k_frame);
-    expectSameMotion(once, twice);
-}
-
 TEST(BodyMotionHoldTest, AnEarlierPoseTimeSnapsToTheTarget) {
     BodyMotionHold hold;
     static_cast<void>(resolveBodyMotion(hold, agent(3, 0.0), aimAt(0.0), k_t0));
@@ -463,18 +447,6 @@ TEST(BodyMotionHoldTest, AGapBeyondTheSnapTimeSnapsAndOneAtItApproaches) {
         approachBodyMotion(first, target, k_body_motion_snap_ns),
         resolveBodyMotion(at_limit, agent(3, 15'000.0), aimAt(0.0), k_t0 + k_body_motion_snap_ns),
         1e-12);
-}
-
-TEST(BodyMotionHoldTest, TwoAgentsAreIndependent) {
-    BodyMotionHold hold;
-    BodyMotion const a0 = resolveBodyMotion(hold, agent(1, 0.0), aimAt(0.0), k_t0);
-    static_cast<void>(resolveBodyMotion(hold, agent(2, -9'000.0), aimAt(-30.0), k_t0));
-    BodyMotion const a1 = resolveBodyMotion(hold, agent(1, 15'000.0), aimAt(0.0), k_t0 + k_frame);
-    BodyMotion const b1 = resolveBodyMotion(hold, agent(2, -9'000.0), aimAt(-30.0), k_t0 + k_frame);
-    expectMotionNear(
-        approachBodyMotion(a0, bodyMotionTarget(agent(1, 15'000.0), aimAt(0.0)), k_frame), a1,
-        1e-12);
-    expectSameMotion(bodyMotionTarget(agent(2, -9'000.0), aimAt(-30.0)), b1);
 }
 
 TEST(BodyMotionHoldTest, AnAgentNotResolvedSinceThePreviousPruneIsDropped) {
@@ -1071,16 +1043,6 @@ TEST(BodyMotionHoldStrideTest, StandingThePhaseStopsAdvancing) {
     }
 }
 
-TEST(BodyMotionHoldStrideTest, TwoAgentsPhasesAreIndependent) {
-    BodyMotionHold hold;
-    static_cast<void>(resolveBodyMotion(hold, walker(1, 1400.0), aimAt(0.0), k_t0));
-    static_cast<void>(resolveBodyMotion(hold, walker(2, 0.0), aimAt(0.0), k_t0));
-    double const a = resolvedPhase(hold, walker(1, 1400.0), k_t0 + k_frame);
-    double const b = resolvedPhase(hold, walker(2, 0.0), k_t0 + k_frame);
-    EXPECT_NEAR(a, phaseAdvance(walker(1, 1400.0), k_frame), 1e-9);
-    EXPECT_EQ(b, 0.0);
-}
-
 // --- bodyMotionTarget's stride_phase ---
 
 TEST(BodyMotionTargetStrideTest, WalkingFeetFollowTheStridePhaseAndNothingElseDoes) {
@@ -1153,12 +1115,21 @@ TEST(BodyMotionHoldFeetTest, InASteadyRunAtALevelLookTheFeetAreTheGaitsOverACycl
     }
 }
 
+// Resolving the same pose time twice changes nothing: neither a second approach toward a changed
+// target nor a second advance of the gait phase.
 TEST(BodyMotionHoldFeetTest, TheSamePoseTimeTwiceLeavesTheFeet) {
     PlayerState const state = walker(3, 8000.0);
     BodyMotionHold hold;
     static_cast<void>(resolveBodyMotion(hold, state, aimAt(0.0), k_t0));
     BodyMotion const once = resolveBodyMotion(hold, state, aimAt(0.0), k_t0 + k_frame);
     EXPECT_EQ(resolveBodyMotion(hold, state, aimAt(0.0), k_t0 + k_frame), once);
+
+    BodyMotionHold changing;
+    static_cast<void>(resolveBodyMotion(changing, agent(3, 0.0), aimAt(0.0), k_t0));
+    BodyMotion const approached =
+        resolveBodyMotion(changing, agent(3, 15'000.0), aimAt(0.0), k_t0 + k_frame);
+    EXPECT_EQ(resolveBodyMotion(changing, agent(3, 15'000.0), aimAt(0.0), k_t0 + k_frame),
+              approached);
 }
 
 // Off its feet the gait stands still, so the stride shrinks by the gait share alone, and that
@@ -1225,15 +1196,17 @@ TEST(BodyMotionHoldFeetTest, ASkiersFeetAreAtRest) {
     }
 }
 
+// Each agent's resolved motion is the one it gets in a hold of its own.
 TEST(BodyMotionHoldFeetTest, TwoAgentsFeetAreIndependent) {
-    BodyMotionHold alone;
+    BodyMotionHold alone_1;
+    BodyMotionHold alone_2;
     BodyMotionHold both;
     for (int t = 0; t < 60; ++t) {
         std::int64_t const now = k_t0 + t * k_frame;
-        BodyMotion const a = resolveBodyMotion(alone, walker(1, 8000.0), aimAt(0.0), now);
-        BodyMotion const b = resolveBodyMotion(both, walker(1, 8000.0), aimAt(0.0), now);
-        static_cast<void>(resolveBodyMotion(both, walker(2, -3000.0, 500.0), aimAt(0.0), now));
-        EXPECT_EQ(a, b);
+        BodyMotion const a = resolveBodyMotion(alone_1, walker(1, 8000.0), aimAt(0.0), now);
+        BodyMotion const b = resolveBodyMotion(alone_2, walker(2, -3000.0, 500.0), aimAt(0.0), now);
+        EXPECT_EQ(resolveBodyMotion(both, walker(1, 8000.0), aimAt(0.0), now), a) << t;
+        EXPECT_EQ(resolveBodyMotion(both, walker(2, -3000.0, 500.0), aimAt(0.0), now), b) << t;
     }
 }
 
@@ -1304,38 +1277,6 @@ TEST(BodyMotionHoldStrideTest, AtASteadyWalkAStanceFootStaysPutInTheWorld) {
 }
 
 // --- applyLookPose ---
-
-TEST(ApplyLookPoseTest, WithoutARootPitchTheLookFieldsAreLookPosesExactly) {
-    for (int pitch_deg = -95; pitch_deg <= 95; ++pitch_deg) {
-        double const theta = pitch_deg * k_deg;
-        BodyMotion const m = applyLookPose(BodyMotion{}, theta);
-        LookPose const pose = lookPose(theta);
-        EXPECT_EQ(m.torso_pitch, pose.torso_pitch) << pitch_deg;
-        EXPECT_EQ(m.head_pitch, pose.head_pitch) << pitch_deg;
-    }
-}
-
-TEST(ApplyLookPoseTest, EveryOtherFieldIsCopiedBitForBit) {
-    BodyMotion const in{
-        .root_pitch = 0.11,
-        .root_roll = -0.07,
-        .torso_pitch = 0.9,
-        .head_pitch = -0.9,
-        .drop = 37.5 * mm,
-        .right_foot = {.right = -40.5 * mm, .forward = 120.25 * mm, .lift = 30.0 * mm},
-        .foot_pitch = 0.05,
-        .foot_roll = -0.02,
-        .board_roll = 0.13,
-        .foot_lift = 12.0 * mm};
-    for (double const pitch_deg : {-89.0, -30.0, 0.0, 45.0, 89.0}) {
-        BodyMotion out = applyLookPose(in, pitch_deg * k_deg);
-        out.torso_pitch = in.torso_pitch;
-        out.head_pitch = in.head_pitch;
-        out.neck_pitch = in.neck_pitch;
-        out.hip_back = in.hip_back;
-        EXPECT_EQ(out, in) << pitch_deg;
-    }
-}
 
 TEST(ApplyLookPoseTest, AForwardRootPitchRaisesTheHeadByAsMuchUntilTheClamp) {
     double const lean = k_air_lean_max;
@@ -1543,20 +1484,22 @@ TEST(ApplyLookPoseNeckHipTest, WithoutARootPitchAllFourLookFieldsAreLookPosesExa
 }
 
 TEST(ApplyLookPoseNeckHipTest, EveryOtherFieldIsCopiedBitForBit) {
-    BodyMotion const in{.root_pitch = 0.11,
-                        .root_roll = -0.07,
-                        .torso_pitch = 0.9,
-                        .head_pitch = -0.9,
-                        .neck_pitch = 0.3,
-                        .hip_back = 0.25,
-                        .drop = 37.5 * mm,
-                        .left_foot = {.forward = -20.0 * mm, .lift = 5.0 * mm, .pitch = 0.1},
-                        .foot_pitch = 0.05,
-                        .foot_roll = -0.02,
-                        .board_roll = 0.13,
-                        .foot_lift = 12.0 * mm,
-                        .feet_level = 0.5};
-    for (double const pitch_deg : {-89.0, -60.0, 0.0, 45.0, 89.0}) {
+    BodyMotion const in{
+        .root_pitch = 0.11,
+        .root_roll = -0.07,
+        .torso_pitch = 0.9,
+        .head_pitch = -0.9,
+        .neck_pitch = 0.3,
+        .hip_back = 0.25,
+        .drop = 37.5 * mm,
+        .left_foot = {.forward = -20.0 * mm, .lift = 5.0 * mm, .pitch = 0.1},
+        .right_foot = {.right = -40.5 * mm, .forward = 120.25 * mm, .lift = 30.0 * mm},
+        .foot_pitch = 0.05,
+        .foot_roll = -0.02,
+        .board_roll = 0.13,
+        .foot_lift = 12.0 * mm,
+        .feet_level = 0.5};
+    for (double const pitch_deg : {-89.0, -60.0, -30.0, 0.0, 45.0, 89.0}) {
         BodyMotion out = applyLookPose(in, pitch_deg * k_deg);
         out.torso_pitch = in.torso_pitch;
         out.head_pitch = in.head_pitch;
@@ -1601,10 +1544,29 @@ TEST(ApproachBodyMotionNeckHipTest, TheNeckFollowsTheBlendedHeadWhateverTheInput
 }
 
 TEST(ApproachBodyMotionNeckHipTest, NoElapsedTimeReturnsTheCurrentMotionBitForBit) {
-    BodyMotion const from{
-        .torso_pitch = 0.2, .head_pitch = -0.3, .neck_pitch = 0.7, .hip_back = 0.15};
-    BodyMotion const to{.torso_pitch = -0.1, .head_pitch = 0.4, .hip_back = 0.0};
-    for (std::int64_t const elapsed : {std::int64_t{0}, std::int64_t{-1}, std::int64_t{-9'000}}) {
+    BodyMotion const from{.root_pitch = 0.1,
+                          .root_roll = -0.2,
+                          .torso_pitch = 0.2,
+                          .head_pitch = -0.3,
+                          .neck_pitch = 0.7,
+                          .hip_back = 0.15,
+                          .drop = 20.0 * mm,
+                          .left_foot = {.forward = -20.0 * mm, .lift = 5.0 * mm, .pitch = 0.1},
+                          .right_foot = {.right = -40.5 * mm, .forward = 120.25 * mm},
+                          .foot_pitch = 0.05,
+                          .foot_roll = -0.02,
+                          .board_roll = 0.13,
+                          .foot_lift = 12.0 * mm,
+                          .feet_level = 0.5};
+    BodyMotion const to{.root_pitch = -0.25,
+                        .root_roll = 0.15,
+                        .torso_pitch = -0.1,
+                        .head_pitch = 0.4,
+                        .hip_back = 0.0,
+                        .drop = 130.0 * mm,
+                        .feet_level = 1.0};
+    for (std::int64_t const elapsed :
+         {std::int64_t{0}, std::int64_t{-1}, std::int64_t{-9'000}, std::int64_t{-50'000'000}}) {
         EXPECT_EQ(approachBodyMotion(from, to, elapsed), from) << elapsed;
     }
 }

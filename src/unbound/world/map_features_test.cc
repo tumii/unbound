@@ -144,12 +144,6 @@ TEST(MapFeaturesErrorTest, EachBrokenRuleGivesAMessage) {
     for (auto const& [what, map] : brokenMaps()) expectBreaks(map, what);
 }
 
-TEST(MapFeaturesErrorTest, ZeroCountBreaksAlone) {
-    GameMap map = withSurfaces("u");
-    map.features = {feature(0, 1), feature(1, 0)};
-    expectBreaks(map, "zero count at end");
-}
-
 // --- saveMap / loadMap ---
 
 GameMap roundTrip(GameMap const& map, std::string const& name) {

@@ -725,21 +725,9 @@ TEST(StructureArcSegmentsTest, HugeRadiusOrSweepIsCapped) {
     EXPECT_EQ(structureArcSegments(1.0e12, 1000.0), k_structure_max_segments);
 }
 
-TEST(StructureArcSegmentsTest, QuarterHalfAndFullCircleSweepsKeepTheBounds) {
-    for (double radius : {300.0, 2500.0, 6000.0, 20000.0}) {
-        int const quarter = structureArcSegments(radius, std::numbers::pi / 2.0);
-        int const half = structureArcSegments(radius, std::numbers::pi);
-        int const full = structureArcSegments(radius, 2.0 * std::numbers::pi);
-        EXPECT_LE(quarter, half) << radius;
-        EXPECT_LE(half, full) << radius;
-        for (double sweep : {std::numbers::pi / 2.0, std::numbers::pi, 2.0 * std::numbers::pi}) {
-            expectRuleCount(radius, sweep);
-        }
-    }
-}
-
 TEST(StructureArcSegmentsTest, NeverFallsWhenRadiusOrSweepGrows) {
-    for (double sweep : {0.05, 0.7, std::numbers::pi, 2.0 * std::numbers::pi, 9.0}) {
+    for (double sweep :
+         {0.05, 0.7, std::numbers::pi / 2.0, std::numbers::pi, 2.0 * std::numbers::pi, 9.0}) {
         int previous = 0;
         for (double radius = 0.5; radius < 1.0e8; radius = radius * 1.17 + 0.3) {
             int const n = structureArcSegments(radius, sweep);
@@ -838,12 +826,25 @@ TEST(StructureMeshRuleTest, FrustumUsesTheRuleCountOfItsWiderRim) {
     }
 }
 
+// Corners of one cross-section, and an arc of that cross-section, all use its one rule count,
+// whatever their bend radius, yaw, place or joined ends.
 TEST(StructureMeshRuleTest, CornerAndBowlUseTheirRuleCounts) {
     StructurePrimitive corner = cornerBend(3000.0);
     corner.thickness_mm = 400.0;
     int const corner_n = structureArcSegments(rHi(corner), corner.sweep_rad);
-    expectSameMesh(buildStructureMesh(mapWith({corner})),
-                   buildStructureMesh(mapWith({corner}), corner_n));
+    StructurePrimitive moved = corner;
+    moved.bend_radius_mm = 3500.0;
+    moved.center_x_mm = 50000.0;
+    moved.yaw_rad = 0.9;
+    StructurePrimitive joined = corner;
+    joined.start_joined = joined.end_joined = true;
+    StructurePrimitive arc = arcPrim(corner.radius_mm, corner.sweep_rad, 9000.0);
+    arc.thickness_mm = corner.thickness_mm;
+    arc.arc_concave = corner.arc_concave;
+    for (StructurePrimitive const& s : {corner, moved, joined, arc}) {
+        expectSameMesh(buildStructureMesh(mapWith({s})),
+                       buildStructureMesh(mapWith({s}), corner_n));
+    }
 
     StructurePrimitive bowl = cornerBend(0.0);
     bowl.thickness_mm = 400.0;
@@ -852,21 +853,6 @@ TEST(StructureMeshRuleTest, CornerAndBowlUseTheirRuleCounts) {
     int const bowl_n = structureArcSegments(rHi(bowl), 2.0 * bowl.sweep_rad);
     expectSameMesh(buildStructureMesh(mapWith({bowl})),
                    buildStructureMesh(mapWith({bowl}), bowl_n));
-}
-
-TEST(StructureMeshRuleTest, AnArcAndACornerOfEqualCrossSectionShareTheirCount) {
-    StructurePrimitive a = arcPrim(2500.0, 1.7, 9000.0);
-    a.thickness_mm = 300.0;
-    a.arc_concave = true;
-    StructurePrimitive c = cornerBend(7000.0);
-    c.radius_mm = a.radius_mm;
-    c.sweep_rad = a.sweep_rad;
-    c.thickness_mm = a.thickness_mm;
-    c.arc_concave = a.arc_concave;
-    int const n = structureArcSegments(rHi(a), a.sweep_rad);
-    // Each built in rule mode is the mesh built with the one count n.
-    expectSameMesh(buildStructureMesh(mapWith({a})), buildStructureMesh(mapWith({a}), n));
-    expectSameMesh(buildStructureMesh(mapWith({c})), buildStructureMesh(mapWith({c}), n));
 }
 
 TEST(StructureMeshRuleTest, EqualCrossSectionsGiveEqualCountsWhateverTheRest) {
@@ -881,20 +867,6 @@ TEST(StructureMeshRuleTest, EqualCrossSectionsGiveEqualCountsWhateverTheRest) {
     ASSERT_EQ(mesh.batches.size(), 2u);
     EXPECT_GT(mesh.batches[0].index_count, 0u);
     EXPECT_EQ(mesh.batches[0].index_count, mesh.batches[1].index_count);
-}
-
-TEST(StructureMeshRuleTest, TwoCornersOfEqualCrossSectionGetEqualCounts) {
-    StructurePrimitive a = cornerBend(3000.0);
-    a.thickness_mm = 300.0;
-    a.start_joined = a.end_joined = true;
-    StructurePrimitive b = a;
-    b.bend_radius_mm = 3500.0;  // another bend radius and place
-    b.center_x_mm = 50000.0;
-    b.yaw_rad = 0.9;
-    // The section count is what each is built with, so each equals its build at the one count.
-    int const n = structureArcSegments(rHi(a), a.sweep_rad);
-    expectSameMesh(buildStructureMesh(mapWith({a})), buildStructureMesh(mapWith({a}), n));
-    expectSameMesh(buildStructureMesh(mapWith({b})), buildStructureMesh(mapWith({b}), n));
 }
 
 // An arc swept past 2 pi keeps the full-circle count over its whole sweep, so its facets turn

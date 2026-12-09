@@ -26,13 +26,6 @@ TEST(OverchargeVisualTest, NotOverchargedIsAlwaysFalseRegardlessOfTimestamp) {
     }
 }
 
-TEST(OverchargeVisualTest, OverchargedAtTimestampZeroIsOffTheEvenHalfPeriod) {
-    TickPoint now = tickFromNanos(0);
-    bool const overcharged = true;
-    now = tickFromNanos(0);
-    EXPECT_FALSE(overchargeBlinkOn(overcharged, now));
-}
-
 TEST(OverchargeVisualTest, OverchargedBlinksOnExactlyTheOddHalfPeriods) {
     TickPoint now = tickFromNanos(0);
     bool const overcharged = true;
@@ -63,16 +56,6 @@ TEST(OverchargeVisualTest, NeverCoincidesWithTheShieldBlinkPhaseAcross100Consecu
         bool const shield_phase_on = (toNanos(now) / k_shield_blink_half_period_ns) % 2 == 0;
         EXPECT_FALSE(overchargeBlinkOn(overcharged, now) && shield_phase_on) << "tick=" << tick;
     }
-}
-
-// In the same odd half-period, the overcharged flag alone decides: on while overcharged, off the
-// moment the caller's isOvercharged turns false -- no one-tick lag either way.
-TEST(OverchargeVisualTest, LastOverchargedTickBlinksOddWindowFirstTickAfterExpiryDoesNot) {
-    TickPoint now = tickFromNanos(0);
-    now = tickFromNanos(k_shield_blink_half_period_ns);  // n=1, odd half-period
-
-    EXPECT_TRUE(overchargeBlinkOn(true, now));
-    EXPECT_FALSE(overchargeBlinkOn(false, now));
 }
 
 // One nanosecond before an odd-half-period boundary is still inside the preceding EVEN

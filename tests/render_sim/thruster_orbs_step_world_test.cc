@@ -50,7 +50,7 @@
 #include "unbound/state/rules.hpp"
 
 // The stepWorld smoke of thrusterPodPoses (one jetting agent per suit with changing directions, and
-// one per suit and jet direction); the strict and stow field, rest coverage, capsule and stow fit
+// one per suit and jet direction); the strict and stow field, rest coverage and stow fit
 // checks of the rule-placed rows, with the deferred stow cases logged. Lives outside //src so no
 // render target depends on the simulation kernel.
 namespace unbound {
@@ -399,20 +399,6 @@ double toMm(MilliMeterI32 v) { return static_cast<double>(v.numerical_value_in(m
 
 Vec3<double> centreMm(ThrusterGeometry const& g) {
     return {toMm(g.center.right), toMm(g.center.forward), toMm(g.center.up)};
-}
-
-/// \brief Measured, not promised: every orb of the rows that pokes out of the hit capsule is
-///   logged with its depth, on every suit.
-TEST(CompactPodsRowsTest, OrbsOutsideTheCapsuleAreLogged) {
-    for (suit::SuitType const suit : k_suits) {
-        for (ThrusterGeometry const& g : suitThrusters(suit)) {
-            auto const poke = static_cast<long long>(thrusterCapsulePokeMm(suit, g));
-            if (poke == 0) continue;
-            std::printf("[measured] capsule %s %s %s pokes out by %lld mm\n",
-                        std::string(suit::name(suit)).c_str(), roleName(g.role), sideName(g.side),
-                        poke);
-        }
-    }
 }
 
 /// \brief A4: no orb ball enters a stow solid; asserted on every suit.

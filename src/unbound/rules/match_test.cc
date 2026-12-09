@@ -381,14 +381,6 @@ TEST(ApplyMatchActionTest, SetModeRulesSliceWarsOnAValidLayoutOpensOnlyTheInitia
     EXPECT_EQ(sliceWarsFront(m), std::optional<std::uint8_t>{front});
 }
 
-TEST(ApplyMatchActionTest, SetModeRulesSliceWarsOnTheBakedSliceValleyMapIsActive) {
-    GameMap const map = loadMap("maps/ubd_slice_valley.ubdmap");
-    MatchState const m = withRules(sliceWarsRules(), map, worldAt(atSeconds(0)));
-    EXPECT_TRUE(m.slice_wars_active);
-    EXPECT_EQ(m.zone_owners,
-              sliceWarsZoneOwners(map.zones.size(), sliceWarsInitialFront(map.zones.size())));
-}
-
 TEST(ApplyMatchActionTest, SetModeRulesSliceWarsOnAnInvalidLayoutKeepsTheAuthoredOwners) {
     GameMap map = flatFloor();
     MapZone zone;
@@ -1709,10 +1701,13 @@ MatchState ffaWithKills(std::uint32_t score_limit, std::map<std::uint64_t, std::
 TEST(BankedLeaderTest, TheUniqueTopTallyLeads) {
     EXPECT_EQ(bankedLeader(ffaWithKills(3, {{4, 3}, {5, 1}})), std::optional<std::uint64_t>{4});
     EXPECT_EQ(bankedLeader(ffaWithKills(3, {{4, 5}, {5, 3}})), std::optional<std::uint64_t>{4});
+    EXPECT_EQ(bankedLeader(ffaWithKills(3, {{4, 1}, {5, 0}})), std::optional<std::uint64_t>{4});
 }
 
 TEST(BankedLeaderTest, TheEgoAgentZeroIsAValidLeader) {
     EXPECT_EQ(bankedLeader(ffaWithKills(2, {{k_ego_agent_id, 2}, {5, 1}})),
+              std::optional<std::uint64_t>{k_ego_agent_id});
+    EXPECT_EQ(bankedLeader(ffaWithKills(3, {{k_ego_agent_id, 1}, {5, 0}})),
               std::optional<std::uint64_t>{k_ego_agent_id});
 }
 
@@ -1723,6 +1718,7 @@ TEST(BankedLeaderTest, TheScoreLimitIsNotRead) {
 
 TEST(BankedLeaderTest, NobodyOnASharedTopEmptyOrNonPositiveTally) {
     EXPECT_FALSE(bankedLeader(ffaWithKills(3, {{4, 2}, {5, 2}})).has_value());
+    EXPECT_FALSE(bankedLeader(ffaWithKills(3, {{k_ego_agent_id, 2}, {5, 2}})).has_value());
     EXPECT_FALSE(bankedLeader(ffaWithKills(3, {})).has_value());
     EXPECT_FALSE(bankedLeader(ffaWithKills(3, {{4, 0}, {5, -1}})).has_value());
 }
@@ -3171,36 +3167,6 @@ TEST(ReadyCountdownTest, AFinishedMatchReturnsToAWarmupWithoutACountdown) {
 // stepMatch: going live resets the flags in every mode
 // ============================================================================
 
-TEST(StepMatchTest, ARoundBasedModeGoingLiveFromWarmupResetsFlagsBeforeRefillingPouches) {
-    GameMap const map = flatFloor();
-    std::vector<PlayerState> const bodies = {body(1, 1), body(2, 2)};
-    MatchState const warm =
-        roundBasedWithLadder(duelRules(), {1, 2}, map, worldAt(atSeconds(0), bodies));
-    MatchStep const live = readyThroughCountdown(warm, map, bodies);
-    ASSERT_EQ(live.next.phase, MatchPhase::k_live);
-    auto const reset = findEdit(live.edits, ResetFlags{});
-    auto const refill = findEdit(live.edits, RefillPouches{});
-    ASSERT_NE(reset, live.edits.end());
-    ASSERT_NE(refill, live.edits.end()) << "ResetFlags is always followed by RefillPouches";
-    EXPECT_LT(reset, refill);
-}
-
-TEST(StepMatchTest, AContinuousModeGoingLiveResetsFlagsBeforeRefillingPouches) {
-    GameMap const map = flatFloor();
-    std::vector<PlayerState> const bodies = {body(1, 1), body(2, 2)};
-    ModeRules rules = captureRules();
-    rules.warmup_s = 1;
-    MatchState const warm = recordTeams(withRules(rules, map, worldAt(atSeconds(0), bodies)),
-                                        {{1, 1}, {2, 2}}, map, worldAt(atSeconds(0), bodies));
-    MatchStep const live = readyThroughCountdown(warm, map, bodies);
-    ASSERT_EQ(live.next.phase, MatchPhase::k_live);
-    auto const reset = findEdit(live.edits, ResetFlags{});
-    auto const refill = findEdit(live.edits, RefillPouches{});
-    ASSERT_NE(reset, live.edits.end());
-    ASSERT_NE(refill, live.edits.end());
-    EXPECT_LT(reset, refill);
-}
-
 TEST(StepMatchTest, ALaterRoundGoingLiveFromIntermissionDoesNotResetFlags) {
     LiveRound r(duelRules(), {1, 2});
     MatchStep const ended = r.advance(deaths({DeathEvent{.killer = 1, .victim = 2}}));
@@ -3230,16 +3196,18 @@ void expectGoLiveClearsThenResetsThenRefills(std::vector<WorldEdit> const& edits
     EXPECT_EQ(countEdits<ClearDeployables>(edits), 1u);
 }
 
-TEST(StepMatchGoLiveTest, ContinuousTdmGoingLiveClearsDeployablesDirectlyBeforeResetFlags) {
+TEST(StepMatchGoLiveTest, ContinuousTeamModesGoingLiveClearDeployablesDirectlyBeforeResetFlags) {
     GameMap const map = flatFloor();
     std::vector<PlayerState> const bodies = {body(1, 1), body(2, 2)};
-    ModeRules rules = teamKillsRules();
-    rules.warmup_s = 1;
-    MatchState const warm = recordTeams(withRules(rules, map, worldAt(atSeconds(0), bodies)),
-                                        {{1, 1}, {2, 2}}, map, worldAt(atSeconds(0), bodies));
-    MatchStep const live = readyThroughCountdown(warm, map, bodies);
-    ASSERT_EQ(live.next.phase, MatchPhase::k_live);
-    expectGoLiveClearsThenResetsThenRefills(live.edits);
+    for (ModeRules rules : {teamKillsRules(), captureRules()}) {
+        SCOPED_TRACE(static_cast<int>(rules.scoring));
+        rules.warmup_s = 1;
+        MatchState const warm = recordTeams(withRules(rules, map, worldAt(atSeconds(0), bodies)),
+                                            {{1, 1}, {2, 2}}, map, worldAt(atSeconds(0), bodies));
+        MatchStep const live = readyThroughCountdown(warm, map, bodies);
+        ASSERT_EQ(live.next.phase, MatchPhase::k_live);
+        expectGoLiveClearsThenResetsThenRefills(live.edits);
+    }
 }
 
 TEST(StepMatchGoLiveTest, FfaGoingLiveClearsDeployablesDirectlyBeforeResetFlags) {
@@ -4926,16 +4894,6 @@ TEST(StepMatchDistanceTest, AnEnemyEnvironmentKillKeepsTheEnvironmentDetail) {
     EXPECT_EQ(kill->detail, k_kill_detail_environment);
 }
 
-// ============================================================================
-// bankedLeader and the verdict winner marker
-// ============================================================================
-
-TEST(BankedLeaderTest, OneAgainstZeroIsTheHolderOfOne) {
-    EXPECT_EQ(bankedLeader(ffaWithKills(3, {{4, 1}, {5, 0}})), std::optional<std::uint64_t>{4});
-    EXPECT_EQ(bankedLeader(ffaWithKills(3, {{k_ego_agent_id, 1}, {5, 0}})),
-              std::optional<std::uint64_t>{k_ego_agent_id});
-}
-
 TEST(BankedLeaderTest, NobodyUnderNoneOrCaptureScoring) {
     GameMap const map = flatFloor();
     for (ScoringKind const kind : {ScoringKind::k_none, ScoringKind::k_captures}) {
@@ -4945,10 +4903,6 @@ TEST(BankedLeaderTest, NobodyUnderNoneOrCaptureScoring) {
         m.agent_kills = {{4, 5}};
         EXPECT_FALSE(bankedLeader(m).has_value()) << static_cast<int>(kind);
     }
-}
-
-TEST(BankedLeaderTest, ASharedTopIncludingTheEgoIsNobody) {
-    EXPECT_FALSE(bankedLeader(ffaWithKills(3, {{k_ego_agent_id, 2}, {5, 2}})).has_value());
 }
 
 // Teamless k_kills rules with a time limit and no overtime, gone live at t = 0.

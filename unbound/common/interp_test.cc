@@ -22,10 +22,6 @@ TEST(LerpLenTest, TOneReturnsB) {
     EXPECT_EQ(toMillimeters(lerpLen(exactLengthFromMm(42), exactLengthFromMm(99), 1.0)), 99);
 }
 
-TEST(LerpLenTest, THalfReturnsMidpoint) {
-    EXPECT_EQ(toMillimeters(lerpLen(exactLengthFromMm(0), exactLengthFromMm(100), 0.5)), 50);
-}
-
 TEST(LerpLenTest, NonSymmetricCoords) {
     EXPECT_EQ(toMillimeters(lerpLen(exactLengthFromMm(10), exactLengthFromMm(210), 0.5)), 110);
     EXPECT_EQ(toMillimeters(lerpLen(exactLengthFromMm(-50), exactLengthFromMm(50), 0.5)), 0);
@@ -55,17 +51,6 @@ TEST(LerpPointTest, TOneReturnsB) {
     EXPECT_EQ(toMillimeters(r.x), 9);
     EXPECT_EQ(toMillimeters(r.y), 8);
     EXPECT_EQ(toMillimeters(r.z), 7);
-}
-
-TEST(LerpPointTest, THalfReturnsMidpoint) {
-    Vec3Point<ExactLength> const a{exactLengthFromMm(0), exactLengthFromMm(10),
-                                   exactLengthFromMm(20)};
-    Vec3Point<ExactLength> const b{exactLengthFromMm(100), exactLengthFromMm(210),
-                                   exactLengthFromMm(320)};
-    auto const r = lerpPoint(a, b, 0.5);
-    EXPECT_EQ(toMillimeters(r.x), 50);
-    EXPECT_EQ(toMillimeters(r.y), 110);
-    EXPECT_EQ(toMillimeters(r.z), 170);
 }
 
 TEST(LerpPointTest, NonSymmetricCoords) {

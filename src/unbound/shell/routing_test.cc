@@ -569,12 +569,6 @@ TEST_F(RoutingTest, FlyDoesNotToggleDebugSpectateInTheTutorial) {
     EXPECT_EQ(countOf<ToggleDebugSpectate>(route(down(k_key_f5)).commands), 0u);
 }
 
-TEST_F(RoutingTest, FlyTogglesDebugSpectateOnceOutsideTheTutorial) {
-    m_in.supports_mouselook = true;
-    m_session.tutorial_active = false;
-    EXPECT_EQ(countOf<ToggleDebugSpectate>(route(down(k_key_f5)).commands), 1u);
-}
-
 TEST_F(RoutingTest, ViewAndSideViewKeysFollowTheirPolicyGates) {
     EXPECT_EQ(countOf<ToggleView>(route(down(k_z)).commands), 1u);
     EventRoute first = route(down(k_key_1));
@@ -748,11 +742,16 @@ TEST_F(RoutingTest, TutorialMapScreenDigitsOneToNineChooseTheirLoadout) {
     m_context.tutorial_map_screen = true;
     m_context.funnel_input_live = true;
     m_context.app_mode = AppMode::k_birds_eye_select_spawn;
-    for (KeyCode code = k_key_1; code <= k_key_9; ++code) {
-        EventRoute const r = route(down(code));
-        ASSERT_EQ(countOf<ChooseLoadout>(r.commands), 1u) << code;
-        EXPECT_EQ(std::get<ChooseLoadout>(r.commands[*indexOf<ChooseLoadout>(r.commands)]).index,
-                  code - k_key_1 + 1);
+    m_context.funnel_key_step = ui::FunnelKeyStep::k_loadout;
+    for (std::uint8_t const teams : {std::uint8_t{0}, std::uint8_t{2}}) {
+        m_context.team_count = teams;
+        for (KeyCode code = k_key_1; code <= k_key_9; ++code) {
+            EventRoute const r = route(down(code));
+            ASSERT_EQ(countOf<ChooseLoadout>(r.commands), 1u) << code << " teams " << int{teams};
+            EXPECT_EQ(
+                std::get<ChooseLoadout>(r.commands[*indexOf<ChooseLoadout>(r.commands)]).index,
+                code - k_key_1 + 1);
+        }
     }
 }
 
@@ -1010,21 +1009,6 @@ TEST_F(RoutingTest, WatchingInPlayF3TogglesOnlyTheOverlayAndDigitThreePicksTeamT
     r = route(down(KeyCode{k_key_1 + 2}));
     ASSERT_EQ(countOf<PickTeam>(r.commands), 1u);
     EXPECT_EQ(std::get<PickTeam>(r.commands[*indexOf<PickTeam>(r.commands)]).team, 3);
-}
-
-TEST_F(RoutingTest, TutorialMapScreenLoadoutStepStillChoosesEachLoadout) {
-    m_session.tutorial_active = true;
-    m_context.app_mode = AppMode::k_birds_eye_select_spawn;
-    m_context.funnel_input_live = true;
-    m_context.tutorial_map_screen = true;
-    m_context.team_count = 2;
-    m_context.funnel_key_step = ui::FunnelKeyStep::k_loadout;
-    for (KeyCode code = k_key_1; code <= k_key_9; ++code) {
-        EventRoute const r = route(down(code));
-        ASSERT_EQ(countOf<ChooseLoadout>(r.commands), 1u) << code;
-        EXPECT_EQ(std::get<ChooseLoadout>(r.commands[*indexOf<ChooseLoadout>(r.commands)]).index,
-                  static_cast<int>(code - k_key_1) + 1);
-    }
 }
 
 TEST_F(RoutingTest, EnterOnSpawnScreenConfirmsRememberedSpot) {

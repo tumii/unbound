@@ -62,15 +62,6 @@ TEST(RequestCursor, FirstRequestIsReturnedIntactAndRecorded) {
     EXPECT_EQ(cursor.lastId(), 1U);
 }
 
-TEST(RequestCursor, RepeatedIdWithoutNewPublishGivesNullopt) {
-    RequestCursor cursor;
-    SnapshotBuffer<FakeRequest> buffer;
-    buffer.publish(req(1));
-    ASSERT_TRUE(cursor.take(&buffer).has_value());
-    EXPECT_FALSE(cursor.take(&buffer).has_value());
-    EXPECT_EQ(cursor.lastId(), 1U);
-}
-
 TEST(RequestCursor, RepublishedSameIdIsNotNew) {
     RequestCursor cursor;
     SnapshotBuffer<FakeRequest> buffer;

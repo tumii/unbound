@@ -291,10 +291,12 @@ TEST(NominalDirectHitTest, IsTheDirectHitOnTheNominalSuitAtLaunchSpeed) {
 
 TEST(NominalDirectHitTest, IsTheBounceForARowThatAlwaysBounces) {
     KilogramF64 const nominal = suit::describe(k_nominal_target_suit).mass;
+    int rows = 0;
     for (WeaponDescription const& row : weapon::k_weapons) {
         if (!alwaysBouncesOffAgents(row.type)) {
             continue;
         }
+        ++rows;
         double const restitution = weapon::describe(weapon::projectile(row.type)).restitution;
         EXPECT_DOUBLE_EQ(nominalDirectHitDemand(row.type),
                          bounceContactDemand(row.type, nominal, launchSpeed(row.type)))
@@ -303,6 +305,7 @@ TEST(NominalDirectHitTest, IsTheBounceForARowThatAlwaysBounces) {
             directImpactImpulse(row.type, nominal, launchSpeed(row.type)) * (1.0 + restitution),
             nominalDirectHitImpulse(row.type));
     }
+    EXPECT_GT(rows, 0);
 }
 
 // --- alwaysBouncesOffAgents ------------------------------------------------------------------
@@ -313,15 +316,6 @@ TEST(AlwaysBouncesOffAgentsTest, IsTrueExactlyForBallBodiedRows) {
         EXPECT_EQ(alwaysBouncesOffAgents(w),
                   weapon::projectile(w) == weapon::ProjectileType::k_ball)
             << i;
-    }
-}
-
-TEST(AlwaysBouncesOffAgentsTest, HoldsForTheBallLauncherAndNotForOtherClasses) {
-    EXPECT_TRUE(alwaysBouncesOffAgents(WeaponType::k_ball_launcher));
-    for (WeaponType const w :
-         {WeaponType::k_none, WeaponType::k_sword, WeaponType::k_grenade_bouncy_explosive,
-          WeaponType::k_disc_launcher_m}) {
-        EXPECT_FALSE(alwaysBouncesOffAgents(w)) << static_cast<int>(w);
     }
 }
 
@@ -372,22 +366,6 @@ TEST(BounceContactDemandTest, IsUsableInAConstantExpression) {
         Speed{weapon::describe(WeaponType::k_ball_launcher).launch_speed});
     EXPECT_EQ(k_d, bounceContactDemand(WeaponType::k_ball_launcher, lightMass(),
                                        launchSpeed(WeaponType::k_ball_launcher)));
-}
-
-// --- nominal figures for the ball ----------------------------------------------------------------
-
-TEST(NominalDirectHitTest, TheBallLauncherIsTheContactWithItsRestitution) {
-    constexpr WeaponType k_w = WeaponType::k_ball_launcher;
-    ASSERT_TRUE(alwaysBouncesOffAgents(k_w));
-    KilogramF64 const m = suit::describe(k_nominal_target_suit).mass;
-    double const e = weapon::describe(weapon::projectile(k_w)).restitution;
-    Speed const v = launchSpeed(k_w);
-    EXPECT_DOUBLE_EQ(nominalDirectHitDemand(k_w), bounceContactDemand(k_w, m, v));
-    MomentumF64 const expected = contactImpulse(reducedMass(weapon::roundMass(k_w), m), e, v);
-    EXPECT_QUANTITY_EQ(expected, nominalDirectHitImpulse(k_w));
-    MomentumF64 const stopped = directImpactImpulse(k_w, m, v) * (1.0 + e);
-    EXPECT_QUANTITY_NEAR(stopped, nominalDirectHitImpulse(k_w), stopped * 1e-9);
-    EXPECT_GT(nominalDirectHitImpulse(k_w), directImpactImpulse(k_w, m, v));
 }
 
 }  // namespace

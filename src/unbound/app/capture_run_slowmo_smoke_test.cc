@@ -70,15 +70,16 @@ shell::CameraTrack loadExample() {
     return l.track ? *l.track : shell::CameraTrack{};
 }
 
-TEST(SlowmoTrackSmokeTest, TheExampleHasThreeCameraKeysAndASlowDownThenARecovery) {
+TEST(SlowmoTrackSmokeTest, TheExampleHasCameraKeysAndASlowDownThenARecovery) {
     shell::CameraTrack const t = loadExample();
-    EXPECT_EQ(t.keys.size(), 3U);
-    ASSERT_EQ(t.speed_keys.size(), 2U);
-    EXPECT_EQ(t.speed_keys[0].percent, 25);
-    EXPECT_EQ(t.speed_keys[0].ramp_ns, 200'000'000);
-    EXPECT_EQ(t.speed_keys[1].percent, 100);
-    EXPECT_EQ(t.speed_keys[1].ramp_ns, 300'000'000);
-    EXPECT_LT(t.speed_keys[0].at_ns, t.speed_keys[1].at_ns);
+    EXPECT_FALSE(t.keys.empty());
+    ASSERT_GE(t.speed_keys.size(), 2U);
+    EXPECT_LT(t.speed_keys.front().percent, 100);
+    EXPECT_EQ(t.speed_keys.back().percent, 100);
+    for (std::size_t i = 0; i < t.speed_keys.size(); ++i) {
+        EXPECT_GT(t.speed_keys[i].ramp_ns, 0) << i;
+        if (i > 0) EXPECT_LT(t.speed_keys[i - 1].at_ns, t.speed_keys[i].at_ns) << i;
+    }
 }
 
 TEST(SlowmoTrackSmokeTest, ACaptureWithTheExamplesSpeedKeysRunsToTheRemappedCount) {

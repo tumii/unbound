@@ -41,11 +41,6 @@ class PkgOfTest(unittest.TestCase):
             depgraph.pkgOf("//unbound/common:a"), depgraph.pkgOf("//unbound/common:b")
         )
 
-    def testTopLevelUnboundSubPackageDistinctFromParent(self):
-        self.assertNotEqual(
-            depgraph.pkgOf("//unbound/common/sub:x"), depgraph.pkgOf("//unbound/common:x")
-        )
-
     def testGranularityAppliesToSrcUnboundOnly(self):
         granular = frozenset({"common"})
         self.assertEqual(depgraph.pkgOf("//unbound/common:x", granular), "common")

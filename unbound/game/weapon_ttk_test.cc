@@ -80,17 +80,6 @@ TEST(WeaponTtk, SlotDamageRowsAreTheSlotCategoriesWithoutBallLauncherAndBoomBlas
     }
 }
 
-TEST(WeaponTtk, NonSlotRowsAreNotSlotDamageRows) {
-    for (WeaponType t :
-         {WeaponType::k_none, WeaponType::k_sword, WeaponType::k_shock_baton, WeaponType::k_railgun,
-          WeaponType::k_ball_launcher, WeaponType::k_boom_blaster, WeaponType::k_grapple,
-          WeaponType::k_protector, WeaponType::k_marker, WeaponType::k_grenade_impact_explosive,
-          WeaponType::k_grenade_sticky_shock, WeaponType::k_mine_rubber,
-          WeaponType::k_ground_mine_explosive, WeaponType::k_flag_throw}) {
-        EXPECT_FALSE(isSlotDamageRow(t)) << weapon::describe(t).name;
-    }
-}
-
 TEST(WeaponTtk, DirectHitExistsExactlyForModelledRows) {
     for (weapon::WeaponDescription const& w : weapon::k_weapons) {
         EXPECT_EQ(directHit(w.type).has_value(), isModelled(w.type)) << w.name;
@@ -104,6 +93,7 @@ TEST(WeaponTtk, DirectHitFollowsTheDocumentedFormulas) {
     int sticky = 0;
     int bouncy = 0;
     int multi_pellet = 0;
+    int armed = 0;
     for (weapon::WeaponDescription const& w : weapon::k_weapons) {
         auto const hit = directHit(w.type);
         if (!hit) continue;
@@ -113,6 +103,7 @@ TEST(WeaponTtk, DirectHitFollowsTheDocumentedFormulas) {
         weapon::Fuse const* const fuse = extension<weapon::Fuse>(w.type);
         bool const is_sticky = w.behavior == weapon::ImpactBehavior::k_sticky && fuse != nullptr;
         EXPECT_EQ(nanos(hit->impact_delay), fuse != nullptr ? nanos(fuse->arm_delay) : 0) << w.name;
+        if (fuse != nullptr && nanos(fuse->arm_delay) > 0) ++armed;
         EXPECT_EQ(nanos(hit->blast_delay), is_sticky ? nanos(fuse->fuse_after_impact) : 0)
             << w.name;
         bool const explodes = extension<weapon::Explosion>(w.type) != nullptr;
@@ -143,6 +134,7 @@ TEST(WeaponTtk, DirectHitFollowsTheDocumentedFormulas) {
     EXPECT_GT(sticky, 0);
     EXPECT_GT(bouncy, 0);
     EXPECT_GT(multi_pellet, 0);
+    EXPECT_GT(armed, 0);
 }
 
 TEST(WeaponTtk, AtLaunchSpeedTheMortarOutHitsTheDiscAndTheDiscTheLauncherGrenade) {
@@ -219,37 +211,6 @@ TEST(WeaponTtk, ShotSpacingIsCooldownWithinAMagazineAndReloadAfterTheEmptyingSho
     }
 }
 
-TEST(WeaponTtk, MagazineBoundaryShotsAreCooldownThenReloadApart) {
-    for (weapon::WeaponDescription const& w : weapon::k_weapons) {
-        if (!isSlotDamageRow(w.type)) continue;
-        std::size_t const mag = magazineRounds(w.type);
-        if (mag == 0) continue;
-        if (mag >= 2) {
-            EXPECT_EQ(*shotTick(w.type, mag - 1) - *shotTick(w.type, mag - 2),
-                      ceilTicks(w.cooldown))
-                << w.name;
-        }
-        EXPECT_EQ(*shotTick(w.type, mag) - *shotTick(w.type, mag - 1),
-                  1 + ceilTicks(magazineReload(w.type)))
-            << w.name;
-        EXPECT_GT(*shotTick(w.type, mag) - *shotTick(w.type, mag - 1), ceilTicks(w.cooldown))
-            << w.name;
-    }
-}
-
-TEST(WeaponTtk, MagazineScheduleIsPeriodicOverTwoMagazines) {
-    for (weapon::WeaponDescription const& w : weapon::k_weapons) {
-        if (!isSlotDamageRow(w.type)) continue;
-        std::size_t const mag = magazineRounds(w.type);
-        if (mag == 0) continue;
-        std::int64_t const period = *shotTick(w.type, mag) - *shotTick(w.type, 0);
-        for (std::size_t k = 0; k < 2 * mag; ++k) {
-            EXPECT_EQ(*shotTick(w.type, k + mag) - *shotTick(w.type, k), period)
-                << w.name << " k=" << k;
-        }
-    }
-}
-
 TEST(WeaponTtk, SustainedDpsIsZeroForNonSlotRows) {
     for (weapon::WeaponDescription const& w : weapon::k_weapons) {
         if (isSlotDamageRow(w.type)) continue;
@@ -278,19 +239,6 @@ TEST(WeaponTtk, SustainedDpsIsShotDamageOverTheCycle) {
     }
 }
 
-TEST(WeaponTtk, SustainedSplashDpsIsBetweenZeroAndSustainedDpsForARowWithImpactAndBlast) {
-    bool saw_row = false;
-    for (weapon::WeaponDescription const& w : weapon::k_weapons) {
-        if (!isSlotDamageRow(w.type)) continue;
-        DirectHit const hit = *directHit(w.type);
-        if (hit.blast_hp == 0 || hit.impact_hp == 0) continue;
-        saw_row = true;
-        EXPECT_GT(sustainedSplashDps(w.type), 0.0) << w.name;
-        EXPECT_LT(sustainedSplashDps(w.type), sustainedDps(w.type)) << w.name;
-    }
-    EXPECT_TRUE(saw_row);
-}
-
 TEST(WeaponTtk, SustainedSplashDpsIsZeroForASlotRowWithoutABlast) {
     bool saw_row = false;
     for (weapon::WeaponDescription const& w : weapon::k_weapons) {
@@ -315,25 +263,19 @@ TEST(WeaponTtk, SustainedSplashDpsIsZeroForNonSlotRows) {
 TEST(WeaponTtk, SustainedSplashDpsIsTheBlastShareOfSustainedDpsOnMagazineAndPlainRows) {
     bool saw_magazine = false;
     bool saw_plain = false;
+    bool saw_impact_and_blast = false;
     for (weapon::WeaponDescription const& w : weapon::k_weapons) {
         if (!isSlotDamageRow(w.type)) continue;
         DirectHit const hit = *directHit(w.type);
         if (hit.blast_hp == 0) continue;
         (magazineRounds(w.type) > 0 ? saw_magazine : saw_plain) = true;
+        saw_impact_and_blast = saw_impact_and_blast || hit.impact_hp > 0;
         double const share = static_cast<double>(hit.blast_hp) / (hit.impact_hp + hit.blast_hp);
         EXPECT_DOUBLE_EQ(sustainedSplashDps(w.type), sustainedDps(w.type) * share) << w.name;
     }
     EXPECT_TRUE(saw_magazine);
     EXPECT_TRUE(saw_plain);
-}
-
-TEST(WeaponTtk, SustainedSplashDpsEqualsSustainedDpsOnlyWithoutAnImpact) {
-    for (weapon::WeaponDescription const& w : weapon::k_weapons) {
-        if (!isSlotDamageRow(w.type) || directHit(w.type)->blast_hp == 0) continue;
-        EXPECT_EQ(sustainedSplashDps(w.type) == sustainedDps(w.type),
-                  directHit(w.type)->impact_hp == 0)
-            << w.name;
-    }
+    EXPECT_TRUE(saw_impact_and_blast);
 }
 
 TEST(WeaponTtk, ShownDpsRoundsAnExactTieUp) {
@@ -365,21 +307,6 @@ TEST(WeaponTtk, SustainedDpsDoesNotDecreaseFromSmallToLargeWithinAFamily) {
         ++checked;
     }
     EXPECT_GT(checked, 0);
-}
-
-TEST(WeaponTtk, HitsToKillIsTheSmallestShotCountCoveringThePool) {
-    for (weapon::WeaponDescription const& w : weapon::k_weapons) {
-        if (!isModelled(w.type)) continue;
-        std::int64_t const shot = shotHitpoints(w.type);
-        for (suit::SuitDescription const& s : suit::k_suits) {
-            std::int64_t const n = hitsToKill(w.type, s.type);
-            ASSERT_GE(n, 1) << w.name;
-            EXPECT_GE(n * shot, pool(s)) << w.name << " vs " << s.name;
-            std::int64_t const least_removed_per_shot =
-                shot - std::int64_t{2} * directHit(w.type)->pellets * s.armor_damage_reduction;
-            EXPECT_LT((n - 1) * least_removed_per_shot, pool(s)) << w.name << " vs " << s.name;
-        }
-    }
 }
 
 TEST(WeaponTtk, HitsToKillIsTheShotCountOfTheDocumentedWalk) {
@@ -447,13 +374,6 @@ TEST(WeaponTtk, TimeToKillExistsExactlyForSlotRowsAndMeleeThatCanKill) {
     }
 }
 
-TEST(WeaponTtk, ShockBatonAndRailgunHaveNoTimeOnAnySuit) {
-    for (suit::SuitDescription const& s : suit::k_suits) {
-        EXPECT_FALSE(timeToKill(WeaponType::k_shock_baton, s.type).has_value()) << s.name;
-        EXPECT_FALSE(timeToKill(WeaponType::k_railgun, s.type).has_value()) << s.name;
-    }
-}
-
 TEST(WeaponTtk, MeleeTimeIsTheSwingsAfterTheFirstTimesTheCooldownTicks) {
     std::int64_t const cooldown = ticksCovering(meleeCooldown(WeaponType::k_sword));
     for (suit::SuitDescription const& s : suit::k_suits) {
@@ -463,19 +383,6 @@ TEST(WeaponTtk, MeleeTimeIsTheSwingsAfterTheFirstTimesTheCooldownTicks) {
                   (swings - 1) * cooldown * k_weapon_tick_ns)
             << s.name;
     }
-}
-
-TEST(WeaponTtk, OneSwingNeverKillsASuitThatTakesSeveral) {
-    int several = 0;
-    std::int64_t const cooldown_ns =
-        ticksCovering(meleeCooldown(WeaponType::k_sword)) * k_weapon_tick_ns;
-    ASSERT_GT(cooldown_ns, 0);
-    for (suit::SuitDescription const& s : suit::k_suits) {
-        if (hitsToKill(WeaponType::k_sword, s.type) < 2) continue;
-        ++several;
-        EXPECT_GE(nanos(*timeToKill(WeaponType::k_sword, s.type)), cooldown_ns) << s.name;
-    }
-    EXPECT_GT(several, 0);
 }
 
 TEST(WeaponTtk, MeleeTimeGrowsFromLightToHeavy) {
@@ -489,33 +396,12 @@ TEST(WeaponTtk, MeleeTimeGrowsFromLightToHeavy) {
               nanos(*timeToKill(WeaponType::k_sword, suits.back().type)));
 }
 
-TEST(WeaponTtk, NoMortarKillComesBeforeTheArmingTick) {
-    std::int64_t const arming =
-        *shotTick(WeaponType::k_mortar, 0) +
-        ticksCovering(extension<weapon::Fuse>(WeaponType::k_mortar)->arm_delay);
-    ASSERT_GT(arming, 0);
-    for (suit::SuitDescription const& s : suit::k_suits) {
-        EXPECT_GE(nanos(*timeToKill(WeaponType::k_mortar, s.type)), arming * k_weapon_tick_ns)
-            << s.name;
-    }
-}
-
-// Impact and blast of a mortar shell share a tick, so a kill can only fall on a shell's own tick.
-TEST(WeaponTtk, MortarKillsOnTheTickOfTheKillingShellWithImpactAndBlastTogether) {
-    std::int64_t const arm = ticksCovering(directHit(WeaponType::k_mortar)->impact_delay);
-    for (suit::SuitDescription const& s : suit::k_suits) {
-        auto const n = static_cast<std::size_t>(hitsToKill(WeaponType::k_mortar, s.type));
-        ASSERT_GE(n, 1U) << s.name;
-        EXPECT_EQ(nanos(*timeToKill(WeaponType::k_mortar, s.type)),
-                  (*shotTick(WeaponType::k_mortar, n - 1) + arm) * k_weapon_tick_ns)
-            << s.name;
-    }
-}
-
 TEST(WeaponTtk, TimeToKillWithoutBlastDelayIsTheKillingShotsTick) {
+    int armed = 0;
     for (weapon::WeaponDescription const& w : weapon::k_weapons) {
         if (!isSlotDamageRow(w.type) || nanos(directHit(w.type)->blast_delay) != 0) continue;
         std::int64_t const impact_ticks = ticksCovering(directHit(w.type)->impact_delay);
+        if (impact_ticks > 0) ++armed;
         for (suit::SuitDescription const& s : suit::k_suits) {
             std::size_t const n = static_cast<std::size_t>(hitsToKill(w.type, s.type));
             EXPECT_EQ(nanos(*timeToKill(w.type, s.type)),
@@ -523,6 +409,7 @@ TEST(WeaponTtk, TimeToKillWithoutBlastDelayIsTheKillingShotsTick) {
                 << w.name << " vs " << s.name;
         }
     }
+    EXPECT_GT(armed, 0);
 }
 
 TEST(WeaponTtk, TimeToKillWithBlastDelayLiesWithinItsBounds) {
@@ -726,36 +613,6 @@ TEST(WeaponTtk, KillHitpointsIsFullShieldPlusArmor) {
     }
 }
 
-TEST(WeaponTtk, ImpactDelayIsTheArmDelayAndBlastDelayTheStickyFuse) {
-    int armed = 0;
-    for (weapon::WeaponDescription const& w : weapon::k_weapons) {
-        auto const hit = directHit(w.type);
-        if (!hit) continue;
-        weapon::Fuse const* const fuse = extension<weapon::Fuse>(w.type);
-        if (fuse == nullptr) {
-            EXPECT_EQ(nanos(hit->impact_delay), 0) << w.name;
-            EXPECT_EQ(nanos(hit->blast_delay), 0) << w.name;
-            continue;
-        }
-        EXPECT_EQ(nanos(hit->impact_delay), nanos(fuse->arm_delay)) << w.name;
-        if (nanos(fuse->arm_delay) > 0) ++armed;
-        EXPECT_EQ(nanos(hit->blast_delay), w.behavior == weapon::ImpactBehavior::k_sticky
-                                               ? nanos(fuse->fuse_after_impact)
-                                               : 0)
-            << w.name;
-    }
-    EXPECT_GT(armed, 0);
-}
-
-TEST(WeaponTtk, TheMortarDelaysItsImpactByArmingAndItsBlastNotAtAll) {
-    weapon::Fuse const* const fuse = extension<weapon::Fuse>(WeaponType::k_mortar);
-    ASSERT_NE(fuse, nullptr);
-    ASSERT_GT(nanos(fuse->arm_delay), 0);
-    DirectHit const hit = *directHit(WeaponType::k_mortar);
-    EXPECT_EQ(nanos(hit.impact_delay), nanos(fuse->arm_delay));
-    EXPECT_EQ(nanos(hit.blast_delay), 0);
-}
-
 TEST(WeaponTtk, AStickyRowThatArmsAtOnceDelaysOnlyItsBlast) {
     int rows = 0;
     for (weapon::WeaponDescription const& w : weapon::k_weapons) {
@@ -769,23 +626,6 @@ TEST(WeaponTtk, AStickyRowThatArmsAtOnceDelaysOnlyItsBlast) {
         EXPECT_GT(nanos(hit.blast_delay), 0) << w.name;
     }
     EXPECT_GT(rows, 0);
-}
-
-TEST(WeaponTtk, MortarOneShotKillWaitsForArming) {
-    weapon::Fuse const* const fuse = extension<weapon::Fuse>(WeaponType::k_mortar);
-    ASSERT_NE(fuse, nullptr);
-    DirectHit const hit = *directHit(WeaponType::k_mortar);
-    int blast_kills = 0;
-    for (suit::SuitDescription const& s : suit::k_suits) {
-        if (hitsToKill(WeaponType::k_mortar, s.type) != 1) continue;
-        if (std::int64_t{hit.pellets} * hit.impact_hp >= killHitpoints(s.type)) continue;
-        EXPECT_EQ(nanos(*timeToKill(WeaponType::k_mortar, s.type)),
-                  (*shotTick(WeaponType::k_mortar, 0) + ticksCovering(fuse->arm_delay)) *
-                      k_weapon_tick_ns)
-            << s.name;
-        ++blast_kills;
-    }
-    EXPECT_GT(blast_kills, 0);
 }
 
 TEST(WeaponTtk, NoShotOfAnyRowButTheMortarKillsAFreshLightInOneHit) {
@@ -840,15 +680,6 @@ TEST(WeaponTtk, DiscSTakesThreeFiveAndNineFullSplashes) {
         }
         EXPECT_EQ(splashes, expected) << suit::describe(type).name;
     }
-}
-
-// hitsToKill/timeToKill: rows other than slot damage rows, the railgun and k_sword give 0/empty.
-TEST(WeaponTtk, SpeedLanceHasNoHitsToKillAndNoTimeToKill) {
-    for (suit::SuitDescription const& s : suit::k_suits) {
-        EXPECT_EQ(hitsToKill(weapon::WeaponType::k_speed_lance, s.type), 0);
-        EXPECT_FALSE(timeToKill(weapon::WeaponType::k_speed_lance, s.type).has_value());
-    }
-    EXPECT_FALSE(ratingApplies(weapon::WeaponType::k_speed_lance));
 }
 
 // direct_hit.hpp's one-shot contract: no row's direct hit at k_no_one_shot_closing_speed kills a

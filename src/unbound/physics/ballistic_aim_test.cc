@@ -274,19 +274,6 @@ TEST(BallisticLaunchDirectionTest, AForwardShooterVelocityLowersTheElevationABac
     EXPECT_GT(elevation(-10'000.0), rest);
 }
 
-TEST(BallisticLaunchDirectionTest, EqualInputsGiveEqualOutputs) {
-    Vec3<Length> const origin = at(123, -456, 1789);
-    Vec3<Length> const target = at(-25'000, 17'000, -300);
-    Vec3<Speed> const shooter{1200.0 * mm / s, -300.0 * mm / s, 50.0 * mm / s};
-    Vec3<double> const a = ballisticLaunchDirection(origin, target, shooter, speedOf(33'000.0),
-                                                    ProjectileType::k_grenade, 1000);
-    Vec3<double> const b = ballisticLaunchDirection(origin, target, shooter, speedOf(33'000.0),
-                                                    ProjectileType::k_grenade, 1000);
-    EXPECT_EQ(a.x, b.x);
-    EXPECT_EQ(a.y, b.y);
-    EXPECT_EQ(a.z, b.z);
-}
-
 // --- agents ---
 
 // A grounded `suit` with full energy and armour at `feet`, no numbered weapon, and its wrist laser

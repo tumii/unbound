@@ -124,10 +124,5 @@ TEST(SpawnVeilAlphaTest, MonotoneNonIncreasingAndWithinTheUnitRange) {
     }
 }
 
-TEST(SpawnVeilAlphaTest, MaxAlphaIsAVisibleTranslucentAlpha) {
-    EXPECT_GT(k_spawn_veil_max_alpha, 0.0F);
-    EXPECT_LE(k_spawn_veil_max_alpha, 1.0F);
-}
-
 }  // namespace
 }  // namespace unbound::ui

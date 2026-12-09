@@ -1,6 +1,7 @@
 /// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
-// layout_search.hpp's support search on every suit and its baked joint-limit table: the entries
+// layout_search.hpp's support search on the medium and heavy suits and their baked joint-limit
+// tables (held_search_test covers the light suit): the entries
 // searchSteadyIntervals gives for the guns of the side-arm carrier are the rows
 // k_steady_pitch_intervals holds for them (no row, k_no_steady_pitch, when the search finds no
 // support pitch). Never pins a searched value.
@@ -57,10 +58,6 @@ void expectSideArmRowsAreTheSearchs(suit::SuitType suit) {
         ++side_arms;
     }
     EXPECT_GT(side_arms, 0);
-}
-
-TEST(SupportSearchTest, TheLightSideArmRowsAreWhatTheSearchPrints) {
-    expectSideArmRowsAreTheSearchs(suit::SuitType::k_light);
 }
 
 TEST(SupportSearchTest, TheMediumSideArmRowsAreWhatTheSearchPrints) {

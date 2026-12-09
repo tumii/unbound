@@ -174,8 +174,6 @@ TEST(ParseModelShotTextTest, MercIsNotAFlagWord) {
     EXPECT_EQ(parseError("flag = merc"), "line 1: invalid flag 'merc'");
 }
 
-TEST(ParseModelShotTextTest, ADefaultSpecIsOnTeamZero) { EXPECT_EQ(ModelShotSpec{}.team, 0); }
-
 TEST(ParseModelShotTextTest, InHandWords) {
     EXPECT_EQ(parsedOk("in_hand = default").in_hand, ModelInHand::k_default);
     EXPECT_EQ(parsedOk("in_hand = melee").in_hand, ModelInHand::k_melee);

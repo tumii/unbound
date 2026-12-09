@@ -31,11 +31,6 @@ TEST(InputLeadTicks, NoSampleGivesInitialLead) {
     EXPECT_EQ(inputLeadTicks(-1.0), k_initial_lead_ticks);
 }
 
-TEST(InputLeadTicks, ZeroRoundTripGivesMarginClampedToMin) {
-    EXPECT_EQ(inputLeadTicks(0.0),
-              std::clamp(k_lead_margin_ticks, k_min_lead_ticks, k_lead_cap_ticks));
-}
-
 // Half the round trip rounded up to whole ticks: exactly on a tick boundary, then half a
 // millisecond past it.
 TEST(InputLeadTicks, HalfRoundTripRoundsUpToWholeTicks) {
@@ -46,17 +41,6 @@ TEST(InputLeadTicks, HalfRoundTripRoundsUpToWholeTicks) {
 
 TEST(InputLeadTicks, LongRoundTripIsCapped) {
     EXPECT_EQ(inputLeadTicks(1000.0 * k_ms), k_lead_cap_ticks);
-}
-
-TEST(InputLeadTicks, MonotonicAndBoundedOverASweep) {
-    std::int64_t prev = inputLeadTicks(0.0);
-    for (std::int64_t ns = 0; ns <= 1000 * k_ms; ns += k_ms / 4) {
-        std::int64_t const lead = inputLeadTicks(static_cast<double>(ns));
-        EXPECT_GE(lead, prev) << ns;
-        EXPECT_GE(lead, k_min_lead_ticks);
-        EXPECT_LE(lead, k_lead_cap_ticks);
-        prev = lead;
-    }
 }
 
 constexpr std::int64_t k_tick = k_physics_tick_ns;

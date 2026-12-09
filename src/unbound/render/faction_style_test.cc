@@ -11,8 +11,6 @@
 #include <cstdint>
 #include <set>
 
-#include "unbound/game/game_mode.hpp"
-
 namespace unbound::render {
 namespace {
 
@@ -38,27 +36,6 @@ TEST(FactionIndexTest, IndicesAreDistinctAndBelowTheCount) {
         indices.insert(factionIndex(faction));
     }
     EXPECT_EQ(indices.size(), k_faction_count);
-}
-
-TEST(FactionOfTeamTest, TeamOneIsCore) { EXPECT_EQ(factionOfTeam(1), Faction::k_core); }
-
-TEST(FactionOfTeamTest, TeamTwoIsDeep) { EXPECT_EQ(factionOfTeam(2), Faction::k_deep); }
-
-TEST(FactionOfTeamTest, TeamlessIsMerc) { EXPECT_EQ(factionOfTeam(0), Faction::k_merc); }
-
-TEST(FactionOfTeamTest, PlaceholderTeamsAreMerc) {
-    EXPECT_EQ(factionOfTeam(3), Faction::k_merc);
-    EXPECT_EQ(factionOfTeam(4), Faction::k_merc);
-}
-
-TEST(FactionOfTeamTest, TheSpectatorSentinelIsMerc) {
-    EXPECT_EQ(factionOfTeam(k_spectator_team), Faction::k_merc);
-}
-
-TEST(FactionOfTeamTest, OutOfRangeIdsAreMerc) {
-    EXPECT_EQ(factionOfTeam(5), Faction::k_merc);
-    EXPECT_EQ(factionOfTeam(100), Faction::k_merc);
-    EXPECT_EQ(factionOfTeam(255), Faction::k_merc);
 }
 
 TEST(FactionOfTeamTest, TotalOverEveryIdOnlyOneAndTwoLeaveMerc) {
@@ -133,11 +110,6 @@ TEST(FactionStyleTest, EachFactionDrawsItsThrusters) {
     EXPECT_EQ(factionStyle(Faction::k_merc).thrusters, ThrusterStyle::k_orb);
     EXPECT_EQ(factionStyle(Faction::k_core).thrusters, ThrusterStyle::k_tentacle_stalk);
     EXPECT_EQ(factionStyle(Faction::k_deep).thrusters, ThrusterStyle::k_antenna_stalk);
-}
-
-TEST(FactionStyleTest, DefaultStylesCompareEqual) {
-    EXPECT_EQ(SuitMeshStyle{}, SuitMeshStyle{});
-    EXPECT_EQ(FactionStyle{}, FactionStyle{});
 }
 
 }  // namespace

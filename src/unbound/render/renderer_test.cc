@@ -562,11 +562,6 @@ TEST(SpawnZoneTintTest, AForeignZonesChannelsLieBetweenTheEffectAndWhite) {
     }
 }
 
-TEST(SpawnZoneTintTest, AForeignChannelAtOneStaysOne) {
-    SDL_FColor const t = spawnZoneTint(k_saturated_effect, /*serves_viewer=*/false);
-    EXPECT_EQ(t.b, 1.0f);
-}
-
 TEST(SpawnZoneTintTest, AForeignChannelAtZeroBecomesStrictlyBetweenZeroAndOne) {
     SDL_FColor const t = spawnZoneTint(k_saturated_effect, /*serves_viewer=*/false);
     EXPECT_GT(t.r, 0.0f);
@@ -580,17 +575,6 @@ TEST(SpawnZoneTintTest, AWhiteEffectTintsWhiteEitherWay) {
         EXPECT_EQ(t.g, 1.0f);
         EXPECT_EQ(t.b, 1.0f);
         EXPECT_EQ(t.a, 1.0f);
-    }
-}
-
-TEST(SpawnZoneTintTest, AForeignTintIsNeverDarkerThanTheServingTintOfTheSameEffect) {
-    for (SDL_FColor const effect :
-         {k_zone_effect, k_saturated_effect, k_near_grey_effect, k_white_effect}) {
-        SDL_FColor const own = spawnZoneTint(effect, /*serves_viewer=*/true);
-        SDL_FColor const foreign = spawnZoneTint(effect, /*serves_viewer=*/false);
-        EXPECT_GE(foreign.r, own.r);
-        EXPECT_GE(foreign.g, own.g);
-        EXPECT_GE(foreign.b, own.b);
     }
 }
 

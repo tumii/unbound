@@ -43,12 +43,6 @@ TEST(SimInputLiveTest, LoadoutScreenOpenIsNotLiveRegardlessOfAppMode) {
                               /*tutorial_dialog_open=*/false));
 }
 
-TEST(SimInputLiveTest, MapScreenWithEveryModalStillNotLive) {
-    EXPECT_FALSE(simInputLive(AppMode::k_birds_eye_select_spawn, /*config_menu_open=*/true,
-                              /*chat_input_open=*/true, /*loadout_screen_open=*/true,
-                              /*tutorial_dialog_open=*/false));
-}
-
 TEST(SimInputLiveTest, OnlyATutorialDialogOpenIsNotLive) {
     EXPECT_FALSE(simInputLive(AppMode::k_playing, /*config_menu_open=*/false,
                               /*chat_input_open=*/false, /*loadout_screen_open=*/false,

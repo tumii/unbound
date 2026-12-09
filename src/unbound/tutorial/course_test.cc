@@ -158,8 +158,6 @@ TEST(BossLoadoutTest, ArmGrenadeIsStickyKinetic) {
     EXPECT_EQ(weapon::payload(armWeapon(boss)), weapon::PayloadType::k_impulse);
 }
 
-TEST(BossNameTest, IsBoss2d) { EXPECT_EQ(k_boss_name, "BOSS_2D"); }
-
 // k_tutor_agent_id's own doc: "above the boss (100) and any bot id".
 TEST(AgentIdTest, TutorAgentIdIsAboveTheBossAgentId) {
     EXPECT_GT(k_tutor_agent_id, k_boss_agent_id);

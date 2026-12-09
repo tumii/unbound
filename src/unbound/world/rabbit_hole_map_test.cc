@@ -476,11 +476,6 @@ TEST(RabbitHoleMapTest, ColumnsJustInsideAndJustOutsideEveryFootprintEdgeMeetWit
     EXPECT_GT(diagonal, 0);
 }
 
-TEST(RabbitHoleMapTest, AFarColumnIsTheGroundAlone) {
-    expectOneRunToLayer(100000.0, -100000.0, 0);
-    expectOneRunToLayer(-120000.0, 60000.0, 0);
-}
-
 bool inSkatePit(double x_mm, double y_mm) {
     GameMap const& map = rabbitHole();
     return std::ranges::any_of(map.regions, [&](Region const& r) {

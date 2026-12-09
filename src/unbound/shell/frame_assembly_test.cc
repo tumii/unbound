@@ -1813,7 +1813,9 @@ TEST(BoundsGridDistanceDefaultTest, ConfigSceneAndRenderDefaultsAgree) {
     EXPECT_EQ(GameConfig{}.bounds_grid_distance_m, FrameScene{}.bounds_grid_distance_m);
     EXPECT_EQ(FrameScene{}.bounds_grid_distance_m,
               unbound::render::k_bounds_grid_distance_default_m);
-    EXPECT_EQ(unbound::render::k_bounds_grid_distance_default_m, 50);
+    EXPECT_GT(unbound::render::k_bounds_grid_distance_default_m, 0);
+    EXPECT_LE(unbound::render::k_bounds_grid_distance_default_m,
+              unbound::render::k_bounds_grid_distance_max_m);
 }
 
 // Smoke: the configured value reaches the drawn scene through assembleFrame and

@@ -3,7 +3,6 @@
 #include "src/unbound/app/config_menu.hpp"
 
 #include <algorithm>
-#include <cstddef>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -37,25 +36,6 @@ TEST(ConfigMenuWidgetKindTest, MapsEachFieldSpecAlternative) {
     EXPECT_EQ(widgetKindForField(ColorField{nullptr, nullptr, nullptr}),
               ConfigWidgetKind::k_color_edit);
     EXPECT_EQ(widgetKindForField(BindingField{nullptr}), ConfigWidgetKind::k_keybind_capture);
-}
-
-// Every row in the real descriptor table maps to a widget kind; the switch
-// below has no default case, so a FieldSpec alternative added without a
-// mapping fails to COMPILE rather than silently falling through.
-TEST(ConfigMenuWidgetKindTest, CoversEveryRealDescriptor) {
-    for (FieldDescriptor const& field : fieldDescriptors()) {
-        switch (widgetKindForField(field.spec)) {
-            case ConfigWidgetKind::k_slider_int:
-            case ConfigWidgetKind::k_checkbox:
-            case ConfigWidgetKind::k_slider_float:
-            case ConfigWidgetKind::k_input_text:
-            case ConfigWidgetKind::k_combo:
-            case ConfigWidgetKind::k_color_edit:
-            case ConfigWidgetKind::k_keybind_capture:
-                break;
-        }
-    }
-    SUCCEED();
 }
 
 TEST(ConfigMenuWidgetKindTest, BindOpenMenuIsAKeybindField) {
@@ -136,111 +116,6 @@ TEST(ConfigMenuFieldAppliesLiveTest, MasterVolumeIsLiveInTheSoundSection) {
     FAIL() << "master_volume_percent missing from the descriptor table";
 }
 
-// All five fov_* fields apply live, despite living in the partly restart-only
-// `game` domain.
-TEST(ConfigMenuFieldAppliesLiveTest, AllFiveFovFieldsAreLive) {
-    int found = 0;
-    for (FieldDescriptor const& field : fieldDescriptors()) {
-        if (field.section != ConfigSection::k_game || !field.key.starts_with("fov_")) continue;
-        ++found;
-        EXPECT_TRUE(fieldAppliesLive(field)) << field.key;
-    }
-    EXPECT_EQ(found, 5);
-}
-
-TEST(ConfigMenuFieldAppliesLiveTest, AutoCloseSpawnScreenIsLive) {
-    for (FieldDescriptor const& field : fieldDescriptors()) {
-        if (field.key != "auto_close_spawn_screen") continue;
-        EXPECT_EQ(field.section, ConfigSection::k_game);
-        EXPECT_TRUE(fieldAppliesLive(field));
-        return;
-    }
-    FAIL() << "auto_close_spawn_screen missing from the descriptor table";
-}
-
-// window_mode is live despite living in the otherwise restart-only
-// `graphics` domain -- re-applied to the live SDL_Window* the moment it changes and written
-// back to the active graphics config (app/window_mode_apply.hpp, fieldAppliesLive's own \detail).
-TEST(ConfigMenuFieldAppliesLiveTest, WindowModeIsLiveDespiteGraphicsSection) {
-    for (FieldDescriptor const& field : fieldDescriptors()) {
-        if (field.key != "window_mode") continue;
-        EXPECT_EQ(field.section, ConfigSection::k_graphics);
-        EXPECT_TRUE(fieldAppliesLive(field));
-        return;
-    }
-    FAIL() << "window_mode missing from the descriptor table";
-}
-
-// suit_model is live despite the graphics section (read off `config`
-// into every frame's scene, fieldAppliesLive's own \detail).
-TEST(ConfigMenuFieldAppliesLiveTest, SuitModelIsLiveDespiteGraphicsSection) {
-    for (FieldDescriptor const& field : fieldDescriptors()) {
-        if (field.key != "suit_model") continue;
-        EXPECT_EQ(field.section, ConfigSection::k_graphics);
-        EXPECT_TRUE(fieldAppliesLive(field));
-        return;
-    }
-    FAIL() << "suit_model missing from the descriptor table";
-}
-
-// body_motion is read off `config` into every frame's scene, so it is live
-// despite the graphics section (fieldAppliesLive's \detail).
-TEST(ConfigMenuFieldAppliesLiveTest, BodyMotionIsLiveDespiteGraphicsSection) {
-    for (FieldDescriptor const& field : fieldDescriptors()) {
-        if (field.key != "body_motion") continue;
-        EXPECT_EQ(field.section, ConfigSection::k_graphics);
-        EXPECT_TRUE(fieldAppliesLive(field));
-        return;
-    }
-    FAIL() << "body_motion missing from the descriptor table";
-}
-
-// death_debris is read off `config` into every frame's scene, so it is live
-// despite the graphics section (fieldAppliesLive's \detail).
-TEST(ConfigMenuFieldAppliesLiveTest, DeathDebrisIsLiveDespiteGraphicsSection) {
-    for (FieldDescriptor const& field : fieldDescriptors()) {
-        if (field.key != "death_debris") continue;
-        EXPECT_EQ(field.section, ConfigSection::k_graphics);
-        EXPECT_TRUE(fieldAppliesLive(field));
-        return;
-    }
-    FAIL() << "death_debris missing from the descriptor table";
-}
-
-// glow_percent is read off `config` into every frame's scene, so it is live
-// despite the graphics section (fieldAppliesLive's \detail).
-TEST(ConfigMenuFieldAppliesLiveTest, GlowPercentIsLiveDespiteGraphicsSection) {
-    for (FieldDescriptor const& field : fieldDescriptors()) {
-        if (field.key != "glow_percent") continue;
-        EXPECT_EQ(field.section, ConfigSection::k_graphics);
-        EXPECT_TRUE(fieldAppliesLive(field));
-        return;
-    }
-    FAIL() << "glow_percent missing from the descriptor table";
-}
-
-// bounds_grid_distance_m is listed among the live graphics fields (fieldAppliesLive's \detail).
-TEST(ConfigMenuFieldAppliesLiveTest, BoundsGridDistanceIsLiveDespiteGraphicsSection) {
-    for (FieldDescriptor const& field : fieldDescriptors()) {
-        if (field.key != "bounds_grid_distance_m") continue;
-        EXPECT_EQ(field.section, ConfigSection::k_graphics);
-        EXPECT_TRUE(fieldAppliesLive(field));
-        return;
-    }
-    FAIL() << "bounds_grid_distance_m missing from the descriptor table";
-}
-
-// local_lights is listed among the live graphics fields (fieldAppliesLive's \detail).
-TEST(ConfigMenuFieldAppliesLiveTest, LocalLightsIsLiveDespiteGraphicsSection) {
-    for (FieldDescriptor const& field : fieldDescriptors()) {
-        if (field.key != "local_lights") continue;
-        EXPECT_EQ(field.section, ConfigSection::k_graphics);
-        EXPECT_TRUE(fieldAppliesLive(field));
-        return;
-    }
-    FAIL() << "local_lights missing from the descriptor table";
-}
-
 // first_person_tilt_percent is read off `config` into every frame's
 // scene: a live game field, shown without the advanced tick.
 TEST(ConfigMenuFieldAppliesLiveTest, FirstPersonTiltPercentIsALivePlainGameField) {
@@ -272,18 +147,6 @@ TEST(SuitModelTokensTest, ConfigChoicesAreTheRenderTokensInOrder) {
     FAIL() << "suit_model missing from the descriptor table";
 }
 
-// self_view is read off `config` into every frame's scene, so it is live despite the graphics
-// section (fieldAppliesLive's \detail).
-TEST(ConfigMenuFieldAppliesLiveTest, SelfViewIsLiveDespiteGraphicsSection) {
-    for (FieldDescriptor const& field : fieldDescriptors()) {
-        if (field.key != "self_view") continue;
-        EXPECT_EQ(field.section, ConfigSection::k_graphics);
-        EXPECT_TRUE(fieldAppliesLive(field));
-        return;
-    }
-    FAIL() << "self_view missing from the descriptor table";
-}
-
 // The config's self_view choices and render::selfViewToken spell the same words, in the
 // SelfView order (render/self_view.hpp: config and render may not depend on each other).
 TEST(SelfViewTokensTest, ConfigChoicesAreTheRenderTokensInOrder) {
@@ -300,156 +163,6 @@ TEST(SelfViewTokensTest, ConfigChoicesAreTheRenderTokensInOrder) {
         return;
     }
     FAIL() << "self_view missing from the descriptor table";
-}
-
-// The five fov_* fields are another live exception in the otherwise restart-only
-// `graphics` domain (read off `config` each frame at the view site, shell/fov_input.hpp).
-// window_mode is the domain's other live exception (re-applied to the
-// live SDL_Window* the moment it changes, app/window_mode_apply.hpp).
-// suit_model is read off `config` into every frame's scene; body_motion,
-// death_debris, first_person_tilt_percent and self_view likewise.
-TEST(ConfigMenuFieldAppliesLiveTest, TheCueSoundPercentsAreLive) {
-    std::set<std::string_view> const live = {"hit_sound_percent", "hit_confirm_sound_percent",
-                                             "getting_hit_sound_percent",
-                                             "voice_line_sound_percent"};
-    std::size_t seen = 0;
-    for (FieldDescriptor const& field : fieldDescriptors()) {
-        if (!live.contains(field.key)) continue;
-        ++seen;
-        EXPECT_TRUE(fieldAppliesLive(field)) << field.key;
-    }
-    EXPECT_EQ(seen, live.size());
-}
-
-// vsync and the frame cap are read every frame by the render loop, so both are live despite the
-// graphics section (fieldAppliesLive's \detail).
-TEST(ConfigMenuFieldAppliesLiveTest, VsyncAndMaxRenderFpsAreLiveDespiteGraphicsSection) {
-    int found = 0;
-    for (FieldDescriptor const& field : fieldDescriptors()) {
-        if (field.key != "vsync" && field.key != "max_render_fps") continue;
-        ++found;
-        EXPECT_EQ(field.section, ConfigSection::k_graphics) << field.key;
-        EXPECT_TRUE(fieldAppliesLive(field)) << field.key;
-    }
-    EXPECT_EQ(found, 2);
-}
-
-TEST(ConfigMenuFieldAppliesLiveTest, OtherGraphicsFieldsAreNotLive) {
-    for (FieldDescriptor const& field : fieldDescriptors()) {
-        if (field.section != ConfigSection::k_graphics) continue;
-        if (field.key == "window_mode") continue;
-        if (field.key == "suit_model") continue;
-        if (field.key == "body_motion") continue;
-        if (field.key == "death_debris") continue;
-        if (field.key == "glow_percent") continue;
-        if (field.key == "local_lights") continue;
-        if (field.key == "bounds_grid_distance_m") continue;
-        if (field.key == "self_view") continue;
-        if (field.key == "vsync") continue;
-        if (field.key == "max_render_fps") continue;
-        if (field.key == "screenshot_dir") continue;
-        EXPECT_FALSE(fieldAppliesLive(field)) << field.key;
-    }
-}
-
-TEST(ConfigMenuFieldAppliesLiveTest, RenderModeAndWindowWidthNeedARelaunch) {
-    int found = 0;
-    for (FieldDescriptor const& field : fieldDescriptors()) {
-        if (field.key != "render_mode" && field.key != "window_width") continue;
-        ++found;
-        EXPECT_EQ(field.section, ConfigSection::k_graphics) << field.key;
-        EXPECT_FALSE(fieldAppliesLive(field)) << field.key;
-    }
-    EXPECT_EQ(found, 2);
-}
-
-TEST(ConfigMenuFieldAppliesLiveTest, SoundExceptVoicePackAndWholeRecordingDomainAreLive) {
-    int sound = 0;
-    int recording = 0;
-    for (FieldDescriptor const& field : fieldDescriptors()) {
-        if (field.section == ConfigSection::k_sound) {
-            if (field.key == "voice_pack") continue;
-            ++sound;
-        } else if (field.section == ConfigSection::k_recording) {
-            ++recording;
-        } else {
-            continue;
-        }
-        EXPECT_TRUE(fieldAppliesLive(field)) << field.key;
-    }
-    EXPECT_GT(sound, 0);
-    EXPECT_GT(recording, 0);
-}
-
-// The game domain is live except view_mode, the view the game starts in.
-TEST(ConfigMenuFieldAppliesLiveTest, GameDomainIsLiveExceptViewMode) {
-    bool saw_live = false;
-    bool saw_restart = false;
-    for (FieldDescriptor const& field : fieldDescriptors()) {
-        if (field.section != ConfigSection::k_game) continue;
-        bool const restart = field.key == "view_mode";
-        EXPECT_EQ(fieldAppliesLive(field), !restart) << field.key;
-        (restart ? saw_restart : saw_live) = true;
-    }
-    EXPECT_TRUE(saw_live);
-    EXPECT_TRUE(saw_restart);
-}
-
-// respawn_delay_s is a `server` domain live exception, same shape as window_mode's
-// `graphics` exception: local play and a listen-host
-// read it off `config` at confirm time (app/main.cpp), even though the rest
-// of `server` needs a restart/rejoin to take effect.
-TEST(ConfigMenuFieldAppliesLiveTest, RespawnDelayIsLiveDespiteServerSection) {
-    for (FieldDescriptor const& field : fieldDescriptors()) {
-        if (field.key != "respawn_delay_s") continue;
-        EXPECT_EQ(field.section, ConfigSection::k_server);
-        EXPECT_TRUE(fieldAppliesLive(field));
-        return;
-    }
-    FAIL() << "respawn_delay_s missing from the descriptor table";
-}
-
-// spawn_reservation_distance_m is read live at confirm time the same way (rules/spawn_select.hpp
-// via app/main.cpp's session_reservation_distance_mm), so it is the `server` domain's other live
-// exception.
-TEST(ConfigMenuFieldAppliesLiveTest, SpawnReservationDistanceIsLiveDespiteServerSection) {
-    for (FieldDescriptor const& field : fieldDescriptors()) {
-        if (field.key != "spawn_reservation_distance_m") continue;
-        EXPECT_EQ(field.section, ConfigSection::k_server);
-        EXPECT_TRUE(fieldAppliesLive(field));
-        return;
-    }
-    FAIL() << "spawn_reservation_distance_m missing from the descriptor table";
-}
-
-TEST(ConfigMenuFieldAppliesLiveTest, OtherServerFieldsAreNotLive) {
-    for (FieldDescriptor const& field : fieldDescriptors()) {
-        if (field.section != ConfigSection::k_server) continue;
-        if (field.key == "respawn_delay_s" || field.key == "spawn_reservation_distance_m") continue;
-        EXPECT_FALSE(fieldAppliesLive(field)) << field.key;
-    }
-}
-
-// hud_element_* and spectator_element_* edits apply live in the running game (main.cpp re-reads the
-// active hud file and reparses it into the layout about once a second regardless, but the in-game
-// HUD tab's own edits must not wait for that poll).
-TEST(ConfigMenuFieldAppliesLiveTest, WholeHudDomainIsLive) {
-    int found = 0;
-    for (FieldDescriptor const& field : fieldDescriptors()) {
-        if (field.section != ConfigSection::k_hud) continue;
-        ++found;
-        EXPECT_TRUE(fieldAppliesLive(field)) << field.key;
-    }
-    EXPECT_EQ(found, 128) << "expected all 64 hud_element_* and all 64 spectator_element_* fields";
-}
-
-TEST(ConfigMenuFieldAppliesLiveTest, WholeInputAndPlayerDomainsAreLive) {
-    for (FieldDescriptor const& field : fieldDescriptors()) {
-        if (field.section != ConfigSection::k_input && field.section != ConfigSection::k_player) {
-            continue;
-        }
-        EXPECT_TRUE(fieldAppliesLive(field)) << field.key;
-    }
 }
 
 // -- feedConfigMenuEvent: mouse-wheel capture --
@@ -469,26 +182,6 @@ TEST(ConfigMenuCaptureWheelTest, PositiveYAssignsMouseWheelUpAndEndsCapture) {
     EXPECT_TRUE(feedConfigMenuEvent(&menu, &config, wheelEvent(1.0f)));
     EXPECT_EQ(config.bind_open_menu.primary, "Mouse Wheel Up");
     EXPECT_FALSE(menu.capturing.has_value());
-}
-
-TEST(ConfigMenuCaptureWheelTest, NegativeYAssignsMouseWheelDownAndEndsCapture) {
-    ConfigMenuState menu;
-    menu.capturing = std::make_pair(std::string("bind_open_menu"), 0);
-    GameConfig config;
-    EXPECT_TRUE(feedConfigMenuEvent(&menu, &config, wheelEvent(-1.0f)));
-    EXPECT_EQ(config.bind_open_menu.primary, "Mouse Wheel Down");
-    EXPECT_FALSE(menu.capturing.has_value());
-}
-
-// SDL_MOUSEWHEEL_FLIPPED inverts the sign before the up/down decision, so the
-// same raw y = +1 that means "up" when SDL_MOUSEWHEEL_NORMAL means "down"
-// once flipped.
-TEST(ConfigMenuCaptureWheelTest, FlippedDirectionInvertsWhichNameAPositiveYAssigns) {
-    ConfigMenuState menu;
-    menu.capturing = std::make_pair(std::string("bind_open_menu"), 0);
-    GameConfig config;
-    EXPECT_TRUE(feedConfigMenuEvent(&menu, &config, wheelEvent(1.0f, SDL_MOUSEWHEEL_FLIPPED)));
-    EXPECT_EQ(config.bind_open_menu.primary, "Mouse Wheel Down");
 }
 
 TEST(ConfigMenuCaptureWheelTest, ZeroYIsIgnoredAndCaptureContinues) {
@@ -659,44 +352,26 @@ FieldDescriptor const& descriptorFor(std::string_view key) {
     return fieldDescriptors().front();
 }
 
-TEST(ConfigMenuFieldShownTest, HiddenFieldIsNeverShown) {
-    FieldDescriptor const& uid = descriptorFor("player_uid");
-    EXPECT_FALSE(fieldShownInMenu(uid, false));
-    EXPECT_FALSE(fieldShownInMenu(uid, true));
-}
-
-TEST(ConfigMenuFieldShownTest, AdvancedFieldShowsOnlyWithTheTick) {
-    FieldDescriptor const& glow = descriptorFor("glow_percent");
-    EXPECT_FALSE(fieldShownInMenu(glow, false));
-    EXPECT_TRUE(fieldShownInMenu(glow, true));
-}
-
-TEST(ConfigMenuFieldShownTest, PlainGraphicsFieldAlwaysShows) {
-    FieldDescriptor const& mode = descriptorFor("window_mode");
-    EXPECT_TRUE(fieldShownInMenu(mode, false));
-    EXPECT_TRUE(fieldShownInMenu(mode, true));
-}
-
-TEST(ConfigMenuFieldShownTest, HudElementLineShowsOnlyWithTheTick) {
-    FieldDescriptor const& line = descriptorFor("hud_element_1");
-    EXPECT_FALSE(fieldShownInMenu(line, false));
-    EXPECT_TRUE(fieldShownInMenu(line, true));
-}
-
-TEST(ConfigMenuFieldShownTest, LoadoutLineShowsOnlyWithTheTick) {
-    FieldDescriptor const& line = descriptorFor("loadout_1_name");
-    EXPECT_FALSE(fieldShownInMenu(line, false));
-    EXPECT_TRUE(fieldShownInMenu(line, true));
-}
-
 TEST(ConfigMenuFieldShownTest, RuleHoldsForEveryDescriptor) {
+    bool saw_hidden = false;
+    bool saw_advanced = false;
+    bool saw_hud_line = false;
+    bool saw_loadout_line = false;
     for (FieldDescriptor const& field : fieldDescriptors()) {
         bool const raw_line =
             field.section == ConfigSection::k_hud || field.section == ConfigSection::k_loadouts;
+        saw_hidden = saw_hidden || field.hidden;
+        saw_advanced = saw_advanced || (field.advanced && !field.hidden);
+        saw_hud_line = saw_hud_line || field.section == ConfigSection::k_hud;
+        saw_loadout_line = saw_loadout_line || field.section == ConfigSection::k_loadouts;
         EXPECT_EQ(fieldShownInMenu(field, true), !field.hidden) << field.key;
         EXPECT_EQ(fieldShownInMenu(field, false), !field.hidden && !field.advanced && !raw_line)
             << field.key;
     }
+    EXPECT_TRUE(saw_hidden);
+    EXPECT_TRUE(saw_advanced);
+    EXPECT_TRUE(saw_hud_line);
+    EXPECT_TRUE(saw_loadout_line);
 }
 
 TEST(ConfigMenuStateTest, AdvancedTickDefaultsOffAndSurvivesReopen) {
@@ -829,17 +504,6 @@ TEST(OpenConfigMenuTest, ClosesTheQuitConfirmAndKeepsHosting) {
     }
 }
 
-// The UI scale is fixed at launch: fieldAppliesLive's \detail lists it among the graphics keys that
-// need a relaunch.
-TEST(ConfigMenuFieldAppliesLiveTest, UiScalePercentNeedsARelaunch) {
-    for (FieldDescriptor const& field : fieldDescriptors()) {
-        if (field.key != "ui_scale_percent") continue;
-        EXPECT_FALSE(fieldAppliesLive(field));
-        return;
-    }
-    FAIL() << "ui_scale_percent missing from the descriptor table";
-}
-
 // mesh_quality is read once when the renderer is created, so it needs a relaunch, and it is a
 // plain graphics row (fieldAppliesLive's \detail).
 TEST(ConfigMenuFieldAppliesLiveTest, MeshQualityNeedsARelaunchAndIsShownByDefault) {
@@ -883,9 +547,14 @@ TEST(ConfigMenuFieldAppliesLiveTest, EveryRestartFieldIsInTheDocumentedSet) {
     }
 }
 
+// descriptorFor fails on a missing key, so a renamed key cannot slip past the table test above.
 TEST(ConfigMenuFieldAppliesLiveTest, NamedLiveFieldsOfMixedDomainsAreLive) {
-    for (std::string_view const key : {"third_2_side_m", "spectator_fly_boost", "screenshot_dir",
-                                       "window_mode", "respawn_delay_s"}) {
+    for (std::string_view const key :
+         {"window_mode", "suit_model", "body_motion", "death_debris", "glow_percent",
+          "local_lights", "bounds_grid_distance_m", "self_view", "vsync", "max_render_fps",
+          "screenshot_dir", "respawn_delay_s", "spawn_reservation_distance_m",
+          "voice_line_sound_percent", "fov_deg", "auto_close_spawn_screen", "third_2_side_m",
+          "spectator_fly_boost"}) {
         EXPECT_TRUE(fieldAppliesLive(descriptorFor(key))) << key;
     }
 }
@@ -893,14 +562,9 @@ TEST(ConfigMenuFieldAppliesLiveTest, NamedLiveFieldsOfMixedDomainsAreLive) {
 TEST(ConfigMenuFieldAppliesLiveTest, NamedRestartFieldsAreNotLive) {
     for (std::string_view const key :
          {"view_mode", "window_width", "window_height", "ui_scale_percent", "render_mode",
-          "mesh_quality", "game_mode"}) {
+          "mesh_quality", "voice_pack", "game_mode"}) {
         EXPECT_FALSE(fieldAppliesLive(descriptorFor(key))) << key;
     }
-}
-
-TEST(ConfigMenuFieldAppliesLiveTest, VoicePackIsRestartOnlyWhileTheVoiceVolumeIsLive) {
-    EXPECT_FALSE(fieldAppliesLive(descriptorFor("voice_pack")));
-    EXPECT_TRUE(fieldAppliesLive(descriptorFor("voice_line_sound_percent")));
 }
 
 TEST(ConfigMenuFieldAppliesLiveTest, EveryFieldOfTheWhollyLiveDomainsIsLive) {

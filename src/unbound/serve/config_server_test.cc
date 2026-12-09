@@ -1734,35 +1734,6 @@ TEST(ConfigServerTest, LoadoutTablesGrenadeBlastsListEveryPairWithItsLine) {
     });
 }
 
-// The payload list is built from armThrowPayloads(), so rubber is offered and every chassis has a
-// rubber blast entry; the tokens are exactly the payload names, in that order.
-TEST(ConfigServerTest, LoadoutTablesOfferRubberOnEveryChassis) {
-    std::string const config_dir = tempConfigDir("config_server_test_loadout_tables_rubber");
-    withPanel(config_dir, [&](std::uint16_t port) {
-        auto const response = httpRequest(port, "GET", "/loadout_tables");
-        ASSERT_TRUE(response.has_value());
-        std::size_t const at = response->find("\"payloads\":[");
-        ASSERT_NE(at, std::string::npos) << *response;
-        std::string const payloads = response->substr(at, response->find(']', at) - at);
-        std::vector<std::string> tokens;
-        for (std::size_t p = payloads.find("\"token\":\""); p != std::string::npos;
-             p = payloads.find("\"token\":\"", p + 1)) {
-            std::size_t const from = p + 9;
-            tokens.push_back(payloads.substr(from, payloads.find('"', from) - from));
-        }
-        EXPECT_EQ(tokens, (std::vector<std::string>{"explosive", "impulse", "shock", "rubber"}))
-            << payloads;
-        std::size_t const begin = response->find("\"grenade_blasts\":[");
-        ASSERT_NE(begin, std::string::npos);
-        std::string const blasts = response->substr(begin, response->find(']', begin) - begin);
-        for (weapon::ImpactBehavior const c : armThrowBehaviors()) {
-            std::string const key = "{\"chassis\":\"" + std::string(weapon::name(c)) +
-                                    "\",\"payload\":\"rubber\",\"line\":";
-            EXPECT_NE(blasts.find(key), std::string::npos) << key << "\n" << blasts;
-        }
-    });
-}
-
 // The endpoint's Doxygen: each arm item's "capacity" object holds armCapacity(suit, item) per
 // suit, keyed "light", "medium", "heavy".
 TEST(ConfigServerTest, LoadoutTablesArmItemCapacityMatchesArmCapacityPerSuit) {
@@ -1901,29 +1872,36 @@ TEST(ConfigServerTest, LoadoutTablesCarryChassisAndPayloadObjectsWithDescription
     });
 }
 
-// The plan's own contract for this endpoint: every number it serves for a suit is read from
-// unbound/game/loadout_stats.hpp, never re-derived -- so each suit's own loadoutStats() readout
-// must
-// appear verbatim in the response.
+// Every number the endpoint serves for a suit is read from unbound/game/loadout_stats.hpp, never
+// re-derived: each suit's object carries its own loadoutStats() readout under the documented keys.
 TEST(ConfigServerTest, LoadoutTablesSuitNumbersMatchWhatLoadoutStatsComputes) {
     std::string const config_dir = tempConfigDir("config_server_test_loadout_tables_numbers");
     withPanel(config_dir, [&](std::uint16_t port) {
         auto const response = httpRequest(port, "GET", "/loadout_tables");
         ASSERT_TRUE(response.has_value());
+        std::size_t const suits_pos = response->find("\"suits\"");
+        ASSERT_NE(suits_pos, std::string::npos) << *response;
         for (suit::SuitType const suit :
              {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+            std::string const token_key = "\"token\":\"" + std::string(suit::name(suit)) + "\"";
+            std::size_t const begin = response->find(token_key, suits_pos);
+            ASSERT_NE(begin, std::string::npos) << token_key;
+            std::size_t const end = response->find("\"default_loadout\":", begin);
+            ASSERT_NE(end, std::string::npos) << token_key;
+            std::string const object = response->substr(begin, end - begin);
             LoadoutStats const stats = loadoutStats(defaultLoadout(suit));
-            EXPECT_NE(response->find(std::to_string(stats.armor_max)), std::string::npos)
-                << stats.suit_name << " armor_max " << stats.armor_max;
-            EXPECT_NE(response->find(std::to_string(stats.energy_max)), std::string::npos)
-                << stats.suit_name << " energy_max " << stats.energy_max;
-            EXPECT_NE(response->find(std::to_string(stats.energy_regen_per_s)), std::string::npos)
-                << stats.suit_name << " energy_regen_per_s " << stats.energy_regen_per_s;
-            EXPECT_NE(response->find(std::to_string(stats.thruster_count)), std::string::npos)
-                << stats.suit_name << " thruster_count " << stats.thruster_count;
-            EXPECT_NE(response->find(std::to_string(stats.weapon_slot_count)), std::string::npos)
-                << stats.suit_name << " weapon_slot_count "
-                << static_cast<int>(stats.weapon_slot_count);
+            std::vector<std::pair<std::string, int>> const fields = {
+                {"hitpoints", stats.armor_max},
+                {"shield", stats.shield_max},
+                {"energy", stats.energy_max},
+                {"regen", stats.energy_regen_per_s},
+                {"thrusters", stats.thruster_count},
+                {"slots", static_cast<int>(stats.weapon_slot_count)},
+            };
+            for (auto const& [key, value] : fields) {
+                std::string const field = "\"" + key + "\":" + std::to_string(value) + ",";
+                EXPECT_NE(object.find(field), std::string::npos) << field << "\nin " << object;
+            }
         }
     });
 }

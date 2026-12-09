@@ -293,14 +293,14 @@ TEST(BoomBlasterSmokeTest, TooLittleEnergyRefusesTheShot) {
     for (ProjectileState const& p : r.fired.projectiles) EXPECT_NE(p.spawn.weapon, k_w);
 }
 
-TEST(BoomBlasterSmokeTest, OneShotSpawnsSevenPartsWithConsecutiveIds) {
+TEST(BoomBlasterSmokeTest, OneShotSpawnsEveryPelletWithConsecutiveIds) {
     Pair const r = run(scenarioOne(), aimAtLightsChest(), 1);
     ASSERT_EQ(r.shots, 1);
     std::vector<std::uint64_t> ids;
     for (ProjectileState const& p : r.fired.projectiles) {
         if (p.spawn.weapon == k_w) ids.push_back(p.spawn.id);
     }
-    ASSERT_EQ(ids.size(), 7U);
+    ASSERT_EQ(ids.size(), static_cast<std::size_t>(weapon::describe(k_w).firing.pellets));
     std::sort(ids.begin(), ids.end());
     for (std::size_t i = 1; i < ids.size(); ++i) EXPECT_EQ(ids[i], ids[i - 1] + 1);
 }

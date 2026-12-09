@@ -1573,22 +1573,6 @@ TEST(RemoteRailBeamConvention, ShotEndingAFewTicksDownrangeIsDrawnFromTheMuzzleE
         << "the slug never ended downrange";
 }
 
-TEST(RemoteRailBeamConvention, ShotInOpenFlightIsDrawnFromTheMuzzle) {
-    GameMap const map = makeFlatMap();
-    MovementConstraint const constraint = freeHeading();
-    TickPoint const fire_tick = tickFromNanos(40 * k_physics_tick_ns);
-    NetGameEvent const fire =
-        makeFireEvent(fire_tick, k_remote_id, 503, weapon::ProjectileType::k_rail_slug);
-
-    RemoteProjectileReconstructor reconstructor(k_local_id);
-    reconstructor.ingest({fire}, constraint);
-    TickPoint const now = ticksAfter(fire_tick, 3);
-    reconstructor.step(now, map, constraint, {}, {});
-
-    ASSERT_EQ(reconstructor.projectiles().size(), 1u);
-    expectBeamFromFirePosition(reconstructor.projectiles()[0], now, fire, "open flight");
-}
-
 TEST(RemoteRailBeamConvention, ShotCaughtUpPastNowByARecordedDespawnIsDrawnFromTheMuzzle) {
     GameMap const map = makeFlatMap();
     MovementConstraint const constraint = freeHeading();

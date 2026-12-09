@@ -4,7 +4,9 @@
 
 #include <gtest/gtest.h>
 
+#include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <vector>
@@ -141,87 +143,92 @@ TEST(HudBarFractionTest, ZeroVelocityIsZero) {
     EXPECT_FLOAT_EQ(hudBarFraction(HudBarStat::k_speed, state), 0.0f);
 }
 
-// 100 m/s = 360 km/h = k_hud_speed_bar_max_kph exactly -- the bar's full point.
-TEST(HudBarFractionTest, OneHundredMetersPerSecondFillsTheBar) {
-    PlayerState state;
-    state.live.body.velocity = Vec3<ExactSpeed>{100'000 * mm / s, 0 * mm / s, 0 * mm / s};
-    EXPECT_NEAR(hudBarFraction(HudBarStat::k_speed, state), 1.0f, 1e-6f);
+// The speed that fills the bar, in whole mm/s: k_hud_speed_bar_max_kph through speedInUnit's own
+// km/h conversion.
+std::int64_t fullBarMmPerS() {
+    return std::llround(k_hud_speed_bar_max_kph / speedInUnit(1.0, SpeedUnit::k_kmh));
 }
 
-// 50 m/s = 180 km/h = half of k_hud_speed_bar_max_kph.
-TEST(HudBarFractionTest, FiftyMetersPerSecondIsHalfTheBar) {
+PlayerState movingAt(std::int64_t vx_mm_per_s, std::int64_t vy_mm_per_s) {
     PlayerState state;
-    state.live.body.velocity = Vec3<ExactSpeed>{50'000 * mm / s, 0 * mm / s, 0 * mm / s};
-    EXPECT_NEAR(hudBarFraction(HudBarStat::k_speed, state), 0.5f, 1e-6f);
+    state.live.body.velocity =
+        Vec3<ExactSpeed>{vx_mm_per_s * mm / s, vy_mm_per_s * mm / s, 0 * mm / s};
+    return state;
+}
+
+TEST(HudBarFractionTest, TheBarsMaximumSpeedFillsTheBar) {
+    EXPECT_NEAR(hudBarFraction(HudBarStat::k_speed, movingAt(fullBarMmPerS(), 0)), 1.0f, 1e-5f);
+}
+
+TEST(HudBarFractionTest, HalfTheBarsMaximumSpeedIsHalfTheBar) {
+    EXPECT_NEAR(hudBarFraction(HudBarStat::k_speed, movingAt(fullBarMmPerS() / 2, 0)), 0.5f, 1e-5f);
 }
 
 TEST(HudBarFractionTest, SpeedAboveTheMaxClampsToOne) {
-    PlayerState state;
-    state.live.body.velocity = Vec3<ExactSpeed>{200'000 * mm / s, 0 * mm / s, 0 * mm / s};
-    EXPECT_FLOAT_EQ(hudBarFraction(HudBarStat::k_speed, state), 1.0f);
+    EXPECT_FLOAT_EQ(hudBarFraction(HudBarStat::k_speed, movingAt(2 * fullBarMmPerS(), 0)), 1.0f);
 }
 
-// A diagonal velocity uses the vector's magnitude, not any single axis: 60/80/0 m/s has magnitude
-// 100 m/s (3-4-5 triangle scaled by 20), the exact full-bar speed.
+// A diagonal velocity uses the vector's magnitude, not any single axis: a 3-4-5 triangle whose
+// hypotenuse is the full-bar speed fills the bar.
 TEST(HudBarFractionTest, DiagonalVelocityUsesVectorMagnitude) {
-    PlayerState state;
-    state.live.body.velocity = Vec3<ExactSpeed>{60'000 * mm / s, 80'000 * mm / s, 0 * mm / s};
-    EXPECT_NEAR(hudBarFraction(HudBarStat::k_speed, state), 1.0f, 1e-6f);
+    std::int64_t const full = fullBarMmPerS();
+    EXPECT_NEAR(hudBarFraction(HudBarStat::k_speed, movingAt(3 * full / 5, 4 * full / 5)), 1.0f,
+                1e-4f);
 }
 
-// -- hudBarFraction: arm -------------------------------------------------------
+// -- armFillFraction --------------------------------------------------------------
 
-TEST(HudBarFractionTest, ArmChargingAtHalfSpinupIsOneHalf) {
+TEST(ArmFillFractionTest, ArmChargingAtHalfSpinupIsOneHalf) {
     PlayerState state;
     state.live.arm.charge_ns = k_arm_spinup_ns / 2;
-    EXPECT_NEAR(hudBarFraction(HudBarStat::k_arm, state), 0.5f, 1e-6f);
+    EXPECT_NEAR(armFillFraction(state), 0.5f, 1e-6f);
 }
 
-TEST(HudBarFractionTest, ArmChargingAtFullSpinupIsOne) {
+TEST(ArmFillFractionTest, ArmChargingAtFullSpinupIsOne) {
     PlayerState state;
     state.live.arm.charge_ns = k_arm_spinup_ns;
-    EXPECT_NEAR(hudBarFraction(HudBarStat::k_arm, state), 1.0f, 1e-6f);
+    EXPECT_NEAR(armFillFraction(state), 1.0f, 1e-6f);
 }
 
-TEST(HudBarFractionTest, ArmChargeBeyondSpinupClampsToOne) {
+TEST(ArmFillFractionTest, ArmChargeBeyondSpinupClampsToOne) {
     PlayerState state;
     state.live.arm.charge_ns = k_arm_spinup_ns * 2;
-    EXPECT_NEAR(hudBarFraction(HudBarStat::k_arm, state), 1.0f, 1e-6f);
+    EXPECT_NEAR(armFillFraction(state), 1.0f, 1e-6f);
 }
 
-TEST(HudBarFractionTest, ArmIdleWithNoCooldownIsOne) {
+TEST(ArmFillFractionTest, ArmIdleWithNoCooldownIsOne) {
     PlayerState state;
     state.live.arm.charge_ns = 0 * ns;
     state.live.arm.cooldown_remaining = 0 * ns;
-    EXPECT_NEAR(hudBarFraction(HudBarStat::k_arm, state), 1.0f, 1e-6f);
+    EXPECT_NEAR(armFillFraction(state), 1.0f, 1e-6f);
 }
 
-TEST(HudBarFractionTest, ArmCooldownAtFullFireCooldownIsZero) {
+TEST(ArmFillFractionTest, ArmCooldownAtFullFireCooldownIsZero) {
     PlayerState state;
     state.live.arm.charge_ns = 0 * ns;
     state.live.arm.cooldown_remaining = weapon::describe(weapon::k_default_arm_throw).cooldown;
-    EXPECT_NEAR(hudBarFraction(HudBarStat::k_arm, state), 0.0f, 1e-6f);
+    EXPECT_NEAR(armFillFraction(state), 0.0f, 1e-6f);
 }
 
-TEST(HudBarFractionTest, ArmCooldownAtAQuarterFireCooldownIsThreeQuarters) {
+TEST(ArmFillFractionTest, ArmCooldownAtAQuarterFireCooldownIsThreeQuarters) {
     PlayerState state;
     state.live.arm.charge_ns = 0 * ns;
     state.live.arm.cooldown_remaining = weapon::describe(weapon::k_default_arm_throw).cooldown / 4;
-    EXPECT_NEAR(hudBarFraction(HudBarStat::k_arm, state), 0.75f, 1e-6f);
+    EXPECT_NEAR(armFillFraction(state), 0.75f, 1e-6f);
 }
 
-// Charging takes precedence over a nonzero cooldown reading, per armFillFraction's own \detail.
-TEST(HudBarFractionTest, ChargingTakesPrecedenceOverANonzeroCooldown) {
+// Charging takes precedence over a nonzero cooldown reading, per its own \detail.
+TEST(ArmFillFractionTest, ChargingTakesPrecedenceOverANonzeroCooldown) {
     PlayerState state;
     state.live.arm.charge_ns = k_arm_spinup_ns / 2;
     state.live.arm.cooldown_remaining = weapon::describe(weapon::k_default_arm_throw).cooldown;
-    EXPECT_NEAR(hudBarFraction(HudBarStat::k_arm, state), 0.5f, 1e-6f);
+    EXPECT_NEAR(armFillFraction(state), 0.5f, 1e-6f);
 }
 
 // The reload drain reads armFireCooldownNs(snap.arm_item), not always weapon::describe(an arm
 // throwable).cooldown -- the grapple's own 1.5s cycle is a different value from the
 // grenade/protector throw's own cooldown every case above measures against.
-TEST(HudBarFractionTest, GrappleCooldownReadsTheGrapplesOwnFireCooldownNotTheArmThrowsReload) {
+TEST(ArmFillFractionTest, GrappleCooldownReadsTheGrapplesOwnFireCooldownNotTheArmThrowsReload) {
     ASSERT_NE(weapon::describe(weapon::WeaponType::k_grapple).cooldown,
               weapon::describe(weapon::k_default_arm_throw).cooldown)
         << "test setup: the two cooldowns must differ for this to distinguish them";
@@ -231,7 +238,23 @@ TEST(HudBarFractionTest, GrappleCooldownReadsTheGrapplesOwnFireCooldownNotTheArm
     state.live.arm.charge_ns = 0 * ns;
     state.live.arm.cooldown_remaining =
         weapon::describe(weapon::WeaponType::k_grapple).cooldown / 4;
-    EXPECT_NEAR(hudBarFraction(HudBarStat::k_arm, state), 0.75f, 1e-6f);
+    EXPECT_NEAR(armFillFraction(state), 0.75f, 1e-6f);
+}
+
+// hudBarFraction's arm bar is armFillFraction, whatever the arm is doing.
+TEST(HudBarFractionTest, ArmIsArmFillFraction) {
+    PlayerState charging;
+    charging.live.arm.charge_ns = k_arm_spinup_ns / 3;
+    PlayerState cooling;
+    cooling.live.arm.cooldown_remaining =
+        weapon::describe(weapon::k_default_arm_throw).cooldown / 3;
+    PlayerState grappling;
+    grappling.live.arm.item = ArmItem::k_grapple;
+    grappling.live.arm.cooldown_remaining =
+        weapon::describe(weapon::WeaponType::k_grapple).cooldown / 3;
+    for (PlayerState const& state : {PlayerState{}, charging, cooling, grappling}) {
+        EXPECT_EQ(hudBarFraction(HudBarStat::k_arm, state), armFillFraction(state));
+    }
 }
 
 // -- hudBarStatName -------------------------------------------------------------
@@ -276,15 +299,6 @@ TEST(HudBarValueTextTest, EnergyTextIsUnaffectedByOvercharge) {
     state.spawn.suit_type = suit::SuitType::k_heavy;
     state.live.vitals.energy = 500;
     state.live.vitals.overcharge_remaining_ns = 1'000'000 * ns;
-    EXPECT_EQ(hudBarValueText(HudBarStat::k_energy, state, SpeedUnit::k_kmh),
-              "500/" + std::to_string(suit::describe(suit::SuitType::k_heavy).energy));
-}
-
-TEST(HudBarValueTextTest, EnergyHasNoOCSuffixWhenNotOvercharged) {
-    PlayerState state;
-    state.spawn.suit_type = suit::SuitType::k_heavy;
-    state.live.vitals.energy = 500;
-    ASSERT_EQ(state.live.vitals.overcharge_remaining_ns, 0 * ns);
     EXPECT_EQ(hudBarValueText(HudBarStat::k_energy, state, SpeedUnit::k_kmh),
               "500/" + std::to_string(suit::describe(suit::SuitType::k_heavy).energy));
 }
@@ -355,31 +369,7 @@ TEST(HudBarUnitCaptionTest, EveryOtherStatIsEmptyRegardlessOfUnit) {
 
 // -- hudBarLabel ---------------------------------------------------------------
 
-TEST(HudBarLabelTest, HealthLabelReadsArmorAndSuitsArmorMax) {
-    PlayerState state;
-    state.spawn.suit_type = suit::SuitType::k_light;
-    state.live.vitals.armor = 250;
-    EXPECT_EQ(hudBarLabel(HudBarStat::k_health, state, SpeedUnit::k_kmh),
-              "Health 250/" + std::to_string(suit::describe(suit::SuitType::k_light).armor));
-}
-
-TEST(HudBarLabelTest, ShieldLabelReadsShieldAndKShieldMaxHitpoints) {
-    PlayerState state;
-    state.live.vitals.shield = 250;
-    EXPECT_EQ(hudBarLabel(HudBarStat::k_shield, state, SpeedUnit::k_kmh),
-              "Shield 250/" + std::to_string(k_shield_max_hitpoints));
-}
-
-TEST(HudBarLabelTest, EnergyLabelReadsEnergyAndSuitsEnergyMax) {
-    PlayerState state;
-    state.spawn.suit_type = suit::SuitType::k_light;
-    state.live.vitals.energy = 500;
-    EXPECT_EQ(hudBarLabel(HudBarStat::k_energy, state, SpeedUnit::k_kmh),
-              "Energy 500/" + std::to_string(suit::describe(suit::SuitType::k_light).energy));
-}
-
-// 50 m/s = 180 km/h, rounded to an integer, plus the unit's own caption -- matches the fraction
-// test's own conversion.
+// 50 m/s = 180 km/h, rounded to an integer, plus the unit's own caption.
 TEST(HudBarLabelTest, SpeedLabelIsRoundedIntegerPlusUnitCaption) {
     PlayerState state;
     state.live.body.velocity = Vec3<ExactSpeed>{50'000 * mm / s, 0 * mm / s, 0 * mm / s};
@@ -416,44 +406,6 @@ TEST(HudBarLabelTest, ComposesStatNameValueTextAndUnitCaptionWithSpaces) {
         if (!unit_caption.empty()) expected += " " + unit_caption;
         EXPECT_EQ(hudBarLabel(stat, state, SpeedUnit::k_kmh), expected);
     }
-}
-
-// Arm is the one stat whose value text is empty -- hudBarLabel then falls back to just the name,
-// not "Arm " with a trailing space.
-TEST(HudBarLabelTest, ArmLabelIsJustTheStatNameWhenTheValueTextIsEmpty) {
-    PlayerState const state;
-    ASSERT_TRUE(hudBarValueText(HudBarStat::k_arm, state, SpeedUnit::k_kmh).empty());
-    EXPECT_EQ(hudBarLabel(HudBarStat::k_arm, state, SpeedUnit::k_kmh),
-              hudBarStatName(HudBarStat::k_arm));
-}
-
-// -- armFillFraction (standalone; mirrors the k_arm cases above through the dedicated symbol) ----
-
-TEST(ArmFillFractionTest, ChargeBeyondSpinupClampsToOne) {
-    PlayerState state;
-    state.live.arm.charge_ns = k_arm_spinup_ns * 3;
-    EXPECT_NEAR(armFillFraction(state), 1.0f, 1e-6f);
-}
-
-TEST(ArmFillFractionTest, HalfSpinupIsOneHalf) {
-    PlayerState state;
-    state.live.arm.charge_ns = k_arm_spinup_ns / 2;
-    EXPECT_NEAR(armFillFraction(state), 0.5f, 1e-6f);
-}
-
-TEST(ArmFillFractionTest, IdleWithNoCooldownIsOne) {
-    PlayerState state;
-    state.live.arm.charge_ns = 0 * ns;
-    state.live.arm.cooldown_remaining = 0 * ns;
-    EXPECT_NEAR(armFillFraction(state), 1.0f, 1e-6f);
-}
-
-TEST(ArmFillFractionTest, GrappleCooldownAtAQuarterOfItsOwnFireCooldownIsThreeQuarters) {
-    PlayerState state;
-    state.live.arm.item = ArmItem::k_grapple;
-    state.live.arm.cooldown_remaining =
-        weapon::describe(weapon::WeaponType::k_grapple).cooldown / 4;
-    EXPECT_NEAR(armFillFraction(state), 0.75f, 1e-6f);
 }
 
 // -- weaponRowFill / weaponRowMagazineText ---------------------

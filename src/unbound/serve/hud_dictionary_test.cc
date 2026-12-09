@@ -107,13 +107,27 @@ TEST(HudDictionaryPageTest, SwitchAndDictionaryIdsExist) {
 }
 
 TEST(HudDictionaryPageTest, EveryKeyHasARow) {
-    EXPECT_EQ(k_keys.size(), 33u);
     for (std::string const& key : k_keys) EXPECT_TRUE(hasId("hud-key-" + key)) << key;
 }
 
 TEST(HudDictionaryPageTest, EveryTypeHasARow) {
-    EXPECT_EQ(k_types.size(), 24u);
     for (std::string const& type : k_types) EXPECT_TRUE(hasId("hud-type-" + type)) << type;
+    // k_types names every HudElementType: the page's examples spell exactly its words and parse
+    // to every enumerator of the contiguous enum.
+    std::set<std::string> words;
+    std::set<render::HudElementType> parsed_types;
+    for (Pre const& ex : pres("hud-example")) {
+        auto const parsed = render::parseHudElement(ex.body, 0);
+        auto const* e = std::get_if<HudElement>(&parsed);
+        if (e == nullptr) continue;
+        parsed_types.insert(e->type);
+        std::string_view const body = ex.body;
+        if (body.starts_with("type=")) {
+            words.insert(std::string(body.substr(5, body.find(' ') - 5)));
+        }
+    }
+    EXPECT_EQ(parsed_types.size(), static_cast<std::size_t>(render::HudElementType::k_queue) + 1);
+    EXPECT_EQ(words, std::set<std::string>(k_types.begin(), k_types.end()));
 }
 
 TEST(HudDictionaryPageTest, EveryExampleParsesAndTheExamplesCoverEveryType) {

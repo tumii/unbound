@@ -41,14 +41,6 @@ using weapon::WeaponType;
 
 // --- weapon::countsMidair ---
 
-TEST(CountsMidairTest, EqualsTheBodyRowForEveryWeapon) {
-    for (std::uint8_t i = 0; i < static_cast<std::uint8_t>(WeaponType::k_count); ++i) {
-        auto const w = static_cast<WeaponType>(i);
-        EXPECT_EQ(weapon::countsMidair(w), weapon::describe(weapon::projectile(w)).midair)
-            << "weapon " << int{i};
-    }
-}
-
 TEST(CountsMidairTest, FollowsTheBodyClasses) {
     for (std::uint8_t i = 0; i < static_cast<std::uint8_t>(WeaponType::k_count); ++i) {
         auto const w = static_cast<WeaponType>(i);

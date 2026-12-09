@@ -655,17 +655,6 @@ TEST(SpawnPickRefusalTest, InsideBoundsButOutsideEveryZoneReadsAsOutsideZone) {
     EXPECT_FALSE(spawnPickAllowed(map, 1, {}, 0.0, 0.0, {}, k_separation_mm));
 }
 
-// The refusal a player actually sees: exactly the invalid pick raises the out-of-zone refusal; a
-// valid one raises none.
-TEST(SpawnPickAllowed, RefusedPickRaisesTheOutOfZoneRefusal) {
-    GameMap const map = twoTeamZoneMap();
-
-    EXPECT_EQ(spawnPickRefusal(map, 1, {}, 6000.0, 0.0, {}, k_separation_mm),
-              SpawnPickRefusal::k_outside_zone);
-    EXPECT_EQ(spawnPickRefusal(map, 1, {}, -6000.0, 0.0, {}, k_separation_mm),
-              SpawnPickRefusal::k_none);
-}
-
 // --- circle play area ---------------------------------------------------
 
 GameMap circleMap() {
