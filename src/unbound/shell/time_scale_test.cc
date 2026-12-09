@@ -4,13 +4,12 @@
 
 #include <gtest/gtest.h>
 
-#include <cstdint>
 #include <vector>
+
+#include "unbound/kinematics/tuning.hpp"
 
 namespace unbound::app {
 namespace {
-
-constexpr std::int64_t k_tick_ns = 10'000'000;
 
 // The four classes (default, interior, min, max), each paused and running.
 std::vector<TimeScale> everyClass() {
@@ -146,29 +145,31 @@ TEST(WithTimeScalePercentTest, KeepsPausedAndAlwaysYieldsAnOnGridInRangePercent)
 }
 
 TEST(TickWallPeriodNsTest, ScalesTheTickInverselyWithThePercentage) {
-    EXPECT_EQ(tickWallPeriodNs(TimeScale{100, false}, k_tick_ns), k_tick_ns);
-    EXPECT_EQ(tickWallPeriodNs(TimeScale{50, false}, k_tick_ns), 2 * k_tick_ns);
-    EXPECT_EQ(tickWallPeriodNs(TimeScale{200, false}, k_tick_ns), k_tick_ns / 2);
-    EXPECT_EQ(tickWallPeriodNs(TimeScale{5, false}, k_tick_ns), 20 * k_tick_ns);
-    EXPECT_EQ(tickWallPeriodNs(TimeScale{400, false}, k_tick_ns), k_tick_ns / 4);
+    EXPECT_EQ(tickWallPeriodNs(TimeScale{100, false}, k_physics_tick_ns), k_physics_tick_ns);
+    EXPECT_EQ(tickWallPeriodNs(TimeScale{50, false}, k_physics_tick_ns), 2 * k_physics_tick_ns);
+    EXPECT_EQ(tickWallPeriodNs(TimeScale{200, false}, k_physics_tick_ns), k_physics_tick_ns / 2);
+    EXPECT_EQ(tickWallPeriodNs(TimeScale{5, false}, k_physics_tick_ns), 20 * k_physics_tick_ns);
+    EXPECT_EQ(tickWallPeriodNs(TimeScale{400, false}, k_physics_tick_ns), k_physics_tick_ns / 4);
 }
 
 TEST(TickWallPeriodNsTest, TruncatesANonDividingPercentage) {
-    EXPECT_EQ(tickWallPeriodNs(TimeScale{35, false}, k_tick_ns), k_tick_ns * 100 / 35);
+    EXPECT_EQ(tickWallPeriodNs(TimeScale{35, false}, k_physics_tick_ns),
+              k_physics_tick_ns * 100 / 35);
 }
 
 TEST(TickWallPeriodNsTest, IgnoresPaused) {
     for (TimeScale const scale : everyClass()) {
-        EXPECT_EQ(tickWallPeriodNs(scale, k_tick_ns),
-                  tickWallPeriodNs(TimeScale{scale.percent, !scale.paused}, k_tick_ns));
+        EXPECT_EQ(tickWallPeriodNs(scale, k_physics_tick_ns),
+                  tickWallPeriodNs(TimeScale{scale.percent, !scale.paused}, k_physics_tick_ns));
     }
 }
 
 TEST(TickWallPeriodNsTest, StrictlyDecreasingAcrossTheGrid) {
     for (int p = k_time_scale_min_percent; p < k_time_scale_max_percent;
          p += k_time_scale_step_percent) {
-        EXPECT_GT(tickWallPeriodNs(TimeScale{p, false}, k_tick_ns),
-                  tickWallPeriodNs(TimeScale{p + k_time_scale_step_percent, false}, k_tick_ns))
+        EXPECT_GT(
+            tickWallPeriodNs(TimeScale{p, false}, k_physics_tick_ns),
+            tickWallPeriodNs(TimeScale{p + k_time_scale_step_percent, false}, k_physics_tick_ns))
             << p;
     }
 }

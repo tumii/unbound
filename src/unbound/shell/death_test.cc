@@ -56,7 +56,7 @@ PlayerState countingBody(GameMap const& /*map*/, double /*x_mm*/, double /*y_mm*
 class DeathTest : public ::testing::Test {
    protected:
     DeathTest() {
-        m_session.local_play = true;
+        m_session.net_mode = ShellNetMode::k_local;
         m_in.config = &m_config;
         m_in.bindings = &m_bindings;
         m_in.input_bindings = &m_input_bindings;
@@ -65,7 +65,6 @@ class DeathTest : public ::testing::Test {
         m_in.supports_mouselook = true;
         m_in.now_ns = k_second_ns;
         g_bodies_made = 0;
-        m_context.map = &m_map;
         m_context.make_body = &countingBody;
         m_funnel.join_funnel.team = 0;
         m_funnel.join_funnel.loadout_confirmed = true;
@@ -168,7 +167,7 @@ class DeathTest : public ::testing::Test {
     ShellSession m_session;
     FrameInputs m_in;
     GameMap m_map = flatFloor();
-    FunnelContext m_context;
+    FunnelContext m_context{.map = m_map};
     FunnelState m_funnel;
     CameraState m_cameras;
     PanelFlags m_panels;

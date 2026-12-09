@@ -174,6 +174,7 @@ cc_test(
     srcs = ["time_scale_test.cc"],
     deps = [
         ":time_scale",
+        "//unbound/kinematics:tuning",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -1429,9 +1430,13 @@ cc_test(
     srcs = ["replay_free_fly_smoke_test.cc"],
     deps = [
         ":camera_track",
+        ":death",
+        ":death_cause",
         ":frame_inputs",
         ":keys",
         ":playback_command",
+        ":requests",
+        ":screen_state",
         ":session_datums",
         ":shell",
         "//src/unbound/config",

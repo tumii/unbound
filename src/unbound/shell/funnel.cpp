@@ -293,7 +293,7 @@ void applyFunnelCommand(FunnelState& state, ScreenState& screen, DeathState& dea
                 if (c.pick && acceptSpawnPick(state, in, context, *c.pick)) {
                     state.spawn_veil_at_ns.reset();
                     state.pending_spawn_point = *c.pick;
-                    if (!in.session->local_play && !context.free_heading) {
+                    if (in.session->net_mode != ShellNetMode::k_local && !context.free_heading) {
                         state.pending_spawn_point.y = 0.0;
                     }
                     state.drag_anchor_px_x = c.x;

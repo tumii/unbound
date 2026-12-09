@@ -185,8 +185,7 @@ class Frame {
 
     /// \brief What a published spawn is built against, as of now.
     [[nodiscard]] FunnelContext funnelContext() const {
-        FunnelContext context;
-        context.map = m_in.map.map;
+        FunnelContext context{.map = *m_in.map.map};
         context.active_slice = m_s.active_slice;
         context.free_heading = sessionFreeHeading(m_s.cameras, m_session);
         context.respawn_hold =
@@ -201,7 +200,8 @@ class Frame {
     void applyFunnelEffects() {
         FunnelAppEffects const effects = takeFunnelAppEffects(m_s.funnel);
         if (effects.published_spawn.has_value()) {
-            if (m_session.local_play) m_s.active_slice = *effects.published_spawn;
+            if (m_session.net_mode == ShellNetMode::k_local)
+                m_s.active_slice = *effects.published_spawn;
             m_out.renderer.emplace_back(SliceChanged{m_s.active_slice});
             m_out.renderer.emplace_back(ClearTrails{});
             reseedLook(m_s.cameras, effects.published_spawn->direction);
@@ -299,8 +299,8 @@ class Frame {
             (!m_session.tutorial_active || tutorial_view.gates.side_view ||
              tutorial_view.completed) &&
             app::sliceToggleAllowed(app::ViewPolicyInputs{
-                !m_session.local_play, !sessionFreeHeading(m_s.cameras, m_session),
-                m_view.session.slice_view_allowed});
+                m_session.net_mode != ShellNetMode::k_local,
+                !sessionFreeHeading(m_s.cameras, m_session), m_view.session.slice_view_allowed});
         context.funnel_input_live =
             ui::funnelInputLive(m_s.funnel.join_funnel, m_s.screen.app_mode != AppMode::k_playing);
         ui::FunnelPanels const panels = funnelPanelsOf(m_s.funnel, m_session);
@@ -975,8 +975,9 @@ ShellState makeShellState(ShellSession const& session, GameConfig const& config)
     ShellState state;
     state.reload = makeHotReloadState(config, session.config_dir, 0);
     state.screen.app_mode = session.tutorial_active || session.replay_mode ? AppMode::k_playing
-                            : session.joined_client ? AppMode::k_connecting
-                                                    : AppMode::k_birds_eye_select_spawn;
+                            : session.net_mode == ShellNetMode::k_joined_client
+                                ? AppMode::k_connecting
+                                : AppMode::k_birds_eye_select_spawn;
     state.funnel = makeFunnelState(session, config);
     state.cameras = makeCameraState(session, config, session.ego_start_mm);
     state.controls = makeControlsState(config);

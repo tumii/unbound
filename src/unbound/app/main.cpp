@@ -1240,9 +1240,9 @@ int main(int argc, char** argv) {
     // The id counter of the requests the app issues itself (the live identity edit); no shell
     // module issues that kind.
     unbound::shell::RequestState app_request_ids;
-    // The development time scale: owned here, session-only, published to the local session thread
-    // whenever it changes (a time-scale key through the shell, or the settings menu). It never
-    // leaves its default outside local play.
+    /// The development time scale: owned here, session-only, published to the local session thread
+    /// whenever it changes (a time-scale key through the shell, or the settings menu). It never
+    /// leaves its default outside local play.
     unbound::app::TimeScale time_scale;
     std::array<char, unbound::k_max_chat_text_bytes + 1> chat_draft{};
     unbound::ui::ChatHistory chat_history;
@@ -1276,9 +1276,11 @@ int main(int argc, char** argv) {
     std::uint64_t overlays_epoch = 0;
 
     unbound::shell::ShellSession shell_session;
-    shell_session.local_play = net.mode == NetMode::k_local;
-    shell_session.listen_host = net.mode == NetMode::k_host;
-    shell_session.joined_client = net.mode == NetMode::k_client;
+    shell_session.net_mode =
+        net.mode == NetMode::k_local    ? unbound::shell::ShellNetMode::k_local
+        : net.mode == NetMode::k_host   ? unbound::shell::ShellNetMode::k_listen_host
+        : net.mode == NetMode::k_client ? unbound::shell::ShellNetMode::k_joined_client
+                                        : unbound::shell::ShellNetMode::k_none;
     shell_session.replay_mode = replay_mode;
     shell_session.replay_follow_third = capture_mode && capture_options->third_person;
     shell_session.camera_track = capture_track ? capture_track : preview_track;

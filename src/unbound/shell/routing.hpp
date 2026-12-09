@@ -272,7 +272,7 @@ struct RoutingState {
 ///   Terms the handler list of routeEventStep uses: "in play" is app_mode == k_playing, "on the
 ///   spawn screen" is k_birds_eye_select_spawn, "connecting" is k_connecting; "a mouselook
 ///   backend" is in.supports_mouselook; "in a replay" is session->replay_mode, "the tutorial"
-///   session->tutorial_active, "local play" session->local_play; "the body is ready" is
+///   session->tutorial_active, "local play" session->net_mode == k_local; "the body is ready" is
 ///   spawn_release_ready; "no kill-cam shown" tests killcam_on only; "any playback" is
 ///   replay_playback_active; "the after-death view" is killcam_on || death_zoom_active; "ImGui
 ///   wanting the mouse" is in.imgui.want_capture_mouse and "ImGui text input" is
@@ -476,8 +476,8 @@ void beginRouteFrame(RoutingState& state);
 ///   - k_screenshot: the screenshot key down: Screenshot.
 ///   - k_replay_keys: outside a replay, no ImGui text input, a non-repeat down: ReplayKey per
 ///     matching replay binding.
-///   - k_time_scale: local play, a non-repeat down: TimeScaleKey per matching time-scale
-///     binding.
+///   - k_time_scale: local play, no ImGui text input, a non-repeat down: TimeScaleKey per
+///     matching time-scale binding.
 ///   - k_playback: in a replay or while live_playback (a live rewind buffer plays outside a
 ///     replay), settings closed, no ImGui text input, a non-repeat down: PlaybackKey per matching
 ///     playback binding, in this order: time_faster k_faster, time_slower k_slower, time_reset
@@ -522,7 +522,9 @@ void beginRouteFrame(RoutingState& state);
 ///     panel open: ConfirmRememberedSpawn.
 ///   - k_wheel: the wheel with no panel open: MapWheel on the spawn screen, Wheel elsewhere.
 ///   - k_button_down: a button press with no panel open: SpectatorClick for a left press while
-///     spectating in play on a mouselook backend without ImGui wanting the mouse; HudPress for a
+///     spectating in play on a mouselook backend without ImGui wanting the mouse and with the
+///     mouse not relative (a held look button in free fly grabs it, so the cursor position
+///     means nothing); HudPress for a
 ///     left press while spectating or in a replay, in play, without ImGui wanting the mouse and
 ///     with the mouse not relative; then MapPanStart for a right press on the spawn screen, or
 ///     MapPress (with the event's world_pick) for a left press there with map_active; both
