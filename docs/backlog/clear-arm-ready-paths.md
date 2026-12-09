@@ -10,8 +10,6 @@ Draft from the bookkeeping audit (docs/reports/2026-10-31-debt-critic.md); the d
 - [26-10-19-02](../issues/low-26-10-19-02-tube-clearance-residuals.md): Tube clearance residuals
 - [26-10-06-05](../issues/low-26-10-06-05-arm-firing-ready-violations.md): Arm firing/ready pose clip violations and clearance promise
 - [26-10-04-00](../issues/low-26-10-04-00-rail-arm-clearance.md): Rail arm: gun path, no-snap, test nits
-- [26-09-29-11](../issues/low-26-09-29-11-large-draw-clearance-and-rail-grip.md): Large draw clearance and rail grip precision
-- [26-10-13-02](../issues/low-26-10-13-02-ready-arm-segment-lengths.md): Ready-arm segment lengths
 
 Also: PLAYTEST P-REN-23, P-ARM-23, P-ARM-05.
 

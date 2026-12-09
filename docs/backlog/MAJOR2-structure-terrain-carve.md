@@ -4,7 +4,6 @@ Draft from a review of how buildings meet the terrain; the developer takes it ov
 
 ## Absorbs
 
-- [26-10-26-16](../issues/low-26-10-26-16-z-span-void-render-cut.md) (a z-span void region near the terrain draws closed, its walls are not clipped at the terrain)
 - Item (a) of [26-07-31-04](../issues/low-26-07-31-04-map-compiler-cleanups.md) (`ground_relative` placement resolves z against layer 0 only), at least decided
 
 ## Problem
