@@ -492,7 +492,7 @@ void saveMap(GameMap const& map, std::string const& path) {
 
 namespace {
 
-/// \brief Opens `path` and reads the file's head: the magic and the flag-modes byte. Throws as
+/// \brief Reads the head of `in`, opened on `path`: the magic and the flag-modes byte. Throws as
 ///   loadMap documents for those two.
 MapFlagModes readMapHead(std::ifstream& in, std::string const& path) {
     if (!in) throw std::runtime_error("LoadMap: cannot open " + path);

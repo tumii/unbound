@@ -91,11 +91,10 @@ struct HostCommandOutcome {
 ///     - When the load throws a std::exception (a stem with no map file, an unreadable or
 ///       malformed file): "[<log_tag>] map '<stem>' failed to load: <what>" is printed and the
 ///       line "failed to load <stem>" answers the sender (host.replyToRequester). Nothing in the
-///       target changes
-///       (`rule_overlay` and `running_preset` included), no flag is set. A std::exception thrown
-///       later in the success path (by the rebuild) takes the same report, with `owned_map`,
-///       `active_map`, `map_stem` (and `mode_rules` and `running_preset` where they were set
-///       above) already changed and no flag set.
+///       target changes (`rule_overlay` and `running_preset` included), no flag is set. A
+///       std::exception thrown later in the success path (by the rebuild) takes the same report,
+///       with `owned_map`, `active_map`, `map_stem` (and `mode_rules` and `running_preset` where
+///       they were set above) already changed and no flag set.
 ///   - RestartCommand: rebuild; then `restartReplayMap(replay, map_stem, log_tag)`;
 ///     `world_rebuilt`.
 ///   - SetModeCommand{kind, preset}: `mode_rules`, `running_preset` and `setModeRules` as for a
