@@ -10,6 +10,7 @@
 #include "src/unbound/server/bot_roster.hpp"
 #include "src/unbound/world/command_grammar.hpp"
 #include "src/unbound/world/team_palette.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/team_playable.hpp"
 
 namespace unbound {

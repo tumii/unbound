@@ -38,6 +38,7 @@
 #include "unbound/game/flag.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/game/match_event.hpp"
 #include "unbound/game/match_phase.hpp"
 #include "unbound/game/player_role.hpp"
 #include "unbound/game/suit_cap.hpp"

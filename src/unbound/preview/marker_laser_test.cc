@@ -11,6 +11,7 @@
 
 #include "src/unbound/physics/laser_ray.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/kinematics/suit.hpp"

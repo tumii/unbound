@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "src/unbound/render/session_types.hpp"
+#include "src/unbound/ui/bodiless_kind.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/match_phase.hpp"

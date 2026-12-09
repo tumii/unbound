@@ -393,7 +393,7 @@ genrule(
     tools = ["//src/unbound/world:map_compile"],
 )
 
-# "ubd_drop": a frozen drop-impact ripple field in a round 200 m play area, with
+# "ubd_drop": a frozen drop-impact ripple field in a round play area of 200 m radius, with
 # frustum towers and sphere structures. See maps/ubd_drop_source/gen_drop.py.
 genrule(
     name = "ubd_drop_ubdmap_gen",

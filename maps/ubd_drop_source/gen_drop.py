@@ -3,7 +3,7 @@
 
 """Generates the "ubd_drop" map: a water surface frozen just after a drop
 hit it -- a 30 m peak in the middle and concentric ripples around it -- with bone-white towers
-standing in the ripples inside a round 200 m play area.
+standing in the ripples inside a round play area of 200 m radius.
 
 Spawn zones: the north (team 2) and south (team 1) fifths of the play circle, inset 2 m.
 
@@ -54,8 +54,8 @@ START_AMPLITUDE_M = 7.0
 AMPLITUDE_SHRINK = 0.9
 MIN_AMPLITUDE_M = 1.0
 
-# ISSUE 26-09-30-28 gen_drop.py hard-codes derived numbers; stale comments after rescale
-CORNER_OFFSET_M = 140.714
+CORNER_EDGE_MARGIN_M = 1.0
+CORNER_OFFSET_M = (PLAY_RADIUS_M - CORNER_EDGE_MARGIN_M) / math.sqrt(2.0)
 CORNER_TOP_M = 20.0
 CORNER_TOP_RADIUS_M = 5.0
 CORNER_BOTTOM_RADIUS_M = 6.0
@@ -77,7 +77,10 @@ BIG_SPHERE_RADIUS_M = 3.0
 SMALL_SPHERE_RADIUS_M = 1.0
 SMALL_SPHERE_LIFT_M = 3.0
 SMALL_SPHERE_SEARCH_M = 1.5
-SMALL_SPHERE_CRESTS = [(30.0, 30.0), (70.0, 60.0), (150.0, 15.0), (190.0, 20.0)]
+SMALL_SPHERE_CRESTS = [
+    (RIPPLE_CREST_M + crest_index * RIPPLE_WAVELENGTH_M, offset_deg)
+    for crest_index, offset_deg in ((-2, 30.0), (-1, 60.0), (1, 15.0), (2, 20.0))
+]
 
 SPAWN_BAND_SHARE = 0.2
 SPAWN_EDGE_INSET_M = 2.0

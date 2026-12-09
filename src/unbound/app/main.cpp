@@ -146,6 +146,7 @@
 #include "src/unbound/ui/match_summary_layout.hpp"
 #include "src/unbound/ui/session_derivations.hpp"
 #include "src/unbound/ui/spawn_screen_exit.hpp"
+#include "src/unbound/ui/tutorial_view.hpp"
 #include "src/unbound/visibility/knowledge.hpp"
 #include "src/unbound/world/chat_line_rated.hpp"
 #include "src/unbound/world/chat_rate.hpp"

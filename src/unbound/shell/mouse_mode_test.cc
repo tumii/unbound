@@ -3,6 +3,7 @@
 #include "src/unbound/shell/mouse_mode.hpp"
 
 #include "gtest/gtest.h"
+#include "src/unbound/render/renderer_api.hpp"
 
 namespace unbound::app {
 namespace {

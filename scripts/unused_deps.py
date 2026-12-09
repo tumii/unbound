@@ -9,8 +9,9 @@ Usage: python3 scripts/unused_deps.py [--check]
             cc target `T` (cc_library, cc_binary or cc_test under //src, //unbound or //tools)
             that has at least one header, and no file of `T`'s own `srcs` or `hdrs` includes
             any of `D`'s headers. Exits 0.
-  --check   the same findings minus scripts/unused_deps_allow.txt; prints the remaining ones
-            and exits 1 when there are any, 0 otherwise.
+  --check   the same findings minus scripts/unused_deps_allow.txt; prints the remaining ones and
+            every stale allowlist pair (one that suppresses no finding, as `stale allowlist
+            line: T -> D`), and exits 1 when there is either, 0 otherwise.
 allowlist   one `//a:b -> //c:d  # reason` per line; `#` starts a comment; blank lines ignored.
 query       one `bazel query --output=xml` call (QUERY_ARGV) over //src/..., //unbound/...,
             //tools/... and //third_party/..., read for every cc rule's `srcs`, `hdrs`,
@@ -123,7 +124,6 @@ def parseIncludes(text: str) -> set[str]:
     return set(INCLUDE_LINE.findall(text))
 
 
-# ISSUE 26-09-29-16 Close unused_deps.py allowlist and blind spots
 def parseAllow(text: str) -> set[tuple[str, str]]:
     r"""\brief Parses the allowlist into a `set[tuple[str, str]]` of (target, dep) pairs, both
       sides whitespace-stripped; the set is the `allow` argument of `unused_deps`.
@@ -140,16 +140,34 @@ def parseAllow(text: str) -> set[tuple[str, str]]:
     return allow
 
 
+def staleAllow(
+    allow: set[tuple[str, str]], findings: list[tuple[str, str]]
+) -> list[tuple[str, str]]:
+    r"""\brief The allowlist pairs of `allow` that suppress nothing: every pair not among
+      `findings` (the findings computed with an empty allowlist). Sorted by target, then dep.
+      Pure; empty list when every pair matches a finding."""
+    found = set(findings)
+    return sorted(pair for pair in allow if pair not in found)
+
+
+def formatStale(stale: list[tuple[str, str]]) -> str:
+    r"""\brief A single string with one `stale allowlist line: T -> D` line per pair, in the given
+      order, joined by `\n` with no trailing newline; the empty string for no pairs."""
+    return "\n".join(f"stale allowlist line: {target} -> {dep}" for target, dep in stale)
+
+
 def formatFindings(findings: list[tuple[str, str]]) -> str:
     r"""\brief A single string with one `T -> D` line per finding, in the given order, joined by
       `\n` with no trailing newline; the empty string for no findings."""
     return "\n".join(f"{target} -> {dep}" for target, dep in findings)
 
 
-def checkExitCode(findings: list[tuple[str, str]]) -> int:
-    r"""\brief The `--check` exit status: 1 when `findings` (already allowlist-filtered) is
-      non-empty, 0 otherwise."""
-    return 1 if findings else 0
+def checkExitCode(
+    findings: list[tuple[str, str]], stale: list[tuple[str, str]] | None = None
+) -> int:
+    r"""\brief The `--check` exit status: 1 when `findings` (already allowlist-filtered) or
+      `stale` (the `staleAllow` pairs; none when omitted) is non-empty, 0 otherwise."""
+    return 1 if findings or stale else 0
 
 
 def parseQueryXml(
@@ -216,9 +234,10 @@ def main(argv: list[str]) -> int:
       exist in the tree, and prints the findings.
     \detail Without `--check`: every finding is printed (no allowlist) and the result is 0.
       With `--check`: `scripts/unused_deps_allow.txt` (when present) is parsed with `parseAllow`,
-      its pairs are filtered out by `unused_deps`, the remaining findings are printed (or a
-      `clean` line when none remain), and the result is `checkExitCode` of them (1 when any
-      remain, 0 otherwise). A first-party dep absent from the query gets an empty header list,
+      its pairs are filtered out by `unused_deps`, the remaining findings are printed, then the
+      `staleAllow` pairs (allowlist pairs that match no unfiltered finding) with `formatStale`
+      (or a `clean` line when neither remains), and the result is `checkExitCode` of both (1 when
+      any remain, 0 otherwise). A first-party dep absent from the query gets an empty header list,
       so it is never reported. A failing bazel query exits with bazel's code.
     """
     parser = argparse.ArgumentParser(description=__doc__)
@@ -245,9 +264,12 @@ def main(argv: list[str]) -> int:
     if findings:
         print(formatFindings(findings))
     if args.check:
-        if not findings:
+        stale = staleAllow(allow, unused_deps(targets, headers_of, includes_of, set()))
+        if stale:
+            print(formatStale(stale))
+        if not findings and not stale:
             print(f"unused deps check: clean ({len(targets)} targets)")
-        return checkExitCode(findings)
+        return checkExitCode(findings, stale)
     return 0
 
 

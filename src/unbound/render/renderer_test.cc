@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <optional>
 
+#include "src/unbound/render/map_view.hpp"
 #include "src/unbound/render/rubber_patch_visual.hpp"
 #include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/render/visuals.hpp"

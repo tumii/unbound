@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
-# ISSUE 26-10-21-08 tools/profile.sh restarts the Bazel server and kills a concurrent build
 # Runs a profiler around a canned bench scenario or the client, built with --config=profile
 # (symbols, frame pointers, the default -O2).
 # usage: tools/profile.sh <perf|callgrind> <out_dir> <scenario-name|play> [args...]
@@ -11,6 +10,8 @@
 #             <out>/callgrind_report.txt (open with kcachegrind).
 #   A scenario is tools/bench/scenarios/<name>.sh, run with its output in <out>/bench; `play` runs
 #   bazel-bin/src/unbound/app/main. [args...] go to the scenario script or the client.
+# The profile build replaces Bazel's analysis cache for this checkout, so it warns first: a build
+# or test running in parallel in the same checkout may be disturbed.
 # Exit 2 on a bad argument (including `callgrind ... play`), 3 when the tool is missing.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
@@ -45,6 +46,7 @@ if [[ $tool == callgrind ]] && ! command -v valgrind > /dev/null; then
     exit 3
 fi
 
+echo "warning: the --config=profile build replaces this checkout's Bazel analysis cache and can disturb a build or test running in parallel here" >&2
 if [[ $target == play ]]; then
     bazel build --config=profile //src/unbound/app:main
 else

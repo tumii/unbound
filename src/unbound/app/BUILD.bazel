@@ -1274,13 +1274,13 @@ cc_binary(
         "//src/unbound/session:session_world",
         "//src/unbound/shell:view_policy",
         "//src/unbound/config",
-        "//src/unbound/physics:types",
         "//src/unbound/platform:paths",
         "//src/unbound/replay:format",
         "//src/unbound/replay:recording_session",
         "//src/unbound/rules:slice_wars",
         "//src/unbound/world:map_data",
         "//unbound/game:game_mode",
+        "//unbound/state:rules",
     ],
 )
 
