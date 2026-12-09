@@ -27,7 +27,9 @@ ViewMode mouselookViewMode(int index) { return index == 0 ? ViewMode::k_first : 
 ///   pure client never publishes one.
 void publishConstraint(MovementConstraint const& constraint, ShellSession const& session,
                        RequestState& ids, ShellRequests& requests) {
-    if (!session.local_play && !session.listen_host) return;
+    if (session.net_mode != ShellNetMode::k_local &&
+        session.net_mode != ShellNetMode::k_listen_host)
+        return;
     issue(ids, requests, ConstraintRequest{0, constraint});
 }
 
@@ -135,11 +137,18 @@ double cameraDt(std::int64_t& last_ns, std::int64_t now_ns) {
     return dt_s;
 }
 
+/// \brief True while the spectator camera is on an agent: following one, flying to one, or
+///   awaiting one.
+bool cameraOnAgent(CameraState const& state) {
+    return state.spectate.following || state.spectator_camera.flyingToAgent() ||
+           state.spectator_camera.awaiting();
+}
+
 /// \brief Applies the queued spectator keys and the click pick.
 void applySpectatorCommands(CameraState& state, std::vector<PlayerState> const& bots, bool teamless,
                             std::optional<Ray3d> const& click_ray) {
     ui::SpectatorCamera& camera = state.spectator_camera;
-    bool const on_agent = state.spectate.following || camera.flyingToAgent() || camera.awaiting();
+    bool const on_agent = cameraOnAgent(state);
     ui::FollowView const team_view = on_agent ? camera.followView() : ui::FollowView::k_first;
     auto const go_to = [&](std::optional<std::uint64_t> agent_id, bool fly) {
         if (!agent_id.has_value()) return;
@@ -261,8 +270,8 @@ CameraState makeCameraState(ShellSession const& session, GameConfig const& confi
 }
 
 bool sessionFreeHeading(CameraState const& state, ShellSession const& session) {
-    if (session.local_play) return true;
-    if (session.listen_host) return session.host_session_unclamped;
+    if (session.net_mode == ShellNetMode::k_local) return true;
+    if (session.net_mode == ShellNetMode::k_listen_host) return session.host_session_unclamped;
     return state.client_session_unclamped;
 }
 
@@ -334,7 +343,8 @@ CameraEffects beginCameraFrame(CameraState& state, SessionView const& view,
                                ShellSession const& session, CameraContext const& context,
                                RequestState& ids, ShellRequests& requests) {
     state.client_session_unclamped = view.session.unclamped;
-    app::ViewPolicyInputs const policy{!session.local_play, !sessionFreeHeading(state, session),
+    app::ViewPolicyInputs const policy{session.net_mode != ShellNetMode::k_local,
+                                       !sessionFreeHeading(state, session),
                                        view.session.slice_view_allowed};
     bool const forced = app::forcesMouselook(policy);
     if (!forced) state.mouselook_swap_failed = false;
@@ -434,10 +444,9 @@ MouseDelta updateCameraLook(CameraState& state, LookContext const& context) {
 }
 
 void followFromHud(CameraState& state, std::uint64_t agent_id) {
-    bool const on_agent = state.spectate.following || state.spectator_camera.flyingToAgent() ||
-                          state.spectator_camera.awaiting();
-    state.spectator_camera.flyToAgent(
-        agent_id, on_agent ? state.spectator_camera.followView() : ui::FollowView::k_first);
+    state.spectator_camera.flyToAgent(agent_id, cameraOnAgent(state)
+                                                    ? state.spectator_camera.followView()
+                                                    : ui::FollowView::k_first);
 }
 
 WatchOutput updateWatching(CameraState& state, FrameInputs const& in, CameraRequest const& request,

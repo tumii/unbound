@@ -17,7 +17,7 @@
 namespace unbound::render3d {
 namespace {
 
-static_assert(sizeof(EntityInstance) == 320);
+static_assert(sizeof(EntityInstance) == 304);
 static_assert(offsetof(EntityInstance, frag) == 144);
 static_assert(sizeof(EntityDrawParams) == 16);
 

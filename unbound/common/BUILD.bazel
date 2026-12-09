@@ -220,7 +220,7 @@ cc_library(
     ],
 )
 
-# Test contract: payloadHue/projectileDisplayHue's classes plus
+# Test contract: payloadColor/projectileDisplayColor's classes plus
 # the rail-vs-mortar relative-luminance relation -- :projectile_palette only (an SDL-free leaf).
 cc_test(
     name = "projectile_palette_test",

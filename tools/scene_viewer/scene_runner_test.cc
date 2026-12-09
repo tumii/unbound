@@ -27,12 +27,15 @@
 #include "src/unbound/render/look_at.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
+#include "src/unbound/world/color_palette.hpp"
+#include "src/unbound/world/color_scheme.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/spawn_surface.hpp"
 #include "src/unbound/world/viewer_stage.hpp"
 #include "tools/scene_viewer/scene_map.hpp"
 #include "tools/scene_viewer/scene_script.hpp"
 #include "unbound/common/angle.hpp"
+#include "unbound/common/color.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/common/units.hpp"
@@ -42,6 +45,7 @@
 #include "unbound/game/arm_item.hpp"
 #include "unbound/game/deployable.hpp"
 #include "unbound/game/flag.hpp"
+#include "unbound/game/game_mode.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
@@ -1175,6 +1179,57 @@ TEST(BuildSceneSetupTest, ASlotAppliesWhenOccupiedAndKeepsTheDefaultWhenEmptyFor
     }
 }
 
+TEST(BuildSceneSetupTest, PoleIsAnUprightCylinderAheadOfTheEgoFromItsSpawnHeight) {
+    SceneScript const script = parsedScript({"--pole", "4000,250,6000"});
+    unbound::GameMap const base = flatFloor();
+    SceneSetup const setup = buildSceneSetup(script, base, GameConfig{});
+    ASSERT_EQ(setup.map.structures.size(), base.structures.size() + 1);
+    PlayerState const& ego = setup.world.agents[0];
+    double const ego_x = static_cast<double>(toMillimeters(ego.live.body.position.x));
+    double const ego_y = static_cast<double>(toMillimeters(ego.live.body.position.y));
+    double const ego_z = static_cast<double>(toMillimeters(ego.live.body.position.z));
+
+    unbound::StructurePrimitive const& pole = setup.map.structures.back();
+    EXPECT_EQ(pole.kind, unbound::StructureKind::k_frustum);
+    EXPECT_DOUBLE_EQ(pole.center_x_mm, ego_x + 4000.0);
+    EXPECT_DOUBLE_EQ(pole.center_y_mm, ego_y);
+    EXPECT_DOUBLE_EQ(pole.center_z_mm - pole.half_z_mm, ego_z);
+    EXPECT_DOUBLE_EQ(pole.center_z_mm + pole.half_z_mm, ego_z + 6000.0);
+    EXPECT_DOUBLE_EQ(pole.radius_mm, 250.0);
+    EXPECT_DOUBLE_EQ(pole.top_radius_mm, 250.0);
+}
+
+TEST(BuildSceneSetupTest, PoleWithOnlyADistanceTakesTheDefaultRadiusAndHeight) {
+    SceneScript const script = parsedScript({"--pole", "5000"});
+    SceneSetup const setup = buildSceneSetup(script, flatFloor(), GameConfig{});
+    unbound::StructurePrimitive const& pole = setup.map.structures.back();
+    unbound::tools::PoleSpec const defaults;
+    EXPECT_EQ(pole.kind, unbound::StructureKind::k_frustum);
+    EXPECT_DOUBLE_EQ(pole.radius_mm, defaults.radius_mm);
+    EXPECT_DOUBLE_EQ(pole.top_radius_mm, defaults.radius_mm);
+    EXPECT_DOUBLE_EQ(2.0 * pole.half_z_mm, defaults.height_mm);
+}
+
+TEST(BuildSceneSetupTest, BoxIsATwoMetreCubeAheadOfTheEgoOnItsSpawnHeightYawedAsAsked) {
+    SceneScript const script = parsedScript({"--box", "3000", "--box-yaw", "30"});
+    unbound::GameMap const base = flatFloor();
+    SceneSetup const setup = buildSceneSetup(script, base, GameConfig{});
+    ASSERT_EQ(setup.map.structures.size(), base.structures.size() + 1);
+    PlayerState const& ego = setup.world.agents[0];
+
+    unbound::StructurePrimitive const& box = setup.map.structures.back();
+    EXPECT_EQ(box.kind, unbound::StructureKind::k_box);
+    EXPECT_DOUBLE_EQ(box.center_x_mm,
+                     static_cast<double>(toMillimeters(ego.live.body.position.x)) + 3000.0);
+    EXPECT_DOUBLE_EQ(box.center_y_mm, static_cast<double>(toMillimeters(ego.live.body.position.y)));
+    EXPECT_DOUBLE_EQ(box.half_x_mm, 1000.0);
+    EXPECT_DOUBLE_EQ(box.half_y_mm, 1000.0);
+    EXPECT_DOUBLE_EQ(box.half_z_mm, 1000.0);
+    EXPECT_DOUBLE_EQ(box.center_z_mm - box.half_z_mm,
+                     static_cast<double>(toMillimeters(ego.live.body.position.z)));
+    EXPECT_NEAR(box.yaw_rad, std::numbers::pi / 6.0, 1e-9);
+}
+
 TEST(BuildSceneSetupTest, EachStructureReachesTheMapInOrderAfterTheBox) {
     SceneScript const script = parsedScript({"--box", "3000", "--structure", "box:1,2,3,4,5,6",
                                              "--structure", "wedge:-1,-2,-3,10,20,30,90"});
@@ -1198,6 +1253,30 @@ TEST(BuildSceneSetupTest, EachStructureReachesTheMapInOrderAfterTheBox) {
     EXPECT_DOUBLE_EQ(wedge.center_x_mm, -1.0);
     EXPECT_DOUBLE_EQ(wedge.half_z_mm, 30.0);
     EXPECT_NEAR(wedge.yaw_rad, std::numbers::pi / 2.0, 1e-9);
+}
+
+TEST(BuildSceneSetupTest, AnAgentWithoutZStandsOnAStructureEntryOverItsSpawnColumn) {
+    SceneScript script = parsedScript({"--structure", "box:5000,0,1000,1500,1500,1000"});
+    script.agents.resize(2);
+    script.agents[1].x_mm = 5000.0;
+    script.agents[1].y_mm = 0.0;
+
+    SceneSetup const setup = buildSceneSetup(script, flatFloor(), GameConfig{});
+    // flatFloor()'s ground is 0 mm; the box's top is at 1000 + 1000 mm.
+    EXPECT_EQ(toMillimeters(setup.world.agents[1].live.body.position.z), 2000);
+}
+
+TEST(BuildSceneSetupTest, PoleAndBoxSitAheadOfTheStructureEntries) {
+    SceneScript const script =
+        parsedScript({"--pole", "3000", "--box", "6000", "--structure", "box:1,2,3,4,5,6"});
+    unbound::GameMap const base = flatFloor();
+    SceneSetup const setup = buildSceneSetup(script, base, GameConfig{});
+    std::size_t const before = base.structures.size();
+    ASSERT_EQ(setup.map.structures.size(), before + 3);
+    EXPECT_EQ(setup.map.structures[before].kind, unbound::StructureKind::k_frustum);
+    EXPECT_EQ(setup.map.structures[before + 1].kind, unbound::StructureKind::k_box);
+    EXPECT_DOUBLE_EQ(setup.map.structures[before + 1].half_x_mm, 1000.0);
+    EXPECT_DOUBLE_EQ(setup.map.structures[before + 2].half_x_mm, 4.0);
 }
 
 // -- resolveLoadout -----------------------------------------------------------------------------
@@ -1238,6 +1317,29 @@ TEST(ResolveLoadoutTest, NoGrenadeKeepsTheLoadoutsThrowableAndASetOneReplacesIt)
               unbound::armWeapon(unbound::defaultLoadout(unbound::suit::SuitType::k_medium)));
     script.agents[0].grenade = sticky;
     EXPECT_EQ(unbound::armWeapon(unbound::tools::resolveLoadout(script, GameConfig{})), sticky);
+}
+
+GameConfig configWithProtectorRowOne() {
+    Loadout saved = unbound::defaultLoadout(unbound::suit::SuitType::k_heavy);
+    unbound::setArmItem(saved, ArmItem::k_protector_turret);
+    GameConfig config;
+    unbound::loadoutToConfig(config, 1, "protector", saved);
+    return config;
+}
+
+TEST(ResolveLoadoutTest, NoArmItemKeepsTheSavedRowsArmItem) {
+    GameConfig const config = configWithProtectorRowOne();
+    ASSERT_EQ(unbound::armItem(unbound::loadoutFromConfig(config, 1)), ArmItem::k_protector_turret);
+    Loadout const loadout =
+        unbound::tools::resolveLoadout(parsedScript({"--loadout", "1"}), config);
+    EXPECT_EQ(unbound::armItem(loadout), ArmItem::k_protector_turret);
+}
+
+TEST(ResolveLoadoutTest, AnExplicitGrenadeArmItemReplacesTheSavedRowsArmItem) {
+    GameConfig const config = configWithProtectorRowOne();
+    Loadout const loadout = unbound::tools::resolveLoadout(
+        parsedScript({"--loadout", "1", "--arm-item", "grenade"}), config);
+    EXPECT_EQ(unbound::armItem(loadout), ArmItem::k_grenade);
 }
 
 // -- sceneOrbitCameraPose -----------------------------------------------------------------------
@@ -1531,7 +1633,7 @@ class ScopedConfigDir {
     explicit ScopedConfigDir(std::string const& name)
         : m_dir(std::filesystem::path(::testing::TempDir()) / name) {
         // loadSceneConfig's \pre, met by every test that holds a config directory.
-        unbound::app::installLoadoutChoices();
+        unbound::installLoadoutChoices();
         std::filesystem::remove_all(m_dir);
         std::filesystem::create_directories(m_dir);
         ::setenv("UNBOUND_CONFIG_DIR", m_dir.c_str(), 1);
@@ -1562,7 +1664,7 @@ class ScopedConfigDir {
 
 std::string loadoutsFile(unbound::suit::SuitType suit) {
     GameConfig config;
-    unbound::app::loadoutToConfig(config, 1, "fixture", unbound::defaultLoadout(suit));
+    unbound::loadoutToConfig(config, 1, "fixture", unbound::defaultLoadout(suit));
     return unbound::serializeGameConfigDomain(unbound::ConfigSection::k_loadouts, config);
 }
 
@@ -1571,7 +1673,7 @@ TEST(SceneConfigDirTest, FollowsUnboundConfigDir) {
     EXPECT_EQ(unbound::tools::sceneConfigDir(), dir.path());
 }
 
-TEST(LoadSceneConfigTest, AnAllDefaultScriptReadsNothing) {
+TEST(LoadSceneConfigTest, AnAllDefaultScriptTakesNoSavedLoadoutAndWritesNothing) {
     ScopedConfigDir const dir("scene_config_default");
     dir.write("default.loadouts.cfg", loadoutsFile(unbound::suit::SuitType::k_heavy));
     auto const before = dir.contents();
@@ -1591,7 +1693,7 @@ TEST(LoadSceneConfigTest, ASavedLoadoutReadsTheDefaultSetAndLeavesTheDirectoryUn
 
     SceneScript const script = parsedScript({"--loadout", "1"});
     GameConfig const config = unbound::tools::loadSceneConfig(script);
-    EXPECT_EQ(unbound::app::loadoutFromConfig(config, 1).suit, unbound::suit::SuitType::k_heavy);
+    EXPECT_EQ(unbound::loadoutFromConfig(config, 1).suit, unbound::suit::SuitType::k_heavy);
     EXPECT_EQ(dir.contents(), before);
 }
 
@@ -1600,6 +1702,65 @@ TEST(LoadSceneConfigTest, ASavedLoadoutInAnEmptyDirectoryFallsToSchemaDefaultsAn
     GameConfig const config = unbound::tools::loadSceneConfig(parsedScript({"--loadout", "1"}));
     EXPECT_FALSE(unbound::domainDiffers(unbound::ConfigSection::k_loadouts, config, GameConfig{}));
     EXPECT_TRUE(dir.contents().empty());
+}
+
+std::string ownProjectileOverrideGameFile(int percent) {
+    GameConfig config;
+    config.color_scheme = "override";
+    config.color_own_projectile_r = 255;
+    config.color_own_projectile_g = 0;
+    config.color_own_projectile_b = 0;
+    config.color_own_projectile_percent = percent;
+    config.fov_deg = GameConfig{}.fov_deg + 10;
+    return unbound::serializeGameConfigDomain(unbound::ConfigSection::k_game, config);
+}
+
+TEST(LoadSceneConfigTest, AnAllDefaultScriptTakesOnlyTheDefaultSetsColourKeys) {
+    ScopedConfigDir const dir("scene_config_colours");
+    dir.write("default.game.cfg", ownProjectileOverrideGameFile(50));
+    dir.write("default.loadouts.cfg", loadoutsFile(unbound::suit::SuitType::k_heavy));
+
+    GameConfig const config = unbound::tools::loadSceneConfig(parsedScript({}));
+    EXPECT_EQ(config.color_scheme, "override");
+    EXPECT_EQ(config.color_own_projectile_r, 255);
+    EXPECT_EQ(config.color_own_projectile_g, 0);
+    EXPECT_EQ(config.color_own_projectile_b, 0);
+    EXPECT_EQ(config.color_own_projectile_percent, 50);
+    EXPECT_EQ(config.fov_deg, GameConfig{}.fov_deg);
+    EXPECT_FALSE(unbound::domainDiffers(unbound::ConfigSection::k_loadouts, config, GameConfig{}));
+}
+
+// -- scenePalette -------------------------------------------------------------------------------
+
+TEST(ScenePaletteTest, AHalfOwnProjectileOverrideTintsTheEgosRound) {
+    ScopedConfigDir const dir("scene_palette_override");
+    dir.write("default.game.cfg", ownProjectileOverrideGameFile(50));
+    GameConfig const config = unbound::tools::loadSceneConfig(parsedScript({}));
+    SceneSetup const setup = buildSceneSetup(parsedScript({}), flatFloor(), config);
+    ASSERT_FALSE(setup.world.agents.empty());
+    unbound::PlayerState const& ego = setup.world.agents.front();
+    unbound::Color const weapon_color{0, 200, 0, 255};
+
+    unbound::ColorPalette const tinted = unbound::tools::scenePalette(config, setup.world);
+    unbound::ColorPalette const plain = unbound::tools::scenePalette(GameConfig{}, setup.world);
+    EXPECT_NE(
+        unbound::paletteProjectile(tinted, ego.spawn.agent_id, ego.spawn.team_id, weapon_color),
+        weapon_color);
+    EXPECT_EQ(
+        unbound::paletteProjectile(plain, ego.spawn.agent_id, ego.spawn.team_id, weapon_color),
+        weapon_color);
+}
+
+TEST(ScenePaletteTest, ViewsAsTheEgoOrAsASpectatorWithoutAgents) {
+    SceneSetup const setup = buildSceneSetup(parsedScript({}), flatFloor(), GameConfig{});
+    ASSERT_FALSE(setup.world.agents.empty());
+    unbound::PlayerState const& ego = setup.world.agents.front();
+    unbound::ColorPalette const palette = unbound::tools::scenePalette(GameConfig{}, setup.world);
+    EXPECT_EQ(palette.viewer, (unbound::ColorViewer{ego.spawn.agent_id, ego.spawn.team_id}));
+
+    unbound::ColorPalette const empty =
+        unbound::tools::scenePalette(GameConfig{}, unbound::WorldState{});
+    EXPECT_EQ(empty.viewer, (unbound::ColorViewer{std::nullopt, unbound::k_spectator_team}));
 }
 
 // -- writeSceneTrace ----------------------------------------------------------------------------

@@ -1,10 +1,8 @@
-# Debug spectate aim helper lives untested in main.cpp
+# Debug spectate aim: eye ray versus the chase camera's crosshair
 
 Area: app
-Where: `src/unbound/app/main.cpp` `ownLookAim` and its gate in the frame pump
+Where: `src/unbound/app/own_look_aim.hpp` `ownLookAim`, called from the frame pump in `src/unbound/app/main.cpp`
 
-The body's aim in debug spectate (following another agent, full route) comes from `ownLookAim`, a heightfield ray pick that restates `crosshairPick`'s pick-or-far-point rule inside `main.cpp`, which is minimal orchestration by intent; it brought `render:camera3d`, `render:heightfield_pick` and `kinematics:weapon_pose` into `app:main` and has no test. Done when the pick lives beside `crosshairPick` (one rule, tested) and `main.cpp` only calls it.
+The body's aim in debug spectate (following another agent, full route) comes from `ownLookAim`, the player's own first-person eye ray picked against the heightfield.
 
-- [ ] (a) Move and test the pick; drop the three deps from `app:main` if nothing else needs them.
 - [ ] (b) In a third-person follow the aim runs along the eye ray, while normal third-person play aims at the chase camera's crosshair point: a small parallax difference. Decide whether debug spectate should match play exactly.
-- [ ] (c) `main.cpp` restates `debug_spectate && mode != k_follow` for the `aimWorldPosition` fly flag instead of reading the frame's flag.

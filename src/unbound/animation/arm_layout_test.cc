@@ -497,41 +497,41 @@ TEST(ArmLayoutPromiseTest, EveryRowsHandMountsHaveNoViolation) {
     }
 }
 
-TEST(HandMountViolationsTest, HandGripsMovedBackClipTheBodyAndTheListIsSorted) {
+// `suit`'s hold curves with every hand-held grip (side arm, small, medium) on the hold frame's
+// pivot, the capsule axis at shoulder height: every held gun then sits inside the torso, whatever
+// the shipped hold values are.
+SuitHoldCurves handGripsOnThePivot(suit::SuitType suit) {
+    SuitHoldCurves curves = k_hold_curves[static_cast<std::size_t>(suit)];
+    for (HoldClass const cls : {HoldClass::k_side_arm, HoldClass::k_small, HoldClass::k_medium}) {
+        moveKeys(curves[toUnderlying(cls)], [](HoldKey& key) { key.grip = FrameOffsetMm{}; });
+    }
+    return curves;
+}
+
+TEST(HandMountViolationsTest, HandGripsInsideTheBodyClipItAndTheListIsSorted) {
     for (suit::SuitType const suit : k_suits) {
-        SuitHoldCurves curves = k_hold_curves[static_cast<std::size_t>(suit)];
-        for (HoldClass const cls :
-             {HoldClass::k_side_arm, HoldClass::k_small, HoldClass::k_medium}) {
-            moveKeys(curves[toUnderlying(cls)],
-                     [](HoldKey& key) { key.grip.forward = key.grip.forward - 200 * mm; });
-        }
-        std::vector<HandMountViolation> const v = handMountViolations(suit, curves);
+        std::vector<HandMountViolation> const v =
+            handMountViolations(suit, handGripsOnThePivot(suit));
         EXPECT_FALSE(v.empty()) << suit::name(suit);
         EXPECT_TRUE(std::is_sorted(v.begin(), v.end())) << suit::name(suit);
         EXPECT_TRUE(std::adjacent_find(v.begin(), v.end()) == v.end()) << suit::name(suit);
     }
 }
 
-// Moved grips make the list non-empty, so its filter is exercised: only pairs the carrier takes.
-// ISSUE 26-10-31-03 Carrier enumerations: side-arm coverage of the mount list and slot order
-// untested
+// Grips inside the body make the list non-empty, so its filter is exercised: only pairs the
+// carrier takes, and every carrier class the suit has (the side arm included) appears.
 TEST(HandMountViolationsTest, NoViolationNamesAGunItsCarrierDoesNotTake) {
     for (suit::SuitType const suit : k_suits) {
-        SuitHoldCurves curves = k_hold_curves[static_cast<std::size_t>(suit)];
-        for (HoldClass const cls :
-             {HoldClass::k_side_arm, HoldClass::k_small, HoldClass::k_medium}) {
-            moveKeys(curves[toUnderlying(cls)],
-                     [](HoldKey& key) { key.grip.forward = key.grip.forward - 200 * mm; });
-        }
         suit::WeaponCapacity const& cap = suit::describe(suit).capacity;
         std::set<Category> carriers;
-        for (HandMountViolation const& v : handMountViolations(suit, curves)) {
+        for (HandMountViolation const& v : handMountViolations(suit, handGripsOnThePivot(suit))) {
             Category const own = weapon::category(v.weapon);
             EXPECT_TRUE(carrierTakes(v.carrier, own))
                 << suit::name(suit) << " " << weapon::name(v.weapon);
             EXPECT_NE(own, Category::k_large) << weapon::name(v.weapon);
             carriers.insert(v.carrier);
         }
+        EXPECT_EQ(carriers.contains(Category::k_side_arm), cap.sidearm > 0) << suit::name(suit);
         EXPECT_EQ(carriers.contains(Category::k_small), cap.small > 0) << suit::name(suit);
         EXPECT_EQ(carriers.contains(Category::k_medium), cap.medium > 0) << suit::name(suit);
     }
@@ -822,6 +822,28 @@ TEST(ArmRootViolationsTest, ARootInTheHelmetIsTooCloseToTheHead) {
     }
 }
 
+TEST(ArmRootViolationsTest, ARootInTheNeckIsTooCloseToTheNeck) {
+    double const r = lengthMm(MilliMeterF64{k_utility_arm_segment_radius});
+    for (suit::SuitType const suit : k_suits) {
+        ArmLayout layout = suitArmLayout(suit);
+        BodyPart const& neck = suitGeometry(suit).body[partIndex(suit, BodyPartKind::k_neck)];
+        layout.root = FrameOffsetMm{.right = (neck.a.right + neck.b.right) / 2,
+                                    .forward = (neck.a.forward + neck.b.forward) / 2,
+                                    .up = (neck.a.up + neck.b.up) / 2};
+        if (suit::describe(suit).capacity.large > 0) layout.root.right = 5 * mm;
+        ASSERT_LT(
+            bodyPartOutsideMm(neck, static_cast<double>(layout.root.right.numerical_value_in(mm)),
+                              static_cast<double>(layout.root.forward.numerical_value_in(mm)),
+                              static_cast<double>(layout.root.up.numerical_value_in(mm))),
+            r)
+            << suit::name(suit);
+        std::vector<ArmViolation> const v = armRootViolations(layout, suit);
+        EXPECT_TRUE(std::any_of(v.begin(), v.end(), [](ArmViolation const& x) {
+            return x.side == 1 && x.kind == ArmViolationKind::k_root && x.obstacle == 2;
+        })) << suit::name(suit);
+    }
+}
+
 // --- the head, the mount region and the silhouette on hand-made hangs ---
 
 // The hang angle (degrees, whole) that points a hanging segment from the rest root at `target`.
@@ -1011,6 +1033,40 @@ TEST(ArmFiringViolationsTest, AGripCentringTheGunOnTheViewRayGivesAViewViolation
         })) << suit::name(suit);
     }
     EXPECT_GT(placed, 0);
+}
+
+// Long segments and an arm-gun grip that puts the claws' anchor (the reached effector) on the
+// level view ray, 250 mm out of the eye, give the arm branch of `k_view` (obstacle 0) at pitch 0.
+TEST(ArmFiringViolationsTest, AnEffectorOnTheViewRayGivesTheArmsViewViolation) {
+    std::array<WeaponType, 1> const guns = {WeaponType::k_railgun};
+    std::array<I32, 1> const pitches = {0};
+    for (suit::SuitType const suit : k_suits) {
+        ArmLayout layout = suitArmLayout(suit);
+        layout.segment_length = 400 * mm;
+        WeaponAim const aim = armLayoutAim(suit, 0.0);
+        Vec3<Length> const eye = aim.target - aim.frame * k_arm_layout_target_mm;
+        Vec3<Length> const want = eye + aim.frame * (250.0 * mm);
+        auto const whole = [](Length v) { return static_cast<I32>(std::lround(lengthMm(v))) * mm; };
+        detail::HoldFrame const frame = detail::holdFrame(armLayoutState(suit, 0.0), aim.frame);
+        for (int i = 0; i < 4; ++i) {
+            Vec3<Length> const effector =
+                armLayoutDrawn(layout, suit, WeaponType::k_railgun, 1.0, 0.0).arm.chain.joint[2];
+            Vec3<Length> const e = want - effector;
+            moveKeys(layout.arm_hold, [&](HoldKey& key) {
+                key.grip.right = key.grip.right + whole(dot(e, frame.right));
+                key.grip.forward = key.grip.forward + whole(dot(e, frame.forward));
+                key.grip.up = key.grip.up + whole(dot(e, frame.up));
+            });
+        }
+        ArmLayoutDrawn const drawn = armLayoutDrawn(layout, suit, WeaponType::k_railgun, 1.0, 0.0);
+        ASSERT_TRUE(drawn.arm.reached) << suit::name(suit);
+        ASSERT_LT(distanceMm(drawn.arm.chain.joint[2], want), 2.0) << suit::name(suit);
+        std::vector<ArmViolation> const v = armFiringViolationsAt(layout, suit, 1.0, guns, pitches);
+        EXPECT_TRUE(std::any_of(v.begin(), v.end(), [](ArmViolation const& x) {
+            return x.side == 1 && x.weapon == WeaponType::k_railgun && x.pitch_deg == 0 &&
+                   x.kind == ArmViolationKind::k_view && x.obstacle == 0;
+        })) << suit::name(suit);
+    }
 }
 
 // The arm's elbow pole at the head centre at every key turns the elbow into the helmet at some

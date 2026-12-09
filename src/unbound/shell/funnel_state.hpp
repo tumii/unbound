@@ -41,7 +41,7 @@ struct LoadoutNotice {
 
 /// \brief The app-owned facts a spawn is published against, read when it is published.
 struct FunnelContext {
-    GameMap const* map = nullptr;          ///< the loaded map, never null
+    GameMap const& map;                    ///< the loaded map
     Slice active_slice{};                  ///< the session's active slice
     bool free_heading = false;             ///< the session runs with a free heading
     NanosecondI64 respawn_hold = 0 * ns;   ///< the session's spawn hold (its respawn delay)
@@ -78,9 +78,9 @@ struct FunnelState {
     /// Why the last spawn pick was refused (k_none when it was not); cleared by an accepted pick
     /// and in play.
     SpawnPickRefusal spawn_pick_refused = SpawnPickRefusal::k_none;
-    /// The wall time (FrameInputs::now_ns) of the last map press refused with
-    /// SpawnPickRefusal::k_outside_zone; cleared by an accepted map press, by leaveSpawnPicks and
-    /// by endFunnelFrame while app_mode is k_playing. Drives the spawn veil.
+    /// The frame time (FrameInputs::now_ns, the steady clock since start) of the last map press
+    /// refused with SpawnPickRefusal::k_outside_zone; cleared by an accepted map press, by
+    /// leaveSpawnPicks and by endFunnelFrame while app_mode is k_playing. Drives the spawn veil.
     std::optional<std::int64_t> spawn_veil_at_ns;
     /// The spawn screen re-picks the next spawn for a live body (opened by M): a confirm there
     /// only reserves, the body is untouched.
@@ -88,8 +88,9 @@ struct FunnelState {
     std::optional<LoadoutNotice> loadout_notice;  ///< the notice on screen, if any
     double client_respawn_delay_s = 0.0;          ///< the server's announced respawn delay
     double client_reservation_distance_m = 0.0;   ///< the server's announced reservation distance
-    /// The wall time (FrameInputs::now_ns) M or Escape last tried to leave the spawn screen with
-    /// nothing to confirm: the owed panel's blinking border and the own zones' blink run from it.
+    /// The frame time (FrameInputs::now_ns, the steady clock since start) M or Escape last tried
+    /// to leave the spawn screen with nothing to confirm: the owed panel's blinking border and the
+    /// own zones' blink run from it.
     std::optional<std::int64_t> spawn_exit_refused_at_ns;
     /// A published (not reserve-only) spawn at this point and facing that the app has not applied
     /// yet (takeFunnelAppEffects).
@@ -148,23 +149,24 @@ struct FunnelAppEffects {
 ///   spawn_pick_refused to spawnPickRefusal against pickingTeam, the view's zone owners and every
 ///   spawn marker of the view except one whose agent_id equals `in.view->local.agent_id` (none is
 ///   skipped while that is empty), at sessionReservationDistanceMm; returns whether it is k_none.
-/// \pre `in.view`, `in.config`, `in.session` and `context.map` are non-null.
+/// \pre `in.view`, `in.config` and `in.session` are non-null.
 [[nodiscard]] bool acceptSpawnPick(FunnelState& state, FrameInputs const& in,
                                    FunnelContext const& context, Vec3d const& point);
 
 /// \brief Publishes a spawn at `point` facing `direction`; returns whether a (not reserve-only)
 ///   respawn was published.
-/// \pre `in.view`, `in.config`, `in.session`, `context.map` and `context.make_body` are non-null.
-/// \detail Nothing happens (false) when ui::canRequestSpawn refuses the funnel or acceptSpawnPick
-///   refuses `point`. Otherwise the spot is remembered and a RespawnRequest issued: the body from
-///   context.make_body at (point.x, point.y) with pending_loadout and context.respawn_hold, the
-///   loadout, the facing. In map_edit_mode, and always in a tutorial session
-///   (session.tutorial_active), the request is reserve_only and the result is false; with `after`
-///   k_close map_edit_mode ends and app_mode becomes k_playing, with k_keep_open both are left as
-///   they are. Otherwise hold_until_release is `had_real_spawn`, outside a tutorial, with a
-///   positive hold on the body; the slice is {point, direction} in local play and
-///   context.active_slice otherwise; published_spawn is set to {point, direction}; the result is
-///   true, for either `after`.
+/// \pre `in.view`, `in.config`, `in.session` and `context.make_body` are non-null.
+/// \detail Nothing happens (false) when ui::canRequestSpawn refuses the funnel. When
+///   acceptSpawnPick refuses `point` the result is false and only its spawn_pick_refused write
+///   remains (nothing remembered, nothing issued). Otherwise the spot is remembered and a
+///   RespawnRequest issued: the body from context.make_body at (point.x, point.y) with
+///   pending_loadout and context.respawn_hold, the loadout, the facing. In map_edit_mode, and
+///   always in a tutorial session (session.tutorial_active), the request is reserve_only and the
+///   result is false; with `after` k_close map_edit_mode ends and app_mode becomes k_playing, with
+///   k_keep_open both are left as they are. Otherwise hold_until_release is `had_real_spawn`,
+///   outside a tutorial, with a positive hold on the body; the slice is {point, direction} in local
+///   play and context.active_slice otherwise; published_spawn is set to {point, direction}; the
+///   result is true, for either `after`.
 [[nodiscard]] bool publishRespawn(FunnelState& state, ScreenState& screen, FrameInputs const& in,
                                   FunnelContext const& context, bool had_real_spawn,
                                   Vec3d const& point, Vec3d const& direction, RequestState& ids,

@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/region.hpp"
@@ -32,12 +33,26 @@ namespace {
     return r;
 }
 
-// A fill vertex at the surface a spawn at (x, y) stands on, lifted by lift_mm;
-// layer 0's normal where that surface is layer 0, straight up elsewhere.
-// ISSUE 26-11-29-09 Spawn-zone drape takes layer 0's normal whatever the spawn layer
+/// \brief The height and normal of `map`'s spawn layer (`map.spawn_layer`, or 0 when absent) at
+///   (x, y): `sampleGround` for layer 0, `layerSurfaceAt` otherwise -- the ground candidate
+///   `spawnSurfaceHeight` starts from.
+[[nodiscard]] GroundSample spawnLayerSample(GameMap const& map, double x_mm, double y_mm) {
+    std::uint32_t const layer = map.spawn_layer.value_or(0);
+    if (layer == 0) return sampleGround(map, milliMetersF64(x_mm), milliMetersF64(y_mm));
+    LayerSurface const surface =
+        layerSurfaceAt(map, layer, milliMetersF64(x_mm), milliMetersF64(y_mm));
+    return GroundSample{.height_mm = surface.height_mm,
+                        .normal_x = surface.normal_x,
+                        .normal_y = surface.normal_y,
+                        .normal_z = surface.normal_z};
+}
+
+/// \brief A fill vertex at the surface a spawn at (x, y) stands on, lifted by `lift_mm`; the spawn
+///   layer's normal where that surface is the spawn layer's own (`spawnLayerSample`), straight up
+///   elsewhere.
 [[nodiscard]] TerrainVertex surfaceVertex(GameMap const& map, double x_mm, double y_mm,
                                           double lift_mm) {
-    GroundSample const g = sampleGround(map, milliMetersF64(x_mm), milliMetersF64(y_mm));
+    GroundSample const g = spawnLayerSample(map, x_mm, y_mm);
     double const surface_mm =
         toMillimetersF64(spawnSurfaceHeight(map, milliMetersF64(x_mm), milliMetersF64(y_mm)));
     TerrainVertex v;

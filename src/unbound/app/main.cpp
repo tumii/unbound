@@ -52,6 +52,7 @@
 #include "src/unbound/app/match_summary_screen.hpp"
 #include "src/unbound/app/model_shot.hpp"
 #include "src/unbound/app/overlays_worker.hpp"
+#include "src/unbound/app/own_look_aim.hpp"
 #include "src/unbound/app/preview_overlays.hpp"
 #include "src/unbound/app/replay_capture.hpp"
 #include "src/unbound/app/screenshot_writer.hpp"
@@ -77,8 +78,6 @@
 #include "src/unbound/physics/solid_set.hpp"
 #include "src/unbound/platform/paths.hpp"
 #include "src/unbound/platform/process.hpp"
-#include "src/unbound/render/camera3d.hpp"
-#include "src/unbound/render/heightfield_pick.hpp"
 #include "src/unbound/render/hud_common.hpp"
 #include "src/unbound/render/hud_element_style.hpp"
 #include "src/unbound/render/hud_layout.hpp"
@@ -165,7 +164,6 @@
 #include "unbound/game/game_mode.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/tuning.hpp"
-#include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/profile/capture_json.hpp"
 #include "unbound/profile/profile_data.hpp"
 #include "unbound/profile/thread_profile.hpp"
@@ -243,33 +241,6 @@ constexpr unbound::CameraPose k_free_camera_start_pose{unbound::Vec3d{0.0, -200'
                                                        std::numbers::pi / 2, -0.6};
 
 constexpr ImU32 k_replay_rec_label_color = IM_COL32(255, 64, 64, 255);
-
-// ISSUE 26-10-18-03 Debug spectate aim helper lives untested in main.cpp
-/// \brief The aim point of the player's own view while debug spectate shows another camera: the
-///   first terrain hit (layer 0, render::k_third_aim_max_distance_mm, k_third_aim_step_mm) of the
-///   ray from `body`'s eye along the live mouselook `yaw_rad`/`pitch_rad`, else the ray's far end.
-/// \detail The spectator camera on screen is not the player's camera, so its crosshair pick would
-///   aim the body along the followed agent's look; this ray is the player's own first-person
-///   crosshair ray, independent of what is drawn.
-unbound::Vec3d ownLookAim(unbound::PlayerState const& body, double yaw_rad, double pitch_rad,
-                          unbound::GameMap const& map) {
-    unbound::Vec3<unbound::Length> const eye = unbound::eyePointForLook(body, yaw_rad, pitch_rad);
-    unbound::Vec3<double> const dir = unbound::aimDirFromYawPitch(yaw_rad, pitch_rad);
-    unbound::render3d::Ray const ray{unbound::render3d::Vec3{eye.x.numerical_value_in(unbound::mm),
-                                                             eye.y.numerical_value_in(unbound::mm),
-                                                             eye.z.numerical_value_in(unbound::mm)},
-                                     unbound::render3d::Vec3{dir.x, dir.y, dir.z}};
-    unbound::render3d::HeightfieldHit const hit = unbound::render3d::intersectRayWithHeightfield(
-        ray, map, unbound::render::k_third_aim_max_distance_mm,
-        unbound::render::k_third_aim_step_mm);
-    double const far = unbound::render::k_third_aim_max_distance_mm;
-    unbound::render3d::Vec3 const aim =
-        hit.hit
-            ? hit.point
-            : unbound::render3d::Vec3{ray.origin.x + (dir.x * far), ray.origin.y + (dir.y * far),
-                                      ray.origin.z + (dir.z * far)};
-    return unbound::Vec3d{aim.x, aim.y, aim.z};
-}
 
 /// \brief The whole file at `path`.
 /// \throws std::runtime_error "cannot open the file" when it cannot be opened for reading.
@@ -421,7 +392,7 @@ std::optional<std::string> hostedMapRefusal(unbound::ModeRules const& rules,
 int main(int argc, char** argv) {
     // Fills the loadouts domain's enum choices from the game's own weapon/suit tables, before
     // anything touches the schema (config dir seeding just below, /schema, any parse).
-    unbound::app::installLoadoutChoices();
+    unbound::installLoadoutChoices();
     // A bootstrap parse just for the flags needed before the config loads
     // (config dir/set, --configure): the real net-role parse (below) needs
     // config.net_port as its default, so parseNetConfig runs again once the
@@ -519,17 +490,18 @@ int main(int argc, char** argv) {
             [&self_path, &config_dir](unbound::ModelShotSpec const& spec) {
                 return unbound::app::renderModelShot(self_path, config_dir, spec,
                                                      unbound::app::modelViewPngPath());
-            });
+            },
+            {}, [&panel_children] { (void)panel_children.runningCount(); });
         panel_children.stopAll(unbound::app::k_panel_child_stop_grace);
         return 0;
     }
     std::vector<std::string> config_warnings;
     // Mutable: the in-game settings menu (config_menu.hpp) edits this
-    // directly via the descriptor table's member pointers. Most fields are
-    // launch constants regardless (read into local variables below and never
-    // re-read); the live ones re-read or republish from here -- bindings via
-    // apply_bindings, identity/master_volume_percent via the diff blocks in the render
-    // loop, mouse sensitivity straight off `config` at the mouselook site.
+    // directly via the descriptor table's member pointers. The fields
+    // fieldAppliesLive names are re-read or republished from here -- bindings via
+    // apply_bindings, identity and the volumes via the diff blocks in the render
+    // loop, the rest straight off `config` where they are used; every other field
+    // is read once at launch.
     unbound::GameConfig config = unbound::loadGameConfigFromDomains(config_dir, &config_warnings);
     for (std::string const& warning : config_warnings) {
         std::printf("[config] %s\n", warning.c_str());
@@ -989,7 +961,7 @@ int main(int argc, char** argv) {
                                   : std::string_view{unbound::modeName(mode_rules.kind)});
         std::vector<std::function<void()>> steps;
         steps.emplace_back([&] {
-            // ISSUE 26-09-30-42 main.cpp reports any loadMap failure as map not found
+            // ISSUE 26-09-30-42 main.cpp map-load errors untested; replay reload unconfirmed
             map = unbound::loadMap(map_path);
             map_read = true;
         });
@@ -1016,7 +988,8 @@ int main(int argc, char** argv) {
         } catch (std::exception const& e) {
             failed = true;
             if (!map_read && replay_mode) {
-                std::printf("replay: map '%s' not found\n", replay_map_stem.c_str());
+                std::printf("replay: map '%s' failed to load: %s\n", replay_map_stem.c_str(),
+                            e.what());
             } else if (!map_read) {
                 std::printf("Failed to load map '%s': %s\n", map_path.c_str(), e.what());
                 std::printf(
@@ -1270,9 +1243,9 @@ int main(int argc, char** argv) {
     // The id counter of the requests the app issues itself (the live identity edit); no shell
     // module issues that kind.
     unbound::shell::RequestState app_request_ids;
-    // The development time scale: owned here, session-only, published to the local session thread
-    // whenever it changes (a time-scale key through the shell, or the settings menu). It never
-    // leaves its default outside local play.
+    /// The development time scale: owned here, session-only, published to the local session thread
+    /// whenever it changes (a time-scale key through the shell, or the settings menu). It never
+    /// leaves its default outside local play.
     unbound::app::TimeScale time_scale;
     std::array<char, unbound::k_max_chat_text_bytes + 1> chat_draft{};
     unbound::ui::ChatHistory chat_history;
@@ -1306,9 +1279,11 @@ int main(int argc, char** argv) {
     std::uint64_t overlays_epoch = 0;
 
     unbound::shell::ShellSession shell_session;
-    shell_session.local_play = net.mode == NetMode::k_local;
-    shell_session.listen_host = net.mode == NetMode::k_host;
-    shell_session.joined_client = net.mode == NetMode::k_client;
+    shell_session.net_mode =
+        net.mode == NetMode::k_local    ? unbound::shell::ShellNetMode::k_local
+        : net.mode == NetMode::k_host   ? unbound::shell::ShellNetMode::k_listen_host
+        : net.mode == NetMode::k_client ? unbound::shell::ShellNetMode::k_joined_client
+                                        : unbound::shell::ShellNetMode::k_none;
     shell_session.replay_mode = replay_mode;
     shell_session.replay_follow_third = capture_mode && capture_options->third_person;
     shell_session.camera_track = capture_track ? capture_track : preview_track;
@@ -1463,9 +1438,6 @@ int main(int argc, char** argv) {
             try {
                 renderer = make_renderer(render3d);
             } catch (std::exception const& e) {
-                // Contract: "any SDL failure: log, fall back to windowed, never abort". Put the
-                // WINDOW back to a known-good windowed state first, then retry inside its OWN
-                // guard so a second failure still can't escape the frame loop.
                 std::printf(
                     "[window] renderer re-init failed after a window-mode switch: %s -- falling "
                     "back to windowed\n",
@@ -1483,9 +1455,6 @@ int main(int argc, char** argv) {
                 try {
                     renderer = make_renderer(render3d);
                 } catch (std::exception const& e2) {
-                    // Every later use of `renderer` is unguarded, so a null renderer can't be
-                    // left standing: quit cleanly instead (`continue` reaches the loop condition
-                    // with nothing touching `renderer`).
                     std::printf(
                         "[window] windowed fallback renderer re-init also failed: %s -- closing\n",
                         e2.what());
@@ -1505,6 +1474,8 @@ int main(int argc, char** argv) {
                 // ISSUE 26-09-20-17 Config save writes more than intended
                 unbound::app::saveConfigDomain(config_dir, unbound::ConfigSection::k_graphics,
                                                graphics_name, config);
+                unbound::app::recordDomainSaved(&config_menu, unbound::ConfigSection::k_graphics,
+                                                config);
             }
             std::printf("[window] mode = %s (%dx%d)\n", config.window_mode.c_str(), window_width,
                         window_height);
@@ -1603,8 +1574,6 @@ int main(int argc, char** argv) {
                         load_progress.reset();
                         failed = true;
                     } else {
-                        // ISSUE 26-11-30-13 Map load: a failed renderer stage leaves the checklist
-                        // running during the hold
                         std::printf("[session] renderer rebuild on '%s' failed: %s -- recreating\n",
                                     announced.map_name.c_str(), e.what());
                         renderer.reset();
@@ -1617,6 +1586,12 @@ int main(int argc, char** argv) {
                             running = false;
                             continue;
                         }
+                        std::int64_t const failed_at_ns = steady_now();
+                        while (!unbound::shell::loadFinished(*load_progress)) {
+                            unbound::shell::finishLoadStep(*load_progress, failed_at_ns);
+                        }
+                        std::printf("%s\n",
+                                    unbound::shell::loadTotalLogLine(*load_progress).c_str());
                     }
                 }
                 if (end == unbound::app::StagedLoadEnd::k_quit) {
@@ -1682,16 +1657,18 @@ int main(int argc, char** argv) {
                                        .count();
         if (capture_frame.has_value()) frame.sub_tick_override = capture_frame->sub_tick;
         frame.levels = unbound::sampleActions(bindings, unbound::WheelNotches{});
-        frame.aim_world = renderer->aimWorldPosition(
-            shell.cameras.view_mode,
+        bool const debug_spectate_flying =
             shell.cameras.debug_spectate &&
-                shell.cameras.spectator_camera.mode() != unbound::ui::SpectatorMode::k_follow,
-            shell.active_slice, frame.mouse_x, frame.mouse_y);
+            shell.cameras.spectator_camera.mode() != unbound::ui::SpectatorMode::k_follow;
+        frame.aim_world =
+            renderer->aimWorldPosition(shell.cameras.view_mode, debug_spectate_flying,
+                                       shell.active_slice, frame.mouse_x, frame.mouse_y);
         if (shell.cameras.debug_spectate && view->local.has_body &&
             shell.cameras.view_mode != unbound::ViewMode::k_side &&
             unbound::shell::debugSpectateRoute(shell.cameras) ==
                 unbound::app::BodyInputRoute::k_full) {
-            frame.aim_world = ownLookAim(view->local.state, shell.cameras.look_heading_yaw,
+            frame.aim_world =
+                unbound::app::ownLookAim(view->local.state, shell.cameras.look_heading_yaw,
                                          shell.cameras.look_view_pitch, map);
         }
         phase.reset();
@@ -1753,6 +1730,8 @@ int main(int argc, char** argv) {
         }
         if (out.reload.hud_domain.has_value()) {
             unbound::shell::copyHudDomainFields(*out.reload.hud_domain, &config);
+            unbound::app::recordDomainSaved(&config_menu, unbound::ConfigSection::k_hud,
+                                            *out.reload.hud_domain);
         }
         for (unbound::shell::PanelCommand const& command : out.panels) {
             std::visit(
@@ -1881,6 +1860,7 @@ int main(int argc, char** argv) {
         unbound::app::TimeScale menu_time_scale = time_scale;
         bool quit_game = false;
         if (unbound::app::drawConfigMenu(&config_menu, &config, shell.reload.hud_layout.errors,
+                                         shell.reload.spectator_hud_layout.errors,
                                          &open_hud_browser, &open_loadout_screen_from_menu,
                                          &menu_time_scale, net.mode == NetMode::k_local,
                                          &quit_game)) {
@@ -2119,8 +2099,8 @@ int main(int argc, char** argv) {
                 .choose_loadout =
                     [&](int index, unbound::Loadout const&) {
                         next_panel_actions.funnel_loadout = unbound::shell::PanelLoadoutPick{
-                            index, unbound::app::loadoutFromConfig(config, index),
-                            unbound::app::loadoutName(config, index)};
+                            index, unbound::loadoutFromConfig(config, index),
+                            unbound::loadoutName(config, index)};
                     },
                 .open_team_panel = [&] { next_panel_actions.open_team_panel = true; },
                 .open_loadout_editor =

@@ -8,6 +8,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -350,17 +351,19 @@ TEST(LimbAllowedTest, InsideAnAllowedRootABlockedRootAndEachKindOfChild) {
     LimbLimitTree const t = twoLevelTree();
     EXPECT_TRUE(limbAllowed(t, dirs(5.0, 10.0, 90.0, 100.0)));
     EXPECT_FALSE(limbAllowed(t, dirs(15.0, 10.0, 90.0, -100.0)));
-    EXPECT_TRUE(limbAllowed(t, dirs(25.0, 10.0, 90.0, -100.0)));  // lower alpha_v child
-    EXPECT_FALSE(limbAllowed(t, dirs(25.0, 10.0, 90.0, 100.0)));  // upper alpha_v child
+    // The lower, then the upper alpha_v child.
+    EXPECT_TRUE(limbAllowed(t, dirs(25.0, 10.0, 90.0, -100.0)));
+    EXPECT_FALSE(limbAllowed(t, dirs(25.0, 10.0, 90.0, 100.0)));
     EXPECT_TRUE(limbAllowed(t, dirs(21.0, 19.0, 170.0, -1.0)));
     EXPECT_FALSE(limbAllowed(t, dirs(29.0, 1.0, 10.0, 1.0)));
 }
 
 TEST(LimbAllowedTest, ACellBoundaryBelongsToTheUpperCell) {
     LimbLimitTree const t = twoLevelTree();
-    EXPECT_FALSE(limbAllowed(t, dirs(10.0, 10.0, 90.0, -100.0)));  // root 1, not root 0
-    EXPECT_TRUE(limbAllowed(t, dirs(20.0, 10.0, 90.0, -100.0)));   // root 2, not root 1
-    EXPECT_FALSE(limbAllowed(t, dirs(25.0, 10.0, 90.0, 0.0)));     // the upper alpha_v child
+    // Root 1, not root 0; root 2, not root 1; the upper alpha_v child.
+    EXPECT_FALSE(limbAllowed(t, dirs(10.0, 10.0, 90.0, -100.0)));
+    EXPECT_TRUE(limbAllowed(t, dirs(20.0, 10.0, 90.0, -100.0)));
+    EXPECT_FALSE(limbAllowed(t, dirs(25.0, 10.0, 90.0, 0.0)));
     EXPECT_TRUE(limbAllowed(t, dirs(25.0, 10.0, 90.0, -1e-9)));
 }
 
@@ -805,6 +808,20 @@ TEST(WithinAnatomyTest, RestIsAllOkAndTheTrunkVerdictIsWithinJointLimitsOwn) {
             JointLimitCheck const a = withinAnatomy(*t, pose);
             EXPECT_EQ(a.trunk_ok, withinJointLimits(*t, pose).trunk_ok);
             if (torso == 0.0) EXPECT_TRUE(a.all_ok) << suit::name(suit);
+        }
+    }
+}
+
+// The baked trees' `roll_rest` (the rest limb's roll) lies within 10 degrees of 0 or 180
+// (measured: the arm's about -8.7, the leg's 180).
+TEST(JointLimitTableFileTest, EachBakedRollRestIsNearZeroOrAHalfTurn) {
+    for (suit::SuitType const suit : k_suits) {
+        std::optional<JointLimitTable> const t = parse(readBaked(suit));
+        ASSERT_TRUE(t.has_value());
+        for (LimbKind const kind : {LimbKind::k_arm, LimbKind::k_leg}) {
+            double const r = limbTree(*t, kind).roll_rest;
+            double const off = std::min(std::abs(r), 180.0 - std::abs(r));
+            EXPECT_LE(off, 10.0) << suit::name(suit) << " kind " << static_cast<int>(kind);
         }
     }
 }

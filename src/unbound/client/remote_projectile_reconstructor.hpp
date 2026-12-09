@@ -114,7 +114,10 @@ class RemoteProjectileReconstructor {
     ///   removed. A tracked beam-kind round for which `ingest` recorded a despawn/explosion
     ///   continues catching up past `now_tick` if needed (bounded, like every other catch-up, by
     ///   the same runaway cap) until it reaches its own end, rather than stopping at `now_tick`
-    ///   while still apparently in flight. `deployables` is the client's current best knowledge of
+    ///   while still apparently in flight. Should the cap run out before such a round ends (only a
+    ///   beam kind whose lifetime exceeds the cap could; the rail slug's does not), the round stays
+    ///   published at its last stepped state, still in flight, and the next step() resumes its
+    ///   catch-up. `deployables` is the client's current best knowledge of
     ///   them (`GameClient::state()`'s own `WorldState::deployables`) -- a reconstructed round
     ///   collides with whatever the client currently knows; a deployable destroyed between two full
     ///   snapshots may stop a reconstructed round for up to one full-snapshot period.

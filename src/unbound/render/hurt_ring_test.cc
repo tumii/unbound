@@ -142,9 +142,9 @@ TEST(HurtArcWeightTest, BeyondFeatherIsBaseScale) {
     EXPECT_FLOAT_EQ(hurtArcWeight(beyond, 0.0), static_cast<float>(k_hurt_ring_base_alpha_scale));
 }
 
+// Centre near +pi, sample just past -pi: the true angular gap is small even though the raw
+// difference is not.
 TEST(HurtArcWeightTest, WrapsAcrossPlusMinusPi) {
-    // Centre near +pi, sample just past -pi -- the true angular gap is small even though the raw
-    // difference is not.
     double const arc_center = std::numbers::pi - 0.01;
     double const sample = -std::numbers::pi + 0.01;
     EXPECT_FLOAT_EQ(hurtArcWeight(sample, arc_center), 1.0f);
@@ -237,6 +237,17 @@ TEST(OverchargeRingVertexAlphaTest, ScalesLinearlyWithTheRingAlpha) {
 
 TEST(OverchargeRingVertexAlphaTest, ZeroEverywhereWhenTheRingAlphaIsZero) {
     for (float const t : {0.0f, 0.5f, 1.0f}) EXPECT_EQ(overchargeRingVertexAlpha(0.0f, t), 0.0f);
+}
+
+// --- hurtRingRestOuterPx ---
+
+TEST(HurtRingRestOuterPxTest, IsOneWidthPastTheBorderAndMatchesTheOffArcRadius) {
+    for (float const height : {720.0f, 1080.0f}) {
+        RingLayout const layout = ringLayout(height);
+        EXPECT_FLOAT_EQ(hurtRingRestOuterPx(layout), layout.border_px + layout.width_px);
+        EXPECT_FLOAT_EQ(hurtRingRestOuterPx(layout),
+                        hurtRingOuterPx(layout, std::numbers::pi, 0.0));
+    }
 }
 
 // --- hurtRingOuterPx ---

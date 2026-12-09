@@ -74,9 +74,10 @@ class SpawnZoneRenderer {
     ///   `effective_teams` (FrameScene::spawn_zone_effective_teams, empty = none) overrides each
     ///   zone's authored team, one entry per `map.spawn_zones`. `own_dimmed`
     ///   (FrameScene::spawn_zone_own_dimmed) draws the zones `viewer_team` may use like the rest.
-    ///   The veil (FrameScene::spawn_zone_veil) is one quad over the map extent grown by 1 km on
-    ///   every side, at 1 m above the highest terrain sample or structure top, in k_spawn_veil_rgb
-    ///   at `veil_alpha`, alpha-blended; `veil_alpha` 0 draws none. Nothing carries an emissive
+    ///   The veil (FrameScene::spawn_zone_veil) is one quad over the map extent grown by 100 km on
+    ///   every side, so it covers the whole map-select view at any aspect, at 1 m above the
+    ///   highest terrain sample or structure top, in k_spawn_veil_rgb at `veil_alpha`,
+    ///   alpha-blended; `veil_alpha` 0 draws none. Nothing carries an emissive
     ///   term. Depth test and depth write are off for all three, which is why this pass is
     ///   picker-only.
     void prepare(SDL_GPUCommandBuffer* cmd, float const mvp[16], ColorPalette const& palette,

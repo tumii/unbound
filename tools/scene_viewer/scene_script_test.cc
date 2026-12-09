@@ -1057,10 +1057,11 @@ TEST(ParseSceneArgsTest, UnknownWeaponTokenNamesTheToken) {
 
 // -- --arm-item --------------------------------------------------------
 
-TEST(ParseSceneArgsTest, ArmItemDefaultsToGrenade) {
+TEST(ParseSceneArgsTest, ArmItemIsUnsetWithoutTheFlag) {
     std::variant<SceneScript, std::string> const result = parseSceneArgs({"--out", "/tmp/s"});
     ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
-    EXPECT_EQ(std::get<SceneScript>(result).arm_item, ArmItem::k_grenade);
+    EXPECT_FALSE(std::get<SceneScript>(result).arm_item.has_value());
+    EXPECT_FALSE(std::get<SceneScript>(result).agents[0].arm_item.has_value());
 }
 
 TEST(ParseSceneArgsTest, ArmItemAcceptsEveryLoadoutToken) {
@@ -1414,7 +1415,7 @@ TEST(ParseSceneArgsTest, TwoAgentFlagsAppendTwoAgentsInOrderWithPerKeyDefaults) 
     EXPECT_DOUBLE_EQ(script.agents[2].x_mm, 2000.0);
     // Every key left unset on the --agent token keeps SceneAgentSpec's own default.
     EXPECT_EQ(script.agents[1].team, 0);
-    EXPECT_EQ(script.agents[1].arm_item, ArmItem::k_grenade);
+    EXPECT_FALSE(script.agents[1].arm_item.has_value());
     EXPECT_FALSE(script.agents[1].z_mm.has_value());
     EXPECT_DOUBLE_EQ(script.agents[1].y_mm, 0.0);
 }
@@ -1582,6 +1583,27 @@ TEST(ParseSceneArgsTest, FovOutsideOpenZeroTo180IsAnError) {
         std::variant<SceneScript, std::string> const result =
             parseSceneArgs({"--out", "/tmp/s", "--fov", bad});
         EXPECT_TRUE(std::holds_alternative<std::string>(result)) << bad;
+    }
+}
+
+TEST(ParseSceneArgsTest, AgentFracRoundTripsAndDefaultsToTheTicksEnd) {
+    for (double const frac : {0.0, 0.25, 1.0}) {
+        std::variant<SceneScript, std::string> const set =
+            parseSceneArgs({"--out", "/tmp/s", "--agent-frac", std::to_string(frac)});
+        ASSERT_TRUE(std::holds_alternative<SceneScript>(set)) << frac;
+        EXPECT_DOUBLE_EQ(std::get<SceneScript>(set).agent_frac, frac);
+    }
+    std::variant<SceneScript, std::string> const absent = parseSceneArgs({"--out", "/tmp/s"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(absent));
+    EXPECT_DOUBLE_EQ(std::get<SceneScript>(absent).agent_frac, 1.0);
+}
+
+TEST(ParseSceneArgsTest, AgentFracOutsideZeroToOneIsAnError) {
+    for (std::string_view bad : {"-0.1", "1.5", "half"}) {
+        std::variant<SceneScript, std::string> const result =
+            parseSceneArgs({"--out", "/tmp/s", "--agent-frac", bad});
+        ASSERT_TRUE(std::holds_alternative<std::string>(result)) << bad;
+        EXPECT_EQ(std::get<std::string>(result), "invalid --agent-frac '" + std::string(bad) + "'");
     }
 }
 
@@ -2318,11 +2340,13 @@ TEST(ParseSceneArgsTest, DeathPromptIsReadyOrANonNegativeHoldInMs) {
     }
 }
 
-// The hold's nanoseconds must fit std::int64_t: 2^63 ns is 9223372036854.775808 ms.
-TEST(ParseSceneArgsTest, DeathPromptHoldStopsWhereItsNanosecondsStopFitting) {
-    EXPECT_EQ(parsedOk({"--death-prompt", "9223372036854"}).death_prompt->hold_left_ms,
-              9223372036854);
-    for (std::string_view const bad : {"9223372036855", "99999999999999999999999"}) {
+// The hold's nanoseconds plus the timer's 0.05 s rounding must fit std::int64_t:
+// (2^63 - 1 - 5e7) ns is 9223372036804.775807 ms.
+TEST(ParseSceneArgsTest, DeathPromptHoldStopsWhereItsRoundedNanosecondsStopFitting) {
+    EXPECT_EQ(parsedOk({"--death-prompt", "9223372036804"}).death_prompt->hold_left_ms,
+              9223372036804);
+    for (std::string_view const bad :
+         {"9223372036805", "9223372036854", "99999999999999999999999"}) {
         expectParseError({"--death-prompt", bad},
                          "invalid --death-prompt '" + std::string(bad) + "'");
     }

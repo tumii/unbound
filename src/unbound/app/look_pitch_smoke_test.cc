@@ -105,8 +105,8 @@ bool strictlyInsideBox(WeaponBoxPose const& box, Vec3<Length> const& p) {
            abs(dot(d, box.forward)) < box.half_extents.z;
 }
 
-// Points on a grid of at most 10 mm over one weapon part's solid (box, cylinder or frustum; the
-// round solids sampled within their radius at each station along the axis).
+// Points on a grid of at most 10 mm over one weapon part's solid (box or cylinder; the round
+// solid sampled within its radius at each station along the axis).
 template <typename Visit>
 void sampleWeaponPart(WeaponPartPose const& part, Visit visit) {
     WeaponBoxPose const& b = part.pose;
@@ -121,13 +121,7 @@ void sampleWeaponPart(WeaponPartPose const& part, Visit visit) {
     int const nz = std::max(1, static_cast<int>(std::ceil(2.0 * hz / 10.0)));
     for (int k = 0; k <= nz; ++k) {
         double const z = -hz + 2.0 * hz * k / nz;
-        double radius = 0.0;
-        if (part.shape == WeaponPartShape::k_cylinder) radius = hx;
-        // A frustum's half extents are (front radius, rear radius, half length), the front at
-        // +forward: the radius runs from the rear one at -hz to the front one at +hz.
-        if (part.shape == WeaponPartShape::k_frustum) {
-            radius = hy + (hx - hy) * (z + hz) / (2.0 * hz);
-        }
+        double const radius = part.shape == WeaponPartShape::k_cylinder ? hx : 0.0;
         for (int i = 0; i <= nx; ++i) {
             double const x = -ex + 2.0 * ex * i / nx;
             for (int j = 0; j <= ny; ++j) {

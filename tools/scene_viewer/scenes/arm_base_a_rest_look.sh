@@ -15,8 +15,11 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-out="${1:-generated/sv/high-base-short-arm/arm_base_a_rest_look}"
-shift || true
+out="generated/sv/high-base-short-arm/arm_base_a_rest_look"
+if [[ $# -gt 0 && "$1" != --* ]]; then
+    out="${1:-$out}"
+    shift
+fi
 V=bazel-bin/tools/scene_viewer/scene_viewer
 
 loadout() {

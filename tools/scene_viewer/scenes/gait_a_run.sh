@@ -18,8 +18,11 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-out="${1:-/tmp/unbound_sv/gait_a_run}"
-shift || true
+out="/tmp/unbound_sv/gait_a_run"
+if [[ $# -gt 0 && "$1" != --* ]]; then
+    out="${1:-$out}"
+    shift
+fi
 at="3000,3040,3080,3120,3160,3200,3240,3280,3320,3360,3400,3440"
 for suit in light medium heavy; do
     if [[ "$suit" == light ]]; then

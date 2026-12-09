@@ -5,8 +5,6 @@
 #include <algorithm>
 #include <cmath>
 
-#include "src/unbound/render/camera3d.hpp"
-
 namespace unbound::render3d {
 
 BoundingSphere terrainChunkSphere(TerrainChunk const& chunk) {

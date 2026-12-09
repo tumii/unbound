@@ -3626,6 +3626,7 @@ TEST(GameServerTest, CarrierDeathDropsTheFlagAndFiresAFlagDroppedMatchEventWithD
 // event, this time with detail 1 -- driving the same arm charge-then-swing timing
 // physics_world_test.cc's StepArmIntegrationTest exercises for a grenade, since a flag's own
 // spin-up/swing durations are identical (armSpinupNs/armFireCooldownNs, weapon.hpp).
+// ISSUE 26-09-20-16 Flag throw and palette test nits
 TEST(GameServerTest, ThrowingTheFlagFiresAFlagDroppedMatchEventWithDetailOne) {
     GameMap map = makeFlatMap();
     map.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 1, 0.0, 0.0, 0.0});

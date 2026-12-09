@@ -1,7 +1,7 @@
 # Fix crosshair contrast, rasterisation, placement and gate test
 
 Area: hud/ui
-Where: render drawLineElement; crosshair authoring; render drawLineElement; crosshair placement in third person; rail_dot (radius 1, border 2); crosshair ladder in the HUD / render; `crosshair_hud` in each render backend's `drawFrame`
+Where: render drawLineElement; crosshair authoring; render drawLineElement; crosshair placement in third person; rail_dot (radius 1, border 2); crosshair ladder in the HUD / render; `aimHudGates3d` in render/crosshair_gate.hpp
 
 One unit of work: fix crosshair contrast, rasterisation, placement and gate test. Done when every item below is fixed or explicitly decided, and tests cover the changed behaviour where practical.
 
@@ -10,4 +10,4 @@ One unit of work: fix crosshair contrast, rasterisation, placement and gate test
 - [ ] (c) **Third-person crosshair lands on own visor**: In third person the centred crosshair lands on the own suit's visor and reads as eyes. Offset or restyle it in third person.
 - [ ] (d) **Crosshair rail_dot rasterises as a slanted 5x2 dash darker than the line behind**: The crosshair's centre mark (`rail_dot`, radius 1 border 2) rasterises as a 5x2 px slanted dash and is darker than a bright line behind it; the ring was only shot at 720p over dark sky.
 - [ ] (e) **Moved crosshair ladder is thin and nothing marks the landing point**: While the ladder is moved by the laser tilt, it is thin white ticks among the stars and white on beige ground; nothing marks the laser's landing point or the screen centre; whether the ladder's drop ticks still mean anything when moved is unclear. Done when the landing point and screen centre are marked and the ladder reads on light ground, with the tick semantics decided and documented.
-- [ ] (f) **Crosshair gate lives in drawFrame; first-person follow shows it in kill-cams**: The crosshair gate `crosshair_hud` lives inside each backend's `drawFrame`, so it cannot be unit tested. A first-person follow also shows the crosshair during every kill-cam. Done when the gate is a pure function outside the backends with tests, and the kill-cam case is decided (hide or keep) and pinned.
+- [ ] (f) **First-person follow shows the crosshair in kill-cams**: `render::aimHudGates3d` (render/crosshair_gate.hpp) shows the crosshair in every first-person follow, a kill-cam included (pinned by crosshair_gate_test). Done when the kill-cam case is decided (hide or keep) and pinned.

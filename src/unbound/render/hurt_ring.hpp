@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 #include <numbers>
 #include <optional>
@@ -37,11 +38,12 @@ inline constexpr NanosecondI64 k_hurt_ring_duration_ns = 400'000'000 * ns;
 /// direction-dependent scaling.
 inline constexpr float k_hurt_ring_peak_alpha = 0.6f;
 
-/// The hurt ring's inner radius as a fraction of the viewport height; `ringLayout` derives the
-/// border and the ring width from it.
+/// The hurt ring's inner radius as a fraction of the viewport height: an input of `ringLayout`
+/// only, which derives the border and the ring width from it; drawing code reads `ringLayout`.
 inline constexpr float k_hurt_ring_inner_fraction = 1.0f / 6.0f;
 
-/// The hurt ring's outer radius as a fraction of the viewport height (see `ringLayout`).
+/// The hurt ring's outer radius as a fraction of the viewport height: an input of `ringLayout`
+/// only (see `k_hurt_ring_inner_fraction`).
 inline constexpr float k_hurt_ring_outer_fraction = 1.0f / 4.0f;
 
 /// \brief The hurt ring's overall alpha at tick `now` for an agent last damaged at `last_damage`
@@ -154,6 +156,12 @@ struct RingLayout {
     return static_cast<float>(static_cast<double>(ring_alpha) * radial);
 }
 
+/// \brief The hurt ring's outer radius in px away from its direction arc, and everywhere when
+///   there is no bearing to centre an arc on: `border + width`.
+[[nodiscard]] constexpr float hurtRingRestOuterPx(RingLayout layout) {
+    return layout.border_px + layout.width_px;
+}
+
 /// \brief The hurt ring's outer radius in px at screen angle `angle_rad` for the arc centred on
 ///   `arc_center_rad` (both clockwise from screen-up): `border + width * (1 +
 ///   k_hurt_arc_extra_width * n)`, `n = (hurtArcWeight - k_hurt_ring_base_alpha_scale) / (1 -
@@ -177,9 +185,7 @@ struct RingLayout {
     if (t < 0.0f || t >= 1.0f) return 0.0f;
     double const radial = std::cos(std::numbers::pi / 2.0 * static_cast<double>(t));
     double const alpha = static_cast<double>(damage_alpha) * arc_weight * radial;
-    if (alpha < 0.0) return 0.0f;
-    if (alpha > 1.0) return 1.0f;
-    return static_cast<float>(alpha);
+    return static_cast<float>(std::clamp(alpha, 0.0, 1.0));
 }
 
 }  // namespace unbound::render

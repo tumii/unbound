@@ -17,7 +17,6 @@ namespace unbound::shell {
 inline constexpr std::int64_t k_hud_poll_interval_ns = 1'000'000'000;
 
 /// \brief The live HUD layouts and crosshair set, and the file watches that keep them current.
-/// \todo ISSUE 26-10-17-08 Hot reload's failure cases are undocumented
 struct HotReloadState {
     /// The player layout's 64 config lines `hud_layout` was last parsed from.
     std::array<std::string, 64> last_hud_lines{};
@@ -31,7 +30,7 @@ struct HotReloadState {
     std::string crosshair_name;
     /// `<config_dir>/<crosshairFileName(crosshair_name)>`.
     std::string crosshair_path;
-    /// The parsed crosshair file; empty when it could not be read.
+    /// The parsed crosshair file; empty when it could be stat'ed but not read.
     render::CrosshairSet crosshair_set;
     /// The crosshair file's modification stamp at its last load (default when unreadable).
     std::filesystem::file_time_type crosshair_file_last_write{};
@@ -77,15 +76,20 @@ void copyHudDomainFields(GameConfig const& src, GameConfig* dst);
 ///     reset stamp, so it is re-read on this poll whenever it exists;
 ///   - a hud file whose stamp differs from the recorded one is read and parsed as the hud domain
 ///     (over a default config) into `hud_domain`, and the stamp recorded; a file that cannot be
-///     stat'ed gives no `hud_domain`;
-///   - a crosshair file whose stamp differs reloads `crosshair_set` and records the stamp.
+///     stat'ed gives no `hud_domain`; one that can be stat'ed but not opened, or is empty, parses
+///     as `GameConfig{}`, so `hud_domain` carries the default hud lines;
+///   - a crosshair file whose stamp differs reloads `crosshair_set` and records the stamp; one
+///     that cannot be stat'ed (deleted since the last poll) keeps the old set; one that can be
+///     stat'ed but not read logs "cannot read" and empties the set.
 ///   Every call, from `config` with `hud_domain`'s hud fields copied over it when one was read
 ///   this call (so a disk edit shows in the same frame):
 ///   - changed spectator lines re-parse `spectator_hud_layout` (errors logged and kept in its
 ///     `errors`) and set `spectator_layout_changed`;
 ///   - changed player lines re-parse `hud_layout` (errors logged and kept); when the crosshair
 ///     name it gives changed, `crosshair_path` is re-targeted, the set reloaded and its stamp
-///     recorded.
+///     recorded. A layout with no enabled crosshair element gives the name "", so the watch
+///     re-targets to `<config_dir>/.crosshair.cfg`; with no such file that logs "cannot read" and
+///     empties the set.
 ///   Unchanged lines leave the layouts untouched. Reads the filesystem and writes the log;
 ///   otherwise a function of its arguments.
 [[nodiscard]] HotReloadOutput updateHotReload(HotReloadState& state, std::int64_t now_ns,

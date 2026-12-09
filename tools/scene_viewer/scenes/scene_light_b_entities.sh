@@ -12,8 +12,11 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-out="${1:-/tmp/unbound_sv/scene_light_b_entities}"
-shift || true
+out="/tmp/unbound_sv/scene_light_b_entities"
+if [[ $# -gt 0 && "$1" != --* ]]; then
+    out="${1:-$out}"
+    shift
+fi
 for shot in ubd_skatepark:side:4000 ubdev_rolling_hills:side:4000; do
     IFS=: read -r map camera distance <<<"$shot"
     bazel-bin/tools/scene_viewer/scene_viewer --out "$out/$map" --map "$map" --suit medium \

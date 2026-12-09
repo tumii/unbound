@@ -366,8 +366,7 @@ cc_library(
     ],
 )
 
-# ISSUE 26-11-10-14 the next comment belongs to spawn_surface below, not floor_under
-# The surface a spawn stands on: a column query over terrain, solid runs and structure tops.
+# The floor under a point: the top of the highest solid run beginning at or below a height.
 cc_library(
     name = "floor_under",
     srcs = ["floor_under.cpp"],
@@ -395,6 +394,7 @@ cc_test(
     ],
 )
 
+# The surface a spawn stands on: a column query over terrain, solid runs and structure tops.
 cc_library(
     name = "spawn_surface",
     srcs = ["spawn_surface.cpp"],

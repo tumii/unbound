@@ -12,7 +12,8 @@
 #include "unbound/state/agent.hpp"
 
 // The left hand with the melee weapon: its arc point and direction, its grip box in the hand and
-// the put-back shares. Presentation only; pure.
+// the put-back shares. Presentation only; pure. The hold rules (`humanArmPoses`,
+// `settledHoldArms`) live in human_arm_pose.hpp.
 namespace unbound {
 
 namespace detail {
@@ -45,9 +46,7 @@ namespace detail {
 ///   `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, s, motion)` (chest, or pelvis for the hip keys), world-referenced
 ///   ones do not (the target is world-referenced). With the zero motion the result is the unmoved
-///   pose;
-///   every reach and clearance statement above
-///   is for the zero motion.
+///   pose; every reach and clearance statement above is for the zero motion.
 [[nodiscard]] Vec3<Length> meleeHandPoint(PlayerState const& state, double arc_progress,
                                           BodyMotion const& motion = {});
 

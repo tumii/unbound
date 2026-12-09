@@ -613,25 +613,28 @@ TEST(CapacityPipRowsTest, LightSuitHasNoMediumOrLargeRow) {
     }
 }
 
-// (c) Three sidearms on a medium suit, a raw array capacityHolds rejects: the pip view still
-// gives each a bigger row, filling only a sidearm's pips; (d) equal classes: the lower position
-// gets the smaller row.
-TEST(CapacityPipRowsTest, SidearmsBorrowBiggerRowsLowerPositionFirst) {
+// (d) Equal classes: two small weapons on a medium suit (a loadout capacityHolds accepts, one
+// small riding the medium carrier); the lower position gets the smaller row, the other borrows
+// the bigger one, each filling only a small weapon's pips.
+TEST(CapacityPipRowsTest, EqualClassesLowerPositionTakesTheSmallerRow) {
+    using Category = weapon::WeaponCategoryType;
     Loadout loadout = clearedLoadout(suit::SuitType::k_medium);
-    for (int i = 0; i < 3; ++i) loadout.weapons[weaponIndex(i)] = weapon::WeaponType::k_pistol;
-    ASSERT_FALSE(capacityHolds(loadout.suit, loadout.weapons));
-    ASSERT_EQ(weapon::describe(weapon::WeaponType::k_pistol).category,
-              weapon::WeaponCategoryType::k_side_arm);
+    loadout.weapons[weaponIndex(0)] = weapon::WeaponType::k_chaingun_s;
+    loadout.weapons[weaponIndex(1)] = weapon::WeaponType::k_disc_launcher_s;
+    ASSERT_EQ(weapon::describe(weapon::WeaponType::k_chaingun_s).category, Category::k_small);
+    ASSERT_EQ(weapon::describe(weapon::WeaponType::k_disc_launcher_s).category, Category::k_small);
+    ASSERT_TRUE(capacityHolds(loadout.suit, loadout.weapons));
 
     std::vector<CapacityPipRow> const rows = capacityPipRows(loadout);
     ASSERT_EQ(rowCategories(rows), expectedRowCategories(suit::SuitType::k_medium));
-    for (int i = 0; i < 3; ++i) {
-        std::size_t const r = rowOf(rows, static_cast<InventorySlot>(weaponIndex(i)));
-        ASSERT_LT(r, rows.size()) << i;
-        EXPECT_EQ(rows[r].filled, capacityPipCount(weapon::WeaponCategoryType::k_side_arm)) << i;
-    }
-    EXPECT_LT(rowOf(rows, InventorySlot::k_weapon_1), rowOf(rows, InventorySlot::k_weapon_2));
-    EXPECT_LT(rowOf(rows, InventorySlot::k_weapon_2), rowOf(rows, InventorySlot::k_weapon_3));
+    std::size_t const first = rowOf(rows, InventorySlot::k_weapon_1);
+    std::size_t const second = rowOf(rows, InventorySlot::k_weapon_2);
+    ASSERT_LT(first, rows.size());
+    ASSERT_LT(second, rows.size());
+    EXPECT_EQ(rows[first].category, Category::k_small);
+    EXPECT_EQ(rows[second].category, Category::k_medium);
+    EXPECT_EQ(rows[first].filled, capacityPipCount(Category::k_small));
+    EXPECT_EQ(rows[second].filled, capacityPipCount(Category::k_small));
 }
 
 // (e) Positions out of order: a large weapon in position 1 and a sidearm in position 4 still

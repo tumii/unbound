@@ -484,7 +484,8 @@ void bakeSkinRingFrom(EntityMeshData& mesh, MeshAxis along, std::span<EntityVert
 ///     `underside_tone = k_ember`, `lip_tone = k_emissive`, `lip_edge_thickness = th - r` with `th`
 ///     the shell's layer thickness and `r` its capped bevel rise (`k_chevron_lip_rise_mm`, at most
 ///     `th / 2`), `rim_band_mm` the smaller of `k_shell_rim_band_mm` and
-///     0.45 of the shell's shortest grid chord; each plate's vertex count follows
+///     0.45 of the shell's shortest grid chord (on the shin shell, whose side rim is set apart,
+///     of its shortest chord between rows); each plate's vertex count follows
 ///     `buildShellPlate`;
 ///   - torso plates: every torso plate below is a `buildShellPlate` grid (render/plate_mesh.hpp)
 ///     seated by casting: a cast is `surfaceHit` onto the named core parts of `suitCoreBody(suit)`

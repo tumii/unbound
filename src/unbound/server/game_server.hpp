@@ -469,8 +469,8 @@ class GameServer {
     [[nodiscard]] std::optional<std::uint8_t> sliceWarsFront() const;
 
     /// \brief Assigns `agent_id` to a team, validated against the active ModeRules: exactly
-    ///   [1, team_count] when the mode has teams, and only 0 (no team / FFA) when it has none --
-    ///   so a mode with teams has no "no team" slot to sit in.
+    ///   [1, team_count] when the mode has teams, and only 0 (MERC, `k_merc_team`, the FFA side)
+    ///   when it has none -- so a mode with teams has no MERC slot to sit in.
     /// \detail Returns false and changes nothing on a team the mode has not got, so a hostile or
     ///   stale client cannot land on one. The assignment is server-owned and kept per id, so it
     ///   survives death and respawn like the id itself; it reaches every client on the snapshot.
@@ -490,8 +490,8 @@ class GameServer {
     ///   association are untouched -- only `removeAgent` makes an agent depart.
     void assignSpectator(std::uint64_t agent_id);
 
-    /// The team of `agent_id` as the server has it (0 = no team), including while that agent is
-    ///   dead and has no body in the world.
+    /// The team of `agent_id` as the server has it (0 = MERC, `k_merc_team`), including while
+    ///   that agent is dead and has no body in the world.
     [[nodiscard]] std::uint8_t teamOf(std::uint64_t agent_id) const;
 
     /// \brief Records `role` as the role `agent_id` chose.
@@ -714,7 +714,7 @@ class GameServer {
     ///   that order, after the tick's stepMatch events (so only in the live phase outside roam).
     [[nodiscard]] std::vector<MatchEventData> const& matchEvents() const { return m_match_events; }
 
-    /// Per-team accumulated score (index = team_id; index 0 is the FFA/no-team bucket every
+    /// Per-team accumulated score (index = team_id; index 0 is the MERC/FFA bucket every
     ///   k_roam/team_count==0 mode scores into -- see game/game_mode.hpp). Sized
     ///   k_max_teams + 1 so every valid team id [1, k_max_teams] has its own slot alongside
     ///   bucket 0. Fed from the same event stream stats() consumes. A flag capture (the sim's

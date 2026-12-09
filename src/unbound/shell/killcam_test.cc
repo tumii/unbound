@@ -150,6 +150,11 @@ TEST(ClassifyKillCamInputHeldTest, AnOrdinaryKeySkipsAndRequestsTheRelease) {
     EXPECT_EQ(classifyHeld(keyDown(k_return, /*alt=*/false)), KillCamInput::k_skip_and_release);
 }
 
+TEST(ClassifyKillCamInputHeldTest, ReturnWithAReadyBodySkipsAndRequestsTheRelease) {
+    EXPECT_EQ(classifyHeld(keyDown(k_return, /*alt=*/false), /*ready=*/true),
+              KillCamInput::k_skip_and_release);
+}
+
 TEST(ClassifyKillCamInputHeldTest, ScreenKeysOnlySkip) {
     EXPECT_EQ(classifyHeld(keyDown(k_escape)), KillCamInput::k_skip);
     EXPECT_EQ(classifyHeld(keyDown(k_menu)), KillCamInput::k_skip);

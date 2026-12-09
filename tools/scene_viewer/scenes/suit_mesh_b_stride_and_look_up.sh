@@ -18,8 +18,11 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-out="${1:-/tmp/unbound_sv/suit_mesh_b_stride_and_look_up}"
-shift || true
+out="/tmp/unbound_sv/suit_mesh_b_stride_and_look_up"
+if [[ $# -gt 0 && "$1" != --* ]]; then
+    out="${1:-$out}"
+    shift
+fi
 for suit in light medium heavy; do
     if [[ "$suit" == light ]]; then
         weapons="sword,pistol,grenade_launcher_s,none,none,none"

@@ -449,8 +449,8 @@ cc_library(
         "//src/unbound/render:api",
         "//src/unbound/render:speed_unit",
         "//src/unbound/world:team_palette",
-        "//unbound/common:projectile_palette",
         "//unbound/common:suit",
+        "//unbound/common:weapon",
         "//unbound/game:bot_name",
         "//unbound/game:game_mode",
         "//unbound/game:player_role",
@@ -481,7 +481,6 @@ cc_test(
         "//unbound/game:game_mode",
         "//unbound/game:match_event",
         "//src/unbound/world:team_palette",
-        "//unbound/common:projectile_palette",
         "//unbound/common:suit",
         "//unbound/common:weapon",
         "//unbound/game:bot_name",
@@ -535,6 +534,14 @@ cc_test(
 
 # The spectator camera controller: FreeFly, FlyTo, the SpectatorCamera
 # mode machine, team cycling, click picking and the top-view pose. Pure, SDL-free.
+# The spectator camera's plain data: tuning, free-fly input, follow views and modes, the frame.
+cc_library(
+    name = "spectator_camera_data",
+    hdrs = ["spectator_camera_data.hpp"],
+    visibility = ["//visibility:public"],
+    deps = ["//src/unbound/render:api"],
+)
+
 cc_library(
     name = "spectator_camera",
     srcs = ["spectator_camera.cpp"],
@@ -542,13 +549,13 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":spectate",
+        ":spectator_camera_data",
         "//src/unbound/render:api",
         "//src/unbound/render:camera_arm",
         "//unbound/common:angle",
         "//unbound/common:suit",
         "//unbound/common:types",
         "//unbound/common:units",
-        "//unbound/kinematics:tuning",
         "//unbound/state:agent",
     ],
 )

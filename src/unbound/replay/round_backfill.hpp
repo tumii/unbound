@@ -12,10 +12,11 @@ namespace unbound::replay {
 /// \brief The longest fire-to-anchor span, in ticks, that `backfillRounds` fills (500 ms).
 inline constexpr std::int64_t k_backfill_max_span_ticks = 50;
 
-/// \brief What one `backfillRounds` call changed.
+/// \brief What one `backfillRounds` call changed. `seen_rounds` and `unseen_rounds` count
+///   projectile ids: each id has at most one anchor (its first `k_fire`).
 struct BackfillStats {
-    std::size_t seen_rounds = 0;        ///< anchors on a later first sighting that got >= 1 insert
-    std::size_t unseen_rounds = 0;      ///< anchors on an end event that got >= 1 insert
+    std::size_t seen_rounds = 0;        ///< ids anchored on a later first sighting, >= 1 insert
+    std::size_t unseen_rounds = 0;      ///< ids anchored on an end event, >= 1 insert
     std::size_t insertions = 0;         ///< projectile copies appended over all world records
     std::size_t records_rewritten = 0;  ///< world records whose world gained a round
 };

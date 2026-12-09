@@ -14,23 +14,12 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 
-// The mesh-mode thruster mounts: stalk tubes, the arm sockets and pads, the pack shell and the orb
+// The mesh-mode thruster mounts: the arm sockets and pads, the pack shell and the orb
 // housings as meshes, from the exact solids of animation/thruster_mount.hpp,
 // animation/pack_shell.hpp, animation/pack_wings.hpp and animation/thruster_housing.hpp. Mesh
 // convention as render/suit_mesh.hpp: local `(x, y, z) = (right, up, forward)`, mm, a static mount
 // in its bone's frame (the body-frame point less the bone's rest joint). Pure; built at start-up.
 namespace unbound::render3d {
-
-/// \brief A closed `k_primary` tube of `radius_mm` from body-frame point `from` to `to` (mm,
-///   `(right, forward, up)`), in the frame of the bone whose rest joint is `bone_joint`: a
-///   `buildLoft` of two circular rings at the ends, `loftSegments(rings, quality)` points each
-///   (`segmentsAround(radius_mm, quality)`), flat caps. Every vertex lies within `radius_mm`
-///   (1e-3) of the segment.
-/// \pre `from != to`; `radius_mm > 0`; `quality` a declared enumerator.
-/// \todo ISSUE 26-10-24-03 buildTubeMesh has no production caller
-[[nodiscard]] EntityMeshData buildTubeMesh(
-    std::array<double, 3> const& from, std::array<double, 3> const& to, double radius_mm,
-    FrameOffsetMm bone_joint, render::MeshQuality quality = render::MeshQuality::k_high);
 
 /// \brief The cup under `socket` in the frame of the chest bone (rest joint `chest_joint`): a
 ///   closed `k_primary` `buildLoft` about the vertical through `socket.root` moved
@@ -145,7 +134,6 @@ inline constexpr double k_housing_cell_mm = 4.0;
 ///   grid, grid-shift choice, topology and normals, positions offset by the move), up to
 ///   floating-point rounding of the corner samples.
 /// \pre `suit` valid; `pod < suitThrusters(suit).size()`.
-/// \todo ISSUE 26-10-21-18 Housing mesh: silent fold fallback, build-time margin
 [[nodiscard]] EntityMeshData buildThrusterHousingMesh(suit::SuitType suit, std::size_t pod,
                                                       FrameOffsetMm bone_joint);
 

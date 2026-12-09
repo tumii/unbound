@@ -26,11 +26,6 @@
 namespace unbound {
 namespace {
 
-using app::installLoadoutChoices;
-using app::loadoutFromConfig;
-using app::loadoutName;
-using app::loadoutToConfig;
-
 bool const k_g_real_loadout_choices_installed = [] {
     installLoadoutChoices();
     return true;

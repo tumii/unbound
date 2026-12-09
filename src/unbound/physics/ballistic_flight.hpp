@@ -20,7 +20,6 @@ struct BallisticFlight {
 
 /// \brief A solved ballistic launch: the aim point a shot is launched toward and the elevation
 ///   of its launch direction.
-/// \todo ISSUE 26-09-30-33 Laser and ballistic test gaps
 struct BallisticLaunch {
     /// `O2 + d2 * |Q - O2|` rounded to mm (see `ballisticLaunch`).
     Vec3Point<ExactLength> aim_point;

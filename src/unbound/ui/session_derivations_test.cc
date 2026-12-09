@@ -25,8 +25,8 @@
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/suit/suit_type.hpp"
-#include "unbound/common/weapon/projectile_palette.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
+#include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/bot_name.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/match_event.hpp"
@@ -659,7 +659,7 @@ TEST(EventLogFromBotFoldTest, TheFoldTakesOneSlotBeforeTheVisibleCap) {
 }
 
 // A kill line's weapon segment (ui::TextSegment::tint == k_weapon)
-// resolves to weaponHue(tint_value)'s own r, g, b bytes, not the line's own tone colour.
+// resolves to weapon::color(tint_value)'s own r, g, b bytes, not the line's own tone colour.
 TEST(EventLogFromTest, AKillLinesWeaponSegmentResolvesToTheWeaponsColour) {
     MatchEventData event;
     event.kind = MatchEventKind::k_kill;
@@ -682,7 +682,7 @@ TEST(EventLogFromTest, AKillLinesWeaponSegmentResolvesToTheWeaponsColour) {
     }
     ASSERT_NE(weapon_segment, nullptr);
     ASSERT_TRUE(weapon_segment->color.has_value());
-    Color const expected = weaponHue(weapon::WeaponType::k_disc_launcher_s);
+    Color const expected = weapon::color(weapon::WeaponType::k_disc_launcher_s);
     EXPECT_EQ(weapon_segment->color->r, expected.r);
     EXPECT_EQ(weapon_segment->color->g, expected.g);
     EXPECT_EQ(weapon_segment->color->b, expected.b);
@@ -747,12 +747,12 @@ TEST(EventLogFromTest, EveryWeaponsKillSegmentResolvesToItsOwnColour) {
             if (segment.text == tag) tag_segment = &segment;
         }
         ASSERT_NE(tag_segment, nullptr) << "kind " << static_cast<int>(kind);
-        HudTextSegment const& weapon = *tag_segment;
-        ASSERT_TRUE(weapon.color.has_value()) << "kind " << static_cast<int>(kind);
-        Color const expected = weaponHue(static_cast<weapon::WeaponType>(kind));
-        EXPECT_EQ(weapon.color->r, expected.r) << "kind " << static_cast<int>(kind);
-        EXPECT_EQ(weapon.color->g, expected.g) << "kind " << static_cast<int>(kind);
-        EXPECT_EQ(weapon.color->b, expected.b) << "kind " << static_cast<int>(kind);
+        HudTextSegment const& tag_run = *tag_segment;
+        ASSERT_TRUE(tag_run.color.has_value()) << "kind " << static_cast<int>(kind);
+        Color const expected = weapon::color(static_cast<weapon::WeaponType>(kind));
+        EXPECT_EQ(tag_run.color->r, expected.r) << "kind " << static_cast<int>(kind);
+        EXPECT_EQ(tag_run.color->g, expected.g) << "kind " << static_cast<int>(kind);
+        EXPECT_EQ(tag_run.color->b, expected.b) << "kind " << static_cast<int>(kind);
     }
 }
 
@@ -900,7 +900,7 @@ TEST(EventLogFromTest, GlyphSegmentsSurviveWithTheirTintColour) {
     EXPECT_EQ(kill_glyphs[0].glyph, render::FeedGlyph::k_arrow_shaft);
     EXPECT_EQ(kill_glyphs[1].glyph, render::FeedGlyph::k_arrow_head);
     EXPECT_EQ(kill_glyphs[2].glyph, render::FeedGlyph::k_skull);
-    Color const hue = weaponHue(weapon::WeaponType::k_disc_launcher_s);
+    Color const hue = weapon::color(weapon::WeaponType::k_disc_launcher_s);
     for (std::size_t i : {std::size_t{0}, std::size_t{1}}) {
         ASSERT_TRUE(kill_glyphs[i].color.has_value()) << i;
         EXPECT_EQ(kill_glyphs[i].color->r, hue.r) << i;

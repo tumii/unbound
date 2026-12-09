@@ -2,6 +2,7 @@
 
 #include "src/unbound/serve/config_server.hpp"
 
+#include <atomic>
 #include <cctype>
 #include <cmath>
 #include <cstdlib>
@@ -71,7 +72,7 @@ namespace {
 
 // The loadouts domain's suit/weapon-slot EnumFields start with EMPTY choices (config stays free
 // of a `physics` dependency -- see game_config_fields.hpp's setEnumFieldChoices, filled for real
-// by config/loadout_config.hpp's installLoadoutChoices at startup, unreachable from this package).
+// by config/loadout_config.hpp's installLoadoutChoices at startup).
 // A global constructor installs a minimal set -- covering exactly GameConfig's own loadout
 // defaults -- once, before any TEST body runs, the same fixture shape config_server_test's
 // sibling game_config_test.cc uses.
@@ -101,7 +102,7 @@ bool const k_g_loadout_test_choices_installed = [] {
 // The game's real loadout choices for one test's scope (the shipped tutorial loadouts name
 // weapons the stub lacks); the stub is back afterwards.
 struct RealLoadoutChoices {
-    RealLoadoutChoices() { app::installLoadoutChoices(); }
+    RealLoadoutChoices() { installLoadoutChoices(); }
     ~RealLoadoutChoices() { installStubLoadoutChoices(); }
     RealLoadoutChoices(RealLoadoutChoices const&) = delete;
     RealLoadoutChoices& operator=(RealLoadoutChoices const&) = delete;
@@ -275,6 +276,32 @@ TEST(ConfigServerTest, StartTutorialMapsToTutorialMode) {
     EXPECT_EQ(launched[0].mode, StartAction::Mode::k_tutorial);
 }
 
+// servePanel's on_request runs once per accepted connection, before the request is handled: two
+// GETs and the quit request make three calls, the third already made when the quit answers.
+TEST(ConfigServerTest, OnRequestRunsOncePerServedRequest) {
+    std::string const config_dir = tempConfigDir("config_server_test_on_request");
+    std::optional<ConfigServer> server;
+    try {
+        server.emplace(0);
+    } catch (std::exception const& e) {
+        GTEST_SKIP() << "no loopback TCP here: " << e.what();
+    }
+    std::uint16_t const port = server->port();
+    std::atomic<int> calls{0};
+    std::thread serve_thread([&] {
+        server->servePanel(
+            config_dir, [](StartAction const&) { return "launched (test)"; }, {}, {}, {}, {},
+            [&calls] { ++calls; });
+    });
+    ASSERT_TRUE(httpRequest(port, "GET", "/schema").has_value());
+    ASSERT_TRUE(httpRequest(port, "GET", "/config").has_value());
+    EXPECT_EQ(calls.load(), 2);
+    auto const quit = httpRequest(port, "POST", "/start", "quit");
+    ASSERT_TRUE(quit.has_value());
+    serve_thread.join();
+    EXPECT_EQ(calls.load(), 3);
+}
+
 // Runs `body` against a freshly bound panel over `config_dir`, then quits it
 // -- the shared setup for the per-domain endpoint tests below, which don't
 // need the full browser-flow test's server/query/start choreography.
@@ -361,12 +388,12 @@ TEST(ConfigServerTest, ConfigPostNeverWritesDefaultDomainFiles) {
     });
 }
 
-// GET / carries the watch view's projectile colour table built from projectileHue, one row per
+// GET / carries the watch view's projectile colour table built from projectileColor, one row per
 // ProjectileType in ascending order (config_server.hpp's GET / doc).
 TEST(ConfigServerTest, PageCarriesTheProjectileColourTableFromThePalette) {
     std::string expected = "const overviewProjectileRgb = [";
     for (std::uint8_t kind = 0; kind < toUnderlying(weapon::ProjectileType::k_count); ++kind) {
-        Color const c = projectileHue(static_cast<weapon::ProjectileType>(kind));
+        Color const c = projectileColor(static_cast<weapon::ProjectileType>(kind));
         if (kind != 0) expected += ", ";
         expected += "[" + std::to_string(c.r) + ", " + std::to_string(c.g) + ", " +
                     std::to_string(c.b) + "]";
@@ -1010,6 +1037,28 @@ TEST(ConfigServerTest, HudDomainNamedConfigRoundTripsAnElementLine) {
     });
 }
 
+// A hud save lists both layouts' grammar errors, one "<key>: <message>" line each, and saves the
+// file regardless.
+TEST(ConfigServerTest, HudSaveReportsGrammarErrorsOfBothLayoutsAndSavesTheFile) {
+    std::string const config_dir = tempConfigDir("config_server_test_hud_both_reports");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        std::string const body =
+            "hud_element_4 = type=no_such_type anchor=top-left\n"
+            "spectator_element_2 = type=no_such_type anchor=top-left\n";
+        auto const saved = httpRequest(port, "POST", "/configs/hud/brokenhud", body);
+        ASSERT_TRUE(saved.has_value());
+        EXPECT_NE(saved->find("200 OK"), std::string::npos);
+        EXPECT_NE(saved->find("saved"), std::string::npos);
+        EXPECT_NE(saved->find("\nhud_element_4: "), std::string::npos) << *saved;
+        EXPECT_NE(saved->find("\nspectator_element_2: "), std::string::npos) << *saved;
+
+        auto const read_back = httpRequest(port, "GET", "/configs/hud/brokenhud");
+        ASSERT_TRUE(read_back.has_value());
+        EXPECT_NE(read_back->find("200 OK"), std::string::npos);
+        EXPECT_NE(read_back->find("spectator_element_2 = type=no_such_type"), std::string::npos);
+    });
+}
+
 // The preview's undo-drag button and the click-to-select state variable, the same
 // page-string pins the tabs get in ServesEditsAndStartsLikeTheBrowserFlow above -- the JS behaviour
 // itself (drag/undo/selection sync) is playtest-only (no JS harness in this repo).
@@ -1427,7 +1476,7 @@ TEST(ConfigServerTest, LoadoutTablesCategoriesCarryRankAndPips) {
     });
 }
 
-// Every suit object carries its default loadout's tokens, equal to app::loadoutTokens of
+// Every suit object carries its default loadout's tokens, equal to loadoutTokens of
 // defaultLoadout(suit), under the documented keys.
 TEST(ConfigServerTest, LoadoutTablesSuitsCarryTheirDefaultLoadoutTokens) {
     std::string const config_dir = tempConfigDir("config_server_test_loadout_tables_default");
@@ -1448,7 +1497,7 @@ TEST(ConfigServerTest, LoadoutTablesSuitsCarryTheirDefaultLoadoutTokens) {
             std::size_t const end = response->find('}', def);
             ASSERT_NE(end, std::string::npos);
             std::string const object = response->substr(def, end - def);
-            app::LoadoutTokens const want = app::loadoutTokens(defaultLoadout(t));
+            LoadoutTokens const want = loadoutTokens(defaultLoadout(t));
             std::vector<std::pair<std::string, std::string>> const fields = {
                 {"melee", want.melee},
                 {"weapon_1", want.weapon_1},

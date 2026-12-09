@@ -15,8 +15,11 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-out="${1:-/tmp/unbound_sv/speed_lance_b}"
-shift || true
+out="/tmp/unbound_sv/speed_lance_b"
+if [[ $# -gt 0 && "$1" != --* ]]; then
+    out="${1:-$out}"
+    shift
+fi
 V=bazel-bin/tools/scene_viewer/scene_viewer
 "$V" --out "$out" --map flat --suit light \
     --agent "suit=light,team=2,x=0,y=4000,z=400000,pitch=-89,slot=0,weapons=speed_lance,body=#33ccff" \

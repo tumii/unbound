@@ -84,7 +84,8 @@ void issueSpeed(RequestState& ids, ShellRequests& requests, int percent) {
         }
         markers.push_back(std::move(marker));
     }
-    if ((in.session->local_play || !view.local.agent_id) && !playing && funnel.remembered_spawn) {
+    if ((in.session->net_mode == ShellNetMode::k_local || !view.local.agent_id) && !playing &&
+        funnel.remembered_spawn) {
         SpawnMarker marker;
         marker.origin = funnel.remembered_spawn->origin;
         marker.direction = funnel.remembered_spawn->direction;
@@ -265,7 +266,7 @@ FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
                             FunnelState const& funnel, HotReloadState const& reload) {
     SessionView const& view = *in.view;
     GameConfig const& config = *in.config;
-    GameMap const& map = *context.map;
+    GameMap const& map = context.map;
     PlayerState const& snapshot = view.local.state;
     std::vector<PlayerState> const& bots = *view.others;
     std::vector<AgentIdentity> const& roster = *view.roster;
@@ -344,9 +345,9 @@ FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
         state.overview_frame.flags.clear();
     }
     hud.overview = &state.overview_frame;
-    hud.overview_terrain = context.overview_terrain;
+    hud.overview_terrain = &context.overview_terrain;
     hud.play_field = effectivePlayBounds(map);
-    hud.overview_structures = context.overview_structures;
+    hud.overview_structures = &context.overview_structures;
     hud.match = context.match;
     hud.fov_deg = static_cast<double>(config.fov_deg);
     hud.announcements = context.announcements;
@@ -431,7 +432,7 @@ FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
     scene.agent_debug = *view.agent_debug;
     scene.ended_rounds = *view.ended_rounds;
     scene.round_epoch = view.round_epoch;
-    scene.flag_stands = *context.flag_stands;
+    scene.flag_stands = context.flag_stands;
     scene.mouse_x = context.mouse_x;
     scene.mouse_y = context.mouse_y;
 

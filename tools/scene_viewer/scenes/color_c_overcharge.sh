@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
 # The overcharge indicator (a suit hit by a shock payload) is cyan -- k_overcharge_color derives
-# from k_shock_hue, no yellow remains. Agent 1 (light, team 2, 4000mm away) aims at the ego (light,
+# from k_shock_color, no yellow remains. Agent 1 (light, team 2, 4000mm away) aims at the ego (light,
 # team 1) and throws a shock grenade past its own arm spinup (throw_hold:600@0). front, side,
 # distance 12000, --at 770,800,1100 (a `--camera back --distance 4000` would put the camera inside
 # agent 1's own suit once it turned to face the ego, flooding the frame with cyan instead of showing

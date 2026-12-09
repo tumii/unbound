@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <numbers>
 #include <sstream>
 #include <vector>
 
@@ -48,7 +49,7 @@
 namespace unbound {
 namespace {
 
-constexpr double k_deg = 3.14159265358979323846 / 180.0;
+constexpr double k_deg = std::numbers::pi / 180.0;
 constexpr int k_ticks = 150;
 
 constexpr std::array<suit::SuitType, 3> k_suits = {

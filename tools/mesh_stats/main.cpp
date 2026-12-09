@@ -1,6 +1,7 @@
 /// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
 #include <chrono>
+#include <cstddef>
 #include <cstdio>
 #include <optional>
 #include <string_view>
@@ -30,11 +31,13 @@ std::optional<Faction> factionFromToken(std::string_view token) {
     return std::nullopt;
 }
 
-/// \brief The suit named `token` ("light", "medium", "heavy"), nullopt otherwise.
+/// \brief The suit whose `suit::describe(suit).name` is `token` ("light", "medium", "heavy"),
+///   nullopt otherwise.
 std::optional<SuitType> suitFromToken(std::string_view token) {
-    if (token == "light") return SuitType::k_light;
-    if (token == "medium") return SuitType::k_medium;
-    if (token == "heavy") return SuitType::k_heavy;
+    for (std::size_t i = 0; i < static_cast<std::size_t>(SuitType::k_count); ++i) {
+        auto const suit = static_cast<SuitType>(i);
+        if (unbound::suit::describe(suit).name == token) return suit;
+    }
     return std::nullopt;
 }
 

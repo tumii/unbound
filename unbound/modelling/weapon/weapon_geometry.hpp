@@ -32,7 +32,7 @@ inline namespace modelling {
 
 /// \brief A chaingun barrel's drawn radius, the same for s/m/l (a visibility tune).
 ///   Every chaingun part table and bore floor is built from it.
-/// \todo ISSUE 26-09-07-09 Chaingun barrels one flat colour; spin check unfalsifiable
+/// \todo ISSUE 26-09-07-09 Chaingun barrels one flat colour
 inline constexpr MilliMeterI32 k_chaingun_barrel_draw_radius = 30 * mm;
 
 /// \brief The gap between neighbouring chaingun barrels of one cluster (`chaingunRingRadius`).
@@ -144,8 +144,9 @@ inline constexpr MilliMeterI32 k_boom_blaster_half_thickness = 40 * mm;
 
 }  // namespace modelling
 
-// unbound::detail rather than a nested modelling detail: a second detail namespace inside the
-// inline namespace would make detail:: ambiguous everywhere.
+/// \brief The helpers behind the weapon geometry lookups, not for callers.
+/// \detail `unbound::detail` rather than a nested modelling detail: a second detail namespace
+///   inside the inline namespace would make `detail::` ambiguous everywhere.
 namespace detail {
 
 /// \brief `sin(x)` for any finite `x` (radians), usable in constant expressions: `x` reduced into
@@ -214,8 +215,8 @@ inline namespace modelling {
 ///     is narrower than the bolt's physics radius, by intent;
 ///   - the shotgun (two barrels side by side, `k_shotgun_barrel_gap` apart): `(2 (r + w) +
 ///     k_shotgun_barrel_gap, r + w)`;
-///   - a disc or shuriken launcher (a flat slot): `(r + w, r * 12 / 100 + w)` (`12/100` =
-///     `k_disc_half_thickness_fraction`, integer mm, `/` truncating);
+///   - a disc or shuriken launcher (a flat slot): `(r + w, r * k_disc_half_thickness_percent / 100
+///     + w)` (integer mm, `/` truncating);
 ///   - a chaingun: its barrel clusters' outer bound, `c = chaingunRingRadius(type) +
 ///     k_chaingun_barrel_draw_radius`: s and m `(c, c)`; l (two clusters side by side, axes at
 ///     `right = +-(c + k_chaingun_cluster_gap / 2)`) `(2c + k_chaingun_cluster_gap / 2, c)`;
@@ -259,7 +260,9 @@ inline namespace modelling {
     }
     if (weapon::describe(type).projectile == weapon::ProjectileType::k_disc) {
         MilliMeterI32 const round = drawnRoundRadius(type);
-        return {.right = bore, .forward = 0 * mm, .up = (round * 12 / 100) + k_weapon_bore_wall};
+        return {.right = bore,
+                .forward = 0 * mm,
+                .up = (round * k_disc_half_thickness_percent / 100) + k_weapon_bore_wall};
     }
     return {.right = bore, .forward = 0 * mm, .up = bore};
 }
@@ -739,7 +742,6 @@ namespace detail {
 /// \detail Per weapon: chaingun s 60, m 180; disc launcher s 80, m 180; shuriken
 ///   launcher s 80, m 180; impaler and imploder s 40, m 110; grenade launcher s 90, m 170 mm;
 ///   every other weapon 0 (the large weapons, the side arms, the railgun).
-/// \todo ISSUE 26-09-28-17 Muzzle, pellet and folding-weapon test gaps
 [[nodiscard]] constexpr MilliMeterI32 weaponMuzzleInset(weapon::WeaponType type) {
     switch (type) {
         case weapon::WeaponType::k_chaingun_s:

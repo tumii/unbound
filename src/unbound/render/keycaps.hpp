@@ -5,6 +5,7 @@
 #include <imgui.h>
 
 #include <span>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -17,6 +18,29 @@
 // the corner, a secondary line -- so the same drawing code serves both the free-play HUD and
 // the tutorial's course prompts.
 namespace unbound::render {
+
+/// \brief `text` cut to fit `max_width_px`: `text` itself when `width_of(text) <= max_width_px`;
+///   otherwise the longest prefix of `text` followed by "..." whose width fits; "..." alone when
+///   only the ellipsis fits; empty when not even "..." fits.
+/// \detail A prefix only ever ends on a UTF-8 code point boundary (never before a continuation
+///   byte), so the cut text never ends on part of a character. `width_of` measures a whole string
+///   (a `std::string const&`) in px at the caller's font; the result is what the caller draws.
+///   Shared by the key caps (`drawKeycaps`) and the `voice_timers` HUD element's names and calls.
+/// \pre `width_of` is monotone: appending characters never makes a string narrower.
+template <typename WidthFn>
+[[nodiscard]] std::string fitTextWithEllipsis(std::string_view text, float max_width_px,
+                                              WidthFn const& width_of) {
+    std::string full(text);
+    if (width_of(full) <= max_width_px) return full;
+    std::string const ellipsis = "...";
+    if (width_of(ellipsis) > max_width_px) return {};
+    for (std::size_t n = full.size() - 1; n > 0; --n) {
+        if ((static_cast<unsigned char>(full[n]) & 0xC0u) == 0x80u) continue;
+        std::string candidate = full.substr(0, n) + ellipsis;
+        if (width_of(candidate) <= max_width_px) return candidate;
+    }
+    return ellipsis;
+}
 
 /// \brief One drawn key cap: a headline (centred) and a secondary line (lower-left, small), its
 ///   lit state and its grid cell.

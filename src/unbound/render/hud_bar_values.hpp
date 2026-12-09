@@ -13,6 +13,7 @@
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/arm_item.hpp"
+#include "unbound/game/loadout.hpp"
 #include "unbound/state/agent.hpp"
 
 // The `bar` element's reading: the filled fraction and label text for a stat, extracted out of
@@ -60,12 +61,13 @@ inline constexpr double k_hud_speed_bar_max_kph = 360.0;
 
 /// \brief The name a weapon row of `snap`'s `slot` starts with: `weapon::displayName` of the
 ///   slot's weapon, followed by " (dumb fire)" when the slot is carried by the large carrier
-///   (`carrierClass(snap.suit_type, snap.loadout.weapons, slot) == k_large`) and
+///   (`carrierClass(snap.suit_type, snap.loadout.weapons, slot) == k_large`), that weapon has a
+///   ballistic aim (`hasBallisticAim`, unbound/kinematics/weapon.hpp) and
 ///   `snap.look.large_laser_off` is set -- the persistent, colour-independent cue that the large
 ///   weapon's laser and ballistic aim are switched off. The cue shows whether or not that slot
 ///   is current (the latch survives switches). Pure.
-/// \pre `slot < k_inventory_slot_count`; `snap.suit_type` valid.
-[[nodiscard]] std::string weaponRowName(PlayerState const& snap, std::uint8_t slot);
+/// \pre `static_cast<std::size_t>(slot) < k_inventory_slot_count`; `snap.suit_type` valid.
+[[nodiscard]] std::string weaponRowName(PlayerState const& snap, InventorySlot slot);
 
 /// \brief The arm slot's bar fill in [0, 1].
 /// \detail While charging (`arm.charge_ns > 0`): `arm.charge_ns / armSpinupNs(snap.arm_item)`
@@ -83,8 +85,8 @@ inline constexpr double k_hud_speed_bar_max_kph = 360.0;
 /// \detail A magazine weapon's bar only ever tracks the reload, never the burst interval. A
 ///   chaingun's spin-up is not part of the fill (it is the grey overlay, `weaponRowReadiness`), so
 ///   its bar flickers at its rate of fire.
-/// \pre `slot < k_inventory_slot_count`.
-[[nodiscard]] float weaponRowFill(PlayerState const& snap, std::uint8_t slot);
+/// \pre `static_cast<std::size_t>(slot) < k_inventory_slot_count`.
+[[nodiscard]] float weaponRowFill(PlayerState const& snap, InventorySlot slot);
 
 /// \brief How ready the weapon in `slot` is to fire, for the grey overlay that covers the right
 ///   `1 - r` of its row; nullopt draws no overlay.
@@ -93,25 +95,29 @@ inline constexpr double k_hud_speed_bar_max_kph = 360.0;
 ///   weaponSpinup(w)` -- so 0 (fully grey) for a current chaingun at rest. nullopt for every
 ///   other case: a spun-up chaingun, a chaingun that is not current, every weapon without a
 ///   spin-up, and every draw (ordinary draws show nothing). Pure.
-/// \pre `slot < k_inventory_slot_count`.
-[[nodiscard]] std::optional<float> weaponRowReadiness(PlayerState const& snap, std::uint8_t slot);
+/// \pre `static_cast<std::size_t>(slot) < k_inventory_slot_count`.
+[[nodiscard]] std::optional<float> weaponRowReadiness(PlayerState const& snap, InventorySlot slot);
 
 /// \brief How ready the arm is, for the grey overlay on the arm row; nullopt draws none.
 /// \detail In order:
+///   - `arm.item == k_weapon` and the arm slot not current: nullopt;
 ///   - `arm.item == k_weapon`, the arm slot current and its draw running (`switched_at` set and
 ///     `now - switched_at < k_robot_arm_draw_duration`): `(now - switched_at) /
 ///     k_robot_arm_draw_duration`;
+///   - `arm.item == k_weapon`, the arm slot current and drawn: `weaponRowReadiness(snap,
+///     InventorySlot::k_arm)`, so an arm-slot chaingun spinning up reads its spin fraction and
+///     every weapon without a spin-up, or spun up, reads nullopt;
 ///   - any other item charging (`arm.charge_ns > 0`) with `armSpinupNs(arm.item) > 0` and
 ///     `charge_ns < armSpinupNs(arm.item)`: `charge_ns / armSpinupNs(arm.item)`;
-///   - otherwise nullopt (idle, charged past the spin-up, `k_weapon` drawn or not current).
+///   - otherwise nullopt (idle, charged past the spin-up).
 ///   Every value clamped to [0, 1]. Pure.
 /// \pre `now >= *snap.slots.switched_at` when set.
 [[nodiscard]] std::optional<float> armRowReadiness(PlayerState const& snap, TickPoint now);
 
 /// \brief `"<rounds>/<magazine>"` for a magazine weapon in `slot`, `""` for every other weapon.
 ///   Pure.
-/// \pre `slot < k_inventory_slot_count`.
-[[nodiscard]] std::string weaponRowMagazineText(PlayerState const& snap, std::uint8_t slot);
+/// \pre `static_cast<std::size_t>(slot) < k_inventory_slot_count`.
+[[nodiscard]] std::string weaponRowMagazineText(PlayerState const& snap, InventorySlot slot);
 
 /// \brief The fill colour of the arm row's live pips for arm `item` (thrown weapon `arm_weapon`):
 ///   `k_grenade` the payload's own colour (`weapon::describe(weapon::payload(arm_weapon)).color`,

@@ -24,7 +24,7 @@ cc_library(
     ],
 )
 
-# The chain kernels (slerpUnit, solveChain FABRIK, solveTwoBone) -- //unbound/common only.
+# The chain kernels (slerpUnit, ChainPosture, solveTwoBone) -- //unbound/common only.
 cc_library(
     name = "arm_chain",
     srcs = ["arm_chain.cpp"],
@@ -646,17 +646,16 @@ cc_library(
     ],
     visibility = ["//visibility:public"],
     deps = [
-        "//unbound/modelling:drawn_weapon_parts",
-        ":human_arm_types",
-        ":reload_pose",
-        ":speed_lance_pose",
         ":arm_chain",
         ":arm_ready",
         ":body_motion",
         ":forearm_mount",
         ":grip_point",
         ":hand_carry",
+        ":human_arm_types",
+        ":reload_pose",
         ":skeleton_frame",
+        ":speed_lance_pose",
         ":tube_switch",
         ":weapon_blend",
         ":weapon_parts",
@@ -671,6 +670,7 @@ cc_library(
         "//unbound/kinematics:buckler",
         "//unbound/kinematics:weapon_pose",
         "//unbound/kinematics:wrist_laser",
+        "//unbound/modelling:drawn_weapon_parts",
         "//unbound/modelling:forearm_hull",
         "//unbound/modelling:forearm_mounts",
         "//unbound/modelling:suit",
@@ -687,16 +687,15 @@ cc_library(
     hdrs = ["weapon_motion.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        "//unbound/modelling:drawn_weapon_parts",
         ":arm_ready",
         ":body_motion",
         ":forearm_mount",
         ":hand_carry",
-        ":weapon_blend",
         ":human_arm",
         ":reload_pose",
         ":skeleton_frame",
         ":tube_switch",
+        ":weapon_blend",
         ":weapon_parts",
         ":weapon_progress",
         "//unbound/common:angle",
@@ -708,6 +707,7 @@ cc_library(
         "//unbound/game:loadout",
         "//unbound/kinematics:buckler",
         "//unbound/kinematics:weapon_pose",
+        "//unbound/modelling:drawn_weapon_parts",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
@@ -845,7 +845,6 @@ cc_library(
     hdrs = ["arm_layout.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        "//unbound/modelling:drawn_weapon_parts",
         ":arm_ready",
         ":arm_rig",
         ":body",
@@ -865,6 +864,7 @@ cc_library(
         "//unbound/game:loadout",
         "//unbound/kinematics:weapon_pose",
         "//unbound/modelling:body_solid",
+        "//unbound/modelling:drawn_weapon_parts",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
         "//unbound/modelling:thruster_layout",
@@ -943,6 +943,7 @@ cc_library(
         "//unbound/game:arm_item",
         "//unbound/game:deployable",
         "//unbound/game:flag",
+        "//unbound/kinematics:agent_queries",
         "//unbound/kinematics:deployable",
         "//unbound/kinematics:flag",
         "//unbound/kinematics:flag_standing_pose",
@@ -976,7 +977,6 @@ cc_library(
     hdrs = ["thruster_exhaust.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        "//unbound/modelling:thruster_field",
         ":thruster_clearance",
         "//unbound/common:fundamental_types",
         "//unbound/common:suit",
@@ -985,6 +985,7 @@ cc_library(
         "//unbound/modelling:body_solid",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
+        "//unbound/modelling:thruster_field",
         "//unbound/modelling:thruster_layout",
     ],
 )
@@ -1016,7 +1017,6 @@ cc_library(
     hdrs = ["thruster_firing.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        "//unbound/modelling:thruster_field",
         ":pack_shell",
         ":thruster_clearance",
         ":thruster_exhaust",
@@ -1029,6 +1029,7 @@ cc_library(
         "//unbound/modelling:body_solid",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
+        "//unbound/modelling:thruster_field",
         "//unbound/modelling:thruster_layout",
         "//unbound/modelling:thruster_slide",
     ],
@@ -1061,7 +1062,6 @@ cc_library(
     hdrs = ["thruster_housing.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        "//unbound/modelling:thruster_field",
         ":thruster_exhaust",
         ":thruster_mount",
         "//unbound/common:fundamental_types",
@@ -1069,6 +1069,7 @@ cc_library(
         "//unbound/common:units",
         "//unbound/common:vec3",
         "//unbound/modelling:suit",
+        "//unbound/modelling:thruster_field",
         "//unbound/modelling:thruster_layout",
     ],
 )
@@ -1099,7 +1100,6 @@ cc_test(
     name = "thruster_mount_test",
     srcs = ["thruster_mount_test.cc"],
     deps = [
-        "//unbound/modelling:thruster_field",
         ":pack_shell",
         ":thruster_firing",
         ":thruster_mount",
@@ -1112,6 +1112,7 @@ cc_test(
         "//unbound/modelling:body_solid",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
+        "//unbound/modelling:thruster_field",
         "//unbound/modelling:thruster_layout",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -1126,7 +1127,6 @@ cc_library(
     hdrs = ["pack_shell.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        "//unbound/modelling:thruster_field",
         ":thruster_clearance",
         ":thruster_exhaust",
         ":thruster_mount",
@@ -1138,6 +1138,7 @@ cc_library(
         "//unbound/modelling:body_solid",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
+        "//unbound/modelling:thruster_field",
         "//unbound/modelling:thruster_layout",
         "//unbound/modelling:thruster_slide",
     ],
@@ -1147,7 +1148,6 @@ cc_test(
     name = "pack_shell_test",
     srcs = ["pack_shell_test.cc"],
     deps = [
-        "//unbound/modelling:thruster_field",
         ":pack_shell",
         ":thruster_exhaust",
         ":thruster_mount",
@@ -1157,6 +1157,7 @@ cc_test(
         "//unbound/common:vec3",
         "//unbound/modelling:body_solid",
         "//unbound/modelling:suit",
+        "//unbound/modelling:thruster_field",
         "//unbound/modelling:thruster_layout",
         "//unbound/modelling:thruster_slide",
         "@googletest//:gtest",
@@ -1168,7 +1169,6 @@ cc_test(
     name = "pack_shell_smoke_test",
     srcs = ["pack_shell_smoke_test.cc"],
     deps = [
-        "//unbound/modelling:thruster_field",
         ":pack_shell",
         ":thruster_clearance",
         ":thruster_exhaust",
@@ -1179,6 +1179,7 @@ cc_test(
         "//unbound/common:vec3",
         "//unbound/modelling:body_solid",
         "//unbound/modelling:suit",
+        "//unbound/modelling:thruster_field",
         "//unbound/modelling:thruster_layout",
         "//unbound/modelling:thruster_slide",
         "@googletest//:gtest",
@@ -1217,7 +1218,6 @@ cc_test(
     size = "medium",
     srcs = ["pack_wings_test.cc"],
     deps = [
-        "//unbound/modelling:thruster_field",
         ":arm_layout",
         ":pack_shell",
         ":pack_wings",
@@ -1230,6 +1230,7 @@ cc_test(
         "//unbound/common:vec3",
         "//unbound/kinematics:weapon_pose",
         "//unbound/modelling:suit",
+        "//unbound/modelling:thruster_field",
         "//unbound/modelling:thruster_layout",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -1244,7 +1245,6 @@ cc_library(
     hdrs = ["thruster_layout_check.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        "//unbound/modelling:thruster_field",
         ":arm_layout",
         ":body_motion",
         ":body_motion_drive",
@@ -1261,6 +1261,7 @@ cc_library(
         "//unbound/kinematics:weapon_pose",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
+        "//unbound/modelling:thruster_field",
         "//unbound/modelling:thruster_layout",
         "//unbound/modelling:thruster_slide",
         "//unbound/state:agent",
@@ -1271,7 +1272,6 @@ cc_test(
     name = "thruster_layout_check_test",
     srcs = ["thruster_layout_check_test.cc"],
     deps = [
-        "//unbound/modelling:thruster_field",
         ":arm_layout",
         ":body_motion",
         ":body_motion_drive",
@@ -1288,6 +1288,7 @@ cc_test(
         "//unbound/kinematics:weapon_pose",
         "//unbound/modelling:body_solid",
         "//unbound/modelling:suit",
+        "//unbound/modelling:thruster_field",
         "//unbound/modelling:thruster_layout",
         "//unbound/modelling:thruster_slide",
         "@googletest//:gtest",
@@ -1325,7 +1326,7 @@ cc_library(
     ],
 )
 
-# The chain kernel (slerpUnit, solveChain, solveTwoBone) -- :arm_chain + //unbound/common only, no
+# The chain kernel (slerpUnit, solveTwoBone) -- :arm_chain + //unbound/common only, no
 # state/map/render types, matching the library's own dependency direction.
 cc_test(
     name = "arm_chain_test",
@@ -1432,6 +1433,7 @@ cc_test(
         "//unbound/common:suit",
         "//unbound/common:weapon",
         "//unbound/game:arm",
+        "//unbound/game:arm_item",
         "//unbound/game:deployable",
         "//unbound/game:loadout",
         "//unbound/kinematics:deployable",
@@ -1728,7 +1730,6 @@ cc_test(
     name = "weapon_motion_test",
     srcs = ["weapon_motion_test.cc"],
     deps = [
-        "//unbound/modelling:drawn_weapon_parts",
         ":arm_ready",
         ":arm_rig",
         ":baton_parts",
@@ -1747,26 +1748,12 @@ cc_test(
         "//unbound/kinematics:suit",
         "//unbound/kinematics:tuning",
         "//unbound/kinematics:weapon_pose",
+        "//unbound/modelling:drawn_weapon_parts",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
         "//unbound/state:agent",
         "//unbound/state:agent_presentation",
-        "//unbound/test_support:quantity_matchers",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
-# The drawn-only weapon shape:
-# the drawn disc radius (//unbound/modelling:weapon discDrawRadius).
-cc_test(
-    name = "weapon_parts_test",
-    srcs = ["weapon_parts_test.cc"],
-    deps = [
-        ":weapon_parts",
-        "//unbound/common:weapon",
-        "//unbound/modelling:weapon",
         "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -1803,7 +1790,6 @@ cc_test(
     size = "medium",
     srcs = ["thruster_housing_test.cc"],
     deps = [
-        "//unbound/modelling:thruster_field",
         ":thruster_clearance",
         ":thruster_exhaust",
         ":thruster_firing",
@@ -1815,6 +1801,7 @@ cc_test(
         "//unbound/common:vec3",
         "//unbound/modelling:body_solid",
         "//unbound/modelling:suit",
+        "//unbound/modelling:thruster_field",
         "//unbound/modelling:thruster_layout",
         "//unbound/modelling:thruster_slide",
         "@googletest//:gtest",
@@ -1827,7 +1814,6 @@ cc_test(
     size = "medium",
     srcs = ["thruster_firing_test.cc"],
     deps = [
-        "//unbound/modelling:thruster_field",
         ":body_motion",
         ":body_motion_drive",
         ":thruster_clearance",
@@ -1840,6 +1826,7 @@ cc_test(
         "//unbound/common:vec3",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
+        "//unbound/modelling:thruster_field",
         "//unbound/modelling:thruster_layout",
         "//unbound/modelling:thruster_slide",
         "//unbound/test_support:quantity_matchers",
@@ -1886,7 +1873,6 @@ cc_test(
     name = "reload_motion_test",
     srcs = ["reload_motion_test.cc"],
     deps = [
-        "//unbound/modelling:drawn_weapon_parts",
         ":body_motion",
         ":human_arm",
         ":reload_pose",
@@ -1901,6 +1887,7 @@ cc_test(
         "//unbound/game:loadout",
         "//unbound/kinematics:left_hand",
         "//unbound/kinematics:weapon_pose",
+        "//unbound/modelling:drawn_weapon_parts",
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
         "//unbound/state:agent",
@@ -1942,7 +1929,6 @@ cc_test(
     name = "sidearm_reload_test",
     srcs = ["sidearm_reload_test.cc"],
     deps = [
-        "//unbound/modelling:drawn_weapon_parts",
         ":grip_point",
         ":hand",
         ":human_arm",
@@ -1954,6 +1940,7 @@ cc_test(
         "//unbound/common:vec3",
         "//unbound/common:weapon",
         "//unbound/kinematics:weapon_pose",
+        "//unbound/modelling:drawn_weapon_parts",
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
         "//unbound/state:agent",
@@ -1982,6 +1969,26 @@ cc_test(
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
+        "//unbound/state:agent",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# posedSkeleton's translation and heading covariance.
+cc_test(
+    name = "skeleton_pose_test",
+    srcs = ["skeleton_pose_test.cc"],
+    deps = [
+        ":skeleton",
+        "//unbound/common:angle",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:weapon_pose",
         "//unbound/state:agent",
         "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
@@ -2506,7 +2513,6 @@ cc_test(
     name = "sidearm_snap_test",
     srcs = ["sidearm_snap_test.cc"],
     deps = [
-        "//unbound/modelling:drawn_weapon_parts",
         ":body",
         ":body_motion",
         ":forearm_mount",
@@ -2525,6 +2531,7 @@ cc_test(
         "//unbound/game:loadout",
         "//unbound/kinematics:slot_path",
         "//unbound/kinematics:weapon_pose",
+        "//unbound/modelling:drawn_weapon_parts",
         "//unbound/modelling:forearm_hull",
         "//unbound/modelling:forearm_mounts",
         "//unbound/modelling:suit",
@@ -2686,7 +2693,6 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":human_arm",
-        "//unbound/common:enum",
         "//unbound/common:suit",
         "//unbound/common:types",
         "//unbound/common:units",
@@ -2722,7 +2728,6 @@ cc_test(
         "//unbound/kinematics:buckler",
         "//unbound/kinematics:suit",
         "//unbound/kinematics:weapon_pose",
-        "//unbound/kinematics:wrist_laser",
         "//unbound/modelling:suit",
         "//unbound/state:agent",
         "//unbound/test_support:quantity_matchers",

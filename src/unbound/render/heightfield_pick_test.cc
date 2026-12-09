@@ -197,5 +197,38 @@ TEST(HeightfieldPick, OrthoProjectedWorldPointRoundTripsThroughPick) {
     EXPECT_NEAR(hit.point.z, world_point.z, 1e-2);
 }
 
+TEST(HeightfieldHitOrFarPoint, ReturnsTheTerrainHitWhenTheRayMeetsTheGround) {
+    GameMap const map = makeFlatMap(5.0);
+    Ray const ray{{1'000.0, 2'000.0, 100'000.0}, {0.0, 0.0, -1.0}};
+
+    Vec3 const aim = heightfieldHitOrFarPoint(ray, map, 1'000'000.0, 500.0);
+    HeightfieldHit const hit = intersectRayWithHeightfield(ray, map, 1'000'000.0, 500.0);
+
+    ASSERT_TRUE(hit.hit);
+    EXPECT_DOUBLE_EQ(aim.x, hit.point.x);
+    EXPECT_DOUBLE_EQ(aim.y, hit.point.y);
+    EXPECT_DOUBLE_EQ(aim.z, hit.point.z);
+}
+
+TEST(HeightfieldHitOrFarPoint, ReturnsThePointMaxDistanceAlongTheRayWhenItMissesTheGround) {
+    GameMap const map = makeFlatMap(5.0);
+    Ray const ray{{0.0, 0.0, 100'000.0}, {0.0, 0.0, 2.0}};
+
+    Vec3 const aim = heightfieldHitOrFarPoint(ray, map, 40'000.0, 500.0);
+
+    EXPECT_NEAR(aim.x, 0.0, 1e-9);
+    EXPECT_NEAR(aim.y, 0.0, 1e-9);
+    EXPECT_NEAR(aim.z, 140'000.0, 1e-6);
+}
+
+TEST(HeightfieldHitOrFarPoint, AGroundCrossingBeyondMaxDistanceIsAMiss) {
+    GameMap const map = makeFlatMap(0.0);
+    Ray const ray{{0.0, 0.0, 100'000.0}, {0.0, 0.0, -1.0}};
+
+    Vec3 const aim = heightfieldHitOrFarPoint(ray, map, 50'000.0, 500.0);
+
+    EXPECT_NEAR(aim.z, 50'000.0, 1e-6);
+}
+
 }  // namespace
 }  // namespace unbound::render3d

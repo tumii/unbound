@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <deque>
 #include <optional>
@@ -75,7 +76,7 @@ TEST(OpaqueSdlColorTest, ChannelsEqualToFloatsAtZeroFullAndBetween) {
 TEST(ColorForProjectileKindTest, EveryKindIsItsPaletteHueMadeOpaque) {
     for (std::uint8_t i = 0; i < toUnderlying(weapon::ProjectileType::k_count); ++i) {
         auto const kind = static_cast<weapon::ProjectileType>(i);
-        EXPECT_TRUE(sameColor(colorForProjectileKind(kind), opaqueSdlColor(projectileHue(kind))))
+        EXPECT_TRUE(sameColor(colorForProjectileKind(kind), opaqueSdlColor(projectileColor(kind))))
             << "kind " << static_cast<int>(i);
     }
 }
@@ -83,7 +84,7 @@ TEST(ColorForProjectileKindTest, EveryKindIsItsPaletteHueMadeOpaque) {
 TEST(ColorForProjectileTest, EveryWeaponIsItsWeaponHueMadeOpaque) {
     for (std::uint8_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
         auto const w = static_cast<weapon::WeaponType>(i);
-        EXPECT_TRUE(sameColor(colorForProjectile(w), opaqueSdlColor(weaponHue(w))))
+        EXPECT_TRUE(sameColor(colorForProjectile(w), opaqueSdlColor(weapon::color(w))))
             << "weapon " << static_cast<int>(i);
     }
 }
@@ -104,9 +105,9 @@ TEST(WeaponColorTest, TheSwordIsItsOwnWeaponColorMadeOpaque) {
                           opaqueSdlColor(weapon::color(weapon::WeaponType::k_sword))));
 }
 
-TEST(WeaponColorTest, ShockBatonIsTheSharedShockHue) {
+TEST(WeaponColorTest, ShockBatonIsTheSharedShockColor) {
     EXPECT_TRUE(
-        sameColor(weaponColor(weapon::WeaponType::k_shock_baton), opaqueSdlColor(k_shock_hue)));
+        sameColor(weaponColor(weapon::WeaponType::k_shock_baton), opaqueSdlColor(k_shock_color)));
 }
 
 TEST(ColorForProjectileTest, ExplosiveRoundsKeepTheirBodysOwnColour) {
@@ -137,14 +138,14 @@ TEST(ColorForProjectileTest, GrenadeColourDependsOnPayloadAlone) {
 
 TEST(MineCoreColorTest, MatchesPayloadHueConvertedToSDLFColor) {
     for (weapon::PayloadType const payload : armThrowPayloads()) {
-        EXPECT_TRUE(sameColor(mineCoreColor(payload), opaqueSdlColor(payloadHue(payload))))
+        EXPECT_TRUE(sameColor(mineCoreColor(payload), opaqueSdlColor(payloadColor(payload))))
             << "payload " << static_cast<int>(payload);
     }
 }
 
-TEST(MineCoreColorTest, ShockPayloadEqualsTheSharedShockHue) {
+TEST(MineCoreColorTest, ShockPayloadEqualsTheSharedShockColor) {
     EXPECT_TRUE(
-        sameColor(mineCoreColor(weapon::PayloadType::k_shock), opaqueSdlColor(k_shock_hue)));
+        sameColor(mineCoreColor(weapon::PayloadType::k_shock), opaqueSdlColor(k_shock_color)));
 }
 
 // deployableColor: linear from `base` (fraction 1) to k_deployable_empty_color (fraction 0),
@@ -316,13 +317,12 @@ TEST(MineBodyColorTest, TheAlertBlinkFollowsMineDisplayColor) {
 // the railgun's near-hitscan slug drawn as one fading beam segment instead of the general per-kind
 // streak of intermediate samples. ---
 
-TEST(IsBeamTrailProjectileTest, TrueOnlyForTheRailSlug) {
-    EXPECT_TRUE(isBeamTrailProjectile(weapon::ProjectileType::k_rail_slug));
-    EXPECT_FALSE(isBeamTrailProjectile(weapon::ProjectileType::k_bullet_light));
-    EXPECT_FALSE(isBeamTrailProjectile(weapon::ProjectileType::k_disc));
-    EXPECT_FALSE(isBeamTrailProjectile(weapon::ProjectileType::k_ball));
-    EXPECT_FALSE(isBeamTrailProjectile(weapon::ProjectileType::k_grenade));
-    EXPECT_FALSE(isBeamTrailProjectile(weapon::ProjectileType::k_mortar_shell));
+TEST(IsBeamTrailProjectileTest, TrueOnlyForTheRailSlugAcrossEveryProjectileKind) {
+    for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::ProjectileType::k_count); ++i) {
+        auto const kind = static_cast<weapon::ProjectileType>(i);
+        EXPECT_EQ(isBeamTrailProjectile(kind), kind == weapon::ProjectileType::k_rail_slug)
+            << "kind index " << i;
+    }
 }
 
 // The beam trail's own combined window is its hold-then-fade curve's own two pieces added together

@@ -921,7 +921,7 @@ LiftArmClearance measureLiftArmClearance(TubeLayoutState const& layout,
         static_cast<double>(suitGeometry(suit).arm.segment_radius.numerical_value_in(mm));
     double const duration_ms =
         static_cast<double>(toNanos(suit::describe(suit).slot_switch_duration)) / 1e6;
-    std::int64_t const steps = std::llround(duration_ms);
+    std::int64_t const steps = std::llround(duration_ms / k_lift_arm_sample_ms);
     auto const distance = [&](Vec3<double> const& hand, double p) {
         ArmDirections directions = idle;
         directions.segment[2] = hand;
@@ -942,11 +942,15 @@ LiftArmClearance measureLiftArmClearance(TubeLayoutState const& layout,
         return least;
     };
     LiftArmClearance result{.inside_ms = 0.0, .return_mm = std::numeric_limits<double>::infinity()};
+    std::int64_t inside_samples = 0;
     for (std::int64_t k = 0; k <= steps; ++k) {
-        double const t = static_cast<double>(k);
+        double const t = static_cast<double>(k) * k_lift_arm_sample_ms;
         Vec3<double> const hand = slewedAxis(h0, h1, k_switch_lift_turn_rad_s * t / 1000.0);
-        if (distance(hand, t / static_cast<double>(steps)) < 0.0) result.inside_ms += 1.0;
+        if (distance(hand, static_cast<double>(k) / static_cast<double>(steps)) < 0.0) {
+            ++inside_samples;
+        }
     }
+    result.inside_ms = static_cast<double>(inside_samples) * k_lift_arm_sample_ms;
     double const angle = std::atan2(magnitude(cross(h0, h1)), dot(h0, h1));
     for (int i = 0; i <= 40; ++i) {
         Vec3<double> const hand = slewedAxis(h1, h0, (i / 40.0) * angle);

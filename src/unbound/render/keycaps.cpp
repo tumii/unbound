@@ -57,18 +57,11 @@ float fittedFontPx(std::string_view text, float max_width_px, float font_px, flo
     return std::max(min_font_px, font_px * max_width_px / width);
 }
 
-// `text` if it already fits within `max_width_px` at `font_px`; otherwise the longest prefix of
-// `text` with a trailing "..." that does fit; empty when not even "..." fits.
+// `fitTextWithEllipsis` measured at `font_px` in the current ImGui font.
 std::string fitTextToWidth(std::string_view text, float max_width_px, float font_px) {
-    std::string full = nullTerminated(text);
-    if (calcTextSizeAt(full.c_str(), font_px).x <= max_width_px) return full;
-    constexpr std::string_view k_ellipsis = "...";
-    if (calcTextSizeAt(std::string(k_ellipsis).c_str(), font_px).x > max_width_px) return {};
-    for (std::size_t n = full.size(); n > 0; --n) {
-        std::string candidate = full.substr(0, n) + std::string(k_ellipsis);
-        if (calcTextSizeAt(candidate.c_str(), font_px).x <= max_width_px) return candidate;
-    }
-    return std::string(k_ellipsis);
+    return fitTextWithEllipsis(text, max_width_px, [font_px](std::string const& s) {
+        return calcTextSizeAt(s.c_str(), font_px).x;
+    });
 }
 
 }  // namespace

@@ -29,7 +29,7 @@
 int main(int argc, char** argv) {
     // Fills the loadouts domain's enum choices before anything touches the schema: the dedicated
     // server parses the same domain set as the client and needs the choices to validate a file.
-    unbound::app::installLoadoutChoices();
+    unbound::installLoadoutChoices();
     // A bootstrap parse just for the flags needed before the config loads; the
     // real one below needs config.net_port as its default port.
     unbound::app::NetConfig const early_args = unbound::app::parseNetConfig(argc, argv, 0);

@@ -28,18 +28,20 @@ inline constexpr int k_merc_flag_ball_rings = 8;
 
 /// \brief Radius (mm) of the bend by which each CORE flag arm turns from the pole into the bar.
 inline constexpr float k_core_flag_bend_radius_mm = 60.0f;
+/// \brief Gap (mm) between a CORE flag's two arms where they leave the pole.
+inline constexpr float k_core_flag_split_gap_mm = 4.0f;
 /// \brief Half-width (mm) of a CORE flag arm's elliptical section in its bend plane (x at the
 ///   root, y along the bar): with the split gap it fills the pole's top, |x| from
 ///   k_core_flag_split_gap_mm / 2 to k_flag_pole_radius_mm.
 inline constexpr float k_core_flag_arm_half_width_mm =
-    static_cast<float>(toMillimetersF64(k_flag_pole_radius_mm)) / 2.0f - 1.0f;
+    (static_cast<float>(toMillimetersF64(k_flag_pole_radius_mm)) -
+     k_core_flag_split_gap_mm / 2.0f) /
+    2.0f;
 /// \brief Half-depth (mm) of a CORE flag arm's elliptical section along z: deeper than the cloth
 ///   (k_flag_patch_half_thickness_mm), so the arms stand out of both its faces.
 inline constexpr float k_core_flag_arm_half_depth_mm = 28.0f;
 static_assert(k_core_flag_arm_half_depth_mm >
               static_cast<float>(toMillimetersF64(k_flag_patch_half_thickness_mm)));
-/// \brief Gap (mm) between a CORE flag's two arms where they leave the pole.
-inline constexpr float k_core_flag_split_gap_mm = 4.0f;
 /// \brief Steps along which a CORE flag arm's quarter-circle bend is sampled.
 inline constexpr int k_core_flag_bend_steps = 8;
 /// \brief Radius (mm) of a CORE flag's glowing stripes.
@@ -95,7 +97,11 @@ inline constexpr float k_deep_flag_chevron_thickness_mm = 12.0f;
 ///     k_core_flag_arm_half_width_mm in the bend plane, half-depth k_core_flag_arm_half_depth_mm
 ///     along z) leave its top side by side, inside |x| <= k_flag_pole_radius_mm, and bend out into
 ///     the bar, with a gap between them: no vertex with |x| < k_core_flag_split_gap_mm / 2 lies
-///     above y = H - k_core_flag_bend_radius_mm + 1. Along the bar (|x| >= W/4) the arms reach
+///     above y = H - k_core_flag_bend_radius_mm + 1. Each arm starts in a straight root sunk into
+///     the pole's top: on each side some non-emissive vertex with |x| >= k_core_flag_split_gap_mm /
+///     2 has H - 2 k_core_flag_bend_radius_mm <= y < H - k_core_flag_bend_radius_mm - 1, and every
+///     non-emissive vertex below y = H - k_core_flag_bend_radius_mm lies within |x| <=
+///     k_flag_pole_radius_mm. Along the bar (|x| >= W/4) the arms reach
 ///     |z| = k_core_flag_arm_half_depth_mm, beyond the cloth's faces. The vertices of the emissive
 ///     triangles that cross y = H/2 fall into exactly 6 angular groups around +y centred on
 ///     30° + k·60° (each within 10°). On each arm, the vertices of the emissive triangles that
@@ -107,7 +113,8 @@ inline constexpr float k_deep_flag_chevron_thickness_mm = 12.0f;
 ///     on |x| = W/4, its vertices within |x| in [W/4 - k_deep_flag_ring_length_mm / 2, W/4 +
 ///     k_deep_flag_ring_length_mm / 2], and one at the tip, within |x| in [W/2 -
 ///     k_deep_flag_ring_length_mm, W/2]. A standoff block between the pole and each plate overlaps
-///     the plate's outline seen along z. A chevron plate covers the joint in front and behind:
+///     the plate's polygon seen along z: some vertex of the block lies strictly inside the plate's
+///     outer face projected along z. A chevron plate covers the joint in front and behind:
 ///     vertices exist with z >= k_flag_pole_radius_mm + k_deep_flag_chevron_standoff_mm and with z
 ///     <= -(that), all of them within |x| <= k_deep_flag_chevron_half_span_mm and H - 150 <= y <= H
 ///     + 70; every emissive vertex with |z| > k_flag_pole_radius_mm +

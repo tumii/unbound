@@ -133,7 +133,7 @@ struct SceneReplayResult {
 ///   Equal arguments, map and config give a byte-identical file, trace and digest.
 /// \pre `args` came from `parseSceneReplayArgs`; `base_map` is
 ///   `resolveSceneMap(args.script.map_name)`; `config` is `loadSceneConfig(args.script)` after
-///   `app::installLoadoutChoices()`; `work_dir` exists and is writable; `route_agents` went
+///   `installLoadoutChoices()`; `work_dir` exists and is writable; `route_agents` went
 ///   through `applySceneRouteAgents` for `args.script` and `base_map` without an error.
 /// \throws std::runtime_error `"match not live after <k_scene_preroll_max_ticks> ticks"` when the
 ///   pre-roll ends without the live phase; `"agent <i> could not be placed"` when `placeAgent`

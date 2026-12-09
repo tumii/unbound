@@ -210,10 +210,10 @@ struct OverviewScreenSegment {
 ///   is_viewer` is true -- `HudState::viewer_heading_yaw_override`, `nullopt` for every other
 ///   agent): `(cos(yaw), sin(yaw))`, where `yaw` is world yaw per render/camera3d.hpp's convention
 ///   (0 => world +x, increasing yaw turns toward world +y). `viewer_heading_yaw` unset:
-///   `agent.heading_milli_x/y` as milli-units, the unit velocity direction (see physics/
-///   overview.hpp's OverviewAgent) -- points at the world offset the agent's dot is about to move
-///   to next tick. Both branches are plain world-space (x, y): a followed remote's velocity-based
-///   tick and the local viewer's own yaw-based tick therefore always agree with each other and with
+///   `agent.heading_milli_x/y` as milli-units, the unit direction of the agent's replicated view
+///   yaw (see overview/overview.hpp's OverviewAgent). Both branches are plain world-space (x, y):
+///   a remote's replicated-yaw tick and the local viewer's own yaw-based tick therefore always
+///   agree with each other and with
 ///   every other world-space direction (aim, movement) drawn on the same map, since they all cross
 ///   into screen space through the identical `overviewToScreen` mapping.
 [[nodiscard]] std::pair<double, double> minimapHeadingDirection(
@@ -224,7 +224,7 @@ struct OverviewScreenSegment {
 ///   `own_heading_yaw` when it has a value (the ego itself is the viewer); otherwise
 ///   `yawFromQuantum(*followed_view_yaw)` (world yaw, as minimapHeadingDirection reads it) when
 ///   `followed_view_yaw` has a value (the viewer follows an agent: its replicated
-///   AgentLook::view_yaw); otherwise nullopt (the row keeps its velocity heading). Pure.
+///   AgentLook::view_yaw); otherwise nullopt (the row keeps its overview heading). Pure.
 [[nodiscard]] std::optional<double> minimapViewerHeadingYaw(
     std::optional<double> own_heading_yaw, std::optional<std::uint16_t> followed_view_yaw);
 

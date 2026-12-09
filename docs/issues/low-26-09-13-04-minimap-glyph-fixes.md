@@ -5,7 +5,7 @@ Where: render/hud.cpp drawOverviewAgentSymbol and its two renderer twins; minima
 
 One unit of work: fix minimap glyph, symbol and shot rendering. Done when every item below is fixed or explicitly decided, and tests cover the changed behaviour where practical.
 
-- [ ] (a) **Ego minimap glyph reads as a tadpole: heading tick fuses with the dot**: The EGO light reads as a tadpole, not a dot: the white 1.5 px heading tick starts at the disc centre and runs 2.5 x radius (about 16.7 px), fusing with the 2 px dot. Start the tick at the disc rim in `drawOverviewAgentSymbol` and the two renderer twins. Also the ego's team ring (r 6.67) and viewer ring (r 8.2) sit 1.5 px apart and read as one two-tone rim.
+- [ ] (a) **Ego team ring and viewer ring read as one two-tone rim**: The ego's team ring (r 6.67) and viewer ring (r 8.2) sit 1.5 px apart and read as one two-tone rim.
 - [ ] (c) **Minimap FOV wedge is about 8 px long at the light's glyph size and does not scale**: The FOV wedge is about 8 px long at the light's glyph size and does not scale with resolution (taste; PLAYTEST 603).
 - [ ] (d) **Viewer glyph and rays clipped at minimap panel edge when ego leaves map bounds**: Pre-existing: the viewer glyph and its rays are clipped at the minimap panel edge when the ego leaves the map bounds.
 - [ ] (e) **Carried flag's pennant reads about 100 m north of the true position**: The carried flag's pennant sits on its carrier's glyph and its bright mass reads about 100 m north of the true position at minimap scale.

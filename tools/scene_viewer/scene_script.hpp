@@ -263,7 +263,7 @@ struct PoleSpec {
 ///   top-level flags, plus placement, team, initial facing and an optional carried flag.
 /// \detail `x_mm`/`y_mm` place the agent's spawn column; `z_mm` is `nullopt` for "on the surface"
 ///   (`scene_runner.hpp`'s `spawnOnSurface`, the same rule as `SceneSpawn::k_ground`) or an exact
-///   world z when given. `team` is `0..4` (0 = no team/FFA). `yaw_deg` is the agent's initial
+///   world z when given. `team` is `0..4` (0 = MERC/FFA). `yaw_deg` is the agent's initial
 ///   `view_yaw`, `pitch_deg` its initial `view_pitch`. `flag_team` is `0` for "carries nothing",
 ///   else the team of a freshly seeded flag this agent starts carrying (`arm_item` becomes
 ///   `ArmItem::k_flag`; a release restores `armItemForWeapon` of the agent's own `arm_weapon`) --
@@ -274,7 +274,9 @@ struct SceneAgentSpec {
     /// 0 => `defaultLoadout(suit)`; 1..9 => the matching saved config loadout.
     int loadout_index = 0;
     std::optional<std::array<weapon::WeaponType, k_inventory_slot_count>> weapons;
-    ArmItem arm_item = ArmItem::k_grenade;
+    /// `--agent arm=` and `--arm-item`: replaces the arm item of the base loadout (default or
+    ///   saved row, before `weapons`). nullopt keeps that base loadout's own arm item.
+    std::optional<ArmItem> arm_item;
     /// `--agent grenade=` and `--grenade`: behaviour and payload must each name an arm throwable's,
     ///   else `"--agent: unknown grenade '<v>'"` / `"unknown --grenade '<v>'"`. nullopt keeps the
     ///   loadout's own.
@@ -336,7 +338,7 @@ struct SceneScript {
     std::string map_name;
     suit::SuitType suit = suit::SuitType::k_light;
     /// 0 => `defaultLoadout(suit)`; 1..9 => the matching saved config loadout
-    /// (`app::loadoutFromConfig`).
+    /// (`loadoutFromConfig`).
     int loadout_index = 0;
     SceneCamera camera = SceneCamera::k_front;
     /// `--camera-at a,b,c`: the free camera's eye, three comma-separated finite doubles in mm, read
@@ -375,6 +377,12 @@ struct SceneScript {
     ///   transition (`FrameSceneInput::fov_target_deg`, `fov_transition_ms` 0), so a shot at 45
     ///   shows the zoomed view and the HUD minimap's narrower FOV wedge. Must be in (0, 180).
     double fov_deg = 90.0;
+    /// `--agent-frac <f>`: the sub-tick blend every shot draws bodies at
+    ///   (`FrameSceneInput::agent_frac`), a number in [0, 1]; anything else is a parse error
+    ///   `"invalid --agent-frac '<v>'"`. 1 (the default) draws each body at its tick's end
+    ///   position; 0 draws it at the tick's start (`prev_position`), where the game's first frame
+    ///   after a fire draws it, so a moving shooter's newborn round leaves the drawn barrel.
+    double agent_frac = 1.0;
     /// `--suit-model body|capsule|mesh`: how every suit draws (`FrameScene::suit_model`), the
     ///   `render::suitModelFromToken` words; any other value is a parse error (`"unknown
     ///   --suit-model '<v>'"`). Defaults to `k_mesh`, the game's default.
@@ -477,17 +485,18 @@ struct SceneScript {
     /// carry no size of their own; what a suit may carry is a per-suit capacity count), then the
     /// arm slot -- the rest `k_none`, replacing the loadout's weapons after `--loadout`;
     /// `parseSceneArgs` requires `validateLoadout` of that loadout with its arm set by
-    /// `setArmChoices(arm_item, k_bouncy, k_explosive, weapons[k_arm])`. `nullopt` = the loadout's
-    /// own weapons.
+    /// `setArmChoices(arm_item.value_or(k_grenade), k_bouncy, k_explosive, weapons[k_arm])`.
+    /// `nullopt` = the loadout's own weapons.
     std::optional<std::array<weapon::WeaponType, k_inventory_slot_count>> weapons;
     /// `--arm-item grenade|protector|marker|weapon|grapple`: replaces the loadout's `arm_item`
     /// after `--loadout`/`--weapons`; `resolveLoadout` then runs
     /// `sanitizeLoadout` so the result always satisfies `validateLoadout` regardless of what
     /// `--weapons` did or didn't set in the arm slot (e.g. `--arm-item weapon` with no
-    /// railgun/pistol/... token in the sixth `--weapons` slot repairs to the railgun). Defaults to
-    /// `ArmItem::k_grenade`, the loadout's own default arm.
+    /// railgun/pistol/... token in the sixth `--weapons` slot repairs to the railgun). `nullopt`
+    /// (no `--arm-item`) keeps the base loadout's own arm item: `k_grenade` for the default
+    /// loadout, the saved row's for `--loadout N`; an explicit `--arm-item grenade` replaces it.
     /// \todo ISSUE 26-09-07-16 Scene pictures: railgun back stack, protector arm, thruster
-    ArmItem arm_item = ArmItem::k_grenade;
+    std::optional<ArmItem> arm_item;
     /// `--grenade <chassis>:<payload>`: replaces the ego's arm throwable after
     /// `--loadout`/`--weapons`/`--arm-item`, copied into `agents[0].grenade`; see
     /// `SceneAgentSpec::grenade`. Parse input only: the loadout reads `agents[0]`. `nullopt` (the
@@ -523,17 +532,20 @@ struct SceneScript {
     /// its `MatchHudView` with `app::matchHudViewFrom`, the game's own derivation, for the `score`
     /// HUD element, the match strip, the banner and the Tab board's mode; with `--flags` a carried
     /// flag reads its carrier's scene name. Off by default (`HudState::match` stays null, so
-    /// `score` draws nothing). Also fills `HudStateInput::announcements` with three scripted feed
-    /// lines at alphas 1.0/0.6/0.2, seen by a team-1 viewer, "flag" always team-2-tinted and "guy"
-    /// its own team-1-coloured segment: "the flag was taken by guy" (k_good), "the flag was
-    /// returned" (k_bad, no name), "the flag was captured by guy" (k_good) -- a team-1 player
-    /// capturing team 2's flag. And `HudStateInput::event_log` with the lines `ui::eventLogFrom`
+    /// `score` draws nothing). In a scene with flags (the tick-0 world holds any), also fills
+    /// `HudStateInput::announcements` with three scripted feed lines at alphas 1.0/0.6/0.2, seen
+    /// by the ego's team, "flag" tinted as the enemy team's and the ego's scene name its own
+    /// team-coloured segment: "the flag was taken by <ego>" (k_good), "the flag was returned"
+    /// (k_bad, no name), "the flag was captured by <ego>" (k_good) -- the ego capturing the enemy
+    /// team's flag; a scene without flags has no announcements. And `HudStateInput::event_log`
+    /// with the lines `ui::eventLogFrom`
     /// derives, seen by the ego, from scripted events among the ego (agent 0) and the first two
     /// `--agent`s under their scene names and spawn teams; newest first: a midair Disc Launcher S
     /// kill of agent 1 by the ego over 84 m, a Sword kill of the ego by agent 2, a ram of agent 2
     /// by agent 1, agent 1 cratered, the ego k'ed out, the ego grabbing the enemy flag at
     /// 143 km/h, the ego catching it after 41 m, the ego returning its own flag from 37 m. A line
-    /// naming an agent the scene lacks is left out (ego only: the last four lines).
+    /// naming an agent the scene lacks is left out (ego only: the last four lines), and the three
+    /// flag lines (grab, catch, return) are left out in a scene without flags.
     bool match = false;
     /// `--match-mode <mode>`: the staged match's mode, a `modeName` (`modeKindFromName`); any
     ///   other value is `"unknown --match-mode '<v>'"`. Needs `--match`, else
@@ -558,7 +570,8 @@ struct SceneScript {
     bool flag_dropped = false;
     /// `--flag-ahead <mm>`: seeds one team-2 `k_home` flag on a stand this many mm straight ahead
     /// of the ego's spawn (its default +x facing, view_yaw 0), the ego not carrying it -- an ego of
-    /// another team reaches for it within grab radius + 1 m and grabs it within the grab radius.
+    /// another team reaches for it from `k_flag_reach_lead_mm` (horizontal) outside the grab
+    /// radius and grabs it within the grab radius.
     /// Independent of `--flags`. `nullopt` (the default) seeds nothing.
     std::optional<double> flag_ahead_mm;
     /// `--structure`: see SceneStructureSpec.
@@ -619,10 +632,9 @@ struct SceneScript {
     ///   the 100 ms warm-up the beam is drawn, the left arm points, and the lasered agent's tube
     ///   shows when the beam ends on one. Off by default.
     bool laser = false;
-    /// `--gpu-debug` (no value): the viewer sets `UNBOUND_GPU_DEBUG=1` for its own process before
-    /// the
-    ///   renderer boots, so the shots run with GPU debug mode (render/gpu_debug.hpp). Off by
-    ///   default.
+    /// `--gpu-debug` (no value): the viewer sets `UNBOUND_GPU_DEBUG=1` for its own process
+    ///   before the renderer boots, so the shots run with GPU debug mode (render/gpu_debug.hpp).
+    ///   Off by default.
     bool gpu_debug = false;
     /// `--knowledge`: the scene's HUD follows the knowledge of agents[0]'s side
     ///   (`knowledgeSideFor(true, agents[0] id, agents[0] team)`), stepped every tick over the
@@ -645,7 +657,8 @@ struct SceneScript {
     ///   dial, recording time `pos_s` of `end_s` seconds (integers, 0 <= pos_s <= end_s, end_s >
     ///   0). `nullopt` = no playback (those elements hide).
     std::optional<std::pair<std::int64_t, std::int64_t>> playback_s;
-    /// `--playback-speed <percent>` (non-zero integer, default 100): the `PlaybackView::percent`.
+    /// `--playback-speed <percent>` (non-zero integer in [-10000, 10000], default 100): the
+    ///   `PlaybackView::percent`.
     int playback_percent = 100;
     /// `--playback-paused`: the `PlaybackView::paused`. Off by default.
     bool playback_paused = false;
@@ -681,7 +694,8 @@ struct SceneScript {
     ///   window expanded. Needs `--debug-panel`, else `"--profile-fixture needs --debug-panel"`.
     bool profile_fixture = false;
     /// `--death-prompt <ms>|ready`: the K/M prompt, with `<ms>` of hold left (a non-negative
-    ///   integer whose nanoseconds fit `std::int64_t`) or ready; anything else is `"invalid
+    ///   integer whose nanoseconds plus half a tenth of a second, the timer text's rounding, fit
+    ///   `std::int64_t`: at most 9223372036804) or ready; anything else is `"invalid
     ///   --death-prompt '<v>'"`. See SceneDeathPrompt.
     std::optional<SceneDeathPrompt> death_prompt;
     /// `--death-prompt-blink`: the prompt blinks at the shot's time. Needs `--death-prompt`, else
@@ -718,6 +732,7 @@ struct SceneScript {
 ///   `agents[0].flag_team` with the same meaning as `--agent flag=` (each of the three: the
 ///   last occurrence wins), the `aim_point` action (see
 ///   `aimPointForTick`), `--trace <path>|-`, `--until <ms>`, `--fov <deg>` (0 < deg < 180),
+///   `--agent-frac <f>` (0 <= f <= 1, see `SceneScript::agent_frac`),
 ///   `--suit-model body|capsule|mesh` (repeatable: a later occurrence replaces an earlier one, so
 ///   the last one wins and a script can override a wrapper's default), `--mesh-quality
 ///   high|ultra` (see `SceneScript::mesh_quality`), `--mesh-armor on|off` (see
@@ -743,19 +758,23 @@ struct SceneScript {
 ///   required"`, `"unknown --camera 'sideways'"`, `"switch: slot 9 is out of range (0..4)"`, an
 ///   unknown `--agent` key, an out-of-range `--agent` `team`/`loadout`/`flag`, a `<i>:`/`aim_at`
 ///   target naming an agent that doesn't exist by the END of parsing, a malformed `--spawn-xy`, a
-///   negative `--until`, `--verify-determinism` together with `--trace -` (the two runs would
-///   interleave on stdout), `--digest -` together with `--trace -` (`"--digest - and --trace -
-///   both write stdout"`, checked after the whole argv in either order), the `aim_lead` errors in
-///   the order the parser meets them (not 2 or 3 tokens: `"aim_lead needs a target agent
-///   index"`; a target that is not a decimal integer >= 0: `"aim_lead: invalid target '<v>'"`; a
-///   lag that is not a decimal integer in `[0, k_scene_aim_lag_max_ms]`: `"aim_lead: invalid lag
-///   '<v>'"`; by the END of parsing a target outside `0..agents.size()-1`: `"aim_lead: agent <i>
-///   does not exist"`, and a target equal to the acting agent: `"aim_lead: agent <i> aims at
-///   itself"`), a `--predict` value that is not an integer (`"invalid --predict
-///   '<v>'"`), a repeated `--predict` (`"--predict given twice"`), or a `--predict` index naming no
-///   agent by the END of parsing, i.e. outside `0..agents.size()-1` (`"--predict: agent <i> does
-///   not exist"`)). Pure: no filesystem access (`--out`/`--trace`'s values are stored as-is, never
-///   created or checked here).
+///   negative `--until`, a `--fov` that is not a number in (0, 180) (`"invalid --fov '<v>'"`),
+///   `--verify-determinism` together with `--trace -` (the two runs would interleave on stdout),
+///   `--digest -` together with `--trace -` (`"--digest - and --trace - both write stdout"`,
+///   checked after the whole argv in either order), the `aim_lead` errors in the order the parser
+///   meets them (not 2 or 3 tokens: `"aim_lead needs a target agent index"`; a target that is not a
+///   decimal integer >= 0: `"aim_lead: invalid target '<v>'"`; a lag that is not a decimal integer
+///   in `[0, k_scene_aim_lag_max_ms]`: `"aim_lead: invalid lag '<v>'"`; by the END of parsing a
+///   target outside `0..agents.size()-1`: `"aim_lead: agent <i> does not exist"`, and a target
+///   equal to the acting agent: `"aim_lead: agent <i> aims at itself"`), a `--spectator-rows`
+///   value that is not an integer in 1..16 (`"invalid --spectator-rows '<v>'"`), a `--playback`
+///   value that is not `<pos_s>/<end_s>` integers with 0 <= pos_s <= end_s and end_s > 0
+///   (`"invalid --playback '<v>'"`), a `--playback-speed` value that is not a non-zero integer in
+///   [-10000, 10000] (`"invalid --playback-speed '<v>'"`), a `--predict` value that
+///   is not an integer (`"invalid --predict '<v>'"`), a repeated `--predict` (`"--predict given
+///   twice"`), or a `--predict` index naming no agent by the END of parsing, i.e. outside
+///   `0..agents.size()-1` (`"--predict: agent <i> does not exist"`)). Pure: no filesystem access
+///   (`--out`/`--trace`'s values are stored as-is, never created or checked here).
 /// \detail A value flag (`--digest`, `--trace`, `--until`, and every other flag documented with a
 ///   value) as the last argument fails with `"'<flag>' needs a value"`, <flag> as typed.
 /// \pre None -- every input, including an empty `args`, either parses (using every default) or

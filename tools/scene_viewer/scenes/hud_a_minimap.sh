@@ -13,12 +13,13 @@ cd "$(git rev-parse --show-toplevel)"
 out="${1:-/tmp/unbound_sv/hud_a_minimap}"
 V=bazel-bin/tools/scene_viewer/scene_viewer
 mkdir -p "$out"
+seeded_hud_elements=$(grep -cE '^hud_element_[0-9]+ = .+' configs/default.hud.cfg)
 element="hud_element_14 = type=minimap name=minimap anchor=top-left offset=16,16"
 minimap() {
     local name="$1"
     shift
     local hud_file="$out/$name.hud.cfg"
-    for i in $(seq 1 18); do echo "hud_element_$i ="; done >"$hud_file"
+    for i in $(seq 1 "$seeded_hud_elements"); do echo "hud_element_$i ="; done >"$hud_file"
     echo "$element $* bg=#00000080 border=1 team_border=1 team_bg=1" >>"$hud_file"
     "$V" \
         --out "$out/$name" \

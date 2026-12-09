@@ -156,7 +156,7 @@ struct ScoreEntryData {
     std::int64_t captures = 0;
     std::int64_t returns = 0;
     std::int64_t score = 0;
-    // The team the server has this agent on (0 = no team) -- so a team-grouped
+    // The team the server has this agent on (0 = MERC) -- so a team-grouped
     // scoreboard groups dead players too, whose bodies carry no team_id.
     std::uint8_t team_id = 0;
     /// \brief GameServer::agentRole(agent_id).value_or(PlayerRole::k_flex): the role the
@@ -193,7 +193,7 @@ struct AgentLoadoutEntryData {
     AgentLoadout loadout;
 };
 
-/// One k_spawn_markers row: `marker` for `agent_id`, held by `team_id` (0 = no team) -- what a
+/// One k_spawn_markers row: `marker` for `agent_id`, held by `team_id` (0 = MERC) -- what a
 ///   receiving client compares against its own picking team to decide whether to draw an
 ///   exclusion ring around it (rules/spawn_select.hpp's sameSide).
 struct SpawnMarkerEntryData {
@@ -225,7 +225,7 @@ struct ServerInfoData {
 ///   snapshot.
 /// \detail Convergent: a client that misses one gets the next on cadence.
 ///   team_scores is indexed by team_id (k_max_teams + 1 slots, one per valid
-///   team id [1, k_max_teams] plus index 0, the FFA/no-team bucket matching
+///   team id [1, k_max_teams] plus index 0, the MERC/FFA bucket matching
 ///   ModeRules::team_count = 0 in game/game_mode.hpp). `team_count` is the
 ///   mode's own ModeRules::team_count -- a JOINING client has no ModeRules of
 ///   its own (only a config guess), so this is the authoritative source its
@@ -295,7 +295,7 @@ enum class TeamRequestKind : std::uint8_t {
 ///   snapshot, as AgentSpawn::team_id.
 struct TeamRequestData {
     TeamRequestKind kind = TeamRequestKind::k_join_team;
-    std::uint8_t team_id = 0;  // meaningful only for k_join_team; 0 = no team (FFA)
+    std::uint8_t team_id = 0;  // meaningful only for k_join_team; 0 = MERC (FFA)
     /// \brief The role chosen with the team (k_flex when none was chosen); the server applies it
     ///   after the team (GameServer::setAgentRole), ignores it for k_spectate.
     PlayerRole role = PlayerRole::k_flex;

@@ -6224,6 +6224,40 @@ TEST(ResolveMeleeHitsTest, AShockSwingPaysTheReductionOnceOnShockAndPushTogether
     }
 }
 
+// Two overcharge sources on one tick, in stepWorld's order (every agent's step(), then the hit
+// passes): the target's own dash and a shock-baton hit. The longer duration wins; they never add.
+TEST(ResolveMeleeHitsTest, ADashAndAShockHitOnTheSameTickKeepTheLongerOvercharge) {
+    for (suit::SuitType const s : k_every_suit) {
+        PlayerState dasher = freshAgent();
+        dasher.spawn.suit_type = s;
+        dasher.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+        dasher.live.vitals.energy = suit::describe(s).energy;
+        PlayerInputState input;
+        input.controls.jet_held = true;
+        input.intents.dash_pressed = true;
+        input.controls.move_right = true;
+        PlayerState target = step(dasher, input, k_step_now, makeFlatTestMap()).state;
+        ASSERT_EQ(target.live.vitals.overcharge_remaining_ns, dashOverchargeNs(s))
+            << "test setup: the dash must fire " << suit::name(s);
+
+        PlayerState attacker = meleeAttackerAt(1, 0.0, 0);
+        attacker.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
+            weapon::WeaponType::k_shock_baton;
+        target.spawn.agent_id = 2;
+        target.live.body.position = Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm};
+        target.live.vitals.armor = 100'000;
+        std::vector<PlayerState> agents = {attacker, target};
+        std::vector<DamageEvent> events;
+        resolveMeleeHits(flatFloor(), &agents, firstAgentSwings(agents.size()), k_step_now, &events,
+                         false);
+        ASSERT_LT(agents[1].live.vitals.armor, 100'000)
+            << "test setup: the shock swing must land " << suit::name(s);
+        EXPECT_EQ(agents[1].live.vitals.overcharge_remaining_ns,
+                  std::max(dashOverchargeNs(s), k_overcharge_ns))
+            << suit::name(s);
+    }
+}
+
 // resolveMeleeHits passes applyArmorDamage reducedArmorDamage(damage, r). No melee row demands r or
 // less today, so the case is pinned on that composition: a demand reduced to 0 touches nothing,
 // where applyDamage's fully reduced hit moves last_damage.

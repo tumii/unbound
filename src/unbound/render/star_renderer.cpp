@@ -10,7 +10,7 @@
 #include <stdexcept>
 #include <string>
 
-#include "src/unbound/render/gpu_context.hpp"
+#include "src/unbound/render/depth_convention.hpp"
 #include "src/unbound/render/star_frag.spv.h"
 #include "src/unbound/render/star_vert.spv.h"
 

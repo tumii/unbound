@@ -148,8 +148,8 @@ std::uint8_t checkedInventorySlot(Reader& r) {
     if (raw >= k_inventory_slot_count) throw std::runtime_error("deserialize: bad inventory slot");
     return raw;
 }
-// A team byte off the wire is either a numbered team in [0, k_max_teams] (0 =
-// no team) or the spectator sentinel -- anything else is corrupt/forged.
+// A team byte off the wire is either a team in [0, k_max_teams] (0 = MERC,
+// k_merc_team) or the spectator sentinel -- anything else is corrupt/forged.
 std::uint8_t checkedTeam(Reader& r) {
     std::uint8_t const raw = r.u8();
     if (raw > k_max_teams && raw != k_spectator_team)

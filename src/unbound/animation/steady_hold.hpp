@@ -17,7 +17,8 @@
 
 // The left hand steadying a held gun: its reach, release bands and pitch weight, the steady box
 // and edge, the steady point and margin; and the left hand supporting the right on a side arm:
-// the support tilt, target and margin. Presentation only; pure.
+// the support tilt, target and margin. Presentation only; pure. The hold rules cited here
+// (`humanArmPoses`, `settledHoldArms`) live in human_arm_pose.hpp.
 
 // ISSUE 26-11-09-02 Left fingers pass through the impaler's fin on the steady
 namespace unbound {
@@ -65,10 +66,9 @@ inline constexpr MilliMeterF64 k_steady_wrist_clearance = 2.0 * mm;
     return s * s * (3.0 - (2.0 * s));
 }
 
-/// \brief How far (mm, along the segment) beyond either end of the steadying edge a reachable
-///   point still counts as that end (`leftSteadyPoint`), absorbing floating-point rounding.
-/// \todo ISSUE 26-09-28-19 Human arm and hand pose test/doc nits
-inline constexpr double k_steady_end_tolerance_mm = 1e-6;
+/// \brief How far (along the segment) beyond either end of the steadying edge a reachable point
+///   still counts as that end (`leftSteadyPoint`), absorbing floating-point rounding.
+inline constexpr MilliMeterF64 k_steady_end_tolerance = 1e-6 * mm;
 
 /// \brief Where the left hand steadies `box` (`humanArmPoses` passes the held grip box moved down
 ///   by the palm's half thickness and back by `wrist_to_palm`, so the returned point is the

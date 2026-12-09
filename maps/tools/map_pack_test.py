@@ -23,14 +23,13 @@ def _chunk(tag, data):
     return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body) & 0xFFFFFFFF)
 
 
-# ISSUE 26-09-12-03 map_pack_test smoke test too weak and reads private symbol
 def _png(width, height, bit_depth, fill=0):
     """A minimal single-IDAT grayscale PNG, bit_depth 8 or 16, every sample `fill`."""
     ihdr = struct.pack(">IIBBBBB", width, height, bit_depth, 0, 0, 0, 0)
     sample = struct.pack(">H", fill) if bit_depth == 16 else struct.pack(">B", fill)
     raw = b"".join(b"\x00" + sample * width for _ in range(height))
     return (
-        m._PNG_SIGNATURE
+        m.PNG_SIGNATURE
         + _chunk(b"IHDR", ihdr)
         + _chunk(b"IDAT", zlib.compress(raw, 9))
         + _chunk(b"IEND", b"")
@@ -329,14 +328,28 @@ class MainTest(unittest.TestCase):
             self.assertTrue(os.path.exists(os.path.join(dest, "stale.txt")))
 
 
-class TestbedSmokeTest(unittest.TestCase):
-    """Smoke scenario: pack_dir over a real map source."""
+class MapSourceRoundTripTest(unittest.TestCase):
+    """pack_dir then unpack_bytes over every real maps/*_source directory gives
+    back each file's exact bytes under its '/'-separated relative name."""
 
-    def test_testbed_round_trips_clean(self):
-        source_dir = os.path.join("maps", "ubdev_testbed_source")
-        data = m.pack_dir(source_dir)
-        findings = m.check_bundle(m.unpack_bytes(data))
-        self.assertEqual(findings, [])
+    def _source_files(self, source_dir):
+        files = {}
+        for root, dirs, filenames in os.walk(source_dir):
+            dirs[:] = [d for d in dirs if d != "__pycache__"]
+            for filename in filenames:
+                full = os.path.join(root, filename)
+                rel = os.path.relpath(full, source_dir).replace(os.sep, "/")
+                with open(full, "rb") as f:
+                    files[rel] = f.read()
+        return files
+
+    def test_every_map_source_round_trips_byte_exact(self):
+        sources = sorted(p for p in Path("maps").glob("*_source") if p.is_dir())
+        self.assertGreater(len(sources), 0)
+        for source_dir in sources:
+            with self.subTest(source=source_dir.name):
+                unpacked = m.unpack_bytes(m.pack_dir(str(source_dir)))
+                self.assertEqual(unpacked, self._source_files(str(source_dir)))
 
 
 if __name__ == "__main__":

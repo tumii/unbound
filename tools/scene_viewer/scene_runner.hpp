@@ -9,6 +9,7 @@
 
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/render/camera_pose.hpp"
+#include "src/unbound/world/color_palette.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "tools/scene_viewer/scene_aim_lead.hpp"
 #include "tools/scene_viewer/scene_script.hpp"
@@ -37,18 +38,30 @@ inline constexpr double k_aim_distance_mm = 10'000.0;
 [[nodiscard]] std::string sceneConfigDir();
 
 /// \brief The config a scene runs with; never writes a file and never mints a player uid.
-/// \pre `app::installLoadoutChoices()` ran.
-/// \detail `GameConfig{}` when every agent has `loadout_index == 0`, with no file read. Otherwise
-///   the `default` set of `sceneConfigDir()` via `loadGameConfigNamedSet`, so `active.cfg` and
-///   personal sets are ignored. A missing domain file falls to schema defaults.
+/// \pre `installLoadoutChoices()` ran.
+/// \detail Reads the `default` set of `sceneConfigDir()` via `loadGameConfigNamedSet`, so
+///   `active.cfg` and personal sets are ignored; a missing domain file falls to schema defaults.
+///   When some agent has `loadout_index != 0` that whole set is the result. Otherwise the result
+///   is `GameConfig{}` with only the set's colour keys (every `color_` key: `color_scheme` and
+///   each override colour and percent) copied over.
 [[nodiscard]] GameConfig loadSceneConfig(SceneScript const& script);
+
+/// \brief The palette a scene draws with: `buildColorPalette(shell::colorSettingsFromConfig(
+///   config), viewer)`, the viewer being the ego (`world.agents.front()`'s agent id and team), or
+///   `ColorViewer{nullopt, k_spectator_team}` for a world without agents.
+/// \detail So a scene's rounds, agents and team marks resolve as the ego sees them under the
+///   config's colour scheme and overrides; with default colour settings every colour equals the
+///   spectator palette's.
+[[nodiscard]] ColorPalette scenePalette(GameConfig const& config, WorldState const& world);
 
 /// \brief The loadout agent 0 spawns with: `script.agents[0]` read like any other agent's spec.
 /// \detail The base is `defaultLoadout(suit)` for `loadout_index` 0, else the saved loadout of
 ///   `config` (its own suit field wins over `suit`). `weapons`, then `arm_item`, then `grenade`
-///   replace the base loadout, then `sanitizeLoadout`. `grenade` nullopt keeps the base loadout's
-///   own throwable (its arm weapon when that is a throwable, `weapon::k_default_arm_throw`
-///   otherwise). The top-level `SceneScript::weapons`, `arm_item` and `grenade` are not read.
+///   replace the base loadout, then `sanitizeLoadout`. `arm_item` nullopt keeps the base
+///   loadout's own arm item (`armItem` of it before `weapons`). `grenade` nullopt keeps the base
+///   loadout's own throwable (its arm weapon when that is a throwable,
+///   `weapon::k_default_arm_throw` otherwise). The top-level `SceneScript::weapons`, `arm_item` and
+///   `grenade` are not read.
 /// \pre `script.agents` is non-empty.
 [[nodiscard]] Loadout resolveLoadout(SceneScript const& script, GameConfig const& config);
 
@@ -92,9 +105,11 @@ struct SceneSetup {
 ///   `--pole` one upright `k_frustum` cylinder (`script.pole`'s radius, from the ego's spawn height
 ///   up to its height) centred its distance ahead the same way, in the map's own structure style
 ///   -- hence this function returns the map too. Each `script.structures` entry is appended to the
-///   map after `--pole` and `--box`, in order, in the map's own `structure_style`, its `yaw_deg`
-///   converted to `yaw_rad`; agents are
-///   placed before any of these, so `spawnOnSurface` does not see them. Right after its spawn
+///   map before the agents are placed, so `makeSpawnState` and `spawnOnSurface` see them, in
+///   order, in the map's own `structure_style`, its `yaw_deg` converted to `yaw_rad`; `--pole` and
+///   `--box`, placed from the ego's spawn, are not seen by any agent's placement and sit in the
+///   map's structure list ahead of the `script.structures` entries (base structures, `--pole`,
+///   `--box`, then `script.structures`). Right after its spawn
 ///   state is made (before the surface clamp), an agent with `armor_pct` gets `live.vitals.armor =
 ///   llround(full × armor_pct / 100)` and with `energy_pct` `live.vitals.energy = llround(full ×
 ///   energy_pct / 100)`, `full` being its spawned value; without them both stay full. Finally, one

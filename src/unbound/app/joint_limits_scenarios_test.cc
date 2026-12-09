@@ -32,6 +32,7 @@
 #include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/body_motion_drive.hpp"
 #include "src/unbound/animation/body_pose.hpp"
+#include "src/unbound/animation/held_arm_model.hpp"
 #include "src/unbound/animation/joint_angles.hpp"
 #include "src/unbound/animation/joint_limit_build.hpp"
 #include "src/unbound/animation/joint_limits.hpp"
@@ -50,10 +51,8 @@
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
-#include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/skeleton.hpp"
-#include "unbound/modelling/weapon/weapon_geometry.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/world.hpp"
@@ -373,64 +372,9 @@ TEST(JointLimitsReportTest, TheDrivenSetWithTheArmsAtRestIsMeasured) {
 
 using Category = weapon::WeaponCategoryType;
 
-int carriersOf(suit::SuitType suit, Category c) {
-    suit::WeaponCapacity const& cap = suit::describe(suit).capacity;
-    switch (c) {
-        case Category::k_side_arm:
-            return cap.sidearm;
-        case Category::k_small:
-            return cap.small;
-        case Category::k_medium:
-            return cap.medium;
-        case Category::k_large:
-            return cap.large;
-        default:
-            return 0;
-    }
-}
-
-// The weapon of category `c` with the largest box volume (`weaponBoxHalfExtents`).
-weapon::WeaponType largestWeaponOf(Category c) {
-    weapon::WeaponType best = weapon::WeaponType::k_none;
-    double best_volume = -1.0;
-    for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
-        auto const type = static_cast<weapon::WeaponType>(i);
-        if (weapon::category(type) != c) continue;
-        FrameOffsetMm const h = weaponBoxHalfExtents(type);
-        double const volume = static_cast<double>(h.right.numerical_value_in(mm)) *
-                              static_cast<double>(h.forward.numerical_value_in(mm)) *
-                              static_cast<double>(h.up.numerical_value_in(mm));
-        if (volume > best_volume) {
-            best_volume = volume;
-            best = type;
-        }
-    }
-    return best;
-}
-
-struct Held {
-    weapon::WeaponType weapon;
-    Category carrier;
-};
-
-// The largest gun of every carrier class `suit` has, then the pistol on the side-arm carrier.
-std::vector<Held> heldGuns(suit::SuitType suit) {
-    std::vector<Held> guns;
-    for (Category const c :
-         {Category::k_side_arm, Category::k_small, Category::k_medium, Category::k_large}) {
-        if (carriersOf(suit, c) == 0) continue;
-        weapon::WeaponType const w = largestWeaponOf(c);
-        if (w != weapon::WeaponType::k_none) guns.push_back({w, c});
-    }
-    if (carriersOf(suit, Category::k_side_arm) > 0) {
-        guns.push_back({weapon::WeaponType::k_pistol, Category::k_side_arm});
-    }
-    return guns;
-}
-
 TEST(JointLimitsReportTest, TheHeldSetIsMeasured) {
     for (suit::SuitType const suit : k_suits) {
-        for (Held const& gun : heldGuns(suit)) {
+        for (CarriedGun const& gun : largestCarriedGuns(suit)) {
             // `gun` alone in the first weapon slot (the melee in its own), so its carrier is its
             // own class.
             SlotWeapons weapons = noWeapons();

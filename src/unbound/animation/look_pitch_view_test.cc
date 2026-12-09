@@ -4,8 +4,8 @@
 // view-ray paragraph, look_rig.hpp): the drawn head carries the sim eye (A3), the view ray from the
 // eye clears the drawn body but the helmet (A4) and the held gun's box (A6), and the trunk posed at
 // the corners of the look's joint ranges has no core self-overlap (A8). Where the headers demote a
-// case to "measured, not promised" (the holding right arm on the ray; the impalers and the impaler
-// XS in the ray) the case is skipped, not asserted.
+// case to "measured, not promised" (the holding right arm on the ray; the impalers and imploders
+// S, M and XS in the ray, promise H) the case is skipped, not asserted.
 #include <gtest/gtest.h>
 
 #include <array>
@@ -156,8 +156,8 @@ bool checkedOnTheRay(BodyPartPose const& part, RayParts which) {
     return !armPart(part);
 }
 
-// ISSUE 26-11-30-08 Held-gun view-ray exemptions have no header behind them
-// The guns whose box the view ray crosses, measured, not promised (firingWeaponPose).
+// The guns whose box the view ray may cross, measured, not promised (body_motion_drive.hpp
+// promise H).
 bool demotedGun(weapon::WeaponType w) {
     switch (w) {
         case weapon::WeaponType::k_impaler_s:
