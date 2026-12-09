@@ -35,7 +35,6 @@ inline constexpr Color k_overcharge_color = k_shock_hue;
 ///   on the same tick as this indicator regardless of parity. Deterministic from the sim clock
 ///   (`now`, the published world tick), never wall time. Pure.
 /// \todo ISSUE 26-09-20-03 Fix overcharge flood, mortar trail ellipses, kill feed clip, blast cover
-/// \todo ISSUE 26-09-20-14 Define overcharge same-tick rule and fix visual test tautology
 [[nodiscard]] bool overchargeBlinkOn(bool overcharged, unbound::TickPoint now);
 
 }  // namespace unbound::render

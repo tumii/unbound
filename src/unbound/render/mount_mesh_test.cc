@@ -1,6 +1,6 @@
 /// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
-// mount_mesh.hpp: the tube and arm-socket meshes against the exact solids of
+// mount_mesh.hpp: the arm-socket, pad, pack and housing meshes against the exact solids of
 // animation/thruster_mount.hpp, from the header's Doxygen.
 
 #include "src/unbound/render/mount_mesh.hpp"
@@ -15,7 +15,6 @@
 #include <cstring>
 #include <map>
 #include <numbers>
-#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -97,50 +96,6 @@ void expectWellFormed(EntityMeshData const& m) {
         EXPECT_NEAR(norm(n), 1.0, 1e-4);
     }
     EXPECT_GT(signedVolume(m), 0.0) << "counter-clockwise seen from outside";
-}
-
-std::vector<ThrusterStalk> allStalks() {
-    std::vector<ThrusterStalk> out;
-    for (suit::SuitType const suit : k_suits) {
-        for (ThrusterStalk const& m : thrusterStalks(suit)) out.push_back(m);
-    }
-    return out;
-}
-
-// --- buildTubeMesh ---
-
-double segmentDistance(V3 const& p, V3 const& a, V3 const& b) {
-    V3 const ab = sub(b, a);
-    double const t = std::clamp(dotV(sub(p, a), ab) / dotV(ab, ab), 0.0, 1.0);
-    return norm(sub(p, add(a, scale(ab, t))));
-}
-
-TEST(BuildTubeMeshTest, IsAClosedPrimaryTubeWithinItsRadiusOfTheSegment) {
-    for (auto const& [from, to, radius] : {std::tuple{V3{10, -200, 1250}, V3{60, -230, 1310}, 9.0},
-                                           std::tuple{V3{0, 0, 0}, V3{0, 0, 80}, 15.0},
-                                           std::tuple{V3{-40, 5, 900}, V3{-40, 90, 900}, 4.0}}) {
-        EntityMeshData const mesh = buildTubeMesh(from, to, radius, k_joint);
-        expectWellFormed(mesh);
-        EXPECT_EQ(toneCount(mesh, MeshTone::k_primary), mesh.vertices.size());
-        double far = 0.0;
-        for (EntityVertex const& v : mesh.vertices) {
-            double const d = segmentDistance(bodyPoint(v, k_joint), from, to);
-            EXPECT_LE(d, radius + k_surface_tol);
-            far = std::max(far, d);
-        }
-        EXPECT_NEAR(far, radius, k_surface_tol) << "the rings lie on the radius";
-    }
-}
-
-TEST(BuildTubeMeshTest, EveryStalkOfTheRowsBuilds) {
-    for (ThrusterStalk const& m : allStalks()) {
-        EntityMeshData const mesh = buildTubeMesh(m.from, m.to, m.radius_mm, k_joint);
-        expectWellFormed(mesh);
-        for (EntityVertex const& v : mesh.vertices) {
-            EXPECT_LE(segmentDistance(bodyPoint(v, k_joint), m.from, m.to),
-                      m.radius_mm + k_surface_tol);
-        }
-    }
 }
 
 // --- buildArmSocketMesh ---

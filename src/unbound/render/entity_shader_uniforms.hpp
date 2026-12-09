@@ -147,7 +147,11 @@ inline constexpr EntityLighting k_lit_entity_lighting{0.65f,        0.65f, 0.35f
 ///   fragment of that draw is unchanged. A fragment whose vertex tone has `k_tone_self_glow_bit`
 ///   (render/entity_vertex.hpp) adds `hue(palette[tone]) * glow.x * k_tone_self_glow_weight *
 ///   rim_weight` to its emissive term, whatever `tone_glow[tone]`; a mail fragment drawn as a skin
-///   pattern adds nothing.
+///   pattern adds nothing. A fragment whose vertex tone has `k_tone_ember_bit`
+///   (render/entity_vertex.hpp) is an ember: it is lit with `palette[tone].rgb *
+///   k_tone_ember_weight` in place of `palette[tone].rgb` (alpha unchanged) and its emissive term,
+///   the self-glow included, is multiplied by `k_tone_ember_weight`, so it keeps its hue; a mail
+///   fragment drawn as a skin pattern takes its colour from the pattern as above.
 struct EntityFragUniforms {
     float palette[16];
     float glow[4];

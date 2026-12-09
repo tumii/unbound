@@ -1080,8 +1080,6 @@ cc_test(
     deps = [
         ":overcharge_visual",
         ":visuals",
-        "//unbound/common:color",
-        "//unbound/common:projectile_palette",
         "//unbound/common:units",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -2349,6 +2347,7 @@ cc_test(
     name = "merc_armour_mesh_test",
     srcs = ["merc_armour_mesh_test.cc"],
     deps = [
+        ":entity_shader_uniforms",
         ":entity_vertex",
         ":glow_tuning",
         ":merc_armour_mesh",
@@ -2668,7 +2667,7 @@ cc_test(
     ],
 )
 
-# The thruster mounts as meshes (arm sockets, the pack shell, the orb housings; a tube builder).
+# The thruster mounts as meshes (arm sockets, the pack shell, the orb housings).
 cc_library(
     name = "mount_mesh",
     srcs = ["mount_mesh.cpp"],

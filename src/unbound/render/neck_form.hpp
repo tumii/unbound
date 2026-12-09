@@ -32,7 +32,10 @@ inline constexpr double k_neck_fillet_gap_mm = 8.0;
 ///   (engineering).
 inline constexpr double k_neck_fillet_cut_round_mm = 10.0;
 /// \brief The width (mm) of the smooth union that joins the form to the yoke (engineering).
-/// \todo ISSUE 26-11-18-06 Neck fillet: double ridge from behind, contract sentence, start-up cost
+/// \detail The union is the polynomial smooth minimum `min(a, b) - max(k - |a - b|, 0)^2 / (4 k)`
+///   with `a` the yoke's outside value, `b` the form's (`neckFormOutsideMm`) and `k` this width:
+///   it equals `min(a, b)` where the two differ by `k` or more and lies at most `k / 4` below it.
+/// \todo ISSUE 26-11-18-06 Neck fillet: double ridge from behind, start-up cost
 inline constexpr double k_neck_fillet_blend_mm = 20.0;
 /// \brief The head pitch step (degrees) of the helmet's sweep.
 inline constexpr double k_neck_sweep_step_deg = 1.0;

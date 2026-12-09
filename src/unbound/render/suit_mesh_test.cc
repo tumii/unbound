@@ -7653,10 +7653,14 @@ TEST_P(BuildSuitMeshesTest, TheBootShellGlowsOnItsBodySideAndItsRimOnly) {
 }
 
 // The rim of one refined inner grid of `rows` x `cols` original points: the widest and narrowest
-// distance from an edge to its refined line, and the shortest chord between original neighbours.
+// distance from an edge to its refined line, the widest on the first and last row (top and
+// bottom) and the narrowest on the first and last column (the sides), and the shortest chord
+// between original neighbours.
 struct RimMeasure {
     double widest = 0.0;
     double narrowest = 1e18;
+    double widest_top_bottom = 0.0;
+    double narrowest_side = 1e18;
     double shortest_chord = 1e18;
 };
 
@@ -7673,11 +7677,15 @@ RimMeasure measureRim(std::vector<V3> const& grid, std::size_t rows, std::size_t
         std::size_t const c = refinedIndex(j, cols);
         band(at(0, c), at(1, c));
         band(at(rr - 1, c), at(rr - 2, c));
+        out.widest_top_bottom = std::max(
+            {out.widest_top_bottom, dist(at(0, c), at(1, c)), dist(at(rr - 1, c), at(rr - 2, c))});
     }
     for (std::size_t i = 0; i < rows; ++i) {
         std::size_t const r = refinedIndex(i, rows);
         band(at(r, 0), at(r, 1));
         band(at(r, cc - 1), at(r, cc - 2));
+        out.narrowest_side = std::min(
+            {out.narrowest_side, dist(at(r, 0), at(r, 1)), dist(at(r, cc - 1), at(r, cc - 2))});
     }
     for (std::size_t i = 0; i < rows; ++i) {
         for (std::size_t j = 0; j < cols; ++j) {
@@ -7741,7 +7749,10 @@ TEST_P(BuildSuitMeshesTest, EveryShellsRimHoldsItsChordCap) {
                                }),
                 6, 9);
             EXPECT_NEAR(rim.narrowest, static_cast<double>(k_shell_rim_band_mm), 0.01);
-            EXPECT_GT(rim.widest, rim.narrowest);
+            EXPECT_NEAR(rim.widest_top_bottom, static_cast<double>(k_shell_rim_band_mm), 0.01)
+                << "the full band top and bottom";
+            EXPECT_GT(rim.narrowest_side, rim.widest_top_bottom) << "the wider band on the sides";
+            EXPECT_NEAR(rim.narrowest_side, rim.widest, 0.01) << "one width along both sides";
             EXPECT_LE(rim.widest, (0.85 * rim.shortest_chord) + 0.01);
         }
         if (part.kind == BodyPartKind::k_shoulder_joint && a.shoulder_shell) {

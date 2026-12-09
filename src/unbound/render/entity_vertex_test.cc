@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <fstream>
+#include <limits>
 #include <sstream>
 #include <string>
 
@@ -122,7 +123,10 @@ TEST(EntityVertexShaderTest, TheShaderMirrorsTheToneWeights) {
     auto const mirrored = [&](std::string const& name) {
         std::string const text = source.str();
         std::size_t const at = text.find("const float " + name + " = ");
-        EXPECT_NE(at, std::string::npos) << name;
+        if (at == std::string::npos) {
+            ADD_FAILURE() << name << " is not in the shader";
+            return std::numeric_limits<float>::quiet_NaN();
+        }
         return std::strtof(text.c_str() + at + name.size() + 15, nullptr);
     };
     EXPECT_FLOAT_EQ(mirrored("k_tone_ember_weight"), k_tone_ember_weight);

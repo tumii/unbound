@@ -91,24 +91,6 @@ std::size_t foldedTriangles(EntityMeshData const& mesh) {
 
 }  // namespace
 
-EntityMeshData buildTubeMesh(std::array<double, 3> const& from, std::array<double, 3> const& to,
-                             double radius_mm, FrameOffsetMm bone_joint,
-                             render::MeshQuality quality) {
-    V const a{from[0], from[1], from[2]};
-    V const b{to[0], to[1], to[2]};
-    V const axis = normalized(b - a);
-    V const reference = std::fabs(axis.z) < 0.9 ? V{0.0, 0.0, 1.0} : V{1.0, 0.0, 0.0};
-    V const first = normalized(cross(axis, reference)) * radius_mm;
-    V const second = normalized(cross(axis, first)) * radius_mm;
-    std::vector<LoftRing> const rings{LoftRing{.center = meshPoint(a, bone_joint),
-                                               .axis_a = meshDirection(first),
-                                               .axis_b = meshDirection(second)},
-                                      LoftRing{.center = meshPoint(b, bone_joint),
-                                               .axis_a = meshDirection(first),
-                                               .axis_b = meshDirection(second)}};
-    return buildLoft(rings, loftSegments(rings, quality), MeshTone::k_primary);
-}
-
 EntityMeshData buildArmSocketMesh(ArmSocket const& socket, FrameOffsetMm chest_joint,
                                   render::MeshQuality quality) {
     double const j = socket.joint_radius_mm;
