@@ -290,6 +290,9 @@ struct RouteContext {
     bool spawn_release_ready = false;   ///< the held body can be released now
     bool over_hud_action = false;
     bool over_spawn_button = false;
+    /// A button press lands inside the spawn screen's funnel column (its panels, the compact
+    /// scoreboard and Settings), whatever input flags its windows carry.
+    bool over_funnel_column = false;
     bool relative_mouse = false;
     bool spectating = false;      ///< the local player watches; stepShell: as of last frame
     bool debug_spectate = false;  ///< F5's debug spectate is on (CameraState::debug_spectate)
@@ -453,10 +456,10 @@ void beginRouteFrame(RoutingState& state);
 ///     the menu is closed and voiceMenuAllowed holds opens it at ui::k_voice_menu_root ("V"), adds
 ///     the key to voice_menu_keys and ends the event.
 ///   - k_spawn_release: with the SPAWN NOW button shown, no after-death view and no panel open:
-///     off play an Enter down without Alt ends the event (SpawnNow first when not a repeat and
-///     the body is ready); a left press on the button with the body ready and the mouse not
-///     relative gives SpawnNow and ends; in play an event requestsSpawnRelease accepts gives
-///     SpawnNow (ready) or LatchSpawnRelease and goes on.
+///     a left press on the button with the body ready and the mouse not relative gives SpawnNow
+///     and ends; in play an event requestsSpawnRelease accepts gives SpawnNow (ready) or
+///     LatchSpawnRelease and goes on. Enter is not SPAWN NOW on the spawn screen: it stays the
+///     screen's confirm (k_confirm_spawn); the respawn key (RespawnKey) releases there.
 ///   - k_loadout_escape: Escape down on the open loadout screen ends the event, closing it
 ///     (CloseLoadoutScreen) unless a repeat or an ImGui popup or text field owns it.
 ///   - k_summary_escape: with highlight_active, a non-repeat Escape down, a non-repeat summary
@@ -529,11 +532,12 @@ void beginRouteFrame(RoutingState& state);
 ///     left press while spectating or in a replay, in play, without ImGui wanting the mouse and
 ///     with the mouse not relative; then MapPanStart for a right press on the spawn screen, or
 ///     MapPress (with the event's world_pick) for a left press there with map_active; both
-///     only without ImGui wanting the mouse, so a press on a panel over the map starts no pan
-///     and no pick. The releases and the pan motion below do not read want_capture_mouse: a
-///     yielded press sets neither have_live_pick nor map_pan_active (so MapRelease and MapPan
-///     stay silent and MapPanEnd ends no pan), and a pick or pan started off a panel still ends
-///     when its release lands on one, so none is left half-started.
+///     only without ImGui wanting the mouse and off the funnel column (over_funnel_column), so
+///     a press on a panel over the map, a locked one included, starts no pan and no pick. The
+///     releases and the pan motion below do not read want_capture_mouse: a yielded press sets
+///     neither have_live_pick nor map_pan_active (so MapRelease and MapPan stay silent and
+///     MapPanEnd ends no pan), and a pick or pan started off a panel still ends when its release
+///     lands on one, so none is left half-started.
 ///   - k_spawn_drag_release: a left release with no panel open while have_live_pick: MapRelease.
 ///   - k_right_release: any right release: MapPanEnd.
 ///   - k_left_release: any left release: ScrubRelease.

@@ -1240,9 +1240,11 @@ int main(int argc, char** argv) {
     config_menu.hosting = net.mode == NetMode::k_host;
     config_menu.window_mode_fallback = startup_window_mode_fallback;
     unbound::app::LoadoutScreen loadout_screen;
-    // Publishes each set request of `requests` to its session channel.
-    // ISSUE 26-10-17-05 Requests of one frame apply in the session's read order
+    // Publishes each set request of `requests` to its session channel. The constraint goes out
+    // before the respawn: the session threads read it first too, so a respawn of the same frame
+    // supersedes it even when the two straddle a physics tick.
     auto const publish_requests = [&](unbound::shell::ShellRequests const& requests) {
+        if (requests.constraint) constraint_buffer.publish(*requests.constraint);
         if (requests.respawn) respawn_buffer.publish(*requests.respawn);
         if (requests.team) team_buffer.publish(*requests.team);
         if (requests.suicide) suicide_buffer.publish(*requests.suicide);
@@ -1254,7 +1256,6 @@ int main(int argc, char** argv) {
         if (requests.playback) playback_command_buffer.publish(*requests.playback);
         if (requests.spawn_release) spawn_release_buffer.publish(*requests.spawn_release);
         if (requests.killcam) killcam_request_buffer.publish(*requests.killcam);
-        if (requests.constraint) constraint_buffer.publish(*requests.constraint);
         if (requests.time_scale) time_scale_buffer.publish(*requests.time_scale);
     };
     // The id counter of the requests the app issues itself (the live identity edit); no shell
@@ -2078,10 +2079,8 @@ int main(int argc, char** argv) {
 
             unbound::app::FunnelColumnView column;
             column.panels = unbound::shell::funnelPanelsOf(funnel, shell_session);
-            column.layout = unbound::ui::funnelColumnLayout(
-                {static_cast<float>(ui_w) - k_loadout_panel_margin_px, k_loadout_panel_margin_px,
-                 k_funnel_dialog_width_px, k_loadout_panel_margin_px},
-                view->team_count, funnel.join_funnel.roles);
+            column.layout = unbound::shell::funnelColumnLayoutFor(
+                static_cast<float>(ui_w), view->team_count, funnel.join_funnel.roles);
             column.funnel = funnel.join_funnel;
             column.match = &view->match;
             column.config = &config;

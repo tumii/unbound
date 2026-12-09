@@ -175,7 +175,10 @@ void publishLiveOrSpooled(LiveSpool* spool, replay::RecordingSession& replay,
         bool const jumped = !was_spooled || clock.jumps() != jumps_before;
         spool->publisher.publish(*reader, clock, jumped, true, false, k_live_buffer_name, nowNs(),
                                  &spool->view, sound_queue, scene_queue);
-        if (spool->state.killcam) spool->view.setLocalPlayer(live.local);
+        if (spool->state.killcam) {
+            spool->view.setLocalPlayer(live.local);
+            spool->view.setChat(*live.chat);
+        }
         spool->view.setKillCam(killcam);
         spool->view.setHighlight(highlight);
         spool->view.setRewindFirstTick(live.rewind_first_tick);

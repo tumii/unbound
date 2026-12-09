@@ -186,9 +186,10 @@ class SpectatorCamera {
     void flyToTop();
     /// \brief k_free_fly from the current pose with zero velocity, no target; clears the wait.
     void freeFly();
-    /// \brief While in k_follow, or in k_flying_to toward an agent: switches the view (instant in
-    ///   k_follow; the flight retargets). Otherwise (free fly, top view, a flight to the top view,
-    ///   awaiting) ignored entirely: nothing changes, the wait included.
+    /// \brief While in k_follow, in k_flying_to toward an agent, or awaiting: switches the view
+    ///   (instant in k_follow; the flight retargets; an awaited agent comes back in it). The wait
+    ///   is kept. Otherwise (free fly, top view, a flight to the top view that awaits nobody)
+    ///   ignored entirely: nothing changes.
     void setFollowView(FollowView view);
     /// \brief F7: k_follow on the spectatable agent after `target()` in agent-id order, wrapping
     ///   (ui::nextSpectateTarget), in the current view when following, flying to an agent or
@@ -265,9 +266,12 @@ class SpectatorCamera {
 
 /// \brief The spectatable agent after (`direction` = +1) or before (−1) `current` in agent-id
 ///   order among those with `team_id == team`, wrapping; with `teamless` true every spectatable
-///   agent qualifies regardless of team. An absent or unqualified `current` starts at the lowest
-///   (+1) or highest (−1) qualifying id. A qualifying `current` that is the only one returns
-///   itself. nullopt when nobody qualifies. Independent of `agents`' order.
+///   agent qualifies regardless of team. A `current` in `agents` on that team (any team when
+///   `teamless`) that is not spectatable (a dead agent the camera awaits) walks on from its own id:
+///   the first qualifying id above it (+1) or below it (−1), wrapping. A nullopt `current`, one
+///   absent from `agents` or one on another team starts at the lowest (+1) or highest (−1)
+///   qualifying id. A qualifying `current` that is the only one returns itself. nullopt when
+///   nobody qualifies. Independent of `agents`' order.
 /// \pre direction is +1 or −1.
 [[nodiscard]] std::optional<std::uint64_t> nextInTeam(std::vector<PlayerState> const& agents,
                                                       std::uint8_t team, bool teamless,

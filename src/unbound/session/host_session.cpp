@@ -271,6 +271,17 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
         frame_scope.emplace();
         std::optional<profile::Scope> requests_scope;
         requests_scope.emplace("session.requests");
+        // Live movement-mode switch (the host owns its clamp). Applied at the
+        // loop top, between ticks -- latest-wins, like the respawn below. The
+        // next k_session_info broadcast announces it to the joiner. Read before
+        // the respawn so a respawn of the same frame picks its spot against the
+        // new clamp.
+        if (std::optional<ConstraintRequest> const constraint_request =
+                constraint_cursor.take(constraint_buffer)) {
+            host.setConstraint(constraint_request->constraint);
+            publish_local_session();
+        }
+
         if (std::optional<RespawnRequest> const respawn = respawn_cursor.take(respawn_buffer)) {
             // Updated unconditionally, reserve_only included: a later promotion must replay the
             // player's LATEST pick, matching GameHost::respawnLocal's own
@@ -287,15 +298,6 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
             PlayerState spawn = respawn->initial_state;
             spawn.spawn.hold_until_release = respawn->hold_until_release;
             host.respawnLocal(std::move(spawn), respawn->direction, respawn->reserve_only);
-        }
-
-        // Live movement-mode switch (the host owns its clamp). Applied at the
-        // loop top, between ticks -- latest-wins, like the respawn above. The
-        // next k_session_info broadcast announces it to the joiner.
-        if (std::optional<ConstraintRequest> const constraint_request =
-                constraint_cursor.take(constraint_buffer)) {
-            host.setConstraint(constraint_request->constraint);
-            publish_local_session();
         }
 
         // Live identity edit (config menu): re-applying it marks the host's

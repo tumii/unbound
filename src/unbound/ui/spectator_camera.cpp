@@ -212,7 +212,7 @@ void SpectatorCamera::freeFly() {
 
 void SpectatorCamera::setFollowView(FollowView view) {
     if (m_mode == SpectatorMode::k_follow ||
-        (m_mode == SpectatorMode::k_flying_to && m_flight_to_agent && !m_awaiting)) {
+        (m_mode == SpectatorMode::k_flying_to && m_flight_to_agent) || m_awaiting) {
         m_view = view;
         m_orbit.reset();
     }
@@ -363,14 +363,24 @@ std::optional<std::uint64_t> nextInTeam(std::vector<PlayerState> const& agents, 
                                         bool teamless, std::optional<std::uint64_t> current,
                                         int direction) {
     std::vector<std::uint64_t> ids;
+    bool current_on_team = false;
     for (PlayerState const& agent : agents) {
-        if (!spectatable(agent)) continue;
-        if (!teamless && agent.spawn.team_id != team) continue;
+        bool const on_team = teamless || agent.spawn.team_id == team;
+        if (on_team && agent.spawn.agent_id == current) current_on_team = true;
+        if (!spectatable(agent) || !on_team) continue;
         ids.push_back(agent.spawn.agent_id);
     }
     if (ids.empty()) return std::nullopt;
     std::ranges::sort(ids);
     auto const found = current.has_value() ? std::ranges::find(ids, *current) : ids.end();
+    if (found == ids.end() && current_on_team) {
+        if (direction > 0) {
+            auto const after = std::ranges::upper_bound(ids, *current);
+            return after == ids.end() ? ids.front() : *after;
+        }
+        auto const before = std::ranges::lower_bound(ids, *current);
+        return before == ids.begin() ? ids.back() : *std::prev(before);
+    }
     if (found == ids.end()) return direction > 0 ? ids.front() : ids.back();
     if (direction > 0) return std::next(found) == ids.end() ? ids.front() : *std::next(found);
     return found == ids.begin() ? ids.back() : *std::prev(found);

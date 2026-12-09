@@ -637,6 +637,8 @@ shell -> render:self_view
 # The spectator camera's destination is the follow camera's exact pose (shell:follow_camera_pose).
 shell -> render:camera3d
 shell -> render:view_cameras
+# The funnel places the spawn screen's panel column (margin and width) to hit-test presses on it.
+shell -> render:view_tuning
 
 # //src/unbound/session: the session threads' code, below app; never reaches app, SDL or ImGui (scripts/check_structural_deps.sh assertion 20).
 session -> audio

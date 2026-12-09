@@ -421,9 +421,9 @@ TEST(SpawnButtonTextTest, NoHoldAndNotReadyIsEmpty) {
     EXPECT_EQ(spawnButtonText(NanosecondI64{-5 * ns}, false), "");
 }
 
-TEST(SpawnButtonKeyHintTest, NamesEnterOnTheSpawnScreenAndAnyKeyElsewhere) {
-    EXPECT_EQ(spawnButtonKeyHint(true), "[Enter]");
-    EXPECT_EQ(spawnButtonKeyHint(false), "[any key]");
+TEST(SpawnButtonKeyHintTest, NamesTheRespawnKeyAndNeverEnter) {
+    EXPECT_EQ(spawnButtonKeyHint("K"), "[K]");
+    EXPECT_EQ(spawnButtonKeyHint(""), "");
 }
 
 // --- K (respawn) and M (map) ---------------------------------------------------------------

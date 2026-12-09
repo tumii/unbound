@@ -388,6 +388,19 @@ void runPhysicsThread(
             continue;
         }
         loops_silenced_for_pause = false;
+        // Movement-mode switch (the view toggle's sim-side half), applied here
+        // at the loop top -- between ticks, never mid-step -- like the respawn
+        // request below. Latest-wins: intermediate flips inside one physics
+        // period collapse to the final one. Read before the respawn so a
+        // respawn supersedes a constraint of the same frame: the respawn keeps
+        // its clamped/free choice but re-points the plane at the picked slice.
+        if (std::optional<ConstraintRequest> const constraint_request =
+                constraint_cursor.take(constraint_buffer)) {
+            session_constraint = constraint_request->constraint;
+            server.setConstraint(session_constraint);
+            if (networked) client->setConstraintOverride(session_constraint);
+        }
+
         // A spectator has no body: swallow the request before it reaches
         // respawnLocalEgo, whose precondition excludes a spectator. A reserve_only
         // request (the M-while-alive re-pick) is swallowed the same way: local
@@ -417,17 +430,6 @@ void runPhysicsThread(
                     if (networked) client->setConstraintOverride(session_constraint);
                 }
             }
-        }
-
-        // Movement-mode switch (the view toggle's sim-side half), applied here
-        // at the loop top -- between ticks, never mid-step -- exactly like the
-        // respawn request above. Latest-wins: intermediate flips inside one
-        // physics period collapse to the final one.
-        if (std::optional<ConstraintRequest> const constraint_request =
-                constraint_cursor.take(constraint_buffer)) {
-            session_constraint = constraint_request->constraint;
-            server.setConstraint(session_constraint);
-            if (networked) client->setConstraintOverride(session_constraint);
         }
 
         // Team pick, applied between ticks like the constraint above: local

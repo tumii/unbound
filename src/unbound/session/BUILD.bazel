@@ -1226,6 +1226,7 @@ cc_test(
         "//unbound/profile:thread_profile",
         "//unbound/state:agent",
         "//unbound/state:controls",
+        "//unbound/state:rules",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

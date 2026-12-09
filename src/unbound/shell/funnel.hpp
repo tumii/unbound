@@ -27,6 +27,12 @@ namespace unbound::shell {
 [[nodiscard]] ui::FunnelPanels funnelPanelsOf(FunnelState const& state,
                                               ShellSession const& session);
 
+/// \brief The spawn screen's column in a UI `ui_width` logical px wide: ui::funnelColumnLayout
+///   of the frame anchored k_loadout_panel_margin_px from the top-right corner,
+///   k_funnel_dialog_width_px wide, with that margin as the gap (render/view_tuning.hpp).
+[[nodiscard]] ui::FunnelColumnLayout funnelColumnLayoutFor(float ui_width, std::uint8_t team_count,
+                                                           bool roles);
+
 /// \brief The funnel at the top of a frame, after the session view is read.
 /// \todo ISSUE 26-10-17-16 The funnel module's interim shape
 /// \detail In a tutorial (`session.tutorial_active`) app_mode becomes k_playing unless
@@ -157,8 +163,10 @@ void chooseSavedLoadout(FunnelState& state, ScreenState& screen, DeathState& dea
 ///     happens. Not waiting, with a body and off the spawn screen -> a SuicideRequest. Otherwise,
 ///     with ui::canRequestSpawn, no join_funnel.auto_pending (the key waits for the server's
 ///     team) and a remembered spot -> confirmRespawn there.
-///   - MapKey: openSpawnScreen (death), then map_edit_mode is ui::mapKeyReopen(alive)'s
-///     preserve_body, reopen_with_spot is ui::reopenWithSpot(join_funnel, remembered spot) and
+///   - MapKey: openSpawnScreen (death), then map_edit_mode is ui::mapKeyReopen(alive and not
+///     spawnHeld)'s preserve_body (a body still in its spawn countdown is re-placed by a pick,
+///     which restarts the countdown; a live body past it is kept and the pick only reserves),
+///     reopen_with_spot is ui::reopenWithSpot(join_funnel, remembered spot) and
 ///     spawn_screen_by_map_key is set.
 ///   - SpawnScreenExit: ui::spawnScreenExit for its key over (watching, canRequestSpawn,
 ///     remembered spot, alive, waiting): k_return ends the nag and the picks and goes to play;

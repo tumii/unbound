@@ -456,7 +456,7 @@ class Renderer2d final : public Renderer {
         trail.push_back(TrailEntry{now_ns - k_physics_tick_ns, prev, p.spawn.weapon});
     }
 
-    // ISSUE 26-08-04-04 Complete spawn-screen overview, markers and re-pick flow
+    // ISSUE 26-08-04-04 Complete spawn-screen overview and markers
     void drawSpawnMarkers(FrameScene const& s) {
         // Birds-eye is north-up: world (x, y) maps to screen through overviewToScreen (world +y
         // is screen UP), the same mapping drawBirdsEyeView uses for every other overlay.

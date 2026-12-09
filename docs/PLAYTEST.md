@@ -1837,7 +1837,7 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - `respawn_delay_s = 1.5`: lock ~0.5 s; `1`: no replays, crater and K zoom at once, any key releases at once.
   - Movement key before ready: released the moment it is ready; no input: stay held.
   - Joined client: touch a camera key (Keypad -) during the kill-cam, then W after 1 s: you leave into play on the held body.
-- P-REP-11 Respawn screens: die and idle: after the kill-cam you are in play on the old spot and loadout with "spawning in ..."; any key releases (Wrong: map screen); M on that held body opens the map screen (pick new spot, confirm), L the loadout screen; the spawn screen with a held body shows `[Enter]` and Enter releases once ready, in play while held the prompt reads `[any key]`.
+- P-REP-11 Respawn screens: die and idle: after the kill-cam you are in play on the old spot and loadout with "spawning in ..."; any key releases (Wrong: map screen); M on that held body opens the map screen (pick new spot, confirm), L the loadout screen; the spawn screen with a held body names the respawn key (`[K]`) on SPAWN NOW, and K or a click on it releases once ready (Enter only confirms the remembered spot, see P-FUNNEL-24).
   - Spawn screen while dead with a spot: M/Escape return to the capsule without restarting the countdown; M within 0.3 s after a death keeps the spawn screen.
   - K alive: immediate zoom-out from where you stood, no spawn screen; M opens it any time.
   - Crater (fly high, cut jets): your last 2 s, camera looks down at the impact point and glides up to the map top view over ~4 s; any key (after 1 s) or K returns you.
@@ -1860,7 +1860,7 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
 - P-REP-17 Award highlight (P-HUD-30 setup, on the focused screen): click "Longest midair kill" (or any award with a moment).
   - The view switches to that player's first person 3 s before, slows into the moment, ends shortly after, and the screen is back. A bottom-centre line "Esc / N / click: back to summary" stays readable over sky and terrain at both sizes and goes with the highlight.
   - Escape, N or a left click during it leave at once; N afterwards closes the summary. Rebind `bind_match_summary`: the line names the new key.
-  - Check both with a body (the host in intermission) and as a spectator: the view is the winner's, your live body is not drawn in the recorded world. Your own HUD stays up with a body (issue 26-10-29-21 (a)): judge it.
+  - Check both with a body (the host in intermission) and as a spectator: the view is the winner's, your live body is not drawn in the recorded world. With a body the HUD is the spectator HUD, as in a kill-cam (P-REP-60).
   - CTF: "Fastest grab" shows the grabber's view of the grab. Count and ratio awards are not clickable.
   - Wrong: wrong moment or player, the K/M death prompt, or the game thinking you died.
 
@@ -2167,6 +2167,10 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Correct: `replays/` holds a new `<date>-<time>-<map>-client-low.replay.ubd`; `./play --replay replays/<that file>` plays it; `./play --configure`, Replays tab lists it and its route view opens.
   - An old recording renamed to `.replay.ubd` (`for f in replays/*.ubreplay; do mv "$f" "${f%.ubreplay}.replay.ubd"; done`) lists with "replay: recorded by a build without a game version, this build is 2650A".
   - Wrong: the new file is missing from the list, a name ends in `.replay.ubd.replay.ubd`, or a first save gets `-2.replay.ubd`.
+- P-REP-60 Kill-cam chat and highlight HUD (`./play --host`, `bots 2`, a second client joined; kill-cam on). Let a bot kill you; while the kill-cam runs, type a chat line on the second client.
+  - Correct: the line appears in your chat at once during the kill-cam; lines said before the death stay as they were (no swap to the recorded chat for the kill-cam's length).
+  - Then the P-REP-17 award highlight with a body: the HUD is the spectator HUD, as in the kill-cam (no own health bar, ammo, crosshair or weapon keys); back on the summary your own HUD returns.
+  - Wrong: the chat goes blank or shows older lines during the kill-cam; your own health and crosshair over the highlight.
 - P-FUNNEL-01 `./play --host`, fresh join. Correct: only SELECT TEAM bright; the map dim; the compact scoreboard over the lower two panels. Hover CORE, then DEEP: each lights its own zones only while hovered. Wrong: zones light without a hover, or the map stays bright. Over-corrected: the map so dark the zones are unreadable.
 - P-FUNNEL-02 Pick CORE. Correct: SELECT TEAM collapses to a title at 60 %, SELECT LOADOUT bright, SELECT SPAWN fainter at 20 %. Each loadout row shows H/M/L and `n / m` matching the team (`n / -` where the mode caps nothing). Wrong: counts of the other team.
 - P-FUNNEL-03 Pick a loadout (click and keypad). Correct: it glows, the map brightens, SELECT SPAWN shows the drag hint. Click outside the zone: the map greys briefly and the panel says why. Press-drag-release inside: you spawn facing the drag, the screen gone at once.
@@ -2199,6 +2203,11 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Wrong: a zone is a flat solid colour hiding the ground, or a zone cannot be told apart from the ground at all (the outline must still show it).
   - Over-corrected: the tint is so faint that you cannot tell your zone from the enemy's without the outline.
   - Unphotographed (the scene viewer cannot stage them): pick as team 2 on an active map; a teamless mode (zones reassigned); a pale or near-grey team colour over grey ground; a concave zone.
+- P-FUNNEL-24 Spawn screen keys and presses (`./play --host`, `bots 2`, tdm, respawn delay above 2 s, kill-cam off).
+  - (1) Die, wait for the held body (SPAWN NOW shown), press M: the spawn screen opens and the body stays. The button's hint reads `[K]` (your respawn key). Press Enter: the remembered spot is confirmed (the body is placed there again, its countdown restarts), never released at once. Open M again, press K: the body is released. A click on SPAWN NOW releases it too.
+  - (2) A first spawn: while its spawn countdown runs press M and pick a new spot: the body moves there and the countdown starts over. After the countdown, M and a pick only reserve the spot for the next life.
+  - (3) Tutorial with SELECT TEAM locked over an active map, and the compact board in a tdm spawn screen: left and right presses on the locked panel and on the board neither pick a spot nor pan the map; the same presses beside the column do.
+  - Wrong: Enter releases the held body; M alone removes the body; a press on the column pans or picks.
 
 ## SHELL Frame shell (key routing, screens, cameras)
 
@@ -2234,6 +2243,10 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Known: `--host` with a refused map or mode now flashes the window and loads the map before printing the refusal (same text, exit 1).
 - P-SHELL-11 Window icon, wider U gap (Linux): `bazel run -c opt //src/unbound/app:app_icon_preview -- $PWD/generated/app_icon`, open the 64, 128 and 256 px PNGs, then `./play` windowed and look at the taskbar and Alt+Tab. Correct: the U is visibly smaller than before. The black gap between the rim's glow and the U is about twice as wide as the rim's glow band at 64 px and wider still at 256 px, and the U stays centred left to right with equal gaps above and below. Wrong: the U touches or blurs into the rim anywhere. Over-corrected: the U is so small that the shield reads as mostly empty black, or the U reads as a solid green blob at 64 px (report it).
   - Then re-run P-WIN-16 (Windows 11, 100 % and 150 % scaling) and report whether the U now reads as a U at 100 %. That is ISSUE 26-11-25-21's done-criterion.
+- P-SHELL-12 Spectator camera edge cases (`./play --host`, `bots 4`, tdm, spectate with 8).
+  - (1) Follow a bot in third person; open settings (Escape) at once after a switch: the bot's name announcement is not drawn over the menu; close it, switch with the team key: the name shows.
+  - (2) Follow a bot of team 1 and let it die: while the camera waits at the top view, press the first-person view key, then let the bot respawn: the camera comes back to it in first person. Let it die again and press team 1's key: the next team 1 bot after it in id order is followed, not the lowest one.
+  - Wrong: the announcement over the settings menu; the camera returns in the old view; the team key always jumps to the same first bot.
 ## CFG Config and front end
 - P-CFG-01 In-game menu (Escape): live rebinds, sensitivity, identity apply and feel right.
 - P-CFG-02 Advanced options: Esc hides glow %, third-person distance/height/side, FOV step/transition, spectator speeds, `tutorial_completed`, raw hud/loadout lines; hud section keeps "Edit in browser", loadouts "Open loadout screen"; a section with only advanced fields says "(advanced fields hidden)".
