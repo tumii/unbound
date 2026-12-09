@@ -78,7 +78,7 @@ TEST(ParseModelShotTextTest, EveryKeySetsItsField) {
     ModelShotSpec const spec = parsedOk(
         "suit = heavy\n"
         "suit_model = body\n"
-        "mesh_armor = off\n"
+        "mesh_armor = false\n"
         "melee = shock_baton\n"
         "weapon_1 = none\n"
         "weapon_2 = a\n"
@@ -123,8 +123,8 @@ TEST(ParseModelShotTextTest, EachEnumWordIsAccepted) {
     EXPECT_EQ(parsedOk("suit_model = capsule").suit_model, "capsule");
     EXPECT_EQ(parsedOk("suit_model = body").suit_model, "body");
     EXPECT_EQ(parsedOk("suit_model = mesh").suit_model, "mesh");
-    EXPECT_TRUE(parsedOk("mesh_armor = on").mesh_armor);
-    EXPECT_FALSE(parsedOk("mesh_armor = off").mesh_armor);
+    EXPECT_TRUE(parsedOk("mesh_armor = true").mesh_armor);
+    EXPECT_FALSE(parsedOk("mesh_armor = false").mesh_armor);
 }
 
 TEST(ParseModelShotTextTest, PitchAcceptsPlusMinus89AndRejects90) {
@@ -254,6 +254,7 @@ TEST(ParseModelShotTextTest, BadValuesNameTheKeyAndTheTrimmedValue) {
     EXPECT_EQ(parseError("suit = Heavy"), "line 1: invalid suit 'Heavy'");
     EXPECT_EQ(parseError("suit_model = wire"), "line 1: invalid suit_model 'wire'");
     EXPECT_EQ(parseError("mesh_armor = yes"), "line 1: invalid mesh_armor 'yes'");
+    EXPECT_EQ(parseError("mesh_armor = on"), "line 1: invalid mesh_armor 'on'");
     EXPECT_EQ(parseError("weapon_1 = Railgun"), "line 1: invalid weapon_1 'Railgun'");
     EXPECT_EQ(parseError("melee = a-b"), "line 1: invalid melee 'a-b'");
     EXPECT_EQ(parseError("body_color = FFF"), "line 1: invalid body_color 'FFF'");
@@ -375,7 +376,7 @@ TEST(ModelShotArgsTest, ValuesUseTheDocumentedSpelling) {
     ASSERT_EQ(args.size(), 44U);
     EXPECT_EQ(args[1], "heavy");
     EXPECT_EQ(args[3], "capsule");
-    EXPECT_EQ(args[5], "off");
+    EXPECT_EQ(args[5], "false");
     EXPECT_EQ(args[15], "chaingun_l");
     EXPECT_EQ(args[25], "weapon_4");
     EXPECT_EQ(args[27], "core");

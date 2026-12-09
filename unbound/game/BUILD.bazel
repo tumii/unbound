@@ -480,6 +480,7 @@ cc_test(
         ":flag",
         ":loadout",
         ":loadout_stats",
+        ":rubber_patch",
         ":shield",
         ":shock",
         ":speed_lance",

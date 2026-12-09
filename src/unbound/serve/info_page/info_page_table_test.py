@@ -72,6 +72,12 @@ class WeaponTableTest(unittest.TestCase):
         for title, reason in ((weapon_display('boom_blaster'), 'push damage per part'),
                               (weapon_display('shock_baton'), 'target energy'),
                               (weapon_display('railgun'), 'the pouch decides'),
+                              (weapon_display('sword'), 'no DpS: hits only within reach'),
+                              (weapon_display('speed_lance'), 'closing speed'),
+                              (weapon_display('grapple'), 'no damage or push'),
+                              ('Explosive payload', 'the pouch decides'),
+                              ('Impulse payload', 'the pouch decides'),
+                              ('Shock payload', 'the pouch decides'),
                               ('Rubber payload', 'no damage or push')):
             self.assertIn(reason, notes_of(title), title)
 

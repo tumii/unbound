@@ -27,6 +27,7 @@
 #include "unbound/game/damage.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/game/rubber_patch.hpp"
 #include "unbound/game/shield.hpp"
 #include "unbound/game/shock.hpp"
 #include "unbound/game/speed_lance.hpp"
@@ -104,6 +105,15 @@ TEST(LoadoutStatsTest, ArmLineReflectsANonDefaultChassisAndPayload) {
                                                weapon::PayloadType::k_impulse));
     LoadoutStats const stats = loadoutStats(loadout);
     EXPECT_EQ(stats.arm_line, "Arm: 5 x Mine Impulse");
+}
+
+TEST(LoadoutStatsTest, ArmLineSpellsAnUnderscoredChassisTokenWithASpace) {
+    Loadout loadout = defaultLoadout(suit::SuitType::k_medium);
+    setGrenade(loadout, weapon::armThrowWeapon(weapon::ImpactBehavior::k_placed,
+                                               weapon::PayloadType::k_explosive));
+    LoadoutStats const stats = loadoutStats(loadout);
+    EXPECT_EQ(stats.arm_line,
+              "Arm: " + std::to_string(stats.arm_capacity) + " x Ground mine Explosive");
 }
 
 // The arm row names the protector turret, not a
@@ -836,6 +846,19 @@ std::string expectedBlastLine(weapon::ImpactBehavior c, weapon::PayloadType p) {
     if (e == nullptr) return "<no explosion>";
     char radius[32];
     std::snprintf(radius, sizeof radius, "%.1f", e->radius.numerical_value_in(m));
+    if (p == weapon::PayloadType::k_rubber) {
+        char lifetime[32];
+        std::snprintf(lifetime, sizeof lifetime, "%.1f",
+                      static_cast<double>(toNanos(k_rubber_patch_lifetime_ns)) * 1e-9);
+        std::string seconds(lifetime);
+        if (seconds.ends_with(".0")) seconds.resize(seconds.size() - 2);
+        return std::string("Patch radius ") + radius +
+               "\xC2\xA0"
+               "m, lasts " +
+               seconds +
+               "\xC2\xA0"
+               "s";
+    }
     return "Blast " + std::to_string(std::llround(blastCentreHitpoints(w))) +
            "\xC2\xA0"
            "hp" +
@@ -852,12 +875,15 @@ TEST(GrenadeBlastLineTest, EveryChassisPayloadPairFollowsTheDocumentedFormat) {
     for (weapon::ImpactBehavior const c : armThrowBehaviors()) {
         for (weapon::PayloadType const p : armThrowPayloads()) {
             std::string const line = grenadeBlastLine(c, p);
-            EXPECT_TRUE(line.starts_with("Blast ")) << line;
+            bool const rubber = p == weapon::PayloadType::k_rubber;
+            EXPECT_EQ(line.starts_with("Blast "), !rubber) << line;
+            EXPECT_EQ(line.starts_with("Patch radius "), rubber) << line;
             EXPECT_EQ(line.find(" + shock") != std::string::npos, p == weapon::PayloadType::k_shock)
                 << line;
-            EXPECT_TRUE(
-                line.ends_with("\xC2\xA0"
-                               "m"))
+            EXPECT_TRUE(line.ends_with(rubber ? "\xC2\xA0"
+                                                "s"
+                                              : "\xC2\xA0"
+                                                "m"))
                 << line;
             EXPECT_EQ(line, expectedBlastLine(c, p));
         }

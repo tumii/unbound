@@ -150,7 +150,7 @@ struct ModelRenderResult {
 //                                 `setup-resume`. Crosshair kind: the zoom select `crosshair-zoom`
 //                                 follows its label `crosshair-zoom-label`. Model tab:
 //                                 `model-mesh-armor` is an <input type="checkbox">, ticked by
-//                                 default; ticked sends mesh_armor on, unticked off.
+//                                 default; ticked sends mesh_armor true, unticked false.
 //   GET  /favicon.ico            204 with an empty body (the page sets no icon)
 //   GET  /info                   (any query string ignored) the info page (embedded HTML,
 //                                 served as text/html;
@@ -313,7 +313,19 @@ struct ModelRenderResult {
 //   POST /overview                body "ip[:port]" -> that server's live overview
 //                                 (k_overview) as JSON {"ok":true,...} or
 //                                 {"ok":false,"error":"..."}; ~400 ms budget (two
-//                                 round trips: the token challenge, then the answer)
+//                                 round trips: the token challenge, then the answer).
+//                                 The ok answer is one OverviewFrame (overview/overview.hpp):
+//                                 {"ok":true,"tick_ns","map_w_mm","map_d_mm","agents":[...],
+//                                 "shots":[...],"blasts":[...],"flags":[...]}, all numbers
+//                                 integers, positions in world mm. An agent is {"id" (agent_id),
+//                                 "x","y" (x_mm, y_mm),"hx","hy" (heading_milli_x/y),"team"
+//                                 (team_id),"suit" (SuitType as int),"color" (the team's
+//                                 effect colour, world/team_palette.hpp, "#rrggbb")}; a shot
+//                                 {"x","y","kind" (ProjectileType as int)}; a blast {"x","y","r"
+//                                 (radius_mm), "age_ns","kind" (ProjectileType as int)}; a flag
+//                                 {"x","y", "sx","sy" (stand_x_mm, stand_y_mm),"team","home" (1
+//                                 when at_home, else 0),"color"}. OverviewAgent's is_viewer and
+//                                 sparse and the frame's beams are not sent.
 //   POST /overview_terrain        body "ip[:port]" -> its once-per-map shading
 //                                 (k_overview_terrain) as JSON; ~400 ms budget (two
 //                                 round trips: the token challenge, then the answer)
@@ -338,7 +350,8 @@ struct ModelRenderResult {
 //                                 that is empty or holds '/', '\\' or ".." counts as not
 //                                 found); {"ok":false,"error":"<reason>"} when the file or the
 //                                 map fails to load.
-//   POST /replay_overview        body "<file> <ms>" -> the same JSON /overview answers for
+//   POST /replay_overview        body "<file> <ms>" -> the same JSON (same field names) /overview
+//                                 answers for
 //                                 buildOverviewFrame(reader.worldAt(reader.start() + ms), map,
 //                                 reader.viewerAt(that time)), plus "position_ms" (the clamped
 //                                 ms) and "duration_ms" (reader.end() - reader.start(), in
@@ -462,7 +475,7 @@ struct ModelRenderResult {
 // panel, unlike the game transports), one blocking connection at a time,
 // Connection: close.
 /// \todo ISSUE 26-08-04-06 Server status tab in --configure (stop single children, restart)
-/// \todo ISSUE 26-09-30-40 Replay browser listing, inconsistencies and /overview docs
+/// \todo ISSUE 26-09-30-40 Replay browser listing, inconsistencies and the unmarked viewer
 class ConfigServer {
    public:
     /// \brief Binds 127.0.0.1:`port` (0 = OS-assigned; see `port()`).

@@ -2119,7 +2119,7 @@ TEST(ReplayRoutesTest, TerrainOfAMissingMapSaysNotFound) {
 }
 
 // Every agent of buildOverviewFrame(reader.worldAt(start + ms), map, viewerAt) must show up in
-// `overview` -- its id and its x in whole mm (the JSON key names are not documented).
+// `overview` as one agent object with exactly its id, position, heading, team and suit.
 void expectOverviewAgentsAt(std::string const& overview, std::string const& replay_path,
                             std::string const& map_path, std::int64_t ms) {
     std::ifstream in(replay_path, std::ios::binary);
@@ -2133,10 +2133,15 @@ void expectOverviewAgentsAt(std::string const& overview, std::string const& repl
         buildOverviewFrame(reader.worldAt(t), loadMap(map_path), reader.viewerAt(t));
     ASSERT_EQ(frame.agents.size(), 2u);
     for (OverviewAgent const& agent : frame.agents) {
-        EXPECT_NE(overview.find(std::to_string(agent.agent_id)), std::string::npos)
-            << ms << ": " << overview;
-        EXPECT_NE(overview.find(std::to_string(agent.x_mm)), std::string::npos)
-            << ms << ": " << overview;
+        std::string const expected =
+            "{\"id\":" + std::to_string(agent.agent_id) + ",\"x\":" + std::to_string(agent.x_mm) +
+            ",\"y\":" + std::to_string(agent.y_mm) +
+            ",\"hx\":" + std::to_string(agent.heading_milli_x) +
+            ",\"hy\":" + std::to_string(agent.heading_milli_y) +
+            ",\"team\":" + std::to_string(static_cast<int>(agent.team_id)) +
+            ",\"suit\":" + std::to_string(static_cast<int>(agent.suit)) + ",\"color\":\"#";
+        EXPECT_NE(overview.find(expected), std::string::npos)
+            << ms << ": " << expected << " in " << overview;
     }
 }
 
@@ -2306,7 +2311,6 @@ TEST(ReplayRoutesTest, OverviewOfAClientFileWithAViewerAndOfAHighFidelityFileMat
         expectOverviewAgentsAt(at_client, dirs.replays + "/" + client, map_path, mid);
         expectOverviewAgentsAt(at_high, dirs.replays + "/" + high, map_path, mid);
         // A viewer does not move anyone: the client file previews the same agents as the plain one.
-        // (Whether the JSON marks the viewer is not documented, so it is not asserted.)
         expectOverviewAgentsAt(at_client, dirs.replays + "/" + plain, map_path, mid);
     });
 }

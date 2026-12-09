@@ -32,8 +32,11 @@ inline namespace game {
 
 namespace {
 
+/// \brief `token` with its first letter upper-cased and every '_' turned into a space
+///   ("ground_mine" -> "Ground mine").
 std::string capitalized(std::string_view token) {
     std::string out(token);
+    std::ranges::replace(out, '_', ' ');
     if (!out.empty()) out[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(out[0])));
     return out;
 }
@@ -51,13 +54,13 @@ std::string formatSecondsTrimmed(double seconds) {
     return text;
 }
 
+/// \brief `k_overcharge_ns` in seconds.
 double overchargeSeconds() { return static_cast<double>(toNanos(k_overcharge_ns)) * 1e-9; }
 
+/// \brief `impulse` in N·s rounded to a whole number (`std::llround`), without its unit.
 std::string roundedNewtonSeconds(MomentumF64 impulse) {
     return std::to_string(std::llround(impulse.numerical_value_in(kg * m / s)));
 }
-
-std::size_t classRank(weapon::WeaponCategoryType category) { return capacityPipCount(category); }
 
 }  // namespace
 
@@ -84,14 +87,16 @@ std::vector<CapacityPipRow> capacityPipRows(Loadout const& loadout) {
         carried.push_back(slot);
     }
     std::stable_sort(carried.begin(), carried.end(), [&loadout](InventorySlot a, InventorySlot b) {
-        return classRank(weapon::describe(loadout.weapons[static_cast<std::size_t>(a)]).category) >
-               classRank(weapon::describe(loadout.weapons[static_cast<std::size_t>(b)]).category);
+        return capacityPipCount(
+                   weapon::describe(loadout.weapons[static_cast<std::size_t>(a)]).category) >
+               capacityPipCount(
+                   weapon::describe(loadout.weapons[static_cast<std::size_t>(b)]).category);
     });
     for (InventorySlot slot : carried) {
         weapon::WeaponCategoryType const own =
             weapon::describe(loadout.weapons[static_cast<std::size_t>(slot)]).category;
         for (CapacityPipRow& row : rows) {
-            if (row.position || classRank(row.category) < classRank(own)) continue;
+            if (row.position || capacityPipCount(row.category) < capacityPipCount(own)) continue;
             row.position = slot;
             row.filled = capacityPipCount(own);
             break;
@@ -270,6 +275,15 @@ std::string grenadeBlastLine(weapon::ImpactBehavior chassis, weapon::PayloadType
     weapon::Explosion const& explosion = *extension<weapon::Explosion>(w);
     char radius[32];
     std::snprintf(radius, sizeof radius, "%.1f", explosion.radius.numerical_value_in(m));
+    if (payload == weapon::PayloadType::k_rubber) {
+        return std::string("Patch radius ") + radius +
+               "\xC2\xA0"
+               "m, lasts " +
+               formatSecondsTrimmed(static_cast<double>(toNanos(k_rubber_patch_lifetime_ns)) *
+                                    1e-9) +
+               "\xC2\xA0"
+               "s";
+    }
     std::string const shock = payload == weapon::PayloadType::k_shock ? " + shock" : "";
     return "Blast " + std::to_string(std::llround(blastCentreHitpoints(w))) +
            "\xC2\xA0"

@@ -116,6 +116,7 @@ float weaponComboWidthPx() {
 
 std::string capitalizedToken(std::string_view token) {
     std::string out(token);
+    std::ranges::replace(out, '_', ' ');
     if (!out.empty()) out[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(out[0])));
     return out;
 }
