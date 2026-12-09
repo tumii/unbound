@@ -13,6 +13,8 @@
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/play_bounds.hpp"
+#include "src/unbound/world/region.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/game/deployable.hpp"
@@ -284,6 +286,34 @@ TEST(SliceWarsTest, ProtectorAtTheLastSliceDefendsTeamTwo) {
 TEST(SliceWarsTest, TheBakedSliceValleyMapPassesTheLayoutCheck) {
     GameMap const map = loadMap("maps/ubd_slice_valley.map.ubd");
     EXPECT_FALSE(sliceWarsLayoutError(map).has_value());
+}
+
+// The play area lies inside the terrain on every side, and every spawn zone and flag stand lies
+// inside the play area.
+TEST(SliceWarsTest, TheBakedSliceValleyMapBoundsPlayInsideTheTerrainEdge) {
+    GameMap const map = loadMap("maps/ubd_slice_valley.map.ubd");
+    ASSERT_TRUE(map.play_bounds.has_value());
+    PlayBoundsMm const& bounds = *map.play_bounds;
+    ASSERT_EQ(bounds.shape, PlayBoundsShape::k_rectangle);
+    double const half_width_mm = map.width_m * 500.0;
+    double const half_depth_mm = map.depth_m * 500.0;
+    EXPECT_GT(bounds.min_x_mm, -half_width_mm);
+    EXPECT_LT(bounds.max_x_mm, half_width_mm);
+    EXPECT_GT(bounds.min_y_mm, -half_depth_mm);
+    EXPECT_LT(bounds.max_y_mm, half_depth_mm);
+    for (SpawnZone const& zone : map.spawn_zones) {
+        ASSERT_EQ(zone.footprint.shape, RegionShape::k_circle);
+        double const x = zone.footprint.center_x_mm;
+        double const y = zone.footprint.center_y_mm;
+        double const r = zone.footprint.radius_mm;
+        EXPECT_TRUE(boundsContain(bounds, x - r, y) && boundsContain(bounds, x + r, y) &&
+                    boundsContain(bounds, x, y - r) && boundsContain(bounds, x, y + r))
+            << x << ", " << y;
+    }
+    for (MapObjective const& objective : map.objectives) {
+        EXPECT_TRUE(boundsContain(bounds, objective.x_mm, objective.y_mm))
+            << objective.x_mm << ", " << objective.y_mm;
+    }
 }
 
 }  // namespace

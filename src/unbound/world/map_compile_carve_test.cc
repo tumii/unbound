@@ -371,10 +371,12 @@ TEST(MapCompileCarveBake, BoxCarveIsAVoidZSpanPolygonOfItsCorners) {
     }
 }
 
-TEST(MapCompileCarveBake, WedgeCarveIsTheRotatedRectangleOfItsHalfExtents) {
+// Standing on flat terrain at its bottom, a wedge's cross-section at the terrain is its bottom
+// rectangle.
+TEST(MapCompileCarveBake, WedgeOnTheTerrainCarvesTheRotatedRectangleOfItsHalfExtents) {
     for (double yaw : {0.0, -1.1}) {
         ManifestSpec spec = specWithLayers(1);
-        addStructure(&spec, wedge(-1000, 2000, 0, yaw), carve());
+        addStructure(&spec, wedge(-1000, 2000, 500, yaw), carve());
         GameMap const map = bakeQuiet(spec, {flatImage(0)});
         ASSERT_EQ(map.regions.size(), 1u);
         EXPECT_TRUE(isCarveShaped(map.regions[0]));
@@ -628,6 +630,44 @@ TEST(MapCompileCarveSlope, OverhangingTaperedBoxCarvesItsBottomRectangle) {
     expectPolygonCorners(map, map.regions[0], sides(2000, 2000, 1000, 1000), k_slope_eps);
 }
 
+// A wedge (half extents 2000 x 1000 x 500, its top rising along local +x) carves only where its
+// top stands above the terrain: the -x side moves in, the other three sides stay.
+TEST(MapCompileCarveSlope, WedgeHalfSunkInFlatTerrainCarvesOnlyItsRaisedHalf) {
+    for (double yaw : {0.0, 0.8}) {
+        ManifestSpec spec = specWithLayers(1);
+        addStructure(&spec, wedge(1000, -2000, 0, yaw), carve());
+        GameMap const map = bakeQuiet(spec, {flatImage(0)});
+        ASSERT_EQ(map.regions.size(), 1u);
+        std::vector<RegionPoint> expected;
+        for (RegionPoint const& p : sides(2000, 0, 1000, 1000)) {
+            expected.push_back({1000 + p.x_mm * std::cos(yaw) - p.y_mm * std::sin(yaw),
+                                -2000 + p.x_mm * std::sin(yaw) + p.y_mm * std::cos(yaw)});
+        }
+        expectPolygonCorners(map, map.regions[0], expected, k_slope_eps);
+    }
+}
+
+TEST(MapCompileCarveSlope, WedgeOnASlopeCarvesItsCrossSectionAtTheHighestTerrain) {
+    // z 800..1800 over terrain 800..1200: the top meets 1200 at t = 0.4 of its rise, so the -x
+    // side moves in by 0.4 times the full length 4000.
+    for (double inset : {0.0, 50.0}) {
+        ManifestSpec spec = specWithLayers(1);
+        addStructure(&spec, wedge(0, 0, 1300, 0.0), carve(0.0, inset));
+        GameMap const map = bakeQuiet(spec, {slopeImage()});
+        ASSERT_EQ(map.regions.size(), 1u);
+        expectPolygonCorners(map, map.regions[0],
+                             sides(2000 - inset, 2000 - 1600 - inset, 1000 - inset, 1000 - inset),
+                             k_slope_eps);
+    }
+}
+
+TEST(MapCompileCarveSlope, WedgeBuriedToItsTopLeavesNoFootprint) {
+    ManifestSpec spec = specWithLayers(1);
+    addStructure(&spec, wedge(0, 0, 0, 0.0), carve());
+    EXPECT_PRED2(containsText, errorOf([&] { (void)bakeQuiet(spec, {flatImage(600)}); }),
+                 "structure.carve_inset_mm leaves no footprint");
+}
+
 TEST(MapCompileCarveSlope, TaperedBoxInsetLeavingNoWidthFails) {
     // Along y the sides sit at +920 and -960: an inset of 930 leaves 20 mm, 950 leaves -20 mm.
     ManifestSpec ok = specWithLayers(1);
@@ -817,7 +857,7 @@ TEST(MapCompileCarveBake, CarveFootprintFollowsItsStructureThroughFlipAndQuarter
         spec.flip_x = o.flip_x;
         spec.rotate_quarter_turns = o.turns;
         addStructure(&spec, box(3000, 1000, 0, 0.5), carve(0.0, 100.0));
-        addStructure(&spec, wedge(-4000, -3000, 0, -0.7), carve());
+        addStructure(&spec, wedge(-4000, -3000, 500, -0.7), carve());
         addStructure(&spec, sphere(-3000, 5000, 0), carve());
         GameMap const map = bakeQuiet(spec, {flatImage(0)});
         ASSERT_EQ(map.structures.size(), 3u);

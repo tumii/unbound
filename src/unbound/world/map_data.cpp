@@ -22,6 +22,7 @@ namespace {
 
 // .map.ubd binary layout (little-endian, native float/double widths):
 //   char[8]   magic "UNBNDMAP"
+//   uint32    format version (k_map_format_version)
 //   uint8     flag_modes (flagModesByte: bit 0 one_flag, bit 1 two_flag)
 //   uint8     has_spawn_layer (0 or 1), then uint32 spawn_layer when 1
 //   uint8     has_overview_layer (0 or 1), then uint32 overview_layer when 1
@@ -120,10 +121,8 @@ namespace {
 //   uint8     skybox_has_sun (1 = a sun follows; always written; the last field without a sun)
 //   if skybox_has_sun: 3x double azimuth_rad, elevation_rad, diameter_rad,
 //     3x float color r, g, b, float intensity, float ambient (the last fields)
-// Single unversioned DEV format -- the repo (git) is the version of record, so
-// no in-file version or backward-compat path is kept (a release pipeline, out
-// of scope here, would stamp a versioned magic); a file of a different build
-// fails to load or yields a wrong map. No
+// The format version is bumped by hand with every layout change; a file of another version
+// fails to load with the rebake hint, and no backward-compat path is kept. No
 // endianness/architecture portability is attempted; this is a local dev asset,
 // not a distributed format.
 constexpr char k_magic[8] = {'U', 'N', 'B', 'N', 'D', 'M', 'A', 'P'};
@@ -208,6 +207,7 @@ void saveMap(GameMap const& map, std::string const& path) {
     if (!out) throw std::runtime_error("SaveMap: cannot open " + path);
 
     out.write(k_magic, sizeof(k_magic));
+    writeRaw(out, k_map_format_version);
     writeRaw(out, flagModesByte(map.flag_modes));
     writeLayerKey(out, map.spawn_layer);
     writeLayerKey(out, map.overview_layer);
@@ -492,14 +492,22 @@ void saveMap(GameMap const& map, std::string const& path) {
 
 namespace {
 
-/// \brief Reads the head of `in`, opened on `path`: the magic and the flag-modes byte. Throws as
-///   loadMap documents for those two.
+/// \brief Reads the head of `in`, opened on `path`: the magic, the format version and the
+///   flag-modes byte. Throws as loadMap documents for those three.
 MapFlagModes readMapHead(std::ifstream& in, std::string const& path) {
     if (!in) throw std::runtime_error("LoadMap: cannot open " + path);
     char magic[8];
     in.read(magic, sizeof(magic));
     if (!in || std::memcmp(magic, k_magic, sizeof(k_magic)) != 0) {
         throw std::runtime_error("LoadMap: bad magic in " + path);
+    }
+    std::uint32_t format_version = 0;
+    readRaw(in, format_version);
+    if (format_version != k_map_format_version) {
+        throw std::runtime_error("LoadMap: " + path + " has map format version " +
+                                 std::to_string(format_version) + ", this build reads version " +
+                                 std::to_string(k_map_format_version) + ". " +
+                                 std::string(k_map_rebake_hint));
     }
     std::uint8_t flag_modes_byte = 0;
     readRaw(in, flag_modes_byte);

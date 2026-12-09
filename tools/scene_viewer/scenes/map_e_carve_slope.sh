@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
-# The carve_slope map, whose house, tower, ball and ramp each carve their own site out of a plane
+# The carve_slope map, whose house, tower and ball each carve their own site out of a plane
 # sloping up toward +x, from three world cameras: outside uphill looking at the house's buried east
 # wall, inside the house looking east along its floor (the suit spawned at the west spawn zone, out
 # of frame), and from above. Correct: no terrain inside the house; the floor flat east of the

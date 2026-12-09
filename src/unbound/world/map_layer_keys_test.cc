@@ -4,6 +4,7 @@
 // (saveMap/loadMap), the manifest keys (parseManifest, bakeMap's defaults and checks,
 // serializeManifest, exportMap).
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <fstream>
@@ -128,15 +129,17 @@ TEST(MapLayerKeysFile, OverviewLayerAtTheLayerCountOrOddFailsToLoad) {
     }
 }
 
-// The presence bytes follow the 8-byte magic and the flag-modes byte: the spawn layer's at 9,
-// and with the spawn layer absent the overview layer's directly after it, at 10.
+// The presence bytes follow the 8-byte magic, the uint32 format version and the flag-modes byte:
+// the spawn layer's at k_spawn_presence, and with the spawn layer absent the overview layer's
+// directly after it.
+constexpr std::size_t k_spawn_presence = 8 + sizeof(k_map_format_version) + 1;
 TEST(MapLayerKeysFile, SpawnPresenceByteOfTwoFailsWithBadLayerKey) {
     std::string const path = tempDir() + "/presence_spawn.map.ubd";
     saveMap(mapWithLayers(3), path);
     std::string bytes = readFile(path);
-    ASSERT_GT(bytes.size(), 10u);
-    ASSERT_EQ(bytes[9], '\0');
-    bytes[9] = static_cast<char>(2);
+    ASSERT_GT(bytes.size(), k_spawn_presence + 1);
+    ASSERT_EQ(bytes[k_spawn_presence], '\0');
+    bytes[k_spawn_presence] = static_cast<char>(2);
     std::string const patched = tempDir() + "/presence_spawn_patched.map.ubd";
     writeFile(patched, bytes);
     EXPECT_NE(loadError(patched).find("bad layer key"), std::string::npos);
@@ -146,9 +149,9 @@ TEST(MapLayerKeysFile, OverviewPresenceByteOfTwoFailsWithBadLayerKey) {
     std::string const path = tempDir() + "/presence_overview.map.ubd";
     saveMap(mapWithLayers(3), path);
     std::string bytes = readFile(path);
-    ASSERT_GT(bytes.size(), 10u);
-    ASSERT_EQ(bytes[10], '\0');
-    bytes[10] = static_cast<char>(2);
+    ASSERT_GT(bytes.size(), k_spawn_presence + 1);
+    ASSERT_EQ(bytes[k_spawn_presence + 1], '\0');
+    bytes[k_spawn_presence + 1] = static_cast<char>(2);
     std::string const patched = tempDir() + "/presence_overview_patched.map.ubd";
     writeFile(patched, bytes);
     EXPECT_NE(loadError(patched).find("bad layer key"), std::string::npos);

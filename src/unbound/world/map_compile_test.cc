@@ -1104,8 +1104,13 @@ TEST(MapCompileRegionBake, RejectsShapeEntirelyOutsideMapExtent) {
 
 TEST(MapCompileRegionBake, WarnsOnRedundantVoidInsideVoidSameInterval) {
     ManifestSpec spec = flatSlabSpec();
-    addRegion(&spec, makeCircleRegion(0.0, 0.0, 3000.0));  // outer
-    addRegion(&spec, makeCircleRegion(0.0, 0.0, 1000.0));  // fully inside, same interval
+    Region outer = makeCircleRegion(0.0, 0.0, 3000.0, RegionSign::k_void, RegionExtent::k_z_span);
+    outer.z_min_mm = 1000.0;
+    outer.z_max_mm = 2000.0;
+    Region inner = outer;  // fully inside, same interval
+    inner.radius_mm = 1000.0;
+    addRegion(&spec, outer);
+    addRegion(&spec, inner);
 
     std::ostringstream warnings;
     bakeMap(spec, flatSlabImages(), std::nullopt, warnings);
@@ -1124,6 +1129,87 @@ TEST(MapCompileRegionBake, NoWarningForVoidsInDifferentIntervals) {
     bakeMap(spec, flatSlabImages(), std::nullopt, warnings);
     std::string const err = warnings.str();
     EXPECT_EQ(err.find("redundant"), std::string::npos);
+}
+
+// Two layer_gap voids of one gap whose footprints overlap or touch would push a body back from
+// their shared edge: the bake refuses them; apart, in other gaps or not both voids they bake.
+
+std::string touchingVoidError(ManifestSpec const& spec) {
+    try {
+        std::ostringstream warnings;
+        (void)bakeMap(spec, flatSlabImages(), std::nullopt, warnings);
+    } catch (std::runtime_error const& e) {
+        return e.what();
+    }
+    return "";
+}
+
+Region squareRegion(ManifestSpec* spec, double min_x, double min_y, double side) {
+    Region poly = makeCircleRegion(0.0, 0.0, 0.0);
+    poly.shape = RegionShape::k_polygon;
+    poly.first_point = static_cast<std::uint32_t>(spec->region_points.size());
+    poly.point_count = 4;
+    spec->region_points.push_back({min_x, min_y});
+    spec->region_points.push_back({min_x + side, min_y});
+    spec->region_points.push_back({min_x + side, min_y + side});
+    spec->region_points.push_back({min_x, min_y + side});
+    return poly;
+}
+
+TEST(MapCompileRegionBake, RejectsTwoTouchingLayerGapVoidsOfOneGap) {
+    ManifestSpec circles = flatSlabSpec();
+    addRegion(&circles, makeCircleRegion(-1000.0, 0.0, 1000.0));
+    addRegion(&circles, makeCircleRegion(1000.0, 0.0, 1000.0));
+    std::string const message = touchingVoidError(circles);
+    EXPECT_NE(message.find("regions 0 and 1"), std::string::npos) << message;
+    EXPECT_NE(message.find("touch"), std::string::npos) << message;
+
+    ManifestSpec squares = flatSlabSpec();
+    addRegion(&squares, squareRegion(&squares, -2000.0, -1000.0, 2000.0));
+    addRegion(&squares, squareRegion(&squares, 0.0, -500.0, 2000.0));
+    EXPECT_NE(touchingVoidError(squares).find("touch"), std::string::npos);
+
+    ManifestSpec square_and_wall = flatSlabSpec();
+    addRegion(&square_and_wall, squareRegion(&square_and_wall, -2000.0, -1000.0, 2000.0));
+    Region wall = makeCircleRegion(0.0, 0.0, 0.0);
+    wall.shape = RegionShape::k_wall;
+    wall.ax_mm = 500.0;
+    wall.ay_mm = 0.0;
+    wall.bx_mm = 3000.0;
+    wall.by_mm = 0.0;
+    wall.half_width_mm = 500.0;
+    addRegion(&square_and_wall, wall);
+    EXPECT_NE(touchingVoidError(square_and_wall).find("touch"), std::string::npos);
+}
+
+TEST(MapCompileRegionBake, RejectsOverlappingAndNestedLayerGapVoidsOfOneGap) {
+    ManifestSpec overlapping = flatSlabSpec();
+    addRegion(&overlapping, makeCircleRegion(-500.0, 0.0, 1000.0));
+    addRegion(&overlapping, makeCircleRegion(500.0, 0.0, 1000.0));
+    EXPECT_NE(touchingVoidError(overlapping).find("touch"), std::string::npos);
+
+    ManifestSpec nested = flatSlabSpec();
+    addRegion(&nested, squareRegion(&nested, -3000.0, -3000.0, 6000.0));
+    addRegion(&nested, makeCircleRegion(0.0, 0.0, 500.0));
+    EXPECT_NE(touchingVoidError(nested).find("touch"), std::string::npos);
+}
+
+TEST(MapCompileRegionBake, AcceptsLayerGapVoidsApartInOtherGapsOrOfOtherSign) {
+    ManifestSpec apart = flatSlabSpec();
+    addRegion(&apart, makeCircleRegion(-1000.0, 0.0, 900.0));
+    addRegion(&apart, makeCircleRegion(1000.0, 0.0, 900.0));
+    EXPECT_EQ(touchingVoidError(apart), "");
+
+    ManifestSpec other_gaps = flatSlabSpec();
+    addRegion(&other_gaps, makeCircleRegion(-1000.0, 0.0, 1000.0, RegionSign::k_void,
+                                            RegionExtent::k_layer_gap, 0));
+    addRegion(&other_gaps, makeCircleRegion(1000.0, 0.0, 1000.0));
+    EXPECT_EQ(touchingVoidError(other_gaps), "");
+
+    ManifestSpec void_and_solid = flatSlabSpec();
+    addRegion(&void_and_solid, makeCircleRegion(-1000.0, 0.0, 1000.0));
+    addRegion(&void_and_solid, makeCircleRegion(1000.0, 0.0, 1000.0, RegionSign::k_solid));
+    EXPECT_EQ(touchingVoidError(void_and_solid), "");
 }
 
 // --- bake: skybox --------------------------------------------------------------
