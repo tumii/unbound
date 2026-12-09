@@ -369,7 +369,7 @@ TEST(GameHostRecordFeedTest, ChangeMapFeedsTheConvergentGroupForTheNewMap) {
     }
     for (std::vector<std::byte> const& datagram : feed) {
         if (messageType(datagram) != MessageType::k_session_info) continue;
-        EXPECT_EQ(decodeSessionInfo(datagram).map_name, "maps/flat2.ubdmap");
+        EXPECT_EQ(decodeSessionInfo(datagram).map_name, "maps/flat2.map.ubd");
     }
     // Queued last, in the documented group order.
     std::vector<MessageType> const types = typesOf(feed);

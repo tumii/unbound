@@ -2,7 +2,7 @@
 
 // End-to-end smoke: the same chain the shipped tools and the running game
 // walk -- author a manifest with the six colour keys, bake it (map_compile), round-trip it through
-// the on-disk .ubdmap format (loadMap, what the game itself calls), build the render mesh
+// the on-disk .map.ubd format (loadMap, what the game itself calls), build the render mesh
 // (buildStructureMesh) and collapse its batches into draw runs (mergeStructureBatches) -- and check
 // the two structures land in two runs carrying their own distinct, correctly-resolved styles.
 //
@@ -58,7 +58,7 @@ TEST(StructureStyleSmokeTest, ManifestThroughLoadMapMeshAndMergeYieldsTwoDistinc
 
     // Round-trip through the on-disk format, like the running game (loadMap), not the in-memory
     // bake result directly.
-    std::string const path = tempPath("structure_style_smoke.ubdmap");
+    std::string const path = tempPath("structure_style_smoke.map.ubd");
     saveMap(baked, path);
     GameMap const loaded = loadMap(path);
     ASSERT_EQ(loaded.structures.size(), 2u);

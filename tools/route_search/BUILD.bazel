@@ -92,8 +92,9 @@ cc_binary(
     name = "route_search",
     testonly = True,
     srcs = ["route_search_main.cpp"],
-    data = ["//maps:all_ubdmaps"],
+    data = ["//maps:all"],
     deps = [
+        "//unbound/common:file_kinds",
         "//src/unbound/route",
         "//src/unbound/route:file",
         ":route_io",
@@ -101,7 +102,6 @@ cc_binary(
         ":route_search_lib",
         ":route_site",
         "//src/unbound/rules:spawn_select",
-        "//src/unbound/world:map_catalog",
         "//src/unbound/world:map_data",
         "//unbound/common:suit",
     ],
@@ -225,8 +225,8 @@ cc_test(
     size = "large",
     srcs = ["route_search_smoke_test.cc"],
     data = [
-        "//maps:dangerous_crossing_t2_ubdmap",
-        "//maps:katabatic_ta_ubdmap",
+        "//maps:dangerous_crossing_t2",
+        "//maps:katabatic_ta",
     ],
     tags = [
         "manual",
@@ -256,7 +256,7 @@ py_test(
     srcs = ["route_search_out_test.py"],
     data = [
         ":route_search",
-        "//maps:katabatic_ta_ubdmap",
+        "//maps:katabatic_ta",
     ],
     legacy_create_init = False,
     main = "route_search_out_test.py",

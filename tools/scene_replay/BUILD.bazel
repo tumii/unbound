@@ -13,7 +13,7 @@ cc_library(
     testonly = True,
     visibility = ["//visibility:public"],
     deps = [
-        "//src/unbound/world:map_catalog",
+        "//unbound/common:file_kinds",
         "//tools/scene_viewer:scene_script",
         "//unbound/game:game_mode",
     ],
@@ -69,8 +69,8 @@ cc_test(
     name = "scene_replay_run_test",
     srcs = ["scene_replay_run_test.cc"],
     data = [
-        "//maps:katabatic_ta_ubdmap",
-        "//maps:t2_katabatic_ubdmap",
+        "//maps:katabatic_ta",
+        "//maps:t2_katabatic",
     ],
     deps = [
         ":scene_replay_args",
@@ -113,7 +113,7 @@ cc_binary(
     name = "scene_replay",
     srcs = ["scene_replay.cpp"],
     testonly = True,
-    data = ["//maps:all_ubdmaps"],
+    data = ["//maps:all"],
     deps = [
         ":scene_replay_args",
         ":scene_replay_run",
@@ -140,9 +140,9 @@ cc_test(
     ],
     data = [
         ":scene_replay",
-        "//maps:dangerous_crossing_t2_ubdmap",
-        "//maps:katabatic_ta_ubdmap",
-        "//maps:raindance_t1_ubdmap",
+        "//maps:dangerous_crossing_t2",
+        "//maps:katabatic_ta",
+        "//maps:raindance_t1",
         "//routes:route_files",
     ],
     deps = [
@@ -163,7 +163,7 @@ cc_test(
     target_compatible_with = ["@platforms//os:linux"],
     data = [
         ":scene_replay",
-        "//maps:t2_katabatic_ubdmap",
+        "//maps:t2_katabatic",
     ],
     deps = [
         ":scene_replay_args",

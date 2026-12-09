@@ -10,11 +10,13 @@
 #include <system_error>
 #include <utility>
 
+#include "unbound/common/file_kinds.hpp"
+
 namespace unbound {
 
 std::vector<std::string> discoverMapNames(std::string const& dir) {
     std::set<std::string> names;
-    std::string_view const suffix = k_map_file_extension;
+    std::string_view const suffix = k_map_file_suffix;
     std::error_code ec;
     if (std::filesystem::exists(dir, ec) && !ec) {
         for (auto const& entry : std::filesystem::directory_iterator(dir, ec)) {

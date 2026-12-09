@@ -8,8 +8,8 @@ load("@rules_python//python:defs.bzl", "py_test")
 
 package(default_visibility = ["//visibility:private"])
 
-# Which maps the client and server packages ship: "all" is //maps:default_ubdmaps, "playtest"
-# the reduced //maps:playtest_ubdmaps (`--config=playtest`). Both ship //maps:internal_maps; its
+# Which maps the client and server packages ship: "all" is //maps:default, "playtest"
+# the reduced //maps:playtest (`--config=playtest`). Both ship //maps:internal_maps; its
 # stems missing from the folder are simply absent from the catalogue. The classic packs are
 # unaffected.
 string_flag(
@@ -29,17 +29,17 @@ config_setting(
 _SHIPPED_MAPS = select({
     ":map_set_playtest": [
         "//maps:internal_maps",
-        "//maps:playtest_ubdmaps",
+        "//maps:playtest",
     ],
     "//conditions:default": [
-        "//maps:default_ubdmaps",
+        "//maps:default",
         "//maps:internal_maps",
     ],
 })
 
 # The baked maps of :map_set, flattened -- platform/paths.cpp's
-# resolveRuntimePath looks for "maps/<name>.ubdmap" relative to the
-# executable, and each ubdmap already sits directly in the maps/ package (no
+# resolveRuntimePath looks for "maps/<name>.map.ubd" relative to the
+# executable, and each baked map already sits directly in the maps/ package (no
 # per-map subdirectory), so stripping to the file's own package does the
 # flattening for free.
 pkg_files(
@@ -171,7 +171,7 @@ pkg_files(
 #   unbound/README.txt (the bytes of dist/README-linux.txt),
 #   unbound/unbound.portable,
 #   and everything :data holds: unbound/maps/<file> for each file of :map_set's maps (by default
-#   //maps:default_ubdmaps) and //maps:internal_maps, unbound/sounds/<path> for each file of //sounds:voice_samples (path
+#   //maps:default) and //maps:internal_maps, unbound/sounds/<path> for each file of //sounds:voice_samples (path
 #   relative to sounds/), unbound/configs/<file> for each file of //configs:default_cfgs,
 #   unbound/tools/import_t2_voices.py.
 # No entry appears twice. Unpacked anywhere, `ldd unbound/unbound` (LD_LIBRARY_PATH unset)
@@ -197,7 +197,7 @@ pkg_zip(
     srcs = [":data"],
 )
 
-# Asserts :data_zip's entry list against the same //maps:default_ubdmaps, //maps:internal_maps,
+# Asserts :data_zip's entry list against the same //maps:default, //maps:internal_maps,
 # //sounds:voice_samples and //configs:default_cfgs labels the packaging rules above read, rather than a
 # hard-coded file list -- see the test's own docstring.
 py_test(
@@ -206,7 +206,7 @@ py_test(
     data = [
         ":data_zip",
         "//configs:default_cfgs",
-        "//maps:default_ubdmaps",
+        "//maps:default",
         "//maps:internal_maps",
         "//sounds:voice_samples",
     ],
@@ -227,7 +227,7 @@ py_test(
         "README-linux.txt",
         ":unbound_linux_tar",
         "//configs:default_cfgs",
-        "//maps:default_ubdmaps",
+        "//maps:default",
         "//maps:internal_maps",
         "//sounds:voice_samples",
     ],
@@ -288,7 +288,7 @@ pkg_files(
 #   unbound-server/unbound-server,
 #   unbound-server/README.txt (the bytes of dist/README-server.txt),
 #   unbound-server/maps/<file> for each file of :map_set's maps (by default
-#   //maps:default_ubdmaps) and //maps:internal_maps,
+#   //maps:default) and //maps:internal_maps,
 #   unbound-server/configs/<file> for each file of //configs:default_cfgs.
 # It also holds the directory entry unbound-server/replays/ with nothing under it. It holds no
 # sounds, no unbound.portable and no libSDL3. No entry appears twice. Unpacked anywhere,
@@ -320,7 +320,7 @@ py_test(
         "README-server.txt",
         ":unbound_server_linux_tar",
         "//configs:default_cfgs",
-        "//maps:default_ubdmaps",
+        "//maps:default",
         "//maps:internal_maps",
     ],
     legacy_create_init = False,
@@ -336,7 +336,7 @@ pkg_files(
 )
 
 # `bazel build //dist:classic_t1_zip` writes bazel-bin/dist/unbound-classic-t1.zip, the Tribes 1
-# classic map pack. Its file entries are exactly maps/<stem>.ubdmap for each file of
+# classic map pack. Its file entries are exactly maps/<stem>.map.ubd for each file of
 # //maps:classic_t1, nothing else, no entry twice. The root is maps/ so the zip unzips into
 # unbound/ or unbound-server/. OS-independent: it builds on every platform.
 pkg_zip(
@@ -353,7 +353,7 @@ pkg_files(
 )
 
 # `bazel build //dist:classic_t2_zip` writes bazel-bin/dist/unbound-classic-t2.zip, the Tribes 2
-# classic map pack. Its file entries are exactly maps/<stem>.ubdmap for each file of
+# classic map pack. Its file entries are exactly maps/<stem>.map.ubd for each file of
 # //maps:classic_t2, nothing else, no entry twice. The root is maps/ so the zip unzips into
 # unbound/ or unbound-server/. OS-independent: it builds on every platform.
 pkg_zip(
@@ -370,7 +370,7 @@ pkg_files(
 )
 
 # `bazel build //dist:classic_ta_zip` writes bazel-bin/dist/unbound-classic-ta.zip, the Ascend
-# classic map pack. Its file entries are exactly maps/<stem>.ubdmap for each file of
+# classic map pack. Its file entries are exactly maps/<stem>.map.ubd for each file of
 # //maps:classic_ta, nothing else, no entry twice. The root is maps/ so the zip unzips into
 # unbound/ or unbound-server/. OS-independent: it builds on every platform.
 pkg_zip(
@@ -381,7 +381,7 @@ pkg_zip(
 
 # Asserts the three classic zips against the contract in their comments: entry set per zip derived
 # from the pack labels, no duplicates, packs disjoint from each other and from
-# //maps:default_ubdmaps -- see the test's own docstring.
+# //maps:default -- see the test's own docstring.
 py_test(
     name = "classic_layout_test",
     srcs = ["classic_layout_test.py"],
@@ -392,13 +392,13 @@ py_test(
         "//maps:classic_t1",
         "//maps:classic_t2",
         "//maps:classic_ta",
-        "//maps:default_ubdmaps",
+        "//maps:default",
     ],
     args = [
         "t1=$(rootpaths //maps:classic_t1)",
         "t2=$(rootpaths //maps:classic_t2)",
         "ta=$(rootpaths //maps:classic_ta)",
-        "default=$(rootpaths //maps:default_ubdmaps)",
+        "default=$(rootpaths //maps:default)",
     ],
     legacy_create_init = False,
     main = "classic_layout_test.py",

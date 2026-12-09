@@ -35,7 +35,7 @@ namespace {
 class ArxNovenaTaTest : public ::testing::Test {
    protected:
     static void SetUpTestSuite() {
-        map = new GameMap(loadMap("maps/arx_novena_ta.ubdmap"));
+        map = new GameMap(loadMap("maps/arx_novena_ta.map.ubd"));
         buildRegionIndex(map);
     }
     static void TearDownTestSuite() {

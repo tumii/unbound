@@ -23,10 +23,10 @@
 #include "src/unbound/rules/spawn_state.hpp"
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/shell/spawn_hold.hpp"
-#include "src/unbound/world/map_catalog.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "tests/stress/stress_client.hpp"
 #include "tests/stress/traffic_tally.hpp"
+#include "unbound/common/file_kinds.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/state/agent.hpp"
 
@@ -41,7 +41,7 @@
 namespace {
 
 struct Args {
-    std::string map_path = "maps/ubdev_cave_stress" + std::string(unbound::k_map_file_extension);
+    std::string map_path = unbound::mapFilePath("ubdev_cave_stress");
     int num_clients = 64;
     int duration_s = 60;
     std::uint16_t port = 7777;

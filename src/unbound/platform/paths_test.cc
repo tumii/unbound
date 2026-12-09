@@ -40,21 +40,21 @@ class TempTree {
 TEST(PathsTest, EarlierRootWinsOverLaterOne) {
     TempTree const first("first");
     TempTree const second("second");
-    first.writeFile("maps/shared.ubdmap");
-    second.writeFile("maps/shared.ubdmap");
+    first.writeFile("maps/shared.map.ubd");
+    second.writeFile("maps/shared.map.ubd");
 
-    EXPECT_EQ(unbound::platform::resolveUnder({first.root(), second.root()}, "maps/shared.ubdmap"),
-              (std::filesystem::path(first.root()) / "maps/shared.ubdmap").string());
+    EXPECT_EQ(unbound::platform::resolveUnder({first.root(), second.root()}, "maps/shared.map.ubd"),
+              (std::filesystem::path(first.root()) / "maps/shared.map.ubd").string());
 }
 
 TEST(PathsTest, FallsThroughToALaterRootWhenTheFirstLacksIt) {
     TempTree const first("first");
     TempTree const second("second");
-    second.writeFile("maps/only_later.ubdmap");
+    second.writeFile("maps/only_later.map.ubd");
 
     EXPECT_EQ(
-        unbound::platform::resolveUnder({first.root(), second.root()}, "maps/only_later.ubdmap"),
-        (std::filesystem::path(second.root()) / "maps/only_later.ubdmap").string());
+        unbound::platform::resolveUnder({first.root(), second.root()}, "maps/only_later.map.ubd"),
+        (std::filesystem::path(second.root()) / "maps/only_later.map.ubd").string());
 }
 
 TEST(PathsTest, ResolvesDirectoriesTheSameWayAsFiles) {
@@ -74,15 +74,15 @@ TEST(PathsTest, UnmatchedPathIsReturnedUnchanged) {
 
 TEST(PathsTest, AbsolutePathIsNeverSearched) {
     TempTree const tree("absolute");
-    tree.writeFile("maps/decoy.ubdmap");
-    EXPECT_EQ(unbound::platform::resolveUnder({tree.root()}, "/opt/unbound/maps/decoy.ubdmap"),
-              "/opt/unbound/maps/decoy.ubdmap");
+    tree.writeFile("maps/decoy.map.ubd");
+    EXPECT_EQ(unbound::platform::resolveUnder({tree.root()}, "/opt/unbound/maps/decoy.map.ubd"),
+              "/opt/unbound/maps/decoy.map.ubd");
 }
 
 // The shipped order: beside the executable, then the bazel runfiles tree,
 // then the working directory (which is what keeps a repo-root `./play`
 // finding a checked-in maps/ when nothing was baked, without a stale
-// hand-copied maps/*.ubdmap ever shadowing a fresh runfiles bake).
+// hand-copied maps/*.map.ubd ever shadowing a fresh runfiles bake).
 TEST(PathsTest, SearchRootsPutTheExecutableDirAndRunfilesAheadOfTheWorkingDir) {
     std::vector<std::string> const roots = unbound::platform::runtimeSearchRoots();
     ASSERT_GE(roots.size(), 3u);

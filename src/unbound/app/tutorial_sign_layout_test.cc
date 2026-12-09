@@ -1,6 +1,6 @@
 /// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
-// The baked maps/ubd_tutorial.ubdmap's booth name tags laid out as the 3D view lays them out
+// The baked maps/ubd_tutorial.map.ubd's booth name tags laid out as the 3D view lays them out
 // (game/sign_text.hpp's signLines, render/sign_mesh.hpp's signStrokes): no two tags' drawn text
 // blocks come within 1.5 m of their row neighbours' seen from the south, the side they face.
 #include <gtest/gtest.h>
@@ -20,7 +20,7 @@ namespace unbound {
 namespace {
 
 GameMap const& tutorialMap() {
-    static GameMap const k_map = loadMap("maps/ubd_tutorial.ubdmap");
+    static GameMap const k_map = loadMap("maps/ubd_tutorial.map.ubd");
     return k_map;
 }
 

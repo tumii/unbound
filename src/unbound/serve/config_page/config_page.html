@@ -1504,7 +1504,7 @@ function makeSelectRow(parent, field, key, value) {
 // or when that fetch failed.
 let mapStems = [];
 
-// The map_path row: a dropdown of maps/<stem>.ubdmap per listed stem, plus a first entry for a
+// The map_path row: a dropdown of maps/<stem>.map.ubd per listed stem, plus a first entry for a
 // current value that is not listed. Without any listed stem it is the plain text row.
 function makeMapRow(parent, field, value) {
   if (mapStems.length === 0) {
@@ -1519,7 +1519,7 @@ function makeMapRow(parent, field, value) {
   row.append(label);
   const select = document.createElement('select');
   select.id = 'k_map_path';
-  const entries = mapStems.map(stem => ({ value: 'maps/' + stem + '.ubdmap', label: stem }));
+  const entries = mapStems.map(stem => ({ value: 'maps/' + stem + '.map.ubd', label: stem }));
   if (value && !entries.some(entry => entry.value === value)) {
     entries.unshift({ value: value, label: value });
   }

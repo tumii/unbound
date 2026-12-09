@@ -6,7 +6,7 @@
 #include <string>
 #include <string_view>
 
-#include "src/unbound/world/map_catalog.hpp"
+#include "unbound/common/file_kinds.hpp"
 
 namespace unbound::app {
 
@@ -21,20 +21,18 @@ namespace unbound::app {
 
 /// \brief The HUD stamp's second line, `<stem>_<mode>`: the map's full stem and the mode.
 /// \detail `stem` is `map_name` after its last '/' or '\\' (all of it without one), with a
-///   trailing ".ubdmap" removed, then a leading "ubdev_" removed, else a leading "ubd_" removed
+///   trailing ".map.ubd" removed, then a leading "ubdev_" removed, else a leading "ubd_" removed
 ///   (only one prefix, only at the start). The stem is never shortened, whatever its length. The
 ///   result is the non-empty ones of `stem` and `mode_name` joined by "_" ("" when both are
-///   empty); `mode_name` is copied unchanged. Examples: ("maps/raindance_t2.ubdmap", "ctf") ->
-///   "raindance_t2_ctf"; ("maps\\ubd_drop.ubdmap", "") -> "drop"; ("maps/ubdev_rock_garden.ubdmap",
-///   "roam") -> "rock_garden_roam"; ("maps/dangerous_crossing_t1.ubdmap", "duel") ->
-///   "dangerous_crossing_t1_duel"; ("maps/ubd_.ubdmap", "") -> ""; ("", "tdm") -> "tdm";
-///   ("a.ubdmapx", "") -> "a.ubdmapx". Pure.
+///   empty); `mode_name` is copied unchanged. Examples: ("maps/raindance_t2.map.ubd", "ctf") ->
+///   "raindance_t2_ctf"; ("maps\\ubd_drop.map.ubd", "") -> "drop";
+///   ("maps/ubdev_rock_garden.map.ubd", "roam") -> "rock_garden_roam";
+///   ("maps/dangerous_crossing_t1.map.ubd", "duel") -> "dangerous_crossing_t1_duel";
+///   ("maps/ubd_.map.ubd", "") -> ""; ("", "tdm") -> "tdm";
+///   ("a.map.ubdx", "") -> "a.map.ubdx". Pure.
 [[nodiscard]] inline std::string buildStampMapLine(std::string_view map_name,
                                                    std::string_view mode_name) {
-    std::string_view stem = map_name;
-    std::size_t const slash = stem.find_last_of("/\\");
-    if (slash != std::string_view::npos) stem.remove_prefix(slash + 1);
-    if (stem.ends_with(k_map_file_extension)) stem.remove_suffix(k_map_file_extension.size());
+    std::string_view stem = mapStemOfPath(map_name);
     constexpr std::string_view k_dev_prefix = "ubdev_";
     constexpr std::string_view k_original_prefix = "ubd_";
     if (stem.starts_with(k_dev_prefix)) {

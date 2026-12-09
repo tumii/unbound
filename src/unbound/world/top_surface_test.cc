@@ -218,7 +218,7 @@ TEST(TopSurfaceHeight, IsTheHighestBoundedIntervalTopOnEveryShippedMap) {
         "ta_drydock",     "ubd_rabbit_hole",   "ubd_stalactite_s"};
     constexpr int k_steps = 24;
     for (std::string const& name : names) {
-        GameMap const map = loadMap("maps/" + name + ".ubdmap");
+        GameMap const map = loadMap("maps/" + name + ".map.ubd");
         double const w_mm = map.width_m * 1000.0;
         double const d_mm = map.depth_m * 1000.0;
         for (int iy = 0; iy < k_steps; ++iy) {

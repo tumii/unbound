@@ -1,6 +1,6 @@
 /// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
-// Smoke on the baked maps/ubd_stalactite.ubdmap, through the entry points the renderers build
+// Smoke on the baked maps/ubd_stalactite.map.ubd, through the entry points the renderers build
 // their cutaway from: the map cuts to its ground, the cut floor closes at least what the full
 // terrain draws of that layer, hanging structures and features vanish, and no flag stand loses the
 // structure it stands on. Counts are never pinned.
@@ -36,7 +36,7 @@ double planArea(std::vector<TerrainChunk> const& chunks, std::size_t layer) {
 }
 
 TEST(CutawayStalactiteSmoke, CutsToTheFloorAndKeepsEveryFlagStandSupport) {
-    GameMap map = loadMap("maps/ubd_stalactite.ubdmap");
+    GameMap map = loadMap("maps/ubd_stalactite.map.ubd");
     buildRegionIndex(&map);
 
     std::optional<std::size_t> const g = cutawayLayer(map);

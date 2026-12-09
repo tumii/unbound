@@ -112,6 +112,7 @@ cc_binary(
     # a process API that exists there.
     target_compatible_with = ["@platforms//os:linux"],
     deps = [
+        "//unbound/common:file_kinds",
         ":stress_client",
         ":traffic_tally",
         "//src/unbound/shell:spawn_hold",

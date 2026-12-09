@@ -1,6 +1,6 @@
 /// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
-// The baked maps/ubd_stalactite.ubdmap and maps/ubd_stalactite_s.ubdmap, checked against the
+// The baked maps/ubd_stalactite.map.ubd and maps/ubd_stalactite_s.map.ubd, checked against the
 // Contract block of their generator (maps/ubd_stalactite_source/gen_stalactite.py) as one suite
 // parametrised over a StalactiteSpec per map, which holds the values of the Contract table: one
 // test per Contract line, then the rock, the point symmetry, the cave closure, the three ways, the
@@ -156,7 +156,7 @@ struct StalactiteSpec {
 
 constexpr StalactiteSpec k_stalactite{
     .name = "Stalactite",
-    .path = "maps/ubd_stalactite.ubdmap",
+    .path = "maps/ubd_stalactite.map.ubd",
     .half_extent = 450.0,
     .roof = 400.0,
     .outline_half = 430.0,
@@ -234,7 +234,7 @@ constexpr StalactiteSpec k_stalactite{
 
 constexpr StalactiteSpec k_stalactite_s{
     .name = "StalactiteS",
-    .path = "maps/ubd_stalactite_s.ubdmap",
+    .path = "maps/ubd_stalactite_s.map.ubd",
     .half_extent = 300.0,
     .roof = 300.0,
     .outline_half = 290.0,

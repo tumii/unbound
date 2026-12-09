@@ -553,7 +553,7 @@ TEST(CutawayChunks, EveryChunkIsOfTheRequestedLayer) {
 // --- the baked maps ------------------------------------------------------------------------------
 
 GameMap loadIndexed(std::string const& name) {
-    GameMap map = loadMap("maps/" + name + ".ubdmap");
+    GameMap map = loadMap("maps/" + name + ".map.ubd");
     buildRegionIndex(&map);
     return map;
 }

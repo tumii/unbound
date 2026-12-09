@@ -241,15 +241,15 @@ TEST(ResolveBotTeamTest, OutOfRangeTeamResolvesToTeamless) {
 // -- stemOfMapPath -------------------------------------------------------------
 
 TEST(StemOfMapPathTest, DirectoriesAndExtensionAreStripped) {
-    EXPECT_EQ(stemOfMapPath("maps/ubd_cave.ubdmap"), "ubd_cave");
+    EXPECT_EQ(stemOfMapPath("maps/ubd_cave.map.ubd"), "ubd_cave");
 }
 
 TEST(StemOfMapPathTest, ABareNameWithoutExtensionIsUnchanged) {
     EXPECT_EQ(stemOfMapPath("ubd_cave"), "ubd_cave");
 }
 
-TEST(StemOfMapPathTest, OnlyTheLastExtensionIsRemoved) {
-    EXPECT_EQ(stemOfMapPath("a.b.ubdmap"), "a.b");
+TEST(StemOfMapPathTest, OnlyTheTrailingMapSuffixIsRemoved) {
+    EXPECT_EQ(stemOfMapPath("a.b.map.ubd"), "a.b");
 }
 
 TEST(StemOfMapPathTest, AnEmptyPathGivesAnEmptyStem) { EXPECT_EQ(stemOfMapPath(""), ""); }

@@ -1,6 +1,6 @@
 /// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
-// Smoke on the baked maps/ubd_rabbit_hole.ubdmap: at poses where a body standing at rest has its
+// Smoke on the baked maps/ubd_rabbit_hole.map.ubd: at poses where a body standing at rest has its
 // first-person eye inside the map volume, the first-person camera stands outside it.
 #include <gtest/gtest.h>
 
@@ -39,7 +39,7 @@ std::optional<double> floorAt(GameMap const& map, double x_mm, double y_mm) {
 // the promise), the first-person camera lies outside the volume. The poses are found by the
 // sweep, so a retuned cavern does not invalidate them; each suit has at least one.
 TEST(FirstPersonEyeRabbitHoleTest, TheCameraLeavesTheVolumeWhereTheEyeIsInIt) {
-    GameMap const map = loadMap("maps/ubd_rabbit_hole.ubdmap");
+    GameMap const map = loadMap("maps/ubd_rabbit_hole.map.ubd");
     double const deg = std::numbers::pi / 180.0;
     for (suit::SuitType const s :
          {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {

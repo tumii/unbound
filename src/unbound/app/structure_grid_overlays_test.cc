@@ -114,7 +114,7 @@ struct Scene {
     WorldState world;
     TeamKnowledge knowledge;
     Scene() {
-        map = loadMap("maps/katabatic_t2.ubdmap");
+        map = loadMap("maps/katabatic_t2.map.ubd");
         cleared = map;
         cleared.structure_grid = StructureGrid{};
         std::optional<std::size_t> const roof = testing::highestPlainBox(map);

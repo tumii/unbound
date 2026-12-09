@@ -51,7 +51,7 @@ namespace unbound {
 ///   `SessionView::tutorial` is how the render thread learns the director's view; there is no
 ///   separate buffer for it. `RespawnRequest` is otherwise unchanged (main.cpp never
 ///   publishes one while a tutorial runs). `map_name` (the catalogue-relative path, e.g.
-///   "maps/ubd_cave.ubdmap") is published via `SessionViewBuilder::setSession` at start and again
+///   "maps/ubd_cave.map.ubd") is published via `SessionViewBuilder::setSession` at start and again
 ///   on every
 ///   `/map` command this session's chat accepts: the map/world are
 ///   reloaded/rebuilt in place (GameServer::resetWorld) and every OTHER `map` argument above is

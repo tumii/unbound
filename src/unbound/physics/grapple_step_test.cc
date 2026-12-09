@@ -1995,7 +1995,7 @@ TEST(ApplyGrappleTethersTest, AHalfTurnOfTheViewAtFullStretchChangesVelocityByAt
 // --- updateRopePivots on a loaded map: equal with and without the structure grid ---
 
 TEST(UpdateRopePivotsGridTest, LegsThroughAndBesideABaseMatchTheGridlessSolids) {
-    GameMap const map = loadMap("maps/katabatic_t2.ubdmap");
+    GameMap const map = loadMap("maps/katabatic_t2.map.ubd");
     ASSERT_FALSE(map.structures.empty());
     std::optional<std::size_t> const found = testing::highestPlainBox(map);
     ASSERT_TRUE(found.has_value());

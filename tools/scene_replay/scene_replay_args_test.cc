@@ -81,7 +81,7 @@ TEST(ParseSceneReplayArgs, MapMustBeACatalogueStem) {
     std::string const want = "--map must be a catalogue map stem";
     EXPECT_EQ(errorOf({"--out", "a.ubreplay"}), want);
     EXPECT_EQ(errorOf({"--out", "a.ubreplay", "--map", "flat"}), want);
-    EXPECT_EQ(errorOf({"--out", "a.ubreplay", "--map", "maps/t2_katabatic.ubdmap"}), want);
+    EXPECT_EQ(errorOf({"--out", "a.ubreplay", "--map", "maps/t2_katabatic.map.ubd"}), want);
 }
 
 // Error 5, one case per staged thing, in the documented order of names.

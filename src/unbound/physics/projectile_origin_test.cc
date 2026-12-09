@@ -403,7 +403,7 @@ TEST(ProjectileOriginTest, AThrownFlagsOriginIsItsFirstPosition) {
 // A disc fired level into the skatepark entrance wall from a light capsule touching it: launch
 // clearance moves the round onto the capsule axis, and its origin is that moved point.
 TEST(ProjectileOriginTest, ALaunchClearedRoundsOriginIsTheSafePointItsFireEventReports) {
-    static GameMap const k_map = loadMap("maps/ubd_skatepark.ubdmap");
+    static GameMap const k_map = loadMap("maps/ubd_skatepark.map.ubd");
     constexpr suit::SuitType k_suit = suit::SuitType::k_light;
     std::int64_t const face_x = 137'000;
     std::int64_t const muzzle_z = 63'800;

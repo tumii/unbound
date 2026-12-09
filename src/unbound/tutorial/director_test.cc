@@ -43,7 +43,7 @@
 #include "unbound/state/world.hpp"
 #include "unbound/structure/structure_primitive.hpp"
 
-// TutorialDirector driven against the real baked maps/ubd_tutorial.ubdmap and its course zones
+// TutorialDirector driven against the real baked maps/ubd_tutorial.map.ubd and its course zones
 // through the same beforeTick/server.tick()/afterTick sequence session/local_session.hpp's
 // runPhysicsThread uses. The ego is teleported (GameServer::resetAgent) into target zones, the jump
 // and ski rules use real input, and event-gated phases are driven by synthetic WorldStepEvents fed
@@ -53,7 +53,7 @@ namespace unbound::tutorial {
 namespace {
 
 GameMap const& tutorialMap() {
-    static GameMap const k_map = loadMap("maps/ubd_tutorial.ubdmap");
+    static GameMap const k_map = loadMap("maps/ubd_tutorial.map.ubd");
     return k_map;
 }
 

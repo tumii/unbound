@@ -16,10 +16,10 @@ constexpr std::int64_t k_t0 = 7'000'000'000;
 std::vector<std::string> threeNames() { return {"alpha", "bravo", "charlie"}; }
 
 TEST(StartLoadProgress, EmptyStepListIsFinished) {
-    LoadProgress const progress = startLoadProgress("maps/x.ubdmap", {}, k_t0);
+    LoadProgress const progress = startLoadProgress("maps/x.map.ubd", {}, k_t0);
     EXPECT_TRUE(progress.durations_ns.empty());
     EXPECT_EQ(progress.step_started_ns, k_t0);
-    EXPECT_EQ(progress.map_name, "maps/x.ubdmap");
+    EXPECT_EQ(progress.map_name, "maps/x.map.ubd");
     EXPECT_TRUE(loadFinished(progress));
 }
 
@@ -32,8 +32,8 @@ TEST(StartLoadProgress, OneStepNothingFinished) {
 }
 
 TEST(StartLoadProgress, SeveralStepsKeptInOrder) {
-    LoadProgress const progress = startLoadProgress("maps/y.ubdmap", threeNames(), k_t0);
-    EXPECT_EQ(progress.map_name, "maps/y.ubdmap");
+    LoadProgress const progress = startLoadProgress("maps/y.map.ubd", threeNames(), k_t0);
+    EXPECT_EQ(progress.map_name, "maps/y.map.ubd");
     EXPECT_EQ(progress.step_names, threeNames());
     EXPECT_TRUE(progress.durations_ns.empty());
     EXPECT_EQ(progress.step_started_ns, k_t0);
@@ -180,13 +180,13 @@ TEST(LoadProgressLines, CountIsStepsWhileRunningPlusOneWhenFinished) {
 }
 
 TEST(LoadLogLine, StemNameAndMilliseconds) {
-    LoadProgress progress = startLoadProgress("maps/ubd_drop.ubdmap", {"fetch", "bake"}, 0);
+    LoadProgress progress = startLoadProgress("maps/ubd_drop.map.ubd", {"fetch", "bake"}, 0);
     finishLoadStep(progress, 42'000'000);
     EXPECT_EQ(loadLogLine(progress, 0), "[load] ubd_drop: fetch 42 ms");
 }
 
 TEST(LoadLogLine, MillisecondsRoundToNearest) {
-    LoadProgress progress = startLoadProgress("maps/ubd_drop.ubdmap", {"a", "b", "c"}, 0);
+    LoadProgress progress = startLoadProgress("maps/ubd_drop.map.ubd", {"a", "b", "c"}, 0);
     finishLoadStep(progress, 499'999);
     finishLoadStep(progress, 499'999 + 500'000);
     finishLoadStep(progress, 499'999 + 500'000 + 1'499'999);
@@ -196,7 +196,7 @@ TEST(LoadLogLine, MillisecondsRoundToNearest) {
 }
 
 TEST(LoadTotalLogLine, SumsEveryFinishedDuration) {
-    LoadProgress progress = startLoadProgress("maps/ubd_drop.ubdmap", {"a", "b", "c"}, 0);
+    LoadProgress progress = startLoadProgress("maps/ubd_drop.map.ubd", {"a", "b", "c"}, 0);
     finishLoadStep(progress, 300'000);    // 0 ms alone
     finishLoadStep(progress, 600'000);    // 0 ms alone
     finishLoadStep(progress, 2'000'000);  // 1.4 ms
@@ -204,7 +204,7 @@ TEST(LoadTotalLogLine, SumsEveryFinishedDuration) {
 }
 
 TEST(LoadTotalLogLine, CountsOnlyFinishedStepsWhileRunning) {
-    LoadProgress progress = startLoadProgress("maps/ubd_drop.ubdmap", {"a", "b"}, 0);
+    LoadProgress progress = startLoadProgress("maps/ubd_drop.map.ubd", {"a", "b"}, 0);
     finishLoadStep(progress, 7'000'000);
     EXPECT_EQ(loadTotalLogLine(progress), "[load] ubd_drop: total 7 ms");
 }

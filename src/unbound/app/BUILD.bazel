@@ -85,7 +85,9 @@ cc_library(
     name = "build_stamp_text",
     hdrs = ["build_stamp_text.hpp"],
     visibility = ["//visibility:public"],
-    deps = ["//src/unbound/world:map_catalog"],
+    deps = [
+        "//unbound/common:file_kinds",
+    ],
 )
 
 cc_test(
@@ -1157,7 +1159,7 @@ cc_binary(
         "//conditions:default": [],
     }),
     data = [
-        "//maps:all_ubdmaps",
+        "//maps:all",
         "//maps:internal_maps",
         "//sounds:voice_samples",
     ],
@@ -1318,7 +1320,7 @@ cc_binary(
     name = "server_main",
     srcs = ["server_main.cpp"],
     data = [
-        "//maps:all_ubdmaps",
+        "//maps:all",
         "//maps:internal_maps",
     ],
     visibility = ["//visibility:public"],
@@ -2438,11 +2440,11 @@ cc_library(
 )
 
 # TutorialFrontEnd::begin course check and player adoption and update name-dialog opening on
-# the real baked maps/ubd_tutorial.ubdmap.
+# the real baked maps/ubd_tutorial.map.ubd.
 cc_test(
     name = "tutorial_front_test",
     srcs = ["tutorial_front_test.cc"],
-    data = ["//maps:ubd_tutorial_ubdmap"],
+    data = ["//maps:ubd_tutorial"],
     deps = [
         ":tutorial_front",
         "//src/unbound/config",
@@ -2462,7 +2464,7 @@ cc_test(
 cc_test(
     name = "tutorial_sign_layout_test",
     srcs = ["tutorial_sign_layout_test.cc"],
-    data = ["//maps:ubd_tutorial_ubdmap"],
+    data = ["//maps:ubd_tutorial"],
     deps = [
         "//src/unbound/render:sign_mesh",
         "//src/unbound/world:map_data",
@@ -2479,7 +2481,7 @@ cc_test(
     name = "attach_flow_test",
     size = "medium",
     srcs = ["attach_flow_test.cc"],
-    data = ["//maps:ubd_tutorial_ubdmap"],
+    data = ["//maps:ubd_tutorial"],
     deps = [
         "//src/unbound/input:keymap",
         "//src/unbound/physics:sim",
@@ -2560,7 +2562,7 @@ cc_test(
     srcs = ["rabbit_preset_smoke_test.cc"],
     data = [
         "//configs:default_cfgs",
-        "//maps:ubd_rabbit_hole_ubdmap",
+        "//maps:ubd_rabbit_hole",
     ],
     deps = [
         "//src/unbound/config",
@@ -2722,7 +2724,7 @@ cc_test(
 cc_test(
     name = "structure_grid_overlays_test",
     srcs = ["structure_grid_overlays_test.cc"],
-    data = ["//maps:katabatic_t2_ubdmap"],
+    data = ["//maps:katabatic_t2"],
     deps = [
         ":preview_overlays",
         ":world_overlays",
@@ -2756,8 +2758,8 @@ cc_test(
     name = "renderer_map_swap_test",
     srcs = ["renderer_map_swap_test.cc"],
     data = [
-        "//maps:dangerous_crossing_t2_ubdmap",
-        "//maps:ubdev_rolling_hills_ubdmap",
+        "//maps:dangerous_crossing_t2",
+        "//maps:ubdev_rolling_hills",
     ],
     deps = [
         ":offscreen_renderer",
@@ -2774,7 +2776,7 @@ cc_test(
 cc_test(
     name = "staged_load_test",
     srcs = ["staged_load_test.cc"],
-    data = ["//maps:ubdev_rolling_hills_ubdmap"],
+    data = ["//maps:ubdev_rolling_hills"],
     deps = [
         ":offscreen_renderer",
         ":staged_load",

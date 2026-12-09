@@ -2,7 +2,7 @@
 
 // Smoke test, through the entry points a server start uses: the shipped `rabbit` server preset is
 // loaded as a named set, turned into match rules, handed to a GameServer on the real
-// maps/ubd_rabbit_hole.ubdmap and ticked into the live phase. The running match must be the
+// maps/ubd_rabbit_hole.map.ubd and ticked into the live phase. The running match must be the
 // teamless kill-scoring mode the preset documents, with its score limit and flag score values.
 #include <gtest/gtest.h>
 
@@ -42,7 +42,7 @@ constexpr int k_score_limit_tick_budget = 200'000;
 TEST(RabbitPresetSmokeTest, TheRabbitPresetRunsAsTeamlessKillScoringOnRabbitHole) {
     std::vector<std::string> warnings;
     GameConfig const config = loadGameConfigNamedSet("configs", "rabbit", &warnings);
-    ASSERT_EQ(config.map_path, "maps/ubd_rabbit_hole.ubdmap");
+    ASSERT_EQ(config.map_path, "maps/ubd_rabbit_hole.map.ubd");
     ModeRules const rules = modeRulesFromConfig(config);
 
     GameServer server{loadMap(config.map_path), Slice{}, 1024};

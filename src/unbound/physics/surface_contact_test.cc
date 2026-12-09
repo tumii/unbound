@@ -581,7 +581,7 @@ struct GriddedMap {
 GriddedMap const& griddedMap() {
     static GriddedMap const k_loaded = [] {
         GriddedMap g;
-        g.map = loadMap("maps/katabatic_t2.ubdmap");
+        g.map = loadMap("maps/katabatic_t2.map.ubd");
         std::optional<std::size_t> const roof = testing::highestPlainBox(g.map);
         EXPECT_TRUE(roof.has_value());
         g.roof = roof.value_or(0);

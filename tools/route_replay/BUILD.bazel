@@ -30,14 +30,14 @@ cc_binary(
     name = "route_replay",
     testonly = True,
     srcs = ["route_replay_main.cpp"],
-    data = ["//maps:all_ubdmaps"],
+    data = ["//maps:all"],
     deps = [
+        "//unbound/common:file_kinds",
         ":route_replay_lib",
         "//src/unbound/route",
         "//src/unbound/route:file",
         "//src/unbound/route:follow",
         "//src/unbound/rules:spawn_select",
-        "//src/unbound/world:map_catalog",
         "//src/unbound/world:map_data",
     ],
 )
