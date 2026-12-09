@@ -343,6 +343,7 @@ class MapSourceRoundTripTest(unittest.TestCase):
                     files[rel] = f.read()
         return files
 
+    # ISSUE 26-12-09-03 map_pack_test round-trips whatever *_source folders sit in the checkout
     def test_every_map_source_round_trips_byte_exact(self):
         sources = sorted(p for p in Path("maps").glob("*_source") if p.is_dir())
         self.assertGreater(len(sources), 0)
