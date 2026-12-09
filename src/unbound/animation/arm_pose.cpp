@@ -13,6 +13,10 @@
 namespace unbound {
 
 ArmMotion armMotion(PlayerState const& state) {
+    ArmItem const item = state.live.arm.item;
+    if (isOvercharged(state) && item != ArmItem::k_grapple && item != ArmItem::k_weapon) {
+        return {ArmPhase::k_idle, 0.0};
+    }
     if (state.live.arm.charge_ns > 0 * ns) {
         double const progress = std::clamp(static_cast<double>(toNanos(state.live.arm.charge_ns)) /
                                                static_cast<double>(toNanos(k_arm_spinup_ns)),

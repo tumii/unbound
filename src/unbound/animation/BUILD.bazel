@@ -24,7 +24,7 @@ cc_library(
     ],
 )
 
-# The chain kernels (slerpUnit, solveChain FABRIK, solveTwoBone) -- //unbound/common only.
+# The chain kernels (slerpUnit, ChainPosture, solveTwoBone) -- //unbound/common only.
 cc_library(
     name = "arm_chain",
     srcs = ["arm_chain.cpp"],
@@ -943,6 +943,7 @@ cc_library(
         "//unbound/game:arm_item",
         "//unbound/game:deployable",
         "//unbound/game:flag",
+        "//unbound/kinematics:agent_queries",
         "//unbound/kinematics:deployable",
         "//unbound/kinematics:flag",
         "//unbound/kinematics:flag_standing_pose",
@@ -1325,7 +1326,7 @@ cc_library(
     ],
 )
 
-# The chain kernel (slerpUnit, solveChain, solveTwoBone) -- :arm_chain + //unbound/common only, no
+# The chain kernel (slerpUnit, solveTwoBone) -- :arm_chain + //unbound/common only, no
 # state/map/render types, matching the library's own dependency direction.
 cc_test(
     name = "arm_chain_test",
@@ -1432,6 +1433,7 @@ cc_test(
         "//unbound/common:suit",
         "//unbound/common:weapon",
         "//unbound/game:arm",
+        "//unbound/game:arm_item",
         "//unbound/game:deployable",
         "//unbound/game:loadout",
         "//unbound/kinematics:deployable",

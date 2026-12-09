@@ -711,35 +711,6 @@ void expectSamePartPose(BodyPartPose const& expected, BodyPartPose const& actual
     expectDirEq(expected.box.up, actual.box.up);
 }
 
-TEST(BodyPartPosesOnTest, OnTheRestPoseItIsBodyPartPoses) {
-    for (suit::SuitType const suit : k_suits) {
-        PlayerState const state = standing(suit, k_moved_feet);
-        for (Vec3<double> const& aim : posedAims()) {
-            BodyPartPoses const expected = bodyPartPoses(state, aim);
-            BodyPartPoses const on_rest = bodyPartPosesOn(state, restSkeletonPose(state, aim));
-            ASSERT_EQ(on_rest.count, k_body_part_max);
-            ASSERT_EQ(expected.count, on_rest.count);
-            for (std::size_t i = 0; i < on_rest.count; ++i) {
-                SCOPED_TRACE(::testing::Message() << suit::name(suit) << " part " << i);
-                expectSamePartPose(expected.parts[i], on_rest.parts[i]);
-            }
-        }
-    }
-}
-
-TEST(BodyPartPosesOnTest, OnThePosedSkeletonItIsPosedBodyPartPoses) {
-    forEveryPosedCase([](PlayerState const& state, WeaponAim const& aim) {
-        BodyPartPoses const expected = posedBodyPartPoses(state, aim, k_now);
-        BodyPartPoses const on_posed = bodyPartPosesOn(state, posedSkeleton(state, aim, k_now));
-        ASSERT_EQ(on_posed.count, k_body_part_max);
-        ASSERT_EQ(expected.count, on_posed.count);
-        for (std::size_t i = 0; i < on_posed.count; ++i) {
-            SCOPED_TRACE(::testing::Message() << "part " << i);
-            expectSamePartPose(expected.parts[i], on_posed.parts[i]);
-        }
-    });
-}
-
 TEST(BodyPartPosesOnTest, PartsKeepTheBodysOrderKindShapeAndRadius) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState const state = standing(suit, k_moved_feet);

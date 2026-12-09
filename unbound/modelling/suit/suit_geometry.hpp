@@ -1081,10 +1081,10 @@ namespace detail {
           up_of(Bone::k_neck) < up_of(Bone::k_head))) {
         return false;
     }
-    for (Bone const thigh : {Bone::k_left_thigh, Bone::k_right_thigh}) {
-        Bone const shin = static_cast<Bone>(toUnderlying(thigh) + 1);
-        Bone const foot = static_cast<Bone>(toUnderlying(thigh) + 2);
-        if (!(up_of(thigh) > up_of(shin) && up_of(shin) > up_of(foot))) return false;
+    for (std::array<Bone, 3> const& leg :
+         {std::array{Bone::k_left_thigh, Bone::k_left_shin, Bone::k_left_foot},
+          std::array{Bone::k_right_thigh, Bone::k_right_shin, Bone::k_right_foot}}) {
+        if (!(up_of(leg[0]) > up_of(leg[1]) && up_of(leg[1]) > up_of(leg[2]))) return false;
     }
     return true;
 }
