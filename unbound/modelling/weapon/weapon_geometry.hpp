@@ -742,7 +742,6 @@ namespace detail {
 /// \detail Per weapon: chaingun s 60, m 180; disc launcher s 80, m 180; shuriken
 ///   launcher s 80, m 180; impaler and imploder s 40, m 110; grenade launcher s 90, m 170 mm;
 ///   every other weapon 0 (the large weapons, the side arms, the railgun).
-/// \todo ISSUE 26-09-28-17 Muzzle, pellet and folding-weapon test gaps
 [[nodiscard]] constexpr MilliMeterI32 weaponMuzzleInset(weapon::WeaponType type) {
     switch (type) {
         case weapon::WeaponType::k_chaingun_s:
