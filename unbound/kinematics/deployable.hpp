@@ -100,7 +100,6 @@ namespace unbound {
 ///   `live_owned_placed_count`) and the HUD arm row's crossed-out pips
 ///   (`app::HudStateInput::live_owned_placed`) read. The protector is not tied: a new protector
 ///   destroys the owner's old one instead. Pure.
-/// \todo ISSUE 26-09-26-06 Protector mine predicates and arm pouch extension
 /// \todo ISSUE 26-09-20-13 Deployable/mine physics doc, include and test nits
 [[nodiscard]] inline std::uint8_t livePlacedCountForArm(
     std::span<DeployableState const> deployables, std::uint64_t owner, ArmItem item,

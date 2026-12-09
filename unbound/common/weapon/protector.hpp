@@ -97,6 +97,7 @@ consteval bool exactlyTheProtectorHasProtector() {
 static_assert(detail::exactlyTheProtectorHasProtector(), "exactly k_protector has Protector");
 
 /// @brief The protector's one \ref Protector row (\ref WeaponType::k_protector's extension).
+/// \todo ISSUE 26-09-16-10 Protector turret chaingun damage and arm_only small-category check
 inline constexpr Protector const& k_protector_spec = *extension<Protector>(WeaponType::k_protector);
 static_assert(k_protector_spec.gun != WeaponType::k_none &&
                   projectile(k_protector_spec.gun) != ProjectileType::k_none,

@@ -105,6 +105,7 @@ static_assert(extension<weapon::Marker>(weapon::WeaponType::k_marker)->pouch_rel
 ///   `k_grenade_reload_ns` for `k_flag` (unread: `armCapacity`/`arm.items_ready` are both 1 for the
 ///   whole time the arm holds the flag, so the refill rule never fires -- documented rather than
 ///   left undefined).
+/// \todo ISSUE 26-09-26-06 Arm pouch extension for grenade, railgun, grapple, protector reloads
 [[nodiscard]] constexpr NanosecondI64 armReloadNs(ArmItem item) {
     switch (item) {
         case ArmItem::k_grenade:
