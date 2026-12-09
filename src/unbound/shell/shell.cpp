@@ -779,11 +779,10 @@ class Frame {
             render::speedUnitFromToken(m_config.speed_unit).value_or(render::SpeedUnit::k_kmh);
         ui::TutorialView const tutorial_view = m_view.tutorial.value_or(ui::TutorialView{});
 
-        AssemblyContext context;
-        context.map = m_in.map.map;
-        context.overview_terrain = m_in.map.overview_terrain;
-        context.overview_structures = m_in.map.overview_structures;
-        context.flag_stands = m_in.map.flag_stands;
+        AssemblyContext context{.map = *m_in.map.map,
+                                .overview_terrain = *m_in.map.overview_terrain,
+                                .overview_structures = *m_in.map.overview_structures,
+                                .flag_stands = *m_in.map.flag_stands};
         context.announcements =
             ui::announcementsFrom(match.events, roster, bots, m_s.assembly.bot_suit_memory,
                                   match.local_team, m_in.epoch_now_ns, m_s.palette);

@@ -517,6 +517,24 @@ TEST_F(DeathTest, KillCamMapKeyDismissesAndOpensTheSpawnScreenByMap) {
     EXPECT_TRUE(m_funnel.map_view_reset_pending);
 }
 
+TEST_F(DeathTest, KillCamMapKeyIsAReopenWithSpotLikeTheMapKey) {
+    setNoBody();
+    killcamOn(7, 123);
+    m_state.killcam_on = true;
+    command(KillCamMapKey{});
+    EXPECT_TRUE(m_funnel.reopen_with_spot);
+}
+
+TEST_F(DeathTest, KillCamMapKeyWithoutASpotIsNoReopenWithSpot) {
+    setNoBody();
+    killcamOn(7, 123);
+    m_state.killcam_on = true;
+    m_funnel.remembered_spawn.reset();
+    m_funnel.reopen_with_spot = true;
+    command(KillCamMapKey{});
+    EXPECT_FALSE(m_funnel.reopen_with_spot);
+}
+
 TEST_F(DeathTest, SpawnNowIssuesAReleaseAndGoesToPlay) {
     m_screen.app_mode = AppMode::k_birds_eye_select_spawn;
     m_state.killcam_grace_until_ns = m_in.now_ns + k_second_ns;

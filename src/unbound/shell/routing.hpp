@@ -551,7 +551,7 @@ void beginRouteFrame(RoutingState& state);
 ///   ToggleLoadoutScreen flips and CloseLoadoutScreen clears loadout_screen_open,
 ///   ToggleMatchSummary flips and CloseMatchSummary clears match_summary_focused); every other
 ///   context field stays as given. One route per event, same index.
-///   Unlike the app, which rebuilds the whole context before every step, this form freezes every
+///   Unlike stepShell, which rebuilds the whole context before every step, this form freezes every
 ///   RouteContext field except panels.settings_open, panels.loadout_screen_open and
 ///   panels.match_summary_focused for the whole frame: app_mode, killcam_on, death_zoom_active,
 ///   spawn_button_shown, body_waiting, killcam_skip_allowed, spawn_release_ready, over_hud_action,

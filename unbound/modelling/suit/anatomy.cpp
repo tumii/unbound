@@ -17,11 +17,6 @@ inline namespace modelling {
 
 namespace {
 
-/// \brief The neck end radius share of the helmet's half width:
-///   the heavy's neck narrows visibly under its helmet.
-constexpr I32 k_neck_end_numerator = 7;
-constexpr I32 k_neck_end_denominator = 10;
-
 /// \brief `v` in millimetres as a double.
 double mmOf(MilliMeterI32 v) { return static_cast<double>(v.numerical_value_in(mm)); }
 

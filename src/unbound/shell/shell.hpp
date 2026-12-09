@@ -110,7 +110,7 @@ using PanelCommand = std::variant<OpenSettingsPanel, CloseSettingsPanel, OpenLoa
 
 /// \brief What the window and its loop must do.
 struct WindowCommands {
-    bool quit = false;           ///< leave the frame loop
+    bool quit = false;           ///< leave the frame loop (a QuitEvent was routed to k_quit)
     int window_mode_cycles = 0;  ///< advance config.window_mode this many times (F11, Alt+Enter)
     bool reapply_window_mode = false;  ///< the drawable size differs: re-apply the window mode
     bool relative_mouse = false;       ///< the relative mouse mode this frame wants
@@ -239,6 +239,7 @@ struct ShellOutputs {
 ///      feeds them the routed events). The kill-cam's camera keys include the free-fly keys
 ///      (flyKeyCodes of `*in.input_bindings` and `bindings.spec_fly_boost`) only while the
 ///      spectator camera is in SpectatorMode::k_free_fly; no key counts as a fly key unless bound.
+///      An event routed to RouteConsumer::k_quit (a QuitEvent) sets window.quit.
 ///   3. After the events: an open voice menu closes when voiceMenuAllowed fails on the live
 ///      state or its page is no longer ui::voiceMenuOpen under the live availability (a role or
 ///      poll change; RoutingState::voice_menu_keys kept), judged after the join funnel's view sync
@@ -250,7 +251,8 @@ struct ShellOutputs {
 ///      a row's follow goes to followFromHud and drops the spectator click), syncFunnelFromView,
 ///      updateWatching (the last spectator click's cursor ray; the kill-cam request
 ///      killcamCameraRequest), startWatching; then the look (updateCameraLook, the motion zeroed
-///      on a frame that switches the mode), the levels with the wheel notches the cameras left
+///      on a frame that switches the mode: in.applied_relative_mouse differs from the mode step 3
+///      wants, which a nullopt always does), the levels with the wheel notches the cameras left
 ///      and updateControls (the cameras' state; ControlsContext from the cameras' wheel steps, the
 ///      active slice and debugSpectateRoute, masked_keys = every key RoutingState::voice_menu_keys
 ///      held at any point of the frame's routing, so a key the menu took and released within one
