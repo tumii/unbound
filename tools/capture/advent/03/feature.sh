@@ -8,7 +8,7 @@
 # Per scene: scene_replay records the route bot and its defenders as a server replay and writes a
 # digest; the run stops before the capture if a kill or grab line the camera track was cut for is
 # missing, or a grab is present where the defence must prevent it. The game then captures the
-# scene's window with its camera track (feature_<map>.track), mux.py joins frames and audio, and
+# scene's window with its camera track (feature_<map>.track.ubd), mux.py joins frames and audio, and
 # clip_edit cuts the four captures by feature_edit.json.
 #
 # - Dangerous crossing: a heavy in the side niche of the flag house, its gun switched to dumb fire
@@ -67,12 +67,12 @@ expect_no_grab() {
 }
 
 # capture <map> <name> <from> <to> <hud> [play args...]: <map>'s scene replay through
-# feature_<name>.track with HUD set <hud>, muxed to <name>.mp4.
+# feature_<name>.track.ubd with HUD set <hud>, muxed to <name>.mp4.
 capture() {
     local map="$1" name="$2"
     rm -rf "$out/cap_$name"
     ./play --config-dir "$config" --replay "$out/$map.replay.ubd" --capture "$out/cap_$name" \
-        --capture-hud "$5" --capture-track "$here/feature_$name.track" \
+        --capture-hud "$5" --capture-track "$here/feature_$name.track.ubd" \
         --capture-from "$3" --capture-to "$4" "${@:6}"
     python3 tools/capture/mux.py "$out/cap_$name" "$out/$name.mp4"
 }

@@ -42,10 +42,10 @@ All with `--config-dir generated/advent/04/config --capture-hud spot`.
 
 | capture | replay | from–to | track | view | raw length | clip |
 |---|---|---|---|---|---|---|
-| `laser_spot` | `feature_laser` | 44300–45500 | `feature_laser_spot.track` | `--capture-view third` | 1833 ms | 100–1830 |
-| `laser_pov` | `feature_laser` | 44700–47300 | `feature_laser_pov.track` | pov key | 2600 ms | 100–2600 |
-| `turret_spot` | `feature_turret` | 13900–14900 | `feature_turret_spot.track` | `--capture-view third` | 1633 ms | 100–1300 (the light leaves the top of the frame at raw frame 84) |
-| `turret_pov` | `feature_turret` | 14100–16700 | `feature_turret_pov.track` | pov key | 2600 ms | 100–2600 |
+| `laser_spot` | `feature_laser` | 44300–45500 | `feature_laser_spot.track.ubd` | `--capture-view third` | 1833 ms | 100–1830 |
+| `laser_pov` | `feature_laser` | 44700–47300 | `feature_laser_pov.track.ubd` | pov key | 2600 ms | 100–2600 |
+| `turret_spot` | `feature_turret` | 13900–14900 | `feature_turret_spot.track.ubd` | `--capture-view third` | 1633 ms | 100–1300 (the light leaves the top of the frame at raw frame 84) |
+| `turret_pov` | `feature_turret` | 14100–16700 | `feature_turret_pov.track.ubd` | pov key | 2600 ms | 100–2600 |
 
 Raw lengths are from the track keys (`speed 50 ramp 100` at 44800 and 14200); `out_ms` is cut to the measured length if `mux.py` gives a shorter file.
 

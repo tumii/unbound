@@ -32,7 +32,7 @@ namespace {
 
 namespace fs = std::filesystem;
 
-constexpr char const* k_track_path = "tools/capture/examples/demo_b_slowmo.track";
+constexpr char const* k_track_path = "tools/capture/examples/demo_b_slowmo.track.ubd";
 constexpr std::int64_t k_s = 1'000'000'000;
 constexpr std::uint64_t k_viewer_id = 1;
 

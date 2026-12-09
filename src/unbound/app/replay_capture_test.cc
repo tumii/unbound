@@ -424,9 +424,9 @@ TEST(ParseCaptureOptionsTest, CaptureTrackIsReadIntoTrackPathAndEmptyByDefault) 
     CaptureParse const none = parse({});
     ASSERT_TRUE(none.options.has_value()) << none.error;
     EXPECT_TRUE(none.options->track_path.empty());
-    CaptureParse const p = parse({"--capture-track", "shots/a.track"});
+    CaptureParse const p = parse({"--capture-track", "shots/a.track.ubd"});
     ASSERT_TRUE(p.options.has_value()) << p.error;
-    EXPECT_EQ(p.options->track_path, "shots/a.track");
+    EXPECT_EQ(p.options->track_path, "shots/a.track.ubd");
 }
 
 TEST(ParseCaptureOptionsTest, CaptureTrackRejectsAnEmptyValueAndNeedsOne) {
@@ -444,7 +444,7 @@ TEST(ParseCaptureOptionsTest, ALaterCaptureTrackWins) {
 
 TEST(LoadCaptureTrackTest, AMissingFileCannotBeRead) {
     fs::path const dir = freshDir("track_missing");
-    std::string const path = (dir / "nope.track").string();
+    std::string const path = (dir / "nope.track.ubd").string();
     CaptureTrackLoad const l = loadCaptureTrack(path);
     EXPECT_EQ(l.track, nullptr);
     EXPECT_EQ(l.error, "--capture-track: cannot read " + path);
@@ -452,7 +452,7 @@ TEST(LoadCaptureTrackTest, AMissingFileCannotBeRead) {
 
 TEST(LoadTrackFileTest, AnUnreadablePathIsPrefixedWithTheGivenFlag) {
     fs::path const dir = freshDir("load_track_missing");
-    std::string const path = (dir / "nope.track").string();
+    std::string const path = (dir / "nope.track.ubd").string();
     CaptureTrackLoad const l = loadTrackFile(path, "--camera-track");
     EXPECT_EQ(l.track, nullptr);
     EXPECT_EQ(l.error, "--camera-track: cannot read " + path);
@@ -469,7 +469,7 @@ TEST(LoadTrackFileTest, ADirectoryIsPrefixedWithTheGivenFlag) {
 TEST(LoadTrackFileTest, ALineErrorIsPrefixedWithTheGivenFlag) {
     fs::path const dir = freshDir("load_track_line_error");
     fs::create_directories(dir);
-    fs::path const file = dir / "bad.track";
+    fs::path const file = dir / "bad.track.ubd";
     std::string const text = "pose @0 eye 0,0,0 at 1,0,0\nspeed @100 33\n";
     writeText(file, text);
     shell::CameraTrackParse const parsed = shell::parseCameraTrack(text);
@@ -483,7 +483,7 @@ TEST(LoadTrackFileTest, ALineErrorIsPrefixedWithTheGivenFlag) {
 TEST(LoadTrackFileTest, AWholeFileErrorIsPrefixedWithTheGivenFlag) {
     fs::path const dir = freshDir("load_track_file_error");
     fs::create_directories(dir);
-    fs::path const file = dir / "speed_only.track";
+    fs::path const file = dir / "speed_only.track.ubd";
     std::string const text = "speed @0 50\n";
     writeText(file, text);
     shell::CameraTrackParse const parsed = shell::parseCameraTrack(text);
@@ -496,7 +496,7 @@ TEST(LoadTrackFileTest, AWholeFileErrorIsPrefixedWithTheGivenFlag) {
 TEST(LoadTrackFileTest, AValidFileGivesTheSameTrackAsLoadCaptureTrack) {
     fs::path const dir = freshDir("load_track_ok");
     fs::create_directories(dir);
-    fs::path const file = dir / "ok.track";
+    fs::path const file = dir / "ok.track.ubd";
     writeText(file, "pose @0 eye 0,0,0 at 1000,0,0 fov 60\nspeed @200 25 ramp 100\npov @500\n");
     CaptureTrackLoad const l = loadTrackFile(file.string(), "--camera-track");
     CaptureTrackLoad const c = loadCaptureTrack(file.string());

@@ -1024,7 +1024,7 @@ cc_test(
 cc_test(
     name = "replay_camera_track_smoke_test",
     srcs = ["replay_camera_track_smoke_test.cc"],
-    data = ["//tools/capture:examples/demo_b.track"],
+    data = ["//tools/capture:examples/demo_b.track.ubd"],
     deps = [
         ":replay_capture",
         "//src/unbound/render:api",
@@ -1045,7 +1045,7 @@ cc_test(
 cc_test(
     name = "capture_run_slowmo_smoke_test",
     srcs = ["capture_run_slowmo_smoke_test.cc"],
-    data = ["//tools/capture:examples/demo_b_slowmo.track"],
+    data = ["//tools/capture:examples/demo_b_slowmo.track.ubd"],
     deps = [
         ":capture_run",
         ":replay_capture",

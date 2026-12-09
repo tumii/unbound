@@ -5,9 +5,9 @@
 # gameplay_fast.mp4 and gameplay_standing.mp4 (1920x1080, 60 fps), from the speed-lance kills of
 # 20261202-212413-ubd_drop-client-low.replay.ubd. Each is the killer's first person up to the strike,
 # then a fixed camera beside the victim for the lance hit at quarter speed:
-# - fast: agent 0 on agent 1, 63.6 m/s closing, kill at 1283330 (gameplay_fast.track);
+# - fast: agent 0 on agent 1, 63.6 m/s closing, kill at 1283330 (gameplay_fast.track.ubd);
 # - standing: agent 1 on the standing agent 2, 29.2 m/s closing, kill at 1163700
-#   (gameplay_standing.track).
+#   (gameplay_standing.track.ubd).
 # The edit lists are gameplay_fast_edit.json and gameplay_standing_edit.json.
 #
 # The replay is not tracked: it is read from replays/ of the main checkout, also when this runs
@@ -35,10 +35,10 @@ advent_config "$config"
 rm -rf "$out/cap_gameplay_fast" "$out/cap_gameplay_standing"
 ./play --config-dir "$config" --replay "$replay" --capture "$out/cap_gameplay_fast" \
     --capture-from 1280330 --capture-to 1284330 \
-    --capture-track "$here/gameplay_fast.track" --capture-hud ego
+    --capture-track "$here/gameplay_fast.track.ubd" --capture-hud ego
 ./play --config-dir "$config" --replay "$replay" --capture "$out/cap_gameplay_standing" \
     --capture-from 1160500 --capture-to 1164700 \
-    --capture-track "$here/gameplay_standing.track" --capture-hud killfeed
+    --capture-track "$here/gameplay_standing.track.ubd" --capture-hud killfeed
 
 for s in fast standing; do
     python3 tools/capture/mux.py "$out/cap_gameplay_$s" "$out/gameplay_${s}_raw.mp4"

@@ -36,10 +36,10 @@ The protector stands on the light's roof because a thrown protector lands about 
 
 | Capture | From–to | HUD | Track | Raw | `out_ms` | Clip |
 |---|---|---|---|---|---|---|
-| `scripted_side` | 0–2200 | `killfeed` | `gameplay_scripted_side.track`: the courtyard from its +y end, eye (168957, −281091, 70000) at (168957, −311091, 60500), fov 70 | 2217 ms | 2210 | 2110 ms |
-| `scripted_turret` | 3150–3900 | `killfeed` | `gameplay_scripted_turret.track`: eye (189405, −304091, 62100) on the roof, 4 m behind and 5 m beside the protector, at (178000, −310500, 60600), fov 70, 40 % speed | 1883 ms | 1880 | 1780 ms |
-| `scripted_light` | 3950–4250 | `ego` | `gameplay_scripted_light.track`: the light's first person from 3950, 50 % speed | 617 ms | 610 | 510 ms |
-| `scripted_blast` | 4150–5800 | `killfeed` | `gameplay_scripted_blast.track`: the side eye, 25 % from 4250 (ramp 100), full speed from 4500 (ramp 100) | 2300 ms | 2300 | 2200 ms |
+| `scripted_side` | 0–2200 | `killfeed` | `gameplay_scripted_side.track.ubd`: the courtyard from its +y end, eye (168957, −281091, 70000) at (168957, −311091, 60500), fov 70 | 2217 ms | 2210 | 2110 ms |
+| `scripted_turret` | 3150–3900 | `killfeed` | `gameplay_scripted_turret.track.ubd`: eye (189405, −304091, 62100) on the roof, 4 m behind and 5 m beside the protector, at (178000, −310500, 60600), fov 70, 40 % speed | 1883 ms | 1880 | 1780 ms |
+| `scripted_light` | 3950–4250 | `ego` | `gameplay_scripted_light.track.ubd`: the light's first person from 3950, 50 % speed | 617 ms | 610 | 510 ms |
+| `scripted_blast` | 4150–5800 | `killfeed` | `gameplay_scripted_blast.track.ubd`: the side eye, 25 % from 4250 (ramp 100), full speed from 4500 (ramp 100) | 2300 ms | 2300 | 2200 ms |
 
 `gameplay_scripted.mp4` is the four clips with hard cuts, 6617 ms by ffprobe.
 Raw lengths are measured with ffprobe on the muxed `*_raw.mp4`; every edit list keeps from `in_ms` 100 (the first capture frame misses the match strip) to the raw length floored to 10 ms.
