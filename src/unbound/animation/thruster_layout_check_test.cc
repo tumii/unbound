@@ -299,8 +299,8 @@ TEST(SuitThrusterStowViolationsTest, ALongerFlameNeverMeetsFewerStows) {
     }
 }
 
-// A root moved onto an allowed exhaust axis of a shoulder orb, 100 mm out of its outlet, puts the
-// socket in that flame.
+// A root moved onto an allowed exhaust axis of a shoulder orb (slid as the jet slides), halfway
+// along the flame out of its outlet, puts the socket in that flame.
 TEST(ArmSocketFlameHitsTest, ARootOnAShoulderOrbsFlameAxisIsHit) {
     for (suit::SuitType const suit : k_suits) {
         bool tried = false;
@@ -311,15 +311,18 @@ TEST(ArmSocketFlameHitsTest, ARootOnAShoulderOrbsFlameAxisIsHit) {
                 if ((forbidden >> k) & 1U) continue;
                 tried = true;
                 Vec3<double> const d = thrusterJetDirection(k, orb.side);
+                Vec3<double> const slide = thrusterJetSlideMm(suit, orb.role, orb.side, k);
                 double const out =
-                    (k_pod_outlet_depth_share * orb.radius.numerical_value_in(mm)) + 100.0;
-                auto const at = [&](MilliMeterI32 c, double dk) {
-                    return static_cast<I32>(std::lround(c.numerical_value_in(mm) + (dk * out))) *
+                    (k_pod_outlet_depth_share * orb.radius.numerical_value_in(mm)) +
+                    (0.5 * static_cast<double>(k_thruster_flame_length.numerical_value_in(mm)));
+                auto const at = [&](MilliMeterI32 c, double sk, double dk) {
+                    return static_cast<I32>(
+                               std::lround(c.numerical_value_in(mm) + sk + (dk * out))) *
                            mm;
                 };
-                FrameOffsetMm const root{.right = at(orb.center.right, d.x),
-                                         .forward = at(orb.center.forward, d.y),
-                                         .up = at(orb.center.up, d.z)};
+                FrameOffsetMm const root{.right = at(orb.center.right, slide.x, d.x),
+                                         .forward = at(orb.center.forward, slide.y, d.y),
+                                         .up = at(orb.center.up, slide.z, d.z)};
                 EXPECT_GT(armSocketFlameHits(suit, root), 0u)
                     << suit::name(suit) << " direction " << k;
             }

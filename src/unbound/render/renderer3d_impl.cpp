@@ -1643,7 +1643,6 @@ class Renderer3d final : public Renderer {
         if (draw_held) {
             render::addHeldPlaceable(*m_entity, d.state, d.aim, frame_tick, d.motion, d.armor,
                                      d.color);
-            // ISSUE 26-09-20-01 Throw-swing animation plays while overcharge suppresses throw
             render::addHeldThrowable(*m_entity, d.state, d.aim, frame_tick, colorForProjectile,
                                      d.motion);
             beginSuitLighting(s.suit_model);

@@ -34,6 +34,7 @@
 #include "unbound/game/arm_item.hpp"
 #include "unbound/game/deployable.hpp"
 #include "unbound/game/flag.hpp"
+#include "unbound/kinematics/agent_queries.hpp"
 #include "unbound/kinematics/deployable.hpp"
 #include "unbound/kinematics/flag.hpp"
 #include "unbound/kinematics/flag_standing_pose.hpp"
@@ -64,7 +65,9 @@ struct ArmMotion {
     double progress = 0.0;
 };
 
-/// \brief The arm's phase from `state` alone: `arm.charge_ns > 0` -> `k_windup` with
+/// \brief The arm's phase from `state` alone: `isOvercharged(state)` with an item other than
+///   `k_grapple` and `k_weapon` -> `k_idle` (overcharge refuses every throw release, so no swing
+///   plays while nothing can leave the hand); else `arm.charge_ns > 0` -> `k_windup` with
 ///   `clamp(charge / k_arm_spinup_ns, 0, 1)` (charge wins if a cooldown is also positive); else
 ///   `arm.cooldown_remaining > 0` -> with `reload = armFireCooldownNs(state.live.arm.item)`
 ///   (weapon.hpp -- `weapon::describe(an arm throwable).cooldown` for a grenade/protector, the
@@ -74,8 +77,6 @@ struct ArmMotion {
 ///   `k_idle`. For `state.live.arm.item == ArmItem::k_weapon` the arm is never charging/cooling
 ///   (the arm weapon fires through the ordinary hand-weapon path, never `stepArm`), so this always
 ///   reads `k_idle`. Pure.
-/// \todo ISSUE 26-09-20-01 Throw-swing animation plays while overcharge suppresses the throw
-/// \todo ISSUE 26-09-20-12 Throw swing animation plays or pops incorrectly
 [[nodiscard]] ArmMotion armMotion(PlayerState const& state);
 
 /// \brief The utility arm's drawn chain: `joint[0]` the root .. `joint[segment_count]` the
@@ -348,6 +349,7 @@ namespace detail {
 ///   zero motion. The sight line from the eye, `h` and world up are world-referenced, so the result
 ///   differs from its zero-motion result only through the hand of `armPose` it reads.
 /// \pre `aim.frame` unit; every field of `motion` finite.
+/// \todo ISSUE 26-09-20-12 Throw swing animation plays or pops incorrectly
 [[nodiscard]] std::optional<WeaponBoxPose> heldPlaceablePose(PlayerState const& state,
                                                              WeaponAim const& aim, TickPoint now,
                                                              BodyMotion const& motion = {});

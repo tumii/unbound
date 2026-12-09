@@ -457,7 +457,7 @@ TEST(TubeSlotGunsTest, ASlotCarriesWhatItsCarrierTakesAndAMissingSlotNothing) {
     using Category = weapon::WeaponCategoryType;
     for (suit::SuitType const suit : k_suits) {
         for (StowSlot const slot : k_slots) {
-            std::vector<weapon::WeaponType> guns = tubeSlotGuns(suit, slot);
+            std::vector<weapon::WeaponType> const guns = tubeSlotGuns(suit, slot);
             if (!tubeArm(suit, slot, TubeSide::k_right).has_value()) {
                 EXPECT_TRUE(guns.empty()) << suit::name(suit);
                 continue;
@@ -472,7 +472,6 @@ TEST(TubeSlotGunsTest, ASlotCarriesWhatItsCarrierTakesAndAMissingSlotNothing) {
                 bool const stowable = own == Category::k_small || own == Category::k_medium;
                 if (stowable && carrierTakes(carrier, own)) want.push_back(w);
             }
-            std::sort(guns.begin(), guns.end());
             EXPECT_EQ(guns, want) << suit::name(suit) << " slot " << static_cast<int>(slot);
         }
     }

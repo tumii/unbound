@@ -563,7 +563,7 @@ std::vector<ArmLayoutStow> stowsOn(suit::SuitType suit, PlayerState const& state
         for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
             auto const w = static_cast<weapon::WeaponType>(i);
             Category const c = weapon::category(w);
-            if (c == Category::k_large || !carrierTakes(carrier, c)) continue;
+            if (!carrierTakes(carrier, c)) continue;
             WeaponBoxPose const box = tubeKeyPoseOn(
                 suit, torso, w, *tubeStowKeyAt(suit, *tubeStowSlot(carrier), w, stow_floor_up));
             ArmLayoutStow stow{
@@ -1509,7 +1509,7 @@ std::vector<HandMountViolation> handMountViolations(suit::SuitType suit,
                  ++i) {
                 auto const w = static_cast<weapon::WeaponType>(i);
                 Category const own = weapon::category(w);
-                if (own == Category::k_large || !carrierTakes(carrier, own)) continue;
+                if (!carrierTakes(carrier, own)) continue;
                 int spinning = 0;
                 for (WeaponPart const& part : weaponParts(w)) spinning += part.spins ? 1 : 0;
                 std::vector<double> spins = {0.0};

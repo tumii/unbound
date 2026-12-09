@@ -32,6 +32,7 @@
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/arm.hpp"
+#include "unbound/game/arm_item.hpp"
 #include "unbound/game/deployable.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/deployable.hpp"
@@ -191,6 +192,36 @@ TEST(ArmMotionTest, GrappleCooldownReadsTheGrapplesOwnFireCooldownNotTheArmThrow
     ArmMotion const past_swing_motion = armMotion(past_swing);
     EXPECT_EQ(past_swing_motion.phase, ArmPhase::k_return);
     EXPECT_NEAR(past_swing_motion.progress, 0.0, 1e-9);
+}
+
+// "isOvercharged(state) with an item other than k_grapple and k_weapon -> k_idle": no windup,
+// swing or return plays while overcharge refuses the release; the grapple keeps its phases.
+TEST(ArmMotionTest, OverchargeKeepsAThrowableArmIdleButNotTheGrapple) {
+    for (ArmItem const item : {ArmItem::k_grenade, ArmItem::k_protector_turret,
+                               ArmItem::k_marker_turret, ArmItem::k_flag}) {
+        SCOPED_TRACE(::testing::Message() << "item " << static_cast<int>(item));
+        PlayerState charging;
+        charging.live.arm.item = item;
+        charging.live.arm.charge_ns = toNanos(k_arm_spinup_ns) / 2 * ns;
+        PlayerState swinging;
+        swinging.live.arm.item = item;
+        swinging.live.arm.cooldown_remaining = armFireCooldownNs(item);
+        PlayerState returning;
+        returning.live.arm.item = item;
+        returning.live.arm.cooldown_remaining = armFireCooldownNs(item) - k_arm_throw_swing_ns;
+        for (PlayerState state : {charging, swinging, returning}) {
+            ASSERT_NE(armMotion(state).phase, ArmPhase::k_idle) << "test setup: not overcharged";
+            state.live.vitals.overcharge_remaining_ns = 1 * ns;
+            ArmMotion const motion = armMotion(state);
+            EXPECT_EQ(motion.phase, ArmPhase::k_idle);
+            EXPECT_DOUBLE_EQ(motion.progress, 0.0);
+        }
+    }
+    PlayerState grapple;
+    grapple.live.arm.item = ArmItem::k_grapple;
+    grapple.live.arm.cooldown_remaining = weapon::describe(weapon::WeaponType::k_grapple).cooldown;
+    grapple.live.vitals.overcharge_remaining_ns = 1 * ns;
+    EXPECT_EQ(armMotion(grapple).phase, ArmPhase::k_throw);
 }
 
 // "charge wins if a cooldown is also positive."
