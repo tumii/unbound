@@ -1295,5 +1295,21 @@ TEST(MapFormatVersion, AFileFromBeforeTheVersionFieldIsRefusedAsAVersionMismatch
     EXPECT_NE(message.find(k_map_rebake_hint), std::string::npos) << message;
 }
 
+// A one-flag map with no layer keys and a whole-metre width: its head bytes without the version
+// word are 1, 0, 0 and the width's low byte 0, which a version of 1 would have accepted.
+TEST(MapFormatVersion, AOneFlagFileWithoutLayerKeysFromBeforeTheVersionFieldIsRefused) {
+    GameMap map = makeMap();
+    map.flag_modes.one_flag = true;
+    map.spawn_layer.reset();
+    map.overview_layer.reset();
+    std::string const bytes = mapBytes(map, "version_legacy_one_flag.map.ubd");
+    std::string legacy = bytes.substr(0, 8) + bytes.substr(8 + sizeof(std::uint32_t));
+    std::string const path = writeBytes(legacy, "version_legacy_one_flag_patched.map.ubd");
+    for (std::string const& message : {loadError(path), flagModesError(path)}) {
+        EXPECT_NE(message.find("map format version"), std::string::npos) << message;
+        EXPECT_NE(message.find(k_map_rebake_hint), std::string::npos) << message;
+    }
+}
+
 }  // namespace
 }  // namespace unbound

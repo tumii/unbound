@@ -91,6 +91,7 @@ static_assert(sizeof(StructureFragUniforms) == 240);
 ///   outline.crease_cos}`, copied whatever `overview` and `feature` are.
 /// \detail Pure; the only place the host-side order of the block is decided, so a gtest can pin it
 ///   against structure.frag's declaration.
+/// \todo ISSUE 26-10-11-09 Box cuts: export, order and flag-tunnel readability
 [[nodiscard]] StructureFragUniforms makeStructureFragUniforms(
     float camera_x_mm, float camera_y_mm, float camera_z_mm, bool overview,
     HeightRangeMm const& range, StructureStyle const& style, render::SceneLight const& light,

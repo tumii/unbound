@@ -733,7 +733,8 @@ inline constexpr double k_span_cut_slack_mm = 2.0;
 /// A reduced radius <= 0, or a polygon whose width along a local axis is <= 0, fails
 /// `structure.carve_inset_mm leaves no footprint`. This check runs first, so it also fires with
 /// carve_inset_mm 0 when the cross-section itself vanishes (a sphere resting on flat terrain or
-/// buried under it, a cone whose tip the terrain reaches); then
+/// buried under it, a cone whose tip the terrain reaches, a wedge whose top edge the highest
+/// terrain under its bottom rectangle reaches, as on a slope that rises over the wedge); then
 /// z_min_mm >= z_max_mm fails `bake: structure <i> carves nothing: its carve bottom lies above
 /// the terrain` (<i> the authored index); a carving arc or bend fails `structure.carve_terrain:
 /// not supported for an arc or bend`. Carve regions pass the same validation as authored ones
