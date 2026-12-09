@@ -965,9 +965,12 @@ TEST(SkeletonPoseSmokeTest, TheSkeletonFollowsASwitchAndAShotSteppedByStepWorld)
 // Smoke for the legs: a suit walking on a flat floor, stepped by stepWorld,
 // its motion resolved as a renderer resolves it (resolveBodyMotion); at every tick every frame of
 // torsoSkeletonPose is orthonormal and, for a bent leg, thigh and shin carry the rest knee hinge
-// (read along the rest pelvis' axes) onto the posed joints' own bend normal.
+// (read along the rest pelvis' axes) onto the posed joints' own bend normal. The walk strides:
+// on some tick the posed feet are apart along the heading, where the rest feet are level.
+// ISSUE 26-09-30-20 Reorganise animation tests
 TEST(LimbHingeSmokeTest, AWalkersLegsShareTheirKneeHingeAtEveryTickSteppedByStepWorld) {
     constexpr std::uint64_t k_walker = 4;
+    constexpr double k_min_stride_mm = 50.0;
     struct Leg {
         Bone thigh;
         Bone shin;
@@ -993,6 +996,7 @@ TEST(LimbHingeSmokeTest, AWalkersLegsShareTheirKneeHingeAtEveryTickSteppedByStep
         BodyMotionHold hold;
         int walking_ticks = 0;
         int bent_legs = 0;
+        int stride_ticks = 0;
         for (int t = 0; t < 300; ++t) {
             in.controls.tick = world.tick + k_physics_tick_ns * ns;
             WorldInput wi;
@@ -1014,6 +1018,13 @@ TEST(LimbHingeSmokeTest, AWalkersLegsShareTheirKneeHingeAtEveryTickSteppedByStep
                 expectOrthonormal(posed.bones[i]);
             }
             BoneFrame const& rest_root = frameOf(rest, Bone::k_pelvis);
+            Vec3<Length> const feet_apart = frameOf(posed, Bone::k_left_foot).origin -
+                                            frameOf(posed, Bone::k_right_foot).origin;
+            double const stride_mm = dot(Vec3<double>{feet_apart.x.numerical_value_in(mm),
+                                                      feet_apart.y.numerical_value_in(mm),
+                                                      feet_apart.z.numerical_value_in(mm)},
+                                         rest_root.forward);
+            if (std::fabs(stride_mm) > k_min_stride_mm) ++stride_ticks;
             for (Leg const& leg : k_legs) {
                 SCOPED_TRACE(::testing::Message()
                              << "tick " << t << " foot " << static_cast<int>(leg.foot));
@@ -1034,6 +1045,7 @@ TEST(LimbHingeSmokeTest, AWalkersLegsShareTheirKneeHingeAtEveryTickSteppedByStep
         }
         EXPECT_GT(walking_ticks, 0);
         EXPECT_GT(bent_legs, 0);
+        EXPECT_GT(stride_ticks, 0);
     }
 }
 

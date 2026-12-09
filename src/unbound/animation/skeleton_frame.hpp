@@ -64,16 +64,21 @@ inline constexpr double k_limb_straight_sine = 0.02;
 
 namespace detail {
 
-/// \brief The length (mm for a segment) below which a limb segment has no usable direction.
-/// \todo ISSUE 26-09-30-20 Reorganise animation tests and document limb tolerances
+/// \brief The length (mm) below which a posed limb segment has no usable direction: `limbFrames`
+///   then keeps the rest direction for it, gives its bone `parent`'s axes and takes the rest hinge.
+///   Numerical: far below any drawn segment, only joints that coincide reach it.
 /// \todo ISSUE 26-10-01-14 Limb roll snap and roll-bound tests
 inline constexpr double k_limb_degenerate_length = 1e-9;
 
-/// \brief The distance below which two unit directions of a limb count as the same (the rest
-///   shortcut of `limbFrames`).
+/// \brief The distance below which two unit directions of a limb count as the same: a bone whose
+///   posed direction and hinge both lie within it of their rest values keeps `parent`'s axes
+///   exactly (the rest shortcut of `limbFrames`), so a limb at rest is bit-identical to its parent.
+///   Numerical: the rounding of normalizing a rest segment.
 inline constexpr double k_limb_same_direction = 1e-12;
 
-/// \brief The length below which the part of a hinge orthogonal to a segment is too short to use.
+/// \brief The length below which the part of a unit hinge orthogonal to a unit segment direction
+///   is too short to give a side (`limbSide` then returns its fallback): about 1e-6 radians from
+///   parallel, which only a straight limb along its reference side reaches. Numerical.
 inline constexpr double k_limb_hinge_min_length = 1e-6;
 
 /// \brief Both bones of one posed limb: `first` (upper arm or thigh), `second` (forearm or shin).
