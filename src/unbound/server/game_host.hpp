@@ -710,8 +710,11 @@ class GameHost {
     /// \detail Go-live respawn: in every mode but k_shootout, on the tick whose server step moves
     ///   the match from MatchPhase::k_warmup to k_live (never in roam, which has no warmup), after
     ///   the k_up_next promotions and before the tick's game events and snapshots, every agent with
-    ///   a body is given a fresh one, in world order: the spawn factory's body for its current
-    ///   body's suit and weapons (Loadout{suit_type, loadout.weapons}) at selectSpawn(map, its
+    ///   a body is given a fresh one, in world order: the spawn factory's body for the agent's last
+    ///   spawn request's loadout (the ego's last respawnLocal, a joiner's last k_spawn_request,
+    ///   reserve-only ones included) when it has one and spawnRefusalFor does not refuse that
+    ///   loadout's suit, else for its current body's suit and weapons (Loadout{suit_type,
+    ///   loadout.weapons}); bots have no request, at selectSpawn(map, its
     ///   team, zone owners, hint, reservationsExcept(it), reservation distance, constraint plane),
     ///   hint = the ego's last respawnLocal request, a joiner's last k_spawn_request, else its
     ///   body's current x/y (bots). The agent keeps its id and team; the body has the factory's

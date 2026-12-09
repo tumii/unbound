@@ -1,0 +1,4 @@
+# feature_behind.track: behind the medium's right shoulder, looking past the buckler's dome at the
+# light; half speed.
+follow  @2250 1 eye 1200,-3000,1500 at 0,10000,500 fov 70
+speed   @2250 50

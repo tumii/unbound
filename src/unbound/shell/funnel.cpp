@@ -196,7 +196,11 @@ bool chooseLoadout(FunnelState& state, DeathState& death, SessionView const& vie
     state.pending_loadout_index = index;
     ++state.loadout_picks;
     ui::confirmLoadout(&state.join_funnel);
-    if (spawnHeld(view.local) || death.awaiting_respawn) death.loadout_repick_pending = true;
+    if (spawnHeld(view.local) || death.awaiting_respawn) {
+        death.loadout_repick_pending = true;
+    } else if (view.local.has_body && view.local.state.live.vitals.armor > 0) {
+        death.loadout_reservation_pending = true;
+    }
     return true;
 }
 

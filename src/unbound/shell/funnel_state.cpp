@@ -82,6 +82,23 @@ bool publishRespawn(FunnelState& state, ScreenState& screen, FrameInputs const& 
     return true;
 }
 
+bool publishLoadoutReservation(FunnelState const& state, FrameInputs const& /*in*/,
+                               FunnelContext const& context, RequestState& ids,
+                               ShellRequests& requests) {
+    if (!ui::canRequestSpawn(state.join_funnel)) return false;
+    if (!state.remembered_spawn) return false;
+    Slice const& spot = *state.remembered_spawn;
+    RespawnRequest respawn;
+    respawn.direction = spot.direction;
+    respawn.initial_state = context.make_body(*context.map, spot.origin.x, spot.origin.y,
+                                              state.pending_loadout, context.respawn_hold);
+    respawn.loadout = state.pending_loadout;
+    respawn.reserve_only = true;
+    respawn.hold_until_release = false;
+    issue(ids, requests, std::move(respawn));
+    return true;
+}
+
 void leaveSpawnPicks(FunnelState& state) {
     state.have_live_pick = false;
     state.map_pan_active = false;

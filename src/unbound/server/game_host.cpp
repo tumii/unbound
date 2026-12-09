@@ -260,7 +260,7 @@ void GameHost::respawnForLive() {
             std::find_if(m_server.state().agents.begin(), m_server.state().agents.end(),
                          [&](PlayerState const& a) { return a.spawn.agent_id == id; });
         if (found == m_server.state().agents.end()) continue;
-        Loadout const loadout{found->spawn.suit_type, found->spawn.loadout.weapons};
+        Loadout const current{found->spawn.suit_type, found->spawn.loadout.weapons};
         Joiner* const joiner = id == k_ego_agent_id ? nullptr : joinerForAgent(id);
         std::optional<SpawnRequestData> const request =
             id == k_ego_agent_id ? m_local_last_spawn_request
@@ -275,6 +275,10 @@ void GameHost::respawnForLive() {
         SpawnPoint const point = selectSpawn(
             m_server.map(), m_server.teamOf(id), m_server.zoneOwners(), hint_x_mm, hint_y_mm,
             reservationsExcept(id), m_reservation_mm, m_server.state().rules.constraint.plane);
+        Loadout loadout = request ? request->loadout : current;
+        if (request && m_server.spawnRefusalFor(id, m_server.teamOf(id), loadout.suit)) {
+            loadout = current;
+        }
         if (m_server.spawnRefusalFor(id, m_server.teamOf(id), loadout.suit)) continue;
         SpawnMarkerData const marker{
             static_cast<std::int64_t>(point.x_mm), static_cast<std::int64_t>(point.y_mm),

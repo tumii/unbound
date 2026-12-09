@@ -40,6 +40,7 @@ struct DeathZoom {
 ///   funnel writes into DeathState: every field forgetSpawnPicks clears (on a map or mode change),
 ///   awaiting_respawn and automatic_respawn_in_flight (noteRespawnPublished, on a published spawn),
 ///   loadout_repick_pending (a loadout pick while the body is spawn-held or a respawn is awaited),
+///   loadout_reservation_pending (a loadout pick while the body is alive),
 ///   spawn_release_latched (a release asked for before the body is ready), and
 ///   killcam_grace_until_ns, death_zoom and pending_crater_zoom (releaseSpawn and openSpawnScreen,
 ///   which it calls for K, M, SPAWN NOW and the release).
@@ -80,6 +81,10 @@ struct DeathState {
     /// A loadout pick while the body was spawn-held or a respawn was awaited: this frame's
     /// updateDeath re-spawns the body with the new loadout.
     bool loadout_repick_pending = false;
+    /// A loadout pick while the body was alive (armor above 0, not spawn-held, no respawn
+    /// awaited): this frame's updateDeath tells the server through a reserve-only request at the
+    /// remembered spot, so the go-live respawn builds the picked loadout.
+    bool loadout_reservation_pending = false;
     /// This frame: a kill-cam is on screen (the published one, unless the shell left it).
     bool killcam_on = false;
     /// This frame: the after-death view has been on screen for app::killCamSkipDelay.
@@ -126,8 +131,9 @@ void openSpawnScreen(DeathState& state, ScreenState& screen, FunnelState& funnel
 ///   published_spawn and spawn_veil_at_ns unset; have_live_pick, reopen_with_spot and
 ///   map_edit_mode false; spawn_pick_refused k_none. In `death`: awaiting_respawn,
 ///   automatic_respawn_in_flight, spawn_release_latched, loadout_repick_pending,
-///   death_respawn_published and had_real_spawn false; killcam_grace_until_ns unset. Nothing else
-///   changes (pending_loadout, its row and loadout_picks stay).
+///   loadout_reservation_pending, death_respawn_published and had_real_spawn false;
+///   killcam_grace_until_ns unset. Nothing else changes (pending_loadout, its row and loadout_picks
+///   stay).
 void forgetSpawnPicks(FunnelState& funnel, DeathState& death);
 
 /// \brief SPAWN NOW: issues a SpawnReleaseRequest and returns to play at once.
@@ -192,7 +198,13 @@ void applyDeathCommand(DeathState& state, ScreenState& screen, FunnelState& funn
 ///   state.awaiting_respawn as it stood when this call began, it ends map-edit mode and publishes
 ///   at that spot with `had_real_spawn` = (spawnHeld(view.local) ? the body's
 ///   spawn.hold_until_release : state.had_real_spawn), noteRespawnPublished when published,
-///   app_mode untouched; otherwise nothing is published. In this order ("land" and
+///   app_mode untouched; otherwise nothing is published.
+///   A loadout_reservation_pending is consumed here too, after the re-pick, the frame the pick
+///   was made, whatever screen is up: it is cleared, and when not in a tutorial, not watching,
+///   view.local has a body with armor above 0, and neither spawnHeld(view.local) nor
+///   state.awaiting_respawn held when this call began, publishLoadoutReservation runs (nothing
+///   is noted with the death module: awaiting_respawn, automatic_respawn_in_flight, app_mode and
+///   map_edit_mode are untouched); otherwise nothing is published. In this order ("land" and
 ///   "dismiss" as applyDeathCommand defines them; "held" is heldForRelease of the view):
 ///   - A kill-cam entering (on, none shown) becomes the shown one, starts the after-death clock
 ///     when unset, ends the grace, the picks end and k_playing. A kill-cam leaving (off, one
@@ -215,6 +227,8 @@ void applyDeathCommand(DeathState& state, ScreenState& screen, FunnelState& funn
 ///   - A pending loadout re-pick clears the frame the pick was made and, as described above,
 ///     re-spawns a spawn-held body or an awaited respawn at the remembered spot with the new
 ///     loadout.
+///   - A pending loadout reservation clears the frame the pick was made and, as described above,
+///     sends a live body's new loadout to the server as a reserve-only request.
 ///   - A body sets had_real_spawn. A live body (armor above 0) clears awaiting_respawn and the
 ///     automatic respawn, and leaves a spawn screen for play unless in map-edit mode or held.
 ///     Otherwise, while waiting, those two and spawn_release_latched are cleared; else, outside a

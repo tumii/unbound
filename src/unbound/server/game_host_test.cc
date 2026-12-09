@@ -6066,6 +6066,179 @@ TEST(GameHostGoLiveTest, RoamNeverReplacesABody) {
     }
 }
 
+// --- go-live respawn builds the last spawn request's loadout ---
+
+// Sends the rig's joiner a reserve-only spawn request at its usual spot with `loadout`, a few
+// ticks pumped so the host has it.
+void sendReserveOnlyPick(ContinuousGoLive& rig, Loadout const& loadout) {
+    SpawnRequestData request{loadout, ContinuousGoLive::k_joiner_x, ContinuousGoLive::k_joiner_y};
+    request.reserve_only = true;
+    rig.joiner.link->send(encodeSpawnRequest(request));
+    for (int t = 0; t < 5; ++t) goLiveTick(rig.host, rig.link, {&rig.joiner, &rig.watcher});
+}
+
+// The weapons the go-live factory gives a body of `loadout`.
+std::array<weapon::WeaponType, k_inventory_slot_count> factoryWeapons(Loadout const& loadout) {
+    return goLiveFactory()(loadout, 0.0, 0.0).spawn.loadout.weapons;
+}
+
+// A medium loadout whose weapons differ from the medium default's.
+Loadout otherMediumLoadout() {
+    Loadout b = defaultLoadout(suit::SuitType::k_medium);
+    b.weapons = defaultLoadout(suit::SuitType::k_light).weapons;
+    return sanitizeLoadout(b);
+}
+
+TEST(GameHostGoLiveTest, AJoinersReserveOnlyPickOfAnotherSuitIsTheBodyItGoesLiveIn) {
+    ContinuousGoLive rig(ModeKind::k_tdm);
+    ASSERT_NE(rig.joiner.agent_id, k_unspawned_agent_id);
+    PlayerState const* before = agentIn(rig.host.state(), rig.joiner.agent_id);
+    ASSERT_NE(before, nullptr);
+    ASSERT_EQ(before->spawn.suit_type, suit::SuitType::k_medium) << "setup: alive in A";
+    Loadout const b = defaultLoadout(suit::SuitType::k_light);
+    sendReserveOnlyPick(rig, b);
+    ASSERT_EQ(agentIn(rig.host.state(), rig.joiner.agent_id)->spawn.suit_type,
+              suit::SuitType::k_medium)
+        << "a reserve-only request must not touch the body";
+    rig.host.forceReady(k_ego_agent_id);
+
+    GoLiveObserved const seen = runToGoLive(rig.host, rig.link, {&rig.joiner, &rig.watcher});
+    ASSERT_TRUE(seen.reached_live);
+    PlayerState const* at = agentIn(seen.at_edge, rig.joiner.agent_id);
+    ASSERT_NE(at, nullptr);
+    EXPECT_TRUE(freshFromFactory(*at));
+    EXPECT_EQ(at->spawn.suit_type, suit::SuitType::k_light);
+    EXPECT_EQ(at->spawn.loadout.weapons, factoryWeapons(b));
+    EXPECT_EQ(seen.welcomes_at_edge[0], std::vector<std::uint64_t>{rig.joiner.agent_id});
+    EXPECT_TRUE(seen.welcomes_after_edge[0].empty());
+}
+
+TEST(GameHostGoLiveTest, AJoinersReserveOnlyPickOfTheSameSuitGoesLiveWithItsWeapons) {
+    ContinuousGoLive rig(ModeKind::k_ctf);
+    ASSERT_NE(rig.joiner.agent_id, k_unspawned_agent_id);
+    Loadout const b = otherMediumLoadout();
+    ASSERT_NE(factoryWeapons(b),
+              agentIn(rig.host.state(), rig.joiner.agent_id)->spawn.loadout.weapons)
+        << "setup: B's weapons must differ from the body's";
+    sendReserveOnlyPick(rig, b);
+    rig.host.forceReady(k_ego_agent_id);
+
+    GoLiveObserved const seen = runToGoLive(rig.host, rig.link, {&rig.joiner, &rig.watcher});
+    ASSERT_TRUE(seen.reached_live);
+    PlayerState const* at = agentIn(seen.at_edge, rig.joiner.agent_id);
+    ASSERT_NE(at, nullptr);
+    EXPECT_TRUE(freshFromFactory(*at));
+    EXPECT_EQ(at->spawn.suit_type, suit::SuitType::k_medium);
+    EXPECT_EQ(at->spawn.loadout.weapons, factoryWeapons(b));
+}
+
+TEST(GameHostGoLiveTest, TheEgosReserveOnlyRespawnLocalIsTheBodyItGoesLiveIn) {
+    ContinuousGoLive rig(ModeKind::k_tdm);
+    Loadout const b = defaultLoadout(suit::SuitType::k_light);
+    rig.host.respawnLocal(goLiveFactory()(b, static_cast<double>(ContinuousGoLive::k_ego_x),
+                                          static_cast<double>(ContinuousGoLive::k_ego_y)),
+                          Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/true);
+    ASSERT_EQ(agentIn(rig.host.state(), k_ego_agent_id)->spawn.suit_type, suit::SuitType::k_medium)
+        << "a reserve-only respawnLocal must not touch the body";
+    rig.host.forceReady(k_ego_agent_id);
+
+    GoLiveObserved const seen = runToGoLive(rig.host, rig.link, {&rig.joiner, &rig.watcher});
+    ASSERT_TRUE(seen.reached_live);
+    PlayerState const* ego = agentIn(seen.at_edge, k_ego_agent_id);
+    ASSERT_NE(ego, nullptr);
+    EXPECT_TRUE(freshFromFactory(*ego));
+    EXPECT_EQ(ego->spawn.suit_type, suit::SuitType::k_light);
+    EXPECT_EQ(ego->spawn.loadout.weapons, factoryWeapons(b));
+}
+
+TEST(GameHostGoLiveTest, ABotGoesLiveInItsOwnSuitAndWeapons) {
+    ContinuousGoLive rig(ModeKind::k_tdm);
+    PlayerState const* bot = agentIn(rig.host.state(), rig.bot_id);
+    ASSERT_NE(bot, nullptr);
+    suit::SuitType const suit = bot->spawn.suit_type;
+    auto const weapons = bot->spawn.loadout.weapons;
+    rig.host.forceReady(k_ego_agent_id);
+
+    GoLiveObserved const seen = runToGoLive(rig.host, rig.link, {&rig.joiner, &rig.watcher});
+    ASSERT_TRUE(seen.reached_live);
+    PlayerState const* at = agentIn(seen.at_edge, rig.bot_id);
+    ASSERT_NE(at, nullptr);
+    EXPECT_TRUE(freshFromFactory(*at));
+    EXPECT_EQ(at->spawn.suit_type, suit);
+    EXPECT_EQ(at->spawn.loadout.weapons, factoryWeapons(Loadout{suit, weapons}));
+}
+
+// Heavy closed (0 thirds, as the duel preset closes it): the reserve-only heavy pick is refused at
+// go-live and the joiner is still respawned, in its body's loadout.
+TEST(GameHostGoLiveTest, AReserveOnlyPickOverTheSuitCapGoesLiveInTheBodysLoadout) {
+    ContinuousGoLive rig(ModeKind::k_tdm);
+    ModeRules rules = rulesFor(ModeKind::k_tdm);
+    rules.warmup_s = 1;
+    rules.time_limit_s = 0;
+    rules.suit_cap_thirds[static_cast<std::size_t>(suit::SuitType::k_heavy)] = 0;
+    rig.host.setModeRules(rules);
+    for (int t = 0; t < 5; ++t) goLiveTick(rig.host, rig.link, {&rig.joiner, &rig.watcher});
+    ASSERT_EQ(rig.host.match().phase, MatchPhase::k_warmup) << "setup";
+    PlayerState const* before = agentIn(rig.host.state(), rig.joiner.agent_id);
+    ASSERT_NE(before, nullptr) << "setup: the rules change kept the joiner's body";
+    suit::SuitType const a_suit = before->spawn.suit_type;
+    auto const a_weapons = before->spawn.loadout.weapons;
+    sendReserveOnlyPick(rig, defaultLoadout(suit::SuitType::k_heavy));
+    rig.host.forceReady(k_ego_agent_id);
+
+    GoLiveObserved const seen = runToGoLive(rig.host, rig.link, {&rig.joiner, &rig.watcher});
+    ASSERT_TRUE(seen.reached_live);
+    PlayerState const* at = agentIn(seen.at_edge, rig.joiner.agent_id);
+    ASSERT_NE(at, nullptr);
+    EXPECT_TRUE(freshFromFactory(*at)) << "the refused pick must not cost the fresh body";
+    EXPECT_EQ(at->spawn.suit_type, a_suit);
+    EXPECT_EQ(at->spawn.loadout.weapons, factoryWeapons(Loadout{a_suit, a_weapons}));
+}
+
+// Smoke: a listen host and one joiner in tdm warmup over the loopback link. Both pick a second
+// loadout while alive through their spawn-request paths, both type /ready; on the go-live tick
+// both bodies carry the picked suit and sit in the spawn hold, and the joiner was welcomed once.
+TEST(GameHostSmokeTest, WarmupLoadoutPicksWhileAliveAreTheBodiesTheMatchGoesLiveIn) {
+    ContinuousGoLive rig(ModeKind::k_tdm);
+    ASSERT_NE(rig.joiner.agent_id, k_unspawned_agent_id);
+    Loadout const pick = defaultLoadout(suit::SuitType::k_light);
+    rig.host.respawnLocal(goLiveFactory()(pick, static_cast<double>(ContinuousGoLive::k_ego_x),
+                                          static_cast<double>(ContinuousGoLive::k_ego_y)),
+                          Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/true);
+    sendReserveOnlyPick(rig, pick);
+
+    std::vector<TestClient*> const clients{&rig.joiner, &rig.watcher};
+    std::vector<std::uint64_t> joiner_welcomes;
+    auto const tick = [&] {
+        for (TestClient* c : clients) {
+            c->welcomes.clear();
+            c->link->send(encodeInputs({PlayerControls{}}));
+        }
+        tickHost(rig.host, rig.link, clients);
+        for (std::uint64_t id : welcomeIds(rig.joiner)) joiner_welcomes.push_back(id);
+        for (PendingCommand const& p : rig.host.takePendingCommands()) {
+            if (auto const* ready = std::get_if<ReadyCommand>(&p.command)) {
+                rig.host.toggleReady(ready->agent_id);
+            }
+        }
+    };
+    rig.host.postLocalChat(ChatScope::k_all, "/ready");
+    rig.joiner.stream.send(encodeChat(ChatMessage{ChatScope::k_all, "/ready"}));
+    bool live = false;
+    for (int t = 0; t < 6000 && !live; ++t) {
+        tick();
+        live = rig.host.match().phase == MatchPhase::k_live;
+    }
+    ASSERT_TRUE(live) << "the readied warmup never went live";
+    for (std::uint64_t id : {k_ego_agent_id, rig.joiner.agent_id}) {
+        PlayerState const* at = agentIn(rig.host.state(), id);
+        ASSERT_NE(at, nullptr) << id;
+        EXPECT_EQ(at->spawn.suit_type, suit::SuitType::k_light) << id;
+        EXPECT_TRUE(freshFromFactory(*at)) << "not in the go-live spawn hold: " << id;
+    }
+    EXPECT_EQ(joiner_welcomes, std::vector<std::uint64_t>{rig.joiner.agent_id});
+}
+
 // The ego and joiner A on the ladder of a host whose factory stamps the go-live hold; C behind.
 struct DuelGoLive {
     GameMap map = makeFlatMap();
