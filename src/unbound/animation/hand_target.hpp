@@ -65,7 +65,7 @@ namespace detail {
 
 /// \brief How far ahead of its palm centre, along the hand's `forward`, `suit`'s hand closed as
 ///   `grip` reaches (`handPose`'s boxes): the largest of the palm's `palm_half.forward`, the
-///   thumb's half thickness (its boxes' extent along `forward`) and `fingerForwardReach` of the
+///   thumb's half width (its boxes' extent along `forward`) and `fingerForwardReach` of the
 ///   index and the mitt with `digitCurl(grip, .)`.
 /// \pre `suit` valid.
 [[nodiscard]] Length handForwardReach(suit::SuitType suit, HandGrip grip);

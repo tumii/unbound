@@ -25,17 +25,19 @@ namespace unbound {
 ///   `weaponFrameVec(weaponFoldedHalfExtents(w))`, centred so that `gripPalmPoint(box, w, suit,
 ///   k_right) == palmCenter(suit, arm)`. Reads only `arm`'s wrist and hand axes. Pure.
 ///   On a settled side-arm hold it is the held gun: with `arm = humanArmPoses(state, aim, now,
-///   motion, presentation).right`, `slotSwitchProgress(state, now) == 1`, the current slot on the
-///   side-arm carrier and `w` its weapon, it equals `heldWeaponPose(state, A)` with `A =
-///   reloadHoldAim(state, aim, now)` (`aim` itself outside a side-arm magazine reload) (centre
-///   within 1e-6 mm, axes within 1e-9, half extents exactly) whenever the right wrist target lies
+///   motion, presentation).right` for any `motion`, `slotSwitchProgress(state, now) == 1`, the
+///   current slot the loadout's only slot on the side-arm carrier and `w` its weapon, it equals
+///   `heldWeaponPose(state, A)` with `A = reloadHoldAim(state, aim, now)` (`aim` itself outside a
+///   side-arm magazine reload) (centre within 1e-6 mm, each axis per component within 1e-9, half
+///   extents exactly wherever `weaponFoldedHalfExtents(w) == weaponBoxHalfExtents(w)`: every side
+///   arm but the wrist crossbows, whose held box carries the unfolded `heldGunHalfExtents`)
+///   whenever the right wrist target lies
 ///   within the arm's reach and is not turned at the inner reach (`settledHoldArms`' grip: the
 ///   hand's axes are then `B.forward` and `B.right` and its palm `gripPalmPoint(B, w, suit,
 ///   k_right)`), so `weaponBoxPoses`' switch from the snap pose's gun to `heldWeaponPose` at `t =
 ///   1` is seamless.
 /// \pre `arm`'s hand axes unit and orthogonal; `weapon::describe(w).category == k_side_arm`;
 ///   `suit` valid.
-/// \todo ISSUE 26-10-26-11 sidearmInHandBox held-pose equality tested loosely
 [[nodiscard]] WeaponBoxPose sidearmInHandBox(suit::SuitType suit, weapon::WeaponType w,
                                              HumanArmPose const& arm);
 
@@ -196,6 +198,8 @@ struct SidearmSnapPose {
 ///   zero motion, pitch in [-60, 60], `right_forearm = forearmBone(T, right_arm, k_right)`), for
 ///   every side arm, suit and `s` in [0, 1]:
 ///   - `||A - P| - |A_r - P|| <= 2 mm` for `s < 1` (the link keeps its length along the arc);
+///   - `q` and `-q` meet `sidearmArmourExit`'s \pre on `dir` (outside the armour cone's half-angle
+///     of `H.axis`), so `sidearmForkWidths` is defined;
 ///   - no sample of the gun's parts (`weaponPartPoses(gun, w, 0, 1, 0, k_side_arm)`, the trigger
 ///     box excepted, a round part as its box with both radial half extents the larger) lies more
 ///     than 1 mm inside a core body part of `torsoSkeletonPose(state, aim.frame, {})` other than
@@ -204,7 +208,6 @@ struct SidearmSnapPose {
 ///     `forearm_radius`) or its elbow ball (`elbow_joint_radius`).
 ///   Pure, deterministic.
 /// \todo ISSUE 26-10-26-08 Side-arm and melee snap clearance unmeasured
-/// \todo ISSUE 26-12-01-09 Snap pose bar direction meets the armour-exit precondition unproven
 [[nodiscard]] SidearmSnapPose sidearmSnapPose(suit::SuitType suit, weapon::WeaponType w,
                                               BoneFrame const& right_forearm,
                                               HumanArmPose const& right_arm, double hand_share);

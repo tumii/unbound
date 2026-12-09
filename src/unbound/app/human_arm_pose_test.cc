@@ -1150,8 +1150,9 @@ constexpr std::uint64_t k_shooter = 9;
 
 // A heavy with melee, shotgun, chaingun S, chaingun M, disc launcher M switches to position 4
 // through stepWorld, waits out the switch and fires at view pitch +30 degrees: the disc launcher
-// rides the large carrier, so the round leaves the left-shoulder muzzle, and the posed arms show
-// the left arm on the laser with the right arm at rest.
+// rides the large carrier, so the round leaves the left-shoulder muzzle (within 0.5 mm:
+// `fireLaunchBasis` rounds the spawn to whole mm), and the posed arms show the left arm on the
+// laser with the right arm at rest.
 TEST(HeldWeaponPosesSmokeTest, AHeavysMediumOnTheLargeCarrierFiresFromTheLeftShoulderWithTheLaser) {
     GameMap const map = flatFloor();
     PlayerState shooter;
@@ -1208,7 +1209,6 @@ TEST(HeldWeaponPosesSmokeTest, AHeavysMediumOnTheLargeCarrierFiresFromTheLeftSho
             WeaponAim const aim = weaponAimOf(*author);
             Vec3<Length> const muzzle =
                 muzzlePoint(*author, aim, r.action.first_projectile_id & 0xFFFF'FFFFU);
-            // spawnFromBasis rounds the spawn to whole mm.
             expectVecNear(muzzle,
                           Vec3<Length>{fire->position.x, fire->position.y, fire->position.z},
                           0.5 * mm);
@@ -1225,7 +1225,8 @@ TEST(HeldWeaponPosesSmokeTest, AHeavysMediumOnTheLargeCarrierFiresFromTheLeftSho
 
 // A light with a chaingun S in its small position switches to it
 // through stepWorld, waits out the switch and fires at level aim: the round leaves from
-// `muzzlePoint` of the hand mount and the right hand is on the grip of the new body's arm.
+// `muzzlePoint` of the hand mount (within 0.5 mm: `fireLaunchBasis` rounds the spawn to whole mm)
+// and the right hand is on the grip of the new body's arm.
 TEST(HeldWeaponPosesSmokeTest, ALightsSmallGunFiresFromTheMuzzleWithTheRightHandOnTheGrip) {
     GameMap const map = flatFloor();
     PlayerState shooter;
@@ -1280,7 +1281,6 @@ TEST(HeldWeaponPosesSmokeTest, ALightsSmallGunFiresFromTheMuzzleWithTheRightHand
             WeaponAim const aim = weaponAimOf(*author);
             Vec3<Length> const muzzle =
                 muzzlePoint(*author, aim, r.action.first_projectile_id & 0xFFFF'FFFFU);
-            // spawnFromBasis rounds the spawn to whole mm.
             expectVecNear(muzzle,
                           Vec3<Length>{fire->position.x, fire->position.y, fire->position.z},
                           0.5 * mm);

@@ -520,6 +520,56 @@ TEST(SideArmReloadArmTest, InTheHoldWindowThePalmIsOnTheTargetAtEveryPitchAndCle
     }
 }
 
+// The penetration of two boxes along their separating-axis candidates: the smallest overlap of
+// their projections over the 15 axes, negative when some axis separates them.
+Length boxOverlap(WeaponBoxPose const& a, WeaponBoxPose const& b) {
+    std::array<Vec3<double>, 3> const ax{a.right, a.up, a.forward};
+    std::array<Vec3<double>, 3> const bx{b.right, b.up, b.forward};
+    std::array<Length, 3> const ah{a.half_extents.x, a.half_extents.y, a.half_extents.z};
+    std::array<Length, 3> const bh{b.half_extents.x, b.half_extents.y, b.half_extents.z};
+    std::vector<Vec3<double>> axes(ax.begin(), ax.end());
+    axes.insert(axes.end(), bx.begin(), bx.end());
+    for (Vec3<double> const& i : ax) {
+        for (Vec3<double> const& j : bx) {
+            Vec3<double> const c = cross(i, j);
+            if (dot(c, c) > 1e-12) axes.push_back(normalized(c));
+        }
+    }
+    Length overlap = 1e9 * mm;
+    for (Vec3<double> const& n : axes) {
+        Length ra = 0.0 * mm;
+        Length rb = 0.0 * mm;
+        for (std::size_t k = 0; k < 3; ++k) {
+            ra += ah[k] * std::abs(dot(ax[k], n));
+            rb += bh[k] * std::abs(dot(bx[k], n));
+        }
+        overlap = std::min(overlap, Length{ra + rb - abs(dot(b.center - a.center, n))});
+    }
+    return overlap;
+}
+
+// While the old drum falls (p in [0.2, 0.4)) its box clears every box of the right hand, on every
+// suit at every view pitch.
+TEST(SideArmReloadArmTest, TheFallingOldDrumClearsTheRightHand) {
+    for (suit::SuitType const suit : k_suits) {
+        Length worst = -1e9 * mm;
+        for (int pitch = -89; pitch <= 89; pitch += 7) {
+            for (int step = 0; step <= 40; ++step) {
+                double const p = std::min(0.2 + (step * 0.005), 0.4 - 1e-6);
+                PlayerState const state = reloadingAt(suit, WeaponType::k_revolver, p);
+                WeaponAim const aim = aimAt(state, pitch);
+                WeaponPartPoses const loose = looseReloadParts(state, aim, k_now);
+                ASSERT_EQ(loose.count, 1U);
+                HandPose const hand = humanHandPoses(state, aim, k_now).right;
+                for (WeaponBoxPose const& b : hand.parts) {
+                    worst = std::max(worst, boxOverlap(loose.parts[0].pose, b));
+                }
+            }
+        }
+        EXPECT_LT(worst, 0.0 * mm) << suit::name(suit);
+    }
+}
+
 // One millisecond of the pistol reload never moves the left elbow more than 10 mm.
 TEST(SideArmReloadArmTest, TheLeftElbowNeverJumpsOverTheReload) {
     for (suit::SuitType const suit : k_suits) {

@@ -93,19 +93,19 @@ TEST(SolveTwoBoneTest, BeyondReachTheLimbIsStraightTowardTheTarget) {
     }
 }
 
-// The full-reach band (k_two_bone_full_reach_tolerance_mm): a target within it, or on the reach
-// sphere up to rounding on either side, gives the exactly straight limb with no bend toward the
-// hint, the same limb whichever side the rounding falls.
+// The full-reach band (k_two_bone_full_reach_tolerance_mm): a target within it, on the reach
+// sphere, or 1e-10 mm (far above one rounding step, far inside the band) to either side of it
+// gives the exactly straight limb with no bend toward the hint (orthogonal to the direction, so a
+// bend would show fully along it) and the joint on the root-to-target line.
 TEST(SolveTwoBoneTest, TargetsWithinTheFullReachBandGiveTheSameStraightLimbWithNoBend) {
     Vec3<double> const dir = normalized(Vec3<double>{0.6, -0.3, 0.2});
-    // A hint orthogonal to the direction, so a bend would show fully along it.
     Vec3<double> const hint = normalized(cross(dir, Vec3<double>{0.0, 0.0, 1.0}));
     for (Lengths const& l : k_lengths) {
         Length const reach = l.first + l.second;
         Vec3<Length> const straight_joint = k_root + dir * l.first;
         Vec3<Length> const straight_effector = k_root + dir * reach;
         std::array<Length, 4> const distances = {reach - (k_two_bone_full_reach_tolerance_mm * 0.5),
-                                                 reach - (1e-13 * mm), reach, reach + (1e-13 * mm)};
+                                                 reach - (1e-10 * mm), reach, reach + (1e-10 * mm)};
         for (Length const d : distances) {
             Vec3<Length> const target = k_root + dir * d;
             TwoBonePosture const p = solveTwoBone(k_root, target, l.first, l.second, hint);
@@ -115,7 +115,6 @@ TEST(SolveTwoBoneTest, TargetsWithinTheFullReachBandGiveTheSameStraightLimbWithN
             EXPECT_NEAR(distanceMm(p.joint, straight_joint), 0.0, 1e-9);
             EXPECT_NEAR(distanceMm(p.effector, straight_effector), 0.0, 1e-9);
             EXPECT_NEAR(dot(mmVec(p.joint - p.root), hint), 0.0, 1e-9);
-            // The joint on the root-to-target line.
             EXPECT_NEAR(magnitude(cross(mmVec(p.joint - p.root), dir)), 0.0, 1e-9);
         }
     }
@@ -146,8 +145,8 @@ TEST(SolveTwoBoneTest, BelowTheInnerRadiusTheLimbFoldsTowardTheTarget) {
     EXPECT_NEAR(distanceMm(p.effector, expected), 0.0, 1e-6);
 }
 
-// The inner-reach band (k_two_bone_inner_reach_tolerance_mm): a target within it, or on the
-// inner reach sphere up to rounding on either side, gives the exactly folded limb with no bend
+// The inner-reach band (k_two_bone_inner_reach_tolerance_mm): a target within it, on the inner
+// reach sphere, or 1e-10 mm to either side of it gives the exactly folded limb with no bend
 // toward the hint, the joint ahead of the root when the first segment is the longer one and
 // behind it otherwise.
 TEST(SolveTwoBoneTest, TargetsWithinTheInnerReachBandGiveTheSameFoldedLimbWithNoBend) {
@@ -159,7 +158,7 @@ TEST(SolveTwoBoneTest, TargetsWithinTheInnerReachBandGiveTheSameFoldedLimbWithNo
         Vec3<Length> const folded_joint = k_root + dir * (l.first * joint_side);
         Vec3<Length> const folded_effector = k_root + dir * inner;
         std::array<Length, 5> const distances = {
-            inner - (1e-13 * mm), inner, inner + (1e-13 * mm),
+            inner - (1e-10 * mm), inner, inner + (1e-10 * mm),
             inner + (k_two_bone_inner_reach_tolerance_mm * 0.5),
             inner + k_two_bone_inner_reach_tolerance_mm};
         for (Length const d : distances) {
@@ -294,8 +293,10 @@ TEST(SlerpUnitTest, AntiparallelEndsRotateAboutTheGivenAxis) {
         EXPECT_NEAR(dot(mid, b), 0.0, 1e-9);
         EXPECT_NEAR(dot(mid, axis), 0.0, 1e-9)
             << "the midpoint lies in the plane normal to the axis";
-        // Right-hand rule: a quarter turn of `a` about `axis` is cross(axis, a).
-        expectSameDirection(cross(axis, a), mid, 1e-9);
+        {
+            SCOPED_TRACE("right-hand rule: a quarter turn of a about axis is cross(axis, a)");
+            expectSameDirection(cross(axis, a), mid, 1e-9);
+        }
         for (double const t : {0.25, 0.75}) {
             Vec3<double> const r = slerpUnit(a, b, t, axis);
             EXPECT_NEAR(dot(r, axis), 0.0, 1e-9);

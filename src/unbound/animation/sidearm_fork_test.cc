@@ -400,6 +400,49 @@ TEST(SidearmSnapPoseTest, ItsRingIsTheForkWithTheWidthsOfThePinAtRestMidArcAndIn
     }
 }
 
+// On the game's arms the link's bar direction `q` (and `-q`) meets sidearmArmourExit's \pre:
+// outside the armour cone's half-angle of the forearm axis, for every suit, side arm, pitch in
+// [-60, 60] and `s` in [0, 1].
+TEST(SidearmSnapPoseTest, OnTheGamesArmsItsBarDirectionMeetsTheArmourExitPrecondition) {
+    std::size_t checked = 0;
+    for (suit::SuitType const suit : k_suits) {
+        ForearmHull const hull = forearmHull(suit, BodySide::k_right);
+        for (weapon::WeaponType const w : k_side_arms) {
+            if (!sidearmSlot(carrierState(suit, w)).has_value()) continue;
+            for (double pitch = -60.0; pitch <= 60.0; pitch += 15.0) {
+                for (InventorySlot const current :
+                     {InventorySlot::k_melee, InventorySlot::k_weapon_1}) {
+                    GamePose const g = gamePose(suit, w, current, pitch);
+                    Vec3<Length> const pin = sidearmPivot(suit, w, g.forearm);
+                    Vec3<Length> const r0 =
+                        sidearmAttachPoint(sidearmRestBox(suit, w, g.forearm), w) - pin;
+                    HandAxes const x = sidearmLinkHandAxes(suit, g.forearm);
+                    HumanArmPose link = g.arm;
+                    link.hand_forward = x.forward;
+                    link.hand_up = x.up;
+                    Vec3<Length> const r1 =
+                        sidearmAttachPoint(sidearmInHandBox(suit, w, link), w) - pin;
+                    Vec3<double> const k = normalized(cross(r0, r1));
+                    for (int step = 0; step <= 10; ++step) {
+                        double const share = step / 10.0;
+                        SCOPED_TRACE(std::string(suit::name(suit)) + " " +
+                                     std::string(weapon::name(w)) + " pitch " +
+                                     std::to_string(pitch) + " s " + std::to_string(share));
+                        SidearmSnapPose const snap =
+                            sidearmSnapPose(suit, w, g.forearm, g.arm, share);
+                        Vec3<double> const u = normalized(sidearmAttachPoint(snap.gun, w) - pin);
+                        Vec3<double> const q = normalized(k - u * dot(k, u));
+                        EXPECT_TRUE(exitDirAllowed(hull, g.forearm, q));
+                        EXPECT_TRUE(exitDirAllowed(hull, g.forearm, -q));
+                        ++checked;
+                    }
+                }
+            }
+        }
+    }
+    EXPECT_GT(checked, 0u);
+}
+
 // --- the link at rest: clearance ---
 
 // Signed distance of `p` outside the box `b` (negative inside), mm.
