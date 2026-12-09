@@ -34,7 +34,7 @@ bazel build //tools/scene_replay:scene_replay //src/unbound/app:main
 
 advent_config "$config"
 
-bazel-bin/tools/scene_replay/scene_replay --out "$scene.ubreplay" \
+bazel-bin/tools/scene_replay/scene_replay --out "$scene.replay.ubd" \
     --digest "$scene.digest" --trace "$scene.trace" \
     --mode tdm --map arx_novena_ta --viewer 0 --spawn-xy 184957,-311091 --suit light --ego-team 2 \
     --weapons "sword,pistol,disc_launcher_s" --slot 1 --armor 10 --name "deep light" --until 5500 \
@@ -69,7 +69,7 @@ expect_trace 'event buckler_block 0 1 31 pistol 152957 -311091 60600 1'
 # HUD set <hud>, muxed to feature_<name>_raw.mp4.
 capture() {
     rm -rf "$out/cap_$1"
-    ./play --config-dir "$config" --replay "$scene.ubreplay" \
+    ./play --config-dir "$config" --replay "$scene.replay.ubd" \
         --capture "$out/cap_$1" --capture-hud "$4" \
         --capture-track "$here/feature_$1.track" --capture-from "$2" --capture-to "$3"
     python3 tools/capture/mux.py "$out/cap_$1" "$out/feature_$1_raw.mp4"

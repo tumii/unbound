@@ -34,7 +34,7 @@ bazel build //tools/scene_replay:scene_replay //src/unbound/app:main
 mkdir -p "$out"
 advent_config "$config"
 
-bazel-bin/tools/scene_replay/scene_replay --out "$scene.ubreplay" \
+bazel-bin/tools/scene_replay/scene_replay --out "$scene.replay.ubd" \
     --digest "$scene.digest" --trace "$scene.trace" \
     --mode tdm --map arx_novena_ta --viewer 0 --spawn-xy 184957,-311091 --suit light --ego-team 2 \
     --weapons "sword,pistol,disc_launcher_s" --slot 1 --armor 10 --name "deep light" --until 6000 \
@@ -72,7 +72,7 @@ grep -qxF -- "$block" "$scene.trace" || fail "$block"
 # the given HUD set, muxed to gameplay_<name>_raw.mp4.
 capture() {
     rm -rf "$out/cap_gameplay_$1"
-    ./play --config-dir "$config" --replay "$scene.ubreplay" --capture "$out/cap_gameplay_$1" \
+    ./play --config-dir "$config" --replay "$scene.replay.ubd" --capture "$out/cap_gameplay_$1" \
         --capture-from "$2" --capture-to "$3" \
         --capture-track "$here/gameplay_$1.track" --capture-hud "$4"
     python3 tools/capture/mux.py "$out/cap_gameplay_$1" "$out/gameplay_$1_raw.mp4"

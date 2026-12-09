@@ -5,9 +5,9 @@
 # 60 fps), from two match replays, in four captures joined by hard cuts (gameplay_edit.json):
 # - two quick kills, each agent 1's first person through its midair disc shot on agent 0, the
 #   fire, the disc's arrival and the blast:
-#   - 47.0 m, from 20261202-204524-raindance_ta-client-low.ubreplay (gameplay_q2.track);
-#   - 48.3 m, from 20261202-211148-ubd_drop-client-low.ubreplay (gameplay_q1.track);
-# - the lead-in of clip B, from 20261202-211148-ubd_drop-client-low.ubreplay: agent 1's first
+#   - 47.0 m, from 20261202-204524-raindance_ta-client-low.replay.ubd (gameplay_q2.track);
+#   - 48.3 m, from 20261202-211148-ubd_drop-client-low.replay.ubd (gameplay_q1.track);
+# - the lead-in of clip B, from 20261202-211148-ubd_drop-client-low.replay.ubd: agent 1's first
 #   person up to its 90.0 m disc shot, easing to half speed for the fire (gameplay_b_lead.track);
 # - clip B itself, from the same replay: the ride on that disc, an orbit round agent 0 as the
 #   disc arrives, and a held camera on its body and the blast (gameplay_b.track), captured at
@@ -33,8 +33,8 @@ here=tools/capture/advent/02
 out=generated/advent/02
 config="$out/config"
 replays="$(git rev-parse --path-format=absolute --git-common-dir)/../replays"
-replay_b="$replays/20261202-211148-ubd_drop-client-low.ubreplay"
-replay_c="$replays/20261202-204524-raindance_ta-client-low.ubreplay"
+replay_b="$replays/20261202-211148-ubd_drop-client-low.replay.ubd"
+replay_c="$replays/20261202-204524-raindance_ta-client-low.replay.ubd"
 
 bazel build //src/unbound/app:main
 

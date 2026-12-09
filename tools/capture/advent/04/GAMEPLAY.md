@@ -7,9 +7,9 @@ Names are read from the kill feed of each render (drop roster: imot = 0, tumi = 
 
 | Render | Replay | Killer, victim | Kill time | Gap | Speeds (killer, victim) | Capture | Length |
 |---|---|---|---|---|---|---|---|
-| `gameplay_long.mp4` | `20261202-212413-ubd_drop-client-low.ubreplay` | tumi (1), hendrik (2) | 408870 ms | 62.5 m | 0.0, 20.4 m/s | 406270 to 409970 | 3.483 s |
-| `gameplay_pov.mp4` | `20261202-202000-arx_novena_ta-client-low.ubreplay` | tumi (1), imot (0) | 256890 ms | 58.3 m | 8.3, 12.9 m/s | 254290 to 257990 | 6.58 s |
-| `gameplay_arx.mp4` | `20261202-202000-arx_novena_ta-client-low.ubreplay` | tumi (1), imot (0) | 256890 ms | 58.3 m | 8.3, 12.9 m/s | 254290 to 257990 | 6.367 s |
+| `gameplay_long.mp4` | `20261202-212413-ubd_drop-client-low.replay.ubd` | tumi (1), hendrik (2) | 408870 ms | 62.5 m | 0.0, 20.4 m/s | 406270 to 409970 | 3.483 s |
+| `gameplay_pov.mp4` | `20261202-202000-arx_novena_ta-client-low.replay.ubd` | tumi (1), imot (0) | 256890 ms | 58.3 m | 8.3, 12.9 m/s | 254290 to 257990 | 6.58 s |
+| `gameplay_arx.mp4` | `20261202-202000-arx_novena_ta-client-low.replay.ubd` | tumi (1), imot (0) | 256890 ms | 58.3 m | 8.3, 12.9 m/s | 254290 to 257990 | 6.367 s |
 
 ## Rebuilding
 
@@ -22,13 +22,13 @@ tools/capture/advent/04/gameplay.sh
 The capture lines, as `gameplay.sh` runs them (`$config` is `generated/advent/04/config`):
 
 ```sh
-./play --config-dir "$config" --replay "$replays/20261202-212413-ubd_drop-client-low.ubreplay" \
+./play --config-dir "$config" --replay "$replays/20261202-212413-ubd_drop-client-low.replay.ubd" \
     --capture generated/advent/04/cap_gameplay_long --capture-from 406270 --capture-to 409970 \
     --capture-track tools/capture/advent/04/gameplay_long.track --capture-hud killfeed
-./play --config-dir "$config" --replay "$replays/20261202-202000-arx_novena_ta-client-low.ubreplay" \
+./play --config-dir "$config" --replay "$replays/20261202-202000-arx_novena_ta-client-low.replay.ubd" \
     --capture generated/advent/04/cap_gameplay_pov --capture-from 254290 --capture-to 257990 \
     --capture-track tools/capture/advent/04/gameplay_pov.track --capture-hud ego
-./play --config-dir "$config" --replay "$replays/20261202-202000-arx_novena_ta-client-low.ubreplay" \
+./play --config-dir "$config" --replay "$replays/20261202-202000-arx_novena_ta-client-low.replay.ubd" \
     --capture generated/advent/04/cap_gameplay_arx --capture-from 254290 --capture-to 257990 \
     --capture-track tools/capture/advent/04/gameplay_arx.track --capture-hud killfeed
 python3 tools/capture/mux.py generated/advent/04/cap_gameplay_long generated/advent/04/gameplay_long_raw.mp4

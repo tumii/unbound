@@ -96,7 +96,7 @@ TEST(SceneReplaySmoke, BadArgumentExitsTwoWithTheErrorOnStderr) {
     EXPECT_EQ(runBinary({"--out", out.string(), "--map", "t2_katabatic"}, dir / "stdout.txt",
                         dir / "stderr.txt"),
               2);
-    EXPECT_NE(readText(dir / "stderr.txt").find("--out must end in .ubreplay"), std::string::npos)
+    EXPECT_NE(readText(dir / "stderr.txt").find("--out must end in .replay.ubd"), std::string::npos)
         << readText(dir / "stderr.txt");
     EXPECT_FALSE(std::filesystem::exists(out));
 }
@@ -106,7 +106,7 @@ TEST(SceneReplaySmoke, DemoSceneWritesADecodableFileAndTheLibraryTrace) {
         std::filesystem::path(::testing::TempDir()) / "scene_replay_smoke";
     std::filesystem::remove_all(dir);
     std::filesystem::create_directories(dir);
-    std::filesystem::path const out = dir / "demo.ubreplay";
+    std::filesystem::path const out = dir / "demo.replay.ubd";
     std::vector<std::string> const args = {
         "--out",      out.string(),
         "--mode",     "ctf",
@@ -164,7 +164,7 @@ TEST(SceneReplaySmoke, DigestFileIsTheLibraryDigest) {
     std::filesystem::remove_all(dir);
     std::filesystem::create_directories(dir);
     std::filesystem::path const digest = dir / "digest.txt";
-    std::vector<std::string> const args = digestArgs(dir / "d.ubreplay", digest.string());
+    std::vector<std::string> const args = digestArgs(dir / "d.replay.ubd", digest.string());
     ASSERT_EQ(runBinary(args, dir / "stdout.txt"), 0);
     ASSERT_TRUE(std::filesystem::exists(digest));
 
@@ -190,7 +190,7 @@ TEST(SceneReplaySmoke, UnwritableDigestPathExitsFive) {
     // An existing directory cannot be opened as a file (missing parents would be created).
     std::filesystem::path const digest = dir / "a_directory";
     std::filesystem::create_directories(digest);
-    EXPECT_EQ(runBinary(digestArgs(dir / "d.ubreplay", digest.string()), dir / "stdout.txt",
+    EXPECT_EQ(runBinary(digestArgs(dir / "d.replay.ubd", digest.string()), dir / "stdout.txt",
                         dir / "stderr.txt"),
               5);
 }

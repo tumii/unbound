@@ -22,7 +22,7 @@ using Args = std::vector<std::string_view>;
 
 // A valid two-agent ctf scene: the ego on team 1, one agent on team 2.
 Args base() {
-    return {"--out",   "out/scene.ubreplay",           "--map", "t2_katabatic", "--ego-team", "1",
+    return {"--out",   "out/scene.replay.ubd",         "--map", "t2_katabatic", "--ego-team", "1",
             "--agent", "suit=medium,team=2,x=6000,y=0"};
 }
 
@@ -48,7 +48,7 @@ SceneReplayArgs parsed(Args const& args) {
 
 TEST(ParseSceneReplayArgs, ValidSceneParses) {
     SceneReplayArgs const args = parsed(base());
-    EXPECT_EQ(args.script.out_dir, "out/scene.ubreplay");
+    EXPECT_EQ(args.script.out_dir, "out/scene.replay.ubd");
     EXPECT_EQ(args.script.map_name, "t2_katabatic");
     EXPECT_EQ(args.script.agents.size(), 2U);
 }
@@ -79,9 +79,9 @@ TEST(ParseSceneReplayArgs, UnsupportedModeIsRefused) {
 // Error 4.
 TEST(ParseSceneReplayArgs, MapMustBeACatalogueStem) {
     std::string const want = "--map must be a catalogue map stem";
-    EXPECT_EQ(errorOf({"--out", "a.ubreplay"}), want);
-    EXPECT_EQ(errorOf({"--out", "a.ubreplay", "--map", "flat"}), want);
-    EXPECT_EQ(errorOf({"--out", "a.ubreplay", "--map", "maps/t2_katabatic.map.ubd"}), want);
+    EXPECT_EQ(errorOf({"--out", "a.replay.ubd"}), want);
+    EXPECT_EQ(errorOf({"--out", "a.replay.ubd", "--map", "flat"}), want);
+    EXPECT_EQ(errorOf({"--out", "a.replay.ubd", "--map", "maps/t2_katabatic.map.ubd"}), want);
 }
 
 // Error 5, one case per staged thing, in the documented order of names.
@@ -110,8 +110,8 @@ TEST(ParseSceneReplayArgs, StagedThingsAreRefusedByName) {
 }
 
 TEST(ParseSceneReplayArgs, AgentCarryingAnEnemyFlagIsAccepted) {
-    EXPECT_EQ(errorOf({"--out", "a.ubreplay", "--map", "t2_katabatic", "--ego-team", "1", "--agent",
-                       "suit=medium,team=2,x=6000,y=0,flag=1"}),
+    EXPECT_EQ(errorOf({"--out", "a.replay.ubd", "--map", "t2_katabatic", "--ego-team", "1",
+                       "--agent", "suit=medium,team=2,x=6000,y=0,flag=1"}),
               "<parsed>");
 }
 
@@ -123,29 +123,31 @@ TEST(ParseSceneReplayArgs, FirstStagedThingInDocumentedOrderWins) {
 // Error 6.
 TEST(ParseSceneReplayArgs, OutMustEndInUbreplay) {
     EXPECT_EQ(errorOf({"--out", "out/scene.replay", "--map", "t2_katabatic"}),
-              "--out must end in .ubreplay");
+              "--out must end in .replay.ubd");
 }
 
 // Error 7 and its boundary.
 TEST(ParseSceneReplayArgs, TeamBoundaryFollowsTheModesTeamCount) {
-    Args const ctf2 = {"--out", "a.ubreplay", "--map", "t2_katabatic", "--agent", "team=2,x=6000"};
+    Args const ctf2 = {"--out",        "a.replay.ubd", "--map",
+                       "t2_katabatic", "--agent",      "team=2,x=6000"};
     EXPECT_EQ(errorOf(ctf2), "<parsed>");
-    Args const ctf3 = {"--out", "a.ubreplay", "--map", "t2_katabatic", "--agent", "team=3,x=6000"};
+    Args const ctf3 = {"--out",        "a.replay.ubd", "--map",
+                       "t2_katabatic", "--agent",      "team=3,x=6000"};
     EXPECT_EQ(errorOf(ctf3), "agent 1: team 3 is beyond ctf's 2 teams");
     EXPECT_EQ(errorOf(with(ctf2, {"--mode", "ffa"})), "agent 0: team 1 is beyond ffa's 0 teams");
 }
 
 TEST(ParseSceneReplayArgs, TeamOneIsRefusedInTeamlessModes) {
     // The ego defaults to team 1; it is put on team 0 so agent 1 is the one tested.
-    Args const team1 = {"--out",      "a.ubreplay", "--map",   "t2_katabatic",
-                        "--ego-team", "0",          "--agent", "team=1,x=6000"};
+    Args const team1 = {"--out", "a.replay.ubd", "--map",        "t2_katabatic", "--ego-team",
+                        "0",     "--agent",      "team=1,x=6000"};
     EXPECT_EQ(errorOf(with(team1, {"--mode", "ffa"})), "agent 1: team 1 is beyond ffa's 0 teams");
     EXPECT_EQ(errorOf(with(team1, {"--mode", "roam"})), "agent 1: team 1 is beyond roam's 0 teams");
 }
 
 TEST(ParseSceneReplayArgs, LowestOffendingAgentIndexIsNamed) {
-    EXPECT_EQ(errorOf({"--out", "a.ubreplay", "--map", "t2_katabatic", "--ego-team", "4", "--agent",
-                       "team=3,x=6000"}),
+    EXPECT_EQ(errorOf({"--out", "a.replay.ubd", "--map", "t2_katabatic", "--ego-team", "4",
+                       "--agent", "team=3,x=6000"}),
               "agent 0: team 4 is beyond ctf's 2 teams");
 }
 
@@ -159,7 +161,7 @@ TEST(ParseSceneReplayArgs, ViewerBoundaries) {
 }
 
 TEST(ParseSceneReplayArgs, ModeAndViewerAreTakenOutAnywhere) {
-    Args const args = {"--viewer",   "1",   "--out",   "out/scene.ubreplay",
+    Args const args = {"--viewer",   "1",   "--out",   "out/scene.replay.ubd",
                        "--mode",     "tdm", "--map",   "t2_katabatic",
                        "--ego-team", "1",   "--agent", "suit=medium,team=2,x=6000,y=0"};
     SceneReplayArgs const got = parsed(args);
@@ -170,7 +172,7 @@ TEST(ParseSceneReplayArgs, ModeAndViewerAreTakenOutAnywhere) {
 }
 
 TEST(ParseSceneReplayArgs, ModeBetweenAFlagAndItsSceneNeighbours) {
-    Args const args = {"--out",      "out/scene.ubreplay",
+    Args const args = {"--out",      "out/scene.replay.ubd",
                        "--map",      "t2_katabatic",
                        "--ego-team", "1",
                        "--mode",     "ffa",
@@ -186,8 +188,8 @@ TEST(ParseSceneReplayArgs, RepeatedModeLastWins) {
 }
 
 TEST(ParseSceneReplayArgs, EveryModeNameIsAccepted) {
-    Args const teamless = {"--out",      "a.ubreplay", "--map",   "t2_katabatic",
-                           "--ego-team", "0",          "--agent", "x=6000"};
+    Args const teamless = {"--out", "a.replay.ubd", "--map", "t2_katabatic", "--ego-team",
+                           "0",     "--agent",      "x=6000"};
     EXPECT_EQ(parsed(with(teamless, {"--mode", "roam"})).options.mode, ModeKind::k_roam);
     EXPECT_EQ(parsed(with(teamless, {"--mode", "ffa"})).options.mode, ModeKind::k_ffa);
     EXPECT_EQ(parsed(with(teamless, {"--mode", "tdm"})).options.mode, ModeKind::k_tdm);
@@ -210,7 +212,7 @@ Args inMode(ModeKind mode, Args const& extra = {}) {
 
 // A scene with every agent on team 0, for the teamless modes.
 Args teamless(ModeKind mode, Args const& extra = {}) {
-    return with({"--out", "a.ubreplay", "--map", "t2_katabatic", "--ego-team", "0", "--agent",
+    return with({"--out", "a.replay.ubd", "--map", "t2_katabatic", "--ego-team", "0", "--agent",
                  "x=6000", "--mode", modeName(mode)},
                 extra);
 }
@@ -252,7 +254,7 @@ TEST(ParseSceneReplayArgs, TeamScoreSetsThatTeamOnly) {
 }
 
 TEST(ParseSceneReplayArgs, TeamScoreAndClockLeftAreTakenOutAnywhere) {
-    Args const args = {"--team-score", "2=1", "--out",   "out/scene.ubreplay",
+    Args const args = {"--team-score", "2=1", "--out",   "out/scene.replay.ubd",
                        "--clock-left", "20",  "--map",   "t2_katabatic",
                        "--ego-team",   "1",   "--agent", "suit=medium,team=2,x=6000",
                        "--team-score", "1=3"};
@@ -374,8 +376,8 @@ TEST(ParseSceneReplayArgs, RoamRefusesTheClock) {
 }
 
 TEST(ParseSceneReplayArgs, AgentCarryingItsOwnTeamsFlagIsRefused) {
-    EXPECT_EQ(errorOf({"--out", "a.ubreplay", "--map", "t2_katabatic", "--ego-team", "1", "--agent",
-                       "team=2,x=6000,flag=2"}),
+    EXPECT_EQ(errorOf({"--out", "a.replay.ubd", "--map", "t2_katabatic", "--ego-team", "1",
+                       "--agent", "team=2,x=6000,flag=2"}),
               "agent 1: cannot carry its own team's flag");
     EXPECT_EQ(errorOf(with(base(), {"--ego-flag", "1"})),
               "agent 0: cannot carry its own team's flag");
@@ -386,7 +388,7 @@ TEST(ParseSceneReplayArgs, EgoFlagOfTheEnemyTeamIsAcceptedIntoFlagTeam) {
 }
 
 TEST(ParseSceneReplayArgs, SecondCarrierOfTheSameFlagIsRefused) {
-    Args const args = {"--out",   "a.ubreplay",   "--map", "t2_katabatic", "--ego-team",
+    Args const args = {"--out",   "a.replay.ubd", "--map", "t2_katabatic", "--ego-team",
                        "1",       "--ego-flag",   "2",     "--agent",      "team=1,x=3000,flag=2",
                        "--agent", "team=2,x=6000"};
     EXPECT_EQ(errorOf(args), "agent 1: team 2's flag is already carried by agent 0");
@@ -486,15 +488,15 @@ TEST(ParseSceneReplayArgs, FirstDoActionOfARouteAgentNamesIt) {
 }
 
 TEST(ParseSceneReplayArgs, RouteAgentCannotStartWithAFlag) {
-    EXPECT_EQ(errorOf({"--out", "a.ubreplay", "--map", "t2_katabatic", "--ego-team", "1", "--agent",
-                       "suit=medium,team=2,x=6000,y=0,flag=1", "--route-agent", "1=a"}),
+    EXPECT_EQ(errorOf({"--out", "a.replay.ubd", "--map", "t2_katabatic", "--ego-team", "1",
+                       "--agent", "suit=medium,team=2,x=6000,y=0,flag=1", "--route-agent", "1=a"}),
               "agent 1 follows a route and cannot start with a flag");
 }
 
 TEST(ParseSceneReplayArgs, DoActionIsReportedBeforeAFlag) {
-    EXPECT_EQ(errorOf({"--out", "a.ubreplay", "--map", "t2_katabatic", "--ego-team", "1", "--agent",
-                       "suit=medium,team=2,x=6000,y=0,flag=1", "--route-agent", "1=a", "--do",
-                       "1:move:l:500@0"}),
+    EXPECT_EQ(errorOf({"--out", "a.replay.ubd", "--map", "t2_katabatic", "--ego-team", "1",
+                       "--agent", "suit=medium,team=2,x=6000,y=0,flag=1", "--route-agent", "1=a",
+                       "--do", "1:move:l:500@0"}),
               "agent 1 follows a route and takes no --do actions");
 }
 
@@ -507,7 +509,7 @@ TEST(ParseSceneReplayArgs, EarlierCheckWinsOverRouteAgentChecks) {
 
 TEST(ParseSceneReplayArgs, RouteAgentIsTakenOutWhereverItStands) {
     SceneReplayArgs const args =
-        parsed({"--route-agent", "1=a.json", "--out", "out/s.ubreplay", "--map", "t2_katabatic",
+        parsed({"--route-agent", "1=a.json", "--out", "out/s.replay.ubd", "--map", "t2_katabatic",
                 "--ego-team", "1", "--agent", "suit=medium,team=2,x=6000,y=0"});
     EXPECT_EQ(args.options.route_agents, (std::vector<SceneRouteAgentArg>{{1, "a.json"}}));
     EXPECT_EQ(args.script.agents.size(), 2U);

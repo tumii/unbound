@@ -27,7 +27,8 @@ namespace unbound::replay {
 /// \brief Flush the open file at least this often, in recording ticks.
 inline constexpr std::int64_t k_flush_period_ticks = 100;
 
-/// \brief `<YYYYMMDD-HHMMSS>-<stem>-<role>-<fidelity>[-ring].ubreplay`, the time being
+/// \brief `<YYYYMMDD-HHMMSS>-<stem>-<role>-<fidelity>[-ring]` + k_replay_file_suffix
+///   (".replay.ubd"), the time being
 ///   `header.started_unix_s` in UTC (proleptic Gregorian, so 0 is `19700101-000000`); every stem
 ///   byte outside [A-Za-z0-9_-] becomes '_', and an empty stem becomes "map". `-ring` exactly when
 ///   `ring_save`. Role and fidelity are roleName and fidelityName.
@@ -55,7 +56,7 @@ inline constexpr std::int64_t k_flush_period_ticks = 100;
 ///   tick when it is created or cleared. The ring Recorder is created with the session and replaced
 ///   by a fresh one whenever the ring is cleared. A name that already exists in `directory` gets
 ///   "-2", "-3", ... before
-///   ".ubreplay". Written files are left in `directory`; nothing is ever deleted.
+///   k_replay_file_suffix. Written files are left in `directory`; nothing is ever deleted.
 class RecordingSession {
    public:
     /// \brief A session for `role` with no map begun, no file open, "wanted" =

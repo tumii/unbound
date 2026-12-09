@@ -107,29 +107,29 @@ std::vector<std::optional<std::uint64_t>> groupViewers(DecodedReplay const& file
 
 TEST(ReplayFileNameTest, TheEpochIsFormattedInUtc) {
     EXPECT_EQ(replayFileName(Header{Role::k_server, Fidelity::k_low, "cave", 0}, false),
-              "19700101-000000-cave-server-low.ubreplay");
+              "19700101-000000-cave-server-low.replay.ubd");
 }
 
 TEST(ReplayFileNameTest, AKnownSecondIsFormattedInUtc) {
     // 1700000000 s after the epoch is 20231114-221320 UTC.
     EXPECT_EQ(replayFileName(Header{Role::k_client, Fidelity::k_high, "cave", k_now}, false),
-              "20231114-221320-cave-client-high.ubreplay");
+              "20231114-221320-cave-client-high.replay.ubd");
 }
 
 TEST(ReplayFileNameTest, DisallowedStemBytesBecomeUnderscores) {
     EXPECT_EQ(replayFileName(Header{Role::k_server, Fidelity::k_low, "a b/c.d-_Z9", 0}, false),
-              "19700101-000000-a_b_c_d-_Z9-server-low.ubreplay");
+              "19700101-000000-a_b_c_d-_Z9-server-low.replay.ubd");
 }
 
 TEST(ReplayFileNameTest, AnEmptyStemBecomesMap) {
     EXPECT_EQ(replayFileName(Header{Role::k_server, Fidelity::k_low, "", 0}, false),
-              "19700101-000000-map-server-low.ubreplay");
+              "19700101-000000-map-server-low.replay.ubd");
 }
 
 TEST(ReplayFileNameTest, RingSavesAndOnlyThemCarryTheRingSuffix) {
     Header const h{Role::k_server, Fidelity::k_high, "cave", 0};
-    EXPECT_EQ(replayFileName(h, true), "19700101-000000-cave-server-high-ring.ubreplay");
-    EXPECT_EQ(replayFileName(h, false), "19700101-000000-cave-server-high.ubreplay");
+    EXPECT_EQ(replayFileName(h, true), "19700101-000000-cave-server-high-ring.replay.ubd");
+    EXPECT_EQ(replayFileName(h, false), "19700101-000000-cave-server-high.replay.ubd");
 }
 
 // --- RecordingSession: lifecycle ----------------------------------------------------------------
@@ -247,7 +247,7 @@ TEST(RecordingSessionTest, TwoFilesInTheSameSecondGetDistinctNames) {
     std::string const second = session.start(std::nullopt, k_now);
     EXPECT_NE(second, first);
     EXPECT_EQ(first, replayFileName(Header{Role::k_server, Fidelity::k_low, "cave", k_now}, false));
-    EXPECT_EQ(second, "20231114-221320-cave-server-low-2.ubreplay");
+    EXPECT_EQ(second, "20231114-221320-cave-server-low-2.replay.ubd");
     EXPECT_EQ(filesIn(dir).size(), 2u);
 }
 

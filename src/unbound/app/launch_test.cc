@@ -45,7 +45,7 @@ TEST(LaunchArgsTest, LocalModeEmitsThePlayFlag) {
 TEST(PanelChildrenTest, ReplayModeAnswersWatchingTheFile) {
     StartAction action;
     action.mode = StartAction::Mode::k_replay;
-    action.replay_file = "19700101-000000-cave-server-low.ubreplay";
+    action.replay_file = "19700101-000000-cave-server-low.replay.ubd";
     PanelChildren children;
     std::string const status = children.launch("/bin/true", action);
     if (status.find("launch failed") != std::string::npos) {
@@ -86,7 +86,7 @@ TEST(LaunchArgsTest, ConnectSplitsAtTheLastColon) {
 
 TEST(LaunchArgsTest, ReplayPassesAnAbsolutePathEndingInTheFileName) {
     StartAction action = actionOf(StartAction::Mode::k_replay);
-    action.replay_file = "19700101-000000-cave-server-low.ubreplay";
+    action.replay_file = "19700101-000000-cave-server-low.replay.ubd";
     std::vector<std::string> const args = launchArgs(action);
     ASSERT_EQ(args.size(), 2u);
     EXPECT_EQ(args[0], "--replay");

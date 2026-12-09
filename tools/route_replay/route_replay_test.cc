@@ -51,11 +51,11 @@ std::string errorOf(std::vector<std::string_view> const& args) {
 }
 
 TEST(ParseRouteReplayArgs, AllThreeFlagsInAnyOrder) {
-    RouteReplayArgs const want{"r.json", "o.ubreplay", 500};
+    RouteReplayArgs const want{"r.json", "o.replay.ubd", 500};
     for (auto const& args : std::vector<std::vector<std::string_view>>{
-             {"--route", "r.json", "--out", "o.ubreplay", "--tail-ms", "500"},
-             {"--tail-ms", "500", "--out", "o.ubreplay", "--route", "r.json"},
-             {"--out", "o.ubreplay", "--tail-ms", "500", "--route", "r.json"}}) {
+             {"--route", "r.json", "--out", "o.replay.ubd", "--tail-ms", "500"},
+             {"--tail-ms", "500", "--out", "o.replay.ubd", "--route", "r.json"},
+             {"--out", "o.replay.ubd", "--tail-ms", "500", "--route", "r.json"}}) {
         auto const r = parse(args);
         ASSERT_TRUE(std::holds_alternative<RouteReplayArgs>(r));
         EXPECT_EQ(want, std::get<RouteReplayArgs>(r));
@@ -63,22 +63,22 @@ TEST(ParseRouteReplayArgs, AllThreeFlagsInAnyOrder) {
 }
 
 TEST(ParseRouteReplayArgs, TailDefaultsWhenAbsent) {
-    auto const r = parse({"--route", "r.json", "--out", "o.ubreplay"});
+    auto const r = parse({"--route", "r.json", "--out", "o.replay.ubd"});
     ASSERT_TRUE(std::holds_alternative<RouteReplayArgs>(r));
     EXPECT_EQ(k_default_tail_ms, std::get<RouteReplayArgs>(r).tail_ms);
 }
 
 TEST(ParseRouteReplayArgs, RepeatedFlagLastWins) {
-    auto const r = parse({"--route", "a.json", "--out", "a.ubreplay", "--tail-ms", "100", "--route",
-                          "b.json", "--out", "b.ubreplay", "--tail-ms", "200"});
+    auto const r = parse({"--route", "a.json", "--out", "a.replay.ubd", "--tail-ms", "100",
+                          "--route", "b.json", "--out", "b.replay.ubd", "--tail-ms", "200"});
     ASSERT_TRUE(std::holds_alternative<RouteReplayArgs>(r));
-    EXPECT_EQ((RouteReplayArgs{"b.json", "b.ubreplay", 200}), std::get<RouteReplayArgs>(r));
+    EXPECT_EQ((RouteReplayArgs{"b.json", "b.replay.ubd", 200}), std::get<RouteReplayArgs>(r));
 }
 
 TEST(ParseRouteReplayArgs, TailBoundsAccepted) {
     std::string const max = std::to_string(k_max_tail_ms);
     for (std::string const& v : {std::string("0"), max}) {
-        auto const r = parse({"--route", "r.json", "--out", "o.ubreplay", "--tail-ms", v});
+        auto const r = parse({"--route", "r.json", "--out", "o.replay.ubd", "--tail-ms", v});
         ASSERT_TRUE(std::holds_alternative<RouteReplayArgs>(r)) << v;
         EXPECT_EQ(std::stoi(v), std::get<RouteReplayArgs>(r).tail_ms);
     }
@@ -89,7 +89,7 @@ TEST(ParseRouteReplayArgs, TailOutOfRangeOrMalformedRejected) {
     for (std::string const& v :
          {std::string("-10"), over, std::string("15"), std::string("abc"), std::string("20x")}) {
         EXPECT_EQ("invalid value for --tail-ms: '" + v + "'",
-                  errorOf({"--route", "r.json", "--out", "o.ubreplay", "--tail-ms", v}));
+                  errorOf({"--route", "r.json", "--out", "o.replay.ubd", "--tail-ms", v}));
     }
 }
 
@@ -98,7 +98,7 @@ TEST(ParseRouteReplayArgs, UnknownFlag) {
 }
 
 TEST(ParseRouteReplayArgs, UnknownFlagBeforeMissingRoute) {
-    EXPECT_EQ("unknown flag '--bogus'", errorOf({"--out", "o.ubreplay", "--bogus"}));
+    EXPECT_EQ("unknown flag '--bogus'", errorOf({"--out", "o.replay.ubd", "--bogus"}));
 }
 
 TEST(ParseRouteReplayArgs, FlagErrorsLeftToRight) {
@@ -116,14 +116,14 @@ TEST(ParseRouteReplayArgs, MissingOutBeforeSuffix) {
 }
 
 TEST(ParseRouteReplayArgs, OutSuffixChecked) {
-    EXPECT_EQ("--out must end in .ubreplay", errorOf({"--route", "r.json", "--out", "o.json"}));
+    EXPECT_EQ("--out must end in .replay.ubd", errorOf({"--route", "r.json", "--out", "o.json"}));
 }
 
 TEST(ParseRouteReplayArgs, TrailingFlagMissingValue) {
     EXPECT_EQ("missing value for --out", errorOf({"--route", "r.json", "--out"}));
-    EXPECT_EQ("missing value for --route", errorOf({"--out", "o.ubreplay", "--route"}));
+    EXPECT_EQ("missing value for --route", errorOf({"--out", "o.replay.ubd", "--route"}));
     EXPECT_EQ("missing value for --tail-ms",
-              errorOf({"--route", "r.json", "--out", "o.ubreplay", "--tail-ms"}));
+              errorOf({"--route", "r.json", "--out", "o.replay.ubd", "--tail-ms"}));
 }
 
 TEST(ParseRouteReplayArgs, EmptyArgvMissingRoute) { EXPECT_EQ("missing --route", errorOf({})); }
@@ -275,8 +275,8 @@ TEST(RouteReplayLine, GrabAndCapture) {
     res.end = RouteReplayEnd::k_captured;
     EXPECT_EQ(
         "route_replay map=flat team=2 suit=light end=captured run_ticks=900 "
-        "grab_ms=3000 capture_ms=7000 return_ms=4000 out=x.ubreplay",
-        routeReplayLine(lineRoute(), res, "x.ubreplay"));
+        "grab_ms=3000 capture_ms=7000 return_ms=4000 out=x.replay.ubd",
+        routeReplayLine(lineRoute(), res, "x.replay.ubd"));
 }
 
 TEST(RouteReplayLine, GrabOnly) {
@@ -286,8 +286,8 @@ TEST(RouteReplayLine, GrabOnly) {
     res.end = RouteReplayEnd::k_timeout;
     EXPECT_EQ(
         "route_replay map=flat team=2 suit=light end=timeout run_ticks=12000 "
-        "grab_ms=2500 capture_ms=-1 return_ms=-1 out=o.ubreplay",
-        routeReplayLine(lineRoute(), res, "o.ubreplay"));
+        "grab_ms=2500 capture_ms=-1 return_ms=-1 out=o.replay.ubd",
+        routeReplayLine(lineRoute(), res, "o.replay.ubd"));
 }
 
 TEST(RouteReplayLine, Neither) {
@@ -296,8 +296,8 @@ TEST(RouteReplayLine, Neither) {
     res.end = RouteReplayEnd::k_lost_body;
     EXPECT_EQ(
         "route_replay map=flat team=2 suit=light end=lost_body run_ticks=40 "
-        "grab_ms=-1 capture_ms=-1 return_ms=-1 out=o.ubreplay",
-        routeReplayLine(lineRoute(), res, "o.ubreplay"));
+        "grab_ms=-1 capture_ms=-1 return_ms=-1 out=o.replay.ubd",
+        routeReplayLine(lineRoute(), res, "o.replay.ubd"));
 }
 
 TEST(RouteReplayLine, SuitTokenFollowsRouteSuit) {
@@ -306,9 +306,9 @@ TEST(RouteReplayLine, SuitTokenFollowsRouteSuit) {
     res.end = RouteReplayEnd::k_lost_body;
     route::Route r = lineRoute();
     r.suit = suit::SuitType::k_medium;
-    EXPECT_NE(std::string::npos, routeReplayLine(r, res, "o.ubreplay").find(" suit=medium "));
+    EXPECT_NE(std::string::npos, routeReplayLine(r, res, "o.replay.ubd").find(" suit=medium "));
     r.suit = suit::SuitType::k_heavy;
-    EXPECT_NE(std::string::npos, routeReplayLine(r, res, "o.ubreplay").find(" suit=heavy "));
+    EXPECT_NE(std::string::npos, routeReplayLine(r, res, "o.replay.ubd").find(" suit=heavy "));
 }
 
 }  // namespace

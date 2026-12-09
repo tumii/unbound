@@ -67,7 +67,9 @@ struct SceneReplayArgs {
 ///      (`--structure`), non-empty `rubber_patches` (`--rubber-patch`), `deployables`
 ///      (`--deployables`), `match` (`--match`), `verify_determinism` (`--verify-determinism`).
 ///      These stage things that are not on the catalogue map or not under the server's rules.
-///   6. `script.out_dir` not ending in `.ubreplay`: `"--out must end in .ubreplay"`.
+///   6. `script.out_dir` not ending in k_replay_file_suffix: `"--out must end in " +
+///   k_replay_file_suffix`
+///      (reads "--out must end in .replay.ubd").
 ///   7. The lowest index i whose agent team t exceeds `rulesFor(mode).team_count` n:
 ///      `"agent <i>: team <t> is beyond <mode>'s <n> teams"`. The scene's ego defaults to team
 ///      1, so ffa and roam scenes need `--ego-team 0`.

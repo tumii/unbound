@@ -46,7 +46,7 @@ run() {
     for key in $heavy; do
         keys+=(--do "$key")
     done
-    "$replay" --out "$out/feature_$name.ubreplay" --map katabatic_ta --mode ctf \
+    "$replay" --out "$out/feature_$name.replay.ubd" --map katabatic_ta --mode ctf \
         --route-agent "0=routes/katabatic_ta.json" --viewer 0 --until "$until" --name 'core light' \
         --digest "$out/feature_$name.digest" --trace "$out/feature_$name.trace" \
         --agent 'suit=heavy,team=2,x=179083,y=208751,yaw=248.2,slot=2,name=deep heavy' \
@@ -119,7 +119,7 @@ capture() {
     local name="$1" scene="$2" from="$3" to="$4"
     shift 4
     rm -rf "$out/cap_$name"
-    ./play --config-dir "$config" --replay "$out/feature_$scene.ubreplay" \
+    ./play --config-dir "$config" --replay "$out/feature_$scene.replay.ubd" \
         --capture "$out/cap_$name" --capture-hud spot "$@" \
         --capture-track "$here/feature_$name.track" --capture-from "$from" --capture-to "$to"
     python3 tools/capture/mux.py "$out/cap_$name" "$out/feature_${name}_raw.mp4"
