@@ -52,6 +52,7 @@ std::string configNameFromPlayerName(std::string_view player_name) {
 std::string uniqueConfigName(std::string const& dir, std::string const& base) {
     auto const taken = [&](std::string const& name) {
         for (ConfigSection const domain : allConfigSections()) {
+            if (isReadOnlyConfigFile(name, domain)) return true;
             if (std::filesystem::exists(dir + "/" + domainFileName(name, domain))) return true;
         }
         return false;
@@ -87,7 +88,10 @@ GameConfig freshPlayerConfig(std::string const& dir) {
 
 bool installPlayerConfig(std::string const& dir, std::string const& name,
                          GameConfig const& config) {
-    if (!isValidConfigName(name) || isProtectedConfigName(name)) return false;
+    if (!isValidConfigName(name)) return false;
+    for (ConfigSection const domain : allConfigSections()) {
+        if (isReadOnlyConfigFile(name, domain)) return false;
+    }
     std::error_code ec;
     std::filesystem::create_directories(dir, ec);
     for (ConfigSection const domain : allConfigSections()) {
