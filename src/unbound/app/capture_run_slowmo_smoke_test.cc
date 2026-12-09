@@ -32,7 +32,7 @@ namespace {
 
 namespace fs = std::filesystem;
 
-constexpr char const* k_track_path = "tools/capture/examples/demo_b_slowmo.track";
+constexpr char const* k_track_path = "tools/capture/examples/demo_b_slowmo.track.ubd";
 constexpr std::int64_t k_s = 1'000'000'000;
 constexpr std::uint64_t k_viewer_id = 1;
 
@@ -100,7 +100,7 @@ TEST(SlowmoTrackSmokeTest, ACaptureWithTheExamplesSpeedKeysRunsToTheRemappedCoun
     ASSERT_TRUE(p.options.has_value()) << p.error;
     CaptureOptions const options = *p.options;
     VoiceSampleBank const bank{};
-    CaptureRun run(options, replay::ReplayReader(file), "cap.ubreplay", bank, SoundKindVolumes{},
+    CaptureRun run(options, replay::ReplayReader(file), "cap.replay.ubd", bank, SoundKindVolumes{},
                    1.0F, t.speed_keys);
 
     replay::TimeRemap const remap(t.speed_keys, options.from_ns, options.speed_percent);

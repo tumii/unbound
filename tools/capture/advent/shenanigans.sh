@@ -3,16 +3,16 @@
 
 # Builds generated/advent/NN/shenanigans.mp4 (1920x1080, 60 fps) for NN in 02 03 04 05, or for the
 # one NN given as the argument: the "... and shenanigans" sections of advent videos 2 to 5, from
-# 20261202-214646-ubd_drop-client-low.ubreplay. 02, 03 and 05 are a single capture with the camera
-# track tools/capture/advent/NN/shenanigans.track and no HUD; 04 is three captures, muxed to
+# 20261202-214646-ubd_drop-client-low.replay.ubd. 02, 03 and 05 are a single capture with the camera
+# track tools/capture/advent/NN/shenanigans.track.ubd and no HUD; 04 is three captures, muxed to
 # generated/advent/04/shenanigans_04_1..3.mp4 and joined by clip_edit with
 # tools/capture/advent/04/shenanigans_edit.json:
 # - 02: tumi swings imot round on a tether hooked to imot (498600 to 506100, 7.50 s);
 # - 03: imot does donuts round a small orb and is flung away (1574000 to 1579400, 5.40 s);
-# - 04: imot's highest rubber jump, sped up after the bounce (shenanigans.track, 164400 to 172000,
+# - 04: imot's highest rubber jump, sped up after the bounce (shenanigans.track.ubd, 164400 to 172000,
 #   no HUD, 3.46 s); imot's first person through the rubber-grenade throw that catapults him
-#   forward (shenanigans_pov.track, 85960 to 88200, ego HUD, 2.24 s); a fixed ground eye on that
-#   catapult (shenanigans_ground.track, 87000 to 89000, no HUD, 2.00 s);
+#   forward (shenanigans_pov.track.ubd, 85960 to 88200, ego HUD, 2.24 s); a fixed ground eye on that
+#   catapult (shenanigans_ground.track.ubd, 87000 to 89000, no HUD, 2.00 s);
 # - 05: the three-way grapple merry-go-round (669540 to 675040, 5.50 s).
 #
 # The replay is not tracked: it is read from replays/ of the main checkout, also when this runs in
@@ -34,7 +34,7 @@ else
 fi
 
 replays="$(git rev-parse --path-format=absolute --git-common-dir)/../replays"
-replay="$replays/20261202-214646-ubd_drop-client-low.ubreplay"
+replay="$replays/20261202-214646-ubd_drop-client-low.replay.ubd"
 
 bazel build //src/unbound/app:main
 
@@ -52,15 +52,15 @@ capture() {
 for nn in "${sections[@]}"; do
     advent_config "generated/advent/$nn/config"
     case "$nn" in
-        02) capture 02 cap_shenanigans shenanigans.mp4 498600 506100 shenanigans.track no ;;
-        03) capture 03 cap_shenanigans shenanigans.mp4 1574000 1579400 shenanigans.track no ;;
+        02) capture 02 cap_shenanigans shenanigans.mp4 498600 506100 shenanigans.track.ubd no ;;
+        03) capture 03 cap_shenanigans shenanigans.mp4 1574000 1579400 shenanigans.track.ubd no ;;
         04)
-            capture 04 cap_shenanigans_1 shenanigans_04_1.mp4 164400 172000 shenanigans.track no
-            capture 04 cap_shenanigans_2 shenanigans_04_2.mp4 85960 88200 shenanigans_pov.track ego
-            capture 04 cap_shenanigans_3 shenanigans_04_3.mp4 87000 89000 shenanigans_ground.track no
+            capture 04 cap_shenanigans_1 shenanigans_04_1.mp4 164400 172000 shenanigans.track.ubd no
+            capture 04 cap_shenanigans_2 shenanigans_04_2.mp4 85960 88200 shenanigans_pov.track.ubd ego
+            capture 04 cap_shenanigans_3 shenanigans_04_3.mp4 87000 89000 shenanigans_ground.track.ubd no
             python3 tools/clip_edit/edit.py tools/capture/advent/04/shenanigans_edit.json \
                 generated/advent/04/shenanigans.mp4
             ;;
-        05) capture 05 cap_shenanigans shenanigans.mp4 669540 675040 shenanigans.track no ;;
+        05) capture 05 cap_shenanigans shenanigans.mp4 669540 675040 shenanigans.track.ubd no ;;
     esac
 done

@@ -8,7 +8,7 @@
 # Per scene: scene_replay records the route bot and its defenders as a server replay and writes a
 # digest; the run stops before the capture if a kill or grab line the camera track was cut for is
 # missing, or a grab is present where the defence must prevent it. The game then captures the
-# scene's window with its camera track (feature_<map>.track), mux.py joins frames and audio, and
+# scene's window with its camera track (feature_<map>.track.ubd), mux.py joins frames and audio, and
 # clip_edit cuts the four captures by feature_edit.json.
 #
 # - Dangerous crossing: a heavy in the side niche of the flag house, its gun switched to dumb fire
@@ -44,7 +44,7 @@ advent_config "$config"
 run() {
     local map="$1" until="$2"
     shift 2
-    "$replay" --out "$out/$map.ubreplay" --map "$map" --mode ctf \
+    "$replay" --out "$out/$map.replay.ubd" --map "$map" --mode ctf \
         --route-agent "0=routes/$map.json" --viewer 0 --until "$until" \
         --digest "$out/$map.digest" "$@"
 }
@@ -67,12 +67,12 @@ expect_no_grab() {
 }
 
 # capture <map> <name> <from> <to> <hud> [play args...]: <map>'s scene replay through
-# feature_<name>.track with HUD set <hud>, muxed to <name>.mp4.
+# feature_<name>.track.ubd with HUD set <hud>, muxed to <name>.mp4.
 capture() {
     local map="$1" name="$2"
     rm -rf "$out/cap_$name"
-    ./play --config-dir "$config" --replay "$out/$map.ubreplay" --capture "$out/cap_$name" \
-        --capture-hud "$5" --capture-track "$here/feature_$name.track" \
+    ./play --config-dir "$config" --replay "$out/$map.replay.ubd" --capture "$out/cap_$name" \
+        --capture-hud "$5" --capture-track "$here/feature_$name.track.ubd" \
         --capture-from "$3" --capture-to "$4" "${@:6}"
     python3 tools/capture/mux.py "$out/cap_$name" "$out/$name.mp4"
 }
@@ -98,10 +98,10 @@ medium_actions=(--do "@:look:90,0@0" --do "@:throw@10000" --do "@:look:0,0@10700
     --do "@:move:f:6000@10800")
 medium="suit=medium,team=2,x=187311,y=212061,yaw=90,grenade=mine:shock"
 
-"$replay" --out "$out/katabatic_base.ubreplay" --map katabatic_ta --mode ctf \
+"$replay" --out "$out/katabatic_base.replay.ubd" --map katabatic_ta --mode ctf \
     --route-agent "0=routes/katabatic_ta.json" --viewer 0 --until 72000 \
     --trace "$out/katabatic_base.trace"
-"$replay" --out "$out/katabatic_ref.ubreplay" --map katabatic_ta --mode ctf \
+"$replay" --out "$out/katabatic_ref.replay.ubd" --map katabatic_ta --mode ctf \
     --route-agent "0=routes/katabatic_ta.json" --viewer 0 --until 72000 \
     --trace "$out/katabatic_ref.trace" --agent "$medium" "${medium_actions[@]//@:/1:}"
 

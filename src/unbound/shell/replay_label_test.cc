@@ -27,10 +27,10 @@ TEST(ReplayLabelTest, SavedWinsOverRec) {
     replay::Status status;
     status.recording = replay::Fidelity::k_high;
     status.saves = 1;
-    status.last_saved = "19700101-000000-cave-server-high.ubreplay";
-    EXPECT_EQ(replayLabel(status, true), "SAVED 19700101-000000-cave-server-high.ubreplay");
+    status.last_saved = "19700101-000000-cave-server-high.replay.ubd";
+    EXPECT_EQ(replayLabel(status, true), "SAVED 19700101-000000-cave-server-high.replay.ubd");
     status.recording.reset();
-    EXPECT_EQ(replayLabel(status, true), "SAVED 19700101-000000-cave-server-high.ubreplay");
+    EXPECT_EQ(replayLabel(status, true), "SAVED 19700101-000000-cave-server-high.replay.ubd");
 }
 
 // --- playbackLabel -------------------------------------------------------

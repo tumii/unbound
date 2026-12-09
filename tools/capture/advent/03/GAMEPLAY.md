@@ -1,6 +1,6 @@
 # Advent 03 gameplay: lance a friend
 
-Two candidates for the middle section of video 3, both from `replays/20261202-212413-ubd_drop-client-low.ubreplay` of the main checkout (roster: imot = 0, tumi = 1, hendrik = 2).
+Two candidates for the middle section of video 3, both from `replays/20261202-212413-ubd_drop-client-low.replay.ubd` of the main checkout (roster: imot = 0, tumi = 1, hendrik = 2).
 Each is the killer's first person up to the strike, then a fixed eye 6 m beside and 1 m above the victim, looking level, for the lance hit at quarter speed.
 The fast capture uses the `ego` HUD set (the player layout in the first person, the event log alone at the fixed eye); the standing one uses `killfeed`.
 The series uses `gameplay_fast.mp4`.
@@ -21,12 +21,12 @@ tools/capture/advent/03/gameplay.sh
 The capture lines, as `gameplay.sh` runs them (`$config` is `generated/advent/03/config`):
 
 ```sh
-./play --config-dir "$config" --replay "$replays/20261202-212413-ubd_drop-client-low.ubreplay" \
+./play --config-dir "$config" --replay "$replays/20261202-212413-ubd_drop-client-low.replay.ubd" \
     --capture generated/advent/03/cap_gameplay_fast --capture-from 1280330 --capture-to 1284330 \
-    --capture-track tools/capture/advent/03/gameplay_fast.track --capture-hud ego
-./play --config-dir "$config" --replay "$replays/20261202-212413-ubd_drop-client-low.ubreplay" \
+    --capture-track tools/capture/advent/03/gameplay_fast.track.ubd --capture-hud ego
+./play --config-dir "$config" --replay "$replays/20261202-212413-ubd_drop-client-low.replay.ubd" \
     --capture generated/advent/03/cap_gameplay_standing --capture-from 1160500 --capture-to 1164700 \
-    --capture-track tools/capture/advent/03/gameplay_standing.track --capture-hud killfeed
+    --capture-track tools/capture/advent/03/gameplay_standing.track.ubd --capture-hud killfeed
 python3 tools/capture/mux.py generated/advent/03/cap_gameplay_fast generated/advent/03/gameplay_fast_raw.mp4
 python3 tools/capture/mux.py generated/advent/03/cap_gameplay_standing generated/advent/03/gameplay_standing_raw.mp4
 python3 tools/clip_edit/edit.py tools/capture/advent/03/gameplay_fast_edit.json generated/advent/03/gameplay_fast.mp4

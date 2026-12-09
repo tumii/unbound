@@ -24,6 +24,7 @@ cc_test(
     srcs = ["scene_replay_args_test.cc"],
     deps = [
         ":scene_replay_args",
+        "//unbound/common:file_kinds",
         "//unbound/game:game_mode",
         "@googletest//:gtest",
         "@googletest//:gtest_main",

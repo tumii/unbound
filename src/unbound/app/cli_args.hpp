@@ -54,8 +54,8 @@ struct NetConfig {
     /// entry after it when there is one, verbatim and in argv order; parsed by
     /// parseCaptureOptions (app/replay_capture.hpp). Empty when no such flag was given.
     std::vector<std::string> capture_args;
-    /// --camera-track: the .track file a --replay session previews live; nullopt when absent, ""
-    /// for a trailing flag with no value.
+    /// --camera-track: the .track.ubd file a --replay session previews live; nullopt when absent,
+    /// "" for a trailing flag with no value.
     std::optional<std::string> camera_track_path;
     /// --profile-out: the capture directory (written at exit); empty = no capture.
     std::string profile_out;

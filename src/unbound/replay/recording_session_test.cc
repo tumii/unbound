@@ -13,6 +13,7 @@
 #include <span>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -21,6 +22,7 @@
 #include "src/unbound/replay/replay_format.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/chat.hpp"
+#include "unbound/common/file_kinds.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/world.hpp"
@@ -107,29 +109,51 @@ std::vector<std::optional<std::uint64_t>> groupViewers(DecodedReplay const& file
 
 TEST(ReplayFileNameTest, TheEpochIsFormattedInUtc) {
     EXPECT_EQ(replayFileName(Header{Role::k_server, Fidelity::k_low, "cave", 0}, false),
-              "19700101-000000-cave-server-low.ubreplay");
+              "19700101-000000-cave-server-low.replay.ubd");
 }
 
 TEST(ReplayFileNameTest, AKnownSecondIsFormattedInUtc) {
     // 1700000000 s after the epoch is 20231114-221320 UTC.
     EXPECT_EQ(replayFileName(Header{Role::k_client, Fidelity::k_high, "cave", k_now}, false),
-              "20231114-221320-cave-client-high.ubreplay");
+              "20231114-221320-cave-client-high.replay.ubd");
 }
 
 TEST(ReplayFileNameTest, DisallowedStemBytesBecomeUnderscores) {
     EXPECT_EQ(replayFileName(Header{Role::k_server, Fidelity::k_low, "a b/c.d-_Z9", 0}, false),
-              "19700101-000000-a_b_c_d-_Z9-server-low.ubreplay");
+              "19700101-000000-a_b_c_d-_Z9-server-low.replay.ubd");
 }
 
 TEST(ReplayFileNameTest, AnEmptyStemBecomesMap) {
     EXPECT_EQ(replayFileName(Header{Role::k_server, Fidelity::k_low, "", 0}, false),
-              "19700101-000000-map-server-low.ubreplay");
+              "19700101-000000-map-server-low.replay.ubd");
 }
 
 TEST(ReplayFileNameTest, RingSavesAndOnlyThemCarryTheRingSuffix) {
     Header const h{Role::k_server, Fidelity::k_high, "cave", 0};
-    EXPECT_EQ(replayFileName(h, true), "19700101-000000-cave-server-high-ring.ubreplay");
-    EXPECT_EQ(replayFileName(h, false), "19700101-000000-cave-server-high.ubreplay");
+    EXPECT_EQ(replayFileName(h, true), "19700101-000000-cave-server-high-ring.replay.ubd");
+    EXPECT_EQ(replayFileName(h, false), "19700101-000000-cave-server-high.replay.ubd");
+}
+
+bool endsWith(std::string const& s, std::string_view suffix) {
+    return s.size() >= suffix.size() &&
+           s.compare(s.size() - suffix.size(), suffix.size(), suffix) == 0;
+}
+
+TEST(ReplayFileNameTest, EveryRoleFidelityAndRingNameEndsInTheReplaySuffix) {
+    for (Role const role : {Role::k_server, Role::k_client}) {
+        for (Fidelity const fidelity : {Fidelity::k_low, Fidelity::k_high}) {
+            for (bool const ring : {false, true}) {
+                std::string const name =
+                    replayFileName(Header{role, fidelity, "cave", k_now}, ring);
+                EXPECT_TRUE(endsWith(name, k_replay_file_suffix)) << name;
+                EXPECT_FALSE(endsWith(name, ".ubreplay")) << name;
+                std::string const tail = "-cave-" + std::string(roleName(role)) + "-" +
+                                         std::string(fidelityName(fidelity)) +
+                                         (ring ? "-ring" : "") + std::string(k_replay_file_suffix);
+                EXPECT_TRUE(endsWith(name, tail)) << name;
+            }
+        }
+    }
 }
 
 // --- RecordingSession: lifecycle ----------------------------------------------------------------
@@ -247,8 +271,25 @@ TEST(RecordingSessionTest, TwoFilesInTheSameSecondGetDistinctNames) {
     std::string const second = session.start(std::nullopt, k_now);
     EXPECT_NE(second, first);
     EXPECT_EQ(first, replayFileName(Header{Role::k_server, Fidelity::k_low, "cave", k_now}, false));
-    EXPECT_EQ(second, "20231114-221320-cave-server-low-2.ubreplay");
+    EXPECT_EQ(second, "20231114-221320-cave-server-low-2.replay.ubd");
     EXPECT_EQ(filesIn(dir).size(), 2u);
+}
+
+TEST(RecordingSessionTest, ACollidingNameGetsDashTwoBeforeTheReplaySuffix) {
+    fs::path const dir = scratch();
+    RecordingSession session(Role::k_server, settingsIn(dir));
+    session.beginMap("cave", k_now);
+    std::string const first = session.start(std::nullopt, k_now);
+    ASSERT_EQ(session.stop(), first);
+    std::string const second = session.start(std::nullopt, k_now);
+    std::string const name =
+        replayFileName(Header{Role::k_server, Fidelity::k_low, "cave", k_now}, false);
+    ASSERT_TRUE(endsWith(name, k_replay_file_suffix));
+    std::string const base = name.substr(0, name.size() - k_replay_file_suffix.size());
+    EXPECT_EQ(first, name);
+    EXPECT_EQ(second, base + "-2" + std::string(k_replay_file_suffix));
+    EXPECT_TRUE(fs::exists(dir / first));
+    EXPECT_TRUE(fs::exists(dir / second));
 }
 
 TEST(RecordingSessionTest, ANestedMissingDirectoryIsCreated) {

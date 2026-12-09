@@ -1,4 +1,4 @@
-# gameplay_scripted_blast.track: the side eye again; quarter speed around the second disc bursting
+# gameplay_scripted_blast.track.ubd: the side eye again; quarter speed around the second disc bursting
 # on the medium at 4320, then full speed over the medium's death and the kill feed.
 pose    @4150 eye 168957,-281091,70000 at 168957,-311091,60500 fov 70
 speed   @4250 25 ramp 100

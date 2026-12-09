@@ -107,22 +107,22 @@ std::vector<std::byte> readFile(std::string const& path) {
 TEST(ReplayEnrichTest, AnyArgumentCountOtherThanTwoExitsTwo) {
     ASSERT_FALSE(binary().empty());
     EXPECT_EQ(run(""), 2);
-    EXPECT_EQ(run(" " + tmpPath("only.ubreplay")), 2);
+    EXPECT_EQ(run(" " + tmpPath("only.replay.ubd")), 2);
     EXPECT_EQ(run(" a b c"), 2);
 }
 
 TEST(ReplayEnrichTest, AMissingInputExitsOneAndCreatesNoOutput) {
     ASSERT_FALSE(binary().empty());
-    std::string const out = tmpPath("never.ubreplay");
-    EXPECT_EQ(run(" " + tmpPath("missing.ubreplay") + " " + out), 1);
+    std::string const out = tmpPath("never.replay.ubd");
+    EXPECT_EQ(run(" " + tmpPath("missing.replay.ubd") + " " + out), 1);
     EXPECT_FALSE(std::filesystem::exists(out));
 }
 
 TEST(ReplayEnrichTest, WritesTheBackfilledReplay) {
     ASSERT_FALSE(binary().empty());
     std::vector<std::byte> const input = lateRoundFile();
-    std::string const in = tmpPath("in.ubreplay");
-    std::string const out = tmpPath("out.ubreplay");
+    std::string const in = tmpPath("in.replay.ubd");
+    std::string const out = tmpPath("out.replay.ubd");
     writeFile(in, input);
     ASSERT_EQ(run(" " + in + " " + out), 0);
 
@@ -142,7 +142,7 @@ TEST(ReplayEnrichTest, WritesTheBackfilledReplay) {
 TEST(ReplayEnrichTest, InPlaceEnrichmentIsAllowed) {
     ASSERT_FALSE(binary().empty());
     std::vector<std::byte> const input = lateRoundFile();
-    std::string const path = tmpPath("same.ubreplay");
+    std::string const path = tmpPath("same.replay.ubd");
     writeFile(path, input);
     ASSERT_EQ(run(" " + path + " " + path), 0);
     BackfillResult const expected = backfillRounds(decodeReplay(input));

@@ -28,10 +28,10 @@ BenchArgs parsedOf(std::vector<std::string_view> const& args) {
 }
 
 TEST(BenchArgsTest, ReplayRunParses) {
-    BenchArgs const a = parsedOf({"--out", "o/run", "--replay", "f.ubreplay", "--viewer", "3",
+    BenchArgs const a = parsedOf({"--out", "o/run", "--replay", "f.replay.ubd", "--viewer", "3",
                                   "--from-s", "1.5", "--to-s", "4"});
     EXPECT_EQ(a.out_dir, "o/run");
-    EXPECT_EQ(a.replay_path, "f.ubreplay");
+    EXPECT_EQ(a.replay_path, "f.replay.ubd");
     EXPECT_EQ(a.viewer, 3u);
     EXPECT_EQ(a.from_s, 1.5);
     EXPECT_EQ(a.to_s, 4.0);

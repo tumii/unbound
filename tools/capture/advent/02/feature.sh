@@ -8,7 +8,7 @@
 # Per route: scene_replay records the route bot's flag run as a server replay and writes its flag
 # events; the run stops if the grab or capture time differs from the one the edit list and the
 # camera track were cut for. The game then captures the span from 1.4 s before the grab to 0.6 s
-# after the capture with the route's camera track (feature_<route>.track), mux.py joins frames
+# after the capture with the route's camera track (feature_<route>.track.ubd), mux.py joins frames
 # and audio, and clip_edit cuts the three captures by feature_edit.json.
 #
 # The captures use a config directory of their own (generated/advent/02/config: the shipped
@@ -34,7 +34,7 @@ done
 # route <name> <grab_ms> <capture_ms>: the replay, the checked flag times, the capture, the mp4.
 route() {
     local name="$1" grab="$2" capture="$3"
-    bazel-bin/tools/scene_replay/scene_replay --out "$out/$name.ubreplay" \
+    bazel-bin/tools/scene_replay/scene_replay --out "$out/$name.replay.ubd" \
         --map "$name" --mode ctf --route-agent "0=routes/$name.json" --viewer 0 \
         --until 100000 --digest "$out/$name.digest"
     local got_grab got_capture
@@ -43,12 +43,12 @@ route() {
     if [[ "$got_grab" != "$grab" || "$got_capture" != "$capture" ]]; then
         echo "feature: $name grabbed at '$got_grab' (cut for $grab)," \
             "captured at '$got_capture' (cut for $capture); shift feature_edit.json" \
-            "and feature_$name.track" >&2
+            "and feature_$name.track.ubd" >&2
         exit 1
     fi
     rm -rf "$out/cap_$name"
-    ./play --config-dir "$config" --replay "$out/$name.ubreplay" --capture "$out/cap_$name" \
-        --capture-view third --capture-hud video --capture-track "$here/feature_$name.track" \
+    ./play --config-dir "$config" --replay "$out/$name.replay.ubd" --capture "$out/cap_$name" \
+        --capture-view third --capture-hud video --capture-track "$here/feature_$name.track.ubd" \
         --capture-from "$((grab - 1400))" --capture-to "$((capture + 600))"
     python3 tools/capture/mux.py "$out/cap_$name" "$out/$name.mp4"
 }

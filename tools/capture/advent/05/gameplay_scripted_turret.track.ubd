@@ -1,4 +1,4 @@
-# gameplay_scripted_turret.track: a fixed eye on the light's roof, 4 m behind the protector, 5 m to
+# gameplay_scripted_turret.track.ubd: a fixed eye on the light's roof, 4 m behind the protector, 5 m to
 # its +y side and 2 m above the roof, looking down the line of fire toward the medium at 40 %
 # speed: the turret shoots down the four impaler bolts, the first disc bursts mid-courtyard.
 pose    @3150 eye 189405,-304091,62100 at 178000,-310500,60600 fov 70

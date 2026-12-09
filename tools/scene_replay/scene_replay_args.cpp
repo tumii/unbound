@@ -121,7 +121,9 @@ std::variant<SceneReplayArgs, std::string> parseSceneReplayArgs(
     if (std::optional<std::string_view> const option = firstStagingOption(script)) {
         return "scene_replay does not take " + std::string(*option);
     }
-    if (!script.out_dir.ends_with(".ubreplay")) return std::string("--out must end in .ubreplay");
+    if (!script.out_dir.ends_with(k_replay_file_suffix)) {
+        return "--out must end in " + std::string(k_replay_file_suffix);
+    }
 
     int const team_count = rulesFor(out.options.mode).team_count;
     for (std::size_t i = 0; i < script.agents.size(); ++i) {

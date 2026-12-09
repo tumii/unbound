@@ -12,7 +12,7 @@
 #include "unbound/common/units.hpp"
 
 // The replay file's data: enums, constants and the two plain structs every
-// replay target names. File layout, `.ubreplay`, little-endian:
+// replay target names. File layout, `.replay.ubd`, little-endian:
 //   header: u32 k_replay_magic | u8 k_replay_format_version | u8 k_snapshot_format_version |
 //           u8 role | u8 fidelity | i64 started_unix_s | u8 stem_length | stem bytes
 //   then records until end of file: u8 kind | i64 time_ns | u32 payload_length | payload

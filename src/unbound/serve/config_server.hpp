@@ -40,8 +40,9 @@ struct ModelRenderResult {
 [[nodiscard]] std::string mapListJson(MapCatalog const& catalog);
 
 /// \brief Whether `name` may be served as a replay file name: at least one character followed by
-///   ".ubreplay", and no '/', '\\' or ".." anywhere in it. Pure; says nothing about whether
-///   the file exists.
+///   k_replay_file_suffix (".replay.ubd"), and no '/', '\\' or ".." anywhere in it. A name ending
+///   in any other suffix (".ubreplay", ".replay", ".ubd") is refused. Pure; says nothing about
+///   whether the file exists.
 [[nodiscard]] bool isReplayFileName(std::string_view name);
 
 /// \brief The connect page's answer to a server query: three lines, each ending in '\n':

@@ -2,7 +2,7 @@
 
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 
-# Replay recording: the `.ubreplay` file format,
+# Replay recording: the `.replay.ubd` file format,
 # its codec and delta-chain decoder, the per-tick recorder, the "last minute" ring, the file
 # summary and the per-thread recording session. Reads no clock; the session threads pass
 # wall-clock seconds in.
@@ -260,6 +260,7 @@ cc_library(
         ":ring",
         ":settings",
         ":status",
+        "//unbound/common:file_kinds",
         "//unbound/kinematics:tuning",
         "//unbound/state:agent_presentation",
         "//unbound/state:controls",
@@ -357,6 +358,7 @@ cc_test(
         "//src/unbound/net:messages",
         "//src/unbound/testing:net_test_util",
         "//src/unbound/world:chat",
+        "//unbound/common:file_kinds",
         "//unbound/common:units",
         "//unbound/kinematics:tuning",
         "//unbound/state:world",

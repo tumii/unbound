@@ -102,7 +102,7 @@ TEST(ReplayInfoKillsTest, PrintsOneKillLinePerKillOfTheFileInOrder) {
     char const* tmp = std::getenv("TEST_TMPDIR");
     ASSERT_NE(binary, nullptr);
     ASSERT_NE(tmp, nullptr);
-    std::string const path = std::string(tmp) + "/kills.ubreplay";
+    std::string const path = std::string(tmp) + "/kills.replay.ubd";
     std::vector<std::byte> const bytes = replayFile();
     {
         std::ofstream out(path, std::ios::binary);

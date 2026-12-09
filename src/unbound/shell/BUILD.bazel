@@ -1406,7 +1406,7 @@ cc_test(
 cc_test(
     name = "replay_track_preview_smoke_test",
     srcs = ["replay_track_preview_smoke_test.cc"],
-    data = ["//tools/capture:examples/demo_b_slowmo.track"],
+    data = ["//tools/capture:examples/demo_b_slowmo.track.ubd"],
     deps = [
         ":camera_track",
         ":frame_inputs",
@@ -1579,14 +1579,15 @@ cc_library(
     ],
 )
 
-# The .track grammar and its errors, each rig's shot, the blends and the displayed recording time.
+# The .track.ubd grammar and its errors, each rig's shot, the blends and the displayed
+# recording time.
 cc_test(
     name = "camera_track_test",
     srcs = ["camera_track_test.cc"],
     data = [
-        "//tools/capture:examples/demo_a_chase.track",
-        "//tools/capture:examples/demo_b.track",
-        "//tools/capture:examples/demo_b_slowmo.track",
+        "//tools/capture:examples/demo_a_chase.track.ubd",
+        "//tools/capture:examples/demo_b.track.ubd",
+        "//tools/capture:examples/demo_b_slowmo.track.ubd",
     ],
     deps = [
         ":camera_track",

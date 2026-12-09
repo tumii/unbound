@@ -105,7 +105,7 @@ void expectRouteCaptures(std::string const& stem) {
     ASSERT_TRUE(parse.route.has_value()) << stem << ": " << parse.error;
     int const team = parse.route->team;
 
-    std::filesystem::path const out = dir / (stem + ".ubreplay");
+    std::filesystem::path const out = dir / (stem + ".replay.ubd");
     int const code = runBinary(
         {"--out", out.string(), "--map", parse.route->map_name, "--mode", "ctf", "--route-agent",
          "0=" + route_path, "--viewer", "0", "--until", "100000", "--digest", "-"},
