@@ -100,7 +100,7 @@ TEST(SlowmoTrackSmokeTest, ACaptureWithTheExamplesSpeedKeysRunsToTheRemappedCoun
     ASSERT_TRUE(p.options.has_value()) << p.error;
     CaptureOptions const options = *p.options;
     VoiceSampleBank const bank{};
-    CaptureRun run(options, replay::ReplayReader(file), "cap.ubreplay", bank, SoundKindVolumes{},
+    CaptureRun run(options, replay::ReplayReader(file), "cap.replay.ubd", bank, SoundKindVolumes{},
                    1.0F, t.speed_keys);
 
     replay::TimeRemap const remap(t.speed_keys, options.from_ns, options.speed_percent);

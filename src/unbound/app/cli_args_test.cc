@@ -57,9 +57,9 @@ TEST(CliArgsTest, ConnectTakesTheAddressAndPortSeparately) {
 }
 
 TEST(CliArgsTest, ReplayTakesTheFileAndIsAnExplicitMode) {
-    unbound::app::NetConfig const config = parse({"--replay", "runs/a.ubreplay"});
+    unbound::app::NetConfig const config = parse({"--replay", "runs/a.replay.ubd"});
     EXPECT_EQ(config.mode, unbound::app::NetMode::k_replay);
-    EXPECT_EQ(config.replay_path, "runs/a.ubreplay");
+    EXPECT_EQ(config.replay_path, "runs/a.replay.ubd");
     EXPECT_TRUE(config.explicit_mode);
     EXPECT_TRUE(parse({}).replay_path.empty());
 }
@@ -339,11 +339,11 @@ TEST(CliArgsTest, LaterProfileFlagsWin) {
 
 TEST(CliArgsTest, ProfileFlagsCombineWithReplayInEitherOrder) {
     for (std::vector<std::string> const& args : std::vector<std::vector<std::string>>{
-             {"--profile-out", "p", "--profile-seconds", "9", "--replay", "r.ubreplay"},
-             {"--replay", "r.ubreplay", "--profile-out", "p", "--profile-seconds", "9"}}) {
+             {"--profile-out", "p", "--profile-seconds", "9", "--replay", "r.replay.ubd"},
+             {"--replay", "r.replay.ubd", "--profile-out", "p", "--profile-seconds", "9"}}) {
         unbound::app::NetConfig const config = parse(args);
         EXPECT_EQ(config.mode, unbound::app::NetMode::k_replay);
-        EXPECT_EQ(config.replay_path, "r.ubreplay");
+        EXPECT_EQ(config.replay_path, "r.replay.ubd");
         EXPECT_EQ(config.profile_out, "p");
         EXPECT_EQ(config.profile_seconds, 9);
         EXPECT_TRUE(config.explicit_mode);
@@ -427,8 +427,9 @@ TEST(CliArgsTest, ACaptureFlagTakesTheNextEntryWhateverItIs) {
 }
 
 TEST(CliArgsTest, CaptureFlagsLeaveTheOtherFlagsParsingAsBefore) {
-    unbound::app::NetConfig const config = parse({"--replay", "a.ubreplay", "--capture-speed", "25",
-                                                  "--port", "9000", "--capture-unknown", "x"});
+    unbound::app::NetConfig const config =
+        parse({"--replay", "a.replay.ubd", "--capture-speed", "25", "--port", "9000",
+               "--capture-unknown", "x"});
     EXPECT_EQ(config.mode, unbound::app::NetMode::k_replay);
     EXPECT_EQ(config.port, 9000);
     EXPECT_EQ(config.capture_args,
@@ -437,7 +438,7 @@ TEST(CliArgsTest, CaptureFlagsLeaveTheOtherFlagsParsingAsBefore) {
 }
 
 TEST(CliArgsTest, CameraTrackTakesTheFollowingEntry) {
-    EXPECT_EQ(parse({"--replay", "r.ubreplay", "--camera-track", "a.track"}).camera_track_path,
+    EXPECT_EQ(parse({"--replay", "r.replay.ubd", "--camera-track", "a.track"}).camera_track_path,
               std::optional<std::string>{"a.track"});
 }
 
@@ -447,7 +448,7 @@ TEST(CliArgsTest, ATrailingCameraTrackStoresAnEmptyPath) {
 
 TEST(CliArgsTest, AnAbsentCameraTrackIsNullopt) {
     EXPECT_FALSE(parse({}).camera_track_path.has_value());
-    EXPECT_FALSE(parse({"--replay", "r.ubreplay"}).camera_track_path.has_value());
+    EXPECT_FALSE(parse({"--replay", "r.replay.ubd"}).camera_track_path.has_value());
 }
 
 TEST(CliArgsTest, CameraTrackLeavesTheModeAndExplicitModeAlone) {
@@ -456,9 +457,10 @@ TEST(CliArgsTest, CameraTrackLeavesTheModeAndExplicitModeAlone) {
     EXPECT_EQ(alone.mode, none.mode);
     EXPECT_EQ(alone.explicit_mode, none.explicit_mode);
     EXPECT_TRUE(alone.capture_args.empty());
-    unbound::app::NetConfig const replay = parse({"--replay", "r.ubreplay", "--camera-track", "a"});
+    unbound::app::NetConfig const replay =
+        parse({"--replay", "r.replay.ubd", "--camera-track", "a"});
     EXPECT_EQ(replay.mode, unbound::app::NetMode::k_replay);
-    EXPECT_EQ(replay.replay_path, "r.ubreplay");
+    EXPECT_EQ(replay.replay_path, "r.replay.ubd");
     EXPECT_TRUE(replay.explicit_mode);
 }
 

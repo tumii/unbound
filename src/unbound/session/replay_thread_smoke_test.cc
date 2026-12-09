@@ -140,7 +140,7 @@ TEST(ReplayThreadSmokeTest, PlaysPausesJumpsAndRunsBackward) {
 
     Player player;
     std::jthread thread([&](std::stop_token stop) {
-        runReplayThread(std::move(stop), replay::ReplayReader(file), "smoke.ubreplay",
+        runReplayThread(std::move(stop), replay::ReplayReader(file), "smoke.replay.ubd",
                         &player.views, &player.commands, &player.sounds, &player.loops);
     });
 
@@ -148,7 +148,7 @@ TEST(ReplayThreadSmokeTest, PlaysPausesJumpsAndRunsBackward) {
     ASSERT_TRUE(player.waitFor([](PlaybackView const& p) { return p.position_ns > p.start_ns; }));
     {
         PlaybackView const p = player.playback();
-        EXPECT_EQ(p.file_name, "smoke.ubreplay");
+        EXPECT_EQ(p.file_name, "smoke.replay.ubd");
         EXPECT_EQ(p.start_ns, start);
         EXPECT_EQ(p.end_ns, end);
         EXPECT_EQ(p.percent, 100);
@@ -280,8 +280,8 @@ struct SyntheticPlayer {
     SyntheticPlayer()
         : thread([this](std::stop_token stop) {
               runReplayThread(std::move(stop), replay::ReplayReader(syntheticFile()),
-                              "synthetic.ubreplay", &player.views, &player.commands, &player.sounds,
-                              &player.loops);
+                              "synthetic.replay.ubd", &player.views, &player.commands,
+                              &player.sounds, &player.loops);
           }) {}
 
     // Toggles pause (from playing) and jumps to `seconds` into the file.
@@ -564,7 +564,7 @@ replay::DecodedReplay tapeFile() {
 TEST(ReplayThreadSmokeTest, TapeForwardPushesFireBounceSwingExplosionFlagAndDeathAtRateOne) {
     Player player;
     std::jthread thread([&](std::stop_token stop) {
-        runReplayThread(std::move(stop), replay::ReplayReader(tapeFile()), "tape.ubreplay",
+        runReplayThread(std::move(stop), replay::ReplayReader(tapeFile()), "tape.replay.ubd",
                         &player.views, &player.commands, &player.sounds, &player.loops);
     });
     ASSERT_TRUE(
@@ -592,7 +592,7 @@ TEST(ReplayThreadSmokeTest, TapeForwardPushesFireBounceSwingExplosionFlagAndDeat
 TEST(ReplayThreadSmokeTest, TapeBackwardEndsAnExplosionAtItsTimeWithANewEpochAllReversed) {
     Player player;
     std::jthread thread([&](std::stop_token stop) {
-        runReplayThread(std::move(stop), replay::ReplayReader(tapeFile()), "tape.ubreplay",
+        runReplayThread(std::move(stop), replay::ReplayReader(tapeFile()), "tape.replay.ubd",
                         &player.views, &player.commands, &player.sounds, &player.loops);
     });
     ASSERT_TRUE(player.waitFor([](PlaybackView const& p) { return p.position_ns > k_t0; }));

@@ -34,12 +34,12 @@ Both scripts capture with the config directory `generated/advent/02/config`, whi
 
 ## Capture lines
 
-Each opens a hidden window and needs a display. `RB` and `RC` are `replays/20261202-211148-ubd_drop-client-low.ubreplay` and `replays/20261202-204524-raindance_ta-client-low.ubreplay` of the main checkout, `C` is `generated/advent/02/config`, `O` is `generated/advent/02`, `H` is `tools/capture/advent/02`.
+Each opens a hidden window and needs a display. `RB` and `RC` are `replays/20261202-211148-ubd_drop-client-low.replay.ubd` and `replays/20261202-204524-raindance_ta-client-low.replay.ubd` of the main checkout, `C` is `generated/advent/02/config`, `O` is `generated/advent/02`, `H` is `tools/capture/advent/02`.
 
 ```sh
-./play --config-dir C --replay O/katabatic_ta.ubreplay --capture O/cap_katabatic_ta --capture-view third --capture-hud video --capture-track H/feature_katabatic_ta.track --capture-from 70000 --capture-to 95440
-./play --config-dir C --replay O/raindance_t1.ubreplay --capture O/cap_raindance_t1 --capture-view third --capture-hud video --capture-track H/feature_raindance_t1.track --capture-from 22340 --capture-to 43820
-./play --config-dir C --replay O/dangerous_crossing_t2.ubreplay --capture O/cap_dangerous_crossing_t2 --capture-view third --capture-hud video --capture-track H/feature_dangerous_crossing_t2.track --capture-from 38380 --capture-to 65690
+./play --config-dir C --replay O/katabatic_ta.replay.ubd --capture O/cap_katabatic_ta --capture-view third --capture-hud video --capture-track H/feature_katabatic_ta.track --capture-from 70000 --capture-to 95440
+./play --config-dir C --replay O/raindance_t1.replay.ubd --capture O/cap_raindance_t1 --capture-view third --capture-hud video --capture-track H/feature_raindance_t1.track --capture-from 22340 --capture-to 43820
+./play --config-dir C --replay O/dangerous_crossing_t2.replay.ubd --capture O/cap_dangerous_crossing_t2 --capture-view third --capture-hud video --capture-track H/feature_dangerous_crossing_t2.track --capture-from 38380 --capture-to 65690
 ./play --config-dir C --replay RC --capture O/cap_gameplay_q2 --capture-from 216390 --capture-to 218410 --capture-track H/gameplay_q2.track --capture-hud ego
 ./play --config-dir C --replay RB --capture O/cap_gameplay_q1 --capture-from 330110 --capture-to 332120 --capture-track H/gameplay_q1.track --capture-hud ego
 ./play --config-dir C --replay RB --capture O/cap_gameplay_b_lead --capture-from 207700 --capture-to 210160 --capture-track H/gameplay_b_lead.track --capture-hud ego

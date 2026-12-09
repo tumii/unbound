@@ -115,7 +115,7 @@ struct Fixture {
     }
 
     [[nodiscard]] CaptureRun run() const {
-        return CaptureRun(options, replay::ReplayReader(file), "cap.ubreplay", bank,
+        return CaptureRun(options, replay::ReplayReader(file), "cap.replay.ubd", bank,
                           SoundKindVolumes{}, 1.0F);
     }
 };
@@ -303,7 +303,7 @@ CaptureOptions optionsAt(replay::DecodedReplay const& file, std::string const& d
 
 CaptureRun runWith(Fixture const& fx, CaptureOptions const& options,
                    std::vector<replay::SpeedKey> keys) {
-    return CaptureRun(options, replay::ReplayReader(fx.file), "cap.ubreplay", fx.bank,
+    return CaptureRun(options, replay::ReplayReader(fx.file), "cap.replay.ubd", fx.bank,
                       SoundKindVolumes{}, 1.0F, std::move(keys));
 }
 

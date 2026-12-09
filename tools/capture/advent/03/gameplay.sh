@@ -3,7 +3,7 @@
 
 # Builds the two candidate "Lance a friend" sections of advent video 3, generated/advent/03/
 # gameplay_fast.mp4 and gameplay_standing.mp4 (1920x1080, 60 fps), from the speed-lance kills of
-# 20261202-212413-ubd_drop-client-low.ubreplay. Each is the killer's first person up to the strike,
+# 20261202-212413-ubd_drop-client-low.replay.ubd. Each is the killer's first person up to the strike,
 # then a fixed camera beside the victim for the lance hit at quarter speed:
 # - fast: agent 0 on agent 1, 63.6 m/s closing, kill at 1283330 (gameplay_fast.track);
 # - standing: agent 1 on the standing agent 2, 29.2 m/s closing, kill at 1163700
@@ -25,7 +25,7 @@ here=tools/capture/advent/03
 out=generated/advent/03
 config="$out/config"
 replays="$(git rev-parse --path-format=absolute --git-common-dir)/../replays"
-replay="$replays/20261202-212413-ubd_drop-client-low.ubreplay"
+replay="$replays/20261202-212413-ubd_drop-client-low.replay.ubd"
 
 bazel build //src/unbound/app:main
 

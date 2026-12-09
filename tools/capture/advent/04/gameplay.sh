@@ -27,8 +27,8 @@ here=tools/capture/advent/04
 out=generated/advent/04
 config="$out/config"
 replays="$(git rev-parse --path-format=absolute --git-common-dir)/../replays"
-drop="$replays/20261202-212413-ubd_drop-client-low.ubreplay"
-arx="$replays/20261202-202000-arx_novena_ta-client-low.ubreplay"
+drop="$replays/20261202-212413-ubd_drop-client-low.replay.ubd"
+arx="$replays/20261202-202000-arx_novena_ta-client-low.replay.ubd"
 
 source tools/capture/advent/config.sh
 

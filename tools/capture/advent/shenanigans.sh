@@ -3,7 +3,7 @@
 
 # Builds generated/advent/NN/shenanigans.mp4 (1920x1080, 60 fps) for NN in 02 03 04 05, or for the
 # one NN given as the argument: the "... and shenanigans" sections of advent videos 2 to 5, from
-# 20261202-214646-ubd_drop-client-low.ubreplay. 02, 03 and 05 are a single capture with the camera
+# 20261202-214646-ubd_drop-client-low.replay.ubd. 02, 03 and 05 are a single capture with the camera
 # track tools/capture/advent/NN/shenanigans.track and no HUD; 04 is three captures, muxed to
 # generated/advent/04/shenanigans_04_1..3.mp4 and joined by clip_edit with
 # tools/capture/advent/04/shenanigans_edit.json:
@@ -34,7 +34,7 @@ else
 fi
 
 replays="$(git rev-parse --path-format=absolute --git-common-dir)/../replays"
-replay="$replays/20261202-214646-ubd_drop-client-low.ubreplay"
+replay="$replays/20261202-214646-ubd_drop-client-low.replay.ubd"
 
 bazel build //src/unbound/app:main
 

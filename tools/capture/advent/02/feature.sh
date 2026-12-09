@@ -34,7 +34,7 @@ done
 # route <name> <grab_ms> <capture_ms>: the replay, the checked flag times, the capture, the mp4.
 route() {
     local name="$1" grab="$2" capture="$3"
-    bazel-bin/tools/scene_replay/scene_replay --out "$out/$name.ubreplay" \
+    bazel-bin/tools/scene_replay/scene_replay --out "$out/$name.replay.ubd" \
         --map "$name" --mode ctf --route-agent "0=routes/$name.json" --viewer 0 \
         --until 100000 --digest "$out/$name.digest"
     local got_grab got_capture
@@ -47,7 +47,7 @@ route() {
         exit 1
     fi
     rm -rf "$out/cap_$name"
-    ./play --config-dir "$config" --replay "$out/$name.ubreplay" --capture "$out/cap_$name" \
+    ./play --config-dir "$config" --replay "$out/$name.replay.ubd" --capture "$out/cap_$name" \
         --capture-view third --capture-hud video --capture-track "$here/feature_$name.track" \
         --capture-from "$((grab - 1400))" --capture-to "$((capture + 600))"
     python3 tools/capture/mux.py "$out/cap_$name" "$out/$name.mp4"

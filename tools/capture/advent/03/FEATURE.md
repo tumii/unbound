@@ -58,10 +58,10 @@ The captures use the config directory `generated/advent/03/config` written by `a
 As `feature.sh` runs them (`$config` is `generated/advent/03/config`):
 
 ```
-./play --config-dir "$config" --replay generated/advent/03/dangerous_crossing_t2.ubreplay --capture generated/advent/03/cap_dangerous_crossing_t2 --capture-hud video --capture-track tools/capture/advent/03/feature_dangerous_crossing_t2.track --capture-from 39000 --capture-to 39840 --capture-view third
-./play --config-dir "$config" --replay generated/advent/03/dangerous_crossing_t2.ubreplay --capture generated/advent/03/cap_dangerous_crossing_t2_pov --capture-hud ego --capture-track tools/capture/advent/03/feature_dangerous_crossing_t2_pov.track --capture-from 38840 --capture-to 40840
-./play --config-dir "$config" --replay generated/advent/03/raindance_t1.ubreplay --capture generated/advent/03/cap_raindance_t1 --capture-hud video --capture-track tools/capture/advent/03/feature_raindance_t1.track --capture-from 22200 --capture-to 24600 --capture-view third
-./play --config-dir "$config" --replay generated/advent/03/katabatic_ta.ubreplay --capture generated/advent/03/cap_katabatic_ta --capture-hud video --capture-track tools/capture/advent/03/feature_katabatic_ta.track --capture-from 68300 --capture-to 72700 --capture-view third
+./play --config-dir "$config" --replay generated/advent/03/dangerous_crossing_t2.replay.ubd --capture generated/advent/03/cap_dangerous_crossing_t2 --capture-hud video --capture-track tools/capture/advent/03/feature_dangerous_crossing_t2.track --capture-from 39000 --capture-to 39840 --capture-view third
+./play --config-dir "$config" --replay generated/advent/03/dangerous_crossing_t2.replay.ubd --capture generated/advent/03/cap_dangerous_crossing_t2_pov --capture-hud ego --capture-track tools/capture/advent/03/feature_dangerous_crossing_t2_pov.track --capture-from 38840 --capture-to 40840
+./play --config-dir "$config" --replay generated/advent/03/raindance_t1.replay.ubd --capture generated/advent/03/cap_raindance_t1 --capture-hud video --capture-track tools/capture/advent/03/feature_raindance_t1.track --capture-from 22200 --capture-to 24600 --capture-view third
+./play --config-dir "$config" --replay generated/advent/03/katabatic_ta.replay.ubd --capture generated/advent/03/cap_katabatic_ta --capture-hud video --capture-track tools/capture/advent/03/feature_katabatic_ta.track --capture-from 68300 --capture-to 72700 --capture-view third
 ```
 
 Each is followed by `python3 tools/capture/mux.py generated/advent/03/cap_<name> generated/advent/03/<name>.mp4`, and the four by `python3 tools/clip_edit/edit.py tools/capture/advent/03/feature_edit.json generated/advent/03/feature.mp4`.

@@ -1,6 +1,6 @@
 # Advent videos 2 to 5: the "... and shenanigans" sections
 
-Four clips of grapple and rubber tricks, each one capture from `replays/20261202-214646-ubd_drop-client-low.ubreplay` of the main checkout (roster: imot = 0, tumi = 1, hendrik = 2).
+Four clips of grapple and rubber tricks, each one capture from `replays/20261202-214646-ubd_drop-client-low.replay.ubd` of the main checkout (roster: imot = 0, tumi = 1, hendrik = 2).
 `tools/capture/advent/shenanigans.sh` builds all four, or the one NN given as its argument, into `generated/advent/NN/shenanigans.mp4` (1920x1080, 60 fps). 02, 03 and 05 are one capture each without HUD; 04 is three captures joined by `clip_edit` (`04/shenanigans_edit.json`, hard cuts, audio kept).
 Every NN's config directory `generated/advent/NN/config` is written by `advent_config` (`tools/capture/advent/config.sh`).
 All times are recording ms of that replay.
@@ -24,7 +24,7 @@ Expected length of `final/04.mp4` from the measured section lengths: logo 2000 +
 
 ## Capture lines
 
-Each opens a hidden window and needs a display. `R` is `replays/20261202-214646-ubd_drop-client-low.ubreplay` of the main checkout, `C` is `generated/advent/NN/config`, `O` is `generated/advent/NN`, `H` is `tools/capture/advent/NN`, with NN the clip's own number.
+Each opens a hidden window and needs a display. `R` is `replays/20261202-214646-ubd_drop-client-low.replay.ubd` of the main checkout, `C` is `generated/advent/NN/config`, `O` is `generated/advent/NN`, `H` is `tools/capture/advent/NN`, with NN the clip's own number.
 
 ```sh
 ./play --config-dir C --replay R --capture O/cap_shenanigans --capture-from 500600 --capture-to 506100 --capture-track H/shenanigans.track --capture-hud no

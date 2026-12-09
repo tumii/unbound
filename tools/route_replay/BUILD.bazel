@@ -17,6 +17,7 @@ cc_library(
         "//src/unbound/route",
         "//src/unbound/route:follow",
         "//src/unbound/world:map_data",
+        "//unbound/common:file_kinds",
         "//unbound/common:suit",
         "//unbound/kinematics:presentation_fold",
         "//unbound/state:agent_presentation",
