@@ -17,8 +17,9 @@
 // Where a hand goes and how an arm reaches it: digit curls, the palm, hand targets and their blends
 // (blendedHand, slerpedHand, turnedHand), the ready arm, the two-bone arm solve and its elbow
 // hints, the grip and front-attach targets on a gun. Presentation only; pure.
-
-// ISSUE 26-11-09-01 Human-arm leaf headers cite names they cannot reach
+// The hold rules cited here (`humanArmPoses`, `settledHoldArms`) live in human_arm_pose.hpp;
+// `detail::poseArm` and `posedSkeleton` in skeleton_pose.hpp; `torsoSkeletonPose` in
+// body_motion.hpp.
 namespace unbound {
 
 /// \brief The curl of `digit`'s two segments in `grip`, in radians, each in [0, pi/2].
@@ -80,9 +81,12 @@ namespace detail {
 ///   arm.wrist}).second` with `U`, `E`, `W` that side's upper-arm, forearm and hand bones of
 ///   `torso`. With `torso = torsoSkeletonPose(state, aim.frame, motion)` and `arm` that side of
 ///   `humanArmPoses(state, aim, now, motion, presentation)` it equals `posedSkeleton(state, aim,
-///   now, motion, presentation).bones[k_<side>_forearm]` bit for bit (`detail::poseArm` builds the
-///   forearm through it). Depends only on the three joints, never on the hand axes. Pure.
-/// \pre as `detail::poseArm` (`torso`'s rest elbow differs from its shoulder and wrist and the
+///   now, motion, presentation).bones[k_<side>_forearm]` bit for bit (`detail::poseArm`,
+///   skeleton_pose.hpp, builds the forearm through it; `torsoSkeletonPose` is in body_motion.hpp,
+///   `humanArmPoses` in human_arm_pose.hpp, `posedSkeleton` in skeleton_pose.hpp). Depends only on
+///   the three joints, never on the hand axes. Pure.
+/// \pre as `detail::poseArm` in skeleton_pose.hpp (`torso`'s rest elbow differs from its shoulder
+/// and wrist and the
 ///   rest arm is bent); `side` is `k_left` or `k_right`.
 [[nodiscard]] BoneFrame forearmBone(SkeletonPose const& torso, HumanArmPose const& arm,
                                     BodySide side);

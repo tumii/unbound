@@ -120,12 +120,12 @@ namespace detail {
 ///   are longer than 1e-9 mm, the upper arm's rotation applied to its rest direction `d_a0` is its
 ///   posed direction `d_a` within 1e-9, and likewise for the forearm. Translation: translating
 ///   `state.live.body.position` and `aim.target` by the same vector translates every origin by it
-///   and leaves every axis unchanged (within floating-point rounding). Heading: turning
+///   and leaves every axis unchanged (origins within 1e-6 mm, axes within 1e-9). Heading: turning
 ///   `aim.frame`, `aim.target` (about the vertical line through the feet),
 ///   `state.live.look.view_yaw` and `state.live.melee.swing_yaw` by the same angle about world up
 ///   rotates every origin about the vertical line through the feet and every axis by that angle
-///   (within floating-point rounding). The exception inherited from `humanArmPoses`: in the melee
-///   arc and the put-back's first half the left hand follows the latched
+///   (origins within 1e-6 mm, axes within 1e-9). The exception inherited from `humanArmPoses`: in
+///   the melee arc and the put-back's first half the left hand follows the latched
 ///   `state.live.melee.swing_yaw`, not `aim.frame`, so turning the aim alone leaves the left hand's
 ///   world point where the latched yaw puts it and the left arm's bones do not turn with the
 ///   heading. `motion`: the body's motion; body-attached points and directions follow
@@ -133,6 +133,7 @@ namespace detail {
 ///   world-referenced ones do not. With the zero motion the result is the unmoved pose; every reach
 ///   and clearance statement above is for the zero motion. Every non-arm bone is
 ///   `torsoSkeletonPose(state, aim.frame, motion)`'s; the arm rules above are unchanged. Pure.
+/// \todo ISSUE 26-09-28-18 State human arm pose promises and re-measure rig numbers
 [[nodiscard]] inline SkeletonPose posedSkeleton(PlayerState const& state, WeaponAim const& aim,
                                                 TickPoint now, BodyMotion const& motion = {},
                                                 AgentPresentation const& presentation = {}) {

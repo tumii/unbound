@@ -245,8 +245,8 @@ namespace detail {
 ///     `release = reach(throwOrigin(state, aim.frame), world(k_release_level d1))`: its hand is
 ///     on `throwOrigin` within 1e-6 mm whenever `|throwOrigin - R| <= l1 + l2 + l3` (800 mm),
 ///     else the arm points straight at it. With the look along the aim and the zero motion that
-///     distance is below 800 mm at every pitch on every suit (675, 667 and 772 mm at most,
-///     measured).
+///     distance is below 800 mm at every pitch on every suit (light 630, medium 630 and heavy
+///     708 mm at most, measured on whole-degree pitches by arm_pose_test).
 ///   - `k_return`: placing -> `via(FK(k_hold_in_view), FK(k_idle), p)`; throwing -> with `a =
 ///     k_arm_release_hold_share`, `b = k_arm_return_fling_share`: exactly `release` for `p <=
 ///     a` (so on the tick the projectile spawns, `p = 0`, the hand is on `throwOrigin`, and it

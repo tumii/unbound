@@ -17,7 +17,8 @@
 
 // The left hand steadying a held gun: its reach, release bands and pitch weight, the steady box
 // and edge, the steady point and margin; and the left hand supporting the right on a side arm:
-// the support tilt, target and margin. Presentation only; pure.
+// the support tilt, target and margin. Presentation only; pure. The hold rules cited here
+// (`humanArmPoses`, `settledHoldArms`) live in human_arm_pose.hpp.
 
 // ISSUE 26-11-09-02 Left fingers pass through the impaler's fin on the steady
 namespace unbound {
