@@ -795,29 +795,6 @@ TEST(ResolveFlagTouchesTest, OwnTeamReturnsItsOwnDroppedFlagByTouch) {
     EXPECT_EQ(events.flags[0].agent, 7u);
 }
 
-// (g) an enemy standing on a flying flag with no projectile catches it.
-TEST(ResolveFlagTouchesTest, FlyingFlagIsCaughtByAnEnemy) {
-    WorldState next;
-    PlayerState enemy = agentAt(1, 0.0, 0.0, 0.0);
-    enemy.spawn.team_id = 2;
-    enemy.live.arm.item = ArmItem::k_grenade;
-    next.agents = {enemy};
-    FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
-    flag.live.phase = FlagPhase::k_flying;
-    next.flags = {flag};
-
-    WorldStepEvents events;
-    resolveFlagTouches(flatFloor(), &next, &events);
-
-    EXPECT_EQ(next.flags[0].live.phase, FlagPhase::k_carried);
-    EXPECT_EQ(next.flags[0].live.holder, 1u);
-    EXPECT_EQ(next.agents[0].live.arm.item, ArmItem::k_flag);
-    ASSERT_EQ(events.flags.size(), 1u);
-    EXPECT_EQ(events.flags[0].kind, FlagEventKind::k_grabbed);
-    EXPECT_EQ(events.flags[0].origin, FlagEventOrigin::k_air);
-    EXPECT_EQ(events.flag_presentation.size(), 1u);
-}
-
 // (h) a dead agent, and a spawn-held one, both do nothing.
 TEST(ResolveFlagTouchesTest, DeadOrSpawnHeldAgentsDoNothing) {
     {

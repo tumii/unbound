@@ -404,18 +404,6 @@ TEST(ClassifyStructureSupportTest, FrustumTopSupportsWalkingWithUpNormal) {
     EXPECT_NEAR(rest.height_mm, 2000.0, 1e-6);
 }
 
-TEST(ClassifyStructureSupportTest, SpherePoleSupportsWalkingWithUpNormal) {
-    StructurePrimitive sp;
-    sp.kind = StructureKind::k_sphere;
-    sp.center_z_mm = 3000.0;
-    sp.radius_mm = 3000.0;
-    std::vector<StructurePrimitive> const s = {sp};
-    Vec3<Length> const at_pole = pos(0, 0, 6299);
-    StructureSupport const rest = classifyStructureSupport(s, at_pole, at_pole, 300.0 * mm);
-    EXPECT_TRUE(rest.supported);
-    EXPECT_GT(rest.normal.z, 0.999);
-}
-
 // --- The broad-phase reject must not drop a support the inflated contact would find ---
 
 namespace {

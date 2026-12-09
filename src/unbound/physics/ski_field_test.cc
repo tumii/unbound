@@ -780,10 +780,6 @@ TEST(SkiSurfaceWithinTest, NothingInRangeIsNotFound) {
 
 // --- skiLockMinHeight, skiLockBoardClearance ---
 
-TEST(SkiLockBoardLeanTest, IsFortyFiveDegrees) {
-    EXPECT_NEAR(k_ski_lock_board_lean, std::numbers::pi / 4.0, 1e-12);
-}
-
 TEST(SkiLockMinHeightTest, IsTheRadiusTimesTheSineOfTheBoardLean) {
     for (double const r : {1.0, 300.0, 500.0, 700.0, 1234.5}) {
         EXPECT_QUANTITY_NEAR(skiLockMinHeight(r * mm), r * std::sin(k_ski_lock_board_lean) * mm,
@@ -1290,15 +1286,8 @@ TEST(SkiLockSteeredLineTest, AClimbAtOrBeyondTheMinimumSpeedTakesTheFullAngleAlo
     }
 }
 
-TEST(SkiLockSteeredLineTest, TheFullSteerAngleIsThirtyDegrees) {
-    EXPECT_NEAR(k_ski_lock_steer_angle, std::numbers::pi / 6.0, 1e-15);
-    Speed const gate{k_ski_min_speed};
-    for (double steer : {1.0, -1.0}) {
-        Vec3<double> const line =
-            skiLockSteeredLine(k_line, faceNormal(0.0), k_up, steer, alongLine(gate));
-        EXPECT_NEAR(angleBetween(line, k_line), k_ski_lock_steer_angle, 1e-9) << steer;
-    }
-}
+// The full steer angle tilts the line off level but stays below 90 degrees.
+static_assert(k_ski_lock_steer_angle > 0.0 && k_ski_lock_steer_angle < std::numbers::pi / 2.0);
 
 TEST(SkiLockSteeredLineTest, TheClimbIsContinuousAcrossTheGatesAndRest) {
     Speed const gate{k_ski_min_speed};

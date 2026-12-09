@@ -65,19 +65,19 @@ TEST(JetGroundEffectGainTest, ContactGivesExactlyDoubleGain) {
     EXPECT_DOUBLE_EQ(jetGroundEffectGain(0.0), 2.0);
 }
 
-TEST(JetGroundEffectGainTest, MidRangeMatchesTheQuadraticFormula) {
-    EXPECT_DOUBLE_EQ(jetGroundEffectGain(1500.0), 1.25);
+TEST(JetGroundEffectGainTest, HalfTheRangeMatchesTheQuadraticFormula) {
+    EXPECT_DOUBLE_EQ(jetGroundEffectGain(k_jet_ground_effect_range_mm / 2.0), 1.25);
 }
 
 TEST(JetGroundEffectGainTest, JustBelowRangeIsStillAboveUnity) {
-    double const gain = jetGroundEffectGain(2999.9);
+    double const gain = jetGroundEffectGain(k_jet_ground_effect_range_mm - 0.1);
     EXPECT_GT(gain, 1.0);
     EXPECT_LT(gain, 1.0000001);
 }
 
 TEST(JetGroundEffectGainTest, AtAndBeyondRangeIsExactlyUnity) {
-    EXPECT_DOUBLE_EQ(jetGroundEffectGain(3000.0), 1.0);
-    EXPECT_DOUBLE_EQ(jetGroundEffectGain(1'000'000.0), 1.0);
+    EXPECT_DOUBLE_EQ(jetGroundEffectGain(k_jet_ground_effect_range_mm), 1.0);
+    EXPECT_DOUBLE_EQ(jetGroundEffectGain(k_jet_ground_effect_range_mm * 1000.0), 1.0);
 }
 
 TEST(JetGroundEffectGainTest, IsMonotoneNonIncreasingAcrossTheRangeIn100mmSteps) {
@@ -164,21 +164,24 @@ TEST(JetGroundEffectStepTest, ClampedForwardOnlyJetStillHovers) {
     EXPECT_NEAR(vz, 0.0, 1.0);
 }
 
-TEST(JetGroundEffectStepTest, OneAndAHalfMetresClearanceGivesGainWithinOnePercentOfTheFormula) {
+TEST(JetGroundEffectStepTest, HalfRangeClearanceGivesGainWithinOnePercentOfTheFormula) {
     GameMap const map = makeFlatGroundMap();
     PlayerState state = freshAgent();
-    state.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 1500 * mm};
+    state.live.body.position = Vec3Point<ExactLength>{
+        0 * mm, 0 * mm, static_cast<std::int64_t>(k_jet_ground_effect_range_mm / 2.0) * mm};
     PlayerInputState input;
     input.controls.jet_held = true;
     input.controls.thrust_z = 1;
 
     AgentStep const next_step = step(state, input, k_step_now, map);
-    PlayerState const next = next_step.state;
 
+    ASSERT_GE(next_step.debug.jet_clearance_mm, 0.0);  // the cast found the ground in range
+    double const expected_gain = jetGroundEffectGain(next_step.debug.jet_clearance_mm);
+    ASSERT_GT(expected_gain, 1.0);
     double const pre_plan_mag =
         thrustAccel(suit::SuitType::k_light).numerical_value_in(mm / (s * s));
     double const actual_gain = magnitude(next_step.debug.thrust_accel) / pre_plan_mag;
-    EXPECT_NEAR(actual_gain, 1.25, 0.0125);
+    EXPECT_NEAR(actual_gain, expected_gain, expected_gain * 0.01);
 }
 
 TEST(JetGroundEffectStepTest, FiveMetresClearanceIsBeyondCastRangeAndGetsExactlyUnityGain) {

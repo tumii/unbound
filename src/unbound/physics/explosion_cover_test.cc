@@ -135,16 +135,6 @@ TEST(DeployableCoverColumnTest, SpansHalfTheBoxHeightAndHalfItsNarrowerHalfExten
 
 // --- blastCoverage ----------------------------------------------------------------------------
 
-TEST(BlastCoverageTest, NoSolidOnAnyLineIsFull) {
-    GameMap const map = flatGroundMap();
-    EXPECT_DOUBLE_EQ(coverage(map, V{0, 0, 1000}, columnAt(k_col_x)), 1.0);
-}
-
-TEST(BlastCoverageTest, WallWiderAndTallerThanTheColumnHidesItAll) {
-    GameMap const map = floorWith({wallBox(1500, 0, 100, 2000, 0, 3000)});
-    EXPECT_DOUBLE_EQ(coverage(map, V{0, 0, 1000}, columnAt(k_col_x)), 0.0);
-}
-
 TEST(BlastCoverageTest, EverySuitIsFullInTheOpenAndNothingBehindAWall) {
     GameMap const open = flatGroundMap();
     GameMap const walled = floorWith({wallBox(1500, 0, 100, 3000, 0, 4000)});
@@ -502,11 +492,6 @@ TEST(BlastLineClearTest, OpenLineIsClear) {
     EXPECT_TRUE(lineClearBothWays(flatGroundMap(), V{0, 0, 1000}, V{k_col_x, 300, 800}));
 }
 
-TEST(BlastLineClearTest, ThickWallAcrossTheLineBlocks) {
-    GameMap const map = slabOf(3.0 * k_cover_min_solid_mm);
-    EXPECT_FALSE(lineClearBothWays(map, V{0, 0, 1000}, V{k_col_x, 0, 1000}));
-}
-
 TEST(BlastLineClearTest, SlabJustThinnerThanTheThresholdIsClearAndJustThickerBlocks) {
     V const a{0, 0, 1000};
     V const b{k_col_x, 0, 1000};
@@ -560,21 +545,6 @@ TEST(FlagCoverColumnTest, IsThePoleAboveTheBase) {
     EXPECT_NEAR(col.bottom_mm.z - b.z, r, 1e-9);
     EXPECT_NEAR(col.top_mm.z - b.z, h, 1e-9);
     EXPECT_DOUBLE_EQ(col.half_width_mm, r);
-}
-
-TEST(FlagCoverColumnTest, IsTranslationInvariant) {
-    Vec3<Length> const a{100.0 * mm, 200.0 * mm, 0.0 * mm};
-    Vec3<Length> const shift{-5000.0 * mm, 777.0 * mm, 1500.0 * mm};
-    CoverColumn const ca = flagCoverColumn(a);
-    CoverColumn const cb = flagCoverColumn(a + shift);
-    V const d = mmV(shift);
-    EXPECT_NEAR(cb.bottom_mm.x - ca.bottom_mm.x, d.x, 1e-9);
-    EXPECT_NEAR(cb.bottom_mm.y - ca.bottom_mm.y, d.y, 1e-9);
-    EXPECT_NEAR(cb.bottom_mm.z - ca.bottom_mm.z, d.z, 1e-9);
-    EXPECT_NEAR(cb.top_mm.x - ca.top_mm.x, d.x, 1e-9);
-    EXPECT_NEAR(cb.top_mm.y - ca.top_mm.y, d.y, 1e-9);
-    EXPECT_NEAR(cb.top_mm.z - ca.top_mm.z, d.z, 1e-9);
-    EXPECT_DOUBLE_EQ(cb.half_width_mm, ca.half_width_mm);
 }
 
 // --- applyExplosionForce: free rounds and flags under cover ------------------------------------

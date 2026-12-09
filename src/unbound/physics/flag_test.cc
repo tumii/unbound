@@ -191,23 +191,8 @@ TEST(FlagCarryVelocityCorrectionTest, DiagonalVelocityGivesACorrectionAlongTheSa
     EXPECT_NEAR(y, z, std::abs(y) * 1e-9 + 1e-12);
 }
 
-TEST(FlagCarryVelocityCorrectionTest, LighterSuitGetsALargerCorrectionThanHeavier) {
-    Vec3<Speed> const v{10.0 * (m / s), 5.0 * (m / s), 0.0 * (m / s)};
-    Vec3<Speed> const dv{1.0 * (m / s), 0.0 * (m / s), 0.0 * (m / s)};
-    NanosecondI64 const dt = 10'000'000 * ns;
-
-    Vec3<Speed> const light =
-        flagCarryVelocityCorrection(suit::describe(suit::SuitType::k_light).mass, v, dv, dt);
-    Vec3<Speed> const heavy =
-        flagCarryVelocityCorrection(suit::describe(suit::SuitType::k_heavy).mass, v, dv, dt);
-
-    EXPECT_GT(magnitude(light).numerical_value_in(m / s),
-              magnitude(heavy).numerical_value_in(m / s));
-}
-
 // The share is (m_flag / (suit_mass + m_flag)) -- monotonically decreasing in
-// suit_mass -- so all three suit masses (not just the light/heavy extremes above) must order the
-// same way: light > medium > heavy.
+// suit_mass -- so all three suit masses must order the same way: light > medium > heavy.
 TEST(FlagCarryVelocityCorrectionTest, TheThreeSuitsOrderStrictlyByMassAllElseEqual) {
     Vec3<Speed> const v{10.0 * (m / s), 5.0 * (m / s), 0.0 * (m / s)};
     Vec3<Speed> const dv{1.0 * (m / s), 0.0 * (m / s), 0.0 * (m / s)};

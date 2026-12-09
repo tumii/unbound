@@ -470,17 +470,6 @@ TEST(SkiStepTest, ForwardLosesLessSpeedThanForwardSideWhichLosesLessThanSide) {
 
 // --- Lock gating ---
 
-TEST(SkiStepTest, SkiAndAttachBesideAPlumbWallLock) {
-    GameMap const map = flatWithWall();
-    for (suit::SuitType suit : k_suits) {
-        Stepper stepper{map};
-        PlayerState const s = stepper.once(besideWall(suit, layerMm()), skiAttach(k_yaw_py)).state;
-        EXPECT_TRUE(s.live.body.ski_locked) << suit::name(suit);
-        EXPECT_TRUE(s.live.body.skiing);
-        EXPECT_LT(s.live.body.ski_normal.x, -0.99);
-    }
-}
-
 TEST(SkiStepTest, NoLockWithoutAttachOrWithoutSki) {
     GameMap const map = flatWithWall();
     for (suit::SuitType suit : k_suits) {
@@ -2065,10 +2054,17 @@ TEST(SkiLockEntryTest, AnUnlockedBodyLocksOnTheFirstTickOnlyWhileTheViewLooksAlo
             ASSERT_FALSE(start.live.body.ski_locked);
             ASSERT_TRUE(isSkiLockFace(surfaceOf(start, face.map).normal, skiUp(start)))
                 << face.name << " " << suit::name(suit);
+            Vec3<double> const face_normal = surfaceOf(start, face.map).normal;
             for (EntryView const& view : entryViews()) {
                 Stepper stepper{face.map};
-                EXPECT_EQ(stepper.once(start, skiAttach(view.yaw)).state.live.body.ski_locked,
-                          view.opens)
+                PlayerState const s = stepper.once(start, skiAttach(view.yaw)).state;
+                EXPECT_EQ(s.live.body.ski_locked, view.opens)
+                    << face.name << " " << suit::name(suit) << " " << view.name;
+                if (!view.opens) continue;
+                // A lock skis against the face it opened on.
+                EXPECT_TRUE(s.live.body.skiing)
+                    << face.name << " " << suit::name(suit) << " " << view.name;
+                EXPECT_GT(dot(s.live.body.ski_normal, face_normal), 0.99)
                     << face.name << " " << suit::name(suit) << " " << view.name;
             }
         }
