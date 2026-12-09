@@ -27,14 +27,14 @@ struct EntityMeshRange {
 
 /// \brief One entity draw's data as the entity shaders read it from the record buffer: `vert` is
 ///   what entity.vert reads (mvp, normal matrix, radius range), `frag` what entity.frag reads
-///   (palette, glow, tone glow, light, tone specular, view, clip, exposure). Byte layout equals the
+///   (palette, glow, tone glow, light, tone specular, view, exposure). Byte layout equals the
 ///   std430 struct `EntityInstance { mat4 mvp; mat4 normal_matrix; vec4 radius_range;
-///   EntityFragBlock frag; }` of the shaders: 320 bytes, `frag` at byte 144.
+///   EntityFragBlock frag; }` of the shaders: 304 bytes, `frag` at byte 144.
 struct EntityInstance {
     EntityVertUniforms vert;
     EntityFragUniforms frag;
 };
-static_assert(sizeof(EntityInstance) == 320);
+static_assert(sizeof(EntityInstance) == 304);
 static_assert(offsetof(EntityInstance, frag) == 144);
 
 /// \brief The vertex uniform block pushed once per batch: `first_record` is the record index of
