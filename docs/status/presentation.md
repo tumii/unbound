@@ -4,6 +4,7 @@ Detail behind one area of `docs/STATUS.md`; same rules: current state only, rewr
 
 ## Rendering 2D
 - Every suit draws as a capsule; no body parts, hands, carrier arms or debris. Slice ground: `render/slice_ground.hpp`.
+- Map structures in the slice draw in their own resolved `StructureStyle`: its fill, and its outline colour when authored, else the fill darkened as in the overviews (`sliceStructureColors`, `overview/overview_structures.hpp`); deployables keep the fixed steel-grey outline.
 
 ## Rendering 3D (SDL_GPU)
 - Screenshot readback (`render/gpu_context.hpp`): one download buffer lives as long as the `GpuContext` and is recreated only when the byte size changes; render code creates no per-frame GPU resources: on a hidden window a per-frame transfer buffer grows GTT by one frame size per frame until the driver runs out of memory.

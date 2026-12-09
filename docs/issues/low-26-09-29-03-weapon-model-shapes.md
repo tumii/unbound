@@ -7,4 +7,3 @@ Weapon part shapes. Done when each item below is fixed or decided.
 
 - [ ] (a) [weapon models] At 40 mm tall the pistol and shotgun read as near-identical sticks from the side; the heavy's fist dwarfs them; impalers are drawn close to the suit's pink; folded impaler limbs show seams on the spine. Taste items.
 - [ ] (b) [mortar model (weapon part shapes)] The mortar is a box with rounded long edges; under the laser-aim tilt it still reads as a box turned a bit rather than a raised barrel. Done when its tilt is readable.
-- [ ] (f) [src/unbound/render/renderer.cpp] AC4's "smaller than before" has no header anchor. Done when it has one or is dropped.

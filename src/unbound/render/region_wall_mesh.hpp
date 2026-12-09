@@ -31,20 +31,21 @@
 //
 // Winding is CCW as seen from the visible face's normal, one quad per
 // consecutive loop segment (flat-shaded: all 4 vertices of a quad carry that
-// segment's own normal, matching terrain_mesh's coincident-layer convention).
+// segment's own normal, matching terrain_mesh's coincident-layer convention;
+// a polygon's segment takes its edge's normal, a circle's or wall shape's the
+// mean of its two vertices' normals).
 // Each quad vertex uses ITS OWN loop vertex's resolved z (never a value shared
 // across the segment's two endpoints) -- a wall over undulating terrain
 // follows it exactly instead of cutting a flat chord that gaps below the low
 // end or clips into rock at the high one.
 //
-// A k_solid region's own top and/or bottom gets a fan-triangulated cap from
-// the loop (over its centroid) wherever that face is floating rather than
-// coinciding with a real layer surface terrain_mesh already draws -- a
-// k_layer_gap solid needs neither (both ends ARE layer surfaces); a
-// k_layer_offset solid needs a top always, a bottom only when z_min_mm != 0;
-// a k_z_span solid needs both. Valid for any convex footprint (circle,
-// wall/capsule); a concave polygon's fan could wind wrong on a reflex corner
-// (ISSUE 26-08-03-00).
+// A k_solid region's own top and/or bottom gets a cap from the loop wherever
+// that face is floating rather than coinciding with a real layer surface
+// terrain_mesh already draws -- a k_layer_gap solid needs neither (both ends
+// ARE layer surfaces); a k_layer_offset solid needs a top always, a bottom
+// only when z_min_mm != 0; a k_z_span solid needs both. The cap is a fan over
+// the loop's centroid where that centroid sees every segment (any convex
+// footprint), else the loop ear-clipped (a concave polygon).
 //
 // A k_void k_z_span region (a cut into the terrain) contributes the walls of the rock standing
 // outside its loop within its span, its floor where it opens solid ground (facing up) and its
@@ -74,7 +75,7 @@ struct RegionWallMesh {
 ///   its interior, a k_solid region's walls face outward, a top cap faces up, a bottom cap down.
 ///   This holds for a polygon region authored in either orientation. The renderers draw region
 ///   walls and caps with the other side culled, so a triangle wound against its normal is not
-///   seen. (A cap of a concave polygon may hold such a triangle.)
+///   seen. A concave polygon region is no exception: its caps cover exactly its footprint.
 /// \todo ISSUE 26-12-01-11 Region walls missing where void z_span loops overlap
 [[nodiscard]] RegionWallMesh buildRegionWallMesh(GameMap const& map, double arc_length_mm = 300.0);
 

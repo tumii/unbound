@@ -15,6 +15,12 @@ LayerRgba rimFor(LayerRgba const& fill) {
 
 }  // namespace
 
+SliceStructureColors sliceStructureColors(StructureStyle const& style) {
+    LayerRgba const outline =
+        style.outline_color.a > 0.0f ? style.outline_color : rimFor(style.fill_color);
+    return {.fill = style.fill_color, .outline = outline};
+}
+
 OverviewStructures buildOverviewStructures(GameMap const& map) {
     OverviewStructures result;
     result.reserve(map.structures.size());

@@ -117,6 +117,8 @@ cc_test(
         ":overview_structures",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/world:map_data",
+        "//unbound/structure:layer_style",
+        "//unbound/structure:structure_style",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

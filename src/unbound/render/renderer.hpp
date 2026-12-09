@@ -100,7 +100,7 @@ void followCamera(Camera* camera, double target_slice_coord, double target_world
 ///   sliceGroundColumns over the window's slice range at 160 samples as a vertical fill line (an
 ///   unbounded end reaching the window edge), and each matching run face of neighbouring samples
 ///   (same run count) joined in the outline colour.
-/// \todo ISSUE 26-07-31-01 2D backend: layer volume and StructureStyle in slices/overview
+/// \todo ISSUE 26-07-31-01 2D backend: layer volume and LayerStyle in ground/overview
 void drawGround(SDL_Renderer* renderer, Camera const& camera, GameMap const& map,
                 Slice const& slice, int window_width, int window_height);
 
@@ -120,10 +120,10 @@ void drawPlayBounds2D(SDL_Renderer* renderer, Camera const& camera, GameMap cons
 /// \brief Draws each of `structures`'s intersection with the vertical slice plane as a filled,
 ///   outlined cross-section (2D is a horizontal cut, so this is all it can honestly show of a
 ///   structure), in `fill_color`/`outline_color` at `outline_thickness_px`.
-/// \detail Plain box cuts are exact rectangles; a tapered box (`boxIsTapered`) draws the exact
-///   convex polygon in which the slice plane cuts its hexahedron (the plane's crossings of the
-///   twelve edges, ordered around their centroid), nothing when fewer than three crossings
-///   exist; wedges are exact trapezoids; arcs are approximated by their
+/// \detail Plain box cuts are exact rectangles; a tapered box (`boxIsTapered`) and a tilted box
+///   or wedge (`structureTilted`) draw the exact convex polygon of their `structureSlicePoints`
+///   (world/structure_section.hpp; ordered around their centroid), nothing when fewer than three
+///   points exist; wedges are exact trapezoids; arcs are approximated by their
 ///   bounding cross-section, a sloped arc's lifted by slope * local y at each end of the span (a
 ///   parallelogram); a bend is approximated by its bounding cross-section's z extent over the span
 ///   where the slice crosses its plan-view footprint rectangle (structureFootprint).
@@ -145,6 +145,12 @@ void drawStructureSlices(SDL_Renderer* renderer, Camera const& camera,
                          std::span<StructurePrimitive const> structures, Slice const& slice,
                          SDL_FColor fill_color, SDL_FColor outline_color,
                          float outline_thickness_px = 1.0f);
+
+/// \brief Draws each map structure's slice cross-section (drawStructureSlices, 1px outline) in
+///   its own resolved style: `sliceStructureColors(s.style)` (overview/overview_structures.hpp),
+///   fill and outline, structure by structure in order.
+void drawStyledStructureSlices(SDL_Renderer* renderer, Camera const& camera,
+                               std::span<StructurePrimitive const> structures, Slice const& slice);
 
 /// \brief Draws every deployable's box cross-section (via drawStructureSlices) plus a
 ///   hitpoint(+shield) bar 300mm above its top, spanning its own slice-cut width.
@@ -404,7 +410,7 @@ inline constexpr float k_birds_eye_live_pick_arm_px = 8.0f;
 ///   `veil_alpha` > 0 fills the map extent's screen rect in k_spawn_veil_rgb at that alpha after
 ///   the terrain, border, play bounds and structures and before the zones, symbols and live pick;
 ///   0 draws no veil.
-/// \todo ISSUE 26-07-31-01 2D backend: layer volume and StructureStyle in slices/overview
+/// \todo ISSUE 26-07-31-01 2D backend: layer volume and LayerStyle in ground/overview
 void drawBirdsEyeView(SDL_Renderer* renderer, BirdsEyeCamera const& camera,
                       OverviewTerrain const& terrain, GameMap const& map, Vec3d const* spawn_point,
                       ColorPalette const& palette,

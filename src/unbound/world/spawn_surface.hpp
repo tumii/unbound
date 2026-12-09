@@ -46,11 +46,11 @@ namespace unbound {
 ///   top_radius_mm < rho <= radius_mm (only possible when the bottom is the wider end); nothing
 ///   beyond. A sphere contributes `center_z + sqrt(R^2 - rho^2)` for rho <= R, nothing beyond.
 /// \pre Every tapered box in `map.structures` (boxIsTapered) has `half_z_mm > 0` (boxSectionAt
-/// divides by it; the bake
-///   guarantees it through boxShapeValid). A plain box has no such requirement. A tilted box or
-///   wedge has half extents > 0, and a tilted box boxShapeValid (structureColumnSpan's
-///   precondition). A capsule has radius_mm > 0 and half_z_mm >= 0. A set `spawn_layer` is even
-///   and below `layers.size()` (loadMap and bakeMap guarantee it); undefined otherwise.
+///   divides by it; the bake guarantees it through boxShapeValid). A plain box has no such
+///   requirement. A tilted box or wedge has half extents > 0, and a tilted box boxShapeValid
+///   (structureColumnSpan's precondition). A capsule has radius_mm > 0 and half_z_mm >= 0. A set
+///   `spawn_layer` is even and below `layers.size()` (loadMap and bakeMap guarantee it); undefined
+///   otherwise.
 /// \todo ISSUE 26-07-31-03 Fix spawnSurfaceHeight for upper ledges and partial arcs
 MilliMeterF64 spawnSurfaceHeight(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 y_mm);
 

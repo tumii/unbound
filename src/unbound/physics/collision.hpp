@@ -200,7 +200,8 @@ std::vector<std::pair<int, int>> sweptAabbOverlapPairs(std::vector<Aabb> const& 
 ///   Axis inside the solid: pushed out through the face of least depth at the midpoint of the
 ///   axis's overlap with the solid; penetration = radius + depth, the normal is that face's
 ///   outward normal (tilted up for a positive inset, down for a negative one), the contact is the
-///   exit point (midpoint + normal * depth).
+///   exit point (midpoint + normal * depth). An exact depth tie between faces takes the first in
+///   the order bottom, top, -y, +x, +y, -x.
 ///   With all insets 0 the results are exactly the plain-box results: the box is solved as the
 ///   x-z rectangle extruded along local y, the exit taken through the face of least depth.
 ///   Tilted (structureTilted: pitch_rad or roll_rad non-zero): the solid is the convex hull of
