@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <map>
 #include <optional>
 #include <vector>
@@ -11,6 +12,7 @@
 #include "src/unbound/net/fragment.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/snapshot_baselines.hpp"
+#include "src/unbound/sync/record_delta.hpp"
 
 namespace unbound {
 
@@ -25,9 +27,12 @@ class SnapshotIntake {
     ///   fragmentPayload carries (k_max_fragments * k_fragment_chunk_bytes).
     static constexpr std::size_t k_max_snapshot_part_bytes =
         k_max_fragments * k_fragment_chunk_bytes;
-    /// \brief The most bytes of part datagrams held for one tick (the record delta's rebuilt cap).
-    /// \todo ISSUE 26-11-04-14 Snapshot tick bound leaves no room for part headers
-    static constexpr std::size_t k_max_snapshot_tick_bytes = std::size_t{1} << 20;
+    /// \brief The most bytes of part datagrams held for one tick: the record delta's rebuilt cap
+    ///   (k_max_rebuilt_snapshot_bytes, sync/record_delta) plus the headers of the most parts a
+    ///   tick can have (255, the largest u8 count, times k_snapshot_part_header_bytes).
+    static constexpr std::size_t k_max_snapshot_tick_bytes =
+        k_max_rebuilt_snapshot_bytes +
+        std::size_t{std::numeric_limits<std::uint8_t>::max()} * k_snapshot_part_header_bytes;
 
     /// \brief Holds one k_snapshot_part datagram.
     /// \detail Ignored, without throwing: a part whose header map_generation differs from

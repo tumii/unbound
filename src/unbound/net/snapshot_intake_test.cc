@@ -371,6 +371,23 @@ TEST(SnapshotIntakeSizeTest, ADatagramLongerThanThePartBoundThrowsAndIsNotHeld) 
     EXPECT_EQ(intake.heldTicks(), Ticks{tick}) << "a part of exactly the bound is held";
 }
 
+TEST(SnapshotIntakeSizeTest, ATickOf255PartsWhoseDeltasFillTheRebuiltCapIsHeld) {
+    constexpr std::size_t k_parts = 255;
+    constexpr std::size_t k_delta_each = k_max_rebuilt_snapshot_bytes / k_parts;
+    constexpr std::size_t k_delta_extra = k_max_rebuilt_snapshot_bytes % k_parts;
+    static_assert(k_delta_each + 1 + k_snapshot_part_header_bytes <=
+                  SnapshotIntake::k_max_snapshot_part_bytes);
+    SnapshotIntake intake;
+    std::int64_t const tick = tickNs(tinyAt(10));
+    for (std::size_t n = 0; n < k_parts; ++n) {
+        std::size_t const delta = k_delta_each + (n < k_delta_extra ? 1 : 0);
+        ASSERT_NO_THROW(intake.add(
+            partOfSize(tick, static_cast<std::uint8_t>(n), delta + k_snapshot_part_header_bytes)))
+            << n;
+    }
+    EXPECT_EQ(intake.heldTicks(), Ticks{tick});
+}
+
 TEST(SnapshotIntakeSizeTest, ThePartCrossingTheTickBoundThrowsAndPartsUpToItAreHeld) {
     constexpr std::size_t k_part = SnapshotIntake::k_max_snapshot_part_bytes;
     constexpr std::size_t k_tick = SnapshotIntake::k_max_snapshot_tick_bytes;

@@ -45,7 +45,8 @@ inline constexpr std::uint8_t k_snapshot_format_version = 85;
 
 /// \brief The largest magnitude (mm) a decoded i64 length component may have: every point, offset
 ///   and length deserializeWorldState, deserializeWorldInput, deserializePlayerInput and
-///   deserializePlayerControls read, and the points decodeActions (net/messages) and
+///   deserializePlayerControls read, the points decodeActions and the spawn coordinates
+///   decodeSpawnRequest and decodeSpawnMarkers (net/messages) read, and the points
 ///   decodeGameEvents (net/game_events) read. A component beyond it throws std::runtime_error;
 ///   +-k_max_wire_coordinate_mm itself decodes.
 /// \detail 2^31 mm, far beyond any map: with every wire coordinate and speed bounded, a sum the sim

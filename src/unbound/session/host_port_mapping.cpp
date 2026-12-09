@@ -36,8 +36,8 @@ void sleepUnlessStopped(std::stop_token const& stop_token, std::chrono::millisec
 }
 
 /// \brief The port-mapping thread body: request once (printing the one console line), then renew
-///   at half of whatever lease each request/renewal actually reports, until stopped, then
-///   release.
+///   at half of whatever lease each request/renewal actually reports (printing one line per failed
+///   renewal), until stopped, then release.
 void runPortMappingThread(std::stop_token stop_token, std::uint16_t port) {
     PortMappingResult result = requestUdpPortMapping(port, k_lease_seconds, k_discovery_timeout);
     std::printf("[net] %s\n", describePortMapping(result, port).c_str());
@@ -50,6 +50,11 @@ void runPortMappingThread(std::stop_token stop_token, std::uint16_t port) {
         sleepUnlessStopped(stop_token, renewPeriodFor(result.lease_seconds));
         if (stop_token.stop_requested()) break;
         result = requestUdpPortMapping(port, k_lease_seconds, k_discovery_timeout);
+        if (result.status != PortMappingStatus::k_mapped &&
+            result.status != PortMappingStatus::k_double_nat) {
+            std::printf("[net] UPnP renewal failed: %s\n",
+                        describePortMapping(result, port).c_str());
+        }
     }
     releaseUdpPortMapping(port, k_discovery_timeout);
 }
