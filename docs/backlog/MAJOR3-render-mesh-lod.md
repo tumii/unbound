@@ -5,7 +5,6 @@ Goal: keep the full-detail meshes (the CORE head's round shell and eye sockets) 
 
 ## Absorbs
 
-- [26-11-01-08](../issues/high-26-11-01-08-core-head-triangle-count.md): the CORE head. With LOD the 3 mm shell can stay as level 0; the issue's done-condition (a full CORE team holds its frame budget) is met by the far levels instead of coarsening the close-up.
 - Item (a) of [26-07-19-01](../issues/low-26-07-19-01-terrain-mesh-render-polish.md): terrain chunk culling. Optional: same idea, other renderer.
 - PLAYTEST P-WIN-02 says "add scale-mail LOD if it hurts". This is that LOD, for every suit.
 
@@ -98,4 +97,3 @@ Costs:
 - Is the new dependency (meshoptimizer) acceptable, or the builder route instead?
 - Pixel thresholds for the levels: what screen size counts as "close enough to see the sockets"?
 - Does C ship with B, or wait for a measured need?
-- Should the head issue (26-11-01-08) close on B landing, or does it also want its adaptive-cell mesher?
