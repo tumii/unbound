@@ -1233,10 +1233,10 @@ inline constexpr std::string_view k_spectator_queue_migration_file =
 ///   not compared). Pure.
 [[nodiscard]] bool spectatorLayoutPredatesQueue(GameConfig const& config);
 
-/// \brief The one-time spectator-queue migration of `dir`: every hud file of a writable name
-///   (discoverConfigNames, not isReadOnlyConfigFile) whose parsed layout
-///   spectatorLayoutPredatesQueue gets GameConfig{}'s `spectator_element_14` (the queue element)
-///   by a key-level write (writeConfigKey). Then `dir`/k_spectator_queue_migration_file is
+/// \brief The one-time spectator-queue migration of `dir`: every hud file (discoverConfigNames,
+///   the seeded default.hud.cfg included) whose parsed layout spectatorLayoutPredatesQueue gets
+///   GameConfig{}'s `spectator_element_14` (the queue element) by a key-level write
+///   (withConfigKeyValue over the file's text). Then `dir`/k_spectator_queue_migration_file is
 ///   written. Returns the number of files migrated.
 /// \detail Does nothing and returns 0 when `dir` does not exist or the migration file is
 ///   already there, so a layout whose owner empties element 14 later keeps it empty. A layout

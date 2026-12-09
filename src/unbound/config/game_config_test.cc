@@ -1949,15 +1949,23 @@ TEST(MigrateSpectatorQueueElementTest, FillsElement14OfAnOldPersonalLayoutOnce) 
     EXPECT_TRUE(loadGameConfigNamedSet(dir, "mine").spectator_element_14.empty());
 }
 
-TEST(MigrateSpectatorQueueElementTest, NeverWritesTheDefaultFileOrAMissingDirectory) {
-    std::string const dir = tempPath("config_dir_queue_migration_default");
+TEST(MigrateSpectatorQueueElementTest, AMissingDirectoryStaysMissing) {
+    std::string const dir = tempPath("config_dir_queue_migration_missing");
     removeAllIfExists(dir);
     EXPECT_EQ(migrateSpectatorQueueElement(dir), 0);
     EXPECT_FALSE(std::filesystem::exists(dir));
+}
+
+// A dir seeded before the queue element holds a default.hud.cfg with element 14 empty; a player
+// whose active hud is "default" gains the queue line too.
+TEST(MigrateSpectatorQueueElementTest, FillsAnOldSeededDefaultFile) {
+    std::string const dir = tempPath("config_dir_queue_migration_default");
+    removeAllIfExists(dir);
     std::filesystem::create_directories(dir);
     writeHudFile(dir, "default", layoutBeforeTheQueue());
-    EXPECT_EQ(migrateSpectatorQueueElement(dir), 0);
-    EXPECT_TRUE(loadGameConfigNamedSet(dir, "default").spectator_element_14.empty());
+    EXPECT_EQ(migrateSpectatorQueueElement(dir), 1);
+    EXPECT_EQ(loadGameConfigNamedSet(dir, "default").spectator_element_14,
+              GameConfig{}.spectator_element_14);
 }
 
 // The migration tripwire: every field of a hand-tuned legacy unbound.cfg must
