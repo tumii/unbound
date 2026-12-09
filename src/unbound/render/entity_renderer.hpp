@@ -544,7 +544,7 @@ class EntityRenderer {
     ///   back to front by view depth, orders the opaque list by `opaqueRecordOrder`, packs one
     ///   `EntityInstance` per recorded draw and tube piece (the draw's mvp, normal matrix and
     ///   radius range; its palette, glow and rim, zero while begin()'s `emissive` is false, tone
-    ///   glow, lighting, view direction and skin, clip zero, then `applyMeshView` of the current
+    ///   glow, lighting, view direction and skin, then `applyMeshView` of the current
     ///   mesh view), grows the record buffer by `entityInstanceCapacity`, and records one copy pass
     ///   on `cmd` (none when nothing is recorded). The records are written straight into the mapped
     ///   transfer buffer.
@@ -553,8 +553,8 @@ class EntityRenderer {
     /// \detail Records are written opaque first (in `opaqueRecordOrder`), then one per tube piece
     ///   in submission order, then the translucent, outline and ghost-shell lists, each in its
     ///   sorted order; each list's `runBatches` batches start at the list's first record. A tube
-    ///   piece's record has the vertex part zero and the fragment part of a rigid draw with no rim,
-    ///   skin or clip.
+    ///   piece's record has the vertex part zero and the fragment part of a rigid draw with no rim
+    ///   and the tube-stripe skin.
     /// \throws std::runtime_error when the record buffer or its transfer buffer cannot be created
     ///   or mapped, or when the grown buffer would exceed 2^32 - 1 bytes (nothing is recorded or
     ///   uploaded then).
@@ -660,13 +660,13 @@ class EntityRenderer {
 
     /// \brief The record `render` draws `draw` with: `vert` its mvp, normal matrix and radius
     ///   range `{start, end, 0, 0}`; `frag` its palette, glow and rim (zero while `!m_emissive`),
-    ///   tone glow, lighting, view with `skinPatternSwitch(skin)` in w and clip zero, then
+    ///   tone glow, lighting, view with `skinPatternSwitch(skin)` in w, then
     ///   `applyMeshView` of `m_mesh_view`.
     [[nodiscard]] EntityInstance drawRecord(PendingDraw const& draw) const;
 
     /// \brief The record `render` draws tube piece `draw` with: `vert` zero; `frag` its palette,
     ///   glow (zero while `!m_emissive`), tone glow, lighting, view with
-    ///   `skinPatternSwitch(SkinPattern::k_tube_stripe)` in w, rim and clip zero, then
+    ///   `skinPatternSwitch(SkinPattern::k_tube_stripe)` in w, rim zero, then
     ///   `applyMeshView` of `m_mesh_view`.
     [[nodiscard]] EntityInstance tubeRecord(TubeDraw const& draw) const;
 
