@@ -23,10 +23,10 @@ The capture lines, as `gameplay.sh` runs them (`$config` is `generated/advent/03
 ```sh
 ./play --config-dir "$config" --replay "$replays/20261202-212413-ubd_drop-client-low.replay.ubd" \
     --capture generated/advent/03/cap_gameplay_fast --capture-from 1280330 --capture-to 1284330 \
-    --capture-track tools/capture/advent/03/gameplay_fast.track --capture-hud ego
+    --capture-track tools/capture/advent/03/gameplay_fast.track.ubd --capture-hud ego
 ./play --config-dir "$config" --replay "$replays/20261202-212413-ubd_drop-client-low.replay.ubd" \
     --capture generated/advent/03/cap_gameplay_standing --capture-from 1160500 --capture-to 1164700 \
-    --capture-track tools/capture/advent/03/gameplay_standing.track --capture-hud killfeed
+    --capture-track tools/capture/advent/03/gameplay_standing.track.ubd --capture-hud killfeed
 python3 tools/capture/mux.py generated/advent/03/cap_gameplay_fast generated/advent/03/gameplay_fast_raw.mp4
 python3 tools/capture/mux.py generated/advent/03/cap_gameplay_standing generated/advent/03/gameplay_standing_raw.mp4
 python3 tools/clip_edit/edit.py tools/capture/advent/03/gameplay_fast_edit.json generated/advent/03/gameplay_fast.mp4

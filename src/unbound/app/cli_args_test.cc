@@ -438,8 +438,9 @@ TEST(CliArgsTest, CaptureFlagsLeaveTheOtherFlagsParsingAsBefore) {
 }
 
 TEST(CliArgsTest, CameraTrackTakesTheFollowingEntry) {
-    EXPECT_EQ(parse({"--replay", "r.replay.ubd", "--camera-track", "a.track"}).camera_track_path,
-              std::optional<std::string>{"a.track"});
+    EXPECT_EQ(
+        parse({"--replay", "r.replay.ubd", "--camera-track", "a.track.ubd"}).camera_track_path,
+        std::optional<std::string>{"a.track.ubd"});
 }
 
 TEST(CliArgsTest, ATrailingCameraTrackStoresAnEmptyPath) {
@@ -452,7 +453,7 @@ TEST(CliArgsTest, AnAbsentCameraTrackIsNullopt) {
 }
 
 TEST(CliArgsTest, CameraTrackLeavesTheModeAndExplicitModeAlone) {
-    unbound::app::NetConfig const alone = parse({"--camera-track", "a.track"});
+    unbound::app::NetConfig const alone = parse({"--camera-track", "a.track.ubd"});
     unbound::app::NetConfig const none = parse({});
     EXPECT_EQ(alone.mode, none.mode);
     EXPECT_EQ(alone.explicit_mode, none.explicit_mode);

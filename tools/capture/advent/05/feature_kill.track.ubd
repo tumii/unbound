@@ -1,4 +1,4 @@
-# feature_kill.track: the side view of feature_side.track again; quarter speed over both bolt hits
+# feature_kill.track.ubd: the side view of feature_side.track.ubd again; quarter speed over both bolt hits
 # and the light's death.
 pose    @3050 eye 168957,-281091,70000 at 168957,-311091,60500 fov 70
 speed   @3250 25 ramp 100

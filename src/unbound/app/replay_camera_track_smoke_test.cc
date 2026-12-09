@@ -24,7 +24,7 @@
 namespace unbound::app {
 namespace {
 
-constexpr char const* k_track_path = "tools/capture/examples/demo_b.track";
+constexpr char const* k_track_path = "tools/capture/examples/demo_b.track.ubd";
 constexpr std::int64_t k_ms = 1'000'000;
 constexpr double k_default_fov = 90.0;
 constexpr double k_tol = 1e-6;

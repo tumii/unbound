@@ -123,7 +123,7 @@ struct CaptureTrackLoad {
     std::string error;
 };
 
-/// \brief Reads and parses the .track file at `path`; every message is prefixed "<flag>: ".
+/// \brief Reads and parses the .track.ubd file at `path`; every message is prefixed "<flag>: ".
 /// \detail "<flag>: cannot read <path>" when `path` is not a regular file
 ///   (std::filesystem::is_regular_file false: missing, a directory, ...) or reading fails;
 ///   "<flag>: <path>:<line>: <message>" for a parse error of a line and

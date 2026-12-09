@@ -16,9 +16,9 @@ The captures use the config directory `generated/advent/03/config` written by `a
 - Digest checked:
   - `flag t_ms=39780 kind=grabbed agent="bot_light"`
   - `kill t_ms=39950 killer="bot_light" victim="bot_light" weapon=none cause=environment`
-- Capture `dangerous_crossing_t2`: 39000–39840, HUD `video`, third person, track `feature_dangerous_crossing_t2.track`:
+- Capture `dangerous_crossing_t2`: 39000–39840, HUD `video`, third person, track `feature_dangerous_crossing_t2.track.ubd`:
   `pose @39000 eye 143077,209161,113772 at 129217,217161,111772 fov 80` (flag house axis), `pose @39600 eye 132047,212063,112972 at 133034,224772,111772 fov 90` (stand and the heavy in its right bay).
-- Capture `dangerous_crossing_t2_pov`: 38840–40840, HUD `ego`, track `feature_dangerous_crossing_t2_pov.track` (`pov @38840 1`): the heavy's first person at full speed from 1 s before the second angle ends (39840 − 1000), through the shot and the light's death, running 890 ms past the kill with no cut at it.
+- Capture `dangerous_crossing_t2_pov`: 38840–40840, HUD `ego`, track `feature_dangerous_crossing_t2_pov.track.ubd` (`pov @38840 1`): the heavy's first person at full speed from 1 s before the second angle ends (39840 − 1000), through the shot and the light's death, running 890 ms past the kill with no cut at it.
 - Clips: `dangerous_crossing_t2.mp4` 100–840 (740 ms), then `dangerous_crossing_t2_pov.mp4` 0–2000 (2000 ms).
 
 ## 2. raindance_t1 (probe `advent-redo-3`)
@@ -29,7 +29,7 @@ The captures use the config directory `generated/advent/03/config` written by `a
   The look was picked as the no-grab kill closest to a door edge.
 - Digest checked: `kill t_ms=23710 killer="bot_heavy" victim="bot_light" weapon=mortar cause=explosion`, and no `kind=grabbed` line.
 - Capture `raindance_t1`: 22200–24600, HUD `video`, third person.
-- Eyes (`feature_raindance_t1.track`): `follow @22200 1 eye 1500,-4000,3000 at 0,20000,0 fov 70`, then `pose @22900 eye -97152,279590,56769 at -107152,293590,54269 fov 75`.
+- Eyes (`feature_raindance_t1.track.ubd`): `follow @22200 1 eye 1500,-4000,3000 at 0,20000,0 fov 70`, then `pose @22900 eye -97152,279590,56769 at -107152,293590,54269 fov 75`.
   The burst lies 23.7° left of the fixed eye's axis, inside its 75° view (computed from the eye, the look target and the burst point).
 - Clip: `in_ms` 100 to `out_ms` 2400 (2300 ms).
 
@@ -46,7 +46,7 @@ The captures use the config directory `generated/advent/03/config` written by `a
   No digest line pins the miss.
 - Digest checked: `kill t_ms=71970 killer="bot_heavy" victim="bot_light" weapon=mine_explosive cause=explosion`, and no `kind=grabbed` line.
 - Capture `katabatic_ta`: 68300–72700, HUD `video`, third person.
-- Eyes (`feature_katabatic_ta.track`): `follow @68300 1 eye 1200,-3500,3000 at 0,25000,-6000 fov 70` over the heavy's shoulder, then `pose @70850 eye 198221,203876,37000 at 183221,210876,33000 fov 75`.
+- Eyes (`feature_katabatic_ta.track.ubd`): `follow @68300 1 eye 1200,-3500,3000 at 0,25000,-6000 fov 70` over the heavy's shoulder, then `pose @70850 eye 198221,203876,37000 at 183221,210876,33000 fov 75`.
 - Clip: `in_ms` 400 to `out_ms` 4400 (4000 ms), starting at 68700, 100 ms before the disc fires.
 
 ## Lengths
@@ -58,10 +58,10 @@ The captures use the config directory `generated/advent/03/config` written by `a
 As `feature.sh` runs them (`$config` is `generated/advent/03/config`):
 
 ```
-./play --config-dir "$config" --replay generated/advent/03/dangerous_crossing_t2.replay.ubd --capture generated/advent/03/cap_dangerous_crossing_t2 --capture-hud video --capture-track tools/capture/advent/03/feature_dangerous_crossing_t2.track --capture-from 39000 --capture-to 39840 --capture-view third
-./play --config-dir "$config" --replay generated/advent/03/dangerous_crossing_t2.replay.ubd --capture generated/advent/03/cap_dangerous_crossing_t2_pov --capture-hud ego --capture-track tools/capture/advent/03/feature_dangerous_crossing_t2_pov.track --capture-from 38840 --capture-to 40840
-./play --config-dir "$config" --replay generated/advent/03/raindance_t1.replay.ubd --capture generated/advent/03/cap_raindance_t1 --capture-hud video --capture-track tools/capture/advent/03/feature_raindance_t1.track --capture-from 22200 --capture-to 24600 --capture-view third
-./play --config-dir "$config" --replay generated/advent/03/katabatic_ta.replay.ubd --capture generated/advent/03/cap_katabatic_ta --capture-hud video --capture-track tools/capture/advent/03/feature_katabatic_ta.track --capture-from 68300 --capture-to 72700 --capture-view third
+./play --config-dir "$config" --replay generated/advent/03/dangerous_crossing_t2.replay.ubd --capture generated/advent/03/cap_dangerous_crossing_t2 --capture-hud video --capture-track tools/capture/advent/03/feature_dangerous_crossing_t2.track.ubd --capture-from 39000 --capture-to 39840 --capture-view third
+./play --config-dir "$config" --replay generated/advent/03/dangerous_crossing_t2.replay.ubd --capture generated/advent/03/cap_dangerous_crossing_t2_pov --capture-hud ego --capture-track tools/capture/advent/03/feature_dangerous_crossing_t2_pov.track.ubd --capture-from 38840 --capture-to 40840
+./play --config-dir "$config" --replay generated/advent/03/raindance_t1.replay.ubd --capture generated/advent/03/cap_raindance_t1 --capture-hud video --capture-track tools/capture/advent/03/feature_raindance_t1.track.ubd --capture-from 22200 --capture-to 24600 --capture-view third
+./play --config-dir "$config" --replay generated/advent/03/katabatic_ta.replay.ubd --capture generated/advent/03/cap_katabatic_ta --capture-hud video --capture-track tools/capture/advent/03/feature_katabatic_ta.track.ubd --capture-from 68300 --capture-to 72700 --capture-view third
 ```
 
 Each is followed by `python3 tools/capture/mux.py generated/advent/03/cap_<name> generated/advent/03/<name>.mp4`, and the four by `python3 tools/clip_edit/edit.py tools/capture/advent/03/feature_edit.json generated/advent/03/feature.mp4`.

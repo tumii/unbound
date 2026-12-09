@@ -19,7 +19,7 @@ namespace unbound {
 struct GameMap;
 }
 
-// The authored camera track of a replay: the .track grammar, its parser and the pure evaluator
+// The authored camera track of a replay: the .track.ubd grammar, its parser and the pure evaluator
 // that turns recording time and the replay's agents into a camera pose and FOV.
 namespace unbound::shell {
 
@@ -28,7 +28,7 @@ enum class TrackRig : std::uint8_t { k_pose, k_follow, k_orbit, k_look_at, k_pov
 /// \brief How a key is reached from the previous key's rig.
 enum class TrackBlend : std::uint8_t { k_cut, k_linear, k_smooth };
 
-/// \brief One line of a .track file.
+/// \brief One line of a .track.ubd file.
 struct CameraKey {
     std::int64_t at_ns = 0;  ///< @<ms> in recording ns
     TrackRig rig = TrackRig::k_pose;
@@ -55,7 +55,7 @@ inline constexpr double k_chase_min_speed_mm_s = 1000.0;
 ///   error.
 inline constexpr std::int64_t k_max_speed_ramp_ns = 600'000'000'000;
 
-/// \brief A parsed .track file: camera keys and speed keys, each in their own time order.
+/// \brief A parsed .track.ubd file: camera keys and speed keys, each in their own time order.
 struct CameraTrack {
     std::vector<CameraKey> keys;               ///< camera keys, strictly increasing at_ns, >= 1
     std::vector<replay::SpeedKey> speed_keys;  ///< speed keys, strictly increasing at_ns, each
@@ -69,7 +69,7 @@ struct CameraTrackParse {
     std::string error;  ///< the message without a line prefix
 };
 
-/// \brief Parses a .track file.
+/// \brief Parses a .track.ubd file.
 /// \detail Lines: everything from '#' to the end of a line is a comment; a trailing '\r' is
 ///   dropped; tokens are separated by spaces and tabs; empty lines are skipped. Line numbers count
 ///   every line, skipped ones included. Key lines:
