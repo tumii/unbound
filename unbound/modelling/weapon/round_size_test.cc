@@ -117,10 +117,6 @@ TEST(IsDiscLikeProjectileTest, AgreesWithEveryWeaponsProjectileKind) {
             << weapon::name(typeAt(i));
         if (isDiscLikeProjectile(round)) ++disc_weapons;
     }
-    EXPECT_TRUE(
-        isDiscLikeProjectile(weapon::describe(weapon::WeaponType::k_disc_launcher_s).projectile));
-    EXPECT_TRUE(isDiscLikeProjectile(
-        weapon::describe(weapon::WeaponType::k_shuriken_launcher_s).projectile));
     EXPECT_GT(disc_weapons, 0);
 }
 

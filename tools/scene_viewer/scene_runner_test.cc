@@ -27,12 +27,15 @@
 #include "src/unbound/render/look_at.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
+#include "src/unbound/world/color_palette.hpp"
+#include "src/unbound/world/color_scheme.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/spawn_surface.hpp"
 #include "src/unbound/world/viewer_stage.hpp"
 #include "tools/scene_viewer/scene_map.hpp"
 #include "tools/scene_viewer/scene_script.hpp"
 #include "unbound/common/angle.hpp"
+#include "unbound/common/color.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/common/units.hpp"
@@ -42,6 +45,7 @@
 #include "unbound/game/arm_item.hpp"
 #include "unbound/game/deployable.hpp"
 #include "unbound/game/flag.hpp"
+#include "unbound/game/game_mode.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
@@ -1622,7 +1626,7 @@ TEST(SceneConfigDirTest, FollowsUnboundConfigDir) {
     EXPECT_EQ(unbound::tools::sceneConfigDir(), dir.path());
 }
 
-TEST(LoadSceneConfigTest, AnAllDefaultScriptReadsNothing) {
+TEST(LoadSceneConfigTest, AnAllDefaultScriptTakesNoSavedLoadoutAndWritesNothing) {
     ScopedConfigDir const dir("scene_config_default");
     dir.write("default.loadouts.cfg", loadoutsFile(unbound::suit::SuitType::k_heavy));
     auto const before = dir.contents();
@@ -1651,6 +1655,65 @@ TEST(LoadSceneConfigTest, ASavedLoadoutInAnEmptyDirectoryFallsToSchemaDefaultsAn
     GameConfig const config = unbound::tools::loadSceneConfig(parsedScript({"--loadout", "1"}));
     EXPECT_FALSE(unbound::domainDiffers(unbound::ConfigSection::k_loadouts, config, GameConfig{}));
     EXPECT_TRUE(dir.contents().empty());
+}
+
+std::string ownProjectileOverrideGameFile(int percent) {
+    GameConfig config;
+    config.color_scheme = "override";
+    config.color_own_projectile_r = 255;
+    config.color_own_projectile_g = 0;
+    config.color_own_projectile_b = 0;
+    config.color_own_projectile_percent = percent;
+    config.fov_deg = GameConfig{}.fov_deg + 10;
+    return unbound::serializeGameConfigDomain(unbound::ConfigSection::k_game, config);
+}
+
+TEST(LoadSceneConfigTest, AnAllDefaultScriptTakesOnlyTheDefaultSetsColourKeys) {
+    ScopedConfigDir const dir("scene_config_colours");
+    dir.write("default.game.cfg", ownProjectileOverrideGameFile(50));
+    dir.write("default.loadouts.cfg", loadoutsFile(unbound::suit::SuitType::k_heavy));
+
+    GameConfig const config = unbound::tools::loadSceneConfig(parsedScript({}));
+    EXPECT_EQ(config.color_scheme, "override");
+    EXPECT_EQ(config.color_own_projectile_r, 255);
+    EXPECT_EQ(config.color_own_projectile_g, 0);
+    EXPECT_EQ(config.color_own_projectile_b, 0);
+    EXPECT_EQ(config.color_own_projectile_percent, 50);
+    EXPECT_EQ(config.fov_deg, GameConfig{}.fov_deg);
+    EXPECT_FALSE(unbound::domainDiffers(unbound::ConfigSection::k_loadouts, config, GameConfig{}));
+}
+
+// -- scenePalette -------------------------------------------------------------------------------
+
+TEST(ScenePaletteTest, AHalfOwnProjectileOverrideTintsTheEgosRound) {
+    ScopedConfigDir const dir("scene_palette_override");
+    dir.write("default.game.cfg", ownProjectileOverrideGameFile(50));
+    GameConfig const config = unbound::tools::loadSceneConfig(parsedScript({}));
+    SceneSetup const setup = buildSceneSetup(parsedScript({}), flatFloor(), config);
+    ASSERT_FALSE(setup.world.agents.empty());
+    unbound::PlayerState const& ego = setup.world.agents.front();
+    unbound::Color const weapon_color{0, 200, 0, 255};
+
+    unbound::ColorPalette const tinted = unbound::tools::scenePalette(config, setup.world);
+    unbound::ColorPalette const plain = unbound::tools::scenePalette(GameConfig{}, setup.world);
+    EXPECT_NE(
+        unbound::paletteProjectile(tinted, ego.spawn.agent_id, ego.spawn.team_id, weapon_color),
+        weapon_color);
+    EXPECT_EQ(
+        unbound::paletteProjectile(plain, ego.spawn.agent_id, ego.spawn.team_id, weapon_color),
+        weapon_color);
+}
+
+TEST(ScenePaletteTest, ViewsAsTheEgoOrAsASpectatorWithoutAgents) {
+    SceneSetup const setup = buildSceneSetup(parsedScript({}), flatFloor(), GameConfig{});
+    ASSERT_FALSE(setup.world.agents.empty());
+    unbound::PlayerState const& ego = setup.world.agents.front();
+    unbound::ColorPalette const palette = unbound::tools::scenePalette(GameConfig{}, setup.world);
+    EXPECT_EQ(palette.viewer, (unbound::ColorViewer{ego.spawn.agent_id, ego.spawn.team_id}));
+
+    unbound::ColorPalette const empty =
+        unbound::tools::scenePalette(GameConfig{}, unbound::WorldState{});
+    EXPECT_EQ(empty.viewer, (unbound::ColorViewer{std::nullopt, unbound::k_spectator_team}));
 }
 
 // -- writeSceneTrace ----------------------------------------------------------------------------

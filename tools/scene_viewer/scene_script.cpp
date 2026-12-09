@@ -823,6 +823,12 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
             auto const d = parseF64(std::string(value));
             if (!d || *d <= 0.0 || *d >= 180.0) return "invalid --fov '" + std::string(value) + "'";
             script.fov_deg = *d;
+        } else if (flag == "--agent-frac") {
+            auto const d = parseF64(std::string(value));
+            if (!d || !(*d >= 0.0 && *d <= 1.0)) {
+                return "invalid --agent-frac '" + std::string(value) + "'";
+            }
+            script.agent_frac = *d;
         } else if (flag == "--suit-model") {
             std::optional<render::SuitModel> const model = render::suitModelFromToken(value);
             if (!model) return "unknown --suit-model '" + std::string(value) + "'";

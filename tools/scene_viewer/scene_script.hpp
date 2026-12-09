@@ -375,6 +375,12 @@ struct SceneScript {
     ///   transition (`FrameSceneInput::fov_target_deg`, `fov_transition_ms` 0), so a shot at 45
     ///   shows the zoomed view and the HUD minimap's narrower FOV wedge. Must be in (0, 180).
     double fov_deg = 90.0;
+    /// `--agent-frac <f>`: the sub-tick blend every shot draws bodies at
+    ///   (`FrameSceneInput::agent_frac`), a number in [0, 1]; anything else is a parse error
+    ///   `"invalid --agent-frac '<v>'"`. 1 (the default) draws each body at its tick's end
+    ///   position; 0 draws it at the tick's start (`prev_position`), where the game's first frame
+    ///   after a fire draws it, so a moving shooter's newborn round leaves the drawn barrel.
+    double agent_frac = 1.0;
     /// `--suit-model body|capsule|mesh`: how every suit draws (`FrameScene::suit_model`), the
     ///   `render::suitModelFromToken` words; any other value is a parse error (`"unknown
     ///   --suit-model '<v>'"`). Defaults to `k_mesh`, the game's default.
@@ -523,17 +529,20 @@ struct SceneScript {
     /// its `MatchHudView` with `app::matchHudViewFrom`, the game's own derivation, for the `score`
     /// HUD element, the match strip, the banner and the Tab board's mode; with `--flags` a carried
     /// flag reads its carrier's scene name. Off by default (`HudState::match` stays null, so
-    /// `score` draws nothing). Also fills `HudStateInput::announcements` with three scripted feed
-    /// lines at alphas 1.0/0.6/0.2, seen by a team-1 viewer, "flag" always team-2-tinted and "guy"
-    /// its own team-1-coloured segment: "the flag was taken by guy" (k_good), "the flag was
-    /// returned" (k_bad, no name), "the flag was captured by guy" (k_good) -- a team-1 player
-    /// capturing team 2's flag. And `HudStateInput::event_log` with the lines `ui::eventLogFrom`
+    /// `score` draws nothing). In a scene with flags (the tick-0 world holds any), also fills
+    /// `HudStateInput::announcements` with three scripted feed lines at alphas 1.0/0.6/0.2, seen
+    /// by the ego's team, "flag" tinted as the enemy team's and the ego's scene name its own
+    /// team-coloured segment: "the flag was taken by <ego>" (k_good), "the flag was returned"
+    /// (k_bad, no name), "the flag was captured by <ego>" (k_good) -- the ego capturing the enemy
+    /// team's flag; a scene without flags has no announcements. And `HudStateInput::event_log`
+    /// with the lines `ui::eventLogFrom`
     /// derives, seen by the ego, from scripted events among the ego (agent 0) and the first two
     /// `--agent`s under their scene names and spawn teams; newest first: a midair Disc Launcher S
     /// kill of agent 1 by the ego over 84 m, a Sword kill of the ego by agent 2, a ram of agent 2
     /// by agent 1, agent 1 cratered, the ego k'ed out, the ego grabbing the enemy flag at
     /// 143 km/h, the ego catching it after 41 m, the ego returning its own flag from 37 m. A line
-    /// naming an agent the scene lacks is left out (ego only: the last four lines).
+    /// naming an agent the scene lacks is left out (ego only: the last four lines), and the three
+    /// flag lines (grab, catch, return) are left out in a scene without flags.
     bool match = false;
     /// `--match-mode <mode>`: the staged match's mode, a `modeName` (`modeKindFromName`); any
     ///   other value is `"unknown --match-mode '<v>'"`. Needs `--match`, else
@@ -717,6 +726,7 @@ struct SceneScript {
 ///   `agents[0].flag_team` with the same meaning as `--agent flag=` (each of the three: the
 ///   last occurrence wins), the `aim_point` action (see
 ///   `aimPointForTick`), `--trace <path>|-`, `--until <ms>`, `--fov <deg>` (0 < deg < 180),
+///   `--agent-frac <f>` (0 <= f <= 1, see `SceneScript::agent_frac`),
 ///   `--suit-model body|capsule|mesh` (repeatable: a later occurrence replaces an earlier one, so
 ///   the last one wins and a script can override a wrapper's default), `--mesh-quality
 ///   high|ultra` (see `SceneScript::mesh_quality`), `--mesh-armor on|off` (see
