@@ -13,6 +13,7 @@
 #include <utility>
 
 #include "src/unbound/replay/replay_codec.hpp"
+#include "unbound/common/file_kinds.hpp"
 #include "unbound/kinematics/tuning.hpp"
 
 namespace unbound::replay {
@@ -52,7 +53,7 @@ std::string replayFileName(Header const& header, bool ring_save) {
                        std::string(roleName(header.role)) + "-" +
                        std::string(fidelityName(header.fidelity));
     if (ring_save) name += "-ring";
-    return name + ".ubreplay";
+    return name + std::string(k_replay_file_suffix);
 }
 
 RecordingSession::RecordingSession(Role role, Settings settings)
@@ -80,7 +81,7 @@ std::pair<std::ofstream, std::string> RecordingSession::createFile(Header const&
                                  error.message());
     }
     std::string const base = replayFileName(header, ring_save);
-    std::string const suffix = ".ubreplay";
+    std::string const suffix(k_replay_file_suffix);
     std::string const base_stem = base.substr(0, base.size() - suffix.size());
     std::string name = base;
     for (int attempt = 2; std::filesystem::exists(m_settings.directory / name); ++attempt) {

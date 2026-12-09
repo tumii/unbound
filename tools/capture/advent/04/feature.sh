@@ -15,7 +15,7 @@
 # light does. The run stops before any capture if a digest line (or, for the turret scene, the
 # turret's trace line) that the camera tracks were cut for is missing, or if V has no trace row.
 # The game then captures a third-person spotter shot and the heavy's first person
-# (feature_<scene>_<shot>.track), mux.py joins frames and audio, and clip_edit cuts the four
+# (feature_<scene>_<shot>.track.ubd), mux.py joins frames and audio, and clip_edit cuts the four
 # captures by feature_edit.json. FEATURE.md lists the scenes, their numbers and the capture lines.
 #
 # The captures use the config directory generated/advent/04/config written by advent_config
@@ -46,7 +46,7 @@ run() {
     for key in $heavy; do
         keys+=(--do "$key")
     done
-    "$replay" --out "$out/feature_$name.ubreplay" --map katabatic_ta --mode ctf \
+    "$replay" --out "$out/feature_$name.replay.ubd" --map katabatic_ta --mode ctf \
         --route-agent "0=routes/katabatic_ta.json" --viewer 0 --until "$until" --name 'core light' \
         --digest "$out/feature_$name.digest" --trace "$out/feature_$name.trace" \
         --agent 'suit=heavy,team=2,x=179083,y=208751,yaw=248.2,slot=2,name=deep heavy' \
@@ -114,14 +114,14 @@ expect_digest() {
 }
 
 # capture <name> <scene> <from> <to> [view args...]: one capture of feature_<scene> through
-# feature_<name>.track, muxed to feature_<name>_raw.mp4.
+# feature_<name>.track.ubd, muxed to feature_<name>_raw.mp4.
 capture() {
     local name="$1" scene="$2" from="$3" to="$4"
     shift 4
     rm -rf "$out/cap_$name"
-    ./play --config-dir "$config" --replay "$out/feature_$scene.ubreplay" \
+    ./play --config-dir "$config" --replay "$out/feature_$scene.replay.ubd" \
         --capture "$out/cap_$name" --capture-hud spot "$@" \
-        --capture-track "$here/feature_$name.track" --capture-from "$from" --capture-to "$to"
+        --capture-track "$here/feature_$name.track.ubd" --capture-from "$from" --capture-to "$to"
     python3 tools/capture/mux.py "$out/cap_$name" "$out/feature_${name}_raw.mp4"
 }
 

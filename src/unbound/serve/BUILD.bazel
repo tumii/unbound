@@ -362,6 +362,7 @@ cc_test(
         "//src/unbound/world:map_data",
         "//src/unbound/world:map_catalog",
         "//unbound/common:color",
+        "//unbound/common:file_kinds",
         "//unbound/common:projectile_palette",
         "//unbound/common:suit",
         "//unbound/common:weapon",

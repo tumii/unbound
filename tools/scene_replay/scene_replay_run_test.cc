@@ -57,7 +57,7 @@ using Args = std::vector<std::string_view>;
 // Light Alpha (team 1) at the origin fires the chaingun at medium Bravo (team 2) 6 m away while
 // Bravo strafes; nobody reaches a flag.
 Args probeArgs() {
-    return {"--out",      "probe.ubreplay",
+    return {"--out",      "probe.replay.ubd",
             "--map",      "t2_katabatic",
             "--spawn-xy", "0,0",
             "--suit",     "light",
@@ -71,7 +71,7 @@ Args probeArgs() {
 
 // tools/scene_replay/scenes/demo_a_crossfire.sh's own arguments.
 Args demoArgs() {
-    return {"--out",      "demo.ubreplay",
+    return {"--out",      "demo.replay.ubd",
             "--mode",     "ctf",
             "--viewer",   "0",
             "--map",      "t2_katabatic",
@@ -334,7 +334,7 @@ TEST(RunSceneReplay, EveryModeCompletesAndGoesLive) {
         // Teamless modes take no team above 0.
         bool const teams = rulesFor(mode).team_count > 0;
         Args args = {
-            "--out",      "mode.ubreplay",
+            "--out",      "mode.replay.ubd",
             "--map",      "t2_katabatic",
             "--mode",     modeName(mode),
             "--ego-team", teams ? "1" : "0",
@@ -374,7 +374,7 @@ TEST(RunSceneReplay, DemoSceneHasADeathAndTheVictimStaysDead) {
 
 // A short two-agent scene in `mode` with `extra` staging arguments; nobody reaches a flag.
 Args stagedArgs(ModeKind mode, Args const& extra) {
-    return with({"--out", "staged.ubreplay", "--map", "t2_katabatic", "--mode", modeName(mode),
+    return with({"--out", "staged.replay.ubd", "--map", "t2_katabatic", "--mode", modeName(mode),
                  "--spawn-xy", "0,0", "--suit", "light", "--ego-team", "1", "--name", "Alpha",
                  "--agent", "suit=medium,team=2,x=6000,y=0,name=Bravo", "--until", "300"},
                 extra);
@@ -543,7 +543,7 @@ TEST(RunSceneReplay, StagedClutchCaptureScoresTheLimitAndEndsTheLivePhase) {
                               std::to_string(toMillimeters(stand.z));
     std::string const own = "1=" + std::to_string(limit - 1);
     std::string const other = "2=" + std::to_string(limit - 1);
-    SceneReplayArgs const args = parsed({"--out",        "capture.ubreplay",
+    SceneReplayArgs const args = parsed({"--out",        "capture.replay.ubd",
                                          "--mode",       "ctf",
                                          "--viewer",     "0",
                                          "--map",        "t2_katabatic",
@@ -616,7 +616,7 @@ route::Route handRoute(GameMap const& map, std::uint8_t team = 1) {
 
 // Three agents on katabatic_ta in ctf: the ego (Alpha, team 1), Bravo and Charlie (team 2).
 SceneScript routeScript() {
-    return parsed({"--out", "route.ubreplay", "--map", k_route_map, "--mode", "ctf", "--ego-team",
+    return parsed({"--out", "route.replay.ubd", "--map", k_route_map, "--mode", "ctf", "--ego-team",
                    "1", "--name", "Alpha", "--agent",
                    "suit=heavy,team=2,x=6000,y=0,name=Bravo,armor=40", "--agent",
                    "suit=heavy,team=2,x=9000,y=0,name=Charlie", "--until", "300"})
@@ -817,7 +817,7 @@ RouteRunOut runRouteScene(Args const& extra, std::string const& dir_name) {
     installLoadoutChoices();
     GameMap const map = resolveSceneMap(std::string(k_route_map));
     route::Route const r = handRoute(map);
-    SceneReplayArgs args = parsed(with({"--out", "route.ubreplay", "--map", k_route_map, "--mode",
+    SceneReplayArgs args = parsed(with({"--out", "route.replay.ubd", "--map", k_route_map, "--mode",
                                         "ctf", "--viewer", "0", "--route-agent", "0=hand.json"},
                                        extra));
     std::array<SceneRouteAgent, 1> const agents = {SceneRouteAgent{0, r}};

@@ -1380,8 +1380,9 @@ std::string mapListJson(MapCatalog const& catalog) {
 }
 
 bool isReplayFileName(std::string_view name) {
-    constexpr std::string_view k_suffix = ".ubreplay";
-    if (name.size() <= k_suffix.size() || !name.ends_with(k_suffix)) return false;
+    if (name.size() <= k_replay_file_suffix.size() || !name.ends_with(k_replay_file_suffix)) {
+        return false;
+    }
     return name.find('/') == std::string_view::npos && name.find('\\') == std::string_view::npos &&
            name.find("..") == std::string_view::npos;
 }

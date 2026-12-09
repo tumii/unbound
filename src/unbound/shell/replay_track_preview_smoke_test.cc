@@ -35,7 +35,7 @@
 namespace unbound::shell {
 namespace {
 
-constexpr char const* k_track_path = "tools/capture/examples/demo_b_slowmo.track";
+constexpr char const* k_track_path = "tools/capture/examples/demo_b_slowmo.track.ubd";
 constexpr std::int64_t k_ms = 1'000'000;
 constexpr std::int64_t k_frame_ns = 16'000'000;
 constexpr KeyCode k_spec_next_key = 10;

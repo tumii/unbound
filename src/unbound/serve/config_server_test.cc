@@ -48,6 +48,7 @@
 #include "src/unbound/world/region.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
 #include "unbound/common/color.hpp"
+#include "unbound/common/file_kinds.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/projectile_palette.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
@@ -1936,12 +1937,37 @@ TEST(IsReplayFileNameTest, AcceptsWhatTheRecorderNamesFiles) {
                                 1'700'000'000};
     EXPECT_TRUE(isReplayFileName(replay::replayFileName(header, false)));
     EXPECT_TRUE(isReplayFileName(replay::replayFileName(header, true)));
-    EXPECT_TRUE(isReplayFileName("a.ubreplay"));
+    EXPECT_TRUE(isReplayFileName("a.replay.ubd"));
+}
+
+TEST(IsReplayFileNameTest, AcceptsOneCharacterBeforeTheReplaySuffix) {
+    EXPECT_TRUE(isReplayFileName("a" + std::string(k_replay_file_suffix)));
+}
+
+TEST(IsReplayFileNameTest, RefusesTheReplaySuffixAlone) {
+    EXPECT_FALSE(isReplayFileName(k_replay_file_suffix));
+}
+
+TEST(IsReplayFileNameTest, RefusesOtherSuffixes) {
+    for (char const* name : {"a.ubreplay", "a.replay", "a.ubd", "a.replay.ubdx"}) {
+        EXPECT_FALSE(isReplayFileName(name)) << name;
+    }
+}
+
+TEST(IsReplayFileNameTest, RefusesAValidNameWithAPathPart) {
+    replay::Header const header{replay::Role::k_client, replay::Fidelity::k_low, "cave",
+                                1'700'000'000};
+    std::string const valid = replay::replayFileName(header, false);
+    ASSERT_TRUE(isReplayFileName(valid));
+    for (std::string const& name :
+         {"dir/" + valid, "dir\\" + valid, "../" + valid, "a.." + valid}) {
+        EXPECT_FALSE(isReplayFileName(name)) << name;
+    }
 }
 
 TEST(IsReplayFileNameTest, RejectsEmptyWrongSuffixAndPathParts) {
-    for (char const* name : {"", ".ubreplay", "x.txt", "../a.ubreplay", "a/b.ubreplay",
-                             "a\\b.ubreplay", "a..b.ubreplay"}) {
+    for (char const* name : {"", ".replay.ubd", "x.txt", "../a.replay.ubd", "a/b.replay.ubd",
+                             "a\\b.replay.ubd", "a..b.replay.ubd"}) {
         EXPECT_FALSE(isReplayFileName(name)) << name;
     }
 }
@@ -2098,7 +2124,7 @@ TEST(ReplayRoutesTest, FilesAreNewestFirstThenBadOnesAndOtherFilesAreIgnored) {
     std::string const newest = writeReplay(dirs.replays, "floor", 1'800'000'000);
     std::string const middle = writeReplay(dirs.replays, "floor", 1'700'000'000);
     // "0" sorts before every dated name, so a purely name-ordered listing would put it first.
-    std::string const corrupt = "0corrupt.ubreplay";
+    std::string const corrupt = "0corrupt.replay.ubd";
     writeBytes(dirs.replays + "/" + corrupt, std::vector<std::byte>(40, std::byte{0x5A}));
     writeBytes(dirs.replays + "/notes.txt", std::vector<std::byte>(4, std::byte{0x41}));
     withReplayPanel(dirs, nullptr, [&](std::uint16_t port) {
@@ -2237,17 +2263,17 @@ TEST(ReplayRoutesTest, BadReplayNamesAreRejectedOnEveryRoute) {
     (void)writeReplay(dirs.replays, "floor", 1'700'000'000);
     // A real replay one directory over: reachable only by a traversal.
     writeBytes(
-        dirs.maps + "/elsewhere.ubreplay",
+        dirs.maps + "/elsewhere.replay.ubd",
         replayFileBytes({replay::Role::k_server, replay::Fidelity::k_low, "floor", 1}, true));
     // A valid name that is a directory, not a regular file.
-    std::filesystem::create_directories(dirs.replays + "/dir.ubreplay");
+    std::filesystem::create_directories(dirs.replays + "/dir.replay.ubd");
     std::string const traversal =
-        "../" + std::filesystem::path(dirs.maps).filename().string() + "/elsewhere.ubreplay";
+        "../" + std::filesystem::path(dirs.maps).filename().string() + "/elsewhere.replay.ubd";
     std::vector<StartAction> launched;
     withReplayPanel(dirs, &launched, [&](std::uint16_t port) {
         for (std::string const& name :
-             {std::string("x.txt"), traversal, std::string("absent.ubreplay"),
-              std::string("dir.ubreplay"), std::string(".ubreplay")}) {
+             {std::string("x.txt"), traversal, std::string("absent.replay.ubd"),
+              std::string("dir.replay.ubd"), std::string(".replay.ubd")}) {
             std::string const terrain =
                 responseBody(httpRequest(port, "POST", "/replay_terrain", name));
             EXPECT_NE(terrain.find(R"({"ok":false,"error":"bad replay name"})"), std::string::npos)
@@ -2377,9 +2403,9 @@ TEST(ReplayRoutesTest, ThePreviewedFileStaysOpenUntilItsModificationTimeChanges)
     std::vector<std::byte> const shifted = replayFileBytes(header, true, std::nullopt, 500.0);
     ASSERT_EQ(shifted.size(), std::filesystem::file_size(path));
     // Copies outside the replays dir to rebuild the expected frames from.
-    std::string const original_copy = dirs.maps + "/original.ubreplay";
+    std::string const original_copy = dirs.maps + "/original.replay.ubd";
     std::filesystem::copy_file(path, original_copy);
-    std::string const shifted_copy = dirs.maps + "/shifted.ubreplay";
+    std::string const shifted_copy = dirs.maps + "/shifted.replay.ubd";
     writeBytes(shifted_copy, shifted);
     withReplayPanel(dirs, nullptr, [&](std::uint16_t port) {
         std::string const first =

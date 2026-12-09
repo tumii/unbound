@@ -11,7 +11,7 @@
 # The scene's digest and trace are checked before any capture: the script stops with
 # "feature: scene: expected '<line>'" when the kill, the hit totals, the final armour or the
 # buckler break differ from the numbers the tracks were cut for. The game then makes six
-# captures (feature_<name>.track): side (both facing off), light (its first person), medium (its
+# captures (feature_<name>.track.ubd): side (both facing off), light (its first person), medium (its
 # first person, the buckler going up), behind (over the medium's shoulder at the dome), fire (the
 # medium's first person: the buckler held, its break and the first bolt) and kill (the side view
 # again). mux.py joins frames and audio, and clip_edit cuts them by feature_edit.json. FEATURE.md
@@ -34,7 +34,7 @@ bazel build //tools/scene_replay:scene_replay //src/unbound/app:main
 
 advent_config "$config"
 
-bazel-bin/tools/scene_replay/scene_replay --out "$scene.ubreplay" \
+bazel-bin/tools/scene_replay/scene_replay --out "$scene.replay.ubd" \
     --digest "$scene.digest" --trace "$scene.trace" \
     --mode tdm --map arx_novena_ta --viewer 0 --spawn-xy 184957,-311091 --suit light --ego-team 2 \
     --weapons "sword,pistol,disc_launcher_s" --slot 1 --armor 10 --name "deep light" --until 5500 \
@@ -65,13 +65,13 @@ expect 'final agent="deep light" alive=0 armor=0'
 expect 'final agent="core medium" alive=1 armor=32'
 expect_trace 'event buckler_block 0 1 31 pistol 152957 -311091 60600 1'
 
-# capture <name> <from> <to> <hud>: one capture of the scene through feature_<name>.track with
+# capture <name> <from> <to> <hud>: one capture of the scene through feature_<name>.track.ubd with
 # HUD set <hud>, muxed to feature_<name>_raw.mp4.
 capture() {
     rm -rf "$out/cap_$1"
-    ./play --config-dir "$config" --replay "$scene.ubreplay" \
+    ./play --config-dir "$config" --replay "$scene.replay.ubd" \
         --capture "$out/cap_$1" --capture-hud "$4" \
-        --capture-track "$here/feature_$1.track" --capture-from "$2" --capture-to "$3"
+        --capture-track "$here/feature_$1.track.ubd" --capture-from "$2" --capture-to "$3"
     python3 tools/capture/mux.py "$out/cap_$1" "$out/feature_$1_raw.mp4"
 }
 

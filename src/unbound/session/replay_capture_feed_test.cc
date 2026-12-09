@@ -120,7 +120,7 @@ TEST(ReplayCaptureFeedTest, FirstCallPublishesTwoThenNothingUntilTheGridMoves) {
     replay::DecodedReplay const f = file(2, false);
     replay::ReplayReader reader(f);
     std::int64_t const start = toNanos(reader.start());
-    ReplayCaptureFeed feed(replay::ReplayReader(f), "cap.ubreplay", start, 100, k_base);
+    ReplayCaptureFeed feed(replay::ReplayReader(f), "cap.replay.ubd", start, 100, k_base);
     EXPECT_EQ(feed.publishes(), 0);
     Outputs out;
     (void)feed.showAt(start, &out.views, &out.sounds, &out.scenes);
@@ -140,7 +140,7 @@ TEST(ReplayCaptureFeedTest, AReplayShorterThanATickPublishesOnce) {
     replay::ReplayReader reader(f);
     std::int64_t const start = toNanos(reader.start());
     ASSERT_LT(toNanos(reader.end()) - start, k_tick);
-    ReplayCaptureFeed feed(replay::ReplayReader(f), "cap.ubreplay", start, 100, k_base);
+    ReplayCaptureFeed feed(replay::ReplayReader(f), "cap.replay.ubd", start, 100, k_base);
     Outputs out;
     (void)feed.showAt(start, &out.views, &out.sounds, &out.scenes);
     EXPECT_EQ(feed.publishes(), 1);
@@ -153,7 +153,7 @@ TEST(ReplayCaptureFeedTest, PublishedPlaybackCarriesTheGridPositionAndTheSpeed) 
     std::int64_t const start = toNanos(reader.start());
     std::int64_t const end = toNanos(reader.end());
     for (int const speed : {5, 25, 100, 400}) {
-        ReplayCaptureFeed feed(replay::ReplayReader(f), "cap.ubreplay", start, speed, k_base);
+        ReplayCaptureFeed feed(replay::ReplayReader(f), "cap.replay.ubd", start, speed, k_base);
         Outputs out;
         for (std::int64_t frame = 0;; ++frame) {
             std::int64_t const r = frameNs(start, speed, frame);
@@ -165,7 +165,7 @@ TEST(ReplayCaptureFeedTest, PublishedPlaybackCarriesTheGridPositionAndTheSpeed) 
             EXPECT_EQ(p.percent, speed);
             EXPECT_FALSE(p.paused);
             EXPECT_TRUE(p.active);
-            EXPECT_EQ(p.file_name, "cap.ubreplay");
+            EXPECT_EQ(p.file_name, "cap.replay.ubd");
             if (r + k_tick <= grid(start, end, end)) {
                 double const drawn =
                     static_cast<double>(g - k_tick) + (fraction * static_cast<double>(k_tick));
@@ -181,7 +181,7 @@ TEST(ReplayCaptureFeedTest, PositionIsTheGridPointAfterOneTickAtEverySpeed) {
     std::int64_t const start = toNanos(reader.start());
     std::int64_t const end = toNanos(reader.end());
     for (int speed = 5; speed <= 400; speed += 5) {
-        ReplayCaptureFeed feed(replay::ReplayReader(f), "cap.ubreplay", start, speed, k_base);
+        ReplayCaptureFeed feed(replay::ReplayReader(f), "cap.replay.ubd", start, speed, k_base);
         Outputs out;
         for (std::int64_t k = 0; k < 6; ++k) {
             for (std::int64_t const offset :
@@ -201,7 +201,7 @@ TEST(ReplayCaptureFeedTest, PastTheEndPositionHoldsAtTheLastGridPointAndFraction
     std::int64_t const start = toNanos(reader.start());
     std::int64_t const end = toNanos(reader.end());
     std::int64_t const last = grid(start, end, end);
-    ReplayCaptureFeed feed(replay::ReplayReader(f), "cap.ubreplay", end - k_tick, 100, k_base);
+    ReplayCaptureFeed feed(replay::ReplayReader(f), "cap.replay.ubd", end - k_tick, 100, k_base);
     Outputs out;
     (void)feed.showAt(end - k_tick, &out.views, &out.sounds, &out.scenes);
     for (std::int64_t const r : {last, end, end + k_tick, end + (10 * k_tick)}) {
@@ -225,7 +225,7 @@ TEST(ReplayCaptureFeedTest, ARecordedShotIsHeardAtItsStampedRecordingTime) {
     std::int64_t const shot_ns = toNanos(shots[0].time);
 
     for (int const speed : {25, 100}) {
-        ReplayCaptureFeed feed(replay::ReplayReader(f), "cap.ubreplay", start, speed, k_base);
+        ReplayCaptureFeed feed(replay::ReplayReader(f), "cap.replay.ubd", start, speed, k_base);
         Outputs out;
         (void)feed.showAt(start, &out.views, &out.sounds, &out.scenes);
         EXPECT_TRUE(out.sounds.drain().empty()) << "the first call crosses no recorded sound";
@@ -249,12 +249,12 @@ TEST(ReplayCaptureFeedTest, StampMapsRecordingTimeOntoTheVirtualClock) {
     replay::DecodedReplay const f = file(2, false);
     replay::ReplayReader reader(f);
     std::int64_t const from = toNanos(reader.start()) + k_s;
-    ReplayCaptureFeed half(replay::ReplayReader(f), "cap.ubreplay", from, 50, k_base);
+    ReplayCaptureFeed half(replay::ReplayReader(f), "cap.replay.ubd", from, 50, k_base);
     EXPECT_EQ(half.stampNs(from), k_base);
     EXPECT_LT(half.stampNs(from - 1), k_base);
     EXPECT_LT(half.stampNs(from - k_tick), half.stampNs(from - 1));
     EXPECT_EQ(half.stampNs(from + k_tick) - half.stampNs(from), 2 * k_tick);
-    ReplayCaptureFeed quad(replay::ReplayReader(f), "cap.ubreplay", from, 400, k_base);
+    ReplayCaptureFeed quad(replay::ReplayReader(f), "cap.replay.ubd", from, 400, k_base);
     EXPECT_EQ(quad.stampNs(from + (4 * k_tick)) - quad.stampNs(from), k_tick);
 }
 
@@ -282,7 +282,7 @@ TEST(ReplayCaptureFeedTest, EachPublishCarriesThePreviousPublishsPositionsAsPrev
     replay::DecodedReplay const f = file(2, false, true);
     replay::ReplayReader reader(f);
     std::int64_t const start = toNanos(reader.start());
-    ReplayCaptureFeed feed(replay::ReplayReader(f), "cap.ubreplay", start, 100, k_base);
+    ReplayCaptureFeed feed(replay::ReplayReader(f), "cap.replay.ubd", start, 100, k_base);
     Outputs out;
     (void)feed.showAt(start, &out.views, &out.sounds, &out.scenes);
     for (std::int64_t k = 1; k <= 30; ++k) {
@@ -329,7 +329,7 @@ TEST(ReplayCaptureFeedRemapTest, StampIsTheBasePlusTheRemapsVideoTime) {
     replay::ReplayReader reader(f);
     std::int64_t const start = toNanos(reader.start());
     replay::TimeRemap const remap = slowDown(start);
-    ReplayCaptureFeed feed(replay::ReplayReader(f), "cap.ubreplay", remap, k_base);
+    ReplayCaptureFeed feed(replay::ReplayReader(f), "cap.replay.ubd", remap, k_base);
     for (std::int64_t const t : {start, start + k_tick, start + (k_s / 5), start + (k_s * 3 / 10),
                                  start + (k_s / 2) + 17, start + k_s, start + (2 * k_s)}) {
         EXPECT_EQ(feed.stampNs(t), k_base + remap.videoNsAt(t)) << t - start;
@@ -342,8 +342,8 @@ TEST(ReplayCaptureFeedRemapTest, ConstantSpeedConstructorEqualsTheRemapWithoutKe
     std::int64_t const start = toNanos(reader.start());
     std::int64_t const from = start + (k_s / 2);
     for (int const speed : {25, 100, 400}) {
-        ReplayCaptureFeed constant(replay::ReplayReader(f), "cap.ubreplay", from, speed, k_base);
-        ReplayCaptureFeed remapped(replay::ReplayReader(f), "cap.ubreplay",
+        ReplayCaptureFeed constant(replay::ReplayReader(f), "cap.replay.ubd", from, speed, k_base);
+        ReplayCaptureFeed remapped(replay::ReplayReader(f), "cap.replay.ubd",
                                    replay::TimeRemap({}, from, speed), k_base);
         for (std::int64_t const t : {start, from - 1, from, from + k_tick + 3, start + (2 * k_s)}) {
             EXPECT_EQ(constant.stampNs(t), remapped.stampNs(t)) << speed << " % at " << t;
@@ -366,7 +366,7 @@ TEST(ReplayCaptureFeedRemapTest, PublishedPercentFollowsTheRemapAtTheGridPoint) 
     std::int64_t const start = toNanos(reader.start());
     std::int64_t const end = toNanos(reader.end());
     replay::TimeRemap const remap = slowDown(start);
-    ReplayCaptureFeed feed(replay::ReplayReader(f), "cap.ubreplay", remap, k_base);
+    ReplayCaptureFeed feed(replay::ReplayReader(f), "cap.replay.ubd", remap, k_base);
     Outputs out;
     for (std::int64_t frame = 0;; ++frame) {
         std::int64_t const r = remapFrameNs(remap, frame);
@@ -388,7 +388,7 @@ TEST(ReplayCaptureFeedRemapTest, ASlowDownRampPublishesNonIncreasingPercentEndin
     replay::ReplayReader reader(f);
     std::int64_t const start = toNanos(reader.start());
     replay::TimeRemap const remap = slowDown(start);
-    ReplayCaptureFeed feed(replay::ReplayReader(f), "cap.ubreplay", remap, k_base);
+    ReplayCaptureFeed feed(replay::ReplayReader(f), "cap.replay.ubd", remap, k_base);
     Outputs out;
     std::vector<int> seen;
     for (std::int64_t frame = 0;; ++frame) {
@@ -419,7 +419,7 @@ TEST(ReplayCaptureFeedRemapTest, AShotInsideARampIsHeardAtTheRemappedVideoTime) 
     ASSERT_GT(shot_ns, key.at_ns);
     ASSERT_LT(shot_ns, key.at_ns + key.ramp_ns);
     replay::TimeRemap const remap({key}, start, 100);
-    ReplayCaptureFeed feed(replay::ReplayReader(f), "cap.ubreplay", remap, k_base);
+    ReplayCaptureFeed feed(replay::ReplayReader(f), "cap.replay.ubd", remap, k_base);
     Outputs out;
     (void)feed.showAt(start, &out.views, &out.sounds, &out.scenes);
     std::vector<SoundEvent> fires;
@@ -440,7 +440,7 @@ TEST(ReplayCaptureFeedRemapTest, TheTapeEpochHoldsAcrossARampAndItsRateFollowsTh
     replay::ReplayReader reader(f);
     std::int64_t const start = toNanos(reader.start());
     replay::TimeRemap const remap = slowDown(start);
-    ReplayCaptureFeed feed(replay::ReplayReader(f), "cap.ubreplay", remap, k_base);
+    ReplayCaptureFeed feed(replay::ReplayReader(f), "cap.replay.ubd", remap, k_base);
     Outputs out;
     (void)feed.showAt(start, &out.views, &out.sounds, &out.scenes);
     std::int64_t const epoch = out.scenes.read().tape.epoch_ns;

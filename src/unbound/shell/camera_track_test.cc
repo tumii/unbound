@@ -801,9 +801,9 @@ TEST(ParseCameraTrackTest, OrderRulesHoldForPovWithAnAgentAndChase) {
 // --- the shipped example tracks.
 
 TEST(ExampleTrackTest, EveryShippedExampleParses) {
-    for (char const* path :
-         {"tools/capture/examples/demo_a_chase.track", "tools/capture/examples/demo_b.track",
-          "tools/capture/examples/demo_b_slowmo.track"}) {
+    for (char const* path : {"tools/capture/examples/demo_a_chase.track.ubd",
+                             "tools/capture/examples/demo_b.track.ubd",
+                             "tools/capture/examples/demo_b_slowmo.track.ubd"}) {
         std::ifstream in(path, std::ios::binary);
         ASSERT_TRUE(in.good()) << path;
         std::string const text{std::istreambuf_iterator<char>(in),

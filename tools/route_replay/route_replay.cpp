@@ -12,6 +12,7 @@
 #include "src/unbound/replay/recording_session.hpp"
 #include "src/unbound/replay/replay_format.hpp"
 #include "src/unbound/route/route_follow.hpp"
+#include "unbound/common/file_kinds.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/kinematics/presentation_fold.hpp"
 #include "unbound/state/agent_presentation.hpp"
@@ -77,7 +78,9 @@ std::variant<RouteReplayArgs, std::string> parseRouteReplayArgs(
     }
     if (!have_route) return std::string{"missing --route"};
     if (!have_out) return std::string{"missing --out"};
-    if (!parsed.out_file.ends_with(".ubreplay")) return std::string{"--out must end in .ubreplay"};
+    if (!parsed.out_file.ends_with(k_replay_file_suffix)) {
+        return "--out must end in " + std::string(k_replay_file_suffix);
+    }
     return parsed;
 }
 

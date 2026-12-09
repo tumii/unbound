@@ -36,7 +36,7 @@ struct RouteReplayArgs {
 ///   consumed. Flags may repeat; the last wins. Errors (returned as the string, exactly), checked
 ///   in this order: per flag left to right "unknown flag '<f>'", "missing value for <f>",
 ///   "invalid value for --tail-ms: '<v>'"; then "missing --route"; then "missing --out"; then
-///   "--out must end in .ubreplay". Pure.
+///   "--out must end in " + k_replay_file_suffix ("--out must end in .replay.ubd"). Pure.
 [[nodiscard]] std::variant<RouteReplayArgs, std::string> parseRouteReplayArgs(
     std::span<std::string_view const> args);
 

@@ -15,7 +15,7 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-out="${1:-generated/scene_replay/demo_a_disc.ubreplay}"
+out="${1:-generated/scene_replay/demo_a_disc.replay.ubd}"
 
 bazel-bin/tools/scene_replay/scene_replay --out "$out" \
     --mode ctf --viewer 0 --map t2_katabatic --spawn-xy 0,0 --suit light --ego-team 1 \

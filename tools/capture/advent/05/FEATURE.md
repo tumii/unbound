@@ -45,12 +45,12 @@ The side eye (168957, −281091, 70000) → (168957, −311091, 60500), fov 70, 
 
 | capture | from–to | track | HUD | shows |
 |---|---|---|---|---|
-| `side` | 0–300 | `feature_side.track` | `no` | side eye, quarter speed: both facing off; the first round leaves at 200 |
-| `light` | 250–1350 | `feature_light.track` | `ego` | the light's first person: the magazine lands on the medium, the reload at 1300 |
-| `medium` | 1200–2300 | `feature_medium.track` | `ego` | the medium's first person: shield empty, armour 6 %, the buckler raised at 1350, the first blocks |
-| `behind` | 2250–2550 | `feature_behind.track` | `no` | follow agent 1, eye (1200, −3000, 1500) at (0, 10000, 500), fov 70, half speed: rounds on the dome, the light beyond |
-| `fire` | 2550–3150 | `feature_fire.track` | `ego` | the medium's first person at half speed: the raised buckler held from 2600 (after `in_ms`), energy empties, the break at 2940, the first bolt at 3100 |
-| `kill` | 3050–5300 | `feature_kill.track` | `killfeed` | the side eye; quarter speed 3250–3600 (ramps 100): both bolts, the death at 3540, the kill feed |
+| `side` | 0–300 | `feature_side.track.ubd` | `no` | side eye, quarter speed: both facing off; the first round leaves at 200 |
+| `light` | 250–1350 | `feature_light.track.ubd` | `ego` | the light's first person: the magazine lands on the medium, the reload at 1300 |
+| `medium` | 1200–2300 | `feature_medium.track.ubd` | `ego` | the medium's first person: shield empty, armour 6 %, the buckler raised at 1350, the first blocks |
+| `behind` | 2250–2550 | `feature_behind.track.ubd` | `no` | follow agent 1, eye (1200, −3000, 1500) at (0, 10000, 500), fov 70, half speed: rounds on the dome, the light beyond |
+| `fire` | 2550–3150 | `feature_fire.track.ubd` | `ego` | the medium's first person at half speed: the raised buckler held from 2600 (after `in_ms`), energy empties, the break at 2940, the first bolt at 3100 |
+| `kill` | 3050–5300 | `feature_kill.track.ubd` | `killfeed` | the side eye; quarter speed 3250–3600 (ramps 100): both bolts, the death at 3540, the kill feed |
 
 `behind` ends where `fire` begins, so no scene time repeats; `fire` shows the raised buckler for about 340 ms of scene time (about 0.7 s on screen) before it breaks.
 
