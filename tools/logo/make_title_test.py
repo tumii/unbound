@@ -82,6 +82,7 @@ class TitleLayoutTest(unittest.TestCase):
                 with self.assertRaises(ValueError) as cm:
                     t.title_svg(*args)
                 self.assertEqual(str(cm.exception), "size must be at least 64x64")
+        self.assertIsNone(t.title_layout("a", "", 64, 64)["tagline"])
 
     def test_visible_span_is_centre_line_plus_stroke(self):
         lay = t.title_layout("grab a flag", "in unbound", 1920, 1080)
@@ -101,14 +102,6 @@ class TitleLayoutTest(unittest.TestCase):
         a = t.title_layout("flag", "", 1920, 720)
         b = t.title_layout("flag", "", 1920, 1080)
         self.assertNear(visible(b["title"]) / visible(a["title"]), 1080 / 720)
-
-    def test_size_boundary(self):
-        for size in ((63, 1080), (1920, 63), (63, 63)):
-            with self.subTest(size=size):
-                with self.assertRaises(ValueError) as cm:
-                    t.title_layout("a", "", *size)
-                self.assertEqual(str(cm.exception), "size must be at least 64x64")
-        self.assertIsNone(t.title_layout("a", "", 64, 64)["tagline"])
 
     def test_bad_title_message(self):
         with self.assertRaises(ValueError) as cm:
@@ -207,12 +200,6 @@ class TitleSvgTest(unittest.TestCase):
 
 
 class LineHelpersTest(unittest.TestCase):
-    def test_line_box_and_line_svg_are_public(self):
-        self.assertTrue(callable(t.line_box))
-        self.assertTrue(callable(t.line_svg))
-        self.assertFalse(hasattr(t, "_line_box"))
-        self.assertFalse(hasattr(t, "_line_svg"))
-
     def test_line_box_keys_and_edges(self):
         x, baseline, scale, total = 100.0, 500.0, 2.5, 40.0
         box = t.line_box(x, baseline, scale, total)

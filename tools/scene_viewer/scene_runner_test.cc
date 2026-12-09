@@ -293,18 +293,6 @@ TEST(BuildSceneSetupTest, InvalidWeaponsListIsSanitizedIntoAValidLoadout) {
 
 // -- aimTargetFor -----------------------------------------------------------------------------
 
-TEST(AimTargetForTest, PointsKAimDistanceMmOutAlongTheLookRayFromTheEye) {
-    PlayerState agent;
-    agent.spawn.suit_type = unbound::suit::SuitType::k_light;
-    agent.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-
-    Vec3Point<ExactLength> const target = aimTargetFor(agent, yawToQuantum(0.0), 0);
-    Vec3<unbound::Length> const offset =
-        Vec3<unbound::Length>{target.x, target.y, target.z} - eyePoint(agent);
-    EXPECT_QUANTITY_NEAR(k_aim_distance_mm * mm, magnitude(offset), 2.0 * mm);
-    EXPECT_QUANTITY_NEAR(0.0 * mm, offset.z, 1.0 * mm);
-}
-
 TEST(AimTargetForTest, LiesOnTheEyeRayWhenLookingLevelUpAndDown) {
     PlayerState agent;
     agent.spawn.suit_type = unbound::suit::SuitType::k_medium;

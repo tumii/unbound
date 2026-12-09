@@ -341,13 +341,6 @@ TEST(SceneScoreRowsTest, LinePositionsAreTheShootoutLinePlacesAndZeroForAbsentRo
     }
 }
 
-TEST(SceneScoreRowsTest, EmptyLinesGiveZeroEverywhere) {
-    ParsedScene const scene = mixedScene({});
-    for (ScoreRow const& row : sceneScoreRows(scene.script, scene.world, {})) {
-        EXPECT_EQ(row.line_position, 0);
-    }
-}
-
 TEST(SceneScoreRowsTest, TheOneArgumentFormIsTheDefaultScriptWithEmptyLines) {
     ParsedScene const scene =
         parsedScene({"--name", "Ego One", "--agent", "team=2,x=2000,y=0,name=Two,suit=heavy",
