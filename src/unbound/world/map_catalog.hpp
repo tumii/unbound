@@ -13,8 +13,9 @@ namespace unbound {
 ///   directory does not exist or cannot be read.
 /// \detail Not pure (reads the filesystem). A subdirectory whose own name happens to end in
 ///   `.map.ubd` is not a regular file and is skipped; a file whose name only contains the suffix
-///   (`x.map.ubd.bak`) or ends in another one is not listed. Callers discover once at session
-///   startup and keep the returned vector -- never per-command I/O.
+///   (`x.map.ubd.bak`) or ends in another one is not listed, and neither is a file named only the
+///   suffix (`.map.ubd`, an empty stem). Callers discover once at session startup and keep the
+///   returned vector -- never per-command I/O.
 [[nodiscard]] std::vector<std::string> discoverMapNames(std::string const& dir);
 
 /// \brief The file in a maps directory that lists the internal-testing-only map stems.

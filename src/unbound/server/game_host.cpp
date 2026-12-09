@@ -841,9 +841,9 @@ void GameHost::changeMap(std::string map_name, GameMap map, WorldState initial) 
     m_server.resetWorld(std::move(map), std::move(initial));
     m_bot_identities.clear();
     m_snapshot_ring.clear();
-    // The wire/browser form every OTHER map_name field already carries (ServeSettings::map_name,
-    // GameConfig::map_path): "maps/<stem>.map.ubd", never the bare catalogue stem this function
-    // itself takes.
+    // The wire/browser file form "maps/<stem>.map.ubd", built from the bare catalogue stem this
+    // function takes; ServeSettings::map_name has the same shape because callers wrap the config's
+    // map_path (by default a bare stem) in mapFilePath.
     m_server_info_base.map_name = mapFilePath(map_name);
     for (Joiner& joiner : m_joiners) {
         if (joiner.agent_id) m_server.setAuthored(*joiner.agent_id);
