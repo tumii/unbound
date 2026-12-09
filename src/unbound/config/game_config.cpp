@@ -1219,6 +1219,74 @@ int migrateSpectatorQueueElement(std::string const& dir) {
     return migrated;
 }
 
+bool hudLayoutPredatesMatchBanner(GameConfig const& config) {
+    if (!config.hud_element_24.empty() || !config.hud_element_25.empty() ||
+        !config.spectator_element_15.empty() || !config.spectator_element_16.empty()) {
+        return false;
+    }
+    static GameConfig const k_defaults;
+    std::array<std::string GameConfig::*, 37> const elements = {
+        &GameConfig::hud_element_1,        &GameConfig::hud_element_2,
+        &GameConfig::hud_element_3,        &GameConfig::hud_element_4,
+        &GameConfig::hud_element_5,        &GameConfig::hud_element_6,
+        &GameConfig::hud_element_7,        &GameConfig::hud_element_8,
+        &GameConfig::hud_element_9,        &GameConfig::hud_element_10,
+        &GameConfig::hud_element_11,       &GameConfig::hud_element_12,
+        &GameConfig::hud_element_13,       &GameConfig::hud_element_14,
+        &GameConfig::hud_element_15,       &GameConfig::hud_element_16,
+        &GameConfig::hud_element_17,       &GameConfig::hud_element_18,
+        &GameConfig::hud_element_19,       &GameConfig::hud_element_20,
+        &GameConfig::hud_element_21,       &GameConfig::hud_element_22,
+        &GameConfig::hud_element_23,       &GameConfig::spectator_element_1,
+        &GameConfig::spectator_element_2,  &GameConfig::spectator_element_3,
+        &GameConfig::spectator_element_4,  &GameConfig::spectator_element_5,
+        &GameConfig::spectator_element_6,  &GameConfig::spectator_element_7,
+        &GameConfig::spectator_element_8,  &GameConfig::spectator_element_9,
+        &GameConfig::spectator_element_10, &GameConfig::spectator_element_11,
+        &GameConfig::spectator_element_12, &GameConfig::spectator_element_13,
+        &GameConfig::spectator_element_14};
+    // Elements the default gained without a migration of their own: an older copy has them empty.
+    std::array<std::string GameConfig::*, 4> const later_elements = {
+        &GameConfig::hud_element_21, &GameConfig::hud_element_22, &GameConfig::hud_element_23,
+        &GameConfig::spectator_element_14};
+    return std::ranges::all_of(elements, [&](std::string GameConfig::* element) {
+        if ((config.*element).empty() &&
+            std::ranges::find(later_elements, element) != later_elements.end()) {
+            return true;
+        }
+        return hudLineType(config.*element) == hudLineType(k_defaults.*element);
+    });
+}
+
+int migrateMatchBannerElements(std::string const& dir) {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    std::string const marker_path = dir + "/" + std::string(k_match_banner_migration_file);
+    if (!fs::is_directory(dir, ec) || fs::exists(marker_path, ec)) return 0;
+    GameConfig const defaults;
+    int migrated = 0;
+    for (std::string const& name : discoverConfigNames(dir, ConfigSection::k_hud)) {
+        std::optional<std::string> const text =
+            readConfigDomainFile(dir, name, ConfigSection::k_hud);
+        if (!text) continue;
+        GameConfig const layout = parseGameConfigDomain(ConfigSection::k_hud, *text).config;
+        if (!hudLayoutPredatesMatchBanner(layout)) continue;
+        std::string updated = withConfigKeyValue(*text, "hud_element_24", defaults.hud_element_24);
+        updated = withConfigKeyValue(updated, "hud_element_25", defaults.hud_element_25);
+        updated =
+            withConfigKeyValue(updated, "spectator_element_15", defaults.spectator_element_15);
+        updated =
+            withConfigKeyValue(updated, "spectator_element_16", defaults.spectator_element_16);
+        std::ofstream out(dir + "/" + domainFileName(name, ConfigSection::k_hud), std::ios::trunc);
+        out << updated;
+        if (out) ++migrated;
+    }
+    std::ofstream marker(marker_path, std::ios::trunc);
+    marker << "# The round banner and match strip elements were added to the hud files of this "
+              "directory once.\n";
+    return migrated;
+}
+
 int ensureNamedConfigFiles(std::string const& dir, std::string const& name) {
     if (!isValidConfigName(name) || isProtectedConfigName(name)) return 0;
     std::error_code ec;

@@ -444,25 +444,19 @@ void drawScoreboardIn(std::vector<unbound::ScoreRow> const& rows,
     ImGui::End();
 }
 
-namespace {
+bool matchStripHasContent(unbound::MatchHudView const& match) {
+    return !match.front_label.empty() || !match.shootout_line_rows.empty();
+}
 
-/// \brief The top-centre "Match" strip window: the slice-wars front label and, in a shootout
-///   intermission, the "next round" rows, auto-sized under the
-///   `score` element.
 // ISSUE 26-11-10-01 Match HUD: long names and banners overlap or truncate
-void drawMatchStrip(unbound::MatchHudView const& match, int window_width) {
-    // Top CENTRE, below the default `score` HUD element (which draws the team scores/phase clock):
-    // the top-left corner belongs to the fps/ping readout and the chat stack under it, the
-    // bottom-left to the ego status bars, and the top-right to the spawn screen's panel column.
-    ImGui::SetNextWindowPos(
-        ImVec2(static_cast<float>(window_width) * 0.5f, unbound::render::k_match_hud_top_px),
-        ImGuiCond_Always, ImVec2(0.5f, 0.0f));
+void drawMatchStrip(unbound::MatchHudView const& match, float centre_x, float top_y) {
+    if (!matchStripHasContent(match)) return;
+    ImGui::SetNextWindowPos(ImVec2(centre_x, top_y), ImGuiCond_Always, ImVec2(0.5f, 0.0f));
     ImGui::SetNextWindowBgAlpha(unbound::k_hud_panel_bg_alpha);
     ImGui::Begin("Match", nullptr,
                  ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
                      ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_AlwaysAutoResize |
                      ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoInputs);
-    // Slice wars' own readout, empty (drawn nothing) in every other mode.
     if (!match.front_label.empty()) ImGui::TextUnformatted(match.front_label.c_str());
     if (!match.shootout_line_rows.empty()) {
         ImGui::TextUnformatted("next round");
@@ -473,28 +467,18 @@ void drawMatchStrip(unbound::MatchHudView const& match, int window_width) {
     ImGui::End();
 }
 
-}  // namespace
-
-bool matchStripHasContent(unbound::MatchHudView const& match) {
-    return !match.front_label.empty() || !match.shootout_line_rows.empty();
-}
-
-void drawMatchHud(unbound::MatchHudView const& match, int window_width, int window_height) {
-    if (!match.show) return;
-    if (matchStripHasContent(match)) drawMatchStrip(match, window_width);
-
+void drawMatchBanner(unbound::MatchHudView const& match, float centre_x, float top_y,
+                     float font_px) {
     if (match.banner_alpha <= 0.0f || match.banner_text.empty()) return;
     ImDrawList* draw_list = ImGui::GetForegroundDrawList();
-    float const font_size = ImGui::GetFontSize() * unbound::k_match_banner_text_scale;
     ImVec2 const size =
-        ImGui::GetFont()->CalcTextSizeA(font_size, FLT_MAX, 0.0f, match.banner_text.c_str());
-    ImVec2 const pos(static_cast<float>(window_width) * 0.5f - size.x * 0.5f,
-                     static_cast<float>(window_height) * unbound::k_match_banner_screen_y);
+        ImGui::GetFont()->CalcTextSizeA(font_px, FLT_MAX, 0.0f, match.banner_text.c_str());
+    ImVec2 const pos(centre_x - (size.x * 0.5f), top_y);
     ImU32 const color = IM_COL32(static_cast<int>(match.banner_color.r * 255.0f),
                                  static_cast<int>(match.banner_color.g * 255.0f),
                                  static_cast<int>(match.banner_color.b * 255.0f),
                                  static_cast<int>(match.banner_alpha * 255.0f));
-    draw_list->AddText(ImGui::GetFont(), font_size, pos, color, match.banner_text.c_str());
+    draw_list->AddText(ImGui::GetFont(), font_px, pos, color, match.banner_text.c_str());
 }
 
 void drawTutorialPanel(ui::TutorialView const& view, ui::TutorialKeyNames const& names,

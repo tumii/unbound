@@ -2,7 +2,7 @@
 
 Run the scripts from the repo root. Everything they write goes to `generated/advent/02/` (git-ignored) of the checkout they run in.
 The two sections, `feature.mp4` and `gameplay.mp4`, are 1920x1080 at 60 fps; of the intermediate clips, `gameplay_b.mp4` is 30 fps and the others 60 fps.
-Both scripts capture with the config directory `generated/advent/02/config`, which `gameplay.sh` fills through `tools/capture/advent/config.sh` (`advent_config`) with the shipped defaults, `self_view = high` and the HUD sets `killfeed.hud.cfg` (the video HUD without its score and announcement elements), `ego.hud.cfg` (the shooter's own HUD: bars, weapons, crosshair, minimap, compass and the event log, without ping, fps, chat, score or announcement) and `spot.hud.cfg`. `feature.sh` writes its own config block.
+Both scripts capture with the config directory `generated/advent/02/config`, which `gameplay.sh` fills through `tools/capture/advent/config.sh` (`advent_config`) with the shipped defaults, `self_view = high` and the HUD sets `killfeed.hud.cfg` (the video HUD without its score, announcement, round banner and match strip elements), `ego.hud.cfg` (the shooter's own HUD: bars, weapons, crosshair, minimap, compass and the event log, without ping, fps, chat, score or announcement) and `spot.hud.cfg`. `feature.sh` writes its own config block.
 
 ## Files
 

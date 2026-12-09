@@ -641,7 +641,7 @@ class WeaponTableTest(unittest.TestCase):
         self.assertEqual(sorted(r[0] for r in payload_rows),
                          sorted(f'{p.title()} payload' for p in payloads))
         self.assertEqual(len(table.rows), 3 + len(payloads))
-        self.assertIn('shock', self.row_named(table, 'Shock payload')[-1])
+        self.assertTrue(self.row_named(table, 'Shock payload')[-1].startswith('+ shock'))
         self.assertNotIn('shock', self.row_named(table, 'Rubber payload')[-1])
 
     def test_notes_name_pellets_and_shock_but_not_impact(self):
@@ -652,7 +652,7 @@ class WeaponTableTest(unittest.TestCase):
         names_col = {r[0]: r[-1] for r in table.rows}
         self.assertEqual(names_col['Plain M'], '')
         self.assertIn('pellets', names_col['Spray M'])
-        self.assertIn('shock', names_col['Zap M'])
+        self.assertTrue(names_col['Zap M'].startswith('+ shock'), names_col['Zap M'])
 
     def test_rows_follow_the_matrix_then_the_remaining_groups(self):
         weapons = ([weapon('knife', 'knife', 'melee', projectile='none', behavior='none')]
@@ -704,7 +704,7 @@ class WeaponTableTest(unittest.TestCase):
         notes = m.weapon_notes(weapon(
             'all_m', 'all', 'arm', payload='shock', pellets=2, automatic=True, spinup_s=0.5,
             magazine=6, reload_s=2, arm_delay_s=0.5, behavior='sticky', fuse_after_impact_s=1.5))
-        order = ['shock', '2 pellets', 'automatic', 'spin-up', 'magazine', 'arms after', 'sticky',
+        order = ['+ shock', '2 pellets', 'automatic', 'spin-up', 'magazine', 'arms after', 'sticky',
                  'only arm slot']
         at = [notes.find(word) for word in order]
         self.assertNotIn(-1, at, notes)

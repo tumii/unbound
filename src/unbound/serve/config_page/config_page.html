@@ -302,6 +302,8 @@ it ignores it (parsed, no effect).</p>
 <tr id="hud-type-voice_menu"><td>voice_menu</td><td>the open voice-command menu</td><td>size</td><td>team_border, team_bg</td><td>bg (box fill), border, color (key accent, #FFFFFFFF keeps amber; also the outline colour with border &gt; 0 and team_border=0, and the outline's alpha with team_border=1), fill (cell backdrop; empty cells at a third of its alpha) (drawn by the game itself, not the HUD drawer; the poll panel in the same box takes bg and border)</td><td>player</td></tr>
 <tr id="hud-type-voice_timers"><td>voice_timers</td><td>the team's O or D voice-timer countdowns, one line each, the box only as tall as its rows and absent without rows</td><td>size, timers</td><td>timers, team_border, team_bg</td><td>bg, border (also the side letter's colour), font</td><td>player</td></tr>
 <tr id="hud-type-queue"><td>queue</td><td>the spectator queue line: queue place or spectating, and who is up next</td><td>size</td><td>none</td><td>bg, border, color, font</td><td>spectator</td></tr>
+<tr id="hud-type-banner"><td>banner</td><td>the transient round banner ("ROUND OVER", "ROUND 2"), centred on its anchor point; a layout without it shows no banner</td><td>none (size is rejected)</td><td>none</td><td>font</td><td>both</td></tr>
+<tr id="hud-type-match_strip"><td>match_strip</td><td>the slice-wars front and shootout "next round" box, its top centred on its anchor point; a layout without it shows neither</td><td>none (size is rejected)</td><td>none</td><td>position only</td><td>both</td></tr>
 </table>
 <p class="dim">Any generic key not listed for a type (for example <code>font</code> on a panel or
 <code>stat</code> on a minimap) is parsed, no effect. <code>enabled</code>, <code>anchor</code>,
@@ -310,7 +312,7 @@ it ignores it (parsed, no effect).</p>
 <ul>
 <li><code>size=</code> is required for panel, bar, weapons, chat, voice_menu, voice_timers, debug_vectors, keymap,
 minimap, score, compass, eventlog, player_list, timeline, transport, speed_dial and queue; rejected for
-crosshair and announce; optional for fps, ping, text, line and circle, which size themselves to their
+crosshair, announce, banner and match_strip; optional for fps, ping, text, line and circle, which size themselves to their
 content.</li>
 <li><code>team_border=1</code> shows only with <code>border</code> &gt; 0 and uses <code>color</code>'s
 alpha; <code>team_bg=1</code> uses <code>bg</code>'s alpha (so <code>bg</code> needs a non-zero alpha).
@@ -353,6 +355,8 @@ never zooms out past the fit that shows the whole field, so the default 2000 sho
 <pre class="hud-example">type=voice_menu name=voice_menu anchor=bottom-left offset=8,-136 size=408,124 bg=#00000070 border=1 team_border=1 team_bg=1</pre>
 <pre class="hud-example">type=voice_timers name=timers_o anchor=top pivot=top-right offset=-8,80 size=220,40 timers=offense bg=#00000070 border=1 team_border=1 team_bg=1 font=13</pre>
 <pre class="hud-example">type=queue name=queue anchor=top offset=0,92 size=320,28 bg=#00000070</pre>
+<pre class="hud-example">type=banner name=banner anchor=top offset=0,260 font=26</pre>
+<pre class="hud-example">type=match_strip name=match_strip anchor=top offset=0,72</pre>
 <p>Rejected lines and the parser's error:</p>
 <pre class="hud-counterexample">type=crosshair anchor=center size=32,32 file=default</pre>
 <p class="dim">unknown key: size</p>
@@ -625,8 +629,10 @@ const k_hud_anchor_fraction = {
 };
 
 // The `type=`s render/hud_layout.hpp derives their extent from at draw time (fps/ping/text/
-// announce measured text, line/circle their own from/to/radius) rather than a `size=` token.
-const k_hud_content_sized_types = new Set(['fps', 'ping', 'text', 'line', 'circle', 'announce']);
+// announce/banner/match_strip measured text, line/circle their own from/to/radius) rather than a
+// `size=` token.
+const k_hud_content_sized_types =
+    new Set(['fps', 'ping', 'text', 'line', 'circle', 'announce', 'banner', 'match_strip']);
 const k_hud_content_pad = 6;
 
 // Colour reference: hud.cpp's naturalBarColor, copied by value (the preview has no C++ to read
@@ -697,11 +703,16 @@ function hudContentRect(ctx, tokens) {
   const fontPx = Number(tokens.font) || 16;
   const sample = tokens.type === 'fps' ? '999 fps' : tokens.type === 'ping' ? '999 ms' :
                  tokens.type === 'announce' ? 'the flag was taken by player' :
+                 tokens.type === 'banner' ? 'ROUND OVER' :
+                 tokens.type === 'match_strip' ? 'next round' :
                  (tokens.text || '');
   ctx.font = fontPx + 'px monospace';
   const w = ctx.measureText(sample).width;
   const h = fontPx;
-  const pivotFrac = k_hud_anchor_fraction[tokens.pivot || tokens.anchor] || [0, 0];
+  // The banner and the match strip centre their top edge on the anchor point (hud.hpp).
+  const centredTop = tokens.type === 'banner' || tokens.type === 'match_strip';
+  const pivotFrac = centredTop ? [0.5, 0] :
+                    k_hud_anchor_fraction[tokens.pivot || tokens.anchor] || [0, 0];
   return { x: anchor.x - pivotFrac[0] * w, y: anchor.y - pivotFrac[1] * h, w, h };
 }
 
@@ -1461,13 +1472,6 @@ function titleCaseToken(token) {
   return token.split('_').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
 }
 
-// snake_case token -> its first letter upper-cased, each '_' a space ("ground_mine" ->
-// "Ground mine"): the arm line's chassis/payload spelling, as unbound/game/loadout_stats.cpp's.
-function capitalizedToken(token) {
-  const spaced = token.replace(/_/g, ' ');
-  return spaced.charAt(0).toUpperCase() + spaced.slice(1);
-}
-
 function makeSelectRow(parent, field, key, value) {
   const row = document.createElement('div');
   row.className = 'row';
@@ -1990,8 +1994,9 @@ function loadoutArmLine(armItemToken, suit, armWeaponToken, chassisToken, payloa
     return 'Arm: ' + (weapon ? weapon.name : 'none');
   }
   if (armItemToken === 'grapple') return 'Arm: ' + suit.grenades + ' x Grapple';
-  return 'Arm: ' + suit.grenades + ' x ' + capitalizedToken(chassisToken) + ' ' +
-         capitalizedToken(payloadToken);
+  const grenade = loadoutTables.grenade_blasts.find(
+      b => b.chassis === chassisToken && b.payload === payloadToken);
+  return 'Arm: ' + suit.grenades + ' x ' + (grenade ? grenade.name : '');
 }
 
 // One "key = value" row reused by every card field: a plain text/select input built directly
@@ -2105,6 +2110,9 @@ function loadoutWeaponCardLines(weapon) {
   // Two decimals, not one -- a slow-firing weapon's own rate (e.g. the mortar's 0.4762/s)
   // would otherwise round coarsely enough that rate * per-hit visibly disagrees with dps.
   lines.push('rate ' + weapon.rate.toFixed(2) + '/s');
+  // The cooldown names the cadence two rate decimals hide (0.56/s is a 1.8 s cooldown): two
+  // decimals at most, trailing zeros dropped, as app/loadout_panel_model.cpp prints it.
+  if (weapon.cooldown_s > 0) lines.push('cooldown ' + Number(weapon.cooldown_s.toFixed(2)) + ' s');
   lines.push('speed ' + Math.round(weapon.speed_kph) + ' km/h');
   if (weapon.splash_m > 0) lines.push('splash ' + weapon.splash_m.toFixed(1) + ' m');
   if (weapon.magazine > 0) {

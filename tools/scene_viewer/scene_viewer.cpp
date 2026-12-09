@@ -480,10 +480,10 @@ int main(int argc, char** argv) {
 
     // --match's own scripted `eventlog` feed, staged through ui::eventLogFrom exactly as the game
     // derives it: the ego (agent 0) and the first two `--agent`s under their scene names, each
-    // team from its spawn, seen by the ego. Newest first: a midair kill with a distance, a plain
-    // kill, a ram, a crater, a k'ed-out, a grab with speed, a catch with a distance and a return
-    // with a distance; a line whose actors the scene lacks is left out, and so is every flag line
-    // in a scene without flags.
+    // team from its spawn, seen by the ego. Newest last: a return with a distance, a catch with a
+    // distance, a grab with speed, a suicide-key death, a crater, a ram, a plain kill and a midair
+    // kill with a distance; a line whose actors the scene lacks is left out, and so is every flag
+    // line in a scene without flags.
     std::vector<unbound::HudAnnouncement> scripted_event_log;
     if (script.match) {
         std::vector<unbound::AgentIdentity> log_roster;

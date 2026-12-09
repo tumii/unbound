@@ -2912,6 +2912,7 @@ cc_library(
         ":crosshair_weapon",
         ":feed_glyph",
         ":hud_bar_values",
+        ":hud_common",
         ":hud_element_style",
         ":hud_layout",
         ":hud_overlay_tuning",

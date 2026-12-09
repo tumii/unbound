@@ -1123,7 +1123,7 @@ Settings: local `./play`, default `hud` config (delete the personal hud file so 
   - Spectating without a body: score bar + announcements show; compass hidden free-flying, shown (turning with the player) when following.
   - Browser HUD editor (`--configure`): the three new elements are labelled boxes, movable, `team_border` toggles, layout round-trips.
 - P-HUD-04 Scoreboard (Tab; `--host` + client, tdm with 2 bots, then ctf on `dangerous_crossing_t2`): tdm columns K D DMG TAKEN TOP SCORE, no CAP/RET, kill adds 100 + damage/100; ctf adds CAP and RET left of SCORE, capture +1000, return +100, kill +10. Wrong: CAP/RET in tdm, SCORE not right-most, client score ahead of host's stats cadence.
-- P-HUD-05 Event log (right side, below announce band): "you ── Disc Launcher S ──▶ bot_medium ☠" with names in the players' own colours (also on green/red lines); flag grab "(143 km/h) you grabbed [DEEP FLAG] ⚑"; self-kill "k'ed out", fall "cratered"; joiner connecting "<name> connected", team pick "<name> joined blue", client closed "<name> disconnected" within seconds, same lines both ends. Correct: the plate hugs the lines, right-aligned, equal padding above the first and below the last line, never reaching the score column or the right speed bar at 1280 wide. Wrong: names in tone colour, kill line without weapon, plate wider than its longest line, text touching the plate edge.
+- P-HUD-05 Event log (right side, below announce band): "you ── Disc Launcher S ──▶ bot_medium ☠" with names in the players' own colours (also on green/red lines); flag grab "(143 km/h) you grabbed [DEEP FLAG] ⚑"; self-kill "blew themselves up" (own blast) or "k'ed out" (K), fall "cratered"; joiner connecting "<name> connected", team pick "<name> joined blue", client closed "<name> disconnected" within seconds, same lines both ends. Correct: the plate hugs the lines, right-aligned, equal padding above the first and below the last line, never reaching the score column or the right speed bar at 1280 wide. Wrong: names in tone colour, kill line without weapon, plate wider than its longest line, text touching the plate edge.
 - P-HUD-06 HUD values: CTF on `rolling_hills` with bots: "the flag was taken by X" with "flag" in the flag team's colour, green/red tone; score bar "has the flag" tinted.
   - Grapple pips pink; rail vs mortar two clearly different greens (rail minty; browser watch view too).
   - 3D first-person minimap: faint wedge between FOV lines, lines bright at ego fading outward, stronger than the wedge.
@@ -1198,7 +1198,7 @@ Settings: local `./play`, default `hud` config (delete the personal hud file so 
 
 - P-HUD-40 Event log lines (`./play --host` ctf with one bot per team and a second client; 3D; 1280x720 then 1920x1080; unphotographed beyond the staged scene):
   - Kill the bot with a disc on the ground, then in the air from a distance, then ram it, then with the sword, the shock baton and the speed lance (loadout L, melee slot). Correct: "you ── Disc Launcher S ──▶ bot ☠", the midair one prefixed "(midair N m)" with a plausible distance, "ram" on the arrow, each melee weapon's name in its colour (Sword light grey, Shock Baton cyan, Speed Lance white); skulls in one column at the right edge. Wrong: old sentences ("killed ... with"), "melee" for a melee weapon, a skull column that wanders with name length, the arrow in the tone colour.
-  - Jump off a height to die, then press K. Correct: "you cratered ☠", then "you k'ed out ☠".
+  - Jump off a height to die, then press K, then kill yourself with your own disc. Correct (your name in place of <name>): "<name> cratered ☠", then "<name> k'ed out ☠", then "<name> blew themselves up ☠".
   - Grab the enemy flag at speed, throw it to the second client who catches it, let the bot's flag be returned by touch. Correct: "(N km/h) you grabbed [DEEP FLAG] ⚑", "(N m) mate caught [DEEP FLAG] ⚑", "(N m) you returned [CORE FLAG] ⚑"; flag symbols in the skull column, in the flag's colour. Wait 10-12 s: each flag symbol fades with its line's text (unphotographed). Wrong: a solid flag beside faded text.
   - Give both players 32-character names. Known: the killer's name is cut too (issue 26-11-11-00); note whether it matters in play. Over-corrected: 13 px too small to read at arm's length at 1080p (note it; the font is one token in the hud file).
 
@@ -1274,6 +1274,19 @@ Settings: local `./play`, default `hud` config (delete the personal hud file so 
 - P-HUD-59 Bot joins fold in the event feed (`./play` local play, `ctf`):
   1. `/bot spawn 1 16`. Correct: one feed line "16 bots joined <team 1's name>". Wrong: 16 lines. Over-corrected: no line.
   2. `/bot spawn 2 1`. Correct: the ordinary single "bot_<suit> joined <team 2's name>" line.
+- P-HUD-63 Event log order and self-kill wording (`./play --host`, ctf, one bot per team; 3D; default HUD; 1920x1080):
+  - Kill the bot, then press K, then kill yourself with your own disc, within a few seconds.
+  - Correct: the newest line sits at the bottom of the event log, like chat, and older lines move up; the self-kills read "<your name> k'ed out ☠" and "<your name> blew themselves up ☠".
+  - Wrong: the newest line on top; an own disc kill that reads "k'ed out"; a self-blast that names the weapon with arrows.
+- P-HUD-64 Loadout weapon cards (`./play`, N for the loadout screen, a suit with a free large position):
+  - Hover the mortar in a weapon combo over an occupied position, then a faster weapon.
+  - Correct: each card shows "cooldown 1.8 s" under "rate 0.56/s" for the mortar ("cooldown" with at most two decimals for every weapon); every delta has a small up triangle when it is better and a down triangle when it is worse, in the delta's own colour, before the signed number. With the grenade arm, the line under the cards reads "Arm: N x <grenade display name>", e.g. "Mine (Rubber)". The browser loadout panel (`--configure`) shows the same cooldown line and arm line.
+  - Wrong: a missing or "0.0 s" cooldown; a triangle pointing the wrong way for reload or cooldown (shorter is better, so up); "Mine Rubber".
+- P-HUD-65 Round banner as a HUD element (`./play --host`, a round mode such as duel or ctf with round rules; default HUD; 1920x1080; then `tools/capture/advent/04/gameplay.sh`):
+  - End a round. Correct: "ROUND OVER" (or "ROUND WON"/"ROUND LOST") shows in the centre band as before; in a shootout intermission the "next round" box shows under the score. In the hud tab's browser editor the two show as the `banner` and `match_strip` elements and can be moved or disabled.
+  - Correct in the advent 04 long and arx captures (killfeed set): no "ROUND OVER" and no "next round" box from the kill on.
+  - With an older personal hud file copied from the old default layout, the first start adds both elements once (the console prints "[config] added the round banner elements to N hud file(s)").
+  - Wrong: no banner in the default HUD; a banner with an empty (no.hud) set.
 
 ## VIS Enemy information (sensors, sight, lasers)
 Settings: `./play --host`, `game_mode = ctf`, map `katabatic_t2` (any two-stand map), `bots = 2`, `bot_team = 2`, you on team 1, 3D, default HUD with minimap; 720p and 1080p.
@@ -2061,7 +2074,7 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Fast (the alternative): imot's first person skiing fast across drop, the side view, the strike on tumi; it ends about 100 ms after the kill because of the respawn ghost (ISSUE 26-12-06-17), so the join fade covers the strike.
   - Wrong: the victim sliding away from the kill point after the strike, a second victim figure, the camera inside terrain, the killer out of frame at the strike.
   - Over-corrected: the slow part so long that nothing moves for more than a second.
-  - Known on standing: hendrik's flag and weapon vanish at the strike (ISSUE 26-12-06-17); two stale "k'ed out" lines sit in the kill feed throughout.
+  - Known on standing: hendrik's flag and weapon vanish at the strike (ISSUE 26-12-06-17); two stale self-kill lines ("k'ed out" or "blew themselves up") sit in the kill feed throughout.
   - To switch, set `tools/capture/advent/series.json` `"03"` `"sections"` `"gameplay"` and re-run `assemble.py 03`.
 - P-REP-42 Advent 03 feature: watch `generated/advent/03/feature.mp4` (rebuild with `tools/capture/advent/03/feature.sh` from the main checkout; needs a display).
   - Correct:
@@ -2152,7 +2165,7 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
 - P-REP-44 Advent 04 rail renders: watch `generated/advent/04/gameplay_pov.mp4` (the default, 6.6 s, see P-REP-54), `gameplay_long.mp4` (3.5 s) and `gameplay_arx.mp4` (6.4 s); rebuild with `tools/capture/advent/04/gameplay.sh` from the main checkout (needs a display; replays from `replays/`).
   - Correct for each: about 2.5 s of the shooter's first person; a slow-down; a cut to an eye behind the victim; the victim's death at quarter speed; the kill feed line naming the railgun.
   - Wrong: the victim out of frame at the kill; a second, sliding figure (the ghost, ISSUE 26-12-06-17).
-  - Known: long shows no beam in the slow shot; arx shows only a thin red line that may not be the rail; "ROUND OVER" covers the centre in all three (ISSUE 26-12-07-09).
+  - Known: long shows no beam in the slow shot; arx shows only a thin red line that may not be the rail; "ROUND OVER" covers the centre in pov (its ego HUD set keeps the banner).
   - Decide while watching: pov stays the video 4 gameplay section, or another (`series.json` `"04"` `"sections"`, then `python3 tools/capture/advent/assemble.py 04`).
 - P-REP-45 Advent 04 feature: watch `generated/advent/04/feature.mp4`, about 7.9 s (rebuild with `tools/capture/advent/04/feature.sh` from the main checkout; needs a display).
   - Correct:

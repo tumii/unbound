@@ -268,8 +268,10 @@ std::vector<HudAnnouncement> eventLogFrom(
             HudAnnouncement{toHudSegments(log_line->segments, roster, others, stats, palette, true),
                             log_line->tone, static_cast<float>(alpha)});
     }
-    std::reverse(out.begin(), out.end());
-    if (out.size() > k_event_log_max_visible) out.resize(k_event_log_max_visible);
+    if (out.size() > k_event_log_max_visible) {
+        out.erase(out.begin(),
+                  out.begin() + static_cast<std::ptrdiff_t>(out.size() - k_event_log_max_visible));
+    }
     return out;
 }
 

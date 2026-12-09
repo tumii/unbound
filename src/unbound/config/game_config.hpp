@@ -625,11 +625,11 @@ struct GameConfig {
     // anchor=... offset=...` line per element, order = draw order, an empty line = no element), the
     // `hud` domain's whole surface. The running game re-reads its active `.hud.cfg` file about once
     // a second and reparses it into a render::HudLayout (shell:hot_reload's updateHotReload); a
-    // line that fails to parse contributes an error and no element. hud_element_1..23 default to
+    // line that fails to parse contributes an error and no element. hud_element_1..25 default to
     // render::defaultHudLines()'s layout, which is configs/default.hud.cfg's, SPELLED OUT
     // INDEPENDENTLY here (this module stays free of a `render` dependency, world only) -- same
     // reasoning as the loadout defaults below matching unbound/game/loadout.hpp's defaultLoadout
-    // without including it. hud_element_24..64 are empty (no element) until the user (or the
+    // without including it. hud_element_26..64 are empty (no element) until the user (or the
     // browser panel) adds more.
     std::string hud_element_1 = "type=ping name=ping anchor=top-left offset=284,8";
     std::string hud_element_2 = "type=fps name=fps anchor=top-left offset=204,8";
@@ -687,8 +687,8 @@ struct GameConfig {
     std::string hud_element_23 =
         "type=queue name=queue anchor=top pivot=top-right offset=-228,36 size=208,28 "
         "bg=#00000070 font=13";
-    std::string hud_element_24;
-    std::string hud_element_25;
+    std::string hud_element_24 = "type=banner name=banner anchor=top offset=0,260 font=26";
+    std::string hud_element_25 = "type=match_strip name=match_strip anchor=top offset=0,72";
     std::string hud_element_26;
     std::string hud_element_27;
     std::string hud_element_28;
@@ -734,7 +734,8 @@ struct GameConfig {
     // two team player lists, score, eventlog, chat, minimap, the followed player's three vital
     // bars and the replay speed dial, transport and timeline; 13 is the crosshair (its `file=` is
     // required by the grammar but unused: the set drawn is the one the player layout's crosshair
-    // names), drawn only in a first-person follow (HudState::crosshair_hud); 14..64 are empty.
+    // names), drawn only in a first-person follow (HudState::crosshair_hud); 14 is the queue line,
+    // 15 the round banner and 16 the match strip; 17..64 are empty.
     std::string spectator_element_1 = "type=score name=score anchor=top offset=0,12 size=520,40";
     std::string spectator_element_2 =
         "type=player_list name=team1 anchor=left pivot=left offset=12,20 size=380,240 team=1 "
@@ -767,8 +768,8 @@ struct GameConfig {
     std::string spectator_element_14 =
         "type=queue name=queue anchor=top pivot=top-right offset=-268,24 size=168,28 "
         "bg=#00000070 font=13";
-    std::string spectator_element_15;
-    std::string spectator_element_16;
+    std::string spectator_element_15 = "type=banner name=banner anchor=top offset=0,260 font=26";
+    std::string spectator_element_16 = "type=match_strip name=match_strip anchor=top offset=0,72";
     std::string spectator_element_17;
     std::string spectator_element_18;
     std::string spectator_element_19;
@@ -1243,6 +1244,30 @@ inline constexpr std::string_view k_spectator_queue_migration_file =
 ///   that empties the default elements too (a capture preset without a HUD) is not a copy of the
 ///   default and is never touched.
 int migrateSpectatorQueueElement(std::string const& dir);
+
+/// \brief The file in a config directory whose presence records that
+///   migrateMatchBannerElements has run there.
+inline constexpr std::string_view k_match_banner_migration_file = "match-banner.migration.cfg";
+
+/// \brief Whether `config`'s player and spectator layouts are copies of the default ones from
+///   before the `banner` and `match_strip` elements: `hud_element_24`, `hud_element_25`,
+///   `spectator_element_15` and `spectator_element_16` are empty, and each of
+///   `hud_element_1`..`_23` and `spectator_element_1`..`_14` has the same `type=` token as
+///   GameConfig{}'s element at that index (positions, sizes and styling are not compared), except
+///   that `hud_element_21`..`_23` and `spectator_element_14` may also be empty (a copy from before
+///   the voice timers and the queue). Pure.
+[[nodiscard]] bool hudLayoutPredatesMatchBanner(GameConfig const& config);
+
+/// \brief The one-time round-banner migration of `dir`: every hud file (discoverConfigNames, the
+///   seeded default.hud.cfg included) whose parsed layout hudLayoutPredatesMatchBanner gets
+///   GameConfig{}'s `hud_element_24`, `hud_element_25`, `spectator_element_15` and
+///   `spectator_element_16` (the banner and match strip elements) by key-level writes
+///   (withConfigKeyValue over the file's text). Then `dir`/k_match_banner_migration_file is
+///   written. Returns the number of files migrated.
+/// \detail Does nothing and returns 0 when `dir` does not exist or the migration file is already
+///   there. A layout that is not a copy of the default (a capture preset that drops elements)
+///   is never touched, so it shows the banner only if it names one.
+int migrateMatchBannerElements(std::string const& dir);
 
 /// \brief Makes every domain file of `name` exist in `dir`: each missing `<name>.<domain>.cfg` is
 ///   written from default.<domain>.cfg's content (parsed onto the schema defaults, schema

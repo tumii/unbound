@@ -94,9 +94,9 @@ struct ChatOverlayLine {
     std::vector<PlayerScore> const& stats, std::uint8_t viewer_team, std::int64_t now_ns,
     ScopeColorFn scope_color, ColorPalette const& palette, bool chat_input_open = false);
 
-/// \brief The `eventlog` feed lines for `events` as seen by `viewer_agent`/`viewer_team`, newest
-///   first, aged to `alpha > 0`, at most `ui::k_event_log_max_visible` lines (see
-///   `ui::eventLogLineFor`/`ui::eventLogAlpha`).
+/// \brief The `eventlog` feed lines for `events` as seen by `viewer_agent`/`viewer_team`, oldest
+///   first and newest last (the chat log's order), aged to `alpha > 0`, the newest
+///   `ui::k_event_log_max_visible` lines at most (see `ui::eventLogLineFor`/`ui::eventLogAlpha`).
 /// \detail Agent names use the same rule as `scoreRowsFrom` (roster, then `others`, then
 ///   `bot_suit_memory`, else "agent <id>"); a sender's team (for `ui::EventActors`) comes from
 ///   `stats` (`PlayerScore::team_id`, the one place that still knows a spectating or dead agent's

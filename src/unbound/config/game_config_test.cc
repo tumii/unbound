@@ -1968,6 +1968,59 @@ TEST(MigrateSpectatorQueueElementTest, FillsAnOldSeededDefaultFile) {
               GameConfig{}.spectator_element_14);
 }
 
+GameConfig layoutBeforeTheBanner() {
+    GameConfig config;
+    config.hud_element_24.clear();
+    config.hud_element_25.clear();
+    config.spectator_element_15.clear();
+    config.spectator_element_16.clear();
+    return config;
+}
+
+TEST(HudLayoutPredatesMatchBannerTest, OnlyACopyOfTheOldDefaultPredates) {
+    EXPECT_TRUE(hudLayoutPredatesMatchBanner(layoutBeforeTheBanner()));
+    EXPECT_FALSE(hudLayoutPredatesMatchBanner(GameConfig{}));
+    GameConfig restyled = layoutBeforeTheBanner();
+    restyled.hud_element_16 = "type=score name=score anchor=bottom offset=0,-40 size=400,40";
+    EXPECT_TRUE(hudLayoutPredatesMatchBanner(restyled)) << "styling is not compared";
+    GameConfig trimmed = layoutBeforeTheBanner();
+    trimmed.hud_element_16.clear();
+    EXPECT_FALSE(hudLayoutPredatesMatchBanner(trimmed)) << "a preset that drops elements";
+    GameConfig older = layoutBeforeTheBanner();
+    older.hud_element_21.clear();
+    older.hud_element_22.clear();
+    older.hud_element_23.clear();
+    older.spectator_element_14.clear();
+    EXPECT_TRUE(hudLayoutPredatesMatchBanner(older))
+        << "a copy from before the voice timers and the queue";
+}
+
+// An old copy of the default layout gains the banner and the match strip once; a capture preset
+// that dropped default elements keeps showing neither.
+TEST(MigrateMatchBannerElementsTest, FillsAnOldDefaultCopyOnceAndLeavesPresetsAlone) {
+    std::string const dir = tempPath("config_dir_banner_migration");
+    removeAllIfExists(dir);
+    std::filesystem::create_directories(dir);
+    writeHudFile(dir, "default", layoutBeforeTheBanner());
+    GameConfig preset = layoutBeforeTheBanner();
+    preset.hud_element_16.clear();
+    writeHudFile(dir, "killfeed", preset);
+
+    EXPECT_EQ(migrateMatchBannerElements(dir), 1);
+    GameConfig const migrated = loadGameConfigNamedSet(dir, "default");
+    EXPECT_EQ(migrated.hud_element_24, GameConfig{}.hud_element_24);
+    EXPECT_EQ(migrated.hud_element_25, GameConfig{}.hud_element_25);
+    EXPECT_EQ(migrated.spectator_element_15, GameConfig{}.spectator_element_15);
+    EXPECT_EQ(migrated.spectator_element_16, GameConfig{}.spectator_element_16);
+    GameConfig const untouched = loadGameConfigNamedSet(dir, "killfeed");
+    EXPECT_TRUE(untouched.hud_element_24.empty());
+    EXPECT_TRUE(untouched.spectator_element_15.empty());
+
+    writeHudFile(dir, "default", layoutBeforeTheBanner());
+    EXPECT_EQ(migrateMatchBannerElements(dir), 0) << "the migration runs once per directory";
+    EXPECT_TRUE(loadGameConfigNamedSet(dir, "default").hud_element_24.empty());
+}
+
 // The migration tripwire: every field of a hand-tuned legacy unbound.cfg must
 // survive the split into nine domain files -- a dropped binding is the
 // failure mode this guards against.

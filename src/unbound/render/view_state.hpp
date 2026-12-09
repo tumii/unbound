@@ -288,9 +288,10 @@ struct HudState {
     ///   (drawHudLayout is a no-op). The spectator layout (`spectator_element_*`) while watching or
     ///   in a replay, else the player layout (`hud_element_*`); `spectator_layout` says which.
     ///   A non-null layout with no enabled element (`hasEnabledElement` false) is a clean picture:
-    ///   neither renderer draws the match HUD (`drawMatchHud`) or the world-anchored marks (debug
-    ///   vectors, name plates and their vitals, knowledge markers, flag markers, the grapple
-    ///   no-attach mark). nullptr keeps them.
+    ///   neither renderer draws the world-anchored marks (debug vectors, name plates and their
+    ///   vitals, knowledge markers, flag markers, the grapple no-attach mark). nullptr keeps them.
+    ///   The round banner and the match strip are the layout's own `banner` and `match_strip`
+    ///   elements.
     /// \detail Non-owning -- the render loop owns the HudLayout this points at and keeps it alive
     ///   at least as long as this frame's drawFrame call.
     render::HudLayout const* layout = nullptr;
@@ -450,8 +451,8 @@ struct HudState {
     ///   an empty vector draws nothing.
     std::vector<HudAnnouncement> announcements;
     /// \brief This frame's `eventlog` feed lines (kills, knock-outs, flag grabs/returns/captures,
-    ///   connects, disconnects, team joins -- ui/event_log.hpp), newest first, already aged to an
-    ///   `alpha > 0`. An empty vector draws nothing.
+    ///   connects, disconnects, team joins -- ui/event_log.hpp), oldest first and newest last,
+    ///   already aged to an `alpha > 0`. An empty vector draws nothing.
     std::vector<HudAnnouncement> event_log;
     /// \brief The spectator HUD's player-list rows (ui::buildSpectatorRows); nullptr = every
     ///   `player_list` element draws nothing and is never hit. Non-owning, like `layout`.

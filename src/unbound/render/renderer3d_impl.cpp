@@ -759,7 +759,6 @@ class Renderer3d final : public Renderer {
         }
         if (s.show_scoreboard)
             render::drawScoreboard(s.scoreboard, s.match.mode, palette, ui_w, ui_h);
-        if (!clean_picture) render::drawMatchHud(s.match, ui_w, ui_h);
 
         phase.emplace("render.imgui");
         ImGui::Render();

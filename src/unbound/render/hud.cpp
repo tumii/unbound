@@ -28,6 +28,7 @@
 #include "src/unbound/render/crosshair_weapon.hpp"
 #include "src/unbound/render/feed_glyph.hpp"
 #include "src/unbound/render/hud_bar_values.hpp"
+#include "src/unbound/render/hud_common.hpp"
 #include "src/unbound/render/hud_element_style.hpp"
 #include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/render/hud_overlay_tuning.hpp"
@@ -2113,10 +2114,11 @@ void drawAnnounceElement(HudState const& hud_state, render::HudRect const& rect,
     if (score_rect.has_value()) draw_list->PopClipRect();
 }
 
-/// \brief Draws the `eventlog` element: `hud_state.event_log`'s lines, newest first, top-aligned
-///   top-to-bottom and RIGHT-aligned (flush with the box's own right edge) within each line -- the
-///   mirror of drawAnnounceElement's centred layout, but right- rather than centre-aligned since
-///   this box sits flush against the screen's own right edge, not its middle.
+/// \brief Draws the `eventlog` element: `hud_state.event_log`'s lines in their order (oldest
+///   first, newest at the bottom), top-aligned top-to-bottom and RIGHT-aligned (flush with the
+///   box's own right edge) within each line -- the mirror of drawAnnounceElement's centred layout,
+///   but right- rather than centre-aligned since this box sits flush against the screen's own right
+///   edge, not its middle.
 /// \detail Backed by the same translucent plate `chat` draws (`k_hud_panel_bg_alpha`, unless
 ///   `bg=` overrides it), sized to the lines shown: render::eventLogPlateRect(rect, the shown
 ///   lines' widths, e.font_px), right edge flush with `rect`'s, as wide as the widest line plus
@@ -2617,6 +2619,9 @@ bool hudElementSceneGateOk(HudState const& hud_state, render::HudElement const& 
         case render::HudElementType::k_queue:
             return hud_state.match != nullptr && hud_state.match->show &&
                    hud_state.match->spectating;
+        case render::HudElementType::k_banner:
+        case render::HudElementType::k_match_strip:
+            return hud_state.match != nullptr && hud_state.match->show;
         case render::HudElementType::k_eventlog:
             // Wider than the rest of the gameplay HUD: a spectator (world_hud, no gameplay_hud)
             // still watches the combat log.
@@ -2961,6 +2966,12 @@ void drawHudLayoutElements(HudState const& hud_state, ColorPalette const& palett
                 break;
             case render::HudElementType::k_queue:
                 drawQueueElement(*hud_state.match, rect, element);
+                break;
+            case render::HudElementType::k_banner:
+                render::drawMatchBanner(*hud_state.match, rect.x, rect.y, element.font_px);
+                break;
+            case render::HudElementType::k_match_strip:
+                render::drawMatchStrip(*hud_state.match, rect.x, rect.y);
                 break;
         }
     }

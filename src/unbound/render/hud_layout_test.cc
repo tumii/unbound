@@ -415,6 +415,29 @@ TEST(ParseHudElementTest, AnnounceWithSizeErrorsAsUnknownKey) {
     EXPECT_EQ(err.message, "unknown key: size");
 }
 
+// -- banner/match_strip ----------------------------------------
+
+TEST(ParseHudElementTest, BannerAndMatchStripAreContentSizedAndRoundTrip) {
+    for (std::string const line :
+         {std::string("type=banner name=banner anchor=top offset=0,260 font=26"),
+          std::string("type=match_strip name=match_strip anchor=top offset=0,72")}) {
+        auto const parsed = parseHudElement(line, 0);
+        ASSERT_TRUE(std::holds_alternative<HudElement>(parsed)) << line;
+        EXPECT_EQ(serializeHudElement(std::get<HudElement>(parsed)), line);
+        HudParseError const err = parseErr(line + " size=10,10");
+        EXPECT_EQ(err.message, "unknown key: size") << line;
+    }
+}
+
+TEST(DefaultHudLinesTest, TheDefaultLayoutShowsTheBannerAndTheMatchStrip) {
+    HudLayout const layout = parseHudLayout(defaultHudLines());
+    for (HudElementType const type : {HudElementType::k_banner, HudElementType::k_match_strip}) {
+        EXPECT_TRUE(std::ranges::any_of(layout.elements, [type](HudElement const& e) {
+            return e.type == type && e.enabled;
+        })) << static_cast<int>(type);
+    }
+}
+
 // -- team_border -----------------------------------------------
 
 TEST(ParseHudElementTest, TeamBorderParsesOnPanelMinimapScoreAndCompass) {
