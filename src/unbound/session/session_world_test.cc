@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdint>
 #include <random>
+#include <string>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -13,6 +14,7 @@
 #include "src/unbound/server/bot_roster.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/plan_shape.hpp"
+#include "unbound/common/file_kinds.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/common/units.hpp"
@@ -253,6 +255,29 @@ TEST(StemOfMapPathTest, OnlyTheTrailingMapSuffixIsRemoved) {
 }
 
 TEST(StemOfMapPathTest, AnEmptyPathGivesAnEmptyStem) { EXPECT_EQ(stemOfMapPath(""), ""); }
+
+TEST(StemOfMapPathTest, AnotherDotStays) { EXPECT_EQ(stemOfMapPath("maps/a.b"), "a.b"); }
+
+// The mapStemOfPath class list (unbound/common/file_kinds_test.cc), built from the suffix.
+std::vector<std::string> mapPathClasses() {
+    std::string const sfx(k_map_file_suffix);
+    return {"maps/ubd_cave" + sfx,
+            "maps\\ubd_drop" + sfx,
+            "/abs/dir/x" + sfx,
+            "ubd_drop",
+            "",
+            sfx,
+            "a" + sfx + "x",
+            "x.ubdmap",
+            "maps/x.ubdmap",
+            "x" + sfx + sfx};
+}
+
+TEST(StemOfMapPathTest, AgreesWithMapStemOfPath) {
+    for (std::string const& p : mapPathClasses()) {
+        EXPECT_EQ(stemOfMapPath(p), mapStemOfPath(p)) << p;
+    }
+}
 
 // -- botsOnlyWorld -------------------------------------------------------------
 

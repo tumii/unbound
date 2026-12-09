@@ -95,6 +95,7 @@ cc_test(
     srcs = ["build_stamp_text_test.cc"],
     deps = [
         ":build_stamp_text",
+        "//unbound/common:file_kinds",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -2552,6 +2553,25 @@ cc_test(
         "//src/unbound/shell:killcam",
         "//src/unbound/shell:routing",
         "//src/unbound/ui:spawn_screen_exit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Smoke test: a config's map_path (the shipped default set's and the compiled fallback's), read
+# through mapFilePath and resolved as a runtime path, loads a baked map.
+cc_test(
+    name = "map_path_resolution_smoke_test",
+    srcs = ["map_path_resolution_smoke_test.cc"],
+    data = [
+        "//configs:default_cfgs",
+        "//maps:ubd_drop",
+    ],
+    deps = [
+        "//src/unbound/config",
+        "//src/unbound/platform:paths",
+        "//src/unbound/world:map_data",
+        "//unbound/common:file_kinds",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

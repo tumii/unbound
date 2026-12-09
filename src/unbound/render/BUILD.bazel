@@ -1360,6 +1360,7 @@ cc_test(
         ":structure_mesh",
         "//src/unbound/world:map_data",
         "//src/unbound/world:structure_contains",
+        "//unbound/common:file_kinds",
         "//unbound/structure:structure_primitive",
         "//unbound/structure:structure_style",
         "@googletest//:gtest",

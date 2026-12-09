@@ -4,6 +4,12 @@
 
 #include <gtest/gtest.h>
 
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "unbound/common/file_kinds.hpp"
+
 // buildStampLine: `<commit>_<os>`, both passed through unchanged. buildStampMapLine: the map-stem
 // rule (path separators, ".map.ubd", one leading "ubdev_" or "ubd_" stripped, never cut) and the
 // four join cases of stem and mode.
@@ -68,6 +74,34 @@ TEST(BuildStampMapLineTest, FourJoinCasesOfStemAndMode) {
     EXPECT_EQ(buildStampMapLine("", "tdm"), "tdm");
     EXPECT_EQ(buildStampMapLine("", ""), "");
     EXPECT_EQ(buildStampMapLine("drop", "slice_wars"), "drop_slice_wars");
+}
+
+// The mapStemOfPath class list (unbound/common/file_kinds_test.cc), built from the suffix.
+std::vector<std::string> mapPathClasses() {
+    std::string const sfx(k_map_file_suffix);
+    return {"maps/ubd_cave" + sfx,
+            "maps\\ubd_drop" + sfx,
+            "/abs/dir/x" + sfx,
+            "ubd_drop",
+            "",
+            sfx,
+            "a" + sfx + "x",
+            "x.ubdmap",
+            "maps/x.ubdmap",
+            "x" + sfx + sfx};
+}
+
+// With no mode the line is mapStemOfPath's stem after the documented one-prefix strip.
+TEST(BuildStampMapLineTest, StemAgreesWithMapStemOfPath) {
+    for (std::string const& p : mapPathClasses()) {
+        std::string stem(mapStemOfPath(p));
+        if (stem.starts_with("ubdev_")) {
+            stem.erase(0, std::string_view("ubdev_").size());
+        } else if (stem.starts_with("ubd_")) {
+            stem.erase(0, std::string_view("ubd_").size());
+        }
+        EXPECT_EQ(buildStampMapLine(p, ""), stem) << p;
+    }
 }
 
 }  // namespace

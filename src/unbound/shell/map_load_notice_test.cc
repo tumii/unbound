@@ -10,6 +10,8 @@
 #include <string_view>
 #include <vector>
 
+#include "unbound/common/file_kinds.hpp"
+
 namespace unbound::shell {
 namespace {
 
@@ -35,6 +37,30 @@ TEST(MapStemOf, EmptyGivesEmpty) { EXPECT_EQ(mapStemOf(""), ""); }
 TEST(MapStemOf, OnlyExtensionGivesEmpty) {
     EXPECT_EQ(mapStemOf(".map.ubd"), "");
     EXPECT_EQ(mapStemOf("maps/.map.ubd"), "");
+}
+
+TEST(MapStemOf, CutsAtABackslash) {
+    EXPECT_EQ(mapStemOf("maps\\ubd_drop" + std::string(k_map_file_suffix)), "ubd_drop");
+    EXPECT_EQ(mapStemOf("a/b\\ubd_drop"), "ubd_drop");
+}
+
+// The mapStemOfPath class list (unbound/common/file_kinds_test.cc), built from the suffix.
+std::vector<std::string> mapPathClasses() {
+    std::string const sfx(k_map_file_suffix);
+    return {"maps/ubd_cave" + sfx,
+            "maps\\ubd_drop" + sfx,
+            "/abs/dir/x" + sfx,
+            "ubd_drop",
+            "",
+            sfx,
+            "a" + sfx + "x",
+            "x.ubdmap",
+            "maps/x.ubdmap",
+            "x" + sfx + sfx};
+}
+
+TEST(MapStemOf, AgreesWithMapStemOfPath) {
+    for (std::string const& p : mapPathClasses()) EXPECT_EQ(mapStemOf(p), mapStemOfPath(p)) << p;
 }
 
 TEST(MapLoadText, WithModeAppendsParenthesizedMode) {
