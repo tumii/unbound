@@ -179,6 +179,11 @@ inline constexpr U8 k_carrier_large_segment_count = 2;
 ///   faces from z-fighting (the gun inflation of animation/tube_layout.hpp).
 inline constexpr MilliMeterI32 k_stow_gap = 5 * mm;
 
+/// \brief How far the core elbow ball stands out of the widest capsule end on the elbow: 6 mm, a
+///   player-colour ring with no surface coplanar to a capsule (`proportionsHold`'s elbow
+///   relation).
+inline constexpr MilliMeterI32 k_elbow_ring = 6 * mm;
+
 /// \brief The carrier arms for capacity `capacity`: the large arm `mirroredAcrossRight(arm_root)`
 ///   (the utility arm's mirror twin) with `k_carrier_large_segment_count` segments of `l` and
 ///   `k_utility_arm_segment_radius` when `capacity.large` is non-zero, else only its root (count,
@@ -214,7 +219,6 @@ inline constexpr MilliMeterI32 k_stow_gap = 5 * mm;
 ///   body frame `up`: `bodyLandmarks(body_proportions).backpack_bottom` (the small stow slot's guns
 ///   sit `k_stow_gap` above it). `hand` is the human right hand
 ///   (`buildHand(body_proportions)`), in the hand frame (hand.hpp).
-/// \todo ISSUE 26-10-05-06 Joint limits constants, helpers and smoke nits
 struct SuitGeometry {
     suit::SuitType type;
     MilliMeterI32 eye_height;
@@ -639,9 +643,9 @@ inline constexpr std::array
 ///     - Every capsule's end radius is at most its start radius (`upper_arm_radius`,
 ///       `forearm_radius`, `thigh_radius`, `shin_radius`). No relation ties a joint ball's radius
 ///       to the capsules that end on it (the balls only hint at the player colour), with three
-///       exceptions: `elbow_joint_radius == max(upper_arm_radius.end, forearm_radius.start) + 6` (a
-///       player-colour ring around the elbow with no surface coplanar to a capsule, clean on every
-///       suit's mesh), P6 and P7 below.
+///       exceptions: `elbow_joint_radius == max(upper_arm_radius.end, forearm_radius.start) +
+///       k_elbow_ring` (a player-colour ring around the elbow with no surface coplanar to a
+///       capsule, clean on every suit's mesh), P6 and P7 below.
 ///     - `0 <= rounding <` every half size of its box (jaw, yoke, chest, abdomen, pelvis, foot),
 ///       the tapered boxes' bottom sizes (`jaw_bottom_half_right`, `yoke_bottom_half_right`, each
 ///       torso block's `bottom_half_right` and `bottom_half_forward`, which become its part's
@@ -1210,7 +1214,8 @@ namespace detail {
          {p.upper_arm_radius, p.forearm_radius, p.thigh_radius, p.shin_radius}) {
         if (r.end > r.start) return false;
     }
-    if (p.elbow_joint_radius != std::max(p.upper_arm_radius.end, p.forearm_radius.start) + 6 * mm) {
+    if (p.elbow_joint_radius !=
+        std::max(p.upper_arm_radius.end, p.forearm_radius.start) + k_elbow_ring) {
         return false;
     }
     if (!(p.chest.top_half_right > p.chest.bottom_half_right &&

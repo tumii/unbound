@@ -351,17 +351,19 @@ TEST(LimbAllowedTest, InsideAnAllowedRootABlockedRootAndEachKindOfChild) {
     LimbLimitTree const t = twoLevelTree();
     EXPECT_TRUE(limbAllowed(t, dirs(5.0, 10.0, 90.0, 100.0)));
     EXPECT_FALSE(limbAllowed(t, dirs(15.0, 10.0, 90.0, -100.0)));
-    EXPECT_TRUE(limbAllowed(t, dirs(25.0, 10.0, 90.0, -100.0)));  // lower alpha_v child
-    EXPECT_FALSE(limbAllowed(t, dirs(25.0, 10.0, 90.0, 100.0)));  // upper alpha_v child
+    // The lower, then the upper alpha_v child.
+    EXPECT_TRUE(limbAllowed(t, dirs(25.0, 10.0, 90.0, -100.0)));
+    EXPECT_FALSE(limbAllowed(t, dirs(25.0, 10.0, 90.0, 100.0)));
     EXPECT_TRUE(limbAllowed(t, dirs(21.0, 19.0, 170.0, -1.0)));
     EXPECT_FALSE(limbAllowed(t, dirs(29.0, 1.0, 10.0, 1.0)));
 }
 
 TEST(LimbAllowedTest, ACellBoundaryBelongsToTheUpperCell) {
     LimbLimitTree const t = twoLevelTree();
-    EXPECT_FALSE(limbAllowed(t, dirs(10.0, 10.0, 90.0, -100.0)));  // root 1, not root 0
-    EXPECT_TRUE(limbAllowed(t, dirs(20.0, 10.0, 90.0, -100.0)));   // root 2, not root 1
-    EXPECT_FALSE(limbAllowed(t, dirs(25.0, 10.0, 90.0, 0.0)));     // the upper alpha_v child
+    // Root 1, not root 0; root 2, not root 1; the upper alpha_v child.
+    EXPECT_FALSE(limbAllowed(t, dirs(10.0, 10.0, 90.0, -100.0)));
+    EXPECT_TRUE(limbAllowed(t, dirs(20.0, 10.0, 90.0, -100.0)));
+    EXPECT_FALSE(limbAllowed(t, dirs(25.0, 10.0, 90.0, 0.0)));
     EXPECT_TRUE(limbAllowed(t, dirs(25.0, 10.0, 90.0, -1e-9)));
 }
 

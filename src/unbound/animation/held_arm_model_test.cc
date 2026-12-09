@@ -106,6 +106,35 @@ std::string caseName(HeldArmCase const& c) {
 }
 
 // A3.
+TEST(CarrierCountTest, IsTheCapacityOfTheClassAndZeroForOtherCategories) {
+    for (suit::SuitType const suit : k_suits) {
+        suit::WeaponCapacity const& cap = suit::describe(suit).capacity;
+        EXPECT_EQ(carrierCount(suit, Category::k_side_arm), cap.sidearm);
+        EXPECT_EQ(carrierCount(suit, Category::k_small), cap.small);
+        EXPECT_EQ(carrierCount(suit, Category::k_medium), cap.medium);
+        EXPECT_EQ(carrierCount(suit, Category::k_large), cap.large);
+        EXPECT_EQ(carrierCount(suit, Category::k_melee), 0);
+        EXPECT_EQ(carrierCount(suit, Category::k_none), 0);
+    }
+}
+
+TEST(LargestCarriedGunsTest, TheLargestGunOfEachClassTheSuitHasThenThePistol) {
+    for (suit::SuitType const suit : k_suits) {
+        std::vector<CarriedGun> expected;
+        for (Category const c :
+             {Category::k_side_arm, Category::k_small, Category::k_medium, Category::k_large}) {
+            if (carrierCount(suit, c) > 0 && largestWeaponOf(c) != weapon::WeaponType::k_none) {
+                expected.push_back({.weapon = largestWeaponOf(c), .carrier = c});
+            }
+        }
+        if (carrierCount(suit, Category::k_side_arm) > 0) {
+            expected.push_back(
+                {.weapon = weapon::WeaponType::k_pistol, .carrier = Category::k_side_arm});
+        }
+        EXPECT_EQ(largestCarriedGuns(suit), expected) << suit::name(suit);
+    }
+}
+
 TEST(HeldArmModelTest, TheReportForTheRowsMountsIsTheReport) {
     for (suit::SuitType const suit : k_suits) {
         HeldArmReport const a = heldArmReport(baked(suit), suit, HeldCaseSet::k_search);
