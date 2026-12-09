@@ -459,16 +459,30 @@ RunResult run() {
         for (PlayerState const& agent : world.agents) {
             if (agent.live.grapple.target == GrappleTargetKind::k_flag) flag_grappled = true;
         }
-        for (std::size_t f = 0; f < world.flags.size(); ++f) {
-            if (!flag_grappled && !events.explosions.empty() &&
-                flag_phases_before[f] == FlagPhase::k_dropped &&
-                world.flags[f].live.phase == FlagPhase::k_flying) {
-                result.flag_unearthed = true;
+        // The planted stand's flag is the last; the stand flags before it are the ones the agents
+        // touch, drop, throw and return.
+        std::size_t const planted = world.flags.size() - 1;
+        bool seeded_mine_blew = false;
+        for (ExplosionEvent const& e : events.explosions) {
+            if (e.projectile_id == deployableProjectileId(k_seeded_mine_id, 0)) {
+                seeded_mine_blew = true;
             }
         }
+        if (!flag_grappled && seeded_mine_blew &&
+            flag_phases_before[planted] == FlagPhase::k_dropped &&
+            world.flags[planted].live.phase == FlagPhase::k_flying) {
+            result.flag_unearthed = true;
+        }
+        bool timer_return = false;
         for (FlagEvent const& e : events.flags) {
             if (e.kind == FlagEventKind::k_captured) result.flag_captured = true;
-            if (e.kind == FlagEventKind::k_returned) result.flag_returned = true;
+            if (e.kind == FlagEventKind::k_returned) timer_return = true;
+        }
+        for (std::size_t f = 0; f < planted; ++f) {
+            if (timer_return && flag_phases_before[f] != FlagPhase::k_home &&
+                world.flags[f].live.phase == FlagPhase::k_home) {
+                result.flag_returned = true;
+            }
         }
         for (DeployableDamageEvent const& e : events.deployable_damage) {
             if (e.deployable_id == k_box_id) result.box_damaged = true;
@@ -521,10 +535,11 @@ RunResult run() {
                 result.box_damaged = true;
             }
         }
-        for (FlagState const& flag : world.flags) {
-            if (flag.live.phase != FlagPhase::k_home) result.flag_left_home = true;
-            if (flag.live.phase == FlagPhase::k_flying) result.flag_flying = true;
-            if (flag.live.phase == FlagPhase::k_dropped) result.flag_dropped = true;
+        for (std::size_t f = 0; f < planted; ++f) {
+            FlagPhase const phase = world.flags[f].live.phase;
+            if (phase != FlagPhase::k_home) result.flag_left_home = true;
+            if (phase == FlagPhase::k_flying) result.flag_flying = true;
+            if (phase == FlagPhase::k_dropped) result.flag_dropped = true;
         }
     }
     return result;
