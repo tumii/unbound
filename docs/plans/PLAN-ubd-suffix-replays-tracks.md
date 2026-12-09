@@ -1,6 +1,6 @@
 # PLAN-ubd-suffix-replays-tracks: replays become `.replay.ubd`, camera tracks `.track.ubd`
 
-Status: ready (starts after PLAN-ubd-suffix-maps is merged; it needs `unbound/common/file_kinds.hpp`)
+Status: ready
 Pair: normal (recommended: a mechanical rename, but about 110 files, and the track sed has to avoid C++ member accesses named `.track`)
 Backlog source: docs/backlog/ZZZ-housekeeping.md, "all custom formats shall be renamed to .<whatisit>.ubd (e.g., 2026-12-01-ubd_drop-001.replay.ubd, raindance_t2.map.ubd)"
 Concept sources: none.
