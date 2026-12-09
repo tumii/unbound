@@ -115,6 +115,7 @@ void forgetSpawnPicks(FunnelState& funnel, DeathState& death) {
     death.automatic_respawn_in_flight = false;
     death.spawn_release_latched = false;
     death.loadout_repick_pending = false;
+    death.loadout_reservation_pending = false;
     death.death_respawn_published = false;
     death.had_real_spawn = false;
     death.killcam_grace_until_ns.reset();
@@ -289,6 +290,14 @@ CameraRequest updateDeath(DeathState& state, ScreenState& screen, FunnelState& f
             if (publishHeldRespawn(hold_kind, screen, funnel, in, context, ids, requests)) {
                 noteRespawnPublished(state);
             }
+        }
+    }
+
+    if (state.loadout_reservation_pending) {
+        state.loadout_reservation_pending = false;
+        if (!session.tutorial_active && !watching && local.has_body &&
+            local.state.live.vitals.armor > 0 && !spawn_held && !respawn_awaited) {
+            static_cast<void>(publishLoadoutReservation(funnel, in, context, ids, requests));
         }
     }
 

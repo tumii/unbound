@@ -1219,6 +1219,154 @@ TEST_F(FunnelTest, RefusedLoadoutPickWithARespawnAwaitedLeavesTheRepickFlagAsItW
     EXPECT_FALSE(m_death.loadout_repick_pending);
 }
 
+// --- the loadout pick's pending flags over the local body ---
+
+enum class PickBody : std::uint8_t { k_alive, k_held, k_awaited, k_none, k_armor_zero };
+
+class LoadoutPickFlagsTest : public FunnelTest, public ::testing::WithParamInterface<PickBody> {
+   protected:
+    void setBody(PickBody body) {
+        m_death.awaiting_respawn = false;
+        switch (body) {
+            case PickBody::k_alive:
+                setLiveBody();
+                break;
+            case PickBody::k_held:
+                setHeldBody(false);
+                break;
+            case PickBody::k_awaited:
+                setNoBody();
+                m_death.awaiting_respawn = true;
+                break;
+            case PickBody::k_none:
+                setNoBody();
+                break;
+            case PickBody::k_armor_zero: {
+                auto view = freshView();
+                view->local.has_body = true;
+                view->local.state.live.vitals.armor = 0;
+                break;
+            }
+        }
+    }
+};
+
+TEST_P(LoadoutPickFlagsTest, ATakenPickSetsTheFlagTheBodyCallsFor) {
+    walkToSpawnStep();
+    setBody(GetParam());
+    ASSERT_TRUE(
+        chooseLoadout(m_funnel, m_death, *m_in.view, 1, defaultLoadout(suit::SuitType::k_heavy)));
+    bool const repick = GetParam() == PickBody::k_held || GetParam() == PickBody::k_awaited;
+    bool const reservation = GetParam() == PickBody::k_alive;
+    EXPECT_EQ(m_death.loadout_repick_pending, repick);
+    EXPECT_EQ(m_death.loadout_reservation_pending, reservation);
+}
+
+TEST_P(LoadoutPickFlagsTest, ARefusedPickChangesNeitherFlag) {
+    m_funnel.join_funnel.team = 1;
+    for (bool const before : {false, true}) {
+        setBody(GetParam());
+        auto view = heavyClosed(std::make_shared<SessionView>(*m_in.view));
+        m_death.loadout_repick_pending = before;
+        m_death.loadout_reservation_pending = before;
+        EXPECT_FALSE(
+            chooseLoadout(m_funnel, m_death, *view, 1, defaultLoadout(suit::SuitType::k_heavy)));
+        EXPECT_EQ(m_death.loadout_repick_pending, before);
+        EXPECT_EQ(m_death.loadout_reservation_pending, before);
+    }
+}
+
+INSTANTIATE_TEST_SUITE_P(Bodies, LoadoutPickFlagsTest,
+                         ::testing::Values(PickBody::k_alive, PickBody::k_held, PickBody::k_awaited,
+                                           PickBody::k_none, PickBody::k_armor_zero));
+
+// --- publishLoadoutReservation ---
+
+struct MadeBody {
+    int count = 0;
+    double x_mm = 0.0;
+    double y_mm = 0.0;
+};
+MadeBody g_made;
+
+// A spawn factory that records its column and builds the loadout's suit.
+PlayerState recordingBody(GameMap const& /*map*/, double x_mm, double y_mm, Loadout const& loadout,
+                          NanosecondI64 spawn_hold) {
+    ++g_made.count;
+    g_made.x_mm = x_mm;
+    g_made.y_mm = y_mm;
+    PlayerState body;
+    body.spawn.suit_type = loadout.suit;
+    body.spawn.loadout.weapons = loadout.weapons;
+    body.live.vitals.spawn_hold_remaining_ns = spawn_hold;
+    return body;
+}
+
+class LoadoutReservationTest : public FunnelTest {
+   protected:
+    LoadoutReservationTest() {
+        g_made = {};
+        m_context.make_body = &recordingBody;
+        walkToSpawnStep();
+        setLiveBody();
+        m_funnel.pending_loadout = defaultLoadout(suit::SuitType::k_heavy);
+        m_funnel.remembered_spawn = Slice{Vec3d{-4100.0, 700.0, 0.0}, Vec3d{0.0, 1.0, 0.0}};
+    }
+
+    bool publish() {
+        return publishLoadoutReservation(m_funnel, m_in, m_context, m_ids, m_requests);
+    }
+};
+
+TEST_F(LoadoutReservationTest, BeforeTheFunnelMaySpawnItIssuesNothing) {
+    setNoBody();
+    m_funnel.join_funnel.has_body = false;
+    m_funnel.join_funnel.loadout_confirmed = false;  // team picked, loadout step open
+    ASSERT_FALSE(ui::canRequestSpawn(m_funnel.join_funnel)) << "setup";
+    EXPECT_FALSE(publish());
+    EXPECT_FALSE(m_requests.respawn.has_value());
+    EXPECT_EQ(g_made.count, 0);
+}
+
+TEST_F(LoadoutReservationTest, WithoutARememberedSpotItIssuesNothing) {
+    m_funnel.remembered_spawn.reset();
+    EXPECT_FALSE(publish());
+    EXPECT_FALSE(m_requests.respawn.has_value());
+    EXPECT_EQ(g_made.count, 0);
+}
+
+TEST_F(LoadoutReservationTest, IssuesOneReserveOnlyRequestAtTheRememberedSpot) {
+    Slice const spot = *m_funnel.remembered_spawn;
+    ASSERT_TRUE(publish());
+    ASSERT_TRUE(m_requests.respawn.has_value());
+    RespawnRequest const& r = *m_requests.respawn;
+    EXPECT_TRUE(r.reserve_only);
+    EXPECT_FALSE(r.hold_until_release);
+    EXPECT_EQ(r.loadout.suit, m_funnel.pending_loadout.suit);
+    EXPECT_EQ(r.loadout.weapons, m_funnel.pending_loadout.weapons);
+    expectDirection(r.direction, spot.direction);
+    EXPECT_EQ(g_made.count, 1);
+    EXPECT_DOUBLE_EQ(g_made.x_mm, spot.origin.x);
+    EXPECT_DOUBLE_EQ(g_made.y_mm, spot.origin.y);
+    EXPECT_EQ(r.initial_state.spawn.suit_type, m_funnel.pending_loadout.suit);
+}
+
+TEST_F(LoadoutReservationTest, LeavesTheSpotsAndMapEditAsTheyWere) {
+    m_funnel.published_spawn = Slice{Vec3d{-3900.0, 200.0, 0.0}, Vec3d{1.0, 0.0, 0.0}};
+    m_funnel.map_edit_mode = true;
+    FunnelState const before = m_funnel;
+    ASSERT_TRUE(publish());
+    ASSERT_TRUE(m_funnel.remembered_spawn.has_value());
+    ASSERT_TRUE(m_funnel.published_spawn.has_value());
+    EXPECT_DOUBLE_EQ(m_funnel.remembered_spawn->origin.x, before.remembered_spawn->origin.x);
+    EXPECT_DOUBLE_EQ(m_funnel.remembered_spawn->origin.y, before.remembered_spawn->origin.y);
+    expectDirection(m_funnel.remembered_spawn->direction, before.remembered_spawn->direction);
+    EXPECT_DOUBLE_EQ(m_funnel.published_spawn->origin.x, before.published_spawn->origin.x);
+    EXPECT_DOUBLE_EQ(m_funnel.published_spawn->origin.y, before.published_spawn->origin.y);
+    expectDirection(m_funnel.published_spawn->direction, before.published_spawn->direction);
+    EXPECT_TRUE(m_funnel.map_edit_mode);
+}
+
 // --- suit caps ---
 
 PlayerState teammateIn(std::uint8_t team, suit::SuitType s) {
