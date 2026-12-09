@@ -37,9 +37,10 @@ void closeSocket(SocketHandle socket);
 
 /// \brief Accepts the next connection on the listening `socket`, as a socket child processes
 ///   never inherit (POSIX: accept4 with SOCK_CLOEXEC; Windows: accept, then the handle's
-///   HANDLE_FLAG_INHERIT cleared). Blocks like accept on a blocking listener and fails with
-///   k_would_block on a non-blocking one with nothing pending; k_invalid_socket on failure
-///   (lastSocketError() says why).
+///   HANDLE_FLAG_INHERIT cleared, and the socket closed with k_invalid_socket returned when that
+///   fails; a process spawned by another thread between the two calls can still inherit it).
+///   Blocks like accept on a blocking listener and fails with k_would_block on a non-blocking one
+///   with nothing pending; k_invalid_socket on failure (lastSocketError() says why).
 /// \pre `socket` is a listening TCP socket.
 [[nodiscard]] SocketHandle acceptNoInherit(SocketHandle socket);
 

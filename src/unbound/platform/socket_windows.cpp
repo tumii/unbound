@@ -52,8 +52,11 @@ SocketHandle openUdpSocketNoInherit() { return openSocketNoInherit(SOCK_DGRAM, I
 
 SocketHandle acceptNoInherit(SocketHandle socket) {
     SOCKET const accepted = ::accept(static_cast<SOCKET>(socket), nullptr, nullptr);
-    if (accepted != INVALID_SOCKET) {
-        ::SetHandleInformation(reinterpret_cast<HANDLE>(accepted), HANDLE_FLAG_INHERIT, 0);
+    if (accepted == INVALID_SOCKET) return k_invalid_socket;
+    if (::SetHandleInformation(reinterpret_cast<HANDLE>(accepted), HANDLE_FLAG_INHERIT, 0) == 0) {
+        ::closesocket(accepted);
+        ::WSASetLastError(static_cast<int>(::GetLastError()));
+        return k_invalid_socket;
     }
     return static_cast<SocketHandle>(accepted);
 }
