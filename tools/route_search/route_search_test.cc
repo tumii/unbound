@@ -929,8 +929,6 @@ DepthResult const& deepOfNoDepth() {
     return *k_r;
 }
 
-// ISSUE 26-12-03-06 Route search: depth stage with several bases and the failed final write are
-// untested
 TEST(SearchRouteVariantsDepth, ZeroBasesIsTheVariantSearchAlone) {
     EXPECT_EQ(variantsNoDepth(), searchRoute(course(), "flat", deepOptions(4)));
     EXPECT_EQ(variantsNoDepth().depth_base, 0);
@@ -986,7 +984,93 @@ TEST(SearchRouteVariantsDepth, DepthStartsCarryBaseOne) {
     ASSERT_EQ(rec.starts.size(), variant_starts + depth_starts);
     for (std::size_t i = 0; i < rec.starts.size(); ++i) {
         EXPECT_EQ(rec.starts[i].base, i < variant_starts ? 0 : 1) << "call " << i;
+        EXPECT_EQ(rec.starts[i].bases, i < variant_starts ? 0 : 1) << "call " << i;
     }
+}
+
+// The same family twice gives two equal variant results: the second is dropped as a base, so
+// depth_bases = 2 deepens one base only.
+TEST(SearchRouteVariantsDepth, ABaseEqualToAnEarlierOneIsDropped) {
+    constexpr std::array<SeedFamily, 2> k_plain_twice = {SeedFamily::k_plain, SeedFamily::k_plain};
+    std::vector<StartProgress> starts;
+    SearchOptions o = variantOptions(4, 2);
+    o.on_start_done = [&starts](StartProgress const& p) { starts.push_back(p); };
+    SearchResult const r = searchRouteVariants(course(), "flat", o, k_plain_twice, k_even_only);
+    SearchResult const& r0 = variantsNoDepth();
+    SearchResult const& r1 = variantsDepthOne().result;
+    EXPECT_EQ(r.route, r1.route);
+    EXPECT_EQ(r.score, r1.score);
+    EXPECT_EQ(r.depth_base, r1.depth_base);
+    EXPECT_EQ(r.rollouts, 2 * r0.rollouts + deepOfNoDepth().rollouts);
+    auto const depth_starts = static_cast<std::size_t>(
+        std::min<std::int64_t>(deepOptions(4).starts, 1 + deepSeedCount(r0.route)));
+    auto const variant_starts = 2 * static_cast<std::size_t>(deepOptions(4).starts);
+    ASSERT_EQ(starts.size(), variant_starts + depth_starts);
+    for (std::size_t i = variant_starts; i < starts.size(); ++i) {
+        EXPECT_EQ(starts[i].base, 1) << "call " << i;
+        EXPECT_EQ(starts[i].bases, 1) << "call " << i;
+    }
+}
+
+// Two families: the bases are the two variant results in betterScore order (ties to the earlier
+// pair), each deepened in turn with its own family and grid; the result is the best of the
+// variant result and the deepens, a later one replacing it only when it ranks above it.
+TEST(SearchRouteVariantsDepth, TwoFamiliesDeepenTwoBasesInScoreOrder) {
+    constexpr std::array<SeedFamily, 2> k_both = {SeedFamily::k_plain, SeedFamily::k_modes};
+    SearchOptions modes_options = deepOptions(4);
+    modes_options.family = SeedFamily::k_modes;
+    SearchResult const& plain = variantsNoDepth();
+    SearchResult const modes = searchRoute(course(), "flat", modes_options);
+    ASSERT_GT(modes.rollouts, 0);
+    ASSERT_NE(plain.route, modes.route);
+    bool const modes_first = betterScore(modes.score, plain.score);
+    std::array<SearchResult const*, 2> const bases = {modes_first ? &modes : &plain,
+                                                      modes_first ? &plain : &modes};
+
+    std::vector<StartProgress> starts;
+    SearchOptions o = variantOptions(4, 2);
+    o.on_start_done = [&starts](StartProgress const& p) { starts.push_back(p); };
+    SearchResult const r = searchRouteVariants(course(), "flat", o, k_both, k_even_only);
+
+    SearchResult expected = modes_first ? modes : plain;
+    expected.rollouts = plain.rollouts + modes.rollouts;
+    std::size_t expected_depth_starts = 0;
+    for (std::size_t i = 0; i < bases.size(); ++i) {
+        SearchOptions per_base = deepOptions(4);
+        per_base.family = bases[i]->family;
+        DepthResult const deep = deepenRoute(course(), bases[i]->route, per_base);
+        expected.rollouts += deep.rollouts;
+        expected_depth_starts += static_cast<std::size_t>(
+            std::min<std::int64_t>(per_base.starts, 1 + deepSeedCount(bases[i]->route)));
+        if (betterScore(deep.score, expected.score)) {
+            expected.route = deep.route;
+            expected.score = deep.score;
+            expected.family = bases[i]->family;
+            expected.grid = bases[i]->grid;
+            expected.depth_base = static_cast<std::int32_t>(i) + 1;
+        }
+    }
+    EXPECT_EQ(r.route, expected.route);
+    EXPECT_EQ(r.score, expected.score);
+    EXPECT_EQ(r.family, expected.family);
+    EXPECT_EQ(r.grid, expected.grid);
+    EXPECT_EQ(r.depth_base, expected.depth_base);
+    EXPECT_EQ(r.rollouts, expected.rollouts);
+
+    auto const variant_starts = 2 * static_cast<std::size_t>(deepOptions(4).starts);
+    ASSERT_EQ(starts.size(), variant_starts + expected_depth_starts);
+    std::int32_t last_base = 0;
+    for (std::size_t i = variant_starts; i < starts.size(); ++i) {
+        EXPECT_GE(starts[i].base, last_base) << "call " << i;
+        last_base = starts[i].base;
+        EXPECT_EQ(starts[i].bases, 2) << "call " << i;
+        EXPECT_EQ(starts[i].family, bases[static_cast<std::size_t>(starts[i].base) - 1]->family)
+            << "call " << i;
+    }
+    EXPECT_EQ(last_base, 2);
+    // On this course the second base's deepen wins, so the family and grid come from base 2.
+    EXPECT_EQ(r.depth_base, 2) << "the fixture no longer has a winning second base";
+    EXPECT_EQ(r.family, bases[1]->family);
 }
 
 }  // namespace

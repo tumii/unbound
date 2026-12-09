@@ -687,6 +687,7 @@ SearchResult searchRouteVariants(GameMap const& map, std::string_view map_name,
             per_base.on_start_done = [&](StartProgress const& p) {
                 StartProgress q = p;
                 q.base = b;
+                q.bases = static_cast<std::int32_t>(bases.size());
                 options.on_start_done(q);
             };
         }

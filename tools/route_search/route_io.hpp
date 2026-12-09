@@ -61,8 +61,8 @@ struct RouteArgs {
 ///   string, exactly), checked in this order: per flag left to right "unknown flag '<f>'", "missing
 ///   value for <f>", "invalid value for <f>: '<v>'" (bad number, out of range, unknown suit, spawn
 ///   grid or seed family, team not 1 or 2); then "missing --map"; then, with --survey, "--survey
-///   excludes --route"; then
-///   "--route excludes --out" (a saved route is only evaluated). Flags may repeat; the last wins.
+///   excludes --route"; then "--route
+///   excludes --out" (a saved route is only evaluated). Flags may repeat; the last wins.
 [[nodiscard]] std::variant<RouteArgs, std::string> parseRouteArgs(
     std::span<std::string_view const> args);
 
