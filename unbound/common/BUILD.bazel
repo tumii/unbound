@@ -48,6 +48,16 @@ cc_library(
     hdrs = ["game_version.hpp"],
 )
 
+cc_test(
+    name = "game_version_test",
+    srcs = ["game_version_test.cc"],
+    deps = [
+        ":game_version",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_library(
     name = "playback_speed",
     hdrs = ["playback_speed.hpp"],

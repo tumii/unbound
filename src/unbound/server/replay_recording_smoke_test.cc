@@ -10,6 +10,7 @@
 #include <fstream>
 #include <iterator>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -25,6 +26,7 @@
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/chat.hpp"
+#include "unbound/common/game_version.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/state/agent_identity.hpp"
 #include "unbound/state/world.hpp"
@@ -173,6 +175,31 @@ TEST(ReplayRecordingSmokeTest, AServerSessionRecordsADecodableFileThatRebuildsTh
     ASSERT_FALSE(high.file.empty());
     EXPECT_NO_THROW((void)replay::summarize(high.file));
     EXPECT_GT(high.file.size(), low.file.size());
+
+    // The file carries this build's game version, and a file of the previous release is refused
+    // by both readers with a message naming both versions.
+    ASSERT_GT(low.file.size(), 6u);
+    EXPECT_EQ(low.file[4], std::byte{k_game_version.year});
+    EXPECT_EQ(low.file[5], std::byte{k_game_version.week});
+    EXPECT_EQ(low.file[6], std::byte{static_cast<std::uint8_t>(k_game_version.letter)});
+    static_assert(k_game_versions.size() >= 2);
+    GameVersion const previous = k_game_versions.end()[-2].version;
+    std::vector<std::byte> old = low.file;
+    old[4] = std::byte{previous.year};
+    old[5] = std::byte{previous.week};
+    old[6] = std::byte{static_cast<std::uint8_t>(previous.letter)};
+    std::string const expected = "replay: recorded with " + formatGameVersion(previous) +
+                                 ", this build is " + formatGameVersion(k_game_version);
+    auto const what_of = [&](auto const& read) -> std::string {
+        try {
+            (void)read(old);
+        } catch (std::runtime_error const& error) {
+            return error.what();
+        }
+        return "no throw";
+    };
+    EXPECT_EQ(what_of([](auto const& b) { return replay::decodeReplay(b); }), expected);
+    EXPECT_EQ(what_of([](auto const& b) { return replay::scanReplay(b); }), expected);
 }
 
 TEST(ReplayRecordingSmokeTest, ARecordingStartedLateHasAllSixConvergentTypesInItsFirstKeyframe) {

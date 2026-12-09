@@ -612,6 +612,7 @@ cc_test(
         "//src/unbound/sync:serialization",
         "//src/unbound/testing:net_test_util",
         "//src/unbound/world:chat",
+        "//unbound/common:game_version",
         "//unbound/common:suit",
         "//unbound/state:agent_identity",
         "//unbound/state:world",
