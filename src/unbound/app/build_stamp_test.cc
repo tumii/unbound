@@ -27,8 +27,10 @@ TEST(BuildStampTest, CommitIsUnknownOrEightLowercaseHexDigits) {
 TEST(BuildStampTest, CommitIsConstantForTheProcess) { EXPECT_EQ(buildCommit(), buildCommit()); }
 
 // The note is whatever the build was configured with (a playtest build may set one in
-// .bazelrc.local); kExpectedBuildNote is that flag value, generated into a separate header.
-TEST(BuildStampTest, NoteIsTheConfiguredFlagValue) { EXPECT_EQ(buildNote(), k_k_expected_build_note); }
+// .bazelrc.local); k_expected_build_note is that flag value, generated into a separate header.
+TEST(BuildStampTest, NoteIsTheConfiguredFlagValue) {
+    EXPECT_EQ(buildNote(), k_expected_build_note);
+}
 
 TEST(BuildStampTest, NoteIsConstantForTheProcess) {
     EXPECT_EQ(buildNote(), buildNote());

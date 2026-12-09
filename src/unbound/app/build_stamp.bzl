@@ -48,7 +48,7 @@ def _build_note_expected_hdr_impl(ctx):
     )
     return [DefaultInfo(files = depset([out]))]
 
-# A header declaring `kExpectedBuildNote`, the note flag's value, for build_stamp_test.
+# A header declaring `k_expected_build_note`, the note flag's value, for build_stamp_test.
 build_note_expected_hdr = rule(
     implementation = _build_note_expected_hdr_impl,
     attrs = {
