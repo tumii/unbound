@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
-"""Generates the "ubdev_carve_slope" internal test map: a plane sloping up toward +x with four
-structures that carve their own sites ("carve_terrain": true), so no terrain stands inside them.
+"""Generates the "ubdev_carve_slope" internal test map: a plane sloping up toward +x with three
+structures that carve their own sites ("carve_terrain": true), so no terrain stands inside them,
+and a half-sunk ramp that carves nothing.
 
 - Terrain: one layer, 41 x 41 samples at 2 m (80 m x 80 m), height 0.25 * x (x east, the map
   centre at (0, 0)): from -10 m at the west edge to +10 m at the east edge. Every sample height is
@@ -14,7 +15,10 @@ structures that carve their own sites ("carve_terrain": true), so no terrain sta
   is buried up to 1 m.
 - tower: a frustum at (0, 20 m), bottom radius 3 m, top radius 2 m, from z = -1 m to 7 m.
 - ball: a sphere at (0, -20 m, 1 m), radius 2.5 m, its carve 0.5 m inside its outline.
-- ramp: a wedge at (20 m, 0) on the terrain (ground_relative), yawed 30 degrees.
+- ramp: a wedge at (20 m, 0) on the terrain (ground_relative), yawed 30 degrees: its middle at
+  the terrain, its low half buried, so it rises out of the slope. It does not carve: a wedge
+  carves only where its top stands above every terrain sample under it, and on this slope that
+  leaves it no footprint.
 - Two spawn zones, team 1 west and team 2 east; no objectives.
 
 Outputs (next to this script, byte-identical on every run): ubdev_carve_slope.json and
@@ -70,7 +74,6 @@ STRUCTURES = [
         "half_mm": [3000, 2000, 1000],
         "yaw_deg": 30,
         "ground_relative": True,
-        "carve_terrain": True,
     },
 ]
 

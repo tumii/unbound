@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <iterator>
 #include <limits>
@@ -1226,6 +1227,72 @@ TEST(SpawnSurfaceHeightLayerTest, SpanHoldingOnlyTheFloorFallsBackToTheSlabTopOn
     map.spawn_zones.push_back(spannedSpawn(6000.0, -500.0, 500.0));  // holds the floor at 0
     map.spawn_layer = 2u;
     EXPECT_DOUBLE_EQ(surfaceAt(map, 6000.0, 0.0), k_slab_top_mm);
+}
+
+// -- the format version: written after the magic, a mismatch is refused with the rebake hint -----
+
+std::string mapBytes(GameMap const& map, char const* name) {
+    std::string const path = tempPath(name);
+    saveMap(map, path);
+    std::ifstream in(path, std::ios::binary);
+    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+}
+
+std::string writeBytes(std::string const& bytes, char const* name) {
+    std::string const path = tempPath(name);
+    std::ofstream out(path, std::ios::binary);
+    out << bytes;
+    return path;
+}
+
+std::string loadError(std::string const& path) {
+    try {
+        (void)loadMap(path);
+    } catch (std::runtime_error const& e) {
+        return e.what();
+    }
+    return {};
+}
+
+std::string flagModesError(std::string const& path) {
+    try {
+        (void)loadMapFlagModes(path);
+    } catch (std::runtime_error const& e) {
+        return e.what();
+    }
+    return {};
+}
+
+TEST(MapFormatVersion, SavedFileCarriesTheVersionRightAfterTheMagic) {
+    std::string const bytes = mapBytes(makeMap(), "version_head.map.ubd");
+    ASSERT_GE(bytes.size(), 8 + sizeof(std::uint32_t));
+    std::uint32_t version = 0;
+    std::memcpy(&version, bytes.data() + 8, sizeof(version));
+    EXPECT_EQ(version, k_map_format_version);
+}
+
+TEST(MapFormatVersion, AnOtherVersionIsRefusedWithBothVersionsAndTheRebakeHint) {
+    std::string bytes = mapBytes(makeMap(), "version_other.map.ubd");
+    for (std::uint32_t const stale : {k_map_format_version - 1, k_map_format_version + 1}) {
+        std::memcpy(bytes.data() + 8, &stale, sizeof(stale));
+        std::string const path = writeBytes(bytes, "version_other_patched.map.ubd");
+        for (std::string const& message : {loadError(path), flagModesError(path)}) {
+            EXPECT_NE(message.find("map format version " + std::to_string(stale)),
+                      std::string::npos)
+                << message;
+            EXPECT_NE(message.find(std::to_string(k_map_format_version)), std::string::npos)
+                << message;
+            EXPECT_NE(message.find(k_map_rebake_hint), std::string::npos) << message;
+        }
+    }
+}
+
+TEST(MapFormatVersion, AFileFromBeforeTheVersionFieldIsRefusedAsAVersionMismatch) {
+    std::string const bytes = mapBytes(makeMap(), "version_legacy.map.ubd");
+    std::string legacy = bytes.substr(0, 8) + bytes.substr(8 + sizeof(std::uint32_t));
+    std::string const message = loadError(writeBytes(legacy, "version_legacy_patched.map.ubd"));
+    EXPECT_NE(message.find("map format version"), std::string::npos) << message;
+    EXPECT_NE(message.find(k_map_rebake_hint), std::string::npos) << message;
 }
 
 }  // namespace

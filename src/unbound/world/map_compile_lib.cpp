@@ -948,6 +948,13 @@ StructurePrimitive parseStructure(json const& s, StructurePlacement* placement) 
         fail("structure.kind: unknown value \"" + kind +
              "\" (expected box|wedge|arc|frustum|sphere|bend|capsule)");
     }
+    if (s.contains("grid_offset_mm")) {
+        double grid_offset[3];
+        readVec3Mm(s.at("grid_offset_mm"), "structure.grid_offset_mm", grid_offset);
+        out.grid_offset_x_mm = grid_offset[0];
+        out.grid_offset_y_mm = grid_offset[1];
+        out.grid_offset_z_mm = grid_offset[2];
+    }
     if (out.kind != StructureKind::k_capsule &&
         (s.contains("tilt_deg") || s.contains("tilt_toward_deg"))) {
         fail("structure.tilt_deg and structure.tilt_toward_deg apply only to a capsule");
@@ -1872,10 +1879,10 @@ double highestLayerSampleMm(GameMap const& map) {
 }
 
 // The lowest and highest layer sample heights (mm, any layer) over every grid cell the
-// axis-aligned bounding rectangle of the bottom outline of `s` touches (a box's yaw-rotated bottom
-// rectangle, a frustum's bottom circle, a sphere's equator circle), corners of those cells
-// included and clamped to the grid; so the terrain interpolated anywhere under the outline lies
-// in between. Both are clamped to [z_bottom_mm, z_top_mm].
+// axis-aligned bounding rectangle of the bottom outline of `s` touches (a box's or wedge's
+// yaw-rotated bottom rectangle, a frustum's bottom circle, a sphere's equator circle), corners of
+// those cells included and clamped to the grid; so the terrain interpolated anywhere under the
+// outline lies in between. Both are clamped to [z_bottom_mm, z_top_mm].
 std::array<double, 2> terrainSpanUnderMm(GameMap const& map, StructurePrimitive const& s,
                                          double z_bottom_mm, double z_top_mm) {
     double const cell_mm = map.cell_size_m * 1000.0;
@@ -1883,7 +1890,7 @@ std::array<double, 2> terrainSpanUnderMm(GameMap const& map, StructurePrimitive 
     double const y0_mm = -map.depth_m * 500.0;
     double reach_x = s.radius_mm;
     double reach_y = s.radius_mm;
-    if (s.kind == StructureKind::k_box) {
+    if (s.kind == StructureKind::k_box || s.kind == StructureKind::k_wedge) {
         double const c = std::abs(std::cos(s.yaw_rad));
         double const n = std::abs(std::sin(s.yaw_rad));
         reach_x = s.half_x_mm * c + s.half_y_mm * n;
@@ -1930,14 +1937,14 @@ void appendCarveRegions(GameMap* map, ManifestSpec const& spec, MirrorAxes const
         r.base_layer = 0;
         double lowest_mm = s.center_z_mm - s.half_z_mm;
         switch (s.kind) {
-            // ISSUE 26-11-10-18 a wedge carves its bottom rectangle and stands in a moat
             case StructureKind::k_box:
             case StructureKind::k_wedge: {
                 double pos_x = s.half_x_mm;
                 double neg_x = s.half_x_mm;
                 double pos_y = s.half_y_mm;
                 double neg_y = s.half_y_mm;
-                if (s.kind == StructureKind::k_box && boxIsTapered(s)) {
+                bool const wedge = s.kind == StructureKind::k_wedge;
+                if (wedge || boxIsTapered(s)) {
                     double const bottom = s.center_z_mm - s.half_z_mm;
                     std::array<double, 2> const span =
                         terrainSpanUnderMm(*map, s, bottom, s.center_z_mm + s.half_z_mm);
@@ -1946,10 +1953,14 @@ void appendCarveRegions(GameMap* map, ManifestSpec const& spec, MirrorAxes const
                     auto const narrowing = [&](double top_inset_mm) {
                         return std::max(t_lo * top_inset_mm, t_hi * top_inset_mm);
                     };
-                    pos_x -= narrowing(s.top_inset_pos_x_mm);
-                    neg_x -= narrowing(s.top_inset_neg_x_mm);
-                    pos_y -= narrowing(s.top_inset_pos_y_mm);
-                    neg_y -= narrowing(s.top_inset_neg_y_mm);
+                    if (wedge) {
+                        neg_x -= narrowing(2.0 * s.half_x_mm);
+                    } else {
+                        pos_x -= narrowing(s.top_inset_pos_x_mm);
+                        neg_x -= narrowing(s.top_inset_neg_x_mm);
+                        pos_y -= narrowing(s.top_inset_pos_y_mm);
+                        neg_y -= narrowing(s.top_inset_neg_y_mm);
+                    }
                 }
                 pos_x -= inset;
                 neg_x -= inset;
@@ -2174,6 +2185,79 @@ bool regionContains(Region const& outer, Region const& inner,
            ob.max_y_mm >= ib.max_y_mm;
 }
 
+// Two footprints closer than this (mm) touch.
+constexpr double k_region_touch_mm = 1.0;
+
+// Distance in mm between segments ab and cd; 0 when they cross or touch.
+double segmentDistanceMm(RegionPoint a, RegionPoint b, RegionPoint c, RegionPoint d) {
+    if (segmentsCross(a.x_mm, a.y_mm, b.x_mm, b.y_mm, c.x_mm, c.y_mm, d.x_mm, d.y_mm)) return 0.0;
+    double nx = 0.0;
+    double ny = 0.0;
+    return std::min(
+        {distancePointToSegment(a.x_mm, a.y_mm, c.x_mm, c.y_mm, d.x_mm, d.y_mm, &nx, &ny),
+         distancePointToSegment(b.x_mm, b.y_mm, c.x_mm, c.y_mm, d.x_mm, d.y_mm, &nx, &ny),
+         distancePointToSegment(c.x_mm, c.y_mm, a.x_mm, a.y_mm, b.x_mm, b.y_mm, &nx, &ny),
+         distancePointToSegment(d.x_mm, d.y_mm, a.x_mm, a.y_mm, b.x_mm, b.y_mm, &nx, &ny)});
+}
+
+// A footprint as a core grown by a radius: a circle is its centre grown by its radius, a wall its
+// segment grown by its half width, a polygon its closed outline (vertices in order) grown by 0.
+struct FootprintCore {
+    std::vector<RegionPoint> points;
+    bool polygon = false;
+    double grow_mm = 0.0;
+};
+
+FootprintCore footprintCore(GameMap const& map, PlanShape const& s) {
+    switch (s.shape) {
+        case RegionShape::k_circle:
+            return {{{s.center_x_mm, s.center_y_mm}}, false, s.radius_mm};
+        case RegionShape::k_wall:
+            return {{{s.ax_mm, s.ay_mm}, {s.bx_mm, s.by_mm}}, false, s.half_width_mm};
+        case RegionShape::k_polygon:
+            return {{map.region_points.begin() + s.first_point,
+                     map.region_points.begin() + s.first_point + s.point_count},
+                    true,
+                    0.0};
+    }
+    return {};
+}
+
+// The core's edges: a polygon's closed outline, a wall's segment, a circle's centre as a
+// zero-length segment.
+std::vector<std::array<RegionPoint, 2>> coreEdges(FootprintCore const& core) {
+    std::vector<std::array<RegionPoint, 2>> edges;
+    std::size_t const n = core.points.size();
+    if (!core.polygon) {
+        edges.push_back({core.points.front(), core.points.back()});
+        return edges;
+    }
+    for (std::size_t i = 0; i < n; ++i) edges.push_back({core.points[i], core.points[(i + 1) % n]});
+    return edges;
+}
+
+// Whether two closed footprints overlap or lie within k_region_touch_mm of each other: the
+// distance between their cores (0 when a point of one core lies in the other polygon) is at most
+// the sum of their growths plus k_region_touch_mm.
+bool footprintsTouch(GameMap const& map, PlanShape const& a, PlanShape const& b) {
+    FootprintCore const ca = footprintCore(map, a);
+    FootprintCore const cb = footprintCore(map, b);
+    double const reach_mm = ca.grow_mm + cb.grow_mm + k_region_touch_mm;
+    auto const point_in_polygon = [&](FootprintCore const& core, PlanShape const& shape,
+                                      FootprintCore const& other) {
+        return core.polygon && std::ranges::any_of(other.points, [&](RegionPoint const& p) {
+                   return pointInOrOnPlanShape(map, shape, p.x_mm, p.y_mm);
+               });
+    };
+    if (point_in_polygon(ca, a, cb) || point_in_polygon(cb, b, ca)) return true;
+    for (std::array<RegionPoint, 2> const& ea : coreEdges(ca)) {
+        for (std::array<RegionPoint, 2> const& eb : coreEdges(cb)) {
+            if (segmentDistanceMm(ea[0], ea[1], eb[0], eb[1]) <= reach_mm) return true;
+        }
+    }
+    return false;
+}
+
 // A footprint is well formed (non-degenerate for its shape, a simple polygon)
 // and reaches the map at all. `where` names the record in the message.
 void validatePlanShape(GameMap const& map, PlanShape const& s, std::string const& where) {
@@ -2202,7 +2286,8 @@ void validatePlanShape(GameMap const& map, PlanShape const& s, std::string const
     if (!overlaps_map) fail("bake: " + where + " lies entirely outside the map extent");
 }
 
-// base_layer/z-span/shape validity, plus a redundant-void-authoring warning.
+// base_layer/z-span/shape validity, no two touching layer-gap voids of one gap, plus a
+// redundant-void-authoring warning.
 void validateRegions(GameMap const& map, std::ostream& warnings) {
     std::size_t const layer_count = map.layers.size();
 
@@ -2223,6 +2308,23 @@ void validateRegions(GameMap const& map, std::ostream& warnings) {
         }
 
         validatePlanShape(map, planShapeOf(r), where);
+    }
+
+    for (std::size_t i = 0; i < map.regions.size(); ++i) {
+        Region const& a = map.regions[i];
+        if (a.sign != RegionSign::k_void || a.extent != RegionExtent::k_layer_gap) continue;
+        for (std::size_t j = i + 1; j < map.regions.size(); ++j) {
+            Region const& b = map.regions[j];
+            if (b.sign != RegionSign::k_void || b.extent != RegionExtent::k_layer_gap ||
+                b.base_layer != a.base_layer) {
+                continue;
+            }
+            if (footprintsTouch(map, planShapeOf(a), planShapeOf(b))) {
+                fail("bake: regions " + std::to_string(i) + " and " + std::to_string(j) +
+                     " are layer_gap voids over base_layer " + std::to_string(a.base_layer) +
+                     " whose footprints touch; author them as one region");
+            }
+        }
     }
 
     for (std::size_t i = 0; i < map.regions.size(); ++i) {
@@ -2659,6 +2761,9 @@ json structureToJson(StructurePrimitive const& s, StructurePlacement const& plac
             j["bend_radius_mm"] = s.bend_radius_mm;
             j["bend_deg"] = s.bend_rad / k_deg_to_rad;
             break;
+    }
+    if (s.grid_offset_x_mm != 0.0 || s.grid_offset_y_mm != 0.0 || s.grid_offset_z_mm != 0.0) {
+        j["grid_offset_mm"] = {s.grid_offset_x_mm, s.grid_offset_y_mm, s.grid_offset_z_mm};
     }
     if (placement.ground_relative) j["ground_relative"] = true;
     if (!placement.mirror) j["mirror"] = false;
@@ -4059,7 +4164,6 @@ std::string serializeManifest(ManifestSpec const& spec) {
     return doc.dump(2);
 }
 
-// ISSUE 26-10-11-09 Box cuts: export, order and flag-tunnel readability
 void exportMap(GameMap const& map, std::string const& out_dir, std::string const& name) {
     std::filesystem::create_directories(out_dir);
     ManifestSpec spec;

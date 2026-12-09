@@ -221,7 +221,9 @@ struct BoundaryContact {
 /// face whose top lies above the cylinder's TOP (fb > z_top_mm; a cylinder [0, 1] against a
 /// face [-5, 0.5] is not held), and a zero-height cylinder at z is held exactly when
 /// fa <= z < fb for some face. Such a region whose span reaches far above the terrain has no
-/// face in open air. k_solid regions are not affected by this paragraph.
+/// face in open air. k_solid regions are not affected by this paragraph. A k_layer_gap void
+/// takes no rock test, so its whole boundary is a wall from inside; bakeMap refuses two such
+/// voids of one gap whose footprints touch, whose shared edge would otherwise hold a body back.
 /// \pre Every layer height of `map` is finite (MapLayer).
 std::vector<BoundaryContact> nearestBoundaries(GameMap const& map,
                                                FootprintCylinder const& cylinder);

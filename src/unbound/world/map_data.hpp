@@ -238,11 +238,21 @@ struct RegionAabbMm {
 /// map_compile and testing/map_fixtures.hpp both do.
 void buildRegionIndex(GameMap* map);
 
+/// \brief The .map.ubd layout version saveMap writes right after the 8-byte magic and loadMap
+///   requires. Bumped by hand with every change to the file layout.
+inline constexpr std::uint32_t k_map_format_version = 1;
+
+/// \brief How to rebuild the baked maps after a format change; ends every format-version
+///   mismatch message and the map-load failure hints.
+inline constexpr char k_map_rebake_hint[] =
+    "Rebake the maps: `bazel build //...` (the maps are baked into the binary's runfiles)";
+
 /// \brief Loads a .map.ubd file written by saveMap().
 /// \detail A layer round-trips as its grid size, heights, normals, style and `pair_bounded`, each
 ///   bit for bit. A file written by a build with a different layout fails to load or yields a
 ///   wrong map. `structure_grid` is `buildStructureGrid(structures)`, so it covers the loaded
-///   structures. `flag_modes` round-trips with saveMap; its byte follows the 8-byte magic.
+///   structures. `flag_modes` round-trips with saveMap; its byte follows the 8-byte magic and the
+///   uint32 format version.
 ///   `spawn_layer` and `overview_layer` round-trip with saveMap, absent included.
 ///   `region_index_offsets` and `region_index_ids` come back exactly as saveMap wrote them;
 ///   loadMap never rebuilds them. A baked map (bakeMap runs buildRegionIndex) therefore loads with
@@ -259,18 +269,21 @@ void buildRegionIndex(GameMap* map);
 ///   - a feature look byte that is no FeatureLook: "unknown feature look";
 ///   - mapFeaturesError(map) set once the features are read: "bad feature", followed by that
 ///     message.
+///   Throws when the uint32 after the magic is not k_map_format_version (a stale or foreign file,
+///   checked before anything else is read): the message contains "map format version", both
+///   versions and k_map_rebake_hint.
 ///   Throws when the flag-modes byte has a bit above bit 1 set: message contains "unknown flag
 ///   modes".
 ///   Throws when a layer-key presence byte is neither 0 nor 1: message contains "bad layer key".
 ///   Throws when a present spawn_layer is odd or >= the layer count: "bad spawn layer"; the same
 ///   for overview_layer: "bad overview layer" (checked once the layers are read).
-/// \todo ISSUE 26-09-06-00 Stale .map.ubd files fail with bad_alloc / read error
 GameMap loadMap(std::string const& path);
 
 /// \brief The flag modes of the map file at `path`, read from the file's head alone: what
 ///   loadMap(path).flag_modes would be, without reading the rest.
-/// \detail Throws std::runtime_error as loadMap does for a file it cannot open, a bad magic or an
-///   unknown flag-modes byte; a file whose later content is broken is not noticed.
+/// \detail Throws std::runtime_error as loadMap does for a file it cannot open, a bad magic, a
+///   format-version mismatch or an unknown flag-modes byte; a file whose later content is broken
+///   is not noticed.
 [[nodiscard]] MapFlagModes loadMapFlagModes(std::string const& path);
 
 /// \brief Why `map.features` and the structures' surfaces disagree; std::nullopt when they agree.
@@ -300,10 +313,10 @@ GameMap loadMap(std::string const& path);
 ///   heights, normals, style and `pair_bounded`, each bit for bit. Heights are written as they
 ///   are, a non-finite one included; loadMap rejects such a file. `structure_grid` is not
 ///   written: the bytes are those of the same map with a default grid. `flag_modes` is written as
-///   flagModesByte directly after the 8-byte magic. `spawn_layer` and `overview_layer` are written
-///   directly after the flag-modes byte, each as a uint8 presence flag and, when present, a
-///   uint32. Both round-trip, absent included. A value that loadMap would reject is written
-///   unchecked.
+///   flagModesByte directly after the 8-byte magic and k_map_format_version. `spawn_layer` and
+///   `overview_layer` are written directly after the flag-modes byte, each as a uint8 presence
+///   flag and, when present, a uint32. Both round-trip, absent included. A value that loadMap
+///   would reject is written unchecked.
 void saveMap(GameMap const& map, std::string const& path);
 
 /// \brief Samples layer 0's height and normal at world (x, y), given in

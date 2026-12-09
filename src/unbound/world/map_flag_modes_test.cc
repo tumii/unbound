@@ -3,6 +3,7 @@
 #include "src/unbound/world/map_flag_modes.hpp"
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
@@ -260,8 +261,9 @@ TEST(MapFlagModesFile, UnknownFlagModesByteThrows) {
     std::string const path = tempDir() + "/modes_bad.map.ubd";
     saveMap(bakedWithAllStands({}), path);
     std::string bytes = readFile(path);
-    ASSERT_GT(bytes.size(), 8u);
-    bytes[8] = static_cast<char>(0x04);
+    std::size_t const flag_modes_offset = 8 + sizeof(k_map_format_version);
+    ASSERT_GT(bytes.size(), flag_modes_offset);
+    bytes[flag_modes_offset] = static_cast<char>(0x04);
     std::string const patched = tempDir() + "/modes_bad_patched.map.ubd";
     {
         std::ofstream out(patched, std::ios::binary);

@@ -13,7 +13,6 @@
 
 namespace unbound {
 
-// ISSUE 26-09-13-09 Slice-wars map: featureless sight line, dark low-contrast grid, no play bounds
 std::optional<std::string> sliceWarsLayoutError(GameMap const& map) {
     std::size_t const n = map.zones.size();
     if (n < 3 || n % 2 == 0) {

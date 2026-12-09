@@ -2516,7 +2516,7 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
 5. Visit both pagodas:
    - Correct: the roof floats over an open, bevelled platform the roof's size whose 45° edges run into the ground all round, partly buried on the uphill side.
    - Wrong: walls or a body under the roof, or a floating platform edge with sky showing under it.
-   Known: both pagoda platforms are nearly buried in the terrain, so each pagoda reads as a roof over grass (ISSUE 26-11-24-08); report whether that is acceptable.
+   - Also correct: on the downhill side the platform's edge stands at least about 1 m clear of the grass, its bevel visible.
 
 - P-MAP-85 Dangerous Crossing T2 roof tunnel, bridges and pagodas. First `bazel build //maps:all && cp -f bazel-bin/maps/*.map.ubd maps/`, then `./play --host`, `/force map dangerous_crossing_t2`, `bots 0`, 3D at 1280x720, light suit, then heavy.
 
@@ -2530,7 +2530,7 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
    - Wrong: a step or gap at the heads, or a deck end floating above the ground.
 4. Visit both pagodas:
    - Correct: a floating roof over an open bevelled platform the roof's size, its 45° edges running into the ground all round, partly buried uphill.
-   Known: both pagoda platforms are buried in the terrain, B down to protruding bevel corners (ISSUE 26-11-24-08); report whether that is acceptable and whether the corners catch a skier.
+   - Also correct: on the downhill side each platform's edge stands at least about 1 m clear of the grass, its bevel visible; no bevel corner pokes out of the grass to catch a skier.
 
 - P-MAP-86 Dangerous Crossing TA bases, piers and pagodas. First `bazel build //maps:all && cp -f bazel-bin/maps/*.map.ubd maps/`, then `./play --host`, `/force map dangerous_crossing_ta`, `bots 0`, 3D at 1280x720, light suit, then heavy.
 - P-MAP-87 Unstructured terrain looks, 3D then 2D. First `bazel build //... && cp -f bazel-bin/maps/*.map.ubd maps/`, then `./play --host`, `/dev_test_map rock_garden`, `bots 0`, 1280x720 (stills: `generated/sv/unstructured-authoring/`).
@@ -2726,6 +2726,7 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   3. Ring: walk around the plateau rim.
      - Correct: a recognisable stone circle with uneven stones, a slight wave, and walk-through gaps (per half: 1 between ramp and chute image, 1 between ramp and spur, 2 between spur and chute). Wrong: still a perfect ring, or so broken that it no longer reads as a circle.
      - Judge whether the smaller plateau feels cramped in one-flag fights.
+- P-MAP-124 Slice valley play area (`bazel build //maps:all && cp -f bazel-bin/maps/*.map.ubd maps/`, `./play --host`, `/force map ubd_slice_valley`, `bots 0`, 3D, 1280x720): fly to each rim and to both valley ends. Correct: the bounds wall stops you about 2 m before the terrain ends, so you never see the world's straight edge up close; both flag hills and every spawn lie inside. Wrong: you reach the terrain's edge, or a spawn or flag hill is cut by the wall.
 - P-MAP-121 Raindance green (stills `generated/sv/raindance-green/r2/`, before in `before/`): run `./play` (refresh with `cp -f bazel-bin/maps/*.map.ubd maps/`), host `raindance_t1`, then `raindance_t2` and `raindance_ta`, at 1920x1080 with default settings; fly once across each map and look down from a high jet.
   - Correct: the ground reads as green coastal grass everywhere; hills keep their light and dark sides; grid and contour lines visible but quiet; players and flags stand out, also a CORE or DEEP suit in a shadowed hollow seen from 80 m up, and a damaged health bar over lit grass.
   - Wrong: brown or grey patches; green so bright it glows or so dark that slopes merge; a colour step where terrain meets a base.
@@ -2980,7 +2981,7 @@ Build first: `bazel build //...`.
   - Walk up the slope through the house's west door. Correct: you walk in on the slope, reach a flat floor in the east half, and the east wall stops you. Wrong: an invisible wall at the door, a shove into the house when you come near it, or falling through the floor.
   - Jet out over the east wall and land on the slope outside. Correct: nothing holds you in the air above the walls. Wrong: you slide down an invisible wall back into the house.
   - Stand outside uphill and look along the house walls and the tower's foot at the terrain line while moving the view. Correct: a clean line where terrain meets wall, no sparkling pixels in the ground near the cuts. Wrong: flickering bands (z-fighting), a strip of terrain poking through a wall, or single pixels of sky in the ground. Over-corrected: a visible gap or ring between terrain and wall or tower.
-  - The ramp (east) stands in a moat with a dirt wall along its long side: known (ISSUE 26-11-10-18), note only whether it traps you when skiing.
+  - Ski over the ramp (east) from its low end and along its long sides. Correct: it rises out of the slope from its middle, no pit at its low end and no dirt wall along it; nothing traps you. Wrong: a pit or a wall of terrain beside the ramp.
 - P-MAP-50 Editor keeps the carve keys (`./run_map_editor`, open `carve_slope`): select the house, toggle nothing, Save; `git diff maps/ubdev_carve_slope_source` shows no change. Check "carve terrain" on the tower and set an inset: two number fields appear while it is checked and Save writes `carve_terrain`, `carve_inset_mm`; uncheck: both keys are gone. `git checkout maps/ubdev_carve_slope_source` afterwards. Wrong: an error banner, a lost key, or the fields shown for an arc or bend.
 - P-MAP-51 Tutorial SW building on carved ground (`bazel build //maps:all && cp -f bazel-bin/maps/*.map.ubd maps/`, `./play`, tutorial; or `./play --host`, `/force map ubd_tutorial`, `bots 0`; 3D, 1280x720; light, then heavy):
   - Outside, fly along the SW building's east wall (x = -4 m, south of the strip) and its north wall. Correct: the ground runs into the wall at its own height, a clean line, no flicker. Wrong: a flickering band where ground meets wall, a slit of sky, a strip of dirt standing clear of the wall. Unchanged and not a fault: the steep bank along the north wall (the belt), and short ramps up to the wall where the ground lies below the floor.

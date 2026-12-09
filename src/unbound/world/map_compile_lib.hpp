@@ -331,6 +331,10 @@ struct LayerImage {
 /// frustum
 /// accept ground_relative, mirror, the three colour keys and yaw_deg (stored, ignored by the
 /// shape) like every kind.
+/// Every kind may carry "grid_offset_mm": [x, y, z] (numbers, default 0; anything else fails
+/// `structure.grid_offset_mm: expected an array of 3 numbers`), stored in grid_offset_x/y/z_mm
+/// (render only: the structure's grid phase; a cut adds each piece's offset from its host to it
+/// and the join pass may replace a pipe's y).
 /// A structure may carry "carve_terrain" (bool, default false), "carve_bottom_mm" (number,
 /// default 0) and "carve_inset_mm" (number >= 0, default 0), stored in StructurePlacement.
 /// "carve_bottom_mm" or "carve_inset_mm" on a structure without `"carve_terrain": true` fails
@@ -572,18 +576,22 @@ inline constexpr double k_span_cut_slack_mm = 2.0;
 /// structureContainsPoint(copy, reflected p) equals structureContainsPoint(original, p), tapered
 /// and tilted boxes and wedges included. Places spec.regions (mirrored per
 /// the active seams, like structures) onto the map, validates them, and builds the region index
-/// against the final (mirrored) extent. `skybox_image` must be set exactly when `spec.skybox` is
-/// set with a non-empty `equirect_path` (else "bake: manifest skybox image and skybox equirect
-/// must both be present or both absent"); it is baked via `bakeSkybox` into `GameMap::skybox`'s
-/// faces. Without `spec.skybox` the map's `skybox` stays at its default (`face_size` 0, `stars`
-/// 1, no sun). With it, with or without an image, `skybox.stars` is `spec.skybox->stars` and,
-/// with `spec.skybox->sun`, `skybox.sun` holds `orientedAzimuthRad(azimuth, spec.flip_x,
-/// spec.rotate_quarter_turns)`, the elevation and the diameter in radians, and the sun's colour,
-/// intensity and ambient unchanged; `skybox.yaw_deg` does not move the sun; without a sun
-/// `skybox.sun` is empty. After validateSpawnZones the map passes through
-/// transformMapOrientation(spec.flip_x, spec.rotate_quarter_turns); the faces are then baked
-/// with `spec.skybox->yaw_deg + 90 * spec.rotate_quarter_turns` so the sky turns with the world
-/// (a flip leaves the sky as authored). Layer styles are copied from
+/// against the final (mirrored) extent. Two void k_layer_gap regions with the same base_layer whose
+/// closed footprints overlap or come within 1 mm of each other fail `bake: regions <i> and <j> are
+/// layer_gap voids over base_layer <n> whose footprints touch; author them as one region` (i < j,
+/// the first such pair in map order; carves are k_z_span and never take part): a body near their
+/// shared edge would meet the one void's wall while the other void stands open beyond it.
+/// `skybox_image` must be set exactly when `spec.skybox` is set with a non-empty `equirect_path`
+/// (else "bake: manifest skybox image and skybox equirect must both be present or both absent"); it
+/// is baked via `bakeSkybox` into `GameMap::skybox`'s faces. Without `spec.skybox` the map's
+/// `skybox` stays at its default (`face_size` 0, `stars` 1, no sun). With it, with or without an
+/// image, `skybox.stars` is `spec.skybox->stars` and, with `spec.skybox->sun`, `skybox.sun` holds
+/// `orientedAzimuthRad(azimuth, spec.flip_x, spec.rotate_quarter_turns)`, the elevation and the
+/// diameter in radians, and the sun's colour, intensity and ambient unchanged; `skybox.yaw_deg`
+/// does not move the sun; without a sun `skybox.sun` is empty. After validateSpawnZones the map
+/// passes through transformMapOrientation(spec.flip_x, spec.rotate_quarter_turns); the faces are
+/// then baked with `spec.skybox->yaw_deg + 90 * spec.rotate_quarter_turns` so the sky turns with
+/// the world (a flip leaves the sky as authored). Layer styles are copied from
 /// spec.layers[i].style. `map.zones = spec.zones` (copied verbatim -- never mirror-expanded, unlike
 /// spawn zones), then validated (`validateZones`): `owner` in [0, k_max_teams] (else "bake: zone N
 /// names team M, outside [0, k_max_teams]"), a well-formed footprint reaching the map
@@ -694,28 +702,30 @@ inline constexpr double k_span_cut_slack_mm = 2.0;
 /// followed by its own mirror copies when the structure's `mirror` is true (the same copies, in
 /// the same order, as an authored region gets). The region is k_void, k_z_span, base_layer 0,
 /// unstyled, with
-/// - footprint: plain box or wedge: the k_polygon of the four corners (+hx, +hy), (-hx, +hy),
-///   (-hx, -hy), (+hx, -hy) of the yaw-local frame rotated by yaw about the centre (world =
-///   centre + (lx cos yaw - ly sin yaw, lx sin yaw + ly cos yaw)), hx = half_x_mm -
-///   carve_inset_mm, hy = half_y_mm - carve_inset_mm (a cut box: its host's rectangle).
-///   Frustum, tapered box (boxIsTapered) and sphere: the footprint lies inside the structure's
-///   horizontal cross-section at every terrain height under it. Let [lo, hi] be the lowest and
-///   highest finite sample height (MapLayer::heights_m times 1000, every layer) over the samples
-///   of every grid cell that the axis-aligned bounding rectangle of the bottom outline touches
-///   (sample x = -width_m * 500 + ix * cell_size_m * 1000, likewise y; the index range is the
-///   floor of the rectangle's low edge to the ceiling of its high edge, clamped to the grid), the
-///   bottom outline being a box's yaw-rotated bottom rectangle, a frustum's bottom circle and a
-///   sphere's circle of radius radius_mm; lo and hi are then clamped to the structure's own z
-///   range (a sphere's centre z -+ radius_mm). When no layer has a finite sample under the
-///   outline, lo = hi = the structure's lowest z, so a frustum and a tapered box carve their
-///   bottom outline and a sphere's cross-section vanishes. Frustum: the k_circle about the centre
-///   of radius min(r(lo), r(hi)) - carve_inset_mm, r the radius interpolated linearly from
-///   radius_mm at the bottom to top_radius_mm at the top. Sphere: likewise with r(z) =
+/// - footprint: plain box: the k_polygon of the four corners (+hx, +hy), (-hx, +hy), (-hx, -hy),
+///   (+hx, -hy) of the yaw-local frame rotated by yaw about the centre (world = centre + (lx cos
+///   yaw - ly sin yaw, lx sin yaw + ly cos yaw)), hx = half_x_mm - carve_inset_mm, hy = half_y_mm -
+///   carve_inset_mm (a cut box: its host's rectangle).
+///   Frustum, tapered box (boxIsTapered), wedge and sphere: the footprint lies inside the
+///   structure's horizontal cross-section at every terrain height under it. Let [lo, hi] be the
+///   lowest and highest finite sample height (MapLayer::heights_m times 1000, every layer) over the
+///   samples of every grid cell that the axis-aligned bounding rectangle of the bottom outline
+///   touches (sample x = -width_m * 500 + ix * cell_size_m * 1000, likewise y; the index range is
+///   the floor of the rectangle's low edge to the ceiling of its high edge, clamped to the grid),
+///   the bottom outline being a box's or wedge's yaw-rotated bottom rectangle, a frustum's bottom
+///   circle and a sphere's circle of radius radius_mm; lo and hi are then clamped to the
+///   structure's own z range (a sphere's centre z -+ radius_mm). When no layer has a finite sample
+///   under the outline, lo = hi = the structure's lowest z, so a frustum, a tapered box and a wedge
+///   carve their bottom outline and a sphere's cross-section vanishes. Frustum: the k_circle about
+///   the centre of radius min(r(lo), r(hi)) - carve_inset_mm, r the radius interpolated linearly
+///   from radius_mm at the bottom to top_radius_mm at the top. Sphere: likewise with r(z) =
 ///   sqrt(radius_mm^2 - (z - centre z)^2). Tapered box: the yaw-rotated k_polygon, corners in the
 ///   same order, with local sides at x = +(half_x_mm - n(top_inset_pos_x_mm) - carve_inset_mm), x =
 ///   -(half_x_mm - n(top_inset_neg_x_mm) - carve_inset_mm), likewise y, where n(inset) = max(t(lo)
-///   * inset, t(hi) * inset) and t(z) = (z - bottom z) / (2 half_z_mm). Frustum and sphere ignore
-///   yaw;
+///   * inset, t(hi) * inset) and t(z) = (z - bottom z) / (2 half_z_mm). Wedge (its top rising from
+///   the bottom at local -x to the top at local +x): the tapered-box polygon with inset 2 half_x_mm
+///   on the -x side and none elsewhere, so only the -x side moves in, to where the top meets the
+///   highest terrain under it, and the wedge stands in no moat. Frustum and sphere ignore yaw;
 /// - z_min_mm: the structure's lowest z (centre z - half_z_mm, a sphere's centre z - radius_mm,
 ///   after ground_relative) + carve_bottom_mm;
 /// - z_max_mm: the highest finite height of any layer sample of the map (MapLayer::heights_m
@@ -922,6 +932,8 @@ QuantizedLayer quantizeLayer(MapLayer const& layer);
 ///   up to the degree round trip). A placement with `carve_terrain` writes `"carve_terrain":
 ///   true`, and `carve_bottom_mm` / `carve_inset_mm` when not 0; all three re-parse to equal
 ///   values.
+///   Every structure writes `"grid_offset_mm"` [x, y, z] when any of grid_offset_x/y/z_mm is not
+///   0; it re-parses to equal values.
 ///   The
 ///   top-level `structure_fill_color`/
 ///   `structure_grid_color`/`structure_outline_color` keys are emitted only for the components of
@@ -974,9 +986,8 @@ void writeHeightmapPng(std::string const& path, LayerImage const& image);
 /// mirror none): a cut host exports as its baked pieces, with no "cuts" key; an arc's bowls export
 /// as the bends they baked to, never as "bowl_ends", and a sloped arc writes its "slope"; a tilted
 /// box or wedge writes its "pitch_deg" and "roll_deg" (a mirror copy with its roll negated). Joined
-/// flags are not exported (the bake recomputes them). grid_offset_* is not
-/// exported (the manifest has no key for it), so re-baking an exported cut map loses the grid
-/// phase at the seams between pieces.
+/// flags are not exported (the bake recomputes them). Each structure's grid_offset_* exports as
+/// its "grid_offset_mm", so re-baking an exported cut map keeps every piece's grid phase.
 /// `map.play_bounds`/`map.bounds_style` round-trip through the manifest's "play_bounds" (see
 /// serializeManifest). `spec.structure_style = map.structure_style`; a structure's placement
 /// optional (`fill_color`/`grid_color`/`outline_color`) is set only where that component of
