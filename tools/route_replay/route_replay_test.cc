@@ -26,6 +26,7 @@
 #include "src/unbound/world/map_data.hpp"
 #include "tools/route_search/route_run.hpp"
 #include "tools/route_search/route_search.hpp"
+#include "unbound/common/file_kinds.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/kinematics/tuning.hpp"
@@ -117,6 +118,17 @@ TEST(ParseRouteReplayArgs, MissingOutBeforeSuffix) {
 
 TEST(ParseRouteReplayArgs, OutSuffixChecked) {
     EXPECT_EQ("--out must end in .replay.ubd", errorOf({"--route", "r.json", "--out", "o.json"}));
+}
+
+TEST(ParseRouteReplayArgs, AnOutEndingInTheReplaySuffixParses) {
+    std::string const out = "o" + std::string(k_replay_file_suffix);
+    std::vector<std::string_view> const args{"--route", "r.json", "--out", out};
+    EXPECT_TRUE(std::holds_alternative<RouteReplayArgs>(parseRouteReplayArgs(args)));
+}
+
+TEST(ParseRouteReplayArgs, AnOldUbreplayOutIsRefusedNamingTheReplaySuffix) {
+    EXPECT_EQ("--out must end in " + std::string(k_replay_file_suffix),
+              errorOf({"--route", "r.json", "--out", "o.ubreplay"}));
 }
 
 TEST(ParseRouteReplayArgs, TrailingFlagMissingValue) {

@@ -358,6 +358,7 @@ cc_test(
         "//src/unbound/net:messages",
         "//src/unbound/testing:net_test_util",
         "//src/unbound/world:chat",
+        "//unbound/common:file_kinds",
         "//unbound/common:units",
         "//unbound/kinematics:tuning",
         "//unbound/state:world",

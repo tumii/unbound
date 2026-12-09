@@ -48,6 +48,7 @@
 #include "src/unbound/world/region.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
 #include "unbound/common/color.hpp"
+#include "unbound/common/file_kinds.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/projectile_palette.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
@@ -1937,6 +1938,31 @@ TEST(IsReplayFileNameTest, AcceptsWhatTheRecorderNamesFiles) {
     EXPECT_TRUE(isReplayFileName(replay::replayFileName(header, false)));
     EXPECT_TRUE(isReplayFileName(replay::replayFileName(header, true)));
     EXPECT_TRUE(isReplayFileName("a.replay.ubd"));
+}
+
+TEST(IsReplayFileNameTest, AcceptsOneCharacterBeforeTheReplaySuffix) {
+    EXPECT_TRUE(isReplayFileName("a" + std::string(k_replay_file_suffix)));
+}
+
+TEST(IsReplayFileNameTest, RefusesTheReplaySuffixAlone) {
+    EXPECT_FALSE(isReplayFileName(k_replay_file_suffix));
+}
+
+TEST(IsReplayFileNameTest, RefusesOtherSuffixes) {
+    for (char const* name : {"a.ubreplay", "a.replay", "a.ubd", "a.replay.ubdx"}) {
+        EXPECT_FALSE(isReplayFileName(name)) << name;
+    }
+}
+
+TEST(IsReplayFileNameTest, RefusesAValidNameWithAPathPart) {
+    replay::Header const header{replay::Role::k_client, replay::Fidelity::k_low, "cave",
+                                1'700'000'000};
+    std::string const valid = replay::replayFileName(header, false);
+    ASSERT_TRUE(isReplayFileName(valid));
+    for (std::string const& name :
+         {"dir/" + valid, "dir\\" + valid, "../" + valid, "a.." + valid}) {
+        EXPECT_FALSE(isReplayFileName(name)) << name;
+    }
 }
 
 TEST(IsReplayFileNameTest, RejectsEmptyWrongSuffixAndPathParts) {
