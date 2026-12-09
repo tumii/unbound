@@ -621,6 +621,7 @@ cc_library(
         ":loadout_panel_model",
         ":loadout_screen_row",
         "//src/unbound/config",
+        "//src/unbound/render:hud_overlay_tuning",
         "//src/unbound/render:keycaps",
         "//unbound/common:suit",
         "//unbound/common:weapon",
@@ -822,7 +823,7 @@ cc_test(
 
 # Schema-driven ImGui config menu: walks the game_config_fields.hpp
 # descriptor table into widgets, the two-slot keybind capture (fed raw SDL
-# key/mouse-button events), and per-domain load/save-as controls.
+# key/mouse-button events), and per-domain load and save controls.
 cc_library(
     name = "config_menu",
     srcs = ["config_menu.cpp"],
