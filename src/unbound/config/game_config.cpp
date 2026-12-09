@@ -1203,16 +1203,16 @@ int migrateSpectatorQueueElement(std::string const& dir) {
     if (!fs::is_directory(dir, ec) || fs::exists(marker_path, ec)) return 0;
     int migrated = 0;
     for (std::string const& name : discoverConfigNames(dir, ConfigSection::k_hud)) {
-        if (isReadOnlyConfigFile(name, ConfigSection::k_hud)) continue;
         std::optional<std::string> const text =
             readConfigDomainFile(dir, name, ConfigSection::k_hud);
         if (!text) continue;
         GameConfig const layout = parseGameConfigDomain(ConfigSection::k_hud, *text).config;
         if (!spectatorLayoutPredatesQueue(layout)) continue;
-        if (writeConfigKey(dir, name, ConfigSection::k_hud, "spectator_element_14",
-                           GameConfig{}.spectator_element_14)) {
-            ++migrated;
-        }
+        // A direct write, not writeConfigKey: the seeded default.hud.cfg is read-only to the
+        // player but is a schema-default copy that predates the queue just the same.
+        std::ofstream out(dir + "/" + domainFileName(name, ConfigSection::k_hud), std::ios::trunc);
+        out << withConfigKeyValue(*text, "spectator_element_14", GameConfig{}.spectator_element_14);
+        if (out) ++migrated;
     }
     std::ofstream marker(marker_path, std::ios::trunc);
     marker << "# The spectator queue element was added to the hud files of this directory once.\n";
