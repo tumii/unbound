@@ -107,6 +107,14 @@ TEST(PollPanelViewTest, TheVoteHintNamesTheKeyOrTheChatCommands) {
     EXPECT_EQ(view(state, 0, false, "Mouse 4").hint, "/y yes   /n no");
 }
 
+TEST(PollPanelViewTest, AnEmptyMenuKeyNameGivesTheChatCommandHints) {
+    EXPECT_EQ(view(voteState(1, 0, 4, 3), 0, true, "").hint, "/y yes   /n no");
+    std::vector<ReadyPollRow> const rows{{1, 2, 1}};
+    EXPECT_EQ(view(readyState(rows, false, true), 0, true, "").hint, "/ready");
+    EXPECT_EQ(view(readyState(rows, true, true), 0, true, "").hint, "/ready");
+    EXPECT_EQ(view(readyState(rows, true, false), 0, true, "").hint, "");
+}
+
 TEST(PollPanelViewTest, OneReadyRowGivesOneLabelledBar) {
     PollPanelView const v = view(readyState({{1, 3, 1}}, false, true));
     EXPECT_EQ(v.title, "READY");

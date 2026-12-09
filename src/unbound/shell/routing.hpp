@@ -291,7 +291,7 @@ struct RouteContext {
     bool over_hud_action = false;
     bool over_spawn_button = false;
     bool relative_mouse = false;
-    bool spectating = false;      ///< the local player watches (no body of its own)
+    bool spectating = false;      ///< the local player watches; stepShell: as of last frame
     bool debug_spectate = false;  ///< F5's debug spectate is on (CameraState::debug_spectate)
     bool replay_playback_active = false;
     bool live_playback = false;
@@ -512,7 +512,8 @@ void beginRouteFrame(RoutingState& state);
 ///     k_auto_team AutoTeam, k_spectate Spectate, k_role PickRole{role}; k_none and every other
 ///     key emit nothing here. In a tutorial only k_loadout fires: team, auto-team, spectate and
 ///     role digits stay inert at every phase, completed included. No function key is a funnel
-///     key.
+///     key. A digit that fires resumes at k_confirm_spawn, so the same key never also reaches
+///     k_keypad_loadout (a ShellBindings::loadout key bound to a top-row digit acts once).
 ///   - k_keypad_loadout: a non-repeat down outside a replay and any playback, outside the
 ///     tutorial or with tutorial_loadout_screen, not
 ///     spectating, not in debug spectate, no kill-cam shown, no panel or chat field open, not
