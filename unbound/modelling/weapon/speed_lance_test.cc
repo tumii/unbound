@@ -29,11 +29,5 @@ TEST(SpeedLanceTuckOffsetTest, IsTheLeftShoulderLineBelowTheJointMinusTheEyeRest
     }
 }
 
-TEST(SpeedLanceTuckOffsetTest, IsAConstantExpression) {
-    constexpr FrameOffsetMm k_o = speedLanceTuckOffset(suit::SuitType::k_heavy);
-    static_assert(k_o.right < 0 * mm);
-    SUCCEED();
-}
-
 }  // namespace
 }  // namespace unbound

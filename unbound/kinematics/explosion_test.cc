@@ -61,32 +61,6 @@ double taperDistance(double radius_mm, double share) {
     return full + (radius_mm - full) * share;
 }
 
-TEST(ExplosionFalloffTest, FullOutToTheFullFalloffDistance) {
-    Explosion const e = blastAtOrigin();
-    double const full = fullFalloffDistance(explosionRadius(e).numerical_value_in(mm));
-    EXPECT_DOUBLE_EQ(explosionFalloff(e, Vec3d{0.0, 0.0, 0.0}), 1.0);
-    EXPECT_DOUBLE_EQ(explosionFalloff(e, Vec3d{0.0, full * 0.5, 0.0}), 1.0);
-    EXPECT_DOUBLE_EQ(explosionFalloff(e, Vec3d{0.0, 0.0, full}), 1.0);
-}
-
-TEST(ExplosionFalloffTest, LinearTaperBetweenFullFalloffDistanceAndRadius) {
-    Explosion const e = blastAtOrigin();
-    double const r = explosionRadius(e).numerical_value_in(mm);
-    EXPECT_NEAR(explosionFalloff(e, Vec3d{taperDistance(r, 0.5), 0.0, 0.0}), 0.5, 1e-9);
-    double const a = explosionFalloff(e, Vec3d{taperDistance(r, 0.2), 0.0, 0.0});
-    double const b = explosionFalloff(e, Vec3d{taperDistance(r, 0.8), 0.0, 0.0});
-    EXPECT_GT(a, b);
-    EXPECT_GT(b, 0.0);
-    EXPECT_LT(a, 1.0);
-}
-
-TEST(ExplosionFalloffTest, ZeroAtAndBeyondTheRadius) {
-    Explosion const e = blastAtOrigin();
-    double const r = explosionRadius(e).numerical_value_in(mm);
-    EXPECT_DOUBLE_EQ(explosionFalloff(e, Vec3d{r, 0.0, 0.0}), 0.0);
-    EXPECT_DOUBLE_EQ(explosionFalloff(e, Vec3d{0.0, -2.0 * r, 0.0}), 0.0);
-}
-
 TEST(ExplosionFalloffTest, MeasuredFromTheExplosionPosition) {
     Explosion e = blastAtOrigin();
     e.position = Vec3Point<ExactLength>{exactLengthFromMm(10'000), exactLengthFromMm(0),

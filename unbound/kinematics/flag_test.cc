@@ -35,25 +35,6 @@ Vec3<Speed> speedMmS(double x, double y, double z) {
     return Vec3<Speed>{x * mm / s, y * mm / s, z * mm / s};
 }
 
-TEST(FlagHandleableTest, OtherTeamMayHandleHomeAndDroppedOnly) {
-    EXPECT_TRUE(flagHandleable(flagOf(1, FlagPhase::k_home), 2));
-    EXPECT_TRUE(flagHandleable(flagOf(1, FlagPhase::k_dropped), 2));
-    EXPECT_FALSE(flagHandleable(flagOf(1, FlagPhase::k_carried), 2));
-    EXPECT_FALSE(flagHandleable(flagOf(1, FlagPhase::k_flying), 2));
-}
-
-TEST(FlagHandleableTest, TeamZeroIsAnotherTeamToEveryFlag) {
-    EXPECT_TRUE(flagHandleable(flagOf(1, FlagPhase::k_home), 0));
-    EXPECT_TRUE(flagHandleable(flagOf(2, FlagPhase::k_dropped), 0));
-}
-
-TEST(FlagHandleableTest, OwnTeamMayHandleOnlyItsDroppedFlag) {
-    EXPECT_FALSE(flagHandleable(flagOf(1, FlagPhase::k_home), 1));
-    EXPECT_TRUE(flagHandleable(flagOf(1, FlagPhase::k_dropped), 1));
-    EXPECT_FALSE(flagHandleable(flagOf(1, FlagPhase::k_carried), 1));
-    EXPECT_FALSE(flagHandleable(flagOf(1, FlagPhase::k_flying), 1));
-}
-
 constexpr std::array<FlagPhase, 4> k_all_phases{FlagPhase::k_home, FlagPhase::k_dropped,
                                                 FlagPhase::k_carried, FlagPhase::k_flying};
 
@@ -103,10 +84,6 @@ TEST(FlagHandleableTest, OwnFlagIsHandleableOnlyWhileDropped) {
                 << int{team} << " " << static_cast<int>(phase);
         }
     }
-}
-
-TEST(FlagHandleableTest, MercAgentMayTakeAMercFlagFromItsStand) {
-    EXPECT_TRUE(flagHandleable(flagOf(0, FlagPhase::k_home), k_merc_team));
 }
 
 TEST(FlagCarryVelocityCorrectionTest, ZeroInputsGiveZero) {

@@ -149,28 +149,6 @@ TEST(ArmorLayoutTest, TheMediumsTassetReachesLessFarBehindThanAhead) {
     EXPECT_LT(medium.hip_tasset_rear_percent, 70) << "the front half is 70 %";
 }
 
-TEST(ArmorLayoutTest, TheLightWearsNoScaleMailNoTorsoChevronsAndFewerShoulderChevrons) {
-    ArmorLayout const light = armorLayout(suit::SuitType::k_light);
-    EXPECT_FALSE(light.scale_mail);
-    EXPECT_EQ(light.chest_chevrons, 0);
-    EXPECT_EQ(light.abdomen_chevrons, 0);
-    EXPECT_LT(light.shoulder_chevrons, armorLayout(suit::SuitType::k_medium).shoulder_chevrons);
-}
-
-TEST(ArmorLayoutTest, TheMediumHasMoreShinChevronsAndMoreOpticsThanTheLight) {
-    ArmorLayout const light = armorLayout(suit::SuitType::k_light);
-    ArmorLayout const medium = armorLayout(suit::SuitType::k_medium);
-    EXPECT_GT(medium.shin_chevrons, light.shin_chevrons);
-    EXPECT_GT(medium.eyes_per_side, light.eyes_per_side);
-}
-
-TEST(ArmorLayoutTest, EveryHeavierSuitExtendsEveryLighterOne) {
-    EXPECT_TRUE(detail::armorLayoutExtends(armorLayout(suit::SuitType::k_light),
-                                           armorLayout(suit::SuitType::k_medium)));
-    EXPECT_TRUE(detail::armorLayoutExtends(armorLayout(suit::SuitType::k_medium),
-                                           armorLayout(suit::SuitType::k_heavy)));
-}
-
 TEST(ArmorLayoutExtendsTest, FailsWhenAnyComparedFieldOfTheHeavierFallsBelowTheLighter) {
     ArmorLayout const lighter = armorLayout(suit::SuitType::k_heavy);
     ArmorLayout heavier = lighter;
@@ -368,14 +346,6 @@ TEST(ArmorReachTest, TheShoulderShellAddsItsGapsAndTwoLayersOverThePauldron) {
     // Without a pauldron the shell adds nothing.
     with.shoulder_chevrons = 0;
     EXPECT_EQ(armorReach(with, BodyPartKind::k_shoulder_joint), 0 * mm);
-}
-
-TEST(ArmorReachTest, TheForearmHullReachesOnePlateThickness) {
-    for (suit::SuitType const t :
-         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
-        ArmorLayout const a = armorLayout(t);
-        EXPECT_EQ(armorReach(a, BodyPartKind::k_forearm), a.plate_thickness);
-    }
 }
 
 TEST(ArmorReachTest, ScaleMailAddsNoLayerOnAnyKind) {

@@ -53,15 +53,6 @@ TEST(SuitCapTest, CapGrowsWithTeamSizeAndThirds) {
     }
 }
 
-TEST(SuitCapTest, DraftExamplesOneVersusOneAndFourVersusFour) {
-    // 1v1: any non-zero share admits the lone player.
-    EXPECT_EQ(suitCap(1, 1), 1U);
-    EXPECT_EQ(suitCap(2, 1), 1U);
-    // 4v4: one third -> 2, two thirds -> 3.
-    EXPECT_EQ(suitCap(1, 4), 2U);
-    EXPECT_EQ(suitCap(2, 4), 3U);
-}
-
 TEST(SuitCapAllowsTest, AllowsBelowTheCapAndRefusesAtIt) {
     for (std::uint8_t thirds = 0; thirds <= 3; ++thirds) {
         for (std::size_t const n : k_sizes) {
