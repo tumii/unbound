@@ -30,12 +30,13 @@
 // The promises the constants below are bounded by (the body posed by `posedBodyPartPoses(state,
 // aim, now, bodyMotionTarget(state, aim))` of animation/body_pose.hpp, a settled hold, the target
 // on the view ray 10 m and 1 km out, `state.live.look.view_yaw` the view's yaw; "a gun" is every
-// side arm, small and medium gun on every carrier of that class or a larger one the suit has,
-// held by `firingWeaponPose`; "clear": no point of a weapon part but the trigger box strictly
-// inside a body part other than the arm parts that hold it; "reaches" means the right wrist target
-// `humanArmPoses` derives for the gun's grip lies within `upper_arm_length + forearm_length` of the
-// posed right shoulder):
-//   A. Standing (grounded, not skiing), view pitches -89 to +89 degrees: every gun is clear.
+// side arm, small and medium gun on every side-arm, small or medium carrier the suit has whose
+// class is at least the gun's (never on the large carrier), held by `firingWeaponPose`; "clear": no
+// point of a weapon part but the trigger box strictly inside a body part other than the arm parts
+// that hold it; "reaches" means the right wrist target `humanArmPoses` derives for the gun's grip
+// lies within `upper_arm_length + forearm_length` of the posed right shoulder):
+//   A. Standing (grounded, not skiing), view pitches -89 to +89 degrees: every gun is clear,
+//      except at exactly -88 degrees (below).
 //   B. Skiing, view pitches -45 to +45 degrees: every gun is clear.
 //   A and B hold as well with `presentation.structure_supported` set and any horizontal
 //   `body.ski_normal`, and so does D for them. A ski lock leans the
@@ -90,7 +91,10 @@
 //      -86..-80 (42.3 mm deep) and the hand at -86 (15.3 mm); medium chaingun M, the forearm at
 //      -86..-81 (42.0 mm) and the hand at -86 (22.1 mm); heavy chaingun S, the hand at -72
 //      (35.2 mm); heavy chaingun M, the forearm (2.8 mm) and the hand (46.6 mm) at -77; the light's
-//      arms never.
+//      arms never. The same ray samples lie outside the held gun's box (`firingWeaponPose` of the
+//      view's aim, on every hand-held carrier class at least the gun's) for every hand-held gun
+//      but six: the impaler S, M and XS and the imploder S, M and XS, whose box the ray may cross
+//      (measured, not promised).
 //   I. Leaning on foot (`leansOnFoot`), view pitches -45 to +45: with the lean of `groundLean` at
 //      its largest forward, left and right (8 degrees), backward (1 degree) and along the four
 //      diagonals (8 degrees long, the backward part clamped to 1 degree as `groundLean` clamps
@@ -113,7 +117,10 @@
 // +45 with the face behind; 17 to 20 degrees miss the light pistol by up to 3.4 mm, 14 to 16 put
 // the light pistol up to 27.6 mm into the body standing at -89 with the face ahead), so the largest
 // value that keeps them is 0. A to D hold at 1-degree steps (24 barrel spins, the posed body of
-// this header's constants and animation/body_motion.hpp's `k_waist_abdomen_share`).
+// this header's constants and animation/body_motion.hpp's `k_waist_abdomen_share`) but one: A
+// fails standing at exactly -88 degrees (medium suit, chaingun M, view yaw 0: the gun 2.67 mm
+// into the body), so the 1-degree walking sweeps leave -88 out.
+// ISSUE 26-10-01-11 Body motion promises fail in specific cases
 namespace unbound {
 
 /// \brief One degree in radians.
@@ -318,12 +325,14 @@ inline constexpr int k_crouch_drop_cap_percent = 8;
 /// \pre `suit` valid.
 /// \detail Greater than 0, strictly increasing light < medium < heavy, and at most
 ///   `describe(suit).height * k_crouch_drop_cap_percent / 100`: light 55 mm, medium 80 mm, heavy
-///   85 mm, half the largest 10 mm multiples that keep
-///   promises B and D (the ski field already
-///   holds the skier `k_ski_layer` above the surface). Promises B and D (file comment: skiing at
-///   view pitches -45 to +45 degrees every gun is clear of the posed body and the right hand
-///   reaches the grip of every gun) hold at these drops.
-/// \todo ISSUE 26-10-01-13 Body-motion and gun-roll test gaps
+///   85 mm. Each is half of 110, 160 and 170 mm: the largest drops on the grid of 10 mm multiples
+///   up to the cap that keep promises B and D (file comment: skiing at view pitches -45 to +45
+///   degrees every gun is clear of the posed body and the right hand reaches the grip of every
+///   gun), sampled by weapon_clearance_test's skiing promise sweep (every hand-held gun on every
+///   hand-held carrier, view yaws 0 and 125 degrees, the 5-degree pitch grid and its ends). The
+///   light's is bounded by D (at 120 mm the right hand misses the side-arm thumper's grip at +45
+///   degrees), the medium's and heavy's by the cap. The ski field already holds the skier
+///   `k_ski_layer` above the surface. B and D hold at these drops.
 [[nodiscard]] constexpr Length crouchDrop(suit::SuitType suit) {
     switch (suit) {
         case suit::SuitType::k_light:
@@ -523,9 +532,8 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
 ///   the head keeps its world pitch under the lean; `-D <= head_pitch <= U` always. With
 ///   `root_roll == 0` and the clamp inactive, the head bone's `forward` of `torsoSkeletonPose` has
 ///   world pitch `clamp(view_pitch, -C, C)`; with `root_pitch == root_roll == 0` that holds for
-///   every `view_pitch <= F` (`F` as `lookPose` defines it), and for every `view_pitch` the head
-///   carries the eye onto `lookEyeOffset`'s point (with `root_pitch == 0`, for every `view_pitch`).
-///   Pure.
+///   every `view_pitch <= F` (`F` as `lookPose` defines it), and the head carries the eye onto
+///   `lookEyeOffset`'s point for every `view_pitch`. Pure.
 [[nodiscard]] inline BodyMotion applyLookPose(BodyMotion motion, double view_pitch) {
     LookPose const pose = lookPose(view_pitch);
     double const theta =

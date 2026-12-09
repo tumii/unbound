@@ -374,6 +374,49 @@ TEST(WeaponPoseTest, AtTheElevationCapTheHeldPosesRightFollowsTheViewYawAtEveryY
     }
 }
 
+// The hand-held gun's roll about its barrel turns continuously with the pitch where it turns
+// fastest, looking steeply down (-75 to -89 degrees): between view pitches 0.05 degrees apart its
+// `right` and `up` turn by less than 1 degree (measured: at most 0.4; a roll flip would turn
+// them by up to 180), for every suit and every hand-held slot of its default loadout.
+TEST(WeaponPoseTest, TheHandHeldGunsRollTurnsContinuouslyLookingSteeplyDown) {
+    constexpr double k_step_deg = 0.05;
+    for (suit::SuitType const suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        PlayerState const state = makeState(suit);
+        for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
+            auto const slot = static_cast<InventorySlot>(i);
+            if (state.spawn.loadout.weapons[i] == weapon::WeaponType::k_none) continue;
+            HoldClass const cls = holdClassForSlot(suit, slot, state.spawn.loadout.weapons);
+            if (cls != HoldClass::k_side_arm && cls != HoldClass::k_small &&
+                cls != HoldClass::k_medium) {
+                continue;
+            }
+            auto const pose = [&](double pitch_deg) {
+                return firingWeaponPose(
+                    state,
+                    along(state, aimDirFromYawPitch(0.0, pitch_deg * std::numbers::pi / 180.0)),
+                    slot);
+            };
+            WeaponBoxPose previous = pose(-75.0);
+            for (int k = 1; -75.0 - k * k_step_deg >= -89.0 - 1e-9; ++k) {
+                double const pitch_deg = -75.0 - k * k_step_deg;
+                WeaponBoxPose const current = pose(pitch_deg);
+                double const right_turn_deg =
+                    std::acos(std::clamp(dot(previous.right, current.right), -1.0, 1.0)) * 180.0 /
+                    std::numbers::pi;
+                double const up_turn_deg =
+                    std::acos(std::clamp(dot(previous.up, current.up), -1.0, 1.0)) * 180.0 /
+                    std::numbers::pi;
+                SCOPED_TRACE(std::string(suit::name(suit)) + " slot " + std::to_string(i) +
+                             " pitch " + std::to_string(pitch_deg));
+                EXPECT_LT(right_turn_deg, 1.0);
+                EXPECT_LT(up_turn_deg, 1.0);
+                previous = current;
+            }
+        }
+    }
+}
+
 // --- throwOrigin ---
 
 TEST(ThrowOriginTest, LevelPlusXForTheLightIsTheEyePlusTheOffset) {

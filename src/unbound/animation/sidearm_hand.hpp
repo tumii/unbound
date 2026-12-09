@@ -17,6 +17,7 @@
 
 // The side arm in the right hand: its box in the closed hand, the fork link and the snap off the
 // forearm rest into the link hand, and the draw and put-away shares. Presentation only; pure.
+// The hold rules cited here (`humanArmPoses`, `settledHoldArms`) live in human_arm_pose.hpp.
 namespace unbound {
 
 /// \brief The side arm `w` closed in the right hand of `arm`: `forward = arm.hand_forward`,

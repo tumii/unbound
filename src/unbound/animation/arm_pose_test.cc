@@ -1547,6 +1547,32 @@ TEST(ArmPoseRigTest, TheReleaseHandIsOnThrowOriginAcrossThePitchClasses) {
     }
 }
 
+// With the look along the aim and the zero motion, throwOrigin lies within the arm's whole
+// length l1 + l2 + l3 (800 mm) of the root at every whole-degree pitch and yaw quarter on every
+// suit, so the release reach always puts the hand on it.
+TEST(ArmPoseRigTest, ThrowOriginIsWithinTheArmsLengthOfTheRootAtEveryPitch) {
+    for (suit::SuitType const suit : k_suits) {
+        std::array<MilliMeterI32, 3> const& lengths = suitGeometry(suit).arm.segment_lengths;
+        Length const whole = MilliMeterF64{lengths[0] + lengths[1] + lengths[2]};
+        Length farthest = 0.0 * mm;
+        for (double const yaw : k_yaws_deg) {
+            for (int pitch = -89; pitch <= 89; ++pitch) {
+                PlayerState state = returning(suit, 0 * ns);
+                state.live.look.view_yaw = yawToQuantum(radians(yaw));
+                state.live.look.view_pitch = pitchToQuantum(radians(pitch));
+                Vec3<double> const aim = aimDirFromYawPitch(radians(yaw), radians(pitch));
+                ArmPose const pose = armPose(state, along(state, aim), k_now, {});
+                Length const d = magnitude(throwOrigin(state, aim) - pose.joint[0]);
+                farthest = std::max(farthest, d);
+                EXPECT_LT(d, whole)
+                    << static_cast<int>(suit) << " yaw " << yaw << " pitch " << pitch;
+            }
+        }
+        std::printf("[measured] suit %d farthest throwOrigin from the root %.1f mm\n",
+                    static_cast<int>(suit), farthest.numerical_value_in(mm));
+    }
+}
+
 // Over the swing the hand never moves away from the release point, at every yaw and pitch.
 TEST(ArmPoseRigTest, TheSwingNeverMovesTheHandAwayFromThrowOrigin) {
     for (suit::SuitType const suit : k_suits) {

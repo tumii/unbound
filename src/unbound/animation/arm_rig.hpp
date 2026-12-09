@@ -78,8 +78,13 @@ inline constexpr double k_arm_release_lean_deg = 10.0;
 ///   the placing windup, hold and return is measured, not promised (`armPose`).
 inline constexpr std::array<double, 3> k_arm_hold_in_view_polar_deg{45.0, 50.0, 90.0};
 
-/// \brief See `k_arm_hold_in_view_polar_deg`: the azimuths of an arm rooted on the body's
-///   centre plane (`suitGeometry(suit).arm.root.right == 0`).
+/// \brief `k_hold_in_view`'s azimuths (degrees from forward toward right, root to hand) for an arm
+///   rooted on the body's centre plane (`suitGeometry(suit).arm.root.right == 0`): segment 1 turns
+///   70 degrees right, segment 2 10 degrees right, segment 3 10 degrees left. Engineering, chosen
+///   with `k_arm_hold_in_view_polar_deg` (45, 50, 90 degrees from straight up): with them the arm
+///   climbs right of the head and segment 3 comes forward level past its right side, back toward
+///   the centre, so at full windup and level aim the hand is inside the first-person frame and the
+///   held deployable stays out of the posed body (as `k_arm_hold_in_view_polar_deg` states).
 inline constexpr std::array<double, 3> k_arm_hold_in_view_azimuth_deg{70.0, 10.0, -10.0};
 
 /// \brief `k_hold_in_view`'s azimuths (degrees, root to hand) for an arm rooted right of the
@@ -356,7 +361,6 @@ namespace detail {
 ///   orthogonal, `up == cross(right, forward)`. Rigid in `chest`: turning `chest` and `effector`
 ///   together turns the box with them. Pure.
 /// \pre `chest` axes unit and orthogonal; `half_extents` all > 0; `rail` a `weaponRail` result.
-/// \todo ISSUE 26-09-28-18 State human arm pose promises and re-measure rig numbers
 [[nodiscard]] inline WeaponBoxPose hangingWeaponBox(Vec3<Length> const& effector,
                                                     BoneFrame const& chest,
                                                     Vec3<Length> const& half_extents,
