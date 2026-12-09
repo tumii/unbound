@@ -623,6 +623,78 @@ TEST_F(DeathTest, LoadoutRepickInPlayWithALiveReleasedBodyDoesNotPublish) {
     EXPECT_FALSE(m_state.loadout_repick_pending);
 }
 
+// --- the loadout reservation ---
+
+TEST_F(DeathTest, LoadoutReservationForALiveBodyIssuesOneReserveOnlyRequest) {
+    m_screen.app_mode = AppMode::k_playing;
+    m_state.loadout_reservation_pending = true;
+    DeathState const before = m_state;
+    (void)frame();
+    ASSERT_TRUE(m_requests.respawn.has_value());
+    EXPECT_TRUE(m_requests.respawn->reserve_only);
+    EXPECT_FALSE(m_state.loadout_reservation_pending);
+    EXPECT_EQ(m_state.awaiting_respawn, before.awaiting_respawn);
+    EXPECT_EQ(m_state.automatic_respawn_in_flight, before.automatic_respawn_in_flight);
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_playing);
+}
+
+TEST_F(DeathTest, LoadoutReservationOnTheSpawnScreenIsIssuedToo) {
+    m_screen.app_mode = AppMode::k_birds_eye_select_spawn;
+    m_funnel.map_edit_mode = true;
+    m_state.loadout_reservation_pending = true;
+    (void)frame();
+    ASSERT_TRUE(m_requests.respawn.has_value());
+    EXPECT_TRUE(m_requests.respawn->reserve_only);
+    EXPECT_TRUE(m_funnel.map_edit_mode) << "the reservation leaves map-edit mode alone";
+    EXPECT_FALSE(m_state.loadout_reservation_pending);
+}
+
+enum class ReservationBlock : std::uint8_t {
+    k_tutorial,
+    k_watching,
+    k_no_spot,
+    k_held_body,
+    k_awaited,
+    k_no_body
+};
+
+class DeathReservationBlockedTest : public DeathTest,
+                                    public ::testing::WithParamInterface<ReservationBlock> {};
+
+TEST_P(DeathReservationBlockedTest, IssuesNoRequestAndStillClearsTheFlag) {
+    m_screen.app_mode = AppMode::k_playing;
+    switch (GetParam()) {
+        case ReservationBlock::k_tutorial:
+            m_session.tutorial_active = true;
+            break;
+        case ReservationBlock::k_watching:
+            m_funnel.join_funnel.watching = true;
+            break;
+        case ReservationBlock::k_no_spot:
+            m_funnel.remembered_spawn.reset();
+            break;
+        case ReservationBlock::k_held_body:
+            setHeldBody(false);
+            break;
+        case ReservationBlock::k_awaited:
+            m_state.awaiting_respawn = true;
+            break;
+        case ReservationBlock::k_no_body:
+            setNoBody();
+            break;
+    }
+    m_state.loadout_reservation_pending = true;
+    (void)frame();
+    EXPECT_FALSE(m_requests.respawn.has_value());
+    EXPECT_FALSE(m_state.loadout_reservation_pending);
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    Blocks, DeathReservationBlockedTest,
+    ::testing::Values(ReservationBlock::k_tutorial, ReservationBlock::k_watching,
+                      ReservationBlock::k_no_spot, ReservationBlock::k_held_body,
+                      ReservationBlock::k_awaited, ReservationBlock::k_no_body));
+
 // --- the loadout re-pick over body x screen x spot ---
 
 enum class RepickBody : std::uint8_t { k_timed_hold, k_until_release, k_awaited, k_live_released };
@@ -953,6 +1025,7 @@ TEST_F(DeathTest, ForgetSpawnPicksClearsEveryPickAndPendingRespawn) {
     m_state.automatic_respawn_in_flight = true;
     m_state.spawn_release_latched = true;
     m_state.loadout_repick_pending = true;
+    m_state.loadout_reservation_pending = true;
     m_state.death_respawn_published = true;
     m_state.had_real_spawn = true;
     m_state.killcam_grace_until_ns = m_in.now_ns;
@@ -970,6 +1043,7 @@ TEST_F(DeathTest, ForgetSpawnPicksClearsEveryPickAndPendingRespawn) {
     EXPECT_FALSE(m_state.automatic_respawn_in_flight);
     EXPECT_FALSE(m_state.spawn_release_latched);
     EXPECT_FALSE(m_state.loadout_repick_pending);
+    EXPECT_FALSE(m_state.loadout_reservation_pending);
     EXPECT_FALSE(m_state.death_respawn_published);
     EXPECT_FALSE(m_state.had_real_spawn);
     EXPECT_FALSE(m_state.killcam_grace_until_ns.has_value());
