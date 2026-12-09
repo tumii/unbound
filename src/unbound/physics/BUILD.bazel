@@ -337,6 +337,7 @@ cc_test(
     deps = [
         ":sim",
         ":types",
+        "//src/unbound/testing:agent_fixtures",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/world:map_data",
         "//unbound/common:angle",
@@ -370,6 +371,7 @@ cc_test(
     deps = [
         ":sim",
         ":types",
+        "//src/unbound/testing:agent_fixtures",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/world:structure_contains",
         "//unbound/common:angle",
@@ -400,6 +402,7 @@ cc_test(
     deps = [
         ":sim",
         ":types",
+        "//src/unbound/testing:agent_fixtures",
         "//unbound/common:suit",
         "//unbound/kinematics:jet_ground_effect",
         "//unbound/kinematics:presentation_fold",
@@ -673,6 +676,7 @@ cc_test(
     deps = [
         ":sim",
         ":types",
+        "//src/unbound/testing:agent_fixtures",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/world:structure_contains",
         "//unbound/common:angle",
@@ -1268,6 +1272,7 @@ cc_test(
         ":sim",
         ":types",
         "//src/unbound/sync:serialization",
+        "//src/unbound/testing:agent_fixtures",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/world:map_data",
         "//unbound/common:angle",
@@ -1302,6 +1307,7 @@ cc_test(
     srcs = ["explosion_test.cc"],
     deps = [
         ":sim",
+        "//src/unbound/testing:agent_fixtures",
         "//unbound/common:angle",
         "//unbound/common:suit",
         "//unbound/common:weapon",
@@ -1432,6 +1438,7 @@ cc_test(
     srcs = ["grapple_step_test.cc"],
     data = ["//maps:katabatic_t2_ubdmap"],
     deps = [
+        "//src/unbound/testing:agent_fixtures",
         "//src/unbound/testing:structure_fixtures",
         ":sim",
         ":solid_set",
@@ -1466,6 +1473,7 @@ cc_test(
     deps = [
         ":sim",
         ":types",
+        "//src/unbound/testing:agent_fixtures",
         "//src/unbound/testing:net_test_util",
         "//src/unbound/world:map_data",
         "//unbound/common:angle",

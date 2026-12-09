@@ -43,6 +43,7 @@
 #include "src/unbound/server/server_command.hpp"
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/sync/serialization.hpp"
+#include "src/unbound/testing/agent_fixtures.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/map_catalog.hpp"
 #include "src/unbound/world/map_data.hpp"
@@ -99,16 +100,6 @@ void sendPredicted(GameClient& client, PlayerInputState const& input, Channel& c
     PredictedTick const predicted = client.predict(input);
     channel.send(encodeInputs({predicted.controls}));
     if (!predicted.actions.empty()) channel.send(encodeActions(predicted.actions));
-}
-
-// A default-constructed agent with the Light suit's own energy/armor maxima and a full arm pouch
-// -- what a spawn factory gives a fresh body (PlayerState itself defaults all three to 0).
-PlayerState freshAgent() {
-    PlayerState state;
-    state.live.vitals.energy = suit::describe(state.spawn.suit_type).energy;
-    state.live.vitals.armor = suit::describe(state.spawn.suit_type).armor;
-    state.live.arm.items_ready = armCapacity(state.spawn.suit_type, state.live.arm.item);
-    return state;
 }
 
 using namespace mp_units::si::unit_symbols;

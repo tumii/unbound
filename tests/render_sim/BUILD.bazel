@@ -123,6 +123,7 @@ cc_test(
     deps = [
         "//src/unbound/physics:sim",
         "//src/unbound/physics:types",
+        "//src/unbound/testing:agent_fixtures",
         "//src/unbound/world:map_data",
         "//unbound/common:suit",
         "//unbound/common:types",

@@ -202,13 +202,14 @@ static_assert(extension<weapon::Marker>(weapon::WeaponType::k_marker)->pouch_rel
     return DeployableKind::k_mine;
 }
 
-/// \brief True when `item == k_grenade` and `arm_weapon`'s behavior is `k_hover` (a mine that
-///   settles mid-air/on contact) or `k_placed` (a ground mine, placed directly) -- either way the
-///   pouch's items become `DeployableKind::k_mine` deployables that outlive their own throw,
-///   unlike every other throwable. False for every other `item`,
-///   `k_flag` included.
+/// \brief True when `item == k_grenade`, `arm_weapon` is an arm throwable
+///   (`weapon::isArmThrowable`, as `armPlaces` requires) and its behavior is `k_hover` (a mine
+///   that settles mid-air/on contact) or `k_placed` (a ground mine, placed directly) -- either way
+///   the pouch's items become `DeployableKind::k_mine` deployables that outlive their own throw,
+///   unlike every other throwable. False for every other `item`, `k_flag` included, and for a
+///   non-throwable `arm_weapon` such as `k_protector`.
 [[nodiscard]] constexpr bool armCarriesMines(ArmItem item, weapon::WeaponType arm_weapon) {
-    return item == ArmItem::k_grenade &&
+    return item == ArmItem::k_grenade && weapon::isArmThrowable(arm_weapon) &&
            (weapon::behavior(arm_weapon) == weapon::ImpactBehavior::k_hover ||
             weapon::behavior(arm_weapon) == weapon::ImpactBehavior::k_placed);
 }

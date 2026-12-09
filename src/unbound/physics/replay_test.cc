@@ -9,6 +9,7 @@
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/ski_field.hpp"
 #include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/testing/agent_fixtures.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/region.hpp"
@@ -32,16 +33,6 @@
 // all silently break, so it must fail loudly here first.
 namespace unbound {
 namespace {
-
-// A default-constructed agent with the Light suit's own energy/armor maxima and a full arm pouch
-// -- what a spawn factory gives a fresh body (PlayerState itself defaults all three to 0).
-PlayerState freshAgent() {
-    PlayerState state;
-    state.live.vitals.energy = suit::describe(state.spawn.suit_type).energy;
-    state.live.vitals.armor = suit::describe(state.spawn.suit_type).armor;
-    state.live.arm.items_ready = armCapacity(state.spawn.suit_type, state.live.arm.item);
-    return state;
-}
 
 // makeFlatMap (a flat, in-memory 2x2 heightfield -- ground at z=0, up-normal
 // everywhere, so the test needs no map asset on disk) comes from

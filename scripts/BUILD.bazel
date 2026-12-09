@@ -1,0 +1,26 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
+load("@rules_python//python:defs.bzl", "py_test")
+
+# The pure cores of the dependency scripts; every bazel query they make is mocked.
+py_test(
+    name = "depgraph_test",
+    srcs = [
+        "depgraph.py",
+        "depgraph_test.py",
+    ],
+    size = "small",
+    legacy_create_init = False,
+    main = "depgraph_test.py",
+)
+
+py_test(
+    name = "unused_deps_test",
+    srcs = [
+        "unused_deps.py",
+        "unused_deps_test.py",
+    ],
+    size = "small",
+    legacy_create_init = False,
+    main = "unused_deps_test.py",
+)
