@@ -368,7 +368,6 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
         host.poll();  // accept a joiner / ingest its spawn + inputs
         for (PendingCommand const& pending : host.takePendingCommands()) {
             std::optional<MapLoadingScope> map_loading;
-            // ISSUE 26-11-14-14 Session map change reads the map file twice
             if (std::holds_alternative<ChangeMapCommand>(pending.command)) {
                 ChangeMapCommand const& change_map = std::get<ChangeMapCommand>(pending.command);
                 map_loading.emplace(

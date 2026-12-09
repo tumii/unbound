@@ -644,7 +644,6 @@ def _box_groups(boxes):
     return list(groups.values())
 
 
-# ISSUE 26-11-22-02 flat box tops cut through sloped terrain as grey patches
 def drop_low_patches(boxes, height_mm, step_mm):
     """\\brief The boxes (manifest mm) without the low patches, in order: a connected group
     (_box_groups) every box of which has its top less than LOW_PATCH_MM (1.5 m) above the highest

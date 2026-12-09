@@ -19,7 +19,7 @@ struct AimHudGates {
 ///   other `scene` field is ignored. Pure.
 /// \param overlays_hidden `hudOverlaysHidden` of the frame's `HudState`.
 /// \param playing Whether the frame shows the world (`sceneShowsWorldState`), not map select.
-/// \todo ISSUE 26-09-12-00 Fix crosshair contrast, rasterisation, placement and gate test
+/// \todo ISSUE 26-12-09-02 The first-person kill-cam should show the killer's actual aim
 [[nodiscard]] inline AimHudGates aimHudGates3d(FrameScene const& scene, bool overlays_hidden,
                                                bool playing) {
     bool const shown = !overlays_hidden && playing;

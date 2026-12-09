@@ -5,4 +5,4 @@ Where: src/unbound/shell/cameras.hpp; src/unbound/shell/frame_assembly.cpp (deat
 
 The cameras keep per-step entry points behind `shell::stepShell` (the accepted module shape). What remains of the plan's camera design:
 - [ ] (a) The death-zoom pose is computed in the frame assembly from `DeathState::death_zoom`, while the plan has the cameras own every camera override (a camera-owned `zoom_start` with a `k_end_death_zoom` request); two `CameraRequest`s reach the cameras per frame (the kill-cam one before death, the zoom start after it).
-- [ ] (c) `server_main` links `shell:view_policy`; consider whether `sliceViewAllowedByClamp` belongs outside the client shell.
+- [ ] (c) `server_main` links `shell:view_policy`; consider whether `sliceViewAllowedByClamp` belongs outside the client shell. Decided: move `sliceViewAllowedByClamp` to a neutral (non-shell) module if it is pure.

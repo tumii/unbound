@@ -75,7 +75,6 @@ struct DeployableFallTick {
 ///   kind loses the same share of hitpoints_max (up to rounding). Every field not named here is
 ///   copied. Emits nothing. Pure.
 /// \todo ISSUE 26-11-28-13 A fallen deployable can rest half inside a wall or fall past a ledge
-/// \todo ISSUE 26-11-28-14 Deployable fall: horizontal blocked-move rule to confirm
 [[nodiscard]] DeployableFallTick stepDeployableFall(
     DeployableState const& d, GameMap const& map, std::span<StructurePrimitive const> other_solids,
     TickPoint now, NanosecondI64 dt);

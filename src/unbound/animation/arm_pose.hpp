@@ -309,7 +309,6 @@ namespace detail {
 ///   `flags[i]`; a flag past its end reads a default `FlagPresentation`, never pulled in). The
 ///   defaults are an agent that never switched and flags never grabbed.
 /// \todo ISSUE 26-09-15-06 Idle arm and hang pose interpenetrate stowed guns
-/// \todo ISSUE 26-10-06-04 Utility arm and body proportion measured residuals
 /// \todo ISSUE 26-10-18-09 Arm-slot gun on the helmet crown; arm-slot HUD art
 [[nodiscard]] ArmPose armPose(PlayerState const& state, WeaponAim const& aim, TickPoint now,
                               std::span<FlagState const> flags, BodyMotion const& motion = {},

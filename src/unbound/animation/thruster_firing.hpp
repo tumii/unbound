@@ -232,7 +232,6 @@ struct ThrusterFire {
 ///   `k_main_lower_outer`. Every other main refuses none for this reason. No slide row of
 ///   `k_jet_slides` clears them without refusing others; the refused orb stays dark while the
 ///   cluster's other orbs fire.
-/// \todo ISSUE 26-11-25-19 Mains blocked between jets by an orb of their own cluster
 [[nodiscard]] bool thrusterPodAllows(suit::SuitType suit, ThrusterClearance const& clearance,
                                      std::span<ThrusterPodInput const> pods, std::size_t index,
                                      Vec3<double> const& v, MilliMeterF64 length);

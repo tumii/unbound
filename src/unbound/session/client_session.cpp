@@ -334,7 +334,6 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                     if (announced_sim_rules) {
                         client->setMatchOverride(announced_sim_rules->friendly_fire);
                     }
-                    // ISSUE 26-09-21-07 Net/app test gaps and flaky assumptions
                     connect_progress.connected = true;
                     session_view.setConnectProgress(connect_progress);
                 } else if (messageType(datagram) == MessageType::k_session_info) {

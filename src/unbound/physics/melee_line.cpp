@@ -50,7 +50,8 @@ Vec3<double> scaled(Vec3<double> const& v, double factor) {
 
 }  // namespace
 
-// ISSUE 26-11-14-07 Melee line: test gaps and the authored swing look
+// The origin uses this tick's view look (speedLanceAxis) while an authored swing uses its latched
+// look; the origin is clamped into the attacker's capsule, so the difference stays inside the body.
 bool meleeLineClear(GameMap const& map, PlayerState const& attacker, PlayerState const& target) {
     Vec3<Length> const butt = speedLanceAxis(attacker).butt;
     Vec3<double> origin{butt.x.numerical_value_in(mm), butt.y.numerical_value_in(mm),

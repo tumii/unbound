@@ -305,7 +305,6 @@ TEST(BoomBlasterSmokeTest, OneShotSpawnsEveryPelletWithConsecutiveIds) {
     for (std::size_t i = 1; i < ids.size(); ++i) EXPECT_EQ(ids[i], ids[i - 1] + 1);
 }
 
-// ISSUE 26-10-29-07 Boom blaster: push-damage agreement and the light's armor margin untested
 TEST(BoomBlasterSmokeTest, TheLightTakesThePushDamageFromThePushes) {
     WorldState start = scenarioOne();
     Pair const r = run(start, aimAtLightsChest(), 30);

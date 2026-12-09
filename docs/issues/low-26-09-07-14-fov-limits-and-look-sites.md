@@ -5,4 +5,4 @@ Where: config/game_config_fields.cpp (fov_min_deg, fov_deg, fov_max_deg); render
 
 Widen the FOV hard limits; done when the item below is resolved.
 
-- [ ] (a) `fov_min_deg`/`fov_deg`/`fov_max_deg` hard limits are 20..120; widen to 10..180. Waits on ISSUE 26-12-08-61 (180 is degenerate for a perspective projection).
+- [ ] (a) `fov_min_deg`/`fov_deg`/`fov_max_deg` hard limits are 20..120; widen them. Decided: 10..170 (180 is degenerate for a perspective projection).

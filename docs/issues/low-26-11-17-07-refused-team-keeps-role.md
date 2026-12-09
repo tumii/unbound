@@ -8,3 +8,5 @@ The player stays on its old team and the role it picked for the requested team i
 The role-pick funnel always sends team and role together, so a refused switch silently changes the role on the player's current team.
 
 Decide: keep (the role is the player's wish, whichever team they end on) or apply the role only when the team part succeeded or the team was already the requested one.
+
+Decided: apply the requested role only when the team part succeeded or the team already matched.
