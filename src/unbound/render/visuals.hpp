@@ -407,11 +407,10 @@ inline constexpr std::uint8_t k_shield_bar_overlay_alpha = k_shield_bar_color.a;
 // border/shell, which fades from render::shieldFlashAlpha instead (see above).
 inline constexpr std::int64_t k_shield_blink_half_period_ns = 150'000'000;  // 150ms on/off
 
-// --- Structure slice cross-section (2D) -------------------------------
+// --- Deployable slice cross-section outline (2D) ----------------------
 // The 2D view is a vertical cut through the world along the slice line; a
-// structure/deployable solid shows where it crosses that plane. Steel-gray,
-// semi-transparent so ground/agents read through, with a brighter outline.
-inline constexpr SDL_FColor k_structure_slice_fill{0.42f, 0.46f, 0.52f, 0.55f};
+// deployable's solid shows where it crosses that plane, outlined in this
+// bright steel-grey. (Map structures draw in their own StructureStyle.)
 inline constexpr SDL_FColor k_structure_slice_outline{0.78f, 0.84f, 0.92f, 0.9f};
 
 // --- Deployable visuals ------------------------------------------------

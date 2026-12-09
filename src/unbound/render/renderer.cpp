@@ -761,15 +761,37 @@ std::optional<std::pair<double, double>> sliceRectSpan(Slice const& slice, doubl
     return std::make_pair(lo, hi);
 }
 
+// Strokes the closed loop `screen` in `outline_color` at `outline_thickness_px` (<=1 is a plain
+// 1px loop; a larger value grows the loop outward from `centroid` in ~0.5px steps --
+// SDL_RenderLines itself has no thickness parameter).
+void strokeSliceLoop(SDL_Renderer* renderer, std::span<SDL_FPoint const> screen,
+                     SDL_FPoint centroid, SDL_FColor outline_color, float outline_thickness_px) {
+    SDL_SetRenderDrawColorFloat(renderer, outline_color.r, outline_color.g, outline_color.b,
+                                outline_color.a);
+    std::size_t const n = screen.size();
+    int const steps =
+        std::max(1, static_cast<int>(std::lround((outline_thickness_px - 1.0f) * 2.0f)) + 1);
+    std::vector<SDL_FPoint> loop(n + 1);
+    for (int step = 0; step < steps; ++step) {
+        float const grow = static_cast<float>(step) * 0.5f;
+        for (std::size_t i = 0; i < n; ++i) {
+            SDL_FPoint const dir{screen[i].x - centroid.x, screen[i].y - centroid.y};
+            float const len = std::sqrt(dir.x * dir.x + dir.y * dir.y);
+            float const scale = len > 1e-6f ? (len + grow) / len : 1.0f;
+            loop[i] = SDL_FPoint{centroid.x + dir.x * scale, centroid.y + dir.y * scale};
+        }
+        loop[n] = loop[0];
+        SDL_RenderLines(renderer, loop.data(), static_cast<int>(n + 1));
+    }
+}
+
 // Fills a convex quad given as four (slice-coord, world-z) corners in order, then strokes its
-// outline in `outline_color` at `outline_thickness_px` (<=1 is a plain 1px loop; a larger value
-// grows the loop outward from its own centroid in ~0.5px steps -- SDL_RenderLines itself has no
-// thickness parameter).
+// outline (strokeSliceLoop about the corners' centroid).
 void fillSliceQuad(SDL_Renderer* renderer, Camera const& camera, std::array<double, 4> const& s,
                    std::array<double, 4> const& z, SDL_FColor fill_color, SDL_FColor outline_color,
                    float outline_thickness_px) {
-    SDL_FPoint p[4];
-    for (int i = 0; i < 4; ++i) p[i] = worldToScreen(camera, s[i], z[i]);
+    std::array<SDL_FPoint, 4> p{};
+    for (std::size_t i = 0; i < 4; ++i) p[i] = worldToScreen(camera, s[i], z[i]);
     SDL_Vertex const verts[4] = {
         {p[0], fill_color, SDL_FPoint{0.0f, 0.0f}},
         {p[1], fill_color, SDL_FPoint{0.0f, 0.0f}},
@@ -779,30 +801,14 @@ void fillSliceQuad(SDL_Renderer* renderer, Camera const& camera, std::array<doub
     int const idx[6] = {0, 1, 2, 0, 2, 3};
     SDL_RenderGeometry(renderer, nullptr, verts, 4, idx, 6);
 
-    SDL_SetRenderDrawColorFloat(renderer, outline_color.r, outline_color.g, outline_color.b,
-                                outline_color.a);
     SDL_FPoint const centroid{(p[0].x + p[1].x + p[2].x + p[3].x) * 0.25f,
                               (p[0].y + p[1].y + p[2].y + p[3].y) * 0.25f};
-    int const steps =
-        std::max(1, static_cast<int>(std::lround((outline_thickness_px - 1.0f) * 2.0f)) + 1);
-    for (int step = 0; step < steps; ++step) {
-        float const grow = static_cast<float>(step) * 0.5f;
-        SDL_FPoint loop[5];
-        for (int i = 0; i < 4; ++i) {
-            SDL_FPoint const dir{p[i].x - centroid.x, p[i].y - centroid.y};
-            float const len = std::sqrt(dir.x * dir.x + dir.y * dir.y);
-            float const scale = len > 1e-6f ? (len + grow) / len : 1.0f;
-            loop[i] = SDL_FPoint{centroid.x + dir.x * scale, centroid.y + dir.y * scale};
-        }
-        loop[4] = loop[0];
-        SDL_RenderLines(renderer, loop, 5);
-    }
+    strokeSliceLoop(renderer, p, centroid, outline_color, outline_thickness_px);
 }
 
 // Fills a convex polygon given as (slice-coord, world-z) points in any order around its interior
 // (sorted here by angle about their centroid), then strokes its outline the same way
 // fillSliceQuad does. Fewer than three points draw nothing.
-// ISSUE 26-10-11-08 Tapered box: untested paths and small leftovers
 void fillSlicePolygon(SDL_Renderer* renderer, Camera const& camera,
                       std::vector<std::pair<double, double>> points, SDL_FColor fill_color,
                       SDL_FColor outline_color, float outline_thickness_px) {
@@ -839,73 +845,7 @@ void fillSlicePolygon(SDL_Renderer* renderer, Camera const& camera,
     }
     SDL_RenderGeometry(renderer, nullptr, verts.data(), static_cast<int>(verts.size()), idx.data(),
                        static_cast<int>(idx.size()));
-
-    SDL_SetRenderDrawColorFloat(renderer, outline_color.r, outline_color.g, outline_color.b,
-                                outline_color.a);
-    int const steps =
-        std::max(1, static_cast<int>(std::lround((outline_thickness_px - 1.0f) * 2.0f)) + 1);
-    std::vector<SDL_FPoint> loop(screen.size() + 1);
-    for (int step = 0; step < steps; ++step) {
-        float const grow = static_cast<float>(step) * 0.5f;
-        for (int i = 0; i < n; ++i) {
-            SDL_FPoint const dir{screen[i].x - centroid.x, screen[i].y - centroid.y};
-            float const len = std::sqrt(dir.x * dir.x + dir.y * dir.y);
-            float const scale = len > 1e-6f ? (len + grow) / len : 1.0f;
-            loop[i] = SDL_FPoint{centroid.x + dir.x * scale, centroid.y + dir.y * scale};
-        }
-        loop[n] = loop[0];
-        SDL_RenderLines(renderer, loop.data(), n + 1);
-    }
-}
-
-// The (slice-coord, world-z) points where the vertical slice plane cuts the twelve edges of a
-// tapered box: the corners of its exact convex cross-section (unordered, possibly repeated).
-std::vector<std::pair<double, double>> taperedBoxSlicePoints(Slice const& slice,
-                                                             StructurePrimitive const& box) {
-    double const cos_yaw = std::cos(box.yaw_rad);
-    double const sin_yaw = std::sin(box.yaw_rad);
-    double const hz = box.half_z_mm;
-    std::array<Vec3d, 8> corners{};
-    for (int level = 0; level < 2; ++level) {
-        double const local_z = level == 0 ? -hz : hz;
-        BoxSectionMm const section = boxSectionAt(box, local_z);
-        std::array<std::pair<double, double>, 4> const local{
-            std::pair{section.min_x_mm, section.min_y_mm},
-            std::pair{section.max_x_mm, section.min_y_mm},
-            std::pair{section.max_x_mm, section.max_y_mm},
-            std::pair{section.min_x_mm, section.max_y_mm}};
-        for (int i = 0; i < 4; ++i) {
-            auto const [lx, ly] = local[i];
-            corners[level * 4 + i] =
-                Vec3d{box.center_x_mm + cos_yaw * lx - sin_yaw * ly,
-                      box.center_y_mm + sin_yaw * lx + cos_yaw * ly, box.center_z_mm + local_z};
-        }
-    }
-    auto const side_of = [&](Vec3d const& q) {
-        return (q.x - slice.origin.x) * slice.direction.y -
-               (q.y - slice.origin.y) * slice.direction.x;
-    };
-    std::vector<std::pair<double, double>> points;
-    auto const cut = [&](int a, int b) {
-        double const fa = side_of(corners[a]);
-        double const fb = side_of(corners[b]);
-        if ((fa > 0.0 && fb > 0.0) || (fa < 0.0 && fb < 0.0)) return;
-        if (fa == fb) {
-            for (Vec3d const& q : {corners[a], corners[b]}) {
-                points.emplace_back(sliceCoordinate(slice, q.x, q.y), q.z);
-            }
-            return;
-        }
-        double const t = fa / (fa - fb);
-        Vec3d const q = corners[a] + (corners[b] - corners[a]) * t;
-        points.emplace_back(sliceCoordinate(slice, q.x, q.y), q.z);
-    };
-    for (int i = 0; i < 4; ++i) {
-        cut(i, (i + 1) % 4);
-        cut(4 + i, 4 + (i + 1) % 4);
-        cut(i, 4 + i);
-    }
-    return points;
+    strokeSliceLoop(renderer, screen, centroid, outline_color, outline_thickness_px);
 }
 
 }  // namespace
@@ -962,7 +902,7 @@ void drawStructureSlices(SDL_Renderer* renderer, Camera const& camera,
         switch (sp.kind) {
             case StructureKind::k_box: {
                 if (boxIsTapered(sp)) {
-                    fillSlicePolygon(renderer, camera, taperedBoxSlicePoints(slice, sp), fill_color,
+                    fillSlicePolygon(renderer, camera, structureSlicePoints(slice, sp), fill_color,
                                      outline_color, outline_thickness_px);
                     break;
                 }
@@ -1102,6 +1042,16 @@ void drawStructureSlices(SDL_Renderer* renderer, Camera const& camera,
                 break;
             }
         }
+    }
+}
+
+void drawStyledStructureSlices(SDL_Renderer* renderer, Camera const& camera,
+                               std::span<StructurePrimitive const> structures, Slice const& slice) {
+    auto const to_sdl = [](LayerRgba const& c) { return SDL_FColor{c.r, c.g, c.b, c.a}; };
+    for (StructurePrimitive const& s : structures) {
+        SliceStructureColors const colors = sliceStructureColors(s.style);
+        drawStructureSlices(renderer, camera, std::span(&s, 1), slice, to_sdl(colors.fill),
+                            to_sdl(colors.outline));
     }
 }
 

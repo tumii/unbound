@@ -299,8 +299,7 @@ class Renderer2d final : public Renderer {
                              s.ego_has_body, mmD(snapshot.live.body.position.x),
                              mmD(snapshot.live.body.position.y),
                              render::boundsGridDrawDistanceMm(s.bounds_grid_distance_m));
-            drawStructureSlices(m_renderer, m_camera, m_map->structures, s.slice,
-                                k_structure_slice_fill, k_structure_slice_outline);
+            drawStyledStructureSlices(m_renderer, m_camera, m_map->structures, s.slice);
             drawDeployableSlices(m_renderer, m_camera, s.deployables, s.slice,
                                  tickFromNanos(s.pose_ns), s, palette);
             drawRubberPatches(m_renderer, m_camera, s.slice, s.rubber_patches, s.pose_ns);

@@ -75,8 +75,7 @@ struct SpawnZoneFill {
 ///   draws the fill as an always-on-top overlay (spawn_zone_renderer.hpp), so no height here
 ///   could make it visible or hide it. A zone whose footprint is degenerate (a boundary loop
 ///   that will not resolve) contributes nothing. Star-shaped-from-the-centroid footprints only
-///   -- circles and walls always are; a concave polygon's fan can wind wrong on a reflex corner,
-///   the same known gap as region_wall_mesh's caps.
+///   -- circles and walls always are; a concave polygon's fan can wind wrong on a reflex corner.
 /// \todo ISSUE 26-08-03-00 Fix region clipping and polygon fan edge cases
 [[nodiscard]] std::vector<SpawnZoneFill> buildSpawnZoneFills(GameMap const& map,
                                                              double arc_length_mm = 400.0,

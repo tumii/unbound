@@ -94,6 +94,17 @@ void visibleNormal(Region const& region, double shape_nx, double shape_ny, float
     *out_y = static_cast<float>(sign * shape_ny);
 }
 
+/// \brief The shape-outward normal of the loop segment `a` -> `b` (before the sign flip of
+///   visibleNormal).
+/// \detail A polygon's loop vertex carries the normal of its outgoing edge, so the segment takes
+///   `a`'s alone; a circle or wall shape takes the mean of both vertices' normals, which blends
+///   smoothly around its tessellated curve.
+std::array<double, 2> segmentShapeNormal(Region const& region, BoundaryLoopVertex const& a,
+                                         BoundaryLoopVertex const& b) {
+    if (region.shape == RegionShape::k_polygon) return {a.normal_x, a.normal_y};
+    return {(a.normal_x + b.normal_x) * 0.5, (a.normal_y + b.normal_y) * 0.5};
+}
+
 // The height of a k_solid region's own flat/terrain-following cap face (top
 // or bottom) at an INTERIOR point (x_mm, y_mm) -- what a cap's fan needs
 // beyond the centroid, since regionBoundaryLoop only resolves the span AT
@@ -161,12 +172,68 @@ std::array<float, 3> piecePoint(PieceEnd const& e, double z) {
     return {static_cast<float>(e.x), static_cast<float>(e.y), static_cast<float>(z)};
 }
 
-// Fan-triangulates `loop` (already CCW in plan view, regionBoundaryLoop's own
-// contract) from its centroid into a horizontal cap at `top`'s resolved
-// height, sharing the loop's own vertices (and hence its exact z) with the
-// side wall so the cap meets it without a seam. Valid for any convex
-// footprint (circle, wall/capsule) -- a concave polygon's fan could wind
-// wrong on its reflex corners (ISSUE 26-08-03-00).
+/// \brief Twice the signed plan area of the triangle (a, b, c): positive when counter-clockwise.
+double signedArea2(std::array<float, 3> const& a, std::array<float, 3> const& b,
+                   std::array<float, 3> const& c) {
+    return ((static_cast<double>(b[0]) - a[0]) * (static_cast<double>(c[1]) - a[1])) -
+           ((static_cast<double>(b[1]) - a[1]) * (static_cast<double>(c[0]) - a[0]));
+}
+
+/// \brief Whether plan point `p` lies inside or on the triangle (a, b, c), which is
+///   counter-clockwise.
+bool inTriangleOrOnEdge(std::array<float, 3> const& p, std::array<float, 3> const& a,
+                        std::array<float, 3> const& b, std::array<float, 3> const& c) {
+    return signedArea2(a, b, p) >= 0.0 && signedArea2(b, c, p) >= 0.0 &&
+           signedArea2(c, a, p) >= 0.0;
+}
+
+/// \brief Ear-clips the counter-clockwise plan polygon `points` into counter-clockwise index
+///   triples.
+/// \detail An ear is a strictly convex vertex whose triangle with its two neighbours holds no
+///   other remaining vertex (inside or on an edge, plan positions equal to one of the three corners
+///   excepted); the first ear in the remaining order is clipped each round. Collinear vertices
+///   (resampled points on a straight side) are kept until a clip makes them convex. Should no ear
+///   remain (a self-touching polygon), the rest is fanned from its first vertex.
+std::vector<std::array<std::size_t, 3>> earClip(std::vector<std::array<float, 3>> const& points) {
+    std::vector<std::size_t> remaining(points.size());
+    for (std::size_t i = 0; i < remaining.size(); ++i) remaining[i] = i;
+    std::vector<std::array<std::size_t, 3>> out;
+    auto const same_plan = [&](std::size_t i, std::size_t j) {
+        return points[i][0] == points[j][0] && points[i][1] == points[j][1];
+    };
+    while (remaining.size() > 3) {
+        std::size_t const m = remaining.size();
+        bool clipped = false;
+        for (std::size_t k = 0; k < m && !clipped; ++k) {
+            std::size_t const ia = remaining[(k + m - 1) % m];
+            std::size_t const ib = remaining[k];
+            std::size_t const ic = remaining[(k + 1) % m];
+            if (signedArea2(points[ia], points[ib], points[ic]) <= 0.0) continue;
+            bool const blocked = std::ranges::any_of(remaining, [&](std::size_t j) {
+                if (same_plan(j, ia) || same_plan(j, ib) || same_plan(j, ic)) return false;
+                return inTriangleOrOnEdge(points[j], points[ia], points[ib], points[ic]);
+            });
+            if (blocked) continue;
+            out.push_back({ia, ib, ic});
+            remaining.erase(remaining.begin() + static_cast<std::ptrdiff_t>(k));
+            clipped = true;
+        }
+        if (!clipped) break;
+    }
+    for (std::size_t k = 1; k + 1 < remaining.size(); ++k) {
+        out.push_back({remaining[0], remaining[k], remaining[k + 1]});
+    }
+    return out;
+}
+
+// Triangulates `loop` (already CCW in plan view, regionBoundaryLoop's own
+// contract) into a horizontal cap at `top`'s resolved height, sharing the
+// loop's own vertices (and hence their exact z) with the side wall so the cap
+// meets it without a seam. When every triangle of the fan from the loop's
+// vertex centroid is counter-clockwise in plan (any convex footprint: circle,
+// wall/capsule, convex polygon), the cap is that fan, its centre at the cap's
+// own height there; otherwise (a polygon with a reflex corner the centroid
+// does not see) it is the loop ear-clipped, with no centre vertex.
 void emitCap(GameMap const& map, Region const& region, std::vector<BoundaryLoopVertex> const& loop,
              bool top, std::vector<CapTriangle>& out) {
     std::size_t const n = loop.size() - 1;
@@ -182,21 +249,34 @@ void emitCap(GameMap const& map, Region const& region, std::vector<BoundaryLoopV
     std::optional<double> const center_z = capHeightMm(map, region, cx, cy, top);
     if (!center_z.has_value()) return;
 
-    auto const boundary_point = [&](BoundaryLoopVertex const& p) {
-        return loopPoint(p, (top ? p.z_top_mm : p.z_bottom_mm).numerical_value_in(mm));
-    };
+    std::vector<std::array<float, 3>> boundary(n);
+    for (std::size_t i = 0; i < n; ++i) {
+        BoundaryLoopVertex const& p = loop[i];
+        boundary[i] = loopPoint(p, (top ? p.z_top_mm : p.z_bottom_mm).numerical_value_in(mm));
+    }
     std::array<float, 3> const center = {static_cast<float>(cx), static_cast<float>(cy),
                                          static_cast<float>(*center_z)};
-
-    for (std::size_t i = 0; i < n; ++i) {
-        std::array<float, 3> const v0 = boundary_point(loop[i]);
-        std::array<float, 3> const v1 = boundary_point(loop[(i + 1) % n]);
-        // CCW winding for the top cap follows the loop's own CCW order
-        // directly; the bottom cap (visible from -z) reverses it.
+    auto const push = [&](std::array<float, 3> const& a, std::array<float, 3> const& b,
+                          std::array<float, 3> const& c) {
         CapTriangle t;
         t.nz = top ? 1.0f : -1.0f;
-        t.position = top ? std::array{center, v0, v1} : std::array{center, v1, v0};
+        t.position = top ? std::array{a, b, c} : std::array{a, c, b};
         out.push_back(t);
+    };
+
+    bool fan_ok = true;
+    for (std::size_t i = 0; i < n && fan_ok; ++i) {
+        std::array<float, 3> const& v0 = boundary[i];
+        std::array<float, 3> const& v1 = boundary[(i + 1) % n];
+        bool const degenerate_edge = v0[0] == v1[0] && v0[1] == v1[1];
+        fan_ok = degenerate_edge || signedArea2(center, v0, v1) > 0.0;
+    }
+    if (fan_ok) {
+        for (std::size_t i = 0; i < n; ++i) push(center, boundary[i], boundary[(i + 1) % n]);
+        return;
+    }
+    for (std::array<std::size_t, 3> const& ear : earClip(boundary)) {
+        push(boundary[ear[0]], boundary[ear[1]], boundary[ear[2]]);
     }
 }
 
@@ -240,8 +320,8 @@ void emitVoidSpanWalls(GameMap const& map, Region const& region, std::uint32_t r
         XY const b{vb.x_mm.numerical_value_in(mm), vb.y_mm.numerical_value_in(mm)};
         if (std::hypot(b.x - a.x, b.y - a.y) <= k_min_side_segment_mm) continue;
         WallQuad q;
-        visibleNormal(region, (va.normal_x + vb.normal_x) * 0.5, (va.normal_y + vb.normal_y) * 0.5,
-                      &q.nx, &q.ny);
+        std::array<double, 2> const shape_normal = segmentShapeNormal(region, va, vb);
+        visibleNormal(region, shape_normal[0], shape_normal[1], &q.nx, &q.ny);
         q.along_mm = {along[i + 1], along[i], along[i], along[i + 1]};
         for (SolidInterval const& iv : solidIntervalsWithout(map, (a.x + b.x) * 0.5 * mm,
                                                              (a.y + b.y) * 0.5 * mm, region_id)) {
@@ -437,13 +517,9 @@ RegionFaces emitRegionFaces(GameMap const& map, Region const& region,
         // chord that gaps below the low end or clips above the high one.
         if (!(a_top > a_bottom) && !(b_top > b_bottom)) continue;  // no height at either endpoint
 
-        // Flat-shaded: both vertices of this quad share one segment normal
-        // (the average of the two loop vertices' shape normals, which agree
-        // exactly for a circle/wall's own tessellation and differ only at a
-        // polygon's authored corners).
         WallQuad q;
-        visibleNormal(region, (a.normal_x + b.normal_x) * 0.5, (a.normal_y + b.normal_y) * 0.5,
-                      &q.nx, &q.ny);
+        std::array<double, 2> const shape_normal = segmentShapeNormal(region, a, b);
+        visibleNormal(region, shape_normal[0], shape_normal[1], &q.nx, &q.ny);
 
         // Wound CCW seen from +normal (matches terrain_mesh's wall quad
         // convention). The stored normal flips with Region::sign, so the

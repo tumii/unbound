@@ -773,6 +773,7 @@
     ctx.restore();
   }
 
+  // ISSUE 26-10-11-08 Tapered box: untested paths and small leftovers
   function drawSectionObjects(ctx, view, model, axis, atMm, selection) {
     var terrainAt = function (x, y) { return Editor.model.heightMmAt(model.layers[0], model.cellSizeMm, x, y); };
     var terrainAtLayer = function (layerIndex, x, y) {

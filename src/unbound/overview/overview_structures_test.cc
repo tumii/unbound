@@ -6,6 +6,8 @@
 
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/structure/layer_style.hpp"
+#include "unbound/structure/structure_style.hpp"
 
 // buildOverviewStructures's own contract: visibility from above by
 // comparing the footprint's top to the ground sample at the structure's centre, the documented
@@ -101,6 +103,31 @@ TEST(BuildOverviewStructuresTest, OrderMatchesMapOrder) {
     ASSERT_EQ(structures.size(), 2u);
     EXPECT_NEAR(structures[0].corners[0].x_mm, 500.0, 1e-6);
     EXPECT_NEAR(structures[1].corners[0].x_mm, 2500.0, 1e-6);
+}
+
+TEST(SliceStructureColorsTest, FillIsTheStyleFill) {
+    StructureStyle style;
+    style.fill_color = LayerRgba{0.1f, 0.2f, 0.3f, 0.4f};
+    style.outline_color = LayerRgba{0.9f, 0.8f, 0.7f, 1.0f};
+    EXPECT_EQ(sliceStructureColors(style).fill, style.fill_color);
+}
+
+TEST(SliceStructureColorsTest, AuthoredOutlineIsKept) {
+    StructureStyle style;
+    style.fill_color = LayerRgba{0.1f, 0.2f, 0.3f, 1.0f};
+    style.outline_color = LayerRgba{0.62f, 0.2f, 0.95f, 0.5f};
+    EXPECT_EQ(sliceStructureColors(style).outline, style.outline_color);
+}
+
+TEST(SliceStructureColorsTest, NoOutlineFallsBackToTheDarkenedFill) {
+    StructureStyle style;
+    style.fill_color = LayerRgba{0.5f, 0.25f, 1.0f, 0.3f};
+    style.outline_color = LayerRgba{0.9f, 0.9f, 0.9f, 0.0f};
+    LayerRgba const outline = sliceStructureColors(style).outline;
+    EXPECT_FLOAT_EQ(outline.r, 0.5f * k_overview_structure_rim_darken);
+    EXPECT_FLOAT_EQ(outline.g, 0.25f * k_overview_structure_rim_darken);
+    EXPECT_FLOAT_EQ(outline.b, 1.0f * k_overview_structure_rim_darken);
+    EXPECT_FLOAT_EQ(outline.a, 1.0f);
 }
 
 }  // namespace
