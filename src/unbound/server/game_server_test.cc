@@ -65,6 +65,7 @@ namespace {
 // Fixtures (flat map, agents) come from testing/net_test_util.hpp, shared
 // across the netcode suites.
 constexpr std::int64_t k_tick_ns = k_test_tick_ns;
+constexpr std::int64_t k_second_ns = 1'000'000'000;
 
 // A firing, moving input for the shooter aimed down the slice toward the target.
 PlayerInputState shooterInput(int t) {
@@ -176,11 +177,16 @@ TEST(GameServerTest, TickTaggedInputAppliesExactlyAtItsTaggedTick) {
     EXPECT_EQ(server.state().projectiles.size(), 1u);
     EXPECT_EQ(server.lateControlsDropped(), 0);
 
-    // A tag for an already-produced tick is late: dropped and counted.
+    // A tag for an already-produced tick is dropped; the tick it named was not a coast.
     server.queueControls(shooter, tagged(2, true).controls);
-    EXPECT_EQ(server.lateControlsDropped(), 1);
+    EXPECT_EQ(server.lateControlsDropped(), 0);
     server.tick();  // -> fire_tick + 1: the held-false tag applies; no second shot
     EXPECT_EQ(server.state().projectiles.size(), 1u);
+    EXPECT_EQ(server.lateControlsDropped(), 0);
+
+    // A produced tick without controls tagged for it is a coast and counts.
+    server.tick();
+    EXPECT_EQ(server.lateControlsDropped(), 1);
 }
 
 // Finds the agent with `id` in `world.agents`, or nullptr.
@@ -1654,8 +1660,7 @@ bool tickUntilKilled(GameServer& server, std::uint64_t shooter, std::uint64_t vi
 // forces the warmup ready before every warmup tick and adds the ready countdown to the budget.
 bool tickUntilPhase(GameServer& server, MatchPhase want, int max_ticks) {
     if (want == MatchPhase::k_live) {
-        max_ticks +=
-            static_cast<int>(std::int64_t{k_ready_countdown_s} * 1'000'000'000 / k_tick_ns);
+        max_ticks += static_cast<int>(std::int64_t{k_ready_countdown_s} * k_second_ns / k_tick_ns);
     }
     for (int t = 0; t < max_ticks; ++t) {
         if (want == MatchPhase::k_live && server.match().phase == MatchPhase::k_warmup) {
@@ -1864,7 +1869,7 @@ TEST(GameServerTest, MatchEventsAnnounceThePromotionRoundAndElimination) {
     server.resetAgent(b, makeDuelist(3000.0));
     ASSERT_TRUE(server.forceReady());
     int const countdown_ticks =
-        static_cast<int>(std::int64_t{k_ready_countdown_s} * 1'000'000'000 / k_tick_ns);
+        static_cast<int>(std::int64_t{k_ready_countdown_s} * k_second_ns / k_tick_ns);
     for (int t = 0; t < 4 + countdown_ticks && server.match().phase != MatchPhase::k_live; ++t) {
         server.tick();
         drain();
@@ -1933,7 +1938,7 @@ TEST(GameServerTest, QueueIsInertForModesThatAreNotRoundBased) {
         if (kind == ModeKind::k_tdm) ASSERT_TRUE(server.forceReady());
 
         int const ticks =
-            40 + static_cast<int>(std::int64_t{k_ready_countdown_s} * 1'000'000'000 / k_tick_ns);
+            40 + static_cast<int>(std::int64_t{k_ready_countdown_s} * k_second_ns / k_tick_ns);
         for (int t = 0; t < ticks; ++t) {
             server.tick();
             // k_team_joined (from the assignTeam calls above), k_kill and tdm's ready countdown
@@ -4300,7 +4305,7 @@ TickResult tickUntilOvertimeChangesOrMatchEnds(GameServer& server, int max_ticks
 
 std::int64_t nowNs(GameServer const& server) { return toNanos(server.state().tick); }
 
-constexpr int k_ticks_per_second = static_cast<int>(1'000'000'000 / k_tick_ns);
+constexpr int k_ticks_per_second = static_cast<int>(k_second_ns / k_tick_ns);
 constexpr int k_regular_clock_budget_ticks = 4 * k_ticks_per_second;
 constexpr int k_one_minute_budget_ticks = 70 * k_ticks_per_second;
 constexpr std::int32_t k_timed_overtime_min = 1;
@@ -4713,6 +4718,7 @@ TEST(GameServerPouchTest, ResetAgentToAnotherItemAppliesCarriedPouchForThatItem)
     PlayerState const* agent = liveAgent(server, id);
     ASSERT_NE(agent, nullptr);
     EXPECT_EQ(agent->live.arm.items_ready, carried->items_ready);
+    EXPECT_EQ(agent->live.arm.refill_remaining_ns, carried->refill_remaining);
     EXPECT_LE(agent->live.arm.items_ready, armCapacity(k_carry_suit, ArmItem::k_marker_turret));
 }
 
@@ -5057,7 +5063,7 @@ CtfPouchMatch ctfPouchMatchInWarmup(std::uint32_t warmup_s, std::uint32_t time_l
     return m;
 }
 
-std::int64_t seconds(std::uint32_t s) { return static_cast<std::int64_t>(s) * 1'000'000'000; }
+std::int64_t seconds(std::uint32_t s) { return static_cast<std::int64_t>(s) * k_second_ns; }
 
 }  // namespace
 
@@ -6684,17 +6690,6 @@ TEST(GameServerScoreboardScoreTest, FfaUnknownIdIsZero) {
     EXPECT_EQ(p.server.scoreboardScore(k_unknown_id), 0);
 }
 
-// ISSUE 26-11-09-11 Scoreboard score test pins the score weights
-TEST(GameServerScoreboardScoreTest, FfaIsNotTheStatsFormula) {
-    KilledPair p(rulesFor(ModeKind::k_ffa));
-    ASSERT_TRUE(p.killed);
-    // The killer has stats, so the stats formula is positive; SCORE still follows the tally.
-    EXPECT_EQ(p.server.scoreboardScore(KilledPair::k_shooter),
-              bankedPoints(p.server, KilledPair::k_shooter));
-    EXPECT_NE(p.server.scoreboardScore(KilledPair::k_shooter),
-              statsScore(p.server, KilledPair::k_shooter));
-}
-
 TEST(GameServerScoreboardScoreTest, FfaFollowsTheTallyWhenANewMatchEmptiesIt) {
     KilledPair p(rulesFor(ModeKind::k_ffa));
     ASSERT_TRUE(p.killed);
@@ -7387,7 +7382,7 @@ ModeRules longWarmupTdmRules() {
 // plus `extra_ticks`; returns whether it did.
 bool tickToGoLive(GameServer& server, int extra_ticks) {
     std::int64_t const warmup_ticks =
-        std::int64_t{server.modeRules().warmup_s} * 1'000'000'000 / k_tick_ns;
+        std::int64_t{server.modeRules().warmup_s} * k_second_ns / k_tick_ns;
     return tickUntilPhase(server, MatchPhase::k_live, static_cast<int>(warmup_ticks) + extra_ticks);
 }
 

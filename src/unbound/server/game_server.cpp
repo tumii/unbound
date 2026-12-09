@@ -796,8 +796,8 @@ void GameServer::queueControls(std::uint64_t agent_id, PlayerControls controls) 
     std::int64_t const tag_ns = toNanos(controls.tick);
     if (tag_ns <= toNanos(m_world.tick)) {
         // That tick has already been produced -- applying them now would place the controls at
-        // a different tick than the client predicted with them.
-        ++m_late_controls_dropped;
+        // a different tick than the client predicted with them. A coast on that tick was
+        // counted when it was produced (authoredInput).
         return;
     }
     auto& queue = m_queued_controls[agent_id];
@@ -871,18 +871,21 @@ void GameServer::queueActions(std::uint64_t agent_id, std::vector<AgentAction> a
 }
 
 AgentInput GameServer::authoredInput(std::uint64_t agent_id, std::int64_t produced_ns) {
+    bool tagged = false;
     auto const controls_it = m_queued_controls.find(agent_id);
     if (controls_it != m_queued_controls.end()) {
         auto& queue = controls_it->second;
         while (!queue.empty() && queue.begin()->first < produced_ns) {
             queue.erase(queue.begin());
-            ++m_late_controls_dropped;
         }
         if (!queue.empty() && queue.begin()->first == produced_ns) {
             m_controls[agent_id] = queue.begin()->second;
             queue.erase(queue.begin());
+            tagged = true;
         }
     }
+    // No controls tagged for this tick: the agent coasts, an input that was never applied.
+    if (!tagged) ++m_late_controls_dropped;
     auto const applied_it = m_controls.find(agent_id);
     PlayerControls const controls =
         applied_it != m_controls.end() ? applied_it->second : PlayerControls{};

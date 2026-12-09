@@ -321,9 +321,7 @@ TEST(CarriedArmPouchTest, ChangeToASmallerCapacityClampsToFull) {
     EXPECT_EQ(got, (ArmPouch{marker_cap, 0 * ns}));
 }
 
-// ISSUE 26-09-29-14 Pouch Doxygen, test gaps and ArmPouch placement
-TEST(CarriedArmPouchTest, ChangeToALargerCapacityKeepsTheCountAndTheRunningRefill) {
-    ASSERT_GT(grenadeCap(), armCapacity(k_pouch_suit, ArmItem::k_marker_turret));
+TEST(CarriedArmPouchTest, DeadShorterThanTheRunningRefillKeepsTheCountAndTheRestOfTheRefill) {
     NanosecondI64 const left = grenadeReload() / 2;
     ArmPouch const got =
         carriedArmPouch(ArmPouch{1, left}, left / 2, k_pouch_suit, ArmItem::k_grenade);

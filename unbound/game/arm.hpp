@@ -13,6 +13,7 @@
 #include "unbound/common/weapon/protector.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/arm_item.hpp"
+#include "unbound/game/arm_pouch.hpp"
 #include "unbound/game/deployable.hpp"
 
 namespace unbound {
@@ -212,14 +213,6 @@ static_assert(extension<weapon::Marker>(weapon::WeaponType::k_marker)->pouch_rel
             weapon::behavior(arm_weapon) == weapon::ImpactBehavior::k_placed);
 }
 
-/// \brief An arm pouch: how many items are ready and the running refill's remaining time.
-/// \todo ISSUE 26-09-29-14 Pouch Doxygen, test gaps and ArmPouch placement
-struct ArmPouch {
-    std::uint8_t items_ready = 0;
-    NanosecondI64 refill_remaining = 0 * ns;
-    constexpr bool operator==(ArmPouch const&) const = default;
-};
-
 /// \brief The pouch a respawn starts with: `last` (the pouch of the agent's last live tick) aged
 ///   by `dead_for` under a continuous refill rule for item `new_item` on suit `suit`, then
 ///   clamped to `armCapacity(suit, new_item)`.
@@ -236,6 +229,7 @@ struct ArmPouch {
 ///   countdown begins, no tick is spent starting a refill here, so a dead refill of an item
 ///   completes about one tick sooner than the same refill live. Pure, integer arithmetic on ns.
 /// \pre `dead_for >= 0`; `suit` valid.
+/// \todo ISSUE 26-09-29-14 Pouch session smoke and the dead no-reload branch
 [[nodiscard]] constexpr ArmPouch carriedArmPouch(ArmPouch last, NanosecondI64 dead_for,
                                                  suit::SuitType suit, ArmItem new_item) {
     std::uint8_t const cap = armCapacity(suit, new_item);

@@ -292,7 +292,10 @@ TEST(AuthoredActionsTest, ALateJumpOpenAtItsTickIsAppliedAfterTheAuthorLeftTheGr
     }
     PlayerState const* airborne = findAgent(rig.server.state(), rig.shooter);
     ASSERT_NE(airborne, nullptr);
-    ASSERT_EQ(rig.server.lateControlsDropped(), 0);
+    // Every tick so far is a coast of `other` alone, which never sends controls: the author's
+    // controls all applied on time.
+    ASSERT_EQ(rig.server.lateControlsDropped(),
+              toNanos(rig.server.state().tick) / k_physics_tick_ns);
     ASSERT_FALSE(airborne->live.body.grounded) << "test setup: the author has left the ground";
     ASSERT_EQ(airborne->live.body.jump_cooldown_remaining, 0 * ns);
 
