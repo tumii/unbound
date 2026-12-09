@@ -1255,6 +1255,30 @@ TEST(BuildSceneSetupTest, EachStructureReachesTheMapInOrderAfterTheBox) {
     EXPECT_NEAR(wedge.yaw_rad, std::numbers::pi / 2.0, 1e-9);
 }
 
+TEST(BuildSceneSetupTest, AnAgentWithoutZStandsOnAStructureEntryOverItsSpawnColumn) {
+    SceneScript script = parsedScript({"--structure", "box:5000,0,1000,1500,1500,1000"});
+    script.agents.resize(2);
+    script.agents[1].x_mm = 5000.0;
+    script.agents[1].y_mm = 0.0;
+
+    SceneSetup const setup = buildSceneSetup(script, flatFloor(), GameConfig{});
+    // flatFloor()'s ground is 0 mm; the box's top is at 1000 + 1000 mm.
+    EXPECT_EQ(toMillimeters(setup.world.agents[1].live.body.position.z), 2000);
+}
+
+TEST(BuildSceneSetupTest, PoleAndBoxSitAheadOfTheStructureEntries) {
+    SceneScript const script =
+        parsedScript({"--pole", "3000", "--box", "6000", "--structure", "box:1,2,3,4,5,6"});
+    unbound::GameMap const base = flatFloor();
+    SceneSetup const setup = buildSceneSetup(script, base, GameConfig{});
+    std::size_t const before = base.structures.size();
+    ASSERT_EQ(setup.map.structures.size(), before + 3);
+    EXPECT_EQ(setup.map.structures[before].kind, unbound::StructureKind::k_frustum);
+    EXPECT_EQ(setup.map.structures[before + 1].kind, unbound::StructureKind::k_box);
+    EXPECT_DOUBLE_EQ(setup.map.structures[before + 1].half_x_mm, 1000.0);
+    EXPECT_DOUBLE_EQ(setup.map.structures[before + 2].half_x_mm, 4.0);
+}
+
 // -- resolveLoadout -----------------------------------------------------------------------------
 
 TEST(ResolveLoadoutTest, WeaponsSetOnAgentZeroAfterParsingReachTheLoadout) {
@@ -1293,6 +1317,29 @@ TEST(ResolveLoadoutTest, NoGrenadeKeepsTheLoadoutsThrowableAndASetOneReplacesIt)
               unbound::armWeapon(unbound::defaultLoadout(unbound::suit::SuitType::k_medium)));
     script.agents[0].grenade = sticky;
     EXPECT_EQ(unbound::armWeapon(unbound::tools::resolveLoadout(script, GameConfig{})), sticky);
+}
+
+GameConfig configWithProtectorRowOne() {
+    Loadout saved = unbound::defaultLoadout(unbound::suit::SuitType::k_heavy);
+    unbound::setArmItem(saved, ArmItem::k_protector_turret);
+    GameConfig config;
+    unbound::loadoutToConfig(config, 1, "protector", saved);
+    return config;
+}
+
+TEST(ResolveLoadoutTest, NoArmItemKeepsTheSavedRowsArmItem) {
+    GameConfig const config = configWithProtectorRowOne();
+    ASSERT_EQ(unbound::armItem(unbound::loadoutFromConfig(config, 1)), ArmItem::k_protector_turret);
+    Loadout const loadout =
+        unbound::tools::resolveLoadout(parsedScript({"--loadout", "1"}), config);
+    EXPECT_EQ(unbound::armItem(loadout), ArmItem::k_protector_turret);
+}
+
+TEST(ResolveLoadoutTest, AnExplicitGrenadeArmItemReplacesTheSavedRowsArmItem) {
+    GameConfig const config = configWithProtectorRowOne();
+    Loadout const loadout = unbound::tools::resolveLoadout(
+        parsedScript({"--loadout", "1", "--arm-item", "grenade"}), config);
+    EXPECT_EQ(unbound::armItem(loadout), ArmItem::k_grenade);
 }
 
 // -- sceneOrbitCameraPose -----------------------------------------------------------------------

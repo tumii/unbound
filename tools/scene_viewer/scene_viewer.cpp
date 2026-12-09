@@ -578,7 +578,7 @@ int main(int argc, char** argv) {
         }
         loadout_screen.focused_slot = script.menu_focus;
         if (script.weapons.has_value() || script.grenade.has_value() ||
-            script.arm_item != unbound::ArmItem::k_grenade) {
+            script.arm_item.has_value()) {
             std::size_t const row = static_cast<std::size_t>(std::max(script.loadout_index, 1));
             loadout_screen.rows[row - 1].loadout = unbound::tools::resolveLoadout(script, config);
         }
@@ -1088,6 +1088,7 @@ int main(int argc, char** argv) {
     }
 
     offscreen.reset();
+    // ISSUE 26-10-30-02 Scene viewer leftovers
     if (!script.trace_path.empty() &&
         !unbound::tools::writeSceneTrace("scene_viewer", script.trace_path, trace)) {
         return 5;

@@ -148,7 +148,8 @@ The T1 and T2 inputs can also be taken from local copies instead of the download
 passed as `--game-data` and `--t2-data`.
 
 Every command converts at the source's own density (no `--upsample`, no
-`refine` key); the default variants refine at bake time through `--refine`.
+`refine` key); each default variant refines through the `"refine"` key in its
+own source folder's manifest.
 
 ```sh
 # T2: the original missions, converted by t2_to_source.py (inputs under "t2_to_source.py").
