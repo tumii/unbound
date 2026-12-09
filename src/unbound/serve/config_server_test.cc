@@ -28,9 +28,6 @@
 #include "src/unbound/config/window_mode.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/overview/overview.hpp"
-#include "src/unbound/platform/socket.hpp"
-#include "src/unbound/platform/socket_os.hpp"
-#include "src/unbound/platform/socket_types.hpp"
 #include "src/unbound/replay/reader.hpp"
 #include "src/unbound/replay/recording_session.hpp"
 #include "src/unbound/replay/replay_codec.hpp"
@@ -38,6 +35,7 @@
 #include "src/unbound/route/route.hpp"
 #include "src/unbound/route/route_file.hpp"
 #include "src/unbound/serve/first_start.hpp"
+#include "src/unbound/serve/http_test_client.hpp"
 #include "src/unbound/serve/model_shot_spec.hpp"
 #include "src/unbound/serve/route_view.hpp"
 #include "src/unbound/sync/serialization.hpp"
@@ -52,6 +50,7 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/projectile_palette.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
+#include "unbound/common/weapon/weapon_categories.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/arm_item.hpp"
@@ -107,42 +106,6 @@ struct RealLoadoutChoices {
     RealLoadoutChoices(RealLoadoutChoices const&) = delete;
     RealLoadoutChoices& operator=(RealLoadoutChoices const&) = delete;
 };
-
-// One request against 127.0.0.1:port; returns the full response (or nullopt).
-std::optional<std::string> httpRequest(std::uint16_t port, std::string const& method,
-                                       std::string const& target, std::string const& body = {}) {
-    platform::initSockets();
-    platform::SocketHandle const fd = ::socket(AF_INET, SOCK_STREAM, 0);
-    if (!platform::isValidSocket(fd)) return std::nullopt;
-    sockaddr_in addr{};
-    addr.sin_family = AF_INET;
-    addr.sin_port = htons(port);
-    ::inet_pton(AF_INET, "127.0.0.1", &addr.sin_addr);
-    if (::connect(fd, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) < 0) {
-        platform::closeSocket(fd);
-        return std::nullopt;
-    }
-    std::ostringstream request;
-    request << method << " " << target << " HTTP/1.1\r\nHost: 127.0.0.1\r\n"
-            << "Content-Length: " << body.size() << "\r\n\r\n"
-            << body;
-    std::string const text = request.str();
-    if (::send(fd, platform::sendBuffer(text.data()), platform::bufferLen(text.size()), 0) !=
-        static_cast<platform::SocketSSize>(text.size())) {
-        platform::closeSocket(fd);
-        return std::nullopt;
-    }
-    std::string response;
-    char buf[4096];
-    for (;;) {
-        platform::SocketSSize const n =
-            ::recv(fd, platform::recvBuffer(buf), platform::bufferLen(sizeof(buf)), 0);
-        if (n <= 0) break;  // Connection: close -- EOF ends the response
-        response.append(buf, static_cast<std::size_t>(n));
-    }
-    platform::closeSocket(fd);
-    return response;
-}
 
 std::string tempConfigDir(char const* name) {
     char const* tmp = std::getenv("TEST_TMPDIR");
@@ -427,13 +390,11 @@ TEST(ConfigServerTest, PageCarriesTheAdvancedOptionsTick) {
         ASSERT_TRUE(page.has_value());
         EXPECT_NE(page->find("advanced-toggle"), std::string::npos);
         EXPECT_NE(page->find("unbound.advanced"), std::string::npos);
-        // A `.advanced` class selector that is not the localStorage key's own suffix.
-        bool class_selector = false;
-        for (std::size_t pos = page->find(".advanced"); pos != std::string::npos;
-             pos = page->find(".advanced", pos + 1)) {
-            if (pos < 7 || page->compare(pos - 7, 7, "unbound") != 0) class_selector = true;
-        }
-        EXPECT_TRUE(class_selector) << "no `.advanced` class selector besides unbound.advanced";
+        EXPECT_NE(page->find(".row.advanced { display:none; }"), std::string::npos)
+            << "the CSS rule that hides advanced rows";
+        EXPECT_NE(page->find("body.show-advanced .row.advanced"), std::string::npos)
+            << "the CSS selector that shows them while ticked";
+        EXPECT_NE(page->find("show-advanced"), std::string::npos);
     });
 }
 
@@ -1199,6 +1160,33 @@ TEST(ConfigServerTest, GetCrosshairWithATraversalNameIs404) {
     });
 }
 
+// An absent default crosshair file reads as the text ensureConfigDir seeds it with.
+TEST(ConfigServerTest, GetAnAbsentDefaultCrosshairServesTheSeedText) {
+    std::string const config_dir = tempConfigDir("config_server_test_crosshair_default_absent");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        std::filesystem::remove(config_dir + "/" + crosshairFileName("default"));
+        auto const response = httpRequest(port, "GET", "/crosshairs/default");
+        ASSERT_TRUE(response.has_value());
+        EXPECT_TRUE(hasStatus(*response, "200")) << *response;
+        std::size_t const body = response->find("\r\n\r\n");
+        ASSERT_NE(body, std::string::npos);
+        EXPECT_EQ(response->substr(body + 4), std::string(defaultCrosshairFileText()));
+    });
+}
+
+// GET /favicon.ico answers 204 with no body.
+TEST(ConfigServerTest, FaviconIsNoContent) {
+    std::string const config_dir = tempConfigDir("config_server_test_favicon");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const response = httpRequest(port, "GET", "/favicon.ico");
+        ASSERT_TRUE(response.has_value());
+        EXPECT_TRUE(hasStatus(*response, "204")) << *response;
+        std::size_t const body = response->find("\r\n\r\n");
+        ASSERT_NE(body, std::string::npos);
+        EXPECT_EQ(response->substr(body + 4), "");
+    });
+}
+
 TEST(ConfigServerTest, GetAnAbsentCrosshairIs404NamingNotFound) {
     std::string const config_dir = tempConfigDir("config_server_test_crosshair_absent");
     withPanel(config_dir, [&](std::uint16_t port) {
@@ -1409,6 +1397,33 @@ TEST(ConfigServerTest, LoadoutTablesSuitObjectsCarryEveryDocumentedKeyInOrder) {
             *response, suits_pos,
             {"token", "name", "hitpoints", "shield", "energy", "regen", "mass_kg", "thrusters",
              "grenades", "slots", "capacity", "sidearm", "small", "medium", "large"});
+    });
+}
+
+// "categories" lists the four capacity classes in rank order, each with capacityPipCount.
+TEST(ConfigServerTest, LoadoutTablesCategoriesCarryRankAndPips) {
+    std::string const config_dir = tempConfigDir("config_server_test_loadout_tables_categories");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const response = httpRequest(port, "GET", "/loadout_tables");
+        ASSERT_TRUE(response.has_value());
+        std::size_t const pos = response->find("\"categories\":[");
+        ASSERT_NE(pos, std::string::npos) << *response;
+        std::string const array = response->substr(pos, response->find(']', pos) - pos);
+        std::size_t from = 0;
+        int rank = 0;
+        for (weapon::WeaponCategoryType const category :
+             {weapon::WeaponCategoryType::k_side_arm, weapon::WeaponCategoryType::k_small,
+              weapon::WeaponCategoryType::k_medium, weapon::WeaponCategoryType::k_large}) {
+            std::string const entry =
+                "{\"token\":\"" + std::string(weapon::name(category)) +
+                "\",\"rank\":" + std::to_string(rank) +
+                ",\"pips\":" + std::to_string(static_cast<int>(capacityPipCount(category))) + "}";
+            std::size_t const found = array.find(entry, from);
+            EXPECT_NE(found, std::string::npos) << "missing or out of order: " << entry << "\n"
+                                                << array;
+            if (found != std::string::npos) from = found + entry.size();
+            ++rank;
+        }
     });
 }
 

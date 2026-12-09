@@ -1,10 +1,8 @@
-# Config panel page: boolean fields, 404s, advanced selector
+# Config panel page: advanced-key list kept in three places
 
 Area: config/front-end
-Where: serve/config_server.cpp field kinds; config panel server; serve/config_server GET /
+Where: `src/unbound/config/game_config_fields.hpp` (`FieldDescriptor::advanced`), `src/unbound/config/game_config_fields.cpp` (`k_advanced_keys`), `src/unbound/config/game_config_test.cc` (`ExactlyTheListedKeysAreAdvanced`)
 
 Fix small faults of the config panel page and its contract; done when each item below is resolved.
 
-- [ ] (a) In the input web editor some true/false flags render as free text; they are booleans and belong in a dropdown. Fix the field kinds in the config server.
-- [ ] (b) Pre-existing: the panel 404s on `/favicon.ico` and `/crosshairs/default` when the config dir has no crosshair file.
-- [ ] (c) The `GET /` page contract does not name the CSS selector that hides advanced rows, so the page test checks the class reference loosely (it stays green if only the JS still names `.advanced`). Name the selector and tighten the test. The advanced-key list also lives in three places (header Doxygen, `k_advanced_keys` in `config/game_config_fields.cpp`, test) kept in step by hand; `net_port = 7778` in a round-trip test relies on a descriptor range the header does not state.
+- [ ] (c) The advanced-key list lives in three places (the `FieldDescriptor::advanced` comment, `k_advanced_keys` in `config/game_config_fields.cpp`, the test) kept in step by hand. The header list is the public contract the test pins; making `k_advanced_keys` the single list means exposing it (or an accessor) in the header and testing against that instead.

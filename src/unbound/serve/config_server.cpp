@@ -161,7 +161,8 @@ bool readRequest(platform::SocketHandle fd, Request* out) {
     return true;
 }
 
-// ISSUE 26-10-18-07 Config server sends each response with one unchecked send()
+// Sends the whole response: send() is looped until every byte is out, retried on EINTR, and
+// abandoned when the socket fails.
 void respond(platform::SocketHandle fd, char const* status, char const* content_type,
              std::string const& body) {
     std::ostringstream out;
@@ -169,8 +170,18 @@ void respond(platform::SocketHandle fd, char const* status, char const* content_
         << "\r\nContent-Length: " << body.size() << "\r\nConnection: close\r\n\r\n"
         << body;
     std::string const text = out.str();
-    (void)::send(fd, platform::sendBuffer(text.data()), platform::bufferLen(text.size()),
-                 platform::k_send_no_signal);
+    std::size_t sent = 0;
+    while (sent < text.size()) {
+        platform::SocketSSize const n =
+            ::send(fd, platform::sendBuffer(text.data() + sent),
+                   platform::bufferLen(text.size() - sent), platform::k_send_no_signal);
+        if (n > 0) {
+            sent += static_cast<std::size_t>(n);
+            continue;
+        }
+        if (n < 0 && platform::lastSocketError() == platform::SocketError::k_interrupted) continue;
+        return;
+    }
 }
 
 std::string trimmed(std::string const& s) {
@@ -365,6 +376,16 @@ std::string loadoutTablesJson() {
             << ",\"grenade_payload\":" << jsonString(defaults.grenade_payload)
             << ",\"arm_weapon\":" << jsonString(defaults.arm_weapon) << "}}";
     }
+    // The capacity classes in rank order (sidearm lowest), each with its pip count.
+    out << "],\"categories\":[";
+    for (weapon::WeaponCategoryType const category :
+         {weapon::WeaponCategoryType::k_side_arm, weapon::WeaponCategoryType::k_small,
+          weapon::WeaponCategoryType::k_medium, weapon::WeaponCategoryType::k_large}) {
+        if (category != weapon::WeaponCategoryType::k_side_arm) out << ",";
+        out << "{\"token\":" << jsonString(std::string(slotCategoryToken(category))) << ",\"rank\":"
+            << toUnderlying(category) - toUnderlying(weapon::WeaponCategoryType::k_side_arm)
+            << ",\"pips\":" << static_cast<int>(capacityPipCount(category)) << "}";
+    }
     out << "],\"weapons\":[";
     bool first_weapon = true;
     for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
@@ -457,10 +478,7 @@ std::string loadoutTablesJson() {
     }
     out << "],\"chassis\":[";
     bool first_chassis = true;
-    for (weapon::ImpactBehavior const chassis :
-         {weapon::ImpactBehavior::k_impact, weapon::ImpactBehavior::k_bouncy,
-          weapon::ImpactBehavior::k_sticky, weapon::ImpactBehavior::k_hover,
-          weapon::ImpactBehavior::k_placed}) {
+    for (weapon::ImpactBehavior const chassis : armThrowBehaviors()) {
         if (!first_chassis) out << ",";
         first_chassis = false;
         out << "{\"token\":" << jsonString(std::string(weapon::name(chassis)))
@@ -626,7 +644,6 @@ std::string overviewProjectileRgbJs() {
 // section; everything else, including keys the schema doesn't know yet, falls into settings), so
 // config growth never loses fields. Bindings capture real key/mouse presses (KeyboardEvent.code ->
 // SDL scancode name).
-// ISSUE 26-09-07-15 Config panel page: boolean fields, 404s, advanced selector
 //
 // The served page: k_config_page_html with its `overviewProjectileRgb` marker filled in from the
 // leaf above, and the animated shield mark (logo_anim_svg.hpp), the wordmark and the icons
@@ -1424,6 +1441,8 @@ void ConfigServer::servePanel(std::string const& config_dir,
         } else if (request.method == "GET" &&
                    (request.target == "/info" || request.target.starts_with("/info?"))) {
             respond(fd, "200 OK", "text/html; charset=utf-8", k_info_page_html);
+        } else if (request.method == "GET" && request.target == "/favicon.ico") {
+            respond(fd, "204 No Content", "text/plain", "");
         } else if (request.method == "GET" && request.target == "/config") {
             respond(fd, "200 OK", "text/plain", mergedConfigText(config_dir));
         } else if (request.method == "GET" && request.target == "/schema") {
@@ -1505,7 +1524,9 @@ void ConfigServer::servePanel(std::string const& config_dir,
             } else if (request.method == "GET") {
                 std::string const path = config_dir + "/" + domainFileName(config_name, *domain);
                 std::ifstream file(path);
-                if (!file) {
+                if (!file && isProtectedConfigName(crosshair_name)) {
+                    respond(fd, "200 OK", "text/plain", std::string(defaultCrosshairFileText()));
+                } else if (!file) {
                     respond(fd, "404 Not Found", "text/plain", "not found: " + path);
                 } else {
                     std::ostringstream contents;
@@ -1547,7 +1568,9 @@ void ConfigServer::servePanel(std::string const& config_dir,
             } else if (request.method == "GET") {
                 std::string const path = config_dir + "/" + crosshairFileName(crosshair_name);
                 std::ifstream file(path);
-                if (!file) {
+                if (!file && isProtectedConfigName(crosshair_name)) {
+                    respond(fd, "200 OK", "text/plain", std::string(defaultCrosshairFileText()));
+                } else if (!file) {
                     respond(fd, "404 Not Found", "text/plain", "not found: " + path);
                 } else {
                     std::ostringstream contents;

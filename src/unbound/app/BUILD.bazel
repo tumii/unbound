@@ -655,8 +655,8 @@ cc_test(
     target_compatible_with = ["@platforms//os:linux"],
     deps = [
         ":launch",
-        "//src/unbound/platform:process",
         "//src/unbound/serve",
+        "//src/unbound/serve:http_test_client",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

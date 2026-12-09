@@ -75,6 +75,20 @@ cc_library(
     ],
 )
 
+# A blocking loopback HTTP client for tests that drive a ConfigServer as the browser does.
+cc_library(
+    name = "http_test_client",
+    testonly = True,
+    srcs = ["http_test_client.cpp"],
+    hdrs = ["http_test_client.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/platform:socket",
+        "//src/unbound/platform:socket_os",
+        "//src/unbound/platform:socket_types",
+    ],
+)
+
 # The configure page's routes tab: the route file listing, a map's stands and a route's rollout
 # through the route follower, as JSON text.
 cc_library(
@@ -323,6 +337,7 @@ cc_test(
     tags = ["requires-network"],
     deps = [
         ":first_start",
+        ":http_test_client",
         ":model_shot_spec",
         ":route_view",
         ":serve",
@@ -330,9 +345,6 @@ cc_test(
         "//src/unbound/config:window_mode",
         "//src/unbound/net:messages",
         "//src/unbound/overview",
-        "//src/unbound/platform:socket",
-        "//src/unbound/platform:socket_os",
-        "//src/unbound/platform:socket_types",
         "//src/unbound/replay:codec",
         "//src/unbound/replay:format",
         "//src/unbound/replay:playback",
