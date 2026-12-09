@@ -10,12 +10,14 @@
 
 namespace unbound::app {
 
-/// \brief The HUD stamp's first line, `<commit>_<os>`.
-/// \detail `commit + "_" + os`, both copied unchanged (empty ones included: ("", "") -> "_").
-///   Examples: ("4e086536", "lnx") -> "4e086536_lnx"; ("unknown", "win") -> "unknown_win". Pure.
-[[nodiscard]] inline std::string buildStampLine(std::string_view commit, std::string_view os) {
+/// \brief The HUD stamp's first line, `<version>_<commit>_<os>`.
+/// \detail `version + "_" + commit + "_" + os`, all copied unchanged (empty ones included:
+///   ("", "", "") -> "__"). Examples: ("2650A", "4e086536", "lnx") -> "2650A_4e086536_lnx";
+///   ("2650A", "unknown", "win") -> "2650A_unknown_win". Pure.
+[[nodiscard]] inline std::string buildStampLine(std::string_view version, std::string_view commit,
+                                                std::string_view os) {
     std::string line;
-    line.append(commit).append("_").append(os);
+    line.append(version).append("_").append(commit).append("_").append(os);
     return line;
 }
 
