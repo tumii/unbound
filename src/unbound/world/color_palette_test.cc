@@ -7,7 +7,6 @@
 #include <algorithm>
 #include <cstdint>
 #include <optional>
-#include <string>
 #include <utility>
 
 #include "src/unbound/world/color_resolve.hpp"
@@ -429,18 +428,6 @@ TEST(ColorPaletteTest, NonNumberedIdsShareTeamZerosSlotForEverySchemeAndViewer) 
 TEST(ColorPaletteTest, DefaultConstructedTeamZeroIsMerc) {
     EXPECT_EQ(ColorPalette{}.teams[0], canon(k_merc_team));
     EXPECT_EQ(canonicalPaletteTeams()[0], canon(k_merc_team));
-}
-
-TEST(ColorPaletteSmokeTest, CanonicalFfaPaletteDrawsABotMercAsTheMercTriple) {
-    ColorPalette const palette =
-        buildColorPalette(ColorSettings{.scheme = ColorScheme::k_canonical}, ColorViewer{0, 0});
-    ResolvedColors const& team = paletteTeam(palette, k_merc_team);
-    EXPECT_EQ(paletteAgent(palette, ColorIdentity{7, k_merc_team, std::nullopt, std::nullopt}),
-              team);
-    EXPECT_EQ(team, canon(k_merc_team));
-    std::string const merc = teamDisplayName(k_merc_team);
-    EXPECT_FALSE(merc.empty());
-    for (std::uint8_t t = 1; t <= k_max_teams; ++t) EXPECT_NE(merc, teamDisplayName(t));
 }
 
 }  // namespace

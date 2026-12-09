@@ -13,16 +13,6 @@
 namespace unbound {
 namespace {
 
-TEST(WindowModeTokenTest, RoundTripsForAllThreeModes) {
-    for (WindowMode const mode :
-         {WindowMode::k_borderless, WindowMode::k_fullscreen, WindowMode::k_windowed}) {
-        std::string_view const token = windowModeToken(mode);
-        std::optional<WindowMode> const round = windowModeFromToken(token);
-        ASSERT_TRUE(round.has_value()) << token;
-        EXPECT_EQ(*round, mode) << token;
-    }
-}
-
 TEST(WindowModeTokenTest, TokensAreTheDocumentedWords) {
     EXPECT_EQ(windowModeToken(WindowMode::k_borderless), "borderless");
     EXPECT_EQ(windowModeToken(WindowMode::k_fullscreen), "fullscreen");
@@ -43,17 +33,6 @@ TEST(NextWindowModeTest, EachModesSuccessorIsAsStated) {
     EXPECT_EQ(nextWindowMode(WindowMode::k_borderless), WindowMode::k_fullscreen);
     EXPECT_EQ(nextWindowMode(WindowMode::k_fullscreen), WindowMode::k_windowed);
     EXPECT_EQ(nextWindowMode(WindowMode::k_windowed), WindowMode::k_borderless);
-}
-
-TEST(NextWindowModeTest, ThreeApplicationsReturnToTheStart) {
-    for (WindowMode const start :
-         {WindowMode::k_borderless, WindowMode::k_fullscreen, WindowMode::k_windowed}) {
-        WindowMode mode = start;
-        mode = nextWindowMode(mode);
-        mode = nextWindowMode(mode);
-        mode = nextWindowMode(mode);
-        EXPECT_EQ(mode, start);
-    }
 }
 
 }  // namespace

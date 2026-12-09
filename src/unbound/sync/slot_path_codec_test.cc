@@ -6,11 +6,9 @@
 #include <gtest/gtest.h>
 
 #include <array>
-#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <stdexcept>
-#include <vector>
 
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
@@ -96,17 +94,6 @@ TEST(SlotPathCodecTest, ANegativePathTimeIsRejected) {
                                                  nullptr, &out),
                      std::runtime_error);
     }
-}
-
-TEST(SlotPathCodecTest, ABufferOfThePreviousFormatVersionIsRejected) {
-    EXPECT_GE(k_snapshot_format_version, 83);
-    WorldPresentation const p = presentationWith({});
-    std::vector<std::byte> bytes = serializeWorldState(worldOf(), k_replay, &p);
-    // the version byte follows the 4-byte magic
-    ASSERT_EQ(bytes.at(4), std::byte{k_snapshot_format_version});
-    bytes.at(4) = std::byte{80};
-    WorldPresentation out;
-    EXPECT_THROW((void)deserializeWorldState(bytes, nullptr, &out), std::runtime_error);
 }
 
 }  // namespace

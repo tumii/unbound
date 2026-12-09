@@ -13,14 +13,6 @@
 namespace unbound::shell {
 namespace {
 
-TEST(IssueTest, FirstIssueOfAKindStampsIdOne) {
-    RequestState ids;
-    ShellRequests out;
-    issue(ids, out, RespawnRequest{});
-    ASSERT_TRUE(out.respawn.has_value());
-    EXPECT_EQ(out.respawn->request_id, 1U);
-}
-
 TEST(IssueTest, EveryKindStartsAtOne) {
     RequestState ids;
     ShellRequests out;

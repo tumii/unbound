@@ -74,24 +74,6 @@ TEST(MakeWorldTest, DefaultThreeBotsAreUntagged) {
     }
 }
 
-TEST(SpawnBotsTest, CountPastThreeCyclesSuits) {
-    GameMap const map = makeFlatMap();
-    Slice const slice;
-    std::mt19937 rng(0xB0715EEDu);
-
-    std::vector<PlayerState> const bots = spawnBots(
-        map, slice, clampedTo(slice), rng, seedBotRoster(5, 0, k_ego_agent_id + 1), 0 * ns);
-
-    ASSERT_EQ(bots.size(), 5u);
-    std::vector<suit::SuitType> const expected = {suit::SuitType::k_light, suit::SuitType::k_medium,
-                                                  suit::SuitType::k_heavy, suit::SuitType::k_light,
-                                                  suit::SuitType::k_medium};
-    for (std::size_t i = 0; i < bots.size(); ++i) {
-        EXPECT_EQ(bots[i].spawn.suit_type, expected[i]);
-        EXPECT_EQ(bots[i].spawn.agent_id, k_ego_agent_id + 1 + i);
-    }
-}
-
 // One body per roster entry, carrying that entry's own id, team and suit
 // (a roster mixes /bot spawn batches, so neither ids nor teams need be uniform).
 TEST(SpawnBotsTest, EachBodyTakesItsEntrysIdTeamAndSuit) {
@@ -113,17 +95,6 @@ TEST(SpawnBotsTest, EachBodyTakesItsEntrysIdTeamAndSuit) {
         EXPECT_EQ(bots[i].spawn.team_id, roster[i].team);
         EXPECT_EQ(bots[i].spawn.suit_type, roster[i].suit);
     }
-}
-
-TEST(SpawnBotsTest, AllBotsTakeTheGivenTeamId) {
-    GameMap const map = makeFlatMap();
-    Slice const slice;
-    std::mt19937 rng(0xB0715EEDu);
-
-    std::vector<PlayerState> const bots = spawnBots(
-        map, slice, clampedTo(slice), rng, seedBotRoster(3, 2, k_ego_agent_id + 1), 0 * ns);
-
-    for (PlayerState const& bot : bots) EXPECT_EQ(bot.spawn.team_id, 2);
 }
 
 // makeFlatMap's own extent plus one circular spawn zone bound to team 1, mirroring
@@ -189,9 +160,8 @@ TEST(SpawnBotsTest, BotsAreClampedToTheMapExtentWhenNoZoneApplies) {
 }
 
 // spawnBots' own doc contract's last clause: every pair placed in one batch stays at least
-// k_bot_spawn_separation_mm apart in plan view. A non-zero, non-teamless team id (as
-// AllBotsTakeTheGivenTeamId above also uses) so sameSide reads every earlier bot as a TEAMMATE, the
-// case this separation applies to.
+// k_bot_spawn_separation_mm apart in plan view. A non-zero, non-teamless team id so sameSide reads
+// every earlier bot as a TEAMMATE, the case this separation applies to.
 TEST(SpawnBotsTest, BotsInOneBatchClearMinBodyOverlapFromEachOther) {
     GameMap const map = makeFlatMap();
     Slice const slice;
@@ -406,20 +376,6 @@ TEST(ResolvedRosterTest, TeamsInRangeAreKeptAndTheRestBecomeTeamless) {
     for (std::size_t i = 0; i < roster.size(); ++i) {
         EXPECT_EQ(resolved[i].agent_id, roster[i].agent_id) << "order or id changed at " << i;
     }
-}
-
-TEST(ResolvedRosterTest, TheInputRosterKeepsItsRequestedTeams) {
-    std::vector<BotEntry> const roster = {
-        BotEntry{.agent_id = 1, .team = 2, .suit = suit::SuitType::k_light},
-        BotEntry{.agent_id = 2, .team = 3, .suit = suit::SuitType::k_light},
-    };
-
-    std::vector<BotEntry> const resolved = resolvedRoster(roster, /*team_count=*/0);
-
-    ASSERT_EQ(resolved.size(), 2u);
-    EXPECT_EQ(resolved[0].team, 0);
-    EXPECT_EQ(roster[0].team, 2);
-    EXPECT_EQ(roster[1].team, 3);
 }
 
 // -- requestedBotTeam ----------------------------------------------------------

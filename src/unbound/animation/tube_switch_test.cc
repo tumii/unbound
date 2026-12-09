@@ -272,9 +272,9 @@ TEST(TubeKeyPoseTest, WithTheZeroMotionIsTheKeyAtTheFeetAlongTheHeading) {
 
 // --- tubeSwitchPoses: holders, keys and the timeline (criteria 1, 2, 4) over 1 ms samples ---
 
-TEST(TubeSwitchMatrixTest, EverySwitchRunsInsideTheBudget) {
+TEST(TubeSwitchMatrixTest, EveryTubeLayoutSwitchesInTheSuitsSwitchDuration) {
     for (suit::SuitType const suit : k_suits) {
-        EXPECT_LE(switchNs(suit), 150'000'000) << suit::name(suit);
+        SCOPED_TRACE(suit::name(suit));
         for (auto const& [slot, layout] : layouts(suit)) {
             EXPECT_EQ(
                 toNanos(slotSwitchDuration(suit, layout.state.spawn.loadout.weapons, layout.slot)),

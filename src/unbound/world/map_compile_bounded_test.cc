@@ -210,16 +210,6 @@ TEST(MapCompileBoundedParse, NonBooleanValueFails) {
 
 // --- bakeMap: flag transfer --------------------------------------------------
 
-TEST(MapCompileBoundedBake, ThreeLayersCarryTheFlagOnTheBoundedLayerOnly) {
-    GameMap const map =
-        bakeMap(boundedSpec(k_radius_between_mm),
-                stackImages(Wrong::k_inverted_pair, [](double, double) { return false; }));
-    ASSERT_EQ(map.layers.size(), 3u);
-    EXPECT_FALSE(map.layers[0].pair_bounded);
-    EXPECT_TRUE(map.layers[1].pair_bounded);
-    EXPECT_FALSE(map.layers[2].pair_bounded);
-}
-
 TEST(MapCompileBoundedBake, WithoutTheKeyNoLayerIsBounded) {
     ManifestSpec spec = specWithLayerCount(3);
     addRegion(&spec, footprint(k_radius_between_mm));

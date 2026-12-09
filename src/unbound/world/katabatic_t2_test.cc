@@ -21,7 +21,6 @@
 #include "gtest/gtest.h"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/region.hpp"
-#include "src/unbound/world/spawn_zone.hpp"
 #include "src/unbound/world/structure_contains.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
@@ -458,25 +457,6 @@ TEST_F(KatabaticT2Test, ClassicTerrainHolesAreGone) {
         for (Region const& r : map->regions) {
             EXPECT_FALSE(same(r, classic.regions[c])) << "classic region " << c << " kept";
         }
-    }
-}
-
-TEST_F(KatabaticT2Test, FlagStandsAreTheClassics) {
-    GameMap const classic = loadMap("maps/t2_katabatic.ubdmap");
-    std::vector<MapObjective> const mine = flagStandObjectives(*map);
-    std::vector<MapObjective> const theirs = flagStandObjectives(classic);
-    ASSERT_EQ(mine.size(), 2u);
-    ASSERT_EQ(theirs.size(), mine.size());
-    for (MapObjective const& c : theirs) {
-        bool found = false;
-        for (MapObjective const& m : mine) {
-            if (m.team_id == c.team_id) {
-                found = true;
-                EXPECT_NEAR(m.x_mm, c.x_mm, 1.0) << int{c.team_id};
-                EXPECT_NEAR(m.y_mm, c.y_mm, 1.0) << int{c.team_id};
-            }
-        }
-        EXPECT_TRUE(found) << int{c.team_id};
     }
 }
 

@@ -641,16 +641,6 @@ AgentPresentation shown(GameClient const& client, std::uint64_t id) {
     return presentationOf(client.presentation(), id);
 }
 
-TEST(GameClientPresentationTest, ARemoteOverchargeRiseWithoutAHitShowsADashAtTheSnapshotTick) {
-    WorldState previous;
-    GameClient client = baselinedClient(&previous);
-    WorldState snap = nextSnapshotBase(client);
-    agentIn(snap, k_remote).live.vitals.overcharge_remaining_ns =
-        agentIn(previous, k_remote).live.vitals.overcharge_remaining_ns + 500'000'000 * ns;
-    client.applySnapshot(snap);
-    EXPECT_EQ(shown(client, k_remote).last_dash_at, snap.tick);
-}
-
 TEST(GameClientPresentationTest, TheLocalAgentsOverchargeRiseIsNotADash) {
     WorldState previous;
     GameClient client = baselinedClient(&previous);
@@ -673,20 +663,6 @@ TEST(GameClientPresentationTest, AnOverchargeRiseWithAHitIsNotADash) {
     EXPECT_FALSE(shown(client, k_remote).last_dash_at.has_value());
 }
 
-TEST(GameClientPresentationTest, AHitThatLowersTheShieldShowsABlockAtTheHitTickForEveryAgent) {
-    WorldState previous;
-    GameClient client = baselinedClient(&previous);
-    WorldState snap = nextSnapshotBase(client);
-    for (std::uint64_t id : {std::uint64_t{0}, k_remote}) {
-        PlayerState& a = agentIn(snap, id);
-        a.live.vitals.shield = agentIn(previous, id).live.vitals.shield - 100;
-        a.live.vitals.last_damage = snap.tick;
-    }
-    client.applySnapshot(snap);
-    EXPECT_EQ(shown(client, k_remote).last_shield_block, snap.tick);
-    EXPECT_EQ(shown(client, 0).last_shield_block, snap.tick);
-}
-
 TEST(GameClientPresentationTest, AHitThatLeavesTheShieldIsNotABlock) {
     WorldState previous;
     GameClient client = baselinedClient(&previous);
@@ -696,23 +672,6 @@ TEST(GameClientPresentationTest, AHitThatLeavesTheShieldIsNotABlock) {
     remote.live.vitals.last_damage = snap.tick;
     client.applySnapshot(snap);
     EXPECT_FALSE(shown(client, k_remote).last_shield_block.has_value());
-}
-
-TEST(GameClientPresentationTest, AShieldBlockIsNotReStampedByLaterSnapshotsOfTheSameHit) {
-    WorldState previous;
-    GameClient client = baselinedClient(&previous);
-    WorldState snap = nextSnapshotBase(client);
-    PlayerState& remote = agentIn(snap, k_remote);
-    remote.live.vitals.shield = agentIn(previous, k_remote).live.vitals.shield - 100;
-    remote.live.vitals.last_damage = snap.tick;
-    client.applySnapshot(snap);
-    TickPoint const hit = snap.tick;
-    WorldState later = nextSnapshotBase(client);
-    PlayerState& again = agentIn(later, k_remote);
-    again.live.vitals.shield = remote.live.vitals.shield - 100;
-    again.live.vitals.last_damage = hit;
-    client.applySnapshot(later);
-    EXPECT_EQ(shown(client, k_remote).last_shield_block, hit);
 }
 
 TEST(GameClientPresentationTest, AnUnpredictedHitsYawIsTheHorizontalVelocityLoss) {

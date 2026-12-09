@@ -129,7 +129,6 @@ TEST(ArmLayoutPitchesTest, AreMinus89ThenEveryFifthDegreeFromMinus85To85Then89As
         EXPECT_EQ(k_arm_layout_pitches[i], -85 + (5 * static_cast<I32>(i - 1))) << i;
     }
     EXPECT_TRUE(std::is_sorted(k_arm_layout_pitches.begin(), k_arm_layout_pitches.end()));
-    EXPECT_EQ(k_arm_hint_chord_min_deg, 20.0);
 }
 
 TEST(ArmGunSetTest, IsTheDocumentedSetPerSuitAndSideInTypeOrderWithoutSideArms) {

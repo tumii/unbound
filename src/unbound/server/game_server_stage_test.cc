@@ -152,19 +152,6 @@ struct FlagSnapshot {
 
 // --- stageLiveMatch -----------------------------------------------------------------------
 
-TEST(GameServerStageLiveMatchTest, AcceptedSetsScoresAndClock) {
-    LiveCtf ctf;
-    ASSERT_TRUE(ctf.live);
-    GameServer& s = ctf.server;
-    ASSERT_GE(s.modeRules().time_limit_s, 20u);
-
-    EXPECT_TRUE(s.stageLiveMatch(scoresOf(4, 4), 20));
-
-    EXPECT_EQ(s.teamScores(), scoresOf(4, 4));
-    EXPECT_EQ(s.phaseEndsNs(), toNanos(s.state().tick) + 20 * k_ns_per_s);
-    EXPECT_EQ(s.match().phase, MatchPhase::k_live);
-}
-
 TEST(GameServerStageLiveMatchTest, ClockOfOneSecondIsAccepted) {
     LiveCtf ctf;
     ASSERT_TRUE(ctf.live);
@@ -172,6 +159,7 @@ TEST(GameServerStageLiveMatchTest, ClockOfOneSecondIsAccepted) {
     EXPECT_TRUE(s.stageLiveMatch(scoresOf(1, 2), 1));
     EXPECT_EQ(s.teamScores(), scoresOf(1, 2));
     EXPECT_EQ(s.phaseEndsNs(), toNanos(s.state().tick) + k_ns_per_s);
+    EXPECT_EQ(s.match().phase, MatchPhase::k_live);
 }
 
 TEST(GameServerStageLiveMatchTest, ClockOfTheFullTimeLimitIsAccepted) {

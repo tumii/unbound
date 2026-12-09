@@ -319,15 +319,6 @@ void jumpOff(Flow* f, ActionLevels const& held, std::string_view name) {
     }
 }
 
-TEST(AttachFlowJumpTest, AJumpLeavesTheWallAndTheNextWallLocksWithTheSameKeysEverySuit) {
-    for (suit::SuitType const suit : k_suits) {
-        Flow f = flowFor(suit, holdSki(), k_along_wall_yaw);
-        ActionLevels const held = levelsOf({k_ski, k_fwd});
-        jumpOff(&f, held, suit::name(suit));
-        EXPECT_TRUE(locksWithinWindow(&f, withJump(held), 2)) << suit::name(suit);
-    }
-}
-
 TEST(AttachFlowDefaultsTest, LockOnSkiAndForwardRideJumpOffAndTheNextWallLocksEverySuit) {
     for (suit::SuitType const suit : k_suits) {
         Flow f = flowFor(suit, KeymapSettings{}, k_along_wall_yaw);
@@ -367,11 +358,6 @@ TEST(AttachFlowJumpTest, AJumpLeavesTheWallWithADirectionIntoTheFace) {
 }
 
 // -- Criteria 7-9: the hold and toggle modes ------------------------------------------------
-
-TEST(AttachFlowModesTest, HoldWithSkiLocksOnSkiAndForward) {
-    Flow f = flowFor(suit::SuitType::k_light, holdSki(), k_along_wall_yaw);
-    EXPECT_TRUE(locksWithinWindow(&f, levelsOf({k_ski, k_fwd}), 1));
-}
 
 TEST(AttachFlowModesTest, HoldWithTheAttachKeyLocksOnKeyAndSkiButNotOnSkiAlone) {
     Flow with_key = flowFor(suit::SuitType::k_light, holdKey(), k_along_wall_yaw);

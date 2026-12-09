@@ -120,29 +120,14 @@ void expectOrthonormal(WeaponBoxPose const& b, std::string const& what) {
 
 // --- armReadyEase ---
 
-TEST(ArmReadyEaseTest, IsZeroHalfAndOneAtTheEndsAndTheMiddle) {
-    EXPECT_EQ(armReadyEase(0.0), 0.0);
-    EXPECT_EQ(armReadyEase(0.5), 0.5);
-    EXPECT_EQ(armReadyEase(1.0), 1.0);
-}
-
 TEST(ArmReadyEaseTest, IsTheDocumentedCubic) {
     for (int k = 0; k <= 100; ++k) {
         double const t = k / 100.0;
         EXPECT_NEAR(armReadyEase(t), (3.0 * t * t) - (2.0 * t * t * t), 1e-15) << t;
     }
-}
-
-TEST(ArmReadyEaseTest, HasZeroSlopeAtBothEndsAndPeakSlopeOneAndAHalfInTheMiddle) {
-    double const h = 1e-6;
-    EXPECT_NEAR((armReadyEase(h) - armReadyEase(0.0)) / h, 0.0, 1e-5);
-    EXPECT_NEAR((armReadyEase(1.0) - armReadyEase(1.0 - h)) / h, 0.0, 1e-5);
-    EXPECT_NEAR((armReadyEase(0.5 + h) - armReadyEase(0.5 - h)) / (2.0 * h), 1.5, 1e-6);
-    for (int k = 0; k < 1000; ++k) {
-        double const t = k / 1000.0;
-        double const slope = (armReadyEase(t + 1e-3) - armReadyEase(t)) / 1e-3;
-        EXPECT_LE(slope, 1.5 + 1e-9) << t;
-    }
+    EXPECT_EQ(armReadyEase(0.0), 0.0);
+    EXPECT_EQ(armReadyEase(0.5), 0.5);
+    EXPECT_EQ(armReadyEase(1.0), 1.0);
 }
 
 TEST(ArmReadyEaseTest, IsMonotoneAndClampedOutsideTheUnitInterval) {

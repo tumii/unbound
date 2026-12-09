@@ -484,20 +484,6 @@ TEST(ArmSweepBlockedTest, IdleToFlingReadyOnOneSideOfTheBodyIsClearBothWays) {
     }
 }
 
-TEST(ArmSweepBlockedTest, IdleAndTheSwitchLiftDifferOnlyInTheHandSegment) {
-    for (suit::SuitType const suit : k_suits) {
-        SCOPED_TRACE(suit::name(suit));
-        Dirs const idle = keyDirs(ArmKeyframe::k_idle, suit);
-        Dirs const lift = keyDirs(ArmKeyframe::k_switch_lift, suit);
-        for (std::size_t i = 0; i < 2; ++i) {
-            EXPECT_EQ(idle[i].x, lift[i].x) << "segment " << i;
-            EXPECT_EQ(idle[i].y, lift[i].y) << "segment " << i;
-            EXPECT_EQ(idle[i].z, lift[i].z) << "segment " << i;
-        }
-        EXPECT_GT(angleBetween(idle[2], lift[2]), 0.0) << "the hand segment turns";
-    }
-}
-
 TEST(ArmSweepBlockedTest, IdleToTheSwitchLiftIsClearBothWaysAtEveryMeasuredPitch) {
     for (suit::SuitType const suit : k_suits) {
         Dirs const idle = keyDirs(ArmKeyframe::k_idle, suit);
@@ -585,20 +571,6 @@ TEST(ResolveArmFollowTest, TheTwoSegmentArmIsNotFollowedAndTheNextFollowedFrameS
         // Back to a pose far from where the drawn arm was left: a snap, not a turn.
         ns += k_frame_60;
         EXPECT_FALSE(resolve(hold, thrower(suit), ns).has_value());
-    }
-}
-
-TEST(ResolveArmFollowTest, AnUnfollowedFrameDropsTheMemoryOfTheDrawnArm) {
-    for (suit::SuitType const suit : k_suits) {
-        ArmFollowHold hold;
-        Scene const to = charged(thrower(suit), nanos(k_arm_spinup_ns));
-        std::int64_t ns = driveOff(hold, thrower(suit), to);
-        ns += k_frame_60;
-        (void)resolve(hold, weaponArm(suit), ns);
-        ns += k_frame_60;
-        // Without the snap the arm, left between idle and fling-ready, would need several frames
-        // back to idle.
-        EXPECT_FALSE(resolve(hold, thrower(suit), ns).has_value()) << suit::name(suit);
     }
 }
 

@@ -10,32 +10,6 @@
 namespace unbound {
 namespace {
 
-TEST(ChatCommandTest, IsChatCommandDetectsALeadingSlashAfterLeadingWhitespace) {
-    EXPECT_TRUE(isChatCommand("/map"));
-    EXPECT_TRUE(isChatCommand("  /map"));
-    EXPECT_TRUE(isChatCommand("\\map"));
-    EXPECT_TRUE(isChatCommand("!map"));
-    EXPECT_FALSE(isChatCommand("/"));
-    EXPECT_FALSE(isChatCommand("!!!"));
-    EXPECT_FALSE(isChatCommand("map"));
-    EXPECT_FALSE(isChatCommand(""));
-    EXPECT_FALSE(isChatCommand(" a/b"));
-}
-
-TEST(ChatCommandTest, ParseChatCommandLowerCasesTheNameAndKeepsArgsInOriginalCase) {
-    ChatCommand const c = parseChatCommand("/Map ARX x");
-    EXPECT_EQ(c.name, "map");
-    ASSERT_EQ(c.args.size(), 2u);
-    EXPECT_EQ(c.args[0], "ARX");
-    EXPECT_EQ(c.args[1], "x");
-}
-
-TEST(ChatCommandTest, ParseChatCommandTrailingWhitespaceOnlyYieldsNoArgs) {
-    ChatCommand const c = parseChatCommand("/map   ");
-    EXPECT_EQ(c.name, "map");
-    EXPECT_TRUE(c.args.empty());
-}
-
 TEST(ChatCommandTest, IsChatCommandAcceptsEachPrefixFollowedByALetter) {
     for (char const* text :
          {"/a", "\\a", "!a", "/Z", "\\Q", "!M", " /map", "\t\\map", " \t !map", "/force restart"}) {

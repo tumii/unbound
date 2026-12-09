@@ -382,27 +382,6 @@ TEST(ChatOverlayLinesFromTest, TheServerSentinelAgentIdIsNamedServer) {
     EXPECT_EQ(lines[0].speaker, "server");
 }
 
-TEST(ChatOverlayLinesFromTest, AlphaIsOneWithinHoldAndAFullyFadedLineIsDropped) {
-    std::int64_t const now_ns = 5'000'000'000;  // t = 5s
-    std::vector<ChatLineTag> const chat = {
-        ChatLineTag{.from_agent = 1,
-                    .scope = ChatScope::k_all,
-                    .text = "fresh",
-                    .received_at_ns = now_ns},  // age 0
-        ChatLineTag{.from_agent = 1,
-                    .scope = ChatScope::k_all,
-                    .text = "ancient",
-                    .received_at_ns = -1'000'000'000'000LL},  // absurdly old: fully faded
-    };
-
-    std::vector<ChatOverlayLine> const lines =
-        chatOverlayLinesFrom(chat, {}, {}, 0, now_ns, stubScopeColor, ColorPalette{});
-
-    ASSERT_EQ(lines.size(), 1u) << "the fully-faded line must not be drawn at all";
-    EXPECT_EQ(lines[0].text, "fresh");
-    EXPECT_FLOAT_EQ(lines[0].alpha, 1.0f);
-}
-
 TEST(ChatOverlayLinesFromTest, ChatAlphaFollowsTheEventLogsFeedSchedule) {
     std::int64_t const now_ns = 100'000'000'000;  // t = 100 s
     for (double const age_s :
@@ -658,36 +637,6 @@ TEST(EventLogFromBotFoldTest, TheFoldTakesOneSlotBeforeTheVisibleCap) {
     EXPECT_EQ(concatText(log.back()), foldedText(12, 1)) << "the fold is the oldest line";
 }
 
-// A kill line's weapon segment (ui::TextSegment::tint == k_weapon)
-// resolves to weaponHue(tint_value)'s own r, g, b bytes, not the line's own tone colour.
-TEST(EventLogFromTest, AKillLinesWeaponSegmentResolvesToTheWeaponsColour) {
-    MatchEventData event;
-    event.kind = MatchEventKind::k_kill;
-    event.subject_agent = 1;
-    event.other_agent = 2;
-    event.detail = static_cast<std::uint8_t>(weapon::WeaponType::k_disc_launcher_s);
-    std::vector<MatchEventTag> const events = {MatchEventTag{event, 0}};
-
-    std::vector<HudAnnouncement> const log =
-        eventLogFrom(events, {}, {}, {}, {}, /*viewer_agent=*/0, /*viewer_team=*/0,
-                     render::SpeedUnit::k_kmh, /*now_ns=*/0, ColorPalette{});
-
-    ASSERT_EQ(log.size(), 1u);
-    HudTextSegment const* weapon_segment = nullptr;
-    for (HudTextSegment const& segment : log[0].segments) {
-        if (segment.text ==
-            " " + std::string(weapon::displayName(weapon::WeaponType::k_disc_launcher_s)) + " ") {
-            weapon_segment = &segment;
-        }
-    }
-    ASSERT_NE(weapon_segment, nullptr);
-    ASSERT_TRUE(weapon_segment->color.has_value());
-    Color const expected = weaponHue(weapon::WeaponType::k_disc_launcher_s);
-    EXPECT_EQ(weapon_segment->color->r, expected.r);
-    EXPECT_EQ(weapon_segment->color->g, expected.g);
-    EXPECT_EQ(weapon_segment->color->b, expected.b);
-}
-
 // A flag line's "flag" segment (tint == k_team) resolves to the palette's effect colour of
 // winner_team; a viewer
 // on the roster naming the SAME agent that grabbed carries its own roster colour on the name
@@ -727,7 +676,8 @@ TEST(EventLogFromTest, AFlagLinesFlagSegmentResolvesToTheTeamPaletteColourAndAge
     EXPECT_EQ(name_segment->color->b, 7);
 }
 
-// Every weapon byte resolves to that weapon's own colour, not just the disc launcher's.
+// Every weapon byte's kill-line weapon segment (ui::TextSegment::tint == k_weapon) resolves to
+// weaponHue's own r, g, b bytes for that weapon, not the line's own tone colour.
 TEST(EventLogFromTest, EveryWeaponsKillSegmentResolvesToItsOwnColour) {
     for (std::uint8_t kind = 0; kind < toUnderlying(weapon::WeaponType::k_count); ++kind) {
         MatchEventData event;

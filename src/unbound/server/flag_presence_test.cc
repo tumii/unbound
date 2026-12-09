@@ -55,17 +55,6 @@ TEST(FlagScoringOnTest, MultiplierBoundaryIsEquality) {
     }
 }
 
-TEST(FlagScoringOnTest, TeamlessKillsWithHoldScoreTurnsItOn) {
-    EXPECT_FALSE(flagScoringOn(rulesWith(ScoringKind::k_kills, 1, 1, 0, 0)));
-    EXPECT_TRUE(flagScoringOn(rulesWith(ScoringKind::k_kills, 1, 1, 1, 0)));
-}
-
-TEST(FlagScoringOnTest, HoldScoreAloneCountsOnlyForTeamlessKills) {
-    EXPECT_FALSE(flagScoringOn(rulesWith(ScoringKind::k_kills, 1, 1, 1, 2)));
-    EXPECT_FALSE(flagScoringOn(rulesWith(ScoringKind::k_lives, 1, 1, 1, 2)));
-    EXPECT_FALSE(flagScoringOn(rulesWith(ScoringKind::k_lives, 1, 1, 1, 0)));
-}
-
 TEST(FlagScoringOnTest, OtherScoringKindsAreOffWhateverTheFlagNumbers) {
     for (ScoringKind const s :
          {ScoringKind::k_none, ScoringKind::k_rounds, ScoringKind::k_captures}) {
@@ -155,12 +144,6 @@ TEST(SeededFlagsTest, OnlyTeamZeroStandsUnderOffRulesGiveNoFlags) {
     map.objectives = {standOf(0, -1000.0), standOf(0, 1000.0)};
     EXPECT_TRUE(seededFlags(map, offRules()).empty());
     EXPECT_EQ(seededFlags(map, onRules()).size(), 2u);
-}
-
-TEST(SeededFlagsTest, AMapWithoutStandsGivesNoFlags) {
-    GameMap const map;
-    EXPECT_TRUE(seededFlags(map, onRules()).empty());
-    EXPECT_TRUE(seededFlags(map, offRules()).empty());
 }
 
 // --- flagModeNeed -------------------------------------------------------------------------

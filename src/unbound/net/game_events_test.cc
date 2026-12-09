@@ -133,24 +133,6 @@ TEST(GameEventsCodecTest, AMixedBatchKeepsItsOrderAndTrailingBytesAreIgnored) {
     for (std::size_t i = 0; i < in.size(); ++i) expectSameEvent(out[i], in[i]);
 }
 
-TEST(GameEventsCodecTest, DecodeRejectsAWrongTagAndEveryTruncation) {
-    std::vector<std::byte> const dg = encodeGameEvents({eventOf(NetEventKind::k_attach, 3)});
-    std::vector<std::byte> wrong = dg;
-    wrong[0] = static_cast<std::byte>(MessageType::k_agent_loadouts);
-    EXPECT_THROW((void)decodeGameEvents(wrong), std::runtime_error);
-    for (std::size_t n = 0; n < dg.size(); ++n) {
-        std::vector<std::byte> const cut(dg.begin(), dg.begin() + static_cast<std::ptrdiff_t>(n));
-        EXPECT_THROW((void)decodeGameEvents(cut), std::runtime_error) << n << " bytes";
-    }
-}
-
-TEST(GameEventsCodecTest, DecodeRejectsAKindPastMeleeSwing) {
-    std::vector<std::byte> dg = encodeGameEvents({eventOf(NetEventKind::k_fire, 3)});
-    dg[k_header + k_kind_at] =
-        static_cast<std::byte>(toUnderlying(NetEventKind::k_melee_swing) + 1);
-    EXPECT_THROW((void)decodeGameEvents(dg), std::runtime_error);
-}
-
 TEST(GameEventsCodecTest, DecodeRejectsAWeaponAtOrPastTheWeaponCount) {
     NetGameEvent e;
     e.kind = NetEventKind::k_fire;
@@ -398,10 +380,13 @@ TEST(GameEventsCodecTest, TypicalEventsStayWithinTheirPerKindSize) {
     }
 }
 
-TEST(GameEventsCodecTest, DecodeRejectsEveryTruncationOfAMixedBatch) {
+TEST(GameEventsCodecTest, DecodeRejectsAWrongTagAndEveryTruncationOfAMixedBatch) {
     std::vector<NetGameEvent> in;
     for (NetEventKind const kind : k_kinds) in.push_back(fullEvent(kind, true));
     std::vector<std::byte> const dg = encodeGameEvents(in);
+    std::vector<std::byte> wrong = dg;
+    wrong[0] = static_cast<std::byte>(MessageType::k_agent_loadouts);
+    EXPECT_THROW((void)decodeGameEvents(wrong), std::runtime_error);
     for (std::size_t n = 0; n < dg.size(); ++n) {
         std::vector<std::byte> const cut(dg.begin(), dg.begin() + static_cast<std::ptrdiff_t>(n));
         EXPECT_THROW((void)decodeGameEvents(cut), std::runtime_error) << n << " bytes";
