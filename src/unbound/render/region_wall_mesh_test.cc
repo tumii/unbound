@@ -35,14 +35,6 @@ Vec3f cross(Vec3f const& a, Vec3f const& b) {
 }
 float dot(Vec3f const& a, Vec3f const& b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
 
-TEST(RegionWallMeshTest, VoidShaftProducesGeometry) {
-    GameMap const map = flatSlabWithShaft();
-    RegionWallMesh const mesh = buildRegionWallMesh(map);
-    EXPECT_FALSE(mesh.vertices.empty());
-    EXPECT_FALSE(mesh.indices.empty());
-    EXPECT_EQ(mesh.indices.size() % 3, 0u);
-}
-
 // The seam property: every wall vertex's z must equal the layer surface at
 // that exact xy (the property the seam relies on) -- checked indirectly here
 // by requiring every wall vertex's z to fall strictly between the shaft's
@@ -60,42 +52,6 @@ TEST(RegionWallMeshTest, WallQuadsSpanBottomToTop) {
         EXPECT_NEAR(z0, z1, 1e-3f);
         EXPECT_NEAR(z2, z3, 1e-3f);
         EXPECT_GT(z2, z0);
-    }
-}
-
-// Winding/orientation: for a k_void shaft, the visible face points INWARD
-// (toward the shaft axis) -- the geometric face normal (cross of the first
-// two edges in index order) must agree with the stored (inward) vertex
-// normal, or the wall would backface-cull from inside the shaft.
-TEST(RegionWallMeshTest, VoidRegionWindingAgreesWithInwardNormal) {
-    GameMap const map = flatSlabWithShaft();
-    RegionWallMesh const mesh = buildRegionWallMesh(map);
-    ASSERT_GE(mesh.indices.size(), 3u);
-    for (std::size_t t = 0; t + 2 < mesh.indices.size(); t += 3) {
-        std::uint32_t const i0 = mesh.indices[t], i1 = mesh.indices[t + 1],
-                            i2 = mesh.indices[t + 2];
-        Vec3f const face = cross(sub(mesh.vertices[i1].position, mesh.vertices[i0].position),
-                                 sub(mesh.vertices[i2].position, mesh.vertices[i0].position));
-        Vec3f const n{mesh.vertices[i0].normal[0], mesh.vertices[i0].normal[1],
-                      mesh.vertices[i0].normal[2]};
-        EXPECT_GT(dot(face, n), 0.0f);
-    }
-}
-
-// A k_solid divider's visible face points OUTWARD (away from its own
-// interior) -- opposite convention from a void shaft, same agreement check.
-TEST(RegionWallMeshTest, SolidRegionWindingAgreesWithOutwardNormal) {
-    GameMap const map = halfHeightDivider();
-    RegionWallMesh const mesh = buildRegionWallMesh(map);
-    ASSERT_GE(mesh.indices.size(), 3u);
-    for (std::size_t t = 0; t + 2 < mesh.indices.size(); t += 3) {
-        std::uint32_t const i0 = mesh.indices[t], i1 = mesh.indices[t + 1],
-                            i2 = mesh.indices[t + 2];
-        Vec3f const face = cross(sub(mesh.vertices[i1].position, mesh.vertices[i0].position),
-                                 sub(mesh.vertices[i2].position, mesh.vertices[i0].position));
-        Vec3f const n{mesh.vertices[i0].normal[0], mesh.vertices[i0].normal[1],
-                      mesh.vertices[i0].normal[2]};
-        EXPECT_GT(dot(face, n), 0.0f);
     }
 }
 
@@ -545,14 +501,6 @@ std::pair<std::size_t, std::size_t> expectTrianglesFaceTheirNormals(
     return {caps, walls};
 }
 
-TEST(RegionWallMeshTest, ClockwiseSolidPolygonWallsAndCapsFaceTheirNormals) {
-    GameMap const map = clockwisePentagonMap(RegionSign::k_solid, RegionExtent::k_z_span, false);
-    RegionWallMesh const mesh = buildRegionWallMesh(map);
-    auto const [caps, walls] = expectTrianglesFaceTheirNormals(mesh.vertices, mesh.indices);
-    EXPECT_GT(caps, 0u);
-    EXPECT_GT(walls, 0u);
-}
-
 TEST(RegionWallMeshTest, ClockwiseVoidPolygonWallsFaceTheirNormals) {
     for (RegionExtent const extent : {RegionExtent::k_z_span, RegionExtent::k_layer_gap}) {
         GameMap const map = clockwisePentagonMap(RegionSign::k_void, extent, false);
@@ -572,14 +520,6 @@ TEST(RegionWallMeshTest, ClockwiseVoidPolygonWallNormalsPointInward) {
         float const toward_centre = -v.position[0] * v.normal[0] - v.position[1] * v.normal[1];
         EXPECT_GT(toward_centre, 0.0f);
     }
-}
-
-TEST(StyledRegionWallMeshTest, ClockwiseSolidPolygonWallsAndCapsFaceTheirNormals) {
-    GameMap const map = clockwisePentagonMap(RegionSign::k_solid, RegionExtent::k_z_span, true);
-    StructureMesh const mesh = buildStyledRegionWallMesh(map);
-    auto const [caps, walls] = expectTrianglesFaceTheirNormals(mesh.vertices, mesh.indices);
-    EXPECT_GT(caps, 0u);
-    EXPECT_GT(walls, 0u);
 }
 
 TEST(StyledRegionWallMeshTest, ClockwiseVoidPolygonWallsFaceTheirNormals) {

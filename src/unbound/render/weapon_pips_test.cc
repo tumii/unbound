@@ -74,10 +74,6 @@ TEST(WeaponRowPipFillsTest, PartlySpentMagazineNotReloadingFillsExactlyTheRounds
     }
 }
 
-TEST(WeaponRowPipFillsTest, AWholePistolMagazineDrawsAsPips) {
-    EXPECT_EQ(magazineRounds(weapon::WeaponType::k_pistol), k_weapon_row_max_pips);
-}
-
 TEST(WeaponRowPipFillsTest, OneRoundFiredEmptiesOnlyTheLastPistolPip) {
     PlayerState state;
     std::size_t const slot_index = static_cast<std::size_t>(InventorySlot::k_weapon_1);

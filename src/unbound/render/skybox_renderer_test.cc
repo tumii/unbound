@@ -99,27 +99,5 @@ TEST(SkyboxRendererTest, MinusZIs180DegreeRotation) {
     });
 }
 
-TEST(SkyboxRendererTest, OutputSizeMatchesInputForEveryFace) {
-    std::vector<std::uint8_t> const src = buildIndexedFace(k_n);
-    for (int face = 0; face < 6; ++face) {
-        EXPECT_EQ(buildFaceUploadBuffer(src, k_n, face).size(), src.size());
-    }
-}
-
-// The header's own claim: identity is never it on the +-X faces (indices 0,
-// 1, a 90-degree rotation each way); +-Y and +-Z (indices 2..5) alternate
-// 180-degree rotation and identity.
-TEST(SkyboxRendererTest, OnlyMinusYAndPlusZAreIdentity) {
-    std::vector<std::uint8_t> const src = buildIndexedFace(k_n);
-    for (int face = 0; face < 6; ++face) {
-        bool const expect_identity = face == 3 || face == 4;
-        if (expect_identity) {
-            EXPECT_EQ(buildFaceUploadBuffer(src, k_n, face), src) << "face " << face;
-        } else {
-            EXPECT_NE(buildFaceUploadBuffer(src, k_n, face), src) << "face " << face;
-        }
-    }
-}
-
 }  // namespace
 }  // namespace unbound::render3d

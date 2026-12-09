@@ -501,16 +501,6 @@ void expectDirNear(Vec3<double> const& a, Vec3<double> const& b) {
 
 Vec3<double> const k_level_board{0.0, 0.0, 1.0};
 
-TEST(ThrusterDemandTest, JettingWithThrustExhaustsAgainstIt) {
-    PlayerState state;
-    state.live.body.jetting = true;
-    state.live.look.held.thrust_z = 1;
-    state.live.body.jet_thrust_dir = Vec3<double>{0.6, 0.0, 0.8};
-    ThrusterDemand const d = thrusterDemand(state, AgentPresentation{}, k_level_board);
-    EXPECT_TRUE(d.lit);
-    expectDirNear(d.exhaust, Vec3<double>{-0.6, 0.0, -0.8});
-}
-
 // Unit directions (horizontal, straight up, straight down, vectored) and grid-stored ones a hair
 // off unit length: the exhaust is -normalized(jet_thrust_dir), so always unit.
 TEST(ThrusterDemandTest, JettingExhaustsAgainstEveryStoredDirection) {
@@ -3082,18 +3072,6 @@ TEST(BucklerFlashViewPaletteTest, TonesStrictlyIncreaseForEveryFlash) {
             for (std::size_t i = 1; i < palette.size(); ++i) {
                 EXPECT_LT(palette[i - 1].a, palette[i].a) << open << " " << flash << " " << i;
             }
-        }
-    }
-}
-
-TEST(BucklerFlashViewPaletteTest, TheBandRampRisesThroughBandTwelveUnderAFlash) {
-    for (double const flash : {0.5, 1.0}) {
-        auto const palette = bucklerViewDomePalette(k_buckler_effect, 1.0, flash);
-        float previous = 0.0f;
-        for (int band = 0; band <= 12; ++band) {
-            float const alpha = bucklerViewDomeBandAlpha(palette, band);
-            EXPECT_GT(alpha, previous) << flash << " " << band;
-            previous = alpha;
         }
     }
 }

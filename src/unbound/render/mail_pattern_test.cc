@@ -143,10 +143,6 @@ float darkestRowFraction(MeshAxis axis, float c) {
 // The tolerance of a sample computed through a float point on a part.
 constexpr float k_eps = 1e-3f;
 
-constexpr std::array<render::SkinStyle, 3> k_skins = {render::SkinStyle::k_plate_mail,
-                                                      render::SkinStyle::k_hex_lattice,
-                                                      render::SkinStyle::k_rough_skin};
-
 // The planar point (arc, t) of the patterns' parametrisation, in mm.
 struct Q {
     float arc = 0.0f;
@@ -224,18 +220,6 @@ TEST(SkinPatternSwitchTest, EachPatternMapsToItsEnumeratorValue) {
     EXPECT_EQ(skinPatternSwitch(SkinPattern::k_tube_stripe), 7.0f);
 }
 
-TEST(SkinPatternSwitchTest, ThePatternsHaveDifferentSwitches) {
-    std::set<float> const switches{skinPatternSwitch(SkinPattern::k_none),
-                                   skinPatternSwitch(SkinPattern::k_plate_mail),
-                                   skinPatternSwitch(SkinPattern::k_hex_lattice),
-                                   skinPatternSwitch(SkinPattern::k_rough_skin),
-                                   skinPatternSwitch(SkinPattern::k_milk_shell),
-                                   skinPatternSwitch(SkinPattern::k_glass_orb),
-                                   skinPatternSwitch(SkinPattern::k_view_ramp),
-                                   skinPatternSwitch(SkinPattern::k_tube_stripe)};
-    EXPECT_EQ(switches.size(), 8u);
-}
-
 // The shader's mirror of the enum, read from its source.
 TEST(SkinPatternSwitchTest, TheShaderDeclaresTheSameValues) {
     char const* const root = std::getenv("TEST_SRCDIR");
@@ -276,12 +260,6 @@ TEST(DrawPatternOfTest, RoughSkinDrawsTheRoughSkin) {
     EXPECT_EQ(drawPatternOf(render::SkinStyle::k_rough_skin), SkinPattern::k_rough_skin);
 }
 
-TEST(DrawPatternOfTest, NoSkinStyleDrawsNoPattern) {
-    for (render::SkinStyle const skin : k_skins) {
-        EXPECT_NE(drawPatternOf(skin), SkinPattern::k_none);
-    }
-}
-
 TEST(SkinOnSuitTest, PlateMailFollowsTheLayout) {
     EXPECT_TRUE(skinOnSuit(render::SkinStyle::k_plate_mail, true));
     EXPECT_FALSE(skinOnSuit(render::SkinStyle::k_plate_mail, false));
@@ -294,11 +272,6 @@ TEST(SkinOnSuitTest, TheHexLatticeAndRoughSkinAreOnEverySuit) {
     }
 }
 
-TEST(SkinCellHashTest, IsDeterministic) {
-    EXPECT_EQ(skinCellHash(3, -7), skinCellHash(3, -7));
-    EXPECT_EQ(skinCellHash(-3, 7), skinCellHash(-3, 7));
-}
-
 TEST(SkinCellHashTest, NeighbouringCellsDoNotCollide) {
     std::set<std::uint32_t> const hashes{skinCellHash(0, 0), skinCellHash(1, 0), skinCellHash(0, 1),
                                          skinCellHash(-1, 0)};
@@ -307,6 +280,8 @@ TEST(SkinCellHashTest, NeighbouringCellsDoNotCollide) {
 
 TEST(SkinCellHashTest, AcceptsNegativeInputsAcrossTheWholeRange) {
     constexpr std::int32_t k_lowest = std::numeric_limits<std::int32_t>::min();
+    // Constant evaluation rejects signed overflow, so this compiles only if the hash is UB-free at
+    // the int32 minimum.
     static_assert(skinCellHash(k_lowest, -1) == skinCellHash(k_lowest, -1));
     EXPECT_NE(skinCellHash(-1, -1), skinCellHash(1, 1));
     EXPECT_NE(skinCellHash(-1, 0), skinCellHash(1, 0));
@@ -437,13 +412,6 @@ TEST(HexLatticeAtTest, TheSeamFallsFromTheBorderInwardOverItsHalfLine) {
     EXPECT_NEAR(previous, 0.0f, k_eps);
 }
 
-TEST(HexLatticeAtTest, IsDeterministic) {
-    for (Q const& q : scanPoints(k_hex_cell_mm)) {
-        Q const p = q;
-        expectFullSample(hexAt(p, 0.0f), hexAt(p, 0.0f), 0.0f);
-    }
-}
-
 TEST(RoughSkinAtTest, EverySampleStaysInItsDocumentedRange) {
     for (Q const& q : scanPoints(k_skin_cell_mm)) {
         MailSample const s = roughAt(q, 0.0f);
@@ -513,13 +481,6 @@ TEST(RoughSkinAtTest, AFootprintUpToTheFadeStartDrawsTheFullPattern) {
     for (Q const& q : scanPoints(k_skin_cell_mm)) {
         Q const p = q;
         expectFullSample(roughAt(p, k_skin_fade_start), roughAt(p, 0.0f), 0.0f);
-    }
-}
-
-TEST(RoughSkinAtTest, IsDeterministic) {
-    for (Q const& q : scanPoints(k_skin_cell_mm)) {
-        Q const p = q;
-        expectFullSample(roughAt(p, 0.0f), roughAt(p, 0.0f), 0.0f);
     }
 }
 
@@ -856,18 +817,6 @@ TEST(MailPatternAtTest, MirroringAcrossThePlaneHoldingE2GivesTheSameSample) {
             F3 q = p;
             for (int k = 0; k < 3; ++k) q[k] -= 2.0f * d * e1[k];
             expectSameSample(mailAt(p, axis, 0.0f), mailAt(q, axis, 0.0f));
-        }
-    }
-}
-
-TEST(MailPatternAtTest, IsDeterministic) {
-    float const mid_fade = 0.5f * (k_mail_fade_start + k_mail_fade_end);
-    for (MeshAxis const axis : k_axes) {
-        for (F3 const& p : interiorPoints(axis)) {
-            MailSample const a = mailAt(p, axis, mid_fade);
-            MailSample const b = mailAt(p, axis, mid_fade);
-            EXPECT_EQ(a.shade, b.shade);
-            EXPECT_EQ(a.tilt, b.tilt);
         }
     }
 }

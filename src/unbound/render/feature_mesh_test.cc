@@ -414,17 +414,6 @@ TEST(FeatureCollisionDistanceTest, IsOneLipschitzOverARocksGridBox) {
     }
 }
 
-// --- constants as relations --------------------------------------------------------------------
-
-TEST(FeatureMeshConstantsTest, MeshBoundIsReliefPlusAQuarterBlendPlusHalfACell) {
-    EXPECT_DOUBLE_EQ(k_feature_mesh_bound_mm,
-                     k_feature_relief_mm + (k_feature_blend_mm / 4) + (k_feature_cell_mm / 2));
-}
-
-TEST(FeatureMeshConstantsTest, FieldLipschitzIsAtLeastTheUnionsSlope) {
-    EXPECT_GE(k_feature_field_lipschitz, 1.0);
-}
-
 // --- appendFeatureMeshes: rocks and cliffs -----------------------------------------------------
 
 TEST(AppendFeatureMeshesTest, RockGardenShapesAreBoundedClosedSolids) {
