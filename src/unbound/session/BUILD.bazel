@@ -366,6 +366,7 @@ cc_test(
     name = "session_feed_test",
     srcs = ["session_feed_test.cc"],
     deps = [
+        "//unbound/common:file_kinds",
         "//unbound/game:player_role",
         ":session_view",
         "//unbound/state:match_stats",
@@ -519,6 +520,7 @@ cc_test(
     srcs = ["session_world_test.cc"],
     deps = [
         ":session_world",
+        "//unbound/common:file_kinds",
         "//src/unbound/rules:spawn_select",
         "//src/unbound/rules:spawn_state",
         "//src/unbound/server:bot_roster",

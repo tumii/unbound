@@ -14,6 +14,8 @@
 #include <string>
 #include <vector>
 
+#include "unbound/common/file_kinds.hpp"
+
 namespace unbound {
 namespace {
 
@@ -55,6 +57,17 @@ TEST_F(TempMapDir, DiscoversRegularUbdmapFilesSortedAndDeduplicated) {
     touchDir(directory_not_a_regular_file);
 
     EXPECT_EQ(discoverMapNames(dir()), (std::vector<std::string>{"a", "b"}));
+}
+
+TEST_F(TempMapDir, OnlyRegularFilesEndingInTheMapSuffixWithAStemAreListed) {
+    std::string const sfx(k_map_file_suffix);
+    touchFile("a" + sfx);
+    touchFile("b.ubdmap");
+    touchFile(sfx);
+    touchDir("c" + sfx);
+    touchFile("d" + sfx + ".bak");
+
+    EXPECT_EQ(discoverMapNames(dir()), (std::vector<std::string>{"a"}));
 }
 
 TEST_F(TempMapDir, MissingDirectoryYieldsAnEmptyList) {

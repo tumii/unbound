@@ -614,6 +614,7 @@ cc_test(
     ],
     deps = [
         ":map_catalog",
+        "//unbound/common:file_kinds",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

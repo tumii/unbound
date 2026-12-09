@@ -2151,12 +2151,22 @@ TEST(GameConfigTest, DiscoverConfigNamesFindsMatchingDomainOnly) {
     EXPECT_EQ(std::find(names.begin(), names.end(), "other"), names.end());
 }
 
-// The compiled fallback hosts the 1v1 duel on drop with no bots.
-TEST(GameConfigTest, DefaultMatchIsTheDuelOnDropWithNoBots) {
+// The compiled fallback hosts the 1v1 duel with no bots; which map it names is not pinned here
+// (map_path_resolution_smoke_test loads it).
+TEST(GameConfigTest, DefaultMatchIsTheDuelWithNoBots) {
     GameConfig const config;
-    EXPECT_EQ(mapStemOfPath(config.map_path), "ubd_drop");
     EXPECT_EQ(config.game_mode, "duel");
     EXPECT_EQ(config.bots, 0);
+}
+
+// The compiled map_path is a bare catalogue stem: no directory, no map suffix, so mapFilePath
+// turns it into a catalogue path whose stem is the value itself.
+TEST(GameConfigTest, DefaultMapPathIsABareStem) {
+    std::string const value = GameConfig{}.map_path;
+    ASSERT_FALSE(value.empty());
+    EXPECT_EQ(mapStemOfPath(value), value);
+    EXPECT_NE(mapFilePath(value), value);
+    EXPECT_EQ(mapStemOfPath(mapFilePath(value)), value);
 }
 
 // The server's match rules come from the named preset, with only deliberately
