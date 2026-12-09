@@ -485,9 +485,9 @@ void StressClient::processDatagrams() {
                     recordSnapshot(datagram, snapshotKind(has_base));
                     if (header.index == 0) traffic.parts_per_tick.push_back(header.count);
                     m_intake.add(datagram);
-                    if (m_config.tally) {
-                        // ISSUE 26-11-04-13 Old-map part tests that do not isolate the generation
-                        // check
+                    // A part of another map generation is ignored by the intake; the tally
+                    // skips it too.
+                    if (m_config.tally && header.map_generation == m_intake.mapGeneration()) {
                         std::vector<std::vector<std::byte>>& held = m_tally_parts[header.tick_ns];
                         bool const duplicate = std::ranges::any_of(
                             held, [&header](std::vector<std::byte> const& part) {

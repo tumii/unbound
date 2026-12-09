@@ -320,8 +320,8 @@ TEST(SnapshotPartGenerationTest, PartsCarryTheHostsMapGenerationBeforeAndAfterCh
 }
 
 // Smoke: an old-map part held back across changeMap and delivered after the new Welcome is
-// ignored, and the receiver applies the new map's snapshots.
-// ISSUE 26-11-04-13 Old-map part tests that do not isolate the generation check
+// ignored, and the receiver applies the new map's snapshots. The held-back part is a whole
+// snapshot with no base, so only its map generation keeps it from decoding after the Welcome.
 TEST(SnapshotPartGenerationSmokeTest, AnOldMapPartAfterTheNewWelcomeIsNeverApplied) {
     GameMap const map = makeFlatMap();
     WorldState const initial = oneAgentWorld();
@@ -339,16 +339,23 @@ TEST(SnapshotPartGenerationSmokeTest, AnOldMapPartAfterTheNewWelcomeIsNeverAppli
         host.tick();
         for (auto const& [from, dg] : client.receive()) {
             if (messageType(dg) == MessageType::k_snapshot_part) {
-                // Every part's predecessor goes in; the newest stays back.
+                // The newest single-part snapshot without a base stays back; every other part
+                // goes in.
+                SnapshotPartHeader const header = decodeSnapshotPartHeader(dg);
+                if (header.base_tick_ns.has_value() || header.count != 1) {
+                    (void)receiver.receive(dg);
+                    continue;
+                }
                 if (held_back) (void)receiver.receive(*held_back);
                 held_back = dg;
             } else {
                 (void)receiver.receive(dg);
             }
         }
-        for (std::int64_t const tick : receiver.takeAcks()) client.send(encodeSnapshotAck(tick));
+        // No acks: the host keeps sending whole snapshots without a base.
+        (void)receiver.takeAcks();
     }
-    ASSERT_TRUE(held_back.has_value());
+    ASSERT_TRUE(held_back.has_value()) << "precondition: a full old-map part was sent";
     std::int64_t const old_tick = decodeSnapshotPartHeader(*held_back).tick_ns;
 
     host.changeMap("testbed", makeFlatMap(), initial);
