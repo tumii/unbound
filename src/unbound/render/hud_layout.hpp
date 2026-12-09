@@ -241,8 +241,9 @@ struct HudParseError {
 ///   `voice_menu` and `voice_timers`, and are "unknown key: team_border" / "unknown key: team_bg"
 ///   on every other type.
 /// \detail `player_list`, `timeline`, `transport` and `speed_dial` require `size=` ("missing
-///   required key: size"). `player_list` requires `team=<n>` ("missing required key: team"), `n` a
-///   decimal integer in 0..k_hud_max_team (anything else, including a non-integer, a sign or an
+///   required key: size"). `player_list` requires `team=<n>` ("missing required key: team"), `n` 1
+///   to 3 decimal digits (leading zeros allowed, e.g. "02") whose value is in 0..k_hud_max_team
+///   (anything else, including a non-integer, a sign, more than 3 digits such as "0004" or an
 ///   out-of-range value, is "team must be 0..4"); `team=` on any other type is "unknown key: team".
 /// \detail `voice_timers` requires `timers=offense|defense` ("missing required key: timers");
 ///   any other word is "timers must be offense or defense"; `timers=` on any other type is

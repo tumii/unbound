@@ -51,6 +51,7 @@ cc_library(
     deps = [
         ":beams",
         "//src/unbound/world:map_data",
+        "//unbound/common:angle",
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/common:weapon",
@@ -74,6 +75,7 @@ cc_test(
     deps = [
         ":overview",
         "//src/unbound/testing:net_test_util",
+        "//unbound/common:angle",
         "//unbound/common:suit",
         "//unbound/common:types",
         "//unbound/common:units",

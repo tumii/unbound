@@ -653,7 +653,8 @@ struct SceneScript {
     ///   dial, recording time `pos_s` of `end_s` seconds (integers, 0 <= pos_s <= end_s, end_s >
     ///   0). `nullopt` = no playback (those elements hide).
     std::optional<std::pair<std::int64_t, std::int64_t>> playback_s;
-    /// `--playback-speed <percent>` (non-zero integer, default 100): the `PlaybackView::percent`.
+    /// `--playback-speed <percent>` (non-zero integer in [-10000, 10000], default 100): the
+    ///   `PlaybackView::percent`.
     int playback_percent = 100;
     /// `--playback-paused`: the `PlaybackView::paused`. Off by default.
     bool playback_paused = false;
@@ -760,7 +761,11 @@ struct SceneScript {
 ///   decimal integer >= 0: `"aim_lead: invalid target '<v>'"`; a lag that is not a decimal integer
 ///   in `[0, k_scene_aim_lag_max_ms]`: `"aim_lead: invalid lag '<v>'"`; by the END of parsing a
 ///   target outside `0..agents.size()-1`: `"aim_lead: agent <i> does not exist"`, and a target
-///   equal to the acting agent: `"aim_lead: agent <i> aims at itself"`), a `--predict` value that
+///   equal to the acting agent: `"aim_lead: agent <i> aims at itself"`), a `--spectator-rows`
+///   value that is not an integer in 1..16 (`"invalid --spectator-rows '<v>'"`), a `--playback`
+///   value that is not `<pos_s>/<end_s>` integers with 0 <= pos_s <= end_s and end_s > 0
+///   (`"invalid --playback '<v>'"`), a `--playback-speed` value that is not a non-zero integer in
+///   [-10000, 10000] (`"invalid --playback-speed '<v>'"`), a `--predict` value that
 ///   is not an integer (`"invalid --predict '<v>'"`), a repeated `--predict` (`"--predict given
 ///   twice"`), or a `--predict` index naming no agent by the END of parsing, i.e. outside
 ///   `0..agents.size()-1` (`"--predict: agent <i> does not exist"`)). Pure: no filesystem access

@@ -226,7 +226,7 @@ OverviewAgent makeOverviewAgent(std::int16_t heading_milli_x = 0,
 }  // namespace
 
 TEST(MinimapHeadingDirectionTest, YawOverrideReturnsWorldSpaceCosSinOfTheYaw) {
-    OverviewAgent const agent = makeOverviewAgent();  // velocity irrelevant when yaw is set
+    OverviewAgent const agent = makeOverviewAgent();  // overview heading irrelevant when yaw is set
     double const yaw = 1.0;                           // an arbitrary yaw, radians, in (0, pi/2)
 
     std::pair<double, double> const direction = minimapHeadingDirection(agent, yaw);
@@ -242,7 +242,7 @@ TEST(MinimapHeadingDirectionTest, YawZeroPointsAlongWorldPlusX) {
     EXPECT_NEAR(direction.second, 0.0, 1e-9);
 }
 
-TEST(MinimapHeadingDirectionTest, VelocityPathPassesHeadingMilliUnitsThroughUnreflected) {
+TEST(MinimapHeadingDirectionTest, OverviewHeadingPathPassesHeadingMilliUnitsThroughUnreflected) {
     // 707/-707 milli-units approximates a unit vector at -45 degrees; the doc's "unreflected"
     // promise means neither component's sign is flipped on the way out.
     OverviewAgent const agent =
@@ -254,7 +254,7 @@ TEST(MinimapHeadingDirectionTest, VelocityPathPassesHeadingMilliUnitsThroughUnre
     EXPECT_NEAR(direction.second, -0.707, 1e-9);
 }
 
-TEST(MinimapHeadingDirectionTest, YawPathAndVelocityPathAgreeForTheSameWorldDirection) {
+TEST(MinimapHeadingDirectionTest, YawPathAndOverviewHeadingPathAgreeForTheSameWorldDirection) {
     double const yaw = 0.3;  // radians
     std::int16_t const heading_milli_x =
         static_cast<std::int16_t>(std::lround(1000.0 * std::cos(yaw)));
@@ -263,12 +263,12 @@ TEST(MinimapHeadingDirectionTest, YawPathAndVelocityPathAgreeForTheSameWorldDire
     OverviewAgent const agent = makeOverviewAgent(heading_milli_x, heading_milli_y);
 
     std::pair<double, double> const from_yaw = minimapHeadingDirection(agent, yaw);
-    std::pair<double, double> const from_velocity = minimapHeadingDirection(agent, std::nullopt);
+    std::pair<double, double> const from_overview = minimapHeadingDirection(agent, std::nullopt);
 
     // Milli-quantization can round each component by up to 0.5/1000; a loose tolerance that still
     // catches a wrong axis or a flipped sign.
-    EXPECT_NEAR(from_yaw.first, from_velocity.first, 0.002);
-    EXPECT_NEAR(from_yaw.second, from_velocity.second, 0.002);
+    EXPECT_NEAR(from_yaw.first, from_overview.first, 0.002);
+    EXPECT_NEAR(from_yaw.second, from_overview.second, 0.002);
 }
 
 // A left turn (yaw increasing from world +x toward world +y) must sweep the heading tick
@@ -324,7 +324,7 @@ TEST(MinimapViewerHeadingYawTest, OnlyFollowedViewYawReturnsItsWorldYaw) {
     EXPECT_DOUBLE_EQ(*yaw, yawFromQuantum(quantum));
 }
 
-TEST(MinimapViewerHeadingYawTest, NeitherSetLeavesTheVelocityHeading) {
+TEST(MinimapViewerHeadingYawTest, NeitherSetLeavesTheOverviewHeading) {
     EXPECT_FALSE(minimapViewerHeadingYaw(std::nullopt, std::nullopt).has_value());
 }
 
@@ -343,7 +343,8 @@ TEST(MinimapViewerHeadingYawTest, FollowedQuantumBoundariesMapToZeroQuarterTurnA
 }
 
 TEST(MinimapViewerHeadingYawTest, FollowedQuarterTurnTicksTowardWorldPlusY) {
-    OverviewAgent const agent = makeOverviewAgent(/*heading_milli_x=*/1000);  // velocity along +x
+    OverviewAgent const agent =
+        makeOverviewAgent(/*heading_milli_x=*/1000);  // overview heading along +x
     std::pair<double, double> const direction =
         minimapHeadingDirection(agent, minimapViewerHeadingYaw(std::nullopt, std::uint16_t{16384}));
     EXPECT_NEAR(direction.first, 0.0, 1e-9);

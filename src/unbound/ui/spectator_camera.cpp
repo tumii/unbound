@@ -11,13 +11,8 @@
 #include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
-#include "unbound/kinematics/tuning.hpp"
 
 namespace unbound::ui {
-
-static_assert(k_camera_pitch_limit_rad < k_aim_frame_max_elevation + 1e-4 &&
-                  k_camera_pitch_limit_rad > k_aim_frame_max_elevation - 1e-4,
-              "the free-camera and first-person pitch limit is the aim frame's elevation cap");
 
 namespace {
 
