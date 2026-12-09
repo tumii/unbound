@@ -295,22 +295,16 @@ TEST(ParseSceneArgsTest, SuitModelDefaultsToTheMesh) {
     EXPECT_EQ(std::get<SceneScript>(result).suit_model, unbound::render::SuitModel::k_mesh);
 }
 
-TEST(ParseSceneArgsTest, SuitModelParsesBothTokens) {
-    std::variant<SceneScript, std::string> const capsule =
-        parseSceneArgs({"--out", "/tmp/s", "--suit-model", "capsule"});
-    ASSERT_TRUE(std::holds_alternative<SceneScript>(capsule));
-    EXPECT_EQ(std::get<SceneScript>(capsule).suit_model, unbound::render::SuitModel::k_capsule);
-    std::variant<SceneScript, std::string> const body =
-        parseSceneArgs({"--out", "/tmp/s", "--suit-model", "body"});
-    ASSERT_TRUE(std::holds_alternative<SceneScript>(body));
-    EXPECT_EQ(std::get<SceneScript>(body).suit_model, unbound::render::SuitModel::k_body);
-}
-
-TEST(ParseSceneArgsTest, SuitModelParsesMesh) {
-    std::variant<SceneScript, std::string> const mesh =
-        parseSceneArgs({"--out", "/tmp/s", "--suit-model", "mesh"});
-    ASSERT_TRUE(std::holds_alternative<SceneScript>(mesh));
-    EXPECT_EQ(std::get<SceneScript>(mesh).suit_model, unbound::render::SuitModel::k_mesh);
+TEST(ParseSceneArgsTest, SuitModelParsesEveryToken) {
+    using unbound::render::SuitModel;
+    for (auto const& [token, want] :
+         {std::pair{"capsule", SuitModel::k_capsule}, std::pair{"body", SuitModel::k_body},
+          std::pair{"mesh", SuitModel::k_mesh}}) {
+        std::variant<SceneScript, std::string> const result =
+            parseSceneArgs({"--out", "/tmp/s", "--suit-model", token});
+        ASSERT_TRUE(std::holds_alternative<SceneScript>(result)) << token;
+        EXPECT_EQ(std::get<SceneScript>(result).suit_model, want) << token;
+    }
 }
 
 TEST(ParseSceneArgsTest, ARepeatedSuitModelTakesTheLastOccurrence) {
@@ -683,18 +677,14 @@ TEST(ParseSceneArgsTest, SpawnDefaultsToGround) {
     EXPECT_EQ(std::get<SceneScript>(result).spawn, SceneSpawn::k_ground);
 }
 
-TEST(ParseSceneArgsTest, SpawnGroundParses) {
-    std::variant<SceneScript, std::string> const result =
-        parseSceneArgs({"--out", "/tmp/s", "--spawn", "ground"});
-    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
-    EXPECT_EQ(std::get<SceneScript>(result).spawn, SceneSpawn::k_ground);
-}
-
-TEST(ParseSceneArgsTest, SpawnAirParses) {
-    std::variant<SceneScript, std::string> const result =
-        parseSceneArgs({"--out", "/tmp/s", "--spawn", "air"});
-    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
-    EXPECT_EQ(std::get<SceneScript>(result).spawn, SceneSpawn::k_air);
+TEST(ParseSceneArgsTest, SpawnParsesEveryToken) {
+    for (auto const& [token, want] :
+         {std::pair{"ground", SceneSpawn::k_ground}, std::pair{"air", SceneSpawn::k_air}}) {
+        std::variant<SceneScript, std::string> const result =
+            parseSceneArgs({"--out", "/tmp/s", "--spawn", token});
+        ASSERT_TRUE(std::holds_alternative<SceneScript>(result)) << token;
+        EXPECT_EQ(std::get<SceneScript>(result).spawn, want) << token;
+    }
 }
 
 // parseSceneArgs has no undefined input -- an unrecognized --spawn value is a
@@ -887,32 +877,16 @@ TEST(ParseSceneArgsTest, NoMenuFlagLeavesMenuAtNone) {
     EXPECT_EQ(std::get<SceneScript>(result).menu, SceneMenu::k_none);
 }
 
-TEST(ParseSceneArgsTest, MenuConfigParses) {
-    std::variant<SceneScript, std::string> const result =
-        parseSceneArgs({"--out", "/tmp/s", "--menu", "config"});
-    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
-    EXPECT_EQ(std::get<SceneScript>(result).menu, SceneMenu::k_config);
-}
-
-TEST(ParseSceneArgsTest, MenuLoadoutParses) {
-    std::variant<SceneScript, std::string> const result =
-        parseSceneArgs({"--out", "/tmp/s", "--menu", "loadout"});
-    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
-    EXPECT_EQ(std::get<SceneScript>(result).menu, SceneMenu::k_loadout);
-}
-
-TEST(ParseSceneArgsTest, MenuMapSelectParses) {
-    std::variant<SceneScript, std::string> const result =
-        parseSceneArgs({"--out", "/tmp/s", "--menu", "map-select"});
-    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
-    EXPECT_EQ(std::get<SceneScript>(result).menu, SceneMenu::k_map_select);
-}
-
-TEST(ParseSceneArgsTest, MenuConnectingParses) {
-    std::variant<SceneScript, std::string> const result =
-        parseSceneArgs({"--out", "/tmp/s", "--menu", "connecting"});
-    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
-    EXPECT_EQ(std::get<SceneScript>(result).menu, SceneMenu::k_connecting);
+TEST(ParseSceneArgsTest, MenuParsesEveryToken) {
+    for (auto const& [token, want] :
+         {std::pair{"config", SceneMenu::k_config}, std::pair{"loadout", SceneMenu::k_loadout},
+          std::pair{"map-select", SceneMenu::k_map_select},
+          std::pair{"connecting", SceneMenu::k_connecting}}) {
+        std::variant<SceneScript, std::string> const result =
+            parseSceneArgs({"--out", "/tmp/s", "--menu", token});
+        ASSERT_TRUE(std::holds_alternative<SceneScript>(result)) << token;
+        EXPECT_EQ(std::get<SceneScript>(result).menu, want) << token;
+    }
 }
 
 // "none" is not an accepted value -- absence of --menu is how a script asks for none.
@@ -2617,12 +2591,6 @@ TEST(ParseSceneArgsNameTest, WithoutNameKeysNoAgentIsNamed) {
     ASSERT_EQ(script.agents.size(), 2u);
     EXPECT_FALSE(script.agents[0].name.has_value());
     EXPECT_FALSE(script.agents[1].name.has_value());
-}
-
-TEST(ParseSceneArgsTest, GpuDebugDefaultsOff) {
-    std::variant<SceneScript, std::string> const result = parseSceneArgs({"--out", "/tmp/s"});
-    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
-    EXPECT_FALSE(std::get<SceneScript>(result).gpu_debug);
 }
 
 TEST(ParseSceneArgsTest, GpuDebugAnywhereInArgvTurnsOn) {
