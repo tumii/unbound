@@ -160,7 +160,9 @@ struct CameraTrackShot {
 ///   lookAtCameraPose(eye, target) (nullopt from it: nullopt). With a map, a `follow`, `orbit`
 ///   or `chase` key's eye is ui::clippedTrackEye(*map, eye, target) before the blend, so a blend
 ///   interpolates clipped eyes; `pose`, `look_at` and `pov` keys are never clipped. Without a
-///   map no eye is clipped. Pure.
+///   map no eye is clipped. A nullopt shot leaves the replay's own first-person view, so a key
+///   whose agent has left the world (dead or respawning) falls back to the first person until the
+///   agent is back; a `pose` key holds a shot instead. Pure.
 /// \pre track came from parseCameraTrack; a non-null `map` passes validateLayerOrder;
 ///   0 <= agent_frac <= 1; default_fov_deg is finite;
 ///   recording_ns >= the active key's at_ns implies world_tick is the tick shown at recording_ns.

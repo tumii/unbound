@@ -280,7 +280,8 @@ struct AgentStep {
 ///   Velocity: the stored velocity is the tick's end velocity, computed in double (a dash adds its
 ///   `dashImpulse` unrounded), with each component rounded to the nearest whole mm/s, halves away
 ///   from zero (`std::llround`): a stored component is within 0.5 mm/s of the computed one.
-/// \todo ISSUE 26-10-25-03 Attach hum stays silent when the heading turns against the run
+///   Turning the heading against the run on a locked plumb wall flips the lock line without
+///   changing the velocity, so it adds no `attach_work_mm_s`: a reversed carve is silent by design.
 AgentStep step(PlayerState const& prev, AgentInput const& input, TickPoint now, GameMap const& map,
                MovementConstraint const& constraint = MovementConstraint{});
 

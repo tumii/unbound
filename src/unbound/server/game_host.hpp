@@ -819,7 +819,6 @@ class GameHost {
     ///   first `tick()` runs (`GameServer`'s own constructor never touches `stats()`; only a
     ///   `tick()`'s per-agent top-speed sampling or an event does), even though `nameOf`/
     ///   `isPresent` are both already meaningful for it from construction.
-    /// \todo ISSUE 26-09-21-12 Prenet nits: scores() row timing, isPresent folded id, test assum...
     std::vector<ScoreEntryData> scores() const;
 
     /// Match state (mode/phase/scores/round) from the underlying GameServer -- what the

@@ -260,7 +260,8 @@ struct ProtectorTick {
     DeployableState next;
     std::optional<ProjectileState> round;
 };
-/// \todo ISSUE 26-09-08-00 Turret round leaves along the lead solution, barrel shows current yaw
+/// \note The round leaves along the lead bearing while the drawn barrel shows `aim_yaw`; the two
+///   differ by at most `fire_cone_rad`.
 [[nodiscard]] ProtectorTick stepProtector(DeployableState const& turret,
                                           std::vector<ProjectileState> const& projectiles,
                                           TickPoint now, NanosecondI64 dt);

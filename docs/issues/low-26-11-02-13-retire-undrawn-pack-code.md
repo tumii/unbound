@@ -10,3 +10,5 @@ Keep or move first: `exhaustCarveMm` lives in `thruster_housing.hpp` and stays i
 Also here: `packBodyOutsideMm` stays a flame obstacle although CORE and DEEP no longer draw most of it; the directions it blocks stay unfirable, harmless, a candidate for removal.
 
 Done when the listed code and its tests are gone and the ridge mesh is unchanged. Keep apart from any reshaping of the ridge.
+
+Decided: remove `packBodyOutsideMm` from the flame obstacles now, ahead of the rest of this retirement.

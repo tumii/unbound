@@ -57,7 +57,8 @@ inline constexpr I32 k_disc_half_thickness_percent = 12;
 ///   weapon whose body is a bullet (`weapon::isBullet`); `discDrawRadius(type)` for a `k_disc`
 ///   weapon; otherwise the physics radius of `weapon::describe(type).projectile`, rounded up to
 ///   whole mm; 0 for a weapon without a projectile (`k_none`, melee, protector, marker).
-/// \todo ISSUE 26-09-30-22 modelling round_size.hpp holds floating point
+///   The source of truth is the common projectile table, whose radius is a double; modelling
+///   only rounds it up once, at compile time.
 [[nodiscard]] constexpr MilliMeterI32 drawnRoundRadius(weapon::WeaponType type) {
     weapon::ProjectileType const round = weapon::describe(type).projectile;
     switch (round) {

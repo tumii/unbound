@@ -155,7 +155,6 @@ struct TelescopeTube {
 ///   `rho = k_telescope_ring_radius_share` and `q = (2 c - rho) / (rho - c)`: the last ring
 ///   (`k = N - 1`) is the binding one, and for any `s` at most that bound it is no wider than
 ///   the end of the sleeve before it. Pure, deterministic.
-/// \todo ISSUE 26-11-02-03 DEEP telescopes: what the review left open
 [[nodiscard]] TelescopeTube telescopeTube(std::span<TubeSample const> path,
                                           std::size_t sleeve_count);
 

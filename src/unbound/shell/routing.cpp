@@ -641,7 +641,8 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
             }
             case RouteStage::k_keypad_loadout: {
                 stage = RouteStage::k_confirm_spawn;
-                // ISSUE 26-09-30-29 Keypad loadout picks: gate lag
+                // The gates read last frame's `spectating`; the one-frame lag after a spawn or F8
+                // is harmless.
                 if (!session.replay_mode && !context.spectating && !context.debug_spectate &&
                     !context.killcam_on && !context.replay_playback_active && no_panel &&
                     (!session.tutorial_active || context.tutorial_loadout_screen) &&

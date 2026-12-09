@@ -119,8 +119,9 @@ struct ArmStep {
 ///     when that cooldown crosses `reload - k_arm_throw_swing_ns` (`armThrowGate`).
 ///   Takes and admits on `authored`.
 /// \todo ISSUE 26-11-03-22 overcharge refund leftovers (late throw after a refund)
-/// \todo ISSUE 26-11-05-08 A late arm commit is gated on this tick's refilled pouch, an in-time
-///   commit on the previous count
+/// \note A late `k_arm_commit` is gated on the running pouch count (after this tick's refill and
+///   railgun spend), an in-time one on the previous tick's count; deciding and applied steps
+///   agree, so the split never desyncs.
 [[nodiscard]] ArmStep takeArm(PlayerState const& prev, PlayerInputState const& input, bool held,
                               bool overcharged, bool melee_locks_weapons, PouchTick const& pouch,
                               AuthoredActions& authored);

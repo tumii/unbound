@@ -599,7 +599,6 @@ struct GameConfig {
     Binding bind_spec_speed_reset{"Z", ""};
     Binding bind_spec_hud{"R", ""};
     Binding bind_spec_fly_boost{"Left Alt", ""};
-    // ISSUE 26-09-30-29 Keypad loadout picks: gate lag
     // Pick saved loadout i for the next spawn while alive
     // and on the map screen. Inert while spectating or watching (Spectate), in a replay or live
     // rewind, and in the kill-cam: there the spectator camera keys and the playback keys above own

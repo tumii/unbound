@@ -617,8 +617,6 @@ std::string GameHost::chatBlockedLine(std::int64_t wait_ns) {
     return "chat blocked, wait " + std::to_string(seconds) + " s";
 }
 
-// ISSUE 26-12-06-09 a client announcing another player's uid shares, and can stretch, that player's
-// chat cooldown
 ChatCooldown& GameHost::chatCooldownOf(Joiner& joiner) {
     if (joiner.identity && joiner.identity->uid != 0)
         return m_chat_cooldowns_by_uid[joiner.identity->uid];

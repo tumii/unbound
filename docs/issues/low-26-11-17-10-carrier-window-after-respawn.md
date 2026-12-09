@@ -8,3 +8,5 @@ The plan's wording ("held an enemy flag within the last 5 s") allows it; its acc
 Related divergence: the carrier-assist points take assisters from `lives[v].damagers` and the carrier test from `last_carry`, while the existing `carrier_kills` / `carrier_assists` counts use `life.carried_flag` and `carrier_damagers`, so counts and points can disagree.
 
 Decide: keep, or clear `last_carry` on the victim's death (and/or after a capture), and whether points and counts should share one carrier test.
+
+Decided: clear `StatsMemory::last_carry` on the victim's death and on a capture; the carrier points and the `carrier_kills` / `carrier_assists` counts share one carrier test.

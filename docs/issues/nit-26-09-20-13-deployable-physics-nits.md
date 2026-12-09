@@ -5,5 +5,5 @@ Where: unbound/kinematics/deployable.hpp (`livePlacedCountForArm`, the `game/arm
 
 Done when each item below is fixed or decided.
 
-- [ ] (b) `unbound/kinematics/deployable.hpp` (data leaf) includes `unbound/game/arm.hpp` only for `livePlacedCountForArm`/`armPouchTiedToPlaced` (`armCarriesMines`). Move them into an algorithm header, or accept the include.
-- [ ] (c) A spectator who still owns a live marker sees its tube (teamless mode). Decide whether that is intended; hide it if the spectator view should be neutral.
+- [ ] (b) `unbound/kinematics/deployable.hpp` (data leaf) includes `unbound/game/arm.hpp` only for `livePlacedCountForArm`/`armPouchTiedToPlaced` (`armCarriesMines`). Move them into an algorithm header, or accept the include. Decided: move `livePlacedCountForArm` (and `armPouchTiedToPlaced`) into an algorithm header.
+- [ ] (c) A spectator who still owns a live marker sees its tube (teamless mode). Decide whether that is intended; hide it if the spectator view should be neutral. Decided: hide the tube: the spectator view is neutral.
