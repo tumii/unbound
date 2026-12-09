@@ -45,6 +45,9 @@ struct WeaponStats {
     /// 0`. The burst-interval rate, NOT `sustainedDps`'s own reload-inclusive rate for a magazine
     /// weapon.
     double shots_per_second = 0.0;
+    /// `weapon::describe(type).cooldown` in seconds: the time between two shots, 0 when the row
+    /// has no cooldown.
+    double cooldown_s = 0.0;
     double muzzle_speed_kph = 0.0;  ///< `launch_speed_mm_per_second * 3.6 / 1000`.
     /// `yieldPropertiesForWeapon(weapon::projectile(type)).explosion_radius_mm / 1000`, 0 when
     /// that kind has no explosion.
@@ -160,9 +163,9 @@ struct LoadoutStats {
     /// loadout-eligible arm item), then, per `arm_item`: "<count> x Protector turret" for the
     /// protector; "<count> x Marker turret" for the marker; "<count> shots (middle dot) Railgun"
     /// for `k_weapon` with the railgun; the weapon's own name for `k_weapon` with any other arm
-    /// weapon; "<count> x Grapple" for the grapple; otherwise "<count> x <chassis> <payload>" with
-    /// the chassis/payload tokens' first letters upper-cased and each '_' spelled as a space,
-    /// e.g. "Arm: 3 x Bouncy Explosive", "Arm: 3 x Ground mine Explosive".
+    /// weapon; "<count> x Grapple" for the grapple; otherwise "<count> x <name>" with `name` the
+    /// grenade's `weapon::describe(armWeapon(loadout)).display_name`, e.g. "Arm: 3 x Mine
+    /// (Rubber)".
     std::string arm_line;
     bool arm_can_handle_flag = false;  ///< `armCanHandleFlag(armItem(loadout))`.
 };

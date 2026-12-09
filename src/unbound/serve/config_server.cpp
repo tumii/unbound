@@ -413,7 +413,8 @@ std::string loadoutTablesJson() {
         }
         out << "],\"refill_s\":" << w.pouch_refill_s << ",\"shot_damage\":" << w.shot_damage
             << ",\"knockback_ns\":" << w.knockback_ns << ",\"rate\":" << w.shots_per_second
-            << ",\"speed_kph\":" << w.muzzle_speed_kph << ",\"splash_m\":" << w.splash_radius_m
+            << ",\"cooldown_s\":" << w.cooldown_s << ",\"speed_kph\":" << w.muzzle_speed_kph
+            << ",\"splash_m\":" << w.splash_radius_m
             << ",\"magazine\":" << static_cast<int>(w.magazine)
             << ",\"reload_s\":" << w.magazine_reload_s
             << ",\"arm_only\":" << (w.arm_only ? "true" : "false") << "}";
@@ -499,7 +500,9 @@ std::string loadoutTablesJson() {
             if (!first_blast) out << ",";
             first_blast = false;
             out << "{\"chassis\":" << jsonString(std::string(weapon::name(chassis)))
-                << ",\"payload\":" << jsonString(std::string(weapon::name(payload)))
+                << ",\"payload\":" << jsonString(std::string(weapon::name(payload))) << ",\"name\":"
+                << jsonString(std::string(
+                       weapon::describe(weapon::armThrowWeapon(chassis, payload)).display_name))
                 << ",\"line\":" << jsonString(grenadeBlastLine(chassis, payload)) << "}";
         }
     }

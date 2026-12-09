@@ -491,7 +491,29 @@ void drawCapacityRows(std::vector<CapacityRowView> const& rows) {
     }
 }
 
-/// \brief One weapon card: title (highlight tone on a preview), lines with coloured deltas, and a
+/// \brief Draws the non-colour cue in front of a delta at the cursor: a filled triangle in
+///   `color`, pointing up for a `k_better` delta and down otherwise, one text line tall and
+///   reserving its own width so the delta text follows on the same line.
+void drawDeltaArrow(DeltaSense sense, ImU32 color) {
+    float const line_h = ImGui::GetTextLineHeight();
+    ImVec2 const origin = ImGui::GetCursorScreenPos();
+    ImGui::Dummy(ImVec2(0.7f * line_h, line_h));
+    float const center_x = origin.x + (0.35f * line_h);
+    float const half_w = 0.3f * line_h;
+    float const top = origin.y + (0.2f * line_h);
+    float const bottom = origin.y + (0.8f * line_h);
+    ImDrawList* const draw_list = ImGui::GetWindowDrawList();
+    if (sense == DeltaSense::k_better) {
+        draw_list->AddTriangleFilled(ImVec2(center_x, top), ImVec2(center_x + half_w, bottom),
+                                     ImVec2(center_x - half_w, bottom), color);
+    } else {
+        draw_list->AddTriangleFilled(ImVec2(center_x - half_w, top), ImVec2(center_x + half_w, top),
+                                     ImVec2(center_x, bottom), color);
+    }
+}
+
+/// \brief One weapon card: title (highlight tone on a preview), lines with coloured deltas, each
+///   led by its up/down arrow (drawDeltaArrow), and a
 ///   full-width tinted frame around it while the card is focused, scrolling it into view when
 ///   `scroll_into_view`.
 void drawWeaponCard(WeaponCardView const& card, bool scroll_into_view) {
@@ -510,6 +532,8 @@ void drawWeaponCard(WeaponCardView const& card, bool scroll_into_view) {
         ImGui::SameLine();
         ImU32 const color =
             line.sense == DeltaSense::k_better ? k_delta_better_color : k_delta_worse_color;
+        drawDeltaArrow(line.sense, color);
+        ImGui::SameLine(0.0f, 0.0f);
         ImGui::PushStyleColor(ImGuiCol_Text, color);
         ImGui::TextUnformatted(line.delta->c_str());
         ImGui::PopStyleColor();

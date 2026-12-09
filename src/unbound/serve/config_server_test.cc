@@ -1528,8 +1528,8 @@ TEST(ConfigServerTest, LoadoutTablesWeaponObjectsCarryEveryDocumentedKeyInOrder)
         expectKeysAppearInOrderFrom(
             *response, weapons_pos,
             {"token", "name", "category", "profile", "dps", "splash_dps", "hits_to_kill",
-             "refill_s", "shot_damage", "knockback_ns", "rate", "speed_kph", "splash_m", "magazine",
-             "reload_s", "arm_only"});
+             "refill_s", "shot_damage", "knockback_ns", "rate", "cooldown_s", "speed_kph",
+             "splash_m", "magazine", "reload_s", "arm_only"});
     });
 }
 
@@ -1706,9 +1706,9 @@ TEST(ConfigServerTest, LoadoutTablesMeleeEntriesCarryArmorDamageAndKnockback) {
     });
 }
 
-// "grenade_blasts" lists every armThrowBehaviors() x armThrowPayloads() pair, each "line" being
-// grenadeBlastLine for that pair verbatim.
-TEST(ConfigServerTest, LoadoutTablesGrenadeBlastsListEveryPairWithItsLine) {
+// "grenade_blasts" lists every armThrowBehaviors() x armThrowPayloads() pair, each "name" being
+// the pair's grenade display name and each "line" grenadeBlastLine for that pair verbatim.
+TEST(ConfigServerTest, LoadoutTablesGrenadeBlastsListEveryPairWithItsNameAndLine) {
     std::string const config_dir = tempConfigDir("config_server_test_loadout_tables_blasts");
     withPanel(config_dir, [&](std::uint16_t port) {
         auto const response = httpRequest(port, "GET", "/loadout_tables");
@@ -1726,9 +1726,11 @@ TEST(ConfigServerTest, LoadoutTablesGrenadeBlastsListEveryPairWithItsLine) {
         EXPECT_EQ(entries, armThrowBehaviors().size() * armThrowPayloads().size()) << array;
         for (weapon::ImpactBehavior const c : armThrowBehaviors()) {
             for (weapon::PayloadType const p : armThrowPayloads()) {
-                std::string const entry = "{\"chassis\":\"" + std::string(weapon::name(c)) +
-                                          "\",\"payload\":\"" + std::string(weapon::name(p)) +
-                                          "\",\"line\":\"" + grenadeBlastLine(c, p) + "\"}";
+                std::string const entry =
+                    "{\"chassis\":\"" + std::string(weapon::name(c)) + "\",\"payload\":\"" +
+                    std::string(weapon::name(p)) + "\",\"name\":\"" +
+                    std::string(weapon::describe(weapon::armThrowWeapon(c, p)).display_name) +
+                    "\",\"line\":\"" + grenadeBlastLine(c, p) + "\"}";
                 EXPECT_NE(array.find(entry), std::string::npos) << entry << "\n" << array;
             }
         }

@@ -641,10 +641,6 @@ inline constexpr SDL_FColor k_banner_alert_color{0.95f, 0.85f, 0.2f, 1.0f};
 // chat overlay's ageing rule, at a banner's much shorter reading time.
 inline constexpr double k_match_banner_hold_s = 2.5;
 inline constexpr double k_match_banner_fade_s = 1.0;
-// Centre-screen placement (fraction of viewport height) and text scale, so the
-// banner clears the Tab scoreboard (0.12) and the crosshair alike.
-inline constexpr float k_match_banner_screen_y = 0.24f;
-inline constexpr float k_match_banner_text_scale = 2.0f;
 
 /// \brief One resolved banner. `text` is the fixed label; `shows_round` asks the draw site to
 ///   append the round number, which only a round-start banner names.
@@ -700,9 +696,7 @@ struct MatchBannerViewer {
             if (own_team) {
                 return MatchBanner{MatchBannerKind::k_round_lost, k_banner_bad_color, "ROUND LOST"};
             }
-            return MatchBanner{MatchBannerKind::k_round_over, k_banner_neutral_color,
-                               "ROUND OVER"};  // ISSUE 26-12-07-09 ROUND OVER banner shows in
-                                               // killfeed-HUD captures
+            return MatchBanner{MatchBannerKind::k_round_over, k_banner_neutral_color, "ROUND OVER"};
         case MatchEventKind::k_match_end:
             if (event.winner_team == 0 && !names_winner) {
                 return MatchBanner{MatchBannerKind::k_match_draw, k_banner_neutral_color,

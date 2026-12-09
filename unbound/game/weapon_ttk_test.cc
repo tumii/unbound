@@ -97,7 +97,13 @@ TEST(WeaponTtk, DirectHitFollowsTheDocumentedFormulas) {
     for (weapon::WeaponDescription const& w : weapon::k_weapons) {
         auto const hit = directHit(w.type);
         if (!hit) continue;
-        EXPECT_EQ(hit->impact_hp, std::llround(nominalDirectHitDemand(w.type))) << w.name;
+        KilogramF64 const nominal_mass = suit::describe(k_nominal_target_suit).mass;
+        Speed const closing = armedImpactSpeed(w.type);
+        EXPECT_EQ(hit->impact_hp,
+                  std::llround(alwaysBouncesOffAgents(w.type)
+                                   ? bounceContactDemand(w.type, nominal_mass, closing)
+                                   : directHitDemand(w.type, nominal_mass, closing)))
+            << w.name;
         EXPECT_EQ(hit->blast_hp, std::llround(blastCentreHitpoints(w.type))) << w.name;
         EXPECT_EQ(hit->pellets, w.firing.pellets) << w.name;
         weapon::Fuse const* const fuse = extension<weapon::Fuse>(w.type);
@@ -122,7 +128,7 @@ TEST(WeaponTtk, DirectHitFollowsTheDocumentedFormulas) {
             KilogramF64 const light = suit::describe(k_nominal_target_suit).mass;
             EXPECT_EQ(hit->impact_hp,
                       std::llround(contactHitpoints(reducedMass(weapon::roundMass(w.type), light),
-                                                    0.0, Speed{w.launch_speed})))
+                                                    0.0, armedImpactSpeed(w.type))))
                 << w.name << ": exploding row without yield";
             EXPECT_GT(hit->impact_hp, 0) << w.name;
         }
@@ -135,6 +141,34 @@ TEST(WeaponTtk, DirectHitFollowsTheDocumentedFormulas) {
     EXPECT_GT(bouncy, 0);
     EXPECT_GT(multi_pellet, 0);
     EXPECT_GT(armed, 0);
+}
+
+// A round that must fly its arming delay before it can hit arrives slower than it left: air drag
+// takes speed over that flight, and only over that flight.
+TEST(WeaponTtk, ArmedImpactSpeedIsTheLaunchSpeedSlowedByDragOverTheArmingFlight) {
+    int armed = 0;
+    for (weapon::WeaponDescription const& w : weapon::k_weapons) {
+        double const launch = Speed{w.launch_speed}.numerical_value_in(mm / s);
+        double const armed_speed = armedImpactSpeed(w.type).numerical_value_in(mm / s);
+        weapon::Fuse const* const fuse = extension<weapon::Fuse>(w.type);
+        bool const arms_late = fuse != nullptr && nanos(fuse->arm_delay) > 0;
+        double const drag = weapon::describe(weapon::projectile(w.type))
+                                .air_drag.numerical_value_in(mp_units::one / mm);
+        if (!arms_late || drag == 0.0 || launch == 0.0) {
+            EXPECT_DOUBLE_EQ(armed_speed, launch) << w.name;
+            continue;
+        }
+        ++armed;
+        double const flight_s = static_cast<double>(nanos(fuse->arm_delay)) * 1e-9;
+        EXPECT_LT(armed_speed, launch) << w.name;
+        EXPECT_GT(armed_speed, 0.0) << w.name;
+        EXPECT_NEAR(armed_speed, launch / (1.0 + drag * launch * flight_s), 1e-6) << w.name;
+        auto const hit = directHit(w.type);
+        if (hit) {
+            EXPECT_LE(hit->impact_hp, std::llround(nominalDirectHitDemand(w.type))) << w.name;
+        }
+    }
+    EXPECT_GT(armed, 0) << "the table has a row that arms in flight";
 }
 
 TEST(WeaponTtk, AtLaunchSpeedTheMortarOutHitsTheDiscAndTheDiscTheLauncherGrenade) {

@@ -442,6 +442,9 @@ int main(int argc, char** argv) {
     if (int const migrated = unbound::migrateSpectatorQueueElement(config_dir); migrated > 0) {
         std::printf("[config] added the spectator queue element to %d hud file(s)\n", migrated);
     }
+    if (int const migrated = unbound::migrateMatchBannerElements(config_dir); migrated > 0) {
+        std::printf("[config] added the round banner elements to %d hud file(s)\n", migrated);
+    }
 
     // --config <name>: write through to active.cfg (all nine domains) BEFORE
     // anything reads it, so the client, --serve, and the --configure launcher

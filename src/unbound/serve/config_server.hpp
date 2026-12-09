@@ -255,7 +255,7 @@ struct ModelRenderResult {
 //                                 `capacityPipCount`),
 //                                 "weapons":[{"token","name","category","profile","dps",
 //                                 "splash_dps","hits_to_kill","refill_s","shot_damage",
-//                                 "knockback_ns","rate","speed_kph","splash_m",
+//                                 "knockback_ns","rate","cooldown_s","speed_kph","splash_m",
 //                                 "magazine","reload_s","arm_only"}…],
 //                                 "melee_weapons":[{"token","name","shock","energy_cost",
 //                                 "shock_damage_percent","overcharge_s","armor_damage",
@@ -265,7 +265,7 @@ struct ModelRenderResult {
 //                                 `armCapacity` of that suit and item),
 //                                 "chassis":[{"token","description"}…],
 //                                 "payloads":[{"token","description"}…],
-//                                 "grenade_blasts":[{"chassis","payload","line"}…],
+//                                 "grenade_blasts":[{"chassis","payload","name","line"}…],
 //                                 "default_deployable":"…", "warning":"…"} --
 //                                 the loadouts tab's own copy of the suit/weapon/melee/arm-item/
 //                                 grenade tables, built from unbound/game/loadout_stats.hpp.
@@ -274,7 +274,9 @@ struct ModelRenderResult {
 //                                 `grenadePayloadDescription` verbatim. "grenade_blasts" lists
 //                                 every `armThrowBehaviors()` x `armThrowPayloads()` pair in enum
 //                                 order (chassis outer), tokens as in "chassis"/"payloads", with
-//                                 "line" = `grenadeBlastLine(chassis, payload)` verbatim. A
+//                                 "name" = the display name of `weapon::armThrowWeapon(chassis,
+//                                 payload)` and "line" = `grenadeBlastLine(chassis, payload)`
+//                                 verbatim. A
 //                                 "weapons" entry's "knockback_ns" is `WeaponStats::knockback_ns`,
 //                                 its "dps" and "splash_dps" are `shownDps` of
 //                                 `WeaponStats::dps` and `splash_dps`, whole numbers the page

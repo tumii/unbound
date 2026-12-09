@@ -182,8 +182,9 @@ struct MatchStep {
 ///   2. One k_kill per DeathEvent, in event order: subject victim, other killer, winner_team =
 ///      teamOf(killer), detail for a self-kill (killer == victim) k_kill_detail_crater when the
 ///      last DamageEvent of `events.damage` on the victim with amount > 0 has source
-///      k_environment, k_kill_detail_environment for every other self-kill (no such event, or
-///      another source), else
+///      k_environment, the event's `weapon` byte when that source is k_projectile or
+///      k_explosion and the weapon is not k_none (an own round or blast), k_kill_detail_environment
+///      for every other self-kill (no such event, or another source), else
 ///      by cause: k_melee -> the `DeathEvent::weapon` byte when `weapon::isMeleeWeapon` of it
 ///      (a sword, shock-baton or speed-lance kill names its weapon), else k_kill_detail_melee;
 ///      k_environment -> k_kill_detail_environment, k_collision -> k_kill_detail_collision,

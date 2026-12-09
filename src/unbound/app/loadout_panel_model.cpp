@@ -32,6 +32,15 @@ std::string formatFixed(double value, int decimals) {
     return std::string(buf);
 }
 
+/// \brief `number` (a "%.Nf" print) without the trailing zeros of its fraction, and without the
+///   point when no fraction digit is left: "1.80" -> "1.8", "1.00" -> "1", "0.07" -> "0.07".
+std::string withoutTrailingZeros(std::string number) {
+    if (number.find('.') == std::string::npos) return number;
+    while (number.back() == '0') number.pop_back();
+    if (number.back() == '.') number.pop_back();
+    return number;
+}
+
 std::string_view categoryLabel(weapon::WeaponCategoryType category) {
     return weapon::name(category);
 }
@@ -45,6 +54,7 @@ enum class StatKey : std::uint8_t {
     k_per_hit,
     k_knockback,
     k_rate,
+    k_cooldown,
     k_speed,
     k_splash,
     k_magazine,
@@ -102,6 +112,12 @@ std::vector<NumericLine> weaponLines(WeaponStats const& stats) {
                                 static_cast<double>(std::llround(stats.knockback_ns)), 0,
                                 " N\xC2\xB7s", true));
     lines.push_back(numericLine(StatKey::k_rate, "rate ", stats.shots_per_second, 2, "/s", true));
+    if (stats.cooldown_s > 0.0) {
+        NumericLine cooldown =
+            numericLine(StatKey::k_cooldown, "cooldown ", stats.cooldown_s, 2, " s", false);
+        cooldown.text = "cooldown " + withoutTrailingZeros(formatFixed(stats.cooldown_s, 2)) + " s";
+        lines.push_back(std::move(cooldown));
+    }
     lines.push_back(numericLine(StatKey::k_speed, "speed ",
                                 static_cast<double>(std::llround(stats.muzzle_speed_kph)), 0,
                                 " km/h", true));

@@ -540,12 +540,13 @@ struct SceneScript {
     /// team's flag; a scene without flags has no announcements. And `HudStateInput::event_log`
     /// with the lines `ui::eventLogFrom`
     /// derives, seen by the ego, from scripted events among the ego (agent 0) and the first two
-    /// `--agent`s under their scene names and spawn teams; newest first: a midair Disc Launcher S
-    /// kill of agent 1 by the ego over 84 m, a Sword kill of the ego by agent 2, a ram of agent 2
-    /// by agent 1, agent 1 cratered, the ego k'ed out, the ego grabbing the enemy flag at
-    /// 143 km/h, the ego catching it after 41 m, the ego returning its own flag from 37 m. A line
-    /// naming an agent the scene lacks is left out (ego only: the last four lines), and the three
-    /// flag lines (grab, catch, return) are left out in a scene without flags.
+    /// `--agent`s under their scene names and spawn teams; oldest first, newest last: the ego
+    /// returning its own flag from 37 m, the ego catching the enemy flag after 41 m, the ego
+    /// grabbing it at 143 km/h, the ego giving up (the suicide key), agent 1 cratered, a ram of
+    /// agent 2 by agent 1, a Sword kill of the ego by agent 2, a midair Disc Launcher S kill of
+    /// agent 1 by the ego over 84 m. A line naming an agent the scene lacks is left out (ego only:
+    /// the first four lines), and the three flag lines (return, catch, grab) are left out in a
+    /// scene without flags.
     bool match = false;
     /// `--match-mode <mode>`: the staged match's mode, a `modeName` (`modeKindFromName`); any
     ///   other value is `"unknown --match-mode '<v>'"`. Needs `--match`, else

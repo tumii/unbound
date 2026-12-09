@@ -694,7 +694,7 @@ TEST(StepMatchTest, KillDetailFollowsTheCauseClass) {
         detail_of(
             {.killer = 2, .victim = 2, .cause = DamageSource::k_projectile, .weapon = pistol}),
         k_kill_detail_environment)
-        << "a self-kill reads environment whatever the cause";
+        << "a self-kill without a damage event reads environment whatever the cause";
     EXPECT_EQ(detail_of({.killer = 1, .victim = 2, .cause = DamageSource::k_melee}),
               k_kill_detail_melee);
     EXPECT_EQ(detail_of({.killer = 1, .victim = 2, .cause = DamageSource::k_environment}),
@@ -4882,10 +4882,17 @@ TEST(StepMatchDistanceTest, TheSuicideKeyReadsEnvironment) {
     EXPECT_EQ(selfKillDetail(f, {}, DamageSource::k_environment), k_kill_detail_environment);
 }
 
-TEST(StepMatchDistanceTest, AnOwnBlastReadsEnvironment) {
+TEST(StepMatchDistanceTest, AnOwnBlastNamesItsWeapon) {
     AnnounceFixture f;
     EXPECT_EQ(selfKillDetail(f, {selfHit(DamageSource::k_explosion)}, DamageSource::k_explosion),
-              k_kill_detail_environment);
+              static_cast<std::uint8_t>(weapon::WeaponType::k_thumper));
+}
+
+TEST(StepMatchDistanceTest, AnOwnRoundWithoutAWeaponReadsEnvironment) {
+    AnnounceFixture f;
+    DamageEvent unnamed = selfHit(DamageSource::k_projectile);
+    unnamed.weapon = weapon::WeaponType::k_none;
+    EXPECT_EQ(selfKillDetail(f, {unnamed}, DamageSource::k_projectile), k_kill_detail_environment);
 }
 
 TEST(StepMatchDistanceTest, OnlyTheLastPositiveDamageDecidesTheCrater) {
@@ -4896,7 +4903,7 @@ TEST(StepMatchDistanceTest, OnlyTheLastPositiveDamageDecidesTheCrater) {
     EXPECT_EQ(selfKillDetail(f, {blast, surface}, DamageSource::k_environment),
               k_kill_detail_crater);
     EXPECT_EQ(selfKillDetail(f, {surface, blast}, DamageSource::k_explosion),
-              k_kill_detail_environment);
+              static_cast<std::uint8_t>(weapon::WeaponType::k_thumper));
     EXPECT_EQ(selfKillDetail(f, {surface, zero_blast}, DamageSource::k_environment),
               k_kill_detail_crater)
         << "a zero-amount hit does not count";

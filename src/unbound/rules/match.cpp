@@ -823,9 +823,14 @@ void MatchCall::announceStep(WorldStepEvents const& events) {
                 events.damage.rbegin(), events.damage.rend(), [&](DamageEvent const& damage) {
                     return damage.target_agent == e.victim && damage.amount > 0;
                 });
-            if (attributed != events.damage.rend() &&
-                attributed->source == DamageSource::k_environment) {
-                detail = k_kill_detail_crater;
+            if (attributed != events.damage.rend()) {
+                bool const own_round = attributed->source == DamageSource::k_projectile ||
+                                       attributed->source == DamageSource::k_explosion;
+                if (attributed->source == DamageSource::k_environment) {
+                    detail = k_kill_detail_crater;
+                } else if (own_round && attributed->weapon != weapon::WeaponType::k_none) {
+                    detail = static_cast<std::uint8_t>(attributed->weapon);
+                }
             }
         } else {
             switch (e.cause) {

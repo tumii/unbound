@@ -225,7 +225,7 @@ TEST(EventLogLineForTest, MidairMeleeKillsCarryTheBonusToo) {
     }
 }
 
-// -- k_kill: collision, crater, k'ed out ----------------------------------------------------------
+// -- k_kill: collision, crater, self-kills ------------------------------------------------------
 
 TEST(EventLogLineForTest, CollisionKillIsAnUntintedRamArrowAndIgnoresMidair) {
     std::vector<Seg> const ram = {name("killer", k_killer),        text(" "),
@@ -254,20 +254,29 @@ TEST(EventLogLineForTest, CraterIsSubjectCrateredSkullForSelfAndDistinctAgents) 
                    crater);
 }
 
-TEST(EventLogLineForTest, SelfKillAndEnvironmentDeathReadKedOut) {
-    std::vector<Seg> const ko = {name("victim", k_victim), text(" k'ed out"),
-                                 glyph(FeedGlyph::k_skull)};
+TEST(EventLogLineForTest, AnOwnRoundOrBlastReadsBlewThemselvesUp) {
+    std::vector<Seg> const blew = {name("victim", k_victim), text(" blew themselves up"),
+                                   glyph(FeedGlyph::k_skull)};
     for (MatchEventData const& event :
          {makeEvent(MatchEventKind::k_kill, k_victim, k_victim, 1, k_disc),
           makeEvent(MatchEventKind::k_kill, k_victim, k_victim, 1, k_disc, k_kill_value_midair,
-                    20'000),
+                    20'000)}) {
+        expectSegments(lineFor(event), blew);
+    }
+}
+
+TEST(EventLogLineForTest, TheSuicideKeyAndOtherSelfKillsReadKedOut) {
+    std::vector<Seg> const ked_out = {name("victim", k_victim), text(" k'ed out"),
+                                      glyph(FeedGlyph::k_skull)};
+    for (MatchEventData const& event :
+         {makeEvent(MatchEventKind::k_kill, k_victim, k_victim, 1, k_kill_detail_environment),
           makeEvent(MatchEventKind::k_kill, k_victim, k_victim, 1, k_kill_detail_collision),
           makeEvent(MatchEventKind::k_kill, k_victim, k_victim, 1, k_kill_detail_melee),
           makeEvent(MatchEventKind::k_kill, k_victim, k_killer, 1, k_kill_detail_environment),
           makeEvent(MatchEventKind::k_kill, k_victim, k_killer, 1, k_kill_detail_environment,
                     k_kill_value_midair, 20'000)}) {
         SCOPED_TRACE(static_cast<int>(event.detail));
-        expectSegments(lineFor(event), ko);
+        expectSegments(lineFor(event), ked_out);
     }
 }
 

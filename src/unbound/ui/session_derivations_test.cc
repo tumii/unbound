@@ -468,7 +468,7 @@ std::string concatText(HudAnnouncement const& line) {
     return text;
 }
 
-TEST(EventLogFromTest, NewestFirstAndAFullyFadedLineIsDropped) {
+TEST(EventLogFromTest, NewestLastAndAFullyFadedLineIsDropped) {
     std::int64_t const now_ns = 5'000'000'000;
     std::vector<MatchEventTag> const events = {
         makeJoinTag(1, /*received_at_ns=*/4'000'000'000),         // age 1s: alive
@@ -482,9 +482,9 @@ TEST(EventLogFromTest, NewestFirstAndAFullyFadedLineIsDropped) {
 
     ASSERT_EQ(log.size(), 2u) << "the fully-faded event must be dropped";
     // No roster entry for either agent -- the "agent <id>" fallback names each line uniquely, so
-    // the concatenated text alone tells the two apart and pins the newest-first order.
-    EXPECT_EQ(concatText(log[0]), "agent 2 connected") << "the NEWER event must draw first";
-    EXPECT_EQ(concatText(log[1]), "agent 1 connected");
+    // the concatenated text alone tells the two apart and pins the newest-last order.
+    EXPECT_EQ(concatText(log[0]), "agent 1 connected");
+    EXPECT_EQ(concatText(log[1]), "agent 2 connected") << "the NEWER event must draw last";
 }
 
 TEST(EventLogFromTest, CapsAtMaxVisibleLines) {
@@ -498,7 +498,10 @@ TEST(EventLogFromTest, CapsAtMaxVisibleLines) {
     std::vector<HudAnnouncement> const log = eventLogFrom(
         events, {}, {}, {}, {}, 0, 0, render::SpeedUnit::k_kmh, now_ns, ColorPalette{});
 
-    EXPECT_EQ(log.size(), k_event_log_max_visible);
+    ASSERT_EQ(log.size(), k_event_log_max_visible);
+    EXPECT_EQ(concatText(log.back()), "agent " + std::to_string(total) + " connected")
+        << "the cap keeps the newest lines, the newest last";
+    EXPECT_EQ(concatText(log.front()), "agent 3 connected") << "the two oldest are cut";
 }
 
 // -- eventLogFrom: a same-arrival run of bot team joins folds into one line -----------------
@@ -634,7 +637,7 @@ TEST(EventLogFromBotFoldTest, TheFoldTakesOneSlotBeforeTheVisibleCap) {
     ASSERT_GE(k_event_log_max_visible, 4u) << "test setup: the cap must leave room for 4 lines";
     std::vector<HudAnnouncement> const log = logAt(events, {}, k_arrival_ns);
     ASSERT_EQ(log.size(), 4u);
-    EXPECT_EQ(concatText(log.back()), foldedText(12, 1)) << "the fold is the oldest line";
+    EXPECT_EQ(concatText(log.front()), foldedText(12, 1)) << "the fold is the oldest line";
 }
 
 // A flag line's "flag" segment (tint == k_team) resolves to the palette's effect colour of
@@ -831,7 +834,7 @@ TEST(EventLogFromTest, GlyphSegmentsSurviveWithTheirTintColour) {
         return out;
     };
 
-    std::vector<HudTextSegment> const join_glyphs = glyphs_of(log[0]);
+    std::vector<HudTextSegment> const join_glyphs = glyphs_of(log[2]);
     ASSERT_EQ(join_glyphs.size(), 1u);
     EXPECT_EQ(join_glyphs[0].glyph, render::FeedGlyph::k_blank);
     EXPECT_FALSE(join_glyphs[0].color.has_value());
@@ -845,7 +848,7 @@ TEST(EventLogFromTest, GlyphSegmentsSurviveWithTheirTintColour) {
     EXPECT_EQ(flag_glyphs[0].color->g, team.g);
     EXPECT_EQ(flag_glyphs[0].color->b, team.b);
 
-    std::vector<HudTextSegment> const kill_glyphs = glyphs_of(log[2]);
+    std::vector<HudTextSegment> const kill_glyphs = glyphs_of(log[0]);
     ASSERT_EQ(kill_glyphs.size(), 3u);
     EXPECT_EQ(kill_glyphs[0].glyph, render::FeedGlyph::k_arrow_shaft);
     EXPECT_EQ(kill_glyphs[1].glyph, render::FeedGlyph::k_arrow_head);
@@ -887,8 +890,8 @@ TEST(EventLogFromTest, ANameOnAGlyphLineKeepsItsColourAndOutline) {
 }
 
 // The plan's smoke: one midair kill, one crater and one catch seen by a viewer on team 1 give
-// three lines, newest first, each ending in its glyph.
-TEST(EventLogFromTest, SmokeMidairKillCraterAndCatchEndInTheirGlyphsNewestFirst) {
+// three lines, newest last, each ending in its glyph.
+TEST(EventLogFromTest, SmokeMidairKillCraterAndCatchEndInTheirGlyphsNewestLast) {
     MatchEventData midair;
     midair.kind = MatchEventKind::k_kill;
     midair.subject_agent = 1;
@@ -915,12 +918,12 @@ TEST(EventLogFromTest, SmokeMidairKillCraterAndCatchEndInTheirGlyphsNewestFirst)
                      render::SpeedUnit::k_kmh, /*now_ns=*/2, ColorPalette{});
     ASSERT_EQ(log.size(), 3u);
     for (HudAnnouncement const& line : log) ASSERT_FALSE(line.segments.empty());
-    EXPECT_EQ(log[0].segments.back().glyph, render::FeedGlyph::k_flag);
-    EXPECT_NE(concatText(log[0]).find(" caught "), std::string::npos) << concatText(log[0]);
+    EXPECT_EQ(log[2].segments.back().glyph, render::FeedGlyph::k_flag);
+    EXPECT_NE(concatText(log[2]).find(" caught "), std::string::npos) << concatText(log[2]);
     EXPECT_EQ(log[1].segments.back().glyph, render::FeedGlyph::k_skull);
     EXPECT_NE(concatText(log[1]).find(" cratered"), std::string::npos) << concatText(log[1]);
-    EXPECT_EQ(log[2].segments.back().glyph, render::FeedGlyph::k_skull);
-    EXPECT_EQ(concatText(log[2]).rfind("(midair 40 m) ", 0), 0u) << concatText(log[2]);
+    EXPECT_EQ(log[0].segments.back().glyph, render::FeedGlyph::k_skull);
+    EXPECT_EQ(concatText(log[0]).rfind("(midair 40 m) ", 0), 0u) << concatText(log[0]);
 }
 
 // -- announcementsFrom -----------------------------------------------------------------------

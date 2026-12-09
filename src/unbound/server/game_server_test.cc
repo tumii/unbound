@@ -1962,8 +1962,7 @@ TEST(GameServerTest, SuicideDrainsArmorWithoutTouchingLastDamage) {
 }
 
 // The same suicide's k_kill match event names itself as both subject
-// and other, with the environment detail sentinel -- a self-kill reads "k'ed out", never naming
-// a weapon.
+// and other, with the environment detail sentinel: the suicide key names no weapon.
 TEST(GameServerTest, SuicideKillEventNamesItselfWithEnvironmentDetail) {
     GameServer server(makeFlatMap(), Slice{}, 64);
     std::uint64_t const id = server.addAgent(makeAgent(0.0, 1000.0));
@@ -6738,7 +6737,7 @@ TEST(GameServerDistanceTest, AGroundedKillCarriesNoDistance) {
     EXPECT_EQ(kill->distance_mm, 0);
 }
 
-TEST(GameServerDistanceTest, AnOwnBlastSelfKillReadsEnvironment) {
+TEST(GameServerDistanceTest, AnOwnBlastSelfKillNamesItsWeapon) {
     GameServer server{makeFlatMap(), Slice{}, 512};
     ModeRules rules = rulesFor(ModeKind::k_ffa);
     rules.warmup_s = 0;
@@ -6769,7 +6768,7 @@ TEST(GameServerDistanceTest, AnOwnBlastSelfKillReadsEnvironment) {
     }
     ASSERT_TRUE(kill.has_value()) << "test setup: the own blast must kill";
     EXPECT_EQ(kill->other_agent, id);
-    EXPECT_EQ(kill->detail, k_kill_detail_environment);
+    EXPECT_EQ(kill->detail, static_cast<std::uint8_t>(weapon::WeaponType::k_imploder_m));
 }
 
 // --- GameServer::matchSummaries row score -------------------------------------------
