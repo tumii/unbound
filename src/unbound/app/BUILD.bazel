@@ -3,7 +3,7 @@
 load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 load("@rules_python//python:defs.bzl", "py_binary")
-load(":build_stamp.bzl", "build_stamp_cc")
+load(":build_stamp.bzl", "build_note_expected_hdr", "build_stamp_cc")
 
 # Read by the logo generator's tests in //tools/logo.
 exports_files(
@@ -97,9 +97,19 @@ cc_test(
     ],
 )
 
+# build_stamp_test's view of the note flag, written independently of build_stamp.cpp.
+build_note_expected_hdr(
+    name = "build_note_expected",
+    out = "build_note_expected.hpp",
+    note = ":build_note",
+)
+
 cc_test(
     name = "build_stamp_test",
-    srcs = ["build_stamp_test.cc"],
+    srcs = [
+        "build_stamp_test.cc",
+        ":build_note_expected",
+    ],
     deps = [
         ":build_stamp",
         "@googletest//:gtest",
