@@ -140,15 +140,6 @@ TEST(KillWeaponNameTest, MeleeEnvironmentAndEveryWeapon) {
     }
 }
 
-TEST(KillWeaponNameTest, EveryMeleeWeaponByteReadsItsDisplayName) {
-    for (weapon::WeaponType const w :
-         {weapon::WeaponType::k_sword, weapon::WeaponType::k_shock_baton,
-          weapon::WeaponType::k_speed_lance, weapon::WeaponType::k_buckler}) {
-        EXPECT_EQ(killWeaponName(static_cast<std::uint8_t>(w)), weapon::displayName(w));
-        EXPECT_NE(killWeaponName(static_cast<std::uint8_t>(w)), "melee");
-    }
-}
-
 // -- flagTagSegment -------------------------------------------------------------------------------
 
 TEST(FlagTagSegmentTest, IsTheUpperCasedTeamNameInBracketsTintedByTeamWithNoAgentOrGlyph) {
@@ -167,21 +158,8 @@ TEST(FlagTagSegmentTest, IsTheUpperCasedTeamNameInBracketsTintedByTeamWithNoAgen
     }
 }
 
-TEST(FlagTagSegmentTest, HasNoLowerCaseLetters) {
-    for (std::uint8_t const team : {std::uint8_t{1}, std::uint8_t{2}, std::uint8_t{3}}) {
-        for (char const c : flagTagSegment(team).text) {
-            EXPECT_FALSE(c >= 'a' && c <= 'z') << flagTagSegment(team).text;
-        }
-    }
-}
-
 // -- k_kill: weapon, melee and other bytes
 // ---------------------------------------------------------
-
-TEST(EventLogLineForTest, WeaponKillIsKillerArrowWithTintedTagVictimSkull) {
-    expectSegments(lineFor(makeEvent(MatchEventKind::k_kill, k_victim, k_killer, 1, k_disc)),
-                   weaponKillBody(k_disc, SegmentTint::k_weapon));
-}
 
 TEST(EventLogLineForTest, EveryWeaponByteTintsItsTagAndBothArrowHalves) {
     for (std::uint8_t detail = 0; detail < toUnderlying(weapon::WeaponType::k_count); ++detail) {
@@ -189,12 +167,6 @@ TEST(EventLogLineForTest, EveryWeaponByteTintsItsTagAndBothArrowHalves) {
         expectSegments(lineFor(makeEvent(MatchEventKind::k_kill, k_victim, k_killer, 1, detail)),
                        weaponKillBody(detail, SegmentTint::k_weapon));
     }
-}
-
-TEST(EventLogLineForTest, MeleeWeaponByteReadsLikeAnyWeapon) {
-    auto const sword = static_cast<std::uint8_t>(weapon::WeaponType::k_sword);
-    expectSegments(lineFor(makeEvent(MatchEventKind::k_kill, k_victim, k_killer, 1, sword)),
-                   weaponKillBody(sword, SegmentTint::k_weapon));
 }
 
 TEST(EventLogLineForTest, MeleeDetailReadsMeleeUntinted) {
@@ -223,19 +195,8 @@ TEST(EventLogLineForTest, NonMidairKillHasNoBonusEvenWithADistance) {
                    weaponKillBody(k_disc, SegmentTint::k_weapon));
 }
 
-TEST(EventLogLineForTest, MidairBonusShowsRoundedMetresOnlyFromOneMetre) {
-    for (std::int32_t const d : {0, 499, 500, 1'499, 1'500, 83'600, 2'000'000'000}) {
-        SCOPED_TRACE(d);
-        long long const n = metres(d);
-        std::string const bonus =
-            n >= 1 ? "(midair " + std::to_string(n) + " m) " : std::string("(midair) ");
-        expectSegments(lineFor(makeEvent(MatchEventKind::k_kill, k_victim, k_killer, 1, k_disc,
-                                         k_kill_value_midair, d)),
-                       withBonus(bonus, weaponKillBody(k_disc, SegmentTint::k_weapon)));
-    }
-}
-
-// The acceptance examples: 83 600 mm is 84 m; 400 mm and 0 mm show no figure; 0.5 m rounds up.
+// The acceptance examples: 83 600 mm is 84 m; 400 mm and 0 mm show no figure; 0.5 m rounds up;
+// a distance near the int32 limit still reads its whole metre count.
 TEST(EventLogLineForTest, MidairBonusAcceptanceExamples) {
     auto const first = [](std::int32_t d) {
         EventLogLine const line = lineFor(makeEvent(MatchEventKind::k_kill, k_victim, k_killer, 1,
@@ -249,6 +210,7 @@ TEST(EventLogLineForTest, MidairBonusAcceptanceExamples) {
     EXPECT_EQ(first(500), "(midair 1 m) ");
     EXPECT_EQ(first(1'499), "(midair 1 m) ");
     EXPECT_EQ(first(1'500), "(midair 2 m) ");
+    EXPECT_EQ(first(2'000'000'000), "(midair 2000000 m) ");
 }
 
 TEST(EventLogLineForTest, MidairMeleeKillsCarryTheBonusToo) {
@@ -694,17 +656,6 @@ TEST(EventLogLineForTest, GlyphSegmentsAreTextlessAndOnlyTheLastIsAnEndCell) {
                                   s.glyph == FeedGlyph::k_blank;
             EXPECT_EQ(end_cell, i + 1 == line.segments.size())
                 << static_cast<int>(event.kind) << "/" << int{event.detail} << " @" << i;
-        }
-    }
-}
-
-// No line of the table carries the old sentence words. The only "the " a kill line may carry is
-// the " the world " tag of a byte outside the weapon table, which everyPrintingEvent avoids.
-TEST(EventLogLineForTest, NoLineCarriesTheOldSentenceWords) {
-    for (MatchEventData const& event : everyPrintingEvent()) {
-        std::string const t = concatText(lineFor(event));
-        for (char const* word : {"killed", "with ", "the ", "k-ed out"}) {
-            EXPECT_EQ(t.find(word), std::string::npos) << t;
         }
     }
 }

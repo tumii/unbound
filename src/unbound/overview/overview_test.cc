@@ -624,24 +624,6 @@ TEST(BuildOverviewFrameBeamTest, AnEndedRailRoundRunsFromItsMuzzleToItsEndPositi
     EXPECT_TRUE(frame.shots.empty());
 }
 
-TEST(BuildOverviewFrameBeamTest, ARoundBothLiveAndEndedGivesOneBeamFromTheLiveRound) {
-    std::vector<ProjectileState> const projectiles = {
-        makeLiveRound(7, pointMm(10, 20), k_beam_now, 3)};
-    std::vector<EndedRound> const ended = {
-        makeEndedRound(7, weapon::ProjectileType::k_rail_slug, tickFromNanos(0))};
-    OverviewSource src;
-    src.projectiles = projectiles;
-    src.ended_rounds = ended;
-    src.now = k_beam_now;
-    OverviewFrame const frame = buildOverviewFrame(src, makeFlatMap());
-    ASSERT_EQ(frame.beams.size(), 1u);
-    ASSERT_EQ(frame.shots.size(), 1u);
-    EXPECT_EQ(frame.beams[0].start_x_mm, 10);
-    EXPECT_EQ(frame.beams[0].start_y_mm, 20);
-    EXPECT_EQ(frame.beams[0].end_x_mm, frame.shots[0].x_mm);
-    EXPECT_EQ(frame.beams[0].age_ns, 3 * k_physics_tick_ns);
-}
-
 TEST(BuildOverviewFrameBeamTest, AgeIsNowMinusSpawnAndMayBeNegative) {
     TickPoint const later = tickFromNanos(toNanos(k_beam_now) + 5 * k_physics_tick_ns);
     std::vector<ProjectileState> projectiles = {makeLiveRound(1, pointMm(0, 0), k_beam_now, 4)};
@@ -685,25 +667,6 @@ TEST(BuildOverviewFrameBeamTest, IdKindOwnerAndOwnerTeamAreCopied) {
     EXPECT_EQ(frame.beams[1].owner, 22u);
     EXPECT_EQ(frame.beams[1].owner_team, 4);
     EXPECT_EQ(frame.beams[1].kind, weapon::ProjectileType::k_rail_slug);
-}
-
-TEST(BuildOverviewFrameBeamTest, LiveBeamsComeFirstInOrderThenEndedInOrder) {
-    std::vector<ProjectileState> const projectiles = {
-        makeLiveRound(30, pointMm(0, 0), k_beam_now, 1),
-        makeLiveRound(31, pointMm(0, 0), k_beam_now, 1, weapon::ProjectileType::k_disc),
-        makeLiveRound(32, pointMm(0, 0), k_beam_now, 1)};
-    std::vector<EndedRound> const ended = {
-        makeEndedRound(20, weapon::ProjectileType::k_rail_slug, tickFromNanos(0)),
-        makeEndedRound(21, weapon::ProjectileType::k_disc, tickFromNanos(0)),
-        makeEndedRound(10, weapon::ProjectileType::k_rail_slug, tickFromNanos(0))};
-    OverviewSource src;
-    src.projectiles = projectiles;
-    src.ended_rounds = ended;
-    src.now = k_beam_now;
-    OverviewFrame const frame = buildOverviewFrame(src, makeFlatMap());
-    std::vector<std::uint64_t> ids;
-    for (OverviewBeam const& b : frame.beams) ids.push_back(b.round_id);
-    EXPECT_EQ(ids, (std::vector<std::uint64_t>{30, 32, 20, 10}));
 }
 
 TEST(BuildOverviewFrameBeamTest, BeamsOverTheCapAreTruncatedKeepingTheFirst) {

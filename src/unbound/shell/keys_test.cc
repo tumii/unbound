@@ -37,11 +37,6 @@ TEST(ButtonMaskTest, ButtonsAboveThirtyTwoHaveNoMaskBit) {
     EXPECT_EQ(buttonMask(MouseButton{255}), 0u);
 }
 
-TEST(ButtonMaskTest, IsUsableAtCompileTime) {
-    static_assert(buttonMask(k_button_right) != 0u);
-    SUCCEED();
-}
-
 // -- matches ----------------------------------------------------------------
 
 TEST(MatchesTest, EitherSlotMatches) {

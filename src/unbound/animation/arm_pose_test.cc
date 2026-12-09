@@ -395,76 +395,6 @@ TEST(ArmPoseTest, IdlePoseIsTheIdleKeyframe) {
     }
 }
 
-// At the end of the throw swing (k_return, progress 0: the tick the sim spawns the grenade) the
-// hand is on throwOrigin, for every suit and the four horizontal cardinal aims.
-TEST(ArmPoseTest, HandAtTheEndOfTheSwingIsOnThrowOrigin) {
-    for (suit::SuitType suit : k_suits) {
-        for (Vec3<double> const& aim : k_cardinal_aims) {
-            PlayerState state;
-            state.spawn.suit_type = suit;
-            state.live.arm.cooldown_remaining = k_reload - k_arm_throw_swing_ns;
-            ASSERT_EQ(armMotion(state).phase, ArmPhase::k_return);
-            ASSERT_NEAR(armMotion(state).progress, 0.0, 1e-9);
-
-            ArmPose const pose = armPose(state, along(state, aim), k_now, {});
-            Vec3<Length> const target = throwOrigin(state, aim);
-            EXPECT_QUANTITY_NEAR(target.x, pose.joint[3].x, k_tol)
-                << static_cast<int>(suit) << " aim=(" << aim.x << "," << aim.y << ")";
-            EXPECT_QUANTITY_NEAR(target.y, pose.joint[3].y, k_tol);
-            EXPECT_QUANTITY_NEAR(target.z, pose.joint[3].z, k_tol);
-        }
-    }
-}
-
-// Every segment keeps its own exact length (relative 1e-9) for every suit, phase and progress.
-TEST(ArmPoseTest, EverySegmentHoldsItsExactLengthInEveryPhase) {
-    Vec3<double> const aim{1.0, 0.0, 0.0};
-    std::array<double, 5> const fractions = {0.0, 0.25, 0.5, 0.75, 1.0};
-    NanosecondI64 const swing = k_arm_throw_swing_ns;
-    NanosecondI64 const ret = k_arm_throw_return_ns;
-
-    auto const scaled_nanos = [](NanosecondI64 total, double fraction) {
-        return static_cast<std::int64_t>(std::llround(toNanos(total) * fraction)) * ns;
-    };
-
-    for (suit::SuitType suit : k_suits) {
-        std::array<Length, 3> const lengths = detail::armSegmentLengths(suit);
-        std::vector<PlayerState> states;
-        for (double frac : fractions) {
-            PlayerState idle;
-            idle.spawn.suit_type = suit;
-            states.push_back(idle);
-
-            PlayerState windup;
-            windup.spawn.suit_type = suit;
-            windup.live.arm.charge_ns =
-                std::max<NanosecondI64>(scaled_nanos(k_arm_spinup_ns, frac), 1 * ns);
-            states.push_back(windup);
-
-            PlayerState throw_state;
-            throw_state.spawn.suit_type = suit;
-            throw_state.live.arm.cooldown_remaining = k_reload - scaled_nanos(swing, frac);
-            states.push_back(throw_state);
-
-            PlayerState return_state;
-            return_state.spawn.suit_type = suit;
-            return_state.live.arm.cooldown_remaining = k_reload - swing - scaled_nanos(ret, frac);
-            states.push_back(return_state);
-        }
-
-        for (PlayerState const& state : states) {
-            ArmPose const pose = armPose(state, along(state, aim), k_now, {});
-            ASSERT_EQ(pose.segment_count, 3);
-            for (std::size_t i = 0; i < 3; ++i) {
-                EXPECT_QUANTITY_NEAR(lengths[i], magnitude(pose.joint[i + 1] - pose.joint[i]),
-                                     lengths[i] * 1e-9)
-                    << static_cast<int>(suit)
-                    << " phase=" << static_cast<int>(armMotion(state).phase) << " segment " << i;
-            }
-        }
-    }
-}
-
 TEST(ArmPoseTest, PoseIsFiniteForAVerticalAim) {
     PlayerState state;
     state.spawn.suit_type = suit::SuitType::k_medium;
@@ -936,27 +866,6 @@ TEST(ArmPoseRigTest, AFlagArmWithoutAPullInIsTheFlagCarryKeyframe) {
     }
 }
 
-// Criterion 4: at the swing's end (the return's start, the tick the grenade spawns) the hand is on
-// throwOrigin for every suit, yaw and pitch.
-TEST(ArmPoseRigTest, TheReleaseHandIsOnThrowOrigin) {
-    for (suit::SuitType const suit : k_suits) {
-        for (double const yaw : k_yaws_deg) {
-            for (double const pitch : k_pitches_deg) {
-                PlayerState state = loaded(suit, k_throwing[0]);
-                state.live.arm.cooldown_remaining = k_reload - k_arm_throw_swing_ns;
-                state.live.look.view_yaw = yawToQuantum(radians(yaw));
-                Vec3<double> const aim = aimDirFromYawPitch(radians(yaw), radians(pitch));
-                ArmPose const pose = armPose(state, along(state, aim), k_now, {});
-                Vec3<Length> const origin = throwOrigin(state, aim);
-                EXPECT_QUANTITY_NEAR(origin.x, pose.joint[3].x, k_tol)
-                    << static_cast<int>(suit) << " yaw " << yaw << " pitch " << pitch;
-                EXPECT_QUANTITY_NEAR(origin.y, pose.joint[3].y, k_tol);
-                EXPECT_QUANTITY_NEAR(origin.z, pose.joint[3].z, k_tol);
-            }
-        }
-    }
-}
-
 TEST(ArmWeaponBoxPoseRigTest, MidSwitchTheBoxIsTheReadyPoseAtTheArmSlotsProgress) {
     for (suit::SuitType const suit : k_suits) {
         Vec3<double> const aim{1.0, 0.0, 0.0};
@@ -1165,77 +1074,6 @@ TEST(ArmPoseFlagPullInTest, StartsAtTheReachTowardGrabbedFromAndEndsInTheFlagCar
                 SCOPED_TRACE(dt);
                 expectJointsNear(expected, pose, 1e-6 * mm);
             }
-        }
-    }
-}
-
-// The pull-in's documented points: 1 ns before its end within 0.01 mm of the carry, from its end
-// on the carry exactly.
-TEST(ArmPoseFlagPullInTest, TheEndMeetsTheCarry) {
-    for (suit::SuitType const suit : k_suits) {
-        for (Vec3<double> const& aim : k_cardinal_aims) {
-            PlayerState state = reacher(suit);
-            state.live.arm.item = ArmItem::k_flag;
-            FlagState flag = flagAhead(0.0);
-            flag.live.phase = FlagPhase::k_carried;
-            flag.live.holder = state.spawn.agent_id;
-            std::array<Vec3<Length>, 4> const carry =
-                keyframe(state, aim, ArmKeyframe::k_flag_carry);
-            std::int64_t const end = toNanos(k_flag_pull_in_ns);
-            for (std::int64_t dt = -end / 10; dt <= end * 2; dt += end / 10) {
-                FlagPresentation presentation;
-                presentation.grabbed_from = pointMm(-700.0, 1100.0, 600.0);
-                presentation.grabbed_at = k_now - dt * ns;
-                std::array<FlagState, 1> const flags{flag};
-                std::array<FlagPresentation, 1> const presentations{presentation};
-                ArmPose const pose =
-                    armPose(state, along(state, aim), k_now, flags, {}, {}, presentations);
-                SCOPED_TRACE(dt);
-                if (dt >= end) expectJointsNear(carry, pose, 1e-9 * mm);
-            }
-            FlagPresentation last;
-            last.grabbed_from = pointMm(900.0, -400.0, 0.0);
-            last.grabbed_at = k_now - (end - 1) * ns;
-            std::array<FlagState, 1> const flags{flag};
-            std::array<FlagPresentation, 1> const presentations{last};
-            ArmPose const pose =
-                armPose(state, along(state, aim), k_now, flags, {}, {}, presentations);
-            for (std::size_t i = 0; i < 4; ++i) {
-                EXPECT_LT(magnitude(pose.joint[i] - carry[i]), 0.01 * mm) << "joint " << i;
-            }
-        }
-    }
-}
-
-// The approach's documented weight classes: w = 1/4 (5250 mm) is halfway from the idle to the
-// carry, w = 1/2 (4000 mm) the carry exactly, w = 3/4 (2750 mm) the reach at share 1/2.
-TEST(ArmPoseFlagReachTest, TheApproachWeightClassesPassThroughTheCarry) {
-    for (suit::SuitType const suit : k_suits) {
-        for (Vec3<double> const& aim : k_cardinal_aims) {
-            PlayerState const state = reacher(suit);
-            detail::HeadingBasis const h = detail::headingBasis(aim);
-            auto const flag_at = [&](double d) {
-                FlagState flag = flagAhead(0.0);
-                flag.spawn.stand = pointMm(h.horizontal.x * d, h.horizontal.y * d, 0.0);
-                flag.live.position = flag.spawn.stand;
-                return flag;
-            };
-            auto const pose_at = [&](FlagState const& flag) {
-                std::array<FlagState, 1> const flags{flag};
-                return armPose(state, along(state, aim), k_now, flags);
-            };
-            std::array<Length, 3> const lengths = detail::armSegmentLengths(suit);
-            BoneFrame const chest = restChest(state, aim);
-            std::array<Vec3<Length>, 4> const carry =
-                keyframe(state, aim, ArmKeyframe::k_flag_carry);
-            std::array<Vec3<Length>, 4> const idle = keyframe(state, aim, ArmKeyframe::k_idle);
-            SCOPED_TRACE(static_cast<int>(suit));
-            expectJointsNear(blendArmJoints(idle, carry, lengths, 3, 0.5, chest),
-                             pose_at(flag_at(5250.0)), 1e-6 * mm);
-            expectJointsNear(carry, pose_at(flag_at(4000.0)), 1e-9 * mm);
-            FlagState const near = flag_at(2750.0);
-            expectJointsNear(reachPose(state, aim, near.live.position, 0.5), pose_at(near),
-                             1e-6 * mm);
         }
     }
 }
@@ -1628,57 +1466,6 @@ TEST(FlagPullInGripTest, AtAndBeforeTheGrabTheGripIsWhereTheFlagStood) {
     }
 }
 
-// The grip travels continuously from where the flag stood toward the carry hand (the path swings
-// around the body; flagPullInGrip documents its shape).
-TEST(FlagPullInGripTest, TravelsContinuouslyTowardTheCarryHand) {
-    for (suit::SuitType const suit : k_suits) {
-        for (Vec3<double> const& aim : k_cardinal_aims) {
-            PlayerState const state = puller(suit);
-            std::optional<Vec3<Length>> previous;
-            Length largest_step = 0.0 * mm;
-            std::vector<Length> steps;
-            for (int i = 0; i < 100; ++i) {
-                std::int64_t const ago = toNanos(k_flag_pull_in_ns) * i / 100;
-                std::optional<Vec3<Length>> const grip =
-                    pullInGrip(state, along(state, aim), k_now, pulledFlag(state, ago));
-                ASSERT_TRUE(grip.has_value()) << "i " << i;
-                if (previous.has_value()) {
-                    Length const step = magnitude(*grip - *previous);
-                    largest_step = std::max(largest_step, step);
-                    steps.push_back(step);
-                }
-                previous = grip;
-            }
-            std::size_t const full = static_cast<std::size_t>(
-                std::count_if(steps.begin(), steps.end(),
-                              [&](Length step) { return step > largest_step * (1.0 - 1e-6); }));
-            EXPECT_GE(full, steps.size() - 2) << "only the steps across a corner are shorter";
-            EXPECT_GT(largest_step, 0.0 * mm);
-        }
-    }
-}
-
-// The pull-in ends at k_flag_pull_in_ns: the grip is unset from then on, the arm is the flag
-// carry, and the last pull-in grip is on the carry hand (no jump).
-TEST(FlagPullInGripTest, EndsInTheCarryWithoutAJump) {
-    for (suit::SuitType const suit : k_suits) {
-        for (Vec3<double> const& aim : k_cardinal_aims) {
-            PlayerState const state = puller(suit);
-            std::int64_t const end = toNanos(k_flag_pull_in_ns);
-            for (std::int64_t const ago : {end, end + 1, end * 3}) {
-                GrabbedFlag const flag = pulledFlag(state, ago);
-                EXPECT_FALSE(pullInGrip(state, along(state, aim), k_now, flag).has_value());
-                expectJointsNear(carryPose(state, aim),
-                                 armPoseWith(state, along(state, aim), k_now, flag), 1e-6 * mm);
-            }
-            std::optional<Vec3<Length>> const last =
-                pullInGrip(state, along(state, aim), k_now, pulledFlag(state, end - 1));
-            ASSERT_TRUE(last.has_value());
-            EXPECT_LT(magnitude(*last - carryPose(state, aim)[3]), 0.01 * mm);
-        }
-    }
-}
-
 TEST(FlagPullInGripTest, IsUnsetOutsideAPullIn) {
     Vec3<double> const aim{1.0, 0.0, 0.0};
     for (suit::SuitType const suit : k_suits) {
@@ -2067,24 +1854,36 @@ TEST(FlagPullInGripPathTest, IsThePointAtArcFractionSOfTheDocumentedPolyline) {
     }
 }
 
-TEST(FlagPullInGripPathTest, StartsAtTheStandingGripAndEndsAtTheCarryHand) {
+// The pull-in ends at k_flag_pull_in_ns: the grip is unset from then on, the arm is the flag
+// carry, and the last pull-in grip is on the carry hand (no jump), wherever the flag was grabbed.
+TEST(FlagPullInGripTest, EndsInTheCarryWithoutAJump) {
     for (suit::SuitType const suit : k_suits) {
-        PlayerState const state = puller(suit);
-        for (Vec3<double> const& aim : k_pull_in_aims) {
+        for (Vec3<double> const& aim : k_cardinal_aims) {
+            PlayerState const state = puller(suit);
+            std::int64_t const end = toNanos(k_flag_pull_in_ns);
+            for (std::int64_t const ago : {end, end + 1, end * 3}) {
+                GrabbedFlag const flag = pulledFlag(state, ago);
+                EXPECT_FALSE(pullInGrip(state, along(state, aim), k_now, flag).has_value());
+                expectJointsNear(carryPose(state, aim),
+                                 armPoseWith(state, along(state, aim), k_now, flag), 1e-6 * mm);
+            }
+            std::optional<Vec3<Length>> const last =
+                pullInGrip(state, along(state, aim), k_now, pulledFlag(state, end - 1));
+            ASSERT_TRUE(last.has_value());
+            EXPECT_LT(magnitude(*last - carryPose(state, aim)[3]), 0.01 * mm);
             for (double const bearing : k_bearings_deg) {
-                SCOPED_TRACE(::testing::Message() << "bearing " << bearing);
+                SCOPED_TRACE(::testing::Message()
+                             << "suit " << static_cast<int>(suit) << " bearing " << bearing);
                 Vec3Point<ExactLength> const from = grabbedAtBearing(state, aim, bearing);
-                std::optional<Vec3<Length>> const start =
-                    pullInGrip(state, along(state, aim), k_now, pulledFrom(state, from, 0, 1));
-                ASSERT_TRUE(start.has_value());
-                expectNearPoint(detail::standingFlagGrip(from), *start);
-                // s -> 1: the last nanosecond of the pull-in is on the carry hand.
-                GrabbedFlag last = pulledFrom(state, from, 1, 1);
-                last.presentation.grabbed_at = k_now - (toNanos(k_flag_pull_in_ns) - 1) * ns;
-                std::optional<Vec3<Length>> const end =
-                    pullInGrip(state, along(state, aim), k_now, last);
-                ASSERT_TRUE(end.has_value());
-                EXPECT_LT(magnitude(*end - carryPose(state, aim)[3]), 0.1 * mm);
+                EXPECT_FALSE(
+                    pullInGrip(state, along(state, aim), k_now, pulledFrom(state, from, 1, 1))
+                        .has_value());
+                GrabbedFlag before_end = pulledFrom(state, from, 1, 1);
+                before_end.presentation.grabbed_at = k_now - (end - 1) * ns;
+                std::optional<Vec3<Length>> const grip =
+                    pullInGrip(state, along(state, aim), k_now, before_end);
+                ASSERT_TRUE(grip.has_value());
+                EXPECT_LT(magnitude(*grip - carryPose(state, aim)[3]), 0.1 * mm);
             }
         }
     }

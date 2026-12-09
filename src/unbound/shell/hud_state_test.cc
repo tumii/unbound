@@ -350,13 +350,14 @@ TEST(BuildHudStateTest, EveryOtherFieldIsCopiedThrough) {
 }
 
 TEST(BuildHudStateTest, NullPointersStayNull) {
-    HudStateInput const input;  // layout/overview/overview_terrain default nullptr
+    HudStateInput const input;  // layout/overview/overview_terrain/crosshair default nullptr
 
     HudState const state = buildHudState(input);
 
     EXPECT_EQ(state.layout, nullptr);
     EXPECT_EQ(state.overview, nullptr);
     EXPECT_EQ(state.overview_terrain, nullptr);
+    EXPECT_EQ(state.crosshair, nullptr);
 }
 
 TEST(BuildHudStateTest, FieldsNotInHudStateInputAreLeftAtTheirHudStateDefaults) {
@@ -378,10 +379,6 @@ TEST(BuildHudStateTest, CrosshairPointerCopiesThroughByIdentity) {
     EXPECT_EQ(buildHudState(input).crosshair, &set);
 }
 
-TEST(BuildHudStateTest, CrosshairDefaultsToNull) {
-    EXPECT_EQ(buildHudState(HudStateInput{}).crosshair, nullptr);
-}
-
 // -- buildHudState: modal_open ------------------------------------------------------------------
 
 // modal_open is copied straight from HudStateInput (buildHudState's own \detail) and, unlike
@@ -398,12 +395,6 @@ TEST(BuildHudStateTest, ModalOpenCopiesThroughWithoutDerivingTheGates) {
     EXPECT_FALSE(state.gameplay_hud);
     EXPECT_FALSE(state.aim_hud);
     EXPECT_FALSE(state.world_hud);
-}
-
-TEST(BuildHudStateTest, ModalOpenFalseStaysFalse) {
-    HudStateInput input;
-    input.modal_open = false;
-    EXPECT_FALSE(buildHudState(input).modal_open);
 }
 
 // -- buildHudState: speed_unit -----------------------------------------------

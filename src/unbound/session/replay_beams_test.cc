@@ -101,12 +101,8 @@ void expectRound(EndedRound const& r, std::uint64_t id, Vec3Point<ExactLength> m
     EXPECT_EQ(r.owner_team, team);
 }
 
-TEST(ReplayBeamQueueTest, FixturesNameABeamAndANonBeamWeapon) {
-    ASSERT_NE(beamWeapon(), weapon::WeaponType::k_none);
-    ASSERT_FALSE(isBeamWeapon(weapon::WeaponType::k_disc_launcher_m));
-}
-
 TEST(ReplayBeamQueueTest, FireThenDespawnInOneBatchQueuesRoundDueAtItsEndTick) {
+    ASSERT_NE(beamWeapon(), weapon::WeaponType::k_none) << "no weapon fires a beam round";
     ReplayBeamQueue q;
     std::vector<PlayerState> const agents{agent(3, 2)};
     std::vector<NetGameEvent> const batch{fire(7, 10, at(1, 2, 3)), end(7, 12, at(400, 5, 6))};
@@ -148,6 +144,7 @@ TEST(ReplayBeamQueueTest, ExplosionEndsABeamLikeADespawn) {
 TEST(ReplayBeamQueueTest, NonBeamFireQueuesNothing) {
     ReplayBeamQueue q;
     auto const disc = weapon::WeaponType::k_disc_launcher_m;
+    ASSERT_FALSE(isBeamWeapon(disc)) << "the disc launcher must not fire a beam round";
     std::vector<NetGameEvent> const batch{
         fire(7, 10, at(1, 2, 3), 3, disc),
         end(7, 12, at(400, 5, 6), NetEventKind::k_explosion, 3, disc)};

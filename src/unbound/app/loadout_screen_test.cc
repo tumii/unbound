@@ -128,33 +128,18 @@ TEST(WeaponOptionsForSlotTest, ASlotTheSuitLacksHasOnlyTheNoneOption) {
     EXPECT_EQ(options, std::vector<weapon::WeaponType>{weapon::WeaponType::k_none});
 }
 
-// Neither melee nor the arm-throw sentinel is ever a listed option -- not
-// even for the melee slot itself, which the screen never draws a combo for.
+// No melee-category row and not the arm-throw sentinel is ever a listed option -- not even for
+// the melee slot itself, which the screen never draws a combo for.
 TEST(WeaponOptionsForSlotTest, NeverListsMeleeOrArmThrow) {
     for (suit::SuitType const suit :
          {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
         for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
-            std::vector<weapon::WeaponType> const options =
-                weaponOptionsForSlot(defaultLoadout(suit), static_cast<InventorySlot>(i));
-            EXPECT_EQ(std::find(options.begin(), options.end(), weapon::WeaponType::k_sword),
-                      options.end());
-            EXPECT_EQ(std::find(options.begin(), options.end(), weapon::k_default_arm_throw),
-                      options.end());
-        }
-    }
-}
-
-// weaponOptionsForSlot's own doc comment: "excluding every melee-category
-// row -- k_sword/k_shock_baton today" -- the second melee-category row is excluded from every
-// numbered position's own combo exactly like the blade already is above.
-TEST(WeaponOptionsForSlotTest, NeverListsTheShockBatonEither) {
-    for (suit::SuitType const suit :
-         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
-        for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
-            std::vector<weapon::WeaponType> const options =
-                weaponOptionsForSlot(defaultLoadout(suit), static_cast<InventorySlot>(i));
-            EXPECT_EQ(std::find(options.begin(), options.end(), weapon::WeaponType::k_shock_baton),
-                      options.end());
+            for (weapon::WeaponType const option :
+                 weaponOptionsForSlot(defaultLoadout(suit), static_cast<InventorySlot>(i))) {
+                EXPECT_NE(weapon::category(option), weapon::WeaponCategoryType::k_melee)
+                    << suit::name(suit) << " slot " << i << ": " << weapon::name(option);
+                EXPECT_NE(option, weapon::k_default_arm_throw) << suit::name(suit) << " slot " << i;
+            }
         }
     }
 }
@@ -187,18 +172,28 @@ TEST(WeaponOptionsForSlotTest, MediumSuitWithOneMediumAlreadyPlacedOffersNoSecon
 
 // --- meleeOptionsForLoadout ---
 
-// meleeOptionsForLoadout's own doc comment: "every weapon::k_weapons row that
-// weaponFitsLoadout(row, InventorySlot::k_melee, ...) accepts, EXCLUDING k_none... in table order,
-// today k_sword, k_shock_baton, k_speed_lance, k_buckler".
+// meleeOptionsForLoadout's own doc comment: every weapon::k_weapons row that
+// weaponFitsLoadout(row, InventorySlot::k_melee, ...) accepts, excluding k_none, in table order.
 TEST(MeleeOptionsForLoadoutTest, ListsTheMeleeRowsInTableOrderWithNoNoneEntry) {
     for (suit::SuitType const suit :
          {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
-        std::vector<weapon::WeaponType> const options =
-            meleeOptionsForLoadout(defaultLoadout(suit));
-        std::vector<weapon::WeaponType> const expected = {
-            weapon::WeaponType::k_sword, weapon::WeaponType::k_shock_baton,
-            weapon::WeaponType::k_speed_lance, weapon::WeaponType::k_buckler};
+        Loadout const loadout = defaultLoadout(suit);
+        std::vector<weapon::WeaponType> const options = meleeOptionsForLoadout(loadout);
+        std::vector<weapon::WeaponType> expected;
+        for (weapon::WeaponDescription const& d : weapon::k_weapons) {
+            if (d.type == weapon::WeaponType::k_none) continue;
+            if (weaponFitsLoadout(loadout, InventorySlot::k_melee, d.type)) {
+                expected.push_back(d.type);
+            }
+        }
         EXPECT_EQ(options, expected) << suit::displayName(suit);
+        EXPECT_NE(std::find(options.begin(), options.end(), weapon::WeaponType::k_sword),
+                  options.end())
+            << suit::displayName(suit);
+        for (weapon::WeaponType const w : options) {
+            EXPECT_EQ(weapon::category(w), weapon::WeaponCategoryType::k_melee)
+                << suit::displayName(suit) << ": " << weapon::name(w);
+        }
     }
 }
 

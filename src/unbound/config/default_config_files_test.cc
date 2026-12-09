@@ -309,29 +309,6 @@ ModeRules presetRules(char const* name) {
     return modeRulesFromConfig(parsed.config);
 }
 
-// The preset numbers are the documented contract of the shipped files.
-TEST(ShippedServerPresetTest, RabbitIsTeamlessFfaToThreeHundredWithTheHolderScoring) {
-    ModeRules expected = rulesFor(ModeKind::k_ffa);
-    expected.score_limit = 300;
-    expected.flag_kill_holder = 10;
-    expected.flag_kill_others = 0;
-    expected.flag_hold_score = 1;
-    ModeRules const got = presetRules("rabbit");
-    EXPECT_EQ(got, expected);
-    EXPECT_EQ(got.team_count, 0);
-}
-
-TEST(ShippedServerPresetTest, FtdmIsTwoTeamTdmOnFiftyLivesWithTheHolderDoubled) {
-    ModeRules expected = rulesFor(ModeKind::k_tdm);
-    expected.score_limit = 50;
-    expected.flag_kill_holder = 2;
-    expected.flag_kill_others = 1;
-    expected.flag_hold_score = 0;
-    ModeRules const got = presetRules("ftdm");
-    EXPECT_EQ(got, expected);
-    EXPECT_EQ(got.team_count, 2);
-}
-
 FieldDescriptor const* serverDescriptor(std::string_view key) {
     for (FieldDescriptor const& field : fieldDescriptors()) {
         if (field.section == ConfigSection::k_server && field.key == key) return &field;

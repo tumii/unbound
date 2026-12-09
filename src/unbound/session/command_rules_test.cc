@@ -132,17 +132,8 @@ TEST(BotLimitLineTest, NamesTheCapAndThePresentCountInTheDocumentedFormat) {
 
 // -- moveRefusedLine -----------------------------------------------------------
 
-TEST(MoveRefusedLineTest, ANumberedTeamIsNamedByItsDisplayName) {
-    for (std::uint8_t team = 1; team <= k_max_teams; ++team)
-        EXPECT_NE(moveRefusedLine(team).find(teamDisplayName(team)), std::string::npos) << +team;
-}
-
-TEST(MoveRefusedLineTest, TeamZeroIsNamedMerc) {
-    EXPECT_NE(moveRefusedLine(0).find(teamDisplayName(0)), std::string::npos);
-}
-
 TEST(MoveRefusedLineTest, IsTheDocumentedFormat) {
-    for (std::uint8_t const team : {std::uint8_t{0}, std::uint8_t{1}, std::uint8_t{2}})
+    for (std::uint8_t team = 0; team <= k_max_teams; ++team)
         EXPECT_EQ(moveRefusedLine(team), "could not move that player to " + teamDisplayName(team))
             << +team;
 }

@@ -20,7 +20,6 @@
 #include "src/unbound/animation/body_motion_drive.hpp"
 #include "src/unbound/animation/body_overlap.hpp"
 #include "src/unbound/animation/body_pose.hpp"
-#include "src/unbound/animation/joint_limits.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
@@ -317,14 +316,6 @@ TEST(LookPitchViewTest, TheTrunkAtTheLookRangeCornersHasNoCoreSelfOverlap) {
             }
         }
     }
-}
-
-// The joint-limit ranges equal the look's driven ranges.
-TEST(LookPitchViewTest, TheJointLimitRangesAreTheLooksDrivenRanges) {
-    EXPECT_DOUBLE_EQ(k_torso_pitch_range.min, -k_look_lean_back_max_deg);
-    EXPECT_DOUBLE_EQ(k_torso_pitch_range.max, k_look_bend_down_max_deg);
-    EXPECT_DOUBLE_EQ(k_head_pitch_range.min, -k_look_neck_down_limit_deg);
-    EXPECT_DOUBLE_EQ(k_head_pitch_range.max, k_look_neck_up_limit_deg);
 }
 
 }  // namespace

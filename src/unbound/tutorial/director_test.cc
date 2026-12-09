@@ -548,15 +548,6 @@ TEST(TutorialDirectorTest, TheBakedMapCarriesACompleteCourse) {
     EXPECT_TRUE(tutorialCourse().problems.empty());
 }
 
-TEST(TutorialDirectorTest, BossRosterTagCarriesTheCoursesBossName) {
-    Harness h;
-    std::vector<AgentIdentity> const tags = h.director.rosterIdentities();
-    auto const boss = std::ranges::find_if(
-        tags, [](AgentIdentity const& t) { return t.agent_id == tutorial::k_boss_agent_id; });
-    ASSERT_NE(boss, tags.end());
-    EXPECT_EQ(boss->name, tutorial::k_boss_name);
-}
-
 // The documented roster tags: the tutor first, then the boss, then the six target bots.
 void expectDocumentedRosterTags(std::vector<AgentIdentity> const& tags) {
     ASSERT_EQ(tags.size(), 1 + tutorial::k_scripted_agents.size());
@@ -923,15 +914,6 @@ TEST(TutorialDirectorTest, ThrowGateAndArmRowOpenTogetherAtKGrenades) {
         EXPECT_EQ(!view.hide_arm, from_grenades) << static_cast<int>(phase);
         completeActivePhase(h);
     }
-}
-
-TEST(TutorialDirectorTest, TheRevolverArrivesAtKFire) {
-    Harness h;
-    advanceTo(h, tutorial::Phase::k_fire);
-    h.tick();
-    std::optional<PlayerState> const ego = h.ego();
-    ASSERT_TRUE(ego.has_value());
-    EXPECT_EQ(ego->spawn.loadout.weapons[1], weapon::WeaponType::k_revolver);
 }
 
 // Smoke: from k_melee's completion into k_fire the revolver arrives in slot 1, and one fire
@@ -1588,6 +1570,7 @@ TEST(TutorialDirectorLegsTest, AnEmptyPoolInTheBowlShowsLegCsHint) {
     standInTheBowl(h, 0);
     if (HasFatalFailure()) return;
     ASSERT_EQ(h.director.phase(), tutorial::Phase::k_leg_c);
+    ASSERT_FALSE(tutorial::step(tutorial::Phase::k_leg_c).hint.empty());
     EXPECT_EQ(h.director.view().hint, std::string(tutorial::step(tutorial::Phase::k_leg_c).hint));
 }
 

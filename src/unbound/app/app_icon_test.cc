@@ -161,26 +161,5 @@ TEST(AppIconSurface, ImagesAreTheSizesInOrderWithRenderedRows) {
 
 TEST(AppIconWindow, NullWindowReturnsFalse) { EXPECT_FALSE(setAppWindowIcon(nullptr)); }
 
-// Smoke: the path main.cpp takes, minus the window.
-TEST(AppIconSmoke, BaseImageHasTransparentCornerAndOpaqueBlack) {
-    AppIconSurface const surface = createAppIconSurface();
-    ASSERT_NE(surface, nullptr);
-    auto const* px = static_cast<std::uint8_t const*>(surface->pixels);
-    ASSERT_NE(px, nullptr);
-    EXPECT_EQ(px[3], 0);
-    bool black = false;
-    for (int y = 0; y < surface->h && !black; ++y) {
-        std::uint8_t const* row = px + static_cast<std::size_t>(y) * surface->pitch;
-        for (int x = 0; x < surface->w; ++x) {
-            std::uint8_t const* p = row + static_cast<std::size_t>(x) * 4;
-            if (p[3] == 255 && p[0] == 0 && p[1] == 0 && p[2] == 0) {
-                black = true;
-                break;
-            }
-        }
-    }
-    EXPECT_TRUE(black);
-}
-
 }  // namespace
 }  // namespace unbound::app

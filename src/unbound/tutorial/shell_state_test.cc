@@ -384,12 +384,11 @@ void expectOnlyKindDismissed(ui::TutorialPopupKind kind) {
     }
 }
 
-TEST(TutorialShellPopupTest, DismissingTheMapScreenPopupMarksThatKindOnly) {
-    expectOnlyKindDismissed(ui::TutorialPopupKind::k_map_screen);
-}
-
-TEST(TutorialShellPopupTest, DismissingTheLoadoutScreenPopupMarksThatKindOnly) {
-    expectOnlyKindDismissed(ui::TutorialPopupKind::k_loadout_screen);
+TEST(TutorialShellPopupTest, DismissingAnyKindMarksThatKindOnly) {
+    for (std::size_t k = 0; k < ui::k_tutorial_popup_kind_count; ++k) {
+        SCOPED_TRACE(k);
+        expectOnlyKindDismissed(static_cast<ui::TutorialPopupKind>(k));
+    }
 }
 
 TEST(TutorialShellPopupTest, EveryKindCanBeShownAndDismissedOnce) {

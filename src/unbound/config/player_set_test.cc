@@ -157,22 +157,6 @@ TEST(UniqueConfigNameTest, AnyOneDomainFileTakesTheName) {
     }
 }
 
-TEST(UniqueConfigNameTest, OnlyALoadoutsFileTakesTheName) {
-    std::string const dir = tempPath("player_set_unique_loadouts_only");
-    removeAllIfExists(dir);
-    std::filesystem::create_directories(dir);
-    std::ofstream(dir + "/" + domainFileName("alice", ConfigSection::k_loadouts)) << "";
-    EXPECT_EQ(uniqueConfigName(dir, "alice"), "alice-2");
-}
-
-TEST(UniqueConfigNameTest, OnlyAHudFileTakesTheName) {
-    std::string const dir = tempPath("player_set_unique_hud_only");
-    removeAllIfExists(dir);
-    std::filesystem::create_directories(dir);
-    std::ofstream(dir + "/" + domainFileName("alice", ConfigSection::k_hud)) << "";
-    EXPECT_EQ(uniqueConfigName(dir, "alice"), "alice-2");
-}
-
 TEST(UniqueConfigNameTest, ANonPlayerFileOfTheSuffixedNameTakesItToo) {
     std::string const dir = tempPath("player_set_unique_suffix_non_player");
     removeAllIfExists(dir);

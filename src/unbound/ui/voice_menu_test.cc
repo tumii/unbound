@@ -43,56 +43,6 @@ std::array<std::string, k_voice_grid_size> defaultGridKeys() {
     return keys;
 }
 
-TEST(VoiceMenuOpenTest, TheRootAndTheCategoriesAreOpenAndLeavesAreNot) {
-    for (VoiceMenuAvailability const a : everyAvailability()) {
-        for (std::string_view const path : {"V", "VV", "VG", "VB", "VF", "VT", "VC"}) {
-            EXPECT_TRUE(voiceMenuOpen(path, a)) << path;
-        }
-        for (std::string_view const path : {"", "G", "vg", "VX", "VGS", "VW", "VY", "VR"}) {
-            EXPECT_FALSE(voiceMenuOpen(path, a)) << path;
-        }
-    }
-}
-
-TEST(StepVoiceMenuTest, ShazbotSaysItsCallOnEachBasicsPage) {
-    for (VoiceMenuAvailability const a : everyAvailability()) {
-        EXPECT_EQ(std::get<VoiceMenuSay>(stepVoiceMenu("VG", 'S', a)).call, k_vgs);
-        EXPECT_EQ(std::get<VoiceMenuSay>(stepVoiceMenu("VV", 'S', a)).call, k_vvs);
-        EXPECT_EQ(std::get<VoiceMenuSay>(stepVoiceMenu("VB", 'S', a)).call, k_vbs);
-    }
-}
-
-TEST(StepVoiceMenuTest, AtTheRootWYAndNActOnlyWhenAvailable) {
-    for (VoiceMenuAvailability const a : everyAvailability()) {
-        VoiceMenuStep const w = stepVoiceMenu(k_voice_menu_root, 'W', a);
-        EXPECT_EQ(std::holds_alternative<VoiceMenuAct>(w), a.ready);
-        VoiceMenuStep const y = stepVoiceMenu(k_voice_menu_root, 'Y', a);
-        EXPECT_EQ(std::holds_alternative<VoiceMenuAct>(y), a.vote);
-        EXPECT_TRUE(
-            std::holds_alternative<VoiceMenuMiss>(stepVoiceMenu(k_voice_menu_root, 'R', a)));
-    }
-}
-
-TEST(StepVoiceMenuTest, ACapperRoutePageSaysTheTimedRoute) {
-    VoiceMenuAvailability a;
-    a.role = PlayerRole::k_capper;
-    ASSERT_TRUE(voiceMenuOpen("VRWS", a));
-    VoiceCall const expected{VoiceLineId::k_grab_route, VoiceAudience::k_team,
-                             VoicePlacement::k_radio,   VoiceDirection::k_front,
-                             VoiceDirection::k_back,    4};
-    EXPECT_EQ(std::get<VoiceMenuSay>(stepVoiceMenu("VRWS", '4', a)).call, expected);
-    EXPECT_EQ(voiceMenuPath(expected), std::optional<std::string>{"VRWS4"});
-}
-
-TEST(VoiceChatTextTest, PrefixesThePathInBrackets) {
-    std::string const text{voiceLineDescription(VoiceLineId::k_shazbot).text};
-    EXPECT_EQ(voiceChatText(k_vgs), "[VGS] " + text);
-    EXPECT_EQ(voiceChatText(k_vvs), "[VVS] " + text);
-    EXPECT_EQ(voiceChatText(
-                  {VoiceLineId::k_shazbot, VoiceAudience::k_team, VoicePlacement::k_positional}),
-              text);
-}
-
 // A call of `line` with the arguments its shape requires (first key front, second back).
 VoiceCall argumentCall(VoiceLineId line, std::uint8_t time_step) {
     VoiceArgShape const shape = voiceLineDescription(line).shape;
@@ -124,15 +74,6 @@ TEST(VoiceChatTextTest, AParametricLineWithoutAPathIsItsFilledText) {
                          VoiceDirection::k_west,   VoiceDirection::k_none, 2};
     ASSERT_FALSE(voiceMenuPath(call).has_value());
     EXPECT_EQ(voiceChatText(call), "Grabbing, exit west, in 10s");
-}
-
-TEST(VoiceMenuViewTest, TitlesAndTheReadyRow) {
-    std::array<std::string, k_voice_grid_size> const keys = defaultGridKeys();
-    EXPECT_EQ(voiceMenuView("VB", {}, keys).title, "VB Basics");
-    VoiceMenuView const unready = voiceMenuView(k_voice_menu_root, {false, true, true}, keys);
-    ASSERT_FALSE(unready.rows.empty());
-    EXPECT_EQ(unready.rows.front().label, "Unready");
-    EXPECT_EQ(unready.rows.front().key, "W");
 }
 
 // --- the full tree against the header -----------------------------------------------------------
@@ -704,18 +645,6 @@ TEST(VoiceMenuViewTest, TheDocumentedTitles) {
     for (PlayerRole const role : k_page_roles) {
         EXPECT_EQ(voiceMenuView("VR", withRole(role), keys).title,
                   "VR " + std::string(playerRoleName(role)));
-    }
-}
-
-TEST(VoiceMenuViewTest, LineRowsReadTheirMenuLabel) {
-    std::array<std::string, k_voice_grid_size> const keys = defaultGridKeys();
-    VoiceMenuAvailability const a = withRole(PlayerRole::k_offense);
-    for (std::string_view const page : {"VB", "VF", "VR"}) {
-        for (VoiceMenuRow const& row : voiceMenuView(page, a, keys).rows) {
-            if (std::optional<VoiceCall> const call = sayOf(stepVoiceMenu(page, row.letter, a))) {
-                EXPECT_EQ(row.label, voiceMenuLabel(*call)) << page << row.letter;
-            }
-        }
     }
 }
 

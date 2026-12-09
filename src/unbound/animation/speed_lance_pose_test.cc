@@ -37,7 +37,6 @@ using namespace mp_units::si::unit_symbols;
 using weapon::WeaponType;
 
 constexpr auto k_melee_slot = static_cast<std::size_t>(InventorySlot::k_melee);
-constexpr auto k_weapon_1_slot = static_cast<std::size_t>(InventorySlot::k_weapon_1);
 constexpr auto k_arm_slot = static_cast<std::size_t>(InventorySlot::k_arm);
 constexpr TickPoint k_now = tickFromNanos(1'000'000'000);
 constexpr std::array<suit::SuitType, 3> k_suits{suit::SuitType::k_light, suit::SuitType::k_medium,
@@ -187,16 +186,6 @@ TEST(WeaponBoxPosesLance, RetractedLanceRestsLikeTheBlade) {
     ASSERT_TRUE(blade_melee.has_value());
     expectSameBox(*poses[k_melee_slot], *blade_melee);
     EXPECT_FALSE(poses[k_arm_slot].has_value());
-}
-
-TEST(WeaponBoxPosesLance, CurrentGunRestsWhileOut) {
-    PlayerState out = agent(suit::SuitType::k_light);
-    ASSERT_NE(out.spawn.loadout.weapons[k_weapon_1_slot], WeaponType::k_none);
-    out.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
-    auto const out_poses = weaponBoxPoses(out, aimOf(out), k_now);
-    ASSERT_TRUE(out_poses[k_weapon_1_slot].has_value());
-    expectSameBox(*out_poses[k_weapon_1_slot],
-                  idleWeaponPose(out, aimOf(out), k_now, InventorySlot::k_weapon_1));
 }
 
 // --- speedLancePose ---

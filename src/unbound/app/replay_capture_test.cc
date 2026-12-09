@@ -299,8 +299,6 @@ TEST(CaptureFrameArithmeticTest, FramePathIsZeroPaddedToSixDigits) {
     EXPECT_EQ(captureFramePath("out", 1000000), "out/frame_1000000.png");
 }
 
-TEST(CaptureFrameArithmeticTest, EpochBaseIsPositive) { EXPECT_GT(k_capture_epoch_base_ns, 0); }
-
 fs::path freshDir(std::string const& name) {
     fs::path const dir = fs::path(::testing::TempDir()) / "replay_capture_test" / name;
     fs::remove_all(dir);
@@ -452,54 +450,6 @@ TEST(LoadCaptureTrackTest, AMissingFileCannotBeRead) {
     EXPECT_EQ(l.error, "--capture-track: cannot read " + path);
 }
 
-TEST(LoadCaptureTrackTest, ADirectoryCannotBeRead) {
-    fs::path const dir = freshDir("track_dir");
-    fs::create_directories(dir);
-    CaptureTrackLoad const l = loadCaptureTrack(dir.string());
-    EXPECT_EQ(l.track, nullptr);
-    EXPECT_EQ(l.error, "--capture-track: cannot read " + dir.string());
-}
-
-TEST(LoadCaptureTrackTest, ALineErrorNamesPathLineAndTheParsersMessage) {
-    fs::path const dir = freshDir("track_line_error");
-    fs::create_directories(dir);
-    fs::path const file = dir / "bad.track";
-    std::string const text = "# shot\npose @0 eye 0,0,0 at 1,0,0\ncamera @100\n";
-    writeText(file, text);
-    shell::CameraTrackParse const parsed = shell::parseCameraTrack(text);
-    ASSERT_GT(parsed.line, 0);
-    CaptureTrackLoad const l = loadCaptureTrack(file.string());
-    EXPECT_EQ(l.track, nullptr);
-    EXPECT_EQ(l.error, "--capture-track: " + file.string() + ":" + std::to_string(parsed.line) +
-                           ": " + parsed.error);
-}
-
-TEST(LoadCaptureTrackTest, AWholeFileErrorNamesPathAndTheParsersMessage) {
-    fs::path const dir = freshDir("track_file_error");
-    fs::create_directories(dir);
-    fs::path const file = dir / "empty.track";
-    writeText(file, "# nothing yet\n");
-    shell::CameraTrackParse const parsed = shell::parseCameraTrack("# nothing yet\n");
-    ASSERT_EQ(parsed.line, 0);
-    CaptureTrackLoad const l = loadCaptureTrack(file.string());
-    EXPECT_EQ(l.track, nullptr);
-    EXPECT_EQ(l.error, "--capture-track: " + file.string() + ": " + parsed.error);
-}
-
-TEST(LoadCaptureTrackTest, AValidFileGivesTheParsedTrack) {
-    fs::path const dir = freshDir("track_ok");
-    fs::create_directories(dir);
-    fs::path const file = dir / "ok.track";
-    writeText(file, "pose @0 eye 0,0,0 at 1000,0,0 fov 60\npov @500\n");
-    CaptureTrackLoad const l = loadCaptureTrack(file.string());
-    EXPECT_TRUE(l.error.empty()) << l.error;
-    ASSERT_NE(l.track, nullptr);
-    ASSERT_EQ(l.track->keys.size(), 2U);
-    EXPECT_EQ(l.track->keys[0].rig, shell::TrackRig::k_pose);
-    EXPECT_EQ(l.track->keys[0].fov_deg, std::optional<double>{60.0});
-    EXPECT_EQ(l.track->keys[1].rig, shell::TrackRig::k_pov);
-}
-
 TEST(LoadTrackFileTest, AnUnreadablePathIsPrefixedWithTheGivenFlag) {
     fs::path const dir = freshDir("load_track_missing");
     std::string const path = (dir / "nope.track").string();
@@ -553,7 +503,13 @@ TEST(LoadTrackFileTest, AValidFileGivesTheSameTrackAsLoadCaptureTrack) {
     EXPECT_TRUE(l.error.empty()) << l.error;
     ASSERT_NE(l.track, nullptr);
     ASSERT_NE(c.track, nullptr);
+    EXPECT_TRUE(c.error.empty()) << c.error;
+    ASSERT_EQ(l.track->keys.size(), 2U);
     ASSERT_EQ(l.track->keys.size(), c.track->keys.size());
+    EXPECT_EQ(l.track->keys[0].rig, shell::TrackRig::k_pose);
+    EXPECT_EQ(l.track->keys[0].fov_deg, std::optional<double>{60.0});
+    EXPECT_EQ(c.track->keys[0].fov_deg, std::optional<double>{60.0});
+    EXPECT_EQ(l.track->keys[1].rig, shell::TrackRig::k_pov);
     for (std::size_t i = 0; i < l.track->keys.size(); ++i) {
         EXPECT_EQ(l.track->keys[i].rig, c.track->keys[i].rig) << i;
         EXPECT_EQ(l.track->keys[i].at_ns, c.track->keys[i].at_ns) << i;

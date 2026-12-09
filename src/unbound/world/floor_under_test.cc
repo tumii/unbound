@@ -207,15 +207,5 @@ TEST(FloorUnderTest, AMapWithoutLayersHasNoFloor) {
     EXPECT_FALSE(floorAt(map, 100.0, -50.0, 1e6).has_value());
 }
 
-TEST(FloorUnderTest, IsPure) {
-    GameMap const map = twoStackedGaps();
-    std::optional<IntervalBound> const a = floorAt(map, 0.0, 0.0, 5000.0);
-    std::optional<IntervalBound> const b = floorAt(map, 0.0, 0.0, 5000.0);
-    ASSERT_TRUE(a.has_value());
-    ASSERT_TRUE(b.has_value());
-    EXPECT_QUANTITY_EQ(a->height_mm, b->height_mm);
-    EXPECT_EQ(a->face, b->face);
-}
-
 }  // namespace
 }  // namespace unbound
