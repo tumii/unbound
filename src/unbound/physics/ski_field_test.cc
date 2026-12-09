@@ -844,6 +844,25 @@ TEST(SkiLockBoardClearanceTest, MeasuresTheGroundUnderTheOuterEdgeNotUnderTheFee
     EXPECT_QUANTITY_NEAR(along, under_feet, 1e-3 * mm);
 }
 
+TEST(SkiLockBoardClearanceTest, IgnoresTheBodyLeanShiftAndIsConservativeOnGroundFallingToTheFace) {
+    // Ground rising toward +x, the face on the -x side (outward normal +x): the ground falls
+    // toward the face. The probe stays at the unshifted edge point; a sole moved toward the face
+    // by the lean's shift would see lower ground, so the probe's clearance is the smaller one.
+    GameMap const map = slopeAt(20.0);
+    Vec3<double> const face_nx{1.0, 0.0, 0.0};
+    for (suit::SuitType const t :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        Length const r = suitCapsule(t).radiusMm();
+        Vec3<Length> const feet = feetMm(-300.0, 400.0, 2500.0);
+        Length const probed = skiLockBoardClearance(map, feet, face_nx, r);
+        EXPECT_QUANTITY_NEAR(probed, expectedClearance(map, feet, face_nx, r), 1e-3 * mm);
+        for (double const shift_mm : {150.0, 190.0}) {
+            Vec3<Length> const leaned = feet - Vec3<Length>{shift_mm * mm, 0.0 * mm, 0.0 * mm};
+            EXPECT_LT(probed, expectedClearance(map, leaned, face_nx, r)) << shift_mm;
+        }
+    }
+}
+
 TEST(SkiLockBoardClearanceTest, OnlyTheNormalsHorizontalDirectionMatters) {
     GameMap const map = slopeAt(15.0);
     Length const r = 500.0 * mm;

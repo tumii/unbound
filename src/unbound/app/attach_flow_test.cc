@@ -135,7 +135,6 @@ struct Flow {
         e.grounded = state.live.body.grounded;
         e.attached = state.live.body.ski_locked;
         e.jetting = state.live.body.jetting;
-        e.skiing = state.live.body.skiing;
         e.weapons = state.spawn.loadout.weapons;
         e.current_slot = state.live.slots.current;
         e.arm_item = state.live.arm.item;

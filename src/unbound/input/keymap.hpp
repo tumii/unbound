@@ -113,8 +113,6 @@ struct EgoContext {
     /// The ego's ski field is locked onto a face (AgentLive::body.ski_locked).
     bool attached = false;
     bool jetting = false;
-    /// The ego's ski field acted this tick (AgentLive::body.skiing).
-    bool skiing = false;
     /// The ego's own inventory (AgentSpawn::loadout.weapons) -- k_none marks an empty slot.
     std::array<weapon::WeaponType, k_inventory_slot_count> weapons = k_all_melee_weapons;
     /// The ego's own equipped slot (AgentLive::slots.current).

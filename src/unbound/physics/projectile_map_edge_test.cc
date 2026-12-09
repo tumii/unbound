@@ -270,6 +270,59 @@ TEST(MapEdgeRollTest, ARoundRollingOnAStructureTopAtTheEdgeCrossesIt) {
     }
 }
 
+// 16 m x 16 m, flat ground at a height that is not a whole millimetre, running across the +x
+// edge: a round resting on it has a fractional gap to the ground, which a whole-mm map cannot
+// produce.
+constexpr double k_fractional_ground_mm = 437.6;
+
+GameMap fractionalFlatFloor() {
+    constexpr std::uint32_t k_n = 9;
+    constexpr double k_cell = 2000.0;
+    GameMap map;
+    map_fixtures_detail::initExtent(&map, k_n, k_n, k_cell);
+    map.layers.push_back(map_fixtures_detail::buildLayer(
+        k_n, k_n, k_cell, [](double, double) { return k_fractional_ground_mm; }));
+    buildRegionIndex(&map);
+    return map;
+}
+
+TEST(MapEdgeRollTest, ARoundRollingOnGroundAtAFractionalHeightAtTheEdgeCrossesIt) {
+    GameMap const map = fractionalFlatFloor();
+    for (WeaponType const w : k_rollers) {
+        SCOPED_TRACE(label(w));
+        ProjectileState const start = flyingRound(
+            w,
+            Vec3Point<ExactLength>{
+                7800 * mm, 0 * mm,
+                static_cast<Millimeters>(std::ceil(k_fractional_ground_mm + radiusMm(w))) * mm},
+            Vec3<ExactSpeed>{5000 * mm / s, 0 * mm / s, 0 * mm / s});
+        EXPECT_GT(rollUntilStamped(map, start), 0) << "never left the map";
+    }
+}
+
+TEST(MapEdgeRollTest, ARoundRollingOnADeckAtAFractionalHeightAtTheEdgeCrossesIt) {
+    GameMap map = flatFloor();
+    constexpr double k_deck_top_mm = 1000.4;
+    StructurePrimitive deck;  // a deck reaching over the edge, its top not a whole millimetre
+    deck.kind = StructureKind::k_box;
+    deck.center_x_mm = 7500.0;
+    deck.half_x_mm = 1000.0;
+    deck.half_y_mm = 2000.0;
+    deck.center_z_mm = k_deck_top_mm / 2.0;
+    deck.half_z_mm = k_deck_top_mm / 2.0;
+    map.structures.push_back(deck);
+    for (WeaponType const w : k_rollers) {
+        SCOPED_TRACE(label(w));
+        ProjectileState const start =
+            flyingRound(w,
+                        Vec3Point<ExactLength>{
+                            7800 * mm, 0 * mm,
+                            static_cast<Millimeters>(std::ceil(k_deck_top_mm + radiusMm(w))) * mm},
+                        Vec3<ExactSpeed>{5000 * mm / s, 0 * mm / s, 0 * mm / s});
+        EXPECT_GT(rollUntilStamped(map, start), 0) << "never left the map";
+    }
+}
+
 // 16 m x 16 m, ground falling 1 mm per 10 mm toward +x, running across the +x edge.
 GameMap slopeAcrossTheEdge() {
     constexpr std::uint32_t k_n = 9;
@@ -424,6 +477,40 @@ TEST(MapEdgeStepTest, AThrownFlagStaysInsideAndIsNeverStamped) {
         EXPECT_LE(Length{state.live.position.x}, halfWidth(map));
         if (state.live.should_despawn) break;
     }
+}
+
+// A k_landing round meets the map edge as a wall: the edge contact's outward normal is -x at the
+// +x edge, and the round leaves it with the ordinary contact velocity of its body
+// (`resolveContactVelocity` at the body's restitution): the x part becomes minus restitution
+// times the closing speed, the y and z parts are those of the same tick without the wall.
+TEST(MapEdgeStepTest, AThrownFlagMeetsTheEdgeWallWithItsBodysContactVelocity) {
+    GameMap const map = flatFloor();
+    double const restitution = weapon::describe(weapon::ProjectileType::k_flag).restitution;
+    ProjectileState state =
+        flyingRound(WeaponType::k_flag_throw, Vec3Point<ExactLength>{7000 * mm, 0 * mm, 3000 * mm},
+                    Vec3<ExactSpeed>{30'000 * mm / s, 2000 * mm / s, 1000 * mm / s});
+    for (int t = 1; t <= 20; ++t) {
+        ProjectileState twin = state;
+        twin.live.position.x = 0 * mm;
+        twin.live.prev_position = twin.live.position;
+        ProjectileState const free = stepProjectile(twin, map, at(t * k_tick));
+        ProjectileState const next = stepProjectile(state, map, at(t * k_tick));
+        if (next.live.velocity.x != free.live.velocity.x) {
+            ASSERT_GT(free.live.velocity.x, 0 * mm / s);
+            double const closing =
+                static_cast<double>(free.live.velocity.x.numerical_value_in(mm / s));
+            double const out = static_cast<double>(next.live.velocity.x.numerical_value_in(mm / s));
+            EXPECT_NEAR(out, -restitution * closing, 1.0) << "tick " << t;
+            EXPECT_QUANTITY_NEAR(next.live.velocity.y, free.live.velocity.y, 1 * mm / s);
+            EXPECT_QUANTITY_NEAR(next.live.velocity.z, free.live.velocity.z, 1 * mm / s);
+            EXPECT_FALSE(next.live.left_map_at.has_value());
+            EXPECT_FALSE(next.live.should_despawn);
+            EXPECT_LE(Length{next.live.position.x}, halfWidth(map));
+            return;
+        }
+        state = next;
+    }
+    FAIL() << "the flag never met the edge wall";
 }
 
 // --- isProjectileExpired ---

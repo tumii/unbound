@@ -688,6 +688,71 @@ TEST(ImploderSmokeTest, RoundRidesTheWalkingTargetAndExplodesOnceAFuseLaterAtIts
     (void)max_step_mm;
 }
 
+// An agent walking into an unarmed mortar shell rolling toward it (or lying still): each contact
+// is an unarmed bounce (projectile.hpp) whose damage follows the normal closing speed, so the
+// shell and the agent pressing on after the first contact add no further hit: the agent is never
+// hit on two ticks in a row while the shell is unarmed.
+namespace {
+
+int consecutiveUnarmedShellHits(Millimeters shell_speed_x, int* hit_ticks) {
+    GameMap const map = smokeMap();
+    WorldState world;
+    world.agents = {standingAgent(k_shooter), standingAgent(k_target)};
+    world.agents[0].live.body.position = Vec3Point<ExactLength>{-6000 * mm, 0 * mm, 0 * mm};
+    world.agents[0].live.body.prev_position = world.agents[0].live.body.position;
+    double const agent_radius =
+        suitCapsule(suit::SuitType::k_light).radiusMm().numerical_value_in(mm);
+    double const shell_radius =
+        weapon::describe(weapon::ProjectileType::k_mortar_shell).radius.numerical_value_in(mm);
+    ProjectileState shell = freeRound(WeaponType::k_mortar);
+    shell.spawn.owner = k_shooter;
+    shell.spawn.id = 42;
+    shell.live.position = Vec3Point<ExactLength>{
+        static_cast<Millimeters>(std::ceil(agent_radius + shell_radius + 1000.0)) * mm, 0 * mm,
+        static_cast<Millimeters>(std::ceil(shell_radius)) * mm};
+    shell.live.prev_position = shell.live.position;
+    shell.live.velocity = Vec3<ExactSpeed>{shell_speed_x * mm / s, 0 * mm / s, 0 * mm / s};
+    world.projectiles = {shell};
+
+    int consecutive = 0;
+    bool hit_last_tick = false;
+    for (int t = 0; t < 200; ++t) {
+        ProjectileState const* p = roundById(world, shell.spawn.id);
+        if (p == nullptr) {
+            ADD_FAILURE() << "the unarmed shell vanished, tick " << t;
+            break;
+        }
+        if (contactRule(*p, world.tick).armed) break;
+        PlayerInputState walk;
+        walk.controls.move_right = true;
+        WorldInput input;
+        input.agent_inputs = {PlayerInputState{}, walk};
+        WorldStepEvents events;
+        world = stepWorld(world, input, map, nullptr, &events);
+        bool hit = false;
+        for (DamageEvent const& d : events.damage) {
+            if (d.target_agent == k_target && d.source == DamageSource::k_projectile) hit = true;
+        }
+        if (hit) ++*hit_ticks;
+        if (hit && hit_last_tick) ++consecutive;
+        hit_last_tick = hit;
+        EXPECT_TRUE(events.explosions.empty()) << "an unarmed shell makes no blast, tick " << t;
+    }
+    return consecutive;
+}
+
+}  // namespace
+
+TEST(MortarShellTest, AnAgentWalkingIntoAnUnarmedShellIsNeverHitOnConsecutiveTicks) {
+    int all_hits = 0;
+    for (Millimeters const speed : {0, -8000, -25'000}) {
+        int hit_ticks = 0;
+        EXPECT_EQ(consecutiveUnarmedShellHits(speed, &hit_ticks), 0) << "shell speed " << speed;
+        all_hits += hit_ticks;
+    }
+    ASSERT_GT(all_hits, 0) << "setup: some approach must hit the agent while the shell is unarmed";
+}
+
 // The kill path: the target, on 1 armor, is killed by a second shot while the first round
 // rides on it. stepWorld: killed in T by a projectile -> carried in T, pruned at the end of T;
 // in T+1 held and then detached at T's position; flies from T+2.

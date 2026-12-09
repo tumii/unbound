@@ -1347,6 +1347,48 @@ TEST(SkiLockLineTest, AWallCurvingIntoTheFloorLocksAndHoldsTheLineOverTheCurve) 
     }
 }
 
+// The mirror of the half pipe's corner: the terrain curves down away from the floor into the
+// foot of the plumb wall, z = -u^2 / (2 * 2000 mm) over the last k_pipe_run_mm before the face.
+// Here the ground under the board's outer (low) edge is higher than under the feet, so the line
+// must follow the ground under that edge, not the ground under the feet.
+double dipHeightMm(double x) { return -pipeHeightMm(x); }
+
+GameMap wallCurvingAwayFromTheFloor() {
+    constexpr std::uint32_t k_n = 81;
+    constexpr double k_cell = 250.0;
+    GameMap map;
+    map_fixtures_detail::initExtent(&map, k_n, k_n, k_cell);
+    map.layers.push_back(map_fixtures_detail::buildLayer(
+        k_n, k_n, k_cell, [](double x, double) { return dipHeightMm(x); }));
+    StructurePrimitive wall;
+    wall.kind = StructureKind::k_box;
+    wall.center_x_mm = k_pipe_face_x_mm + 1000.0;
+    wall.center_z_mm = 5000.0;
+    wall.half_x_mm = 1000.0;
+    wall.half_y_mm = 9000.0;
+    wall.half_z_mm = 6000.0;
+    map.structures.push_back(wall);
+    buildRegionIndex(&map);
+    return map;
+}
+
+TEST(SkiLockLineTest, AWallCurvingAwayFromTheFloorLocksAndHoldsTheLineOverTheOuterEdge) {
+    GameMap const map = wallCurvingAwayFromTheFloor();
+    for (suit::SuitType suit : k_suits) {
+        double const x = k_pipe_face_x_mm - radiusMm(suit) - layerMm();
+        double const outer_ground = dipHeightMm(
+            x - Length{radiusOf(suit) * std::cos(k_ski_lock_board_lean)}.numerical_value_in(mm));
+        ASSERT_GT(outer_ground, dipHeightMm(x) + 1.0) << suit::name(suit);
+        PlayerState start = bodyAt(suit, x, 0.0, outer_ground + minHeightMm(suit) + 600.0);
+        start.live.vitals.energy = 0;
+        Stepper stepper{map};
+        EXPECT_TRUE(stepper.once(start, skiAttach(k_yaw_py)).state.live.body.ski_locked)
+            << suit::name(suit);
+        expectLockNeverBelowTheLine(map, start, skiAttach(k_yaw_py), 2 * k_one_second,
+                                    "curving away");
+    }
+}
+
 // A steep TERRAIN face (a 70-degree plane rising along +x, normals baked) is exempt from the
 // lock's minimum height: every suit at the ski layer with ski and attach held locks on the first
 // tick, holds the lock for a second, and rule 11b never lifts it off the face.

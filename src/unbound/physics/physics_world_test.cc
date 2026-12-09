@@ -235,6 +235,24 @@ std::vector<Surface> testSurfaces() {
     };
 }
 
+// The x velocity a dash adds on its tick, mm/s: `input` stepped from `state` against the same
+// step without the dash press. applyDashes (agent_drive.hpp) adds `dashImpulse` along the dash
+// direction on top of the tick's other velocity contributions.
+double dashGainXMms(PlayerState const& state, PlayerInputState input, GameMap const& map) {
+    PlayerState const dashed = step(state, input, k_step_now, map).state;
+    input.intents.dash_pressed = false;
+    PlayerState const plain = step(state, input, k_step_now, map).state;
+    return static_cast<double>(
+        (dashed.live.body.velocity.x - plain.live.body.velocity.x).numerical_value_in(mm / s));
+}
+
+// Both stored velocities round to whole mm/s, so a difference of two is within one quantum each.
+constexpr double k_dash_gain_tol_mms = 1.0;
+
+double lightDashMms() {
+    return dashImpulse(suit::SuitType::k_light, 0.0).numerical_value_in(mm / s);
+}
+
 }  // namespace
 
 // ---------------------------------------------------------------------------
@@ -2091,9 +2109,7 @@ TEST(StepTest, DashTriggersOnDashPressedWithDirectionHeld) {
     input.intents.dash_pressed = true;
     input.controls.move_right = true;
 
-    PlayerState const next = step(state, input, k_step_now, map).state;
-
-    EXPECT_GT(next.live.body.velocity.x, dashImpulse(suit::SuitType::k_light, 0.0) * 0.9);
+    EXPECT_NEAR(dashGainXMms(state, input, map), lightDashMms(), k_dash_gain_tol_mms);
 }
 
 // --- Weapon switching/cooldown/firing: step() owns all of this (not
@@ -3145,7 +3161,14 @@ void expectSwapBackCancelsThePassiveReloadAndFires(weapon::WeaponType weapon) {
 
     bool swapped_back = false;
     bool fired = false;
-    std::int64_t const guard_ticks = 2 * toNanos(magazineReload(spec.type)) / k_physics_tick_ns;
+    // decaySlotCooldowns: the swapped-back slot fires from the first tick at or after the switch
+    // duration and its own remaining cooldown, both at most their full values.
+    std::int64_t const guard_ticks =
+        (toNanos(slotSwitchDuration(state.spawn.suit_type, state.spawn.loadout.weapons,
+                                    InventorySlot::k_weapon_1)) +
+         toNanos(spec.cooldown)) /
+            k_physics_tick_ns +
+        2;
     for (std::int64_t t = 0; t < guard_ticks && !fired; ++t) {
         AgentStep const state_step_2 = step(state, pressed, k_step_now, map);
         state = state_step_2.state;
@@ -3762,11 +3785,11 @@ TEST(StepTest, DashSetsOverchargeToTheFullDurationOnTheDashTick) {
     input.controls.jet_held = true;
     input.intents.dash_pressed = true;
     input.controls.move_right = true;
-    PlayerState const next = step(state, input, k_step_now, map).state;
+    AgentStep const next = step(state, input, k_step_now, map);
 
-    EXPECT_GT(next.live.body.velocity.x, dashImpulse(suit::SuitType::k_light, 0.0) * 0.9)
-        << "test setup: the dash must fire";
-    EXPECT_EQ(next.live.vitals.overcharge_remaining_ns, dashOverchargeNs(suit::SuitType::k_light));
+    ASSERT_TRUE(next.presentation.dashed) << "test setup: the dash must fire";
+    EXPECT_EQ(next.state.live.vitals.overcharge_remaining_ns,
+              dashOverchargeNs(suit::SuitType::k_light));
 }
 
 // A dash refused for lack of energy neither moves the agent nor overcharges it.
@@ -3826,14 +3849,15 @@ PlayerInputState dashRightInput() {
 }
 
 /// \brief Criterion 4: from rest in the air, one dash adds dashImpulse(suit, 0) horizontally
-///   (within one mm/s quantum above, since the authoritative velocity rounds to whole mm/s), costs
+///   (within one mm/s quantum, since the authoritative velocity rounds to whole mm/s), costs
 ///   exactly dashEnergyCost() and leaves exactly dashOverchargeNs().
 void expectDashFromRestMatchesTheSuit(suit::SuitType suit) {
     GameMap const map = makeFlatTestMap();
     PlayerState const state = airborneAtRestWithFullEnergy(suit);
     PlayerState const next = step(state, dashRightInput(), k_step_now, map).state;
 
-    EXPECT_GT(next.live.body.velocity.x, dashImpulse(suit, 0.0) * 0.9) << suit::displayName(suit);
+    EXPECT_GE(next.live.body.velocity.x, dashImpulse(suit, 0.0) - 1.0 * mm / s)
+        << suit::displayName(suit);
     EXPECT_LE(next.live.body.velocity.x, dashImpulse(suit, 0.0) + 0.5 * mm / s)
         << "step() rounds each stored velocity component to the nearest mm/s; "
         << suit::displayName(suit);
@@ -3901,11 +3925,10 @@ TEST(StepDashEnergyTest, DashDuringALongerOverchargeKeepsTheDecayedLongerValue) 
     PlayerState state = airborneAtRestWithFullEnergy(suit::SuitType::k_light);
     state.live.vitals.overcharge_remaining_ns = longer;
 
-    PlayerState const next = step(state, dashRightInput(), k_step_now, map).state;
+    AgentStep const next = step(state, dashRightInput(), k_step_now, map);
 
-    ASSERT_GT(next.live.body.velocity.x, dashImpulse(suit::SuitType::k_light, 0.0) * 0.9)
-        << "test setup: the dash must fire";
-    EXPECT_EQ(next.live.vitals.overcharge_remaining_ns, longer - k_physics_tick_ns * ns);
+    ASSERT_TRUE(next.presentation.dashed) << "test setup: the dash must fire";
+    EXPECT_EQ(next.state.live.vitals.overcharge_remaining_ns, longer - k_physics_tick_ns * ns);
 }
 
 // Smoke: each suit in the air dashes from full energy as often as its pool affords; with regen
@@ -5047,16 +5070,15 @@ TEST(SmokeTest, CommandFieldsDriveJetJumpDashAndWallAttach) {
     PlayerState const jumped = step(grounded, jump_input, k_step_now, map).state;
     EXPECT_GT(jumped.live.body.velocity.z, 0 * mm / s);
 
-    // dash_pressed with a direction held, from rest: a speed jump of at least
-    // dashImpulse(suit, 0) * 0.9 for a horizontal dash.
+    // dash_pressed with a direction held, from rest: a horizontal dash adds dashImpulse(suit, 0)
+    // to the tick's velocity.
     PlayerState at_rest = freshAgent();
     at_rest.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     PlayerInputState dash_input;
     dash_input.controls.jet_held = true;
     dash_input.intents.dash_pressed = true;
     dash_input.controls.move_right = true;
-    PlayerState const dashed = step(at_rest, dash_input, k_step_now, map).state;
-    EXPECT_GT(dashed.live.body.velocity.x, dashImpulse(suit::SuitType::k_light, 0.0) * 0.9);
+    EXPECT_NEAR(dashGainXMms(at_rest, dash_input, map), lightDashMms(), k_dash_gain_tol_mms);
 
     // ski_held + attach_held, heading into a steep wall while looking along it: the ski field
     // locks onto it.

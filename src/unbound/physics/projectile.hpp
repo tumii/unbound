@@ -213,7 +213,7 @@ class GrenadeProjectile : public ProjectileEntity<GrenadeProjectile> {
 ///   impact after a minimum time), just heavier, duller, and with a far huger blast: invented,
 ///   clearly-flagged assumptions, tune later. The shell arms at 0.5 s and bounces for 1 s
 ///   (weapon::Fuse).
-/// \todo ISSUE 26-09-20-20 Mortar shell self-splash question and unarmed per-tick hits
+/// \todo ISSUE 26-09-20-20 Mortar shell self-splash question
 class MortarShell : public ProjectileEntity<MortarShell> {
    public:
     static constexpr weapon::ProjectileType projectileKind() {

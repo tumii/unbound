@@ -12,7 +12,6 @@ EgoContext egoContextFrom(SessionView const& view, std::optional<Vec3d> nearest_
     ego.grounded = local.state.live.body.grounded;
     ego.attached = local.state.live.body.ski_locked;
     ego.jetting = local.state.live.body.jetting;
-    ego.skiing = local.state.live.body.skiing;
     ego.weapons = local.state.spawn.loadout.weapons;
     ego.current_slot = local.state.live.slots.current;
     ego.arm_item = local.state.live.arm.item;

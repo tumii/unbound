@@ -507,7 +507,6 @@ TEST(KeyMapperAttachToggleTest, ClearsItselfTheFrameTheEgoStopsBeingAttached) {
 EgoContext egoBeside(std::optional<Vec3d> normal) {
     EgoContext ego = defaultEgo();
     ego.grounded = false;
-    ego.skiing = true;
     ego.facing_face_normal = normal;
     return ego;
 }
