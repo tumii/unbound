@@ -8,23 +8,23 @@
 
 // The overcharge indicator: a suit hit by a shock payload or that just dashed
 // (kinematics/agent_queries.hpp's isOvercharged) blinks cyan (shock/ overcharge always reads as
-// k_shock_hue), reusing the shield-regen blink's own clock (render/visuals.hpp's
+// k_shock_color), reusing the shield-regen blink's own clock (render/shield_blink.hpp's
 // k_shield_blink_half_period_ns) but the OPPOSITE half-period, so a suit whose HUD shield bar is
 // regen-pulsing (render/hud.cpp's drawShieldRegenPulse) and is also overcharged alternates
-// blue/cyan there instead of the two indicators ever lighting the same frame. :visuals (for the
+// blue/cyan there instead of the two indicators ever lighting the same frame. :shield_blink (the
 // shared blink-period constant) plus //unbound/common only, so both renderer backends and
 // the HUD can depend on it without pulling in the 3D mesh/GPU leaves suit_render carries.
 namespace unbound::render {
 
 /// \brief The overcharge indicator colour (suit blink, HUD pulse, HUD overcharge ring): exactly
-///   `k_shock_hue` (`unbound/common/weapon/projectile_palette.hpp`), never a second literal.
+///   `k_shock_color` (`unbound/common/weapon/projectile_palette.hpp`), never a second literal.
 /// \todo ISSUE 26-09-20-02 Separate shock cyan from payload and faction colours
-inline constexpr Color k_overcharge_color = k_shock_hue;
+inline constexpr Color k_overcharge_color = k_shock_color;
 
 /// \brief Whether the overcharge indicator is lit at tick `now` for an agent whose overcharge
 ///   state is `overcharged` (callers pass `isOvercharged(state)`, kinematics/agent_queries.hpp).
 /// \detail False whenever `overcharged` is false, for every `now`. When true: true iff `now`
-///   falls in an ODD half-period of `k_shield_blink_half_period_ns` (render/visuals.hpp), i.e.
+///   falls in an ODD half-period of `k_shield_blink_half_period_ns` (render/shield_blink.hpp), i.e.
 ///   `(toNanos(now) / k_shield_blink_half_period_ns) % 2 == 1`; so false at `now == 0`, false one
 ///   nanosecond before the first half-period boundary, true from the boundary on. The HUD shield
 ///   bar's regen pulse (`shieldRegenerating` plus the same formula's EVEN half-periods, see

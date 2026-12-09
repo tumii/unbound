@@ -65,7 +65,7 @@ struct ModelRenderResult {
 //                                 "const overviewProjectileRgb = [" followed by one "[r, g, b]"
 //                                 row per weapon::ProjectileType byte from 0 to k_count - 1 in
 //                                 ascending order, rows joined by ", ", each channel a decimal
-//                                 0-255 equal to that kind's projectileHue(kind) byte
+//                                 0-255 equal to that kind's projectileColor(kind) byte
 //                                 (unbound/common/weapon/projectile_palette.hpp), then "];".
 //                                 The hud page has three kind buttons with ids
 //                                 `hud-kind-player`, `hud-kind-spectator` and

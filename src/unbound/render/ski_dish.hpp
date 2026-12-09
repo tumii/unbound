@@ -55,7 +55,7 @@ struct SkiDishPose {
 ///     thickness: it spans the ski cushion down to just above the ridden surface).
 ///   - bottom_mm = feet - up * height_mm, so the top (`bottom_mm + up * height_mm`) is exactly the
 ///     feet (1e-9 mm) and the lens hangs below them along `-up`.
-///   - There is no terrain lift: on concave terrain the lens may cut the surface.
+///   - There is no floor lift: on a concave floor the lens may cut the surface.
 ///   `presentation` is the agent's (kinematics/presentation_fold.hpp); only its `ski_axis` is
 ///   read, and the default (a zero axis) gives the omnidirectional lens. Pure.
 /// \todo ISSUE 26-10-03-01 Fix ski dish and lens art defects
@@ -207,6 +207,7 @@ struct SkiDiscLean {
 ///   `k_ski_disc_min_radius_mm`, so `s_min <= 1`). With `max_lift_mm == 0` this is the rule without
 ///   a lift. On flat or convex ground every rim point is at least as high above the ground as `c`,
 ///   so `s = 1`. Structures are not consulted. Pure.
+/// \todo ISSUE 26-11-10-14 Ski dish rim-point no-floor branch untested
 [[nodiscard]] SkiDishPose skiDiscGroundFit(SkiDishPose const& pose, GameMap const& map,
                                            double max_lift_mm);
 

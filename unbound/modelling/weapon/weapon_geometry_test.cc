@@ -803,11 +803,9 @@ TEST(WeaponBoreHalfExtentsTest, ADiscSlotIsAsWideAsTheDiscAndAsTallAsItsThicknes
         MilliMeterI32 const r = drawnRoundRadius(type);
         FrameOffsetMm const b = weaponBoreHalfExtents(type);
         EXPECT_EQ(b.right, r + k_weapon_bore_wall) << weapon::name(type);
-        EXPECT_EQ(b.up, (r * 12 / 100) + k_weapon_bore_wall) << weapon::name(type);
+        EXPECT_EQ(b.up, (r * k_disc_half_thickness_percent / 100) + k_weapon_bore_wall)
+            << weapon::name(type);
         EXPECT_LT(b.up, b.right) << "a flat slot: " << weapon::name(type);
-        // The documented 12/100 is k_disc_half_thickness_fraction.
-        EXPECT_GE(asMm(b.up - k_weapon_bore_wall) + 1.0, asMm(r) * k_disc_half_thickness_fraction);
-        EXPECT_LE(asMm(b.up - k_weapon_bore_wall), asMm(r) * k_disc_half_thickness_fraction);
     }
 }
 

@@ -607,13 +607,13 @@ std::string overviewAgentColorHex(std::uint8_t team_id) {
 }
 
 // The page's `overviewProjectileRgb` JS array, one `[r, g, b]` row per weapon::ProjectileType byte
-// in ascending order: unbound/common/weapon/projectile_palette.hpp's projectileHue bytes, the
+// in ascending order: unbound/common/weapon/projectile_palette.hpp's projectileColor bytes, the
 // "0-255 per channel" shape the JS side already expects, never a second, hand-duplicated table.
 std::string overviewProjectileRgbJs() {
     std::ostringstream out;
     for (std::size_t kind = 0; kind < toUnderlying(weapon::ProjectileType::k_count); ++kind) {
         if (kind != 0) out << ", ";
-        Color const c = projectileHue(static_cast<weapon::ProjectileType>(kind));
+        Color const c = projectileColor(static_cast<weapon::ProjectileType>(kind));
         out << "[" << static_cast<int>(c.r) << ", " << static_cast<int>(c.g) << ", "
             << static_cast<int>(c.b) << "]";
     }

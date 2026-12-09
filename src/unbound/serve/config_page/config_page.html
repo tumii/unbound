@@ -2394,7 +2394,7 @@ async function queryServer() {
 // Low-tick-rate "watch" canvas: a minimap of a running server, polled out-of-band from this
 // panel process -- the browser-side form of the HUD minimap (overview/overview.hpp), same terrain
 // grid, same agent/shot/blast shapes, drawn from JSON instead of ImGui.
-// unbound/common/weapon/projectile_palette.hpp's projectileHue, indexed by the raw weapon::ProjectileType byte
+// unbound/common/weapon/projectile_palette.hpp's projectileColor, indexed by the raw weapon::ProjectileType byte
 // (unbound/common/weapon/projectile_type.hpp) --
 // the browser's own SDL-free read of the same palette the HUD minimap draws its shot dots and
 // blast rings in. Filled in server-side (overviewProjectileRgbJs) so this is never a second,

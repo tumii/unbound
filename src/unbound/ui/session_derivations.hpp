@@ -107,8 +107,8 @@ struct ChatOverlayLine {
 ///   effect_color})`'s player colour and `HudTextSegment::outline` = its team colour; a live bot
 ///   with no roster tag the same with no configured colours (`nullopt`, `nullopt`); an agent in
 ///   neither has white and no outline. Otherwise `outline` is nullopt and `color` is resolved from
-///   `ui::TextSegment::tint`: for `k_weapon`, `weaponHue(tint_value)`'s r, g, b bytes exactly
-///   (`unbound/common/weapon/projectile_palette.hpp`; `tint_value` is the raw `weapon::WeaponType`
+///   `ui::TextSegment::tint`: for `k_weapon`, `weapon::color(tint_value)`'s r, g, b bytes exactly
+///   (`unbound/common/weapon/weapons.hpp`; `tint_value` is the raw `weapon::WeaponType`
 ///   byte; `ui::eventLogLineFor` never emits a `k_weapon` tint for a byte
 ///   `>= weapon::WeaponType::k_count`, so no input reaches that case); for `k_team`,
 ///   `paletteTeam(palette, tint_value).effect` for every value (team 0, the spectator sentinel and

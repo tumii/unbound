@@ -33,7 +33,8 @@ DiscPose discPose(unbound::ProjectileState const& p) {
 
     auto const radius_mm = static_cast<double>(
         unbound::discDrawRadius(p.spawn.weapon).numerical_value_in(unbound::mm));
-    double const half_thickness_mm = unbound::k_disc_half_thickness_fraction * radius_mm;
+    double const half_thickness_mm =
+        (static_cast<double>(unbound::k_disc_half_thickness_percent) / 100.0) * radius_mm;
     return DiscPose{center_mm, axis, radius_mm, half_thickness_mm};
 }
 

@@ -214,8 +214,8 @@ inline namespace modelling {
 ///     is narrower than the bolt's physics radius, by intent;
 ///   - the shotgun (two barrels side by side, `k_shotgun_barrel_gap` apart): `(2 (r + w) +
 ///     k_shotgun_barrel_gap, r + w)`;
-///   - a disc or shuriken launcher (a flat slot): `(r + w, r * 12 / 100 + w)` (`12/100` =
-///     `k_disc_half_thickness_fraction`, integer mm, `/` truncating);
+///   - a disc or shuriken launcher (a flat slot): `(r + w, r * k_disc_half_thickness_percent / 100
+///     + w)` (integer mm, `/` truncating);
 ///   - a chaingun: its barrel clusters' outer bound, `c = chaingunRingRadius(type) +
 ///     k_chaingun_barrel_draw_radius`: s and m `(c, c)`; l (two clusters side by side, axes at
 ///     `right = +-(c + k_chaingun_cluster_gap / 2)`) `(2c + k_chaingun_cluster_gap / 2, c)`;
@@ -259,7 +259,9 @@ inline namespace modelling {
     }
     if (weapon::describe(type).projectile == weapon::ProjectileType::k_disc) {
         MilliMeterI32 const round = drawnRoundRadius(type);
-        return {.right = bore, .forward = 0 * mm, .up = (round * 12 / 100) + k_weapon_bore_wall};
+        return {.right = bore,
+                .forward = 0 * mm,
+                .up = (round * k_disc_half_thickness_percent / 100) + k_weapon_bore_wall};
     }
     return {.right = bore, .forward = 0 * mm, .up = bore};
 }

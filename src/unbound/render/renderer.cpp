@@ -1724,7 +1724,7 @@ void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice
     }
 
     // ISSUE 26-09-20-07 Make overcharge HUD cues consistent (arm row, 2D border)
-    // Cyan overcharge border (k_overcharge_color derives from k_shock_hue, no yellow remains): a
+    // Cyan overcharge border (k_overcharge_color derives from k_shock_color, no yellow remains): a
     // separate outline pass, drawn regardless of the shield border above -- the shield border is
     // gated purely on shieldFlashAlpha, unrelated to overchargeBlinkOn's own
     // blink clock, so the two can draw on the same tick or not entirely independently of one
