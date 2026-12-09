@@ -167,10 +167,13 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":bot_roster",
+        ":commanded_rules",
+        ":flag_presence",
         ":game_server",
         ":server_command",
         "//src/unbound/replay:format",
         "//src/unbound/world:chat",
+        "//src/unbound/world:map_flag_modes",
         "//src/unbound/world:chat_command",
         "//src/unbound/world:team_palette",
         "//unbound/game:game_mode",
@@ -219,6 +222,7 @@ cc_test(
     deps = [
         ":bot_roster",
         ":chat_commands",
+        ":flag_presence",
         ":game_server",
         ":server_command",
         "//src/unbound/replay:format",
@@ -230,6 +234,7 @@ cc_test(
         "//unbound/common:suit",
         "//src/unbound/world:chat",
         "//src/unbound/world:chat_command",
+        "//src/unbound/world:map_flag_modes",
         "//src/unbound/world:team_palette",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -270,7 +275,9 @@ cc_library(
         "//src/unbound/world:chat_line_rated",
         "//src/unbound/world:chat_rate",
         "//src/unbound/world:map_catalog",
+        "//unbound/common:suit",
         "//unbound/game:game_mode",
+        "//unbound/game:loadout",
         "//unbound/game:mode_change",
         "//unbound/game:match_event",
         "//unbound/game:player_role",
@@ -1068,6 +1075,18 @@ cc_test(
     ],
 )
 
+# The rules a commanded mode change starts (chat parser and command executors).
+cc_library(
+    name = "commanded_rules",
+    srcs = ["commanded_rules.cpp"],
+    hdrs = ["commanded_rules.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//unbound/game:game_mode",
+        "//unbound/game:rule_settings",
+    ],
+)
+
 # Which flags a match seeds: a MERC flag only while flag scoring changes the score.
 cc_library(
     name = "flag_presence",
@@ -1077,6 +1096,7 @@ cc_library(
     deps = [
         "//src/unbound/physics:types",
         "//src/unbound/world:map_data",
+        "//src/unbound/world:map_flag_modes",
         "//unbound/game:game_mode",
         "//unbound/state:flag",
     ],

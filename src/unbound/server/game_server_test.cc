@@ -7323,15 +7323,35 @@ TEST(GameServerGoLiveStatsTest, AKillAfterGoLiveCountsOne) {
     EXPECT_EQ(p.server.stats().at(p.target).deaths, 1);
 }
 
-TEST(GameServerGoLiveStatsTest, ADepartedPlayerKeepsARowOfZeros) {
+TEST(GameServerGoLiveStatsTest, ADepartedPlayersRowIsDroppedAtTheNextGoLive) {
     TdmPair p(longWarmupTdmRules());
+    p.server.setAgentName(p.target, "Leaver");
     ASSERT_TRUE(tickUntilKilled(p.server, p.shooter, p.target, 400));
     p.server.removeAgent(p.target);
     ASSERT_FALSE(p.server.isPresent(p.target));
-    ASSERT_EQ(p.server.stats().count(p.target), 1u);
+    ASSERT_EQ(p.server.stats().count(p.target), 1u) << "kept for the current scoreboard";
+    ASSERT_EQ(p.server.nameOf(p.target), "Leaver");
     ASSERT_TRUE(tickToGoLive(p.server, 50));
-    ASSERT_EQ(p.server.stats().count(p.target), 1u) << "a departed id keeps its row";
-    EXPECT_EQ(p.server.stats().at(p.target), PlayerStats{});
+    EXPECT_EQ(p.server.stats().count(p.target), 0u) << "the departed row is gone";
+    EXPECT_EQ(p.server.nameOf(p.target), "");
+    EXPECT_EQ(p.server.teamOf(p.target), 0);
+    EXPECT_TRUE(p.server.isPresent(p.target)) << "an unknown id again";
+    EXPECT_EQ(p.server.stats().count(p.shooter), 1u) << "a present player keeps its row";
+}
+
+TEST(GameServerGoLiveStatsTest, ARejoinAfterTheDropStartsAFreshRow) {
+    TdmPair p(longWarmupTdmRules());
+    constexpr std::uint64_t k_uid = 77;
+    p.server.setAgentUid(p.target, k_uid);
+    ASSERT_TRUE(tickUntilKilled(p.server, p.shooter, p.target, 400));
+    p.server.removeAgent(p.target);
+    ASSERT_TRUE(tickToGoLive(p.server, 50));
+    std::uint64_t const rejoined = p.server.addAgent(respawnedTarget());
+    p.server.setAgentUid(rejoined, k_uid);
+    EXPECT_EQ(p.server.stats().count(p.target), 0u);
+    auto const row = p.server.stats().find(rejoined);
+    EXPECT_TRUE(row == p.server.stats().end() || row->second == PlayerStats{})
+        << "nothing of the dropped row folds into the rejoin";
 }
 
 TEST(GameServerGoLiveStatsTest, OnlyWarmupToLiveZeroesNotTheWayBackToWarmup) {

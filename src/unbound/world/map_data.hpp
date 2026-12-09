@@ -267,6 +267,12 @@ void buildRegionIndex(GameMap* map);
 /// \todo ISSUE 26-09-06-00 Stale .map.ubd files fail with bad_alloc / read error
 GameMap loadMap(std::string const& path);
 
+/// \brief The flag modes of the map file at `path`, read from the file's head alone: what
+///   loadMap(path).flag_modes would be, without reading the rest.
+/// \detail Throws std::runtime_error as loadMap does for a file it cannot open, a bad magic or an
+///   unknown flag-modes byte; a file whose later content is broken is not noticed.
+[[nodiscard]] MapFlagModes loadMapFlagModes(std::string const& path);
+
 /// \brief Why `map.features` and the structures' surfaces disagree; std::nullopt when they agree.
 /// \detail With n = map.structures.size(), they agree when all four rules hold:
 ///   1. every feature has structure_count >= 1 and first_structure + structure_count <= n (the sum

@@ -3,6 +3,7 @@
 #include "src/unbound/world/map_catalog.hpp"
 
 #include <algorithm>
+#include <exception>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -10,6 +11,7 @@
 #include <system_error>
 #include <utility>
 
+#include "src/unbound/world/map_data.hpp"
 #include "unbound/common/file_kinds.hpp"
 
 namespace unbound {
@@ -72,7 +74,17 @@ MapCatalog discoverMapCatalog(std::string const& dir) {
         if (in) text.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
     }
     std::vector<std::string> const internal = parseInternalMapList(text);
-    return makeMapCatalog(discoverMapNames(dir), internal);
+    MapCatalog catalog = makeMapCatalog(discoverMapNames(dir), internal);
+    for (std::string const& stem : catalog.all) {
+        std::filesystem::path const file =
+            std::filesystem::path(dir) / (stem + std::string(k_map_file_suffix));
+        try {
+            catalog.flag_modes.emplace(stem, loadMapFlagModes(file.string()));
+        } catch (std::exception const&) {
+            continue;
+        }
+    }
+    return catalog;
 }
 
 }  // namespace unbound

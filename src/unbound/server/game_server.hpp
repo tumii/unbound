@@ -157,7 +157,8 @@ class GameServer {
 
     /// \brief The scoreboard name of `agent_id`: the last non-empty `setAgentName`, else the
     ///   `botDisplayName` default from `addAgent`, else "" for an id this server never saw.
-    ///   Survives `removeAgent` until the row is folded away (see setAgentUid) or `resetWorld`.
+    ///   Survives `removeAgent` until the row is folded away (see setAgentUid), the next match
+    ///   starts (see stats()) or `resetWorld`.
     [[nodiscard]] std::string nameOf(std::uint64_t agent_id) const;
 
     /// \brief False exactly for an id that was removed by `removeAgent` and still has a stats row
@@ -813,13 +814,16 @@ class GameServer {
     ///   into the NEW agent_id's entry here (and erasing the old one), never by changing this
     ///   map's key. Every tick() folds its step into it with foldStepStats (rules/stats.hpp). A
     ///   row is created by the first tick() or event that
-    ///   names an agent id, and is kept even after an agent leaves (until a
-    ///   fold erases its row), so departed players keep their final numbers on a scoreboard (see
-    ///   ISSUE 26-09-21-13).
+    ///   names an agent id, and is kept after an agent leaves (until a fold erases its row or the
+    ///   next match starts), so departed players keep their final numbers on the scoreboard of
+    ///   the match they played in.
     ///   On the tick a live phase begins from k_warmup (the phase before the tick's stepMatch was
-    ///   k_warmup and after it k_live) every row is set to PlayerStats{} after that tick's fold:
-    ///   the ids stay (a present or departed player keeps a row of zeros), and the numbers count
-    ///   from the next tick on. No other phase change touches them; resetWorld empties the table.
+    ///   k_warmup and after it k_live), after that tick's fold, every departed id (isPresent false)
+    ///   is dropped for good: its row, its nameOf entry, its team record (teamOf reads 0) and its
+    ///   uid association (a later rejoin under that uid starts a fresh row); isPresent reads true
+    ///   for it again (the "unknown id" rule). Every remaining row is then set to PlayerStats{}:
+    ///   a present player keeps a row of zeros, and the numbers count from the next tick on. No
+    ///   other phase change touches them; resetWorld empties the table.
     /// \todo ISSUE 26-09-23-02 Server/session doc and test nits
     StatsTable const& stats() const { return m_stats; }
 
@@ -967,6 +971,10 @@ class GameServer {
     std::map<std::uint64_t, RoleRecord> m_roles;
     // Erases every m_roles entry whose recorded team differs from teamOf(id).
     void dropStaleRoles();
+    // Forgets every departed id for good: its m_stats and m_names rows, its team record
+    // (ForgetAgent), its m_agent_uid entry and the m_uid_owner entry it still owns; m_departed
+    // ends empty. Run when a live phase begins from warmup (see stats()).
+    void dropDepartedRows();
     // Builds the summary for one k_match_end of this tick (see matchSummaries()).
     MatchSummary buildMatchSummary(MatchEventData const& event);
     // agent_id -> scoreboard display name: seeded by addAgent (botDisplayName of the added
@@ -974,7 +982,8 @@ class GameServer {
     // a departed id's entry, keeps a present id's.
     std::unordered_map<std::uint64_t, std::string> m_names;
     // Ids removeAgent has taken the body of, whose m_stats/m_names row and team record is kept
-    // waiting for a possible reconnect (see setAgentUid) -- see isPresent.
+    // waiting for a possible reconnect (see setAgentUid) until the next match starts
+    // (dropDepartedRows) -- see isPresent.
     std::unordered_set<std::uint64_t> m_departed;
     // agent_id -> uid, for every agent whose row is still live (not yet folded away) and a
     // nonzero uid was ever set on (see setAgentUid) -- read back on removeAgent to find another

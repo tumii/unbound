@@ -490,24 +490,37 @@ void saveMap(GameMap const& map, std::string const& path) {
     if (!out) throw std::runtime_error("SaveMap: write error for " + path);
 }
 
-GameMap loadMap(std::string const& path) {
-    std::ifstream in(path, std::ios::binary);
-    if (!in) throw std::runtime_error("LoadMap: cannot open " + path);
+namespace {
 
+/// \brief Opens `path` and reads the file's head: the magic and the flag-modes byte. Throws as
+///   loadMap documents for those two.
+MapFlagModes readMapHead(std::ifstream& in, std::string const& path) {
+    if (!in) throw std::runtime_error("LoadMap: cannot open " + path);
     char magic[8];
     in.read(magic, sizeof(magic));
-    if (std::memcmp(magic, k_magic, sizeof(k_magic)) != 0) {
+    if (!in || std::memcmp(magic, k_magic, sizeof(k_magic)) != 0) {
         throw std::runtime_error("LoadMap: bad magic in " + path);
     }
-
-    GameMap map;
     std::uint8_t flag_modes_byte = 0;
     readRaw(in, flag_modes_byte);
     std::optional<MapFlagModes> const flag_modes = flagModesFromByte(flag_modes_byte);
     if (!flag_modes) {
         throw std::runtime_error("LoadMap: unknown flag modes byte in " + path);
     }
-    map.flag_modes = *flag_modes;
+    return *flag_modes;
+}
+
+}  // namespace
+
+MapFlagModes loadMapFlagModes(std::string const& path) {
+    std::ifstream in(path, std::ios::binary);
+    return readMapHead(in, path);
+}
+
+GameMap loadMap(std::string const& path) {
+    std::ifstream in(path, std::ios::binary);
+    GameMap map;
+    map.flag_modes = readMapHead(in, path);
     map.spawn_layer = readLayerKey(in, path);
     map.overview_layer = readLayerKey(in, path);
     readRaw(in, map.width_m);

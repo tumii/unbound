@@ -92,6 +92,7 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
     host.setCommandSessionFacts(bot_roster.size(), mapHostsSliceWars(*map));
     std::string map_stem = stemOfMapPath(serve_settings.map_name);
     ModeRules const configured_rules = mode_rules;
+    host.setCommandConfiguredRules(configured_rules, ctf_overtime_min);
     RuleOverlay rule_overlay;
     std::string running_preset;
     replay::Settings replay_settings = serve_settings.replay;

@@ -8,6 +8,8 @@
 #include <utility>
 
 #include "src/unbound/server/bot_roster.hpp"
+#include "src/unbound/server/commanded_rules.hpp"
+#include "src/unbound/server/flag_presence.hpp"
 #include "src/unbound/world/command_grammar.hpp"
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/suit/suit_type.hpp"
@@ -179,9 +181,42 @@ std::variant<std::string, CommandReply> uniqueMatch(std::vector<std::string> con
 }
 
 /**
+ * \brief The parse-time flag-mode refusal of playing `chosen` on a map offering `offered` named
+ *         `stem`: flagModeRefusal over the rules the change would start, named chosen.name.
+ * \detail With `changes_mode` those rules are rulesForModeChange(chosen, configured_rules,
+ *         ctf_overtime_min, rule_overlay), else withRuleOverlay(rules, rule_overlay). Nullopt
+ *         (no check) when `offered` is unknown, or a mode change without configured_rules.
+ */
+std::optional<std::string> flagRefusalAtParse(ChosenMode const& chosen, bool changes_mode,
+                                              std::optional<MapFlagModes> offered,
+                                              std::string_view stem,
+                                              CommandContext const& context) {
+    if (!offered) return std::nullopt;
+    if (!changes_mode) {
+        return flagModeRefusal(withRuleOverlay(context.rules, context.rule_overlay), chosen.name,
+                               *offered, stem);
+    }
+    if (!context.configured_rules) return std::nullopt;
+    ModeRules const next =
+        rulesForModeChange(chosen.kind, chosen.preset.value_or(""), *context.configured_rules,
+                           context.ctf_overtime_min, context.rule_overlay);
+    return flagModeRefusal(next, chosen.name, *offered, stem);
+}
+
+/// \brief The flag modes `stem`'s file offers per context.map_flag_modes; nullopt when unknown.
+std::optional<MapFlagModes> catalogueFlagModes(std::string const& stem,
+                                               CommandContext const& context) {
+    if (context.map_flag_modes == nullptr) return std::nullopt;
+    auto const found = context.map_flag_modes->find(stem);
+    if (found == context.map_flag_modes->end()) return std::nullopt;
+    return found->second;
+}
+
+/**
  * \brief The shared tail of the map and mode change forms: map `stem` in mode `chosen`.
  * \detail A slice_wars mode with a map is refused; the command's mode and preset are unset when
- *         `chosen` equals the running mode (equal kind and equal preset).
+ *         `chosen` equals the running mode (equal kind and equal preset). Then flagRefusalAtParse
+ *         with the map's catalogue flag modes refuses a mode the map has no flags for.
  */
 ChangeResult mapChange(std::string const& stem, ChosenMode const& chosen,
                        CommandContext const& context) {
@@ -193,6 +228,10 @@ ChangeResult mapChange(std::string const& stem, ChosenMode const& chosen,
     if (chosen.kind != running.kind || chosen.preset != running.preset) {
         command.mode = chosen.kind;
         command.preset = chosen.preset;
+    }
+    if (std::optional<std::string> refusal = flagRefusalAtParse(
+            chosen, command.mode.has_value(), catalogueFlagModes(stem, context), stem, context)) {
+        return refusedChange(std::move(*refusal));
     }
     std::string const label = stem + " (" + chosen.name + ")";
     return ChangeResult{accepted("changing map to " + label, std::move(command)), "map " + label};
@@ -229,7 +268,10 @@ ChangeResult changeMode(std::vector<std::string> const& args, CommandContext con
             return refusedChange("slice_wars needs a slice-wars map");
         }
     }
-    // ISSUE 26-11-28-16 Flag mode gate announces a mode change before refusing it
+    if (std::optional<std::string> refusal = flagRefusalAtParse(
+            chosen, true, context.active_map_flag_modes, context.active_map_stem, context)) {
+        return refusedChange(std::move(*refusal));
+    }
     return ChangeResult{
         accepted("changing mode to " + name, SetModeCommand{chosen.kind, chosen.preset}),
         "mode " + name};

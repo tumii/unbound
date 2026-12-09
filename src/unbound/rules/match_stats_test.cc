@@ -323,10 +323,10 @@ TEST(FoldMatchStatsStepTest, ATeammatesDamageNeverMakesAnAssist) {
 
 // --- Carrier kills and assists ---------------------------------------------------
 
-TEST(FoldMatchStatsStepTest, KillingAVictimThatCarriedAFlagThisLifeIsACarrierKill) {
+TEST(FoldMatchStatsStepTest, KillingAVictimThatHeldAFlagWithinTheCarrierWindowIsACarrierKill) {
     Sim sim;
     sim.grab(2, 0);
-    sim.drop(2, 0);  // thrown or dropped to a teammate: still carried this life
+    sim.drop(2, 0);  // dropped to a teammate a step ago: still a carrier
     sim.grab(4, 0);
     sim.kill(1, 2);
     EXPECT_EQ(sim.row(1).carrier_kills, 1);
@@ -1513,6 +1513,55 @@ TEST(FoldMatchStatsRolePointsTest, ATeammateKillingTheCarrierEarnsNothing) {
     RoleSim sim = carrierSim();
     sim.kill(3, 1);
     EXPECT_EQ(sim.points(3), 0);
+}
+
+TEST(FoldMatchStatsRolePointsTest, ACarrierKilledAgainAfterRespawningIsNoCarrier) {
+    RoleSim sim = carrierSim();
+    sim.kill(2, 1);
+    std::int64_t const first_kill = sim.points(2);
+    ASSERT_EQ(sim.row(2).carrier_kills, 1) << "setup";
+    sim.world.flags[1].live.phase = FlagPhase::k_dropped;  // the death dropped the flag
+    sim.world.flags[1].live.holder = 0;
+    sim.respawn(1);
+    sim.damage({hit(4, 1, 10)});
+    sim.kill(2, 1);
+    EXPECT_EQ(sim.points(2), first_kill) << "the death ended the carry";
+    EXPECT_EQ(sim.row(2).carrier_kills, 1);
+    EXPECT_EQ(sim.row(4).carrier_assists, 1);
+}
+
+TEST(FoldMatchStatsRolePointsTest, ACapturerKilledRightAfterItsCaptureIsNoCarrier) {
+    RoleSim sim = carrierSim();
+    sim.capture(1, 1);
+    std::int64_t const before = sim.points(2);
+    sim.kill(2, 1);
+    EXPECT_EQ(sim.points(2), before);
+    EXPECT_EQ(sim.row(2).carrier_kills, 0);
+    EXPECT_EQ(sim.row(4).carrier_assists, 0);
+    EXPECT_EQ(sim.points(4), 0);
+}
+
+TEST(FoldMatchStatsRolePointsTest, CarrierCountsAndCarrierPointsAgreeOnEveryKill) {
+    for (std::int64_t const extra : {std::int64_t{0}, k_step_ns}) {
+        RoleSim sim = carrierSim();
+        sim.drop(1, 1);
+        sim.killAt(sim.world.tick + k_carrier_window + extra * ns, 2, 1);
+        bool const carrier_points = sim.points(2) == baseOf(BaseAction::k_carrier_kill);
+        EXPECT_EQ(sim.row(2).carrier_kills == 1, carrier_points) << extra;
+        EXPECT_EQ(sim.row(4).carrier_assists == 1,
+                  sim.points(4) == baseOf(BaseAction::k_carrier_assist))
+            << extra;
+    }
+}
+
+TEST(FoldMatchStatsRolePointsTest, DamageBeforeTheGrabPaysNoCarrierAssist) {
+    RoleSim sim;
+    sim.world.flags[1].live.phase = FlagPhase::k_dropped;
+    sim.damage({hit(4, 1, 10)});
+    sim.grab(1, 1);
+    sim.kill(2, 1);
+    EXPECT_EQ(sim.points(2), baseOf(BaseAction::k_carrier_kill));
+    EXPECT_EQ(sim.points(4), 0);
 }
 
 // Kills by victim role (5c)

@@ -602,7 +602,11 @@ cc_library(
     srcs = ["map_catalog.cpp"],
     hdrs = ["map_catalog.hpp"],
     visibility = ["//visibility:public"],
-    deps = ["//unbound/common:file_kinds"],
+    deps = [
+        ":map_data",
+        ":map_flag_modes",
+        "//unbound/common:file_kinds",
+    ],
 )
 
 cc_test(
@@ -614,6 +618,8 @@ cc_test(
     ],
     deps = [
         ":map_catalog",
+        ":map_data",
+        ":map_flag_modes",
         "//unbound/common:file_kinds",
         "@googletest//:gtest",
         "@googletest//:gtest_main",

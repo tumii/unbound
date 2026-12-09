@@ -2,10 +2,14 @@
 
 #pragma once
 
+#include <functional>
+#include <map>
 #include <span>
 #include <string>
 #include <string_view>
 #include <vector>
+
+#include "src/unbound/world/map_flag_modes.hpp"
 
 namespace unbound {
 
@@ -25,6 +29,9 @@ inline constexpr std::string_view k_internal_maps_file_name = "internal_maps.txt
 struct MapCatalog {
     std::vector<std::string> listed;  ///< `all` minus the internal stems, sorted ascending
     std::vector<std::string> all;     ///< every discovered stem, sorted ascending, unique
+    /// The flag modes of each stem of `all` whose file head reads (discoverMapCatalog); a stem
+    /// without an entry is unknown. makeMapCatalog leaves it empty.
+    std::map<std::string, MapFlagModes, std::less<>> flag_modes;
 };
 
 /// \brief The stems an internal-maps manifest names, in first-occurrence order, duplicates
@@ -45,8 +52,10 @@ struct MapCatalog {
 /// \brief makeMapCatalog(discoverMapNames(dir),
 /// parseInternalMapList(<dir>/k_internal_maps_file_name)).
 /// \detail Not pure (reads the filesystem). A manifest that is missing, not a regular file or
-///   unreadable counts as empty, so `listed == all`; a missing `dir` gives both empty. Callers
-///   discover once at session startup, as for discoverMapNames.
+///   unreadable counts as empty, so `listed == all`; a missing `dir` gives both empty.
+///   `flag_modes` holds loadMapFlagModes(<dir>/<stem>.map.ubd) for every stem of `all` whose
+///   head reads; a stem whose file throws has no entry. Callers discover once at session
+///   startup, as for discoverMapNames.
 [[nodiscard]] MapCatalog discoverMapCatalog(std::string const& dir);
 
 }  // namespace unbound

@@ -2,9 +2,10 @@
 
 #pragma once
 
-// What both server-command executors (local play, GameHost sessions) share: the /mode rules
-// (presets and stored rule settings included), the rule-setting announcement, /bot spawn
-// entries and cap, roster lookup, the slice-wars map fact and the flag-mode refusal.
+// What both server-command executors (local play, GameHost sessions) share: the rule-setting
+// announcement, /bot spawn entries and cap, roster lookup and the slice-wars map fact. The /mode
+// rules (server/commanded_rules.hpp) and the flag-mode refusal (server/flag_presence.hpp) come
+// with this header; the chat parser shares those two.
 
 #include <cstddef>
 #include <cstdint>
@@ -14,6 +15,8 @@
 #include <vector>
 
 #include "src/unbound/server/bot_roster.hpp"
+#include "src/unbound/server/commanded_rules.hpp"
+#include "src/unbound/server/flag_presence.hpp"
 #include "src/unbound/server/server_command.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/map_flag_modes.hpp"
@@ -26,37 +29,10 @@ namespace unbound {
 ///   `!sliceWarsLayoutError(map)`.
 [[nodiscard]] bool mapHostsSliceWars(GameMap const& map);
 
-/// \brief Why a match under `rules` cannot run on a map offering `offered`, as the line the
-///   sender (or the start-up console) reads; nullopt when it can.
-/// \detail flagModeNeed(rules) == k_two_flag and !offered.two_flag: "<mode_name> needs a
-///   two-flag map; <map_stem> is not one". k_one_flag and !offered.one_flag: "<mode_name> needs
-///   a one-flag map; <map_stem> is not one". k_none, or the needed flag set offered: nullopt.
-///   The other flag set being offered or not never matters. `mode_name` and `map_stem` are
-///   copied unchanged. THE predicate both command executors and both start paths use. Pure.
-[[nodiscard]] std::optional<std::string> flagModeRefusal(ModeRules const& rules,
-                                                         std::string_view mode_name,
-                                                         MapFlagModes offered,
-                                                         std::string_view map_stem);
-
 /// \brief The roster entries a `/bot spawn` adds, ids still unset: `command.count` entries on
 ///   `command.team`, each with `command.suit`, or rotatedBotSuit(i) for entry i when it named
 ///   none. Empty for a count of 0 or less.
 [[nodiscard]] std::vector<BotEntry> newBotEntries(SpawnBotsCommand const& command);
-
-/// \brief The rules `/mode` applies: rulesFor(kind) with the configured friendly_fire,
-///   flag_return_s, flag_kill_holder, flag_kill_others and flag_hold_score kept, and overtime_min =
-///   ctf_overtime_min (GameConfig) when kind is k_ctf.
-[[nodiscard]] ModeRules rulesForCommandedMode(ModeKind kind, ModeRules const& configured,
-                                              std::int32_t ctf_overtime_min);
-
-/// \brief The rules a mode change starts: rulesForCommandedMode(kind, configured,
-///   ctf_overtime_min), then withModePreset with the preset named `preset` when it is non-empty
-///   and names one, then withRuleOverlay(…, overlay). Pure.
-/// \pre `preset` is empty or names a k_mode_presets row whose kind is `kind`.
-[[nodiscard]] ModeRules rulesForModeChange(ModeKind kind, std::string_view preset,
-                                           ModeRules const& configured,
-                                           std::int32_t ctf_overtime_min,
-                                           RuleOverlay const& overlay);
 
 /// \brief The announcement of a stored rule setting: "<key> = <ruleSettingText> from the next
 ///   map". Pure.

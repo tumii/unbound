@@ -121,6 +121,22 @@ void GameServer::resetWorld(GameMap map, WorldState initial) {
     setModeRules(m_match.rules);
 }
 
+void GameServer::dropDepartedRows() {
+    for (std::uint64_t const departed_id : m_departed) {
+        m_stats.erase(departed_id);
+        m_names.erase(departed_id);
+        std::ignore = actOnMatch(ForgetAgent{departed_id});
+        if (auto const uid = m_agent_uid.find(departed_id); uid != m_agent_uid.end()) {
+            if (auto const owner = m_uid_owner.find(uid->second);
+                owner != m_uid_owner.end() && owner->second == departed_id) {
+                m_uid_owner.erase(owner);
+            }
+            m_agent_uid.erase(uid);
+        }
+    }
+    m_departed.clear();
+}
+
 void GameServer::resetFlags() {
     m_world.flags = seededFlags(m_map, m_match.rules);
     for (PlayerState& agent : m_world.agents) {
@@ -1049,6 +1065,7 @@ WorldState const& GameServer::tick(WorldStepTiming* timing_out,
     if (phase_before != MatchPhase::k_live && m_match.phase == MatchPhase::k_live) {
         if (phase_before == MatchPhase::k_warmup) {
             resetMatchStatsTable(m_match_stats.match);
+            dropDepartedRows();
             for (auto& row : m_stats) row.second = PlayerStats{};
         }
         clearStatsLivesAndWindows(m_match_stats.memory);

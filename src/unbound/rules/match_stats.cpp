@@ -336,6 +336,11 @@ void foldCapture(MatchStatsTracker& tracker, StatsStepInputs const& in, FlagEven
                    rolePointsMilli(RoleAction::k_capture_assist, 1, roleOf(in, carrier)));
     }
     run = FlagRun{};
+    tracker.memory.last_carry.erase(capturer);
+    if (auto const life = tracker.memory.lives.find(capturer); life != tracker.memory.lives.end()) {
+        life->second.carried_flag = false;
+        life->second.carrier_damagers.clear();
+    }
 }
 
 /// \brief Step 4d of foldMatchStatsStep: a throw, a catch or a clearing event of flag `index`.
@@ -407,28 +412,43 @@ bool withinGrabWindow(std::optional<TickPoint> const& grab, TickPoint now) {
     return grab.has_value() && now - *grab <= k_grab_window;
 }
 
+/// \brief Whether `victim` counts as a flag carrier at `now`: `last_carry[victim]` exists and
+///   lies within k_carrier_window. The one carrier test of step 5.
+bool countsAsCarrier(StatsMemory const& memory, std::uint64_t victim, TickPoint now) {
+    auto const carry = memory.last_carry.find(victim);
+    return carry != memory.last_carry.end() && now - carry->second <= k_carrier_window;
+}
+
+/// \brief The carrier assisters of `victim`'s death: `carrier_damagers` other than killer and
+///   victim.
+std::vector<std::uint64_t> carrierAssisters(LifeRecord const& life, std::uint64_t killer,
+                                            std::uint64_t victim) {
+    std::vector<std::uint64_t> out;
+    for (std::uint64_t const damager : life.carrier_damagers) {
+        if (damager != killer && damager != victim) out.push_back(damager);
+    }
+    return out;
+}
+
 /// \brief Step 5c of foldMatchStatsStep: the points of one enemy kill, then its recent_kills
-///   entry. The flags are 5b's near-flag and after-grab tests for this kill.
+///   entry. `carrier` is step 5's carrier test, `life` the victim's life record; the flags are
+///   5b's near-flag and after-grab tests for this kill.
 void foldDeathPoints(MatchStatsTracker& tracker, StatsStepInputs const& in, DeathEvent const& death,
-                     TickPoint now, bool near_enemy, bool near_own, bool after_own,
-                     bool after_enemy) {
+                     LifeRecord const& life, TickPoint now, bool carrier, bool near_enemy,
+                     bool near_own, bool after_own, bool after_enemy) {
     StatsMemory& memory = tracker.memory;
     std::uint64_t const victim = death.victim;
     std::uint64_t const killer = death.killer;
     PlayerRole const killer_role = roleOf(in, killer);
     PlayerRole const victim_role = roleOf(in, victim);
     std::vector<std::uint64_t> assisters;
-    if (auto const life = memory.lives.find(victim); life != memory.lives.end()) {
-        for (std::uint64_t const damager : life->second.damagers) {
-            if (damager != killer && damager != victim) assisters.push_back(damager);
-        }
+    for (std::uint64_t const damager : life.damagers) {
+        if (damager != killer && damager != victim) assisters.push_back(damager);
     }
-    // ISSUE 26-11-17-10 Decide: last_carry survives the victim's death
-    auto const carry = memory.last_carry.find(victim);
-    if (carry != memory.last_carry.end() && now - carry->second <= k_carrier_window) {
+    if (carrier) {
         credit(tracker, in, killer,
                k_base_actions[static_cast<std::size_t>(BaseAction::k_carrier_kill)]);
-        for (std::uint64_t const assister : assisters) {
+        for (std::uint64_t const assister : carrierAssisters(life, killer, victim)) {
             credit(tracker, in, assister,
                    k_base_actions[static_cast<std::size_t>(BaseAction::k_carrier_assist)]);
         }
@@ -474,13 +494,14 @@ void foldDeaths(MatchStatsTracker& tracker, StatsStepInputs const& in, TickPoint
         std::uint64_t const victim = death.victim;
         std::uint64_t const killer = death.killer;
         LifeRecord const life = memory.lives[victim];
+        bool const carrier = countsAsCarrier(memory, victim, now);
+        memory.last_carry.erase(victim);
         for (std::uint64_t const damager : life.damagers) {
             if (damager == killer || damager == victim) continue;
             for (MatchStatsTable* table : tablesOf(tracker)) table->rows[damager].assists += 1;
         }
-        if (life.carried_flag) {
-            for (std::uint64_t const damager : life.carrier_damagers) {
-                if (damager == killer || damager == victim) continue;
+        if (carrier) {
+            for (std::uint64_t const damager : carrierAssisters(life, killer, victim)) {
                 for (MatchStatsTable* table : tablesOf(tracker)) {
                     table->rows[damager].carrier_assists += 1;
                 }
@@ -514,7 +535,7 @@ void foldDeaths(MatchStatsTracker& tracker, StatsStepInputs const& in, TickPoint
         }
         for (MatchStatsTable* table : tablesOf(tracker)) {
             MatchStatsRow& row = table->rows[killer];
-            if (life.carried_flag) row.carrier_kills += 1;
+            if (carrier) row.carrier_kills += 1;
             if (near_enemy) row.kills_near_enemy_flag += 1;
             if (near_own) row.kills_near_own_flag += 1;
             if (after_own) row.kills_after_own_grab += 1;
@@ -523,7 +544,8 @@ void foldDeaths(MatchStatsTracker& tracker, StatsStepInputs const& in, TickPoint
                 keepLarger(row.longest_midair_kill, *midair_distance, now, victim);
             }
         }
-        foldDeathPoints(tracker, in, death, now, near_enemy, near_own, after_own, after_enemy);
+        foldDeathPoints(tracker, in, death, life, now, carrier, near_enemy, near_own, after_own,
+                        after_enemy);
     }
 }
 

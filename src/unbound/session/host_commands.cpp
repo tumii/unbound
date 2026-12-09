@@ -85,7 +85,7 @@ HostCommandOutcome executeHostCommand(HostCommandTarget& target, PendingCommand 
                         std::printf("[%s] map '%s' refused: %s\n", target.log_tag,
                                     command.stem.c_str(), refusal->c_str());
                         std::array<std::string, 1> const line{std::move(*refusal)};
-                        target.host.deliverPrivateChat(pending.from_agent, line);
+                        target.host.replyToRequester(pending.from_agent, line);
                         return;
                     }
                     target.owned_map = std::move(candidate);
@@ -112,7 +112,7 @@ HostCommandOutcome executeHostCommand(HostCommandTarget& target, PendingCommand 
                     std::printf("[%s] map '%s' failed to load: %s\n", target.log_tag,
                                 command.stem.c_str(), e.what());
                     std::array<std::string, 1> const line{"failed to load " + command.stem};
-                    target.host.deliverPrivateChat(pending.from_agent, line);
+                    target.host.replyToRequester(pending.from_agent, line);
                 }
             } else if constexpr (std::is_same_v<Command, RestartCommand>) {
                 rebuildOnActiveMap(target);

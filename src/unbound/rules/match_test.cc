@@ -3306,6 +3306,25 @@ TEST(StepMatchEgoTest, AnAgentZeroSurvivorWinsTheRoundLikeANonZeroSurvivor) {
     EXPECT_EQ(a.next.team_scores, b.next.team_scores);
 }
 
+TEST(StepMatchEgoTest, ARoundEndNamesItsWinnerWithTheWinnerDetailAgentZeroIncluded) {
+    LiveRound ego(duelRules(), {k_ego_agent_id, 1});
+    MatchStep const out = ego.advance(deaths({DeathEvent{.killer = k_ego_agent_id, .victim = 1}}));
+    std::optional<MatchEventData> const end = firstOf(out.events, MatchEventKind::k_round_end);
+    ASSERT_TRUE(end.has_value());
+    EXPECT_EQ(end->subject_agent, k_ego_agent_id);
+    EXPECT_EQ(end->detail, k_verdict_detail_winner);
+}
+
+TEST(StepMatchEgoTest, ADrawnRoundEndCarriesNoWinnerDetail) {
+    LiveRound r(duelRules(), {k_ego_agent_id, 1});
+    MatchStep const out = r.advance(deaths({DeathEvent{.killer = 1, .victim = k_ego_agent_id},
+                                            DeathEvent{.killer = k_ego_agent_id, .victim = 1}}));
+    std::optional<MatchEventData> const end = firstOf(out.events, MatchEventKind::k_round_end);
+    ASSERT_TRUE(end.has_value());
+    EXPECT_NE(end->detail, k_verdict_detail_winner);
+    EXPECT_EQ(end->subject_agent, 0u);
+}
+
 TEST(StepMatchEgoTest, ANonZeroSurvivorOverAnEliminatedAgentZeroWinsTheRound) {
     LiveRound r(duelRules(), {k_ego_agent_id, 1});
     MatchStep const out = r.advance(deaths({DeathEvent{.killer = 1, .victim = k_ego_agent_id}}));

@@ -2,8 +2,8 @@
 
 // The flag-mode gate end to end in local play: a session on the one-flag ubd_rabbit_hole under
 // the rabbit preset, its typed lines routed as local play routes them (handleChatOrCommand,
-// localCommandReply, executeLocalCommand). A two-flag mode is refused there, a map change to a
-// two-flag map with ctf is accepted and seeds the team flags, and a flagless mode seeds none.
+// localCommandReply, executeLocalCommand). A two-flag mode is refused as it is typed, a map change
+// to a two-flag map with ctf is accepted and seeds the team flags, and a flagless mode seeds none.
 // Below it, the flags catalogue maps seed under the modes they are played in.
 #include <gtest/gtest.h>
 
@@ -92,6 +92,11 @@ class FlagModeGateSmoke : public ::testing::Test {
             .rights = CommandRights::k_host,
             .rule_overlay = m_rule_overlay,
             .running_preset = m_running_preset,
+            .configured_rules = m_configured_rules,
+            .ctf_overtime_min = k_overtime_min,
+            .active_map_flag_modes = m_active_map->flag_modes,
+            .active_map_stem = stemOfMapPath(m_loaded_map_name),
+            .map_flag_modes = &m_catalog.flag_modes,
         };
         auto routed =
             handleChatOrCommand(m_server, k_ego_agent_id, ChatScope::k_all, text, context);
@@ -143,16 +148,15 @@ TEST_F(FlagModeGateSmoke, CtfIsRefusedThenAMapChangeHostsItThenDuelClearsTheFlag
     ASSERT_FALSE(m_map.flag_modes.two_flag) << "test setup: a one-flag-only map";
     ASSERT_EQ(sortedFlagTeams(m_server.state()), (std::vector<std::uint8_t>{0}));
 
-    // 1. /mode ctf on the one-flag map: refused, the single team-0 flag stays.
+    // 1. /mode ctf on the one-flag map: refused as it is typed, before any announcement; the
+    // single team-0 flag stays.
     Typed const refused = type("/mode ctf");
     std::optional<std::string> const want = flagModeRefusal(
         rulesForModeChange(ModeKind::k_ctf, "", m_configured_rules, k_overtime_min, m_rule_overlay),
         modeName(ModeKind::k_ctf), m_map.flag_modes, k_one_flag_stem);
     ASSERT_TRUE(want.has_value());
-    ASSERT_TRUE(refused.outcome.has_value()) << "no command for /mode ctf";
-    EXPECT_EQ(refused.outcome->lines, (std::vector<std::string>{*want}));
-    EXPECT_FALSE(refused.outcome->world_rebuilt);
-    EXPECT_FALSE(refused.outcome->mode_changed);
+    EXPECT_FALSE(refused.outcome.has_value()) << "the parser refuses; no command runs";
+    EXPECT_EQ(refused.lines, (std::vector<std::string>{*want}));
     EXPECT_EQ(m_mode_rules, rabbitRules());
     EXPECT_EQ(m_running_preset, "rabbit");
     EXPECT_EQ(sortedFlagTeams(m_server.state()), (std::vector<std::uint8_t>{0}));
