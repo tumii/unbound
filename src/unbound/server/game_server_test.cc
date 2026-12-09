@@ -4053,6 +4053,59 @@ TEST(GameServerTest, SliceWarsDrawFromATimedOutRoundLeavesTheFrontUnchanged) {
         << "a draw must not move the front";
 }
 
+// A slice-wars round end is a ResetFlags: a flag carried away from its stand when the round
+// ends is back at home, at its own stand, with no holder, like every other flag.
+TEST(GameServerTest, SliceWarsRoundEndReseedsACarriedFlagAtHome) {
+    GameServer server = sliceWarsServer(sliceWarsValidMap(), 1024);
+    ModeRules rules = rulesFor(ModeKind::k_slice_wars);
+    rules.warmup_s = 0;
+    rules.intermission_s = 0;
+    rules.time_limit_s = 1;  // the round ends on time, no kill needed
+    server.setModeRules(rules);
+    std::uint64_t const a = server.addAgent(sliceWarsDuelist(-5000.0, 0.0));
+    std::uint64_t const b = server.addAgent(sliceWarsDuelist(5000.0, 0.0));
+    server.joinQueue(a);
+    server.joinQueue(b);
+    server.tick();
+    ASSERT_EQ(server.teamOf(b), 2);
+    server.resetAgent(a, sliceWarsDuelist(-5000.0, 0.0));
+    server.resetAgent(b, sliceWarsDuelist(5000.0, 0.0));
+    ASSERT_TRUE(tickUntilPhase(server, MatchPhase::k_live, 8));
+    ASSERT_EQ(server.state().flags.size(), 2u) << "test setup: both team flags are seeded";
+
+    // Team 2's duelist steps onto team 1's stand (0, -6000, 0) and grabs team 1's flag.
+    PlayerState const* grabber = findAgent(server.state(), b);
+    ASSERT_NE(grabber, nullptr);
+    PlayerState on_stand = *grabber;
+    on_stand.live.body.position = Vec3Point<ExactLength>{0 * mm, -6000 * mm, 0 * mm};
+    on_stand.live.body.prev_position = on_stand.live.body.position;
+    server.resetAgent(b, on_stand);
+    server.tick();
+    ASSERT_TRUE(flagIndexHeldBy(server.state().flags, b).has_value())
+        << "test setup: team 2 must actually carry team 1's flag";
+
+    // Carry it off the stand so a flag left where it was would not read as home.
+    grabber = findAgent(server.state(), b);
+    ASSERT_NE(grabber, nullptr);
+    PlayerState carrying = *grabber;
+    carrying.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    carrying.live.body.prev_position = carrying.live.body.position;
+    server.resetAgent(b, carrying);
+    server.tick();
+    ASSERT_TRUE(flagIndexHeldBy(server.state().flags, b).has_value())
+        << "test setup: the flag must still be carried when the round ends";
+
+    ASSERT_TRUE(tickUntilPhase(server, MatchPhase::k_intermission, 200));
+    ASSERT_EQ(server.state().flags.size(), 2u);
+    for (FlagState const& f : server.state().flags) {
+        EXPECT_EQ(f.live.phase, FlagPhase::k_home);
+        EXPECT_EQ(f.live.position.x, f.spawn.stand.x) << "a flag at home sits on its own stand";
+        EXPECT_EQ(f.live.position.y, f.spawn.stand.y) << "a flag at home sits on its own stand";
+        EXPECT_EQ(f.live.position.z, f.spawn.stand.z) << "a flag at home sits on its own stand";
+    }
+    EXPECT_FALSE(flagIndexHeldBy(server.state().flags, b).has_value());
+}
+
 // Switching the SAME server away from slice wars restores the map's own authored owners (all
 // neutral on this fixture) and disables the round hooks -- an ordinary duel kill afterward keeps
 // the winner's body, unlike slice wars' own round-end reset.
