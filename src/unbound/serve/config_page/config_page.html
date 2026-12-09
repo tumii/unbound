@@ -2393,9 +2393,14 @@ async function saveDomainsUnder(domains, name) {
   return true;
 }
 // The bar's save: under `name`, or over the domain's selected config when `name` is empty; a
-// resulting read-only name asks for another name first and saves nothing on cancel.
+// resulting read-only name asks for another name first and saves nothing on cancel. An unchanged
+// domain saved over its own selected config writes nothing (status "no changes to save").
 async function saveDomainConfigAs(domain, name) {
   if (!name) name = activeSelection[domain];
+  if (name === activeSelection[domain] && serializeDomain(domain) === loadedText[domain]) {
+    document.getElementById('status').textContent = 'no changes to save';
+    return;
+  }
   if (isReadOnlyConfig(domain, name)) {
     name = promptReadOnlyName([domain]);
     if (name === null) return;

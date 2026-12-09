@@ -30,7 +30,7 @@ inline constexpr double k_cm_per_inch = 2.54;
 /// \brief The factor a mouse-look turn is scaled by when the view shows `current_deg` of
 ///   horizontal FOV instead of the rest FOV `rest_deg`: tan(current_deg / 2) / tan(rest_deg / 2).
 /// \pre 0 < current_deg < 180 and 0 < rest_deg < 180 (callers pass config-bounded FOVs in
-///   [20, 120]); violated -> asserted in debug builds, meaningless value in release.
+///   [10, 170]); violated -> asserted in debug builds, meaningless value in release.
 /// \detail 1 when the two are equal; below 1 for a narrower (zoomed-in) current FOV, above 1 for
 ///   a wider one; strictly increasing in current_deg and strictly decreasing in rest_deg. So a
 ///   hand movement moves the view across the same fraction of the screen at every FOV. Pure.

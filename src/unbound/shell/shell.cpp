@@ -188,8 +188,7 @@ class Frame {
         FunnelContext context{.map = *m_in.map.map};
         context.active_slice = m_s.active_slice;
         context.free_heading = sessionFreeHeading(m_s.cameras, m_session);
-        context.respawn_hold =
-            spawnHoldFromDelay(sessionRespawnDelayS(m_s.funnel, m_session, m_config));
+        context.respawn_hold = spawnHoldFromDelay(sessionRespawnDelayS(m_s.funnel, m_session));
         context.make_body = m_in.make_body;
         return context;
     }
@@ -231,7 +230,7 @@ class Frame {
             m_s.palette, colorSettingsFromConfig(m_config),
             colorViewerOf(m_session, m_view.local.agent_id, m_view.local.server_team));
         beginDeathFrame(m_s.death, m_s.screen, m_view, m_in.now_ns,
-                        spawnHoldFromDelay(sessionRespawnDelayS(m_s.funnel, m_session, m_config)),
+                        spawnHoldFromDelay(sessionRespawnDelayS(m_s.funnel, m_session)),
                         m_s.request_ids, m_out.requests);
         m_spawn_button_shown = heldForRelease(m_view.local);
         m_body_waiting = m_spawn_button_shown || m_s.death.automatic_respawn_in_flight;

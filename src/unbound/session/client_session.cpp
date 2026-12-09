@@ -88,8 +88,7 @@ namespace unbound {
 
 namespace {
 
-// ---- Session tuning (hand-edited between sessions; folding these into
-// GameConfig is tracked in ISSUE 26-07-03-00) ----
+// ---- Session tuning (compile-time, hand-edited between sessions) ----
 
 constexpr std::int64_t k_tick_ns = k_physics_tick_ns;
 

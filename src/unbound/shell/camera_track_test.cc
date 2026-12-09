@@ -280,7 +280,7 @@ TEST(ParseCameraTrackTest, ErrorMessagesNameTheirLine) {
     expectError("orbit @0 1 radius 1 height x rate 1", 1, "invalid height 'x'");
     expectError("orbit @0 1 radius 1 height 1 rate y", 1, "invalid rate 'y'");
     expectError("orbit @0 1 radius 1 height 1 rate 1 phase z", 1, "invalid phase 'z'");
-    expectError("pose @0 eye 0,0,0 at 1,0,0 fov 19.99", 1, "invalid fov '19.99'");
+    expectError("pose @0 eye 0,0,0 at 1,0,0 fov 9.99", 1, "invalid fov '9.99'");
     expectError("pose @0 eye 0,0,0 at 1,0,0 extra", 1, "unexpected 'extra'");
     expectError("pov @0 7 fov", 1, "unexpected 'fov'");
     expectError("pov @0 cut", 1, "invalid agent id 'cut'");

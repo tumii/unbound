@@ -439,6 +439,9 @@ int main(int argc, char** argv) {
     // value never blocks the launch (warn + default, see game_config.hpp).
     std::string const config_dir_note = unbound::ensureConfigDir(config_dir, "unbound.cfg");
     if (!config_dir_note.empty()) std::printf("[config] %s\n", config_dir_note.c_str());
+    if (int const migrated = unbound::migrateSpectatorQueueElement(config_dir); migrated > 0) {
+        std::printf("[config] added the spectator queue element to %d hud file(s)\n", migrated);
+    }
 
     // --config <name>: write through to active.cfg (all nine domains) BEFORE
     // anything reads it, so the client, --serve, and the --configure launcher
@@ -856,6 +859,9 @@ int main(int argc, char** argv) {
     // to k_borderless, the schema's own "unknown value -> default" contract; applyWindowMode's own
     // fallback (an SDL failure lands in k_windowed) is folded back into config.window_mode so the
     // active graphics config never claims a mode that isn't what's actually on screen.
+    // A fallback is handed to the settings menu (ConfigMenuState::window_mode_fallback) so the
+    // rewritten token does not count as an unsaved graphics edit.
+    std::optional<unbound::app::WindowModeFallback> startup_window_mode_fallback;
     if (!capture_mode) {
         unbound::WindowMode const requested_mode = unbound::windowModeFromToken(config.window_mode)
                                                        .value_or(unbound::WindowMode::k_borderless);
@@ -866,7 +872,12 @@ int main(int argc, char** argv) {
             window_width = size.width;
             window_height = size.height;
         }
-        config.window_mode = std::string(unbound::windowModeToken(applied_mode));
+        std::string applied_token(unbound::windowModeToken(applied_mode));
+        if (applied_token != config.window_mode) {
+            startup_window_mode_fallback =
+                unbound::app::WindowModeFallback{config.window_mode, applied_token};
+        }
+        config.window_mode = std::move(applied_token);
     }
     // Mutable: tracks the window_mode token last APPLIED to the live window, so the render loop's
     // top-of-frame block (below) can detect an F11/Alt+Enter press or a config-menu edit the same
@@ -1160,7 +1171,7 @@ int main(int argc, char** argv) {
                 &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer, &chat_buffer,
                 &sound_queue, &scene_queue, &map, current_map_name, initial_state, initial_slice,
                 local_identity, mode_rules, config.ctf_overtime_min, config.respawn_delay_s,
-                effective_bots, config.bot_team,
+                effective_bots, config.bot_team, config.simulated_ping_ms,
                 tutorial_front.has_value() ? tutorial_front->channels()
                                            : unbound::tutorial::TutorialChannels{},
                 &time_scale_buffer, &spawn_release_buffer, &session_profile, &voice_buffer,
@@ -1227,6 +1238,7 @@ int main(int argc, char** argv) {
     // panel commands.
     unbound::app::ConfigMenuState config_menu;
     config_menu.hosting = net.mode == NetMode::k_host;
+    config_menu.window_mode_fallback = startup_window_mode_fallback;
     unbound::app::LoadoutScreen loadout_screen;
     // Publishes each set request of `requests` to its session channel.
     // ISSUE 26-10-17-05 Requests of one frame apply in the session's read order
@@ -1473,14 +1485,17 @@ int main(int argc, char** argv) {
             auto const graphics_it = active_graphics.find(unbound::ConfigSection::k_graphics);
             std::string const graphics_name =
                 graphics_it != active_graphics.end() ? graphics_it->second : "default";
+            // A key-level write: only window_mode goes to the file, so other graphics edits of an
+            // open settings menu stay unsaved.
             if (unbound::isProtectedConfigName(graphics_name)) {
                 std::printf("[window] mode not saved: the default config is read-only\n");
+            } else if (unbound::writeConfigKey(config_dir, graphics_name,
+                                               unbound::ConfigSection::k_graphics, "window_mode",
+                                               config.window_mode)) {
+                config_menu.saved.window_mode = config.window_mode;
+                config_menu.window_mode_fallback.reset();
             } else {
-                // ISSUE 26-09-20-17 Config save writes more than intended
-                unbound::app::saveConfigDomain(config_dir, unbound::ConfigSection::k_graphics,
-                                               graphics_name, config);
-                unbound::app::recordDomainSaved(&config_menu, unbound::ConfigSection::k_graphics,
-                                                config);
+                std::printf("[window] mode not saved: could not write the graphics config\n");
             }
             std::printf("[window] mode = %s (%dx%d)\n", config.window_mode.c_str(), window_width,
                         window_height);

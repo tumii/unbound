@@ -48,7 +48,7 @@ Two mechanisms exist:
 | Open the loadout screen (nine loadouts; owns the keyboard, releases mouselook), in play or on the map screen | `bind_loadout_screen` | L, F2 |
 | Match summary: a passive screen opens itself at a match or map end; the key focuses it (passive -> focused), closes it (focused -> closed) or reopens the newest summary focused. Escape closes a focused screen. A click on a replayable award plays its highlight; during a highlight Escape, N or a left click returns to the summary | `bind_match_summary` | N |
 | Chat (all) / chat (team) | `bind_chat` / `bind_chat_team` | Y / U |
-| Screenshot | `bind_screenshot` | PrintScreen |
+| Screenshot | `bind_screenshot` | PrintScreen, P |
 | Time scale faster / slower by 5 % of normal (max 400 %, min 5 %); local sessions only, not while a text field has focus | `bind_time_faster` / `bind_time_slower` | Keypad + / Keypad - |
 | Time scale reset to 100 % and running / pause and resume; local only, not while a text field has focus | `bind_time_reset` / `bind_time_pause` | Keypad * / Keypad / |
 | Pick saved loadout 1..9 for the next spawn; alive or on the map screen. Inert while spectating or watching, in a replay or live rewind, and in the kill-cam | `bind_loadout_1` .. `_9` | Keypad 1 .. Keypad 9 |

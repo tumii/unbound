@@ -275,6 +275,10 @@ struct GameConfig {
     // Whether a spawn screen opened by M with a complete funnel and a remembered spot closes
     // on a loadout or spawn pick (on by default); off, the player leaves it with M or Escape.
     bool auto_close_spawn_screen = true;
+    // Local play's simulated round-trip in ms (session/local_session.hpp runPhysicsThread): above
+    // 0 the ego is predicted and reconciled over an in-process link of this latency, 0 renders the
+    // server directly. Read once at session start.
+    int simulated_ping_ms = 60;
 
     // -- World / net --
     // A catalogue stem or a map file path ending in .map.ubd; read through mapFilePath.
@@ -563,7 +567,7 @@ struct GameConfig {
     Binding bind_voice_bot_3{"C", ""};
     Binding bind_voice_bot_4{"V", ""};
     Binding bind_voice_bot_5{"B", ""};
-    Binding bind_screenshot{"PrintScreen", ""};
+    Binding bind_screenshot{"PrintScreen", "P"};
     /// The development time scale of a local session (faster / slower by
     /// 5 %, reset to 100 %, pause toggle). Only the bindings are config; the scale itself is not.
     Binding bind_time_faster{"Keypad +", ""};
@@ -759,7 +763,6 @@ struct GameConfig {
         "type=timeline name=timeline anchor=bottom offset=0,-12 size=900,28";
     std::string spectator_element_13 =
         "type=crosshair name=crosshair anchor=center offset=0,0 file=default";
-    // ISSUE 26-12-06-14 a personal HUD file saved before this element exists shows no queue line
     // ISSUE 26-12-06-18 the queue line is clipped for names longer than about four characters
     std::string spectator_element_14 =
         "type=queue name=queue anchor=top pivot=top-right offset=-268,24 size=168,28 "
@@ -1199,6 +1202,47 @@ inline constexpr std::string_view k_protected_config_name = "default";
 /// \detail Comparing canonical serializations means formatting and comments of the file a config
 ///   was parsed from never count as a difference.
 [[nodiscard]] bool domainDiffers(ConfigSection domain, GameConfig const& a, GameConfig const& b);
+
+/// \brief `text` (a config file's `key = value` lines) with `key`'s value replaced by `value`;
+///   every other line kept byte for byte.
+/// \detail A line matches when it is not a `#` comment and its text before the first `=`,
+///   trimmed, equals `key`. The first matching line becomes `<key> = <value>`; later matching
+///   lines are dropped, so the key is set once. Without a matching line `<key> = <value>` is
+///   appended as the last line. Every line of the result ends in `\n`. Pure.
+[[nodiscard]] std::string withConfigKeyValue(std::string const& text, std::string_view key,
+                                             std::string_view value);
+
+/// \brief Sets one key in `dir`/<name>.<domain>.cfg and leaves every other line of the file as it
+///   is (a key-level save: `withConfigKeyValue` over the file's text). Returns true when the file
+///   was written.
+/// \detail A read-only file (isReadOnlyConfigFile) or an invalid name (isValidConfigName) writes
+///   nothing and returns false. A missing file starts from default.<domain>.cfg's text (the file
+///   a load falls back to for it; empty when that is missing too), so the written file holds
+///   what the load read plus the one key. `dir` is created when missing.
+bool writeConfigKey(std::string const& dir, std::string const& name, ConfigSection domain,
+                    std::string_view key, std::string_view value);
+
+/// \brief The file in a config directory whose presence records that
+///   migrateSpectatorQueueElement has run there.
+inline constexpr std::string_view k_spectator_queue_migration_file =
+    "spectator-queue.migration.cfg";
+
+/// \brief Whether `config`'s spectator layout is a copy of the default one from before the queue
+///   element: `spectator_element_14` is empty and each of `spectator_element_1`..`_13` has the
+///   same `type=` token as GameConfig{}'s element at that index (positions, sizes and styling are
+///   not compared). Pure.
+[[nodiscard]] bool spectatorLayoutPredatesQueue(GameConfig const& config);
+
+/// \brief The one-time spectator-queue migration of `dir`: every hud file of a writable name
+///   (discoverConfigNames, not isReadOnlyConfigFile) whose parsed layout
+///   spectatorLayoutPredatesQueue gets GameConfig{}'s `spectator_element_14` (the queue element)
+///   by a key-level write (writeConfigKey). Then `dir`/k_spectator_queue_migration_file is
+///   written. Returns the number of files migrated.
+/// \detail Does nothing and returns 0 when `dir` does not exist or the migration file is
+///   already there, so a layout whose owner empties element 14 later keeps it empty. A layout
+///   that empties the default elements too (a capture preset without a HUD) is not a copy of the
+///   default and is never touched.
+int migrateSpectatorQueueElement(std::string const& dir);
 
 /// \brief Makes every domain file of `name` exist in `dir`: each missing `<name>.<domain>.cfg` is
 ///   written from default.<domain>.cfg's content (parsed onto the schema defaults, schema

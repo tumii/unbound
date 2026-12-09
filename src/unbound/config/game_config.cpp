@@ -1126,6 +1126,99 @@ bool domainDiffers(ConfigSection domain, GameConfig const& a, GameConfig const& 
     return serializeGameConfigDomain(domain, a) != serializeGameConfigDomain(domain, b);
 }
 
+std::string withConfigKeyValue(std::string const& text, std::string_view key,
+                               std::string_view value) {
+    std::string const replacement = std::string(key) + " = " + std::string(value);
+    std::string result;
+    bool replaced = false;
+    std::istringstream stream(text);
+    std::string line;
+    while (std::getline(stream, line)) {
+        std::string const stripped = trim(line);
+        std::size_t const eq = stripped.find('=');
+        bool const matches = !stripped.empty() && stripped[0] != '#' && eq != std::string::npos &&
+                             trim(stripped.substr(0, eq)) == key;
+        if (!matches) {
+            result += line + "\n";
+        } else if (!replaced) {
+            result += replacement + "\n";
+            replaced = true;
+        }
+    }
+    if (!replaced) result += replacement + "\n";
+    return result;
+}
+
+bool writeConfigKey(std::string const& dir, std::string const& name, ConfigSection domain,
+                    std::string_view key, std::string_view value) {
+    if (!isValidConfigName(name) || isReadOnlyConfigFile(name, domain)) return false;
+    std::optional<std::string> text = readConfigDomainFile(dir, name, domain);
+    if (!text) text = readConfigDomainFile(dir, std::string(k_protected_config_name), domain);
+    std::error_code ec;
+    std::filesystem::create_directories(dir, ec);
+    std::ofstream out(dir + "/" + domainFileName(name, domain), std::ios::trunc);
+    if (!out) return false;
+    out << withConfigKeyValue(text.value_or(std::string()), key, value);
+    return static_cast<bool>(out);
+}
+
+namespace {
+
+/// \brief The value of the `type=` token of a HUD element line; empty when it has none.
+std::string_view hudLineType(std::string_view line) {
+    std::size_t pos = 0;
+    while (pos < line.size()) {
+        std::size_t const space = line.find(' ', pos);
+        std::string_view const token = line.substr(
+            pos, space == std::string_view::npos ? std::string_view::npos : space - pos);
+        if (token.starts_with("type=")) return token.substr(5);
+        if (space == std::string_view::npos) break;
+        pos = space + 1;
+    }
+    return {};
+}
+
+}  // namespace
+
+bool spectatorLayoutPredatesQueue(GameConfig const& config) {
+    if (!config.spectator_element_14.empty()) return false;
+    static GameConfig const k_defaults;
+    std::array<std::string GameConfig::*, 13> const elements = {
+        &GameConfig::spectator_element_1,  &GameConfig::spectator_element_2,
+        &GameConfig::spectator_element_3,  &GameConfig::spectator_element_4,
+        &GameConfig::spectator_element_5,  &GameConfig::spectator_element_6,
+        &GameConfig::spectator_element_7,  &GameConfig::spectator_element_8,
+        &GameConfig::spectator_element_9,  &GameConfig::spectator_element_10,
+        &GameConfig::spectator_element_11, &GameConfig::spectator_element_12,
+        &GameConfig::spectator_element_13};
+    return std::ranges::all_of(elements, [&](std::string GameConfig::* element) {
+        return hudLineType(config.*element) == hudLineType(k_defaults.*element);
+    });
+}
+
+int migrateSpectatorQueueElement(std::string const& dir) {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    std::string const marker_path = dir + "/" + std::string(k_spectator_queue_migration_file);
+    if (!fs::is_directory(dir, ec) || fs::exists(marker_path, ec)) return 0;
+    int migrated = 0;
+    for (std::string const& name : discoverConfigNames(dir, ConfigSection::k_hud)) {
+        if (isReadOnlyConfigFile(name, ConfigSection::k_hud)) continue;
+        std::optional<std::string> const text =
+            readConfigDomainFile(dir, name, ConfigSection::k_hud);
+        if (!text) continue;
+        GameConfig const layout = parseGameConfigDomain(ConfigSection::k_hud, *text).config;
+        if (!spectatorLayoutPredatesQueue(layout)) continue;
+        if (writeConfigKey(dir, name, ConfigSection::k_hud, "spectator_element_14",
+                           GameConfig{}.spectator_element_14)) {
+            ++migrated;
+        }
+    }
+    std::ofstream marker(marker_path, std::ios::trunc);
+    marker << "# The spectator queue element was added to the hud files of this directory once.\n";
+    return migrated;
+}
+
 int ensureNamedConfigFiles(std::string const& dir, std::string const& name) {
     if (!isValidConfigName(name) || isProtectedConfigName(name)) return 0;
     std::error_code ec;
