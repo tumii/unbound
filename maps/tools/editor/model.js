@@ -15,9 +15,10 @@
   var DEFAULT_HEIGHT_LINE_COLOR = [0.3, 0.3, 0.3, 0.3];
   var DEFAULT_BOUNDS_COLOR = [0.62, 0.2, 0.95, 1];
   var DEFAULT_BOUNDS_GRID_SPACING_MM = 1000;
+  // The DEFAULT_STRUCTURE_*_COLOR values equal unbound/structure/structure_style.hpp's
+  // StructureStyle{} (map_editor_server_test checks it).
   var DEFAULT_STRUCTURE_FILL_COLOR = [0.8, 0.8, 0.8, 1];
-  // ISSUE 26-09-12-02 Map editor JS: shared CRC32, Z-fit caching, pollBake
-  var DEFAULT_STRUCTURE_GRID_COLOR = [0.66, 0.66, 0.66, 1];
+  var DEFAULT_STRUCTURE_GRID_COLOR = [0.744, 0.744, 0.744, 1];
   var DEFAULT_STRUCTURE_OUTLINE_COLOR = [0, 0, 0, 0];
 
   var TOP_LEVEL_KEYS = [

@@ -46,7 +46,11 @@ py_test(
         "map_editor_server_test.py",
         "map_pack.py",
     ],
-    data = ["//maps:ubdev_testbed_source_files"],
+    data = [
+        "editor/model.js",
+        "//maps:ubdev_testbed_source_files",
+        "//unbound/structure:structure_style.hpp",
+    ],
     legacy_create_init = False,
     main = "map_editor_server_test.py",
     # A Linux-side authoring tool: the Windows box (no Python) skips it as
