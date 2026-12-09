@@ -13,6 +13,7 @@
 #include "src/unbound/replay/replay_format.hpp"
 #include "src/unbound/sync/byte_delta.hpp"
 #include "src/unbound/sync/serialization.hpp"
+#include "unbound/common/game_version.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/test_support/quantity_matchers.hpp"
 
@@ -20,13 +21,15 @@
 namespace unbound::replay {
 namespace {
 
-// Offsets inside the documented header layout: u32 magic | u8 format | u8 snapshot | u8 role |
-// u8 fidelity | i64 started | u8 stem length | stem.
-constexpr std::size_t k_format_offset = 4;
-constexpr std::size_t k_snapshot_offset = 5;
-constexpr std::size_t k_role_offset = 6;
-constexpr std::size_t k_fidelity_offset = 7;
-constexpr std::size_t k_fixed_header_bytes = 17;
+// Offsets inside the documented header layout: u32 magic | u8 version year | u8 version week |
+// u8 version letter | u8 snapshot | u8 role | u8 fidelity | i64 started | u8 stem length | stem.
+constexpr std::size_t k_version_year_offset = 4;
+constexpr std::size_t k_version_week_offset = 5;
+constexpr std::size_t k_version_letter_offset = 6;
+constexpr std::size_t k_snapshot_offset = 7;
+constexpr std::size_t k_role_offset = 8;
+constexpr std::size_t k_fidelity_offset = 9;
+constexpr std::size_t k_fixed_header_bytes = 19;
 // Inside one record: u8 kind | i64 time | u32 length.
 constexpr std::size_t k_record_time_offset = 1;
 
@@ -143,14 +146,63 @@ TEST(ReplayCodecTest, AWrongMagicThrows) {
     EXPECT_THROW((void)decodeReplay(file), std::runtime_error);
 }
 
-TEST(ReplayCodecTest, AnotherFormatVersionThrows) {
-    std::vector<std::byte> file = encodeHeader(sampleHeader());
-    EXPECT_EQ(file[k_format_offset], std::byte{k_replay_format_version});
-    file[k_format_offset] = std::byte{static_cast<std::uint8_t>(k_replay_format_version + 1)};
-    EXPECT_THROW((void)decodeReplay(file), std::runtime_error);
-    // The previous format (a file without recorded presentation) is rejected as well.
-    file[k_format_offset] = std::byte{static_cast<std::uint8_t>(k_replay_format_version - 1)};
-    EXPECT_THROW((void)decodeReplay(file), std::runtime_error);
+void setVersionBytes(std::vector<std::byte>& file, GameVersion version) {
+    file[k_version_year_offset] = std::byte{version.year};
+    file[k_version_week_offset] = std::byte{version.week};
+    file[k_version_letter_offset] = std::byte{static_cast<std::uint8_t>(version.letter)};
+}
+
+std::string whatOfDecode(std::vector<std::byte> const& file) {
+    try {
+        (void)decodeReplay(file);
+    } catch (std::runtime_error const& error) {
+        return error.what();
+    }
+    return {};
+}
+
+TEST(ReplayCodecTest, TheHeaderCarriesTheGameVersion) {
+    std::vector<std::byte> const file = encodeHeader(sampleHeader());
+    EXPECT_EQ(file[k_version_year_offset], std::byte{k_game_version.year});
+    EXPECT_EQ(file[k_version_week_offset], std::byte{k_game_version.week});
+    EXPECT_EQ(file[k_version_letter_offset],
+              std::byte{static_cast<std::uint8_t>(k_game_version.letter)});
+}
+
+TEST(ReplayCodecTest, AnotherValidGameVersionThrowsNamingBoth) {
+    for (GameVersion const version : {GameVersion{0, 1, 'A'}, GameVersion{99, 53, 'Z'}}) {
+        std::vector<std::byte> file = encodeHeader(sampleHeader());
+        setVersionBytes(file, version);
+        EXPECT_EQ(whatOfDecode(file), "replay: recorded with " + formatGameVersion(version) +
+                                          ", this build is " + formatGameVersion(k_game_version));
+    }
+}
+
+TEST(ReplayCodecTest, AnInvalidGameVersionThrowsWithoutAVersionText) {
+    std::string const expected =
+        "replay: recorded by a build without a game version, this build is " +
+        formatGameVersion(k_game_version);
+    for (GameVersion const version :
+         {GameVersion{26, 0, 'A'}, GameVersion{26, 50, 'a'}, GameVersion{9, 85, '\x01'}}) {
+        std::vector<std::byte> file = encodeHeader(sampleHeader());
+        setVersionBytes(file, version);
+        EXPECT_EQ(whatOfDecode(file), expected);
+    }
+}
+
+TEST(ScanReplayTest, GivesTheSameVersionTextsAsDecode) {
+    for (GameVersion const version : {GameVersion{0, 1, 'A'}, GameVersion{99, 53, 'Z'},
+                                      GameVersion{26, 0, 'A'}, GameVersion{9, 85, '\x01'}}) {
+        std::vector<std::byte> file = fileOf(sampleHeader(), sampleRecords());
+        setVersionBytes(file, version);
+        std::string scan_what = "no throw";
+        try {
+            (void)scanReplay(file);
+        } catch (std::runtime_error const& error) {
+            scan_what = error.what();
+        }
+        EXPECT_EQ(scan_what, whatOfDecode(file)) << formatGameVersion(version);
+    }
 }
 
 TEST(ReplayCodecTest, AnotherSnapshotVersionThrows) {
@@ -363,7 +415,9 @@ TEST(ScanReplayTest, ThrowsOnTheSameCorruptionsAsDecode) {
         bad.push_back(file);
     };
     corrupt(0, good[0] ^ std::byte{0xFF});
-    corrupt(k_format_offset, std::byte{static_cast<std::uint8_t>(k_replay_format_version + 1)});
+    corrupt(k_version_week_offset, std::byte{0});
+    corrupt(k_version_letter_offset, std::byte{'a'});
+    corrupt(k_version_year_offset, std::byte{99});
     corrupt(k_snapshot_offset, std::byte{static_cast<std::uint8_t>(k_snapshot_format_version + 1)});
     corrupt(k_role_offset, std::byte{k_role_count});
     corrupt(k_fidelity_offset, std::byte{k_fidelity_count});

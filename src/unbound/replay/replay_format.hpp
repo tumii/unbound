@@ -13,8 +13,9 @@
 
 // The replay file's data: enums, constants and the two plain structs every
 // replay target names. File layout, `.replay.ubd`, little-endian:
-//   header: u32 k_replay_magic | u8 k_replay_format_version | u8 k_snapshot_format_version |
-//           u8 role | u8 fidelity | i64 started_unix_s | u8 stem_length | stem bytes
+//   header: u32 k_replay_magic | u8 version year | u8 version week | u8 version letter |
+//           u8 k_snapshot_format_version | u8 role | u8 fidelity | i64 started_unix_s |
+//           u8 stem_length | stem bytes
 //   then records until end of file: u8 kind | i64 time_ns | u32 payload_length | payload
 namespace unbound::replay {
 
@@ -54,8 +55,6 @@ inline constexpr std::uint8_t k_record_kind_count = 7;
 
 /// \brief "UBRP" read little-endian.
 inline constexpr std::uint32_t k_replay_magic = 0x50524255;
-/// \brief Rejects files of other builds; there is no backward-compat reader (GUIDELINES).
-inline constexpr std::uint8_t k_replay_format_version = 9;
 /// \brief Low fidelity samples the world every this many ticks (20 Hz, the live snapshot cadence).
 inline constexpr std::int64_t k_low_period_ticks = 5;
 /// \brief Every chain writes a key at the first record at or after each multiple of this tick
