@@ -32,7 +32,7 @@ inline namespace modelling {
 
 /// \brief A chaingun barrel's drawn radius, the same for s/m/l (a visibility tune).
 ///   Every chaingun part table and bore floor is built from it.
-/// \todo ISSUE 26-09-07-09 Chaingun barrels one flat colour; spin check unfalsifiable
+/// \todo ISSUE 26-09-07-09 Chaingun barrels one flat colour
 inline constexpr MilliMeterI32 k_chaingun_barrel_draw_radius = 30 * mm;
 
 /// \brief The gap between neighbouring chaingun barrels of one cluster (`chaingunRingRadius`).

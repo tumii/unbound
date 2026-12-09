@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <deque>
 #include <optional>
@@ -316,13 +317,12 @@ TEST(MineBodyColorTest, TheAlertBlinkFollowsMineDisplayColor) {
 // the railgun's near-hitscan slug drawn as one fading beam segment instead of the general per-kind
 // streak of intermediate samples. ---
 
-TEST(IsBeamTrailProjectileTest, TrueOnlyForTheRailSlug) {
-    EXPECT_TRUE(isBeamTrailProjectile(weapon::ProjectileType::k_rail_slug));
-    EXPECT_FALSE(isBeamTrailProjectile(weapon::ProjectileType::k_bullet_light));
-    EXPECT_FALSE(isBeamTrailProjectile(weapon::ProjectileType::k_disc));
-    EXPECT_FALSE(isBeamTrailProjectile(weapon::ProjectileType::k_ball));
-    EXPECT_FALSE(isBeamTrailProjectile(weapon::ProjectileType::k_grenade));
-    EXPECT_FALSE(isBeamTrailProjectile(weapon::ProjectileType::k_mortar_shell));
+TEST(IsBeamTrailProjectileTest, TrueOnlyForTheRailSlugAcrossEveryProjectileKind) {
+    for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::ProjectileType::k_count); ++i) {
+        auto const kind = static_cast<weapon::ProjectileType>(i);
+        EXPECT_EQ(isBeamTrailProjectile(kind), kind == weapon::ProjectileType::k_rail_slug)
+            << "kind index " << i;
+    }
 }
 
 // The beam trail's own combined window is its hold-then-fade curve's own two pieces added together

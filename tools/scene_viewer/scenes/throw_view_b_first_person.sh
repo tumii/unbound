@@ -17,8 +17,11 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-out="${1:-generated/sv/throw-in-view/first}"
-shift || true
+out="generated/sv/throw-in-view/first"
+if [[ $# -gt 0 && "$1" != --* ]]; then
+    out="${1:-$out}"
+    shift
+fi
 shots=560,590,610,630,650,660,680,700,710,720,740,760,780,800,850
 for row in light:1665 medium:1840 heavy:2015; do
     suit="${row%%:*}"
