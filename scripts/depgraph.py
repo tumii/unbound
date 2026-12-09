@@ -33,6 +33,10 @@ naming    `//src/unbound/<pkg>[/...]:<t>` -> `<pkg>` (`render:<t>` in render);
           its edges as self-loops), so every collapsing run (default and
           --check, not --targets) exits 2 naming each colliding package.
           --targets keeps full labels.
+limit     the graph holds only cc_library/cc_binary targets of this repo
+          (QUERY_EXPRESSION): external repos (`@repo//...`), aliases, tests and
+          non-cc rules never appear, so neither the graph nor --check can count
+          or verify third-party edges. Do not cite it for those.
 """
 
 from __future__ import annotations

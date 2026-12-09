@@ -1782,4 +1782,72 @@ TEST(ContactRuleTest, TheExTipImpalerXsSticksAndThePlainOneDoesNot) {
     EXPECT_FALSE(contactRule(freeRound(WeaponType::k_impaler_xs), at(0)).sticks);
 }
 
+// --- DeathEvent attribution: a zero-amount event never wins ---
+
+// A fatal direct hit and a later zero-amount hit (a shock throwable's slow contact on an empty
+// energy pool, kept only for its forced flag drop) land on one victim in the same tick: the death
+// is attributed from the fatal hit, the last one with amount > 0.
+TEST(StepWorldDeathAttributionTest, AZeroAmountHitAfterTheFatalOneNeverWinsAttribution) {
+    constexpr std::uint64_t k_victim = 2;
+    constexpr std::uint64_t k_killer = 1;
+    constexpr std::uint64_t k_shocker = 3;
+    GameMap const map = flatFloor();
+    Millimeters const mid = static_cast<Millimeters>(
+        toMillimetersF64(suit::describe(suit::SuitType::k_light).height) / 2);
+    Millimeters const radius =
+        static_cast<Millimeters>(toMillimetersF64(suit::describe(suit::SuitType::k_light).radius));
+
+    WorldState world;
+    PlayerState victim = standingAgent(k_victim);
+    victim.live.vitals.armor = 1;
+    victim.live.vitals.energy = 0;
+    PlayerState killer = standingAgent(k_killer);
+    killer.live.body.position = Vec3Point<ExactLength>{-20'000 * mm, 0 * mm, 0 * mm};
+    killer.live.body.prev_position = killer.live.body.position;
+    PlayerState shocker = standingAgent(k_shocker);
+    shocker.live.body.position = Vec3Point<ExactLength>{0 * mm, -20'000 * mm, 0 * mm};
+    shocker.live.body.prev_position = shocker.live.body.position;
+    world.agents = {killer, victim, shocker};
+
+    ProjectileState fatal = freeRound(WeaponType::k_disc_launcher_s);
+    fatal.spawn.owner = k_killer;
+    fatal.spawn.id = 10;
+    fatal.live.position = Vec3Point<ExactLength>{(radius + 500) * mm, 0 * mm, mid * mm};
+    fatal.live.prev_position = fatal.live.position;
+    fatal.live.velocity = Vec3<ExactSpeed>{-300'000 * mm / s, 0 * mm / s, 0 * mm / s};
+
+    ProjectileState shock = freeRound(
+        weapon::armThrowWeapon(weapon::ImpactBehavior::k_impact, weapon::PayloadType::k_shock));
+    shock.spawn.owner = k_shocker;
+    shock.spawn.id = 20;
+    shock.live.position = Vec3Point<ExactLength>{0 * mm, (radius + 5) * mm, mid * mm};
+    shock.live.prev_position = shock.live.position;
+    shock.live.velocity = Vec3<ExactSpeed>{0 * mm / s, -2'000 * mm / s, 0 * mm / s};
+    world.projectiles = {fatal, shock};
+
+    WorldInput input;
+    input.agent_inputs = {PlayerInputState{}, PlayerInputState{}, PlayerInputState{}};
+    WorldStepEvents events;
+    WorldState const next = stepWorld(world, input, map, nullptr, &events);
+
+    std::vector<DamageEvent> on_victim;
+    for (DamageEvent const& d : events.damage) {
+        if (d.target_agent == k_victim) on_victim.push_back(d);
+    }
+    ASSERT_FALSE(on_victim.empty()) << "setup: both rounds must hit the victim this tick";
+    ASSERT_TRUE(std::ranges::any_of(on_victim, [](DamageEvent const& d) {
+        return d.source_owner == k_killer && d.amount > 0;
+    })) << "setup: the disc must deal real damage";
+    ASSERT_EQ(on_victim.back().source_owner, k_shocker)
+        << "setup: the shock hit must be the victim's last event this tick";
+    ASSERT_EQ(on_victim.back().amount, 0) << "setup: the shock hit must remove nothing";
+
+    EXPECT_EQ(agentById(next, k_victim), nullptr) << "the fatal hit kills the victim";
+    ASSERT_EQ(events.deaths.size(), 1u);
+    EXPECT_EQ(events.deaths.front().victim, k_victim);
+    EXPECT_EQ(events.deaths.front().killer, k_killer);
+    EXPECT_EQ(events.deaths.front().cause, DamageSource::k_projectile);
+    EXPECT_EQ(events.deaths.front().weapon, WeaponType::k_disc_launcher_s);
+}
+
 }  // namespace unbound

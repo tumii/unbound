@@ -1,6 +1,7 @@
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
 load("@rules_python//python:defs.bzl", "py_test")
+load(":maps.bzl", "maps_sources")
 
 # Map assets are BUILD PRODUCTS, not checked-in binaries: `<name>_source/` (a
 # JSON manifest + 16-bit PNG layers) is the source of truth and map_compile
@@ -590,6 +591,10 @@ py_test(
     main = "katabatic_t2_source/gen_katabatic_t2.py",
 )
 
+# Every `<stem>_source/<stem>.json` without a hand-written genrule above (a map made with the
+# editor's New, say) gets its `<stem>_ubdmap_gen` here, so it bakes without a BUILD edit.
+AUTO_REGISTERED_UBDMAPS = maps_sources()
+
 # Exposed so tests can drive the simulation against the real geometry the game
 # ships, not a hand-built stand-in.
 filegroup(
@@ -934,13 +939,12 @@ filegroup(
     visibility = ["//visibility:public"],
 )
 
-# Every baked map, as `data` for a binary that must be able to load any of
+# Every baked map (the auto-registered ones included), as `data` for a binary that must be able to load any of
 # them by name (config.map_path, --map) without a maps/ directory checked
 # into the run tree -- see the file header note above.
-# ISSUE 26-09-15-13 Map created in the editor cannot be baked until BUILD edited by hand
 filegroup(
     name = "all_ubdmaps",
-    srcs = [":all"],
+    srcs = [":all"] + AUTO_REGISTERED_UBDMAPS,
     visibility = ["//visibility:public"],
 )
 

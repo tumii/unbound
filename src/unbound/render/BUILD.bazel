@@ -988,6 +988,7 @@ cc_test(
     srcs = ["shield_flash_test.cc"],
     deps = [
         ":shield_flash",
+        "//src/unbound/testing:agent_fixtures",
         "//unbound/common:units",
         "//unbound/state:agent",
         "//unbound/state:agent_presentation",

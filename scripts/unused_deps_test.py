@@ -3,11 +3,10 @@
 
 """Unit tests for scripts/unused_deps.py's pure core.
 
-Not a bazel target (like depgraph_test.py, an sh_test can't run bazel-inside-bazel): run by
-hand, `python3 scripts/unused_deps_test.py`.
+Runs as `bazel test //scripts:unused_deps_test` (no bazel query is made), or by hand,
+`python3 scripts/unused_deps_test.py`.
 """
 
-# ISSUE 26-09-25-01 Run scripts/*_test.py under bazel test
 import sys
 import unittest
 from pathlib import Path

@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/testing/agent_fixtures.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/tutorial/course.hpp"
 #include "unbound/common/suit/suit_type.hpp"
@@ -24,16 +25,6 @@
 // determinism guarantees, all per the header's own \detail.
 namespace unbound::tutorial {
 namespace {
-
-// A default-constructed agent with the Light suit's own energy/armor maxima and a full arm pouch
-// -- what a spawn factory gives a fresh body (PlayerState itself defaults all three to 0).
-PlayerState freshAgent() {
-    PlayerState state;
-    state.live.vitals.energy = suit::describe(state.spawn.suit_type).energy;
-    state.live.vitals.armor = suit::describe(state.spawn.suit_type).armor;
-    state.live.arm.items_ready = suit::describe(state.spawn.suit_type).grenades;
-    return state;
-}
 
 std::int32_t cooldownTicks(weapon::WeaponType weapon) {
     return static_cast<std::int32_t>(weapon::describe(weapon).cooldown.numerical_value_in(ns) /

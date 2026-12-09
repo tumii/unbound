@@ -19,6 +19,19 @@ cc_library(
     ],
 )
 
+# Agent factories (freshAgent) shared by the simulation tests.
+cc_library(
+    name = "agent_fixtures",
+    testonly = True,
+    hdrs = ["agent_fixtures.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//unbound/common:suit",
+        "//unbound/game:arm",
+        "//unbound/state:agent",
+    ],
+)
+
 # Predicates and searches over a map's structures shared by the structure-grid tests.
 cc_library(
     name = "structure_fixtures",

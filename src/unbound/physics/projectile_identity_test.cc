@@ -129,13 +129,14 @@ TEST(ArmPlacesTest, TrueExactlyForTheTurretsAndAPlacedThrowable) {
     }
 }
 
-TEST(ArmCarriesMinesTest, TrueExactlyForAGrenadeArmWithAHoverOrPlacedWeapon) {
+TEST(ArmCarriesMinesTest, TrueExactlyForAGrenadeArmWithAHoverOrPlacedThrowable) {
     for (weapon::WeaponDescription const& d : weapon::k_weapons) {
         if (!fitsArmSlot(d.type)) continue;
         for (std::size_t i = 0; i < k_arm_item_count; ++i) {
             auto const item = static_cast<ArmItem>(i);
-            bool const mine = weapon::behavior(d.type) == weapon::ImpactBehavior::k_hover ||
-                              weapon::behavior(d.type) == weapon::ImpactBehavior::k_placed;
+            bool const mine = weapon::isArmThrowable(d.type) &&
+                              (weapon::behavior(d.type) == weapon::ImpactBehavior::k_hover ||
+                               weapon::behavior(d.type) == weapon::ImpactBehavior::k_placed);
             EXPECT_EQ(armCarriesMines(item, d.type), item == ArmItem::k_grenade && mine)
                 << d.name << " item " << i;
         }

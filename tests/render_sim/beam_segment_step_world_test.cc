@@ -7,6 +7,7 @@
 #include <cstdint>
 
 #include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/testing/agent_fixtures.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/types.hpp"
@@ -27,17 +28,6 @@
 // simulation kernel (scripts/check_structural_deps.sh assertion 5).
 namespace unbound {
 namespace {
-
-// A default-constructed agent with the Light suit's own energy/armor maxima and a full arm pouch
-// -- what a spawn factory gives a fresh body (PlayerState itself defaults all three to 0).
-// ISSUE 26-09-13-06 Share duplicated test fixtures and helpers
-PlayerState freshAgent() {
-    PlayerState state;
-    state.live.vitals.energy = suit::describe(state.spawn.suit_type).energy;
-    state.live.vitals.armor = suit::describe(state.spawn.suit_type).armor;
-    state.live.arm.items_ready = suit::describe(state.spawn.suit_type).grenades;
-    return state;
-}
 
 // End-to-end: a railgun fired dead level at a 40m box through a real stepWorld tick lands within
 // one grapple hook's own radius (the nearest "small tolerance" concept this codebase names,

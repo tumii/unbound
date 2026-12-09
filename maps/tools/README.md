@@ -27,7 +27,10 @@ ignored by `map_compile`) and optional generator scripts (`gen_<name>.py`).
 Sources are checked in; `.ubdmap` files are build products. `maps/BUILD.bazel`
 has one `<name>_ubdmap_gen` genrule per map; `bazel build //...` bakes them all
 into the binaries' runfiles, `bazel build //maps:<name>_ubdmap_gen` bakes one.
-A new map needs its genrule registered by hand.
+A source directory without a hand-written genrule (a map made with the editor's
+New, say) gets one from `maps_sources()` (`maps/maps.bzl`) and joins
+`:all_ubdmaps`; a hand-written genrule (needed for a custom bake or
+generator check) replaces the generated one.
 
 Manifest keys (see `world/map_compile_lib.cpp` for the full grammar):
 
@@ -772,5 +775,4 @@ tree; there is no authentication.
 - `GET /api/maps`: every `maps/<stem>_source/` with one root-level manifest, sorted; fills the toolbar dropdown.
 - `GET` / `PUT /maps/<name>.unbmap`: pack / unpack that source directory on the fly; no bundle file exists on disk. `PUT` replaces the files the bundle names and leaves the rest (`gen_<name>.py`, licences, `editor.json`); it answers 400 with the failing `check_bundle` finding instead of writing a broken tree.
 - `POST /api/bake/<name>`: runs `bazel build //maps:<name>_ubdmap_gen` in the background (one at a time; a second POST gets 409). `GET /api/bake` polls `idle` / `running` / `done`, the exit code and the last 20 output lines. A running game must be restarted to pick up the new `.ubdmap`.
-- Baking a map created with New fails with Bazel's "no such target" until its genrule is registered in `maps/BUILD.bazel`.
 - Under `http:` / `https:` Save writes through the server and the map dropdown and Bake button appear; under `file://` they stay hidden and the editor issues no network requests.

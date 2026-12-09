@@ -3759,59 +3759,6 @@ TEST(GameServerTest, ShockForcedFlagDropFiresAFlagDroppedMatchEventWhileTheCarri
 }
 
 // -- The round hooks (rules/slice_wars.hpp) ---------------
-// A minimal 3-slice slice-wars-legal map, built on flatFloor() (9x9 cells, 2000mm apart, so x/y
-// each span [-8000, 8000] mm): zones[0]/[1]/[2] are 2500mm-radius circles centered at
-// y = -6000/0/6000 mm (x = 0) -- team 1's end, the front, team 2's end -- team 1's flag stand sits
-// at zones[0]'s center and team 2's at zones[2]'s, and every zone has one linked spawn zone per
-// team: 400mm-radius circles at x = -5000 (team 1) / +5000 (team 2) mm, same y as their own zone
-// -- well clear of k_flag_grab_radius_mm (1500mm) from either stand, so an ordinary respawn at an
-// end slice never auto-grabs a flag, and clear of the protector turret's own footprint (3000mm
-// from the stand toward that same spawn point). Matches rules/slice_wars_test.cc's own fixture
-// (kept independent per-file, see BUILD).
-
-GameMap sliceWarsValidMap() {
-    GameMap map = flatFloor();
-    double const rows_mm[3] = {-6000.0, 0.0, 6000.0};
-    for (std::size_t i = 0; i < 3; ++i) {
-        MapZone zone;
-        zone.kind = MapZoneKind::k_capture;
-        zone.footprint.shape = RegionShape::k_circle;
-        zone.footprint.center_x_mm = 0.0;
-        zone.footprint.center_y_mm = rows_mm[i];
-        zone.footprint.radius_mm = 2500.0;
-        zone.name = "zone" + std::to_string(i);
-        map.zones.push_back(zone);
-
-        SpawnZone team1;
-        team1.footprint.shape = RegionShape::k_circle;
-        team1.footprint.center_x_mm = -5000.0;
-        team1.footprint.center_y_mm = rows_mm[i];
-        team1.footprint.radius_mm = 400.0;
-        team1.team_id = 1;
-        team1.zone_index = static_cast<std::int32_t>(i);
-        map.spawn_zones.push_back(team1);
-
-        SpawnZone team2 = team1;
-        team2.footprint.center_x_mm = 5000.0;
-        team2.team_id = 2;
-        map.spawn_zones.push_back(team2);
-    }
-
-    MapObjective stand1;
-    stand1.kind = ObjectiveKind::k_flag_stand;
-    stand1.team_id = 1;
-    stand1.x_mm = 0.0;
-    stand1.y_mm = rows_mm[0];
-    stand1.z_mm = 0.0;
-    map.objectives.push_back(stand1);
-
-    MapObjective stand2 = stand1;
-    stand2.team_id = 2;
-    stand2.y_mm = rows_mm[2];
-    map.objectives.push_back(stand2);
-
-    return map;
-}
 
 // A spawnable duelist at map (x_mm, y_mm), ground level -- like makeDuelist, but on the row a
 // slice-wars zone actually occupies (makeDuelist only ever varies x, y = 0).

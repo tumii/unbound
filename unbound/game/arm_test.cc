@@ -173,6 +173,11 @@ TEST(ArmCarriesMinesTest, FalseForEveryNonGrenadeItemEvenWithAMineChassis) {
     EXPECT_FALSE(armCarriesMines(ArmItem::k_grapple, mine_spec));
 }
 
+TEST(ArmCarriesMinesTest, AGrenadeItemWithTheProtectorNeitherPlacesNorCarriesMines) {
+    EXPECT_FALSE(armPlaces(ArmItem::k_grenade, weapon::WeaponType::k_protector));
+    EXPECT_FALSE(armCarriesMines(ArmItem::k_grenade, weapon::WeaponType::k_protector));
+}
+
 // The payload never matters, only the chassis.
 TEST(ArmCarriesMinesTest, PayloadDoesNotAffectTheResult) {
     EXPECT_TRUE(armCarriesMines(

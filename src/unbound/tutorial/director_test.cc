@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "src/unbound/server/game_server.hpp"
+#include "src/unbound/testing/agent_fixtures.hpp"
 #include "src/unbound/tutorial/bots.hpp"
 #include "src/unbound/tutorial/course.hpp"
 #include "src/unbound/tutorial/steps.hpp"
@@ -50,16 +51,6 @@
 // otherwise.
 namespace unbound::tutorial {
 namespace {
-
-// A default-constructed agent with the Light suit's own energy/armor maxima and a full arm pouch
-// -- what a spawn factory gives a fresh body (PlayerState itself defaults all three to 0).
-PlayerState freshAgent() {
-    PlayerState state;
-    state.live.vitals.energy = suit::describe(state.spawn.suit_type).energy;
-    state.live.vitals.armor = suit::describe(state.spawn.suit_type).armor;
-    state.live.arm.items_ready = suit::describe(state.spawn.suit_type).grenades;
-    return state;
-}
 
 GameMap const& tutorialMap() {
     static GameMap const k_map = loadMap("maps/ubd_tutorial.ubdmap");
