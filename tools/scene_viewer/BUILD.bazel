@@ -415,6 +415,7 @@ cc_binary(
         "//src/unbound/app:ballistic_tilt",
         "//src/unbound/app:build_stamp",
         "//src/unbound/app:build_stamp_text",
+        "//unbound/common:game_version",
         "//unbound/game:game_mode",
         "//src/unbound/app:config_menu",
         "//src/unbound/shell:cameras",

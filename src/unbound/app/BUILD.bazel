@@ -1167,6 +1167,7 @@ cc_binary(
     visibility = ["//visibility:public"],
     deps = [
         "//unbound/common:file_kinds",
+        "//unbound/common:game_version",
         ":staged_load",
         "//src/unbound/shell:load_progress",
         "//src/unbound/session:command_rules",

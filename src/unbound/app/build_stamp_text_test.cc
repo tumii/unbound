@@ -10,21 +10,21 @@
 
 #include "unbound/common/file_kinds.hpp"
 
-// buildStampLine: `<commit>_<os>`, both passed through unchanged. buildStampMapLine: the map-stem
-// rule (path separators, ".map.ubd", one leading "ubdev_" or "ubd_" stripped, never cut) and the
-// four join cases of stem and mode.
+// buildStampLine: `<version>_<commit>_<os>`, all passed through unchanged. buildStampMapLine: the
+// map-stem rule (path separators, ".map.ubd", one leading "ubdev_" or "ubd_" stripped, never cut)
+// and the four join cases of stem and mode.
 
 namespace unbound::app {
 namespace {
 
-TEST(BuildStampLineTest, JoinsCommitAndOs) {
-    EXPECT_EQ(buildStampLine("4e086536", "lnx"), "4e086536_lnx");
-    EXPECT_EQ(buildStampLine("unknown", "win"), "unknown_win");
+TEST(BuildStampLineTest, JoinsVersionCommitAndOs) {
+    EXPECT_EQ(buildStampLine("2650A", "4e086536", "lnx"), "2650A_4e086536_lnx");
+    EXPECT_EQ(buildStampLine("2650A", "unknown", "win"), "2650A_unknown_win");
 }
 
 TEST(BuildStampLineTest, EmptyPartsAndLongCommitPassThrough) {
-    EXPECT_EQ(buildStampLine("", ""), "_");
-    EXPECT_EQ(buildStampLine("0123456789abcdef", "win"), "0123456789abcdef_win");
+    EXPECT_EQ(buildStampLine("", "", ""), "__");
+    EXPECT_EQ(buildStampLine("2650A", "0123456789abcdef", "win"), "2650A_0123456789abcdef_win");
 }
 
 TEST(BuildStampMapLineTest, DetailExamples) {
