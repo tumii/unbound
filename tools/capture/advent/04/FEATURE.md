@@ -9,7 +9,7 @@ Times are digest ms, which equal the recording ms of the captures.
 
 Names (`--name` and the agents' `name=`) say each team's faction, team 1 being drawn as CORE and team 2 as DEEP: `core light`, `deep heavy`, `deep medium`.
 
-Both: `--map katabatic_ta --mode ctf --route-agent "0=routes/katabatic_ta.json" --viewer 0 --name 'core light'`, recorded with `--digest` and `--trace` to `generated/advent/04/feature_<scene>.{ubreplay,digest,trace}`.
+Both: `--map katabatic_ta --mode ctf --route-agent "0=routes/katabatic_ta.json" --viewer 0 --name 'core light'`, recorded with `--digest` and `--trace` to `generated/advent/04/feature_<scene>.{replay.ubd,digest,trace}`.
 Heavy (agent 1): `suit=heavy,team=2,x=179083,y=208751,yaw=248.2,slot=2,name=deep heavy`, by its flag. Per scene two keys: `1:look:<yaw>,<pitch>@0` toward V, the light's position 2000 ms before the mark, then `1:aim_lead:0:300@<mark + 300>`, which brings the crosshair onto the light with a 300 ms lag.
 
 V is read from a reference run of the same scene with the heavy on `1:aim_at:0@0` (`feature_<scene>_ref.*`; the heavy's look moves nothing of the light, and the reference and recorded digests and laser traces are byte-identical). Trace ms = digest ms + 3020. The look goes from the heavy's eye (179083, 208751, trace z + 1700 = 33700).
