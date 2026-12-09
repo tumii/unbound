@@ -8,13 +8,13 @@
 #include <deque>
 #include <optional>
 
+#include "src/unbound/render/shield_blink.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/color_palette.hpp"
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/color.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/common/units.hpp"
-#include "unbound/common/vec3.hpp"
 #include "unbound/common/weapon/projectile_palette.hpp"
 #include "unbound/common/weapon/projectile_properties.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
@@ -58,51 +58,54 @@ namespace unbound {
     return SDL_FColor{f.r, f.g, f.b, 1.0f};
 }
 
-/// \brief A projectile body's own color, `opaqueSdlColor(projectileHue(kind))`
+/// \brief A projectile body's own color, `opaqueSdlColor(projectileColor(kind))`
 ///   (`unbound/common/weapon/projectile_palette.hpp`), for the call sites that know only the body
 ///   (the overview symbols): white for a body without a color of its own. Everything that knows the
 ///   firing weapon draws with `colorForProjectile`.
 /// \todo ISSUE 26-09-07-02 Fix railgun colour and model readability
 inline constexpr SDL_FColor colorForProjectileKind(weapon::ProjectileType kind) {
-    return opaqueSdlColor(projectileHue(kind));
+    return opaqueSdlColor(projectileColor(kind));
 }
 
-/// \brief A round's, its trail's and its explosion's colour: `opaqueSdlColor(weaponHue(fired_by))`
-///   (`unbound/common/weapon/projectile_palette.hpp`; `weaponHue` is `weapon::color`) -- the body's
+/// \brief A round's, its trail's and its explosion's colour:
+/// `opaqueSdlColor(weapon::color(fired_by))`
+///   (`unbound/common/weapon/weapons.hpp`) -- the body's
 ///   color, mixed with a tinting payload's (a shuriken is a white-blue disc), or the payload's own
 ///   color for a body without one (a grenade reads red/orange/cyan by payload).
 /// \detail A round whose behavior hovers (a mine) draws its two-disc figure in its payload's
 ///   colour (`mineCoreColor`), the same as the settled hover mine deployable it becomes.
 /// \todo ISSUE 26-09-16-01 Fix shuriken round, launcher and trail look
 inline constexpr SDL_FColor colorForProjectile(weapon::WeaponType fired_by) {
-    return opaqueSdlColor(weaponHue(fired_by));
+    return opaqueSdlColor(weapon::color(fired_by));
 }
 
 /// \brief A round's (and its trail's) draw colour as the palette resolves it for its owner:
-///   `opaqueSdlColor(paletteProjectile(palette, owner_agent, owner_team, weaponHue(fired_by)))`.
-///   Equals `colorForProjectile(fired_by)` whenever the palette leaves the round unmixed.
+///   `opaqueSdlColor(paletteProjectile(palette, owner_agent, owner_team,
+///   weapon::color(fired_by)))`. Equals `colorForProjectile(fired_by)` whenever the palette leaves
+///   the round unmixed.
 [[nodiscard]] inline SDL_FColor roundColor(ColorPalette const& palette, std::uint64_t owner_agent,
                                            std::uint8_t owner_team, weapon::WeaponType fired_by) {
-    return opaqueSdlColor(paletteProjectile(palette, owner_agent, owner_team, weaponHue(fired_by)));
+    return opaqueSdlColor(
+        paletteProjectile(palette, owner_agent, owner_team, weapon::color(fired_by)));
 }
 
 /// \brief `roundColor` for a call site that knows only the round's body kind:
-///   `opaqueSdlColor(paletteProjectile(palette, owner_agent, owner_team, projectileHue(kind)))`.
+///   `opaqueSdlColor(paletteProjectile(palette, owner_agent, owner_team, projectileColor(kind)))`.
 ///   Equals `colorForProjectileKind(kind)` whenever the palette leaves the round unmixed.
 [[nodiscard]] inline SDL_FColor roundKindColor(ColorPalette const& palette,
                                                std::uint64_t owner_agent, std::uint8_t owner_team,
                                                weapon::ProjectileType kind) {
-    return opaqueSdlColor(paletteProjectile(palette, owner_agent, owner_team, projectileHue(kind)));
+    return opaqueSdlColor(
+        paletteProjectile(palette, owner_agent, owner_team, projectileColor(kind)));
 }
 
 // --- Weapon box palette ----------------------------------------------------
 
-/// \brief The weapon box's colour per `weapon::WeaponType` -- also the HUD reload bar's and the
-/// melee
-///   swing trail's colour for that weapon: `weapon::color(type)`, the same colour its rounds fly in
-///   (the sword light grey, the shock baton cyan, the speed lance white, a disc launcher blue, a
-///   shuriken launcher white-blue). Size reads from the box silhouette (//unbound/modelling:weapon
-///   `weaponBoxHalfExtents`).
+/// \brief The weapon box's colour per `weapon::WeaponType` -- also the HUD reload bar's and
+///   the melee swing trail's colour for that weapon: `weapon::color(type)`, the same colour its
+///   rounds fly in (the sword light grey, the shock baton cyan, the speed lance white, a disc
+///   launcher blue, a shuriken launcher white-blue). Size reads from the box silhouette
+///   (//unbound/modelling:weapon `weaponBoxHalfExtents`).
 [[nodiscard]] inline constexpr SDL_FColor weaponColor(weapon::WeaponType type) {
     return colorForProjectile(type);
 }
@@ -296,17 +299,6 @@ inline constexpr float trailHeadAlphaForProjectile(weapon::ProjectileType kind) 
            (1.0f - static_cast<float>(fade_age_ns) / static_cast<float>(k_beam_fade_ns));
 }
 
-/// \todo ISSUE 26-12-08-09 distanceForMiss has no caller
-/// \brief The path length a beam-kind round travels before its own hard lifetime ends, on a miss
-///   (nothing recorded a `position_at_despawn` -- it simply expired mid-flight):
-///   `magnitude(velocity) * lifetime`.
-[[nodiscard]] inline Length distanceForMiss(Vec3<ExactSpeed> const& velocity,
-                                            NanosecondI64 lifetime) {
-    Speed const speed = magnitude(velocity);
-    double const lifetime_s = static_cast<double>(lifetime.numerical_value_in(ns)) * 1e-9;
-    return speed * (lifetime_s * s);
-}
-
 // Fallback trail color when no per-player effect color is supplied (drawTrail's
 // default). The ego's trail is normally drawn in the player's configured effect
 // color.
@@ -414,17 +406,11 @@ inline constexpr SDL_Color k_shield_bar_color{70, 140, 255, 130};
 /// \brief Alpha of an agent's shield overlay over its health bar; the RGB is the agent's own
 ///   effect colour (both backends).
 inline constexpr std::uint8_t k_shield_bar_overlay_alpha = k_shield_bar_color.a;
-// Still used for the HUD shield bar's own regen pulse (drawShieldRegenPulse, hud.cpp), the
-// overcharge indicator's complementary blink (overcharge_visual.hpp) and a DEPLOYABLE's own
-// shield-shell blink (suit_render.hpp's shieldDrawBorder) -- not by a suit's own world-space shield
-// border/shell, which fades from render::shieldFlashAlpha instead (see above).
-inline constexpr std::int64_t k_shield_blink_half_period_ns = 150'000'000;  // 150ms on/off
 
-// --- Structure slice cross-section (2D) -------------------------------
+// --- Deployable slice cross-section outline (2D) ----------------------
 // The 2D view is a vertical cut through the world along the slice line; a
-// structure/deployable solid shows where it crosses that plane. Steel-gray,
-// semi-transparent so ground/agents read through, with a brighter outline.
-inline constexpr SDL_FColor k_structure_slice_fill{0.42f, 0.46f, 0.52f, 0.55f};
+// deployable's solid shows where it crosses that plane, outlined in this
+// bright steel-grey. (Map structures draw in their own StructureStyle.)
 inline constexpr SDL_FColor k_structure_slice_outline{0.78f, 0.84f, 0.92f, 0.9f};
 
 // --- Deployable visuals ------------------------------------------------
@@ -435,7 +421,10 @@ inline constexpr SDL_FColor k_structure_slice_outline{0.78f, 0.84f, 0.92f, 0.9f}
 inline constexpr SDL_FColor k_flag_stand_color{0.55f, 0.58f, 0.62f, 1.0f};
 inline constexpr SDL_FColor k_deployable_empty_color{0.85f, 0.20f, 0.15f, 1.0f};
 inline constexpr float k_deployable_shield_shell_alpha = 0.35f;
+/// \brief How far a box-shaped deployable's shield shell stands off its solid on every side
+///   (`deployableShieldShellBox`): positive, so the solid lies strictly inside the shell.
 inline constexpr double k_deployable_shield_shell_inflate_mm = 150.0;
+static_assert(k_deployable_shield_shell_inflate_mm > 0.0, "the shield shell encloses its solid");
 
 /// \brief A deployable's body colour: `base` (its owner's resolved team colour) at full hit
 ///   points, linear in RGB to `k_deployable_empty_color` at 0; `hitpoint_fraction` is clamped to
@@ -469,20 +458,19 @@ inline constexpr SDL_FColor k_mine_alert_color{1.0f, 0.12f, 0.12f, 1.0f};  // re
 inline constexpr double k_mine_core_radius_scale = 0.5;
 inline constexpr double k_mine_core_cap_half_thickness_mm = 8.0;
 
-/// \brief A `k_mine` deployable's payload core colour: `opaqueSdlColor(payloadHue(payload))`
+/// \brief A `k_mine` deployable's payload core colour: `opaqueSdlColor(payloadColor(payload))`
 ///   (`unbound/common/weapon/projectile_palette.hpp`) -- explosive red, kinetic orange or
-///   `k_shock_hue` cyan, drawn at `k_mine_core_radius_scale` of the mine's own radius, ON TOP of
+///   `k_shock_color` cyan, drawn at `k_mine_core_radius_scale` of the mine's own radius, ON TOP of
 ///   (never instead of) the `mineBodyColor` body.
 [[nodiscard]] constexpr SDL_FColor mineCoreColor(weapon::PayloadType payload) {
-    return opaqueSdlColor(payloadHue(payload));
+    return opaqueSdlColor(payloadColor(payload));
 }
 
 /// \brief How long a mine flashes k_mine_alert_color right after arming -- engineering value,
 ///   "blink red once".
 inline constexpr std::int64_t k_mine_arm_flash_ns = 200'000'000;
-/// \brief The alert blink's full period (ns): red for its first half, the payload colour for its
-/// second
-///   -- engineering value, a 4Hz blink ("blinking red repeatedly").
+/// \brief The alert blink's full period (ns): red for its first half, the payload colour for
+///   its second -- engineering value, a 4Hz blink ("blinking red repeatedly").
 inline constexpr std::int64_t k_mine_alert_blink_period_ns = 250'000'000;
 
 /// \brief Whether a `k_mine` deployable shows `k_mine_alert_color` at `sim_now_ns`: while
@@ -675,10 +663,12 @@ struct MatchBannerViewer {
     std::uint8_t team_id = 0;
 };
 
-/// \todo ISSUE 26-12-07-07 matchBannerFor's Doxygen does not say the feed kinds raise no banner
 /// \brief The banner `event` shows `viewer`, or a `k_none` banner when that event is not this
-///   viewer's business (someone else's promotion or elimination).
-/// \detail k_overtime shows "OVERTIME" in `k_banner_alert_color` to every viewer (own team,
+///   viewer's business (someone else's promotion or elimination) or raises no banner at all.
+/// \detail The feed kinds k_kill, k_player_joined, k_player_left, k_team_joined, k_flag_taken,
+///   k_flag_returned, k_flag_captured, k_flag_dropped and k_flag_denial always give a k_none
+///   banner, to every viewer.
+///   k_overtime shows "OVERTIME" in `k_banner_alert_color` to every viewer (own team,
 ///   enemy team, teamless or spectating alike).
 ///   k_match_end with detail != k_verdict_detail_winner and winner_team 0 (a drawn or leaderless
 ///   match) shows "MATCH DRAW" in `k_banner_neutral_color` to every viewer. Any other k_match_end

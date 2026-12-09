@@ -80,7 +80,7 @@ TEST(DiscPoseTest, DiagonalVelocityGivesAUnitAxisPerpendicularToVelocityAndTilte
     DiscPose const pose = discPose(p);
     EXPECT_NEAR(magnitude(pose.axis), 1.0, 1e-9);
 
-    Vec3<double> const v_hat = normalized(p.live.velocity);
+    Vec3<double> const v_hat = normalized(Vec3<Speed>{p.live.velocity});
     EXPECT_NEAR(dot(pose.axis, v_hat), 0.0, 1e-9);
     EXPECT_GT(pose.axis.z, 0.0);
 }
@@ -132,7 +132,8 @@ TEST(DiscPoseTest, HalfThicknessIsTheDocumentedFractionOfTheRadius) {
         makeDisc(Vec3<ExactSpeed>{1000 * (mm / s), 0 * (mm / s), 0 * (mm / s)},
                  weapon::WeaponType::k_disc_launcher_l);
     DiscPose const pose = discPose(p);
-    EXPECT_DOUBLE_EQ(pose.half_thickness_mm, k_disc_half_thickness_fraction * pose.radius_mm);
+    EXPECT_DOUBLE_EQ(pose.half_thickness_mm,
+                     (static_cast<double>(k_disc_half_thickness_percent) / 100.0) * pose.radius_mm);
 }
 
 TEST(DiscPoseTest, CentreIsTheProjectilesPosition) {

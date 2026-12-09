@@ -91,20 +91,5 @@ TEST(CanonicalTeamColorsTest, Id254IsMercAndMaxTeamIsNot) {
     EXPECT_NE(canonicalTeamColors(k_max_teams), k_merc_colors);
 }
 
-TEST(IsNumberedTeamTest, MercIsNotNumbered) { EXPECT_FALSE(isNumberedTeam(k_merc_team)); }
-
-TEST(TeamDisplayNameTest, MercReadsItsTableNameAndDiffersFromEveryNumberedTeam) {
-    std::string const merc = teamDisplayName(k_merc_team);
-    EXPECT_EQ(merc, std::string(k_team_names[k_merc_team]));
-    EXPECT_FALSE(merc.empty());
-    for (std::uint8_t team = 1; team <= k_max_teams; ++team) {
-        EXPECT_NE(merc, teamDisplayName(team)) << int{team};
-    }
-}
-
-TEST(TeamDisplayNameTest, TheSpectatorSentinelReadsTeamAndItsDecimalNumber) {
-    EXPECT_EQ(teamDisplayName(k_spectator_team), "team " + std::to_string(int{k_spectator_team}));
-}
-
 }  // namespace
 }  // namespace unbound

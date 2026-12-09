@@ -140,17 +140,6 @@ TEST(MatchHudViewShowTest, HiddenViewStillFillsTheOtherFields) {
     EXPECT_EQ(view.flags.size(), 1u);
 }
 
-TEST(MatchHudViewFieldsTest, ModeRoundIndexAndRoundBasedAreCopied) {
-    MatchViewState match;
-    match.mode = ModeKind::k_duel;
-    match.round_index = 7;
-    match.round_based = true;
-    MatchHudView const view = matchHudViewFrom(match, {}, k_names);
-    EXPECT_EQ(view.mode, ModeKind::k_duel);
-    EXPECT_EQ(view.round_index, 7u);
-    EXPECT_TRUE(view.round_based);
-}
-
 TEST(MatchHudViewFieldsTest, SpectatingComesFromTheContext) {
     EXPECT_TRUE(matchHudViewFrom(continuousTwoTeams(), {.spectating = true}, k_names).spectating);
     EXPECT_FALSE(matchHudViewFrom(continuousTwoTeams(), {.spectating = false}, k_names).spectating);

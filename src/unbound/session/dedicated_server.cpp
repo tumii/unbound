@@ -123,18 +123,27 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
                                      replay_settings.fidelity};
     link.setQueryResponder(static_cast<std::uint8_t>(MessageType::k_server_info_request),
                            [&host] { return encodeServerInfo(host.serverInfo()); });
-    // The minimap watch queries (browser panel, out-of-band like server info above): the terrain
-    // shading never changes mid-map, so it is built and pre-encoded ONCE here, never per query;
-    // the overview itself reads the host's live authoritative world on every query.
-    OverviewTerrain const overview_terrain =
-        buildOverviewTerrain(*map, k_overview_terrain_cells, k_overview_terrain_cells);
-    std::vector<std::byte> const overview_terrain_bytes = encodeOverviewTerrain(overview_terrain);
+    // The minimap watch queries (browser panel, out-of-band like server info above), answered on
+    // this thread inside host.poll(). Both read the current map (active_map, which a /map
+    // replaces): the overview reads the host's live authoritative world on every query; the
+    // terrain shading never changes within one map generation, so it is built and pre-encoded
+    // once per generation, never per query.
+    std::optional<std::uint32_t> overview_terrain_generation;
+    std::vector<std::byte> overview_terrain_bytes;
     link.setQueryResponder(
-        static_cast<std::uint8_t>(MessageType::k_overview_request), [&host, map] {
-            return encodeOverview(buildOverviewFrame(host.state(), *map, std::nullopt));
+        static_cast<std::uint8_t>(MessageType::k_overview_request), [&host, &active_map] {
+            return encodeOverview(buildOverviewFrame(host.state(), *active_map, std::nullopt));
         });
-    link.setQueryResponder(static_cast<std::uint8_t>(MessageType::k_overview_terrain_request),
-                           [&overview_terrain_bytes] { return overview_terrain_bytes; });
+    link.setQueryResponder(
+        static_cast<std::uint8_t>(MessageType::k_overview_terrain_request),
+        [&host, &active_map, &overview_terrain_generation, &overview_terrain_bytes] {
+            if (overview_terrain_generation != host.mapGeneration()) {
+                overview_terrain_bytes = encodeOverviewTerrain(buildOverviewTerrain(
+                    *active_map, k_overview_terrain_cells, k_overview_terrain_cells));
+                overview_terrain_generation = host.mapGeneration();
+            }
+            return overview_terrain_bytes;
+        });
 
     std::vector<std::uint64_t> served_ids;
     auto next_tick = std::chrono::steady_clock::now();

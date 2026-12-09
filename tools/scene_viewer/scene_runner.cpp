@@ -10,22 +10,30 @@
 #include <fstream>
 #include <numbers>
 #include <string>
+#include <string_view>
 #include <system_error>
+#include <type_traits>
+#include <variant>
 
+#include "src/unbound/config/game_config_fields.hpp"
 #include "src/unbound/config/loadout_config.hpp"
 #include "src/unbound/physics/ballistic_aim.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/platform/paths.hpp"
 #include "src/unbound/render/look_at.hpp"
 #include "src/unbound/rules/spawn_state.hpp"
+#include "src/unbound/shell/color_settings.hpp"
 #include "src/unbound/shell/spawn_hold.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
+#include "src/unbound/world/color_palette.hpp"
+#include "src/unbound/world/color_scheme.hpp"
 #include "src/unbound/world/spawn_surface.hpp"
 #include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/flag.hpp"
+#include "unbound/game/game_mode.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/agent_queries.hpp"
 #include "unbound/kinematics/projectile.hpp"
@@ -44,12 +52,13 @@ namespace {
 // The loadout one agent spec spawns with; see resolveLoadout.
 Loadout resolveAgentLoadout(SceneAgentSpec const& spec, GameConfig const& config) {
     Loadout loadout = spec.loadout_index == 0 ? defaultLoadout(spec.suit)
-                                              : app::loadoutFromConfig(config, spec.loadout_index);
+                                              : loadoutFromConfig(config, spec.loadout_index);
+    ArmItem const arm_item = spec.arm_item.value_or(armItem(loadout));
     if (spec.weapons.has_value()) loadout.weapons = *spec.weapons;
     weapon::WeaponType const loadout_arm = armWeapon(loadout);
     weapon::WeaponType const throwable = spec.grenade.value_or(
         weapon::isArmThrowable(loadout_arm) ? loadout_arm : weapon::k_default_arm_throw);
-    setArmChoices(loadout, spec.arm_item, weapon::behavior(throwable), weapon::payload(throwable),
+    setArmChoices(loadout, arm_item, weapon::behavior(throwable), weapon::payload(throwable),
                   loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)]);
     return sanitizeLoadout(loadout);
 }
@@ -117,10 +126,29 @@ void appendLine(std::string* out, std::string const& line) {
     *out += '\n';
 }
 
+/// \brief Copies every `color_` key's value (`color_scheme`, each override colour and percent) of
+///   `from` into `to`; every other field of `to` is left as it was.
+void copyColorKeys(GameConfig const& from, GameConfig& to) {
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (!field.key.starts_with("color_")) continue;
+        std::visit(
+            [&](auto const& spec) {
+                using Spec = std::decay_t<decltype(spec)>;
+                if constexpr (std::is_same_v<Spec, ColorField>) {
+                    to.*spec.r = from.*spec.r;
+                    to.*spec.g = from.*spec.g;
+                    to.*spec.b = from.*spec.b;
+                } else if constexpr (!std::is_same_v<Spec, BindingField>) {
+                    to.*spec.member = from.*spec.member;
+                }
+            },
+            field.spec);
+    }
+}
+
 }  // namespace
 
 std::string sceneConfigDir() {
-    // ISSUE 26-12-08-06 the scene viewer cannot show colour-scheme or side tints
     if (char const* env_dir = std::getenv("UNBOUND_CONFIG_DIR");
         env_dir != nullptr && env_dir[0] != '\0') {
         return env_dir;
@@ -131,8 +159,20 @@ std::string sceneConfigDir() {
 GameConfig loadSceneConfig(SceneScript const& script) {
     bool const any_saved_loadout = std::ranges::any_of(
         script.agents, [](SceneAgentSpec const& agent) { return agent.loadout_index != 0; });
-    if (!any_saved_loadout) return GameConfig{};
-    return loadGameConfigNamedSet(sceneConfigDir(), "default");
+    GameConfig const saved_set = loadGameConfigNamedSet(sceneConfigDir(), "default");
+    if (any_saved_loadout) return saved_set;
+    GameConfig config;
+    copyColorKeys(saved_set, config);
+    return config;
+}
+
+ColorPalette scenePalette(GameConfig const& config, WorldState const& world) {
+    ColorViewer viewer{std::nullopt, k_spectator_team};
+    if (!world.agents.empty()) {
+        viewer =
+            ColorViewer{world.agents.front().spawn.agent_id, world.agents.front().spawn.team_id};
+    }
+    return buildColorPalette(shell::colorSettingsFromConfig(config), viewer);
 }
 
 Loadout resolveLoadout(SceneScript const& script, GameConfig const& config) {
@@ -172,6 +212,22 @@ SceneSetup buildSceneSetup(SceneScript const& script, GameMap const& base_map,
     WorldState& world = setup.world;
     world.tick = tickFromNanos(0);
     world.rules.constraint = freeHeading();
+
+    auto const ego_relative_slot = static_cast<std::ptrdiff_t>(base_map.structures.size());
+    for (SceneStructureSpec const& spec : script.structures) {
+        StructurePrimitive structure;
+        structure.kind =
+            spec.kind == SceneStructureKind::k_box ? StructureKind::k_box : StructureKind::k_wedge;
+        structure.center_x_mm = spec.center_mm.x;
+        structure.center_y_mm = spec.center_mm.y;
+        structure.center_z_mm = spec.center_mm.z;
+        structure.half_x_mm = spec.half_extents_mm.x;
+        structure.half_y_mm = spec.half_extents_mm.y;
+        structure.half_z_mm = spec.half_extents_mm.z;
+        structure.yaw_rad = spec.yaw_deg * std::numbers::pi / 180.0;
+        structure.style = setup.map.structure_style;
+        setup.map.structures.push_back(structure);
+    }
 
     for (std::size_t i = 0; i < script.agents.size(); ++i) {
         SceneAgentSpec const& spec = script.agents[i];
@@ -265,7 +321,7 @@ SceneSetup buildSceneSetup(SceneScript const& script, GameMap const& base_map,
         pole.radius_mm = script.pole->radius_mm;
         pole.top_radius_mm = script.pole->radius_mm;
         pole.style = setup.map.structure_style;
-        setup.map.structures.push_back(pole);
+        setup.map.structures.insert(setup.map.structures.begin() + ego_relative_slot, pole);
     }
 
     if (script.box_ahead_mm.has_value()) {
@@ -293,22 +349,8 @@ SceneSetup buildSceneSetup(SceneScript const& script, GameMap const& base_map,
         if (script.box_style.outline_color) {
             box.style.outline_color = to_layer_rgba(*script.box_style.outline_color);
         }
-        setup.map.structures.push_back(box);
-    }
-
-    for (SceneStructureSpec const& spec : script.structures) {
-        StructurePrimitive structure;
-        structure.kind =
-            spec.kind == SceneStructureKind::k_box ? StructureKind::k_box : StructureKind::k_wedge;
-        structure.center_x_mm = spec.center_mm.x;
-        structure.center_y_mm = spec.center_mm.y;
-        structure.center_z_mm = spec.center_mm.z;
-        structure.half_x_mm = spec.half_extents_mm.x;
-        structure.half_y_mm = spec.half_extents_mm.y;
-        structure.half_z_mm = spec.half_extents_mm.z;
-        structure.yaw_rad = spec.yaw_deg * std::numbers::pi / 180.0;
-        structure.style = setup.map.structure_style;
-        setup.map.structures.push_back(structure);
+        std::ptrdiff_t const after_pole = ego_relative_slot + (script.pole.has_value() ? 1 : 0);
+        setup.map.structures.insert(setup.map.structures.begin() + after_pole, box);
     }
 
     for (std::size_t i = 0; i < script.agents.size(); ++i) {

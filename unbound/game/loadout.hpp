@@ -10,6 +10,7 @@
 #include <span>
 #include <string_view>
 
+#include "unbound/common/enum.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/impact_behaviors.hpp"
 #include "unbound/common/weapon/payloads.hpp"
@@ -264,6 +265,7 @@ struct Loadout {
 /// \brief Whether `t` may sit in the arm slot: an arm item (throwable, grapple, protector,
 ///   marker), the railgun, or a small-category weapon. Never a side arm, a medium or large weapon,
 ///   `k_none` or `weapon::WeaponType::k_flag_throw`.
+/// \todo ISSUE 26-09-16-10 Protector turret chaingun damage and arm_only small-category check
 [[nodiscard]] constexpr bool fitsArmSlot(weapon::WeaponType t) {
     if (t == weapon::WeaponType::k_flag_throw) return false;
     if (weapon::isArmItemWeapon(t) || weapon::isArmOnly(t)) return true;
@@ -295,6 +297,9 @@ struct Loadout {
 
 }  // namespace game
 
+// `detail` sits in `unbound` itself, outside the inline namespace `game`: a `detail` nested in
+// the inline namespace would be found beside `unbound::detail` (common/angle.hpp,
+// common/vec3.hpp) and make every `detail::` name ambiguous.
 namespace detail {
 
 /// \brief How many distinct values `field` takes over the arm throwables of `weapon::k_weapons`.
@@ -594,6 +599,20 @@ constexpr void setGrenade(Loadout& loadout, weapon::WeaponType throwable) {
         if (occupied_seen == n) return static_cast<std::uint8_t>(i);
     }
     return std::nullopt;
+}
+
+/// \brief The rank of `slot` among the OCCUPIED non-melee, non-arm slots of `weapons` (1-based):
+///   the `n` with `nthWeaponSlot(weapons, n) == slot`, so the numbered key `n` selects it.
+/// \pre `static_cast<std::size_t>(slot) < k_inventory_slot_count`.
+/// \detail nullopt for the melee slot, the arm slot and an empty slot. Pure, constexpr.
+[[nodiscard]] constexpr std::optional<std::uint8_t> weaponSlotRank(
+    std::array<weapon::WeaponType, k_inventory_slot_count> const& weapons, InventorySlot slot) {
+    auto const target = static_cast<std::uint8_t>(slot);
+    for (std::uint8_t n = 1;; ++n) {
+        std::optional<std::uint8_t> const at = nthWeaponSlot(weapons, n);
+        if (!at.has_value()) return std::nullopt;
+        if (*at == target) return n;
+    }
 }
 
 /// \brief The inventory slot a fresh spawn should have equipped: among `weapons`' OCCUPIED

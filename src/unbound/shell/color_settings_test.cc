@@ -74,7 +74,7 @@ TEST(ColorSettingsFromConfigTest, EachOverrideKeyReachesItsField) {
 // (GameConfig{} with only the scheme and the two projectile percentages set): viewer 7 on team 1,
 // a teammate's round is own, a team-2 round is enemy.
 
-Color projectileColor(ColorSettings const& settings, ColorViewer viewer, std::uint64_t owner,
+Color shownRoundColor(ColorSettings const& settings, ColorViewer viewer, std::uint64_t owner,
                       std::uint8_t owner_team, Color weapon_color) {
     return paletteProjectile(buildColorPalette(settings, viewer), owner, owner_team, weapon_color);
 }
@@ -103,9 +103,9 @@ TEST(DefaultProjectileColoursTest, DefaultAndCanonicalGiveTheWeaponColourForBoth
     for (char const* scheme : {"default", "canonical"}) {
         ColorSettings const s = colorSettingsFromConfig(withScheme(scheme, 50, 50));
         for (weapon::ProjectileType kind : allProjectileKinds()) {
-            Color const w = projectileHue(kind);
-            EXPECT_EQ(projectileColor(s, k_team_one_viewer, k_teammate, 1, w), w) << scheme;
-            EXPECT_EQ(projectileColor(s, k_team_one_viewer, k_enemy, 2, w), w) << scheme;
+            Color const w = projectileColor(kind);
+            EXPECT_EQ(shownRoundColor(s, k_team_one_viewer, k_teammate, 1, w), w) << scheme;
+            EXPECT_EQ(shownRoundColor(s, k_team_one_viewer, k_enemy, 2, w), w) << scheme;
         }
     }
 }
@@ -113,9 +113,9 @@ TEST(DefaultProjectileColoursTest, DefaultAndCanonicalGiveTheWeaponColourForBoth
 TEST(DefaultProjectileColoursTest, OverrideAtZeroPercentGivesTheWeaponColourForBothSides) {
     ColorSettings const s = colorSettingsFromConfig(withScheme("override"));
     for (weapon::ProjectileType kind : allProjectileKinds()) {
-        Color const w = projectileHue(kind);
-        EXPECT_EQ(projectileColor(s, k_team_one_viewer, k_teammate, 1, w), w);
-        EXPECT_EQ(projectileColor(s, k_team_one_viewer, k_enemy, 2, w), w);
+        Color const w = projectileColor(kind);
+        EXPECT_EQ(shownRoundColor(s, k_team_one_viewer, k_teammate, 1, w), w);
+        EXPECT_EQ(shownRoundColor(s, k_team_one_viewer, k_enemy, 2, w), w);
     }
 }
 
@@ -123,11 +123,11 @@ TEST(DefaultProjectileColoursTest, OverrideAboveZeroMixesTowardEachSidesPlayerCo
     for (int p : {1, 50, 100}) {
         ColorSettings const s = colorSettingsFromConfig(withScheme("override", p, p));
         for (weapon::ProjectileType kind : allProjectileKinds()) {
-            Color const w = projectileHue(kind);
-            EXPECT_EQ(projectileColor(s, k_team_one_viewer, k_teammate, 1, w),
+            Color const w = projectileColor(kind);
+            EXPECT_EQ(shownRoundColor(s, k_team_one_viewer, k_teammate, 1, w),
                       mixPercent(w, canonicalTeamColors(1).player, p))
                 << p;
-            EXPECT_EQ(projectileColor(s, k_team_one_viewer, k_enemy, 2, w),
+            EXPECT_EQ(shownRoundColor(s, k_team_one_viewer, k_enemy, 2, w),
                       mixPercent(w, canonicalTeamColors(2).player, p))
                 << p;
         }
@@ -137,9 +137,9 @@ TEST(DefaultProjectileColoursTest, OverrideAboveZeroMixesTowardEachSidesPlayerCo
 TEST(DefaultProjectileColoursTest, OwnAndEnemyRoundsDifferAtFiftyPercentForEveryKind) {
     ColorSettings const s = colorSettingsFromConfig(withScheme("override", 50, 50));
     for (weapon::ProjectileType kind : allProjectileKinds()) {
-        Color const w = projectileHue(kind);
-        EXPECT_NE(projectileColor(s, k_team_one_viewer, k_teammate, 1, w),
-                  projectileColor(s, k_team_one_viewer, k_enemy, 2, w))
+        Color const w = projectileColor(kind);
+        EXPECT_NE(shownRoundColor(s, k_team_one_viewer, k_teammate, 1, w),
+                  shownRoundColor(s, k_team_one_viewer, k_enemy, 2, w))
             << static_cast<int>(kind);
     }
 }
@@ -148,9 +148,9 @@ TEST(DefaultProjectileColoursTest, ASpectatorViewerSeesTheWeaponColour) {
     ColorSettings const s = colorSettingsFromConfig(withScheme("override", 50, 50));
     ColorViewer const spectator{std::nullopt, k_spectator_team};
     for (weapon::ProjectileType kind : allProjectileKinds()) {
-        Color const w = projectileHue(kind);
-        EXPECT_EQ(projectileColor(s, spectator, k_teammate, 1, w), w);
-        EXPECT_EQ(projectileColor(s, spectator, k_enemy, 2, w), w);
+        Color const w = projectileColor(kind);
+        EXPECT_EQ(shownRoundColor(s, spectator, k_teammate, 1, w), w);
+        EXPECT_EQ(shownRoundColor(s, spectator, k_enemy, 2, w), w);
     }
 }
 

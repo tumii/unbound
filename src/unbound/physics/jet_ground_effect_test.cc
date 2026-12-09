@@ -9,6 +9,7 @@
 
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/testing/agent_fixtures.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/kinematics/presentation_fold.hpp"
@@ -23,16 +24,6 @@
 // branch are unaffected; a dash folds into AgentPresentation::last_dash_at.
 namespace unbound {
 namespace {
-
-// A default-constructed agent with the Light suit's own energy/armor maxima and a full arm pouch
-// -- what a spawn factory gives a fresh body (PlayerState itself defaults all three to 0).
-PlayerState freshAgent() {
-    PlayerState state;
-    state.live.vitals.energy = suit::describe(state.spawn.suit_type).energy;
-    state.live.vitals.armor = suit::describe(state.spawn.suit_type).armor;
-    state.live.arm.items_ready = suit::describe(state.spawn.suit_type).grenades;
-    return state;
-}
 
 // The tick a direct step() call below produces; these calls do not depend on the world clock.
 constexpr TickPoint k_step_now = tickFromNanos(k_physics_tick_ns);
@@ -65,19 +56,19 @@ TEST(JetGroundEffectGainTest, ContactGivesExactlyDoubleGain) {
     EXPECT_DOUBLE_EQ(jetGroundEffectGain(0.0), 2.0);
 }
 
-TEST(JetGroundEffectGainTest, MidRangeMatchesTheQuadraticFormula) {
-    EXPECT_DOUBLE_EQ(jetGroundEffectGain(1500.0), 1.25);
+TEST(JetGroundEffectGainTest, HalfTheRangeMatchesTheQuadraticFormula) {
+    EXPECT_DOUBLE_EQ(jetGroundEffectGain(k_jet_ground_effect_range_mm / 2.0), 1.25);
 }
 
 TEST(JetGroundEffectGainTest, JustBelowRangeIsStillAboveUnity) {
-    double const gain = jetGroundEffectGain(2999.9);
+    double const gain = jetGroundEffectGain(k_jet_ground_effect_range_mm - 0.1);
     EXPECT_GT(gain, 1.0);
     EXPECT_LT(gain, 1.0000001);
 }
 
 TEST(JetGroundEffectGainTest, AtAndBeyondRangeIsExactlyUnity) {
-    EXPECT_DOUBLE_EQ(jetGroundEffectGain(3000.0), 1.0);
-    EXPECT_DOUBLE_EQ(jetGroundEffectGain(1'000'000.0), 1.0);
+    EXPECT_DOUBLE_EQ(jetGroundEffectGain(k_jet_ground_effect_range_mm), 1.0);
+    EXPECT_DOUBLE_EQ(jetGroundEffectGain(k_jet_ground_effect_range_mm * 1000.0), 1.0);
 }
 
 TEST(JetGroundEffectGainTest, IsMonotoneNonIncreasingAcrossTheRangeIn100mmSteps) {
@@ -164,21 +155,24 @@ TEST(JetGroundEffectStepTest, ClampedForwardOnlyJetStillHovers) {
     EXPECT_NEAR(vz, 0.0, 1.0);
 }
 
-TEST(JetGroundEffectStepTest, OneAndAHalfMetresClearanceGivesGainWithinOnePercentOfTheFormula) {
+TEST(JetGroundEffectStepTest, HalfRangeClearanceGivesGainWithinOnePercentOfTheFormula) {
     GameMap const map = makeFlatGroundMap();
     PlayerState state = freshAgent();
-    state.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 1500 * mm};
+    state.live.body.position = Vec3Point<ExactLength>{
+        0 * mm, 0 * mm, static_cast<std::int64_t>(k_jet_ground_effect_range_mm / 2.0) * mm};
     PlayerInputState input;
     input.controls.jet_held = true;
     input.controls.thrust_z = 1;
 
     AgentStep const next_step = step(state, input, k_step_now, map);
-    PlayerState const next = next_step.state;
 
+    ASSERT_GE(next_step.debug.jet_clearance_mm, 0.0);  // the cast found the ground in range
+    double const expected_gain = jetGroundEffectGain(next_step.debug.jet_clearance_mm);
+    ASSERT_GT(expected_gain, 1.0);
     double const pre_plan_mag =
         thrustAccel(suit::SuitType::k_light).numerical_value_in(mm / (s * s));
     double const actual_gain = magnitude(next_step.debug.thrust_accel) / pre_plan_mag;
-    EXPECT_NEAR(actual_gain, 1.25, 0.0125);
+    EXPECT_NEAR(actual_gain, expected_gain, expected_gain * 0.01);
 }
 
 TEST(JetGroundEffectStepTest, FiveMetresClearanceIsBeyondCastRangeAndGetsExactlyUnityGain) {

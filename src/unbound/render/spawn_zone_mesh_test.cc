@@ -386,6 +386,35 @@ TEST(SpawnZoneMesh, FillOverPlainGroundTakesTheGroundNormal) {
     }
 }
 
+// Spawn layer 2 open on top of the rock between layers 1 and 2, baked with a normal tilted along
+// y, over a layer 0 tilted along x: the two normals and (0, 0, 1) are all distinguishable.
+GameMap upperSpawnLayerWithTiltedNormal() {
+    GameMap map;
+    map_fixtures_detail::initExtent(&map, k_grid, k_grid, k_cell_mm);
+    map.layers.push_back(map_fixtures_detail::buildTiltedLayer(
+        k_grid, k_grid, k_cell_mm, k_tilt, 0.0, [](double, double) { return 0.0; }));
+    map.layers.push_back(map_fixtures_detail::buildLayer(k_grid, k_grid, k_cell_mm,
+                                                         [](double, double) { return 3000.0; }));
+    map.layers.push_back(map_fixtures_detail::buildTiltedLayer(
+        k_grid, k_grid, k_cell_mm, 0.0, k_tilt, [](double, double) { return 4000.0; }));
+    map.spawn_layer = 2;
+    buildRegionIndex(&map);
+    return map;
+}
+
+TEST(SpawnZoneMesh, FillOnAnUpperSpawnLayerTakesThatLayersNormal) {
+    GameMap map = upperSpawnLayerWithTiltedNormal();
+    map.spawn_zones.push_back(circleZone(-1000.0, 2000.0, 2500.0, /*team=*/1));
+    std::vector<SpawnZoneFill> const fills = buildSpawnZoneFills(map, 400.0, 4, k_lift_mm);
+    ASSERT_EQ(fills.size(), 1u);
+    expectEveryVertexOnTheSpawnSurface(map, fills, k_lift_mm, "spawn layer 2");
+    double const len = std::sqrt(1.0 + (k_tilt * k_tilt));
+    for (TerrainVertex const& v : fills[0].vertices) {
+        EXPECT_NEAR(static_cast<double>(v.position[2]), 4000.0 + k_lift_mm, 1.0);
+        expectNormal(v, 0.0, -k_tilt / len, 1.0 / len);
+    }
+}
+
 // Layer 0 buried: a solid region fills floor..ceiling, so the column is solid up to the slab top.
 GameMap buriedLayerZeroUnderASlab() {
     GameMap map;

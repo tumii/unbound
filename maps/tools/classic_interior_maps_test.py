@@ -79,10 +79,20 @@ def holds(box, p, tol=0.0):
 
 
 def footprint_holds(box, x, y):
+    """Whether (x, y) mm lies in the structure's footprint (FOOTPRINT_TOLERANCE_MM tolerance): a
+    frustum's circle of its larger radius, a tilted structure's axis-aligned rectangle around the
+    (x, y) of its world corners, otherwise its yawed rectangle of half_mm."""
+    tolerance = cp.FOOTPRINT_TOLERANCE_MM
     if box["kind"] == "frustum":
         r = max(box["bottom_radius_mm"], box["top_radius_mm"])
         return (math.hypot(x - box["center_mm"][0], y - box["center_mm"][1])
-                <= r + cp.FOOTPRINT_TOLERANCE_MM)
+                <= r + tolerance)
+    if cp.is_tilted(box):
+        corners = cp.structure_world_corners(box)
+        xs = [corner[0] for corner in corners]
+        ys = [corner[1] for corner in corners]
+        return (min(xs) - tolerance <= x <= max(xs) + tolerance
+                and min(ys) - tolerance <= y <= max(ys) + tolerance)
     yaw = math.radians(box.get("yaw_deg", 0.0))
     dx, dy = x - box["center_mm"][0], y - box["center_mm"][1]
     u = math.cos(yaw) * dx + math.sin(yaw) * dy

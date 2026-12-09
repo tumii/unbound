@@ -15,6 +15,20 @@ cc_library(
     deps = [
         "//src/unbound/world:flat_map",
         "//src/unbound/world:map_data",
+        "//unbound/structure:structure_primitive",
+    ],
+)
+
+# Agent factories (freshAgent) shared by the simulation tests.
+cc_library(
+    name = "agent_fixtures",
+    testonly = True,
+    hdrs = ["agent_fixtures.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//unbound/common:suit",
+        "//unbound/game:arm",
+        "//unbound/state:agent",
     ],
 )
 
@@ -117,5 +131,8 @@ cc_binary(
     name = "gen_skybox_probe",
     testonly = True,
     srcs = ["gen_skybox_probe.cpp"],
-    deps = [":equirect_fixture"],
+    deps = [
+        ":equirect_fixture",
+        "//src/unbound/world:map_catalog",
+    ],
 )

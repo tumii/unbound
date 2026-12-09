@@ -342,13 +342,12 @@ bool isPairFootprint(GameMap const& map, Region const& r) {
            map.layers[r.base_layer].pair_bounded;
 }
 
-// ISSUE 26-11-10-00 Bounded layer pair: comment and test leftovers
 /// \brief Whether the pair whose ceiling is `ceiling_layer` takes part in layer parity at (x, y).
 /// \detail Always true for a pair that is not bounded; a bounded pair is present only where
 ///   (x, y) lies in the shape of one of its footprint regions, found through the per-cell region
-///   index. A point outside the map's extent
-///   is not clamped by the callers: its candidates come from the nearest border cell (as
-///   columnCellIndex clamps) and the unclamped point is tested against their shapes.
+///   index. The callers do not clamp a point outside the map's extent: its candidates come from
+///   the nearest border cell (as columnCellIndex clamps) and the unclamped point is tested against
+///   their shapes.
 /// \pre `ceiling_layer` < map.layers.size().
 bool pairPresentAt(GameMap const& map, std::size_t ceiling_layer, double x_mm, double y_mm) {
     if (!map.layers[ceiling_layer].pair_bounded) return true;

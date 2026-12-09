@@ -19,6 +19,7 @@ namespace {
 constexpr std::size_t k_cached_segments = 2;
 constexpr std::size_t k_viewer_payload_bytes = 8;
 
+/// \brief The message type of `datagram`; nullopt when messageType throws on it.
 std::optional<MessageType> typeOf(std::vector<std::byte> const& datagram) {
     try {
         return messageType(datagram);
@@ -27,6 +28,8 @@ std::optional<MessageType> typeOf(std::vector<std::byte> const& datagram) {
     }
 }
 
+/// \brief The agent id in the first k_viewer_payload_bytes bytes of `payload`, little-endian.
+/// \pre payload holds at least k_viewer_payload_bytes bytes.
 std::uint64_t viewerFromPayload(std::vector<std::byte> const& payload) {
     std::uint64_t agent_id = 0;
     for (std::size_t i = 0; i < k_viewer_payload_bytes; ++i) {
@@ -35,6 +38,7 @@ std::uint64_t viewerFromPayload(std::vector<std::byte> const& payload) {
     return agent_id;
 }
 
+/// \brief The first entry of the time-sorted `entries` whose time is after `t` (upper bound).
 template <typename Entry>
 auto afterTime(std::vector<Entry> const& entries, NanosecondI64 t) {
     return std::upper_bound(
@@ -42,6 +46,8 @@ auto afterTime(std::vector<Entry> const& entries, NanosecondI64 t) {
         [](NanosecondI64 time, Entry const& entry) { return time < entry.time; });
 }
 
+/// \brief The first entry of the time-sorted `entries` whose time is not before `t` (lower
+///   bound).
 template <typename Entry>
 auto atOrAfterTime(std::vector<Entry> const& entries, NanosecondI64 t) {
     return std::lower_bound(

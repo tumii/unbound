@@ -28,6 +28,7 @@ cc_library(
     hdrs = ["arm.hpp"],
     deps = [
         ":arm_item",
+        ":arm_pouch",
         ":deployable",
         "//unbound/common:extension",
         "//unbound/common:suit",
@@ -78,6 +79,12 @@ cc_test(
 cc_library(
     name = "arm_item",
     hdrs = ["arm_item.hpp"],
+)
+
+cc_library(
+    name = "arm_pouch",
+    hdrs = ["arm_pouch.hpp"],
+    deps = ["//unbound/common:units"],
 )
 
 cc_library(
@@ -417,8 +424,6 @@ cc_test(
         ":deployable",
         ":arm_item",
         ":flag",
-        "//unbound/common:units",
-        "//unbound/common:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -475,6 +480,7 @@ cc_test(
         ":flag",
         ":loadout",
         ":loadout_stats",
+        ":rubber_patch",
         ":shield",
         ":shock",
         ":speed_lance",

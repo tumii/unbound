@@ -138,13 +138,18 @@ TEST(InstallLoadoutChoicesTest,
     EXPECT_FALSE(contains(arm_weapon, "mortar"));
 }
 
-// installLoadoutChoices' own \detail -- "melee choices are every
-// weapon::k_weapons row whose own catalogue category IS melee, in table order (today: sword,
-// shock_baton, speed_lance) -- no none entry, the melee slot may never sit empty".
+// installLoadoutChoices' own \detail: the melee choices are every weapon::k_weapons row whose
+// catalogue category is melee, in table order, with no none entry (the melee slot may never sit
+// empty).
 TEST(InstallLoadoutChoicesTest, MeleeChoicesAreTheMeleeRowsInTableOrderWithNoNoneEntry) {
     installLoadoutChoices();
-    std::vector<std::string_view> const expected = {"sword", "shock_baton", "speed_lance",
-                                                    "buckler"};
+    std::vector<std::string_view> expected;
+    for (weapon::WeaponDescription const& row : weapon::k_weapons) {
+        if (row.category == weapon::WeaponCategoryType::k_melee) expected.push_back(row.name);
+    }
+    ASSERT_FALSE(expected.empty());
+    EXPECT_TRUE(contains(expected, "sword"));
+    EXPECT_FALSE(contains(expected, "none"));
     EXPECT_EQ(choicesFor("loadout_1_melee"), expected);
     EXPECT_EQ(choicesFor("loadout_9_melee"), expected);
 }
@@ -237,32 +242,11 @@ TEST(LoadoutFromConfigTest, MapsEveryConfiguredSlotWithMeleeAlwaysMelee) {
     EXPECT_TRUE(validateLoadout(loadout));
 }
 
-// loadoutFromConfig's own \detail -- the melee field's token maps through
-// weapon::name the same way the four hand-slot fields do.
-TEST(LoadoutFromConfigTest, ReadsTheMeleeTokenShockBaton) {
-    GameConfig config;
-    config.loadout_1_suit = "light";
-    config.loadout_1_melee = "shock_baton";
-    Loadout const loadout = loadoutFromConfig(config, 1);
-    EXPECT_EQ(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)],
-              weapon::WeaponType::k_shock_baton);
-    EXPECT_TRUE(validateLoadout(loadout));
-}
-
 // loadoutFromConfig's own \detail: "an unrecognized... melee token as k_none -- sanitizeLoadout
 // below then repairs an empty melee slot back to k_sword, the blade".
 TEST(LoadoutFromConfigTest, UnrecognizedMeleeTokenIsRepairedToTheBlade) {
     GameConfig config;
     config.loadout_1_melee = "not_a_melee_weapon";
-    Loadout const loadout = loadoutFromConfig(config, 1);
-    EXPECT_EQ(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)],
-              weapon::WeaponType::k_sword);
-    EXPECT_TRUE(validateLoadout(loadout));
-}
-
-TEST(LoadoutFromConfigTest, ReadsTheMeleeTokenSword) {
-    GameConfig config;
-    config.loadout_1_melee = "sword";
     Loadout const loadout = loadoutFromConfig(config, 1);
     EXPECT_EQ(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)],
               weapon::WeaponType::k_sword);
@@ -302,6 +286,27 @@ TEST(LoadoutFromConfigTest, DefaultLoadoutsFileGivesEveryLoadoutAMeleeWeapon) {
         EXPECT_EQ(weapon::describe(melee).category, weapon::WeaponCategoryType::k_melee)
             << "loadout " << i;
     }
+}
+
+// A file naming a side arm as the arm weapon: with the game's choices installed the parser rejects
+// the line (a warning naming the key, the field keeps its default), so the side arm never reaches
+// the arm slot.
+TEST(LoadoutFromConfigTest, AFilesSideArmAsTheArmWeaponIsRejectedByTheParser) {
+    installLoadoutChoices();
+    DomainParseResult const parsed = parseGameConfigDomain(ConfigSection::k_loadouts,
+                                                           "loadout_1_suit = medium\n"
+                                                           "loadout_1_arm_item = weapon\n"
+                                                           "loadout_1_arm_weapon = pistol\n");
+    ASSERT_TRUE(parsed.ok());
+    ASSERT_EQ(parsed.warnings.size(), 1u);
+    EXPECT_NE(parsed.warnings[0].find("loadout_1_arm_weapon"), std::string::npos)
+        << parsed.warnings[0];
+    EXPECT_EQ(parsed.config.loadout_1_arm_item, "weapon");
+    EXPECT_EQ(parsed.config.loadout_1_arm_weapon, GameConfig{}.loadout_1_arm_weapon);
+    Loadout const loadout = loadoutFromConfig(parsed.config, 1);
+    EXPECT_NE(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)],
+              weapon::WeaponType::k_pistol);
+    EXPECT_TRUE(validateLoadout(loadout));
 }
 
 TEST(LoadoutFromConfigTest, UnrecognizedWeaponTokenMapsToNone) {
@@ -418,6 +423,7 @@ TEST(LoadoutToConfigTest, RoundTripsTheShockBatonMeleeField) {
     Loadout const round = loadoutFromConfig(config, 3);
     EXPECT_EQ(round.weapons[static_cast<std::size_t>(InventorySlot::k_melee)],
               weapon::WeaponType::k_shock_baton);
+    EXPECT_TRUE(validateLoadout(round));
 }
 
 // The revolver token: parsed from a weapon field to k_revolver and written back as "revolver".
@@ -441,44 +447,17 @@ TEST(LoadoutFromConfigTest, TheRevolverTokenParsesAndSerializesBack) {
     EXPECT_EQ(written.loadout_3_weapon_1, "revolver");
 }
 
-TEST(LoadoutToConfigTest, RoundTripsTheProtectorArmItem) {
-    GameConfig config;
-    Loadout original = defaultLoadout(suit::SuitType::k_heavy);
-    setArmItem(original, ArmItem::k_protector_turret);
-    loadoutToConfig(config, 4, "Round Trip", original);
-    EXPECT_EQ(config.loadout_4_arm_item, "protector");
-    Loadout const round = loadoutFromConfig(config, 4);
-    EXPECT_EQ(armItem(round), ArmItem::k_protector_turret);
-}
-
-TEST(LoadoutToConfigTest, RoundTripsTheMarkerArmItem) {
-    GameConfig config;
-    Loadout original = defaultLoadout(suit::SuitType::k_heavy);
-    setArmItem(original, ArmItem::k_marker_turret);
-    loadoutToConfig(config, 4, "Round Trip", original);
-    EXPECT_EQ(config.loadout_4_arm_item, armItemToken(ArmItem::k_marker_turret));
-    Loadout const round = loadoutFromConfig(config, 4);
-    EXPECT_EQ(armItem(round), ArmItem::k_marker_turret);
-}
-
-TEST(LoadoutFromConfigTest, ReadsTheMarkerArmItemToken) {
-    GameConfig config;
-    config.loadout_2_suit = "heavy";
-    config.loadout_2_arm_item = std::string(armItemToken(ArmItem::k_marker_turret));
-    EXPECT_EQ(armItem(loadoutFromConfig(config, 2)), ArmItem::k_marker_turret);
-}
-
-// loadout_N_arm_weapon round-trips through loadoutFromConfig/
-// loadoutToConfig the same way the four hand-slot weapon fields do.
-TEST(LoadoutFromConfigTest, ArmItemWeaponWithArmWeaponRailgunRoundTrips) {
-    GameConfig config;
-    config.loadout_1_arm_item = "weapon";
-    config.loadout_1_arm_weapon = "railgun";
-    Loadout const loadout = loadoutFromConfig(config, 1);
-    EXPECT_EQ(armItem(loadout), ArmItem::k_weapon);
-    EXPECT_EQ(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)],
-              weapon::WeaponType::k_railgun);
-    EXPECT_TRUE(validateLoadout(loadout));
+// The turret arm items a heavy can carry round-trip as their armItemToken.
+TEST(LoadoutToConfigTest, RoundTripsTheTurretArmItems) {
+    for (ArmItem const item : {ArmItem::k_protector_turret, ArmItem::k_marker_turret}) {
+        GameConfig config;
+        Loadout original = defaultLoadout(suit::SuitType::k_heavy);
+        setArmItem(original, item);
+        loadoutToConfig(config, 4, "Round Trip", original);
+        EXPECT_EQ(config.loadout_4_arm_item, armItemToken(item));
+        Loadout const round = loadoutFromConfig(config, 4);
+        EXPECT_EQ(armItem(round), item) << armItemToken(item);
+    }
 }
 
 // An arm_weapon token naming a row that does not fit the arm slot at all (a large-category

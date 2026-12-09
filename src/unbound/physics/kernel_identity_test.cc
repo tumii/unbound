@@ -5,10 +5,14 @@
 // committed constant. They turn "the kernel did not change" into a checked fact.
 //
 // The first, k_kernel_identity_hash, is a 1,000-tick, six-agent, two-team scenario on a flat floor
-// with a structure, two flag stands, a seeded box, a seeded mine and a seeded marker turret.
-// The second, k_ski_lock_identity_hash, is a 450-tick, three-suit scenario on a stacked map: each
-// suit locks onto a region wall standing on a pair-bounded slab, rides, climbs, descends onto the
-// lock line, jumps off and falls into a shaft.
+// with a structure wall, a floating structure ball, three flag stands (one flag starts planted), a
+// seeded box, a seeded mine and a seeded marker turret. Its grapple agent hooks the ball, the band
+// pulls it in and the rope wraps the wall's top edge, so a change to the band or the rope pivots
+// moves the hash; the seeded mine's blast unearths the planted flag, so a change to the unearth
+// rule moves it too. The second,
+// k_ski_lock_identity_hash, is a 450-tick, three-suit scenario on a stacked map: each suit locks
+// onto a region wall standing on a pair-bounded slab, rides, climbs, descends onto the lock line,
+// jumps off and falls into a shaft.
 //
 // Both constants follow one edit rule. Only two kinds of plan may edit either, and each names the
 // change in its commit message: a plan that intends to change simulation behaviour, and a plan
@@ -60,8 +64,7 @@
 namespace unbound {
 namespace {
 
-// ISSUE 26-10-25-09 The kernel identity scenario never pulls on an attached rope
-constexpr std::uint64_t k_kernel_identity_hash = 0x044122baea2413feULL;
+constexpr std::uint64_t k_kernel_identity_hash = 0xe873cc075fe586f1ULL;
 
 constexpr std::uint64_t k_fnv_offset_basis = 0xcbf29ce484222325ULL;
 constexpr std::uint64_t k_fnv_prime = 0x100000001b3ULL;
@@ -91,8 +94,11 @@ bool isGrenadeLauncher(weapon::WeaponType t) {
 /// \brief Whether `t` is a shotgun: more than one pellet per shot.
 bool isShotgun(weapon::WeaponType t) { return weapon::describe(t).firing.pellets > 1; }
 
-constexpr std::array<WeaponPredicate, 4> k_fired_kinds = {&isDisc, &isChaingun, &isGrenadeLauncher,
-                                                          &isShotgun};
+/// \brief Whether `t` is the boom blaster (fires shockwave parts).
+bool isBoomBlaster(weapon::WeaponType t) { return t == weapon::WeaponType::k_boom_blaster; }
+
+constexpr std::array<WeaponPredicate, 5> k_fired_kinds = {&isDisc, &isChaingun, &isGrenadeLauncher,
+                                                          &isShotgun, &isBoomBlaster};
 
 /// \brief What an agent's arm slot should hold, chosen by property from the weapon table.
 enum class ArmChoice : std::uint8_t {
@@ -176,6 +182,17 @@ constexpr std::array<AgentSetup, 6> k_setups = {
 constexpr std::int64_t k_team_2_stand_x_mm = 7000;
 constexpr std::int64_t k_team_1_stand_x_mm = 7800;
 
+/// \brief A third stand, team 1's, on the floor beside the seeded mine (same x) and off the lane
+///   by more than the grab radius (y = 2000 mm), so no agent walking the lane touches it. Its flag
+///   starts planted there (`k_dropped`), and the seeded mine's floor-level blast unearths it.
+///   Listed after the other two stands, so a capture still reads team 1's first flag.
+constexpr std::int64_t k_planted_stand_x_mm = 3000;
+constexpr std::int64_t k_planted_stand_y_mm = 2000;
+
+/// \brief The planted flag's starting return timer: longer than the seeded mine's arming time,
+///   so the blast unearths it before it returns home.
+constexpr NanosecondI64 k_planted_flag_return_ns = 5'000'000'000 * ns;
+
 /// \brief Where a ground mine of the mine agent is seeded at tick 0 (y = 0, on the floor), near
 ///   the heavy agent's spawn, so it arms and is then triggered or destroyed.
 constexpr std::int64_t k_seeded_mine_x_mm = 3000;
@@ -199,14 +216,26 @@ constexpr std::int64_t k_seeded_marker_x_mm = -1500;
 ///   happens inside the run.
 constexpr NanosecondI64 k_flag_return_ns = 2'000'000'000 * ns;
 
+/// \brief The grapple ball: a structure sphere floating high above the lane (y = 0) beyond the
+///   wall, out of every round's path before `k_hostile_from_tick`. The grapple agent's hook
+///   attaches to it over the wall; the band pulls the agent toward it and the rope wraps the wall's
+///   near top edge on the way.
+constexpr std::int64_t k_hook_ball_x_mm = -3000;
+constexpr std::int64_t k_hook_ball_z_mm = 5000;
+constexpr std::int64_t k_hook_ball_radius_mm = 500;
+
+/// \brief The grapple agent's cast (release) tick.
+constexpr int k_grapple_cast_tick = 408;
+
 /// \brief The slot-switch cycle: melee and the four numbered slots.
 constexpr std::array<InventorySlot, 5> k_slot_cycle = {
     InventorySlot::k_melee, InventorySlot::k_weapon_1, InventorySlot::k_weapon_2,
     InventorySlot::k_weapon_3, InventorySlot::k_weapon_4};
 
 /// \brief The scenario map: `flatFloor` (16 m x 16 m at z = 0) plus a 0.6 m x 4 m x 3 m
-///   structure wall at x = -4500 mm and two flag stands at `k_team_2_stand_x_mm` and
-///   `k_team_1_stand_x_mm`.
+///   structure wall at x = -4500 mm, the grapple ball (`k_hook_ball_x_mm`, `k_hook_ball_z_mm`,
+///   `k_hook_ball_radius_mm`) and three flag stands: at `k_team_2_stand_x_mm`,
+///   `k_team_1_stand_x_mm` and (`k_planted_stand_x_mm`, `k_planted_stand_y_mm`).
 GameMap makeScenarioMap() {
     GameMap map = flatFloor();
     StructurePrimitive wall;
@@ -218,18 +247,29 @@ GameMap makeScenarioMap() {
     wall.half_y_mm = 2000.0;
     wall.half_z_mm = 1500.0;
     map.structures.push_back(wall);
+    StructurePrimitive ball;
+    ball.kind = StructureKind::k_sphere;
+    ball.center_x_mm = static_cast<double>(k_hook_ball_x_mm);
+    ball.center_y_mm = 0.0;
+    ball.center_z_mm = static_cast<double>(k_hook_ball_z_mm);
+    ball.radius_mm = static_cast<double>(k_hook_ball_radius_mm);
+    map.structures.push_back(ball);
     map.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 2,
                                           static_cast<double>(k_team_2_stand_x_mm), 0.0, 0.0});
     map.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 1,
                                           static_cast<double>(k_team_1_stand_x_mm), 0.0, 0.0});
+    map.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 1,
+                                          static_cast<double>(k_planted_stand_x_mm),
+                                          static_cast<double>(k_planted_stand_y_mm), 0.0});
     return map;
 }
 
 /// \brief The initial world: one agent per `k_setups` entry (`agent_id` = its index), spawned by
 ///   `makeAgent` with its loadout, arm state and default slot set the way a spawn sets them; the
-///   map's flags at home (returning after `k_flag_return_ns`); one seeded 1 m box deployable at
-///   x = 1500 mm, one seeded ground mine of agent 3 at `k_seeded_mine_x_mm` and one seeded marker
-///   turret of agent 0 at `k_seeded_marker_x_mm`.
+///   map's flags at home (returning after `k_flag_return_ns`) except the planted stand's, which
+///   starts `k_dropped` on its stand with `k_planted_flag_return_ns` left; one seeded 1 m box
+///   deployable at x = 1500 mm, one seeded ground mine of agent 3 at `k_seeded_mine_x_mm` and one
+///   seeded marker turret of agent 0 at `k_seeded_marker_x_mm`.
 WorldState makeInitialWorld(GameMap const& map) {
     WorldState w;
     w.rules.slice = Slice{};
@@ -257,6 +297,9 @@ WorldState makeInitialWorld(GameMap const& map) {
     }
     w.flags = initialFlags(map);
     w.rules.flag_return_ns = k_flag_return_ns;
+    FlagState& planted_flag = w.flags.back();
+    planted_flag.live.phase = FlagPhase::k_dropped;
+    planted_flag.live.return_remaining_ns = k_planted_flag_return_ns;
     DeployableState box;
     box.spawn.id = w.next_deployable_id++;
     EXPECT_EQ(box.spawn.id, k_box_id);
@@ -293,7 +336,9 @@ WorldState makeInitialWorld(GameMap const& map) {
 ///   a dash every 173; a slot switch every 97 cycling melee and the four numbered slots (so the
 ///   melee slot swings); the throw key held 60 of every 211 ticks (the arm's 0.5 s spin-up),
 ///   except the grapple agent, which holds it from tick 350 over the grapple's 0.5 s spin-up and
-///   casts once on its release at tick 408. The ground-mine agent never jets or
+///   casts once on its release at `k_grapple_cast_tick`, aiming at the grapple ball's centre on
+///   that tick; it holds fire from tick 350 until `k_hostile_from_tick`, so its own rounds
+///   neither cut the rope nor blast it. The ground-mine agent never jets or
 ///   jumps, so it stays on the floor it places its mines on, and holds the throw key on the
 ///   unstaggered cycle (the first 60 of every 211 ticks from tick 0), on which one of its
 ///   placements stays on the floor past its tick. The shock-grenade agent never dashes:
@@ -317,8 +362,13 @@ PlayerInputState scriptedInput(int t, std::size_t id) {
     in.intents.fire_pressed = (t + a) % 37 == 0;
     in.controls.fire_held = (t + a) % 151 >= 51;
     in.intents.throw_held = (t + 17 * a) % 211 < 60;
+    bool const grapple_cast = k_setups[id].arm == ArmChoice::k_grapple && t == k_grapple_cast_tick;
     if (k_setups[id].arm == ArmChoice::k_grapple) {
-        in.intents.throw_held = t >= 350 && t < 408;
+        in.intents.throw_held = t >= 350 && t < k_grapple_cast_tick;
+        if (t >= 350 && t < k_hostile_from_tick) {
+            in.intents.fire_pressed = false;
+            in.controls.fire_held = false;
+        }
     }
     if (k_setups[id].arm == ArmChoice::k_shock_grenade) in.intents.dash_pressed = false;
     if (k_setups[id].arm == ArmChoice::k_ground_mine) {
@@ -332,7 +382,10 @@ PlayerInputState scriptedInput(int t, std::size_t id) {
         in.intents.select_slot = static_cast<std::uint8_t>(
             k_slot_cycle[static_cast<std::size_t>(((t + 19 * a) / 97)) % k_slot_cycle.size()]);
     }
-    if (t < k_hostile_from_tick) {
+    if (grapple_cast) {
+        in.controls.aim_target = Vec3Point<ExactLength>{exactLengthFromMm(k_hook_ball_x_mm), 0 * mm,
+                                                        exactLengthFromMm(k_hook_ball_z_mm)};
+    } else if (t < k_hostile_from_tick) {
         in.controls.aim_target =
             Vec3Point<ExactLength>{exactLengthFromMm(k_setups[id].x_mm + 20000), 0 * mm,
                                    exactLengthFromMm(12000 + 4000 * ((t / 50) % 3))};
@@ -356,9 +409,11 @@ std::uint64_t foldFnv1a(std::uint64_t hash, std::vector<std::byte> const& bytes)
 /// \brief The run's hash and which scenario actions were observed at least once.
 struct RunResult {
     std::uint64_t hash = k_fnv_offset_basis;
-    std::array<bool, 4> fired{};
+    std::array<bool, k_fired_kinds.size()> fired{};
     bool thrown_grenade = false;
     bool grapple_cast = false;
+    bool grapple_attached = false;
+    bool grapple_wrapped = false;
     bool protector_placed = false;
     bool marker_turned = false;
     bool marker_marked = false;
@@ -368,6 +423,7 @@ struct RunResult {
     bool flag_left_home = false;
     bool flag_flying = false;
     bool flag_dropped = false;
+    bool flag_unearthed = false;
     bool flag_returned = false;
     bool flag_captured = false;
     bool shock_hit = false;
@@ -395,11 +451,38 @@ RunResult run() {
         for (DeployableState const& d : world.deployables) {
             if (d.spawn.kind == DeployableKind::k_mine) mines_before.push_back(d.spawn.id);
         }
+        std::vector<FlagPhase> flag_phases_before;
+        for (FlagState const& flag : world.flags) flag_phases_before.push_back(flag.live.phase);
+        bool flag_grappled = false;
         WorldStepEvents events;
         world = stepWorld(world, input, map, nullptr, &events);
+        for (PlayerState const& agent : world.agents) {
+            if (agent.live.grapple.target == GrappleTargetKind::k_flag) flag_grappled = true;
+        }
+        // The planted stand's flag is the last; the stand flags before it are the ones the agents
+        // touch, drop, throw and return.
+        std::size_t const planted = world.flags.size() - 1;
+        bool seeded_mine_blew = false;
+        for (ExplosionEvent const& e : events.explosions) {
+            if (e.projectile_id == deployableProjectileId(k_seeded_mine_id, 0)) {
+                seeded_mine_blew = true;
+            }
+        }
+        if (!flag_grappled && seeded_mine_blew &&
+            flag_phases_before[planted] == FlagPhase::k_dropped &&
+            world.flags[planted].live.phase == FlagPhase::k_flying) {
+            result.flag_unearthed = true;
+        }
+        bool timer_return = false;
         for (FlagEvent const& e : events.flags) {
             if (e.kind == FlagEventKind::k_captured) result.flag_captured = true;
-            if (e.kind == FlagEventKind::k_returned) result.flag_returned = true;
+            if (e.kind == FlagEventKind::k_returned) timer_return = true;
+        }
+        for (std::size_t f = 0; f < planted; ++f) {
+            if (timer_return && flag_phases_before[f] != FlagPhase::k_home &&
+                world.flags[f].live.phase == FlagPhase::k_home) {
+                result.flag_returned = true;
+            }
         }
         for (DeployableDamageEvent const& e : events.deployable_damage) {
             if (e.deployable_id == k_box_id) result.box_damaged = true;
@@ -425,6 +508,10 @@ RunResult run() {
             if (agent.live.grapple.phase != GrapplePhase::k_idle) {
                 result.grapple_cast = true;
             }
+            if (agent.live.grapple.phase == GrapplePhase::k_attached) {
+                result.grapple_attached = true;
+                if (agent.live.grapple.pivot_count > 0) result.grapple_wrapped = true;
+            }
             if (toNanos(agent.live.melee.swing_remaining_ns) > 0) result.melee_swung = true;
             if (agent.live.vitals.last_damage.has_value()) result.agent_damaged = true;
         }
@@ -448,10 +535,11 @@ RunResult run() {
                 result.box_damaged = true;
             }
         }
-        for (FlagState const& flag : world.flags) {
-            if (flag.live.phase != FlagPhase::k_home) result.flag_left_home = true;
-            if (flag.live.phase == FlagPhase::k_flying) result.flag_flying = true;
-            if (flag.live.phase == FlagPhase::k_dropped) result.flag_dropped = true;
+        for (std::size_t f = 0; f < planted; ++f) {
+            FlagPhase const phase = world.flags[f].live.phase;
+            if (phase != FlagPhase::k_home) result.flag_left_home = true;
+            if (phase == FlagPhase::k_flying) result.flag_flying = true;
+            if (phase == FlagPhase::k_dropped) result.flag_dropped = true;
         }
     }
     return result;
@@ -464,8 +552,11 @@ TEST(KernelIdentityTest, ScenarioHashMatchesCommittedHash) {
     EXPECT_TRUE(first.fired[1]) << "no chaingun fired";
     EXPECT_TRUE(first.fired[2]) << "no grenade launcher fired";
     EXPECT_TRUE(first.fired[3]) << "no shotgun fired";
+    EXPECT_TRUE(first.fired[4]) << "no boom blaster fired";
     EXPECT_TRUE(first.thrown_grenade) << "no arm grenade thrown";
     EXPECT_TRUE(first.grapple_cast) << "no grapple cast";
+    EXPECT_TRUE(first.grapple_attached) << "no rope attached";
+    EXPECT_TRUE(first.grapple_wrapped) << "no attached rope wrapped a structure";
     EXPECT_TRUE(first.protector_placed) << "no protector placed";
     EXPECT_TRUE(first.marker_turned) << "the seeded marker never turned";
     EXPECT_TRUE(first.marker_marked) << "the seeded marker never marked an agent";
@@ -475,6 +566,7 @@ TEST(KernelIdentityTest, ScenarioHashMatchesCommittedHash) {
     EXPECT_TRUE(first.flag_left_home) << "no flag touched";
     EXPECT_TRUE(first.flag_flying) << "no flag flying";
     EXPECT_TRUE(first.flag_dropped) << "no flag dropped";
+    EXPECT_TRUE(first.flag_unearthed) << "no planted flag unearthed by a blast";
     EXPECT_TRUE(first.flag_returned) << "no flag returned";
     EXPECT_TRUE(first.flag_captured) << "no flag captured";
     EXPECT_TRUE(first.shock_hit) << "no shock-payload damage";
@@ -484,9 +576,11 @@ TEST(KernelIdentityTest, ScenarioHashMatchesCommittedHash) {
     EXPECT_TRUE(first.box_damaged) << "box never damaged";
     EXPECT_EQ(first.hash, k_kernel_identity_hash)
         << "computed kernel identity hash: 0x" << std::hex << first.hash;
+    if (first.hash != k_kernel_identity_hash) {
+        // A second run tells nondeterminism apart from a deliberate kernel change.
+        EXPECT_EQ(run().hash, first.hash) << "the scenario is not reproducible: two runs differ";
+    }
 }
-
-TEST(KernelIdentityTest, ScenarioHashIsReproducible) { EXPECT_EQ(run().hash, run().hash); }
 
 constexpr std::uint64_t k_ski_lock_identity_hash = 0xfb37eaff72c91d7aULL;
 
@@ -726,10 +820,11 @@ TEST(KernelIdentityTest, SkiLockScenarioHashMatchesCommittedHash) {
     EXPECT_EQ(first.alive, k_ski_suits.size());
     EXPECT_EQ(first.hash, k_ski_lock_identity_hash)
         << "computed ski lock identity hash: 0x" << std::hex << first.hash;
-}
-
-TEST(KernelIdentityTest, SkiLockScenarioHashIsReproducible) {
-    EXPECT_EQ(runSkiLock().hash, runSkiLock().hash);
+    if (first.hash != k_ski_lock_identity_hash) {
+        // A second run tells nondeterminism apart from a deliberate kernel change.
+        EXPECT_EQ(runSkiLock().hash, first.hash)
+            << "the ski lock scenario is not reproducible: two runs differ";
+    }
 }
 
 }  // namespace

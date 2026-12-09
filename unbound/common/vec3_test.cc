@@ -17,9 +17,8 @@ static_assert(toRenderVec3i(Vec3Point<ExactLength>{1 * mm, 2 * mm, 3 * mm}).x ==
 
 // cross's own doc comment: the component type is A/B's multiplied-then-
 // subtracted scalar product, so a heterogeneous cross(Vec3<double>,
-// Vec3<Length>) is a Vec3<Length> -- not restricted to same-typed operands
-// the way an earlier version of this function was. The standard
-// right-hand-rule identity (x_axis cross y_axis == z_axis) must still hold
+// Vec3<Length>) is a Vec3<Length>, not restricted to same-typed operands.
+// The standard right-hand-rule identity (x_axis cross y_axis == z_axis) must still hold
 // with the dimensioned operand carrying the magnitude through untouched.
 TEST(CrossTest, MixedDoubleAndLengthOperandsProduceALengthResult) {
     Vec3<double> const x_axis{1.0, 0.0, 0.0};

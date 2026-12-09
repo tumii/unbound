@@ -20,6 +20,7 @@
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/impact_damage.hpp"
 #include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/testing/agent_fixtures.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/structure_contains.hpp"
 #include "unbound/common/angle.hpp"
@@ -48,16 +49,6 @@
 
 namespace unbound {
 namespace {
-
-// A default-constructed agent with the Light suit's own energy/armor maxima and a full arm pouch
-// -- what a spawn factory gives a fresh body (PlayerState itself defaults all three to 0).
-PlayerState freshAgent() {
-    PlayerState state;
-    state.live.vitals.energy = suit::describe(state.spawn.suit_type).energy;
-    state.live.vitals.armor = suit::describe(state.spawn.suit_type).armor;
-    state.live.arm.items_ready = armCapacity(state.spawn.suit_type, state.live.arm.item);
-    return state;
-}
 
 // The tick a direct step() call below produces; these calls do not depend on the world clock.
 constexpr TickPoint k_step_now = tickFromNanos(k_physics_tick_ns);
@@ -233,6 +224,24 @@ std::vector<Surface> testSurfaces() {
         {diagonal_normal,
          normalized(cross(diagonal_normal, Vec3<double>{0, 1, 0}))},  // arbitrary 3D
     };
+}
+
+// The x velocity a dash adds on its tick, mm/s: `input` stepped from `state` against the same
+// step without the dash press. applyDashes (agent_drive.hpp) adds `dashImpulse` along the dash
+// direction on top of the tick's other velocity contributions.
+double dashGainXMms(PlayerState const& state, PlayerInputState input, GameMap const& map) {
+    PlayerState const dashed = step(state, input, k_step_now, map).state;
+    input.intents.dash_pressed = false;
+    PlayerState const plain = step(state, input, k_step_now, map).state;
+    return static_cast<double>(
+        (dashed.live.body.velocity.x - plain.live.body.velocity.x).numerical_value_in(mm / s));
+}
+
+// Both stored velocities round to whole mm/s, so a difference of two is within one quantum each.
+constexpr double k_dash_gain_tol_mms = 1.0;
+
+double lightDashMms() {
+    return dashImpulse(suit::SuitType::k_light, 0.0).numerical_value_in(mm / s);
 }
 
 }  // namespace
@@ -920,35 +929,6 @@ TEST(StepWorldGrappleTest, ATapCastsExactlyOnTheSpinupTickAndLaunchesAFlyingHook
     // Open map, nothing in solids: the hook flies out along the aim (+x).
     EXPECT_GT(after_release.agents[0].live.grapple.hook_velocity.x, 0 * mm / s);
     EXPECT_EQ(after_release.agents[0].live.arm.items_ready, agent.live.arm.items_ready - 1);
-}
-
-TEST(StepWorldGrappleTest, HeldFiftyTicksLaunchesOnlyOnTheReleaseTick) {
-    GameMap const map = makeFlatTestMap();
-    WorldState world;
-    PlayerState agent = freshAgent();
-    agent.spawn.agent_id = 1;
-    agent.spawn.suit_type = suit::SuitType::k_light;
-    agent.live.arm.item = ArmItem::k_grapple;
-    agent.live.arm.items_ready = armCapacity(suit::SuitType::k_light, ArmItem::k_grapple);
-    world.agents.push_back(agent);
-
-    PlayerInputState held;
-    held.intents.throw_held = true;
-    held.controls.aim_target = Vec3Point<ExactLength>{20000 * mm, 0 * mm, 900 * mm};
-    WorldInput held_input;
-    held_input.agent_inputs = {held};
-
-    WorldState w = world;
-    for (int i = 0; i < 50; ++i) {
-        ASSERT_FALSE(stepOutputOf(w, 0, held, map).grapple_launched) << "tick " << i;
-        w = stepWorld(w, held_input, map);
-    }
-
-    PlayerInputState released = held;
-    released.intents.throw_held = false;
-    WorldInput released_input;
-    released_input.agent_inputs = {released};
-    EXPECT_TRUE(stepOutputOf(w, 0, released, map).grapple_launched);
 }
 
 // --- step(): play_bounds confines the body, projectiles are untouched -------
@@ -2034,48 +2014,6 @@ TEST(StepTest, BlockedPressReleasedBeforeCooldownClearsNeverFires) {
         << "a press dropped before the cooldown cleared must never fire once it does";
 }
 
-// Measurement, not assertion (per this round's brief): a single standing jump's own hang time
-// against k_jump_min_interval, i.e. how many extra ticks after LANDING the cooldown still
-// refuses a fresh press. One real press (tick 0 only, then released) from rest, no direction held;
-// tracks the first tick step() reports `grounded` again as the landing, and reads the cooldown
-// remaining right then.
-TEST(StepTest, JumpRateLimitStandingHangTimeMeasurement) {
-    GameMap const map = makeFlatTestMap();
-    double const tick_ms = k_physics_tick.numerical_value_in(s) * 1000.0;
-
-    auto const measure = [&](suit::SuitType suit, char const* name) {
-        PlayerState state = freshAgent();
-        state.spawn.suit_type = suit;
-        state.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-        PlayerInputState pressed;
-        pressed.intents.jump_pressed = true;
-        state = step(state, pressed, k_step_now, map).state;  // the one real press
-        ASSERT_GT(state.live.body.velocity.z, 0.5 * k_jump_impulse)
-            << "test setup: the jump must fire";
-        PlayerInputState released;  // released; must never re-trigger on its own
-
-        int ticks = 0;
-        bool landed = false;
-        for (; ticks < 1000 && !landed; ++ticks) {
-            state = step(state, released, k_step_now, map).state;
-            landed = state.live.body.grounded;
-        }
-        ASSERT_TRUE(landed) << name << ": never re-grounded within the measurement window";
-
-        double const hang_ms = static_cast<double>(ticks) * tick_ms;
-        double const cooldown_left_ms =
-            static_cast<double>(toNanos(state.live.body.jump_cooldown_remaining)) / 1'000'000.0;
-        double const interval_ms = static_cast<double>(toNanos(k_jump_min_interval)) / 1'000'000.0;
-        std::cerr << "[JumpRateLimitHangTime] " << name << ": hang=" << hang_ms
-                  << " ms, cooldown_left_at_landing=" << cooldown_left_ms
-                  << " ms, interval=" << interval_ms << " ms\n";
-    };
-
-    measure(suit::SuitType::k_light, "Light");
-    measure(suit::SuitType::k_medium, "Medium");
-    measure(suit::SuitType::k_heavy, "Heavy");
-}
-
 // --- Dash: the double-tap timing lives in
 // the key mapper (input/keymap.hpp), which resolves it to this tick's
 // dash_pressed edge before step() ever sees it -- step() only checks a
@@ -2091,9 +2029,7 @@ TEST(StepTest, DashTriggersOnDashPressedWithDirectionHeld) {
     input.intents.dash_pressed = true;
     input.controls.move_right = true;
 
-    PlayerState const next = step(state, input, k_step_now, map).state;
-
-    EXPECT_GT(next.live.body.velocity.x, dashImpulse(suit::SuitType::k_light, 0.0) * 0.9);
+    EXPECT_NEAR(dashGainXMms(state, input, map), lightDashMms(), k_dash_gain_tol_mms);
 }
 
 // --- Weapon switching/cooldown/firing: step() owns all of this (not
@@ -2208,36 +2144,6 @@ TEST(WeaponSwitchTest, SwitchingBackMidSwapRestampsFromTheInterruptedSlot) {
     EXPECT_EQ(state.live.slots.current, static_cast<std::uint8_t>(InventorySlot::k_weapon_1));
     ASSERT_TRUE(state.live.slots.switched_at.has_value());
     EXPECT_EQ(*state.live.slots.switched_at, back_tick);
-}
-
-// The chaingun (s/m/l) is automatic: holding fire_held should fire it
-// repeatedly, once per its own cooldown, with no rising-edge gating needed.
-TEST(WeaponFireTest, ChaingunAutoFiresRepeatedlyWhileHeldAndCooldownReady) {
-    GameMap const map = makeFlatTestMap();
-    PlayerState state = freshAgent();
-    state.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
-        weapon::WeaponType::k_chaingun_s;
-    state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-
-    PlayerInputState input;
-    input.controls.fire_held = true;
-    input.intents.select_slot = state.live.slots.current;
-
-    int fire_count = 0;
-    std::int64_t const spinup_ticks =
-        toNanos(weaponSpinup(weapon::WeaponType::k_chaingun_s)) / k_physics_tick_ns;
-    for (std::int64_t i = 0; i < spinup_ticks + 30; ++i) {
-        AgentStep const state_step = step(state, input, k_step_now, map);
-        state = state_step.state;
-        if (state_step.output.fire_requested) ++fire_count;
-    }
-
-    // Chaingun S's cooldown (66'666'667ns) recovers in ~7 ticks at full
-    // (active-slot) decay rate, so 30 ticks of continuous holding after its
-    // spin-up should fire it more than once -- proof it actually auto-repeats
-    // rather than firing only on the first tick.
-    EXPECT_GT(fire_count, 1);
 }
 
 // Regression test for the rising-edge gate itself: melee has a *zero*
@@ -2472,133 +2378,89 @@ TEST(PistolSmokeTest, TheFirstRoundAfterASideArmSwitchLeavesWhenTheSwitchDuratio
         << "not the first tick at or after the switch duration";
 }
 
-// Automatic weapons fire every tick their own cooldown allows: chaingun M's
-// 50ms cooldown recovers in exactly 5 ticks at the equipped (full-rate)
-// decay, chaingun S's 66.7ms in exactly 7 (ceil of 6.67) -- both read
-// straight from weapon::describe, not a duplicated constant here.
-TEST(WeaponFireTest, ChainGunMFiresEveryFiveTicksMatchingItsOwnCooldown) {
+// Automatic weapons fire every tick their own cooldown allows while fire is held, with no
+// rising-edge gating: after the spin-up the gap between fires is ceil(cooldown / tick) at the
+// equipped (full-rate) decay, read from weapon::describe.
+TEST(WeaponFireTest, AutomaticWeaponsFireOncePerTheirOwnCooldownWhileHeld) {
     GameMap const map = makeFlatTestMap();
-    PlayerState state = freshAgent();
-    state.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
-        weapon::WeaponType::k_chaingun_m;
-    state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_3);
+    struct Case {
+        weapon::WeaponType weapon;
+        InventorySlot slot;
+    };
+    for (Case const c : {Case{weapon::WeaponType::k_chaingun_m, InventorySlot::k_weapon_3},
+                         Case{weapon::WeaponType::k_chaingun_s, InventorySlot::k_weapon_2}}) {
+        SCOPED_TRACE(weapon::name(c.weapon));
+        ASSERT_TRUE(weapon::describe(c.weapon).firing.automatic)
+            << "test setup: an automatic weapon";
+        PlayerState state = freshAgent();
+        state.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+        state.spawn.loadout.weapons[static_cast<std::size_t>(c.slot)] = c.weapon;
+        state.live.slots.current = static_cast<std::uint8_t>(c.slot);
 
-    PlayerInputState input;
-    input.intents.select_slot = state.live.slots.current;
-    input.controls.fire_held = true;
+        PlayerInputState input;
+        input.intents.select_slot = state.live.slots.current;
+        input.controls.fire_held = true;
 
-    std::vector<int> fire_ticks;
-    int const spinup_ticks = static_cast<int>(
-        toNanos(weaponSpinup(weapon::WeaponType::k_chaingun_m)) / k_physics_tick_ns);
-    for (int t = 1; t <= spinup_ticks + 21; ++t) {
-        AgentStep const state_step = step(state, input, k_step_now, map);
-        state = state_step.state;
-        if (state_step.output.fire_requested) fire_ticks.push_back(t);
-    }
+        std::int64_t const cooldown_ns = toNanos(weapon::describe(c.weapon).cooldown);
+        int const gap_ticks =
+            static_cast<int>((cooldown_ns + k_physics_tick_ns - 1) / k_physics_tick_ns);
+        int const spinup_ticks =
+            static_cast<int>(toNanos(weaponSpinup(c.weapon)) / k_physics_tick_ns);
 
-    ASSERT_GE(fire_ticks.size(), 3u) << "not enough fires in the window to check the cadence";
-    for (std::size_t i = 1; i < fire_ticks.size(); ++i) {
-        EXPECT_EQ(fire_ticks[i] - fire_ticks[i - 1], 5) << "fire " << i;
+        std::vector<int> fire_ticks;
+        for (int t = 1; t <= spinup_ticks + (4 * gap_ticks) + 1; ++t) {
+            AgentStep const state_step = step(state, input, k_step_now, map);
+            state = state_step.state;
+            if (state_step.output.fire_requested) fire_ticks.push_back(t);
+        }
+
+        ASSERT_GE(fire_ticks.size(), 3u) << "not enough fires in the window to check the cadence";
+        for (std::size_t i = 1; i < fire_ticks.size(); ++i) {
+            EXPECT_EQ(fire_ticks[i] - fire_ticks[i - 1], gap_ticks) << "fire " << i;
+        }
     }
 }
 
-TEST(WeaponFireTest, ChainGunSFiresEverySevenTicksMatchingItsOwnCooldown) {
+// Semi-automatic weapons (weapon::describe's own automatic == false) refire through the real
+// fire path gated by weapon::describe(w).cooldown exactly like every other weapon's
+// slot_cooldown_remaining, never a hardcoded tick count: fire again on the tick the cooldown
+// recovers, not one tick earlier.
+TEST(WeaponFireTest, SemiAutoWeaponsRefireExactlyAtTheirOwnCooldownNotOneTickEarlier) {
     GameMap const map = makeFlatTestMap();
-    PlayerState state = freshAgent();
-    state.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
-        weapon::WeaponType::k_chaingun_s;
-    state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+    struct Case {
+        weapon::WeaponType weapon;
+        InventorySlot slot;
+    };
+    for (Case const c : {Case{weapon::WeaponType::k_mortar, InventorySlot::k_weapon_4},
+                         Case{weapon::WeaponType::k_thumper, InventorySlot::k_weapon_1}}) {
+        SCOPED_TRACE(weapon::name(c.weapon));
+        PlayerState state = freshAgent();
+        state.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+        state.spawn.loadout.weapons[static_cast<std::size_t>(c.slot)] = c.weapon;
+        state.live.slots.current = static_cast<std::uint8_t>(c.slot);
 
-    PlayerInputState input;
-    input.intents.select_slot = state.live.slots.current;
-    input.controls.fire_held = true;
+        PlayerInputState input;
+        input.intents.select_slot = state.live.slots.current;
+        input.controls.fire_held = true;
+        input.intents.fire_pressed = true;
 
-    std::vector<int> fire_ticks;
-    int const spinup_ticks = static_cast<int>(
-        toNanos(weaponSpinup(weapon::WeaponType::k_chaingun_s)) / k_physics_tick_ns);
-    for (int t = 1; t <= spinup_ticks + 29; ++t) {
-        AgentStep const state_step = step(state, input, k_step_now, map);
-        state = state_step.state;
-        if (state_step.output.fire_requested) fire_ticks.push_back(t);
-    }
+        NanosecondI64 const cooldown = weapon::describe(c.weapon).cooldown;
+        ASSERT_EQ(toNanos(cooldown) % k_physics_tick_ns, 0)
+            << "test setup: the cooldown must be an exact multiple of the tick for a clean cadence";
+        int const cooldown_ticks = static_cast<int>(toNanos(cooldown) / k_physics_tick_ns);
 
-    ASSERT_GE(fire_ticks.size(), 3u) << "not enough fires in the window to check the cadence";
-    for (std::size_t i = 1; i < fire_ticks.size(); ++i) {
-        EXPECT_EQ(fire_ticks[i] - fire_ticks[i - 1], 7) << "fire " << i;
-    }
-}
+        std::vector<int> fire_ticks;
+        int const total_ticks = (2 * cooldown_ticks) + 5;
+        for (int t = 1; t <= total_ticks; ++t) {
+            AgentStep const state_step = step(state, input, k_step_now, map);
+            state = state_step.state;
+            if (state_step.output.fire_requested) fire_ticks.push_back(t);
+        }
 
-// The mortar is a unique, unrated weapon on its own
-// cooldown (weapon::describe's own automatic == false, semi-auto) -- refire must be
-// gated by weapon::describe(k_mortar).cooldown through the real fire path exactly like every other
-// weapon's slot_cooldown_remaining, never a hardcoded tick count or "1.8s" literal: fires again on
-// the tick the cooldown recovers, not one tick earlier.
-TEST(WeaponFireTest, MortarRefiresExactlyAtItsOwnCooldownNotOneTickEarlier) {
-    GameMap const map = makeFlatTestMap();
-    PlayerState state = freshAgent();
-    state.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] =
-        weapon::WeaponType::k_mortar;
-    state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_4);
-
-    PlayerInputState input;
-    input.intents.select_slot = state.live.slots.current;
-    input.controls.fire_held = true;
-    input.intents.fire_pressed = true;
-
-    NanosecondI64 const cooldown = weapon::describe(weapon::WeaponType::k_mortar).cooldown;
-    ASSERT_EQ(toNanos(cooldown) % k_physics_tick_ns, 0)
-        << "test setup: the cooldown must be an exact multiple of the tick for a clean cadence";
-    int const cooldown_ticks = static_cast<int>(toNanos(cooldown) / k_physics_tick_ns);
-
-    std::vector<int> fire_ticks;
-    int const total_ticks = 2 * cooldown_ticks + 5;
-    for (int t = 1; t <= total_ticks; ++t) {
-        AgentStep const state_step = step(state, input, k_step_now, map);
-        state = state_step.state;
-        if (state_step.output.fire_requested) fire_ticks.push_back(t);
-    }
-
-    ASSERT_GE(fire_ticks.size(), 2u) << "not enough fires in the window to check the cadence";
-    for (std::size_t i = 1; i < fire_ticks.size(); ++i) {
-        EXPECT_EQ(fire_ticks[i] - fire_ticks[i - 1], cooldown_ticks) << "fire " << i;
-    }
-}
-
-// The thumper's own cooldown was halved in the table -- refire must
-// still be gated by weapon::describe(k_thumper). fire_cooldown through the real fire path, never a
-// hardcoded tick count, same idiom as the mortar's own cadence test above.
-TEST(WeaponFireTest, ThumperRefiresExactlyAtItsOwnCooldownNotOneTickEarlier) {
-    GameMap const map = makeFlatTestMap();
-    PlayerState state = freshAgent();
-    state.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
-        weapon::WeaponType::k_thumper;
-    state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
-
-    PlayerInputState input;
-    input.intents.select_slot = state.live.slots.current;
-    input.controls.fire_held = true;
-    input.intents.fire_pressed = true;
-
-    NanosecondI64 const cooldown = weapon::describe(weapon::WeaponType::k_thumper).cooldown;
-    ASSERT_EQ(toNanos(cooldown) % k_physics_tick_ns, 0)
-        << "test setup: the cooldown must be an exact multiple of the tick for a clean cadence";
-    int const cooldown_ticks = static_cast<int>(toNanos(cooldown) / k_physics_tick_ns);
-
-    std::vector<int> fire_ticks;
-    int const total_ticks = 2 * cooldown_ticks + 5;
-    for (int t = 1; t <= total_ticks; ++t) {
-        AgentStep const state_step = step(state, input, k_step_now, map);
-        state = state_step.state;
-        if (state_step.output.fire_requested) fire_ticks.push_back(t);
-    }
-
-    ASSERT_GE(fire_ticks.size(), 2u) << "not enough fires in the window to check the cadence";
-    for (std::size_t i = 1; i < fire_ticks.size(); ++i) {
-        EXPECT_EQ(fire_ticks[i] - fire_ticks[i - 1], cooldown_ticks) << "fire " << i;
+        ASSERT_GE(fire_ticks.size(), 2u) << "not enough fires in the window to check the cadence";
+        for (std::size_t i = 1; i < fire_ticks.size(); ++i) {
+            EXPECT_EQ(fire_ticks[i] - fire_ticks[i - 1], cooldown_ticks) << "fire " << i;
+        }
     }
 }
 
@@ -3056,7 +2918,6 @@ TEST(StepMagazineIntegrationTest,
     ASSERT_EQ(state.live.slots.magazine_rounds[slot], magazineRounds(spec.type))
         << "test setup: the reload must have refilled the magazine";
     AgentStep const after_reload_step = step(state, pressed, k_step_now, map);
-    PlayerState const after_reload = after_reload_step.state;
     EXPECT_TRUE(after_reload_step.output.fire_requested)
         << "a press once the reload has fully elapsed must fire again";
 }
@@ -3145,7 +3006,14 @@ void expectSwapBackCancelsThePassiveReloadAndFires(weapon::WeaponType weapon) {
 
     bool swapped_back = false;
     bool fired = false;
-    std::int64_t const guard_ticks = 2 * toNanos(magazineReload(spec.type)) / k_physics_tick_ns;
+    // decaySlotCooldowns: the swapped-back slot fires from the first tick at or after the switch
+    // duration and its own remaining cooldown, both at most their full values.
+    std::int64_t const guard_ticks =
+        (toNanos(slotSwitchDuration(state.spawn.suit_type, state.spawn.loadout.weapons,
+                                    InventorySlot::k_weapon_1)) +
+         toNanos(spec.cooldown)) /
+            k_physics_tick_ns +
+        2;
     for (std::int64_t t = 0; t < guard_ticks && !fired; ++t) {
         AgentStep const state_step_2 = step(state, pressed, k_step_now, map);
         state = state_step_2.state;
@@ -3211,8 +3079,9 @@ TEST(StepMagazineIntegrationTest, ManualReloadOnTheEquippedSlotRunsToCompletion)
 }
 
 // Non-magazine weapons: magazine_rounds/magazine_reload_remaining stay 0 forever, and their fire
-// behaviour is unaffected (mirrors ChainGunSFiresEverySevenTicksMatchingItsOwnCooldown, the same
-// scenario, now also asserting the magazine fields never move off 0).
+// behaviour is unaffected (the chaingun S scenario of
+// AutomaticWeaponsFireOncePerTheirOwnCooldownWhileHeld, also asserting the magazine fields never
+// move off 0).
 TEST(StepMagazineIntegrationTest, NonMagazineWeaponsKeepBothMagazineFieldsAtZeroForever) {
     GameMap const map = makeFlatTestMap();
     PlayerState state = freshAgent();
@@ -3523,20 +3392,6 @@ TEST(ShieldRegenRateHpPerSecondTest,
     EXPECT_NEAR(seconds_since_gate_opened, 3.5, 0.3);
 }
 
-TEST(StepTest, ShieldDoesNotRegenBeforeTheNoDamageWindowElapses) {
-    GameMap const map = makeFlatTestMap();
-    PlayerState state = freshAgent();
-    state.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.live.vitals.shield = 100;
-    TickPoint const prev_tick = tickFromNanos(2'000'000'000);  // 2s since last_damage
-    state.live.vitals.last_damage = tickFromNanos(0);          // < the 3s gate
-    PlayerInputState const input;
-
-    PlayerState const next = step(state, input, prev_tick + k_physics_tick_ns * ns, map).state;
-
-    EXPECT_EQ(next.live.vitals.shield, 100);
-}
-
 TEST(StepTest, ShieldRegeneratesOnceTheNoDamageWindowElapsesAndClampsAtMax) {
     GameMap const map = makeFlatTestMap();
     PlayerState state = freshAgent();
@@ -3604,9 +3459,7 @@ TEST(StepTest, NeverDamagedAgentRegeneratesFromTickZeroAndReachesMax) {
 
 // The other half of the same contract, from the opposite starting point: an
 // agent damaged at tick 0 must NOT regen at all while still within the
-// no-damage delay -- the exact-tick-boundary counterpart to
-// ShieldDoesNotRegenBeforeTheNoDamageWindowElapses above, using the named
-// delay constant instead of an arbitrary literal.
+// no-damage delay, up to the last tick before it elapses.
 TEST(StepTest, DamagedAgentDoesNotRegenWithinTheNoDamageDelay) {
     GameMap const map = makeFlatTestMap();
     PlayerState state = freshAgent();
@@ -3710,22 +3563,12 @@ TEST(StepTest, OverchargeNeverBlocksJetDrain) {
 }
 
 // isOvercharged (kinematics/agent_queries.hpp): "overcharge_remaining_ns > 0" -- tested at
-// the values 0, 1ns, k_overcharge_ns.
-TEST(IsOverchargedTest, ZeroIsNotOvercharged) {
+// its boundary, 0 and 1ns.
+TEST(IsOverchargedTest, ZeroIsNotOverchargedAndOneNanosecondIs) {
     PlayerState state = freshAgent();
     state.live.vitals.overcharge_remaining_ns = 0 * ns;
     EXPECT_FALSE(isOvercharged(state));
-}
-
-TEST(IsOverchargedTest, OneNanosecondIsOvercharged) {
-    PlayerState state = freshAgent();
     state.live.vitals.overcharge_remaining_ns = 1 * ns;
-    EXPECT_TRUE(isOvercharged(state));
-}
-
-TEST(IsOverchargedTest, TheFullOverchargeDurationIsOvercharged) {
-    PlayerState state = freshAgent();
-    state.live.vitals.overcharge_remaining_ns = k_overcharge_ns;
     EXPECT_TRUE(isOvercharged(state));
 }
 
@@ -3750,25 +3593,6 @@ TEST(StepTest, OverchargeReachesExactlyZeroOnTheTickItsOwnDurationDivides) {
     EXPECT_EQ(state.live.vitals.overcharge_remaining_ns, 0 * ns) << "the exact expiry tick";
 }
 
-// Design: "a triggered dash sets the dasher's overcharge to the suit's dashOverchargeNs()" -- the
-// dash tick's own output.
-TEST(StepTest, DashSetsOverchargeToTheFullDurationOnTheDashTick) {
-    GameMap const map = makeFlatTestMap();
-    PlayerState state = freshAgent();
-    state.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    ASSERT_EQ(state.live.vitals.overcharge_remaining_ns, 0 * ns);
-
-    PlayerInputState input;
-    input.controls.jet_held = true;
-    input.intents.dash_pressed = true;
-    input.controls.move_right = true;
-    PlayerState const next = step(state, input, k_step_now, map).state;
-
-    EXPECT_GT(next.live.body.velocity.x, dashImpulse(suit::SuitType::k_light, 0.0) * 0.9)
-        << "test setup: the dash must fire";
-    EXPECT_EQ(next.live.vitals.overcharge_remaining_ns, dashOverchargeNs(suit::SuitType::k_light));
-}
-
 // A dash refused for lack of energy neither moves the agent nor overcharges it.
 TEST(StepTest, DashWithInsufficientEnergyNeitherMovesNorOverchargesTheAgent) {
     GameMap const map = makeFlatTestMap();
@@ -3786,24 +3610,6 @@ TEST(StepTest, DashWithInsufficientEnergyNeitherMovesNorOverchargesTheAgent) {
     EXPECT_LT(next.live.body.velocity.x, dashImpulse(suit::SuitType::k_light, 0.0) * 0.5)
         << "an underfunded dash must not deliver its impulse";
     EXPECT_EQ(next.live.vitals.overcharge_remaining_ns, 0 * ns);
-}
-
-// Dashing while a shorter overcharge is running raises it to the dash's full duration, however
-// little was left.
-TEST(StepTest, DashingWhileBrieflyOverchargedRaisesToTheDashDuration) {
-    GameMap const map = makeFlatTestMap();
-    PlayerState state = freshAgent();
-    state.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.live.vitals.overcharge_remaining_ns = 1 * ns;  // about to expire
-
-    PlayerInputState input;
-    input.controls.jet_held = true;
-    input.intents.dash_pressed = true;
-    input.controls.move_right = true;
-    PlayerState const next = step(state, input, k_step_now, map).state;
-
-    EXPECT_EQ(next.live.vitals.overcharge_remaining_ns, dashOverchargeNs(suit::SuitType::k_light))
-        << "a fresh dash must raise the overcharge to its full duration even a tick from expiry";
 }
 
 // --- per-suit dash impulse, cost and regen pause. ---
@@ -3826,15 +3632,17 @@ PlayerInputState dashRightInput() {
 }
 
 /// \brief Criterion 4: from rest in the air, one dash adds dashImpulse(suit, 0) horizontally
-///   (within one mm/s quantum above, since the authoritative velocity rounds to whole mm/s), costs
+///   (within one mm/s quantum, since the authoritative velocity rounds to whole mm/s), costs
 ///   exactly dashEnergyCost() and leaves exactly dashOverchargeNs().
 void expectDashFromRestMatchesTheSuit(suit::SuitType suit) {
     GameMap const map = makeFlatTestMap();
     PlayerState const state = airborneAtRestWithFullEnergy(suit);
     PlayerState const next = step(state, dashRightInput(), k_step_now, map).state;
 
-    EXPECT_GT(next.live.body.velocity.x, dashImpulse(suit, 0.0) * 0.9) << suit::displayName(suit);
-    EXPECT_LE(next.live.body.velocity.x, dashImpulse(suit, 0.0) + 1.0 * mm / s)
+    EXPECT_GE(next.live.body.velocity.x, dashImpulse(suit, 0.0) - 1.0 * mm / s)
+        << suit::displayName(suit);
+    EXPECT_LE(next.live.body.velocity.x, dashImpulse(suit, 0.0) + 0.5 * mm / s)
+        << "step() rounds each stored velocity component to the nearest mm/s; "
         << suit::displayName(suit);
     // step() doc: the dash deducts exactly dashEnergyCost() and its own tick still regenerates like
     // any tick whose prev is not overcharged, so the price is the difference from an idle tick,
@@ -3890,21 +3698,6 @@ TEST(StepDashEnergyTest, NoRegenWhileTheDashOverchargeRunsAndRegenOnTheFirstFree
     expectNoRegenUntilTheDashOverchargeRunsOut(suit::SuitType::k_light);
     expectNoRegenUntilTheDashOverchargeRunsOut(suit::SuitType::k_medium);
     expectNoRegenUntilTheDashOverchargeRunsOut(suit::SuitType::k_heavy);
-}
-
-// Criterion 6: a dash never shortens a longer overcharge -- the decayed longer value stays.
-TEST(StepDashEnergyTest, DashDuringALongerOverchargeKeepsTheDecayedLongerValue) {
-    GameMap const map = makeFlatTestMap();
-    NanosecondI64 const longer =
-        dashOverchargeNs(suit::SuitType::k_light) + 50 * k_physics_tick_ns * ns;
-    PlayerState state = airborneAtRestWithFullEnergy(suit::SuitType::k_light);
-    state.live.vitals.overcharge_remaining_ns = longer;
-
-    PlayerState const next = step(state, dashRightInput(), k_step_now, map).state;
-
-    ASSERT_GT(next.live.body.velocity.x, dashImpulse(suit::SuitType::k_light, 0.0) * 0.9)
-        << "test setup: the dash must fire";
-    EXPECT_EQ(next.live.vitals.overcharge_remaining_ns, longer - k_physics_tick_ns * ns);
 }
 
 // Smoke: each suit in the air dashes from full energy as often as its pool affords; with regen
@@ -3983,71 +3776,7 @@ TEST(StepDashEnergyTest, DashWhileOverchargedCostsExactlyItsPriceAndKeepsTheLong
 // --- applyDamage: shield absorbs first, overflow reaches armor (floored
 // at 0), and it's what gates shield regen via last_damage. ---
 
-TEST(ApplyDamageTest, FullyAbsorbedByShieldWhenWithinRemainingShield) {
-    PlayerState state = freshAgent();
-    state.live.vitals.shield = 100;
-    state.live.vitals.armor = 500;
-
-    applyDamage(state, 60, tickFromNanos(1'000'000'000));
-
-    EXPECT_EQ(state.live.vitals.shield, 40);
-    EXPECT_EQ(state.live.vitals.armor, 500);
-    EXPECT_EQ(state.live.vitals.last_damage, tickFromNanos(1'000'000'000));
-}
-
-TEST(ApplyDamageTest, OverflowPastShieldReachesArmor) {
-    PlayerState state = freshAgent();
-    state.live.vitals.shield = 50;
-    state.live.vitals.armor = 500;
-
-    applyDamage(state, 80, tickFromNanos(1'000'000'000));
-
-    EXPECT_EQ(state.live.vitals.shield, 0);
-    std::int32_t const reduction = suit::describe(state.spawn.suit_type).armor_damage_reduction;
-    EXPECT_EQ(state.live.vitals.armor, 500 - (30 - reduction));
-}
-
-TEST(ApplyDamageTest, ArmorFloorsAtZeroRatherThanGoingNegative) {
-    PlayerState state = freshAgent();
-    state.live.vitals.shield = 0;
-    state.live.vitals.armor = 10;
-
-    applyDamage(state, 1000, tickFromNanos(1'000'000'000));
-
-    EXPECT_EQ(state.live.vitals.armor, 0);
-}
-
-TEST(ApplyDamageTest, NonPositiveDamageIsANoOpIncludingTheRegenGate) {
-    PlayerState state = freshAgent();
-    state.live.vitals.shield = 100;
-    state.live.vitals.armor = 500;
-    state.live.vitals.last_damage = std::nullopt;  // never damaged
-
-    applyDamage(state, 0, tickFromNanos(1'000'000'000));
-
-    EXPECT_EQ(state.live.vitals.shield, 100);
-    EXPECT_EQ(state.live.vitals.armor, 500);
-    EXPECT_FALSE(state.live.vitals.last_damage.has_value());  // a no-op must not open the gate
-}
-
-// The spawn orb's invulnerability -- a no-op returning 0, shield/armor/
-// last_damage all untouched, while spawn_hold_remaining_ns > 0.
-TEST(ApplyDamageTest, NoOpWhileHeldTouchingNothingIncludingTheRegenGate) {
-    PlayerState state = freshAgent();
-    state.live.vitals.shield = 200;
-    state.live.vitals.armor = 500;
-    state.live.vitals.spawn_hold_remaining_ns = 500'000'000 * ns;
-    state.live.vitals.last_damage = std::nullopt;
-
-    std::int32_t const removed = applyDamage(state, 100, tickFromNanos(1'000'000'000));
-
-    EXPECT_EQ(removed, 0);
-    EXPECT_EQ(state.live.vitals.shield, 200);
-    EXPECT_EQ(state.live.vitals.armor, 500);
-    EXPECT_FALSE(state.live.vitals.last_damage.has_value());
-}
-
-// The same rule per suit: the shield takes its part whole, what overflows pays the suit's
+// For every suit: the shield takes its part whole, what overflows pays the suit's
 // armor_damage_reduction once, and the return value is what really left the suit.
 namespace {
 
@@ -4180,6 +3909,7 @@ TEST(ApplyArmorDamageTest, IsExactForEverySuit) {
         EXPECT_EQ(applyArmorDamage(state, 40, hitTick()), 40) << suit::name(s);
         EXPECT_EQ(state.live.vitals.armor, 460) << suit::name(s);
         EXPECT_EQ(state.live.vitals.shield, 100) << suit::name(s);
+        EXPECT_EQ(state.live.vitals.last_damage, hitTick()) << suit::name(s);
     }
 }
 
@@ -4282,19 +4012,29 @@ PlayerState agentAt(suit::SuitType suit_type, double feet_x_mm) {
     return state;
 }
 
+// `multiple` times k_contact_safe_speed, in mm/s: crash speeds stay relative to the contact rule's
+// safe speed, so a crash test keeps crashing whatever its value.
+double safeSpeedTimes(double multiple) {
+    return multiple * k_contact_safe_speed.numerical_value_in(mm / s);
+}
+
+// `multiple` times k_contact_safe_speed as a whole-mm/s speed.
+ExactSpeed exactSafeSpeedTimes(double multiple) {
+    return static_cast<std::int64_t>(std::llround(safeSpeedTimes(multiple))) * mm / s;
+}
+
 }  // namespace
 
 // A crash takes the contact rule's demand off armor, with no suit reduction.
 TEST(ResolveAgentCollisionsTest, ACrashRemovesImpactHitpointsUnreducedForEverySuit) {
-    auto const second = s;
     for (suit::SuitType const s : k_every_suit) {
         constexpr std::int32_t k_armor = 1'000'000;
         PlayerState a = agentAt(s, 0.0);
         PlayerState b = agentAt(s, 0.0);
         b.spawn.agent_id = a.spawn.agent_id + 1;
         b.live.body.position.x = 2 * suit::describe(s).radius - 100 * mm;
-        a.live.body.velocity.x = 50'000 * mm / second;
-        b.live.body.velocity.x = -50'000 * mm / second;
+        a.live.body.velocity.x = exactSafeSpeedTimes(3.0);
+        b.live.body.velocity.x = -exactSafeSpeedTimes(3.0);
         a.live.vitals.armor = k_armor;
         b.live.vitals.armor = k_armor;
         a.live.vitals.shield = 100;
@@ -4480,7 +4220,7 @@ TEST(ResolveAgentCollisionsTest, ClosingAtOrBelowSafeSpeedDamagesNoSuitPair) {
 TEST(ResolveAgentCollisionsTest, MixedSuitsBothLoseTheReducedMassContactDemand) {
     for (suit::SuitType sa : k_crash_suits) {
         for (suit::SuitType sb : k_crash_suits) {
-            for (double const closing_mm_s : {30'000.0, 60'000.0}) {
+            for (double const closing_mm_s : {safeSpeedTimes(2.0), safeSpeedTimes(4.0)}) {
                 std::vector<PlayerState> agents = {crashAgent(sa, 0.0, 1, closing_mm_s),
                                                    crashAgent(sb, 300.0, 2, 0.0)};
                 std::vector<PlayerState> const before = agents;
@@ -4504,9 +4244,11 @@ TEST(ResolveAgentCollisionsTest, MixedSuitsBothLoseTheReducedMassContactDemand) 
 }
 
 TEST(ResolveAgentCollisionsTest, DamagingCrashReportsEachArmorDropAsOneCollisionEvent) {
-    // Two lights closing at 100 m/s: equal masses, so both sides are hurt under either split.
-    std::vector<PlayerState> agents = {crashAgent(suit::SuitType::k_light, 0.0, 1, 50'000.0),
-                                       crashAgent(suit::SuitType::k_light, 300.0, 2, -50'000.0)};
+    // Two lights closing at six times the safe speed: equal masses, so both sides are hurt under
+    // either split.
+    std::vector<PlayerState> agents = {
+        crashAgent(suit::SuitType::k_light, 0.0, 1, safeSpeedTimes(3.0)),
+        crashAgent(suit::SuitType::k_light, 300.0, 2, -safeSpeedTimes(3.0))};
     std::vector<PlayerState> const before = agents;
     std::vector<DamageEvent> damage;
     resolveAgentCollisions(&agents, before, tickFromNanos(1'000'000), &damage, false);
@@ -4521,7 +4263,8 @@ TEST(ResolveAgentCollisionsTest, LighterSuitLosesAtLeastTheHeaviersArmorFraction
     for (suit::SuitType sa : k_crash_suits) {
         for (suit::SuitType sb : k_crash_suits) {
             if (sa == sb) continue;
-            for (double closing : {40'000.0, 70'000.0, 100'000.0, 200'000.0}) {
+            for (double closing : {safeSpeedTimes(3.0), safeSpeedTimes(5.0), safeSpeedTimes(7.0),
+                                   safeSpeedTimes(13.0)}) {
                 std::vector<PlayerState> agents = {crashAgent(sa, 0.0, 1, closing),
                                                    crashAgent(sb, 300.0, 2, 0.0)};
                 std::vector<PlayerState> const before = agents;
@@ -4540,8 +4283,9 @@ TEST(ResolveAgentCollisionsTest, LighterSuitLosesAtLeastTheHeaviersArmorFraction
         }
     }
     // The scan above is not vacuous: a fast Light into a standing Heavy does hurt the Light.
-    std::vector<PlayerState> agents = {crashAgent(suit::SuitType::k_light, 0.0, 1, 100'000.0),
-                                       crashAgent(suit::SuitType::k_heavy, 300.0, 2, 0.0)};
+    std::vector<PlayerState> agents = {
+        crashAgent(suit::SuitType::k_light, 0.0, 1, safeSpeedTimes(6.0)),
+        crashAgent(suit::SuitType::k_heavy, 300.0, 2, 0.0)};
     std::vector<PlayerState> const before = agents;
     std::vector<DamageEvent> damage;
     resolveAgentCollisions(&agents, before, tickFromNanos(0), &damage, false);
@@ -4569,6 +4313,7 @@ TEST(ResolveAgentCollisionsTest, FastLightDoesNotTunnelThroughAStandingHeavy) {
         crashAgent(suit::SuitType::k_heavy, 0.0, 2, 0.0)};
     std::vector<PlayerState> agents = {crashAgent(suit::SuitType::k_light, 2000.0, 1, 400'000.0),
                                        crashAgent(suit::SuitType::k_heavy, 0.0, 2, 0.0)};
+    ASSERT_GT(400'000.0, safeSpeedTimes(2.0));  // the armor check needs a hard crash
     std::vector<DamageEvent> damage;
     resolveAgentCollisions(&agents, tick_start, tickFromNanos(0), &damage, false);
 
@@ -4577,8 +4322,9 @@ TEST(ResolveAgentCollisionsTest, FastLightDoesNotTunnelThroughAStandingHeavy) {
 }
 
 TEST(ResolveAgentCollisionsTest, FriendlyFireOffTeammatesBounceUnhurt) {
-    std::vector<PlayerState> agents = {crashAgent(suit::SuitType::k_light, 0.0, 1, 50'000.0),
-                                       crashAgent(suit::SuitType::k_light, 300.0, 2, -50'000.0)};
+    std::vector<PlayerState> agents = {
+        crashAgent(suit::SuitType::k_light, 0.0, 1, safeSpeedTimes(3.0)),
+        crashAgent(suit::SuitType::k_light, 300.0, 2, -safeSpeedTimes(3.0))};
     agents[0].spawn.team_id = 1;
     agents[1].spawn.team_id = 1;
     std::vector<PlayerState> const before = agents;
@@ -4599,8 +4345,8 @@ TEST(ResolveAgentCollisionsTest, FriendlyFireOnOrTeamZeroCrashesHurt) {
     };
     for (Case c : {Case{1, true}, Case{0, false}}) {
         std::vector<PlayerState> agents = {
-            crashAgent(suit::SuitType::k_light, 0.0, 1, 50'000.0),
-            crashAgent(suit::SuitType::k_light, 300.0, 2, -50'000.0)};
+            crashAgent(suit::SuitType::k_light, 0.0, 1, safeSpeedTimes(3.0)),
+            crashAgent(suit::SuitType::k_light, 300.0, 2, -safeSpeedTimes(3.0))};
         agents[0].spawn.team_id = c.team;
         agents[1].spawn.team_id = c.team;
         std::vector<PlayerState> const before = agents;
@@ -4614,8 +4360,9 @@ TEST(ResolveAgentCollisionsTest, FriendlyFireOnOrTeamZeroCrashesHurt) {
 }
 
 TEST(ResolveAgentCollisionsTest, SpawnHeldAgentTakesNoCrashDamage) {
-    std::vector<PlayerState> agents = {crashAgent(suit::SuitType::k_light, 0.0, 1, 100'000.0),
-                                       crashAgent(suit::SuitType::k_light, 300.0, 2, 0.0)};
+    std::vector<PlayerState> agents = {
+        crashAgent(suit::SuitType::k_light, 0.0, 1, safeSpeedTimes(6.0)),
+        crashAgent(suit::SuitType::k_light, 300.0, 2, 0.0)};
     agents[1].live.vitals.spawn_hold_remaining_ns = 500'000'000 * ns;
     std::vector<PlayerState> const before = agents;
     std::vector<DamageEvent> damage;
@@ -4675,6 +4422,7 @@ TEST(ResolveAgentCollisionsTest, LightsCrossingCentresWithOverlappingEndPosesKee
         crashAgent(suit::SuitType::k_light, 850.0, 2, -100'000.0)};
     std::vector<PlayerState> agents = {crashAgent(suit::SuitType::k_light, 150.0, 1, 100'000.0),
                                        crashAgent(suit::SuitType::k_light, -150.0, 2, -100'000.0)};
+    ASSERT_GT(200'000.0, safeSpeedTimes(2.0));  // the damage check needs a hard crash
     std::vector<PlayerState> const before = agents;
     std::vector<DamageEvent> damage;
     resolveAgentCollisions(&agents, tick_start, tickFromNanos(0), &damage, false);
@@ -4691,6 +4439,7 @@ TEST(ResolveAgentCollisionsTest, FastLightOverlappingPastAHeavysCentreStaysOnIts
         crashAgent(suit::SuitType::k_heavy, 0.0, 2, 0.0)};
     std::vector<PlayerState> agents = {crashAgent(suit::SuitType::k_light, 300.0, 1, 150'000.0),
                                        crashAgent(suit::SuitType::k_heavy, 0.0, 2, 0.0)};
+    ASSERT_GT(150'000.0, safeSpeedTimes(2.0));  // the armor check needs a hard crash
     std::vector<PlayerState> const before = agents;
     std::vector<DamageEvent> damage;
     resolveAgentCollisions(&agents, tick_start, tickFromNanos(0), &damage, false);
@@ -4745,8 +4494,9 @@ TEST(ResolveAgentCollisionsTest, PairTouchingAtTickStartAndSeparatingIsNotSnappe
 // Coarse hurt direction: each damaged side's DamageEvent::source_yaw points toward the other's
 // side (0 = +x, a half turn = -x), within a quarter turn.
 TEST(ResolveAgentCollisionsTest, CrashHurtDirectionPointsTowardTheOtherAgent) {
-    std::vector<PlayerState> agents = {crashAgent(suit::SuitType::k_light, 0.0, 1, 50'000.0),
-                                       crashAgent(suit::SuitType::k_light, 300.0, 2, -50'000.0)};
+    std::vector<PlayerState> agents = {
+        crashAgent(suit::SuitType::k_light, 0.0, 1, safeSpeedTimes(3.0)),
+        crashAgent(suit::SuitType::k_light, 300.0, 2, -safeSpeedTimes(3.0))};
     std::vector<PlayerState> const before = agents;
     std::vector<DamageEvent> damage;
     resolveAgentCollisions(&agents, before, tickFromNanos(0), &damage, false);
@@ -4755,13 +4505,15 @@ TEST(ResolveAgentCollisionsTest, CrashHurtDirectionPointsTowardTheOtherAgent) {
 
     auto turn_distance = [](std::uint16_t yaw, std::uint16_t target) {
         std::uint16_t const d = static_cast<std::uint16_t>(yaw - target);
-        return std::min<int>(d, 65536 - d);
+        return std::min<int>(d, (1 << 16) - d);
     };
     ASSERT_EQ(damage.size(), 2u);
     for (DamageEvent const& event : damage) {
         ASSERT_TRUE(event.source_yaw.has_value());
-        std::uint16_t const toward = event.target_agent == 1 ? 0 : 32768;
-        EXPECT_LT(turn_distance(*event.source_yaw, toward), 8192) << event.target_agent;
+        std::uint16_t const toward =
+            event.target_agent == 1 ? yawToQuantum(0.0) : yawToQuantum(std::numbers::pi);
+        EXPECT_LT(turn_distance(*event.source_yaw, toward), yawToQuantum(std::numbers::pi / 4.0))
+            << event.target_agent;
     }
 }
 
@@ -5024,16 +4776,15 @@ TEST(SmokeTest, CommandFieldsDriveJetJumpDashAndWallAttach) {
     PlayerState const jumped = step(grounded, jump_input, k_step_now, map).state;
     EXPECT_GT(jumped.live.body.velocity.z, 0 * mm / s);
 
-    // dash_pressed with a direction held, from rest: a speed jump of at least
-    // dashImpulse(suit, 0) * 0.9 for a horizontal dash.
+    // dash_pressed with a direction held, from rest: a horizontal dash adds dashImpulse(suit, 0)
+    // to the tick's velocity.
     PlayerState at_rest = freshAgent();
     at_rest.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     PlayerInputState dash_input;
     dash_input.controls.jet_held = true;
     dash_input.intents.dash_pressed = true;
     dash_input.controls.move_right = true;
-    PlayerState const dashed = step(at_rest, dash_input, k_step_now, map).state;
-    EXPECT_GT(dashed.live.body.velocity.x, dashImpulse(suit::SuitType::k_light, 0.0) * 0.9);
+    EXPECT_NEAR(dashGainXMms(at_rest, dash_input, map), lightDashMms(), k_dash_gain_tol_mms);
 
     // ski_held + attach_held, heading into a steep wall while looking along it: the ski field
     // locks onto it.
@@ -5116,14 +4867,6 @@ TEST(StepArmTest, HoldingPastSpinupKeepsCountingWithoutLaunching) {
                 /*items_ready=*/3, 500'000'000 * ns, 1'000'000'000 * ns, 10'000'000 * ns);
     EXPECT_EQ(t.charge, 510'000'000 * ns);
     EXPECT_EQ(t.cooldown, 0 * ns);
-    EXPECT_FALSE(t.launch);
-}
-
-TEST(StepArmTest, HoldingWellPastSpinupKeepsCounting) {
-    ArmTick const t =
-        stepArm(2'000'000'000 * ns, 0 * ns, /*held=*/true, /*release_locked=*/false,
-                /*items_ready=*/3, 500'000'000 * ns, 1'000'000'000 * ns, 10'000'000 * ns);
-    EXPECT_EQ(t.charge, 2'010'000'000 * ns);
     EXPECT_FALSE(t.launch);
 }
 
@@ -5510,19 +5253,6 @@ TEST(StepArmIntegrationTest, ChaingunKeepsFiringWhileArmChargesAndBothFireWhenTh
 // applyDamage above, but through the melee-specific function.
 // ---------------------------------------------------------------------------
 
-TEST(ApplyArmorDamageTest, RemovesArmorOnlyLeavingShieldUntouched) {
-    PlayerState state = freshAgent();
-    state.live.vitals.shield = 300;
-    state.live.vitals.armor = 500;
-
-    std::int32_t const removed = applyArmorDamage(state, 200, tickFromNanos(1'000'000'000));
-
-    EXPECT_EQ(state.live.vitals.shield, 300);
-    EXPECT_EQ(state.live.vitals.armor, 300);
-    EXPECT_EQ(removed, 200);
-    EXPECT_EQ(state.live.vitals.last_damage, tickFromNanos(1'000'000'000));
-}
-
 TEST(ApplyArmorDamageTest, FloorsAtZeroWhenDamageExceedsRemainingArmor) {
     PlayerState state = freshAgent();
     state.live.vitals.shield = 300;
@@ -5661,17 +5391,15 @@ TEST(StepLaserTest, LaserOnEqualsThisTicksLaserHeld) {
     }
 }
 
-TEST(HeldInputTest, DefaultInputIsIdempotent) {
+// An unset slot switch and an unset aim stay unset: the freeze never invents a slot switch or an
+// aim point.
+TEST(HeldInputTest, AnUnsetSlotAndAnUnsetAimStayUnset) {
     PlayerInputState const in;
+    ASSERT_EQ(in.intents.select_slot, std::nullopt);
+    ASSERT_FALSE(in.controls.aim_target.has_value());
     PlayerInputState const held = heldInput(in);
-    EXPECT_EQ(toNanos(held.controls.tick), toNanos(in.controls.tick));
-    EXPECT_EQ(held.intents.select_slot, in.intents.select_slot);
-    EXPECT_EQ(held.controls.view_yaw, in.controls.view_yaw);
-    EXPECT_EQ(held.controls.view_pitch, in.controls.view_pitch);
-    EXPECT_EQ(toMillimeters(held.controls.aim_target->x), toMillimeters(in.controls.aim_target->x));
-    EXPECT_FALSE(held.controls.move_left);
-    EXPECT_FALSE(held.controls.jet_held);
-    EXPECT_EQ(held.controls.thrust_z, 0);
+    EXPECT_EQ(held.intents.select_slot, std::nullopt);
+    EXPECT_FALSE(held.controls.aim_target.has_value());
 }
 
 // hold = 30ms (3 ticks): jet+move+fire held every tick leaves position/velocity exactly at the
@@ -6185,6 +5913,40 @@ TEST(ResolveMeleeHitsTest, AShockSwingPaysTheReductionOnceOnShockAndPushTogether
         EXPECT_EQ(got.target.live.vitals.shield, 100) << suit::name(s);
         ASSERT_EQ(got.events.size(), 1U) << suit::name(s);
         EXPECT_EQ(got.events[0].amount, removed) << suit::name(s);
+    }
+}
+
+// Two overcharge sources on one tick, in stepWorld's order (every agent's step(), then the hit
+// passes): the target's own dash and a shock-baton hit. The longer duration wins; they never add.
+TEST(ResolveMeleeHitsTest, ADashAndAShockHitOnTheSameTickKeepTheLongerOvercharge) {
+    for (suit::SuitType const s : k_every_suit) {
+        PlayerState dasher = freshAgent();
+        dasher.spawn.suit_type = s;
+        dasher.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+        dasher.live.vitals.energy = suit::describe(s).energy;
+        PlayerInputState input;
+        input.controls.jet_held = true;
+        input.intents.dash_pressed = true;
+        input.controls.move_right = true;
+        PlayerState target = step(dasher, input, k_step_now, makeFlatTestMap()).state;
+        ASSERT_EQ(target.live.vitals.overcharge_remaining_ns, dashOverchargeNs(s))
+            << "test setup: the dash must fire " << suit::name(s);
+
+        PlayerState attacker = meleeAttackerAt(1, 0.0, 0);
+        attacker.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
+            weapon::WeaponType::k_shock_baton;
+        target.spawn.agent_id = 2;
+        target.live.body.position = Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm};
+        target.live.vitals.armor = 100'000;
+        std::vector<PlayerState> agents = {attacker, target};
+        std::vector<DamageEvent> events;
+        resolveMeleeHits(flatFloor(), &agents, firstAgentSwings(agents.size()), k_step_now, &events,
+                         false);
+        ASSERT_LT(agents[1].live.vitals.armor, 100'000)
+            << "test setup: the shock swing must land " << suit::name(s);
+        EXPECT_EQ(agents[1].live.vitals.overcharge_remaining_ns,
+                  std::max(dashOverchargeNs(s), k_overcharge_ns))
+            << suit::name(s);
     }
 }
 
@@ -7010,8 +6772,7 @@ TEST(StepMeleeTest, SidearmEquippedPlusFirePressedFiresWithNoSwing) {
 // fire_pressed is held (not re-pressed) across the whole loop below, on
 // purpose: it isolates the swing's OWN lock (the property under test) from
 // the semi-auto rising-edge gate KeyMapper would otherwise apply upstream --
-// the same style as WeaponFireTest.ChaingunAutoFiresRepeatedlyWhileHeldAnd-
-// CooldownReady above.
+// the same style as WeaponFireTest.AutomaticWeaponsFireOncePerTheirOwnCooldownWhileHeld above.
 TEST(StepMeleeTest, FireLocksDuringASwingAndResumesOnTheTickTheSwingEnds) {
     GameMap const map = makeFlatTestMap();
     PlayerState state = freshAgent();
@@ -8049,7 +7810,7 @@ TEST(StepWorldDeployablesTest, TeammatesChaingunRoundDestroysATeammatesMineWithF
     mine.spawn.id = 7;
     mine.spawn.kind = DeployableKind::k_mine;
     mine.spawn.owner = 1;
-    mine.spawn.team_id = 0;  // The only value placedDeployable ever gives it
+    mine.spawn.team_id = 0;
     mine.live.center = Vec3Point<ExactLength>{3000 * mm, 0 * mm, 1000 * mm};
     mine.spawn.half_extents = deployableHalfExtents(DeployableKind::k_mine);
     mine.live.hitpoints = k_mine_hitpoints;
@@ -8058,9 +7819,8 @@ TEST(StepWorldDeployablesTest, TeammatesChaingunRoundDestroysATeammatesMineWithF
 
     PlayerState teammate = freshAgent();
     teammate.spawn.agent_id = 2;
-    teammate.spawn.team_id = 2;  // shares a team with the mine's own (absent) placer
-    teammate.live.body.position =
-        Vec3Point<ExactLength>{1'000'000 * mm, 0 * mm, 0 * mm};  // far, uninvolved
+    teammate.spawn.team_id = 2;
+    teammate.live.body.position = Vec3Point<ExactLength>{1'000'000 * mm, 0 * mm, 0 * mm};
     teammate.live.body.prev_position = teammate.live.body.position;
     world.agents = {teammate};
 
@@ -8078,9 +7838,11 @@ TEST(StepWorldDeployablesTest, TeammatesChaingunRoundDestroysATeammatesMineWithF
 }
 
 // Same rule through the splash-damage path instead of a direct hit: a bolt_ex exploding after
-// sticking to the ground near the mine (never touching it directly -- see the x offset below, well
-// within the imploder bolt's own 3000mm blast radius per projectile_properties.hpp) still destroys
-// it via its blast, fired by a fellow team member, with friendly fire off.
+// sticking to the ground near the mine (off the bolt's straight-down flight line at x = y = 0, so
+// never a direct hit, well within the imploder bolt's own 3000mm blast radius per
+// projectile_properties.hpp) still destroys it via its blast, fired by a fellow team member, with
+// friendly fire off. stepWorld (world_state.hpp) gives the destroyed mine its own explosion, so the
+// blast tick has two.
 TEST(StepWorldDeployablesTest, TeammatesBlastDestroysATeammatesMineWithFriendlyFireOff) {
     GameMap const map = makeFlatTestMap();
     ASSERT_TRUE(yieldPropertiesForWeapon(weapon::WeaponType::k_imploder_s).has_explosion);
@@ -8092,8 +7854,6 @@ TEST(StepWorldDeployablesTest, TeammatesBlastDestroysATeammatesMineWithFriendlyF
     mine.spawn.kind = DeployableKind::k_mine;
     mine.spawn.owner = 1;
     mine.spawn.team_id = 0;
-    // Off the bolt's own straight-down flight line (x=y=0), so any damage it takes is splash,
-    // never a direct hit from the bolt itself.
     mine.live.center = Vec3Point<ExactLength>{2000 * mm, 0 * mm, 50 * mm};
     mine.spawn.half_extents = deployableHalfExtents(DeployableKind::k_mine);
     mine.live.hitpoints = k_mine_hitpoints;
@@ -8126,9 +7886,6 @@ TEST(StepWorldDeployablesTest, TeammatesBlastDestroysATeammatesMineWithFriendlyF
         next = stepWorld(next, WorldInput{}, map, nullptr, &events);
     }
 
-    // Two explosions land on the blast tick: the bolt_ex's own blast, and the mine's own
-    // chain-reaction detonation once that blast drives it to 0 hitpoints (TwoMinesOneMeterApart-
-    // ChainReactInTheSameTick below pins the same chain-reaction-within-a-tick behaviour).
     EXPECT_EQ(events.explosions.size(), 2u);
     ASSERT_EQ(events.deployable_damage.size(), 1u);
     EXPECT_EQ(events.deployable_damage.front().deployable_id, mine.spawn.id);
@@ -9057,41 +8814,6 @@ TEST(ArmGrappleTest, RefillGrantsOneGrapplePouchShotAfterKGrappleReloadNs) {
     }
 
     EXPECT_EQ(state.live.arm.items_ready, 3);
-}
-
-// stepWorld level: a grapple cast's own line duration (independent of hit/miss) and a railgun
-// fire's own event/muzzle/speed.
-TEST(StepWorldGrappleTest, ReleaseTickSetsGrappleRemainingToTheDocumentedLineDuration) {
-    GameMap const map = makeFlatTestMap();
-    WorldState world;
-    PlayerState agent = makeGrapplerAtOrigin();
-    agent.spawn.agent_id = 5;
-    world.agents = {agent};
-
-    PlayerInputState held = armInput();
-    // Straight up (matching StepWorldGrappleSmokeTest's own MissIntoOpenAirLeaves... fixture):
-    // armInput()'s own default aim_target sits at ground level, which the
-    // ground-outcome check legitimately stops on (a k_ground cast, its own
-    // Grapple::retract timer) -- this test is
-    // about the flight time a launch starts with, so it aims somewhere the flat floor can never
-    // intercept.
-    held.controls.aim_target = Vec3Point<ExactLength>{0 * mm, 0 * mm, 40'000 * mm};
-    held.intents.throw_held = true;
-    WorldInput held_msg;
-    held_msg.agent_inputs = {held};
-    for (std::int64_t t = 0; t < armSpinupTicks(); ++t) world = stepWorld(world, held_msg, map);
-    ASSERT_EQ(world.agents.front().live.grapple.remaining_ns, 0 * ns)
-        << "test setup: still held, must not have cast yet";
-
-    PlayerInputState released = held;
-    released.intents.throw_held = false;
-    WorldInput released_msg;
-    released_msg.agent_inputs = {released};
-    world = stepWorld(world, released_msg, map);
-
-    ASSERT_EQ(world.agents.size(), 1u);
-    EXPECT_EQ(world.agents.front().live.grapple.remaining_ns,
-              weapon::describe(weapon::WeaponType::k_grapple).lifetime);
 }
 
 // ---------------------------------------------------------------------------

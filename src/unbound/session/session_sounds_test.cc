@@ -248,9 +248,10 @@ ProjectileState projectile(std::uint64_t id, std::uint64_t owner, weapon::Weapon
     return p;
 }
 
-Explosion explosion(std::int64_t spawn_ns, std::int64_t x_mm, std::int64_t y_mm = 0) {
+Explosion explosion(std::int64_t spawn_ns, std::int64_t x_mm, std::int64_t y_mm = 0,
+                    std::int64_t z_mm = 0) {
     Explosion e;
-    e.position = pointMm(x_mm, y_mm, 0);
+    e.position = pointMm(x_mm, y_mm, z_mm);
     e.source_weapon = referenceWeapon(weapon::ProjectileType::k_disc);
     e.spawn_timestamp = tickFromNanos(spawn_ns);
     return e;
@@ -342,12 +343,17 @@ TEST(SoundDifferTest, ANewExplosionSoundsOnceAndNotWhenOfferedAgain) {
     EXPECT_TRUE(queue.drain().empty());
 }
 
-TEST(SoundDifferTest, TwoExplosionsWithTheSameSpawnTimeAndXSoundOnce) {
+TEST(SoundDifferTest, SameTickSameXBlastsAtADifferentYOrZEachSoundOnce) {
+    std::vector<Explosion> const blasts = {explosion(30'000'000, 1500, 0, 0),
+                                           explosion(30'000'000, 1500, 4000, 0),
+                                           explosion(30'000'000, 1500, 0, 4000)};
     SoundDiffer differ;
     SoundQueue queue;
-    differ.emit({}, {explosion(30'000'000, 1500, 0), explosion(30'000'000, 1500, 4000)}, {},
-                SoundOrigin::k_local, k_now, k_epoch, &queue);
-    EXPECT_EQ(countKind(queue.drain(), SoundKind::k_explosion), 1u);
+    differ.emit({}, blasts, {}, SoundOrigin::k_local, k_now, k_epoch, &queue);
+    EXPECT_EQ(countKind(queue.drain(), SoundKind::k_explosion), 3u);
+
+    differ.emit({}, blasts, {}, SoundOrigin::k_local, k_now + 10, k_epoch, &queue);
+    EXPECT_TRUE(queue.drain().empty()) << "each blast is seen once";
 }
 
 TEST(SoundDifferTest, ShockwavePartsOfOneShotGiveOneFireAndStaySeen) {

@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <vector>
 
@@ -519,6 +520,24 @@ TEST(BuildCylinderTest, SideNormalsAreHorizontalAndRadialCapNormalsArePlusMinusZ
         ASSERT_GT(horiz, 1e-3);
         EXPECT_NEAR(n.x, p.x / horiz, 1e-4);
         EXPECT_NEAR(n.y, p.y / horiz, 1e-4);
+    }
+}
+
+// "the first 6*segments indices are the side quads' two triangles each and reference only side
+// vertices, the caps' 6*segments follow."
+TEST(BuildCylinderTest, TheFirstSixPerSegmentIndicesAreTheSideAndTheRestTheCaps) {
+    for (int const segments : {3, 12}) {
+        MeshData const mesh = buildCylinder(50.0f, 200.0f, segments);
+        auto const side_count = static_cast<std::size_t>(6 * segments);
+        ASSERT_EQ(mesh.indices.size(), 2 * side_count);
+        for (std::size_t i = 0; i < mesh.indices.size(); ++i) {
+            double const nz = static_cast<double>(mesh.vertices[mesh.indices[i]].normal[2]);
+            if (i < side_count) {
+                EXPECT_NEAR(nz, 0.0, 1e-5) << "segments=" << segments << " index=" << i;
+            } else {
+                EXPECT_NEAR(std::abs(nz), 1.0, 1e-5) << "segments=" << segments << " index=" << i;
+            }
+        }
     }
 }
 

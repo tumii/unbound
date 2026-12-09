@@ -51,7 +51,6 @@ Length distanceToCapsuleAxis(Vec3<Length> const& point, Vec3<Length> const& bott
 
 /// \brief The signed shortest angular distance from `from_rad` to `to_rad`, in (-pi, pi] -- the
 ///   turn `turnYawLimited` needs to know which way (and how far) is the short way around.
-/// \todo ISSUE 26-09-07-11 armPose/updateTrails comment blocks and missing brief on angle helpers
 double wrappedAngleDelta(double from_rad, double to_rad) {
     double const two_pi = 2.0 * std::numbers::pi_v<double>;
     double delta = std::fmod(to_rad - from_rad, two_pi);
@@ -69,8 +68,7 @@ double wrappedAngleDelta(double from_rad, double to_rad) {
 ProjectileState protectorRound(DeployableState const& turret, Vec3<double> const& center,
                                Vec3<double> const& dir, weapon::WeaponDescription const& spec,
                                TickPoint now) {
-    double const muzzle_mm =
-        toMillimetersF64(extension<weapon::Protector>(weapon::WeaponType::k_protector)->muzzle);
+    double const muzzle_mm = toMillimetersF64(weapon::k_protector_spec.muzzle);
     ProjectileState fired;
     fired.spawn.id = deployableProjectileId(turret.spawn.id, turret.live.rounds_fired);
     fired.spawn.owner = turret.spawn.owner;
@@ -235,13 +233,10 @@ DeployableState placedDeployable(DeployableKind kind, PlayerState const& placer,
             break;
         }
         case DeployableKind::k_protector_turret: {
-            d.live.hitpoints =
-                extension<weapon::Protector>(weapon::WeaponType::k_protector)->hitpoints;
-            d.spawn.hitpoints_max =
-                extension<weapon::Protector>(weapon::WeaponType::k_protector)->hitpoints;
-            d.live.shield = extension<weapon::Protector>(weapon::WeaponType::k_protector)->shield;
-            d.spawn.shield_max =
-                extension<weapon::Protector>(weapon::WeaponType::k_protector)->shield;
+            d.live.hitpoints = weapon::k_protector_spec.hitpoints;
+            d.spawn.hitpoints_max = weapon::k_protector_spec.hitpoints;
+            d.live.shield = weapon::k_protector_spec.shield;
+            d.spawn.shield_max = weapon::k_protector_spec.shield;
             break;
         }
         case DeployableKind::k_marker_turret: {
@@ -398,8 +393,7 @@ ProtectorTick stepProtector(DeployableState const& turret,
     Vec3<double> const center{static_cast<double>(toMillimeters(turret.live.center.x)),
                               static_cast<double>(toMillimeters(turret.live.center.y)),
                               static_cast<double>(toMillimeters(turret.live.center.z))};
-    double const track_radius_mm = toMillimetersF64(
-        extension<weapon::Protector>(weapon::WeaponType::k_protector)->track_radius);
+    double const track_radius_mm = toMillimetersF64(weapon::k_protector_spec.track_radius);
     double const track_radius_sq = track_radius_mm * track_radius_mm;
 
     std::size_t best_index = projectiles.size();
@@ -427,8 +421,7 @@ ProtectorTick stepProtector(DeployableState const& turret,
     }
 
     std::optional<ProjectileState> round;
-    weapon::WeaponDescription const& spec =
-        weapon::describe(extension<weapon::Protector>(weapon::WeaponType::k_protector)->gun);
+    weapon::WeaponDescription const& spec = weapon::describe(weapon::k_protector_spec.gun);
     if (best_index != projectiles.size()) {
         ProjectileState const& target = projectiles[best_index];
         Vec3<double> const target_pos{static_cast<double>(toMillimeters(target.live.position.x)),
@@ -442,21 +435,18 @@ ProtectorTick stepProtector(DeployableState const& turret,
                                                        launchSpeedMmPerSecond(spec.type));
 
         double const desired_yaw = std::atan2(dir.y, dir.x);
-        YawStep const turn = turnYawLimited(
-            turret.live.aim_yaw, turret.live.aim_yaw_rate, yawToQuantum(desired_yaw),
-            extension<weapon::Protector>(weapon::WeaponType::k_protector)->turn_rate_max_rad_per_s,
-            extension<weapon::Protector>(weapon::WeaponType::k_protector)
-                ->turn_accel_max_rad_per_s2,
-            dt);
+        YawStep const turn =
+            turnYawLimited(turret.live.aim_yaw, turret.live.aim_yaw_rate, yawToQuantum(desired_yaw),
+                           weapon::k_protector_spec.turn_rate_max_rad_per_s,
+                           weapon::k_protector_spec.turn_accel_max_rad_per_s2, dt);
         next.live.aim_yaw = turn.yaw;
         next.live.aim_yaw_rate = turn.yaw_rate;
         next.live.aim_pitch = pitchToQuantum(std::asin(std::clamp(dir.z, -1.0, 1.0)));
-        next.live.burst_remaining = extension<weapon::Protector>(weapon::WeaponType::k_protector)
-                                        ->burst_shots_after_target_lost;
+        next.live.burst_remaining = weapon::k_protector_spec.burst_shots_after_target_lost;
 
         bool const aimed_at_target =
             std::abs(wrappedAngleDelta(yawFromQuantum(turn.yaw), desired_yaw)) <=
-            extension<weapon::Protector>(weapon::WeaponType::k_protector)->fire_cone_rad;
+            weapon::k_protector_spec.fire_cone_rad;
         if (aimed_at_target && next.live.fire_cooldown_remaining_ns <= 0 * ns) {
             round = protectorRound(turret, center, dir, spec, now);
             next.live.rounds_fired = turret.live.rounds_fired + 1;

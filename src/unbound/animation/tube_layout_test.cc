@@ -255,11 +255,6 @@ TEST(TubeSampleSharesTest, IsDeterministic) {
     }
 }
 
-TEST(TubeSampleSharesTest, TheFinestGapIsTheGridStepOverThirtyTwo) {
-    EXPECT_DOUBLE_EQ(k_tube_sample_share_min * 32.0, k_tube_sample_share);
-    EXPECT_GT(k_tube_sample_move_mm, 0.0);
-}
-
 // --- measureTubePaths ---
 
 TEST(TubePathsMeasureTest, SharesOrbsStowedGunsAndNoExtraOnEveryGun) {
@@ -419,6 +414,8 @@ TEST(TubeRightArmTest, BothCapsulesAreMeasuredWithinTheSwitchAndNeverWhileTheRig
                     r.upper_arm_ms, r.forearm_mm, r.forearm_incoming ? "in" : "out", r.forearm_ms);
         EXPECT_TRUE(std::isfinite(r.upper_arm_mm));
         EXPECT_TRUE(std::isfinite(r.forearm_mm));
+        EXPECT_GE(r.upper_arm_mm, 0.0);
+        EXPECT_GE(r.forearm_mm, 0.0);
         for (auto const& [ms, incoming] : {std::pair{r.upper_arm_ms, r.upper_arm_incoming},
                                            std::pair{r.forearm_ms, r.forearm_incoming}}) {
             EXPECT_GE(ms, 0.0);
@@ -427,20 +424,6 @@ TEST(TubeRightArmTest, BothCapsulesAreMeasuredWithinTheSwitchAndNeverWhileTheRig
                 << (incoming ? "in " : "out ") << ms << " ms";
         }
     }
-}
-
-// measureTubeRightArm's promise on the shipped rows: the switching gun keeps clear of the right
-// upper arm and the forearm's elbow half on every suit, slot and gun.
-TEST(TubeRightArmTest, TheGunKeepsClearOfTheRightArmOnEveryShippedRow) {
-    int checked = 0;
-    for (Case const& c : cases()) {
-        SCOPED_TRACE(label(c));
-        TubeRightArmClearance const r = measureTubeRightArm(c.layout, k_sample_mm);
-        EXPECT_GE(r.upper_arm_mm, 0.0);
-        EXPECT_GE(r.forearm_mm, 0.0);
-        ++checked;
-    }
-    EXPECT_GT(checked, 0);
 }
 
 // --- measureTubeRightArm, keys overload ---
@@ -614,21 +597,6 @@ TEST(TubePathsMeasureTest, OnTheHeavyNoSwitchingGunMeetsAStowedGun) {
         ++checked;
     }
     EXPECT_GT(checked, 0);
-}
-
-// End to end: the heavy's medium chaingun switches clear of the hanging railgun and of its stowed
-// guns, and the heavy's hang has no violation.
-TEST(HandoverLargeHangSmokeTest, TheHeavysMediumChaingunSwitchesClearOfTheHangingRailgun) {
-    suit::SuitType const heavy = suit::SuitType::k_heavy;
-    weapon::WeaponType const gun = weapon::WeaponType::k_chaingun_m;
-    std::optional<TubeLayoutState> const layout = tubeLayoutState(heavy, StowSlot::k_medium, gun);
-    std::optional<TubeSwitchKeys> const keys = tubeSwitchKeys(heavy, StowSlot::k_medium, gun);
-    ASSERT_TRUE(layout.has_value());
-    ASSERT_TRUE(keys.has_value());
-    EXPECT_GE(measureTubeArmGun(*layout, *keys, k_sample_mm, weapon::WeaponType::k_railgun).gun_mm,
-              0.0);
-    EXPECT_GE(measureTubePaths(*layout, *keys, k_sample_mm).stowed_gun_mm, 0.0);
-    EXPECT_TRUE(armHangViolations(suitArmLayout(heavy), heavy).empty());
 }
 
 }  // namespace

@@ -15,8 +15,11 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-out="${1:-generated/sv/shoulder-pass-slide/thruster_shoulder_pass_a_jet_back}"
-shift || true
+out="generated/sv/shoulder-pass-slide/thruster_shoulder_pass_a_jet_back"
+if [[ $# -gt 0 && "$1" != --* ]]; then
+    out="${1:-$out}"
+    shift
+fi
 V=bazel-bin/tools/scene_viewer/scene_viewer
 
 for suit in light medium heavy; do

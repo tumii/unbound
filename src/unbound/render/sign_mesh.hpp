@@ -34,8 +34,8 @@ inline constexpr double k_sign_relief_mm = 3.0;
 ///   the face (mm).
 inline constexpr double k_sign_depth_mm = 20.0;
 /// \brief The stroke relief per cap height (engineering choice: a large sign is read from far
-///   away, where the depth buffer resolves coarser, so its relief grows with it; a quarter of
-///   k_sign_edge_ratio, so the side faces stay inside the rim).
+///   away, where the depth buffer resolves coarser, so its relief grows with it; at most a quarter
+///   of k_sign_edge_ratio, so the side faces stay inside the rim).
 inline constexpr double k_sign_relief_ratio = 0.01;
 /// \brief The total sign depth per cap height (engineering choice: five times the relief).
 inline constexpr double k_sign_depth_ratio = 0.05;
@@ -43,6 +43,9 @@ inline constexpr double k_sign_depth_ratio = 0.05;
 ///   stroke is depth - relief deep, so it must be positive.
 static_assert(0.0 < k_sign_relief_mm && k_sign_relief_mm < k_sign_depth_mm);
 static_assert(0.0 < k_sign_relief_ratio && k_sign_relief_ratio < k_sign_depth_ratio);
+/// \brief The stroke relief per cap height is at most a quarter of the dark edge's width per cap
+///   height.
+static_assert(k_sign_relief_ratio * 4.0 <= k_sign_edge_ratio);
 
 /// \brief How far a sign of cap height `height_mm` has its strokes stand proud of its dark edge
 ///   (mm): max(k_sign_relief_mm, k_sign_relief_ratio * height_mm). Always below
@@ -73,7 +76,8 @@ struct SignStroke {
 ///   + h in v and is centred in v. Each glyphStrokes segment scales into its cell; width =
 ///   k_sign_stroke_ratio * h. An empty line (or a line of spaces) takes its pitch and adds no
 ///   stroke. Every coordinate scales linearly with h. Empty `lines` give no strokes. Pure.
-/// \pre height_mm > 0.
+/// \pre height_mm > 0 (bakeMap rejects a sign whose height_mm is not > 0, so every baked sign
+///   meets it).
 [[nodiscard]] std::vector<SignStroke> signStrokes(std::span<std::string const> lines,
                                                   double height_mm);
 

@@ -22,6 +22,8 @@ void closeSocket(SocketHandle socket) {
 
 SocketHandle openTcpSocketNoInherit() { return ::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0); }
 
+SocketHandle openUdpSocketNoInherit() { return ::socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0); }
+
 SocketHandle acceptNoInherit(SocketHandle socket) {
     return ::accept4(socket, nullptr, nullptr, SOCK_CLOEXEC);
 }

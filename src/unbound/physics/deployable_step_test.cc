@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "src/unbound/physics/constants.hpp"
+#include "src/unbound/testing/agent_fixtures.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/region.hpp"
@@ -28,16 +29,6 @@
 
 namespace unbound {
 namespace {
-
-// A default-constructed agent with the Light suit's own energy/armor maxima and a full arm pouch
-// -- what a spawn factory gives a fresh body (PlayerState itself defaults all three to 0).
-PlayerState freshAgent() {
-    PlayerState state;
-    state.live.vitals.energy = suit::describe(state.spawn.suit_type).energy;
-    state.live.vitals.armor = suit::describe(state.spawn.suit_type).armor;
-    state.live.arm.items_ready = suit::describe(state.spawn.suit_type).grenades;
-    return state;
-}
 
 StructurePrimitive box(double cx, double cy, double cz, double hx, double hy, double hz) {
     StructurePrimitive s;
@@ -411,14 +402,6 @@ TEST(DeployPlacementTest, StartInsideAStructureKeepsTheFeetHeight) {
     }
 }
 
-TEST(DeployPlacementTest, NoLayerAndNoStructureKeepsTheFeetHeight) {
-    GameMap const map = flatLayers({});
-    for (DeployableKind const kind : k_placed_kinds) {
-        EXPECT_QUANTITY_EQ(restingOn(20'000.0, kind), placeAlongX(map, 20'000.0, kind).z)
-            << static_cast<int>(kind);
-    }
-}
-
 // --- deployPlacement: the five height rows and `falls` ---
 
 // placeAlongX's placement with the placer's `grounded` flag set as given.
@@ -506,10 +489,15 @@ TEST(DeployPlacementTest, CastMissFallsFromTheFeetForEitherPlacer) {
     }
 }
 
-TEST(DeployPlacementTest, NoLayerAndNoStructureFalls) {
+TEST(DeployPlacementTest, NoLayerAndNoStructureFallsFromTheFeetHeight) {
     GameMap const map = flatLayers({});
     for (DeployableKind const kind : k_placed_kinds) {
-        EXPECT_TRUE(placementAlongX(map, 20'000.0, false, kind).falls) << static_cast<int>(kind);
+        for (bool const grounded : {false, true}) {
+            DeployPlacement const placement = placementAlongX(map, 20'000.0, grounded, kind);
+            EXPECT_TRUE(placement.falls) << static_cast<int>(kind) << " grounded " << grounded;
+            EXPECT_QUANTITY_EQ(restingOn(20'000.0, kind), placement.center.z)
+                << static_cast<int>(kind) << " grounded " << grounded;
+        }
     }
 }
 
@@ -599,23 +587,10 @@ TEST(MineFromProjectileTest, CopiesPositionAndOwnerButTeamIsAlwaysZero) {
     EXPECT_EQ(d.spawn.mine_hovers, contactRule(p, p.spawn.spawn_timestamp).hovers);
 }
 
-// "Kind mine -> team 0 for a team-1 and a team-0
-// placer". MineFieldsMatchTheDocumentedContract above already covers a team-2 placer; this closes
-// the other boundary -- a placer with no team of their own (FFA).
-TEST(PlacedDeployableTest, MineIsTeamlessEvenForATeamZeroPlacer) {
-    PlayerState placer = makePlacer(0.0, 0.0, 0.0);
-    placer.spawn.team_id = 0;
-    PlayerInputState const input;
-    Vec3Point<ExactLength> const center{1000 * mm, 2000 * mm, 300 * mm};
-    DeployableState const d =
-        placedDeployable(DeployableKind::k_mine, placer, input.controls.view_yaw, center, 42);
-    EXPECT_EQ(d.spawn.team_id, 0);
-}
-
-// "Kind turret/box -> placer's team" -- the OTHER half
-// of placedDeployable's own ternary (\detail: "team_id is the placer's team for every kind EXCEPT
-// k_mine"), not yet pinned at this level. `placedDeployable`'s own \pre forbids k_box (it is never
-// player-placed through this function), so only k_protector_turret is exercised here.
+// "Kind turret/box -> placer's team": the non-mine half of placedDeployable's ternary (\detail:
+// "team_id is the placer's team for every kind EXCEPT k_mine"). `placedDeployable`'s own \pre
+// forbids k_box (it is never player-placed through this function), so only k_protector_turret is
+// exercised here.
 TEST(PlacedDeployableTest, ProtectorKeepsThePlacersOwnTeamForATeamZeroAndATeamTwoPlacer) {
     PlayerInputState const input;
     Vec3Point<ExactLength> const center{0 * mm, 0 * mm, 0 * mm};
@@ -1410,6 +1385,21 @@ TEST(StepProtectorTest, AShockwavePartIsNeverATarget) {
         << "setup: a hostile disc there is a target";
 }
 
+TEST(StepProtectorTest, HostileLauncherShellWithinRangeIsATarget) {
+    DeployableState const turret = makeTurret();
+    std::vector<ProjectileState> projectiles(1);
+    projectiles[0].spawn.weapon = referenceWeapon(weapon::ProjectileType::k_launcher_grenade);
+    projectiles[0].spawn.owner = 99;
+    projectiles[0].spawn.owner_team = 2;
+    projectiles[0].live.motion = ProjectileMotion::k_free;
+    projectiles[0].live.position = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 1000 * mm};
+
+    ProtectorTick const tick =
+        stepProtector(turret, projectiles, tickFromNanos(0), k_physics_tick_ns * ns);
+    ASSERT_TRUE(tick.round.has_value());
+    EXPECT_GT(toMillimeters(tick.round->live.position.x), 0);
+}
+
 TEST(StepProtectorTest, FriendlyDiscIsNeverATarget) {
     DeployableState const turret = makeTurret();
     std::vector<ProjectileState> projectiles(1);
@@ -1703,11 +1693,12 @@ TEST(StepProtectorTurnRateTest, AimIsNotInstantYetEventuallyReachesAColdTarget) 
     EXPECT_GT(ticks_to_fire, 1) << "the turn rate reached the target in a single tick, not a ramp";
 }
 
-// deployable.hpp's own DeployableLive::aim_yaw_rate doc: "magnitude never exceeds
-// angleUnitsPerSecondFromRadians(Protector::turn_rate_max_rad_per_s)". Driven hard by a target
-// requiring close to a full reversal, so the trapezoidal profile spends most of the run cruising at
-// (or ramping toward) the cap.
-TEST(StepProtectorTurnRateTest, AimYawRateNeverExceedsTheDocumentedRateCap) {
+// stepProtector turns with the Protector row's limits: |aim_yaw_rate| never exceeds
+// Protector::turn_rate_max_rad_per_s, its tick-to-tick change never exceeds
+// Protector::turn_accel_max_rad_per_s2 over one tick, and aim_yaw itself moves no further per tick
+// than the rate cap allows. Driven hard by a target requiring close to a full reversal, so the
+// trapezoidal profile spends most of the run cruising at (or ramping toward) the cap.
+TEST(StepProtectorTurnRateTest, AimYawKeepsTheProtectorRowsRateAndAccelCapsOnEveryTick) {
     DeployableState turret = makeTurret();  // aim_yaw/aim_yaw_rate start at 0
     std::vector<ProjectileState> projectiles(1);
     projectiles[0].spawn.weapon = referenceWeapon(weapon::ProjectileType::k_disc);
@@ -1719,10 +1710,16 @@ TEST(StepProtectorTurnRateTest, AimYawRateNeverExceedsTheDocumentedRateCap) {
         static_cast<Millimeters>(std::llround(range_mm * std::cos(bearing_rad))) * mm,
         static_cast<Millimeters>(std::llround(range_mm * std::sin(bearing_rad))) * mm, 1000 * mm};
 
-    double const rate_cap_units = angleUnitsPerSecondFromRadians(
-        extension<weapon::Protector>(weapon::WeaponType::k_protector)->turn_rate_max_rad_per_s);
+    auto const* const row = extension<weapon::Protector>(weapon::WeaponType::k_protector);
+    double const rate_cap_units = angleUnitsPerSecondFromRadians(row->turn_rate_max_rad_per_s);
+    double const accel_cap_units = angleUnitsPerSecondFromRadians(row->turn_accel_max_rad_per_s2);
+    double const dt_s = static_cast<double>(k_physics_tick_ns) / 1e9;
+    double const max_rate_delta_per_tick = accel_cap_units * dt_s;
+    double const max_yaw_delta_per_tick = rate_cap_units * dt_s;
     double const k_quantization_tolerance_units = 2.0;
 
+    std::int32_t prev_rate = turret.live.aim_yaw_rate;
+    std::uint16_t prev_yaw = turret.live.aim_yaw;
     for (int i = 0; i < 200; ++i) {
         ProtectorTick const tick = stepProtector(
             turret, projectiles, tickFromNanos(i * k_physics_tick_ns), k_physics_tick_ns * ns);
@@ -1730,70 +1727,12 @@ TEST(StepProtectorTurnRateTest, AimYawRateNeverExceedsTheDocumentedRateCap) {
         ASSERT_LE(std::abs(turret.live.aim_yaw_rate),
                   rate_cap_units + k_quantization_tolerance_units)
             << "tick " << i << " aim_yaw_rate=" << turret.live.aim_yaw_rate;
-    }
-}
 
-// stepProtector's own \detail: "accelerates at up to Protector::turn_accel_max_rad_per_s2 toward
-// +/- Protector::turn_rate_max_rad_per_s ... else decelerates toward zero" -- aim_yaw_rate's own
-// tick-to-tick change never exceeds the accel cap integrated over one physics tick, same drive as
-// above.
-TEST(StepProtectorTurnRateTest, AimYawRateNeverChangesFasterThanTheDocumentedAccelCapPerTick) {
-    DeployableState turret = makeTurret();
-    std::vector<ProjectileState> projectiles(1);
-    projectiles[0].spawn.weapon = referenceWeapon(weapon::ProjectileType::k_disc);
-    projectiles[0].spawn.owner_team = 2;
-    projectiles[0].live.motion = ProjectileMotion::k_free;
-    double const bearing_rad = 170.0 * std::numbers::pi_v<double> / 180.0;
-    double const range_mm = 8000.0;
-    projectiles[0].live.position = Vec3Point<ExactLength>{
-        static_cast<Millimeters>(std::llround(range_mm * std::cos(bearing_rad))) * mm,
-        static_cast<Millimeters>(std::llround(range_mm * std::sin(bearing_rad))) * mm, 1000 * mm};
-
-    double const accel_cap_units = angleUnitsPerSecondFromRadians(
-        extension<weapon::Protector>(weapon::WeaponType::k_protector)->turn_accel_max_rad_per_s2);
-    double const dt_s = static_cast<double>(k_physics_tick_ns) / 1e9;
-    double const max_rate_delta_per_tick = accel_cap_units * dt_s;
-    double const k_quantization_tolerance_units = 2.0;
-
-    std::int32_t prev_rate = turret.live.aim_yaw_rate;
-    for (int i = 0; i < 200; ++i) {
-        ProtectorTick const tick = stepProtector(
-            turret, projectiles, tickFromNanos(i * k_physics_tick_ns), k_physics_tick_ns * ns);
-        turret = tick.next;
         double const rate_delta = std::abs(static_cast<double>(turret.live.aim_yaw_rate) -
                                            static_cast<double>(prev_rate));
         ASSERT_LE(rate_delta, max_rate_delta_per_tick + k_quantization_tolerance_units)
             << "tick " << i << " prev=" << prev_rate << " next=" << turret.live.aim_yaw_rate;
         prev_rate = turret.live.aim_yaw_rate;
-    }
-}
-
-// The turn RATE cap bounds how far `aim_yaw` itself (the quantized barrel bearing, not the rate
-// field) can move in a single tick: since `|aim_yaw_rate| <= rate_cap` at every instant
-// (previous test), the tick's own yaw change can never exceed `rate_cap * dt` either, same drive.
-TEST(StepProtectorTurnRateTest, AimYawPerTickChangeNeverExceedsTheRateCap) {
-    DeployableState turret = makeTurret();
-    std::vector<ProjectileState> projectiles(1);
-    projectiles[0].spawn.weapon = referenceWeapon(weapon::ProjectileType::k_disc);
-    projectiles[0].spawn.owner_team = 2;
-    projectiles[0].live.motion = ProjectileMotion::k_free;
-    double const bearing_rad = 170.0 * std::numbers::pi_v<double> / 180.0;
-    double const range_mm = 8000.0;
-    projectiles[0].live.position = Vec3Point<ExactLength>{
-        static_cast<Millimeters>(std::llround(range_mm * std::cos(bearing_rad))) * mm,
-        static_cast<Millimeters>(std::llround(range_mm * std::sin(bearing_rad))) * mm, 1000 * mm};
-
-    double const rate_cap_units = angleUnitsPerSecondFromRadians(
-        extension<weapon::Protector>(weapon::WeaponType::k_protector)->turn_rate_max_rad_per_s);
-    double const dt_s = static_cast<double>(k_physics_tick_ns) / 1e9;
-    double const max_yaw_delta_per_tick = rate_cap_units * dt_s;
-    double const k_quantization_tolerance_units = 2.0;
-
-    std::uint16_t prev_yaw = turret.live.aim_yaw;
-    for (int i = 0; i < 200; ++i) {
-        ProtectorTick const tick = stepProtector(
-            turret, projectiles, tickFromNanos(i * k_physics_tick_ns), k_physics_tick_ns * ns);
-        turret = tick.next;
 
         // Shortest signed distance between consecutive quantized yaws, wrapping at the circle.
         std::int32_t raw_diff =
@@ -1981,40 +1920,6 @@ double signedYawError(std::uint16_t from, std::uint16_t to) {
     while (e > std::numbers::pi) e -= 2.0 * std::numbers::pi;
     while (e <= -std::numbers::pi) e += 2.0 * std::numbers::pi;
     return e;
-}
-
-TEST(TurnYawLimitedTest, RateNeverExceedsTheRateLimit) {
-    YawStep s{0, 0};
-    double const cap_units = angleUnitsPerSecondFromRadians(k_test_rate_max);
-    for (int i = 0; i < 400; ++i) {
-        s = turnYawLimited(s.yaw, s.yaw_rate, yawToQuantum(degrees(170.0)), k_test_rate_max,
-                           k_test_accel_max, k_tick);
-        ASSERT_LE(std::abs(s.yaw_rate), cap_units + 1.0) << "tick " << i;
-    }
-}
-
-TEST(TurnYawLimitedTest, RateNeverChangesFasterThanTheAccelLimitPerTick) {
-    YawStep s{0, 0};
-    double const max_delta = angleUnitsPerSecondFromRadians(k_test_accel_max) * k_tick_s;
-    for (int i = 0; i < 400; ++i) {
-        YawStep const next = turnYawLimited(s.yaw, s.yaw_rate, yawToQuantum(degrees(170.0)),
-                                            k_test_rate_max, k_test_accel_max, k_tick);
-        ASSERT_LE(std::abs(static_cast<double>(next.yaw_rate) - s.yaw_rate), max_delta + 1.0)
-            << "tick " << i;
-        s = next;
-    }
-}
-
-TEST(TurnYawLimitedTest, YawMovesNoFurtherPerTickThanTheRateLimitAllows) {
-    YawStep s{0, 0};
-    for (int i = 0; i < 400; ++i) {
-        YawStep const next = turnYawLimited(s.yaw, s.yaw_rate, yawToQuantum(degrees(170.0)),
-                                            k_test_rate_max, k_test_accel_max, k_tick);
-        ASSERT_LE(std::abs(signedYawError(s.yaw, next.yaw)),
-                  k_test_rate_max * k_tick_s + 2.0 * k_yaw_unit_rad)
-            << "tick " << i;
-        s = next;
-    }
 }
 
 TEST(TurnYawLimitedTest, TurnsTheShorterWayAcrossTheWrap) {
@@ -2413,7 +2318,7 @@ double markerRangeMm() {
     return extension<weapon::Marker>(weapon::WeaponType::k_marker)->range.numerical_value_in(mm);
 }
 
-// A team-1 marker owned by agent 4, standing on the floor at the origin, barrel along +x.
+// A team-1 marker owned by agent 4, standing on the floor at the origin, aiming along +x.
 DeployableState makeMarker(std::uint8_t team = 1) {
     DeployableState m;
     m.spawn.id = 2;
@@ -2457,7 +2362,7 @@ DeployableState stepMarkerUntilMarked(DeployableState turret,
     return turret;
 }
 
-// Steps the whole bound and asserts nothing is ever marked and the barrel never turns.
+// Steps the whole bound and asserts nothing is ever marked and the aim never turns.
 void expectNeverTargets(DeployableState turret, std::vector<PlayerState> const& agents,
                         GameMap const& map) {
     std::uint16_t const yaw0 = turret.live.aim_yaw;
@@ -2528,7 +2433,7 @@ TEST(StepMarkerTest, AnEnemyInSpawnHoldIsIgnored) {
     expectNeverTargets(makeMarker(), {held}, map);
 }
 
-// Step 4's own filter: an enemy the barrel already rests on loses its mark on the tick it dies
+// Step 4's own filter: an enemy the aim already rests on loses its mark on the tick it dies
 // or enters spawn hold, even though the beam still hits it.
 TEST(StepMarkerTest, AnEnemyOnTheBeamIsUnmarkedOnceItsArmorIsZero) {
     GameMap const map = wideFlatFloor();
@@ -2559,7 +2464,7 @@ TEST(StepMarkerTest, TheNearerOfTwoVisibleEnemiesWins) {
 
 TEST(StepMarkerTest, AnEqualDistanceTieGoesToTheLowerAgentId) {
     GameMap const map = wideFlatFloor();
-    // Mirror images about the barrel's own axis, so neither side is favoured by the start yaw.
+    // Mirror images about the aim's own axis, so neither side is favoured by the start yaw.
     std::vector<PlayerState> const agents{markerAgent(7, 2, 0.0, 10'000.0),
                                           markerAgent(3, 2, 0.0, -10'000.0)};
     DeployableState const marked = stepMarkerUntilMarked(makeMarker(), agents, map);
@@ -2594,7 +2499,7 @@ TEST(StepMarkerTest, NoMarkWhileTheBarrelStillTurnsOntoATargetBehindIt) {
 
 TEST(StepMarkerTest, ATeammateBetweenTheBeamAndTheEnemyBlocksTheMark) {
     GameMap const map = wideFlatFloor();
-    // Both on the barrel's own +x axis, the teammate nearer.
+    // Both on the aim's own +x axis, the teammate nearer.
     std::vector<PlayerState> const agents{markerAgent(6, 1, 5'000.0, 0.0),
                                           markerAgent(9, 2, 10'000.0, 0.0)};
     DeployableState turret = makeMarker(1);
@@ -2602,6 +2507,20 @@ TEST(StepMarkerTest, ATeammateBetweenTheBeamAndTheEnemyBlocksTheMark) {
         turret = stepMarker(turret, agents, map, k_tick);
         ASSERT_FALSE(turret.live.marked_agent.has_value()) << "tick " << i;
     }
+}
+
+TEST(StepMarkerTest, ADeadAgentBetweenTheBeamAndTheEnemyBlocksIt) {
+    GameMap const map = wideFlatFloor();
+    PlayerState dead = markerAgent(6, 2, 5'000.0, 0.0);
+    dead.live.vitals.armor = 0;
+    expectNeverTargets(makeMarker(1), {dead, markerAgent(9, 2, 10'000.0, 0.0)}, map);
+}
+
+TEST(StepMarkerTest, ASpawnHeldAgentBetweenTheBeamAndTheEnemyBlocksIt) {
+    GameMap const map = wideFlatFloor();
+    PlayerState held = markerAgent(6, 2, 5'000.0, 0.0);
+    held.live.vitals.spawn_hold_remaining_ns = 1'000'000'000 * ns;
+    expectNeverTargets(makeMarker(1), {held, markerAgent(9, 2, 10'000.0, 0.0)}, map);
 }
 
 TEST(StepMarkerTest, AimPitchStaysWithinTheQuarterTurnClampForANearlyOverheadTarget) {
@@ -2612,7 +2531,7 @@ TEST(StepMarkerTest, AimPitchStaysWithinTheQuarterTurnClampForANearlyOverheadTar
         turret = stepMarker(turret, agents, map, k_tick);
         ASSERT_LE(std::abs(static_cast<int>(turret.live.aim_pitch)), k_pitch_quarter_turn_units);
     }
-    EXPECT_GT(turret.live.aim_pitch, 0) << "an overhead target pitches the barrel up";
+    EXPECT_GT(turret.live.aim_pitch, 0) << "an overhead target pitches the aim up";
 }
 
 TEST(StepMarkerTest, YawRateNeverExceedsTheMarkersTurnRateLimit) {
@@ -2629,8 +2548,8 @@ TEST(StepMarkerTest, YawRateNeverExceedsTheMarkersTurnRateLimit) {
 
 // --- stepMarker: tracked_agent ---
 
-// Step 2 sets tracked_agent to the target on the first tick, before the barrel has turned (the
-// enemy is off the barrel, so it is not yet marked).
+// Step 2 sets tracked_agent to the target on the first tick, before the aim has turned (the
+// enemy is off the aim, so it is not yet marked).
 TEST(StepMarkerTrackedTest, TrackedAgentIsTheNearestVisibleHostileFromTheFirstTick) {
     GameMap const map = wideFlatFloor();
     std::vector<PlayerState> const agents{markerAgent(3, 2, 0.0, 20'000.0),

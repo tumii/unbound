@@ -2,6 +2,8 @@
 
 #include "src/unbound/world/region.hpp"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <string>
@@ -394,6 +396,39 @@ int countLooseInteriorEntries(GameMap const& map) {
     return loose;
 }
 
+// The number of border vertices whose list is not exactly the bounding-box rule's: every region
+// whose AABB overlaps the vertex's square (faces inclusive), ids ascending. A region whose AABB
+// lies within 1e-6 mm of touching the square may go either way (the vertex centre is a rounded
+// product); the first few mismatches are reported in full.
+int countBorderVerticesBreakingTheBoundingBoxRule(GameMap const& map) {
+    int broken = 0;
+    MapLayer const& grid = map.layers.at(0);
+    for (std::uint32_t iy = 0; iy < grid.grid_height; ++iy) {
+        for (std::uint32_t ix = 0; ix < grid.grid_width; ++ix) {
+            VertexSquare const sq = vertexSquare(map, ix, iy);
+            if (sq.interior) continue;
+            std::vector<std::uint32_t> const listed = listedAt(map, ix, iy);
+            bool ok = std::is_sorted(listed.begin(), listed.end()) &&
+                      std::adjacent_find(listed.begin(), listed.end()) == listed.end();
+            for (std::uint32_t id = 0; id < map.regions.size(); ++id) {
+                RegionAabbMm const box = regionAabbMm(map.regions[id], map.region_points);
+                double const gap_mm = std::max({box.min_x_mm - (sq.cx_mm + sq.half_mm),
+                                                (sq.cx_mm - sq.half_mm) - box.max_x_mm,
+                                                box.min_y_mm - (sq.cy_mm + sq.half_mm),
+                                                (sq.cy_mm - sq.half_mm) - box.max_y_mm});
+                if (std::abs(gap_mm) <= 1e-6) continue;
+                bool const overlaps = gap_mm < 0.0;
+                if (overlaps != isListed(map, ix, iy, id)) ok = false;
+            }
+            if (!ok && ++broken <= 5) {
+                ADD_FAILURE() << "border vertex (" << ix << ", " << iy
+                              << ") does not list exactly the regions whose AABB overlaps it";
+            }
+        }
+    }
+    return broken;
+}
+
 std::vector<GameMap> everyRegionFixture() {
     return {makeAllShapesMap(),
             flatSlabWithShaft(),
@@ -412,6 +447,20 @@ TEST(RegionIndex, InteriorVerticesOfEveryFixtureListOnlyShapesReachingTheirSquar
     for (GameMap const& map : everyRegionFixture()) {
         EXPECT_TRUE(regionIndexIsSupersetOfExactOverlap(map));
         EXPECT_EQ(countLooseInteriorEntries(map), 0);
+    }
+}
+
+TEST(RegionIndex, BorderVerticesOfEveryFixtureAndRealMapListExactlyTheBoundingBoxRule) {
+    for (GameMap const& map : everyRegionFixture()) {
+        EXPECT_EQ(countBorderVerticesBreakingTheBoundingBoxRule(map), 0);
+    }
+    for (char const* path : {"maps/ubd_skatepark.ubdmap", "maps/ubd_cave.ubdmap"}) {
+        SCOPED_TRACE(path);
+        GameMap map = loadMap(path);
+        ASSERT_FALSE(map.layers.empty());
+        EXPECT_EQ(countBorderVerticesBreakingTheBoundingBoxRule(map), 0);
+        buildRegionIndex(&map);
+        EXPECT_EQ(countBorderVerticesBreakingTheBoundingBoxRule(map), 0);
     }
 }
 

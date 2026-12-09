@@ -4,6 +4,7 @@
 // the rabbit preset, its typed lines routed as local play routes them (handleChatOrCommand,
 // localCommandReply, executeLocalCommand). A two-flag mode is refused there, a map change to a
 // two-flag map with ctf is accepted and seeds the team flags, and a flagless mode seeds none.
+// Below it, the flags catalogue maps seed under the modes they are played in.
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -18,6 +19,7 @@
 #include "src/unbound/platform/paths.hpp"
 #include "src/unbound/server/bot_roster.hpp"
 #include "src/unbound/server/chat_commands.hpp"
+#include "src/unbound/server/flag_presence.hpp"
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/session/command_rules.hpp"
 #include "src/unbound/session/local_commands.hpp"
@@ -170,6 +172,39 @@ TEST_F(FlagModeGateSmoke, CtfIsRefusedThenAMapChangeHostsItThenDuelClearsTheFlag
     EXPECT_TRUE(duel.outcome->world_rebuilt);
     EXPECT_EQ(m_mode_rules.kind, ModeKind::k_duel);
     EXPECT_TRUE(m_server.state().flags.empty());
+}
+
+// --- Catalogue seeding ----------------------------------------------------------------------
+
+std::vector<std::uint8_t> sortedTeams(std::vector<FlagState> const& flags) {
+    std::vector<std::uint8_t> teams;
+    for (FlagState const& f : flags) teams.push_back(f.spawn.team_id);
+    std::ranges::sort(teams);
+    return teams;
+}
+
+ModeRules presetRules(std::string_view name) {
+    ModePreset const* preset = findModePreset(name);
+    EXPECT_NE(preset, nullptr) << name;
+    return preset == nullptr ? ModeRules{} : withModePreset(rulesFor(preset->kind), *preset);
+}
+
+TEST(FlagSeedingCatalogue, TheTutorialUnderFreePlaySeedsTheFlagsOfTeamsOneAndTwo) {
+    EXPECT_EQ(sortedTeams(seededFlags(loadStem("ubd_tutorial"), rulesFor(ModeKind::k_roam))),
+              (std::vector<std::uint8_t>{1, 2}));
+}
+
+TEST(FlagSeedingCatalogue, ATwoFlagMapSeedsNoFlagUnderAFlaglessMode) {
+    GameMap const map = loadStem(k_two_flag_stem);
+    ASSERT_TRUE(map.flag_modes.two_flag) << "test setup: a map with team flag stands";
+    for (ModeKind const kind : {ModeKind::k_tdm, ModeKind::k_duel, ModeKind::k_ffa}) {
+        EXPECT_TRUE(seededFlags(map, rulesFor(kind)).empty()) << modeName(kind);
+    }
+}
+
+TEST(FlagSeedingCatalogue, TheOneFlagMapUnderFtdmSeedsOnlyTheMercFlag) {
+    EXPECT_EQ(sortedTeams(seededFlags(loadStem(k_one_flag_stem), presetRules("ftdm"))),
+              (std::vector<std::uint8_t>{k_merc_team}));
 }
 
 }  // namespace

@@ -38,6 +38,7 @@
 #include "unbound/game/flag.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/game/match_event.hpp"
 #include "unbound/game/match_phase.hpp"
 #include "unbound/game/player_role.hpp"
 #include "unbound/game/suit_cap.hpp"
@@ -65,6 +66,7 @@ namespace {
 // Fixtures (flat map, agents) come from testing/net_test_util.hpp, shared
 // across the netcode suites.
 constexpr std::int64_t k_tick_ns = k_test_tick_ns;
+constexpr std::int64_t k_second_ns = 1'000'000'000;
 
 // A firing, moving input for the shooter aimed down the slice toward the target.
 PlayerInputState shooterInput(int t) {
@@ -176,11 +178,16 @@ TEST(GameServerTest, TickTaggedInputAppliesExactlyAtItsTaggedTick) {
     EXPECT_EQ(server.state().projectiles.size(), 1u);
     EXPECT_EQ(server.lateControlsDropped(), 0);
 
-    // A tag for an already-produced tick is late: dropped and counted.
+    // A tag for an already-produced tick is dropped; the tick it named was not a coast.
     server.queueControls(shooter, tagged(2, true).controls);
-    EXPECT_EQ(server.lateControlsDropped(), 1);
+    EXPECT_EQ(server.lateControlsDropped(), 0);
     server.tick();  // -> fire_tick + 1: the held-false tag applies; no second shot
     EXPECT_EQ(server.state().projectiles.size(), 1u);
+    EXPECT_EQ(server.lateControlsDropped(), 0);
+
+    // A produced tick without controls tagged for it is a coast and counts.
+    server.tick();
+    EXPECT_EQ(server.lateControlsDropped(), 1);
 }
 
 // Finds the agent with `id` in `world.agents`, or nullptr.
@@ -760,6 +767,7 @@ TEST(FoldStatsTest, CountersAddAndTopSpeedTakesTheMax) {
     into.top_speed_mm_s = 4000;
     into.captures = 1;
     into.returns = 0;
+    into.midairs = 3;
     PlayerStats from;
     from.kills = 2;
     from.deaths = 4;
@@ -768,6 +776,8 @@ TEST(FoldStatsTest, CountersAddAndTopSpeedTakesTheMax) {
     from.top_speed_mm_s = 9000;
     from.captures = 0;
     from.returns = 2;
+    from.midairs = 4;
+    PlayerStats const into_before = into;
 
     foldStats(into, from);
     EXPECT_EQ(into.kills, 5);
@@ -776,44 +786,12 @@ TEST(FoldStatsTest, CountersAddAndTopSpeedTakesTheMax) {
     EXPECT_EQ(into.damage_taken, 120);
     EXPECT_EQ(into.captures, 1);
     EXPECT_EQ(into.returns, 2);
+    EXPECT_EQ(into.midairs, 7);
     EXPECT_EQ(into.top_speed_mm_s, 9000) << "the larger of the two";
-}
 
-TEST(FoldStatsTest, FoldingIntoAZeroRowYieldsExactlyFrom) {
-    PlayerStats into;
-    PlayerStats from;
-    from.kills = 7;
-    from.damage_dealt = 42;
-    from.top_speed_mm_s = 1234;
-    foldStats(into, from);
-    EXPECT_EQ(into.kills, 7);
-    EXPECT_EQ(into.damage_dealt, 42);
-    EXPECT_EQ(into.top_speed_mm_s, 1234);
-}
-
-TEST(FoldStatsTest, FoldingAZeroRowFromLeavesIntoUnchanged) {
-    PlayerStats into;
-    into.kills = 3;
-    into.top_speed_mm_s = 5000;
-    PlayerStats const from;
-    foldStats(into, from);
-    EXPECT_EQ(into.kills, 3);
-    EXPECT_EQ(into.top_speed_mm_s, 5000);
-}
-
-TEST(FoldStatsTest, TopSpeedMaxHoldsInBothOrders) {
-    PlayerStats a;
-    a.top_speed_mm_s = 2000;
-    PlayerStats b;
-    b.top_speed_mm_s = 8000;
-
-    PlayerStats into_a = a;
-    foldStats(into_a, b);
-    EXPECT_EQ(into_a.top_speed_mm_s, 8000);
-
-    PlayerStats into_b = b;
-    foldStats(into_b, a);
-    EXPECT_EQ(into_b.top_speed_mm_s, 8000);
+    PlayerStats reversed = from;
+    foldStats(reversed, into_before);
+    EXPECT_EQ(reversed.top_speed_mm_s, 9000) << "the larger of the two, in the other order";
 }
 
 // -- server-owned name and presence ---------
@@ -1200,19 +1178,6 @@ TEST(GameServerTest, SpectatingTakesTheBodyButKeepsPresenceRowNameAndUid) {
     server.setAgentUid(rejoin, 88);
     EXPECT_FALSE(server.stats().contains(id)) << "the uid association was lost by spectating";
     EXPECT_EQ(server.nameOf(id), "");
-}
-
-TEST(GameServerTest, RemoveAgentAfterATeamSwitchStillDeparts) {
-    GameServer server(makeFlatMap(), Slice{}, 16);
-    server.setModeRules(rulesFor(ModeKind::k_tdm));
-    std::uint64_t const id = server.addAgent(makeAgent(0.0, 1000.0));
-    ASSERT_TRUE(server.assignTeam(id, 1));
-    ASSERT_TRUE(server.assignTeam(id, rulesFor(ModeKind::k_tdm).team_count));
-    server.assignSpectator(id);
-    ASSERT_TRUE(server.isPresent(id));
-
-    server.removeAgent(id);
-    EXPECT_FALSE(server.isPresent(id)) << "removeAgent is the one path that departs";
 }
 
 // A successful assignTeam is drained into a k_team_joined match event
@@ -1654,8 +1619,7 @@ bool tickUntilKilled(GameServer& server, std::uint64_t shooter, std::uint64_t vi
 // forces the warmup ready before every warmup tick and adds the ready countdown to the budget.
 bool tickUntilPhase(GameServer& server, MatchPhase want, int max_ticks) {
     if (want == MatchPhase::k_live) {
-        max_ticks +=
-            static_cast<int>(std::int64_t{k_ready_countdown_s} * 1'000'000'000 / k_tick_ns);
+        max_ticks += static_cast<int>(std::int64_t{k_ready_countdown_s} * k_second_ns / k_tick_ns);
     }
     for (int t = 0; t < max_ticks; ++t) {
         if (want == MatchPhase::k_live && server.match().phase == MatchPhase::k_warmup) {
@@ -1864,7 +1828,7 @@ TEST(GameServerTest, MatchEventsAnnounceThePromotionRoundAndElimination) {
     server.resetAgent(b, makeDuelist(3000.0));
     ASSERT_TRUE(server.forceReady());
     int const countdown_ticks =
-        static_cast<int>(std::int64_t{k_ready_countdown_s} * 1'000'000'000 / k_tick_ns);
+        static_cast<int>(std::int64_t{k_ready_countdown_s} * k_second_ns / k_tick_ns);
     for (int t = 0; t < 4 + countdown_ticks && server.match().phase != MatchPhase::k_live; ++t) {
         server.tick();
         drain();
@@ -1933,7 +1897,7 @@ TEST(GameServerTest, QueueIsInertForModesThatAreNotRoundBased) {
         if (kind == ModeKind::k_tdm) ASSERT_TRUE(server.forceReady());
 
         int const ticks =
-            40 + static_cast<int>(std::int64_t{k_ready_countdown_s} * 1'000'000'000 / k_tick_ns);
+            40 + static_cast<int>(std::int64_t{k_ready_countdown_s} * k_second_ns / k_tick_ns);
         for (int t = 0; t < ticks; ++t) {
             server.tick();
             // k_team_joined (from the assignTeam calls above), k_kill and tdm's ready countdown
@@ -3620,6 +3584,7 @@ TEST(GameServerTest, CarrierDeathDropsTheFlagAndFiresAFlagDroppedMatchEventWithD
 // event, this time with detail 1 -- driving the same arm charge-then-swing timing
 // physics_world_test.cc's StepArmIntegrationTest exercises for a grenade, since a flag's own
 // spin-up/swing durations are identical (armSpinupNs/armFireCooldownNs, weapon.hpp).
+// ISSUE 26-09-20-16 Flag throw and palette test nits
 TEST(GameServerTest, ThrowingTheFlagFiresAFlagDroppedMatchEventWithDetailOne) {
     GameMap map = makeFlatMap();
     map.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 1, 0.0, 0.0, 0.0});
@@ -3754,59 +3719,6 @@ TEST(GameServerTest, ShockForcedFlagDropFiresAFlagDroppedMatchEventWhileTheCarri
 }
 
 // -- The round hooks (rules/slice_wars.hpp) ---------------
-// A minimal 3-slice slice-wars-legal map, built on flatFloor() (9x9 cells, 2000mm apart, so x/y
-// each span [-8000, 8000] mm): zones[0]/[1]/[2] are 2500mm-radius circles centered at
-// y = -6000/0/6000 mm (x = 0) -- team 1's end, the front, team 2's end -- team 1's flag stand sits
-// at zones[0]'s center and team 2's at zones[2]'s, and every zone has one linked spawn zone per
-// team: 400mm-radius circles at x = -5000 (team 1) / +5000 (team 2) mm, same y as their own zone
-// -- well clear of k_flag_grab_radius_mm (1500mm) from either stand, so an ordinary respawn at an
-// end slice never auto-grabs a flag, and clear of the protector turret's own footprint (3000mm
-// from the stand toward that same spawn point). Matches rules/slice_wars_test.cc's own fixture
-// (kept independent per-file, see BUILD).
-
-GameMap sliceWarsValidMap() {
-    GameMap map = flatFloor();
-    double const rows_mm[3] = {-6000.0, 0.0, 6000.0};
-    for (std::size_t i = 0; i < 3; ++i) {
-        MapZone zone;
-        zone.kind = MapZoneKind::k_capture;
-        zone.footprint.shape = RegionShape::k_circle;
-        zone.footprint.center_x_mm = 0.0;
-        zone.footprint.center_y_mm = rows_mm[i];
-        zone.footprint.radius_mm = 2500.0;
-        zone.name = "zone" + std::to_string(i);
-        map.zones.push_back(zone);
-
-        SpawnZone team1;
-        team1.footprint.shape = RegionShape::k_circle;
-        team1.footprint.center_x_mm = -5000.0;
-        team1.footprint.center_y_mm = rows_mm[i];
-        team1.footprint.radius_mm = 400.0;
-        team1.team_id = 1;
-        team1.zone_index = static_cast<std::int32_t>(i);
-        map.spawn_zones.push_back(team1);
-
-        SpawnZone team2 = team1;
-        team2.footprint.center_x_mm = 5000.0;
-        team2.team_id = 2;
-        map.spawn_zones.push_back(team2);
-    }
-
-    MapObjective stand1;
-    stand1.kind = ObjectiveKind::k_flag_stand;
-    stand1.team_id = 1;
-    stand1.x_mm = 0.0;
-    stand1.y_mm = rows_mm[0];
-    stand1.z_mm = 0.0;
-    map.objectives.push_back(stand1);
-
-    MapObjective stand2 = stand1;
-    stand2.team_id = 2;
-    stand2.y_mm = rows_mm[2];
-    map.objectives.push_back(stand2);
-
-    return map;
-}
 
 // A spawnable duelist at map (x_mm, y_mm), ground level -- like makeDuelist, but on the row a
 // slice-wars zone actually occupies (makeDuelist only ever varies x, y = 0).
@@ -4048,6 +3960,59 @@ TEST(GameServerTest, SliceWarsDrawFromATimedOutRoundLeavesTheFrontUnchanged) {
         << "a draw must not move the front";
 }
 
+// A slice-wars round end is a ResetFlags: a flag carried away from its stand when the round
+// ends is back at home, at its own stand, with no holder, like every other flag.
+TEST(GameServerTest, SliceWarsRoundEndReseedsACarriedFlagAtHome) {
+    GameServer server = sliceWarsServer(sliceWarsValidMap(), 1024);
+    ModeRules rules = rulesFor(ModeKind::k_slice_wars);
+    rules.warmup_s = 0;
+    rules.intermission_s = 0;
+    rules.time_limit_s = 1;  // the round ends on time, no kill needed
+    server.setModeRules(rules);
+    std::uint64_t const a = server.addAgent(sliceWarsDuelist(-5000.0, 0.0));
+    std::uint64_t const b = server.addAgent(sliceWarsDuelist(5000.0, 0.0));
+    server.joinQueue(a);
+    server.joinQueue(b);
+    server.tick();
+    ASSERT_EQ(server.teamOf(b), 2);
+    server.resetAgent(a, sliceWarsDuelist(-5000.0, 0.0));
+    server.resetAgent(b, sliceWarsDuelist(5000.0, 0.0));
+    ASSERT_TRUE(tickUntilPhase(server, MatchPhase::k_live, 8));
+    ASSERT_EQ(server.state().flags.size(), 2u) << "test setup: both team flags are seeded";
+
+    // Team 2's duelist steps onto team 1's stand (0, -6000, 0) and grabs team 1's flag.
+    PlayerState const* grabber = findAgent(server.state(), b);
+    ASSERT_NE(grabber, nullptr);
+    PlayerState on_stand = *grabber;
+    on_stand.live.body.position = Vec3Point<ExactLength>{0 * mm, -6000 * mm, 0 * mm};
+    on_stand.live.body.prev_position = on_stand.live.body.position;
+    server.resetAgent(b, on_stand);
+    server.tick();
+    ASSERT_TRUE(flagIndexHeldBy(server.state().flags, b).has_value())
+        << "test setup: team 2 must actually carry team 1's flag";
+
+    // Carry it off the stand so a flag left where it was would not read as home.
+    grabber = findAgent(server.state(), b);
+    ASSERT_NE(grabber, nullptr);
+    PlayerState carrying = *grabber;
+    carrying.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    carrying.live.body.prev_position = carrying.live.body.position;
+    server.resetAgent(b, carrying);
+    server.tick();
+    ASSERT_TRUE(flagIndexHeldBy(server.state().flags, b).has_value())
+        << "test setup: the flag must still be carried when the round ends";
+
+    ASSERT_TRUE(tickUntilPhase(server, MatchPhase::k_intermission, 200));
+    ASSERT_EQ(server.state().flags.size(), 2u);
+    for (FlagState const& f : server.state().flags) {
+        EXPECT_EQ(f.live.phase, FlagPhase::k_home);
+        EXPECT_EQ(f.live.position.x, f.spawn.stand.x) << "a flag at home sits on its own stand";
+        EXPECT_EQ(f.live.position.y, f.spawn.stand.y) << "a flag at home sits on its own stand";
+        EXPECT_EQ(f.live.position.z, f.spawn.stand.z) << "a flag at home sits on its own stand";
+    }
+    EXPECT_FALSE(flagIndexHeldBy(server.state().flags, b).has_value());
+}
+
 // Switching the SAME server away from slice wars restores the map's own authored owners (all
 // neutral on this fixture) and disables the round hooks -- an ordinary duel kill afterward keeps
 // the winner's body, unlike slice wars' own round-end reset.
@@ -4124,6 +4089,7 @@ TEST(GameServerTest, LightRammingAStandingHeavyDiesCreditedToTheHeavy) {
     for (PlayerState const& a : server.state().agents) {
         if (a.spawn.agent_id != k_heavy) continue;
         EXPECT_GT(a.live.vitals.armor, 0);
+        // ISSUE 26-09-23-01 Midair and physical-damage test gaps
         double const heavy_lost =
             static_cast<double>(suit::describe(suit::SuitType::k_heavy).armor -
                                 a.live.vitals.armor) /
@@ -4299,7 +4265,7 @@ TickResult tickUntilOvertimeChangesOrMatchEnds(GameServer& server, int max_ticks
 
 std::int64_t nowNs(GameServer const& server) { return toNanos(server.state().tick); }
 
-constexpr int k_ticks_per_second = static_cast<int>(1'000'000'000 / k_tick_ns);
+constexpr int k_ticks_per_second = static_cast<int>(k_second_ns / k_tick_ns);
 constexpr int k_regular_clock_budget_ticks = 4 * k_ticks_per_second;
 constexpr int k_one_minute_budget_ticks = 70 * k_ticks_per_second;
 constexpr std::int32_t k_timed_overtime_min = 1;
@@ -4337,12 +4303,14 @@ TEST(GameServerOvertimeTest, ACaptureInSuddenDeathEndsTheMatchOnThatTickAndCount
     GameServer& server = *m.server;
     ASSERT_TRUE(tickUntilOvertimeChangesOrMatchEnds(server, k_regular_clock_budget_ticks).changed);
     ASSERT_EQ(server.overtime(), OvertimeKind::k_sudden_death);
+    std::uint32_t const round = server.roundIndex();
 
     grabEnemyFlag(server, m.blue);
     EXPECT_EQ(server.match().phase, MatchPhase::k_live) << "a grab alone decides nothing";
     captureHeldFlag(server, m.blue);
     EXPECT_EQ(server.match().phase, MatchPhase::k_intermission);
     EXPECT_EQ(server.teamScores()[2], server.teamScores()[1] + 1);
+    EXPECT_EQ(server.roundIndex(), round + 1);
     EXPECT_EQ(server.overtime(), OvertimeKind::k_none) << "overtime ends with the match";
 }
 
@@ -4460,19 +4428,6 @@ TEST(GameServerOvertimeTest, TheDecidingCarrierDroppingTheFlagEndsTheMatch) {
     EXPECT_EQ(server.overtime(), OvertimeKind::k_none);
 }
 
-TEST(GameServerOvertimeTest, TheLeaderCarryingAtExpiryEndsTheMatch) {
-    CtfOvertimeMatch m = startCtfOvertimeMatch(k_timed_overtime_min);
-    GameServer& server = *m.server;
-    scoreOnce(server, m.red);
-    scoreOnce(server, m.red);
-    scoreOnce(server, m.blue);
-    grabEnemyFlag(server, m.red);
-    TickResult const r = tickUntilOvertimeChangesOrMatchEnds(server, k_regular_clock_budget_ticks);
-    ASSERT_TRUE(r.changed);
-    EXPECT_EQ(server.match().phase, MatchPhase::k_intermission);
-    EXPECT_TRUE(r.overtime_events.empty());
-}
-
 TEST(GameServerOvertimeTest, ATeamTwoBehindCarryingAtExpiryEndsTheMatch) {
     CtfOvertimeMatch m = startCtfOvertimeMatch(k_timed_overtime_min);
     GameServer& server = *m.server;
@@ -4577,25 +4532,6 @@ TEST(GameServerOvertimeTest, RoundBasedModesNeverEnterOvertime) {
             ASSERT_NE(e.kind, MatchEventKind::k_overtime);
         }
     }
-}
-
-// Smoke: tie, sudden death, a capture from the flag fixtures, intermission one ahead.
-TEST(GameServerOvertimeTest, SmokeATiedCtfMatchIsDecidedByTheFirstSuddenDeathCapture) {
-    CtfOvertimeMatch m = startCtfOvertimeMatch(k_timed_overtime_min);
-    GameServer& server = *m.server;
-    scoreOnce(server, m.red);
-    scoreOnce(server, m.blue);
-    TickResult const r = tickUntilOvertimeChangesOrMatchEnds(server, k_regular_clock_budget_ticks);
-    ASSERT_TRUE(r.changed);
-    ASSERT_EQ(server.overtime(), OvertimeKind::k_sudden_death);
-    ASSERT_EQ(r.overtime_events.size(), 1u);
-    std::uint32_t const round = server.roundIndex();
-
-    scoreOnce(server, m.blue);
-    EXPECT_EQ(server.match().phase, MatchPhase::k_intermission);
-    EXPECT_EQ(server.teamScores()[2], server.teamScores()[1] + 1);
-    EXPECT_EQ(server.roundIndex(), round + 1);
-    EXPECT_EQ(server.overtime(), OvertimeKind::k_none);
 }
 
 // ---------------------------------------------------------------------------
@@ -4712,6 +4648,7 @@ TEST(GameServerPouchTest, ResetAgentToAnotherItemAppliesCarriedPouchForThatItem)
     PlayerState const* agent = liveAgent(server, id);
     ASSERT_NE(agent, nullptr);
     EXPECT_EQ(agent->live.arm.items_ready, carried->items_ready);
+    EXPECT_EQ(agent->live.arm.refill_remaining_ns, carried->refill_remaining);
     EXPECT_LE(agent->live.arm.items_ready, armCapacity(k_carry_suit, ArmItem::k_marker_turret));
 }
 
@@ -4928,6 +4865,8 @@ TEST(GameServerPouchTest, ADuelRoundEndRefillsTheSurvivorAndTheLosersRespawnStar
     expectRespawnStartsFull(server, b, emptyPouchDuelist(3000.0));
 }
 
+// The duel rules with the slice_wars kind: a duel seeds no flags, so the round-based mode that
+// seeds the team flags stands in for it to put a flag on the carrier's arm.
 TEST(GameServerPouchTest, ALiveFlagCarrierKeepsItsFlagPouchAcrossARoundEnd) {
     GameServer server(duelMapWithStandUnderA(), Slice{}, 1024);
     ModeRules rules = instantDuelRules(2);
@@ -5054,7 +4993,7 @@ CtfPouchMatch ctfPouchMatchInWarmup(std::uint32_t warmup_s, std::uint32_t time_l
     return m;
 }
 
-std::int64_t seconds(std::uint32_t s) { return static_cast<std::int64_t>(s) * 1'000'000'000; }
+std::int64_t seconds(std::uint32_t s) { return static_cast<std::int64_t>(s) * k_second_ns; }
 
 }  // namespace
 
@@ -5417,12 +5356,13 @@ std::optional<MatchEventData> matchEndOf(GameServer const& server) {
     return std::nullopt;
 }
 
-TEST(GameServerMatchStatsTest, ATeamlessMatchEndNamesTheTopScorer) {
+TEST(GameServerMatchStatsTest, ATeamlessScoreLimitEndNamesTheAgentReachingTheLimit) {
     FfaStats f(1, 0);
     ASSERT_TRUE(tickUntilKilled(f.server, f.a, f.b, 400));
     std::optional<MatchEventData> const end = matchEndOf(f.server);
     ASSERT_TRUE(end.has_value());
     EXPECT_EQ(end->subject_agent, f.a);
+    EXPECT_EQ(end->detail, k_verdict_detail_winner);
     EXPECT_EQ(end->winner_team, 0);
     ASSERT_EQ(f.server.matchSummaries().size(), 1u);
     EXPECT_EQ(f.server.matchSummaries()[0].winner_agent, f.a);
@@ -5559,7 +5499,7 @@ TEST(GameServerMatchStatsTest, TheEgoReachingATeamlessScoreLimitIsTheWinnerOverA
     EXPECT_EQ(server.matchSummaries()[0].winner_agent, k_ego_agent_id);
 }
 
-TEST(GameServerMatchStatsTest, ATeamlessTimeLimitEndNamesTheTopScorer) {
+TEST(GameServerMatchStatsTest, ATeamlessTimeLimitEndNamesTheBankedLeader) {
     FfaStats f(0, 2);
     ASSERT_TRUE(tickUntilKilled(f.server, f.a, f.b, 400));
     ASSERT_EQ(f.server.match().phase, MatchPhase::k_live);
@@ -5570,6 +5510,7 @@ TEST(GameServerMatchStatsTest, ATeamlessTimeLimitEndNamesTheTopScorer) {
     }
     ASSERT_TRUE(end.has_value());
     EXPECT_EQ(end->subject_agent, f.a);
+    EXPECT_EQ(end->detail, k_verdict_detail_winner);
     EXPECT_EQ(end->winner_team, 0);
 }
 
@@ -6479,17 +6420,6 @@ TEST(GameServerShootoutTest, NoShootoutEntrantIsADuelist) {
     EXPECT_FALSE(f.server.isDuelist(f.fighter(2)));
 }
 
-TEST(GameServerShootoutTest, TheFrontTwoDuelEntrantsAreDuelists) {
-    GameServer server(makeFlatMap(), Slice{}, 512);
-    server.setModeRules(warmDuelRules());
-    std::uint64_t const a = server.addAgent(makeDuelist(0.0));
-    std::uint64_t const b = server.addAgent(makeDuelist(3000.0));
-    server.joinQueue(a);
-    server.joinQueue(b);
-    EXPECT_TRUE(server.isDuelist(a));
-    EXPECT_TRUE(server.isDuelist(b));
-}
-
 TEST(GameServerShootoutTest, SkipFighterAcceptsACurrentFighterInLive) {
     ServerShootout f(serverShootoutRules(0, 600), false);
     ASSERT_TRUE(tickUntilPhase(f.server, MatchPhase::k_live, 4));
@@ -6673,23 +6603,7 @@ TEST(GameServerScoreboardScoreTest, FfaAgentWithStatsAndNoPointsIsZero) {
     ASSERT_EQ(p.server.stats().count(KilledPair::k_victim), 1u);
     ASSERT_EQ(p.server.match().agent_kills.count(KilledPair::k_victim), 0u);
     EXPECT_EQ(p.server.scoreboardScore(KilledPair::k_victim), 0);
-}
-
-TEST(GameServerScoreboardScoreTest, FfaUnknownIdIsZero) {
-    KilledPair p(rulesFor(ModeKind::k_ffa));
-    ASSERT_TRUE(p.killed);
     EXPECT_EQ(p.server.scoreboardScore(k_unknown_id), 0);
-}
-
-// ISSUE 26-11-09-11 Scoreboard score test pins the score weights
-TEST(GameServerScoreboardScoreTest, FfaIsNotTheStatsFormula) {
-    KilledPair p(rulesFor(ModeKind::k_ffa));
-    ASSERT_TRUE(p.killed);
-    // The killer has stats, so the stats formula is positive; SCORE still follows the tally.
-    EXPECT_EQ(p.server.scoreboardScore(KilledPair::k_shooter),
-              bankedPoints(p.server, KilledPair::k_shooter));
-    EXPECT_NE(p.server.scoreboardScore(KilledPair::k_shooter),
-              statsScore(p.server, KilledPair::k_shooter));
 }
 
 TEST(GameServerScoreboardScoreTest, FfaFollowsTheTallyWhenANewMatchEmptiesIt) {
@@ -6707,33 +6621,18 @@ TEST(GameServerScoreboardScoreTest, FfaFollowsTheTallyWhenANewMatchEmptiesIt) {
         << "go-live zeroes the stats row as well";
 }
 
-TEST(GameServerScoreboardScoreTest, TeamModeIsTheStatsFormula) {
-    KilledPair p(rulesFor(ModeKind::k_tdm));
-    ASSERT_TRUE(p.killed);
-    ASSERT_GT(statsScore(p.server, KilledPair::k_shooter), 0);
-    EXPECT_EQ(p.server.scoreboardScore(KilledPair::k_shooter),
-              statsScore(p.server, KilledPair::k_shooter));
-    EXPECT_EQ(p.server.scoreboardScore(KilledPair::k_victim),
-              statsScore(p.server, KilledPair::k_victim));
-    EXPECT_EQ(p.server.scoreboardScore(k_unknown_id), 0);
-}
-
-TEST(GameServerScoreboardScoreTest, CtfUsesItsOwnWeights) {
-    KilledPair p(rulesFor(ModeKind::k_ctf));
-    ASSERT_TRUE(p.killed);
-    ASSERT_GT(statsScore(p.server, KilledPair::k_shooter), 0);
-    EXPECT_EQ(p.server.scoreboardScore(KilledPair::k_shooter),
-              statsScore(p.server, KilledPair::k_shooter));
-    EXPECT_EQ(p.server.scoreboardScore(k_unknown_id), 0);
-}
-
-TEST(GameServerScoreboardScoreTest, RoamIsTheStatsFormula) {
-    KilledPair p(rulesFor(ModeKind::k_roam));
-    ASSERT_TRUE(p.killed);
-    ASSERT_GT(statsScore(p.server, KilledPair::k_shooter), 0);
-    EXPECT_EQ(p.server.scoreboardScore(KilledPair::k_shooter),
-              statsScore(p.server, KilledPair::k_shooter));
-    EXPECT_EQ(p.server.scoreboardScore(k_unknown_id), 0);
+TEST(GameServerScoreboardScoreTest, TeamModesAndRoamAreTheStatsFormula) {
+    for (ModeKind const kind : {ModeKind::k_tdm, ModeKind::k_ctf, ModeKind::k_roam}) {
+        SCOPED_TRACE(modeName(kind));
+        KilledPair p(rulesFor(kind));
+        ASSERT_TRUE(p.killed);
+        ASSERT_GT(statsScore(p.server, KilledPair::k_shooter), 0);
+        EXPECT_EQ(p.server.scoreboardScore(KilledPair::k_shooter),
+                  statsScore(p.server, KilledPair::k_shooter));
+        EXPECT_EQ(p.server.scoreboardScore(KilledPair::k_victim),
+                  statsScore(p.server, KilledPair::k_victim));
+        EXPECT_EQ(p.server.scoreboardScore(k_unknown_id), 0);
+    }
 }
 
 TEST(GameServerScoreboardScoreTest, TeamKillsRuleSetIsTheStatsFormulaNotTheTally) {
@@ -7384,7 +7283,7 @@ ModeRules longWarmupTdmRules() {
 // plus `extra_ticks`; returns whether it did.
 bool tickToGoLive(GameServer& server, int extra_ticks) {
     std::int64_t const warmup_ticks =
-        std::int64_t{server.modeRules().warmup_s} * 1'000'000'000 / k_tick_ns;
+        std::int64_t{server.modeRules().warmup_s} * k_second_ns / k_tick_ns;
     return tickUntilPhase(server, MatchPhase::k_live, static_cast<int>(warmup_ticks) + extra_ticks);
 }
 

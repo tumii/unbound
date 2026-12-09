@@ -65,7 +65,7 @@ struct ModelRenderResult {
 //                                 "const overviewProjectileRgb = [" followed by one "[r, g, b]"
 //                                 row per weapon::ProjectileType byte from 0 to k_count - 1 in
 //                                 ascending order, rows joined by ", ", each channel a decimal
-//                                 0-255 equal to that kind's projectileHue(kind) byte
+//                                 0-255 equal to that kind's projectileColor(kind) byte
 //                                 (unbound/common/weapon/projectile_palette.hpp), then "];".
 //                                 The hud page has three kind buttons with ids
 //                                 `hud-kind-player`, `hud-kind-spectator` and
@@ -76,7 +76,10 @@ struct ModelRenderResult {
 //                                 An `advanced options` checkbox with id `advanced-toggle`
 //                                 ends the sub-tab row; rows of fields whose schema entry has
 //                                 "advanced":true carry the class `advanced` and show only while
-//                                 it is ticked (they stay in the DOM either way); the tick
+//                                 it is ticked (they stay in the DOM either way: the page's CSS
+//                                 rule `.row.advanced { display:none; }` hides them and
+//                                 `body.show-advanced .row.advanced` shows them, the tick
+//                                 toggling the class `show-advanced` on `body`); the tick
 //                                 persists in the browser's localStorage key `unbound.advanced`
 //                                 ('1' on, '0' off, absent = off) and is never a config value.
 //                                 Navigation: a top bar `topbar` holds, in this order, the
@@ -147,7 +150,8 @@ struct ModelRenderResult {
 //                                 `setup-resume`. Crosshair kind: the zoom select `crosshair-zoom`
 //                                 follows its label `crosshair-zoom-label`. Model tab:
 //                                 `model-mesh-armor` is an <input type="checkbox">, ticked by
-//                                 default; ticked sends mesh_armor on, unticked off.
+//                                 default; ticked sends mesh_armor true, unticked false.
+//   GET  /favicon.ico            204 with an empty body (the page sets no icon)
 //   GET  /info                   (any query string ignored) the info page (embedded HTML,
 //                                 served as text/html;
 //                                 charset=utf-8): pages `page-<name>` for home (the logo's
@@ -178,19 +182,22 @@ struct ModelRenderResult {
 //                                 as its schema value (a partial body over a
 //                                 protected domain whose default file differs
 //                                 from the schema answers 409).
-//                                 Domains whose active name is protected
-//                                 (isProtectedConfigName) are compared with
-//                                 default.<domain>.cfg (domainDiffers): any
-//                                 difference answers 409 with body
-//                                 "default is read-only: <domains> changed;
-//                                 save under another name\n" (domains joined
-//                                 by ", " in allConfigSections() order; the
-//                                 session's in-memory player_uid, which
-//                                 GET /config emits under "default", never
-//                                 counts as a difference) and
-//                                 writes nothing at all; unchanged protected
+//                                 Domains whose active file is read-only
+//                                 (isReadOnlyConfigFile: any domain of
+//                                 "default", the loadouts of "tutorial") are
+//                                 compared with that set
+//                                 (loadGameConfigNamedSet, domainDiffers):
+//                                 any difference answers 409 with one line
+//                                 "<name> is read-only: <domains> changed;
+//                                 save under another name\n" per changed
+//                                 read-only name, names ascending (domains
+//                                 joined by ", " in allConfigSections()
+//                                 order; the session's in-memory player_uid,
+//                                 which GET /config emits under "default",
+//                                 never counts as a difference) and
+//                                 writes nothing at all; unchanged read-only
 //                                 domains are skipped, not rewritten, so no
-//                                 default.<domain>.cfg is ever written
+//                                 read-only file is ever written
 //   GET  /schema                 field key/section/kind/constraints/default
 //                                 as JSON, so the page renders itself
 //   GET  /configs                JSON {domain: [discovered names...]}
@@ -199,8 +206,10 @@ struct ModelRenderResult {
 //   GET  /configs/active          JSON {domain: active name} with all nine
 //                                 keys, from readActiveSelection (a missing
 //                                 entry reads "default")
-//   POST /configs/<domain>/default  403, body "default is read-only; save
-//                                 under another name\n"; nothing written
+//   POST /configs/<domain>/<name>   for a read-only file (isReadOnlyConfigFile:
+//                                 any domain of "default", loadouts/tutorial)
+//                                 403, body "<name> is read-only; save under
+//                                 another name\n"; nothing written
 //   POST /configs/<domain>/<name>   validate name/domain/body, write the
 //                                 file; 400 on a cross-domain key, else parse
 //                                 warnings (same response shape as /config; a
@@ -215,7 +224,8 @@ struct ModelRenderResult {
 //                                dropdown offers "maps/<stem>.ubdmap" for each.
 //   GET  /crosshairs               JSON array of discovered crosshair names (default first)
 //   GET  /crosshairs/<name>        that crosshair file's raw text; 404 on an invalid name or
-//                                 an absent file
+//                                 an absent file, except an absent "default", which answers
+//                                 defaultCrosshairFileText() (the text ensureConfigDir seeds)
 //   POST /crosshairs/<name>        write the body verbatim as configs/<name>.crosshair.cfg;
 //                                 404 on an invalid name; 403 for "default" (read-only, nothing
 //                                 written); else "saved <path>" plus one
@@ -224,15 +234,23 @@ struct ModelRenderResult {
 //   GET  /crosshair_selectors      JSON {"weapons":[{"token","family","kind"|null,"name",
 //                                 "melee"},…]} for every weapon::WeaponType but none, in enum
 //                                 order -- the browser's copy of the crosshair cascade
-//                                 (unbound/common/weapon/weapon_table.hpp); "melee" is true
-//                                 exactly for weapon::isMeleeWeapon(type), and a melee row's
+//                                 (unbound/common/weapon/weapon_table.hpp); "token" is
+//                                 weapon::name(type), "family" weapon::describe(type).family,
+//                                 "kind" weapon::name(weapon::projectile(type)) for a pellet
+//                                 weapon (null otherwise), "name" its display name; "melee" is
+//                                 true exactly for weapon::isMeleeWeapon(type), and a melee row's
 //                                 cascade has no `default`
 //   GET  /loadout_tables           JSON {"suits":[{"token","name","hitpoints","shield","energy",
 //                                 "regen","mass_kg","thrusters","grenades","slots",
 //                                 "capacity":{"sidearm","small","medium","large"},
 //                                 "default_loadout":{"melee","weapon_1".."weapon_4","arm_item",
 //                                 "grenade_chassis","grenade_payload","arm_weapon"} (the
-//                                 suit default's loadout tokens, app::loadoutTokens)}…],
+//                                 suit default's loadout tokens, loadoutTokens)}…],
+//                                 "categories":[{"token","rank","pips"}…] (the capacity
+//                                 classes sidearm, small, medium, large in that order: "token"
+//                                 as in "capacity" and a weapon's "category", "rank" 0..3 the
+//                                 class order capacityHolds ranks by, "pips"
+//                                 `capacityPipCount`),
 //                                 "weapons":[{"token","name","category","profile","dps",
 //                                 "splash_dps","hits_to_kill","refill_s","shot_damage",
 //                                 "knockback_ns","rate","speed_kph","splash_m",
@@ -294,8 +312,9 @@ struct ModelRenderResult {
 //                                 (`shockHitpoints`), so it is not a number this table can carry.
 //                                 Every "arm_items" entry also carries "deployable" (bool,
 //                                 `isDeployableArmItem`) and, only when true,
-//                                 "deployable_label":{"light","medium","heavy"} (`deployableLabel`
-//                                 per suit, unbound/game/deployable_choice.hpp);
+//                                 "deployable_label":{"light","medium","heavy"}, each value a
+//                                 string
+//                                 (`deployableLabel` per suit, unbound/game/deployable_choice.hpp);
 //                                 "default_deployable" is `armItemToken(defaultDeployable())`.
 //   POST /query                  body "ip[:port]" -> ask that server who it
 //                                 is (k_server_info); two round trips: the
@@ -303,7 +322,19 @@ struct ModelRenderResult {
 //   POST /overview                body "ip[:port]" -> that server's live overview
 //                                 (k_overview) as JSON {"ok":true,...} or
 //                                 {"ok":false,"error":"..."}; ~400 ms budget (two
-//                                 round trips: the token challenge, then the answer)
+//                                 round trips: the token challenge, then the answer).
+//                                 The ok answer is one OverviewFrame (overview/overview.hpp):
+//                                 {"ok":true,"tick_ns","map_w_mm","map_d_mm","agents":[...],
+//                                 "shots":[...],"blasts":[...],"flags":[...]}, all numbers
+//                                 integers, positions in world mm. An agent is {"id" (agent_id),
+//                                 "x","y" (x_mm, y_mm),"hx","hy" (heading_milli_x/y),"team"
+//                                 (team_id),"suit" (SuitType as int),"color" (the team's
+//                                 effect colour, world/team_palette.hpp, "#rrggbb")}; a shot
+//                                 {"x","y","kind" (ProjectileType as int)}; a blast {"x","y","r"
+//                                 (radius_mm), "age_ns","kind" (ProjectileType as int)}; a flag
+//                                 {"x","y", "sx","sy" (stand_x_mm, stand_y_mm),"team","home" (1
+//                                 when at_home, else 0),"color"}. OverviewAgent's is_viewer and
+//                                 sparse and the frame's beams are not sent.
 //   POST /overview_terrain        body "ip[:port]" -> its once-per-map shading
 //                                 (k_overview_terrain) as JSON; ~400 ms budget (two
 //                                 round trips: the token challenge, then the answer)
@@ -328,7 +359,8 @@ struct ModelRenderResult {
 //                                 that is empty or holds '/', '\\' or ".." counts as not
 //                                 found); {"ok":false,"error":"<reason>"} when the file or the
 //                                 map fails to load.
-//   POST /replay_overview        body "<file> <ms>" -> the same JSON /overview answers for
+//   POST /replay_overview        body "<file> <ms>" -> the same JSON (same field names) /overview
+//                                 answers for
 //                                 buildOverviewFrame(reader.worldAt(reader.start() + ms), map,
 //                                 reader.viewerAt(that time)), plus "position_ms" (the clamped
 //                                 ms) and "duration_ms" (reader.end() - reader.start(), in
@@ -452,7 +484,7 @@ struct ModelRenderResult {
 // panel, unlike the game transports), one blocking connection at a time,
 // Connection: close.
 /// \todo ISSUE 26-08-04-06 Server status tab in --configure (stop single children, restart)
-/// \todo ISSUE 26-09-30-40 Replay browser listing, inconsistencies and /overview docs
+/// \todo ISSUE 26-09-30-40 Replay browser listing, inconsistencies and the unmarked viewer
 class ConfigServer {
    public:
     /// \brief Binds 127.0.0.1:`port` (0 = OS-assigned; see `port()`).
@@ -481,12 +513,14 @@ class ConfigServer {
     ///   path or an error message; it is called on the serving thread and blocks it. When empty,
     ///   POST /model_view answers 503. `routes_dir` is the directory GET /routes lists and POST
     ///   /route_rollout reads, or platform::resolveRuntimePath("routes") when empty; the routes
-    ///   tab loads maps the same way the replay routes do.
+    ///   tab loads maps the same way the replay routes do. `on_request`, when set, is called on
+    ///   the serving thread once per accepted connection, before its request is read; the panel
+    ///   uses it to reap launched children that have exited.
     void servePanel(std::string const& config_dir,
                     std::function<std::string(StartAction const&)> launch,
                     std::string const& replays_dir = {}, std::string const& maps_dir = {},
                     std::function<ModelRenderResult(ModelShotSpec const&)> render_model = {},
-                    std::string const& routes_dir = {});
+                    std::string const& routes_dir = {}, std::function<void()> on_request = {});
 
    private:
     platform::SocketHandle m_listen_fd = platform::k_invalid_socket;

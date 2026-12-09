@@ -23,8 +23,7 @@ namespace unbound {
 
 namespace {
 
-constexpr weapon::Grapple const& k_grapple_spec =
-    *extension<weapon::Grapple>(weapon::WeaponType::k_grapple);
+using weapon::k_grapple_spec;
 
 constexpr MilliMeterF64 k_hook_radius_mm =
     weapon::describe(weapon::ProjectileType::k_grapple_hook).radius;

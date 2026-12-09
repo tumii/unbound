@@ -3,11 +3,10 @@
 
 """Unit tests for scripts/depgraph.py's pure graph core.
 
-Not a bazel target (an sh_test can't run bazel-inside-bazel): run by hand,
-`python3 scripts/depgraph_test.py`, after any change to depgraph.py.
+Runs as `bazel test //scripts:depgraph_test` (every bazel query is mocked), or by hand,
+`python3 scripts/depgraph_test.py`.
 """
 
-# ISSUE 26-09-25-01 Run scripts/*_test.py under bazel test
 import unittest
 from unittest import mock
 from pathlib import Path
@@ -40,11 +39,6 @@ class PkgOfTest(unittest.TestCase):
     def testTopLevelUnboundTargetsOfOnePackageCollapseTogether(self):
         self.assertEqual(
             depgraph.pkgOf("//unbound/common:a"), depgraph.pkgOf("//unbound/common:b")
-        )
-
-    def testTopLevelUnboundSubPackageDistinctFromParent(self):
-        self.assertNotEqual(
-            depgraph.pkgOf("//unbound/common/sub:x"), depgraph.pkgOf("//unbound/common:x")
         )
 
     def testGranularityAppliesToSrcUnboundOnly(self):

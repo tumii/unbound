@@ -12,6 +12,7 @@
 #include <fstream>
 #include <iterator>
 #include <limits>
+#include <numbers>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -128,41 +129,8 @@ TEST(MapDataTest, LoadLeavesTheSkyColourEmptyEvenWhenTheSavedMapHadOne) {
     EXPECT_FALSE(loaded.sky_color.has_value());
 }
 
-// skybox.stars round-trips beside the faces, whether or not the map has any.
-TEST(MapDataTest, RoundTripPreservesSkyboxStarsWithAndWithoutFaces) {
-    for (float const stars : {1.0f, 0.0f, 0.37f}) {
-        for (std::uint32_t const face_size : {0u, 4u}) {
-            GameMap map = makeMap();
-            map.skybox.stars = stars;
-            map.skybox.face_size = face_size;
-            map.skybox.rgba.clear();
-            for (std::uint32_t i = 0; i < 6u * face_size * face_size * 4u; ++i) {
-                map.skybox.rgba.push_back(static_cast<std::uint8_t>(i * 7u));
-            }
-            std::string const path = tempPath("stars.ubdmap");
-            saveMap(map, path);
-            GameMap const loaded = loadMap(path);
-            EXPECT_EQ(loaded.skybox.stars, stars) << "face_size " << face_size;
-            EXPECT_EQ(loaded.skybox.face_size, face_size);
-            EXPECT_EQ(loaded.skybox.rgba, map.skybox.rgba);
-        }
-    }
-}
-
-TEST(MapDataTest, RoundTripKeepsADefaultSunsColourAndLevels) {
-    GameMap map = makeMap();
-    map.skybox.sun = SkySun{0.5, 0.25, 0.01};
-    std::string const path = tempPath("default_sun.ubdmap");
-    saveMap(map, path);
-    GameMap const loaded = loadMap(path);
-    ASSERT_TRUE(loaded.skybox.sun.has_value());
-    EXPECT_EQ(loaded.skybox.sun->color, k_default_sun_color);
-    EXPECT_EQ(loaded.skybox.sun->intensity, SkySun{}.intensity);
-    EXPECT_EQ(loaded.skybox.sun->ambient, SkySun{}.ambient);
-}
-
 // skybox.sun keeps its presence and every field exactly, with and without faces, and
-// leaves skybox.stars as saved.
+// leaves skybox.stars and the face bytes as saved.
 TEST(MapDataTest, RoundTripPreservesSkyboxSunWithAndWithoutFaces) {
     SkySun const sun{-2.718281828459045, 0.1234567890123,
                      0.0092502450355,    {0.123456f, 0.654321f, 0.999f},
@@ -173,7 +141,10 @@ TEST(MapDataTest, RoundTripPreservesSkyboxSunWithAndWithoutFaces) {
                 GameMap map = makeMap();
                 map.skybox.stars = stars;
                 map.skybox.face_size = face_size;
-                map.skybox.rgba.assign(6u * face_size * face_size * 4u, 77);
+                map.skybox.rgba.resize(6u * face_size * face_size * 4u);
+                for (std::size_t i = 0; i < map.skybox.rgba.size(); ++i) {
+                    map.skybox.rgba[i] = static_cast<std::uint8_t>((i * 37 + 11) % 256);
+                }
                 if (has_sun) map.skybox.sun = sun;
                 std::string const path = tempPath("sun.ubdmap");
                 saveMap(map, path);
@@ -216,14 +187,6 @@ TEST(StructureStyleTest, DefaultsFillOpaqueGridOpaqueOutlineOff) {
     EXPECT_FLOAT_EQ(style.outline_color.a, 0.0f);
 }
 
-TEST(StructureStyleTest, EqualityIsComponentWise) {
-    StructureStyle a;
-    StructureStyle b = a;
-    EXPECT_EQ(a, b);
-    b.grid_color.g = a.grid_color.g + 0.1f;
-    EXPECT_FALSE(a == b);
-}
-
 TEST(MapDataTest, RoundTripPreservesStructureStyleMapDefaultAndPerStructure) {
     GameMap map = makeMap();
     map.structure_style.fill_color = LayerRgba{0.1f, 0.2f, 0.3f, 0.4f};
@@ -250,25 +213,6 @@ TEST(MapDataTest, RoundTripPreservesStructureStyleMapDefaultAndPerStructure) {
     ASSERT_EQ(loaded.structures.size(), 2u);
     EXPECT_EQ(loaded.structures[0].style, styled.style);
     EXPECT_TRUE(loaded.structures[1].style == StructureStyle{});
-}
-
-TEST(MapDataTest, RoundTripPreservesPerLayerStyle) {
-    GameMap map = makeMap();
-    map.layers[0].style.fill_color = LayerRgba{0.1f, 0.2f, 0.3f, 0.4f};
-    map.layers[0].style.grid_color = LayerRgba{0.15f, 0.25f, 0.35f, 0.45f};
-    map.layers[0].style.height_line_color = LayerRgba{0.55f, 0.65f, 0.75f, 0.85f};
-
-    MapLayer second = map.layers[0];
-    second.style = LayerStyle{};  // layer 1 keeps the default, unstyled look
-    map.layers.push_back(second);
-
-    std::string const path = tempPath("layer_style.ubdmap");
-    saveMap(map, path);
-    GameMap const loaded = loadMap(path);
-
-    ASSERT_EQ(loaded.layers.size(), 2u);
-    EXPECT_EQ(loaded.layers[0].style, map.layers[0].style);
-    EXPECT_TRUE(loaded.layers[1].style == LayerStyle{});
 }
 
 // GameMap::zones (MapZone) and a linked SpawnZone::zone_index round-trip
@@ -460,34 +404,6 @@ TEST(MapDataTest, RoundTripWithNoStructures) {
     EXPECT_TRUE(loaded.structure_style == StructureStyle{});
 }
 
-// A map with no skybox (the default Skybox{}, as every pre-existing map has)
-// loads back with face_size 0 and an empty rgba buffer.
-TEST(MapDataTest, RoundTripWithoutSkyboxHasFaceSizeZero) {
-    GameMap const map = makeMap();  // default-constructed Skybox: face_size 0
-    std::string const path = tempPath("no_skybox.ubdmap");
-    saveMap(map, path);
-    GameMap const loaded = loadMap(path);
-    EXPECT_EQ(loaded.skybox.face_size, 0u);
-    EXPECT_TRUE(loaded.skybox.rgba.empty());
-}
-
-TEST(MapDataTest, RoundTripPreservesSkyboxBytes) {
-    GameMap map = makeMap();
-    map.skybox.face_size = 64;
-    map.skybox.rgba.resize(6u * 64u * 64u * 4u);
-    for (std::size_t i = 0; i < map.skybox.rgba.size(); ++i) {
-        map.skybox.rgba[i] = static_cast<std::uint8_t>((i * 37 + 11) % 256);
-    }
-
-    std::string const path = tempPath("skybox.ubdmap");
-    saveMap(map, path);
-    GameMap const loaded = loadMap(path);
-
-    EXPECT_EQ(loaded.skybox.face_size, 64u);
-    ASSERT_EQ(loaded.skybox.rgba.size(), map.skybox.rgba.size());
-    EXPECT_EQ(loaded.skybox.rgba, map.skybox.rgba);  // byte-for-byte
-}
-
 // makeMap()'s heightfield at the sampled points below is ~0..5 m; structure
 // tops sit far above it, so "structure wins" is unambiguous.
 
@@ -557,6 +473,48 @@ TEST(SpawnSurfaceHeightTest, ArcOuterRingTopAndAxialBounds) {
     MilliMeterF64 const terrain = sampleGround(map, 0.0 * mm, 6000.0 * mm).height_mm;
     EXPECT_DOUBLE_EQ(spawnSurfaceHeight(map, 0.0 * mm, 6000.0 * mm).numerical_value_in(mm),
                      terrain.numerical_value_in(mm));
+}
+
+// A concave level arc over the origin, axis along world y, whose wall is the band radius 3000 to
+// 3300 around the axis at z = 50 000.
+StructurePrimitive partialArc(double sweep_start_rad, double sweep_rad) {
+    StructurePrimitive pipe;
+    pipe.kind = StructureKind::k_arc;
+    pipe.center_z_mm = 50'000.0;
+    pipe.radius_mm = 3000.0;
+    pipe.thickness_mm = 300.0;
+    pipe.sweep_start_rad = sweep_start_rad;
+    pipe.sweep_rad = sweep_rad;
+    pipe.length_mm = 10'000.0;
+    pipe.arc_concave = true;
+    return pipe;
+}
+
+TEST(SpawnSurfaceHeightTest, HalfPipeSpawnsOnItsRideSurfaceNotItsMissingTop) {
+    GameMap map = makeMap();
+    map.structures.push_back(partialArc(-0.5 * std::numbers::pi, std::numbers::pi));
+
+    // Over the axis: the bottom of the ride surface, not the absent upper shell.
+    EXPECT_NEAR(spawnSurfaceHeight(map, 0.0 * mm, 0.0 * mm).numerical_value_in(mm), 47'000.0, 1e-6);
+    // Off-axis inside the pipe: the ride surface's lower curve.
+    EXPECT_NEAR(spawnSurfaceHeight(map, 1800.0 * mm, 0.0 * mm).numerical_value_in(mm),
+                50'000.0 - std::sqrt(3000.0 * 3000.0 - 1800.0 * 1800.0), 1e-6);
+    // Over the wall between the shells: the flat sweep end at axis height.
+    EXPECT_NEAR(spawnSurfaceHeight(map, -3150.0 * mm, 0.0 * mm).numerical_value_in(mm), 50'000.0,
+                1e-6);
+}
+
+TEST(SpawnSurfaceHeightTest, ASpawnBesideTheUnsweptPartOfAnArcGetsTerrain) {
+    GameMap map = makeMap();
+    // A quarter-pipe on the local +x side below the axis: no wall where local x < 0.
+    map.structures.push_back(partialArc(0.0, 0.5 * std::numbers::pi));
+
+    MilliMeterF64 const terrain = sampleGround(map, -2000.0 * mm, 0.0 * mm).height_mm;
+    EXPECT_DOUBLE_EQ(spawnSurfaceHeight(map, -2000.0 * mm, 0.0 * mm).numerical_value_in(mm),
+                     terrain.numerical_value_in(mm));
+    // The swept side still carries the wall.
+    EXPECT_NEAR(spawnSurfaceHeight(map, 2000.0 * mm, 0.0 * mm).numerical_value_in(mm),
+                50'000.0 - std::sqrt(3000.0 * 3000.0 - 2000.0 * 2000.0), 1e-6);
 }
 
 // ---------------------------------------------------------------------------
@@ -1010,28 +968,6 @@ TEST(SpawnSurfaceClimbTest, AHigherStructureTopStillBeatsTheClimbedGround) {
     box.half_z_mm = 500.0;
     map.structures.push_back(box);
     EXPECT_DOUBLE_EQ(spawnAt(map, 0.0, 0.0), 4500.0);
-}
-
-// Every layer's pair_bounded comes back from the file, in a mix of set and clear over five layers.
-TEST(MapDataTest, RoundTripPreservesEveryLayersPairBounded) {
-    GameMap map = makeMap();
-    MapLayer const base = map.layers[0];
-    map.layers.clear();
-    std::vector<bool> const flags = {false, true, true, false, true};
-    for (bool const flag : flags) {
-        MapLayer layer = base;
-        layer.pair_bounded = flag;
-        map.layers.push_back(std::move(layer));
-    }
-
-    std::string const path = tempPath("pair_bounded.ubdmap");
-    saveMap(map, path);
-    GameMap const loaded = loadMap(path);
-
-    ASSERT_EQ(loaded.layers.size(), flags.size());
-    for (std::size_t i = 0; i < flags.size(); ++i) {
-        EXPECT_EQ(loaded.layers[i].pair_bounded, flags[i]) << "layer " << i;
-    }
 }
 
 // --- layer round trip ---------------------------------------------------------

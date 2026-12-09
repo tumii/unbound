@@ -237,6 +237,14 @@ cc_library(
     deps = [":format"],
 )
 
+# How a recording session records (data leaf).
+cc_library(
+    name = "settings",
+    hdrs = ["settings.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [":format"],
+)
+
 # One session thread's recording: stream memory, file recording (naming, start/stop, map roll,
 # flush), ring save and the in-memory live buffer.
 cc_library(
@@ -250,6 +258,7 @@ cc_library(
         ":playback",
         ":recorder",
         ":ring",
+        ":settings",
         ":status",
         "//unbound/kinematics:tuning",
         "//unbound/state:agent_presentation",

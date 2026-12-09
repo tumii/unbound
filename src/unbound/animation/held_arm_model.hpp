@@ -74,6 +74,28 @@ struct DrivenMotion {
 ///   has that category. Pure.
 [[nodiscard]] weapon::WeaponType largestWeaponOf(weapon::WeaponCategoryType category);
 
+/// \brief The number of carriers of class `carrier` `suit` has: the matching count of
+///   `describe(suit).capacity` for `k_side_arm`, `k_small`, `k_medium` and `k_large`, 0 for every
+///   other category. Pure.
+/// \pre `suit` valid.
+[[nodiscard]] int carrierCount(suit::SuitType suit, weapon::WeaponCategoryType carrier);
+
+/// \brief A gun `weapon` on a carrier of class `carrier`.
+struct CarriedGun {
+    weapon::WeaponType weapon = weapon::WeaponType::k_none;
+    weapon::WeaponCategoryType carrier = weapon::WeaponCategoryType::k_none;
+
+    friend bool operator==(CarriedGun const&, CarriedGun const&) = default;
+};
+
+/// \brief The largest gun of every carrier class `suit` has, each on a carrier of its own class:
+///   for `c` in `k_side_arm`, `k_small`, `k_medium`, `k_large` (in that order) with
+///   `carrierCount(suit, c) > 0` and `largestWeaponOf(c)` not `k_none`, `{largestWeaponOf(c), c}`;
+///   then, when `suit` has a side-arm carrier, `{k_pistol, k_side_arm}` (a second time when the
+///   pistol is itself the largest side arm). Deterministic. Pure.
+/// \pre `suit` valid.
+[[nodiscard]] std::vector<CarriedGun> largestCarriedGuns(suit::SuitType suit);
+
 /// \brief A loadout of `suit` that puts `weapon` on a carrier of class `carrier`, and the slot it
 ///   is in: `n` copies of `weapon` in `k_weapon_1` to `k_weapon_n`, the melee in `k_melee`, every
 ///   other slot empty, the slot `k_weapon_n`, where `n - 1` is the number of carrier classes from
@@ -114,9 +136,7 @@ struct HeldArmCase {
 ///     `max_deg - 2.5`, each only when within [-89, 89]), inside the band where the left hand's
 ///     steady eases in (`steadyPitchWeight` there is `e(1/2)`, 1/2, for every interval at least 10
 ///     degrees long), laser not shown then shown (label `"standing pitch <p>"`); then, for the
-///     largest gun of each carrier class the suit has among `k_side_arm`, `k_small` and `k_medium`
-///     (`largestWeaponOf(c)` on carrier `c`, in that order) and then the pistol on the side-arm
-///     carrier (a second time when the pistol is itself the largest side arm), every state of
+///     guns of `largestCarriedGuns(suit)` not on a `k_large` carrier (in its order), every state of
 ///     `drivenMotionSet(suit, weapons, slot)` of its `placedOn` loadout but the standing family
 ///     (whose pitches `k_search` already holds), first with the laser not shown, then shown.
 ///   Every case is settled (`slots.switched_at` empty, no reload, no melee swing). The laser is
@@ -227,7 +247,7 @@ struct HeldArmReport {
 ///       interpolated linearly between its two radii) or its `k_elbow_joint` sphere (its centre)
 ///       has a signed box distance below its radius to a part of `weaponPartPoses(H, weapon, 0, 0,
 ///       0, carrier)` (the trigger box included; each part as its oriented box of half extents
-///       `pose.half_extents`, a cylinder's or frustum's radial extents both taken as the larger of
+///       `pose.half_extents`, a cylinder's radial extents both taken as the larger of
 ///       its `x` and `y`); depth the largest radius minus distance. The hands are exempt.
 ///   One violation per (case, arm, kind) that occurs. Both lists sorted by (carrier, weapon,
 ///   family, pitch, label, laser), the violations then by (arm `k_left` before `k_right`, kind in

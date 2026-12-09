@@ -49,6 +49,7 @@
 #include "src/unbound/serve/logo_anim_svg.hpp"
 #include "src/unbound/serve/logo_svg.hpp"
 #include "src/unbound/serve/route_view.hpp"
+#include "src/unbound/world/map_catalog.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
 #include "src/unbound/world/overview_terrain_build.hpp"
@@ -160,7 +161,8 @@ bool readRequest(platform::SocketHandle fd, Request* out) {
     return true;
 }
 
-// ISSUE 26-10-18-07 Config server sends each response with one unchecked send()
+// Sends the whole response: send() is looped until every byte is out, retried on EINTR, and
+// abandoned when the socket fails.
 void respond(platform::SocketHandle fd, char const* status, char const* content_type,
              std::string const& body) {
     std::ostringstream out;
@@ -168,8 +170,18 @@ void respond(platform::SocketHandle fd, char const* status, char const* content_
         << "\r\nContent-Length: " << body.size() << "\r\nConnection: close\r\n\r\n"
         << body;
     std::string const text = out.str();
-    (void)::send(fd, platform::sendBuffer(text.data()), platform::bufferLen(text.size()),
-                 platform::k_send_no_signal);
+    std::size_t sent = 0;
+    while (sent < text.size()) {
+        platform::SocketSSize const n =
+            ::send(fd, platform::sendBuffer(text.data() + sent),
+                   platform::bufferLen(text.size() - sent), platform::k_send_no_signal);
+        if (n > 0) {
+            sent += static_cast<std::size_t>(n);
+            continue;
+        }
+        if (n < 0 && platform::lastSocketError() == platform::SocketError::k_interrupted) continue;
+        return;
+    }
 }
 
 std::string trimmed(std::string const& s) {
@@ -331,13 +343,12 @@ std::string_view damageProfileToken(weapon::DamageProfile profile) {
 // unbound/game/loadout_stats.hpp's loadoutStats/weaponStats, the suit table's
 // suit::describe(suit).capacity, unbound/common/weapon/melee_table.hpp's meleeOf and
 // physics/flag.hpp's armCanHandleFlag -- no number typed here.
-// ISSUE 26-09-26-05 Hand-written suit lists should read suit::k_suits
 std::string loadoutTablesJson() {
     std::ostringstream out;
     out << "{\"suits\":[";
     bool first_suit = true;
-    for (suit::SuitType const suit :
-         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+    for (suit::SuitDescription const& suit_row : suit::k_suits) {
+        suit::SuitType const suit = suit_row.type;
         if (!first_suit) out << ",";
         first_suit = false;
         LoadoutStats const stats = loadoutStats(defaultLoadout(suit));
@@ -353,7 +364,7 @@ std::string loadoutTablesJson() {
             << ",\"small\":" << static_cast<int>(cap.small)
             << ",\"medium\":" << static_cast<int>(cap.medium)
             << ",\"large\":" << static_cast<int>(cap.large) << "}";
-        app::LoadoutTokens const defaults = app::loadoutTokens(defaultLoadout(suit));
+        LoadoutTokens const defaults = loadoutTokens(defaultLoadout(suit));
         out << ",\"default_loadout\":{\"melee\":" << jsonString(defaults.melee)
             << ",\"weapon_1\":" << jsonString(defaults.weapon_1)
             << ",\"weapon_2\":" << jsonString(defaults.weapon_2)
@@ -363,6 +374,16 @@ std::string loadoutTablesJson() {
             << ",\"grenade_chassis\":" << jsonString(defaults.grenade_chassis)
             << ",\"grenade_payload\":" << jsonString(defaults.grenade_payload)
             << ",\"arm_weapon\":" << jsonString(defaults.arm_weapon) << "}}";
+    }
+    // The capacity classes in rank order (sidearm lowest), each with its pip count.
+    out << "],\"categories\":[";
+    for (weapon::WeaponCategoryType const category :
+         {weapon::WeaponCategoryType::k_side_arm, weapon::WeaponCategoryType::k_small,
+          weapon::WeaponCategoryType::k_medium, weapon::WeaponCategoryType::k_large}) {
+        if (category != weapon::WeaponCategoryType::k_side_arm) out << ",";
+        out << "{\"token\":" << jsonString(std::string(slotCategoryToken(category))) << ",\"rank\":"
+            << toUnderlying(category) - toUnderlying(weapon::WeaponCategoryType::k_side_arm)
+            << ",\"pips\":" << static_cast<int>(capacityPipCount(category)) << "}";
     }
     out << "],\"weapons\":[";
     bool first_weapon = true;
@@ -456,10 +477,7 @@ std::string loadoutTablesJson() {
     }
     out << "],\"chassis\":[";
     bool first_chassis = true;
-    for (weapon::ImpactBehavior const chassis :
-         {weapon::ImpactBehavior::k_impact, weapon::ImpactBehavior::k_bouncy,
-          weapon::ImpactBehavior::k_sticky, weapon::ImpactBehavior::k_hover,
-          weapon::ImpactBehavior::k_placed}) {
+    for (weapon::ImpactBehavior const chassis : armThrowBehaviors()) {
         if (!first_chassis) out << ",";
         first_chassis = false;
         out << "{\"token\":" << jsonString(std::string(weapon::name(chassis)))
@@ -607,13 +625,13 @@ std::string overviewAgentColorHex(std::uint8_t team_id) {
 }
 
 // The page's `overviewProjectileRgb` JS array, one `[r, g, b]` row per weapon::ProjectileType byte
-// in ascending order: unbound/common/weapon/projectile_palette.hpp's projectileHue bytes, the
+// in ascending order: unbound/common/weapon/projectile_palette.hpp's projectileColor bytes, the
 // "0-255 per channel" shape the JS side already expects, never a second, hand-duplicated table.
 std::string overviewProjectileRgbJs() {
     std::ostringstream out;
     for (std::size_t kind = 0; kind < toUnderlying(weapon::ProjectileType::k_count); ++kind) {
         if (kind != 0) out << ", ";
-        Color const c = projectileHue(static_cast<weapon::ProjectileType>(kind));
+        Color const c = projectileColor(static_cast<weapon::ProjectileType>(kind));
         out << "[" << static_cast<int>(c.r) << ", " << static_cast<int>(c.g) << ", "
             << static_cast<int>(c.b) << "]";
     }
@@ -625,7 +643,6 @@ std::string overviewProjectileRgbJs() {
 // section; everything else, including keys the schema doesn't know yet, falls into settings), so
 // config growth never loses fields. Bindings capture real key/mouse presses (KeyboardEvent.code ->
 // SDL scancode name).
-// ISSUE 26-09-07-15 Config panel page: boolean fields, 404s, advanced selector
 //
 // The served page: k_config_page_html with its `overviewProjectileRgb` marker filled in from the
 // leaf above, and the animated shield mark (logo_anim_svg.hpp), the wordmark and the icons
@@ -898,9 +915,10 @@ std::optional<std::string> replayMapPath(ReplayPanel const& panel, std::string c
         stem.find('\\') != std::string::npos || stem.find("..") != std::string::npos) {
         return std::nullopt;
     }
-    std::string const path = panel.maps_dir.empty()
-                                 ? platform::resolveRuntimePath("maps/" + stem + ".ubdmap")
-                                 : panel.maps_dir + "/" + stem + ".ubdmap";
+    std::string const path =
+        panel.maps_dir.empty()
+            ? platform::resolveRuntimePath("maps/" + stem + std::string(k_map_file_extension))
+            : panel.maps_dir + "/" + stem + std::string(k_map_file_extension);
     std::error_code ec;
     if (!std::filesystem::is_regular_file(path, ec)) return std::nullopt;
     return path;
@@ -1172,11 +1190,14 @@ std::optional<std::string> activePlayerSet(std::string const& config_dir) {
 }
 
 /// \brief Writes `domains` of `config` to `config_dir`/<name>.<domain>.cfg; false on the first
-///   file that cannot be opened (files written before it stay); false, writing nothing, for the
-///   protected name "default".
+///   file that cannot be opened (files written before it stay); false, writing nothing, when any
+///   of the files is read-only (isReadOnlyConfigFile).
 bool writeSetDomains(std::string const& config_dir, std::string const& name,
                      GameConfig const& config, std::vector<ConfigSection> const& domains) {
-    if (isProtectedConfigName(name)) return false;
+    if (std::ranges::any_of(
+            domains, [&](ConfigSection domain) { return isReadOnlyConfigFile(name, domain); })) {
+        return false;
+    }
     std::error_code ec;
     std::filesystem::create_directories(config_dir, ec);
     for (ConfigSection const domain : domains) {
@@ -1394,7 +1415,7 @@ void ConfigServer::servePanel(std::string const& config_dir,
                               std::function<std::string(StartAction const&)> launch,
                               std::string const& replays_dir, std::string const& maps_dir,
                               std::function<ModelRenderResult(ModelShotSpec const&)> render_model,
-                              std::string const& routes_dir) {
+                              std::string const& routes_dir, std::function<void()> on_request) {
     ModelViewState model_view;
     ReplayPanel replay_panel;
     replay_panel.replays_dir = replays_dir;
@@ -1406,6 +1427,7 @@ void ConfigServer::servePanel(std::string const& config_dir,
             if (platform::lastSocketError() == platform::SocketError::k_interrupted) continue;
             return;  // listen socket broke
         }
+        if (on_request) on_request();
         // A stuck client must not hang the panel: bounded per-request time.
         (void)platform::setReceiveTimeout(fd, std::chrono::seconds(2));
 
@@ -1422,6 +1444,8 @@ void ConfigServer::servePanel(std::string const& config_dir,
         } else if (request.method == "GET" &&
                    (request.target == "/info" || request.target.starts_with("/info?"))) {
             respond(fd, "200 OK", "text/html; charset=utf-8", k_info_page_html);
+        } else if (request.method == "GET" && request.target == "/favicon.ico") {
+            respond(fd, "204 No Content", "text/plain", "");
         } else if (request.method == "GET" && request.target == "/config") {
             respond(fd, "200 OK", "text/plain", mergedConfigText(config_dir));
         } else if (request.method == "GET" && request.target == "/schema") {
@@ -1451,20 +1475,24 @@ void ConfigServer::servePanel(std::string const& config_dir,
             std::vector<std::string> warnings;
             GameConfig const parsed = parseGameConfig(request.body, &warnings);
             std::map<ConfigSection, std::string> const selection = readActiveSelection(config_dir);
-            GameConfig default_config =
-                loadGameConfigNamedSet(config_dir, std::string(k_protected_config_name));
-            default_config.player_uid = parsed.player_uid;
-            std::string changed_protected;
+            std::map<std::string, std::string> changed_read_only;
             for (ConfigSection const domain : allConfigSections()) {
-                if (!isProtectedConfigName(selection.at(domain))) continue;
-                if (!domainDiffers(domain, parsed, default_config)) continue;
-                if (!changed_protected.empty()) changed_protected += ", ";
-                changed_protected += configSectionName(domain);
+                std::string const& name = selection.at(domain);
+                if (!isReadOnlyConfigFile(name, domain)) continue;
+                GameConfig read_only_config = loadGameConfigNamedSet(config_dir, name);
+                read_only_config.player_uid = parsed.player_uid;
+                if (!domainDiffers(domain, parsed, read_only_config)) continue;
+                std::string& domains_changed = changed_read_only[name];
+                if (!domains_changed.empty()) domains_changed += ", ";
+                domains_changed += configSectionName(domain);
             }
-            if (!changed_protected.empty()) {
-                respond(fd, "409 Conflict", "text/plain",
-                        "default is read-only: " + changed_protected +
-                            " changed; save under another name\n");
+            if (!changed_read_only.empty()) {
+                std::string body;
+                for (auto const& [name, domains_changed] : changed_read_only) {
+                    body += name + " is read-only: " + domains_changed +
+                            " changed; save under another name\n";
+                }
+                respond(fd, "409 Conflict", "text/plain", body);
                 platform::closeSocket(fd);
                 continue;
             }
@@ -1474,7 +1502,7 @@ void ConfigServer::servePanel(std::string const& config_dir,
             bool write_failed = false;
             for (ConfigSection const domain : allConfigSections()) {
                 std::string const name = selection.at(domain);
-                if (isProtectedConfigName(name)) continue;
+                if (isReadOnlyConfigFile(name, domain)) continue;
                 std::string const path = config_dir + "/" + domainFileName(name, domain);
                 std::ofstream file(path, std::ios::trunc);
                 if (!file) {
@@ -1497,9 +1525,9 @@ void ConfigServer::servePanel(std::string const& config_dir,
             std::optional<ConfigSection> const domain = configSectionFromName(domain_name);
             if (!isValidConfigName(config_name) || !domain.has_value()) {
                 respond(fd, "404 Not Found", "text/plain", "unknown config\n");
-            } else if (request.method == "POST" && isProtectedConfigName(config_name)) {
+            } else if (request.method == "POST" && isReadOnlyConfigFile(config_name, *domain)) {
                 respond(fd, "403 Forbidden", "text/plain",
-                        "default is read-only; save under another name\n");
+                        config_name + " is read-only; save under another name\n");
             } else if (request.method == "GET") {
                 std::string const path = config_dir + "/" + domainFileName(config_name, *domain);
                 std::ifstream file(path);
@@ -1545,7 +1573,9 @@ void ConfigServer::servePanel(std::string const& config_dir,
             } else if (request.method == "GET") {
                 std::string const path = config_dir + "/" + crosshairFileName(crosshair_name);
                 std::ifstream file(path);
-                if (!file) {
+                if (!file && isProtectedConfigName(crosshair_name)) {
+                    respond(fd, "200 OK", "text/plain", std::string(defaultCrosshairFileText()));
+                } else if (!file) {
                     respond(fd, "404 Not Found", "text/plain", "not found: " + path);
                 } else {
                     std::ostringstream contents;

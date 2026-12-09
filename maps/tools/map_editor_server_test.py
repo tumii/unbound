@@ -5,6 +5,7 @@
 import io
 import json
 import os
+import re
 import shutil
 import struct
 import sys
@@ -36,7 +37,7 @@ def _png(width, height, bit_depth, fill=0):
     sample = struct.pack(">H", fill) if bit_depth == 16 else struct.pack(">B", fill)
     raw = b"".join(b"\x00" + sample * width for _ in range(height))
     return (
-        map_pack._PNG_SIGNATURE
+        map_pack.PNG_SIGNATURE
         + _chunk(b"IHDR", ihdr)
         + _chunk(b"IDAT", zlib.compress(raw, 9))
         + _chunk(b"IEND", b"")
@@ -172,9 +173,6 @@ class SourceDirForTest(unittest.TestCase):
 # --- route ---------------------------------------------------------------
 
 class RouteTest(unittest.TestCase):
-
-    def test_root_is_index_html(self):
-        self.assertEqual(s.route("GET", "/"), ("static", "index.html"))
 
     def test_table(self):
         cases = [
@@ -503,6 +501,36 @@ class SmokeTest(unittest.TestCase):
             self.assertEqual(status, 200)
             self.assertEqual(json.loads(body)["state"], "done")
             self.assertEqual(json.loads(body)["exitCode"], 0)
+
+
+class StructureStyleDefaultsTest(unittest.TestCase):
+    """The browser editor's structure colour defaults (model.js) equal StructureStyle{}'s."""
+
+    def _cpp_defaults(self):
+        text = Path("unbound/structure/structure_style.hpp").read_text()
+        out = {}
+        for field in ("fill_color", "grid_color", "outline_color"):
+            match = re.search(r"LayerRgba " + field + r"\{([^}]*)\}", text)
+            self.assertIsNotNone(match, field)
+            out[field] = [float(v.strip().rstrip("f")) for v in match.group(1).split(",")]
+        return out
+
+    def _js_defaults(self):
+        text = Path("maps/tools/editor/model.js").read_text()
+        out = {}
+        for field, name in (("fill_color", "FILL"), ("grid_color", "GRID"), ("outline_color", "OUTLINE")):
+            match = re.search(r"var DEFAULT_STRUCTURE_" + name + r"_COLOR = \[([^\]]*)\]", text)
+            self.assertIsNotNone(match, name)
+            out[field] = [float(v) for v in match.group(1).split(",")]
+        return out
+
+    def test_editor_defaults_match_structure_style(self):
+        cpp = self._cpp_defaults()
+        js = self._js_defaults()
+        for field in cpp:
+            self.assertEqual(len(js[field]), 4, field)
+            for a, b in zip(js[field], cpp[field]):
+                self.assertAlmostEqual(a, b, places=6, msg=field)
 
 
 if __name__ == "__main__":

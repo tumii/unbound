@@ -9,6 +9,7 @@
 
 #include "src/unbound/render/visuals.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/suit/suits.hpp"
 
 // Pure geometry derivation for the spawn ghost shell: the radius/center must come
 // from the suit's own capsule table, never a hardcoded number. These tests
@@ -17,6 +18,8 @@
 
 namespace unbound::render {
 namespace {
+
+using namespace mp_units::si::unit_symbols;
 
 // A capsule's tightest bounding sphere, computed independently of
 // capsuleCenterUpMm's implementation: half the straight section plus the cap
@@ -34,40 +37,32 @@ TEST(SuitRenderTest, CapsuleCenterUpMatchesEachSuitsOwnTable) {
     }
 }
 
-// Regression pin on the suit table's current numbers (unbound/common/suit/suits.hpp): a
-// silent table change should be visible here, not just in a wrong-looking
-// bubble in the field.
-TEST(SuitRenderTest, CapsuleCenterUpKnownValues) {
-    EXPECT_DOUBLE_EQ(capsuleCenterUpMm(unbound::suit::SuitType::k_light), 900.0);
-    EXPECT_DOUBLE_EQ(capsuleCenterUpMm(unbound::suit::SuitType::k_medium), 1000.0);
-    EXPECT_DOUBLE_EQ(capsuleCenterUpMm(unbound::suit::SuitType::k_heavy), 1100.0);
+// The capsule's centre sits half the suit row's height above the feet
+// (unbound/common/suit/suits.hpp).
+TEST(SuitRenderTest, CapsuleCenterUpIsHalfTheSuitsHeight) {
+    for (unbound::suit::SuitType const suit :
+         {unbound::suit::SuitType::k_light, unbound::suit::SuitType::k_medium,
+          unbound::suit::SuitType::k_heavy}) {
+        double const height_mm =
+            static_cast<double>(unbound::suit::describe(suit).height.numerical_value_in(mm));
+        EXPECT_NEAR(capsuleCenterUpMm(suit), height_mm / 2.0, 1e-6);
+    }
 }
 
+// A margin of exactly 1 is the tight bound, no slack baked into the formula; with margin > 1 the
+// shell clears every point on the capsule (whose farthest point from the capsule's own center is
+// exactly capsuleCenterUpMm -- the pole tip), not just touches it.
 TEST(SuitRenderTest, GhostShellRadiusIsCenterUpTimesMargin) {
     for (unbound::suit::SuitType const suit :
          {unbound::suit::SuitType::k_light, unbound::suit::SuitType::k_medium,
           unbound::suit::SuitType::k_heavy}) {
-        double const margin = 1.35;
-        EXPECT_DOUBLE_EQ(spawnGhostShellRadiusMm(suit, margin), capsuleCenterUpMm(suit) * margin);
+        for (double const margin : {1.0, 1.35}) {
+            double const tight_bound = capsuleCenterUpMm(suit);
+            double const radius = spawnGhostShellRadiusMm(suit, margin);
+            EXPECT_DOUBLE_EQ(radius, tight_bound * margin) << margin;
+            if (margin > 1.0) EXPECT_GT(radius, tight_bound);
+        }
     }
-}
-
-// With margin > 1, the shell must clear every point on the capsule (whose farthest point from the
-// capsule's own center is exactly capsuleCenterUpMm -- the pole tip), not just touch it.
-TEST(SuitRenderTest, GhostShellRadiusStrictlyExceedsTheTightBoundWithMarginAboveOne) {
-    for (unbound::suit::SuitType const suit :
-         {unbound::suit::SuitType::k_light, unbound::suit::SuitType::k_medium,
-          unbound::suit::SuitType::k_heavy}) {
-        double const tight_bound = capsuleCenterUpMm(suit);
-        EXPECT_GT(spawnGhostShellRadiusMm(suit, 1.35), tight_bound);
-    }
-}
-
-// A margin of exactly 1 must degenerate to the tight bound -- no silent
-// extra/missing slack baked into the formula itself.
-TEST(SuitRenderTest, GhostShellRadiusAtUnitMarginEqualsTheTightBound) {
-    EXPECT_DOUBLE_EQ(spawnGhostShellRadiusMm(unbound::suit::SuitType::k_medium, 1.0),
-                     capsuleCenterUpMm(unbound::suit::SuitType::k_medium));
 }
 
 // A heavier suit's wider/taller capsule must never get the SAME shell a

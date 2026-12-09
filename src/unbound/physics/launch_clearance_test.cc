@@ -185,6 +185,8 @@ TEST(LaunchSafePointTest, EachSuitsClampBoundsFollowItsCapsule) {
 // --- clearLaunchStart: open air ------------------------------------------------------------------
 
 TEST(ClearLaunchStartTest, AnOpenAirLaunchIsReturnedFieldForField) {
+    // A clamped session's muzzle can sit off its slice line (here the slice is y = 0); the check
+    // is in full 3D and takes no constraint.
     GameMap const map = flatFloor();
     PlayerState const a = authorAt(k_suit, pointAt(0, 0, 0));
     ProjectileState const in = freshRound(WeaponType::k_disc_launcher_s, pointAt(600, 150, midZ()));
@@ -195,16 +197,6 @@ TEST(ClearLaunchStartTest, AnOriginOnTheAxisIsUnchanged) {
     GameMap const map = floorWithBox(boxSpanningX(150.0, 1500.0));
     PlayerState const a = authorAt(k_suit, pointAt(0, 0, 0));
     ProjectileState const in = freshRound(WeaponType::k_chaingun_s, pointAt(0, 0, midZ()));
-    expectUnchanged(clear(in, a, map), in);
-}
-
-TEST(ClearLaunchStartTest, AnOffSliceOriginInOpenAirIsUnchangedWithoutAConstraint) {
-    // A clamped session's muzzle can sit off its slice line (here the slice is y = 0); the check
-    // is in full 3D and takes no constraint.
-    GameMap const map = flatFloor();
-    PlayerState const a = authorAt(k_suit, pointAt(0, 0, 0));
-    ProjectileState const in =
-        freshRound(WeaponType::k_disc_launcher_s, pointAt(250, -400, midZ()));
     expectUnchanged(clear(in, a, map), in);
 }
 

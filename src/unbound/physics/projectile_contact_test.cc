@@ -688,6 +688,71 @@ TEST(ImploderSmokeTest, RoundRidesTheWalkingTargetAndExplodesOnceAFuseLaterAtIts
     (void)max_step_mm;
 }
 
+// An agent walking into an unarmed mortar shell rolling toward it (or lying still): each contact
+// is an unarmed bounce (projectile.hpp) whose damage follows the normal closing speed, so the
+// shell and the agent pressing on after the first contact add no further hit: the agent is never
+// hit on two ticks in a row while the shell is unarmed.
+namespace {
+
+int consecutiveUnarmedShellHits(Millimeters shell_speed_x, int* hit_ticks) {
+    GameMap const map = smokeMap();
+    WorldState world;
+    world.agents = {standingAgent(k_shooter), standingAgent(k_target)};
+    world.agents[0].live.body.position = Vec3Point<ExactLength>{-6000 * mm, 0 * mm, 0 * mm};
+    world.agents[0].live.body.prev_position = world.agents[0].live.body.position;
+    double const agent_radius =
+        suitCapsule(suit::SuitType::k_light).radiusMm().numerical_value_in(mm);
+    double const shell_radius =
+        weapon::describe(weapon::ProjectileType::k_mortar_shell).radius.numerical_value_in(mm);
+    ProjectileState shell = freeRound(WeaponType::k_mortar);
+    shell.spawn.owner = k_shooter;
+    shell.spawn.id = 42;
+    shell.live.position = Vec3Point<ExactLength>{
+        static_cast<Millimeters>(std::ceil(agent_radius + shell_radius + 1000.0)) * mm, 0 * mm,
+        static_cast<Millimeters>(std::ceil(shell_radius)) * mm};
+    shell.live.prev_position = shell.live.position;
+    shell.live.velocity = Vec3<ExactSpeed>{shell_speed_x * mm / s, 0 * mm / s, 0 * mm / s};
+    world.projectiles = {shell};
+
+    int consecutive = 0;
+    bool hit_last_tick = false;
+    for (int t = 0; t < 200; ++t) {
+        ProjectileState const* p = roundById(world, shell.spawn.id);
+        if (p == nullptr) {
+            ADD_FAILURE() << "the unarmed shell vanished, tick " << t;
+            break;
+        }
+        if (contactRule(*p, world.tick).armed) break;
+        PlayerInputState walk;
+        walk.controls.move_right = true;
+        WorldInput input;
+        input.agent_inputs = {PlayerInputState{}, walk};
+        WorldStepEvents events;
+        world = stepWorld(world, input, map, nullptr, &events);
+        bool hit = false;
+        for (DamageEvent const& d : events.damage) {
+            if (d.target_agent == k_target && d.source == DamageSource::k_projectile) hit = true;
+        }
+        if (hit) ++*hit_ticks;
+        if (hit && hit_last_tick) ++consecutive;
+        hit_last_tick = hit;
+        EXPECT_TRUE(events.explosions.empty()) << "an unarmed shell makes no blast, tick " << t;
+    }
+    return consecutive;
+}
+
+}  // namespace
+
+TEST(MortarShellTest, AnAgentWalkingIntoAnUnarmedShellIsNeverHitOnConsecutiveTicks) {
+    int all_hits = 0;
+    for (Millimeters const speed : {0, -8000, -25'000}) {
+        int hit_ticks = 0;
+        EXPECT_EQ(consecutiveUnarmedShellHits(speed, &hit_ticks), 0) << "shell speed " << speed;
+        all_hits += hit_ticks;
+    }
+    ASSERT_GT(all_hits, 0) << "setup: some approach must hit the agent while the shell is unarmed";
+}
+
 // The kill path: the target, on 1 armor, is killed by a second shot while the first round
 // rides on it. stepWorld: killed in T by a projectile -> carried in T, pruned at the end of T;
 // in T+1 held and then detached at T's position; flies from T+2.
@@ -1715,6 +1780,74 @@ TEST(MortarArmingSmokeTest, ShellFiredAtTheFloorNeverBlastsBeforeItsArmDelayAndB
 TEST(ContactRuleTest, TheExTipImpalerXsSticksAndThePlainOneDoesNot) {
     EXPECT_TRUE(contactRule(freeRound(WeaponType::k_imploder_xs), at(0)).sticks);
     EXPECT_FALSE(contactRule(freeRound(WeaponType::k_impaler_xs), at(0)).sticks);
+}
+
+// --- DeathEvent attribution: a zero-amount event never wins ---
+
+// A fatal direct hit and a later zero-amount hit (a shock throwable's slow contact on an empty
+// energy pool, kept only for its forced flag drop) land on one victim in the same tick: the death
+// is attributed from the fatal hit, the last one with amount > 0.
+TEST(StepWorldDeathAttributionTest, AZeroAmountHitAfterTheFatalOneNeverWinsAttribution) {
+    constexpr std::uint64_t k_victim = 2;
+    constexpr std::uint64_t k_killer = 1;
+    constexpr std::uint64_t k_shocker = 3;
+    GameMap const map = flatFloor();
+    Millimeters const mid = static_cast<Millimeters>(
+        toMillimetersF64(suit::describe(suit::SuitType::k_light).height) / 2);
+    Millimeters const radius =
+        static_cast<Millimeters>(toMillimetersF64(suit::describe(suit::SuitType::k_light).radius));
+
+    WorldState world;
+    PlayerState victim = standingAgent(k_victim);
+    victim.live.vitals.armor = 1;
+    victim.live.vitals.energy = 0;
+    PlayerState killer = standingAgent(k_killer);
+    killer.live.body.position = Vec3Point<ExactLength>{-20'000 * mm, 0 * mm, 0 * mm};
+    killer.live.body.prev_position = killer.live.body.position;
+    PlayerState shocker = standingAgent(k_shocker);
+    shocker.live.body.position = Vec3Point<ExactLength>{0 * mm, -20'000 * mm, 0 * mm};
+    shocker.live.body.prev_position = shocker.live.body.position;
+    world.agents = {killer, victim, shocker};
+
+    ProjectileState fatal = freeRound(WeaponType::k_disc_launcher_s);
+    fatal.spawn.owner = k_killer;
+    fatal.spawn.id = 10;
+    fatal.live.position = Vec3Point<ExactLength>{(radius + 500) * mm, 0 * mm, mid * mm};
+    fatal.live.prev_position = fatal.live.position;
+    fatal.live.velocity = Vec3<ExactSpeed>{-300'000 * mm / s, 0 * mm / s, 0 * mm / s};
+
+    ProjectileState shock = freeRound(
+        weapon::armThrowWeapon(weapon::ImpactBehavior::k_impact, weapon::PayloadType::k_shock));
+    shock.spawn.owner = k_shocker;
+    shock.spawn.id = 20;
+    shock.live.position = Vec3Point<ExactLength>{0 * mm, (radius + 5) * mm, mid * mm};
+    shock.live.prev_position = shock.live.position;
+    shock.live.velocity = Vec3<ExactSpeed>{0 * mm / s, -2'000 * mm / s, 0 * mm / s};
+    world.projectiles = {fatal, shock};
+
+    WorldInput input;
+    input.agent_inputs = {PlayerInputState{}, PlayerInputState{}, PlayerInputState{}};
+    WorldStepEvents events;
+    WorldState const next = stepWorld(world, input, map, nullptr, &events);
+
+    std::vector<DamageEvent> on_victim;
+    for (DamageEvent const& d : events.damage) {
+        if (d.target_agent == k_victim) on_victim.push_back(d);
+    }
+    ASSERT_FALSE(on_victim.empty()) << "setup: both rounds must hit the victim this tick";
+    ASSERT_TRUE(std::ranges::any_of(on_victim, [](DamageEvent const& d) {
+        return d.source_owner == k_killer && d.amount > 0;
+    })) << "setup: the disc must deal real damage";
+    ASSERT_EQ(on_victim.back().source_owner, k_shocker)
+        << "setup: the shock hit must be the victim's last event this tick";
+    ASSERT_EQ(on_victim.back().amount, 0) << "setup: the shock hit must remove nothing";
+
+    EXPECT_EQ(agentById(next, k_victim), nullptr) << "the fatal hit kills the victim";
+    ASSERT_EQ(events.deaths.size(), 1u);
+    EXPECT_EQ(events.deaths.front().victim, k_victim);
+    EXPECT_EQ(events.deaths.front().killer, k_killer);
+    EXPECT_EQ(events.deaths.front().cause, DamageSource::k_projectile);
+    EXPECT_EQ(events.deaths.front().weapon, WeaponType::k_disc_launcher_s);
 }
 
 }  // namespace unbound

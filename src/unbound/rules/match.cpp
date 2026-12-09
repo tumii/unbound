@@ -534,7 +534,6 @@ OvertimeKind MatchCall::currentOvertimeVerdict(bool sudden_death_spent) const {
                                           sudden_death_spent});
 }
 
-// ISSUE 26-09-28-23 CTF overtime test gaps and stale client overtime state
 void MatchCall::enterOvertime(OvertimeKind kind) {
     MatchState& m = match();
     m.overtime = kind;

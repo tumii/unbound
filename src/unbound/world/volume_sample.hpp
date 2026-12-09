@@ -195,9 +195,14 @@ struct BoundaryContact {
 };
 
 /// \brief Every region boundary `cylinder` can touch.
-/// \detail Candidate regions are read from the per-cell index over the
-/// cells the cylinder's horizontal AABB overlaps (a conservative
-/// superset), each confirmed by resolving its z-span at the closest
+/// \detail The candidate regions are those the region index (buildRegionIndex) lists at the
+/// lattice vertices from the one nearest (x_mm - radius_mm, y_mm - radius_mm) to the one nearest
+/// (x_mm + radius_mm, y_mm + radius_mm), clamped to the grid: at an interior vertex the regions
+/// whose plan shape reaches that vertex's square, at a border vertex every region whose bounding
+/// box overlaps it. So a region whose bounding box reaches those vertices' squares while its
+/// shape does not (and none of them is a border vertex) yields no contact, and a map whose index
+/// is empty yields none. Each
+/// candidate is confirmed by resolving its z-span at the closest
 /// boundary point and testing it against [z_bottom_mm, z_top_mm] (closed
 /// at both ends). Geometry only -- whether a returned face actually
 /// supports or grabs the body is the sim's classification job, not this
@@ -218,7 +223,6 @@ struct BoundaryContact {
 /// fa <= z < fb for some face. Such a region whose span reaches far above the terrain has no
 /// face in open air. k_solid regions are not affected by this paragraph.
 /// \pre Every layer height of `map` is finite (MapLayer).
-/// \todo ISSUE 26-10-29-04 Region index: border-vertex and canyon coverage, membership skip rule
 std::vector<BoundaryContact> nearestBoundaries(GameMap const& map,
                                                FootprintCylinder const& cylinder);
 

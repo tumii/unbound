@@ -40,6 +40,7 @@ TEST(CliArgsTest, NoArgumentsIsLocalPlayAtTheDefaultPort) {
     EXPECT_FALSE(config.configure_first);
     EXPECT_TRUE(config.config_dir.empty());
     EXPECT_FALSE(config.config_name.has_value());
+    EXPECT_FALSE(config.tutorial);
 }
 
 TEST(CliArgsTest, ModeFlagsSelectTheirRole) {
@@ -126,8 +127,6 @@ TEST(CliArgsTest, TutorialFlagAloneIsParsedTrue) {
     EXPECT_TRUE(config.tutorial);
     EXPECT_EQ(config.mode, unbound::app::NetMode::k_local);
 }
-
-TEST(CliArgsTest, AbsentTutorialFlagDefaultsFalse) { EXPECT_FALSE(parse({}).tutorial); }
 
 TEST(CliArgsTest, TutorialFlagStillParsesTrueAlongsideHost) {
     unbound::app::NetConfig const config = parse({"--tutorial", "--host"});

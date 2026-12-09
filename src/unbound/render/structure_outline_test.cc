@@ -109,10 +109,10 @@ TEST(OutlineSurfacesJoinTest, AShiftAlongThePlaneJoinsWhateverItsSize) {
     }
 }
 
-TEST(OutlineSurfacesJoinTest, A14DegreeTurnJoinsAnd16DegreesDoesNot) {
+TEST(OutlineSurfacesJoinTest, ATurnJustInsideTheCreaseAngleJoinsAndJustOutsideDoesNot) {
     OutlineSample const p = flat(0.0f, 0.0f, k_depth_mm);
-    EXPECT_TRUE(outlineSurfacesJoin(p, tipped(p, 14.0), 0.0f, 1));
-    EXPECT_FALSE(outlineSurfacesJoin(p, tipped(p, 16.0), 0.0f, 1));
+    EXPECT_TRUE(outlineSurfacesJoin(p, tipped(p, k_outline_crease_deg - 1.0), 0.0f, 1));
+    EXPECT_FALSE(outlineSurfacesJoin(p, tipped(p, k_outline_crease_deg + 1.0), 0.0f, 1));
 }
 
 TEST(OutlineSurfacesJoinTest, StepToleranceWhereTheFootprintTermDominates) {
@@ -137,8 +137,8 @@ TEST(OutlineSurfacesJoinTest, SwappingTheSamplesGivesTheSameResult) {
     OutlineSample const cases[] = {
         p,
         flat(300.0f, 0.0f, k_depth_mm),
-        tipped(p, 14.0),
-        tipped(p, 16.0),
+        tipped(p, k_outline_crease_deg - 1.0),
+        tipped(p, k_outline_crease_deg + 1.0),
         flat(0.0f, 0.0f, k_depth_mm + 1.5f),
         flat(0.0f, 0.0f, k_depth_mm - 30.0f),
         tipped(flat(200.0f, 50.0f, k_depth_mm - 4.0f), 10.0),

@@ -51,14 +51,13 @@ constexpr double k_slab_top_mm = 3000.0;
 constexpr double k_slab_middle_mm = (k_slab_bottom_mm + k_slab_top_mm) / 2.0;
 constexpr double k_body_mm = 2000.0;
 constexpr double k_raw_depth_mm = k_body_mm - (k_slab_bottom_mm - k_floor_mm);
+static_assert(k_raw_depth_mm > 0.0);
 
 MilliMeterF64 pinchAt(GameMap const& map, double bottom_mm, double body_mm = k_body_mm) {
     return pinchDepth(map, 0, 1000.0 * mm, -1000.0 * mm, body_mm * mm, bottom_mm * mm);
 }
 
 GameMap slabOverVoid() { return flatLayers({k_floor_mm, k_slab_bottom_mm, k_slab_top_mm}); }
-
-TEST(RoofWalkPinch, FixtureHasAPositiveRawDepth) { ASSERT_GT(k_raw_depth_mm, 0.0); }
 
 TEST(RoofWalkPinch, ABodyStandingOnTheSlabsTopIsNotPinched) {
     EXPECT_QUANTITY_EQ(0.0 * mm, pinchAt(slabOverVoid(), k_slab_top_mm));

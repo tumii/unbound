@@ -268,11 +268,11 @@ TEST(ChamferedBoxMeshTest, IsSymmetricUnderEachAxisNegation) {
     }
 }
 
+// Closed, and its volume positive but below the full box's (the chamfers cut volume away).
 TEST(ChamferedBoxMeshTest, IsClosedWithPositiveVolume) {
     EntityMeshData const mesh = buildChamferedBoxMesh(k_half, k_chamfer, MeshTone::k_primary);
     EXPECT_TRUE(closedByPosition(mesh));
     EXPECT_GT(signedVolume(mesh), 0.0);
-    // Below the full box, above the box with every edge region removed.
     double const full = 8.0 * k_half[0] * k_half[1] * k_half[2];
     EXPECT_LT(signedVolume(mesh), full);
 }
@@ -287,7 +287,7 @@ std::vector<double> dedupe(std::vector<double> values) {
     std::sort(values.begin(), values.end());
     std::vector<double> kept;
     for (double const v : values) {
-        if (kept.empty() || v - kept.back() >= k_arm_mesh_match_mm) kept.push_back(v);
+        if (kept.empty() || v - kept.back() > k_arm_mesh_match_mm) kept.push_back(v);
     }
     return kept;
 }
@@ -319,7 +319,7 @@ TEST(ArmSegmentDrawnLengthsTest, EqualsTheDocumentedSetAscendingPositiveAndApart
         for (std::size_t i = 0; i < got.size(); ++i) {
             EXPECT_NEAR(got[i], want[i], 1e-9) << i;
             EXPECT_GT(got[i], 0.0);
-            if (i > 0) EXPECT_GE(got[i] - got[i - 1], k_arm_mesh_match_mm);
+            if (i > 0) EXPECT_GT(got[i] - got[i - 1], k_arm_mesh_match_mm);
         }
     }
 }

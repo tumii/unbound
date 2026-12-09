@@ -900,7 +900,6 @@ PlayerState withLoopFields(PlayerState p) {
 }
 
 void expectLoopFieldsOf(PlayerState const& got, PlayerState const& from) {
-    EXPECT_EQ(got.live.body.jetting, from.live.body.jetting);
     EXPECT_EQ(got.live.body.skiing, from.live.body.skiing);
     EXPECT_EQ(got.live.body.ski_locked, from.live.body.ski_locked);
     EXPECT_EQ(got.live.body.attach_work_mm_s, from.live.body.attach_work_mm_s);
@@ -928,6 +927,8 @@ TEST(WithSnapshotLoopFieldsTest, ARemoteAgentTakesTheSnapshotsLoopFieldsAndKeeps
     ASSERT_EQ(out.agents.size(), 3U);
     expectLoopFieldsOf(out.agents[1], snapshot.agents[1]);
     expectSameKinematics(out.agents[1], world.agents[1]);
+    EXPECT_EQ(out.agents[1].live.body.jetting, world.agents[1].live.body.jetting)
+        << "the jet bit stays the world's";
     for (std::size_t i : {std::size_t{0}, std::size_t{2}}) {
         expectLoopFieldsOf(out.agents[i], world.agents[i]);
         expectSameKinematics(out.agents[i], world.agents[i]);

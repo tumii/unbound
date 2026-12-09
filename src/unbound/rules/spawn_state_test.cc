@@ -74,26 +74,16 @@ TEST(MakeSpawnStateTest, CopiesTheLoadoutsGrenadeFillsAFullPouchAndZerosTheReloa
     EXPECT_EQ(spawn.live.arm.refill_remaining_ns, 0 * ns);
 }
 
-// arm.items_ready == suit::describe(loadout.suit).grenades per suit
-// (spawn gives arm.items_ready == grenadeCount(suit)), 3/4/5 for light/medium/heavy.
-TEST(MakeSpawnStateTest, GrenadesReadyMatchesGrenadeCountForSuitForEverySuit) {
-    GameMap const map = makeFlatMap();
-    for (suit::SuitType const suit :
-         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
-        PlayerState const spawn = makeSpawnState(map, 0.0, 0.0, defaultLoadout(suit), 0 * ns);
-        EXPECT_EQ(spawn.live.arm.items_ready, suit::describe(suit).grenades)
-            << "suit " << static_cast<int>(suit);
-    }
-}
-
-// Energy and armor start full for the loadout's own suit.
-TEST(MakeSpawnStateTest, EnergyAndArmorAreTheSuitsOwnMaximaForEverySuit) {
+// A spawn starts full for the loadout's own suit: energy, armor and a full grenade pouch
+// (arm.items_ready == suit::describe(suit).grenades).
+TEST(MakeSpawnStateTest, ASpawnStartsFullForEverySuit) {
     GameMap const map = makeFlatMap();
     for (auto i = 0U; i < toUnderlying(suit::SuitType::k_count); ++i) {
         auto const suit = static_cast<suit::SuitType>(i);
         PlayerState const spawn = makeSpawnState(map, 0.0, 0.0, defaultLoadout(suit), 0 * ns);
         EXPECT_EQ(spawn.live.vitals.energy, suit::describe(suit).energy) << "suit " << i;
         EXPECT_EQ(spawn.live.vitals.armor, suit::describe(suit).armor) << "suit " << i;
+        EXPECT_EQ(spawn.live.arm.items_ready, suit::describe(suit).grenades) << "suit " << i;
     }
 }
 

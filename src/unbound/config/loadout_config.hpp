@@ -9,10 +9,9 @@
 #include "unbound/game/loadout.hpp"
 
 // The bridge between the `loadouts` config domain (plain strings, so `config` stays free of a
-// `physics` dependency) and unbound/game/loadout.hpp's `Loadout`, in the `app` namespace;
-// the config reader and writer and the model shot share its token mapping.
-// ISSUE 26-10-21-09 loadout_config: stale comments and namespace after the move to config
-namespace unbound::app {
+// `physics` dependency) and unbound/game/loadout.hpp's `Loadout`; the config reader and writer,
+// the config server and the model shot share its token mapping.
+namespace unbound {
 
 /// \brief Fills the `loadouts` domain's eight per-loadout `EnumField` choice lists (suit, melee,
 ///   weapon_1/2/3/4 position, arm weapon) from the game's own tables (the suit table
@@ -101,4 +100,4 @@ void loadoutToConfig(GameConfig& config, int i, std::string_view name, Loadout c
 /// \pre `1 <= i && i <= 9`.
 [[nodiscard]] std::string loadoutName(GameConfig const& config, int i);
 
-}  // namespace unbound::app
+}  // namespace unbound

@@ -157,22 +157,6 @@ TEST(UniqueConfigNameTest, AnyOneDomainFileTakesTheName) {
     }
 }
 
-TEST(UniqueConfigNameTest, OnlyALoadoutsFileTakesTheName) {
-    std::string const dir = tempPath("player_set_unique_loadouts_only");
-    removeAllIfExists(dir);
-    std::filesystem::create_directories(dir);
-    std::ofstream(dir + "/" + domainFileName("alice", ConfigSection::k_loadouts)) << "";
-    EXPECT_EQ(uniqueConfigName(dir, "alice"), "alice-2");
-}
-
-TEST(UniqueConfigNameTest, OnlyAHudFileTakesTheName) {
-    std::string const dir = tempPath("player_set_unique_hud_only");
-    removeAllIfExists(dir);
-    std::filesystem::create_directories(dir);
-    std::ofstream(dir + "/" + domainFileName("alice", ConfigSection::k_hud)) << "";
-    EXPECT_EQ(uniqueConfigName(dir, "alice"), "alice-2");
-}
-
 TEST(UniqueConfigNameTest, ANonPlayerFileOfTheSuffixedNameTakesItToo) {
     std::string const dir = tempPath("player_set_unique_suffix_non_player");
     removeAllIfExists(dir);
@@ -180,6 +164,16 @@ TEST(UniqueConfigNameTest, ANonPlayerFileOfTheSuffixedNameTakesItToo) {
     std::ofstream(dir + "/" + domainFileName("alice", ConfigSection::k_player)) << "";
     std::ofstream(dir + "/" + domainFileName("alice-2", ConfigSection::k_server)) << "";
     EXPECT_EQ(uniqueConfigName(dir, "alice"), "alice-3");
+}
+
+TEST(UniqueConfigNameTest, AReadOnlyNameIsTakenEvenWithoutItsFiles) {
+    std::string const dir = tempPath("player_set_unique_read_only");
+    removeAllIfExists(dir);
+    std::filesystem::create_directories(dir);
+    std::string const tutorial(k_tutorial_loadouts_name);
+    std::string const protected_name(k_protected_config_name);
+    EXPECT_NE(uniqueConfigName(dir, tutorial), tutorial);
+    EXPECT_NE(uniqueConfigName(dir, protected_name), protected_name);
 }
 
 TEST(UniqueConfigNameTest, AMissingDirTakesNothing) {
@@ -279,6 +273,22 @@ TEST(InstallPlayerConfigTest, ProtectedDefaultNameFailsAndWritesNothing) {
     std::map<ConfigSection, std::string> const selection = readActiveSelection(dir);
     for (ConfigSection const domain : allConfigSections()) {
         EXPECT_EQ(selection.at(domain), "preexisting") << configSectionName(domain);
+    }
+}
+
+TEST(InstallPlayerConfigTest, TutorialNameFailsAndWritesNothing) {
+    std::string const dir = tempPath("player_set_install_tutorial");
+    removeAllIfExists(dir);
+    std::filesystem::create_directories(dir);
+    std::string const tutorial(k_tutorial_loadouts_name);
+
+    GameConfig config;
+    config.player_name = "Tutorial";
+    EXPECT_FALSE(installPlayerConfig(dir, tutorial, config));
+
+    for (ConfigSection const domain : allConfigSections()) {
+        EXPECT_FALSE(std::filesystem::exists(dir + "/" + domainFileName(tutorial, domain)))
+            << configSectionName(domain);
     }
 }
 

@@ -1,103 +1,505 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="4450" height="998" font-family="Helvetica" font-size="11">
-<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888888"/></marker></defs>
-<line x1="4370" y1="57.0" x2="4180" y2="111.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="4370" y1="57.0" x2="4180" y2="165.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="4370" y1="57.0" x2="4180" y2="219.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="4370" y1="57.0" x2="4180" y2="273.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="4370" y1="57.0" x2="4180" y2="327.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="4370" y1="57.0" x2="4180" y2="381.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="4370" y1="57.0" x2="4180" y2="435.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="4370" y1="57.0" x2="4180" y2="489.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="4370" y1="57.0" x2="4180" y2="543.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="4370" y1="57.0" x2="4180" y2="597.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="4370" y1="57.0" x2="4180" y2="651.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="4370" y1="57.0" x2="4180" y2="705.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="4370" y1="57.0" x2="4180" y2="759.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="4370" y1="57.0" x2="4180" y2="813.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="4370" y1="57.0" x2="4180" y2="867.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="4370" y1="57.0" x2="4180" y2="921.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="4370" y1="111.0" x2="4180" y2="435.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="4370" y1="111.0" x2="4180" y2="867.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="4370" y1="165.0" x2="4180" y2="273.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="4370" y1="165.0" x2="4180" y2="381.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="4370" y1="165.0" x2="4180" y2="435.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="4370" y1="165.0" x2="4180" y2="921.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="4370" y1="219.0" x2="4180" y2="921.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="4370" y1="327.0" x2="4180" y2="273.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="4370" y1="327.0" x2="4180" y2="435.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="4370" y1="381.0" x2="4180" y2="273.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="4370" y1="381.0" x2="4180" y2="435.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="4370" y1="381.0" x2="4180" y2="489.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="4370" y1="381.0" x2="4180" y2="867.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="4370" y1="381.0" x2="4180" y2="921.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="4370" y1="435.0" x2="4180" y2="273.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="4370" y1="435.0" x2="4180" y2="921.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="4370" y1="543.0" x2="4180" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="4370" y1="543.0" x2="4180" y2="273.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="4370" y1="543.0" x2="4180" y2="435.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="4370" y1="543.0" x2="4180" y2="597.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="4370" y1="543.0" x2="4180" y2="705.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="4370" y1="543.0" x2="4180" y2="921.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="4370" y1="597.0" x2="4180" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="4370" y1="597.0" x2="4180" y2="435.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="4370" y1="597.0" x2="4180" y2="543.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="4370" y1="597.0" x2="4180" y2="705.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="4370" y1="597.0" x2="4180" y2="921.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="4370" y1="651.0" x2="4180" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="4370" y1="651.0" x2="4180" y2="273.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="4370" y1="651.0" x2="4180" y2="597.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="4370" y1="651.0" x2="4180" y2="705.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="4370" y1="705.0" x2="4180" y2="273.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="4370" y1="705.0" x2="4180" y2="435.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="4370" y1="705.0" x2="4180" y2="921.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="4370" y1="759.0" x2="4180" y2="219.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="4370" y1="759.0" x2="4180" y2="381.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="4370" y1="759.0" x2="4180" y2="489.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="4370" y1="813.0" x2="4180" y2="273.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="4370" y1="813.0" x2="4180" y2="381.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="4370" y1="813.0" x2="4180" y2="435.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="4370" y1="813.0" x2="4180" y2="867.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="4370" y1="813.0" x2="4180" y2="921.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="4370" y1="867.0" x2="4180" y2="435.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="4370" y1="867.0" x2="4180" y2="921.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="57.0" x2="4180" y2="273.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="57.0" x2="4180" y2="435.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="230" y1="57.0" x2="4180" y2="921.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<line x1="4370" y1="921.0" x2="4180" y2="273.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
-<rect x="4180" y="40" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="4275.0" y="61.0" text-anchor="middle">app</text>
-<rect x="4180" y="94" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="4275.0" y="115.0" text-anchor="middle">audio</text>
-<rect x="4180" y="148" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="4275.0" y="169.0" text-anchor="middle">client</text>
-<rect x="4180" y="202" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="4275.0" y="223.0" text-anchor="middle">config</text>
-<rect x="4180" y="256" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="4275.0" y="277.0" text-anchor="middle">core</text>
-<rect x="4180" y="310" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="4275.0" y="331.0" text-anchor="middle">input</text>
-<rect x="4180" y="364" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="4275.0" y="385.0" text-anchor="middle">net</text>
-<rect x="4180" y="418" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="4275.0" y="439.0" text-anchor="middle">physics</text>
-<rect x="4180" y="472" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="4275.0" y="493.0" text-anchor="middle">platform</text>
-<rect x="4180" y="526" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="4275.0" y="547.0" text-anchor="middle">render3d</text>
-<rect x="4180" y="580" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="4275.0" y="601.0" text-anchor="middle">render:render</text>
-<rect x="4180" y="634" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="4275.0" y="655.0" text-anchor="middle">render:renderer2d</text>
-<rect x="4180" y="688" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="4275.0" y="709.0" text-anchor="middle">render_api</text>
-<rect x="4180" y="742" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="4275.0" y="763.0" text-anchor="middle">serve</text>
-<rect x="4180" y="796" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="4275.0" y="817.0" text-anchor="middle">server</text>
-<rect x="4180" y="850" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="4275.0" y="871.0" text-anchor="middle">sync</text>
-<rect x="40" y="40" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="135.0" y="61.0" text-anchor="middle">testing</text>
-<rect x="4180" y="904" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
-<text x="4275.0" y="925.0" text-anchor="middle">world</text>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 16.1.1 (0)
+ -->
+<!-- Title: deps Pages: 1 -->
+<svg width="1214pt" height="476pt"
+ viewBox="0.00 0.00 1214.00 476.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 472)">
+<title>deps</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-472 1210.38,-472 1210.38,4 -4,4"/>
+<!-- app -->
+<g id="node1" class="node">
+<title>app</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="677,-468 623,-468 623,-432 677,-432 677,-468"/>
+<text xml:space="preserve" text-anchor="middle" x="650" y="-445.32" font-family="Helvetica,sans-Serif" font-size="14.00">app</text>
+</g>
+<!-- audio -->
+<g id="node2" class="node">
+<title>audio</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="732.12,-324 677.88,-324 677.88,-288 732.12,-288 732.12,-324"/>
+<text xml:space="preserve" text-anchor="middle" x="705" y="-301.32" font-family="Helvetica,sans-Serif" font-size="14.00">audio</text>
+</g>
+<!-- app&#45;&gt;audio -->
+<g id="edge1" class="edge">
+<title>app&#45;&gt;audio</title>
+<path fill="none" stroke="#888888" d="M656.74,-431.59C666.11,-407.4 683.17,-363.36 694.29,-334.65"/>
+<polygon fill="#888888" stroke="#888888" points="697.48,-336.11 697.83,-325.52 690.95,-333.58 697.48,-336.11"/>
+</g>
+<!-- client -->
+<g id="node3" class="node">
+<title>client</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="208,-396 154,-396 154,-360 208,-360 208,-396"/>
+<text xml:space="preserve" text-anchor="middle" x="181" y="-373.32" font-family="Helvetica,sans-Serif" font-size="14.00">client</text>
+</g>
+<!-- app&#45;&gt;client -->
+<g id="edge2" class="edge">
+<title>app&#45;&gt;client</title>
+<path fill="none" stroke="#888888" d="M622.98,-448.17C554.68,-445.55 370.04,-435.09 222,-396 221.02,-395.74 220.04,-395.47 219.05,-395.17"/>
+<polygon fill="#888888" stroke="#888888" points="220.47,-391.96 209.87,-392.05 218.21,-398.59 220.47,-391.96"/>
+</g>
+<!-- config -->
+<g id="node4" class="node">
+<title>config</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="508.38,-324 449.62,-324 449.62,-288 508.38,-288 508.38,-324"/>
+<text xml:space="preserve" text-anchor="middle" x="479" y="-301.32" font-family="Helvetica,sans-Serif" font-size="14.00">config</text>
+</g>
+<!-- app&#45;&gt;config -->
+<g id="edge3" class="edge">
+<title>app&#45;&gt;config</title>
+<path fill="none" stroke="#888888" d="M629.03,-431.59C598.82,-406.5 542.92,-360.08 508.54,-331.53"/>
+<polygon fill="#888888" stroke="#888888" points="510.97,-328.99 501.04,-325.3 506.49,-334.38 510.97,-328.99"/>
+</g>
+<!-- core -->
+<g id="node5" class="node">
+<title>core</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="636,-36 582,-36 582,0 636,0 636,-36"/>
+<text xml:space="preserve" text-anchor="middle" x="609" y="-13.32" font-family="Helvetica,sans-Serif" font-size="14.00">core</text>
+</g>
+<!-- app&#45;&gt;core -->
+<g id="edge4" class="edge">
+<title>app&#45;&gt;core</title>
+<path fill="none" stroke="#888888" d="M622.69,-448.55C525.52,-446.61 197.35,-437.09 102,-396 46.75,-372.19 0,-367.16 0,-307 0,-307 0,-307 0,-161 0,-111.75 23.14,-96.26 66,-72 152.31,-23.15 460.73,-18.76 570.15,-18.77"/>
+<polygon fill="#888888" stroke="#888888" points="570.08,-22.27 580.08,-18.79 570.09,-15.27 570.08,-22.27"/>
+</g>
+<!-- input -->
+<g id="node6" class="node">
+<title>input</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="82,-252 28,-252 28,-216 82,-216 82,-252"/>
+<text xml:space="preserve" text-anchor="middle" x="55" y="-229.32" font-family="Helvetica,sans-Serif" font-size="14.00">input</text>
+</g>
+<!-- app&#45;&gt;input -->
+<g id="edge5" class="edge">
+<title>app&#45;&gt;input</title>
+<path fill="none" stroke="#888888" d="M622.53,-449.1C529.35,-448.99 226.62,-444.8 145,-396 96.31,-366.88 71.9,-300.95 61.49,-263.11"/>
+<polygon fill="#888888" stroke="#888888" points="64.98,-262.61 59.08,-253.81 58.2,-264.37 64.98,-262.61"/>
+</g>
+<!-- net -->
+<g id="node7" class="node">
+<title>net</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="356,-324 302,-324 302,-288 356,-288 356,-324"/>
+<text xml:space="preserve" text-anchor="middle" x="329" y="-301.32" font-family="Helvetica,sans-Serif" font-size="14.00">net</text>
+</g>
+<!-- app&#45;&gt;net -->
+<g id="edge6" class="edge">
+<title>app&#45;&gt;net</title>
+<path fill="none" stroke="#888888" d="M622.75,-444.04C585.49,-436.66 517.11,-420.89 463,-396 425.04,-378.53 385.68,-351.08 359.52,-331.28"/>
+<polygon fill="#888888" stroke="#888888" points="361.77,-328.6 351.71,-325.29 357.51,-334.15 361.77,-328.6"/>
+</g>
+<!-- physics -->
+<g id="node8" class="node">
+<title>physics</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="643.25,-180 574.75,-180 574.75,-144 643.25,-144 643.25,-180"/>
+<text xml:space="preserve" text-anchor="middle" x="609" y="-157.32" font-family="Helvetica,sans-Serif" font-size="14.00">physics</text>
+</g>
+<!-- app&#45;&gt;physics -->
+<g id="edge7" class="edge">
+<title>app&#45;&gt;physics</title>
+<path fill="none" stroke="#888888" d="M644.15,-431.61C633.04,-397.6 609.29,-319.69 601,-252 598.53,-231.86 600.68,-209.06 603.36,-191.58"/>
+<polygon fill="#888888" stroke="#888888" points="606.78,-192.37 605,-181.92 599.88,-191.19 606.78,-192.37"/>
+</g>
+<!-- platform -->
+<g id="node9" class="node">
+<title>platform</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="288.25,-252 213.75,-252 213.75,-216 288.25,-216 288.25,-252"/>
+<text xml:space="preserve" text-anchor="middle" x="251" y="-229.32" font-family="Helvetica,sans-Serif" font-size="14.00">platform</text>
+</g>
+<!-- app&#45;&gt;platform -->
+<g id="edge8" class="edge">
+<title>app&#45;&gt;platform</title>
+<path fill="none" stroke="#888888" d="M622.54,-448.33C548.71,-446.02 348.13,-436.1 298,-396 258.27,-364.22 250.88,-300.81 250.19,-263.76"/>
+<polygon fill="#888888" stroke="#888888" points="253.69,-263.8 250.18,-253.8 246.69,-263.8 253.69,-263.8"/>
+</g>
+<!-- render3d -->
+<g id="node10" class="node">
+<title>render3d</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="894.88,-396 815.12,-396 815.12,-360 894.88,-360 894.88,-396"/>
+<text xml:space="preserve" text-anchor="middle" x="855" y="-373.32" font-family="Helvetica,sans-Serif" font-size="14.00">render3d</text>
+</g>
+<!-- app&#45;&gt;render3d -->
+<g id="edge9" class="edge">
+<title>app&#45;&gt;render3d</title>
+<path fill="none" stroke="#888888" d="M677.39,-437.91C709.68,-426.21 763.72,-407.68 803.79,-394.53"/>
+<polygon fill="#888888" stroke="#888888" points="804.83,-397.88 813.25,-391.45 802.66,-391.22 804.83,-397.88"/>
+</g>
+<!-- render:render -->
+<g id="node11" class="node">
+<title>render:render</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="1051.62,-324 940.38,-324 940.38,-288 1051.62,-288 1051.62,-324"/>
+<text xml:space="preserve" text-anchor="middle" x="996" y="-301.32" font-family="Helvetica,sans-Serif" font-size="14.00">render:render</text>
+</g>
+<!-- app&#45;&gt;render:render -->
+<g id="edge10" class="edge">
+<title>app&#45;&gt;render:render</title>
+<path fill="none" stroke="#888888" d="M677.48,-447.9C724.74,-444.98 822.56,-434.39 895,-396 924.21,-380.52 950.54,-352.98 969.23,-332.62"/>
+<polygon fill="#888888" stroke="#888888" points="971.57,-335.25 975.74,-325.51 966.41,-330.52 971.57,-335.25"/>
+</g>
+<!-- render:renderer2d -->
+<g id="node12" class="node">
+<title>render:renderer2d</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="1206.38,-396 1063.62,-396 1063.62,-360 1206.38,-360 1206.38,-396"/>
+<text xml:space="preserve" text-anchor="middle" x="1135" y="-373.32" font-family="Helvetica,sans-Serif" font-size="14.00">render:renderer2d</text>
+</g>
+<!-- app&#45;&gt;render:renderer2d -->
+<g id="edge11" class="edge">
+<title>app&#45;&gt;render:renderer2d</title>
+<path fill="none" stroke="#888888" d="M677.35,-445.45C741.38,-437.81 904.86,-418.61 1041,-396 1044.75,-395.38 1048.59,-394.71 1052.47,-394.02"/>
+<polygon fill="#888888" stroke="#888888" points="1052.79,-397.52 1061.99,-392.27 1051.53,-390.63 1052.79,-397.52"/>
+</g>
+<!-- render_api -->
+<g id="node13" class="node">
+<title>render_api</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="1119.75,-252 1030.25,-252 1030.25,-216 1119.75,-216 1119.75,-252"/>
+<text xml:space="preserve" text-anchor="middle" x="1075" y="-229.32" font-family="Helvetica,sans-Serif" font-size="14.00">render_api</text>
+</g>
+<!-- app&#45;&gt;render_api -->
+<g id="edge12" class="edge">
+<title>app&#45;&gt;render_api</title>
+<path fill="none" stroke="#888888" d="M677.15,-447.87C731.14,-444.84 855.04,-433.99 951,-396 1005.33,-374.49 1029.29,-373.08 1061,-324 1072.56,-306.11 1075.78,-282.07 1076.27,-263.49"/>
+<polygon fill="#888888" stroke="#888888" points="1079.77,-263.69 1076.25,-253.69 1072.77,-263.7 1079.77,-263.69"/>
+</g>
+<!-- serve -->
+<g id="node14" class="node">
+<title>serve</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="361.12,-396 306.88,-396 306.88,-360 361.12,-360 361.12,-396"/>
+<text xml:space="preserve" text-anchor="middle" x="334" y="-373.32" font-family="Helvetica,sans-Serif" font-size="14.00">serve</text>
+</g>
+<!-- app&#45;&gt;serve -->
+<g id="edge13" class="edge">
+<title>app&#45;&gt;serve</title>
+<path fill="none" stroke="#888888" d="M622.51,-442.91C565.99,-430.39 436.65,-401.74 372.1,-387.44"/>
+<polygon fill="#888888" stroke="#888888" points="373.2,-384.1 362.68,-385.35 371.69,-390.93 373.2,-384.1"/>
+</g>
+<!-- server -->
+<g id="node15" class="node">
+<title>server</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="532.12,-396 471.88,-396 471.88,-360 532.12,-360 532.12,-396"/>
+<text xml:space="preserve" text-anchor="middle" x="502" y="-373.32" font-family="Helvetica,sans-Serif" font-size="14.00">server</text>
+</g>
+<!-- app&#45;&gt;server -->
+<g id="edge14" class="edge">
+<title>app&#45;&gt;server</title>
+<path fill="none" stroke="#888888" d="M622.51,-436C600.03,-425.36 567.91,-410.17 542.49,-398.15"/>
+<polygon fill="#888888" stroke="#888888" points="544.31,-395.14 533.77,-394.03 541.32,-401.47 544.31,-395.14"/>
+</g>
+<!-- sync -->
+<g id="node16" class="node">
+<title>sync</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="664,-252 610,-252 610,-216 664,-216 664,-252"/>
+<text xml:space="preserve" text-anchor="middle" x="637" y="-229.32" font-family="Helvetica,sans-Serif" font-size="14.00">sync</text>
+</g>
+<!-- app&#45;&gt;sync -->
+<g id="edge15" class="edge">
+<title>app&#45;&gt;sync</title>
+<path fill="none" stroke="#888888" d="M648.96,-431.85C646.73,-395.14 641.47,-308.66 638.73,-263.53"/>
+<polygon fill="#888888" stroke="#888888" points="642.24,-263.51 638.14,-253.74 635.25,-263.94 642.24,-263.51"/>
+</g>
+<!-- world -->
+<g id="node18" class="node">
+<title>world</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="694.12,-108 639.88,-108 639.88,-72 694.12,-72 694.12,-108"/>
+<text xml:space="preserve" text-anchor="middle" x="667" y="-85.33" font-family="Helvetica,sans-Serif" font-size="14.00">world</text>
+</g>
+<!-- app&#45;&gt;world -->
+<g id="edge16" class="edge">
+<title>app&#45;&gt;world</title>
+<path fill="none" stroke="#888888" d="M668.57,-431.71C691,-409.38 727.41,-368.12 741,-324 764.12,-248.93 715.13,-160.62 686.21,-117.45"/>
+<polygon fill="#888888" stroke="#888888" points="689.27,-115.72 680.72,-109.46 683.5,-119.68 689.27,-115.72"/>
+</g>
+<!-- audio&#45;&gt;physics -->
+<g id="edge17" class="edge">
+<title>audio&#45;&gt;physics</title>
+<path fill="none" stroke="#888888" d="M701.65,-287.66C697.36,-268.74 688.57,-238.17 673,-216 665.51,-205.33 655.34,-195.59 645.31,-187.46"/>
+<polygon fill="#888888" stroke="#888888" points="647.47,-184.71 637.41,-181.38 643.2,-190.25 647.47,-184.71"/>
+</g>
+<!-- audio&#45;&gt;sync -->
+<g id="edge18" class="edge">
+<title>audio&#45;&gt;sync</title>
+<path fill="none" stroke="#888888" d="M688.19,-287.7C680.12,-279.39 670.3,-269.28 661.42,-260.14"/>
+<polygon fill="#888888" stroke="#888888" points="664.15,-257.92 654.67,-253.19 659.13,-262.8 664.15,-257.92"/>
+</g>
+<!-- client&#45;&gt;core -->
+<g id="edge19" class="edge">
+<title>client&#45;&gt;core</title>
+<path fill="none" stroke="#888888" d="M165.59,-359.58C144.71,-334.1 110,-284.34 110,-235 110,-235 110,-235 110,-161 110,-65.32 453.68,-30.65 570.6,-21.62"/>
+<polygon fill="#888888" stroke="#888888" points="570.6,-25.13 580.31,-20.9 570.07,-18.15 570.6,-25.13"/>
+</g>
+<!-- client&#45;&gt;net -->
+<g id="edge20" class="edge">
+<title>client&#45;&gt;net</title>
+<path fill="none" stroke="#888888" d="M208.49,-364C231.85,-352.95 265.62,-336.98 291.47,-324.75"/>
+<polygon fill="#888888" stroke="#888888" points="292.74,-328.02 300.29,-320.58 289.75,-321.69 292.74,-328.02"/>
+</g>
+<!-- client&#45;&gt;physics -->
+<g id="edge21" class="edge">
+<title>client&#45;&gt;physics</title>
+<path fill="none" stroke="#888888" d="M177.62,-359.75C172.24,-326.7 166,-254.33 205,-216 230.24,-191.2 462.8,-172.79 563.2,-165.93"/>
+<polygon fill="#888888" stroke="#888888" points="563.23,-169.44 572.97,-165.27 562.76,-162.45 563.23,-169.44"/>
+</g>
+<!-- client&#45;&gt;world -->
+<g id="edge22" class="edge">
+<title>client&#45;&gt;world</title>
+<path fill="none" stroke="#888888" d="M174.52,-359.67C163.69,-327.43 146.25,-257.73 180,-216 237.08,-145.42 522.86,-107.02 628.05,-95.09"/>
+<polygon fill="#888888" stroke="#888888" points="628.33,-98.58 637.88,-94 627.56,-91.63 628.33,-98.58"/>
+</g>
+<!-- config&#45;&gt;world -->
+<g id="edge23" class="edge">
+<title>config&#45;&gt;world</title>
+<path fill="none" stroke="#888888" d="M484.54,-287.63C495.51,-255.64 522.72,-186.76 566,-144 583.79,-126.42 608.61,-113.29 629.2,-104.49"/>
+<polygon fill="#888888" stroke="#888888" points="630.47,-107.75 638.42,-100.74 627.83,-101.27 630.47,-107.75"/>
+</g>
+<!-- input&#45;&gt;core -->
+<g id="edge24" class="edge">
+<title>input&#45;&gt;core</title>
+<path fill="none" stroke="#888888" d="M53.6,-215.68C51.94,-182.17 53.64,-108.57 96,-72 131.76,-41.13 457.17,-25.14 570.38,-20.47"/>
+<polygon fill="#888888" stroke="#888888" points="570.22,-23.98 580.07,-20.08 569.94,-16.99 570.22,-23.98"/>
+</g>
+<!-- input&#45;&gt;physics -->
+<g id="edge25" class="edge">
+<title>input&#45;&gt;physics</title>
+<path fill="none" stroke="#888888" d="M82.4,-228.83C106.09,-225.27 141.28,-220.09 172,-216 314.6,-197 483.77,-177.28 563.33,-168.18"/>
+<polygon fill="#888888" stroke="#888888" points="563.37,-171.7 572.9,-167.09 562.57,-164.74 563.37,-171.7"/>
+</g>
+<!-- net&#45;&gt;core -->
+<g id="edge26" class="edge">
+<title>net&#45;&gt;core</title>
+<path fill="none" stroke="#888888" d="M323.5,-287.81C311.09,-245.37 286.04,-134.56 340,-72 369.55,-37.74 503.53,-25.14 570.56,-20.92"/>
+<polygon fill="#888888" stroke="#888888" points="570.59,-24.42 580.36,-20.34 570.17,-17.44 570.59,-24.42"/>
+</g>
+<!-- net&#45;&gt;physics -->
+<g id="edge27" class="edge">
+<title>net&#45;&gt;physics</title>
+<path fill="none" stroke="#888888" d="M356.36,-291.13C404.78,-266.57 505.97,-215.25 564.53,-185.55"/>
+<polygon fill="#888888" stroke="#888888" points="565.91,-188.78 573.25,-181.13 562.75,-182.53 565.91,-188.78"/>
+</g>
+<!-- net&#45;&gt;platform -->
+<g id="edge28" class="edge">
+<title>net&#45;&gt;platform</title>
+<path fill="none" stroke="#888888" d="M309.72,-287.7C300.34,-279.28 288.91,-269.02 278.62,-259.79"/>
+<polygon fill="#888888" stroke="#888888" points="281.24,-257.43 271.46,-253.36 276.56,-262.64 281.24,-257.43"/>
+</g>
+<!-- net&#45;&gt;sync -->
+<g id="edge29" class="edge">
+<title>net&#45;&gt;sync</title>
+<path fill="none" stroke="#888888" d="M356.33,-298.79C411.36,-286.28 535.6,-258.05 598.69,-243.71"/>
+<polygon fill="#888888" stroke="#888888" points="599.28,-247.16 608.25,-241.53 597.73,-240.34 599.28,-247.16"/>
+</g>
+<!-- net&#45;&gt;world -->
+<g id="edge30" class="edge">
+<title>net&#45;&gt;world</title>
+<path fill="none" stroke="#888888" d="M333.15,-287.74C342.12,-254.33 366.63,-180.89 416,-144 449.18,-119.21 566.66,-102.46 628.42,-95.16"/>
+<polygon fill="#888888" stroke="#888888" points="628.59,-98.66 638.12,-94.04 627.79,-91.71 628.59,-98.66"/>
+</g>
+<!-- physics&#45;&gt;core -->
+<g id="edge31" class="edge">
+<title>physics&#45;&gt;core</title>
+<path fill="none" stroke="#888888" d="M609,-143.59C609,-119.61 609,-76.14 609,-47.42"/>
+<polygon fill="#888888" stroke="#888888" points="612.5,-47.62 609,-37.62 605.5,-47.62 612.5,-47.62"/>
+</g>
+<!-- physics&#45;&gt;world -->
+<g id="edge32" class="edge">
+<title>physics&#45;&gt;world</title>
+<path fill="none" stroke="#888888" d="M623.34,-143.7C630.08,-135.56 638.26,-125.69 645.7,-116.7"/>
+<polygon fill="#888888" stroke="#888888" points="648.18,-119.2 651.86,-109.27 642.79,-114.74 648.18,-119.2"/>
+</g>
+<!-- render3d&#45;&gt;app -->
+<g id="edge33" class="edge">
+<title>render3d&#45;&gt;app</title>
+<path fill="none" stroke="#888888" d="M814.73,-394.71C777.85,-407.83 723.81,-426.21 687.74,-437.86"/>
+<polygon fill="#888888" stroke="#888888" points="687.05,-434.4 678.6,-440.78 689.19,-441.07 687.05,-434.4"/>
+</g>
+<!-- render3d&#45;&gt;core -->
+<g id="edge34" class="edge">
+<title>render3d&#45;&gt;core</title>
+<path fill="none" stroke="#888888" d="M857.55,-359.65C861.33,-339.85 870.22,-307.67 890,-288 921.42,-256.74 957.95,-288.56 983,-252 992.04,-238.8 987.71,-231.29 983,-216 957.44,-133.03 928.6,-110.94 851,-72 784.41,-38.59 697.14,-26.13 647.66,-21.56"/>
+<polygon fill="#888888" stroke="#888888" points="648,-18.08 637.73,-20.71 647.4,-25.05 648,-18.08"/>
+</g>
+<!-- render3d&#45;&gt;physics -->
+<g id="edge35" class="edge">
+<title>render3d&#45;&gt;physics</title>
+<path fill="none" stroke="#888888" d="M840.42,-359.65C813.76,-328.57 754.53,-262.32 696,-216 682.25,-205.12 666.11,-194.72 651.48,-186.06"/>
+<polygon fill="#888888" stroke="#888888" points="653.36,-183.11 642.96,-181.12 649.85,-189.16 653.36,-183.11"/>
+</g>
+<!-- render3d&#45;&gt;render:render -->
+<g id="edge36" class="edge">
+<title>render3d&#45;&gt;render:render</title>
+<path fill="none" stroke="#888888" d="M884.28,-359.52C901.76,-350.38 924.36,-339.09 944.68,-329.33"/>
+<polygon fill="#888888" stroke="#888888" points="946.18,-332.49 953.7,-325.03 943.17,-326.18 946.18,-332.49"/>
+</g>
+<!-- render3d&#45;&gt;render_api -->
+<g id="edge37" class="edge">
+<title>render3d&#45;&gt;render_api</title>
+<path fill="none" stroke="#888888" d="M865.84,-359.6C879.01,-339.74 902.99,-307.51 931,-288 945.79,-277.7 985.2,-263.47 1019.05,-252.35"/>
+<polygon fill="#888888" stroke="#888888" points="1019.94,-255.75 1028.37,-249.33 1017.78,-249.09 1019.94,-255.75"/>
+</g>
+<!-- render3d&#45;&gt;world -->
+<g id="edge38" class="edge">
+<title>render3d&#45;&gt;world</title>
+<path fill="none" stroke="#888888" d="M854.24,-359.79C851.49,-317.8 838.96,-208.78 782,-144 762.11,-121.38 730.57,-107.79 705.54,-100.05"/>
+<polygon fill="#888888" stroke="#888888" points="706.6,-96.71 696.03,-97.31 704.67,-103.44 706.6,-96.71"/>
+</g>
+<!-- render:render&#45;&gt;app -->
+<g id="edge39" class="edge">
+<title>render:render&#45;&gt;app</title>
+<path fill="none" stroke="#888888" d="M989.49,-324.4C976,-344.87 946.38,-378.31 913,-396 840.47,-434.43 742.5,-445.01 688.81,-447.91"/>
+<polygon fill="#888888" stroke="#888888" points="688.76,-444.41 678.93,-448.37 689.09,-451.4 688.76,-444.41"/>
+</g>
+<!-- render:render&#45;&gt;physics -->
+<g id="edge40" class="edge">
+<title>render:render&#45;&gt;physics</title>
+<path fill="none" stroke="#888888" d="M948.55,-287.59C873.48,-260.04 728.31,-206.78 654.49,-179.69"/>
+<polygon fill="#888888" stroke="#888888" points="655.72,-176.41 645.13,-176.26 653.31,-182.99 655.72,-176.41"/>
+</g>
+<!-- render:render&#45;&gt;render3d -->
+<g id="edge41" class="edge">
+<title>render:render&#45;&gt;render3d</title>
+<path fill="none" stroke="#888888" d="M967.12,-324.28C949.28,-333.61 926.02,-345.22 905.27,-355.17"/>
+<polygon fill="#888888" stroke="#888888" points="903.9,-351.95 896.38,-359.4 906.91,-358.27 903.9,-351.95"/>
+</g>
+<!-- render:render&#45;&gt;render_api -->
+<g id="edge42" class="edge">
+<title>render:render&#45;&gt;render_api</title>
+<path fill="none" stroke="#888888" d="M1015.53,-287.7C1025.02,-279.28 1036.61,-269.02 1047.02,-259.79"/>
+<polygon fill="#888888" stroke="#888888" points="1049.13,-262.6 1054.29,-253.35 1044.48,-257.36 1049.13,-262.6"/>
+</g>
+<!-- render:render&#45;&gt;world -->
+<g id="edge43" class="edge">
+<title>render:render&#45;&gt;world</title>
+<path fill="none" stroke="#888888" d="M953.3,-287.58C935.58,-278.83 915.76,-266.89 901,-252 862.5,-213.15 884.45,-178.5 842,-144 802.6,-111.98 744.11,-99.28 705.78,-94.26"/>
+<polygon fill="#888888" stroke="#888888" points="706.41,-90.81 696.07,-93.11 705.59,-97.76 706.41,-90.81"/>
+</g>
+<!-- render:renderer2d&#45;&gt;app -->
+<g id="edge44" class="edge">
+<title>render:renderer2d&#45;&gt;app</title>
+<path fill="none" stroke="#888888" d="M1063.49,-395.24C1061.98,-395.5 1060.48,-395.75 1059,-396 923.82,-418.45 761.68,-437.54 688.69,-445.29"/>
+<polygon fill="#888888" stroke="#888888" points="688.44,-441.8 678.86,-446.32 689.17,-448.76 688.44,-441.8"/>
+</g>
+<!-- render:renderer2d&#45;&gt;core -->
+<g id="edge45" class="edge">
+<title>render:renderer2d&#45;&gt;core</title>
+<path fill="none" stroke="#888888" d="M1139.25,-359.63C1145.39,-332.99 1156,-280.36 1156,-235 1156,-235 1156,-235 1156,-161 1156,-102.49 1112.19,-96.38 1059,-72 985.97,-38.52 742.99,-24.73 647.76,-20.52"/>
+<polygon fill="#888888" stroke="#888888" points="648.03,-17.03 637.89,-20.09 647.73,-24.02 648.03,-17.03"/>
+</g>
+<!-- render:renderer2d&#45;&gt;render:render -->
+<g id="edge46" class="edge">
+<title>render:renderer2d&#45;&gt;render:render</title>
+<path fill="none" stroke="#888888" d="M1100.28,-359.52C1082.15,-350.39 1059.77,-339.11 1040.39,-329.35"/>
+<polygon fill="#888888" stroke="#888888" points="1042.13,-326.31 1031.63,-324.94 1038.98,-332.57 1042.13,-326.31"/>
+</g>
+<!-- render:renderer2d&#45;&gt;render_api -->
+<g id="edge47" class="edge">
+<title>render:renderer2d&#45;&gt;render_api</title>
+<path fill="none" stroke="#888888" d="M1127.64,-359.59C1117.42,-335.4 1098.82,-291.36 1086.68,-262.65"/>
+<polygon fill="#888888" stroke="#888888" points="1089.94,-261.35 1082.82,-253.51 1083.49,-264.08 1089.94,-261.35"/>
+</g>
+<!-- render_api&#45;&gt;core -->
+<g id="edge48" class="edge">
+<title>render_api&#45;&gt;core</title>
+<path fill="none" stroke="#888888" d="M1076.1,-215.74C1077.18,-182.33 1074.3,-108.89 1032,-72 975.22,-22.48 741.25,-18.2 647.81,-18.53"/>
+<polygon fill="#888888" stroke="#888888" points="647.85,-15.03 637.87,-18.58 647.89,-22.03 647.85,-15.03"/>
+</g>
+<!-- render_api&#45;&gt;physics -->
+<g id="edge49" class="edge">
+<title>render_api&#45;&gt;physics</title>
+<path fill="none" stroke="#888888" d="M1030.14,-224.32C1015.17,-221.53 998.39,-218.51 983,-216 864.98,-196.74 725.33,-178.03 654.75,-168.85"/>
+<polygon fill="#888888" stroke="#888888" points="655.49,-165.42 645.12,-167.61 654.59,-172.36 655.49,-165.42"/>
+</g>
+<!-- render_api&#45;&gt;world -->
+<g id="edge50" class="edge">
+<title>render_api&#45;&gt;world</title>
+<path fill="none" stroke="#888888" d="M1048.37,-215.59C1016.64,-195.58 961.43,-163.05 910,-144 840.24,-118.16 754.31,-103.1 705.57,-96.01"/>
+<polygon fill="#888888" stroke="#888888" points="706.2,-92.56 695.81,-94.63 705.22,-99.49 706.2,-92.56"/>
+</g>
+<!-- serve&#45;&gt;config -->
+<g id="edge51" class="edge">
+<title>serve&#45;&gt;config</title>
+<path fill="none" stroke="#888888" d="M361.61,-363.67C383.54,-353.08 414.5,-338.14 439.12,-326.25"/>
+<polygon fill="#888888" stroke="#888888" points="440.4,-329.52 447.88,-322.02 437.35,-323.22 440.4,-329.52"/>
+</g>
+<!-- serve&#45;&gt;net -->
+<g id="edge52" class="edge">
+<title>serve&#45;&gt;net</title>
+<path fill="none" stroke="#888888" d="M332.76,-359.7C332.24,-352.41 331.62,-343.73 331.04,-335.54"/>
+<polygon fill="#888888" stroke="#888888" points="334.53,-335.34 330.33,-325.61 327.55,-335.84 334.53,-335.34"/>
+</g>
+<!-- serve&#45;&gt;platform -->
+<g id="edge53" class="edge">
+<title>serve&#45;&gt;platform</title>
+<path fill="none" stroke="#888888" d="M318.94,-359.55C310.71,-349.53 300.66,-336.5 293,-324 280.95,-304.33 269.93,-280.66 262.21,-262.68"/>
+<polygon fill="#888888" stroke="#888888" points="265.53,-261.56 258.43,-253.7 259.08,-264.27 265.53,-261.56"/>
+</g>
+<!-- server&#45;&gt;core -->
+<g id="edge54" class="edge">
+<title>server&#45;&gt;core</title>
+<path fill="none" stroke="#888888" d="M471.41,-362.01C456.94,-353.13 441.08,-340.39 433,-324 420.98,-299.61 446.71,-219.36 448,-216 475.83,-143.55 541.3,-77.75 579.64,-43.6"/>
+<polygon fill="#888888" stroke="#888888" points="581.49,-46.63 586.7,-37.4 576.88,-41.36 581.49,-46.63"/>
+</g>
+<!-- server&#45;&gt;net -->
+<g id="edge55" class="edge">
+<title>server&#45;&gt;net</title>
+<path fill="none" stroke="#888888" d="M471.55,-364.89C444.77,-354.21 404.75,-338.18 370,-324 368.89,-323.55 367.77,-323.09 366.64,-322.63"/>
+<polygon fill="#888888" stroke="#888888" points="368.31,-319.53 357.73,-318.96 365.64,-326 368.31,-319.53"/>
+</g>
+<!-- server&#45;&gt;physics -->
+<g id="edge56" class="edge">
+<title>server&#45;&gt;physics</title>
+<path fill="none" stroke="#888888" d="M507.33,-359.85C517.08,-329.63 539.45,-265.44 568,-216 573.33,-206.78 580.09,-197.37 586.57,-189.1"/>
+<polygon fill="#888888" stroke="#888888" points="589.17,-191.45 592.74,-181.48 583.73,-187.05 589.17,-191.45"/>
+</g>
+<!-- server&#45;&gt;sync -->
+<g id="edge57" class="edge">
+<title>server&#45;&gt;sync</title>
+<path fill="none" stroke="#888888" d="M518.55,-359.59C542.16,-334.76 585.65,-289.01 612.85,-260.4"/>
+<polygon fill="#888888" stroke="#888888" points="615.34,-262.87 619.69,-253.21 610.26,-258.04 615.34,-262.87"/>
+</g>
+<!-- server&#45;&gt;world -->
+<g id="edge58" class="edge">
+<title>server&#45;&gt;world</title>
+<path fill="none" stroke="#888888" d="M472.64,-359.6C460.46,-350.65 447.63,-338.55 441,-324 434.36,-309.44 436.51,-303.36 441,-288 462.3,-215.1 474.4,-192.31 533,-144 560.86,-121.03 599.9,-107.11 628.66,-99.34"/>
+<polygon fill="#888888" stroke="#888888" points="629.23,-102.81 638.05,-96.94 627.5,-96.03 629.23,-102.81"/>
+</g>
+<!-- sync&#45;&gt;physics -->
+<g id="edge59" class="edge">
+<title>sync&#45;&gt;physics</title>
+<path fill="none" stroke="#888888" d="M630.08,-215.7C627.06,-208.15 623.45,-199.12 620.07,-190.68"/>
+<polygon fill="#888888" stroke="#888888" points="623.37,-189.49 616.4,-181.51 616.87,-192.09 623.37,-189.49"/>
+</g>
+<!-- sync&#45;&gt;world -->
+<g id="edge60" class="edge">
+<title>sync&#45;&gt;world</title>
+<path fill="none" stroke="#888888" d="M642.34,-215.94C645.44,-205.61 649.27,-192.13 652,-180 656.53,-159.88 660.37,-136.92 663.03,-119.36"/>
+<polygon fill="#888888" stroke="#888888" points="666.46,-120.07 664.45,-109.67 659.53,-119.05 666.46,-120.07"/>
+</g>
+<!-- testing -->
+<g id="node17" class="node">
+<title>testing</title>
+<polygon fill="#c6e0f8" stroke="#2255aa" points="974,-252 910,-252 910,-216 974,-216 974,-252"/>
+<text xml:space="preserve" text-anchor="middle" x="942" y="-229.32" font-family="Helvetica,sans-Serif" font-size="14.00">testing</text>
+</g>
+<!-- testing&#45;&gt;core -->
+<g id="edge61" class="edge">
+<title>testing&#45;&gt;core</title>
+<path fill="none" stroke="#888888" d="M940,-215.76C936.86,-196.06 929.03,-163.97 910,-144 837.25,-67.64 710.86,-36.21 647.52,-24.76"/>
+<polygon fill="#888888" stroke="#888888" points="648.39,-21.36 637.94,-23.11 647.2,-28.26 648.39,-21.36"/>
+</g>
+<!-- testing&#45;&gt;physics -->
+<g id="edge62" class="edge">
+<title>testing&#45;&gt;physics</title>
+<path fill="none" stroke="#888888" d="M909.77,-226.22C850.36,-213.74 723.44,-187.06 655,-172.67"/>
+<polygon fill="#888888" stroke="#888888" points="655.72,-169.25 645.22,-170.61 654.28,-176.1 655.72,-169.25"/>
+</g>
+<!-- testing&#45;&gt;world -->
+<g id="edge63" class="edge">
+<title>testing&#45;&gt;world</title>
+<path fill="none" stroke="#888888" d="M934.64,-215.76C925.05,-195.45 906.36,-162.16 880,-144 826.99,-107.49 751.21,-96.09 705.78,-92.55"/>
+<polygon fill="#888888" stroke="#888888" points="706.09,-89.07 695.88,-91.88 705.62,-96.05 706.09,-89.07"/>
+</g>
+<!-- world&#45;&gt;core -->
+<g id="edge64" class="edge">
+<title>world&#45;&gt;core</title>
+<path fill="none" stroke="#888888" d="M652.66,-71.7C645.92,-63.56 637.74,-53.69 630.3,-44.7"/>
+<polygon fill="#888888" stroke="#888888" points="633.21,-42.74 624.14,-37.27 627.82,-47.2 633.21,-42.74"/>
+</g>
+</g>
 </svg>

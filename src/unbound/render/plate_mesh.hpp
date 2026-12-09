@@ -97,7 +97,9 @@ struct ShellPlateShape {
 ///   needs `lip_edge_thickness` set and a band below half of every chord between neighbouring grid
 ///   points; `rim_side_band_mm >= 0`, and when above 0 it replaces the band on the chords between
 ///   neighbouring columns and needs only lie below each of them with `cols > 2` (the two lines
-///   then lie in different chords), below half of them with `cols == 2`. Returns an empty mesh when
+///   then lie in different chords), below half of them with `cols == 2`. The chords between
+///   neighbouring columns are those of every row of the grid with the two band rows added (see
+///   Rim below), whose chords can be shorter than the grid's own. Returns an empty mesh when
 ///   a size, `thickness`, `standoff_half`, `lip_edge_thickness` or `rim_band_mm` condition is
 ///   violated; a violated `layer_gap`, `inset`, `standoff` or normal condition gives an unspecified
 ///   mesh.
@@ -143,7 +145,8 @@ struct ShellPlateShape {
 ///   face on the boundary have `lip_tone`, and with `underside_tone` set its inner face too (so
 ///   `underside_tone` holds only the cells inside the ring); row 0 is no longer special and nothing
 ///   else has `lip_tone`. So the outline is one closed lit line, at most `rim_band_mm` wide seen
-///   from the front, that turns over the lit edge into a band as wide on the inner face. Every
+///   from the front (on the first and last column `rim_side_band_mm` when that is above 0), that
+///   turns over the lit edge into a band as wide on the inner face. Every
 ///   inner-layer cell's inner and outer faces split on the same diagonal, the one that makes a
 ///   non-planar outer face a ridge, so a grid and its mirror image fold alike. An unrimmed plate's
 ///   split is the fixed corner order above: it is not mirror-invariant. `vertices = 36 (rows' -

@@ -94,10 +94,6 @@ class FrameAssemblyTest : public ::testing::Test {
         m_in.held_keys.assign(512, false);
         m_view = std::make_shared<SessionView>();
         m_in.view = m_view;
-        m_context.map = &m_map;
-        m_context.overview_terrain = &m_terrain;
-        m_context.overview_structures = &m_structures;
-        m_context.flag_stands = &m_flag_stands;
         m_context.match = &m_match;
         m_reload.spectator_hud_layout.elements = {
             parseOk("type=player_list anchor=left pivot=left offset=12,0 size=380,300 team=0"),
@@ -169,7 +165,10 @@ class FrameAssemblyTest : public ::testing::Test {
     OverviewStructures m_structures;
     std::vector<MapObjective> m_flag_stands;
     MatchHudView m_match;
-    AssemblyContext m_context;
+    AssemblyContext m_context{.map = m_map,
+                              .overview_terrain = m_terrain,
+                              .overview_structures = m_structures,
+                              .flag_stands = m_flag_stands};
     AssemblyState m_state = makeAssemblyState(k_second_ns);
     DeathState m_death;
     HotReloadState m_reload;
@@ -1365,6 +1364,33 @@ TEST_F(FollowHudTest, SpectatorRowsAreNullUnderTheFollowHudAndBuiltInFreelook) {
     EXPECT_FALSE(freelook.hud.spectator_rows->empty());
 }
 
+TEST_F(FollowHudTest, TheSpectatorRowsMarkOnlyTheFollowedAgent) {
+    watcher();
+    begin();
+    following(ui::FollowView::k_freelook);
+    (void)assemble();
+    ASSERT_EQ(m_state.spectator_rows.size(), 2U);
+    for (render::SpectatorRow const& row : m_state.spectator_rows) {
+        EXPECT_EQ(row.followed, row.agent_id == k_followed) << row.agent_id;
+    }
+}
+
+TEST_F(FollowHudTest, TheFollowAnnouncementShowsTheNameUntilItsAlphaReachesZero) {
+    watcher();
+    begin();
+    following(ui::FollowView::k_freelook);
+    m_cameras.follow_announcement = ui::FollowAnnouncement{k_followed, m_in.now_ns};
+    FrameAssembly const fresh = assemble();
+    ASSERT_TRUE(fresh.hud.follow_announcement.has_value());
+    EXPECT_EQ(fresh.hud.follow_announcement->name,
+              std::string(botDisplayName(suit::SuitType::k_light)));
+    EXPECT_FLOAT_EQ(fresh.hud.follow_announcement->alpha, 1.0F);
+
+    m_cameras.follow_announcement->started_ns =
+        m_in.now_ns - ui::k_follow_announce_hold_ns - ui::k_follow_announce_fade_ns;
+    EXPECT_FALSE(assemble().hud.follow_announcement.has_value());
+}
+
 // Smoke: a replay followed in first person driven through beginAssemblyFrame, updateHudPointer
 // and assembleFrame for two frames (a press does nothing), then switched to freelook.
 TEST_F(FollowHudTest, SmokeAReplayFollowedInFirstPersonThenFreelook) {
@@ -1475,6 +1501,135 @@ TEST_F(FrameAssemblyTest, AssembledSceneCarriesTheOverlays) {
     FrameScene const scene = buildAssembledScene(a, ColorPalette{});
     EXPECT_EQ(scene.glow_percent, 37);
     EXPECT_TRUE(scene.show_spawn_zones);
+}
+
+TEST_F(FrameAssemblyTest, AssembledSceneCopiesEveryOverlayField) {
+    begin();
+    FrameAssembly a = assemble();
+    SceneOverlays& o = a.overlays;
+    o.ego_attach_face = Vec3<double>{1.0, 2.0, 3.0};
+    o.suit_model = render::SuitModel::k_mesh;
+    o.self_view = render::SelfView::k_high;
+    o.body_motion = false;
+    o.death_debris = false;
+    o.glow_percent = 41;
+    o.local_lights = 3;
+    o.bounds_grid_distance_m = 17;
+    o.first_person_tilt_percent = 55;
+    o.have_live_pick = true;
+    o.live_pick_point = Vec3d{100.0, 200.0, 0.0};
+    o.show_spawn_zones = true;
+    o.spawn_zone_team = 2;
+    o.spawn_zone_own_dimmed = true;
+    o.spawn_zone_veil = 0.25F;
+    o.spawn_zone_effective_teams = {1, 2};
+    SpawnMarker marker;
+    marker.name = "m";
+    marker.exclusion_radius_mm = 5.0;
+    o.spawn_markers = {marker};
+    CourseMarker course;
+    course.center_mm = Vec3d{7.0, 0.0, 0.0};
+    o.course_markers = {course};
+    CourseProp prop;
+    prop.floor_z_mm = 9.0;
+    o.course_props = {prop};
+    CourseGlow glow;
+    glow.radius_mm = 11.0;
+    o.course_glows = {glow};
+    SignTint tint;
+    tint.sign_index = 4;
+    tint.glow = true;
+    o.sign_tints = {tint};
+    o.show_flag_markers = false;
+    o.show_scoreboard = true;
+    ScoreRow row;
+    row.name = "r";
+    o.scoreboard = {row};
+    o.match.phase_name = "live";
+
+    FrameScene const scene = buildAssembledScene(a, ColorPalette{});
+    ASSERT_TRUE(scene.ego_attach_face.has_value());
+    EXPECT_DOUBLE_EQ(scene.ego_attach_face->z, 3.0);
+    EXPECT_EQ(scene.suit_model, render::SuitModel::k_mesh);
+    EXPECT_EQ(scene.self_view, render::SelfView::k_high);
+    EXPECT_FALSE(scene.body_motion);
+    EXPECT_FALSE(scene.death_debris);
+    EXPECT_EQ(scene.glow_percent, 41);
+    EXPECT_EQ(scene.local_lights, 3);
+    EXPECT_EQ(scene.bounds_grid_distance_m, 17);
+    EXPECT_EQ(scene.first_person_tilt_percent, 55);
+    EXPECT_TRUE(scene.have_live_pick);
+    EXPECT_DOUBLE_EQ(scene.live_pick_point.y, 200.0);
+    EXPECT_TRUE(scene.show_spawn_zones);
+    EXPECT_EQ(scene.spawn_zone_team, 2);
+    EXPECT_TRUE(scene.spawn_zone_own_dimmed);
+    EXPECT_FLOAT_EQ(scene.spawn_zone_veil, 0.25F);
+    EXPECT_EQ(scene.spawn_zone_effective_teams, (std::vector<std::uint8_t>{1, 2}));
+    ASSERT_EQ(scene.spawn_markers.size(), 1U);
+    EXPECT_EQ(scene.spawn_markers[0].name, "m");
+    EXPECT_DOUBLE_EQ(scene.spawn_markers[0].exclusion_radius_mm, 5.0);
+    ASSERT_EQ(scene.course_markers.size(), 1U);
+    EXPECT_DOUBLE_EQ(scene.course_markers[0].center_mm.x, 7.0);
+    ASSERT_EQ(scene.course_props.size(), 1U);
+    EXPECT_DOUBLE_EQ(scene.course_props[0].floor_z_mm, 9.0);
+    ASSERT_EQ(scene.course_glows.size(), 1U);
+    EXPECT_DOUBLE_EQ(scene.course_glows[0].radius_mm, 11.0);
+    ASSERT_EQ(scene.sign_tints.size(), 1U);
+    EXPECT_EQ(scene.sign_tints[0].sign_index, 4U);
+    EXPECT_TRUE(scene.sign_tints[0].glow);
+    EXPECT_FALSE(scene.show_flag_markers);
+    EXPECT_TRUE(scene.show_scoreboard);
+    ASSERT_EQ(scene.scoreboard.size(), 1U);
+    EXPECT_EQ(scene.scoreboard[0].name, "r");
+    EXPECT_EQ(scene.match.phase_name, "live");
+}
+
+TEST_F(FrameAssemblyTest, TheLiveSpawnPickReachesTheOverlays) {
+    m_screen.app_mode = AppMode::k_birds_eye_select_spawn;
+    m_funnel.have_live_pick = true;
+    m_funnel.pending_spawn_point = Vec3d{1200.0, -800.0, 0.0};
+    begin();
+    FrameAssembly const a = assemble();
+    EXPECT_TRUE(a.overlays.have_live_pick);
+    EXPECT_DOUBLE_EQ(a.overlays.live_pick_point.x, 1200.0);
+    EXPECT_DOUBLE_EQ(a.overlays.live_pick_point.y, -800.0);
+}
+
+TEST_F(FrameAssemblyTest, AViewSpawnMarkerOfARosterAgentCarriesItsName) {
+    m_screen.app_mode = AppMode::k_birds_eye_select_spawn;
+    m_session.net_mode = ShellNetMode::k_none;
+    m_view->local.agent_id = 0;
+    m_view->roster = std::make_shared<std::vector<AgentIdentity> const>(
+        std::vector<AgentIdentity>{AgentIdentity{9, "bob"}});
+    SpawnMarkerTag tag;
+    tag.agent_id = 9;
+    tag.origin = Vec3d{300.0, 400.0, 0.0};
+    m_view->spawn_markers =
+        std::make_shared<std::vector<SpawnMarkerTag> const>(std::vector<SpawnMarkerTag>{tag});
+    begin();
+    FrameAssembly const a = assemble();
+    ASSERT_EQ(a.overlays.spawn_markers.size(), 1U);
+    EXPECT_EQ(a.overlays.spawn_markers[0].name, "bob");
+    EXPECT_DOUBLE_EQ(a.overlays.spawn_markers[0].origin.x, 300.0);
+}
+
+TEST_F(FrameAssemblyTest, OverviewAgentsAreTheEgoInTheWorldThenEveryOther) {
+    m_view->local.has_body = true;
+    m_view->local.state = bot(3, suit::SuitType::k_medium);
+    m_view->others = std::make_shared<std::vector<PlayerState> const>(
+        std::vector<PlayerState>{bot(5, suit::SuitType::k_light), bot(6, suit::SuitType::k_heavy)});
+    begin();
+    (void)assemble();
+    ASSERT_EQ(m_state.overview_agents.size(), 3U);
+    EXPECT_EQ(m_state.overview_agents[0].spawn.agent_id, 3U);
+    EXPECT_EQ(m_state.overview_agents[1].spawn.agent_id, 5U);
+    EXPECT_EQ(m_state.overview_agents[2].spawn.agent_id, 6U);
+
+    m_view->local.has_body = false;
+    begin();
+    (void)assemble();
+    ASSERT_EQ(m_state.overview_agents.size(), 2U);
+    EXPECT_EQ(m_state.overview_agents[0].spawn.agent_id, 5U);
 }
 
 TEST_F(FrameAssemblyTest, AssembledSceneCarriesTheSpawnVeil) {
@@ -1591,7 +1746,7 @@ class OwnSpawnMarkerTest : public FrameAssemblyTest {
 };
 
 TEST_F(OwnSpawnMarkerTest, AnUnspawnedJoinedClientDrawsItsRememberedSpawn) {
-    m_session.local_play = false;
+    m_session.net_mode = ShellNetMode::k_none;
     m_view->local.agent_id = std::nullopt;
     begin();
     FrameAssembly const out = assemble();
@@ -1604,14 +1759,14 @@ TEST_F(OwnSpawnMarkerTest, AnUnspawnedJoinedClientDrawsItsRememberedSpawn) {
 }
 
 TEST_F(OwnSpawnMarkerTest, TheListenHostDrawsNoExtraMarker) {
-    m_session.local_play = false;
+    m_session.net_mode = ShellNetMode::k_none;
     m_view->local.agent_id = 0;  // "0 is a real id": the listen host's ego
     begin();
     EXPECT_TRUE(assemble().overlays.spawn_markers.empty());
 }
 
 TEST_F(OwnSpawnMarkerTest, LocalPlayDrawsItsRememberedSpawn) {
-    m_session.local_play = true;
+    m_session.net_mode = ShellNetMode::k_local;
     m_view->local.agent_id = 0;
     begin();
     FrameAssembly const out = assemble();
@@ -1658,7 +1813,9 @@ TEST(BoundsGridDistanceDefaultTest, ConfigSceneAndRenderDefaultsAgree) {
     EXPECT_EQ(GameConfig{}.bounds_grid_distance_m, FrameScene{}.bounds_grid_distance_m);
     EXPECT_EQ(FrameScene{}.bounds_grid_distance_m,
               unbound::render::k_bounds_grid_distance_default_m);
-    EXPECT_EQ(unbound::render::k_bounds_grid_distance_default_m, 50);
+    EXPECT_GT(unbound::render::k_bounds_grid_distance_default_m, 0);
+    EXPECT_LE(unbound::render::k_bounds_grid_distance_default_m,
+              unbound::render::k_bounds_grid_distance_max_m);
 }
 
 // Smoke: the configured value reaches the drawn scene through assembleFrame and

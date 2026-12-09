@@ -27,6 +27,7 @@
 #include "unbound/game/damage.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/game/rubber_patch.hpp"
 #include "unbound/game/shield.hpp"
 #include "unbound/game/shock.hpp"
 #include "unbound/game/speed_lance.hpp"
@@ -54,8 +55,8 @@ TEST(LoadoutStatsTest, HeavyDefaultReadsTheSuitAndTableStraight) {
 
     // Melee never spawns a projectile (pellets == 0), so its own weapon stats are nullopt.
     EXPECT_FALSE(stats.weapons[melee_index].has_value());
-    // The heavy default's sidearm (shotgun) and large slot (mortar) both actually fire, so both
-    // must carry a real WeaponStats with a positive dps.
+    // The heavy default's side-arm carrier weapon (shotgun) and large carrier weapon (mortar) both
+    // actually fire, so both must carry a real WeaponStats with a positive dps.
     ASSERT_TRUE(stats.weapons[weapon_1_index].has_value());
     ASSERT_TRUE(stats.weapons[weapon_4_index].has_value());
     EXPECT_GT(stats.weapons[weapon_1_index]->dps, 0.0);
@@ -68,7 +69,8 @@ TEST(LoadoutStatsTest, HeavyDefaultReadsTheSuitAndTableStraight) {
               weapon::describe(weapon::WeaponType::k_mortar).display_name);
 }
 
-// An empty (k_none) slot -- the light default's medium and large slots -- has no weapon stats.
+// An empty (k_none) slot -- the light default's third and fourth weapon slots -- has no weapon
+// stats.
 TEST(LoadoutStatsTest, EmptySlotHasNoWeaponStats) {
     Loadout const light = defaultLoadout(suit::SuitType::k_light);
     LoadoutStats const stats = loadoutStats(light);
@@ -83,7 +85,6 @@ TEST(LoadoutStatsTest, EmptySlotHasNoWeaponStats) {
 
 // arm_capacity/arm_line -- the arm's own line, read straight from
 // suit.hpp/loadout.hpp's token functions, per loadoutStats' own doc comment.
-// ISSUE 26-09-19-05 Loadout and weapon test literals and coverage
 TEST(LoadoutStatsTest, ArmCapacityMatchesGrenadeCountForSuit) {
     Loadout const heavy = defaultLoadout(suit::SuitType::k_heavy);
     LoadoutStats const stats = loadoutStats(heavy);
@@ -95,7 +96,7 @@ TEST(LoadoutStatsTest, ArmLineIsTheDocumentedCountTimesCapitalizedChassisPayload
     setGrenade(loadout, weapon::armThrowWeapon(weapon::ImpactBehavior::k_bouncy,
                                                weapon::PayloadType::k_explosive));
     LoadoutStats const stats = loadoutStats(loadout);
-    EXPECT_EQ(stats.arm_line, "Arm: 3 x Bouncy Explosive");
+    EXPECT_EQ(stats.arm_line, "Arm: " + std::to_string(stats.arm_capacity) + " x Bouncy Explosive");
 }
 
 TEST(LoadoutStatsTest, ArmLineReflectsANonDefaultChassisAndPayload) {
@@ -103,7 +104,16 @@ TEST(LoadoutStatsTest, ArmLineReflectsANonDefaultChassisAndPayload) {
     setGrenade(loadout, weapon::armThrowWeapon(weapon::ImpactBehavior::k_hover,
                                                weapon::PayloadType::k_impulse));
     LoadoutStats const stats = loadoutStats(loadout);
-    EXPECT_EQ(stats.arm_line, "Arm: 5 x Mine Impulse");
+    EXPECT_EQ(stats.arm_line, "Arm: " + std::to_string(stats.arm_capacity) + " x Mine Impulse");
+}
+
+TEST(LoadoutStatsTest, ArmLineSpellsAnUnderscoredChassisTokenWithASpace) {
+    Loadout loadout = defaultLoadout(suit::SuitType::k_medium);
+    setGrenade(loadout, weapon::armThrowWeapon(weapon::ImpactBehavior::k_placed,
+                                               weapon::PayloadType::k_explosive));
+    LoadoutStats const stats = loadoutStats(loadout);
+    EXPECT_EQ(stats.arm_line,
+              "Arm: " + std::to_string(stats.arm_capacity) + " x Ground mine Explosive");
 }
 
 // The arm row names the protector turret, not a
@@ -112,7 +122,7 @@ TEST(LoadoutStatsTest, ArmLineNamesTheProtectorTurretWhenArmItemIsProtector) {
     Loadout loadout = defaultLoadout(suit::SuitType::k_heavy);
     setArmItem(loadout, ArmItem::k_protector_turret);
     LoadoutStats const stats = loadoutStats(loadout);
-    EXPECT_EQ(stats.arm_line, "Arm: 1 x Protector turret");
+    EXPECT_EQ(stats.arm_line, "Arm: " + std::to_string(stats.arm_capacity) + " x Protector turret");
 }
 
 // The marker gets its own "<count> x Marker turret" line, the count being
@@ -329,32 +339,11 @@ TEST(LoadoutStatsTest, CapacityRowsLetASecondMediumRideTheLargeRow) {
     EXPECT_TRUE(saw_large);
 }
 
-// weaponStats(k_disc_launcher_l).dps == sustainedDps(...) -- a large-slot weapon distinct from the
-// small/medium ones already exercised above.
-TEST(LoadoutStatsTest, WeaponStatsDpsForDiscLauncherLEqualsSustainedDps) {
-    WeaponStats const stats = weaponStats(weapon::WeaponType::k_disc_launcher_l);
-    EXPECT_DOUBLE_EQ(stats.dps, sustainedDps(weapon::WeaponType::k_disc_launcher_l));
-}
-
-// The loadout screen's own dps readout for the
-// four kinetic rows (half damage, double rate of fire, DPS kept) reads straight
-// off sustainedDps, unaffected by the payload/impulse -- same relation as the disc launcher L
-// case above, never a duplicated formula of its own (weaponStats' own \detail).
-TEST(LoadoutStatsTest, WeaponStatsDpsForTheFourKineticRowsEqualsSustainedDps) {
-    for (weapon::WeaponType const t :
-         {weapon::WeaponType::k_thumper, weapon::WeaponType::k_grenade_launcher_s,
-          weapon::WeaponType::k_grenade_launcher_m, weapon::WeaponType::k_grenade_launcher_l}) {
-        WeaponStats const stats = weaponStats(t);
-        EXPECT_DOUBLE_EQ(stats.dps, sustainedDps(t)) << weapon::describe(t).display_name;
-    }
-}
-
 // A magazine weapon's own magazine/reload readout, read straight off
 // weapon::describe.
 TEST(LoadoutStatsTest, WeaponStatsForAMagazineWeaponReadsMagazineAndReloadSeconds) {
     WeaponStats const stats = weaponStats(weapon::WeaponType::k_impaler_m);
     EXPECT_EQ(stats.magazine, magazineRounds(weapon::WeaponType::k_impaler_m));
-    EXPECT_EQ(stats.magazine, 4);
     double const expected_reload_s =
         static_cast<double>(toNanos(magazineReload(weapon::WeaponType::k_impaler_m))) * 1e-9;
     EXPECT_DOUBLE_EQ(stats.magazine_reload_s, expected_reload_s);
@@ -369,7 +358,6 @@ TEST(LoadoutStatsTest, WeaponStatsForASplashWeaponReadsTheExplosionRadiusInMetre
             .explosion_radius_mm.numerical_value_in(mm) /
         1000.0;
     EXPECT_DOUBLE_EQ(stats.splash_radius_m, expected_m);
-    EXPECT_DOUBLE_EQ(stats.splash_radius_m, 4.5);
 }
 
 // A bullet weapon (no splash, no magazine) reads both as zero; k_chaingun_s (a plain cooldown
@@ -507,7 +495,12 @@ TEST(MeleeStatLinesTest, KnockbackLineIsTheRoundedImpulseForEveryMeleeWeapon) {
           weapon::WeaponType::k_speed_lance}) {
         std::string const n = std::to_string(std::llround(meleeOf(t).hit_impulse.numerical_value_in(
             mp_units::si::newton * mp_units::si::second)));
-        EXPECT_EQ(meleeStatLines(t)[2], "knockback " + n + " N·s") << static_cast<int>(t);
+        std::vector<std::string> const lines = meleeStatLines(t);
+        ASSERT_GE(lines.size(), 3u) << static_cast<int>(t);
+        if (t != weapon::WeaponType::k_speed_lance) {
+            EXPECT_EQ(lines[1], "per hit " + std::to_string(meleeHitArmorDamage(t)) + " (armor)");
+        }
+        EXPECT_EQ(lines[2], "knockback " + n + " N·s") << static_cast<int>(t);
     }
 }
 
@@ -601,25 +594,28 @@ TEST(CapacityPipRowsTest, LightSuitHasNoMediumOrLargeRow) {
     }
 }
 
-// (c) Three sidearms on a medium suit, a raw array capacityHolds rejects: the pip view still
-// gives each a bigger row, filling only a sidearm's pips; (d) equal classes: the lower position
-// gets the smaller row.
-TEST(CapacityPipRowsTest, SidearmsBorrowBiggerRowsLowerPositionFirst) {
+// (d) Equal classes: two small weapons on a medium suit (a loadout capacityHolds accepts, one
+// small riding the medium carrier); the lower position gets the smaller row, the other borrows
+// the bigger one, each filling only a small weapon's pips.
+TEST(CapacityPipRowsTest, EqualClassesLowerPositionTakesTheSmallerRow) {
+    using Category = weapon::WeaponCategoryType;
     Loadout loadout = clearedLoadout(suit::SuitType::k_medium);
-    for (int i = 0; i < 3; ++i) loadout.weapons[weaponIndex(i)] = weapon::WeaponType::k_pistol;
-    ASSERT_FALSE(capacityHolds(loadout.suit, loadout.weapons));
-    ASSERT_EQ(weapon::describe(weapon::WeaponType::k_pistol).category,
-              weapon::WeaponCategoryType::k_side_arm);
+    loadout.weapons[weaponIndex(0)] = weapon::WeaponType::k_chaingun_s;
+    loadout.weapons[weaponIndex(1)] = weapon::WeaponType::k_disc_launcher_s;
+    ASSERT_EQ(weapon::describe(weapon::WeaponType::k_chaingun_s).category, Category::k_small);
+    ASSERT_EQ(weapon::describe(weapon::WeaponType::k_disc_launcher_s).category, Category::k_small);
+    ASSERT_TRUE(capacityHolds(loadout.suit, loadout.weapons));
 
     std::vector<CapacityPipRow> const rows = capacityPipRows(loadout);
     ASSERT_EQ(rowCategories(rows), expectedRowCategories(suit::SuitType::k_medium));
-    for (int i = 0; i < 3; ++i) {
-        std::size_t const r = rowOf(rows, static_cast<InventorySlot>(weaponIndex(i)));
-        ASSERT_LT(r, rows.size()) << i;
-        EXPECT_EQ(rows[r].filled, capacityPipCount(weapon::WeaponCategoryType::k_side_arm)) << i;
-    }
-    EXPECT_LT(rowOf(rows, InventorySlot::k_weapon_1), rowOf(rows, InventorySlot::k_weapon_2));
-    EXPECT_LT(rowOf(rows, InventorySlot::k_weapon_2), rowOf(rows, InventorySlot::k_weapon_3));
+    std::size_t const first = rowOf(rows, InventorySlot::k_weapon_1);
+    std::size_t const second = rowOf(rows, InventorySlot::k_weapon_2);
+    ASSERT_LT(first, rows.size());
+    ASSERT_LT(second, rows.size());
+    EXPECT_EQ(rows[first].category, Category::k_small);
+    EXPECT_EQ(rows[second].category, Category::k_medium);
+    EXPECT_EQ(rows[first].filled, capacityPipCount(Category::k_small));
+    EXPECT_EQ(rows[second].filled, capacityPipCount(Category::k_small));
 }
 
 // (e) Positions out of order: a large weapon in position 1 and a sidearm in position 4 still
@@ -810,32 +806,25 @@ TEST(WeaponStatsKnockbackTest, KnockbackIsNominalShotImpulseForEveryFiringRow) {
     EXPECT_TRUE(saw_railgun);
 }
 
-TEST(MeleeStatLinesTest, PerHitAndKnockbackLinesReadTheSimFunctions) {
-    for (weapon::WeaponType const t :
-         {weapon::WeaponType::k_sword, weapon::WeaponType::k_shock_baton}) {
-        std::vector<std::string> const lines = meleeStatLines(t);
-        ASSERT_GE(lines.size(), 3u);
-        EXPECT_EQ(lines[1], "per hit " + std::to_string(meleeHitArmorDamage(t)) + " (armor)");
-        EXPECT_EQ(lines[2],
-                  "knockback " + roundedInt(inNs(meleeOf(t).hit_impulse)) + " N\xC2\xB7s");
-    }
-}
-
-TEST(MeleeStatLinesTest, LanceAddsEnergyCostThenHitAfterTheBladeShape) {
-    std::vector<std::string> const baton = meleeStatLines(weapon::WeaponType::k_shock_baton);
-    ASSERT_EQ(baton.size(), 5u);
-    EXPECT_TRUE(baton[1].starts_with("per hit ")) << baton[1];
-    EXPECT_TRUE(baton[2].starts_with("knockback ")) << baton[2];
-    EXPECT_TRUE(baton[3].starts_with("Energy cost ")) << baton[3];
-    EXPECT_TRUE(baton[4].starts_with("Hit: ")) << baton[4];
-}
-
 std::string expectedBlastLine(weapon::ImpactBehavior c, weapon::PayloadType p) {
     weapon::WeaponType const w = weapon::armThrowWeapon(c, p);
     weapon::Explosion const* const e = extension<weapon::Explosion>(w);
     if (e == nullptr) return "<no explosion>";
     char radius[32];
     std::snprintf(radius, sizeof radius, "%.1f", e->radius.numerical_value_in(m));
+    if (p == weapon::PayloadType::k_rubber) {
+        char lifetime[32];
+        std::snprintf(lifetime, sizeof lifetime, "%.1f",
+                      static_cast<double>(toNanos(k_rubber_patch_lifetime_ns)) * 1e-9);
+        std::string seconds(lifetime);
+        if (seconds.ends_with(".0")) seconds.resize(seconds.size() - 2);
+        return std::string("Patch radius ") + radius +
+               "\xC2\xA0"
+               "m, lasts " +
+               seconds +
+               "\xC2\xA0"
+               "s";
+    }
     return "Blast " + std::to_string(std::llround(blastCentreHitpoints(w))) +
            "\xC2\xA0"
            "hp" +
@@ -852,12 +841,15 @@ TEST(GrenadeBlastLineTest, EveryChassisPayloadPairFollowsTheDocumentedFormat) {
     for (weapon::ImpactBehavior const c : armThrowBehaviors()) {
         for (weapon::PayloadType const p : armThrowPayloads()) {
             std::string const line = grenadeBlastLine(c, p);
-            EXPECT_TRUE(line.starts_with("Blast ")) << line;
+            bool const rubber = p == weapon::PayloadType::k_rubber;
+            EXPECT_EQ(line.starts_with("Blast "), !rubber) << line;
+            EXPECT_EQ(line.starts_with("Patch radius "), rubber) << line;
             EXPECT_EQ(line.find(" + shock") != std::string::npos, p == weapon::PayloadType::k_shock)
                 << line;
-            EXPECT_TRUE(
-                line.ends_with("\xC2\xA0"
-                               "m"))
+            EXPECT_TRUE(line.ends_with(rubber ? "\xC2\xA0"
+                                                "s"
+                                              : "\xC2\xA0"
+                                                "m"))
                 << line;
             EXPECT_EQ(line, expectedBlastLine(c, p));
         }

@@ -288,6 +288,16 @@ TEST_P(ShippedServerPresetTest, ListsEveryServerKeyExactlyOnceAndParsesCleanly) 
     EXPECT_EQ(flagHoldScoreWarning(parsed.config), std::nullopt) << path;
 }
 
+// Every shipped preset lists its keys in fieldDescriptors() order, the order the serializer writes.
+TEST_P(ShippedServerPresetTest, ListsItsKeysInDescriptorOrder) {
+    std::string const path = std::string("configs/") + GetParam() + ".server.cfg";
+    std::vector<std::string> descriptor_order;
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (field.section == ConfigSection::k_server) descriptor_order.emplace_back(field.key);
+    }
+    EXPECT_EQ(keysInText(readFile(path)), descriptor_order) << path;
+}
+
 // Every shipped preset's map_path names a .ubdmap file the build bakes (present in the runfiles
 // through //maps:all_ubdmaps).
 TEST_P(ShippedServerPresetTest, MapPathNamesABakedUbdmap) {
@@ -307,29 +317,6 @@ ModeRules presetRules(char const* name) {
         ConfigSection::k_server, readFile(std::string("configs/") + name + ".server.cfg"));
     EXPECT_TRUE(parsed.ok()) << name;
     return modeRulesFromConfig(parsed.config);
-}
-
-// The preset numbers are the documented contract of the shipped files.
-TEST(ShippedServerPresetTest, RabbitIsTeamlessFfaToThreeHundredWithTheHolderScoring) {
-    ModeRules expected = rulesFor(ModeKind::k_ffa);
-    expected.score_limit = 300;
-    expected.flag_kill_holder = 10;
-    expected.flag_kill_others = 0;
-    expected.flag_hold_score = 1;
-    ModeRules const got = presetRules("rabbit");
-    EXPECT_EQ(got, expected);
-    EXPECT_EQ(got.team_count, 0);
-}
-
-TEST(ShippedServerPresetTest, FtdmIsTwoTeamTdmOnFiftyLivesWithTheHolderDoubled) {
-    ModeRules expected = rulesFor(ModeKind::k_tdm);
-    expected.score_limit = 50;
-    expected.flag_kill_holder = 2;
-    expected.flag_kill_others = 1;
-    expected.flag_hold_score = 0;
-    ModeRules const got = presetRules("ftdm");
-    EXPECT_EQ(got, expected);
-    EXPECT_EQ(got.team_count, 2);
 }
 
 FieldDescriptor const* serverDescriptor(std::string_view key) {

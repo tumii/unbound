@@ -332,9 +332,9 @@ struct HudState {
     bool aim_hud = false;
     /// \brief The `crosshair` element's own gate: `aim_hud`, or a first-person follow of another
     ///   player (a spectator's or a replay's `k_follow` camera in its first-person view), where the
-    ///   crosshair shows the followed player's aim. Filled by each backend's drawFrame like
-    ///   `aim_hud`: the 3D backend sets it to `aim_hud || (!modal_open && playing && follow_active
-    ///   && follow_first_person)`; the 2D backend, which has no first-person follow, to `aim_hud`.
+    ///   crosshair shows the followed player's aim. Filled by each backend's drawFrame together
+    ///   with `aim_hud`, from render/crosshair_gate.hpp: the 3D backend's `aimHudGates3d`, the 2D
+    ///   backend's `aimHudGates2d` (no first-person follow, so it equals `aim_hud`).
     bool crosshair_hud = false;
     /// \brief How far below the viewport centre (negative = above) the `crosshair` element's
     ///   lines draw this frame, in pixels: the ballistic launch reading of a tilted large weapon
@@ -367,16 +367,16 @@ struct HudState {
     ///   map extent (render/minimap_layout.hpp's minimapField).
     std::optional<PlayBoundsMm> play_field;
     /// \brief Whether the world is on screen at all this frame (`sceneShowsWorldState`) -- the
-    ///   gate for the `minimap` element type, wider than `gameplay_hud`: a free-flying spectator
-    ///   has no body yet watches the world. Filled by each backend's drawFrame like the other two.
-    /// \todo ISSUE 26-10-25-02 HudState::world_hud brief names only the minimap
+    ///   world-view gate of the HUD element types `hudElementSceneGateOk` (render/hud.hpp) lists,
+    ///   wider than `gameplay_hud`: a free-flying spectator has no body yet watches the world.
+    ///   Filled by each backend's drawFrame like the other two.
     bool world_hud = false;
     /// \brief The local viewer's own facing this frame, radians in the sim's yaw convention (0 =>
     ///   world +x, increasing toward world +y -- render/camera3d.hpp's convention, the same one
     ///   `PlayerInputState::view_yaw` and `overview/overview.hpp`'s `OverviewAgent::
     ///   heading_milli_x/y` use), for the minimap's heading tick on the viewer's own row
     ///   (`OverviewAgent::is_viewer`). `nullopt` leaves that tick on the overview's own
-    ///   velocity-derived heading. Filled by each backend's `drawFrame` through
+    ///   replicated-yaw heading. Filled by each backend's `drawFrame` through
     ///   `minimapViewerHeadingYaw`: while the local ego itself is the viewer, the 3D backend's
     ///   mouselook yaw (`FrameScene::look_heading_yaw`) or the 2D backend's mouse-aim heading (the
     ///   yaw of the `weaponAim` frame the ego's held weapon already aims by); while following
@@ -392,15 +392,21 @@ struct HudState {
     ///   screen, or the `k_connecting` box) -- set straight from `app::HudStateInput::modal_open`
     ///   by `buildHudState`, unlike `gameplay_hud`/`aim_hud`/`world_hud`, so it survives into each
     ///   backend's own local `HudState` copy unchanged.
-    /// \detail Each backend's `drawFrame` ANDs this into `gameplay_hud`/`aim_hud`/`world_hud`
-    ///   before calling `drawHudLayout` (a modal open hides every layout element gated by any of
-    ///   the three, the same way a spectator's missing body already does) and gates its own
-    ///   world-space overlays the layout does not cover (the 3D backend's nameplates and its
-    ///   `debug_vectors` force widget/ground-normal line) on it directly, since those draw to the
+    /// \detail Read through `hudOverlaysHidden`: each backend's `drawFrame` ANDs
+    ///   `!hudOverlaysHidden(hud)` into `gameplay_hud`/`aim_hud`/`world_hud` before calling
+    ///   `drawHudLayout` (a modal open hides every layout element gated by any of the three, the
+    ///   same way a spectator's missing body already does) and gates its own world-space overlays
+    ///   the layout does not cover (the 3D backend's nameplates and its `debug_vectors` force
+    ///   widget/ground-normal line) on the same `!hudOverlaysHidden(hud)`, since those draw to the
     ///   ImGui foreground draw list and would otherwise paint straight through an opaque modal
     ///   window drawn earlier the same frame. False (the default) draws the HUD with no modal
     ///   handling.
     bool modal_open = false;
+    /// \brief True for a picture with no HUD and no world overlay at all (the model shot): each
+    ///   backend's `drawFrame` hides everything it hides for `modal_open` (`hudOverlaysHidden`),
+    ///   without claiming a modal window is open. False (the default) leaves the overlays to the
+    ///   other gates.
+    bool overlays_hidden = false;
     /// \brief The unit speed readings display in (`GameConfig::speed_unit`); default km/h. Read
     ///   by `drawBarElement`'s `k_speed` case for both the inside number and the caption drawn
     ///   below the bar.
@@ -426,7 +432,7 @@ struct HudState {
     /// \brief This frame's match view for the `score` element (drawScoreElement); nullptr or
     ///   `!show` draws nothing. Non-owning, like `layout`/`overview`.
     MatchHudView const* match = nullptr;
-    /// \brief The local viewer's own team (0 = no team, `k_spectator_team` = spectating), read by
+    /// \brief The local viewer's own team (0 = MERC, `k_spectator_team` = spectating), read by
     ///   a `team_border=1` outline and a `team_bg=1` background (looked up in the palette
     ///   `drawHudLayout` is given).
     std::uint8_t local_team = 0;
@@ -471,13 +477,20 @@ struct HudState {
     std::vector<HudVoiceTimer> defense_timers;
 };
 
+/// \brief Whether `hud` hides the gameplay HUD and every world-space overlay (nameplates, health
+///   bars, knowledge and flag markers, debug vectors, the attach indicator): `hud.modal_open ||
+///   hud.overlays_hidden`. Both backends gate on this instead of reading either flag alone.
+[[nodiscard]] inline bool hudOverlaysHidden(HudState const& hud) {
+    return hud.modal_open || hud.overlays_hidden;
+}
+
 // One already-joined scoreboard row: the agent's display name (roster name, or
 // a locally-derived bot name) plus its authoritative stats. The render loop
 // joins the roster/bots against the server stats into these, so the scoreboard
 // draw stays a plain table with no roster/session lookup of its own.
 struct ScoreRow {
     std::string name;
-    // Which team the row belongs to (0 = no team) -- the scoreboard groups on
+    // Which team the row belongs to (0 = MERC) -- the scoreboard groups on
     // it and totals each group. Server-owned, so it holds while the player is
     // dead and has no body.
     std::uint8_t team_id = 0;

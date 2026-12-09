@@ -1,9 +1,9 @@
 /// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
-// measureSwitchParts: the drawn guns of a loadout against each other over one switch. The
-// relations of its result on one case per switch kind, the no-pair and the far-apart loadouts, and
-// the promise over the shipped rows' matrix (which runs them through weaponBoxPoses and
-// tubeSwitchPoses, the renderers' entry points).
+// measureSwitchParts: the drawn guns of a loadout against each other over one switch. Its
+// determinism on one case per switch kind, the no-pair and the far-apart loadouts, and the
+// relations of its result and the promise over the shipped rows' matrix (which runs them through
+// weaponBoxPoses and tubeSwitchPoses, the renderers' entry points).
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -201,15 +201,6 @@ std::vector<Switch> classes() {
 TEST(SwitchPartsTest, EveryClassHasACase) {
     // light: melee to S, S to melee; medium and heavy: melee to S, S to M, M to S.
     EXPECT_EQ(classes().size(), 8U);
-}
-
-TEST(SwitchPartsTest, EachClassKeepsTheResultsRelationsToTheSwitchDuration) {
-    for (Switch const& c : classes()) {
-        SCOPED_TRACE(c.label);
-        SwitchPartClearance const r = measureSwitchParts(c.state, c.from, c.to, k_sample_mm);
-        log(c, r);
-        expectRelations(c, r);
-    }
 }
 
 TEST(SwitchPartsTest, IsDeterministic) {

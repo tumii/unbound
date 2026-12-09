@@ -171,7 +171,8 @@ struct SpeedDialLayout {
 
 /// \brief The rows a `player_list` of `team` shows given room for `capacity`: `rowsForTeam(rows,
 ///   team)` when it fits; otherwise its first `capacity` rows, except that when the `followed`
-///   row (the first one with `followed == true`) would be cut off it replaces the last shown row
+///   row (the first one with `followed == true` among `rowsForTeam(rows, team)`; a followed row of
+///   another team is never shown) would be cut off it replaces the last shown row
 ///   (so the followed player stays visible). `capacity == 0` gives an empty list. The drawer's
 ///   overflow hint counts `rowsForTeam(rows, team).size() - result.size()` hidden rows. Pure.
 [[nodiscard]] std::vector<SpectatorRow> shownListRows(std::vector<SpectatorRow> const& rows,

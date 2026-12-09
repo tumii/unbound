@@ -20,14 +20,15 @@ FunnelState makeFunnelState(ShellSession const& session, GameConfig const& confi
 
 double sessionRespawnDelayS(FunnelState const& state, ShellSession const& session,
                             GameConfig const& config) {
-    if (session.joined_client) return state.client_respawn_delay_s;
+    if (session.net_mode == ShellNetMode::k_joined_client) return state.client_respawn_delay_s;
     return config.respawn_delay_s;
 }
 
 double sessionReservationDistanceMm(FunnelState const& state, ShellSession const& session,
                                     GameConfig const& config) {
-    double const metres = session.joined_client ? state.client_reservation_distance_m
-                                                : config.spawn_reservation_distance_m;
+    double const metres = session.net_mode == ShellNetMode::k_joined_client
+                              ? state.client_reservation_distance_m
+                              : config.spawn_reservation_distance_m;
     return metres * 1000.0;
 }
 
@@ -46,7 +47,7 @@ bool acceptSpawnPick(FunnelState& state, FrameInputs const& in, FunnelContext co
     }
     std::vector<std::uint8_t> const zone_owners = view.match.zone_owners;
     state.spawn_pick_refused = spawnPickRefusal(
-        *context.map, pickingTeam(state), zone_owners, point.x, point.y, reservations,
+        context.map, pickingTeam(state), zone_owners, point.x, point.y, reservations,
         sessionReservationDistanceMm(state, *in.session, *in.config));
     return state.spawn_pick_refused == SpawnPickRefusal::k_none;
 }
@@ -61,7 +62,7 @@ bool publishRespawn(FunnelState& state, ScreenState& screen, FrameInputs const& 
 
     RespawnRequest respawn;
     respawn.direction = direction;
-    respawn.initial_state = context.make_body(*context.map, point.x, point.y, state.pending_loadout,
+    respawn.initial_state = context.make_body(context.map, point.x, point.y, state.pending_loadout,
                                               context.respawn_hold);
     respawn.loadout = state.pending_loadout;
 
@@ -76,7 +77,8 @@ bool publishRespawn(FunnelState& state, ScreenState& screen, FrameInputs const& 
     }
     respawn.hold_until_release = had_real_spawn && !in.session->tutorial_active &&
                                  respawn.initial_state.live.vitals.spawn_hold_remaining_ns > 0 * ns;
-    respawn.slice = in.session->local_play ? Slice{point, direction} : context.active_slice;
+    respawn.slice = in.session->net_mode == ShellNetMode::k_local ? Slice{point, direction}
+                                                                  : context.active_slice;
     issue(ids, requests, std::move(respawn));
     state.published_spawn = Slice{point, direction};
     return true;
@@ -90,7 +92,7 @@ bool publishLoadoutReservation(FunnelState const& state, FrameInputs const& /*in
     Slice const& spot = *state.remembered_spawn;
     RespawnRequest respawn;
     respawn.direction = spot.direction;
-    respawn.initial_state = context.make_body(*context.map, spot.origin.x, spot.origin.y,
+    respawn.initial_state = context.make_body(context.map, spot.origin.x, spot.origin.y,
                                               state.pending_loadout, context.respawn_hold);
     respawn.loadout = state.pending_loadout;
     respawn.reserve_only = true;

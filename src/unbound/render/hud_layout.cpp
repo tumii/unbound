@@ -11,6 +11,7 @@
 #include <variant>
 
 #include "src/unbound/render/hud_row_geometry.hpp"
+#include "unbound/common/weapon/weapons.hpp"
 
 namespace unbound::render {
 

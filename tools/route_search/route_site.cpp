@@ -15,6 +15,7 @@
 #include <utility>
 #include <vector>
 
+#include "src/unbound/physics/flag_line.hpp"
 #include "src/unbound/route/route_follow.hpp"
 #include "src/unbound/rules/spawn_select.hpp"
 #include "src/unbound/world/jet_clearance.hpp"
@@ -24,6 +25,7 @@
 #include "src/unbound/world/spawn_zone.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
+#include "unbound/state/agent.hpp"
 
 namespace unbound::route_search {
 
@@ -44,6 +46,24 @@ bool solidAt(GameMap const& map, double x, double y, double z) {
 /// \brief spawnSurfaceHeight at (x, y), mm.
 double surfaceAt(GameMap const& map, double x, double y) {
     return toMillimetersF64(spawnSurfaceHeight(map, x * mm, y * mm));
+}
+
+/// \brief The point (x, y, z) mm, rounded to whole millimetres.
+Vec3Point<ExactLength> pointMm(double x, double y, double z) {
+    return Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x)),
+                                  exactLengthFromMm(std::llround(y)),
+                                  exactLengthFromMm(std::llround(z))};
+}
+
+/// \brief Whether a k_access_suit agent with its feet at (x, y, z) mm has a clear flag line
+///   (flagLineClear) to the pole of `stand`.
+bool flagLineFrom(GameMap const& map, StandPoint const& stand, double x, double y, double z) {
+    PlayerState agent;
+    agent.spawn.suit_type = k_access_suit;
+    agent.live.body.position = pointMm(x, y, z);
+    return flagLineClear(map, agent,
+                         pointMm(static_cast<double>(stand.x_mm), static_cast<double>(stand.y_mm),
+                                 static_cast<double>(stand.z_mm)));
 }
 
 /// \brief The flood of one vertical slice from `stand` along plan angle `ang` (radians).
@@ -81,7 +101,10 @@ void floodSlice(GameMap const& map, StandPoint const& stand, double ang, bool* o
     for (int j = 0; j < nz; ++j) {
         for (int i = 0; i <= k_seed_cells_s; ++i) {
             std::size_t const c = idx(i, j);
-            if (std::abs(j - k_slice_cells_below) <= k_seed_cells_dz && free_cell[c] != 0) {
+            if (std::abs(j - k_slice_cells_below) <= k_seed_cells_dz && free_cell[c] != 0 &&
+                flagLineFrom(map, stand, sx + ux * i * k_slice_cell_mm,
+                             sy + uy * i * k_slice_cell_mm,
+                             sz + (j - k_slice_cells_below) * k_slice_cell_mm)) {
                 seen[c] = 1;
                 stack.push_back(c);
             }

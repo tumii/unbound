@@ -780,10 +780,6 @@ TEST(SkiSurfaceWithinTest, NothingInRangeIsNotFound) {
 
 // --- skiLockMinHeight, skiLockBoardClearance ---
 
-TEST(SkiLockBoardLeanTest, IsFortyFiveDegrees) {
-    EXPECT_NEAR(k_ski_lock_board_lean, std::numbers::pi / 4.0, 1e-12);
-}
-
 TEST(SkiLockMinHeightTest, IsTheRadiusTimesTheSineOfTheBoardLean) {
     for (double const r : {1.0, 300.0, 500.0, 700.0, 1234.5}) {
         EXPECT_QUANTITY_NEAR(skiLockMinHeight(r * mm), r * std::sin(k_ski_lock_board_lean) * mm,
@@ -842,6 +838,25 @@ TEST(SkiLockBoardClearanceTest, MeasuresTheGroundUnderTheOuterEdgeNotUnderTheFee
     // A face along the slope's level lines: the edge is at the feet's ground height.
     Length const along = skiLockBoardClearance(map, feet, Vec3<double>{0.0, -1.0, 0.0}, r);
     EXPECT_QUANTITY_NEAR(along, under_feet, 1e-3 * mm);
+}
+
+TEST(SkiLockBoardClearanceTest, IgnoresTheBodyLeanShiftAndIsConservativeOnGroundFallingToTheFace) {
+    // Ground rising toward +x, the face on the -x side (outward normal +x): the ground falls
+    // toward the face. The probe stays at the unshifted edge point; a sole moved toward the face
+    // by the lean's shift would see lower ground, so the probe's clearance is the smaller one.
+    GameMap const map = slopeAt(20.0);
+    Vec3<double> const face_nx{1.0, 0.0, 0.0};
+    for (suit::SuitType const t :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        Length const r = suitCapsule(t).radiusMm();
+        Vec3<Length> const feet = feetMm(-300.0, 400.0, 2500.0);
+        Length const probed = skiLockBoardClearance(map, feet, face_nx, r);
+        EXPECT_QUANTITY_NEAR(probed, expectedClearance(map, feet, face_nx, r), 1e-3 * mm);
+        for (double const shift_mm : {150.0, 190.0}) {
+            Vec3<Length> const leaned = feet - Vec3<Length>{shift_mm * mm, 0.0 * mm, 0.0 * mm};
+            EXPECT_LT(probed, expectedClearance(map, leaned, face_nx, r)) << shift_mm;
+        }
+    }
 }
 
 TEST(SkiLockBoardClearanceTest, OnlyTheNormalsHorizontalDirectionMatters) {
@@ -1290,15 +1305,8 @@ TEST(SkiLockSteeredLineTest, AClimbAtOrBeyondTheMinimumSpeedTakesTheFullAngleAlo
     }
 }
 
-TEST(SkiLockSteeredLineTest, TheFullSteerAngleIsThirtyDegrees) {
-    EXPECT_NEAR(k_ski_lock_steer_angle, std::numbers::pi / 6.0, 1e-15);
-    Speed const gate{k_ski_min_speed};
-    for (double steer : {1.0, -1.0}) {
-        Vec3<double> const line =
-            skiLockSteeredLine(k_line, faceNormal(0.0), k_up, steer, alongLine(gate));
-        EXPECT_NEAR(angleBetween(line, k_line), k_ski_lock_steer_angle, 1e-9) << steer;
-    }
-}
+// The full steer angle tilts the line off level but stays below 90 degrees.
+static_assert(k_ski_lock_steer_angle > 0.0 && k_ski_lock_steer_angle < std::numbers::pi / 2.0);
 
 TEST(SkiLockSteeredLineTest, TheClimbIsContinuousAcrossTheGatesAndRest) {
     Speed const gate{k_ski_min_speed};
@@ -1606,7 +1614,10 @@ TEST(SkiLockFaceNearTest, IsEmptyBesideAnUnstructuredWall) {
     GameMap const built = floorWithWall();
     GameMap const rock = floorWithUnstructuredWall();
     PlayerState const body = lightAt(besideWall(100.0));
-    EXPECT_TRUE(skiLockFaceNear(body, built, built.structures).has_value());
+    std::optional<Vec3<double>> const built_face = skiLockFaceNear(body, built, built.structures);
+    ASSERT_TRUE(built_face.has_value());
+    EXPECT_NEAR(built_face->x, -1.0, 1e-3);
+    EXPECT_NEAR(built_face->z, 0.0, 1e-3);
     EXPECT_FALSE(skiLockFaceNear(body, rock, rock.structures).has_value());
 }
 

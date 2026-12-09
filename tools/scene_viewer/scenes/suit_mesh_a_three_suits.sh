@@ -8,19 +8,23 @@
 # mesh` and once with `--suit-model body` (for comparison).
 # Output: <out>/<model>_<size>/<camera>/.
 # Correct (mesh): a dark, smooth figure in the darkened body colour; no pack on the back (the
-# thruster stalks and arm sockets only); the visor a hard-edged band in the effect colour standing out of the smooth head; the
-# torso one continuous form from the shoulders to the hips, wider at the shoulders and hips than at
-# the waist; the limbs tapering toward wrists and ankles; no gap at shoulders, elbows, hips or
-# knees; hands, wrist laser box, thrusters, utility arm and weapons the same primitives as with
-# body. Wrong: a part lit from the wrong side (inside-out), a gap or step at a joint, a pack slab,
-# the visor in the dark undersuit tone, parts floating apart, left and right swapped.
+# thruster stalks and arm sockets only); the visor a hard-edged band in the effect colour standing
+# out of the smooth head; the torso one continuous form from the shoulders to the hips, wider at the
+# shoulders and hips than at the waist; the limbs tapering toward wrists and ankles; no gap at
+# shoulders, elbows, hips or knees; hands, wrist laser box, thrusters, utility arm and weapons the
+# same primitives as with body. Wrong: a part lit from the wrong side (inside-out), a gap or step at
+# a joint, a pack slab, the visor in the dark undersuit tone, parts floating apart, left and right
+# swapped.
 # Extra arguments after the output directory go to the scene viewer. Run
 # `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-out="${1:-/tmp/unbound_sv/suit_mesh_a_three_suits}"
-shift || true
+out="/tmp/unbound_sv/suit_mesh_a_three_suits"
+if [[ $# -gt 0 && "$1" != --* ]]; then
+    out="${1:-$out}"
+    shift
+fi
 V=bazel-bin/tools/scene_viewer/scene_viewer
 
 for model in mesh body; do

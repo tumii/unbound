@@ -46,8 +46,11 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-out="${1:-/tmp/unbound_sv/ski_board_b_wall_lock}"
-shift || true
+out="/tmp/unbound_sv/ski_board_b_wall_lock"
+if [[ $# -gt 0 && "$1" != --* ]]; then
+    out="${1:-$out}"
+    shift
+fi
 view_for() {
     case "$1" in
         third) view=(--camera third) ;;

@@ -24,9 +24,9 @@ std::string saveScreenshot(ScreenshotPixels const& pixels, std::string const& di
 ///   `pixels.width <= 0 || pixels.height <= 0`, when `pixels.data.size() < width * height * 4`
 ///   (a short buffer is never read past its end), when the parent directory cannot be created
 ///   (e.g. a path component that is an existing plain file), or when the file cannot be opened
-///   or written. Extra trailing bytes in `data` are ignored. Never throws. The written file
-///   starts with the 8-byte PNG signature `89 50 4E 47 0D 0A 1A 0A`.
-/// \todo ISSUE 26-11-25-22 saveScreenshotTo does not document its success print
+///   or written. Extra trailing bytes in `data` are ignored. Prints `[screenshot] <path>` to
+///   stdout on success, nothing on failure. Never throws. The written file starts with the
+///   8-byte PNG signature `89 50 4E 47 0D 0A 1A 0A`.
 [[nodiscard]] bool saveScreenshotTo(ScreenshotPixels const& pixels, std::string const& path);
 
 }  // namespace unbound::app

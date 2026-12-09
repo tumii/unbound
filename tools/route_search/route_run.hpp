@@ -35,8 +35,8 @@ struct RolloutOptions {
 };
 
 /// \brief One traced tick: the sample before the tick and the input applied in it.
-/// \todo ISSUE 26-12-02-02 RouteTraceRow does not say which point x/y/z are
-/// \detail Row 0 is the spawned state (tick 0, before the first run tick). Row k is the sample
+/// \detail `x_mm`/`y_mm`/`z_mm` are the body's `position`, the feet (`AgentBody`). Row 0 is the
+/// spawned state (tick 0, before the first run tick). Row k is the sample
 ///   before run tick k (tick = k), the follower's leg and carrying after its call for that tick,
 ///   and the input applied in it; a run with `ticks` = n has rows 0..n (row n: the final sample
 ///   with the follower's final leg and carrying, input fields all false/0), except k_lost_body,
@@ -86,7 +86,6 @@ struct RolloutResult {
 ///   the one before the grab's tick and the home gap the samples from that one on. Tier 5 when
 ///   captured and (start_armor - end_armor) * 100 <= start_armor * armor_budget_pct, else 4.
 ///   Deterministic: equal inputs give equal results.
-/// \todo ISSUE 26-12-01-13 Route search: stall end untested
 [[nodiscard]] RolloutResult rollRoute(GameMap const& map, route::Route const& route,
                                       RolloutOptions const& options);
 

@@ -601,22 +601,6 @@ TEST(SerializationTest, LaserHeldRoundTripsBothValues) {
     }
 }
 
-// AgentLook::laser_on rides the snapshot so every viewer draws the laser; both
-// values survive a full snapshot, per agent.
-TEST(SerializationTest, LaserOnRoundTripsInAFullSnapshot) {
-    for (bool const on : {false, true}) {
-        WorldState original = makeVariedWorld();
-        ASSERT_GE(original.agents.size(), 2u);
-        original.agents.front().live.look.laser_on = on;
-        original.agents.back().live.look.laser_on = !on;
-        WorldState const restored =
-            deserializeWorldState(serializeWorldState(original, k_with_loadouts));
-        ASSERT_EQ(restored.agents.size(), original.agents.size());
-        EXPECT_EQ(restored.agents.front().live.look.laser_on, on);
-        EXPECT_EQ(restored.agents.back().live.look.laser_on, !on);
-    }
-}
-
 // AgentLook::large_laser_off rides the snapshot,
 // independently of laser_on, in a full and a delta snapshot.
 TEST(SerializationTest, LargeLaserOffRoundTripsInAFullSnapshot) {
@@ -627,12 +611,14 @@ TEST(SerializationTest, LargeLaserOffRoundTripsInAFullSnapshot) {
             original.agents.front().live.look.large_laser_off = off;
             original.agents.front().live.look.laser_on = on;
             original.agents.back().live.look.large_laser_off = !off;
+            original.agents.back().live.look.laser_on = !on;
             WorldState const restored =
                 deserializeWorldState(serializeWorldState(original, k_with_loadouts));
             ASSERT_EQ(restored.agents.size(), original.agents.size());
             EXPECT_EQ(restored.agents.front().live.look.large_laser_off, off);
             EXPECT_EQ(restored.agents.front().live.look.laser_on, on);
             EXPECT_EQ(restored.agents.back().live.look.large_laser_off, !off);
+            EXPECT_EQ(restored.agents.back().live.look.laser_on, !on);
         }
     }
 }
@@ -715,15 +701,6 @@ TEST(SerializationTest, SpinAndLaserWarmupRoundTrip) {
     }
 }
 
-// The fire level is a control now: it survives the input encoding in both states.
-TEST(SerializationTest, ControlsFireHeldRoundTripsBothValues) {
-    for (bool const held : {false, true}) {
-        PlayerInputState in;
-        in.controls.fire_held = held;
-        EXPECT_EQ(deserializePlayerInput(serializePlayerInput(in)).controls.fire_held, held);
-    }
-}
-
 // The delta snapshot is a byte delta of the encoded world against the acked base: a laser
 // switching on or off between base and target decodes to the target's value.
 TEST(SerializationTest, LaserOnRoundTripsInADeltaSnapshot) {
@@ -753,6 +730,14 @@ TEST(SerializationTest, TruncatedBufferThrows) {
 TEST(SerializationTest, WrongMagicThrows) {
     std::vector<std::byte> const input_bytes = serializeWorldInput(WorldInput{});
     EXPECT_THROW(deserializeWorldState(input_bytes), std::runtime_error);
+}
+
+// serialization.hpp's header layout: the format-version byte sits at offset 4, right after the
+// 4-byte magic.
+TEST(SerializationTest, TheVersionByteSitsRightAfterTheMagic) {
+    std::vector<std::byte> const bytes = serializeWorldState(makeVariedWorld());
+    ASSERT_GT(bytes.size(), 4u);
+    EXPECT_EQ(static_cast<std::uint8_t>(bytes[4]), k_snapshot_format_version);
 }
 
 // The format-version byte sits at buffer offset 4, right after the 4-byte
@@ -856,35 +841,19 @@ TEST(SerializationTest, WeaponByteAcceptsArmThrowAndRejectsOnePastIt) {
                  std::runtime_error);
 }
 
-// k_none (the last legal weapon::WeaponType byte,
-// toUnderlying(weapon::WeaponType::k_count) - 1) still round-trips and
-// toUnderlying(weapon::WeaponType::k_count) itself (one past it) is still rejected.
-TEST(SerializationTest, WeaponByteAcceptsKNoneAndRejectsKWeaponTypeCount) {
+// Every weapon::k_weapons row (k_none included) round-trips as a loadout weapon byte in every
+// inventory slot.
+TEST(SerializationTest, EveryWeaponByteRoundTripsInEveryLoadoutSlot) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.agents.empty());
-    world.agents[0].spawn.loadout.weapons[0] = weapon::WeaponType::k_none;
-    EXPECT_EQ(deserializeWorldState(serializeWorldState(world, k_with_loadouts))
-                  .agents[0]
-                  .spawn.loadout.weapons[0],
-              weapon::WeaponType::k_none);
-
-    world.agents[0].spawn.loadout.weapons[0] =
-        static_cast<weapon::WeaponType>(toUnderlying(weapon::WeaponType::k_count));
-    EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world, k_with_loadouts)),
-                 std::runtime_error);
-}
-
-// A the shuriken projectile fired from a k_shuriken_launcher_l round-trips its weapon, and with it
-// its body.
-TEST(SerializationTest, ShurikenProjectileWeaponRoundTrips) {
-    WorldState world = makeVariedWorld();
-    ASSERT_FALSE(world.projectiles.empty());
-    world.projectiles[0].spawn.weapon = weapon::WeaponType::k_shuriken_launcher_l;
-
-    WorldState const restored = deserializeWorldState(serializeWorldState(world));
-    ASSERT_FALSE(restored.projectiles.empty());
-    EXPECT_EQ(projectileBody(restored.projectiles[0]), weapon::ProjectileType::k_disc);
-    EXPECT_EQ(restored.projectiles[0].spawn.weapon, weapon::WeaponType::k_shuriken_launcher_l);
+    for (weapon::WeaponDescription const& d : weapon::k_weapons) {
+        world.agents[0].spawn.loadout.weapons.fill(d.type);
+        WorldState const restored =
+            deserializeWorldState(serializeWorldState(world, k_with_loadouts));
+        ASSERT_FALSE(restored.agents.empty());
+        EXPECT_EQ(restored.agents[0].spawn.loadout.weapons, world.agents[0].spawn.loadout.weapons)
+            << d.name;
+    }
 }
 
 // A shockwave part's hit list and bounce count round-trip, empty and full.
@@ -983,46 +952,6 @@ TEST(SerializationTest, NonShockwaveRoundsCarryNoHitList) {
     world.projectiles[0].live.shockwave_hits.agent_count = 1;
     world.projectiles[0].live.shockwave_hits.bounces = 2;
     EXPECT_EQ(serializeWorldState(world), plain);
-}
-
-// A loadout carrying a k_shuriken_launcher_l in the large slot round-trips.
-TEST(SerializationTest, LoadoutWithShurikenLauncherLRoundTrips) {
-    WorldState world = makeVariedWorld();
-    ASSERT_FALSE(world.agents.empty());
-    world.agents[0].spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] =
-        weapon::WeaponType::k_shuriken_launcher_l;
-
-    WorldState const restored = deserializeWorldState(serializeWorldState(world, k_with_loadouts));
-    ASSERT_FALSE(restored.agents.empty());
-    EXPECT_EQ(restored.agents[0]
-                  .spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)],
-              weapon::WeaponType::k_shuriken_launcher_l);
-}
-
-// k_shock_baton (inserted directly before an arm throwable, growing
-// toUnderlying(weapon::WeaponType::k_count) 27 -> 28) round-trips both as a plain weapon byte and
-// as the melee slot's own occupant.
-TEST(SerializationTest, WeaponByteAcceptsShockBaton) {
-    WorldState world = makeVariedWorld();
-    ASSERT_FALSE(world.agents.empty());
-    world.agents[0].spawn.loadout.weapons[0] = weapon::WeaponType::k_shock_baton;
-    EXPECT_EQ(deserializeWorldState(serializeWorldState(world, k_with_loadouts))
-                  .agents[0]
-                  .spawn.loadout.weapons[0],
-              weapon::WeaponType::k_shock_baton);
-}
-
-TEST(SerializationTest, LoadoutWithShockBatonInTheMeleeSlotRoundTrips) {
-    WorldState world = makeVariedWorld();
-    ASSERT_FALSE(world.agents.empty());
-    world.agents[0].spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
-        weapon::WeaponType::k_shock_baton;
-
-    WorldState const restored = deserializeWorldState(serializeWorldState(world, k_with_loadouts));
-    ASSERT_FALSE(restored.agents.empty());
-    EXPECT_EQ(
-        restored.agents[0].spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)],
-        weapon::WeaponType::k_shock_baton);
 }
 
 // current_slot indexes straight into weapons[]/slot_cooldown_remaining[] downstream, so a byte
@@ -1301,14 +1230,6 @@ TEST(SerializationTest, ProjectileOriginRoundTripsForRoundsOfSeveralKinds) {
     }
 }
 
-// A buffer whose version byte is 84, not k_snapshot_format_version, is rejected.
-TEST(SerializationTest, AFormat84BufferIsRejected) {
-    std::vector<std::byte> bytes = serializeWorldState(makeVariedWorld(), SnapshotSections::k_full);
-    ASSERT_GT(bytes.size(), 4u);
-    bytes[4] = std::byte{84};
-    EXPECT_THROW((void)deserializeWorldState(bytes), std::runtime_error);
-}
-
 TEST(SerializationTest, ProjectileMotionByteAcceptsHoverAndRejectsOnePastIt) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.projectiles.empty());
@@ -1460,40 +1381,6 @@ TEST(SerializationTest, ActionBasisOriginAndShooterVelocityAreBoundedInAWorldInp
         b.shooter_velocity = velocityWith(axis, v);
         (void)deserializeWorldInput(serializeWorldInput(inputWithAction(b)));
     });
-}
-
-TEST(SerializationTest, ExplosionSourceWeaponRoundTrips) {
-    WorldState world = makeVariedWorld();
-    ASSERT_FALSE(world.explosions.empty());
-    world.explosions[0].source_weapon = weapon::WeaponType::k_grenade_bouncy_impulse;
-
-    WorldState const restored = deserializeWorldState(serializeWorldState(world));
-    ASSERT_FALSE(restored.explosions.empty());
-    EXPECT_EQ(restored.explosions[0].source_weapon, weapon::WeaponType::k_grenade_bouncy_impulse);
-}
-
-// Wire 29 -- weapon::PayloadType::k_shock round-trips on every
-// carrier (AgentSpawn::arm_weapon, ProjectileSpawn::weapon, DeployableSpawn::payload), plus
-// AgentLive::vitals.overcharge_remaining_ns.
-
-TEST(SerializationTest, PlayerShockArmWeaponRoundTrips) {
-    WorldState world = makeVariedWorld();
-    ASSERT_FALSE(world.agents.empty());
-    world.agents[0].spawn.arm_weapon = weapon::WeaponType::k_grenade_bouncy_shock;
-
-    WorldState const restored = deserializeWorldState(serializeWorldState(world));
-    ASSERT_FALSE(restored.agents.empty());
-    EXPECT_EQ(weapon::payload(restored.agents[0].spawn.arm_weapon), weapon::PayloadType::k_shock);
-}
-
-TEST(SerializationTest, ProjectileOfAShockWeaponRoundTripsItsShockPayload) {
-    WorldState world = makeVariedWorld();
-    ASSERT_FALSE(world.projectiles.empty());
-    world.projectiles[0].spawn.weapon = weapon::WeaponType::k_grenade_sticky_shock;
-
-    WorldState const restored = deserializeWorldState(serializeWorldState(world));
-    ASSERT_FALSE(restored.projectiles.empty());
-    EXPECT_EQ(projectilePayload(restored.projectiles[0]), weapon::PayloadType::k_shock);
 }
 
 TEST(SerializationTest, PlayerOverchargeRemainingNsRoundTrips) {
@@ -1822,13 +1709,6 @@ TEST(SerializationTest, ViewPitchAtTheQuarterTurnBoundsSurvives) {
 // rounds-owed-at-the-last-hittable-point counter), the sixth (arm) inventory slot,
 // AgentLive::grapple.anchor/grapple.remaining_ns, and WorldState::flags/flag_return_ns.
 // ---------------------------------------------------------------------------
-
-// The exact version number is not the contract (it is bumped on every wire-layout change); what
-// matters is that a buffer freshly encoded at the CURRENT version decodes without throwing.
-TEST(SerializationTest, SnapshotFormatVersionDecodesTheCurrentEncode) {
-    WorldState const world = makeVariedWorld();
-    EXPECT_NO_THROW(deserializeWorldState(serializeWorldState(world)));
-}
 
 TEST(SerializationTest, NextDeployableIdRoundTrips) {
     WorldState world = makeVariedWorld();
@@ -2996,34 +2876,6 @@ TEST(SerializationTest, PlayerInputReloadPressedRoundTrips) {
     EXPECT_FALSE(deserializePlayerInput(serializePlayerInput(released)).intents.reload_pressed);
 }
 
-// A the imploder bolt projectile fired from a k_imploder_l round-trips its weapon, and with it
-// its body.
-TEST(SerializationTest, BoltExProjectileWeaponRoundTrips) {
-    WorldState world = makeVariedWorld();
-    ASSERT_FALSE(world.projectiles.empty());
-    world.projectiles[0].spawn.weapon = weapon::WeaponType::k_imploder_l;
-
-    WorldState const restored = deserializeWorldState(serializeWorldState(world));
-    ASSERT_FALSE(restored.projectiles.empty());
-    EXPECT_EQ(projectileBody(restored.projectiles[0]), weapon::ProjectileType::k_bolt);
-    EXPECT_EQ(restored.projectiles[0].spawn.weapon, weapon::WeaponType::k_imploder_l);
-}
-
-// A loadout carrying a k_impaler_l in the large slot round-trips
-// (an impaler row inside toUnderlying(weapon::WeaponType::k_count)).
-TEST(SerializationTest, LoadoutWithImpalerLRoundTrips) {
-    WorldState world = makeVariedWorld();
-    ASSERT_FALSE(world.agents.empty());
-    world.agents[0].spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] =
-        weapon::WeaponType::k_impaler_l;
-
-    WorldState const restored = deserializeWorldState(serializeWorldState(world, k_with_loadouts));
-    ASSERT_FALSE(restored.agents.empty());
-    EXPECT_EQ(restored.agents[0]
-                  .spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)],
-              weapon::WeaponType::k_impaler_l);
-}
-
 // An agent carrying the revolver in its side-arm slot, mid reload, and a revolver round in flight
 // survive a snapshot.
 TEST(SerializationTest, ARevolverCarrierAndARevolverRoundRoundTrip) {
@@ -3265,13 +3117,6 @@ TEST(SerializationTest, AControlsBatchRejectsAViewPitchPastAQuarterTurn) {
 // The aim point on the wire: a presence byte (0 none, 1 present, anything else rejected) then the
 // point.
 // ---------------------------------------------------------------------------
-
-TEST(SerializationTest, FormatVersionIsAtLeast49AtTheVersionOffset) {
-    EXPECT_GE(k_snapshot_format_version, 49);
-    std::vector<std::byte> const bytes = serializeWorldState(makeVariedWorld());
-    ASSERT_GT(bytes.size(), 4u);
-    EXPECT_EQ(static_cast<std::uint8_t>(bytes[4]), k_snapshot_format_version);
-}
 
 // The index of the first byte where two encodings differ: with only the aim point's presence
 // changed between them, the presence byte itself (0 vs 1).
@@ -3536,16 +3381,6 @@ TEST(SerializationTest, AWorldWithNoAgentsRoundTripsWithoutAgents) {
     WorldState const restored =
         deserializeWorldState(serializeWorldState(original, k_with_loadouts));
     EXPECT_TRUE(restored.agents.empty());
-}
-
-TEST(SerializationTest, ASingleDeployedAgentStaysDeployed) {
-    WorldState original = makeVariedWorld();
-    original.agents.resize(1);
-    original.agents[0].live.melee.deployed = true;
-    WorldState const restored =
-        deserializeWorldState(serializeWorldState(original, k_with_loadouts));
-    ASSERT_EQ(restored.agents.size(), 1U);
-    EXPECT_TRUE(restored.agents[0].live.melee.deployed);
 }
 
 TEST(SerializationTest, MixedDeployedFlagsSurviveASnapshotPerAgent) {

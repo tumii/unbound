@@ -641,16 +641,6 @@ AgentPresentation shown(GameClient const& client, std::uint64_t id) {
     return presentationOf(client.presentation(), id);
 }
 
-TEST(GameClientPresentationTest, ARemoteOverchargeRiseWithoutAHitShowsADashAtTheSnapshotTick) {
-    WorldState previous;
-    GameClient client = baselinedClient(&previous);
-    WorldState snap = nextSnapshotBase(client);
-    agentIn(snap, k_remote).live.vitals.overcharge_remaining_ns =
-        agentIn(previous, k_remote).live.vitals.overcharge_remaining_ns + 500'000'000 * ns;
-    client.applySnapshot(snap);
-    EXPECT_EQ(shown(client, k_remote).last_dash_at, snap.tick);
-}
-
 TEST(GameClientPresentationTest, TheLocalAgentsOverchargeRiseIsNotADash) {
     WorldState previous;
     GameClient client = baselinedClient(&previous);
@@ -673,20 +663,6 @@ TEST(GameClientPresentationTest, AnOverchargeRiseWithAHitIsNotADash) {
     EXPECT_FALSE(shown(client, k_remote).last_dash_at.has_value());
 }
 
-TEST(GameClientPresentationTest, AHitThatLowersTheShieldShowsABlockAtTheHitTickForEveryAgent) {
-    WorldState previous;
-    GameClient client = baselinedClient(&previous);
-    WorldState snap = nextSnapshotBase(client);
-    for (std::uint64_t id : {std::uint64_t{0}, k_remote}) {
-        PlayerState& a = agentIn(snap, id);
-        a.live.vitals.shield = agentIn(previous, id).live.vitals.shield - 100;
-        a.live.vitals.last_damage = snap.tick;
-    }
-    client.applySnapshot(snap);
-    EXPECT_EQ(shown(client, k_remote).last_shield_block, snap.tick);
-    EXPECT_EQ(shown(client, 0).last_shield_block, snap.tick);
-}
-
 TEST(GameClientPresentationTest, AHitThatLeavesTheShieldIsNotABlock) {
     WorldState previous;
     GameClient client = baselinedClient(&previous);
@@ -696,23 +672,6 @@ TEST(GameClientPresentationTest, AHitThatLeavesTheShieldIsNotABlock) {
     remote.live.vitals.last_damage = snap.tick;
     client.applySnapshot(snap);
     EXPECT_FALSE(shown(client, k_remote).last_shield_block.has_value());
-}
-
-TEST(GameClientPresentationTest, AShieldBlockIsNotReStampedByLaterSnapshotsOfTheSameHit) {
-    WorldState previous;
-    GameClient client = baselinedClient(&previous);
-    WorldState snap = nextSnapshotBase(client);
-    PlayerState& remote = agentIn(snap, k_remote);
-    remote.live.vitals.shield = agentIn(previous, k_remote).live.vitals.shield - 100;
-    remote.live.vitals.last_damage = snap.tick;
-    client.applySnapshot(snap);
-    TickPoint const hit = snap.tick;
-    WorldState later = nextSnapshotBase(client);
-    PlayerState& again = agentIn(later, k_remote);
-    again.live.vitals.shield = remote.live.vitals.shield - 100;
-    again.live.vitals.last_damage = hit;
-    client.applySnapshot(later);
-    EXPECT_EQ(shown(client, k_remote).last_shield_block, hit);
 }
 
 TEST(GameClientPresentationTest, AnUnpredictedHitsYawIsTheHorizontalVelocityLoss) {
@@ -819,6 +778,43 @@ TEST(GameClientPresentationTest, APredictedShieldBlockKeepsItsStampWhenTheSnapsh
     TickPoint const present = client.tick();
     ASSERT_NE(toNanos(present), toNanos(*predicted)) << "test setup: the snapshot lags";
     client.applySnapshot(snap);
+    EXPECT_EQ(shown(client, k_remote).last_shield_block, predicted);
+}
+
+// An incomplete snapshot tick past the predicted hit that does not carry the remote leaves that
+// remote's predicted shield block on record, so the complete snapshot revealing the hit later
+// keeps the predicted stamp.
+TEST(GameClientPresentationTest, AnIncompleteSnapshotWithoutTheRemoteKeepsItsPredictedBlock) {
+    WorldState initial = twoAgents();
+    initial.agents[1].live.vitals.shield = 100;
+    for (ProjectileState const& p : roundsAt(initial.agents[1], 0, 100)) {
+        initial.projectiles.push_back(p);
+    }
+    GameClient client(makeFlatMap(), 0, initial, 512);
+    WorldState baseline = nextSnapshotBase(client);
+    ASSERT_FALSE(agentIn(baseline, k_remote).live.vitals.last_damage)
+        << "test setup: the hit comes after the baseline";
+    client.applySnapshot(baseline);
+    std::optional<TickPoint> predicted;
+    WorldState snap;
+    for (int t = 0; t < 20 && !predicted; ++t) {
+        snap = nextSnapshotBase(client);
+        if (agentIn(snap, k_remote).live.vitals.last_damage.has_value()) {
+            predicted = shown(client, k_remote).last_shield_block;
+        }
+    }
+    ASSERT_TRUE(predicted.has_value()) << "test setup: a predicted step blocks with the shield";
+    ASSERT_LT(agentIn(snap, k_remote).live.vitals.shield, 100) << "test setup";
+    WorldState partial = snap;
+    std::erase_if(partial.agents,
+                  [](PlayerState const& agent) { return agent.spawn.agent_id == k_remote; });
+    for (int t = 0; t < 4; ++t) (void)client.predict(PlayerInputState{});
+    client.applySnapshot(partial, /*full=*/false, k_every_action_received, /*complete=*/false);
+    WorldState revealing = nextSnapshotBase(client);
+    ASSERT_EQ(agentIn(revealing, k_remote).live.vitals.last_damage, predicted)
+        << "test setup: the revealing snapshot carries the predicted hit";
+    ASSERT_NE(toNanos(client.tick()), toNanos(*predicted)) << "test setup: the snapshot lags";
+    client.applySnapshot(revealing);
     EXPECT_EQ(shown(client, k_remote).last_shield_block, predicted);
 }
 

@@ -4,9 +4,13 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <numbers>
 
 #include "gtest/gtest.h"
+#include "src/unbound/world/team_palette.hpp"
+#include "unbound/common/color.hpp"
+#include "unbound/game/game_mode.hpp"
 
 namespace unbound {
 namespace {
@@ -19,13 +23,21 @@ double radialDistance(PlayBoundsMm const& c, BoundsPointMm const& p) {
 
 // ---- BoundsStyle ----
 
-TEST(BoundsStyleTest, DefaultIsTheDocumentedPurpleAtOneMetre) {
+// The default line is drawn at full strength with a positive spacing, in a colour no team role
+// uses (compared in 8 bits, the team palette's resolution).
+TEST(BoundsStyleTest, DefaultIsOpaqueWithPositiveSpacingAndNoTeamsColour) {
     BoundsStyle const style;
-    EXPECT_FLOAT_EQ(style.color.r, 0.62f);
-    EXPECT_FLOAT_EQ(style.color.g, 0.20f);
-    EXPECT_FLOAT_EQ(style.color.b, 0.95f);
     EXPECT_FLOAT_EQ(style.color.a, 1.0f);
-    EXPECT_DOUBLE_EQ(style.grid_spacing_mm, 1000.0);
+    EXPECT_GT(style.grid_spacing_mm, 0.0);
+
+    auto const to8 = [](float v) { return static_cast<std::uint8_t>(std::lround(v * 255.0f)); };
+    Color const line{to8(style.color.r), to8(style.color.g), to8(style.color.b), 255};
+    for (int t = 0; t <= k_max_teams; ++t) {
+        TeamColors const c = canonicalTeamColors(static_cast<std::uint8_t>(t));
+        EXPECT_NE(line, c.team) << "team " << t;
+        EXPECT_NE(line, c.effect) << "team " << t;
+        EXPECT_NE(line, c.player) << "team " << t;
+    }
 }
 
 // ---- boundsContain ----

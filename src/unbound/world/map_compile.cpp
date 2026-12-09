@@ -9,6 +9,7 @@
 #include <string_view>
 #include <vector>
 
+#include "src/unbound/world/map_catalog.hpp"
 #include "src/unbound/world/map_compile_lib.hpp"
 #include "src/unbound/world/map_data.hpp"
 
@@ -63,7 +64,7 @@ int main(int argc, char** argv) {
             out_path = positional[1];
         } else {
             std::filesystem::path derived(manifest_path);
-            derived.replace_extension(".ubdmap");
+            derived.replace_extension(unbound::k_map_file_extension);
             out_path = derived.string();
         }
 

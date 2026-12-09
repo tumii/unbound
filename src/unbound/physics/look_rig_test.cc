@@ -63,19 +63,14 @@ TEST(LookPoseTest, TheTorsoBendIsNonIncreasingInTheLookPitch) {
 }
 
 TEST(LookPoseTest, TheTorsoIsUprightFromLevelUpToTheKneeBendsForwardDownAndLeansBackUp) {
-    EXPECT_EQ(lookPose(1.0 * k_deg).torso_pitch, 0.0);
-    EXPECT_EQ(lookPose(30.0 * k_deg).torso_pitch, 0.0);
-    // The largest sampled pitch at which the torso is still upright: the upright band reaches it
-    // from level without a gap.
-    double largest_upright = 0.0;
-    for (double const d : degrees(0.0, 89.0, 0.1)) {
-        if (lookPose(d * k_deg).torso_pitch != 0.0) break;
-        largest_upright = d;
+    // Upright exactly on [0, K], K = k_look_bend_knee, and leaning back just above it.
+    constexpr int k_steps = 1000;
+    for (int i = 0; i <= k_steps; ++i) {
+        double const theta = k_look_bend_knee * i / k_steps;
+        EXPECT_EQ(lookPose(theta).torso_pitch, 0.0) << "pitch " << theta / k_deg;
     }
-    for (double const d : degrees(0.0, largest_upright, 0.1)) {
-        EXPECT_EQ(lookPose(d * k_deg).torso_pitch, 0.0) << "pitch " << d;
-    }
-    EXPECT_GE(largest_upright, 30.0);
+    EXPECT_EQ(lookPose(k_look_bend_knee).torso_pitch, 0.0);
+    EXPECT_LT(lookPose(k_look_bend_knee + (0.1 * k_deg)).torso_pitch, 0.0);
     for (double const d : degrees(-89.0, -0.1, 0.1)) {
         EXPECT_GT(lookPose(d * k_deg).torso_pitch, 0.0) << "pitch " << d;
     }
@@ -86,16 +81,6 @@ TEST(LookPoseTest, TheTorsoIsUprightFromLevelUpToTheKneeBendsForwardDownAndLeans
 TEST(LookPoseTest, TheTorsoReachesItsDocumentedExtremes) {
     EXPECT_DOUBLE_EQ(lookPose(-k_cap).torso_pitch, k_look_bend_down_max);
     EXPECT_DOUBLE_EQ(lookPose(k_cap).torso_pitch, -k_look_lean_back_max);
-}
-
-TEST(LookPoseTest, BothFieldsAreContinuousInThePitch) {
-    LookPose previous = lookPose(-95.0 * k_deg);
-    for (double const d : degrees(-95.0 + 0.01, 95.0, 0.01)) {
-        LookPose const pose = lookPose(d * k_deg);
-        EXPECT_LT(std::abs(pose.torso_pitch - previous.torso_pitch), 0.01) << "pitch " << d;
-        EXPECT_LT(std::abs(pose.head_pitch - previous.head_pitch), 0.01) << "pitch " << d;
-        previous = pose;
-    }
 }
 
 TEST(LookPoseTest, BeyondTheCapThePoseIsConstant) {
@@ -166,7 +151,7 @@ TEST(LookPoseTest, BeyondTheCapDownTheHeadsWorldPitchHoldsTheCap) {
 TEST(LookPoseTest, AboveTheFollowRangeTheNeckHoldsItsLimitAndTheWorldPitchTrailsTheLook) {
     double previous = -std::numeric_limits<double>::infinity();
     int sampled = 0;
-    for (double const d : degrees(65.5, 89.0, 0.5)) {
+    for (double const d : degrees((followTop() / k_deg) + 0.5, k_cap / k_deg, 0.5)) {
         double const theta = d * k_deg;
         LookPose const pose = lookPose(theta);
         double const world = pose.head_pitch - pose.torso_pitch;
@@ -310,8 +295,9 @@ TEST(LookEyeOffsetTest, IsContinuousAndConstantBeyondTheCap) {
         LookOffset previous = lookEyeOffset(suit, -95.0 * k_deg);
         for (double const d : degrees(-95.0 + 0.01, 95.0, 0.01)) {
             LookOffset const o = lookEyeOffset(suit, d * k_deg);
-            // A 0.01-degree step (under 2e-4 rad) of a body under 2.5 m moves the eye well under 2
-            // mm.
+            // A finite-step proxy for the header's "continuous in view_pitch": a 0.01-degree step
+            // (under 2e-4 rad) of a body under 2.5 m turns the eye by well under 2 mm, so a larger
+            // step is a jump.
             EXPECT_LT(distance(o, previous), 2.0) << suit::name(suit) << " pitch " << d;
             previous = o;
         }

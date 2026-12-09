@@ -32,26 +32,31 @@ namespace unbound {
 ///   [-half_z, half_z] at which (x, y) lies inside `boxSectionAt(box, z)`: the top z inside the
 ///   top rectangle (and, under an overhanging side with a negative inset, wherever the point is
 ///   under the top face), the height where the point meets a sloped side between the top
-///   rectangle and the footprint for a positive inset, nothing where no height holds the point; an
-///   arc uses its outer shell as a full ring (sweep ignored -- a spawn over a missing top quarter
-///   starts at ring height and drops in), a sloped one that ring lifted by slope * local y. A bend
-///   likewise uses its outer shell as a full ring around its centreline: where the plan-view
-///   point lies within r_out = radius_mm + (arc_concave ? thickness_mm : 0) of the centreline
-///   (for a bowl, within r_out of the axis) at a revolution angle in [0, bend_rad], it contributes
-///   center_z + sqrt(r_out^2 - e^2), e the in-plane distance from the centreline; nothing
-///   elsewhere. Spawn-time only, never the hot path. A frustum (yaw
+///   rectangle and the footprint for a positive inset, nothing where no height holds the point. An
+///   arc, within its extrusion (|local y| <= length_mm / 2), contributes the highest point of its
+///   wall cross-section on the vertical line at local x: the shell band between r_in and r_out
+///   (arc_concave: radius_mm to radius_mm + thickness_mm; otherwise radius_mm - thickness_mm,
+///   floored at 0, to radius_mm) intersected with the swept angles [sweep_start_rad,
+///   sweep_start_rad + sweep_rad] (0 at local -z, increasing toward local +x; a sweep_rad >= 2*pi
+///   is the full ring, so its top is center_z + sqrt(r_out^2 - x^2)); rounded lips are not
+///   counted; nothing where the line misses the swept band. A sloped arc lifts that height by
+///   slope * local y. A bend contributes the same for its cross-section in the meridian
+///   half-plane through the plan-view point (bendMeridianAt): where that half-plane lies at a
+///   revolution angle in [0, bend_rad], the highest point of the swept wall band on the vertical
+///   line at in-plane coordinate s_mm, plus center_z; nothing elsewhere. Spawn-time only, never
+///   the hot path. A frustum (yaw
 ///   ignored) contributes its top height at (x, y), with rho the horizontal distance from its axis:
 ///   the flat top (center_z + half_z) when rho <= top_radius_mm; the conical side's height
 ///   `center_z - half_z + (radius_mm - rho) / (radius_mm - top_radius_mm) * 2 half_z` when
 ///   top_radius_mm < rho <= radius_mm (only possible when the bottom is the wider end); nothing
 ///   beyond. A sphere contributes `center_z + sqrt(R^2 - rho^2)` for rho <= R, nothing beyond.
 /// \pre Every tapered box in `map.structures` (boxIsTapered) has `half_z_mm > 0` (boxSectionAt
-/// divides by it; the bake
-///   guarantees it through boxShapeValid). A plain box has no such requirement. A tilted box or
-///   wedge has half extents > 0, and a tilted box boxShapeValid (structureColumnSpan's
-///   precondition). A capsule has radius_mm > 0 and half_z_mm >= 0. A set `spawn_layer` is even
-///   and below `layers.size()` (loadMap and bakeMap guarantee it); undefined otherwise.
-/// \todo ISSUE 26-07-31-03 Fix spawnSurfaceHeight for upper ledges and partial arcs
+///   divides by it; the bake guarantees it through boxShapeValid). A plain box has no such
+///   requirement. A tilted box or wedge has half extents > 0, and a tilted box boxShapeValid
+///   (structureColumnSpan's precondition). A capsule has radius_mm > 0 and half_z_mm >= 0. A set
+///   `spawn_layer` is even and below `layers.size()` (loadMap and bakeMap guarantee it); undefined
+///   otherwise.
+/// \todo ISSUE 26-07-31-03 Fix spawnSurfaceHeight for upper ledges
 MilliMeterF64 spawnSurfaceHeight(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 y_mm);
 
 /// \brief How far below the top of a solid run a height must lie to count as buried in it, in

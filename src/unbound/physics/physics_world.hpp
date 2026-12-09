@@ -101,8 +101,6 @@ struct AgentStep {
 ///   constants and the derived free functions of kinematics/suit.hpp (`thrustAccel`,
 ///   `groundFrictionCoeff`, `dashImpulse`, `dashOverchargeNs`, `suitCapsule`). The returned state
 ///   keeps `prev.spawn.suit_type`.
-/// \todo ISSUE 26-10-29-20 step() contract: ego-frame axes, slice left/right sign, stored-normal
-/// rounding
 /// \pre `prev.spawn.suit_type` is a valid suit (not `k_count`); `now` is the tick this step
 ///   produces (the previous world tick plus one tick).
 /// \detail `input` holding `PlayerIntents` DECIDES this tick's actions from them (everything
@@ -164,18 +162,27 @@ struct AgentStep {
 ///   slope/gravity interactions would otherwise drift the player off it, silently desyncing from
 ///   the 2D renderer (which only ever draws the ground along the ideal line). This is what lets the
 ///   playable 2D slice be reoriented to any angle while staying internally consistent. Defaults to
-///   the original line: through the origin, along x. UNCLAMPED (free heading) instead drives
-///   movement from the input's quantized view_yaw and skips the slice projection -- see step()'s
-///   body. Jet: `jetEngaged` and `jetThrust` (agent_drive.hpp); every jetting tick drains
+///   the original line: through the origin, along x; a positive `move_x` (right) moves along
+///   +`slice.direction`. UNCLAMPED (free heading) instead drives movement from the input's
+///   quantized view_yaw and skips the slice projection: with `h = yawFromQuantum(view_yaw)`,
+///   forward (`move_f > 0`) is `(cos h, sin h, 0)` and right (`move_x > 0`) is `(sin h, -cos h, 0)`
+///   (`walkDirectionFor`, agent_drive.hpp) -- see step()'s body. Jet: `jetEngaged` and
+///   `jetThrust` (agent_drive.hpp); every jetting tick drains
 ///   `k_energy_drain_per_second` per second times `JetThrust::drain_share` (a hover pays for the
 ///   thrust it uses; a milli-energy remainder carries sub-unit drain
 ///   across ticks). Jump: `takeJumps`, `applyJumps` (`grounded` as in the ski field's step 3
 ///   below, whether or not the body is jetting this tick). Dash: `takeDashes`, `applyDashes`. Hand
 ///   weapons: `takeSlotSwitch`, `decaySlotCooldowns`, `takeMagazines`, `takeFire`
-///   (hand_weapons.hpp); melee: `takeMelee` (melee_step.hpp). Buckler: after the melee phase,
+///   (hand_weapons.hpp), in that order: the cooldowns decay (the current slot's by the whole
+///   tick) before the fire check reads them, so a current weapon whose remaining cooldown is at
+///   most one tick may fire on this tick; melee: `takeMelee` (melee_step.hpp). Buckler: after
+///   the melee phase,
 ///   while the melee slot's `k_buckler` is deployed with `deployed_at` set, the passive drain
 ///   `bucklerDrainSince(e) - bucklerDrainSince(e - k_physics_tick)` (game/buckler.hpp,
-///   `e = now - deployed_at`) leaves the pool, floored at 0 (0 on the commit tick). After
+///   `e = now - deployed_at`) leaves the pool, floored at 0 (0 on the commit tick). A late,
+///   back-dated commit (`deployed_at = now - lag`, `takeMelee`) is charged from the applying tick
+///   on, that tick paying `bucklerDrainSince(lag) - bucklerDrainSince(lag - k_physics_tick)`, and
+///   never for the lag ticks before it. After
 ///   `takeFire` and `takeArm`, `bucklerAfterShot` (melee_step.hpp) retracts a deployed buckler on a
 ///   tick a round is fired or an arm item released or the grapple cast, and restarts the melee
 ///   cooldown at `meleeCooldown(k_buckler)`; the drain of that tick is still paid. After the step,
@@ -242,7 +249,8 @@ struct AgentStep {
 ///   10. Jump and dash as stated above (a jump while skiing pushes along `n`); the lock's part of
 ///      a jump is `skiLockJump`.
 ///   11. Contacts: `resolveBodyContacts`.
-///   11b. Lock line: `skiLiftToLockLine`, after step 11's contacts.
+///   11b. Lock line: `skiLiftToLockLine`, after step 11's contacts; then a velocity of
+///      magnitude below `k_zero_velocity_threshold` (constants.hpp) becomes exactly zero.
 ///   12. End of tick: `skiTickEnd` at the end feet gives `out.body.skiing` and `ski_locked`;
 ///      `ski_normal` = `skiTickEnd`'s `s1.normal` quantized (k_attach_normal_scale) while
 ///      `skiing`, else zero; `ski_heading` = `h` quantized; the sample's `ski_axis` = `h`
@@ -269,7 +277,11 @@ struct AgentStep {
 ///   of the unrounded point instead, so a body the play-area clamp confined ends the tick inside
 ///   the circle exactly, at whole mm. A rectangle ends inside up to rounding of its own bounds
 ///   (exactly inside for whole-mm bounds).
-/// \todo ISSUE 26-10-25-03 Attach hum stays silent when the heading turns against the run
+///   Velocity: the stored velocity is the tick's end velocity, computed in double (a dash adds its
+///   `dashImpulse` unrounded), with each component rounded to the nearest whole mm/s, halves away
+///   from zero (`std::llround`): a stored component is within 0.5 mm/s of the computed one.
+///   Turning the heading against the run on a locked plumb wall flips the lock line without
+///   changing the velocity, so it adds no `attach_work_mm_s`: a reversed carve is silent by design.
 AgentStep step(PlayerState const& prev, AgentInput const& input, TickPoint now, GameMap const& map,
                MovementConstraint const& constraint = MovementConstraint{});
 
@@ -327,9 +339,8 @@ void projectOntoSlice(Slice const& slice, Vec3<Length>* pos, Vec3<Speed>* vel);
 double shieldRegenRateHpPerSecond(double seconds_since_gate_opened);
 
 /// \brief Applies one damage instance of `damage` hitpoints to `state`: the shield absorbs first
-/// and
-///   unreduced; what overflows loses the suit's `armor_damage_reduction`, at least 0, and comes off
-///   armor (`splitArmorHit`), floored at 0. Armor never regenerates.
+///   and unreduced; what overflows loses the suit's `armor_damage_reduction`, at least 0, and
+///   comes off armor (`splitArmorHit`), floored at 0. Armor never regenerates.
 /// \detail Updates `last_damage` to `now` whenever `damage > 0`, also when the reduction leaves
 ///   nothing, which is what gates shieldRegenRateHpPerSecond's no-damage window. A no-op for
 ///   `damage <= 0`, with no timer reset. A no-op returning 0 -- shield, armor and `last_damage`
@@ -343,16 +354,13 @@ double shieldRegenRateHpPerSecond(double seconds_since_gate_opened);
 ///   0 for a non-positive, fully reduced or fully wasted hit.
 std::int32_t applyDamage(PlayerState& state, std::int32_t damage, TickPoint now);
 
-/// \todo ISSUE 26-10-17-01 Doxygen orphan lines from clang-format reflow
 /// \brief Removes `damage` hitpoints from armor only, unreduced, for landings, crashes, and melee
-///   after `reducedArmorDamage`, floored at 0;
-/// updates
-///   `last_damage` to `now` whenever `damage > 0` (the same no-op-below-zero, always-touch-the-
-///   gate-above-zero rule as `applyDamage`). Never touches the shield, so it can never be what
-///   blocked the hit. A no-op returning 0 -- armor and
-///   `last_damage` untouched -- while `state.live.vitals.spawn_hold_remaining_ns > 0`, for the same
-///   reason as `applyDamage`. Returns the hitpoints actually removed. 0 for a non-positive `damage`
-///   or an already-empty armor.
+///   after `reducedArmorDamage`, floored at 0; updates `last_damage` to `now` whenever
+///   `damage > 0` (the same no-op-below-zero, always-touch-the-gate-above-zero rule as
+///   `applyDamage`). Never touches the shield, so it can never be what blocked the hit. A no-op
+///   returning 0 -- armor and `last_damage` untouched -- while
+///   `state.live.vitals.spawn_hold_remaining_ns > 0`, for the same reason as `applyDamage`. Returns
+///   the hitpoints actually removed. 0 for a non-positive `damage` or an already-empty armor.
 std::int32_t applyArmorDamage(PlayerState& state, std::int32_t damage, TickPoint now);
 
 /// \brief The world yaw quantum (common/angle.hpp convention: 0 = +x, increasing toward +y) of
@@ -378,7 +386,7 @@ std::int32_t applyArmorDamage(PlayerState& state, std::int32_t damage, TickPoint
 ///   id gives the four-argument overload above, so the owner that placed a deployable takes full
 ///   damage from its own team-1 shot exactly like anyone else on that team.
 /// \detail Damage between two matching NUMBERED teams is suppressed unless the session enables
-///   friendly fire; team 0 on either side (no team / world-owned) always lands.
+///   friendly fire; team 0 on either side (MERC, `k_merc_team`, or world-owned) always lands.
 [[nodiscard]] constexpr bool damageLands(std::uint8_t source_team, std::uint8_t target_team,
                                          bool friendly_fire) {
     if (friendly_fire) return true;
@@ -390,8 +398,9 @@ std::int32_t applyArmorDamage(PlayerState& state, std::int32_t damage, TickPoint
 ///   every crash.
 /// \pre `agents` and `damage_out` non-null.
 /// \detail Pairs (i < j) in `*agents` order; no self-pairing. Purely O(n^2), no broad-phase. Each
-///   agent's upright capsule is sized/massed at runtime from its `suit_type`; `position` is the
-///   feet, the capsule centre half a body up. Each agent's tick-start pose is the `position` of
+///   agent's upright capsule is `suitCapsule(spawn.suit_type)` and its mass
+///   `suit::describe(spawn.suit_type).mass`; `position` is the feet, the capsule centre half a body
+///   up. Each agent's tick-start pose is the `position` of
 ///   the first element of `tick_start` with the same `agent_id`. When BOTH agents of a pair have
 ///   one, the pair is swept first (`sweptCapsuleCapsuleOverlap` from the tick-start to the end
 ///   poses): if the first contact lies strictly inside or at the end of the tick (`hit_t > 0`) and
@@ -399,7 +408,8 @@ std::int32_t applyArmorDamage(PlayerState& state, std::int32_t damage, TickPoint
 ///   decides the normal and penetration and both agents are moved to their poses at `hit_t` (feet
 ///   interpolated linearly between the tick-start and end positions), whether or not the end
 ///   poses overlap -- so a fast pair whose centres cross within the tick is still resolved on the
-///   side it approached from, and two agents never pass through each other. Otherwise (no
+///   side it approached from, and two agents that were apart at tick start never pass through each
+///   other. Otherwise (no
 ///   tick-start pose for one of them, no swept contact, a contact already present at tick start,
 ///   or a pair that is separating) the pair falls back to the end-pose check: overlapping end
 ///   poses are handled normally, anything else is skipped -- so a pair that touched at tick start
@@ -420,7 +430,15 @@ std::int32_t applyArmorDamage(PlayerState& state, std::int32_t damage, TickPoint
 ///   (`applyArmorDamage`'s rule). A pair separating or at relative rest demands nothing.
 ///   Positions are nudged directly here; step()'s projectOntoSlice re-snaps any tiny off-slice
 ///   drift on the following tick. Pure over its arguments.
-/// \todo ISSUE 26-09-23-00 resolveAgentCollisions: touching swap and dead-body window
+///   Limits: a pair already touching at tick start (`hit_t == 0`) takes the end-pose path, so two
+///   touching agents that gain a large closing speed in one tick (a blast) can end the tick on
+///   swapped sides with non-overlapping end poses, so with no contact and unhurt. A swept contact
+///   pose lies on the straight line between the tick-start and end feet, so on a convex crest it
+///   can sit below terrain until the next step() re-clamps it. Every element of `*agents` collides,
+///   including one at 0 armor (e.g. killed by a fall this tick, before stepWorld prunes the dead):
+///   it still exchanges velocity, can damage a live agent and be credited as a `DamageEvent`
+///   source. step() counts the spawn hold down before this pass, so crash damage already lands on
+///   the tick the hold runs out, as for melee and projectiles.
 void resolveAgentCollisions(std::vector<PlayerState>* agents,
                             std::vector<PlayerState> const& tick_start, TickPoint now,
                             std::vector<DamageEvent>* damage_out, bool friendly_fire);
@@ -430,9 +448,8 @@ void resolveAgentCollisions(std::vector<PlayerState>* agents,
 /// \pre `agents` non-null; `outputs.size() == agents->size()`; every attacker's
 ///   `melee.swing_yaw`/`melee.swing_pitch` were already set by this tick's step().
 /// \detail For each agent `a` in `*agents` (vector order) whose `outputs` entry (same index) has
-///   `melee_committed`, reads
-///   `meleeOf` of the weapon in `a`'s own melee inventory slot, decodes `yaw =
-///   yawFromQuantum(a.live.melee.swing_yaw)` and `pitch =
+///   `melee_committed`, reads `meleeOf` of the weapon in `a`'s own melee inventory slot, decodes
+///   `yaw = yawFromQuantum(a.live.melee.swing_yaw)` and `pitch =
 ///   pitchFromQuantum(a.live.melee.swing_pitch)` (`common/angle.hpp`), and builds the swing frame
 ///   `kinematics/weapon_pose.hpp` also draws from: `f = aimDirFromYawPitch(yaw, pitch)` (the
 ///   latched aim direction) and `n = meleeSwingNormal(yaw, pitch)` (the swing plane's unit normal).
@@ -453,7 +470,7 @@ void resolveAgentCollisions(std::vector<PlayerState>* agents,
 ///      changes relative to an always-horizontal fan's vertical band.
 ///   At `pitch == 0`, `f` and `n` reduce to the horizontal-fan heading and world up, so every
 ///   pitch-0 case is a horizontal fan.
-///   ... and `damageLands(a.agent_id, a.team_id, t, friendly_fire)` holds, and
+///   4. Team: `damageLands(a.agent_id, a.team_id, t, friendly_fire)` holds.
 ///   5. Line: `meleeLineClear(map, a, t)` (physics/melee_line.hpp); a target that fails it takes
 ///      nothing, as a target outside the arc.
 ///   Every `t` that passes all five AND still has `armor > 0` at the moment
@@ -486,10 +503,13 @@ void resolveAgentCollisions(std::vector<PlayerState>* agents,
 ///   never steals the kill's attribution. No branch ever appends a `FlagDropKind`
 ///   -- unlike the two grenades, neither melee weapon ever forces a carried flag out of a target's
 ///   arm. An agent is never tested against itself. Pure over its arguments; deterministic order
-///   (attackers, then targets, both in vector order). An attacker whose melee-slot weapon
+///   (attackers, then targets, both in vector order). Several attackers hitting the same `t` in
+///   one call resolve one after another in attacker order: their armor removals and knockback
+///   velocity changes add up, each appends its own `DamageEvent`, so the last event for `t` (the
+///   one the death sweep attributes the kill to) is the last attacker's in vector order whose hit
+///   removed armor. An attacker whose melee-slot weapon
 ///   `holdsToDeploy` is skipped (the speed lance's hits are `resolveSpeedLanceHits`'; the buckler
 ///   deals none).
-/// \todo ISSUE 26-09-20-16 Hurt ring, minimap and scene_viewer feed test nits
 /// \todo ISSUE 26-09-20-10 A downward melee hit pushes a grounded target into the floor
 void resolveMeleeHits(GameMap const& map, std::vector<PlayerState>* agents,
                       std::span<AgentStepOutput const> outputs, TickPoint now,
@@ -547,9 +567,8 @@ struct MagazineTick {
 ///   empty magazine (`rounds == 0`) keeps reloading, now at the equipped rate. A reload that
 ///   reaches 0 on the swap-in tick itself completes and refills as usual. `swapped_in` with no
 ///   reload running changes nothing.
-/// \pre `dt > 0`; `reload_remaining >= 0`; `rounds <= magazineRounds(spec.type)`; `swapped_in`
-/// implies
-///   `equipped`.
+/// \pre `dt > 0`; `reload_remaining >= 0`; `rounds <= magazineRounds(spec.type)`;
+///   `swapped_in` implies `equipped`.
 [[nodiscard]] MagazineTick stepMagazine(weapon::WeaponDescription const& spec, std::uint8_t rounds,
                                         NanosecondI64 reload_remaining, bool equipped,
                                         bool swapped_in, bool reload_pressed, NanosecondI64 dt);

@@ -65,7 +65,9 @@ struct AgentLook {
     ///   agent is dead, or the ray ends on a solid or nothing. Written by stepWorld's marker pass
     ///   from this tick's post-step agents, before projectiles, damage and the death prune, so it
     ///   may name an agent killed and pruned later in the same tick; replicated, so every viewer
-    ///   and the server read the same mark.
+    ///   and the server read the same mark. Releasing the laser key off the large carrier
+    ///   (`laser_on` false) makes `laserShown` false on the step that applies the release, so the
+    ///   mark is empty from that step on.
     std::optional<std::uint64_t> laser_mark;
     /// This tick's held control levels (heldOf of the controls step() applied: all false and
     ///   thrust 0 while the body is spawn-held), replicated so every viewer can step this agent
@@ -76,14 +78,16 @@ struct AgentLook {
 /// \brief An agent's body in motion: where it is, how it moves, how it touches faces and skis,
 ///   the jet/ski-lock drain accumulators and the jump/dash bookkeeping step() carries across ticks.
 struct AgentBody {
-    /// The feet, mm (typed authoritative affine point).
+    /// The feet, mm (typed authoritative affine point): the bottom of the upright capsule, whose
+    ///   centre is half a body height above. A body standing on the ground has `position.z` at the
+    ///   ground surface's z, never at its capsule centre.
     Vec3Point<ExactLength> position;
     /// The feet before this tick -- the other end of this tick's swept path, set by step() to the
     /// pre-step position. resolveProjectileCollisions sweeps this agent's capsule against fast
     /// projectiles with it (same role as ProjectileLive::prev_position).
     Vec3Point<ExactLength> prev_position;
-    /// mm/s (typed authoritative state).
-    /// \todo ISSUE 26-10-11-06 step(): how the authoritative velocity is quantised is unstated
+    /// mm/s (typed authoritative state): step() stores each component rounded to the nearest whole
+    ///   mm/s, halves away from zero.
     Vec3<ExactSpeed> velocity;
     bool grounded = false;
     /// The outward unit normal of the surface the ski field acted against at the end of this
@@ -106,7 +110,8 @@ struct AgentBody {
     bool jetting = false;
     /// The unit direction of this tick's jet thrust (the way it pushes the body), on the
     ///   k_attach_normal_scale grid, or zero when `jetting` is false. step() writes
-    ///   `toStoredNormal(normalized(a))` with `a` the jet acceleration it applied this tick:
+    ///   `normalized(a)` with each component rounded to the nearest `1 / k_attach_normal_scale`
+    ///   (1/10000), `a` the jet acceleration it applied this tick:
     ///   for a hover (jet held with no walk direction and no `thrust_z`)
     ///   `normalized(hoverJetAccel)` (kinematics/jet_hover.hpp): `(0, 0, 1)` at rest, tilted
     ///   against the horizontal velocity while moving, possibly downward in a fast climb, and zero
@@ -170,7 +175,10 @@ struct AgentVitals {
     /// (`resolveProjectileCollisions`) or a splash (`applyExplosionForce`) -- see
     /// `weapon::PayloadType::k_shock` -- taking the max of itself and `k_overcharge_ns` (never
     /// lowered by a hit); or the agent's OWN dash (`step()`), which raises it to at least the
-    /// suit's `dashOverchargeNs()` (never lowering it).
+    /// suit's `dashOverchargeNs()` (never lowering it). Sources on one tick never stack: `step()`
+    /// decays the timer and applies the dashes first, every hit pass of `stepWorld` runs after it,
+    /// and each source only raises the timer to its own duration, so the timer after the tick is
+    /// the largest of the decayed value and every source's duration (the longest wins).
     NanosecondI64 overcharge_remaining_ns = 0 * ns;
     /// Remaining spawn hold: while > 0 this body is materialising -- frozen in place,
     /// invulnerable, every command but the weapon-slot selection ignored (physics_world.hpp step /
@@ -326,10 +334,10 @@ struct AgentLoadout {
 ///   team change, a loadout grant, a spawn release) changes it, never stepWorld.
 /// \detail `agent_id` is the stable identity of this agent within the world (ego = 0); unlike a
 ///   position in the agents vector it survives add/remove, so ProjectileSpawn::owner references
-///   it. `team_id`: 0 = no team (FFA, and every mode with team_count == 0), a numbered team in
-///   [1, k_max_teams], or the k_spectator_team sentinel (game/game_mode.hpp); server-owned, and
-///   the damage path consults it. `suit_type` picks the suit's tunables (suit::describe) and
-///   capsule (suitCapsule). `loadout` holds the weapon in each inventory slot.
+///   it. `team_id`: 0 = MERC (`k_merc_team`: FFA, and every mode with team_count == 0), a
+///   numbered team in [1, k_max_teams], or the k_spectator_team sentinel (game/game_mode.hpp);
+///   server-owned, and the damage path consults it. `suit_type` picks the suit's tunables
+///   (suit::describe) and capsule (suitCapsule). `loadout` holds the weapon in each inventory slot.
 ///   `arm_weapon` is the arm's weapon from the loadout (`armWeapon(loadout)`): the throwable, the
 ///   grapple, the protector or the weapon the arm fires; what `spawnThrownProjectile` throws, what
 ///   a placed ground mine carries, and what a flag release restores `AgentArm::item` from

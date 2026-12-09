@@ -14,8 +14,9 @@ size for the frame height; the body lines and the signature share one smaller si
 until the widest of them fits BODY_MAX_SHARE of the frame width.
 
 Exit codes: 0 done; 1 rsvg-convert is missing or failed (its stderr is printed); 2 a bad
-argument, an unsupported text or a heading wider than make_title.MAX_WIDTH_SHARE of the frame,
-the message printed after "make_ad: ".
+argument, an unsupported text, a heading wider than make_title.MAX_WIDTH_SHARE of the frame, a
+signature reaching left of the frame or a card taller than the frame, the message printed after
+"make_ad: ".
 """
 
 import argparse
@@ -57,7 +58,6 @@ def _checked(prefix, text):
         raise ValueError(prefix + problem)
 
 
-# ISSUE 26-12-07-14 the signature and the body stack are not bounded by the frame
 def ad_layout(heading, lines, signature, width, height):
     r"""\brief Where the card's lines go, in pixels.
     \pre width >= 64 and height >= 64 (ints), else ValueError("size must be at least 64x64");
@@ -83,7 +83,11 @@ def ad_layout(heading, lines, signature, width, height):
     the heading -> "heading: " + message; of each line in order -> "line <i>: " + message (i from
     1); of the signature when not "" -> "signature: " + message; a heading visible width above
     make_title.MAX_WIDTH_SHARE * width -> "heading is <w> px wide, more than 90 % of the frame's
-    <width> px" (<w> rounded to an int). Pure."""
+    <width> px" (<w> rounded to an int); a signature whose left edge would lie left of x 0 ->
+    "signature's left edge is at <x> px, left of the frame" (<x> rounded to an int); a heading top
+    above y 0, i.e. a stack of heading, lines and signature taller than the frame -> "card is <h>
+    px tall, more than the frame's <height> px" (<h> = height - 2 * heading top, rounded to an
+    int). Pure."""
     if width < MIN_SIZE or height < MIN_SIZE:
         raise ValueError(f"size must be at least {MIN_SIZE}x{MIN_SIZE}")
     if not lines:
@@ -124,6 +128,12 @@ def ad_layout(heading, lines, signature, width, height):
         signature_box = make_title.line_box(
             block_right - (signature_total + stroke / 2) * b, top - make_title.BOX_TOP * b, b,
             signature_total)
+        if signature_box["left"] < 0:
+            raise ValueError(f"signature's left edge is at {round(signature_box['left'])} px, "
+                             "left of the frame")
+    if heading_box["top"] < 0:
+        raise ValueError(f"card is {round(height - 2 * heading_box['top'])} px tall, more than "
+                         f"the frame's {height} px")
     return {"scale": s, "body_scale": b, "heading": heading_box, "lines": line_boxes,
             "signature": signature_box}
 

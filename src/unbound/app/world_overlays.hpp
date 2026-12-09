@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "src/unbound/app/agent_path_cache.hpp"
+#include "src/unbound/app/overlay_geometry.hpp"
 #include "src/unbound/app/preview_overlays.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/world/color_palette.hpp"
@@ -21,25 +22,6 @@
 // tubes and the lasered agent's tube) as uncoloured geometry built off the frame thread, and
 // their colouring and merge with the frame's own parts into PreviewOverlays.
 namespace unbound::app {
-
-/// \brief An uncoloured beam: from `start_mm` to `end_mm` (world mm); `owner_id`/`team_id` pick
-///   its colour at assembly (the wrist agent for an agent beam, `spawn.owner`/`spawn.team_id` for
-///   a turret beam).
-struct OverlayBeamGeometry {
-    Vec3d start_mm;
-    Vec3d end_mm;
-    std::uint64_t owner_id = 0;
-    std::uint8_t team_id = 0;
-    bool hit = false;  ///< the laser's MarkerLaserHit::hit (agent beams; false for turret beams)
-};
-
-/// \brief An uncoloured path tube of agent `agent_id` (team `team_id`): centres and radius in mm.
-struct OverlayTubeGeometry {
-    std::uint64_t agent_id = 0;
-    std::uint8_t team_id = 0;
-    std::vector<Vec3d> centers_mm;
-    double radius_mm = 0.0;
-};
 
 /// \brief What `buildWorldOverlayParts` reads. Non-owning pointers.
 struct WorldOverlayInputs {

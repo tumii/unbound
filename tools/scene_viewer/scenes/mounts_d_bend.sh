@@ -11,8 +11,11 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-out="${1:-/tmp/unbound_sv/compact-pods/mounts_d_bend}"
-shift || true
+out="/tmp/unbound_sv/compact-pods/mounts_d_bend"
+if [[ $# -gt 0 && "$1" != --* ]]; then
+    out="${1:-$out}"
+    shift
+fi
 V=bazel-bin/tools/scene_viewer/scene_viewer
 
 pitches=("down|-89" "up|89")

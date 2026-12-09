@@ -8,6 +8,9 @@
 #include <utility>
 #include <vector>
 
+#include "src/unbound/render/hud_layout.hpp"
+#include "src/unbound/render/view_state.hpp"
+
 // render/keycaps.hpp's pure data functions: keymapCaps' two sets (cell positions, action
 // labels, key names, lit state) and keymapGrid. drawKeycaps itself is ImGui drawing code and is
 // out of scope.
@@ -160,6 +163,40 @@ TEST(KeymapCapsTest, AutoSetBehavesAsTheFreeSet) {
         EXPECT_EQ(auto_caps[i].lit, free_caps[i].lit);
         EXPECT_EQ(auto_caps[i].col, free_caps[i].col);
         EXPECT_EQ(auto_caps[i].row, free_caps[i].row);
+    }
+}
+
+// --- fitTextWithEllipsis ---
+
+float tenPxPerByte(std::string const& s) { return 10.0f * static_cast<float>(s.size()); }
+
+TEST(FitTextWithEllipsisTest, TextThatFitsIsReturnedUnchanged) {
+    EXPECT_EQ(fitTextWithEllipsis("Bart", 40.0f, tenPxPerByte), "Bart");
+    EXPECT_EQ(fitTextWithEllipsis("Bart", 100.0f, tenPxPerByte), "Bart");
+}
+
+TEST(FitTextWithEllipsisTest, TooLongTextKeepsTheLongestPrefixThatFitsWithTheEllipsis) {
+    std::string const fitted = fitTextWithEllipsis("Bartholomew", 70.0f, tenPxPerByte);
+    EXPECT_EQ(fitted, "Bart...");
+    EXPECT_LE(tenPxPerByte(fitted), 70.0f);
+}
+
+TEST(FitTextWithEllipsisTest, OnlyTheEllipsisOrNothingWhenRoomIsTight) {
+    EXPECT_EQ(fitTextWithEllipsis("Bartholomew", 35.0f, tenPxPerByte), "...");
+    EXPECT_EQ(fitTextWithEllipsis("Bartholomew", 29.0f, tenPxPerByte), "");
+}
+
+TEST(FitTextWithEllipsisTest, NeverCutsInsideAMultiByteCharacter) {
+    std::string const name = "B\xC3\xA4r\xC3\xA4";
+    for (float width = 30.0f; width < tenPxPerByte(name); width += 10.0f) {
+        std::string const fitted = fitTextWithEllipsis(name, width, tenPxPerByte);
+        ASSERT_TRUE(fitted.ends_with("...")) << width;
+        std::string const prefix = fitted.substr(0, fitted.size() - 3);
+        EXPECT_TRUE(name.starts_with(prefix)) << width;
+        if (!prefix.empty()) {
+            EXPECT_NE(static_cast<unsigned char>(prefix.back()), 0xC3u) << width;
+        }
+        EXPECT_LE(tenPxPerByte(fitted), width);
     }
 }
 

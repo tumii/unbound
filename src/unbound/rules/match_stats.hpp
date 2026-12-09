@@ -181,11 +181,10 @@ struct StatsStepInputs {
 void foldMatchStatsStep(MatchStatsTracker& tracker, StatsStepInputs const& in);
 
 /// \brief Adds `from` into `into`: every count adds (extra_points_milli included); each
-/// StatHighlight keeps the better one
-///   (larger for fastest_grab, longest_conversion, longest_pass, longest_midair_hit,
-///   longest_midair_kill, best_damage_window; smaller for slowest_grab, quickest_conversion,
-///   closest_flag_denial, closest_clutch_return; an
-///   unset one never wins; equal values keep `into`'s); accuracy adds per weapon. Pure.
+///   StatHighlight keeps the better one (larger for fastest_grab, longest_conversion,
+///   longest_pass, longest_midair_hit, longest_midair_kill, best_damage_window; smaller for
+///   slowest_grab, quickest_conversion, closest_flag_denial, closest_clutch_return; an unset one
+///   never wins; equal values keep `into`'s); accuracy adds per weapon. Pure.
 void foldMatchStatsRow(MatchStatsRow& into, MatchStatsRow const& from);
 
 /// \brief Empties `table` (base and rows).
@@ -194,9 +193,8 @@ void resetMatchStatsTable(MatchStatsTable& table);
 /// \brief Empties the life records (`lives`: damagers, spotters, carried flag), every damage
 ///   window, the grab ticks (`last_grab_by_team`, `last_grab_of_team`) and every remembered flag
 ///   throw (each `flag_throws` entry reset to empty), and empties last_carry and recent_kills;
-///   rounds and flag runs are kept. GameServer
-///   calls it whenever a live phase begins, so nothing done or suffered outside a folded phase
-///   credits anyone later.
+///   rounds and flag runs are kept. GameServer calls it whenever a live phase begins, so nothing
+///   done or suffered outside a folded phase credits anyone later.
 void clearStatsLivesAndWindows(StatsMemory& memory);
 
 /// \brief Who a summary row is: name, team, presence and role (GameServer::nameOf, teamOf,

@@ -714,8 +714,9 @@ Vec3<double> launchDirection(ProjectileState const& p) {
                      static_cast<double>(p.live.velocity.z.numerical_value_in(mm / s))});
 }
 
-// The origin on the drawn muzzle and every round's line passing within 1 mm of the target.
-// ISSUE 26-09-28-17 Muzzle, pellet and folding-weapon test gaps
+// The origin on the drawn muzzle and every round's line passing within 1 mm of the target. The
+// launch direction is checked against the documented one from the (rounded) spawn position; the
+// stored velocity is whole mm/s, so it matches that direction only up to half a mm/s per axis.
 TEST(MuzzleAlignmentSweepTest, EveryCarriedWeaponFiresFromItsMuzzleThroughTheTarget) {
     std::vector<Carried> const carried = carriedProjectileWeapons();
     ASSERT_GT(carried.size(), 20u);
@@ -747,9 +748,6 @@ TEST(MuzzleAlignmentSweepTest, EveryCarriedWeaponFiresFromItsMuzzleThroughTheTar
                     ProjectileState const round =
                         spawnFiredProjectile(fired, input, tickFromNanos(0), 0);
                     Vec3<Length> const origin = toLength(round.live.position);
-                    // The documented launch direction from the (rounded) spawn position; the
-                    // stored velocity is whole mm/s, so it matches that direction only up to half
-                    // a mm/s per axis.
                     Vec3<double> const documented = roundDirection(origin, aim);
                     double const speed = magnitude(Vec3<double>{
                         static_cast<double>(round.live.velocity.x.numerical_value_in(mm / s)),
@@ -899,6 +897,38 @@ TEST(WeaponAimForLook, IgnoresTheTickLook) {
         EXPECT_QUANTITY_EQ(aim_a.target.x, aim_b.target.x);
         EXPECT_QUANTITY_EQ(aim_a.target.y, aim_b.target.y);
         EXPECT_QUANTITY_EQ(aim_a.target.z, aim_b.target.z);
+    }
+}
+
+TEST(WeaponAimForLook, EqualsWeaponAimOfTheStateCarryingThatLookAtSteepPitchesAndOffRay) {
+    double const deg = std::numbers::pi / 180.0;
+    std::array<Vec3<Length>, 3> const off_ray = {Vec3<Length>{400.0 * mm, -250.0 * mm, 0.0 * mm},
+                                                 Vec3<Length>{-900.0 * mm, 0.0 * mm, 1'300.0 * mm},
+                                                 Vec3<Length>{0.0 * mm, 2'000.0 * mm, -700.0 * mm}};
+    for (suit::SuitType const suit : k_suits) {
+        for (double const heading : {0.0, 75.0 * deg, -150.0 * deg}) {
+            for (double const pitch :
+                 {80.0 * deg, -84.0 * deg, k_aim_frame_max_elevation, -k_aim_frame_max_elevation}) {
+                for (Vec3<Length> const& offset : off_ray) {
+                    PlayerState state = agent(suit, 0.0, 0.0);
+                    scrambleLook(state, heading + 2.0, -pitch / 2.0);
+                    Vec3<Length> const target =
+                        viewRayTarget(state, heading, pitch, 5'000.0) + offset;
+                    PlayerState with_look = state;
+                    with_look.live.look.view_yaw = yawToQuantum(heading);
+                    with_look.live.look.view_pitch = pitchToQuantum(pitch);
+                    WeaponAim const expected =
+                        weaponAim(with_look, target, aimDirFromYawPitch(heading, pitch));
+                    WeaponAim const aim = weaponAimForLook(state, target, heading, pitch);
+                    EXPECT_EQ(aim.frame.x, expected.frame.x) << "pitch " << pitch;
+                    EXPECT_EQ(aim.frame.y, expected.frame.y) << "pitch " << pitch;
+                    EXPECT_EQ(aim.frame.z, expected.frame.z) << "pitch " << pitch;
+                    EXPECT_QUANTITY_EQ(aim.target.x, expected.target.x);
+                    EXPECT_QUANTITY_EQ(aim.target.y, expected.target.y);
+                    EXPECT_QUANTITY_EQ(aim.target.z, expected.target.z);
+                }
+            }
+        }
     }
 }
 

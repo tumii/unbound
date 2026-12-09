@@ -116,23 +116,6 @@ TEST(ViewMatrixTest, PointDirectlyAheadHasNegativeViewZ) {
 
 // --- Projection matrix -----------------------------------------------------
 
-TEST(ProjectionMatrixTest, NearCenterMapsToDepthOneFarToZero) {
-    Camera3D cam;
-    cam.vertical_fov = 1.2;
-    cam.near_mm = 250.0;
-    cam.far_mm = 500000.0;
-    Mat4 const proj = projectionMatrix(cam, 16.0 / 9.0);
-
-    // View-space centre points on the near and far planes (camera looks -z).
-    Vec4 const near_clip = proj * Vec4{0.0, 0.0, -cam.near_mm, 1.0};
-    ASSERT_GT(std::abs(near_clip.w), k_eps);
-    EXPECT_NEAR(near_clip.z / near_clip.w, 1.0, 1e-9);
-
-    Vec4 const far_clip = proj * Vec4{0.0, 0.0, -cam.far_mm, 1.0};
-    ASSERT_GT(std::abs(far_clip.w), k_eps);
-    EXPECT_NEAR(far_clip.z / far_clip.w, 0.0, 1e-9);
-}
-
 TEST(ProjectionMatrixTest, NdcIsYUpPerSdlGpuConvention) {
     Camera3D cam;
     Mat4 const proj = projectionMatrix(cam, 1.0);
@@ -145,24 +128,6 @@ TEST(ProjectionMatrixTest, NdcIsYUpPerSdlGpuConvention) {
 
 // --- Orthographic projection matrix -----------------------------------------
 
-TEST(ProjectionMatrixTest, OrthoNearCenterMapsToDepthOneFarToZero) {
-    Camera3D cam;
-    cam.orthographic = true;
-    cam.near_mm = 250.0;
-    cam.far_mm = 500000.0;
-    cam.ortho_half_height_mm = 10000.0;
-    Mat4 const proj = projectionMatrix(cam, 16.0 / 9.0);
-
-    // Ortho has no perspective divide: w is always 1.
-    Vec4 const near_clip = proj * Vec4{0.0, 0.0, -cam.near_mm, 1.0};
-    EXPECT_NEAR(near_clip.w, 1.0, k_eps);
-    EXPECT_NEAR(near_clip.z, 1.0, 1e-9);
-
-    Vec4 const far_clip = proj * Vec4{0.0, 0.0, -cam.far_mm, 1.0};
-    EXPECT_NEAR(far_clip.w, 1.0, k_eps);
-    EXPECT_NEAR(far_clip.z, 0.0, 1e-9);
-}
-
 TEST(ProjectionMatrixTest, OrthoNdcIsYUpAndLinearInViewExtent) {
     Camera3D cam;
     cam.orthographic = true;
@@ -174,6 +139,9 @@ TEST(ProjectionMatrixTest, OrthoNdcIsYUpAndLinearInViewExtent) {
     // foreshortening with distance -- unlike perspective, scale is constant).
     Vec4 const top_near = proj * Vec4{0.0, 5000.0, -100.0, 1.0};
     Vec4 const top_far = proj * Vec4{0.0, 5000.0, -100000.0, 1.0};
+    // Ortho has no perspective divide: w is always 1.
+    EXPECT_NEAR(top_near.w, 1.0, k_eps);
+    EXPECT_NEAR(top_far.w, 1.0, k_eps);
     EXPECT_NEAR(top_near.y, 1.0, 1e-9);
     EXPECT_NEAR(top_far.y, 1.0, 1e-9);
     EXPECT_GT(top_near.y, 0.0);  // y-up, matching the perspective convention

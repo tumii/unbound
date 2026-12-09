@@ -727,12 +727,14 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
             }
             script.connect_seconds = *d;
         } else if (flag == "--death-prompt") {
-            // ISSUE 26-10-30-02 Scene viewer leftovers
             if (value == "ready") {
                 script.death_prompt = SceneDeathPrompt{.ready = true};
             } else {
+                constexpr std::int64_t k_half_tenth_second_ns = 50'000'000;
+                constexpr std::int64_t k_max_hold_left_ms =
+                    (std::numeric_limits<std::int64_t>::max() - k_half_tenth_second_ns) / 1'000'000;
                 auto const n = parseI64(std::string(value));
-                if (!n || *n < 0 || *n > std::numeric_limits<std::int64_t>::max() / 1'000'000) {
+                if (!n || *n < 0 || *n > k_max_hold_left_ms) {
                     return "invalid --death-prompt '" + std::string(value) + "'";
                 }
                 script.death_prompt = SceneDeathPrompt{.hold_left_ms = *n};
@@ -823,6 +825,12 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
             auto const d = parseF64(std::string(value));
             if (!d || *d <= 0.0 || *d >= 180.0) return "invalid --fov '" + std::string(value) + "'";
             script.fov_deg = *d;
+        } else if (flag == "--agent-frac") {
+            auto const d = parseF64(std::string(value));
+            if (!d || !(*d >= 0.0 && *d <= 1.0)) {
+                return "invalid --agent-frac '" + std::string(value) + "'";
+            }
+            script.agent_frac = *d;
         } else if (flag == "--suit-model") {
             std::optional<render::SuitModel> const model = render::suitModelFromToken(value);
             if (!model) return "unknown --suit-model '" + std::string(value) + "'";
@@ -1109,8 +1117,8 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
     if (!have_out) return std::string("--out is required");
     if (script.weapons.has_value()) {
         Loadout loadout{script.suit, *script.weapons};
-        setArmChoices(loadout, script.arm_item, weapon::ImpactBehavior::k_bouncy,
-                      weapon::PayloadType::k_explosive,
+        setArmChoices(loadout, script.arm_item.value_or(ArmItem::k_grenade),
+                      weapon::ImpactBehavior::k_bouncy, weapon::PayloadType::k_explosive,
                       loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)]);
         if (!validateLoadout(loadout)) {
             return "--weapons do not fit suit " + std::string(suit::displayName(script.suit));

@@ -1130,12 +1130,12 @@ TEST(BodyTest, EveryJointSphereSitsOnItsBonesJoint) {
     }
 }
 
-// The core elbow ball is the widest capsule end on the elbow plus 6 mm.
-TEST(BodyTest, TheElbowBallIsTheWidestCapsuleEndPlus6Mm) {
+// The core elbow ball is the widest capsule end on the elbow plus the elbow ring.
+TEST(BodyTest, TheElbowBallIsTheWidestCapsuleEndPlusTheElbowRing) {
     for (suit::SuitType const t : k_suit_types) {
         BodyProportions const& p = suitGeometry(t).body_proportions;
         EXPECT_EQ(p.elbow_joint_radius,
-                  std::max(p.upper_arm_radius.end, p.forearm_radius.start) + 6 * mm)
+                  std::max(p.upper_arm_radius.end, p.forearm_radius.start) + k_elbow_ring)
             << suit::name(t);
     }
 }

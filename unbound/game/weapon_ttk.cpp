@@ -8,6 +8,8 @@
 #include <cstdint>
 #include <map>
 #include <optional>
+#include <span>
+#include <vector>
 
 #include "unbound/common/extension.hpp"
 #include "unbound/common/suit/suits.hpp"
@@ -142,6 +144,35 @@ std::int32_t hitsToKill(weapon::WeaponType t, suit::SuitType suit) {
     return shots;
 }
 
+std::optional<std::int64_t> killTick(std::span<std::int64_t const> shot_ticks, DirectHit const& hit,
+                                     std::int32_t shield, std::int32_t armor,
+                                     std::int32_t reduction) {
+    if (shot_ticks.size() < 2 || shot_ticks.back() <= shot_ticks.front() || hit.pellets == 0 ||
+        std::max(hit.impact_hp, hit.blast_hp) <= reduction) {
+        return std::nullopt;
+    }
+    std::size_t const period = shot_ticks.size() - 1;
+    std::int64_t const period_ticks = shot_ticks.back() - shot_ticks.front();
+    std::int64_t const impact_ticks = ticksCovering(hit.impact_delay);
+    std::int64_t const blast_ticks = ticksCovering(hit.blast_delay);
+    FreshTarget target{shield, armor};
+    std::map<std::int64_t, TickInstances> pending_by_tick;
+    for (std::size_t k = 0;; ++k) {
+        std::int64_t const impact_tick = shot_ticks[k % period] +
+                                         static_cast<std::int64_t>(k / period) * period_ticks +
+                                         impact_ticks;
+        while (!pending_by_tick.empty() && pending_by_tick.begin()->first < impact_tick) {
+            auto const [tick, instances] = *pending_by_tick.begin();
+            pending_by_tick.erase(pending_by_tick.begin());
+            target.take(hit.impact_hp, instances.impacts, reduction);
+            target.take(hit.blast_hp, instances.blasts, reduction);
+            if (target.armor <= 0) return tick;
+        }
+        pending_by_tick[impact_tick].impacts += hit.pellets;
+        if (hit.blast_hp > 0) pending_by_tick[impact_tick + blast_ticks].blasts += hit.pellets;
+    }
+}
+
 std::optional<NanosecondI64> timeToKill(weapon::WeaponType t, suit::SuitType suit) {
     std::int32_t const shots = hitsToKill(t, suit);
     if (shots <= 0) return std::nullopt;
@@ -149,25 +180,15 @@ std::optional<NanosecondI64> timeToKill(weapon::WeaponType t, suit::SuitType sui
         return NanosecondI64{(shots - 1) * ticksCovering(meleeCooldown(t)) * k_weapon_tick_ns * ns};
     }
     if (!isSlotDamageRow(t)) return std::nullopt;
-    std::optional<DirectHit> const hit = directHit(t);
-    std::int64_t const blast_ticks = ticksCovering(hit->blast_delay);
-    std::int64_t const impact_ticks = ticksCovering(hit->impact_delay);
-    std::int64_t const deadline =
-        *shotTick(t, static_cast<std::size_t>(shots)) + impact_ticks + blast_ticks;
-    std::map<std::int64_t, TickInstances> instances_by_tick;
-    for (std::size_t k = 0; *shotTick(t, k) + impact_ticks <= deadline; ++k) {
-        std::int64_t const tick = *shotTick(t, k) + impact_ticks;
-        instances_by_tick[tick].impacts += hit->pellets;
-        if (hit->blast_hp > 0) instances_by_tick[tick + blast_ticks].blasts += hit->pellets;
-    }
+    std::size_t const period = std::max<std::size_t>(1, magazineRounds(t));
+    std::vector<std::int64_t> shot_ticks;
+    shot_ticks.reserve(period + 1);
+    for (std::size_t k = 0; k <= period; ++k) shot_ticks.push_back(*shotTick(t, k));
     suit::SuitDescription const& row = suit::describe(suit);
-    FreshTarget target{k_shield_max_hitpoints, row.armor};
-    for (auto const& [tick, instances] : instances_by_tick) {
-        target.take(hit->impact_hp, instances.impacts, row.armor_damage_reduction);
-        target.take(hit->blast_hp, instances.blasts, row.armor_damage_reduction);
-        if (target.armor <= 0) return NanosecondI64{tick * k_weapon_tick_ns * ns};
-    }
-    return std::nullopt;
+    std::optional<std::int64_t> const tick = killTick(
+        shot_ticks, *directHit(t), k_shield_max_hitpoints, row.armor, row.armor_damage_reduction);
+    if (!tick) return std::nullopt;
+    return NanosecondI64{*tick * k_weapon_tick_ns * ns};
 }
 
 }  // namespace unbound

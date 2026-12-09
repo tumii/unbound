@@ -18,6 +18,7 @@ namespace unbound {
 ///   equal `pole_top`'s own, so the pole passes through the patch's own vertical centreline, same
 ///   as the T-bar itself, which both renderers already draw symmetric about `pole_top`) and its
 ///   unit `patch_normal` (`up x tbar_axis`).
+/// \todo ISSUE 26-09-27-03 Doxygen leftovers of the header moves into unbound/
 struct FlagPose {
     Vec3<double> pole_bottom;
     Vec3<double> pole_top;

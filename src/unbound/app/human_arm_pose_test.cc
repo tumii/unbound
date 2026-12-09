@@ -33,6 +33,7 @@
 #include "src/unbound/animation/weapon_progress.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
+#include "src/unbound/world/map_data.hpp"
 #include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
@@ -1150,8 +1151,9 @@ constexpr std::uint64_t k_shooter = 9;
 
 // A heavy with melee, shotgun, chaingun S, chaingun M, disc launcher M switches to position 4
 // through stepWorld, waits out the switch and fires at view pitch +30 degrees: the disc launcher
-// rides the large carrier, so the round leaves the left-shoulder muzzle, and the posed arms show
-// the left arm on the laser with the right arm at rest.
+// rides the large carrier, so the round leaves the left-shoulder muzzle (within 0.5 mm:
+// `fireLaunchBasis` rounds the spawn to whole mm), and the posed arms show the left arm on the
+// laser with the right arm at rest.
 TEST(HeldWeaponPosesSmokeTest, AHeavysMediumOnTheLargeCarrierFiresFromTheLeftShoulderWithTheLaser) {
     GameMap const map = flatFloor();
     PlayerState shooter;
@@ -1208,7 +1210,6 @@ TEST(HeldWeaponPosesSmokeTest, AHeavysMediumOnTheLargeCarrierFiresFromTheLeftSho
             WeaponAim const aim = weaponAimOf(*author);
             Vec3<Length> const muzzle =
                 muzzlePoint(*author, aim, r.action.first_projectile_id & 0xFFFF'FFFFU);
-            // spawnFromBasis rounds the spawn to whole mm.
             expectVecNear(muzzle,
                           Vec3<Length>{fire->position.x, fire->position.y, fire->position.z},
                           0.5 * mm);
@@ -1225,7 +1226,8 @@ TEST(HeldWeaponPosesSmokeTest, AHeavysMediumOnTheLargeCarrierFiresFromTheLeftSho
 
 // A light with a chaingun S in its small position switches to it
 // through stepWorld, waits out the switch and fires at level aim: the round leaves from
-// `muzzlePoint` of the hand mount and the right hand is on the grip of the new body's arm.
+// `muzzlePoint` of the hand mount (within 0.5 mm: `fireLaunchBasis` rounds the spawn to whole mm)
+// and the right hand is on the grip of the new body's arm.
 TEST(HeldWeaponPosesSmokeTest, ALightsSmallGunFiresFromTheMuzzleWithTheRightHandOnTheGrip) {
     GameMap const map = flatFloor();
     PlayerState shooter;
@@ -1280,7 +1282,6 @@ TEST(HeldWeaponPosesSmokeTest, ALightsSmallGunFiresFromTheMuzzleWithTheRightHand
             WeaponAim const aim = weaponAimOf(*author);
             Vec3<Length> const muzzle =
                 muzzlePoint(*author, aim, r.action.first_projectile_id & 0xFFFF'FFFFU);
-            // spawnFromBasis rounds the spawn to whole mm.
             expectVecNear(muzzle,
                           Vec3<Length>{fire->position.x, fire->position.y, fire->position.z},
                           0.5 * mm);
@@ -1566,6 +1567,37 @@ TEST(HumanArmPosesTest, LaserOnPointsTheLeftArmForEveryCarrierAndLeavesTheRightA
                 expectVecNear(without.right.elbow, with.right.elbow, k_tol);
                 expectVecNear(without.right.wrist, with.right.wrist, k_tol);
             }
+        }
+    }
+}
+
+// Below the warm-up the laser is not shown whatever laser_on says: no arm points it (the arm
+// carrier's left arm holds k_laser by its own rule, key or not), and both arms are exactly those
+// of the same state with the key released.
+TEST(HumanArmPosesTest, AnUnwarmedLaserOnPointsNoArm) {
+    for (HoldCase const& hc : laserCases()) {
+        PlayerState released = holding(hc.suit, hc.weapons, hc.slot);
+        released.live.look.laser_warmup_ns = k_laser_warmup_ns - std::int64_t{1} * ns;
+        PlayerState held = released;
+        held.live.look.laser_on = true;
+        ASSERT_FALSE(laserShown(held));
+        for (double const pitch_deg : {-30.0, 0.0, 30.0}) {
+            Vec3<double> const view = aimDirFromYawPitch(0.0, pitch_deg * k_deg);
+            WeaponAim const aim = aimAlong(released, view);
+            SCOPED_TRACE(::testing::Message()
+                         << suit::name(hc.suit) << " slot " << static_cast<int>(hc.slot)
+                         << " pitch " << pitch_deg);
+            HumanArmPoses const with = humanArmPoses(held, aim, k_now);
+            HumanArmPoses const without = humanArmPoses(released, aim, k_now);
+            if (carrierClass(hc.suit, hc.weapons, hc.slot) != Category::k_arm) {
+                EXPECT_NE(with.left.hold, HandHold::k_laser);
+            }
+            EXPECT_EQ(with.left.hold, without.left.hold);
+            EXPECT_EQ(with.right.hold, without.right.hold);
+            expectVecNear(without.left.elbow, with.left.elbow, k_tol);
+            expectVecNear(without.left.wrist, with.left.wrist, k_tol);
+            expectVecNear(without.right.elbow, with.right.elbow, k_tol);
+            expectVecNear(without.right.wrist, with.right.wrist, k_tol);
         }
     }
 }
@@ -1863,9 +1895,13 @@ void expectAtMostTheInnerReachTurn(suit::SuitType suit, HumanArmPose const& arm,
 }
 
 // At a settled hold, at any pitch in -45..45 and laser on or off, each hand points along its
-// table forward (the right grip and a steadying left hand along the held gun, a pointing left hand
-// along the aim) or is turned from it at the inner reach within the promised bound.
+// table forward (the right grip along the held gun; a steadying left hand along the steady
+// target's forward when fully steady, along `turnedHand(ready_T, steady_T, w, ...)`'s forward when
+// eased in; a pointing left hand along the aim) or is turned from it at the inner reach within the
+// promised bound.
 TEST(HumanArmInnerReachTest, ASettledHoldTurnsAtMostThePromisedAngle) {
+    int full_steadies = 0;
+    int eased_steadies = 0;
     for (HoldCase const& hc : laserCases()) {
         for (bool const on : {false, true}) {
             PlayerState state = holding(hc.suit, hc.weapons, hc.slot);
@@ -1885,16 +1921,23 @@ TEST(HumanArmInnerReachTest, ASettledHoldTurnsAtMostThePromisedAngle) {
                             carry.has_value() ? carry->box.forward
                                               : firingWeaponPose(state, aim, hc.slot).forward);
                     }
-                    // A steady eased in (0 < w < 1) is `turn(ready_T, steady_T, w)`, a swing and
-                    // roll whose forward is not the linear blend of the two; only the full steady
-                    // (w == 1) has a table forward this test can name.
-                    if (arms.left.hold == HandHold::k_steady &&
-                        heldSteadyWeight(state, aim, hc.slot, arms.left.shoulder) >= 1.0) {
-                        WeaponBoxPose const held = firingWeaponPose(state, aim, hc.slot);
-                        double const tilt = detail::steadyTilt(hc.suit);
-                        expectAtMostTheInnerReachTurn(
-                            hc.suit, arms.left,
-                            held.forward * std::cos(tilt) + held.up * std::sin(tilt));
+                    // The steady of a small or medium carrier without the laser, full (w == 1)
+                    // or eased in (0 < w < 1: `turnedHand(ready_T, steady_T, w, ...)`, whose
+                    // forward is a swing, not the linear blend of the two).
+                    Category const c = carrierClass(hc.suit, hc.weapons, hc.slot);
+                    if ((c == Category::k_small || c == Category::k_medium) &&
+                        arms.left.hold != HandHold::k_laser) {
+                        double const w = heldSteadyWeight(state, aim, hc.slot, arms.left.shoulder);
+                        std::optional<Hand> const steady =
+                            steadyHand(state, aim, hc.slot, arms.left.shoulder);
+                        if (w > 0.0 && steady.has_value()) {
+                            Hand const ready = readyHand(hc.suit, bodyPartPoses(state, aim.frame),
+                                                         BodySide::k_left);
+                            expectAtMostTheInnerReachTurn(
+                                hc.suit, arms.left,
+                                turnHand(ready, *steady, w, state, aim).forward);
+                            ++(w >= 1.0 ? full_steadies : eased_steadies);
+                        }
                     }
                     if (arms.left.hold == HandHold::k_laser) {
                         expectAtMostTheInnerReachTurn(hc.suit, arms.left, aim.frame);
@@ -1903,6 +1946,8 @@ TEST(HumanArmInnerReachTest, ASettledHoldTurnsAtMostThePromisedAngle) {
             }
         }
     }
+    EXPECT_GT(full_steadies, 0);
+    EXPECT_GT(eased_steadies, 0);
 }
 
 // In a melee swing's arc the left hand points along the swing direction of the arc's progress or
@@ -1935,6 +1980,86 @@ TEST(HumanArmInnerReachTest, AMeleeSwingTurnsAtMostThePromisedAngle) {
         }
     }
     EXPECT_GT(swings, 0);
+}
+
+// A melee swing started mid-switch leaves the left hand on the outgoing tube gun until half the
+// outgoing path, then takes it (the arc's `k_melee` hold); a switch started mid-swing leaves the
+// swing's left hand alone.
+TEST(HumanArmMeleeTest, ASwingMidSwitchKeepsTheOutgoingGunsLeftHoldUntilHalfThePath) {
+    int kept = 0;
+    int taken = 0;
+    int swung_on = 0;
+    for (suit::SuitType const suit : k_suits) {
+        SlotWeapons const weapons = defaultLoadout(suit).weapons;
+        weapon::WeaponType const blade = weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
+        std::int64_t const swing_ns = toNanos(meleeOf(blade).swing);
+        for (std::size_t from = 0; from < k_inventory_slot_count; ++from) {
+            auto const previous = static_cast<InventorySlot>(from);
+            if (!suitHasSlot(suit, previous)) continue;
+            Category const outgoing = carrierClass(suit, weapons, previous);
+            if (outgoing != Category::k_small && outgoing != Category::k_medium) continue;
+            for (std::size_t to = 0; to < k_inventory_slot_count; ++to) {
+                auto const current = static_cast<InventorySlot>(to);
+                if (to == from || !suitHasSlot(suit, current)) continue;
+                PlayerState state = holding(suit, weapons, current);
+                AgentPresentation presentation;
+                presentation.previous_slot = static_cast<std::uint8_t>(from);
+                if (carriedHandSlot(state, presentation) == previous) continue;
+                std::int64_t const duration = toNanos(suit::describe(suit).slot_switch_duration);
+                for (int k = 1; k < 48; ++k) {
+                    std::int64_t const switch_elapsed_ns = duration * k / 48;
+                    state.live.slots.switched_at = k_now - switch_elapsed_ns * ns;
+                    double const t = tubeOutgoingProgress(state, k_now);
+                    if (t <= 0.0 || t >= 1.0) continue;
+                    WeaponAim const aim = aimAlong(state, aimDirFromYawPitch(0.0, 0.0));
+                    PlayerState idle = state;
+                    idle.live.melee.cooldown_remaining = 0 * ns;
+                    HumanArmPose const hold =
+                        humanArmPoses(idle, aim, k_now, {}, presentation).left;
+                    auto const swinging_for = [&](std::int64_t swing_elapsed_ns) {
+                        PlayerState swing = state;
+                        swing.live.melee.swing_yaw = yawToQuantum(0.0);
+                        swing.live.melee.swing_pitch = pitchToQuantum(0.0);
+                        swing.live.melee.cooldown_remaining =
+                            meleeCooldown(blade) - swing_elapsed_ns * ns;
+                        return swing;
+                    };
+                    SCOPED_TRACE(::testing::Message() << suit::name(suit) << " from " << from
+                                                      << " to " << to << " t " << t);
+                    PlayerState const after_switch = swinging_for(switch_elapsed_ns / 2);
+                    std::optional<double> const q = meleeSwingProgress(after_switch);
+                    if (q.has_value() && *q < 1.0) {
+                        HumanArmPose const left =
+                            humanArmPoses(after_switch, aim, k_now, {}, presentation).left;
+                        if (t < k_melee_outgoing_release && hold.hold == HandHold::k_grip) {
+                            EXPECT_EQ(left.hold, HandHold::k_grip);
+                            EXPECT_LE(magnitude(palmCenter(suit, left) - palmCenter(suit, hold))
+                                          .numerical_value_in(mm),
+                                      1e-9);
+                            ++kept;
+                        } else if (t >= k_melee_outgoing_release) {
+                            EXPECT_EQ(left.hold, HandHold::k_melee);
+                            ++taken;
+                        }
+                    }
+                    if (switch_elapsed_ns >= swing_ns) continue;
+                    PlayerState const before_switch =
+                        swinging_for((switch_elapsed_ns + swing_ns) / 2 + 1);
+                    std::optional<double> const q_before = meleeSwingProgress(before_switch);
+                    if (!q_before.has_value() || *q_before >= 1.0) continue;
+                    if (t < k_melee_outgoing_release && hold.hold == HandHold::k_grip) {
+                        HumanArmPose const left =
+                            humanArmPoses(before_switch, aim, k_now, {}, presentation).left;
+                        EXPECT_EQ(left.hold, HandHold::k_melee);
+                        ++swung_on;
+                    }
+                }
+            }
+        }
+    }
+    EXPECT_GT(kept, 0);
+    EXPECT_GT(taken, 0);
+    EXPECT_GT(swung_on, 0);
 }
 
 // A hand holding an outgoing tube-stowed gun by its grip during a switch has its palm on the gun's

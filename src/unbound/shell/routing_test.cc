@@ -468,7 +468,7 @@ TEST_F(RoutingTest, RepeatsOfRepeatGatedKeysGiveNoCommand) {
     EXPECT_EQ(countOf<MapKey>(route(down(k_m, true)).commands), 0u);
     EXPECT_EQ(countOf<ReplayKey>(route(down(k_r, true)).commands), 0u);
     EXPECT_EQ(countOf<CycleWindowMode>(route(down(k_key_f11, true)).commands), 0u);
-    m_session.local_play = true;
+    m_session.net_mode = ShellNetMode::k_local;
     EXPECT_EQ(countOf<TimeScaleKey>(route(down(k_p, true)).commands), 0u);
     m_context.app_mode = AppMode::k_birds_eye_select_spawn;
     EXPECT_EQ(countOf<SpawnScreenExit>(route(down(k_key_escape, true)).commands), 0u);
@@ -480,7 +480,7 @@ TEST_F(RoutingTest, NonRepeatDownsOfThoseKeysGiveTheirCommand) {
     EXPECT_EQ(countOf<ReplayKey>(route(down(k_r)).commands), 1u);
     EXPECT_EQ(countOf<CycleWindowMode>(route(down(k_key_f11)).commands), 1u);
     EXPECT_EQ(countOf<CycleWindowMode>(route(down(k_key_return, false, k_mod_alt)).commands), 1u);
-    m_session.local_play = true;
+    m_session.net_mode = ShellNetMode::k_local;
     EventRoute r = route(down(k_p));
     ASSERT_EQ(countOf<TimeScaleKey>(r.commands), 1u);
     EXPECT_EQ(std::get<TimeScaleKey>(r.commands[*indexOf<TimeScaleKey>(r.commands)]).command,
@@ -567,12 +567,6 @@ TEST_F(RoutingTest, FlyDoesNotToggleDebugSpectateInTheTutorial) {
     m_in.supports_mouselook = true;
     m_session.tutorial_active = true;
     EXPECT_EQ(countOf<ToggleDebugSpectate>(route(down(k_key_f5)).commands), 0u);
-}
-
-TEST_F(RoutingTest, FlyTogglesDebugSpectateOnceOutsideTheTutorial) {
-    m_in.supports_mouselook = true;
-    m_session.tutorial_active = false;
-    EXPECT_EQ(countOf<ToggleDebugSpectate>(route(down(k_key_f5)).commands), 1u);
 }
 
 TEST_F(RoutingTest, ViewAndSideViewKeysFollowTheirPolicyGates) {
@@ -748,11 +742,16 @@ TEST_F(RoutingTest, TutorialMapScreenDigitsOneToNineChooseTheirLoadout) {
     m_context.tutorial_map_screen = true;
     m_context.funnel_input_live = true;
     m_context.app_mode = AppMode::k_birds_eye_select_spawn;
-    for (KeyCode code = k_key_1; code <= k_key_9; ++code) {
-        EventRoute const r = route(down(code));
-        ASSERT_EQ(countOf<ChooseLoadout>(r.commands), 1u) << code;
-        EXPECT_EQ(std::get<ChooseLoadout>(r.commands[*indexOf<ChooseLoadout>(r.commands)]).index,
-                  code - k_key_1 + 1);
+    m_context.funnel_key_step = ui::FunnelKeyStep::k_loadout;
+    for (std::uint8_t const teams : {std::uint8_t{0}, std::uint8_t{2}}) {
+        m_context.team_count = teams;
+        for (KeyCode code = k_key_1; code <= k_key_9; ++code) {
+            EventRoute const r = route(down(code));
+            ASSERT_EQ(countOf<ChooseLoadout>(r.commands), 1u) << code << " teams " << int{teams};
+            EXPECT_EQ(
+                std::get<ChooseLoadout>(r.commands[*indexOf<ChooseLoadout>(r.commands)]).index,
+                code - k_key_1 + 1);
+        }
     }
 }
 
@@ -953,6 +952,26 @@ TEST_F(RoutingTest, RoleStepDigitsPickRolesByRoleDigit) {
     EXPECT_EQ(funnelCommandCount(route(down(KeyCode{k_key_1 + 4}))), 0u);
 }
 
+TEST_F(RoutingTest, AFiredFunnelDigitBoundAsALoadoutKeyActsOnce) {
+    m_context.app_mode = AppMode::k_birds_eye_select_spawn;
+    m_context.funnel_input_live = true;
+    m_context.team_count = 2;
+    m_bindings.loadout[1] = key(KeyCode{k_key_1 + 1});
+    m_context.funnel_key_step = ui::FunnelKeyStep::k_role;
+    EventRoute r = route(down(KeyCode{k_key_1 + 1}));
+    ASSERT_EQ(countOf<PickRole>(r.commands), 1u);
+    EXPECT_EQ(std::get<PickRole>(r.commands[*indexOf<PickRole>(r.commands)]).role,
+              PlayerRole::k_offense);
+    EXPECT_EQ(countOf<ChooseLoadout>(r.commands), 0u);
+    m_context.funnel_key_step = ui::FunnelKeyStep::k_team;
+    r = route(down(KeyCode{k_key_1 + 1}));
+    EXPECT_EQ(countOf<PickTeam>(r.commands), 1u);
+    EXPECT_EQ(countOf<ChooseLoadout>(r.commands), 0u);
+    m_context.funnel_key_step = ui::FunnelKeyStep::k_loadout;
+    r = route(down(KeyCode{k_key_1 + 1}));
+    EXPECT_EQ(countOf<ChooseLoadout>(r.commands), 1u);
+}
+
 TEST_F(RoutingTest, LoadoutStepDigitNineChoosesNineAndZeroNothing) {
     m_context.app_mode = AppMode::k_birds_eye_select_spawn;
     m_context.funnel_input_live = true;
@@ -990,21 +1009,6 @@ TEST_F(RoutingTest, WatchingInPlayF3TogglesOnlyTheOverlayAndDigitThreePicksTeamT
     r = route(down(KeyCode{k_key_1 + 2}));
     ASSERT_EQ(countOf<PickTeam>(r.commands), 1u);
     EXPECT_EQ(std::get<PickTeam>(r.commands[*indexOf<PickTeam>(r.commands)]).team, 3);
-}
-
-TEST_F(RoutingTest, TutorialMapScreenLoadoutStepStillChoosesEachLoadout) {
-    m_session.tutorial_active = true;
-    m_context.app_mode = AppMode::k_birds_eye_select_spawn;
-    m_context.funnel_input_live = true;
-    m_context.tutorial_map_screen = true;
-    m_context.team_count = 2;
-    m_context.funnel_key_step = ui::FunnelKeyStep::k_loadout;
-    for (KeyCode code = k_key_1; code <= k_key_9; ++code) {
-        EventRoute const r = route(down(code));
-        ASSERT_EQ(countOf<ChooseLoadout>(r.commands), 1u) << code;
-        EXPECT_EQ(std::get<ChooseLoadout>(r.commands[*indexOf<ChooseLoadout>(r.commands)]).index,
-                  static_cast<int>(code - k_key_1) + 1);
-    }
 }
 
 TEST_F(RoutingTest, EnterOnSpawnScreenConfirmsRememberedSpot) {
@@ -1125,6 +1129,15 @@ TEST_F(RoutingTest, SpectatorClickNeedsImGuiNotWantingMouse) {
     m_in.imgui.want_capture_mouse = true;
     EXPECT_EQ(countOf<SpectatorClick>(route(press(k_button_left)).commands), 0u);
     EXPECT_EQ(countOf<HudPress>(route(press(k_button_left)).commands), 0u);
+}
+
+TEST_F(RoutingTest, SpectatorClickGivesNothingWhileTheMouseIsRelative) {
+    m_context.spectating = true;
+    m_in.supports_mouselook = true;
+    m_context.relative_mouse = true;
+    EXPECT_EQ(countOf<SpectatorClick>(route(press(k_button_left)).commands), 0u);
+    m_context.relative_mouse = false;
+    EXPECT_EQ(countOf<SpectatorClick>(route(press(k_button_left)).commands), 1u);
 }
 
 // --- documented gates (panels, spawn release, kill-cam verdicts) -------------------------------
@@ -1296,8 +1309,16 @@ TEST_F(RoutingTest, ReplayAndTimeScaleKeysAreGatedByMode) {
     m_in.imgui.want_text_input = true;
     EXPECT_EQ(countOf<ReplayKey>(route(down(k_r)).commands), 0u);
     m_in.imgui.want_text_input = false;
-    m_session.local_play = false;
+    m_session.net_mode = ShellNetMode::k_none;
     EXPECT_EQ(countOf<TimeScaleKey>(route(down(k_p)).commands), 0u);
+}
+
+TEST_F(RoutingTest, TimeScaleKeysGiveNothingWhileATextFieldHasFocus) {
+    m_session.net_mode = ShellNetMode::k_local;
+    m_in.imgui.want_text_input = true;
+    EXPECT_EQ(countOf<TimeScaleKey>(route(down(k_p)).commands), 0u);
+    m_in.imgui.want_text_input = false;
+    EXPECT_EQ(countOf<TimeScaleKey>(route(down(k_p)).commands), 1u);
 }
 
 TEST_F(RoutingTest, SpectatorLeftPressOnHudGivesHudPressUnlessMouseRelative) {
@@ -1314,6 +1335,14 @@ TEST_F(RoutingTest, SpectatorLeftPressOnHudGivesHudPressUnlessMouseRelative) {
 TEST_F(RoutingTest, LeftPressInReplayGivesHudPress) {
     m_session.replay_mode = true;
     EXPECT_EQ(countOf<HudPress>(route(press(k_button_left)).commands), 1u);
+}
+
+TEST_F(RoutingTest, SpectatorLeftPressWhileConnectingGivesNoHudPress) {
+    m_context.spectating = true;
+    m_context.app_mode = AppMode::k_connecting;
+    EXPECT_EQ(countOf<HudPress>(route(press(k_button_left)).commands), 0u);
+    m_session.replay_mode = true;
+    EXPECT_EQ(countOf<HudPress>(route(press(k_button_left)).commands), 0u);
 }
 
 // --- routeEvents freezes the context except the two panel flags

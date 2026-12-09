@@ -238,6 +238,7 @@ TEST(UpdateHotReload, BrokenLineKeepsItsErrorInTheLayout) {
 TEST(UpdateHotReload, ChangedSpectatorLinesSetTheFlagOnce) {
     std::string const dir = freshDir();
     GameConfig cfg;
+    cfg.spectator_element_1 = k_extra_text;
     HotReloadState s = makeHotReloadState(cfg, dir, k_t0);
     EXPECT_FALSE(updateHotReload(s, k_t0, cfg, dir).spectator_layout_changed);
 
@@ -295,14 +296,19 @@ TEST(UpdateHotReload, EditedCrosshairFileReloadsOnThePoll) {
     cfg.hud_element_1 = "type=crosshair anchor=center offset=0,0 file=other";
     std::string const path = (fs::path(dir) / crosshairFileName("other")).string();
     writeFile(path, k_one_line_crosshair, 0);
+    std::size_t const one_line_count =
+        render::parseCrosshairFile(k_one_line_crosshair).elements.size();
+    std::size_t const two_line_count =
+        render::parseCrosshairFile(k_two_line_crosshair).elements.size();
+    ASSERT_NE(one_line_count, two_line_count);
     HotReloadState s = makeHotReloadState(cfg, dir, k_t0);
-    ASSERT_EQ(s.crosshair_set.elements.size(), 1u);
+    ASSERT_EQ(s.crosshair_set.elements.size(), one_line_count);
 
     writeFile(path, k_two_line_crosshair, 10);
     (void)updateHotReload(s, k_t0 + k_hud_poll_interval_ns - 1, cfg, dir);
-    EXPECT_EQ(s.crosshair_set.elements.size(), 1u);
+    EXPECT_EQ(s.crosshair_set.elements.size(), one_line_count);
     (void)updateHotReload(s, k_t0 + k_hud_poll_interval_ns, cfg, dir);
-    EXPECT_EQ(s.crosshair_set.elements.size(), 2u);
+    EXPECT_EQ(s.crosshair_set.elements.size(), two_line_count);
 }
 
 TEST(UpdateHotReload, MissingNamedCrosshairFileLeavesTheSetEmpty) {

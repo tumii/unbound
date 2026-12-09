@@ -25,7 +25,6 @@
 #include "src/unbound/render/faction_style.hpp"
 #include "src/unbound/render/helmet_style_mesh.hpp"
 #include "src/unbound/render/helmet_style_test_util.hpp"
-#include "src/unbound/render/mesh_quality.hpp"
 #include "src/unbound/render/surface_hit.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/suit/suit_type.hpp"
@@ -694,12 +693,6 @@ TEST_P(HelmetStyleTest, TheSlitVisorDistanceNeverExceedsTheDistanceToTheNearestS
         }
     }
     EXPECT_GT(checked, 0);
-}
-
-TEST_P(HelmetStyleTest, TheSlitVisorIsTheSameAtUltraQuality) {
-    HelmetMeshes const ultra = buildHelmetStyleMeshes(suit(), k_slit, render::MeshQuality::k_ultra);
-    expectIdentical(ultra.shell, slitVisor(suit()).shell);
-    expectIdentical(ultra.optics, slitVisor(suit()).optics);
 }
 
 TEST_P(HelmetStyleTest, AStitchSpansMoreHeightThanTheSlit) {

@@ -13,8 +13,11 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-out="${1:-/tmp/unbound_sv/arm_mesh/arm_mesh_c_items}"
-shift || true
+out="/tmp/unbound_sv/arm_mesh/arm_mesh_c_items"
+if [[ $# -gt 0 && "$1" != --* ]]; then
+    out="${1:-$out}"
+    shift
+fi
 V=bazel-bin/tools/scene_viewer/scene_viewer
 
 "$V" --out "$out/idle_throw" --suit heavy --suit-model mesh --camera back --distance 3500 \

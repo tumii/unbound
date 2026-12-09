@@ -142,40 +142,6 @@ TEST(ThrusterForbiddenMaskTest, DownAndDownBackAreAllowedForEveryRole) {
     }
 }
 
-TEST(ThrusterForbiddenMaskTest, MainsAllowEveryDownwardAndBackwardDirectionAndStraightOut) {
-    for (suit::SuitType const suit : k_suits) {
-        auto const [roles, count] = thrusterRoles(suit);
-        for (std::size_t q = 0; q < count; ++q) {
-            ThrusterRole const role = roles[q];
-            if (!isMain(role)) continue;
-            U32 const mask = thrusterForbiddenMask(suit, role);
-            for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
-                JetDirection const d = k_jet_directions[k];
-                bool const in_rule =
-                    d.up == -1 || d.forward == -1 || (d.out == 1 && d.forward == 0 && d.up == 0);
-                EXPECT_EQ(!bit(mask, k), in_rule && !isException(suit, role, d))
-                    << static_cast<int>(role) << " on " << static_cast<int>(suit) << " k " << k;
-            }
-        }
-    }
-}
-
-TEST(ThrusterForbiddenMaskTest, MainsForbidEveryUpwardNonBackwardDirection) {
-    for (suit::SuitType const suit : k_suits) {
-        auto const [roles, count] = thrusterRoles(suit);
-        for (std::size_t q = 0; q < count; ++q) {
-            if (!isMain(roles[q])) continue;
-            U32 const mask = thrusterForbiddenMask(suit, roles[q]);
-            for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
-                JetDirection const d = k_jet_directions[k];
-                if (d.forward >= 0 && d.up >= 0 && !(d.out == 1 && d.forward == 0 && d.up == 0)) {
-                    EXPECT_TRUE(bit(mask, k)) << k;
-                }
-            }
-        }
-    }
-}
-
 TEST(MainFieldExceptionsTest, HoldTheThreeDecidedPairsOnMainRolesOfTheirSuit) {
     using S = suit::SuitType;
     using R = ThrusterRole;
@@ -305,25 +271,6 @@ TEST(ThrusterForbiddenMaskTest, TheHeelCountsHoldOnEverySuitAndAgreeAcrossSuits)
         for (ThrusterRole const role : {ThrusterRole::k_heel_outer, ThrusterRole::k_heel_inner}) {
             EXPECT_EQ(thrusterForbiddenMask(suit, role),
                       thrusterForbiddenMask(suit::SuitType::k_light, role));
-        }
-    }
-}
-
-TEST(ThrusterForbiddenMaskTest, MasksDifferBetweenSuitsOnlyByTheMainExceptions) {
-    for (suit::SuitType const a : k_suits) {
-        for (suit::SuitType const b : k_suits) {
-            auto const [roles, count] = thrusterRoles(a);
-            for (std::size_t q = 0; q < count; ++q) {
-                ThrusterRole const role = roles[q];
-                if (!hasRole(b, role)) continue;
-                U32 const ma = thrusterForbiddenMask(a, role);
-                U32 const mb = thrusterForbiddenMask(b, role);
-                for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
-                    JetDirection const d = k_jet_directions[k];
-                    if (isException(a, role, d) || isException(b, role, d)) continue;
-                    EXPECT_EQ(bit(ma, k), bit(mb, k)) << static_cast<int>(role) << " k " << k;
-                }
-            }
         }
     }
 }

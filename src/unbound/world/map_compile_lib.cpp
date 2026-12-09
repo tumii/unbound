@@ -2261,7 +2261,7 @@ void validateZones(GameMap const& map) {
         }
         validatePlanShape(map, z.footprint, where);
         RegionPoint const anchor = planShapeAnchorMm(z.footprint, map.region_points);
-        if (!pointInPlanShape(map, z.footprint, anchor.x_mm, anchor.y_mm)) {
+        if (!pointInOrOnPlanShape(map, z.footprint, anchor.x_mm, anchor.y_mm)) {
             fail("bake: " + where + " has its anchor outside its own footprint");
         }
         if (z.name.empty()) fail("bake: " + where + " has an empty name");
@@ -2289,7 +2289,7 @@ void validateSpawnZones(GameMap const& map) {
         validatePlanShape(map, z.footprint, where);
         validateZSpan(z.z_span, where);
         RegionPoint const anchor = planShapeAnchorMm(z.footprint, map.region_points);
-        if (!pointInPlanShape(map, z.footprint, anchor.x_mm, anchor.y_mm)) {
+        if (!pointInOrOnPlanShape(map, z.footprint, anchor.x_mm, anchor.y_mm)) {
             fail("bake: " + where + " has its anchor outside its own footprint");
         }
         if (z.zone_index != k_spawn_zone_unlinked) {
@@ -2693,8 +2693,6 @@ char const* featureLookName(FeatureLook look) {
 }
 
 // One "features" entry in the blocks form: look, seed, mirror only when false, and the blocks.
-// ISSUE 26-11-24-22 indexes block_placements without a check; feature colour/mirror failures and
-// bend blocks untested
 json featureToJson(FeatureSource const& feature) {
     json j;
     j["look"] = featureLookName(feature.look);
@@ -3915,6 +3913,20 @@ QuantizedLayer quantizeLayer(MapLayer const& layer) {
     return q;
 }
 
+namespace {
+
+/// \brief A length in millimetres as JSON: an integer when the value is a whole number that an
+///   int64 holds exactly, else the double itself, so the text re-parses to the same value.
+json millimetresJson(double mm) {
+    constexpr double k_exact_int64_limit = 9007199254740992.0;
+    if (std::trunc(mm) == mm && std::abs(mm) <= k_exact_int64_limit) {
+        return static_cast<std::int64_t>(mm);
+    }
+    return mm;
+}
+
+}  // namespace
+
 std::string serializeManifest(ManifestSpec const& spec) {
     json doc;
     if (!spec.name.empty()) doc["name"] = spec.name;
@@ -3926,8 +3938,8 @@ std::string serializeManifest(ManifestSpec const& spec) {
     for (LayerSource const& l : spec.layers) {
         json lj;
         lj["heightmap"] = l.heightmap_path;
-        lj["z_zero_mm"] = static_cast<std::int64_t>(std::llround(l.z_zero_mm));
-        lj["z_step_mm"] = static_cast<std::int64_t>(std::llround(l.z_step_mm));
+        lj["z_zero_mm"] = millimetresJson(l.z_zero_mm);
+        lj["z_step_mm"] = millimetresJson(l.z_step_mm);
         if (l.bounded) lj["bounded"] = true;
         layerStyleToJson(l.style, &lj);
         layers.push_back(lj);

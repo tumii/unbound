@@ -73,13 +73,13 @@ struct SeatForm {
 ///   `p = (|right|, forward, up)`, `H` the centre of the right `k_hip_joint` part of
 ///   `suitCoreBody(suit)`, `b = min(its radius, the core right thigh's start radius)` (the hip ball
 ///   as the plated suits draw it).
-/// \detail So the solid is the glutes grown by up to `k_seat_hip_blend_mm / 4` where a glute's
-///   surface crosses the hip ball's: a fillet in the crease between cheek and ball, deepest on the
-///   crossing line and fading out on both sides; the ball itself is not part of the solid. The
-///   ball turns with the thigh about `H` unchanged, so the fillet fits it in every pose. Never
-///   above `seatFormOutsideMm`, and equal to it where `|S - B| >= k_seat_hip_blend_mm`; even in
-///   `right`. Not a distance bound: its slope reaches 2, so a cast (`surfaceHit`) takes half of
-///   it. Pure.
+/// \detail So the solid is the glutes filled out by a value drop of up to
+///   `k_seat_hip_blend_mm / 4` where a glute's surface crosses the hip ball's: a fillet in the
+///   crease between cheek and ball, deepest on the crossing line and fading out on both sides;
+///   the ball itself is not part of the solid. The ball turns with the thigh about `H`
+///   unchanged, so the fillet fits it in every pose. Never above `seatFormOutsideMm`, and equal
+///   to it where `|S - B| >= k_seat_hip_blend_mm`; even in `right`. Not a distance bound: its
+///   slope reaches 2, so a cast (`surfaceHit`) takes half of it. Pure.
 /// \pre `suit` valid; finite point.
 /// \todo ISSUE 26-11-16-15 Seat form leftovers
 [[nodiscard]] double seatJoinOutsideMm(suit::SuitType suit, double right, double forward,
@@ -97,8 +97,13 @@ struct SeatBounds {
 /// \pre `suit` valid.
 [[nodiscard]] SeatBounds seatFormBounds(suit::SuitType suit);
 
-/// \brief The bounds of the solid of `seatJoinOutsideMm`: `seatFormBounds(suit)` grown by
-///   `k_seat_hip_blend_mm / 4` on every side; symmetric in `right`. Pure.
+/// \brief The bounds of the solid of `seatJoinOutsideMm`: `seatFormBounds(suit)` grown on both
+///   sides of each axis by `r k_seat_hip_blend_mm / (4 m)`, `r` the glute's radius on that axis
+///   and `m` its smallest radius; symmetric in `right`. Pure.
+/// \detail Holds the whole solid: `seatJoinOutsideMm` lies at most `k_seat_hip_blend_mm / 4`
+///   below `seatFormOutsideMm`, so the solid lies where `seatFormOutsideMm <=
+///   k_seat_hip_blend_mm / 4`, the glute scaled about its centre by `1 + k_seat_hip_blend_mm /
+///   (4 m)`.
 /// \pre `suit` valid.
 [[nodiscard]] SeatBounds seatJoinBounds(suit::SuitType suit);
 

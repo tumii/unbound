@@ -32,7 +32,7 @@ std::optional<Vec3<Length>> leftSteadyPoint(WeaponBoxPose const& box,
     if (discriminant < 0.0) return std::nullopt;
     double const far_root = (-b + std::sqrt(discriminant)) / a;
     double const near_root = (-b - std::sqrt(discriminant)) / a;
-    double const end_tolerance = k_steady_end_tolerance_mm / std::sqrt(a);
+    double const end_tolerance = k_steady_end_tolerance.numerical_value_in(mm) / std::sqrt(a);
     if (far_root < -end_tolerance || near_root > 1.0 + end_tolerance) return std::nullopt;
     return rear + segment * std::clamp(far_root, 0.0, 1.0);
 }

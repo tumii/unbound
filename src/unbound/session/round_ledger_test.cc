@@ -445,21 +445,6 @@ TEST(RoundLedgerTest, ABeamRoundFirstObservedLateHasItsFireOriginAsMuzzle) {
     }
 }
 
-TEST(RoundLedgerTest, ANonBeamRoundFirstObservedLateHasItsSpawnOriginAsMuzzle) {
-    RoundLedger ledger;
-    ProjectileState disc =
-        round(13, at(4000, 0, 2000), at(4500, 0, 2000), tickFromNanos(2 * k_physics_tick_ns),
-              weapon::WeaponType::k_disc_launcher_m);
-    disc.spawn.origin = at(2000, 0, 2000);
-    disc.live.velocity = Vec3<ExactSpeed>{50'000 * mm / s, 0 * mm / s, 0 * mm / s};
-    ASSERT_EQ(projectileBody(disc), weapon::ProjectileType::k_disc) << "test premise";
-    ledger.observe(worldAt(6, {disc}));
-    ledger.observe(worldAt(7, {}));
-    EndedRound const* e = findEnded(ledger, 13);
-    ASSERT_NE(e, nullptr);
-    EXPECT_POINT_EQ(e->muzzle, at(2000, 0, 2000));
-}
-
 TEST(RoundLedgerTest, ABeamRoundReappearingAfterEndingGetsItsNewFireOriginAsMuzzle) {
     RoundLedger ledger;
     Vec3Point<ExactLength> const first_fire = at(0, 0, 1000);

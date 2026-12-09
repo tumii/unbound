@@ -31,4 +31,12 @@ struct WeaponFiringProperties {
     return {spec.cooldown, launchSpeedMmPerSecond(spec.type)};
 }
 
+/// \brief Whether `weapon_type` has a ballistic aim: a positive launch speed
+///   (`launchSpeedMmPerSecond > 0`) and a projectile `affected_by_gravity`. The weapon's own part
+///   of the ballistic-aim gate; carrier, latch, warm-up and constraint are the caller's.
+[[nodiscard]] inline bool hasBallisticAim(weapon::WeaponType weapon_type) {
+    if (launchSpeedMmPerSecond(weapon_type) <= 0.0) return false;
+    return weapon::describe(weapon::projectile(weapon_type)).affected_by_gravity;
+}
+
 }  // namespace unbound

@@ -11,15 +11,18 @@
 
 namespace unbound {
 
-/// Linearly interpolates `a` to `b` by fraction `f`, rounded to the nearest mm.
-/// `f` is not clamped: values outside [0,1] extrapolate.
+/// \brief Linearly interpolates `a` to `b` by fraction `f`, rounded to the nearest mm.
+/// \detail `a + (b - a) * f` in double mm, then std::llround: a result exactly halfway between two
+///   whole mm rounds away from zero (2.5 to 3, -2.5 to -3). `f` is not clamped: values outside
+///   [0,1] extrapolate.
 [[nodiscard]] inline ExactLength lerpLen(ExactLength a, ExactLength b, double f) {
     double const a_mm = static_cast<double>(toMillimeters(a));
     double const b_mm = static_cast<double>(toMillimeters(b));
     return exactLengthFromMm(std::llround(a_mm + (b_mm - a_mm) * f));
 }
 
-/// Component-wise `lerpLen` of an authoritative mm-space point.
+/// \brief Component-wise `lerpLen` of an authoritative mm-space point (each axis rounds as
+///   `lerpLen` does, an exact .5 mm away from zero).
 [[nodiscard]] inline Vec3Point<ExactLength> lerpPoint(Vec3Point<ExactLength> const& a,
                                                       Vec3Point<ExactLength> const& b, double f) {
     return Vec3Point<ExactLength>{lerpLen(a.x, b.x, f), lerpLen(a.y, b.y, f), lerpLen(a.z, b.z, f)};

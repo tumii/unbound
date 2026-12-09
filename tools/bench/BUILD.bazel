@@ -1,6 +1,7 @@
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
+load("@rules_python//python:defs.bzl", "py_test")
 
 # The headless, deterministic bench: scene scripts or recorded replays through the sim and the
 # client's per-tick CPU work, timed with //unbound/profile. Testonly (it reuses the scene viewer's
@@ -93,9 +94,11 @@ cc_test(
         "//tools/scene_viewer:scene_runner",
         "//tools/scene_viewer:scene_script",
         "//unbound/common:units",
+        "//unbound/game:game_mode",
         "//unbound/kinematics:tuning",
         "//unbound/kinematics:wrist_laser",
         "//unbound/profile:thread_profile",
+        "//unbound/state:agent",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -120,6 +123,8 @@ cc_test(
         "//unbound/kinematics:tuning",
         "//unbound/profile:capture_json",
         "//unbound/profile:thread_profile",
+        "//unbound/state:agent",
+        "//unbound/state:world",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -138,10 +143,21 @@ cc_binary(
         "//src/unbound/platform:paths",
         "//src/unbound/replay:codec",
         "//src/unbound/config:loadout_config",
+        "//src/unbound/world:map_catalog",
         "//src/unbound/world:map_data",
         "//tools/scene_viewer:scene_map",
         "//tools/scene_viewer:scene_script",
         "//unbound/profile:capture_json",
         "//unbound/profile:summary",
     ],
+)
+
+# compare.py against its docstring: exit codes, the REGRESSED rule, new and gone rows, file or
+# directory paths.
+py_test(
+    name = "compare_test",
+    srcs = ["compare_test.py"],
+    data = ["compare.py"],
+    legacy_create_init = False,
+    main = "compare_test.py",
 )

@@ -864,6 +864,116 @@ TEST(BuildShellPlateRimTest, ABandJustBelowHalfTheShortestChordBuilds) {
     EXPECT_FALSE(buildShellPlate(s).vertices.empty());
 }
 
+// --- the side band ---
+
+constexpr float k_side_band = 6.0f;  // above half of k_dx, below k_dx
+
+// `rimmed(flatShape())` with the side band on its first and last column.
+ShellPlateShape sideBanded() {
+    ShellPlateShape s = rimmed(flatShape());
+    s.rim_side_band_mm = k_side_band;
+    return s;
+}
+
+// A flat grid of k_rows rows and two columns k_dx apart.
+ShellPlateShape twoColumnShape() {
+    ShellPlateShape s = rimmed(flatShape());
+    s.cols = 2;
+    s.inner.clear();
+    s.normal.clear();
+    for (int i = 0; i < k_rows; ++i) {
+        for (int j = 0; j < 2; ++j) {
+            s.inner.push_back({k_dx * static_cast<float>(j), k_dy * static_cast<float>(i), 0.0f});
+            s.normal.push_back({0.0f, 0.0f, 1.0f});
+        }
+    }
+    return s;
+}
+
+TEST(BuildShellPlateSideBandTest, TheRefinedColumnsLieTheSideBandFromTheSidesAndRowsTheBand) {
+    EntityMeshData const m = buildShellPlate(sideBanded());
+    ASSERT_EQ(m.vertices.size(), k_rim_inner + (36u * (k_rows - 1) * (k_cols - 1)) + 144u);
+    double const b = k_band;
+    double const w = k_side_band;
+    std::vector<double> const xs{0.0, w, k_dx, 2.0 * k_dx, k_width - w, k_width};
+    std::vector<double> const ys{0.0, b, k_dy, k_height - b, k_height};
+    for (std::size_t r = 0; r + 1 < k_rim_rows; ++r) {
+        for (std::size_t c = 0; c + 1 < k_rim_cols; ++c) {
+            SCOPED_TRACE(testing::Message() << r << " " << c);
+            double lo_x = 1e9, hi_x = -1e9, lo_y = 1e9, hi_y = -1e9;
+            for (std::size_t i = cellOf(r, c); i < cellOf(r, c) + 36; ++i) {
+                lo_x = std::min(lo_x, static_cast<double>(m.vertices[i].position[0]));
+                hi_x = std::max(hi_x, static_cast<double>(m.vertices[i].position[0]));
+                lo_y = std::min(lo_y, static_cast<double>(m.vertices[i].position[1]));
+                hi_y = std::max(hi_y, static_cast<double>(m.vertices[i].position[1]));
+            }
+            EXPECT_NEAR(lo_x, xs[c], k_eps);
+            EXPECT_NEAR(hi_x, xs[c + 1], k_eps);
+            EXPECT_NEAR(lo_y, ys[r], k_eps);
+            EXPECT_NEAR(hi_y, ys[r + 1], k_eps);
+        }
+    }
+}
+
+TEST(BuildShellPlateSideBandTest, EveryLitVertexLiesWithinTheSideBandOfASideOrTheBandOfAnEnd) {
+    EntityMeshData const m = buildShellPlate(sideBanded());
+    ASSERT_FALSE(m.vertices.empty());
+    std::size_t wide = 0;
+    for (EntityVertex const& v : m.vertices) {
+        if (paletteToneOf(v.tone) != MeshTone::k_emissive) continue;
+        double const x = v.position[0];
+        double const y = v.position[1];
+        double const side = std::min(x, k_width - x);
+        double const end = std::min(y, k_height - y);
+        EXPECT_TRUE(side <= k_side_band + k_eps || end <= k_band + k_eps) << x << " " << y;
+        wide += side > k_band + k_eps && side <= k_side_band + k_eps && end > k_band + k_eps;
+    }
+    EXPECT_GT(wide, 0u) << "the sides are lit wider than the ends";
+}
+
+TEST(BuildShellPlateSideBandTest, WithMoreThanTwoColumnsItNeedsOnlyLieBelowTheColumnChord) {
+    ShellPlateShape s = sideBanded();
+    s.rim_side_band_mm = k_dx - 0.01f;
+    EXPECT_FALSE(buildShellPlate(s).vertices.empty());
+    s.rim_side_band_mm = k_dx;
+    EXPECT_TRUE(buildShellPlate(s).vertices.empty());
+}
+
+TEST(BuildShellPlateSideBandTest, WithTwoColumnsItMustLieBelowHalfTheColumnChord) {
+    ShellPlateShape s = twoColumnShape();
+    s.rim_side_band_mm = (k_dx / 2.0f) - 0.01f;
+    EntityMeshData const m = buildShellPlate(s);
+    ASSERT_FALSE(m.vertices.empty());
+    double lo = 1e9;
+    double hi = -1e9;
+    for (std::size_t i = 0; i < 36u * (k_rim_rows - 1) * 3u; ++i) {
+        double const x = m.vertices[i].position[0];
+        if (x > k_eps && x < k_dx - k_eps) {
+            lo = std::min(lo, x);
+            hi = std::max(hi, x);
+        }
+    }
+    EXPECT_NEAR(lo, s.rim_side_band_mm, k_eps);
+    EXPECT_NEAR(hi, k_dx - s.rim_side_band_mm, k_eps);
+    s.rim_side_band_mm = k_dx / 2.0f;
+    EXPECT_TRUE(buildShellPlate(s).vertices.empty());
+    s.rim_side_band_mm = k_side_band;
+    EXPECT_TRUE(buildShellPlate(s).vertices.empty());
+}
+
+// The chords between columns are measured on the rows the band adds too: a 2 x 2 grid whose own
+// chords are all above twice the band, but whose band row's two points lie closer than that.
+TEST(BuildShellPlateSideBandTest, AShortChordOnABandRowGivesAnEmptyMesh) {
+    ShellPlateShape s = twoColumnShape();
+    s.rows = 2;
+    s.inner = {{0.0f, 0.0f, 0.0f}, {5.0f, 0.0f, 0.0f}, {4.0f, 40.0f, 0.0f}, {1.0f, 3.0f, 0.0f}};
+    s.normal.assign(4, {0.0f, 0.0f, 1.0f});
+    s.rim_band_mm = 2.0f;  // band-row chord about 3.3 mm, every grid chord at least 5 mm
+    EXPECT_TRUE(buildShellPlate(s).vertices.empty());
+    s.rim_band_mm = 1.5f;  // band-row chord about 3.7 mm, above twice the band
+    EXPECT_FALSE(buildShellPlate(s).vertices.empty());
+}
+
 TEST(BuildShellPlateRimTest, IsDeterministic) {
     ShellPlateShape const s = rimmed(curvedShape());
     expectSameMesh(buildShellPlate(s), buildShellPlate(s));

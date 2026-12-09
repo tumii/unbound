@@ -82,22 +82,14 @@ TEST(SpeedLanceOneShotSpeedTest, IsTheReferenceSpeedForTheReferenceSuit) {
                          1e-6 * k_speed_lance_one_shot_speed);
 }
 
-TEST(HoldsToDeployTest, OnlyTheSpeedLanceAndTheBucklerAreHeldOut) {
-    static_assert(holdsToDeploy(weapon::WeaponType::k_speed_lance));
-    EXPECT_TRUE(holdsToDeploy(weapon::WeaponType::k_speed_lance));
-    EXPECT_TRUE(holdsToDeploy(weapon::WeaponType::k_buckler));
-    EXPECT_FALSE(holdsToDeploy(weapon::WeaponType::k_sword));
-    EXPECT_FALSE(holdsToDeploy(weapon::WeaponType::k_shock_baton));
-    EXPECT_FALSE(holdsToDeploy(weapon::WeaponType::k_none));
-    EXPECT_FALSE(holdsToDeploy(weapon::WeaponType::k_pistol));
-}
-
 TEST(HoldsToDeployTest, EveryOtherRowOfTheTableIsSwungOrFiredNotHeldOut) {
+    static_assert(holdsToDeploy(weapon::WeaponType::k_speed_lance));
     for (weapon::WeaponDescription const& row : weapon::k_weapons) {
         bool const held = row.type == weapon::WeaponType::k_speed_lance ||
                           row.type == weapon::WeaponType::k_buckler;
         EXPECT_EQ(holdsToDeploy(row.type), held) << row.name;
     }
+    EXPECT_FALSE(holdsToDeploy(weapon::WeaponType::k_none));
 }
 
 }  // namespace

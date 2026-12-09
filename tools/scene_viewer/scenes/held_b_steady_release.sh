@@ -14,8 +14,11 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-out="${1:-generated/sv/held-arm-reach/held_b_steady_release}"
-shift || true
+out="generated/sv/held-arm-reach/held_b_steady_release"
+if [[ $# -gt 0 && "$1" != --* ]]; then
+    out="${1:-$out}"
+    shift
+fi
 V=bazel-bin/tools/scene_viewer/scene_viewer
 
 for pitch in 17 19 21 23 25 27 29 31 33; do

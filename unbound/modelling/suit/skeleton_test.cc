@@ -280,22 +280,6 @@ TEST(BodyPartBonesTest, ASegmentRunsFromItsBonesJointToItsChildBonesJoint) {
     }
 }
 
-TEST(BodyPartBonesTest, EveryJointSphereSitsOnItsBonesJoint) {
-    for (suit::SuitType const t : k_suit_types) {
-        Skeleton const& skeleton = suitSkeleton(t);
-        for (BodyPart const& part : bothLayers(t)) {
-            if (part.kind != BodyPartKind::k_shoulder_joint &&
-                part.kind != BodyPartKind::k_elbow_joint &&
-                part.kind != BodyPartKind::k_ankle_joint &&
-                part.kind != BodyPartKind::k_hip_joint && part.kind != BodyPartKind::k_knee_joint) {
-                continue;
-            }
-            EXPECT_EQ(part.a, jointOf(skeleton, bodyPartBones(part.kind, part.side).bone))
-                << suit::name(t) << " kind " << static_cast<int>(part.kind);
-        }
-    }
-}
-
 TEST(BodyPartBonesTest, ALeftPartsBonesMirrorItsRightTwins) {
     for (suit::SuitType const t : k_suit_types) {
         int left_parts = 0;

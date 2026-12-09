@@ -55,6 +55,7 @@ struct StructureFootprint {
 ///   order as the other kinds; top_z_mm = center_z_mm + half_z_mm * |cos(pitch_rad)| + radius_mm.
 ///   The quad contains the plan projection of every point of the capsule, every side touches it,
 ///   and no point of it lies above top_z_mm, which its highest point reaches.
+/// \pre A capsule (k_capsule) has `half_z_mm >= 0` (parseManifest and bakeMap guarantee it).
 [[nodiscard]] StructureFootprint structureFootprint(StructurePrimitive const& s);
 
 }  // namespace unbound

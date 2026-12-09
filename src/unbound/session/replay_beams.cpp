@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <utility>
 
+#include "unbound/common/units.hpp"
 #include "unbound/common/weapon/projectile_properties.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 
@@ -35,7 +36,9 @@ void ReplayBeamQueue::addEvents(std::span<NetGameEvent const> events,
 }
 
 void ReplayBeamQueue::noteWorld(WorldState const& world) {
-    for (ProjectileState const& projectile : world.projectiles) m_seen.insert(projectile.spawn.id);
+    for (ProjectileState const& projectile : world.projectiles) {
+        m_seen.insert_or_assign(projectile.spawn.id, world.tick);
+    }
 }
 
 std::vector<EndedRound> ReplayBeamQueue::takeDue(TickPoint tick) {
@@ -49,6 +52,17 @@ std::vector<EndedRound> ReplayBeamQueue::takeDue(TickPoint tick) {
         }
     }
     m_queued = std::move(kept);
+
+    std::int64_t const tick_ns = toNanos(tick);
+    auto const expired = [&](TickPoint const at) {
+        return tick_ns - toNanos(at) > k_trail_history_retention_ns;
+    };
+    std::erase_if(m_seen, [&](auto const& entry) {
+        return expired(entry.second) &&
+               std::ranges::none_of(
+                   m_queued, [&](EndedRound const& round) { return round.id == entry.first; });
+    });
+    std::erase_if(m_fires, [&](auto const& entry) { return expired(entry.second.tick); });
     return due;
 }
 

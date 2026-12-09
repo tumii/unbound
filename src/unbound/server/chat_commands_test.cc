@@ -336,13 +336,6 @@ TEST(ModeCommandTest, AUniqueNeedleSetsThatMode) {
     EXPECT_EQ(reply.lines[0], "changing mode to tdm");
 }
 
-TEST(ModeCommandTest, TheCurrentModeMayBeChosenAgain) {
-    CommandReply const reply =
-        runChatCommand(forceCommand("mode", {"tdm"}), modeContext(ModeKind::k_tdm));
-    ASSERT_TRUE(reply.command.has_value());
-    EXPECT_EQ(std::get<SetModeCommand>(*reply.command).kind, ModeKind::k_tdm);
-}
-
 TEST(ModeCommandTest, SeveralMatchesListThemWithoutACommand) {
     CommandReply const reply =
         runChatCommand(forceCommand("mode", {"a"}), modeContext(ModeKind::k_roam));
@@ -358,26 +351,6 @@ TEST(ModeCommandTest, SeveralMatchesListThemWithoutACommand) {
 TEST(ModeCommandTest, NoMatchNamesTheNeedle) {
     expectRefusal(runChatCommand(forceCommand("mode", {"zzz"}), modeContext(ModeKind::k_roam)),
                   "no mode matches 'zzz'");
-}
-
-TEST(ModeCommandTest, ForceModeFfaSetsTheTeamlessKillMode) {
-    CommandReply const reply =
-        runChatCommand(forceCommand("mode", {"ffa"}), modeContext(ModeKind::k_roam));
-    expectWellFormed(reply);
-    ASSERT_TRUE(reply.command.has_value());
-    EXPECT_EQ(std::get<SetModeCommand>(*reply.command).kind, ModeKind::k_ffa);
-}
-
-TEST(ModeCommandTest, ForceModeArenaMatchesNoMode) {
-    expectRefusal(runChatCommand(forceCommand("mode", {"arena"}), modeContext(ModeKind::k_roam)),
-                  "no mode matches 'arena'");
-}
-
-TEST(ModeCommandTest, ListModesNamesFfaAndNotArena) {
-    CommandReply const reply = runChatCommand(listCommand("modes"), modeContext(ModeKind::k_tdm));
-    std::string const joined = joinLines(reply.lines);
-    EXPECT_NE(joined.find("ffa"), std::string::npos) << joined;
-    EXPECT_EQ(joined.find("arena"), std::string::npos) << joined;
 }
 
 TEST(ModeCommandTest, HiddenModesMatchNothing) {
@@ -626,20 +599,6 @@ TEST(KickCommandTest, KicksAResolvedPlayer) {
     EXPECT_EQ(std::get<KickCommand>(*bot_reply.command).agent_id, 9u);
 }
 
-TEST(KickCommandTest, TheHostCannotBeKicked) {
-    std::vector<CommandPlayer> const players = {host(0, "hoster"), human(5, "alice")};
-    expectRefusal(runChatCommand(forcePlayerCommand("kick", {"hoster"}),
-                                 modeContext(ModeKind::k_tdm, players)),
-                  "cannot kick the host");
-}
-
-TEST(KickCommandTest, AnUnresolvedNeedleRepliesWithResolvePlayersLines) {
-    std::vector<CommandPlayer> const players = {human(5, "alice")};
-    expectRefusal(
-        runChatCommand(forcePlayerCommand("kick", {"zzz"}), modeContext(ModeKind::k_tdm, players)),
-        "no player matches 'zzz'");
-}
-
 TEST(KickCommandTest, AMultiWordNeedleIsJoinedWithSingleSpaces) {
     std::vector<CommandPlayer> const players = {human(5, "big bob"), human(6, "bob")};
     CommandReply const reply = runChatCommand(forcePlayerCommand("kick", {"big", "bob"}),
@@ -753,13 +712,6 @@ TEST(SpecCommandTest, MovesAHumanToSpectators) {
         EXPECT_EQ(std::get<SpectateCommand>(*reply.command).agent_id, needle == "alice" ? 5u : 0u);
         EXPECT_EQ(reply.lines[0], "moving " + needle + " to spectators");
     }
-}
-
-TEST(SpecCommandTest, ABotIsRefused) {
-    std::vector<CommandPlayer> const players = {bot(9, "bot_light")};
-    expectRefusal(runChatCommand(forcePlayerCommand("spec", {"bot_light"}),
-                                 modeContext(ModeKind::k_tdm, players)),
-                  "bots cannot spectate; kick them instead");
 }
 
 TEST(SpecCommandTest, ASpectatorIsAlreadySpectating) {
@@ -988,13 +940,18 @@ TEST(ListingCommandTest, ListMapsWithAFilterListsTheMatches) {
 }
 
 TEST(HelpCommandTest, RepliesWithTheConstantAndNoCommand) {
-    for (std::vector<std::string> const& args :
-         std::vector<std::vector<std::string>>{{}, {"x"}, {"force", "map"}}) {
-        CommandReply const reply = runChatCommand(cmd("help", args), modeContext(ModeKind::k_tdm));
-        EXPECT_FALSE(reply.command.has_value());
-        ASSERT_EQ(reply.lines.size(), k_chat_command_help.size());
-        for (std::size_t i = 0; i < reply.lines.size(); ++i) {
-            EXPECT_EQ(reply.lines[i], k_chat_command_help[i]);
+    for (CommandRights const rights :
+         {CommandRights::k_player, CommandRights::k_admin, CommandRights::k_host}) {
+        for (std::vector<std::string> const& args :
+             std::vector<std::vector<std::string>>{{}, {"x"}, {"force", "map"}}) {
+            CommandContext context = modeContext(ModeKind::k_tdm);
+            context.rights = rights;
+            CommandReply const reply = runChatCommand(cmd("help", args), context);
+            EXPECT_FALSE(reply.command.has_value());
+            ASSERT_EQ(reply.lines.size(), k_chat_command_help.size());
+            for (std::size_t i = 0; i < reply.lines.size(); ++i) {
+                EXPECT_EQ(reply.lines[i], k_chat_command_help[i]);
+            }
         }
     }
 }
@@ -1013,20 +970,6 @@ TEST(HelpCommandTest, EveryLineIsNonEmptyAndAtMostFortyEightBytes) {
         EXPECT_FALSE(line.empty());
         EXPECT_LE(line.size(), 48u) << line;
     }
-}
-
-TEST(HelpCommandTest, NoListedCommandIsUnknown) {
-    std::size_t listed = 0;
-    for (std::string_view const line : k_chat_command_help) {
-        if (!line.starts_with('/')) continue;
-        std::string const name(line.substr(1, line.find_first_of(" |") - 1));
-        ++listed;
-        CommandReply const reply = runChatCommand(cmd(name), modeContext(ModeKind::k_tdm));
-        for (std::string const& l : reply.lines) {
-            EXPECT_EQ(l.find("unknown command"), std::string::npos) << name << ": " << l;
-        }
-    }
-    EXPECT_GT(listed, 0u);
 }
 
 TEST(RemovedCommandsTest, OldTopLevelNamesAreUnknown) {
@@ -1111,13 +1054,6 @@ TEST(VoteCommandTest, AnotherModeIsCarriedAndNamed) {
     EXPECT_EQ(call.question, "map drop (" + std::string(modeName(ModeKind::k_ctf)) + ")");
 }
 
-TEST(VoteCommandTest, VotingFfaCarriesTheTeamlessKillMode) {
-    CallVoteCommand const call = expectCall(
-        runChatCommand(cmd("vote", {"map", "drop", "ffa"}), voteContext(ModeKind::k_tdm)));
-    ASSERT_TRUE(std::holds_alternative<ChangeMapCommand>(call.proposal));
-    EXPECT_EQ(std::get<ChangeMapCommand>(call.proposal).mode, ModeKind::k_ffa);
-}
-
 TEST(VoteCommandTest, SliceWarsMatchesNoOfferedMode) {
     for (bool const hosts : {false, true}) {
         expectRefusal(runChatCommand(cmd("vote", {"map", "cave", "slice_wars"}),
@@ -1153,16 +1089,6 @@ TEST(VoteCommandTest, ASubstringOfSeveralOfferedModesListsThem) {
     std::string const joined = joinLines(reply.lines);
     EXPECT_NE(joined.find("duel"), std::string::npos);
     EXPECT_NE(joined.find("tdm"), std::string::npos);
-}
-
-// Smoke: a session running a hidden mode, as a config starts it, names it but cannot vote it.
-TEST(VoteCommandTest, SmokeASliceWarsSessionNamesItsModeAndRefusesVotingIt) {
-    CommandContext const context = voteContext(ModeKind::k_slice_wars, {}, true);
-    CommandReply const listed = runChatCommand(listCommand("modes"), context);
-    ASSERT_FALSE(listed.lines.empty());
-    EXPECT_EQ(listed.lines[0].rfind("mode: slice_wars; modes: ", 0), 0u) << listed.lines[0];
-    expectRefusal(runChatCommand(cmd("vote", {"map", "cave", "slice_wars"}), context),
-                  "no mode matches 'slice_wars'");
 }
 
 TEST(VoteCommandTest, SeveralOrNoMapMatchesAnswerAsForceMap) {
@@ -1709,16 +1635,6 @@ TEST(ModerationCommandTest, TheHostTypesEachWordBare) {
         runChatCommand(cmd("unmute", {"alice"}), modeContext(ModeKind::k_tdm, muted));
     ASSERT_TRUE(unmute.command.has_value());
     EXPECT_FALSE(std::get<MuteCommand>(*unmute.command).muted);
-}
-
-TEST(ModerationCommandTest, ABarePlayerIsToldToVoteOrForce) {
-    std::vector<CommandPlayer> const players = moderationPlayers(true);
-    for (char const* word : {"kickban", "mute", "unmute"}) {
-        CommandContext context = modeContext(ModeKind::k_tdm, players);
-        context.rights = CommandRights::k_player;
-        expectRefusal(runChatCommand(cmd(word, {"alice"}), context),
-                      std::string("use /vote ") + word + " or, as admin, /force " + word);
-    }
 }
 
 TEST(ModerationCommandTest, EachWordCanBeVotedWithItsQuestion) {

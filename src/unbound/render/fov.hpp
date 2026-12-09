@@ -15,7 +15,8 @@
 namespace unbound::render {
 
 /// \brief Hard bounds of every FOV value the game accepts, in horizontal degrees; the config
-///   schema's fov_*_deg fields carry the same two numbers (app/fov_input_test.cc pins them equal).
+///   schema's fov_*_deg fields carry the same two numbers (shell/fov_input_test.cc pins them
+///   equal).
 inline constexpr int k_fov_hard_min_deg = 20;
 inline constexpr int k_fov_hard_max_deg = 120;
 

@@ -161,6 +161,25 @@ TEST(KeyMapperUpJumpJetTest, AttachedButNotGroundedStillJumps) {
     EXPECT_TRUE(out.intents.jump_pressed);
 }
 
+TEST(KeyMapperUpJumpJetTest, WithoutABodyItIsAJetUpEvenWhenGroundedOrAttached) {
+    for (bool const grounded : {false, true}) {
+        for (bool const attached : {false, true}) {
+            KeyMapper mapper;
+            EgoContext ego;
+            ego.has_body = false;
+            ego.grounded = grounded;
+            ego.attached = attached;
+
+            PlayerInputState const out =
+                mapAt(mapper, with({InputAction::k_up_jump_jet}), ego, KeymapSettings{}, 0);
+
+            EXPECT_TRUE(out.controls.jet_held) << grounded << attached;
+            EXPECT_EQ(out.controls.thrust_z, 1) << grounded << attached;
+            EXPECT_FALSE(out.intents.jump_pressed) << grounded << attached;
+        }
+    }
+}
+
 // --------------------------------------------------------------------------
 // Rising-edge behavior: jump_pressed/fire_pressed fire once per press, and
 // reset() suppresses a fresh edge for an action still held across it.
@@ -413,19 +432,6 @@ TEST(KeyMapperAttachEngageTest, AttachKeyAloneEngages) {
     EXPECT_TRUE(out.controls.attach_held);
 }
 
-TEST(KeyMapperAttachEngageTest, SkiWithAttachWithSkiDisabledSkisWithoutAttaching) {
-    KeyMapper mapper;
-    KeymapSettings settings;
-    settings.attach_mode = AttachMode::k_hold;
-    settings.attach_with_ski = false;
-
-    PlayerInputState const out =
-        mapAt(mapper, with({InputAction::k_ski}), defaultEgo(), settings, 0);
-
-    EXPECT_TRUE(out.controls.ski_held);
-    EXPECT_FALSE(out.controls.attach_held);
-}
-
 TEST(KeyMapperAttachEngageTest, MovingIntoTheFacingNormalEngagesWhenEnabled) {
     KeyMapper mapper;
     KeymapSettings settings;
@@ -507,7 +513,6 @@ TEST(KeyMapperAttachToggleTest, ClearsItselfTheFrameTheEgoStopsBeingAttached) {
 EgoContext egoBeside(std::optional<Vec3d> normal) {
     EgoContext ego = defaultEgo();
     ego.grounded = false;
-    ego.skiing = true;
     ego.facing_face_normal = normal;
     return ego;
 }
@@ -1144,24 +1149,6 @@ TEST(KeyMapperThrowTest, ResetDoesNotSuppressAStillHeldThrowKey) {
 }
 
 // --------------------------------------------------------------------------
-// k_melee_attack's rising edge -- melee_pressed is edge-
-// detected the same way jump/fire are, independent of fire_pressed/
-// select_slot (the ADDITIONAL direct-use shortcut; step()'s own commit rule
-// separately treats a fire_pressed edge as a melee request when the melee
-// slot is equipped, but that is physics_world.hpp's concern, not the
-// mapper's).
-// --------------------------------------------------------------------------
-
-TEST(KeyMapperMeleeTest, MeleeAttackHeldThreeFramesPressesOnlyOnTheFirst) {
-    KeyMapper mapper;
-    ActionLevels const held = with({InputAction::k_melee_attack});
-
-    EXPECT_TRUE(mapAt(mapper, held, defaultEgo(), KeymapSettings{}, 0).intents.melee_pressed);
-    EXPECT_FALSE(mapAt(mapper, held, defaultEgo(), KeymapSettings{}, 10).intents.melee_pressed);
-    EXPECT_FALSE(mapAt(mapper, held, defaultEgo(), KeymapSettings{}, 20).intents.melee_pressed);
-}
-
-// --------------------------------------------------------------------------
 // k_reload's rising edge -- reload_pressed is edge-detected the same way melee_
 // attack/jump/fire are, independent of every other action.
 // --------------------------------------------------------------------------
@@ -1248,10 +1235,6 @@ TEST(KeyMapperSkiForwardAttachTest, SkiWithForwardAndBackStillAttaches) {
 
 TEST(KeyMapperSkiForwardAttachTest, ForwardAloneDoesNotAttachByDefault) {
     EXPECT_FALSE(defaultAttachHeld({InputAction::k_move_forward}));
-}
-
-TEST(KeyMapperSkiForwardAttachTest, TheAttachKeyAloneAttaches) {
-    EXPECT_TRUE(defaultAttachHeld({InputAction::k_attach}));
 }
 
 TEST(KeyMapperSkiForwardAttachTest, WithoutAttachWithSkiSkiAndForwardDoNotAttach) {

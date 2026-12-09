@@ -29,8 +29,8 @@ namespace unbound::route {
 /// \brief The follower's memory between ticks: current leg, calls made on it, carrying, jet
 ///   hysteresis, pending jump, flick tick, current yaw (unset until the first call).
 /// \detail `flick_tick`: the flick tick the next call emits, 0..k_flick_ticks-1, or -1 when no
-///   flick runs.
-/// \todo ISSUE 26-12-02-04 Route modes: flick restart and empty-grid skip unpinned
+///   flick runs. A jump_pending set while a flick runs restarts the flick at tick 0 once
+///   followRoute's step (7) gates hold (step (7) does not wait for the flick to end).
 struct FollowerState {
     std::size_t leg = 0;
     std::int32_t leg_ticks = 0;
@@ -95,7 +95,9 @@ struct FollowerState {
 ///   (7) Jump. A pending k_disc_45_behind jump starts when the runner is grounded, the feet are
 ///   less than k_disc_surface_mm above spawnSurfaceHeight at the feet, and shield * 100 >=
 ///   k_shield_max_hitpoints * k_disc_min_shield_pct: jump_pressed, flick_tick = 0, jump_pending
-///   false. Otherwise it stays pending.
+///   false. Otherwise it stays pending. The gate does not read flick_tick: a jump that becomes
+///   pending while a flick runs (step 1 advancing mid-flick onto a leg with a jump) starts on the
+///   first call that meets the gates, restarting the flick at tick 0.
 ///   (8) Flick. While flick_tick = k in [0, k_flick_ticks): view_yaw = yaw + k_flick_yaw_offsets[k]
 ///   (wrapping), view_pitch = k_flick_pitches[k]; move_forward, move_left, move_right and jet_held
 ///   false and thrust_z 0; fire_pressed and fire_held only on k == k_flick_fire_tick; aim_target
@@ -163,15 +165,20 @@ struct RouteStepResult {
 };
 
 /// \brief Steps `run` by one tick.
-/// \todo ISSUE 26-12-02-01 Route stepper: "equal results and next runs" has no checkable meaning
 /// \pre routeShapeValid(route); `run` came from startRouteRun(map, route) and changed only through
 ///   stepRouteRun with the same map and route; routeRunner(*run) != nullptr.
 /// \detail input = followRoute(route, stands, map, *routeRunner(*run), max_energy, &follower);
 ///   leg and carrying read; world = stepWorld(world, {input}, map, nullptr, &events);
 ///   noteFlagEvents(route, events.flags, k_ego_agent_id, &follower); run_ticks + 1. Every call,
 ///   the first included, is such a tick (the first is the first tick after the spawn). The world
-///   has the runner as its only agent, so the WorldInput has one entry. Deterministic: equal runs,
-///   routes and maps give equal results and equal next runs.
+///   has the runner as its only agent, so the WorldInput has one entry. Deterministic: two runs
+///   equal in every field, stepped with equal routes and maps, give results equal in the input's
+///   controls (view_yaw, view_pitch, jet_held, thrust_z, ski_held, fire_held, move_forward,
+///   move_left, move_right, whether aim_target is set) and intents (jump_pressed, fire_pressed),
+///   leg, carrying and the counts of flag, fire and damage events, and next runs equal in
+///   follower, run_ticks and world (tick; per agent agent_id, position, velocity, grounded,
+///   energy, shield, armor and projectiles_spawned; the projectile count; per flag team_id,
+///   stand, phase, position and holder).
 [[nodiscard]] RouteStepResult stepRouteRun(GameMap const& map, Route const& route, RouteRun* run);
 
 }  // namespace unbound::route

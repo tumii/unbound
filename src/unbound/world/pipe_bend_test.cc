@@ -600,15 +600,15 @@ TEST(PipeMapData, PipeFieldsRoundTripThroughTheUbdmap) {
     EXPECT_EQ(back.structures[1].grid_offset_y_mm, 4321.5);
 }
 
-TEST(PipeMapData, ASpawnOverABendStandsOnItsOuterRing) {
+TEST(PipeMapData, ASpawnOverABendStandsOnItsRideSurface) {
     GameMap map = flatFloor();
-    StructurePrimitive const c = corner(0.0, 0.0, 2000.0, 0.0, k_pi / 2.0);
+    StructurePrimitive const c = corner(0.0, 0.0, 10'000.0, 0.0, k_pi / 2.0);
     map.structures = {c};
-    double const r_out = k_pipe_r + k_wall;
-    // Over the centreline inside the range: the top of the ring.
+    // Over the centreline inside the range: the bottom of the ride surface, not the absent top.
     double const x = k_corner_r * std::cos(k_pi / 4.0);
     double const y = k_corner_r * std::sin(k_pi / 4.0);
-    EXPECT_QUANTITY_NEAR(spawnSurfaceHeight(map, x * mm, y * mm), (2000.0 + r_out) * mm, 1.0 * mm);
+    EXPECT_QUANTITY_NEAR(spawnSurfaceHeight(map, x * mm, y * mm), (10'000.0 - k_pipe_r) * mm,
+                         1.0 * mm);
     // Outside the revolution range only the floor is left.
     EXPECT_LT(spawnSurfaceHeight(map, -k_corner_r * mm, 0.0 * mm), 2000.0 * mm);
 }
@@ -674,15 +674,14 @@ TEST(PipeFootprint, CoversThePlanProjectionAndTopOfEverySampledSolidPoint) {
     }
 }
 
-TEST(PipeMapData, ASpawnOverASlopedArcStandsOnItsLiftedRing) {
+TEST(PipeMapData, ASpawnOverASlopedArcStandsOnItsLiftedRideSurface) {
     GameMap map = flatFloor();
-    StructurePrimitive arc = halfPipe(0.0, 0.0, 2000.0, 0.0);
+    StructurePrimitive arc = halfPipe(0.0, 0.0, 10'000.0, 0.0);
     arc.slope = 1.0 / 3.0;
     map.structures = {arc};
-    double const r_out = k_pipe_r + k_wall;
     for (double y : {-5000.0, 0.0, 5000.0}) {
         EXPECT_QUANTITY_NEAR(spawnSurfaceHeight(map, 0.0 * mm, y * mm),
-                             (2000.0 + arc.slope * y + r_out) * mm, 1.0 * mm)
+                             (10'000.0 + arc.slope * y - k_pipe_r) * mm, 1.0 * mm)
             << y;
     }
     // Stepping uphill raises the spawn.

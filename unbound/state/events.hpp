@@ -154,7 +154,6 @@ struct BucklerBlockEvent {
 ///   applyDamage's events) defaults to `k_environment`. A surface-impact death is `{victim, victim,
 ///   k_environment}`; a crash death is `{other agent, victim, k_collision}`.
 /// \todo ISSUE 26-09-23-03 Death by being knocked into a wall/ground credits nobody ("k-ed out")
-/// \todo ISSUE 26-09-19-06 Document DeathEvent attribution and FireEvent rounding
 struct DeathEvent {
     std::uint64_t killer = 0;
     std::uint64_t victim = 0;
@@ -172,7 +171,13 @@ struct DeathEvent {
 /// \detail Carries everything needed to deterministically reconstruct the shot on a remote client
 ///   and to sound/render it: its stable id + owner, weapon, and spawn (muzzle) position and launch
 ///   velocity, all at `tick` (== the producing stepWorld's tick).
-/// \todo ISSUE 26-09-19-06 Document DeathEvent attribution and FireEvent rounding
+///   `position` and `velocity` are exactly the spawned round's live position and velocity as it
+///   enters the world, before its own first projectile step: the launch point and launch velocity
+///   (shooter velocity plus the weapon's launch speed) each rounded per axis to the nearest whole
+///   mm and mm/s (`std::llround`, ties away from zero). A launch point found blocked is replaced
+///   by the launch-safe point on the author's capsule axis (`clearLaunchStart`), so `position` is
+///   then that point, not the muzzle. A consumer comparing a round with its aim allows for that
+///   rounding: up to `sqrt(3) / 2` mm in position and `sqrt(3) / 2` mm/s in velocity.
 struct FireEvent {
     TickPoint tick = tickFromNanos(0);
     std::uint64_t owner = 0;

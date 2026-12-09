@@ -57,6 +57,7 @@ cc_library(
     hdrs = ["route_site.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//src/unbound/physics:flag_line",
         "//src/unbound/route",
         "//src/unbound/route:follow",
         "//src/unbound/rules:spawn_select",
@@ -66,6 +67,7 @@ cc_library(
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/common:vec3",
+        "//unbound/state:agent",
     ],
 )
 
@@ -99,6 +101,7 @@ cc_binary(
         ":route_search_lib",
         ":route_site",
         "//src/unbound/rules:spawn_select",
+        "//src/unbound/world:map_catalog",
         "//src/unbound/world:map_data",
         "//unbound/common:suit",
     ],
@@ -135,6 +138,7 @@ cc_test(
         "//unbound/state:agent",
         "//unbound/state:controls",
         "//unbound/state:events",
+        "//unbound/structure:structure_primitive",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

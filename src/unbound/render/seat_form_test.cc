@@ -378,15 +378,50 @@ TEST(SeatJoinOutsideMmTest, IsEvenInRight) {
     }
 }
 
-TEST(SeatJoinBoundsTest, IsTheSeatFormsBoundsGrownByAQuarterOfTheHipBlend) {
+TEST(SeatJoinBoundsTest, IsTheSeatFormsBoundsGrownByTheAxisShareOfAQuarterOfTheHipBlend) {
     for (suit::SuitType const suit : k_suits) {
+        SeatForm const s = seatForm(suit);
+        double const m = std::min({s.radii[0], s.radii[1], s.radii[2]});
         SeatBounds const form = seatFormBounds(suit);
         SeatBounds const b = seatJoinBounds(suit);
         for (std::size_t k = 0; k < 3; ++k) {
-            EXPECT_DOUBLE_EQ(b.low[k], form.low[k] - (k_seat_hip_blend_mm / 4.0)) << k;
-            EXPECT_DOUBLE_EQ(b.high[k], form.high[k] + (k_seat_hip_blend_mm / 4.0)) << k;
+            double const grow = s.radii[k] * k_seat_hip_blend_mm / (4.0 * m);
+            EXPECT_DOUBLE_EQ(b.low[k], form.low[k] - grow) << k;
+            EXPECT_DOUBLE_EQ(b.high[k], form.high[k] + grow) << k;
         }
         EXPECT_DOUBLE_EQ(b.low[0], -b.high[0]);
+    }
+}
+
+TEST(SeatJoinBoundsTest, HoldsEverySampleOfTheJoinOnRaysFromEitherGlutesCentre) {
+    constexpr int k_polar_steps = 24;
+    constexpr int k_azimuth_steps = 48;
+    constexpr double k_step_mm = 0.25;
+    for (suit::SuitType const suit : k_suits) {
+        SCOPED_TRACE(static_cast<int>(suit));
+        SeatForm const s = seatForm(suit);
+        SeatBounds const b = seatJoinBounds(suit);
+        double const reach = 2.0 * std::max({s.radii[0], s.radii[1], s.radii[2]});
+        for (double const side : {1.0, -1.0}) {
+            V3 const centre{side * s.center[0], s.center[1], s.center[2]};
+            for (int i = 0; i <= k_polar_steps; ++i) {
+                double const polar = std::numbers::pi * i / k_polar_steps;
+                for (int j = 0; j < k_azimuth_steps; ++j) {
+                    double const azimuth = 2.0 * std::numbers::pi * j / k_azimuth_steps;
+                    V3 const dir{std::sin(polar) * std::cos(azimuth),
+                                 std::sin(polar) * std::sin(azimuth), std::cos(polar)};
+                    for (double t = 0.0; t <= reach; t += k_step_mm) {
+                        V3 const p{centre[0] + (t * dir[0]), centre[1] + (t * dir[1]),
+                                   centre[2] + (t * dir[2])};
+                        if (join(suit, p) > 0.0) continue;
+                        for (std::size_t k = 0; k < 3; ++k) {
+                            ASSERT_GE(p[k], b.low[k]) << k;
+                            ASSERT_LE(p[k], b.high[k]) << k;
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

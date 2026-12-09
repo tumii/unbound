@@ -13,6 +13,10 @@
 namespace unbound {
 
 ArmMotion armMotion(PlayerState const& state) {
+    ArmItem const item = state.live.arm.item;
+    if (isOvercharged(state) && item != ArmItem::k_grapple && item != ArmItem::k_weapon) {
+        return {ArmPhase::k_idle, 0.0};
+    }
     if (state.live.arm.charge_ns > 0 * ns) {
         double const progress = std::clamp(static_cast<double>(toNanos(state.live.arm.charge_ns)) /
                                                static_cast<double>(toNanos(k_arm_spinup_ns)),
@@ -69,8 +73,7 @@ double grappleReadyWeight(PlayerState const& state) {
     GrapplePhase const phase = state.live.grapple.phase;
     if (phase == GrapplePhase::k_flying || phase == GrapplePhase::k_attached) return 1.0;
     if (phase == GrapplePhase::k_retracting) {
-        NanosecondI64 const retract =
-            extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->retract;
+        NanosecondI64 const retract = weapon::k_grapple_spec.retract;
         return std::clamp(static_cast<double>(toNanos(state.live.grapple.remaining_ns)) /
                               static_cast<double>(toNanos(retract)),
                           0.0, 1.0);
@@ -261,8 +264,7 @@ std::optional<DeployableState> heldDeployableState(PlayerState const& state, Wea
             held.spawn.payload = weapon::payload(state.spawn.arm_weapon);
             break;
         case DeployableKind::k_protector_turret:
-            held.live.hitpoints =
-                extension<weapon::Protector>(weapon::WeaponType::k_protector)->hitpoints;
+            held.live.hitpoints = weapon::k_protector_spec.hitpoints;
             break;
         case DeployableKind::k_marker_turret:
             held.live.hitpoints =

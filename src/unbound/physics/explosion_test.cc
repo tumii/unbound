@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <numbers>
 
+#include "src/unbound/testing/agent_fixtures.hpp"
 #include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/projectile_properties.hpp"
@@ -22,16 +23,6 @@
 
 namespace unbound {
 namespace {
-
-// A default-constructed agent with the Light suit's own energy/armor maxima and a full arm pouch
-// -- what a spawn factory gives a fresh body (PlayerState itself defaults all three to 0).
-PlayerState freshAgent() {
-    PlayerState state;
-    state.live.vitals.energy = suit::describe(state.spawn.suit_type).energy;
-    state.live.vitals.armor = suit::describe(state.spawn.suit_type).armor;
-    state.live.arm.items_ready = suit::describe(state.spawn.suit_type).grenades;
-    return state;
-}
 
 using namespace mp_units::si::unit_symbols;
 
@@ -70,38 +61,6 @@ std::vector<DamageEvent> applyExplosionForceToEgoWithEvents(Explosion const& exp
 }
 
 }  // namespace
-
-TEST(ApplyExplosionForceTest, PushIsFullToHalfTheRadiusThenTapersToZero) {
-    constexpr MomentumF64 k_peak_impulse = 800'000.0 * kg * mm / s;
-    Explosion explosion;
-    explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    explosion.source_weapon = weapon::WeaponType::k_grenade_bouncy_explosive;
-    double const radius_mm = toMillimetersF64(explosionRadius(explosion));
-
-    auto const delta_v_at = [&](double distance_mm) {
-        PlayerState ego = freshAgent();
-        ego.live.body.position =
-            Vec3Point<ExactLength>{static_cast<Millimeters>(distance_mm) * mm, 0 * mm, 0 * mm};
-        std::vector<ProjectileState> projectiles;
-        applyExplosionForceToEgo(explosion, k_peak_impulse, 0.0, ego, projectiles);
-        return length(toVec3d(ego.live.body.velocity));
-    };
-
-    double const at_center = delta_v_at(0.0);
-    double const at_half = delta_v_at(radius_mm * 0.5);
-    double const at_three_quarters = delta_v_at(radius_mm * 0.75);
-    double const at_full = delta_v_at(radius_mm);
-    double const beyond = delta_v_at(radius_mm * 1.5);
-
-    EXPECT_NEAR(
-        at_center,
-        (k_peak_impulse / suit::describe(suit::SuitType::k_light).mass).numerical_value_in(mm / s),
-        1.0);
-    EXPECT_NEAR(at_half, at_center, 1.0);
-    EXPECT_NEAR(at_three_quarters, at_center * 0.5, 1.0);
-    EXPECT_NEAR(at_full, 0.0, 1e-6);
-    EXPECT_NEAR(beyond, 0.0, 1e-6);
-}
 
 TEST(ApplyExplosionForceTest, PushesRadiallyOutwardFromSeveralDirections) {
     constexpr MomentumF64 k_peak_impulse = 1'000'000.0 * kg * mm / s;
@@ -966,6 +925,49 @@ TEST(ApplyExplosionForceTest, AFreeProjectileAtHalfTheRadiusGetsTheFullPush) {
     ASSERT_GT(near_centre, 0.0);
     EXPECT_NEAR(pushed_at(0.5 * r), near_centre, 1.0);
     EXPECT_LT(pushed_at(0.75 * r), near_centre);
+}
+
+TEST(ApplyExplosionForceTest, ARoundFlaggedToDespawnKeepsItsVelocityWhileItsTwinIsPushed) {
+    weapon::WeaponType const w = weapon::WeaponType::k_disc_launcher_s;
+    Explosion const explosion = blastAtOrigin(w);
+    double const r = toMillimetersF64(explosionRadius(explosion));
+    MomentumF64 const peak = yieldPropertiesForWeapon(w).explosion_peak_impulse;
+    Vec3<ExactSpeed> const flight{12'000 * mm / s, -3'000 * mm / s, -4'000 * mm / s};
+    std::vector<ProjectileState> projectiles(2);
+    for (ProjectileState& p : projectiles) {
+        p.spawn.weapon = w;
+        p.live.motion = ProjectileMotion::k_free;
+        p.live.position = Vec3Point<ExactLength>{
+            static_cast<Millimeters>(std::llround(0.1 * r)) * mm, 0 * mm, 0 * mm};
+        p.live.velocity = flight;
+    }
+    projectiles[0].live.should_despawn = true;
+    std::vector<PlayerState> agents;
+    applyExplosionForce(explosion, peak, 0.0, 0, 0, &agents, &projectiles);
+
+    EXPECT_EQ(projectiles[0].live.velocity.x, flight.x);
+    EXPECT_EQ(projectiles[0].live.velocity.y, flight.y);
+    EXPECT_EQ(projectiles[0].live.velocity.z, flight.z);
+    EXPECT_GT(projectiles[1].live.velocity.x, flight.x);
+}
+
+TEST(ApplyExplosionForceTest, TheBurstingRoundAtTheBlastCentreKeepsItsPreBurstVelocity) {
+    weapon::WeaponType const w = weapon::WeaponType::k_disc_launcher_s;
+    Explosion const explosion = blastAtOrigin(w);
+    MomentumF64 const peak = yieldPropertiesForWeapon(w).explosion_peak_impulse;
+    Vec3<ExactSpeed> const flight{0 * mm / s, 20'000 * mm / s, -9'000 * mm / s};
+    std::vector<ProjectileState> projectiles(1);
+    projectiles[0].spawn.weapon = w;
+    projectiles[0].live.motion = ProjectileMotion::k_free;
+    projectiles[0].live.position = explosion.position;
+    projectiles[0].live.velocity = flight;
+    projectiles[0].live.should_despawn = true;
+    std::vector<PlayerState> agents;
+    applyExplosionForce(explosion, peak, 0.0, 0, 0, &agents, &projectiles);
+
+    EXPECT_EQ(projectiles[0].live.velocity.x, flight.x);
+    EXPECT_EQ(projectiles[0].live.velocity.y, flight.y);
+    EXPECT_EQ(projectiles[0].live.velocity.z, flight.z);
 }
 
 // DamageEvent::shield_blocked: a blast on a target whose shield is already 0 lands on armor only

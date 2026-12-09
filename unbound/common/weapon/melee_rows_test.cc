@@ -26,13 +26,6 @@ using weapon::WeaponType;
 constexpr std::array k_melee_weapons = {WeaponType::k_sword, WeaponType::k_shock_baton,
                                         WeaponType::k_speed_lance, WeaponType::k_buckler};
 
-TEST(WeaponFromNameMeleeTest, EveryMeleeCategoryTokenRoundTrips) {
-    for (weapon::WeaponDescription const& row : weapon::k_weapons) {
-        if (row.category != weapon::WeaponCategoryType::k_melee) continue;
-        EXPECT_EQ(weapon::weaponFromName(weapon::name(row.type)), row.type) << row.name;
-    }
-}
-
 TEST(WeaponFromNameMeleeTest, SwordAndShockBatonTokensNameTheirWeapons) {
     EXPECT_EQ(weapon::weaponFromName("sword"), WeaponType::k_sword);
     EXPECT_EQ(weapon::weaponFromName("shock_baton"), WeaponType::k_shock_baton);
@@ -123,35 +116,12 @@ TEST(IsMeleeWeaponTest, EveryMeleeRowIsMelee) {
 
 TEST(IsMeleeWeaponTest, NoneIsNotMelee) { EXPECT_FALSE(weapon::isMeleeWeapon(WeaponType::k_none)); }
 
-TEST(IsMeleeWeaponTest, OneRowOfEveryOtherCategoryIsNotMelee) {
-    using weapon::WeaponCategoryType;
-    for (WeaponCategoryType const c :
-         {WeaponCategoryType::k_side_arm, WeaponCategoryType::k_small, WeaponCategoryType::k_medium,
-          WeaponCategoryType::k_large, WeaponCategoryType::k_arm}) {
-        bool found = false;
-        for (weapon::WeaponDescription const& row : weapon::k_weapons) {
-            if (row.category != c) continue;
-            found = true;
-            EXPECT_FALSE(weapon::isMeleeWeapon(row.type)) << row.name;
-            break;
-        }
-        EXPECT_TRUE(found) << "no row of category " << static_cast<int>(c);
-    }
-}
-
 TEST(IsMeleeWeaponTest, AgreesWithTheMeleeCategoryOnEveryRow) {
     for (weapon::WeaponDescription const& row : weapon::k_weapons) {
         EXPECT_EQ(weapon::isMeleeWeapon(row.type),
                   weapon::category(row.type) == weapon::WeaponCategoryType::k_melee)
             << row.name;
     }
-}
-
-TEST(BucklerRowTest, TheTokenRoundTripsAndTheRowIsMelee) {
-    EXPECT_EQ(weapon::weaponFromName(weapon::name(WeaponType::k_buckler)), WeaponType::k_buckler);
-    EXPECT_EQ(weapon::describe(WeaponType::k_buckler).type, WeaponType::k_buckler);
-    EXPECT_EQ(weapon::describe(WeaponType::k_buckler).category,
-              weapon::WeaponCategoryType::k_melee);
 }
 
 TEST(BucklerRowTest, IsTheOnlyRowOfItsFamily) {

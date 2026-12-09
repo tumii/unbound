@@ -2,6 +2,8 @@
 
 // A replay watched through stepShell: the forward binding leaves the follow for free fly, the view
 // key goes back to the player, and a key bound to both a playback command and a strafe seeks only.
+// A live session through stepShell: a move key leaves no follow in debug spectate, the kill-cam,
+// the death zoom-out or a highlight, and a free-fly key is a kill-cam camera key.
 #include <gtest/gtest.h>
 
 #include <cmath>
@@ -19,9 +21,13 @@
 #include "src/unbound/render/camera_pose.hpp"
 #include "src/unbound/render/view_state.hpp"
 #include "src/unbound/shell/camera_track.hpp"
+#include "src/unbound/shell/death.hpp"
+#include "src/unbound/shell/death_cause.hpp"
 #include "src/unbound/shell/frame_inputs.hpp"
 #include "src/unbound/shell/keys.hpp"
 #include "src/unbound/shell/playback_command.hpp"
+#include "src/unbound/shell/requests.hpp"
+#include "src/unbound/shell/screen_state.hpp"
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/shell/shell.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
@@ -39,6 +45,7 @@ namespace {
 constexpr std::int64_t k_ms = 1'000'000;
 constexpr std::int64_t k_frame_ns = 16'000'000;
 constexpr std::uint64_t k_viewer = 0;
+constexpr std::uint64_t k_ego = 7;
 
 PlayerState plainBody(GameMap const& /*map*/, double /*x_mm*/, double /*y_mm*/,
                       Loadout const& /*loadout*/, NanosecondI64 spawn_hold) {
@@ -67,8 +74,17 @@ class ReplayFreeFlySmokeTest : public ::testing::Test {
     std::shared_ptr<SessionView> view() const {
         auto v = std::make_shared<SessionView>();
         v->team_count = 2;
-        v->local.has_body = false;
-        v->local.bodiless_kind = ui::BodilessKind::k_watching;
+        v->local.has_body = m_has_body;
+        if (m_has_body) {
+            v->local.state.spawn.agent_id = k_ego;
+            v->local.state.spawn.team_id = 1;
+            v->local.state.live.vitals.armor = 500;
+            v->local.agent_id = k_ego;
+            v->local.server_team = 1;
+        } else {
+            v->local.bodiless_kind = ui::BodilessKind::k_watching;
+        }
+        v->local_death = m_local_death;
         v->replay_playback.active = m_session.replay_mode;
         v->replay_playback.viewer = k_viewer;
         v->replay_playback.start_ns = 0;
@@ -158,8 +174,10 @@ class ReplayFreeFlySmokeTest : public ::testing::Test {
     std::vector<MapObjective> m_flag_stands;
     ShellState m_state;
     std::int64_t m_now_ns = 0;
-    bool m_killcam = false;    ///< the view shows a kill-cam on agent 1
-    bool m_highlight = false;  ///< the view shows a highlight on agent 1
+    bool m_killcam = false;        ///< the view shows a kill-cam on agent 1
+    bool m_highlight = false;      ///< the view shows a highlight on agent 1
+    bool m_has_body = false;       ///< the local player has a live body (agent k_ego) on team 1
+    LocalDeathView m_local_death;  ///< the view's local death count and cause
 };
 
 TEST_F(ReplayFreeFlySmokeTest, TheForwardBindingFliesFreeFromTheFollowAndCGoesBack) {
@@ -265,6 +283,65 @@ TEST_F(ReplayFreeFlySmokeTest, AHighlightFollowIsNotLeftByAMoveKey) {
     for (int i = 0; i < 3; ++i) (void)frame({InputAction::k_move_forward});
     EXPECT_EQ(camera().mode(), ui::SpectatorMode::k_follow);
     EXPECT_FALSE(m_state.cameras.moved_to_free_fly);
+}
+
+// A live player in play with a body: F5 follows the own body in debug spectate.
+TEST_F(ReplayFreeFlySmokeTest, ADebugSpectateFollowIsNotLeftByAMoveKey) {
+    liveWatcher();
+    m_has_body = true;
+    for (int i = 0; i < 3; ++i) (void)frame();
+    ASSERT_EQ(m_state.screen.app_mode, AppMode::k_playing);
+    (void)frame({}, {keyDown(k_key_f5)});
+    ASSERT_TRUE(m_state.cameras.debug_spectate);
+    ASSERT_EQ(camera().mode(), ui::SpectatorMode::k_follow);
+
+    (void)frame({InputAction::k_move_forward}, {keyDown(k_key_w)});
+    for (int i = 0; i < 3; ++i) (void)frame({InputAction::k_move_forward});
+    EXPECT_EQ(camera().mode(), ui::SpectatorMode::k_follow);
+    EXPECT_FALSE(m_state.cameras.moved_to_free_fly);
+}
+
+// A suicide in play starts the death zoom-out, which puts the spectator cameras on.
+TEST_F(ReplayFreeFlySmokeTest, ADeathZoomFollowIsNotLeftByAMoveKey) {
+    liveWatcher();
+    m_has_body = true;
+    for (int i = 0; i < 3; ++i) (void)frame();
+    ASSERT_EQ(m_state.screen.app_mode, AppMode::k_playing);
+    m_local_death = LocalDeathView{1, app::DeathCause::k_suicide};
+    (void)frame();
+    ASSERT_TRUE(m_state.death.death_zoom.has_value());
+    (void)frame();
+    ASSERT_TRUE(m_state.cameras.spectating);
+    m_state.cameras.spectator_camera.followInstant(1, ui::FollowView::k_first);
+    (void)frame();
+    ASSERT_EQ(camera().mode(), ui::SpectatorMode::k_follow);
+
+    (void)frame({InputAction::k_move_forward}, {keyDown(k_key_w)});
+    for (int i = 0; i < 3; ++i) (void)frame({InputAction::k_move_forward});
+    ASSERT_TRUE(m_state.death.death_zoom.has_value());
+    EXPECT_EQ(camera().mode(), ui::SpectatorMode::k_follow);
+    EXPECT_FALSE(m_state.cameras.moved_to_free_fly);
+}
+
+// The forward key is a kill-cam camera key only while the spectator camera flies free.
+TEST_F(ReplayFreeFlySmokeTest, AFreeFlyKeyDuringAKillCamKeepsItUp) {
+    watchLive();
+    m_killcam = true;
+    for (int i = 0; i < 3; ++i) (void)frame();
+    ASSERT_TRUE(m_state.death.killcam_on);
+    ASSERT_EQ(camera().mode(), ui::SpectatorMode::k_follow);
+    auto const interacts = [](ShellOutputs const& out) {
+        return out.requests.killcam.has_value() &&
+               out.requests.killcam->kind == KillCamRequestKind::k_interact;
+    };
+    EXPECT_FALSE(interacts(frame({InputAction::k_move_forward}, {keyDown(k_key_w)})));
+    (void)frame({}, {keyUp(k_key_w)});
+
+    m_state.cameras.spectator_camera.freeFly();
+    (void)frame();
+    ASSERT_EQ(camera().mode(), ui::SpectatorMode::k_free_fly);
+    EXPECT_TRUE(interacts(frame({InputAction::k_move_forward}, {keyDown(k_key_w)})));
+    EXPECT_TRUE(m_state.death.killcam_on);
 }
 
 TEST_F(ReplayFreeFlySmokeTest, AMoveKeyReleasesTheCameraTrack) {

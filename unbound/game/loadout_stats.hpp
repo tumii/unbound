@@ -103,10 +103,13 @@ struct CapacityPipRow {
 
 /// \brief One display line for `payload`: "Explosive: ...", "Impulse: ...", "Shock: ...",
 ///   "Rubber: ...". The shock line carries `k_shock_damage_percent_of_energy` and `k_overcharge_ns`
-///   in seconds (unbound/game/shock.hpp), formatted like `meleeStatLines` (one decimal, a whole
-///   number without
-///   ".0"), never literals. Pure.
-/// \detail The rubber line is exactly "Rubber: no damage or push; for <T> s every surface within
+///   (unbound/game/shock.hpp), never literals. Pure.
+/// \detail The shock line is exactly "Shock: damage equal to <pct> % of the target's current
+///   energy; overcharges it for <s> s (no energy regen, arm disabled); a direct hit drops a
+///   carried flag." with <pct> = `k_shock_damage_percent_of_energy` as a decimal integer and <s> =
+///   `k_overcharge_ns` in seconds with one decimal, a whole number without ".0" (the form of
+///   `meleeStatLines`' seconds); "<pct> %" and "<s> s" are joined by a plain space.
+///   The rubber line is exactly "Rubber: no damage or push; for <T> s every surface within
 ///   its splash that faces the burst returns a bounce at full speed and deals no landing damage."
 ///   with <T> = `k_rubber_patch_lifetime_ns` (unbound/game/rubber_patch.hpp) in seconds formatted
 ///   like `formatSecondsTrimmed` (one decimal, a whole number without ".0").
@@ -120,7 +123,11 @@ struct CapacityPipRow {
 ///   "<hp> hp + shock". "N·s" is spelled with U+00B7. Each number is joined to its unit by a
 ///   non-breaking space (U+00A0, UTF-8 "\xC2\xA0") instead of the plain space shown above
 ///   ("<hp>", "<n>" and "<r>" before "hp", "N·s" and "m"), so a word-wrapping renderer never
-///   splits a number from its unit; every other separator is a plain space. Pure.
+///   splits a number from its unit; every other separator is a plain space. A `k_rubber` payload,
+///   which deals no damage or push, gives instead "Patch radius <r> m, lasts <T> s" with `r` as
+///   above and `T` = `k_rubber_patch_lifetime_ns` (unbound/game/rubber_patch.hpp) in seconds with
+///   one decimal, a whole number without ".0", both numbers joined to their units by U+00A0.
+///   Pure.
 /// \pre `chassis` is one of `armThrowBehaviors()` and `payload` one of `armThrowPayloads()`
 ///   (game/loadout.hpp); every such pair has a throwable with a `weapon::Explosion`.
 [[nodiscard]] std::string grenadeBlastLine(weapon::ImpactBehavior chassis,
@@ -154,7 +161,8 @@ struct LoadoutStats {
     /// protector; "<count> x Marker turret" for the marker; "<count> shots (middle dot) Railgun"
     /// for `k_weapon` with the railgun; the weapon's own name for `k_weapon` with any other arm
     /// weapon; "<count> x Grapple" for the grapple; otherwise "<count> x <chassis> <payload>" with
-    /// the chassis/payload tokens capitalized, e.g. "Arm: 3 x Bouncy Explosive".
+    /// the chassis/payload tokens' first letters upper-cased and each '_' spelled as a space,
+    /// e.g. "Arm: 3 x Bouncy Explosive", "Arm: 3 x Ground mine Explosive".
     std::string arm_line;
     bool arm_can_handle_flag = false;  ///< `armCanHandleFlag(armItem(loadout))`.
 };
@@ -175,7 +183,6 @@ struct LoadoutStats {
 ///   `armCapacity(loadout.suit, armItem(loadout))`; `arm_line` is per `arm_item` as documented on
 ///   the struct field itself; `arm_can_handle_flag` is `armCanHandleFlag(armItem(loadout))`. Pure.
 /// \pre `loadout.suit` is a valid suit (`< suit::SuitType::k_count`, see suit::describe).
-/// \todo ISSUE 26-09-27-03 Comments and Doxygen name old physics paths of moved headers
 [[nodiscard]] LoadoutStats loadoutStats(Loadout const& loadout);
 
 /// \brief `t`'s readout (the `WeaponStats` row documented above), read straight off
@@ -212,7 +219,7 @@ inline constexpr std::string_view k_arm_flag_warning =
 ///   no regen" and "setup <s> s" with `<s>` = `k_buckler_setup` in seconds, formatted like the
 ///   shock line's seconds. Pure.
 /// \pre `t`'s own catalogue slot category is `weapon::WeaponCategoryType::k_melee`.
-/// \todo ISSUE 26-09-20-08 Loadout stat text, labels, rounding and blade card lines
+/// \todo ISSUE 26-09-20-08 Loadout stat text, labels and card wording
 [[nodiscard]] std::vector<std::string> meleeStatLines(weapon::WeaponType t);
 
 }  // namespace game

@@ -98,21 +98,6 @@ struct TubeSample {
 ///   it).
 [[nodiscard]] TubeSample tubeSampleAt(std::span<TubeSample const> path, double arc_mm);
 
-/// \brief The point `offset_mm` off the tube's axis at sample `index` of `path`, in the direction
-///   `across cos(angle) + normal sin(angle)` of that sample, mitred at a bend.
-/// \pre `index < path.size()`; `path` as `sampleTube` makes it.
-/// \detail With `d` that direction and `c` the sample's centre: the first and last sample give `c
-///   + d offset_mm`. An interior sample, with `t` its tangent, `p` the previous sample's tangent
-///   and `m = unit(t + p)`, gives `c + (d - t dot(d, m) / dot(t, m)) offset_mm`: the point where
-///   the line parallel to `t` at `offset_mm` from the axis meets the plane bisecting the bend. So a
-///   chord between two consecutive such points keeps `offset_mm` from the tube's own chord along
-///   its whole length, on the inside and the outside of a bend, where points offset along each
-///   sample's own frame would cut into the tube. A bend sharper than 120 degrees (`dot(t, m) <
-///   0.5`) gives `c + d offset_mm`. Never nearer `c` than `offset_mm`. Pure.
-/// \todo ISSUE 26-11-10-09 Stripe-piece and frustum helpers without callers
-[[nodiscard]] Vec3<double> tubeMitredPoint(std::span<TubeSample const> path, std::size_t index,
-                                           double angle, double offset_mm);
-
 /// \brief Every `stride`-th sample of `path`, always with its first and its last: the samples at
 ///   indices `0, stride, 2 stride, ...` below `path.size()`, then the last sample when it is not
 ///   already the last one taken. Each kept sample is copied unchanged (centre, frame, radius,
@@ -164,10 +149,12 @@ struct TelescopeTube {
 ///   spacing follows `L` alone, so a shorter path sets its rings closer and scaling `L` (same
 ///   shape) scales the spacing, not the count. With positive radii a ring is wider than the start
 ///   of the sleeve after it; it is also wider than the end of the sleeve before it when the
-///   ring's radius exceeds `k_telescope_cone_share` of that sleeve's start radius, which on a
-///   linear taper with `s` tip over root radius holds for `s > 1.833 / (N + 1.833)`. Pure,
-///   deterministic.
-/// \todo ISSUE 26-11-02-03 DEEP telescopes: what the review left open
+///   ring's radius exceeds `k_telescope_cone_share` of that sleeve's start radius. On a linear
+///   taper with `s` tip over root radius and `N >= 2`, every ring is wider than the end of the
+///   sleeve before it exactly when `s > q / (N + q)`, with `c = k_telescope_cone_share`,
+///   `rho = k_telescope_ring_radius_share` and `q = (2 c - rho) / (rho - c)`: the last ring
+///   (`k = N - 1`) is the binding one, and for any `s` at most that bound it is no wider than
+///   the end of the sleeve before it. Pure, deterministic.
 [[nodiscard]] TelescopeTube telescopeTube(std::span<TubeSample const> path,
                                           std::size_t sleeve_count);
 

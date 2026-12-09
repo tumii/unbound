@@ -16,6 +16,10 @@ namespace unbound {
 ///   keep the returned vector -- never per-command I/O.
 [[nodiscard]] std::vector<std::string> discoverMapNames(std::string const& dir);
 
+/// \brief The file extension of a baked map, leading dot included: a map file is
+///   `<stem>` followed by it.
+inline constexpr std::string_view k_map_file_extension = ".ubdmap";
+
 /// \brief The file in a maps directory that lists the internal-testing-only map stems.
 inline constexpr std::string_view k_internal_maps_file_name = "internal_maps.txt";
 

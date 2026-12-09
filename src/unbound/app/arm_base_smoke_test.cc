@@ -110,7 +110,7 @@ void checkLengths(std::span<Vec3<Length> const> joints, std::size_t count, doubl
 }
 
 // The surface samples of a posed gun part, as arm_layout.hpp samples them: a box on a 5 x 5 grid
-// on each face, a cylinder or frustum on 16 around x 9 along its mantle plus each cap's centre.
+// on each face, a cylinder on 16 around x 9 along its mantle plus each cap's centre.
 void samplePart(WeaponPartPose const& part, std::vector<Vec3<Length>>& out) {
     WeaponBoxPose const& b = part.pose;
     if (part.shape == WeaponPartShape::k_box) {
@@ -133,12 +133,9 @@ void samplePart(WeaponPartPose const& part, std::vector<Vec3<Length>>& out) {
         }
         return;
     }
-    bool const frustum = part.shape == WeaponPartShape::k_frustum;
+    Length const radius = b.half_extents.x;
     for (int k = 0; k <= 8; ++k) {
         double const t = -1.0 + (k / 4.0);
-        Length const radius =
-            frustum ? (b.half_extents.x * (1.0 + t) / 2.0) + (b.half_extents.y * (1.0 - t) / 2.0)
-                    : b.half_extents.x;
         for (int a = 0; a < 16; ++a) {
             double const phi = 2.0 * std::numbers::pi * a / 16.0;
             out.push_back(b.center + b.forward * (b.half_extents.z * t) +
@@ -149,8 +146,7 @@ void samplePart(WeaponPartPose const& part, std::vector<Vec3<Length>>& out) {
     out.push_back(b.center - b.forward * b.half_extents.z);
 }
 
-// Strictly inside a posed gun part (a box's or a cylinder's exact inside test; a frustum as the
-// cylinder of its larger radius, which only widens the check).
+// Strictly inside a posed gun part (a box's or a cylinder's exact inside test).
 bool insidePart(WeaponPartPose const& part, Vec3<Length> const& p) {
     WeaponBoxPose const& b = part.pose;
     Vec3<Length> const d = p - b.center;
@@ -163,8 +159,7 @@ bool insidePart(WeaponPartPose const& part, Vec3<Length> const& p) {
     if (part.shape == WeaponPartShape::k_box) {
         return std::abs(x) < hx && std::abs(y) < hy && std::abs(z) < hz;
     }
-    double const radius = part.shape == WeaponPartShape::k_frustum ? std::max(hx, hy) : hx;
-    return std::hypot(x, y) < radius && std::abs(z) < hz;
+    return std::hypot(x, y) < hx && std::abs(z) < hz;
 }
 
 double segmentDistanceMm(Vec3<Length> const& p, Vec3<Length> const& a, Vec3<Length> const& b) {

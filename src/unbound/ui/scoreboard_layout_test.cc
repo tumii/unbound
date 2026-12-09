@@ -178,15 +178,6 @@ TEST(ScoreboardLayoutTest, LineTotalStaysZeroWhateverTheRowsHold) {
     EXPECT_EQ(blocks[0].rows.back().totals.kills, 3);
 }
 
-TEST(ScoreboardLayoutTest, LineColumnAggregatesAsNone) {
-    for (ScoreboardColumn const& column : k_scoreboard_columns) {
-        if (column.id != ScoreboardColumnId::k_line) continue;
-        EXPECT_EQ(column.aggregate, ScoreboardAggregate::k_none);
-        EXPECT_TRUE(column.shootout_only);
-        EXPECT_FALSE(column.ctf_only);
-    }
-}
-
 TEST(ScoreboardLayoutTest, CapturesAndReturnsSumIntoTheBlocksTotal) {
     std::vector<unbound::ScoreRow> const rows{
         makeRow("alice", 1, 0, 0, 0, 0, 0, /*captures=*/2, /*returns=*/1),

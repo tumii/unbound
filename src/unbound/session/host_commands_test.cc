@@ -62,10 +62,17 @@ class NullChannel final : public Channel {
     void disconnect(PeerId /*peer*/) override {}
 };
 
+/// \brief The GameHost history capacity every session test runs with.
+constexpr std::size_t k_test_history_capacity = 256;
+/// \brief The GameHost snapshot period, in ticks, every session test runs with.
+constexpr int k_test_snapshot_period_ticks = 5;
+
 /// A catalogue stem baked into //maps:all_ubdmaps.
 constexpr char const* k_catalogue_stem = "ubd_cave";
 // A catalogue map whose flag modes admit the rabbit preset (one_flag).
 constexpr char const* k_one_flag_stem = "ubd_rabbit_hole";
+// A catalogue map offering two team flags and no one-flag stand.
+constexpr char const* k_two_flag_stem = "raindance_ta";
 
 // makeFlatMap offering both flag modes, so every mode and preset passes the flag-mode check.
 GameMap bothFlagModesFlatMap() {
@@ -94,7 +101,8 @@ class HostCommandsTest : public ::testing::Test {
     explicit HostCommandsTest(replay::Settings settings = replaySettings())
         : m_host(
               m_flat_map, WorldState{}, &m_link,
-              [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5),
+              [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); },
+              k_test_history_capacity, k_test_snapshot_period_ticks),
           m_recording(replay::Role::k_server, std::move(settings)) {
         m_host.setModeRules(m_mode_rules);
         m_recording.beginMap("flat", 0);
@@ -224,6 +232,15 @@ TEST_F(HostCommandsTest, ChangeMapWithTheRunningModeStillReportsAModeChange) {
     EXPECT_TRUE(o.world_rebuilt);
     EXPECT_TRUE(o.mode_changed);
     EXPECT_EQ(m_mode_rules, rulesForCommandedMode(ModeKind::k_tdm, m_configured_rules, 7));
+}
+
+TEST_F(HostCommandsTest, SetModeCtfRunsTheConfiguredCtfOvertime) {
+    ASSERT_NE(rulesFor(ModeKind::k_ctf).overtime_min, 7) << "setup: 7 is not the ctf default";
+    HostCommandOutcome const o = run(SetModeCommand{.kind = ModeKind::k_ctf});
+    ASSERT_TRUE(o.mode_changed);
+    EXPECT_EQ(m_mode_rules.kind, ModeKind::k_ctf);
+    EXPECT_EQ(m_mode_rules.overtime_min, 7);
+    EXPECT_EQ(m_host.match().rules.overtime_min, 7);
 }
 
 TEST_F(HostCommandsTest, ChangeMapToAnUnknownStemChangesNothingAndTellsTheSender) {
@@ -420,6 +437,30 @@ TEST_F(HostFlagModeRefusalTest, TheChangeMapRefusalLineIsTheSharedPredicatesLine
     expectNoFlags(o);
     EXPECT_EQ(localLines(), (std::vector<std::string>{want}));
     EXPECT_EQ(m_active_map, map);
+}
+
+TEST_F(HostFlagModeRefusalTest, ChangeMapWithoutAModeIsCheckedAgainstTheRunningPreset) {
+    loadOneFlagMap();
+    addBots(1);
+    (void)localLines();
+    std::vector<std::uint64_t> const ids = rosterIds();
+    ModeRules const rules = m_mode_rules;
+    std::string const preset = m_running_preset;
+    std::string const stem = m_map_stem;
+    GameMap const* const map = m_active_map;
+
+    HostCommandOutcome const o = run(ChangeMapCommand{.stem = k_two_flag_stem, .mode = {}});
+
+    expectNoFlags(o);
+    EXPECT_EQ(localLines(),
+              (std::vector<std::string>{"rabbit needs a one-flag map; " +
+                                        std::string(k_two_flag_stem) + " is not one"}));
+    EXPECT_EQ(m_active_map, map);
+    EXPECT_EQ(m_map_stem, stem);
+    EXPECT_EQ(m_mode_rules, rules);
+    EXPECT_EQ(m_running_preset, preset);
+    EXPECT_EQ(rosterIds(), ids);
+    expectOneBodyPerRosterEntry();
 }
 
 TEST_F(HostFlagModeRefusalTest, AFlaglessModeOnTheOneFlagMapIsAccepted) {
@@ -890,7 +931,8 @@ TEST(HostCommandsSmokeTest, AJoinerKeepsItsTeamThroughForceModeTdmFromCtf) {
     LoopbackLink link;
     GameHost host(
         flat, WorldState{}, &link.server(),
-        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); },
+        k_test_history_capacity, k_test_snapshot_period_ticks);
     replay::RecordingSession recording(replay::Role::k_server, replaySettings());
     recording.beginMap("flat", 0);
     ModeRules const configured = rulesFor(ModeKind::k_ctf);
@@ -1026,7 +1068,8 @@ class ModerationSession {
     ModerationSession()
         : m_host(
               m_flat, WorldState{}, &m_link.server(),
-              [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5),
+              [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); },
+              k_test_history_capacity, k_test_snapshot_period_ticks),
           m_recording(replay::Role::k_server, replaySettings()) {
         m_recording.beginMap("flat", 0);
         m_host.configureServerInfo("s", "flat", 8, /*local_player_is_playing=*/true);
@@ -1397,7 +1440,8 @@ TEST(HostCommandsSmokeTest, AJoinersEventLogShowsOneLineForABotSpawn) {
     LoopbackLink link;
     GameHost host(
         flat, WorldState{}, &link.server(),
-        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); },
+        k_test_history_capacity, k_test_snapshot_period_ticks);
     replay::RecordingSession recording(replay::Role::k_server, replaySettings());
     recording.beginMap("flat", 0);
     ModeRules const configured = rulesFor(ModeKind::k_tdm);

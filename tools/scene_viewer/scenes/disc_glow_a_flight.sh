@@ -13,8 +13,11 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-out="${1:-/tmp/unbound_sv/disc_glow_a_flight}"
-shift || true
+out="/tmp/unbound_sv/disc_glow_a_flight"
+if [[ $# -gt 0 && "$1" != --* ]]; then
+    out="${1:-$out}"
+    shift
+fi
 for shot in 2:disc_s:disc_launcher_l 3:disc_m:disc_launcher_l 4:disc_l:disc_launcher_l \
     4:shuriken_l:shuriken_launcher_l; do
     IFS=: read -r slot name large <<<"$shot"

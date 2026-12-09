@@ -30,7 +30,8 @@ inline constexpr std::chrono::milliseconds k_panel_child_stop_grace{2'000};
 [[nodiscard]] std::vector<std::string> launchArgs(unbound::StartAction const& action);
 
 /// \brief Every child the configure panel launched, so the panel can stop them when it quits.
-/// \todo ISSUE 26-10-18-06 Exited panel children stay zombies until the next launch or quit
+/// \detail The panel calls runningCount() once per served request (servePanel's `on_request`),
+///   so an exited child is reaped by the next request at the latest.
 /// \todo ISSUE 26-08-04-06 Server status tab in --configure (stop single children, restart)
 class PanelChildren {
    public:
@@ -43,7 +44,8 @@ class PanelChildren {
     [[nodiscard]] std::string launch(std::string const& self_path,
                                      unbound::StartAction const& action);
 
-    /// \brief How many kept children are still running; drops (reaps) the exited ones.
+    /// \brief How many kept children are still running; drops (reaps) the exited ones, so none of
+    ///   them lingers as a zombie process afterwards.
     [[nodiscard]] std::size_t runningCount();
 
     /// \brief Stops every kept child: terminate() on each running one, then polls until none runs

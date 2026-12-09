@@ -4,6 +4,7 @@
 
 #include <array>
 #include <cstddef>
+#include <span>
 
 #include "unbound/common/vec3.hpp"
 #include "unbound/structure/structure_primitive.hpp"
@@ -68,5 +69,26 @@ struct StructureCorners {
 ///   convex hull of these points, and every one lies on its surface. Arc, bend, frustum, sphere,
 ///   capsule: count 0. Ignores pitch, roll and yaw (local frame). Pure.
 [[nodiscard]] StructureCorners structureCorners(StructurePrimitive const& s);
+
+/// \brief One face of a box or wedge: four indices into `structureCorners(s).points`,
+///   counter-clockwise seen from outside, so `cross(p1 - p0, p2 - p0)` points out of the solid. A
+///   triangle has -1 as its fourth index.
+using StructureFace = std::array<int, 4>;
+
+/// \brief The faces of a box: bottom, top, -y, +x, +y, -x.
+inline constexpr std::array<StructureFace, 6> k_box_faces{
+    {{0, 3, 2, 1}, {4, 5, 6, 7}, {0, 1, 5, 4}, {1, 2, 6, 5}, {2, 3, 7, 6}, {3, 0, 4, 7}}};
+
+/// \brief The faces of a wedge: bottom, +x back, slope, -y (triangle), +y (triangle).
+inline constexpr std::array<StructureFace, 5> k_wedge_faces{
+    {{0, 3, 2, 1}, {1, 2, 5, 4}, {0, 4, 5, 3}, {0, 1, 4, -1}, {2, 3, 5, -1}}};
+
+/// \brief The faces of a `kind` solid over `structureCorners`: `k_box_faces` for k_box,
+///   `k_wedge_faces` for k_wedge, empty for any other kind. Pure.
+[[nodiscard]] constexpr std::span<StructureFace const> structureFaces(StructureKind kind) {
+    if (kind == StructureKind::k_box) return k_box_faces;
+    if (kind == StructureKind::k_wedge) return k_wedge_faces;
+    return {};
+}
 
 }  // namespace unbound

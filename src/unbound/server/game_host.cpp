@@ -25,6 +25,7 @@
 #include "src/unbound/world/chat_command.hpp"
 #include "src/unbound/world/chat_line_rated.hpp"
 #include "src/unbound/world/chat_rate.hpp"
+#include "src/unbound/world/map_catalog.hpp"
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/game/mode_change.hpp"
@@ -616,8 +617,6 @@ std::string GameHost::chatBlockedLine(std::int64_t wait_ns) {
     return "chat blocked, wait " + std::to_string(seconds) + " s";
 }
 
-// ISSUE 26-12-06-09 a client announcing another player's uid shares, and can stretch, that player's
-// chat cooldown
 ChatCooldown& GameHost::chatCooldownOf(Joiner& joiner) {
     if (joiner.identity && joiner.identity->uid != 0)
         return m_chat_cooldowns_by_uid[joiner.identity->uid];
@@ -845,7 +844,7 @@ void GameHost::changeMap(std::string map_name, GameMap map, WorldState initial) 
     // The wire/browser form every OTHER map_name field already carries (ServeSettings::map_name,
     // GameConfig::map_path): "maps/<stem>.ubdmap", never the bare catalogue stem this function
     // itself takes.
-    m_server_info_base.map_name = "maps/" + map_name + ".ubdmap";
+    m_server_info_base.map_name = "maps/" + map_name + std::string(k_map_file_extension);
     for (Joiner& joiner : m_joiners) {
         if (joiner.agent_id) m_server.setAuthored(*joiner.agent_id);
         joiner.spawn_marker.reset();
@@ -880,7 +879,16 @@ void GameHost::changeMap(std::string map_name, GameMap map, WorldState initial) 
         joiner.reliable.send(welcome);
         queueAllLoadouts(joiner);
     }
+    m_link->broadcast(encodeMatchState(matchState()));
     feedConvergent();
+}
+
+bool GameHost::matchStateChangedSinceBroadcast() const {
+    MatchState const& match = m_server.match();
+    return match.phase != m_last_broadcast_phase ||
+           (match.countdown_left > 0) != m_last_broadcast_countdown ||
+           match.overtime != m_last_broadcast_overtime ||
+           m_server.shootoutShownLines() != m_last_broadcast_lines;
 }
 
 void GameHost::respawnLocal(PlayerState spawn, Vec3d const& direction, bool reserve_only) {
@@ -1646,12 +1654,12 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
     m_match_events = m_server.matchEvents();
     m_match_events.insert(m_match_events.end(), host_events.begin(), host_events.end());
     // Spawn-on-promotion: a warmup/intermission tick can hand an entrant (the
-    // ego or a joiner) a duelist slot, but promoteFromQueue only reassigns its
-    // team -- it builds no body (GameServer is pure and owns no spawn
+    // ego or a joiner) a duelist slot, but the match rules' ladder promotion only
+    // reassigns its team -- it builds no body (GameServer is pure and owns no spawn
     // factory). Replaying that entrant's last requested spot the moment the
     // promotion fires is what opens resetAgent's spectator gate and lets
-    // warmup/intermission actually end -- without it duelistsPresent() can
-    // never see a body and the round never goes live.
+    // warmup/intermission actually end -- without it the rules' round start, which
+    // waits for every duelist to have a body, never sees one and the round never goes live.
     bool const shootout = m_server.modeRules().kind == ModeKind::k_shootout;
     for (MatchEventData const& event : m_match_events) {
         if (event.kind != MatchEventKind::k_up_next) continue;
@@ -1805,23 +1813,24 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
             SessionInfoData{m_server.state().rules.constraint, m_respawn_delay_s,
                             m_reservation_mm / 1000.0, m_server_info_base.map_name,
                             m_slice_view_allowed || m_server.state().rules.constraint.clamped()}));
-        // ISSUE 26-11-03-15 Clients get the match state up to 2 s after a phase change
         // Match state + sim rules on the same cadence: convergent, so a lost
         // datagram heals itself.
         broadcastAndFeed(encodeMatchState(matchState()));
         broadcastAndFeed(encodeSimRules(simRules()));
-        m_last_broadcast_phase = m_server.match().phase;
-        m_last_broadcast_lines = m_server.shootoutShownLines();
-    } else if (m_server.match().phase != m_last_broadcast_phase) {
+    } else {
         // A phase flip between cadence broadcasts must go out immediately --
         // a late k_sim_rules is a mispredicted tick on every client.
-        broadcastAndFeed(encodeSimRules(simRules()));
-        m_last_broadcast_phase = m_server.match().phase;
+        if (m_server.match().phase != m_last_broadcast_phase) {
+            broadcastAndFeed(encodeSimRules(simRules()));
+        }
+        // So must a phase flip, a ready countdown starting or stopping, an overtime change
+        // and a shootout line change on k_match_state: the clock and score row read them.
+        if (matchStateChangedSinceBroadcast()) broadcastAndFeed(encodeMatchState(matchState()));
     }
-    if (m_server.shootoutShownLines() != m_last_broadcast_lines) {
-        broadcastAndFeed(encodeMatchState(matchState()));
-        m_last_broadcast_lines = m_server.shootoutShownLines();
-    }
+    m_last_broadcast_phase = m_server.match().phase;
+    m_last_broadcast_countdown = m_server.match().countdown_left > 0;
+    m_last_broadcast_overtime = m_server.match().overtime;
+    m_last_broadcast_lines = m_server.shootoutShownLines();
     // Reliable sub-streams: first sends, timeout resends, and the ack owed to
     // each joiner. Empty on a healthy link once everything queued is acked.
     for (Joiner& joiner : m_joiners) {

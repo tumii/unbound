@@ -174,6 +174,10 @@ WorldState run(WorldState w, GameMap const& map, WorldInput const& input, int ti
     return w;
 }
 
+// How far a stopped walker may sit from the cliff face: one tick of travel at the top running
+// speed, the most a single step can carry it past or short of the contact.
+constexpr double k_one_run_tick_mm = (k_run_top_speed * k_physics_tick).numerical_value_in(mm);
+
 TEST(LayerPairBoundedSmoke, WalkingIntoTheBorderCliffStopsOneRadiusOut) {
     GameMap const map = boundedSlab();
     for (suit::SuitType const type : k_suits) {
@@ -182,7 +186,8 @@ TEST(LayerPairBoundedSmoke, WalkingIntoTheBorderCliffStopsOneRadiusOut) {
         w = run(w, map, walkInput(-1), ticksFor(8.0), "cliff",
                 [](PlayerState const&) { return false; });
         PlayerState const& p = w.agents.at(0);
-        EXPECT_NEAR(xMm(p), k_border_mm + radiusMm(type), 2.0) << static_cast<int>(type);
+        EXPECT_NEAR(xMm(p), k_border_mm + radiusMm(type), k_one_run_tick_mm)
+            << static_cast<int>(type);
         EXPECT_NEAR(zMm(p), 0.0, k_ground_epsilon_mm) << static_cast<int>(type);
     }
 }

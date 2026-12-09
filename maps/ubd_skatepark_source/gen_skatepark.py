@@ -60,7 +60,7 @@ Everything is mirror-symmetric in x and in y except the canyon, which is 180-deg
 symmetric. All structures are written explicitly ("mirror": "none").
 
 Deterministic (no RNG). Outputs (next to this script): ubd_skatepark.json,
-ubd_skatepark_layer{0,1,2,3,4}.png and ubd_skatepark_sky.png. Run from anywhere:
+ubd_skatepark_layer{0,1,2,3,4}.png and skybox/ubd_skatepark_sky.png. Run from anywhere:
 python3 maps/ubd_skatepark_source/gen_skatepark.py
 """
 import json
@@ -93,8 +93,6 @@ STADIUM_STRAIGHT_M = HALF_Y - HALF_X
 STADIUM_ARC_STEP_DEG = 0.5
 STADIUM_OVERLAP_DEG = 2.0
 STADIUM_OVERLAP_BACK_M = 0.2
-CORNER_SLIVER_M = 0.01
-CORNER_TURN_DEG = 15.0
 
 TOWER_Y_M = 298.0
 TOWER_HALF_M = 10.0
@@ -343,11 +341,13 @@ def bilinear_m(grid, x, y):
     return (a * (1 - ty) + b * ty) * Z_STEP_MM / 1000.0
 
 
-def write_png16(path, samples):
-    def chunk(tag, data):
-        body = tag + data
-        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body) & 0xFFFFFFFF)
+def png_chunk(tag, data):
+    """One PNG chunk: big-endian length, tag, data and the CRC-32 over tag and data."""
+    body = tag + data
+    return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body) & 0xFFFFFFFF)
 
+
+def write_png16(path, samples):
     ihdr = struct.pack(">IIBBBBB", NX, NY, 16, 0, 0, 0, 0)
     raw = b"".join(
         b"\x00" + b"".join(struct.pack(">H", samples[NY - 1 - row][ix]) for ix in range(NX))
@@ -355,9 +355,9 @@ def write_png16(path, samples):
     )
     with open(path, "wb") as f:
         f.write(b"\x89PNG\r\n\x1a\n")
-        f.write(chunk(b"IHDR", ihdr))
-        f.write(chunk(b"IDAT", zlib.compress(raw, 9)))
-        f.write(chunk(b"IEND", b""))
+        f.write(png_chunk(b"IHDR", ihdr))
+        f.write(png_chunk(b"IDAT", zlib.compress(raw, 9)))
+        f.write(png_chunk(b"IEND", b""))
 
 
 def section(radius_m, wall_m, sweep_start_deg, sweep_deg):
@@ -573,32 +573,10 @@ def densify(a, b, step):
     return [(a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n) for i in range(n)]
 
 
-# ISSUE 26-10-11-13 Polygon region walls shaded with the next edge's normal
-def sharpen_corners(pts):
-    """`pts` with a vertex CORNER_SLIVER_M before every corner turning more than CORNER_TURN_DEG.
-    The region wall mesh shades each wall segment with the mean of its own and the next segment's
-    normal, so the segment before a sharp corner would show as a darker band; the extra vertex
-    shrinks that segment to a sliver."""
-    out = []
-    n = len(pts)
-    for i, p in enumerate(pts):
-        a = pts[i - 1]
-        b = pts[(i + 1) % n]
-        ix, iy = p[0] - a[0], p[1] - a[1]
-        ox, oy = b[0] - p[0], b[1] - p[1]
-        li, lo = math.hypot(ix, iy), math.hypot(ox, oy)
-        if li > 4.0 * CORNER_SLIVER_M and lo > 0.0:
-            cos_turn = (ix * ox + iy * oy) / (li * lo)
-            if cos_turn < math.cos(math.radians(CORNER_TURN_DEG)):
-                out.append((p[0] - ix / li * CORNER_SLIVER_M, p[1] - iy / li * CORNER_SLIVER_M))
-        out.append(p)
-    return out
-
-
 def region_polygon(pts, sign, base_layer, style):
     region = {
         "shape": "polygon", "sign": sign, "extent": "layer_gap", "base_layer": base_layer,
-        "points_mm": [[mm(x), mm(y)] for x, y in sharpen_corners(ccw(pts))],
+        "points_mm": [[mm(x), mm(y)] for x, y in ccw(pts)],
     }
     region.update(style)
     return region
@@ -737,11 +715,6 @@ def write_sky(path):
     """A smoky grey equirect sky, 8-bit RGB: SKY_ZENITH at the top row, SKY_HORIZON at the middle
     row and below."""
     width, height = SKY_SIZE
-
-    def chunk(tag, data):
-        body = tag + data
-        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body) & 0xFFFFFFFF)
-
     rows = []
     for row in range(height):
         t = min(1.0, row / (height / 2.0))
@@ -749,9 +722,9 @@ def write_sky(path):
         rows.append(b"\x00" + rgb * width)
     with open(path, "wb") as f:
         f.write(b"\x89PNG\r\n\x1a\n")
-        f.write(chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)))
-        f.write(chunk(b"IDAT", zlib.compress(b"".join(rows), 9)))
-        f.write(chunk(b"IEND", b""))
+        f.write(png_chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)))
+        f.write(png_chunk(b"IDAT", zlib.compress(b"".join(rows), 9)))
+        f.write(png_chunk(b"IEND", b""))
 
 
 def main():
@@ -782,8 +755,9 @@ def main():
     manifest.update(STRUCTURE_STYLE)
     manifest["structures"] = upper_structures(layers[4]) + lower_structures()
     manifest["regions"] = pits() + stadium_walls() + [canyon()] + entrances()
-    write_sky(os.path.join(here, "ubd_skatepark_sky.png"))
-    manifest["skybox"] = {"equirect": "ubd_skatepark_sky.png", "face_size": SKY_FACE_SIZE,
+    os.makedirs(os.path.join(here, "skybox"), exist_ok=True)
+    write_sky(os.path.join(here, "skybox", "ubd_skatepark_sky.png"))
+    manifest["skybox"] = {"equirect": "skybox/ubd_skatepark_sky.png", "face_size": SKY_FACE_SIZE,
                           "yaw_deg": 0.0,
                           "sun": {"azimuth_deg": SKY_MOON_AZIMUTH_DEG,
                                   "elevation_deg": SKY_MOON_ELEVATION_DEG,

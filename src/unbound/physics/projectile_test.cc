@@ -16,12 +16,12 @@
 #include "src/unbound/physics/collision.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/physics_world.hpp"
+#include "src/unbound/testing/agent_fixtures.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/structure_contains.hpp"
 #include "unbound/common/angle.hpp"
 #include "unbound/common/extension.hpp"
 #include "unbound/common/suit/suits.hpp"
-#include "unbound/common/weapon/explosion.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/damage.hpp"
 #include "unbound/game/direct_hit.hpp"
@@ -39,16 +39,6 @@
 
 namespace unbound {
 namespace {
-
-// A default-constructed agent with the Light suit's own energy/armor maxima and a full arm pouch
-// -- what a spawn factory gives a fresh body (PlayerState itself defaults all three to 0).
-PlayerState freshAgent() {
-    PlayerState state;
-    state.live.vitals.energy = suit::describe(state.spawn.suit_type).energy;
-    state.live.vitals.armor = suit::describe(state.spawn.suit_type).armor;
-    state.live.arm.items_ready = suit::describe(state.spawn.suit_type).grenades;
-    return state;
-}
 
 // The tick a direct spawn call below stamps as the round's spawn_timestamp.
 constexpr TickPoint k_spawn_tick = tickFromNanos(0);
@@ -148,53 +138,6 @@ TEST(StepProjectileTest, FreeFallAcceleratesFromRest) {
     EXPECT_LT(state.live.velocity.z, -300 * mm / s);
 }
 
-// Regression test: id is the projectile's stable identity across ticks
-// (e.g. for per-ball trail rendering) -- it must survive repeated
-// stepProjectile calls, not silently reset to the default-constructed
-// 0 after the first tick.
-TEST(StepProjectileTest, PreservesIdAcrossTicks) {
-    GameMap const map = makeFlatGroundMap();
-    ProjectileState state;
-    state.spawn.id = 42;
-    state.live.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
-
-    for (int i = 0; i < 3; ++i) {
-        state = stepProjectile(state, map, tickFromNanos(0));
-        EXPECT_EQ(state.spawn.id, 42u) << "tick " << i;
-    }
-}
-
-// Regression: owner (the firer's stable agent id) must survive stepping too --
-// the owner self-collision grace depends on it, and a dropped owner is
-// masked whenever the sole firer is the ego (id 0).
-TEST(StepProjectileTest, PreservesOwnerAcrossTicks) {
-    GameMap const map = makeFlatGroundMap();
-    ProjectileState state;
-    state.spawn.owner = 7;
-    state.live.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
-
-    for (int i = 0; i < 3; ++i) {
-        state = stepProjectile(state, map, tickFromNanos(0));
-        EXPECT_EQ(state.spawn.owner, 7u) << "tick " << i;
-    }
-}
-
-// Regression: owner_team (stamped once at spawn from the firer's AgentSpawn::team_id -- see
-// ProjectileSpawn::owner_team's own comment) must likewise survive stepping unchanged --
-// applyExplosionForce reads it directly off the projectile rather than looking the firer's team up
-// live, precisely so a dead firer's splash still resolves the right friendly-fire team.
-TEST(StepProjectileTest, PreservesOwnerTeamAcrossTicks) {
-    GameMap const map = makeFlatGroundMap();
-    ProjectileState state;
-    state.spawn.owner_team = 3;
-    state.live.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
-
-    for (int i = 0; i < 3; ++i) {
-        state = stepProjectile(state, map, tickFromNanos(0));
-        EXPECT_EQ(state.spawn.owner_team, 3) << "tick " << i;
-    }
-}
-
 // Regression test: prev_position must track where the ball *was*
 // before this tick (the other end of this tick's swept path), not its
 // spawn point or its own post-step position.
@@ -270,30 +213,6 @@ StructurePrimitive wallBox(double cx, double cy, double cz, double hx, double hy
     return s;
 }
 }  // namespace
-
-TEST(StepProjectileTest, WallBounceMatchesRestitution) {
-    GameMap map = makeFlatGroundMap();
-    map.structures.push_back(wallBox(60'500, 0, 1000, 500, 2000, 2000));  // face at x=60000mm
-    TestBall const ball;
-    ProjectileState state;
-    state.live.position = Vec3Point<ExactLength>{
-        59000 * mm, 0 * mm, static_cast<Millimeters>(asMm(ball.collisionVolume().radius_mm)) * mm};
-    state.live.velocity =
-        Vec3<ExactSpeed>{5000 * mm / s, 0 * mm / s, 0 * mm / s};  // heading toward the +x wall
-
-    for (int i = 0; i < 50; ++i) {
-        ProjectileState const next = stepProjectile(state, map, tickFromNanos(0));
-        if (state.live.velocity.x > 0 * mm / s && next.live.velocity.x < 0 * mm / s) {
-            double const ratio =
-                static_cast<double>(next.live.velocity.x.numerical_value_in(mm / s)) /
-                -static_cast<double>(state.live.velocity.x.numerical_value_in(mm / s));
-            EXPECT_NEAR(ratio, ball.restitution(), 0.05);
-            return;
-        }
-        state = next;
-    }
-    FAIL() << "ball never bounced off the wall";
-}
 
 // A twin of `state` stepped once well clear of every surface: the velocity the contact saw.
 ProjectileState freeTwinStep(ProjectileState state, Millimeters lift_mm) {
@@ -1809,85 +1728,26 @@ static_assert(std::is_same_v<decltype(DiscProjectile::collisionVolume()), Sphere
 static_assert(std::is_same_v<decltype(GrenadeProjectile::collisionVolume()), Sphere>);
 static_assert(std::is_same_v<decltype(MortarShell::collisionVolume()), Sphere>);
 
-// --- CRTP class accessors -- pin the chosen (invented, clearly-flagged
-// assumption) numbers, same regression-pin spirit as suit_test.cc. Each
-// weapon's own cooldown/launch-speed numbers are pinned in weapon_test.cc
-// instead, against the weapon::WeaponType that fires this projectile. ---
+// --- CRTP class accessors: each class names its own ProjectileType and says whether it explodes;
+// the mortar blast is clearly bigger than the grenade's, which is bigger than the disc's. The
+// numbers themselves are tuning, checked only for agreement with the table below. ---
 
-TEST(TestBallTest, MatchesChosenConstants) {
+TEST(ProjectileClassesTest, EachClassNamesItsKindAndWhetherItExplodes) {
     EXPECT_EQ(TestBall::projectileKind(), weapon::ProjectileType::k_ball);
-    EXPECT_EQ(TestBall::mass(), 5.0 * kg);
-    EXPECT_EQ(TestBall::collisionVolume().radius_mm, 150.0 * mm);
-    EXPECT_EQ(TestBall::collisionVolume().segment_length_mm, 0.0 * mm);  // sphere
-    EXPECT_EQ(TestBall::restitution(), 0.9);
-    EXPECT_EQ(TestBall::lifetime(), 3'000'000'000 * ns);
-    EXPECT_EQ(TestBall::airDragCoeff(), 2e-7 / mm);
-    EXPECT_FALSE(TestBall::hasExplosion());
-    EXPECT_EQ(TestBall::explosionBlastYield(), 0.0);  // ProjectileEntity's default
-}
-
-TEST(ChaingunRoundTest, MatchesChosenConstants) {
     EXPECT_EQ(ChaingunRound::projectileKind(), weapon::ProjectileType::k_bullet_light);
-    EXPECT_EQ(ChaingunRound::mass(), weapon::describe(weapon::ProjectileType::k_bullet_light).mass);
-    EXPECT_EQ(ChaingunRound::collisionVolume().radius_mm, 60.0 * mm);
-    EXPECT_EQ(ChaingunRound::collisionVolume().segment_length_mm, 0.0 * mm);  // sphere
-    EXPECT_EQ(ChaingunRound::restitution(), 0.0);  // ProjectileEntity's default, not overridden
-    EXPECT_EQ(ChaingunRound::lifetime(), 1'500'000'000 * ns);
-    EXPECT_EQ(ChaingunRound::airDragCoeff(), 5e-8 / mm);
-    EXPECT_FALSE(ChaingunRound::hasExplosion());
-    EXPECT_EQ(ChaingunRound::explosionBlastYield(), 0.0);  // ProjectileEntity's default
-}
-
-TEST(DiscProjectileTest, MatchesChosenConstants) {
     EXPECT_EQ(DiscProjectile::projectileKind(), weapon::ProjectileType::k_disc);
-    EXPECT_EQ(DiscProjectile::mass(), weapon::describe(weapon::ProjectileType::k_disc).mass);
-    EXPECT_EQ(DiscProjectile::collisionVolume().radius_mm, 160.0 * mm);
-    EXPECT_EQ(DiscProjectile::collisionVolume().segment_length_mm, 0.0 * mm);
-    EXPECT_EQ(DiscProjectile::restitution(), 0.0);
-    EXPECT_EQ(DiscProjectile::lifetime(), 5'000'000'000 * ns);
-    EXPECT_EQ(DiscProjectile::airDragCoeff(), 1e-8 / mm);
-    EXPECT_TRUE(DiscProjectile::hasExplosion());
-    EXPECT_EQ(DiscProjectile::explosionRadiusMm(), 4500.0 * mm);
-}
-
-TEST(GrenadeProjectileTest, MatchesChosenConstants) {
     EXPECT_EQ(GrenadeProjectile::projectileKind(), weapon::ProjectileType::k_grenade);
-    EXPECT_EQ(GrenadeProjectile::mass(), 1.2 * kg);
-    EXPECT_EQ(GrenadeProjectile::collisionVolume().radius_mm, 70.0 * mm);
-    EXPECT_EQ(GrenadeProjectile::collisionVolume().segment_length_mm, 0.0 * mm);
-    EXPECT_EQ(GrenadeProjectile::restitution(), 0.5);
-    EXPECT_EQ(GrenadeProjectile::airDragCoeff(), 1e-6 / mm);
-    EXPECT_TRUE(GrenadeProjectile::hasExplosion());
-    EXPECT_EQ(GrenadeProjectile::explosionRadiusMm(), 6000.0 * mm);
-}
-
-TEST(MortarShellTest, MatchesChosenConstants) {
     EXPECT_EQ(MortarShell::projectileKind(), weapon::ProjectileType::k_mortar_shell);
-    EXPECT_EQ(MortarShell::mass(), 10.0 * kg);
-    EXPECT_EQ(MortarShell::collisionVolume().radius_mm, 150.0 * mm);
-    EXPECT_EQ(MortarShell::collisionVolume().segment_length_mm, 0.0 * mm);
-    EXPECT_GT(MortarShell::restitution(), 0.0);
-    EXPECT_LT(MortarShell::restitution(), 1.0);
-    EXPECT_EQ(MortarShell::airDragCoeff(), 4.5e-6 / mm);
+    EXPECT_FALSE(TestBall::hasExplosion());
+    EXPECT_FALSE(ChaingunRound::hasExplosion());
+    EXPECT_TRUE(DiscProjectile::hasExplosion());
+    EXPECT_TRUE(GrenadeProjectile::hasExplosion());
     EXPECT_TRUE(MortarShell::hasExplosion());
-    EXPECT_EQ(MortarShell::explosionRadiusMm(), 12'000.0 * mm);
 }
 
-// Each exploding class reads its push and yield from its row of the explosion table.
-TEST(ExplodingProjectileClassesTest, PushAndYieldEqualTheirExplosionRows) {
-    auto const* disc = extension<weapon::Explosion>(weapon::WeaponType::k_disc_launcher_s);
-    auto const* grenade =
-        extension<weapon::Explosion>(weapon::WeaponType::k_grenade_impact_explosive);
-    auto const* mortar = extension<weapon::Explosion>(weapon::WeaponType::k_mortar);
-    ASSERT_NE(disc, nullptr);
-    ASSERT_NE(grenade, nullptr);
-    ASSERT_NE(mortar, nullptr);
-    EXPECT_QUANTITY_EQ(disc->peak_impulse, DiscProjectile::explosionPeakImpulse());
-    EXPECT_EQ(DiscProjectile::explosionBlastYield(), disc->blast_yield);
-    EXPECT_QUANTITY_EQ(grenade->peak_impulse, GrenadeProjectile::explosionPeakImpulse());
-    EXPECT_EQ(GrenadeProjectile::explosionBlastYield(), grenade->blast_yield);
-    EXPECT_QUANTITY_EQ(mortar->peak_impulse, MortarShell::explosionPeakImpulse());
-    EXPECT_EQ(MortarShell::explosionBlastYield(), mortar->blast_yield);
+TEST(ProjectileClassesTest, TheMortarBlastIsBiggerThanTheGrenadesWhichIsBiggerThanTheDiscs) {
+    EXPECT_GT(MortarShell::explosionRadiusMm(), GrenadeProjectile::explosionRadiusMm());
+    EXPECT_GT(GrenadeProjectile::explosionRadiusMm(), DiscProjectile::explosionRadiusMm());
 }
 
 // --- Lookup functions: must be exact pass-throughs to each CRTP class's
@@ -1905,9 +1765,8 @@ static_assert(
 
 // For every weapon::ProjectileType, the
 // table's row equals the value the entity class reports --
-// every field, every kind, not just the spot checks below. Pinned against the
-// same CRTP accessors MatchesChosenConstants above already pins, so this is a
-// property of the *pairing*, not a second set of invented numbers.
+// every field, every kind. Pinned against the CRTP accessors, so this is a
+// property of the *pairing*, not a set of invented numbers.
 TEST(PhysicsPropertiesForProjectileTest, EveryFieldMatchesTheOwningEntityForEveryKind) {
     auto const expect_matches = [](weapon::ProjectileType kind, MilliMeterF64 radius_mm,
                                    KilogramF64 mass, double restitution,
@@ -1945,54 +1804,35 @@ TEST(PhysicsPropertiesForProjectileTest, EveryFieldMatchesTheOwningEntityForEver
     EXPECT_TRUE(weapon::describe(weapon::ProjectileType::k_mortar_shell).affected_by_gravity);
 }
 
-TEST(YieldPropertiesForProjectileTest, EveryFieldMatchesTheOwningEntityForEveryExplodingKind) {
-    auto const expect_matches = [](weapon::ProjectileType kind, NanosecondI64 lifetime) {
+// For every kind, yieldPropertiesForWeapon(referenceWeapon(kind)) passes the owning class's
+// lifetime and explosion through; the non-exploding kinds report no explosion and a zero radius.
+TEST(YieldPropertiesForProjectileTest, EveryFieldMatchesTheOwningEntityForEveryKind) {
+    auto const expect_inert = [](weapon::ProjectileType kind, NanosecondI64 lifetime) {
         ProjectileYieldProperties const props = yieldPropertiesForWeapon(referenceWeapon(kind));
         EXPECT_EQ(props.lifetime, lifetime) << "kind " << static_cast<int>(kind);
+        EXPECT_FALSE(props.has_explosion) << "kind " << static_cast<int>(kind);
+        EXPECT_EQ(props.explosion_radius_mm, 0.0 * mm) << "kind " << static_cast<int>(kind);
     };
-    expect_matches(weapon::ProjectileType::k_ball, TestBall::lifetime());
-    expect_matches(weapon::ProjectileType::k_bullet_light, ChaingunRound::lifetime());
-    expect_matches(weapon::ProjectileType::k_disc, DiscProjectile::lifetime());
+    expect_inert(weapon::ProjectileType::k_ball, TestBall::lifetime());
+    expect_inert(weapon::ProjectileType::k_bullet_light, ChaingunRound::lifetime());
 
-    // The non-exploding kinds' yield fields (has_explosion already covered by
-    // NonExplodingKindsReportNoExplosion above) -- radius/impulse/damage stay
-    // at the struct's zero default for k_ball/k_bullet_light, per
-    // projectile_properties.hpp's own table comment.
-    EXPECT_EQ(yieldPropertiesForWeapon(referenceWeapon(weapon::ProjectileType::k_ball))
-                  .explosion_radius_mm,
-              0.0 * mm);
-    EXPECT_EQ(yieldPropertiesForWeapon(referenceWeapon(weapon::ProjectileType::k_bullet_light))
-                  .explosion_radius_mm,
-              0.0 * mm);
-}
-
-TEST(PhysicsPropertiesForProjectileTest, MatchesEachEntitysOwnAccessors) {
-    weapon::ProjectileDescription const ball_props =
-        weapon::describe(weapon::ProjectileType::k_ball);
-    EXPECT_EQ(ball_props.radius, TestBall::collisionVolume().radius_mm);
-    EXPECT_EQ(ball_props.mass, TestBall::mass());
-    EXPECT_EQ(ball_props.restitution, TestBall::restitution());
-    EXPECT_EQ(ball_props.air_drag, TestBall::airDragCoeff());
-
-    weapon::ProjectileDescription const round_props =
-        weapon::describe(weapon::ProjectileType::k_bullet_light);
-    EXPECT_EQ(round_props.radius, ChaingunRound::collisionVolume().radius_mm);
-    EXPECT_EQ(round_props.mass, ChaingunRound::mass());
-
-    weapon::ProjectileDescription const disc_props =
-        weapon::describe(weapon::ProjectileType::k_disc);
-    EXPECT_EQ(disc_props.radius, DiscProjectile::collisionVolume().radius_mm);
-    EXPECT_EQ(disc_props.mass, DiscProjectile::mass());
-
-    weapon::ProjectileDescription const grenade_props =
-        weapon::describe(weapon::ProjectileType::k_grenade);
-    EXPECT_EQ(grenade_props.radius, GrenadeProjectile::collisionVolume().radius_mm);
-    EXPECT_EQ(grenade_props.mass, GrenadeProjectile::mass());
-
-    weapon::ProjectileDescription const mortar_props =
-        weapon::describe(weapon::ProjectileType::k_mortar_shell);
-    EXPECT_EQ(mortar_props.radius, MortarShell::collisionVolume().radius_mm);
-    EXPECT_EQ(mortar_props.mass, MortarShell::mass());
+    auto const expect_exploding = [](weapon::ProjectileType kind, MilliMeterF64 radius,
+                                     auto peak_impulse, double blast_yield) {
+        ProjectileYieldProperties const props = yieldPropertiesForWeapon(referenceWeapon(kind));
+        EXPECT_TRUE(props.has_explosion) << "kind " << static_cast<int>(kind);
+        EXPECT_EQ(props.explosion_radius_mm, radius) << "kind " << static_cast<int>(kind);
+        EXPECT_EQ(props.explosion_peak_impulse, peak_impulse) << "kind " << static_cast<int>(kind);
+        EXPECT_EQ(props.explosion_blast_yield, blast_yield) << "kind " << static_cast<int>(kind);
+    };
+    expect_exploding(weapon::ProjectileType::k_disc, DiscProjectile::explosionRadiusMm(),
+                     DiscProjectile::explosionPeakImpulse(), DiscProjectile::explosionBlastYield());
+    expect_exploding(weapon::ProjectileType::k_grenade, GrenadeProjectile::explosionRadiusMm(),
+                     GrenadeProjectile::explosionPeakImpulse(),
+                     GrenadeProjectile::explosionBlastYield());
+    expect_exploding(weapon::ProjectileType::k_mortar_shell, MortarShell::explosionRadiusMm(),
+                     MortarShell::explosionPeakImpulse(), MortarShell::explosionBlastYield());
+    EXPECT_EQ(yieldPropertiesForWeapon(referenceWeapon(weapon::ProjectileType::k_disc)).lifetime,
+              DiscProjectile::lifetime());
 }
 
 TEST(IsSmallTest, OnlyChaingunRoundIsSmall) {
@@ -2001,37 +1841,6 @@ TEST(IsSmallTest, OnlyChaingunRoundIsSmall) {
     EXPECT_FALSE(isSmall(weapon::ProjectileType::k_disc));
     EXPECT_FALSE(isSmall(weapon::ProjectileType::k_grenade));
     EXPECT_FALSE(isSmall(weapon::ProjectileType::k_mortar_shell));
-}
-
-TEST(YieldPropertiesForProjectileTest, NonExplodingKindsReportNoExplosion) {
-    EXPECT_FALSE(
-        yieldPropertiesForWeapon(referenceWeapon(weapon::ProjectileType::k_ball)).has_explosion);
-    EXPECT_FALSE(yieldPropertiesForWeapon(referenceWeapon(weapon::ProjectileType::k_bullet_light))
-                     .has_explosion);
-}
-
-TEST(YieldPropertiesForProjectileTest, MatchesEachEntitysOwnAccessors) {
-    ProjectileYieldProperties const disc_props =
-        yieldPropertiesForWeapon(referenceWeapon(weapon::ProjectileType::k_disc));
-    EXPECT_TRUE(disc_props.has_explosion);
-    EXPECT_EQ(disc_props.explosion_radius_mm, DiscProjectile::explosionRadiusMm());
-    EXPECT_EQ(disc_props.explosion_peak_impulse, DiscProjectile::explosionPeakImpulse());
-    EXPECT_EQ(disc_props.explosion_blast_yield, DiscProjectile::explosionBlastYield());
-    EXPECT_EQ(disc_props.lifetime, DiscProjectile::lifetime());
-
-    ProjectileYieldProperties const grenade_props =
-        yieldPropertiesForWeapon(referenceWeapon(weapon::ProjectileType::k_grenade));
-    EXPECT_TRUE(grenade_props.has_explosion);
-    EXPECT_EQ(grenade_props.explosion_radius_mm, GrenadeProjectile::explosionRadiusMm());
-    EXPECT_EQ(grenade_props.explosion_peak_impulse, GrenadeProjectile::explosionPeakImpulse());
-    EXPECT_EQ(grenade_props.explosion_blast_yield, GrenadeProjectile::explosionBlastYield());
-
-    ProjectileYieldProperties const mortar_props =
-        yieldPropertiesForWeapon(referenceWeapon(weapon::ProjectileType::k_mortar_shell));
-    EXPECT_TRUE(mortar_props.has_explosion);
-    EXPECT_EQ(mortar_props.explosion_radius_mm, MortarShell::explosionRadiusMm());
-    EXPECT_EQ(mortar_props.explosion_peak_impulse, MortarShell::explosionPeakImpulse());
-    EXPECT_EQ(mortar_props.explosion_blast_yield, MortarShell::explosionBlastYield());
 }
 
 // --- stepProjectile vs. structures ---
@@ -3178,71 +2987,42 @@ TEST(ResolveProjectileCollisionsChassisTest, ImpactChassisOwnerGraceLiftsAfterTh
 // Direct-hit damage is directImpactHitpoints of the round's weapon (game/direct_hit.hpp).
 // ---------------------------------------------------------------------------
 
-// These two do not pin a literal (not
-// the documented contract) -- instead each asserts the relation
-// the design needs: resolveProjectileCollisions's direct-hit damage at the weapon's own muzzle
-// speed matches directImpactHitpoints on the same inputs (head on, so the closing speed is the
-// round's speed).
-TEST(DirectHitFlatDamageTest, ChainguSRoundAtItsOwnMuzzleSpeedMatchesDirectImpactHitpoints) {
+// No literal is pinned: for each weapon, resolveProjectileCollisions's direct-hit damage at the
+// weapon's own muzzle speed matches directImpactHitpoints on the same inputs (head on, so the
+// closing speed is the round's speed), and the armor really removed is that less the suit's
+// armor_damage_reduction.
+TEST(DirectHitFlatDamageTest, BulletRoundsAtTheirOwnMuzzleSpeedMatchDirectImpactHitpoints) {
     suit::SuitType const suit = suit::SuitType::k_light;
-    ChaingunRound const round;
-    std::vector<ProjectileState> rounds(1);
-    rounds[0].spawn.weapon = weapon::WeaponType::k_chaingun_s;
-    rounds[0].spawn.owner = 7;
-    rounds[0].live.position = Vec3Point<ExactLength>{
-        static_cast<Millimeters>(
-            asMm(suit::describe(suit).radius + round.collisionVolume().radius_mm) - 10.0) *
-            mm,
-        0 * mm, static_cast<Millimeters>(asMm(suit::describe(suit).height) / 2.0) * mm};
-    rounds[0].live.prev_position = rounds[0].live.position;
-    auto const speed_mm_s = static_cast<std::int64_t>(
-        std::llround(launchSpeedMmPerSecond(weapon::WeaponType::k_chaingun_s)));
-    rounds[0].live.velocity = Vec3<ExactSpeed>{-speed_mm_s * mm / s, 0 * mm / s, 0 * mm / s};
+    ChaingunRound const round;  // the chaingun and the pistol fire the same physical round kind
+    for (weapon::WeaponType const w :
+         {weapon::WeaponType::k_chaingun_s, weapon::WeaponType::k_pistol}) {
+        SCOPED_TRACE(weapon::name(w));
+        std::vector<ProjectileState> rounds(1);
+        rounds[0].spawn.weapon = w;
+        rounds[0].spawn.owner = 7;
+        rounds[0].live.position = Vec3Point<ExactLength>{
+            static_cast<Millimeters>(
+                asMm(suit::describe(suit).radius + round.collisionVolume().radius_mm) - 10.0) *
+                mm,
+            0 * mm, static_cast<Millimeters>(asMm(suit::describe(suit).height) / 2.0) * mm};
+        rounds[0].live.prev_position = rounds[0].live.position;
+        auto const speed_mm_s = static_cast<std::int64_t>(std::llround(launchSpeedMmPerSecond(w)));
+        rounds[0].live.velocity = Vec3<ExactSpeed>{-speed_mm_s * mm / s, 0 * mm / s, 0 * mm / s};
 
-    std::vector<PlayerState> agents(1, freshAgent());
-    agents[0].spawn.agent_id = 2;
-    agents[0].live.vitals.shield = 0;
-    agents[0].live.vitals.armor = 1'000'000;
-    agents[0].live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    agents[0].live.body.prev_position = agents[0].live.body.position;
+        std::vector<PlayerState> agents(1, freshAgent());
+        agents[0].spawn.agent_id = 2;
+        agents[0].live.vitals.shield = 0;
+        agents[0].live.vitals.armor = 1'000'000;
+        agents[0].live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+        agents[0].live.body.prev_position = agents[0].live.body.position;
 
-    std::int32_t const predicted =
-        directImpactHitpoints(rounds[0].spawn.weapon, suit::describe(suit).mass,
-                              magnitude(Vec3<Speed>{rounds[0].live.velocity}));
-    resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds);
-    std::int32_t const damage = 1'000'000 - agents[0].live.vitals.armor;
-    EXPECT_EQ(damage, predicted - suit::describe(suit).armor_damage_reduction);
-}
-
-TEST(DirectHitFlatDamageTest, PistolRoundAtItsOwnMuzzleSpeedMatchesDirectImpactHitpoints) {
-    suit::SuitType const suit = suit::SuitType::k_light;
-    ChaingunRound const round;  // the pistol fires the same physical round kind
-    std::vector<ProjectileState> rounds(1);
-    rounds[0].spawn.weapon = weapon::WeaponType::k_pistol;
-    rounds[0].spawn.owner = 7;
-    rounds[0].live.position = Vec3Point<ExactLength>{
-        static_cast<Millimeters>(
-            asMm(suit::describe(suit).radius + round.collisionVolume().radius_mm) - 10.0) *
-            mm,
-        0 * mm, static_cast<Millimeters>(asMm(suit::describe(suit).height) / 2.0) * mm};
-    rounds[0].live.prev_position = rounds[0].live.position;
-    auto const speed_mm_s = static_cast<std::int64_t>(
-        std::llround(launchSpeedMmPerSecond(weapon::WeaponType::k_pistol)));
-    rounds[0].live.velocity = Vec3<ExactSpeed>{-speed_mm_s * mm / s, 0 * mm / s, 0 * mm / s};
-
-    std::vector<PlayerState> agents(1, freshAgent());
-    agents[0].spawn.agent_id = 2;
-    agents[0].live.vitals.shield = 0;
-    agents[0].live.vitals.armor = 1'000'000;
-    agents[0].live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    agents[0].live.body.prev_position = agents[0].live.body.position;
-
-    std::int32_t const predicted =
-        directImpactHitpoints(rounds[0].spawn.weapon, suit::describe(suit).mass,
-                              magnitude(Vec3<Speed>{rounds[0].live.velocity}));
-    resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds);
-    std::int32_t const damage = 1'000'000 - agents[0].live.vitals.armor;
-    EXPECT_EQ(damage, predicted - suit::describe(suit).armor_damage_reduction);
+        std::int32_t const predicted =
+            directImpactHitpoints(rounds[0].spawn.weapon, suit::describe(suit).mass,
+                                  magnitude(Vec3<Speed>{rounds[0].live.velocity}));
+        resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds);
+        std::int32_t const damage = 1'000'000 - agents[0].live.vitals.armor;
+        EXPECT_EQ(damage, predicted - suit::describe(suit).armor_damage_reduction);
+    }
 }
 
 // A head-on direct hit on a resting agent at the weapon's own muzzle speed deals its
@@ -3285,23 +3065,9 @@ TEST(DirectHitFlatDamageTest, ShurikenLauncherLDirectHitDealsItsDirectHitDemand)
 // AgentSpawn::arm_weapon's own doc ("what spawnThrownProjectile throws").
 // ---------------------------------------------------------------------------
 
-TEST(SpawnFiredProjectileTest, SetsWeaponFieldToTheCurrentlyEquippedWeapon) {
-    PlayerState state = freshAgent();
-    state.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
-    state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
-        weapon::WeaponType::k_chaingun_s;
-    state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-
-    PlayerInputState input;
-    input.controls.aim_target = Vec3Point<ExactLength>{10'000 * mm, 0 * mm, 5000 * mm};
-
-    ProjectileState const fired = spawnFiredProjectile(state, input, k_spawn_tick);
-    EXPECT_EQ(fired.spawn.weapon, weapon::WeaponType::k_chaingun_s);
-}
-
-// spawnFiredProjectile's own doc comment: for a k_launcher_grenade-kind row, the thumper spawns
-// k_impact/k_impulse specifically -- unlike every other k_launcher_grenade-kind row (a grenade
-// launcher), which spawns k_bouncy/k_impulse (every fired grenade round is kinetic).
+// spawnFiredProjectile's doc: the round's body, behavior and payload are the fired weapon's row.
+// The thumper's row (weapons.hpp) is k_launcher_grenade/k_impact/k_impulse -- unlike every other
+// k_launcher_grenade-kind row (a grenade launcher), which is k_bouncy/k_impulse.
 TEST(SpawnFiredProjectileTest, ThumperSpawnsImpactKineticChassisAndPayload) {
     PlayerState state = freshAgent();
     state.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};

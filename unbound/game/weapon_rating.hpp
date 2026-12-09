@@ -87,7 +87,8 @@ inline constexpr double k_rating_tolerance = 0.15;
 ///   with `pellets == 0` (`k_sword`, `k_none`).
 /// \pre `t` is a valid weapon::WeaponType (`static_cast<std::size_t>(t) <
 /// toUnderlying(weapon::WeaponType::k_count)`).
-/// \todo ISSUE 26-09-16-10 Rating Doxygen, arm_only check and lance-vs-blade test
+/// \detail A continuous approximation: the value is not rounded to whole hitpoints as applied
+///   damage is, which is fine for rating.
 [[nodiscard]] constexpr double nominalShotDamage(weapon::WeaponType t) {
     weapon::WeaponDescription const& spec = weapon::describe(t);
     if (spec.firing.pellets == 0) return 0.0;

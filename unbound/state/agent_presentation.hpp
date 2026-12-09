@@ -12,9 +12,10 @@
 #include "unbound/common/vec3.hpp"
 #include "unbound/game/loadout.hpp"
 
-// What only presentation reads of an agent or a flag, as pure data: never part of the sim state or
-// a network snapshot. A step reports it as samples (WorldStepEvents::presentation); whoever steps
-// and shows the world folds them (kinematics/presentation_fold.hpp) and publishes the result.
+// What only presentation reads of an agent or a flag, as pure data: never part of the sim state,
+// though a network snapshot carries it in its `k_presentation` section (sync/serialization.hpp).
+// A step reports it as samples (WorldStepEvents::presentation); whoever steps and shows the world
+// folds them (kinematics/presentation_fold.hpp) and publishes the result.
 namespace unbound {
 
 /// \brief Which switch path of a slot a `SlotPath` is on: none, the draw (stow to hands) or the
@@ -35,7 +36,9 @@ struct SlotPath {
     constexpr bool operator==(SlotPath const&) const = default;
 };
 
-/// \brief Per-agent values only presentation reads; never in the sim state or a network snapshot.
+/// \brief Per-agent values only presentation reads; never in the sim state; a snapshot's
+///   `k_presentation` section carries it, `slot_paths` included (fields listed in
+///   sync/serialization.hpp).
 /// \detail `ski_axis`: the ski heading while skiing with a directional command, zero otherwise
 ///   (quantized like `AgentBody::ski_normal`). `ski_preparing`: the body is about to land on
 ///   skis. `ski_lock_assisting`: the lock assist's automatic jets added speed.
@@ -57,7 +60,6 @@ struct SlotPath {
 ///   `step_dip_at` after its latest step-up, mm, in [0, k_step_dip_cap_mm]
 ///   (kinematics/step_dip.hpp); 0 and `step_dip_at` empty until the first step-up, and both
 ///   cleared while the agent is spawn-held.
-/// \todo ISSUE 26-11-16-19 Presentation header says "never in a network snapshot"
 struct AgentPresentation {
     Vec3<double> ski_axis{};
     bool ski_preparing = false;

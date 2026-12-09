@@ -155,6 +155,59 @@ TEST(BucklerStepTest, TheSameRunWithoutTheBucklerEndsAboveItsStart) {
     }
 }
 
+// One stepWorld tick applying `actions` for the wielder with the deploy key held.
+WorldState applyHeld(WorldState const& w, std::vector<AgentAction> actions, GameMap const& map,
+                     WorldStepEvents* events) {
+    PlayerControls controls;
+    controls.tick = w.tick + k_tick;
+    controls.melee_held = true;
+    WorldInput input;
+    input.agent_inputs.push_back(AgentInput(controls, std::move(actions)));
+    return stepWorld(w, input, map, nullptr, events);
+}
+
+TEST(BucklerStepTest, ALateDeployIsChargedFromTheApplyingTickOnNeverForTheLagTicks) {
+    constexpr int k_lag_ticks = 3;
+    constexpr int k_settle_ticks = 10;
+    NanosecondI64 const lag = k_lag_ticks * k_tick;
+    GameMap const map = flatFloor();
+    for (suit::SuitDescription const& row : suit::k_suits) {
+        WorldState w = worldOf(agentOf(k_wielder, row.type, WeaponType::k_pistol));
+        for (int i = 0; i < k_settle_ticks; ++i) w = tickWith(w, Keys{}, map);
+        TickPoint const now = w.tick + k_tick;
+
+        WorldStepEvents baseline_events;
+        WorldState const baseline = applyHeld(w, {}, map, &baseline_events);
+
+        AgentAction deploy;
+        deploy.kind = ActionKind::k_melee_swing;
+        deploy.tick = now - lag;
+        deploy.seq = 1;
+        deploy.basis.origin = wielder(w).live.body.position;
+        WorldStepEvents events;
+        WorldState late = applyHeld(w, {deploy}, map, &events);
+        ASSERT_TRUE(events.rejected_actions.empty()) << row.name;
+        PlayerState const applied = wielder(late);
+        ASSERT_TRUE(applied.live.melee.deployed) << row.name;
+        ASSERT_TRUE(applied.live.melee.deployed_at.has_value()) << row.name;
+        EXPECT_EQ(*applied.live.melee.deployed_at, deploy.tick) << row.name;
+
+        std::int64_t const first_tick_drain =
+            game::bucklerDrainSince(lag) - game::bucklerDrainSince(lag - k_tick);
+        EXPECT_EQ(applied.live.vitals.energy, wielder(baseline).live.vitals.energy -
+                                                  meleeOf(WeaponType::k_buckler).energy_cost -
+                                                  first_tick_drain)
+            << row.name;
+
+        late = tickWith(late, hold(), map);
+        ASSERT_TRUE(wielder(late).live.melee.deployed) << row.name;
+        EXPECT_EQ(wielder(late).live.vitals.energy,
+                  applied.live.vitals.energy -
+                      (game::bucklerDrainSince(lag + k_tick) - game::bucklerDrainSince(lag)))
+            << row.name;
+    }
+}
+
 // --- The retract at an empty pool ---
 
 TEST(BucklerStepTest, AnEmptyPoolRetractsItAndOnlyAFreshPressRaisesItAgain) {

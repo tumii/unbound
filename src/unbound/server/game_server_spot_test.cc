@@ -151,14 +151,6 @@ TEST(GameServerSpotTest, ACtfLaserMarkGivesOneTeamLineFromTheSpotterAboutTheTarg
         << rig.lines[0].text;
 }
 
-TEST(GameServerSpotTest, SpotsMatchTheLinesOneForOne) {
-    Rig rig(ModeKind::k_ctf);
-    ASSERT_TRUE(rig.laserUntilMarked());
-    ASSERT_EQ(rig.spots.size(), rig.lines.size());
-    ASSERT_EQ(rig.spots.size(), 1u);
-    EXPECT_EQ(rig.spots[0], (Spot{rig.a, rig.b}));
-}
-
 TEST(GameServerSpotTest, EveryLineNamesItsSpotsTarget) {
     for (ModeKind const kind : {ModeKind::k_ctf, ModeKind::k_tdm}) {
         Rig rig(kind);
@@ -166,6 +158,7 @@ TEST(GameServerSpotTest, EveryLineNamesItsSpotsTarget) {
         ASSERT_EQ(rig.spots.size(), rig.lines.size());
         ASSERT_FALSE(rig.lines.empty());
         for (std::size_t i = 0; i < rig.lines.size(); ++i) {
+            EXPECT_EQ(rig.spots[i].spotter, rig.a);
             EXPECT_EQ(rig.lines[i].spotted_agent,
                       std::optional<std::uint64_t>{rig.spots[i].target});
             EXPECT_EQ(rig.lines[i].spotted_agent, std::optional<std::uint64_t>{rig.b});

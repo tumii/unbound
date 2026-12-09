@@ -248,11 +248,12 @@ TEST(GrappleMuzzlePointTest,
      IsTheArmHeldLaunchersMuzzleForEverySuitEveryArmWeaponAndEveryAimRegardlessOfCurrentSlot) {
     std::array<suit::SuitType, 3> const suits = {suit::SuitType::k_light, suit::SuitType::k_medium,
                                                  suit::SuitType::k_heavy};
-    std::array<weapon::WeaponType, 2> const arm_weapons = {weapon::WeaponType::k_railgun,
-                                                           weapon::WeaponType::k_none};
-    std::array<Vec3<double>, 3> const aims = {Vec3<double>{1.0, 0.0, 0.0},
-                                              normalized(Vec3<double>{0.3, -0.7, 0.2}),
-                                              Vec3<double>{0.0, 0.0, 1.0}};
+    std::array<weapon::WeaponType, 4> const arm_weapons = {
+        weapon::WeaponType::k_railgun, weapon::WeaponType::k_none, weapon::k_default_arm_throw,
+        weapon::WeaponType::k_grapple};
+    std::array<Vec3<double>, 4> const aims = {
+        Vec3<double>{1.0, 0.0, 0.0}, normalized(Vec3<double>{0.3, -0.7, 0.2}),
+        normalized(Vec3<double>{-0.5, 0.5, 0.4}), Vec3<double>{0.0, 0.0, 1.0}};
     for (suit::SuitType suit : suits) {
         for (weapon::WeaponType weapon : arm_weapons) {
             for (Vec3<double> const& aim : aims) {
@@ -374,19 +375,50 @@ TEST(WeaponPoseTest, AtTheElevationCapTheHeldPosesRightFollowsTheViewYawAtEveryY
     }
 }
 
-// --- throwOrigin ---
-
-TEST(ThrowOriginTest, LevelPlusXForTheLightIsTheEyePlusTheOffset) {
-    PlayerState state = makeState(suit::SuitType::k_light);
-    Vec3<double> const aim_dir{1.0, 0.0, 0.0};
-
-    FrameOffsetMm const o = throwOffset(suit::SuitType::k_light);
-    Vec3<Length> const origin = throwOrigin(state, aim_dir);
-    Vec3<Length> const eye = eyePoint(state);
-    EXPECT_QUANTITY_NEAR(eye.x + MilliMeterF64{o.forward}, origin.x, k_tol);
-    EXPECT_QUANTITY_NEAR(eye.y - MilliMeterF64{o.right}, origin.y, k_tol);
-    EXPECT_QUANTITY_NEAR(eye.z + MilliMeterF64{o.up}, origin.z, k_tol);
+// The hand-held gun's roll about its barrel turns continuously with the pitch where it turns
+// fastest, looking steeply down (-75 to -89 degrees): between view pitches 0.05 degrees apart its
+// `right` and `up` turn by less than 1 degree (measured: at most 0.4; a roll flip would turn
+// them by up to 180), for every suit and every hand-held slot of its default loadout.
+TEST(WeaponPoseTest, TheHandHeldGunsRollTurnsContinuouslyLookingSteeplyDown) {
+    constexpr double k_step_deg = 0.05;
+    for (suit::SuitType const suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        PlayerState const state = makeState(suit);
+        for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
+            auto const slot = static_cast<InventorySlot>(i);
+            if (state.spawn.loadout.weapons[i] == weapon::WeaponType::k_none) continue;
+            HoldClass const cls = holdClassForSlot(suit, slot, state.spawn.loadout.weapons);
+            if (cls != HoldClass::k_side_arm && cls != HoldClass::k_small &&
+                cls != HoldClass::k_medium) {
+                continue;
+            }
+            auto const pose = [&](double pitch_deg) {
+                return firingWeaponPose(
+                    state,
+                    along(state, aimDirFromYawPitch(0.0, pitch_deg * std::numbers::pi / 180.0)),
+                    slot);
+            };
+            WeaponBoxPose previous = pose(-75.0);
+            for (int k = 1; -75.0 - k * k_step_deg >= -89.0 - 1e-9; ++k) {
+                double const pitch_deg = -75.0 - k * k_step_deg;
+                WeaponBoxPose const current = pose(pitch_deg);
+                double const right_turn_deg =
+                    std::acos(std::clamp(dot(previous.right, current.right), -1.0, 1.0)) * 180.0 /
+                    std::numbers::pi;
+                double const up_turn_deg =
+                    std::acos(std::clamp(dot(previous.up, current.up), -1.0, 1.0)) * 180.0 /
+                    std::numbers::pi;
+                SCOPED_TRACE(std::string(suit::name(suit)) + " slot " + std::to_string(i) +
+                             " pitch " + std::to_string(pitch_deg));
+                EXPECT_LT(right_turn_deg, 1.0);
+                EXPECT_LT(up_turn_deg, 1.0);
+                previous = current;
+            }
+        }
+    }
 }
+
+// --- throwOrigin ---
 
 // --- meleeSwingDirection / meleeSwingNormal ---
 
@@ -523,26 +555,6 @@ TEST(ThrowOriginTest, DistanceFromTheEyeIsTheOffsetLengthForEverySuitAndAim) {
 Vec3<Length> fromFeet(PlayerState const& state, Vec3<Length> const& point) {
     return point - Vec3<Length>{state.live.body.position.x, state.live.body.position.y,
                                 state.live.body.position.z};
-}
-
-// A single-muzzle weapon's round leaves the current slot's held gun's muzzle anchor.
-TEST(MuzzlePointTest, ASingleMuzzleWeaponLeavesTheCurrentSlotsHeldGunsMuzzleAnchor) {
-    for (suit::SuitType const suit : k_suits) {
-        PlayerState state = makeState(suit);
-        state.live.body.position = Vec3Point<ExactLength>{-700 * mm, 2200 * mm, 150 * mm};
-        for (InventorySlot const slot :
-             {InventorySlot::k_weapon_1, InventorySlot::k_weapon_2, InventorySlot::k_arm}) {
-            state.live.slots.current = static_cast<std::uint8_t>(slot);
-            weapon::WeaponType const w =
-                state.spawn.loadout.weapons[static_cast<std::size_t>(slot)];
-            if (w == weapon::WeaponType::k_none || weaponMuzzles(w).size() != 1) continue;
-            HoldClass const cls = holdClassForSlot(suit, slot, state.spawn.loadout.weapons);
-            for (Vec3<double> const& aim : rigidAims()) {
-                expectPointNear(heldGunMuzzleAnchor(state, aim, w, cls).muzzle_anchor,
-                                muzzlePoint(state, along(state, aim), 0));
-            }
-        }
-    }
 }
 
 // Between whole-degree aims the point moves less than 30 mm (no jump at a key or across level).
@@ -798,6 +810,7 @@ TEST(HeldWeaponPoseTest, IsTheFiringPoseOfTheCurrentSlot) {
 TEST(MuzzlePointTest, ForEverySingleMuzzleDefaultWeaponIsTheHeldGunsAnchor) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState state = makeState(suit);
+        state.live.body.position = Vec3Point<ExactLength>{-700 * mm, 2200 * mm, 150 * mm};
         for (InventorySlot const slot :
              {InventorySlot::k_weapon_1, InventorySlot::k_weapon_2, InventorySlot::k_weapon_3,
               InventorySlot::k_weapon_4, InventorySlot::k_arm}) {
@@ -859,23 +872,6 @@ TEST(ThrowOriginTest, ClearsTheCapsuleAxisByTheThrowOffsetsRightForEverySuitAndA
                     << suit::name(suit) << " yaw_step " << yaw_step << " pitch " << pitch_deg;
             }
         }
-    }
-}
-
-TEST(GrappleMuzzlePointTest, IsUnchangedWhenTheArmSlotsContentChanges) {
-    Vec3<double> const aim = normalized(Vec3<double>{-0.5, 0.5, 0.4});
-    for (suit::SuitType const suit : k_suits) {
-        PlayerState railgun = makeState(suit);
-        railgun.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
-            weapon::WeaponType::k_railgun;
-        PlayerState thrower = railgun;
-        thrower.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
-            weapon::k_default_arm_throw;
-        PlayerState grapple = railgun;
-        grapple.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
-            weapon::WeaponType::k_grapple;
-        expectPointNear(grappleMuzzlePoint(railgun, aim), grappleMuzzlePoint(thrower, aim));
-        expectPointNear(grappleMuzzlePoint(railgun, aim), grappleMuzzlePoint(grapple, aim));
     }
 }
 

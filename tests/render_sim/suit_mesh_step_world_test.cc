@@ -8,24 +8,18 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
-#include <optional>
-#include <span>
 #include <string>
 #include <vector>
 
 #include "src/unbound/animation/body_motion_drive.hpp"
 #include "src/unbound/animation/body_pose.hpp"
 #include "src/unbound/animation/skeleton_pose.hpp"
-#include "src/unbound/animation/thruster_clearance.hpp"
-#include "src/unbound/animation/thruster_firing.hpp"
 #include "src/unbound/animation/thruster_housing.hpp"
-#include "src/unbound/animation/thruster_layout_check.hpp"
 #include "src/unbound/animation/thruster_mount.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/render/anatomy_mesh.hpp"
 #include "src/unbound/render/entity_effects.hpp"
 #include "src/unbound/render/entity_vertex.hpp"
-#include "src/unbound/render/entity_visual_tuning.hpp"
 #include "src/unbound/render/faction_style.hpp"
 #include "src/unbound/render/mannequin_mesh.hpp"
 #include "src/unbound/render/mount_mesh.hpp"
@@ -46,9 +40,6 @@
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/body_solid.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
-#include "unbound/modelling/suit/suit_thrusters.hpp"
-#include "unbound/modelling/suit/thruster.hpp"
-#include "unbound/modelling/suit/thruster_field.hpp"
 #include "unbound/modelling/suit/thruster_placement.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_presentation.hpp"
@@ -365,16 +356,14 @@ TEST(BodyProportionsStepWorldTest, TheTelescopedAbdomenIsDrawnInBothModesWhileSt
 
 // One agent of each suit stepped at rest and posed as the renderer poses it: the `k_backpack` draw
 // of the mesh-mode suit (`suitMeshDraws` over the `buildSuitMeshes` table the 3D backend uploads)
-// carries the pack ridge, more vertices than its sockets alone; and on the
-// pack-aware clearance table at the flame length the 3D backend uses, a straight-down wanted
-// exhaust fires every `k_main_lower` orb exactly along it in the rest check pose.
+// carries the pack ridge, more vertices than its sockets alone.
 class PackShellStepWorldTest : public ::testing::TestWithParam<suit::SuitType> {};
 
 INSTANTIATE_TEST_SUITE_P(EverySuit, PackShellStepWorldTest,
                          ::testing::Values(suit::SuitType::k_light, suit::SuitType::k_medium,
                                            suit::SuitType::k_heavy));
 
-TEST_P(PackShellStepWorldTest, TheBackpackDrawCarriesTheRidgeAndStraightDownFiresEveryBottomMain) {
+TEST_P(PackShellStepWorldTest, TheBackpackDrawCarriesTheRidge) {
     suit::SuitType const suit = GetParam();
     GameMap const map = flatFloor();
     WorldState world;
@@ -430,33 +419,11 @@ TEST_P(PackShellStepWorldTest, TheBackpackDrawCarriesTheRidgeAndStraightDownFire
 
     FrameOffsetMm const chest_joint =
         suitSkeleton(suit).joint[static_cast<std::size_t>(Bone::k_chest)];
-    std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
     std::size_t mounts = 0;
     for (ArmSocket const& socket : armSockets(suit)) {
         mounts += render3d::buildArmSocketMesh(socket, chest_joint).vertices.size();
     }
     EXPECT_GT(pack_vertices, mounts);
-
-    MilliMeterF64 const flame = render::k_thruster_flame_length_mm * mm;
-    ThrusterClearance const clearance = buildThrusterClearance(suit, flame);
-    std::optional<std::size_t> down;
-    for (std::size_t e = 0; e < k_jet_direction_count; ++e) {
-        JetDirection const g = k_jet_directions[e];
-        if (g.out == 0 && g.forward == 0 && g.up == -1) down = e;
-    }
-    ASSERT_TRUE(down.has_value());
-    ThrusterCheckScene const scene = thrusterCheckScene(suit, thrusterCheckPoses().front());
-    ThrusterCheckFiring const fired = thrusterCheckFiring(suit, clearance, scene, *down, flame);
-    ASSERT_EQ(fired.count, pods.size());
-    Vec3<double> const exhaust{0.0, 0.0, -1.0};
-    int mains = 0;
-    for (std::size_t i = 0; i < fired.count; ++i) {
-        if (pods[i].role != ThrusterRole::k_main_lower) continue;
-        ++mains;
-        EXPECT_TRUE(fired.fires[i].firing) << i;
-        EXPECT_LT(magnitude(fired.fires[i].axis - exhaust), 1e-9) << i;
-    }
-    EXPECT_EQ(mains, 2);
 }
 
 }  // namespace

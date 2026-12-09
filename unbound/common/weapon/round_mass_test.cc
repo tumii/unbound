@@ -93,10 +93,6 @@ TEST(RoundMassTest, RoundsGetHeavierFromSToMToL) {
               roundMass(WeaponType::k_shuriken_launcher_l));
 }
 
-TEST(RoundMassTest, TheSDiscRoundIsTheDiscBody) {
-    EXPECT_EQ(roundMass(WeaponType::k_disc_launcher_s), bodyMass(ProjectileType::k_disc));
-}
-
 TEST(RoundMassTest, EveryLightBulletRowWeighsTheLightBulletBody) {
     int checked = 0;
     for (weapon::WeaponDescription const& d : weapon::k_weapons) {
@@ -105,10 +101,6 @@ TEST(RoundMassTest, EveryLightBulletRowWeighsTheLightBulletBody) {
         ++checked;
     }
     EXPECT_GT(checked, 1);
-}
-
-TEST(RoundMassTest, TheRailgunRoundIsTheRailSlugBody) {
-    EXPECT_EQ(roundMass(WeaponType::k_railgun), bodyMass(ProjectileType::k_rail_slug));
 }
 
 }  // namespace

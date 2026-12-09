@@ -1,0 +1,34 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
+#pragma once
+
+#include "unbound/common/units.hpp"
+#include "unbound/common/vec3.hpp"
+
+// The plain results of the ballistic aim (ballistic_aim.hpp computes them).
+namespace unbound {
+
+/// \brief One simulated free flight, judged against a target.
+struct BallisticFlight {
+    /// The round came level with the target horizontally (see `ballisticFlight`).
+    bool reaches = false;
+    /// Height of the path above the target where it comes level, mm; 0 when `!reaches`.
+    double height_error_mm = 0.0;
+    /// Smallest distance to the target in the vertical launch plane over the flight, mm.
+    double closest_mm = 0.0;
+};
+
+/// \brief A solved ballistic launch: the aim point a shot is launched toward and the elevation
+///   of its launch direction.
+struct BallisticLaunch {
+    /// `O2 + d2 * |Q - O2|` rounded to mm (see `ballisticLaunch`).
+    Vec3Point<ExactLength> aim_point;
+    /// `asin(d2.z)`, radians in (-pi/2, pi/2): the solved launch elevation above the horizontal.
+    double elevation_rad = 0.0;
+    /// The mark `Q` the launch aims onto (`ballisticMark`).
+    Vec3Point<ExactLength> mark;
+    /// The second-pass muzzle `O2` (at the tick's start, `tickStartLaunchBasis`), whole mm.
+    Vec3Point<ExactLength> muzzle;
+};
+
+}  // namespace unbound

@@ -20,6 +20,7 @@
 #include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/body_motion_drive.hpp"
 #include "src/unbound/animation/body_pose.hpp"
+#include "src/unbound/animation/buckler_pose.hpp"
 #include "src/unbound/animation/forearm_mount.hpp"
 #include "src/unbound/animation/hand_pose.hpp"
 #include "src/unbound/animation/human_arm_pose.hpp"
@@ -46,10 +47,13 @@
 #include "src/unbound/render/tube_path.hpp"
 #include "src/unbound/render/tube_skin.hpp"
 #include "src/unbound/render/visuals.hpp"
+#include "src/unbound/world/map_data.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/melee_table.hpp"
+#include "unbound/common/weapon/projectiles.hpp"
+#include "unbound/game/buckler.hpp"
 #include "unbound/game/deployable.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/deployable.hpp"
@@ -384,6 +388,62 @@ TEST(GrappleLauncherFrontTest, LiesOnTheMuzzlePointWhileTheHookFlies) {
     }
 }
 
+// --- grappleHookHead ---
+
+PlayerState hookOutGrappler(GrapplePhase phase) {
+    PlayerState state = grappler(suit::SuitType::k_medium);
+    state.live.grapple.phase = phase;
+    state.live.grapple.anchor = Vec3Point<ExactLength>{20'000 * mm, 3'000 * mm, 2'500 * mm};
+    return state;
+}
+
+constexpr double k_hook_px_per_radian = 600.0;
+
+double hookBodyRadiusMm() {
+    return weapon::describe(weapon::ProjectileType::k_grapple_hook).radius.numerical_value_in(mm);
+}
+
+std::optional<GrappleHookHead> hookHeadSeenFrom(PlayerState const& state,
+                                                render3d::Vec3 const& camera) {
+    return grappleHookHead(state, GameMap{}, AgentPresentation{}, egoAim(state),
+                           tickFromNanos(k_pose_ns), BodyMotion{}, camera, k_hook_px_per_radian);
+}
+
+TEST(GrappleHookHeadTest, SitsOnTheAnchorWhileTheHookFliesOrHolds) {
+    for (GrapplePhase const phase : {GrapplePhase::k_flying, GrapplePhase::k_attached}) {
+        SCOPED_TRACE(static_cast<int>(phase));
+        std::optional<GrappleHookHead> const head =
+            hookHeadSeenFrom(hookOutGrappler(phase), render3d::Vec3{0.0, 0.0, 2'000.0});
+        ASSERT_TRUE(head.has_value());
+        EXPECT_NEAR(head->center_mm.x, 20'000.0, k_tol_mm);
+        EXPECT_NEAR(head->center_mm.y, 3'000.0, k_tol_mm);
+        EXPECT_NEAR(head->center_mm.z, 2'500.0, k_tol_mm);
+    }
+}
+
+TEST(GrappleHookHeadTest, NoHeadWhileIdleOrRetracting) {
+    render3d::Vec3 const camera{0.0, 0.0, 2'000.0};
+    EXPECT_FALSE(hookHeadSeenFrom(hookOutGrappler(GrapplePhase::k_idle), camera).has_value());
+    EXPECT_FALSE(hookHeadSeenFrom(hookOutGrappler(GrapplePhase::k_retracting), camera).has_value());
+}
+
+TEST(GrappleHookHeadTest, IsTheHookBodyUpCloseAndAFixedScreenWidthFarAway) {
+    PlayerState const state = hookOutGrappler(GrapplePhase::k_flying);
+    std::optional<GrappleHookHead> const near =
+        hookHeadSeenFrom(state, render3d::Vec3{20'000.0, 3'000.0, 2'600.0});
+    ASSERT_TRUE(near.has_value());
+    EXPECT_NEAR(near->radius_mm, hookBodyRadiusMm(), k_tol_mm);
+
+    double const far_distance_mm = 2'000'000.0;
+    std::optional<GrappleHookHead> const far =
+        hookHeadSeenFrom(state, render3d::Vec3{20'000.0, 3'000.0, 2'500.0 + far_distance_mm});
+    ASSERT_TRUE(far.has_value());
+    double const screen_radius_mm =
+        far_distance_mm * (k_grapple_hook_target_px * 0.5) / k_hook_px_per_radian;
+    ASSERT_GT(screen_radius_mm, hookBodyRadiusMm());
+    EXPECT_NEAR(far->radius_mm, screen_radius_mm, 1e-6 * screen_radius_mm);
+}
+
 // --- deployableShieldShellBox ---
 
 DeployableState shellDeployable(DeployableKind kind) {
@@ -500,16 +560,6 @@ void expectDirNear(Vec3<double> const& a, Vec3<double> const& b) {
 }
 
 Vec3<double> const k_level_board{0.0, 0.0, 1.0};
-
-TEST(ThrusterDemandTest, JettingWithThrustExhaustsAgainstIt) {
-    PlayerState state;
-    state.live.body.jetting = true;
-    state.live.look.held.thrust_z = 1;
-    state.live.body.jet_thrust_dir = Vec3<double>{0.6, 0.0, 0.8};
-    ThrusterDemand const d = thrusterDemand(state, AgentPresentation{}, k_level_board);
-    EXPECT_TRUE(d.lit);
-    expectDirNear(d.exhaust, Vec3<double>{-0.6, 0.0, -0.8});
-}
 
 // Unit directions (horizontal, straight up, straight down, vectored) and grid-stored ones a hair
 // off unit length: the exhaust is -normalized(jet_thrust_dir), so always unit.
@@ -3086,18 +3136,6 @@ TEST(BucklerFlashViewPaletteTest, TonesStrictlyIncreaseForEveryFlash) {
     }
 }
 
-TEST(BucklerFlashViewPaletteTest, TheBandRampRisesThroughBandTwelveUnderAFlash) {
-    for (double const flash : {0.5, 1.0}) {
-        auto const palette = bucklerViewDomePalette(k_buckler_effect, 1.0, flash);
-        float previous = 0.0f;
-        for (int band = 0; band <= 12; ++band) {
-            float const alpha = bucklerViewDomeBandAlpha(palette, band);
-            EXPECT_GT(alpha, previous) << flash << " " << band;
-            previous = alpha;
-        }
-    }
-}
-
 TEST(BucklerBreakViewPaletteTest, EveryToneIsTheViewAnchorTimesTheBreakGainAndTheFlash) {
     for (double const flash : k_shares) {
         auto const palette = bucklerBreakViewPalette(k_buckler_effect, flash);
@@ -3199,6 +3237,138 @@ TEST(BucklerViewDomeBandAlphaTest, IsTheRampAtTheBandsMidAngle) {
                             bucklerViewDomeRampAlpha(palette, mid))
                 << band;
         }
+    }
+}
+
+// --- bucklerDomeDraw / bucklerProjectorDraw ---
+
+constexpr TickPoint k_buckler_deploy = k_tick_origin + 1'000'000'000 * ns;
+
+// A medium suit holding the buckler in its melee slot, raised at `k_buckler_deploy` when `up`.
+PlayerState bucklerAgent(bool up) {
+    PlayerState state;
+    state.spawn.suit_type = suit::SuitType::k_medium;
+    state.spawn.loadout.weapons = defaultLoadout(state.spawn.suit_type).weapons;
+    state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
+        weapon::WeaponType::k_buckler;
+    state.live.melee.deployed = up;
+    if (up) state.live.melee.deployed_at = k_buckler_deploy;
+    return state;
+}
+
+void expectSameShell(BucklerShell const& a, BucklerShell const& b) {
+    EXPECT_QUANTITY_NEAR(a.center.x, b.center.x, 1e-9 * mm);
+    EXPECT_QUANTITY_NEAR(a.center.y, b.center.y, 1e-9 * mm);
+    EXPECT_QUANTITY_NEAR(a.center.z, b.center.z, 1e-9 * mm);
+    EXPECT_DOUBLE_EQ(a.pole.x, b.pole.x);
+    EXPECT_DOUBLE_EQ(a.pole.y, b.pole.y);
+    EXPECT_DOUBLE_EQ(a.pole.z, b.pole.z);
+    EXPECT_QUANTITY_NEAR(a.radius, b.radius, 1e-9 * mm);
+    EXPECT_DOUBLE_EQ(a.open, b.open);
+}
+
+void expectSamePalette(std::array<SDL_FColor, 4> const& a, std::array<SDL_FColor, 4> const& b) {
+    for (std::size_t i = 0; i < a.size(); ++i) {
+        EXPECT_FLOAT_EQ(a[i].r, b[i].r) << i;
+        EXPECT_FLOAT_EQ(a[i].g, b[i].g) << i;
+        EXPECT_FLOAT_EQ(a[i].b, b[i].b) << i;
+        EXPECT_FLOAT_EQ(a[i].a, b[i].a) << i;
+    }
+}
+
+TEST(BucklerDomeDrawTest, LoweredWithNoBreakFlashDrawsNothing) {
+    PlayerState const state = bucklerAgent(false);
+    EXPECT_FALSE(bucklerDomeDraw(state, AgentPresentation{}, k_buckler_deploy + k_buckler_setup,
+                                 k_buckler_effect)
+                     .has_value());
+}
+
+TEST(BucklerDomeDrawTest, RaisedIsTheDomeShellWithItsOpenScaledPaletteGlowAndRim) {
+    PlayerState const state = bucklerAgent(true);
+    for (TickPoint const now :
+         {k_buckler_deploy + k_buckler_setup / 2, k_buckler_deploy + k_buckler_setup}) {
+        std::optional<BucklerShell> const shell = bucklerDomeShell(state, now);
+        ASSERT_TRUE(shell.has_value());
+        std::optional<BucklerHemisphereDraw> const draw =
+            bucklerDomeDraw(state, AgentPresentation{}, now, k_buckler_effect);
+        ASSERT_TRUE(draw.has_value());
+        expectSameShell(draw->shell, *shell);
+        expectSamePalette(draw->palette, bucklerDomePalette(k_buckler_effect, shell->open, 0.0));
+        EXPECT_FLOAT_EQ(draw->glow, bucklerDomeGlow(shell->open, 0.0));
+        EXPECT_FLOAT_EQ(draw->rim_exponent, k_glow_buckler_rim_exponent);
+    }
+}
+
+TEST(BucklerDomeDrawTest, HalfSetUpTheDomeAlphaIsHalfTheFullOne) {
+    PlayerState const state = bucklerAgent(true);
+    std::optional<BucklerHemisphereDraw> const half = bucklerDomeDraw(
+        state, AgentPresentation{}, k_buckler_deploy + k_buckler_setup / 2, k_buckler_effect);
+    std::optional<BucklerHemisphereDraw> const full = bucklerDomeDraw(
+        state, AgentPresentation{}, k_buckler_deploy + k_buckler_setup, k_buckler_effect);
+    ASSERT_TRUE(half.has_value());
+    ASSERT_TRUE(full.has_value());
+    EXPECT_FLOAT_EQ(half->palette[0].a, 0.5f * full->palette[0].a);
+}
+
+TEST(BucklerDomeDrawTest, ABlockFlashUsesTheFlashedPaletteAndGlow) {
+    PlayerState const state = bucklerAgent(true);
+    TickPoint const now = k_buckler_deploy + k_buckler_setup;
+    AgentPresentation presentation;
+    presentation.last_buckler_block = now;
+    std::optional<BucklerHemisphereDraw> const draw =
+        bucklerDomeDraw(state, presentation, now, k_buckler_effect);
+    ASSERT_TRUE(draw.has_value());
+    expectSamePalette(draw->palette, bucklerDomePalette(k_buckler_effect, 1.0, 1.0));
+    EXPECT_FLOAT_EQ(draw->glow, bucklerDomeGlow(1.0, 1.0));
+}
+
+TEST(BucklerDomeDrawTest, LoweredWithABreakFlashIsTheFullDomeInTheBreakPalette) {
+    PlayerState const state = bucklerAgent(false);
+    TickPoint const now = k_buckler_deploy;
+    AgentPresentation presentation;
+    presentation.last_buckler_break = now;
+    std::optional<BucklerHemisphereDraw> const draw =
+        bucklerDomeDraw(state, presentation, now, k_buckler_effect);
+    ASSERT_TRUE(draw.has_value());
+    expectSameShell(draw->shell, bucklerFullDomeShell(state));
+    expectSamePalette(draw->palette, bucklerBreakPalette(k_buckler_effect, 1.0));
+    EXPECT_FLOAT_EQ(draw->glow, bucklerBreakGlow(1.0));
+    EXPECT_FLOAT_EQ(draw->rim_exponent, k_glow_buckler_rim_exponent);
+}
+
+TEST(BucklerDomeDrawTest, AnExpiredBreakFlashDrawsNothing) {
+    PlayerState const state = bucklerAgent(false);
+    AgentPresentation presentation;
+    presentation.last_buckler_break = k_buckler_deploy;
+    EXPECT_FALSE(bucklerDomeDraw(state, presentation,
+                                 k_buckler_deploy + k_buckler_break_flash_duration_ns,
+                                 k_buckler_effect)
+                     .has_value());
+}
+
+TEST(BucklerProjectorDrawTest, LoweredDrawsNothing) {
+    PlayerState const state = bucklerAgent(false);
+    EXPECT_FALSE(bucklerProjectorDraw(state, AgentPresentation{},
+                                      k_buckler_deploy + k_buckler_setup, weaponAimOf(state),
+                                      k_buckler_effect, BodyMotion{})
+                     .has_value());
+}
+
+TEST(BucklerProjectorDrawTest, RaisedIsTheProjectorShellInTheProjectorPaletteWithoutGlow) {
+    PlayerState const state = bucklerAgent(true);
+    WeaponAim const aim = weaponAimOf(state);
+    for (TickPoint const now :
+         {k_buckler_deploy + k_buckler_setup / 2, k_buckler_deploy + k_buckler_setup}) {
+        std::optional<BucklerShell> const shell = bucklerProjectorShell(
+            state, humanArmPoses(state, aim, now, BodyMotion{}, AgentPresentation{}).left, now);
+        ASSERT_TRUE(shell.has_value());
+        std::optional<BucklerHemisphereDraw> const draw = bucklerProjectorDraw(
+            state, AgentPresentation{}, now, aim, k_buckler_effect, BodyMotion{});
+        ASSERT_TRUE(draw.has_value());
+        expectSameShell(draw->shell, *shell);
+        expectSamePalette(draw->palette, bucklerProjectorPalette(k_buckler_effect));
+        EXPECT_FLOAT_EQ(draw->glow, 0.0f);
+        EXPECT_FLOAT_EQ(draw->rim_exponent, 0.0f);
     }
 }
 

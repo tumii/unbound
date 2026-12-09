@@ -122,7 +122,7 @@ ProjectileState const* flagRound(WorldState const& w);
 Pair run(WorldState const& start, Vec3Point<ExactLength> aim, int ticks) {
     GameMap const map = flatFloor();
     Pair r{start, start};
-    std::map<std::uint64_t, std::size_t> seen_agents;  // part id -> agent count already counted
+    std::map<std::uint64_t, std::size_t> seen_agent_count_by_part;
     for (int t = 0; t < ticks; ++t) {
         PlayerInputState in;
         in.controls.aim_target = aim;
@@ -168,7 +168,7 @@ Pair run(WorldState const& start, Vec3Point<ExactLength> aim, int ticks) {
                         fired_flag->live.velocity.x - control_flag->live.velocity.x;
                 }
             }
-            std::size_t& counted = seen_agents[p.spawn.id];
+            std::size_t& counted = seen_agent_count_by_part[p.spawn.id];
             for (std::size_t i = counted; i < h.agent_count; ++i) {
                 ++r.parts_reaching[h.agents[i]];
                 if (h.agents[i] == k_light) {
@@ -293,14 +293,14 @@ TEST(BoomBlasterSmokeTest, TooLittleEnergyRefusesTheShot) {
     for (ProjectileState const& p : r.fired.projectiles) EXPECT_NE(p.spawn.weapon, k_w);
 }
 
-TEST(BoomBlasterSmokeTest, OneShotSpawnsSevenPartsWithConsecutiveIds) {
+TEST(BoomBlasterSmokeTest, OneShotSpawnsEveryPelletWithConsecutiveIds) {
     Pair const r = run(scenarioOne(), aimAtLightsChest(), 1);
     ASSERT_EQ(r.shots, 1);
     std::vector<std::uint64_t> ids;
     for (ProjectileState const& p : r.fired.projectiles) {
         if (p.spawn.weapon == k_w) ids.push_back(p.spawn.id);
     }
-    ASSERT_EQ(ids.size(), 7U);
+    ASSERT_EQ(ids.size(), static_cast<std::size_t>(weapon::describe(k_w).firing.pellets));
     std::sort(ids.begin(), ids.end());
     for (std::size_t i = 1; i < ids.size(); ++i) EXPECT_EQ(ids[i], ids[i - 1] + 1);
 }
@@ -557,7 +557,6 @@ std::int64_t lightsChestMm() {
 }  // namespace
 
 // Every part flies its row's range of nominal flight (launch speed x lifetime) and then expires.
-// ISSUE 26-10-29-07 Boom blaster: test gaps around reach, suits and the kernel scenario
 TEST(BoomBlasterRangeTest, APartFliesTheRowsRangeAndThenExpires) {
     GameMap const map = flatFloor();
     WorldState w = lineWorld(std::nullopt);
@@ -565,7 +564,7 @@ TEST(BoomBlasterRangeTest, APartFliesTheRowsRangeAndThenExpires) {
         static_cast<double>(weapon::describe(k_w).launch_speed.numerical_value_in(mm / s)) *
         static_cast<double>(k_physics_tick_ns) / 1e9;
     double const range_mm = row().range.numerical_value_in(mm);
-    std::map<std::uint64_t, double> flown;  // part id -> summed path length
+    std::map<std::uint64_t, double> flown_mm_by_part;
     std::map<std::uint64_t, bool> alive;
     int const max_ticks = static_cast<int>(std::ceil(range_mm / tick_travel_mm)) + 20;
     for (int t = 0; t < max_ticks; ++t) {
@@ -585,12 +584,12 @@ TEST(BoomBlasterRangeTest, APartFliesTheRowsRangeAndThenExpires) {
             double const dx = (p.live.position.x - p.live.prev_position.x).numerical_value_in(mm);
             double const dy = (p.live.position.y - p.live.prev_position.y).numerical_value_in(mm);
             double const dz = (p.live.position.z - p.live.prev_position.z).numerical_value_in(mm);
-            flown[p.spawn.id] += std::hypot(dx, dy, dz);
+            flown_mm_by_part[p.spawn.id] += std::hypot(dx, dy, dz);
         }
     }
-    ASSERT_EQ(flown.size(), 7U);
+    ASSERT_EQ(flown_mm_by_part.size(), 7U);
     for (auto const& [id, a] : alive) EXPECT_FALSE(a) << "part " << id << " outlived its range";
-    for (auto const& [id, d] : flown) {
+    for (auto const& [id, d] : flown_mm_by_part) {
         // The muzzle tick's travel may be partial; allow one tick's travel each way.
         EXPECT_NEAR(d, range_mm, 2.0 * tick_travel_mm) << "part " << id;
     }
@@ -605,6 +604,21 @@ TEST(BoomBlasterRangeTest, ANearerTargetIsPushedHarderThanOneFarDownTheRange) {
     ASSERT_TRUE(far.first_push.contains(k_light));
     EXPECT_GT(far.first_push.at(k_light).x, 0 * mm / s);
     EXPECT_GT(near.first_push.at(k_light).x, far.first_push.at(k_light).x);
+}
+
+// The wave reaches past 25 m: a target halfway between 25 m and the row's range is pushed.
+TEST(BoomBlasterRangeTest, ATargetBeyondTwentyFiveMetresWithinTheRangeIsPushed) {
+    double const range_mm = row().range.numerical_value_in(mm);
+    constexpr double k_beyond_mm = 25'000.0;
+    ASSERT_GT(range_mm, k_beyond_mm);
+    auto const x_mm = static_cast<std::int64_t>(std::llround((k_beyond_mm + range_mm) / 2.0));
+    double const tick_travel_mm =
+        static_cast<double>(weapon::describe(k_w).launch_speed.numerical_value_in(mm / s)) *
+        static_cast<double>(k_physics_tick_ns) / 1e9;
+    int const ticks = static_cast<int>(std::ceil(range_mm / tick_travel_mm)) + 10;
+    Pair const r = run(lineWorld(x_mm), aimAt(x_mm, 0, lightsChestMm()), ticks);
+    ASSERT_TRUE(r.first_push.contains(k_light)) << "light at " << x_mm << " mm";
+    EXPECT_GT(r.first_push.at(k_light).x, 0 * mm / s);
 }
 
 }  // namespace unbound

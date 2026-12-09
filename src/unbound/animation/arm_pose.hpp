@@ -34,6 +34,7 @@
 #include "unbound/game/arm_item.hpp"
 #include "unbound/game/deployable.hpp"
 #include "unbound/game/flag.hpp"
+#include "unbound/kinematics/agent_queries.hpp"
 #include "unbound/kinematics/deployable.hpp"
 #include "unbound/kinematics/flag.hpp"
 #include "unbound/kinematics/flag_standing_pose.hpp"
@@ -64,7 +65,9 @@ struct ArmMotion {
     double progress = 0.0;
 };
 
-/// \brief The arm's phase from `state` alone: `arm.charge_ns > 0` -> `k_windup` with
+/// \brief The arm's phase from `state` alone: `isOvercharged(state)` with an item other than
+///   `k_grapple` and `k_weapon` -> `k_idle` (overcharge refuses every throw release, so no swing
+///   plays while nothing can leave the hand); else `arm.charge_ns > 0` -> `k_windup` with
 ///   `clamp(charge / k_arm_spinup_ns, 0, 1)` (charge wins if a cooldown is also positive); else
 ///   `arm.cooldown_remaining > 0` -> with `reload = armFireCooldownNs(state.live.arm.item)`
 ///   (weapon.hpp -- `weapon::describe(an arm throwable).cooldown` for a grenade/protector, the
@@ -74,8 +77,6 @@ struct ArmMotion {
 ///   `k_idle`. For `state.live.arm.item == ArmItem::k_weapon` the arm is never charging/cooling
 ///   (the arm weapon fires through the ordinary hand-weapon path, never `stepArm`), so this always
 ///   reads `k_idle`. Pure.
-/// \todo ISSUE 26-09-20-01 Throw-swing animation plays while overcharge suppresses the throw
-/// \todo ISSUE 26-09-20-12 Throw swing animation plays or pops incorrectly
 [[nodiscard]] ArmMotion armMotion(PlayerState const& state);
 
 /// \brief The utility arm's drawn chain: `joint[0]` the root .. `joint[segment_count]` the
@@ -184,17 +185,16 @@ namespace detail {
 ///   `state.live.arm.item == k_weapon` (arm slot occupied, weapon `w`) or `k_grapple` (`w =
 ///   k_grapple`): `segment_count 2`, the joints of `armReadyPose(state, aim, +1, w, tau,
 ///   motion).joint` (arm_ready_pose.hpp), `tau` as on `armWeaponBoxPose`
-///   (`detail::armSlotReadyProgress(state, presentation, now)`, or `grappleReadyWeight(state)` for
-///   the
-///   grapple), so the arm and `armWeaponBoxPose`'s gun are one ready pose. At `tau == 0` the arm is
-///   exactly the hang's forward kinematics `armForward(R, Q, armKeyframeDirections(k_weapon_idle,
-///   suit, +1), {l, l}, 2)` (its effector the hanging gun's claw anchor), at `tau == 1` the drawn
-///   pose (`railArmSolve` with the claws at the gun's grip slide `railGripSlide`, clamped into
-///   the comfortable reach, the elbow toward the hold's pole, `railArmHoldHint`), and in between
-///   the effector follows the eased Bezier through the suit's via with the claws on the gun's rail
-///   (`armReadySolve`). The settled ends are the layout's poses (animation/arm_layout.hpp:
-///   `armLayoutDrawn` and `armLayoutHang` in the model frame); the path's clearance is measured,
-///   not met; see `armReadyViolations`.
+///   (`detail::armSlotReadyProgress(state, presentation, now)`, or `grappleReadyWeight(state)`
+///   for the grapple), so the arm and `armWeaponBoxPose`'s gun are one ready pose. At `tau == 0`
+///   the arm is exactly the hang's forward kinematics `armForward(R, Q,
+///   armKeyframeDirections(k_weapon_idle, suit, +1), {l, l}, 2)` (its effector the hanging gun's
+///   claw anchor), at `tau == 1` the drawn pose (`railArmSolve` with the claws at the gun's grip
+///   slide `railGripSlide`, clamped into the comfortable reach, the elbow toward the hold's pole,
+///   `railArmHoldHint`), and in between the effector follows the eased Bezier through the suit's
+///   via with the claws on the gun's rail (`armReadySolve`). The settled ends are the layout's
+///   poses (animation/arm_layout.hpp: `armLayoutDrawn` and `armLayoutHang` in the model frame); the
+///   path's clearance is measured, not met; see `armReadyViolations`.
 ///
 ///   Override. When `motion.utility_arm` is set and the arm has three segments (every item but
 ///   `k_weapon` and `k_grapple`), the result is `armForward(R, Q, {motion.utility_arm->segment},
@@ -245,8 +245,8 @@ namespace detail {
 ///     `release = reach(throwOrigin(state, aim.frame), world(k_release_level d1))`: its hand is
 ///     on `throwOrigin` within 1e-6 mm whenever `|throwOrigin - R| <= l1 + l2 + l3` (800 mm),
 ///     else the arm points straight at it. With the look along the aim and the zero motion that
-///     distance is below 800 mm at every pitch on every suit (675, 667 and 772 mm at most,
-///     measured).
+///     distance is below 800 mm at every pitch on every suit (light 630, medium 630 and heavy
+///     708 mm at most, measured on whole-degree pitches by arm_pose_test).
 ///   - `k_return`: placing -> `via(FK(k_hold_in_view), FK(k_idle), p)`; throwing -> with `a =
 ///     k_arm_release_hold_share`, `b = k_arm_return_fling_share`: exactly `release` for `p <=
 ///     a` (so on the tick the projectile spawns, `p = 0`, the hand is on `throwOrigin`, and it
@@ -308,9 +308,7 @@ namespace detail {
 ///   `detail::armSlotReadyProgress`); `flag_presentation` is parallel to `flags` (entry `i` for
 ///   `flags[i]`; a flag past its end reads a default `FlagPresentation`, never pulled in). The
 ///   defaults are an agent that never switched and flags never grabbed.
-/// \todo ISSUE 26-09-07-11 armPose/updateTrails comment blocks and missing \brief on angle helpers
 /// \todo ISSUE 26-09-15-06 Idle arm and hang pose interpenetrate stowed guns
-/// \todo ISSUE 26-10-06-04 Utility arm and body proportion measured residuals
 /// \todo ISSUE 26-10-18-09 Arm-slot gun on the helmet crown; arm-slot HUD art
 [[nodiscard]] ArmPose armPose(PlayerState const& state, WeaponAim const& aim, TickPoint now,
                               std::span<FlagState const> flags, BodyMotion const& motion = {},
@@ -350,6 +348,7 @@ namespace detail {
 ///   zero motion. The sight line from the eye, `h` and world up are world-referenced, so the result
 ///   differs from its zero-motion result only through the hand of `armPose` it reads.
 /// \pre `aim.frame` unit; every field of `motion` finite.
+/// \todo ISSUE 26-09-20-12 Throw swing animation plays or pops incorrectly
 [[nodiscard]] std::optional<WeaponBoxPose> heldPlaceablePose(PlayerState const& state,
                                                              WeaponAim const& aim, TickPoint now,
                                                              BodyMotion const& motion = {});

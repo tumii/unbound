@@ -45,10 +45,15 @@ std::optional<FlagContact> patchSweep(Vec3<Length> const& sphere_start,
 
 }  // namespace
 
-Vec3Point<ExactLength> flagPoleBaseOf(Vec3Point<ExactLength> centre) {
+Vec3<ExactLength> flagCentreOffset() {
     double const radius_mm =
         weapon::describe(weapon::ProjectileType::k_flag).radius.numerical_value_in(mm);
-    centre.z = centre.z - exactLengthFromMm(std::llround(radius_mm));
+    return Vec3<ExactLength>{exactLengthFromMm(0), exactLengthFromMm(0),
+                             exactLengthFromMm(std::llround(radius_mm))};
+}
+
+Vec3Point<ExactLength> flagPoleBaseOf(Vec3Point<ExactLength> centre) {
+    centre.z = centre.z - flagCentreOffset().z;
     return centre;
 }
 
@@ -102,7 +107,6 @@ Vec3<Length> nearestFlagPoint(Vec3<Length> const& base, Vec3<Length> const& poin
 Vec3d flagBlastVelocityDelta(Explosion const& explosion, MomentumF64 peak_impulse,
                              Vec3<Length> const& base) {
     double const radius_mm = toMillimetersF64(explosionRadius(explosion));
-    if (radius_mm <= 0.0) return Vec3d{};
     Vec3<Length> const centre{explosion.position.x, explosion.position.y, explosion.position.z};
     Vec3<double> const c = toMmVec(centre);
     Vec3<double> const offset = toMmVec(nearestFlagPoint(base, centre)) - c;

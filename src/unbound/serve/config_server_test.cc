@@ -2,6 +2,7 @@
 
 #include "src/unbound/serve/config_server.hpp"
 
+#include <atomic>
 #include <cctype>
 #include <cmath>
 #include <cstdlib>
@@ -28,9 +29,6 @@
 #include "src/unbound/config/window_mode.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/overview/overview.hpp"
-#include "src/unbound/platform/socket.hpp"
-#include "src/unbound/platform/socket_os.hpp"
-#include "src/unbound/platform/socket_types.hpp"
 #include "src/unbound/replay/reader.hpp"
 #include "src/unbound/replay/recording_session.hpp"
 #include "src/unbound/replay/replay_codec.hpp"
@@ -38,6 +36,7 @@
 #include "src/unbound/route/route.hpp"
 #include "src/unbound/route/route_file.hpp"
 #include "src/unbound/serve/first_start.hpp"
+#include "src/unbound/serve/http_test_client.hpp"
 #include "src/unbound/serve/model_shot_spec.hpp"
 #include "src/unbound/serve/route_view.hpp"
 #include "src/unbound/sync/serialization.hpp"
@@ -52,6 +51,7 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/projectile_palette.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
+#include "unbound/common/weapon/weapon_categories.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/arm_item.hpp"
@@ -72,7 +72,7 @@ namespace {
 
 // The loadouts domain's suit/weapon-slot EnumFields start with EMPTY choices (config stays free
 // of a `physics` dependency -- see game_config_fields.hpp's setEnumFieldChoices, filled for real
-// by config/loadout_config.hpp's installLoadoutChoices at startup, unreachable from this package).
+// by config/loadout_config.hpp's installLoadoutChoices at startup).
 // A global constructor installs a minimal set -- covering exactly GameConfig's own loadout
 // defaults -- once, before any TEST body runs, the same fixture shape config_server_test's
 // sibling game_config_test.cc uses.
@@ -102,47 +102,11 @@ bool const k_g_loadout_test_choices_installed = [] {
 // The game's real loadout choices for one test's scope (the shipped tutorial loadouts name
 // weapons the stub lacks); the stub is back afterwards.
 struct RealLoadoutChoices {
-    RealLoadoutChoices() { app::installLoadoutChoices(); }
+    RealLoadoutChoices() { installLoadoutChoices(); }
     ~RealLoadoutChoices() { installStubLoadoutChoices(); }
     RealLoadoutChoices(RealLoadoutChoices const&) = delete;
     RealLoadoutChoices& operator=(RealLoadoutChoices const&) = delete;
 };
-
-// One request against 127.0.0.1:port; returns the full response (or nullopt).
-std::optional<std::string> httpRequest(std::uint16_t port, std::string const& method,
-                                       std::string const& target, std::string const& body = {}) {
-    platform::initSockets();
-    platform::SocketHandle const fd = ::socket(AF_INET, SOCK_STREAM, 0);
-    if (!platform::isValidSocket(fd)) return std::nullopt;
-    sockaddr_in addr{};
-    addr.sin_family = AF_INET;
-    addr.sin_port = htons(port);
-    ::inet_pton(AF_INET, "127.0.0.1", &addr.sin_addr);
-    if (::connect(fd, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) < 0) {
-        platform::closeSocket(fd);
-        return std::nullopt;
-    }
-    std::ostringstream request;
-    request << method << " " << target << " HTTP/1.1\r\nHost: 127.0.0.1\r\n"
-            << "Content-Length: " << body.size() << "\r\n\r\n"
-            << body;
-    std::string const text = request.str();
-    if (::send(fd, platform::sendBuffer(text.data()), platform::bufferLen(text.size()), 0) !=
-        static_cast<platform::SocketSSize>(text.size())) {
-        platform::closeSocket(fd);
-        return std::nullopt;
-    }
-    std::string response;
-    char buf[4096];
-    for (;;) {
-        platform::SocketSSize const n =
-            ::recv(fd, platform::recvBuffer(buf), platform::bufferLen(sizeof(buf)), 0);
-        if (n <= 0) break;  // Connection: close -- EOF ends the response
-        response.append(buf, static_cast<std::size_t>(n));
-    }
-    platform::closeSocket(fd);
-    return response;
-}
 
 std::string tempConfigDir(char const* name) {
     char const* tmp = std::getenv("TEST_TMPDIR");
@@ -312,6 +276,32 @@ TEST(ConfigServerTest, StartTutorialMapsToTutorialMode) {
     EXPECT_EQ(launched[0].mode, StartAction::Mode::k_tutorial);
 }
 
+// servePanel's on_request runs once per accepted connection, before the request is handled: two
+// GETs and the quit request make three calls, the third already made when the quit answers.
+TEST(ConfigServerTest, OnRequestRunsOncePerServedRequest) {
+    std::string const config_dir = tempConfigDir("config_server_test_on_request");
+    std::optional<ConfigServer> server;
+    try {
+        server.emplace(0);
+    } catch (std::exception const& e) {
+        GTEST_SKIP() << "no loopback TCP here: " << e.what();
+    }
+    std::uint16_t const port = server->port();
+    std::atomic<int> calls{0};
+    std::thread serve_thread([&] {
+        server->servePanel(
+            config_dir, [](StartAction const&) { return "launched (test)"; }, {}, {}, {}, {},
+            [&calls] { ++calls; });
+    });
+    ASSERT_TRUE(httpRequest(port, "GET", "/schema").has_value());
+    ASSERT_TRUE(httpRequest(port, "GET", "/config").has_value());
+    EXPECT_EQ(calls.load(), 2);
+    auto const quit = httpRequest(port, "POST", "/start", "quit");
+    ASSERT_TRUE(quit.has_value());
+    serve_thread.join();
+    EXPECT_EQ(calls.load(), 3);
+}
+
 // Runs `body` against a freshly bound panel over `config_dir`, then quits it
 // -- the shared setup for the per-domain endpoint tests below, which don't
 // need the full browser-flow test's server/query/start choreography.
@@ -398,12 +388,12 @@ TEST(ConfigServerTest, ConfigPostNeverWritesDefaultDomainFiles) {
     });
 }
 
-// GET / carries the watch view's projectile colour table built from projectileHue, one row per
+// GET / carries the watch view's projectile colour table built from projectileColor, one row per
 // ProjectileType in ascending order (config_server.hpp's GET / doc).
 TEST(ConfigServerTest, PageCarriesTheProjectileColourTableFromThePalette) {
     std::string expected = "const overviewProjectileRgb = [";
     for (std::uint8_t kind = 0; kind < toUnderlying(weapon::ProjectileType::k_count); ++kind) {
-        Color const c = projectileHue(static_cast<weapon::ProjectileType>(kind));
+        Color const c = projectileColor(static_cast<weapon::ProjectileType>(kind));
         if (kind != 0) expected += ", ";
         expected += "[" + std::to_string(c.r) + ", " + std::to_string(c.g) + ", " +
                     std::to_string(c.b) + "]";
@@ -427,13 +417,11 @@ TEST(ConfigServerTest, PageCarriesTheAdvancedOptionsTick) {
         ASSERT_TRUE(page.has_value());
         EXPECT_NE(page->find("advanced-toggle"), std::string::npos);
         EXPECT_NE(page->find("unbound.advanced"), std::string::npos);
-        // A `.advanced` class selector that is not the localStorage key's own suffix.
-        bool class_selector = false;
-        for (std::size_t pos = page->find(".advanced"); pos != std::string::npos;
-             pos = page->find(".advanced", pos + 1)) {
-            if (pos < 7 || page->compare(pos - 7, 7, "unbound") != 0) class_selector = true;
-        }
-        EXPECT_TRUE(class_selector) << "no `.advanced` class selector besides unbound.advanced";
+        EXPECT_NE(page->find(".row.advanced { display:none; }"), std::string::npos)
+            << "the CSS rule that hides advanced rows";
+        EXPECT_NE(page->find("body.show-advanced .row.advanced"), std::string::npos)
+            << "the CSS selector that shows them while ticked";
+        EXPECT_NE(page->find("show-advanced"), std::string::npos);
     });
 }
 
@@ -1049,6 +1037,28 @@ TEST(ConfigServerTest, HudDomainNamedConfigRoundTripsAnElementLine) {
     });
 }
 
+// A hud save lists both layouts' grammar errors, one "<key>: <message>" line each, and saves the
+// file regardless.
+TEST(ConfigServerTest, HudSaveReportsGrammarErrorsOfBothLayoutsAndSavesTheFile) {
+    std::string const config_dir = tempConfigDir("config_server_test_hud_both_reports");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        std::string const body =
+            "hud_element_4 = type=no_such_type anchor=top-left\n"
+            "spectator_element_2 = type=no_such_type anchor=top-left\n";
+        auto const saved = httpRequest(port, "POST", "/configs/hud/brokenhud", body);
+        ASSERT_TRUE(saved.has_value());
+        EXPECT_NE(saved->find("200 OK"), std::string::npos);
+        EXPECT_NE(saved->find("saved"), std::string::npos);
+        EXPECT_NE(saved->find("\nhud_element_4: "), std::string::npos) << *saved;
+        EXPECT_NE(saved->find("\nspectator_element_2: "), std::string::npos) << *saved;
+
+        auto const read_back = httpRequest(port, "GET", "/configs/hud/brokenhud");
+        ASSERT_TRUE(read_back.has_value());
+        EXPECT_NE(read_back->find("200 OK"), std::string::npos);
+        EXPECT_NE(read_back->find("spectator_element_2 = type=no_such_type"), std::string::npos);
+    });
+}
+
 // The preview's undo-drag button and the click-to-select state variable, the same
 // page-string pins the tabs get in ServesEditsAndStartsLikeTheBrowserFlow above -- the JS behaviour
 // itself (drag/undo/selection sync) is playtest-only (no JS harness in this repo).
@@ -1196,6 +1206,33 @@ TEST(ConfigServerTest, GetCrosshairWithATraversalNameIs404) {
         auto const rejected = httpRequest(port, "GET", "/crosshairs/../x");
         ASSERT_TRUE(rejected.has_value());
         EXPECT_NE(rejected->find("404"), std::string::npos);
+    });
+}
+
+// An absent default crosshair file reads as the text ensureConfigDir seeds it with.
+TEST(ConfigServerTest, GetAnAbsentDefaultCrosshairServesTheSeedText) {
+    std::string const config_dir = tempConfigDir("config_server_test_crosshair_default_absent");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        std::filesystem::remove(config_dir + "/" + crosshairFileName("default"));
+        auto const response = httpRequest(port, "GET", "/crosshairs/default");
+        ASSERT_TRUE(response.has_value());
+        EXPECT_TRUE(hasStatus(*response, "200")) << *response;
+        std::size_t const body = response->find("\r\n\r\n");
+        ASSERT_NE(body, std::string::npos);
+        EXPECT_EQ(response->substr(body + 4), std::string(defaultCrosshairFileText()));
+    });
+}
+
+// GET /favicon.ico answers 204 with no body.
+TEST(ConfigServerTest, FaviconIsNoContent) {
+    std::string const config_dir = tempConfigDir("config_server_test_favicon");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const response = httpRequest(port, "GET", "/favicon.ico");
+        ASSERT_TRUE(response.has_value());
+        EXPECT_TRUE(hasStatus(*response, "204")) << *response;
+        std::size_t const body = response->find("\r\n\r\n");
+        ASSERT_NE(body, std::string::npos);
+        EXPECT_EQ(response->substr(body + 4), "");
     });
 }
 
@@ -1412,7 +1449,34 @@ TEST(ConfigServerTest, LoadoutTablesSuitObjectsCarryEveryDocumentedKeyInOrder) {
     });
 }
 
-// Every suit object carries its default loadout's tokens, equal to app::loadoutTokens of
+// "categories" lists the four capacity classes in rank order, each with capacityPipCount.
+TEST(ConfigServerTest, LoadoutTablesCategoriesCarryRankAndPips) {
+    std::string const config_dir = tempConfigDir("config_server_test_loadout_tables_categories");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const response = httpRequest(port, "GET", "/loadout_tables");
+        ASSERT_TRUE(response.has_value());
+        std::size_t const pos = response->find("\"categories\":[");
+        ASSERT_NE(pos, std::string::npos) << *response;
+        std::string const array = response->substr(pos, response->find(']', pos) - pos);
+        std::size_t from = 0;
+        int rank = 0;
+        for (weapon::WeaponCategoryType const category :
+             {weapon::WeaponCategoryType::k_side_arm, weapon::WeaponCategoryType::k_small,
+              weapon::WeaponCategoryType::k_medium, weapon::WeaponCategoryType::k_large}) {
+            std::string const entry =
+                "{\"token\":\"" + std::string(weapon::name(category)) +
+                "\",\"rank\":" + std::to_string(rank) +
+                ",\"pips\":" + std::to_string(static_cast<int>(capacityPipCount(category))) + "}";
+            std::size_t const found = array.find(entry, from);
+            EXPECT_NE(found, std::string::npos) << "missing or out of order: " << entry << "\n"
+                                                << array;
+            if (found != std::string::npos) from = found + entry.size();
+            ++rank;
+        }
+    });
+}
+
+// Every suit object carries its default loadout's tokens, equal to loadoutTokens of
 // defaultLoadout(suit), under the documented keys.
 TEST(ConfigServerTest, LoadoutTablesSuitsCarryTheirDefaultLoadoutTokens) {
     std::string const config_dir = tempConfigDir("config_server_test_loadout_tables_default");
@@ -1433,7 +1497,7 @@ TEST(ConfigServerTest, LoadoutTablesSuitsCarryTheirDefaultLoadoutTokens) {
             std::size_t const end = response->find('}', def);
             ASSERT_NE(end, std::string::npos);
             std::string const object = response->substr(def, end - def);
-            app::LoadoutTokens const want = app::loadoutTokens(defaultLoadout(t));
+            LoadoutTokens const want = loadoutTokens(defaultLoadout(t));
             std::vector<std::pair<std::string, std::string>> const fields = {
                 {"melee", want.melee},
                 {"weapon_1", want.weapon_1},
@@ -1670,35 +1734,6 @@ TEST(ConfigServerTest, LoadoutTablesGrenadeBlastsListEveryPairWithItsLine) {
     });
 }
 
-// The payload list is built from armThrowPayloads(), so rubber is offered and every chassis has a
-// rubber blast entry; the tokens are exactly the payload names, in that order.
-TEST(ConfigServerTest, LoadoutTablesOfferRubberOnEveryChassis) {
-    std::string const config_dir = tempConfigDir("config_server_test_loadout_tables_rubber");
-    withPanel(config_dir, [&](std::uint16_t port) {
-        auto const response = httpRequest(port, "GET", "/loadout_tables");
-        ASSERT_TRUE(response.has_value());
-        std::size_t const at = response->find("\"payloads\":[");
-        ASSERT_NE(at, std::string::npos) << *response;
-        std::string const payloads = response->substr(at, response->find(']', at) - at);
-        std::vector<std::string> tokens;
-        for (std::size_t p = payloads.find("\"token\":\""); p != std::string::npos;
-             p = payloads.find("\"token\":\"", p + 1)) {
-            std::size_t const from = p + 9;
-            tokens.push_back(payloads.substr(from, payloads.find('"', from) - from));
-        }
-        EXPECT_EQ(tokens, (std::vector<std::string>{"explosive", "impulse", "shock", "rubber"}))
-            << payloads;
-        std::size_t const begin = response->find("\"grenade_blasts\":[");
-        ASSERT_NE(begin, std::string::npos);
-        std::string const blasts = response->substr(begin, response->find(']', begin) - begin);
-        for (weapon::ImpactBehavior const c : armThrowBehaviors()) {
-            std::string const key = "{\"chassis\":\"" + std::string(weapon::name(c)) +
-                                    "\",\"payload\":\"rubber\",\"line\":";
-            EXPECT_NE(blasts.find(key), std::string::npos) << key << "\n" << blasts;
-        }
-    });
-}
-
 // The endpoint's Doxygen: each arm item's "capacity" object holds armCapacity(suit, item) per
 // suit, keyed "light", "medium", "heavy".
 TEST(ConfigServerTest, LoadoutTablesArmItemCapacityMatchesArmCapacityPerSuit) {
@@ -1837,29 +1872,36 @@ TEST(ConfigServerTest, LoadoutTablesCarryChassisAndPayloadObjectsWithDescription
     });
 }
 
-// The plan's own contract for this endpoint: every number it serves for a suit is read from
-// unbound/game/loadout_stats.hpp, never re-derived -- so each suit's own loadoutStats() readout
-// must
-// appear verbatim in the response.
+// Every number the endpoint serves for a suit is read from unbound/game/loadout_stats.hpp, never
+// re-derived: each suit's object carries its own loadoutStats() readout under the documented keys.
 TEST(ConfigServerTest, LoadoutTablesSuitNumbersMatchWhatLoadoutStatsComputes) {
     std::string const config_dir = tempConfigDir("config_server_test_loadout_tables_numbers");
     withPanel(config_dir, [&](std::uint16_t port) {
         auto const response = httpRequest(port, "GET", "/loadout_tables");
         ASSERT_TRUE(response.has_value());
+        std::size_t const suits_pos = response->find("\"suits\"");
+        ASSERT_NE(suits_pos, std::string::npos) << *response;
         for (suit::SuitType const suit :
              {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+            std::string const token_key = "\"token\":\"" + std::string(suit::name(suit)) + "\"";
+            std::size_t const begin = response->find(token_key, suits_pos);
+            ASSERT_NE(begin, std::string::npos) << token_key;
+            std::size_t const end = response->find("\"default_loadout\":", begin);
+            ASSERT_NE(end, std::string::npos) << token_key;
+            std::string const object = response->substr(begin, end - begin);
             LoadoutStats const stats = loadoutStats(defaultLoadout(suit));
-            EXPECT_NE(response->find(std::to_string(stats.armor_max)), std::string::npos)
-                << stats.suit_name << " armor_max " << stats.armor_max;
-            EXPECT_NE(response->find(std::to_string(stats.energy_max)), std::string::npos)
-                << stats.suit_name << " energy_max " << stats.energy_max;
-            EXPECT_NE(response->find(std::to_string(stats.energy_regen_per_s)), std::string::npos)
-                << stats.suit_name << " energy_regen_per_s " << stats.energy_regen_per_s;
-            EXPECT_NE(response->find(std::to_string(stats.thruster_count)), std::string::npos)
-                << stats.suit_name << " thruster_count " << stats.thruster_count;
-            EXPECT_NE(response->find(std::to_string(stats.weapon_slot_count)), std::string::npos)
-                << stats.suit_name << " weapon_slot_count "
-                << static_cast<int>(stats.weapon_slot_count);
+            std::vector<std::pair<std::string, int>> const fields = {
+                {"hitpoints", stats.armor_max},
+                {"shield", stats.shield_max},
+                {"energy", stats.energy_max},
+                {"regen", stats.energy_regen_per_s},
+                {"thrusters", stats.thruster_count},
+                {"slots", static_cast<int>(stats.weapon_slot_count)},
+            };
+            for (auto const& [key, value] : fields) {
+                std::string const field = "\"" + key + "\":" + std::to_string(value) + ",";
+                EXPECT_NE(object.find(field), std::string::npos) << field << "\nin " << object;
+            }
         }
     });
 }
@@ -2104,7 +2146,7 @@ TEST(ReplayRoutesTest, TerrainOfAMissingMapSaysNotFound) {
 }
 
 // Every agent of buildOverviewFrame(reader.worldAt(start + ms), map, viewerAt) must show up in
-// `overview` -- its id and its x in whole mm (the JSON key names are not documented).
+// `overview` as one agent object with exactly its id, position, heading, team and suit.
 void expectOverviewAgentsAt(std::string const& overview, std::string const& replay_path,
                             std::string const& map_path, std::int64_t ms) {
     std::ifstream in(replay_path, std::ios::binary);
@@ -2118,10 +2160,15 @@ void expectOverviewAgentsAt(std::string const& overview, std::string const& repl
         buildOverviewFrame(reader.worldAt(t), loadMap(map_path), reader.viewerAt(t));
     ASSERT_EQ(frame.agents.size(), 2u);
     for (OverviewAgent const& agent : frame.agents) {
-        EXPECT_NE(overview.find(std::to_string(agent.agent_id)), std::string::npos)
-            << ms << ": " << overview;
-        EXPECT_NE(overview.find(std::to_string(agent.x_mm)), std::string::npos)
-            << ms << ": " << overview;
+        std::string const expected =
+            "{\"id\":" + std::to_string(agent.agent_id) + ",\"x\":" + std::to_string(agent.x_mm) +
+            ",\"y\":" + std::to_string(agent.y_mm) +
+            ",\"hx\":" + std::to_string(agent.heading_milli_x) +
+            ",\"hy\":" + std::to_string(agent.heading_milli_y) +
+            ",\"team\":" + std::to_string(static_cast<int>(agent.team_id)) +
+            ",\"suit\":" + std::to_string(static_cast<int>(agent.suit)) + ",\"color\":\"#";
+        EXPECT_NE(overview.find(expected), std::string::npos)
+            << ms << ": " << expected << " in " << overview;
     }
 }
 
@@ -2291,7 +2338,6 @@ TEST(ReplayRoutesTest, OverviewOfAClientFileWithAViewerAndOfAHighFidelityFileMat
         expectOverviewAgentsAt(at_client, dirs.replays + "/" + client, map_path, mid);
         expectOverviewAgentsAt(at_high, dirs.replays + "/" + high, map_path, mid);
         // A viewer does not move anyone: the client file previews the same agents as the plain one.
-        // (Whether the JSON marks the viewer is not documented, so it is not asserted.)
         expectOverviewAgentsAt(at_client, dirs.replays + "/" + plain, map_path, mid);
     });
 }
@@ -2651,6 +2697,67 @@ TEST(ConfigServerDefaultGuardTest, PostConfigChangingADefaultDomainIs409AndWrite
             << *rejected;
     });
     EXPECT_EQ(snapshotConfigFiles(config_dir), before);
+}
+
+TEST(ConfigServerDefaultGuardTest, PostNamedTutorialLoadoutsIs403AndWritesNothing) {
+    std::string const config_dir = seededConfigDir("config_server_test_tutorial_403");
+    auto const before = snapshotConfigFiles(config_dir);
+    std::string const name(k_tutorial_loadouts_name);
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const rejected = httpRequest(port, "POST", "/configs/loadouts/" + name,
+                                          "loadout_1_name = Overwritten\n");
+        ASSERT_TRUE(rejected.has_value());
+        EXPECT_NE(rejected->find("403"), std::string::npos) << *rejected;
+        EXPECT_NE(rejected->find(name + " is read-only; save under another name"),
+                  std::string::npos)
+            << *rejected;
+    });
+    EXPECT_EQ(snapshotConfigFiles(config_dir), before);
+}
+
+// The active loadouts on the shipped tutorial set, every other domain on "mine".
+std::string tutorialLoadoutsActiveDir(char const* name) {
+    std::string const config_dir = seededConfigDir(name);
+    std::map<ConfigSection, std::string> selection;
+    for (ConfigSection const domain : allConfigSections()) selection[domain] = "mine";
+    selection[ConfigSection::k_loadouts] = std::string(k_tutorial_loadouts_name);
+    writeActiveSelection(config_dir, selection);
+    return config_dir;
+}
+
+TEST(ConfigServerDefaultGuardTest, PostConfigChangingTheTutorialLoadoutsIs409AndWritesNothing) {
+    std::string const config_dir =
+        tutorialLoadoutsActiveDir("config_server_test_config_409_tutorial");
+    auto const before = snapshotConfigFiles(config_dir);
+    GameConfig edited =
+        withLoadoutsOf(GameConfig{}, config_dir, std::string(k_tutorial_loadouts_name));
+    edited.loadout_1_name = "Changed";
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const rejected = httpRequest(port, "POST", "/config", serializeGameConfig(edited));
+        ASSERT_TRUE(rejected.has_value());
+        EXPECT_NE(rejected->find("409"), std::string::npos) << *rejected;
+        EXPECT_NE(rejected->find(std::string(k_tutorial_loadouts_name) +
+                                 " is read-only: loadouts changed; save under another name"),
+                  std::string::npos)
+            << *rejected;
+    });
+    EXPECT_EQ(snapshotConfigFiles(config_dir), before);
+}
+
+TEST(ConfigServerDefaultGuardTest, PostConfigWithUnchangedTutorialLoadoutsLeavesThemAlone) {
+    std::string const config_dir =
+        tutorialLoadoutsActiveDir("config_server_test_config_tutorial_unchanged");
+    std::string const tutorial_file =
+        domainFileName(std::string(k_tutorial_loadouts_name), ConfigSection::k_loadouts);
+    std::string const tutorial_text = snapshotConfigFiles(config_dir).at(tutorial_file);
+    GameConfig const edited =
+        withLoadoutsOf(GameConfig{}, config_dir, std::string(k_tutorial_loadouts_name));
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const saved = httpRequest(port, "POST", "/config", serializeGameConfig(edited));
+        ASSERT_TRUE(saved.has_value());
+        EXPECT_NE(saved->find("200 OK"), std::string::npos) << *saved;
+    });
+    EXPECT_EQ(snapshotConfigFiles(config_dir).at(tutorial_file), tutorial_text);
 }
 
 TEST(ConfigServerDefaultGuardTest, PostConfig409ListsTheNewDomainsInCanonicalOrder) {

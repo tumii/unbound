@@ -67,7 +67,6 @@ void pickRole(FunnelState& state, PlayerRole role, RequestState& ids, ShellReque
 }
 
 /// \brief An auto-team request: the funnel waits for the server's answer.
-// ISSUE 26-11-01-03 The respawn key can publish on the old team while this is pending.
 void requestAutoTeam(FunnelState& state, RequestState& ids, ShellRequests& requests) {
     ui::requestAutoTeam(&state.join_funnel);
     state.team_panel_open = false;
@@ -261,7 +260,8 @@ void applyFunnelCommand(FunnelState& state, ScreenState& screen, DeathState& dea
                     }
                 } else if (state.join_funnel.has_body && !on_spawn_screen) {
                     issue(ids, requests, SuicideRequest{});
-                } else if (ui::canRequestSpawn(state.join_funnel)) {
+                } else if (ui::canRequestSpawn(state.join_funnel) &&
+                           !state.join_funnel.auto_pending) {
                     confirmRemembered(state, screen, death, in, context, ids, requests);
                 }
             } else if constexpr (std::is_same_v<T, MapKey>) {
@@ -297,7 +297,7 @@ void applyFunnelCommand(FunnelState& state, ScreenState& screen, DeathState& dea
                 if (c.pick && acceptSpawnPick(state, in, context, *c.pick)) {
                     state.spawn_veil_at_ns.reset();
                     state.pending_spawn_point = *c.pick;
-                    if (!in.session->local_play && !context.free_heading) {
+                    if (in.session->net_mode != ShellNetMode::k_local && !context.free_heading) {
                         state.pending_spawn_point.y = 0.0;
                     }
                     state.drag_anchor_px_x = c.x;

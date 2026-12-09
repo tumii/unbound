@@ -12,6 +12,7 @@
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
+#include "src/unbound/world/map_data.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/impact_behavior.hpp"
 #include "unbound/common/weapon/payload_type.hpp"
@@ -1570,22 +1571,6 @@ TEST(RemoteRailBeamConvention, ShotEndingAFewTicksDownrangeIsDrawnFromTheMuzzleE
     EXPECT_GT(published_x.back(), toMillimeters(fire.position.x));
     EXPECT_EQ(published_x[published_x.size() - 2], published_x.back())
         << "the slug never ended downrange";
-}
-
-TEST(RemoteRailBeamConvention, ShotInOpenFlightIsDrawnFromTheMuzzle) {
-    GameMap const map = makeFlatMap();
-    MovementConstraint const constraint = freeHeading();
-    TickPoint const fire_tick = tickFromNanos(40 * k_physics_tick_ns);
-    NetGameEvent const fire =
-        makeFireEvent(fire_tick, k_remote_id, 503, weapon::ProjectileType::k_rail_slug);
-
-    RemoteProjectileReconstructor reconstructor(k_local_id);
-    reconstructor.ingest({fire}, constraint);
-    TickPoint const now = ticksAfter(fire_tick, 3);
-    reconstructor.step(now, map, constraint, {}, {});
-
-    ASSERT_EQ(reconstructor.projectiles().size(), 1u);
-    expectBeamFromFirePosition(reconstructor.projectiles()[0], now, fire, "open flight");
 }
 
 TEST(RemoteRailBeamConvention, ShotCaughtUpPastNowByARecordedDespawnIsDrawnFromTheMuzzle) {

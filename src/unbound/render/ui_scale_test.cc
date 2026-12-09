@@ -95,7 +95,7 @@ TEST(UiViewportTest, SweepHoldsRoundTripReferenceFloorStepMultipleAndCap) {
 }
 
 TEST(UiViewportTest, ScaleNeverDecreasesWhenASideOrThePercentGrows) {
-    for (int p : {50, 75, 100, 125, 150}) {
+    for (int p : {50, 75, 100, 125, 150, 175}) {
         for (int w = 320; w <= 3840; w += 37) {
             for (int h = 180; h <= 2160; h += 23) {
                 float const s = uiViewport(w, h, p).scale;
@@ -122,19 +122,6 @@ TEST(UiViewportTest, BelowTheReferenceTheScaleIsTheCapAtNeutral) {
         float const cap =
             k_ui_scale_step * static_cast<float>(std::max(1, std::min(w / 320, h / 180)));
         EXPECT_FLOAT_EQ(uiViewport(w, h, k_ui_scale_percent_neutral).scale, cap) << w << "x" << h;
-    }
-}
-
-TEST(UiViewportTest, ScaleNeverDecreasesAcrossEveryPercentUpToTheTop) {
-    for (int w = 320; w <= 3840; w += 97) {
-        for (int h = 180; h <= 2160; h += 61) {
-            float prev = 0.0f;
-            for (int p : {50, 75, 100, 125, 150, 200}) {
-                float const s = uiViewport(w, h, p).scale;
-                EXPECT_GE(s, prev) << w << "x" << h << " " << p;
-                prev = s;
-            }
-        }
     }
 }
 

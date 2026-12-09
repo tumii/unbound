@@ -78,16 +78,11 @@
 // A vertex with tone bit 7 set is an ember: its colour and its emissive term are multiplied by
 // k_tone_ember_weight.
 //
-// A per-draw half-space clip. With clip.w > 0.5 a fragment whose model-space position has
-// dot(v_model_position, clip.xyz) < 0 is discarded; the plane itself is kept. With clip.w 0 (every
-// draw but EntityRenderer::addTranslucentHalfCapsule) nothing is discarded.
-// render/entity_shader_uniforms.hpp halfSpaceKeeps is the written definition of this branch.
-//
 // SDL_GPU SPIR-V binding convention (SDL_gpu.h, SDL_CreateGPUShader):
 // fragment storage buffers live in set = 2. The draw's data is the fragment
 // part of record v_instance of the storage buffer `inst` (the vertex stage
 // picks the record; render/entity_instances.hpp EntityInstance) -- a vec4[4]
-// and seven vec4s at byte 144 of the 320-byte record
+// and six vec4s at byte 144 of the 304-byte record
 // (render/entity_shader_uniforms.hpp EntityFragUniforms), copied into `u` at
 // the start of main().
 
@@ -110,7 +105,6 @@ struct EntityFragBlock {
     vec4 light;          // ambient_ground, ambient_sky, diffuse, shininess
     vec4 tone_specular;  // highlight strength per tone
     vec4 view;           // xyz: unit draw-centre-to-camera direction, or 0; w: SkinPattern
-    vec4 clip;           // xyz: model-space half-space normal; w > 0.5: discard where dot < 0
     vec4 exposure;       // x: gain on the lit colour; y: white (0 or less: no soft cap);
                          // z: 1 when the draw takes the scene light's colours; w: 0
 };
@@ -389,9 +383,6 @@ void main() {
     u = inst[v_instance].frag;
     vec3 stripe_dx = dFdx(v_model_position);
     vec3 stripe_dy = dFdy(v_model_position);
-    if (u.clip.w > 0.5 && dot(v_model_position, u.clip.xyz) < 0.0) {
-        discard;
-    }
     uint tone = v_tone & 3u;
     vec4 color = u.palette[tone];
     float ember = (v_tone & 0x80u) != 0u ? k_tone_ember_weight : 1.0;

@@ -38,7 +38,6 @@ class FinalOutWrite(unittest.TestCase):
         self.assertIsNotNone(file_tier, text)
         self.assertEqual(file_tier.group(1), stdout_tier.group(1))
 
-    # ISSUE 26-12-03-06 Route search: depth stage with several bases and the failed final write are untested
     def test_failed_rename_removes_the_tmp(self):
         # <out> is a non-empty directory, so renaming <out>.tmp onto it fails.
         tmp = tempfile.mkdtemp(dir=os.environ.get("TEST_TMPDIR"))
@@ -46,7 +45,9 @@ class FinalOutWrite(unittest.TestCase):
         os.mkdir(out)
         with open(os.path.join(out, "keep"), "w", encoding="utf-8") as f:
             f.write("x")
-        run(out)
+        proc = run(out)
+        self.assertNotEqual(proc.returncode, 0, proc.stderr[-2000:])
+        self.assertIn(f"route_search: cannot write {out}\n", proc.stderr)
         self.assertFalse(os.path.exists(out + ".tmp"))
         self.assertTrue(os.path.isdir(out))
 

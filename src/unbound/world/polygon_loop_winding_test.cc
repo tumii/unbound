@@ -185,12 +185,6 @@ TEST(PolygonLoopWinding, BothAuthoringsWithTheSameFirstPointGiveTheSameLoop) {
     }
 }
 
-TEST(PolygonLoopWinding, BothAuthoringsShareTheirVerticesAndEdgeNormals) {
-    std::vector<BoundaryLoopVertex> const ccw = loopOf(lShapeCcw(), RegionExtent::k_z_span);
-    std::vector<BoundaryLoopVertex> const cw = loopOf(lShapeCwReversed(), RegionExtent::k_z_span);
-    EXPECT_EQ(edgesOf(ccw), edgesOf(cw));
-}
-
 TEST(PolygonLoopWinding, ResampledLayerGapPolygonIsCcwForBothAuthorings) {
     for (std::vector<RegionPoint> const& pts : {lShapeCcw(), lShapeCwReversed()}) {
         std::vector<BoundaryLoopVertex> const loop = loopOf(pts, RegionExtent::k_layer_gap);

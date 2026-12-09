@@ -12,6 +12,7 @@
 #include <deque>
 #include <exception>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <thread>
@@ -491,6 +492,17 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                                        r.end_tick, r.owner, r.owner_team});
         }
         session_view.addEndedRounds(ended);
+    };
+    // Feeds the round ledger what the renderer draws at `predicted_world`'s tick: the
+    // reconstructor's remote rounds plus the predicted world's own rounds.
+    auto const observe_rounds = [&](WorldState const& predicted_world) {
+        WorldState observed;
+        observed.tick = predicted_world.tick;
+        observed.projectiles = remote_reconstructor.projectiles();
+        for (ProjectileState const& p : predicted_world.projectiles) {
+            if (p.spawn.owner == joiner_link.local_id) observed.projectiles.push_back(p);
+        }
+        session_view.observeRounds(observed);
     };
     SoundDiffer local_sound_differ;
     // One edge-detector pass per applied snapshot, fed the snapshot's OWN deployables/tick rather
@@ -1137,14 +1149,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                                           remote_reconstructor.bounces().end());
                     lead_detonations();
                     add_unseen_rounds();
-                    WorldState observed;
-                    observed.tick = predicted_world.tick;
-                    observed.projectiles = remote_reconstructor.projectiles();
-                    for (ProjectileState const& p : predicted_world.projectiles) {
-                        if (p.spawn.owner == joiner_link.local_id)
-                            observed.projectiles.push_back(p);
-                    }
-                    session_view.observeRounds(observed);
+                    observe_rounds(predicted_world);
                 }
                 session_view.setAgentDebug(std::move(predicted_debug));
                 input_history.push_back(predicted.controls);
@@ -1168,6 +1173,11 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             for (std::vector<std::byte>& outgoing : reliable.drainOutgoing(reliable_now_ticks)) {
                 link.send(std::move(outgoing));
             }
+        }
+        std::shared_ptr<profile::LiveProfile const> live_profile;
+        {
+            profile::Scope const profile_scope("session.profile");
+            live_profile = profile_publisher.refresh(profile, profile::nowNs());
         }
         std::optional<profile::Scope> publish_scope;
         publish_scope.emplace("session.publish");
@@ -1202,8 +1212,6 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             // Advance reconstructed remote projectiles to the client's tick.
             MovementConstraint const constraint =
                 announced_constraint.value_or(MovementConstraint{});
-            // ISSUE 26-11-05-00 A remote round first published by the loop's second reconstructor
-            // step gets no trail
             remote_reconstructor.step(client->tick(), *active_map, constraint,
                                       render_world.deployables, render_world.agents,
                                       client->state().rubber_patches);
@@ -1211,6 +1219,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                                   remote_reconstructor.bounces().end());
             lead_detonations();
             add_unseen_rounds();
+            observe_rounds(client->state());
             led_explosions.prune(nowNs());
         }
         recordDeducedBounces(own_bounces, remote_bounces, joiner_link.map_generation, replay);
@@ -1254,9 +1263,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             match_view.mode_announced = match_state_since_map;
             session_view.setMatch(std::move(match_view));
         }
-        // Continuous loops for every audible agent: the ego predicted, the remotes' loop inputs
-        // from the newest applied snapshot (prediction runs them with empty controls) at their
-        // rendered position.
+        // Continuous loops for every audible agent at their rendered position: the ego predicted;
+        // the remotes' ski, attach, overcharge and slot loop inputs from the newest applied
+        // snapshot, their jet bit from the prediction, which steps them on their carried controls.
         SoundScene live_scene = collectSoundScene(
             withSnapshotLoopFields(render_world, client->lastSnapshot(), joiner_link.local_id),
             TapeState{1.0, spool.live_epoch_ns}, nowNs());
@@ -1264,7 +1273,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
 
         // The tick's one atomic publish (see runPhysicsThread's identical tail comment): the live
         // view, or the rewind buffer's while spooled.
-        session_view.setSessionProfile(profile_publisher.refresh(profile, profile::nowNs()));
+        session_view.setSessionProfile(std::move(live_profile));
         publishLiveOrSpooled(&spool, replay, playback_commands, killcam_requests, release_requested,
                              &session_view, std::move(live_scene), session_view_buffer, sound_queue,
                              scene_queue);

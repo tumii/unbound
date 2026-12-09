@@ -623,8 +623,7 @@ double chunkAreaXY(TerrainChunk const& chunk) {
 // region boundary loop crosses more than once must not fall back to a coarse whole-cell test that
 // DROPS such cells outright (a ragged notch around a shaft's rim). Total drawn XY area over each
 // clipped layer must equal the whole grid's area minus the shaft's own footprint, regardless of how
-// many times any one cell's crossing pattern is ambiguous -- emitClippedCell subdivides instead of
-// dropping, so no cell can vanish.
+// many times the loop crosses any one cell, so no cell can vanish.
 TEST(TerrainMeshTest, ShaftClipDropsNoAreaFromEitherClippedLayer) {
     GameMap const map = hillyGroundWithRoundShaft();
     std::vector<TerrainChunk> const chunks = buildTerrainChunks(map, 64);

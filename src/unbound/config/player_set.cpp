@@ -5,7 +5,6 @@
 #include <cstddef>
 #include <filesystem>
 #include <fstream>
-#include <sstream>
 #include <system_error>
 
 namespace unbound {
@@ -53,6 +52,7 @@ std::string configNameFromPlayerName(std::string_view player_name) {
 std::string uniqueConfigName(std::string const& dir, std::string const& base) {
     auto const taken = [&](std::string const& name) {
         for (ConfigSection const domain : allConfigSections()) {
+            if (isReadOnlyConfigFile(name, domain)) return true;
             if (std::filesystem::exists(dir + "/" + domainFileName(name, domain))) return true;
         }
         return false;
@@ -73,12 +73,8 @@ std::string uniqueConfigName(std::string const& dir, std::string const& base) {
 }
 
 GameConfig withLoadoutsOf(GameConfig config, std::string const& dir, std::string const& set_name) {
-    std::string text;
-    if (std::ifstream file(dir + "/" + domainFileName(set_name, ConfigSection::k_loadouts)); file) {
-        std::ostringstream buffer;
-        buffer << file.rdbuf();
-        text = buffer.str();
-    }
+    std::string const text =
+        readConfigDomainFile(dir, set_name, ConfigSection::k_loadouts).value_or(std::string());
     GameConfig const set = parseGameConfigDomain(ConfigSection::k_loadouts, text).config;
     return parseGameConfigDomain(ConfigSection::k_loadouts,
                                  serializeGameConfigDomain(ConfigSection::k_loadouts, set), config)
@@ -92,7 +88,10 @@ GameConfig freshPlayerConfig(std::string const& dir) {
 
 bool installPlayerConfig(std::string const& dir, std::string const& name,
                          GameConfig const& config) {
-    if (!isValidConfigName(name) || isProtectedConfigName(name)) return false;
+    if (!isValidConfigName(name)) return false;
+    for (ConfigSection const domain : allConfigSections()) {
+        if (isReadOnlyConfigFile(name, domain)) return false;
+    }
     std::error_code ec;
     std::filesystem::create_directories(dir, ec);
     for (ConfigSection const domain : allConfigSections()) {

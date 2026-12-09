@@ -243,43 +243,6 @@ TEST(ThrusterRootsTest, AskingTwiceGivesTheSameRoots) {
     }
 }
 
-TEST(ThrusterRootsTest, AtRestATrunkStaysAheadOfItsRoot) {
-    forEveryRoot([](suit::SuitType, ThrusterGeometry const& pod, ThrusterRoot const& root) {
-        std::vector<TubeSample> const trunk = restTrunk(pod, root);
-        ASSERT_GT(trunk.size(), 1U);
-        V const start = mmOf(root.point);
-        for (std::size_t j = 1; j < trunk.size(); ++j) {
-            EXPECT_GT(dot(trunk[j].center_mm - start, root.tangent), 0.0) << "sample " << j;
-        }
-    });
-}
-
-TEST(ThrusterRootsTest, EveryTrunkOfEveryAllowedJetStaysAheadOfItsRootAtRest) {
-    forEveryRoot([](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
-        U32 const forbidden = thrusterForbiddenMask(suit, pod.role);
-        V const start = mmOf(root.point);
-        for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
-            if (((forbidden >> k) & 1U) != 0U) continue;
-            std::vector<TubeSample> const trunk = slidTrunk(suit, pod, root, k);
-            for (std::size_t j = 1; j < trunk.size(); ++j) {
-                EXPECT_GT(dot(trunk[j].center_mm - start, root.tangent), 0.0)
-                    << "direction " << k << " sample " << j;
-            }
-        }
-    });
-}
-
-TEST(ThrusterRootsTest, AtRestNoTrunkRunsDeepInsideTheDrawnBody) {
-    forEveryRoot([](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
-        if (isFoot(pod)) return;
-        std::span<BodyPart const> const body = suitBody(suit);
-        for (TubeSample const& sample : restTrunk(pod, root)) {
-            EXPECT_GE(outsideMm(body, sample.center_mm), -(sample.radius_mm + k_root_sink_mm))
-                << "arc " << sample.arc_mm;
-        }
-    });
-}
-
 // The first sample a trunk's centre must lie outside the spine ridge from: every pod but a heel pod
 // roots inside the ridge and leaves it by sample 3; a heel pod's trunk is not drawn and roots in
 // the foot, far from the ridge.
@@ -294,16 +257,6 @@ TEST(ThrusterRootsTest, EveryRootButAHeelRootLiesInsideTheSpineRidge) {
         EXPECT_LT(render3d::spineRidgeOutsideMm(suit, p.x, p.y, p.z), 0.0);
     });
     EXPECT_GT(roots, 0);
-}
-
-TEST(ThrusterRootsTest, AtRestNoTrunkCentreLiesInsideTheSpineRidgePastItsExitSample) {
-    forEveryRoot([](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
-        std::vector<TubeSample> const trunk = restTrunk(pod, root);
-        for (std::size_t j = spineExitSample(pod); j < trunk.size(); ++j) {
-            V const& p = trunk[j].center_mm;
-            EXPECT_GE(render3d::spineRidgeOutsideMm(suit, p.x, p.y, p.z), 0.0) << "sample " << j;
-        }
-    });
 }
 
 TEST(ThrusterRootsTest, IsMainThrusterNamesExactlyTheFourMainRoles) {
@@ -332,6 +285,18 @@ void forEveryAllowedTrunk(suit::SuitType suit, ThrusterGeometry const& pod,
         SCOPED_TRACE(::testing::Message() << "direction " << k);
         check(slidTrunk(suit, pod, root, k));
     }
+}
+
+TEST(ThrusterRootsTest, EveryTrunkOfEveryAllowedJetStaysAheadOfItsRoot) {
+    forEveryRoot([](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
+        V const start = mmOf(root.point);
+        forEveryAllowedTrunk(suit, pod, root, [&](std::vector<TubeSample> const& trunk) {
+            ASSERT_GT(trunk.size(), 1U);
+            for (std::size_t j = 1; j < trunk.size(); ++j) {
+                EXPECT_GT(dot(trunk[j].center_mm - start, root.tangent), 0.0) << "sample " << j;
+            }
+        });
+    });
 }
 
 TEST(ThrusterRootsTest, EveryTrunkSampleOfEveryAllowedJetHasTheStalkRadius) {

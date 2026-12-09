@@ -178,7 +178,6 @@ namespace detail {
 ///   k_flag_denial: k_good when subject_agent == viewer_agent; else k_bad when other_agent ==
 ///   viewer_agent; else, for a numbered viewer_team, k_good when subject_team == viewer_team and
 ///   k_bad when other_team == viewer_team; else k_neutral.
-/// \todo ISSUE 26-11-11-01 Decide: a teammate killing the viewer reads green in the event log
 [[nodiscard]] inline std::optional<EventLogLine> eventLogLineFor(MatchEventData const& event,
                                                                  std::uint64_t viewer_agent,
                                                                  std::uint8_t viewer_team,

@@ -617,7 +617,7 @@ TEST(NetSessionTest, CorrectionsAreNoOpsWhenPredictionIsPerfect) {
         if (t % 5 == 0) link.server().send(server.snapshot());
     }
     EXPECT_GT(corrections_checked, 40);  // the property was actually exercised
-    // Only the unprimed ramp-up tags may drop as late; steady state loses none.
+    // Only the unprimed ramp-up ticks may coast without their tags; steady state coasts on none.
     EXPECT_LE(server.lateControlsDropped(), k_lead + k_latency);
 }
 

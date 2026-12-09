@@ -80,12 +80,13 @@ PollPanelView readyPanel(ReadyPoll const& ready, bool menu_reachable, std::strin
 std::optional<PollPanelView> pollPanelView(PollState const& state, std::int64_t age_ns,
                                            bool menu_reachable, std::string_view menu_key_name,
                                            std::string_view ready_key_name) {
+    bool const menu_hint = menu_reachable && !menu_key_name.empty();
     if (state.map_switch.has_value()) return mapSwitchPanel(*state.map_switch, age_ns);
     if (state.vote.has_value()) {
-        return votePanel(*state.vote, age_ns, menu_reachable, menu_key_name);
+        return votePanel(*state.vote, age_ns, menu_hint, menu_key_name);
     }
     if (state.ready.has_value()) {
-        return readyPanel(*state.ready, menu_reachable, menu_key_name, ready_key_name);
+        return readyPanel(*state.ready, menu_hint, menu_key_name, ready_key_name);
     }
     return std::nullopt;
 }

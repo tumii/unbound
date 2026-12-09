@@ -38,6 +38,7 @@
 #include "src/unbound/render/camera3d.hpp"
 #include "src/unbound/render/contact_shadow.hpp"
 #include "src/unbound/render/core_beard.hpp"
+#include "src/unbound/render/crosshair_gate.hpp"
 #include "src/unbound/render/cutaway.hpp"
 #include "src/unbound/render/debris.hpp"
 #include "src/unbound/render/debris_worker.hpp"
@@ -96,6 +97,7 @@
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/ui/flag_highlight.hpp"
 #include "src/unbound/ui/projectile_tracer.hpp"
+#include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/spawn_surface.hpp"
 #include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suits.hpp"
@@ -145,13 +147,15 @@ using render3d::Vec3;
     return Vec3i{toMillimeters(p.x), toMillimeters(p.y), toMillimeters(p.z)};
 }
 
-// The protector's own shield shell (below) reuses the medium suit's capsule mesh outright rather
-// than deriving its own -- only exact because the two radii happen to agree; catches either one
-// being retuned in isolation before the shell silently stops matching the tower/dome silhouette
-// (render::addDeployableModel draws the tower and dome).
+// The protector's own shield shell reuses the medium suit's capsule mesh outright rather than
+// deriving its own: one seamless shell reproducing the tower+dome silhouette, where a cylinder +
+// full-sphere pair would double-draw the dome's lower hemisphere as an orb bulge at the tower/dome
+// seam. The capsule is anchored so its top pole lands on the dome's own top; its excess length
+// below sinks underground, never seen. Only exact because the two radii happen to agree; this
+// catches either one being retuned in isolation before the shell silently stops matching the
+// tower/dome silhouette (render::addDeployableModel draws the tower and dome).
 static_assert(
-    extension<weapon::Protector>(weapon::WeaponType::k_protector)->radius ==
-        suit::describe(suit::SuitType::k_medium).radius,
+    weapon::k_protector_spec.radius == suit::describe(suit::SuitType::k_medium).radius,
     "the protector shield shell reuses the medium suit's own capsule mesh -- see its call site");
 
 // A tutorial checkpoint's own translucent alpha: never solid, so it never reads as a spawn zone
@@ -477,13 +481,19 @@ class Renderer3d final : public Renderer {
     void onMapDrag(float dx_px, float dy_px) override {
         double const fit_pixels_per_mm =
             m_height > 0
-                ? static_cast<double>(m_height) / (2.0 * m_map_camera_fit.ortho_half_height_mm)
+                ? static_cast<double>(m_height) / (2.0 * mapCameraFit().ortho_half_height_mm)
                 : 0.0;
         render::panMapView(&m_map_view, dx_px, dy_px, fit_pixels_per_mm, m_map->width_m * 500.0,
                            m_map->depth_m * 500.0);
     }
 
     void resetMapView() override { m_map_view = render::MapViewState{}; }
+
+    /// \brief The whole-map fit the last frame drew with: m_map_camera_fit, or
+    ///   m_map_camera_fit_unreserved while connecting.
+    [[nodiscard]] Camera3D const& mapCameraFit() const {
+        return m_map_fit_reserves_funnel ? m_map_camera_fit : m_map_camera_fit_unreserved;
+    }
 
     void onSliceChanged(Slice const& /*slice*/) override {}  // no slice-dependent camera clamp
 
@@ -514,7 +524,8 @@ class Renderer3d final : public Renderer {
         // Re-derived every frame from the whole-map fit and the current zoom/pan state, so both
         // this frame's drawing and the NEXT call to pickSpawnWorld agree on the exact same camera
         // (render/renderer_api.hpp's one-frame-lag contract).
-        m_map_camera = render::applyMapView(m_map_camera_fit, m_map_view);
+        m_map_fit_reserves_funnel = hud.app_mode != AppMode::k_connecting;
+        m_map_camera = render::applyMapView(mapCameraFit(), m_map_view);
         PlayerState const& snapshot = s.ego;
         bool const playing = sceneShowsWorldState(s);
         Vec3 const ego_pos = toRenderVec3(snapshot.live.body.position);
@@ -553,10 +564,6 @@ class Renderer3d final : public Renderer {
                                         third_person_side, *m_map);
         render::updateFirstPersonCamera(&m_first, anchor_pos, anchor_suit, s.look_heading_yaw,
                                         s.look_view_pitch, *m_map);
-        m_ego_look_aim =
-            s.view_mode == ViewMode::k_side || s.ego_aim_point.has_value() || !s.ego_has_body
-                ? m_last_aim
-                : crosshairPick(s.view_mode == ViewMode::k_first ? m_first : m_third);
 
         // FOV: one glide, applied to every perspective camera this frame (the
         // map-select camera stays orthographic and is never touched here).
@@ -575,6 +582,7 @@ class Renderer3d final : public Renderer {
             m_override.pitch = s.camera_override->pitch_rad;
         }
         m_override.vertical_fov = vertical_fov;
+        m_ego_look_aim = egoLookAim(s);
 
         // ISSUE 26-10-27-07 Map-select view: frame and overhang differ by map
         bool const map_select = !playing;
@@ -610,17 +618,18 @@ class Renderer3d final : public Renderer {
         drawProfilePanel(hud, ui_w, ui_h);
         // World-anchored marks first: the debug vectors, nameplates, knowledge markers and flag
         // markers go into the ImGui background draw list before drawHudLayout, so the HUD covers
-        // them and every ImGui window covers both. Gated on `!hud.modal_open` so a modal hides
-        // them along with the gameplay HUD (HudState::modal_open's own doc). The ego's own
+        // them and every ImGui window covers both. Gated on `!hudOverlaysHidden(hud)` so a modal
+        // or an overlay-free picture hides them along with the gameplay HUD. The ego's own
         // nameplate is never drawn: the status box shows the same vitals. A clean picture (a
         // layout with no enabled element, HudState::layout) draws none of them.
         bool const clean_picture = hud.layout != nullptr && !render::hasEnabledElement(*hud.layout);
-        if (!clean_picture && !hud.modal_open && playing && s.ego_has_body && s.debug_overlay) {
+        bool const overlays_hidden = hudOverlaysHidden(hud);
+        if (!clean_picture && !overlays_hidden && playing && s.ego_has_body && s.debug_overlay) {
             render::drawDebugVectors3d(cam, ui_w, ui_h, snapshot,
                                        agentDebugOf(s.agent_debug, snapshot.spawn.agent_id),
                                        hud.layout);
         }
-        if (!clean_picture && !hud.modal_open && playing) {
+        if (!clean_picture && !overlays_hidden && playing) {
             for (RenderAgent const& agent : s.agents) {
                 if (isFollowedSubject(subject, s, agent.state)) continue;
                 int const quarters =
@@ -698,18 +707,16 @@ class Renderer3d final : public Renderer {
         // world_hud is the minimap's own gate, wider than gameplay_hud: a free-flying spectator has
         // no body yet still watches the world. `hud` is `const&`, so a local copy carries them in
         // -- see view_state.hpp's HudState for what each one means. All three are additionally
-        // ANDed with `!hud.modal_open`: with a modal window up (settings/loadout/connecting), the
-        // gameplay HUD hides under it rather than draw through it (see HudState::modal_open's own
-        // doc).
+        // ANDed with `!hudOverlaysHidden(hud)`: with a modal window up (settings/loadout/
+        // connecting), the gameplay HUD hides under it rather than draw through it, and an
+        // overlay-free picture (HudState::overlays_hidden) draws none of it.
         HudState hud_for_layout = hud;
         hud_for_layout.gameplay_hud =
-            !hud.modal_open && playing && (s.ego_has_body || s.follow_active);
-        hud_for_layout.aim_hud = !hud.modal_open && playing && s.ego_has_body &&
-                                 s.view_mode != ViewMode::k_side && !s.fly_active;
-        hud_for_layout.crosshair_hud =
-            hud_for_layout.aim_hud ||
-            (!hud.modal_open && playing && s.follow_active && s.follow_first_person);
-        hud_for_layout.world_hud = !hud.modal_open && playing;
+            !overlays_hidden && playing && (s.ego_has_body || s.follow_active);
+        render::AimHudGates const aim_gates = render::aimHudGates3d(s, overlays_hidden, playing);
+        hud_for_layout.aim_hud = aim_gates.aim_hud;
+        hud_for_layout.crosshair_hud = aim_gates.crosshair_hud;
+        hud_for_layout.world_hud = !overlays_hidden && playing;
         hud_for_layout.crosshair_offset_y_px =
             hud_for_layout.crosshair_hud && s.crosshair_launch_elevation_rad.has_value()
                 ? static_cast<float>(render::crosshairOffsetYPx(*s.crosshair_launch_elevation_rad,
@@ -737,7 +744,7 @@ class Renderer3d final : public Renderer {
                 : std::nullopt;
         drawHudLayout(hud_for_layout, palette, m_ui.width, m_ui.height);
 
-        if (!hud.modal_open && s.view_mode != ViewMode::k_side && playing && s.ego_has_body &&
+        if (!overlays_hidden && s.view_mode != ViewMode::k_side && playing && s.ego_has_body &&
             !s.fly_active) {
             render::drawAttachIndicator3d(cam, ui_w, ui_h, s.ego_attach_face);
         }
@@ -881,11 +888,11 @@ class Renderer3d final : public Renderer {
     }
 
     /// \brief The jet trail observation of an agent whose thrusters are not drawn this frame
-    ///   (culled, or the first-person self, ego or followed agent, without body effects): nothing
-    ///   unless
-    ///   `thrusterDemand(state, presentation, {0, 0, 1}, constraint).lit`, else `observeThrusters`
-    ///   of `drawnThrusterPodPoses` with the arguments `addThrusters` would take (`constraint`
-    ///   included) and the dash flash at `now`. So an agent that does not jet costs no pose.
+    ///   (culled, or the first-person self, ego or followed agent, without body effects):
+    ///   nothing unless `thrusterDemand(state, presentation, {0, 0, 1}, constraint).lit`, else
+    ///   `observeThrusters` of `drawnThrusterPodPoses` with the arguments `addThrusters` would take
+    ///   (`constraint` included) and the dash flash at `now`. So an agent that does not jet costs
+    ///   no pose.
     void observeUndrawnThrusters(PlayerState const& state, AgentPresentation const& presentation,
                                  WeaponAim const& aim, BodyMotion const& motion, SDL_FColor effect,
                                  std::int64_t pose_ns, unbound::TickPoint now,
@@ -1037,8 +1044,8 @@ class Renderer3d final : public Renderer {
     }
 
     /// \brief The ego's aim this frame. Side view: `weaponAim` of `s.ego` toward
-    ///   `s.ego_aim_point`, else `m_last_aim` (`aimWorldPosition`'s cursor point, the point
-    ///   `PlayerControls::aim_target` is built from), rounded to whole mm, with the view angles'
+    ///   `s.ego_aim_point`, else `m_ego_look_aim` (the cursor's point on the slice plane picked on
+    ///   this frame's side camera, `egoLookAim`), rounded to whole mm, with the view angles'
     ///   direction (their slice-direction placeholder). First and third person:
     ///   `weaponAimForLook(s.ego, roundedAimPoint(p), s.look_heading_yaw, s.look_view_pitch,
     ///   s.aim_clamp)` with `p` = `s.ego_aim_point`, else `m_ego_look_aim` -- the crosshair point
@@ -1050,7 +1057,7 @@ class Renderer3d final : public Renderer {
     /// \pre `drawFrame` has refreshed `m_ego_look_aim` for `s`.
     [[nodiscard]] WeaponAim egoAim(FrameScene const& s) const {
         if (s.view_mode == ViewMode::k_side) {
-            return weaponAim(s.ego, roundedAimPoint(s.ego_aim_point.value_or(m_last_aim)),
+            return weaponAim(s.ego, roundedAimPoint(s.ego_aim_point.value_or(m_ego_look_aim)),
                              aimDirFromViewAngles(s.ego), s.aim_clamp);
         }
         return withBallisticTilt(
@@ -1060,9 +1067,9 @@ class Renderer3d final : public Renderer {
     }
 
     /// \brief `aim` with `large_frame` set by `withLaunchFrame(aim, look_state, T, s.aim_clamp)`
-    ///   for the first entry of `s.ballistic_tilts` whose `agent_id` is `look_state`'s, `T` its
-    ///   `aim_point_mm` moved by `look_state.live.body.position - agent_position_mm` (the drawn
-    ///   sub-tick blend) and rounded to whole mm (`roundedAimPoint`); `aim` unchanged when it has
+    ///   for the first entry of `s.ballistic_tilts` whose `agent_id` is `look_state`'s, `T`
+    ///   `ballisticTiltDrawnAimPointMm(tilt, look_state.live.body.position)` (the drawn sub-tick
+    ///   blend) rounded to whole mm (`roundedAimPoint`); `aim` unchanged when it has
     ///   none. `frame` and `target` are kept, so only the large carrier's gun, its muzzle and its
     ///   arm's elbow tilt onto the launch.
     [[nodiscard]] static WeaponAim withBallisticTilt(FrameScene const& s,
@@ -1070,13 +1077,10 @@ class Renderer3d final : public Renderer {
         for (BallisticTilt const& tilt : s.ballistic_tilts) {
             if (tilt.agent_id != look_state.spawn.agent_id) continue;
             unbound::Vec3<Length> const feet = toLength(look_state.live.body.position);
+            Vec3d const drawn_feet_mm{feet.x.numerical_value_in(mm), feet.y.numerical_value_in(mm),
+                                      feet.z.numerical_value_in(mm)};
             return withLaunchFrame(
-                aim, look_state,
-                roundedAimPoint(Vec3d{
-                    tilt.aim_point_mm.x + feet.x.numerical_value_in(mm) - tilt.agent_position_mm.x,
-                    tilt.aim_point_mm.y + feet.y.numerical_value_in(mm) - tilt.agent_position_mm.y,
-                    tilt.aim_point_mm.z + feet.z.numerical_value_in(mm) -
-                        tilt.agent_position_mm.z}),
+                aim, look_state, roundedAimPoint(ballisticTiltDrawnAimPointMm(tilt, drawn_feet_mm)),
                 s.aim_clamp);
         }
         return aim;
@@ -1085,15 +1089,52 @@ class Renderer3d final : public Renderer {
     /// \brief The world point (mm) under the centre crosshair of `look`: the first terrain hit of
     ///   its centre ray within `render::k_third_aim_max_distance_mm`, else the point that far
     ///   along the ray.
+    /// \detail A call whose centre ray equals the previous call's exactly (origin and direction,
+    ///   on the same map) returns the previous result without marching again, so
+    ///   `aimWorldPosition` and `drawFrame` on an unchanged camera share one march.
     [[nodiscard]] Vec3d crosshairPick(Camera3D const& look) const {
         double const w = static_cast<double>(m_width);
         double const h = static_cast<double>(m_height);
         render3d::Ray const ray = render3d::screenRay(look, w * 0.5, h * 0.5, w, h);
-        render3d::HeightfieldHit const hit = render3d::intersectRayWithHeightfield(
+        if (m_crosshair_pick_memo.has_value() && sameRay(m_crosshair_pick_memo->ray, ray)) {
+            return m_crosshair_pick_memo->point;
+        }
+        Vec3 const aim = render3d::heightfieldHitOrFarPoint(
             ray, *m_map, render::k_third_aim_max_distance_mm, render::k_third_aim_step_mm);
-        Vec3 const aim =
-            hit.hit ? hit.point : ray.origin + ray.direction * render::k_third_aim_max_distance_mm;
-        return Vec3d{aim.x, aim.y, aim.z};
+        Vec3d const point{aim.x, aim.y, aim.z};
+        m_crosshair_pick_memo = CrosshairPickMemo{.ray = ray, .point = point};
+        return point;
+    }
+
+    /// \brief Whether `a` and `b` have exactly the same origin and direction.
+    [[nodiscard]] static bool sameRay(render3d::Ray const& a, render3d::Ray const& b) {
+        return a.origin.x == b.origin.x && a.origin.y == b.origin.y && a.origin.z == b.origin.z &&
+               a.direction.x == b.direction.x && a.direction.y == b.direction.y &&
+               a.direction.z == b.direction.z;
+    }
+
+    /// \brief The point the ego's drawn aim looks at this frame when `s.ego_aim_point` is unset
+    ///   (`m_ego_look_aim`). First and third person with a body: `crosshairPick` on this frame's
+    ///   first- or third-person camera. Side view: the ray through (`s.mouse_x`, `s.mouse_y`) on
+    ///   this frame's active side camera (`m_override` when `s.fly_active`, else `m_chase`)
+    ///   crossing the vertical slice plane of `s.slice`, the same pick `aimWorldPosition` makes on
+    ///   last frame's camera. `m_last_aim` when the side ray misses the plane, when
+    ///   `s.ego_aim_point` is set, or when the ego has no body.
+    /// \pre `drawFrame` has updated this frame's chase, first-person, third-person and override
+    ///   cameras, their field of view included.
+    [[nodiscard]] Vec3d egoLookAim(FrameScene const& s) const {
+        if (s.ego_aim_point.has_value() || !s.ego_has_body) return m_last_aim;
+        if (s.view_mode != ViewMode::k_side) {
+            return crosshairPick(s.view_mode == ViewMode::k_first ? m_first : m_third);
+        }
+        Camera3D const& side_cam = s.fly_active ? m_override : m_chase;
+        render3d::Ray const ray =
+            render3d::screenRay(side_cam, s.mouse_x, s.mouse_y, static_cast<double>(m_width),
+                                static_cast<double>(m_height));
+        render3d::PlaneHit const hit = render3d::intersectRayWithVerticalPlane(
+            ray, {s.slice.origin.x, s.slice.origin.y, s.slice.origin.z},
+            {s.slice.direction.x, s.slice.direction.y, s.slice.direction.z});
+        return hit.hit ? Vec3d{hit.point.x, hit.point.y, hit.point.z} : m_last_aim;
     }
 
     /// \brief The motion `agent` is drawn with: `egoMotion(s, subject)` when it is the ego with a
@@ -1454,14 +1495,14 @@ class Renderer3d final : public Renderer {
     ///   `beginPropLighting`.
     void endSuitLighting() { m_entity->setLighting(render3d::k_flat_entity_lighting); }
 
-    /// \brief Draws `state`'s contact shadow (render/contact_shadow.hpp) when `model` is `k_mesh`:
-    ///   a black translucent cylinder of the shadow's radius and alpha, 2 mm thick about a vertical
-    ///   axis through its centre, with the lighting current at the call (the caller keeps it flat)
-    ///   and no glow. Nothing for `k_body` and `k_capsule`, in the wireframe mesh view, or when
-    ///   `contactShadow` is `nullopt`.
+    /// \brief Draws `state`'s contact shadow (render/contact_shadow.hpp) when `model` is `k_mesh`
+    ///   or `k_body`: a black translucent cylinder of the shadow's radius and alpha, 2 mm thick
+    ///   about a vertical axis through its centre, with the lighting current at the call (the
+    ///   caller keeps it flat) and no glow. Nothing for `k_capsule`, in the wireframe mesh view, or
+    ///   when `contactShadow` is `nullopt`.
     /// \todo ISSUE 26-09-07-06 Fix contact shadow under suits
     void addContactShadow(PlayerState const& state, render::SuitModel model) {
-        if (model != render::SuitModel::k_mesh) return;
+        if (model == render::SuitModel::k_capsule) return;
         if (m_entity->meshView() == render::MeshView::k_wireframe) return;
         std::optional<render::ContactShadow> const shadow = render::contactShadow(state, *m_map);
         if (!shadow.has_value()) return;
@@ -1599,7 +1640,6 @@ class Renderer3d final : public Renderer {
         if (draw_held) {
             render::addHeldPlaceable(*m_entity, d.state, d.aim, frame_tick, d.motion, d.armor,
                                      d.color);
-            // ISSUE 26-09-20-01 Throw-swing animation plays while overcharge suppresses throw
             render::addHeldThrowable(*m_entity, d.state, d.aim, frame_tick, colorForProjectile,
                                      d.motion);
             beginSuitLighting(s.suit_model);
@@ -1694,8 +1734,8 @@ class Renderer3d final : public Renderer {
                     unbound::Vec3<double>{-std::sin(yaw_rad), std::cos(yaw_rad), 0.0},
                     unbound::Vec3<double>{0.0, 0.0, 1.0},
                     unbound::Vec3<Length>{deployable.spawn.half_extents.x,
-                                          deployable.spawn.half_extents.y,
-                                          deployable.spawn.half_extents.z}};
+                                          deployable.spawn.half_extents.z,
+                                          deployable.spawn.half_extents.y}};
                 RenderAgentColors const owner =
                     sceneAgentColors(s, palette, deployable.spawn.owner, deployable.spawn.team_id);
                 beginPropLighting();
@@ -1711,12 +1751,6 @@ class Renderer3d final : public Renderer {
                     SDL_FColor shell_color = toFColor(owner.effect);
                     shell_color.a = k_deployable_shield_shell_alpha;
                     if (deployable.spawn.kind == DeployableKind::k_protector_turret) {
-                        // Reuses the suit's drawer: a cylinder + full-sphere pair would double-draw
-                        // the dome's lower hemisphere, showing as a visible orb bulge at the
-                        // tower/dome seam. The medium suit's capsule mesh (see the static_assert
-                        // above) is ONE seamless shell reproducing the tower+dome silhouette
-                        // exactly, anchored so its top pole lands on the dome's own top; its excess
-                        // length below that sinks well underground, never seen.
                         double const capsule_top_mm = center.z + render::k_protector_dome_radius_mm;
                         double const capsule_feet_z_mm =
                             capsule_top_mm -
@@ -2132,7 +2166,6 @@ class Renderer3d final : public Renderer {
                 m_structure->render(cmd, pass, mvp_f, cam_x, cam_y, cam_z, map_select, rubber,
                                     lights, scene_light, shadow, cutaway);
                 if (map_select && s.show_spawn_zones) {
-                    // ISSUE 26-11-01-01 The veil ends past the map edge, inside the screen.
                     m_spawn_zones->render(cmd, pass);
                 }
                 m_entity->render(cmd, pass, scene_light);
@@ -2209,6 +2242,8 @@ class Renderer3d final : public Renderer {
     ///   apart its samples land on screen. A
     ///   disc-like kind's tracer glows at `k_glow_disc_tracer` with every alpha also scaled by
     ///   `k_disc_tracer_alpha_scale`; every other kind's at `k_glow_projectile_tracer`.
+    /// \pre `radius_mm >= 0`; `fade` in [0, 1]; `camera_forward` unit length;
+    ///   `viewport_px_per_radian > 0`.
     /// \todo ISSUE 26-09-07-01 Fix tracer readability (thickness, contrast, defects)
     /// \todo ISSUE 26-09-19-09 Projectile, tracer and rail-beam doc/test nits
     void drawTracer(std::vector<ui::TracerPathPoint> const& path_head_first,
@@ -2623,6 +2658,8 @@ class Renderer3d final : public Renderer {
                              render3d::k_depth_format, map.skybox);
         }
         m_map_camera_fit = render::makeMapSelectCamera(map, m_height, m_ui.scale, m_width);
+        m_map_camera_fit_unreserved =
+            render::makeMapSelectCamera(map, m_height, m_ui.scale, m_width, false);
         m_map_camera = m_map_camera_fit;
         m_spawn_zones.emplace(m_gpu->device(), render3d::k_scene_color_format,
                               render3d::k_depth_format, map);
@@ -2642,6 +2679,7 @@ class Renderer3d final : public Renderer {
                                         render::k_third_height_mm, 0.0, map);
         render::updateFirstPersonCamera(&m_first, seed_pos, suit::SuitType::k_light, 0.0, 0.0, map);
         m_last_aim = Vec3d{seed_pos.x, seed_pos.y, seed_pos.z};
+        m_crosshair_pick_memo.reset();
         m_active = m_chase;
         m_map = &map;
     }
@@ -2668,6 +2706,8 @@ class Renderer3d final : public Renderer {
         m_override = Camera3D{};
         m_active = Camera3D{};
         m_map_camera_fit = Camera3D{};
+        m_map_camera_fit_unreserved = Camera3D{};
+        m_map_fit_reserves_funnel = true;
         m_map_camera = Camera3D{};
         m_map_view = {};
         m_fov = {};
@@ -2678,6 +2718,7 @@ class Renderer3d final : public Renderer {
         m_feature_lights.clear();
         m_last_aim = Vec3d{};
         m_ego_look_aim = Vec3d{};
+        m_crosshair_pick_memo.reset();
         m_projectile_trails.clear();
         m_last_projectile_trail_tick_ns = -1;
         m_round_epoch = 0;
@@ -2695,8 +2736,8 @@ class Renderer3d final : public Renderer {
     render::JetTrailField m_jet_trails;
     render::DebrisField m_debris;
     std::array<render::SuitMeshTable, render::k_faction_count> m_suit_meshes;
-    /// \brief Each faction's `buildFlagMesh` index in the entity renderer's meshes, `Faction`
-    /// order.
+    /// \brief Each faction's `buildFlagMesh` index in the entity renderer's meshes, in
+    ///   `Faction` order.
     std::array<std::size_t, render::k_faction_count> m_flag_meshes{};
     /// Declared after `m_map`, so it is destroyed (and its thread joined) first.
     std::optional<render::DebrisWorker> m_debris_worker;
@@ -2725,7 +2766,9 @@ class Renderer3d final : public Renderer {
     Camera3D m_override;
     Camera3D m_active;
     Camera3D m_map_camera_fit;  // the whole-map fit, built once per map by its last stage
-    Camera3D m_map_camera;      // applyMapView(m_map_camera_fit, m_map_view), refreshed per frame
+    Camera3D m_map_camera_fit_unreserved;   // the same fit with no funnel column reserved
+    bool m_map_fit_reserves_funnel = true;  // false while connecting (no funnel column drawn)
+    Camera3D m_map_camera;  // applyMapView(mapCameraFit(), m_map_view), refreshed per frame
     render::MapViewState m_map_view;
     render::FovTransition m_fov;
     double m_chase_distance = render::k_chase_distance_default_mm;
@@ -2742,6 +2785,13 @@ class Renderer3d final : public Renderer {
     int m_test_light_count = render::testLightCount(std::getenv(render::k_test_lights_env));
     Vec3d m_last_aim;
     Vec3d m_ego_look_aim;
+    /// \brief The last `crosshairPick`: its centre ray and the point it found.
+    struct CrosshairPickMemo {
+        render3d::Ray ray;
+        Vec3d point;
+    };
+    /// \brief `crosshairPick`'s last march, reused on an identical ray; cleared with the map.
+    mutable std::optional<CrosshairPickMemo> m_crosshair_pick_memo;
 
     std::map<std::uint64_t, std::deque<TrailEntry>> m_projectile_trails;
     std::int64_t m_last_projectile_trail_tick_ns = -1;

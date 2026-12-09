@@ -107,9 +107,22 @@ TEST(ShockwavePartFlightTest, BouncesOffTheGroundKeepingItsSpeedAndCountsIt) {
     EXPECT_NEAR(speedMmS(b->after.live.velocity), speedMmS(b->before.live.velocity), 2.0);
 }
 
+TEST(ShockwavePartFlightTest, TheBounceCountSaturatesAt255) {
+    GameMap const map = flatFloor();
+    for (int const start : {254, 255}) {
+        ProjectileState p = part(0, 0, 400, 10'000, 0, -60'000);
+        p.live.shockwave_hits.bounces = static_cast<std::uint8_t>(start);
+        for (int t = 1; t <= 10 && p.live.velocity.z < 0 * mm / s; ++t) {
+            p = stepProjectile(p, map, at(t));
+        }
+        ASSERT_GT(p.live.velocity.z, 0 * mm / s) << "start " << start << ": it bounced";
+        EXPECT_EQ(p.live.shockwave_hits.bounces, 255) << "start " << start;
+    }
+}
+
 TEST(ShockwavePartFlightTest, BouncesOffAStructureKeepingItsSpeed) {
     GameMap map = flatFloor();
-    map.structures.push_back(box(6'000, 0, 2'000, 500, 3'000, 2'000));  // face at x = 5.5 m
+    map.structures.push_back(box(6'000, 0, 2'000, 500, 3'000, 2'000));
     std::optional<Bounce> const b = firstBounce(part(3'000, 0, 1'500, 30'000, 0, 0), map, 20);
     ASSERT_TRUE(b.has_value());
     EXPECT_EQ(b->after.live.shockwave_hits.bounces, 1);
@@ -119,7 +132,7 @@ TEST(ShockwavePartFlightTest, BouncesOffAStructureKeepingItsSpeed) {
 }
 
 TEST(ShockwavePartFlightTest, BouncesOffARegionWallKeepingItsSpeed) {
-    GameMap const map = halfHeightDivider();  // a solid wall along y = 0, up to 2.5 m
+    GameMap const map = halfHeightDivider();
     std::optional<Bounce> const b = firstBounce(part(0, 2'000, 1'000, 0, -30'000, 0), map, 20);
     ASSERT_TRUE(b.has_value());
     EXPECT_EQ(b->after.live.shockwave_hits.bounces, 1);

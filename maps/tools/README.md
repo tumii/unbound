@@ -27,7 +27,10 @@ ignored by `map_compile`) and optional generator scripts (`gen_<name>.py`).
 Sources are checked in; `.ubdmap` files are build products. `maps/BUILD.bazel`
 has one `<name>_ubdmap_gen` genrule per map; `bazel build //...` bakes them all
 into the binaries' runfiles, `bazel build //maps:<name>_ubdmap_gen` bakes one.
-A new map needs its genrule registered by hand.
+A source directory without a hand-written genrule (a map made with the editor's
+New, say) gets one from `maps_sources()` (`maps/maps.bzl`) and joins
+`:all_ubdmaps`; a hand-written genrule (needed for a custom bake or
+generator check) replaces the generated one.
 
 Manifest keys (see `world/map_compile_lib.cpp` for the full grammar):
 
@@ -44,7 +47,7 @@ Manifest keys (see `world/map_compile_lib.cpp` for the full grammar):
 - `flip_x` (bool) and `rotate_quarter_turns` (0..3, CCW seen from +z, applied after the flip): bake-time orientation of the whole map (grid, structures, regions, zones, objectives, signs, skybox yaw). When changing the flag axis, re-derive `k = argmax over {dy, dx, -dy, -dx}` on `flag2 - flag1` so the baked map has team 1 south, team 2 north, `|dy| >= |dx|`.
 - A linked spawn zone (`"zone": i`) means: team 0 = follow the zone's owner, else serve that team while the zone is open.
 
-A map that hosts `slice_wars` must satisfy `server/slice_wars.hpp`'s
+A map that hosts `slice_wars` must satisfy `rules/slice_wars.hpp`'s
 `sliceWarsLayoutError` contract, or `./play --host` / `--serve` refuses to
 start: (1) `zones.size()` is odd and >= 3; (2) exactly one `flag_stand` per
 team; (3) team 1's stand lies inside `zones[0]` and team 2's inside
@@ -148,7 +151,8 @@ The T1 and T2 inputs can also be taken from local copies instead of the download
 passed as `--game-data` and `--t2-data`.
 
 Every command converts at the source's own density (no `--upsample`, no
-`refine` key); the default variants refine at bake time through `--refine`.
+`refine` key); each default variant refines through the `"refine"` key in its
+own source folder's manifest.
 
 ```sh
 # T2: the original missions, converted by t2_to_source.py (inputs under "t2_to_source.py").
@@ -753,7 +757,7 @@ rebuilds on an explicit change, so keyboard focus survives pointer moves.
 - **Tilted structures.** A box or wedge panel has `pitch_deg` and `roll_deg` fields. A tilted one (either non-zero) draws in the plan view as the bake's footprint (the yaw-turned rectangle around its corners) and in the section views as the box around its corners. It has no resize handles and no key resize; move and rotate stay, and its sizes are edited in the panel. Out-of-range values show as the bake's error.
 - **Features.** The Rock [K] and Crystal [Y] tools place a capsule feature at the click (an upright rock; a cyan crystal leaning toward +x), both ground-relative; the Cliff [C] tool clicks points and Enter places a cliff from 2 points (below that the status reads "cliff needs 2 points" and the draft stays; the draft has no closing segment). The editor draws collision shapes, not the game's feature meshes: a capsule as its plan outline (two end circles joined by tangent lines), a cliff as a band with round ends and corners around a dashed centre line, a blocks-form feature as its blocks, each in its `fill_color` or its look colour; a capsule structure draws the same way and has `radius_mm`, `half_length_mm`, `tilt_deg` and `tilt_toward_deg` instead of `yaw_deg`. The feature panel has `look` (a capsule offers rock and crystal, a cliff shows cliff disabled, a blocks feature offers all three), `seed` (empty is the bake's default, the feature's index, shown as the placeholder "index"), `mirror` and the three colours, then by form: capsule centre, shape fields and `ground_relative`; cliff `half_width_mm`, z bottom and top and each point's x and y; a blocks feature only "<n> blocks; edit them in the manifest" -- it moves as a whole and its blocks are edited in the manifest. Cliff points work like polygon vertices: drag one, double-click a segment to insert one (never between the last and first point), Delete removes the grabbed point down to 2 points. A feature moves by drag, arrows, Ctrl+arrows and section drags; it has no resize handles or key resize.
 - **Browser floor.** `CompressionStream` / `DecompressionStream` with `deflate` and `deflate-raw` (Chrome / Edge 113, Firefox 113, Safari 16.4); otherwise a banner and Open / Save are disabled.
-- **Limits.** Concave polygon regions can be authored but the renderer's clipping of them is untested (ISSUE 26-08-03-00). A skybox's `sun` is kept on save but has no field.
+- **Limits.** Concave polygon regions can be authored; a concave polygon spawn zone's 3D fill can miss triangles at a reflex corner (ISSUE 26-08-03-00). A skybox's `sun` is kept on save but has no field.
 
 ## map_editor_server.py / ./run_map_editor
 
@@ -772,5 +776,4 @@ tree; there is no authentication.
 - `GET /api/maps`: every `maps/<stem>_source/` with one root-level manifest, sorted; fills the toolbar dropdown.
 - `GET` / `PUT /maps/<name>.unbmap`: pack / unpack that source directory on the fly; no bundle file exists on disk. `PUT` replaces the files the bundle names and leaves the rest (`gen_<name>.py`, licences, `editor.json`); it answers 400 with the failing `check_bundle` finding instead of writing a broken tree.
 - `POST /api/bake/<name>`: runs `bazel build //maps:<name>_ubdmap_gen` in the background (one at a time; a second POST gets 409). `GET /api/bake` polls `idle` / `running` / `done`, the exit code and the last 20 output lines. A running game must be restarted to pick up the new `.ubdmap`.
-- Baking a map created with New fails with Bazel's "no such target" until its genrule is registered in `maps/BUILD.bazel`.
 - Under `http:` / `https:` Save writes through the server and the map dropdown and Bake button appear; under `file://` they stay hidden and the editor issues no network requests.

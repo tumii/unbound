@@ -193,8 +193,11 @@ class UdpChannel : public Channel {
     std::vector<Peer> m_peers;
     bool m_peers_fixed = false;  // connectTo was called -> admit nobody else
     std::uint32_t m_next_peer_id = 1;
-    std::optional<std::uint8_t> m_latch_first_byte;  // see setLatchFilter
-    bool m_log_new_peers = false;                    // see setLogNewPeers
+    /// \brief The first byte a datagram from an unknown address must carry to be admitted; see
+    ///   setLatchFilter.
+    std::optional<std::uint8_t> m_latch_first_byte;
+    /// \brief Whether each newly admitted peer is logged; see setLogNewPeers.
+    bool m_log_new_peers = false;
     // See setQueryResponder: one responder per request first byte, keyed on it.
     std::unordered_map<std::uint8_t, std::function<std::vector<std::byte>()>> m_query_responders;
     // The per-session secret admission tokens are derived from (see the class

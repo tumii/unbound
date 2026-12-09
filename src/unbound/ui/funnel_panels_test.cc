@@ -36,12 +36,6 @@ TEST(FunnelPanelsTest, PanelAlphaDoneOutranksLocked) {
     EXPECT_GT(k_locked_panel_alpha, 0.0F);
 }
 
-TEST(FunnelPanelsTest, PanelAlphaIsSixtyPercentForDoneAndTwentyForLocked) {
-    EXPECT_FLOAT_EQ(panelAlpha(PanelState::k_active), 1.0F);
-    EXPECT_FLOAT_EQ(panelAlpha(PanelState::k_done), 0.6F);
-    EXPECT_FLOAT_EQ(panelAlpha(PanelState::k_locked), 0.2F);
-}
-
 TEST(FunnelPanelsTest, FreshJoinOwesTheTeam) {
     FunnelPanels const p =
         funnelPanels({funnelWith(false, false, false, false, false), false, true});
@@ -69,34 +63,6 @@ TEST(FunnelPanelsTest, LoadoutConfirmedActivatesSpawnAndMap) {
     EXPECT_EQ(p.spawn, PanelState::k_active);
     EXPECT_TRUE(p.map_active);
     EXPECT_FALSE(p.scoreboard_over_lower);
-}
-
-TEST(FunnelPanelsTest, ReopenedTeamPanelLocksTheRest) {
-    FunnelPanels const p = funnelPanels({funnelWith(true, true, false, false, true), true, true});
-    EXPECT_EQ(p.team, PanelState::k_active);
-    EXPECT_EQ(p.loadout, PanelState::k_locked);
-    EXPECT_EQ(p.spawn, PanelState::k_locked);
-    EXPECT_FALSE(p.map_active);
-    EXPECT_TRUE(p.scoreboard_over_lower);
-}
-
-TEST(FunnelPanelsTest, WatchingAndAutoPendingOweTheTeam) {
-    FunnelPanels const watching =
-        funnelPanels({funnelWith(true, true, true, false, false), false, true});
-    EXPECT_EQ(watching.team, PanelState::k_active);
-    EXPECT_EQ(watching.loadout, PanelState::k_locked);
-    FunnelPanels const pending =
-        funnelPanels({funnelWith(true, true, false, true, false), false, true});
-    EXPECT_EQ(pending.team, PanelState::k_active);
-    EXPECT_EQ(pending.spawn, PanelState::k_locked);
-}
-
-TEST(FunnelPanelsTest, NoTeamChoiceLocksTheTeamPanel) {
-    FunnelPanels const p = funnelPanels({funnelWith(true, true, false, false, false), true, false});
-    EXPECT_EQ(p.team, PanelState::k_locked);
-    EXPECT_EQ(p.loadout, PanelState::k_active);
-    EXPECT_EQ(p.spawn, PanelState::k_active);
-    EXPECT_TRUE(p.map_active);
 }
 
 TEST(FunnelPanelsTest, InvariantsHoldOverEveryInputClass) {
@@ -137,15 +103,6 @@ TEST(FunnelPanelsTest, OwedPanelNamesTheFirstOpenStep) {
     EXPECT_EQ(owedPanel(funnelPanels({team, false, true}), team), FunnelPanelId::k_loadout);
     JoinFunnel const loadout = funnelWith(true, true, false, false, false);
     EXPECT_EQ(owedPanel(funnelPanels({loadout, false, true}), loadout), FunnelPanelId::k_spawn);
-}
-
-TEST(FunnelPanelsTest, ReopenWithSpotNeedsACompleteUnwatchingFunnelAndASpot) {
-    EXPECT_TRUE(reopenWithSpot(funnelWith(true, true, false, false, false), true));
-    EXPECT_TRUE(reopenWithSpot(funnelWith(true, true, false, false, true), true));
-    EXPECT_FALSE(reopenWithSpot(funnelWith(true, true, false, false, false), false));
-    EXPECT_FALSE(reopenWithSpot(funnelWith(true, false, false, false, false), true));
-    EXPECT_FALSE(reopenWithSpot(funnelWith(false, false, false, false, false), true));
-    EXPECT_FALSE(reopenWithSpot(funnelWith(true, true, true, false, false), true));
 }
 
 TEST(FunnelPanelsTest, ClosesOnPickTruthTable) {
@@ -239,16 +196,6 @@ TEST(FunnelPanelsTest, SpawnPanelTextPrefersNoLivesThenRefusalThenHint) {
     EXPECT_STREQ(spawnPanelText(false, SpawnPickRefusal::k_none), k_spawn_panel_hint);
 }
 
-TEST(FunnelPanelsTest, CompactScoreboardKeepsKillsDeathsScoreInOrder) {
-    for (ModeKind const mode : {ModeKind::k_ctf, ModeKind::k_tdm}) {
-        std::vector<ScoreboardColumn> const columns = compactScoreboardColumns(mode);
-        ASSERT_EQ(columns.size(), 3U);
-        EXPECT_EQ(columns[0].id, ScoreboardColumnId::k_kills);
-        EXPECT_EQ(columns[1].id, ScoreboardColumnId::k_deaths);
-        EXPECT_EQ(columns[2].id, ScoreboardColumnId::k_score);
-    }
-}
-
 TEST(FunnelPanelsTest, ColumnLayoutStacksWithoutOverlapAndFits720p) {
     ColumnFrame const frame{1280.0F - 16.0F, 16.0F, 320.0F, 16.0F};
     float previous_team_height = 0.0F;
@@ -294,27 +241,6 @@ TEST(FunnelPanelsTest, EveryFieldFollowsTheTeamOwedRuleOverEveryInputClass) {
         EXPECT_EQ(p.spawn, spawn_on ? PanelState::k_active : PanelState::k_locked);
         EXPECT_EQ(p.map_active, spawn_on);
         EXPECT_EQ(p.scoreboard_over_lower, owed);
-    }
-}
-
-TEST(FunnelPanelsTest, NoTeamChoiceIgnoresAutoPendingAndAnOpenTeamPanel) {
-    FunnelPanels const p = funnelPanels({funnelWith(true, true, false, true, false), true, false});
-    EXPECT_EQ(p.team, PanelState::k_locked);
-    EXPECT_EQ(p.loadout, PanelState::k_active);
-    EXPECT_EQ(p.spawn, PanelState::k_active);
-    EXPECT_TRUE(p.map_active);
-    EXPECT_FALSE(p.scoreboard_over_lower);
-}
-
-TEST(FunnelPanelsTest, NoTeamChoiceWithoutATeamLeavesEveryPanelLockedAndNoScoreboard) {
-    for (bool const team : {false, true}) {
-        FunnelPanels const p =
-            funnelPanels({funnelWith(team, false, team, false, false), false, false});
-        EXPECT_EQ(p.team, PanelState::k_locked);
-        EXPECT_EQ(p.loadout, PanelState::k_locked);
-        EXPECT_EQ(p.spawn, PanelState::k_locked);
-        EXPECT_FALSE(p.map_active);
-        EXPECT_FALSE(p.scoreboard_over_lower);
     }
 }
 

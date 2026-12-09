@@ -4,6 +4,9 @@
 
 #include <gtest/gtest.h>
 
+#include <initializer_list>
+#include <string>
+
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/render/view_state.hpp"
 #include "src/unbound/ui/tutorial_view.hpp"
@@ -293,20 +296,29 @@ TEST(HudKeyLabelsTest, ReloadAndMarkFollowTheirOneBinding) {
     EXPECT_EQ(labels.mark, "Mouse Middle");
 }
 
-TEST(HudKeyLabelsTest, SchemaDefaultsGiveTheDocumentedKeyNames) {
-    HudKeyLabels const labels = hudKeyLabels(GameConfig{});
-    EXPECT_EQ(labels.up, "Left Shift");
-    EXPECT_EQ(labels.jump, "Left Shift");
-    EXPECT_EQ(labels.down, "Left Ctrl");
-    EXPECT_EQ(labels.ski, "Space");
-    EXPECT_EQ(labels.move_forward, "W");
-    EXPECT_EQ(labels.move_left, "A");
-    EXPECT_EQ(labels.move_back, "S");
-    EXPECT_EQ(labels.move_right, "D");
-    EXPECT_EQ(labels.fire, "Mouse Left");
-    EXPECT_EQ(labels.reload, "R");
-    EXPECT_EQ(labels.jet, "Mouse Right");
-    EXPECT_EQ(labels.mark, "Mouse Middle");
+// The schema defaults bind up and jump only through the bind_up_jump composite, so both caps show
+// that composite's key; every other cap shows its own default binding's key, and none is empty.
+TEST(HudKeyLabelsTest, SchemaDefaultsLabelEveryCapFromItsDefaultBinding) {
+    GameConfig const defaults;
+    HudKeyLabels const labels = hudKeyLabels(defaults);
+    EXPECT_EQ(labels.up, bindingKeyLabel(defaults.bind_up_jump));
+    EXPECT_EQ(labels.jump, bindingKeyLabel(defaults.bind_up_jump));
+    EXPECT_EQ(labels.down, bindingKeyLabel(defaults.bind_down));
+    EXPECT_EQ(labels.ski, bindingKeyLabel(defaults.bind_ski));
+    EXPECT_EQ(labels.move_forward, bindingKeyLabel(defaults.bind_move_forward));
+    EXPECT_EQ(labels.move_left, bindingKeyLabel(defaults.bind_move_left));
+    EXPECT_EQ(labels.move_back, bindingKeyLabel(defaults.bind_move_back));
+    EXPECT_EQ(labels.move_right, bindingKeyLabel(defaults.bind_move_right));
+    EXPECT_EQ(labels.fire, bindingKeyLabel(defaults.bind_fire));
+    EXPECT_EQ(labels.reload, bindingKeyLabel(defaults.bind_reload));
+    EXPECT_EQ(labels.jet, bindingKeyLabel(defaults.bind_jet));
+    EXPECT_EQ(labels.mark, bindingKeyLabel(defaults.bind_marker_laser));
+    for (std::string const* label :
+         {&labels.up, &labels.jump, &labels.down, &labels.ski, &labels.move_forward,
+          &labels.move_left, &labels.move_back, &labels.move_right, &labels.fire, &labels.reload,
+          &labels.jet, &labels.mark}) {
+        EXPECT_FALSE(label->empty());
+    }
 }
 
 TEST(HudKeyLabelsTest, AllBindingsUnboundYieldsEveryFieldEmpty) {

@@ -36,8 +36,11 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-out="${1:-/tmp/unbound_sv/ski_board_a_landing}"
-shift || true
+out="/tmp/unbound_sv/ski_board_a_landing"
+if [[ $# -gt 0 && "$1" != --* ]]; then
+    out="${1:-$out}"
+    shift
+fi
 for suit in light medium heavy; do
     for size in 1280x720 1920x1080; do
         for camera in side top; do

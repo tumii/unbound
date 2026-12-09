@@ -92,19 +92,18 @@ struct LoadoutPanelModel {
 ///   `display name` = `weapon::describe(w).display_name`, label "Melee" for `k_melee`, the
 ///   position number the left column shows ("1".."4", counting only positions the suit has) for
 ///   a numbered position, "Arm" for `k_arm`. A non-melee card's lines, read off `weaponStats(w)`,
-///   are in order "dps <dps>" (omitted when `dps == 0`), "splash dps <splash_dps>" (omitted when
-///   `splash_dps == 0`), "hits <l>/<m>/<h>" (`hits_to_kill`, slash-joined) and "refill
-///   <pouch_refill_s> s" (both omitted when `pouch_refill_s == 0`, so only the railgun has them),
-///   "per hit <shot_damage>", "knockback <knockback_ns> N·s" (U+00B7),
-///   "rate <shots_per_second>/s", "speed <muzzle_speed_kph> km/h", "splash <splash_radius_m> m"
-///   (omitted when `splash_radius_m == 0`), then "magazine <magazine>" and "reload
-///   <magazine_reload_s> s" (both omitted when `magazine == 0`). Every number is rounded to an
-///   integer except `shots_per_second` (two decimals) and `splash_radius_m`/`magazine_reload_s`
-///   (one decimal), as `snprintf` "%.Nf" prints them; dps and splash dps are first rounded by
-///   `shownDps` (half away from zero, so 562.5 prints "563"), and the refill, per-hit and knockback
-///   values by `llround` (so 810.5 prints "811"), matching the browser panel. The melee card's
-///   lines are
-///   `meleeStatLines(w)` without its first (name) line, for every melee weapon. A
+///   are in order "dps <dps>" (omitted when `shownDps(dps) == 0`), "splash dps <splash_dps>"
+///   (omitted when `shownDps(splash_dps) == 0`), "hits <l>/<m>/<h>" (`hits_to_kill`, slash-joined)
+///   and "refill <pouch_refill_s> s" (both omitted when `pouch_refill_s == 0`, so only the railgun
+///   has them), "per hit <shot_damage>", "knockback <knockback_ns> N·s" (U+00B7), "rate
+///   <shots_per_second>/s", "speed <muzzle_speed_kph> km/h", "splash <splash_radius_m> m" (omitted
+///   when `splash_radius_m == 0`), then "magazine <magazine>" and "reload <magazine_reload_s> s"
+///   (both omitted when `magazine == 0`). Every number is rounded to an integer except
+///   `shots_per_second` (two decimals) and `splash_radius_m`/`magazine_reload_s` (one decimal), as
+///   `snprintf` "%.Nf" prints them; dps and splash dps are first rounded by `shownDps` (half away
+///   from zero, so 562.5 prints "563"), and the refill, per-hit, knockback and speed values by
+///   `llround` (so 810.5 prints "811"), matching the browser panel's Math.round. The melee card's
+///   lines are `meleeStatLines(w)` without its first (name) line, for every melee weapon. A
 ///   card is `focused` exactly when its slot equals `focused_slot`; a `focused_slot` without a card
 ///   focuses nothing.
 ///

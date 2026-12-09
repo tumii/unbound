@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "src/unbound/render/bloom_renderer.hpp"
+#include "src/unbound/render/depth_convention.hpp"
 
 // The 3D render path's GPU backend. Owns an SDL_GPUDevice (Vulkan/SPIR-V on
 // Linux), claims the app window, window-sized HDR scene colour and depth
@@ -22,20 +23,6 @@
 // render3d (GUIDELINES.md); this file speaks only SDL/ImGui and plain numbers.
 
 namespace unbound::render3d {
-
-/// \brief Depth format for the scene pass. D32_FLOAT is broadly supported and matches the pipeline
-///   created by TerrainRenderer. Exposed so scene pipelines can be built against the same format
-///   the GpuContext clears each frame.
-inline constexpr SDL_GPUTextureFormat k_depth_format = SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
-
-/// \brief The scene pass's depth compare (reversed Z, render/camera3d.hpp projectionMatrix): a
-///   fragment passes when its depth is GREATER than the stored one, since a larger depth is
-///   nearer. Every depth-testing scene pipeline uses it.
-// ISSUE 26-11-14-13 Depth convention constants pull gpu_context into five renderers
-inline constexpr SDL_GPUCompareOp k_depth_compare_op = SDL_GPU_COMPAREOP_GREATER;
-
-/// \brief The value the scene pass clears depth to: 0, the far plane under reversed Z.
-inline constexpr float k_depth_clear = 0.0f;
 
 /// \todo ISSUE 26-09-29-17 Debris, disc glow and bloom test/doc gaps
 class GpuContext {
