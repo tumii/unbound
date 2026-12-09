@@ -3,6 +3,7 @@
 
 # P-HUD-52 The HUD build stamp on the shipped player HUD and the spectator HUD, `tutorial` tdm
 # match, first person, each at 1280x720 and 1920x1080.
+# ISSUE 26-12-09-04 hud_build_stamp.sh header names the stamp without the game version
 # Correct: top of screen, right of the score panel, small white text with a black outline,
 # `<8 hex>_lnx tutorial_tdm`, starting 8 px right of the score panel at its top edge; the hash
 # matches `git rev-parse --short=8 HEAD`. Readable over bright sky and dark terrain.
