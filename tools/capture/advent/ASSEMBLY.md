@@ -7,7 +7,7 @@ python3 tools/capture/advent/assemble.py NN [--sections DIR] [--work DIR] [--out
 ```
 
 - `NN` is a video number from `series.json`.
-- `--sections` (default `<main>/generated/advent/NN`) holds `feature.mp4`, `gameplay.mp4` and `shenanigans.mp4`.
+- `--sections` (default `<main>/generated/advent/NN`) holds the three section files: `feature.mp4`, `gameplay.mp4` and `shenanigans.mp4`, unless the video's `sections` key in `series.json` names another file for a section.
 - `--work` (default `<checkout>/generated/advent/NN/asm`) receives `logo_from.png`, `logo.png`, `title_1.png` to `title_3.png`, `ad.png` and `assembly.json`.
 - `--out` (default `<main>/generated/advent/final/NN.mp4`) is the finished video.
 - `--dry-run` measures the sections and prints the edit list as JSON; it writes nothing.

@@ -22,7 +22,6 @@
 namespace unbound::route_search {
 
 /// \brief Which spawn points a search starts from.
-/// \todo ISSUE 26-12-02-03 Route search: spawn-grid stderr and Doxygen nits
 /// \detail k_even: the 4x2 grid per zone. k_high: the highest 20 % of an 8x8 grid per zone (see
 ///   legalSpawnGrid).
 enum class SpawnGrid : std::uint8_t { k_even, k_high };
@@ -31,13 +30,14 @@ enum class SpawnGrid : std::uint8_t { k_even, k_high };
 /// \detail k_even is legalZoneGrid with the fractions below, concatenated; k_high ranks each zone
 ///   of legalSpawnGridDenseZones. Zones with team_id == team or 0, in map order; per zone its
 ///   bounding box (polygon: vertex min/max; circle: centre +- radius; other shapes contribute
-///   nothing). Points are rounded to whole mm and kept only where spawnPickAllowed(map, team, {},
-///   x, y, {}, 0.0) accepts the rounded point. k_even: x-fractions {1/8, 3/8, 5/8, 7/8} (inner) and
-///   y-fractions {1/4, 3/4} (outer) of the box, in that order. k_high: the fractions (2i+1)/16, i =
-///   0..7, on both axes (y outer, x inner); of a zone's n legal points, the (n * 20 + 99) / 100
-///   with the highest spawnSurfaceHeight at the rounded point, highest first, equal heights in grid
-///   order. So every zone with a legal point keeps at least one, and every k_high point is one of
-///   the zone's legal 8x8 points. Empty when no zone serves the team. Pure.
+///   nothing). Points are rounded to whole mm (std::llround, half away from zero) and kept only
+///   where spawnPickAllowed(map, team, {}, x, y, {}, 0.0) accepts the rounded point. k_even:
+///   x-fractions {1/8, 3/8, 5/8, 7/8} (inner) and y-fractions {1/4, 3/4} (outer) of the box, in
+///   that order. k_high: the fractions (2i+1)/16, i = 0..7, on both axes (y outer, x inner); of a
+///   zone's n legal points, the (n * 20 + 99) / 100 with the highest spawnSurfaceHeight at the
+///   rounded point, highest first, equal heights in grid order. So every zone with a legal point
+///   keeps at least one, and every k_high point is one of the zone's legal 8x8 points. Empty when
+///   no zone serves the team. Pure.
 [[nodiscard]] std::vector<route::RouteWaypoint> legalSpawnGrid(GameMap const& map,
                                                                std::uint8_t team,
                                                                SpawnGrid grid = SpawnGrid::k_even);
@@ -62,9 +62,9 @@ struct SeedClass {
 };
 
 /// \brief The seed routes. k_plain/k_modes, in this order (outermost first): spawn
-/// (legalSpawnGrid(map, team, grid)
-///   order), lateral {-0.45, -0.30, -0.15, 0, 0.15, 0.30, 0.45}, behind {0, 100000} mm, jet
-///   {80/30, 60/20}, then the family's policy pattern, then arrive {0, 1500} mm.
+///   (legalSpawnGrid(map, team, grid) order), lateral {-0.45, -0.30, -0.15, 0, 0.15, 0.30, 0.45},
+///   behind {0, 100000} mm, jet {80/30, 60/20}, then the family's policy pattern, then arrive
+///   {0, 1500} mm.
 ///   k_plain patterns: {every leg k_default/k_none, every leg k_default/k_disc_45_behind}.
 ///   k_modes patterns: {every leg k_low; every leg k_high; legs 0 and last k_high, the others
 ///   k_low; every leg k_low with k_disc_45_behind on legs 0 and last}, jump k_none where not
@@ -174,6 +174,7 @@ struct StartProgress {
     route::RouteScore score;  ///< the start's final score
     route::RouteScore best;   ///< the search's (or the deepen's) best after it
     std::int32_t base = 0;    ///< 0: a variant search's start; b >= 1: a start of depth base b
+    std::int32_t bases = 0;   ///< with base >= 1: the depth bases the stage deepens; else 0
 };
 
 /// \brief Search settings; jobs >= 1, starts >= 1, max_rollouts_per_start >= 0 (0: seeds only);
@@ -219,16 +220,15 @@ struct SearchResult {
 /// \pre routeStands(map, options.team) has a value and legalSpawnGrid(map, options.team,
 ///   options.grid) is not empty; for k_site also buildRegionIndex has run on `map`.
 /// \detail The pool: for k_plain/k_modes every seedRoutes(map, map_name, options.team,
-///   options.suit, options.grid, options.family) seed, rolled out (rollRoute with
-///   options.rollout, keep_trace off), start order by betterScore (ties to the lower seed
-///   index). For k_site: stage A = siteSeeds(...), rolled out; the bases are the first
-///   k_return_bases of diverseStartOrder over stage A; stage B = returnSeeds(bases), rolled out;
-///   pool = stage A then stage B; start order = diverseStartOrder over the pool. The first
-///   `starts` of the start order (fewer when the pool is smaller) each start a pattern search over
-///   the coordinates, in order: spawn x, spawn y; each approach waypoint x, y; each return waypoint
-///   x, y; enemy_arrive_dz_mm, home_arrive_dz_mm; per leg jet_on_pct, jet_off_pct, jump, mode. At
-///   level L (0..4) a numeric coordinate steps by 32000
-///   >> L mm (positions), max(1, 10 >> L) (percentages) or 1000 >> L mm (arrive heights); the
+///   options.suit, options.grid, options.family) seed, rolled out (rollRoute with options.rollout,
+///   keep_trace off), start order by betterScore (ties to the lower seed index). For k_site: stage
+///   A = siteSeeds(...), rolled out; the bases are the first k_return_bases of diverseStartOrder
+///   over stage A; stage B = returnSeeds(bases), rolled out; pool = stage A then stage B; start
+///   order = diverseStartOrder over the pool. The first `starts` of the start order (fewer when the
+///   pool is smaller) each start a pattern search over the coordinates, in order: spawn x, spawn y;
+///   each approach waypoint x, y; each return waypoint x, y; enemy_arrive_dz_mm, home_arrive_dz_mm;
+///   per leg jet_on_pct, jet_off_pct, jump, mode. At level L (0..4) a numeric coordinate steps by
+///   32000 >> L mm (positions), max(1, 10 >> L) (percentages) or 1000 >> L mm (arrive heights); the
 ///   neighbours are +step then -step of each numeric coordinate in that order; after each leg's
 ///   percentages come that leg's jump toggled (k_none <-> k_disc_45_behind), then its mode advanced
 ///   by 1, then by 2, cyclically in the order k_default, k_low, k_high. A neighbour is skipped
@@ -302,12 +302,12 @@ struct DepthResult {
 ///   Depth stage, when options.depth_bases > 0, after the variant searches: the results of the
 ///   searches that contributed (rollouts > 0), in pair order, stably sorted by betterScore,
 ///   dropping a result whose route equals an earlier kept one; the first options.depth_bases of
-///   them are the bases. For base b = 1, 2, ... in that order: deepenRoute(map, base route,
-///   options with family and grid = the base's); rollouts += its rollouts; when
-///   betterScore(deep.score, result.score) the result takes deep's route and score, the base's
-///   family and grid, and depth_base = b, and options.on_improve (when set) is called with the
-///   result. on_start_done is forwarded with base = b. seed_tiers and best_seed_score are not
-///   changed by the depth stage. With depth_bases == 0 the result and the callbacks are exactly
+///   them are the bases. For base b = 1, 2, ... in that order: deepenRoute(map, base route, options
+///   with family and grid = the base's); rollouts += its rollouts; when betterScore(deep.score,
+///   result.score) the result takes deep's route and score, the base's family and grid, and
+///   depth_base = b, and options.on_improve (when set) is called with the result. on_start_done is
+///   forwarded with base = b and bases = the number of bases. seed_tiers and best_seed_score are
+///   not changed by the depth stage. With depth_bases == 0 the result and the callbacks are exactly
 ///   as without the depth stage (depth_base 0). The forwarded on_improve scores still strictly
 ///   improve and the last forwarded route and score equal the result's. Still independent of
 ///   options.jobs; !betterScore(result.best_seed_score, result.score).
