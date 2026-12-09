@@ -1165,8 +1165,14 @@ TEST(PlantedFlagBlastVelocityDeltaTest,
     }
 }
 
+// The centre of mass the push aims at is the centre of the hit volume's patch.
 TEST(PlantedFlagBlastVelocityDeltaTest, IsAimedFromTheBlastAtTheCentreOfMass) {
     Vec3<Length> const base = lenOf(300.0, -200.0, 1000.0);
+    StructurePrimitive const& patch = flagHitVolume(base).patch;
+    Vec3<Length> const com = comOf(base);
+    ASSERT_NEAR(mmOf(com.x), patch.center_x_mm, 1e-6);
+    ASSERT_NEAR(mmOf(com.y), patch.center_y_mm, 1e-6);
+    ASSERT_NEAR(mmOf(com.z), patch.center_z_mm, 1e-6);
     for (Vec3<Length> const& off : classOffsets(base)) {
         TableBlast const b = tableBlastAt(WeaponType::k_disc_launcher_s, base + off);
         Vec3d const dv = plantedAt(b, base);
@@ -1234,39 +1240,6 @@ TEST(PlantedFlagBlastVelocityDeltaTest, IsTranslationInvariantInBaseAndBlastToge
         EXPECT_NEAR(a.y, b.y, tol);
         EXPECT_NEAR(a.z, b.z, tol);
     }
-}
-
-// The centre of mass the push aims at is the centre of the hit volume's patch.
-TEST(PlantedFlagBlastVelocityDeltaTest, AimsAtThePatchCentre) {
-    Vec3<Length> const base = lenOf(300.0, -200.0, 1000.0);
-    StructurePrimitive const& patch = flagHitVolume(base).patch;
-    Vec3<Length> const patch_centre{patch.center_x_mm * mm, patch.center_y_mm * mm,
-                                    patch.center_z_mm * mm};
-    for (Vec3<Length> const& off : classOffsets(base)) {
-        TableBlast const b = tableBlastAt(WeaponType::k_disc_launcher_s, base + off);
-        Vec3d const dv = plantedAt(b, base);
-        double const m = magnitudeOf(dv);
-        ASSERT_GT(m, 0.0) << "setup: within the radius, z+" << mmOf(off.z);
-        Vec3<Length> const aim_at = patch_centre - len(b.e.position);
-        if (magnitude(aim_at) < 1.0 * mm) continue;
-        Vec3<double> const aim = normalized(aim_at);
-        EXPECT_NEAR(dv.x / m, aim.x, 1e-6) << mmOf(off.z);
-        EXPECT_NEAR(dv.y / m, aim.y, 1e-6) << mmOf(off.z);
-        EXPECT_NEAR(dv.z / m, aim.z, 1e-6) << mmOf(off.z);
-    }
-}
-
-TEST(PlantedFlagBlastVelocityDeltaTest, ABlastAtThePoleBaseRisesOneLevelWithThePatchCentreDoesNot) {
-    Vec3<Length> const base = lenOf(0.0, 0.0, 0.0);
-    Length const patch_z = flagHitVolume(base).patch.center_z_mm * mm;
-    Vec3d const at_base =
-        plantedAt(tableBlastAt(WeaponType::k_grenade_impact_explosive, base), base);
-    EXPECT_GT(at_base.z, 0.0);
-    Vec3d const level = plantedAt(
-        tableBlastAt(WeaponType::k_disc_launcher_s, Vec3<Length>{0.0 * mm, -600.0 * mm, patch_z}),
-        base);
-    ASSERT_GT(magnitudeOf(level), 0.0) << "setup: within the radius";
-    EXPECT_NEAR(level.z, 0.0, 1e-6 * magnitudeOf(level));
 }
 
 }  // namespace unbound

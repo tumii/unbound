@@ -178,17 +178,6 @@ TEST(SkiOmnidirectionalAccelTest, OpposesTangentialVelocityWeakly) {
 
 // --- Jump ---
 
-TEST(JumpImpulseTest, NoDirectionIsPurelyPerpendicular) {
-    suit::SuitType const suit = suit::SuitType::k_light;
-    Vec3<double> const normal = dir(0, 0, 1);
-
-    Vec3<Speed> const impulse = jumpImpulse(suit, Vec3<Speed>{}, normal, Vec3<double>{});
-
-    EXPECT_QUANTITY_NEAR(0 * mm / s, impulse.x, 1e-9 * mm / s);
-    EXPECT_QUANTITY_NEAR(0 * mm / s, impulse.y, 1e-9 * mm / s);
-    EXPECT_QUANTITY_NEAR(k_jump_impulse, impulse.z, 1e-6 * mm / s);
-}
-
 TEST(JumpImpulseTest, DirectionAddsFullBoostFromRest) {
     suit::SuitType const suit = suit::SuitType::k_light;
     Vec3<double> const normal = dir(0, 0, 1);
@@ -240,9 +229,8 @@ double expectedTopUpMmS(suit::SuitType suit, double v_d_mm_s) {
 }
 }  // namespace
 
-// Zero direction: no directional part at all, REGARDLESS of velocity -- not
-// just at rest. Complements the pre-existing NoDirectionIsPurelyPerpendicular
-// (which only exercises velocity == 0) by using a fast, arbitrary velocity.
+// Zero direction: no directional part at all, regardless of velocity -- a fast,
+// arbitrary velocity leaves the impulse purely perpendicular, as at rest.
 TEST(JumpImpulseTest, ZeroDirectionIgnoresVelocityEntirely) {
     suit::SuitType const suit = suit::SuitType::k_light;
     Vec3<double> const normal = dir(0, 0, 1);

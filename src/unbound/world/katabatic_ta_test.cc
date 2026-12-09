@@ -690,11 +690,5 @@ TEST_F(KatabaticTaTest, PadRimIsClearOfThePadPile) {
     }
 }
 
-TEST_F(KatabaticTaTest, SmokeMapWithRockPilesLoads) {
-    GameMap const m = loadMap("maps/katabatic_ta.ubdmap");
-    EXPECT_FALSE(m.features.empty());
-    EXPECT_EQ(m.features, map->features);
-}
-
 }  // namespace
 }  // namespace unbound

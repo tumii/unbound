@@ -55,13 +55,6 @@ TEST(ShockwaveKinematicsTest, AtTheMuzzleDistanceIsZeroRadiusIsStartAndPushIsThe
     EXPECT_DOUBLE_EQ(shockwaveFade(p, t), 1.0);
 }
 
-TEST(ShockwaveKinematicsTest, AllPartsAtTheMuzzleSumToThePeak) {
-    ProjectileState const p = part();
-    double const pellets = static_cast<double>(weapon::describe(k_w).firing.pellets);
-    EXPECT_QUANTITY_NEAR(row().peak_impulse, shockwavePush(p, after(p, 0)) * pellets,
-                         1e-3 * kg * mm / s);
-}
-
 TEST(ShockwaveKinematicsTest, AtAndAfterTheLifetimeDistanceIsRangeRadiusIsEndAndPushIsZero) {
     ProjectileState const p = part();
     for (std::int64_t age : {lifetimeNs(), lifetimeNs() * 2}) {

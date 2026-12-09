@@ -133,18 +133,6 @@ TEST(CueRecipeTest, FireRecipesDifferAcrossFamilies) {
     }
 }
 
-// The heavy pistol's fire cue is a different, strictly lower recipe than the pistol's, for
-// either origin.
-TEST(CueRecipeTest, RevolverFireIsBelowAndUnlikeThePistolForEitherOrigin) {
-    for (SoundOrigin const origin : {SoundOrigin::k_local, SoundOrigin::k_remote}) {
-        SynthRecipe const pistol = cueRecipe(cue(SoundKind::k_fire, WeaponType::k_pistol, origin));
-        SynthRecipe const revolver =
-            cueRecipe(cue(SoundKind::k_fire, WeaponType::k_revolver, origin));
-        EXPECT_NE(revolver, pistol) << static_cast<int>(origin);
-        EXPECT_LT(revolver.nominal_hz, pistol.nominal_hz) << static_cast<int>(origin);
-    }
-}
-
 // The heavy pistol's fire recipe differs from every other weapon's, the protector's included.
 TEST(CueRecipeTest, RevolverFireDiffersFromEveryOtherWeapon) {
     for (SoundOrigin const origin : {SoundOrigin::k_local, SoundOrigin::k_remote}) {
@@ -159,9 +147,15 @@ TEST(CueRecipeTest, RevolverFireDiffersFromEveryOtherWeapon) {
 }
 
 // The heavy pistol's recipe holds every pistol layer with its frequencies times
-// k_heavy_bullet_pitch, plus at least one further layer; nominal_hz scales the same way.
+// k_heavy_bullet_pitch, plus at least one further layer; nominal_hz scales the same way. It
+// sits strictly below the pistol for either origin.
 TEST(CueRecipeTest, RevolverFireIsThePistolLoweredByTheHeavyFactorPlusALayer) {
     static_assert(k_heavy_bullet_pitch > 0.0 && k_heavy_bullet_pitch < 1.0);
+    for (SoundOrigin const origin : {SoundOrigin::k_local, SoundOrigin::k_remote}) {
+        EXPECT_LT(cueRecipe(cue(SoundKind::k_fire, WeaponType::k_revolver, origin)).nominal_hz,
+                  cueRecipe(cue(SoundKind::k_fire, WeaponType::k_pistol, origin)).nominal_hz)
+            << static_cast<int>(origin);
+    }
     SynthRecipe const pistol = cueRecipe(cue(SoundKind::k_fire, WeaponType::k_pistol));
     SynthRecipe const revolver = cueRecipe(cue(SoundKind::k_fire, WeaponType::k_revolver));
     EXPECT_GT(revolver.layers.size(), pistol.layers.size());
@@ -720,13 +714,6 @@ TEST(CueRecipeTest, ImpalerXssAreTheirFamilysSmallRecipeScaledByOneCommonFactor)
             }
         }
     }
-}
-
-TEST(CueRecipeTest, ImpalerXssSoundAboveTheirFamilysSmallImpaler) {
-    double const plain = cueRecipe(cue(SoundKind::k_fire, WeaponType::k_impaler_xs)).nominal_hz;
-    double const ex = cueRecipe(cue(SoundKind::k_fire, WeaponType::k_imploder_xs)).nominal_hz;
-    EXPECT_GT(plain, cueRecipe(cue(SoundKind::k_fire, WeaponType::k_impaler_s)).nominal_hz);
-    EXPECT_GT(ex, cueRecipe(cue(SoundKind::k_fire, WeaponType::k_imploder_s)).nominal_hz);
 }
 
 }  // namespace

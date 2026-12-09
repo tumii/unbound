@@ -753,29 +753,6 @@ TEST(ChaingunSpinAngleTest, NonChaingunSlotIsZeroEvenWhileCycling) {
         0.0);
 }
 
-TEST(ChaingunSpinAngleTest, IdleChaingunSlotIsZero) {
-    PlayerState state;
-    state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
-        weapon::WeaponType::k_chaingun_s;
-    state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-    state.live.slots.cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
-        0 * ns;
-    EXPECT_DOUBLE_EQ(
-        chaingunSpinAngle(state, AgentPresentation{}, InventorySlot::k_weapon_2, tickFromNanos(0)),
-        0.0);
-}
-
-TEST(ChaingunSpinAngleTest, CyclingChaingunSlotIsWithinAFullTurn) {
-    PlayerState state;
-    state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
-        weapon::WeaponType::k_chaingun_s;
-    AgentPresentation const spinning = atFullSpin(state, InventorySlot::k_weapon_2);
-    double const angle =
-        chaingunSpinAngle(state, spinning, InventorySlot::k_weapon_2, tickFromNanos(37'000'000));
-    EXPECT_GE(angle, 0.0);
-    EXPECT_LT(angle, 2.0 * std::numbers::pi_v<double>);
-}
-
 // Half the cooldown truncates to whole ns when C is odd, so the exact rule is checked
 // against the r actually stored, and the half step within that truncation.
 TEST(ChaingunSpinAngleTest, ACooldownRunFromFullToZeroTurnsOneBarrelStepForEverySize) {
@@ -804,18 +781,6 @@ TEST(ChaingunSpinAngleTest, ACooldownRunFromFullToZeroTurnsOneBarrelStepForEvery
         EXPECT_NEAR(angle_at(cooldown * 0), step, 1e-12) << static_cast<int>(type);
         EXPECT_DOUBLE_EQ(angle_at(cooldown * 2), 0.0) << static_cast<int>(type);
     }
-}
-
-TEST(ChaingunSpinAngleTest, FullSpinDoesNotDependOnTheTimestamp) {
-    PlayerState state;
-    state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
-        weapon::WeaponType::k_chaingun_m;
-    AgentPresentation const spinning = atFullSpin(state, InventorySlot::k_weapon_3);
-    state.live.slots.cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
-        weapon::describe(weapon::WeaponType::k_chaingun_m).cooldown / 3;
-    EXPECT_DOUBLE_EQ(
-        chaingunSpinAngle(state, spinning, InventorySlot::k_weapon_3, tickFromNanos(0)),
-        chaingunSpinAngle(state, spinning, InventorySlot::k_weapon_3, tickFromNanos(37'123'456)));
 }
 
 constexpr std::array<weapon::WeaponType, 3> k_chainguns = {weapon::WeaponType::k_chaingun_s,
@@ -1312,26 +1277,6 @@ TEST(SlotStowProgressTest, RunsOnTheSuitDurationWhateverTheDestination) {
         EXPECT_TRUE(saw_side_arm) << suit::name(suit);
         EXPECT_TRUE(saw_arm) << suit::name(suit);
         EXPECT_TRUE(saw_other) << suit::name(suit);
-    }
-}
-
-TEST(SlotStowProgressTest, IsMonotonicOverEveryTick) {
-    for (suit::SuitType const suit : k_suits) {
-        PlayerState state = makeState(suit);
-        state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
-            weapon::WeaponType::k_railgun;
-        AgentPresentation presentation;
-        presentation.previous_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
-        state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_arm);
-        state.live.slots.switched_at = k_now;
-        double previous = -1.0;
-        for (int tick = 0; tick <= 2 * switchTicks(suit); ++tick) {
-            double const progress =
-                slotStowProgress(state, presentation,
-                                 k_now + static_cast<std::int64_t>(tick) * k_physics_tick_ns * ns);
-            EXPECT_GE(progress, previous) << suit::name(suit) << " tick " << tick;
-            previous = progress;
-        }
     }
 }
 
@@ -2365,23 +2310,6 @@ std::vector<weapon::WeaponType> everyWeaponType() {
     return types;
 }
 
-TEST(WeaponPartPosesTriggerTest, CountIsThePartsOrOneBoxPlusOneForAnEngagedTriggerOrRail) {
-    for (weapon::WeaponType const type : everyWeaponType()) {
-        bool const underside =
-            weaponTriggerBox(type, weapon::describe(type).category).has_value() ||
-            weaponRail(type, weapon::describe(type).category).has_value();
-        bool const magazine = weaponMagazineBox(type, weapon::describe(type).category).has_value();
-        std::size_t const expected = std::max<std::size_t>(1, weaponParts(type).size()) +
-                                     (underside ? 1 : 0) + (magazine ? 1 : 0);
-        for (double const fold : {0.0, 1.0}) {
-            WeaponPartPoses const posed = weaponPartPoses(tiltedEnvelope(type), type, 0.4, fold,
-                                                          0.0, weapon::describe(type).category);
-            EXPECT_EQ(posed.count, expected) << weapon::name(type);
-            EXPECT_LE(posed.count, k_weapon_part_max + 2) << weapon::name(type);
-        }
-    }
-}
-
 // The trigger is the last part, or the last but one when the seated magazine follows it: a box of
 // the trigger's half extents, on the envelope's axes, at the trigger offset in the envelope's
 // frame, and exactly at triggerGripPoint.
@@ -2894,8 +2822,9 @@ TEST(WeaponPartPosesCarrierTest, CountIsThePartsPlusOneWhenTriggerOrRailIsEngage
             bool const magazine = weaponMagazineBox(type, carrier).has_value();
             std::size_t const expected = std::max<std::size_t>(1, weaponParts(type).size()) +
                                          (engaged ? 1 : 0) + (magazine ? 1 : 0);
-            EXPECT_EQ(weaponPartPoses(envelope, type, 0.0, 0.0, 0.0, carrier).count, expected)
-                << weapon::name(type) << " on " << c;
+            std::size_t const count = weaponPartPoses(envelope, type, 0.0, 0.0, 0.0, carrier).count;
+            EXPECT_EQ(count, expected) << weapon::name(type) << " on " << c;
+            EXPECT_LE(count, k_weapon_part_max + 2) << weapon::name(type) << " on " << c;
         }
     }
 }

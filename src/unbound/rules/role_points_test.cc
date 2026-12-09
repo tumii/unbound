@@ -23,7 +23,10 @@ RoleActionRow const& rowOf(RoleAction action) {
     return k_role_actions[static_cast<std::size_t>(action)];
 }
 
-// The expected share from the header's rule, written as a table: [holder][owner].
+// The expected share from the header's rule, written as a table: [holder][owner]. The own role
+// earns in full (the diagonal), the partner pairs capper/offense and defense/on-flag share 60 both
+// ways, a flex holder earns 30 of every other role, a flex-owned row pays only a flex holder, and
+// an unrelated role earns nothing.
 std::int64_t expectedShare(R holder, R owner) {
     constexpr std::int64_t k_table[5][5] = {
         //  flex capper offense defense on_flag   (owner)
@@ -43,30 +46,6 @@ TEST(RoleSharePercentTest, AllTwentyFivePairsFollowTheShareRule) {
                 << "holder " << static_cast<int>(holder) << " owner " << static_cast<int>(owner);
         }
     }
-}
-
-TEST(RoleSharePercentTest, TheOwnRoleEarnsInFull) {
-    for (R const r : k_roles) EXPECT_EQ(roleSharePercent(r, r), 100);
-}
-
-TEST(RoleSharePercentTest, ThePartnerPairsShareSixtyBothWays) {
-    EXPECT_EQ(roleSharePercent(R::k_capper, R::k_offense), 60);
-    EXPECT_EQ(roleSharePercent(R::k_offense, R::k_capper), 60);
-    EXPECT_EQ(roleSharePercent(R::k_defense, R::k_on_flag), 60);
-    EXPECT_EQ(roleSharePercent(R::k_on_flag, R::k_defense), 60);
-}
-
-TEST(RoleSharePercentTest, AFlexOwnerRowPaysOnlyAFlexHolder) {
-    EXPECT_EQ(roleSharePercent(R::k_flex, R::k_flex), 100);
-    for (R const holder : {R::k_capper, R::k_offense, R::k_defense, R::k_on_flag}) {
-        EXPECT_EQ(roleSharePercent(holder, R::k_flex), 0) << static_cast<int>(holder);
-    }
-}
-
-TEST(RoleSharePercentTest, AnUnrelatedRoleEarnsNothing) {
-    EXPECT_EQ(roleSharePercent(R::k_offense, R::k_defense), 0);
-    EXPECT_EQ(roleSharePercent(R::k_capper, R::k_on_flag), 0);
-    EXPECT_EQ(roleSharePercent(R::k_defense, R::k_capper), 0);
 }
 
 TEST(GrabSpeedMultiplierTest, EachClassHasItsMultiplier) {

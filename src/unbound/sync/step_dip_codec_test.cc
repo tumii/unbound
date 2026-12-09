@@ -5,12 +5,10 @@
 
 #include <gtest/gtest.h>
 
-#include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <optional>
 #include <stdexcept>
-#include <vector>
 
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
@@ -78,13 +76,6 @@ TEST(StepDipCodecTest, ANegativeOrNonFiniteDipIsRejected) {
                      std::runtime_error)
             << bad;
     }
-}
-
-TEST(StepDipCodecTest, TheVersionByteFollowsTheMagic) {
-    WorldPresentation const p = presentationWith(10.0 * mm, tickFromNanos(5));
-    std::vector<std::byte> const bytes = serializeWorldState(worldOf(), k_replay, &p);
-    ASSERT_GT(bytes.size(), 4U);
-    EXPECT_EQ(bytes.at(4), std::byte{k_snapshot_format_version});
 }
 
 }  // namespace

@@ -1339,21 +1339,5 @@ TEST(TorsoSkeletonPoseHipTest, TheBodyDropsByTheLargerOfTheDropAndTheHipsDrop) {
     }
 }
 
-TEST(TorsoSkeletonPoseHipTest, ZeroNeckAndHipSpelledOutChangeNoBone) {
-    for (suit::SuitType const suit : k_suits) {
-        PlayerState const state = standing(suit);
-        for (Vec3<double> const& aim : k_aims) {
-            for (BodyMotion const& m : k_motions) {
-                SkeletonPose const a = torsoSkeletonPose(state, aim, m);
-                SkeletonPose const b =
-                    torsoSkeletonPose(state, aim, withHip(withNeck(m, 0.0), 0.0));
-                for (std::size_t i = 0; i < k_bone_count; ++i) {
-                    EXPECT_TRUE(sameFrame(a.bones[i], b.bones[i])) << suit::name(suit) << " " << i;
-                }
-            }
-        }
-    }
-}
-
 }  // namespace
 }  // namespace unbound

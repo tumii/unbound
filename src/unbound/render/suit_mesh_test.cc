@@ -785,6 +785,9 @@ TEST_P(BuildSuitMeshesTest, JointSphereRingPointsLieOnTheDrawnSphere) {
             EXPECT_NEAR(d, drawn, k_tol) << j;
         }
         EXPECT_EQ(toneCount(m_layers[i].base, MeshTone::k_undersuit), ring_points + 2);
+        if (part.kind != BodyPartKind::k_shoulder_joint) {
+            EXPECT_EQ(m.vertices.size(), ring_points + 2);
+        }
     }
 }
 
@@ -1042,8 +1045,16 @@ TEST_P(BuildSuitMeshesTest, ThePackSlotDrawsTheFlaredFootBelowTheFloor) {
 }
 
 TEST_P(BuildSuitMeshesTest, TwoCallsGiveIdenticalMeshes) {
-    std::array<EntityMeshData, k_body_part_max> const again =
-        combinedLayers(buildSuitMeshes(GetParam(), render::SuitMeshStyle{}));
+    std::array<SuitPartMeshes, k_body_part_max> const again_layers =
+        buildSuitMeshes(GetParam(), render::SuitMeshStyle{});
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        SCOPED_TRACE(i);
+        EXPECT_EQ(again_layers[i].base.indices, m_layers[i].base.indices);
+        EXPECT_EQ(again_layers[i].armor.indices, m_layers[i].armor.indices);
+        ASSERT_EQ(again_layers[i].base.vertices.size(), m_layers[i].base.vertices.size());
+        ASSERT_EQ(again_layers[i].armor.vertices.size(), m_layers[i].armor.vertices.size());
+    }
+    std::array<EntityMeshData, k_body_part_max> const again = combinedLayers(again_layers);
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         ASSERT_EQ(again[i].vertices.size(), m_meshes[i].vertices.size()) << i;
         EXPECT_EQ(again[i].indices, m_meshes[i].indices) << i;
@@ -2203,25 +2214,6 @@ TEST_P(BuildSuitMeshesTest, NoArmArmourVertexMeetsAStowOrAnOrb) {
         }
     }
     EXPECT_EQ(checked, 6);
-}
-
-TEST_P(BuildSuitMeshesTest, AJointSpheresRingsLieOnItsDrawnRadius) {
-    for (std::size_t i = 0; i < k_body_part_max; ++i) {
-        BodyPart const& part = body()[i];
-        if (!isJointSphere(part.kind)) continue;
-        SCOPED_TRACE(i);
-        FrameOffsetMm const joint = jointOf(part);
-        double const drawn = drawnJointRadius(GetParam(), part);
-        std::size_t const ring_points = sphereRingPoints(drawn);
-        ASSERT_GE(m_meshes[i].vertices.size(), ring_points + 2);
-        for (std::size_t j = 0; j < ring_points; ++j) {
-            EXPECT_NEAR(dist(bodyFramePoint(m_meshes[i].vertices[j], joint), rfu(part.a)), drawn,
-                        k_tol)
-                << j;
-        }
-        if (part.kind == BodyPartKind::k_shoulder_joint) continue;
-        EXPECT_EQ(m_meshes[i].vertices.size(), ring_points + 2);
-    }
 }
 
 // --- tube radius bound and symmetry ---
@@ -3474,18 +3466,6 @@ TEST_P(BuildSuitMeshesTest, BothHeadLayersLieInsideTheHelmetEnvelope) {
         return;
     }
     ADD_FAILURE() << "no head";
-}
-
-TEST_P(BuildSuitMeshesTest, TwoCallsGiveIdenticalLayers) {
-    std::array<SuitPartMeshes, k_body_part_max> const again =
-        buildSuitMeshes(GetParam(), render::SuitMeshStyle{});
-    for (std::size_t i = 0; i < k_body_part_max; ++i) {
-        SCOPED_TRACE(i);
-        EXPECT_EQ(again[i].base.indices, m_layers[i].base.indices);
-        EXPECT_EQ(again[i].armor.indices, m_layers[i].armor.indices);
-        ASSERT_EQ(again[i].base.vertices.size(), m_layers[i].base.vertices.size());
-        ASSERT_EQ(again[i].armor.vertices.size(), m_layers[i].armor.vertices.size());
-    }
 }
 
 // --- torso plates ---
@@ -5856,23 +5836,6 @@ TEST_P(FacetedPlatesTest, TwoCallsGiveIdenticalArmour) {
         SCOPED_TRACE(i);
         expectSameMeshExactly(again[i].armor, layers()[i].armor);
     }
-}
-
-// Printed, not asserted: the rest gaps between the torso pieces.
-TEST_P(FacetedPlatesTest, TheTorsoPiecesRestGapsArePrinted) {
-    if (!plates().abdomen_plate) GTEST_SKIP() << "no abdomen plate";
-    auto const span = [&](BodyPartKind kind) {
-        std::pair<double, double> out{1e18, -1e18};
-        for (EntityVertex const& v : armourOf(kind).vertices) {
-            double const up = bodyFramePoint(v, jointOf(centrePart(kind)))[2];
-            out = {std::min(out.first, up), std::max(out.second, up)};
-        }
-        return out;
-    };
-    std::printf("[measured] %s rest gaps: chest-abdomen %.1f mm, abdomen-pelvis %.1f mm\n",
-                std::string(suit::name(GetParam())).c_str(),
-                span(BodyPartKind::k_chest).first - span(BodyPartKind::k_abdomen).second,
-                span(BodyPartKind::k_abdomen).first - span(BodyPartKind::k_pelvis).second);
 }
 
 std::size_t heavyPartIndex(BodyPartKind kind) {

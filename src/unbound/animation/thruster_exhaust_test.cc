@@ -325,30 +325,6 @@ TEST(IsThrusterOrbObstacleTest, TheForwardBoundaryIsStrict) {
     }
 }
 
-TEST(IsThrusterOrbObstacleTest, EveryNonHeelOrbBlocksAMainAlongEveryExhaust) {
-    for (ThrusterRole const role : k_main_role_list) {
-        for (ThrusterRole const other : k_all_roles) {
-            if (isHeelRole(other)) continue;
-            for (V const& e : exhaustSamples()) {
-                EXPECT_TRUE(isThrusterOrbObstacle(role, other, e))
-                    << static_cast<int>(role) << " other " << static_cast<int>(other);
-            }
-        }
-    }
-}
-
-TEST(IsThrusterOrbObstacleTest, EveryOrbBlocksANonMainRoleAlongEveryExhaust) {
-    for (ThrusterRole const role : k_all_roles) {
-        if (isMainRole(role)) continue;
-        for (ThrusterRole const other : k_all_roles) {
-            for (V const& e : exhaustSamples()) {
-                EXPECT_TRUE(isThrusterOrbObstacle(role, other, e))
-                    << static_cast<int>(role) << " other " << static_cast<int>(other);
-            }
-        }
-    }
-}
-
 // Over every pair and every sample: exempt exactly for a main role, a heel other and a
 // forward-and-down exhaust, at any positive scale.
 TEST(IsThrusterOrbObstacleTest, IsExactlyTheMainHeelForwardDownExemptionAndScaleInvariant) {

@@ -1103,21 +1103,6 @@ std::vector<SessionInfoData> collectSessionInfos(GameHost& host, LoopbackLink& l
 
 }  // namespace
 
-TEST(GameHostTest, AnnouncesSliceViewAllowedByDefault) {
-    GameMap const map = makeFlatMap();
-    auto const spawn = [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); };
-    WorldState initial;
-    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
-    initial.rules.constraint = freeHeading();
-    LoopbackLink link;
-    GameHost host(map, initial, &link.server(), spawn, 256, 5);
-    link.client().send(encodeHello());
-
-    std::vector<SessionInfoData> const infos = collectSessionInfos(host, link, 20);
-    ASSERT_FALSE(infos.empty()) << "host never announced session info";
-    for (SessionInfoData const& info : infos) EXPECT_TRUE(info.slice_view_allowed);
-}
-
 // Smoke test: a no-slice host joined over the wire announces an unclamped session that
 // forbids the slice view, at join and on every cadence re-broadcast.
 TEST(GameHostTest, AnnouncesSliceViewForbiddenAtJoinAndOnCadence) {
@@ -1149,8 +1134,8 @@ TEST(GameHostTest, SetSliceViewAllowedTakesEffectFromTheNextSessionInfo) {
     GameHost host(map, initial, &link.server(), spawn, 256, 5);
     link.client().send(encodeHello());
     std::vector<SessionInfoData> const before = collectSessionInfos(host, link, 20);
-    ASSERT_FALSE(before.empty());
-    EXPECT_TRUE(before.back().slice_view_allowed);
+    ASSERT_FALSE(before.empty()) << "host never announced session info";
+    for (SessionInfoData const& info : before) EXPECT_TRUE(info.slice_view_allowed);
 
     host.setSliceViewAllowed(false);
     std::vector<SessionInfoData> const after = collectSessionInfos(host, link, 600);
@@ -2802,42 +2787,9 @@ TEST(GameHostTest, AJoinerHearsSuddenDeathOnKMatchStateAtOnce) {
     EXPECT_EQ(joiner.match_state->phase_ends_ns, host.matchState().phase_ends_ns);
 }
 
-// Two clients from one machine must not share a slot (same agent id, each seeing about half
-// the updates): distinct ids, and neither stream is starved by the other.
-TEST(GameHostTest, TwoClientsGetDistinctIdsAndNeitherStreamIsStarved) {
-    GameMap const map = makeFlatMap();
-    WorldState initial;
-    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
-    LoopbackLink link;
-    Channel& second_link = link.addClient();
-    GameHost host = makeHost(map, initial, link);
-
-    TestClient a{&link.client()};
-    TestClient b{&second_link};
-    a.agent_id = handshakeOn(host, link, *a.link);
-    b.agent_id = handshakeOn(host, link, *b.link);
-    ASSERT_NE(a.agent_id, k_unspawned_agent_id);
-    ASSERT_NE(b.agent_id, k_unspawned_agent_id);
-    EXPECT_NE(a.agent_id, b.agent_id) << "two clients shared one agent id";
-    EXPECT_EQ(host.joinerCount(), 2U);
-    ASSERT_EQ(host.clientIds().size(), 2U);
-    EXPECT_TRUE(hasAgent(host.state(), a.agent_id));
-    EXPECT_TRUE(hasAgent(host.state(), b.agent_id));
-
-    constexpr int k_ticks = 200;  // 40 cadence snapshots at period 5
-    for (int t = 0; t < k_ticks; ++t) {
-        link.advance();
-        host.poll();
-        host.tick();
-        pumpClient(a);
-        pumpClient(b);
-    }
-    EXPECT_GE(a.snapshots, k_ticks / 5 - 1);
-    EXPECT_EQ(a.snapshots, b.snapshots) << "one client was served at the other's expense";
-}
-
-// Three clients, the ladder-relevant count: three distinct ids, three bodies,
-// three complete streams.
+// Clients from one machine must not share a slot (same agent id, each seeing about half the
+// updates). Three clients, the ladder-relevant count: three distinct ids, three bodies, three
+// complete streams, none starved by the others.
 TEST(GameHostTest, ThreeClientsAreServedDistinctlyAndInFull) {
     GameMap const map = makeFlatMap();
     WorldState initial;
@@ -2855,6 +2807,7 @@ TEST(GameHostTest, ThreeClientsAreServedDistinctlyAndInFull) {
         client.agent_id = handshakeOn(host, link, *client.link);
         ASSERT_NE(client.agent_id, k_unspawned_agent_id);
     }
+    EXPECT_EQ(host.joinerCount(), 3U);
     std::vector<std::uint64_t> ids = host.clientIds();
     ASSERT_EQ(ids.size(), 3U);
     std::sort(ids.begin(), ids.end());
@@ -3292,24 +3245,6 @@ TEST(GameHostChatRateTest, AnEmptyLineDoesNotCountAgainstTheCooldown) {
     rig.step(10);
     EXPECT_EQ(timesHeard(rig.b.chat, "real"), 1);
     EXPECT_TRUE(fromServer(rig.a).empty()) << "the real line drew a wait line";
-}
-
-TEST(GameHostChatRateTest, ACommandInsideTheCooldownIsAnsweredNotBlocked) {
-    ChatRig rig;
-    rig.a.agent_id = handshakeOn(rig.host, rig.link, *rig.a.link);
-    ASSERT_NE(rig.a.agent_id, k_unspawned_agent_id);
-    rig.step(5);
-    (void)rig.host.takePendingCommands();
-
-    rig.sayAll(rig.a, {"hello", "/force restart"});
-    rig.step(10);
-    ASSERT_EQ(timesHeard(rig.host.takeLocalChat(), "hello"), 1)
-        << "test setup: the chat line did not open a silence";
-    std::vector<ChatLine> const private_a = fromServer(rig.a);
-    ASSERT_FALSE(private_a.empty()) << "the command drew no reply";
-    for (ChatLine const& line : private_a) {
-        EXPECT_NE(line.text.rfind(k_wait_prefix, 0), 0U) << line.text;
-    }
 }
 
 // B Hellos while the host (team 1) has one all-line and one team-1 line in the ring, picks

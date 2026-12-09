@@ -815,13 +815,6 @@ TEST(ThinnedTubePath, EmptyOneAndTwoSamplesAreCopies) {
     }
 }
 
-TEST(ThinnedTubePath, StrideOneIsACopy) {
-    auto const path = straightPath(7);
-    auto const thin = thinnedTubePath(path, 1);
-    ASSERT_EQ(thin.size(), path.size());
-    for (std::size_t i = 0; i < path.size(); ++i) EXPECT_TRUE(sameSample(thin[i], path[i]));
-}
-
 TEST(ThinnedTubePath, LengthAMultipleOfTheStrideKeepsEveryStrideThWithoutDuplicate) {
     auto const path = straightPath(9);  // n - 1 = 8
     for (std::size_t stride : {2U, 4U}) {

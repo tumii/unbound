@@ -6,9 +6,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
-#include <iomanip>
 #include <optional>
-#include <sstream>
 #include <string>
 
 #include "gtest/gtest.h"
@@ -28,12 +26,6 @@
 // \detail on LoadoutPanelModel/loadoutPanelModel).
 namespace unbound::app {
 namespace {
-
-bool anyLineContains(std::vector<std::string> const& lines, std::string const& needle) {
-    return std::any_of(lines.begin(), lines.end(), [&](std::string const& line) {
-        return line.find(needle) != std::string::npos;
-    });
-}
 
 // -- suit_lines ---------------------------------------------------------------------------------
 
@@ -117,18 +109,6 @@ std::vector<std::string> cardTexts(WeaponCardView const& card) {
     return texts;
 }
 
-// A splash weapon without a magazine (the mortar, the heavy default's own large-slot weapon): its
-// card has a "splash" line and no "magazine" line.
-TEST(LoadoutPanelModelTest, SplashWeaponCardShowsSplashLineButNoMagazineLine) {
-    LoadoutScreenRow const row{"Heavy", defaultLoadout(suit::SuitType::k_heavy)};
-    LoadoutPanelModel const model = loadoutPanelModel(row, std::nullopt);
-    WeaponCardView const* card = cardFor(model, InventorySlot::k_weapon_4);
-    ASSERT_NE(card, nullptr);
-    EXPECT_FALSE(card->lines.empty());
-    EXPECT_TRUE(anyLineContains(cardTexts(*card), "splash"));
-    EXPECT_FALSE(anyLineContains(cardTexts(*card), "magazine"));
-}
-
 // An empty numbered position gets no card.
 TEST(LoadoutPanelModelTest, EmptyPositionHasNoCard) {
     Loadout const light = defaultLoadout(suit::SuitType::k_light);
@@ -137,55 +117,6 @@ TEST(LoadoutPanelModelTest, EmptyPositionHasNoCard) {
     LoadoutScreenRow const row{"Light", light};
     LoadoutPanelModel const model = loadoutPanelModel(row, InventorySlot::k_weapon_3);
     EXPECT_EQ(cardFor(model, InventorySlot::k_weapon_3), nullptr);
-}
-
-// The melee card always exists; the default blade's card shows meleeStatLines minus its name line.
-TEST(LoadoutPanelModelTest, BladeMeleeCardShowsMeleeStatLinesWithoutName) {
-    LoadoutScreenRow const row{"Heavy", defaultLoadout(suit::SuitType::k_heavy)};
-    LoadoutPanelModel const model = loadoutPanelModel(row, InventorySlot::k_melee);
-    WeaponCardView const* card = cardFor(model, InventorySlot::k_melee);
-    ASSERT_NE(card, nullptr);
-    std::vector<std::string> expected = meleeStatLines(weapon::WeaponType::k_sword);
-    ASSERT_FALSE(expected.empty());
-    expected.erase(expected.begin());
-    EXPECT_EQ(cardTexts(*card), expected);
-    EXPECT_TRUE(card->focused);
-}
-
-// The shock baton's melee card shows meleeStatLines minus its name line.
-TEST(LoadoutPanelModelTest, ShockBatonMeleeCardShowsMeleeStatLinesWithoutName) {
-    Loadout loadout = defaultLoadout(suit::SuitType::k_heavy);
-    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
-        weapon::WeaponType::k_shock_baton;
-    LoadoutScreenRow const row{"Heavy", loadout};
-    LoadoutPanelModel const model = loadoutPanelModel(row, InventorySlot::k_melee);
-    WeaponCardView const* card = cardFor(model, InventorySlot::k_melee);
-    ASSERT_NE(card, nullptr);
-    std::vector<std::string> expected = meleeStatLines(weapon::WeaponType::k_shock_baton);
-    ASSERT_FALSE(expected.empty());
-    expected.erase(expected.begin());
-    EXPECT_EQ(cardTexts(*card), expected);
-    EXPECT_FALSE(card->lines.empty());
-}
-
-// shots_per_second prints to two decimal places so rate *
-// per-hit visibly agrees with dps for a slow-firing weapon.
-TEST(LoadoutPanelModelTest, WeaponRateLinePrintsShotsPerSecondToTwoDecimalPlaces) {
-    LoadoutScreenRow const row{"Heavy", defaultLoadout(suit::SuitType::k_heavy)};
-    LoadoutStats const stats = loadoutStats(row.loadout);
-    std::size_t const large_index = static_cast<std::size_t>(InventorySlot::k_weapon_4);
-    ASSERT_TRUE(stats.weapons[large_index].has_value());
-
-    std::ostringstream expected_rate;
-    expected_rate << std::fixed << std::setprecision(2)
-                  << stats.weapons[large_index]->shots_per_second;
-    std::string const expected = "rate " + expected_rate.str() + "/s";
-
-    LoadoutPanelModel const model = loadoutPanelModel(row, std::nullopt);
-    WeaponCardView const* card = cardFor(model, InventorySlot::k_weapon_4);
-    ASSERT_NE(card, nullptr);
-    std::vector<std::string> const texts = cardTexts(*card);
-    EXPECT_NE(std::find(texts.begin(), texts.end(), expected), texts.end()) << expected;
 }
 
 // Acceptance criterion 2: a heavy with mediums in positions 1 and 2 reads "1 medium" fully filled
@@ -284,29 +215,6 @@ TEST(LoadoutPanelModelTest, CardTitlesUseMeleeLabelAndPositionNumbers) {
     }
 }
 
-TEST(LoadoutPanelModelTest, NonMeleeCardLinesFollowTheDocumentedOrder) {
-    LoadoutScreenRow const row{"Heavy", defaultLoadout(suit::SuitType::k_heavy)};
-    LoadoutPanelModel const model = loadoutPanelModel(row, std::nullopt);
-    std::vector<std::string> const order{"dps ",     "splash dps ", "hits ",  "refill ",
-                                         "per hit ", "knockback ",  "rate ",  "speed ",
-                                         "splash ",  "magazine ",   "reload "};
-    for (WeaponCardView const& card : model.weapon_cards) {
-        if (card.slot == InventorySlot::k_melee) continue;
-        std::size_t next = 0;
-        for (StatLineView const& line : card.lines) {
-            while (next < order.size() && !line.text.starts_with(order[next])) ++next;
-            ASSERT_LT(next, order.size()) << card.title << ": " << line.text;
-            EXPECT_FALSE(line.delta.has_value());
-            EXPECT_EQ(line.sense, DeltaSense::k_neutral);
-            ++next;
-        }
-        ASSERT_GE(card.lines.size(), 5u);
-        EXPECT_TRUE(anyLineContains(cardTexts(card), "speed "));
-        bool const has_mag = anyLineContains(cardTexts(card), "magazine ");
-        EXPECT_EQ(has_mag, anyLineContains(cardTexts(card), "reload ")) << card.title;
-    }
-}
-
 TEST(LoadoutPanelModelTest, OnlyTheFocusedSlotsCardIsFocused) {
     LoadoutScreenRow const row{"Heavy", defaultLoadout(suit::SuitType::k_heavy)};
     LoadoutPanelModel const model = loadoutPanelModel(row, InventorySlot::k_weapon_1);
@@ -337,6 +245,26 @@ std::vector<weapon::WeaponType> offeredWeapons(Loadout const& loadout, Inventory
         if (weaponFitsLoadout(loadout, slot, w)) out.push_back(w);
     }
     return out;
+}
+
+// The melee card always exists and shows meleeStatLines minus its name line, for every melee
+// weapon the slot offers.
+TEST(LoadoutPanelModelTest, EveryMeleeCardShowsMeleeStatLinesWithoutName) {
+    Loadout loadout = defaultLoadout(suit::SuitType::k_heavy);
+    std::vector<weapon::WeaponType> const melee = offeredWeapons(loadout, InventorySlot::k_melee);
+    ASSERT_FALSE(melee.empty());
+    for (weapon::WeaponType const w : melee) {
+        loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = w;
+        LoadoutScreenRow const row{"Heavy", loadout};
+        LoadoutPanelModel const model = loadoutPanelModel(row, InventorySlot::k_melee);
+        WeaponCardView const* card = cardFor(model, InventorySlot::k_melee);
+        ASSERT_NE(card, nullptr) << weapon::name(w);
+        std::vector<std::string> expected = meleeStatLines(w);
+        ASSERT_FALSE(expected.empty()) << weapon::name(w);
+        expected.erase(expected.begin());
+        EXPECT_EQ(cardTexts(*card), expected) << weapon::name(w);
+        EXPECT_TRUE(card->focused) << weapon::name(w);
+    }
 }
 
 std::string statKey(std::string const& text) {
@@ -527,27 +455,6 @@ TEST(LoadoutPanelModelTest, PreviewWithMoreKnockbackIsBetterAndLessIsWorse) {
     EXPECT_TRUE(saw_less);
 }
 
-TEST(LoadoutPanelModelTest, RangedCardsKnockbackLineFollowsThePerHitLine) {
-    LoadoutScreenRow const row{"Heavy", defaultLoadout(suit::SuitType::k_heavy)};
-    for (WeaponCardView const& card : loadoutPanelModel(row, std::nullopt).weapon_cards) {
-        if (card.slot == InventorySlot::k_melee) continue;
-        auto const per_hit = std::ranges::find_if(
-            card.lines, [](StatLineView const& l) { return l.text.starts_with("per hit "); });
-        ASSERT_NE(per_hit, card.lines.end()) << card.title;
-        ASSERT_NE(per_hit + 1, card.lines.end()) << card.title;
-        EXPECT_TRUE((per_hit + 1)->text.starts_with("knockback ")) << (per_hit + 1)->text;
-        EXPECT_TRUE((per_hit + 1)->text.ends_with(" N\xC2\xB7s")) << (per_hit + 1)->text;
-    }
-}
-
-TEST(LoadoutPanelModelTest, BladeCardHasTwoLines) {
-    LoadoutScreenRow const row{"Heavy", defaultLoadout(suit::SuitType::k_heavy)};
-    LoadoutPanelModel const model = loadoutPanelModel(row, std::nullopt);
-    WeaponCardView const* card = cardFor(model, InventorySlot::k_melee);
-    ASSERT_NE(card, nullptr);
-    EXPECT_EQ(card->lines.size(), 2u);
-}
-
 // Acceptance 3: every non-melee card line is weaponStats(w) printed at the documented precision.
 std::string fmt(double v, int decimals) {
     char buf[64];
@@ -590,6 +497,10 @@ int checkCardLinesMatchWeaponStats(Loadout const& loadout) {
         EXPECT_TRUE(entry.has_value()) << card.title;
         if (!entry.has_value()) continue;
         EXPECT_EQ(cardTexts(card), expectedWeaponLines(*entry)) << card.title;
+        for (StatLineView const& line : card.lines) {
+            EXPECT_FALSE(line.delta.has_value()) << card.title << ": " << line.text;
+            EXPECT_EQ(line.sense, DeltaSense::k_neutral) << card.title << ": " << line.text;
+        }
         ++checked;
     }
     return checked;

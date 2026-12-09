@@ -174,9 +174,6 @@ class SourceDirForTest(unittest.TestCase):
 
 class RouteTest(unittest.TestCase):
 
-    def test_root_is_index_html(self):
-        self.assertEqual(s.route("GET", "/"), ("static", "index.html"))
-
     def test_table(self):
         cases = [
             (("GET", "/"), ("static", "index.html")),

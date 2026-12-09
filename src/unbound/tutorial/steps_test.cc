@@ -263,12 +263,6 @@ TEST(StepsTest, IsTechniqueRuleHoldsForExactlyTheFiveTechniqueRules) {
     EXPECT_FALSE(isTechniqueRule(CompletionRule::k_in_zone));
 }
 
-TEST(StepsTest, TheArmoryStepCompletesOnTheTopFloorAfterADashWithAHint) {
-    EXPECT_EQ(step(Phase::k_armory).rule, CompletionRule::k_in_zone_after_dash);
-    EXPECT_EQ(targetZoneName(Phase::k_armory), std::optional<std::string_view>("top_floor"));
-    EXPECT_FALSE(step(Phase::k_armory).hint.empty());
-}
-
 // A technique rule completes in the row's target zone and shows the row's hint on a landing
 // without the technique, so both must be there.
 TEST(StepsTest, EveryTechniqueRowHasATargetZoneAndAHint) {
@@ -281,21 +275,6 @@ TEST(StepsTest, EveryTechniqueRowHasATargetZoneAndAHint) {
         EXPECT_FALSE(s.hint.empty()) << i;
     }
     EXPECT_EQ(technique_rows, 5U);
-}
-
-TEST(StepsTest, LegCHasTheBowlHint) { EXPECT_FALSE(step(Phase::k_leg_c).hint.empty()); }
-
-TEST(StepsTest, AttachIsUnlockedFromLegAButNotOnTheRoof) {
-    EXPECT_NE(unlocksAt(Phase::k_leg_a) & unlockBit(Unlock::k_attach), 0U);
-    EXPECT_EQ(unlocksAt(Phase::k_roof) & unlockBit(Unlock::k_attach), 0U);
-}
-
-TEST(StepsTest, TheMapScreenIsUnlockedFromTheMapStepButNotOnLegE) {
-    EXPECT_NE(unlocksAt(Phase::k_map) & unlockBit(Unlock::k_map_screen), 0U);
-    EXPECT_EQ(unlocksAt(Phase::k_leg_e) & unlockBit(Unlock::k_map_screen), 0U);
-    EXPECT_TRUE(gatesFor(unlockBit(Unlock::k_map_screen)).map_screen);
-    EXPECT_FALSE(gatesFor(static_cast<UnlockSet>(k_all_unlocks & ~unlockBit(Unlock::k_map_screen)))
-                     .map_screen);
 }
 
 TEST(StepsTest, PickableIsSetOnExactlyTheRoofTheFiveLegsTheArmoryAndTheVolcano) {

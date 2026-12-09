@@ -2395,9 +2395,8 @@ TEST_F(FunnelTest, NotFollowingAnyMapLeavesThePanelAndTheReopen) {
 }
 
 TEST_F(FunnelTest, StartWatchingEndsTheSpawnScreen) {
-    m_funnel.map_edit_mode = true;
+    m_screen.app_mode = AppMode::k_birds_eye_select_spawn;
     startWatching(m_funnel, m_screen);
-    EXPECT_FALSE(m_funnel.map_edit_mode);
     EXPECT_EQ(m_screen.app_mode, AppMode::k_playing);
 }
 

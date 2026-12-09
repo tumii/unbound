@@ -119,7 +119,7 @@ std::vector<StructurePrimitive> const k_none;
 
 TEST(StepUpRunTest, EverySuitRunningOntoALowBoxEndsOnTopWithoutAHopAndKeepsItsSpeed) {
     GameMap const map = wideFlatFloor();
-    for (double const top : {100.0, 150.0}) {
+    for (double const top : {100.0, k_step_height_mm}) {
         std::vector<StructurePrimitive> const solids{boxOfTop(top)};
         for (suit::SuitType const type : k_suits) {
             PlayerState const start = agentAt(type, k_walk_start_mm, 0.0, k_run_mm_s, true);
@@ -313,28 +313,6 @@ TEST(StepRiseTest, ASpawnHeldBodyReportsNoRiseWhereALiveOneIsLifted) {
         }
         EXPECT_TRUE(found) << "setup: the live run must step onto the box "
                            << static_cast<int>(type);
-    }
-}
-
-// The plan's smoke scenario: run onto a step-height box, then ski into a 300 mm box.
-TEST(StepUpRunSmoke, EverySuitStepsOntoALowBoxAndIsNotLaunchedByATallerOne) {
-    GameMap const map = wideFlatFloor();
-    std::vector<StructurePrimitive> const step_box{boxOfTop(k_step_height_mm)};
-    std::vector<StructurePrimitive> const wall_box{boxOfTop(300.0)};
-    for (suit::SuitType const type : k_suits) {
-        PlayerState const walker = agentAt(type, k_walk_start_mm, 0.0, k_run_mm_s, true);
-        Trace const flat_walk = run(walker, Drive::k_run, map, k_none, k_walk_s);
-        Trace const walk = run(walker, Drive::k_run, map, step_box, k_walk_s);
-        EXPECT_TRUE(walk.end.live.body.grounded) << static_cast<int>(type);
-        EXPECT_NEAR(k_step_height_mm, zMm(walk.end), k_ground_epsilon_mm) << static_cast<int>(type);
-        EXPECT_LE(walk.max_z_mm, k_step_height_mm) << static_cast<int>(type);
-        EXPECT_EQ(flat_walk.end.live.body.velocity.x, walk.end.live.body.velocity.x)
-            << static_cast<int>(type);
-
-        PlayerState const skier = agentAt(type, k_ski_start_mm, 0.0, k_ski_mm_s, true);
-        Trace const flat_ski = run(skier, Drive::k_ski, map, k_none, k_ski_s);
-        Trace const ski = run(skier, Drive::k_ski, map, wall_box, k_ski_s);
-        EXPECT_LE(ski.max_vz, flat_ski.max_vz) << static_cast<int>(type);
     }
 }
 

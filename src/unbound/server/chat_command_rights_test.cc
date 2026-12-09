@@ -771,17 +771,6 @@ TEST(HelpGrammarTest, EverySlashWordInHelpIsKnownToEveryRights) {
     }
 }
 
-TEST(HelpGrammarTest, TheReplyIsTheConstant) {
-    CommandReply const reply = runChatCommand(cmd("help", {"x"}), context(CommandRights::k_player));
-    EXPECT_FALSE(reply.command.has_value());
-    ASSERT_EQ(reply.lines.size(), k_chat_command_help.size());
-    for (std::size_t i = 0; i < reply.lines.size(); ++i) {
-        EXPECT_EQ(reply.lines[i], k_chat_command_help[i]);
-        EXPECT_GE(reply.lines[i].size(), 1u);
-        EXPECT_LE(reply.lines[i].size(), 48u);
-    }
-}
-
 // --- the reply shape over every form ------------------------------------------------------------
 
 TEST(ReplyShapeTest, EveryFormUnderEveryRightsIsExactlyOneShape) {

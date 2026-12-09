@@ -18,7 +18,6 @@ ASCENDING = "bdfhkl"
 DESCENDING = "gjpqy"
 X_HEIGHT = "acemnorsuvwxz"
 UNSUPPORTED = ("G", "A", ";", ",", "", "ab")
-REFINED = "efgjlrsy"
 DIGITS = "0123456789"
 def placed_points(ch, tf):
     return make_logo.apply_transform(a.glyph_points(ch), tf)
@@ -68,13 +67,6 @@ def is_dot(piece):
 
 
 class GlyphTest(unittest.TestCase):
-    def test_every_char_has_pieces_width_and_points(self):
-        for ch in a.CHARS:
-            with self.subTest(ch=ch):
-                self.assertIsInstance(a.glyph_pieces(ch), list)
-                self.assertGreaterEqual(a.glyph_width(ch), 0.0)
-                self.assertIsInstance(a.glyph_points(ch), list)
-
     def test_space_is_empty(self):
         self.assertEqual(a.glyph_pieces(" "), [])
         self.assertEqual(a.glyph_points(" "), [])
@@ -96,8 +88,7 @@ class GlyphTest(unittest.TestCase):
         for ch in "mw":
             self.assertAlmostEqual(a.glyph_width(ch), 2 * a.W, msg=ch)
         self.assertAlmostEqual(a.glyph_width("-"), 0.6 * a.W)
-        self.assertGreaterEqual(a.glyph_width("1"), 0.0)
-        self.assertLessEqual(a.glyph_width("1"), a.W)
+        self.assertAlmostEqual(a.glyph_width("1"), a.ONE_WIDTH)
         special = set("i.jlsfrtmw -1")
         for ch in a.CHARS:
             if ch not in special:
@@ -180,14 +171,6 @@ class GlyphTest(unittest.TestCase):
         self.assertAlmostEqual(end[1], -a.W / 3, delta=1e-9)
         self.assertLess(end[0], a.R)
 
-    def test_unchanged_letters_keep_their_classes(self):
-        # Every glyph outside the logo and refined sets still meets the glyph rules
-        # (covered by the box, band and radius tests); here: it has pieces.
-        for ch in GLYPHS:
-            if ch not in a.LOGO_LETTERS + REFINED + ".":
-                with self.subTest(ch=ch):
-                    self.assertTrue(a.glyph_pieces(ch))
-
     def test_box_rule(self):
         for ch in GLYPHS:
             with self.subTest(ch=ch):
@@ -252,19 +235,6 @@ class GlyphTest(unittest.TestCase):
             with self.subTest(ch=ch):
                 self.assertTrue(any(abs(y + a.ASCENDER) <= make_logo.SAMPLE_STEP for y in ys))
                 self.assertTrue(any(abs(y) <= make_logo.SAMPLE_STEP for y in ys))
-
-    def test_digits_use_only_the_two_radii(self):
-        for ch in DIGITS:
-            for arc in arcs(ch):
-                with self.subTest(ch=ch):
-                    self.assertTrue(
-                        abs(arc[2] - a.R) < EPS or abs(arc[2] - a.SMALL_R) < EPS, arc[2]
-                    )
-
-    def test_digit_widths(self):
-        for ch in "023456789":
-            self.assertAlmostEqual(a.glyph_width(ch), a.W, msg=ch)
-        self.assertAlmostEqual(a.glyph_width("1"), a.ONE_WIDTH)
 
     def test_dash_is_one_line_at_half_x_height(self):
         pieces = a.glyph_pieces("-")

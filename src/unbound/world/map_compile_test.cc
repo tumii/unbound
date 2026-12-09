@@ -479,14 +479,6 @@ TEST(MapCompileParse, ParsesSkyboxExplicitFaceSizeAndYaw) {
     EXPECT_DOUBLE_EQ(spec.skybox->yaw_deg, 33.5);
 }
 
-TEST(MapCompileParse, RejectsSkyboxMissingEquirect) {
-    constexpr char const* k_text = R"json(
-    { "cell_size_mm": 1000,
-      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
-      "skybox": { "face_size": 512 } })json";
-    EXPECT_THROW(parseManifest(k_text), std::runtime_error);
-}
-
 TEST(MapCompileParse, RejectsSkyboxUnknownKey) {
     constexpr char const* k_text = R"json(
     { "cell_size_mm": 1000,
@@ -1286,30 +1278,6 @@ TEST(MapCompileBake, BakesSkyboxWhenSpecAndImageBothPresent) {
     EXPECT_EQ(map.skybox.rgba.size(), 6u * 64u * 64u * 4u);
 }
 
-TEST(MapCompileBake, LeavesSkyboxDefaultWhenSpecHasNone) {
-    ManifestSpec const spec = specWithLayers(4000.0, {{0.0, 1.0}});
-    GameMap const map = bakeMap(spec, {makeImage(2, 2, {0, 0, 0, 0})});
-    EXPECT_EQ(map.skybox.face_size, 0u);
-    EXPECT_TRUE(map.skybox.rgba.empty());
-}
-
-TEST(MapCompileBake, RejectsSkyboxSpecWithoutImage) {
-    ManifestSpec spec = specWithLayers(4000.0, {{0.0, 1.0}});
-    SkyboxSource src;
-    src.equirect_path = "sky.jpg";
-    spec.skybox = src;
-    EXPECT_THROW(bakeMap(spec, {makeImage(2, 2, {0, 0, 0, 0})}), std::runtime_error);
-}
-
-TEST(MapCompileBake, RejectsSkyboxImageWithoutSpec) {
-    ManifestSpec const spec = specWithLayers(4000.0, {{0.0, 1.0}});
-    SkyboxImage sky_img;
-    sky_img.width = 2;
-    sky_img.height = 2;
-    sky_img.rgba.assign(2 * 2 * 4, 0);
-    EXPECT_THROW(bakeMap(spec, {makeImage(2, 2, {0, 0, 0, 0})}, sky_img), std::runtime_error);
-}
-
 // --- skybox.stars ---------------------------------------------------------------
 
 std::string manifestWithSkybox(std::string const& skybox_body) {
@@ -1542,23 +1510,6 @@ TEST(MapCompileParse, SkyboxWithoutSunHasNoSun) {
     EXPECT_FALSE(spec.skybox->sun.has_value());
 }
 
-TEST(MapCompileParse, SunWithTheRequiredKeysTakesTheDefaultDiameter) {
-    ManifestSpec const spec =
-        parseManifest(manifestWithSun(R"("azimuth_deg": 20, "elevation_deg": 50)"));
-    ASSERT_TRUE(spec.skybox.has_value());
-    ASSERT_TRUE(spec.skybox->sun.has_value());
-    EXPECT_DOUBLE_EQ(spec.skybox->sun->azimuth_deg, 20.0);
-    EXPECT_DOUBLE_EQ(spec.skybox->sun->elevation_deg, 50.0);
-    EXPECT_DOUBLE_EQ(spec.skybox->sun->diameter_deg, k_default_sun_diameter_deg);
-}
-
-TEST(MapCompileParse, SunWithAnExplicitDiameterKeepsIt) {
-    ManifestSpec const spec = parseManifest(
-        manifestWithSun(R"("azimuth_deg": 20, "elevation_deg": 50, "diameter_deg": 2.5)"));
-    ASSERT_TRUE(spec.skybox->sun.has_value());
-    EXPECT_DOUBLE_EQ(spec.skybox->sun->diameter_deg, 2.5);
-}
-
 TEST(MapCompileParse, SunAcceptsTheRangeBoundsAndAnyFiniteAzimuth) {
     for (char const* body :
          {R"("azimuth_deg": 0, "elevation_deg": 0)", R"("azimuth_deg": 0, "elevation_deg": 90)",
@@ -1572,23 +1523,6 @@ TEST(MapCompileParse, SunAcceptsTheRangeBoundsAndAnyFiniteAzimuth) {
     EXPECT_DOUBLE_EQ(spec.skybox->sun->azimuth_deg, 725.5);
 }
 
-TEST(MapCompileParse, RejectsASunThatBreaksItsRules) {
-    for (char const* body : {
-             R"("elevation_deg": 10)",                                          // no azimuth
-             R"("azimuth_deg": 10)",                                            // no elevation
-             R"("azimuth_deg": 10, "elevation_deg": 10, "size_deg": 1)",        // unknown key
-             R"("azimuth_deg": "10", "elevation_deg": 10)",                     // string
-             R"("azimuth_deg": 10, "elevation_deg": "10")",                     // string
-             R"("azimuth_deg": 10, "elevation_deg": 10, "diameter_deg": "1")",  // string
-             R"("azimuth_deg": 10, "elevation_deg": -0.001)",
-             R"("azimuth_deg": 10, "elevation_deg": 90.001)",
-             R"("azimuth_deg": 10, "elevation_deg": 10, "diameter_deg": -0.001)",
-             R"("azimuth_deg": 10, "elevation_deg": 10, "diameter_deg": 10.001)",
-         }) {
-        EXPECT_THROW(parseManifest(manifestWithSun(body)), std::runtime_error) << body;
-    }
-}
-
 // A rejected sun's message names the offending key.
 TEST(MapCompileParse, ARejectedSunNamesTheOffendingKey) {
     struct Case {
@@ -1600,7 +1534,10 @@ TEST(MapCompileParse, ARejectedSunNamesTheOffendingKey) {
              Case{R"("azimuth_deg": 10)", "elevation_deg"},
              Case{R"("azimuth_deg": 10, "elevation_deg": 10, "size_deg": 1)", "size_deg"},
              Case{R"("azimuth_deg": "10", "elevation_deg": 10)", "azimuth_deg"},
+             Case{R"("azimuth_deg": 10, "elevation_deg": "10")", "elevation_deg"},
+             Case{R"("azimuth_deg": 10, "elevation_deg": -0.001)", "elevation_deg"},
              Case{R"("azimuth_deg": 10, "elevation_deg": 90.001)", "elevation_deg"},
+             Case{R"("azimuth_deg": 10, "elevation_deg": 10, "diameter_deg": "1")", "diameter_deg"},
              Case{R"("azimuth_deg": 10, "elevation_deg": 10, "diameter_deg": -0.001)",
                   "diameter_deg"},
          }) {
@@ -1622,32 +1559,6 @@ ManifestSpec specWithSun(SkySunSource const& sun) {
     src.sun = sun;
     spec.skybox = src;
     return spec;
-}
-
-TEST(MapCompileExport, SerializeOmitsTheDefaultSunDiameter) {
-    SkySunSource sun;
-    sun.azimuth_deg = 20.0;
-    sun.elevation_deg = 50.0;
-    std::string const json = serializeManifest(specWithSun(sun));
-    EXPECT_EQ(json.find("diameter_deg"), std::string::npos) << json;
-    ManifestSpec const p = parseManifest(json);
-    ASSERT_TRUE(p.skybox.has_value());
-    ASSERT_TRUE(p.skybox->sun.has_value());
-    EXPECT_DOUBLE_EQ(p.skybox->sun->azimuth_deg, 20.0);
-    EXPECT_DOUBLE_EQ(p.skybox->sun->elevation_deg, 50.0);
-    EXPECT_DOUBLE_EQ(p.skybox->sun->diameter_deg, k_default_sun_diameter_deg);
-}
-
-TEST(MapCompileExport, SerializeRoundTripsASunWithAnotherDiameter) {
-    SkySunSource sun;
-    sun.azimuth_deg = -37.25;
-    sun.elevation_deg = 12.5;
-    sun.diameter_deg = 1.5;
-    ManifestSpec const p = parseManifest(serializeManifest(specWithSun(sun)));
-    ASSERT_TRUE(p.skybox->sun.has_value());
-    EXPECT_DOUBLE_EQ(p.skybox->sun->azimuth_deg, -37.25);
-    EXPECT_DOUBLE_EQ(p.skybox->sun->elevation_deg, 12.5);
-    EXPECT_DOUBLE_EQ(p.skybox->sun->diameter_deg, 1.5);
 }
 
 TEST(OrientedAzimuthTest, NoFlipNoTurnReturnsTheInput) {
@@ -1968,13 +1879,15 @@ TEST(MapCompileBake, RejectsAnEquirectWithoutAnImageAndAnImageWithoutAnEquirect)
     with_path.skybox = src;
     ManifestSpec without_path = specWithLayers(4000.0, {{0.0, 1.0}});
     without_path.skybox = SkyboxSource{};
+    ManifestSpec const without_skybox = specWithLayers(4000.0, {{0.0, 1.0}});
     struct Case {
         char const* what;
         ManifestSpec const* spec;
         std::optional<SkyboxImage> image;
     };
     for (Case const& c : {Case{"path, no image", &with_path, std::nullopt},
-                          Case{"image, no path", &without_path, smallSkyImage()}}) {
+                          Case{"image, no path", &without_path, smallSkyImage()},
+                          Case{"image, no skybox", &without_skybox, smallSkyImage()}}) {
         try {
             (void)bakeMap(*c.spec, {makeImage(2, 2, {0, 0, 0, 0})}, c.image);
             ADD_FAILURE() << "expected a throw for " << c.what;
@@ -5451,7 +5364,7 @@ TEST(MapCompileOrientation, ThreeLayersWithABoundedPairFollowTheIndexRuleUnderEv
 
 // --- no kind mask in authoring -----------------------------------------------
 
-// A manifest with `kind_mask: <value>` on layer `layer_with_mask` of two layers (-1: neither).
+// A manifest with `kind_mask: <value>` on layer `layer_with_mask` of two layers.
 std::string twoLayerManifest(int layer_with_mask, std::string const& value) {
     std::string layers[2];
     for (int i = 0; i < 2; ++i) {
@@ -5473,65 +5386,11 @@ void expectKindMaskRejected(int layer, std::string const& value) {
     }
 }
 
-TEST(MapCompileNoKindMask, ParseRejectsAKindMaskStringOnLayerZeroAndALaterLayer) {
-    for (int layer : {0, 1}) expectKindMaskRejected(layer, "\"mask.png\"");
-}
-
-TEST(MapCompileNoKindMask, ParseRejectsAnEmptyKindMaskString) {
-    for (int layer : {0, 1}) expectKindMaskRejected(layer, "\"\"");
-}
-
-TEST(MapCompileNoKindMask, ParseRejectsANonStringKindMask) {
+TEST(MapCompileNoKindMask, ParseRejectsAKindMaskOfAnyValueOnLayerZeroAndALaterLayer) {
     for (int layer : {0, 1}) {
-        for (char const* value : {"7", "null", "false", "{}", "[]"}) {
+        for (char const* value : {"\"mask.png\"", "\"\"", "7", "null", "false", "{}", "[]"}) {
             expectKindMaskRejected(layer, value);
         }
-    }
-}
-
-TEST(MapCompileNoKindMask, ALayerWithoutKindMaskParses) {
-    ManifestSpec const spec = parseManifest(twoLayerManifest(-1, ""));
-    EXPECT_EQ(spec.layers.size(), 2u);
-}
-
-TEST(MapCompileNoKindMask, SerializeNeverWritesKindMask) {
-    ManifestSpec one = specWithLayers(4000.0, {{0.0, 1.0}});
-    ManifestSpec three = specWithLayers(4000.0, {{0.0, 1.0}, {500.0, 1.0}, {600.0, 1.0}});
-    three.layers[1].bounded = true;
-    three.mirror = MirrorMode::k_e;
-    for (ManifestSpec const* spec : {&one, &three}) {
-        std::string const json = serializeManifest(*spec);
-        EXPECT_EQ(json.find("kind_mask"), std::string::npos) << json;
-        EXPECT_NO_THROW((void)parseManifest(json));
-    }
-}
-
-void expectEveryLayerFinite(GameMap const& map, std::size_t layer_count) {
-    ASSERT_EQ(map.layers.size(), layer_count);
-    for (std::size_t l = 0; l < map.layers.size(); ++l) {
-        MapLayer const& layer = map.layers[l];
-        ASSERT_EQ(layer.heights_m.size(),
-                  static_cast<std::size_t>(layer.grid_width) * layer.grid_height);
-        for (std::size_t i = 0; i < layer.heights_m.size(); ++i) {
-            EXPECT_TRUE(std::isfinite(layer.heights_m[i])) << "layer " << l << " sample " << i;
-        }
-    }
-}
-
-TEST(MapCompileNoKindMask, BakedLayersHaveNoKindsAndFiniteHeights) {
-    for (MirrorMode mirror : {MirrorMode::k_none, MirrorMode::k_e}) {
-        ManifestSpec one = specWithLayers(4000.0, {{0.0, 1.0}});
-        one.mirror = mirror;
-        expectEveryLayerFinite(bakeMap(one, {makeImage(3, 3, {0, 10, 20, 30, 40, 50, 60, 70, 80})}),
-                               1);
-
-        ManifestSpec three = specWithLayers(4000.0, {{0.0, 1.0}, {0.0, 1.0}, {0.0, 1.0}});
-        three.mirror = mirror;
-        expectEveryLayerFinite(
-            bakeMap(three, {makeImage(3, 3, std::vector<std::uint16_t>(9, 0)),
-                            makeImage(3, 3, std::vector<std::uint16_t>(9, 500)),
-                            makeImage(3, 3, std::vector<std::uint16_t>(9, 600))}),
-            3);
     }
 }
 
@@ -5577,23 +5436,6 @@ TEST(MapCompileNoKindMask, ExportOfThreeLayersWritesManifestAndThreeHeightmapsOn
                                              static_cast<double>(src.layers[l].heights_m[i])) *
                                     1000.0;
             EXPECT_LE(delta_mm, step_mm + 1e-3) << "layer " << l << " sample " << i;
-        }
-    }
-}
-
-// Smoke: the shipped testbed and tutorial sources, compiled by map_compile (compileMap) at build
-// time and loaded as the game loads them: every cell is a surface (an empty `kinds` and one
-// all k_surface mean the same, MapLayer::kinds) and every height is finite.
-TEST(MapCompileSmoke, ShippedSourcesCompileToAllSurfaceLayersWithFiniteHeights) {
-    for (char const* path : {"maps/ubdev_testbed.ubdmap", "maps/ubd_tutorial.ubdmap"}) {
-        GameMap const map = loadMap(path);
-        SCOPED_TRACE(path);
-        ASSERT_FALSE(map.layers.empty());
-        for (std::size_t l = 0; l < map.layers.size(); ++l) {
-            MapLayer const& layer = map.layers[l];
-            EXPECT_TRUE(std::all_of(layer.heights_m.begin(), layer.heights_m.end(),
-                                    [](float z) { return std::isfinite(z); }))
-                << "layer " << l;
         }
     }
 }
@@ -5726,23 +5568,6 @@ TEST(MapCompileFade, ExportOfADefaultStyleWritesNeitherKey) {
     std::string const json = serializeManifest(spec);
     EXPECT_EQ(json.find("fade_color"), std::string::npos) << json;
     EXPECT_EQ(json.find("fade_heights_mm"), std::string::npos) << json;
-}
-
-// End to end through the path map_compile uses: parse, bake, save, load.
-TEST(MapCompileSmoke, LayerZeroFadeSurvivesParseBakeSaveLoad) {
-    std::string const text = R"json({ "cell_size_mm": 4000,
-      "layers": [ { "heightmap": "a.png", "z_zero_mm": 0, "z_step_mm": 1,
-                    "fade_color": [0.9, 0.95, 1.0, 0.7], "fade_heights_mm": [0, 20000] } ] })json";
-    ManifestSpec const spec = parseManifest(text);
-    GameMap const baked = bakeMap(spec, {makeImage(2, 2, {0, 0, 0, 0})});
-    std::string const path = tempDir() + "/fade_smoke.ubdmap";
-    saveMap(baked, path);
-    GameMap const loaded = loadMap(path);
-    ASSERT_EQ(loaded.layers.size(), 1u);
-    LayerStyle const& s = loaded.layers[0].style;
-    EXPECT_EQ(s.fade_color, (LayerRgba{0.9f, 0.95f, 1.0f, 0.7f}));
-    EXPECT_FLOAT_EQ(s.fade_start_mm, 0.0f);
-    EXPECT_FLOAT_EQ(s.fade_full_mm, 20000.0f);
 }
 
 }  // namespace

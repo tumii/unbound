@@ -172,23 +172,6 @@ std::array<GameConfig::Binding GameConfig::*, ui::k_voice_grid_size> voiceGridFi
             &GameConfig::bind_voice_bot_5};
 }
 
-TEST(VoiceGridConfigTest, DefaultsAreTheCanonicalLettersByPosition) {
-    GameConfig const d{};
-    auto const fields = voiceGridFields();
-    for (std::size_t i = 0; i < ui::k_voice_grid_size; ++i) {
-        EXPECT_EQ((d.*fields[i]).primary, std::string(1, ui::k_voice_grid_letters[i])) << i;
-        EXPECT_EQ((d.*fields[i]).secondary, "") << i;
-    }
-}
-
-TEST(ResolveShellBindingsTest, BindVoiceMid3IsVoiceGridSeven) {
-    GameConfig config;
-    config.bind_voice_mid_3 = GameConfig::Binding{"K", ""};
-    shell::ShellBindings const bindings = resolveShellBindings(config);
-    EXPECT_TRUE(
-        shell::matches(bindings.voice_grid[7], static_cast<shell::KeyCode>(SDL_SCANCODE_K)));
-}
-
 TEST(ResolveShellBindingsTest, EachVoiceGridFieldLandsAtItsGridIndex) {
     auto const fields = voiceGridFields();
     for (std::size_t i = 0; i < ui::k_voice_grid_size; ++i) {
@@ -217,6 +200,10 @@ TEST(ResolveShellBindingsTest, DefaultVoiceGridGivesEachPositionsLetter) {
         shell::voiceMenuKeyOf(static_cast<shell::KeyCode>(SDL_SCANCODE_H), bindings.voice_grid)
             .has_value());
     EXPECT_FALSE(shell::voiceMenuKeyOf(shell::k_key_escape, bindings.voice_grid).has_value());
+    GameConfig const defaults{};
+    for (auto const field : voiceGridFields()) {
+        EXPECT_EQ((defaults.*field).secondary, "");
+    }
 }
 
 // -- Smoke: config override -> resolved binding -> wheel notch -> mapper ----

@@ -227,19 +227,13 @@ OverviewAgent makeOverviewAgent(std::int16_t heading_milli_x = 0,
 
 TEST(MinimapHeadingDirectionTest, YawOverrideReturnsWorldSpaceCosSinOfTheYaw) {
     OverviewAgent const agent = makeOverviewAgent();  // overview heading irrelevant when yaw is set
-    double const yaw = 1.0;                           // an arbitrary yaw, radians, in (0, pi/2)
+    // Yaw 0 (world +x) and an arbitrary yaw in (0, pi/2), radians.
+    for (double const yaw : {0.0, 1.0}) {
+        std::pair<double, double> const direction = minimapHeadingDirection(agent, yaw);
 
-    std::pair<double, double> const direction = minimapHeadingDirection(agent, yaw);
-
-    EXPECT_NEAR(direction.first, std::cos(yaw), 1e-9);
-    EXPECT_NEAR(direction.second, std::sin(yaw), 1e-9);
-}
-
-TEST(MinimapHeadingDirectionTest, YawZeroPointsAlongWorldPlusX) {
-    OverviewAgent const agent = makeOverviewAgent();
-    std::pair<double, double> const direction = minimapHeadingDirection(agent, 0.0);
-    EXPECT_NEAR(direction.first, 1.0, 1e-9);
-    EXPECT_NEAR(direction.second, 0.0, 1e-9);
+        EXPECT_NEAR(direction.first, std::cos(yaw), 1e-9);
+        EXPECT_NEAR(direction.second, std::sin(yaw), 1e-9);
+    }
 }
 
 TEST(MinimapHeadingDirectionTest, OverviewHeadingPathPassesHeadingMilliUnitsThroughUnreflected) {

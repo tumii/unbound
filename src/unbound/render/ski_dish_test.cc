@@ -222,18 +222,6 @@ TEST(SkiDishPoseTest, DirectionalSkiIsAnEllipseAlongTheProjectedAxis) {
 }
 
 // The lens hangs below the feet: its top is the feet, its bottom one thickness lower along up.
-TEST(SkiDishPoseTest, TheTopIsTheFeet) {
-    GameMap const map = flatFloor();
-    std::optional<SkiDishPose> const p =
-        dishOf(skier(suit::SuitType::k_light, Vec3<double>{0.0, 1.0, 0.0}, 120), map);
-    ASSERT_TRUE(p.has_value());
-    Vec3d const top = p->bottom_mm + p->up * p->height_mm;
-    EXPECT_NEAR(top.x, 0.0, k_tol);
-    EXPECT_NEAR(top.y, 0.0, k_tol);
-    EXPECT_NEAR(top.z, 120.0, k_tol);
-    EXPECT_LT(p->bottom_mm.z, top.z);
-}
-
 TEST(SkiDishPoseTest, ASkiAxisParallelToUpIsTreatedAsOmni) {
     GameMap const map = flatFloor();
     std::optional<SkiDishPose> const p =

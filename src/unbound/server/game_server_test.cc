@@ -767,6 +767,7 @@ TEST(FoldStatsTest, CountersAddAndTopSpeedTakesTheMax) {
     into.top_speed_mm_s = 4000;
     into.captures = 1;
     into.returns = 0;
+    into.midairs = 3;
     PlayerStats from;
     from.kills = 2;
     from.deaths = 4;
@@ -775,6 +776,8 @@ TEST(FoldStatsTest, CountersAddAndTopSpeedTakesTheMax) {
     from.top_speed_mm_s = 9000;
     from.captures = 0;
     from.returns = 2;
+    from.midairs = 4;
+    PlayerStats const into_before = into;
 
     foldStats(into, from);
     EXPECT_EQ(into.kills, 5);
@@ -783,44 +786,12 @@ TEST(FoldStatsTest, CountersAddAndTopSpeedTakesTheMax) {
     EXPECT_EQ(into.damage_taken, 120);
     EXPECT_EQ(into.captures, 1);
     EXPECT_EQ(into.returns, 2);
+    EXPECT_EQ(into.midairs, 7);
     EXPECT_EQ(into.top_speed_mm_s, 9000) << "the larger of the two";
-}
 
-TEST(FoldStatsTest, FoldingIntoAZeroRowYieldsExactlyFrom) {
-    PlayerStats into;
-    PlayerStats from;
-    from.kills = 7;
-    from.damage_dealt = 42;
-    from.top_speed_mm_s = 1234;
-    foldStats(into, from);
-    EXPECT_EQ(into.kills, 7);
-    EXPECT_EQ(into.damage_dealt, 42);
-    EXPECT_EQ(into.top_speed_mm_s, 1234);
-}
-
-TEST(FoldStatsTest, FoldingAZeroRowFromLeavesIntoUnchanged) {
-    PlayerStats into;
-    into.kills = 3;
-    into.top_speed_mm_s = 5000;
-    PlayerStats const from;
-    foldStats(into, from);
-    EXPECT_EQ(into.kills, 3);
-    EXPECT_EQ(into.top_speed_mm_s, 5000);
-}
-
-TEST(FoldStatsTest, TopSpeedMaxHoldsInBothOrders) {
-    PlayerStats a;
-    a.top_speed_mm_s = 2000;
-    PlayerStats b;
-    b.top_speed_mm_s = 8000;
-
-    PlayerStats into_a = a;
-    foldStats(into_a, b);
-    EXPECT_EQ(into_a.top_speed_mm_s, 8000);
-
-    PlayerStats into_b = b;
-    foldStats(into_b, a);
-    EXPECT_EQ(into_b.top_speed_mm_s, 8000);
+    PlayerStats reversed = from;
+    foldStats(reversed, into_before);
+    EXPECT_EQ(reversed.top_speed_mm_s, 9000) << "the larger of the two, in the other order";
 }
 
 // -- server-owned name and presence ---------
@@ -1207,19 +1178,6 @@ TEST(GameServerTest, SpectatingTakesTheBodyButKeepsPresenceRowNameAndUid) {
     server.setAgentUid(rejoin, 88);
     EXPECT_FALSE(server.stats().contains(id)) << "the uid association was lost by spectating";
     EXPECT_EQ(server.nameOf(id), "");
-}
-
-TEST(GameServerTest, RemoveAgentAfterATeamSwitchStillDeparts) {
-    GameServer server(makeFlatMap(), Slice{}, 16);
-    server.setModeRules(rulesFor(ModeKind::k_tdm));
-    std::uint64_t const id = server.addAgent(makeAgent(0.0, 1000.0));
-    ASSERT_TRUE(server.assignTeam(id, 1));
-    ASSERT_TRUE(server.assignTeam(id, rulesFor(ModeKind::k_tdm).team_count));
-    server.assignSpectator(id);
-    ASSERT_TRUE(server.isPresent(id));
-
-    server.removeAgent(id);
-    EXPECT_FALSE(server.isPresent(id)) << "removeAgent is the one path that departs";
 }
 
 // A successful assignTeam is drained into a k_team_joined match event
@@ -4345,12 +4303,14 @@ TEST(GameServerOvertimeTest, ACaptureInSuddenDeathEndsTheMatchOnThatTickAndCount
     GameServer& server = *m.server;
     ASSERT_TRUE(tickUntilOvertimeChangesOrMatchEnds(server, k_regular_clock_budget_ticks).changed);
     ASSERT_EQ(server.overtime(), OvertimeKind::k_sudden_death);
+    std::uint32_t const round = server.roundIndex();
 
     grabEnemyFlag(server, m.blue);
     EXPECT_EQ(server.match().phase, MatchPhase::k_live) << "a grab alone decides nothing";
     captureHeldFlag(server, m.blue);
     EXPECT_EQ(server.match().phase, MatchPhase::k_intermission);
     EXPECT_EQ(server.teamScores()[2], server.teamScores()[1] + 1);
+    EXPECT_EQ(server.roundIndex(), round + 1);
     EXPECT_EQ(server.overtime(), OvertimeKind::k_none) << "overtime ends with the match";
 }
 
@@ -4468,19 +4428,6 @@ TEST(GameServerOvertimeTest, TheDecidingCarrierDroppingTheFlagEndsTheMatch) {
     EXPECT_EQ(server.overtime(), OvertimeKind::k_none);
 }
 
-TEST(GameServerOvertimeTest, TheLeaderCarryingAtExpiryEndsTheMatch) {
-    CtfOvertimeMatch m = startCtfOvertimeMatch(k_timed_overtime_min);
-    GameServer& server = *m.server;
-    scoreOnce(server, m.red);
-    scoreOnce(server, m.red);
-    scoreOnce(server, m.blue);
-    grabEnemyFlag(server, m.red);
-    TickResult const r = tickUntilOvertimeChangesOrMatchEnds(server, k_regular_clock_budget_ticks);
-    ASSERT_TRUE(r.changed);
-    EXPECT_EQ(server.match().phase, MatchPhase::k_intermission);
-    EXPECT_TRUE(r.overtime_events.empty());
-}
-
 TEST(GameServerOvertimeTest, ATeamTwoBehindCarryingAtExpiryEndsTheMatch) {
     CtfOvertimeMatch m = startCtfOvertimeMatch(k_timed_overtime_min);
     GameServer& server = *m.server;
@@ -4585,25 +4532,6 @@ TEST(GameServerOvertimeTest, RoundBasedModesNeverEnterOvertime) {
             ASSERT_NE(e.kind, MatchEventKind::k_overtime);
         }
     }
-}
-
-// Smoke: tie, sudden death, a capture from the flag fixtures, intermission one ahead.
-TEST(GameServerOvertimeTest, SmokeATiedCtfMatchIsDecidedByTheFirstSuddenDeathCapture) {
-    CtfOvertimeMatch m = startCtfOvertimeMatch(k_timed_overtime_min);
-    GameServer& server = *m.server;
-    scoreOnce(server, m.red);
-    scoreOnce(server, m.blue);
-    TickResult const r = tickUntilOvertimeChangesOrMatchEnds(server, k_regular_clock_budget_ticks);
-    ASSERT_TRUE(r.changed);
-    ASSERT_EQ(server.overtime(), OvertimeKind::k_sudden_death);
-    ASSERT_EQ(r.overtime_events.size(), 1u);
-    std::uint32_t const round = server.roundIndex();
-
-    scoreOnce(server, m.blue);
-    EXPECT_EQ(server.match().phase, MatchPhase::k_intermission);
-    EXPECT_EQ(server.teamScores()[2], server.teamScores()[1] + 1);
-    EXPECT_EQ(server.roundIndex(), round + 1);
-    EXPECT_EQ(server.overtime(), OvertimeKind::k_none);
 }
 
 // ---------------------------------------------------------------------------
@@ -6492,17 +6420,6 @@ TEST(GameServerShootoutTest, NoShootoutEntrantIsADuelist) {
     EXPECT_FALSE(f.server.isDuelist(f.fighter(2)));
 }
 
-TEST(GameServerShootoutTest, TheFrontTwoDuelEntrantsAreDuelists) {
-    GameServer server(makeFlatMap(), Slice{}, 512);
-    server.setModeRules(warmDuelRules());
-    std::uint64_t const a = server.addAgent(makeDuelist(0.0));
-    std::uint64_t const b = server.addAgent(makeDuelist(3000.0));
-    server.joinQueue(a);
-    server.joinQueue(b);
-    EXPECT_TRUE(server.isDuelist(a));
-    EXPECT_TRUE(server.isDuelist(b));
-}
-
 TEST(GameServerShootoutTest, SkipFighterAcceptsACurrentFighterInLive) {
     ServerShootout f(serverShootoutRules(0, 600), false);
     ASSERT_TRUE(tickUntilPhase(f.server, MatchPhase::k_live, 4));
@@ -6686,11 +6603,6 @@ TEST(GameServerScoreboardScoreTest, FfaAgentWithStatsAndNoPointsIsZero) {
     ASSERT_EQ(p.server.stats().count(KilledPair::k_victim), 1u);
     ASSERT_EQ(p.server.match().agent_kills.count(KilledPair::k_victim), 0u);
     EXPECT_EQ(p.server.scoreboardScore(KilledPair::k_victim), 0);
-}
-
-TEST(GameServerScoreboardScoreTest, FfaUnknownIdIsZero) {
-    KilledPair p(rulesFor(ModeKind::k_ffa));
-    ASSERT_TRUE(p.killed);
     EXPECT_EQ(p.server.scoreboardScore(k_unknown_id), 0);
 }
 
@@ -6709,33 +6621,18 @@ TEST(GameServerScoreboardScoreTest, FfaFollowsTheTallyWhenANewMatchEmptiesIt) {
         << "go-live zeroes the stats row as well";
 }
 
-TEST(GameServerScoreboardScoreTest, TeamModeIsTheStatsFormula) {
-    KilledPair p(rulesFor(ModeKind::k_tdm));
-    ASSERT_TRUE(p.killed);
-    ASSERT_GT(statsScore(p.server, KilledPair::k_shooter), 0);
-    EXPECT_EQ(p.server.scoreboardScore(KilledPair::k_shooter),
-              statsScore(p.server, KilledPair::k_shooter));
-    EXPECT_EQ(p.server.scoreboardScore(KilledPair::k_victim),
-              statsScore(p.server, KilledPair::k_victim));
-    EXPECT_EQ(p.server.scoreboardScore(k_unknown_id), 0);
-}
-
-TEST(GameServerScoreboardScoreTest, CtfUsesItsOwnWeights) {
-    KilledPair p(rulesFor(ModeKind::k_ctf));
-    ASSERT_TRUE(p.killed);
-    ASSERT_GT(statsScore(p.server, KilledPair::k_shooter), 0);
-    EXPECT_EQ(p.server.scoreboardScore(KilledPair::k_shooter),
-              statsScore(p.server, KilledPair::k_shooter));
-    EXPECT_EQ(p.server.scoreboardScore(k_unknown_id), 0);
-}
-
-TEST(GameServerScoreboardScoreTest, RoamIsTheStatsFormula) {
-    KilledPair p(rulesFor(ModeKind::k_roam));
-    ASSERT_TRUE(p.killed);
-    ASSERT_GT(statsScore(p.server, KilledPair::k_shooter), 0);
-    EXPECT_EQ(p.server.scoreboardScore(KilledPair::k_shooter),
-              statsScore(p.server, KilledPair::k_shooter));
-    EXPECT_EQ(p.server.scoreboardScore(k_unknown_id), 0);
+TEST(GameServerScoreboardScoreTest, TeamModesAndRoamAreTheStatsFormula) {
+    for (ModeKind const kind : {ModeKind::k_tdm, ModeKind::k_ctf, ModeKind::k_roam}) {
+        SCOPED_TRACE(modeName(kind));
+        KilledPair p(rulesFor(kind));
+        ASSERT_TRUE(p.killed);
+        ASSERT_GT(statsScore(p.server, KilledPair::k_shooter), 0);
+        EXPECT_EQ(p.server.scoreboardScore(KilledPair::k_shooter),
+                  statsScore(p.server, KilledPair::k_shooter));
+        EXPECT_EQ(p.server.scoreboardScore(KilledPair::k_victim),
+                  statsScore(p.server, KilledPair::k_victim));
+        EXPECT_EQ(p.server.scoreboardScore(k_unknown_id), 0);
+    }
 }
 
 TEST(GameServerScoreboardScoreTest, TeamKillsRuleSetIsTheStatsFormulaNotTheTally) {

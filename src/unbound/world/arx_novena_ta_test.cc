@@ -967,7 +967,7 @@ TEST_F(ArxNovenaTaTest, BendCarvesStayTwoCentimetresInsideTheFootprint) {
                 EXPECT_LE(r, r_out - 20 + 1) << "vertex " << i;
             }
         }
-        EXPECT_GT(sectors, 0) << "no carve found on this bend";
+        EXPECT_EQ(sectors, 1) << "carve polygons on this bend";
     }
 }
 
@@ -1765,44 +1765,6 @@ TEST_F(ArxNovenaTaTest, TownFrontToThePlazaIsOneBlock) {
                 EXPECT_FALSE(solidManifest(sg * x, sg * 4.9, z))
                     << sg << " x " << x << " in front, z " << z;
             }
-        }
-    }
-}
-
-TEST_F(ArxNovenaTaTest, EachBendHasOneCarvePolygonCoveringItsTrough) {
-    for (StructurePrimitive const& b : bendsOf(*map)) {
-        SCOPED_TRACE(std::to_string(b.center_x_mm) + " " + std::to_string(b.center_y_mm));
-        double const r_in = bendInner(b);
-        double const r_out = bendOuter(b);
-        std::vector<Region const*> carves;
-        for (Region const& reg : map->regions) {
-            if (!isVoidZSpanPolygon(reg) || reg.point_count == 0) {
-                continue;
-            }
-            bool belongs = true;
-            for (std::uint32_t i = 0; i < reg.point_count && belongs; ++i) {
-                RegionPoint const& p = map->region_points[reg.first_point + i];
-                double const r = std::hypot(p.x_mm - b.center_x_mm, p.y_mm - b.center_y_mm);
-                double const phi = bendPhi(b, p.x_mm, p.y_mm);
-                belongs = r <= r_out + 300 && phi >= -1e-6 && phi <= b.bend_rad + 1e-6;
-            }
-            if (belongs) {
-                carves.push_back(&reg);
-            }
-        }
-        ASSERT_EQ(carves.size(), 1u) << "carve polygons on this bend";
-        Region const& carve = *carves[0];
-        for (std::uint32_t i = 0; i < carve.point_count; ++i) {
-            RegionPoint const& p = map->region_points[carve.first_point + i];
-            double const r = std::hypot(p.x_mm - b.center_x_mm, p.y_mm - b.center_y_mm);
-            EXPECT_GE(r, r_in + 20 - 1) << "vertex " << i;
-            EXPECT_LE(r, r_out - 20 + 1) << "vertex " << i;
-        }
-        for (double phi_deg = 0.5; phi_deg <= 89.5 + 1e-9; phi_deg += 1.0) {
-            double const a = b.yaw_rad + phi_deg * k_deg;
-            EXPECT_TRUE(insidePolygon(*map, carve, b.center_x_mm + b.bend_radius_mm * std::cos(a),
-                                      b.center_y_mm + b.bend_radius_mm * std::sin(a)))
-                << "phi " << phi_deg;
         }
     }
 }

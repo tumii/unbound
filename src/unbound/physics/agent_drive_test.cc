@@ -142,14 +142,12 @@ TEST(MoveKeysTest, UnclampedForwardFollowsTheViewAndRightIsClockwiseFromAbove) {
     EXPECT_GT(cross(right.walk, right.view_forward).z, 0.5);
 }
 
-TEST(MoveKeysTest, ViewForwardAtYawZeroFacesPlusX) {
-    MoveKeys const keys = moveKeys(PlayerControls{}, freeHeading());
-    EXPECT_NEAR(keys.view_forward.x, 1.0, 1e-9);
-    EXPECT_NEAR(keys.view_forward.y, 0.0, 1e-9);
-    EXPECT_EQ(keys.view_forward.z, 0.0);
-}
-
 TEST(MoveKeysTest, ViewForwardIsCosSinOfTheYaw) {
+    // Default controls face +x.
+    MoveKeys const zero = moveKeys(PlayerControls{}, freeHeading());
+    EXPECT_NEAR(zero.view_forward.x, 1.0, 1e-9);
+    EXPECT_NEAR(zero.view_forward.y, 0.0, 1e-9);
+    EXPECT_EQ(zero.view_forward.z, 0.0);
     PlayerControls c;
     c.view_yaw = k_yaw_py;
     MoveKeys const quarter = moveKeys(c, freeHeading());

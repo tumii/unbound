@@ -170,19 +170,38 @@ TEST(GrappleMaxLengthTest, ZeroRestUsesTheMinimumStretch) {
                          grappleMaxLength(0.0 * m), 1e-6 * mm);
 }
 
-// 3 m rest: 20% = 0.6 m, under the 1 m floor -- max = 3 + 1 = 4 m.
+namespace {
+
+// The rest length where the percentage stretch equals the floor: min_stretch / stretch_ratio.
+Length grappleCrossoverRest() {
+    weapon::Grapple const* const g = extension<weapon::Grapple>(weapon::WeaponType::k_grapple);
+    return Length{g->min_stretch / g->stretch_ratio};
+}
+
+}  // namespace
+
+// Below the crossover the percentage is under the floor: max = rest + min_stretch.
 TEST(GrappleMaxLengthTest, SmallRestUsesTheAbsoluteFloorNotThePercentage) {
-    EXPECT_QUANTITY_NEAR(4.0 * m, grappleMaxLength(3.0 * m), 1e-6 * m);
+    Length const min_stretch =
+        extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->min_stretch;
+    Length const rest = 0.5 * grappleCrossoverRest();
+    EXPECT_QUANTITY_NEAR(rest + min_stretch, grappleMaxLength(rest), 1e-6 * m);
 }
 
-// 20 m rest: 20% = 4 m, over the 1 m floor -- max = 24 m.
+// Above the crossover the percentage is over the floor: max = rest * (1 + stretch_ratio).
 TEST(GrappleMaxLengthTest, LargeRestUsesThePercentageNotTheFloor) {
-    EXPECT_QUANTITY_NEAR(24.0 * m, grappleMaxLength(20.0 * m), 1e-6 * m);
+    double const ratio = extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->stretch_ratio;
+    Length const rest = 2.0 * grappleCrossoverRest();
+    EXPECT_QUANTITY_NEAR(rest * (1.0 + ratio), grappleMaxLength(rest), 1e-6 * m);
 }
 
-// 5 m rest: 20% == 1 m == the floor exactly -- max = 6 m, the boundary.
-TEST(GrappleMaxLengthTest, FiveMetreRestIsTheExactBoundaryWhereBothTermsAgree) {
-    EXPECT_QUANTITY_NEAR(6.0 * m, grappleMaxLength(5.0 * m), 1e-6 * m);
+// At the crossover both terms agree: max = rest + min_stretch = rest * (1 + stretch_ratio).
+TEST(GrappleMaxLengthTest, TheCrossoverRestIsTheExactBoundaryWhereBothTermsAgree) {
+    weapon::Grapple const* const g = extension<weapon::Grapple>(weapon::WeaponType::k_grapple);
+    Length const rest = grappleCrossoverRest();
+    Length const min_stretch = g->min_stretch;
+    EXPECT_QUANTITY_NEAR(rest + min_stretch, grappleMaxLength(rest), 1e-6 * m);
+    EXPECT_QUANTITY_NEAR(rest * (1.0 + g->stretch_ratio), grappleMaxLength(rest), 1e-6 * m);
 }
 
 TEST(GrappleMaxLengthTest, AlwaysStrictlyGreaterThanRest) {

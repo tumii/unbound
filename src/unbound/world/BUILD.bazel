@@ -1275,8 +1275,6 @@ cc_test(
     name = "map_compile_test",
     srcs = ["map_compile_test.cc"],
     data = [
-        "//maps:ubdev_testbed_ubdmap",
-        "//maps:ubd_tutorial_ubdmap",
         "testdata/converted_t2_manifest.json",
         "testdata/editor_saved_manifest.json",
     ],
@@ -1404,6 +1402,9 @@ cc_test(
     srcs = ["play_bounds_test.cc"],
     deps = [
         ":map_data",
+        ":team_palette",
+        "//unbound/common:color",
+        "//unbound/game:game_mode",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

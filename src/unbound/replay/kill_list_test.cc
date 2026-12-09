@@ -37,13 +37,6 @@ NanosecondI64 at(std::int64_t v) { return NanosecondI64{v * ns}; }
 
 // ---------------------------------------------------------------- killWeaponToken
 
-TEST(KillWeaponTokenTest, AWeaponByteIsTheWeaponsName) {
-    for (auto w : {weapon::WeaponType::k_railgun, weapon::WeaponType::k_disc_launcher_m,
-                   weapon::WeaponType::k_chaingun_s}) {
-        EXPECT_EQ(killWeaponToken(static_cast<std::uint8_t>(w)), weapon::name(w));
-    }
-}
-
 TEST(KillWeaponTokenTest, EveryWeaponByteBelowTheCountIsItsName) {
     for (std::uint8_t b = 0; b < static_cast<std::uint8_t>(weapon::WeaponType::k_count); ++b) {
         EXPECT_EQ(killWeaponToken(b), weapon::name(static_cast<weapon::WeaponType>(b)));

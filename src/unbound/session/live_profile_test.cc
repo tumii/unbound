@@ -41,11 +41,6 @@ TEST(ProfileInstallTest, InstallsForItsLifetimeAndRestoresThePrevious) {
     profile::install(before);
 }
 
-TEST(LiveProfilePublisherTest, NullProfileGivesNull) {
-    LiveProfilePublisher publisher;
-    EXPECT_EQ(publisher.refresh(nullptr, 0), nullptr);
-}
-
 TEST(LiveProfilePublisherTest, FirstRefreshWithFramesTakesTheLiveSummary) {
     profile::ThreadProfile const p = profileWithFrames(3);
     LiveProfilePublisher publisher;

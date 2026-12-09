@@ -46,15 +46,11 @@ TEST(TerrainRendererTest, EveryCeilingLayerAlsoNeedsTheBiasedPipeline) {
 
 // Sign must pull the biased layer's rasterized depth UP: camera3d.hpp's
 // convention is reversed Z, near -> 1, far -> 0 with a GREATER compare
-// (gpu_context.hpp), so a larger depth wins a tied compare -- see header comment.
+// (gpu_context.hpp), so a larger depth wins a tied compare -- see header comment. A zero bias
+// would leave the depth-test tie exactly as ambiguous as without a bias -- the whole point is to
+// break it deterministically.
 TEST(TerrainRendererTest, BiasConstantIsPositive) {
     EXPECT_GT(k_layer_depth_bias_constant_factor, 0.0f);
-}
-
-// A zero bias would leave the depth-test tie exactly as ambiguous as without a bias -- the whole
-// point is to break it deterministically.
-TEST(TerrainRendererTest, BiasConstantIsNonZero) {
-    EXPECT_NE(k_layer_depth_bias_constant_factor, 0.0f);
 }
 
 // --- layerDepthBiasConstantFactor: three classes over a range of layers -------------------------
@@ -127,11 +123,6 @@ TEST(LayerDepthBiasConstantFactorTest, IsUsableInAConstantExpression) {
 }
 
 // --- makeTerrainFragUniforms: the host-side packing pinned against the GLSL layout ------------
-
-TEST(MakeTerrainFragUniformsTest, StructSizeIsTenVec4PlusTheShadowBlock) {
-    EXPECT_EQ(sizeof(TerrainFragUniforms),
-              10 * sizeof(float[4]) + sizeof(render::ShadowFragUniforms));
-}
 
 TEST(MakeTerrainFragUniformsTest, FogWeightLandsInCameraPosW) {
     LayerStyle const style;
@@ -324,10 +315,6 @@ TEST(MakeTerrainFragUniformsTest, CopiesTheShadowBlockMemberByMemberInAndOutOfOv
             expectShadowEq(u.shadow, shadow);
         }
     }
-}
-
-TEST(MakeTerrainFragUniformsTest, StructSizeIsFifteenVec4) {
-    EXPECT_EQ(sizeof(TerrainFragUniforms), 15 * sizeof(float[4]));
 }
 
 TEST(MakeTerrainFragUniformsTest, PacksTheFadeColourAndRangeInAndOutOfOverview) {

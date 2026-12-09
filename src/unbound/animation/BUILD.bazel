@@ -2217,7 +2217,6 @@ cc_test(
         ":body_motion",
         ":body_motion_drive",
         ":body_overlap",
-        ":joint_limits",
         ":skeleton_frame",
         "//unbound/common:suit",
         "//unbound/common:units",

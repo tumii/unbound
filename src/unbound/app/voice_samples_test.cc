@@ -98,18 +98,6 @@ TEST(LoadVoiceSamplesTest, ANonexistentPackDirLeavesEveryEntryEmpty) {
     for (std::size_t i = 0; i < bank.size(); ++i) EXPECT_FALSE(bank[i].has_value()) << i;
 }
 
-TEST(LoadVoiceSamplesTest, TheShippedDefaultPackFillsEveryLine) {
-    fs::path const pack = fs::path("sounds") / "voice" / std::string(k_default_voice_pack);
-    ASSERT_TRUE(fs::is_directory(pack)) << pack << " missing from the runfiles";
-    VoiceSampleBank const bank = loadVoiceSamples(pack);
-    ASSERT_EQ(bank.size(), static_cast<std::size_t>(VoiceLineId::k_count));
-    for (std::size_t i = 0; i < bank.size(); ++i) {
-        ASSERT_TRUE(bank[i].has_value()) << i;
-        EXPECT_GT(bank[i]->sample_rate, 0) << i;
-        EXPECT_FALSE(bank[i]->samples.empty()) << i;
-    }
-}
-
 // -- voicePackNameValid ----------------------------------------------
 
 TEST(VoicePackNameValidTest, AcceptsLowercaseDigitsUnderscoreAndDashFromOneTo32Chars) {
@@ -296,7 +284,12 @@ TEST(LoadVoicePackTest, TheShippedStandinFillsEveryLineFromThePack) {
     VoicePackLoad const load = loadVoicePack({fs::current_path().string()}, k_default_voice_pack);
     EXPECT_EQ(load.pack, "standin");
     EXPECT_EQ(load.lines_from_pack, k_lines);
-    for (std::size_t i = 0; i < load.bank.size(); ++i) EXPECT_TRUE(load.bank[i].has_value()) << i;
+    ASSERT_EQ(load.bank.size(), k_lines);
+    for (std::size_t i = 0; i < load.bank.size(); ++i) {
+        ASSERT_TRUE(load.bank[i].has_value()) << i;
+        EXPECT_GT(load.bank[i]->sample_rate, 0) << i;
+        EXPECT_FALSE(load.bank[i]->samples.empty()) << i;
+    }
 }
 
 }  // namespace

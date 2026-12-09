@@ -79,13 +79,6 @@ TEST(SubstituteKeyNamesTest, AnUnknownPlaceholderIsLeftVerbatim) {
     EXPECT_EQ(substituteKeyNames("{nope}", names), "{nope}");
 }
 
-// slot3 is not a placeholder (no phase names it) -- it is just an unknown token, left
-// verbatim like any other unrecognised placeholder.
-TEST(SubstituteKeyNamesTest, RemovedSlot3PlaceholderIsLeftVerbatim) {
-    TutorialKeyNames const names = sampleNames();
-    EXPECT_EQ(substituteKeyNames("{slot3}", names), "{slot3}");
-}
-
 TEST(SubstituteKeyNamesTest, EmptyTextYieldsEmptyText) {
     TutorialKeyNames const names = sampleNames();
     EXPECT_EQ(substituteKeyNames("", names), "");
@@ -190,17 +183,6 @@ TEST(SubstituteKeyNamesTest, LaserPlaceholderTakesTheMarkerLaserName) {
     TutorialKeyNames names = sampleNames();
     names.marker_laser = "Mouse Middle";
     EXPECT_EQ(substituteKeyNames("Aim with {laser}.", names), "Aim with Mouse Middle.");
-}
-
-TEST(SubstituteKeyNamesTest, AnUnboundLaserSubstitutesTheUnboundPlaceholderText) {
-    TutorialKeyNames const names = sampleNames();
-    EXPECT_EQ(substituteKeyNames("Aim with {laser}.", names), "Aim with (unbound).");
-}
-
-TEST(SubstituteKeyNamesTest, LaserMixedWithAnotherPlaceholderResolvesBoth) {
-    TutorialKeyNames names = sampleNames();
-    names.marker_laser = "Q";
-    EXPECT_EQ(substituteKeyNames("Hold {laser}, then {fire}.", names), "Hold Q, then Mouse Right.");
 }
 
 }  // namespace

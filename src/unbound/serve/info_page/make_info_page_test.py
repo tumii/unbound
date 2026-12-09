@@ -136,14 +136,6 @@ class GraphRowsTest(unittest.TestCase):
                              {'SA': key, 'S': f'{target}_s', 'M': f'{target}_m',
                               'L': f'{target}_l'})
 
-    def test_thumper_and_grenade_launcher_share_a_row(self):
-        weapons = family('grenade_launcher') + [sidearm('thumper')]
-        with patched({'thumper': 'grenade_launcher'}):
-            rows = m.graph_rows(weapons)
-        self.assertEqual([names(r) for r in rows],
-                         [{'SA': 'thumper', 'S': 'grenade_launcher_s',
-                           'M': 'grenade_launcher_m', 'L': 'grenade_launcher_l'}])
-
     def test_a_sidearm_keyed_by_family_joins_too(self):
         weapons = family('blaster') + [sidearm('pea_shooter', 'peas')]
         with patched({'peas': 'blaster'}):
@@ -577,21 +569,6 @@ class CardSlugTest(unittest.TestCase):
         ids = re.findall(r'\bid="([^"]+)"', rendered)
         self.assertIn(f'equipment-weapon-{m.slug("impaler")}', ids)
         self.assertEqual(len(ids), len(set(ids)))
-
-
-class ImploderNamesTest(unittest.TestCase):
-    """The renamed display names as the game prints them, through the page's title and card."""
-
-    def imploders(self):
-        return [weapon(f'imploder_{c.lower()}', 'imploder', SIZES[c], display_name=f'Imploder {c}')
-                for c in 'SML']
-
-    def test_the_imploder_familys_graph_row_is_titled_imploder(self):
-        self.assertEqual(m.family_title(self.imploders()), 'Imploder')
-
-    def test_the_impaler_xs_sidearm_card_reads_its_display_name(self):
-        card = m.weapon_card([sidearm('impaler_xs', 'impaler', display_name='Impaler XS')])
-        self.assertIn('Impaler XS', card)
 
 
 class WeaponCardTest(unittest.TestCase):

@@ -398,12 +398,9 @@ TEST(PreviewGrappleAimPathTest, AFirstStepHitGivesExactlyTheOriginAndTheAnchor) 
 
 // --- grappleAimOrbRadiusMm: max(min radius, distance * angular radius) ---
 
-TEST(GrappleAimOrbRadiusMmTest, AtZeroItIsTheMinimumRadius) {
-    EXPECT_DOUBLE_EQ(grappleAimOrbRadiusMm(0.0), k_grapple_aim_orb_min_radius_mm);
-}
-
 TEST(GrappleAimOrbRadiusMmTest, BelowTheCrossoverItIsTheMinimumRadius) {
     double const crossover = k_grapple_aim_orb_min_radius_mm / k_grapple_aim_orb_angular_radius;
+    EXPECT_DOUBLE_EQ(grappleAimOrbRadiusMm(0.0), k_grapple_aim_orb_min_radius_mm);
     EXPECT_DOUBLE_EQ(grappleAimOrbRadiusMm(crossover * 0.5), k_grapple_aim_orb_min_radius_mm);
 }
 

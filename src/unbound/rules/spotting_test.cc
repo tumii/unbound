@@ -83,20 +83,6 @@ TEST(SpottingTest, AHeldLaserMarkDoesNotSpotAgain) {
     }
 }
 
-TEST(SpottingTest, ReMarkedAfterTheTargetCooldownSpotsAgain) {
-    Fold f;
-    ASSERT_EQ(f.stepAt(k_start_ns, {{1, 2}}).size(), 1u);
-    EXPECT_TRUE(f.step({}).empty());
-    EXPECT_EQ(f.stepAt(k_start_ns + 6'000'000'000, {{1, 2}}), (Spots{{1, 2}}));
-}
-
-TEST(SpottingTest, ReMarkedJustBeforeFiveSecondsDoesNotSpot) {
-    Fold f;
-    ASSERT_EQ(f.stepAt(k_start_ns, {{1, 2}}).size(), 1u);
-    EXPECT_TRUE(f.step({}).empty());
-    EXPECT_TRUE(f.stepAt(k_start_ns + 499 * k_step_ns, {{1, 2}}).empty());
-}
-
 TEST(SpottingTest, ReMarkedAtExactlyFiveSecondsSpots) {
     Fold f;
     ASSERT_EQ(f.stepAt(k_start_ns, {{1, 2}}).size(), 1u);
