@@ -23,6 +23,8 @@
 #include "src/unbound/rules/spawn_select.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/play_bounds.hpp"
+#include "src/unbound/world/region.hpp"
+#include "src/unbound/world/spawn_zone.hpp"
 #include "tools/route_search/route_run.hpp"
 #include "tools/route_search/route_site.hpp"
 #include "unbound/common/suit/suit_type.hpp"
@@ -526,6 +528,57 @@ SearchOptions seedsOnly(std::int32_t jobs) {
     o.jobs = jobs;
     o.max_rollouts_per_start = 0;
     return o;
+}
+
+// The flat course with team 1's zone an L-shaped polygon in the same 100 m box: a 12.5 m strip
+// along the box's low-y edge and a 9.375 m strip along its low-x edge. The 4x2 even points (x at
+// 1/8.., y at 1/4 and 3/4 of the box) all lie outside it; the 8x8 points of the first row and
+// column (1/16 of the box) lie inside.
+GameMap const& lZoneCourse() {
+    static GameMap const* const k_map = [] {
+        auto* m = new GameMap(flatFlagCourse());
+        double const x0 = -550000.0;
+        double const y0 = -50000.0;
+        double const side = 100000.0;
+        m->region_points = {{x0, y0},
+                            {x0 + side, y0},
+                            {x0 + side, y0 + side / 8.0},
+                            {x0 + side * 3.0 / 32.0, y0 + side / 8.0},
+                            {x0 + side * 3.0 / 32.0, y0 + side},
+                            {x0, y0 + side}};
+        SpawnZone& zone = m->spawn_zones[0];
+        zone.footprint = PlanShape{};
+        zone.footprint.shape = RegionShape::k_polygon;
+        zone.footprint.first_point = 0;
+        zone.footprint.point_count = static_cast<std::uint32_t>(m->region_points.size());
+        return m;
+    }();
+    return *k_map;
+}
+
+TEST(SearchRouteVariants, AGridWithNoLegalPointIsSkipped) {
+    ASSERT_EQ(lZoneCourse().spawn_zones[0].team_id, 1);
+    ASSERT_TRUE(legalSpawnGrid(lZoneCourse(), 1, SpawnGrid::k_even).empty())
+        << "test setup: no even point is legal";
+    ASSERT_FALSE(legalSpawnGrid(lZoneCourse(), 1, SpawnGrid::k_high).empty())
+        << "test setup: some high point is legal";
+    std::array<SeedFamily, 1> const families = {SeedFamily::k_plain};
+    std::array<SpawnGrid, 1> const high_only = {SpawnGrid::k_high};
+    auto const run = [&](std::span<SpawnGrid const> grids, std::vector<SpawnGrid>* start_grids) {
+        SearchOptions o = seedsOnly(4);
+        o.on_start_done = [start_grids](StartProgress const& p) { start_grids->push_back(p.grid); };
+        return searchRouteVariants(lZoneCourse(), "flat", o, families, grids);
+    };
+    std::vector<SpawnGrid> both_starts;
+    std::vector<SpawnGrid> high_starts;
+    SearchResult const both = run(k_grids, &both_starts);
+    SearchResult const high = run(high_only, &high_starts);
+    ASSERT_GT(high.rollouts, 0);
+    EXPECT_EQ(both, high);
+    EXPECT_EQ(both.grid, SpawnGrid::k_high);
+    EXPECT_EQ(both_starts, high_starts) << "the even grid runs no start";
+    EXPECT_TRUE(
+        std::ranges::all_of(both_starts, [](SpawnGrid g) { return g == SpawnGrid::k_high; }));
 }
 
 TEST(SearchRouteVariantsSite, EmptyPoolSearchContributesNothing) {

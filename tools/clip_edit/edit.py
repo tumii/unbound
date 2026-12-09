@@ -18,7 +18,6 @@ import shutil
 import subprocess
 import sys
 
-# ISSUE 26-12-06-26 the dry-run total is not the frame-exact encoded duration
 USAGE = "usage: edit.py EDIT.json OUT.mp4 [--dry-run]"
 FONT_PLACEHOLDER = "<fc-match>"
 POSITIONS = ("center", "lower_third", "top")
@@ -36,8 +35,10 @@ CLIP_KEYS = (
 )
 IMAGE_FORBIDDEN = ("in_ms", "out_ms", "audio", "speed_percent")
 TRANSITIONS = ("fade", "black")
-# ISSUE 26-12-07-02 The fade-through-black join snaps the outgoing clip to black
-XFADE_TRANSITION = {"fade": "fade", "black": "fadeblack"}
+BLACK_EXPR = (
+    "if(gt(P,0.5),A*(2*P-1)+if(PLANE,128,16)*(2-2*P),B*(1-2*P)+if(PLANE,128,16)*2*P)"
+)
+XFADE_TRANSITION = {"fade": "transition=fade", "black": f"transition=custom:expr='{BLACK_EXPR}'"}
 SPEED_MIN = 100
 SPEED_MAX = 10000
 
@@ -313,6 +314,58 @@ def total_ms(edit: dict) -> int:
     return sum(c["length_ms"] for c in clips) - sum(c["xfade_ms"] for c in clips)
 
 
+def _ceil_div(numerator, denominator):
+    return -(-numerator // denominator)
+
+
+def _round_div(numerator, denominator):
+    """numerator / denominator rounded to the nearest integer, halves up (both non-negative)."""
+    return (2 * numerator + denominator) // (2 * denominator)
+
+
+def clip_frames(clip: dict, fps: int) -> int:
+    """The number of frames one clip of a validated edit contributes at `fps` before any join.
+
+    \\detail Assumes a video clip's source frames lie on the output fps grid (frame k at
+    k / fps seconds; the game captures at 60 fps). A video clip at speed_percent 100 keeps the
+    source frames in [in_ms, out_ms): ceil(out_ms * fps / 1000) - ceil(in_ms * fps / 1000). A
+    sped-up clip keeps the first m of those n frames, m = min(n, ceil(length_ms * speed_percent *
+    fps / 100000)) (the frames retimed to start before length_ms), and comes out as m * 100 /
+    speed_percent frames rounded to the nearest, halves up. An image clip is length_ms * fps /
+    1000 frames rounded to the nearest, halves up.
+    """
+    if clip["kind"] == "image":
+        return _round_div(clip["length_ms"] * fps, 1000)
+    source = _ceil_div(clip["out_ms"] * fps, 1000) - _ceil_div(clip["in_ms"] * fps, 1000)
+    speed = clip["speed_percent"]
+    if speed == 100:
+        return source
+    kept = min(source, _ceil_div(clip["length_ms"] * speed * fps, 100000))
+    return _round_div(kept * 100, speed)
+
+
+def total_frames(edit: dict) -> int:
+    """The number of video frames the encoded edit has, at the edit's output fps.
+
+    \\detail Joins clips left to right on clip_frames: a hard cut adds the clip's frames; a join
+    with xfade_ms > 0 keeps the frames of the video so far that start before the xfade offset
+    ((timeline so far, by length_ms) - xfade_ms, as build_command places it) times fps / 1000
+    rounded to the nearest, halves up, and adds the clip's frames. Differs from total_ms * fps /
+    1000 by the frames each in, out, length and offset gains or loses off the frame grid.
+    """
+    fps = edit["output"]["fps"]
+    clips = edit["clips"]
+    frames = clip_frames(clips[0], fps)
+    so_far = clips[0]["length_ms"]
+    for clip in clips[1:]:
+        fade = clip["xfade_ms"]
+        if fade > 0:
+            frames = _round_div((so_far - fade) * fps, 1000)
+        frames += clip_frames(clip, fps)
+        so_far += clip["length_ms"] - fade
+    return frames
+
+
 def _title_filter(title, k, text_dir, font):
     start = title["start_ms"]
     end = start + title["duration_ms"]
@@ -335,6 +388,7 @@ def _title_filter(title, k, text_dir, font):
     return ":".join(parts)
 
 
+# ISSUE 26-12-08-62 clip_edit fails when a crossfade follows a hard cut
 def build_command(edit: dict, out_path: pathlib.Path, font: str) -> list[str]:
     """The full ffmpeg argv (starting with "ffmpeg") for a validated edit, per the plan's Design
     (inputs, -filter_complex graph, maps, encoder flags, -y out_path). Pure: equal inputs give
@@ -349,10 +403,13 @@ def build_command(edit: dict, out_path: pathlib.Path, font: str) -> list[str]:
     scales, pads, sets the output fps and converts to yuv420p. A clip whose "audio" is false
     (every image clip and every sped-up clip) gets anullsrc of its length_ms as audio. Clips are
     joined left to right: xfade (video) and acrossfade (audio) for a clip with xfade_ms > 0,
-    with xfade=transition=fadeblack when the clip's transition is "black" and
+    with xfade=transition=custom:expr='<BLACK_EXPR>' when the clip's transition is "black" and
     xfade=transition=fade otherwise, at offset (timeline so far, by length_ms) - xfade_ms;
     concat otherwise. One drawtext per title follows in list order; a title with fade_ms 0 has no
-    alpha expression. amix appears only with music; the music fade-out starts at the total minus
+    alpha expression. BLACK_EXPR fades through black symmetrically: xfade's progress P runs from 1
+    to 0, the outgoing clip dims linearly to black (luma 16, chroma 128 of 8-bit yuv420p) over
+    the first half and the incoming clip brightens linearly from black over the second, so the
+    darkest frame is mid-fade. amix appears only with music; the music fade-out starts at the total minus
     fade_out_ms, clamped at 0. The final labels are [vout] and [aout].
     """
     output = edit["output"]
@@ -401,7 +458,7 @@ def build_command(edit: dict, out_path: pathlib.Path, font: str) -> list[str]:
         if fade > 0:
             d = _seconds(fade)
             chains.append(
-                f"[{video}][v{k}]xfade=transition={XFADE_TRANSITION[clip['transition']]}:"
+                f"[{video}][v{k}]xfade={XFADE_TRANSITION[clip['transition']]}:"
                 f"duration={d}:"
                 f"offset={_seconds(so_far - fade)}[vj{k}]"
             )
@@ -478,6 +535,7 @@ def _run(argv):
     if dry_run:
         font = edit["font"] if edit["font"] is not None else FONT_PLACEHOLDER
         print(f"# total_ms {total_ms(edit)}")
+        print(f"# total_frames {total_frames(edit)}")
         for arg in build_command(edit, out_path, font):
             print(shlex.quote(arg))
         return 0
@@ -508,7 +566,7 @@ def main(argv: list[str]) -> int:
     font path containing ' or : (`<label> path must not contain ' or ': <value>`, <label> being
     `output` or `font`; checked also on the path fc-match returns) prints "edit: <message>" to
     stderr and returns 2. --dry-run prints
-    "# total_ms <T>" and then the ffmpeg argv, one shlex-quoted argument per line (the font
+    "# total_ms <T>", "# total_frames <F>" (total_frames) and then the ffmpeg argv, one shlex-quoted argument per line (the font
     prints as <fc-match> when unset); it creates no file, runs no subprocess and checks no input
     file. A real run writes the title text files to <OUT>.edit/ and passes ffmpeg's stderr through.
     """

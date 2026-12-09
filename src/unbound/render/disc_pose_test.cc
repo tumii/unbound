@@ -80,7 +80,7 @@ TEST(DiscPoseTest, DiagonalVelocityGivesAUnitAxisPerpendicularToVelocityAndTilte
     DiscPose const pose = discPose(p);
     EXPECT_NEAR(magnitude(pose.axis), 1.0, 1e-9);
 
-    Vec3<double> const v_hat = normalized(p.live.velocity);
+    Vec3<double> const v_hat = normalized(Vec3<Speed>{p.live.velocity});
     EXPECT_NEAR(dot(pose.axis, v_hat), 0.0, 1e-9);
     EXPECT_GT(pose.axis.z, 0.0);
 }

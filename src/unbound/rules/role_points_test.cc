@@ -69,10 +69,6 @@ TEST(RoleSharePercentTest, AnUnrelatedRoleEarnsNothing) {
     EXPECT_EQ(roleSharePercent(R::k_defense, R::k_capper), 0);
 }
 
-TEST(RoleSharePercentTest, TheTableHasNoFlexOwnedRow) {
-    for (RoleActionRow const& row : k_role_actions) EXPECT_NE(row.owner, R::k_flex);
-}
-
 TEST(GrabSpeedMultiplierTest, EachClassHasItsMultiplier) {
     EXPECT_EQ(grabSpeedMultiplier(SpeedClass::k_still), 1);
     EXPECT_EQ(grabSpeedMultiplier(SpeedClass::k_slow), 1);

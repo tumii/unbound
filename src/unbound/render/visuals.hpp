@@ -302,7 +302,7 @@ inline constexpr float trailHeadAlphaForProjectile(weapon::ProjectileType kind) 
 ///   `magnitude(velocity) * lifetime`.
 [[nodiscard]] inline Length distanceForMiss(Vec3<ExactSpeed> const& velocity,
                                             NanosecondI64 lifetime) {
-    Speed const speed = magnitude(velocity);
+    Speed const speed = magnitude(Vec3<Speed>{velocity});
     double const lifetime_s = static_cast<double>(lifetime.numerical_value_in(ns)) * 1e-9;
     return speed * (lifetime_s * s);
 }
