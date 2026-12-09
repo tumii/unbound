@@ -92,7 +92,7 @@ bool publishLoadoutReservation(FunnelState const& state, FrameInputs const& /*in
     Slice const& spot = *state.remembered_spawn;
     RespawnRequest respawn;
     respawn.direction = spot.direction;
-    respawn.initial_state = context.make_body(*context.map, spot.origin.x, spot.origin.y,
+    respawn.initial_state = context.make_body(context.map, spot.origin.x, spot.origin.y,
                                               state.pending_loadout, context.respawn_hold);
     respawn.loadout = state.pending_loadout;
     respawn.reserve_only = true;
