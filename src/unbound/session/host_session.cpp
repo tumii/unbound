@@ -285,7 +285,6 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
             // reserve_only, resets the body.
             PlayerState spawn = respawn->initial_state;
             spawn.spawn.hold_until_release = respawn->hold_until_release;
-            // ISSUE 26-09-30-36 Kill-cam thread paths untested
             host.respawnLocal(std::move(spawn), respawn->direction, respawn->reserve_only);
         }
 

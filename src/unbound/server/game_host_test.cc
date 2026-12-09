@@ -63,6 +63,8 @@
 namespace unbound {
 namespace {
 
+constexpr std::int64_t k_second_ns = 1'000'000'000;
+
 /// \brief Predicts one tick of `client` from `input` and sends what a joining client sends for it
 ///   through `channel`: the stamped controls (k_inputs) and, when the tick acted, its actions
 ///   (k_actions).
@@ -4203,7 +4205,7 @@ TEST(GameHostTest, GameEventBatchesAfterAMapChangeCarryAHigherGeneration) {
 // --- held-until-release re-spawns and k_spawn_release
 // ------------------------------
 
-constexpr std::int64_t k_factory_hold_ns = 30'000'000;  // three ticks
+constexpr std::int64_t k_factory_hold_ns = 3 * k_physics_tick_ns;
 
 // A host whose spawn factory gives every body a short hold, as the real factory does.
 GameHost makeHoldingHost(GameMap const& map, WorldState initial, LoopbackLink& link) {
@@ -4399,6 +4401,44 @@ TEST(GameHostSpawnHoldTest, TheHostsOwnReleaseFreesTheEgoOnce) {
     PlayerState const* a = agentIn(host.state(), k_ego_agent_id);
     ASSERT_NE(a, nullptr);
     EXPECT_EQ(a->live.vitals.spawn_hold_remaining_ns, 0 * ns);
+}
+
+// respawnLocal on a point a same-side reservation blocks rebuilds the ego at the relocated point
+// through the factory and keeps the request's hold_until_release.
+TEST(GameHostSpawnHoldTest, ARelocatedHostRespawnKeepsHoldUntilRelease) {
+    GameMap const map = makeFlatMap();  // no zones: only the reservation relocates
+    LoopbackLink link;
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    GameHost host = makeHoldingHost(map, initial, link);
+    constexpr double k_min_mm = 4000.0;
+    host.setSpawnReservationDistance(k_min_mm / 1000.0);
+    ReliableStream stream;
+    std::uint64_t const joiner_id =
+        handshakeRequesting(host, link, link.client(), stream,
+                            SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 0, 0});
+    ASSERT_NE(joiner_id, k_unspawned_agent_id);
+
+    // Teamless host and joiner are the same side, so the joiner's (0, 0) blocks the ego's pick.
+    PlayerState ego = makeAgent(0.0, 0.0, k_ego_agent_id);
+    ego.live.vitals.spawn_hold_remaining_ns = k_factory_hold_ns * ns;
+    ego.spawn.hold_until_release = true;
+    host.respawnLocal(ego, Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/false);
+    std::optional<SpawnMarkerData> ego_marker;
+    for (SpawnMarkerEntryData const& m : host.spawnMarkers()) {
+        if (m.agent_id == k_ego_agent_id) ego_marker = m.marker;
+    }
+    ASSERT_TRUE(ego_marker.has_value());
+    double const dx = static_cast<double>(ego_marker->x_mm);
+    double const dy = static_cast<double>(ego_marker->y_mm);
+    ASSERT_GE(dx * dx + dy * dy, k_min_mm * k_min_mm) << "setup: the ego's pick is relocated";
+
+    runTicks(host, link, 30);
+    expectHeldUntilRelease(host.state(), k_ego_agent_id);
+    PlayerState const* a = agentIn(host.state(), k_ego_agent_id);
+    ASSERT_NE(a, nullptr);
+    EXPECT_EQ(toMillimeters(a->live.body.position.x), ego_marker->x_mm)
+        << "the body is rebuilt at the relocated point";
 }
 
 // --- Voice lines -----------------------------------------------------------
@@ -5360,7 +5400,7 @@ TEST(GameHostSmokeTest, BothSidesTypeReadyAndTheJoinerHearsTheCountdownIntoLive)
     ASSERT_TRUE(isReady(host.match(), joiner.agent_id));
 
     int const budget_ticks = static_cast<int>((rules.warmup_s + k_ready_countdown_s + 2) *
-                                              1'000'000'000LL / k_physics_tick_ns);
+                                              k_second_ns / k_physics_tick_ns);
     for (int t = 0; t < budget_ticks && host.match().countdown_left == 0; ++t) run(1);
     ASSERT_GT(host.match().countdown_left, 0) << "setup: the ready countdown starts";
     run(2);

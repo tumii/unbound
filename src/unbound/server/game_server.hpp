@@ -93,9 +93,8 @@ class GameServer {
     ///   `setModeRules(modeRules())`, which re-seeds the phase clock (warmup, or live for k_roam),
     ///   `m_world.rules.friendly_fire`/`flag_return_ns`, the round index and the live zone owners
     ///   against the NEW map's own zones. `initial.rubber_patches` is kept as given (the
-    ///   flags rule above applies to flags only).
+    ///   flags rule above applies to flags only). Erases every pouch record (carriedPouchFor).
     /// \pre Between ticks, same discipline as setConstraint.
-    /// \todo ISSUE 26-09-29-14 Pouch Doxygen, test gaps and ArmPouch placement
     void resetWorld(GameMap map, WorldState initial);
 
     /// \brief Adds an agent (e.g. on connect) with a server-assigned stable id, which is returned
@@ -104,6 +103,8 @@ class GameServer {
     ///   setAgentUid) -- 0 (default) when none was announced yet. `initial.spawn.team_id` is not
     ///   honoured: it is overwritten with `teamOf(id)` for the new id, which is 0 until a team is
     ///   recorded for it (`assignTeam`). `initial.live.body.prev_position` is set to its position.
+    ///   The arm pouch is kept as given (`initial.live.arm.items_ready` and `refill_remaining_ns`;
+    ///   no pouch record is read, unlike resetAgent).
     std::uint64_t addAgent(PlayerState initial, std::uint64_t uid = 0);
     /// \brief `agent_id` leaves the match: its body is removed from the world and its scoreboard
     ///   row departs (or folds into a present twin, below).
@@ -120,6 +121,7 @@ class GameServer {
     ///   fold's survivor. Otherwise the row, name and team stay, `isPresent(agent_id)` turns
     ///   false, and a later `setAgentUid` with the same uid folds it. Without a uid the row stays
     ///   as a departed row for the rest of the match. Removing an unknown id is a no-op.
+    ///   Erases `agent_id`'s pouch record (carriedPouchFor), present twin or not.
     void removeAgent(std::uint64_t agent_id);
 
     /// \brief The pouch `agent_id` would respawn with holding `item` on `suit`: `carriedArmPouch(
@@ -349,9 +351,9 @@ class GameServer {
 
     /// \brief Buffers controls tagged for a future tick, applied at exactly that tick (the last
     ///   applied controls coast otherwise).
-    /// \detail Controls for an already-produced tick are dropped and counted in
-    ///   lateControlsDropped(); a re-send of an already-queued tag overwrites it; at most
-    ///   64 tags are kept per agent (the oldest dropped).
+    /// \detail Controls for an already-produced tick are dropped (that tick, produced without
+    ///   them, is what lateControlsDropped() counts); a re-send of an already-queued tag overwrites
+    ///   it; at most 64 tags are kept per agent (the oldest dropped).
     void queueControls(std::uint64_t agent_id, PlayerControls controls);
 
     /// \brief Takes one tick's authored actions of `agent_id`.
@@ -394,12 +396,12 @@ class GameServer {
     /// \detail Survives resetAgent; removeAgent and resetWorld clear it.
     [[nodiscard]] std::uint64_t highestActionSeq(std::uint64_t agent_id) const;
 
-    /// \brief Tick-tagged controls that arrived too late to be applied (queueControls, and a
-    ///   queued tag whose tick passed while it waited) -- a rising count means the client's lead
-    ///   over the server is too small (or the link stalled). Diagnostic; also steers the future
-    ///   adaptive-lead work.
-    /// \todo ISSUE 26-11-05-05 lateControlsDropped counts redundant copies of inputs that already
-    ///   arrived, so it cannot show a short lead
+    /// \brief How many times tick() produced a tick for an authored agent (setAuthored) that had
+    ///   no controls tagged for it, so the agent coasted (on its last applied controls, or default
+    ///   ones before the first). A copy of controls that arrives after its tick was produced, or a
+    ///   re-send, adds nothing by itself; only the coasting tick counts, once per agent. A rising
+    ///   count means the client's lead over the server is too small (or the link stalled); a
+    ///   correct lead keeps it near zero. Diagnostic; also steers the future adaptive-lead work.
     std::int64_t lateControlsDropped() const { return m_late_controls_dropped; }
     /// \brief How many late actions queueActions scheduled with a `k_applied_late` verdict.
     std::int64_t lateActionsApplied() const { return m_late_actions_applied; }
