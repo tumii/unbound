@@ -14,7 +14,7 @@ When behaviour changes, rewrite the affected bullet in place, in the area file a
 - Binaries: `//src/unbound/app:main` (client; flags in `app/cli_args.hpp`) and `:server_main` (headless, links no SDL/ImGui); both run `runDedicatedServer`. `unbound.portable` beside the exe makes a bare start open the browser panel.
 - Build stamp: `.bazelrc`'s `--workspace_status_command` (`tools/workspace_status.sh`/`.bat`, always exit 0) gives `STABLE_GIT_COMMIT`; `--//src/unbound/app:build_note=<text>` adds a note line; both show on the HUD (`docs/status/presentation.md`).
 - Packages: `//dist:unbound_windows_zip`, `//dist:unbound_linux_tar` (SDL beside the client), `//dist:unbound_server_linux_tar` (no SDL); `tools/package-linux.sh` builds both in the `tools/docker/` image (glibc 2.43 floor).
-- Maps are build products: `maps/<name>_source/` -> `map_compile` -> `.ubdmap` (after a build refresh `./play`'s copies: `cp -f bazel-bin/maps/*.ubdmap maps/`); `//maps:all_ubdmaps` is a data dep of both binaries; `//dist` ships `//maps:default_ubdmaps` only; classic packs (T1, T2, TA) are separate downloads. Classic ports and their converters: `docs/status/maps.md`.
+- Maps are build products: `maps/<name>_source/` -> `map_compile` -> `.map.ubd` (after a build refresh `./play`'s copies: `cp -f bazel-bin/maps/*.map.ubd maps/`); `//maps:all` is a data dep of both binaries; `//dist` ships `//maps:default` only; classic packs (T1, T2, TA) are separate downloads. Classic ports and their converters: `docs/status/maps.md`.
 - Config dir `--config-dir` > `UNBOUND_CONFIG_DIR` > `configs`. GPU debug mode is off unless `UNBOUND_GPU_DEBUG` is set to anything but empty or `0` (`render/gpu_debug.hpp`); the scene viewer's `--gpu-debug` sets it.
 - Tests: `tools/run_tests.sh` = `bazel test //...`, then `//:smoke` (wall-time probes and load-dependent tests, tagged `manual`) only if that passed; coders run `bazel test //...` at each step and the full script before they report. Merge gates in CLAUDE.md. A `guidance/deviation-*.md` must pin a CSV row in the info page's format, else `serve:info_page` fails.
 - `.bazelignore` excludes `.claude` (worktree symlinks); `layering_check` is off.
@@ -25,7 +25,7 @@ When behaviour changes, rewrite the affected bullet in place, in the area file a
 - Snapshot format `k_snapshot_format_version` = 85 (`sync/serialization.hpp`). Bump on a layout or decode-range change; old files and peers fail.
 - Kernel identity `k_kernel_identity_hash` = `0xe873cc075fe586f1` and `k_ski_lock_identity_hash` = `0xfb37eaff72c91d7a` (the second rides a ski lock on a stacked map; `physics/kernel_identity_test.cc`). Changes with sim behaviour, snapshot layout or any snapshot version bump (the version byte is in the hashed header).
 - Replay `k_replay_format_version` = 9 (`replay/replay_format.hpp`); the header stores the snapshot version, so a snapshot bump invalidates recordings.
-- `.ubdmap`: unversioned dev format; rebake all on change. Wire: no protocol version.
+- `.map.ubd`: unversioned dev format; rebake all on change. Wire: no protocol version.
 - Config: `default.<domain>.cfg` lists every descriptor key (pinned by `config/default_config_files_test`); a new field is one descriptor edit plus the default file.
 
 ## Features by area
