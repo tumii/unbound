@@ -64,7 +64,7 @@ profile (//unbound/profile, std only: assertion 16) <- render:(api, hud, profile
   and on `world` reaching stb. It then runs `scripts/check_structural_deps.sh`
   (raw `bazel query` assertions a package-level rules file cannot express) and
   `scripts/unused_deps.py --check` (allowlist `scripts/unused_deps_allow.txt`,
-  tests in `scripts/unused_deps_test.py`). Run it before a merge; tighten the
+  whose stale lines also fail; tests in `scripts/unused_deps_test.py`). Run it before a merge; tighten the
   rules file when an edge is removed, never loosen it silently. The current
   diagram is `docs/graphs/packages.{dot,svg}`; regenerate with
   `scripts/dependency-graph.sh --out docs/graphs` (uses `dot` when installed).

@@ -11,6 +11,7 @@
 
 #include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/render/speed_unit.hpp"
+#include "unbound/common/color.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"

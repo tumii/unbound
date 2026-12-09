@@ -15,6 +15,7 @@
 
 #include "src/unbound/app/preview_overlays.hpp"
 #include "src/unbound/config/game_config.hpp"
+#include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "tools/scene_viewer/scene_runner.hpp"
 #include "tools/scene_viewer/scene_script.hpp"

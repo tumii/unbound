@@ -10,6 +10,7 @@
 #include <span>
 #include <string_view>
 
+#include "unbound/common/enum.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/impact_behaviors.hpp"
 #include "unbound/common/weapon/payloads.hpp"

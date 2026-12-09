@@ -8,6 +8,9 @@
 #include <utility>
 #include <vector>
 
+#include "src/unbound/render/hud_layout.hpp"
+#include "src/unbound/render/view_state.hpp"
+
 // render/keycaps.hpp's pure data functions: keymapCaps' two sets (cell positions, action
 // labels, key names, lit state) and keymapGrid. drawKeycaps itself is ImGui drawing code and is
 // out of scope.

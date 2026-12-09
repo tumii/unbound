@@ -17,6 +17,7 @@
 #include "unbound/common/weapon/grapple.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/arm_item.hpp"
+#include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/test_support/quantity_matchers.hpp"

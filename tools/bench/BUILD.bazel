@@ -1,6 +1,7 @@
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
+load("@rules_python//python:defs.bzl", "py_test")
 
 # The headless, deterministic bench: scene scripts or recorded replays through the sim and the
 # client's per-tick CPU work, timed with //unbound/profile. Testonly (it reuses the scene viewer's
@@ -149,4 +150,14 @@ cc_binary(
         "//unbound/profile:capture_json",
         "//unbound/profile:summary",
     ],
+)
+
+# compare.py against its docstring: exit codes, the REGRESSED rule, new and gone rows, file or
+# directory paths.
+py_test(
+    name = "compare_test",
+    srcs = ["compare_test.py"],
+    data = ["compare.py"],
+    legacy_create_init = False,
+    main = "compare_test.py",
 )

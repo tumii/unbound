@@ -12,6 +12,7 @@
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
+#include "src/unbound/world/map_data.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/impact_behavior.hpp"
 #include "unbound/common/weapon/payload_type.hpp"

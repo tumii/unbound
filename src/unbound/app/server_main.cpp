@@ -20,6 +20,7 @@
 #include "src/unbound/shell/view_policy.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/game/game_mode.hpp"
+#include "unbound/state/rules.hpp"
 
 // `unbound-server`: the dedicated authoritative server as its own executable --
 // the same runDedicatedServer the client's --serve mode runs, with no SDL,

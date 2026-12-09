@@ -10,6 +10,7 @@
 
 #include "gtest/gtest.h"
 #include "src/unbound/render/bounds_grid_tuning.hpp"
+#include "src/unbound/world/play_bounds.hpp"
 
 namespace unbound::render3d {
 namespace {

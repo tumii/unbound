@@ -3,6 +3,7 @@
 #include "src/unbound/shell/mouselook_pitch.hpp"
 
 #include "gtest/gtest.h"
+#include "src/unbound/render/renderer_api.hpp"
 
 namespace unbound::app {
 

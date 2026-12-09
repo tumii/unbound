@@ -197,9 +197,10 @@ Vec3<Length> onBone(BodyPartPose const& part, FrameOffsetMm const& joint, double
 
 // A standing heavy and a standing light, stepped by stepWorld for one second looking fully down,
 // then fully up: every torso and leg part is drawn with a non-empty mesh in body mode and in mesh
-// mode, the hip ball stays hidden inside the posed thigh, and the abdomen's front and back at the
-// middle of its joint span stay inside the posed torso blocks.
-// ISSUE 26-10-11-02 Body smoke probes cannot catch a seam gap
+// mode, the hip ball stays hidden inside the posed thigh, and the waist seams stay closed: the
+// front and back of the side-profile line (1.5 mm inside it) at `chest_joint_up` and at
+// `abdomen_joint_up`, each taken in the posed frame of the block above that seam (chest, abdomen),
+// lie inside the union of the posed torso blocks.
 TEST(MannequinStepWorldSmokeTest, AStandingHeavyAndLightKeepTheHipBallHiddenAndTheWaistClosed) {
     constexpr std::array<suit::SuitType, 2> k_standing = {suit::SuitType::k_heavy,
                                                           suit::SuitType::k_light};
@@ -309,24 +310,34 @@ TEST(MannequinStepWorldSmokeTest, AStandingHeavyAndLightKeepTheHipBallHiddenAndT
             }
 
             BodyProportions const& prop = suitGeometry(t).body_proportions;
-            std::size_t const abdomen = index(BodyPartKind::k_abdomen, BodySide::k_center);
-            ASSERT_LT(abdomen, core.count);
-            FrameOffsetMm const joint = suitSkeleton(t).joint[toUnderlying(
-                bodyPartBones(BodyPartKind::k_abdomen, BodySide::k_center).bone)];
-            MilliMeterI32 const mid = (prop.abdomen_joint_up + prop.chest_joint_up) / 2;
-            double const front = torsoHalfForwardAt(prop, mid).numerical_value_in(mm) - 1.5;
-            for (double const sign : {1.0, -1.0}) {
-                Vec3<Length> const probe = onBone(core.parts[abdomen], joint, 0.0, sign * front,
-                                                  mid.numerical_value_in(mm));
-                double inside = 1e9;
-                for (BodyPartKind const kind :
-                     {BodyPartKind::k_chest, BodyPartKind::k_abdomen, BodyPartKind::k_pelvis}) {
-                    std::size_t const block = index(kind, BodySide::k_center);
-                    ASSERT_LT(block, core.count);
-                    inside = std::min(inside, posedBodyPartOutsideMm(state, BodyLayer::k_core,
-                                                                     core.parts[block], probe));
+            struct Seam {
+                BodyPartKind upper;
+                MilliMeterI32 up;
+                char const* name;
+            };
+            for (Seam const& seam :
+                 {Seam{BodyPartKind::k_chest, prop.chest_joint_up, "chest"},
+                  Seam{BodyPartKind::k_abdomen, prop.abdomen_joint_up, "abdomen"}}) {
+                std::size_t const upper = index(seam.upper, BodySide::k_center);
+                ASSERT_LT(upper, core.count);
+                FrameOffsetMm const joint =
+                    suitSkeleton(t)
+                        .joint[toUnderlying(bodyPartBones(seam.upper, BodySide::k_center).bone)];
+                double const front = torsoHalfForwardAt(prop, seam.up).numerical_value_in(mm) - 1.5;
+                for (double const sign : {1.0, -1.0}) {
+                    Vec3<Length> const probe = onBone(core.parts[upper], joint, 0.0, sign * front,
+                                                      seam.up.numerical_value_in(mm));
+                    double inside = 1e9;
+                    for (BodyPartKind const kind :
+                         {BodyPartKind::k_chest, BodyPartKind::k_abdomen, BodyPartKind::k_pelvis}) {
+                        std::size_t const block = index(kind, BodySide::k_center);
+                        ASSERT_LT(block, core.count);
+                        inside = std::min(inside, posedBodyPartOutsideMm(state, BodyLayer::k_core,
+                                                                         core.parts[block], probe));
+                    }
+                    EXPECT_LT(inside, 0.0)
+                        << seam.name << " joint " << (sign > 0 ? "front" : "back");
                 }
-                EXPECT_LT(inside, 0.0) << (sign > 0 ? "front" : "back");
             }
         }
     }

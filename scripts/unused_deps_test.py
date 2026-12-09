@@ -103,6 +103,30 @@ class CheckTest(unittest.TestCase):
     def testFormatFindingsEmpty(self):
         self.assertEqual(unused_deps.formatFindings([]), "")
 
+    def testAllowPairMatchingNoFindingIsStale(self):
+        allow = {("//src/t:t", "//src/a:used"), ("//src/t:t", "//src/a:unused")}
+        findings = run(["//src/a:used", "//src/a:unused"], {"src/t/t.cpp": {"src/a/used.hpp"}})
+        self.assertEqual(unused_deps.staleAllow(allow, findings), [("//src/t:t", "//src/a:used")])
+
+    def testStaleAllowSortedAndEmptyWhenAllMatch(self):
+        allow = {("//z:z", "//a:a"), ("//b:b", "//c:c"), ("//b:b", "//a:a")}
+        self.assertEqual(
+            unused_deps.staleAllow(allow, []), [("//b:b", "//a:a"), ("//b:b", "//c:c"), ("//z:z", "//a:a")]
+        )
+        self.assertEqual(unused_deps.staleAllow({("//b:b", "//c:c")}, [("//b:b", "//c:c")]), [])
+
+    def testStaleAllowFailsCheck(self):
+        self.assertEqual(unused_deps.checkExitCode([], [("//b:b", "//c:c")]), 1)
+        self.assertEqual(unused_deps.checkExitCode([], []), 0)
+
+    def testFormatStaleOneLinePerPair(self):
+        stale = [("//z:z", "//a:a"), ("//b:b", "//c:c")]
+        self.assertEqual(
+            unused_deps.formatStale(stale),
+            "stale allowlist line: //z:z -> //a:a\nstale allowlist line: //b:b -> //c:c",
+        )
+        self.assertEqual(unused_deps.formatStale([]), "")
+
 
 class CoreEdgeTest(unittest.TestCase):
     def testDepListedTwiceReportedOnce(self):

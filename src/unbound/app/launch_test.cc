@@ -13,6 +13,7 @@
 #include <utility>
 #include <vector>
 
+#include "src/unbound/serve/config_server.hpp"
 #include "src/unbound/serve/model_shot_spec.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 
