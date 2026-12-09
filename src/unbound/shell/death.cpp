@@ -132,6 +132,7 @@ void releaseSpawn(DeathState& state, ScreenState& screen, FunnelState& funnel,
                   std::optional<std::int64_t> killcam_death_ns, RequestState& ids,
                   ShellRequests& requests) {
     issue(ids, requests, SpawnReleaseRequest{});
+    state.spawn_release_latched = false;
     if (killcam_death_ns.has_value()) state.dismissed_killcam_death_ns = killcam_death_ns;
     state.death_zoom.reset();
     state.pending_crater_zoom.reset();
@@ -203,7 +204,7 @@ CameraRequest killcamCameraRequest(DeathState const& state, SessionView const& v
 
 CameraRequest updateDeath(DeathState& state, ScreenState& screen, FunnelState& funnel,
                           FrameInputs const& in, CameraState const& cameras,
-                          FunnelContext const& context, RequestState& ids,
+                          PanelFlags const& panels, FunnelContext const& context, RequestState& ids,
                           ShellRequests& requests) {
     CameraRequest camera;
     SessionView const& view = *in.view;
@@ -215,6 +216,9 @@ CameraRequest updateDeath(DeathState& state, ScreenState& screen, FunnelState& f
     bool const respawn_awaited = state.awaiting_respawn;
     bool const watching = funnel.join_funnel.watching;
     bool const waiting_turn = waitingForTurn(local);
+    bool const death_counted = view.local_death.count != state.seen_local_deaths;
+    bool const suicide_counted =
+        death_counted && view.local_death.cause == app::DeathCause::k_suicide;
 
     bool const killcam_entering = state.killcam_on && !state.shown_killcam_death_ns.has_value();
     bool const killcam_leaving = !state.killcam_on && state.shown_killcam_death_ns.has_value();
@@ -244,8 +248,8 @@ CameraRequest updateDeath(DeathState& state, ScreenState& screen, FunnelState& f
         if (held_respawn) noteRespawnPublished(state);
         state.automatic_respawn_in_flight = held_respawn;
         state.death_respawn_published = held_respawn;
-        bool const killcam_can_follow =
-            session.killcam_possible && toNanos(app::killCamLead(context.respawn_hold)) > 0;
+        bool const killcam_can_follow = session.killcam_possible && !suicide_counted &&
+                                        toNanos(app::killCamLead(context.respawn_hold)) > 0;
         if (screen.app_mode == AppMode::k_playing && !state.killcam_on) {
             if (held_respawn && killcam_can_follow) {
                 state.killcam_grace_until_ns = now_ns + app::k_killcam_start_grace_ns;
@@ -255,7 +259,7 @@ CameraRequest updateDeath(DeathState& state, ScreenState& screen, FunnelState& f
         }
     }
 
-    if (view.local_death.count != state.seen_local_deaths) {
+    if (death_counted) {
         state.seen_local_deaths = view.local_death.count;
         app::DeathCause const cause = view.local_death.cause;
         if (!session.tutorial_active && !session.replay_mode && !watching &&
@@ -264,7 +268,7 @@ CameraRequest updateDeath(DeathState& state, ScreenState& screen, FunnelState& f
                 ui::deathZoomStartPose(cameras.last_ego_pos_mm, cameras.last_body_yaw);
             if (cause == app::DeathCause::k_suicide) {
                 startDeathZoom(state, camera, start, now_ns);
-            } else {
+            } else if (screen.app_mode == AppMode::k_playing) {
                 state.pending_crater_zoom = start;
             }
         }
@@ -274,8 +278,8 @@ CameraRequest updateDeath(DeathState& state, ScreenState& screen, FunnelState& f
         if (!(held || state.automatic_respawn_in_flight) || screen.app_mode != AppMode::k_playing ||
             state.killcam_on) {
             state.spawn_release_latched = false;
-        } else if (local.spawn_release_ready) {
-            state.spawn_release_latched = false;
+        } else if (local.spawn_release_ready && !panels.settings_open &&
+                   !panels.loadout_screen_open) {
             releaseSpawn(state, screen, funnel, std::nullopt, ids, requests);
         }
     }

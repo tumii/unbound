@@ -251,13 +251,13 @@ struct ShellOutputs {
 ///      updateWatching (the last spectator click's cursor ray; the kill-cam request
 ///      killcamCameraRequest), startWatching; then the look (updateCameraLook, the motion zeroed
 ///      on a frame that switches the mode), the levels with the wheel notches the cameras left
-///      and updateControls (ControlsContext from the cameras, the active slice and
-///      debugSpectateRoute, masked_keys = every key RoutingState::voice_menu_keys held at any
-///      point of the frame's routing, so a key the menu took and released within one frame is
-///      still masked that frame; a key's release unmasks it from the next frame whichever handler
-///      consumes the key up), both after updateWatching so the debug-spectate body route is the
-///      one of the spectator mode this frame's keys left; then updateDeath, updateListener (with
-///      updateDeath's request and, while death.death_zoom is set, the zoom-out camera
+///      and updateControls (the cameras' state; ControlsContext from the cameras' wheel steps, the
+///      active slice and debugSpectateRoute, masked_keys = every key RoutingState::voice_menu_keys
+///      held at any point of the frame's routing, so a key the menu took and released within one
+///      frame is still masked that frame; a key's release unmasks it from the next frame whichever
+///      handler consumes the key up), both after updateWatching so the debug-spectate body route is
+///      the one of the spectator mode this frame's keys left; then updateDeath, updateListener
+///      (with updateDeath's request and, while death.death_zoom is set, the zoom-out camera
 ///      ui::deathZoomPose(start, top view, now - started_ns), the top view being the one
 ///      assembleFrame gets), endFunnelFrame.
 ///   The summary screen (observeMatchSummaries) is folded last in the frame top, before routing;
