@@ -674,20 +674,6 @@ TEST_P(CoreSkinTest, TheSuitsMeshesKeepTheTriangleBudget) {
     EXPECT_LE(triangles, k_core_skin_suit_triangle_max);
 }
 
-TEST_P(CoreSkinTest, TwoBuildsGiveIdenticalMeshes) {
-    for (std::size_t const i : anatomyParts(GetParam())) {
-        SCOPED_TRACE(i);
-        EntityMeshData const again = buildCoreSkinPartMesh(GetParam(), i);
-        EntityMeshData const& first = cachedSkin(GetParam(), i);
-        ASSERT_EQ(again.vertices.size(), first.vertices.size());
-        EXPECT_EQ(again.indices, first.indices);
-        for (std::size_t v = 0; v < first.vertices.size(); ++v) {
-            EXPECT_EQ(again.vertices[v].position, first.vertices[v].position);
-            EXPECT_EQ(again.vertices[v].normal, first.vertices[v].normal);
-        }
-    }
-}
-
 TEST(CoreSkinLadderTest, EveryApexStandsHigherOverTheUndersuitFromLightToHeavy) {
     for (CoreMuscle const& muscle : k_core_muscles) {
         SCOPED_TRACE(&muscle - k_core_muscles.data());

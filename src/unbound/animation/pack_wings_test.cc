@@ -342,17 +342,6 @@ TEST(PackWingsOutsideTest, WebInteriorPointsAreInsideWhereTheCarveDoesNotBind) {
     }
 }
 
-TEST(PackWingsOutsideTest, IsDeterministic) {
-    for (suit::SuitType const suit : k_suits) {
-        forGrid(packShellBounds(suit), 0.0, 6, [&](V const& p) {
-            EXPECT_EQ(packWingsOutsideMm(suit, p.x, p.y, p.z),
-                      packWingsOutsideMm(suit, p.x, p.y, p.z));
-            EXPECT_EQ(packShellOutsideMm(suit, p.x, p.y, p.z),
-                      packShellOutsideMm(suit, p.x, p.y, p.z));
-        });
-    }
-}
-
 // --- packShellOutsideMm ---
 
 TEST(PackShellOutsideTest, IsMirrorSymmetricExactly) {

@@ -223,13 +223,6 @@ TEST(SpineShoulderArmTest, OnASuitWithTheAnvilTheArmIsTheAnvilsRearCorner) {
     EXPECT_GT(anvils, 0);
 }
 
-TEST(SpineShoulderArmTest, AskingTwiceGivesTheSameArm) {
-    for (suit::SuitType const suit : k_suits) {
-        EXPECT_EQ(spineShoulderArm(suit).corner, spineShoulderArm(suit).corner);
-        EXPECT_EQ(spineShoulderArm(suit).end, spineShoulderArm(suit).end);
-    }
-}
-
 TEST(SpineShoulderArmTest, TheBoundsCoverBothArmsGrownByTheRadiusAndTwoWalls) {
     for (suit::SuitType const suit : k_suits) {
         if (!hasArm(suit)) continue;

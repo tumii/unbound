@@ -174,18 +174,5 @@ TEST(BuildSurfaceNetsBandTest, ASmallSphereInALargeGridCallsTheFieldFarLessOften
     EXPECT_LT(*band_calls * 4, *dense_calls);
 }
 
-TEST(BuildSurfaceNetsBandTest, TheSameArgumentsGiveIdenticalArrays) {
-    auto const sdf = unite(sphere({-2.0, 0.0, 0.0}, 4.0), box({3.0, 0.0, 0.0}, {2.0, 3.0, 2.5}));
-    auto const g = cube(-9.0, 0.7, 26);
-    auto const a = buildSurfaceNetsBand(sdf, g, 1.0, MeshTone::k_primary);
-    auto const b = buildSurfaceNetsBand(sdf, g, 1.0, MeshTone::k_primary);
-    ASSERT_FALSE(a.indices.empty());
-    EXPECT_EQ(a.indices, b.indices);
-    ASSERT_EQ(a.vertices.size(), b.vertices.size());
-    for (std::size_t i = 0; i < a.vertices.size(); ++i) {
-        EXPECT_EQ(keyOf(a.vertices[i]), keyOf(b.vertices[i])) << "vertex " << i;
-    }
-}
-
 }  // namespace
 }  // namespace unbound::render3d

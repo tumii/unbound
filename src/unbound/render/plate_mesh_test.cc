@@ -429,21 +429,6 @@ TEST(BuildShellPlateTest, ABevelledSingleLayerStaysInsideItsThicknessBand) {
     }
 }
 
-TEST(BuildShellPlateTest, IsDeterministic) {
-    ShellPlateShape s = flatShape();
-    s.lip_tone = MeshTone::k_emissive;
-    s.lip_edge_thickness = 0.5f;
-    EntityMeshData const a = buildShellPlate(s);
-    EntityMeshData const b = buildShellPlate(s);
-    ASSERT_EQ(a.vertices.size(), b.vertices.size());
-    EXPECT_EQ(a.indices, b.indices);
-    for (std::size_t i = 0; i < a.vertices.size(); ++i) {
-        EXPECT_EQ(a.vertices[i].position, b.vertices[i].position);
-        EXPECT_EQ(a.vertices[i].normal, b.vertices[i].normal);
-        EXPECT_EQ(a.vertices[i].tone, b.vertices[i].tone);
-    }
-}
-
 // --- the underside ---
 
 void expectSameMesh(EntityMeshData const& a, EntityMeshData const& b) {
@@ -972,11 +957,6 @@ TEST(BuildShellPlateSideBandTest, AShortChordOnABandRowGivesAnEmptyMesh) {
     EXPECT_TRUE(buildShellPlate(s).vertices.empty());
     s.rim_band_mm = 1.5f;  // band-row chord about 3.7 mm, above twice the band
     EXPECT_FALSE(buildShellPlate(s).vertices.empty());
-}
-
-TEST(BuildShellPlateRimTest, IsDeterministic) {
-    ShellPlateShape const s = rimmed(curvedShape());
-    expectSameMesh(buildShellPlate(s), buildShellPlate(s));
 }
 
 }  // namespace

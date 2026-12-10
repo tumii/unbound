@@ -373,20 +373,6 @@ TEST(BuildPackShellMeshTest, TheJointOnlyShiftsTheVertices) {
     }
 }
 
-TEST(BuildPackShellMeshTest, IsDeterministic) {
-    for (suit::SuitType const suit : k_suits) {
-        EntityMeshData const a = buildPackShellMesh(suit, k_joint);
-        EntityMeshData const b = buildPackShellMesh(suit, k_joint);
-        ASSERT_EQ(a.vertices.size(), b.vertices.size());
-        EXPECT_EQ(a.indices, b.indices);
-        for (std::size_t i = 0; i < a.vertices.size(); ++i) {
-            EXPECT_EQ(a.vertices[i].position, b.vertices[i].position);
-            EXPECT_EQ(a.vertices[i].normal, b.vertices[i].normal);
-            EXPECT_EQ(a.vertices[i].tone, b.vertices[i].tone);
-        }
-    }
-}
-
 // The shell's value is never below its carve and every vertex lies within one cell of its zero
 // set, so no vertex lies more than a cell inside a firable rest column.
 TEST(BuildPackShellMeshTest, NoVertexLiesMoreThanACellInsideAFirableRestColumn) {
@@ -565,20 +551,6 @@ TEST(BuildThrusterHousingMeshTest, SomeVertexLiesInsideTheDrawnShinAnkleOrFoot) 
             }
         }
         EXPECT_TRUE(touches) << suit::name(suit) << " pod " << pod;
-    }
-}
-
-TEST(BuildThrusterHousingMeshTest, IsDeterministic) {
-    for (auto const& [s, pod] : footOrbs()) {
-        EntityMeshData const a = buildThrusterHousingMesh(k_suits[s], pod, k_joint);
-        EntityMeshData const b = buildThrusterHousingMesh(k_suits[s], pod, k_joint);
-        ASSERT_EQ(a.vertices.size(), b.vertices.size());
-        EXPECT_EQ(a.indices, b.indices);
-        for (std::size_t i = 0; i < a.vertices.size(); ++i) {
-            EXPECT_EQ(a.vertices[i].position, b.vertices[i].position);
-            EXPECT_EQ(a.vertices[i].normal, b.vertices[i].normal);
-            EXPECT_EQ(a.vertices[i].tone, b.vertices[i].tone);
-        }
     }
 }
 

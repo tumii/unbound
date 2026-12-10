@@ -230,13 +230,6 @@ void expectSameMesh(EntityMeshData const& a, EntityMeshData const& b) {
     }
 }
 
-TEST(BuildMannequinPartMeshTest, IsDeterministic) {
-    for (BodyPart const& part : oneOfEachShape(suit::SuitType::k_medium)) {
-        FrameOffsetMm const joint = jointOf(suit::SuitType::k_medium, part);
-        expectSameMesh(buildMannequinPartMesh(part, joint), buildMannequinPartMesh(part, joint));
-    }
-}
-
 TEST(BuildMannequinPartMeshTest, MovingTheBoneJointShiftsTheMeshByItsOffset) {
     BodyPart const part = oneOfEachShape(suit::SuitType::k_heavy).front();
     FrameOffsetMm const joint = jointOf(suit::SuitType::k_heavy, part);

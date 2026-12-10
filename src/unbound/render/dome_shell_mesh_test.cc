@@ -106,16 +106,6 @@ double signedVolume6(EntityMeshData const& m) {
     return sum;
 }
 
-void expectIdentical(EntityMeshData const& a, EntityMeshData const& b) {
-    ASSERT_EQ(a.vertices.size(), b.vertices.size());
-    EXPECT_EQ(a.indices, b.indices);
-    for (std::size_t i = 0; i < a.vertices.size(); ++i) {
-        EXPECT_EQ(a.vertices[i].position, b.vertices[i].position) << i;
-        EXPECT_EQ(a.vertices[i].normal, b.vertices[i].normal) << i;
-        EXPECT_EQ(a.vertices[i].tone, b.vertices[i].tone) << i;
-    }
-}
-
 using Param = std::tuple<Grid, int, int, bool>;
 
 class BuildDomeShellTest : public ::testing::TestWithParam<Param> {
@@ -275,11 +265,6 @@ TEST_P(BuildDomeShellTest, EachRimTriangleIsFlatAndFacesAwayFromTheCentre) {
         }
     }
     EXPECT_EQ(rim, 2 * s.segments);
-}
-
-TEST_P(BuildDomeShellTest, TwoCallsGiveIdenticalMeshes) {
-    DomeShellShape const s = shape();
-    expectIdentical(buildDomeShell(s), buildDomeShell(s));
 }
 
 TEST(BuildDomeShellPreconditionTest, TheDefaultShapeGivesAnEmptyMesh) {

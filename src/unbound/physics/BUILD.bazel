@@ -1266,7 +1266,7 @@ cc_test(
 
 # physics/flag_step.hpp's per-tick algorithm (advanceFlags, resolveFlagTouches,
 # launchFlag) plus the stepWorld integration cases -- needs :sim for stepWorld and the ground
-# probe, sync/serialization for the byte-identical determinism check.
+# probe, sync/serialization for the plant-normal round trip.
 cc_test(
     name = "flag_step_test",
     srcs = ["flag_step_test.cc"],

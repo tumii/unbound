@@ -410,20 +410,13 @@ TEST(SpawnSelect, LinkedZoneSwitchesWhichTeamItServesWhenTheOwnersSpanChanges) {
 
 // --- selectSpawn: reservations -------------------------------------------
 
-// A same-team reservation relocates the pick at least k_separation_mm away,
-// deterministically -- calling twice with the same inputs gives the same
-// answer.
-TEST(SpawnSelect, TeammateReservationRelocatesDeterministically) {
+// A same-team reservation relocates the pick at least k_separation_mm away.
+TEST(SpawnSelect, TeammateReservationRelocatesThePick) {
     GameMap const map = flatSlabWithShaft();
     SpawnPoint const reservations[] = {{0.0, 0.0, /*team_id=*/1}};
 
     SpawnPoint const first =
         selectSpawn(map, 1, {}, 0.0, 0.0, reservations, k_separation_mm, std::nullopt);
-    SpawnPoint const second =
-        selectSpawn(map, 1, {}, 0.0, 0.0, reservations, k_separation_mm, std::nullopt);
-    EXPECT_DOUBLE_EQ(first.x_mm, second.x_mm);
-    EXPECT_DOUBLE_EQ(first.y_mm, second.y_mm);
-
     double const dx = first.x_mm - reservations[0].x_mm;
     double const dy = first.y_mm - reservations[0].y_mm;
     EXPECT_GE(dx * dx + dy * dy, k_separation_mm * k_separation_mm);

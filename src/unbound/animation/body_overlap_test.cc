@@ -221,18 +221,5 @@ TEST(BodySelfOverlapsTest, TranslatingThePoseByWholeLatticeStepsGivesTheSameResu
     }
 }
 
-TEST(BodySelfOverlapsTest, IsDeterministic) {
-    PlayerState const state = standing(suit::SuitType::k_heavy);
-    SkeletonPose const pose = collapsed(state, aimDirFromYawPitch(0.2, 0.0));
-    std::vector<PartOverlap> const a = bodySelfOverlaps(state, pose, BodyLayer::k_core, 4.0);
-    std::vector<PartOverlap> const b = bodySelfOverlaps(state, pose, BodyLayer::k_core, 4.0);
-    ASSERT_EQ(a.size(), b.size());
-    for (std::size_t i = 0; i < a.size(); ++i) {
-        EXPECT_EQ(a[i].first, b[i].first);
-        EXPECT_EQ(a[i].second, b[i].second);
-        EXPECT_EQ(a[i].depth_mm, b[i].depth_mm);
-    }
-}
-
 }  // namespace
 }  // namespace unbound

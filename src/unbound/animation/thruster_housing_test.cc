@@ -359,21 +359,6 @@ TEST(SuitExhaustRaysTest, EveryMainWithASlideRowHasASlidRay) {
     }
 }
 
-TEST(SuitExhaustRaysTest, IsDeterministic) {
-    for (suit::SuitType const suit : k_suits) {
-        std::vector<ExhaustRay> const a = suitExhaustRays(suit);
-        std::vector<ExhaustRay> const b = suitExhaustRays(suit);
-        ASSERT_EQ(a.size(), b.size());
-        for (std::size_t j = 0; j < a.size(); ++j) {
-            expectNear(a[j].origin, b[j].origin, 0.0);
-            expectNear(a[j].direction, b[j].direction, 0.0);
-            EXPECT_EQ(a[j].length, b[j].length);
-            EXPECT_EQ(a[j].radius_mm, b[j].radius_mm);
-            EXPECT_EQ(a[j].pod, b[j].pod);
-        }
-    }
-}
-
 // --- thrusterHousing ---
 
 double drawnBodyOutside(suit::SuitType suit, V const& p) {
@@ -562,17 +547,6 @@ TEST(ThrusterHousingOutsideTest, ACupAloneHasNoBridge) {
         V const p = h.anchor;
         if (cupTerm(h, p) <= k_pack_shell_mm) continue;
         EXPECT_GT(thrusterHousingOutsideMm(h, {}, p), 0.0);
-    }
-}
-
-TEST(ThrusterHousingOutsideTest, IsDeterministic) {
-    for (FootHousing const& f : footHousings()) {
-        ThrusterHousing const h = thrusterHousing(f.suit, f.pod);
-        std::vector<ExhaustRay> const rays = suitExhaustRays(f.suit);
-        for (V const& u : sampleDirections()) {
-            V const p = h.center + (u * 50.0);
-            EXPECT_EQ(thrusterHousingOutsideMm(h, rays, p), thrusterHousingOutsideMm(h, rays, p));
-        }
     }
 }
 

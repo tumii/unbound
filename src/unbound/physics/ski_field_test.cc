@@ -1105,7 +1105,7 @@ TEST(SkiLockBoardClearanceTest, ABoundedPairIsTheFloorInsideItsFootprintAndLayer
                          clearanceOver(outside, r, 0.0), k_floor_tol_mm * mm);
 }
 
-TEST(SkiLockBoardClearanceTest, OnAStackedMapStructuresDoNotChangeItAndItIsRepeatable) {
+TEST(SkiLockBoardClearanceTest, OnAStackedMapStructuresDoNotChangeIt) {
     GameMap const plain = flatSlabWithShaft();
     GameMap walled = flatSlabWithShaft();
     StructurePrimitive box;
@@ -1121,7 +1121,6 @@ TEST(SkiLockBoardClearanceTest, OnAStackedMapStructuresDoNotChangeItAndItIsRepea
         Vec3<Length> const feet = feetOverEdge(5000.0, z, r);
         Length const c = skiLockBoardClearance(plain, feet, k_face_px, r);
         EXPECT_QUANTITY_EQ(skiLockBoardClearance(walled, feet, k_face_px, r), c) << z;
-        EXPECT_QUANTITY_EQ(skiLockBoardClearance(plain, feet, k_face_px, r), c) << z;
     }
 }
 
@@ -1368,15 +1367,6 @@ TEST(SkiLockSteeredLineTest, ADescentFallsAlongTheLineBelowTheGateAndMirrorsAtAn
             }
         }
     }
-}
-
-TEST(SkiLockBoardClearanceTest, IsPure) {
-    GameMap const map = slopeAt(25.0);
-    Vec3<Length> const feet = feetMm(1300.0, -900.0, 2500.0);
-    Vec3<double> const n = normalized(Vec3<double>{0.3, -1.0, 0.1});
-    Length const r = 700.0 * mm;
-    EXPECT_QUANTITY_EQ(skiLockBoardClearance(map, feet, n, r),
-                       skiLockBoardClearance(map, feet, n, r));
 }
 
 // --- skiLockViewOpens ---

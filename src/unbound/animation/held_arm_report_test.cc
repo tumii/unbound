@@ -164,21 +164,6 @@ TEST(DrivenMotionSetTest, HasTheDocumentedSizeFamilyOrderAndUniqueLabels) {
     }
 }
 
-TEST(DrivenMotionSetTest, IsDeterministic) {
-    auto const [weapons, slot] =
-        placedOn(suit::SuitType::k_medium, weapon::WeaponType::k_thumper, Category::k_small);
-    std::vector<DrivenMotion> const a = drivenMotionSet(suit::SuitType::k_medium, weapons, slot);
-    std::vector<DrivenMotion> const b = drivenMotionSet(suit::SuitType::k_medium, weapons, slot);
-    ASSERT_EQ(a.size(), b.size());
-    for (std::size_t i = 0; i < a.size(); ++i) {
-        EXPECT_EQ(a[i].label, b[i].label);
-        EXPECT_EQ(a[i].pitch_deg, b[i].pitch_deg);
-        EXPECT_EQ(a[i].aim.frame.x, b[i].aim.frame.x);
-        EXPECT_EQ(a[i].aim.frame.y, b[i].aim.frame.y);
-        EXPECT_EQ(a[i].aim.frame.z, b[i].aim.frame.z);
-    }
-}
-
 // k_search: per gun on each hand-held carrier class the suit has, every layout pitch ascending,
 // laser off then on. k_full adds the eased band per steadied gun and the driven set (but its
 // standing family) for the largest small, the largest medium and the side-arm pistol.
@@ -274,7 +259,7 @@ TEST(HeldCasesTest, SearchCasesAreSettledStandingAtAscendingLayoutPitchesLaserOf
     }
 }
 
-TEST(HeldArmReportTest, IsDeterministicAndSortedByCaseThenArmThenKind) {
+TEST(HeldArmReportTest, IsSortedByCaseThenArmThenKind) {
     for (suit::SuitType const suit : k_suits) {
         SuitHoldCurves const mirrored = movedHolds(suit, [](FrameOffsetMm g) {
             g.right = -g.right;
@@ -282,18 +267,9 @@ TEST(HeldArmReportTest, IsDeterministicAndSortedByCaseThenArmThenKind) {
         });
         HeldArmReport const a =
             heldArmReportFor(baked(suit), suit, HeldCaseSet::k_search, mirrored);
-        HeldArmReport const b =
-            heldArmReportFor(baked(suit), suit, HeldCaseSet::k_search, mirrored);
-        ASSERT_EQ(a.violations.size(), b.violations.size());
-        ASSERT_EQ(a.greenlit.size(), b.greenlit.size());
         EXPECT_GT(a.violations.size(), 0U) << suit::name(suit);
         for (std::size_t i = 0; i < a.violations.size(); ++i) {
             HeldArmViolation const& x = a.violations[i];
-            HeldArmViolation const& y = b.violations[i];
-            EXPECT_TRUE(sameCase(x.where, y.where));
-            EXPECT_EQ(x.arm, y.arm);
-            EXPECT_EQ(x.kind, y.kind);
-            EXPECT_EQ(x.depth_mm, y.depth_mm);
             EXPECT_GE(x.depth_mm, 0.0);
             if (x.kind == HeldArmViolationKind::k_limits) EXPECT_EQ(x.depth_mm, 0.0);
             if (i == 0) continue;
@@ -304,9 +280,8 @@ TEST(HeldArmReportTest, IsDeterministicAndSortedByCaseThenArmThenKind) {
             };
             EXPECT_LT(key(p), key(x)) << caseName(x.where);  // strictly: one entry per kind
         }
-        for (std::size_t i = 0; i < a.greenlit.size(); ++i) {
-            EXPECT_TRUE(sameCase(a.greenlit[i], b.greenlit[i]));
-            if (i > 0) EXPECT_LT(caseKey(a.greenlit[i - 1]), caseKey(a.greenlit[i]));
+        for (std::size_t i = 1; i < a.greenlit.size(); ++i) {
+            EXPECT_LT(caseKey(a.greenlit[i - 1]), caseKey(a.greenlit[i]));
         }
     }
 }

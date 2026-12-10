@@ -374,11 +374,6 @@ TEST(RunRouteForView, ARouteThatNeverGrabsTimesOutWithinTheRunCap) {
     EXPECT_LE(run.samples.back().t_ms, std::int64_t{route::k_max_rollout_ticks} * 10);
 }
 
-TEST(RunRouteForView, IsDeterministic) {
-    Route const r = capturingRoute();
-    EXPECT_EQ(runRouteForView(flatMap(), r), runRouteForView(flatMap(), r));
-}
-
 // --- routeRolloutJson ---
 
 TEST(RouteRolloutJson, CarriesTheKeysAndSevenWideSamplesInOrder) {

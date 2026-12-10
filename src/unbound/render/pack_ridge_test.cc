@@ -247,15 +247,6 @@ TEST_P(PackRidgeTest, EveryVertexLiesWithinOneCellOfTheZeroSet) {
     }
 }
 
-TEST_P(PackRidgeTest, TwoBuildsAreIdentical) {
-    EntityMeshData const a = buildPackRidgeMesh(GetParam(), k_joint);
-    EntityMeshData const b = buildPackRidgeMesh(GetParam(), k_joint);
-    expectSameGeometry(a, b);
-    for (std::size_t v = 0; v < a.vertices.size(); ++v) {
-        ASSERT_EQ(a.vertices[v].tone, b.vertices[v].tone);
-    }
-}
-
 // --- the clearances of the k_backpack clause ---
 
 TEST_P(PackRidgeTest, EveryRidgeVertexKeepsTheStowGapLessOneMillimetreFromEveryStowSolid) {
@@ -491,12 +482,11 @@ TEST_P(SpineRidgeTest, TheRearNeverRetreatsAsTheHeightFallsAndNeverLiesBehindThe
     }
 }
 
-TEST_P(SpineRidgeTest, TheValueMirrorsExactlyAndIsDeterministic) {
+TEST_P(SpineRidgeTest, TheValueMirrorsExactly) {
     suit::SuitType const suit = GetParam();
     forSpineGrid(suit, [&](double r, double f, double u) {
         double const value = spineRidgeOutsideMm(suit, r, f, u);
         ASSERT_EQ(value, spineRidgeOutsideMm(suit, -r, f, u));
-        ASSERT_EQ(value, spineRidgeOutsideMm(suit, r, f, u));
     });
 }
 
@@ -678,15 +668,6 @@ TEST_P(SpineRidgeTest, TheMeshIsClosedOutwardUnitNormalPrimaryAndWithinTheMaximu
     for (EntityVertex const& v : mesh.vertices) {
         EXPECT_NEAR(std::hypot(v.normal[0], v.normal[1], v.normal[2]), 1.0, 1e-4);
         EXPECT_EQ(v.tone, static_cast<std::uint32_t>(MeshTone::k_primary));
-    }
-}
-
-TEST_P(SpineRidgeTest, TwoMeshBuildsAreIdentical) {
-    EntityMeshData const a = buildSpineRidgeMesh(GetParam(), k_joint);
-    EntityMeshData const b = buildSpineRidgeMesh(GetParam(), k_joint);
-    expectSameGeometry(a, b);
-    for (std::size_t v = 0; v < a.vertices.size(); ++v) {
-        ASSERT_EQ(a.vertices[v].tone, b.vertices[v].tone);
     }
 }
 

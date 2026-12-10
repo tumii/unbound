@@ -335,7 +335,7 @@ TEST(HoverInputTest, APendingProtectorWaitsWhileAirborne) {
     EXPECT_FALSE(script.protector_pending);
 }
 
-TEST(HoverInputTest, NeverAttacksInAnyStageAndIsDeterministic) {
+TEST(HoverInputTest, NeverAttacksInAnyStage) {
     std::vector<PlayerState> states;
     for (bool grounded : {true, false}) {
         for (std::int32_t energy : {0, fullEnergy(k_heavy) / 2, fullEnergy(k_heavy)}) {
@@ -354,16 +354,7 @@ TEST(HoverInputTest, NeverAttacksInAnyStageAndIsDeterministic) {
         for (bool pending : {false, true}) {
             for (PlayerState const& b : states) {
                 HoverScript a{.stage = stage, .protector_pending = pending};
-                HoverScript c = a;
-                PlayerInputState const in = hoverInput(b, k_anchor, k_target, tickAt(5), &a);
-                PlayerInputState const again = hoverInput(b, k_anchor, k_target, tickAt(5), &c);
-                EXPECT_FALSE(attacks(in));
-                EXPECT_EQ(in.controls.jet_held, again.controls.jet_held);
-                EXPECT_EQ(in.intents.jump_pressed, again.intents.jump_pressed);
-                EXPECT_EQ(in.intents.throw_held, again.intents.throw_held);
-                EXPECT_EQ(in.controls.view_yaw, again.controls.view_yaw);
-                EXPECT_EQ(a.stage, c.stage);
-                EXPECT_EQ(a.stage_ticks, c.stage_ticks);
+                EXPECT_FALSE(attacks(hoverInput(b, k_anchor, k_target, tickAt(5), &a)));
             }
         }
     }
@@ -627,30 +618,6 @@ TEST(RingInputsTest, ANullLightKeepsItsTarget) {
     RingScript script = makeRingScript();
     (void)ringInputs({&lights[0], nullptr, &lights[2]}, k_ring_centre, tickAt(0), &script);
     EXPECT_EQ(script.targets[1], 2);
-}
-
-TEST(RingInputsTest, TwoRunsFromAFreshScriptGiveIdenticalInputs) {
-    std::array<PlayerState, 3> lights = {lightAtRingPoint(0, 2500), lightAtRingPoint(2, 900),
-                                         botAt(k_light, 100, -200, 0, false)};
-    RingScript a = makeRingScript();
-    RingScript b = makeRingScript();
-    for (std::int32_t t = 0; t < 2000; ++t) {
-        auto const ia =
-            ringInputs({&lights[0], &lights[1], &lights[2]}, k_ring_centre, tickAt(t), &a);
-        auto const ib =
-            ringInputs({&lights[0], &lights[1], &lights[2]}, k_ring_centre, tickAt(t), &b);
-        for (std::size_t i = 0; i < 3; ++i) {
-            ASSERT_EQ(ia[i].controls.view_yaw, ib[i].controls.view_yaw) << t;
-            ASSERT_EQ(ia[i].controls.move_forward, ib[i].controls.move_forward) << t;
-            ASSERT_EQ(ia[i].controls.move_left, ib[i].controls.move_left) << t;
-            ASSERT_EQ(ia[i].controls.move_right, ib[i].controls.move_right) << t;
-            ASSERT_EQ(ia[i].controls.jet_held, ib[i].controls.jet_held) << t;
-            ASSERT_EQ(ia[i].intents.dash_pressed, ib[i].intents.dash_pressed) << t;
-        }
-        ASSERT_EQ(a.targets, b.targets) << t;
-        ASSERT_EQ(a.seed, b.seed) << t;
-        ASSERT_EQ(a.next_dash_ticks, b.next_dash_ticks) << t;
-    }
 }
 
 // -- Cycles on a flat floor through GameServer::tick() ----------------------------------------

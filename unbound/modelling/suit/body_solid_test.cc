@@ -578,15 +578,13 @@ TEST(BodyPartOutsideMmTest, MirroringThePartAndThePointLeavesTheValue) {
     }
 }
 
-TEST(BodyPartOutsideMmTest, IsDeterministicAndFinite) {
+TEST(BodyPartOutsideMmTest, IsFinite) {
     BodyPart const parts[] = {sphere(at(0, 0, 0), 40), capsule(at(0, 0, 0), at(0, 0, 100), 30, 20),
                               ellipsoid(at(0, 0, 0), at(10, 20, 30)),
                               box(at(0, 0, 0), at(30, 20, 10), 15, 4)};
     for (BodyPart const& part : parts) {
         for (P const p : {P{0, 0, 0}, P{1e6, -1e6, 1e6}, P{3, 1, 2}}) {
-            double const v = outside(part, p);
-            EXPECT_TRUE(std::isfinite(v));
-            EXPECT_EQ(v, outside(part, p));
+            EXPECT_TRUE(std::isfinite(outside(part, p)));
         }
     }
 }

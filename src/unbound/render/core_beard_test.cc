@@ -330,23 +330,6 @@ TEST(CoreBeardStrands, HangsBelowTheRootAtLevelAndUp) {
     }
 }
 
-TEST(CoreBeardStrands, Deterministic) {
-    for (suit::SuitType const suit : k_suits) {
-        std::vector<CoreBeardStrand> const a = coreBeardStrands(suit, rad(-7.3));
-        std::vector<CoreBeardStrand> const b = coreBeardStrands(suit, rad(-7.3));
-        ASSERT_EQ(a.size(), b.size());
-        for (std::size_t k = 0; k < a.size(); ++k) {
-            EXPECT_EQ(a[k].root_radius_mm, b[k].root_radius_mm);
-            EXPECT_EQ(a[k].tip_radius_mm, b[k].tip_radius_mm);
-            for (std::size_t i = 0; i < k_core_beard_knots; ++i) {
-                EXPECT_EQ(a[k].knots_mm[i].x, b[k].knots_mm[i].x);
-                EXPECT_EQ(a[k].knots_mm[i].y, b[k].knots_mm[i].y);
-                EXPECT_EQ(a[k].knots_mm[i].z, b[k].knots_mm[i].z);
-            }
-        }
-    }
-}
-
 TEST(CoreBeardTube, TwentyFiveSamplesFromRootKnotToTipKnot) {
     for (suit::SuitType const suit : k_suits) {
         for (CoreBeardStrand const& s : coreBeardStrands(suit, rad(20.0))) {

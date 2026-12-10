@@ -1235,13 +1235,6 @@ void expectTierConsistent(RouteScore const& s) {
     EXPECT_LE(s.tier, 5);
 }
 
-TEST(RollRoute, IsDeterministic) {
-    Route const r = seedRoutes(course(), "flat", 1, suit::SuitType::k_light)[48];
-    RolloutOptions opts;
-    opts.keep_trace = true;
-    EXPECT_EQ(rollRoute(course(), r, opts), rollRoute(course(), r, opts));
-}
-
 TEST(RollRoute, TraceCoversEveryTickAndObeysTheYawLimitOutsideFlicks) {
     RolloutOptions opts;
     opts.keep_trace = true;

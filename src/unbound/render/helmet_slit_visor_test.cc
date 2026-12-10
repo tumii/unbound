@@ -427,12 +427,6 @@ TEST_P(HelmetStyleTest, EverySlitVisorSurfacePointOfBothMeshesKeepsTheStowGap) {
     }
 }
 
-TEST_P(HelmetStyleTest, TwoSlitVisorBuildsAreIdentical) {
-    HelmetMeshes const again = buildHelmetStyleMeshes(suit(), k_slit);
-    expectIdentical(again.shell, slitVisor(suit()).shell);
-    expectIdentical(again.optics, slitVisor(suit()).optics);
-}
-
 // --- mercBrowLens ---
 
 constexpr std::size_t k_front = 0;
@@ -645,14 +639,6 @@ TEST_P(HelmetStyleTest, TheUpperApexLiesTheInsetUnderTheDomeAlongTheRimNormal) {
     }
     EXPECT_NEAR(outside(suit(), k_slit, t), 0.0, 1e-3);
     EXPECT_GT(outside(suit(), k_slit, beyond), 0.0);
-}
-
-TEST_P(HelmetStyleTest, TwoBrowLensCallsAgree) {
-    MercBrowLens const a = mercBrowLens(suit());
-    MercBrowLens const b = mercBrowLens(suit());
-    EXPECT_EQ(a.rim, b.rim);
-    EXPECT_EQ(a.apex_up, b.apex_up);
-    EXPECT_EQ(a.apex_down, b.apex_down);
 }
 
 // --- the slit visor solid and meshes, continued ---

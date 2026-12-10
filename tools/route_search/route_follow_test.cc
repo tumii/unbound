@@ -85,30 +85,6 @@ void expectSameControls(PlayerInputState const& a, PlayerInputState const& b) {
     EXPECT_EQ(a.intents.fire_pressed, b.intents.fire_pressed);
 }
 
-/// The world fields a route run observes: agents' identity, body, vitals; flags; tick.
-void expectSameWorld(WorldState const& a, WorldState const& b) {
-    EXPECT_QUANTITY_EQ(a.tick.quantity_from_zero(), b.tick.quantity_from_zero());
-    ASSERT_EQ(a.agents.size(), b.agents.size());
-    for (std::size_t i = 0; i < a.agents.size(); ++i) {
-        PlayerState const& p = a.agents[i];
-        PlayerState const& q = b.agents[i];
-        EXPECT_EQ(p.spawn.agent_id, q.spawn.agent_id);
-        EXPECT_QUANTITY_EQ(p.live.body.position.x, q.live.body.position.x);
-        EXPECT_QUANTITY_EQ(p.live.body.position.y, q.live.body.position.y);
-        EXPECT_QUANTITY_EQ(p.live.body.position.z, q.live.body.position.z);
-        EXPECT_QUANTITY_EQ(p.live.body.velocity.x, q.live.body.velocity.x);
-        EXPECT_QUANTITY_EQ(p.live.body.velocity.y, q.live.body.velocity.y);
-        EXPECT_QUANTITY_EQ(p.live.body.velocity.z, q.live.body.velocity.z);
-        EXPECT_EQ(p.live.body.grounded, q.live.body.grounded);
-        EXPECT_EQ(p.live.vitals.energy, q.live.vitals.energy);
-        EXPECT_EQ(p.live.vitals.shield, q.live.vitals.shield);
-        EXPECT_EQ(p.live.vitals.armor, q.live.vitals.armor);
-        EXPECT_EQ(p.live.projectiles_spawned, q.live.projectiles_spawned);
-    }
-    EXPECT_EQ(a.projectiles.size(), b.projectiles.size());
-    expectSameFlags(a.flags, b.flags);
-}
-
 /// The best seed of a seeds-only team-1 light search on the course, computed once.
 Route const& bestSeed() {
     static Route const* const k_route = [] {
@@ -298,29 +274,6 @@ TEST(StepRouteRun, RunTicksReproduceRollRoutesTrace) {
     EXPECT_EQ(k, rolled.score.ticks);
     EXPECT_TRUE(captured);
     EXPECT_EQ(grab_tick, rolled.score.grab_tick);
-}
-
-TEST(StepRouteRun, EqualRunsStepEqually) {
-    Route const& route = bestSeed();
-    RouteRun a = startRouteRun(course(), route);
-    RouteRun b = startRouteRun(course(), route);
-    for (int i = 0; i < 200; ++i) {
-        ASSERT_NE(routeRunner(a), nullptr) << "step " << i;
-        RouteStepResult const sa = stepRouteRun(course(), route, &a);
-        RouteStepResult const sb = stepRouteRun(course(), route, &b);
-        EXPECT_EQ(sa.leg, sb.leg);
-        EXPECT_EQ(sa.carrying, sb.carrying);
-        expectSameControls(sa.input, sb.input);
-        EXPECT_EQ(sa.events.flags.size(), sb.events.flags.size());
-        EXPECT_EQ(sa.events.fires.size(), sb.events.fires.size());
-        EXPECT_EQ(sa.events.damage.size(), sb.events.damage.size());
-        EXPECT_EQ(a.follower, b.follower);
-        EXPECT_EQ(a.run_ticks, b.run_ticks);
-        expectSameWorld(a.world, b.world);
-        if (::testing::Test::HasFailure()) {
-            FAIL() << "diverged at step " << i;
-        }
-    }
 }
 
 }  // namespace

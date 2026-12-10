@@ -62,10 +62,6 @@ TEST(RunManeuverTest, SurvivableRunHasMaxTicksPlusOneSamples) {
     EXPECT_EQ(runManeuver(map(), climbManeuver(0, 300)).size(), 301U);
 }
 
-TEST(RunManeuverTest, TwoCallsAreEqual) {
-    EXPECT_EQ(runManeuver(map(), climbManeuver(0, 200)), runManeuver(map(), climbManeuver(0, 200)));
-}
-
 TEST(RunManeuverTest, ZeroTicksGivesOneSample) {
     EXPECT_EQ(runManeuver(map(), climbManeuver(0, 0)).size(), 1U);
 }

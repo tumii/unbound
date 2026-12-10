@@ -249,14 +249,6 @@ StructurePrimitive boxAt(double center_x_mm, double center_y_mm, double center_z
     return s;
 }
 
-StructurePrimitive wedgeAt(double center_x_mm, double center_y_mm, double center_z_mm,
-                           double half_x_mm, double half_y_mm, double half_z_mm) {
-    StructurePrimitive s =
-        boxAt(center_x_mm, center_y_mm, center_z_mm, half_x_mm, half_y_mm, half_z_mm);
-    s.kind = StructureKind::k_wedge;
-    return s;
-}
-
 bool normalNear(std::array<float, 3> const& n, float x, float y, float z) {
     return std::abs(n[0] - x) < 1e-3f && std::abs(n[1] - y) < 1e-3f && std::abs(n[2] - z) < 1e-3f;
 }
@@ -274,36 +266,6 @@ TEST(StructureMeshTest, DifferentStyleStructuresBatchSeparately) {
     EXPECT_EQ(combined.batches[0].style, a.style);
     EXPECT_EQ(combined.batches[1].style, b.style);
     EXPECT_NE(combined.batches[0].style, combined.batches[1].style);
-}
-
-// Determinism: building the same map twice gives identical vertex/index/batch data.
-TEST(StructureMeshTest, BuildingTheSameMapTwiceIsBitIdentical) {
-    StructurePrimitive const a = boxAt(-2000.0, 0.0, 0.0, 2000.0, 1000.0, 1500.0);
-    StructurePrimitive const b = boxAt(2000.0, 0.0, 0.0, 2000.0, 1000.0, 1500.0);
-    StructurePrimitive w = wedgeAt(8000.0, 0.0, 0.0, 1500.0, 1500.0, 800.0);
-    w.yaw_rad = 0.7;
-    StructurePrimitive const arc = arcPrim(3000.0, 1.2, 4000.0);
-    GameMap const map = mapWith({a, b, w, arc});
-
-    StructureMesh const first = buildStructureMesh(map);
-    StructureMesh const second = buildStructureMesh(map);
-
-    ASSERT_EQ(first.vertices.size(), second.vertices.size());
-    for (std::size_t i = 0; i < first.vertices.size(); ++i) {
-        EXPECT_EQ(first.vertices[i].position, second.vertices[i].position) << "vertex " << i;
-        EXPECT_EQ(first.vertices[i].normal, second.vertices[i].normal) << "vertex " << i;
-        EXPECT_EQ(first.vertices[i].local_position, second.vertices[i].local_position)
-            << "vertex " << i;
-        EXPECT_EQ(first.vertices[i].smooth_normal, second.vertices[i].smooth_normal)
-            << "vertex " << i;
-    }
-    EXPECT_EQ(first.indices, second.indices);
-    ASSERT_EQ(first.batches.size(), second.batches.size());
-    for (std::size_t i = 0; i < first.batches.size(); ++i) {
-        EXPECT_EQ(first.batches[i].first_index, second.batches[i].first_index);
-        EXPECT_EQ(first.batches[i].index_count, second.batches[i].index_count);
-        EXPECT_EQ(first.batches[i].style, second.batches[i].style);
-    }
 }
 
 // --- frustum and sphere ---

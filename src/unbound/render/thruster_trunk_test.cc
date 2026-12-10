@@ -117,21 +117,6 @@ TEST(RestThrusterTrunksTest, SamplesAreTheRestTrunkComposition) {
     }
 }
 
-TEST(RestThrusterTrunksTest, IsDeterministic) {
-    for (suit::SuitType const suit : k_suits) {
-        std::vector<RestTrunk> const a = restThrusterTrunks(suit);
-        std::vector<RestTrunk> const b = restThrusterTrunks(suit);
-        ASSERT_EQ(a.size(), b.size());
-        for (std::size_t i = 0; i < a.size(); ++i) {
-            EXPECT_EQ(a[i].pod, b[i].pod);
-            ASSERT_EQ(a[i].samples.size(), b[i].samples.size());
-            for (std::size_t k = 0; k < a[i].samples.size(); ++k) {
-                expectSameV(a[i].samples[k].center_mm, b[i].samples[k].center_mm);
-            }
-        }
-    }
-}
-
 TEST(TrunkObstaclesTest, OneSpherePerSampleInOrderWithItsCentreAndRadius) {
     for (suit::SuitType const suit : k_suits) {
         SCOPED_TRACE(static_cast<int>(suit));

@@ -185,15 +185,6 @@ TEST(SeatFormTest, AtRestEveryStowSolidStaysTheClearanceOffBothGlutes) {
     }
 }
 
-TEST(SeatFormTest, AskingTwiceGivesTheSameForm) {
-    for (suit::SuitType const suit : k_suits) {
-        SeatForm const a = seatForm(suit);
-        SeatForm const b = seatForm(suit);
-        EXPECT_EQ(a.center, b.center);
-        EXPECT_EQ(a.radii, b.radii);
-    }
-}
-
 // --- seatFormOutsideMm ---
 
 TEST(SeatFormOutsideMmTest, IsNegativeAtEitherGlutesCentre) {

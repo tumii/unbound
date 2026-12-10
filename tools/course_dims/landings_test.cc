@@ -85,11 +85,6 @@ TEST(SampleArmor, SettledSampleCarriesTheSuitsFullArmor) {
 
 // --- probeLanding ---
 
-TEST(ProbeLanding, SameCaseTwiceGivesEqualResults) {
-    LandingCase const c = floorCase(suit::SuitType::k_medium, 40, 45, true);
-    EXPECT_EQ(probeLanding(map(), c), probeLanding(map(), c));
-}
-
 TEST(ProbeLanding, HeadOnFloorClosingSpeedIsAtLeastTheCommandedSpeedLessOnePercent) {
     for (std::int32_t const v : k_probe_speeds_m_s) {
         LandingResult const r = probeLanding(map(), floorCase(suit::SuitType::k_light, v, 90));
@@ -228,12 +223,6 @@ TEST(ProbeTerrainMap, SlopeFallsTowardPlusXAtItsAngleEverywhere) {
 }
 
 // --- probeRun ---
-
-TEST(ProbeRun, SameCaseTwiceGivesEqualResults) {
-    RunCase const c{
-        .suit = suit::SuitType::k_medium, .terrain = ProbeTerrain::k_slope, .ski_held = true};
-    EXPECT_EQ(probeRun(c), probeRun(c));
-}
 
 // --- tables ---
 

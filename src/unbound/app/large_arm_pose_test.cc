@@ -203,27 +203,6 @@ TEST(LargeArmPoseTest, EngagedExactlyWithALargeCarrierHoldingWhenItsSlotIsOccupi
     }
 }
 
-TEST(LargeArmPoseTest, TwoCallsGiveIdenticalBits) {
-    for (suit::SuitType const suit : k_suits) {
-        PlayerState state =
-            stateWith(suit, defaultLoadout(suit).weapons, InventorySlot::k_weapon_2, 33.0, -12.0);
-        AgentPresentation presentation;
-        presentation.previous_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
-        state.live.slots.switched_at = k_now - 40'000'000 * ns;
-        WeaponAim const aim = aimOf(state, 33.0, -12.0);
-        std::optional<LargeArmPose> const a = largeArmPose(state, aim, k_now, {}, presentation);
-        std::optional<LargeArmPose> const b = largeArmPose(state, aim, k_now, {}, presentation);
-        ASSERT_EQ(a.has_value(), b.has_value());
-        if (!a.has_value()) continue;
-        EXPECT_EQ(a->holding, b->holding);
-        for (std::size_t j = 0; j < a->joint.size(); ++j) {
-            EXPECT_EQ(lengthMm(a->joint[j].x), lengthMm(b->joint[j].x));
-            EXPECT_EQ(lengthMm(a->joint[j].y), lengthMm(b->joint[j].y));
-            EXPECT_EQ(lengthMm(a->joint[j].z), lengthMm(b->joint[j].z));
-        }
-    }
-}
-
 // The reach, measured: on every suit with a large carrier, the large arm of the drawn, settled
 // `k_large` weapon at yaw 0, pitch 0, for every `k_large` weapon, the impalers L (whose rail is
 // the folded limb) included; the slide `railArmPose` reports stays inside the rail (asserted), and

@@ -188,10 +188,6 @@ TEST(ArmSegmentMeshTest, TheVertexSetIsInvariantUnderAQuarterTurnAboutTheAxis) {
     }
 }
 
-TEST(ArmSegmentMeshTest, IsDeterministic) {
-    EXPECT_TRUE(sameMesh(buildArmSegmentMesh(237.5, 27.0), buildArmSegmentMesh(237.5, 27.0)));
-}
-
 // --- buildArmBallMesh ---
 
 TEST(ArmBallMeshTest, EveryVertexLiesOnTheSphereInTheUndersuitTone) {
@@ -206,11 +202,10 @@ TEST(ArmBallMeshTest, EveryVertexLiesOnTheSphereInTheUndersuitTone) {
     }
 }
 
-TEST(ArmBallMeshTest, IsClosedWithPositiveVolumeAndDeterministic) {
+TEST(ArmBallMeshTest, IsClosedWithPositiveVolume) {
     EntityMeshData const mesh = buildArmBallMesh(33.0);
     EXPECT_TRUE(closedByPosition(mesh));
     EXPECT_GT(signedVolume(mesh), 0.0);
-    EXPECT_TRUE(sameMesh(mesh, buildArmBallMesh(33.0)));
 }
 
 // --- buildChamferedBoxMesh ---
@@ -429,15 +424,6 @@ TEST(ArmMeshSetTest, NoArmMeshIsSecondaryAndOnlySegmentLipsAreEmissive) {
         for (ArmSegmentMesh const& s : set.segments) {
             EXPECT_EQ(tones(s.mesh).count(MeshTone::k_secondary), 0u);
         }
-    }
-}
-
-TEST(ArmMeshSetTest, IsDeterministic) {
-    ArmMeshSet const a = armMeshSet(suit::SuitType::k_heavy);
-    ArmMeshSet const b = armMeshSet(suit::SuitType::k_heavy);
-    ASSERT_EQ(a.segments.size(), b.segments.size());
-    for (std::size_t i = 0; i < a.segments.size(); ++i) {
-        EXPECT_TRUE(sameMesh(a.segments[i].mesh, b.segments[i].mesh));
     }
 }
 

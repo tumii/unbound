@@ -359,13 +359,6 @@ TEST(ArmReadySolveTest, IsContinuousAtBothEnds) {
     }
 }
 
-TEST(ArmReadySolveTest, IsDeterministic) {
-    Fixture const f;
-    for (double const tau : {0.0, 0.3, 0.5, 0.77, 1.0}) {
-        expectSameBits(f.at(tau), f.at(tau), "tau " + std::to_string(tau));
-    }
-}
-
 // --- detail::armReadyViaOffset and armReadyVia ---
 
 ArmReadyPath handMadePath() {

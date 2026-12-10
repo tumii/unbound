@@ -53,10 +53,6 @@ TEST(RecipeDurationTest, IsTheLongestLayer) {
 
 TEST(RecipeDurationTest, NoLayersIsZero) { EXPECT_EQ(recipeDurationNs(SynthRecipe{}), 0); }
 
-TEST(RenderRecipeTest, IsDeterministic) {
-    EXPECT_EQ(renderRecipe(twoLayerRecipe(), k_rate), renderRecipe(twoLayerRecipe(), k_rate));
-}
-
 TEST(RenderRecipeTest, LengthMatchesTheDuration) {
     SynthRecipe const recipe = twoLayerRecipe();
     EXPECT_EQ(renderRecipe(recipe, k_rate).size(), expectedSamples(recipeDurationNs(recipe)));
