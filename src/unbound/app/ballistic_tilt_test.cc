@@ -515,6 +515,10 @@ TEST(BallisticTiltCacheTest, ATickWithoutAMarkDropsTheStoredSolve) {
 
 // --- the drawn large gun in its launch frame (withLaunchFrame) ---
 
+// The fired origin rounds each component to whole mm, so the posed muzzle lies within half the
+// diagonal of a 1 mm cube of it (plus a micrometre for double rounding).
+constexpr double k_origin_rounding_mm = 0.8660254037844386 + 1e-3;
+
 // A still heavy with a mortar on its large carrier (placedOn), laser warm, on the floor 30 m
 // ahead: the muzzle posed with the launch frame is where the fire path launches the next shot
 // from, and the gun tilts up exactly when the launch frame is above the view frame.
@@ -540,7 +544,7 @@ TEST(LaunchFrameSmokeTest, TheTiltedMuzzleIsTheFiredOriginAndTheGunTiltsWithTheF
     Vec3<Length> const fired =
         toLength(fireLaunchBasis(heavy, launch->aim_point, nextShotId(heavy)).origin);
     Vec3<Length> const drawn = muzzlePoint(heavy, tilted, heavy.live.projectiles_spawned);
-    EXPECT_LE(magnitude(drawn - fired), 1.5 * mm);
+    EXPECT_LE(magnitude(drawn - fired), k_origin_rounding_mm * mm);
 
     auto elevation = [](Vec3<double> const& v) { return std::asin(std::clamp(v.z, -1.0, 1.0)); };
     bool const frame_up = elevation(*tilted.launch_frame) > elevation(view.frame);
@@ -573,7 +577,7 @@ TEST(LaunchFrameSmokeTest, TheArmSlotsTiltedMuzzleIsTheFiredOriginOnEverySuit) {
         Vec3<Length> const fired =
             toLength(fireLaunchBasis(p, launch->aim_point, nextShotId(p)).origin);
         Vec3<Length> const drawn = muzzlePoint(p, tilted, p.live.projectiles_spawned);
-        EXPECT_LE(magnitude(drawn - fired), 1.5 * mm) << suit::name(suit);
+        EXPECT_LE(magnitude(drawn - fired), k_origin_rounding_mm * mm) << suit::name(suit);
     }
 }
 
