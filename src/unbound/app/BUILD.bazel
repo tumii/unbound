@@ -146,10 +146,13 @@ cc_library(
     deps = [
         "//src/unbound/physics:sim",
         "//src/unbound/render:api",
+        "//src/unbound/render:crosshair_weapon",
         "//src/unbound/world:map_data",
+        "//unbound/common:enum",
         "//unbound/common:types",
         "//unbound/common:units",
         "//unbound/common:weapon",
+        "//unbound/kinematics:weapon",
         "//unbound/kinematics:weapon_pose",
         "//unbound/state:agent",
         "//unbound/state:rules",
