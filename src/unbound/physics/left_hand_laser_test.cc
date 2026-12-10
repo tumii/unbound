@@ -127,7 +127,8 @@ struct Rig {
             i.controls.tick = world.tick + k_physics_tick_ns * ns;
             i.controls.view_yaw = a.live.look.view_yaw;
             i.controls.view_pitch = a.live.look.view_pitch;
-            i.controls.laser_held = laser_key && a.spawn.agent_id == k_owner;
+            i.controls.laser_held =
+                (laser_key || in.controls.laser_held) && a.spawn.agent_id == k_owner;
             wi.agent_inputs.push_back(AgentInput(i));
         }
         world = stepWorld(world, wi, map);
@@ -266,9 +267,14 @@ TEST(LeftHandLaserSmokeTest, AHeavysAlwaysOnLargeLaserIsOffWhileTheSpeedLanceIsO
     w[idx(InventorySlot::k_weapon_4)] = WeaponType::k_mortar;
     w[idx(InventorySlot::k_arm)] = WeaponType::k_none;
     Rig rig(suit::SuitType::k_heavy, w, InventorySlot::k_weapon_1, false);
-    rig.warmUp(
-        [](int i) { return i == 0 ? selecting(InventorySlot::k_weapon_4) : PlayerInputState{}; });
-    ASSERT_TRUE(largeCarrierCurrent(rig.owner()));
+    rig.warmUp([](int i) {
+        if (i == 0) return selecting(InventorySlot::k_weapon_4);
+        PlayerInputState in;
+        in.controls.laser_held = i == 1;
+        return in;
+    });
+    ASSERT_TRUE(guidedCarrierCurrent(rig.owner()));
+    ASSERT_TRUE(rig.owner().live.look.guided);
 
     constexpr int k_held_ticks = 3 * static_cast<int>(k_warmup_ticks);
     rig.expectOffWhileBusyThenBack(
@@ -279,7 +285,7 @@ TEST(LeftHandLaserSmokeTest, AHeavysAlwaysOnLargeLaserIsOffWhileTheSpeedLanceIsO
             return in;
         },
         [](PlayerState const& p) { return speedLanceOut(p); }, "speed lance out");
-    EXPECT_TRUE(largeCarrierCurrent(rig.owner()));
+    EXPECT_TRUE(guidedCarrierCurrent(rig.owner()));
 }
 
 }  // namespace

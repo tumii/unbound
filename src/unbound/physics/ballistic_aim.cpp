@@ -171,17 +171,14 @@ Vec3<double> ballisticLaunchDirection(Vec3<Length> const& origin, Vec3<Length> c
 
 bool ballisticAimApplies(PlayerState const& author, std::uint8_t slot,
                          MovementConstraint const& constraint) {
-    if (author.live.look.large_laser_off) return false;
+    if (!author.live.look.guided) return false;
     if (author.live.look.laser_warmup_ns < k_laser_warmup_ns) return false;
     if (constraint.clamped()) return false;
     auto const inventory_slot = static_cast<InventorySlot>(slot);
-    if (inventory_slot < InventorySlot::k_weapon_1 || inventory_slot > InventorySlot::k_weapon_4) {
-        return false;
-    }
-    if (carrierClass(author.spawn.suit_type, author.spawn.loadout.weapons, inventory_slot) !=
-        weapon::WeaponCategoryType::k_large) {
-        return false;
-    }
+    bool const weapon_slot =
+        inventory_slot >= InventorySlot::k_weapon_1 && inventory_slot <= InventorySlot::k_weapon_4;
+    if (!weapon_slot && inventory_slot != InventorySlot::k_arm) return false;
+    if (!guidedCarrierSlot(author, inventory_slot)) return false;
     return hasBallisticAim(author.spawn.loadout.weapons[slot]);
 }
 

@@ -87,7 +87,7 @@ ControlsOutput updateControls(ControlsState& state, FrameInputs const& in,
         config.trajectory_preview_toggle);
     bool const laser_key_held =
         app::updateLaserKey(&state.marker_laser_key, level(levels, InputAction::k_marker_laser),
-                            config.marker_laser_toggle, largeCarrierCurrent(local.state));
+                            config.marker_laser_toggle, guidedCarrierCurrent(local.state));
     MouseLookAngles const view_angles =
         cameras.view_mode != ViewMode::k_side
             ? MouseLookAngles{cameras.look_heading_yaw, cameras.look_view_pitch}

@@ -794,7 +794,7 @@ TEST(DashMarkerFractionsTest, OneMarkerPerAffordableDashAtKCostOverEnergyForEver
     }
 }
 
-// -- weaponRowName: the dumb-fire cue on the large carrier's row -------------
+// -- weaponRowName: the guided cue on the large carrier's row ----------------
 
 // A heavy with a medium weapon in position 3 and a mortar in position 4; which slot is the large
 // carrier is read from carrierClass, never assumed.
@@ -826,7 +826,7 @@ TEST(WeaponRowNameTest, WithoutTheLatchEveryRowIsTheDisplayName) {
 
 TEST(WeaponRowNameTest, TheLatchMarksOnlyTheLargeCarriersRowCurrentOrNot) {
     PlayerState p = heavyWithMortar();
-    p.live.look.large_laser_off = true;
+    p.live.look.guided = true;
     ASSERT_EQ(carrierClass(p.spawn.suit_type, p.spawn.loadout.weapons, InventorySlot::k_weapon_4),
               weapon::WeaponCategoryType::k_large);
     ASSERT_NE(carrierClass(p.spawn.suit_type, p.spawn.loadout.weapons, InventorySlot::k_weapon_3),
@@ -834,7 +834,7 @@ TEST(WeaponRowNameTest, TheLatchMarksOnlyTheLargeCarriersRowCurrentOrNot) {
     for (InventorySlot const current : {InventorySlot::k_weapon_4, InventorySlot::k_weapon_3}) {
         p.live.slots.current = static_cast<std::uint8_t>(current);
         EXPECT_EQ(weaponRowName(p, InventorySlot::k_weapon_4),
-                  plainName(p, InventorySlot::k_weapon_4) + " (dumb fire)");
+                  plainName(p, InventorySlot::k_weapon_4) + " (guided)");
         EXPECT_EQ(weaponRowName(p, InventorySlot::k_weapon_3),
                   plainName(p, InventorySlot::k_weapon_3));
     }
@@ -849,7 +849,7 @@ TEST(WeaponRowNameTest, TheLatchMarksOnlyALargeWeaponWithABallisticAim) {
         if (weapon::category(type) != weapon::WeaponCategoryType::k_large) continue;
         PlayerState p = heavyWithMortar();
         p.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] = type;
-        p.live.look.large_laser_off = true;
+        p.live.look.guided = true;
         ASSERT_EQ(
             carrierClass(p.spawn.suit_type, p.spawn.loadout.weapons, InventorySlot::k_weapon_4),
             weapon::WeaponCategoryType::k_large)
@@ -857,7 +857,7 @@ TEST(WeaponRowNameTest, TheLatchMarksOnlyALargeWeaponWithABallisticAim) {
         std::string const plain = plainName(p, InventorySlot::k_weapon_4);
         if (hasBallisticAim(type)) {
             saw_ballistic = true;
-            EXPECT_EQ(weaponRowName(p, InventorySlot::k_weapon_4), plain + " (dumb fire)");
+            EXPECT_EQ(weaponRowName(p, InventorySlot::k_weapon_4), plain + " (guided)");
         } else {
             saw_plain = true;
             EXPECT_EQ(weaponRowName(p, InventorySlot::k_weapon_4), plain);
