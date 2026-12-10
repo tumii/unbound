@@ -1,0 +1,2 @@
+# s1_grid.track.ubd: scene 1, the fixed grid camera behind and right of the merc light's apex.
+pose    @0 eye -179630,-509222,206118 at -187467,-490302,191779 fov 60
