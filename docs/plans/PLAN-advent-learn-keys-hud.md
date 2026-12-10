@@ -135,7 +135,7 @@ Do not test cap colours, positions or label text.
 
 ## Playtest steps
 
-P-REP-60 (keys of a replayed bot):
+P-REP-64 (keys of a replayed bot):
 1. Run this from the repo root:
    ```sh
    bazel build //tools/scene_replay:scene_replay //src/unbound/app:main
@@ -176,7 +176,7 @@ None.
 - [x] Every number has a source (keymap line from `configs/pov.hud.cfg:15`; the 150 ms hold from the data plan).
 - [x] Every "Current state" claim is cited from code read for this plan.
 - [x] No geometric premise; the track-keeps-follow behaviour is cited from `shell.cpp:820–835`.
-- [x] P-REP-60 is the next free id (highest in PLAYTEST.md is P-REP-59); no issue ids; no "with tests" in coder steps.
+- [x] P-REP-64 is the next free id (highest in PLAYTEST.md is P-REP-63); no issue ids; no "with tests" in coder steps.
 - [x] No new dependency edge.
 - [x] Blast radius filled in; the 249-dependent header is step 1 alone; 6 files.
 - [x] Simulation untouched.
