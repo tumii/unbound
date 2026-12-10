@@ -292,7 +292,7 @@ TEST(GameConfigTest, ServerClampAcceptsNoSliceAndRoundTrips) {
 
     std::vector<std::string> bad_warnings;
     EXPECT_EQ(parseGameConfig("server_clamp = bogus\n", &bad_warnings).server_clamp, "none");
-    EXPECT_FALSE(bad_warnings.empty());
+    EXPECT_EQ(bad_warnings.size(), 1u);  // one note per offending line (parseGameConfig contract)
 }
 
 TEST(GameConfigTest, RenderModeParsesAndDefaults) {
