@@ -57,6 +57,16 @@ VolumeContact classifyVolumeContact(GameMap const& map, FootprintDisc const& dis
                                     MilliMeterF64 z_mm,
                                     std::optional<FaceId> prev_face = std::nullopt);
 
+/// \brief `classifyVolumeContact` that also hands back the disc centre's column.
+/// \detail Returns exactly what the overload without `centre_intervals` returns, and replaces
+///   `*centre_intervals` with `solidIntervals(map, disc.x_mm, disc.y_mm)`, which the
+///   classification reads anyway; a caller that queries the same column again (insideSolid's
+///   interval form) reuses it. Pure in its result.
+/// \pre `centre_intervals` is not null.
+VolumeContact classifyVolumeContact(GameMap const& map, FootprintDisc const& disc,
+                                    MilliMeterF64 z_mm, std::optional<FaceId> prev_face,
+                                    std::vector<SolidInterval>* centre_intervals);
+
 /// \brief How much taller a body of `body_height`, whose lowest point is at `bottom_z_mm`, is than
 ///   the void between layer `floor_layer` and the layer directly above it at one column. Positive
 ///   means the body does not fit there and the column blocks it laterally.
@@ -112,6 +122,11 @@ struct PinchClip {
 ///   in it.
 [[nodiscard]] bool insideSolid(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 y_mm,
                                MilliMeterF64 z_mm, MilliMeterF64 tolerance_mm);
+
+/// \brief `insideSolid` over a column the caller already holds: `intervals` is
+///   `solidIntervals(map, x_mm, y_mm)` of that column, and the result is the same.
+[[nodiscard]] bool insideSolid(std::span<SolidInterval const> intervals, MilliMeterF64 z_mm,
+                               MilliMeterF64 tolerance_mm);
 
 /// \brief The nearest feet height at which a body `height_mm` tall at column (`x_mm`, `y_mm`)
 ///   leaves the solid interval that holds `z_mm`, or nullopt when `insideSolid(map, x_mm, y_mm,
