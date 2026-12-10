@@ -89,10 +89,10 @@ struct PreviewOverlays {
 ///   path_held.value_or(held),
 ///   world->tick, *map, constraint, SolidSet{*map, deployableSolids(world->deployables)},
 ///   k_trajectory_preview_ticks, k_trajectory_sample_ticks);
-///   Let `L = laserShown(ego)` (kinematics/wrist_laser.hpp: V held, or the large weapon drawn and
-///   not latched off, for at least the 100 ms warm-up -- the predicted ego's own state, never the
-///   local key, so a tap shorter than the warm-up never shows a beam).
-///   (2) when L, ego_has_body and castMarkerLaser(*world, *map, ego.spawn.agent_id,
+///   Let `L = laserShown(ego)` (kinematics/wrist_laser.hpp: V held, or a guided carrier current
+///   (the large weapon or the arm's weapon) while guided, for at least the 100 ms warm-up -- the
+///   predicted ego's own state, never the local key, so a tap shorter than the warm-up never shows
+///   a beam). (2) when L, ego_has_body and castMarkerLaser(*world, *map, ego.spawn.agent_id,
 ///   eyePoint(ego), aimDirFromViewAngles(ego), k_marker_laser_range_mm) ends on an agent that
 ///   is in world->agents, that agent's predictTrajectory with
 ///   inferHeldControls(agent, constraint) (a grounded runner is assumed to keep running), same

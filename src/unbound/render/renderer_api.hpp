@@ -501,11 +501,11 @@ struct FrameScene {
     // The grapple aim help, owned like trajectory_tubes: the predicted flight and hit orb while the
     // ego charges a grapple. 3D only.
     std::optional<GrappleAimOverlay> grapple_aim;
-    /// The agents (ego or not) whose large weapon is drawn tilted onto its ballistic launch this
-    /// frame, at most one entry per agent id (`app::ballisticTilts`); main.cpp- and
-    /// scene-viewer-owned like `trajectory_tubes`. Only the 3D backend reads it: an agent listed
-    /// here is posed with `aim.launch_frame` set toward its moved `aim_point_mm` (see
-    /// `BallisticTilt`).
+    /// The agents (ego or not) whose current shoulder weapon (large carrier or arm) is drawn tilted
+    /// onto its ballistic launch this frame, at most one entry per agent id
+    /// (`app::ballisticTilts`); main.cpp- and scene-viewer-owned like `trajectory_tubes`. Only the
+    /// 3D backend reads it: an agent listed here is posed with `aim.launch_frame` set toward its
+    /// moved `aim_point_mm` (see `BallisticTilt`).
     std::vector<BallisticTilt> ballistic_tilts;
     /// The launch elevation of the crosshair's owner (the ego, or the agent followed in first
     /// person) when it has a `ballistic_tilts` entry, else nullopt
