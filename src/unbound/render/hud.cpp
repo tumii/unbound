@@ -837,7 +837,9 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
     // because the row's own binding is unbound or the caller passed none, e.g. the arm's fallback
     // row) -- see `HudWeaponKeyLabels` (render/view_state.hpp) for where it comes from. Drawn as a
     // key cap (drawWeaponKeyCap) centred vertically across the whole row, in the reserved key
-    // column, never prefixed into `name`.
+    // column, never prefixed into `name`. A name wider than the bar column (the longest weapon
+    // name with the " (guided)" cue and a magazine count) is drawn at a font size scaled down to
+    // the column's width, so it never runs over the key cap or past the row highlight.
     auto const draw_row = [&](std::size_t row_index, std::string_view name, bool is_active,
                               float fill_fraction, ImU32 bar_color, std::string_view key_label,
                               bool overcharge_overlay = false,
@@ -860,8 +862,12 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
         ImVec2 const name_size = calcTextSizeAt(name_text, render::k_hud_row_caption_font_px);
         float const bar_x = rect.x + key_column_w;
         float const bar_w = rect.w - key_column_w;
-        addTextAt(draw_list, ImVec2(bar_x + bar_w - name_size.x, row_top), text_color, name_text,
-                  render::k_hud_row_caption_font_px);
+        float const name_font_px = name_size.x > bar_w
+                                       ? render::k_hud_row_caption_font_px * bar_w / name_size.x
+                                       : render::k_hud_row_caption_font_px;
+        float const name_w = calcTextSizeAt(name_text, name_font_px).x;
+        addTextAt(draw_list, ImVec2(bar_x + bar_w - name_w, row_top), text_color, name_text,
+                  name_font_px);
         ImVec2 const bar_origin(bar_x, row_top + name_size.y + render::k_hud_row_caption_gap_px);
         ImVec2 const bar_end(bar_x + bar_w, bar_origin.y + render::k_hud_row_bar_h_px);
         draw_list->AddRectFilled(bar_origin, bar_end, IM_COL32(40, 40, 40, 200));

@@ -63,8 +63,9 @@ struct PlayerControls {
     /// The world point under the crosshair or cursor (mm), or nullopt when the producer has none
     /// (bots, default input): the agent then aims along its view (`effectiveAimTarget`). On the
     /// wire every tick; `step()` copies it into `AgentLook::aim_target`. Fires, throws and casts
-    /// launch toward it, with one exception: a shot from the large carrier with a gravity round
-    /// while `ballisticAimApplies` holds (the wrist laser warm, the large laser on, free heading)
+    /// launch toward it, with one exception: a shot from a guided carrier (the large carrier or
+    /// the arm's weapon) with a gravity round while `ballisticAimApplies` holds (guided, the
+    /// wrist laser warm, free heading)
     /// flies onto the laser mark the view ray ends on (`ballisticAimTarget`,
     /// physics/ballistic_aim.hpp). So a producer whose view does not look at its aim point (a bot,
     /// a script) reaches the aim point with that weapon only while the laser is cold or off.

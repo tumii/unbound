@@ -338,7 +338,7 @@ struct HudState {
     ///   backend's `aimHudGates2d` (no first-person follow, so it equals `aim_hud`).
     bool crosshair_hud = false;
     /// \brief How far below the viewport centre (negative = above) the `crosshair` element's
-    ///   lines draw this frame, in pixels: the ballistic launch reading of a tilted large weapon
+    ///   lines draw this frame, in pixels: the ballistic launch reading of a tilted shoulder weapon
     ///   (`render::crosshairOffsetYPx`), 0 otherwise. The 3D backend fills it from its FrameScene
     ///   (`crosshair_launch_elevation_rad`); `buildHudState` leaves it 0. The rings drawn with the
     ///   crosshair (the hurt ring) stay at the element's own centre (crosshair_anchor_override).
