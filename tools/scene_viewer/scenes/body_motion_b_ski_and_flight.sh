@@ -12,7 +12,8 @@
 #   1000 and 1500 ms. Correct: the body leans forward into the flight about the shoulders, the
 #   legs trailing behind; the head, shoulders and gun stay put.
 # - fly_sideways (front view): the same, moving to the right. Correct: the body rolls toward the
-#   travel side about the shoulders.
+#   travel side about the shoulders, and the straight legs swing away from the travel side (to the
+#   suit's left, about 35 degrees, along the plume).
 # Wrong in every shot: the pack, stowed guns or thrusters left behind the body; the gun inside the
 # body; the hands off the gun. The flight speed a shot reaches depends on the suit; the lean is
 # largest at 20 m/s. Extra arguments after the output directory go to the scene viewer
