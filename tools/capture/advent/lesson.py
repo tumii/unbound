@@ -327,7 +327,9 @@ def build_edit(timing, lesson, segment_ms, assets):
     from the previous segment's, the summary and the ad carry "xfade_ms" fade_ms and
     "transition" "black"; a segment with the previous segment's point carries "xfade_ms" 0 and
     no "transition"; with fade_ms 0 no join after the logo has a "transition". Its clip_edit
-    length equals expected_length_ms(timing, lesson, segment_ms). Pure."""
+    length equals expected_length_ms(timing, lesson, segment_ms). Pure.
+    \todo ISSUE 26-12-08-62 clip_edit fails when a crossfade follows a hard cut; edit.py cannot
+    render a list whose same-point cut precedes a later fade."""
     fade = timing["fade_ms"]
 
     def image(key, duration_ms):
@@ -355,3 +357,298 @@ def build_edit(timing, lesson, segment_ms, assets):
     clips.append(join(image("summary", lesson["summary_ms"]), True))
     clips.append(join(image("ad", timing["ad_ms"]), True))
     return {"output": dict(assemble.OUTPUT), "clips": clips}
+
+
+def _parse_args(argv):
+    video = None
+    options = {"sections": None, "work": None, "out": None}
+    dry_run = False
+    index = 0
+    while index < len(argv):
+        arg = argv[index]
+        if arg == "--dry-run":
+            dry_run = True
+        elif arg in ("--sections", "--work", "--out"):
+            index += 1
+            if index >= len(argv):
+                return None
+            options[arg[2:]] = argv[index]
+        elif arg.startswith("-") or video is not None:
+            return None
+        else:
+            video = arg
+        index += 1
+    if video is None or not assemble.VIDEO_RE.fullmatch(video):
+        return None
+    return video, options, dry_run
+
+
+def _run_tool(name, command, document=None):
+    result = subprocess.run(command, stdout=subprocess.PIPE, check=False,
+                            input=None if document is None else document.encode())
+    if result.returncode != 0:
+        print(f"lesson: {name} failed")
+        return None
+    out = result.stdout
+    return out.decode(errors="replace") if isinstance(out, bytes) else (out or "")
+
+
+def _measure_ms(path):
+    command = ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
+               str(path)]
+    output = _run_tool("ffprobe", command)
+    if output is None:
+        return None
+    try:
+        return math.floor(float(output.strip()) * 1000)
+    except ValueError:
+        print("lesson: ffprobe failed")
+        return None
+
+
+def _has_audio(path):
+    command = ["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=index",
+               "-of", "csv=p=0", str(path)]
+    output = _run_tool("ffprobe", command)
+    if output is None:
+        return None
+    return output.strip() != ""
+
+
+def _segment_uses(segment):
+    r"""\brief (file, end_ms) for every capture use of a segment, tiles row-major."""
+    if "split" in segment:
+        return [(segment["split"], segment["out_ms"])]
+    return [(tile["file"], tile["in_ms"] + segment["duration_ms"])
+            for tile in segment["grid"] if tile != "U"]
+
+
+def _segment_ms(segment):
+    if "split" in segment:
+        return segment["out_ms"] - segment["in_ms"]
+    return segment["duration_ms"]
+
+
+def _fit(width, height):
+    return (f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
+            f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:black,setsar=1")
+
+
+def _segment_command(segment, sections, panel, u_tile, audio_file, audio_in_ms, out):
+    r"""\brief The ffmpeg argv rendering one segment to a 1920x1080, 60 fps mp4: the video area
+    left, the panel at x 1536, audio from `audio_file` at `audio_in_ms` or silence when it is
+    None; the last frame is cloned so the file is never shorter than the segment."""
+    length = _segment_ms(segment) / 1000
+    pad = f"tpad=stop_mode=clone:stop_duration=1,trim=duration={length}"
+    inputs, filters = [], []
+    if "split" in segment:
+        inputs += ["-i", str(sections / segment["split"])]
+        start, end = segment["in_ms"] / 1000, segment["out_ms"] / 1000
+        filters.append(f"[0:v]trim=start={start}:end={end},setpts=PTS-STARTPTS,fps=60,"
+                       f"{_fit(VIDEO_W, FRAME_H)},{pad}[area]")
+        video_inputs = 1
+        audio_index = 0
+    else:
+        names = []
+        audio_index = None
+        for i, tile in enumerate(segment["grid"]):
+            if tile == "U":
+                inputs += ["-loop", "1", "-t", f"{length + 1}", "-i", str(u_tile)]
+                head = f"[{i}:v]fps=60,setpts=PTS-STARTPTS"
+            else:
+                if audio_index is None:
+                    audio_index = i
+                inputs += ["-i", str(sections / tile["file"])]
+                head = (f"[{i}:v]trim=start={tile['in_ms'] / 1000}:duration={length},"
+                        f"setpts=PTS-STARTPTS,fps=60")
+            filters.append(f"{head},{_fit(TILE['w'], TILE['h'])},"
+                           f"pad={TILE['cell_w']}:{TILE['cell_h']}:(ow-iw)/2:(oh-ih)/2:black,"
+                           f"{pad}[t{i}]")
+            names.append(f"[t{i}]")
+        layout = "|".join(f"{TILE['cell_w'] * (i % 3)}_{TILE['cell_h'] * (i // 3)}"
+                          for i in range(9))
+        filters.append(f"{''.join(names)}xstack=inputs=9:layout={layout}[area]")
+        video_inputs = 9
+    inputs += ["-loop", "1", "-i", str(panel)]
+    filters.append(f"[area]pad={FRAME_W}:{FRAME_H}:0:0:black[base]")
+    filters.append(f"[base][{video_inputs}:v]overlay=x={VIDEO_W}:y=0:shortest=1,format=yuv420p"
+                   "[v]")
+    if audio_file is None:
+        inputs += ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]
+        filters.append(f"[{video_inputs + 1}:a]atrim=duration={length}[a]")
+    else:
+        filters.append(f"[{audio_index}:a]atrim=start={audio_in_ms / 1000},"
+                       f"asetpts=PTS-STARTPTS,aresample=48000,apad,atrim=duration={length}[a]")
+    return ["ffmpeg", "-y", "-v", "error", *inputs, "-filter_complex", ";".join(filters),
+            "-map", "[v]", "-map", "[a]", "-t", f"{length}", "-r", "60", "-c:v", "libx264",
+            "-pix_fmt", "yuv420p", "-crf", str(assemble.OUTPUT["crf"]), "-c:a", "aac",
+            "-ar", "48000", str(out)]
+
+
+def main(argv):
+    r"""\brief CLI: lesson.py NN [--sections DIR] [--work DIR] [--out FILE] [--dry-run]; returns
+    the exit code.
+    \detail NN is two decimal digits. Series: assemble.load_series(assemble.SERIES_PATH), the
+    module attribute read at the call (timing and ad only; NN need not be in its videos).
+    Lesson: LESSON_ROOT / NN / "lesson.json", the module attribute read at the call. Dirs
+    default as assemble.py's (sections <main>/generated/advent/NN, work
+    <checkout>/generated/advent/NN/lesson, out <main>/generated/advent/final/NN.mp4). Segment
+    and tile files are <sections>/<file>.
+    Exit codes: 0 done (or the dry run printed the edit list); 1 an external tool failed
+    (ffprobe, ffmpeg, rsvg-convert, make_logo_anim, make_title, make_ad, edit.py), "lesson:
+    <tool> failed"; 2 a bad command line (the usage line), a SeriesError ("lesson: " + its
+    message), no lesson file ("lesson: no lesson file <path>"), or a LessonError ("lesson: " +
+    its message); 3 files missing, one "lesson: missing <path>" per file in segment order (tiles
+    row-major, each path once), or a capture shorter than its use ("lesson: <path> is <m> ms,
+    shorter than <n> ms", one line per use), or a segment or summary_ms not longer than fade_ms
+    ("lesson: segments[<i>] is <m> ms, not longer than fade_ms", "lesson: summary_ms is <m> ms,
+    not longer than fade_ms"), nothing rendered. Those checks run in that order, each group
+    stopping the run after its lines. All messages to stdout; a failed tool's own stderr passes
+    through.
+    Measuring: ffprobe format=duration once per distinct capture (first use order), floored to
+    ms. When not a dry run, renders in order into work: logo_from.png, logo.png (make_logo_anim
+    --still, with and without --color <logo_from>), title.png (make_title <title> --kicker
+    <kicker>), u_tile.png (make_title U --tagline "" --size 1024x720, only when a grid has a "U"
+    tile), panel_<k>.png (rsvg-convert of panel_svg on stdin, 384x1080), summary.png
+    (rsvg-convert of summary_svg, 1920x1080), ad.png (make_ad, as assemble), then per segment k
+    an ffprobe of its audio source's audio streams (a split's capture, a grid's first file tile
+    row-major; skipped for a grid without a file tile) and segment_<k>.mp4 (ffmpeg, 1920x1080,
+    60 fps, H.264 yuv420p, crf assemble.OUTPUT["crf"], AAC 48 kHz; silence when the source has
+    no audio stream), then assembly.json, then edit.py writes OUT; prints "lesson: wrote <out>
+    (<ms> ms)" with expected_length_ms. Every tool runs through subprocess.run with an argv list
+    and no shell (the Python tools as [sys.executable, <repo>/tools/...]); a failed one stops
+    the run before the next. The dry run measures, prints build_edit's list (json, indent 2)
+    and writes nothing."""
+    parsed = _parse_args(argv)
+    if parsed is None:
+        print(USAGE)
+        return 2
+    video, options, dry_run = parsed
+    try:
+        series = assemble.load_series(assemble.SERIES_PATH)
+    except assemble.SeriesError as error:
+        print(f"lesson: {error}")
+        return 2
+    lesson_path = LESSON_ROOT / video / "lesson.json"
+    if not lesson_path.is_file():
+        print(f"lesson: no lesson file {lesson_path}")
+        return 2
+    try:
+        lesson = load_lesson(lesson_path)
+    except LessonError as error:
+        print(f"lesson: {error}")
+        return 2
+
+    main_checkout = assemble._git_path(
+        ["rev-parse", "--path-format=absolute", "--git-common-dir"]).parent
+    checkout = assemble._git_path(["rev-parse", "--show-toplevel"])
+    sections = pathlib.Path(
+        options["sections"] or main_checkout / "generated/advent" / video).resolve()
+    work = pathlib.Path(options["work"] or checkout / "generated/advent" / video / "lesson")
+    out = pathlib.Path(options["out"] or main_checkout / "generated/advent/final" / f"{video}.mp4")
+
+    segments = lesson["segments"]
+    uses = [use for segment in segments for use in _segment_uses(segment)]
+    files = list(dict.fromkeys(file for file, _ in uses))
+    missing = [sections / f for f in files if not (sections / f).is_file()]
+    if missing:
+        for path in missing:
+            print(f"lesson: missing {path}")
+        return 3
+    measured = {}
+    for file in files:
+        ms = _measure_ms(sections / file)
+        if ms is None:
+            return 1
+        measured[file] = ms
+    short = [(f, end) for f, end in uses if measured[f] < end]
+    if short:
+        for file, end in short:
+            print(f"lesson: {sections / file} is {measured[file]} ms, shorter than {end} ms")
+        return 3
+    timing = series["timing"]
+    segment_ms = [_segment_ms(s) for s in segments]
+    fade = timing["fade_ms"]
+    brief = [f"segments[{i}] is {ms} ms" for i, ms in enumerate(segment_ms) if ms <= fade]
+    if lesson["summary_ms"] <= fade:
+        brief.append(f"summary_ms is {lesson['summary_ms']} ms")
+    if brief:
+        for line in brief:
+            print(f"lesson: {line}, not longer than fade_ms")
+        return 3
+
+    work = work.resolve()
+    assets = {name: str(work / f"{name}.png")
+              for name in ("logo_from", "logo", "title", "summary", "ad")}
+    for k in range(1, len(segments) + 1):
+        assets[f"segment_{k}"] = str(work / f"segment_{k}.mp4")
+    edit = build_edit(timing, lesson, segment_ms, assets)
+    if dry_run:
+        print(json.dumps(edit, indent=2))
+        return 0
+
+    work.mkdir(parents=True, exist_ok=True)
+    py = sys.executable
+    logo_tool = str(REPO / "tools/logo/make_logo_anim.py")
+    title_tool = str(REPO / "tools/logo/make_title.py")
+    u_tile = work / "u_tile.png"
+    renders = [
+        ("make_logo_anim",
+         [py, logo_tool, "--still", assets["logo_from"], "--color", lesson["logo_from"]], None),
+        ("make_logo_anim", [py, logo_tool, "--still", assets["logo"]], None),
+        ("make_title",
+         [py, title_tool, lesson["title"], assets["title"], "--kicker", lesson["kicker"]], None),
+    ]
+    if any(tile == "U" for s in segments for tile in s.get("grid", ())):
+        renders.append(("make_title", [py, title_tool, "U", str(u_tile), "--tagline", "",
+                                       "--size", "1024x720"], None))
+    points = lesson["points"]
+    for k, segment in enumerate(segments, start=1):
+        document = panel_svg(segment["point"], len(points), points[segment["point"] - 1],
+                             segment["body"], segment.get("note"))
+        renders.append(("rsvg-convert",
+                        ["rsvg-convert", "-w", str(PANEL_W), "-h", str(FRAME_H), "-o",
+                         str(work / f"panel_{k}.png")], document))
+    renders.append(("rsvg-convert",
+                    ["rsvg-convert", "-w", str(FRAME_W), "-h", str(FRAME_H), "-o",
+                     assets["summary"]], summary_svg(lesson["title"], lesson["summary"])))
+    ad = series["ad"]
+    ad_command = [py, str(REPO / "tools/logo/make_ad.py"), assets["ad"], "--heading", ad["heading"]]
+    for line in ad["lines"]:
+        ad_command += ["--line", line]
+    if ad["signature"] != "":
+        ad_command += ["--signature", ad["signature"]]
+    renders.append(("make_ad", ad_command, None))
+    for name, command, document in renders:
+        if _run_tool(name, command, document) is None:
+            return 1
+
+    for k, segment in enumerate(segments, start=1):
+        if "split" in segment:
+            source, source_in = segment["split"], segment["in_ms"]
+        else:
+            tiles = [tile for tile in segment["grid"] if tile != "U"]
+            source, source_in = (tiles[0]["file"], tiles[0]["in_ms"]) if tiles else (None, 0)
+        if source is not None:
+            audio = _has_audio(sections / source)
+            if audio is None:
+                return 1
+            if not audio:
+                source = None
+        command = _segment_command(segment, sections, work / f"panel_{k}.png", u_tile,
+                                   source, source_in, assets[f"segment_{k}"])
+        if _run_tool("ffmpeg", command) is None:
+            return 1
+
+    edit_path = work / "assembly.json"
+    edit_path.write_text(json.dumps(edit, indent=2) + "\n", encoding="utf-8")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    edit_command = [py, str(REPO / "tools/clip_edit/edit.py"), str(edit_path), str(out)]
+    if _run_tool("edit.py", edit_command) is None:
+        return 1
+    print(f"lesson: wrote {out} ({expected_length_ms(timing, lesson, segment_ms)} ms)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
