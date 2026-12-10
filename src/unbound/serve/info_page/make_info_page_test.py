@@ -1125,7 +1125,8 @@ class PictureValuesTest(unittest.TestCase):
 
 GLOBAL = {'tick_s': TICK_S, 'full_falloff_fraction': 0.5, 'shield': 0,
           'shield_regen_delay_s': 1, 'jet_energy_per_s': 1, 'jet_ground_effect_range_m': 1,
-          'ski_layer_m': 0.1, 'ski_min_speed_kmh': 10, 'run_top_speed_kmh': 20, 'gravity_m_s2': 10}
+          'ski_layer_m': 0.1, 'ski_min_speed_kmh': 10, 'run_top_speed_kmh': 20, 'gravity_m_s2': 10,
+          'game_version': '0101A'}
 
 
 def full_suits():
@@ -1183,6 +1184,20 @@ class MainTest(unittest.TestCase):
         self.assertEqual(code, 0, errors)
         self.assertIn('<p>page</p>', self.output())
         self.assertTrue((self.root / 'out.hpp').exists())
+
+    def test_a_malformed_game_version_returns_1_naming_it_and_writes_nothing(self):
+        for bad in ('2650a', '265A', ''):
+            with self.subTest(game_version=bad), mock.patch.dict(GLOBAL, game_version=bad):
+                code, errors = self.run_main('<p>page</p>')
+                self.assertEqual(code, 1)
+                self.assertIn('game_version must be YYCWA', errors)
+                self.assertFalse((self.root / 'out.html').exists())
+                self.assertFalse((self.root / 'out.hpp').exists())
+
+    def test_the_game_version_marker_takes_the_stats_version(self):
+        code, errors = self.run_main('<b><!--__GAME_VERSION__--></b>')
+        self.assertEqual(code, 0, errors)
+        self.assertIn('<b>0101A</b>', self.output())
 
     def test_the_logo_markers_take_the_mark_and_the_word_literals(self):
         code, errors = self.run_main('<!--__LOGO_MARK_SVG__-->|<!--__LOGO_WORD_SVG__-->')

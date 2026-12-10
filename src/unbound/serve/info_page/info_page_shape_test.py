@@ -138,6 +138,30 @@ class NavTest(unittest.TestCase):
         self.assertEqual(pushed, ['blog'])
 
 
+class GameVersionTest(unittest.TestCase):
+    def bar(self):
+        headers = [n for n in ROOT.find_all('header') if 'top' in n.classes]
+        self.assertEqual(len(headers), 1)
+        bars = headers[0].find_all(cls='bar')
+        self.assertEqual(len(bars), 1)
+        return bars[0]
+
+    def test_one_version_span_directly_after_the_wordmark(self):
+        bar = self.bar()
+        spans = [n for n in bar.walk() if n.attrs.get('id') == 'game-version']
+        self.assertEqual(len(spans), 1)
+        self.assertEqual(spans[0].tag, 'span')
+        siblings = spans[0].parent.elements()
+        at = siblings.index(spans[0])
+        self.assertGreater(at, 0)
+        before = siblings[at - 1]
+        self.assertEqual((before.tag, 'wordmark' in before.classes), ('a', True))
+
+    def test_version_text_is_the_stats_game_version(self):
+        span = section('game-version')
+        self.assertEqual(span.text().strip(), STATS['global']['game_version'])
+
+
 class PagesTest(unittest.TestCase):
     NAMES = ['home', 'gameplay', 'equipment', 'stats', 'engine', 'visuals', 'story', 'design',
              'about', 'blog']
