@@ -3,10 +3,13 @@
 #include "src/unbound/physics/projectile.hpp"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
+#include <cstdint>
 #include <cstdlib>
 #include <optional>
 #include <span>
+#include <vector>
 
 #include "src/unbound/physics/action_gate.hpp"
 #include "src/unbound/physics/buckler_block.hpp"
@@ -130,6 +133,12 @@ std::optional<GroundCrossing> findGroundCrossing(GameMap const& map, Vec3<Length
         }
     }
     return GroundCrossing{hi, hi_plane};
+}
+
+/// \brief Whether two lengths hold the same double, bit for bit (so +0 and -0 differ).
+bool sameBits(Length a, Length b) {
+    return std::bit_cast<std::uint64_t>(a.numerical_value_in(m)) ==
+           std::bit_cast<std::uint64_t>(b.numerical_value_in(m));
 }
 
 /// \brief Whether `p`'s body is the flag's (`k_flag`).
@@ -489,8 +498,13 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
     // gap it was travelling in rather than the ones it ended up between, and
     // against the face that already bore it, so a round carried over higher
     // ground is not read as being under the slab above it.
-    VolumeContact const contact = classifyVolumeContact(
-        map, FootprintDisc{new_pos.x, new_pos.y, 0.0 * mm}, prev_pos.z, start_contact.face);
+    // The contact column is kept for the containment backstop below, which reads the same column
+    // when no clamp moved the round off it.
+    thread_local std::vector<SolidInterval> contact_column;
+    Vec3<Length> const contact_pos = new_pos;
+    VolumeContact const contact =
+        classifyVolumeContact(map, FootprintDisc{new_pos.x, new_pos.y, 0.0 * mm}, prev_pos.z,
+                              start_contact.face, &contact_column);
     // A body already resting against the face at the START of this tick (a settled/sliding ball,
     // re-clamped onto the same surface every tick) skips the crossing search entirely and keeps
     // the plain single-point clamp below: the search's own linear z-vs-height crossing test would
@@ -547,7 +561,13 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
     // a map impact (an exploding kind therefore detonates), never carried
     // through to the far side. Held, never ejected, exactly as the pinch holds a
     // body that already does not fit.
-    if (insideSolid(map, new_pos.x, new_pos.y, new_pos.z, k_ground_epsilon_mm * mm)) {
+    bool const on_contact_column =
+        sameBits(new_pos.x, contact_pos.x) && sameBits(new_pos.y, contact_pos.y);
+    bool const buried =
+        on_contact_column
+            ? insideSolid(contact_column, new_pos.z, k_ground_epsilon_mm * mm)
+            : insideSolid(map, new_pos.x, new_pos.y, new_pos.z, k_ground_epsilon_mm * mm);
+    if (buried) {
         new_pos = prev_pos;
         hit_something = true;
         landed = rule.lands;
