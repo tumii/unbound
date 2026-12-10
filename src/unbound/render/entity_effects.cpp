@@ -22,6 +22,7 @@
 #include "src/unbound/animation/gripper_pose.hpp"
 #include "src/unbound/animation/human_arm_pose.hpp"
 #include "src/unbound/animation/large_arm_pose.hpp"
+#include "src/unbound/animation/leg_swing.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/animation/skeleton_pose.hpp"
 #include "src/unbound/animation/speed_lance_pose.hpp"
@@ -349,7 +350,7 @@ ThrusterDemand thrusterDemand(unbound::PlayerState const& state,
                               .lit = true,
                               .aimed = true};
     }
-    unbound::Vec3<double> const wanted{walk.x, walk.y, held.jet_held ? axes.z : 0.0};
+    unbound::Vec3<double> const wanted = unbound::steeredJetDirection(state, constraint);
     if (unbound::dot(wanted, wanted) > 1e-9) {
         return ThrusterDemand{
             .exhaust = unbound::normalized(wanted) * -1.0, .lit = false, .aimed = true};
