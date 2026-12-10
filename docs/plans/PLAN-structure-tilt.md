@@ -43,7 +43,7 @@ None.
 - [x] Every function in the API sketch has `\brief`, and `\pre` where a precondition is real (none: every input is defined, `structureCorners` returns count 0 for other kinds).
 - [x] Every number has a source, and every criterion and Design sentence was recomputed from those numbers.
 - [x] Every "Current state" claim is cited from code read for this plan.
-- [x] Orientation and mirror rules carry a probe result (`generated/probe/structure-tilt-1/`, BASE 857bd051) with passed sanity lines; derived data is listed.
+- [x] Orientation and mirror rules carry a probe result (`probes/structure-tilt-1/`, BASE 857bd051) with passed sanity lines; derived data is listed.
 - [x] No playtest or issue IDs are new; no scene shots; no "with tests" in coder steps.
 - [x] No new dependency edge; no include cycle (`structure_frame` depends only on `structure` and `common`).
 - [x] Blast radius filled in; the 761-target header is step 1 alone; 13 files, 2 modules.

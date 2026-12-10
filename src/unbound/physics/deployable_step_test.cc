@@ -2462,6 +2462,21 @@ TEST(StepMarkerTest, TheNearerOfTwoVisibleEnemiesWins) {
     EXPECT_EQ(*marked.live.marked_agent, 8u);
 }
 
+TEST(StepMarkerTest, TheNearestEnemyInLineOfSightWinsOverNearerHiddenOnesInAnyVectorOrder) {
+    GameMap map = wideFlatFloor();
+    // A wall across +y hides the nearest enemy (2); enemy 11 stands behind enemy 6 on -x. Only 6
+    // and the far enemy 4 on +x are in line of sight, and 6 is the nearer.
+    map.structures.push_back(box(0.0, 5'000.0, 2'500.0, 3'000.0, 250.0, 2'500.0));
+    std::vector<PlayerState> agents{
+        markerAgent(4, 2, 30'000.0, 0.0), markerAgent(11, 2, -16'000.0, 0.0),
+        markerAgent(6, 2, -12'000.0, 0.0), markerAgent(2, 2, 0.0, 9'000.0)};
+    for (int order = 0; order < 2; ++order) {
+        DeployableState const turret = stepMarker(makeMarker(), agents, map, k_tick);
+        EXPECT_EQ(turret.live.tracked_agent, std::optional<std::uint64_t>{6u}) << order;
+        std::ranges::reverse(agents);
+    }
+}
+
 TEST(StepMarkerTest, AnEqualDistanceTieGoesToTheLowerAgentId) {
     GameMap const map = wideFlatFloor();
     // Mirror images about the aim's own axis, so neither side is favoured by the start yaw.

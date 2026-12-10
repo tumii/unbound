@@ -9,7 +9,9 @@
 #include "src/unbound/app/cli_args.hpp"
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/config/loadout_config.hpp"
+#include "src/unbound/config/server_clamp.hpp"
 #include "src/unbound/platform/paths.hpp"
+#include "src/unbound/platform/stop_signal.hpp"
 #include "src/unbound/replay/recording_session.hpp"
 #include "src/unbound/replay/replay_format.hpp"
 #include "src/unbound/rules/slice_wars.hpp"
@@ -17,7 +19,6 @@
 #include "src/unbound/session/dedicated_server.hpp"
 #include "src/unbound/session/hosting.hpp"
 #include "src/unbound/session/session_world.hpp"
-#include "src/unbound/shell/view_policy.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/file_kinds.hpp"
 #include "unbound/game/game_mode.hpp"
@@ -42,7 +43,7 @@ int main(int argc, char** argv) {
                          ? env_dir
                          : unbound::platform::resolveRuntimePath("configs");
     }
-    std::string const config_dir_note = unbound::ensureConfigDir(config_dir, "unbound.cfg");
+    std::string const config_dir_note = unbound::ensureConfigDir(config_dir);
     if (!config_dir_note.empty()) std::printf("[config] %s\n", config_dir_note.c_str());
 
     if (early_args.config_name.has_value()) {
@@ -67,11 +68,10 @@ int main(int argc, char** argv) {
     unbound::GameMap map;
     try {
         map = unbound::loadMap(map_path);
+        unbound::dropSkyboxPixels(map);
     } catch (std::exception const& e) {
         std::printf("Failed to load map '%s': %s\n", map_path.c_str(), e.what());
-        std::printf(
-            "Run `bazel build //...` (the maps are baked into the binary's runfiles) and check "
-            "`map_path` in the config.\n");
+        std::printf("%s and check `map_path` in the config.\n", unbound::k_map_rebake_hint);
         return 1;
     }
     std::printf("[server] map '%s'\n", map_path.c_str());
@@ -103,13 +103,16 @@ int main(int argc, char** argv) {
         unbound::replay::parseFidelity(config.replay_fidelity)
             .value_or(unbound::replay::Fidelity::k_low),
         config.record_replays, false, unbound::platform::resolveRuntimePath("replays")};
+    unbound::platform::installStopHandlers();
     unbound::runDedicatedServer(
         &map,
         unbound::ServeSettings{config.server_name, unbound::mapFilePath(config.map_path),
                                config.max_players,
-                               unbound::app::sliceViewAllowedByClamp(config.server_clamp),
+                               unbound::sliceViewAllowedByClamp(config.server_clamp),
                                replay_settings, config.admin_password},
         args.port, session_constraint, mode_rules, config.ctf_overtime_min, config.respawn_delay_s,
-        config.spawn_reservation_distance_m, config.bots, config.bot_team, config.upnp);
-    return 0;  // unreachable: runDedicatedServer runs until the process is killed
+        config.spawn_reservation_distance_m, config.bots, config.bot_team, config.upnp,
+        unbound::ServeProfile{args.profile_out, args.profile_seconds,
+                              unbound::app::commandLineText("unbound-server", argc, argv)});
+    return 0;
 }

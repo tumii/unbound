@@ -18,6 +18,7 @@
 #include "unbound/game/deployable.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
+#include "unbound/state/deployable.hpp"
 #include "unbound/state/rubber_patch.hpp"
 #include "unbound/state/rules.hpp"
 #include "unbound/structure/structure_primitive.hpp"
@@ -253,9 +254,15 @@ struct FireGateInputs {
 /// \pre `before` is the author's state at `tick - 1 tick` where `tick` is the common tick of every
 ///   action in `actions`; `controls` are the author's controls for that tick; every `seq != 0` and
 ///   the seqs are distinct; `actions` is non-empty.
-/// \detail `stepAuthored(before, controls, actions, tick, map, constraint, map.structures, 0)`:
-///   the author's own step() in apply mode from `before` (other agents, projectiles and
-///   deployables are not consulted), so a later action sees the effect of an earlier one (a
+///   `deployables` and `rubber_patches` are the world's at `tick - 1 tick`, the ones stepWorld
+///   steps that tick from.
+/// \detail `stepAuthored(before, controls, actions, tick, map, constraint, solids, count,
+///   patches)` with the inputs stepWorld gives the author that tick: `solids` the map structures
+///   then `deployableSolids(deployables)`, `count` `livePlacedCountForArm(deployables, ...)` of
+///   the author's arm, `patches` the `rubber_patches` still live at `tick` (those with `tick -
+///   spawn_tick < k_rubber_patch_lifetime_ns`). It is the author's own step() in apply mode from
+///   `before` (other agents and projectiles are not consulted), so a later action sees the
+///   effect of an earlier one (a
 ///   switch then a fire judges the fire against the new slot) and a refused action has no effect
 ///   on the following ones. Reasons: `k_gate_closed` when the decide path would not perform this
 ///   kind in the running state (cooldown, melee lock, overcharge, spawn hold, unoccupied slot, not
@@ -264,6 +271,7 @@ struct FireGateInputs {
 ///   `k_bad_projectile_id` as `stepAuthored` judges a spawn.
 [[nodiscard]] std::vector<std::optional<ActionRejectReason>> checkAuthoredActions(
     PlayerState const& before, PlayerControls const& controls, std::span<AgentAction const> actions,
-    GameMap const& map, MovementConstraint const& constraint);
+    GameMap const& map, MovementConstraint const& constraint,
+    std::vector<DeployableState> const& deployables, std::span<RubberPatch const> rubber_patches);
 
 }  // namespace unbound

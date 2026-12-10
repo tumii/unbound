@@ -48,7 +48,7 @@ Page shape:
 - Each of `story-core`, `story-deep`, `story-merc` holds one `figure.concept` with one `img`
   whose src starts with `data:image/webp;base64,` and whose title is "AI-generated, non-final
   concept art", and a `figcaption` with the same text.
-- `engine-windows` holds no `.badge`; `engine-browser` holds one `.badge.partial`.
+- `engine-windows` holds no `.badge`; `engine-browser` holds one `.badge.planned`.
   `visuals-colours` holds one `.badge.partial` and no `.badge.planned`.
 - No element id or `#equipment/weapon-` link is made from a HIDDEN_WEAPONS row's card slug,
   and the row's display name appears nowhere on the page.
@@ -680,6 +680,7 @@ def render_graph_suit_toggles(suits):
     return f'<p class="graph-suits">suit lines{boxes}</p>'
 
 
+# ISSUE 26-11-03-05 Info page: the viewer's impact_delay_ticks read is untested
 def graph_json(stats):
     """The viewer's data as a JSON string, graphed weapons only, with '</' written as '<\\/':
     {tick_s, full_falloff_fraction, shield, suits: [{name, display_name, kill_hp, armor,
@@ -723,10 +724,10 @@ MELEE_NO_DPS_NOTE = 'no DpS: hits only within reach'
 POUCH_NO_DPS_NOTE = 'no DpS or time: the pouch decides'
 
 
-# ISSUE 26-11-03-05 Info page: DpP leaves out the shock term; the viewer's delay read is untested
 def weapon_notes(w):
     """The Notes cell of a weapon row, comma-separated in this order, each only when it applies:
-    shock (payload shock), N pellets (pellets > 1), automatic, spin-up, magazine and reload,
+    `+ shock` (payload shock: the DpP cell leaves out the energy-dependent shock term, as the
+    loadout's blast line does), N pellets (pellets > 1), automatic, spin-up, magazine and reload,
     arms after (arm_delay_s > 0), bouncy, sticky (with the blast delay when fuse_after_impact_s >
     0), only arm slot (category arm), ignores shield (category melee, except the buckler, which deals no
     damage), then what explains an absent readout: the pouch per suit and its refill for a row with
@@ -738,7 +739,7 @@ def weapon_notes(w):
     only). Impact behaviour has no note."""
     notes = []
     if w['payload'] == 'shock':
-        notes.append('shock')
+        notes.append('+ shock')
     if w['pellets'] > 1:
         notes.append(f'{w["pellets"]} pellets')
     if w['automatic']:
@@ -810,13 +811,13 @@ def weapon_row(w, suit_count):
 def payload_row(rows, suit_count):
     """One grenade/mine payload's row of the unified table, merged over every chassis in `rows`:
     Cat Arm; R, RoF, DpP (blast_hp) and FpP (blast_push) as `value_range`, every cell without a
-    value &ndash;; Notes `shock` for the shock payload, then `no damage or push` for the rubber
+    value &ndash;; Notes `+ shock` for the shock payload, then `no damage or push` for the rubber
     payload or else `no DpS or time: the pouch decides` (DpS, Splash and TTK are &ndash; for every
     payload: the sustained DpS and time-to-kill models cover slot weapons only, and the arm pouch
     paces the throws), then `grenade: <chassis>; mine: <chassis>` from behavior_display."""
     first = rows[0]
     rates = [1 / w['cooldown_s'] if w['cooldown_s'] else 0 for w in rows]
-    notes = ['shock'] if first['payload'] == 'shock' else []
+    notes = ['+ shock'] if first['payload'] == 'shock' else []
     notes.append('no damage or push' if first['payload'] == 'rubber' else POUCH_NO_DPS_NOTE)
     chassis = []
     for kind in ('grenade', 'mine'):

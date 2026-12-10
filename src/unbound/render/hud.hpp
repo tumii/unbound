@@ -169,7 +169,11 @@ void drawProfilePanel(HudState const& hud_state, int display_w, int display_h);
 ///   && match->show && match->spectating`: a backdrop (bg, border) and one centred line in `color`,
 ///   clipped to the rect, "in queue:
 ///   #<queue_position>" when queue_position > 0 else "spectating", followed by " | up next:
-///   <up_next_name>" when that is non-empty.
+///   <up_next_name>" when that is non-empty. `banner` and `match_strip` (both content-sized, so
+///   their rect is the anchor point) require `hud_state.match != nullptr && match->show`:
+///   `banner` draws render::drawMatchBanner at the point with the element's `font_px`,
+///   `match_strip` draws render::drawMatchStrip with its top centred on the point; a layout
+///   without them draws neither the round banner nor the strip.
 ///   `voice_timers` (gated on `gameplay_hud`) draws the rows of `hud_state.offense_timers` or
 ///   `defense_timers` (by `timers`) as one-line rows top-down in their given order (soonest end
 ///   first), in a box at the rect's x, y and width as tall as its rows (`font_px + 3` per row,
@@ -221,6 +225,7 @@ void drawHudLayout(HudState const& hud_state, ColorPalette const& palette, float
 ///   has_player_state && compass_yaw_rad && flags != nullptr && !slice_view` (hidden in every
 ///   clamped-slice frame, 2D backend and 3D side view alike). player_list: `world_hud &&
 ///   spectator_rows != nullptr`. queue: `match != nullptr && match->show && match->spectating`.
+///   banner/match_strip: `match != nullptr && match->show`.
 ///   timeline/transport/speed_dial: `world_hud && playback != nullptr
 ///   && playback->active`. eventlog: `gameplay_hud || world_hud`. Every other type (panel,
 ///   weapons, debug_vectors, announce, chat, voice_timers): `gameplay_hud`. `drawHudLayout` applies

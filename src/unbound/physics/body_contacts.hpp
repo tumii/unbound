@@ -59,7 +59,12 @@ struct BodyContacts {
 ///   kind (below), one already overlapping at the start resolves the contacts of its end pose;
 ///   (5) the layer
 ///   pinch clip (only while `start_face` is a layer face); (6) the ceiling, then the ground, of
-///   `end_contact`; (7) in a clamped session, `projectOntoSlice`.
+///   `end_contact`; (6b) the solid backstop: when `nearestOpenFeetZ(map, feet.x, feet.y, feet.z,
+///   capsule height, k_ground_epsilon_mm)` has a value (the feet still inside rock, which movement
+///   never reaches: a body spawned or teleported into a column whose layers crossed, or into
+///   unbounded rock), the feet move to it and a velocity component along the move's opposite
+///   (`velocity.z < 0` on a move up, `> 0` on a move down) becomes 0; no contact, no impact
+///   demand; (7) in a clamped session, `projectOntoSlice`.
 ///   Contacts: every surface contact this tick (the map-edge walls and chord ends, a structure,
 ///   deployable or region-boundary face, the pinch clip, the ceiling and the ground) sets the
 ///   velocity to `resolveContactVelocity(velocity, n, k_impact_bounce_fraction)` and adds to
@@ -125,7 +130,7 @@ struct BodyContacts {
 ///   height - capsule radius` above the feet position the contact resolved the body to. Every
 ///   other contact resolves as before. An empty span gives exactly the result without patches.
 ///   Pure.
-/// \todo ISSUE 26-08-03-02 Capsule and projectile map-collision backstop and ordering
+/// \todo ISSUE 26-08-03-02 Capsule and projectile map-collision ordering
 [[nodiscard]] BodyContacts resolveBodyContacts(Vec3<Length> const& start_feet,
                                                Vec3<Speed> const& velocity, Capsule const& volume,
                                                KilogramF64 mass, std::optional<FaceId> start_face,

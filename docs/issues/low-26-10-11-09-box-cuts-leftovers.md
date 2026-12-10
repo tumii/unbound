@@ -1,8 +1,7 @@
 # Box cuts: export, order and flag-tunnel readability
 
 Area: world / render / maps
-Where: src/unbound/world/map_compile_lib.cpp (`exportMap`, `expandBoxCuts`), maps/t2_dangerous_crossing_source
+Where: maps/t2_dangerous_crossing_source, src/unbound/render/structure_renderer.hpp (makeStructureFragUniforms, the outline colour)
 
-Leftovers after box cuts. Done when each is fixed, tested or decided by the developer.
-- [ ] (a) `exportMap` writes cut pieces without `grid_offset_*` (the manifest has no key for it), so re-baking an exported cut map moves each piece's grid phase to its own centre: grid jumps at seams. Documented on `exportMap`. Decided: add a per-structure `grid_offset_mm` manifest key (the compiler reads it, `exportMap` writes it).
+Leftover after box cuts. Done when it is fixed, tested or decided by the developer.
 - [ ] (d) Decide: on DC T2 (no outline colour set) the flag tunnel nearly disappears 30-40 deg off its axis: the inner wall has the outer face's tone and its grid lines up, so the 5 m opening reads as solid wall; from the two faces without an opening the tunnel is invisible. The Tribes 2 original frames the window and gives the interior a different value (`screenshots/reference/dangerous_crossing_t2/`). Options: an outline colour on the map, an interior tone, or accept.

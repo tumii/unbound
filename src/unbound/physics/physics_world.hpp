@@ -291,7 +291,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& input, TickPoint now, 
 ///   is byte-identical to before deployables existed. `solids` is not defaulted: `stepWorld` always
 ///   builds and forwards it.
 /// \detail `live_owned_placed_count` is the count of `prev`'s own placed items still live on the
-///   field that its arm pouch is tied to (`deployable.hpp`'s `livePlacedCountForArm(deployables,
+///   field that its arm pouch is tied to (`arm_pouch.hpp`'s `livePlacedCountForArm(deployables,
 ///   prev.spawn.agent_id, prev.live.arm.item, prev.spawn.arm_weapon)`: live mines for a mine arm,
 ///   live marker turrets for a marker arm, else 0), passed to `refillPouch` (arm_step.hpp). Default
 ///   0 (no effect) for a caller with no world deployables of its own (every existing call site but
@@ -395,8 +395,9 @@ std::int32_t applyArmorDamage(PlayerState& state, std::int32_t damage, TickPoint
 /// \brief Resolves contact between the agents on the field, pairwise, and damages both sides of
 ///   every crash.
 /// \pre `agents` and `damage_out` non-null.
-/// \detail Pairs (i < j) in `*agents` order; no self-pairing. Purely O(n^2), no broad-phase. Each
-///   agent's upright capsule is `suitCapsule(spawn.suit_type)` and its mass
+/// \detail Pairs (i < j) in `*agents` order; no self-pairing. O(n^2) pairs; a pair whose
+///   swept capsule boxes miss (aabbsMeet) is skipped before any narrow test, which changes no
+///   result. Each agent's upright capsule is `suitCapsule(spawn.suit_type)` and its mass
 ///   `suit::describe(spawn.suit_type).mass`; `position` is the feet, the capsule centre half a body
 ///   up. Each agent's tick-start pose is the `position` of
 ///   the first element of `tick_start` with the same `agent_id`. When BOTH agents of a pair have

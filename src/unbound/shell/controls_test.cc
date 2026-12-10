@@ -256,11 +256,75 @@ TEST_F(ControlsTest, LargeCarrierLaserPassesTheRawLevelInToggleMode) {
         weapon::WeaponType::k_mortar;
     view->local.state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_4);
     m_in.view = view;
+    (void)frame();
     hold(InputAction::k_marker_laser);
     EXPECT_TRUE(frame().input.controls.laser_held);
     EXPECT_TRUE(frame().input.controls.laser_held);
     hold(InputAction::k_marker_laser, false);
     EXPECT_FALSE(frame().input.controls.laser_held) << "the release reaches the sim";
+}
+
+std::shared_ptr<SessionView> heavyMortarView(InventorySlot current) {
+    auto view = std::make_shared<SessionView>();
+    view->local.has_body = true;
+    view->local.state.spawn.suit_type = suit::SuitType::k_heavy;
+    view->local.state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
+        weapon::WeaponType::k_chaingun_m;
+    view->local.state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] =
+        weapon::WeaponType::k_mortar;
+    view->local.state.live.slots.current = static_cast<std::uint8_t>(current);
+    return view;
+}
+
+TEST_F(ControlsTest, ALaserKeyHeldAcrossASpawnNeedsAFreshPress) {
+    for (bool const toggle : {false, true}) {
+        m_config.marker_laser_toggle = toggle;
+        m_state = makeControlsState(m_config);
+        setBody(false);
+        hold(InputAction::k_marker_laser, false);
+        (void)frame();
+        hold(InputAction::k_marker_laser);
+        (void)frame();
+        m_in.view = heavyMortarView(InventorySlot::k_weapon_4);
+        EXPECT_FALSE(frame().input.controls.laser_held) << toggle;
+        EXPECT_FALSE(frame().input.controls.laser_held) << toggle;
+        hold(InputAction::k_marker_laser, false);
+        EXPECT_FALSE(frame().input.controls.laser_held) << toggle;
+        hold(InputAction::k_marker_laser);
+        EXPECT_TRUE(frame().input.controls.laser_held) << toggle << ": the fresh press passes";
+    }
+}
+
+TEST_F(ControlsTest, APressWithASwitchToTheLargeCarrierLeavesTheSmallToggleAlone) {
+    m_config.marker_laser_toggle = true;
+    m_in.view = heavyMortarView(InventorySlot::k_weapon_3);
+    (void)frame();
+    hold(InputAction::k_marker_laser);
+    hold(InputAction::k_weapon_slot_4);
+    ControlsOutput const out = frame();
+    ASSERT_EQ(out.input.intents.select_slot, static_cast<std::uint8_t>(InventorySlot::k_weapon_4));
+    EXPECT_TRUE(out.input.controls.laser_held) << "the raw press reaches the large latch";
+    hold(InputAction::k_marker_laser, false);
+    hold(InputAction::k_weapon_slot_4, false);
+    m_in.view = heavyMortarView(InventorySlot::k_weapon_4);
+    EXPECT_FALSE(frame().input.controls.laser_held);
+    m_in.view = heavyMortarView(InventorySlot::k_weapon_3);
+    EXPECT_FALSE(frame().input.controls.laser_held) << "the small laser was not toggled on";
+}
+
+TEST_F(ControlsTest, APressWithASwitchAwayFromTheLargeCarrierTogglesTheSmallLaser) {
+    m_config.marker_laser_toggle = true;
+    m_in.view = heavyMortarView(InventorySlot::k_weapon_4);
+    (void)frame();
+    hold(InputAction::k_marker_laser);
+    hold(InputAction::k_weapon_slot_3);
+    ControlsOutput const out = frame();
+    ASSERT_EQ(out.input.intents.select_slot, static_cast<std::uint8_t>(InventorySlot::k_weapon_3));
+    EXPECT_TRUE(out.input.controls.laser_held);
+    hold(InputAction::k_marker_laser, false);
+    hold(InputAction::k_weapon_slot_3, false);
+    m_in.view = heavyMortarView(InventorySlot::k_weapon_3);
+    EXPECT_TRUE(frame().input.controls.laser_held) << "the small laser stays toggled on";
 }
 
 // --- FOV ---

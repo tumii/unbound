@@ -5,10 +5,12 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <vector>
 
 #include "src/unbound/render/camera3d.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/structure_grid.hpp"
 #include "unbound/structure/structure_primitive.hpp"
 
 namespace unbound::render3d {
@@ -331,6 +333,84 @@ TEST(CameraPointClear, ACubeCornerPointMeetingAStructureMakesItNotClear) {
     ASSERT_TRUE(cameraPointClear(map, p, k_clearance_mm)) << "premise: open without the box";
     map.structures.push_back(boxAt(centre, half));
     EXPECT_FALSE(cameraPointClear(map, p, k_clearance_mm));
+}
+
+/// A flat map holding a lattice of yawed, tilted boxes and spheres, with its structure grid built.
+GameMap makeClutteredMap() {
+    GameMap map = makeFlatMap(200.0, 200.0, 2.0, 0.0);
+    for (int ix = -6; ix <= 6; ++ix) {
+        for (int iy = -6; iy <= 6; ++iy) {
+            Vec3 const centre{ix * 3'100.0, iy * 2'900.0,
+                              1'500.0 + ((ix * 7 + iy * 3) % 5) * 600.0};
+            StructurePrimitive s = boxAt(centre, 500.0 + ((ix + iy + 20) % 3) * 300.0);
+            if ((ix + iy) % 4 == 0) {
+                s.kind = StructureKind::k_sphere;
+                s.radius_mm = 700.0;
+            } else {
+                s.yaw_rad = 0.3 * ix + 0.1 * iy;
+                s.pitch_rad = 0.05 * iy;
+                s.roll_rad = 0.04 * ix;
+            }
+            map.structures.push_back(s);
+        }
+    }
+    map.structure_grid = buildStructureGrid(map.structures);
+    return map;
+}
+
+// The obstacle list gathered once for a box answers like the per-point scan for every point
+// inside it, with and without the structure grid.
+TEST(CameraObstacles, AListGatheredForABoxAnswersLikeThePerPointTest) {
+    GameMap const gridded = makeClutteredMap();
+    GameMap ungridded = gridded;
+    ungridded.structure_grid = {};
+    Vec3 const lo{-9'000.0, -7'000.0, 300.0};
+    Vec3 const hi{8'000.0, 9'000.0, 5'000.0};
+    int blocked = 0;
+    int clear = 0;
+    for (GameMap const* map : {&gridded, static_cast<GameMap const*>(&ungridded)}) {
+        std::vector<CameraObstacle> const obstacles = cameraObstacles(*map, lo, hi, k_clearance_mm);
+        for (int i = 0; i < 2'000; ++i) {
+            double const u = std::fmod(i * 0.6180339887, 1.0);
+            double const v = std::fmod(i * 0.4142135623, 1.0);
+            double const w = std::fmod(i * 0.7320508075, 1.0);
+            Vec3 const p{lo.x + u * (hi.x - lo.x), lo.y + v * (hi.y - lo.y),
+                         lo.z + w * (hi.z - lo.z)};
+            bool const expected = cameraPointClear(*map, p, k_clearance_mm);
+            EXPECT_EQ(cameraPointClear(*map, obstacles, p, k_clearance_mm), expected) << i;
+            EXPECT_EQ(cameraPointClear(*map, obstacles, p, 100.0), cameraPointClear(*map, p, 100.0))
+                << i;
+            (expected ? clear : blocked) += 1;
+        }
+    }
+    EXPECT_GT(blocked, 0);
+    EXPECT_GT(clear, 0);
+}
+
+// The structure grid only narrows the boom's broad phase: booms through the clutter end bit for
+// bit where the full structure scan puts them.
+TEST(CameraBoom, TheStructureGridGivesTheSameBoomAsTheFullScan) {
+    GameMap const gridded = makeClutteredMap();
+    GameMap ungridded = gridded;
+    ungridded.structure_grid = {};
+    int shortened = 0;
+    for (int i = 0; i < 300; ++i) {
+        double const u = std::fmod(i * 0.6180339887, 1.0);
+        double const v = std::fmod(i * 0.4142135623, 1.0);
+        Vec3 const base{-15'000.0 + u * 30'000.0, -15'000.0 + v * 30'000.0,
+                        400.0 + (i % 7) * 500.0};
+        Vec3 const pivot{base.x, base.y, base.z + 1'700.0};
+        double const yaw = i * 0.37;
+        double const reach = 3'000.0 + (i % 5) * 4'000.0;
+        Vec3 const desired{pivot.x - reach * std::cos(yaw), pivot.y - reach * std::sin(yaw),
+                           pivot.z + (i % 3) * 800.0};
+        Vec3 const a = resolveCameraBoom(gridded, base, pivot, desired, k_clearance_mm, k_step_mm);
+        Vec3 const b =
+            resolveCameraBoom(ungridded, base, pivot, desired, k_clearance_mm, k_step_mm);
+        expectBitEqual(a, b);
+        if (a.x != desired.x || a.y != desired.y || a.z != desired.z) ++shortened;
+    }
+    EXPECT_GT(shortened, 0);
 }
 
 // --- resolveCameraBoom -----------------------------------------------------

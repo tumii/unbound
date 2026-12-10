@@ -3,6 +3,8 @@
 #pragma once
 
 #include <limits>
+#include <span>
+#include <vector>
 
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/vec3.hpp"
@@ -34,5 +36,28 @@ namespace unbound {
 [[nodiscard]] double segmentSolidLength(
     GameMap const& map, Vec3<double> const& a_mm, Vec3<double> const& b_mm,
     double stop_at_mm = std::numeric_limits<double>::infinity());
+
+/// \brief A region footprint's plan-view bounding box in mm.
+struct RegionPlanBox {
+    double min_x = 0.0;
+    double min_y = 0.0;
+    double max_x = 0.0;
+    double max_y = 0.0;
+};
+
+/// \brief The plan bounding box of each of `map.regions`' footprints, region i at index i: a
+///   circle's centre +/- radius, a wall's two ends +/- half width, a polygon's least and greatest
+///   point coordinates. Pure.
+[[nodiscard]] std::vector<RegionPlanBox> regionPlanBoxes(GameMap const& map);
+
+/// \brief `segmentSolidLength(map, a_mm, b_mm, stop_at_mm)`, bit for bit, reading the regions'
+///   plan boxes from `region_boxes` instead of deriving them per query.
+/// \detail A caller testing several segments against one map builds the boxes once. An empty
+///   `region_boxes` derives them, as the overload without it does.
+/// \pre `region_boxes` is empty or equals `regionPlanBoxes(map)`; otherwise as the overload
+///   without it.
+[[nodiscard]] double segmentSolidLength(
+    GameMap const& map, std::span<RegionPlanBox const> region_boxes, Vec3<double> const& a_mm,
+    Vec3<double> const& b_mm, double stop_at_mm = std::numeric_limits<double>::infinity());
 
 }  // namespace unbound

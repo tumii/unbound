@@ -9,6 +9,7 @@
 #include <cmath>
 #include <deque>
 #include <limits>
+#include <numbers>
 #include <optional>
 #include <span>
 #include <utility>
@@ -41,6 +42,7 @@
 #include "src/unbound/world/structure_footprint.hpp"
 #include "src/unbound/world/structure_frame.hpp"
 #include "src/unbound/world/structure_section.hpp"
+#include "src/unbound/world/structure_sphere.hpp"
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
@@ -771,7 +773,12 @@ void strokeSliceLoop(SDL_Renderer* renderer, std::span<SDL_FPoint const> screen,
     std::size_t const n = screen.size();
     int const steps =
         std::max(1, static_cast<int>(std::lround((outline_thickness_px - 1.0f) * 2.0f)) + 1);
-    std::vector<SDL_FPoint> loop(n + 1);
+    std::array<SDL_FPoint, 16> small_loop{};
+    std::vector<SDL_FPoint> large_loop;
+    if (n + 1 > small_loop.size()) large_loop.resize(n + 1);
+    std::span<SDL_FPoint> const loop = n + 1 > small_loop.size()
+                                           ? std::span<SDL_FPoint>(large_loop)
+                                           : std::span<SDL_FPoint>(small_loop).first(n + 1);
     for (int step = 0; step < steps; ++step) {
         float const grow = static_cast<float>(step) * 0.5f;
         for (std::size_t i = 0; i < n; ++i) {
@@ -888,170 +895,253 @@ void drawPlayBounds2D(SDL_Renderer* renderer, Camera const& camera, GameMap cons
     }
 }
 
-void drawStructureSlices(SDL_Renderer* renderer, Camera const& camera,
-                         std::span<StructurePrimitive const> structures, Slice const& slice,
-                         SDL_FColor fill_color, SDL_FColor outline_color,
-                         float outline_thickness_px) {
-    for (StructurePrimitive const& sp : structures) {
-        if (structureTilted(sp)) {
-            fillSlicePolygon(renderer, camera, structureSlicePoints(slice, sp), fill_color,
-                             outline_color, outline_thickness_px);
-            continue;
-        }
-        double const cz = sp.center_z_mm;
-        switch (sp.kind) {
-            case StructureKind::k_box: {
-                if (boxIsTapered(sp)) {
-                    fillSlicePolygon(renderer, camera, structureSlicePoints(slice, sp), fill_color,
-                                     outline_color, outline_thickness_px);
-                    break;
-                }
-                auto const span = sliceRectSpan(slice, sp.center_x_mm, sp.center_y_mm, sp.yaw_rad,
-                                                sp.half_x_mm, sp.half_y_mm);
-                if (!span) break;
-                double const z0 = cz - sp.half_z_mm, z1 = cz + sp.half_z_mm;
-                fillSliceQuad(renderer, camera,
-                              {span->first, span->second, span->second, span->first},
-                              {z0, z0, z1, z1}, fill_color, outline_color, outline_thickness_px);
+SliceWindowMm cameraSliceWindow(Camera const& camera, int window_width) {
+    return {.s_min_mm = (0.0 - camera.origin_screen_x) / camera.pixels_per_mm,
+            .s_max_mm = (window_width - camera.origin_screen_x) / camera.pixels_per_mm};
+}
+
+ArcSliceExtent arcSliceExtent(double radius_mm, double sweep_start_rad, double sweep_rad) {
+    constexpr double k_quarter = 0.5 * std::numbers::pi;
+    double const a_lo = std::min(sweep_start_rad, sweep_start_rad + sweep_rad);
+    double const a_hi = std::max(sweep_start_rad, sweep_start_rad + sweep_rad);
+    ArcSliceExtent extent{.x_min_mm = std::numeric_limits<double>::max(),
+                          .x_max_mm = std::numeric_limits<double>::lowest(),
+                          .z_min_mm = std::numeric_limits<double>::max(),
+                          .z_max_mm = std::numeric_limits<double>::lowest()};
+    auto const include = [&](double x, double z) {
+        extent.x_min_mm = std::min(extent.x_min_mm, x);
+        extent.x_max_mm = std::max(extent.x_max_mm, x);
+        extent.z_min_mm = std::min(extent.z_min_mm, z);
+        extent.z_max_mm = std::max(extent.z_max_mm, z);
+    };
+    for (double const a : {a_lo, a_hi}) include(radius_mm * std::sin(a), -radius_mm * std::cos(a));
+    for (double k = std::ceil(a_lo / k_quarter); k * k_quarter <= a_hi; k += 1.0) {
+        // sin and cos of k * pi/2, exact: quadrant 0 -> (0, 1), 1 -> (1, 0), 2 -> (0, -1),
+        // 3 -> (-1, 0).
+        int const quadrant = static_cast<int>(std::fmod(std::fmod(k, 4.0) + 4.0, 4.0));
+        constexpr std::array<double, 4> k_sin{0.0, 1.0, 0.0, -1.0};
+        constexpr std::array<double, 4> k_cos{1.0, 0.0, -1.0, 0.0};
+        include(radius_mm * k_sin[static_cast<std::size_t>(quadrant)],
+                -radius_mm * k_cos[static_cast<std::size_t>(quadrant)]);
+    }
+    return extent;
+}
+
+double structureSliceReachMm(StructurePrimitive const& s) {
+    constexpr double k_reach_slack_mm = 1.0;
+    double reach_mm = 0.0;
+    if (structureTilted(s) || (s.kind == StructureKind::k_box && boxIsTapered(s)) ||
+        s.kind == StructureKind::k_capsule) {
+        reach_mm = boundingSphere(s).radius.numerical_value_in(mm);
+    } else {
+        switch (s.kind) {
+            case StructureKind::k_box:
+            case StructureKind::k_wedge:
+                reach_mm = std::hypot(s.half_x_mm, s.half_y_mm);
                 break;
-            }
-            case StructureKind::k_wedge: {
-                // Footprint is the box's; the top slopes linearly in local x
-                // (z = cz + hz*local_x/hx), and local_x is affine in s, so the
-                // cross-section is an exact trapezoid.
-                auto const span = sliceRectSpan(slice, sp.center_x_mm, sp.center_y_mm, sp.yaw_rad,
-                                                sp.half_x_mm, sp.half_y_mm);
-                if (!span) break;
-                double const ex_x = std::cos(sp.yaw_rad), ex_y = std::sin(sp.yaw_rad);
-                auto const local_x = [&](double s) {
-                    double const wx = slice.origin.x + slice.direction.x * s - sp.center_x_mm;
-                    double const wy = slice.origin.y + slice.direction.y * s - sp.center_y_mm;
-                    return wx * ex_x + wy * ex_y;
-                };
-                double const z_bot = cz - sp.half_z_mm;
-                double const hx = std::max(sp.half_x_mm, 1e-9);
-                double const top_lo = cz + sp.half_z_mm * local_x(span->first) / hx;
-                double const top_hi = cz + sp.half_z_mm * local_x(span->second) / hx;
-                fillSliceQuad(renderer, camera,
-                              {span->first, span->second, span->second, span->first},
-                              {z_bot, z_bot, top_hi, top_lo}, fill_color, outline_color,
-                              outline_thickness_px);
+            case StructureKind::k_arc:
+                reach_mm = std::hypot(s.radius_mm, 0.5 * s.length_mm);
                 break;
-            }
-            case StructureKind::k_arc: {
-                // Approximated by its bounding cross-section: sample the arc
-                // curve for its local x/z extent, treat that footprint like a
-                // box. (A zero-thickness shell can't show a true 2D outline;
-                // the silhouette is honest about "something is here".)
-                int const k_samples = 32;
-                double x_min = 1e18, x_max = -1e18, z_min = 1e18, z_max = -1e18;
-                for (int i = 0; i <= k_samples; ++i) {
-                    double const a =
-                        sp.sweep_start_rad + sp.sweep_rad * static_cast<double>(i) / k_samples;
-                    double const lx = sp.radius_mm * std::sin(a);
-                    double const lz = -sp.radius_mm * std::cos(a);
-                    x_min = std::min(x_min, lx);
-                    x_max = std::max(x_max, lx);
-                    z_min = std::min(z_min, lz);
-                    z_max = std::max(z_max, lz);
-                }
-                double const off_x = (x_min + x_max) * 0.5;
-                double const hx = (x_max - x_min) * 0.5;
-                double const hl = sp.length_mm * 0.5;
-                double const fc_x = sp.center_x_mm + std::cos(sp.yaw_rad) * off_x;
-                double const fc_y = sp.center_y_mm + std::sin(sp.yaw_rad) * off_x;
-                auto const span = sliceRectSpan(slice, fc_x, fc_y, sp.yaw_rad, hx, hl);
-                if (!span) break;
-                auto const lift = [&](double s) {
-                    double const wx = slice.origin.x + slice.direction.x * s - sp.center_x_mm;
-                    double const wy = slice.origin.y + slice.direction.y * s - sp.center_y_mm;
-                    return sp.slope * (-std::sin(sp.yaw_rad) * wx + std::cos(sp.yaw_rad) * wy);
-                };
-                double const lift_lo = lift(span->first), lift_hi = lift(span->second);
-                double const z0 = cz + z_min, z1 = cz + z_max;
-                fillSliceQuad(renderer, camera,
-                              {span->first, span->second, span->second, span->first},
-                              {z0 + lift_lo, z0 + lift_hi, z1 + lift_hi, z1 + lift_lo}, fill_color,
-                              outline_color, outline_thickness_px);
+            case StructureKind::k_bend:
+                reach_mm =
+                    std::numbers::sqrt2 * (std::abs(s.bend_radius_mm) + std::abs(s.radius_mm) +
+                                           std::max(0.0, s.thickness_mm));
                 break;
-            }
-            case StructureKind::k_frustum: {
-                double const s0 = sliceCoordinate(slice, sp.center_x_mm, sp.center_y_mm);
-                double const d = slicePerpendicularDistance(slice, sp.center_x_mm, sp.center_y_mm);
-                double const r_b = sp.radius_mm;
-                double const r_t = sp.top_radius_mm;
-                if (d >= std::max(r_b, r_t)) break;
-                double const z0 = cz - sp.half_z_mm;
-                double const z1 = cz + sp.half_z_mm;
-                double const z_at_d = r_b != r_t ? z0 + (r_b - d) / (r_b - r_t) * (z1 - z0) : z0;
-                double const half_bottom = d < r_b ? std::sqrt(r_b * r_b - d * d) : 0.0;
-                double const half_top = d < r_t ? std::sqrt(r_t * r_t - d * d) : 0.0;
-                double const z_bottom = d < r_b ? z0 : z_at_d;
-                double const z_top = d < r_t ? z1 : z_at_d;
-                fillSliceQuad(renderer, camera,
-                              {s0 - half_bottom, s0 + half_bottom, s0 + half_top, s0 - half_top},
-                              {z_bottom, z_bottom, z_top, z_top}, fill_color, outline_color,
-                              outline_thickness_px);
+            case StructureKind::k_frustum:
+                reach_mm = std::max(std::abs(s.radius_mm), std::abs(s.top_radius_mm));
                 break;
-            }
-            case StructureKind::k_sphere: {
-                double const d = slicePerpendicularDistance(slice, sp.center_x_mm, sp.center_y_mm);
-                if (d >= sp.radius_mm) break;
-                double const section_radius_mm = std::sqrt(sp.radius_mm * sp.radius_mm - d * d);
-                SDL_FPoint const center = worldToScreen(
-                    camera, sliceCoordinate(slice, sp.center_x_mm, sp.center_y_mm), cz);
-                float const radius_px =
-                    static_cast<float>(section_radius_mm * camera.pixels_per_mm);
-                drawScreenFilledCircle(renderer, center, radius_px, fill_color);
-                int const steps = std::max(
-                    1, static_cast<int>(std::lround((outline_thickness_px - 1.0f) * 2.0f)) + 1);
-                for (int step = 0; step < steps; ++step) {
-                    drawScreenCircleOutline(renderer, center,
-                                            radius_px + static_cast<float>(step) * 0.5f,
-                                            outline_color);
-                }
+            case StructureKind::k_sphere:
+                reach_mm = std::abs(s.radius_mm);
                 break;
-            }
             case StructureKind::k_capsule:
+                break;
+        }
+    }
+    return reach_mm + k_reach_slack_mm;
+}
+
+namespace {
+
+/// \brief Whether drawStructureSlices shows nothing of `sp`: the slice line passes farther than
+///   its reach, or its reach about its slice coordinate misses `visible` grown by `pad_mm`.
+bool structureSliceCulled(Slice const& slice, StructurePrimitive const& sp,
+                          std::optional<SliceWindowMm> const& visible, double pad_mm) {
+    double const reach_mm = structureSliceReachMm(sp);
+    if (slicePerpendicularDistance(slice, sp.center_x_mm, sp.center_y_mm) > reach_mm) return true;
+    if (!visible.has_value()) return false;
+    double const s_centre = sliceCoordinate(slice, sp.center_x_mm, sp.center_y_mm);
+    return s_centre + reach_mm < visible->s_min_mm - pad_mm ||
+           s_centre - reach_mm > visible->s_max_mm + pad_mm;
+}
+
+/// \brief The slice-coordinate margin around a visible window that an outline of
+///   `outline_thickness_px` (grown outward in 0.5 px steps) can still reach, plus 2 px.
+double sliceOutlinePadMm(Camera const& camera, float outline_thickness_px) {
+    return (std::max(1.0, static_cast<double>(outline_thickness_px)) + 2.0) / camera.pixels_per_mm;
+}
+
+/// \brief Draws one structure's slice cross-section, as drawStructureSlices describes, without
+///   its cull.
+void drawStructureSlice(SDL_Renderer* renderer, Camera const& camera, StructurePrimitive const& sp,
+                        Slice const& slice, SDL_FColor fill_color, SDL_FColor outline_color,
+                        float outline_thickness_px) {
+    if (structureTilted(sp)) {
+        fillSlicePolygon(renderer, camera, structureSlicePoints(slice, sp), fill_color,
+                         outline_color, outline_thickness_px);
+        return;
+    }
+    double const cz = sp.center_z_mm;
+    switch (sp.kind) {
+        case StructureKind::k_box: {
+            if (boxIsTapered(sp)) {
                 fillSlicePolygon(renderer, camera, structureSlicePoints(slice, sp), fill_color,
                                  outline_color, outline_thickness_px);
                 break;
-            case StructureKind::k_bend: {
-                StructureFootprint const f = structureFootprint(sp);
-                double const fc_x = 0.5 * (f.corners[0].x_mm + f.corners[2].x_mm);
-                double const fc_y = 0.5 * (f.corners[0].y_mm + f.corners[2].y_mm);
-                double const hx = 0.5 * std::hypot(f.corners[0].x_mm - f.corners[1].x_mm,
-                                                   f.corners[0].y_mm - f.corners[1].y_mm);
-                double const hy = 0.5 * std::hypot(f.corners[1].x_mm - f.corners[2].x_mm,
-                                                   f.corners[1].y_mm - f.corners[2].y_mm);
-                auto const span = sliceRectSpan(slice, fc_x, fc_y, sp.yaw_rad, hx, hy);
-                if (!span) break;
-                int const k_samples = 32;
-                double z_min = 1e18, z_max = -1e18;
-                for (int i = 0; i <= k_samples; ++i) {
-                    double const a =
-                        sp.sweep_start_rad + sp.sweep_rad * static_cast<double>(i) / k_samples;
-                    double const lz = -sp.radius_mm * std::cos(a);
-                    z_min = std::min(z_min, lz);
-                    z_max = std::max(z_max, lz);
-                }
-                double const z0 = cz + z_min, z1 = cz + z_max;
-                fillSliceQuad(renderer, camera,
-                              {span->first, span->second, span->second, span->first},
-                              {z0, z0, z1, z1}, fill_color, outline_color, outline_thickness_px);
-                break;
             }
+            auto const span = sliceRectSpan(slice, sp.center_x_mm, sp.center_y_mm, sp.yaw_rad,
+                                            sp.half_x_mm, sp.half_y_mm);
+            if (!span) break;
+            double const z0 = cz - sp.half_z_mm, z1 = cz + sp.half_z_mm;
+            fillSliceQuad(renderer, camera, {span->first, span->second, span->second, span->first},
+                          {z0, z0, z1, z1}, fill_color, outline_color, outline_thickness_px);
+            break;
+        }
+        case StructureKind::k_wedge: {
+            // Footprint is the box's; the top slopes linearly in local x
+            // (z = cz + hz*local_x/hx), and local_x is affine in s, so the
+            // cross-section is an exact trapezoid.
+            auto const span = sliceRectSpan(slice, sp.center_x_mm, sp.center_y_mm, sp.yaw_rad,
+                                            sp.half_x_mm, sp.half_y_mm);
+            if (!span) break;
+            double const ex_x = std::cos(sp.yaw_rad), ex_y = std::sin(sp.yaw_rad);
+            auto const local_x = [&](double s) {
+                double const wx = slice.origin.x + slice.direction.x * s - sp.center_x_mm;
+                double const wy = slice.origin.y + slice.direction.y * s - sp.center_y_mm;
+                return wx * ex_x + wy * ex_y;
+            };
+            double const z_bot = cz - sp.half_z_mm;
+            double const hx = std::max(sp.half_x_mm, 1e-9);
+            double const top_lo = cz + sp.half_z_mm * local_x(span->first) / hx;
+            double const top_hi = cz + sp.half_z_mm * local_x(span->second) / hx;
+            fillSliceQuad(renderer, camera, {span->first, span->second, span->second, span->first},
+                          {z_bot, z_bot, top_hi, top_lo}, fill_color, outline_color,
+                          outline_thickness_px);
+            break;
+        }
+        case StructureKind::k_arc: {
+            // Approximated by its bounding cross-section: sample the arc
+            // curve for its local x/z extent, treat that footprint like a
+            // box. (A zero-thickness shell can't show a true 2D outline;
+            // the silhouette is honest about "something is here".)
+            ArcSliceExtent const extent =
+                arcSliceExtent(sp.radius_mm, sp.sweep_start_rad, sp.sweep_rad);
+            double const x_min = extent.x_min_mm;
+            double const x_max = extent.x_max_mm;
+            double const z_min = extent.z_min_mm;
+            double const z_max = extent.z_max_mm;
+            double const off_x = (x_min + x_max) * 0.5;
+            double const hx = (x_max - x_min) * 0.5;
+            double const hl = sp.length_mm * 0.5;
+            double const fc_x = sp.center_x_mm + std::cos(sp.yaw_rad) * off_x;
+            double const fc_y = sp.center_y_mm + std::sin(sp.yaw_rad) * off_x;
+            auto const span = sliceRectSpan(slice, fc_x, fc_y, sp.yaw_rad, hx, hl);
+            if (!span) break;
+            auto const lift = [&](double s) {
+                double const wx = slice.origin.x + slice.direction.x * s - sp.center_x_mm;
+                double const wy = slice.origin.y + slice.direction.y * s - sp.center_y_mm;
+                return sp.slope * (-std::sin(sp.yaw_rad) * wx + std::cos(sp.yaw_rad) * wy);
+            };
+            double const lift_lo = lift(span->first), lift_hi = lift(span->second);
+            double const z0 = cz + z_min, z1 = cz + z_max;
+            fillSliceQuad(renderer, camera, {span->first, span->second, span->second, span->first},
+                          {z0 + lift_lo, z0 + lift_hi, z1 + lift_hi, z1 + lift_lo}, fill_color,
+                          outline_color, outline_thickness_px);
+            break;
+        }
+        case StructureKind::k_frustum: {
+            double const s0 = sliceCoordinate(slice, sp.center_x_mm, sp.center_y_mm);
+            double const d = slicePerpendicularDistance(slice, sp.center_x_mm, sp.center_y_mm);
+            double const r_b = sp.radius_mm;
+            double const r_t = sp.top_radius_mm;
+            if (d >= std::max(r_b, r_t)) break;
+            double const z0 = cz - sp.half_z_mm;
+            double const z1 = cz + sp.half_z_mm;
+            double const z_at_d = r_b != r_t ? z0 + (r_b - d) / (r_b - r_t) * (z1 - z0) : z0;
+            double const half_bottom = d < r_b ? std::sqrt(r_b * r_b - d * d) : 0.0;
+            double const half_top = d < r_t ? std::sqrt(r_t * r_t - d * d) : 0.0;
+            double const z_bottom = d < r_b ? z0 : z_at_d;
+            double const z_top = d < r_t ? z1 : z_at_d;
+            fillSliceQuad(renderer, camera,
+                          {s0 - half_bottom, s0 + half_bottom, s0 + half_top, s0 - half_top},
+                          {z_bottom, z_bottom, z_top, z_top}, fill_color, outline_color,
+                          outline_thickness_px);
+            break;
+        }
+        case StructureKind::k_sphere: {
+            double const d = slicePerpendicularDistance(slice, sp.center_x_mm, sp.center_y_mm);
+            if (d >= sp.radius_mm) break;
+            double const section_radius_mm = std::sqrt(sp.radius_mm * sp.radius_mm - d * d);
+            SDL_FPoint const center =
+                worldToScreen(camera, sliceCoordinate(slice, sp.center_x_mm, sp.center_y_mm), cz);
+            float const radius_px = static_cast<float>(section_radius_mm * camera.pixels_per_mm);
+            drawScreenFilledCircle(renderer, center, radius_px, fill_color);
+            int const steps = std::max(
+                1, static_cast<int>(std::lround((outline_thickness_px - 1.0f) * 2.0f)) + 1);
+            for (int step = 0; step < steps; ++step) {
+                drawScreenCircleOutline(renderer, center,
+                                        radius_px + static_cast<float>(step) * 0.5f, outline_color);
+            }
+            break;
+        }
+        case StructureKind::k_capsule:
+            fillSlicePolygon(renderer, camera, structureSlicePoints(slice, sp), fill_color,
+                             outline_color, outline_thickness_px);
+            break;
+        case StructureKind::k_bend: {
+            StructureFootprint const f = structureFootprint(sp);
+            double const fc_x = 0.5 * (f.corners[0].x_mm + f.corners[2].x_mm);
+            double const fc_y = 0.5 * (f.corners[0].y_mm + f.corners[2].y_mm);
+            double const hx = 0.5 * std::hypot(f.corners[0].x_mm - f.corners[1].x_mm,
+                                               f.corners[0].y_mm - f.corners[1].y_mm);
+            double const hy = 0.5 * std::hypot(f.corners[1].x_mm - f.corners[2].x_mm,
+                                               f.corners[1].y_mm - f.corners[2].y_mm);
+            auto const span = sliceRectSpan(slice, fc_x, fc_y, sp.yaw_rad, hx, hy);
+            if (!span) break;
+            ArcSliceExtent const extent =
+                arcSliceExtent(sp.radius_mm, sp.sweep_start_rad, sp.sweep_rad);
+            double const z0 = cz + extent.z_min_mm, z1 = cz + extent.z_max_mm;
+            fillSliceQuad(renderer, camera, {span->first, span->second, span->second, span->first},
+                          {z0, z0, z1, z1}, fill_color, outline_color, outline_thickness_px);
+            break;
         }
     }
 }
 
+}  // namespace
+
+void drawStructureSlices(SDL_Renderer* renderer, Camera const& camera,
+                         std::span<StructurePrimitive const> structures, Slice const& slice,
+                         SDL_FColor fill_color, SDL_FColor outline_color,
+                         float outline_thickness_px, std::optional<SliceWindowMm> visible) {
+    double const pad_mm =
+        visible.has_value() ? sliceOutlinePadMm(camera, outline_thickness_px) : 0.0;
+    for (StructurePrimitive const& sp : structures) {
+        if (structureSliceCulled(slice, sp, visible, pad_mm)) continue;
+        drawStructureSlice(renderer, camera, sp, slice, fill_color, outline_color,
+                           outline_thickness_px);
+    }
+}
+
 void drawStyledStructureSlices(SDL_Renderer* renderer, Camera const& camera,
-                               std::span<StructurePrimitive const> structures, Slice const& slice) {
+                               std::span<StructurePrimitive const> structures, Slice const& slice,
+                               std::optional<SliceWindowMm> visible) {
     auto const to_sdl = [](LayerRgba const& c) { return SDL_FColor{c.r, c.g, c.b, c.a}; };
+    double const pad_mm = visible.has_value() ? sliceOutlinePadMm(camera, 1.0f) : 0.0;
     for (StructurePrimitive const& s : structures) {
+        if (structureSliceCulled(slice, s, visible, pad_mm)) continue;
         SliceStructureColors const colors = sliceStructureColors(s.style);
-        drawStructureSlices(renderer, camera, std::span(&s, 1), slice, to_sdl(colors.fill),
-                            to_sdl(colors.outline));
+        drawStructureSlice(renderer, camera, s, slice, to_sdl(colors.fill), to_sdl(colors.outline),
+                           1.0f);
     }
 }
 

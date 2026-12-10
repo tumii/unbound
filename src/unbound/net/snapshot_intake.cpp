@@ -31,6 +31,7 @@ void SnapshotIntake::add(std::vector<std::byte> datagram) {
     if (m_ticks.size() >= k_max_ticks) {
         if (header.tick_ns < m_ticks.begin()->first) return;
         m_ticks.erase(m_ticks.begin());
+        m_complete_decode.reset();
     }
     HeldTick& added = m_ticks[header.tick_ns];
     added.header = header;
@@ -45,14 +46,20 @@ std::optional<ReceivedSnapshot> SnapshotIntake::takeNewest(std::int64_t after_ns
     for (std::int64_t const tick : candidates) {
         HeldTick const& held = m_ticks.at(tick);
         if (!held.parts.contains(0)) continue;
-        std::optional<ReceivedSnapshot> decoded;
+        std::optional<DecodedSnapshot> decoded;
         try {
-            decoded = m_baselines.decodeParts(partsOf(held));
+            decoded = m_baselines.decode(partsOf(held));
         } catch (std::runtime_error const&) {
             m_ticks.erase(tick);
+            m_complete_decode.reset();
             continue;
         }
-        if (decoded.has_value()) return decoded;
+        if (!decoded.has_value()) continue;
+        if (decoded->snapshot.complete) {
+            m_complete_decode =
+                CompleteDecode{tick, held.header.base_tick_ns, std::move(decoded->records)};
+        }
+        return std::move(decoded->snapshot);
     }
     return std::nullopt;
 }
@@ -64,19 +71,30 @@ std::vector<std::int64_t> SnapshotIntake::rememberComplete() {
             ++it;
             continue;
         }
-        std::optional<ReceivedSnapshot> decoded;
-        try {
-            decoded = m_baselines.decodeParts(partsOf(it->second));
-        } catch (std::runtime_error const&) {
-            decoded.reset();
+        bool const reuse = m_complete_decode.has_value() &&
+                           m_complete_decode->tick_ns == it->first &&
+                           (!m_complete_decode->base_tick_ns.has_value() ||
+                            m_baselines.holds(*m_complete_decode->base_tick_ns));
+        std::optional<SnapshotRecords> records;
+        if (reuse) {
+            records = std::move(m_complete_decode->records);
+            m_complete_decode.reset();
+        } else {
+            try {
+                std::optional<DecodedSnapshot> decoded = m_baselines.decode(partsOf(it->second));
+                if (decoded.has_value()) records = std::move(decoded->records);
+            } catch (std::runtime_error const&) {
+                records.reset();
+            }
         }
-        if (decoded.has_value()) {
-            m_baselines.remember(*decoded);
+        if (records.has_value()) {
+            m_baselines.remember(it->first, std::move(*records));
             remembered.push_back(it->first);
             m_newest_remembered_ns = it->first;
         }
         it = m_ticks.erase(it);
     }
+    m_complete_decode.reset();
     return remembered;
 }
 
@@ -99,14 +117,15 @@ std::uint32_t SnapshotIntake::mapGeneration() const { return m_map_generation; }
 
 void SnapshotIntake::clear() {
     m_ticks.clear();
+    m_complete_decode.reset();
     m_baselines.clear();
     m_newest_remembered_ns.reset();
 }
 
-std::vector<std::vector<std::byte>> SnapshotIntake::partsOf(HeldTick const& held) {
-    std::vector<std::vector<std::byte>> parts;
+std::vector<std::vector<std::byte> const*> SnapshotIntake::partsOf(HeldTick const& held) {
+    std::vector<std::vector<std::byte> const*> parts;
     parts.reserve(held.parts.size());
-    for (auto const& [index, part] : held.parts) parts.push_back(part);
+    for (auto const& [index, part] : held.parts) parts.push_back(&part);
     return parts;
 }
 

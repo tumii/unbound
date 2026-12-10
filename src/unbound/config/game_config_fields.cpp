@@ -16,6 +16,7 @@
 #include "unbound/game/bot_limit.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/offered_modes.hpp"
+#include "unbound/game/player_limit.hpp"
 #include "unbound/game/round_roster.hpp"
 
 namespace unbound {
@@ -166,19 +167,6 @@ std::vector<FieldDescriptor> loadoutFieldDescriptors() {
     return fields;
 }
 
-// The four numbered positions' legacy key suffixes (sidearm/small/medium/large), paired with the
-// suffix naming the SAME position (the four positions are identical by construction -- only the
-// key spelling differs). Consulted by
-// canonicalLoadoutKey below; never added to loadoutFieldDescriptors()/loadoutFieldKeys() above,
-// so neither the serializer nor the schema/browser panel ever lists an old key.
-constexpr std::array<std::pair<std::string_view, std::string_view>, 4>
-    k_loadout_weapon_key_alias_suffixes = {{
-        {"_sidearm", "_weapon_1"},
-        {"_small", "_weapon_2"},
-        {"_medium", "_weapon_3"},
-        {"_large", "_weapon_4"},
-    }};
-
 // "hud_element_1".."hud_element_64": STATIC storage for the same reason loadoutFieldKeys() is
 // (the FieldDescriptor rows below hold `string_view`s into this).
 std::vector<std::string> const& hudElementFieldKeys() {
@@ -285,9 +273,10 @@ std::vector<FieldDescriptor> spectatorElementFieldDescriptors() {
 // The keys both editors show only behind their "advanced options" tick:
 // fine-tuning and bookkeeping a player rarely touches. Keep in step with the list in
 // FieldDescriptor::advanced's comment (game_config_fields.hpp).
-constexpr std::array<std::string_view, 55> k_advanced_keys = {
+constexpr std::array<std::string_view, 56> k_advanced_keys = {
     "tutorial_completed",
     "auto_close_spawn_screen",
+    "simulated_ping_ms",
     "spectator_fly_speed_mps",
     "spectator_fly_boost",
     "spectator_flyto_max_speed_mps",
@@ -500,10 +489,9 @@ std::vector<FieldDescriptor>& mutableFieldDescriptors() {
              &GameConfig::window_mode,
              {windowModeToken(WindowMode::k_borderless), windowModeToken(WindowMode::k_fullscreen),
               windowModeToken(WindowMode::k_windowed)}}},
-        // ISSUE 26-09-07-14 FOV hard limits
-        {"fov_min_deg", ConfigSection::k_game, IntField{&GameConfig::fov_min_deg, 20, 120}},
-        {"fov_deg", ConfigSection::k_game, IntField{&GameConfig::fov_deg, 20, 120}},
-        {"fov_max_deg", ConfigSection::k_game, IntField{&GameConfig::fov_max_deg, 20, 120}},
+        {"fov_min_deg", ConfigSection::k_game, IntField{&GameConfig::fov_min_deg, 10, 170}},
+        {"fov_deg", ConfigSection::k_game, IntField{&GameConfig::fov_deg, 10, 170}},
+        {"fov_max_deg", ConfigSection::k_game, IntField{&GameConfig::fov_max_deg, 10, 170}},
         {"fov_step_deg", ConfigSection::k_game, IntField{&GameConfig::fov_step_deg, 1, 100}},
         {"fov_transition_ms", ConfigSection::k_game,
          IntField{&GameConfig::fov_transition_ms, 0, 5000}},
@@ -581,12 +569,15 @@ std::vector<FieldDescriptor>& mutableFieldDescriptors() {
         {"kill_cam", ConfigSection::k_game, BoolField{&GameConfig::kill_cam}},
         {"auto_close_spawn_screen", ConfigSection::k_game,
          BoolField{&GameConfig::auto_close_spawn_screen}},
+        {"simulated_ping_ms", ConfigSection::k_game,
+         IntField{&GameConfig::simulated_ping_ms, 0, 1000}},
 
         {"server_name", ConfigSection::k_server, StringField{&GameConfig::server_name}},
         {"map_path", ConfigSection::k_server, StringField{&GameConfig::map_path}},
         {"game_mode", ConfigSection::k_server,
          EnumField{&GameConfig::game_mode, modeTokens(true), modeTokens(false)}},
-        {"max_players", ConfigSection::k_server, IntField{&GameConfig::max_players, 1, 64}},
+        {"max_players", ConfigSection::k_server,
+         IntField{&GameConfig::max_players, 1, k_max_players_limit}},
         {"score_limit", ConfigSection::k_server, IntField{&GameConfig::score_limit, 0, 1'000'000}},
         {"match_limit", ConfigSection::k_server, IntField{&GameConfig::match_limit, -1, 100}},
         {"map_time_limit_s", ConfigSection::k_server,
@@ -837,19 +828,6 @@ bool fieldAppliesToMode(std::string_view key, ModeKind kind) {
         return kills || preset.scoring == ScoringKind::k_lives;
     }
     return true;
-}
-
-std::string_view canonicalLoadoutKey(std::string_view key) {
-    for (auto const& [old_suffix, new_suffix] : k_loadout_weapon_key_alias_suffixes) {
-        if (key.size() <= old_suffix.size()) continue;
-        if (key.substr(key.size() - old_suffix.size()) != old_suffix) continue;
-        std::string const candidate =
-            std::string(key.substr(0, key.size() - old_suffix.size())) + std::string(new_suffix);
-        for (std::string const& canonical : loadoutFieldKeys()) {
-            if (canonical == candidate) return canonical;
-        }
-    }
-    return {};
 }
 
 void setEnumFieldChoices(std::string_view key, std::vector<std::string_view> choices) {

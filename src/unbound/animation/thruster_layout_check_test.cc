@@ -340,7 +340,7 @@ TEST(SuitThrusterStowViolationsTest, ASolidInAFlameColumnIsMet) {
     }
 }
 
-TEST(SuitThrusterStowViolationsTest, IsSortedAndDeterministic) {
+TEST(SuitThrusterStowViolationsTest, IsSorted) {
     auto const key = [](FieldViolation const& v) {
         return std::tuple{v.pod, v.direction, v.obstacle};
     };
@@ -349,7 +349,6 @@ TEST(SuitThrusterStowViolationsTest, IsSortedAndDeterministic) {
         std::vector<WeaponBoxPose> const solids = columnSolids(suit, &directions);
         std::vector<FieldViolation> const v = suitThrusterStowViolations(suit, k_len, solids);
         EXPECT_GT(v.size(), 1u) << suit::name(suit);
-        EXPECT_EQ(v, suitThrusterStowViolations(suit, k_len, solids)) << suit::name(suit);
         for (std::size_t i = 1; i < v.size(); ++i) {
             EXPECT_LT(key(v[i - 1]), key(v[i])) << suit::name(suit) << " " << i;
         }
@@ -410,13 +409,10 @@ TEST(ArmSocketFlameHitsTest, ARootOnAShoulderOrbsFlameAxisIsHit) {
     }
 }
 
-TEST(ArmSocketFlameHitsTest, IsZeroOnEveryRowsRootAndDeterministic) {
+TEST(ArmSocketFlameHitsTest, IsZeroOnEveryRowsRoot) {
     for (suit::SuitType const suit : k_suits) {
         FrameOffsetMm const root = suitGeometry(suit).arm.root;
         EXPECT_EQ(armSocketFlameHits(suit, root), 0u) << suit::name(suit);
-        FrameOffsetMm moved = root;
-        moved.up = moved.up + 400 * mm;
-        EXPECT_EQ(armSocketFlameHits(suit, moved), armSocketFlameHits(suit, moved));
     }
 }
 

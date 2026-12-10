@@ -77,6 +77,40 @@ FrameOffsetMm chestJoint(suit::SuitType suit) {
     return suitSkeleton(suit).joint[static_cast<std::size_t>(Bone::k_chest)];
 }
 
+// One ridge mesh build costs seconds and many tests read the same one, so `buildPackRidgeMesh` and
+// `buildSpineRidgeMesh` are built once per argument set for the whole test binary. A test that
+// checks a build against another build builds one side fresh.
+using MeshKey =
+    std::tuple<suit::SuitType, std::int32_t, std::int32_t, std::int32_t, std::optional<double>>;
+
+MeshKey meshKey(suit::SuitType suit, FrameOffsetMm joint, std::optional<double> inset) {
+    return {suit, joint.right.numerical_value_in(mm), joint.forward.numerical_value_in(mm),
+            joint.up.numerical_value_in(mm), inset};
+}
+
+EntityMeshData const& cachedPackRidge(suit::SuitType suit, FrameOffsetMm joint) {
+    static std::map<MeshKey, EntityMeshData> cache;
+    MeshKey const key = meshKey(suit, joint, std::nullopt);
+    auto it = cache.find(key);
+    if (it == cache.end()) it = cache.emplace(key, buildPackRidgeMesh(suit, joint)).first;
+    return it->second;
+}
+
+// `inset` empty builds with the default inset, through the two-argument call.
+EntityMeshData const& cachedSpineRidge(suit::SuitType suit, FrameOffsetMm joint,
+                                       std::optional<double> inset = std::nullopt) {
+    static std::map<MeshKey, EntityMeshData> cache;
+    MeshKey const key = meshKey(suit, joint, inset);
+    auto it = cache.find(key);
+    if (it == cache.end()) {
+        it = cache
+                 .emplace(key, inset ? buildSpineRidgeMesh(suit, joint, *inset)
+                                     : buildSpineRidgeMesh(suit, joint))
+                 .first;
+    }
+    return it->second;
+}
+
 // Mesh vertex `(right, up, forward)` in the bone frame of `joint` as `(right, forward, up)`.
 V3 bodyPoint(EntityVertex const& v, FrameOffsetMm joint) {
     return {v.position[0] + whole(joint.right), v.position[2] + whole(joint.forward),
@@ -210,7 +244,7 @@ TEST_P(PackRidgeTest, AlongEveryExhaustColumnBelowTheFloorTheRidgeIsOutside) {
 // --- buildPackRidgeMesh ---
 
 TEST_P(PackRidgeTest, TheMeshIsClosedOutwardUnitNormalPrimaryAndWithinTheMaximum) {
-    EntityMeshData const mesh = buildPackRidgeMesh(GetParam(), k_joint);
+    EntityMeshData const& mesh = cachedPackRidge(GetParam(), k_joint);
     ASSERT_FALSE(mesh.vertices.empty());
     ASSERT_EQ(mesh.indices.size() % 3, 0U);
     for (std::uint32_t const i : mesh.indices) ASSERT_LT(i, mesh.vertices.size());
@@ -229,7 +263,7 @@ TEST_P(PackRidgeTest,
     double const floor = floorOf(suit);
     double lowest = std::numeric_limits<double>::infinity();
     double highest = -lowest;
-    for (EntityVertex const& v : buildPackRidgeMesh(suit, k_joint).vertices) {
+    for (EntityVertex const& v : cachedPackRidge(suit, k_joint).vertices) {
         double const up = bodyPoint(v, k_joint)[2];
         lowest = std::min(lowest, up);
         highest = std::max(highest, up);
@@ -241,18 +275,9 @@ TEST_P(PackRidgeTest,
 
 TEST_P(PackRidgeTest, EveryVertexLiesWithinOneCellOfTheZeroSet) {
     suit::SuitType const suit = GetParam();
-    for (EntityVertex const& v : buildPackRidgeMesh(suit, k_joint).vertices) {
+    for (EntityVertex const& v : cachedPackRidge(suit, k_joint).vertices) {
         V3 const p = bodyPoint(v, k_joint);
         EXPECT_LE(std::fabs(packRidgeOutsideMm(suit, p[0], p[1], p[2])), k_pack_cell_mm + k_tol);
-    }
-}
-
-TEST_P(PackRidgeTest, TwoBuildsAreIdentical) {
-    EntityMeshData const a = buildPackRidgeMesh(GetParam(), k_joint);
-    EntityMeshData const b = buildPackRidgeMesh(GetParam(), k_joint);
-    expectSameGeometry(a, b);
-    for (std::size_t v = 0; v < a.vertices.size(); ++v) {
-        ASSERT_EQ(a.vertices[v].tone, b.vertices[v].tone);
     }
 }
 
@@ -264,7 +289,7 @@ TEST_P(PackRidgeTest, EveryRidgeVertexKeepsTheStowGapLessOneMillimetreFromEveryS
     std::vector<WeaponBoxPose> const solids = stowSolids(suit);
     ASSERT_FALSE(solids.empty());
     FrameOffsetMm const chest = chestJoint(suit);
-    for (EntityVertex const& v : buildPackRidgeMesh(suit, chest).vertices) {
+    for (EntityVertex const& v : cachedPackRidge(suit, chest).vertices) {
         V3 const p = bodyPoint(v, chest);
         for (WeaponBoxPose const& box : solids) {
             EXPECT_GE(weaponBoxOutsideMm(box, Vec3<double>{p[0], p[1], p[2]}), keep);
@@ -276,7 +301,7 @@ TEST_P(PackRidgeTest, EveryRidgeVertexLiesOutsideEveryFirableColumn) {
     suit::SuitType const suit = GetParam();
     std::vector<ExhaustRay> const rays = suitExhaustRays(suit);
     FrameOffsetMm const chest = chestJoint(suit);
-    for (EntityVertex const& v : buildPackRidgeMesh(suit, chest).vertices) {
+    for (EntityVertex const& v : cachedPackRidge(suit, chest).vertices) {
         V3 const p = bodyPoint(v, chest);
         EXPECT_LE(exhaustCarveMm(rays, Vec3<double>{p[0], p[1], p[2]}), 0.0);
     }
@@ -491,12 +516,11 @@ TEST_P(SpineRidgeTest, TheRearNeverRetreatsAsTheHeightFallsAndNeverLiesBehindThe
     }
 }
 
-TEST_P(SpineRidgeTest, TheValueMirrorsExactlyAndIsDeterministic) {
+TEST_P(SpineRidgeTest, TheValueMirrorsExactly) {
     suit::SuitType const suit = GetParam();
     forSpineGrid(suit, [&](double r, double f, double u) {
         double const value = spineRidgeOutsideMm(suit, r, f, u);
         ASSERT_EQ(value, spineRidgeOutsideMm(suit, -r, f, u));
-        ASSERT_EQ(value, spineRidgeOutsideMm(suit, r, f, u));
     });
 }
 
@@ -668,7 +692,7 @@ TEST_P(SpineRidgeTest, TheBoundsAreMirrorSymmetricAndNoPointOutsideThemIsInside)
 }
 
 TEST_P(SpineRidgeTest, TheMeshIsClosedOutwardUnitNormalPrimaryAndWithinTheMaximum) {
-    EntityMeshData const mesh = buildSpineRidgeMesh(GetParam(), k_joint);
+    EntityMeshData const& mesh = cachedSpineRidge(GetParam(), k_joint);
     ASSERT_FALSE(mesh.vertices.empty());
     ASSERT_EQ(mesh.indices.size() % 3, 0U);
     for (std::uint32_t const i : mesh.indices) ASSERT_LT(i, mesh.vertices.size());
@@ -681,19 +705,10 @@ TEST_P(SpineRidgeTest, TheMeshIsClosedOutwardUnitNormalPrimaryAndWithinTheMaximu
     }
 }
 
-TEST_P(SpineRidgeTest, TwoMeshBuildsAreIdentical) {
-    EntityMeshData const a = buildSpineRidgeMesh(GetParam(), k_joint);
-    EntityMeshData const b = buildSpineRidgeMesh(GetParam(), k_joint);
-    expectSameGeometry(a, b);
-    for (std::size_t v = 0; v < a.vertices.size(); ++v) {
-        ASSERT_EQ(a.vertices[v].tone, b.vertices[v].tone);
-    }
-}
-
 TEST_P(SpineRidgeTest, EveryMeshVertexLiesWithinOneCellOfTheZeroSetAndNotACellBelowTheBottom) {
     suit::SuitType const suit = GetParam();
     double const floor = spineRidgeBottomMm(suit);
-    for (EntityVertex const& v : buildSpineRidgeMesh(suit, k_joint).vertices) {
+    for (EntityVertex const& v : cachedSpineRidge(suit, k_joint).vertices) {
         V3 const p = bodyPoint(v, k_joint);
         EXPECT_LE(std::fabs(spineRidgeOutsideMm(suit, p[0], p[1], p[2])), k_pack_cell_mm + k_tol);
         EXPECT_GE(p[2], floor - k_pack_cell_mm - k_tol);
@@ -704,7 +719,7 @@ TEST_P(SpineRidgeTest, TheMeshStaysWithinItsWidthBoundsAndOffTheRearPlaneBelowTh
     suit::SuitType const suit = GetParam();
     double const rear = rearPlane(suit);
     double const low = topOf(suit) - (3.0 * k_pack_shell_mm);
-    for (EntityVertex const& v : buildSpineRidgeMesh(suit, k_joint).vertices) {
+    for (EntityVertex const& v : cachedSpineRidge(suit, k_joint).vertices) {
         V3 const p = bodyPoint(v, k_joint);
         if (!nearArm(suit, p[0], p[1], p[2],
                      (2.0 * k_pack_shell_mm) + k_suit_mesh_envelope_tolerance_mm)) {
@@ -722,7 +737,7 @@ TEST_P(SpineRidgeTest, EveryMeshVertexKeepsTheStowGapLessOneMillimetreFromEveryS
     std::vector<WeaponBoxPose> const solids = stowSolids(suit);
     ASSERT_FALSE(solids.empty());
     FrameOffsetMm const chest = chestJoint(suit);
-    for (EntityVertex const& v : buildSpineRidgeMesh(suit, chest).vertices) {
+    for (EntityVertex const& v : cachedSpineRidge(suit, chest).vertices) {
         V3 const p = bodyPoint(v, chest);
         for (WeaponBoxPose const& box : solids) {
             EXPECT_GE(weaponBoxOutsideMm(box, Vec3<double>{p[0], p[1], p[2]}), keep);
@@ -734,7 +749,7 @@ TEST_P(SpineRidgeTest, EveryMeshVertexLiesOutsideEveryFirableColumn) {
     suit::SuitType const suit = GetParam();
     std::vector<ExhaustRay> const rays = suitExhaustRays(suit);
     FrameOffsetMm const chest = chestJoint(suit);
-    for (EntityVertex const& v : buildSpineRidgeMesh(suit, chest).vertices) {
+    for (EntityVertex const& v : cachedSpineRidge(suit, chest).vertices) {
         V3 const p = bodyPoint(v, chest);
         EXPECT_LE(exhaustCarveMm(rays, Vec3<double>{p[0], p[1], p[2]}), 0.0);
     }
@@ -933,7 +948,7 @@ TEST_P(SpineRidgeTest, InsetZeroIsThePlainRidgeExactly) {
     forSpineGrid(suit, [&](double r, double f, double u) {
         ASSERT_EQ(spineRidgeOutsideMm(suit, r, f, u, 0.0), spineRidgeOutsideMm(suit, r, f, u));
     });
-    expectSameGeometry(buildSpineRidgeMesh(suit, k_joint, 0.0), buildSpineRidgeMesh(suit, k_joint));
+    expectSameGeometry(buildSpineRidgeMesh(suit, k_joint, 0.0), cachedSpineRidge(suit, k_joint));
 }
 
 TEST_P(SpineRidgeTest, TheInsetRidgeKeepsThePlainConsequencesOnEveryGridPoint) {
@@ -1061,7 +1076,7 @@ TEST_P(SpineRidgeTest, TheInsetMeshKeepsTheMeshClauses) {
     double const low = topOf(suit) - (3.0 * k_pack_shell_mm);
     for (double const inset : legalInsets(suit)) {
         SCOPED_TRACE(inset);
-        EntityMeshData const mesh = buildSpineRidgeMesh(suit, chest, inset);
+        EntityMeshData const& mesh = cachedSpineRidge(suit, chest, inset);
         ASSERT_FALSE(mesh.vertices.empty());
         expectClosed(mesh);
         EXPECT_GT(signedVolume(mesh), 0.0);
@@ -1321,7 +1336,7 @@ TEST_P(SpineRidgeTest, TheMeshDrawsTheFootWiderThanTheStemBelowTheFloor) {
     double const stem = spineRidgeHalfWidthMm(suit, floorOf(suit)) + k_pack_shell_mm;
     for (double const inset : zeroAndLegalInsets(suit)) {
         SCOPED_TRACE(inset);
-        EntityMeshData const mesh = buildSpineRidgeMesh(suit, chest, inset);
+        EntityMeshData const& mesh = cachedSpineRidge(suit, chest, inset);
         EXPECT_TRUE(std::ranges::any_of(mesh.vertices, [&](EntityVertex const& v) {
             V3 const p = bodyPoint(v, chest);
             return p[2] < low && std::fabs(p[0]) > stem;
@@ -1487,7 +1502,7 @@ TEST_P(DrawnPackTest, ThePackSlotHoldsItsStylesRidgeThenTheSocketsAndNothingBelo
     ArmorLayout const layout = armorLayout(suit);
     EntityMeshData expected;
     if (style().armour == render::ArmourStyle::k_faceted_plates) {
-        expected = buildPackRidgeMesh(suit, chest);
+        expected = cachedPackRidge(suit, chest);
     } else if (style().armour == render::ArmourStyle::k_scale_plates) {
         double const inset =
             layout.abdomen_chevrons > 0

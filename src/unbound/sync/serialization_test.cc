@@ -1341,11 +1341,6 @@ TEST(SerializationTest, AttachOffsetComponentIsBoundedOnTheWire) {
 
 TEST(SerializationTest, ControlsAimTargetComponentIsBoundedInEveryInputDecoder) {
     expectBoundOnEveryAxis(k_max_wire_coordinate_mm, [](int axis, std::int64_t v) {
-        PlayerControls c;
-        c.aim_target = pointWith(axis, v);
-        (void)deserializePlayerControls(serializePlayerControls({c}));
-    });
-    expectBoundOnEveryAxis(k_max_wire_coordinate_mm, [](int axis, std::int64_t v) {
         PlayerInputState in;
         in.controls.aim_target = pointWith(axis, v);
         (void)deserializePlayerInput(serializePlayerInput(in));
@@ -3042,77 +3037,6 @@ TEST(SerializationTest, WithoutTheLoadoutsSectionEveryAgentDecodesADefaultLoadou
     EXPECT_EQ(with.agents[0].spawn.loadout.weapons, original.agents[0].spawn.loadout.weapons);
 }
 
-std::vector<PlayerControls> variedControls() {
-    std::vector<PlayerControls> out;
-    for (int i = 0; i < 5; ++i) {
-        PlayerControls c;
-        c.tick = tickFromNanos(static_cast<std::int64_t>(i + 3) * 10'000'000);
-        c.move_left = i % 2 == 0;
-        c.move_right = i % 3 == 0;
-        c.move_forward = i % 2 == 1;
-        c.move_back = i == 4;
-        c.jet_held = i != 2;
-        c.thrust_z = static_cast<std::int8_t>(i % 3 - 1);
-        c.ski_held = i >= 3;
-        c.attach_held = i == 1;
-        c.view_yaw = static_cast<std::uint16_t>(0xFFFF - i * 1000);
-        c.view_pitch = static_cast<std::int16_t>(i % 2 == 0 ? k_pitch_quarter_turn_units
-                                                            : -k_pitch_quarter_turn_units);
-        out.push_back(c);
-    }
-    return out;
-}
-
-void expectSameControls(PlayerControls const& a, PlayerControls const& b) {
-    EXPECT_EQ(a.tick, b.tick);
-    EXPECT_EQ(a.move_left, b.move_left);
-    EXPECT_EQ(a.move_right, b.move_right);
-    EXPECT_EQ(a.move_forward, b.move_forward);
-    EXPECT_EQ(a.move_back, b.move_back);
-    EXPECT_EQ(a.jet_held, b.jet_held);
-    EXPECT_EQ(a.thrust_z, b.thrust_z);
-    EXPECT_EQ(a.ski_held, b.ski_held);
-    EXPECT_EQ(a.attach_held, b.attach_held);
-    EXPECT_EQ(a.view_yaw, b.view_yaw);
-    EXPECT_EQ(a.view_pitch, b.view_pitch);
-}
-
-TEST(SerializationTest, AControlsBatchRoundTripsOldestFirst) {
-    std::vector<PlayerControls> const in = variedControls();
-    std::vector<PlayerControls> const out = deserializePlayerControls(serializePlayerControls(in));
-    ASSERT_EQ(out.size(), in.size());
-    for (std::size_t i = 0; i < in.size(); ++i) expectSameControls(out[i], in[i]);
-    EXPECT_TRUE(deserializePlayerControls(serializePlayerControls({})).empty());
-}
-
-TEST(SerializationTest, AControlsBatchRejectsTruncationAndABadMagic) {
-    std::vector<std::byte> const bytes = serializePlayerControls(variedControls());
-    for (std::size_t n = 0; n < bytes.size(); ++n) {
-        std::vector<std::byte> const cut(bytes.begin(),
-                                         bytes.begin() + static_cast<std::ptrdiff_t>(n));
-        EXPECT_THROW((void)deserializePlayerControls(cut), std::runtime_error) << n << " bytes";
-    }
-    std::vector<std::byte> bad_magic = bytes;
-    bad_magic[0] = static_cast<std::byte>(static_cast<std::uint8_t>(bad_magic[0]) ^ 0xFF);
-    EXPECT_THROW((void)deserializePlayerControls(bad_magic), std::runtime_error);
-}
-
-TEST(SerializationTest, AControlsBatchRejectsAThrustZOutsideMinusOneToOne) {
-    std::vector<PlayerControls> bad = variedControls();
-    bad[2].thrust_z = 2;
-    EXPECT_THROW((void)deserializePlayerControls(serializePlayerControls(bad)), std::runtime_error);
-    bad[2].thrust_z = -2;
-    EXPECT_THROW((void)deserializePlayerControls(serializePlayerControls(bad)), std::runtime_error);
-}
-
-TEST(SerializationTest, AControlsBatchRejectsAViewPitchPastAQuarterTurn) {
-    std::vector<PlayerControls> bad = variedControls();
-    bad[1].view_pitch = static_cast<std::int16_t>(k_pitch_quarter_turn_units + 1);
-    EXPECT_THROW((void)deserializePlayerControls(serializePlayerControls(bad)), std::runtime_error);
-    bad[1].view_pitch = static_cast<std::int16_t>(-k_pitch_quarter_turn_units - 1);
-    EXPECT_THROW((void)deserializePlayerControls(serializePlayerControls(bad)), std::runtime_error);
-}
-
 // ---------------------------------------------------------------------------
 // The aim point on the wire: a presence byte (0 none, 1 present, anything else rejected) then the
 // point.
@@ -3127,35 +3051,6 @@ std::size_t firstDifference(std::vector<std::byte> const& a, std::vector<std::by
 }
 
 Vec3Point<ExactLength> const k_aim_point{-123'456 * mm, 7890 * mm, 42 * mm};
-
-TEST(SerializationTest, AControlsBatchRoundTripsPresentAndAbsentAimPoints) {
-    std::vector<PlayerControls> in = variedControls();
-    in[1].aim_target = k_aim_point;
-    in[3].aim_target = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    std::vector<PlayerControls> const out = deserializePlayerControls(serializePlayerControls(in));
-    ASSERT_EQ(out.size(), in.size());
-    for (std::size_t i = 0; i < in.size(); ++i) {
-        expectSameControls(out[i], in[i]);
-        ASSERT_EQ(out[i].aim_target.has_value(), in[i].aim_target.has_value()) << i;
-        if (in[i].aim_target.has_value()) {
-            EXPECT_EQ(out[i].aim_target->x, in[i].aim_target->x) << i;
-            EXPECT_EQ(out[i].aim_target->y, in[i].aim_target->y) << i;
-            EXPECT_EQ(out[i].aim_target->z, in[i].aim_target->z) << i;
-        }
-    }
-}
-
-TEST(SerializationTest, AControlsBatchRejectsAnAimPresenceByteOtherThanZeroOrOne) {
-    std::vector<PlayerControls> absent = variedControls();
-    std::vector<PlayerControls> present = absent;
-    present[2].aim_target = k_aim_point;
-    std::vector<std::byte> bytes = serializePlayerControls(absent);
-    std::size_t const at = firstDifference(bytes, serializePlayerControls(present));
-    ASSERT_LT(at, bytes.size());
-    ASSERT_EQ(static_cast<std::uint8_t>(bytes[at]), 0);
-    bytes[at] = std::byte{2};
-    EXPECT_THROW((void)deserializePlayerControls(bytes), std::runtime_error);
-}
 
 TEST(SerializationTest, ASnapshotAgentsLookRoundTripsPresentAndAbsentAimPoints) {
     WorldState world = makeVariedWorld();
@@ -3437,25 +3332,6 @@ TEST(SerializationTest, MeleeHeldAndFireHeldRoundTripIndependentlyInWorldInput) 
         EXPECT_EQ(restored.agent_inputs[i].controls.melee_held,
                   original.agent_inputs[i].controls.melee_held)
             << i;
-    }
-}
-
-TEST(SerializationTest, MeleeHeldAndFireHeldRoundTripIndependentlyInPlayerControls) {
-    std::vector<PlayerControls> original;
-    for (bool const fire : {false, true}) {
-        for (bool const melee : {false, true}) {
-            PlayerControls c;
-            c.fire_held = fire;
-            c.melee_held = melee;
-            original.push_back(c);
-        }
-    }
-    std::vector<PlayerControls> const restored =
-        deserializePlayerControls(serializePlayerControls(original));
-    ASSERT_EQ(restored.size(), original.size());
-    for (std::size_t i = 0; i < original.size(); ++i) {
-        EXPECT_EQ(restored[i].fire_held, original[i].fire_held) << i;
-        EXPECT_EQ(restored[i].melee_held, original[i].melee_held) << i;
     }
 }
 

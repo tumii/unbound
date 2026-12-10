@@ -305,7 +305,7 @@ TEST(TutorialLoadoutsFileTextTest, AMissingTutorialLoadoutsFileReadsAsTheEmbedde
 
 TEST(TutorialLoadoutsFileTextTest, EnsureConfigDirSeedsTheTutorialLoadouts) {
     std::string const dir = tempDir("tutorial_loadouts_seeded") + "/fresh";
-    ASSERT_FALSE(ensureConfigDir(dir, dir + "-no-legacy.cfg").empty());
+    ASSERT_FALSE(ensureConfigDir(dir).empty());
     EXPECT_EQ(
         readFile(dir + "/" +
                  domainFileName(std::string(k_tutorial_loadouts_name), ConfigSection::k_loadouts)),

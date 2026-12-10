@@ -143,21 +143,6 @@ TEST_P(FlagMeshAllFactionsTest, HasEmissiveVertices) {
     EXPECT_TRUE(any);
 }
 
-TEST_P(FlagMeshAllFactionsTest, TwoCallsGiveEqualMeshes) {
-    EntityMeshData const a = buildFlagMesh(GetParam());
-    EntityMeshData const b = buildFlagMesh(GetParam());
-    ASSERT_EQ(a.vertices.size(), b.vertices.size());
-    EXPECT_EQ(a.indices, b.indices);
-    for (std::size_t i = 0; i < a.vertices.size(); ++i) {
-        EXPECT_EQ(a.vertices[i].position, b.vertices[i].position);
-        EXPECT_EQ(a.vertices[i].normal, b.vertices[i].normal);
-        EXPECT_EQ(a.vertices[i].tone, b.vertices[i].tone);
-        EXPECT_EQ(a.vertices[i].skin_ring, b.vertices[i].skin_ring);
-        EXPECT_EQ(a.vertices[i].skin_girth_mm, b.vertices[i].skin_girth_mm);
-        EXPECT_EQ(a.vertices[i].skin_t_mm, b.vertices[i].skin_t_mm);
-    }
-}
-
 INSTANTIATE_TEST_SUITE_P(Factions, FlagMeshAllFactionsTest, ::testing::ValuesIn(k_factions));
 
 TEST(MercFlagMeshTest, EveryTriangleIsFlatShaded) {

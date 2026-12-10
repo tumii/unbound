@@ -33,9 +33,9 @@ inline constexpr std::uint8_t k_role_count = 2;
 ///   k_full | k_loadouts | k_presentation, &presentation)` bytes (the world and its folded
 ///   presentation, sync/serialization.hpp), `k_world_delta` `encodeByteDelta` of those bytes
 ///   against the previous world record's full bytes; `k_input_key` / `k_input_delta` the same for
-///   `serializeWorldInput`; `k_own_controls` `serializePlayerControls` of one client loop
-///   iteration; `k_message` one complete wire datagram, verbatim; `k_viewer` a little-endian
-///   `u64` agent id (the agent whose view the file follows).
+///   `serializeWorldInput`; `k_message` one complete wire datagram, verbatim; `k_viewer` a
+///   little-endian `u64` agent id (the agent whose view the file follows). Kind byte
+///   k_unassigned_record_kind is no kind: decoding rejects it.
 /// \detail The viewer at a recording time is the agent of the latest k_viewer record at or before
 ///   it, counted from the latest k_world_key at or before it (a keyframe group restates the viewer
 ///   when one is known). No such k_viewer record -- a keyframe group without one, or a file with
@@ -47,11 +47,13 @@ enum class RecordKind : std::uint8_t {
     k_world_delta = 1,
     k_input_key = 2,
     k_input_delta = 3,
-    k_own_controls = 4,
+    // 4 is unassigned (k_unassigned_record_kind).
     k_message = 5,
     k_viewer = 6,
 };
 inline constexpr std::uint8_t k_record_kind_count = 7;
+/// \brief The one kind byte below k_record_kind_count that names no RecordKind.
+inline constexpr std::uint8_t k_unassigned_record_kind = 4;
 
 /// \brief "UBRP" read little-endian.
 inline constexpr std::uint32_t k_replay_magic = 0x50524255;
@@ -91,7 +93,7 @@ struct Record {
 [[nodiscard]] std::optional<Fidelity> parseFidelity(std::string_view text);
 
 /// \brief The record kind's name: "world_key", "world_delta", "input_key", "input_delta",
-///   "own_controls", "message", "viewer".
+///   "message", "viewer".
 [[nodiscard]] std::string_view recordKindName(RecordKind kind);
 
 }  // namespace unbound::replay

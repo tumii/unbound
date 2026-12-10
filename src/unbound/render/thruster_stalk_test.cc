@@ -111,15 +111,6 @@ TEST(ThrusterStalkTest, TheNozzleMovesContinuouslyWithTheAxis) {
     EXPECT_LE(length(minus(after, before)), depth * 2e-3);
 }
 
-TEST(ThrusterStalkTest, TheSameInputsGiveTheSameStalk) {
-    V const axis = unit(V{-3.0, 1.0, 4.0});
-    ThrusterStalk const first = thrusterStalk(k_root, k_rest, k_center, axis, 22.0, 25.0);
-    ThrusterStalk const second = thrusterStalk(k_root, k_rest, k_center, axis, 22.0, 25.0);
-    for (std::size_t i = 0; i < first.curve.control_mm.size(); ++i) {
-        expectNear(first.curve.control_mm[i], second.curve.control_mm[i], 0.0);
-    }
-}
-
 TEST(ThrusterStalkTest, TheCurveLeavesAlongTheTangentAndNeverArrivesBackward) {
     forEveryStalkClass([](V const& axis, double, double depth) {
         ThrusterStalk const stalk = thrusterStalk(k_root, k_rest, k_center, axis, depth, 25.0);

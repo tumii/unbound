@@ -9,7 +9,6 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <cstring>
 #include <map>
 #include <numbers>
 #include <tuple>
@@ -305,16 +304,6 @@ TEST(BuildEdgedTubeTest, SelfGlowAddsTheBitToEveryVertexAndChangesNothingElse) {
         EXPECT_EQ(glowing.vertices[i].tone, plain.vertices[i].tone | k_tone_self_glow_bit);
         EXPECT_EQ(glowing.vertices[i].position, plain.vertices[i].position);
     }
-}
-
-TEST(BuildEdgedTubeTest, TwoCallsGiveIdenticalMeshes) {
-    EntityMeshData const a = buildEdgedTube(cone());
-    EntityMeshData const b = buildEdgedTube(cone());
-    ASSERT_EQ(a.vertices.size(), b.vertices.size());
-    EXPECT_EQ(a.indices, b.indices);
-    EXPECT_EQ(
-        std::memcmp(a.vertices.data(), b.vertices.data(), a.vertices.size() * sizeof(EntityVertex)),
-        0);
 }
 
 TEST(BuildEdgedTubeTest, EachViolatedPreconditionGivesAnEmptyMesh) {

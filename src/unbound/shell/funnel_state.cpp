@@ -7,6 +7,7 @@
 
 #include "src/unbound/render/session_types.hpp"
 #include "src/unbound/rules/spawn_select.hpp"
+#include "src/unbound/rules/spawn_state.hpp"
 
 namespace unbound::shell {
 
@@ -14,14 +15,14 @@ FunnelState makeFunnelState(ShellSession const& session, GameConfig const& confi
     FunnelState state;
     if (session.replay_mode) ui::pickWatch(&state.join_funnel);
     state.client_respawn_delay_s = config.respawn_delay_s;
+    state.launch_respawn_delay_s = config.respawn_delay_s;
     state.client_reservation_distance_m = config.spawn_reservation_distance_m;
     return state;
 }
 
-double sessionRespawnDelayS(FunnelState const& state, ShellSession const& session,
-                            GameConfig const& config) {
+double sessionRespawnDelayS(FunnelState const& state, ShellSession const& session) {
     if (session.net_mode == ShellNetMode::k_joined_client) return state.client_respawn_delay_s;
-    return config.respawn_delay_s;
+    return state.launch_respawn_delay_s;
 }
 
 double sessionReservationDistanceMm(FunnelState const& state, ShellSession const& session,
@@ -62,8 +63,8 @@ bool publishRespawn(FunnelState& state, ScreenState& screen, FrameInputs const& 
 
     RespawnRequest respawn;
     respawn.direction = direction;
-    respawn.initial_state = context.make_body(context.map, point.x, point.y, state.pending_loadout,
-                                              context.respawn_hold);
+    respawn.initial_state =
+        makeSpawnState(context.map, point.x, point.y, state.pending_loadout, context.respawn_hold);
     respawn.loadout = state.pending_loadout;
 
     if (state.map_edit_mode || in.session->tutorial_active) {
@@ -92,8 +93,8 @@ bool publishLoadoutReservation(FunnelState const& state, FrameInputs const& /*in
     Slice const& spot = *state.remembered_spawn;
     RespawnRequest respawn;
     respawn.direction = spot.direction;
-    respawn.initial_state = context.make_body(context.map, spot.origin.x, spot.origin.y,
-                                              state.pending_loadout, context.respawn_hold);
+    respawn.initial_state = makeSpawnState(context.map, spot.origin.x, spot.origin.y,
+                                           state.pending_loadout, context.respawn_hold);
     respawn.loadout = state.pending_loadout;
     respawn.reserve_only = true;
     respawn.hold_until_release = false;

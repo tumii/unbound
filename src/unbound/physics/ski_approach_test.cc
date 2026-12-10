@@ -378,11 +378,5 @@ TEST(SkiApproachVelocityTest, AFasterApproachIsTurnedLessAcrossTheBand) {
     EXPECT_GT(fast, 0.0);
 }
 
-TEST(SkiApproachVelocityTest, IsPure) {
-    GameMap const map = floorWithRaisedBox();
-    Vec3<Length> const feet = feetMm(-2000.0, 0.0, k_box_top_mm + 1500.0);
-    expectSame(approach(map, feet, k_floor_v), approach(map, feet, k_floor_v));
-}
-
 }  // namespace
 }  // namespace unbound

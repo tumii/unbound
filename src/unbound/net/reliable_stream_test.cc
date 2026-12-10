@@ -241,6 +241,56 @@ TEST(ReliableStreamTest, FullOutboxRefusesNewPayloadsInsteadOfStallingTheStream)
     EXPECT_EQ(delivered, (std::vector<std::uint64_t>{1, 2}));
 }
 
+// Every refusal of a full outbox is reported by send and counted.
+TEST(ReliableStreamTest, FullOutboxRefusalIsReportedAndCounted) {
+    ReliableStream sender(ReliableStreamConfig{.max_outbox = 2});
+    EXPECT_TRUE(sender.send(payload(1)));
+    EXPECT_TRUE(sender.send(payload(2)));
+    EXPECT_EQ(sender.refusedSends(), 0U);
+    EXPECT_FALSE(sender.send(payload(3)));
+    EXPECT_FALSE(sender.send(payload(4)));
+    EXPECT_EQ(sender.refusedSends(), 2U);
+    EXPECT_EQ(sender.unackedCount(), 2U);
+}
+
+// An envelope further ahead than the receive window is dropped unbuffered but still acked; one
+// at the window's edge is held.
+TEST(ReliableStreamTest, EnvelopesBeyondTheReceiveWindowAreNotBuffered) {
+    ReliableStream receiver(ReliableStreamConfig{.receive_window = 8});
+    EXPECT_TRUE(receiver.onReliable(encodeReliable(9, payload(9))).empty());
+    EXPECT_TRUE(receiver.onReliable(encodeReliable(~std::uint64_t{0}, payload(1))).empty());
+    EXPECT_EQ(receiver.reorderedCount(), 0U);
+    std::vector<std::vector<std::byte>> const acks = receiver.drainOutgoing(0);
+    ASSERT_EQ(acks.size(), 1U);
+    EXPECT_EQ(decodeReliableAck(acks[0]), 0U);
+
+    EXPECT_TRUE(receiver.onReliable(encodeReliable(8, payload(8))).empty());
+    EXPECT_EQ(receiver.reorderedCount(), 1U);
+}
+
+// The reorder buffer's bytes are capped; the next in-order envelope is still taken past the cap,
+// delivery goes on, and a dropped envelope delivers when its resend arrives.
+TEST(ReliableStreamTest, ReorderByteCapDropsGapFillersButNeverTheNextInOrder) {
+    std::size_t const one = payload(1).size();
+    ReliableStream receiver(ReliableStreamConfig{.max_reorder_bytes = 2 * one});
+    EXPECT_TRUE(receiver.onReliable(encodeReliable(3, payload(3))).empty());
+    EXPECT_TRUE(receiver.onReliable(encodeReliable(4, payload(4))).empty());
+    EXPECT_TRUE(receiver.onReliable(encodeReliable(5, payload(5))).empty());
+    EXPECT_EQ(receiver.reorderedCount(), 2U);
+    EXPECT_EQ(receiver.reorderedBytes(), 2 * one);
+
+    EXPECT_EQ(receiver.onReliable(encodeReliable(1, payload(1))).size(), 1U);
+    std::vector<std::uint64_t> delivered;
+    for (auto const& inner : receiver.onReliable(encodeReliable(2, payload(2)))) {
+        delivered.push_back(ordinalOf(inner));
+    }
+    EXPECT_EQ(delivered, (std::vector<std::uint64_t>{2, 3, 4}));
+    EXPECT_EQ(receiver.reorderedBytes(), 0U);
+    auto const resent = receiver.onReliable(encodeReliable(5, payload(5)));
+    ASSERT_EQ(resent.size(), 1U);
+    EXPECT_EQ(ordinalOf(resent[0]), 5U);
+}
+
 // reset() puts both halves back to a fresh session, so a reconnecting peer
 // neither inherits a backlog nor rejects the restarted sequence.
 TEST(ReliableStreamTest, ResetClearsBothHalves) {

@@ -46,11 +46,10 @@ using Bytes = std::vector<std::byte>;
 // Distinct magics so a WorldState buffer can't be mistaken for a WorldInput
 // one. Bump k_snapshot_format_version (serialization.hpp) on any wire-layout change -- dev
 // formats are unversioned across commits, so there is no backward-compat reader.
-constexpr std::uint32_t k_world_state_magic = 0x5A57'5346;      // "FSWZ"
-constexpr std::uint32_t k_world_input_magic = 0x5A49'5346;      // "FSIZ"
-constexpr std::uint32_t k_player_input_magic = 0x5A50'5346;     // "FSPZ"
-constexpr std::uint32_t k_constraint_magic = 0x5A43'5346;       // "FSCZ" (session clamp)
-constexpr std::uint32_t k_player_controls_magic = 0x5A4B'5346;  // "FSKZ" (controls batch)
+constexpr std::uint32_t k_world_state_magic = 0x5A57'5346;   // "FSWZ"
+constexpr std::uint32_t k_world_input_magic = 0x5A49'5346;   // "FSIZ"
+constexpr std::uint32_t k_player_input_magic = 0x5A50'5346;  // "FSPZ"
+constexpr std::uint32_t k_constraint_magic = 0x5A43'5346;    // "FSCZ" (session clamp)
 
 // --- Little-endian fixed-width primitives ---
 
@@ -484,31 +483,6 @@ PlayerControls getControls(Reader& r) {
     controls.melee_held = r.boolean();
     controls.view_yaw = r.u16();
     controls.view_pitch = r.i16();
-    controls.aim_target = getOptionalPoint(r, "aim_target");
-    return controls;
-}
-
-/// \brief Reads PlayerControls from the wire; throws on a thrust_z outside {-1, 0, 1}, a
-///   view_pitch outside the view-pitch range or an aim-target presence byte other than 0/1.
-PlayerControls getCheckedControls(Reader& r) {
-    PlayerControls controls;
-    controls.tick = getTick(r);
-    controls.move_left = r.boolean();
-    controls.move_right = r.boolean();
-    controls.move_forward = r.boolean();
-    controls.move_back = r.boolean();
-    controls.jet_held = r.boolean();
-    controls.thrust_z = r.i8();
-    if (controls.thrust_z < -1 || controls.thrust_z > 1) {
-        throw std::runtime_error("deserialize: thrust_z out of range");
-    }
-    controls.ski_held = r.boolean();
-    controls.attach_held = r.boolean();
-    controls.laser_held = r.boolean();
-    controls.fire_held = r.boolean();
-    controls.melee_held = r.boolean();
-    controls.view_yaw = r.u16();
-    controls.view_pitch = checkedViewPitch(r, "view_pitch");
     controls.aim_target = getOptionalPoint(r, "aim_target");
     return controls;
 }
@@ -1450,6 +1424,26 @@ SnapshotRecords snapshotRecords(WorldState const& state, SnapshotSections sectio
     return records;
 }
 
+SnapshotRecords narrowedRecords(SnapshotRecords const& records, SnapshotSections narrower) {
+    constexpr std::size_t k_sections_byte = 5;
+    SnapshotRecords narrowed;
+    narrowed.head = records.head;
+    if (narrowed.head.size() > k_sections_byte)
+        narrowed.head[k_sections_byte] = static_cast<std::byte>(narrower);
+    auto const keep = [&](RecordSection s) {
+        auto const i = static_cast<std::size_t>(s);
+        narrowed.sections[i] = records.sections[i];
+    };
+    keep(RecordSection::k_agents);
+    if (hasSection(narrower, SnapshotSections::k_projectiles)) keep(RecordSection::k_projectiles);
+    if (hasSection(narrower, SnapshotSections::k_explosions)) keep(RecordSection::k_explosions);
+    if (hasSection(narrower, SnapshotSections::k_deployables)) keep(RecordSection::k_deployables);
+    keep(RecordSection::k_flags);
+    keep(RecordSection::k_rubber_patches);
+    if (hasSection(narrower, SnapshotSections::k_presentation)) narrowed.tail = records.tail;
+    return narrowed;
+}
+
 std::vector<std::byte> serializeWorldState(WorldState const& state, SnapshotSections sections,
                                            WorldPresentation const* presentation,
                                            std::optional<std::uint64_t> owner) {
@@ -1569,28 +1563,6 @@ PlayerInputState deserializePlayerInput(std::vector<std::byte> const& bytes) {
     if (r.u8() != k_snapshot_format_version)
         throw std::runtime_error("deserialize: unsupported version");
     return getInput(r);
-}
-
-std::vector<std::byte> serializePlayerControls(std::vector<PlayerControls> const& controls) {
-    Bytes b;
-    putU32(b, k_player_controls_magic);
-    putU8(b, k_snapshot_format_version);
-    putU32(b, static_cast<std::uint32_t>(controls.size()));
-    for (PlayerControls const& entry : controls) putControls(b, entry);
-    return b;
-}
-
-std::vector<PlayerControls> deserializePlayerControls(std::vector<std::byte> const& bytes) {
-    Reader r(bytes);
-    if (r.u32() != k_player_controls_magic)
-        throw std::runtime_error("deserialize: bad PlayerControls magic");
-    if (r.u8() != k_snapshot_format_version)
-        throw std::runtime_error("deserialize: unsupported version");
-    std::vector<PlayerControls> controls;
-    std::uint32_t const count = checkedCount(r);
-    controls.reserve(count);
-    for (std::uint32_t i = 0; i < count; ++i) controls.push_back(getCheckedControls(r));
-    return controls;
 }
 
 std::vector<std::byte> serializeMovementConstraint(MovementConstraint const& constraint) {

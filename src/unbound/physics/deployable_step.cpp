@@ -6,6 +6,7 @@
 #include <cmath>
 #include <numbers>
 #include <optional>
+#include <vector>
 
 #include "src/unbound/physics/collision.hpp"
 #include "src/unbound/physics/constants.hpp"
@@ -526,14 +527,17 @@ DeployableState stepMarker(DeployableState const& turret, std::vector<PlayerStat
     weapon::Marker const& marker = *extension<weapon::Marker>(weapon::WeaponType::k_marker);
     double const range_mm = toMillimetersF64(marker.range);
     Vec3<Length> const emitter = markerEmitterPoint(turret);
-    auto const cast = [&](Vec3<double> const& dir) {
-        return castLaserRay(agents, map, std::nullopt, emitter, dir, range_mm,
-                            k_marker_laser_solid_step_mm);
-    };
 
-    std::optional<std::size_t> best;
-    double best_distance_mm = 0.0;
-    Vec3<double> best_offset_mm{};
+    // The eligible agents in range, tried nearest first (ties: the lower agent_id, then vector
+    // order): the first one in line of sight is the target.
+    struct Candidate {
+        double distance_mm = 0.0;
+        std::uint64_t agent_id = 0;
+        std::size_t index = 0;
+        Vec3<double> offset_mm{};
+    };
+    thread_local std::vector<Candidate> candidates;
+    candidates.clear();
     for (std::size_t i = 0; i < agents.size(); ++i) {
         PlayerState const& agent = agents[i];
         if (agent.live.vitals.armor <= 0 || agent.live.vitals.spawn_hold_remaining_ns > 0 * ns)
@@ -548,14 +552,26 @@ DeployableState stepMarker(DeployableState const& turret, std::vector<PlayerStat
                                      offset.z.numerical_value_in(mm)};
         double const distance_mm = std::sqrt(dot(offset_mm, offset_mm));
         if (distance_mm <= 0.0 || distance_mm > range_mm) continue;
-        bool const nearer = !best.has_value() || distance_mm < best_distance_mm ||
-                            (distance_mm == best_distance_mm &&
-                             agent.spawn.agent_id < agents[*best].spawn.agent_id);
-        if (!nearer) continue;
-        if (cast(offset_mm * (1.0 / distance_mm)).agent_id != agent.spawn.agent_id) continue;
-        best = i;
-        best_distance_mm = distance_mm;
-        best_offset_mm = offset_mm;
+        candidates.push_back(Candidate{distance_mm, agent.spawn.agent_id, i, offset_mm});
+    }
+    std::ranges::sort(candidates, [](Candidate const& a, Candidate const& b) {
+        if (a.distance_mm != b.distance_mm) return a.distance_mm < b.distance_mm;
+        if (a.agent_id != b.agent_id) return a.agent_id < b.agent_id;
+        return a.index < b.index;
+    });
+    std::optional<std::size_t> best;
+    double best_distance_mm = 0.0;
+    Vec3<double> best_offset_mm{};
+    for (Candidate const& candidate : candidates) {
+        if (!laserRayReachesAgent(agents, map, std::nullopt, emitter,
+                                  candidate.offset_mm * (1.0 / candidate.distance_mm), range_mm,
+                                  k_marker_laser_solid_step_mm, candidate.agent_id)) {
+            continue;
+        }
+        best = candidate.index;
+        best_distance_mm = candidate.distance_mm;
+        best_offset_mm = candidate.offset_mm;
+        break;
     }
 
     DeployableState next = turret;
@@ -574,7 +590,9 @@ DeployableState stepMarker(DeployableState const& turret, std::vector<PlayerStat
     next.live.aim_yaw_rate = turn.yaw_rate;
 
     next.live.marked_agent = std::nullopt;
-    std::optional<std::uint64_t> const beam_agent = cast(markerAimDirection(next)).agent_id;
+    std::optional<std::uint64_t> const beam_agent =
+        laserRayAgent(agents, map, std::nullopt, emitter, markerAimDirection(next), range_mm,
+                      k_marker_laser_solid_step_mm);
     if (beam_agent.has_value()) {
         for (PlayerState const& agent : agents) {
             if (agent.spawn.agent_id == *beam_agent && agent.live.vitals.armor > 0 &&

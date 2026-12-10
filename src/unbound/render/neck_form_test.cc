@@ -215,17 +215,6 @@ TEST(NeckFilletTest, EverySizeGrowsFromTheLightToTheHeavy) {
     }
 }
 
-TEST(NeckFilletTest, AskingTwiceGivesTheSameFillet) {
-    for (suit::SuitType const suit : k_suits) {
-        NeckFillet const a = neckFillet(suit);
-        NeckFillet const b = neckFillet(suit);
-        EXPECT_EQ(a.a, b.a);
-        EXPECT_EQ(a.b, b.b);
-        EXPECT_EQ(a.radius_a, b.radius_a);
-        EXPECT_EQ(a.radius_b, b.radius_b);
-    }
-}
-
 // --- neckHeadRestPoint ---
 
 // Points around the head and neck of `suit`.

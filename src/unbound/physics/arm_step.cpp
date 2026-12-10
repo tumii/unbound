@@ -8,7 +8,7 @@
 #include "src/unbound/physics/action_gate.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/arm.hpp"
-#include "unbound/kinematics/deployable.hpp"
+#include "unbound/kinematics/arm_pouch.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/kinematics/weapon.hpp"
 

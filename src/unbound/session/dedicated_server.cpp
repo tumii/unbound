@@ -17,22 +17,30 @@
 #include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/overview/overview.hpp"
 #include "src/unbound/platform/paths.hpp"
+#include "src/unbound/platform/process.hpp"
+#include "src/unbound/platform/stop_signal.hpp"
 #include "src/unbound/replay/recording_session.hpp"
 #include "src/unbound/rules/spawn_state.hpp"
 #include "src/unbound/server/bot_roster.hpp"
 #include "src/unbound/server/game_host.hpp"
+#include "src/unbound/server/game_server.hpp"
 #include "src/unbound/session/command_rules.hpp"
 #include "src/unbound/session/host_commands.hpp"
 #include "src/unbound/session/host_port_mapping.hpp"
+#include "src/unbound/session/live_profile.hpp"
 #include "src/unbound/session/session_replay.hpp"
 #include "src/unbound/session/session_tuning.hpp"
 #include "src/unbound/session/session_world.hpp"
+#include "src/unbound/session/tick_load.hpp"
 #include "src/unbound/shell/spawn_hold.hpp"
 #include "src/unbound/world/map_catalog.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
 #include "src/unbound/world/overview_terrain_build.hpp"
 #include "unbound/game/rule_settings.hpp"
 #include "unbound/kinematics/tuning.hpp"
+#include "unbound/profile/capture_json.hpp"
+#include "unbound/profile/profile_data.hpp"
+#include "unbound/profile/thread_profile.hpp"
 #include "unbound/state/world.hpp"
 
 namespace unbound {
@@ -41,12 +49,15 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
                         MovementConstraint session_constraint, ModeRules mode_rules,
                         std::int32_t ctf_overtime_min, double respawn_delay_s,
                         double spawn_reservation_distance_m, int bots, int bot_team,
-                        bool upnp_enabled) {
+                        bool upnp_enabled, ServeProfile const& capture) {
     NanosecondI64 const spawn_hold = spawnHoldFromDelay(respawn_delay_s);
     UdpChannel link(port);
     link.setLatchFilter(static_cast<std::uint8_t>(MessageType::k_hello));
     link.setLogNewPeers(true);
-    printHostingBanner(port);
+    printHostingBanner(
+        port, link.socketBuffers(),
+        platform::SocketBufferSizes{.send_bytes = UdpChannel::k_requested_send_buffer_bytes,
+                                    .receive_bytes = UdpChannel::k_requested_receive_buffer_bytes});
     app::HostPortMapping const port_mapping(upnp_enabled, port);
     std::printf("[serve] '%s' on udp/%u -- map %s, max %d players, %s (Ctrl-C stops)\n",
                 serve_settings.server_name.c_str(), port, serve_settings.map_name.c_str(),
@@ -68,8 +79,6 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
         world.agents.push_back(bot);
     }
 
-    constexpr std::size_t k_history_capacity = 256;
-    constexpr int k_snapshot_period_ticks = 100 / k_snapshot_hz;
     // A /map command's new copy: GameHost::changeMap replaces its OWN GameServer's map, but
     // spawn_factory (below) and every future spawnBots call on this thread must place bodies
     // against the CURRENT map too -- see runHostThread's identical active_map/owned_map pair.
@@ -79,7 +88,7 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
                                                         double y) {
         return makeSpawnState(*active_map, x, y, loadout, spawnHoldFromDelay(respawn_delay_s));
     };
-    GameHost host(*map, std::move(world), &link, spawn_factory, k_history_capacity,
+    GameHost host(*map, std::move(world), &link, spawn_factory, k_server_history_capacity,
                   k_snapshot_period_ticks);
     host.setModeRules(mode_rules);  // the served match's rules, before the first tick
     host.setRespawnDelay(respawn_delay_s);
@@ -92,6 +101,7 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
     host.setCommandSessionFacts(bot_roster.size(), mapHostsSliceWars(*map));
     std::string map_stem = stemOfMapPath(serve_settings.map_name);
     ModeRules const configured_rules = mode_rules;
+    host.setCommandConfiguredRules(configured_rules, ctf_overtime_min);
     RuleOverlay rule_overlay;
     std::string running_preset;
     replay::Settings replay_settings = serve_settings.replay;
@@ -145,34 +155,85 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
             return overview_terrain_bytes;
         });
 
+    std::optional<profile::ThreadProfile> serve_profile;
+    if (!capture.out.empty()) {
+        serve_profile.emplace(profile::ThreadProfileSettings{"serve", profile::k_capture_retain_ns,
+                                                             profile::k_capture_warmup_ns,
+                                                             k_physics_tick_ns});
+    }
+    app::ProfileInstall const profile_install(serve_profile ? &*serve_profile : nullptr);
+    platform::TimerResolutionRequest const timer_resolution;
+    TickLoadMeter tick_load;
+
     std::vector<std::uint64_t> served_ids;
-    auto next_tick = std::chrono::steady_clock::now();
-    while (true) {
-        host.poll();
-        host.tick();
-        replay.serverTick(host.state(), host.lastAppliedInput(), host.takeRecordFeed(),
-                          host.presentation());
-        for (PendingCommand const& pending : host.takePendingCommands()) {
-            (void)executeHostCommand(command_target, pending);
+    auto const loop_start = std::chrono::steady_clock::now();
+    auto next_tick = loop_start;
+    while (!platform::stopRequested()) {
+        auto const work_start = std::chrono::steady_clock::now();
+        if (capture.seconds && work_start - loop_start >= std::chrono::seconds(*capture.seconds)) {
+            std::printf("[serve] --profile-seconds reached\n");
+            break;
         }
-        std::vector<std::uint64_t> const ids = host.clientIds();
-        if (ids != served_ids) {
-            for (std::uint64_t const id : ids) {
-                if (std::find(served_ids.begin(), served_ids.end(), id) == served_ids.end()) {
-                    std::printf("[serve] player joined (agent %llu) -- %zu playing\n",
-                                static_cast<unsigned long long>(id), ids.size());
-                }
+        {
+            profile::FrameScope const frame;
+            {
+                profile::Scope const poll_scope("serve.poll");
+                host.poll();
             }
-            for (std::uint64_t const id : served_ids) {
-                if (std::find(ids.begin(), ids.end(), id) == ids.end()) {
-                    std::printf("[serve] player left (agent %llu) -- %zu playing\n",
-                                static_cast<unsigned long long>(id), ids.size());
-                }
+            {
+                profile::Scope const tick_scope("serve.tick");
+                host.tick();
             }
-            served_ids = ids;
+            {
+                profile::Scope const record_scope("serve.record");
+                replay.serverTick(host.state(), host.lastAppliedInput(), host.takeRecordFeed(),
+                                  host.presentation());
+            }
+            profile::Scope const commands_scope("serve.commands");
+            for (PendingCommand const& pending : host.takePendingCommands()) {
+                (void)executeHostCommand(command_target, pending);
+            }
+            std::vector<std::uint64_t> const ids = host.clientIds();
+            if (ids != served_ids) {
+                for (std::uint64_t const id : ids) {
+                    if (std::find(served_ids.begin(), served_ids.end(), id) == served_ids.end()) {
+                        std::printf("[serve] player joined (agent %llu) -- %zu playing\n",
+                                    static_cast<unsigned long long>(id), ids.size());
+                    }
+                }
+                for (std::uint64_t const id : served_ids) {
+                    if (std::find(ids.begin(), ids.end(), id) == ids.end()) {
+                        std::printf("[serve] player left (agent %llu) -- %zu playing\n",
+                                    static_cast<unsigned long long>(id), ids.size());
+                    }
+                }
+                served_ids = ids;
+            }
         }
+        auto const work_end = std::chrono::steady_clock::now();
         next_tick += std::chrono::nanoseconds(k_physics_tick_ns);
+        if (std::optional<TickLoadReport> const report = tick_load.record(
+                std::chrono::duration_cast<std::chrono::nanoseconds>(work_end - work_start).count(),
+                std::chrono::duration_cast<std::chrono::nanoseconds>(work_end - next_tick)
+                    .count())) {
+            bool const behind = sustainedOverrun(*report);
+            if (!served_ids.empty() || behind) {
+                std::printf("[serve] %s\n", tickLoadLine(*report, served_ids.size()).c_str());
+            }
+            if (behind) {
+                std::printf("[serve] warning: falling behind the tick rate (%d of %d ticks late)\n",
+                            report->late, report->ticks);
+            }
+        }
         std::this_thread::sleep_until(next_tick);
+    }
+    std::printf("[serve] stopping\n");
+    if (serve_profile) {
+        std::vector<profile::ThreadCapture> const captures{serve_profile->capture()};
+        if (profile::writeCapture(capture.out, capture.source, captures)) {
+            std::printf("[profile] wrote %s/trace.json and %s/summary.json\n",
+                        capture.out.string().c_str(), capture.out.string().c_str());
+        }
     }
 }
 

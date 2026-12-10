@@ -30,6 +30,14 @@ struct ReceivedSnapshot {
     bool complete = true;
 };
 
+/// \brief A decoded snapshot together with the joined records it was deserialized from.
+struct DecodedSnapshot {
+    ReceivedSnapshot snapshot;
+    /// `joinRecordParts` of the decoded parts: for a complete snapshot, the records the host
+    /// built it from.
+    SnapshotRecords records;
+};
+
 /// \brief The client's snapshot decode and delta baselines: the records of the snapshots it
 ///   remembered, by tick, and the decode of the parts of
 ///   one snapshot tick.
@@ -58,6 +66,14 @@ class SnapshotBaselines {
     [[nodiscard]] std::optional<ReceivedSnapshot> decodeParts(
         std::span<std::vector<std::byte> const> parts) const;
 
+    /// \brief decodeParts on the datagrams `parts` points at, also giving the joined records.
+    /// \detail Decodes, throws and returns nullopt exactly as decodeParts does for the pointed-at
+    ///   datagrams; `snapshot` is what decodeParts returns and `records` the joined records it was
+    ///   deserialized from.
+    /// \pre Every pointer in `parts` is non-null.
+    [[nodiscard]] std::optional<DecodedSnapshot> decode(
+        std::span<std::vector<std::byte> const* const> parts) const;
+
     /// \brief Remembers `snapshot` as the baseline of its tick:
     ///   `snapshotRecords(snapshot.world, snapshot.sections, nullptr, snapshot.owner)`.
     /// \detail A public record leaves out exactly the fields its decode fills, so for a decoded
@@ -68,6 +84,15 @@ class SnapshotBaselines {
     /// \pre `snapshot.sections` does not have `k_presentation` (the network never sends it).
     /// \pre `snapshot.complete` (a partial world must never become a delta base).
     void remember(ReceivedSnapshot const& snapshot);
+
+    /// \brief Remembers `records` as the baseline of `tick_ns`, as remember(ReceivedSnapshot)
+    ///   does with the records it builds.
+    /// \pre `records` are the `records` of a complete DecodedSnapshot of tick `tick_ns`, which
+    ///   equal what remember(ReceivedSnapshot) would build from its `snapshot`.
+    void remember(std::int64_t tick_ns, SnapshotRecords records);
+
+    /// \brief Whether a baseline is held for `tick_ns`.
+    [[nodiscard]] bool holds(std::int64_t tick_ns) const;
 
     /// \brief Forgets every baseline.
     void clear();

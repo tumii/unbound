@@ -51,7 +51,10 @@ ControlsOutput updateControls(ControlsState& state, FrameInputs const& in,
     SessionView const& view = *in.view;
     GameConfig const& config = *in.config;
     LocalPlayerView const& local = view.local;
-    if (local.has_body != state.prev_ego_has_body) state.key_mapper.reset();
+    if (local.has_body != state.prev_ego_has_body) {
+        state.key_mapper.reset();
+        state.marker_laser_wait_release = true;
+    }
     state.prev_ego_has_body = local.has_body;
 
     ControlsOutput out;
@@ -85,15 +88,18 @@ ControlsOutput updateControls(ControlsState& state, FrameInputs const& in,
     out.trajectory_preview_on = app::updateHoldOrToggle(
         &state.trajectory_preview_key, level(levels, InputAction::k_trajectory_preview),
         config.trajectory_preview_toggle);
-    bool const laser_key_held =
-        app::updateLaserKey(&state.marker_laser_key, level(levels, InputAction::k_marker_laser),
-                            config.marker_laser_toggle, guidedCarrierCurrent(local.state));
     MouseLookAngles const view_angles =
         cameras.view_mode != ViewMode::k_side
             ? MouseLookAngles{cameras.look_heading_yaw, cameras.look_view_pitch}
             : MouseLookAngles{context.side_view_yaw, 0.0};
     out.input = state.key_mapper.map(levels, ego, context.keymap_settings, tickFromNanos(in.now_ns),
                                      in.aim_world.value_or(Vec3d{}), view_angles);
+    bool const laser_level = level(levels, InputAction::k_marker_laser);
+    if (!laser_level) state.marker_laser_wait_release = false;
+    bool const laser_key_held = app::updateLaserKey(
+        &state.marker_laser_key, laser_level && !state.marker_laser_wait_release,
+        config.marker_laser_toggle,
+        guidedCarrierAfterSelect(local.state, out.input.intents.select_slot));
     out.input.controls.laser_held = out.input_live && laser_key_held;
     if (context.body_route.has_value()) {
         out.input.controls = app::routedBodyControls(*context.body_route, out.input.controls,

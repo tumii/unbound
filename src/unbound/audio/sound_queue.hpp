@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include <memory>
 #include <mutex>
 #include <utility>
 #include <vector>
@@ -38,18 +39,22 @@ class SoundSceneQueue {
    public:
     /// \brief Replaces the held scene with `scene`.
     void publish(SoundScene scene) {
+        auto shared = std::make_shared<SoundScene const>(std::move(scene));
         std::lock_guard<std::mutex> lock(m_mutex);
-        m_scene = std::move(scene);
+        m_scene = std::move(shared);
     }
     /// \brief A copy of the last published scene.
-    SoundScene read() const {
+    SoundScene read() const { return *readShared(); }
+    /// \brief The last published scene, shared without copying; never null. Every publish makes a
+    ///   new pointer, so an unchanged pointer means no publish since it was read.
+    std::shared_ptr<SoundScene const> readShared() const {
         std::lock_guard<std::mutex> lock(m_mutex);
         return m_scene;
     }
 
    private:
     mutable std::mutex m_mutex;
-    SoundScene m_scene;
+    std::shared_ptr<SoundScene const> m_scene = std::make_shared<SoundScene const>();
 };
 
 }  // namespace unbound

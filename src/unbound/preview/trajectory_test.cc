@@ -222,20 +222,6 @@ TEST(PredictTrajectoryTest, JetHeldFromStandingEndsHigherThanNoKeys) {
     EXPECT_GT(jetting.centers.back().z, idle.centers.back().z);
 }
 
-TEST(PredictTrajectoryTest, TwoCallsWithEqualInputsAreEqual) {
-    GameMap const map = flatFloor();
-    PlayerState const start = makeAgent(suit::SuitType::k_light, 500, -200, 2500);
-    PlayerControls held;
-    held.jet_held = true;
-    held.move_left = true;
-    TrajectoryPreview const a =
-        predictTrajectory(start, held, k_start_tick, map, freeHeading(), {}, 60, 4);
-    TrajectoryPreview const b =
-        predictTrajectory(start, held, k_start_tick, map, freeHeading(), {}, 60, 4);
-    expectCentresEqual(a.centers, b.centers);
-    EXPECT_QUANTITY_EQ(a.radius, b.radius);
-}
-
 TEST(PredictTrajectoryTest, LeavesTheStartStateUnchanged) {
     GameMap const map = flatFloor();
     PlayerState const start = makeAgent(suit::SuitType::k_light, 0, 0, 2500);

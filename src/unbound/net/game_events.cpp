@@ -6,6 +6,7 @@
 #include <bit>
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include <stdexcept>
 #include <vector>
 
@@ -238,41 +239,96 @@ bool carriesVelocity(NetEventKind kind) {
 
 }  // namespace
 
+namespace {
+
+/// \brief Appends the k_game_events header with `count` events.
+void putGameEventsHeader(Bytes& out, std::uint32_t map_generation, std::size_t count) {
+    putU8(out, static_cast<std::uint8_t>(MessageType::k_game_events));
+    for (int i = 0; i < 4; ++i)
+        putU8(out, static_cast<std::uint8_t>((map_generation >> (8 * i)) & 0xFF));
+    putU8(out, static_cast<std::uint8_t>(count));
+}
+
+/// \brief Appends one event as encodeGameEvents writes it after an event at `previous_tick`
+///   (0 before a batch's first event).
+void putGameEvent(Bytes& out, NetGameEvent const& ev, std::uint64_t previous_tick) {
+    putU8(out, static_cast<std::uint8_t>(ev.kind));
+    auto const tick = std::bit_cast<std::uint64_t>(toNanos(ev.tick));
+    appendZigzagVarint(out, std::bit_cast<std::int64_t>(tick - previous_tick));
+    appendVarint(out, ev.owner);
+    if (carriesWeapon(ev.kind)) {
+        appendVarint(out, foldedId(ev.projectile_id, ev.owner));
+        putU8(out, static_cast<std::uint8_t>(ev.weapon));
+        putPosition(out, ev.position);
+        if (carriesVelocity(ev.kind)) {
+            appendZigzagVarint(out, ev.velocity.x.numerical_value_in(mm / s));
+            appendZigzagVarint(out, ev.velocity.y.numerical_value_in(mm / s));
+            appendZigzagVarint(out, ev.velocity.z.numerical_value_in(mm / s));
+        }
+    } else if (ev.kind == NetEventKind::k_attach) {
+        appendVarint(out, foldedId(ev.projectile_id, ev.owner));
+        appendVarint(out, ev.attached_agent);
+        appendZigzagVarint(out, toMillimeters(ev.attach_offset.x));
+        appendZigzagVarint(out, toMillimeters(ev.attach_offset.y));
+        appendZigzagVarint(out, toMillimeters(ev.attach_offset.z));
+    } else {
+        putPosition(out, ev.position);
+    }
+}
+
+/// \brief The tick bits encodeGameEvents subtracts for the event after `ev`.
+std::uint64_t tickBits(NetGameEvent const& ev) {
+    return std::bit_cast<std::uint64_t>(toNanos(ev.tick));
+}
+
+}  // namespace
+
 std::vector<std::byte> encodeGameEvents(std::vector<NetGameEvent> const& events,
                                         std::uint32_t map_generation) {
     Bytes out;
     out.reserve(k_game_events_header_bytes + events.size() * k_max_game_event_wire_bytes);
-    putU8(out, static_cast<std::uint8_t>(MessageType::k_game_events));
-    for (int i = 0; i < 4; ++i)
-        putU8(out, static_cast<std::uint8_t>((map_generation >> (8 * i)) & 0xFF));
-    putU8(out, static_cast<std::uint8_t>(events.size()));
+    putGameEventsHeader(out, map_generation, events.size());
     std::uint64_t previous_tick = 0;
     for (NetGameEvent const& ev : events) {
-        putU8(out, static_cast<std::uint8_t>(ev.kind));
-        auto const tick = std::bit_cast<std::uint64_t>(toNanos(ev.tick));
-        appendZigzagVarint(out, std::bit_cast<std::int64_t>(tick - previous_tick));
-        previous_tick = tick;
-        appendVarint(out, ev.owner);
-        if (carriesWeapon(ev.kind)) {
-            appendVarint(out, foldedId(ev.projectile_id, ev.owner));
-            putU8(out, static_cast<std::uint8_t>(ev.weapon));
-            putPosition(out, ev.position);
-            if (carriesVelocity(ev.kind)) {
-                appendZigzagVarint(out, ev.velocity.x.numerical_value_in(mm / s));
-                appendZigzagVarint(out, ev.velocity.y.numerical_value_in(mm / s));
-                appendZigzagVarint(out, ev.velocity.z.numerical_value_in(mm / s));
-            }
-        } else if (ev.kind == NetEventKind::k_attach) {
-            appendVarint(out, foldedId(ev.projectile_id, ev.owner));
-            appendVarint(out, ev.attached_agent);
-            appendZigzagVarint(out, toMillimeters(ev.attach_offset.x));
-            appendZigzagVarint(out, toMillimeters(ev.attach_offset.y));
-            appendZigzagVarint(out, toMillimeters(ev.attach_offset.z));
-        } else {
-            putPosition(out, ev.position);
-        }
+        putGameEvent(out, ev, previous_tick);
+        previous_tick = tickBits(ev);
     }
     return out;
+}
+
+std::vector<std::vector<std::byte>> encodeGameEventBatches(std::span<NetGameEvent const> events,
+                                                           std::uint32_t map_generation,
+                                                           std::size_t max_datagram_bytes) {
+    std::vector<std::vector<std::byte>> batches;
+    Bytes batch;
+    Bytes encoded;
+    std::size_t count = 0;
+    std::uint64_t previous_tick = 0;
+    auto const close_batch = [&] {
+        batch[k_game_events_header_bytes - 1] = std::byte{static_cast<std::uint8_t>(count)};
+        batches.push_back(std::move(batch));
+        batch.clear();
+        count = 0;
+        previous_tick = 0;
+    };
+    for (NetGameEvent const& ev : events) {
+        if (count == 0) putGameEventsHeader(batch, map_generation, 0);
+        encoded.clear();
+        putGameEvent(encoded, ev, previous_tick);
+        if (count == k_max_game_events_per_message ||
+            batch.size() + encoded.size() > max_datagram_bytes) {
+            // The tick delta restarts at 0 in a new batch, so the event is encoded again there.
+            close_batch();
+            putGameEventsHeader(batch, map_generation, 0);
+            encoded.clear();
+            putGameEvent(encoded, ev, previous_tick);
+        }
+        batch.insert(batch.end(), encoded.begin(), encoded.end());
+        ++count;
+        previous_tick = tickBits(ev);
+    }
+    if (count > 0) close_batch();
+    return batches;
 }
 
 std::vector<NetGameEvent> decodeGameEvents(std::vector<std::byte> const& datagram) {

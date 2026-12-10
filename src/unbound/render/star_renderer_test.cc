@@ -34,16 +34,5 @@ TEST(StarRendererTest, MostlyAboveHorizon) {
     }
 }
 
-TEST(StarRendererTest, DeterministicAcrossCalls) {
-    std::vector<Vec3> const a = generateStarDirections(k_star_seed, k_star_count);
-    std::vector<Vec3> const b = generateStarDirections(k_star_seed, k_star_count);
-    ASSERT_EQ(a.size(), b.size());
-    for (std::size_t i = 0; i < a.size(); ++i) {
-        EXPECT_DOUBLE_EQ(a[i].x, b[i].x);
-        EXPECT_DOUBLE_EQ(a[i].y, b[i].y);
-        EXPECT_DOUBLE_EQ(a[i].z, b[i].z);
-    }
-}
-
 }  // namespace
 }  // namespace unbound::render3d

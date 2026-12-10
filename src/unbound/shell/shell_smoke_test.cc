@@ -55,13 +55,6 @@ namespace {
 
 constexpr std::int64_t k_frame_ns = 16'000'000;
 
-PlayerState plainBody(GameMap const& /*map*/, double /*x_mm*/, double /*y_mm*/,
-                      Loadout const& /*loadout*/, NanosecondI64 spawn_hold) {
-    PlayerState body;
-    body.live.vitals.spawn_hold_remaining_ns = spawn_hold;
-    return body;
-}
-
 // flatFloor with team 1's spawn zone on the -x half.
 GameMap teamFloor() {
     GameMap map = flatFloor();
@@ -114,7 +107,6 @@ class ShellSmokeTest : public ::testing::Test {
         in.bindings = &m_bindings;
         in.input_bindings = &m_input_bindings;
         in.session = &m_session;
-        in.make_body = &plainBody;
         in.map = ShellMap{&m_map, &m_terrain, &m_structures, &m_flag_stands, 0.0};
         in.panel_actions = std::exchange(m_panels, PanelActions{});
         in.map_changed = std::exchange(m_map_changed, false);

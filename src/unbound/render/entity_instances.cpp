@@ -21,6 +21,12 @@ std::vector<std::uint32_t> opaqueRecordOrder(std::span<EntityMeshRange const> me
     return order;
 }
 
+void sortBackToFront(std::span<DepthOrderKey> keys) {
+    std::ranges::stable_sort(keys, [](DepthOrderKey const& a, DepthOrderKey const& b) {
+        return a.view_depth_mm > b.view_depth_mm;
+    });
+}
+
 std::vector<EntityDrawBatch> runBatches(std::span<EntityMeshRange const> meshes_in_record_order,
                                         std::uint32_t first_record) {
     std::vector<EntityDrawBatch> batches;

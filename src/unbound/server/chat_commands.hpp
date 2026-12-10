@@ -5,6 +5,8 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
+#include <map>
 #include <optional>
 #include <span>
 #include <string>
@@ -17,6 +19,7 @@
 #include "src/unbound/server/server_command.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/chat_command.hpp"
+#include "src/unbound/world/map_flag_modes.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/match_phase.hpp"
 #include "unbound/game/rule_settings.hpp"
@@ -49,6 +52,16 @@ struct CommandContext {
     RuleOverlay
         rule_overlay;  ///< settings stored by command, applied at the next map or mode change
     std::string running_preset;  ///< the running preset's name, empty for a plain mode
+    /// The session's configured rules (GameConfig), which a mode change starts from
+    /// (rulesForModeChange); unset: no parse-time flag-mode check of a mode change.
+    std::optional<ModeRules> configured_rules;
+    std::int32_t ctf_overtime_min = 0;  ///< GameConfig's, for rulesForModeChange
+    /// The active map's flag modes; unset: unknown, so `/mode` is not checked at parse time.
+    std::optional<MapFlagModes> active_map_flag_modes;
+    std::string active_map_stem;  ///< the active map's catalogue stem, for the refusal line
+    /// Each catalogue stem's flag modes (MapCatalog::flag_modes); null or a missing stem: unknown,
+    /// so a `/map` to it is not checked at parse time.
+    std::map<std::string, MapFlagModes, std::less<>> const* map_flag_modes = nullptr;
 };
 
 /// \brief The private answer to one command: the lines for its sender and the command to execute.
@@ -194,6 +207,12 @@ static_assert(k_kickban_duration_s == 600, "the kickban help line says 10 min");
 ///     over map_names: several: "matches: " wrapped; none: "no map matches '<needle>'". args[1]
 ///     through matchMapNames over the mode names: several: "matches: " wrapped; none: "no mode
 ///     matches '<needle>'". A slice_wars mode: "slice_wars needs /mode on a slice-wars map".
+///     Then the flag-mode check: when map_flag_modes knows <stem>, flagModeRefusal(<rules>,
+///     <chosen or running mode name>, its flag modes, <stem>) is the refusal, no command, where
+///     <rules> = rulesForModeChange(kind, preset or "", *configured_rules, ctf_overtime_min,
+///     rule_overlay) when the command changes the mode (skipped without configured_rules), else
+///     withRuleOverlay(rules, rule_overlay) -- the executor's own check, made before any
+///     announcement or vote.
 ///     Accepted: ChangeMapCommand{stem, mode, preset} with mode and preset unset when args[1] is
 ///     absent or chooses the running mode, else mode the chosen kind and preset the chosen
 ///     preset (unset for a plain mode); the line "changing map to <stem> (<chosen or running
@@ -201,10 +220,14 @@ static_assert(k_kickban_duration_s == 600, "the kickban help line says 10 min");
 ///   - mode: no args or more than 2: "usage: /mode <mode> [<map>]". args[0] over the mode names
 ///     (several, none as above). One arg: SetModeCommand{kind, preset} (preset unset for a plain
 ///     mode) and "changing mode to <name>"; choosing the current mode is allowed; voted question
-///     "mode <name>". Two args: args[1] over map_names as for map, then exactly as `/map <stem>
-///     <name>` (same command, line and question). slice_wars (unreachable while it is not offered):
-///     with a map arg "slice_wars needs /mode on a slice-wars map"; voted "slice_wars cannot be
-///     voted"; else without map_hosts_slice_wars "slice_wars needs a slice-wars map".
+///     "mode <name>". Before that (after the slice_wars rules below), with active_map_flag_modes
+///     and configured_rules set: flagModeRefusal(rulesForModeChange(kind, preset or "",
+///     *configured_rules, ctf_overtime_min, rule_overlay), <name>, *active_map_flag_modes,
+///     active_map_stem) is the refusal, no command. Two args: args[1] over map_names as for map,
+///     then exactly as `/map <stem> <name>` (same command, line and question). slice_wars
+///     (unreachable while it is not offered): with a map arg "slice_wars needs /mode on a
+///     slice-wars map"; voted "slice_wars cannot be voted"; else without map_hosts_slice_wars
+///     "slice_wars needs a slice-wars map".
 ///   - restart: RestartCommand and "restarting the match"; args ignored. Voted question:
 ///     "restart the match".
 ///   - kick, spec, merc, core, deep: no args: "usage: /<word> <player>". merc, core, deep (team
@@ -254,7 +277,6 @@ static_assert(k_kickban_duration_s == 600, "the kickban help line says 10 min");
 ///   of: lines and no command (refusal, usage, listing); lines and a command; or no lines and a
 ///   command (forfeit, ready, /force ready, every /vote that calls one, y, yes, n, no, the /admin
 ///   login, an accepted setting change bare or after /force).
-/// \todo ISSUE 26-09-15-15 /map load failure on hosted sessions and map persistence
 [[nodiscard]] CommandReply runChatCommand(ChatCommand const& command,
                                           CommandContext const& context);
 
@@ -266,7 +288,7 @@ static_assert(k_kickban_duration_s == 600, "the kickban help line says 10 min");
 ///   whose CommandReply is returned for the
 ///   caller to deliver privately to `from_agent` alone. Otherwise this calls
 ///   `server.postChat(from_agent, scope, <sanitized text>)`: a routed ChatLine is returned for
-///   the caller to broadcast as before, and a rejected (whitespace-only) line yields
+///   the caller to broadcast, and a rejected (whitespace-only) line yields
 ///   std::monostate.
 [[nodiscard]] std::variant<std::monostate, ChatLine, CommandReply> handleChatOrCommand(
     GameServer& server, std::uint64_t from_agent, ChatScope scope, std::string_view text,

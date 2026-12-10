@@ -20,11 +20,9 @@ struct MouseOwners {
     /// cameras keep the capture.
     bool fly_active = false;
     /// The local client is a bodiless spectator (or watches a replay) using the spectator cameras.
+    /// Every other local player has (or is about to get) a body, so a player between a spawn
+    /// confirm and its first body keeps the capture.
     bool spectating = false;
-    /// The local player has (or is about to get) a body: false for a bodiless spectator. The shell
-    /// passes `!spectating`, so a player between a spawn confirm and its first body keeps the
-    /// capture.
-    bool has_body = true;
     /// A spectator holds the look button (right mouse) in a view it turns (free fly, freelook).
     bool spectator_look_held = false;
     AppMode app_mode = AppMode::k_playing;
@@ -36,7 +34,7 @@ struct MouseOwners {
 ///   (map/spawn screen,
 ///   connecting) it is released; while playing with no modal open it is captured by the player's
 ///   own debug spectate (`fly_active && !spectating`), a mouselook view of a player with a body
-///   (`view_mode != k_side && has_body`), or a spectator holding the look button
+///   (`view_mode != k_side && !spectating`), or a spectator holding the look button
 ///   (`spectator_look_held`), and released otherwise -- so spectators and replays keep a visible
 ///   cursor. Pure.
 [[nodiscard]] inline bool wantsRelativeMouse(MouseOwners const& owners) {
@@ -45,7 +43,8 @@ struct MouseOwners {
                             owners.tutorial_dialog_open;
     if (modal_open || owners.app_mode != AppMode::k_playing) return false;
     return (owners.fly_active && !owners.spectating) ||
-           (owners.view_mode != ViewMode::k_side && owners.has_body) || owners.spectator_look_held;
+           (owners.view_mode != ViewMode::k_side && !owners.spectating) ||
+           owners.spectator_look_held;
 }
 
 }  // namespace unbound::app

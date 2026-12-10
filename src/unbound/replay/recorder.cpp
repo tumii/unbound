@@ -36,6 +36,26 @@ std::optional<MessageType> typeOf(std::vector<std::byte> const& datagram) {
 
 }  // namespace
 
+TickBytes::TickBytes(WorldState const& world, WorldPresentation const& presentation,
+                     WorldInput const* input)
+    : m_world(world), m_presentation(presentation), m_input(input) {}
+
+std::vector<std::byte> const& TickBytes::world() {
+    if (!m_world_bytes) {
+        m_world_bytes =
+            serializeWorldState(m_world,
+                                SnapshotSections::k_full | SnapshotSections::k_loadouts |
+                                    SnapshotSections::k_presentation,
+                                &m_presentation);
+    }
+    return *m_world_bytes;
+}
+
+std::vector<std::byte> const& TickBytes::input() {
+    if (!m_input_bytes) m_input_bytes = serializeWorldInput(*m_input);
+    return *m_input_bytes;
+}
+
 Recorder::Recorder(Role role, Fidelity fidelity) : m_role(role), m_fidelity(fidelity) {}
 
 NanosecondI64 Recorder::now() const {
@@ -66,14 +86,9 @@ bool Recorder::writeChain(ChainState& chain, RecordKind key_kind, RecordKind del
     return is_key;
 }
 
-void Recorder::recordWorld(WorldState const& world, WorldPresentation const& presentation,
-                           StreamMemory const& memory) {
-    bool const key =
-        writeChain(m_world_chain, RecordKind::k_world_key, RecordKind::k_world_delta,
-                   serializeWorldState(world,
-                                       SnapshotSections::k_full | SnapshotSections::k_loadouts |
-                                           SnapshotSections::k_presentation,
-                                       &presentation));
+void Recorder::recordWorld(TickBytes& bytes, StreamMemory const& memory) {
+    bool const key = writeChain(m_world_chain, RecordKind::k_world_key, RecordKind::k_world_delta,
+                                bytes.world());
     if (!key) return;
     for (std::vector<std::byte>& datagram : memory.convergentMessages()) {
         push(RecordKind::k_message, std::move(datagram));
@@ -86,11 +101,17 @@ void Recorder::recordWorld(WorldState const& world, WorldPresentation const& pre
 void Recorder::recordServerTick(WorldState const& world, WorldInput const* applied_input,
                                 std::span<std::vector<std::byte> const> messages,
                                 StreamMemory const& memory, WorldPresentation const& presentation) {
+    TickBytes bytes(world, presentation, applied_input);
+    recordServerTick(bytes, messages, memory);
+}
+
+void Recorder::recordServerTick(TickBytes& bytes, std::span<std::vector<std::byte> const> messages,
+                                StreamMemory const& memory) {
     advanceClock();
-    if (worldDue()) recordWorld(world, presentation, memory);
-    if (m_fidelity == Fidelity::k_high && applied_input != nullptr) {
+    if (worldDue()) recordWorld(bytes, memory);
+    if (m_fidelity == Fidelity::k_high && bytes.appliedInput() != nullptr) {
         (void)writeChain(m_input_chain, RecordKind::k_input_key, RecordKind::k_input_delta,
-                         serializeWorldInput(*applied_input));
+                         bytes.input());
     }
     for (std::vector<std::byte> const& datagram : messages) {
         std::optional<MessageType> const type = typeOf(datagram);
@@ -102,7 +123,12 @@ void Recorder::beginClientTick() { advanceClock(); }
 
 void Recorder::recordPresentedWorld(WorldState const& world, StreamMemory const& memory,
                                     WorldPresentation const& presentation) {
-    if (worldDue()) recordWorld(world, presentation, memory);
+    TickBytes bytes(world, presentation);
+    recordPresentedWorld(bytes, memory);
+}
+
+void Recorder::recordPresentedWorld(TickBytes& bytes, StreamMemory const& memory) {
+    if (worldDue()) recordWorld(bytes, memory);
 }
 
 void Recorder::recordReceivedMessage(std::vector<std::byte> const& datagram) {
@@ -110,17 +136,14 @@ void Recorder::recordReceivedMessage(std::vector<std::byte> const& datagram) {
     if (type && isRecordedMessage(m_role, *type)) push(RecordKind::k_message, datagram);
 }
 
+void Recorder::forceWorldKey() { m_world_chain.previous.reset(); }
+
 void Recorder::recordViewer(std::uint64_t agent_id) {
     push(RecordKind::k_viewer, agentIdPayload(agent_id));
 }
 
-void Recorder::recordOwnTick(std::span<PlayerControls const> controls,
-                             std::span<AgentAction const> actions) {
+void Recorder::recordOwnActions(std::span<AgentAction const> actions) {
     if (m_fidelity != Fidelity::k_high) return;
-    if (!controls.empty()) {
-        push(RecordKind::k_own_controls, serializePlayerControls(std::vector<PlayerControls>(
-                                             controls.begin(), controls.end())));
-    }
     for (std::size_t first = 0; first < actions.size(); first += k_max_actions_per_message) {
         std::size_t const last = std::min(first + k_max_actions_per_message, actions.size());
         push(RecordKind::k_message, encodeActions(std::vector<AgentAction>(

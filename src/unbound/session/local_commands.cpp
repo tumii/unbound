@@ -201,6 +201,18 @@ LocalCommandOutcome executeLocalCommand(LocalCommandTarget& target, ServerComman
     return outcome;
 }
 
+namespace {
+
+/// \brief The mode `command` starts: a SetModeCommand's kind, a ChangeMapCommand's set `mode`;
+///   nullopt for every other command.
+std::optional<ModeKind> startedMode(ServerCommand const& command) {
+    if (auto const* set_mode = std::get_if<SetModeCommand>(&command)) return set_mode->kind;
+    if (auto const* change_map = std::get_if<ChangeMapCommand>(&command)) return change_map->mode;
+    return std::nullopt;
+}
+
+}  // namespace
+
 CommandReply localCommandReply(CommandReply reply) {
     if (!reply.command) return reply;
     ServerCommand const& command = *reply.command;
@@ -218,6 +230,12 @@ CommandReply localCommandReply(CommandReply reply) {
         reply.command = std::move(proposal);
     } else if (std::holds_alternative<CastVoteCommand>(command)) {
         reply.lines = {"no vote is running"};
+        reply.command.reset();
+    }
+    std::optional<ModeKind> const started =
+        reply.command ? startedMode(*reply.command) : std::nullopt;
+    if (started && !localPlayRunsMode(*started)) {
+        reply.lines = {std::string(k_local_shootout_refused_line)};
         reply.command.reset();
     }
     return reply;

@@ -313,6 +313,24 @@ TEST(ApplyUtilityChassisTest, GrenadeToDeployableSelectsTheDefaultDeployableOnEv
     }
 }
 
+TEST(ApplyUtilityChassisTest, ThrowableToDeployableIsTheArmItemSwitchToTheDefaultDeployable) {
+    for (suit::SuitType const suit : k_suits) {
+        for (weapon::ImpactBehavior const b : armThrowBehaviors()) {
+            for (weapon::PayloadType const p : armThrowPayloads()) {
+                weapon::WeaponType const throwable = weapon::armThrowWeapon(b, p);
+                if (!weapon::isArmThrowable(throwable)) continue;
+                Loadout loadout = defaultLoadout(suit);
+                setGrenade(loadout, throwable);
+                Loadout expected = loadout;
+                setArmItem(expected, defaultDeployable());
+                expected = sanitizeLoadout(expected);
+                applyUtilityChassis(loadout, UtilityChassisOption{}, p);
+                expectSameLoadout(loadout, expected);
+            }
+        }
+    }
+}
+
 TEST(ApplyUtilityChassisTest, DeployableWhileHoldingAProtectorLeavesTheLoadoutUnchanged) {
     Loadout loadout = defaultLoadout(suit::SuitType::k_heavy);
     setArmItem(loadout, ArmItem::k_protector_turret);

@@ -307,7 +307,7 @@ TEST(LoadoutPanelModelTest, PreviewingTheCurrentWeaponMarksThePreviewButGivesNoD
 
 // For every offered replacement of an occupied position: the preview card shows the hovered
 // weapon, and each line's delta is the signed difference of the displayed values, ASCII sign,
-// with the documented better/worse direction (reload inverted).
+// with the documented better/worse direction (reload and cooldown inverted).
 TEST(LoadoutPanelModelTest, PreviewDeltasAreSignedDifferencesOfDisplayedValuesWithDirection) {
     Loadout const loadout = defaultLoadout(suit::SuitType::k_heavy);
     LoadoutScreenRow const row{"Heavy", loadout};
@@ -342,7 +342,8 @@ TEST(LoadoutPanelModelTest, PreviewDeltasAreSignedDifferencesOfDisplayedValuesWi
                 ASSERT_FALSE(d.empty());
                 EXPECT_EQ(d[0], diff > 0 ? '+' : '-') << d;
                 EXPECT_NEAR(std::stod(d), diff, 1e-6) << card->title << " " << line.text;
-                bool const lower_is_better = line.text.starts_with("reload ");
+                bool const lower_is_better =
+                    line.text.starts_with("reload ") || line.text.starts_with("cooldown ");
                 DeltaSense const want =
                     (diff > 0) != lower_is_better ? DeltaSense::k_better : DeltaSense::k_worse;
                 EXPECT_EQ(line.sense, want) << card->title << " " << line.text << " " << d;
@@ -477,6 +478,12 @@ std::vector<std::string> expectedWeaponLines(WeaponStats const& w) {
     lines.push_back("per hit " + std::to_string(std::llround(w.shot_damage)));
     lines.push_back("knockback " + std::to_string(std::llround(w.knockback_ns)) + " N\xC2\xB7s");
     lines.push_back("rate " + fmt(w.shots_per_second, 2) + "/s");
+    if (w.cooldown_s != 0) {
+        std::string cooldown = fmt(w.cooldown_s, 2);
+        while (cooldown.back() == '0') cooldown.pop_back();
+        if (cooldown.back() == '.') cooldown.pop_back();
+        lines.push_back("cooldown " + cooldown + " s");
+    }
     lines.push_back("speed " + fmt(w.muzzle_speed_kph, 0) + " km/h");
     if (w.splash_radius_m != 0) lines.push_back("splash " + fmt(w.splash_radius_m, 1) + " m");
     if (w.magazine != 0) {

@@ -92,9 +92,11 @@
 // record like every other draw's, its index pushed next to the rings. They have their own list,
 // recorded after the opaque draws and before the translucent ones.
 //
-// Rigid-mesh draws (addRigidMesh, addTranslucentRigidMesh) and tube skin pieces (addSkinnedTube)
-// whose bounding sphere lies wholly outside the view volume of begin()'s `view_proj` are not
-// recorded; every other add* records always.
+// Rigid-mesh draws (addRigidMesh, addTranslucentRigidMesh), tube skin pieces (addSkinnedTube) and
+// the built-in primitives (spheres, ghost shells, hemispheres, boxes, wedges, cones, frusta,
+// cylinders and tubes) whose bounding sphere lies wholly outside the view volume of begin()'s
+// `view_proj` are not recorded; before the first begin() nothing is outside. Capsules and the ski
+// dish record always.
 //
 // Every draw carries the lighting (render/entity_shader_uniforms.hpp EntityLighting) that was
 // current when it was recorded -- k_flat_entity_lighting unless setLighting chose another since
@@ -281,19 +283,18 @@ class EntityRenderer {
                             double long_radius_mm, double short_radius_mm, double height_mm,
                             SDL_FColor const& color, float glow = 0.0f);
 
-    /// \brief Submits a TRANSLUCENT hemisphere (the buckler's dome): the unit
+    /// \brief Submits a TRANSLUCENT hemisphere (the buckler's projector and dome): the unit
     ///   hemisphere mesh (render/hemisphere_mesh.hpp) scaled uniformly by `radius_mm` about
     ///   `center_mm` (the full sphere's centre, on the open rim's plane), its pole at `center_mm +
     ///   pole * radius_mm`. Drawn cull-none in the ghost-shell list (after the ordinary translucent
     ///   and outline draws, depth-sorted with the other ghost shells by `center_mm`), like
     ///   addTranslucentDish, so both sides of the open shell show and a camera inside it sees it.
-    ///   Each fragment takes `palette[tone]` of its band (tone 0 nearest the pole, tone 3 nearest
-    ///   the rim), alpha included. `glow` is the emissive peak as for every add*. `rim_exponent >
-    ///   0` weights it by the rim falloff of addTranslucentCapsule.
+    ///   Every fragment takes `color`, alpha included. `glow` is the emissive peak as for every
+    ///   add*. `rim_exponent > 0` weights it by the rim falloff of addTranslucentCapsule.
     /// \pre `pole` unit.
-    /// \detail `radius_mm <= 0`, or every palette alpha `<= 0`, draws nothing.
+    /// \detail `radius_mm <= 0` or `color.a <= 0` draws nothing.
     void addTranslucentHemisphere(Vec3 const& center_mm, Vec3 const& pole, double radius_mm,
-                                  std::array<SDL_FColor, 4> const& palette, float glow = 0.0f,
+                                  SDL_FColor const& color, float glow = 0.0f,
                                   float rim_exponent = 0.0f);
 
     /// \brief Submits the camera-centred buckler view dome: the hemisphere of
@@ -307,19 +308,6 @@ class EntityRenderer {
     /// \detail `radius_mm <= 0`, or every palette alpha `<= 0`, draws nothing.
     void addTranslucentHemisphereRamp(Vec3 const& center_mm, Vec3 const& pole, double radius_mm,
                                       std::array<SDL_FColor, 4> const& palette);
-
-    /// \brief Submits one ring band of the hemisphere of `addTranslucentHemisphere` (same
-    ///   placement, same ghost-shell list): only the triangles of `hemisphereRingBand(band)`
-    ///   (render/hemisphere_mesh.hpp; band 0 the cap around the pole, band `k` the strip from `5k`
-    ///   to `5k + 5` degrees from it), every fragment in `color` whatever its tone, unlit
-    ///   (`k_unlit_entity_lighting`, so every facet shows exactly `color`), with no glow. Drawing
-    ///   every band at an alpha that changes a little from band to band gives a ramp with no
-    ///   visible edge.
-    /// \pre `pole` unit.
-    /// \detail `band` outside `[0, k_hemisphere_ring_bands)`, `radius_mm <= 0` or `color.a <= 0`
-    ///   draws nothing.
-    void addTranslucentHemisphereBand(Vec3 const& center_mm, Vec3 const& pole, double radius_mm,
-                                      int band, SDL_FColor const& color);
 
     /// \brief Submits an OPAQUE oriented box (weapon models).
     /// \detail `forward`/`right`/`up` are an orthonormal basis (unit length; EITHER handedness is
@@ -560,8 +548,6 @@ class EntityRenderer {
     /// \throws std::runtime_error when the record buffer or its transfer buffer cannot be created
     ///   or mapped, or when the grown buffer would exceed 2^32 - 1 bytes (nothing is recorded or
     ///   uploaded then).
-    /// \todo ISSUE 26-11-18-07 Entity shaders: trailing field comments against the inline-comment
-    /// rule
     void prepare(SDL_GPUCommandBuffer* cmd);
 
     /// \brief Records the accumulated draws into `pass` as instanced batches over the record buffer
@@ -637,6 +623,13 @@ class EntityRenderer {
     void addDraw(std::vector<PendingDraw>* list, MeshRange const& mesh, Mat4 const& model,
                  Mat4 const& normal_matrix, SDL_FColor const& color, float glow,
                  double radius_start_mm = 1.0, double radius_end_mm = 1.0);
+
+    /// \brief Whether a built-in mesh placed by `model` lies wholly outside the view volume of
+    ///   `begin()`: its local points within `local_radius_mm` of the mesh origin, x and y further
+    ///   scaled by `radial_scale` (the shader's per-ring radius), bounded in the world by
+    ///   `modelSphere` grown by 1 mm.
+    [[nodiscard]] bool modelOutsideView(Mat4 const& model, double local_radius_mm,
+                                        double radial_scale = 1.0) const;
 
     /// \brief Appends a rigid draw of extra mesh `mesh_index` to `list` (see `addRigidMesh`):
     ///   nothing for an index out of range, an empty mesh, or a mesh whose bounding sphere on this
@@ -719,7 +712,7 @@ class EntityRenderer {
     /// \brief Each level's `m_cylinder_meshes` side quads only (no caps).
     std::array<MeshRange, k_round_level_count> m_cylinder_side_meshes{};
     MeshRange m_dish_mesh{};        // unit spherical cap, scaled by addTranslucentDish
-    MeshRange m_hemisphere_mesh{};  // banded unit hemisphere, by addTranslucentHemisphere
+    MeshRange m_hemisphere_mesh{};  // unit hemisphere, by addTranslucentHemisphere(Ramp)
     /// \brief The tube skin grid (`buildTubeSkinMesh`), placed per draw by shaders/tube.vert.
     MeshRange m_tube_mesh{};
 
@@ -745,6 +738,8 @@ class EntityRenderer {
     std::vector<PendingDraw> m_translucent;
     std::vector<PendingDraw> m_ghost_shell;
     std::vector<PendingDraw> m_outline;
+    // prepare()'s scratch: one back-to-front list's sort keys, refilled per list, never shrunk.
+    std::vector<DepthOrderKey> m_depth_keys;
     std::vector<TubeDraw> m_tubes;
     /// \brief Whether `prepare` has run since the last `begin()`.
     bool m_prepared = false;

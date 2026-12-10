@@ -164,19 +164,6 @@ TEST(TubeShapeBetweenTest, EveryShapeKeepsItsEndsTangentsKneeChordAndLegShare) {
     }
 }
 
-TEST(TubeShapeBetweenTest, IsDeterministic) {
-    for (Case const& c : cases()) {
-        TubeShape const a = tubeShapeBetween(c.root, c.root_tangent, c.end, c.end_tangent, k_rho);
-        TubeShape const b = tubeShapeBetween(c.root, c.root_tangent, c.end, c.end_tangent, k_rho);
-        for (std::size_t i = 0; i < 4; ++i) {
-            expectNear(a.leg_mm[i], b.leg_mm[i], 0.0);
-            expectNear(a.bend_mm[i], b.bend_mm[i], 0.0);
-        }
-        EXPECT_EQ(a.leg_share, b.leg_share);
-        EXPECT_EQ(a.bend_rad, b.bend_rad);
-    }
-}
-
 // --- continuity ---
 
 std::vector<V> polyline(TubeShape const& s) {

@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <iterator>
 #include <limits>
@@ -1226,6 +1227,137 @@ TEST(SpawnSurfaceHeightLayerTest, SpanHoldingOnlyTheFloorFallsBackToTheSlabTopOn
     map.spawn_zones.push_back(spannedSpawn(6000.0, -500.0, 500.0));  // holds the floor at 0
     map.spawn_layer = 2u;
     EXPECT_DOUBLE_EQ(surfaceAt(map, 6000.0, 0.0), k_slab_top_mm);
+}
+
+// -- the format version: written after the magic, a mismatch is refused with the rebake hint -----
+
+std::string mapBytes(GameMap const& map, char const* name) {
+    std::string const path = tempPath(name);
+    saveMap(map, path);
+    std::ifstream in(path, std::ios::binary);
+    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+}
+
+std::string writeBytes(std::string const& bytes, char const* name) {
+    std::string const path = tempPath(name);
+    std::ofstream out(path, std::ios::binary);
+    out << bytes;
+    return path;
+}
+
+std::string loadError(std::string const& path) {
+    try {
+        (void)loadMap(path);
+    } catch (std::runtime_error const& e) {
+        return e.what();
+    }
+    return {};
+}
+
+std::string flagModesError(std::string const& path) {
+    try {
+        (void)loadMapFlagModes(path);
+    } catch (std::runtime_error const& e) {
+        return e.what();
+    }
+    return {};
+}
+
+TEST(MapFormatVersion, SavedFileCarriesTheVersionRightAfterTheMagic) {
+    std::string const bytes = mapBytes(makeMap(), "version_head.map.ubd");
+    ASSERT_GE(bytes.size(), 8 + sizeof(std::uint32_t));
+    std::uint32_t version = 0;
+    std::memcpy(&version, bytes.data() + 8, sizeof(version));
+    EXPECT_EQ(version, k_map_format_version);
+}
+
+TEST(MapFormatVersion, AnOtherVersionIsRefusedWithBothVersionsAndTheRebakeHint) {
+    std::string bytes = mapBytes(makeMap(), "version_other.map.ubd");
+    for (std::uint32_t const stale : {k_map_format_version - 1, k_map_format_version + 1}) {
+        std::memcpy(bytes.data() + 8, &stale, sizeof(stale));
+        std::string const path = writeBytes(bytes, "version_other_patched.map.ubd");
+        for (std::string const& message : {loadError(path), flagModesError(path)}) {
+            EXPECT_NE(message.find("map format version " + std::to_string(stale)),
+                      std::string::npos)
+                << message;
+            EXPECT_NE(message.find(std::to_string(k_map_format_version)), std::string::npos)
+                << message;
+            EXPECT_NE(message.find(k_map_rebake_hint), std::string::npos) << message;
+        }
+    }
+}
+
+TEST(MapFormatVersion, AFileFromBeforeTheVersionFieldIsRefusedAsAVersionMismatch) {
+    std::string const bytes = mapBytes(makeMap(), "version_legacy.map.ubd");
+    std::string legacy = bytes.substr(0, 8) + bytes.substr(8 + sizeof(std::uint32_t));
+    std::string const message = loadError(writeBytes(legacy, "version_legacy_patched.map.ubd"));
+    EXPECT_NE(message.find("map format version"), std::string::npos) << message;
+    EXPECT_NE(message.find(k_map_rebake_hint), std::string::npos) << message;
+}
+
+// A one-flag map with no layer keys and a whole-metre width: its head bytes without the version
+// word are 1, 0, 0 and the width's low byte 0, which a version of 1 would have accepted.
+TEST(MapFormatVersion, AOneFlagFileWithoutLayerKeysFromBeforeTheVersionFieldIsRefused) {
+    GameMap map = makeMap();
+    map.flag_modes.one_flag = true;
+    map.spawn_layer.reset();
+    map.overview_layer.reset();
+    std::string const bytes = mapBytes(map, "version_legacy_one_flag.map.ubd");
+    std::string legacy = bytes.substr(0, 8) + bytes.substr(8 + sizeof(std::uint32_t));
+    std::string const path = writeBytes(legacy, "version_legacy_one_flag_patched.map.ubd");
+    for (std::string const& message : {loadError(path), flagModesError(path)}) {
+        EXPECT_NE(message.find("map format version"), std::string::npos) << message;
+        EXPECT_NE(message.find(k_map_rebake_hint), std::string::npos) << message;
+    }
+}
+
+// A layer far larger than any read buffer, followed by a small one, comes back bit for bit, and a
+// non-finite height deep inside it is reported with its own sample index.
+TEST(MapDataLayerRoundTrip, ALargeLayerComesBackBitForBitAndNamesADeepBadSample) {
+    GameMap map = makeMap();
+    map.layers = {distinctLayer(401, 333, 2.0f, false), distinctLayer(3, 2, 7.0f, true)};
+    GameMap const loaded = roundTrip(map, "large_layer.map.ubd");
+    ASSERT_EQ(loaded.layers.size(), 2u);
+    expectLayerBitIdentical(loaded.layers[0], map.layers[0], 0);
+    expectLayerBitIdentical(loaded.layers[1], map.layers[1], 1);
+
+    std::size_t const bad_sample = 401u * 333u - 7u;
+    map.layers[0].heights_m[bad_sample] = std::numeric_limits<float>::quiet_NaN();
+    std::string const path = tempPath("large_layer_nan.map.ubd");
+    saveMap(map, path);
+    try {
+        (void)loadMap(path);
+        ADD_FAILURE() << "loadMap accepted a non-finite height";
+    } catch (std::runtime_error const& e) {
+        EXPECT_NE(std::string(e.what()).find("sample " + std::to_string(bad_sample) + " "),
+                  std::string::npos)
+            << e.what();
+    }
+}
+
+// dropSkyboxPixels leaves a map with no cubemap and keeps every other field.
+TEST(MapDataTest, DropSkyboxPixelsKeepsStarsAndSun) {
+    GameMap map = makeMap();
+    map.skybox.face_size = 4;
+    map.skybox.rgba.assign(6u * 4u * 4u * 4u, std::uint8_t{200});
+    map.skybox.stars = 0.25f;
+    map.skybox.sun = SkySun{1.0, 0.5, 0.01, {0.9f, 0.8f, 0.7f}, 1.5f, 0.75f};
+    GameMap expected = map;
+    expected.skybox.face_size = 0;
+    expected.skybox.rgba.clear();
+    dropSkyboxPixels(map);
+    EXPECT_EQ(map.skybox.face_size, 0u);
+    EXPECT_TRUE(map.skybox.rgba.empty());
+    EXPECT_EQ(map.skybox.stars, 0.25f);
+    ASSERT_TRUE(map.skybox.sun.has_value());
+    EXPECT_EQ(map.skybox.sun->intensity, 1.5f);
+    // Every other saved field is kept: the map saves to the same bytes as a copy taken before the
+    // call with only the cube faces removed.
+    std::string const dropped_path = tempPath("dropped_sky.map.ubd");
+    std::string const expected_path = tempPath("expected_sky.map.ubd");
+    saveMap(map, dropped_path);
+    saveMap(expected, expected_path);
+    EXPECT_EQ(fileBytes(dropped_path), fileBytes(expected_path));
 }
 
 }  // namespace

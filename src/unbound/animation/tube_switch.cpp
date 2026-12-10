@@ -38,6 +38,12 @@ using V = Vec3<double>;
 /// \brief Spline samples per Catmull-Rom segment for the arc-length table.
 constexpr std::size_t k_arc_samples = 32;
 
+/// \brief The most keys a leg's path has (the incoming and outgoing paths: two or three).
+constexpr std::size_t k_max_leg_keys = 3;
+
+/// \brief The most entries of a leg's arc table: the start plus `k_arc_samples` per segment.
+constexpr std::size_t k_max_leg_arc_entries = 1 + (k_arc_samples * (k_max_leg_keys - 1));
+
 /// \brief `v` in mm.
 V mmOf(Vec3<Length> const& v) {
     return V{v.x.numerical_value_in(mm), v.y.numerical_value_in(mm), v.z.numerical_value_in(mm)};
@@ -169,24 +175,35 @@ V catmullRom(std::span<V const> points, std::size_t i, double u) {
 ///   `keys`: the driven point (each key's anchor, or each key's muzzle face centre when
 ///   `by_muzzle`) at uniform arc-length speed along the spline through those points, the frame
 ///   slerped by the segment parameter. The result's `anchor` (or `muzzle` when `by_muzzle`) is the
-///   driven point.
-Key legPose(std::span<Key const> keys, std::size_t first, std::size_t last, double s,
+///   driven point. The arc table lives in fixed buffers, so the call does not allocate.
+///   A path longer than `k_max_leg_keys` does not compile.
+/// \pre `first < last < N`.
+template <std::size_t N>
+    requires(N <= k_max_leg_keys)
+Key legPose(std::array<Key, N> const& keys, std::size_t first, std::size_t last, double s,
             bool by_muzzle = false) {
-    std::vector<V> points;
-    points.reserve(keys.size());
-    for (Key const& key : keys) points.push_back(by_muzzle ? key.muzzle : key.anchor);
-    std::vector<double> lengths{0.0};
-    std::vector<std::pair<std::size_t, double>> params{{first, 0.0}};
+    std::array<V, k_max_leg_keys> point_buffer{};
+    for (std::size_t i = 0; i < keys.size(); ++i) {
+        point_buffer[i] = by_muzzle ? keys[i].muzzle : keys[i].anchor;
+    }
+    std::span<V const> const points(point_buffer.data(), keys.size());
+    std::array<double, k_max_leg_arc_entries> length_buffer{};
+    std::array<std::pair<std::size_t, double>, k_max_leg_arc_entries> param_buffer{};
+    std::size_t count = 1;
+    param_buffer[0] = {first, 0.0};
     for (std::size_t seg = first; seg < last; ++seg) {
         V previous = catmullRom(points, seg, 0.0);
         for (std::size_t k = 1; k <= k_arc_samples; ++k) {
             double const u = static_cast<double>(k) / static_cast<double>(k_arc_samples);
             V const point = catmullRom(points, seg, u);
-            lengths.push_back(lengths.back() + magnitude(point - previous));
-            params.emplace_back(seg, u);
+            length_buffer[count] = length_buffer[count - 1] + magnitude(point - previous);
+            param_buffer[count] = {seg, u};
+            ++count;
             previous = point;
         }
     }
+    std::span<double const> const lengths(length_buffer.data(), count);
+    std::span<std::pair<std::size_t, double> const> const params(param_buffer.data(), count);
     double const total = lengths.back();
     double const target = std::clamp(s, 0.0, 1.0) * total;
     std::size_t seg = first;

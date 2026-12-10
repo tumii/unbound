@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "unbound/common/sign_content.hpp"
@@ -14,15 +15,21 @@ inline namespace game {
 /// \brief Most characters per line of a wrapped weapon or suit name.
 inline constexpr std::size_t k_sign_wrap_columns = 14;
 
+/// \brief `name` with every non-ASCII UTF-8 sequence and every other byte outside 0x20..0x7E made
+///   one space, wrapped greedily at spaces to at most k_sign_wrap_columns characters per line.
+/// \detail Runs of spaces separate words and print as one space. A one-character word is bound to
+///   the word before it (when there is one), the pair wrapping as one word. A word or bound pair
+///   longer than k_sign_wrap_columns stands alone on its own line, unbroken (no table name has
+///   one; the rule is defensive). Empty for a name with no word. Pure.
+[[nodiscard]] std::vector<std::string> wrapSignName(std::string_view name);
+
 /// \brief The lines a sign shows, top to bottom, every line printable ASCII (0x20..0x7E).
 /// \detail Per `content.source`:
 ///   - k_text: `text` split at '\n' (an empty segment gives an empty line).
 ///   - k_weapon_name / k_suit_name: a non-empty `text` first, as one line (a prefix), then the
-///     table's display name (`weapon::displayName`, `suit::displayName`), wrapped greedily at
-///     spaces to at most k_sign_wrap_columns characters per line; a one-character word (a size
-///     suffix such as "S") is bound to the word before it, the pair wrapping as one word (so it
-///     never starts a line unless it is the name's first word); a word or bound pair longer than
-///     that stands alone on its own line, unbroken.
+///     table's display name (`weapon::displayName`, `suit::displayName`) as `wrapSignName` wraps
+///     it (a one-character size suffix such as "S" never starts a line unless it is the name's
+///     first word).
 ///   - k_weapon_stats: for a melee-category weapon, `meleeStatLines(weapon)`. Otherwise, when
 ///     `weapon::describe(weapon).firing.pellets > 0`, from `weaponStats(weapon)` in this order,
 ///     each only when its value is > 0 (for DPS and SPLASH DPS the rounded value): "DPS

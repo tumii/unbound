@@ -257,10 +257,10 @@ struct KillCamBindings {
 ///   (`now_ns / k_death_prompt_blink_half_period_ns` even, integer division toward zero). Pure.
 [[nodiscard]] bool deathPromptVisible(bool blinking, std::int64_t now_ns);
 
-/// \brief The key hint beside the SPAWN NOW button: "[Enter]" on the spawn screen
-///   (`on_spawn_screen`; its own confirm key releases a held body there), "[any key]" everywhere
-///   else (in play and in the kill-cam). Pure.
-[[nodiscard]] std::string_view spawnButtonKeyHint(bool on_spawn_screen);
+/// \brief The key hint beside the SPAWN NOW button on the spawn screen: `respawn_key` (the
+///   respawn binding's key label, which releases a held body there) in brackets, "[K]" for "K";
+///   "" when `respawn_key` is empty. Enter is the screen's confirm, never SPAWN NOW. Pure.
+[[nodiscard]] std::string spawnButtonKeyHint(std::string_view respawn_key);
 
 /// \brief The SPAWN NOW button's width and height at a 1080-pixel-high screen ("prominently").
 inline constexpr float k_spawn_button_width_px = 320.0f;

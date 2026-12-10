@@ -22,8 +22,8 @@
 # the shipped defaults with self_view = high, so the first person shows weapon and body), and a
 # HUD sets of their own, written by tools/capture/advent/config.sh: ego.hud.cfg, the shooter's
 # own HUD (bars, weapons, crosshair, minimap, compass and the event log with the kill feed), for
-# the three first-person shots, and killfeed.hud.cfg, the video HUD without its score and
-# announcement elements, for the orbit clip B. Each capture opens a hidden window
+# the three first-person shots, and killfeed.hud.cfg, the video HUD without its score,
+# announcement, round banner and match strip elements, for the orbit clip B. Each capture opens a hidden window
 # and needs a display. Everything is written under generated/advent/02/ of the checkout this runs
 # in.
 set -euo pipefail

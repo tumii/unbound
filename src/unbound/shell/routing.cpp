@@ -113,6 +113,9 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
         return fresh_down && matches(binding, key_event->key);
     };
     bool const chat_key_down = matches_key(bindings.chat) || matches_key(bindings.chat_team);
+    bool const respawn_key_fresh =
+        fresh_key(bindings.respawn) ||
+        (fresh_down && on_spawn_screen && no_panel && !alt && key_event->key == k_key_return);
     std::optional<app::KillCamInputEvent> const input_event = killCamInputEvent(event);
     auto const bound_to = [&](std::vector<int> const& keys) {
         return input_event.has_value() && input_event->kind == app::KillCamInputKind::k_key_down &&
@@ -290,12 +293,6 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
                 if (context.killcam_on || context.death_zoom_active ||
                     !context.spawn_button_shown || !no_panel) {
                     break;
-                }
-                if (!playing && key_down && !alt && key_event->key == k_key_return) {
-                    if (!key_event->repeat && context.spawn_release_ready) {
-                        return fired(RouteConsumer::k_shell, {SpawnNow{}}, std::nullopt);
-                    }
-                    return fired(RouteConsumer::k_shell, {}, std::nullopt);
                 }
                 if (button_down && button_event->button == k_button_left &&
                     context.spawn_release_ready && !context.relative_mouse &&
@@ -488,8 +485,7 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
             }
             case RouteStage::k_tutorial_respawn: {
                 stage = RouteStage::k_respawn;
-                if (session.tutorial_active && !panels.settings_open &&
-                    fresh_key(bindings.respawn)) {
+                if (session.tutorial_active && !panels.settings_open && respawn_key_fresh) {
                     return fired(RouteConsumer::k_shell, {SuicideKey{}}, stage);
                 }
                 break;
@@ -497,7 +493,7 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
             case RouteStage::k_respawn: {
                 stage = RouteStage::k_map;
                 if (!session.replay_mode && no_panel && !session.tutorial_active && !connecting &&
-                    fresh_down && matches(bindings.respawn, key_event->key)) {
+                    respawn_key_fresh) {
                     return fired(RouteConsumer::k_shell, {RespawnKey{}}, stage);
                 }
                 break;
@@ -632,15 +628,14 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
                             command.reset();
                         }
                         if (command) {
-                            return fired(RouteConsumer::k_shell, {*command},
-                                         RouteStage::k_confirm_spawn);
+                            return fired(RouteConsumer::k_shell, {*command}, RouteStage::k_wheel);
                         }
                     }
                 }
                 break;
             }
             case RouteStage::k_keypad_loadout: {
-                stage = RouteStage::k_confirm_spawn;
+                stage = RouteStage::k_wheel;
                 // The gates read last frame's `spectating`; the one-frame lag after a spawn or F8
                 // is harmless.
                 if (!session.replay_mode && !context.spectating && !context.debug_spectate &&
@@ -657,14 +652,6 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
                     if (!commands.empty()) {
                         return fired(RouteConsumer::k_shell, std::move(commands), stage);
                     }
-                }
-                break;
-            }
-            case RouteStage::k_confirm_spawn: {
-                stage = RouteStage::k_wheel;
-                if (no_panel && key_down && key_event->key == k_key_return && !alt &&
-                    on_spawn_screen && context.has_remembered_spawn) {
-                    return fired(RouteConsumer::k_shell, {ConfirmRememberedSpawn{}}, stage);
                 }
                 break;
             }
@@ -692,7 +679,8 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
                         !in.imgui.want_capture_mouse && !context.relative_mouse) {
                         commands.emplace_back(HudPress{button_event->x, button_event->y});
                     }
-                    bool const map_takes_press = on_spawn_screen && !in.imgui.want_capture_mouse;
+                    bool const map_takes_press = on_spawn_screen && !in.imgui.want_capture_mouse &&
+                                                 !context.over_funnel_column;
                     if (button_event->button == k_button_right && map_takes_press) {
                         commands.emplace_back(MapPanStart{});
                     } else if (left && map_takes_press && context.map_active) {

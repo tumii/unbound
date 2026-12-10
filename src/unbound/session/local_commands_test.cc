@@ -630,6 +630,35 @@ TEST(LocalCommandReplyTest, CallVoteWithAChangeMapProposalPassesIntoThatCommand)
     EXPECT_EQ(change->mode, std::optional{ModeKind::k_roam});
 }
 
+TEST(LocalCommandReplyTest, LocalPlayRunsEveryModeButShootout) {
+    for (ModeKind const kind : k_all_mode_kinds) {
+        EXPECT_EQ(localPlayRunsMode(kind), kind != ModeKind::k_shootout) << modeName(kind);
+    }
+}
+
+TEST(LocalCommandReplyTest, CommandsStartingShootoutAreRefusedAndNotQueued) {
+    for (ServerCommand const& command :
+         {ServerCommand{SetModeCommand{.kind = ModeKind::k_shootout, .preset = {}}},
+          ServerCommand{ChangeMapCommand{.stem = "ubd_cave", .mode = ModeKind::k_shootout}},
+          ServerCommand{CallVoteCommand{
+              .caller = k_ego_agent_id,
+              .proposal = SetModeCommand{.kind = ModeKind::k_shootout, .preset = {}},
+              .question = "mode shootout?"}}}) {
+        CommandReply const r = localCommandReply(replyWith(command));
+        EXPECT_EQ(r.lines, std::vector<std::string>{std::string(k_local_shootout_refused_line)});
+        EXPECT_FALSE(r.command.has_value());
+    }
+}
+
+TEST(LocalCommandReplyTest, ModeAndMapChangesToOtherModesStayQueued) {
+    CommandReply const mode =
+        localCommandReply(replyWith(SetModeCommand{.kind = ModeKind::k_tdm, .preset = {}}));
+    EXPECT_TRUE(mode.command.has_value());
+    CommandReply const map =
+        localCommandReply(replyWith(ChangeMapCommand{.stem = "ubd_cave", .mode = std::nullopt}));
+    EXPECT_TRUE(map.command.has_value());
+}
+
 TEST(LocalCommandReplyTest, CallVoteWithAKickProposalPassesIntoThatCommand) {
     CommandReply const r = localCommandReply(replyWith(CallVoteCommand{
         .caller = k_ego_agent_id, .proposal = KickCommand{.agent_id = 42}, .question = "kick?"}));

@@ -537,6 +537,46 @@ GameMap flatStack(std::vector<double> const& heights_mm, bool carve_slab_one) {
     return map;
 }
 
+// --- nearestOpenFeetZ: the solid backstop's target ---
+
+TEST(NearestOpenFeetZ, NulloptOutsideTheSolid) {
+    GameMap const map = flatStack({0.0, 2000.0, 8000.0}, false);
+    for (double const z : {1000.0, 9000.0, 0.0, 8000.0}) {
+        EXPECT_FALSE(
+            nearestOpenFeetZ(map, 0.0 * mm, 0.0 * mm, z * mm, 1800.0 * mm, k_ground_epsilon_mm * mm)
+                .has_value())
+            << z;
+    }
+}
+
+TEST(NearestOpenFeetZ, InsideAFloatingSlabTheNearerSideWins) {
+    GameMap const map = flatStack({0.0, 2000.0, 8000.0}, false);
+    std::optional<MilliMeterF64> const near_top = nearestOpenFeetZ(
+        map, 0.0 * mm, 0.0 * mm, 7000.0 * mm, 1800.0 * mm, k_ground_epsilon_mm * mm);
+    ASSERT_TRUE(near_top.has_value());
+    EXPECT_QUANTITY_EQ(*near_top, 8000.0 * mm);
+    std::optional<MilliMeterF64> const near_bottom = nearestOpenFeetZ(
+        map, 0.0 * mm, 0.0 * mm, 2500.0 * mm, 1800.0 * mm, k_ground_epsilon_mm * mm);
+    ASSERT_TRUE(near_bottom.has_value());
+    EXPECT_QUANTITY_EQ(*near_bottom, (2000.0 - 1800.0) * mm);
+}
+
+TEST(NearestOpenFeetZ, ADownwardTargetInsideTheRockBelowIsNotTaken) {
+    GameMap const map = flatStack({0.0, 1000.0, 8000.0}, false);
+    std::optional<MilliMeterF64> const open = nearestOpenFeetZ(
+        map, 0.0 * mm, 0.0 * mm, 1500.0 * mm, 1800.0 * mm, k_ground_epsilon_mm * mm);
+    ASSERT_TRUE(open.has_value());
+    EXPECT_QUANTITY_EQ(*open, 8000.0 * mm);
+}
+
+TEST(NearestOpenFeetZ, UnboundedRockBelowTheGroundLeavesUpward) {
+    GameMap const map = flatStack({0.0}, false);
+    std::optional<MilliMeterF64> const open = nearestOpenFeetZ(
+        map, 0.0 * mm, 0.0 * mm, -30'000.0 * mm, 1800.0 * mm, k_ground_epsilon_mm * mm);
+    ASSERT_TRUE(open.has_value());
+    EXPECT_QUANTITY_EQ(*open, 0.0 * mm);
+}
+
 TEST(VolumeContactPinch, NoUpperLayerIsExactlyZeroWhereverTheBodysBottomIs) {
     MilliMeterF64 const height = lightHeight();
     GameMap const gap = convergingGap();
@@ -1472,6 +1512,54 @@ TEST(VolumeContactTrenchMouthSmoke, AnAgentHoldingForwardWalksOutOfTheTunnel) {
     }
     EXPECT_GT(xMm(state), k_mouth_x_mm);
     EXPECT_FALSE(centreInsideSolid(map, state));
+}
+
+// The column-holding forms answer exactly as the plain ones: classifyVolumeContact hands back the
+// centre column it classified, and insideSolid over that column equals the map query.
+TEST(VolumeContactHeldColumn, ClassifyAndInsideSolidOverTheHeldColumnMatchThePlainQueries) {
+    std::vector<GameMap> fixtures;
+    fixtures.push_back(flatSlabWithShaft());
+    fixtures.push_back(halfHeightDivider());
+    fixtures.push_back(twoStackedGaps());
+    fixtures.push_back(tiltedSlabWithSolidGapWall());
+    fixtures.push_back(curvedFloorHalfHeightDivider());
+    std::uint32_t lcg = 12345;
+    auto const next_unit = [&lcg] {
+        lcg = lcg * 1664525u + 1013904223u;
+        return static_cast<double>(lcg >> 8) / static_cast<double>(1u << 24);
+    };
+    std::vector<SolidInterval> held(3);
+    for (GameMap const& map : fixtures) {
+        double const half_w_mm = map.width_m * 1000.0 / 2.0;
+        double const half_d_mm = map.depth_m * 1000.0 / 2.0;
+        for (int i = 0; i < 200; ++i) {
+            FootprintDisc const disc{(2.0 * next_unit() - 1.0) * half_w_mm * mm,
+                                     (2.0 * next_unit() - 1.0) * half_d_mm * mm, 0.0 * mm};
+            MilliMeterF64 const z = (-1000.0 + 12'000.0 * next_unit()) * mm;
+            std::optional<FaceId> const prev =
+                i % 3 == 0 ? std::nullopt
+                           : std::optional<FaceId>{
+                                 FaceId{FaceOrigin::k_layer, static_cast<std::uint32_t>(i % 3)}};
+            VolumeContact const plain = classifyVolumeContact(map, disc, z, prev);
+            VolumeContact const with = classifyVolumeContact(map, disc, z, prev, &held);
+            ASSERT_EQ(with.face, plain.face);
+            ASSERT_EQ(with.ground.has_value(), plain.ground.has_value());
+            if (plain.ground.has_value()) {
+                EXPECT_EQ(with.ground->height_mm.numerical_value_in(mm),
+                          plain.ground->height_mm.numerical_value_in(mm));
+            }
+            ASSERT_EQ(with.ceiling.has_value(), plain.ceiling.has_value());
+            if (plain.ceiling.has_value()) {
+                EXPECT_EQ(with.ceiling->height_mm.numerical_value_in(mm),
+                          plain.ceiling->height_mm.numerical_value_in(mm));
+            }
+            EXPECT_EQ(held.size(), solidIntervals(map, disc.x_mm, disc.y_mm).size());
+            for (double const tolerance : {0.0, k_ground_epsilon_mm}) {
+                EXPECT_EQ(insideSolid(held, z, tolerance * mm),
+                          insideSolid(map, disc.x_mm, disc.y_mm, z, tolerance * mm));
+            }
+        }
+    }
 }
 
 }  // namespace

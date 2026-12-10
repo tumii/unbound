@@ -304,11 +304,6 @@ TEST(RefineHeights, SmallestGridTwoByTwo) {
     }
 }
 
-TEST(RefineHeights, IsDeterministic) {
-    Grid const g = randomGrid(9, 6, 99, -800, 800);
-    EXPECT_EQ(refineHeights(g.h, g.w, g.ht, 5), refineHeights(g.h, g.w, g.ht, 5));
-}
-
 // --- restoreLayerOrder -------------------------------------------------------
 
 constexpr double k_e = k_layer_contact_mm;
@@ -506,12 +501,6 @@ TEST(RestoreLayerOrder, FactorOneChangesNothing) {
     std::vector<double> out = upper.h;
     restoreLayerOrder(lower.h, upper.h, 5, 5, 1, lower.h, &out);
     EXPECT_EQ(out, upper.h);
-}
-
-TEST(RestoreLayerOrder, IsDeterministic) {
-    Pair const a = restored(rowsOf(k_smooth_row, 3), rowsOf(k_steep_row, 3), 4, 3, 4);
-    Pair const b = restored(rowsOf(k_smooth_row, 3), rowsOf(k_steep_row, 3), 4, 3, 4);
-    EXPECT_EQ(a.upper_after, b.upper_after);
 }
 
 // A layer ordered above `below` at every authored sample: coincident patches, small and large

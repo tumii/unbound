@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <vector>
 
 #include "src/unbound/render/camera_arm.hpp"
 #include "src/unbound/ui/spectate.hpp"
@@ -212,7 +213,7 @@ void SpectatorCamera::freeFly() {
 
 void SpectatorCamera::setFollowView(FollowView view) {
     if (m_mode == SpectatorMode::k_follow ||
-        (m_mode == SpectatorMode::k_flying_to && m_flight_to_agent && !m_awaiting)) {
+        (m_mode == SpectatorMode::k_flying_to && m_flight_to_agent) || m_awaiting) {
         m_view = view;
         m_orbit.reset();
     }
@@ -247,8 +248,17 @@ void SpectatorCamera::startFlight(bool to_agent) {
 }
 
 Vec3d clippedFlyMove(GameMap const& map, Vec3d const& from, Vec3d const& to, double clearance_mm) {
+    // Every tested point lies between `from` and `to` on each axis; the 1 mm slack covers the
+    // rounding of the accumulated steps.
+    render3d::Vec3 const lo{std::min(from.x, to.x) - 1.0, std::min(from.y, to.y) - 1.0,
+                            std::min(from.z, to.z) - 1.0};
+    render3d::Vec3 const hi{std::max(from.x, to.x) + 1.0, std::max(from.y, to.y) + 1.0,
+                            std::max(from.z, to.z) + 1.0};
+    std::vector<render3d::CameraObstacle> const obstacles =
+        render3d::cameraObstacles(map, lo, hi, clearance_mm);
     auto const clear = [&](Vec3d const& p) {
-        return render3d::cameraPointClear(map, render3d::Vec3{p.x, p.y, p.z}, clearance_mm);
+        return render3d::cameraPointClear(map, obstacles, render3d::Vec3{p.x, p.y, p.z},
+                                          clearance_mm);
     };
     if (!clear(from)) return to;
     Vec3d const delta = to - from;
@@ -363,14 +373,24 @@ std::optional<std::uint64_t> nextInTeam(std::vector<PlayerState> const& agents, 
                                         bool teamless, std::optional<std::uint64_t> current,
                                         int direction) {
     std::vector<std::uint64_t> ids;
+    bool current_on_team = false;
     for (PlayerState const& agent : agents) {
-        if (!spectatable(agent)) continue;
-        if (!teamless && agent.spawn.team_id != team) continue;
+        bool const on_team = teamless || agent.spawn.team_id == team;
+        if (on_team && agent.spawn.agent_id == current) current_on_team = true;
+        if (!spectatable(agent) || !on_team) continue;
         ids.push_back(agent.spawn.agent_id);
     }
     if (ids.empty()) return std::nullopt;
     std::ranges::sort(ids);
     auto const found = current.has_value() ? std::ranges::find(ids, *current) : ids.end();
+    if (found == ids.end() && current_on_team) {
+        if (direction > 0) {
+            auto const after = std::ranges::upper_bound(ids, *current);
+            return after == ids.end() ? ids.front() : *after;
+        }
+        auto const before = std::ranges::lower_bound(ids, *current);
+        return before == ids.begin() ? ids.back() : *std::prev(before);
+    }
     if (found == ids.end()) return direction > 0 ? ids.front() : ids.back();
     if (direction > 0) return std::next(found) == ids.end() ? ids.front() : *std::next(found);
     return found == ids.begin() ? ids.back() : *std::prev(found);

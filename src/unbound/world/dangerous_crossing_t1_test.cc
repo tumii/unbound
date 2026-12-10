@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <numbers>
 #include <vector>
 
@@ -233,6 +234,29 @@ TEST_F(DangerousCrossingT1Test, PagodaFloorClearsTheTerrainUnderTheWholeBottomFo
                 EXPECT_LT(terrain(p.frame, u, v), p.z_b * mm) << "u " << u << " v " << v;
             }
         }
+    }
+}
+
+// A readable platform: along at least one whole side (the downhill one) the platform top stands
+// at least 1 m over the terrain at the bottom footprint's edge, so its bevel shows.
+TEST_F(DangerousCrossingT1Test, PagodaPlatformShowsARaisedEdgeAlongAWholeSide) {
+    constexpr double k_readable_edge_mm = 1000.0;
+    for (Pagoda const& p : k_pagodas) {
+        SCOPED_TRACE(p.name);
+        double const bottom_half = 6666.665 + 1000.0;
+        std::vector<double> const t = footprintSamples(bottom_half);
+        double best_edge_mm = 0.0;
+        for (int side = 0; side < 4; ++side) {
+            double const s = side % 2 == 0 ? 1.0 : -1.0;
+            double highest_mm = std::numeric_limits<double>::lowest();
+            for (double along : t) {
+                double const u = side < 2 ? s * bottom_half : along;
+                double const v = side < 2 ? along : s * bottom_half;
+                highest_mm = std::max(highest_mm, terrain(p.frame, u, v).numerical_value_in(mm));
+            }
+            best_edge_mm = std::max(best_edge_mm, p.z_b - highest_mm);
+        }
+        EXPECT_GE(best_edge_mm, k_readable_edge_mm);
     }
 }
 

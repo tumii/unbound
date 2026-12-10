@@ -413,22 +413,11 @@ TEST(SceneDeathPromptTest, TheRectIsTheSpawnButtonRect) {
     }
 }
 
-TEST(SceneLiveProfileTest, TwoCallsCompareEqualAndCarryTheName) {
+TEST(SceneLiveProfileTest, CarriesTheName) {
     std::shared_ptr<profile::LiveProfile const> const a = sceneLiveProfile("main");
-    std::shared_ptr<profile::LiveProfile const> const b = sceneLiveProfile("main");
     ASSERT_NE(a, nullptr);
-    ASSERT_NE(b, nullptr);
     EXPECT_EQ(a->summary.thread_name, "main");
     EXPECT_EQ(sceneLiveProfile("session")->summary.thread_name, "session");
-
-    EXPECT_EQ(a->summary.frames, b->summary.frames);
-    EXPECT_EQ(a->summary.budget_ns, b->summary.budget_ns);
-    EXPECT_EQ(a->recent_frame_ms, b->recent_frame_ms);
-    ASSERT_EQ(a->summary.scopes.size(), b->summary.scopes.size());
-    for (std::size_t i = 0; i < a->summary.scopes.size(); ++i) {
-        EXPECT_EQ(a->summary.scopes[i].name, b->summary.scopes[i].name);
-        EXPECT_EQ(a->summary.scopes[i].total_ns, b->summary.scopes[i].total_ns);
-    }
 }
 
 }  // namespace

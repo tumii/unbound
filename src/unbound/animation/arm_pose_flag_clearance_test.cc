@@ -6,9 +6,11 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <limits>
 #include <numbers>
 #include <span>
+#include <string>
 #include <vector>
 
 #include "src/unbound/animation/arm_pose.hpp"
@@ -156,10 +158,14 @@ double headMarginMm(PlayerState const& state, Stance const& s, ArmPose const& po
     return margin;
 }
 
-// Clause (1): head and jaw at least min(0, the carry's margin) - 0.5 mm.
-void expectClearsLikeTheCarry(PlayerState const& state, Stance const& s, ArmPose const& pose) {
+// Clause (1): head and jaw at least min(0, the carry's margin) - 0.5 mm. Returns how far the pose
+// is inside that bound (mm, negative when it fails).
+double expectClearsLikeTheCarry(PlayerState const& state, Stance const& s, ArmPose const& pose) {
     double const carry = headMarginMm(state, s, carryPose(state.spawn.suit_type, s));
-    EXPECT_GE(headMarginMm(state, s, pose), std::min(0.0, carry) - 0.5);
+    double const bound = std::min(0.0, carry) - 0.5;
+    double const margin = headMarginMm(state, s, pose);
+    EXPECT_GE(margin, bound);
+    return margin - bound;
 }
 
 double largestJointStepMm(ArmPose const& a, ArmPose const& b) {
@@ -213,9 +219,12 @@ TEST(ArmPoseFlagClearanceTest, TheApproachIsNoDeeperInTheHeadThanTheCarry) {
     }
 }
 
+// The smallest slack to clause (1) is logged per suit as the promise's current margin (under 1 mm
+// on the light and the medium; widening it belongs to a planned pose pass).
 TEST(ArmPoseFlagClearanceTest, ThePullInIsNoDeeperInTheHeadThanTheCarry) {
     std::int64_t const pull_in = toNanos(k_flag_pull_in_ns);
     for (suit::SuitType const suit : k_suits) {
+        double slack = 1e18;
         PlayerState const state = holder(suit);
         for (Stance const& s : gridStances(state)) {
             for (double const bearing : gridBearings()) {
@@ -227,15 +236,18 @@ TEST(ArmPoseFlagClearanceTest, ThePullInIsNoDeeperInTheHeadThanTheCarry) {
                                          << static_cast<int>(suit) << " pitch " << s.aim.z
                                          << " bearing " << bearing << " dz " << dz << " d " << d
                                          << " tenth " << tenth);
-                            expectClearsLikeTheCarry(
-                                state, s,
-                                pullInPose(state, s, pointAt(s.aim, bearing, d, dz), grabbed_at,
-                                           k_now));
+                            slack = std::min(
+                                slack, expectClearsLikeTheCarry(
+                                           state, s,
+                                           pullInPose(state, s, pointAt(s.aim, bearing, d, dz),
+                                                      grabbed_at, k_now)));
                         }
                     }
                 }
             }
         }
+        std::printf("[measured] flag pull-in head margin %s: %.2f mm over clause (1)\n",
+                    std::string(suit::name(suit)).c_str(), slack);
     }
 }
 

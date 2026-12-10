@@ -16,39 +16,58 @@
 // from world/terrain_paint.hpp, and the host block is
 // render/terrain_paint_uniforms.hpp TerrainPaintFragUniforms.
 
-layout(location = 0) in vec3 v_world_pos;  // world millimetres
+// world millimetres
+layout(location = 0) in vec3 v_world_pos;
 layout(location = 1) in vec3 v_normal;
 layout(location = 0) out vec4 out_color;
 
 layout(set = 3, binding = 0) uniform FragParams {
-    vec4 camera_pos_mm;       // xyz: camera world position (mm); w: distance fog weight in [0, 1], render/distance_fog.hpp
-    vec4 height_range_mm;     // x: min terrain height, y: max (mm); zw unused
-    vec4 fill_color;          // straight rgba, blended over the height palette by its alpha
-    vec4 grid_color;          // straight rgba, x/y grid line colour; alpha is line strength
-    vec4 height_line_color;   // straight rgba, topographic height-line colour; alpha is strength
-    vec4 light_dir;      // xyz: unit direction from a surface to the key light, world axes
-    vec4 light_key;      // rgb: key light colour, times k_diffuse
-    vec4 light_ambient;  // rgb: ambient colour, times k_ambient
-    mat4 shadow_matrix;  // world mm -> shadow clip (x, y in -1..1, z = height in 0..1)
-    vec4 shadow_params;  // x: 1 / size, y: texel (mm), z: height range (mm), w: 1 on, 0 off
-    vec4 fade_color;     // straight rgba, the colour the unlit terrain fades toward with height
-    vec4 fade_range_mm;  // x: fade start height, y: full-fade height (mm); zw unused
+    // xyz: camera world position (mm); w: distance fog weight in [0, 1], render/distance_fog.hpp
+    vec4 camera_pos_mm;
+    // x: min terrain height, y: max (mm); zw unused
+    vec4 height_range_mm;
+    // straight rgba, blended over the height palette by its alpha
+    vec4 fill_color;
+    // straight rgba, x/y grid line colour; alpha is line strength
+    vec4 grid_color;
+    // straight rgba, topographic height-line colour; alpha is strength
+    vec4 height_line_color;
+    // xyz: unit direction from a surface to the key light, world axes
+    vec4 light_dir;
+    // rgb: key light colour, times k_diffuse
+    vec4 light_key;
+    // rgb: ambient colour, times k_ambient
+    vec4 light_ambient;
+    // world mm -> shadow clip (x, y in -1..1, z = height in 0..1)
+    mat4 shadow_matrix;
+    // x: 1 / size, y: texel (mm), z: height range (mm), w: 1 on, 0 off
+    vec4 shadow_params;
+    // straight rgba, the colour the unlit terrain fades toward with height
+    vec4 fade_color;
+    // x: fade start height, y: full-fade height (mm); zw unused
+    vec4 fade_range_mm;
 } u;
 
 // Rubber patches, pushed at slot 1 (render/rubber_patch_visual.hpp RubberPatchFragUniforms). A
 // fragment is painted when it lies within a patch's radius of its centre and faces the centre,
 // the same rule the simulation bounces on; the outer rim band adds the patch's emissive glow.
 layout(set = 3, binding = 1) uniform RubberParams {
-    vec4 center_radius[16];  // xyz: centre (mm); w: radius (mm)
-    vec4 rim[16];            // x: rim emissive amount
-    vec4 color;              // rgb: payload colour
-    vec4 params;             // x: count, y: rim width (mm), z: fill strength
+    // xyz: centre (mm); w: radius (mm)
+    vec4 center_radius[16];
+    // x: rim emissive amount
+    vec4 rim[16];
+    // rgb: payload colour
+    vec4 color;
+    // x: count, y: rim width (mm), z: fill strength
+    vec4 params;
 } rubber;
 // Local point lights, pushed at slot 3 (render/local_light.hpp LocalLightFragUniforms). No
 // count: 128 lights of two vec4 fill the 4096-byte section, and the first radius <= 0 ends the list.
 layout(set = 3, binding = 3) uniform LocalLights {
-    vec4 position_radius[128];  // xyz: position (mm); w: radius (mm), <= 0 ends the list
-    vec4 color[128];            // rgb: colour times intensity
+    // xyz: position (mm); w: radius (mm), <= 0 ends the list
+    vec4 position_radius[128];
+    // rgb: colour times intensity
+    vec4 color[128];
 } lights;
 // Terrain paints of this layer, pushed at slot 2. Paint k replaces the layer's fill and grid colour
 // inside its outline (even-odd: chord crossing parity, flipped by every arc's circular segment that
@@ -56,13 +75,20 @@ layout(set = 3, binding = 3) uniform LocalLights {
 // edge from the distance to the outline (paintOutlineDistanceMm). Later paints lie over earlier
 // ones. A block with count 0 paints nothing (region walls).
 layout(set = 3, binding = 2) uniform PaintParams {
-    vec4 bounds[8];       // min x, min y, max x, max y (mm)
-    vec4 fill[8];         // straight rgba
-    vec4 grid[8];         // straight rgba; a = 0 in overview
-    vec4 range[8];        // x: first edge index, y: edge count
-    vec4 edge_ends[96];   // xy: edge start, zw: edge end (mm)
-    vec4 edge_arc[96];    // xyz: arc centre x, y and radius (mm); w: sweep in radians, 0 = straight
-    vec4 params;          // x: paint count
+    // min x, min y, max x, max y (mm)
+    vec4 bounds[8];
+    // straight rgba
+    vec4 fill[8];
+    // straight rgba; a = 0 in overview
+    vec4 grid[8];
+    // x: first edge index, y: edge count
+    vec4 range[8];
+    // xy: edge start, zw: edge end (mm)
+    vec4 edge_ends[96];
+    // xyz: arc centre x, y and radius (mm); w: sweep in radians, 0 = straight
+    vec4 edge_arc[96];
+    // x: paint count
+    vec4 params;
 } paint;
 // The rim band is never narrower than this many screen pixels (fwidth of the distance to the
 // centre), so it stays a solid ring at range and at grazing angles; up close it is the block's rim
@@ -103,20 +129,30 @@ const vec3 k_fog_color = vec3(20.0 / 255.0, 20.0 / 255.0, 30.0 / 255.0);
 const float k_fog_density_per_mm = 1.2e-6;
 
 // Speed-perception aids (no textures yet): a bright x/y ground grid plus
-// subtle topographic contour lines, both faded by fog like any other detail.
-const float k_grid_spacing_mm = 5000.0;      // grid line every 5 m in world x/y
-const float k_grid_line_width_px = 1.25;     // AA line half-width, in screen px
+// subtle topographic contour lines, both faded by fog like any other detail; the
+// host fades their strengths (grid_color.a, height_line_color.a) out with camera
+// height as the fog clears (render/terrain_renderer.hpp makeTerrainFragUniforms).
+// grid line every 5 m in world x/y
+const float k_grid_spacing_mm = 5000.0;
+// AA line half-width, in screen px
+const float k_grid_line_width_px = 1.25;
 
 // ISSUE 26-11-14-18 Terrain refinement leftovers: contours pack into shimmering stripes on distant steep mountains.
-const float k_contour_spacing_mm = 2000.0;   // contour every 2 m of world z
-const float k_contour_line_width_px = 1.0;   // AA line half-width, in screen px
+// contour every 2 m of world z
+const float k_contour_spacing_mm = 2000.0;
+// AA line half-width, in screen px
+const float k_contour_line_width_px = 1.0;
 
-const float k_min_line_width_mm = 1e-3;  // clamps fwidth() to avoid /0 on flat runs
+// clamps fwidth() to avoid /0 on flat runs
+const float k_min_line_width_mm = 1e-3;
 
-const float k_line_fade_start_px = 16.0;  // source: render/line_fade.hpp. Keep in sync.
-const float k_line_fade_end_px = 6.0;     // source: render/line_fade.hpp. Keep in sync.
+// source: render/line_fade.hpp. Keep in sync.
+const float k_line_fade_start_px = 16.0;
+// source: render/line_fade.hpp. Keep in sync.
+const float k_line_fade_end_px = 6.0;
 
-const float k_paint_edge_px = 1.0;  // terrain paint edge anti-aliasing width, in screen px
+// terrain paint edge anti-aliasing width, in screen px
+const float k_paint_edge_px = 1.0;
 // ---------------------------------------------------------------------------
 
 // Coverage kept by a repeating line whose neighbours lie `spacing_px` screen
@@ -219,7 +255,8 @@ vec3 localLight(vec3 p, vec3 n, vec3 camera) {
     return sum;
 }
 
-const float k_shadow_bias_base_mm = 30.0;  // source: render/shadow_fit.hpp. Keep in sync.
+// source: render/shadow_fit.hpp. Keep in sync.
+const float k_shadow_bias_base_mm = 30.0;
 const float k_shadow_bias_texels = 1.5;
 const float k_shadow_min_facing = 0.1;
 

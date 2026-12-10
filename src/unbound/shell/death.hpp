@@ -182,7 +182,7 @@ void applyDeathCommand(DeathState& state, ScreenState& screen, FunnelState& funn
 ///   death edge, the zoom-out, the release latch, the loadout re-pick, the body's arrival, the
 ///   grace and the after-death clock. Returns k_start_death_zoom when a zoom-out started this
 ///   frame, else k_none.
-/// \pre `in.view`, `in.config` and `in.session` are non-null; `context.make_body` is non-null.
+/// \pre `in.view`, `in.config` and `in.session` are non-null.
 /// \detail It runs after the cameras' updateWatching and reads screen.app_mode and
 ///   funnel.map_edit_mode as the watching start left them (startWatching sets k_playing and ends
 ///   map-edit mode). "Watching" is funnel.join_funnel.watching. "Waiting" for its turn is
@@ -244,7 +244,6 @@ void applyDeathCommand(DeathState& state, ScreenState& screen, FunnelState& funn
 ///   - The after-death clock starts with a kill-cam or zoom-out on screen and clears when neither
 ///     is on nor a crater zoom waits.
 /// \todo ISSUE 26-09-30-35 Held re-spawn published without a death or stale
-/// \todo ISSUE 26-10-17-15 The death module's interim hand-offs to main
 [[nodiscard]] CameraRequest updateDeath(DeathState& state, ScreenState& screen, FunnelState& funnel,
                                         FrameInputs const& in, CameraState const& cameras,
                                         PanelFlags const& panels, FunnelContext const& context,

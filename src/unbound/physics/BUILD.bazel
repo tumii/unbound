@@ -289,6 +289,7 @@ cc_library(
         "//unbound/game:speed_lance",
         "//unbound/game:weapon_ttk",
         "//unbound/kinematics:agent_queries",
+        "//unbound/kinematics:arm_pouch",
         "//unbound/kinematics:buckler",
         "//unbound/kinematics:buckler_dome",
         "//unbound/kinematics:constraint",
@@ -324,6 +325,7 @@ cc_test(
         "//unbound/common:weapon",
         "//unbound/game:arm_item",
         "//unbound/game:deployable",
+        "//unbound/kinematics:arm_pouch",
         "//unbound/kinematics:deployable",
         "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
@@ -1264,7 +1266,7 @@ cc_test(
 
 # physics/flag_step.hpp's per-tick algorithm (advanceFlags, resolveFlagTouches,
 # launchFlag) plus the stepWorld integration cases -- needs :sim for stepWorld and the ground
-# probe, sync/serialization for the byte-identical determinism check.
+# probe, sync/serialization for the plant-normal round trip.
 cc_test(
     name = "flag_step_test",
     srcs = ["flag_step_test.cc"],
@@ -1915,6 +1917,7 @@ cc_test(
     deps = [
         ":sim",
         ":types",
+        "//src/unbound/sync:serialization",
         "//src/unbound/testing:map_fixtures",
         "//unbound/common:extension",
         "//unbound/common:suit",
@@ -2935,6 +2938,7 @@ cc_test(
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/world:map_data",
         "//src/unbound/world:structure_contains",
+        "//src/unbound/world:structure_grid",
         "//unbound/common:units",
         "//unbound/common:weapon",
         "//unbound/game:contact",

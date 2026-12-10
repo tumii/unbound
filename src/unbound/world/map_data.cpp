@@ -22,6 +22,7 @@ namespace {
 
 // .map.ubd binary layout (little-endian, native float/double widths):
 //   char[8]   magic "UNBNDMAP"
+//   uint32    format version (k_map_format_version)
 //   uint8     flag_modes (flagModesByte: bit 0 one_flag, bit 1 two_flag)
 //   uint8     has_spawn_layer (0 or 1), then uint32 spawn_layer when 1
 //   uint8     has_overview_layer (0 or 1), then uint32 overview_layer when 1
@@ -120,10 +121,8 @@ namespace {
 //   uint8     skybox_has_sun (1 = a sun follows; always written; the last field without a sun)
 //   if skybox_has_sun: 3x double azimuth_rad, elevation_rad, diameter_rad,
 //     3x float color r, g, b, float intensity, float ambient (the last fields)
-// Single unversioned DEV format -- the repo (git) is the version of record, so
-// no in-file version or backward-compat path is kept (a release pipeline, out
-// of scope here, would stamp a versioned magic); a file of a different build
-// fails to load or yields a wrong map. No
+// The format version is bumped by hand with every layout change; a file of another version
+// fails to load with the rebake hint, and no backward-compat path is kept. No
 // endianness/architecture portability is attempted; this is a local dev asset,
 // not a distributed format.
 constexpr char k_magic[8] = {'U', 'N', 'B', 'N', 'D', 'M', 'A', 'P'};
@@ -136,6 +135,40 @@ void writeRaw(std::ofstream& out, T const& value) {
 template <typename T>
 void readRaw(std::ifstream& in, T& value) {
     in.read(reinterpret_cast<char*>(&value), sizeof(T));
+}
+
+/// \brief Reads `layer`'s interleaved (height, nx, ny, nz) float samples in blocks, one
+///   istream read per block, into the already sized heights_m and normals_xyz_m.
+/// \detail Throws on a non-finite height that was read in full, naming layer `layer_index` and
+///   the sample index. A short read stops at the first missing byte and leaves the stream failed
+///   for the caller's later checks; the samples after it keep their values.
+void readLayerSamples(std::ifstream& in, MapLayer& layer, std::size_t layer_index,
+                      std::string const& path) {
+    constexpr std::size_t k_floats_per_sample = 4;
+    constexpr std::size_t k_block_samples = std::size_t{1} << 16;
+    std::size_t const sample_count = layer.heights_m.size();
+    std::vector<float> block(std::min(sample_count, k_block_samples) * k_floats_per_sample);
+    for (std::size_t first = 0; first < sample_count && in; first += k_block_samples) {
+        std::size_t const wanted = std::min(k_block_samples, sample_count - first);
+        in.read(reinterpret_cast<char*>(block.data()),
+                static_cast<std::streamsize>(wanted * k_floats_per_sample * sizeof(float)));
+        std::size_t const floats_read = static_cast<std::size_t>(in.gcount()) / sizeof(float);
+        for (std::size_t j = 0; j * k_floats_per_sample < floats_read; ++j) {
+            std::size_t const i = first + j;
+            float const* const sample = &block[j * k_floats_per_sample];
+            if (!std::isfinite(sample[0])) {
+                throw std::runtime_error("LoadMap: non-finite height at layer " +
+                                         std::to_string(layer_index) + " sample " +
+                                         std::to_string(i) + " in " + path);
+            }
+            layer.heights_m[i] = sample[0];
+            std::size_t const normals_read =
+                std::min(floats_read - j * k_floats_per_sample - 1, std::size_t{3});
+            for (std::size_t c = 0; c < normals_read; ++c) {
+                layer.normals_xyz_m[i * 3 + c] = sample[1 + c];
+            }
+        }
+    }
 }
 
 /// \brief Writes an optional vertical span as a uint8 presence flag and, when present, min/max.
@@ -208,6 +241,7 @@ void saveMap(GameMap const& map, std::string const& path) {
     if (!out) throw std::runtime_error("SaveMap: cannot open " + path);
 
     out.write(k_magic, sizeof(k_magic));
+    writeRaw(out, k_map_format_version);
     writeRaw(out, flagModesByte(map.flag_modes));
     writeLayerKey(out, map.spawn_layer);
     writeLayerKey(out, map.overview_layer);
@@ -490,24 +524,50 @@ void saveMap(GameMap const& map, std::string const& path) {
     if (!out) throw std::runtime_error("SaveMap: write error for " + path);
 }
 
-GameMap loadMap(std::string const& path) {
-    std::ifstream in(path, std::ios::binary);
-    if (!in) throw std::runtime_error("LoadMap: cannot open " + path);
+namespace {
 
+/// \brief Reads the head of `in`, opened on `path`: the magic, the format version and the
+///   flag-modes byte. Throws as loadMap documents for those three.
+MapFlagModes readMapHead(std::ifstream& in, std::string const& path) {
+    if (!in) throw std::runtime_error("LoadMap: cannot open " + path);
     char magic[8];
     in.read(magic, sizeof(magic));
-    if (std::memcmp(magic, k_magic, sizeof(k_magic)) != 0) {
+    if (!in || std::memcmp(magic, k_magic, sizeof(k_magic)) != 0) {
         throw std::runtime_error("LoadMap: bad magic in " + path);
     }
-
-    GameMap map;
+    std::uint32_t format_version = 0;
+    readRaw(in, format_version);
+    if (format_version != k_map_format_version) {
+        throw std::runtime_error("LoadMap: " + path + " has map format version " +
+                                 std::to_string(format_version) + ", this build reads version " +
+                                 std::to_string(k_map_format_version) + ". " +
+                                 std::string(k_map_rebake_hint));
+    }
     std::uint8_t flag_modes_byte = 0;
     readRaw(in, flag_modes_byte);
     std::optional<MapFlagModes> const flag_modes = flagModesFromByte(flag_modes_byte);
     if (!flag_modes) {
         throw std::runtime_error("LoadMap: unknown flag modes byte in " + path);
     }
-    map.flag_modes = *flag_modes;
+    return *flag_modes;
+}
+
+}  // namespace
+
+MapFlagModes loadMapFlagModes(std::string const& path) {
+    std::ifstream in(path, std::ios::binary);
+    return readMapHead(in, path);
+}
+
+void dropSkyboxPixels(GameMap& map) {
+    map.skybox.face_size = 0;
+    std::vector<std::uint8_t>().swap(map.skybox.rgba);
+}
+
+GameMap loadMap(std::string const& path) {
+    std::ifstream in(path, std::ios::binary);
+    GameMap map;
+    map.flag_modes = readMapHead(in, path);
     map.spawn_layer = readLayerKey(in, path);
     map.overview_layer = readLayerKey(in, path);
     readRaw(in, map.width_m);
@@ -559,17 +619,7 @@ GameMap loadMap(std::string const& path) {
             static_cast<std::size_t>(layer.grid_width) * layer.grid_height;
         layer.heights_m.resize(cell_count);
         layer.normals_xyz_m.resize(cell_count * 3);
-        for (std::size_t i = 0; i < cell_count; ++i) {
-            readRaw(in, layer.heights_m[i]);
-            if (in && !std::isfinite(layer.heights_m[i])) {
-                throw std::runtime_error("LoadMap: non-finite height at layer " +
-                                         std::to_string(l) + " sample " + std::to_string(i) +
-                                         " in " + path);
-            }
-            readRaw(in, layer.normals_xyz_m[i * 3 + 0]);
-            readRaw(in, layer.normals_xyz_m[i * 3 + 1]);
-            readRaw(in, layer.normals_xyz_m[i * 3 + 2]);
-        }
+        readLayerSamples(in, layer, l, path);
         readRaw(in, layer.style.fill_color.r);
         readRaw(in, layer.style.fill_color.g);
         readRaw(in, layer.style.fill_color.b);

@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <vector>
 
 #include "src/unbound/net/fragment.hpp"
@@ -98,16 +99,22 @@ inline constexpr std::size_t k_game_events_header_bytes = 6;
 /// \brief The most bytes one event takes in a k_game_events datagram: a fire or bounce whose
 ///   varints all take their 10 bytes (see encodeGameEvents). Other kinds take less.
 inline constexpr std::size_t k_max_game_event_wire_bytes = 92;
-/// \brief The most events one live k_game_events batch carries: as many worst-case events as fit,
-///   inside a reliable envelope, one unfragmented datagram.
+/// \brief How many worst-case events fit one k_game_events message inside a reliable envelope, in
+///   one unfragmented datagram: the fewest events any live batch but the last holds.
 /// \detail encodeReliable(seq, encodeGameEvents(events)) with this many events of any content is
 ///   at most k_max_whole_payload_bytes; with one more event of k_max_game_event_wire_bytes it is
-///   not. GameHost sends each joiner's pending events in event order, in batches of at most this
-///   many; the record feed keeps batches of up to k_max_game_events_per_message.
+///   not. GameHost cuts each joiner's pending events by encoded size (encodeGameEventBatches with
+///   k_live_game_events_max_bytes), so a batch of typical events holds several times this many;
+///   the record feed keeps batches of up to k_max_game_events_per_message.
 inline constexpr std::size_t k_game_events_per_datagram =
     (k_max_whole_payload_bytes - k_reliable_envelope_header_bytes - k_game_events_header_bytes) /
     k_max_game_event_wire_bytes;
 static_assert(k_game_events_per_datagram >= 1);
+
+/// \brief The most bytes one live k_game_events message takes: what one unfragmented datagram
+///   holds inside a reliable envelope.
+inline constexpr std::size_t k_live_game_events_max_bytes =
+    k_max_whole_payload_bytes - k_reliable_envelope_header_bytes;
 
 /// \brief A complete k_game_events datagram: the type byte, `u32 map_generation` (little-endian;
 ///   GameHost's count of map changes when the batch was produced), `u8 count`, then per event:
@@ -124,6 +131,20 @@ static_assert(k_game_events_per_datagram >= 1);
 ///   not carry are zero (weapon k_none), which is what toNetEvents and bounceNetEvents produce.
 [[nodiscard]] std::vector<std::byte> encodeGameEvents(std::vector<NetGameEvent> const& events,
                                                       std::uint32_t map_generation = 0);
+
+/// \brief `events` cut into consecutive k_game_events messages, each as large as fits
+///   `max_datagram_bytes`.
+/// \detail Greedy in event order: an event joins the open message when the message with it stays
+///   at most `max_datagram_bytes` bytes and at most k_max_game_events_per_message events, else
+///   it opens the next one. Each message is byte-identical to encodeGameEvents of its run of
+///   events (so its first event carries its tick as a delta from 0), every message holds at least
+///   one event, and the runs in order are exactly `events`. With `max_datagram_bytes` =
+///   k_live_game_events_max_bytes every message but the last holds at least
+///   k_game_events_per_datagram events. Empty `events` gives no message. Pure.
+/// \pre `max_datagram_bytes >= k_game_events_header_bytes + k_max_game_event_wire_bytes`.
+[[nodiscard]] std::vector<std::vector<std::byte>> encodeGameEventBatches(
+    std::span<NetGameEvent const> events, std::uint32_t map_generation,
+    std::size_t max_datagram_bytes);
 
 /// \brief The map generation of a k_game_events datagram; throws std::runtime_error on a wrong
 ///   type tag or a header cut short.

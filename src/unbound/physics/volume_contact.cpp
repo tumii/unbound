@@ -6,6 +6,8 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <optional>
+#include <span>
 #include <vector>
 
 #include "src/unbound/physics/collision.hpp"
@@ -27,12 +29,11 @@ Vec3<double> toNormal(IntervalBound const& bound) {
     return Vec3<double>{bound.normal_x, bound.normal_y, bound.normal_z};
 }
 
-// Whether layer floor_layer + 1 bounds no void from below at this column (carved or merged), and
-// the solid run holding floor_mm tops out at or below reach_mm.
-bool pairOpenOver(GameMap const& map, std::size_t floor_layer, MilliMeterF64 x_mm,
-                  MilliMeterF64 y_mm, double floor_mm, double reach_mm) {
+// Whether layer floor_layer + 1 bounds no void from below in the column `intervals` (carved or
+// merged), and the solid run holding floor_mm tops out at or below reach_mm.
+bool pairOpenOver(std::span<SolidInterval const> intervals, std::size_t floor_layer,
+                  double floor_mm, double reach_mm) {
     auto const ceiling_index = static_cast<std::uint32_t>(floor_layer + 1);
-    std::vector<SolidInterval> const intervals = solidIntervals(map, x_mm, y_mm);
     for (SolidInterval const& interval : intervals) {
         if (interval.lower.has_value() && interval.lower->face.origin == FaceOrigin::k_layer &&
             interval.lower->face.index == ceiling_index) {
@@ -54,11 +55,12 @@ bool pairOpenOver(GameMap const& map, std::size_t floor_layer, MilliMeterF64 x_m
 }
 
 /// \brief Whether `bottom_mm` is at or above the middle of the finite solid run whose lower bound
-///   is layer `floor_layer + 1` at this column; false when that run is absent or has no finite top.
-bool bodyOverSlab(GameMap const& map, std::size_t floor_layer, MilliMeterF64 x_mm,
-                  MilliMeterF64 y_mm, double bottom_mm) {
+///   is layer `floor_layer + 1` in the column `intervals`; false when that run is absent or has no
+///   finite top.
+bool bodyOverSlab(std::span<SolidInterval const> intervals, std::size_t floor_layer,
+                  double bottom_mm) {
     auto const ceiling_index = static_cast<std::uint32_t>(floor_layer + 1);
-    for (SolidInterval const& interval : solidIntervals(map, x_mm, y_mm)) {
+    for (SolidInterval const& interval : intervals) {
         if (!interval.lower.has_value() || interval.lower->face.origin != FaceOrigin::k_layer ||
             interval.lower->face.index != ceiling_index) {
             continue;
@@ -71,10 +73,11 @@ bool bodyOverSlab(GameMap const& map, std::size_t floor_layer, MilliMeterF64 x_m
     return false;
 }
 
-// Whether layer `floor_layer`'s raw height at this column lies in no solid interval: a void region
-// removed the floor surface there, so the pair bounds nothing the body could be wedged in.
-bool floorInOpenAir(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 y_mm, double floor_mm) {
-    for (SolidInterval const& interval : solidIntervals(map, x_mm, y_mm)) {
+// Whether layer `floor_layer`'s raw height `floor_mm` lies in none of the column's `intervals`: a
+// void region removed the floor surface there, so the pair bounds nothing the body could be wedged
+// in.
+bool floorInOpenAir(std::span<SolidInterval const> intervals, double floor_mm) {
+    for (SolidInterval const& interval : intervals) {
         double const bottom = interval.lower.has_value()
                                   ? interval.lower->height_mm.numerical_value_in(mm)
                                   : -std::numeric_limits<double>::infinity();
@@ -92,9 +95,18 @@ bool floorInOpenAir(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 y_mm, 
 
 VolumeContact classifyVolumeContact(GameMap const& map, FootprintDisc const& disc,
                                     MilliMeterF64 z_mm, std::optional<FaceId> prev_face) {
+    thread_local std::vector<SolidInterval> centre_intervals;
+    return classifyVolumeContact(map, disc, z_mm, prev_face, &centre_intervals);
+}
+
+VolumeContact classifyVolumeContact(GameMap const& map, FootprintDisc const& disc,
+                                    MilliMeterF64 z_mm, std::optional<FaceId> prev_face,
+                                    std::vector<SolidInterval>* centre_intervals) {
+    solidIntervalsInto(map, disc.x_mm, disc.y_mm, centre_intervals);
     // The same tolerance step() calls a body grounded within: a face the sim
     // treats as underfoot must classify as the support, never as a ceiling.
-    BearingFace const bearing = bearingFace(map, disc, z_mm, prev_face, k_ground_epsilon_mm * mm);
+    BearingFace const bearing =
+        bearingFace(map, disc, *centre_intervals, z_mm, prev_face, k_ground_epsilon_mm * mm);
 
     VolumeContact contact;
     if (!bearing.found) return contact;
@@ -111,7 +123,7 @@ VolumeContact classifyVolumeContact(GameMap const& map, FootprintDisc const& dis
     // column the height comes from. Its normal already points down out of
     // solidIntervals, i.e. at the body beneath it.
     double const ground_mm = bearing.height_mm.numerical_value_in(mm);
-    for (SolidInterval const& interval : solidIntervals(map, disc.x_mm, disc.y_mm)) {
+    for (SolidInterval const& interval : *centre_intervals) {
         if (!interval.lower.has_value()) continue;
         if (interval.lower->height_mm.numerical_value_in(mm) < ground_mm - k_ground_epsilon_mm) {
             continue;
@@ -133,10 +145,11 @@ MilliMeterF64 pinchDepth(GameMap const& map, std::size_t floor_layer, MilliMeter
     MilliMeterF64 const depth = body_height - (ceiling_mm - floor_mm) * mm;
     if (depth <= 0.0 * mm) return depth;
     double const reach_mm = (bottom_z_mm + body_height).numerical_value_in(mm);
-    if (pairOpenOver(map, floor_layer, x_mm, y_mm, floor_mm, reach_mm)) return 0.0 * mm;
-    if (bodyOverSlab(map, floor_layer, x_mm, y_mm, bottom_z_mm.numerical_value_in(mm)))
-        return 0.0 * mm;
-    if (floorInOpenAir(map, x_mm, y_mm, floor_mm)) return 0.0 * mm;
+    thread_local std::vector<SolidInterval> intervals;
+    solidIntervalsInto(map, x_mm, y_mm, &intervals);
+    if (pairOpenOver(intervals, floor_layer, floor_mm, reach_mm)) return 0.0 * mm;
+    if (bodyOverSlab(intervals, floor_layer, bottom_z_mm.numerical_value_in(mm))) return 0.0 * mm;
+    if (floorInOpenAir(intervals, floor_mm)) return 0.0 * mm;
     return depth;
 }
 
@@ -151,9 +164,16 @@ PinchClip clipPinch(MilliMeterF64 start_depth, MilliMeterF64 end_depth) {
 
 bool insideSolid(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 y_mm, MilliMeterF64 z_mm,
                  MilliMeterF64 tolerance_mm) {
+    thread_local std::vector<SolidInterval> intervals;
+    solidIntervalsInto(map, x_mm, y_mm, &intervals);
+    return insideSolid(intervals, z_mm, tolerance_mm);
+}
+
+bool insideSolid(std::span<SolidInterval const> intervals, MilliMeterF64 z_mm,
+                 MilliMeterF64 tolerance_mm) {
     double const z = z_mm.numerical_value_in(mm);
     double const tolerance = tolerance_mm.numerical_value_in(mm);
-    for (SolidInterval const& interval : solidIntervals(map, x_mm, y_mm)) {
+    for (SolidInterval const& interval : intervals) {
         double const bottom = interval.lower.has_value()
                                   ? interval.lower->height_mm.numerical_value_in(mm)
                                   : -std::numeric_limits<double>::infinity();
@@ -163,6 +183,33 @@ bool insideSolid(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 y_mm, Mil
         if (z > bottom + tolerance && z < top - tolerance) return true;
     }
     return false;
+}
+
+std::optional<MilliMeterF64> nearestOpenFeetZ(GameMap const& map, MilliMeterF64 x_mm,
+                                              MilliMeterF64 y_mm, MilliMeterF64 z_mm,
+                                              MilliMeterF64 height_mm, MilliMeterF64 tolerance_mm) {
+    double const z = z_mm.numerical_value_in(mm);
+    double const tolerance = tolerance_mm.numerical_value_in(mm);
+    for (SolidInterval const& interval : solidIntervals(map, x_mm, y_mm)) {
+        double const bottom = interval.lower.has_value()
+                                  ? interval.lower->height_mm.numerical_value_in(mm)
+                                  : -std::numeric_limits<double>::infinity();
+        double const top = interval.upper.has_value()
+                               ? interval.upper->height_mm.numerical_value_in(mm)
+                               : std::numeric_limits<double>::infinity();
+        if (!(z > bottom + tolerance && z < top - tolerance)) continue;
+        std::optional<double> up;
+        if (interval.upper.has_value()) up = top;
+        std::optional<double> down;
+        if (interval.lower.has_value()) {
+            double const feet = bottom - height_mm.numerical_value_in(mm);
+            if (!insideSolid(map, x_mm, y_mm, feet * mm, tolerance_mm)) down = feet;
+        }
+        if (up && (!down || std::abs(*up - z) <= std::abs(*down - z))) return *up * mm;
+        if (down) return *down * mm;
+        return std::nullopt;
+    }
+    return std::nullopt;
 }
 
 FootprintCylinder bodyCylinder(Vec3<Length> const& feet, Length radius, Length rise) {
@@ -182,7 +229,9 @@ namespace {
 // interval upper bound there, i.e. open above rather than buried under more
 // rock. A solid region's top only ever bears a body where it is exposed.
 bool topIsExposedAt(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 y_mm, double top_mm) {
-    for (SolidInterval const& interval : solidIntervals(map, x_mm, y_mm)) {
+    thread_local std::vector<SolidInterval> intervals;
+    solidIntervalsInto(map, x_mm, y_mm, &intervals);
+    for (SolidInterval const& interval : intervals) {
         if (!interval.upper.has_value()) continue;
         if (std::abs(interval.upper->height_mm.numerical_value_in(mm) - top_mm) <=
             k_ground_epsilon_mm) {
@@ -196,7 +245,9 @@ bool topIsExposedAt(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 y_mm, 
 // there, i.e. open below rather than resting on more rock.
 bool bottomIsExposedAt(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 y_mm,
                        double bottom_mm) {
-    for (SolidInterval const& interval : solidIntervals(map, x_mm, y_mm)) {
+    thread_local std::vector<SolidInterval> intervals;
+    solidIntervalsInto(map, x_mm, y_mm, &intervals);
+    for (SolidInterval const& interval : intervals) {
         if (!interval.lower.has_value()) continue;
         if (std::abs(interval.lower->height_mm.numerical_value_in(mm) - bottom_mm) <=
             k_ground_epsilon_mm) {

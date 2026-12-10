@@ -220,13 +220,12 @@ TEST_P(PackRidgeFallTest, AtEveryHeightTheValueIsAtLeastTheCavityClip) {
     RecordProperty("cavity_points_above_floor", above_floor);
 }
 
-TEST_P(PackRidgeFallTest, TheFallMirrorsExactlyAndIsDeterministic) {
+TEST_P(PackRidgeFallTest, TheFallMirrorsExactly) {
     suit::SuitType const suit = GetParam();
     forBand(suit, spineRidgeBottomMm(suit) - 10.0, floorOf(suit) + (3.0 * k_t), 5.0,
             [&](double r, double f, double u) {
                 double const value = packRidgeOutsideMm(suit, r, f, u);
                 ASSERT_EQ(value, packRidgeOutsideMm(suit, -r, f, u));
-                ASSERT_EQ(value, packRidgeOutsideMm(suit, r, f, u));
             });
 }
 

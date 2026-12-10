@@ -350,4 +350,16 @@ struct LoadoutRowColumns {
     return layout;
 }
 
+/// \brief The rect around the whole column: the column's x and width, from team.y down to
+///   settings.y + settings.h. Pure.
+[[nodiscard]] constexpr PanelRect funnelColumnBounds(FunnelColumnLayout const& layout) {
+    return {layout.team.x, layout.team.y, layout.team.w,
+            layout.settings.y + layout.settings.h - layout.team.y};
+}
+
+/// \brief Whether (`x`, `y`) lies inside `rect`, edges included. Pure.
+[[nodiscard]] constexpr bool panelContains(PanelRect const& rect, float x, float y) {
+    return x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h;
+}
+
 }  // namespace unbound::ui

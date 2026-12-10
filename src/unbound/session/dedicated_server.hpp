@@ -5,6 +5,9 @@
 // The dedicated headless server: the whole `--serve` runnable.
 
 #include <cstdint>
+#include <filesystem>
+#include <optional>
+#include <string>
 
 #include "src/unbound/session/hosting.hpp"
 #include "src/unbound/world/map_data.hpp"
@@ -12,6 +15,16 @@
 #include "unbound/state/rules.hpp"
 
 namespace unbound {
+
+/// \brief A dedicated server run's profile capture (`--profile-out`, `--profile-seconds`).
+/// \detail `out` empty: no capture. `seconds`: the run stops by itself after that long (it still
+///   stops on platform::stopRequested() first). `source` is the command line the capture's summary
+///   names.
+struct ServeProfile {
+    std::filesystem::path out;
+    std::optional<int> seconds;
+    std::string source;
+};
 
 /// \brief The dedicated headless server -- the `--serve` runnable and the config panel's
 ///   Serve tab: the PURE authoritative side (no ego, no window; bots + joiners served over
@@ -41,11 +54,12 @@ namespace unbound {
 ///   `GameHost::kickAgent`/`forceSpectate`/`forceTeam` (a bot's `/team` is a kick plus one
 ///   same-suit bot on the new team). `GameHost::setCommandSessionFacts` is refreshed after every
 ///   roster or map change. `map`'s own copy is used only to build the FIRST world -- from then on
-///   this thread reads its own freshly loaded copy for spawn placement. Blocks forever; terminate
-///   the process to stop. `upnp_enabled` (GameConfig::upnp) starts a HostPortMapping right
-///   after `port` is bound; since this function only returns by
-///   process termination, that mapping is released on a clean stop but not on a kill/Ctrl-C
-///   (there is no signal handler on this path today) -- it then simply expires with its lease.
+///   this thread reads its own freshly loaded copy for spawn placement. Runs until
+///   platform::stopRequested() (platform/stop_signal.hpp: the caller installs the handlers, so
+///   Ctrl-C or SIGTERM stops it), checked once per tick; it then logs "[serve] stopping" and
+///   returns. `upnp_enabled` (GameConfig::upnp) starts a HostPortMapping right after `port` is
+///   bound; returning releases that mapping (a kill that skips the handlers leaves it to expire
+///   with its lease).
 ///   `serve_settings.admin_password` goes to GameHost::setAdminPassword before the first poll.
 ///   Replay recording: a server-role replay::RecordingSession over
 ///   `serve_settings.replay` with `ring` forced off. GameHost::setRecordFeed(true) runs before the
@@ -58,10 +72,22 @@ namespace unbound {
 ///   privately to its sender and logged as "[serve] <line>". GameHost::setRecordingStatus is set
 ///   at start and after every executed command. A file that cannot be created is logged as
 ///   "[serve] recording failed: <what>" and leaves recording off.
+///   Pacing and load: the loop holds a platform::TimerResolutionRequest for its whole run and
+///   sleeps until each next tick's absolute deadline (an overrun is caught up back to back). Every
+///   iteration's work time and its backlog past the next deadline feed a TickLoadMeter
+///   (session/tick_load.hpp); each completed window is logged as "[serve] <tickLoadLine>" while
+///   a player is connected, and a window with sustainedOverrun also logs "[serve] warning: falling
+///   behind the tick rate (<late> of <ticks> ticks late)", players or not.
+///   `capture`: with a non-empty `capture.out` the loop records a "serve" ThreadProfile (capture
+///   retention and warm-up, one frame per iteration with the scopes serve.poll, serve.tick,
+///   serve.record and serve.commands, the tick as its budget) and writes it with
+///   profile::writeCapture to `capture.out` after the loop ends, logging "[profile] wrote
+///   <out>/trace.json and <out>/summary.json". `capture.seconds` ends the loop that long after it
+///   started, logged as "[serve] --profile-seconds reached".
 void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::uint16_t port,
                         MovementConstraint session_constraint, ModeRules mode_rules,
                         std::int32_t ctf_overtime_min, double respawn_delay_s,
                         double spawn_reservation_distance_m, int bots, int bot_team,
-                        bool upnp_enabled);
+                        bool upnp_enabled, ServeProfile const& capture = {});
 
 }  // namespace unbound

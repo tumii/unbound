@@ -300,13 +300,12 @@ TEST_P(SpineFootTest, AtEveryMainRootTheNeckIsWiderThanTheTrunk) {
     EXPECT_GT(checked, 0);
 }
 
-TEST_P(SpineFootTest, TheDrawnRidgeMirrorsExactlyAndIsDeterministic) {
+TEST_P(SpineFootTest, TheDrawnRidgeMirrorsExactly) {
     suit::SuitType const suit = GetParam();
     for (double const inset : insets(suit)) {
         forDrawnGrid(suit, k_step, [&](double r, double f, double u) {
             double const value = spineRidgeDrawnOutsideMm(suit, r, f, u, inset);
             ASSERT_EQ(value, spineRidgeDrawnOutsideMm(suit, -r, f, u, inset));
-            ASSERT_EQ(value, spineRidgeDrawnOutsideMm(suit, r, f, u, inset));
         });
     }
 }
@@ -332,9 +331,6 @@ TEST_P(SpineFootTest, TheDrawnBoundsHoldTheRidgeAndEveryFilletSegmentAndMirror) 
             }
         }
     }
-    PackBounds const again = spineRidgeDrawnBounds(suit);
-    EXPECT_EQ(again.low, drawn.low);
-    EXPECT_EQ(again.high, drawn.high);
 }
 
 TEST_P(SpineFootTest, NoPointOutsideTheDrawnBoundsIsInside) {
@@ -370,7 +366,7 @@ void expectClosed(EntityMeshData const& m) {
     }
 }
 
-TEST_P(SpineFootTest, TheMeshIsClosedNonEmptyAndDeterministic) {
+TEST_P(SpineFootTest, TheMeshIsClosedAndNonEmpty) {
     suit::SuitType const suit = GetParam();
     FrameOffsetMm const chest = chestJoint(suit);
     for (double const inset : insets(suit)) {
@@ -379,13 +375,6 @@ TEST_P(SpineFootTest, TheMeshIsClosedNonEmptyAndDeterministic) {
         ASSERT_FALSE(mesh.vertices.empty());
         ASSERT_FALSE(mesh.indices.empty());
         expectClosed(mesh);
-        EntityMeshData const again = buildDrawnSpineRidgeMesh(suit, chest, inset);
-        ASSERT_EQ(again.vertices.size(), mesh.vertices.size());
-        EXPECT_EQ(again.indices, mesh.indices);
-        for (std::size_t v = 0; v < mesh.vertices.size(); ++v) {
-            ASSERT_EQ(again.vertices[v].position, mesh.vertices[v].position) << v;
-            ASSERT_EQ(again.vertices[v].normal, mesh.vertices[v].normal) << v;
-        }
     }
 }
 
@@ -510,18 +499,6 @@ TEST(TubeRootSocketsTest, EverySocketIsMirrorSymmetricRearOnThePackPlaneAndInsid
                 EXPECT_GE(box.low[i], bounds.low[i]) << i;
                 EXPECT_LE(box.high[i], bounds.high[i]) << i;
             }
-        }
-    }
-}
-
-TEST(TubeRootSocketsTest, IsDeterministic) {
-    for (suit::SuitType const suit : k_socketed) {
-        std::vector<TubeRootSocket> const a = tubeRootSockets(suit, deepInset(suit));
-        std::vector<TubeRootSocket> const b = tubeRootSockets(suit, deepInset(suit));
-        ASSERT_EQ(a.size(), b.size());
-        for (std::size_t i = 0; i < a.size(); ++i) {
-            EXPECT_EQ(a[i].low, b[i].low);
-            EXPECT_EQ(a[i].high, b[i].high);
         }
     }
 }

@@ -78,7 +78,10 @@ class SoundMixer {
     ///   scene. A releasing k_spin voice gets spin targets
     ///   {0, 0}. A voice is keyed by (source_id, kind, weapon). Keeps scene.agents as the poses
     ///   positional voice lines follow (until the next setScene).
-    void setScene(SoundScene scene);
+    void setScene(SoundScene const& scene);
+    /// \brief Whether the last setScene left a picked newcomer without a voice (its kind was at
+    ///   its cap), so applying the same scene again may admit it once a slot has finished.
+    [[nodiscard]] bool newcomerWaiting() const { return m_newcomer_waiting; }
 
     /// \brief Offers one one-shot.
     /// \detail Dropped when event.tape_epoch_ns < epochNs(); a newer epoch is adopted first (as in
@@ -153,6 +156,7 @@ class SoundMixer {
     std::int64_t m_epoch_ns = 0;
     std::int64_t m_scene_stamp_ns = 0;
     std::vector<SourcePose> m_scene_agents;
+    bool m_newcomer_waiting = false;
     std::array<std::shared_ptr<std::vector<float> const>,
                static_cast<std::size_t>(VoiceLineId::k_count)>
         m_voice_clips;
@@ -164,11 +168,13 @@ class SoundMixer {
 };
 
 /// \brief One sound-thread poll on `mixer`, in this order: setListener(listener),
-///   setScene(scene), setKindVolumes(volumes), then push(e) for every element of `events` in
-///   order. So an event produced under a scene's new epoch is never dropped as older than the
-///   mixer's epoch, and every event is placed against `listener`.
+///   setScene(*scene) unless `scene` is null (the scene applied before is kept),
+///   setKindVolumes(volumes), then push(e) for every element of `events` in order. So an event
+///   produced under a scene's new epoch is never dropped as older than the mixer's epoch, and
+///   every event is placed against `listener`.
 /// \pre mixer is non-null.
 void applySoundPoll(SoundMixer* mixer, std::vector<SoundEvent> const& events,
-                    ListenerPose const& listener, SoundScene scene, SoundKindVolumes volumes);
+                    ListenerPose const& listener, SoundScene const* scene,
+                    SoundKindVolumes volumes);
 
 }  // namespace unbound

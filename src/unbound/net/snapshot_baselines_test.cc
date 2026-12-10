@@ -696,5 +696,43 @@ TEST(SnapshotBaselinesPartsTest, RememberingACompleteResultMakesALaterDeltaDecod
     expectWholePart(baselines.decodeParts(partsOf(&p.base, p.target, 2, k_tight)), p.target, 2);
 }
 
+// decode's joined records of a complete snapshot equal the records remember(ReceivedSnapshot)
+// rebuilds from its world, so remembering either gives the same baseline: a following delta
+// decodes the same through both.
+TEST(SnapshotBaselinesTest, DecodedRecordsEqualTheRebuiltOnesAndServeAsTheSameBase) {
+    for (SnapshotSections const m : {k_lean, SnapshotSections::k_full}) {
+        for (Owner const owner : {Owner{}, Owner{2}}) {
+            SnapshotSections const sections = owner ? m | SnapshotSections::k_per_viewer : m;
+            WorldState const w0 = ownedWorldAt(10, {1, 2, 3});
+            WorldState const w1 = ownedWorldAt(15, {1, 3, 4});
+            SnapshotBaselines const empty;
+            Datagrams const first = deltaParts(nullptr, sections, owner, w0, sections, owner, 3);
+            std::vector<std::vector<std::byte> const*> pointers;
+            for (std::vector<std::byte> const& part : first) pointers.push_back(&part);
+            std::optional<DecodedSnapshot> decoded = empty.decode(pointers);
+            ASSERT_TRUE(decoded.has_value());
+            ASSERT_TRUE(decoded->snapshot.complete);
+            EXPECT_EQ(decoded->records,
+                      snapshotRecords(decoded->snapshot.world, decoded->snapshot.sections, nullptr,
+                                      decoded->snapshot.owner));
+
+            SnapshotBaselines rebuilt;
+            rebuilt.remember(decoded->snapshot);
+            SnapshotBaselines kept;
+            kept.remember(tickNs(w0), std::move(decoded->records));
+            EXPECT_TRUE(kept.holds(tickNs(w0)));
+            EXPECT_FALSE(kept.holds(tickNs(w1)));
+            Datagrams const next = deltaParts(&w0, sections, owner, w1, sections, owner, 4);
+            std::optional<ReceivedSnapshot> const via_rebuilt = rebuilt.decodeParts(next);
+            std::optional<ReceivedSnapshot> const via_kept = kept.decodeParts(next);
+            ASSERT_TRUE(via_rebuilt.has_value());
+            ASSERT_TRUE(via_kept.has_value());
+            EXPECT_EQ(serializeWorldState(via_kept->world, sections),
+                      serializeWorldState(via_rebuilt->world, sections));
+            EXPECT_EQ(via_kept->owner, via_rebuilt->owner);
+        }
+    }
+}
+
 }  // namespace
 }  // namespace unbound

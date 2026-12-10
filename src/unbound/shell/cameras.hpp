@@ -173,6 +173,12 @@ struct SpectatorStepContext {
 [[nodiscard]] std::vector<PlayerState> spectatorTargets(CameraState const& state,
                                                         SessionView const& view);
 
+/// \brief Replaces the contents of `*targets` with spectatorTargets(state, view), reusing its
+///   capacity.
+/// \pre `targets` is non-null.
+void refillSpectatorTargets(CameraState const& state, SessionView const& view,
+                            std::vector<PlayerState>* targets);
+
 /// \brief The spectator camera tuning from the graphics config's five `spectator_*` fields.
 [[nodiscard]] ui::CameraTuning cameraTuningFrom(GameConfig const& config);
 
@@ -213,7 +219,6 @@ CameraEffects enterMouselook(CameraState& state, int target, CameraContext const
 /// \detail In play with no respawn awaited the slice re-clamps to the vertical plane through
 ///   `last_ego_pos_mm` along the heading (returned in effects.slice); otherwise the active slice
 ///   stays. The clamp to the resulting slice is issued when the session owns the clamp.
-/// \todo ISSUE 26-09-26-14 no_slice listen host swap failure demotes every joiner
 [[nodiscard]] CameraEffects leaveMouselook(CameraState& state, CameraContext const& context,
                                            ShellSession const& session, RequestState& ids,
                                            ShellRequests& requests);
@@ -380,7 +385,6 @@ void followFromHud(CameraState& state, std::uint64_t agent_id);
 ///   last_followed_id and spectator_look_yaw follow the frame, which is returned. Otherwise the
 ///   follow resets and nothing is returned. The wheel notches clear every call. The announcement
 ///   restarts on every new follow target and ends when the follow ends.
-/// \todo ISSUE 26-09-30-05 Kill-cam and follow announcement UI gaps
 [[nodiscard]] std::optional<ui::SpectatorFrame> stepSpectatorCamera(
     CameraState& state, FrameInputs const& in, SpectatorStepContext const& context);
 

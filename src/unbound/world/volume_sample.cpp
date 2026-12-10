@@ -9,7 +9,9 @@
 #include <limits>
 #include <numbers>
 #include <optional>
-#include <set>
+#include <span>
+#include <utility>
+#include <vector>
 
 #include "src/unbound/world/terrain_square.hpp"
 
@@ -81,11 +83,11 @@ std::optional<std::size_t> columnCellIndex(GameMap const& map, double x_mm, doub
 
 // The ascending region ids indexed at one cell, or an empty span for an
 // out-of-range/unbuilt index.
-std::vector<std::uint32_t> cellRegionIds(GameMap const& map, std::size_t cell) {
+std::span<std::uint32_t const> cellRegionIds(GameMap const& map, std::size_t cell) {
     if (map.region_index_offsets.size() <= cell + 1) return {};
     std::uint32_t const begin = map.region_index_offsets[cell];
     std::uint32_t const end = map.region_index_offsets[cell + 1];
-    return {map.region_index_ids.begin() + begin, map.region_index_ids.begin() + end};
+    return std::span<std::uint32_t const>{map.region_index_ids}.subspan(begin, end - begin);
 }
 
 // The inclusive column-index box a footprint's AABB overlaps on layer 0's
@@ -126,14 +128,17 @@ std::vector<std::uint32_t> footprintCandidateRegions(GameMap const& map, double 
     FootprintColumnRange const range = footprintColumnRange(map, x_mm, y_mm, radius_mm);
     if (!range.valid) return {};
     MapLayer const& grid = map.layers[0];
-    std::set<std::uint32_t> ids;
+    std::vector<std::uint32_t> ids;
     for (int iy = range.iy_lo; iy <= range.iy_hi; ++iy) {
         for (int ix = range.ix_lo; ix <= range.ix_hi; ++ix) {
             std::size_t const cell = static_cast<std::size_t>(iy) * grid.grid_width + ix;
-            for (std::uint32_t id : cellRegionIds(map, cell)) ids.insert(id);
+            std::span<std::uint32_t const> const cell_ids = cellRegionIds(map, cell);
+            ids.insert(ids.end(), cell_ids.begin(), cell_ids.end());
         }
     }
-    return {ids.begin(), ids.end()};
+    std::ranges::sort(ids);
+    ids.erase(std::ranges::unique(ids).begin(), ids.end());
+    return ids;
 }
 
 bool pointInRegionShape(GameMap const& map, Region const& r, double x, double y) {
@@ -422,8 +427,8 @@ void buildBaseParity(GameMap const& map, double x_mm, double y_mm,
 // surface. Order is preserved.
 void subtractSpan(std::vector<WorkInterval>* intervals, double z0, double z1,
                   WorkBound const& bound_at_z0, WorkBound const& bound_at_z1) {
-    std::vector<WorkInterval> result;
-    result.reserve(intervals->size() + 1);
+    thread_local std::vector<WorkInterval> result;
+    result.clear();
     for (WorkInterval const& iv : *intervals) {
         if (iv.hi_mm <= z0 || iv.lo_mm >= z1) {
             result.push_back(iv);
@@ -447,7 +452,7 @@ void subtractSpan(std::vector<WorkInterval>* intervals, double z0, double z1,
         }
         // Else: iv fully consumed by the void span -- dropped.
     }
-    *intervals = std::move(result);
+    std::swap(*intervals, result);
 }
 
 // Adds [z0, z1] into `intervals`, merging with anything it overlaps or
@@ -464,7 +469,10 @@ void addSpan(std::vector<WorkInterval>* intervals, double z0, double z1,
     std::optional<WorkBound> merged_lower = bound_at_z0;
     std::optional<WorkBound> merged_upper = bound_at_z1;
 
-    std::vector<WorkInterval> before, after;
+    thread_local std::vector<WorkInterval> before;
+    thread_local std::vector<WorkInterval> after;
+    before.clear();
+    after.clear();
     for (WorkInterval const& iv : *intervals) {
         bool const touches = !(iv.hi_mm < merged_lo || iv.lo_mm > merged_hi);
         if (!touches) {
@@ -481,38 +489,40 @@ void addSpan(std::vector<WorkInterval>* intervals, double z0, double z1,
         }
     }
 
-    std::vector<WorkInterval> result = std::move(before);
     WorkInterval merged;
     merged.lo_mm = merged_lo;
     merged.hi_mm = merged_hi;
     merged.lower = merged_lower;
     merged.upper = merged_upper;
-    result.push_back(merged);
-    for (WorkInterval const& iv : after) result.push_back(iv);
-    *intervals = std::move(result);
+    before.push_back(merged);
+    before.insert(before.end(), after.begin(), after.end());
+    std::swap(*intervals, before);
 }
 
 // Merges touching/overlapping intervals in a sorted list, dropping interior
 // bounds -- the converging-cavern case: a ceiling that has descended exactly
 // onto its floor leaves no zero-thickness face, just solid rock straight
 // through.
+// Compacts in place: entry `kept` is the last merged interval, and every later input entry
+// either extends it or becomes the next one.
 void mergeTouching(std::vector<WorkInterval>* intervals) {
     if (intervals->empty()) return;
-    std::vector<WorkInterval> merged;
-    merged.push_back((*intervals)[0]);
-    for (std::size_t i = 1; i < intervals->size(); ++i) {
-        WorkInterval& last = merged.back();
-        WorkInterval const& cur = (*intervals)[i];
+    std::vector<WorkInterval>& list = *intervals;
+    std::size_t kept = 0;
+    for (std::size_t i = 1; i < list.size(); ++i) {
+        WorkInterval& last = list[kept];
+        WorkInterval const& cur = list[i];
         if (cur.lo_mm <= last.hi_mm + k_touch_eps_mm) {
             if (cur.hi_mm > last.hi_mm) {
                 last.hi_mm = cur.hi_mm;
                 last.upper = cur.upper;
             }
         } else {
-            merged.push_back(cur);
+            ++kept;
+            if (kept != i) list[kept] = cur;
         }
     }
-    *intervals = std::move(merged);
+    list.resize(kept + 1);
 }
 
 // One bound a region span contributes at `height_mm`: the region's face id
@@ -643,10 +653,10 @@ bool pointInSolidColumn(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 y_
 
 namespace {
 
-/// \brief The public form of merged work intervals: the same heights, faces and normals.
-std::vector<SolidInterval> toSolidIntervals(std::vector<WorkInterval> const& intervals) {
-    std::vector<SolidInterval> out;
-    out.reserve(intervals.size());
+/// \brief The public form of merged work intervals written into `out` (cleared first): the same
+///   heights, faces and normals.
+void toSolidIntervals(std::vector<WorkInterval> const& intervals, std::vector<SolidInterval>* out) {
+    out->clear();
     auto const to_bound = [](WorkBound const& w) {
         IntervalBound b;
         b.height_mm = w.height_mm * mm;
@@ -660,29 +670,37 @@ std::vector<SolidInterval> toSolidIntervals(std::vector<WorkInterval> const& int
         SolidInterval si;
         if (iv.lower.has_value()) si.lower = to_bound(*iv.lower);
         if (iv.upper.has_value()) si.upper = to_bound(*iv.upper);
-        out.push_back(si);
+        out->push_back(si);
     }
-    return out;
 }
 
 }  // namespace
 
-std::vector<SolidInterval> solidIntervals(GameMap const& map, MilliMeterF64 x_mm,
-                                          MilliMeterF64 y_mm) {
-    std::vector<LayerSample> samples;
-    std::vector<WorkInterval> intervals;
+void solidIntervalsInto(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 y_mm,
+                        std::vector<SolidInterval>* out) {
+    thread_local std::vector<LayerSample> samples;
+    thread_local std::vector<WorkInterval> intervals;
     solidWorkIntervals(map, x_mm.numerical_value_in(mm), y_mm.numerical_value_in(mm), samples,
                        intervals);
-    return toSolidIntervals(intervals);
+    toSolidIntervals(intervals, out);
+}
+
+std::vector<SolidInterval> solidIntervals(GameMap const& map, MilliMeterF64 x_mm,
+                                          MilliMeterF64 y_mm) {
+    std::vector<SolidInterval> out;
+    solidIntervalsInto(map, x_mm, y_mm, &out);
+    return out;
 }
 
 std::vector<SolidInterval> solidIntervalsWithout(GameMap const& map, MilliMeterF64 x_mm,
                                                  MilliMeterF64 y_mm, std::uint32_t region_id) {
-    std::vector<LayerSample> samples;
-    std::vector<WorkInterval> intervals;
+    thread_local std::vector<LayerSample> samples;
+    thread_local std::vector<WorkInterval> intervals;
     solidWorkIntervals(map, x_mm.numerical_value_in(mm), y_mm.numerical_value_in(mm), samples,
                        intervals, region_id);
-    return toSolidIntervals(intervals);
+    std::vector<SolidInterval> out;
+    toSolidIntervals(intervals, &out);
+    return out;
 }
 
 namespace {
@@ -857,7 +875,6 @@ std::vector<BoundaryContact> nearestBoundaries(GameMap const& map,
         ResolvedSpan const span = resolveRegionSpan(map, r, boundary.x_mm, boundary.y_mm);
         if (!span.valid) continue;
         if (span.z1_mm < z_bottom || span.z0_mm > z_top) continue;
-        // ISSUE 26-11-19-02 touching layer-gap voids push a body back from their shared edge
         if (r.sign == RegionSign::k_void && !boundary.inside) continue;
         if (isOpenVoid(r) &&
             !voidWallActsOn(map, region_id, boundary.x_mm, boundary.y_mm, span, z_bottom, z_top)) {
@@ -1010,9 +1027,8 @@ std::optional<double> firstPolygonCrossing(GameMap const& map, Region const& r, 
 // any interval below the one holding it can only have a lower top -- taking the
 // embedded answer the moment it is found is therefore the same as taking the
 // best of both.
-std::optional<FaceId> columnSupportFace(GameMap const& map, double x_mm, double y_mm, double z_mm,
-                                        double tolerance_mm) {
-    std::vector<SolidInterval> const intervals = solidIntervals(map, x_mm * mm, y_mm * mm);
+std::optional<FaceId> intervalsSupportFace(std::span<SolidInterval const> intervals, double z_mm,
+                                           double tolerance_mm) {
     std::optional<IntervalBound> best_at_or_below;
     for (SolidInterval const& iv : intervals) {
         if (!iv.upper.has_value()) continue;
@@ -1037,6 +1053,14 @@ std::optional<FaceId> columnSupportFace(GameMap const& map, double x_mm, double 
     }
     if (best_at_or_below.has_value()) return best_at_or_below->face;
     return std::nullopt;
+}
+
+// intervalsSupportFace over the column at (x, y).
+std::optional<FaceId> columnSupportFace(GameMap const& map, double x_mm, double y_mm, double z_mm,
+                                        double tolerance_mm) {
+    thread_local std::vector<SolidInterval> intervals;
+    solidIntervalsInto(map, x_mm * mm, y_mm * mm, &intervals);
+    return intervalsSupportFace(intervals, z_mm, tolerance_mm);
 }
 
 // Deterministic footprint sample offsets: the center plus 8 points evenly
@@ -1086,13 +1110,21 @@ CenterFaceSample sampleFaceAtCenter(GameMap const& map, FaceId face, double cx, 
 
 BearingFace bearingFace(GameMap const& map, FootprintDisc const& disc, MilliMeterF64 z_mm,
                         std::optional<FaceId> prev_face, MilliMeterF64 rest_tolerance_mm) {
+    thread_local std::vector<SolidInterval> centre_intervals;
+    solidIntervalsInto(map, disc.x_mm, disc.y_mm, &centre_intervals);
+    return bearingFace(map, disc, centre_intervals, z_mm, prev_face, rest_tolerance_mm);
+}
+
+BearingFace bearingFace(GameMap const& map, FootprintDisc const& disc,
+                        std::span<SolidInterval const> centre_intervals, MilliMeterF64 z_mm,
+                        std::optional<FaceId> prev_face, MilliMeterF64 rest_tolerance_mm) {
     double const cx = disc.x_mm.numerical_value_in(mm);
     double const cy = disc.y_mm.numerical_value_in(mm);
     double const radius = std::max(0.0, disc.radius_mm.numerical_value_in(mm));
     double const z = z_mm.numerical_value_in(mm);
     double const tolerance = rest_tolerance_mm.numerical_value_in(mm);
 
-    std::optional<FaceId> const center_face = columnSupportFace(map, cx, cy, z, tolerance);
+    std::optional<FaceId> const center_face = intervalsSupportFace(centre_intervals, z, tolerance);
 
     bool prev_qualifies = false;
     if (prev_face.has_value()) {

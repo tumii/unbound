@@ -74,8 +74,10 @@ struct HostCommandOutcome {
 ///       loaded map's flag_modes, stem)` has a value (name: the candidate preset when non-empty,
 ///       else modeName(candidate kind)), nothing changes: no map, rules, preset, rebuild, team
 ///       reset or replay restart, and no flag is set. "[<log_tag>] map '<stem>' refused: <line>"
-///       is printed and the refusal line alone goes privately to the sender.
+///       is printed and the refusal line alone answers the sender (host.replyToRequester:
+///       privately, or broadcast when the sender cannot read it).
 ///     - On success: `owned_map` holds it, `active_map` points at it, and `map_stem = stem`.
+///       The change lasts for this session only; nothing is written to the configuration.
 ///       With a mode, `mode_rules = rulesForModeChange(*mode, preset.value_or(""),
 ///       configured_rules, ctf_overtime_min, rule_overlay)`, `running_preset =
 ///       preset.value_or("")` and `host.setModeRules(mode_rules)`, before the rebuild. Without
@@ -88,11 +90,11 @@ struct HostCommandOutcome {
 ///       log_tag)` (a new map recording even when the stem is the current one).
 ///     - When the load throws a std::exception (a stem with no map file, an unreadable or
 ///       malformed file): "[<log_tag>] map '<stem>' failed to load: <what>" is printed and the
-///       private line "failed to load <stem>" goes to the sender. Nothing in the target changes
-///       (`rule_overlay` and `running_preset` included), no flag is set. A std::exception thrown
-///       later in the success path (by the rebuild) takes the same report, with `owned_map`,
-///       `active_map`, `map_stem` (and `mode_rules` and `running_preset` where they were set
-///       above) already changed and no flag set.
+///       line "failed to load <stem>" answers the sender (host.replyToRequester). Nothing in the
+///       target changes (`rule_overlay` and `running_preset` included), no flag is set. A
+///       std::exception thrown later in the success path (by the rebuild) takes the same report,
+///       with `owned_map`, `active_map`, `map_stem` (and `mode_rules` and `running_preset` where
+///       they were set above) already changed and no flag set.
 ///   - RestartCommand: rebuild; then `restartReplayMap(replay, map_stem, log_tag)`;
 ///     `world_rebuilt`.
 ///   - SetModeCommand{kind, preset}: `mode_rules`, `running_preset` and `setModeRules` as for a

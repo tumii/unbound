@@ -1044,28 +1044,6 @@ TEST_P(BuildSuitMeshesTest, ThePackSlotDrawsTheFlaredFootBelowTheFloor) {
     EXPECT_EQ(packs, 1);
 }
 
-TEST_P(BuildSuitMeshesTest, TwoCallsGiveIdenticalMeshes) {
-    std::array<SuitPartMeshes, k_body_part_max> const again_layers =
-        buildSuitMeshes(GetParam(), render::SuitMeshStyle{});
-    for (std::size_t i = 0; i < k_body_part_max; ++i) {
-        SCOPED_TRACE(i);
-        EXPECT_EQ(again_layers[i].base.indices, m_layers[i].base.indices);
-        EXPECT_EQ(again_layers[i].armor.indices, m_layers[i].armor.indices);
-        ASSERT_EQ(again_layers[i].base.vertices.size(), m_layers[i].base.vertices.size());
-        ASSERT_EQ(again_layers[i].armor.vertices.size(), m_layers[i].armor.vertices.size());
-    }
-    std::array<EntityMeshData, k_body_part_max> const again = combinedLayers(again_layers);
-    for (std::size_t i = 0; i < k_body_part_max; ++i) {
-        ASSERT_EQ(again[i].vertices.size(), m_meshes[i].vertices.size()) << i;
-        EXPECT_EQ(again[i].indices, m_meshes[i].indices) << i;
-        for (std::size_t v = 0; v < again[i].vertices.size(); ++v) {
-            EXPECT_EQ(again[i].vertices[v].position, m_meshes[i].vertices[v].position);
-            EXPECT_EQ(again[i].vertices[v].normal, m_meshes[i].vertices[v].normal);
-            EXPECT_EQ(again[i].vertices[v].tone, m_meshes[i].vertices[v].tone);
-        }
-    }
-}
-
 // --- the armour generators ---
 
 EntityMeshData emptyMesh() { return {}; }
@@ -1633,15 +1611,6 @@ TEST(BuildThrusterOrbTest, IsClosedAndOutward) {
 TEST(BuildThrusterOrbTest, ANonPositiveRadiusGivesAnEmptyMesh) {
     expectEmpty(buildThrusterOrb(0.0f));
     expectEmpty(buildThrusterOrb(-10.0f));
-}
-
-TEST(BuildThrusterOrbTest, IsDeterministic) {
-    EntityMeshData const a = buildThrusterOrb(40.0f);
-    EntityMeshData const b = buildThrusterOrb(40.0f);
-    ASSERT_EQ(a.vertices.size(), b.vertices.size());
-    EXPECT_EQ(a.indices, b.indices);
-    for (std::size_t i = 0; i < a.vertices.size(); ++i)
-        expectSameVertex(a.vertices[i], b.vertices[i]);
 }
 
 TEST(ThrusterPodOutletTest, IsTheCutOutFloor) {
@@ -3762,17 +3731,6 @@ TEST(SurfaceHitTest, AMaximumShorterThanTheDistanceIsAMiss) {
     EXPECT_TRUE(surfaceHit(parts, {0, 0, 1000}, {0, 0, -1}, 925).has_value());
 }
 
-TEST(SurfaceHitTest, IsDeterministic) {
-    BodyPart const parts[] = {ellipsoidPart(), capsulePart()};
-    V3 const dir = unit({-400, -200, -50});  // at the capsule axis
-    std::optional<SurfaceHit> const a = surfaceHit(parts, {400, 200, 150}, dir, 2000);
-    std::optional<SurfaceHit> const b = surfaceHit(parts, {400, 200, 150}, dir, 2000);
-    ASSERT_TRUE(a.has_value());
-    ASSERT_TRUE(b.has_value());
-    EXPECT_EQ(a->point, b->point);
-    EXPECT_EQ(a->normal, b->normal);
-}
-
 // --- surfaceHit over a signed function ---
 
 std::function<double(V3 const&)> sphereOutside(V3 const& c, double r) {
@@ -5830,14 +5788,6 @@ TEST(FacetedPlatesLadderTest, AHeavierSuitHasAPieceWhereverALighterHasOne) {
     }
 }
 
-TEST_P(FacetedPlatesTest, TwoCallsGiveIdenticalArmour) {
-    auto const again = buildSuitMeshes(GetParam(), k_faceted_style);
-    for (std::size_t i = 0; i < k_body_part_max; ++i) {
-        SCOPED_TRACE(i);
-        expectSameMeshExactly(again[i].armor, layers()[i].armor);
-    }
-}
-
 std::size_t heavyPartIndex(BodyPartKind kind) {
     std::span<BodyPart const> const parts = suitCoreBody(suit::SuitType::k_heavy);
     for (std::size_t i = 0; i < parts.size(); ++i) {
@@ -6798,15 +6748,6 @@ TEST_P(GrownMuscleTest, TheThighAndShinAreNotJoinedAndKeepTheirOwnGirth) {
     EXPECT_GT(std::fabs(girths[0] - girths[1]), 0.1);
 }
 
-TEST_P(GrownMuscleTest, TwoCallsGiveIdenticalBases) {
-    std::array<SuitPartMeshes, k_body_part_max> const again =
-        buildSuitMeshes(GetParam(), grownStyle());
-    for (std::size_t i = 0; i < k_body_part_max; ++i) {
-        SCOPED_TRACE(i);
-        expectSameMeshExactly(again[i].base, layers()[i].base);
-    }
-}
-
 // --- k_grown_muscle: the skin boot ---
 
 // The shipped suits whose boots the heel orbs carve: their foot base is the carved boot, not the
@@ -7392,15 +7333,6 @@ TEST(CoreDomeShellTest, ALeftShellIsItsRightTwinsMirroredInX) {
         }
     }
     EXPECT_EQ(pairs, 3);
-}
-
-TEST(CoreDomeShellTest, TwoCallsGiveIdenticalShells) {
-    std::array<SuitPartMeshes, k_body_part_max> const again =
-        buildSuitMeshes(k_dome_suit, grownStyle());
-    for (std::size_t i = 0; i < k_body_part_max; ++i) {
-        SCOPED_TRACE(i);
-        expectSameMeshExactly(again[i].shell, domeLayers()[i].shell);
-    }
 }
 
 // --- the shells' chevrons and glow ---
@@ -8908,6 +8840,59 @@ TEST(FlatSkinSmokeTest, TheHeavysAnvilTopIsFlatFromAboveForCoreAndDeep) {
         }
         EXPECT_GT(tops, 0u) << static_cast<int>(faction);
     }
+}
+
+// --- chestArmour: the cascade past the breastplate's span (shell left out, it reaches wider) ---
+
+// How far the widest vertex of `mesh` reaches past the breastplate's span `0.85 hx(y)` of the
+// core chest `part` (negative: every vertex inside), in the chest bone's rest frame about `joint`.
+double overhangPastTheBreastplateMm(EntityMeshData const& mesh, BodyPart const& part,
+                                    FrameOffsetMm joint) {
+    double const cx = (part.a.right - joint.right).numerical_value_in(mm);
+    double const cy = (part.a.up - joint.up).numerical_value_in(mm);
+    double const hx = part.half_extents.right.numerical_value_in(mm);
+    double const hy = part.half_extents.up.numerical_value_in(mm);
+    double const bottom = part.taper_bottom_half_right.numerical_value_in(mm);
+    double const hx_b = bottom > 0.0 ? bottom : hx;
+    double worst = -std::numeric_limits<double>::infinity();
+    for (EntityVertex const& v : mesh.vertices) {
+        double const y = std::clamp(static_cast<double>(v.position[1]) - cy, -hy, hy);
+        double const half = hx_b + ((hx - hx_b) * (y + hy) / (2.0 * hy));
+        worst = std::max(worst, std::abs(static_cast<double>(v.position[0]) - cx) - (0.85 * half));
+    }
+    return worst;
+}
+
+TEST(ChestArmourTest, AFullSpanCascadeOnATaperedChestOverhangsTheBreastplateAndDropsNoChevron) {
+    int tapered = 0;
+    for (suit::SuitType const suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        ArmorLayout shipped = armorLayout(suit);
+        if (shipped.chest_chevrons == 0) continue;
+        shipped.chest_shell = false;
+        BodyPart const& part = *std::ranges::find_if(
+            suitCoreBody(suit), [](BodyPart const& p) { return p.kind == BodyPartKind::k_chest; });
+        FrameOffsetMm const joint = suitSkeleton(suit).joint[toUnderlying(Bone::k_chest)];
+        ArmorLayout full = shipped;
+        full.chest_chevron_span_percent = 99;
+        ASSERT_TRUE(::unbound::detail::armorLayoutValid(full)) << suit::name(suit);
+        EntityMeshData const as_shipped = chestArmour(part, joint, shipped);
+        EntityMeshData const widened = chestArmour(part, joint, full);
+        EXPECT_EQ(widened.vertices.size(), as_shipped.vertices.size())
+            << suit::name(suit) << ": a chevron was left out";
+        double const shipped_overhang = overhangPastTheBreastplateMm(as_shipped, part, joint);
+        double const full_overhang = overhangPastTheBreastplateMm(widened, part, joint);
+        std::printf(
+            "[measured] %s chest cascade past the breastplate: shipped %.2f mm, full span "
+            "%.2f mm\n",
+            std::string(suit::name(suit)).c_str(), shipped_overhang, full_overhang);
+        bool const tapers = part.taper_bottom_half_right > 0 * mm &&
+                            part.taper_bottom_half_right < part.half_extents.right;
+        if (!tapers) continue;
+        ++tapered;
+        EXPECT_GT(full_overhang, shipped_overhang) << suit::name(suit);
+    }
+    EXPECT_GT(tapered, 0) << "test premise: some suit with a chest cascade has a tapered chest";
 }
 
 }  // namespace

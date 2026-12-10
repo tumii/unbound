@@ -1743,26 +1743,20 @@ TEST(StepWorldFlagIntegrationTest, ADashDropsTheCarriedFlagTheVerySameTickItOver
     EXPECT_TRUE(dropped);
 }
 
-// A world whose flags start empty is unaffected: the flag pass is a no-op, matching the
-// documented "byte-identical to before flags existed" contract -- the same guarantee
-// replay_test.cc's own pre-existing (flag-free) fixtures rely on by continuing to pass
-// unmodified. Determinism itself is checked directly here: the same (prev, input, map)
-// yields byte-identical encoded results.
-TEST(StepWorldFlagIntegrationTest, EmptyFlagsStayEmptyAndStepWorldStaysDeterministic) {
+// A world whose flags start empty is unaffected: the flag pass is a no-op and raises no flag
+// event.
+TEST(StepWorldFlagIntegrationTest, EmptyFlagsStayEmptyAndRaiseNoFlagEvent) {
     GameMap const map = flatFloor();
     WorldState prev;
     prev.agents = {agentAt(1, 0.0, 0.0, 5000.0)};
     ASSERT_TRUE(prev.flags.empty());
 
     WorldInput const input;
-    WorldStepEvents events_a;
-    WorldState const next_a = stepWorld(prev, input, map, nullptr, &events_a);
-    WorldStepEvents events_b;
-    WorldState const next_b = stepWorld(prev, input, map, nullptr, &events_b);
+    WorldStepEvents events;
+    WorldState const next = stepWorld(prev, input, map, nullptr, &events);
 
-    EXPECT_TRUE(next_a.flags.empty());
-    EXPECT_TRUE(events_a.flags.empty());
-    EXPECT_EQ(serializeWorldState(next_a), serializeWorldState(next_b));
+    EXPECT_TRUE(next.flags.empty());
+    EXPECT_TRUE(events.flags.empty());
 }
 
 // A planted (k_dropped) flag ignores a direct

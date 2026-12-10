@@ -32,4 +32,11 @@ namespace unbound::profile {
                                       std::span<FrameRecord const> frames,
                                       std::optional<std::int64_t> budget_ns);
 
+/// \brief summarize over the frames `frames` points to, in that order (a window of frames kept
+///   elsewhere, summarized without copying them).
+/// \pre Every pointer in `frames` is non-null.
+[[nodiscard]] ThreadSummary summarize(std::string_view thread_name,
+                                      std::span<FrameRecord const* const> frames,
+                                      std::optional<std::int64_t> budget_ns);
+
 }  // namespace unbound::profile

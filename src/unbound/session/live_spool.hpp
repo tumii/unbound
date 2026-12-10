@@ -101,7 +101,8 @@ struct LiveSpool {
 ///   `killcam_requests` entry (nullable) then interacts with or leaves it, and `release_requested`
 ///   leaves it. Without a reader the pending kill-cam is dropped. A step that ends a kill-cam on
 ///   its own counts one more `KillCamView::ends`. While a kill-cam is spooled, the live local
-///   player is carried onto the spooled view (`setLocalPlayer`). Both views carry the
+///   player and the live chat are carried onto the spooled view (`setLocalPlayer`, `setChat`), so
+///   the chat shows what is said now, not the recorded lines. Both views carry the
 ///   KillCamView: active while a kill-cam is spooled.
 ///   A k_highlight request (with a reader, no death kill-cam running, the live match phase not
 ///   k_live) replaces the state with `startHighlight(reader, head, agent, tick)` and follows

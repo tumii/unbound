@@ -1017,7 +1017,7 @@ TEST(GameServerMatchStatsTest, AWarmupKillIsInNeitherTable) {
     }
 }
 
-TEST(GameServerMatchStatsTest, AContinuousMatchEndBuildsOneMapSummaryAndEmptiesTheMapTable) {
+TEST(GameServerMatchStatsTest, AContinuousMatchEndBuildsOneMapSummaryAndKeepsTheMapTable) {
     GameServer server = killOnFirstTicks(0);
     std::vector<MatchSummary> summaries;
     for (int t = 0; t < 30 && summaries.empty(); ++t) {
@@ -1035,10 +1035,35 @@ TEST(GameServerMatchStatsTest, AContinuousMatchEndBuildsOneMapSummaryAndEmptiesT
                                      [](SummaryRow const& r) { return r.agent_id == 7; });
     ASSERT_NE(killer, s.rows.end());
     EXPECT_EQ(killer->name, server.nameOf(7));
-    EXPECT_TRUE(server.matchStats().map.base.empty());
-    EXPECT_TRUE(server.matchStats().map.rows.empty());
+    ASSERT_TRUE(server.matchStats().map.base.contains(7)) << "the map table outlives its summary";
+    EXPECT_EQ(server.matchStats().map.base.at(7).kills, killer->base.kills);
     server.tick();
     EXPECT_TRUE(server.matchSummaries().empty()) << "only the tick of the match end has one";
+}
+
+// The map table a k_map summary was built from stays through the intermission and the warmup,
+// and is emptied when the next live phase begins from warmup.
+TEST(GameServerMatchStatsTest, TheSummarisedMapTableEmptiesWhenTheNextMatchGoesLive) {
+    GameServer server = killOnFirstTicks(0);
+    bool summarised = false;
+    for (int t = 0; t < 30 && !summarised; ++t) {
+        server.tick();
+        summarised = !server.matchSummaries().empty();
+    }
+    ASSERT_TRUE(summarised);
+    bool live_again = false;
+    for (int t = 0; t < 3000 && !live_again; ++t) {
+        MatchPhase const before = server.match().phase;
+        if (before == MatchPhase::k_warmup) (void)server.forceReady();
+        if (before != MatchPhase::k_live) {
+            EXPECT_TRUE(server.matchStats().map.base.contains(7)) << "tick " << t;
+        }
+        server.tick();
+        live_again = before == MatchPhase::k_warmup && server.match().phase == MatchPhase::k_live;
+    }
+    ASSERT_TRUE(live_again);
+    EXPECT_TRUE(server.matchStats().map.base.empty());
+    EXPECT_TRUE(server.matchStats().map.rows.empty());
 }
 
 TEST(GameServerMatchStatsTest, SetModeRulesEmptiesTheMapTable) {
@@ -1962,8 +1987,7 @@ TEST(GameServerTest, SuicideDrainsArmorWithoutTouchingLastDamage) {
 }
 
 // The same suicide's k_kill match event names itself as both subject
-// and other, with the environment detail sentinel -- a self-kill reads "k'ed out", never naming
-// a weapon.
+// and other, with the environment detail sentinel: the suicide key names no weapon.
 TEST(GameServerTest, SuicideKillEventNamesItselfWithEnvironmentDetail) {
     GameServer server(makeFlatMap(), Slice{}, 64);
     std::uint64_t const id = server.addAgent(makeAgent(0.0, 1000.0));
@@ -5262,8 +5286,8 @@ TEST(GameServerMatchStatsTest, ACtfCaptureLimitGivesOneMapSummaryWithTheCaptureI
     });
     ASSERT_NE(fastest, s.awards.end());
     EXPECT_EQ(fastest->agent_id, f.carrier);
-    EXPECT_TRUE(f.server.matchStats().map.base.empty());
-    EXPECT_TRUE(f.server.matchStats().map.rows.empty());
+    ASSERT_TRUE(f.server.matchStats().map.rows.contains(f.carrier));
+    EXPECT_EQ(f.server.matchStats().map.rows.at(f.carrier).grabs, 1);
 }
 
 TEST(GameServerMatchStatsTest, TheMatchTableIsEmptyAgainWhenTheNextMatchGoesLive) {
@@ -6738,7 +6762,7 @@ TEST(GameServerDistanceTest, AGroundedKillCarriesNoDistance) {
     EXPECT_EQ(kill->distance_mm, 0);
 }
 
-TEST(GameServerDistanceTest, AnOwnBlastSelfKillReadsEnvironment) {
+TEST(GameServerDistanceTest, AnOwnBlastSelfKillNamesItsWeapon) {
     GameServer server{makeFlatMap(), Slice{}, 512};
     ModeRules rules = rulesFor(ModeKind::k_ffa);
     rules.warmup_s = 0;
@@ -6769,7 +6793,7 @@ TEST(GameServerDistanceTest, AnOwnBlastSelfKillReadsEnvironment) {
     }
     ASSERT_TRUE(kill.has_value()) << "test setup: the own blast must kill";
     EXPECT_EQ(kill->other_agent, id);
-    EXPECT_EQ(kill->detail, k_kill_detail_environment);
+    EXPECT_EQ(kill->detail, static_cast<std::uint8_t>(weapon::WeaponType::k_imploder_m));
 }
 
 // --- GameServer::matchSummaries row score -------------------------------------------
@@ -7323,15 +7347,35 @@ TEST(GameServerGoLiveStatsTest, AKillAfterGoLiveCountsOne) {
     EXPECT_EQ(p.server.stats().at(p.target).deaths, 1);
 }
 
-TEST(GameServerGoLiveStatsTest, ADepartedPlayerKeepsARowOfZeros) {
+TEST(GameServerGoLiveStatsTest, ADepartedPlayersRowIsDroppedAtTheNextGoLive) {
     TdmPair p(longWarmupTdmRules());
+    p.server.setAgentName(p.target, "Leaver");
     ASSERT_TRUE(tickUntilKilled(p.server, p.shooter, p.target, 400));
     p.server.removeAgent(p.target);
     ASSERT_FALSE(p.server.isPresent(p.target));
-    ASSERT_EQ(p.server.stats().count(p.target), 1u);
+    ASSERT_EQ(p.server.stats().count(p.target), 1u) << "kept for the current scoreboard";
+    ASSERT_EQ(p.server.nameOf(p.target), "Leaver");
     ASSERT_TRUE(tickToGoLive(p.server, 50));
-    ASSERT_EQ(p.server.stats().count(p.target), 1u) << "a departed id keeps its row";
-    EXPECT_EQ(p.server.stats().at(p.target), PlayerStats{});
+    EXPECT_EQ(p.server.stats().count(p.target), 0u) << "the departed row is gone";
+    EXPECT_EQ(p.server.nameOf(p.target), "");
+    EXPECT_EQ(p.server.teamOf(p.target), 0);
+    EXPECT_TRUE(p.server.isPresent(p.target)) << "an unknown id again";
+    EXPECT_EQ(p.server.stats().count(p.shooter), 1u) << "a present player keeps its row";
+}
+
+TEST(GameServerGoLiveStatsTest, ARejoinAfterTheDropStartsAFreshRow) {
+    TdmPair p(longWarmupTdmRules());
+    constexpr std::uint64_t k_uid = 77;
+    p.server.setAgentUid(p.target, k_uid);
+    ASSERT_TRUE(tickUntilKilled(p.server, p.shooter, p.target, 400));
+    p.server.removeAgent(p.target);
+    ASSERT_TRUE(tickToGoLive(p.server, 50));
+    std::uint64_t const rejoined = p.server.addAgent(respawnedTarget());
+    p.server.setAgentUid(rejoined, k_uid);
+    EXPECT_EQ(p.server.stats().count(p.target), 0u);
+    auto const row = p.server.stats().find(rejoined);
+    EXPECT_TRUE(row == p.server.stats().end() || row->second == PlayerStats{})
+        << "nothing of the dropped row folds into the rejoin";
 }
 
 TEST(GameServerGoLiveStatsTest, OnlyWarmupToLiveZeroesNotTheWayBackToWarmup) {

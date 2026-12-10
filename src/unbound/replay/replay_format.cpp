@@ -49,8 +49,6 @@ std::string_view recordKindName(RecordKind kind) {
             return "input_key";
         case RecordKind::k_input_delta:
             return "input_delta";
-        case RecordKind::k_own_controls:
-            return "own_controls";
         case RecordKind::k_message:
             return "message";
         case RecordKind::k_viewer:

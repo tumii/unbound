@@ -1011,13 +1011,34 @@ TEST_F(RoutingTest, WatchingInPlayF3TogglesOnlyTheOverlayAndDigitThreePicksTeamT
     EXPECT_EQ(std::get<PickTeam>(r.commands[*indexOf<PickTeam>(r.commands)]).team, 3);
 }
 
-TEST_F(RoutingTest, EnterOnSpawnScreenConfirmsRememberedSpot) {
+// Enter on the spawn screen is the respawn key; Alt+Enter, a repeat and Enter in play are not.
+TEST_F(RoutingTest, EnterOnSpawnScreenIsTheRespawnKey) {
     m_context.app_mode = AppMode::k_birds_eye_select_spawn;
-    EXPECT_EQ(countOf<ConfirmRememberedSpawn>(route(down(k_key_return)).commands), 0u);
-    m_context.has_remembered_spawn = true;
-    EXPECT_EQ(countOf<ConfirmRememberedSpawn>(route(down(k_key_return)).commands), 1u);
-    EXPECT_EQ(countOf<ConfirmRememberedSpawn>(route(down(k_key_return, false, k_mod_alt)).commands),
-              0u);
+    EXPECT_EQ(countOf<RespawnKey>(route(down(k_key_return)).commands), 1u);
+    EXPECT_EQ(countOf<RespawnKey>(route(down(k_key_return, false, k_mod_alt)).commands), 0u);
+    EXPECT_EQ(countOf<RespawnKey>(route(down(k_key_return, true)).commands), 0u);
+    m_context.app_mode = AppMode::k_playing;
+    EXPECT_EQ(countOf<RespawnKey>(route(down(k_key_return)).commands), 0u);
+}
+
+// In the tutorial the respawn key is SuicideKey; Enter on its spawn screen is the same.
+TEST_F(RoutingTest, EnterOnTheTutorialSpawnScreenIsTheTutorialRespawnKey) {
+    m_session.tutorial_active = true;
+    m_context.tutorial_map_screen = true;
+    m_context.app_mode = AppMode::k_birds_eye_select_spawn;
+    EventRoute const r = route(down(k_key_return));
+    EXPECT_EQ(countOf<SuicideKey>(r.commands), 1u);
+    EXPECT_EQ(countOf<RespawnKey>(r.commands), 0u);
+}
+
+TEST_F(RoutingTest, EnterOnTheTutorialSpawnScreenWithTheLoadoutScreenOpenIsNoRespawn) {
+    m_session.tutorial_active = true;
+    m_context.tutorial_map_screen = true;
+    m_context.app_mode = AppMode::k_birds_eye_select_spawn;
+    m_context.panels.loadout_screen_open = true;
+    EventRoute const r = route(down(k_key_return));
+    EXPECT_EQ(countOf<SuicideKey>(r.commands), 0u);
+    EXPECT_EQ(countOf<RespawnKey>(r.commands), 0u);
 }
 
 TEST_F(RoutingTest, SpawnNowButtonPressReleasesReadyBody) {
@@ -1065,6 +1086,14 @@ TEST_F(RoutingTest, PressImGuiWantsStartsNoMapPickOrPan) {
     m_context.app_mode = AppMode::k_birds_eye_select_spawn;
     m_context.map_active = true;
     m_in.imgui.want_capture_mouse = true;
+    EXPECT_EQ(countOf<MapPress>(route(press(k_button_left)).commands), 0u);
+    EXPECT_EQ(countOf<MapPanStart>(route(press(k_button_right)).commands), 0u);
+}
+
+TEST_F(RoutingTest, PressOnTheFunnelColumnStartsNoMapPickOrPan) {
+    m_context.app_mode = AppMode::k_birds_eye_select_spawn;
+    m_context.map_active = true;
+    m_context.over_funnel_column = true;
     EXPECT_EQ(countOf<MapPress>(route(press(k_button_left)).commands), 0u);
     EXPECT_EQ(countOf<MapPanStart>(route(press(k_button_right)).commands), 0u);
 }
@@ -1189,17 +1218,20 @@ TEST_F(RoutingTest, KeyInPlayReleasesReadyBodyAndResumes) {
     EXPECT_LT(*now, *respawn);
 }
 
-TEST_F(RoutingTest, EnterOffPlayWithSpawnButtonIsSwallowed) {
+TEST_F(RoutingTest, EnterOnTheSpawnScreenWithAHeldBodyIsTheRespawnKey) {
     m_context.app_mode = AppMode::k_birds_eye_select_spawn;
     m_context.spawn_button_shown = true;
-    m_context.has_remembered_spawn = true;
-    EXPECT_TRUE(route(down(k_key_return)).commands.empty());
-
     m_context.spawn_release_ready = true;
-    EventRoute r = route(down(k_key_return));
-    ASSERT_EQ(r.commands.size(), 1u);
-    EXPECT_TRUE(std::holds_alternative<SpawnNow>(r.commands[0]));
-    EXPECT_TRUE(route(down(k_key_return, true)).commands.empty());
+    EventRoute const r = route(down(k_key_return));
+    EXPECT_EQ(countOf<RespawnKey>(r.commands), 1u);
+    EXPECT_EQ(countOf<SpawnNow>(r.commands), 0u);
+}
+
+TEST_F(RoutingTest, TheRespawnKeyOnTheSpawnScreenWithAHeldBodyIsTheRespawnKey) {
+    m_context.app_mode = AppMode::k_birds_eye_select_spawn;
+    m_context.spawn_button_shown = true;
+    m_context.spawn_release_ready = true;
+    EXPECT_EQ(countOf<RespawnKey>(route(down(k_k)).commands), 1u);
 }
 
 TEST_F(RoutingTest, SpawnButtonPressNeedsMouseNotRelative) {

@@ -12,13 +12,18 @@
 // uniform buffers live in set = 1. The MVP is pushed per-frame via
 // SDL_PushGPUVertexUniformData(cmd, /*slot=*/0, ...) -- std140 mat4.
 
-layout(location = 0) in vec3 in_position;        // world millimetres (x, y, z)
-layout(location = 1) in vec3 in_normal;          // unit vector, passthrough
-layout(location = 2) in vec3 in_local_position;  // structure-local grid coordinate (mm), passthrough
-layout(location = 4) in vec3 in_smooth_normal;  // unit normal of the untessellated surface
+// world millimetres (x, y, z)
+layout(location = 0) in vec3 in_position;
+// unit vector, passthrough
+layout(location = 1) in vec3 in_normal;
+// structure-local grid coordinate (mm), passthrough
+layout(location = 2) in vec3 in_local_position;
+// unit normal of the untessellated surface
+layout(location = 4) in vec3 in_smooth_normal;
 
 layout(set = 1, binding = 0) uniform VertParams {
-    mat4 mvp;  // projection * view (model is identity: verts are world-space)
+    // projection * view (model is identity: verts are world-space)
+    mat4 mvp;
 } u;
 
 layout(location = 0) out vec3 v_world_pos;

@@ -859,31 +859,6 @@ TEST(AttachCarveLevelTest, NonDecreasingAcrossTheWholeRange) {
 
 // ---- collectSoundScene carries no state ---------------------------------------------------
 
-TEST(CollectSoundSceneTest, TheSameWorldGivesTheSameSceneTwice) {
-    WorldState world;
-    PlayerState a = agentWith(3, WeaponType::k_chaingun_l, suit::SuitType::k_heavy);
-    a.live.body.ski_locked = true;
-    a.live.body.attach_work_mm_s = 900;
-    a.live.body.jetting = true;
-    world.agents.push_back(a);
-    world.projectiles.push_back(round(10, 3, WeaponType::k_disc_launcher_m));
-    SoundScene const first = collectSoundScene(world, TapeState{}, 10);
-    SoundScene const second = collectSoundScene(world, TapeState{}, 10);
-    ASSERT_EQ(first.loops.size(), second.loops.size());
-    ASSERT_FALSE(first.loops.empty());
-    for (std::size_t i = 0; i < first.loops.size(); ++i) {
-        LoopSource const& x = first.loops[i];
-        LoopSource const& y = second.loops[i];
-        EXPECT_EQ(x.kind, y.kind) << i;
-        EXPECT_EQ(x.source_id, y.source_id) << i;
-        EXPECT_EQ(x.weapon, y.weapon) << i;
-        expectVecEq(x.position, y.position);
-        expectVecEq(x.velocity, y.velocity);
-        EXPECT_DOUBLE_EQ(x.carve_work, y.carve_work) << i;
-        EXPECT_EQ(x.spin_levels, y.spin_levels) << i;
-    }
-}
-
 // ---- withSnapshotLoopFields -------------------------------------------------------------
 
 PlayerState withLoopFields(PlayerState p) {

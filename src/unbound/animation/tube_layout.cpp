@@ -761,8 +761,9 @@ TubeClearance measureTubeClearance(TubeLayoutState const& layout,
                             magnitude(p - c) -
                                 static_cast<double>(orb.radius.numerical_value_in(mm)) - r);
                     }
-                    for (WeaponBoxPose const& gun : guns) {
-                        result.gun_mm[path] = std::min(result.gun_mm[path], boxSphereMm(gun, p, r));
+                    for (WeaponBoxPose const& other : guns) {
+                        result.gun_mm[path] =
+                            std::min(result.gun_mm[path], boxSphereMm(other, p, r));
                     }
                 }
             }
@@ -969,8 +970,8 @@ LiftArmClearance measureLiftArmClearance(TubeLayoutState const& layout,
     result.inside_ms = static_cast<double>(inside_samples) * k_lift_arm_sample_ms;
     double const angle = std::atan2(magnitude(cross(h0, h1)), dot(h0, h1));
     for (int i = 0; i <= 40; ++i) {
-        Vec3<double> const hand = slewedAxis(h1, h0, (i / 40.0) * angle);
-        result.return_mm = std::min(result.return_mm, distance(hand, 1.0));
+        Vec3<double> const back = slewedAxis(h1, h0, (i / 40.0) * angle);
+        result.return_mm = std::min(result.return_mm, distance(back, 1.0));
     }
     return result;
 }

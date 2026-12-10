@@ -143,4 +143,15 @@ std::optional<std::uint64_t> laserRayAgent(std::span<PlayerState const> agents, 
     return agent_id;
 }
 
+bool laserRayReachesAgent(std::span<PlayerState const> agents, GameMap const& map,
+                          std::optional<std::uint64_t> excluded_agent, Vec3<Length> const& origin,
+                          Vec3<double> const& dir, double range_mm, double solid_step_mm,
+                          std::uint64_t target_id) {
+    std::optional<std::pair<double, std::uint64_t>> const entry =
+        nearestCapsuleEntry(agents, excluded_agent, toMm(origin), dir, range_mm);
+    if (!entry.has_value() || entry->second != target_id) return false;
+    return laserRayAgent(agents, map, excluded_agent, origin, dir, range_mm, solid_step_mm) ==
+           target_id;
+}
+
 }  // namespace unbound

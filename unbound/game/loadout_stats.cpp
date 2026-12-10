@@ -3,7 +3,6 @@
 #include "unbound/game/loadout_stats.hpp"
 
 #include <algorithm>
-#include <cctype>
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
@@ -31,15 +30,6 @@ namespace unbound {
 inline namespace game {
 
 namespace {
-
-/// \brief `token` with its first letter upper-cased and every '_' turned into a space
-///   ("ground_mine" -> "Ground mine").
-std::string capitalized(std::string_view token) {
-    std::string out(token);
-    std::ranges::replace(out, '_', ' ');
-    if (!out.empty()) out[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(out[0])));
-    return out;
-}
 
 // One decimal place, trimmed to a bare integer when exact (e.g. "1" not "1.0") -- k_overcharge_ns
 // is a whole number of seconds today, and meleeStatLines reads more naturally without a trailing
@@ -172,6 +162,7 @@ WeaponStats weaponStats(weapon::WeaponType t) {
                                  ? 0.0
                                  : static_cast<double>(spec.firing.pellets) * 1e9 /
                                        static_cast<double>(toNanos(spec.cooldown));
+    stats.cooldown_s = static_cast<double>(toNanos(spec.cooldown)) * 1e-9;
     stats.muzzle_speed_kph = launchSpeedMmPerSecond(spec.type) * 3.6 / 1000.0;
     ProjectileYieldProperties const yield = yieldPropertiesForWeapon(spec.type);
     stats.splash_radius_m =
@@ -226,8 +217,7 @@ LoadoutStats loadoutStats(Loadout const& loadout) {
         arm_body = std::to_string(stats.arm_capacity) + " x Grapple";
     } else {
         arm_body = std::to_string(stats.arm_capacity) + " x " +
-                   capitalized(weapon::name(weapon::behavior(arm_weapon))) + " " +
-                   capitalized(weapon::name(weapon::payload(arm_weapon)));
+                   std::string(weapon::describe(arm_weapon).display_name);
     }
     stats.arm_line = "Arm: " + arm_body;
     return stats;

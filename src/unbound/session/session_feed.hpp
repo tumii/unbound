@@ -82,13 +82,17 @@ struct StreamViewState {
     std::optional<MatchStateData> match_state;
 };
 
+/// \brief The client's SessionInfo for a decoded k_session_info: `unclamped` is
+///   `!info.constraint.clamped()`; `respawn_delay_s`, `spawn_reservation_distance_m`, `map_name`
+///   and `slice_view_allowed` are copied as they are. Pure.
+[[nodiscard]] SessionInfo sessionInfoOf(SessionInfoData const& info);
+
 /// \brief Applies one view-only datagram to `view` and `state`.
 /// \detail k_roster -> setRoster (the decoded identities); k_spawn_markers -> setSpawnMarkers
 ///   (toSpawnMarkerTag per row); k_stats -> setStats (toPlayerScore per row); k_match_state ->
 ///   `state->match_state` and setSession(current session, its team_count) (the match view itself
 ///   is the caller's: makeMatchView needs the world clock); k_session_info -> setSession(its
-///   SessionInfo: unclamped = !constraint.clamped(), respawn delay, spawn reservation distance,
-///   map name, slice view allowed; current team_count); k_chat_line -> publishChatLine at
+///   sessionInfoOf, current team_count); k_chat_line -> publishChatLine at
 ///   `stamp_ns` into `state->chat_ring`; k_match_event -> pushMatchEvent at `stamp_ns` into
 ///   `state->match_event_ring` (the builder is unchanged); k_match_summary ->
 ///   setMatchSummary(decoded, stamp_ns). Any other type, and a datagram
@@ -114,7 +118,7 @@ class SpoolPublisher {
     /// \brief A publisher that remembers `previous_position` as the previously published position
     ///   (and no world): unless jumped, its first publish pushes the sounds of
     ///   (previous_position, p] (runReplayThread seeds the clock's start, so the first iteration
-    ///   plays the events it advanced over, as before the extraction).
+    ///   plays the events it advanced over).
     explicit SpoolPublisher(NanosecondI64 previous_position)
         : m_previous_position(previous_position) {}
 

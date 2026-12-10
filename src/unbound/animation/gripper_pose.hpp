@@ -228,11 +228,12 @@ struct GripperAxes {
     return result;
 }
 
-/// \brief The utility arm's gripper for `state`.
+/// \brief The utility arm's gripper for `state`, on its already solved utility arm `arm`.
 /// \pre `aim.frame` unit; `state.spawn.suit_type` valid; every field of `motion` finite;
 ///   `motion.utility_arm`, when set, holds three unit vectors (`armPose`'s); when
-///   `state.live.arm.item` is `k_weapon` the arm slot is occupied (`armWeaponBoxPose`'s).
-/// \detail With `A = armPose(state, aim, now, flags, motion)`, `n = A.segment_count`:
+///   `state.live.arm.item` is `k_weapon` the arm slot is occupied (`armWeaponBoxPose`'s);
+///   `arm == armPose(state, aim, now, flags, motion, presentation, flag_presentation)`.
+/// \detail With `A = arm`, `n = A.segment_count`:
 ///   `state.live.arm.item` is `k_weapon` (arm slot occupied) or `k_grapple`: the rail claws,
 ///   `railClawPose(railClaw(k_utility_arm_segment_radius, k_weapon_rail_half_section), A.joint[2],
 ///   armWeaponBoxPose(state, aim, now, motion))` (`grip == k_closed`, `count == 5`, `hub_center ==
@@ -266,10 +267,29 @@ struct GripperAxes {
 ///   `heldFlagPose` as those document (defaults: an agent that never switched, flags never
 ///   grabbed).
 [[nodiscard]] inline GripperPose utilityGripperPose(
+    ArmPose const& arm, PlayerState const& state, WeaponAim const& aim, TickPoint now,
+    std::span<FlagState const> flags, BodyMotion const& motion = {},
+    AgentPresentation const& presentation = {},
+    std::span<FlagPresentation const> flag_presentation = {});
+
+/// \brief The utility arm's gripper for `state`: `utilityGripperPose(armPose(state, aim, now,
+///   flags, motion, presentation, flag_presentation), state, aim, now, flags, motion, presentation,
+///   flag_presentation)`.
+/// \pre as the overload on a solved arm.
+[[nodiscard]] inline GripperPose utilityGripperPose(
     PlayerState const& state, WeaponAim const& aim, TickPoint now, std::span<FlagState const> flags,
     BodyMotion const& motion = {}, AgentPresentation const& presentation = {},
     std::span<FlagPresentation const> flag_presentation = {}) {
-    ArmPose const arm = armPose(state, aim, now, flags, motion, presentation, flag_presentation);
+    return utilityGripperPose(
+        armPose(state, aim, now, flags, motion, presentation, flag_presentation), state, aim, now,
+        flags, motion, presentation, flag_presentation);
+}
+
+/// \brief The utility arm's gripper for `state` on the solved `arm`, as declared above.
+[[nodiscard]] inline GripperPose utilityGripperPose(
+    ArmPose const& arm, PlayerState const& state, WeaponAim const& aim, TickPoint now,
+    std::span<FlagState const> flags, BodyMotion const& motion,
+    AgentPresentation const& presentation, std::span<FlagPresentation const> flag_presentation) {
     if (state.live.arm.item == ArmItem::k_weapon || state.live.arm.item == ArmItem::k_grapple) {
         return railClawPose(detail::railArmClaw(), arm.joint[2],
                             armWeaponBoxPose(state, aim, now, motion, presentation));

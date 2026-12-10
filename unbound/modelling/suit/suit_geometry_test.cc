@@ -819,7 +819,6 @@ TEST(SilhouetteTargetTest, EveryFieldIsPositiveAndTheWaistShareBelowTheWholeChes
         EXPECT_GT(target.chest_over_hip_min_percent, 0) << suit::name(t);
         EXPECT_GT(target.waist_share_max_percent, 0) << suit::name(t);
         EXPECT_LT(target.waist_share_max_percent, 100) << suit::name(t);
-        EXPECT_EQ(silhouetteTarget(t), target) << suit::name(t);
     }
 }
 

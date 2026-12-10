@@ -22,7 +22,6 @@ inline constexpr std::array<ArmItem, 2> k_deployable_arm_items = {ArmItem::k_pro
 
 /// \brief The deployables the utility arm can carry instead of grenades, in combo order:
 ///   `k_protector_turret`, `k_marker_turret`.
-/// \todo ISSUE 26-09-30-17 Loadout screen and deployable-choice cleanup
 [[nodiscard]] inline std::span<ArmItem const> deployableArmItems() {
     return k_deployable_arm_items;
 }

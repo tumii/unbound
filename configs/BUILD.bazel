@@ -1,5 +1,7 @@
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
+load("@rules_cc//cc:defs.bzl", "cc_test")
+
 package(default_visibility = ["//visibility:public"])
 
 filegroup(
@@ -19,5 +21,19 @@ filegroup(
         "no.hud.cfg",
         "pov.hud.cfg",
         "video.hud.cfg",
+    ],
+)
+
+# The shipped HUD file carries exactly the compiled-in default layout, whose geometry the render
+# tests check.
+cc_test(
+    name = "shipped_hud_test",
+    srcs = ["shipped_hud_test.cc"],
+    data = [":default_cfgs"],
+    deps = [
+        "//src/unbound/config",
+        "//src/unbound/render:hud_layout",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )

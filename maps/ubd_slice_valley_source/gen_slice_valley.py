@@ -4,7 +4,8 @@
 """Generates the slice-wars valley map: a single-layer terrain (a 16-bit
 grayscale PNG heightmap) plus a JSON manifest declaring the five slice zones,
 their linked spawn zones, the two flag stands and the two defending hills --
-the map the `slice_wars` mode is built for.
+the map the `slice_wars` mode is built for. A rectangular play area lies one cell inside the
+terrain's edge.
 
 North (+y) is team 1's end, south (-y) team 2's. The valley floor rises
 quadratically from the centre line to both rims (x = +-60m); a hill sits at
@@ -31,7 +32,7 @@ MOON_COLOR = [0.80, 0.86, 1.0]
 MOON_INTENSITY = 0.6
 MOON_AMBIENT = 0.65
 
-# ISSUE 26-09-13-09 Slice-wars map: featureless sight line, dark low-contrast grid, no play bounds
+# ISSUE 26-09-13-09 Slice-wars map: featureless sight line, dark low-contrast grid
 W = 61
 H = 151
 CELL_MM = 2000
@@ -40,6 +41,11 @@ CY = (H - 1) / 2.0
 
 VALLEY_RIM_HEIGHT_MM = 20000.0
 HALF_WIDTH_MM = (W - 1) * CELL_MM / 2.0  # 60000
+HALF_DEPTH_MM = (H - 1) * CELL_MM / 2.0  # 150000
+
+# The play area: a rectangle one cell inside the terrain's edge on every side, so a player meets
+# the bounds wall before the world's straight silhouette ends.
+PLAY_BOUNDS_INSET_MM = CELL_MM
 
 # The hill's plateau is an ABSOLUTE clamp, never floor(x) + a height (that summed form
 # lets the rising valley floor tilt the "flat" top into a 21 degree ramp near the rim). Flat over
@@ -284,6 +290,11 @@ def main():
         ],
     }
 
+    manifest["play_bounds"] = {
+        "shape": "rectangle",
+        "x_mm": [-HALF_WIDTH_MM + PLAY_BOUNDS_INSET_MM, HALF_WIDTH_MM - PLAY_BOUNDS_INSET_MM],
+        "y_mm": [-HALF_DEPTH_MM + PLAY_BOUNDS_INSET_MM, HALF_DEPTH_MM - PLAY_BOUNDS_INSET_MM],
+    }
     manifest["modes"] = ["two_flag"]
     with open(os.path.join(out_dir, "ubd_slice_valley.json"), "w") as f:
         json.dump(manifest, f, indent=2)

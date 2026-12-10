@@ -182,6 +182,44 @@ TEST(SnapshotPartsTest, AfterAnAckTheNextSnapshotsPartsNameThatBase) {
               serializeWorldState(viewedBy(host.state(), me), s, nullptr, me));
 }
 
+// A host that ran several cadences with nobody joined serves its first joiner as any other:
+// snapshots without a base that decode to the viewed world, then deltas on its ack.
+TEST(SnapshotPartsTest, AfterIdleCadencesTheFirstJoinerGetsSnapshotsThenDeltasOnItsAck) {
+    GameMap const map = makeFlatMap();
+    LoopbackLink link;
+    std::unique_ptr<GameHost> const owned = makeHost(map, crowdWorld(), link);
+    GameHost& host = *owned;
+    for (int t = 0; t < 7 * k_period + 2; ++t) {
+        link.advance();
+        host.poll();
+        host.tick();
+    }
+    Channel& client = link.client();
+    std::uint64_t const me = join(host, link, client);
+    ASSERT_NE(me, k_unspawned_agent_id);
+
+    SnapshotIntake intake;
+    std::optional<TickParts> const first = nextTick(host, link, client);
+    ASSERT_TRUE(first.has_value());
+    EXPECT_TRUE(everyPartHasBase(*first, std::nullopt));
+    for (std::vector<std::byte> const& p : first->parts) intake.add(p);
+    std::optional<ReceivedSnapshot> const got_first = intake.takeNewest(first->tick_ns - 1);
+    ASSERT_TRUE(got_first.has_value());
+    EXPECT_EQ(serializeWorldState(got_first->world, got_first->sections, nullptr, me),
+              serializeWorldState(viewedBy(host.state(), me), got_first->sections, nullptr, me));
+    ASSERT_EQ(intake.rememberComplete(), std::vector<std::int64_t>{first->tick_ns});
+    client.send(encodeSnapshotAck(first->tick_ns));
+
+    std::optional<TickParts> const next = nextTick(host, link, client);
+    ASSERT_TRUE(next.has_value());
+    EXPECT_TRUE(everyPartHasBase(*next, first->tick_ns));
+    for (std::vector<std::byte> const& p : next->parts) intake.add(p);
+    std::optional<ReceivedSnapshot> const got = intake.takeNewest(first->tick_ns);
+    ASSERT_TRUE(got.has_value());
+    EXPECT_EQ(serializeWorldState(got->world, got->sections, nullptr, got->owner),
+              serializeWorldState(viewedBy(host.state(), me), got->sections, nullptr, me));
+}
+
 TEST(SnapshotPartsTest, EveryPartDatagramFitsAWholePayloadAt64Agents) {
     GameMap const map = makeFlatMap();
     LoopbackLink link;

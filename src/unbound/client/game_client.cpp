@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <limits>
+#include <memory>
 #include <utility>
 
 #include "src/unbound/net/messages.hpp"
@@ -22,6 +23,16 @@ namespace unbound {
 
 GameClient::GameClient(GameMap map, std::uint64_t local_agent_id, WorldState initial,
                        std::size_t input_log_capacity, std::uint64_t first_action_seq)
+    : GameClient(
+          [&map] {
+              dropSkyboxPixels(map);
+              return std::make_shared<GameMap const>(std::move(map));
+          }(),
+          local_agent_id, std::move(initial), input_log_capacity, first_action_seq) {}
+
+GameClient::GameClient(std::shared_ptr<GameMap const> map, std::uint64_t local_agent_id,
+                       WorldState initial, std::size_t input_log_capacity,
+                       std::uint64_t first_action_seq)
     : m_map(std::move(map)),
       m_local_agent_id(local_agent_id),
       m_world(std::move(initial)),
@@ -74,7 +85,7 @@ PredictedTick GameClient::predict(PlayerInputState local_input,
     // actually produces.
     local_input.controls.tick = m_world.tick + k_physics_tick_ns * ns;
     WorldStepEvents events;
-    WorldState next = stepWorld(m_world, buildInput(AgentInput{local_input}), m_map,
+    WorldState next = stepWorld(m_world, buildInput(AgentInput{local_input}), *m_map,
                                 /*timing_out=*/nullptr, &events, debug_out);
     m_presentation = foldWorldPresentation(m_presentation, m_world, next, events);
     m_world = std::move(next);
@@ -253,7 +264,7 @@ void GameClient::applySnapshot(WorldState const& authoritative, bool full,
         }
         WorldStepEvents events;
         WorldState next = stepWorld(m_world, buildInput(AgentInput{controls, std::move(actions)}),
-                                    m_map, /*timing_out=*/nullptr, &events);
+                                    *m_map, /*timing_out=*/nullptr, &events);
         m_presentation = foldWorldPresentation(m_presentation, m_world, next, events);
         m_world = std::move(next);
         notePredictedDamage(events, m_world.tick);

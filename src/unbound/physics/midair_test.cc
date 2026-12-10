@@ -17,6 +17,7 @@
 
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "unbound/common/extension.hpp"
 #include "unbound/common/suit/suits.hpp"
@@ -536,7 +537,6 @@ TEST(MidairEventTest, KillOfAGroundedTargetIsNotAMidairDeath) {
     EXPECT_FALSE(r.events.deaths[0].midair);
 }
 
-// ISSUE 26-09-23-01 Midair and physical-damage test gaps
 TEST(MidairEventTest, EventsOutDoesNotChangeTheStep) {
     GameMap const map = flatFloor();
     PlayerState const t = agentAt(k_target, suit::SuitType::k_light, 0.0, 0.0, 4000.0, false);
@@ -544,15 +544,9 @@ TEST(MidairEventTest, EventsOutDoesNotChangeTheStep) {
     WorldStepEvents e;
     WorldState const with = stepOnce(w0, map, &e);
     WorldState const without = stepOnce(w0, map, nullptr);
-    ASSERT_EQ(with.agents.size(), without.agents.size());
-    for (std::size_t i = 0; i < with.agents.size(); ++i) {
-        EXPECT_EQ(with.agents[i].live.vitals.armor, without.agents[i].live.vitals.armor);
-        EXPECT_EQ(toMillimeters(with.agents[i].live.body.position.z -
-                                without.agents[i].live.body.position.z),
-                  0);
-        EXPECT_EQ(with.agents[i].live.body.grounded, without.agents[i].live.body.grounded);
-    }
-    EXPECT_EQ(with.projectiles.size(), without.projectiles.size());
+    // The whole state, through the sync snapshot encoding: every section and the loadouts.
+    SnapshotSections const everything = SnapshotSections::k_full | SnapshotSections::k_loadouts;
+    EXPECT_EQ(serializeWorldState(with, everything), serializeWorldState(without, everything));
 }
 
 // --- Round 2: owner_team, struck_agent's empty classes, juggling, supports, deaths ---

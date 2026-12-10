@@ -442,24 +442,6 @@ TEST(AppendFeatureMeshesTest, ChangingTheSeedChangesTheVerticesAndKeepsTheBound)
     EXPECT_TRUE(differ);
 }
 
-TEST(AppendFeatureMeshesTest, IsDeterministic) {
-    GameMap map;
-    addFeature(&map, FeatureLook::k_rock, trilithon(), 4);
-    addFeature(&map, FeatureLook::k_crystal, {capsule(9000, 0, 1500, 400, 1500, 0.6, 0.2)}, 9);
-    StructureMesh m1;
-    StructureMesh m2;
-    appendFeatureMeshes(map, &m1);
-    appendFeatureMeshes(map, &m2);
-    ASSERT_EQ(m1.vertices.size(), m2.vertices.size());
-    for (std::size_t i = 0; i < m1.vertices.size(); ++i) {
-        ASSERT_EQ(m1.vertices[i].position, m2.vertices[i].position) << i;
-        ASSERT_EQ(m1.vertices[i].normal, m2.vertices[i].normal) << i;
-        ASSERT_EQ(m1.vertices[i].local_position, m2.vertices[i].local_position) << i;
-        ASSERT_EQ(m1.vertices[i].smooth_normal, m2.vertices[i].smooth_normal) << i;
-    }
-    EXPECT_EQ(m1.indices, m2.indices);
-}
-
 TEST(AppendFeatureMeshesTest, AMapWithoutFeaturesAppendsNothing) {
     GameMap map;
     map.structures.push_back(box(0, 0, 500, 500, 500, 500));

@@ -69,6 +69,8 @@ enum class HudElementType : std::uint8_t {
     k_voice_timers,  ///< the O or D voice-timer box (drawVoiceTimersElement; HudState::
                      ///< offense_timers / defense_timers)
     k_queue,         ///< the spectator queue line (drawQueueElement; HudState::match)
+    k_banner,        ///< the transient centre match banner, e.g. "ROUND OVER" (HudState::match)
+    k_match_strip,   ///< the slice-wars front and shootout "next round" strip (HudState::match)
 };
 
 /// \brief Which voice-timer box a `voice_timers` element draws; `timers=offense|defense`.
@@ -107,9 +109,10 @@ inline constexpr float k_minimap_default_range_m = 2000.0f;
 
 /// \brief One parsed HUD element line: every token the grammar accepts. Type-specific tokens a
 ///   given `type` does not use are left at their default. `width`/`height` of 0 means "no `size=`
-///   token was given" -- resolveHudRect falls back to the caller's content size for the seven
-///   types that always draw content-sized (fps, ping, text, line, circle, crosshair, announce --
-///   the last two REJECT `size=` outright, "unknown key: size"); every other type (panel, bar,
+///   token was given" -- resolveHudRect falls back to the caller's content size for the nine
+///   types that always draw content-sized (fps, ping, text, line, circle, crosshair, announce,
+///   banner, match_strip -- the last four REJECT `size=` outright, "unknown key: size"); every
+///   other type (panel, bar,
 ///   weapons, chat, voice_menu, voice_timers, debug_vectors, keymap, minimap, score, compass,
 ///   eventlog, player_list, timeline, transport, speed_dial, queue) requires `size=` at parse time
 ///   (parseHudElement errors if it is missing).
@@ -204,10 +207,11 @@ struct HudParseError {
 ///   is an error). The first token must be `type=<type>`, `<type>` one of the words `panel`,
 ///   `bar`, `weapons`, `chat`, `fps`, `ping`, `debug_vectors`, `text`, `line`, `circle`,
 ///   `keymap`, `minimap`, `crosshair`, `score`, `compass`, `announce`, `eventlog`,
-///   `player_list`, `timeline`, `transport`, `speed_dial`, `voice_menu`, `voice_timers` and
-///   `queue` (one per HudElementType enumerator; anything else is "unknown type: <word>");
-///   `anchor=<ref>` is required on every line; `offset=<dx>,<dy>` is optional and defaults to `0,0`
-///   (the element's pivot sits on its anchor's screen reference); every other generic token
+///   `player_list`, `timeline`, `transport`, `speed_dial`, `voice_menu`, `voice_timers`,
+///   `queue`, `banner` and `match_strip` (one per HudElementType enumerator; anything else is
+///   "unknown type: <word>"); `anchor=<ref>` is required on every line; `offset=<dx>,<dy>` is
+///   optional and defaults to `0,0` (the element's pivot sits on its anchor's screen reference);
+///   every other generic token
 ///   (`enabled`, `pivot`, `size`, `color`, `bg`, `fill`, `border`, `font`, `orientation`, `label`,
 ///   `box`, `keys`, `name`, `group`) is optional and defaults as documented on HudElement's
 ///   members. `name=` and `group=` are optional on every type; their value must be non-empty and
@@ -234,12 +238,12 @@ struct HudParseError {
 ///   that isn't exactly two comma-separated numbers, an unknown `anchor`/`pivot` reference, an
 ///   unknown `type`, an unknown key, a missing required key -- is an error naming the offending
 ///   token. Never throws: every failure returns a HudParseError instead. Pure.
-/// \detail `score`, `compass` and `eventlog` require `size=`, like `panel`; `announce` never
-///   takes `size=` ("unknown key: size"), like `crosshair`. `team_border=0|1` and `team_bg=0|1`
-///   (the `enabled` 0/1 rule; any other value is "team_border must be 0 or 1" / "team_bg must be
-///   0 or 1") are accepted on `panel`, `minimap`, `score`, `compass`, `player_list`,
-///   `voice_menu` and `voice_timers`, and are "unknown key: team_border" / "unknown key: team_bg"
-///   on every other type.
+/// \detail `score`, `compass` and `eventlog` require `size=`, like `panel`; `announce`, `banner`
+///   and `match_strip` never take `size=` ("unknown key: size"), like `crosshair`.
+///   `team_border=0|1` and `team_bg=0|1` (the `enabled` 0/1 rule; any other value is "team_border
+///   must be 0 or 1" / "team_bg must be 0 or 1") are accepted on `panel`, `minimap`, `score`,
+///   `compass`, `player_list`, `voice_menu` and `voice_timers`, and are "unknown key: team_border"
+///   / "unknown key: team_bg" on every other type.
 /// \detail `player_list`, `timeline`, `transport` and `speed_dial` require `size=` ("missing
 ///   required key: size"). `player_list` requires `team=<n>` ("missing required key: team"), `n` 1
 ///   to 3 decimal digits (leading zeros allowed, e.g. "02") whose value is in 0..k_hud_max_team
@@ -315,7 +319,7 @@ struct HudPoint {
 /// \brief Whether `layout` holds at least one element with `enabled`. Pure.
 /// \detail A layout whose every element is disabled, or that has no element (every line empty,
 ///   as `configs/no.hud.cfg`, or only parse errors), is false: the renderers then draw a clean
-///   picture (no match HUD and no world-anchored marks, see HudState::layout).
+///   picture (no world-anchored marks, see HudState::layout).
 [[nodiscard]] bool hasEnabledElement(HudLayout const& layout);
 
 /// \brief Resolves `e`'s screen rect for a `viewport_w` x `viewport_h` window.

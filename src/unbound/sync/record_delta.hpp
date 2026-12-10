@@ -167,8 +167,10 @@ class RecordDeltaMemo {
 ///   every content of `memo`, including entries remembered from calls with other bases, targets,
 ///   heads or codings. A section entry's input is: its section, its record key, `agent_coding`,
 ///   the bytes of the first base record with that key in that section (or that there is none),
-///   the target record's bytes, and, in the agent section only, readSnapshotHead(base.head) and
-///   readSnapshotHead(target.head). An entry whose input equals a remembered one reuses its bytes;
+///   the target record's bytes, and, in the agent section only, whether readSnapshotHead(base.head)
+///   and readSnapshotHead(target.head) read and, for each that does, its tick and
+///   agentLayoutSections of its sections (the other section bits do not change an agent entry).
+///   An entry whose input equals a remembered one reuses its bytes;
 ///   any other is encoded and remembered, adding 1 to `memo.size()`. Head and tail bodies and
 ///   section counts are not remembered. The memo keeps copies of the record bytes it was given and
 ///   grows until clear().

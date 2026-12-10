@@ -25,6 +25,7 @@
 #include "unbound/game/bot_limit.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/offered_modes.hpp"
+#include "unbound/game/player_limit.hpp"
 #include "unbound/game/round_roster.hpp"
 
 // Config-as-data: a typo in the file must never take the game down (bad
@@ -292,7 +293,7 @@ TEST(GameConfigTest, ServerClampAcceptsNoSliceAndRoundTrips) {
 
     std::vector<std::string> bad_warnings;
     EXPECT_EQ(parseGameConfig("server_clamp = bogus\n", &bad_warnings).server_clamp, "none");
-    EXPECT_EQ(bad_warnings.size(), 1u);
+    EXPECT_EQ(bad_warnings.size(), 1u);  // one note per offending line (parseGameConfig contract)
 }
 
 TEST(GameConfigTest, RenderModeParsesAndDefaults) {
@@ -745,17 +746,17 @@ TEST(GameConfigTest, FovDefaultsAreOrderedAndTheOtherFovBindingsUnbound) {
 
 TEST(GameConfigTest, FovDegParsesAtTheHardBoundsAndWarnsJustOutsideThem) {
     std::vector<std::string> warnings;
-    EXPECT_EQ(parseGameConfig("fov_deg = 20\n", &warnings).fov_deg, 20);
+    EXPECT_EQ(parseGameConfig("fov_deg = 10\n", &warnings).fov_deg, 10);
     EXPECT_TRUE(warnings.empty());
-    EXPECT_EQ(parseGameConfig("fov_deg = 120\n", &warnings).fov_deg, 120);
+    EXPECT_EQ(parseGameConfig("fov_deg = 170\n", &warnings).fov_deg, 170);
     EXPECT_TRUE(warnings.empty());
 
-    GameConfig const too_low = parseGameConfig("fov_deg = 19\n", &warnings);
+    GameConfig const too_low = parseGameConfig("fov_deg = 9\n", &warnings);
     EXPECT_EQ(too_low.fov_deg, 90);  // default kept
     ASSERT_EQ(warnings.size(), 1u);
     warnings.clear();
 
-    GameConfig const too_high = parseGameConfig("fov_deg = 121\n", &warnings);
+    GameConfig const too_high = parseGameConfig("fov_deg = 171\n", &warnings);
     EXPECT_EQ(too_high.fov_deg, 90);
     EXPECT_EQ(warnings.size(), 1u);
 }
@@ -867,6 +868,21 @@ TEST(GameConfigTest, LocalLightsIsAcceptedInAndRoundTripsThroughTheGraphicsDomai
     std::string const text = serializeGameConfigDomain(ConfigSection::k_graphics, graphics.config);
     EXPECT_EQ(parseGameConfigDomain(ConfigSection::k_graphics, text).config.local_lights, 128)
         << text;
+}
+
+// max_players accepts k_max_players_limit; one more keeps the default and warns, like every
+// other out-of-range int.
+TEST(GameConfigTest, MaxPlayersAcceptsTheLimitAndRefusesOneMore) {
+    DomainParseResult const at_limit = parseGameConfigDomain(
+        ConfigSection::k_server, "max_players = " + std::to_string(k_max_players_limit) + "\n");
+    EXPECT_TRUE(at_limit.ok());
+    EXPECT_TRUE(at_limit.warnings.empty());
+    EXPECT_EQ(at_limit.config.max_players, k_max_players_limit);
+
+    DomainParseResult const past_limit = parseGameConfigDomain(
+        ConfigSection::k_server, "max_players = " + std::to_string(k_max_players_limit + 1) + "\n");
+    EXPECT_EQ(past_limit.config.max_players, GameConfig{}.max_players);
+    EXPECT_EQ(past_limit.warnings.size(), 1u);
 }
 
 TEST(GameConfigTest, LocalLightsIsAPlainVisibleGraphicsIntFieldFromZeroTo128) {
@@ -1104,11 +1120,12 @@ TEST(GameConfigTest, HiddenPlayerUidStillSerializesAndParsesInThePlayerDomain) {
 
 // -- Advanced fields ---------------------------------
 
-// The 55 keys FieldDescriptor::advanced's own doc lists ("exactly these 55 keys, no others").
+// The 56 keys FieldDescriptor::advanced's own doc lists ("exactly these 56 keys, no others").
 TEST(GameConfigTest, ExactlyTheListedKeysAreAdvanced) {
     std::set<std::string_view> const expected = {
         "tutorial_completed",
         "auto_close_spawn_screen",
+        "simulated_ping_ms",
         "spectator_fly_speed_mps",
         "spectator_fly_boost",
         "spectator_flyto_max_speed_mps",
@@ -1275,13 +1292,6 @@ TEST(GameConfigTest, BadValuesWarnAndKeepDefaults) {
     EXPECT_EQ(config.net_port, 7777);
     EXPECT_EQ(config.max_render_fps, 240.0);
     EXPECT_EQ(warnings.size(), 6u);
-}
-
-TEST(GameConfigTest, MissingFileYieldsDefaultsWithANote) {
-    std::vector<std::string> warnings;
-    GameConfig const config = loadGameConfig("does/not/exist.cfg", &warnings);
-    EXPECT_EQ(config.window_width, 1280);
-    ASSERT_EQ(warnings.size(), 1u);
 }
 
 // -- Per-domain named configs --------------------------------
@@ -1521,41 +1531,15 @@ TEST(GameConfigTest, LoadoutsDomainRejectsCrossDomainKeyAsHardError) {
     EXPECT_TRUE(result.warnings.empty());
 }
 
-// -- canonicalLoadoutKey / the read-only loadout weapon-slot key aliases
+// -- loadout weapon-slot keys
 // --------------------------------------------------------
 
-TEST(CanonicalLoadoutKeyTest, ResolvesAllFourOldSuffixesToTheNewNumberedKeysOnTwoDifferentNs) {
-    EXPECT_EQ(canonicalLoadoutKey("loadout_1_sidearm"), "loadout_1_weapon_1");
-    EXPECT_EQ(canonicalLoadoutKey("loadout_1_small"), "loadout_1_weapon_2");
-    EXPECT_EQ(canonicalLoadoutKey("loadout_1_medium"), "loadout_1_weapon_3");
-    EXPECT_EQ(canonicalLoadoutKey("loadout_1_large"), "loadout_1_weapon_4");
-    EXPECT_EQ(canonicalLoadoutKey("loadout_7_sidearm"), "loadout_7_weapon_1");
-    EXPECT_EQ(canonicalLoadoutKey("loadout_7_small"), "loadout_7_weapon_2");
-    EXPECT_EQ(canonicalLoadoutKey("loadout_7_medium"), "loadout_7_weapon_3");
-    EXPECT_EQ(canonicalLoadoutKey("loadout_7_large"), "loadout_7_weapon_4");
-}
-
-// canonicalLoadoutKey's own \brief: an ordinary key (not naming any alias at all) and the NEW keys
-// themselves (not aliases of themselves) both answer empty.
-TEST(CanonicalLoadoutKeyTest, EmptyForAnOrdinaryKeyAndForTheNewKeysThemselves) {
-    EXPECT_TRUE(canonicalLoadoutKey("window_width").empty());
-    EXPECT_TRUE(canonicalLoadoutKey("loadout_1_suit").empty());
-    EXPECT_TRUE(canonicalLoadoutKey("loadout_1_name").empty());
-    EXPECT_TRUE(canonicalLoadoutKey("loadout_1_weapon_1").empty());
-    EXPECT_TRUE(canonicalLoadoutKey("loadout_1_weapon_2").empty());
-    EXPECT_TRUE(canonicalLoadoutKey("loadout_1_weapon_3").empty());
-    EXPECT_TRUE(canonicalLoadoutKey("loadout_1_weapon_4").empty());
-}
-
-// A personal .loadouts.cfg naming only the old keys, keeps its own
-// picks: no "unknown key" warning, and every numbered position field is filled from the old key's
-// own value.
-TEST(GameConfigTest, LoadoutsDomainParsesOldSidearmSmallMediumLargeKeysWithNoUnknownKeyWarning) {
+TEST(GameConfigTest, LoadoutsDomainParsesTheNumberedWeaponKeys) {
     std::string const text =
-        "loadout_4_sidearm = shotgun\n"
-        "loadout_4_small = chaingun_s\n"
-        "loadout_4_medium = disc_launcher_m\n"
-        "loadout_4_large = mortar\n";
+        "loadout_4_weapon_1 = shotgun\n"
+        "loadout_4_weapon_2 = chaingun_s\n"
+        "loadout_4_weapon_3 = disc_launcher_m\n"
+        "loadout_4_weapon_4 = mortar\n";
     DomainParseResult const result = parseGameConfigDomain(ConfigSection::k_loadouts, text);
     EXPECT_TRUE(result.ok());
     EXPECT_TRUE(result.warnings.empty()) << (result.warnings.empty() ? "" : result.warnings[0]);
@@ -1565,103 +1549,15 @@ TEST(GameConfigTest, LoadoutsDomainParsesOldSidearmSmallMediumLargeKeysWithNoUnk
     EXPECT_EQ(result.config.loadout_4_weapon_4, "mortar");
 }
 
-// Old alias keys sitting next to an ordinary field in the same file leave that field's own,
-// perfectly normal parse undisturbed.
-TEST(GameConfigTest, OldAliasKeysNextToAnOrdinaryFieldLeaveThatFieldUndisturbed) {
-    std::string const text =
-        "loadout_4_name = Ambusher\n"
-        "loadout_4_sidearm = shotgun\n"
-        "loadout_4_large = mortar\n";
-    DomainParseResult const result = parseGameConfigDomain(ConfigSection::k_loadouts, text);
-    EXPECT_TRUE(result.ok());
-    EXPECT_TRUE(result.warnings.empty()) << (result.warnings.empty() ? "" : result.warnings[0]);
-    EXPECT_EQ(result.config.loadout_4_name, "Ambusher");
-    EXPECT_EQ(result.config.loadout_4_weapon_1, "shotgun");
-    EXPECT_EQ(result.config.loadout_4_weapon_4, "mortar");
-}
-
-// canonicalLoadoutKey's own \detail: when a file names BOTH the old and the new key for the same
-// position, the new key's value always wins, regardless of which line comes first.
-TEST(GameConfigTest, NewWeaponKeyWinsOverAnOldAliasRegardlessOfLineOrder) {
-    DomainParseResult const old_then_new = parseGameConfigDomain(
-        ConfigSection::k_loadouts, "loadout_4_sidearm = shotgun\nloadout_4_weapon_1 = mortar\n");
-    EXPECT_TRUE(old_then_new.ok());
-    EXPECT_TRUE(old_then_new.warnings.empty())
-        << (old_then_new.warnings.empty() ? "" : old_then_new.warnings[0]);
-    EXPECT_EQ(old_then_new.config.loadout_4_weapon_1, "mortar");
-
-    DomainParseResult const new_then_old = parseGameConfigDomain(
-        ConfigSection::k_loadouts, "loadout_4_weapon_1 = mortar\nloadout_4_sidearm = shotgun\n");
-    EXPECT_TRUE(new_then_old.ok());
-    EXPECT_TRUE(new_then_old.warnings.empty())
-        << (new_then_old.warnings.empty() ? "" : new_then_old.warnings[0]);
-    EXPECT_EQ(new_then_old.config.loadout_4_weapon_1, "mortar");
-}
-
-// A bad value read THROUGH an old alias key follows the same soft-fail rule as any other enum
-// field: a warning, and the (aliased) field keeps its default.
-TEST(GameConfigTest, ABadValueThroughAnOldAliasKeyWarnsAndKeepsTheDefault) {
+// A key naming no field is an unknown key whatever it looks like: one warning, no value applied.
+TEST(GameConfigTest, ALoadoutKeyNamingNoFieldIsAnUnknownKey) {
     GameConfig const defaults;
     DomainParseResult const result =
-        parseGameConfigDomain(ConfigSection::k_loadouts, "loadout_4_sidearm = frobnicator\n");
+        parseGameConfigDomain(ConfigSection::k_loadouts, "loadout_4_sidearm = mortar\n");
     EXPECT_TRUE(result.ok());
     ASSERT_EQ(result.warnings.size(), 1u);
+    EXPECT_NE(result.warnings[0].find("unknown key"), std::string::npos) << result.warnings[0];
     EXPECT_EQ(result.config.loadout_4_weapon_1, defaults.loadout_4_weapon_1);
-}
-
-// Same hard-error rule as every other cross-domain key (DomainParseRejectsCrossDomainKeyAsHardError
-// / LoadoutsDomainRejectsCrossDomainKeyAsHardError above), exercised through an OLD alias key: it
-// must be rejected the exact same way its resolved new key would be, never silently accepted or
-// merely warned about.
-TEST(GameConfigTest, OldAliasKeyInTheWrongDomainIsTheSameHardErrorAsTheNewKey) {
-    DomainParseResult const result =
-        parseGameConfigDomain(ConfigSection::k_input, "loadout_4_sidearm = shotgun\n");
-    EXPECT_FALSE(result.ok());
-    ASSERT_EQ(result.errors.size(), 1u);
-    EXPECT_TRUE(result.errors[0].find("loadout_4_sidearm") != std::string::npos ||
-                result.errors[0].find("loadout_4_weapon_1") != std::string::npos)
-        << result.errors[0];
-    EXPECT_TRUE(result.warnings.empty());
-}
-
-// Read-only: fieldDescriptors() never lists an old suffix key -- a save always writes the new key.
-TEST(GameConfigTest, DescriptorTableNeverListsAnOldLoadoutWeaponSlotKey) {
-    auto const& descriptors = fieldDescriptors();
-    auto const has_key = [&](std::string const& key) {
-        return std::any_of(descriptors.begin(), descriptors.end(),
-                           [&](FieldDescriptor const& f) { return f.key == key; });
-    };
-    for (int i = 1; i <= 9; ++i) {
-        std::string const n = std::to_string(i);
-        for (std::string const suffix : {"_sidearm", "_small", "_medium", "_large"}) {
-            EXPECT_FALSE(has_key("loadout_" + n + suffix))
-                << "loadout_" << n << suffix << " should not be a live descriptor";
-        }
-    }
-}
-
-// Same read-only guarantee, exercised against the schema the browser panel renders from.
-TEST(GameConfigTest, ConfigSchemaJsonNeverContainsAnOldLoadoutWeaponSlotKey) {
-    std::string const schema = configSchemaJson();
-    for (int i = 1; i <= 9; ++i) {
-        std::string const n = std::to_string(i);
-        for (std::string const suffix : {"_sidearm", "_small", "_medium", "_large"}) {
-            std::string const needle = "loadout_" + n + suffix + "\"";
-            EXPECT_EQ(schema.find(needle), std::string::npos) << needle;
-        }
-    }
-}
-
-// Same read-only guarantee, exercised against the text a loadouts-domain save actually writes.
-TEST(GameConfigTest, SerializedLoadoutsDomainNeverContainsAnOldLoadoutWeaponSlotKey) {
-    std::string const text = serializeGameConfigDomain(ConfigSection::k_loadouts, GameConfig{});
-    for (int i = 1; i <= 9; ++i) {
-        std::string const n = std::to_string(i);
-        for (std::string const suffix : {"_sidearm", "_small", "_medium", "_large"}) {
-            std::string const needle = "loadout_" + n + suffix + " =";
-            EXPECT_EQ(text.find(needle), std::string::npos) << needle;
-        }
-    }
 }
 
 // -- HUD domain --------------------------------------
@@ -1747,16 +1643,14 @@ TEST(GameConfigTest, EnsureConfigDirNoOpWhenDirAlreadyExists) {
     std::string const dir = tempPath("config_dir_noop");
     removeAllIfExists(dir);
     std::filesystem::create_directories(dir);
-    EXPECT_EQ(ensureConfigDir(dir, tempPath("nope_legacy.cfg")), "");
+    EXPECT_EQ(ensureConfigDir(dir), "");
 }
 
 TEST(GameConfigTest, EnsureConfigDirSeedsDefaultsOnFreshCheckout) {
     std::string const dir = tempPath("config_dir_fresh");
-    std::string const legacy = tempPath("no_legacy_here.cfg");
     removeAllIfExists(dir);
-    std::filesystem::remove(legacy);
 
-    std::string const note = ensureConfigDir(dir, legacy);
+    std::string const note = ensureConfigDir(dir);
     EXPECT_NE(note.find("seeded"), std::string::npos);
     for (ConfigSection const domain : allConfigSections()) {
         EXPECT_TRUE(std::filesystem::exists(dir + "/" + domainFileName("default", domain)));
@@ -1794,7 +1688,7 @@ TEST(GameConfigTest, EnsureConfigDirSeedsDefaultsOnFreshCheckout) {
 TEST(GameConfigTest, LoadingWithDefaultSelectedLeavesEveryDefaultFileUntouched) {
     std::string const dir = tempPath("config_dir_default_load_readonly");
     removeAllIfExists(dir);
-    ASSERT_FALSE(ensureConfigDir(dir, tempPath("no_legacy_here.cfg")).empty());
+    ASSERT_FALSE(ensureConfigDir(dir).empty());
 
     auto const snapshot = [&] {
         std::map<std::string, std::string> files;
@@ -1823,80 +1717,74 @@ TEST(GameConfigTest, EnsureNamedConfigFilesRefusesTheProtectedName) {
     }
 }
 
-// The migration tripwire: every field of a hand-tuned legacy unbound.cfg must
-// survive the split into nine domain files -- a dropped binding is the
-// failure mode this guards against.
-TEST(GameConfigTest, MigrationFromLegacyCoversEveryField) {
-    std::string const dir = tempPath("config_dir_migration");
-    std::string const legacy = tempPath("legacy_migration.cfg");
-    std::string const backup = legacy + ".migrated-backup";
+// -- Key-level writes (withConfigKeyValue, writeConfigKey) --
+
+TEST(WithConfigKeyValueTest, ReplacesTheKeysLineAndKeepsEveryOtherLine) {
+    std::string const text =
+        "# comment\nwindow_width = 800\n  window_mode =  fullscreen \nvsync = true\n";
+    EXPECT_EQ(withConfigKeyValue(text, "window_mode", "windowed"),
+              "# comment\nwindow_width = 800\nwindow_mode = windowed\nvsync = true\n");
+}
+
+TEST(WithConfigKeyValueTest, AppendsAMissingKey) {
+    EXPECT_EQ(withConfigKeyValue("vsync = true", "window_mode", "windowed"),
+              "vsync = true\nwindow_mode = windowed\n");
+    EXPECT_EQ(withConfigKeyValue("", "window_mode", "windowed"), "window_mode = windowed\n");
+}
+
+TEST(WithConfigKeyValueTest, CommentsAndSimilarKeysAreNotTheKey) {
+    std::string const text = "# window_mode = fullscreen\nwindow_mode_x = 1\n";
+    EXPECT_EQ(withConfigKeyValue(text, "window_mode", "windowed"),
+              text + "window_mode = windowed\n");
+}
+
+TEST(WithConfigKeyValueTest, ARepeatedKeyIsSetOnce) {
+    EXPECT_EQ(withConfigKeyValue("a = 1\nwindow_mode = x\nb = 2\nwindow_mode = y\n", "window_mode",
+                                 "windowed"),
+              "a = 1\nwindow_mode = windowed\nb = 2\n");
+}
+
+// A key-level write changes only that key: every other graphics field of the file reads back as
+// it was written, whatever a caller holds in memory.
+TEST(WriteConfigKeyTest, ChangesOnlyTheKeyInTheFile) {
+    std::string const dir = tempPath("config_dir_write_key");
     removeAllIfExists(dir);
-    std::filesystem::remove(legacy);
-    std::filesystem::remove(backup);
+    std::filesystem::create_directories(dir);
+    GameConfig on_disk;
+    on_disk.window_width = GameConfig{}.window_width + 64;
+    on_disk.window_mode = "fullscreen";
+    std::ofstream(dir + "/" + domainFileName("mine", ConfigSection::k_graphics))
+        << serializeGameConfigDomain(ConfigSection::k_graphics, on_disk);
+    ASSERT_TRUE(writeConfigKey(dir, "mine", ConfigSection::k_graphics, "window_mode", "windowed"));
+    GameConfig const read_back = loadGameConfigNamedSet(dir, "mine");
+    EXPECT_EQ(read_back.window_mode, "windowed");
+    EXPECT_EQ(read_back.window_width, on_disk.window_width);
+}
 
-    GameConfig custom;
-    custom.window_width = 1600;
-    custom.window_height = 900;
-    custom.max_render_fps = 144.5;
-    custom.render_mode = "3d";
-    custom.view_mode = "first";
-    custom.player_name = "Migration Enjoyer";
-    custom.player_uid = "abc123abc123abc1";  // already set -- migration must not regenerate it
-    custom.player_color_r = 11;
-    custom.player_color_g = 22;
-    custom.player_color_b = 33;
-    custom.effect_color_r = 44;
-    custom.effect_color_g = 55;
-    custom.effect_color_b = 66;
-    custom.map_path = "maps/custom.map.ubd";
-    custom.net_port = 1234;
-    custom.server_name = "custom server";
-    custom.max_players = 16;
-    custom.server_clamp = "y0";
-    custom.bind_move_left = {"J", "H"};
-    custom.bind_move_right = {"L", ""};
-    custom.bind_move_forward = {"I", ""};
-    custom.bind_move_back = {"K", ""};
-    custom.bind_jump = {"Space", "Keypad 0"};
-    custom.bind_ski = {"Left Shift", ""};
-    custom.bind_jet = {"Mouse Left", ""};
-    custom.bind_toggle_view = {"V", ""};
-    custom.bind_toggle_slice_view = {"B", ""};
-    custom.bind_weapon_slot_1 = {"F1", ""};
-    custom.bind_weapon_slot_2 = {"F2", ""};
-    custom.bind_weapon_slot_3 = {"F3", ""};
-    custom.bind_weapon_slot_4 = {"F4", ""};
-    custom.bind_weapon_slot_melee = {"F5", ""};
+TEST(WriteConfigKeyTest, AMissingFileStartsFromTheDefaultFile) {
+    std::string const dir = tempPath("config_dir_write_key_missing");
+    removeAllIfExists(dir);
+    std::filesystem::create_directories(dir);
+    GameConfig default_graphics;
+    default_graphics.window_width = GameConfig{}.window_width + 128;
+    std::ofstream(dir + "/" + domainFileName("default", ConfigSection::k_graphics))
+        << serializeGameConfigDomain(ConfigSection::k_graphics, default_graphics);
+    ASSERT_TRUE(writeConfigKey(dir, "mine", ConfigSection::k_graphics, "window_mode", "windowed"));
+    GameConfig const read_back = loadGameConfigNamedSet(dir, "mine");
+    EXPECT_EQ(read_back.window_mode, "windowed");
+    EXPECT_EQ(read_back.window_width, default_graphics.window_width);
+}
 
-    {
-        std::ofstream file(legacy, std::ios::trunc);
-        file << serializeGameConfig(custom);
-    }
-
-    std::string const note = ensureConfigDir(dir, legacy);
-    EXPECT_NE(note.find("migrated"), std::string::npos);
-
-    // The legacy file is renamed, never deleted.
-    EXPECT_FALSE(std::filesystem::exists(legacy));
-    EXPECT_TRUE(std::filesystem::exists(backup));
-
-    // active.cfg selects "migrated" for every one of the nine domains.
-    std::map<ConfigSection, std::string> const selection = readActiveSelection(dir);
-    for (ConfigSection const domain : allConfigSections()) {
-        EXPECT_EQ(selection.at(domain), "migrated");
-    }
-
-    // The crosshair file has no legacy counterpart to migrate: it is seeded as "default", not
-    // "migrated", in this branch too.
-    EXPECT_TRUE(std::filesystem::exists(dir + "/" + crosshairFileName("default")));
-    EXPECT_FALSE(std::filesystem::exists(dir + "/" + crosshairFileName("migrated")));
-
-    // Every field, re-assembled from the nine migrated domain files, matches
-    // the original legacy config byte-for-byte in its serialized form.
-    std::vector<std::string> warnings;
-    GameConfig const merged = loadGameConfigFromDomains(dir, &warnings);
-    EXPECT_TRUE(warnings.empty()) << (warnings.empty() ? "" : warnings[0]);
-    EXPECT_EQ(serializeGameConfig(merged), serializeGameConfig(custom));
+TEST(WriteConfigKeyTest, ReadOnlyAndInvalidNamesWriteNothing) {
+    std::string const dir = tempPath("config_dir_write_key_refused");
+    removeAllIfExists(dir);
+    EXPECT_FALSE(
+        writeConfigKey(dir, "default", ConfigSection::k_graphics, "window_mode", "windowed"));
+    EXPECT_FALSE(
+        writeConfigKey(dir, "tutorial", ConfigSection::k_loadouts, "loadout_1_suit", "light"));
+    EXPECT_FALSE(
+        writeConfigKey(dir, "Bad Name", ConfigSection::k_graphics, "window_mode", "windowed"));
+    EXPECT_FALSE(std::filesystem::exists(dir));
 }
 
 // -- `--config <name>` write-through (writeActiveSelectionForName) ----------

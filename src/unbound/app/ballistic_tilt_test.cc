@@ -535,7 +535,7 @@ TEST(LaunchFrameSmokeTest, TheTiltedMuzzleIsTheFiredOriginAndTheGunTiltsWithTheF
     ASSERT_TRUE(launch.has_value());
     WeaponAim const view = weaponAimOf(heavy);
     WeaponAim const tilted = withLaunchFrame(view, heavy, toLength(launch->aim_point));
-    ASSERT_TRUE(tilted.large_frame.has_value());
+    ASSERT_TRUE(tilted.launch_frame.has_value());
 
     Vec3<Length> const fired =
         toLength(fireLaunchBasis(heavy, launch->aim_point, nextShotId(heavy)).origin);
@@ -543,7 +543,7 @@ TEST(LaunchFrameSmokeTest, TheTiltedMuzzleIsTheFiredOriginAndTheGunTiltsWithTheF
     EXPECT_LE(magnitude(drawn - fired), 1.5 * mm);
 
     auto elevation = [](Vec3<double> const& v) { return std::asin(std::clamp(v.z, -1.0, 1.0)); };
-    bool const frame_up = elevation(*tilted.large_frame) > elevation(view.frame);
+    bool const frame_up = elevation(*tilted.launch_frame) > elevation(view.frame);
     bool const gun_up = elevation(heldWeaponPose(heavy, tilted).forward) >
                         elevation(heldWeaponPose(heavy, view).forward);
     EXPECT_EQ(gun_up, frame_up);

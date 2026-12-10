@@ -499,6 +499,7 @@ TEST(GameHostPollSendTest, AReconnectGetsTheRunningVoteAgain) {
     PollRig p;
     p.rig.say(p.a, p.peers, "/vote map cave");
     ASSERT_TRUE(p.rig.host.voteRunning());
+    p.idle(static_cast<int>(k_hello_repeat_min_ticks));
     p.clearReceived();
 
     p.b.link->send(encodeHello());

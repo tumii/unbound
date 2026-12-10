@@ -34,6 +34,11 @@
 #include "unbound/state/agent.hpp"
 #include "unbound/state/world.hpp"
 
+#if defined(__linux__)
+#include <pthread.h>
+#include <sched.h>
+#endif
+
 namespace unbound::bench {
 namespace {
 
@@ -64,6 +69,43 @@ std::vector<std::tuple<std::string, int, std::size_t>> structureOf(BenchResult c
 }
 
 // -- WorldStepTiming ------------------------------------------------------------------------
+
+TEST(BenchPinningTest, OnUnlessTheOptOutVariableIsSet) {
+    EXPECT_TRUE(benchPinningEnabled(nullptr));
+    EXPECT_TRUE(benchPinningEnabled("0"));
+    EXPECT_TRUE(benchPinningEnabled(""));
+    EXPECT_FALSE(benchPinningEnabled("1"));
+}
+
+TEST(BenchThreadPinTest, DisabledLeavesTheThreadUnpinned) {
+    BenchThreadPin const pin(false);
+    EXPECT_FALSE(pin.pinnedCpu().has_value());
+}
+
+#if defined(__linux__)
+
+cpu_set_t currentAffinity() {
+    cpu_set_t mask;
+    CPU_ZERO(&mask);
+    EXPECT_EQ(pthread_getaffinity_np(pthread_self(), sizeof(mask), &mask), 0);
+    return mask;
+}
+
+TEST(BenchThreadPinTest, PinsToOneCpuAndRestoresTheMask) {
+    cpu_set_t const before = currentAffinity();
+    {
+        BenchThreadPin const pin(true);
+        ASSERT_TRUE(pin.pinnedCpu().has_value());
+        cpu_set_t pinned = currentAffinity();
+        EXPECT_EQ(CPU_COUNT(&pinned), 1);
+        EXPECT_TRUE(CPU_ISSET(*pin.pinnedCpu(), &pinned));
+        EXPECT_TRUE(CPU_ISSET(*pin.pinnedCpu(), &before));
+    }
+    cpu_set_t after = currentAffinity();
+    EXPECT_TRUE(CPU_EQUAL(&after, &before));
+}
+
+#endif
 
 TEST(WorldStepTimingTest, PhasesSumToTotalAndNeverChangeTheWorld) {
     tools::SceneScript const script = sceneOf({"--out", "unused", "--map", "flat", "--flags",

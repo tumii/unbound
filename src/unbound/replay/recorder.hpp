@@ -16,6 +16,34 @@
 
 namespace unbound::replay {
 
+/// \brief One tick call's world (and applied input) payload bytes, serialized at most once and
+///   shared by every recorder fed that tick.
+/// \detail `world()` is `serializeWorldState(world, k_full | k_loadouts | k_presentation,
+///   &presentation)` and `input()` is `serializeWorldInput(*input)`, each computed on its first
+///   call and returned unchanged after that.
+/// \pre `world`, `presentation` and `input` (when non-null) outlive this object and do not change
+///   while it is used.
+class TickBytes {
+   public:
+    TickBytes(WorldState const& world, WorldPresentation const& presentation,
+              WorldInput const* input = nullptr);
+
+    /// \brief The recorded world payload.
+    [[nodiscard]] std::vector<std::byte> const& world();
+    /// \brief The recorded input payload.
+    /// \pre Constructed with a non-null `input`.
+    [[nodiscard]] std::vector<std::byte> const& input();
+    /// \brief The input this tick call carries; nullptr when none.
+    [[nodiscard]] WorldInput const* appliedInput() const { return m_input; }
+
+   private:
+    WorldState const& m_world;
+    WorldPresentation const& m_presentation;
+    WorldInput const* m_input;
+    std::optional<std::vector<std::byte>> m_world_bytes;
+    std::optional<std::vector<std::byte>> m_input_bytes;
+};
+
 /// \brief Turns one role's per-tick stream into records (file format in replay_format.hpp).
 /// \detail Recording time starts at 0 on the first tick call (`recordServerTick` or
 ///   `beginClientTick`) and advances by k_physics_tick_ns on each later one; every record carries
@@ -23,13 +51,21 @@ namespace unbound::replay {
 ///   Chains: a world or input record is a key when it is its chain's first record, or its
 ///   chain's first record at or after a tick index that is a multiple of k_keyframe_period_ticks
 ///   since the chain's last key (so with records every tick, keys land exactly on n = 0 and the
-///   multiples of k_keyframe_period_ticks); otherwise it is `encodeByteDelta` of its full bytes
+///   multiples of k_keyframe_period_ticks), or the first world record after `forceWorldKey`;
+///   otherwise it is `encodeByteDelta` of its full bytes
 ///   against the full bytes of the previous record of its chain. After every k_world_key the
 ///   recorder writes, at the same time, one k_message per `memory.convergentMessages()` entry (in
 ///   that order), then a k_viewer (little-endian `u64` agent id) when `memory.viewer()` is set.
 ///   The world payload is always `serializeWorldState(world, k_full | k_loadouts | k_presentation,
 ///   &presentation)`, `presentation` the one the tick call passed (an empty `WorldPresentation`
 ///   by default).
+///
+///   Record order at a file's start is accepted as it falls, and readers tolerate it: a client
+///   file begins with the k_messages received before its first presented world, at time 0 and
+///   before the first k_world_key (which lands on the first tick its fidelity records a world);
+///   on the listen host, a file opened by a map change can carry up to one tick of the old map's
+///   chat at time 0. A ring save keeps the records' original times (its first record need not be
+///   at 0), and its header's `started_unix_s` is the save time, not the recording's start.
 class Recorder {
    public:
     /// \brief A recorder for `role` at `fidelity`, at recording time 0 with no tick call yet and
@@ -47,6 +83,12 @@ class Recorder {
                           std::span<std::vector<std::byte> const> messages,
                           StreamMemory const& memory, WorldPresentation const& presentation = {});
 
+    /// \brief The same as the overload above, with the world, presentation and input taken from
+    ///   `bytes`, whose payloads may already have been serialized for another recorder.
+    /// \pre Constructed with Role::k_server.
+    void recordServerTick(TickBytes& bytes, std::span<std::vector<std::byte> const> messages,
+                          StreamMemory const& memory);
+
     /// \brief Client role: advances the clock by one tick. Call once per client loop iteration,
     ///   before that iteration's other calls.
     /// \pre Constructed with Role::k_client.
@@ -59,23 +101,30 @@ class Recorder {
     void recordPresentedWorld(WorldState const& world, StreamMemory const& memory,
                               WorldPresentation const& presentation = {});
 
+    /// \brief The same as the overload above, with the world and presentation taken from `bytes`.
+    /// \pre Role::k_client; `beginClientTick` called at least once.
+    void recordPresentedWorld(TickBytes& bytes, StreamMemory const& memory);
+
     /// \brief Client role: a k_message of `datagram` when `isRecordedMessage(k_client, type)`;
     ///   otherwise, and for an empty or unrecognised datagram, nothing.
     /// \pre Role::k_client; `beginClientTick` called at least once.
     void recordReceivedMessage(std::vector<std::byte> const& datagram);
 
+    /// \brief Makes the next world record a k_world_key with its keyframe group, so a change of
+    ///   `memory.viewer()` (e.g. a cleared viewer) is restated without waiting for the periodic
+    ///   key. Later periodic keys keep landing on the multiples of k_keyframe_period_ticks.
+    void forceWorldKey();
+
     /// \brief Client role: a k_viewer record for `agent_id`.
     /// \pre Role::k_client; `beginClientTick` called at least once.
     void recordViewer(std::uint64_t agent_id);
 
-    /// \brief Client role, once per loop iteration after its predict steps: for k_high one
-    ///   k_own_controls (`serializePlayerControls(controls)`, when `controls` is non-empty), then
+    /// \brief Client role, once per loop iteration after its predict steps: for k_high the
     ///   k_actions k_messages (`encodeActions` of consecutive runs of at most
-    ///   k_max_actions_per_message actions each, in order, when `actions` is non-empty); for k_low
-    ///   nothing.
+    ///   k_max_actions_per_message actions each, in order; none when `actions` is empty); for
+    ///   k_low nothing.
     /// \pre Role::k_client; `beginClientTick` called at least once.
-    void recordOwnTick(std::span<PlayerControls const> controls,
-                       std::span<AgentAction const> actions);
+    void recordOwnActions(std::span<AgentAction const> actions);
 
     /// \brief The records written since the last call, in write order.
     [[nodiscard]] std::vector<Record> takeRecords();
@@ -97,8 +146,7 @@ class Recorder {
     [[nodiscard]] bool worldDue() const;
     /// \brief Writes the world record (with `presentation`) and, when it is a key, the keyframe
     ///   group.
-    void recordWorld(WorldState const& world, WorldPresentation const& presentation,
-                     StreamMemory const& memory);
+    void recordWorld(TickBytes& bytes, StreamMemory const& memory);
     /// \brief Writes `full_bytes` as the chain's key or delta (see the class \detail); true when
     ///   it wrote a key.
     [[nodiscard]] bool writeChain(ChainState& chain, RecordKind key_kind, RecordKind delta_kind,

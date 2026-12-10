@@ -167,18 +167,20 @@ std::optional<std::uint16_t> damageYawToward(Vec3<double> const& toward_origin_m
 
 namespace {
 
-/// \brief Whether `agent` has a tick-start pose in `tick_start`; when it does, `*feet` is the
-///   `position` of the first element with the same `agent_id`.
-/// \detail `*feet` is left untouched when no element matches.
-bool tickStartFeet(PlayerState const& agent, std::vector<PlayerState> const& tick_start,
-                   Vec3<Length>* feet) {
-    for (PlayerState const& before : tick_start) {
-        if (before.spawn.agent_id == agent.spawn.agent_id) {
-            *feet = toLengthVec(before.live.body.position);
-            return true;
+/// \brief Per index of `agents`, the tick-start feet: the `position` of the first element of
+///   `tick_start` with the same `agent_id`, or nullopt when none matches.
+std::vector<std::optional<Vec3<Length>>> tickStartFeet(std::vector<PlayerState> const& agents,
+                                                       std::vector<PlayerState> const& tick_start) {
+    std::vector<std::optional<Vec3<Length>>> feet(agents.size());
+    for (std::size_t i = 0; i < agents.size(); ++i) {
+        for (PlayerState const& before : tick_start) {
+            if (before.spawn.agent_id == agents[i].spawn.agent_id) {
+                feet[i] = toLengthVec(before.live.body.position);
+                break;
+            }
         }
     }
-    return false;
+    return feet;
 }
 
 /// \brief Applies the crash damage `target` takes from `other`, the armor hitpoints `hitpoints`:
@@ -211,6 +213,8 @@ void resolveAgentCollisions(std::vector<PlayerState>* agents,
                             std::vector<PlayerState> const& tick_start, TickPoint now,
                             std::vector<DamageEvent>* damage_out, bool friendly_fire) {
     std::size_t const n = agents->size();
+    // Agents are never reordered or re-identified below, so index i keeps its tick-start pose.
+    std::vector<std::optional<Vec3<Length>>> const start_feet = tickStartFeet(*agents, tick_start);
     for (std::size_t i = 0; i < n; ++i) {
         for (std::size_t j = i + 1; j < n; ++j) {
             PlayerState& a = (*agents)[i];
@@ -231,16 +235,24 @@ void resolveAgentCollisions(std::vector<PlayerState>* agents,
             Vec3<double> normal{};
             Length penetration{};
             bool contact = false;
-            Vec3<Length> feet_a_start{};
-            Vec3<Length> feet_b_start{};
-            if (tickStartFeet(a, tick_start, &feet_a_start) &&
-                tickStartFeet(b, tick_start, &feet_b_start)) {
-                Vec3<Length> bottom_a_start{};
-                Vec3<Length> top_a_start{};
-                Vec3<Length> bottom_b_start{};
-                Vec3<Length> top_b_start{};
-                capsuleAxisEndpoints(feet_a_start + lift_a, volume_a, bottom_a_start, top_a_start);
-                capsuleAxisEndpoints(feet_b_start + lift_b, volume_b, bottom_b_start, top_b_start);
+            bool const swept = start_feet[i].has_value() && start_feet[j].has_value();
+            Vec3<Length> const feet_a_start = swept ? *start_feet[i] : feet_a_end;
+            Vec3<Length> const feet_b_start = swept ? *start_feet[j] : feet_b_end;
+            Vec3<Length> bottom_a_start{};
+            Vec3<Length> top_a_start{};
+            Vec3<Length> bottom_b_start{};
+            Vec3<Length> top_b_start{};
+            capsuleAxisEndpoints(feet_a_start + lift_a, volume_a, bottom_a_start, top_a_start);
+            capsuleAxisEndpoints(feet_b_start + lift_b, volume_b, bottom_b_start, top_b_start);
+            // Broad phase: the boxes bound every sample of the sweep and the end poses (start ==
+            // end without a sweep), so a pair whose boxes miss would reach the `continue` below.
+            if (!aabbsMeet(sweptCapsuleAabb(bottom_a_start, bottom_a, top_a_start, top_a,
+                                            volume_a.radiusMm() + k_sweep_box_pad_mm * mm),
+                           sweptCapsuleAabb(bottom_b_start, bottom_b, top_b_start, top_b,
+                                            volume_b.radiusMm()))) {
+                continue;
+            }
+            if (swept) {
                 double hit_t = 0.0;
                 Vec3<double> swept_normal{};
                 Length swept_penetration{};

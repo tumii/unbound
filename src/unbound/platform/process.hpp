@@ -103,4 +103,25 @@ class TrackedChild {
 /// -- no browser is not a failure the caller can act on.
 void openUrl(std::string const& url);
 
+/// \brief While alive, asks the OS to wake this process's timed sleeps (std::this_thread
+///   sleep_until and the like) to within about 1 ms, so a fixed-rate loop paced by sleeps runs
+///   evenly.
+/// \detail Windows: timeBeginPeriod(1) at construction and the matching timeEndPeriod(1) at
+///   destruction when the request was granted (the default timer period there is about 15.6 ms,
+///   which bunches a 100 Hz loop into bursts). POSIX: nothing; sleeps already wake at that
+///   precision. A process without a window of its own (the SDL-free dedicated server) needs it;
+///   an SDL process already gets 1 ms from SDL.
+class TimerResolutionRequest {
+   public:
+    TimerResolutionRequest();
+    ~TimerResolutionRequest();
+    TimerResolutionRequest(TimerResolutionRequest const&) = delete;
+    TimerResolutionRequest& operator=(TimerResolutionRequest const&) = delete;
+    TimerResolutionRequest(TimerResolutionRequest&&) = delete;
+    TimerResolutionRequest& operator=(TimerResolutionRequest&&) = delete;
+
+   private:
+    [[maybe_unused]] bool m_raised = false;
+};
+
 }  // namespace unbound::platform

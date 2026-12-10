@@ -625,8 +625,8 @@ void MatchCall::sliceWarsHandleCapture(std::uint64_t holder) {
     std::uint8_t const winner_team = teamOf(m, holder);
     if (winner_team != 0 && winner_team < m.team_scores.size()) m.team_scores[winner_team] += 1;
     ++m.round_index;
-    m_out.events.push_back(
-        MatchEventData{MatchEventKind::k_round_end, m.round_index, holder, 0, winner_team});
+    m_out.events.push_back(MatchEventData{MatchEventKind::k_round_end, m.round_index, holder, 0,
+                                          winner_team, k_verdict_detail_winner});
     m_out.events.push_back(MatchEventData{MatchEventKind::k_match_end, m.round_index, holder, 0,
                                           winner_team, k_verdict_detail_winner});
     m.match_over = true;
@@ -656,13 +656,13 @@ void MatchCall::endRoundIfDecided() {
     finishRound(winner, winner_team);
 }
 
-// ISSUE 26-11-03-23 Agent id 0 doubles as "nobody" in round subject fields
 void MatchCall::finishRound(std::optional<std::uint64_t> winner, std::uint8_t winner_team) {
     MatchState& m = match();
     if (winner_team != 0 && winner_team < m.team_scores.size()) m.team_scores[winner_team] += 1;
     ++m.round_index;
     m_out.events.push_back(MatchEventData{MatchEventKind::k_round_end, m.round_index,
-                                          winner.value_or(0), 0, winner_team});
+                                          winner.value_or(0), 0, winner_team,
+                                          winner ? k_verdict_detail_winner : std::uint8_t{0}});
     bool const set_won =
         winner_team != 0 && m.rules.score_limit > 0 &&
         m.team_scores[winner_team] >= static_cast<std::int64_t>(m.rules.score_limit);
@@ -823,9 +823,14 @@ void MatchCall::announceStep(WorldStepEvents const& events) {
                 events.damage.rbegin(), events.damage.rend(), [&](DamageEvent const& damage) {
                     return damage.target_agent == e.victim && damage.amount > 0;
                 });
-            if (attributed != events.damage.rend() &&
-                attributed->source == DamageSource::k_environment) {
-                detail = k_kill_detail_crater;
+            if (attributed != events.damage.rend()) {
+                bool const own_round = attributed->source == DamageSource::k_projectile ||
+                                       attributed->source == DamageSource::k_explosion;
+                if (attributed->source == DamageSource::k_environment) {
+                    detail = k_kill_detail_crater;
+                } else if (own_round && attributed->weapon != weapon::WeaponType::k_none) {
+                    detail = static_cast<std::uint8_t>(attributed->weapon);
+                }
             }
         } else {
             switch (e.cause) {

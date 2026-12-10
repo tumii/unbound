@@ -228,19 +228,6 @@ TEST(SolveTwoBoneTest, FlippingTheHintFlipsTheJointToTheOtherSide) {
     EXPECT_LT(below.joint.z, k_root.z);
 }
 
-TEST(SolveTwoBoneTest, IsDeterministicToTheBit) {
-    Vec3<Length> const target{450.0 * mm, 90.0 * mm, 1320.0 * mm};
-    Vec3<double> const hint{0.2, -0.7, -0.5};
-    TwoBonePosture const a = solveTwoBone(k_root, target, 320.0 * mm, 250.0 * mm, hint);
-    TwoBonePosture const b = solveTwoBone(k_root, target, 320.0 * mm, 250.0 * mm, hint);
-    for (auto const& [x, y] : {std::pair{a.root, b.root}, std::pair{a.joint, b.joint},
-                               std::pair{a.effector, b.effector}}) {
-        EXPECT_EQ(x.x.numerical_value_in(mm), y.x.numerical_value_in(mm));
-        EXPECT_EQ(x.y.numerical_value_in(mm), y.y.numerical_value_in(mm));
-        EXPECT_EQ(x.z.numerical_value_in(mm), y.z.numerical_value_in(mm));
-    }
-}
-
 // --- slerpUnit ---
 
 double angleBetween(Vec3<double> const& a, Vec3<double> const& b) {

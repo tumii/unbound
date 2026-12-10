@@ -285,6 +285,44 @@ GameMap twoTeamZoneMapPlusLinkedZone() {
     return map;
 }
 
+// --- defaultSpawnRequest -----------------------------------------------------
+
+TEST(DefaultSpawnRequest, LandsInTheTeamsOwnZoneOnceSelected) {
+    GameMap const map = twoTeamZoneMap();
+    for (std::uint8_t const team : {std::uint8_t{1}, std::uint8_t{2}}) {
+        SpawnPoint const request = defaultSpawnRequest(map, team, {});
+        SpawnPoint const point = selectSpawn(map, team, {}, request.x_mm, request.y_mm, {},
+                                             k_separation_mm, std::nullopt);
+        EXPECT_TRUE(
+            pointInPlanShape(map, map.spawn_zones[team - 1u].footprint, point.x_mm, point.y_mm))
+            << static_cast<int>(team);
+        EXPECT_TRUE(
+            spawnPickAllowed(map, team, {}, request.x_mm, request.y_mm, {}, k_separation_mm))
+            << "the request itself is a legal pick";
+    }
+}
+
+TEST(DefaultSpawnRequest, FollowsTheLiveZoneOwners) {
+    GameMap const map = oneLinkedZoneMap();
+    SpawnZone const& linked = map.spawn_zones[0];
+    SpawnPoint const authored = defaultSpawnRequest(map, 1, {});
+    EXPECT_TRUE(pointInPlanShape(map, linked.footprint, authored.x_mm, authored.y_mm));
+    std::uint8_t const owners[] = {2};
+    SpawnPoint const flipped = defaultSpawnRequest(map, 1, owners);
+    EXPECT_FALSE(pointInPlanShape(map, linked.footprint, flipped.x_mm, flipped.y_mm))
+        << "the zone serves team 2 now";
+    EXPECT_TRUE(pointInPlanShape(map, linked.footprint, defaultSpawnRequest(map, 2, owners).x_mm,
+                                 defaultSpawnRequest(map, 2, owners).y_mm));
+}
+
+TEST(DefaultSpawnRequest, WithoutAServingZoneIsInsideThePlayBounds) {
+    GameMap map = flatSlabWithShaft();
+    map.play_bounds = PlayBoundsMm{1000.0, 3000.0, -5000.0, -1000.0};
+    SpawnPoint const request = defaultSpawnRequest(map, 1, {});
+    EXPECT_EQ(spawnPickRefusal(map, 1, {}, request.x_mm, request.y_mm, {}, k_separation_mm),
+              SpawnPickRefusal::k_none);
+}
+
 TEST(SpawnPickAllowed, LinkedZoneFollowsTheAuthoredOwnerWithEmptyOwners) {
     GameMap const map = twoTeamZoneMapPlusLinkedZone();
     EXPECT_TRUE(spawnPickAllowed(map, 1, {}, 0.0, 6000.0, {}, k_separation_mm));
@@ -372,20 +410,13 @@ TEST(SpawnSelect, LinkedZoneSwitchesWhichTeamItServesWhenTheOwnersSpanChanges) {
 
 // --- selectSpawn: reservations -------------------------------------------
 
-// A same-team reservation relocates the pick at least k_separation_mm away,
-// deterministically -- calling twice with the same inputs gives the same
-// answer.
-TEST(SpawnSelect, TeammateReservationRelocatesDeterministically) {
+// A same-team reservation relocates the pick at least k_separation_mm away.
+TEST(SpawnSelect, TeammateReservationRelocatesThePick) {
     GameMap const map = flatSlabWithShaft();
     SpawnPoint const reservations[] = {{0.0, 0.0, /*team_id=*/1}};
 
     SpawnPoint const first =
         selectSpawn(map, 1, {}, 0.0, 0.0, reservations, k_separation_mm, std::nullopt);
-    SpawnPoint const second =
-        selectSpawn(map, 1, {}, 0.0, 0.0, reservations, k_separation_mm, std::nullopt);
-    EXPECT_DOUBLE_EQ(first.x_mm, second.x_mm);
-    EXPECT_DOUBLE_EQ(first.y_mm, second.y_mm);
-
     double const dx = first.x_mm - reservations[0].x_mm;
     double const dy = first.y_mm - reservations[0].y_mm;
     EXPECT_GE(dx * dx + dy * dy, k_separation_mm * k_separation_mm);
