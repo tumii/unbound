@@ -177,6 +177,24 @@ namespace detail {
     return pose;
 }
 
+/// \brief Both hands of suit `suit` on already solved arms `arms`: with `arms ==
+///   humanArmPoses(state, aim, now, motion, presentation)` and `suit == state.spawn.suit_type` it
+///   equals `humanHandPoses(state, aim, now, motion, presentation)` bit for bit and solves no arm.
+///   Pure.
+/// \pre `suit` valid; each arm of `arms` has unit orthogonal hand axes.
+[[nodiscard]] inline HumanHandPoses humanHandPoses(suit::SuitType suit, HumanArmPoses const& arms) {
+    auto const bone = [](HumanArmPose const& arm) {
+        return BoneFrame{.origin = arm.wrist,
+                         .right = cross(arm.hand_forward, arm.hand_up),
+                         .forward = arm.hand_forward,
+                         .up = arm.hand_up};
+    };
+    return HumanHandPoses{.left = handPose(suit, BodySide::k_left, bone(arms.left), arms.left.grip,
+                                           arms.left.open_share),
+                          .right = handPose(suit, BodySide::k_right, bone(arms.right),
+                                            arms.right.grip, arms.right.open_share)};
+}
+
 /// \brief Both hands of `state` for `aim` at `now`: `handPose(state.spawn.suit_type, side,
 ///   posedSkeleton(state, aim, now, motion).bones[that side's hand bone], humanArmPoses(state, aim,
 ///   now, motion).<side>.grip, humanArmPoses(state, aim, now, motion).<side>.open_share)`.
@@ -192,18 +210,8 @@ namespace detail {
 [[nodiscard]] inline HumanHandPoses humanHandPoses(PlayerState const& state, WeaponAim const& aim,
                                                    TickPoint now, BodyMotion const& motion = {},
                                                    AgentPresentation const& presentation = {}) {
-    HumanArmPoses const arms = humanArmPoses(state, aim, now, motion, presentation);
-    auto const bone = [](HumanArmPose const& arm) {
-        return BoneFrame{.origin = arm.wrist,
-                         .right = cross(arm.hand_forward, arm.hand_up),
-                         .forward = arm.hand_forward,
-                         .up = arm.hand_up};
-    };
-    return HumanHandPoses{
-        .left = handPose(state.spawn.suit_type, BodySide::k_left, bone(arms.left), arms.left.grip,
-                         arms.left.open_share),
-        .right = handPose(state.spawn.suit_type, BodySide::k_right, bone(arms.right),
-                          arms.right.grip, arms.right.open_share)};
+    return humanHandPoses(state.spawn.suit_type,
+                          humanArmPoses(state, aim, now, motion, presentation));
 }
 
 }  // namespace unbound

@@ -141,4 +141,14 @@ namespace detail {
                                     humanArmPoses(state, aim, now, motion, presentation), motion);
 }
 
+/// \brief `posedSkeleton` on already solved arms: `detail::skeletonWithArms(state, aim, arms,
+///   motion)`, so with `arms == humanArmPoses(state, aim, now, motion, presentation)` it equals
+///   `posedSkeleton(state, aim, now, motion, presentation)` bit for bit and solves no arm. Pure.
+/// \pre as `detail::skeletonWithArms`.
+[[nodiscard]] inline SkeletonPose posedSkeleton(PlayerState const& state, WeaponAim const& aim,
+                                                HumanArmPoses const& arms,
+                                                BodyMotion const& motion = {}) {
+    return detail::skeletonWithArms(state, aim, arms, motion);
+}
+
 }  // namespace unbound

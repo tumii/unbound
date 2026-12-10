@@ -13,10 +13,12 @@
 #include <span>
 #include <vector>
 
+#include "src/unbound/animation/arm_chain.hpp"
 #include "src/unbound/animation/arm_pose.hpp"
 #include "src/unbound/animation/arm_reach.hpp"
 #include "src/unbound/animation/arm_rig.hpp"
 #include "src/unbound/animation/body_motion.hpp"
+#include "src/unbound/animation/body_pose.hpp"
 #include "src/unbound/animation/gripper_pose.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/animation/thruster_slew.hpp"
@@ -33,6 +35,7 @@
 #include "unbound/game/flag.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
+#include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/skeleton.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/state/agent.hpp"
@@ -509,6 +512,86 @@ TEST(ArmSweepBlockedTest, ASweepAcrossTheHelmetIsBlockedBothWays) {
         EXPECT_TRUE(armSweepBlocked(state, torso, near_side, far_side)) << suit::name(suit);
         EXPECT_TRUE(armSweepBlocked(state, torso, far_side, near_side)) << suit::name(suit);
     }
+}
+
+/// \brief `armSweepBlocked` computed straight from its documented rule: every swept part at 21
+///   points of every segment, for both ends and the three slerp samples.
+bool referenceSweepBlocked(PlayerState const& state, SkeletonPose const& torso, Dirs const& from,
+                           Dirs const& to) {
+    if (same(from, to)) return false;
+    suit::SuitType const suit = state.spawn.suit_type;
+    BoneFrame const& chest = torso.bones[toUnderlying(Bone::k_chest)];
+    Vec3<Length> const root = restPointOn(suit, torso, Bone::k_chest, suitGeometry(suit).arm.root);
+    std::array<Length, 3> const lengths = detail::armSegmentLengths(suit);
+    double const radius_mm = suitGeometry(suit).arm.segment_radius.numerical_value_in(mm);
+    BodyPartPoses const parts = bodyPartPosesOn(state, torso, BodyLayer::k_drawn);
+    auto const depth = [&](Dirs const& d) {
+        std::array<Vec3<Length>, 4> const joints =
+            armForward(root, chest, ArmDirections{d}, lengths, 3);
+        double deepest = -1e300;
+        for (std::size_t s = 0; s < 3; ++s) {
+            for (int k = 0; k < 21; ++k) {
+                Vec3<Length> const p =
+                    joints[s] + (joints[s + 1] - joints[s]) * (static_cast<double>(k) / 20.0);
+                for (std::size_t i = 0; i < parts.count; ++i) {
+                    BodyPartKind const kind = parts.parts[i].kind;
+                    if (kind == BodyPartKind::k_backpack ||
+                        (toUnderlying(kind) >= toUnderlying(BodyPartKind::k_shoulder_joint) &&
+                         toUnderlying(kind) <= toUnderlying(BodyPartKind::k_hand))) {
+                        continue;
+                    }
+                    deepest = std::max(deepest,
+                                       radius_mm - posedBodyPartOutsideMm(state, BodyLayer::k_drawn,
+                                                                          parts.parts[i], p));
+                }
+            }
+        }
+        return deepest;
+    };
+    double const limit = std::max({depth(from), depth(to), 0.0}) + k_arm_follow_block_mm;
+    for (double const t : {0.25, 0.5, 0.75}) {
+        Dirs sample{};
+        for (std::size_t i = 0; i < 3; ++i) {
+            sample[i] = slerpUnit(from[i], to[i], t, Vec3<double>{1.0, 0.0, 0.0});
+        }
+        if (depth(sample) > limit) return true;
+    }
+    return false;
+}
+
+TEST(ArmSweepBlockedTest, AgreesWithTheDocumentedRuleOnVariedSweeps) {
+    int blocked = 0;
+    int clear = 0;
+    for (suit::SuitType const suit : k_suits) {
+        std::vector<Dirs> ends;
+        for (ArmKeyframe const k :
+             {ArmKeyframe::k_idle, ArmKeyframe::k_fling_ready, ArmKeyframe::k_flag_carry,
+              ArmKeyframe::k_hold_in_view, ArmKeyframe::k_switch_lift}) {
+            ends.push_back(keyDirs(k, suit));
+        }
+        ends.push_back(pastTheHead(suit, 1.0));
+        ends.push_back(pastTheHead(suit, -1.0));
+        ends.push_back(
+            Dirs{unitOf({0.3, 0.9, -0.2}), unitOf({-0.6, 0.7, 0.1}), unitOf({-0.9, 0.1, 0.3})});
+        ends.push_back(
+            Dirs{unitOf({-0.2, -0.3, -0.9}), unitOf({0.1, 0.8, -0.5}), unitOf({0.0, 1.0, 0.2})});
+        for (double const deg : {-60.0, 0.0, 45.0}) {
+            PlayerState state = thrower(suit).state;
+            state.live.look.view_pitch = pitchToQuantum(deg * std::numbers::pi / 180.0);
+            WeaponAim const aim = weaponAimOf(state);
+            SkeletonPose const torso = torsoSkeletonPose(state, aim.frame, {});
+            for (Dirs const& from : ends) {
+                for (Dirs const& to : ends) {
+                    bool const want = referenceSweepBlocked(state, torso, from, to);
+                    EXPECT_EQ(armSweepBlocked(state, torso, from, to), want)
+                        << suit::name(suit) << " pitch " << deg;
+                    ++(want ? blocked : clear);
+                }
+            }
+        }
+    }
+    EXPECT_GT(blocked, 0);
+    EXPECT_GT(clear, 0);
 }
 
 // --- resolveArmFollow ---

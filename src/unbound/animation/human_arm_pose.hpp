@@ -813,6 +813,13 @@ inline constexpr Vec3<Length> k_wrist_laser_half_extents{10.0 * mm, 5.0 * mm, 15
                                           TickPoint now, BodyMotion const& motion = {},
                                           AgentPresentation const& presentation = {});
 
+/// \brief The laser stud of suit `suit` on the already solved left arm `left`: with `left ==
+///   humanArmPoses(state, aim, now, motion, presentation).left` and `suit ==
+///   state.spawn.suit_type` it equals `wristLaserBox(state, aim, now, motion, presentation)` bit
+///   for bit (that function's \detail with `L = left`) and solves no arm. Pure.
+/// \pre `suit` valid; `left`'s hand axes unit and orthogonal.
+[[nodiscard]] WeaponBoxPose wristLaserBox(suit::SuitType suit, HumanArmPose const& left);
+
 /// \brief Where the laser beam leaves: the front face centre of `wristLaserBox(state, aim, now,
 ///   motion)`, `center + forward * half_extents.z`, i.e. `P + u * (c + h.y) + f * (b + t)` in
 ///   `wristLaserBox`'s symbols. While the left arm is the pointed laser arm (not mid-switch, not

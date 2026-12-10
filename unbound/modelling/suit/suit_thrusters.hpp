@@ -56,15 +56,27 @@ inline constexpr std::array<std::array<ThrusterGeometry, k_max_thrusters>, 3>
         return rows;
     }();
 
+/// \brief The orb counts of the three suits, indexed by `suit::SuitType`: entry `t` is
+///   `thrusterEntries(derivedThrusterLayout(t, suitGeometry(t).body_proportions))`, the number of
+///   leading entries of `k_suit_thruster_tables[t]` that are orbs.
+inline constexpr std::array<std::size_t, 3> k_suit_thruster_counts = [] {
+    std::array<std::size_t, 3> counts{};
+    for (std::size_t i = 0; i < counts.size(); ++i) {
+        auto const t = static_cast<suit::SuitType>(i);
+        counts[i] = thrusterEntries(derivedThrusterLayout(t, suitGeometry(t).body_proportions));
+    }
+    return counts;
+}();
+
 /// \brief The orbs of `t`: the first `2 * describe(t).thruster_count` entries of
 ///   `k_suit_thruster_tables[t]` (light 4, medium 8, heavy 16), roles in `thrusterRoles(t)` order;
-///   each role a mirror pair, left first, every radius `k_thruster_pod_radius`.
+///   each role a mirror pair, left first, every radius `k_thruster_pod_radius`. The count is read
+///   from `k_suit_thruster_counts`, so the call does no layout derivation.
 /// \pre `t` is `k_light`, `k_medium` or `k_heavy`.
 [[nodiscard]] constexpr std::span<ThrusterGeometry const> suitThrusters(suit::SuitType t) {
-    std::size_t const entries =
-        thrusterEntries(derivedThrusterLayout(t, suitGeometry(t).body_proportions));
-    return std::span<ThrusterGeometry const>(
-        k_suit_thruster_tables[static_cast<std::size_t>(t)].data(), entries);
+    auto const i = static_cast<std::size_t>(t);
+    return std::span<ThrusterGeometry const>(k_suit_thruster_tables[i].data(),
+                                             k_suit_thruster_counts[i]);
 }
 
 }  // namespace modelling
