@@ -132,7 +132,7 @@ TEST(SidearmReloadPoseSmokeTest, TheDrawnPistolReloadsAtItsBandEdgeAndReturnsToT
         Vec3<double> const h = detail::headingBasis(aim.frame).horizontal;
         double const lo = lo_deg * std::numbers::pi / 180.0;
         WeaponAim const at_edge{h * std::cos(lo) + Vec3<double>{0.0, 0.0, std::sin(lo)}, aim.target,
-                                aim.large_frame};
+                                aim.launch_frame};
         std::optional<WeaponBoxPose> const box = weaponBoxPoses(agent, aim, world.tick)[k_index];
         ASSERT_TRUE(box.has_value());
         expectBoxNear(heldWeaponPose(agent, at_edge), *box);
