@@ -1,6 +1,6 @@
 # PLAN-version-handshake-client: the connecting box says "server is X, you are Y"; hosts log their version
 
-Status: ready (blocked until `PLAN-version-handshake-wire.md` is merged)
+Status: ready
 Pair: low
 Backlog source: `docs/backlog/ZZZ-housekeeping.md`, RUNWAY "next" (versioning), via the follow-ups of the landed game-version plan:
 > - Carry the game version in the connect handshake, so a mismatched client gets "server is 2650A, you are 2649A" instead of a decode error (the wire has no protocol version today).
@@ -10,7 +10,7 @@ Concept sources: none (tooling).
 Owner of the plan: planner + developer. Coder, tester and reviewer read it; the orchestrator trims it as sections land.
 
 Series: part 2 of 3.
-- Part 1 (`PLAN-version-handshake-wire.md`) provides `JoinRefusalReason::k_version_mismatch` and `decodeJoinRefusedVersion`.
+- Part 1 (the version handshake wire, merged) provides `JoinRefusalReason::k_version_mismatch` and `decodeJoinRefusedVersion`.
 - Part 3 (`PLAN-version-pages.md`) has files disjoint from this part and may run in parallel with it.
 
 ## Goal
