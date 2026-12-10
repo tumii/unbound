@@ -34,6 +34,7 @@
 #include "unbound/common/units.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/mode_change.hpp"
+#include "unbound/game/player_limit.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent_identity.hpp"
 
@@ -194,7 +195,7 @@ void GameHost::configureServerInfo(std::string server_name, std::string map_name
     m_server_info_base.server_name = std::move(server_name);
     m_server_info_base.map_name = std::move(map_name);
     m_server_info_base.max_players =
-        static_cast<std::uint8_t>(max_players < 0 ? 0 : (max_players > 255 ? 255 : max_players));
+        static_cast<std::uint8_t>(std::clamp(max_players, 0, k_max_players_limit));
     m_local_player_is_playing = local_player_is_playing;
 }
 

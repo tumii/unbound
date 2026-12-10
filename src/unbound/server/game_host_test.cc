@@ -45,6 +45,7 @@
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/match_event.hpp"
 #include "unbound/game/match_phase.hpp"
+#include "unbound/game/player_limit.hpp"
 #include "unbound/game/player_role.hpp"
 #include "unbound/game/voice_line.hpp"
 #include "unbound/kinematics/projectile.hpp"
@@ -3079,6 +3080,19 @@ TEST(GameHostTest, RefusesAJoinPastMaxPlayers) {
 
     // The served client is untouched by the refusal.
     EXPECT_TRUE(hasAgent(host.state(), first_id));
+}
+
+// The advertised and enforced player limit never exceeds k_max_players_limit: a larger value
+// clamps to it, the limit itself stays.
+TEST(GameHostTest, ConfigureServerInfoClampsMaxPlayersToTheLimit) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    LoopbackLink link;
+    GameHost host = makeHost(map, initial, link);
+    host.configureServerInfo("big", "flatmap", k_max_players_limit, false);
+    EXPECT_EQ(host.serverInfo().max_players, k_max_players_limit);
+    host.configureServerInfo("big", "flatmap", k_max_players_limit + 1, false);
+    EXPECT_EQ(host.serverInfo().max_players, k_max_players_limit);
 }
 
 // Liveness is per client: one going silent loses ITS body and slot on the

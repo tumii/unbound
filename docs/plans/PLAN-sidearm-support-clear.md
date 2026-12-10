@@ -82,7 +82,7 @@ Module: `//src/unbound/animation` only, plus one Doxygen `\todo` line removed in
 
 ### Probe results the numbers come from
 
-All of these use BASE `da9f65b`; the cumulative patch and output are in `generated/probe/sidearm-contact-<n>/`. The measure is the deepest lattice point of any left-hand box inside a gun part:
+All of these use BASE `da9f65b`; the cumulative patch and output are in `probes/sidearm-contact-<n>/`. The measure is the deepest lattice point of any left-hand box inside a gun part:
 - a box part as its box;
 - a cylinder or frustum as the cylinder of its larger radial half extent.
 
@@ -315,7 +315,7 @@ Every step builds on its own. This plan cannot run in parallel with another plan
   - `docs/PLAYTEST.md` P-ARM-78 step 2.
   - `docs/issues/low-26-10-26-08-…` (its sentence on 26-11-29-06).
   - `PLAN-RUNWAY-sidearms.md` (SA-6b done; the support finger shape is the new open item).
-- Probe artifacts `generated/probe/sidearm-contact-1..7/` may be kept as cited.
+- Probe artifacts `probes/sidearm-contact-1..7/` may be kept as cited.
 
 ## Open questions
 

@@ -1090,6 +1090,32 @@ TEST(GameHostVoteTest, ABallotRestartsTheIdleCloseAndSilenceFailsIt) {
     EXPECT_TRUE(heard(v.b, "vote failed: map cave (" + modeText(ModeKind::k_tdm) + ")"));
 }
 
+// Only a voter's first ballot restarts the idle close: the caller flipping its ballot every
+// second, past the poll gate, does not keep the vote open.
+TEST(GameHostVoteTest, ReCastBallotsDoNotKeepAVoteOpenPastTheIdleClose) {
+    VoteRig v;
+    v.rig.say(v.a, v.peers, "/vote map cave");
+    ASSERT_TRUE(v.rig.host.voteRunning());
+
+    int const step_ticks = static_cast<int>(k_poll_action_min_interval_ns / k_physics_tick_ns) + 1;
+    int elapsed = 6;
+    bool yes = false;
+    while (elapsed + step_ticks + 6 < k_idle_close_ticks) {
+        v.idle(step_ticks);
+        v.rig.say(v.a, v.peers, yes ? "/y" : "/n");
+        elapsed += step_ticks + 6;
+        yes = !yes;
+    }
+    ASSERT_TRUE(v.rig.host.voteRunning());
+    EXPECT_TRUE(heard(v.b, v.name(v.a.agent_id) + " votes no: 0/2 yes, 1 no"));
+    EXPECT_TRUE(heard(v.b, v.name(v.a.agent_id) + " votes yes: 1/2 yes, 0 no"));
+
+    v.idle(k_idle_close_ticks - elapsed + 6);
+    ASSERT_EQ(v.rig.host.joinerCount(), 2u) << "test setup: a joiner timed out";
+    EXPECT_FALSE(v.rig.host.voteRunning()) << "re-cast ballots held the vote open";
+    EXPECT_TRUE(heard(v.b, "vote failed: map cave (" + modeText(ModeKind::k_tdm) + ")"));
+}
+
 // The host calls between ticks, so the call time is exact: the vote is still open after
 // k_idle_close_ticks - 1 ticks and fails on the next one.
 TEST(GameHostVoteTest, ASilentVoteFailsOnTheIdleCloseTickNotOneEarlier) {

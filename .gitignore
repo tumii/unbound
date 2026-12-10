@@ -72,6 +72,8 @@ vcpkg_installed/
 Testing/
 .cache/
 generated/
+# Probe patches and outputs (the prober writes probes/<slug>-<n>/)
+probes/
 
 # Bazel
 bazel-*

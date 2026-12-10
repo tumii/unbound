@@ -12,7 +12,8 @@ namespace unbound {
 // DATA, not algorithm: what a client is told about a running vote and the warmup's ready
 // standing, shared by the net codecs and the server that builds it.
 
-/// \brief A vote closes as failed this long after its last ballot (the call counts as one).
+/// \brief A vote closes as failed this long after the last voter's first ballot (the call counts
+///   as one); a changed or re-cast ballot does not restart it.
 inline constexpr std::int64_t k_vote_idle_close_ns = 30'000'000'000;
 
 /// \brief A viewer's own ballot on the running vote.
@@ -27,7 +28,8 @@ struct VotePoll {
     std::uint8_t needed = 0;              ///< countVote's needed, saturated at 255
     PollBallot own = PollBallot::k_none;  ///< the viewer's standing ballot
     /// ms until the vote closes for lack of ballots, at the moment the state was made:
-    /// k_vote_idle_close_ns minus the time since the last ballot, floored at 0, in whole ms.
+    /// k_vote_idle_close_ns minus the time since the last first ballot of a voter (or the call),
+    /// floored at 0, in whole ms.
     std::uint32_t idle_remaining_ms = 0;
     [[nodiscard]] bool operator==(VotePoll const&) const = default;
 };

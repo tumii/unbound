@@ -18,7 +18,7 @@ Scope from the developer: finish `PLAN-hand-carry-2b-put-away`; have the planner
 
 ## Open points (O)
 
-- O1: `PLAN-small-6-flag-reach-head-clearance` is parked for a decision: probes 1 and 2 (outputs in `generated/probe/`) show that neither an elbow hint nor a lifted elbow keeps the utility arm out of the helmet while it reaches for a flag. The plan's "Open questions" puts three shapes to the developer: A (recommended) the hand segment also pitches up to clear the helmet, pointing over it until the pull-in; B one raised ready pose beside the head, no flag tracking; C move the light's and medium's arm root outboard. A needs a probe 3 before the plan is ready. The plan is committed on main (it was untracked).
+- O1: `PLAN-small-6-flag-reach-head-clearance` is parked for a decision: probes 1 and 2 (outputs in `probes/`) show that neither an elbow hint nor a lifted elbow keeps the utility arm out of the helmet while it reaches for a flag. The plan's "Open questions" puts three shapes to the developer: A (recommended) the hand segment also pitches up to clear the helmet, pointing over it until the pull-in; B one raised ready pose beside the head, no flag tracking; C move the light's and medium's arm root outboard. A needs a probe 3 before the plan is ready. The plan is committed on main (it was untracked).
 - O2: The planner parked nothing else for a decision beyond what was parked before the run (`PLAN-stress-host-profile`, damage-model part 4); its full parked list sits in the planner session.
 - O3: The debt critic ran (`docs/reports/2026-11-09-debt-critic.md`): five draft backlog clusters and five implicit decisions await the developer; top item is that no playtest step has ever been confirmed and the rewritten netcode is unplayed on a real link.
 

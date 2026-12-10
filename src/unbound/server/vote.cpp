@@ -11,8 +11,12 @@ VoteBallots openVote(std::uint64_t caller, std::int64_t now_ns) {
 }
 
 VoteBallots withBallot(VoteBallots ballots, std::uint64_t voter, bool yes, std::int64_t now_ns) {
-    ballots.ballots[voter] = yes;
-    ballots.last_ballot_ns = now_ns;
+    auto const [ballot, first] = ballots.ballots.try_emplace(voter, yes);
+    if (first) {
+        ballots.last_ballot_ns = now_ns;
+    } else {
+        ballot->second = yes;
+    }
     return ballots;
 }
 

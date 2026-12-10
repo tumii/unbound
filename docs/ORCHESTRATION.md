@@ -21,7 +21,7 @@ this page is the human-facing description and the place to change the setup deli
 | art-critic | Opus 5.5, medium | subagent in the coder's worktree, after the reviewer, only when the plan changes what a player sees | nothing in the repo; reference images under `screenshots/reference/` (gitignored) | Write/Edit disallowed, Bash guard against mutating git and deleting source directories |
 | art-critic-ultra | Fable 5.2, high | as art-critic, but only when the plan says `Pair: art-ultra` | as art-critic | same guards as art-critic |
 | debt-critic | Opus 5.5, medium | subagent from the main session, on request or offered at session start when the last run is over two weeks old | nothing | Write/Edit disallowed, read-only Bash guard |
-| prober | Sonnet 5.5, medium | subagent of the planner (or the orchestrator), own throwaway worktree, `acceptEdits`, never commits | the brief's probe files in its worktree; `generated/probe/<slug>-<n>/` in the main checkout | path guard as coder (and no `configs/`), Bash guard against staging, commits and branch changes |
+| prober | Sonnet 5.5, medium | subagent of the planner (or the orchestrator), own throwaway worktree, `acceptEdits`, never commits | the brief's probe files in its worktree; `probes/<slug>-<n>/` in the main checkout | path guard as coder (and no `configs/`), Bash guard against staging, commits and branch changes |
 
 Human-owned: `docs/TARGET.md`, `docs/backlog/`, `docs/background/`, the CSVs in `guidance/`; no agent writes them.
 The orchestrator alone writes `guidance/deviation-*.md` and `guidance/under-playtest-*.md` (below).
@@ -135,9 +135,9 @@ A probe is a throwaway measurement a plan rests on: a reach or clearance over re
 The planner cannot build or write code, so it spawns the `prober` (`Agent(prober)` is the one subagent its tools allow) and gets the numbers back in the same session.
 
 - **The planner writes the code, the prober runs it.** Nobody reviews a probe and its numbers go straight into a plan, so the prober applies the brief's files verbatim, fixes only what stops them compiling, and stops and reports when a fix could move a number. Every brief carries a sanity line that reproduces a known value; a failed or missing one keeps the result out of the plan.
-- **Nothing persists but the artefacts.** The prober works in a worktree of the planner's `HEAD`, never stages or commits, and writes `output.txt`, `probe.patch` (the whole probe as one patch against `BASE`) and `BASE` to `generated/probe/<slug>-<n>/` of the main checkout. It ends with `bazel clean --expunge` and reverses its patch, so neither the worktree nor its output base outlives the run.
+- **Nothing persists but the artefacts.** The prober works in a worktree of the planner's `HEAD`, never stages or commits, and writes `output.txt`, `probe.patch` (the whole probe as one patch against `BASE`) and `BASE` to `probes/<slug>-<n>/` of the main checkout. It ends with `bazel clean --expunge` and reverses its patch, so neither the worktree nor its output base outlives the run. `probes/` is git-ignored and Bazel-ignored: nothing under it is built in the main checkout; to rebuild a probe, apply its `probe.patch` in a worktree.
 - **Rounds carry state as a patch.** A rule tried on a scratch tree over several rounds is not a long-lived branch: round n+1 applies round n's `probe.patch` as its base and saves a cumulative one.
-- **Plans cite, not carry.** A plan quotes a probe's results, its `generated/probe/` path and `BASE`; the probe source stays out of the plan, because every coder reads every line of it. A function meant to become the implementation is quoted alone.
+- **Plans cite, not carry.** A plan quotes a probe's results, its `probes/` path and `BASE`; the probe source stays out of the plan, because every coder reads every line of it. A function meant to become the implementation is quoted alone.
 - The planner names the question and the expected run time to you before spawning; with two coders building, a probe is a third Bazel server.
 
 The orchestrator may spawn the prober the same way for a plan that still carries a probe to run.

@@ -492,17 +492,6 @@ std::string configSchemaJson() {
     return out.str();
 }
 
-GameConfig loadGameConfig(std::string const& path, std::vector<std::string>* warnings) {
-    std::ifstream file(path);
-    if (!file) {
-        warn(warnings, "config: '" + path + "' not found -- using defaults");
-        return GameConfig{};
-    }
-    std::ostringstream contents;
-    contents << file.rdbuf();
-    return parseGameConfig(contents.str(), warnings);
-}
-
 std::uint64_t parsePlayerUid(std::string const& hex) {
     if (hex.empty() || hex.size() > 16) return 0;
     std::uint64_t value = 0;
@@ -968,27 +957,10 @@ void seedShippedFiles(std::string const& dir) {
 
 }  // namespace
 
-std::string ensureConfigDir(std::string const& dir, std::string const& legacy_cfg_path) {
+std::string ensureConfigDir(std::string const& dir) {
     namespace fs = std::filesystem;
     std::error_code ec;
     if (fs::exists(dir, ec)) return {};  // already set up
-
-    if (fs::exists(legacy_cfg_path, ec) && fs::is_regular_file(legacy_cfg_path, ec)) {
-        GameConfig const legacy = loadGameConfig(legacy_cfg_path);
-        fs::create_directories(dir, ec);
-        for (ConfigSection const domain : allConfigSections()) {
-            std::ofstream file(dir + "/" + domainFileName("migrated", domain), std::ios::trunc);
-            file << serializeGameConfigDomain(domain, legacy);
-        }
-        std::map<ConfigSection, std::string> selection;
-        for (ConfigSection const domain : allConfigSections()) selection[domain] = "migrated";
-        writeActiveSelection(dir, selection);
-        std::string const backup_path = legacy_cfg_path + ".migrated-backup";
-        fs::rename(legacy_cfg_path, backup_path, ec);
-        seedShippedFiles(dir);
-        return "migrated legacy '" + legacy_cfg_path + "' into '" + dir + "' (backup: '" +
-               backup_path + "')";
-    }
 
     fs::create_directories(dir, ec);
     GameConfig const defaults;

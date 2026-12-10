@@ -2657,7 +2657,7 @@ std::map<std::string, std::string> snapshotConfigFiles(std::string const& dir) {
 // A first-run config directory: the nine default.<domain>.cfg files seeded by ensureConfigDir.
 std::string seededConfigDir(char const* name) {
     std::string const dir = tempConfigDir(name);
-    (void)ensureConfigDir(dir, dir + "-no-legacy.cfg");
+    (void)ensureConfigDir(dir);
     return dir;
 }
 

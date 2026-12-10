@@ -27,7 +27,7 @@ B. **Near geometry cut off, NVIDIA on Windows only.** Depending on the view angl
 
 ## Measured and read (code at `a52f466`)
 
-Probes `generated/probe/playtest-1111-1/` (`== A1 eye ==`, `== A2 press ==`) and `generated/probe/eye-solid-1/`, both with passed sanity lines; their tables are in `PLAN-first-person-eye-clear`. In short:
+Probes `probes/playtest-1111-1/` (`== A1 eye ==`, `== A2 press ==`) and `probes/eye-solid-1/`, both with passed sanity lines; their tables are in `PLAN-first-person-eye-clear`. In short:
 
 - The eye never leaves the hit capsule (least margin 14.8 mm, light suit), and a box structure holds the capsule at exactly its radius: the eye was never inside a structure in the sweep (4 maps, 3 suits, about 10 400 walks).
 - The eye was inside the map volume only on `rabbit_hole`, at roofs coming down and steep layer faces; the body's axis at eye height was always free.
