@@ -28,8 +28,10 @@ struct ControlsState {
     bool prev_ego_has_body = false;            ///< whether the ego had a body last frame
     app::HoldOrToggle trajectory_preview_key;  ///< Left Alt: the own path tube
     app::HoldOrToggle marker_laser_key;        ///< Left Shift: the marker laser
-    render::FovControlState fov_state;         ///< the stepped FOV base the player dialled in
-    int fov_rest_seen = 0;                     ///< the config.fov_deg the base was last seeded from
+    /// The laser key reads as up until it is released (set on a spawn or death).
+    bool marker_laser_wait_release = false;
+    render::FovControlState fov_state;    ///< the stepped FOV base the player dialled in
+    int fov_rest_seen = 0;                ///< the config.fov_deg the base was last seeded from
     double look_fov_deg = 0.0;            ///< the FOV the last frame targeted (mouse look scaling)
     PlayerControls last_body_controls{};  ///< the controls the body received last frame
 };
@@ -73,7 +75,8 @@ struct ControlsOutput {
 /// \pre `in.view`, `in.config` and `in.input_bindings` are non-null.
 /// \detail In this order:
 ///   - A change of `in.view->local.has_body` against `prev_ego_has_body` resets the key mapper
-///     (a key held across a spawn or death does not fire a second edge), then the flag follows.
+///     (a key held across a spawn or death does not fire a second edge) and sets
+///     `marker_laser_wait_release`, then the flag follows.
 ///   - input_live = app::simInputLive(app_mode, panels.settings_open, chat_input_open,
 ///     panels.loadout_screen_open || panels.match_summary_focused, panels.tutorial_dialog_open).
 ///     When it is false every level is dropped (all false) for everything below.
@@ -91,14 +94,18 @@ struct ControlsOutput {
 ///     app::applyTutorialGates with the view's tutorial gates (a view without a tutorial: all
 ///     gates closed, not completed).
 ///   - The hold-or-toggle trajectory preview key (config.trajectory_preview_toggle) gives
-///     trajectory_preview_on; the laser key follows app::updateLaserKey, with `large_current` =
-///     largeCarrierCurrent(view.local.state) (the large carrier's slot is current: the key's raw
-///     level passes, whatever config.marker_laser_toggle says).
+///     trajectory_preview_on.
 ///   - The key mapper maps the levels with app::egoContextFrom(view, facing_normal), the
 ///     context's settings, the tick of `in.now_ns`, the aim point (`in.aim_world`, origin when
 ///     unset) and the view angles: {cameras.look_heading_yaw, cameras.look_view_pitch} in a
-///     mouselook view (cameras.view_mode not k_side), {side_view_yaw, 0} in the side view. The
-///     controls' laser_held is input_live and the laser key's result.
+///     mouselook view (cameras.view_mode not k_side), {side_view_yaw, 0} in the side view.
+///   - The laser key: a laser level that is up clears `marker_laser_wait_release`; while that is
+///     set the level reads as up, so a laser key held across a spawn needs a fresh press. The
+///     level then follows app::updateLaserKey with `large_current` =
+///     largeCarrierAfterSelect(view.local.state, mapped intents' select_slot): a press applies
+///     to the slot that is current after this frame's switch (on the large carrier the raw level
+///     passes, whatever config.marker_laser_toggle says; on any other slot it toggles or holds
+///     the small laser). The controls' laser_held is input_live and the laser key's result.
 ///   - With `body_route` set, the mapped input passes app::routedBodyControls (held = the
 ///     last_body_controls) and app::routedBodyIntents. last_body_controls then takes the
 ///     controls the body receives this frame, so a held view and aim survive k_keys and k_none

@@ -782,8 +782,10 @@ void measurePromises(Tally& tally, Stance stance, int pitch_limit_deg, double ah
 }
 
 // Promises A and D standing: grounded, not skiing, view pitches -89 to +89. Measured, not
-// promised where `report` does not assert.
-// ISSUE 26-09-30-13 Promises with thin margins (reach, proportions, body motion)
+// promised where `report` does not assert. Every promise's current margin is the `[measured]`
+// line `report` logs: the deepest clash (0 where it holds; the clearance left over is not
+// measured) and the reach shortfall (negative: the grip is reached with that much to spare).
+// Widening thin margins belongs to a planned pose pass.
 // ISSUE 26-10-01-11 Body motion promises fail in specific cases
 // ISSUE 26-10-01-13 Body-motion and gun-roll test gaps
 // ISSUE 26-10-03-05 Ski knees vs guns and deep dip

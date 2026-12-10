@@ -5,6 +5,7 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <cstdint>
 #include <optional>
 #include <span>
 #include <vector>
@@ -65,6 +66,41 @@ double xyMm(Vec3<Length> const& p, int axis) {
 
 constexpr auto k_pos_tol = 1e-6 * mm;
 constexpr auto k_speed_tol = 1e-9 * m / s;
+
+// A flat 16 m square with a rock slab floating from 2 m to 8 m over the ground at 0.
+GameMap floatingSlab() {
+    constexpr std::uint32_t k_n = 9;
+    constexpr double k_cell = 2000.0;
+    GameMap map;
+    map_fixtures_detail::initExtent(&map, k_n, k_n, k_cell);
+    for (double const h : {0.0, 2000.0, 8000.0}) {
+        map.layers.push_back(
+            map_fixtures_detail::buildLayer(k_n, k_n, k_cell, [h](double, double) { return h; }));
+    }
+    buildRegionIndex(&map);
+    return map;
+}
+
+TEST(BodyContactsTest, ABodyPlacedInsideRockLeavesItToTheNearestOpenInterval) {
+    GameMap const map = floatingSlab();
+    double const height_mm = body().heightMm().numerical_value_in(mm);
+    for (double const z : {2300.0, 5500.0, 7900.0}) {
+        BodyContacts const r = resolve(map, feetMm(0, 0, z), ms(0, 0, 0));
+        double const end_z = r.feet.z.numerical_value_in(mm);
+        EXPECT_FALSE(insideSolid(map, r.feet.x, r.feet.y, r.feet.z, k_ground_epsilon_mm * mm))
+            << z << " -> " << end_z;
+        double const up = 8000.0 - z;
+        double const down = z - (2000.0 - height_mm);
+        EXPECT_NEAR(end_z, up <= down ? 8000.0 : 2000.0 - height_mm, 1e-6) << z;
+    }
+}
+
+TEST(BodyContactsTest, ABodyInOpenAirIsNotMovedByTheSolidBackstop) {
+    GameMap const map = floatingSlab();
+    BodyContacts const r = resolve(map, feetMm(0, 0, 9000.0), ms(0, 0, 0));
+    BodyContacts const free_fall = resolve(flatFloor(), feetMm(0, 0, 9000.0), ms(0, 0, 0));
+    EXPECT_QUANTITY_NEAR(r.feet.z, free_fall.feet.z, k_pos_tol);
+}
 
 TEST(BodyContactsTest, FreeFlightIntegratesAndRemovesNothing) {
     GameMap const map = flatFloor();

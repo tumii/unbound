@@ -68,23 +68,36 @@
 // std140 layout trivially aligned (no vec3-straddling scalars) -- the uniform
 // layout matches terrain.frag's own block.
 
-layout(location = 0) in vec3 v_world_pos;  // world millimetres
+// world millimetres
+layout(location = 0) in vec3 v_world_pos;
 layout(location = 1) in vec3 v_normal;
-layout(location = 2) in vec3 v_local_pos;  // structure-local grid coordinate (mm), see header comment
+// structure-local grid coordinate (mm), see header comment
+layout(location = 2) in vec3 v_local_pos;
 layout(location = 0) out vec4 out_color;
 
 layout(set = 3, binding = 0) uniform FragParams {
-    vec4 camera_pos_mm;    // xyz: camera world position (mm); w: distance fog weight in [0, 1], render/distance_fog.hpp
-    vec4 height_range_mm;  // x: min terrain height, y: max (mm); zw unused
-    vec4 fill_color;       // straight rgba, blended over the height palette by its alpha
-    vec4 grid_color;       // straight rgba, world x/y grid line colour; alpha is line strength
-    vec4 outline_color;    // straight rgba, outline colour; alpha is line strength
-    vec4 light_dir;      // xyz: unit direction from a surface to the key light, world axes
-    vec4 light_key;      // rgb: key light colour, times k_diffuse
-    vec4 light_ambient;  // rgb: ambient colour, times k_ambient
-    mat4 shadow_matrix;  // world mm -> shadow clip (x, y in -1..1, z = height in 0..1)
-    vec4 shadow_params;  // x: 1 / size, y: texel (mm), z: height range (mm), w: 1 on, 0 off
-    vec4 feature;        // x: 1 on a feature draw, else 0; y: emission peak; z: look (0 rock, 1 cliff, 2 crystal); w: 0
+    // xyz: camera world position (mm); w: distance fog weight in [0, 1], render/distance_fog.hpp
+    vec4 camera_pos_mm;
+    // x: min terrain height, y: max (mm); zw unused
+    vec4 height_range_mm;
+    // straight rgba, blended over the height palette by its alpha
+    vec4 fill_color;
+    // straight rgba, world x/y grid line colour; alpha is line strength
+    vec4 grid_color;
+    // straight rgba, outline colour; alpha is line strength
+    vec4 outline_color;
+    // xyz: unit direction from a surface to the key light, world axes
+    vec4 light_dir;
+    // rgb: key light colour, times k_diffuse
+    vec4 light_key;
+    // rgb: ambient colour, times k_ambient
+    vec4 light_ambient;
+    // world mm -> shadow clip (x, y in -1..1, z = height in 0..1)
+    mat4 shadow_matrix;
+    // x: 1 / size, y: texel (mm), z: height range (mm), w: 1 on, 0 off
+    vec4 shadow_params;
+    // x: 1 on a feature draw, else 0; y: emission peak; z: look (0 rock, 1 cliff, 2 crystal); w: 0
+    vec4 feature;
     // The outline pass (render/structure_renderer.hpp StructureOutlineParams). x: neighbour
     // distance and line width (px), 0 when there are no outline surfaces this frame; it is 1 per
     // k_outline_reference_height_px = 720 px of target height, rounded, at least 1. y: pixel size
@@ -98,16 +111,22 @@ layout(set = 3, binding = 0) uniform FragParams {
 // fragment is painted when it lies within a patch's radius of its centre and faces the centre,
 // the same rule the simulation bounces on; the outer rim band adds the patch's emissive glow.
 layout(set = 3, binding = 1) uniform RubberParams {
-    vec4 center_radius[16];  // xyz: centre (mm); w: radius (mm)
-    vec4 rim[16];            // x: rim emissive amount
-    vec4 color;              // rgb: payload colour
-    vec4 params;             // x: count, y: rim width (mm), z: fill strength
+    // xyz: centre (mm); w: radius (mm)
+    vec4 center_radius[16];
+    // x: rim emissive amount
+    vec4 rim[16];
+    // rgb: payload colour
+    vec4 color;
+    // x: count, y: rim width (mm), z: fill strength
+    vec4 params;
 } rubber;
 // Local point lights, pushed at slot 2 (render/local_light.hpp LocalLightFragUniforms). No
 // count: 128 lights of two vec4 fill the 4096-byte section, and the first radius <= 0 ends the list.
 layout(set = 3, binding = 2) uniform LocalLights {
-    vec4 position_radius[128];  // xyz: position (mm); w: radius (mm), <= 0 ends the list
-    vec4 color[128];            // rgb: colour times intensity
+    // xyz: position (mm); w: radius (mm), <= 0 ends the list
+    vec4 position_radius[128];
+    // rgb: colour times intensity
+    vec4 color[128];
 } lights;
 // The rim band is never narrower than this many screen pixels (fwidth of the distance to the
 // centre), so it stays a solid ring at range and at grazing angles; up close it is the block's rim
@@ -151,17 +170,23 @@ const float k_fog_density_per_mm = 1.2e-6;
 // Structure-local grid, matched to terrain.frag's 1 m structure-scale look/
 // intensity (colour/alpha come from FragParams.grid_color, tunable per
 // map/structure).
-const float k_grid_spacing_mm = 1000.0;   // grid line every 1 m
-const float k_grid_line_width_px = 1.25;  // AA line half-width, in screen px
-const float k_min_line_width_mm = 1e-3;   // clamps fwidth() to avoid /0 on flat runs
-const float k_line_fade_start_px = 16.0;  // source: render/line_fade.hpp. Keep in sync.
-const float k_line_fade_end_px = 6.0;     // source: render/line_fade.hpp. Keep in sync.
+// grid line every 1 m
+const float k_grid_spacing_mm = 1000.0;
+// AA line half-width, in screen px
+const float k_grid_line_width_px = 1.25;
+// clamps fwidth() to avoid /0 on flat runs
+const float k_min_line_width_mm = 1e-3;
+// source: render/line_fade.hpp. Keep in sync.
+const float k_line_fade_start_px = 16.0;
+// source: render/line_fade.hpp. Keep in sync.
+const float k_line_fade_end_px = 6.0;
 // Density fade: at the terrain's 5 m spacing distant lines fog out before they
 // merge, but this grid's 1 m spacing merges ~5x nearer (well inside the fog),
 // so far faces would wash to a flat gray. Fade the whole line out as its AA width
 // approaches the spacing: distinct scrolling lines up close, nothing (not gray)
 // in the distance. Only structures need this; terrain's wider grid does not.
-const float k_grid_fade_start = 0.25;  // fade begins when AA width hits this * spacing
+// fade begins when AA width hits this * spacing
+const float k_grid_fade_start = 0.25;
 // A face whose LOCAL normal is (near-)parallel to a local grid axis samples
 // that axis at an almost-constant local coordinate, so fwidth() collapses
 // toward zero and the clamped AA width paints the face solid instead of
@@ -175,18 +200,26 @@ const float k_min_local_normal_len2 = 1.0e-12;
 
 // Outline: a step off the surface plane draws once it exceeds k_outline_step_px neighbour
 // distances on screen, and never at or below k_outline_min_step_mm.
-const float k_outline_step_px = 1.0;      // source: render/structure_outline.hpp. Keep in sync.
-const float k_outline_min_step_mm = 2.0;  // source: render/structure_outline.hpp. Keep in sync.
-const float k_outline_concave_reach = 2.0;  // source: render/structure_outline.hpp. Keep in sync.
-const float k_outline_min_facing = 0.05;    // source: render/structure_outline.hpp. Keep in sync.
+// source: render/structure_outline.hpp. Keep in sync.
+const float k_outline_step_px = 1.0;
+// source: render/structure_outline.hpp. Keep in sync.
+const float k_outline_min_step_mm = 2.0;
+// source: render/structure_outline.hpp. Keep in sync.
+const float k_outline_concave_reach = 2.0;
+// source: render/structure_outline.hpp. Keep in sync.
+const float k_outline_min_facing = 0.05;
 // ---------------------------------------------------------------------------
 
 // Feature draws (see the header comment). The fill varies by at most k_feature_tone_depth.
 const float k_feature_tone_depth = 0.2;
-const float k_feature_patch_scale_mm = 2800.0;  // lattice of the widest tone octave
-const float k_feature_tone_scale_mm = 700.0;    // of the middle one
-const float k_feature_grain_scale_mm = 175.0;   // of the finest one
-const float k_feature_tone_gain = 1.7;          // value noise gathers near 0: widened, then clamped
+// lattice of the widest tone octave
+const float k_feature_patch_scale_mm = 2800.0;
+// of the middle one
+const float k_feature_tone_scale_mm = 700.0;
+// of the finest one
+const float k_feature_grain_scale_mm = 175.0;
+// value noise gathers near 0: widened, then clamped
+const float k_feature_tone_gain = 1.7;
 // An octave is full while its lattice spans k_feature_octave_full_px pixels and gone at
 // k_feature_octave_gone_px, so distant stone does not shimmer.
 const float k_feature_octave_full_px = 4.0;
@@ -203,8 +236,10 @@ const float k_cliff_bed_vary_scale_mm = 2300.0;
 const float k_cliff_bed_turn = 0.2;
 const float k_cliff_seam_half_width = 0.07;
 const float k_cliff_seam_depth = 0.6;
-const float k_cliff_bed_weight = 0.7;    // of the beds in a cliff's tone
-const float k_cliff_stone_weight = 0.6;  // of the stone noise beside them
+// of the beds in a cliff's tone
+const float k_cliff_bed_weight = 0.7;
+// of the stone noise beside them
+const float k_cliff_stone_weight = 0.6;
 // Beds show on faces steeper than this |normal z| and are gone on faces flatter than the second.
 const float k_cliff_bed_steep = 0.5;
 const float k_cliff_bed_flat = 0.9;
@@ -416,7 +451,8 @@ vec3 localLight(vec3 p, vec3 n, vec3 camera) {
     return sum;
 }
 
-const float k_shadow_bias_base_mm = 30.0;  // source: render/shadow_fit.hpp. Keep in sync.
+// source: render/shadow_fit.hpp. Keep in sync.
+const float k_shadow_bias_base_mm = 30.0;
 const float k_shadow_bias_texels = 1.5;
 const float k_shadow_min_facing = 0.1;
 

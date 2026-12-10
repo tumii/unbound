@@ -134,7 +134,12 @@ inline constexpr int k_ballistic_max_ticks = 1000;
 /// \detail The shot's real origin is `tickStartLaunchBasis(author, fireLaunchBasis(author, result,
 ///   first_projectile_id)).origin`, a third muzzle point near `O2`, so the real flight passes the
 ///   mark only approximately. Pure.
-/// \todo ISSUE 26-09-30-16 Ballistic aim test tolerances have no header anchor
+///   Accuracy contract, for a mark within reach of the weapon: the solve's low arc lies within
+///   1 degree of the closed-form drag-free low arc for a low-drag body at short and medium range;
+///   the free flight along the solved direction passes the mark's height within 0.5 % of the
+///   horizontal range; and the real shot, stepped through the world, lands within
+///   max(1.5 m, 5 % of the distance) of the mark and no farther from it than the plain aim's
+///   shot.
 [[nodiscard]] Vec3Point<ExactLength> ballisticAimTarget(
     std::span<PlayerState const> agents, GameMap const& map, MovementConstraint const& constraint,
     PlayerState const& author, std::uint8_t slot, Vec3Point<ExactLength> aim_target,

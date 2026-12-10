@@ -51,18 +51,26 @@
 // v_camera is the point the draw's mvp maps to clip x = y = w = 0, the camera in the frame of
 // v_model_position.
 
-layout(location = 0) in vec3 in_position;  // model-space millimetres
-layout(location = 1) in vec3 in_normal;    // unit vector, model space
-layout(location = 2) in uint in_tone;      // palette index and mail bits
-layout(location = 3) in vec2 in_skin_ring;  // (cos, sin) of the angle around the part
+// model-space millimetres
+layout(location = 0) in vec3 in_position;
+// unit vector, model space
+layout(location = 1) in vec3 in_normal;
+// palette index and mail bits
+layout(location = 2) in uint in_tone;
+// (cos, sin) of the angle around the part
+layout(location = 3) in vec2 in_skin_ring;
 layout(location = 4) in float in_skin_girth_mm;
 layout(location = 5) in float in_skin_t_mm;
 
 struct EntityInstance {
-    mat4 mvp;             // view_proj * model
-    mat4 normal_matrix;   // see above
-    vec4 radius_range;    // x = start-ring radius, y = end-ring radius, zw unused
-    vec4 frag[10];        // entity.frag's block, not read here
+    // view_proj * model
+    mat4 mvp;
+    // see above
+    mat4 normal_matrix;
+    // x = start-ring radius, y = end-ring radius, zw unused
+    vec4 radius_range;
+    // entity.frag's block, not read here
+    vec4 frag[10];
 };
 
 layout(std430, set = 0, binding = 0) readonly buffer EntityInstances {
@@ -70,19 +78,26 @@ layout(std430, set = 0, binding = 0) readonly buffer EntityInstances {
 };
 
 layout(set = 1, binding = 0) uniform DrawParams {
-    uvec4 first_record;  // x: the record of instance 0
+    // x: the record of instance 0
+    uvec4 first_record;
 } d;
 
-layout(location = 0) out vec3 v_normal;  // world space, normalized in the fragment stage
+// world space, normalized in the fragment stage
+layout(location = 0) out vec3 v_normal;
 layout(location = 1) flat out uint v_tone;
-layout(location = 2) out vec3 v_model_position;  // model-space millimetres
-layout(location = 3) flat out vec3 v_mail_axis;  // world space, unit; zero off mail vertices
+// model-space millimetres
+layout(location = 2) out vec3 v_model_position;
+// world space, unit; zero off mail vertices
+layout(location = 3) flat out vec3 v_mail_axis;
 layout(location = 4) out vec2 v_skin_ring;
 layout(location = 5) flat out float v_skin_girth_mm;
-layout(location = 6) out vec3 v_around;  // world space, not unit; zero off mail vertices
+// world space, not unit; zero off mail vertices
+layout(location = 6) out vec3 v_around;
 layout(location = 7) out float v_skin_t_mm;
-layout(location = 8) flat out uint v_instance;  // the record entity.frag reads
-layout(location = 9) flat out vec3 v_camera;  // the camera, in v_model_position's frame
+// the record entity.frag reads
+layout(location = 8) flat out uint v_instance;
+// the camera, in v_model_position's frame
+layout(location = 9) flat out vec3 v_camera;
 
 // render/entity_vertex.hpp meshAxisVector, indexed by MeshAxis.
 const vec3 k_mesh_axes[6] = vec3[6](vec3(1.0, 0.0, 0.0), vec3(-1.0, 0.0, 0.0),

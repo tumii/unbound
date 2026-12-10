@@ -731,8 +731,8 @@ EntityMeshData chestShell(CastFrame const& frame, TorsoBox const& box, double th
     return buildShellPlate(glowing(std::move(shape)));
 }
 
-/// \brief The chest's armour (core chest `part`, rest joint `joint`), cast onto the chest alone:
-///   the breastplate, with `chest_chevrons > 0` the cascade on it, with `chest_shell` the shell.
+}  // namespace
+
 EntityMeshData chestArmour(BodyPart const& part, FrameOffsetMm joint, ArmorLayout const& layout) {
     double const thickness = thicknessMm(layout);
     std::array<BodyPart, 1> const parts{part};
@@ -749,6 +749,8 @@ EntityMeshData chestArmour(BodyPart const& part, FrameOffsetMm joint, ArmorLayou
     if (layout.chest_shell) appendMesh(mesh, chestShell(frame, box, thickness));
     return mesh;
 }
+
+namespace {
 
 /// \brief The abdomen's cascade top: a share of its half height above its centre.
 double abdomenCascadeTop(TorsoBox const& box) { return box.half.y * k_abdomen_chevron_top_share; }

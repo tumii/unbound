@@ -8910,5 +8910,58 @@ TEST(FlatSkinSmokeTest, TheHeavysAnvilTopIsFlatFromAboveForCoreAndDeep) {
     }
 }
 
+// --- chestArmour: the cascade past the breastplate's span (shell left out, it reaches wider) ---
+
+// How far the widest vertex of `mesh` reaches past the breastplate's span `0.85 hx(y)` of the
+// core chest `part` (negative: every vertex inside), in the chest bone's rest frame about `joint`.
+double overhangPastTheBreastplateMm(EntityMeshData const& mesh, BodyPart const& part,
+                                    FrameOffsetMm joint) {
+    double const cx = (part.a.right - joint.right).numerical_value_in(mm);
+    double const cy = (part.a.up - joint.up).numerical_value_in(mm);
+    double const hx = part.half_extents.right.numerical_value_in(mm);
+    double const hy = part.half_extents.up.numerical_value_in(mm);
+    double const bottom = part.taper_bottom_half_right.numerical_value_in(mm);
+    double const hx_b = bottom > 0.0 ? bottom : hx;
+    double worst = -std::numeric_limits<double>::infinity();
+    for (EntityVertex const& v : mesh.vertices) {
+        double const y = std::clamp(static_cast<double>(v.position[1]) - cy, -hy, hy);
+        double const half = hx_b + ((hx - hx_b) * (y + hy) / (2.0 * hy));
+        worst = std::max(worst, std::abs(static_cast<double>(v.position[0]) - cx) - (0.85 * half));
+    }
+    return worst;
+}
+
+TEST(ChestArmourTest, AFullSpanCascadeOnATaperedChestOverhangsTheBreastplateAndDropsNoChevron) {
+    int tapered = 0;
+    for (suit::SuitType const suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        ArmorLayout shipped = armorLayout(suit);
+        if (shipped.chest_chevrons == 0) continue;
+        shipped.chest_shell = false;
+        BodyPart const& part = *std::ranges::find_if(
+            suitCoreBody(suit), [](BodyPart const& p) { return p.kind == BodyPartKind::k_chest; });
+        FrameOffsetMm const joint = suitSkeleton(suit).joint[toUnderlying(Bone::k_chest)];
+        ArmorLayout full = shipped;
+        full.chest_chevron_span_percent = 99;
+        ASSERT_TRUE(::unbound::detail::armorLayoutValid(full)) << suit::name(suit);
+        EntityMeshData const as_shipped = chestArmour(part, joint, shipped);
+        EntityMeshData const widened = chestArmour(part, joint, full);
+        EXPECT_EQ(widened.vertices.size(), as_shipped.vertices.size())
+            << suit::name(suit) << ": a chevron was left out";
+        double const shipped_overhang = overhangPastTheBreastplateMm(as_shipped, part, joint);
+        double const full_overhang = overhangPastTheBreastplateMm(widened, part, joint);
+        std::printf(
+            "[measured] %s chest cascade past the breastplate: shipped %.2f mm, full span "
+            "%.2f mm\n",
+            std::string(suit::name(suit)).c_str(), shipped_overhang, full_overhang);
+        bool const tapers = part.taper_bottom_half_right > 0 * mm &&
+                            part.taper_bottom_half_right < part.half_extents.right;
+        if (!tapers) continue;
+        ++tapered;
+        EXPECT_GT(full_overhang, shipped_overhang) << suit::name(suit);
+    }
+    EXPECT_GT(tapered, 0) << "test premise: some suit with a chest cascade has a tapered chest";
+}
+
 }  // namespace
 }  // namespace unbound::render3d

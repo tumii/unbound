@@ -86,26 +86,40 @@
 // (render/entity_shader_uniforms.hpp EntityFragUniforms), copied into `u` at
 // the start of main().
 
-layout(location = 0) in vec3 v_normal;  // world space, not yet unit length
+// world space, not yet unit length
+layout(location = 0) in vec3 v_normal;
 layout(location = 1) flat in uint v_tone;
-layout(location = 2) in vec3 v_model_position;  // model-space millimetres
-layout(location = 3) flat in vec3 v_mail_axis;  // world space, unit; zero off mail vertices
-layout(location = 4) in vec2 v_skin_ring;  // (cos, sin) of the angle around the part
+// model-space millimetres
+layout(location = 2) in vec3 v_model_position;
+// world space, unit; zero off mail vertices
+layout(location = 3) flat in vec3 v_mail_axis;
+// (cos, sin) of the angle around the part
+layout(location = 4) in vec2 v_skin_ring;
 layout(location = 5) flat in float v_skin_girth_mm;
-layout(location = 6) in vec3 v_around;  // world space, toward increasing arc; zero off mail vertices
+// world space, toward increasing arc; zero off mail vertices
+layout(location = 6) in vec3 v_around;
 layout(location = 7) in float v_skin_t_mm;
-layout(location = 8) flat in uint v_instance;  // the draw's record
-layout(location = 9) flat in vec3 v_camera;  // the camera, in v_model_position's frame
+// the draw's record
+layout(location = 8) flat in uint v_instance;
+// the camera, in v_model_position's frame
+layout(location = 9) flat in vec3 v_camera;
 layout(location = 0) out vec4 out_color;
 
 struct EntityFragBlock {
-    vec4 palette[4];     // rgba per tone, straight (unpremultiplied) alpha
-    vec4 glow;           // x: emissive peak before alpha; yzw: view dir * rim exponent, or 0
-    vec4 tone_glow;      // emissive weight per tone
-    vec4 light;          // ambient_ground, ambient_sky, diffuse, shininess
-    vec4 tone_specular;  // highlight strength per tone
-    vec4 view;           // xyz: unit draw-centre-to-camera direction, or 0; w: SkinPattern
-    vec4 exposure;       // x: gain on the lit colour; y: white (0 or less: no soft cap);
+    // rgba per tone, straight (unpremultiplied) alpha
+    vec4 palette[4];
+    // x: emissive peak before alpha; yzw: view dir * rim exponent, or 0
+    vec4 glow;
+    // emissive weight per tone
+    vec4 tone_glow;
+    // ambient_ground, ambient_sky, diffuse, shininess
+    vec4 light;
+    // highlight strength per tone
+    vec4 tone_specular;
+    // xyz: unit draw-centre-to-camera direction, or 0; w: SkinPattern
+    vec4 view;
+    // x: gain on the lit colour; y: white (0 or less: no soft cap);
+    vec4 exposure;
                          // z: 1 when the draw takes the scene light's colours; w: 0
 };
 
@@ -124,9 +138,12 @@ layout(std430, set = 2, binding = 0) readonly buffer EntityInstances {
 // SceneLightFragUniforms). The direction lights every draw; key and ambient only draws whose
 // exposure.z is 1.
 layout(set = 3, binding = 0) uniform SceneLight {
-    vec4 light_dir;      // xyz: unit direction from a surface to the key light, world axes
-    vec4 light_key;      // rgb: key light colour
-    vec4 light_ambient;  // rgb: ambient colour
+    // xyz: unit direction from a surface to the key light, world axes
+    vec4 light_dir;
+    // rgb: key light colour
+    vec4 light_key;
+    // rgb: ambient colour
+    vec4 light_ambient;
 } scene;
 
 EntityFragBlock u;

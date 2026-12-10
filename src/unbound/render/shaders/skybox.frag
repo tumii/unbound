@@ -20,7 +20,8 @@ layout(location = 0) out vec4 out_color;
 layout(set = 3, binding = 0) uniform FragParams {
     // xyz: unit direction to the sun, world axes; w: sin of its angular radius
     vec4 sun_dir_sin_radius;
-    vec4 sun_color;           // rgb; a: 1 with a sun, 0 without
+    // rgb; a: 1 with a sun, 0 without
+    vec4 sun_color;
 } u;
 
 void main() {

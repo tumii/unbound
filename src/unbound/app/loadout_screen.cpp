@@ -704,8 +704,7 @@ void applyUtilityChassis(Loadout& loadout, UtilityChassisOption option,
                          weapon::PayloadType payload) {
     if (!option.behavior) {
         if (isDeployableArmItem(armItem(loadout))) return;
-        setArmChoices(loadout, defaultDeployable(), weapon::ImpactBehavior::k_bouncy,
-                      weapon::PayloadType::k_explosive, weapon::WeaponType::k_none);
+        setArmItem(loadout, defaultDeployable());
     } else {
         setArmChoices(loadout, ArmItem::k_grenade, *option.behavior, payload,
                       weapon::WeaponType::k_none);

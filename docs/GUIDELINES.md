@@ -55,7 +55,7 @@ and hard rules that matter to the maintainer.
 
 ## Comments
 
-- Never use inline comments.
+- Never use inline comments (GLSL shaders included: a field's comment goes on the line above it).
 - Documentation shall happen via speaking variable names (the source is the truth)
 - Use a Doxygen-style comment block over each function that has at least a \brief
 - Do not over-explain simple parameter (antipattern: \par length  length in meter ; esp. if the type is already strong)

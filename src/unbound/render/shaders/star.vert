@@ -12,13 +12,16 @@
 // uniform buffers live in set = 1. Pushed per-frame via
 // SDL_PushGPUVertexUniformData(cmd, /*slot=*/0, ...) -- std140 mat4 + vec4.
 
-layout(location = 0) in vec3 in_direction;  // unit vector, world space
+// unit vector, world space
+layout(location = 0) in vec3 in_direction;
 
 layout(location = 0) flat out float v_level;
 
 layout(set = 1, binding = 0) uniform VertParams {
-    mat4 view_proj;      // projection * view (camera3d.hpp, upload-ready)
-    vec4 camera_pos_mm;  // xyz: camera world position (mm); w: star level in (0, 1]
+    // projection * view (camera3d.hpp, upload-ready)
+    mat4 view_proj;
+    // xyz: camera world position (mm); w: star level in (0, 1]
+    vec4 camera_pos_mm;
 } u;
 
 // 0.8 * the 3 km far plane the game's cameras use (main.cpp's

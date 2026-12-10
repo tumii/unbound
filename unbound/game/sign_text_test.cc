@@ -238,6 +238,30 @@ TEST(SignLines, WordsStayWhole) {
     }
 }
 
+// --- wrapSignName: the long-word branch no table name reaches ---
+
+TEST(WrapSignName, AWordLongerThanTheWrapWidthStandsAloneUnbroken) {
+    std::string const long_word(k_sign_wrap_columns + 3, 'W');
+    EXPECT_EQ(wrapSignName(long_word), std::vector<std::string>{long_word});
+    EXPECT_EQ(wrapSignName("AB " + long_word + " CD"),
+              (std::vector<std::string>{"AB", long_word, "CD"}));
+}
+
+TEST(WrapSignName, ABoundPairLongerThanTheWrapWidthStandsAloneUnbroken) {
+    std::string const word(k_sign_wrap_columns, 'W');
+    EXPECT_EQ(wrapSignName("AB " + word + " S"), (std::vector<std::string>{"AB", word + " S"}));
+}
+
+TEST(WrapSignName, AWordOfExactlyTheWrapWidthStartsItsOwnLineAfterAShorterOne) {
+    std::string const word(k_sign_wrap_columns, 'W');
+    EXPECT_EQ(wrapSignName("AB " + word), (std::vector<std::string>{"AB", word}));
+}
+
+TEST(WrapSignName, ANameWithoutAWordGivesNoLines) {
+    EXPECT_TRUE(wrapSignName("").empty());
+    EXPECT_TRUE(wrapSignName("   ").empty());
+}
+
 TEST(SignLines, ShortNameStaysOnOneLine) {
     for (WeaponType w : allWeapons()) {
         std::string_view const name = weapon::displayName(w);

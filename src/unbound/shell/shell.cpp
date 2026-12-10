@@ -587,7 +587,6 @@ class Frame {
         owners.tutorial_dialog_open = m_panels.tutorial_dialog_open;
         owners.fly_active = cameras.debug_spectate;
         owners.spectating = cameras.spectating;
-        owners.has_body = !cameras.spectating;
         owners.spectator_look_held = m_spectator_look_held;
         owners.app_mode = m_s.screen.app_mode;
         owners.view_mode = cameras.view_mode;

@@ -3,9 +3,12 @@
 #pragma once
 
 #include <algorithm>
+#include <cstdint>
+#include <optional>
 
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/weapon_category_type.hpp"
+#include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/left_hand.hpp"
 #include "unbound/state/agent.hpp"
@@ -22,6 +25,24 @@ inline constexpr NanosecondI64 k_laser_warmup_ns = 100'000'000 * ns;
 [[nodiscard]] inline bool largeCarrierCurrent(PlayerState const& state) {
     auto const current = static_cast<InventorySlot>(state.live.slots.current);
     return carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons, current) ==
+           weapon::WeaponCategoryType::k_large;
+}
+
+/// \brief Whether the slot `state` holds after a switch request `select_slot` is occupied and
+///   carried by the large carrier.
+/// \detail The slot after the request is `*select_slot` when it is set, below
+///   `k_inventory_slot_count` and occupied (the rule step() applies to a deciding agent's
+///   `PlayerIntents::select_slot`), else `state.live.slots.current`; the result is `carrierClass`
+///   of that slot `== k_large`. With `select_slot` empty this is `largeCarrierCurrent(state)`.
+///   Pure.
+/// \pre `state.live.slots.current < k_inventory_slot_count`.
+[[nodiscard]] inline bool largeCarrierAfterSelect(PlayerState const& state,
+                                                  std::optional<std::uint8_t> select_slot) {
+    bool const switches = select_slot.has_value() && *select_slot < k_inventory_slot_count &&
+                          state.spawn.loadout.weapons[*select_slot] != weapon::WeaponType::k_none;
+    auto const slot =
+        static_cast<InventorySlot>(switches ? *select_slot : state.live.slots.current);
+    return carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons, slot) ==
            weapon::WeaponCategoryType::k_large;
 }
 
