@@ -1958,6 +1958,22 @@ cc_test(
     ],
 )
 
+# Whether a flying suit is about to meet a surface (landingApproach), so the leg swing brings the
+# feet down for the landing. Pure pose math for the 3D backend.
+cc_library(
+    name = "landing_approach",
+    srcs = ["landing_approach.cpp"],
+    hdrs = ["landing_approach.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/world:jet_clearance",
+        "//src/unbound/world:map_data",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/state:agent",
+    ],
+)
+
 # The contact shadow under a mesh suit: pure, render -> common, state, world.
 cc_library(
     name = "contact_shadow",
