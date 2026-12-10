@@ -747,6 +747,7 @@ cc_library(
         "//src/unbound/platform:socket",
         "//src/unbound/platform:socket_types",
         "//src/unbound/replay:settings",
+        "//unbound/common:game_version",
     ],
 )
 
@@ -1524,8 +1525,10 @@ cc_test(
         "//maps:ubdev_testbed",
     ],
     deps = [
+        "//src/unbound/shell:connect_progress",
         "//src/unbound/shell:session_datums",
         "//src/unbound/testing:agent_fixtures",
+        "//unbound/common:game_version",
         "//unbound/common:angle",
         ":client_session",
         "//src/unbound/client:game_client",

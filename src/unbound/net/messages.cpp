@@ -51,9 +51,37 @@ std::int64_t checkedWireMm(std::int64_t const mm) {
     return mm;
 }
 
+/// \brief Appends `version` as u8 year, u8 week, u8 letter.
+void putGameVersion(std::vector<std::byte>& out, GameVersion const version) {
+    out.push_back(static_cast<std::byte>(version.year));
+    out.push_back(static_cast<std::byte>(version.week));
+    out.push_back(static_cast<std::byte>(version.letter));
+}
+
+/// \brief The GameVersion in bytes `pos..pos+2`, or nullopt when they do not form a valid one.
+/// \pre `pos + 3 <= datagram.size()`.
+std::optional<GameVersion> gameVersionAt(std::vector<std::byte> const& datagram,
+                                         std::size_t const pos) {
+    GameVersion const v{static_cast<std::uint8_t>(datagram[pos]),
+                        static_cast<std::uint8_t>(datagram[pos + 1]),
+                        static_cast<char>(datagram[pos + 2])};
+    if (!isValidGameVersion(v)) return std::nullopt;
+    return v;
+}
+
 }  // namespace
 
-std::vector<std::byte> encodeHello() { return {static_cast<std::byte>(MessageType::k_hello)}; }
+std::vector<std::byte> encodeHello(GameVersion const version) {
+    std::vector<std::byte> out{static_cast<std::byte>(MessageType::k_hello)};
+    putGameVersion(out, version);
+    return out;
+}
+
+std::optional<GameVersion> decodeHelloVersion(std::vector<std::byte> const& datagram) {
+    requireType(datagram, MessageType::k_hello);
+    if (datagram.size() < 4) return std::nullopt;
+    return gameVersionAt(datagram, 1);
+}
 
 std::vector<std::byte> encodeWelcome(std::uint64_t agent_id, WorldState const& world,
                                      std::uint32_t map_generation) {
@@ -734,6 +762,7 @@ std::vector<std::byte> encodeServerInfo(ServerInfoData const& info) {
     putShortString(payload, info.map_name, k_max_map_name_bytes);
     payload.push_back(static_cast<std::byte>(info.player_count));
     payload.push_back(static_cast<std::byte>(info.max_players));
+    if (info.version) putGameVersion(payload, *info.version);
     return withType(MessageType::k_server_info, std::move(payload));
 }
 
@@ -746,6 +775,8 @@ ServerInfoData decodeServerInfo(std::vector<std::byte> const& datagram) {
     if (pos + 2 > datagram.size()) throw std::runtime_error("net message: truncated server info");
     info.player_count = static_cast<std::uint8_t>(datagram[pos]);
     info.max_players = static_cast<std::uint8_t>(datagram[pos + 1]);
+    pos += 2;
+    info.version = pos + 3 <= datagram.size() ? gameVersionAt(datagram, pos) : std::nullopt;
     return info;
 }
 
@@ -1061,9 +1092,11 @@ std::vector<std::byte> encodeSpawnRelease() {
     return {static_cast<std::byte>(MessageType::k_spawn_release)};
 }
 
-std::vector<std::byte> encodeJoinRefused(JoinRefusalReason reason) {
+std::vector<std::byte> encodeJoinRefused(JoinRefusalReason reason,
+                                         GameVersion const server_version) {
     std::vector<std::byte> payload;
     payload.push_back(static_cast<std::byte>(static_cast<std::uint8_t>(reason)));
+    putGameVersion(payload, server_version);
     return withType(MessageType::k_join_refused, std::move(payload));
 }
 
@@ -1072,10 +1105,21 @@ JoinRefusalReason decodeJoinRefused(std::vector<std::byte> const& datagram) {
     if (datagram.size() < 2) throw std::runtime_error("net message: truncated join refusal");
     std::uint8_t const reason = static_cast<std::uint8_t>(datagram[1]);
     if (reason != static_cast<std::uint8_t>(JoinRefusalReason::k_server_full) &&
-        reason != static_cast<std::uint8_t>(JoinRefusalReason::k_kicked)) {
+        reason != static_cast<std::uint8_t>(JoinRefusalReason::k_kicked) &&
+        reason != static_cast<std::uint8_t>(JoinRefusalReason::k_version_mismatch)) {
         throw std::runtime_error("net message: unknown join refusal reason");
     }
     return static_cast<JoinRefusalReason>(reason);
+}
+
+GameVersion decodeJoinRefusedVersion(std::vector<std::byte> const& datagram) {
+    requireType(datagram, MessageType::k_join_refused);
+    if (datagram.size() < 5) {
+        throw std::runtime_error("net message: truncated join refusal version");
+    }
+    std::optional<GameVersion> const version = gameVersionAt(datagram, 2);
+    if (!version) throw std::runtime_error("net message: invalid join refusal version");
+    return *version;
 }
 
 std::vector<std::byte> encodeMatchState(MatchStateData const& state) {

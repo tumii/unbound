@@ -1811,6 +1811,34 @@ cc_test(
     ],
 )
 
+# The leg swing through stepWorld and resolveBodyMotion with the renderer's swing input: the legs
+# trail the plume in a climb and are down by touchdown.
+cc_test(
+    name = "leg_swing_smoke_test",
+    srcs = ["leg_swing_smoke_test.cc"],
+    deps = [
+        "//src/unbound/animation:body_motion",
+        "//src/unbound/animation:body_motion_drive",
+        "//src/unbound/animation:leg_swing",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/render:landing_approach",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world:map_data",
+        "//unbound/common:angle",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:rules",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Jetting straight back through stepWorld, resolveBodyMotion and thrusterPodPoses: both shoulder
 # orbs fire at every view pitch.
 cc_test(

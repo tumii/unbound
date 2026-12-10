@@ -164,6 +164,28 @@ cc_library(
     ],
 )
 
+# How a flying suit's legs swing into its jet plume (steeredJetDirection, legSwingOf,
+# legSwingStep, legSwingFootRoll), shared by body_motion_drive and the thruster pre-aim.
+cc_library(
+    name = "leg_swing",
+    srcs = ["leg_swing.cpp"],
+    hdrs = ["leg_swing.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":body_motion",
+        ":skeleton_frame",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/kinematics:steer",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "//unbound/state:agent",
+        "//unbound/state:rules",
+    ],
+)
+
 # The plain data of a per-agent gait.
 cc_library(
     name = "gait_state",
@@ -275,6 +297,7 @@ cc_library(
     deps = [
         ":body_motion",
         ":gait",
+        ":leg_swing",
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/common:vec3",
@@ -1513,6 +1536,7 @@ cc_test(
         ":body_motion",
         ":body_motion_drive",
         ":human_arm",
+        ":leg_swing",
         ":pose",
         ":skeleton_frame",
         ":weapon",
@@ -1605,6 +1629,7 @@ cc_test(
     deps = [
         ":body_motion",
         ":body_motion_drive",
+        ":leg_swing",
         ":skeleton_frame",
         "//unbound/common:enum",
         "//unbound/common:suit",
@@ -1619,6 +1644,33 @@ cc_test(
         "//unbound/state:agent",
         "//unbound/state:agent_presentation",
         "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# leg_swing.hpp against its Doxygen, and the swung core mannequin's thigh-overlap bound.
+cc_test(
+    name = "leg_swing_test",
+    srcs = ["leg_swing_test.cc"],
+    deps = [
+        ":body",
+        ":body_motion",
+        ":body_motion_drive",
+        ":body_overlap",
+        ":leg_swing",
+        ":skeleton_frame",
+        "//unbound/common:angle",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:types",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/modelling:suit",
+        "//unbound/state:agent",
+        "//unbound/state:held_controls",
+        "//unbound/state:rules",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
