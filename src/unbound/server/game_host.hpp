@@ -978,7 +978,8 @@ class GameHost {
     ///   distinguishes a listen-server, whose host counts as a player, from the dedicated
     ///   `--serve` runnable, which has no ego); the player count is computed live -- the
     ///   transport's out-of-band query responder calls this.
-    /// \detail `max_players` is also the admission limit poll() enforces (0 = no limit).
+    /// \detail `max_players` is clamped to 0..k_max_players_limit (unbound/game/player_limit.hpp)
+    ///   and is also the admission limit poll() enforces (0 = no limit).
     void configureServerInfo(std::string server_name, std::string map_name, int max_players,
                              bool local_player_is_playing);
     ServerInfoData serverInfo() const;
