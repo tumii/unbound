@@ -44,6 +44,8 @@ namespace {
 // 100 Hz, far beyond any sane client lead -- past it the oldest queued entry
 // is dropped so a runaway/hostile sender can't grow the buffer without limit.
 constexpr std::size_t k_max_queued_inputs_per_agent = 64;
+static_assert(k_max_queued_inputs_per_agent == static_cast<std::size_t>(k_max_authored_lead_ticks),
+              "k_max_authored_lead_ticks is documented as equal to the per-agent queue length");
 
 // Whether `text` has a character postChat will actually show someone --
 // sanitizeChatText already strips control bytes, so the only whitespace left

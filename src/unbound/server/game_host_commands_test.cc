@@ -1256,8 +1256,11 @@ TEST(GameHostVoteTest, AFailedVoteHoldsItsCallerOffTheNextCall) {
 
     v.rig.say(v.a, v.peers, "/vote map drop");
     EXPECT_FALSE(v.rig.host.voteRunning());
-    EXPECT_TRUE(heard(v.a, "vote call blocked, wait 30 s"));
-    EXPECT_FALSE(heard(v.b, "vote call blocked, wait 30 s"));
+    std::string const blocked =
+        "vote call blocked, wait " +
+        std::to_string((k_vote_call_cooldown_ns + 999'999'999) / 1'000'000'000) + " s";
+    EXPECT_TRUE(heard(v.a, blocked));
+    EXPECT_FALSE(heard(v.b, blocked));
 
     v.idle(static_cast<int>(k_vote_call_cooldown_ns / k_physics_tick_ns));
     v.rig.say(v.a, v.peers, "/vote map drop");
@@ -1283,8 +1286,11 @@ TEST(GameHostAdminTest, AdminAttemptsAreLimitedPerWindow) {
     EXPECT_EQ(countHeard(v.a, "wrong admin password"), k_admin_login_attempts);
     v.rig.say(v.a, v.peers, "/admin pw");
     EXPECT_FALSE(v.rig.host.isAdmin(v.a.agent_id));
-    EXPECT_TRUE(heard(v.a, "too many admin attempts, wait 60 s"));
-    EXPECT_FALSE(heard(v.b, "too many admin attempts, wait 60 s"));
+    std::string const refused =
+        "too many admin attempts, wait " +
+        std::to_string((k_admin_login_window_ns + 999'999'999) / 1'000'000'000) + " s";
+    EXPECT_TRUE(heard(v.a, refused));
+    EXPECT_FALSE(heard(v.b, refused));
 
     v.idle(static_cast<int>(k_admin_login_window_ns / k_physics_tick_ns));
     v.rig.say(v.a, v.peers, "/admin pw");
@@ -1766,6 +1772,30 @@ bool secondLineRouted(bool with_commands) {
     EXPECT_TRUE(chatFrom(v.b.chat, v.a.agent_id, "A"));
     if (with_commands) EXPECT_TRUE(heard(v.a, "no vote is running"));
     return chatFrom(v.b.chat, v.a.agent_id, "B");
+}
+
+// A uid-holder whose vote fails after it left is still held off the next call when it comes back
+// under a new agent id.
+TEST(GameHostVoteTest, AFailedVoteCooldownFollowsTheCallersUidAfterItLeft) {
+    ModRig v;
+    v.rig.say(v.a, v.peers, "/vote map cave");
+    ASSERT_TRUE(v.rig.host.voteRunning());
+    ASSERT_TRUE(v.rig.host.kickAgent(v.a.agent_id));
+    v.peers = {&v.b};
+    v.rig.pump(v.peers, 3);
+    ASSERT_TRUE(v.rig.host.voteRunning()) << "test setup: leaving cancelled the vote";
+    v.hostSays("/n");
+    v.rig.say(v.b, v.peers, "/no");
+    ASSERT_FALSE(v.rig.host.voteRunning());
+
+    Peer c{&v.rig.link.addClient()};
+    std::vector<Peer*> const all = {&v.b, &c};
+    v.peers = all;
+    joinAs(v.rig, c, all, k_alpha_uid);
+    ASSERT_NE(c.agent_id, k_unspawned_agent_id);
+    ASSERT_NE(c.agent_id, v.a.agent_id);
+    v.rig.say(c, all, "/vote map drop");
+    EXPECT_FALSE(v.rig.host.voteRunning()) << "the reconnect reset the vote-call cooldown";
 }
 
 TEST(GameHostChatCooldownTest, CommandsDoNotAdvanceTheCooldown) {

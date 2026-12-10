@@ -538,8 +538,9 @@ void GameHost::handleVoteCommand(ServerCommand const& command) {
             tell(call->caller, "a vote is running: " + m_vote->question);
             return;
         }
+        std::pair<bool, std::uint64_t> const caller_key = voteCallKey(call->caller);
         if (call->caller != k_ego_agent_id) {
-            auto const blocked = m_vote_call_blocked_until.find(voteCallKey(call->caller));
+            auto const blocked = m_vote_call_blocked_until.find(caller_key);
             if (blocked != m_vote_call_blocked_until.end() && now_ns < blocked->second) {
                 std::int64_t const wait_s = std::max<std::int64_t>(
                     1, (blocked->second - now_ns + 999'999'999) / 1'000'000'000);
@@ -547,7 +548,7 @@ void GameHost::handleVoteCommand(ServerCommand const& command) {
                 return;
             }
         }
-        m_vote = RunningVote{call->caller, call->proposal, call->question,
+        m_vote = RunningVote{call->caller, caller_key, call->proposal, call->question,
                              openVote(call->caller, now_ns)};
         VoteCount const count = countVote(m_vote->ballots, eligible);
         broadcast(commandName(players, call->caller, m_server.nameOf(call->caller)) +
@@ -579,7 +580,7 @@ void GameHost::settleVote() {
         (verdict == VoteVerdict::k_passed ? "vote passed: " : "vote failed: ") + vote.question;
     deliverChat(ChatLine{k_server_chat_agent_id, ChatScope::k_all, clampLine(line)});
     if (verdict == VoteVerdict::k_failed && vote.caller != k_ego_agent_id) {
-        m_vote_call_blocked_until[voteCallKey(vote.caller)] = now_ns + k_vote_call_cooldown_ns;
+        m_vote_call_blocked_until[vote.caller_key] = now_ns + k_vote_call_cooldown_ns;
     }
     if (verdict == VoteVerdict::k_passed) {
         queueCommand(PendingCommand{

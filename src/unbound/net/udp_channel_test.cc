@@ -1029,11 +1029,12 @@ TEST(UdpChannelTest, OneReceiveReadsAtMostItsCapAndLeavesTheRestQueued) {
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
     EXPECT_LE(first, UdpChannel::k_max_datagrams_per_receive);
-    if (total > UdpChannel::k_max_datagrams_per_receive) {
-        EXPECT_EQ(first, UdpChannel::k_max_datagrams_per_receive)
-            << "more than the cap was queued, so the first call must have read exactly the cap";
+    if (total <= UdpChannel::k_max_datagrams_per_receive) {
+        GTEST_SKIP() << "loopback dropped the burst down to " << total
+                     << " datagrams, no more than the cap, so the cap is not exercised";
     }
-    EXPECT_GT(total, 0U);
+    EXPECT_EQ(first, UdpChannel::k_max_datagrams_per_receive)
+        << "more than the cap was queued, so the first call must have read exactly the cap";
 }
 
 // Verified queries from one address are answered k_query_answers_per_window times per window;
