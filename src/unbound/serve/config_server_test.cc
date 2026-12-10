@@ -1909,22 +1909,26 @@ TEST(ConfigServerTest, LoadoutTablesSuitNumbersMatchWhatLoadoutStatsComputes) {
 
 // -- Server query answer -------------------------------------------------
 
-// Three newline-terminated lines; the first line's prefix follows serverFull.
-TEST(ServerInfoTextTest, ThreeLinesWithAFullOrOnlinePrefix) {
+// Four newline-terminated lines; the first line's prefix follows serverFull for this build's
+// version.
+TEST(ServerInfoTextTest, FourLinesWithAFullOrOnlinePrefix) {
     ServerInfoData info;
     info.server_name = "den";
     info.map_name = "flat";
     info.max_players = 4;
+    std::string const yours = formatGameVersion(k_game_version);
     for (int const count : {0, 3, 4, 6}) {
         info.player_count = static_cast<std::uint8_t>(count);
         std::string const prefix = serverFull(info) ? "full: " : "online: ";
-        EXPECT_EQ(serverInfoText(info),
-                  prefix + "den\nmap: flat\nplayers: " + std::to_string(count) + "/4\n");
+        EXPECT_EQ(serverInfoText(info), prefix + "den\nversion: " + yours +
+                                            "\nmap: flat\nplayers: " + std::to_string(count) +
+                                            "/4\n");
     }
     info.max_players = 0;
     info.player_count = 200;
     EXPECT_FALSE(serverFull(info));
-    EXPECT_EQ(serverInfoText(info), "online: den\nmap: flat\nplayers: 200/0\n");
+    EXPECT_EQ(serverInfoText(info),
+              "online: den\nversion: " + yours + "\nmap: flat\nplayers: 200/0\n");
     info.max_players = 4;
     info.player_count = 4;
     EXPECT_EQ(serverInfoText(info).rfind("full: den\n", 0), 0U);

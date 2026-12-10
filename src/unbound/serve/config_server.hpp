@@ -45,9 +45,17 @@ struct ModelRenderResult {
 ///   whether the file exists.
 [[nodiscard]] bool isReplayFileName(std::string_view name);
 
-/// \brief The connect page's answer to a server query: three lines, each ending in '\n':
-///   "full: <server_name>" when serverFull(info), else "online: <server_name>"; then
-///   "map: <map_name>"; then "players: <player_count>/<max_players>" (decimal). Pure.
+/// \brief The connect page's answer to a server query: four lines, each ending in '\n':
+///   1. "other version: <server_name>" when info.version != k_game_version (nullopt included),
+///      else "full: <server_name>" when serverFull(info), else "online: <server_name>";
+///   2. "version: <V>" when info.version == k_game_version; "version: <V> (yours <C>)" for
+///      another version; "version: unknown (yours <C>)" when info.version is nullopt;
+///      V = formatGameVersion(*info.version), C = formatGameVersion(k_game_version);
+///   3. "map: <map_name>";
+///   4. "players: <player_count>/<max_players>" (decimal).
+/// \detail The page disables Connect while the last answer starts with "other version:" or
+///   "full:". Pure.
+/// \pre `!info.version || isValidGameVersion(*info.version)` (decodeServerInfo guarantees it).
 [[nodiscard]] std::string serverInfoText(ServerInfoData const& info);
 
 // The browser-served config UI: the binary embeds this tiny HTTP server, the
@@ -61,7 +69,13 @@ struct ModelRenderResult {
 //
 // Endpoints:
 //   GET  /                       the config UI page (config_page/config_page.html, embedded at
-//                                 build time). The page carries the
+//                                 build time). The top bar's first element after the
+//                                 `nav-home` link is
+//                                 `<span id="game-version" title="game version">V</span>` with
+//                                 V = formatGameVersion(k_game_version); the page holds no
+//                                 `__GAME_VERSION__` marker text. The connect page holds
+//                                 `<p class="dim" id="play-version-note" style="display:none">`.
+//                                 The page carries the
 //                                 watch view's projectile colour table as the literal text
 //                                 "const overviewProjectileRgb = [" followed by one "[r, g, b]"
 //                                 row per weapon::ProjectileType byte from 0 to k_count - 1 in

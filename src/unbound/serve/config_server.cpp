@@ -55,6 +55,7 @@
 #include "src/unbound/world/overview_terrain_build.hpp"
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/file_kinds.hpp"
+#include "unbound/common/game_version.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/melee_table.hpp"
@@ -72,9 +73,15 @@
 namespace unbound {
 
 std::string serverInfoText(ServerInfoData const& info) {
+    std::string const yours = formatGameVersion(k_game_version);
+    bool const same = info.version == k_game_version;
+    std::string version_line = "unknown (yours " + yours + ")";
+    if (info.version)
+        version_line = same ? yours : formatGameVersion(*info.version) + " (yours " + yours + ")";
+    char const* prefix = !same ? "other version: " : serverFull(info) ? "full: " : "online: ";
     std::ostringstream out;
-    out << (serverFull(info) ? "full: " : "online: ") << info.server_name
-        << "\nmap: " << info.map_name << "\nplayers: " << static_cast<int>(info.player_count) << "/"
+    out << prefix << info.server_name << "\nversion: " << version_line << "\nmap: " << info.map_name
+        << "\nplayers: " << static_cast<int>(info.player_count) << "/"
         << static_cast<int>(info.max_players) << "\n";
     return out.str();
 }
@@ -659,6 +666,11 @@ std::string const& pageHtml() {
             std::string_view marker;
             char const* svg;
         };
+        std::string const version_marker = "<!--__GAME_VERSION__-->";
+        std::size_t const version_pos = text.find(version_marker);
+        if (version_pos != std::string::npos) {
+            text.replace(version_pos, version_marker.size(), formatGameVersion(k_game_version));
+        }
         std::array<SvgMarker, 7> const svg_markers = {{
             {"<!--__LOGO_ANIM_SVG__-->", k_logo_anim_svg},
             {"<!--__LOGO_WORD_SVG__-->", k_logo_word_svg},
