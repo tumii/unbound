@@ -1125,7 +1125,8 @@ class PictureValuesTest(unittest.TestCase):
 
 GLOBAL = {'tick_s': TICK_S, 'full_falloff_fraction': 0.5, 'shield': 0,
           'shield_regen_delay_s': 1, 'jet_energy_per_s': 1, 'jet_ground_effect_range_m': 1,
-          'ski_layer_m': 0.1, 'ski_min_speed_kmh': 10, 'run_top_speed_kmh': 20, 'gravity_m_s2': 10}
+          'ski_layer_m': 0.1, 'ski_min_speed_kmh': 10, 'run_top_speed_kmh': 20, 'gravity_m_s2': 10,
+          'game_version': '0101A'}
 
 
 def full_suits():
