@@ -397,6 +397,7 @@ cc_library(
         "//unbound/common:units",
         "//unbound/common:weapon",
         "//unbound/state:agent_presentation",
+        "//unbound/state:controls",
         "//unbound/state:world",
     ],
 )

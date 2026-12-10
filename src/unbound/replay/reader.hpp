@@ -13,6 +13,7 @@
 #include "src/unbound/replay/replay_codec.hpp"
 #include "src/unbound/replay/replay_format.hpp"
 #include "unbound/state/agent_presentation.hpp"
+#include "unbound/state/controls.hpp"
 #include "unbound/state/world.hpp"
 
 namespace unbound::replay {
@@ -23,13 +24,22 @@ struct TimedMessage {
     std::vector<std::byte> datagram;
 };
 
+/// \brief One agent's input as the server applied it in one recorded tick
+/// (`ReplayReader::inputsAt`).
+struct RecordedAgentInput {
+    std::uint64_t agent_id = 0;
+    PlayerInputState input;
+};
+
 /// \brief Random access over one decoded replay: worlds at any recording time, the convergent
 ///   state and one-shot messages around it, and the viewer.
 /// \detail Owns the whole decoded file. A world record is rebuildable when a k_world_key precedes
 ///   or is it in file order (a k_world_delta before the first key is an orphan, as ChainDecoder
 ///   counts it, and is ignored). A segment is one k_world_key and the deltas after it up to the
 ///   next key; `worldAt` decodes whole segments on demand and keeps the decoded worlds of the two
-///   segments it touched last. Input, own-controls records are ignored. A k_message whose
+///   segments it touched last. Own-controls records are ignored; input records feed `inputsAt`,
+///   indexed the same way (an input segment is one k_input_key and the k_input_deltas after it;
+///   a k_input_delta before the first k_input_key is an orphan and ignored). A k_message whose
 ///   datagram `messageType` rejects is in neither the convergent nor the one-shot index. Records
 ///   may be appended later (`append`, the growing live buffer); every query then
 ///   answers exactly as a reader constructed from all records at once would. Not thread-safe.
@@ -103,6 +113,36 @@ class ReplayReader {
     ///   returned as recorded; it may name no agent of `worldAt(t)`.
     [[nodiscard]] std::optional<std::uint64_t> viewerAt(NanosecondI64 t) const;
 
+    /// \brief The inputs the server applied in the tick shown at `t`, one per agent, with the
+    ///   short edges of the last `edge_hold` held.
+    /// \detail
+    ///   - The tick: `a` is the world record `worldAt(t)` takes as its `a` (the last world record
+    ///     with time <= t, t clamped to [start, end]). The tick's input is the input record,
+    ///     rebuilt along the input chain, whose time equals `a`'s (the last in file order when
+    ///     several share it). None (a k_low or client file, an orphan input delta, no input at
+    ///     that time): empty result.
+    ///   - Agent ids: entry i of that input belongs to agent i of the world record immediately
+    ///     before `a` in time order (the world the tick stepped). Empty result when `a` is the
+    ///     first world record or that world's agent count differs from the entry count. The
+    ///     result lists the entries in that agent order.
+    ///   - `input.controls` is the entry's controls. `input.intents`: copied from an entry that
+    ///     decides (`PlayerIntents`). For an entry with an authored action list, `jump_pressed`,
+    ///     `dash_pressed`, `fire_pressed` and `reload_pressed` are true when the list holds an
+    ///     action of kind `k_jump`, `k_dash`, `k_fire` and `k_reload` respectively; every other
+    ///     intent is default.
+    ///   - Edge hold: each of those four edges is also true when an input record with time in
+    ///     (a.time - edge_hold, a.time) has it in the entry of the same index (derived by the rule
+    ///     above). Only records whose entry count equals the tick's count take part. No record
+    ///     later than `a` takes part. `edge_hold == 0`: the tick alone. Levels (`controls`, and
+    ///     the intents other than those four) are never held.
+    ///   - After `append`, the result equals that of a reader constructed from all records at
+    ///     once.
+    /// \pre hasWorld(); edge_hold >= 0.
+    /// \throws std::runtime_error when an input or world record it must rebuild does not decode
+    ///   (ChainDecoder::feed, deserializeWorldInput, deserializeWorldState).
+    [[nodiscard]] std::vector<RecordedAgentInput> inputsAt(NanosecondI64 t,
+                                                           NanosecondI64 edge_hold);
+
    private:
     struct WorldEntry {
         NanosecondI64 time{};
@@ -120,6 +160,16 @@ class ReplayReader {
     struct DecodedWorld {
         WorldState world;
         WorldPresentation presentation;
+    };
+    struct InputEntry {
+        NanosecondI64 time{};
+        std::size_t segment = 0;
+        std::size_t index_in_segment = 0;
+    };
+    struct CachedInputSegment {
+        std::size_t segment = 0;
+        ChainDecoder chains;
+        std::vector<WorldInput> inputs;
     };
     struct CachedSegment {
         std::size_t segment = 0;
@@ -141,6 +191,10 @@ class ReplayReader {
     /// \brief The index into `m_worlds` of the last record whose time is <= `t` clamped to
     ///   [start, end] (`worldAt`'s `a`).
     [[nodiscard]] std::size_t recordBefore(NanosecondI64 t) const;
+    /// \brief The decoded input of `m_inputs[index]`, from the one cached input segment (first
+    ///   decoding the records an `append` added to it) or after decoding its segment now, which
+    ///   replaces the cached one.
+    [[nodiscard]] WorldInput const& inputOf(std::size_t index);
 
     DecodedReplay m_replay;
     std::vector<WorldEntry> m_worlds;
@@ -149,6 +203,9 @@ class ReplayReader {
     std::vector<MessageEntry> m_one_shots;
     std::vector<ViewerEntry> m_viewer_events;
     std::vector<CachedSegment> m_cache;
+    std::vector<InputEntry> m_inputs;
+    std::vector<std::vector<std::size_t>> m_input_segments;
+    std::optional<CachedInputSegment> m_input_cache;
 };
 
 }  // namespace unbound::replay
