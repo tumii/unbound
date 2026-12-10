@@ -172,7 +172,8 @@ TEST(BallisticLaunchDirectionTest, TheResultIsUnitAndOnTheTargetsBearing) {
     Vec3<Length> const origin = at(1000, 2000, 500);
     Vec3<Length> const target = at(21'000, -13'000, 0);
     Vec3<double> const d = ballisticLaunchDirection(origin, target, k_at_rest, speedOf(40'000.0),
-                                                    ProjectileType::k_grenade, 1000);
+                                                    ProjectileType::k_grenade, 1000)
+                               .direction;
     EXPECT_NEAR(magnitude(d), 1.0, 1e-9);
     double const ax = 20'000.0;
     double const ay = -15'000.0;
@@ -184,7 +185,8 @@ TEST(BallisticLaunchDirectionTest, AStraightFlyingBodyFromRestPointsAtTheTarget)
     Vec3<Length> const origin = at(0, 0, 1000);
     Vec3<Length> const target = at(40'000, 30'000, 6000);
     Vec3<double> const d = ballisticLaunchDirection(origin, target, k_at_rest, speedOf(100'000.0),
-                                                    ProjectileType::k_rail_slug, 1000);
+                                                    ProjectileType::k_rail_slug, 1000)
+                               .direction;
     Vec3<Length> const to = target - origin;
     double const n = magnitude(to).numerical_value_in(mm);
     EXPECT_NEAR(d.x, to.x.numerical_value_in(mm) / n, 1e-5);
@@ -202,7 +204,8 @@ TEST(BallisticLaunchDirectionTest, ALowDragBodyMatchesTheClosedFormLowArcAtShort
         Vec3<Length> const origin = at(0, 0, 2000);
         Vec3<Length> const target = at(c.d_mm, 0, 2000 + c.h_mm);
         Vec3<double> const d = ballisticLaunchDirection(origin, target, k_at_rest, speedOf(k_v),
-                                                        ProjectileType::k_bolt, 1000);
+                                                        ProjectileType::k_bolt, 1000)
+                                   .direction;
         EXPECT_NEAR(elevationOf(d), closedFormLowArc(k_v, c.d_mm, c.h_mm), 1.0 * k_deg)
             << "D " << c.d_mm;
     }
@@ -216,7 +219,7 @@ TEST(BallisticLaunchDirectionTest, TheFlightAtTheResultHitsTheTargetWithinHalfAP
             Vec3<Length> const target = at(0, -dist, 200);
             Speed const v = speedOf(45'000.0);
             Vec3<double> const d =
-                ballisticLaunchDirection(origin, target, k_at_rest, v, body, 1000);
+                ballisticLaunchDirection(origin, target, k_at_rest, v, body, 1000).direction;
             BallisticFlight const f =
                 ballisticFlight(origin, target, k_at_rest, v, body, elevationOf(d), 1000);
             ASSERT_TRUE(f.reaches) << "body " << static_cast<int>(body) << " D " << dist;
@@ -233,7 +236,8 @@ TEST(BallisticLaunchDirectionTest, WithTwoArcsThroughTheTargetTheLowerOneIsRetur
     Vec3<Length> const origin = at(0, 0, 0);
     Vec3<Length> const target = at(k_dist, 0, 0);
     Vec3<double> const d = ballisticLaunchDirection(origin, target, k_at_rest, speedOf(k_v),
-                                                    ProjectileType::k_bolt, 1000);
+                                                    ProjectileType::k_bolt, 1000)
+                               .direction;
     EXPECT_GT(elevationOf(d), 0.0);
     EXPECT_LT(elevationOf(d), 45.0 * k_deg);
     BallisticFlight const steep = ballisticFlight(origin, target, k_at_rest, speedOf(k_v),
@@ -242,23 +246,27 @@ TEST(BallisticLaunchDirectionTest, WithTwoArcsThroughTheTargetTheLowerOneIsRetur
     EXPECT_GE(steep.height_error_mm, 0.0);
 }
 
-TEST(BallisticLaunchDirectionTest, OutOfReachGivesAPositiveElevationNoFartherThanAnyCandidate) {
+TEST(BallisticLaunchDirectionTest,
+     OutOfReachGivesAPositiveElevationThrowingAtLeastAsFarAsAnyCandidate) {
     Vec3<Length> const origin = at(0, 0, 1500);
     Vec3<Length> const target = at(300'000, 0, 0);
     Speed const v = speedOf(30'000.0);
     ProjectileType const body = ProjectileType::k_mortar_shell;
-    Vec3<double> const d =
+    BallisticDirection const solved =
         ballisticLaunchDirection(origin, target, k_at_rest, v, body, k_ballistic_max_ticks);
-    double const e = elevationOf(d);
+    EXPECT_FALSE(solved.reaches);
+    double const e = elevationOf(solved.direction);
     EXPECT_GT(e, 0.0);
     BallisticFlight const chosen =
         ballisticFlight(origin, target, k_at_rest, v, body, e, k_ballistic_max_ticks);
     EXPECT_FALSE(chosen.reaches);
+    ASSERT_TRUE(chosen.range_mm.has_value());
     for (int deg = -k_ballistic_scan_limit_deg; deg <= k_ballistic_scan_limit_deg;
          deg += k_ballistic_scan_step_deg) {
         BallisticFlight const c =
             ballisticFlight(origin, target, k_at_rest, v, body, deg * k_deg, k_ballistic_max_ticks);
-        EXPECT_LE(chosen.closest_mm, c.closest_mm + 1e-6) << "candidate " << deg << " deg";
+        EXPECT_GE(*chosen.range_mm, c.range_mm.value_or(0.0) - 1e-6)
+            << "candidate " << deg << " deg";
     }
 }
 
@@ -269,7 +277,8 @@ TEST(BallisticLaunchDirectionTest, AForwardShooterVelocityLowersTheElevationABac
     auto const elevation = [&](double vy) {
         Vec3<Speed> const shooter{0.0 * mm / s, vy * mm / s, 0.0 * mm / s};
         return elevationOf(
-            ballisticLaunchDirection(origin, target, shooter, v, ProjectileType::k_grenade, 1000));
+            ballisticLaunchDirection(origin, target, shooter, v, ProjectileType::k_grenade, 1000)
+                .direction);
     };
     double const rest = elevation(0.0);
     EXPECT_LT(elevation(10'000.0), rest);
@@ -701,9 +710,10 @@ void expectLandsOnTheMark(PlayerState const& shooter, WeaponType w, double ahead
     Speed const launch = weapon::describe(w).launch_speed;
     ProjectileType const body = weapon::projectile(w);
     Vec3<double> const d = ballisticLaunchDirection(origin, with->mark, shooter_v, launch, body,
-                                                    k_ballistic_max_ticks);
+                                                    ballisticFlightTicks(w))
+                               .direction;
     BallisticFlight const reach = ballisticFlight(origin, with->mark, shooter_v, launch, body,
-                                                  elevationOf(d), k_ballistic_max_ticks);
+                                                  elevationOf(d), ballisticFlightTicks(w));
     ASSERT_TRUE(reach.reaches) << weapon::name(w) << " cannot reach " << ahead_mm << " mm";
     ASSERT_LT(std::abs(reach.height_error_mm), 0.005 * horizontalMm(with->mark - origin))
         << weapon::name(w) << " out of reach at " << ahead_mm << " mm";

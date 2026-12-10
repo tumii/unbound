@@ -9,6 +9,8 @@
 
 #include "src/unbound/physics/action_gate.hpp"
 #include "src/unbound/physics/laser_ray.hpp"
+#include "unbound/common/extension.hpp"
+#include "unbound/common/weapon/fuse.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
@@ -98,6 +100,10 @@ BallisticFlight ballisticFlight(Vec3<Length> const& origin, Vec3<Length> const& 
     flight.closest_mm = distance_to_target(0.0, origin_mm.z);
     double prev_along = 0.0;
     double prev_z = origin_mm.z;
+    auto const finish = [&](double last_along, double last_z) {
+        if (!flight.range_mm.has_value() && last_z >= target_mm.z) flight.range_mm = last_along;
+        return flight;
+    };
     for (int tick = 0; tick < max_ticks; ++tick) {
         double const speed = std::sqrt(dot(v, v));
         Vec3<double> const accel =
@@ -107,24 +113,28 @@ BallisticFlight ballisticFlight(Vec3<Length> const& origin, Vec3<Length> const& 
         double const along = (p.x - origin_mm.x) * ax + (p.y - origin_mm.y) * ay;
         double const z = p.z;
         flight.closest_mm = std::min(flight.closest_mm, distance_to_target(along, z));
+        if (!flight.range_mm.has_value() && prev_z >= target_mm.z && z < target_mm.z && v.z < 0.0) {
+            double const fraction = (prev_z - target_mm.z) / (prev_z - z);
+            flight.range_mm = prev_along + (along - prev_along) * fraction;
+        }
         if (along >= distance) {
             double const fraction = (distance - prev_along) / (along - prev_along);
             double const level_z = prev_z + (z - prev_z) * fraction;
             flight.reaches = true;
             flight.height_error_mm = level_z - target_mm.z;
             flight.closest_mm = std::min(flight.closest_mm, std::abs(flight.height_error_mm));
-            return flight;
+            return finish(along, z);
         }
-        if (v.z < 0.0 && z < target_mm.z - distance) return flight;
+        if (v.z < 0.0 && z < target_mm.z - distance) return finish(along, z);
         prev_along = along;
         prev_z = z;
     }
-    return flight;
+    return finish(prev_along, prev_z);
 }
 
-Vec3<double> ballisticLaunchDirection(Vec3<Length> const& origin, Vec3<Length> const& target,
-                                      Vec3<Speed> const& shooter_velocity, Speed launch_speed,
-                                      weapon::ProjectileType body, int max_ticks) {
+BallisticDirection ballisticLaunchDirection(Vec3<Length> const& origin, Vec3<Length> const& target,
+                                            Vec3<Speed> const& shooter_velocity, Speed launch_speed,
+                                            weapon::ProjectileType body, int max_ticks) {
     auto const fly = [&](double elevation_rad) {
         return ballisticFlight(origin, target, shooter_velocity, launch_speed, body, elevation_rad,
                                max_ticks);
@@ -134,6 +144,8 @@ Vec3<double> ballisticLaunchDirection(Vec3<Length> const& origin, Vec3<Length> c
     std::optional<int> first_above;
     int nearest = 0;
     double nearest_mm = 0.0;
+    std::optional<int> farthest;
+    double farthest_mm = 0.0;
     for (int i = 0; i < candidate_count; ++i) {
         BallisticFlight const flight = fly(scanElevationRad(i));
         if (above(flight)) {
@@ -144,9 +156,14 @@ Vec3<double> ballisticLaunchDirection(Vec3<Length> const& origin, Vec3<Length> c
             nearest = i;
             nearest_mm = flight.closest_mm;
         }
+        if (flight.range_mm.has_value() &&
+            (!farthest.has_value() || *flight.range_mm > farthest_mm)) {
+            farthest = i;
+            farthest_mm = *flight.range_mm;
+        }
     }
 
-    double elevation = scanElevationRad(nearest);
+    double elevation = scanElevationRad(farthest.value_or(nearest));
     if (first_above.has_value() && *first_above == 0) {
         elevation = scanElevationRad(0);
     } else if (first_above.has_value()) {
@@ -166,7 +183,62 @@ Vec3<double> ballisticLaunchDirection(Vec3<Length> const& origin, Vec3<Length> c
     Vec3<double> const to_target = toMm(target - origin);
     double const distance = std::hypot(to_target.x, to_target.y);
     double const cos_e = std::cos(elevation);
-    return {to_target.x / distance * cos_e, to_target.y / distance * cos_e, std::sin(elevation)};
+    return BallisticDirection{
+        {to_target.x / distance * cos_e, to_target.y / distance * cos_e, std::sin(elevation)},
+        first_above.has_value()};
+}
+
+int ballisticFlightTicks(weapon::WeaponType weapon) {
+    double const tick_ns = k_physics_tick.numerical_value_in(ns);
+    int ticks = k_ballistic_max_ticks;
+    weapon::Fuse const* const fuse = extension<weapon::Fuse>(weapon);
+    if (fuse != nullptr && fuse->hard_fuse > 0 * ns) {
+        auto const fuse_ticks = static_cast<int>(
+            std::floor(static_cast<double>(fuse->hard_fuse.numerical_value_in(ns)) / tick_ns));
+        ticks = std::min(ticks, fuse_ticks);
+    }
+    NanosecondI64 const lifetime = weapon::describe(weapon).lifetime;
+    if (lifetime > 0 * ns) {
+        auto const lifetime_ticks = static_cast<int>(
+            std::floor(static_cast<double>(lifetime.numerical_value_in(ns)) / tick_ns));
+        ticks = std::min(ticks, lifetime_ticks);
+    }
+    return ticks;
+}
+
+double levelMaxRangeElevation(weapon::WeaponType weapon) {
+    weapon::ProjectileType const body = weapon::projectile(weapon);
+    Speed const launch_speed = launchSpeedMmPerSecond(weapon) * mm / s;
+    int const max_ticks = ballisticFlightTicks(weapon);
+    Vec3<Length> const origin{0.0 * mm, 0.0 * mm, 0.0 * mm};
+    Vec3<Length> const target{1e9 * mm, 0.0 * mm, 0.0 * mm};
+    Vec3<Speed> const at_rest{0.0 * mm / s, 0.0 * mm / s, 0.0 * mm / s};
+    auto const range_at = [&](double degrees) {
+        return ballisticFlight(origin, target, at_rest, launch_speed, body,
+                               degrees * std::numbers::pi / 180.0, max_ticks)
+            .range_mm.value_or(0.0);
+    };
+    double best_deg = 0.0;
+    double best_range = range_at(0.0);
+    for (int e = 1; e <= k_ballistic_scan_limit_deg; ++e) {
+        double const range = range_at(static_cast<double>(e));
+        if (range > best_range) {
+            best_deg = static_cast<double>(e);
+            best_range = range;
+        }
+    }
+    double const coarse_deg = best_deg;
+    double const limit_deg = static_cast<double>(k_ballistic_scan_limit_deg);
+    best_range = -1.0;
+    for (int k = 0; k <= 40; ++k) {
+        double const degrees = std::clamp(coarse_deg - 1.0 + 0.05 * k, 0.0, limit_deg);
+        double const range = range_at(degrees);
+        if (range > best_range || (range == best_range && degrees < best_deg)) {
+            best_deg = degrees;
+            best_range = range;
+        }
+    }
+    return best_deg * std::numbers::pi / 180.0;
 }
 
 bool ballisticAimApplies(PlayerState const& author, std::uint8_t slot,
@@ -214,8 +286,11 @@ std::optional<BallisticLaunch> ballisticLaunch(std::span<PlayerState const> agen
     Vec3<Length> const first_origin = toLength(
         tickStartLaunchBasis(author, fireLaunchBasis(author, mark, first_projectile_id)).origin);
     if (horizontalDistanceMm(first_origin, mark_length) < 1.0) return std::nullopt;
-    Vec3<double> const first_direction = ballisticLaunchDirection(
-        first_origin, mark_length, shooter_velocity, launch_speed, body, k_ballistic_max_ticks);
+    int const max_ticks = ballisticFlightTicks(weapon);
+    Vec3<double> const first_direction =
+        ballisticLaunchDirection(first_origin, mark_length, shooter_velocity, launch_speed, body,
+                                 max_ticks)
+            .direction;
     Vec3Point<ExactLength> const first_target =
         aimPointAlong(first_origin, first_direction, mark_length);
 
@@ -223,11 +298,11 @@ std::optional<BallisticLaunch> ballisticLaunch(std::span<PlayerState const> agen
         tickStartLaunchBasis(author, fireLaunchBasis(author, first_target, first_projectile_id))
             .origin);
     if (horizontalDistanceMm(second_origin, mark_length) < 1.0) return std::nullopt;
-    Vec3<double> const second_direction = ballisticLaunchDirection(
-        second_origin, mark_length, shooter_velocity, launch_speed, body, k_ballistic_max_ticks);
-    return BallisticLaunch{aimPointAlong(second_origin, second_direction, mark_length),
-                           std::asin(std::clamp(second_direction.z, -1.0, 1.0)), mark,
-                           roundedPoint(toMm(second_origin))};
+    BallisticDirection const second = ballisticLaunchDirection(
+        second_origin, mark_length, shooter_velocity, launch_speed, body, max_ticks);
+    return BallisticLaunch{aimPointAlong(second_origin, second.direction, mark_length),
+                           std::asin(std::clamp(second.direction.z, -1.0, 1.0)), mark,
+                           roundedPoint(toMm(second_origin)), second.reaches};
 }
 
 Vec3Point<ExactLength> ballisticAimTarget(std::span<PlayerState const> agents, GameMap const& map,
