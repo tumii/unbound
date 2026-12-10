@@ -54,7 +54,7 @@ The plan also adds the level max-range elevation per weapon, which plan 4 draws 
 ## Design
 
 - One module: `//src/unbound/physics` (`:types` for ballistic_flight.hpp, `:sim` for ballistic_aim). No new edge: ballistic_aim.cpp already includes `weapon_table`/`weapons`; add `unbound/common/weapon/fuse.hpp` and `unbound/common/extension.hpp` (both in `//unbound/common:weapon` / `//unbound/common`, already deps of `:sim`; the coder checks with `bazel query` and adds a dep line if needed).
-- Probe `guided-arm-1` (`generated/probe/guided-arm-1/`, BASE `298d2bcf356b13837f1fbecaf559c7c6e8f070a5`):
+- Probe `guided-arm-1` (`probes/guided-arm-1/`, BASE `298d2bcf356b13837f1fbecaf559c7c6e8f070a5`):
   - Setup: flat-ground maximum range from 1.6 m above the plane, shooter at rest, the same flight step as `ballisticFlight`. Sanity passed: production `ballisticFlight` agrees at every best elevation.
   - Uncapped (10 s) vs capped (fuse/lifetime):
 

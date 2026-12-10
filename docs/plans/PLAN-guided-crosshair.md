@@ -60,7 +60,7 @@ The grenade and mortar shaft hangs down from the crosshair by the level max-rang
   - `grenade_shaft`: `from=0,-4 to=0,28` (thickness 1.5);
   - `mortar_shaft`: `from=0,-6 to=0,46` (thickness 2).
 - ISSUE 26-09-12-00 (e): "While the ladder is moved by the laser tilt ... nothing marks the laser's landing point or the screen centre; whether the ladder's drop ticks still mean anything when moved is unclear." In first person the laser mark lies on the screen centre (`ballisticMark` casts the eye ray).
-- Level max-range elevations (probe guided-arm-1, `generated/probe/guided-arm-1/`, BASE `298d2bcf356b13837f1fbecaf559c7c6e8f070a5`, from 1.6 m above the plane, flight capped by the fuse; the level-launch values of `levelMaxRangeElevation` differ slightly):
+- Level max-range elevations (probe guided-arm-1, `probes/guided-arm-1/`, BASE `298d2bcf356b13837f1fbecaf559c7c6e8f070a5`, from 1.6 m above the plane, flight capped by the fuse; the level-launch values of `levelMaxRangeElevation` differ slightly):
   - grenade launchers: 7.75° (air burst at the 2 s fuse);
   - mortar: 35.5°.
 
