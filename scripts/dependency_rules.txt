@@ -821,6 +821,11 @@ render:backend_3d -> render:contact_shadow
 render:contact_shadow -> state
 render:contact_shadow -> world
 
+# Whether a flying suit is about to meet a surface (render -> common, state, world): casts from the
+# feet through world's clearanceAlong; the 3D backend feeds it to the leg swing.
+render:landing_approach -> state
+render:landing_approach -> world
+
 # //src/unbound/replay, the replay file format, recorder and recording session. replay reads common,
 # state, kinematics, sync and net; server names replay::Fidelity (replay:format) in GameHost and
 # RecordCommand. replay never reaches server, client, app or render.
