@@ -47,7 +47,6 @@ inline constexpr std::chrono::milliseconds k_min_renew_period{30'000};
 ///   and then calls releaseUdpPortMapping once before exiting, so destruction is bounded by roughly
 ///   one discovery timeout, not by however long is left before the next renewal.
 /// \pre port != 0.
-/// \todo ISSUE 26-09-21-11 UPnP port-mapping release on exit
 class HostPortMapping {
    public:
     HostPortMapping(bool enabled, std::uint16_t port);

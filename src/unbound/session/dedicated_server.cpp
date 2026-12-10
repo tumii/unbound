@@ -17,6 +17,7 @@
 #include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/overview/overview.hpp"
 #include "src/unbound/platform/paths.hpp"
+#include "src/unbound/platform/stop_signal.hpp"
 #include "src/unbound/replay/recording_session.hpp"
 #include "src/unbound/rules/spawn_state.hpp"
 #include "src/unbound/server/bot_roster.hpp"
@@ -148,7 +149,7 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
 
     std::vector<std::uint64_t> served_ids;
     auto next_tick = std::chrono::steady_clock::now();
-    while (true) {
+    while (!platform::stopRequested()) {
         host.poll();
         host.tick();
         replay.serverTick(host.state(), host.lastAppliedInput(), host.takeRecordFeed(),
@@ -175,6 +176,7 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
         next_tick += std::chrono::nanoseconds(k_physics_tick_ns);
         std::this_thread::sleep_until(next_tick);
     }
+    std::printf("[serve] stopping\n");
 }
 
 }  // namespace unbound

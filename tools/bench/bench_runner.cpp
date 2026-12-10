@@ -99,10 +99,9 @@ BenchResult resultOf(BenchProfiles const& profiles, ClientFrameWork& work, std::
 
 }  // namespace
 
-bool benchPinningEnabled() {
-    char const* const value = std::getenv(k_bench_no_pin_env);
-    if (value == nullptr) return true;
-    std::string_view const text(value);
+bool benchPinningEnabled(char const* no_pin_value) {
+    if (no_pin_value == nullptr) return true;
+    std::string_view const text(no_pin_value);
     return text.empty() || text == "0";
 }
 
@@ -144,7 +143,8 @@ BenchResult runSceneBench(tools::SceneScript const& script, GameMap const& base_
     tools::SceneSetup setup = tools::buildSceneSetup(script, base_map, config);
     BenchProfiles profiles;
     ClientFrameWork work(debris);
-    BenchThreadPin const pin(benchPinningEnabled());
+    work.startDebrisWorker(setup.map);
+    BenchThreadPin const pin(benchPinningEnabled(std::getenv(k_bench_no_pin_env)));
     WorldState world = std::move(setup.world);
     std::size_t const agents_first = world.agents.size();
     std::int64_t const last_tick = tools::lastSceneTick(script);
@@ -166,7 +166,8 @@ BenchResult runReplayBench(replay::DecodedReplay const& replay, GameMap const& m
                            ReplayBenchOptions const& options) {
     BenchProfiles profiles;
     ClientFrameWork work(options.debris);
-    BenchThreadPin const pin(benchPinningEnabled());
+    work.startDebrisWorker(map);
+    BenchThreadPin const pin(benchPinningEnabled(std::getenv(k_bench_no_pin_env)));
     replay::ChainDecoder decoder;
     std::optional<WorldState> current;
     WorldPresentation current_presentation;

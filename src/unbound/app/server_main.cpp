@@ -9,7 +9,9 @@
 #include "src/unbound/app/cli_args.hpp"
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/config/loadout_config.hpp"
+#include "src/unbound/config/server_clamp.hpp"
 #include "src/unbound/platform/paths.hpp"
+#include "src/unbound/platform/stop_signal.hpp"
 #include "src/unbound/replay/recording_session.hpp"
 #include "src/unbound/replay/replay_format.hpp"
 #include "src/unbound/rules/slice_wars.hpp"
@@ -17,7 +19,6 @@
 #include "src/unbound/session/dedicated_server.hpp"
 #include "src/unbound/session/hosting.hpp"
 #include "src/unbound/session/session_world.hpp"
-#include "src/unbound/shell/view_policy.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/file_kinds.hpp"
 #include "unbound/game/game_mode.hpp"
@@ -101,13 +102,14 @@ int main(int argc, char** argv) {
         unbound::replay::parseFidelity(config.replay_fidelity)
             .value_or(unbound::replay::Fidelity::k_low),
         config.record_replays, false, unbound::platform::resolveRuntimePath("replays")};
+    unbound::platform::installStopHandlers();
     unbound::runDedicatedServer(
         &map,
         unbound::ServeSettings{config.server_name, unbound::mapFilePath(config.map_path),
                                config.max_players,
-                               unbound::app::sliceViewAllowedByClamp(config.server_clamp),
+                               unbound::sliceViewAllowedByClamp(config.server_clamp),
                                replay_settings, config.admin_password},
         args.port, session_constraint, mode_rules, config.ctf_overtime_min, config.respawn_delay_s,
         config.spawn_reservation_distance_m, config.bots, config.bot_team, config.upnp);
-    return 0;  // unreachable: runDedicatedServer runs until the process is killed
+    return 0;
 }

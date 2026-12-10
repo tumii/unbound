@@ -45,16 +45,6 @@ namespace {
 
 constexpr std::int64_t k_second_ns = 1'000'000'000;
 
-int g_bodies_made = 0;
-
-PlayerState countingBody(GameMap const& /*map*/, double /*x_mm*/, double /*y_mm*/,
-                         Loadout const& /*loadout*/, NanosecondI64 spawn_hold) {
-    ++g_bodies_made;
-    PlayerState body;
-    body.live.vitals.spawn_hold_remaining_ns = spawn_hold;
-    return body;
-}
-
 // flatFloor with one spawn zone per team: team 1 on the -x half, team 2 on the +x half.
 GameMap twoTeamFloor() {
     GameMap map = flatFloor();
@@ -90,8 +80,6 @@ class FunnelTest : public ::testing::Test {
         m_in.input_bindings = &m_input_bindings;
         m_in.session = &m_session;
         m_in.now_ns = 5 * k_second_ns;
-        m_context.make_body = &countingBody;
-        g_bodies_made = 0;
         m_funnel = makeFunnelState(m_session, m_config);
         m_funnel.join_funnel.team_count = 2;
         m_screen.app_mode = AppMode::k_birds_eye_select_spawn;
@@ -152,6 +140,9 @@ class FunnelTest : public ::testing::Test {
     RequestState m_ids;
     ShellRequests m_requests;
     std::vector<SpawnMarkerTag> m_markers;
+
+    // How many respawn requests (each carrying the body it publishes) were issued so far.
+    [[nodiscard]] std::uint64_t respawnsIssued() const { return m_ids.next_respawn - 1; }
 };
 
 // --- team, auto and spectate ---
@@ -339,7 +330,7 @@ TEST_F(FunnelTest, AfterAMapChangeTheRespawnKeyPublishesNoSpawn) {
     command(RespawnKey{});
     command(ConfirmRememberedSpawn{});
     EXPECT_FALSE(m_requests.respawn.has_value());
-    EXPECT_EQ(g_bodies_made, 0);
+    EXPECT_EQ(respawnsIssued(), 0U);
 }
 
 TEST_F(FunnelTest, MapChangeEndsAPendingCraterZoom) {
@@ -783,7 +774,7 @@ TEST_F(FunnelTest, PressDragReleaseConfirmsFacingTheDrag) {
     ASSERT_TRUE(m_requests.respawn.has_value());
     EXPECT_FALSE(m_requests.respawn->reserve_only);
     expectDirection(m_requests.respawn->direction, Vec3d{0.0, 1.0, 0.0});
-    EXPECT_EQ(g_bodies_made, 1);
+    EXPECT_EQ(respawnsIssued(), 1U);
     EXPECT_EQ(m_screen.app_mode, AppMode::k_playing);
     EXPECT_TRUE(m_death.awaiting_respawn);
     ASSERT_TRUE(m_funnel.remembered_spawn.has_value());
@@ -825,7 +816,7 @@ TEST_F(FunnelTest, ConfirmBeforeTheLoadoutStepPublishesNothing) {
     command(MapPress{100.0F, 100.0F, k_in_one});
     command(MapRelease{100.0F, 100.0F, k_in_one});
     EXPECT_FALSE(m_requests.respawn.has_value());
-    EXPECT_EQ(g_bodies_made, 0);
+    EXPECT_EQ(respawnsIssued(), 0U);
     EXPECT_FALSE(m_funnel.remembered_spawn.has_value());
 }
 
@@ -859,6 +850,19 @@ TEST_F(FunnelTest, FirstSpawnDoesNotHoldUntilRelease) {
                          m_ids, m_requests, AfterPick::k_close);
     ASSERT_TRUE(m_requests.respawn.has_value());
     EXPECT_FALSE(m_requests.respawn->hold_until_release);
+}
+
+TEST_F(FunnelTest, PublishedBodyStandsAtThePickWithTheLoadoutAndTheContextsHold) {
+    walkToSpawnStep();
+    m_context.respawn_hold = 3 * k_second_ns * ns;
+    ASSERT_TRUE(publishRespawn(m_funnel, m_screen, m_in, m_context, true, k_in_one,
+                               Vec3d{1.0, 0.0, 0.0}, m_ids, m_requests, AfterPick::k_close));
+    ASSERT_TRUE(m_requests.respawn.has_value());
+    PlayerState const& body = m_requests.respawn->initial_state;
+    EXPECT_EQ(toMillimeters(body.live.body.position.x), static_cast<std::int64_t>(k_in_one.x));
+    EXPECT_EQ(toMillimeters(body.live.body.position.y), static_cast<std::int64_t>(k_in_one.y));
+    EXPECT_EQ(body.spawn.suit_type, m_funnel.pending_loadout.suit);
+    EXPECT_EQ(body.live.vitals.spawn_hold_remaining_ns, m_context.respawn_hold);
 }
 
 TEST_F(FunnelTest, EndOfFrameInPlaySpendsARefusalButNotOnTheSpawnScreen) {
@@ -1370,31 +1374,9 @@ INSTANTIATE_TEST_SUITE_P(Bodies, LoadoutPickFlagsTest,
 
 // --- publishLoadoutReservation ---
 
-struct MadeBody {
-    int count = 0;
-    double x_mm = 0.0;
-    double y_mm = 0.0;
-};
-MadeBody g_made;
-
-// A spawn factory that records its column and builds the loadout's suit.
-PlayerState recordingBody(GameMap const& /*map*/, double x_mm, double y_mm, Loadout const& loadout,
-                          NanosecondI64 spawn_hold) {
-    ++g_made.count;
-    g_made.x_mm = x_mm;
-    g_made.y_mm = y_mm;
-    PlayerState body;
-    body.spawn.suit_type = loadout.suit;
-    body.spawn.loadout.weapons = loadout.weapons;
-    body.live.vitals.spawn_hold_remaining_ns = spawn_hold;
-    return body;
-}
-
 class LoadoutReservationTest : public FunnelTest {
    protected:
     LoadoutReservationTest() {
-        g_made = {};
-        m_context.make_body = &recordingBody;
         walkToSpawnStep();
         setLiveBody();
         m_funnel.pending_loadout = defaultLoadout(suit::SuitType::k_heavy);
@@ -1413,14 +1395,14 @@ TEST_F(LoadoutReservationTest, BeforeTheFunnelMaySpawnItIssuesNothing) {
     ASSERT_FALSE(ui::canRequestSpawn(m_funnel.join_funnel)) << "setup";
     EXPECT_FALSE(publish());
     EXPECT_FALSE(m_requests.respawn.has_value());
-    EXPECT_EQ(g_made.count, 0);
+    EXPECT_EQ(respawnsIssued(), 0U);
 }
 
 TEST_F(LoadoutReservationTest, WithoutARememberedSpotItIssuesNothing) {
     m_funnel.remembered_spawn.reset();
     EXPECT_FALSE(publish());
     EXPECT_FALSE(m_requests.respawn.has_value());
-    EXPECT_EQ(g_made.count, 0);
+    EXPECT_EQ(respawnsIssued(), 0U);
 }
 
 TEST_F(LoadoutReservationTest, IssuesOneReserveOnlyRequestAtTheRememberedSpot) {
@@ -1433,9 +1415,11 @@ TEST_F(LoadoutReservationTest, IssuesOneReserveOnlyRequestAtTheRememberedSpot) {
     EXPECT_EQ(r.loadout.suit, m_funnel.pending_loadout.suit);
     EXPECT_EQ(r.loadout.weapons, m_funnel.pending_loadout.weapons);
     expectDirection(r.direction, spot.direction);
-    EXPECT_EQ(g_made.count, 1);
-    EXPECT_DOUBLE_EQ(g_made.x_mm, spot.origin.x);
-    EXPECT_DOUBLE_EQ(g_made.y_mm, spot.origin.y);
+    EXPECT_EQ(respawnsIssued(), 1U);
+    EXPECT_EQ(toMillimeters(r.initial_state.live.body.position.x),
+              static_cast<std::int64_t>(spot.origin.x));
+    EXPECT_EQ(toMillimeters(r.initial_state.live.body.position.y),
+              static_cast<std::int64_t>(spot.origin.y));
     EXPECT_EQ(r.initial_state.spawn.suit_type, m_funnel.pending_loadout.suit);
 }
 
@@ -1606,7 +1590,7 @@ TEST_F(FunnelTest, ConfirmRespawnWithACappedPendingLoadoutRewindsToTheLoadoutSte
                    ui::directionTowardMapCentre(k_in_one), m_ids, m_requests, AfterPick::k_close);
     EXPECT_FALSE(m_requests.respawn.has_value());
     EXPECT_FALSE(takeFunnelAppEffects(m_funnel).published_spawn.has_value());
-    EXPECT_EQ(g_bodies_made, 0);
+    EXPECT_EQ(respawnsIssued(), 0U);
     ASSERT_TRUE(m_funnel.loadout_notice.has_value());
     EXPECT_EQ(m_funnel.loadout_notice->text, app::suitFullText(suit::SuitType::k_heavy));
     EXPECT_EQ(m_funnel.loadout_notice->shown_at_ns, m_in.now_ns);

@@ -65,13 +65,6 @@ constexpr KeyCode k_screenshot_key = k_key_f9;
 constexpr KeyCode k_faster_key = k_key_home;
 constexpr KeyCode k_record_key = k_key_end;
 
-PlayerState plainBody(GameMap const& /*map*/, double /*x_mm*/, double /*y_mm*/,
-                      Loadout const& /*loadout*/, NanosecondI64 spawn_hold) {
-    PlayerState body;
-    body.live.vitals.spawn_hold_remaining_ns = spawn_hold;
-    return body;
-}
-
 GameMap teamFloor() {
     GameMap map = flatFloor();
     SpawnZone one;
@@ -141,7 +134,6 @@ class StepShellTest : public ::testing::Test {
         in.bindings = &m_bindings;
         in.input_bindings = &m_input_bindings;
         in.session = &m_session;
-        in.make_body = &plainBody;
         in.map = ShellMap{&m_map, &m_terrain, &m_structures, &m_flag_stands, 0.0};
         return in;
     }

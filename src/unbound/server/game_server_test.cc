@@ -1017,7 +1017,7 @@ TEST(GameServerMatchStatsTest, AWarmupKillIsInNeitherTable) {
     }
 }
 
-TEST(GameServerMatchStatsTest, AContinuousMatchEndBuildsOneMapSummaryAndEmptiesTheMapTable) {
+TEST(GameServerMatchStatsTest, AContinuousMatchEndBuildsOneMapSummaryAndKeepsTheMapTable) {
     GameServer server = killOnFirstTicks(0);
     std::vector<MatchSummary> summaries;
     for (int t = 0; t < 30 && summaries.empty(); ++t) {
@@ -1035,10 +1035,35 @@ TEST(GameServerMatchStatsTest, AContinuousMatchEndBuildsOneMapSummaryAndEmptiesT
                                      [](SummaryRow const& r) { return r.agent_id == 7; });
     ASSERT_NE(killer, s.rows.end());
     EXPECT_EQ(killer->name, server.nameOf(7));
-    EXPECT_TRUE(server.matchStats().map.base.empty());
-    EXPECT_TRUE(server.matchStats().map.rows.empty());
+    ASSERT_TRUE(server.matchStats().map.base.contains(7)) << "the map table outlives its summary";
+    EXPECT_EQ(server.matchStats().map.base.at(7).kills, killer->base.kills);
     server.tick();
     EXPECT_TRUE(server.matchSummaries().empty()) << "only the tick of the match end has one";
+}
+
+// The map table a k_map summary was built from stays through the intermission and the warmup,
+// and is emptied when the next live phase begins from warmup.
+TEST(GameServerMatchStatsTest, TheSummarisedMapTableEmptiesWhenTheNextMatchGoesLive) {
+    GameServer server = killOnFirstTicks(0);
+    bool summarised = false;
+    for (int t = 0; t < 30 && !summarised; ++t) {
+        server.tick();
+        summarised = !server.matchSummaries().empty();
+    }
+    ASSERT_TRUE(summarised);
+    bool live_again = false;
+    for (int t = 0; t < 3000 && !live_again; ++t) {
+        MatchPhase const before = server.match().phase;
+        if (before == MatchPhase::k_warmup) (void)server.forceReady();
+        if (before != MatchPhase::k_live) {
+            EXPECT_TRUE(server.matchStats().map.base.contains(7)) << "tick " << t;
+        }
+        server.tick();
+        live_again = before == MatchPhase::k_warmup && server.match().phase == MatchPhase::k_live;
+    }
+    ASSERT_TRUE(live_again);
+    EXPECT_TRUE(server.matchStats().map.base.empty());
+    EXPECT_TRUE(server.matchStats().map.rows.empty());
 }
 
 TEST(GameServerMatchStatsTest, SetModeRulesEmptiesTheMapTable) {
@@ -5261,8 +5286,8 @@ TEST(GameServerMatchStatsTest, ACtfCaptureLimitGivesOneMapSummaryWithTheCaptureI
     });
     ASSERT_NE(fastest, s.awards.end());
     EXPECT_EQ(fastest->agent_id, f.carrier);
-    EXPECT_TRUE(f.server.matchStats().map.base.empty());
-    EXPECT_TRUE(f.server.matchStats().map.rows.empty());
+    ASSERT_TRUE(f.server.matchStats().map.rows.contains(f.carrier));
+    EXPECT_EQ(f.server.matchStats().map.rows.at(f.carrier).grabs, 1);
 }
 
 TEST(GameServerMatchStatsTest, TheMatchTableIsEmptyAgainWhenTheNextMatchGoesLive) {

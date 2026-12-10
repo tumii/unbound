@@ -84,6 +84,29 @@ cc_library(
     }),
 )
 
+# The OS's stop request (SIGINT/SIGTERM, a console control event) as a polled flag, so a headless
+# loop returns and its destructors run.
+cc_library(
+    name = "stop_signal",
+    srcs = select({
+        "@platforms//os:linux": ["stop_signal_posix.cpp"],
+        "@platforms//os:windows": ["stop_signal_windows.cpp"],
+    }),
+    hdrs = ["stop_signal.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "stop_signal_test",
+    srcs = ["stop_signal_test.cc"],
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        ":stop_signal",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Run-tree data resolution: portable std::filesystem on top of :process, since
 # only the executable's own path underneath it is OS-specific.
 cc_library(

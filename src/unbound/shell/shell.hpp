@@ -201,8 +201,8 @@ struct ShellOutputs {
 [[nodiscard]] ShellState makeShellState(ShellSession const& session, GameConfig const& config);
 
 /// \brief Runs one frame of the shell.
-/// \pre in.view, in.config, in.bindings, in.input_bindings, in.session, in.make_body and every
-///   in.map pointer are non-null.
+/// \pre in.view, in.config, in.bindings, in.input_bindings, in.session and every in.map pointer
+///   are non-null.
 /// \detail The order, each step reading the state the steps before it left this frame and the
 ///   steps after it as they left the last frame:
 ///   1. The frame top: the colour palette (refreshColorPalette with colorSettingsFromConfig of

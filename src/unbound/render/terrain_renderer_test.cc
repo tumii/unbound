@@ -209,11 +209,14 @@ TerrainFragUniforms gameplayAt(float camera_z_mm, HeightRangeMm range) {
                                    unbound::render::k_neutral_scene_light, render::noShadow());
 }
 
-TEST(MakeTerrainFragUniformsTest, GridAndHeightLinesKeepTheirStrengthNearTheGround) {
+TEST(MakeTerrainFragUniformsTest, GridAndHeightLinesKeepTheirStrengthUpToTheFogClearStart) {
     HeightRangeMm const range{-2000.0f, 5000.0f};
-    TerrainFragUniforms const u = gameplayAt(range.max_mm + 50000.0f, range);
-    EXPECT_FLOAT_EQ(u.grid_color[3], lineStyle().grid_color.a);
-    EXPECT_FLOAT_EQ(u.height_line_color[3], lineStyle().height_line_color.a);
+    for (float const above :
+         {0.0f, 0.5f * render::k_fog_clear_start_mm, render::k_fog_clear_start_mm}) {
+        TerrainFragUniforms const u = gameplayAt(range.max_mm + above, range);
+        EXPECT_FLOAT_EQ(u.grid_color[3], lineStyle().grid_color.a) << above;
+        EXPECT_FLOAT_EQ(u.height_line_color[3], lineStyle().height_line_color.a) << above;
+    }
 }
 
 TEST(MakeTerrainFragUniformsTest, GridAndHeightLinesFadeOutWithCameraHeightLikeMapSelect) {

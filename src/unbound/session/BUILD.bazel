@@ -791,6 +791,7 @@ cc_library(
         "//src/unbound/net:messages",
         "//src/unbound/overview",
         "//src/unbound/platform:paths",
+        "//src/unbound/platform:stop_signal",
         "//src/unbound/replay:recording_session",
         "//src/unbound/rules:spawn_state",
         "//src/unbound/server:bot_roster",

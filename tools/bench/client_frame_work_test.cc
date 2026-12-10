@@ -248,6 +248,36 @@ TEST_F(ClientFrameWorkTest, WithoutDebrisThereIsNoDebrisCaptureOrPieces) {
     EXPECT_FALSE(work.debrisCapture().has_value());
 }
 
+TEST_F(ClientFrameWorkTest, StartingTheDebrisWorkerEarlyLeavesTheRunsUnchanged) {
+    std::vector<std::string_view> const agents = {"--agent", "x=5000,team=2", "--agent",
+                                                  "x=-5000,team=2"};
+    SteppedScene const early = steppedScene(agents, 5);
+    SteppedScene const late = steppedScene(agents, 60);
+    std::int64_t const vanish_ms = toNanos(late.world.tick) / 1'000'000;
+    DebrisBenchOptions const options{.enabled = true, .vanish_ms = vanish_ms};
+    ClientFrameWork lazy(options);
+    ClientFrameWork started(options);
+    started.startDebrisWorker(early.map);
+    std::optional<profile::ThreadCapture> const before = started.debrisCapture();
+    ASSERT_TRUE(before.has_value());
+    EXPECT_EQ(before->thread_name, "debris");
+    EXPECT_TRUE(before->frames.empty());
+    for (ClientFrameWork* work : {&lazy, &started}) {
+        (void)work->run(early.world, nullptr, 0, PlayerControls{}, early.map);
+        work->settle();
+        (void)work->run(late.world, nullptr, 0, PlayerControls{}, early.map);
+    }
+    EXPECT_FALSE(started.debrisPieces().empty());
+    EXPECT_EQ(started.debrisPieces().size(), lazy.debrisPieces().size());
+}
+
+TEST_F(ClientFrameWorkTest, StartingTheDebrisWorkerWithoutDebrisDoesNothing) {
+    GameMap const map = flatFloor();
+    ClientFrameWork work;
+    work.startDebrisWorker(map);
+    EXPECT_FALSE(work.debrisCapture().has_value());
+}
+
 TEST_F(ClientFrameWorkTest, NoDebrisPiecesBeforeARun) {
     ClientFrameWork const work(DebrisBenchOptions{.enabled = true, .vanish_ms = {}});
     EXPECT_TRUE(work.debrisPieces().empty());

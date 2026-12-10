@@ -31,7 +31,7 @@
 #include "unbound/game/bot_name.hpp"
 #include "unbound/game/voice_rate.hpp"
 #include "unbound/game/voice_rules.hpp"
-#include "unbound/kinematics/deployable.hpp"
+#include "unbound/kinematics/arm_pouch.hpp"
 #include "unbound/kinematics/flag.hpp"
 #include "unbound/kinematics/presentation_fold.hpp"
 #include "unbound/kinematics/tuning.hpp"
@@ -109,6 +109,7 @@ void GameServer::resetWorld(GameMap map, WorldState initial) {
     m_voice_rate.clear();
     m_stats.clear();
     m_match_stats = MatchStatsTracker{};
+    m_map_table_summarized = false;
     m_event_origins = EventOrigins{};
     for (std::uint64_t const departed_id : m_departed) {
         m_names.erase(departed_id);
@@ -1065,6 +1066,10 @@ WorldState const& GameServer::tick(WorldStepTiming* timing_out,
     if (phase_before != MatchPhase::k_live && m_match.phase == MatchPhase::k_live) {
         if (phase_before == MatchPhase::k_warmup) {
             resetMatchStatsTable(m_match_stats.match);
+            if (m_map_table_summarized) {
+                resetMatchStatsTable(m_match_stats.map);
+                m_map_table_summarized = false;
+            }
             dropDepartedRows();
             for (auto& row : m_stats) row.second = PlayerStats{};
         }
@@ -1083,7 +1088,7 @@ WorldState const& GameServer::tick(WorldStepTiming* timing_out,
         }
         m_match_summaries.push_back(buildMatchSummary(event));
         if (m_match_summaries.back().kind == MatchSummaryKind::k_map) {
-            resetMatchStatsTable(m_match_stats.map);
+            m_map_table_summarized = true;
         }
     }
     applyEdits(match_step.edits);
@@ -1116,7 +1121,6 @@ void GameServer::foldMatchStatsRows(std::uint64_t into, std::uint64_t from) {
     }
 }
 
-/// \todo ISSUE 26-11-17-11 Role scoring doc leftovers
 std::int64_t GameServer::scoreboardScore(std::uint64_t agent_id) const {
     if (m_match.rules.team_count == 0 && m_match.rules.scoring == ScoringKind::k_kills) {
         auto const it = m_match.agent_kills.find(agent_id);
@@ -1231,6 +1235,7 @@ void GameServer::setModeRules(ModeRules const& rules) {
     m_spot_memory = SpotMemory{};
     m_match_events.clear();
     m_match_stats = MatchStatsTracker{};
+    m_map_table_summarized = false;
     m_event_origins = EventOrigins{};
     FlagSeed const was_seed = flagSeedFor(m_match.rules);
     std::ignore = actOnMatch(SetModeRules{rules});

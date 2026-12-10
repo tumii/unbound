@@ -189,7 +189,6 @@ class Frame {
         context.active_slice = m_s.active_slice;
         context.free_heading = sessionFreeHeading(m_s.cameras, m_session);
         context.respawn_hold = spawnHoldFromDelay(sessionRespawnDelayS(m_s.funnel, m_session));
-        context.make_body = m_in.make_body;
         return context;
     }
 

@@ -41,11 +41,12 @@ namespace unbound {
 ///   `GameHost::kickAgent`/`forceSpectate`/`forceTeam` (a bot's `/team` is a kick plus one
 ///   same-suit bot on the new team). `GameHost::setCommandSessionFacts` is refreshed after every
 ///   roster or map change. `map`'s own copy is used only to build the FIRST world -- from then on
-///   this thread reads its own freshly loaded copy for spawn placement. Blocks forever; terminate
-///   the process to stop. `upnp_enabled` (GameConfig::upnp) starts a HostPortMapping right
-///   after `port` is bound; since this function only returns by
-///   process termination, that mapping is released on a clean stop but not on a kill/Ctrl-C
-///   (there is no signal handler on this path today) -- it then simply expires with its lease.
+///   this thread reads its own freshly loaded copy for spawn placement. Runs until
+///   platform::stopRequested() (platform/stop_signal.hpp: the caller installs the handlers, so
+///   Ctrl-C or SIGTERM stops it), checked once per tick; it then logs "[serve] stopping" and
+///   returns. `upnp_enabled` (GameConfig::upnp) starts a HostPortMapping right after `port` is
+///   bound; returning releases that mapping (a kill that skips the handlers leaves it to expire
+///   with its lease).
 ///   `serve_settings.admin_password` goes to GameHost::setAdminPassword before the first poll.
 ///   Replay recording: a server-role replay::RecordingSession over
 ///   `serve_settings.replay` with `ring` forced off. GameHost::setRecordFeed(true) runs before the

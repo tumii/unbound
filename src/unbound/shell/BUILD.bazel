@@ -227,8 +227,8 @@ cc_library(
         "//src/unbound/render:api",
         "//unbound/common:angle",
         "//unbound/common:suit",
+        "//unbound/kinematics:arm_pouch",
         "//unbound/kinematics:debug",
-        "//unbound/kinematics:deployable",
         "//unbound/kinematics:presentation_fold",
         "//unbound/state:agent",
         "//unbound/state:agent_presentation",
@@ -314,7 +314,7 @@ cc_test(
         "//unbound/common:weapon",
         "//unbound/game:arm_item",
         "//unbound/game:deployable",
-        "//unbound/kinematics:deployable",
+        "//unbound/kinematics:arm_pouch",
         "//unbound/kinematics:suit",
         "//unbound/state:agent",
         "//unbound/state:controls",
@@ -669,7 +669,7 @@ cc_test(
     ],
 )
 
-# The server's view policy: header-only pure predicates for the cameras module and server_main.
+# The server's view policy: header-only pure predicates for the cameras module.
 cc_library(
     name = "view_policy",
     hdrs = ["view_policy.hpp"],
@@ -800,6 +800,7 @@ cc_library(
         "//src/unbound/config",
         "//src/unbound/render:api",
         "//src/unbound/rules:spawn_select",
+        "//src/unbound/rules:spawn_state",
         "//src/unbound/ui:join_flow",
         "//src/unbound/world:map_data",
         "//unbound/common:suit",

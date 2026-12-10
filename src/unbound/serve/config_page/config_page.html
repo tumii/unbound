@@ -446,9 +446,10 @@ frame: right, forward (the suit's view direction), up, from its feet.</p>
 <button class="action" id="btn-play-local" onclick="start('local')">Play local</button>
 <button class="action" id="btn-play-host" onclick="start('host')">Play host</button>
 <button class="action" id="btn-serve" onclick="start('serve')">Launch dedicated server</button>
+<p class="dim" id="local-mode-note" style="display:none">local play does not run shootout: Play host or a dedicated server runs it</p>
 <p class="dim" id="host-locked-note" style="display:none">finish the tutorial to unlock (or tick tutorial_completed under play &gt; tutorial with advanced options on)</p>
 <p class="dim">Launch dedicated server runs the headless server (no window, no local player)
-with the map and rules above. Terminate it from the terminal.</p>
+with the map and rules above. Stop it with Ctrl-C in its terminal.</p>
 </div>
 <div class="page" id="page-replays">
 <div class="row"><button class="small" onclick="loadReplays()">refresh</button><span class="dim" id="replays-dir" style="margin-left:0.8em"></span></div>
@@ -579,6 +580,7 @@ function applyModeRows() {
     const off = !!(field && field.modes && !field.modes.includes(values.game_mode));
     row.classList.toggle('off-mode', off);
   }
+  refreshPlayButtons();
 }
 
 function makeRow(parent, field, key, value) {
@@ -2328,12 +2330,19 @@ function hookTutorialLock() {
   }
   refreshPlayButtons();
 }
+// Play local also greys while game_mode is shootout: local play does not run that mode.
 function refreshPlayButtons() {
   const locked = values.tutorial_completed !== 'true';
+  const localModeOff = values.game_mode === 'shootout';
   for (const id of ['btn-play-local', 'btn-play-host', 'btn-play-connect']) {
     const button = document.getElementById(id);
-    if (button) button.disabled = locked || (id === 'btn-play-connect' && serverFullLock);
+    if (button) {
+      button.disabled = locked || (id === 'btn-play-connect' && serverFullLock) ||
+                        (id === 'btn-play-local' && localModeOff);
+    }
   }
+  const localModeNote = document.getElementById('local-mode-note');
+  if (localModeNote) localModeNote.style.display = localModeOff ? '' : 'none';
   for (const id of ['play-locked-note', 'host-locked-note']) {
     const note = document.getElementById(id);
     if (note) note.style.display = locked ? '' : 'none';
@@ -2590,13 +2599,15 @@ function drawWatchFrame(overview, canvas = document.getElementById('play-map'),
     ctx.arc(sx, sy, 1.5, 0, 2 * Math.PI);
     ctx.fill();
   }
-  // ISSUE 26-09-20-22 config_server hardcoded suit/loadout lists
-  const suitRadii = [3, 4, 5];
+  // Each agent's disc is its suit's capsule radius (/loadout_tables "radius_mm", suits in
+  // SuitType order), never smaller than 3 px.
   for (const a of overview.agents) {
     const [sx, sy] = toScreen(a.x, a.y);
+    const suitRow = loadoutTables.suits[a.suit];
+    const radius_mm = suitRow ? suitRow.radius_mm : 0;
     ctx.fillStyle = a.color;
     ctx.beginPath();
-    ctx.arc(sx, sy, suitRadii[a.suit] || 4, 0, 2 * Math.PI);
+    ctx.arc(sx, sy, Math.max(radius_mm * scale, 3), 0, 2 * Math.PI);
     ctx.fill();
     ctx.strokeStyle = 'black';
     ctx.lineWidth = 1;

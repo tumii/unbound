@@ -50,6 +50,8 @@
 #include "unbound/common/color.hpp"
 #include "unbound/common/file_kinds.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/suit/suits.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/common/weapon/projectile_palette.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
 #include "unbound/common/weapon/weapon_categories.hpp"
@@ -1446,7 +1448,30 @@ TEST(ConfigServerTest, LoadoutTablesSuitObjectsCarryEveryDocumentedKeyInOrder) {
         expectKeysAppearInOrderFrom(
             *response, suits_pos,
             {"token", "name", "hitpoints", "shield", "energy", "regen", "mass_kg", "thrusters",
-             "grenades", "slots", "capacity", "sidearm", "small", "medium", "large"});
+             "grenades", "slots", "radius_mm", "capacity", "sidearm", "small", "medium", "large"});
+    });
+}
+
+// Each suit object's "radius_mm" is the suit table's capsule radius, suits in SuitType order --
+// the browser watch canvas draws agents from it.
+TEST(ConfigServerTest, LoadoutTablesSuitRadiiComeFromTheSuitTable) {
+    std::string const config_dir = tempConfigDir("config_server_test_loadout_tables_suit_radii");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const response = httpRequest(port, "GET", "/loadout_tables");
+        ASSERT_TRUE(response.has_value());
+        std::size_t pos = response->find("\"suits\":[");
+        ASSERT_NE(pos, std::string::npos) << *response;
+        for (suit::SuitDescription const& row : suit::k_suits) {
+            std::string const token = "\"token\":\"" + std::string(suit::name(row.type)) + "\"";
+            pos = response->find(token, pos);
+            ASSERT_NE(pos, std::string::npos) << token;
+            std::string const radius =
+                "\"radius_mm\":" + std::to_string(row.radius.numerical_value_in(mm)) + ",";
+            std::size_t const next_suit = response->find("\"token\":", pos + token.size());
+            std::size_t const found = response->find(radius, pos);
+            EXPECT_NE(found, std::string::npos) << radius;
+            EXPECT_LT(found, next_suit) << radius;
+        }
     });
 }
 

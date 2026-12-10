@@ -416,7 +416,6 @@ class GameServer {
     ///   the app's "re-clamp to the plane through the ego's current position" reaches the sim.
     /// \pre Call between ticks only (the session thread's loop top) -- the constraint must never
     ///   change mid-step.
-    /// \todo ISSUE 26-09-26-14 no_slice listen host swap failure demotes every joiner
     void setConstraint(MovementConstraint const& constraint) {
         m_world.rules.constraint = constraint;
         if (constraint.clamped()) m_world.rules.slice = constraint.slice();
@@ -839,7 +838,8 @@ class GameServer {
     [[nodiscard]] std::int64_t scoreboardScore(std::uint64_t agent_id) const;
 
     /// \brief The stats this server recorded (rules/match_stats.hpp): the match table since warmup
-    ///   last went live, the map table since setModeRules/resetWorld or the last k_map summary.
+    ///   last went live, the map table since setModeRules/resetWorld or, after a k_map summary,
+    ///   since the next live phase begins from k_warmup.
     /// \detail tick() folds a step only when the match was in k_live before the step and the mode
     ///   is not k_roam; the fold's StatsStepInputs carry roles = the role record (each recorded
     ///   agent's agentRole) when modeHasRoles(modeRules().kind), else null, spots = spots()
@@ -849,7 +849,9 @@ class GameServer {
     ///   setModeRules and resetWorld empty the whole tracker (both tables and the memory). Whenever
     ///   a live phase begins (the phase before the tick's stepMatch was not k_live, the phase after
     ///   is) the memory's windows, grab ticks and lives are cleared (clearStatsLivesAndWindows);
-    ///   the match table is emptied only when that phase came from k_warmup.
+    ///   the match table is emptied only when that phase came from k_warmup, and the map table
+    ///   then too when a k_map summary was built since it was last emptied (so the map's rows,
+    ///   role and spot points included, stay readable through the intermission and warmup).
     [[nodiscard]] MatchStatsTracker const& matchStats() const { return m_match_stats; }
 
     /// \brief The summaries the most recent tick() produced, in event order; empty on most ticks.
@@ -869,9 +871,9 @@ class GameServer {
     ///   (0 without an entry); in every other mode scoreFor(base.kills, base.damage_dealt,
     ///   base.captures, base.returns, scoreWeightsFor(modeRules().scoring)) over the row's own
     ///   `base` (world/score_rules.hpp), plus row.stats.extra_points_milli / 1000 (truncating), in
-    ///   every mode. Agent 0 is a valid id. After a k_map summary the map table
-    ///   is emptied. The teamless top scorer rule applies to a continuous k_match_end only, never
-    ///   to k_map_end.
+    ///   every mode. Agent 0 is a valid id. A k_map summary leaves the map table as it is (see
+    ///   matchStats() for when it is emptied). The teamless top scorer rule applies to a continuous
+    ///   k_match_end only, never to k_map_end.
     [[nodiscard]] std::vector<MatchSummary> const& matchSummaries() const {
         return m_match_summaries;
     }
@@ -941,6 +943,9 @@ class GameServer {
     StatsTable m_stats;
     // Match and map stats tables plus their cross-tick memory; see matchStats().
     MatchStatsTracker m_match_stats;
+    // A k_map summary was built since the map table was last emptied: the next live phase begun
+    // from k_warmup empties it. Cleared with m_match_stats.
+    bool m_map_table_summarized = false;
     // Round muzzles and flag throws remembered across ticks for the match events' distances;
     // folded after every stepWorld in every phase and mode, cleared with m_match_stats.
     EventOrigins m_event_origins;
