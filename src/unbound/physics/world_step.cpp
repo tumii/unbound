@@ -471,9 +471,10 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // The fall pass: every live deployable still in flight after its placement takes one fall
     // step, in vector order, against the map and the other live deployables at their current
     // centres (earlier ones have already moved this tick).
+    std::vector<StructurePrimitive> other_solids;
     for (std::size_t i = 0; i < next.deployables.size(); ++i) {
         if (next.deployables[i].live.hitpoints <= 0 || !next.deployables[i].live.falling) continue;
-        std::vector<StructurePrimitive> other_solids;
+        other_solids.clear();
         for (std::size_t j = 0; j < next.deployables.size(); ++j) {
             if (j == i || next.deployables[j].live.hitpoints <= 0) continue;
             other_solids.push_back(deployableSolid(next.deployables[j]));
