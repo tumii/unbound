@@ -80,9 +80,9 @@ class SolidSet {
 
 /// \brief A candidate-id buffer reused across structure queries on one thread, so a query that
 ///   finds candidates does not allocate once the buffer has grown.
-/// \detail Leases nest: each live lease on a thread holds a distinct buffer. The first
-///   k_pooled_depth nested leases take a per-thread pooled buffer; deeper ones own a fresh vector.
-///   The buffer's contents on construction are unspecified; the caller fills it.
+/// \detail Leases nest to any depth: each live lease on a thread holds a distinct buffer, so a
+///   query nested inside another sees only its own candidates. The buffer's contents on
+///   construction are unspecified; the caller fills it.
 class SolidCandidateLease {
    public:
     SolidCandidateLease() {
@@ -106,6 +106,8 @@ class SolidCandidateLease {
     [[nodiscard]] std::vector<std::uint32_t>& ids() { return *m_ids; }
 
    private:
+    /// The first k_pooled_depth nested leases on a thread reuse a pooled buffer; deeper ones own
+    /// m_own.
     static constexpr std::size_t k_pooled_depth = 4;
     static std::array<std::vector<std::uint32_t>, k_pooled_depth>& pool() {
         thread_local std::array<std::vector<std::uint32_t>, k_pooled_depth> buffers;

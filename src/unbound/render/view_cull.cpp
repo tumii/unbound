@@ -3,7 +3,9 @@
 #include "src/unbound/render/view_cull.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstddef>
 #include <limits>
 
 namespace unbound::render3d {
@@ -82,16 +84,29 @@ bool sphereOutside(ViewFrustum const& frustum, Vec3 const& center_mm, double rad
 }
 
 BoundingSphere modelSphere(Mat4 const& model, double local_radius_mm, double radial_scale) {
-    double norm_sq = 0.0;
+    // A = model's upper 3x3 with its x and y columns times radial_scale; G = A^T A.
+    std::array<std::array<double, 3>, 3> a{};
     for (int col = 0; col < 3; ++col) {
         double const scale = col < 2 ? radial_scale : 1.0;
-        for (int row = 0; row < 3; ++row) {
-            double const v = model.at(row, col) * scale;
-            norm_sq += v * v;
-        }
+        for (int row = 0; row < 3; ++row)
+            a[static_cast<std::size_t>(col)][static_cast<std::size_t>(row)] =
+                model.at(row, col) * scale;
+    }
+    auto const column_dot = [&](std::size_t i, std::size_t j) {
+        return a[i][0] * a[j][0] + a[i][1] * a[j][1] + a[i][2] * a[j][2];
+    };
+    // The largest eigenvalue of G (the squared longest stretch of A) is at most its trace (the
+    // squared Frobenius norm) and at most its largest absolute row sum (Gershgorin).
+    double trace = 0.0;
+    double max_row_sum = 0.0;
+    for (std::size_t i = 0; i < 3; ++i) {
+        double row_sum = 0.0;
+        for (std::size_t j = 0; j < 3; ++j) row_sum += std::abs(column_dot(i, j));
+        trace += column_dot(i, i);
+        max_row_sum = std::max(max_row_sum, row_sum);
     }
     return {.center_mm = Vec3{model.at(0, 3), model.at(1, 3), model.at(2, 3)},
-            .radius_mm = local_radius_mm * std::sqrt(norm_sq)};
+            .radius_mm = local_radius_mm * std::sqrt(std::min(trace, max_row_sum))};
 }
 
 }  // namespace unbound::render3d

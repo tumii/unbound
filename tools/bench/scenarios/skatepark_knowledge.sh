@@ -8,14 +8,14 @@
 # frame's share (collect, due check, world build, submit) and should stay small every frame.
 # All 16 agents end alive.
 # usage: tools/bench/scenarios/skatepark_knowledge.sh [out_dir] [extra scene flags...]
-# Env: MAP (skatepark), UNTIL_MS (10000, at least 1000), BENCH_WRAP (a command prefix).
+# Env: MAP (ubd_skatepark), UNTIL_MS (10000, at least 1000), BENCH_WRAP (a command prefix).
 # Run `bazel build //tools/bench` first; this only runs the already-built binary.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 name=skatepark_knowledge
 out="${1:-generated/bench/${name}}"
 shift || true
-MAP="${MAP:-skatepark}"
+MAP="${MAP:-ubd_skatepark}"
 UNTIL_MS="${UNTIL_MS:-10000}"
 # shellcheck source=tools/bench/scenarios/layout.sh
 source tools/bench/scenarios/layout.sh

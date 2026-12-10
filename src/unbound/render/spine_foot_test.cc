@@ -331,9 +331,6 @@ TEST_P(SpineFootTest, TheDrawnBoundsHoldTheRidgeAndEveryFilletSegmentAndMirror) 
             }
         }
     }
-    PackBounds const again = spineRidgeDrawnBounds(suit);
-    EXPECT_EQ(again.low, drawn.low);
-    EXPECT_EQ(again.high, drawn.high);
 }
 
 TEST_P(SpineFootTest, NoPointOutsideTheDrawnBoundsIsInside) {

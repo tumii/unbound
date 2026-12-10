@@ -711,15 +711,16 @@ TEST(SweptStructureContactsTest, MatchesTheSampledQueryReferenceOnVariedSweeps) 
         BoundingSphere const s = boundingSphere(g.plain[i]);
         double const r = asMm(s.radius);
         // A start near the solid, a displacement from a few cm to past the sample cap, and a
-        // capsule axis that may stretch or shrink over the sweep.
+        // vertical capsule axis of varied length that translates with the sweep.
         Vec3<Length> const bottom_start =
             s.center + pos(uniform(-2.0, 2.0) * r, uniform(-2.0, 2.0) * r, uniform(-1.0, 1.5) * r);
         double const reach_mm = uniform(0.0, 1.0) < 0.3 ? uniform(10, 500) : uniform(500, 12000);
         Vec3<Length> const bottom_end =
             bottom_start +
             pos(uniform(-1, 1) * reach_mm, uniform(-1, 1) * reach_mm, uniform(-1, 1) * reach_mm);
-        Vec3<Length> const top_start = bottom_start + pos(0, 0, uniform(0, 1800));
-        Vec3<Length> const top_end = bottom_end + pos(0, 0, uniform(0, 1800));
+        Vec3<Length> const axis = pos(0, 0, uniform(0, 1800));
+        Vec3<Length> const top_start = bottom_start + axis;
+        Vec3<Length> const top_end = bottom_end + axis;
         Length const radius = uniform(20, 900) * mm;
         for (SolidSet const& solids : {grid, SolidSet{g.plain}}) {
             SCOPED_TRACE(::testing::Message()

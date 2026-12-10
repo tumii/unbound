@@ -515,10 +515,25 @@ TEST(ModelSphereTest, HoldsEveryPlacedPointOfTheLocalBall) {
     }
 }
 
-TEST(ModelSphereTest, AUniformScaleGivesTheScaledRadiusTimesRootThree) {
+TEST(ModelSphereTest, AUniformScaleGivesTheScaledRadius) {
     Mat4 const model = translation(Vec3{10.0, 20.0, 30.0}) * uniformScale(5.0);
-    BoundingSphere const bound = modelSphere(model, 1.0);
-    EXPECT_DOUBLE_EQ(bound.radius_mm, 5.0 * std::sqrt(3.0));
+    BoundingSphere const bound = modelSphere(model, 2.0);
+    EXPECT_DOUBLE_EQ(bound.radius_mm, 10.0);
+}
+
+// Orthogonal columns (a rotation with per-axis scales, the radial scale on x and y): the radius
+// is the local radius times the longest scaled column, so a sphere is not kept far past its edge.
+TEST(ModelSphereTest, OrthogonalColumnsGiveTheLongestColumnTimesTheRadius) {
+    double const c = std::cos(0.7), s = std::sin(0.7);
+    Mat4 model = Mat4::identity();
+    // Columns: x = 2 * (c, s, 0), y = 3 * (-s, c, 0), z = 4 * (0, 0, 1).
+    model.at(0, 0) = 2.0 * c;
+    model.at(1, 0) = 2.0 * s;
+    model.at(0, 1) = -3.0 * s;
+    model.at(1, 1) = 3.0 * c;
+    model.at(2, 2) = 4.0;
+    EXPECT_NEAR(modelSphere(model, 1.5).radius_mm, 1.5 * 4.0, 1e-9);
+    EXPECT_NEAR(modelSphere(model, 1.5, 2.0).radius_mm, 1.5 * 6.0, 1e-9);
 }
 
 }  // namespace

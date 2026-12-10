@@ -176,8 +176,11 @@ V catmullRom(std::span<V const> points, std::size_t i, double u) {
 ///   `by_muzzle`) at uniform arc-length speed along the spline through those points, the frame
 ///   slerped by the segment parameter. The result's `anchor` (or `muzzle` when `by_muzzle`) is the
 ///   driven point. The arc table lives in fixed buffers, so the call does not allocate.
-/// \pre `keys.size() <= k_max_leg_keys`; `first < last < keys.size()`.
-Key legPose(std::span<Key const> keys, std::size_t first, std::size_t last, double s,
+///   A path longer than `k_max_leg_keys` does not compile.
+/// \pre `first < last < N`.
+template <std::size_t N>
+    requires(N <= k_max_leg_keys)
+Key legPose(std::array<Key, N> const& keys, std::size_t first, std::size_t last, double s,
             bool by_muzzle = false) {
     std::array<V, k_max_leg_keys> point_buffer{};
     for (std::size_t i = 0; i < keys.size(); ++i) {
