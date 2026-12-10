@@ -57,6 +57,7 @@
 //      view yaws 0 and 125) on the shipped hold rows the right hand reaches the grip everywhere,
 //      with at least 171 mm to spare (standing, A, also attached and for walkers at every pitch,
 //      the light's pistol at -89), 242 mm skiing (B), 223 mm airborne (C) and 230 mm walking (E).
+//      ISSUE 26-12-10-01 The airborne reach margin in body_motion_drive's file comment is stale
 //   E. Walking (the walking state of `bodyMotionTarget`) at any speed and travel direction, at
 //      every phase of the steady gait (`bodyMotionTarget`'s `stride_phase`), view pitches -45 to
 //      +45 degrees: every gun is clear and the right hand reaches the grip of every gun. A walker
