@@ -14,7 +14,7 @@ namespace unbound {
 ///   message-framed) between a server and its clients.
 /// \detail Both directions carry nothing but byte blobs -- exactly what
 ///   sync/serialization produces -- so any implementation (LoopbackLink,
-///   UdpChannel, WebSocketChannel) is a drop-in; the netcode above never knows
+///   UdpChannel) is a drop-in; the netcode above never knows
 ///   which it is talking to.
 ///
 ///   The seam is peer-addressed on BOTH sides, one interface for one and many: a
@@ -42,7 +42,7 @@ class Channel {
     virtual std::vector<Datagram> receive() = 0;
 
     /// \brief Forget/close `peer`.
-    /// \detail A transport with a real connection (WebSocket) closes it; a
+    /// \detail A transport with a real connection closes it; a
     ///   connectionless one just stops tracking the address, so the same client
     ///   can rejoin as a new peer.
     virtual void disconnect(PeerId peer) = 0;

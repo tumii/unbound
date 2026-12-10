@@ -29,15 +29,13 @@ Key Features:
 
 - **Native multithreaded client.**
   Needs real threads, native GPU (SDL_GPU / Vulkan today), and real UDP — none of which a browser sandbox offers.
-  Stays a native binary.
+  Stays a native binary. A true browser client (WebAssembly served from a site) is a stretch goal for later; it needs browser GPU support that is not broadly there today.
 - **Browser-served front end.** The binary embeds a local HTTP server and
   serves its own config/lobby UI; the browser is the control panel and
   launcher (a web page cannot launch a native process, so the relationship is
   inverted: run binary → it serves the UI → UI launches game/server processes).
   This same seam grows into lobby/matchmaking and HUD customization.
-- **Transports.** Native UDP for LAN/desktop; a WebSocket transport behind the
-  same interface for a future browser client. Both carry the same tiny message
-  protocol.
+- **Transports.** Native UDP. A browser transport belongs to the later browser-client stretch goal.
 - **Config as data.** All user settings (bindings, resolution, identity,
   loadouts, HUD layout, server settings) are plain `key = value` data, editable
   by hand or through the browser UI, which round-trips the same text.

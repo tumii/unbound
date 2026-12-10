@@ -844,11 +844,7 @@ struct GameConfig {
     // installLoadoutChoices the same way as the four hand slots) grows automatically with any
     // future melee-category weapon; an unrecognized/missing token reads as "none" through
     // `weapon::weaponFromName`, which `sanitizeLoadout` then repairs back to the blade (the melee
-    // slot may never sit empty). The legacy key spellings `loadout_N_sidearm/
-    // small/medium/large` are read-only aliases of `loadout_N_weapon_1/2/3/4` respectively
-    // (game_config_fields.hpp's canonicalLoadoutKey/game_config.cpp's parseGameConfigDomain) -- an
-    // existing personal .loadouts.cfg keeps its own picks; a save always writes the new keys only,
-    // and a file naming both resolves to the new key's value. grenade_chassis/grenade_payload are
+    // slot may never sit empty). grenade_chassis/grenade_payload are
     // the arm throwable's behavior and payload (unbound/game/loadout.hpp's armThrowFromNames) and
     // arm_item is what the arm currently holds (unbound/game/arm_item.hpp's ArmItem): unlike the
     // suit/weapon-slot fields, their choices are the fixed literal tokens
@@ -1050,16 +1046,7 @@ struct DomainParseResult {
 ///   `result.config`, so an `.input.cfg` with a stray `window_width` is not ok() but keeps its
 ///   bindings. A key naming no
 ///   field at all, or a malformed value, still warns and keeps the default, same as
-///   `parseGameConfig`. A key `canonicalLoadoutKey`
-///   (game_config_fields.hpp) resolves to a real key -- `loadout_N_sidearm/small/medium/large`,
-///   the legacy spellings of `loadout_N_weapon_1/2/3/4` -- is treated as
-///   that resolved key EXCEPT it is applied only after every exact-key line in `text` has been,
-///   and only if no exact-key line for that same resolved key was present at all; a resolved key
-///   still obeys the same domain check as any other (a `loadout_N_sidearm` line in an
-///   `.input.cfg` is rejected the same way `loadout_N_weapon_1` would be). This is how a personal
-///   `.loadouts.cfg` that uses the legacy spellings keeps its own picks, while a file naming BOTH
-///   the old and the new key for the same position always resolves to the new key's own value,
-///   regardless of which line comes first.
+///   `parseGameConfig`.
 DomainParseResult parseGameConfigDomain(ConfigSection section, std::string const& text,
                                         GameConfig const& base = GameConfig{});
 

@@ -121,7 +121,7 @@ Size follows `docs/ORCHESTRATION.md`: low (a contained patch), medium (behaviour
 | 46 | N72: two agent-entry codings in `record_delta`; production uses only `k_fields`, the default is `k_bytes`. | `sync/record_delta.hpp:30-38` | A new caller silently gets the wrong coding. | Make `k_fields` the only coding (about 100 test call sites). | medium | - |
 | 47 | N75: `messages.cpp` hand-rolls little-endian loops about 36 times; every truncation says "truncated stats". | `net/messages.cpp:422`, `:487-510` | Diagnostics and drift only. | Low: give the getters a message name. Medium: one `ByteWriter`/`ByteReader`, same bytes. | low / medium | - |
 | 48 | N70: retired type numbers stay as holes. | `net/messages.hpp:100` | Maintenance; every retirement adds a case. | Dense renumber in the next wire bump, behind the Hello version of #12. | plan | W |
-| 49 | N49/N83: `WebSocketChannel` has no production user. | `net/websocket_channel.*` | About 550 lines and two network tests. | Keep: docs/TARGET.md asks for it; only the developer can drop it. | decision | - |
+| 49 | N49/N83: `WebSocketChannel` has no production user. | `net/websocket_channel.*` | About 550 lines and two network tests. | Delete: docs/TARGET.md names the browser client a later stretch goal. | small | - |
 
 ## 4. Plan candidates
 
@@ -192,7 +192,6 @@ Separately: `SessionRules` in the snapshot head (#42) is a kernel-hash and snaps
 - N17 follow-up: keeping the local player's own scoreboard row visible needs a local flag on `ScoreRow` and a new `fitScoreboardBlocks` contract; filed as issue 26-12-10-01.
 - P110 follow-up: releasing or re-Welcoming a joiner whose outbox overflows changes behaviour for stalled clients and interacts with issue 26-11-04-15 (plan A). No issue file yet.
 - N48 overview cache: building the overview reply once per tick is optional now that queries are rate limited per address. No issue file yet.
-- N83/N49 `WebSocketChannel` deletion: docs/TARGET.md asks for a WebSocket transport, and the info page tells players it exists; only the developer can drop it.
 - N70/N49 dense `MessageType` renumber: a wire change; fold it into plan C behind the Hello version.
 - N71: moving about 20 legacy `net_session_test` tests and 85 call sites is medium work.
 - N72: about 100 `record_delta_test` call sites rely on the `k_bytes` default, and flipping it silently breaks hand-built deltas.
