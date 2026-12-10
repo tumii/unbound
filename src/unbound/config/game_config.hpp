@@ -984,11 +984,6 @@ std::string serializeGameConfig(GameConfig const& config);
 ///   the descriptor's `help` is not empty, the text JSON-escaped (`"`, `\` and line breaks).
 std::string configSchemaJson();
 
-/// \brief Loads a whole `GameConfig` from `path`.
-/// \detail A missing/unreadable file yields defaults and a note in `warnings`. (Writing the seed
-///   file on first run is the app's decision, not this module's.)
-GameConfig loadGameConfig(std::string const& path, std::vector<std::string>* warnings = nullptr);
-
 /// \brief `GameConfig::player_uid`'s on-disk hex text -> the 64-bit value the wire carries
 ///   (unbound/state/agent_identity.hpp `AgentIdentity::uid`, shell/session_datums.hpp
 ///   `PlayerIdentity::uid`).
@@ -1035,7 +1030,7 @@ std::optional<ConfigSection> configSectionFromName(std::string_view name);
 
 /// \brief All nine sections in canonical order (player, game, graphics, sound, hud, input,
 ///   loadouts, recording, server).
-/// \detail What a full load, seed or migration iterates over; also the order of active.cfg lines.
+/// \detail What a full load or seed iterates over; also the order of active.cfg lines.
 std::vector<ConfigSection> const& allConfigSections();
 
 /// \brief The result of parsing one domain's config text: the assembled `config`, plus what went
@@ -1121,18 +1116,11 @@ inline constexpr std::string_view k_tutorial_loadouts_name = "tutorial";
                                                               ConfigSection domain);
 
 /// \brief One-time setup for `dir`.
-/// \detail If `dir` doesn't exist yet and `legacy_cfg_path` does: parses the legacy single-file
-///   config, re-serializes it through every domain serializer into `dir`/migrated.<domain>.cfg,
-///   writes `dir`/active.cfg selecting "migrated" for every domain, and renames `legacy_cfg_path`
-///   to "<legacy_cfg_path>.migrated-backup" (kept, never deleted). If neither `dir` nor the legacy
-///   file exists: seeds `dir`/default.<domain>.cfg from schema defaults. Either branch also writes
-///   `dir`/default.crosshair.cfg (`defaultCrosshairFileText()`) -- as "default", not "migrated",
-///   since there was no legacy crosshair file to migrate -- and `dir`/tutorial.loadouts.cfg
-///   (`tutorialLoadoutsFileText()`). No-op if `dir` already exists. Returns a one-line
-///   human-readable note, or empty if nothing happened.
-/// \todo ISSUE 26-12-10-02 Start still converts an old single-file unbound.cfg into a config
-/// directory
-std::string ensureConfigDir(std::string const& dir, std::string const& legacy_cfg_path);
+/// \detail If `dir` doesn't exist yet: creates it and seeds `dir`/default.<domain>.cfg from schema
+///   defaults, `dir`/default.crosshair.cfg (`defaultCrosshairFileText()`) and
+///   `dir`/tutorial.loadouts.cfg (`tutorialLoadoutsFileText()`); writes no active.cfg. No-op if
+///   `dir` already exists. Returns a one-line human-readable note, or empty if nothing happened.
+std::string ensureConfigDir(std::string const& dir);
 
 /// \brief `dir`/active.cfg read back as domain -> saved-config name.
 /// \detail A missing file, or a domain missing from it, resolves to "default".

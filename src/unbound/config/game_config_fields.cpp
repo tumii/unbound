@@ -16,6 +16,7 @@
 #include "unbound/game/bot_limit.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/offered_modes.hpp"
+#include "unbound/game/player_limit.hpp"
 #include "unbound/game/round_roster.hpp"
 
 namespace unbound {
@@ -588,7 +589,8 @@ std::vector<FieldDescriptor>& mutableFieldDescriptors() {
         {"map_path", ConfigSection::k_server, StringField{&GameConfig::map_path}},
         {"game_mode", ConfigSection::k_server,
          EnumField{&GameConfig::game_mode, modeTokens(true), modeTokens(false)}},
-        {"max_players", ConfigSection::k_server, IntField{&GameConfig::max_players, 1, 64}},
+        {"max_players", ConfigSection::k_server,
+         IntField{&GameConfig::max_players, 1, k_max_players_limit}},
         {"score_limit", ConfigSection::k_server, IntField{&GameConfig::score_limit, 0, 1'000'000}},
         {"match_limit", ConfigSection::k_server, IntField{&GameConfig::match_limit, -1, 100}},
         {"map_time_limit_s", ConfigSection::k_server,

@@ -501,7 +501,7 @@ class GameHost {
     /// \detail `vote` is set iff voteRunning(): the question, countVote over the eligible voters
     ///   (commandPlayers() ids without is_bot) saturated at 255 each, `own` the agent's ballot
     ///   (k_none without one or for an id that is not eligible), `idle_remaining_ms` =
-    ///   k_vote_idle_close_ns minus (host time - the vote's last ballot), floored at 0, in whole
+    ///   k_vote_idle_close_ns minus (host time - the vote's last_ballot_ns), floored at 0, in whole
     ///   ms, host time being the ticks since start x k_physics_tick_ns. `ready` is set iff the
     ///   match is in warmup and readyTally() is not empty: its rows (counts saturated at 255),
     ///   isReady(agent), readyCounts(agent). An unknown agent gets the same counts with own =
@@ -770,17 +770,17 @@ class GameHost {
     ///   k_vote_idle_close_ns), and before the snapshots, the verdict of a running vote is
     ///   taken once: it passes ("vote passed: <question>" broadcast, its proposal queued for
     ///   takePendingCommands from the caller) or fails ("vote failed: <question>": 30 s,
-    ///   k_vote_idle_close_ns, after its last ballot, or when a leaver's departure leaves it
-    ///   unable to pass) as voteVerdict says. Runs whether or not any joiner is connected
-    ///   (broadcasts to no peer are no-ops on the link, but still reach the record feed, see
-    ///   setRecordFeed). `debug_out` is forwarded to `GameServer::tick`. Per joiner with an agent
-    ///   id, after its k_match_event messages: one k_hit_confirm carrying hitConfirmFor(events(),
-    ///   its id) when that is set; then, when `damageTakenBy(events(), its id, pool_after)` is set,
-    ///   that DamageTakenData as one k_damage_taken, both over its reliable stream, with pool_after
-    ///   = its agent's post-tick shield + armor (0 when its agent is not in state(), i.e. severity
-    ///   1); no other joiner gets them and neither ever reaches the record feed. Then, after the
-    ///   vote verdict, its k_poll_state when its pollStateFor changed (the class's Poll rule);
-    ///   never fed to the record feed.
+    ///   k_vote_idle_close_ns, after its last first ballot (withBallot), or when a leaver's
+    ///   departure leaves it unable to pass) as voteVerdict says. Runs whether or not any joiner is
+    ///   connected (broadcasts to no peer are no-ops on the link, but still reach the record feed,
+    ///   see setRecordFeed). `debug_out` is forwarded to `GameServer::tick`. Per joiner with an
+    ///   agent id, after its k_match_event messages: one k_hit_confirm carrying
+    ///   hitConfirmFor(events(), its id) when that is set; then, when `damageTakenBy(events(), its
+    ///   id, pool_after)` is set, that DamageTakenData as one k_damage_taken, both over its
+    ///   reliable stream, with pool_after = its agent's post-tick shield + armor (0 when its agent
+    ///   is not in state(), i.e. severity 1); no other joiner gets them and neither ever reaches
+    ///   the record feed. Then, after the vote verdict, its k_poll_state when its pollStateFor
+    ///   changed (the class's Poll rule); never fed to the record feed.
     /// \detail Map switch: after the vote verdict and before the per-joiner sends. A switch is
     ///   held from the moment it is queued: a map vote passing in this tick's verdict is held
     ///   from this tick and gets its first countdown step at the next tick(); a switch queued

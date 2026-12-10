@@ -23,14 +23,14 @@ Left after it, each waiting for a session with the developer:
 
 Not yet an issue; the developer decided to keep today's heavy rows (SA-4b shipped the medium only).
 - The heavy keeps its rows, a support band -40..35 and no wrist rule (`holdWristRuled(heavy)` false). Outside the band its free arm points forward with an open hand (ISSUE 26-09-19-01 (h)); in the centred far stance its left hand falls up to 220 mm short of the support at -30 and its wrist breaks the bound at 35 samples (probe `sidearm-hold-6`).
-- Start from `generated/probe/sidearm-hold-6/output.txt` and the probe method that worked for the medium: an analytic key grid per pitch, a bend direction changing at most 30 degrees between keys, then the search, then a hand repair of airborne A4/A7 cases, a 1.5-degree barrel clamp so the barrel is never traded for the wrist, the side-arm gun floor 0.3 % (`holdGunMin`).
+- Start from `probes/sidearm-hold-6/output.txt` and the probe method that worked for the medium: an analytic key grid per pitch, a bend direction changing at most 30 degrees between keys, then the search, then a hand repair of airborne A4/A7 cases, a 1.5-degree barrel clamp so the barrel is never traded for the wrist, the side-arm gun floor 0.3 % (`holdGunMin`).
 - Related open issues that the rows touch: 26-11-04-04 (b) (heavy at -85 sees a sliver of the gun), 26-11-28-22 and 26-11-28-21 (medium low look and recorded airborne cases), 26-11-30-10 (medium support rows below -40 have no effect: reach gate against the table), 26-11-28-17 (released hand in first person), 26-11-28-02 (stale heavy steady table).
 - Regenerates `k_hold_cover_residuals` and the steady intervals; kernel hash; run alone against `hold_table.hpp`, `steady_pitch.hpp` and `steady_hold`. Pair: high (a re-derived table under a hard rule).
 
 ### Wrist angle of the small and medium tube guns
 
 The developer wants more natural tube-gun wrists. No issue filed. Today's tube holds bend the wrist far:
-- probe `tube-wrist-1` (`generated/probe/tube-wrist-1/`, BASE 0a2fd06), over view pitch -60..60:
+- probe `tube-wrist-1` (`probes/tube-wrist-1/`, BASE 0a2fd06), over view pitch -60..60:
   - deviation +49..+105 and flexion -63..-103 on every suit;
   - level band (|pitch| <= 30): about 85 to 92 degrees each;
 - measured against the side-arm bound, the largest excess is 111 to 118 degrees.

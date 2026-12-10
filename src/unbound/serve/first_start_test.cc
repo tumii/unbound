@@ -40,7 +40,7 @@ std::string tempDir(char const* name) {
 // A dir holding the seeded default.*.cfg files and no active.cfg.
 std::string seededDir(char const* name) {
     std::string const dir = tempDir(name);
-    (void)ensureConfigDir(dir, dir + "/no-legacy.cfg");
+    (void)ensureConfigDir(dir);
     std::filesystem::remove(dir + "/active.cfg");
     return dir;
 }

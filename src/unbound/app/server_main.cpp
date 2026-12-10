@@ -43,7 +43,7 @@ int main(int argc, char** argv) {
                          ? env_dir
                          : unbound::platform::resolveRuntimePath("configs");
     }
-    std::string const config_dir_note = unbound::ensureConfigDir(config_dir, "unbound.cfg");
+    std::string const config_dir_note = unbound::ensureConfigDir(config_dir);
     if (!config_dir_note.empty()) std::printf("[config] %s\n", config_dir_note.c_str());
 
     if (early_args.config_name.has_value()) {

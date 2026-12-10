@@ -25,6 +25,7 @@
 #include "unbound/game/bot_limit.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/offered_modes.hpp"
+#include "unbound/game/player_limit.hpp"
 #include "unbound/game/round_roster.hpp"
 
 // Config-as-data: a typo in the file must never take the game down (bad
@@ -869,6 +870,21 @@ TEST(GameConfigTest, LocalLightsIsAcceptedInAndRoundTripsThroughTheGraphicsDomai
         << text;
 }
 
+// max_players accepts k_max_players_limit; one more keeps the default and warns, like every
+// other out-of-range int.
+TEST(GameConfigTest, MaxPlayersAcceptsTheLimitAndRefusesOneMore) {
+    DomainParseResult const at_limit = parseGameConfigDomain(
+        ConfigSection::k_server, "max_players = " + std::to_string(k_max_players_limit) + "\n");
+    EXPECT_TRUE(at_limit.ok());
+    EXPECT_TRUE(at_limit.warnings.empty());
+    EXPECT_EQ(at_limit.config.max_players, k_max_players_limit);
+
+    DomainParseResult const past_limit = parseGameConfigDomain(
+        ConfigSection::k_server, "max_players = " + std::to_string(k_max_players_limit + 1) + "\n");
+    EXPECT_EQ(past_limit.config.max_players, GameConfig{}.max_players);
+    EXPECT_EQ(past_limit.warnings.size(), 1u);
+}
+
 TEST(GameConfigTest, LocalLightsIsAPlainVisibleGraphicsIntFieldFromZeroTo128) {
     FieldDescriptor const* found = nullptr;
     for (FieldDescriptor const& field : fieldDescriptors()) {
@@ -1276,13 +1292,6 @@ TEST(GameConfigTest, BadValuesWarnAndKeepDefaults) {
     EXPECT_EQ(config.net_port, 7777);
     EXPECT_EQ(config.max_render_fps, 240.0);
     EXPECT_EQ(warnings.size(), 6u);
-}
-
-TEST(GameConfigTest, MissingFileYieldsDefaultsWithANote) {
-    std::vector<std::string> warnings;
-    GameConfig const config = loadGameConfig("does/not/exist.cfg", &warnings);
-    EXPECT_EQ(config.window_width, 1280);
-    ASSERT_EQ(warnings.size(), 1u);
 }
 
 // -- Per-domain named configs --------------------------------
@@ -1748,16 +1757,14 @@ TEST(GameConfigTest, EnsureConfigDirNoOpWhenDirAlreadyExists) {
     std::string const dir = tempPath("config_dir_noop");
     removeAllIfExists(dir);
     std::filesystem::create_directories(dir);
-    EXPECT_EQ(ensureConfigDir(dir, tempPath("nope_legacy.cfg")), "");
+    EXPECT_EQ(ensureConfigDir(dir), "");
 }
 
 TEST(GameConfigTest, EnsureConfigDirSeedsDefaultsOnFreshCheckout) {
     std::string const dir = tempPath("config_dir_fresh");
-    std::string const legacy = tempPath("no_legacy_here.cfg");
     removeAllIfExists(dir);
-    std::filesystem::remove(legacy);
 
-    std::string const note = ensureConfigDir(dir, legacy);
+    std::string const note = ensureConfigDir(dir);
     EXPECT_NE(note.find("seeded"), std::string::npos);
     for (ConfigSection const domain : allConfigSections()) {
         EXPECT_TRUE(std::filesystem::exists(dir + "/" + domainFileName("default", domain)));
@@ -1795,7 +1802,7 @@ TEST(GameConfigTest, EnsureConfigDirSeedsDefaultsOnFreshCheckout) {
 TEST(GameConfigTest, LoadingWithDefaultSelectedLeavesEveryDefaultFileUntouched) {
     std::string const dir = tempPath("config_dir_default_load_readonly");
     removeAllIfExists(dir);
-    ASSERT_FALSE(ensureConfigDir(dir, tempPath("no_legacy_here.cfg")).empty());
+    ASSERT_FALSE(ensureConfigDir(dir).empty());
 
     auto const snapshot = [&] {
         std::map<std::string, std::string> files;
@@ -1892,82 +1899,6 @@ TEST(WriteConfigKeyTest, ReadOnlyAndInvalidNamesWriteNothing) {
     EXPECT_FALSE(
         writeConfigKey(dir, "Bad Name", ConfigSection::k_graphics, "window_mode", "windowed"));
     EXPECT_FALSE(std::filesystem::exists(dir));
-}
-
-// The migration tripwire: every field of a hand-tuned legacy unbound.cfg must
-// survive the split into nine domain files -- a dropped binding is the
-// failure mode this guards against.
-TEST(GameConfigTest, MigrationFromLegacyCoversEveryField) {
-    std::string const dir = tempPath("config_dir_migration");
-    std::string const legacy = tempPath("legacy_migration.cfg");
-    std::string const backup = legacy + ".migrated-backup";
-    removeAllIfExists(dir);
-    std::filesystem::remove(legacy);
-    std::filesystem::remove(backup);
-
-    GameConfig custom;
-    custom.window_width = 1600;
-    custom.window_height = 900;
-    custom.max_render_fps = 144.5;
-    custom.render_mode = "3d";
-    custom.view_mode = "first";
-    custom.player_name = "Migration Enjoyer";
-    custom.player_uid = "abc123abc123abc1";  // already set -- migration must not regenerate it
-    custom.player_color_r = 11;
-    custom.player_color_g = 22;
-    custom.player_color_b = 33;
-    custom.effect_color_r = 44;
-    custom.effect_color_g = 55;
-    custom.effect_color_b = 66;
-    custom.map_path = "maps/custom.map.ubd";
-    custom.net_port = 1234;
-    custom.server_name = "custom server";
-    custom.max_players = 16;
-    custom.server_clamp = "y0";
-    custom.bind_move_left = {"J", "H"};
-    custom.bind_move_right = {"L", ""};
-    custom.bind_move_forward = {"I", ""};
-    custom.bind_move_back = {"K", ""};
-    custom.bind_jump = {"Space", "Keypad 0"};
-    custom.bind_ski = {"Left Shift", ""};
-    custom.bind_jet = {"Mouse Left", ""};
-    custom.bind_toggle_view = {"V", ""};
-    custom.bind_toggle_slice_view = {"B", ""};
-    custom.bind_weapon_slot_1 = {"F1", ""};
-    custom.bind_weapon_slot_2 = {"F2", ""};
-    custom.bind_weapon_slot_3 = {"F3", ""};
-    custom.bind_weapon_slot_4 = {"F4", ""};
-    custom.bind_weapon_slot_melee = {"F5", ""};
-
-    {
-        std::ofstream file(legacy, std::ios::trunc);
-        file << serializeGameConfig(custom);
-    }
-
-    std::string const note = ensureConfigDir(dir, legacy);
-    EXPECT_NE(note.find("migrated"), std::string::npos);
-
-    // The legacy file is renamed, never deleted.
-    EXPECT_FALSE(std::filesystem::exists(legacy));
-    EXPECT_TRUE(std::filesystem::exists(backup));
-
-    // active.cfg selects "migrated" for every one of the nine domains.
-    std::map<ConfigSection, std::string> const selection = readActiveSelection(dir);
-    for (ConfigSection const domain : allConfigSections()) {
-        EXPECT_EQ(selection.at(domain), "migrated");
-    }
-
-    // The crosshair file has no legacy counterpart to migrate: it is seeded as "default", not
-    // "migrated", in this branch too.
-    EXPECT_TRUE(std::filesystem::exists(dir + "/" + crosshairFileName("default")));
-    EXPECT_FALSE(std::filesystem::exists(dir + "/" + crosshairFileName("migrated")));
-
-    // Every field, re-assembled from the nine migrated domain files, matches
-    // the original legacy config byte-for-byte in its serialized form.
-    std::vector<std::string> warnings;
-    GameConfig const merged = loadGameConfigFromDomains(dir, &warnings);
-    EXPECT_TRUE(warnings.empty()) << (warnings.empty() ? "" : warnings[0]);
-    EXPECT_EQ(serializeGameConfig(merged), serializeGameConfig(custom));
 }
 
 // -- `--config <name>` write-through (writeActiveSelectionForName) ----------

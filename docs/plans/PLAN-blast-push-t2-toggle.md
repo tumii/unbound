@@ -42,7 +42,7 @@ Tribes 2 rule: falloff at the nearest point of the agent's capsule, push toward 
   - One descriptor row per key in src/unbound/config/game_config_fields.cpp (for example `{"third_1_enabled", ConfigSection::k_game, BoolField{&GameConfig::third_1_enabled}}`, :474). `FieldDescriptor::help` holds tooltip text.
   - `default_config_files_test` requires every key exactly once in its domain's `configs/default.<domain>.cfg`; `k_game` keys live in `configs/default.game.cfg`.
   - `main.cpp` loads the config at src/unbound/app/main.cpp:531 (`loadGameConfigFromDomains`), before every mode dispatch; the binary is `//src/unbound/app:main`.
-- Probe `generated/probe/blast-cover-rest-1/` (BASE fed58c974acd), the Tribes 2 rule as below, disc S (radius 4500 mm):
+- Probe `probes/blast-cover-rest-1/` (BASE fed58c974acd), the Tribes 2 rule as below, disc S (radius 4500 mm):
 
   | suit | ground burst at | today Δv, elevation | Tribes 2 Δv, elevation |
   |---|---|---|---|

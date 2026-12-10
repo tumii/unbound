@@ -156,8 +156,8 @@ Decisions: none for the visual parts; whether to go on to interpolated remotes w
 
 ### E. Match flow at 32 players
 Goal: a 16v16 starts, stays balanced and can be moderated without an admin on hand.
-Scope: warmup ceiling (#8), team-pick balance (#9), vote quorum, team electorate and absolute vote deadline (#10), larger client chat ring and pinned own event-log lines (#15), the scoreboard's own row (issue 26-12-10-01).
-Absorbs: N19, N20, N22, N23, N24, N40 part 3, N17 follow-up.
+Scope: warmup ceiling (#8), team-pick balance (#9), vote quorum and team electorate (#10), larger client chat ring and pinned own event-log lines (#15), the scoreboard's own row (issue 26-12-10-01).
+Absorbs: N19, N20, N22, N23, N24, N17 follow-up.
 Risks: match rules and UX only; no wire or kernel change.
 Decisions: the warmup ceiling; the balance slack (1 or 2); the quorum rule and electorate; whether bots auto-balance.
 
@@ -190,7 +190,6 @@ Separately: `SessionRules` in the snapshot head (#42) is a kernel-hash and snaps
 ## 6. Deferred from the fix batches, and why
 
 - N17 follow-up: keeping the local player's own scoreboard row visible needs a local flag on `ScoreRow` and a new `fitScoreboardBlocks` contract; filed as issue 26-12-10-01.
-- N40 part 3: every ballot, re-casts included, restarts the 30 s vote idle timer, so one player can keep a vote open; an absolute deadline changes vote behaviour and `vote_test`, so it is a developer call (plan E). No issue file yet.
 - P110 follow-up: releasing or re-Welcoming a joiner whose outbox overflows changes behaviour for stalled clients and interacts with issue 26-11-04-15 (plan A). No issue file yet.
 - N48 overview cache: building the overview reply once per tick is optional now that queries are rate limited per address. No issue file yet.
 - N83/N49 `WebSocketChannel` deletion: docs/TARGET.md asks for a WebSocket transport, and the info page tells players it exists; only the developer can drop it.

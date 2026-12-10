@@ -23,7 +23,7 @@ Read for this draft.
 - **Suit meshes have a quality parameter** (`render/mesh_quality.hpp`, `MeshQuality {k_high, k_ultra}`, graphics key `mesh_quality`, applied on relaunch):
   - chord error 0.5 / 0.25 mm, cell scale 1 / 0.71, segment turn 7.5 / 5 degrees;
   - one table set is built at start-up (`buildSuitMeshUpload(quality)`, `renderer3d_impl.cpp:205`) and chosen per agent only by faction (`meshesFor(state)`, `:810`; about 12 call sites for agents and the ego).
-- **The CORE head was rebuilt** (issue 26-11-01-08 closed). Today's totals at `high`, from `mesh_stats` on BASE `7858cdc` (`generated/probe/mesh-lod-1/`):
+- **The CORE head was rebuilt** (issue 26-11-01-08 closed). Today's totals at `high`, from `mesh_stats` on BASE `7858cdc` (`probes/mesh-lod-1/`):
 
   | faction | light | medium | heavy |
   |---|---|---|---|
@@ -35,7 +35,7 @@ Read for this draft.
 
 ## Measured: coarser levels through today's builders
 
-Probe mesh-lod-1 (BASE `7858cdc`, `generated/probe/mesh-lod-1/`):
+Probe mesh-lod-1 (BASE `7858cdc`, `probes/mesh-lod-1/`):
 - **Sanity:** the `high` and `ultra` tables are byte-identical before and after the patch.
 - **Patch:** `MeshQuality` gains `k_medium` (chord error 2 mm, cell scale 2, turn 15 degrees) and `k_low` (8 mm, 4, 30 degrees).
 - **Every builder completes** at both levels for all nine suits. Build time barely changes: 0.2 to 2.0 s per suit at `high`, the same at `low`.
@@ -53,7 +53,7 @@ Conclusion: no piece is easy yet. Selecting a level per agent is mechanical (`me
 
 ## Measured: draw count is the cost, and instancing removes it
 
-Probe draw-instancing-1 (BASE `6c4a7e0`, `generated/probe/draw-instancing-1/`):
+Probe draw-instancing-1 (BASE `6c4a7e0`, `probes/draw-instancing-1/`):
 - Setup: RX 7700 XT, RADV, 1920x1080 offscreen. Small 256-triangle spheres, drawn one per draw with today's two uniform pushes, against one instanced draw over a storage buffer.
 - 27,000 draws: recording 3,989 µs against 83 µs, frame 5,620 µs against 990 µs.
 - 5,000 draws: frame 1,301 µs against 311 µs.

@@ -16,8 +16,8 @@ The kill-cam, the highlight and the live rewind play from the live buffer that `
 - `RecordingSession::drainLive` (`replay/recording_session.cpp:161-178`) moves the live recorder's records into `m_live_reader->append(...)` (low fidelity).
 - `ReplayReader::append` (`replay/reader.hpp:47-56`) indexes records in time order, and its queries answer as a reader built from all records would. It keeps decoded worlds per key segment (two segments cached) and extends a cached segment by new deltas.
 - The kill-cam finds its round through `ReplayReader::oneShotsBetween` (`session/session_feed.hpp:266-280`), then plays `worldAt`.
-- `backfillRounds` (`PLAN-replay-rounds-from-muzzle`) is a whole-file pass. It decodes every world, inserts rounds, and re-encodes the world chain (100 ms on the largest file, `generated/probe/backfill-1/`, BASE `6b5ab544`).
-- Measured lateness of remote rounds: p50 11-14 ticks, max 18. Unseen-round spans max 22 ticks. The cap is 50 ticks (`generated/probe/backfill-1/`, `backfill-2/`).
+- `backfillRounds` (`PLAN-replay-rounds-from-muzzle`) is a whole-file pass. It decodes every world, inserts rounds, and re-encodes the world chain (100 ms on the largest file, `probes/backfill-1/`, BASE `6b5ab544`).
+- Measured lateness of remote rounds: p50 11-14 ticks, max 18. Unseen-round spans max 22 ticks. The cap is 50 ticks (`probes/backfill-1/`, `backfill-2/`).
 
 ## Design direction (not decided)
 

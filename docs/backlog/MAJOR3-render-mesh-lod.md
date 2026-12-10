@@ -41,7 +41,7 @@ Scale:
 
 Not measured: frame time. Nobody has measured whether this costs frames on real hardware.
 
-The probe that produced the table is `generated/probe/tricount/` (git-ignored). Rerun it with `bazel build -c opt --features=-layering_check //generated/probe/tricount && bazel-bin/generated/probe/tricount/tricount`.
+The probe that produced the table is `probes/tricount/` (git-ignored). Rerun it by applying its patch in a worktree, then `bazel build -c opt --features=-layering_check` and run the `tricount` target the patch adds.
 
 ## Measure first
 

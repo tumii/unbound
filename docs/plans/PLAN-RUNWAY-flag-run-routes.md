@@ -23,7 +23,7 @@ Today's objective is pure min-max of the quickest return (grab to capture). Hidd
 - **Part 1, route search: merged** (`f19163c`, docs `9242b73`). Testonly package `tools/route_search/` (`route_run.hpp`, `route_search.hpp`, `route_io.hpp`, CLI `route_search`); the route data moved to `src/unbound/route/` with RR-1.
   - katabatic_ta, team 1 light: full capture, return 25.6 s, armor 500 -> 277, peak 60.1 m/s (216 km/h), 1625 rollouts in about 25 s with 16 jobs (`docs/status/maps.md`).
   - CLI: `--map <stem> [--team 1|2] [--suit light|medium|heavy] [--jobs N] [--starts N] [--max-rollouts-per-start N] [--armor-budget-pct 0..100] [--route FILE] [--out FILE] [--trace FILE]`.
-  - P-MOV-34 verdict (developer, 2026-12-02, on `generated/probe/route-spawn-height-1/high_katabatic_ta.json`): plausible, but the route uses no disc jumps and does not use the bowls (no smooth landings on downslopes, no high jetting). Cause: the controller does not look at the terrain (see RR-10). More search cannot fix it.
+  - P-MOV-34 verdict (developer, 2026-12-02, on `probes/route-spawn-height-1/high_katabatic_ta.json`): plausible, but the route uses no disc jumps and does not use the bowls (no smooth landings on downslopes, no high jetting). Cause: the controller does not look at the terrain (see RR-10). More search cannot fix it.
 - Orchestrator hand-off done (status line, P-MOV-34).
 - **RR-1, video: merged.** Library `dfac64b`, replay `4f6e46e`, docs `868a7e4`.
   - `src/unbound/route/` (`:route`, `:follow` with `stepRouteRun`, `:file`) is not testonly, and nothing in the game links it yet.
@@ -39,8 +39,8 @@ Today's objective is pure min-max of the quickest return (grab to capture). Hidd
   | dangerous_crossing_t2 | tier 3 | tier 3 |
   | arx_novena_ta | tier 5, return 33.6 s | tier 5, return 30.05 s |
 
-  - Searches take 24-51 s with 16 jobs. The route JSONs are in `generated/probe/route-spawn-height-1/`.
-  - Round 2 (`generated/probe/route-spawn-height-2/`): a union of old and high points was worse than either grid alone (katabatic 26.7 s, raindance tier 3, arx 33.6 s). Seed rank predicts the final result poorly.
+  - Searches take 24-51 s with 16 jobs. The route JSONs are in `probes/route-spawn-height-1/`.
+  - Round 2 (`probes/route-spawn-height-2/`): a union of old and high points was worse than either grid alone (katabatic 26.7 s, raindance tier 3, arx 33.6 s). Seed rank predicts the final result poorly.
   - Decision (developer): **`PLAN-route-spawn-grid.md` (ready, pair low).** It adds `--spawn-grid even|high|both`, default `both`: one search per grid, keep the better. Measured result: katabatic 23.6 s, raindance 21.7 s, arx 30.05 s, dangerous_crossing tier 3.
   - dangerous_crossing_t2 is the only map without a capture, so it is the RR-4 candidate.
 - RR-10, the terrain-aware leg controller, is merged; P-MOV-36 judges it.
@@ -59,7 +59,7 @@ Today's objective is pure min-max of the quickest return (grab to capture). Hidd
     | arx_novena_ta | t5, 24.76 s | t5, 24.76 s (modes/even), 382 s |
 
   4. `PLAN-route-search-depth`: **merged** (`4c518cd`). A depth stage after the variant searches (`--depth-bases N`, default 4): the best N distinct variant results each get one level-0 restart from the route and its best return-leg seeds (exit gates, lateral points) and approach-end seeds (access gates, points behind the enemy stand), three starts; it replaces the result only when it ranks better. Closed ISSUES 26-12-03-03 (atomic final `--out` write) and 26-12-03-04 (DC smoke trimmed; the route smoke test takes about 234 s). Its follow-ups 26-12-03-05 (depth progress reports the real base count) and 26-12-03-06 (multi-base and failed-write tests) are closed too. P-MOV-40 judges it.
-    - Probes `generated/probe/route-depth-1/` and `route-depth-2/`, BASE `eaf6fe6`: structural neighbours (insert and remove a waypoint) and more than one restart round gave no gain, and structural neighbours made katabatic worse (24.15 s against 23.44 s): greedy path dependence. Spawn-yaw tricks are dropped (developer): the follower turns to leg 0 on its first tick. The developer adopted arm B3 (return + approach-end seeds) over the pre-fixed rule's B1, since B3 dominates it.
+    - Probes `probes/route-depth-1/` and `route-depth-2/`, BASE `eaf6fe6`: structural neighbours (insert and remove a waypoint) and more than one restart round gave no gain, and structural neighbours made katabatic worse (24.15 s against 23.44 s): greedy path dependence. Spawn-yaw tricks are dropped (developer): the follower turns to leg 0 on its first tick. The developer adopted arm B3 (return + approach-end seeds) over the pre-fixed rule's B1, since B3 dominates it.
   - **Depth baseline, measured on main after the merge** (default search, team 1, light, 16 jobs; JSON, stdout, stderr and `.ubreplay` in `generated/route-baseline-depth/`, the replaced site JSONs in its `site-before/`, JSON also in `routes/`):
 
     | Map | Site baseline | Depth (default) |
@@ -70,7 +70,7 @@ Today's objective is pure min-max of the quickest return (grab to capture). Hidd
     | arx_novena_ta | t5, 24.76 s | t5, 24.76 s, depth base 0, 488 s |
 
     The depth stage adds 31-106 s per map, within the plan's ~108 s budget; the results equal probe route-depth-2's arm B3.
-  - Probes: `generated/probe/route-survey-1/` and `route-survey-2/`, BASE `b885057`.
+  - Probes: `probes/route-survey-1/` and `route-survey-2/`, BASE `b885057`.
     - The DC t2 fan finds exactly the two tunnel sectors. Arx, kata and raindance are open all around (the arx front is tactical, not geometric, per the developer).
     - Under the air start, the default search gives kata 24.21 s and DC tier 4 at 28.8 s. That is the new baseline the breadth plan must beat.
   - **Air-start baseline, measured on main after both merges** (default search, team 1, light, 16 jobs; JSON, stdout and `.ubreplay` in `generated/route-baseline-air/`):
@@ -97,7 +97,7 @@ Today's objective is pure min-max of the quickest return (grab to capture). Hidd
 
 ## What the probes established
 
-Patches and outputs are in `generated/probe/route-search-<n>/`. Each round's patch stacks on the previous one; round 4's patch holds all four probe binaries under `tools/course_dims/route_probe*.cpp`. BASE: n=1 `040d190`, n=2 `4f22eb6`, n=3 and n=4 `00cf131`.
+Patches and outputs are in `probes/route-search-<n>/`. Each round's patch stacks on the previous one; round 4's patch holds all four probe binaries under `tools/course_dims/route_probe*.cpp`. BASE: n=1 `040d190`, n=2 `4f22eb6`, n=3 and n=4 `00cf131`.
 
 - **Engine.** A pure `stepWorld` loop is bit-identical to `GameServer::tick()` for a solo agent. Speed is about 70-85k ticks/s; a `WorldState` copy costs about 30 ns; a scored rollout of up to 120 s costs about 0.15 s.
 - **katabatic_ta** (legal spawns, probe 4): 17 of 1792 seeds capture, 6 of them within budget.

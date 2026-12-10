@@ -444,10 +444,10 @@ int main(int argc, char** argv) {
                          : unbound::platform::resolveRuntimePath("configs");
     }
     // Config dir first: resolution, map, bindings, identity and the default
-    // net port all flow from it. First run seeds the nine domain defaults (or
-    // migrates a legacy unbound.cfg) so every knob is discoverable; a broken
+    // net port all flow from it. First run seeds the nine domain defaults so
+    // every knob is discoverable; a broken
     // value never blocks the launch (warn + default, see game_config.hpp).
-    std::string const config_dir_note = unbound::ensureConfigDir(config_dir, "unbound.cfg");
+    std::string const config_dir_note = unbound::ensureConfigDir(config_dir);
     if (!config_dir_note.empty()) std::printf("[config] %s\n", config_dir_note.c_str());
 
     // --config <name>: write through to active.cfg (all nine domains) BEFORE
@@ -620,7 +620,7 @@ int main(int argc, char** argv) {
     apply_bindings();
     // Runtime state, not a launch constant: the X/Z view keys hot-swap the
     // render backend (SDL_Renderer <-> SDL_GPU) on the live window. render_mode
-    // in unbound.cfg is only the launch default; a swap never writes it back.
+    // in the graphics config is only the launch default; a swap never writes it back.
     bool render3d = config.render_mode == "3d";
     NetConfig const net = unbound::app::applyFirstStartGuard(
         apply_portable(parseNetConfig(argc, argv, static_cast<std::uint16_t>(config.net_port))),
