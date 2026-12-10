@@ -679,6 +679,8 @@ class MainTest(unittest.TestCase):
                 self.assertEqual(code, 2)
                 self.assertIn("lesson: cannot find the checkout for the default directories (",
                               out)
+                # hover.mp4 is missing too: the defaults resolve before any capture check.
+                self.assertNotIn("lesson: missing ", out)
                 self.assertEqual([n for n, _ in calls], ["git"])
                 self.assertEqual(list(self.work.iterdir()), [])
 
