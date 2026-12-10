@@ -25,6 +25,7 @@
 #include "src/unbound/animation/flag_pose.hpp"
 #include "src/unbound/animation/hand_follow.hpp"
 #include "src/unbound/animation/hand_pose.hpp"
+#include "src/unbound/animation/leg_swing.hpp"
 #include "src/unbound/animation/speed_lance_pose.hpp"
 #include "src/unbound/animation/thruster_firing.hpp"
 #include "src/unbound/animation/thruster_mount.hpp"
@@ -63,6 +64,7 @@
 #include "src/unbound/render/hud_overlays_3d.hpp"
 #include "src/unbound/render/imgui_ui_scale.hpp"
 #include "src/unbound/render/jet_trail.hpp"
+#include "src/unbound/render/landing_approach.hpp"
 #include "src/unbound/render/local_light.hpp"
 #include "src/unbound/render/local_lights.hpp"
 #include "src/unbound/render/mannequin_mesh.hpp"
@@ -778,7 +780,10 @@ class Renderer3d final : public Renderer {
    private:
     /// \brief Resolves this frame's body motion of every drawn suit into `m_body_motion_hold`: when
     ///   `s.body_motion`, `resolveBodyMotion` at `s.pose_ns` once for the ego (when
-    ///   `s.ego_has_body`, with `egoAim(s)`) and once for every `s.agents` entry (with `agentAim`);
+    ///   `s.ego_has_body`, with `egoAim(s)`) and once for every `s.agents` entry (with `agentAim`),
+    ///   each with `LegSwingInput{steeredJetDirection(state, constraint),
+    ///   render::landingApproach(state, *m_map)}`, `constraint` being `clampedTo(*s.aim_clamp)`
+    ///   when `s.aim_clamp` is set and `freeHeading()` otherwise (the thruster pre-aim's steering);
     ///   otherwise the hold is emptied, so `motionOf` gives every suit the zero motion. First, for
     ///   the same suits whatever `s.body_motion`, the frame's ski disc (`resolveSkiDish` over
     ///   `m_ski_dish_hold` at `s.pose_ns`) goes to `m_ski_dish_draws`, so the board's lift is known
@@ -814,14 +819,21 @@ class Renderer3d final : public Renderer {
             m_body_motion_hold.clear();
             return;
         }
+        unbound::MovementConstraint const steer_constraint =
+            s.aim_clamp ? unbound::clampedTo(*s.aim_clamp) : unbound::freeHeading();
+        auto const leg_swing = [&](unbound::PlayerState const& state) {
+            return unbound::LegSwingInput{
+                .steer = unbound::steeredJetDirection(state, steer_constraint),
+                .near_surface = render::landingApproach(state, *m_map)};
+        };
         if (s.ego_has_body) {
             static_cast<void>(resolveBodyMotion(m_body_motion_hold, s.ego, egoAim(s), s.pose_ns,
-                                                s.ego_presentation));
+                                                s.ego_presentation, leg_swing(s.ego)));
         }
         for (RenderAgent const& agent : s.agents) {
             static_cast<void>(resolveBodyMotion(m_body_motion_hold, agent.state,
                                                 agentAim(s, agent.state), s.pose_ns,
-                                                agent.presentation));
+                                                agent.presentation, leg_swing(agent.state)));
         }
     }
 

@@ -1958,6 +1958,68 @@ cc_test(
     ],
 )
 
+# Whether a flying suit is about to meet a surface (landingApproach), so the leg swing brings the
+# feet down for the landing. Pure pose math for the 3D backend.
+cc_library(
+    name = "landing_approach",
+    srcs = ["landing_approach.cpp"],
+    hdrs = ["landing_approach.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/world:jet_clearance",
+        "//src/unbound/world:map_data",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/state:agent",
+    ],
+)
+
+# landingApproach against its Doxygen: the range below, the flight path's reach and its cap.
+cc_test(
+    name = "landing_approach_test",
+    srcs = ["landing_approach_test.cc"],
+    deps = [
+        ":landing_approach",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world:map_data",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/state:agent",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The leg swing against the thrusters: pre-aim agreement, flames into swung legs logged.
+cc_test(
+    name = "leg_swing_plume_test",
+    srcs = ["leg_swing_plume_test.cc"],
+    deps = [
+        ":entity_effects",
+        "//src/unbound/animation:body",
+        "//src/unbound/animation:body_motion",
+        "//src/unbound/animation:body_motion_drive",
+        "//src/unbound/animation:leg_swing",
+        "//src/unbound/animation:thruster_clearance",
+        "//src/unbound/animation:thruster_firing",
+        "//src/unbound/animation:thruster_tuck",
+        "//unbound/common:angle",
+        "//unbound/common:suit",
+        "//unbound/common:types",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/modelling:suit",
+        "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
+        "//unbound/state:held_controls",
+        "//unbound/state:rules",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The contact shadow under a mesh suit: pure, render -> common, state, world.
 cc_library(
     name = "contact_shadow",
@@ -3222,6 +3284,7 @@ cc_library(
         ":hud_overlays_3d",
         ":imgui_ui_scale",
         ":jet_trail",
+        ":landing_approach",
         ":local_light",
         ":local_lights",
         ":mannequin_mesh",
@@ -3258,6 +3321,7 @@ cc_library(
         "//src/unbound/animation:body_motion_drive",
         "//src/unbound/animation:hand",
         "//src/unbound/animation:hand_follow",
+        "//src/unbound/animation:leg_swing",
         "//src/unbound/animation:pose",
         "//src/unbound/animation:speed_lance_pose",
         "//src/unbound/animation:thruster_firing",
@@ -4568,6 +4632,7 @@ cc_library(
         "//src/unbound/animation:gripper",
         "//src/unbound/animation:hand",
         "//src/unbound/animation:human_arm",
+        "//src/unbound/animation:leg_swing",
         "//src/unbound/animation:large_arm",
         "//src/unbound/animation:pose",
         "//src/unbound/animation:skeleton",
