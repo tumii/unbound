@@ -1460,8 +1460,10 @@ cc_test(
     size = "medium",
     srcs = ["arm_follow_test.cc"],
     deps = [
+        ":arm_chain",
         ":arm_follow",
         ":arm_rig",
+        ":body",
         ":body_motion",
         ":gripper",
         ":pose",

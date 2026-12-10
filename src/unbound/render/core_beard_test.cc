@@ -436,6 +436,36 @@ TEST(CoreBeardTubes, RigidMotionOfThePoseMovesEverySample) {
     }
 }
 
+TEST(CoreBeardRoot, EqualsTheFirstSampleOfTheFirstPathOnVariedPoses) {
+    double const yaw = -1.3;
+    double const roll = 0.15;
+    auto const rot = [&](Vec3<double> const& v) {
+        Vec3<double> const a{v.x, v.y * std::cos(roll) - v.z * std::sin(roll),
+                             v.y * std::sin(roll) + v.z * std::cos(roll)};
+        return Vec3<double>{a.x * std::cos(yaw) - a.y * std::sin(yaw),
+                            a.x * std::sin(yaw) + a.y * std::cos(yaw), a.z};
+    };
+    for (suit::SuitType const suit : k_suits) {
+        for (double const deg : {-80.0, -63.0, -20.0, -3.3, 0.0, 7.5, 31.0, 75.0, 90.0}) {
+            SkeletonPose pose = pitchedPose(suit, rad(deg));
+            for (Bone const bone : {Bone::k_chest, Bone::k_head}) {
+                BoneFrame& f = pose.bones[toUnderlying(bone)];
+                Vec3<double> const o = rot(inMm(f.origin));
+                f.origin = lengthMm({o.x - 4321.0, o.y + 987.0, o.z + 55.5});
+                f.right = rot(f.right);
+                f.forward = rot(f.forward);
+                f.up = rot(f.up);
+            }
+            TubeSample const first = coreBeardTubes(pose, suit).front().front();
+            Vec3<double> const root = coreBeardRootMm(pose, suit);
+            EXPECT_EQ(root.x, first.center_mm.x) << deg;
+            EXPECT_EQ(root.y, first.center_mm.y) << deg;
+            EXPECT_EQ(root.z, first.center_mm.z) << deg;
+            EXPECT_EQ(coreBeardRootRadiusMm(suit), first.radius_mm) << deg;
+        }
+    }
+}
+
 TEST(CoreBeardDrawn, ThresholdAndInfinity) {
     EXPECT_FALSE(coreBeardDrawn(0.0));
     EXPECT_FALSE(coreBeardDrawn(std::nextafter(k_core_beard_min_radius_px, 0.0)));
