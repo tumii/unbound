@@ -331,5 +331,55 @@ TEST(ArmReadyLargeFrameTest, ALargeFrameEqualToTheFrameChangesNeitherSide) {
     }
 }
 
+TEST(HoldAimFrameTest, ALaunchFrameEqualToTheFrameGivesTheFrameForEveryClass) {
+    WeaponAim const plain{aimDirFromYawPitch(-0.7, 0.4), Vec3<Length>{}};
+    WeaponAim const same = withLarge(plain, plain.frame);
+    for (std::size_t c = 0; c < k_hold_class_count; ++c) {
+        expectSameBits(holdAimFrame(same, static_cast<HoldClass>(c)), plain.frame,
+                       "class " + std::to_string(c));
+    }
+}
+
+// The arm slot follows by hold class, not by weapon: a small non-railgun gun and the railgun both
+// take the launch frame, and the pose really moves (the case is not vacuous).
+TEST(LargeFramePoseTest, TheArmSlotFollowsTheLaunchFrameForASmallGunAndTheRailgun) {
+    for (suit::SuitType const suit : k_suits) {
+        for (WeaponType const w : {WeaponType::k_chaingun_s, WeaponType::k_railgun}) {
+            double const yaw = 0.6;
+            PlayerState s = placed(suit, yaw, 0.0);
+            s.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = w;
+            s.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_arm);
+            ASSERT_EQ(holdClassForSlot(suit, InventorySlot::k_arm, s.spawn.loadout.weapons),
+                      HoldClass::k_arm);
+            WeaponAim const f1 = aimOf(s, yaw, 0.0);
+            Vec3<double> const launch = aimDirFromYawPitch(yaw, radians(30.0));
+            WeaponAim const tilted = withLarge(f1, launch);
+            WeaponAim const f2{launch, f1.target};
+            std::string const what =
+                label(suit, InventorySlot::k_arm) + " " + std::string(weapon::name(w));
+            expectSameBits(firingWeaponPose(s, tilted, InventorySlot::k_arm),
+                           firingWeaponPose(s, f2, InventorySlot::k_arm), what);
+            expectSameBits(muzzlePoint(s, tilted, 0), muzzlePoint(s, f2, 0), what);
+            EXPECT_GT(magnitude(muzzlePoint(s, tilted, 0) - muzzlePoint(s, f1, 0)), 1.0 * mm)
+                << what;
+        }
+    }
+}
+
+TEST(ArmReadyLargeFrameTest, TheGrappleIgnoresTheLaunchFrame) {
+    for (suit::SuitType const suit : k_suits) {
+        double const yaw = 1.2;
+        PlayerState s = placed(suit, yaw, 20.0);
+        s.live.arm.item = ArmItem::k_grapple;
+        WeaponAim const plain = aimOf(s, yaw, 20.0);
+        WeaponAim const tilted = withLarge(plain, aimDirFromYawPitch(yaw, radians(45.0)));
+        for (double const tau : {0.0, 0.5, 1.0}) {
+            expectSameBits(armReadyPose(s, tilted, 1.0, WeaponType::k_grapple, tau),
+                           armReadyPose(s, plain, 1.0, WeaponType::k_grapple, tau),
+                           std::string(suit::name(suit)) + " tau " + std::to_string(tau));
+        }
+    }
+}
+
 }  // namespace
 }  // namespace unbound
