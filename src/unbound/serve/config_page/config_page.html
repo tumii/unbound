@@ -59,6 +59,7 @@ button.small { background:#333; color:#dde; border:0; padding:0.3em 0.7em;
                cursor:pointer; font-family:monospace; }
 #status { color:#caa54a; white-space:pre-wrap; margin:0; padding:0.5em 0; }
 p.dim { color:#778; }
+#game-version { color:#778; font-size:0.85em; letter-spacing:0.05em; white-space:nowrap; }
 .group-heading { color:#8fd6a0; margin:0.8em 0 0.2em 0; border-top:1px solid #334;
                   padding-top:0.6em; }
 .group-heading:first-child { border-top:0; padding-top:0; }
@@ -99,6 +100,7 @@ button.action:disabled { background:#333; color:#778; cursor:not-allowed; }
 <body>
 <header id="topbar">
 <a id="nav-home" class="wordmark" href="#" aria-label="unbound, home"><!--__LOGO_WORD_SVG__--></a>
+<span id="game-version" title="game version"><!--__GAME_VERSION__--></span>
 <nav id="sections">
 <button id="nav-play" data-section="play" title="play" aria-label="play"><!--__ICON_PLAY_SVG__--></button>
 <button id="nav-record" data-section="record" title="replays" aria-label="replays"><!--__ICON_RECORD_SVG__--></button>
@@ -412,13 +414,14 @@ frame: right, forward (the suit's view direction), up, from its feet.</p>
 <img id="model-view" alt="" style="width:100%;aspect-ratio:16/9;background:#0a0a12;border:1px solid #334;display:block">
 </div>
 <div class="page" id="page-connect">
-<div class="row"><label>server address</label><input id="play-address" placeholder="192.168.0.10 or ip:port" oninput="serverFullLock = false; refreshPlayButtons()"></div>
+<div class="row"><label>server address</label><input id="play-address" placeholder="192.168.0.10 or ip:port" oninput="serverFullLock = false; serverVersionLock = false; refreshPlayButtons()"></div>
 <div class="row"><label></label><button class="small" onclick="queryServer()">query</button></div>
 <pre id="play-info" class="dim">enter an address and query it.</pre>
 <div class="row"><label></label><label><input type="checkbox" id="play-watch" onchange="toggleWatch()"> watch</label></div>
 <canvas id="play-map" width="360" height="360" style="display:none"></canvas>
 <button class="action" id="btn-play-connect" onclick="startConnect()">Connect</button>
 <p class="dim" id="play-full-note" style="display:none">server full: Connect is off until a query finds a free slot</p>
+<p class="dim" id="play-version-note" style="display:none">other version: Connect is off until a query finds a server of your version</p>
 <p class="dim" id="play-locked-note" style="display:none">finish the tutorial to unlock (or tick tutorial_completed under play &gt; tutorial with advanced options on)</p>
 </div>
 <div class="page" id="page-tutorial">
@@ -2320,8 +2323,10 @@ function renderLoadoutsTab() {
 // tutorial_completed field reads true: the core tutorials are
 // "kind-of obligatory". Re-run after the player form renders
 // and on every edit of that one field. Connect also greys while the last
-// query of the current address answered "full:" (serverFullLock).
+// query of the current address answered "full:" (serverFullLock) or "other version:"
+// (serverVersionLock).
 let serverFullLock = false;
+let serverVersionLock = false;
 // Wires the freshly built tutorial_completed row to refreshPlayButtons and applies the lock now.
 function hookTutorialLock() {
   const tutorialField = document.getElementById('k_tutorial_completed');
@@ -2337,7 +2342,7 @@ function refreshPlayButtons() {
   for (const id of ['btn-play-local', 'btn-play-host', 'btn-play-connect']) {
     const button = document.getElementById(id);
     if (button) {
-      button.disabled = locked || (id === 'btn-play-connect' && serverFullLock) ||
+      button.disabled = locked || (id === 'btn-play-connect' && (serverFullLock || serverVersionLock)) ||
                         (id === 'btn-play-local' && localModeOff);
     }
   }
@@ -2349,6 +2354,8 @@ function refreshPlayButtons() {
   }
   const fullNote = document.getElementById('play-full-note');
   if (fullNote) fullNote.style.display = serverFullLock ? '' : 'none';
+  const versionNote = document.getElementById('play-version-note');
+  if (versionNote) versionNote.style.display = serverVersionLock ? '' : 'none';
 }
 
 async function loadDomainConfig(domain, name) {
@@ -2481,6 +2488,7 @@ async function queryServer() {
   const text = await r.text();
   info.textContent = text;
   serverFullLock = text.startsWith('full:');
+  serverVersionLock = text.startsWith('other version:');
   refreshPlayButtons();
 }
 // Low-tick-rate "watch" canvas: a minimap of a running server, polled out-of-band from this

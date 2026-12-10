@@ -19,6 +19,7 @@
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
+#include "unbound/common/game_version.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/common/units.hpp"
@@ -3126,5 +3127,158 @@ TEST(MessagesTest, DecodeStatsRejectsARoleByteAtTheRoleCount) {
               std::string::npos);
 }
 
+// The version handshake. "Another version" is the release before this build's.
+GameVersion anotherGameVersion() { return k_game_versions.end()[-2].version; }
+
+std::vector<std::byte> withVersionBytes(std::vector<std::byte> dg, std::size_t at, int year,
+                                        int week, char letter) {
+    dg[at] = static_cast<std::byte>(year);
+    dg[at + 1] = static_cast<std::byte>(week);
+    dg[at + 2] = static_cast<std::byte>(letter);
+    return dg;
+}
+
+TEST(MessagesVersionTest, AHelloCarriesItsVersionInFourBytes) {
+    std::vector<std::byte> const current = encodeHello();
+    EXPECT_EQ(messageType(current), MessageType::k_hello);
+    EXPECT_EQ(current.size(), 4U);
+    EXPECT_TRUE(decodeHelloVersion(current) == std::optional<GameVersion>(k_game_version));
+
+    std::vector<std::byte> const other = encodeHello(anotherGameVersion());
+    EXPECT_EQ(messageType(other), MessageType::k_hello);
+    EXPECT_EQ(other.size(), 4U);
+    EXPECT_TRUE(decodeHelloVersion(other) == std::optional<GameVersion>(anotherGameVersion()));
+}
+
+TEST(MessagesVersionTest, AHelloWithoutAFullVersionNamesNone) {
+    std::vector<std::byte> const hello = encodeHello();
+    for (std::size_t const keep : {1U, 2U, 3U}) {
+        std::vector<std::byte> const cut(hello.begin(),
+                                         hello.begin() + static_cast<std::ptrdiff_t>(keep));
+        EXPECT_FALSE(decodeHelloVersion(cut).has_value()) << keep << " bytes";
+    }
+}
+
+TEST(MessagesVersionTest, AHelloWithAnInvalidVersionNamesNone) {
+    std::vector<std::byte> const hello = encodeHello();
+    EXPECT_FALSE(decodeHelloVersion(withVersionBytes(hello, 1, 26, 0, 'A')).has_value());
+    EXPECT_FALSE(decodeHelloVersion(withVersionBytes(hello, 1, 26, 54, 'A')).has_value());
+    EXPECT_FALSE(decodeHelloVersion(withVersionBytes(hello, 1, 26, 10, 'a')).has_value());
+    EXPECT_FALSE(decodeHelloVersion(withVersionBytes(hello, 1, 26, 10, '[')).has_value());
+    EXPECT_FALSE(decodeHelloVersion(withVersionBytes(hello, 1, 100, 10, 'A')).has_value());
+}
+
+TEST(MessagesVersionTest, BytesAfterTheHelloVersionAreIgnored) {
+    std::vector<std::byte> hello = encodeHello(anotherGameVersion());
+    hello.push_back(std::byte{0xff});
+    hello.push_back(std::byte{0x00});
+    EXPECT_TRUE(decodeHelloVersion(hello) == std::optional<GameVersion>(anotherGameVersion()));
+}
+
+TEST(MessagesVersionTest, DecodeHelloVersionThrowsOnAnotherType) {
+    EXPECT_THROW(decodeHelloVersion(encodeServerInfoRequest()), std::runtime_error);
+    EXPECT_THROW(decodeHelloVersion(encodeJoinRefused(JoinRefusalReason::k_kicked)),
+                 std::runtime_error);
+}
+
+TEST(MessagesVersionTest, EveryRefusalReasonAndVersionRoundTrip) {
+    for (JoinRefusalReason const reason :
+         {JoinRefusalReason::k_server_full, JoinRefusalReason::k_kicked,
+          JoinRefusalReason::k_version_mismatch}) {
+        std::vector<std::byte> const dg = encodeJoinRefused(reason);
+        ASSERT_EQ(messageType(dg), MessageType::k_join_refused);
+        EXPECT_EQ(decodeJoinRefused(dg), reason);
+        EXPECT_TRUE(decodeJoinRefusedVersion(dg) == k_game_version);
+        std::vector<std::byte> const other = encodeJoinRefused(reason, anotherGameVersion());
+        EXPECT_EQ(decodeJoinRefused(other), reason);
+        EXPECT_TRUE(decodeJoinRefusedVersion(other) == anotherGameVersion());
+    }
+}
+
+TEST(MessagesVersionTest, DecodeJoinRefusedRejectsReasonsOutsideTheEnum) {
+    std::vector<std::byte> dg = encodeJoinRefused(JoinRefusalReason::k_version_mismatch);
+    for (int const reason : {0, 4}) {
+        dg[1] = static_cast<std::byte>(reason);
+        EXPECT_THROW(decodeJoinRefused(dg), std::runtime_error) << reason;
+    }
+    EXPECT_THROW(decodeJoinRefused({dg[0]}), std::runtime_error);
+}
+
+TEST(MessagesVersionTest, DecodeJoinRefusedVersionThrowsOnACutInvalidOrForeignDatagram) {
+    std::vector<std::byte> const dg = encodeJoinRefused(JoinRefusalReason::k_server_full);
+    for (std::size_t const keep : {2U, 3U, 4U}) {
+        std::vector<std::byte> const cut(dg.begin(),
+                                         dg.begin() + static_cast<std::ptrdiff_t>(keep));
+        EXPECT_THROW(decodeJoinRefusedVersion(cut), std::runtime_error) << keep << " bytes";
+    }
+    EXPECT_THROW(decodeJoinRefusedVersion(withVersionBytes(dg, 2, 26, 0, 'A')), std::runtime_error);
+    EXPECT_THROW(decodeJoinRefusedVersion(withVersionBytes(dg, 2, 26, 10, 'a')),
+                 std::runtime_error);
+    EXPECT_THROW(decodeJoinRefusedVersion(encodeHello()), std::runtime_error);
+}
+
+TEST(MessagesVersionTest, DecodeJoinRefusedVersionDoesNotReadTheReason) {
+    std::vector<std::byte> dg =
+        encodeJoinRefused(JoinRefusalReason::k_kicked, anotherGameVersion());
+    dg[1] = std::byte{0};
+    EXPECT_TRUE(decodeJoinRefusedVersion(dg) == anotherGameVersion());
+}
+
+ServerInfoData sampleServerInfo() {
+    ServerInfoData info;
+    info.server_name = "versioned";
+    info.map_name = "maps/somewhere.map.ubd";
+    info.player_count = 3;
+    info.max_players = 8;
+    info.version = anotherGameVersion();
+    return info;
+}
+
+TEST(MessagesVersionTest, ServerInfoRoundTripsAllFiveFields) {
+    ServerInfoData const info = sampleServerInfo();
+    ServerInfoData const round = decodeServerInfo(encodeServerInfo(info));
+    EXPECT_EQ(round.server_name, info.server_name);
+    EXPECT_EQ(round.map_name, info.map_name);
+    EXPECT_EQ(round.player_count, info.player_count);
+    EXPECT_EQ(round.max_players, info.max_players);
+    EXPECT_TRUE(round.version == info.version);
+
+    EXPECT_TRUE(decodeServerInfo(encodeServerInfo(ServerInfoData{})).version ==
+                std::optional<GameVersion>(k_game_version));
+}
+
+TEST(MessagesVersionTest, ServerInfoWithoutAVersionIsThreeBytesShorterAndDecodesNone) {
+    ServerInfoData with = sampleServerInfo();
+    ServerInfoData without = with;
+    without.version = std::nullopt;
+    std::vector<std::byte> const a = encodeServerInfo(with);
+    std::vector<std::byte> const b = encodeServerInfo(without);
+    EXPECT_EQ(a.size(), b.size() + 3);
+    ServerInfoData const round = decodeServerInfo(b);
+    EXPECT_FALSE(round.version.has_value());
+    EXPECT_EQ(round.player_count, with.player_count);
+    EXPECT_EQ(round.max_players, with.max_players);
+}
+
+TEST(MessagesVersionTest, AServerInfoCutInsideTheVersionKeepsTheCountsAndNamesNone) {
+    ServerInfoData const info = sampleServerInfo();
+    std::vector<std::byte> const dg = encodeServerInfo(info);
+    for (std::ptrdiff_t const cut : {1, 2}) {
+        ServerInfoData const round = decodeServerInfo({dg.begin(), dg.end() - cut});
+        EXPECT_FALSE(round.version.has_value()) << cut;
+        EXPECT_EQ(round.player_count, info.player_count);
+        EXPECT_EQ(round.max_players, info.max_players);
+    }
+    // 3 bytes cut is the versionless form; 4 reaches max_players.
+    EXPECT_THROW(decodeServerInfo({dg.begin(), dg.end() - 4}), std::runtime_error);
+}
+
+TEST(MessagesVersionTest, AServerInfoWithInvalidVersionBytesNamesNone) {
+    std::vector<std::byte> const dg = encodeServerInfo(sampleServerInfo());
+    std::size_t const at = dg.size() - 3;
+    EXPECT_FALSE(decodeServerInfo(withVersionBytes(dg, at, 26, 0, 'A')).version.has_value());
+    EXPECT_FALSE(decodeServerInfo(withVersionBytes(dg, at, 26, 10, 'a')).version.has_value());
+    EXPECT_FALSE(decodeServerInfo(withVersionBytes(dg, at, 100, 10, 'A')).version.has_value());
+}
 }  // namespace
 }  // namespace unbound

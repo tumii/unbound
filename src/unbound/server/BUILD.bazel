@@ -250,6 +250,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//unbound/common:file_kinds",
+        "//unbound/common:game_version",
         "//unbound/game:player_limit",
         "//src/unbound/world:team_palette",
         ":ban_list",
@@ -483,6 +484,7 @@ cc_test(
     name = "game_host_test",
     srcs = ["game_host_test.cc"],
     deps = [
+        "//unbound/common:game_version",
         ":game_host",
         "//unbound/test_support:quantity_matchers",
         ":server_command",

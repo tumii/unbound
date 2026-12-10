@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "src/unbound/platform/socket.hpp"
+#include "unbound/common/game_version.hpp"
 
 namespace unbound {
 
@@ -22,7 +23,8 @@ void printHostingBanner(std::uint16_t port, platform::SocketBufferSizes granted,
             lan_text += addresses[i];
         }
     }
-    std::printf("[net] hosting on udp/%u; LAN addresses: %s\n", port, lan_text.c_str());
+    std::printf("[net] hosting version %s on udp/%u; LAN addresses: %s\n",
+                formatGameVersion(k_game_version).c_str(), port, lan_text.c_str());
     bool const below_request = granted.send_bytes < requested.send_bytes ||
                                granted.receive_bytes < requested.receive_bytes;
     std::printf("[net] socket buffers: send %d B, receive %d B", granted.send_bytes,

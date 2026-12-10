@@ -29,7 +29,8 @@ struct ServeSettings {
     std::string admin_password;
 };
 
-/// \brief Prints the "[net] hosting on udp/<port>; LAN addresses: a, b" banner, for both host
+/// \brief Prints the "[net] hosting version <V> on udp/<port>; LAN addresses: a, b" banner
+///   (V = formatGameVersion(k_game_version)), for both host
 ///   paths (--host and --serve), then "[net] socket buffers: send <s> B, receive <r> B" from
 ///   `granted`.
 /// \detail "none found" when platform::localIpv4Addresses() is empty (a sandbox, or an

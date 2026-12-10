@@ -230,12 +230,15 @@ footer { max-width:1100px; margin:0 auto; padding:2em 16px; color:var(--dim); fo
   .weapons { grid-template-columns:minmax(0, 1fr); }
 }
 html.embedded .wordmark { display:none; }
+#game-version { color:var(--dim); font-size:0.85em; letter-spacing:0.05em; white-space:nowrap; }
+html.embedded #game-version { display:none; }
 </style>
 <script>if (new URLSearchParams(location.search).has('embedded')) document.documentElement.classList.add('embedded');</script>
 </head>
 <body>
 <header class="top"><div class="bar">
   <a class="wordmark" href="#home" aria-label="Unbound, home"><!--__LOGO_WORD_SVG__--></a>
+  <span id="game-version" title="game version"><!--__GAME_VERSION__--></span>
   <nav class="tabs">
     <a href="#gameplay" data-page="gameplay">gameplay</a>
     <a href="#equipment" data-page="equipment">equipment</a>

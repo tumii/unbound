@@ -42,6 +42,7 @@ cc_library(
     srcs = ["connect_progress.cpp"],
     hdrs = ["connect_progress.hpp"],
     visibility = ["//visibility:public"],
+    deps = ["//unbound/common:game_version"],
 )
 
 cc_test(
@@ -49,6 +50,7 @@ cc_test(
     srcs = ["connect_progress_test.cc"],
     deps = [
         ":connect_progress",
+        "//unbound/common:game_version",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

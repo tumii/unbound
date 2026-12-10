@@ -12,10 +12,13 @@
 #include <cmath>
 #include <cstdint>
 #include <numbers>
+#include <optional>
+#include <string>
 #include <utility>
 #include <vector>
 
 #include "src/unbound/animation/body_motion.hpp"
+#include "src/unbound/animation/leg_swing.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/suit/suit_type.hpp"
@@ -2529,6 +2532,205 @@ TEST(BodyMotionHoldFlightTest, WalkToFlightAndBackDoesNotJump) {
             EXPECT_QUANTITY_NEAR(hold.at(9).flight_feet.lift, 0.0 * mm, 1e-6 * mm);
         }
         EXPECT_LT(largest[1], largest[0] / 2.0);
+    }
+}
+
+// --- the leg swing (bodyMotionTarget's and resolveBodyMotion's `leg_swing`) ---
+
+void expectIdenticalMotion(BodyMotion const& expected, BodyMotion const& actual) {
+    EXPECT_EQ(expected.root_pitch, actual.root_pitch);
+    EXPECT_EQ(expected.root_roll, actual.root_roll);
+    EXPECT_EQ(expected.torso_pitch, actual.torso_pitch);
+    EXPECT_EQ(expected.head_pitch, actual.head_pitch);
+    EXPECT_EQ(expected.neck_pitch, actual.neck_pitch);
+    EXPECT_EQ(expected.hip_back, actual.hip_back);
+    EXPECT_QUANTITY_EQ(expected.drop, actual.drop);
+    EXPECT_EQ(expected.left_foot, actual.left_foot);
+    EXPECT_EQ(expected.right_foot, actual.right_foot);
+    EXPECT_EQ(expected.foot_pitch, actual.foot_pitch);
+    EXPECT_EQ(expected.foot_roll, actual.foot_roll);
+    EXPECT_EQ(expected.board_roll, actual.board_roll);
+    EXPECT_QUANTITY_EQ(expected.foot_lift, actual.foot_lift);
+    EXPECT_EQ(expected.feet_level, actual.feet_level);
+}
+
+// An up-and-back jet seen from the heading at yaw 0 (+x forward, -y right), drifting right.
+LegSwingInput const k_swing_input{.steer = Vec3<double>{-1.0, -0.3, 1.0}};
+
+// The root axes bodyMotionTarget documents for `motion` aiming along `aim`.
+BoneFrame targetRoot(WeaponAim const& aim, BodyMotion const& motion) {
+    detail::HeadingBasis const h = detail::headingBasis(aim.frame);
+    return detail::rolledFrame(detail::pitchedFrame(BoneFrame{.origin = {},
+                                                              .right = h.right,
+                                                              .forward = h.horizontal,
+                                                              .up = Vec3<double>{0.0, 0.0, 1.0}},
+                                                    motion.root_pitch),
+                               motion.root_roll);
+}
+
+struct SwingCase {
+    char const* name;
+    PlayerState state;
+    AgentPresentation presentation;
+};
+
+// Every state class: standing, walking, skiing, locked, preparing and airborne.
+std::vector<SwingCase> swingCases(suit::SuitType suit) {
+    double const top = topMmS();
+    PlayerState skiing = walking(suit, top, top * 0.3);
+    skiing.live.body.skiing = true;
+    PlayerState locked = skiing;
+    locked.live.body.grounded = false;
+    locked.live.body.ski_locked = true;
+    locked.live.body.ski_normal = Vec3<double>{1.0, 0.0, 0.0};
+    AgentPresentation preparing;
+    preparing.ski_preparing = true;
+    PlayerState airborne_skiing = airborne(suit, top, 0.0);
+    airborne_skiing.live.body.skiing = true;
+    return {{"standing", grounded(suit), {}},
+            {"walking", walking(suit, top, top * 0.3), {}},
+            {"skiing", skiing, {}},
+            {"locked", locked, {}},
+            {"preparing", walking(suit, top * 0.5, 0.0), preparing},
+            {"preparing airborne", airborne(suit, top, 0.0), preparing},
+            {"airborne skiing", airborne_skiing, {}},
+            {"airborne", airborne(suit, top, -top * 0.5, 2000.0), {}}};
+}
+
+TEST(BodyMotionTargetLegSwingTest, TheDefaultInputIsTheCallWithoutIt) {
+    for (suit::SuitType const suit : k_suits) {
+        for (SwingCase const& c : swingCases(suit)) {
+            SCOPED_TRACE(c.name);
+            WeaponAim const aim = aimAt(10.0);
+            std::optional<Vec3<double>> const lagged = Vec3<double>{500.0, 0.0, 0.0};
+            expectIdenticalMotion(
+                bodyMotionTarget(c.state, aim, c.presentation, 0.25, lagged),
+                bodyMotionTarget(c.state, aim, c.presentation, 0.25, lagged, LegSwingInput{}));
+        }
+    }
+}
+
+TEST(BodyMotionTargetLegSwingTest, AirborneNotSkiingASwingSetsBothFeetAndTheFootRoll) {
+    for (suit::SuitType const suit : k_suits) {
+        for (PlayerState const& state :
+             {airborne(suit, 0.0, 0.0), airborne(suit, 12'000.0, -6'000.0, 3000.0),
+              airborne(suit, -9'000.0, 4'000.0)}) {
+            WeaponAim const aim = aimAt(-20.0);
+            BodyMotion const without = bodyMotionTarget(state, aim);
+            BodyMotion const with =
+                bodyMotionTarget(state, aim, {}, 0.0, std::nullopt, k_swing_input);
+            std::optional<LegSwing> const swing = legSwingOf(k_swing_input, targetRoot(aim, with));
+            ASSERT_TRUE(swing.has_value());
+            FootStep const step = legSwingStep(suit, *swing);
+            EXPECT_EQ(with.left_foot, step);
+            EXPECT_EQ(with.right_foot, step);
+            EXPECT_EQ(with.foot_roll, legSwingFootRoll(*swing));
+            // Everything but the feet and the foot roll is the motion without the swing.
+            BodyMotion rest = with;
+            rest.left_foot = without.left_foot;
+            rest.right_foot = without.right_foot;
+            rest.foot_roll = without.foot_roll;
+            expectIdenticalMotion(without, rest);
+        }
+    }
+}
+
+TEST(BodyMotionTargetLegSwingTest, AnEmptySwingLeavesTheFlightRule) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = airborne(suit, 15'000.0, 0.0);
+        WeaponAim const aim = aimAt(0.0);
+        // A down-jet has no swing.
+        LegSwingInput const down{.steer = Vec3<double>{1.0, 0.0, -1.0}};
+        expectIdenticalMotion(bodyMotionTarget(state, aim),
+                              bodyMotionTarget(state, aim, {}, 0.0, std::nullopt, down));
+    }
+}
+
+TEST(BodyMotionTargetLegSwingTest, OffTheFlightRuleTheSwingHasNoEffect) {
+    for (suit::SuitType const suit : k_suits) {
+        for (SwingCase const& c : swingCases(suit)) {
+            if (std::string(c.name) == "airborne") continue;
+            SCOPED_TRACE(c.name);
+            WeaponAim const aim = aimAt(10.0);
+            expectIdenticalMotion(
+                bodyMotionTarget(c.state, aim, c.presentation, 0.25),
+                bodyMotionTarget(c.state, aim, c.presentation, 0.25, std::nullopt, k_swing_input));
+        }
+    }
+}
+
+// Field `i` of the feet: 0..3 the left foot's right, forward, lift (mm) and pitch, 4..7 the right
+// foot's.
+double footField(BodyMotion const& m, int i) {
+    FootStep const& f = i < 4 ? m.left_foot : m.right_foot;
+    switch (i % 4) {
+        case 0:
+            return f.right.numerical_value_in(mm);
+        case 1:
+            return f.forward.numerical_value_in(mm);
+        case 2:
+            return f.lift.numerical_value_in(mm);
+        default:
+            return f.pitch;
+    }
+}
+
+// From the tuck of a forward lean the swing comes in monotonically, without overshoot, and is
+// reached within a second of 10 ms frames.
+TEST(ResolveBodyMotionLegSwingTest, FromTheTuckTheFeetAndFootRollMoveMonotonicallyOntoTheSwing) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState state = airborne(suit, 20'000.0, 0.0);
+        state.spawn.agent_id = 7;
+        WeaponAim const aim = aimAt(0.0);
+        BodyMotionHold hold;
+        std::int64_t now = 1'000'000'000;
+        BodyMotion const start = resolveBodyMotion(hold, state, aim, now);
+        ASSERT_GT(flightTuckOf(suit, start), 0.0);
+        BodyMotion const target =
+            bodyMotionTarget(state, aim, {}, 0.0, std::nullopt, k_swing_input);
+        BodyMotion previous = start;
+        for (int frame = 1; frame <= 100; ++frame) {
+            now += 10'000'000;
+            BodyMotion const m = resolveBodyMotion(hold, state, aim, now, {}, k_swing_input);
+            for (int i = 0; i < 8; ++i) {
+                double const from = footField(start, i);
+                double const to = footField(target, i);
+                double const v = footField(m, i);
+                EXPECT_LE(std::abs(v - to), std::abs(footField(previous, i) - to) + 1e-9)
+                    << suit::name(suit) << " field " << i << " frame " << frame;
+                EXPECT_GE(v, std::min(from, to) - 1e-9);
+                EXPECT_LE(v, std::max(from, to) + 1e-9);
+            }
+            EXPECT_LE(std::abs(m.foot_roll - target.foot_roll),
+                      std::abs(previous.foot_roll - target.foot_roll) + 1e-12);
+            EXPECT_GE(m.foot_roll, std::min(start.foot_roll, target.foot_roll) - 1e-12);
+            EXPECT_LE(m.foot_roll, std::max(start.foot_roll, target.foot_roll) + 1e-12);
+            previous = m;
+        }
+        for (int i = 0; i < 8; ++i) {
+            double const tolerance = i % 4 == 3 ? 1e-3 : 1.0;
+            EXPECT_NEAR(footField(previous, i), footField(target, i), tolerance)
+                << suit::name(suit) << " field " << i;
+        }
+        EXPECT_NEAR(previous.foot_roll, target.foot_roll, 1e-3);
+    }
+}
+
+TEST(ResolveBodyMotionLegSwingTest, ASnapLandsOnTheSwingTarget) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState state = airborne(suit, 20'000.0, 5'000.0);
+        state.spawn.agent_id = 9;
+        WeaponAim const aim = aimAt(0.0);
+        BodyMotionHold hold;
+        std::int64_t const t0 = 1'000'000'000;
+        static_cast<void>(resolveBodyMotion(hold, state, aim, t0));
+        BodyMotion const m =
+            resolveBodyMotion(hold, state, aim, t0 + k_body_motion_snap_ns + 1, {}, k_swing_input);
+        BodyMotion const target =
+            bodyMotionTarget(state, aim, {}, 0.0, std::nullopt, k_swing_input);
+        EXPECT_EQ(m.left_foot, target.left_foot);
+        EXPECT_EQ(m.right_foot, target.right_foot);
+        EXPECT_EQ(m.foot_roll, target.foot_roll);
     }
 }
 

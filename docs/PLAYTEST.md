@@ -1010,6 +1010,13 @@ Settings: local roam, 3D, bots on, 720p and 1080p, third person (C); `suit_model
   - Known and accepted: on the arc the legs pass through the thumper and shotgun for about three frames, and through the impaler XS limbs while they fold after a put-away.
   - Also judge ISSUE 26-12-01-08: does the fork read as a part or as an outline box, and does it shimmer in motion?
 - P-ARM-84 Melee during a tube switch: `./play`, `suit_model = mesh`, third person from the front quarter, each suit with its default loadout; in a replay at 25 %, switch from the small (and the medium) tube gun to another slot and press melee right after the switch starts. Correct: the left hand stays on the outgoing gun's barrel until the gun is about halfway home, then goes to the melee grip and swings. Wrong: the outgoing gun floating with no hand on it early in the switch. Known: if the swing is already in its arc at the halfway point, the left hand cuts into the arc there.
+- P-ARM-85 (stills `generated/sv/flight-leg-swing/`) Legs into the plume: `./play --host` on `ubd_drop`, `suit_model = mesh`, third person, each of light, medium, heavy.
+  1. Jet up while holding W, then A, then S+D: the straight legs trail opposite the climb. Correct: with W (and S) legs and plume aligned; with A or D the legs stop at about 35 degrees while the flame leans 45 (side limit); in all cases the legs move when the key goes down (before the jet lights) and settle in about a third of a second. Wrong: legs that only move once the jet fires; knees bending; feet pointing forward while the flame goes back.
+  2. Flat jet (W only, no up) high in the air: legs back about 55 degrees from the body; D only: legs out to the left, about 35 degrees. Over-corrected: legs flung horizontal, splits.
+  3. Down-jet (with any direction) and pure up: legs as before (seated with a forward lean).
+  4. Coast down from high with W held and no jet onto flat ground: the legs swing back in open air (skydiver pose), come down before touchdown, and the landing shows no snap. Flat jet low over the ground: legs stay down. Up-jet off the ground: legs swing at once. Say whether the skydiver pose while coasting with W reads right, since forward is held for most airtime.
+  5. Ski held toward a wall and lock: legs in the landing pose before the lock, no snap into the lock pose.
+  Known: strafing in the air, the upper thighs touch (heavy most; accepted). From behind, the heavy's swung legs sit inside its own flame bundle (issue 26-11-25-16): report whether the flames still visibly cross the legs, in which direction, and whether the heavy's silhouette still reads when chasing it.
 - P-REN-102 Tube arms as skins (target machine, 1920x1080, `suit_model = mesh`; chat `/force bot spawn 0 4 h` and `/force bot spawn 1 4 h`, MERC and CORE heavies):
   - Look at the tube arms from 2 m, 5 m and 20 m, at rest and through a weapon switch.
   - Correct: smooth tubes with three thin glowing bands in the player's body colour; the root sits closed on the pack; the tip is round; the bands stay visible at 20 m in the bloom.
@@ -1557,6 +1564,13 @@ Settings: two real machines on a LAN where possible, else `--host` + `--connect 
   5. On the host's scoreboard and spectator rows every name and colour is right after joins, renames and respawns (the roster carries no uids and goes out only on a change).
 - P-NET-48 Late jump from a turret: local play with `simulated_ping_ms = 200` (advanced, game tab, restart), stand on top of your own protector turret and jump repeatedly: every jump goes up at once and stays (Wrong: a jump snaps back down a moment later, a rollback of a refused late jump).
 - P-NET-49 Dedicated server tick log: `./play --serve`, join with one client and play 30 s: every 10 s the server console prints "[serve] tick avg=... late=0 ... players=1" with avg well under 10 ms; no "falling behind" warning. `./play --serve --profile-out /tmp/serve-prof --profile-seconds 30`: the server stops by itself after 30 s and writes `trace.json` and `summary.json` there.
+- P-NET-50 Version mismatch on connect (unphotographed: the scene viewer draws the connecting box only while waiting). Two builds with the handshake and different versions: `main` (2650B) and commit 1521c1e (2650A), e.g. `git worktree add generated/build-2650a 1521c1e` and `./play` from there. A build from before the handshake is not a valid partner: it cannot read the refusal and shows its 5 s checklist.
+  1. Host with one build: `./play --host`. Correct: its first `[net]` console line reads `[net] hosting version <V> on udp/7777; LAN addresses: ...` with its own version.
+  2. Join from the other build: `./play --connect 127.0.0.1` (or from a second machine).
+     - Correct: within about a second the connecting box reads "127.0.0.1:7777 refused the join", then "server is <host's V>, you are <yours>", then "close the window to quit"; the joiner's console prints the same text after `refused the join --`.
+     - Wrong: "the server is full", the waiting checklist, a hang, or a crash.
+  3. Repeat with the dedicated server (`./play --serve`): its first `[net]` line names the version, and the joiner sees the same box.
+  4. A same-version join still works on both host kinds.
 
 ## MOD Server, modes, tutorial
 - P-NET-42 Replay rounds leave the muzzle (3D, 1280x720).
@@ -2453,6 +2467,16 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Wrong: mirrored or offset routes, a cursor out of step with the marker, a replay preview that stops drawing agents when something explodes.
   - Over-corrected: rollout paths drawn for routes whose rollout button was not pressed (rollouts stay on demand).
   - Headless screenshots of steps 1-3 (empty config dir, setup dialog hidden): `generated/sv/route-viewer/`.
+- P-CFG-59 Version on the panel and the info page (unphotographed: browser pages). `./play --configure`, Chromium and Firefox, browser window 1280x720 and 1920x1080.
+  - Correct: right of the `unbound` wordmark a small dim `2650B`, on one line and vertically centred with the wordmark, not pushing the nav icons onto a second row at 1280x720.
+  - Open the info section: the embedded info page shows no second version.
+  - Open `bazel-bin/src/unbound/serve/info.html` directly: the same small dim version right of its wordmark, before the tabs, at both sizes.
+  - Wrong: missing, the raw `<!--__GAME_VERSION__-->`, wrapped onto its own row, or as bright as the nav.
+- P-CFG-60 Server query checks the version (unphotographed: browser panel). `./play --configure`, connect tab, tutorial completed.
+  1. `./play --serve` from the same build, query `127.0.0.1`. Correct: "online: …", "version: 2650B", map, players; Connect enabled.
+  2. Query a `--serve` of the 2650A build from P-NET-50. Correct: "other version: …", "version: 2650A (yours 2650B)", Connect greyed, the note "other version: Connect is off …" shown. Wrong: Connect enabled, or the full-server note instead.
+  3. Edit the address. Correct: Connect enabled again, the note gone.
+  4. Query a build from before the handshake (e.g. commit 28b4eb2). Correct: "version: unknown (yours 2650B)", Connect greyed.
 
 - P-CFG-52 Config saves touch only what changed (`./play` with your own graphics config active, e.g. `--config mine`): (1) Esc, gfx tab, change `glow_percent` and do not save; press F11. The window switches, and `configs/mine.graphics.cfg` changes only its `window_mode` line (wrong: the new glow is in the file too); the gfx tab keeps its dot until you save. (2) Load the `default` graphics config in the gfx tab and press "save" with no edit: nothing happens (wrong: the "Save as new config" prompt). Edit a value and press "save": the prompt opens. (3) `./play --configure`, any tab whose config is `default`: "save" with no edit reads "no changes to save". Unphotographed.
 - P-CFG-53 Settings that need a restart (`./play`, Esc, advanced options on): (1) server tab: `respawn_delay_s` shows "(restart)"; set it from 3 to 0, die: the held re-spawn still waits the old 3 s; restart: live at once. (2) game tab: `simulated_ping_ms` shows "(restart)"; set it to 0 and restart: the HUD ping reads "local" and your own movement shows no correction stutter; set 200 and restart: the ping reads 200 ms and your shots and turns feel the delayed reconciliation. Wrong: a value that applies before the restart. Unphotographed.

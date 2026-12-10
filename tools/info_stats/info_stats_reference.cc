@@ -4,9 +4,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <string>
 #include <string_view>
 
 #include "unbound/common/extension.hpp"
+#include "unbound/common/game_version.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/fuse.hpp"
@@ -77,10 +79,12 @@ void printWeapon(weapon::WeaponDescription const& w) {
 
 /// \brief Prints the game's values for the info_stats keys as one JSON object: `tick_s`,
 ///   `full_falloff_fraction`, `kill_hp` and `armor_damage_reduction` by suit name and `weapons` by
-///   weapon name.
+///   weapon name, and `game_version` as `formatGameVersion(k_game_version)`.
 int main() {
-    std::printf("{\"tick_s\":%.9g,\"full_falloff_fraction\":%.9g,\"kill_hp\":{",
-                static_cast<double>(k_physics_tick_ns) / 1e9, k_explosion_full_falloff_fraction);
+    std::printf(
+        "{\"game_version\":\"%s\",\"tick_s\":%.9g,\"full_falloff_fraction\":%.9g,\"kill_hp\":{",
+        formatGameVersion(k_game_version).c_str(), static_cast<double>(k_physics_tick_ns) / 1e9,
+        k_explosion_full_falloff_fraction);
     char const* separator = "";
     for (suit::SuitDescription const& s : suit::k_suits) {
         std::printf("%s\"%.*s\":%lld", separator, static_cast<int>(s.name.size()), s.name.data(),
