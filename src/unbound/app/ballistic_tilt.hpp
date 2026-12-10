@@ -44,10 +44,11 @@ inline constexpr double k_tilt_reuse_velocity_mm_per_s = 100.0;
 /// \pre every agent's `slots.current < k_inventory_slot_count` and `suit_type` valid.
 /// \detail An agent whose `drawnBallisticLaunch` has a value gets `{agent_id, aim_point in mm
 ///   doubles, elevation_rad, body.position in mm doubles}`, every other agent none. So an agent
-///   tilts only while its current slot is the large carrier's, the weapon launches a gravity
-///   round, the session is free heading, its laser is not switched off (`look.large_laser_off`)
-///   and is warm (`look.laser_warmup_ns >= k_laser_warmup_ns`), and its laser's eye ray ends on a
-///   solid or an agent. Pure; each entry costs up to two full ballistic solves.
+///   tilts only while its current slot is a guided carrier (`guidedCarrierSlot`: the large
+///   carrier's, or the arm slot while the arm fires a weapon), the weapon launches a gravity
+///   round, the session is free heading, it is guided (`look.guided`) and its laser is warm
+///   (`look.laser_warmup_ns >= k_laser_warmup_ns`), and its laser's eye ray ends on a solid or an
+///   agent. Pure; each entry costs up to two full ballistic solves.
 [[nodiscard]] std::vector<BallisticTilt> ballisticTilts(std::span<PlayerState const> agents,
                                                         GameMap const& map,
                                                         MovementConstraint const& constraint);
