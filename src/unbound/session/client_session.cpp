@@ -1013,6 +1013,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         own_actions.clear();
         own_bounces.clear();
         remote_bounces.clear();
+        // Whether this loop's predict steps already stepped the reconstructor to client->tick().
+        bool reconstructor_stepped = false;
         bool release_requested = false;
         if (joiner_link.connection_lost) {
             // Outage mode: freeze (no prediction, no input/ping traffic -- and
@@ -1151,8 +1153,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                 }
                 {
                     // The ledger sees what the renderer draws: remote rounds from the
-                    // reconstructor (stepped to this predicted tick; the per-loop step below is
-                    // then a no-op), own rounds from the predicted world.
+                    // reconstructor (stepped to this predicted tick, so the publish block below
+                    // skips its own step), own rounds from the predicted world.
                     WorldState const& predicted_world = client->state();
                     remote_reconstructor.step(client->tick(), *active_map,
                                               announced_constraint.value_or(MovementConstraint{}),
@@ -1164,6 +1166,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                     lead_detonations();
                     add_unseen_rounds();
                     observe_rounds(predicted_world);
+                    reconstructor_stepped = true;
                 }
                 session_view.setAgentDebug(std::move(predicted_debug));
                 input_history.push_back(predicted.controls);
@@ -1222,8 +1225,11 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         // remote explosions (see client/remote_explosion_feed.hpp).
         remote_explosions.prune(client->tick());
         render_world.explosions = remote_explosions.explosions();
-        {
-            // Advance reconstructed remote projectiles to the client's tick.
+        if (!reconstructor_stepped) {
+            // Advance reconstructed remote projectiles to the client's tick. A loop whose predict
+            // steps already stepped them to this tick (nothing ingested or predicted since) skips
+            // this: that step would yield no bounces, detonations or unseen rounds and the same
+            // rounds.
             MovementConstraint const constraint =
                 announced_constraint.value_or(MovementConstraint{});
             remote_reconstructor.step(client->tick(), *active_map, constraint,
@@ -1234,8 +1240,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             lead_detonations();
             add_unseen_rounds();
             observe_rounds(client->state());
-            led_explosions.prune(nowNs());
         }
+        led_explosions.prune(nowNs());
         recordDeducedBounces(own_bounces, remote_bounces, joiner_link.map_generation, replay);
         for (SoundEvent const& event :
              bounceSoundEvents(own_bounces, SoundOrigin::k_local, nowNs(), spool.live_epoch_ns)) {

@@ -111,6 +111,8 @@ int main(int argc, char** argv) {
                                unbound::sliceViewAllowedByClamp(config.server_clamp),
                                replay_settings, config.admin_password},
         args.port, session_constraint, mode_rules, config.ctf_overtime_min, config.respawn_delay_s,
-        config.spawn_reservation_distance_m, config.bots, config.bot_team, config.upnp);
+        config.spawn_reservation_distance_m, config.bots, config.bot_team, config.upnp,
+        unbound::ServeProfile{args.profile_out, args.profile_seconds,
+                              unbound::app::commandLineText("unbound-server", argc, argv)});
     return 0;
 }

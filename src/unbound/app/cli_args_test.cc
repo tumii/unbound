@@ -465,4 +465,14 @@ TEST(CliArgsTest, CameraTrackLeavesTheModeAndExplicitModeAlone) {
     EXPECT_TRUE(replay.explicit_mode);
 }
 
+TEST(CommandLineTextTest, NamesTheProgramThenEveryArgumentAfterArgvZero) {
+    std::vector<std::string> owned{"/opt/unbound/unbound-client", "--serve", "--profile-out",
+                                   "out dir"};
+    std::vector<char*> argv;
+    for (std::string& arg : owned) argv.push_back(arg.data());
+    EXPECT_EQ(unbound::app::commandLineText("play", static_cast<int>(argv.size()), argv.data()),
+              "play --serve --profile-out out dir");
+    EXPECT_EQ(unbound::app::commandLineText("play", 1, argv.data()), "play");
+}
+
 }  // namespace

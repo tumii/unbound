@@ -1,11 +1,12 @@
 /// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
 // clang-format off
-// <windows.h> must precede <objbase.h>/<shellapi.h>: both rely on the basic
+// <windows.h> must precede <mmsystem.h>/<objbase.h>/<shellapi.h>: they rely on the basic
 // Win32 types (HWND, WINAPI, ...) windows.h defines and do not include it
 // themselves. clang-format's Google-style include regrouping would otherwise
 // alphabetize these back to objbase/shellapi/windows.
 #include <windows.h>
+#include <mmsystem.h>
 #include <objbase.h>
 #include <shellapi.h>
 // clang-format on
@@ -176,6 +177,13 @@ std::optional<TrackedChild> spawnTracked(std::string const& exe_path,
 void openUrl(std::string const& url) {
     ensureComInitialized();
     (void)::ShellExecuteW(nullptr, L"open", widen(url).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+}
+
+TimerResolutionRequest::TimerResolutionRequest()
+    : m_raised(::timeBeginPeriod(1) == TIMERR_NOERROR) {}
+
+TimerResolutionRequest::~TimerResolutionRequest() {
+    if (m_raised) (void)::timeEndPeriod(1);
 }
 
 }  // namespace unbound::platform

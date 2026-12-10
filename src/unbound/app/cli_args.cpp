@@ -108,4 +108,13 @@ NetConfig applyFirstStartGuard(NetConfig parsed, bool setup_needed) {
     return parsed;
 }
 
+std::string commandLineText(std::string_view program, int argc, char** argv) {
+    std::string text(program);
+    for (int i = 1; i < argc; ++i) {
+        text += ' ';
+        text += argv[i];
+    }
+    return text;
+}
+
 }  // namespace unbound::app
