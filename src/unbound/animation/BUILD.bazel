@@ -1626,6 +1626,7 @@ cc_test(
     deps = [
         ":body_motion",
         ":body_motion_drive",
+        ":leg_swing",
         ":skeleton_frame",
         "//unbound/common:enum",
         "//unbound/common:suit",
@@ -1648,7 +1649,6 @@ cc_test(
 # leg_swing.hpp against its Doxygen, and the swung core mannequin's thigh-overlap bound.
 cc_test(
     name = "leg_swing_test",
-    size = "large",
     srcs = ["leg_swing_test.cc"],
     deps = [
         ":body",
