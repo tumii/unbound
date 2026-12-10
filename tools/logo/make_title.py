@@ -202,10 +202,10 @@ def title_svg(title, tagline, width, height, kicker=""):
     \detail viewBox "0 0 <width> <height>", width and height attributes equal to the size; the
     first drawn element is a full-frame rect filled #000000; then the title line and the tagline
     line (absent when tagline is ""), then the kicker line (absent when kicker is ""), each
-    drawn as make_logo.lettering draws (glow colour make_logo.GLOW, the glow filter, outline OUTLINE for the title and SMALL_OUTLINE for the
-    tagline and the kicker in their letter units; the kicker at scale s * TAGLINE_SCALE, ids
-    starting "kicker") at title_layout's positions. Every id is unique in the
-    document. Pure."""
+    drawn as make_logo.lettering draws (glow colour make_logo.GLOW, the glow filter, outline
+    OUTLINE for the title and SMALL_OUTLINE for the tagline and the kicker in their letter
+    units; the kicker at scale s * TAGLINE_SCALE, ids starting "kicker") at title_layout's
+    positions. Every id is unique in the document. Pure."""
     card = title_layout(title, tagline, width, height, kicker)
     s = card["scale"]
     defs, body = line_svg(title, "title", card["title"], s, make_logo.OUTLINE)
