@@ -1519,6 +1519,13 @@ Settings: two real machines on a LAN where possible, else `--host` + `--connect 
   2. The joiner dies (`/kill` or fall) and respawns. Correct: the panel stays without pressing anything. Wrong: it disappears until V W or `/ready`.
   3. The host types `/map <another map> tdm`. After the 3 s MAP CHANGE countdown and the load, the joiner spawns. Correct: the READY panel shows on the spawn screen and after spawning, nobody ready (a map change clears every ready flag). Wrong: no panel until the joiner readies. Over-corrected: the old map's ready marks carry over.
   4. Repeat step 3 with `/vote map <map>` passed by both. Same result.
+- P-NET-44 Version mismatch on connect (unphotographed: the scene viewer draws the connecting box only while waiting). Two builds whose newest `k_game_versions` row differs (e.g. `main` before and after the next version cut, each in its own checkout).
+  1. Host with one build: `./play --host`. Correct: its first `[net]` console line reads `[net] hosting version <V> on udp/7777; LAN addresses: ...` with its own version.
+  2. Join from the other build: `./play --connect 127.0.0.1` (or from a second machine).
+     - Correct: within about a second the connecting box reads "127.0.0.1:7777 refused the join", then "server is <host's V>, you are <yours>", then "close the window to quit"; the joiner's console prints the same text after `refused the join --`.
+     - Wrong: "the server is full", the waiting checklist, a hang, or a crash.
+  3. Repeat with the dedicated server (`./play --serve`): its first `[net]` line names the version, and the joiner sees the same box.
+  4. A same-version join still works on both host kinds.
 
 ## MOD Server, modes, tutorial
 - P-NET-42 Replay rounds leave the muzzle (3D, 1280x720).
