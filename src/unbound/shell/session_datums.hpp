@@ -364,7 +364,9 @@ struct SessionView {
     /// The inputs the server applied in the replay tick shown, one per agent (agent order of the
     /// recording), short edges held for `k_replay_input_edge_hold_ns` (`SpoolPublisher::publish`,
     /// `ReplayReader::inputsAt`). Empty on every live thread, in a replay without input records
-    /// (k_low, client files), on the first recorded tick and when the inputs do not decode.
+    /// (k_low, client files), on the first recorded tick, on a tick whose stepped world's agent
+    /// count differs from its input's entry count (a roster change), when the world fails to
+    /// decode and when only the inputs fail to decode (the world is then published as usual).
     std::shared_ptr<std::vector<ReplayAgentInput> const> replay_inputs =
         std::make_shared<std::vector<ReplayAgentInput> const>();
     std::shared_ptr<std::vector<AgentIdentity> const> roster =

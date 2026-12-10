@@ -119,8 +119,8 @@ class ReplayReader {
     ///   - The tick: `a` is the world record `worldAt(t)` takes as its `a` (the last world record
     ///     with time <= t, t clamped to [start, end]). The tick's input is the input record,
     ///     rebuilt along the input chain, whose time equals `a`'s (the last in file order when
-    ///     several share it). None (a k_low or client file, an orphan input delta, no input at
-    ///     that time): empty result.
+    ///     several share it). None (a file without input records -- k_low and client files have
+    ///     none --, an orphan input delta, no input at that time): empty result.
     ///   - Agent ids: entry i of that input belongs to agent i of the world record immediately
     ///     before `a` in time order (the world the tick stepped). Empty result when `a` is the
     ///     first world record or that world's agent count differs from the entry count. The
@@ -193,7 +193,7 @@ class ReplayReader {
     [[nodiscard]] std::size_t recordBefore(NanosecondI64 t) const;
     /// \brief The decoded input of `m_inputs[index]`, from the one cached input segment (first
     ///   decoding the records an `append` added to it) or after decoding its segment now, which
-    ///   replaces the cached one.
+    ///   replaces the cached one. A throw leaves no input segment cached.
     [[nodiscard]] WorldInput const& inputOf(std::size_t index);
 
     DecodedReplay m_replay;
