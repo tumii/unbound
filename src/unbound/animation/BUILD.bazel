@@ -164,6 +164,28 @@ cc_library(
     ],
 )
 
+# How a flying suit's legs swing into its jet plume (steeredJetDirection, legSwingOf,
+# legSwingStep, legSwingFootRoll), shared by body_motion_drive and the thruster pre-aim.
+cc_library(
+    name = "leg_swing",
+    srcs = ["leg_swing.cpp"],
+    hdrs = ["leg_swing.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":body_motion",
+        ":skeleton_frame",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/kinematics:steer",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "//unbound/state:agent",
+        "//unbound/state:rules",
+    ],
+)
+
 # The plain data of a per-agent gait.
 cc_library(
     name = "gait_state",
