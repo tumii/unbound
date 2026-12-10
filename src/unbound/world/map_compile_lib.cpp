@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -29,6 +30,7 @@
 #include "src/unbound/world/terrain_refine.hpp"
 #include "src/unbound/world/top_surface.hpp"
 #include "stb_image.h"
+#include "unbound/common/enum.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/game_mode.hpp"
@@ -41,6 +43,51 @@ using nlohmann::json;
 
 constexpr double k_pi = 3.14159265358979323846;
 constexpr double k_deg_to_rad = k_pi / 180.0;
+
+// The weapon and suit tokens a sign names, taken from `k_weapons` and `k_suits` at compile time.
+// The baker reads only these name tables at run time, so the tuning columns of the rows never
+// reach the map_compile binary and a tuning edit leaves the tool, and every baked map, as it is.
+constexpr auto k_weapon_names = [] {
+    std::array<std::string_view, weapon::k_weapons.size()> names{};
+    for (std::size_t i = 0; i < names.size(); ++i) names[i] = weapon::k_weapons[i].name;
+    return names;
+}();
+constexpr auto k_suit_names = [] {
+    std::array<std::string_view, suit::k_suits.size()> names{};
+    for (std::size_t i = 0; i < names.size(); ++i) names[i] = suit::k_suits[i].name;
+    return names;
+}();
+
+/// \brief `weapon::weaponFromName(token)` over `k_weapon_names`; the static_assert below holds the
+///   two lookups to the same answer on every row name and on a name no row has.
+constexpr std::optional<weapon::WeaponType> weaponFromToken(std::string_view token) {
+    for (std::size_t i = 0; i < k_weapon_names.size(); ++i) {
+        if (k_weapon_names[i] == token) return static_cast<weapon::WeaponType>(i);
+    }
+    return std::nullopt;
+}
+
+/// \brief `suit::suitFromName(token)` over `k_suit_names`; the static_assert below holds the two
+///   lookups to the same answer on every row name and on a name no row has.
+constexpr std::optional<suit::SuitType> suitFromToken(std::string_view token) {
+    for (std::size_t i = 0; i < k_suit_names.size(); ++i) {
+        if (k_suit_names[i] == token) return static_cast<suit::SuitType>(i);
+    }
+    return std::nullopt;
+}
+
+static_assert(
+    [] {
+        for (weapon::WeaponDescription const& d : weapon::k_weapons) {
+            if (weaponFromToken(d.name) != weapon::weaponFromName(d.name)) return false;
+        }
+        for (suit::SuitDescription const& d : suit::k_suits) {
+            if (suitFromToken(d.name) != suit::suitFromName(d.name)) return false;
+        }
+        return weaponFromToken("no such row") == weapon::weaponFromName("no such row") &&
+               suitFromToken("no such row") == suit::suitFromName("no such row");
+    }(),
+    "the baker's name lookups answer as weaponFromName and suitFromName");
 
 [[noreturn]] void fail(std::string const& message) {
     throw std::runtime_error("map_compile: " + message);
@@ -557,7 +604,7 @@ MapSign parseSign(json const& j, std::size_t index) {
         }
         if (has_weapon) {
             std::string const token = readString(j.at("weapon"), (ctx + ".weapon").c_str());
-            std::optional<weapon::WeaponType> const w = weapon::weaponFromName(token);
+            std::optional<weapon::WeaponType> const w = weaponFromToken(token);
             if (!w.has_value() || *w == weapon::WeaponType::k_none) {
                 failSign(index, "unknown weapon \"" + token + "\"");
             }
@@ -565,7 +612,7 @@ MapSign parseSign(json const& j, std::size_t index) {
             out.content.weapon = *w;
         } else {
             std::string const token = readString(j.at("suit"), (ctx + ".suit").c_str());
-            std::optional<suit::SuitType> const t = suit::suitFromName(token);
+            std::optional<suit::SuitType> const t = suitFromToken(token);
             if (!t.has_value()) failSign(index, "unknown suit \"" + token + "\"");
             out.content.source = stats ? SignSource::k_suit_stats : SignSource::k_suit_name;
             out.content.suit = *t;
@@ -2886,12 +2933,12 @@ json signToJson(MapSign const& sign) {
             break;
         case SignSource::k_weapon_name:
         case SignSource::k_weapon_stats:
-            j["weapon"] = std::string(weapon::name(sign.content.weapon));
+            j["weapon"] = std::string(k_weapon_names[toUnderlying(sign.content.weapon)]);
             j["show"] = sign.content.source == SignSource::k_weapon_stats ? "stats" : "name";
             break;
         case SignSource::k_suit_name:
         case SignSource::k_suit_stats:
-            j["suit"] = std::string(suit::name(sign.content.suit));
+            j["suit"] = std::string(k_suit_names[toUnderlying(sign.content.suit)]);
             j["show"] = sign.content.source == SignSource::k_suit_stats ? "stats" : "name";
             break;
     }

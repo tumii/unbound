@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
@@ -4941,6 +4942,42 @@ TEST(MapCompileSigns, ParsesTextWeaponAndSuitSigns) {
     EXPECT_EQ(spec.signs[3].content.suit, suit::SuitType::k_heavy);
     EXPECT_EQ(spec.signs[4].content.source, SignSource::k_suit_stats);
     EXPECT_EQ(spec.signs[4].content.suit, suit::SuitType::k_medium);
+}
+
+// Every weapon row's name but "none" and every suit row's name parse as signs of that weapon or
+// suit and serialize back to the same token.
+TEST(MapCompileSigns, EveryWeaponAndSuitTokenParsesToItsRowAndSerializesBack) {
+    std::string entries;
+    std::vector<weapon::WeaponType> weapons;
+    for (weapon::WeaponDescription const& d : weapon::k_weapons) {
+        if (d.type == weapon::WeaponType::k_none) continue;
+        weapons.push_back(d.type);
+        entries += R"({ "weapon": ")" + weaponToken(d.type) +
+                   R"(", "show": "name", "position_mm": [0, 0, 0], "height_mm": 1 },)";
+    }
+    for (suit::SuitDescription const& d : suit::k_suits) {
+        entries += R"({ "suit": ")" + suitToken(d.type) +
+                   R"(", "show": "stats", "position_mm": [0, 0, 0], "height_mm": 1 },)";
+    }
+    entries.pop_back();
+    ManifestSpec const spec = parseManifest(signManifest(entries));
+    ASSERT_EQ(spec.signs.size(), weapons.size() + suit::k_suits.size());
+    for (std::size_t i = 0; i < weapons.size(); ++i) {
+        EXPECT_EQ(spec.signs[i].content.source, SignSource::k_weapon_name);
+        EXPECT_EQ(spec.signs[i].content.weapon, weapons[i]) << weaponToken(weapons[i]);
+    }
+    for (std::size_t i = 0; i < suit::k_suits.size(); ++i) {
+        MapSign const& sign = spec.signs[weapons.size() + i];
+        EXPECT_EQ(sign.content.source, SignSource::k_suit_stats);
+        EXPECT_EQ(sign.content.suit, suit::k_suits[i].type) << suitToken(suit::k_suits[i].type);
+    }
+    ManifestSpec const again = parseManifest(serializeManifest(spec));
+    ASSERT_EQ(again.signs.size(), spec.signs.size());
+    for (std::size_t i = 0; i < spec.signs.size(); ++i) {
+        EXPECT_EQ(again.signs[i].content.source, spec.signs[i].content.source);
+        EXPECT_EQ(again.signs[i].content.weapon, spec.signs[i].content.weapon);
+        EXPECT_EQ(again.signs[i].content.suit, spec.signs[i].content.suit);
+    }
 }
 
 TEST(MapCompileSigns, AbsentSignsLeaveNone) {
