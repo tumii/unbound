@@ -549,6 +549,34 @@ TEST(LaunchFrameSmokeTest, TheTiltedMuzzleIsTheFiredOriginAndTheGunTiltsWithTheF
     EXPECT_EQ(gun_up, frame_up);
 }
 
+// The arm slot's half of the same promise: on every suit, a still agent whose arm fires grenade
+// launcher S, guided and warm, the arm slot current, laser on the floor 30 m ahead, gets a drawn
+// launch (so it tilts) and its arm muzzle posed with the launch frame is where the fire path
+// launches the next shot from.
+TEST(LaunchFrameSmokeTest, TheArmSlotsTiltedMuzzleIsTheFiredOriginOnEverySuit) {
+    GameMap const map = wideFlatFloor();
+    for (suit::SuitType const suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        PlayerState p = agentAt(k_light_id, suit, 0.0);
+        equip(p, InventorySlot::k_arm, WeaponType::k_grenade_launcher_s);
+        p.live.arm.item = ArmItem::k_weapon;
+        p.live.look.view_pitch = pitchOnFloorAhead(p, 30'000.0);
+        std::vector<PlayerState> const agents{p};
+        std::optional<BallisticLaunch> const launch =
+            drawnBallisticLaunch(agents, map, freeHeading(), p);
+        ASSERT_TRUE(launch.has_value()) << suit::name(suit);
+        std::vector<BallisticTilt> const tilts = ballisticTilts(agents, map, freeHeading());
+        ASSERT_EQ(tilts.size(), 1U) << suit::name(suit);
+        EXPECT_DOUBLE_EQ(tilts[0].elevation_rad, launch->elevation_rad);
+
+        WeaponAim const tilted = withLaunchFrame(weaponAimOf(p), p, toLength(launch->aim_point));
+        Vec3<Length> const fired =
+            toLength(fireLaunchBasis(p, launch->aim_point, nextShotId(p)).origin);
+        Vec3<Length> const drawn = muzzlePoint(p, tilted, p.live.projectiles_spawned);
+        EXPECT_LE(magnitude(drawn - fired), 1.5 * mm) << suit::name(suit);
+    }
+}
+
 // --- crosshairOwner ---
 
 TEST(CrosshairOwnerTest, FirstPersonFollowOwnsThirdPersonFollowHasNone) {
