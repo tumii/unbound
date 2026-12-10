@@ -92,8 +92,36 @@ inline constexpr std::string_view k_pick_team_first_line = "pick a team first";
 inline constexpr std::array<suit::SuitType, 3> k_unpicked_entrant_suits = {
     suit::SuitType::k_medium, suit::SuitType::k_light, suit::SuitType::k_heavy};
 
-/// \brief A joiner's poll actions closer together than this are dropped.
+/// \brief A joiner's ballots (k_poll_action votes and toggles, and its /y, /yes, /n, /no lines)
+///   closer together than this are dropped.
 inline constexpr std::int64_t k_poll_action_min_interval_ns = 1'000'000'000;
+
+/// \brief Host ticks (ticks since start, never the world tick) a joiner's repeated Hello must
+///   follow its last answered one to be answered again; an earlier one is ignored whole.
+/// \detail An honest client repeats its Hello at most every 500 ms (handshake and map-wait) or
+///   1 s (reconnect), so only duplicates and spam fall under it. A fresh peer's Hello is always
+///   answered.
+inline constexpr std::uint64_t k_hello_repeat_min_ticks = 25;
+
+/// \brief A joiner's reserve-only spawn request closer than this (host time) to its last applied
+///   one is held back, the latest held one replacing any earlier, and applied once the interval
+///   has passed (at a tick()); a non-reserve-only request discards a held one.
+/// \detail A reservation is a map pick or a loadout change, a human action far rarer than this;
+///   the limit caps how often one client can make the host re-send every spawn marker.
+inline constexpr std::int64_t k_reserve_request_min_interval_ns = 100'000'000;
+
+/// \brief After a vote fails, its caller (keyed by uid when its joiner has a non-zero one, else
+///   by agent id) may not call another for this long (host time); the host's own ego is exempt.
+inline constexpr std::int64_t k_vote_call_cooldown_ns = 30'000'000'000;
+
+/// \brief `/admin <password>` attempts a joiner may make within k_admin_login_window_ns; a
+///   further one is refused unread.
+/// \detail Counted per uid when the joiner has a non-zero one (kept across a reconnect), else per
+///   joiner slot; the host's own ego is never limited.
+inline constexpr std::size_t k_admin_login_attempts = 3;
+
+/// \brief The sliding window k_admin_login_attempts counts over (host time).
+inline constexpr std::int64_t k_admin_login_window_ns = 60'000'000'000;
 
 /// \brief Whole seconds GameHost holds a map change after announcing it (developer decision).
 inline constexpr int k_map_switch_hold_s = 3;
@@ -141,6 +169,11 @@ struct PendingMapSwitch {
 ///     chatCooldownRemainingNs at that host time rounded up to whole seconds, at least 1. An
 ///     accepted line takes routeChatOrCommand. The host's own ego (postLocalChat) is not
 ///     rate-limited.
+///   - Admin login limit: a joiner's `/admin` line with at least one argument counts as one
+///     attempt; one that would be its (k_admin_login_attempts + 1)-th within the last
+///     k_admin_login_window_ns is not run: the joiner alone gets the private line "too many admin
+///     attempts, wait <n> s", n = whole seconds (rounded up, at least 1) until the oldest counted
+///     attempt leaves the window. A refused attempt does not count.
 ///   - Command rights: a command line is run with CommandRights::k_host for k_ego_agent_id,
 ///     k_admin for a joiner held as admin, else k_player, and `admin_password` as set by
 ///     setAdminPassword. A returned GrantAdminCommand{agent} is applied at once (never queued):
@@ -163,7 +196,12 @@ struct PendingMapSwitch {
 ///     localPollAction for the host's), and once per tick() for the idle close and leavers; a
 ///     vote that passes there is queued at that moment, so a passed map vote's hold starts then
 ///     (at the current ticks since start), not at the next tick(). One vote at a time;
-///     voteRunning() tells.
+///     voteRunning() tells. A /y, /yes, /n or /no line is a ballot like the matching k_poll_action
+///     (applyPollAction): one equal to the sender's standing ballot is dropped silently, and a
+///     joiner's is subject to the same k_poll_action_min_interval_ns gate, sharing one budget with
+///     its k_poll_action. After a vote fails, its caller's next call within
+///     k_vote_call_cooldown_ns gets the private line "vote call blocked, wait <n> s" (n rounded up,
+///     at least 1) and opens nothing; a passed or cancelled vote leaves no cooldown.
 ///     Every vote line is clamped to k_max_chat_text_bytes. Broadcast (deliverChat,
 ///     k_server_chat_agent_id, ChatScope::k_all): the call "<caller> called a vote: <question>;
 ///     /y or /n (<yes>/<needed> yes)"; a ballot "<name> votes yes: <yes>/<needed> yes, <no> no"
@@ -268,6 +306,15 @@ struct PendingMapSwitch {
 ///     placed by selectSpawn like any request and not recorded as its last request. A promotion
 ///     that gives a joiner's agent a body sends that joiner one plain k_welcome, as a
 ///     k_spawn_request does.
+///   - Hello repeat: a Hello from a peer that already holds a slot, fewer than
+///     k_hello_repeat_min_ticks host ticks after the last Hello answered for it, is ignored whole.
+///     Every answered Hello also sends that peer the current k_roster (roster()) and
+///     k_spawn_markers (spawnMarkersFor(peer)) as plain datagrams.
+///   - Reserve-only spawn requests are rate limited per joiner (k_reserve_request_min_interval_ns).
+///   - Reliable outbox: a message refused by a joiner's full reliable outbox is counted
+///     (reliableSendsRefused()); the first refusal of each joiner slot prints one line to stdout,
+///     "[host] reliable outbox full for peer <peer>: messages are being dropped". A k_poll_state
+///     the outbox refused does not count as sent, so the next tick() tries it again.
 ///   Everything per-joiner (id, inputs, ack baseline, reliable streams, identity, spawn marker,
 ///   liveness) lives in one Joiner record, so nothing is special about the first client to
 ///   connect. Deliberately headless (no SDL) so the whole join/spawn/step/snapshot flow is
@@ -820,11 +867,15 @@ class GameHost {
     [[nodiscard]] std::uint64_t snapshotsSkippedForSize() const {
         return m_snapshots_skipped_for_size;
     }
+    /// \brief Messages the joiners' full reliable outboxes refused since construction, released
+    ///   joiners included (ReliableStream::refusedSends summed).
+    [[nodiscard]] std::uint64_t reliableSendsRefused() const;
 
     /// \brief Join metadata (names/colors -- NOT sim state, never in a snapshot): the host's own
     ///   identity comes from its config; each joiner announces its own via k_player_info.
-    /// \detail The known set is broadcast as k_roster on change and on a slow cadence (loss heals
-    ///   itself); bots carry no entry -- every screen derives "bot_<suit>" locally. Also calls
+    /// \detail The known set is broadcast as k_roster when its encoded bytes differ from the
+    ///   last k_roster broadcast, and on a slow cadence (loss heals itself); bots carry no entry --
+    ///   every screen derives "bot_<suit>" locally. Also calls
     ///   `GameServer::setAgentName(k_ego_agent_id, identity.name)`, so the scoreboard's own name
     ///   for the host follows every live identity edit, not just the first. `identity.agent_id`
     ///   is ignored: the host's roster entry is always `k_ego_agent_id`.
@@ -832,13 +883,16 @@ class GameHost {
     /// \brief The currently known identities, each with its `agent_id`: the host ego first (when
     ///   its identity has a non-empty name), then every joiner that has both an agent id and an
     ///   identity, then every setBotIdentity bot in ascending id.
+    /// \detail Every entry's `uid` is 0: a player's uid keys its takeover, mute, ban and cooldowns,
+    ///   so it never leaves the host.
     std::vector<AgentIdentity> roster() const;
 
     /// \brief Every known reservation (host ego + joiners that ever sent a spawn request past the
     ///   team-pick check; a request refused for having no team pick records none), the
-    ///   k_spawn_markers payload of the record feed. Each entry carries the holder's `agent_id`
-    ///   (k_ego_agent_id for the host itself, k_unspawned_agent_id for a joiner without an agent
-    ///   id) and current team alongside its marker -- never the marker alone.
+    ///   k_spawn_markers payload of the record feed. tick() sends the markers when this list's
+    ///   encoding differs from the last one sent, and on the slow cadence. Each entry carries the
+    ///   holder's `agent_id` (k_ego_agent_id for the host itself, k_unspawned_agent_id for a joiner
+    ///   without an agent id) and current team alongside its marker -- never the marker alone.
     std::vector<SpawnMarkerEntryData> spawnMarkers() const;
 
     /// \brief The k_spawn_markers payload sent to the joiner at `peer`: spawnMarkers() without
@@ -995,7 +1049,37 @@ class GameHost {
         std::optional<std::int64_t> last_poll_action_ns;
         // Held as admin (a GrantAdminCommand); cleared by its next Hello.
         bool is_admin = false;
+        // Host tick (m_ticks_since_start) of the last Hello answered for it
+        // (k_hello_repeat_min_ticks).
+        std::optional<std::uint64_t> last_hello_tick;
+        // Host time of its last applied reserve-only spawn request, and the newest one held back
+        // by k_reserve_request_min_interval_ns.
+        std::optional<std::int64_t> last_reserve_ns;
+        std::optional<SpawnRequestData> deferred_reserve;
+        // Host times of its counted /admin attempts while it has no uid (k_admin_login_attempts).
+        std::deque<std::int64_t> admin_attempts_ns;
+        // Whether its stream's first refused send has been logged.
+        bool refusal_logged = false;
     };
+    /// \brief The part of a SpawnRequest every request shares: records it as `joiner`'s last
+    ///   request, then, past the team-pick check (the class's "No body before a team"), places it
+    ///   with selectSpawn, records the result as its spawn marker and marks the markers dirty.
+    ///   Returns the placed point and the team it was placed for; nullopt when the team-pick check
+    ///   stopped it.
+    struct PlacedRequest {
+        SpawnPoint point;
+        std::uint8_t team = 0;
+    };
+    std::optional<PlacedRequest> placeSpawnRequest(Joiner& joiner, SpawnRequestData const& request);
+    /// \brief Whether `agent` may make one more /admin attempt now; counts it when it may. A
+    ///   refusal sends the private "too many admin attempts" line.
+    bool admitAdminAttempt(std::uint64_t agent);
+    /// \brief A /y, /yes, /n or /no line from `agent` as a ballot: the joiner gate of
+    ///   k_poll_action_min_interval_ns (joiners only), then applyPollAction.
+    void castChatBallot(std::uint64_t agent, bool yes);
+    /// \brief The key the vote-call cooldown of `agent` is stored under: {true, uid} for a joiner
+    ///   with a non-zero uid, else {false, agent}.
+    [[nodiscard]] std::pair<bool, std::uint64_t> voteCallKey(std::uint64_t agent);
     /// \brief Runs `agent`'s poll action: a vote action equal to its standing ballot on the running
     ///   vote is dropped (returns false); else the ballot (handleVoteCommand) or toggleReady runs
     ///   and it returns true.
@@ -1259,6 +1343,15 @@ class GameHost {
     // Chat cooldowns of joiners with a non-zero uid (see chatCooldownOf); never pruned, since a
     // lapsed entry judges like a fresh one.
     std::map<std::uint64_t, ChatCooldown> m_chat_cooldowns_by_uid;
+    // Counted /admin attempts of joiners with a non-zero uid (see admitAdminAttempt).
+    std::map<std::uint64_t, std::deque<std::int64_t>> m_admin_attempts_by_uid;
+    // Host time until which each caller key (voteCallKey) may not call a vote.
+    std::map<std::pair<bool, std::uint64_t>, std::int64_t> m_vote_call_blocked_until;
+    // The last k_roster and full k_spawn_markers bytes sent, so an unchanged set is not re-sent.
+    std::vector<std::byte> m_last_roster_bytes;
+    std::vector<std::byte> m_last_spawn_markers_bytes;
+    // Refusals of reliable outboxes of joiners already released (see reliableSendsRefused).
+    std::uint64_t m_released_reliable_refusals = 0;
     std::set<std::uint64_t> m_muted_agents;
     std::uint32_t m_mode_changes = 0;
     bool m_record_feed_enabled = false;

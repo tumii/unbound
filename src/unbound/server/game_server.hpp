@@ -53,6 +53,22 @@ namespace unbound {
 inline constexpr std::size_t k_server_history_capacity =
     static_cast<std::size_t>(k_action_late_window_ticks) + 1;
 
+/// \brief How far ahead of the server's world tick a client may tag its controls and actions, in
+///   ticks; queueControls drops and queueActions refuses (`k_gate_closed`) anything tagged later.
+/// \detail Well above an honest client's lead (at most 20 ticks, `k_lead_cap_ticks` in
+///   client/input_lead.hpp) and equal to the 64 tags queueControls keeps per agent, so a
+///   far-future tag can neither displace near ones nor wait forever in a queue.
+inline constexpr std::int64_t k_max_authored_lead_ticks = 64;
+
+/// \brief The most authored actions queueActions takes for one agent and one action tick, summed
+///   over every message for that tick; the actions of a message that would pass it are refused
+///   `k_gate_closed`.
+/// \detail One k_actions message carries at most this many (`k_max_actions_per_message`) and an
+///   honest client sends one message per predicted tick, so honest play never reaches it. It bounds
+///   what one client can make a tick simulate: each authored action can cost the server an agent
+///   step.
+inline constexpr std::size_t k_max_authored_actions_per_tick = k_max_actions_per_message;
+
 /// \brief The authoritative, headless game server: owns the canonical WorldState and advances it
 ///   one fixed tick at a time via stepWorld -- the exact same deterministic kernel the client
 ///   runs, with no SDL/render dependency.
@@ -361,8 +377,9 @@ class GameServer {
     /// \brief Buffers controls tagged for a future tick, applied at exactly that tick (the last
     ///   applied controls coast otherwise).
     /// \detail Controls for an already-produced tick are dropped (that tick, produced without
-    ///   them, is what lateControlsDropped() counts); a re-send of an already-queued tag overwrites
-    ///   it; at most 64 tags are kept per agent (the oldest dropped).
+    ///   them, is what lateControlsDropped() counts), and so are controls tagged more than
+    ///   k_max_authored_lead_ticks ticks after state().tick; a re-send of an already-queued tag
+    ///   overwrites it; at most 64 tags are kept per agent (the oldest dropped).
     void queueControls(std::uint64_t agent_id, PlayerControls controls);
 
     /// \brief Takes one tick's authored actions of `agent_id`.
@@ -372,6 +389,11 @@ class GameServer {
     ///   tick is rejected `k_gate_closed` as a whole. An author absent from the world gets
     ///   `k_rejected`/`k_no_body` for every action.
     ///   Whatever the outcome, the list's highest seq raises highestActionSeq(agent_id).
+    ///   Before any other judgement, a T more than k_max_authored_lead_ticks ticks after the world
+    ///   tick is rejected `k_gate_closed` and one at least k_action_late_window_ticks ticks before
+    ///   it `k_too_late`, every action of the list; then a list that would take the actions taken
+    ///   for `agent_id` at T (by every earlier list for T since the agent last lost its body or
+    ///   the world was reset) past k_max_authored_actions_per_tick is rejected `k_gate_closed`.
     ///   A future T (after the current world tick) waits for its tick, appended in arrival order
     ///   (at most 64 ticks are kept per agent; the oldest tick's actions are dropped with
     ///   `k_rejected`/`k_too_late` verdicts). An already-produced T is late, with lateness `L =
@@ -926,8 +948,12 @@ class GameServer {
     std::unordered_map<std::uint64_t, std::vector<AgentAction>> m_late_actions;
     std::vector<std::pair<std::uint64_t, ActionVerdict>> m_verdicts;
     std::unordered_map<std::uint64_t, std::uint64_t> m_highest_action_seq;
-    /// \brief Forgets every buffered control and action of `agent_id` (not the authored mark nor
-    ///   the highest seq), rejecting each dropped queued or accepted-late action `k_no_body`.
+    // Per authored agent, the actions queueActions took per action tick (tag ns -> count), for
+    // k_max_authored_actions_per_tick; ticks too old to be taken again are pruned on each call.
+    std::unordered_map<std::uint64_t, std::map<std::int64_t, std::size_t>> m_actions_taken;
+    /// \brief Forgets every buffered control and action of `agent_id` and its per-tick action
+    ///   counts (not the authored mark nor the highest seq), rejecting each dropped queued or
+    ///   accepted-late action `k_no_body`.
     void dropAuthoredQueues(std::uint64_t agent_id);
     /// \brief The input of authored `agent_id` for the tick at `produced_ns`: its controls tagged
     ///   for that tick (else the last applied ones) and its actions queued for that tick, then its

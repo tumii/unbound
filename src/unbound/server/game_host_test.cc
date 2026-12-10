@@ -626,6 +626,161 @@ TEST(GameHostTest, BroadcastsSpawnMarkersWithHostAndJoiner) {
     EXPECT_TRUE(markers_seen) << "no spawn-markers datagram with both entries arrived";
 }
 
+// A host with the ego and one spawned joiner, pumped tick by tick with a count of the datagrams
+// of each type the joiner received (plain, not unwrapped).
+struct AbuseRig {
+    GameMap map = makeFlatMap();
+    LoopbackLink link;
+    GameHost host;
+    std::uint64_t joiner_id = k_unspawned_agent_id;
+    std::map<MessageType, int> received;
+
+    AbuseRig()
+        : host(
+              map,
+              [] {
+                  WorldState initial;
+                  initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+                  return initial;
+              }(),
+              &link.server(), [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); },
+              256, 5) {
+        host.setSpawnReservationDistance(0.0);
+        joiner_id = handshake(host, link);
+    }
+
+    void pump(int ticks) {
+        for (int t = 0; t < ticks; ++t) {
+            link.advance();
+            host.poll();
+            host.tick();
+            link.advance();
+            for (auto const& [from, dg] : link.client().receive()) ++received[messageType(dg)];
+        }
+    }
+
+    // Pumps until a slow-cadence k_roster arrives (nothing else changes the roster meanwhile),
+    // so the next k_roster_rebroadcast_ticks - 1 ticks carry no cadence broadcast.
+    void pumpPastCadence() {
+        int const before = received[MessageType::k_roster];
+        for (std::uint64_t t = 0;
+             t <= k_roster_rebroadcast_ticks && received[MessageType::k_roster] == before; ++t) {
+            pump(1);
+        }
+        ASSERT_GT(received[MessageType::k_roster], before);
+    }
+};
+
+// A Hello from a joiner already holding a slot is answered again only once
+// k_hello_repeat_min_ticks host ticks have passed since the last answered one.
+TEST(GameHostAbuseTest, ARepeatedHelloInsideTheRepeatIntervalIsIgnored) {
+    AbuseRig rig;
+    ASSERT_NE(rig.joiner_id, k_unspawned_agent_id);
+    rig.received.clear();
+    rig.link.client().send(encodeHello());
+    rig.pump(5);
+    EXPECT_EQ(rig.received[MessageType::k_welcome], 0);
+
+    rig.pump(static_cast<int>(k_hello_repeat_min_ticks));
+    rig.link.client().send(encodeHello());
+    rig.pump(2);
+    EXPECT_EQ(rig.received[MessageType::k_welcome], 1);
+    EXPECT_GE(rig.received[MessageType::k_roster], 1) << "an answered Hello carries the roster";
+    EXPECT_GE(rig.received[MessageType::k_spawn_markers], 1)
+        << "an answered Hello carries the spawn markers";
+}
+
+// No roster entry, on the host or on the wire, carries a uid.
+TEST(GameHostAbuseTest, TheRosterNeverCarriesAUid) {
+    AbuseRig rig;
+    rig.host.setLocalIdentity(AgentIdentity{.name = "hosty", .uid = 7});
+    rig.link.client().send(encodePlayerInfo(AgentIdentity{.name = "joiny", .uid = 42}));
+    std::vector<AgentIdentity> last_wire;
+    for (int t = 0; t < 10; ++t) {
+        rig.link.advance();
+        rig.host.poll();
+        rig.host.tick();
+        rig.link.advance();
+        for (auto const& [from, dg] : rig.link.client().receive()) {
+            if (messageType(dg) == MessageType::k_roster) last_wire = decodeRoster(dg);
+        }
+    }
+    std::vector<AgentIdentity> const roster = rig.host.roster();
+    ASSERT_EQ(roster.size(), 2u);
+    ASSERT_EQ(last_wire.size(), 2u);
+    for (AgentIdentity const& entry : roster) EXPECT_EQ(entry.uid, 0u);
+    for (AgentIdentity const& entry : last_wire) EXPECT_EQ(entry.uid, 0u);
+}
+
+// An unchanged re-announce sends no roster; a changed one does, once.
+TEST(GameHostAbuseTest, OnlyAChangedRosterIsBroadcast) {
+    AbuseRig rig;
+    AgentIdentity const identity{.name = "joiny", .body_color = {1, 2, 3, 255}};
+    rig.link.client().send(encodePlayerInfo(identity));
+    rig.pump(5);
+    rig.pumpPastCadence();
+    rig.received.clear();
+    for (int i = 0; i < 5; ++i) {
+        rig.link.client().send(encodePlayerInfo(identity));
+        rig.pump(2);
+    }
+    EXPECT_EQ(rig.received[MessageType::k_roster], 0);
+    AgentIdentity renamed = identity;
+    renamed.name = "joiny2";
+    rig.link.client().send(encodePlayerInfo(renamed));
+    rig.pump(2);
+    EXPECT_EQ(rig.received[MessageType::k_roster], 1);
+}
+
+// Reserve-only requests closer than k_reserve_request_min_interval_ns are held back; the newest
+// held one lands once the interval has passed. An unchanged marker list is not re-sent.
+TEST(GameHostAbuseTest, ReserveOnlyRequestsAreRateLimitedAndUnchangedMarkersNotResent) {
+    AbuseRig rig;
+    auto const reserve_at = [&](std::int64_t x_mm) {
+        SpawnRequestData request{defaultLoadout(suit::SuitType::k_light), x_mm, 5000};
+        request.reserve_only = true;
+        rig.link.client().send(encodeSpawnRequest(request));
+    };
+    auto const joiner_marker_x = [&]() -> std::optional<std::int64_t> {
+        for (SpawnMarkerEntryData const& entry : rig.host.spawnMarkers()) {
+            if (entry.agent_id == rig.joiner_id) return entry.marker.x_mm;
+        }
+        return std::nullopt;
+    };
+    int const interval_ticks =
+        static_cast<int>(k_reserve_request_min_interval_ns / k_physics_tick_ns);
+    rig.pump(interval_ticks);
+    reserve_at(-2000);
+    rig.pump(1);
+    std::optional<std::int64_t> const first = joiner_marker_x();
+    ASSERT_TRUE(first.has_value());
+    reserve_at(1000);
+    reserve_at(2000);
+    rig.pump(1);
+    EXPECT_EQ(joiner_marker_x(), first) << "a request inside the interval landed at once";
+    rig.pump(interval_ticks);
+    std::optional<std::int64_t> const held = joiner_marker_x();
+    ASSERT_TRUE(held.has_value());
+    EXPECT_NE(*held, *first) << "the held request never landed";
+
+    // The same spot again, past the interval and the cadence: no marker datagram goes out.
+    rig.pumpPastCadence();
+    rig.received.clear();
+    reserve_at(2000);
+    rig.pump(5);
+    EXPECT_EQ(joiner_marker_x(), held);
+    EXPECT_EQ(rig.received[MessageType::k_spawn_markers], 0);
+}
+
+// Messages a full reliable outbox refuses are counted.
+TEST(GameHostAbuseTest, AFullReliableOutboxIsCounted) {
+    AbuseRig rig;
+    ASSERT_NE(rig.joiner_id, k_unspawned_agent_id);
+    EXPECT_EQ(rig.host.reliableSendsRefused(), 0u);
+    for (int i = 0; i < 1100; ++i) rig.host.postLocalChat(ChatScope::k_all, "line");
+    EXPECT_GT(rig.host.reliableSendsRefused(), 0u);
+}
+
 // Field-wise equality of two marker lists (SpawnMarkerEntryData has no operator==).
 void expectSameMarkers(std::vector<SpawnMarkerEntryData> const& got,
                        std::vector<SpawnMarkerEntryData> const& want) {
@@ -2399,7 +2554,7 @@ TEST(GameHostTest, GameHostEmitsReliableEventsUnderLoss) {
     std::uint64_t my_id = k_unspawned_agent_id;
     bool spawn_sent = false;
     for (int t = 0; t < 200 && my_id == k_unspawned_agent_id; ++t) {
-        if (t % 10 == 0 && !spawn_sent) link.client().send(encodeHello());
+        if (t % 30 == 0 && !spawn_sent) link.client().send(encodeHello());
         link.advance();
         host.poll();
         host.tick();

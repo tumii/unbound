@@ -1009,6 +1009,70 @@ TEST(UdpChannelTest, SendQueryViolatingItsPreconditionSendsNothing) {
     EXPECT_EQ(got->size(), k_max_datagram_bytes);
 }
 
+// One receive() reads at most k_max_datagrams_per_receive datagrams; the rest wait for the next.
+TEST(UdpChannelTest, OneReceiveReadsAtMostItsCapAndLeavesTheRestQueued) {
+    std::unique_ptr<UdpChannel> server;
+    try {
+        server = std::make_unique<UdpChannel>(0);
+    } catch (std::exception const& e) {
+        GTEST_SKIP() << "no loopback UDP available here: " << e.what();
+    }
+    RawSocket raw;
+    ASSERT_TRUE(raw.open());
+    std::size_t const sent = UdpChannel::k_max_datagrams_per_receive + 200;
+    for (std::size_t i = 0; i < sent; ++i) raw.sendTo(server->localPort(), {std::byte{7}});
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    std::size_t const first = server->receive().size();
+    std::size_t total = first;
+    for (int i = 0; i < 100; ++i) {
+        total += server->receive().size();
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    EXPECT_LE(first, UdpChannel::k_max_datagrams_per_receive);
+    if (total > UdpChannel::k_max_datagrams_per_receive) {
+        EXPECT_EQ(first, UdpChannel::k_max_datagrams_per_receive)
+            << "more than the cap was queued, so the first call must have read exactly the cap";
+    }
+    EXPECT_GT(total, 0U);
+}
+
+// Verified queries from one address are answered k_query_answers_per_window times per window;
+// the rest are dropped; once the window has passed, the address is answered again.
+TEST(UdpChannelTest, VerifiedQueriesAreAnsweredAtMostTheWindowLimitPerAddress) {
+    std::vector<std::byte> const reply = payloadOf(40, 9);
+    std::unique_ptr<UdpChannel> server;
+    int responder_calls = 0;
+    try {
+        server = std::make_unique<UdpChannel>(0);
+        server->setQueryResponder(k_answered_query_byte, [&] {
+            ++responder_calls;
+            return reply;
+        });
+    } catch (std::exception const& e) {
+        GTEST_SKIP() << "no loopback UDP available here: " << e.what();
+    }
+    RawSocket raw;
+    ASSERT_TRUE(raw.open());
+    std::optional<std::vector<std::byte>> const challenge =
+        exchange(*server, raw, withTrailer(k_answered_query_byte, std::vector<std::byte>(8)));
+    ASSERT_TRUE(isChallenge(challenge));
+    std::vector<std::byte> const query = withTrailer(k_answered_query_byte, trailerOf(*challenge));
+
+    std::size_t const asked = UdpChannel::k_query_answers_per_window + 8;
+    for (std::size_t i = 0; i < asked; ++i) raw.sendTo(server->localPort(), query);
+    for (int i = 0; i < 50; ++i) {
+        (void)server->receive();
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    std::size_t answers = 0;
+    while (raw.recv().has_value()) ++answers;
+    EXPECT_EQ(answers, UdpChannel::k_query_answers_per_window);
+    EXPECT_EQ(responder_calls, static_cast<int>(UdpChannel::k_query_answers_per_window));
+
+    std::this_thread::sleep_for(UdpChannel::k_query_window);
+    EXPECT_EQ(exchange(*server, raw, query), reply) << "the next window answers again";
+}
+
 }  // namespace
 
 }  // namespace unbound
