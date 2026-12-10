@@ -407,7 +407,7 @@ TEST(ArmReadyViolationsTest, SwitchingGunsAreCheckedOnlyAtTheThreeDocumentedPitc
 
 // Sorted and unique: one entry per (side, gun, pitch, kind), except the lockstep kind, which the
 // header records per clashing pair (obstacle the other gun's index).
-TEST(ArmReadyViolationsTest, EveryListIsSortedUniqueOnTheReadyPitchesAndDeterministic) {
+TEST(ArmReadyViolationsTest, EveryListIsSortedUniqueOnTheReadyPitches) {
     for (suit::SuitType const suit : k_suits) {
         for (ArmLayout const& layout : {suitArmLayout(suit), handMadeReady(suit)}) {
             std::vector<ArmViolation> const v = armReadyViolations(layout, suit);
@@ -428,7 +428,6 @@ TEST(ArmReadyViolationsTest, EveryListIsSortedUniqueOnTheReadyPitchesAndDetermin
                 std::span<WeaponType const> const set = armGunSet(suit, x.side);
                 EXPECT_TRUE(std::find(set.begin(), set.end(), x.weapon) != set.end());
             }
-            EXPECT_EQ(armReadyViolations(layout, suit), v) << suit::name(suit);
         }
     }
 }

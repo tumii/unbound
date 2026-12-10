@@ -46,7 +46,7 @@ When plan 2 gives an arm weapon a ballistic launch, the utility arm's gun, muzzl
 
 - Module: `//unbound/kinematics:weapon_pose` (header only), `//src/unbound/animation:arm_ready`, plus comment-only edits in `//src/unbound/render:api`, `render/renderer3d_impl.cpp` and `animation/reload_pose.hpp`. No new dependency edge, no BUILD change.
 - `launch_frame` is presentation only. The sim never sets it: `fireLaunchBasis` aims with `weaponAim(...)` toward the launch aim point. So no kernel, snapshot or hold-table change.
-- Reach under tilt (probe `guided-arm-1`, `generated/probe/guided-arm-1/`, BASE `298d2bcf356b13837f1fbecaf559c7c6e8f070a5`):
+- Reach under tilt (probe `guided-arm-1`, `probes/guided-arm-1/`, BASE `298d2bcf356b13837f1fbecaf559c7c6e8f070a5`):
   - Grid: the utility arm (side +1) holding every gravity arm weapon (chaingun S, grenade launcher S, impaler S, imploder S, and the other small gravity weapons that fit the arm). View pitch -60..60 in 30° steps, tilt 0..60 in 15° steps, combined elevation ≤ 89°. The gun is in the tilted frame; body, root and chest face the view.
   - `railArmSolve(...).reached` holds on every row (84 rows per suit). Minimum comfort margin: light 28.8 mm, medium 25.5 mm, heavy 1.9 mm. Each equals the margin at tilt 0, because the margin depends only on suit and combined elevation.
   - Sanity line passed: tilt-0 rows equal production `railArmPose` bit for bit.

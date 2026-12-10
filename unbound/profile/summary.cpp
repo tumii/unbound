@@ -4,9 +4,9 @@
 
 #include <algorithm>
 #include <cstddef>
-#include <iterator>
 #include <numeric>
 #include <string>
+#include <string_view>
 #include <utility>
 
 namespace unbound::profile {
@@ -29,28 +29,52 @@ struct ScopeAccumulator {
     std::vector<std::int64_t> per_frame_ns;
     std::int64_t frame_sum_ns = 0;
     bool in_frame = false;
+    /// The name as the first event of it spelled it (its characters' address included).
+    std::string_view first_name;
 };
 
 }  // namespace
 
-DurationStats durationStats(std::vector<std::int64_t> durations_ns) {
-    if (durations_ns.empty()) {
+namespace {
+
+/// \brief durationStats of `sorted_ns`.
+/// \pre `sorted_ns` is sorted ascending.
+DurationStats sortedDurationStats(std::vector<std::int64_t> const& sorted_ns) {
+    if (sorted_ns.empty()) {
         return {};
     }
-    std::ranges::sort(durations_ns);
-    long double const sum = std::accumulate(durations_ns.begin(), durations_ns.end(), 0.0L);
+    long double const sum = std::accumulate(sorted_ns.begin(), sorted_ns.end(), 0.0L);
     return DurationStats{
-        .mean_us =
-            static_cast<double>(sum / static_cast<long double>(durations_ns.size()) / 1000.0L),
-        .p50_us = microseconds(nearestRank(durations_ns, 50)),
-        .p95_us = microseconds(nearestRank(durations_ns, 95)),
-        .p99_us = microseconds(nearestRank(durations_ns, 99)),
-        .max_us = microseconds(durations_ns.back()),
+        .mean_us = static_cast<double>(sum / static_cast<long double>(sorted_ns.size()) / 1000.0L),
+        .p50_us = microseconds(nearestRank(sorted_ns, 50)),
+        .p95_us = microseconds(nearestRank(sorted_ns, 95)),
+        .p99_us = microseconds(nearestRank(sorted_ns, 99)),
+        .max_us = microseconds(sorted_ns.back()),
     };
 }
 
-ThreadSummary summarize(std::string_view thread_name, std::span<FrameRecord const> frames,
-                        std::optional<std::int64_t> budget_ns) {
+/// \brief The accumulator of `name` in `accumulators`, nullptr when none.
+/// \detail Scope names are mostly string literals, so the same name usually shares its
+///   characters' address; that cheap match is tried before comparing the text.
+ScopeAccumulator* accumulatorOf(std::vector<ScopeAccumulator>& accumulators,
+                                std::string_view name) {
+    for (ScopeAccumulator& entry : accumulators) {
+        if (entry.first_name.data() == name.data() && entry.first_name.size() == name.size()) {
+            return &entry;
+        }
+    }
+    for (ScopeAccumulator& entry : accumulators) {
+        if (entry.summary.name == name) {
+            return &entry;
+        }
+    }
+    return nullptr;
+}
+
+/// \brief summarize over `frames`, each element reached through `frameOf`.
+template <typename Frames, typename FrameOf>
+ThreadSummary summarizeFrames(std::string_view thread_name, Frames const& frames,
+                              FrameOf const& frame_of, std::optional<std::int64_t> budget_ns) {
     ThreadSummary result;
     result.thread_name = std::string(thread_name);
     result.budget_ns = budget_ns;
@@ -59,17 +83,18 @@ ThreadSummary summarize(std::string_view thread_name, std::span<FrameRecord cons
     std::vector<std::int64_t> frame_durations;
     frame_durations.reserve(frames.size());
     std::int64_t frame_total_ns = 0;
-    for (FrameRecord const& frame : frames) {
+    for (auto const& element : frames) {
+        FrameRecord const& frame = frame_of(element);
         frame_durations.push_back(frame.duration_ns);
         frame_total_ns += frame.duration_ns;
         if (budget_ns.has_value() && frame.duration_ns > *budget_ns) {
             ++result.over_budget;
         }
     }
-    result.frame = durationStats(frame_durations);
-    if (!frames.empty()) {
+    if (!frame_durations.empty()) {
         std::vector<std::int64_t> sorted = frame_durations;
         std::ranges::sort(sorted);
+        result.frame = sortedDurationStats(sorted);
         std::int64_t const slow_threshold_ns = k_slow_frame_factor * nearestRank(sorted, 50);
         result.slow_frames = std::ranges::count_if(
             frame_durations,
@@ -78,18 +103,18 @@ ThreadSummary summarize(std::string_view thread_name, std::span<FrameRecord cons
 
     std::vector<ScopeAccumulator> accumulators;
     std::vector<std::size_t> touched;
-    for (FrameRecord const& frame : frames) {
+    for (auto const& element : frames) {
+        FrameRecord const& frame = frame_of(element);
         touched.clear();
         for (ScopeEvent const& event : frame.scopes) {
-            auto found = std::ranges::find_if(accumulators, [&](ScopeAccumulator const& entry) {
-                return entry.summary.name == event.name;
-            });
-            if (found == accumulators.end()) {
+            ScopeAccumulator* found = accumulatorOf(accumulators, event.name);
+            if (found == nullptr) {
                 ScopeAccumulator entry;
                 entry.summary.name = std::string(event.name);
                 entry.summary.depth = event.depth;
+                entry.first_name = event.name;
                 accumulators.push_back(std::move(entry));
-                found = std::prev(accumulators.end());
+                found = &accumulators.back();
             }
             ScopeAccumulator& entry = *found;
             ++entry.summary.calls;
@@ -97,8 +122,7 @@ ThreadSummary summarize(std::string_view thread_name, std::span<FrameRecord cons
             entry.frame_sum_ns += event.duration_ns;
             if (!entry.in_frame) {
                 entry.in_frame = true;
-                touched.push_back(
-                    static_cast<std::size_t>(std::distance(accumulators.begin(), found)));
+                touched.push_back(static_cast<std::size_t>(found - accumulators.data()));
             }
         }
         for (std::size_t const index : touched) {
@@ -119,6 +143,27 @@ ThreadSummary summarize(std::string_view thread_name, std::span<FrameRecord cons
         result.scopes.push_back(std::move(entry.summary));
     }
     return result;
+}
+
+}  // namespace
+
+DurationStats durationStats(std::vector<std::int64_t> durations_ns) {
+    std::ranges::sort(durations_ns);
+    return sortedDurationStats(durations_ns);
+}
+
+ThreadSummary summarize(std::string_view thread_name, std::span<FrameRecord const> frames,
+                        std::optional<std::int64_t> budget_ns) {
+    return summarizeFrames(
+        thread_name, frames, [](FrameRecord const& frame) -> FrameRecord const& { return frame; },
+        budget_ns);
+}
+
+ThreadSummary summarize(std::string_view thread_name, std::span<FrameRecord const* const> frames,
+                        std::optional<std::int64_t> budget_ns) {
+    return summarizeFrames(
+        thread_name, frames, [](FrameRecord const* frame) -> FrameRecord const& { return *frame; },
+        budget_ns);
 }
 
 }  // namespace unbound::profile

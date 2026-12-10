@@ -84,6 +84,16 @@ inline constexpr double k_reservation_search_step_mm = 1000.0;
                                      double min_separation_mm,
                                      std::optional<Slice> const& clamp_plane);
 
+/// \brief The request a server places for an entrant with no spawn pick on record: the anchor
+///   (planShapeAnchorMm) of the first spawn zone in map order that serves `team_id` right now
+///   (zoneTeamServes over effectiveSpawnZoneTeam), else the centre of effectivePlayBounds(map)
+///   (the circle's centre, the rectangle's midpoint) when no zone serves it.
+/// \detail The result is a request, not a placement: selectSpawn still clamps it, holds it to a
+///   zone and keeps it off reservations. Pure; team_id of the result is 0.
+/// \pre `zone_owners.empty() || zone_owners.size() == map.zones.size()`.
+[[nodiscard]] SpawnPoint defaultSpawnRequest(GameMap const& map, std::uint8_t team_id,
+                                             std::span<std::uint8_t const> zone_owners);
+
 /// \brief The picker's refusal rule, the client half of selectSpawn: false when the point lies
 ///   outside effectivePlayBounds(map), outside every zone this team may use (when the map declares
 ///   any), or when reservationBlocks it. A point this accepts is returned unchanged by selectSpawn.

@@ -10,10 +10,12 @@
 // SDL_GPU SPIR-V binding convention (SDL_gpu.h, SDL_CreateGPUShader): vertex
 // uniform buffers live in set = 1.
 
-layout(location = 0) in vec3 in_position;  // unit-cube corner, world-space axes
+// unit-cube corner, world-space axes
+layout(location = 0) in vec3 in_position;
 
 layout(set = 1, binding = 0) uniform VertParams {
-    mat4 view_rotation;  // camera rotation only, translation stripped
+    // camera rotation only, translation stripped
+    mat4 view_rotation;
     mat4 projection;
 } u;
 

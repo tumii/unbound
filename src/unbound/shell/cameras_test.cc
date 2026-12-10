@@ -658,6 +658,18 @@ TEST_F(CamerasTest, SpectatorTargetsLeaveOutABodilessEgo) {
     EXPECT_EQ(targets[0].spawn.agent_id, 5u);
 }
 
+TEST_F(CamerasTest, RefillSpectatorTargetsReplacesWhatTheVectorHeld) {
+    setView(true, ui::BodilessKind::k_owed, {makeAgent(5), makeAgent(9)});
+    m_state.debug_spectate = true;
+    std::vector<PlayerState> targets{makeAgent(1), makeAgent(2), makeAgent(3), makeAgent(4)};
+    refillSpectatorTargets(m_state, *m_in.view, &targets);
+    std::vector<PlayerState> const expected = spectatorTargets(m_state, *m_in.view);
+    ASSERT_EQ(targets.size(), expected.size());
+    for (std::size_t i = 0; i < targets.size(); ++i) {
+        EXPECT_EQ(targets[i].spawn.agent_id, expected[i].spawn.agent_id);
+    }
+}
+
 TEST_F(CamerasTest, ToggleDebugSpectateOnFollowsTheEgoInThirdPerson) {
     (void)run({ToggleDebugSpectate{}});
     EXPECT_EQ(m_state.spectator_camera.mode(), ui::SpectatorMode::k_follow);

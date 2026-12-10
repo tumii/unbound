@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "src/unbound/physics/action_gate.hpp"
+#include "src/unbound/physics/deployable_step.hpp"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/sync/serialization.hpp"
@@ -872,7 +873,8 @@ Judged judgedFrom(WorldState const& w, PlayerInputState in, GameMap const& map) 
 std::vector<std::optional<ActionRejectReason>> judge(PlayerState const& before, Judged const& j,
                                                      std::vector<AgentAction> const& actions,
                                                      GameMap const& map) {
-    return checkAuthoredActions(before, j.controls, actions, map, MovementConstraint(Slice{}));
+    return checkAuthoredActions(before, j.controls, actions, map, MovementConstraint(Slice{}), {},
+                                {});
 }
 
 std::optional<ActionRejectReason> judgeOne(PlayerState const& before, Judged const& j,
@@ -1000,6 +1002,35 @@ TEST(CheckAuthoredActionsTest, AMarkerPlacementIsJudgedAgainstTheMarkersPlacemen
         EXPECT_TRUE(samePoint(d.live.center, expected.origin));
     }
     EXPECT_TRUE(placed);
+}
+
+// A jump from a protector's top is judged against the deployables of its tick: the decided jump
+// passes, as it would in time, and the same author with no deployable under it is airborne.
+TEST(CheckAuthoredActionsTest, AJumpFromADeployablesTopPassesAgainstThatTicksDeployables) {
+    GameMap const map = flatFloor();
+    WorldState w = loneAuthor();
+    PlayerState placer;
+    placer.spawn.agent_id = k_bystander;
+    w.deployables.push_back(
+        placedDeployable(DeployableKind::k_protector_turret, placer, 0, pointAt(0, 0, 0), 1));
+    w.agents[0].live.body.position = pointAt(0, 0, 4000);
+    w.agents[0].live.body.prev_position = w.agents[0].live.body.position;
+    w.agents[0].live.body.grounded = false;
+    w = idle(w, map, 300);
+    ASSERT_EQ(w.deployables.size(), 1U);
+    ASSERT_TRUE(author(w).live.body.grounded);
+    ASSERT_GT(author(w).live.body.position.z, 100 * mm) << "the author must rest on the top";
+    PlayerInputState jump;
+    jump.intents.jump_pressed = true;
+    Judged const j = judgedFrom(w, jump, map);
+    std::optional<AgentAction> const action = onlyOfKind(j.actions, ActionKind::k_jump);
+    ASSERT_TRUE(action.has_value());
+    std::vector<std::optional<ActionRejectReason>> const verdicts =
+        checkAuthoredActions(j.before, j.controls, std::vector<AgentAction>{*action}, map,
+                             MovementConstraint(Slice{}), w.deployables, w.rubber_patches);
+    ASSERT_EQ(verdicts.size(), 1U);
+    EXPECT_EQ(verdicts[0], std::nullopt);
+    EXPECT_EQ(judgeOne(j.before, j, *action, map), ActionRejectReason::k_gate_closed);
 }
 
 TEST(CheckAuthoredActionsTest, AShotsVelocityMayBeOffExactlyByTheToleranceButNotBeyond) {
@@ -2000,8 +2031,9 @@ TEST(CheckAuthoredActionsTest, ABallisticallyLiftedMortarShotAppliesExactlyAsDec
 
     PlayerControls controls = fire.controls;
     controls.tick = nextTick(w.tick);
-    std::vector<std::optional<ActionRejectReason>> const verdicts = checkAuthoredActions(
-        author(w), controls, std::vector<AgentAction>{*shot}, map, freeHeading());
+    std::vector<std::optional<ActionRejectReason>> const verdicts =
+        checkAuthoredActions(author(w), controls, std::vector<AgentAction>{*shot}, map,
+                             freeHeading(), w.deployables, w.rubber_patches);
     ASSERT_EQ(verdicts.size(), 1U);
     EXPECT_EQ(verdicts[0], std::nullopt);
 

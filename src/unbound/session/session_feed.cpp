@@ -247,6 +247,11 @@ SpawnMarkerTag toSpawnMarkerTag(SpawnMarkerEntryData const& entry) {
         entry.marker.suit};
 }
 
+SessionInfo sessionInfoOf(SessionInfoData const& info) {
+    return SessionInfo{!info.constraint.clamped(), info.respawn_delay_s,
+                       info.spawn_reservation_distance_m, info.map_name, info.slice_view_allowed};
+}
+
 void applyViewMessage(std::vector<std::byte> const& datagram, std::int64_t stamp_ns,
                       StreamViewState* state, SessionViewBuilder* view) {
     try {
@@ -279,10 +284,7 @@ void applyViewMessage(std::vector<std::byte> const& datagram, std::int64_t stamp
                 break;
             }
             case MessageType::k_session_info: {
-                SessionInfoData const info = decodeSessionInfo(datagram);
-                view->setSession(SessionInfo{!info.constraint.clamped(), info.respawn_delay_s,
-                                             info.spawn_reservation_distance_m, info.map_name,
-                                             info.slice_view_allowed},
+                view->setSession(sessionInfoOf(decodeSessionInfo(datagram)),
                                  view->current().team_count);
                 break;
             }
@@ -366,7 +368,6 @@ void SpoolPublisher::publish(replay::ReplayReader& reader, replay::PlaybackClock
     }
     observeAgentPositions(world.agents, &m_last_positions);
 
-    // ISSUE 26-09-30-39 Playback command queue and /restart spool buffer
     bool const tick_went_back = m_last_observed_tick && world.tick < *m_last_observed_tick;
     if (jumped || clock.percent() < 0 || tick_went_back) {
         view->resetRounds();

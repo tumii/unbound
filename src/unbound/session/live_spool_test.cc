@@ -195,6 +195,26 @@ TEST(PublishLiveOrSpooledTest, EnteringSpooledPublishesTheSpooledCopyWithTheLive
         << "the live scene is dropped while spooled";
 }
 
+TEST(PublishLiveOrSpooledTest, AKillCamShowsTheLiveChatNotTheRecordedOne) {
+    Rig rig(/*live_buffer=*/true);
+    ASSERT_NE(rig.replay.liveReader(), nullptr);
+    rig.play();
+    ChatLineTag live_line;
+    live_line.from_agent = 3;
+    live_line.text = "said during the kill-cam";
+    rig.live_view.setChat({live_line});
+    NanosecondI64 const head = rig.replay.liveHead();
+    rig.spool.pending_killcam = app::PendingKillCam{k_agent_id, head, NanosecondI64{200 * ms},
+                                                    app::DeathCause::k_crater, 0};
+
+    rig.step();
+
+    SessionView const view = rig.published();
+    ASSERT_TRUE(view.killcam.active) << "test setup: the kill-cam must start";
+    ASSERT_EQ(view.chat->size(), 1U);
+    EXPECT_EQ(view.chat->front().text, live_line.text);
+}
+
 TEST(PublishLiveOrSpooledTest, ARequestIdOfZeroIsNoCommand) {
     Rig rig(/*live_buffer=*/true);
     rig.watch();

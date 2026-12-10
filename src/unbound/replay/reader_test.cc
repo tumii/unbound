@@ -78,7 +78,7 @@ std::int64_t timeOf(std::int64_t n) { return k_origin_ns + (n * k_step_ns); }
 std::vector<std::byte> bytesOf(WorldState const& w) { return serializeWorldState(w, k_sections); }
 
 // Worlds 0..11 at timeOf(n), a key at n = 0, 4 and 8 (three segments), deltas otherwise, with
-// input and own-controls records mixed in (the reader ignores them).
+// input key and delta records mixed in (the reader ignores them).
 std::vector<Record> threeSegments() {
     std::vector<Record> out;
     std::vector<std::byte> previous;
@@ -91,7 +91,7 @@ std::vector<Record> threeSegments() {
         } else {
             out.push_back(
                 rec(RecordKind::k_world_delta, timeOf(n), encodeByteDelta(previous, full)));
-            out.push_back(rec(RecordKind::k_own_controls, timeOf(n), {std::byte{1}}));
+            out.push_back(rec(RecordKind::k_input_delta, timeOf(n), {std::byte{1}}));
         }
         previous = full;
     }
@@ -372,6 +372,41 @@ TEST(ReplayReaderTest, OneShotsNeverHoldConvergentOrUnreadableMessages) {
     ReplayReader const reader(decoded(withMessages()));
     EXPECT_EQ(datagrams(reader.oneShotsBetween(at(0), at(timeOf(4)))),
               (std::vector<std::vector<std::byte>>{chat("c1"), chat("c2"), chat("c3")}));
+}
+
+// A client file's start: messages at time 0, before the first world key at a later time.
+TEST(ReplayReaderTest, MessagesBeforeTheFirstWorldKeyAreReadableAndDoNotMoveTheStart) {
+    ReplayReader reader(decoded({
+        rec(RecordKind::k_message, 0, roster("early")),
+        rec(RecordKind::k_message, 0, chat("connecting")),
+        rec(RecordKind::k_world_key, timeOf(1), bytesOf(worldN(1))),
+        rec(RecordKind::k_message, timeOf(2), chat("later")),
+        rec(RecordKind::k_world_key, timeOf(4), bytesOf(worldN(4))),
+    }));
+    ASSERT_TRUE(reader.hasWorld());
+    EXPECT_QUANTITY_EQ(at(timeOf(1)), reader.start());
+    EXPECT_EQ(reader.worldAt(reader.start()).tick, worldN(1).tick);
+    EXPECT_EQ(reader.convergentAt(reader.start()),
+              (std::vector<std::vector<std::byte>>{roster("early")}));
+    EXPECT_EQ(datagrams(reader.oneShotsBetween(at(-1), at(timeOf(4)))),
+              (std::vector<std::vector<std::byte>>{chat("connecting"), chat("later")}));
+}
+
+TEST(ReplayReaderTest, ScanReplaysWorldSpanIsTheReadersStartToEnd) {
+    std::vector<Record> records = {rec(RecordKind::k_message, 0, chat("early"))};
+    std::vector<Record> const segments = threeSegments();
+    records.insert(records.end(), segments.begin(), segments.end());
+    records.push_back(rec(RecordKind::k_message, timeOf(13), chat("late")));
+    std::vector<std::byte> bytes =
+        encodeHeader(Header{Role::k_client, Fidelity::k_high, "flat", 0});
+    for (Record const& r : records) {
+        std::vector<std::byte> const one = encodeRecord(r);
+        bytes.insert(bytes.end(), one.begin(), one.end());
+    }
+    ReplayScan const scan = scanReplay(bytes);
+    ReplayReader const reader(decodeReplay(bytes));
+    EXPECT_QUANTITY_EQ(scan.world_start, reader.start());
+    EXPECT_QUANTITY_EQ(scan.world_end, reader.end());
 }
 
 // --- viewer -------------------------------------------------------------------------------------

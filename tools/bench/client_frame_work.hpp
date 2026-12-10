@@ -53,8 +53,8 @@ struct DebrisBenchOptions {
 ///   presentationOf(*presentation, id) (the default when `presentation` is null), colours player
 ///   {0.8, 0.8, 0.8, 1}, armour {0.4, 0.4, 0.4, 1}, effect {0.2, 0.6, 1.0, 1}; then
 ///   DebrisWorker::update(suits, world.explosions, toNanos(world.tick), 0) on a debris worker
-///   over `map`, created by the first such run with settings {"debris", no retention limit, no
-///   warm-up, budget k_main_frame_budget_ns}. Without an
+///   over `map`, created by startDebrisWorker or else by the first such run, with settings
+///   {"debris", no retention limit, no warm-up, budget k_main_frame_budget_ns}. Without an
 ///   installed profile the same work runs unrecorded. The knowledge step and the overlays job run
 ///   on their workers' own threads, so their results reach the previews one run after they were
 ///   submitted (`settle` between runs). A team for which knowledgeSideFor gives nullopt (a
@@ -78,6 +78,12 @@ class ClientFrameWork {
                                     std::uint64_t viewer_id, PlayerControls const& held,
                                     GameMap const& map);
 
+    /// \brief With `debris.enabled` and no debris worker yet, starts the debris worker's thread
+    ///   over `map` now instead of on the first run (a thread takes its creator's CPU affinity at
+    ///   that moment); otherwise nothing.
+    /// \pre `map` is the map every run passes and it outlives this object.
+    void startDebrisWorker(GameMap const& map);
+
     /// \brief Blocks until no worker (knowledge, overlays, and debris once created) has a job
     ///   queued or running.
     void settle();
@@ -100,7 +106,7 @@ class ClientFrameWork {
     }
 
     /// \brief With `debris.enabled`: waits idle, then the debris worker's profile capture (thread
-    ///   "debris", empty frames when no run created it yet). Without: nullopt.
+    ///   "debris", empty frames before its first job). Without: nullopt.
     [[nodiscard]] std::optional<profile::ThreadCapture> debrisCapture();
 
    private:

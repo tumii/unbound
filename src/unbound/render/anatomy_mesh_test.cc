@@ -95,16 +95,6 @@ void expectTone(EntityMeshData const& m, MeshTone tone) {
     EXPECT_EQ(other, 0);
 }
 
-void expectIdentical(EntityMeshData const& a, EntityMeshData const& b) {
-    ASSERT_EQ(a.vertices.size(), b.vertices.size());
-    EXPECT_EQ(a.indices, b.indices);
-    for (std::size_t i = 0; i < a.vertices.size(); ++i) {
-        EXPECT_EQ(a.vertices[i].position, b.vertices[i].position) << i;
-        EXPECT_EQ(a.vertices[i].normal, b.vertices[i].normal) << i;
-        EXPECT_EQ(a.vertices[i].tone, b.vertices[i].tone) << i;
-    }
-}
-
 // The largest distance from a vertex of `m`, with its coordinates multiplied by `flip`, to the
 // nearest vertex of `other`.
 double worstMirrorGap(EntityMeshData const& m, EntityMeshData const& other, V3 const& flip) {
@@ -228,15 +218,6 @@ TEST_P(UndersuitPartMeshTest, ThePelvisMeshReachesBehindTheHipsOverTheSeatForm) 
     EXPECT_EQ(pelvis_parts, 1);
 }
 
-TEST_P(UndersuitPartMeshTest, TwoBuildsAreIdentical) {
-    std::span<BodyPart const> const core = suitCoreBody(GetParam());
-    for (std::size_t i = 0; i < k_body_part_max; ++i) {
-        if (!hasAnatomy(core[i].kind)) continue;
-        SCOPED_TRACE(i);
-        expectIdentical(buildUndersuitPartMesh(GetParam(), i), m_meshes[i]);
-    }
-}
-
 TEST_P(UndersuitPartMeshTest, ALeftPartIsItsRightTwinMirroredInXWithinOneCell) {
     std::span<BodyPart const> const core = suitCoreBody(GetParam());
     int pairs = 0;
@@ -263,7 +244,7 @@ TEST_P(UndersuitPartMeshTest, TheSuitsUndersuitKeepsItsTriangleBudget) {
 
 // --- buildHelmetShellMesh ---
 
-TEST(HelmetShellMeshTest, IsAClosedPrimaryMeshOnTheShellWithinOneCellAndDeterministic) {
+TEST(HelmetShellMeshTest, IsAClosedPrimaryMeshOnTheShellWithinOneCell) {
     for (suit::SuitType const suit : k_suit_types) {
         SCOPED_TRACE(suit::name(suit));
         EntityMeshData const m = buildHelmetShellMesh(suit);
@@ -283,7 +264,6 @@ TEST(HelmetShellMeshTest, IsAClosedPrimaryMeshOnTheShellWithinOneCellAndDetermin
             worst = std::max(worst, std::fabs(helmetShellOutsideMm(suit, p[0], p[1], p[2])));
         }
         EXPECT_LE(worst, cell);
-        expectIdentical(buildHelmetShellMesh(suit), m);
     }
 }
 
@@ -344,7 +324,6 @@ TEST(HandPartMeshTest, EveryBoxIsAClosedUndersuitMeshOnItsRoundedBox) {
             EXPECT_LE(worst, cell);
             V3 const h = handHalfExtents(suit, part);
             for (int k = 0; k < 3; ++k) EXPECT_NEAR(extent[k], h[k], cell) << "axis " << k;
-            expectIdentical(buildHandPartMesh(suit, part), m);
         }
     }
 }

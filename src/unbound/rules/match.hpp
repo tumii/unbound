@@ -182,8 +182,9 @@ struct MatchStep {
 ///   2. One k_kill per DeathEvent, in event order: subject victim, other killer, winner_team =
 ///      teamOf(killer), detail for a self-kill (killer == victim) k_kill_detail_crater when the
 ///      last DamageEvent of `events.damage` on the victim with amount > 0 has source
-///      k_environment, k_kill_detail_environment for every other self-kill (no such event, or
-///      another source), else
+///      k_environment, the event's `weapon` byte when that source is k_projectile or
+///      k_explosion and the weapon is not k_none (an own round or blast), k_kill_detail_environment
+///      for every other self-kill (no such event, or another source), else
 ///      by cause: k_melee -> the `DeathEvent::weapon` byte when `weapon::isMeleeWeapon` of it
 ///      (a sword, shock-baton or speed-lance kill names its weapon), else k_kill_detail_melee;
 ///      k_environment -> k_kill_detail_environment, k_collision -> k_kill_detail_collision,
@@ -269,16 +270,17 @@ struct MatchStep {
 ///        therefore drains nothing in its step. The ladder's round clock (a round ends as a draw at
 ///        time_limit_s) does not apply.
 ///      - live, ladder (ladderRounds): on a valid slice-wars layout a capture (sliceWarsCapturer)
-///        gives the capturer's team a point, round index + 1, k_round_end then k_match_end (subject
-///        the capturer, detail k_verdict_detail_winner), match over with that winner, intermission,
-///        eliminations cleared, then the slice-wars reset at the current front. Else the round ends
-///        when at most one duelist is not eliminated or time_limit_s > 0 has elapsed: one survivor
-///        scores for its team, none or several is a draw (no winner: nullopt, the event's subject
-///        0; no score); round index + 1; k_round_end; match over (k_match_end with subject the
-///        winner and detail k_verdict_detail_winner, match_winner, agent 0 included) when the
-///        winner's team reaches score_limit > 0; intermission; eliminations cleared; RefillPouches;
-///        on slice wars the reset at the front moved by sliceWarsFrontAfterRound. No duelist slots:
-///        nothing happens.
+///        gives the capturer's team a point, round index + 1, k_round_end then k_match_end (both
+///        subject the capturer, detail k_verdict_detail_winner), match over with that winner,
+///        intermission, eliminations cleared, then the slice-wars reset at the current front. Else
+///        the round ends when at most one duelist is not eliminated or time_limit_s > 0 has
+///        elapsed: one survivor scores for its team, none or several is a draw (no winner: nullopt,
+///        the event's subject 0; no score); round index + 1; k_round_end (subject the winner and
+///        detail k_verdict_detail_winner, agent 0 included; subject 0 and detail 0 for a draw);
+///        match over (k_match_end with subject the winner and detail k_verdict_detail_winner,
+///        match_winner, agent 0 included) when the winner's team reaches score_limit > 0;
+///        intermission; eliminations cleared; RefillPouches; on slice wars the reset at the front
+///        moved by sliceWarsFrontAfterRound. No duelist slots: nothing happens.
 ///      - map level (ladder with match_limit > 0 or map_time_limit_s > 0; with both 0
 ///        nothing in this bullet happens): on each k_match_end of a round end (not slice wars'
 ///        capture) matches_played += 1 and match_wins[winner] += 1 (agent 0 included; nothing

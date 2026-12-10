@@ -74,4 +74,15 @@ struct LaserRayHit {
     std::optional<std::uint64_t> excluded_agent, Vec3<Length> const& origin,
     Vec3<double> const& dir, double range_mm, double solid_step_mm);
 
+/// \brief Whether the laser ray ends on agent `target_id`: always `laserRayAgent(agents, map,
+///   excluded_agent, origin, dir, range_mm, solid_step_mm) == target_id`.
+/// \pre `dir` is a unit vector; `range_mm > 0`; `solid_step_mm > 0`.
+/// \detail When the nearest capsule entry within range is not `target_id`'s, or there is none, it
+///   returns false without marching solids. Pure; safe to call from several threads at once.
+[[nodiscard]] bool laserRayReachesAgent(std::span<PlayerState const> agents, GameMap const& map,
+                                        std::optional<std::uint64_t> excluded_agent,
+                                        Vec3<Length> const& origin, Vec3<double> const& dir,
+                                        double range_mm, double solid_step_mm,
+                                        std::uint64_t target_id);
+
 }  // namespace unbound

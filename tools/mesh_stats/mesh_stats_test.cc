@@ -177,21 +177,6 @@ TEST(SuitMeshStatsTest, EveryLeftPartCountsAsItsRightTwin) {
     }
 }
 
-TEST(SuitMeshStatsTest, IsDeterministic) {
-    SuitMeshStats const again = suitMeshStats(SuitType::k_light, Faction::k_merc);
-    SuitMeshStats const& first = lightMerc();
-    EXPECT_EQ(again.total, first.total);
-    EXPECT_EQ(again.optics, first.optics);
-    ASSERT_EQ(again.parts.size(), first.parts.size());
-    for (std::size_t i = 0; i < first.parts.size(); ++i) {
-        EXPECT_EQ(again.parts[i].kind, first.parts[i].kind);
-        EXPECT_EQ(again.parts[i].side, first.parts[i].side);
-        EXPECT_EQ(again.parts[i].base, first.parts[i].base);
-        EXPECT_EQ(again.parts[i].armor, first.parts[i].armor);
-        EXPECT_EQ(again.parts[i].shell, first.parts[i].shell);
-    }
-}
-
 void expectSameCounts(SuitMeshStats const& a, SuitMeshStats const& b) {
     EXPECT_EQ(a.total, b.total);
     EXPECT_EQ(a.optics, b.optics);

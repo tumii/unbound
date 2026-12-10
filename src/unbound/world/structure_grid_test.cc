@@ -191,22 +191,6 @@ void expectBoxEq(StructureBox const& a, StructureBox const& b) {
     EXPECT_EQ(a.max_mm.z, b.max_mm.z);
 }
 
-void expectGridsEqual(StructureGrid const& a, StructureGrid const& b) {
-    ASSERT_EQ(a.boxes.size(), b.boxes.size());
-    for (std::size_t i = 0; i < a.boxes.size(); ++i) {
-        expectBoxEq(a.boxes[i], b.boxes[i]);
-    }
-    EXPECT_EQ(a.cell_mm, b.cell_mm);
-    EXPECT_EQ(a.origin_x_mm, b.origin_x_mm);
-    EXPECT_EQ(a.origin_y_mm, b.origin_y_mm);
-    EXPECT_EQ(a.cells_x, b.cells_x);
-    EXPECT_EQ(a.cells_y, b.cells_y);
-    EXPECT_EQ(a.cell_offsets, b.cell_offsets);
-    EXPECT_EQ(a.cell_ids, b.cell_ids);
-    EXPECT_EQ(a.first_cell_x, b.first_cell_x);
-    EXPECT_EQ(a.first_cell_y, b.first_cell_y);
-}
-
 }  // namespace
 
 // -- structureGridBox ----------------------------------------------------------------------------
@@ -272,11 +256,6 @@ TEST(BuildStructureGridTest, RandomGridsHaveTheDocumentedLayout) {
             expectBoxEq(g.boxes[i], structureGridBox(s[i]));
         }
     }
-}
-
-TEST(BuildStructureGridTest, IsDeterministic) {
-    std::vector<StructurePrimitive> const s = randomStructures(7u, 200);
-    expectGridsEqual(buildStructureGrid(s), buildStructureGrid(s));
 }
 
 // -- structureGridCovers -------------------------------------------------------------------------

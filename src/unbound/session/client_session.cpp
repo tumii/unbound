@@ -89,8 +89,7 @@ namespace unbound {
 
 namespace {
 
-// ---- Session tuning (hand-edited between sessions; folding these into
-// GameConfig is tracked in ISSUE 26-07-03-00) ----
+// ---- Session tuning (compile-time, hand-edited between sessions) ----
 
 constexpr std::int64_t k_tick_ns = k_physics_tick_ns;
 
@@ -220,8 +219,26 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     JoinerLink joiner_link;
     // The server may announce a different map than the one the caller loaded;
     // if so, reload it here and use the reloaded copy for the GameClient.
-    std::optional<GameMap> reloaded_map;
+    std::shared_ptr<GameMap const> reloaded_map;
     GameMap const* active_map = map;
+    // The map every GameClient of this session is built on, shared across rebuilds so a Welcome
+    // (every respawn) costs no map copy; `client_map_source` is the active_map it was made from.
+    // The caller's map is copied once (the app thread may replace it); a reloaded map is shared.
+    std::shared_ptr<GameMap const> client_map;
+    GameMap const* client_map_source = nullptr;
+    auto const shared_active_map = [&]() -> std::shared_ptr<GameMap const> const& {
+        if (client_map_source != active_map) {
+            if (active_map == reloaded_map.get()) {
+                client_map = reloaded_map;
+            } else {
+                GameMap copy = *active_map;
+                dropSkyboxPixels(copy);
+                client_map = std::make_shared<GameMap const>(std::move(copy));
+            }
+            client_map_source = active_map;
+        }
+        return client_map;
+    };
     std::string loaded_map_name = initial_map_name;
     // The ego's team as the host has it, learned from the authoritative scoreboard rows -- a
     // spectator has no body, so no snapshot carries it. Declared here (rather than after the
@@ -244,8 +261,10 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         if (name.empty() || name == loaded_map_name) return;
         try {
             std::string const path = platform::resolveRuntimePath(name);
-            reloaded_map = loadMap(path);
-            active_map = &*reloaded_map;
+            GameMap loaded = loadMap(path);
+            dropSkyboxPixels(loaded);
+            reloaded_map = std::make_shared<GameMap const>(std::move(loaded));
+            active_map = reloaded_map.get();
             loaded_map_name = name;
             std::printf("[net] server map '%s' -- loaded\n", name.c_str());
         } catch (std::exception const& e) {
@@ -273,10 +292,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         // depends on seeing `session.map_name` as soon as it is announced. `team_count` is left
         // exactly as it was (SessionInfo carries no team_count of its own; only k_match_state
         // updates it, below).
-        session_view.setSession(
-            SessionInfo{!info.constraint.clamped(), info.respawn_delay_s,
-                        info.spawn_reservation_distance_m, info.map_name, info.slice_view_allowed},
-            session_view.current().team_count);
+        session_view.setSession(sessionInfoOf(info), session_view.current().team_count);
         if (!spool.state.clock) session_view.publish(session_view_buffer);
         if (client) client->setConstraintOverride(info.constraint);
         bool const map_changing = !info.map_name.empty() && info.map_name != loaded_map_name;
@@ -339,8 +355,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                     joiner_link.local_id = decodeWelcomeAgentId(datagram);
                     setClientReplayViewer(replay, joiner_link.local_id);
                     WorldState world = decodeWelcomeWorld(datagram);
-                    client.emplace(*active_map, joiner_link.local_id, world, k_input_log_capacity,
-                                   next_action_seq);
+                    client.emplace(shared_active_map(), joiner_link.local_id, world,
+                                   k_input_log_capacity, next_action_seq);
                     restore_loadouts(world);
                     session_view.resetRounds();
                     session_view.clearMatchSummaries();
@@ -572,7 +588,6 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     constexpr auto k_reconnect_hello_interval = std::chrono::seconds(1);
     auto last_server_datagram = std::chrono::steady_clock::now();
     auto last_reconnect_hello = last_server_datagram;
-    std::vector<PlayerControls> own_controls;
     std::vector<AgentAction> own_actions;
     std::vector<BounceEvent> own_bounces;
     std::vector<BounceEvent> remote_bounces;
@@ -665,7 +680,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                                                                ? *client->lastSnapshot()
                                                                : client->state())
                                 : world;
-                        client.emplace(*active_map, joiner_link.local_id, rebuilt,
+                        client.emplace(shared_active_map(), joiner_link.local_id, rebuilt,
                                        k_input_log_capacity, next_action_seq);
                         restore_loadouts(world);
                         session_view.resetRounds();
@@ -979,14 +994,12 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             link.send(std::move(outgoing));
         }
 
-        // Replay keys (F9 toggle, F10 ring save): reported on the console.
+        // Replay keys (F9 toggle, F10 ring save): answered as a local chat line, like /record.
         if (std::optional<ReplayRequest> const replay_request = replay_cursor.take(replay_buffer)) {
-            if (replay_map_name) {
-                std::printf("[replay] %s\n",
-                            runReplayRequest(replay, replay_request->kind).c_str());
-            } else {
-                std::printf("[replay] no map announced yet\n");
-            }
+            ChatLine const line =
+                clientReplayKeyLine(replay, replay_request->kind, replay_map_name.has_value());
+            std::printf("[replay] %s\n", line.text.c_str());
+            publishChatLine(line, nowNs(), &chat_ring, &session_view);
         }
 
         // Everything below reads/predicts/publishes the predicted client -- absent while a
@@ -1020,10 +1033,11 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         port);
         }
 
-        own_controls.clear();
         own_actions.clear();
         own_bounces.clear();
         remote_bounces.clear();
+        // Whether this loop's predict steps already stepped the reconstructor to client->tick().
+        bool reconstructor_stepped = false;
         bool release_requested = false;
         if (joiner_link.connection_lost) {
             // Outage mode: freeze (no prediction, no input/ping traffic -- and
@@ -1162,8 +1176,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                 }
                 {
                     // The ledger sees what the renderer draws: remote rounds from the
-                    // reconstructor (stepped to this predicted tick; the per-loop step below is
-                    // then a no-op), own rounds from the predicted world.
+                    // reconstructor (stepped to this predicted tick, so the publish block below
+                    // skips its own step), own rounds from the predicted world.
                     WorldState const& predicted_world = client->state();
                     remote_reconstructor.step(client->tick(), *active_map,
                                               announced_constraint.value_or(MovementConstraint{}),
@@ -1175,10 +1189,10 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                     lead_detonations();
                     add_unseen_rounds();
                     observe_rounds(predicted_world);
+                    reconstructor_stepped = true;
                 }
                 session_view.setAgentDebug(std::move(predicted_debug));
                 input_history.push_back(predicted.controls);
-                own_controls.push_back(predicted.controls);
                 own_actions.insert(own_actions.end(), predicted.actions.begin(),
                                    predicted.actions.end());
                 own_bounces.insert(own_bounces.end(), predicted.bounces.begin(),
@@ -1206,7 +1220,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         }
         std::optional<profile::Scope> publish_scope;
         publish_scope.emplace("session.publish");
-        replay.clientOwnTick(own_controls, own_actions);
+        replay.clientOwnActions(own_actions);
 
         // Render predicted agents (smooth local ego) but authoritative remote
         // entities: remote projectiles from RemoteProjectileReconstructor,
@@ -1233,8 +1247,11 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         // remote explosions (see client/remote_explosion_feed.hpp).
         remote_explosions.prune(client->tick());
         render_world.explosions = remote_explosions.explosions();
-        {
-            // Advance reconstructed remote projectiles to the client's tick.
+        if (!reconstructor_stepped) {
+            // Advance reconstructed remote projectiles to the client's tick. A loop whose predict
+            // steps already stepped them to this tick (nothing ingested or predicted since) skips
+            // this: that step would yield no bounces, detonations or unseen rounds and the same
+            // rounds.
             MovementConstraint const constraint =
                 announced_constraint.value_or(MovementConstraint{});
             remote_reconstructor.step(client->tick(), *active_map, constraint,
@@ -1245,8 +1262,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             lead_detonations();
             add_unseen_rounds();
             observe_rounds(client->state());
-            led_explosions.prune(nowNs());
         }
+        led_explosions.prune(nowNs());
         recordDeducedBounces(own_bounces, remote_bounces, joiner_link.map_generation, replay);
         for (SoundEvent const& event :
              bounceSoundEvents(own_bounces, SoundOrigin::k_local, nowNs(), spool.live_epoch_ns)) {
@@ -1291,10 +1308,12 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         // Continuous loops for every audible agent at their rendered position: the ego predicted;
         // the remotes' ski, attach, overcharge and slot loop inputs from the newest applied
         // snapshot, their jet bit from the prediction, which steps them on their carried controls.
-        SoundScene live_scene = collectSoundScene(
-            withSnapshotLoopFields(render_world, client->lastSnapshot(), joiner_link.local_id),
-            TapeState{1.0, spool.live_epoch_ns}, nowNs());
+        // The render world is not read past this point, so the sound scene takes it over.
         observeAgentPositions(render_world.agents, &kill_positions);
+        SoundScene live_scene =
+            collectSoundScene(withSnapshotLoopFields(std::move(render_world),
+                                                     client->lastSnapshot(), joiner_link.local_id),
+                              TapeState{1.0, spool.live_epoch_ns}, nowNs());
 
         // The tick's one atomic publish (see runPhysicsThread's identical tail comment): the live
         // view, or the rewind buffer's while spooled.

@@ -275,17 +275,15 @@ inline constexpr double k_tube_lift_hint_back_share = 0.85;
 ///   exactly `r_in` from the shoulder. The palm stays on `P` (on the grip). Everywhere else `f' =
 ///   f`, so every table value below stands. Promise: for the light and the heavy suit, every
 ///   carrier and pitch in [-45, 45] degrees the angle between `f'` and `f` is at most 15.5
-///   degrees; on the medium it is measured, not promised (up to 18.6
-///   degrees, a hand holding the default loadout's outgoing slot-3 gun during the switch to slot
-///   2 at pitch 45).
-///   Measurement, not a promise (on the current suit and hand tables,
-///   which are first values to be retuned; every suit, its default loadout plus the railgun in the
-///   arm slot, every pair of outgoing and incoming slots, pitch -45..45 in 5-degree steps, switch
-///   progress in steps of 1/96, laser on and off, every reload and melee progress of the settled
-///   slots): the turn happens only on a `k_grip` hand during a switch (`0 < t < 1`) at pitches of
-///   30 degrees and more, never at a settled hold, in a reload or in a melee swing; the largest
-///   angle is 15.49 degrees (the heavy's right hand holding its outgoing disc launcher M at pitch
-///   45, `t` about 0.094), 2.94 on the medium and 0 on the light. Per hold:
+///   degrees; on the medium it is measured, not promised.
+///   Measurement, not a promise (on the current suit and hand tables, which are first values to be
+///   retuned): `HumanArmInnerReachTest` logs, per suit, the largest turn of a `k_grip` hand holding
+///   the outgoing gun of a switch (each suit's default loadout, and the heavy with chaingun M and
+///   disc launcher M, every pair of outgoing and incoming slots, pitch -45..45 in 5-degree steps,
+///   switch progress in steps of 1/96) and the promise's margin over it; on the current tables it
+///   is 0 degrees on every suit, a margin of the full 15.5. Settled holds and melee swings are
+///   checked against the promise without a logged figure.
+///   Per hold:
 ///   - `k_ready`: `P = ready wrist + f * o`, `f = unit(ready wrist - ready elbow)`, `u` = `K.up`
 ///     made orthogonal to `f` and normalised (`K.right` when shorter than 1e-6; `levelUp(f,
 ///     heading.right)` with the zero motion), `k_relaxed`. A `k_ready` arm is exactly the ready
@@ -767,7 +765,6 @@ inline constexpr double k_tube_lift_hint_back_share = 0.85;
 /// \todo ISSUE 26-09-20-11 Melee blade art and hand/latch issues
 /// \todo ISSUE 26-09-30-11 Laser arm pops in first person
 /// \todo ISSUE 26-09-30-12 Heavy's right elbow sweeps ~70 degrees while unequipping disc launcher M
-/// \todo ISSUE 26-09-30-13 Promises with thin margins (reach, proportions, body motion)
 /// \todo ISSUE 26-10-12-08 Left-hand steady release is brisk
 /// \todo ISSUE 26-09-27-00 Remove repeated pose/beam work per frame
 [[nodiscard]] HumanArmPoses humanArmPoses(PlayerState const& state, WeaponAim const& aim,
@@ -815,6 +812,13 @@ inline constexpr Vec3<Length> k_wrist_laser_half_extents{10.0 * mm, 5.0 * mm, 15
 [[nodiscard]] WeaponBoxPose wristLaserBox(PlayerState const& state, WeaponAim const& aim,
                                           TickPoint now, BodyMotion const& motion = {},
                                           AgentPresentation const& presentation = {});
+
+/// \brief The laser stud of suit `suit` on the already solved left arm `left`: with `left ==
+///   humanArmPoses(state, aim, now, motion, presentation).left` and `suit ==
+///   state.spawn.suit_type` it equals `wristLaserBox(state, aim, now, motion, presentation)` bit
+///   for bit (that function's \detail with `L = left`) and solves no arm. Pure.
+/// \pre `suit` valid; `left`'s hand axes unit and orthogonal.
+[[nodiscard]] WeaponBoxPose wristLaserBox(suit::SuitType suit, HumanArmPose const& left);
 
 /// \brief Where the laser beam leaves: the front face centre of `wristLaserBox(state, aim, now,
 ///   motion)`, `center + forward * half_extents.z`, i.e. `P + u * (c + h.y) + f * (b + t)` in

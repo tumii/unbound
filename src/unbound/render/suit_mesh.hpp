@@ -15,6 +15,8 @@
 #include "src/unbound/render/plate_mesh.hpp"
 #include "src/unbound/render/surface_hit.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/modelling/frame_offset.hpp"
+#include "unbound/modelling/suit/armor.hpp"
 #include "unbound/modelling/suit/body.hpp"
 
 // Generated suit meshes: the armour pieces built on the loft (render/loft_mesh.hpp) and plate
@@ -240,6 +242,18 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 /// \detail `bakeSkinRingFrom(m, a, m.vertices)` equals `bakeSkinRing(m, a)` bit for bit. An
 ///   outline of no extent across `along` leaves `mesh` unchanged. Pure in `mesh`'s other fields.
 void bakeSkinRingFrom(EntityMeshData& mesh, MeshAxis along, std::span<EntityVertex const> outline);
+
+/// \brief The armour plates of `buildSuitMeshes`' `k_chest` clause built from `layout` instead of
+///   `armorLayout(suit)`: the breastplate, the cascade (with `layout.chest_chevrons > 0`) and the
+///   shell (with `layout.chest_shell`), in the chest bone's rest frame (`right`, `up`, `forward`
+///   about `joint`), every vertex as that clause states. So a layout the shipped suits do not use
+///   can be built: with `layout.chest_chevron_span_percent` near 100 (99) on a chest that tapers, a
+///   chevron's lower points overhang the breastplate's span onto the bare chest; a chevron is
+///   left out only when one of its front casts misses the chest. Pure.
+/// \pre `part` is a suit's core `k_chest` part (`suitCoreBody`), `joint` the chest bone's rest
+///   joint (`suitSkeleton(suit).joint[k_chest]`); `detail::armorLayoutValid(layout)`.
+[[nodiscard]] EntityMeshData chestArmour(BodyPart const& part, FrameOffsetMm joint,
+                                         ArmorLayout const& layout);
 
 /// \brief The mesh-mode layers of every part of `suitCoreBody(suit)` (the un-inflated
 ///   mannequin), in its order, each in the rest frame of the part's bone (`bodyPartBones(kind,

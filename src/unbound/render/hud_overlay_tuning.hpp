@@ -134,10 +134,14 @@ constexpr float k_attach_arrow_half_px = 8.0f;                  // arrowhead hal
 constexpr ImU32 k_attach_white = IM_COL32(240, 240, 245, 240);  // attached, safely riding
 
 // Tab scoreboard: one shared ImGui table (ui/scoreboard_layout.hpp groups its
-// rows into per-team blocks), framed only around each block's own row span --
-// never the whole-table grid borders drawScoreboard used before.
+// rows into per-team blocks), framed only around each block's own row span,
+// never with whole-table grid borders.
 // Vertical space between two blocks' row spans, inside the same table.
 constexpr float k_scoreboard_block_gap_px = 8.0f;
+// The Tab scoreboard window's top edge, as a fraction of the UI height.
+constexpr float k_scoreboard_top_fraction = 0.12f;
+// Space the Tab scoreboard window keeps free below it, in logical px.
+constexpr float k_scoreboard_bottom_margin_px = 12.0f;
 // Outline thickness of the per-block frame drawn after EndTable().
 constexpr float k_scoreboard_frame_thickness_px = 1.5f;
 // The team-name row's full-row background wash, tinted from the block's team effect colour

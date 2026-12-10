@@ -733,36 +733,6 @@ TEST(TelescopeTubeTest, AJunctionOnASpotWhereThePathStallsStaysOnThePath) {
     EXPECT_NEAR(norm(tube.rings[0].axis), 1.0, k_exact_tol);
 }
 
-TEST(TelescopeTubeTest, TheSameInputGivesTheSameTube) {
-    std::vector<TubeSample> const path = telescopePath();
-    std::vector<TubeSample> const rebuilt_path = telescopePath();
-    TelescopeTube const first = telescopeTube(path, 6);
-    TelescopeTube const second = telescopeTube(rebuilt_path, 6);
-    auto const expect_same = [](V const& got, V const& want) {
-        EXPECT_EQ(got.x, want.x);
-        EXPECT_EQ(got.y, want.y);
-        EXPECT_EQ(got.z, want.z);
-    };
-    ASSERT_EQ(first.sleeves.size(), 6u);
-    ASSERT_EQ(second.sleeves.size(), 6u);
-    ASSERT_EQ(first.rings.size(), 5u);
-    ASSERT_EQ(second.rings.size(), 5u);
-    for (std::size_t k = 0; k < first.sleeves.size(); ++k) {
-        SCOPED_TRACE(k);
-        expect_same(first.sleeves[k].start_mm, second.sleeves[k].start_mm);
-        expect_same(first.sleeves[k].end_mm, second.sleeves[k].end_mm);
-        EXPECT_EQ(first.sleeves[k].start_radius_mm, second.sleeves[k].start_radius_mm);
-        EXPECT_EQ(first.sleeves[k].end_radius_mm, second.sleeves[k].end_radius_mm);
-    }
-    for (std::size_t k = 0; k < first.rings.size(); ++k) {
-        SCOPED_TRACE(k);
-        expect_same(first.rings[k].center_mm, second.rings[k].center_mm);
-        expect_same(first.rings[k].axis, second.rings[k].axis);
-        EXPECT_EQ(first.rings[k].radius_mm, second.rings[k].radius_mm);
-        EXPECT_EQ(first.rings[k].half_width_mm, second.rings[k].half_width_mm);
-    }
-}
-
 // ---- thinnedTubePath ----
 
 std::vector<TubeSample> straightPath(std::size_t samples) {

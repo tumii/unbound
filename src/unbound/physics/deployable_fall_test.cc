@@ -7,6 +7,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <random>
 #include <span>
 #include <vector>
 
@@ -17,6 +18,7 @@
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/region.hpp"
 #include "src/unbound/world/structure_contains.hpp"
+#include "src/unbound/world/structure_grid.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/contact.hpp"
@@ -368,6 +370,59 @@ TEST(StepDeployableFallTest, LandsOnAnOtherSolidsTop) {
     DeployableState const d = fallToRest(fallingAt(kind, 0, 0, 8000, 0, 0, 0), map, 3000, others);
     ASSERT_FALSE(d.live.falling);
     EXPECT_QUANTITY_EQ(other_top + halfZ(kind), d.live.center.z);
+}
+
+// The map's structure grid only narrows which structures are tested: every fall through a dense
+// field of boxes, tilted boxes and spheres ends exactly where it ends without the grid.
+TEST(StepDeployableFallTest, TheStructureGridDoesNotChangeAnyFall) {
+    GameMap with_grid = flatFloor();
+    std::mt19937 rng(17);
+    std::uniform_real_distribution<double> pos(-7000.0, 7000.0);
+    std::uniform_real_distribution<double> ext(100.0, 900.0);
+    std::uniform_real_distribution<double> height(200.0, 9000.0);
+    std::uniform_real_distribution<double> ang(-3.0, 3.0);
+    for (int i = 0; i < 300; ++i) {
+        StructurePrimitive s = box(pos(rng), pos(rng), height(rng), ext(rng), ext(rng), ext(rng));
+        s.yaw_rad = ang(rng);
+        if (i % 4 == 1) s.pitch_rad = 0.3 * ang(rng);
+        if (i % 4 == 3) {
+            s.kind = StructureKind::k_sphere;
+            s.radius_mm = ext(rng);
+        }
+        with_grid.structures.push_back(s);
+    }
+    with_grid.structure_grid = buildStructureGrid(with_grid.structures);
+    ASSERT_TRUE(structureGridCovers(with_grid.structure_grid, with_grid.structures.size()));
+    GameMap without_grid = with_grid;
+    without_grid.structure_grid = StructureGrid{};
+    DeployableState const resting =
+        fallingAt(DeployableKind::k_protector_turret, 1500, -2000, 12'000, 0, 0, 0);
+    std::vector<StructurePrimitive> const others = {deployableSolid(resting)};
+
+    std::uniform_int_distribution<std::int64_t> start_xy(-6000, 6000);
+    std::uniform_int_distribution<std::int64_t> start_z(3000, 14'000);
+    std::uniform_int_distribution<std::int64_t> speed(-30'000, 30'000);
+    int stopped_on_structure = 0;
+    for (int i = 0; i < 60; ++i) {
+        DeployableKind const kind = k_placed_kinds[static_cast<std::size_t>(i) % 3];
+        DeployableState a = fallingAt(kind, start_xy(rng), start_xy(rng), start_z(rng), speed(rng),
+                                      speed(rng), speed(rng) / 3);
+        DeployableState b = a;
+        for (int t = 0; t < 600 && (a.live.falling || b.live.falling); ++t) {
+            a = step(a, with_grid, others).next;
+            b = step(b, without_grid, others).next;
+            ASSERT_EQ(a.live.center.x, b.live.center.x) << "fall " << i << " tick " << t;
+            ASSERT_EQ(a.live.center.y, b.live.center.y) << "fall " << i << " tick " << t;
+            ASSERT_EQ(a.live.center.z, b.live.center.z) << "fall " << i << " tick " << t;
+            ASSERT_EQ(a.live.fall_velocity.x, b.live.fall_velocity.x) << "fall " << i;
+            ASSERT_EQ(a.live.fall_velocity.y, b.live.fall_velocity.y) << "fall " << i;
+            ASSERT_EQ(a.live.fall_velocity.z, b.live.fall_velocity.z) << "fall " << i;
+            ASSERT_EQ(a.live.hitpoints, b.live.hitpoints) << "fall " << i << " tick " << t;
+            ASSERT_EQ(a.live.falling, b.live.falling) << "fall " << i << " tick " << t;
+        }
+        if (a.live.center.z - halfZ(kind) > 1 * mm) ++stopped_on_structure;
+    }
+    EXPECT_GE(stopped_on_structure, 5) << "setup: too few falls ended on a structure";
 }
 
 // Layers 0, 10 m and 11 m: a 10 m cave under a 1 m slab. A start inside the cave lands on its

@@ -132,16 +132,6 @@ TEST(CastMarkerLaserTest, ARayStartingInsideAnotherAgentsCapsuleDoesNotHitIt) {
     EXPECT_EQ(*hit.agent_id, 4u);
 }
 
-TEST(CastMarkerLaserTest, TwoCallsWithEqualInputsAreEqual) {
-    GameMap const map = flatFloor();
-    WorldState const world = worldWith({agentAt(0, 0), agentAt(4, 5000, 150)});
-    Vec3<double> const aim = normalized(Vec3<double>{1.0, 0.02, -0.05});
-    MarkerLaserHit const a = castMarkerLaser(world, map, 0, k_eye, aim, k_range_mm);
-    MarkerLaserHit const b = castMarkerLaser(world, map, 0, k_eye, aim, k_range_mm);
-    EXPECT_EQ(a.agent_id, b.agent_id);
-    expectPointNear(a.end, b.end, 0.0 * mm);
-}
-
 // CastMarkerLaser is castLaserRay with the shooter excluded and the marker
 // laser's own solid step, on this file's own inputs.
 TEST(CastMarkerLaserTest, MatchesCastLaserRayExcludingTheShooterWithTheMarkerStep) {

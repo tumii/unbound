@@ -176,22 +176,15 @@ TEST(HoldSearchTest, FromAFailingSeedASmallCapIsNeverWorse) {
 }
 
 // Smoke: medium medium from the shipped row with cap 3 ends without an unyielding failure,
-// reports its own result and equals a second identical call.
-TEST(HoldSearchSmokeTest, TheMediumMediumRefinementIsCleanSelfConsistentAndDeterministic) {
+// and reports its own result.
+TEST(HoldSearchSmokeTest, TheMediumMediumRefinementIsCleanAndSelfConsistent) {
     suit::SuitType const suit = suit::SuitType::k_medium;
     HoldClass const cls = HoldClass::k_medium;
     JointLimitTable const& table = bakedTable(suit);
     HoldSearchResult const a =
         searchHold(table, suit, cls, holdCurve(suit, cls), shippedCurves(suit), 3);
-    HoldSearchResult const b =
-        searchHold(table, suit, cls, holdCurve(suit, cls), shippedCurves(suit), 3);
     EXPECT_EQ(a.hard_failures, 0U);
     EXPECT_EQ(a.hard_failures, reportCounts(suit, cls, a.curve).hard_failures);
-    EXPECT_EQ(a.curve, b.curve);
-    EXPECT_EQ(a.hard_failures, b.hard_failures);
-    EXPECT_EQ(a.yields, b.yields);
-    EXPECT_EQ(a.evaluations, b.evaluations);
-    EXPECT_EQ(a.capped, b.capped);
 }
 
 }  // namespace

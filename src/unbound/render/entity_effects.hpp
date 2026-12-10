@@ -500,6 +500,10 @@ struct ThrusterPodPoses {
                                                       ThrusterPodPoses const& poses,
                                                       std::int64_t pose_ns);
 
+/// \brief Which parts of a suit's thrusters `addThrusters` draws: everything, or only the flames
+///   (cones and backfire spheres) when the camera is inside the suit and its body is hidden.
+enum class ThrusterParts : std::uint8_t { k_all, k_flames_only };
+
 /// \brief The pods `addThrusters` draws for `state` this frame, without drawing them:
 ///   `slewedThrusterPodPoses(aim_hold, state, thrusterPodPoses(state, presentation, aim, motion,
 ///   meshes.clearance[s][n], constraint), pose_ns)` with `s = state.spawn.suit_type` as an index
@@ -594,14 +598,18 @@ struct ThrusterPodPoses {
 /// \todo ISSUE 26-11-02-11 Thruster bands near the roots
 /// \todo ISSUE 26-11-16-06 DEEP feet shots: leftovers seen around the boots
 /// \todo ISSUE 26-11-16-03 addThrusters piece counts are untestable
-/// \todo ISSUE 26-11-16-04 Thruster roots float when the camera is inside a suit
+/// \detail With `parts == ThrusterParts::k_flames_only` (the active camera inside the suit's
+///   capsule, where the body is hidden) the per-pod hardware above -- roots, stilts, trunks,
+///   rings, bells, nozzle discs and orbs -- is skipped; flame cones and backfire spheres draw as
+///   with `k_all`, and the returned poses are the same.
 ThrusterPodPoses addThrusters(
     unbound::render3d::EntityRenderer& entity_renderer, unbound::GameMap const& map,
     unbound::PlayerState const& state, unbound::AgentPresentation const& presentation,
     unbound::TickPoint now, unbound::WeaponAim const& aim, SDL_FColor body_color,
     SDL_FColor armor_color, SDL_FColor effect_color, unbound::BodyMotion const& motion,
     SuitModel model, SuitMeshTable const& meshes, unbound::ThrusterAimHold& aim_hold,
-    std::int64_t pose_ns, unbound::MovementConstraint const& constraint = unbound::freeHeading());
+    std::int64_t pose_ns, unbound::MovementConstraint const& constraint = unbound::freeHeading(),
+    ThrusterParts parts = ThrusterParts::k_all);
 
 /// \brief The melee swing trail: `render/melee_trail.hpp`'s `buildMeleeTrail`'s slabs as
 ///   translucent boxes at each slab's own alpha, in `effect_color` -- EXCEPT while the melee slot
@@ -629,21 +637,19 @@ void addMeleeSwing(unbound::render3d::EntityRenderer& entity_renderer,
 void addSpeedLance(unbound::render3d::EntityRenderer& entity_renderer,
                    unbound::PlayerState const& state, SDL_FColor player_color);
 
-/// \brief The projector shell's palette: four copies of `effect`'s rgb at
-///   `k_buckler_projector_alpha`. Pure.
-[[nodiscard]] std::array<SDL_FColor, 4> bucklerProjectorPalette(SDL_FColor effect);
+/// \brief The projector shell's colour: `effect`'s rgb at `k_buckler_projector_alpha`. Pure.
+[[nodiscard]] SDL_FColor bucklerProjectorColor(SDL_FColor effect);
 
-/// \brief The dome's palette seen from outside: four copies of `effect`'s rgb at alpha
+/// \brief The dome's colour seen from outside: `effect`'s rgb at alpha
 ///   `std::lerp(k_buckler_dome_alpha * open, k_buckler_flash_dome_alpha, flash)`.
 /// \pre `open` and `flash` in [0, 1].
 /// \detail `flash == 0` gives `k_buckler_dome_alpha * open` (the dome without a block);
 ///   `flash == 1` gives `k_buckler_flash_dome_alpha` for every `open`; non-decreasing in `flash`
 ///   and in `open`. Pure.
-[[nodiscard]] std::array<SDL_FColor, 4> bucklerDomePalette(SDL_FColor effect, double open,
-                                                           double flash = 0.0);
+[[nodiscard]] SDL_FColor bucklerDomeColor(SDL_FColor effect, double open, double flash = 0.0);
 
 /// \brief The outside dome's per-draw glow (EntityRenderer's `glow`): `R / a`, with `a` the alpha
-///   of `bucklerDomePalette(effect, open, flash)` and `R = std::lerp(k_glow_peak_buckler_rim *
+///   of `bucklerDomeColor(effect, open, flash)` and `R = std::lerp(k_glow_peak_buckler_rim *
 ///   open, k_glow_peak_buckler_flash_rim, flash)` the rim's emissive peak; 0 when `a <= 0`.
 /// \pre `open` and `flash` in [0, 1].
 /// \detail So `a * bucklerDomeGlow(open, flash) == R`: at `flash == 0` and `open > 0` it equals
@@ -652,16 +658,16 @@ void addSpeedLance(unbound::render3d::EntityRenderer& entity_renderer,
 ///   `k_bloom_threshold`, for every `open`. Pure.
 [[nodiscard]] float bucklerDomeGlow(double open, double flash);
 
-/// \brief The broken dome's palette seen from outside: four copies of `effect`'s rgb at
+/// \brief The broken dome's colour seen from outside: `effect`'s rgb at
 ///   `k_buckler_break_dome_alpha * flash`.
 /// \pre `flash` in [0, 1].
 /// \detail 0 alpha at `flash == 0`, `k_buckler_break_dome_alpha` at 1, linear between. Pure.
-[[nodiscard]] std::array<SDL_FColor, 4> bucklerBreakPalette(SDL_FColor effect, double flash);
+[[nodiscard]] SDL_FColor bucklerBreakColor(SDL_FColor effect, double flash);
 
 /// \brief The broken dome's per-draw glow: `k_glow_peak_buckler_break_rim /
 ///   k_buckler_break_dome_alpha` for `flash > 0`, 0 otherwise.
 /// \pre `flash` in [0, 1].
-/// \detail So the alpha of `bucklerBreakPalette(effect, flash)` times it is
+/// \detail So the alpha of `bucklerBreakColor(effect, flash)` times it is
 ///   `k_glow_peak_buckler_break_rim * flash`. Pure.
 [[nodiscard]] float bucklerBreakGlow(double flash);
 
@@ -671,7 +677,7 @@ void addSpeedLance(unbound::render3d::EntityRenderer& entity_renderer,
 /// \pre `open` and `flash` in [0, 1].
 /// \detail For `open > 0` the alphas strictly increase with the tone (clear at the view centre,
 ///   strongest toward the edges) for every `flash`; at `open == 1` and `flash == 0` the largest
-///   stays below `bucklerDomePalette(effect, 1)`'s. Every alpha at `flash` equals the one at
+///   stays below `bucklerDomeColor(effect, 1)`'s. Every alpha at `flash` equals the one at
 ///   `flash == 0` times `1 + (k_buckler_flash_view_gain - 1) * flash`. Pure.
 [[nodiscard]] std::array<SDL_FColor, 4> bucklerViewDomePalette(SDL_FColor effect, double open,
                                                                double flash = 0.0);
@@ -695,21 +701,11 @@ void addSpeedLance(unbound::render3d::EntityRenderer& entity_renderer,
 [[nodiscard]] float bucklerViewDomeRampAlpha(std::array<SDL_FColor, 4> const& palette,
                                              double theta_deg);
 
-/// \brief The first-person dome's alpha on ring band `band` of the hemisphere mesh
-///   (render/hemisphere_mesh.hpp): `bucklerViewDomeRampAlpha(palette, k_hemisphere_ring_step_deg *
-///   (band + 1/2))`, the ramp at the band's mid angle. Pure.
-/// \pre `0 <= band < k_hemisphere_ring_bands`.
-/// \detail With the alphas of `bucklerViewDomePalette(effect, open)` for `open > 0` it is positive,
-///   strictly increasing in `band` up to and including band 12 (the first whose mid angle, 62.5
-///   degrees, lies beyond 60) and constant from band 12 on, and consecutive bands differ by at most
-///   a third of the largest step between two anchors.
-[[nodiscard]] float bucklerViewDomeBandAlpha(std::array<SDL_FColor, 4> const& palette, int band);
-
 /// \brief One buckler half-orb as `addTranslucentHemisphere(shell.center, shell.pole,
-///   shell.radius (mm), palette, glow, rim_exponent)` draws it.
+///   shell.radius (mm), color, glow, rim_exponent)` draws it.
 struct BucklerHemisphereDraw {
     unbound::BucklerShell shell;
-    std::array<SDL_FColor, 4> palette{};
+    SDL_FColor color{};
     float glow = 0.0f;
     float rim_exponent = 0.0f;
 };
@@ -717,7 +713,7 @@ struct BucklerHemisphereDraw {
 /// \brief `state`'s projector shell over its raised left fist: with `S =
 ///   bucklerProjectorShell(state, humanArmPoses(state, aim, now, motion, presentation).left,
 ///   now)` (animation/buckler_pose.hpp), `nullopt` when it is `nullopt`, else `{S,
-///   bucklerProjectorPalette(effect_color), 0, 0}`: no glow, no rim, a tinted bubble the fist
+///   bucklerProjectorColor(effect_color), 0, 0}`: no glow, no rim, a tinted bubble the fist
 ///   shows through. Grows over the setup with the shell's radius. From state alone, so a joined
 ///   client draws a remote buckler identically. Pure.
 [[nodiscard]] std::optional<BucklerHemisphereDraw> bucklerProjectorDraw(
@@ -736,12 +732,12 @@ void addBucklerProjector(unbound::render3d::EntityRenderer& entity_renderer,
 /// \brief `state`'s dome as others see it. With `D = bucklerDomeShell(state, now)`,
 ///   `f = bucklerFlash(presentation, now)` and `b = bucklerBreakFlash(presentation, now)`
 ///   (render/buckler_flash.hpp):
-///   - when `D` is set: `{D, bucklerDomePalette(effect_color, D.open, f), bucklerDomeGlow(D.open,
+///   - when `D` is set: `{D, bucklerDomeColor(effect_color, D.open, f), bucklerDomeGlow(D.open,
 ///     f), k_glow_buckler_rim_exponent}`. That is the half dome the block covers, fading in over
 ///     the setup, a thin unbloomed rim at its edge, flaring for `k_buckler_flash_duration_ns` after
 ///     a block;
 ///   - when `D` is `nullopt` and `b > 0`: `{bucklerFullDomeShell(state),
-///     bucklerBreakPalette(effect_color, b), bucklerBreakGlow(b), k_glow_buckler_rim_exponent}`.
+///     bucklerBreakColor(effect_color, b), bucklerBreakGlow(b), k_glow_buckler_rim_exponent}`.
 ///     That is the broken dome's bright pop, fading to nothing over
 ///     `k_buckler_break_flash_duration_ns`;
 ///   - otherwise `nullopt`.

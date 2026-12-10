@@ -171,11 +171,11 @@ unbound::render3d::Camera3D makeMapSelectCamera(unbound::GameMap const& map, int
 
 std::optional<unbound::Vec3d> pickMapWorld(unbound::render3d::Camera3D const& map_camera,
                                            unbound::GameMap const& map, float px, float py,
-                                           int viewport_w, int viewport_h) {
+                                           int viewport_w, int viewport_h, double ground_top_mm) {
     unbound::render3d::Ray const ray = unbound::render3d::screenRay(
         map_camera, px, py, static_cast<double>(viewport_w), static_cast<double>(viewport_h));
     unbound::render3d::HeightfieldHit const hit = unbound::render3d::intersectRayWithHeightfield(
-        ray, map, k_map_pick_max_distance_mm, k_map_pick_step_mm);
+        ray, map, k_map_pick_max_distance_mm, k_map_pick_step_mm, ground_top_mm);
     if (!hit.hit) return std::nullopt;
     return unbound::Vec3d{hit.point.x, hit.point.y, hit.point.z};
 }

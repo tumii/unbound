@@ -68,6 +68,7 @@
 #include "src/unbound/config/game_config_fields.hpp"
 #include "src/unbound/config/loadout_config.hpp"
 #include "src/unbound/config/player_set.hpp"
+#include "src/unbound/config/server_clamp.hpp"
 #include "src/unbound/config/window_mode.hpp"
 #include "src/unbound/input/input_sampler.hpp"
 #include "src/unbound/input/keymap.hpp"
@@ -78,6 +79,7 @@
 #include "src/unbound/physics/solid_set.hpp"
 #include "src/unbound/platform/paths.hpp"
 #include "src/unbound/platform/process.hpp"
+#include "src/unbound/platform/stop_signal.hpp"
 #include "src/unbound/render/hud_common.hpp"
 #include "src/unbound/render/hud_element_style.hpp"
 #include "src/unbound/render/hud_layout.hpp"
@@ -107,6 +109,7 @@
 #include "src/unbound/session/host_session.hpp"
 #include "src/unbound/session/hosting.hpp"
 #include "src/unbound/session/live_profile.hpp"
+#include "src/unbound/session/local_commands.hpp"
 #include "src/unbound/session/local_session.hpp"
 #include "src/unbound/session/replay_thread.hpp"
 #include "src/unbound/session/session_feed.hpp"
@@ -134,7 +137,6 @@
 #include "src/unbound/shell/spawn_hold.hpp"
 #include "src/unbound/shell/spot_pings.hpp"
 #include "src/unbound/shell/time_scale.hpp"
-#include "src/unbound/shell/view_policy.hpp"
 #include "src/unbound/shell/voice_timers.hpp"
 #include "src/unbound/sync/snapshot_buffer.hpp"
 #include "src/unbound/tutorial/course.hpp"
@@ -195,6 +197,14 @@ namespace {
 constexpr bool k_can_hot_swap = true;
 #else
 constexpr bool k_can_hot_swap = false;
+#endif
+
+// Whether this build links the 3D backend, the only one that draws the mouselook views a
+// no-slice session forces.
+#if defined(UNBOUND_HAVE_3D)
+constexpr bool k_has_3d_backend = true;
+#else
+constexpr bool k_has_3d_backend = false;
 #endif
 
 // The ui::ScopeColorFn adapter ui::chatOverlayLinesFrom is injected with: render/visuals.hpp's
@@ -434,10 +444,10 @@ int main(int argc, char** argv) {
                          : unbound::platform::resolveRuntimePath("configs");
     }
     // Config dir first: resolution, map, bindings, identity and the default
-    // net port all flow from it. First run seeds the nine domain defaults (or
-    // migrates a legacy unbound.cfg) so every knob is discoverable; a broken
+    // net port all flow from it. First run seeds the nine domain defaults so
+    // every knob is discoverable; a broken
     // value never blocks the launch (warn + default, see game_config.hpp).
-    std::string const config_dir_note = unbound::ensureConfigDir(config_dir, "unbound.cfg");
+    std::string const config_dir_note = unbound::ensureConfigDir(config_dir);
     if (!config_dir_note.empty()) std::printf("[config] %s\n", config_dir_note.c_str());
 
     // --config <name>: write through to active.cfg (all nine domains) BEFORE
@@ -610,7 +620,7 @@ int main(int argc, char** argv) {
     apply_bindings();
     // Runtime state, not a launch constant: the X/Z view keys hot-swap the
     // render backend (SDL_Renderer <-> SDL_GPU) on the live window. render_mode
-    // in unbound.cfg is only the launch default; a swap never writes it back.
+    // in the graphics config is only the launch default; a swap never writes it back.
     bool render3d = config.render_mode == "3d";
     NetConfig const net = unbound::app::applyFirstStartGuard(
         apply_portable(parseNetConfig(argc, argv, static_cast<std::uint16_t>(config.net_port))),
@@ -651,6 +661,20 @@ int main(int argc, char** argv) {
         }
         render3d = true;
     }
+    // A no_slice listen host plays in a mouselook view like its joiners, so it launches in 3D;
+    // a build without the 3D backend refuses to host such a session at all, and a 3D backend that
+    // fails to start ends the launch below (Renderer init failed).
+    bool const no_slice_host =
+        net.mode == NetMode::k_host && !unbound::sliceViewAllowedByClamp(config.server_clamp);
+    if (no_slice_host) {
+        if (!unbound::listenHostAllowed(config.server_clamp, k_has_3d_backend)) {
+            std::printf(
+                "[session] server_clamp = no_slice needs the 3D backend, which this build lacks "
+                "-- not hosting\n");
+            return 1;
+        }
+        render3d = true;
+    }
     // A replay's recording times, for the start/end jumps (the replay thread takes the reader).
     std::int64_t const replay_start_ns =
         replay_reader ? replay_reader->start().numerical_value_in(unbound::ns) : 0;
@@ -679,6 +703,7 @@ int main(int argc, char** argv) {
             std::printf("%s\n", hud_error->c_str());
             return 2;
         }
+        unbound::app::applyCaptureColors(&config);
         if (!parsed.options->track_path.empty()) {
             unbound::app::CaptureTrackLoad loaded =
                 unbound::app::loadCaptureTrack(parsed.options->track_path);
@@ -747,19 +772,10 @@ int main(int argc, char** argv) {
     // A listen-host rendering the 2D slice view cannot follow an unclamped
     // session (slope forces drift every agent off the visual plane, reading
     // as "falling through the map"), so 2D hosting always clamps to the
-    // classic y=0 slice. 3D hosting keeps the configured value.
-    // A no_slice host never shows the slice view: when this build can
-    // swap to 3D it does so instead and keeps its session unclamped; a 2D-only build cannot
-    // honour no_slice and clamps as before.
-    bool const host_swaps_to_3d =
-        k_can_hot_swap && !unbound::app::sliceViewAllowedByClamp(config.server_clamp);
+    // classic y=0 slice. 3D hosting keeps the configured value, and so does a no_slice host,
+    // which always launches in 3D (above).
     if (net.mode == NetMode::k_host && config.render_mode == "2d" && !server_constraint.clamped() &&
-        !host_swaps_to_3d) {
-        if (!unbound::app::sliceViewAllowedByClamp(config.server_clamp)) {
-            std::printf(
-                "[session] server_clamp = no_slice can't be honoured on this 2D-only "
-                "build\n");
-        }
+        !no_slice_host) {
         std::printf("[session] 2D render can't host unclamped -- clamping to the y=0 slice\n");
         server_constraint = unbound::clampedTo(unbound::Slice{});
     }
@@ -768,8 +784,21 @@ int main(int argc, char** argv) {
     // picker offers (it owns the GameServer, so this IS the mode's own
     // team_count). A pure CLIENT instead learns team_count from the server's
     // k_match_state broadcast -- see SessionView::team_count below.
-    unbound::ModeRules const mode_rules = tutorial_active ? unbound::tutorial::tutorialModeRules()
-                                                          : unbound::modeRulesFromConfig(config);
+    // Local play does not run every mode (unbound::localPlayRunsMode): a config naming one starts
+    // the shipped default mode instead.
+    unbound::ModeRules const mode_rules = [&] {
+        if (tutorial_active) return unbound::tutorial::tutorialModeRules();
+        unbound::ModeRules const configured = unbound::modeRulesFromConfig(config);
+        if (net.mode != NetMode::k_local || unbound::localPlayRunsMode(configured.kind)) {
+            return configured;
+        }
+        unbound::GameConfig local_config = config;
+        local_config.game_mode = unbound::GameConfig{}.game_mode;
+        std::printf("[session] local play does not run %s -- starting %s (host a game for it)\n",
+                    std::string(unbound::modeName(configured.kind)).c_str(),
+                    local_config.game_mode.c_str());
+        return unbound::modeRulesFromConfig(local_config);
+    }();
     int const effective_bots = tutorial_active ? 0 : config.bots;
     if (tutorial_active) {
         std::printf(
@@ -795,18 +824,13 @@ int main(int argc, char** argv) {
     host_replay_settings.live_buffer = config.spectator_rewind_buffer;
 
     // Dedicated server: headless, no SDL, no window -- the pure authoritative
-    // side. Runs until the process is terminated.
+    // side. Runs until Ctrl-C or SIGTERM asks it to stop.
     if (net.mode == NetMode::k_serve) {
-        if (!net.profile_out.empty() || net.profile_seconds.has_value()) {
-            std::printf("[profile] --profile-out is ignored for --serve\n");
-        }
         try {
             map = unbound::loadMap(map_path);
         } catch (std::exception const& e) {
             std::printf("Failed to load map '%s': %s\n", map_path.c_str(), e.what());
-            std::printf(
-                "Run `bazel build //...` (the maps are baked into the binary's runfiles) and "
-                "check `map_path` in the config.\n");
+            std::printf("%s and check `map_path` in the config.\n", unbound::k_map_rebake_hint);
             return 1;
         }
         if (auto const refusal = hostedMapRefusal(mode_rules, config.game_mode,
@@ -814,16 +838,19 @@ int main(int argc, char** argv) {
             std::printf("%s\n", refusal->c_str());
             return 1;
         }
+        unbound::platform::installStopHandlers();
         unbound::runDedicatedServer(
             &map,
             unbound::ServeSettings{config.server_name, unbound::mapFilePath(config.map_path),
                                    config.max_players,
-                                   unbound::app::sliceViewAllowedByClamp(config.server_clamp),
+                                   unbound::sliceViewAllowedByClamp(config.server_clamp),
                                    server_replay_settings, config.admin_password},
             net.port, server_constraint, mode_rules, config.ctf_overtime_min,
             config.respawn_delay_s, config.spawn_reservation_distance_m, config.bots,
-            config.bot_team, config.upnp);
-        return 0;  // unreachable
+            config.bot_team, config.upnp,
+            unbound::ServeProfile{net.profile_out, net.profile_seconds,
+                                  unbound::app::commandLineText("play", argc, argv)});
+        return 0;
     }
 
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO)) {
@@ -856,6 +883,9 @@ int main(int argc, char** argv) {
     // to k_borderless, the schema's own "unknown value -> default" contract; applyWindowMode's own
     // fallback (an SDL failure lands in k_windowed) is folded back into config.window_mode so the
     // active graphics config never claims a mode that isn't what's actually on screen.
+    // A fallback is handed to the settings menu (ConfigMenuState::window_mode_fallback) so the
+    // rewritten token does not count as an unsaved graphics edit.
+    std::optional<unbound::app::WindowModeFallback> startup_window_mode_fallback;
     if (!capture_mode) {
         unbound::WindowMode const requested_mode = unbound::windowModeFromToken(config.window_mode)
                                                        .value_or(unbound::WindowMode::k_borderless);
@@ -866,7 +896,12 @@ int main(int argc, char** argv) {
             window_width = size.width;
             window_height = size.height;
         }
-        config.window_mode = std::string(unbound::windowModeToken(applied_mode));
+        std::string applied_token(unbound::windowModeToken(applied_mode));
+        if (applied_token != config.window_mode) {
+            startup_window_mode_fallback =
+                unbound::app::WindowModeFallback{config.window_mode, applied_token};
+        }
+        config.window_mode = std::move(applied_token);
     }
     // Mutable: tracks the window_mode token last APPLIED to the live window, so the render loop's
     // top-of-frame block (below) can detect an F11/Alt+Enter press or a config-menu edit the same
@@ -936,6 +971,10 @@ int main(int argc, char** argv) {
         renderer = make_mapless_renderer(render3d);
     } catch (std::exception const& e) {
         std::printf("Renderer init failed: %s\n", e.what());
+        if (no_slice_host) {
+            std::printf(
+                "[session] server_clamp = no_slice needs a working 3D backend -- not hosting\n");
+        }
         ImGui::DestroyContext();
         SDL_DestroyWindow(window);
         SDL_Quit();
@@ -996,9 +1035,7 @@ int main(int argc, char** argv) {
                             e.what());
             } else if (!map_read) {
                 std::printf("Failed to load map '%s': %s\n", map_path.c_str(), e.what());
-                std::printf(
-                    "Run `bazel build //...` (the maps are baked into the binary's runfiles) and "
-                    "check `map_path` in the config.\n");
+                std::printf("%s and check `map_path` in the config.\n", unbound::k_map_rebake_hint);
             } else {
                 std::printf("Renderer init failed: %s\n", e.what());
             }
@@ -1160,7 +1197,7 @@ int main(int argc, char** argv) {
                 &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer, &chat_buffer,
                 &sound_queue, &scene_queue, &map, current_map_name, initial_state, initial_slice,
                 local_identity, mode_rules, config.ctf_overtime_min, config.respawn_delay_s,
-                effective_bots, config.bot_team,
+                effective_bots, config.bot_team, config.simulated_ping_ms,
                 tutorial_front.has_value() ? tutorial_front->channels()
                                            : unbound::tutorial::TutorialChannels{},
                 &time_scale_buffer, &spawn_release_buffer, &session_profile, &voice_buffer,
@@ -1173,7 +1210,7 @@ int main(int argc, char** argv) {
                 &sound_queue, &scene_queue, &map, initial_state, initial_slice, local_identity,
                 unbound::ServeSettings{config.server_name, unbound::mapFilePath(config.map_path),
                                        config.max_players,
-                                       unbound::app::sliceViewAllowedByClamp(config.server_clamp),
+                                       unbound::sliceViewAllowedByClamp(config.server_clamp),
                                        host_replay_settings, config.admin_password},
                 net.port, server_constraint, mode_rules, config.ctf_overtime_min,
                 config.respawn_delay_s, config.spawn_reservation_distance_m, config.bots,
@@ -1227,10 +1264,13 @@ int main(int argc, char** argv) {
     // panel commands.
     unbound::app::ConfigMenuState config_menu;
     config_menu.hosting = net.mode == NetMode::k_host;
+    config_menu.window_mode_fallback = startup_window_mode_fallback;
     unbound::app::LoadoutScreen loadout_screen;
-    // Publishes each set request of `requests` to its session channel.
-    // ISSUE 26-10-17-05 Requests of one frame apply in the session's read order
+    // Publishes each set request of `requests` to its session channel. The constraint goes out
+    // before the respawn: the session threads read it first too, so a respawn of the same frame
+    // supersedes it even when the two straddle a physics tick.
     auto const publish_requests = [&](unbound::shell::ShellRequests const& requests) {
+        if (requests.constraint) constraint_buffer.publish(*requests.constraint);
         if (requests.respawn) respawn_buffer.publish(*requests.respawn);
         if (requests.team) team_buffer.publish(*requests.team);
         if (requests.suicide) suicide_buffer.publish(*requests.suicide);
@@ -1242,7 +1282,6 @@ int main(int argc, char** argv) {
         if (requests.playback) playback_command_buffer.publish(*requests.playback);
         if (requests.spawn_release) spawn_release_buffer.publish(*requests.spawn_release);
         if (requests.killcam) killcam_request_buffer.publish(*requests.killcam);
-        if (requests.constraint) constraint_buffer.publish(*requests.constraint);
         if (requests.time_scale) time_scale_buffer.publish(*requests.time_scale);
     };
     // The id counter of the requests the app issues itself (the live identity edit); no shell
@@ -1364,6 +1403,7 @@ int main(int argc, char** argv) {
                 knowledge_worker, *view, shared_map,
                 view->local.agent_id.value_or(unbound::k_ego_agent_id), knowledge_pov);
         };
+    unbound::ui::MatchSummaryLayoutCache match_summary_layouts;
     while (running) {
         unbound::profile::FrameScope const main_frame;
         std::optional<unbound::profile::Scope> phase;
@@ -1473,14 +1513,17 @@ int main(int argc, char** argv) {
             auto const graphics_it = active_graphics.find(unbound::ConfigSection::k_graphics);
             std::string const graphics_name =
                 graphics_it != active_graphics.end() ? graphics_it->second : "default";
+            // A key-level write: only window_mode goes to the file, so other graphics edits of an
+            // open settings menu stay unsaved.
             if (unbound::isProtectedConfigName(graphics_name)) {
                 std::printf("[window] mode not saved: the default config is read-only\n");
+            } else if (unbound::writeConfigKey(config_dir, graphics_name,
+                                               unbound::ConfigSection::k_graphics, "window_mode",
+                                               config.window_mode)) {
+                config_menu.saved.window_mode = config.window_mode;
+                config_menu.window_mode_fallback.reset();
             } else {
-                // ISSUE 26-09-20-17 Config save writes more than intended
-                unbound::app::saveConfigDomain(config_dir, unbound::ConfigSection::k_graphics,
-                                               graphics_name, config);
-                unbound::app::recordDomainSaved(&config_menu, unbound::ConfigSection::k_graphics,
-                                                config);
+                std::printf("[window] mode not saved: could not write the graphics config\n");
             }
             std::printf("[window] mode = %s (%dx%d)\n", config.window_mode.c_str(), window_width,
                         window_height);
@@ -1685,7 +1728,6 @@ int main(int argc, char** argv) {
         frame.map_changed = map_changed;
         frame.map = unbound::shell::ShellMap{&map, &overview_terrain, &overview_structures,
                                              &flag_stands, map_max_terrain_mm};
-        frame.make_body = &unbound::makeSpawnState;
         if (view->local.has_body) {
             unbound::profile::Scope const ski_lock_face_scope("main.ski_lock_face");
             std::vector<unbound::StructurePrimitive> const deployable_solids =
@@ -1842,9 +1884,12 @@ int main(int argc, char** argv) {
         }
 
         // The end-of-match summary screen: passive (input-transparent) or focused (modal).
-        if (labels.match_summary != nullptr) {
-            unbound::ui::MatchSummaryLayout const summary_layout = unbound::ui::layoutMatchSummary(
-                labels.match_summary->summary,
+        if (labels.match_summary == nullptr) {
+            match_summary_layouts.clear();
+        } else {
+            unbound::ui::MatchSummaryLayout const& summary_layout = match_summary_layouts.layoutFor(
+                std::shared_ptr<unbound::MatchSummary const>(labels.match_summary,
+                                                             &labels.match_summary->summary),
                 unbound::render::speedUnitFromToken(config.speed_unit)
                     .value_or(unbound::render::SpeedUnit::k_kmh));
             if (std::optional<unbound::app::HighlightPick> const pick =
@@ -2063,10 +2108,8 @@ int main(int argc, char** argv) {
 
             unbound::app::FunnelColumnView column;
             column.panels = unbound::shell::funnelPanelsOf(funnel, shell_session);
-            column.layout = unbound::ui::funnelColumnLayout(
-                {static_cast<float>(ui_w) - k_loadout_panel_margin_px, k_loadout_panel_margin_px,
-                 k_funnel_dialog_width_px, k_loadout_panel_margin_px},
-                view->team_count, funnel.join_funnel.roles);
+            column.layout = unbound::shell::funnelColumnLayoutFor(
+                static_cast<float>(ui_w), view->team_count, funnel.join_funnel.roles);
             column.funnel = funnel.join_funnel;
             column.match = &view->match;
             column.config = &config;
@@ -2378,10 +2421,14 @@ int main(int argc, char** argv) {
         }
 
         phase.emplace("main.sleep");
+        bool const window_shows_nothing =
+            !capture_mode &&
+            (SDL_GetWindowFlags(window) & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_OCCLUDED)) != 0;
         std::int64_t const frame_wait_ns = unbound::shell::frameWaitNs(
-            config.max_render_fps, std::chrono::duration_cast<std::chrono::nanoseconds>(
-                                       std::chrono::steady_clock::now() - frame_start)
-                                       .count());
+            unbound::shell::frameRateCap(config.max_render_fps, window_shows_nothing),
+            std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() -
+                                                                 frame_start)
+                .count());
         if (frame_wait_ns > 0) {
             SDL_DelayPrecise(static_cast<Uint64>(frame_wait_ns));
         }
@@ -2392,8 +2439,7 @@ int main(int argc, char** argv) {
         physics_thread.join();
     }
     if (profile_capture) {
-        std::string profile_source = "play";
-        for (int i = 1; i < argc; ++i) profile_source += std::string(" ") + argv[i];
+        std::string const profile_source = unbound::app::commandLineText("play", argc, argv);
         std::vector<unbound::profile::ThreadCapture> captures = {
             main_profile.capture(), session_profile.capture(), knowledge_worker.capture(),
             overlays.capture()};

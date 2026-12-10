@@ -2070,9 +2070,10 @@ TEST(HumanArmMeleeTest, ASwingMidSwitchKeepsTheOutgoingGunsLeftHoldUntilHalfTheP
 // grip (the right hand until the take-over); where
 // the hand turns at the inner reach its wrist lies exactly on `r_in` from the shoulder and the turn
 // stays within the promised 15.5 degrees at every pitch in -45..45, on the suits of
-// `k_outgoing_turn_holds`; on the others the turn is measured, not promised
-// and the largest is logged. A switch that keeps the gun in the hand carry has no outgoing path and
-// is skipped.
+// `k_outgoing_turn_holds`; on the others the turn is measured, not promised. The largest turn is
+// logged on every suit, with its margin to 15.5 degrees where promised (the promise's current
+// margin; widening a thin one belongs to a planned pose pass). A switch that keeps the gun in the
+// hand carry has no outgoing path and is skipped.
 TEST(HumanArmInnerReachTest, AHandHoldingTheOutgoingGunTurnsAtMostThePromisedAngle) {
     int held_samples = 0;
     for (suit::SuitType const suit : k_suits) {
@@ -2091,8 +2092,9 @@ TEST(HumanArmInnerReachTest, AHandHoldingTheOutgoingGunTurnsAtMostThePromisedAng
             for (std::size_t from = 0; from < k_inventory_slot_count; ++from) {
                 auto const previous = static_cast<InventorySlot>(from);
                 if (!suitHasSlot(suit, previous)) continue;
-                Category const outgoing = carrierClass(suit, weapons, previous);
-                if (outgoing != Category::k_small && outgoing != Category::k_medium) continue;
+                Category const outgoing_class = carrierClass(suit, weapons, previous);
+                if (outgoing_class != Category::k_small && outgoing_class != Category::k_medium)
+                    continue;
                 for (std::size_t to = 0; to < k_inventory_slot_count; ++to) {
                     auto const current = static_cast<InventorySlot>(to);
                     if (to == from || !suitHasSlot(suit, current)) continue;
@@ -2127,14 +2129,21 @@ TEST(HumanArmInnerReachTest, AHandHoldingTheOutgoingGunTurnsAtMostThePromisedAng
                                              << suit::name(suit) << " from " << from << " to " << to
                                              << " pitch " << pitch_deg << " t " << t);
                                 expectAtMostTheInnerReachTurn(suit, arm, out.forward,
-                                                              promised ? nullptr : &largest_turn);
+                                                              &largest_turn);
                             }
                         }
                     }
                 }
             }
         }
-        if (!promised) {
+        if (promised) {
+            EXPECT_LE(largest_turn, (15.5 * k_deg) + 1e-9) << suit::name(suit);
+            std::printf(
+                "[measured] outgoing-gun inner-reach turn %s: largest %.2f degrees, "
+                "margin %.2f degrees to the promised 15.5\n",
+                std::string(suit::name(suit)).c_str(), largest_turn / k_deg,
+                15.5 - (largest_turn / k_deg));
+        } else {
             std::printf("[measured] outgoing-gun inner-reach turn %s: largest %.2f degrees\n",
                         std::string(suit::name(suit)).c_str(), largest_turn / k_deg);
         }

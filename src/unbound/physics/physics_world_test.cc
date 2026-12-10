@@ -4321,6 +4321,41 @@ TEST(ResolveAgentCollisionsTest, FastLightDoesNotTunnelThroughAStandingHeavy) {
     EXPECT_LT(agents[0].live.vitals.armor, tick_start[0].live.vitals.armor);
 }
 
+TEST(ResolveAgentCollisionsTest, AnAgentPushedIntoAThirdByAnEarlierPairPushesItToo) {
+    // Lights (600 mm radii sum) at 0, 400 and 1050: only the first two overlap at the start. Their
+    // push moves the middle one toward the third, into overlap, and the later pair resolves that.
+    std::vector<PlayerState> agents = {crashAgent(suit::SuitType::k_light, 0.0, 1, 0.0),
+                                       crashAgent(suit::SuitType::k_light, 400.0, 2, 0.0),
+                                       crashAgent(suit::SuitType::k_light, 1050.0, 3, 0.0)};
+    std::vector<PlayerState> const tick_start = agents;
+    std::vector<DamageEvent> damage;
+    resolveAgentCollisions(&agents, tick_start, tickFromNanos(0), &damage, false);
+
+    EXPECT_GT(agents[1].live.body.position.x, 400 * mm);
+    EXPECT_GT(agents[2].live.body.position.x, 1050 * mm);
+}
+
+TEST(ResolveAgentCollisionsTest, FastAgentsFarApartAreUntouched) {
+    // Two lights crossing 1 m per tick on parallel tracks 20 m apart never meet.
+    std::vector<PlayerState> tick_start = {
+        crashAgent(suit::SuitType::k_light, -500.0, 1, 100'000.0),
+        crashAgent(suit::SuitType::k_light, 500.0, 2, -100'000.0)};
+    std::vector<PlayerState> agents = {crashAgent(suit::SuitType::k_light, 500.0, 1, 100'000.0),
+                                       crashAgent(suit::SuitType::k_light, -500.0, 2, -100'000.0)};
+    tick_start[1].live.body.position.y = 20'000 * mm;
+    agents[1].live.body.position.y = 20'000 * mm;
+    std::vector<PlayerState> const before = agents;
+    std::vector<DamageEvent> damage;
+    resolveAgentCollisions(&agents, tick_start, tickFromNanos(0), &damage, false);
+
+    for (std::size_t k = 0; k < agents.size(); ++k) {
+        EXPECT_EQ(agents[k].live.body.position.x, before[k].live.body.position.x);
+        EXPECT_EQ(agents[k].live.body.position.y, before[k].live.body.position.y);
+        EXPECT_EQ(agents[k].live.body.velocity.x, before[k].live.body.velocity.x);
+    }
+    EXPECT_TRUE(damage.empty());
+}
+
 TEST(ResolveAgentCollisionsTest, FriendlyFireOffTeammatesBounceUnhurt) {
     std::vector<PlayerState> agents = {
         crashAgent(suit::SuitType::k_light, 0.0, 1, safeSpeedTimes(3.0)),

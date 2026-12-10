@@ -47,10 +47,11 @@ TEST(ReplayFormatTest, RoleNamesAreServerAndClientAndDistinct) {
 }
 
 TEST(ReplayFormatTest, RecordKindNamesAreTheDocumentedOnesInOrder) {
-    std::string const expected[] = {"world_key",    "world_delta", "input_key", "input_delta",
-                                    "own_controls", "message",     "viewer"};
+    std::string const expected[] = {"world_key", "world_delta", "input_key", "input_delta",
+                                    "",          "message",     "viewer"};
     static_assert(std::size(expected) == k_record_kind_count);
     for (std::uint8_t i = 0; i < k_record_kind_count; ++i) {
+        if (i == k_unassigned_record_kind) continue;
         EXPECT_EQ(recordKindName(static_cast<RecordKind>(i)), expected[i]);
     }
 }

@@ -36,14 +36,6 @@ TEST(ViewPolicyTest, SliceToggleAllowedIsTheNegationOfForcesMouselook) {
     }
 }
 
-TEST(ViewPolicyTest, SliceViewAllowedByClampIsFalseOnlyForNoSlice) {
-    EXPECT_TRUE(sliceViewAllowedByClamp("none"));
-    EXPECT_TRUE(sliceViewAllowedByClamp("y0"));
-    EXPECT_FALSE(sliceViewAllowedByClamp("no_slice"));
-    EXPECT_TRUE(sliceViewAllowedByClamp("sometimes"));
-    EXPECT_TRUE(sliceViewAllowedByClamp(""));
-}
-
 TEST(ViewPolicyTest, DefaultInputsDoNotForceMouselook) {
     EXPECT_FALSE(forcesMouselook(ViewPolicyInputs{}));
     EXPECT_TRUE(sliceToggleAllowed(ViewPolicyInputs{}));

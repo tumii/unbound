@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <deque>
@@ -30,6 +31,12 @@ bool isNameByte(char c) {
 void writeBytes(std::ofstream& stream, std::vector<std::byte> const& bytes) {
     stream.write(reinterpret_cast<char const*>(bytes.data()),
                  static_cast<std::streamsize>(bytes.size()));
+}
+
+/// \brief A process-unique, non-zero RecordingSession id.
+std::uint64_t nextSessionId() {
+    static std::atomic<std::uint64_t> last_id{0};
+    return ++last_id;
 }
 
 }  // namespace
@@ -61,7 +68,8 @@ RecordingSession::RecordingSession(Role role, Settings settings)
       m_settings(std::move(settings)),
       m_wanted(m_settings.record_on_start),
       m_wanted_fidelity(m_settings.fidelity),
-      m_ring(k_ring_span_ticks * k_physics_tick_ns * ns) {
+      m_ring(k_ring_span_ticks * k_physics_tick_ns * ns),
+      m_session_id(nextSessionId()) {
     if (m_settings.ring) m_ring_recorder = freshRecorder(Fidelity::k_high);
     if (m_settings.live_buffer) m_live_recorder = freshRecorder(Fidelity::k_low);
 }
@@ -201,15 +209,10 @@ void RecordingSession::serverTick(WorldState const& world, WorldInput const* app
                                   std::span<std::vector<std::byte> const> messages,
                                   WorldPresentation const& presentation) {
     for (std::vector<std::byte> const& datagram : messages) m_memory.observeMessage(datagram);
-    if (m_file) {
-        m_file->recorder.recordServerTick(world, applied_input, messages, m_memory, presentation);
-    }
-    if (m_ring_recorder) {
-        m_ring_recorder->recordServerTick(world, applied_input, messages, m_memory, presentation);
-    }
-    if (m_live_recorder) {
-        m_live_recorder->recordServerTick(world, applied_input, messages, m_memory, presentation);
-    }
+    TickBytes bytes(world, presentation, applied_input);
+    if (m_file) m_file->recorder.recordServerTick(bytes, messages, m_memory);
+    if (m_ring_recorder) m_ring_recorder->recordServerTick(bytes, messages, m_memory);
+    if (m_live_recorder) m_live_recorder->recordServerTick(bytes, messages, m_memory);
     countTick();
     drainRecorders();
 }
@@ -227,9 +230,10 @@ void RecordingSession::clientTick() {
 }
 
 void RecordingSession::clientWorld(WorldState const& world, WorldPresentation const& presentation) {
-    if (m_file) m_file->recorder.recordPresentedWorld(world, m_memory, presentation);
-    if (m_ring_recorder) m_ring_recorder->recordPresentedWorld(world, m_memory, presentation);
-    if (m_live_recorder) m_live_recorder->recordPresentedWorld(world, m_memory, presentation);
+    TickBytes bytes(world, presentation);
+    if (m_file) m_file->recorder.recordPresentedWorld(bytes, m_memory);
+    if (m_ring_recorder) m_ring_recorder->recordPresentedWorld(bytes, m_memory);
+    if (m_live_recorder) m_live_recorder->recordPresentedWorld(bytes, m_memory);
     drainRecorders();
 }
 
@@ -249,19 +253,24 @@ void RecordingSession::clientViewer(std::uint64_t agent_id) {
     drainRecorders();
 }
 
-void RecordingSession::clearClientViewer() { m_memory.setViewer(std::nullopt); }
+void RecordingSession::clearClientViewer() {
+    m_memory.setViewer(std::nullopt);
+    if (m_file) m_file->recorder.forceWorldKey();
+    if (m_ring_recorder) m_ring_recorder->forceWorldKey();
+    if (m_live_recorder) m_live_recorder->forceWorldKey();
+}
 
-void RecordingSession::clientOwnTick(std::span<PlayerControls const> controls,
-                                     std::span<AgentAction const> actions) {
-    if (m_file) m_file->recorder.recordOwnTick(controls, actions);
-    if (m_ring_recorder) m_ring_recorder->recordOwnTick(controls, actions);
-    if (m_live_recorder) m_live_recorder->recordOwnTick(controls, actions);
+void RecordingSession::clientOwnActions(std::span<AgentAction const> actions) {
+    if (m_file) m_file->recorder.recordOwnActions(actions);
+    if (m_ring_recorder) m_ring_recorder->recordOwnActions(actions);
+    if (m_live_recorder) m_live_recorder->recordOwnActions(actions);
     drainRecorders();
 }
 
 Status RecordingSession::status() const {
     Status status;
     if (m_file) status.recording = m_file->fidelity;
+    status.session = m_session_id;
     status.saves = m_saves;
     status.last_saved = m_last_saved;
     return status;

@@ -12,6 +12,7 @@
 #include <span>
 #include <vector>
 
+#include "src/unbound/physics/collision.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/solid_set.hpp"
@@ -673,7 +674,71 @@ int expectEqualAround(GriddedMap const& g, StructurePrimitive const& s, Length r
     return touching;
 }
 
+// The sweep as its contract defines it: queryStructureContacts at t = 0, 1/n, ..., 1 (n from
+// chooseSweepSubstepCount), the first non-empty one wins.
+std::vector<SurfaceContact> referenceSweep(SolidSet solids, Vec3<Length> const& bottom_start,
+                                           Vec3<Length> const& top_start,
+                                           Vec3<Length> const& bottom_end,
+                                           Vec3<Length> const& top_end, Length radius,
+                                           double* hit_t) {
+    int const n = chooseSweepSubstepCount(magnitude(bottom_end - bottom_start), radius);
+    for (int i = 0; i <= n; ++i) {
+        double const t = n > 0 ? static_cast<double>(i) / n : 0.0;
+        std::vector<SurfaceContact> contacts =
+            queryStructureContacts(solids, bottom_start + (bottom_end - bottom_start) * t,
+                                   top_start + (top_end - top_start) * t, radius);
+        if (!contacts.empty()) {
+            *hit_t = t;
+            return contacts;
+        }
+    }
+    return {};
+}
+
 }  // namespace
+
+TEST(SweptStructureContactsTest, MatchesTheSampledQueryReferenceOnVariedSweeps) {
+    GriddedMap const& g = griddedMap();
+    SolidSet const grid{g.map, g.extras};
+    std::uint64_t state = 0x9e3779b97f4a7c15ULL;
+    auto uniform = [&state](double lo, double hi) {
+        state = state * 6364136223846793005ULL + 1442695040888963407ULL;
+        return lo + (hi - lo) * static_cast<double>(state >> 11) / 9007199254740992.0;
+    };
+    int hits = 0;
+    int misses = 0;
+    for (std::size_t i = 0; i < g.plain.size(); i += 5) {
+        BoundingSphere const s = boundingSphere(g.plain[i]);
+        double const r = asMm(s.radius);
+        // A start near the solid, a displacement from a few cm to past the sample cap, and a
+        // vertical capsule axis of varied length that translates with the sweep.
+        Vec3<Length> const bottom_start =
+            s.center + pos(uniform(-2.0, 2.0) * r, uniform(-2.0, 2.0) * r, uniform(-1.0, 1.5) * r);
+        double const reach_mm = uniform(0.0, 1.0) < 0.3 ? uniform(10, 500) : uniform(500, 12000);
+        Vec3<Length> const bottom_end =
+            bottom_start +
+            pos(uniform(-1, 1) * reach_mm, uniform(-1, 1) * reach_mm, uniform(-1, 1) * reach_mm);
+        Vec3<Length> const axis = pos(0, 0, uniform(0, 1800));
+        Vec3<Length> const top_start = bottom_start + axis;
+        Vec3<Length> const top_end = bottom_end + axis;
+        Length const radius = uniform(20, 900) * mm;
+        for (SolidSet const& solids : {grid, SolidSet{g.plain}}) {
+            SCOPED_TRACE(::testing::Message()
+                         << "solid " << i << " gridded " << (solids.grid() != nullptr));
+            double fast_t = -1.0;
+            double reference_t = -1.0;
+            std::vector<SurfaceContact> const fast = sweptStructureContacts(
+                solids, bottom_start, top_start, bottom_end, top_end, radius, &fast_t);
+            expectSameContacts(fast, referenceSweep(solids, bottom_start, top_start, bottom_end,
+                                                    top_end, radius, &reference_t));
+            EXPECT_EQ(fast_t, reference_t);
+            ++(fast.empty() ? misses : hits);
+        }
+    }
+    // Not vacuous: both outcomes occur often.
+    EXPECT_GT(hits, 50);
+    EXPECT_GT(misses, 50);
+}
 
 TEST(StructureGridEqualityTest, ALoadedMapCarriesItsGridIntoItsSolidSet) {
     GriddedMap const& g = griddedMap();

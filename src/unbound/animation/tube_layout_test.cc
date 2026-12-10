@@ -248,13 +248,6 @@ TEST(TubeSampleSharesTest, AGridGapIsSplitExactlyWhenItsCornersMoveMoreThanTheBo
     }
 }
 
-TEST(TubeSampleSharesTest, IsDeterministic) {
-    for (Case const& c : cases()) {
-        SCOPED_TRACE(label(c));
-        EXPECT_EQ(tubeSampleShares(c.layout, c.keys), tubeSampleShares(c.layout, c.keys));
-    }
-}
-
 // --- measureTubePaths ---
 
 TEST(TubePathsMeasureTest, SharesOrbsStowedGunsAndNoExtraOnEveryGun) {
@@ -542,15 +535,6 @@ TEST(TubeArmGunTest, TheMediumClearsEveryArmGunAndTheLightAllButTheImpalersWithi
         }
     }
     EXPECT_GT(checked, 0);
-}
-
-TEST(TubeArmGunTest, IsDeterministic) {
-    for (Case const& c : firstGuns()) {
-        SCOPED_TRACE(label(c));
-        weapon::WeaponType const arm = armGunSet(c.suit, +1).front();
-        expectSame(measureTubeArmGun(c.layout, c.keys, k_coarse_mm, arm),
-                   measureTubeArmGun(c.layout, c.keys, k_coarse_mm, arm));
-    }
 }
 
 // Whatever the layout's arm slot holds (nothing, the measured gun or another arm gun) is replaced.

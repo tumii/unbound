@@ -26,7 +26,11 @@ namespace unbound {
 /// \brief Local single-player (with the simulated-ping client path, see local_session.cpp):
 ///   hosts the authoritative GameServer in-process and renders either it (ping 0) or a
 ///   predicting GameClient reconciling over a LoopbackLink.
-/// \detail `constraint_buffer` is the movement-mode switch channel (ConstraintRequest,
+/// \detail `simulated_ping_ms` (GameConfig::simulated_ping_ms) is the LoopbackLink's round-trip:
+///   0 or less renders the server directly and publishes `SessionView::ping` as unavailable
+///   (the HUD's "local"); above 0 runs the predicting client over a link of half that one-way
+///   latency and publishes `{true, simulated_ping_ms}` as the ping. Read once at thread start.
+///   `constraint_buffer` is the movement-mode switch channel (ConstraintRequest,
 ///   shell/session_datums.hpp)
 ///   -- local play only; the host/client threads don't have one. The hit-marker seam
 ///   (HitConfirmation) and the ping/timing/roster/stats/chat/match/session-info values are
@@ -121,7 +125,8 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                       SoundSceneQueue* scene_queue, GameMap const* map, std::string map_name,
                       PlayerState initial_state, Slice initial_slice, PlayerIdentity local_identity,
                       ModeRules mode_rules, std::int32_t ctf_overtime_min, double respawn_delay_s,
-                      int bots, int bot_team, tutorial::TutorialChannels tutorial,
+                      int bots, int bot_team, int simulated_ping_ms,
+                      tutorial::TutorialChannels tutorial,
                       SnapshotBuffer<app::TimeScale> const* time_scale_buffer,
                       SnapshotBuffer<SpawnReleaseRequest> const* spawn_release_buffer = nullptr,
                       profile::ThreadProfile* profile = nullptr,

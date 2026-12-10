@@ -124,7 +124,8 @@ void beginAssemblyFrame(AssemblyState& state, SessionView const& view, ShellSess
     }
     state.spectator_hud_active =
         ui::usesSpectatorCameras(view.local.has_body, view.local.bodiless_kind) ||
-        session.replay_mode || death.killcam_on || death.death_zoom.has_value() || debug_spectate;
+        session.replay_mode || death.killcam_on || death.death_zoom.has_value() ||
+        view.highlight.active || debug_spectate;
     if (!state.spectator_hud_active) state.hud_hidden = false;
 }
 
@@ -250,6 +251,10 @@ std::string displayName(AssemblyState const& state, std::vector<AgentIdentity> c
 
 ReplayLabelView replayLabelFor(AssemblyState& state, replay::Status const& status,
                                std::int64_t now_ns) {
+    if (status.session != state.seen_replay_session) {
+        state.seen_replay_session = status.session;
+        state.seen_replay_saves = 0;
+    }
     if (status.saves != state.seen_replay_saves) {
         state.seen_replay_saves = status.saves;
         state.replay_saved_until_ns = now_ns + (k_saved_label_ms * 1'000'000);
@@ -277,7 +282,7 @@ FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
     bool const connecting = screen.app_mode == AppMode::k_connecting;
 
     FrameAssembly out;
-    state.spectator_targets = spectatorTargets(cameras, view);
+    refillSpectatorTargets(cameras, view, &state.spectator_targets);
     PlayerState const* const followed =
         spectatorCamerasOn(cameras) ? ui::followedAgent(state.spectator_targets, cameras.spectate)
                                     : nullptr;
@@ -352,7 +357,7 @@ FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
     hud.fov_deg = static_cast<double>(config.fov_deg);
     hud.announcements = context.announcements;
     hud.event_log = context.event_log;
-    if (cameras.follow_announcement.has_value() && !hud_hidden) {
+    if (cameras.follow_announcement.has_value() && !hud_hidden && !context.modal_open) {
         float const alpha =
             ui::followAnnouncementAlpha(now_ns - cameras.follow_announcement->started_ns);
         if (alpha > 0.0F) {

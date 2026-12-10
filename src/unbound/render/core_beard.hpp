@@ -134,6 +134,12 @@ struct CoreBeardStrand {
 [[nodiscard]] std::vector<std::vector<TubeSample>> coreBeardTubes(SkeletonPose const& pose,
                                                                   suit::SuitType suit);
 
+/// \brief The centre of the first sample of `coreBeardTubes(pose, suit)`'s first path (world mm),
+///   computed without sampling any path: knot 0 of strand 0 mapped onto `pose` as `coreBeardTubes`
+///   maps it. That sample's radius is `coreBeardRootRadiusMm(suit)`. Pure.
+/// \pre as `coreBeardTubes`.
+[[nodiscard]] Vec3<double> coreBeardRootMm(SkeletonPose const& pose, suit::SuitType suit);
+
 /// \brief Whether the beard is drawn at a projected root radius of `root_radius_px`:
 ///   `root_radius_px >= k_core_beard_min_radius_px`; true for infinity (an unset detail scale).
 [[nodiscard]] constexpr bool coreBeardDrawn(double root_radius_px) {

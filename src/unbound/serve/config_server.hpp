@@ -187,32 +187,6 @@ struct ModelRenderResult {
 //                                 no text. No `id` value occurs twice in the page.
 //   GET  /config                 merged current-selection text (convenience:
 //                                 the nine active domain files as one blob)
-//   POST /config                 replace all nine active domain files from one
-//                                 blob; responds with parse warnings, then one
-//                                 "<key>: <message>" line per HUD grammar error
-//                                 of the player layout (hud_element_N) and the
-//                                 spectator layout (spectator_element_N).
-//                                 The body is parsed onto the schema
-//                                 defaults, so a key missing from it counts
-//                                 as its schema value (a partial body over a
-//                                 protected domain whose default file differs
-//                                 from the schema answers 409).
-//                                 Domains whose active file is read-only
-//                                 (isReadOnlyConfigFile: any domain of
-//                                 "default", the loadouts of "tutorial") are
-//                                 compared with that set
-//                                 (loadGameConfigNamedSet, domainDiffers):
-//                                 any difference answers 409 with one line
-//                                 "<name> is read-only: <domains> changed;
-//                                 save under another name\n" per changed
-//                                 read-only name, names ascending (domains
-//                                 joined by ", " in allConfigSections()
-//                                 order; the session's in-memory player_uid,
-//                                 which GET /config emits under "default",
-//                                 never counts as a difference) and
-//                                 writes nothing at all; unchanged read-only
-//                                 domains are skipped, not rewritten, so no
-//                                 read-only file is ever written
 //   GET  /schema                 field key/section/kind/constraints/default
 //                                 as JSON, so the page renders itself
 //   GET  /configs                JSON {domain: [discovered names...]}
@@ -226,10 +200,10 @@ struct ModelRenderResult {
 //                                 403, body "<name> is read-only; save under
 //                                 another name\n"; nothing written
 //   POST /configs/<domain>/<name>   validate name/domain/body, write the
-//                                 file; 400 on a cross-domain key, else parse
-//                                 warnings (same response shape as /config; a
-//                                 hud save also lists both layouts' grammar
-//                                 errors, the file is saved regardless)
+//                                 file; 400 on a cross-domain key, else 200
+//                                 "saved <path>" plus one line per parse
+//                                 warning (a hud save also lists both layouts'
+//                                 grammar errors, the file is saved regardless)
 //   POST /configs/active          body is active.cfg text (domain = name per
 //                                 line); writes the active-selection file
 //   GET  /maps                   JSON {"maps":[stem...]}: mapListJson of
@@ -258,6 +232,7 @@ struct ModelRenderResult {
 //                                 cascade has no `default`
 //   GET  /loadout_tables           JSON {"suits":[{"token","name","hitpoints","shield","energy",
 //                                 "regen","mass_kg","thrusters","grenades","slots",
+//                                 "radius_mm" (the suit's capsule radius),
 //                                 "capacity":{"sidearm","small","medium","large"},
 //                                 "default_loadout":{"melee","weapon_1".."weapon_4","arm_item",
 //                                 "grenade_chassis","grenade_payload","arm_weapon"} (the
@@ -269,7 +244,7 @@ struct ModelRenderResult {
 //                                 `capacityPipCount`),
 //                                 "weapons":[{"token","name","category","profile","dps",
 //                                 "splash_dps","hits_to_kill","refill_s","shot_damage",
-//                                 "knockback_ns","rate","speed_kph","splash_m",
+//                                 "knockback_ns","rate","cooldown_s","speed_kph","splash_m",
 //                                 "magazine","reload_s","arm_only"}…],
 //                                 "melee_weapons":[{"token","name","shock","energy_cost",
 //                                 "shock_damage_percent","overcharge_s","armor_damage",
@@ -279,7 +254,7 @@ struct ModelRenderResult {
 //                                 `armCapacity` of that suit and item),
 //                                 "chassis":[{"token","description"}…],
 //                                 "payloads":[{"token","description"}…],
-//                                 "grenade_blasts":[{"chassis","payload","line"}…],
+//                                 "grenade_blasts":[{"chassis","payload","name","line"}…],
 //                                 "default_deployable":"…", "warning":"…"} --
 //                                 the loadouts tab's own copy of the suit/weapon/melee/arm-item/
 //                                 grenade tables, built from unbound/game/loadout_stats.hpp.
@@ -288,7 +263,9 @@ struct ModelRenderResult {
 //                                 `grenadePayloadDescription` verbatim. "grenade_blasts" lists
 //                                 every `armThrowBehaviors()` x `armThrowPayloads()` pair in enum
 //                                 order (chassis outer), tokens as in "chassis"/"payloads", with
-//                                 "line" = `grenadeBlastLine(chassis, payload)` verbatim. A
+//                                 "name" = the display name of `weapon::armThrowWeapon(chassis,
+//                                 payload)` and "line" = `grenadeBlastLine(chassis, payload)`
+//                                 verbatim. A
 //                                 "weapons" entry's "knockback_ns" is `WeaponStats::knockback_ns`,
 //                                 its "dps" and "splash_dps" are `shownDps` of
 //                                 `WeaponStats::dps` and `splash_dps`, whole numbers the page
@@ -360,7 +337,8 @@ struct ModelRenderResult {
 //                                 {"file","ok":true,"map","role":"server"|"client",
 //                                 "fidelity":"low"|"high","started_unix_s","duration_s","bytes",
 //                                 "truncated"} from replay::scanReplay ("duration_s" is
-//                                 last_time - first_time in seconds, "bytes" the file size), or
+//                                 world_end - world_start in seconds, the span /replay_overview's
+//                                 "duration_ms" covers; "bytes" the file size), or
 //                                 {"file","ok":false,"error":"<reason>"} for a file that cannot
 //                                 be read or that scanReplay rejects. Good entries come first,
 //                                 by descending started_unix_s then ascending file name; bad

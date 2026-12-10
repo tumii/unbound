@@ -92,11 +92,21 @@
 // tools/scene_viewer: boots a renderer on a scripted scene (one suit on
 // a plane or a real map, a chosen camera), steps stepWorld through the
 // scripted commands at 100 Hz, and writes a screenshot at every scripted
-// time. Never links net/serve; the only sim it drives is the one it steps itself. Exit codes: 0
-// success; 2 bad argument, unloadable map or unreadable hud file, `--verify-determinism`, or a free
-// camera shot skipped; 3 GPU or window failure; 5 the trace write failed.
+// time. Never links net/serve; the only sim it drives is the one it steps itself. It needs the 3D
+// backend: a backend=2d build links no offscreen backend, so there it refuses every scene (exit 3)
+// with a line saying so. Exit codes: 0 success; 2 bad argument, unloadable map or unreadable hud
+// file, `--verify-determinism`, or a free camera shot skipped; 3 no 3D backend in this build, GPU
+// or window failure; 5 the trace write failed. When several failures happen, the first one's code
+// wins (a skipped free camera shot before a failed trace write exits 2).
 
 namespace {
+
+// Whether this build links the 3D backend, the one every scene needs (see the file comment).
+#if defined(UNBOUND_HAVE_3D)
+constexpr bool k_has_3d_backend = true;
+#else
+constexpr bool k_has_3d_backend = false;
+#endif
 
 using unbound::tools::SceneCamera;
 using unbound::tools::SceneFunnelStage;
@@ -325,6 +335,11 @@ int main(int argc, char** argv) {
         return 2;
     }
     SceneScript const script = std::get<SceneScript>(parsed);
+    if (!k_has_3d_backend) {
+        std::fprintf(stderr,
+                     "scene_viewer: needs the 3D backend, which this build (backend=2d) lacks\n");
+        return 3;
+    }
     if (script.menu_tab.has_value() && *script.menu_tab != "development" &&
         !unbound::configSectionFromName(*script.menu_tab).has_value()) {
         std::fprintf(stderr, "scene_viewer: unknown --menu-tab '%s'\n", script.menu_tab->c_str());
@@ -480,10 +495,10 @@ int main(int argc, char** argv) {
 
     // --match's own scripted `eventlog` feed, staged through ui::eventLogFrom exactly as the game
     // derives it: the ego (agent 0) and the first two `--agent`s under their scene names, each
-    // team from its spawn, seen by the ego. Newest first: a midair kill with a distance, a plain
-    // kill, a ram, a crater, a k'ed-out, a grab with speed, a catch with a distance and a return
-    // with a distance; a line whose actors the scene lacks is left out, and so is every flag line
-    // in a scene without flags.
+    // team from its spawn, seen by the ego. Newest last: a return with a distance, a catch with a
+    // distance, a grab with speed, a suicide-key death, a crater, a ram, a plain kill and a midair
+    // kill with a distance; a line whose actors the scene lacks is left out, and so is every flag
+    // line in a scene without flags.
     std::vector<unbound::HudAnnouncement> scripted_event_log;
     if (script.match) {
         std::vector<unbound::AgentIdentity> log_roster;
@@ -1092,10 +1107,9 @@ int main(int argc, char** argv) {
     }
 
     offscreen.reset();
-    // ISSUE 26-10-30-02 Scene viewer leftovers
-    if (!script.trace_path.empty() &&
-        !unbound::tools::writeSceneTrace("scene_viewer", script.trace_path, trace)) {
-        return 5;
-    }
-    return free_camera_failed ? 2 : 0;
+    bool const trace_failed =
+        !script.trace_path.empty() &&
+        !unbound::tools::writeSceneTrace("scene_viewer", script.trace_path, trace);
+    if (free_camera_failed) return 2;
+    return trace_failed ? 5 : 0;
 }

@@ -547,6 +547,7 @@ cc_library(
     deps = [
         "//src/unbound/rules:slice_wars",
         "//src/unbound/server:bot_roster",
+        "//src/unbound/server:commanded_rules",
         "//src/unbound/server:flag_presence",
         "//src/unbound/server:server_command",
         "//src/unbound/world:map_data",
@@ -733,6 +734,7 @@ cc_library(
     deps = [
         "//src/unbound/shell:killcam",
         "//unbound/common:units",
+        "//unbound/kinematics:tuning",
     ],
 )
 
@@ -743,6 +745,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//src/unbound/platform:socket",
+        "//src/unbound/platform:socket_types",
         "//src/unbound/replay:settings",
         "//unbound/common:game_version",
     ],
@@ -784,17 +787,22 @@ cc_library(
         ":host_commands",
         ":host_port_mapping",
         ":hosting",
+        ":live_profile",
         ":session_replay",
         ":session_tuning",
         ":session_world",
+        ":tick_load",
         "//src/unbound/net",
         "//src/unbound/net:messages",
         "//src/unbound/overview",
         "//src/unbound/platform:paths",
+        "//src/unbound/platform:process",
+        "//src/unbound/platform:stop_signal",
         "//src/unbound/replay:recording_session",
         "//src/unbound/rules:spawn_state",
         "//src/unbound/server:bot_roster",
         "//src/unbound/server:game_host",
+        "//src/unbound/server:game_server",
         "//src/unbound/shell:spawn_hold",
         "//src/unbound/world:map_data",
         "//src/unbound/world:map_catalog",
@@ -803,6 +811,9 @@ cc_library(
         "//unbound/game:game_mode",
         "//unbound/game:rule_settings",
         "//unbound/kinematics:tuning",
+        "//unbound/profile:capture_json",
+        "//unbound/profile:data",
+        "//unbound/profile:thread_profile",
         "//unbound/state:rules",
         "//unbound/state:world",
     ],
@@ -1024,6 +1035,25 @@ cc_test(
     ],
 )
 
+# The dedicated server's tick-load window: work time, overruns and backlog per 1000 ticks.
+cc_library(
+    name = "tick_load",
+    srcs = ["tick_load.cpp"],
+    hdrs = ["tick_load.hpp"],
+    deps = ["//unbound/kinematics:tuning"],
+)
+
+cc_test(
+    name = "tick_load_test",
+    srcs = ["tick_load_test.cc"],
+    deps = [
+        ":tick_load",
+        "//unbound/kinematics:tuning",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # A thread's profile install guard and its rate-limited live summary, shared by the session thread
 # mains, main.cpp, the replay thread, the overlay and knowledge workers and the bench.
 cc_library(
@@ -1226,6 +1256,7 @@ cc_test(
         "//unbound/profile:thread_profile",
         "//unbound/state:agent",
         "//unbound/state:controls",
+        "//unbound/state:rules",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

@@ -9,6 +9,7 @@
 #include <variant>
 
 #include "src/unbound/render/view_state.hpp"
+#include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/shell/loadout_notice.hpp"
 #include "src/unbound/ui/join_flow.hpp"
 #include "src/unbound/ui/spawn_marker.hpp"
@@ -107,6 +108,14 @@ ui::FunnelPanels funnelPanelsOf(FunnelState const& state, ShellSession const& se
         ui::FunnelPanelInputs{state.join_funnel, state.team_panel_open, !session.tutorial_active});
 }
 
+ui::FunnelColumnLayout funnelColumnLayoutFor(float ui_width, std::uint8_t team_count, bool roles) {
+    return ui::funnelColumnLayout(
+        ui::ColumnFrame{ui_width - render::k_loadout_panel_margin_px,
+                        render::k_loadout_panel_margin_px, render::k_funnel_dialog_width_px,
+                        render::k_loadout_panel_margin_px},
+        team_count, roles);
+}
+
 void beginFunnelFrame(FunnelState& state, ScreenState& screen, DeathState& death,
                       SessionView const& view, ShellSession const& session) {
     std::optional<std::uint8_t> const team_before = state.join_funnel.team;
@@ -176,7 +185,10 @@ void confirmRespawn(FunnelState& state, ScreenState& screen, DeathState& death,
             return;
         }
     }
-    if (publishRespawn(state, screen, in, context, death.had_real_spawn, point, direction, ids,
+    bool const hold_until_release = in.view != nullptr && spawnHeld(in.view->local)
+                                        ? in.view->local.state.spawn.hold_until_release
+                                        : death.had_real_spawn;
+    if (publishRespawn(state, screen, in, context, hold_until_release, point, direction, ids,
                        requests, after)) {
         noteRespawnPublished(death);
         if (after == AfterPick::k_close) screen.app_mode = AppMode::k_playing;
@@ -258,6 +270,10 @@ void applyFunnelCommand(FunnelState& state, ScreenState& screen, DeathState& dea
                             death.spawn_release_latched = true;
                         }
                     }
+                } else if (on_spawn_screen && spawnHeld(view.local)) {
+                    // A first spawn's countdown releases by itself: back to it, no new request.
+                    leaveSpawnPicks(state);
+                    screen.app_mode = AppMode::k_playing;
                 } else if (state.join_funnel.has_body && !on_spawn_screen) {
                     issue(ids, requests, SuicideRequest{});
                 } else if (ui::canRequestSpawn(state.join_funnel) &&
@@ -266,7 +282,8 @@ void applyFunnelCommand(FunnelState& state, ScreenState& screen, DeathState& dea
                 }
             } else if constexpr (std::is_same_v<T, MapKey>) {
                 openSpawnScreen(death, screen, state);
-                state.map_edit_mode = ui::mapKeyReopen(alive).preserve_body;
+                state.map_edit_mode =
+                    ui::mapKeyReopen(alive && !spawnHeld(view.local)).preserve_body;
                 state.reopen_with_spot =
                     ui::reopenWithSpot(state.join_funnel, state.remembered_spawn.has_value());
                 screen.spawn_screen_by_map_key = true;
@@ -287,8 +304,6 @@ void applyFunnelCommand(FunnelState& state, ScreenState& screen, DeathState& dea
                         state.spawn_exit_refused_at_ns = in.now_ns;
                         break;
                 }
-            } else if constexpr (std::is_same_v<T, ConfirmRememberedSpawn>) {
-                confirmRemembered(state, screen, death, in, context, ids, requests);
             } else if constexpr (std::is_same_v<T, MapPanStart>) {
                 state.map_pan_active = true;
             } else if constexpr (std::is_same_v<T, MapPanEnd>) {

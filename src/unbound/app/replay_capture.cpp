@@ -8,12 +8,14 @@
 #include <fstream>
 #include <limits>
 #include <sstream>
+#include <string>
 #include <string_view>
 #include <system_error>
 #include <utility>
 
 #include "src/unbound/shell/camera_track.hpp"
 #include "src/unbound/shell/hot_reload.hpp"
+#include "src/unbound/world/color_scheme.hpp"
 #include "unbound/common/playback_speed.hpp"
 
 namespace unbound::app {
@@ -197,6 +199,10 @@ std::optional<std::string> applyCaptureHud(std::string const& config_dir, std::s
     if (!parsed.warnings.empty()) return "--capture-hud: " + path + ": " + parsed.warnings.front();
     shell::copyHudDomainFields(parsed.config, config);
     return std::nullopt;
+}
+
+void applyCaptureColors(GameConfig* config) {
+    config->color_scheme = std::string(colorSchemeName(ColorScheme::k_canonical));
 }
 
 CaptureTrackLoad loadTrackFile(std::string const& path, std::string const& flag) {

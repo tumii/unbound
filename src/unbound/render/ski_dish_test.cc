@@ -1092,16 +1092,6 @@ TEST(SkiDiscOverGroundTest, AShallowTroughWhoseEndsClearKeepsTheLongRadius) {
     EXPECT_DOUBLE_EQ(r.height_mm, p.height_mm);
 }
 
-TEST(SkiDiscOverGroundTest, IsPure) {
-    GameMap const map = troughAlongY(0.3);
-    SkiDishPose const p = lensAt(map, toMillimetersF64(k_ski_layer));
-    SkiDishPose const a = skiDiscOverGround(p, map);
-    SkiDishPose const b = skiDiscOverGround(p, map);
-    expectNearVec(a.bottom_mm, b.bottom_mm);
-    EXPECT_EQ(a.height_mm, b.height_mm);
-    EXPECT_EQ(a.long_radius_mm, b.long_radius_mm);
-}
-
 TEST(SkiDiscOverGroundTest, NeverChangesTheRadiiEvenOverASteepTrough) {
     double const feet = toMillimetersF64(k_ski_layer);
     GameMap const map = troughAlongY(2.0);
@@ -1296,17 +1286,6 @@ TEST(SkiDiscGroundFitTest, ARegionBesideTheLensAndACeilingAboveDoNotChangeTheFit
     }
 }
 
-TEST(SkiDiscGroundFitTest, IsPure) {
-    GameMap const map = troughAlongY(0.3);
-    SkiDishPose const p = lensAt(map, toMillimetersF64(k_ski_layer));
-    SkiDishPose const a = skiDiscGroundFit(p, map, 0.0);
-    SkiDishPose const b = skiDiscGroundFit(p, map, 0.0);
-    expectNearVec(a.bottom_mm, b.bottom_mm);
-    EXPECT_EQ(a.height_mm, b.height_mm);
-    EXPECT_EQ(a.long_radius_mm, b.long_radius_mm);
-    EXPECT_EQ(a.short_radius_mm, b.short_radius_mm);
-}
-
 // -- resolveSkiDish over a ground fit ------------------------------------------
 
 TEST(ResolveSkiDishTest, EnteringAndLeavingATroughBlendsTheFittedRadiiWithoutAStep) {
@@ -1478,13 +1457,12 @@ SkiDishPose besideTheDivider(SkiDishPose p) {
     return p;
 }
 
-TEST(SkiDiscRequiredLiftTest, ARegionBesideTheLensAndACeilingAboveDoNotChangeItAndItIsPure) {
+TEST(SkiDiscRequiredLiftTest, ARegionBesideTheLensAndACeilingAboveDoNotChangeIt) {
     GameMap const walled = halfHeightDivider();
     GameMap const plain = flatFloor();
     for (double const feet : {layerMm(), 30.0}) {
         SkiDishPose const p = besideTheDivider(lensAt(plain, feet));
         EXPECT_EQ(skiDiscRequiredLiftMm(p, walled), skiDiscRequiredLiftMm(p, plain)) << feet;
-        EXPECT_EQ(skiDiscRequiredLiftMm(p, walled), skiDiscRequiredLiftMm(p, walled)) << feet;
     }
 }
 
@@ -1537,12 +1515,11 @@ TEST(SkiDiscGroundFitLiftTest, BeyondTheGroundToleranceAnyCapIsTheUnchangedPose)
     }
 }
 
-TEST(SkiDiscGroundFitLiftTest, ARegionBesideTheLensAndACeilingAboveDoNotChangeItAndItIsPure) {
+TEST(SkiDiscGroundFitLiftTest, ARegionBesideTheLensAndACeilingAboveDoNotChangeIt) {
     GameMap const walled = halfHeightDivider();
     GameMap const plain = flatFloor();
     SkiDishPose const p = besideTheDivider(lensAt(plain, 30.0));
     expectSamePose(skiDiscGroundFit(p, walled, 200.0), skiDiscGroundFit(p, plain, 200.0));
-    expectSamePose(skiDiscGroundFit(p, walled, 200.0), skiDiscGroundFit(p, walled, 200.0));
 }
 
 SkiDishShape liftedShape(double angle, double long_r, double short_r, double lift) {

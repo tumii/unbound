@@ -19,9 +19,9 @@
 namespace unbound {
 
 // The joining client's session thread: the k_spawn_request it sends for a pick, and its thread
-// main. Session tuning constants (k_simulated_ping_ms in session/local_session.cpp, the client lead
-// in runClientThread, client_session.cpp, k_snapshot_hz in session/session_tuning.hpp); folding
-// them into GameConfig is tracked in ISSUE 26-07-03-00.
+// main. The session tuning constants (the client lead in runClientThread, client_session.cpp,
+// k_snapshot_hz in session/session_tuning.hpp) are compile-time; local play's simulated ping is
+// GameConfig::simulated_ping_ms.
 
 /// \brief The k_spawn_request a joining client sends for `respawn`: `loadout = respawn.loadout`,
 ///   `x_mm` = the initial state's body x (rounded to mm, as toMillimeters), `y_mm` = 0 when
@@ -90,20 +90,21 @@ namespace unbound {
 ///   it is dispatched; the handshake's Welcome and every adopted main-loop k_welcome set the
 ///   viewer to its agent id (`clientViewer`), or clear it (`clearClientViewer`) when the id is
 ///   k_unspawned_agent_id; after the predict
-///   steps, `clientOwnTick(<their controls>, <their actions>)` (empty while the connection is
-///   lost); the presented world (predicted agents, reconstructed remote projectiles, own predicted
-///   shots, the explosion feed) goes to `clientWorld` just before it is published, so an
-///   iteration without a client (awaiting a map Welcome) records no world. A k_session_info whose
-///   map_name differs from the last one begins a map (`beginMap(stemOfMapPath(map_name))`; the
-///   first announced map begins the first). An adopted main-loop k_welcome restarts the
-///   recording (`RecordingSession::restartMap` under the stem of the last begun map name: a new
-///   file when recording, an empty ring and live buffer) when it is a map change (a new map
-///   generation), no map was begun since the previous Welcome (handshake or main loop), and a map
-///   name was begun before. So a rebuild under an unchanged map name restarts once; a new-name
-///   Welcome adopted before its k_session_info restarts under the old stem, and that
-///   k_session_info then begins the new one. Each new `replay_buffer` request (nullable, as for
-///   runHostThread, session/host_session.hpp) acts as on the host, its line printed as
-///   "[replay] <line>" ("[replay] no map announced yet" before any map).
+///   steps, `clientOwnActions(<their actions>)` (empty while the connection is lost); the presented
+///   world (predicted agents, reconstructed remote projectiles, own predicted shots, the explosion
+///   feed) goes to `clientWorld` just before it is published, so an iteration without a client
+///   (awaiting a map Welcome) records no world. A k_session_info whose map_name differs from the
+///   last one begins a map (`beginMap(stemOfMapPath(map_name))`; the first announced map begins the
+///   first). An adopted main-loop k_welcome restarts the recording (`RecordingSession::restartMap`
+///   under the stem of the last begun map name: a new file when recording, an empty ring and live
+///   buffer) when it is a map change (a new map generation), no map was begun since the previous
+///   Welcome (handshake or main loop), and a map name was begun before. So a rebuild under an
+///   unchanged map name restarts once; a new-name Welcome adopted before its k_session_info
+///   restarts under the old stem, and that k_session_info then begins the new one. Each new
+///   `replay_buffer` request (nullable, as for runHostThread, session/host_session.hpp) is answered
+///   by `clientReplayKeyLine` (acting as on the host once a map was announced, "no map announced
+///   yet" before), its line printed as
+///   "[replay] <line>" and published to the chat overlay through publishChatLine.
 ///   `SessionView::replay_status` is published every iteration that publishes a world. After
 ///   the remote reconstructor's last step of the iteration, the iteration's own predicted
 ///   bounces (`PredictedTick::bounces`, in predict order) then the
@@ -119,7 +120,7 @@ namespace unbound {
 ///   head `liveHead()` and the wall time since the previous step) with the newest
 ///   `playback_commands` entry (nullable: `nullptr` means no playback keys; request_id 0 and
 ///   repeats are no command), "watching" being the published local view's own bodiless
-///   k_watching. Live: the live view is published as before, with an active PlaybackView
+///   k_watching. Live: the live view is published as usual, with an active PlaybackView
 ///   `{live, at_live, start = reader start, end = position = head, 100 %, not paused}` while
 ///   watching with a buffer, inactive otherwise. Spooled: the live reception, simulation and
 ///   recording keep running, but the live view is not published and its loops and the sounds of

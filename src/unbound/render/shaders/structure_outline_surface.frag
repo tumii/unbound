@@ -15,7 +15,8 @@ layout(location = 1) in vec3 v_normal;
 layout(location = 4) in vec3 v_smooth_normal;
 
 layout(set = 3, binding = 0) uniform FragParams {
-    vec4 camera_pos_mm;  // xyz camera world position (mm); w unused
+    // xyz camera world position (mm); w unused
+    vec4 camera_pos_mm;
 } u;
 
 layout(location = 0) out vec4 out_position;

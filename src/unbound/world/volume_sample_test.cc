@@ -179,6 +179,100 @@ TEST(VolumeSampleProperty, IntervalsAreWellFormedOnEveryFixture) {
     }
 }
 
+// The column queries compose in per-thread scratch buffers: a query must not see what an earlier
+// one at another column left there, and the written-into form must equal the returned one.
+void expectSameBound(std::optional<IntervalBound> const& a, std::optional<IntervalBound> const& b) {
+    ASSERT_EQ(a.has_value(), b.has_value());
+    if (!a.has_value()) return;
+    EXPECT_EQ(a->height_mm.numerical_value_in(mm), b->height_mm.numerical_value_in(mm));
+    EXPECT_EQ(a->face, b->face);
+    EXPECT_EQ(a->normal_x, b->normal_x);
+    EXPECT_EQ(a->normal_y, b->normal_y);
+    EXPECT_EQ(a->normal_z, b->normal_z);
+}
+
+void expectIdenticalIntervals(std::vector<SolidInterval> const& a,
+                              std::vector<SolidInterval> const& b) {
+    ASSERT_EQ(a.size(), b.size());
+    for (std::size_t i = 0; i < a.size(); ++i) {
+        expectSameBound(a[i].lower, b[i].lower);
+        expectSameBound(a[i].upper, b[i].upper);
+    }
+}
+
+TEST(VolumeSampleProperty, IntervalsIntoMatchFreshQueriesAfterOtherColumns) {
+    std::vector<GameMap> fixtures;
+    fixtures.push_back(flatSlabWithShaft());
+    fixtures.push_back(hillyGroundWithRoundShaft());
+    fixtures.push_back(halfHeightDivider());
+    fixtures.push_back(twoStackedGaps());
+    fixtures.push_back(verticalSideCavern());
+    fixtures.push_back(tiltedSlabWithSolidGapWall());
+    fixtures.push_back(curvedFloorHalfHeightDivider());
+
+    std::mt19937 rng(0x1A7E);
+    for (GameMap const& map : fixtures) {
+        double const half_w_mm = map.width_m * 1000.0 / 2.0;
+        double const half_d_mm = map.depth_m * 1000.0 / 2.0;
+        std::uniform_real_distribution<double> dist_x(-half_w_mm, half_w_mm);
+        std::uniform_real_distribution<double> dist_y(-half_d_mm, half_d_mm);
+        std::vector<std::pair<MilliMeterF64, MilliMeterF64>> columns;
+        std::vector<std::vector<SolidInterval>> first;
+        for (int i = 0; i < 60; ++i) {
+            columns.emplace_back(dist_x(rng) * mm, dist_y(rng) * mm);
+            first.push_back(solidIntervals(map, columns.back().first, columns.back().second));
+        }
+        std::vector<SolidInterval> buffer(7);
+        for (std::size_t i = columns.size(); i-- > 0;) {
+            solidIntervalsInto(map, columns[i].first, columns[i].second, &buffer);
+            expectIdenticalIntervals(buffer, first[i]);
+        }
+    }
+}
+
+TEST(VolumeSampleProperty, BearingFaceFromHeldCentreColumnMatchesThePlainQuery) {
+    std::vector<GameMap> fixtures;
+    fixtures.push_back(flatSlabWithShaft());
+    fixtures.push_back(hillyGroundWithRoundShaft());
+    fixtures.push_back(halfHeightDivider());
+    fixtures.push_back(twoStackedGaps());
+    fixtures.push_back(tiltedSlabWithSolidGapWall());
+
+    std::mt19937 rng(0xBEA7);
+    for (GameMap const& map : fixtures) {
+        double const half_w_mm = map.width_m * 1000.0 / 2.0;
+        double const half_d_mm = map.depth_m * 1000.0 / 2.0;
+        std::uniform_real_distribution<double> dist_x(-half_w_mm, half_w_mm);
+        std::uniform_real_distribution<double> dist_y(-half_d_mm, half_d_mm);
+        std::uniform_real_distribution<double> dist_z(-2000.0, 45'000.0);
+        std::uniform_real_distribution<double> dist_r(0.0, 600.0);
+        std::vector<std::optional<FaceId>> prevs{std::nullopt};
+        for (std::size_t i = 0; i < map.layers.size(); ++i) {
+            prevs.emplace_back(FaceId{FaceOrigin::k_layer, static_cast<std::uint32_t>(i)});
+        }
+        for (std::size_t i = 0; i < map.regions.size(); ++i) {
+            prevs.emplace_back(FaceId{FaceOrigin::k_region, static_cast<std::uint32_t>(i)});
+        }
+        for (int i = 0; i < 150; ++i) {
+            FootprintDisc const disc{dist_x(rng) * mm, dist_y(rng) * mm, dist_r(rng) * mm};
+            MilliMeterF64 const z = dist_z(rng) * mm;
+            std::vector<SolidInterval> const centre = solidIntervals(map, disc.x_mm, disc.y_mm);
+            for (std::optional<FaceId> const& prev : prevs) {
+                BearingFace const plain = bearingFace(map, disc, z, prev, 2.0 * mm);
+                BearingFace const held = bearingFace(map, disc, centre, z, prev, 2.0 * mm);
+                ASSERT_EQ(held.found, plain.found);
+                if (!plain.found) continue;
+                EXPECT_EQ(held.face, plain.face);
+                EXPECT_EQ(held.height_mm.numerical_value_in(mm),
+                          plain.height_mm.numerical_value_in(mm));
+                EXPECT_EQ(held.normal_x, plain.normal_x);
+                EXPECT_EQ(held.normal_y, plain.normal_y);
+                EXPECT_EQ(held.normal_z, plain.normal_z);
+            }
+        }
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Support continuity is one-directional (the shipped shaft-rim regression,
 // stated as the fundamental).

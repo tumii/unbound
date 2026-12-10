@@ -263,6 +263,72 @@ BeardTable buildBeardTable(suit::SuitType suit) {
     return table;
 }
 
+/// \brief Where a head pitch falls in the table: the entry below it, the share towards the next
+///   and the pitch as clamped degrees down.
+struct BeardPitch {
+    std::size_t lower = 0;
+    double share = 0.0;
+    double down_deg = 0.0;
+};
+
+/// \brief `head_pitch_rad` clamped to the table's range and placed between two entries.
+BeardPitch beardPitch(double head_pitch_rad) {
+    double const first_deg = k_core_beard_first_down_deg;
+    double const last_deg =
+        k_core_beard_first_down_deg + (k_core_beard_step_deg * (k_core_beard_entries - 1));
+    double const down_deg =
+        std::clamp(-head_pitch_rad * 180.0 / std::numbers::pi, first_deg, last_deg);
+    double const position = (down_deg - first_deg) / k_core_beard_step_deg;
+    std::size_t const lower = std::min(static_cast<std::size_t>(position),
+                                       static_cast<std::size_t>(k_core_beard_entries - 2));
+    return BeardPitch{
+        .lower = lower, .share = position - static_cast<double>(lower), .down_deg = down_deg};
+}
+
+/// \brief Knot `k` of right-side root `r` at `pitch`: the two entries' knots interpolated, then
+///   shifted by `shift` (`rootShift`).
+V strandKnot(BeardTable const& table, std::size_t r, BeardPitch const& pitch, V const& shift,
+             std::size_t k) {
+    Knots const& a = table.entries[r][pitch.lower];
+    Knots const& b = table.entries[r][pitch.lower + 1];
+    return a[k] + ((b[k] - a[k]) * pitch.share) + shift;
+}
+
+/// \brief The shift that puts right-side root `r`'s interpolated root on its chin point pitched
+///   about `joint` by `pitch`.
+V rootShift(BeardTable const& table, std::size_t r, BeardPitch const& pitch, V const& joint) {
+    Knots const& a = table.entries[r][pitch.lower];
+    Knots const& b = table.entries[r][pitch.lower + 1];
+    return pitchedAbout(joint, table.chin_mm[r], radians(pitch.down_deg)) -
+           (a[0] + ((b[0] - a[0]) * pitch.share));
+}
+
+/// \brief The head of a posed skeleton as the beard reads it: its pitch against the chest, its
+///   origin (mm) and the chest frame the knots are mapped on.
+struct BeardHead {
+    double pitch_rad = 0.0;
+    V origin{};
+    BoneFrame chest{};
+};
+
+/// \brief `pose`'s `BeardHead`, as `coreBeardTubes` documents.
+BeardHead beardHead(SkeletonPose const& pose) {
+    BoneFrame const& chest = pose.bones[toUnderlying(Bone::k_chest)];
+    BoneFrame const& head = pose.bones[toUnderlying(Bone::k_head)];
+    return BeardHead{
+        .pitch_rad = std::atan2(dot(head.forward, chest.up), dot(head.forward, chest.forward)),
+        .origin = {head.origin.x.numerical_value_in(mm), head.origin.y.numerical_value_in(mm),
+                   head.origin.z.numerical_value_in(mm)},
+        .chest = chest};
+}
+
+/// \brief Rest-frame knot `knot` mapped onto `head` about the head joint `joint`.
+V onHead(BeardHead const& head, V const& joint, V const& knot) {
+    V const local = knot - joint;
+    return head.origin + (head.chest.right * local.x) + (head.chest.forward * local.y) +
+           (head.chest.up * local.z);
+}
+
 /// \brief `suit`'s table, built on the first call for that suit and kept.
 BeardTable const& beardTable(suit::SuitType suit) {
     switch (suit) {
@@ -321,28 +387,17 @@ double coreBeardTorsoOutsideMm(suit::SuitType suit, double right, double forward
 
 std::vector<CoreBeardStrand> coreBeardStrands(suit::SuitType suit, double head_pitch_rad) {
     BeardTable const& table = beardTable(suit);
-    double const first_deg = k_core_beard_first_down_deg;
-    double const last_deg =
-        k_core_beard_first_down_deg + (k_core_beard_step_deg * (k_core_beard_entries - 1));
-    double const down_deg =
-        std::clamp(-head_pitch_rad * 180.0 / std::numbers::pi, first_deg, last_deg);
-    double const position = (down_deg - first_deg) / k_core_beard_step_deg;
-    std::size_t const lower = std::min(static_cast<std::size_t>(position),
-                                       static_cast<std::size_t>(k_core_beard_entries - 2));
-    double const share = position - static_cast<double>(lower);
+    BeardPitch const pitch = beardPitch(head_pitch_rad);
     V const joint = headJointMm(suit);
     double const root_radius_mm = coreBeardRootRadiusMm(suit);
     std::size_t const count = table.entries.size();
     std::vector<CoreBeardStrand> strands(2 * count);
     for (std::size_t r = 0; r < count; ++r) {
-        Knots const& a = table.entries[r][lower];
-        Knots const& b = table.entries[r][lower + 1];
-        V const shift = pitchedAbout(joint, table.chin_mm[r], radians(down_deg)) -
-                        (a[0] + ((b[0] - a[0]) * share));
+        V const shift = rootShift(table, r, pitch, joint);
         CoreBeardStrand& right_strand = strands[r];
         CoreBeardStrand& left_strand = strands[count + r];
         for (std::size_t k = 0; k < k_core_beard_knots; ++k) {
-            V const knot = a[k] + ((b[k] - a[k]) * share) + shift;
+            V const knot = strandKnot(table, r, pitch, shift, k);
             right_strand.knots_mm[k] = knot;
             left_strand.knots_mm[k] = {-knot.x, knot.y, knot.z};
         }
@@ -360,23 +415,24 @@ std::vector<TubeSample> coreBeardTube(CoreBeardStrand const& strand) {
 }
 
 std::vector<std::vector<TubeSample>> coreBeardTubes(SkeletonPose const& pose, suit::SuitType suit) {
-    BoneFrame const& chest = pose.bones[toUnderlying(Bone::k_chest)];
-    BoneFrame const& head = pose.bones[toUnderlying(Bone::k_head)];
-    double const head_pitch_rad =
-        std::atan2(dot(head.forward, chest.up), dot(head.forward, chest.forward));
+    BeardHead const head = beardHead(pose);
     V const joint = headJointMm(suit);
-    V const origin{head.origin.x.numerical_value_in(mm), head.origin.y.numerical_value_in(mm),
-                   head.origin.z.numerical_value_in(mm)};
+    std::vector<CoreBeardStrand> strands = coreBeardStrands(suit, head.pitch_rad);
     std::vector<std::vector<TubeSample>> tubes;
-    for (CoreBeardStrand strand : coreBeardStrands(suit, head_pitch_rad)) {
-        for (V& knot : strand.knots_mm) {
-            V const local = knot - joint;
-            knot =
-                origin + (chest.right * local.x) + (chest.forward * local.y) + (chest.up * local.z);
-        }
+    tubes.reserve(strands.size());
+    for (CoreBeardStrand& strand : strands) {
+        for (V& knot : strand.knots_mm) knot = onHead(head, joint, knot);
         tubes.push_back(coreBeardTube(strand));
     }
     return tubes;
+}
+
+Vec3<double> coreBeardRootMm(SkeletonPose const& pose, suit::SuitType suit) {
+    BeardHead const head = beardHead(pose);
+    V const joint = headJointMm(suit);
+    BeardTable const& table = beardTable(suit);
+    BeardPitch const pitch = beardPitch(head.pitch_rad);
+    return onHead(head, joint, strandKnot(table, 0, pitch, rootShift(table, 0, pitch, joint), 0));
 }
 
 }  // namespace unbound::render

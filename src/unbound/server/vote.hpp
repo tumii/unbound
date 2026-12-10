@@ -13,7 +13,7 @@ namespace unbound {
 /// \brief The ballots of one running vote.
 struct VoteBallots {
     std::map<std::uint64_t, bool> ballots;  ///< agent id -> yes
-    std::int64_t last_ballot_ns = 0;        ///< when the latest ballot (or the call) came in
+    std::int64_t last_ballot_ns = 0;        ///< when the latest first ballot (or the call) came in
     [[nodiscard]] bool operator==(VoteBallots const&) const = default;
 };
 
@@ -21,8 +21,11 @@ struct VoteBallots {
 ///   last_ballot_ns = now_ns. Pure.
 [[nodiscard]] VoteBallots openVote(std::uint64_t caller, std::int64_t now_ns);
 
-/// \brief `ballots` with `voter`'s ballot set to `yes` (a second ballot replaces the first) and
-///   last_ballot_ns = now_ns. Pure.
+/// \brief `ballots` with `voter`'s ballot set to `yes` (a second ballot replaces the first).
+///   Pure.
+/// \detail Only a voter's first ballot sets last_ballot_ns = now_ns and so restarts the idle
+///   close; a changed or re-cast ballot leaves last_ballot_ns as it was, so no single voter can
+///   keep a vote open.
 [[nodiscard]] VoteBallots withBallot(VoteBallots ballots, std::uint64_t voter, bool yes,
                                      std::int64_t now_ns);
 

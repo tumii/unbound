@@ -38,17 +38,16 @@ enum class MatchEventKind : std::uint8_t {
 ///   (unbound/common/weapon/weapon_type.hpp), so a raw weapon and this sentinel never collide.
 inline constexpr std::uint8_t k_kill_detail_melee = 250;
 /// \brief `MatchEventData::detail` for a k_kill whose damage cause was environmental, and for
-///   every self-kill that is not a crater (the suicide key, an own blast) -- see rules/match.hpp
-///   stepMatch.
+///   every self-kill that is neither a crater nor an own round or blast (which names its weapon
+///   byte): the suicide key -- see rules/match.hpp stepMatch.
 inline constexpr std::uint8_t k_kill_detail_environment = 251;
 /// \brief `MatchEventData::detail` for a k_kill whose fatal damage was a crash with another agent
-///   (`DamageSource::k_collision`); a self-kill reads k_kill_detail_environment or
-///   k_kill_detail_crater instead.
+///   (`DamageSource::k_collision`); a self-kill never reads it.
 inline constexpr std::uint8_t k_kill_detail_collision = 252;
 /// \brief `MatchEventData::detail` for a k_kill where the victim killed itself by hitting a
 ///   surface: `killer == victim` and the death is attributed from a `DamageSource::k_environment`
-///   DamageEvent. Every other self-kill (the suicide key, an own blast) stays
-///   k_kill_detail_environment.
+///   DamageEvent. An own round or blast names its weapon byte; every other self-kill (the
+///   suicide key) stays k_kill_detail_environment.
 inline constexpr std::uint8_t k_kill_detail_crater = 253;
 /// \brief `MatchEventData::value` of a k_kill whose fatal hit was a midair (DeathEvent::midair);
 ///   every other k_kill carries 0.

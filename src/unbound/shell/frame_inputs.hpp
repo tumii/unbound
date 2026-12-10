@@ -145,13 +145,6 @@ struct PanelActions {
     std::optional<std::string> chat_send;
 };
 
-/// \brief Builds a fresh spawn body on `map` at plan position (`spawn_x_mm`, `spawn_y_mm`) with
-///   `loadout` and `spawn_hold`. The app supplies its spawn factory (makeSpawnState, which needs
-///   the physics tables the shell may not reach).
-/// \todo ISSUE 26-10-17-15 The death module's interim hand-offs to main
-using SpawnBodyFactory = PlayerState (*)(GameMap const& map, double spawn_x_mm, double spawn_y_mm,
-                                         Loadout const& loadout, NanosecondI64 spawn_hold);
-
 /// \brief The render backend swap the app ran at the top of this frame, as the cameras asked for
 ///   it (CameraState::pending_backend_swap).
 struct BackendSwap {
@@ -247,7 +240,6 @@ struct FrameInputs {
     std::optional<BackendSwap> backend_swap;   ///< the swap the app ran at this frame's top
     bool map_changed = false;  ///< the app loaded the session's new map at this frame's top
     ShellMap map;              ///< the loaded map and its derived data
-    SpawnBodyFactory make_body = nullptr;  ///< the app's spawn factory, never null
     /// The wall face the ego's ski lock would attach to (physics-derived; the app computes it from
     /// the view), nullopt without a body.
     std::optional<Vec3<double>> ego_lock_face;

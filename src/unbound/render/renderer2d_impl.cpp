@@ -271,7 +271,7 @@ class Renderer2d final : public Renderer {
             render::minimapViewerHeadingYaw(own_heading_yaw, followed_view_yaw);
         // World-anchored marks go into the ImGui background draw list before the HUD layout, so
         // the HUD covers them and every ImGui window covers both. A clean picture (a layout with
-        // no enabled element, HudState::layout) draws neither them nor the match HUD.
+        // no enabled element, HudState::layout) draws none of them.
         bool const clean_picture = hud.layout != nullptr && !render::hasEnabledElement(*hud.layout);
         if (!clean_picture && playing && s.ego_has_body && s.debug_overlay)
             drawDebugVectors(m_camera, s.slice, snapshot,
@@ -287,7 +287,6 @@ class Renderer2d final : public Renderer {
                                   render::hitMarkerColor(s.hit_marker_blocked));
         if (s.show_scoreboard)
             render::drawScoreboard(s.scoreboard, s.match.mode, palette, ui_w, ui_h);
-        if (!clean_picture) render::drawMatchHud(s.match, ui_w, ui_h);
         ImGui::Render();
 
         // --- World ---
@@ -299,7 +298,8 @@ class Renderer2d final : public Renderer {
                              s.ego_has_body, mmD(snapshot.live.body.position.x),
                              mmD(snapshot.live.body.position.y),
                              render::boundsGridDrawDistanceMm(s.bounds_grid_distance_m));
-            drawStyledStructureSlices(m_renderer, m_camera, m_map->structures, s.slice);
+            drawStyledStructureSlices(m_renderer, m_camera, m_map->structures, s.slice,
+                                      cameraSliceWindow(m_camera, m_width));
             drawDeployableSlices(m_renderer, m_camera, s.deployables, s.slice,
                                  tickFromNanos(s.pose_ns), s, palette);
             drawRubberPatches(m_renderer, m_camera, s.slice, s.rubber_patches, s.pose_ns);
@@ -456,7 +456,7 @@ class Renderer2d final : public Renderer {
         trail.push_back(TrailEntry{now_ns - k_physics_tick_ns, prev, p.spawn.weapon});
     }
 
-    // ISSUE 26-08-04-04 Complete spawn-screen overview, markers and re-pick flow
+    // ISSUE 26-08-04-04 Complete spawn-screen overview and markers
     void drawSpawnMarkers(FrameScene const& s) {
         // Birds-eye is north-up: world (x, y) maps to screen through overviewToScreen (world +y
         // is screen UP), the same mapping drawBirdsEyeView uses for every other overlay.

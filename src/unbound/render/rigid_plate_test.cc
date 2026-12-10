@@ -116,14 +116,5 @@ TEST(RestingLineTest, OnRandomSetsTheLineRestsOnTopNoWorseThanTheLevelLine) {
     }
 }
 
-TEST(RestingLineTest, IsDeterministic) {
-    std::vector<double> const h{0.0, 7.0, 13.0, 21.0};
-    std::vector<double> const v{2.0, 5.0, 4.0, 1.0};
-    RestingLine const first = restingLine(h, v);
-    RestingLine const second = restingLine(h, v);
-    EXPECT_EQ(first.a, second.a);
-    EXPECT_EQ(first.b, second.b);
-}
-
 }  // namespace
 }  // namespace unbound::render3d

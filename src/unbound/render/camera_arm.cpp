@@ -4,11 +4,14 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <limits>
 #include <vector>
 
+#include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/structure_bounds.hpp"
 #include "src/unbound/world/structure_contains.hpp"
+#include "src/unbound/world/structure_grid.hpp"
 #include "src/unbound/world/volume_sample.hpp"
 
 namespace unbound::render3d {
@@ -34,18 +37,13 @@ bool clearOfSolid(GameMap const& map, Vec3 const& p, double clearance_mm) {
     return true;
 }
 
-/// \brief A structure kept by the boom's broad phase, with its conservative bounds.
-struct BoomObstacle {
-    StructurePrimitive const* structure = nullptr;
-    StructureBounds bounds;
-};
-
 /// \brief Whether `q` lies inside the map volume or inside any of `obstacles`.
-bool boomPointSolid(GameMap const& map, std::vector<BoomObstacle> const& obstacles, Vec3 const& q) {
+bool boomPointSolid(GameMap const& map, std::vector<CameraObstacle> const& obstacles,
+                    Vec3 const& q) {
     if (pointInSolidColumn(map, milliMetersF64(q.x), milliMetersF64(q.y), milliMetersF64(q.z))) {
         return true;
     }
-    for (BoomObstacle const& o : obstacles) {
+    for (CameraObstacle const& o : obstacles) {
         if (q.x < o.bounds.min_mm.x || q.x > o.bounds.max_mm.x || q.y < o.bounds.min_mm.y ||
             q.y > o.bounds.max_mm.y || q.z < o.bounds.min_mm.z || q.z > o.bounds.max_mm.z) {
             continue;
@@ -57,7 +55,7 @@ bool boomPointSolid(GameMap const& map, std::vector<BoomObstacle> const& obstacl
 
 /// \brief The 15-point stencil test of cameraPointClear against `obstacles` instead of every
 ///   structure of the map.
-bool boomPointClear(GameMap const& map, std::vector<BoomObstacle> const& obstacles, Vec3 const& p,
+bool boomPointClear(GameMap const& map, std::vector<CameraObstacle> const& obstacles, Vec3 const& p,
                     double c) {
     double const d = c / std::sqrt(3.0);
     Vec3 const offsets[] = {
@@ -71,24 +69,37 @@ bool boomPointClear(GameMap const& map, std::vector<BoomObstacle> const& obstacl
     return true;
 }
 
-/// \brief Every structure of `map` whose bounds, padded by `pad_mm`, overlap the box [lo, hi].
-std::vector<BoomObstacle> boomObstacles(GameMap const& map, Vec3 const& lo, Vec3 const& hi,
-                                        double pad_mm) {
-    std::vector<BoomObstacle> out;
-    for (StructurePrimitive const& s : map.structures) {
+/// \brief Every structure of `map` whose bounds, padded by `pad_mm`, overlap the box [lo, hi],
+///   in `map.structures` order.
+/// \detail A structure that contains a point of the padded box has its grid box (a bound of its
+///   bounding sphere) meet the padded box, so the grid candidates hold every structure the
+///   bounds filter keeps.
+std::vector<CameraObstacle> boomObstacles(GameMap const& map, Vec3 const& lo, Vec3 const& hi,
+                                          double pad_mm) {
+    std::vector<CameraObstacle> out;
+    auto const keep = [&](StructurePrimitive const& s) {
         StructureBounds const b = structureBounds(s);
         if (b.max_mm.x + pad_mm < lo.x || b.min_mm.x - pad_mm > hi.x ||
             b.max_mm.y + pad_mm < lo.y || b.min_mm.y - pad_mm > hi.y ||
             b.max_mm.z + pad_mm < lo.z || b.min_mm.z - pad_mm > hi.z) {
-            continue;
+            return;
         }
         out.push_back({&s, b});
+    };
+    if (!structureGridCovers(map.structure_grid, map.structures.size())) {
+        for (StructurePrimitive const& s : map.structures) keep(s);
+        return out;
     }
+    StructureBox const query{{lo.x - pad_mm, lo.y - pad_mm, lo.z - pad_mm},
+                             {hi.x + pad_mm, hi.y + pad_mm, hi.z + pad_mm}};
+    std::vector<std::uint32_t> candidates;
+    structureGridCandidates(map.structure_grid, query, &candidates);
+    for (std::uint32_t const i : candidates) keep(map.structures[i]);
     return out;
 }
 
 /// \brief One boom leg from `a` to `b`, as resolveCameraBoom's \detail describes.
-Vec3 boomLeg(GameMap const& map, std::vector<BoomObstacle> const& obstacles, Vec3 const& a,
+Vec3 boomLeg(GameMap const& map, std::vector<CameraObstacle> const& obstacles, Vec3 const& a,
              Vec3 const& b, double c, double step_mm) {
     Vec3 const delta = b - a;
     double const full_length_mm = length(delta);
@@ -127,6 +138,16 @@ bool cameraPointClear(GameMap const& map, Vec3 const& p, double clearance_mm) {
     return boomPointClear(map, boomObstacles(map, lo, hi, 0.0), p, clearance_mm);
 }
 
+std::vector<CameraObstacle> cameraObstacles(GameMap const& map, Vec3 const& lo, Vec3 const& hi,
+                                            double clearance_mm) {
+    return boomObstacles(map, lo, hi, clearance_mm);
+}
+
+bool cameraPointClear(GameMap const& map, std::vector<CameraObstacle> const& obstacles,
+                      Vec3 const& p, double clearance_mm) {
+    return boomPointClear(map, obstacles, p, clearance_mm);
+}
+
 Vec3 resolveCameraBoom(GameMap const& map, Vec3 const& base, Vec3 const& pivot, Vec3 const& desired,
                        double clearance_mm, double step_mm) {
     step_mm = std::max(step_mm, 1.0);
@@ -137,7 +158,7 @@ Vec3 resolveCameraBoom(GameMap const& map, Vec3 const& base, Vec3 const& pivot, 
     Vec3 const hi{std::max({base.x, pivot.x, desired.x, far.x}),
                   std::max({base.y, pivot.y, desired.y, far.y}),
                   std::max({base.z, pivot.z, desired.z, far.z})};
-    std::vector<BoomObstacle> const obstacles = boomObstacles(map, lo, hi, clearance_mm);
+    std::vector<CameraObstacle> const obstacles = boomObstacles(map, lo, hi, clearance_mm);
     Vec3 const p1 = boomLeg(map, obstacles, base, pivot, clearance_mm, step_mm);
     bool const at_pivot = p1.x == pivot.x && p1.y == pivot.y && p1.z == pivot.z;
     Vec3 const end = at_pivot ? desired : p1 + (desired - pivot);

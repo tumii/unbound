@@ -88,7 +88,7 @@ struct EventActors {
     std::string_view flag_team_name;
 };
 
-/// \brief At most this many event-log lines are kept on screen at once, newest first.
+/// \brief At most this many event-log lines are kept on screen at once, the newest ones.
 inline constexpr std::size_t k_event_log_max_visible = 8;
 
 /// \brief "melee" for `k_kill_detail_melee`, "the world" for `k_kill_detail_environment` or any
@@ -136,8 +136,11 @@ namespace detail {
 ///   text is render::speedInUnit(event.value, speed_unit) rounded to the nearest integer, a space
 ///   and render::speedUnitCaption(speed_unit).
 ///   - k_kill, detail == k_kill_detail_crater: [subject], " cratered", skull glyph.
-///   - k_kill, otherwise subject_agent == other_agent (a self-kill) or detail ==
-///     k_kill_detail_environment: [subject], " k'ed out", skull glyph.
+///   - k_kill, otherwise subject_agent == other_agent (a self-kill) and detail a
+///     `weapon::WeaponType` byte (an own round or blast): [subject], " blew themselves up", skull
+///     glyph.
+///   - k_kill, otherwise subject_agent == other_agent or detail == k_kill_detail_environment (the
+///     suicide key): [subject], " k'ed out", skull glyph.
 ///   - k_kill, otherwise detail == k_kill_detail_collision: [other], " ", k_arrow_shaft glyph,
 ///     " ram ", k_arrow_head glyph, " ", [subject], skull glyph; every segment besides the names
 ///     untinted. `value` is ignored.
@@ -225,7 +228,11 @@ namespace detail {
                 return EventLogLine{{subject, TextSegment{" cratered"}, skull}, tone};
             }
             if (self_kill) {
-                return EventLogLine{{subject, TextSegment{" k'ed out"}, skull}, tone};
+                bool const own_round = event.subject_agent == event.other_agent &&
+                                       event.detail < toUnderlying(weapon::WeaponType::k_count);
+                return EventLogLine{
+                    {subject, TextSegment{own_round ? " blew themselves up" : " k'ed out"}, skull},
+                    tone};
             }
             TextSegment const other{std::string(actors.other_name), event.other_agent};
             if (event.detail == k_kill_detail_collision) {

@@ -5,6 +5,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -112,7 +113,7 @@ std::optional<AgentAction> firstOfKind(std::vector<AgentAction> const& actions, 
 }
 
 struct Rig {
-    GameServer server{flatFloor(), Slice{}, 256};
+    GameServer server{flatFloor(), Slice{}, k_server_history_capacity};
     std::uint64_t shooter = 0;
     std::uint64_t other = 0;
     Rig() {
@@ -330,6 +331,104 @@ TEST(AuthoredActionsTest, AnAuthorWithoutABodyGetsNoBodyVerdicts) {
     EXPECT_EQ(verdicts[0].second.seq, future.seq);
     EXPECT_EQ(verdicts[0].second.kind, VerdictKind::k_rejected);
     EXPECT_EQ(verdicts[0].second.reason, ActionRejectReason::k_no_body);
+}
+
+// A tick past the lead bound is refused k_gate_closed and one at the far end of the int64 range
+// k_too_late, each with one verdict per action and nothing queued (no arithmetic overflows).
+TEST(AuthoredActionsTest, ActionTicksOutsideTheAcceptedRangeAreRefusedAndNotQueued) {
+    Rig rig;
+    Author author(rig.server, rig.shooter);
+    AgentAction const shot = predictShotAfter(rig, author, 1);
+    struct Case {
+        std::int64_t tick_ns;
+        ActionRejectReason reason;
+    };
+    std::int64_t const world_ns = toNanos(rig.server.state().tick);
+    for (Case const c :
+         {Case{world_ns + (k_max_authored_lead_ticks + 1) * k_physics_tick_ns,
+               ActionRejectReason::k_gate_closed},
+          Case{std::numeric_limits<std::int64_t>::max(), ActionRejectReason::k_gate_closed},
+          Case{std::numeric_limits<std::int64_t>::min() + 1, ActionRejectReason::k_too_late}}) {
+        AgentAction hostile = shot;
+        hostile.tick = tickFromNanos(c.tick_ns);
+        hostile.seq = author.mintSeq();
+        rig.server.queueActions(rig.shooter, {hostile});
+        std::vector<std::pair<std::uint64_t, ActionVerdict>> const verdicts =
+            rig.server.takeActionVerdicts();
+        ASSERT_EQ(verdicts.size(), 1U);
+        EXPECT_EQ(verdicts[0].second.seq, hostile.seq);
+        EXPECT_EQ(verdicts[0].second.kind, VerdictKind::k_rejected);
+        EXPECT_EQ(verdicts[0].second.reason, c.reason);
+    }
+    // Nothing waits for those ticks: later ticks produce no verdict for them.
+    for (int t = 0; t < k_max_authored_lead_ticks + 2; ++t) rig.server.tick();
+    EXPECT_TRUE(rig.server.takeActionVerdicts().empty());
+}
+
+// Lists for one action tick are taken up to k_max_authored_actions_per_tick actions in total;
+// a list that would pass it is refused k_gate_closed whole, for a future tick and a late one.
+TEST(AuthoredActionsTest, ActionsPerAgentAndTickAreCapped) {
+    Rig rig;
+    Author author(rig.server, rig.shooter);
+    AgentAction const shot = predictShotAfter(rig, author, 1);
+    auto const list_of = [&](std::size_t count) {
+        std::vector<AgentAction> list;
+        for (std::size_t i = 0; i < count; ++i) {
+            list.push_back(shot);
+            list.back().seq = author.mintSeq();
+        }
+        return list;
+    };
+    auto const expect_capped = [&](std::vector<AgentAction> const& list) {
+        std::vector<std::pair<std::uint64_t, ActionVerdict>> const verdicts =
+            rig.server.takeActionVerdicts();
+        ASSERT_EQ(verdicts.size(), list.size());
+        for (std::size_t i = 0; i < list.size(); ++i) {
+            EXPECT_EQ(verdicts[i].second.seq, list[i].seq);
+            EXPECT_EQ(verdicts[i].second.kind, VerdictKind::k_rejected);
+            EXPECT_EQ(verdicts[i].second.reason, ActionRejectReason::k_gate_closed);
+        }
+    };
+    // Future: the lists up to the cap wait silently; the one past it is refused.
+    rig.server.queueActions(rig.shooter, list_of(k_max_authored_actions_per_tick - 1));
+    rig.server.queueActions(rig.shooter, list_of(1));
+    EXPECT_TRUE(rig.server.takeActionVerdicts().empty());
+    std::vector<AgentAction> const over = list_of(2);
+    rig.server.queueActions(rig.shooter, over);
+    expect_capped(over);
+
+    // Late: a lone copy of the shot would be applied late, but the full tick refuses it.
+    Rig late_rig;
+    Author late_author(late_rig.server, late_rig.shooter);
+    AgentAction const late_shot = predictShotAfter(late_rig, late_author, 1);
+    late_rig.server.tick();
+    late_rig.server.tick();
+    std::vector<AgentAction> filler(k_max_authored_actions_per_tick, late_shot);
+    for (AgentAction& action : filler) action.seq = late_author.mintSeq();
+    late_rig.server.queueActions(late_rig.shooter, filler);
+    (void)late_rig.server.takeActionVerdicts();
+    AgentAction lone = late_shot;
+    lone.seq = late_author.mintSeq();
+    late_rig.server.queueActions(late_rig.shooter, {lone});
+    std::vector<std::pair<std::uint64_t, ActionVerdict>> const late_verdicts =
+        late_rig.server.takeActionVerdicts();
+    ASSERT_EQ(late_verdicts.size(), 1U);
+    EXPECT_EQ(late_verdicts[0].second.kind, VerdictKind::k_rejected);
+    EXPECT_EQ(late_verdicts[0].second.reason, ActionRejectReason::k_gate_closed);
+}
+
+// Controls tagged past the lead bound are dropped, never applied.
+TEST(AuthoredControlsTest, ControlsTaggedPastTheLeadBoundAreDropped) {
+    Rig rig;
+    PlayerControls far;
+    far.laser_held = true;
+    far.tick = tickFromNanos(toNanos(rig.server.state().tick) +
+                             (k_max_authored_lead_ticks + 1) * k_physics_tick_ns);
+    rig.server.queueControls(rig.shooter, far);
+    for (int t = 0; t < k_max_authored_lead_ticks + 1; ++t) rig.server.tick();
+    PlayerState const* agent = findAgent(rig.server.state(), rig.shooter);
+    ASSERT_NE(agent, nullptr);
+    EXPECT_FALSE(agent->live.look.laser_on);
 }
 
 TEST(AuthoredActionsTest, EachVerdictNamesTheAgentWhoseActionItJudged) {

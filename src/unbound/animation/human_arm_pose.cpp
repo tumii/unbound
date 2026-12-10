@@ -674,20 +674,24 @@ HumanArmPoses humanArmPoses(PlayerState const& state, WeaponAim const& aim, Tick
 
 WeaponBoxPose wristLaserBox(PlayerState const& state, WeaponAim const& aim, TickPoint now,
                             BodyMotion const& motion, AgentPresentation const& presentation) {
-    HumanArmPose const left = humanArmPoses(state, aim, now, motion, presentation).left;
-    HandGeometry const& hand = suitHand(state.spawn.suit_type);
+    return wristLaserBox(state.spawn.suit_type,
+                         humanArmPoses(state, aim, now, motion, presentation).left);
+}
+
+WeaponBoxPose wristLaserBox(suit::SuitType suit, HumanArmPose const& left) {
+    HandGeometry const& hand = suitHand(suit);
     Vec3<double> const forward = left.hand_forward;
     Vec3<double> const up = left.hand_up;
     Vec3<Length> const h = k_wrist_laser_half_extents;
     Length const palm_top = MilliMeterF64{hand.palm_half.up};
     Length const front = MilliMeterF64{hand.palm_half.forward +
                                        hand.digits[toUnderlying(Digit::k_index)].half_thickness};
-    return WeaponBoxPose{.center = palmCenter(state.spawn.suit_type, left) + up * (palm_top + h.y) +
-                                   forward * (front - h.z),
-                         .forward = forward,
-                         .right = cross(forward, up),
-                         .up = up,
-                         .half_extents = h};
+    return WeaponBoxPose{
+        .center = palmCenter(suit, left) + up * (palm_top + h.y) + forward * (front - h.z),
+        .forward = forward,
+        .right = cross(forward, up),
+        .up = up,
+        .half_extents = h};
 }
 
 Vec3<Length> wristLaserPoint(PlayerState const& state, WeaponAim const& aim, TickPoint now,

@@ -46,6 +46,7 @@
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/match_event.hpp"
 #include "unbound/game/match_phase.hpp"
+#include "unbound/game/player_limit.hpp"
 #include "unbound/game/player_role.hpp"
 #include "unbound/game/voice_line.hpp"
 #include "unbound/kinematics/projectile.hpp"
@@ -506,8 +507,8 @@ TEST(GameHostTest, BroadcastsRosterWithHostAndJoinerIdentity) {
 
     bool roster_seen = false;
     // The spawn-triggered broadcast is drained inside handshake(); wait for
-    // the slow re-broadcast (every 200 ticks) that heals exactly this case.
-    for (int t = 0; t < 250 && !roster_seen; ++t) {
+    // the slow re-broadcast that heals exactly this case.
+    for (int t = 0; t < static_cast<int>(k_roster_rebroadcast_ticks) && !roster_seen; ++t) {
         link.advance();
         host.poll();
         host.tick();
@@ -625,6 +626,161 @@ TEST(GameHostTest, BroadcastsSpawnMarkersWithHostAndJoiner) {
         }
     }
     EXPECT_TRUE(markers_seen) << "no spawn-markers datagram with both entries arrived";
+}
+
+// A host with the ego and one spawned joiner, pumped tick by tick with a count of the datagrams
+// of each type the joiner received (plain, not unwrapped).
+struct AbuseRig {
+    GameMap map = makeFlatMap();
+    LoopbackLink link;
+    GameHost host;
+    std::uint64_t joiner_id = k_unspawned_agent_id;
+    std::map<MessageType, int> received;
+
+    AbuseRig()
+        : host(
+              map,
+              [] {
+                  WorldState initial;
+                  initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+                  return initial;
+              }(),
+              &link.server(), [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); },
+              256, 5) {
+        host.setSpawnReservationDistance(0.0);
+        joiner_id = handshake(host, link);
+    }
+
+    void pump(int ticks) {
+        for (int t = 0; t < ticks; ++t) {
+            link.advance();
+            host.poll();
+            host.tick();
+            link.advance();
+            for (auto const& [from, dg] : link.client().receive()) ++received[messageType(dg)];
+        }
+    }
+
+    // Pumps until a slow-cadence k_roster arrives (nothing else changes the roster meanwhile),
+    // so the next k_roster_rebroadcast_ticks - 1 ticks carry no cadence broadcast.
+    void pumpPastCadence() {
+        int const before = received[MessageType::k_roster];
+        for (std::uint64_t t = 0;
+             t <= k_roster_rebroadcast_ticks && received[MessageType::k_roster] == before; ++t) {
+            pump(1);
+        }
+        ASSERT_GT(received[MessageType::k_roster], before);
+    }
+};
+
+// A Hello from a joiner already holding a slot is answered again only once
+// k_hello_repeat_min_ticks host ticks have passed since the last answered one.
+TEST(GameHostAbuseTest, ARepeatedHelloInsideTheRepeatIntervalIsIgnored) {
+    AbuseRig rig;
+    ASSERT_NE(rig.joiner_id, k_unspawned_agent_id);
+    rig.received.clear();
+    rig.link.client().send(encodeHello());
+    rig.pump(5);
+    EXPECT_EQ(rig.received[MessageType::k_welcome], 0);
+
+    rig.pump(static_cast<int>(k_hello_repeat_min_ticks));
+    rig.link.client().send(encodeHello());
+    rig.pump(2);
+    EXPECT_EQ(rig.received[MessageType::k_welcome], 1);
+    EXPECT_GE(rig.received[MessageType::k_roster], 1) << "an answered Hello carries the roster";
+    EXPECT_GE(rig.received[MessageType::k_spawn_markers], 1)
+        << "an answered Hello carries the spawn markers";
+}
+
+// No roster entry, on the host or on the wire, carries a uid.
+TEST(GameHostAbuseTest, TheRosterNeverCarriesAUid) {
+    AbuseRig rig;
+    rig.host.setLocalIdentity(AgentIdentity{.name = "hosty", .uid = 7});
+    rig.link.client().send(encodePlayerInfo(AgentIdentity{.name = "joiny", .uid = 42}));
+    std::vector<AgentIdentity> last_wire;
+    for (int t = 0; t < 10; ++t) {
+        rig.link.advance();
+        rig.host.poll();
+        rig.host.tick();
+        rig.link.advance();
+        for (auto const& [from, dg] : rig.link.client().receive()) {
+            if (messageType(dg) == MessageType::k_roster) last_wire = decodeRoster(dg);
+        }
+    }
+    std::vector<AgentIdentity> const roster = rig.host.roster();
+    ASSERT_EQ(roster.size(), 2u);
+    ASSERT_EQ(last_wire.size(), 2u);
+    for (AgentIdentity const& entry : roster) EXPECT_EQ(entry.uid, 0u);
+    for (AgentIdentity const& entry : last_wire) EXPECT_EQ(entry.uid, 0u);
+}
+
+// An unchanged re-announce sends no roster; a changed one does, once.
+TEST(GameHostAbuseTest, OnlyAChangedRosterIsBroadcast) {
+    AbuseRig rig;
+    AgentIdentity const identity{.name = "joiny", .body_color = {1, 2, 3, 255}};
+    rig.link.client().send(encodePlayerInfo(identity));
+    rig.pump(5);
+    rig.pumpPastCadence();
+    rig.received.clear();
+    for (int i = 0; i < 5; ++i) {
+        rig.link.client().send(encodePlayerInfo(identity));
+        rig.pump(2);
+    }
+    EXPECT_EQ(rig.received[MessageType::k_roster], 0);
+    AgentIdentity renamed = identity;
+    renamed.name = "joiny2";
+    rig.link.client().send(encodePlayerInfo(renamed));
+    rig.pump(2);
+    EXPECT_EQ(rig.received[MessageType::k_roster], 1);
+}
+
+// Reserve-only requests closer than k_reserve_request_min_interval_ns are held back; the newest
+// held one lands once the interval has passed. An unchanged marker list is not re-sent.
+TEST(GameHostAbuseTest, ReserveOnlyRequestsAreRateLimitedAndUnchangedMarkersNotResent) {
+    AbuseRig rig;
+    auto const reserve_at = [&](std::int64_t x_mm) {
+        SpawnRequestData request{defaultLoadout(suit::SuitType::k_light), x_mm, 5000};
+        request.reserve_only = true;
+        rig.link.client().send(encodeSpawnRequest(request));
+    };
+    auto const joiner_marker_x = [&]() -> std::optional<std::int64_t> {
+        for (SpawnMarkerEntryData const& entry : rig.host.spawnMarkers()) {
+            if (entry.agent_id == rig.joiner_id) return entry.marker.x_mm;
+        }
+        return std::nullopt;
+    };
+    int const interval_ticks =
+        static_cast<int>(k_reserve_request_min_interval_ns / k_physics_tick_ns);
+    rig.pump(interval_ticks);
+    reserve_at(-2000);
+    rig.pump(1);
+    std::optional<std::int64_t> const first = joiner_marker_x();
+    ASSERT_TRUE(first.has_value());
+    reserve_at(1000);
+    reserve_at(2000);
+    rig.pump(1);
+    EXPECT_EQ(joiner_marker_x(), first) << "a request inside the interval landed at once";
+    rig.pump(interval_ticks);
+    std::optional<std::int64_t> const held = joiner_marker_x();
+    ASSERT_TRUE(held.has_value());
+    EXPECT_NE(*held, *first) << "the held request never landed";
+
+    // The same spot again, past the interval and the cadence: no marker datagram goes out.
+    rig.pumpPastCadence();
+    rig.received.clear();
+    reserve_at(2000);
+    rig.pump(5);
+    EXPECT_EQ(joiner_marker_x(), held);
+    EXPECT_EQ(rig.received[MessageType::k_spawn_markers], 0);
+}
+
+// Messages a full reliable outbox refuses are counted.
+TEST(GameHostAbuseTest, AFullReliableOutboxIsCounted) {
+    AbuseRig rig;
+    ASSERT_NE(rig.joiner_id, k_unspawned_agent_id);
+    EXPECT_EQ(rig.host.reliableSendsRefused(), 0u);
+    for (int i = 0; i < 1100; ++i) rig.host.postLocalChat(ChatScope::k_all, "line");
+    EXPECT_GT(rig.host.reliableSendsRefused(), 0u);
 }
 
 // Field-wise equality of two marker lists (SpawnMarkerEntryData has no operator==).
@@ -806,7 +962,7 @@ TEST(GameHostTest, BroadcastsStats) {
     link.client().send(encodeHello());
 
     bool stats_seen = false;
-    for (int t = 0; t < 260 && !stats_seen; ++t) {
+    for (int t = 0; t < static_cast<int>(k_roster_rebroadcast_ticks) && !stats_seen; ++t) {
         link.advance();
         host.poll();
         host.tick();
@@ -1086,6 +1242,9 @@ TEST(GameHostTest, AnnouncesTheMapNameToJoiners) {
 // at join, on the re-broadcast cadence and with a map change.
 namespace {
 
+// One re-broadcast window: every convergent type goes out at least once in any window this long.
+constexpr int k_rebroadcast_window = static_cast<int>(k_roster_rebroadcast_ticks);
+
 // Every k_session_info the joiner received while running `ticks` host ticks, decoded.
 std::vector<SessionInfoData> collectSessionInfos(GameHost& host, LoopbackLink& link, int ticks) {
     std::vector<SessionInfoData> out;
@@ -1117,7 +1276,8 @@ TEST(GameHostTest, AnnouncesSliceViewForbiddenAtJoinAndOnCadence) {
     host.setSliceViewAllowed(false);
     link.client().send(encodeHello());
 
-    std::vector<SessionInfoData> const infos = collectSessionInfos(host, link, 600);
+    std::vector<SessionInfoData> const infos =
+        collectSessionInfos(host, link, 2 * k_rebroadcast_window);
     ASSERT_GE(infos.size(), 2u) << "expected the join announcement and a cadence re-broadcast";
     for (SessionInfoData const& info : infos) {
         EXPECT_FALSE(info.slice_view_allowed);
@@ -1139,7 +1299,8 @@ TEST(GameHostTest, SetSliceViewAllowedTakesEffectFromTheNextSessionInfo) {
     for (SessionInfoData const& info : before) EXPECT_TRUE(info.slice_view_allowed);
 
     host.setSliceViewAllowed(false);
-    std::vector<SessionInfoData> const after = collectSessionInfos(host, link, 600);
+    std::vector<SessionInfoData> const after =
+        collectSessionInfos(host, link, k_rebroadcast_window);
     ASSERT_FALSE(after.empty()) << "host never re-broadcast session info";
     for (SessionInfoData const& info : after) EXPECT_FALSE(info.slice_view_allowed);
 }
@@ -1155,7 +1316,8 @@ TEST(GameHostTest, ClampedSessionAnnouncesSliceViewAllowedUntilUnclamped) {
     host.setSliceViewAllowed(false);
     link.client().send(encodeHello());
 
-    std::vector<SessionInfoData> const clamped = collectSessionInfos(host, link, 600);
+    std::vector<SessionInfoData> const clamped =
+        collectSessionInfos(host, link, 2 * k_rebroadcast_window);
     ASSERT_GE(clamped.size(), 2u) << "expected the join announcement and a cadence re-broadcast";
     for (SessionInfoData const& info : clamped) {
         EXPECT_TRUE(info.constraint.clamped());
@@ -1164,7 +1326,8 @@ TEST(GameHostTest, ClampedSessionAnnouncesSliceViewAllowedUntilUnclamped) {
     }
 
     host.setConstraint(freeHeading());
-    std::vector<SessionInfoData> const unclamped = collectSessionInfos(host, link, 600);
+    std::vector<SessionInfoData> const unclamped =
+        collectSessionInfos(host, link, k_rebroadcast_window);
     ASSERT_FALSE(unclamped.empty()) << "host never re-broadcast session info";
     for (SessionInfoData const& info : unclamped) {
         EXPECT_FALSE(info.constraint.clamped());
@@ -1197,8 +1360,8 @@ TEST(GameHostTest, MapChangeSessionInfoCarriesSliceViewForbidden) {
 }
 
 // ---------------------------------------------------------------------------
-// k_spawn_request IS the reservation announcement (no
-// separate marker message any more) -- reserve_only re-picks without ever
+// k_spawn_request IS the reservation announcement (there is no
+// separate marker message) -- reserve_only re-picks without ever
 // touching the body, and only a SAME-SIDE reservation within the configured
 // distance relocates a later pick.
 // ---------------------------------------------------------------------------
@@ -2393,7 +2556,7 @@ TEST(GameHostTest, GameHostEmitsReliableEventsUnderLoss) {
     std::uint64_t my_id = k_unspawned_agent_id;
     bool spawn_sent = false;
     for (int t = 0; t < 200 && my_id == k_unspawned_agent_id; ++t) {
-        if (t % 10 == 0 && !spawn_sent) link.client().send(encodeHello());
+        if (t % 30 == 0 && !spawn_sent) link.client().send(encodeHello());
         link.advance();
         host.poll();
         host.tick();
@@ -2918,6 +3081,19 @@ TEST(GameHostTest, RefusesAJoinPastMaxPlayers) {
 
     // The served client is untouched by the refusal.
     EXPECT_TRUE(hasAgent(host.state(), first_id));
+}
+
+// The advertised and enforced player limit never exceeds k_max_players_limit: a larger value
+// clamps to it, the limit itself stays.
+TEST(GameHostTest, ConfigureServerInfoClampsMaxPlayersToTheLimit) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    LoopbackLink link;
+    GameHost host = makeHost(map, initial, link);
+    host.configureServerInfo("big", "flatmap", k_max_players_limit, false);
+    EXPECT_EQ(host.serverInfo().max_players, k_max_players_limit);
+    host.configureServerInfo("big", "flatmap", k_max_players_limit + 1, false);
+    EXPECT_EQ(host.serverInfo().max_players, k_max_players_limit);
 }
 
 // What a peer heard from the host over a run of ticks: every join refusal (reason and the
@@ -3463,14 +3639,15 @@ TEST(GameHostChatBacklogTest, AnotherTeamNeverGetsTheTeamLine) {
 // --- Live game-event batches ---------------------------------------------
 
 // The host fires its chaingun long enough that one snapshot cadence holds more events than one
-// datagram batch; the joiner's batches each stay within k_game_events_per_datagram and together
-// are every event of every tick, in order.
+// datagram batch; the joiner's batches each fit one unfragmented reliable datagram, hold more
+// events than the worst-case count when the events are typical, and together are every event of
+// every tick, in order.
 TEST(GameHostTest, LiveGameEventBatchesAreSplitPerDatagramAndKeepEventOrder) {
     GameMap const map = makeFlatMap();
     WorldState initial;
     initial.agents = {makeAgent(0.0, 0.0, k_ego_agent_id)};
     LoopbackLink link;
-    constexpr int k_period = 50;  // a long cadence so events pile up between flushes
+    constexpr int k_period = 250;  // a long cadence so events pile up between flushes
     GameHost host(
         map, initial, &link.server(),
         [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, k_period);
@@ -3483,7 +3660,10 @@ TEST(GameHostTest, LiveGameEventBatchesAreSplitPerDatagramAndKeepEventOrder) {
     spectator_stream.send(encodeTeamRequest(TeamRequestData{TeamRequestKind::k_spectate, 0}));
     std::int64_t spectator_now = 1000;
     std::vector<NetGameEvent> spectator_received;
+    // Both joiners ping every tick, so neither times out between the long cadence's flushes.
     auto const drain_spectator = [&] {
+        link.client().send(encodePing(0));
+        spectator_link.send(encodePing(0));
         for (std::vector<std::byte>& out : spectator_stream.drainOutgoing(++spectator_now)) {
             spectator_link.send(std::move(out));
         }
@@ -3497,6 +3677,7 @@ TEST(GameHostTest, LiveGameEventBatchesAreSplitPerDatagramAndKeepEventOrder) {
             spectator_received.insert(spectator_received.end(), batch.begin(), batch.end());
         }
     };
+    std::int64_t now = 1000;
     for (int t = 0; t < 2 * k_period; ++t) {  // settle the spectate and flush join-time events
         link.advance();
         host.poll();
@@ -3505,6 +3686,9 @@ TEST(GameHostTest, LiveGameEventBatchesAreSplitPerDatagramAndKeepEventOrder) {
         drain_spectator();
         std::vector<std::vector<std::byte>> inner;
         for (auto& [from, dg] : link.client().receive()) stream.unwrap(std::move(dg), &inner);
+        for (std::vector<std::byte>& out : stream.drainOutgoing(++now)) {
+            link.client().send(std::move(out));
+        }
     }
     std::vector<CommandPlayer> const players = host.commandPlayers();
     ASSERT_TRUE(std::any_of(players.begin(), players.end(), [](CommandPlayer const& p) {
@@ -3514,8 +3698,8 @@ TEST(GameHostTest, LiveGameEventBatchesAreSplitPerDatagramAndKeepEventOrder) {
 
     std::vector<NetGameEvent> produced;
     std::vector<NetGameEvent> received;
-    std::size_t largest_flush = 0;
-    std::int64_t now = 1000;
+    std::size_t most_batches_in_a_flush = 0;
+    std::size_t largest_batch = 0;
     auto const run = [&](int ticks, bool fire) {
         for (int t = 0; t < ticks; ++t) {
             PlayerInputState in;
@@ -3535,23 +3719,26 @@ TEST(GameHostTest, LiveGameEventBatchesAreSplitPerDatagramAndKeepEventOrder) {
             for (std::vector<std::byte>& out : stream.drainOutgoing(++now)) {
                 link.client().send(std::move(out));
             }
-            std::size_t flushed = 0;
+            std::size_t batches = 0;
             for (std::vector<std::byte> const& dg : inner) {
                 if (messageType(dg) != MessageType::k_game_events) continue;
+                EXPECT_LE(encodeReliable(1, dg).size(), k_max_whole_payload_bytes);
                 std::vector<NetGameEvent> const batch = decodeGameEvents(dg);
-                EXPECT_LE(batch.size(), k_game_events_per_datagram);
-                flushed += batch.size();
+                ++batches;
+                largest_batch = std::max(largest_batch, batch.size());
                 received.insert(received.end(), batch.begin(), batch.end());
             }
-            largest_flush = std::max(largest_flush, flushed);
+            most_batches_in_a_flush = std::max(most_batches_in_a_flush, batches);
             drain_spectator();
         }
     };
-    run(6 * k_period, true);
-    run(6 * k_period, false);  // let every round land and every batch flush
+    run(3 * k_period, true);
+    run(3 * k_period, false);  // let every round land and every batch flush
 
-    ASSERT_GT(largest_flush, k_game_events_per_datagram)
+    ASSERT_GE(most_batches_in_a_flush, 2U)
         << "test setup: no cadence carried more than one datagram's worth of events";
+    EXPECT_GT(largest_batch, k_game_events_per_datagram)
+        << "typical events were cut at the worst-case count, not by size";
     ASSERT_EQ(received.size(), produced.size());
     for (std::size_t i = 0; i < produced.size(); ++i) {
         EXPECT_EQ(received[i].kind, produced[i].kind) << i;
@@ -3565,6 +3752,95 @@ TEST(GameHostTest, LiveGameEventBatchesAreSplitPerDatagramAndKeepEventOrder) {
         EXPECT_EQ(spectator_received[i].kind, produced[i].kind) << i;
         EXPECT_EQ(spectator_received[i].projectile_id, produced[i].projectile_id) << i;
     }
+}
+
+// A joiner that says Hello in the middle of a snapshot cadence gets exactly the game events of
+// the ticks from its Hello on, while a joiner connected throughout gets every event; both in
+// order.
+TEST(GameHostTest, AJoinerHelloingMidCadenceGetsTheEventsFromItsHelloTickOn) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 0.0, k_ego_agent_id)};
+    LoopbackLink link;
+    constexpr int k_period = 50;
+    GameHost host(
+        map, initial, &link.server(),
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, k_period);
+    ReliableStream stream;
+    ASSERT_NE(handshake(host, link, &stream), k_unspawned_agent_id);
+    Channel& late_link = link.addClient();
+    ReliableStream late_stream;
+
+    struct Receiver {
+        Channel& channel;
+        ReliableStream& stream;
+        std::vector<NetGameEvent> received;
+        std::int64_t now = 1000;
+        void drain() {
+            for (std::vector<std::byte>& out : stream.drainOutgoing(++now)) {
+                channel.send(std::move(out));
+            }
+            std::vector<std::vector<std::byte>> inner;
+            for (auto& [from, dg] : channel.receive()) stream.unwrap(std::move(dg), &inner);
+            for (std::vector<std::byte> const& dg : inner) {
+                if (messageType(dg) != MessageType::k_game_events) continue;
+                std::vector<NetGameEvent> const batch = decodeGameEvents(dg);
+                received.insert(received.end(), batch.begin(), batch.end());
+            }
+        }
+    };
+    Receiver early{link.client(), stream};
+    Receiver late{late_link, late_stream};
+    for (int t = 0; t < 2 * k_period; ++t) {
+        link.advance();
+        host.poll();
+        host.tick();
+        link.advance();
+        early.drain();
+    }
+    early.received.clear();
+
+    std::vector<NetGameEvent> produced;
+    std::size_t produced_before_hello = 0;
+    int const hello_tick = 2 * k_period + k_period / 2 + 3;
+    for (int t = 0; t < 8 * k_period; ++t) {
+        bool const fire = t < 5 * k_period;
+        PlayerInputState in;
+        in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+        in.controls.fire_held = fire;
+        in.intents.fire_pressed = fire;
+        in.controls.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 3000 * mm};
+        host.setLocalInput(in);
+        if (t == hello_tick) {
+            late_link.send(encodeHello());
+            produced_before_hello = produced.size();
+        }
+        link.advance();
+        host.poll();
+        host.tick();
+        std::vector<NetGameEvent> const tick_events = toNetEvents(host.events());
+        produced.insert(produced.end(), tick_events.begin(), tick_events.end());
+        link.advance();
+        early.drain();
+        late.drain();
+    }
+    ASSERT_GT(produced_before_hello, 0u) << "test setup: no event before the Hello";
+    ASSERT_GT(produced.size(), produced_before_hello) << "test setup: no event after the Hello";
+    auto const expect_events = [](std::vector<NetGameEvent> const& got,
+                                  std::vector<NetGameEvent> const& want, char const* who) {
+        ASSERT_EQ(got.size(), want.size()) << who;
+        for (std::size_t i = 0; i < want.size(); ++i) {
+            EXPECT_EQ(got[i].kind, want[i].kind) << who << " " << i;
+            EXPECT_EQ(got[i].tick, want[i].tick) << who << " " << i;
+            EXPECT_EQ(got[i].projectile_id, want[i].projectile_id) << who << " " << i;
+        }
+    };
+    expect_events(early.received, produced, "early");
+    expect_events(
+        late.received,
+        std::vector<NetGameEvent>(
+            produced.begin() + static_cast<std::ptrdiff_t>(produced_before_hello), produced.end()),
+        "late");
 }
 
 // The duel ladder with four human entrants (host ego + three joiners): every
@@ -4974,6 +5250,79 @@ struct WireDuel {
     }
     void tick() { tickHost(host, link, {&a, &c}); }
 };
+
+// --- replyToRequester ------------------------------------------------------------------
+
+TEST(GameHostReplyTest, AConnectedJoinerAloneHearsItsReply) {
+    WireDuel d(600);
+    std::array<std::string, 1> const line{"failed to load nowhere"};
+    d.host.replyToRequester(d.a.agent_id, line);
+    for (int t = 0; t < 5; ++t) d.tick();
+    EXPECT_TRUE(clientHeard(d.a, line[0]));
+    EXPECT_FALSE(clientHeard(d.c, line[0]));
+}
+
+TEST(GameHostReplyTest, AReplyWhoseRequesterIsGoneReachesEveryone) {
+    WireDuel d(600);
+    (void)d.host.takeLocalChat();
+    std::array<std::string, 1> const line{"failed to load nowhere"};
+    d.host.replyToRequester(d.c.agent_id + 100, line);
+    for (int t = 0; t < 5; ++t) d.tick();
+    EXPECT_TRUE(clientHeard(d.a, line[0]));
+    EXPECT_TRUE(clientHeard(d.c, line[0]));
+    std::vector<ChatLine> const local = d.host.takeLocalChat();
+    EXPECT_TRUE(std::ranges::any_of(local, [&](ChatLine const& l) { return l.text == line[0]; }));
+}
+
+TEST(GameHostReplyTest, TheEgosReplyIsPrivateOnlyOnAListenServer) {
+    std::array<std::string, 1> const line{"failed to load nowhere"};
+    {
+        WireDuel d(600);
+        d.host.configureServerInfo("listen", "flat", 8, true);
+        (void)d.host.takeLocalChat();
+        d.host.replyToRequester(k_ego_agent_id, line);
+        for (int t = 0; t < 5; ++t) d.tick();
+        EXPECT_FALSE(clientHeard(d.a, line[0])) << "the listen host reads its own line";
+        std::vector<ChatLine> const local = d.host.takeLocalChat();
+        EXPECT_TRUE(std::ranges::any_of(local, [&](ChatLine const& l) {
+            return l.text == line[0];
+        })) << "the ego reads its reply";
+    }
+    {
+        WireDuel d(600);
+        d.host.configureServerInfo("dedicated", "flat", 8, false);
+        d.host.replyToRequester(k_ego_agent_id, line);
+        for (int t = 0; t < 5; ++t) d.tick();
+        EXPECT_TRUE(clientHeard(d.a, line[0])) << "a dedicated server has no ego to read it";
+    }
+}
+
+// A map change clears every spawn pick and body. C waits on the ladder without a pick when A's
+// forfeit promotes it: the server picks a default spawn for it, a body in a suit the duel allows.
+TEST(GameHostForfeitTest, AnEntrantPromotedWithNoSpawnPickOnRecordGetsADefaultBody) {
+    WireDuel d(600);
+    ASSERT_NE(d.c.agent_id, k_unspawned_agent_id);
+    d.tick();
+    ASSERT_TRUE(isDuelistIn(d.host.match(), d.a.agent_id)) << "setup: A holds a slot";
+    ASSERT_FALSE(isDuelistIn(d.host.match(), d.c.agent_id)) << "setup: C waits";
+    d.host.changeMap("flat", d.map, WorldState{});
+    for (int t = 0; t < 5; ++t) d.tick();
+    ASSERT_EQ(d.host.match().phase, MatchPhase::k_warmup);
+    ASSERT_FALSE(hasAgent(d.host.state(), d.c.agent_id));
+
+    sendTeamRequest(d.a, TeamRequestKind::k_spectate, 0);
+    for (int t = 0; t < 20 && !isDuelistIn(d.host.match(), d.c.agent_id); ++t) d.tick();
+    ASSERT_TRUE(isDuelistIn(d.host.match(), d.c.agent_id)) << "setup: A's forfeit promotes C";
+    for (int t = 0; t < 5 && !hasAgent(d.host.state(), d.c.agent_id); ++t) d.tick();
+    ASSERT_TRUE(hasAgent(d.host.state(), d.c.agent_id)) << "the promotion built a body";
+    for (PlayerState const& agent : d.host.state().agents) {
+        if (agent.spawn.agent_id != d.c.agent_id) continue;
+        EXPECT_NE(
+            d.host.match().rules.suit_cap_thirds[static_cast<std::size_t>(agent.spawn.suit_type)],
+            0)
+            << "a suit the duel allows";
+    }
+}
 
 TEST(GameHostForfeitTest, ADuelistJoinersSpectateRequestInWarmupForfeits) {
     WireDuel d(600);
@@ -6983,6 +7332,28 @@ TEST(GameHostRoleTest, AJoinerWithAnIdGetsTheRoleOfItsJoinTeamRequest) {
 
     f.sendReliable(encodeTeamRequest({TeamRequestKind::k_join_team, 1, PlayerRole::k_defense}));
     EXPECT_EQ(f.rowRole(id), PlayerRole::k_defense);
+}
+
+TEST(GameHostRoleTest, ARefusedTeamSwitchKeepsTheRoleOnTheCurrentTeam) {
+    CtfHost f;
+    std::uint64_t const id = handshakeWithTeamPick(f.host, f.link, f.link.client(), f.stream, 1);
+    ASSERT_NE(id, k_unspawned_agent_id);
+    f.sendReliable(encodeTeamRequest({TeamRequestKind::k_join_team, 1, PlayerRole::k_defense}));
+    ASSERT_EQ(f.rowRole(id), PlayerRole::k_defense);
+
+    auto const missing_team = static_cast<std::uint8_t>(f.host.match().rules.team_count + 1);
+    f.sendReliable(
+        encodeTeamRequest({TeamRequestKind::k_join_team, missing_team, PlayerRole::k_capper}));
+    EXPECT_EQ(f.rowRole(id), PlayerRole::k_defense) << "the switch was refused";
+}
+
+TEST(GameHostRoleTest, ARequestForTheTeamAlreadyHeldAppliesItsRole) {
+    CtfHost f;
+    std::uint64_t const id = handshakeWithTeamPick(f.host, f.link, f.link.client(), f.stream, 1);
+    ASSERT_NE(id, k_unspawned_agent_id);
+    f.sendReliable(encodeTeamRequest({TeamRequestKind::k_join_team, 1, PlayerRole::k_defense}));
+    f.sendReliable(encodeTeamRequest({TeamRequestKind::k_join_team, 1, PlayerRole::k_capper}));
+    EXPECT_EQ(f.rowRole(id), PlayerRole::k_capper);
 }
 
 TEST(GameHostRoleTest, AnIdLessJoinersRoleIsAppliedAtItsFirstSpawn) {

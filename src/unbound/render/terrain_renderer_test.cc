@@ -197,6 +197,51 @@ TEST(MakeTerrainFragUniformsTest, OverviewZeroesGridAndHeightLineAlphaButKeepsRg
     EXPECT_FLOAT_EQ(u.height_line_color[3], 0.0f);
 }
 
+LayerStyle lineStyle() {
+    LayerStyle style;
+    style.grid_color = LayerRgba{0.5f, 0.5f, 0.5f, 0.8f};
+    style.height_line_color = LayerRgba{0.2f, 0.2f, 0.2f, 0.6f};
+    return style;
+}
+
+TerrainFragUniforms gameplayAt(float camera_z_mm, HeightRangeMm range) {
+    return makeTerrainFragUniforms(0.0f, 0.0f, camera_z_mm, false, range, lineStyle(),
+                                   unbound::render::k_neutral_scene_light, render::noShadow());
+}
+
+TEST(MakeTerrainFragUniformsTest, GridAndHeightLinesKeepTheirStrengthUpToTheFogClearStart) {
+    HeightRangeMm const range{-2000.0f, 5000.0f};
+    for (float const above :
+         {0.0f, 0.5f * render::k_fog_clear_start_mm, render::k_fog_clear_start_mm}) {
+        TerrainFragUniforms const u = gameplayAt(range.max_mm + above, range);
+        EXPECT_FLOAT_EQ(u.grid_color[3], lineStyle().grid_color.a) << above;
+        EXPECT_FLOAT_EQ(u.height_line_color[3], lineStyle().height_line_color.a) << above;
+    }
+}
+
+TEST(MakeTerrainFragUniformsTest, GridAndHeightLinesFadeOutWithCameraHeightLikeMapSelect) {
+    HeightRangeMm const range{-2000.0f, 5000.0f};
+    float previous_grid = lineStyle().grid_color.a;
+    float previous_line = lineStyle().height_line_color.a;
+    for (float above = 0.0f; above <= 1.2f * render::k_fog_clear_end_mm; above += 10000.0f) {
+        TerrainFragUniforms const u = gameplayAt(range.max_mm + above, range);
+        EXPECT_LE(u.grid_color[3], previous_grid) << above;
+        EXPECT_LE(u.height_line_color[3], previous_line) << above;
+        previous_grid = u.grid_color[3];
+        previous_line = u.height_line_color[3];
+    }
+    TerrainFragUniforms const top = gameplayAt(range.max_mm + render::k_fog_clear_end_mm, range);
+    TerrainFragUniforms const overview =
+        makeTerrainFragUniforms(0.0f, 0.0f, 0.0f, true, range, lineStyle(),
+                                unbound::render::k_neutral_scene_light, render::noShadow());
+    EXPECT_EQ(top.grid_color[3], overview.grid_color[3]);
+    EXPECT_EQ(top.height_line_color[3], overview.height_line_color[3]);
+    float const mid = 0.5f * (render::k_fog_clear_start_mm + render::k_fog_clear_end_mm);
+    TerrainFragUniforms const half = gameplayAt(range.max_mm + mid, range);
+    EXPECT_GT(half.grid_color[3], 0.0f);
+    EXPECT_LT(half.grid_color[3], lineStyle().grid_color.a);
+}
+
 TEST(MakeTerrainFragUniformsTest, PacksTheStylesThreeColoursInOrder) {
     LayerStyle style;
     style.fill_color = LayerRgba{1.0f, 2.0f, 3.0f, 4.0f};

@@ -158,6 +158,22 @@ ZonePlacement placeInZone(GameMap const& map, std::uint8_t team_id,
 
 }  // namespace
 
+SpawnPoint defaultSpawnRequest(GameMap const& map, std::uint8_t team_id,
+                               std::span<std::uint8_t const> zone_owners) {
+    for (std::size_t i = 0; i < map.spawn_zones.size(); ++i) {
+        if (!zoneTeamServes(effectiveSpawnZoneTeam(map, zone_owners, i), team_id)) continue;
+        RegionPoint const anchor =
+            planShapeAnchorMm(map.spawn_zones[i].footprint, map.region_points);
+        return SpawnPoint{anchor.x_mm, anchor.y_mm};
+    }
+    PlayBoundsMm const bounds = effectivePlayBounds(map);
+    if (bounds.shape == PlayBoundsShape::k_circle) {
+        return SpawnPoint{bounds.center_x_mm, bounds.center_y_mm};
+    }
+    return SpawnPoint{(bounds.min_x_mm + bounds.max_x_mm) / 2.0,
+                      (bounds.min_y_mm + bounds.max_y_mm) / 2.0};
+}
+
 SpawnPoint selectSpawn(GameMap const& map, std::uint8_t team_id,
                        std::span<std::uint8_t const> zone_owners, double requested_x_mm,
                        double requested_y_mm, std::span<SpawnPoint const> reservations,

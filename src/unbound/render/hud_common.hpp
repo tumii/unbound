@@ -62,6 +62,10 @@ void drawSpawnDragArrow(float origin_x, float origin_y, float cursor_x, float cu
 ///   team-0 group in MERC's); on a teamed board each block's header row names it with
 ///   `teamDisplayName(block.team_id)` in that colour over a wash of it.
 ///   `window_width` x `window_height` is the logical UI viewport (render/ui_scale.hpp).
+///   The window hangs from k_scoreboard_top_fraction of the height and its blocks are
+///   ui::fitScoreboardBlocks of the rows that fit above k_scoreboard_bottom_margin_px
+///   (ui::scoreboardRowCapacity), so a long board (16v16, departed players) shows each team's top
+///   players and a "+N more" row instead of running off the screen.
 void drawScoreboard(std::vector<unbound::ScoreRow> const& rows, unbound::ModeKind mode,
                     ColorPalette const& palette, int window_width, int window_height);
 
@@ -82,20 +86,26 @@ void drawScoreboardIn(std::vector<unbound::ScoreRow> const& rows,
                       std::span<ui::ScoreboardColumn const> columns, ColorPalette const& palette,
                       float x, float y, float w, float h);
 
-/// \brief Whether the top-centre match strip has anything to show: a slice-wars front label
+/// \brief Whether the match strip has anything to show: a slice-wars front label
 ///   (`!match.front_label.empty()`) or the shootout next-round rows
 ///   (`!match.shootout_line_rows.empty()`). Ignores `match.show` and the banner fields.
-///   `drawMatchHud` draws no strip window when false. Pure.
+///   `drawMatchStrip` draws no window when false. Pure.
 [[nodiscard]] bool matchStripHasContent(unbound::MatchHudView const& match);
 
-/// \brief Draws the always-on match HUD: the slice-wars front label at the top centre (below the
-///   `score` HUD element, which draws the team scores and phase clock), the shootout "next round"
-///   caption with one row per `match.shootout_line_rows` entry under that, and the transient round
-///   banner lower on screen.
-/// \detail A `match.show`-false view draws nothing. The top-centre strip's window is drawn only
-///   when `matchStripHasContent(match)`; the banner draws regardless.
-///   `window_width` x `window_height` is the logical UI viewport (render/ui_scale.hpp).
-void drawMatchHud(unbound::MatchHudView const& match, int window_width, int window_height);
+/// \brief Draws the `match_strip` HUD element: an auto-sized window whose top edge is centred on
+///   (`centre_x`, `top_y`) holding the slice-wars front label and, in a shootout intermission, the
+///   "next round" caption with one row per `match.shootout_line_rows` entry.
+/// \detail Draws nothing when `matchStripHasContent(match)` is false. Logical UI px
+///   (render/ui_scale.hpp). ImGui; not unit-tested.
+void drawMatchStrip(unbound::MatchHudView const& match, float centre_x, float top_y);
+
+/// \brief Draws the `banner` HUD element: `match.banner_text` at `font_px` in `match.banner_color`
+///   at `match.banner_alpha`, centred horizontally on `centre_x` with its top at `top_y`, on the
+///   foreground draw list.
+/// \detail Draws nothing while `match.banner_alpha <= 0` or the text is empty. Logical UI px.
+///   ImGui; not unit-tested.
+void drawMatchBanner(unbound::MatchHudView const& match, float centre_x, float top_y,
+                     float font_px);
 
 /// \brief Draws the tutorial checklist panel: title, one row per task in `view.tasks` (`[x]`
 ///   green #5AD25A for done, `[>]` white for active), the prompt (wrapped) and the hint. No key

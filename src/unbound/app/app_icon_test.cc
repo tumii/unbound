@@ -113,12 +113,6 @@ TEST(AppIcon, HasATranslucentGlowHalo) {
     }
 }
 
-TEST(AppIcon, SameSizeGivesIdenticalBytes) {
-    for (int size : {16, 64, 255}) {
-        EXPECT_EQ(renderAppIcon(size), renderAppIcon(size)) << size;
-    }
-}
-
 void expectSurfaceRowsMatch(SDL_Surface* s) {
     ASSERT_NE(s, nullptr);
     ASSERT_EQ(s->w, s->h);

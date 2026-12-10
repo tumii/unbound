@@ -42,17 +42,6 @@ constexpr std::int64_t k_second_ns = 1'000'000'000;
 
 using Kind = CameraRequest::Kind;
 
-int g_bodies_made = 0;
-
-// The spawn factory the app supplies, counted: one body per published spawn.
-PlayerState countingBody(GameMap const& /*map*/, double /*x_mm*/, double /*y_mm*/,
-                         Loadout const& /*loadout*/, NanosecondI64 spawn_hold) {
-    ++g_bodies_made;
-    PlayerState body;
-    body.live.vitals.spawn_hold_remaining_ns = spawn_hold;
-    return body;
-}
-
 class DeathTest : public ::testing::Test {
    protected:
     DeathTest() {
@@ -64,8 +53,6 @@ class DeathTest : public ::testing::Test {
         m_in.backend_3d = true;
         m_in.supports_mouselook = true;
         m_in.now_ns = k_second_ns;
-        g_bodies_made = 0;
-        m_context.make_body = &countingBody;
         m_funnel.join_funnel.team = 0;
         m_funnel.join_funnel.loadout_confirmed = true;
         m_funnel.remembered_spawn = Slice{Vec3d{0.0, 0.0, 0.0}, Vec3d{1.0, 0.0, 0.0}};
@@ -177,6 +164,9 @@ class DeathTest : public ::testing::Test {
     ShellRequests m_requests;
     LocalDeathView m_death_view;
     KillCamView m_killcam;
+
+    // How many respawn requests (each carrying the body it publishes) were issued so far.
+    [[nodiscard]] std::uint64_t respawnsIssued() const { return m_ids.next_respawn - 1; }
 };
 
 // --- heldForRelease ---
@@ -244,7 +234,7 @@ TEST_F(DeathTest, HeldForReleaseImpliesSpawnHeld) {
 TEST_F(DeathTest, NoDeathEdgeIssuesNothing) {
     (void)frame();
     CameraRequest const out = frame();
-    EXPECT_EQ(g_bodies_made, 0);
+    EXPECT_EQ(respawnsIssued(), 0U);
     EXPECT_EQ(out.kind, Kind::k_none);
     EXPECT_FALSE(m_requests.respawn.has_value());
     EXPECT_FALSE(m_requests.spawn_release.has_value());
@@ -255,7 +245,7 @@ TEST_F(DeathTest, NoDeathEdgeIssuesNothing) {
 TEST_F(DeathTest, DeathEdgeAfterARealSpawnPublishesTheHeldRespawnOnce) {
     m_funnel.map_edit_mode = true;
     (void)die();
-    EXPECT_EQ(g_bodies_made, 1);
+    EXPECT_EQ(respawnsIssued(), 1U);
     ASSERT_TRUE(m_requests.respawn.has_value());
     EXPECT_FALSE(m_requests.respawn->reserve_only);
     EXPECT_FALSE(m_funnel.map_edit_mode);
@@ -264,13 +254,13 @@ TEST_F(DeathTest, DeathEdgeAfterARealSpawnPublishesTheHeldRespawnOnce) {
     EXPECT_TRUE(m_state.death_respawn_published);
 
     (void)frame();  // still no body: not a second edge
-    EXPECT_EQ(g_bodies_made, 1);
+    EXPECT_EQ(respawnsIssued(), 1U);
 }
 
 TEST_F(DeathTest, DeathEdgeWithoutARememberedSpotDoesNotPublish) {
     m_funnel.remembered_spawn.reset();
     (void)die();
-    EXPECT_EQ(g_bodies_made, 0);
+    EXPECT_EQ(respawnsIssued(), 0U);
     EXPECT_FALSE(m_state.death_respawn_published);
 }
 
@@ -279,13 +269,13 @@ TEST_F(DeathTest, DeathEdgeWithoutARealSpawnDoesNotPublish) {
     m_state.had_real_spawn = false;  // the funnel restarted while the body lived
     setNoBody();
     (void)frame();
-    EXPECT_EQ(g_bodies_made, 0);
+    EXPECT_EQ(respawnsIssued(), 0U);
 }
 
 TEST_F(DeathTest, DeathEdgeWhileWatchingDoesNotPublish) {
     m_funnel.join_funnel.watching = true;
     (void)die();
-    EXPECT_EQ(g_bodies_made, 0);
+    EXPECT_EQ(respawnsIssued(), 0U);
 }
 
 TEST_F(DeathTest, RespawnTheFunnelRefusesIsNotNoted) {
@@ -665,7 +655,7 @@ TEST_F(DeathTest, LoadoutRepickOnTheSpawnScreenRepublishesTheHeldBody) {
     m_screen.app_mode = AppMode::k_birds_eye_select_spawn;
     m_state.loadout_repick_pending = true;
     (void)frame();
-    EXPECT_EQ(g_bodies_made, 1);
+    EXPECT_EQ(respawnsIssued(), 1U);
     EXPECT_FALSE(m_state.loadout_repick_pending);
 }
 
@@ -673,7 +663,7 @@ TEST_F(DeathTest, LoadoutRepickWithoutAHeldBodyOnlyClears) {
     m_screen.app_mode = AppMode::k_birds_eye_select_spawn;
     m_state.loadout_repick_pending = true;
     (void)frame();
-    EXPECT_EQ(g_bodies_made, 0);
+    EXPECT_EQ(respawnsIssued(), 0U);
     EXPECT_FALSE(m_state.loadout_repick_pending);
 }
 
@@ -683,7 +673,7 @@ TEST_F(DeathTest, LoadoutRepickInMapEditRepublishesAndEndsMapEdit) {
     m_funnel.map_edit_mode = true;
     m_state.loadout_repick_pending = true;
     (void)frame();
-    EXPECT_EQ(g_bodies_made, 1);
+    EXPECT_EQ(respawnsIssued(), 1U);
     EXPECT_FALSE(m_funnel.map_edit_mode);
     EXPECT_FALSE(m_state.loadout_repick_pending);
 }
@@ -693,7 +683,7 @@ TEST_F(DeathTest, LoadoutRepickInPlayRepublishesTheHeldBody) {
     m_screen.app_mode = AppMode::k_playing;
     m_state.loadout_repick_pending = true;
     (void)frame();
-    EXPECT_EQ(g_bodies_made, 1);
+    EXPECT_EQ(respawnsIssued(), 1U);
     EXPECT_EQ(m_screen.app_mode, AppMode::k_playing);
     EXPECT_FALSE(m_state.loadout_repick_pending);
 }
@@ -704,14 +694,14 @@ TEST_F(DeathTest, LoadoutRepickInPlayWithoutASpotDoesNotPublish) {
     m_funnel.remembered_spawn.reset();
     m_state.loadout_repick_pending = true;
     (void)frame();
-    EXPECT_EQ(g_bodies_made, 0);
+    EXPECT_EQ(respawnsIssued(), 0U);
 }
 
 TEST_F(DeathTest, LoadoutRepickInPlayWithALiveReleasedBodyDoesNotPublish) {
     m_screen.app_mode = AppMode::k_playing;
     m_state.loadout_repick_pending = true;
     (void)frame();
-    EXPECT_EQ(g_bodies_made, 0);
+    EXPECT_EQ(respawnsIssued(), 0U);
     EXPECT_FALSE(m_state.loadout_repick_pending);
 }
 
@@ -971,7 +961,7 @@ TEST_F(DeathTest, HeldBodyStaysOnTheSpawnScreen) {
 TEST_F(DeathTest, WaitingDeathEdgePublishesNoHeldRespawn) {
     (void)dieAs(ui::BodilessKind::k_waiting_turn);
     EXPECT_FALSE(m_requests.respawn.has_value());
-    EXPECT_EQ(g_bodies_made, 0);
+    EXPECT_EQ(respawnsIssued(), 0U);
     EXPECT_FALSE(m_state.automatic_respawn_in_flight);
     EXPECT_FALSE(m_state.death_respawn_published);
 }

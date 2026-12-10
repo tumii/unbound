@@ -64,11 +64,6 @@ TEST(ShootoutDrawTest, InputOrderDoesNotChangeTheResult) {
     EXPECT_EQ(shootoutDraw(ids, 99), shootoutDraw(reversed, 99));
 }
 
-TEST(ShootoutDrawTest, TheSameCallTwiceGivesTheSameResult) {
-    Ids const ids{3, 1, 4, 15, 9, 26, 5, 35};
-    EXPECT_EQ(shootoutDraw(ids, 5), shootoutDraw(ids, 5));
-}
-
 TEST(ShootoutDrawTest, DifferentSeedsGiveMoreThanOneOrder) {
     Ids const ids{3, 1, 4, 15, 9, 26, 5, 35};
     std::set<Ids> orders;

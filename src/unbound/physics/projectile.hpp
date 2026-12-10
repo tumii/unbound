@@ -479,7 +479,7 @@ struct ContactRule {
 ///   `map.structures` -- byte-identical to before deployables existed, since that overload's own
 /// \todo ISSUE 26-09-27-01 Projectile map-edge crossing rules and tests
 ///   `impact_solid` then never exceeds `map.structures.size()`.
-/// \todo ISSUE 26-08-03-02 Capsule and projectile map-collision backstop and ordering
+/// \todo ISSUE 26-08-03-02 Capsule and projectile map-collision ordering
 ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, TickPoint now,
                                MovementConstraint const& constraint = freeHeading());
 

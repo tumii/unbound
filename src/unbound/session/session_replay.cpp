@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <exception>
 #include <optional>
+#include <utility>
 
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/world/chat.hpp"
@@ -36,6 +37,12 @@ std::string runReplayRequest(replay::RecordingSession& replay, ReplayRequestKind
         }
     }
     return sanitizeChatText(line);
+}
+
+ChatLine clientReplayKeyLine(replay::RecordingSession& replay, ReplayRequestKind kind,
+                             bool map_begun) {
+    std::string text = map_begun ? runReplayRequest(replay, kind) : "no map announced yet";
+    return ChatLine{k_server_chat_agent_id, ChatScope::k_all, std::move(text)};
 }
 
 void setClientReplayViewer(replay::RecordingSession& replay, std::uint64_t local_id) {

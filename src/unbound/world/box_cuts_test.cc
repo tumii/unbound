@@ -592,5 +592,64 @@ TEST(MapCompileCutsTest, ExportWritesTheBakedPiecesWithoutACutsKey) {
     EXPECT_EQ(parseManifest(text.str()).structures.size(), map.structures.size());
 }
 
+TEST(MapCompileCutsTest, ExportedPiecesKeepTheirGridOffsetsThroughAReBake) {
+    GameMap const map = bakeMap(parseManifest(manifestWith(k_tunnelled_box)), {flatImage()});
+    std::string const dir = tempPath("grid_export");
+    exportMap(map, dir, "grid_export");
+    std::ifstream in(dir + "/grid_export.json");
+    ASSERT_TRUE(in.good());
+    std::stringstream text;
+    text << in.rdbuf();
+    GameMap const rebaked = bakeMap(parseManifest(text.str()), {flatImage()});
+    ASSERT_EQ(rebaked.structures.size(), map.structures.size());
+    for (std::size_t i = 0; i < map.structures.size(); ++i) {
+        EXPECT_DOUBLE_EQ(rebaked.structures[i].grid_offset_x_mm, map.structures[i].grid_offset_x_mm)
+            << i;
+        EXPECT_DOUBLE_EQ(rebaked.structures[i].grid_offset_y_mm, map.structures[i].grid_offset_y_mm)
+            << i;
+        EXPECT_DOUBLE_EQ(rebaked.structures[i].grid_offset_z_mm, map.structures[i].grid_offset_z_mm)
+            << i;
+    }
+}
+
+TEST(MapCompileGridOffsetTest, ParsesTheKeyOnEveryKindAndDefaultsToZero) {
+    for (char const* shape :
+         {R"("kind": "box", "half_mm": [1000, 1000, 1000])",
+          R"("kind": "sphere", "radius_mm": 800)",
+          R"("kind": "arc", "radius_mm": 2000, "length_mm": 4000, "sweep_deg": 90)"}) {
+        SCOPED_TRACE(shape);
+        std::string const body = std::string(R"({ "center_mm": [0, 0, 3000], )") + shape;
+        ManifestSpec const with =
+            parseManifest(manifestWith(body + R"(, "grid_offset_mm": [250, -125.5, 40] })"));
+        ASSERT_EQ(with.structures.size(), 1u);
+        EXPECT_DOUBLE_EQ(with.structures[0].grid_offset_x_mm, 250.0);
+        EXPECT_DOUBLE_EQ(with.structures[0].grid_offset_y_mm, -125.5);
+        EXPECT_DOUBLE_EQ(with.structures[0].grid_offset_z_mm, 40.0);
+        ManifestSpec const without = parseManifest(manifestWith(body + " }"));
+        EXPECT_EQ(without.structures[0].grid_offset_x_mm, 0.0);
+        EXPECT_EQ(without.structures[0].grid_offset_y_mm, 0.0);
+        EXPECT_EQ(without.structures[0].grid_offset_z_mm, 0.0);
+    }
+}
+
+TEST(MapCompileGridOffsetTest, RejectsAnythingButThreeNumbers) {
+    for (char const* value : {"[1, 2]", "[1, 2, 3, 4]", R"([1, "a", 3])", "5"}) {
+        expectParseError(manifestWith(std::string(R"({ "kind": "box", "center_mm": [0, 0, 0],
+                "half_mm": [1000, 1000, 1000], "grid_offset_mm": )") +
+                                      value + " }"),
+                         "structure.grid_offset_mm");
+    }
+}
+
+TEST(MapCompileGridOffsetTest, SerializeWritesANonZeroOffsetAndRoundTripsIt) {
+    ManifestSpec spec = parseManifest(manifestWith(k_tunnelled_box));
+    EXPECT_EQ(serializeManifest(spec).find("grid_offset_mm"), std::string::npos);
+    spec.structures[0].grid_offset_y_mm = 333.25;
+    ManifestSpec const back = parseManifest(serializeManifest(spec));
+    EXPECT_DOUBLE_EQ(back.structures[0].grid_offset_x_mm, 0.0);
+    EXPECT_DOUBLE_EQ(back.structures[0].grid_offset_y_mm, 333.25);
+    EXPECT_DOUBLE_EQ(back.structures[0].grid_offset_z_mm, 0.0);
+}
+
 }  // namespace
 }  // namespace unbound

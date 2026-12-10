@@ -21,7 +21,8 @@ layout(location = 0) out vec4 out_color;
 layout(set = 2, binding = 0) uniform sampler2D source;
 
 layout(set = 3, binding = 0) uniform DownsampleParams {
-    vec4 params;  // xy: one source texel in uv, z: bright-pass threshold (<= 0: none), w: unused
+    // xy: one source texel in uv, z: bright-pass threshold (<= 0: none), w: unused
+    vec4 params;
 } u;
 
 vec3 bright(vec3 c) {

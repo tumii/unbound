@@ -344,8 +344,8 @@ TEST(UdpSessionTest, StrangerCanQueryServerInfoWithoutDisturbingTheSession) {
 // setQueryResponder holds one responder PER request byte: k_server_info_request and
 // k_overview_request must both answer a stranger side by side, and a third request byte with no
 // registered responder gets no reply at all. A served joiner (latched before the queries, like
-// StrangerCanQueryServerInfoWithoutDisturbingTheSession's client_link) must keep converging
-// (Welcomes keep arriving) the whole time the stranger is querying -- the out-of-band responders
+// StrangerCanQueryServerInfoWithoutDisturbingTheSession's client_link) must keep being served
+// (snapshots keep arriving) the whole time the stranger is querying -- the out-of-band responders
 // must never disturb the served session.
 TEST(UdpSessionTest, StrangerCanQueryOverviewAlongsideServerInfo) {
     std::optional<UdpChannel> host_link;
@@ -393,10 +393,11 @@ TEST(UdpSessionTest, StrangerCanQueryOverviewAlongsideServerInfo) {
     std::optional<ServerInfoData> info;
     std::optional<OverviewFrame> overview;
     bool still_converging = false;
-    for (int t = 0; t < 400 && (!info || !overview); ++t) {
+    // At least a few snapshot periods, so the served joiner's cadence snapshots have a chance
+    // to arrive alongside the queries.
+    for (int t = 0; t < 400 && (!info || !overview || t < 20); ++t) {
         browser_link->sendQuery(encodeServerInfoRequest());
         browser_link->sendQuery(encodeOverviewRequest());
-        client_link->send(encodeHello());  // the joiner keeps converging alongside the queries
         host.poll();  // pumps the transport (the responders answer inside receive())
         host.tick();
         for (auto const& [from, dg] : browser_link->receive()) {
@@ -404,14 +405,14 @@ TEST(UdpSessionTest, StrangerCanQueryOverviewAlongsideServerInfo) {
             if (messageType(dg) == MessageType::k_overview) overview = decodeOverview(dg);
         }
         for (auto const& [from, dg] : client_link->receive()) {
-            if (messageType(dg) == MessageType::k_welcome) still_converging = true;
+            if (messageType(dg) == MessageType::k_snapshot_part) still_converging = true;
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
     ASSERT_TRUE(info.has_value()) << "no server info answer arrived";
     ASSERT_TRUE(overview.has_value()) << "no overview answer arrived";
     EXPECT_TRUE(still_converging)
-        << "the served joiner stopped hearing Welcomes while the stranger queried";
+        << "the served joiner stopped getting snapshots while the stranger queried";
     EXPECT_EQ(info->server_name, "overview-host");
 
     bool saw_host_ego = false;

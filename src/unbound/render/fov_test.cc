@@ -56,8 +56,8 @@ TEST(NormalizeFovRangeTest, InputsBelowAndAboveHardBoundsClampFirst) {
 
 TEST(NormalizeFovRangeTest, RestBelowHardMinClampsBeforeOrdering) {
     FovRange const r = normalizeFovRange(30, 5, 40);
-    EXPECT_DOUBLE_EQ(r.lo_deg, 20.0);
-    EXPECT_DOUBLE_EQ(r.rest_deg, 20.0);
+    EXPECT_DOUBLE_EQ(r.lo_deg, static_cast<double>(k_fov_hard_min_deg));
+    EXPECT_DOUBLE_EQ(r.rest_deg, static_cast<double>(k_fov_hard_min_deg));
     EXPECT_DOUBLE_EQ(r.hi_deg, 40.0);
 }
 

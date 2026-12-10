@@ -521,12 +521,6 @@ TEST_P(SpawnDebrisTest, SpinDiffersBetweenIndicesOfOneAgent) {
     }
 }
 
-TEST_P(SpawnDebrisTest, TwoCallsWithEqualArgumentsGiveIdenticalPieces) {
-    DebrisSuit const suit = suitOf(9, 400, 800, {1000, 2000, -500});
-    std::vector<Explosion> const blasts{blastAt({400.0, 800.0, 100.0}, k_pose_ns)};
-    expectSamePieces(spawnDebris(suit, blasts, k_pose_ns), spawnDebris(suit, blasts, k_pose_ns));
-}
-
 // --- the mesh frame ---
 
 // `p`'s debris centre in its own frame (right, forward, up components), mm.

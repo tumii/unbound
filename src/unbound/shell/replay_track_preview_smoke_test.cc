@@ -40,13 +40,6 @@ constexpr std::int64_t k_ms = 1'000'000;
 constexpr std::int64_t k_frame_ns = 16'000'000;
 constexpr KeyCode k_spec_next_key = 10;
 
-PlayerState plainBody(GameMap const& /*map*/, double /*x_mm*/, double /*y_mm*/,
-                      Loadout const& /*loadout*/, NanosecondI64 spawn_hold) {
-    PlayerState body;
-    body.live.vitals.spawn_hold_remaining_ns = spawn_hold;
-    return body;
-}
-
 std::shared_ptr<CameraTrack const> loadExample() {
     std::ifstream in(k_track_path, std::ios::binary);
     EXPECT_TRUE(in.good()) << k_track_path;
@@ -110,7 +103,6 @@ class ReplayTrackPreviewSmokeTest : public ::testing::Test {
         in.bindings = &m_bindings;
         in.input_bindings = &m_input_bindings;
         in.session = &m_session;
-        in.make_body = &plainBody;
         in.map = ShellMap{&m_map, &m_terrain, &m_structures, &m_flag_stands, 0.0};
         in.backend_3d = true;
         in.supports_mouselook = true;

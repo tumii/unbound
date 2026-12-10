@@ -19,6 +19,7 @@
 #include "src/unbound/config/config_section.hpp"
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/shell/camera_track.hpp"
+#include "src/unbound/world/color_scheme.hpp"
 #include "unbound/common/playback_speed.hpp"
 
 namespace unbound::app {
@@ -464,6 +465,18 @@ TEST(LoadTrackFileTest, ADirectoryIsPrefixedWithTheGivenFlag) {
     CaptureTrackLoad const l = loadTrackFile(dir.string(), "--x");
     EXPECT_EQ(l.track, nullptr);
     EXPECT_EQ(l.error, "--x: cannot read " + dir.string());
+}
+
+TEST(ApplyCaptureColorsTest, EveryPlayerSchemeBecomesCanonicalAndOtherFieldsStay) {
+    for (ColorScheme const scheme :
+         {ColorScheme::k_default, ColorScheme::k_canonical, ColorScheme::k_override}) {
+        GameConfig config;
+        config.color_scheme = std::string(colorSchemeName(scheme));
+        config.player_name = "zed";
+        applyCaptureColors(&config);
+        EXPECT_EQ(colorSchemeFromName(config.color_scheme), ColorScheme::k_canonical);
+        EXPECT_EQ(config.player_name, "zed");
+    }
 }
 
 TEST(LoadTrackFileTest, ALineErrorIsPrefixedWithTheGivenFlag) {

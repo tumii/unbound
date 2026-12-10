@@ -133,11 +133,11 @@ void expectSameAim(WeaponAim const& expected, WeaponAim const& actual) {
     EXPECT_QUANTITY_EQ(expected.target.x, actual.target.x);
     EXPECT_QUANTITY_EQ(expected.target.y, actual.target.y);
     EXPECT_QUANTITY_EQ(expected.target.z, actual.target.z);
-    ASSERT_EQ(expected.large_frame.has_value(), actual.large_frame.has_value());
-    if (expected.large_frame.has_value()) {
-        EXPECT_EQ(expected.large_frame->x, actual.large_frame->x);
-        EXPECT_EQ(expected.large_frame->y, actual.large_frame->y);
-        EXPECT_EQ(expected.large_frame->z, actual.large_frame->z);
+    ASSERT_EQ(expected.launch_frame.has_value(), actual.launch_frame.has_value());
+    if (expected.launch_frame.has_value()) {
+        EXPECT_EQ(expected.launch_frame->x, actual.launch_frame->x);
+        EXPECT_EQ(expected.launch_frame->y, actual.launch_frame->y);
+        EXPECT_EQ(expected.launch_frame->z, actual.launch_frame->z);
     }
 }
 
@@ -429,7 +429,7 @@ TEST(ReloadHoldAimTest, MidReloadTheFrameIsAtTheNearerBandEdgeOnTheSameHeading) 
         Vec3<double> const h_out{held.frame.x, held.frame.y, 0.0};
         EXPECT_NEAR(magnitude(cross(h_in, h_out)), 0.0, 1e-12);
         EXPECT_GT(dot(h_in, h_out), 0.0);
-        expectSameAim(WeaponAim{held.frame, aim.target, aim.large_frame}, held);
+        expectSameAim(WeaponAim{held.frame, aim.target, aim.launch_frame}, held);
     }
 }
 
@@ -444,7 +444,7 @@ TEST(ReloadHoldAimTest, EasingInTheElevationLiesStrictlyBetweenTheViewAndTheEdge
         EXPECT_GT(q, std::min(e, c.edge_deg));
         EXPECT_LT(q, std::max(e, c.edge_deg));
         EXPECT_NEAR(magnitude(held.frame), 1.0, 1e-12);
-        expectSameAim(WeaponAim{held.frame, aim.target, aim.large_frame}, held);
+        expectSameAim(WeaponAim{held.frame, aim.target, aim.launch_frame}, held);
     }
 }
 
@@ -491,7 +491,7 @@ TEST(ReloadPoseBoxTest, InTheHoldWindowTheBoxIsTheSettledHoldAtTheNearerEdge) {
                         weaponBoxPoses(state, aim, k_now)[k_index];
                     ASSERT_TRUE(box.has_value());
                     WeaponAim const at_edge{sameHeadingAt(aim.frame, edge), aim.target,
-                                            aim.large_frame};
+                                            aim.launch_frame};
                     expectBoxNear(heldWeaponPose(withoutReload(state), at_edge), *box, 1e-6 * mm,
                                   1e-9);
                 }

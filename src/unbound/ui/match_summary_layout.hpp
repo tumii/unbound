@@ -3,6 +3,7 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -166,6 +167,27 @@ struct MatchSummaryLayout {
 ///   name, awardValueText, moment_tick = moment.tick iff moment.set. Pure.
 [[nodiscard]] MatchSummaryLayout layoutMatchSummary(MatchSummary const& summary,
                                                     render::SpeedUnit unit);
+
+/// \brief Keeps the layout of the summary on screen so it is laid out once while shown.
+/// \detail Keyed on the summary's shared_ptr identity (held, so a freed summary's reused address
+///   never matches) and the speed unit. A summary behind a shared_ptr must not change while
+///   it is shared. Not thread-safe.
+class MatchSummaryLayoutCache {
+   public:
+    /// \brief layoutMatchSummary(*summary, unit), laid out again only when `summary` is not the
+    ///   pointer of the previous call or `unit` differs from it.
+    /// \pre `summary` is non-null and meets layoutMatchSummary's precondition.
+    /// \detail The reference stays valid until the next layoutFor or clear.
+    [[nodiscard]] MatchSummaryLayout const& layoutFor(
+        std::shared_ptr<MatchSummary const> const& summary, render::SpeedUnit unit);
+    /// \brief Drops the kept layout and summary (no summary on screen).
+    void clear();
+
+   private:
+    std::shared_ptr<MatchSummary const> m_summary;
+    render::SpeedUnit m_unit = render::SpeedUnit::k_kmh;
+    MatchSummaryLayout m_layout;
+};
 
 /// \brief Whether an award line is a clickable highlight: `highlights_allowed`, a moment, a live
 ///   buffer (`rewind_first_tick` set), and the moment at or after the buffer's first tick. Pure.

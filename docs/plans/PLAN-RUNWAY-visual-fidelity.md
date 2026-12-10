@@ -36,7 +36,7 @@ Thrusters:
 - No swung-out stations and no continuous arc: the legs seat in flight (`flightTuck`, with the pack carve), both merged; every main fires straight down at every flight lean.
 - The OUTER mains of each side may swing outward, into the plane of the inner mains, which opens the backward-inward directions. The inner mains stay. The heavy's outer two per side are the case in view; whether the light and medium are covered is for the plan to confirm.
 - "Not straight across": a left-side main may not fire straight across to the right; back-right is fine. If the left-most pods would hit the left centre orbs they may extend a little (read as a pod moving outward within its own cone; confirm in the plan).
-- The trunk-root fairing was dropped (`generated/probe/roots-2/`): 3.5 mm into a stowed small gun on the heavy, trunk starts up to 3 mm inside firable columns. If taken up again: a leaf `render/root_fairing` united into CORE's chest skin (`core_muscle`) and DEEP's ridge mesh (`suit_mesh.cpp`), about 1 mm of skin toward the stow.
+- The trunk-root fairing was dropped (`probes/roots-2/`): 3.5 mm into a stowed small gun on the heavy, trunk starts up to 3 mm inside firable columns. If taken up again: a leaf `render/root_fairing` united into CORE's chest skin (`core_muscle`) and DEEP's ridge mesh (`suit_mesh.cpp`), about 1 mm of skin toward the stow.
 
 Terrain:
 - The drawn terrain is the collision surface; the interpolant never overshoots (slope-limited cubic clamped to the cell's corner range); the target cell is 1 m or finer where authored.
@@ -53,8 +53,8 @@ Decided by the developer; not planned.
 ### The outer mains swing out
 
 See the decision above; not planned.
-- Start from what is on main: the slide table (`thrusterSlideMm`, an orb slid along a jet where its rest position is blocked), the main fields and the heel-orb rule. Measure what is still refused before designing anything: ISSUE 26-11-25-19 (mains blocked between jets by an orb of their own cluster: medium `k_main_upper` 510 of 3240 directions, heavy `k_main_upper` 225 and `k_main_rear` 56; probe `generated/probe/rf-4/` found no slide row that clears them) and ISSUE 26-11-16-13 (firing positions with the seat form: the mains fire through it, up to `k_seat_column_overlap_mm`).
-- Earlier probes (`generated/probe/firing-table-1` to `-4`, `thruster-layout-1` to `-3`): upright every pod may fire along every direction its role allows; a main shifted out to about 230 mm from the mid-plane (light, medium) or 340 to 390 mm (heavy) fires straight down at any lean to 60 degrees and its physically open share rises from 34 to 55 % to about 80 %, but the role's cones then cap it at 40 to 50 %, so the cones are re-cut for the swung station. These predate the slide and field work; re-run before trusting the figures.
+- Start from what is on main: the slide table (`thrusterSlideMm`, an orb slid along a jet where its rest position is blocked), the main fields and the heel-orb rule. Measure what is still refused before designing anything: ISSUE 26-11-25-19 (mains blocked between jets by an orb of their own cluster: medium `k_main_upper` 510 of 3240 directions, heavy `k_main_upper` 225 and `k_main_rear` 56; probe `probes/rf-4/` found no slide row that clears them) and ISSUE 26-11-16-13 (firing positions with the seat form: the mains fire through it, up to `k_seat_column_overlap_mm`).
+- Earlier probes (`probes/firing-table-1` to `-4`, `thruster-layout-1` to `-3`): upright every pod may fire along every direction its role allows; a main shifted out to about 230 mm from the mid-plane (light, medium) or 340 to 390 mm (heavy) fires straight down at any lean to 60 degrees and its physically open share rises from 34 to 55 % to about 80 %, but the role's cones then cap it at 40 to 50 %, so the cones are re-cut for the swung station. These predate the slide and field work; re-run before trusting the figures.
 - Not checked: swung pods against stowed guns, tube rest ends, arms and each other; the trunks' reach and path past the stow; how it reads from behind.
 - Touches `animation/thruster_firing.hpp`, `thruster_exhaust.hpp`, `modelling/suit/thruster_field.hpp`, the pack carve, trunks. Pair: high (a rule across several tables). Ask the developer first about light and medium.
 
@@ -92,7 +92,7 @@ Torso and limb plates shaped beyond single boxes, in MERC's faceted language (`r
 ### The look-down numbers, after the playtest
 
 Mechanism and numbers are merged (neck share 0.5, head limit 75 degrees, hip shift from a 45 degree look, the hold pivot following the hips); judged by P-MOV-29 and P-ARM-60.
-- After them: whether to lower the head limit toward 70 (helmet against yoke, measured 0.3 / 3.1 / 10.0 mm only with a backward lean), whether to take the heavy's wider steady intervals (six heavy chaingun, disc and shuriken entries reach 10 to 15 degrees further down; `generated/probe/neck-12/steady_heavy.txt`, ISSUE 26-11-28-02), and the beard's re-drape for the lower chin.
+- After them: whether to lower the head limit toward 70 (helmet against yoke, measured 0.3 / 3.1 / 10.0 mm only with a backward lean), whether to take the heavy's wider steady intervals (six heavy chaingun, disc and shuriken entries reach 10 to 15 degrees further down; `probes/neck-12/steady_heavy.txt`, ISSUE 26-11-28-02), and the beard's re-drape for the lower chin.
 - Only a longer neck in the box model gives a trapezius slope rising up the neck (`neck-form-2`: behind the neck the look-up limit leaves -6 to +10 mm, in front the look down 40 to 75 mm below the yoke's top); the developer chose side fillets. Ridges flanking the helmet were offered and not chosen.
 - Not established: the first-person picture straight down with the own body in view; the drawn hips' 120 ms lag against the hold frame on a fast look down; arms against the neck fillet in throw and carry.
 
@@ -127,7 +127,7 @@ Meshes and forms:
 
 Thrusters and flames:
 - 26-11-25-16 flames pass the legs and heel orbs (leg animation, out of scope of the backside plan); 26-11-25-19 mains blocked by their own cluster; 26-11-16-13 firing positions with the seat form; 26-10-01-15 flames through arms and guns; 26-10-01-16 raised mains; 26-11-14-17 slew leftovers.
-- 26-11-17-05 jet visuals; 26-11-16-03 `addThrusters` piece counts untestable; 26-11-16-04 roots float with the camera inside a suit; 26-10-01-04 pod lighting; 26-10-10-03 thruster layout leftovers.
+- 26-11-17-05 jet visuals; 26-11-16-03 `addThrusters` piece counts untestable; 26-10-01-04 pod lighting; 26-10-10-03 thruster layout leftovers.
 
 Poses:
 - 26-10-19-00 interrupted carry paths (above); 26-11-14-19 backward ground lean capped by a gun clash; 26-11-17-13 and 26-11-17-14 hand followers; 26-11-18-00 and 26-11-18-05 look-down leftovers; 26-10-19-03 tubes read as rails.

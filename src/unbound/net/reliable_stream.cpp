@@ -6,26 +6,39 @@
 
 namespace unbound {
 
-void ReliableStream::send(std::vector<std::byte> payload) {
+bool ReliableStream::send(std::vector<std::byte> payload) {
     // A full outbox means the peer stopped acking. Refuse the new payload
     // rather than retiring an old one: a seq the receiver never gets would
     // stall its in-order delivery forever, whereas one never minted costs
     // only that message.
-    if (m_outbox.size() >= m_config.max_outbox) return;
+    if (m_outbox.size() >= m_config.max_outbox) {
+        ++m_refused_sends;
+        return false;
+    }
     m_outbox.push_back(Pending{m_next_seq++, std::move(payload), std::nullopt});
+    return true;
 }
 
 std::vector<std::vector<std::byte>> ReliableStream::onReliable(
     std::vector<std::byte> const& datagram) {
     ReliableEnvelope envelope = decodeReliable(datagram);
     m_ack_due = true;
-    if (envelope.seq > m_delivered_seq) {
-        m_reorder_buffer.try_emplace(envelope.seq, std::move(envelope.inner));
+    bool const in_window =
+        envelope.seq > m_delivered_seq && envelope.seq - m_delivered_seq <= m_config.receive_window;
+    bool const next_in_order = envelope.seq == m_delivered_seq + 1;
+    bool const fits =
+        next_in_order || m_reorder_bytes + envelope.inner.size() <= m_config.max_reorder_bytes;
+    if (in_window && fits) {
+        std::size_t const bytes = envelope.inner.size();
+        if (m_reorder_buffer.try_emplace(envelope.seq, std::move(envelope.inner)).second) {
+            m_reorder_bytes += bytes;
+        }
     }
     std::vector<std::vector<std::byte>> delivered;
     while (true) {
         auto const it = m_reorder_buffer.find(m_delivered_seq + 1);
         if (it == m_reorder_buffer.end()) break;
+        m_reorder_bytes -= it->second.size();
         delivered.push_back(std::move(it->second));
         m_reorder_buffer.erase(it);
         ++m_delivered_seq;
@@ -76,6 +89,7 @@ void ReliableStream::reset() {
     m_next_seq = 1;
     m_delivered_seq = 0;
     m_reorder_buffer.clear();
+    m_reorder_bytes = 0;
     m_ack_due = false;
 }
 

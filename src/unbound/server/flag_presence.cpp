@@ -2,6 +2,9 @@
 
 #include "src/unbound/server/flag_presence.hpp"
 
+#include <optional>
+#include <string>
+#include <string_view>
 #include <vector>
 
 #include "src/unbound/physics/flag.hpp"
@@ -22,6 +25,25 @@ FlagModeNeed flagModeNeed(ModeRules const& rules) {
         return FlagModeNeed::k_two_flag;
     }
     return flagScoringOn(rules) ? FlagModeNeed::k_one_flag : FlagModeNeed::k_none;
+}
+
+std::optional<std::string> flagModeRefusal(ModeRules const& rules, std::string_view mode_name,
+                                           MapFlagModes offered, std::string_view map_stem) {
+    std::string_view kind;
+    switch (flagModeNeed(rules)) {
+        case FlagModeNeed::k_two_flag:
+            if (offered.two_flag) return std::nullopt;
+            kind = "two-flag";
+            break;
+        case FlagModeNeed::k_one_flag:
+            if (offered.one_flag) return std::nullopt;
+            kind = "one-flag";
+            break;
+        case FlagModeNeed::k_none:
+            return std::nullopt;
+    }
+    return std::string(mode_name) + " needs a " + std::string(kind) + " map; " +
+           std::string(map_stem) + " is not one";
 }
 
 FlagSeed flagSeedFor(ModeRules const& rules) {

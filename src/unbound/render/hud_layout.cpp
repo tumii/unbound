@@ -200,6 +200,8 @@ std::optional<HudElementType> typeFromString(std::string const& s) {
     if (s == "voice_menu") return HudElementType::k_voice_menu;
     if (s == "voice_timers") return HudElementType::k_voice_timers;
     if (s == "queue") return HudElementType::k_queue;
+    if (s == "banner") return HudElementType::k_banner;
+    if (s == "match_strip") return HudElementType::k_match_strip;
     return std::nullopt;
 }
 
@@ -253,6 +255,10 @@ std::string_view typeToString(HudElementType t) {
             return "voice_timers";
         case HudElementType::k_queue:
             return "queue";
+        case HudElementType::k_banner:
+            return "banner";
+        case HudElementType::k_match_strip:
+            return "match_strip";
     }
     return "text";
 }
@@ -673,7 +679,9 @@ std::variant<HudElement, HudParseError> parseHudElement(std::string_view line,
     } else if (seen_file) {
         return HudParseError{line_index, "unknown key: file"};
     }
-    if (e.type == HudElementType::k_announce && seen_size) {
+    if ((e.type == HudElementType::k_announce || e.type == HudElementType::k_banner ||
+         e.type == HudElementType::k_match_strip) &&
+        seen_size) {
         return HudParseError{line_index, "unknown key: size"};
     }
     bool const team_border_allowed =
@@ -1408,6 +1416,19 @@ std::array<std::string, 64> defaultHudLines() {
     queue.font_px = 13.0f;
     queue.bg = HudColor{0, 0, 0, 0x70};
     lines[next++] = serializeHudElement(queue);
+
+    // The transient round banner ("ROUND OVER"), content-sized and centred on its anchor point,
+    // in the centre band below the flag feed, at twice the HUD font.
+    HudElement banner;
+    place(banner, HudElementType::k_banner, "banner", HudAnchor::k_top, 0.0f, 260.0f, 0.0f, 0.0f);
+    banner.font_px = 26.0f;
+    lines[next++] = serializeHudElement(banner);
+
+    // The slice-wars front and shootout "next round" strip, its top centred under the score bar.
+    HudElement match_strip;
+    place(match_strip, HudElementType::k_match_strip, "match_strip", HudAnchor::k_top, 0.0f, 72.0f,
+          0.0f, 0.0f);
+    lines[next++] = serializeHudElement(match_strip);
 
     return lines;
 }

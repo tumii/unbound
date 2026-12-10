@@ -265,5 +265,22 @@ TEST(HudElementSceneGateOkTest, QueueNeedsAShownSpectatingMatchView) {
     EXPECT_FALSE(hudElementSceneGateOk(state, queue)) << "not spectating";
 }
 
+// The round banner and the match strip show to players and watchers alike, dead or alive, while
+// the match view is shown, and never without one.
+TEST(HudElementSceneGateOkTest, BannerAndMatchStripNeedOnlyAShownMatchView) {
+    for (render::HudElementType const type :
+         {render::HudElementType::k_banner, render::HudElementType::k_match_strip}) {
+        render::HudElement const element = elementOfType(type);
+        HudState state;
+        EXPECT_FALSE(hudElementSceneGateOk(state, element)) << "no match view";
+        MatchHudView match;
+        match.show = true;
+        state.match = &match;
+        EXPECT_TRUE(hudElementSceneGateOk(state, element)) << "no gameplay or world HUD needed";
+        match.show = false;
+        EXPECT_FALSE(hudElementSceneGateOk(state, element)) << "match not shown";
+    }
+}
+
 }  // namespace
 }  // namespace unbound

@@ -14,11 +14,21 @@ namespace unbound {
 
 std::optional<ReceivedSnapshot> SnapshotBaselines::decodeParts(
     std::span<std::vector<std::byte> const> parts) const {
+    std::vector<std::vector<std::byte> const*> pointers;
+    pointers.reserve(parts.size());
+    for (std::vector<std::byte> const& part : parts) pointers.push_back(&part);
+    std::optional<DecodedSnapshot> decoded = decode(pointers);
+    if (!decoded.has_value()) return std::nullopt;
+    return std::move(decoded->snapshot);
+}
+
+std::optional<DecodedSnapshot> SnapshotBaselines::decode(
+    std::span<std::vector<std::byte> const* const> parts) const {
     if (parts.empty()) throw std::runtime_error("SnapshotBaselines::decodeParts: no parts");
     std::vector<std::pair<SnapshotPartHeader, std::vector<std::byte> const*>> headed;
     headed.reserve(parts.size());
-    for (std::vector<std::byte> const& part : parts)
-        headed.emplace_back(decodeSnapshotPartHeader(part), &part);
+    for (std::vector<std::byte> const* part : parts)
+        headed.emplace_back(decodeSnapshotPartHeader(*part), part);
     SnapshotPartHeader const& first = headed.front().first;
     for (auto const& [header, part] : headed) {
         if (header.tick_ns != first.tick_ns || header.base_tick_ns != first.base_tick_ns ||
@@ -49,21 +59,29 @@ std::optional<ReceivedSnapshot> SnapshotBaselines::decodeParts(
         if (!head.has_value() || head->tick_ns != first.tick_ns)
             throw std::runtime_error("SnapshotBaselines::decodeParts: head tick differs");
     }
-    ReceivedSnapshot received;
-    received.world = deserializeWorldState(joinSnapshotRecords(joinRecordParts(decoded)),
-                                           &received.sections, nullptr, &received.owner);
+    DecodedSnapshot result;
+    result.records = joinRecordParts(decoded);
+    ReceivedSnapshot& received = result.snapshot;
+    received.world = deserializeWorldState(joinSnapshotRecords(result.records), &received.sections,
+                                           nullptr, &received.owner);
     received.actions_received = first.actions_received;
     received.complete = headed.size() == first.count;
-    return received;
+    return result;
 }
 
 void SnapshotBaselines::remember(ReceivedSnapshot const& snapshot) {
-    m_baselines[toNanos(snapshot.world.tick)] =
-        snapshotRecords(snapshot.world, snapshot.sections, nullptr, snapshot.owner);
+    remember(toNanos(snapshot.world.tick),
+             snapshotRecords(snapshot.world, snapshot.sections, nullptr, snapshot.owner));
+}
+
+void SnapshotBaselines::remember(std::int64_t tick_ns, SnapshotRecords records) {
+    m_baselines[tick_ns] = std::move(records);
     while (m_baselines.size() > k_capacity) {
         m_baselines.erase(m_baselines.begin());
     }
 }
+
+bool SnapshotBaselines::holds(std::int64_t tick_ns) const { return m_baselines.contains(tick_ns); }
 
 void SnapshotBaselines::clear() { m_baselines.clear(); }
 

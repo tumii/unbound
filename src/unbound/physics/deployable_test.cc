@@ -11,6 +11,7 @@
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/arm_item.hpp"
 #include "unbound/game/deployable.hpp"
+#include "unbound/kinematics/arm_pouch.hpp"
 #include "unbound/test_support/quantity_matchers.hpp"
 
 namespace unbound {

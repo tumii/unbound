@@ -51,6 +51,9 @@ class RoundLedger {
     void reset();
     /// \brief The ended rounds, oldest end first.
     [[nodiscard]] std::vector<EndedRound> const& ended() const { return m_ended; }
+    /// \brief A counter that changes whenever ended() may have changed (a round ends or ages
+    ///   out in observe(), addEnded(), reset()); equal values mean ended() is unchanged.
+    [[nodiscard]] std::uint64_t endedVersion() const { return m_ended_version; }
 
    private:
     struct Tracked {
@@ -61,10 +64,14 @@ class RoundLedger {
         TickPoint last_tick = tickFromNanos(0);
         std::uint64_t owner = 0;
         std::uint8_t owner_team = 0;
+        /// The observe() call that last saw this round (m_observation at that call).
+        std::uint64_t seen_in = 0;
     };
 
     std::map<std::uint64_t, Tracked> m_tracked;
     std::vector<EndedRound> m_ended;
+    std::uint64_t m_observation = 0;
+    std::uint64_t m_ended_version = 1;
 };
 
 }  // namespace unbound

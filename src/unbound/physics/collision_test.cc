@@ -709,6 +709,92 @@ TEST(SweptAabbOverlapPairsTest, SweptBoxCatchesATargetInItsPath) {
     EXPECT_EQ(sweptAabbOverlapPairs(boxes), expected);
 }
 
+TEST(AabbsMeetTest, TouchingFacesMeetAndAGapDoesNot) {
+    Aabb const a{pos(0, 0, 0), pos(100, 100, 100)};
+    EXPECT_TRUE(aabbsMeet(a, Aabb{pos(100, 50, 50), pos(200, 60, 60)}));
+    EXPECT_TRUE(aabbsMeet(Aabb{pos(-50, -50, 100), pos(10, 10, 300)}, a));
+    EXPECT_FALSE(aabbsMeet(a, Aabb{pos(100.001, 0, 0), pos(200, 100, 100)}));
+    EXPECT_FALSE(aabbsMeet(a, Aabb{pos(0, -300, 0), pos(100, -0.001, 100)}));
+    EXPECT_FALSE(aabbsMeet(Aabb{pos(0, 0, 200), pos(100, 100, 300)}, a));
+}
+
+TEST(AabbsMeetTest, AnAxisWithANanBoundNeverSeparates) {
+    Aabb const a{pos(0, 0, 0), pos(100, 100, 100)};
+    Aabb const nan_x{pos(std::nan(""), 50, 50), pos(std::nan(""), 60, 60)};
+    EXPECT_TRUE(aabbsMeet(a, nan_x));
+    EXPECT_TRUE(aabbsMeet(nan_x, a));
+    Aabb const nan_x_apart_in_y{pos(std::nan(""), 500, 50), pos(std::nan(""), 600, 60)};
+    EXPECT_FALSE(aabbsMeet(a, nan_x_apart_in_y));
+}
+
+TEST(SweptCapsuleAabbTest, BoundsAllFourEndpointsGrownByTheRadius) {
+    Aabb const box = sweptCapsuleAabb(pos(0, 0, 0), pos(500, -200, 0), pos(0, 0, 1200),
+                                      pos(500, -200, 900), 100.0 * mm);
+    EXPECT_QUANTITY_NEAR(box.min.x, -100.0 * mm, 1e-9 * mm);
+    EXPECT_QUANTITY_NEAR(box.min.y, -300.0 * mm, 1e-9 * mm);
+    EXPECT_QUANTITY_NEAR(box.min.z, -100.0 * mm, 1e-9 * mm);
+    EXPECT_QUANTITY_NEAR(box.max.x, 600.0 * mm, 1e-9 * mm);
+    EXPECT_QUANTITY_NEAR(box.max.y, 100.0 * mm, 1e-9 * mm);
+    EXPECT_QUANTITY_NEAR(box.max.z, 1300.0 * mm, 1e-9 * mm);
+}
+
+// The broad-phase contract (aabbsMeet): every pair the sampled sweeps report as touching passes
+// the box test, over sweeps from near misses to grazing contacts at the combined radius.
+TEST(SweepBroadPhaseTest, EverySweptContactPassesTheBoxTest) {
+    std::uint64_t state = 0x2545f4914f6cdd1dULL;
+    auto uniform = [&state](double lo, double hi) {
+        state = state * 6364136223846793005ULL + 1442695040888963407ULL;
+        return lo + (hi - lo) * static_cast<double>(state >> 11) / 9007199254740992.0;
+    };
+    Length const pad = k_sweep_box_pad_mm * mm;
+    int sphere_hits = 0;
+    int capsule_hits = 0;
+    int rejected = 0;
+    for (int k = 0; k < 20000; ++k) {
+        // Far from the origin so the interpolation rounds, and close enough to touch often.
+        Vec3<Length> const origin = pos(uniform(-4e6, 4e6), uniform(-4e6, 4e6), uniform(-1e5, 1e5));
+        auto near = [&](double spread) {
+            return origin + pos(uniform(-spread, spread), uniform(-spread, spread),
+                                uniform(-spread, spread));
+        };
+        Vec3<Length> const s0 = near(3000.0);
+        Vec3<Length> const s1 = near(3000.0);
+        Length const r_s = uniform(0.0, 300.0) * mm;
+        Vec3<Length> const b0 = near(2000.0);
+        Vec3<Length> const b1 =
+            b0 + pos(uniform(-500, 500), uniform(-500, 500), uniform(-500, 500));
+        Vec3<Length> const lift = pos(0, 0, uniform(0, 1500));
+        Length const r_c = uniform(100.0, 900.0) * mm;
+        Aabb const capsule_box = sweptCapsuleAabb(b0, b1, b0 + lift, b1 + lift, r_c);
+        double hit_t = 0.0;
+        Vec3<double> normal{};
+        Length penetration{};
+        bool const boxes_meet = aabbsMeet(sweptSphereAabb(s0, s1, r_s + pad), capsule_box);
+        if (sweptSphereCapsuleOverlap(s0, s1, r_s, b0, b1, b0 + lift, b1 + lift, r_c, &hit_t,
+                                      &normal, &penetration)) {
+            ++sphere_hits;
+            EXPECT_TRUE(boxes_meet) << "sphere sweep " << k;
+        }
+        if (!boxes_meet) ++rejected;
+
+        Vec3<Length> const a0 = near(3000.0);
+        Vec3<Length> const a1 = near(3000.0);
+        Vec3<Length> const lift_a = pos(0, 0, uniform(0, 1500));
+        Length const r_a = uniform(100.0, 900.0) * mm;
+        if (sweptCapsuleCapsuleOverlap(a0, a1, a0 + lift_a, a1 + lift_a, r_a, b0, b1, b0 + lift,
+                                       b1 + lift, r_c, &hit_t, &normal, &penetration)) {
+            ++capsule_hits;
+            EXPECT_TRUE(aabbsMeet(sweptCapsuleAabb(a0, a1, a0 + lift_a, a1 + lift_a, r_a + pad),
+                                  capsule_box))
+                << "capsule sweep " << k;
+        }
+    }
+    // Not vacuous: contacts and rejects both occur often.
+    EXPECT_GT(sphere_hits, 1000);
+    EXPECT_GT(capsule_hits, 1000);
+    EXPECT_GT(rejected, 1000);
+}
+
 // --- Structure primitives (capsule/sphere vs box/wedge/arc) ---
 //
 // A "sphere" is the degenerate capsule bottom == top; the hand-computed cases

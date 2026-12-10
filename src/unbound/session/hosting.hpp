@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <string>
 
+#include "src/unbound/platform/socket_types.hpp"
 #include "src/unbound/replay/settings.hpp"
 
 namespace unbound {
@@ -16,7 +17,7 @@ namespace unbound {
 struct ServeSettings {
     std::string server_name;
     std::string map_name;
-    int max_players = 8;
+    int max_players = 32;
     /// Whether joiners may use the 2D slice view (false for `server_clamp = "no_slice"`);
     /// handed to GameHost::setSliceViewAllowed and the listen host's own SessionInfo.
     bool slice_view_allowed = true;
@@ -28,10 +29,15 @@ struct ServeSettings {
     std::string admin_password;
 };
 
-/// \brief Prints the one-line "[net] hosting version <V> on udp/<port>; LAN addresses: a, b"
-///   banner (V = formatGameVersion(k_game_version)), for both host paths (--host and --serve).
+/// \brief Prints the "[net] hosting version <V> on udp/<port>; LAN addresses: a, b" banner
+///   (V = formatGameVersion(k_game_version)), for both host
+///   paths (--host and --serve), then "[net] socket buffers: send <s> B, receive <r> B" from
+///   `granted`.
 /// \detail "none found" when platform::localIpv4Addresses() is empty (a sandbox, or an
-///   unreachable OS query): the port still listens, this is diagnostic only.
-void printHostingBanner(std::uint16_t port);
+///   unreachable OS query): the port still listens, this is diagnostic only. When either granted
+///   size is below its `requested` one, the buffer line ends with "; below the <s> / <r> B asked
+///   for: raise net.core.wmem_max and net.core.rmem_max for big matches".
+void printHostingBanner(std::uint16_t port, platform::SocketBufferSizes granted,
+                        platform::SocketBufferSizes requested);
 
 }  // namespace unbound

@@ -5,6 +5,7 @@
 // The session threads' per-tick sound and hit feedback: what a tick's world and events sound
 // like, and when the local player's own shot is confirmed.
 
+#include <cstddef>
 #include <cstdint>
 #include <map>
 #include <set>
@@ -62,13 +63,18 @@ class SoundDiffer {
     ///   A projectile is "seen" by its id once offered, whether or not the filter admitted it.
     ///   An explosion is seen by its spawn time and its x, y and z in mm, so two explosions
     ///   sound once only when all four match.
-    ///   After the call, a seen-set holding more than 4096 entries is cleared.
+    ///   After the call, a seen-set holding more than k_seen_set_prune_threshold entries is
+    ///   pruned to the projectiles (non-flag) or explosions of this call, so a round or blast
+    ///   still offered stays seen and never sounds again.
     void emit(std::vector<ProjectileState> const& projectiles,
               std::vector<Explosion> const& explosions, std::vector<PlayerState> const& agents,
               SoundOrigin origin, std::int64_t play_at_ns, std::int64_t epoch_ns,
               SoundQueue* queue);
     /// \brief Forgets every projectile and explosion seen (a world reset: respawn or rejoin).
     void reset();
+
+    /// \brief The seen-set size above which emit prunes a set to the entries of its call.
+    static constexpr std::size_t k_seen_set_prune_threshold = 4096;
 
    private:
     std::unordered_set<std::uint64_t> m_seen_projectiles;

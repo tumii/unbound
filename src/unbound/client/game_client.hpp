@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <memory>
 #include <optional>
 #include <unordered_map>
 #include <utility>
@@ -54,9 +55,18 @@ class GameClient {
     ///   must start from the same state) -- in practice the Welcome, which carries every agent's
     ///   loadout: the loadout of every agent in `initial` is remembered as if setAgentLoadout had
     ///   been called for it. `local_agent_id` is the server-assigned id of the agent this client
-    ///   controls. Authored actions get consecutive seqs from `first_action_seq` on.
+    ///   controls. Authored actions get consecutive seqs from `first_action_seq` on. The client
+    ///   keeps `map` without its skybox pixels (`dropSkyboxPixels`): it only predicts, never
+    ///   renders the sky.
     /// \pre `first_action_seq > 0`.
     GameClient(GameMap map, std::uint64_t local_agent_id, WorldState initial,
+               std::size_t input_log_capacity, std::uint64_t first_action_seq = 1);
+
+    /// \brief Constructs from the server's initial state on a shared, immutable map.
+    /// \detail Same as the by-value constructor, but the client keeps `map` alive instead of
+    ///   copying it, so rebuilding a client on the same map (every Welcome) costs no map copy.
+    /// \pre `map` is non-null; `first_action_seq > 0`.
+    GameClient(std::shared_ptr<GameMap const> map, std::uint64_t local_agent_id, WorldState initial,
                std::size_t input_log_capacity, std::uint64_t first_action_seq = 1);
 
     /// \brief Remembers `loadout` for `agent_id` and writes it into that agent now, if present.
@@ -265,7 +275,7 @@ class GameClient {
     // separately for every sample with shield_blocked.
     void notePredictedDamage(WorldStepEvents const& events, TickPoint tick);
 
-    GameMap m_map;
+    std::shared_ptr<GameMap const> m_map;
     std::uint64_t m_local_agent_id;
     WorldState m_world;
     WorldPresentation m_presentation;

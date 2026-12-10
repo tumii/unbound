@@ -91,29 +91,36 @@ TEST(LoadoutStatsTest, ArmCapacityMatchesGrenadeCountForSuit) {
     EXPECT_EQ(stats.arm_capacity, suit::describe(suit::SuitType::k_heavy).grenades);
 }
 
-TEST(LoadoutStatsTest, ArmLineIsTheDocumentedCountTimesCapitalizedChassisPayload) {
-    Loadout loadout = defaultLoadout(suit::SuitType::k_light);
-    setGrenade(loadout, weapon::armThrowWeapon(weapon::ImpactBehavior::k_bouncy,
-                                               weapon::PayloadType::k_explosive));
-    LoadoutStats const stats = loadoutStats(loadout);
-    EXPECT_EQ(stats.arm_line, "Arm: " + std::to_string(stats.arm_capacity) + " x Bouncy Explosive");
+// A grenade arm names the grenade as the rest of the game does: its weapon display name.
+TEST(LoadoutStatsTest, AGrenadeArmLineIsTheCountTimesTheGrenadesDisplayName) {
+    for (suit::SuitType const suit_type :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        for (weapon::ImpactBehavior const chassis : armThrowBehaviors()) {
+            for (weapon::PayloadType const payload : armThrowPayloads()) {
+                weapon::WeaponType const grenade = weapon::armThrowWeapon(chassis, payload);
+                if (grenade == weapon::WeaponType::k_none) continue;
+                Loadout loadout = defaultLoadout(suit_type);
+                setGrenade(loadout, grenade);
+                LoadoutStats const stats = loadoutStats(loadout);
+                EXPECT_EQ(stats.arm_line, "Arm: " + std::to_string(stats.arm_capacity) + " x " +
+                                              std::string(weapon::describe(grenade).display_name));
+            }
+        }
+    }
 }
 
-TEST(LoadoutStatsTest, ArmLineReflectsANonDefaultChassisAndPayload) {
-    Loadout loadout = defaultLoadout(suit::SuitType::k_heavy);
-    setGrenade(loadout, weapon::armThrowWeapon(weapon::ImpactBehavior::k_hover,
-                                               weapon::PayloadType::k_impulse));
-    LoadoutStats const stats = loadoutStats(loadout);
-    EXPECT_EQ(stats.arm_line, "Arm: " + std::to_string(stats.arm_capacity) + " x Mine Impulse");
-}
-
-TEST(LoadoutStatsTest, ArmLineSpellsAnUnderscoredChassisTokenWithASpace) {
-    Loadout loadout = defaultLoadout(suit::SuitType::k_medium);
-    setGrenade(loadout, weapon::armThrowWeapon(weapon::ImpactBehavior::k_placed,
-                                               weapon::PayloadType::k_explosive));
-    LoadoutStats const stats = loadoutStats(loadout);
-    EXPECT_EQ(stats.arm_line,
-              "Arm: " + std::to_string(stats.arm_capacity) + " x Ground mine Explosive");
+// The cooldown names the cadence the rate's two decimals hide: one shot per cooldown.
+TEST(LoadoutStatsTest, CooldownIsTheTimeBetweenShotsTheRateCounts) {
+    for (weapon::WeaponDescription const& row : weapon::k_weapons) {
+        if (row.firing.pellets == 0) continue;
+        WeaponStats const stats = weaponStats(row.type);
+        if (stats.cooldown_s == 0.0) {
+            EXPECT_EQ(stats.shots_per_second, 0.0) << row.display_name;
+            continue;
+        }
+        EXPECT_NEAR(stats.shots_per_second * stats.cooldown_s, row.firing.pellets, 1e-9)
+            << row.display_name;
+    }
 }
 
 // The arm row names the protector turret, not a

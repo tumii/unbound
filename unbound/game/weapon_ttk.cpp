@@ -78,11 +78,27 @@ std::int64_t killHitpoints(suit::SuitType suit) {
     return static_cast<std::int64_t>(k_shield_max_hitpoints) + suit::describe(suit).armor;
 }
 
+Speed armedImpactSpeed(weapon::WeaponType t) {
+    Speed const launch{weapon::describe(t).launch_speed};
+    weapon::Fuse const* const fuse = extension<weapon::Fuse>(t);
+    if (fuse == nullptr || fuse->arm_delay <= 0 * ns) return launch;
+    double const drag_per_mm =
+        weapon::describe(weapon::projectile(t)).air_drag.numerical_value_in(mp_units::one / mm);
+    double const launch_mm_s = launch.numerical_value_in(mm / s);
+    double const flight_s = static_cast<double>(fuse->arm_delay.numerical_value_in(ns)) * 1e-9;
+    return Speed{(launch_mm_s / (1.0 + (drag_per_mm * launch_mm_s * flight_s))) * (mm / s)};
+}
+
 std::optional<DirectHit> directHit(weapon::WeaponType t) {
     if (!isSlotDamageRow(t) && t != weapon::WeaponType::k_railgun) return std::nullopt;
     weapon::WeaponDescription const& description = weapon::describe(t);
     DirectHit hit;
-    hit.impact_hp = static_cast<std::int32_t>(std::llround(nominalDirectHitDemand(t)));
+    Speed const closing = armedImpactSpeed(t);
+    KilogramF64 const nominal_mass = suit::describe(k_nominal_target_suit).mass;
+    double const impact_demand = alwaysBouncesOffAgents(t)
+                                     ? bounceContactDemand(t, nominal_mass, closing)
+                                     : directHitDemand(t, nominal_mass, closing);
+    hit.impact_hp = static_cast<std::int32_t>(std::llround(impact_demand));
     hit.blast_hp = static_cast<std::int32_t>(std::llround(blastCentreHitpoints(t)));
     weapon::Fuse const* const fuse = extension<weapon::Fuse>(t);
     if (fuse != nullptr) {

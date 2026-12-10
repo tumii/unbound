@@ -2,14 +2,15 @@
 
 #pragma once
 
-// The recording threads' replay helpers: the replay key action, the map start, the client viewer
-// and the Unix-seconds stamp.
+// The recording threads' replay helpers: the replay key action and its client chat line, the map
+// start, the client viewer and the Unix-seconds stamp.
 
 #include <cstdint>
 #include <string>
 
 #include "src/unbound/replay/recording_session.hpp"
 #include "src/unbound/shell/session_datums.hpp"
+#include "src/unbound/world/chat.hpp"
 
 namespace unbound {
 
@@ -25,6 +26,14 @@ namespace unbound {
 /// \pre `replay.beginMap` was called.
 [[nodiscard]] std::string runReplayRequest(replay::RecordingSession& replay,
                                            ReplayRequestKind kind);
+
+/// \brief A joined client's answer to one replay key press, as the local chat line it shows.
+/// \detail With `map_begun`, the line is runReplayRequest(replay, kind) (a failure included, e.g.
+///   "recording failed: <what>" or "replay ring is off"); without, it is "no map announced yet"
+///   and `replay` is untouched. The line comes from k_server_chat_agent_id in ChatScope::k_all,
+///   as the host's own replies to its replay keys and to /record do.
+[[nodiscard]] ChatLine clientReplayKeyLine(replay::RecordingSession& replay, ReplayRequestKind kind,
+                                           bool map_begun);
 
 /// \brief Points the client recording's viewer at `local_id`, or clears it for the unspawned
 ///   sentinel (a bodiless joiner has no view to follow; the recording shows a free camera).

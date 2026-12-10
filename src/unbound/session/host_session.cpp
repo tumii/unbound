@@ -106,13 +106,14 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
     // other stranger datagram is dropped at the transport.
     link.setLatchFilter(static_cast<std::uint8_t>(MessageType::k_hello));
     link.setLogNewPeers(true);
-    printHostingBanner(port);
+    printHostingBanner(
+        port, link.socketBuffers(),
+        platform::SocketBufferSizes{.send_bytes = UdpChannel::k_requested_send_buffer_bytes,
+                                    .receive_bytes = UdpChannel::k_requested_receive_buffer_bytes});
     app::HostPortMapping const port_mapping(upnp_enabled, port);
     std::printf("[net] waiting for a joiner to --connect\n");
 
     std::mt19937 bot_rng(0xB0715EEDu);
-    constexpr std::size_t k_history_capacity = 256;
-    constexpr int k_snapshot_period_ticks = 100 / k_snapshot_hz;
 
     // A /map command's new copy: GameHost::changeMap replaces its OWN GameServer's map, but
     // spawn_factory (below) and every future spawnBots call on this thread must place bodies
@@ -136,7 +137,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
         makeWorld(initial_state, initial_slice, session_constraint, *map, bot_rng,
                   resolvedRoster(bot_roster, mode_rules.team_count), bot_spawn_hold);
     host_world.rules.constraint = session_constraint;
-    GameHost host(*map, std::move(host_world), &link, spawn_factory, k_history_capacity,
+    GameHost host(*map, std::move(host_world), &link, spawn_factory, k_server_history_capacity,
                   k_snapshot_period_ticks);
     host.setModeRules(mode_rules);  // the served match's rules, before the first tick
     host.setRespawnDelay(respawn_delay_s);
@@ -157,6 +158,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
     host.setCommandSessionFacts(bot_roster.size(), mapHostsSliceWars(*map));
     std::string map_stem = stemOfMapPath(serve_settings.map_name);
     ModeRules const configured_rules = mode_rules;
+    host.setCommandConfiguredRules(configured_rules, ctf_overtime_min);
     RuleOverlay rule_overlay;
     std::string running_preset;
     replay::RecordingSession replay(replay::Role::k_server, serve_settings.replay);
@@ -270,6 +272,17 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
         frame_scope.emplace();
         std::optional<profile::Scope> requests_scope;
         requests_scope.emplace("session.requests");
+        // Live movement-mode switch (the host owns its clamp). Applied at the
+        // loop top, between ticks -- latest-wins, like the respawn below. The
+        // next k_session_info broadcast announces it to the joiner. Read before
+        // the respawn so a respawn of the same frame picks its spot against the
+        // new clamp.
+        if (std::optional<ConstraintRequest> const constraint_request =
+                constraint_cursor.take(constraint_buffer)) {
+            host.setConstraint(constraint_request->constraint);
+            publish_local_session();
+        }
+
         if (std::optional<RespawnRequest> const respawn = respawn_cursor.take(respawn_buffer)) {
             // Updated unconditionally, reserve_only included: a later promotion must replay the
             // player's LATEST pick, matching GameHost::respawnLocal's own
@@ -286,15 +299,6 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
             PlayerState spawn = respawn->initial_state;
             spawn.spawn.hold_until_release = respawn->hold_until_release;
             host.respawnLocal(std::move(spawn), respawn->direction, respawn->reserve_only);
-        }
-
-        // Live movement-mode switch (the host owns its clamp). Applied at the
-        // loop top, between ticks -- latest-wins, like the respawn above. The
-        // next k_session_info broadcast announces it to the joiner.
-        if (std::optional<ConstraintRequest> const constraint_request =
-                constraint_cursor.take(constraint_buffer)) {
-            host.setConstraint(constraint_request->constraint);
-            publish_local_session();
         }
 
         // Live identity edit (config menu): re-applying it marks the host's

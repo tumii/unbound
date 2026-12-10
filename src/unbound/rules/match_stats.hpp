@@ -129,7 +129,8 @@ struct StatsStepInputs {
 ///         longest_conversion when unset or larger (tick, other 0); every carrier of the run
 ///         other than c whose team equals c's gets capture_assists += 1 and (4b+)
 ///         credit(carrier, k_base_actions[k_capture_assist] + rolePointsMilli(k_capture_assist, 1,
-///         role(carrier))). The run is cleared.
+///         role(carrier))). The run is cleared, and c is no carrier any more: `last_carry[c]` is
+///         erased, `lives[c].carried_flag` false and its `carrier_damagers` emptied.
 ///      c. k_returned: the run is cleared. k_dropped / k_thrown: nothing.
 ///      d. Passes, per event of flag i, after a-c: k_thrown by t sets `flag_throws[i] =
 ///         {t, current, in.after.flags[i].live.launches}`. A k_grabbed by g with origin k_air,
@@ -145,11 +146,13 @@ struct StatsStepInputs {
 ///      d.margin in ns, tick = current, other = d.denied; it replaces the highlight when unset or
 ///      strictly smaller (an equal margin keeps the earlier one). Applies in every mode the fold
 ///      runs in, with or without `in.roles`.
-///   5. Deaths, per DeathEvent (victim v, killer k):
-///      a. Every agent in `lives[v].damagers` other than k and v: assists += 1. When
-///         `lives[v].carried_flag`: every agent in `carrier_damagers` other than k and v:
-///         carrier_assists += 1.
-///      b. k an enemy of v (so never a self-kill): carried_flag -> k's carrier_kills += 1; v near a
+///   5. Deaths, per DeathEvent (victim v, killer k). "Carrier" = `last_carry[v]` exists and
+///      current - it <= k_carrier_window, read before this death erases `last_carry[v]`; the
+///      counts and the points share it. "Carrier assisters" = `lives[v].carrier_damagers` other
+///      than k and v.
+///      a. Every agent in `lives[v].damagers` other than k and v: assists += 1. Carrier: every
+///         carrier assister: carrier_assists += 1.
+///      b. k an enemy of v (so never a self-kill): carrier -> k's carrier_kills += 1; v near a
 ///         flag of a team other than k's -> kills_near_enemy_flag += 1; v near k's team's flag ->
 ///         kills_near_own_flag += 1; last_grab_by_team[k's team] within k_grab_window
 ///         (current - it <= k_grab_window) -> kills_after_own_grab += 1; last_grab_of_team[k's
@@ -157,10 +160,9 @@ struct StatsStepInputs {
 ///         DamageEvent (the last of the tick on v with amount > 0) with a known round gives
 ///         distance = llround(|its position - muzzle|) mm, which replaces k's longest_midair_kill
 ///         when unset or larger (tick, other = v).
-///      c. Death points, for the same enemy kills; "carrier" = `last_carry[v]` exists and
-///         current - it <= k_carrier_window; "assisters" = `lives[v].damagers` other than k and v:
-///         carrier -> credit(k, k_base_actions[k_carrier_kill]) and each assister credit(a,
-///         k_base_actions[k_carrier_assist]); v near a flag of a team other than k's ->
+///      c. Death points, for the same enemy kills; "assisters" = `lives[v].damagers` other than k
+///         and v: carrier -> credit(k, k_base_actions[k_carrier_kill]) and each carrier assister
+///         credit(a, k_base_actions[k_carrier_assist]); v near a flag of a team other than k's ->
 ///         credit(k, rolePointsMilli(k_kill_near_enemy_flag, 1, role(k))); v near k's team's flag
 ///         -> credit(k, rolePointsMilli(k_kill_near_own_flag, 1, role(k))); role(v) == k_defense
 ///         -> credit(k, rolePointsMilli(k_kill_enemy_defense, 1, role(k))); role(v) == k_offense

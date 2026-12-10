@@ -31,7 +31,7 @@
 #include "unbound/game/bot_name.hpp"
 #include "unbound/game/voice_rate.hpp"
 #include "unbound/game/voice_rules.hpp"
-#include "unbound/kinematics/deployable.hpp"
+#include "unbound/kinematics/arm_pouch.hpp"
 #include "unbound/kinematics/flag.hpp"
 #include "unbound/kinematics/presentation_fold.hpp"
 #include "unbound/kinematics/tuning.hpp"
@@ -44,6 +44,8 @@ namespace {
 // 100 Hz, far beyond any sane client lead -- past it the oldest queued entry
 // is dropped so a runaway/hostile sender can't grow the buffer without limit.
 constexpr std::size_t k_max_queued_inputs_per_agent = 64;
+static_assert(k_max_queued_inputs_per_agent == static_cast<std::size_t>(k_max_authored_lead_ticks),
+              "k_max_authored_lead_ticks is documented as equal to the per-agent queue length");
 
 // Whether `text` has a character postChat will actually show someone --
 // sanitizeChatText already strips control bytes, so the only whitespace left
@@ -56,6 +58,7 @@ bool hasVisibleContent(std::string_view text) {
 
 GameServer::GameServer(GameMap map, Slice slice, std::size_t history_capacity)
     : m_map(std::move(map)), m_history(history_capacity) {
+    dropSkyboxPixels(m_map);
     m_world.rules.slice = slice;
     m_world.tick = tickFromNanos(0);
     if (m_world.flags.empty()) m_world.flags = seededFlags(m_map, m_match.rules);
@@ -65,6 +68,7 @@ GameServer::GameServer(GameMap map, Slice slice, std::size_t history_capacity)
 
 GameServer::GameServer(GameMap map, WorldState initial, std::size_t history_capacity)
     : m_map(std::move(map)), m_world(std::move(initial)), m_history(history_capacity) {
+    dropSkyboxPixels(m_map);
     // Continue future id assignment past the highest id already in the world.
     for (PlayerState const& agent : m_world.agents) {
         m_next_agent_id = std::max(m_next_agent_id, agent.spawn.agent_id + 1);
@@ -83,6 +87,7 @@ GameServer::GameServer(GameMap map, WorldState initial, std::size_t history_capa
 
 void GameServer::resetWorld(GameMap map, WorldState initial) {
     m_map = std::move(map);
+    dropSkyboxPixels(m_map);
     m_world = std::move(initial);
     if (m_world.flags.empty()) m_world.flags = seededFlags(m_map, m_match.rules);
     m_presentation = WorldPresentation{};
@@ -96,6 +101,7 @@ void GameServer::resetWorld(GameMap map, WorldState initial) {
     m_queued_actions.clear();
     m_late_actions.clear();
     m_highest_action_seq.clear();
+    m_actions_taken.clear();
     m_verdicts.clear();
 
     m_pending_loadout_changes.clear();
@@ -109,6 +115,7 @@ void GameServer::resetWorld(GameMap map, WorldState initial) {
     m_voice_rate.clear();
     m_stats.clear();
     m_match_stats = MatchStatsTracker{};
+    m_map_table_summarized = false;
     m_event_origins = EventOrigins{};
     for (std::uint64_t const departed_id : m_departed) {
         m_names.erase(departed_id);
@@ -119,6 +126,22 @@ void GameServer::resetWorld(GameMap map, WorldState initial) {
     m_pouches.clear();
     m_round_counters.clear();
     setModeRules(m_match.rules);
+}
+
+void GameServer::dropDepartedRows() {
+    for (std::uint64_t const departed_id : m_departed) {
+        m_stats.erase(departed_id);
+        m_names.erase(departed_id);
+        std::ignore = actOnMatch(ForgetAgent{departed_id});
+        if (auto const uid = m_agent_uid.find(departed_id); uid != m_agent_uid.end()) {
+            if (auto const owner = m_uid_owner.find(uid->second);
+                owner != m_uid_owner.end() && owner->second == departed_id) {
+                m_uid_owner.erase(owner);
+            }
+            m_agent_uid.erase(uid);
+        }
+    }
+    m_departed.clear();
 }
 
 void GameServer::resetFlags() {
@@ -269,7 +292,7 @@ bool GameServer::isPresent(std::uint64_t agent_id) const {
 }
 
 void GameServer::setAgentUid(std::uint64_t agent_id, std::uint64_t uid) {
-    if (uid == 0) return;  // no stable identity announced -- keyed by agent_id, as before
+    if (uid == 0) return;  // no stable identity announced -- keyed by agent_id
     auto const owner_it = m_uid_owner.find(uid);
     if (owner_it != m_uid_owner.end() && owner_it->second != agent_id) {
         std::uint64_t const old = owner_it->second;
@@ -551,6 +574,7 @@ void GameServer::removeBody(std::uint64_t agent_id) {
 }
 
 void GameServer::dropAuthoredQueues(std::uint64_t agent_id) {
+    m_actions_taken.erase(agent_id);
     m_controls.erase(agent_id);
     m_queued_controls.erase(agent_id);
     auto const queued_it = m_queued_actions.find(agent_id);
@@ -800,6 +824,7 @@ void GameServer::queueControls(std::uint64_t agent_id, PlayerControls controls) 
         // counted when it was produced (authoredInput).
         return;
     }
+    if (tag_ns > toNanos(m_world.tick) + k_max_authored_lead_ticks * k_physics_tick_ns) return;
     auto& queue = m_queued_controls[agent_id];
     queue[tag_ns] = controls;
     while (queue.size() > k_max_queued_inputs_per_agent) queue.erase(queue.begin());
@@ -818,6 +843,27 @@ void GameServer::queueActions(std::uint64_t agent_id, std::vector<AgentAction> a
         rejectAll(agent_id, actions, ActionRejectReason::k_gate_closed);
         return;
     }
+    // Range first, on raw nanoseconds, so no arithmetic below can overflow on a hostile tick: the
+    // world tick is small and non-negative, so both bounds are representable.
+    std::int64_t const tick_ns = toNanos(tick);
+    std::int64_t const world_ns = toNanos(m_world.tick);
+    std::int64_t const oldest_ns = world_ns - k_action_late_window_ticks * k_physics_tick_ns;
+    if (tick_ns > world_ns + k_max_authored_lead_ticks * k_physics_tick_ns) {
+        rejectAll(agent_id, actions, ActionRejectReason::k_gate_closed);
+        return;
+    }
+    if (tick_ns <= oldest_ns) {
+        rejectAll(agent_id, actions, ActionRejectReason::k_too_late);
+        return;
+    }
+    std::map<std::int64_t, std::size_t>& taken = m_actions_taken[agent_id];
+    taken.erase(taken.begin(), taken.upper_bound(oldest_ns));
+    std::size_t& taken_at_tick = taken[tick_ns];
+    if (taken_at_tick + actions.size() > k_max_authored_actions_per_tick) {
+        rejectAll(agent_id, actions, ActionRejectReason::k_gate_closed);
+        return;
+    }
+    taken_at_tick += actions.size();
     if (tick > m_world.tick) {
         auto& queue = m_queued_actions[agent_id];
         std::vector<AgentAction>& slot = queue[toNanos(tick)];
@@ -850,8 +896,9 @@ void GameServer::queueActions(std::uint64_t agent_id, std::vector<AgentAction> a
     MovementConstraint const constraint = before->state.rules.constraint.clamped()
                                               ? clampedTo(before->state.rules.slice)
                                               : freeHeading();
-    std::vector<std::optional<ActionRejectReason>> const judged = checkAuthoredActions(
-        before->state.agents[author_index], controls, actions, m_map, constraint);
+    std::vector<std::optional<ActionRejectReason>> const judged =
+        checkAuthoredActions(before->state.agents[author_index], controls, actions, m_map,
+                             constraint, before->state.deployables, before->state.rubber_patches);
     TickPoint const applied_at = m_world.tick + k_physics_tick_ns * ns;
     for (std::size_t i = 0; i < actions.size(); ++i) {
         ActionVerdict verdict;
@@ -998,6 +1045,7 @@ WorldState const& GameServer::tick(WorldStepTiming* timing_out,
         std::erase_if(m_controls, [&](auto const& entry) { return !is_present(entry.first); });
         std::erase_if(m_queued_controls,
                       [&](auto const& entry) { return !is_present(entry.first); });
+        std::erase_if(m_actions_taken, [&](auto const& entry) { return !is_present(entry.first); });
         std::vector<std::uint64_t> departed_authors;
         for (auto const& [id, queue] : m_queued_actions) {
             if (!is_present(id)) departed_authors.push_back(id);
@@ -1049,6 +1097,11 @@ WorldState const& GameServer::tick(WorldStepTiming* timing_out,
     if (phase_before != MatchPhase::k_live && m_match.phase == MatchPhase::k_live) {
         if (phase_before == MatchPhase::k_warmup) {
             resetMatchStatsTable(m_match_stats.match);
+            if (m_map_table_summarized) {
+                resetMatchStatsTable(m_match_stats.map);
+                m_map_table_summarized = false;
+            }
+            dropDepartedRows();
             for (auto& row : m_stats) row.second = PlayerStats{};
         }
         clearStatsLivesAndWindows(m_match_stats.memory);
@@ -1066,7 +1119,7 @@ WorldState const& GameServer::tick(WorldStepTiming* timing_out,
         }
         m_match_summaries.push_back(buildMatchSummary(event));
         if (m_match_summaries.back().kind == MatchSummaryKind::k_map) {
-            resetMatchStatsTable(m_match_stats.map);
+            m_map_table_summarized = true;
         }
     }
     applyEdits(match_step.edits);
@@ -1099,7 +1152,6 @@ void GameServer::foldMatchStatsRows(std::uint64_t into, std::uint64_t from) {
     }
 }
 
-/// \todo ISSUE 26-11-17-11 Role scoring doc leftovers
 std::int64_t GameServer::scoreboardScore(std::uint64_t agent_id) const {
     if (m_match.rules.team_count == 0 && m_match.rules.scoring == ScoringKind::k_kills) {
         auto const it = m_match.agent_kills.find(agent_id);
@@ -1214,6 +1266,7 @@ void GameServer::setModeRules(ModeRules const& rules) {
     m_spot_memory = SpotMemory{};
     m_match_events.clear();
     m_match_stats = MatchStatsTracker{};
+    m_map_table_summarized = false;
     m_event_origins = EventOrigins{};
     FlagSeed const was_seed = flagSeedFor(m_match.rules);
     std::ignore = actOnMatch(SetModeRules{rules});

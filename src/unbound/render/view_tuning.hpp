@@ -133,11 +133,6 @@ constexpr float k_funnel_dialog_reserved_width_px =
 // number so the three never drift out of alignment.
 constexpr float k_hud_corner_margin_px = 12.0f;
 
-// drawMatchHud's own top-centre window (front label, spectator strip, banner; the scores/phase
-// clock are the `score` HUD element) sits below the default `score` element's own resolved
-// rect (offset 8 + height 56 + an 8px gap).
-constexpr float k_match_hud_top_px = 72.0f;
-
 // Chase/third-person camera boom (render/camera_arm.hpp's resolveCameraBoom):
 // stops the dolly-controlled camera before terrain, region walls and
 // structures, so the view never enters rock or a structure.

@@ -51,37 +51,6 @@ std::vector<std::string> splitAt(std::string_view s, char sep) {
     }
 }
 
-/// \brief `name` wrapped greedily at spaces to at most k_sign_wrap_columns characters per line; a
-///   one-character word is bound to the word before it; a longer word or pair stands alone on its
-///   line.
-std::vector<std::string> wrapName(std::string_view name) {
-    std::vector<std::string> words;
-    for (std::string const& word : splitAt(printableAscii(name), ' ')) {
-        if (word.empty()) continue;
-        if (word.size() == 1 && !words.empty()) {
-            words.back() += ' ';
-            words.back() += word;
-        } else {
-            words.push_back(word);
-        }
-    }
-    std::vector<std::string> lines;
-    std::string line;
-    for (std::string const& word : words) {
-        if (line.empty()) {
-            line = word;
-        } else if (line.size() + 1 + word.size() <= k_sign_wrap_columns) {
-            line += ' ';
-            line += word;
-        } else {
-            lines.push_back(line);
-            line = word;
-        }
-    }
-    if (!line.empty()) lines.push_back(line);
-    return lines;
-}
-
 /// \brief `v` printed with one decimal.
 std::string oneDecimal(double v) {
     char buf[32];
@@ -145,6 +114,34 @@ std::vector<std::string> withPrefix(std::string const& prefix, std::vector<std::
 
 }  // namespace
 
+std::vector<std::string> wrapSignName(std::string_view name) {
+    std::vector<std::string> words;
+    for (std::string const& word : splitAt(printableAscii(name), ' ')) {
+        if (word.empty()) continue;
+        if (word.size() == 1 && !words.empty()) {
+            words.back() += ' ';
+            words.back() += word;
+        } else {
+            words.push_back(word);
+        }
+    }
+    std::vector<std::string> lines;
+    std::string line;
+    for (std::string const& word : words) {
+        if (line.empty()) {
+            line = word;
+        } else if (line.size() + 1 + word.size() <= k_sign_wrap_columns) {
+            line += ' ';
+            line += word;
+        } else {
+            lines.push_back(line);
+            line = word;
+        }
+    }
+    if (!line.empty()) lines.push_back(line);
+    return lines;
+}
+
 std::vector<std::string> signLines(SignContent const& content) {
     switch (content.source) {
         case SignSource::k_text: {
@@ -153,11 +150,11 @@ std::vector<std::string> signLines(SignContent const& content) {
             return lines;
         }
         case SignSource::k_weapon_name:
-            return withPrefix(content.text, wrapName(weapon::displayName(content.weapon)));
+            return withPrefix(content.text, wrapSignName(weapon::displayName(content.weapon)));
         case SignSource::k_weapon_stats:
             return weaponStatLines(content.weapon);
         case SignSource::k_suit_name:
-            return withPrefix(content.text, wrapName(suit::displayName(content.suit)));
+            return withPrefix(content.text, wrapSignName(suit::displayName(content.suit)));
         case SignSource::k_suit_stats:
             return suitStatLines(content.suit);
     }

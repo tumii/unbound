@@ -146,17 +146,18 @@ namespace detail {
 ///   `weaponFrameVec(weaponFoldedHalfExtents(type))`); `B1` the held pose:
 ///   `detail::heldGunBox(heldGunMuzzleAnchor(state, aim.frame, k_grapple, HoldClass::k_arm),
 ///   k_grapple)` for `k_grapple`, else
-///   `firingWeaponPose(state, aim, k_arm)` on side +1 and `firingWeaponPose(state, aim, s)` on side
-///   -1, `s` the first numbered slot whose `carrierClass` is `k_large` (so held in
-///   `holdAimFrame(aim, HoldClass::k_large)`); `g1 = railGripSlide(rail)`
-///   (the claws on the gun's grip, `weaponGripPoint`); `V = armReadyVia(state, aim, side, motion)`;
-///   `hv = railArmFireHint(Q, r.via_hint, side)` on side +1 and `railArmFireHint(Q,
-///   r.large_via_hint, side)` on side -1 (`r = suitGeometry(suit).arm.ready`);
-///   `h1 = railArmHoldHint(state, aim.frame, side, R, Q)` on side +1 and `railArmHoldHint(state,
-///   holdAimFrame(aim, HoldClass::k_large), side, R, Q)` on side -1 (the elbow toward the hold's
-///   pole); `T`, `R`, `J`, `B0`, `V` and `hv` read `aim.frame` (the body faces the view). At
-///   `tau <= 0` the held pose
-///   is not evaluated (the result is the hang whatever the slots hold).
+///   `firingWeaponPose(state, aim, k_arm)` on side +1 (held in `holdAimFrame(aim,
+///   HoldClass::k_arm)`) and `firingWeaponPose(state, aim, s)` on side -1, `s` the first numbered
+///   slot whose `carrierClass` is `k_large` (so held in `holdAimFrame(aim, HoldClass::k_large)`);
+///   `g1 = railGripSlide(rail)` (the claws on the gun's grip, `weaponGripPoint`); `V =
+///   armReadyVia(state, aim, side, motion)`; `hv = railArmFireHint(Q, r.via_hint, side)` on side +1
+///   and `railArmFireHint(Q, r.large_via_hint, side)` on side -1 (`r =
+///   suitGeometry(suit).arm.ready`); `h1 = railArmHoldHint(state, holdAimFrame(aim,
+///   HoldClass::k_arm), side, R, Q)` on side +1 (`aim.frame` for `k_grapple`) and
+///   `railArmHoldHint(state, holdAimFrame(aim, HoldClass::k_large), side, R, Q)` on side -1 (the
+///   elbow toward the hold's pole); `T`, `R`, `J`, `B0`, `V` and `hv` read `aim.frame` (the body
+///   faces the view). At `tau <= 0` the held pose is not evaluated (the result is the hang whatever
+///   the slots hold).
 /// \pre as `hangingWeaponPose` and `firingWeaponPose`; `type` the weapon of that side's slot (the
 ///   arm slot on side +1, the large carrier's slot on side -1), or `k_grapple` on side +1 with
 ///   `state.live.arm.item == k_grapple`; every field of `motion` finite.

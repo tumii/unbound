@@ -492,17 +492,6 @@ std::string configSchemaJson() {
     return out.str();
 }
 
-GameConfig loadGameConfig(std::string const& path, std::vector<std::string>* warnings) {
-    std::ifstream file(path);
-    if (!file) {
-        warn(warnings, "config: '" + path + "' not found -- using defaults");
-        return GameConfig{};
-    }
-    std::ostringstream contents;
-    contents << file.rdbuf();
-    return parseGameConfig(contents.str(), warnings);
-}
-
 std::uint64_t parsePlayerUid(std::string const& hex) {
     if (hex.empty() || hex.size() > 16) return 0;
     std::uint64_t value = 0;
@@ -525,15 +514,6 @@ DomainParseResult parseGameConfigDomain(ConfigSection section, std::string const
                                         GameConfig const& base) {
     DomainParseResult result;
     result.config = base;
-    // A key resolved through canonicalLoadoutKey is
-    // applied only AFTER every exact-key line in the file has landed (below), and only for a
-    // canonical key no exact-key line already set -- so the new key wins regardless of which
-    // line comes first. Held as (canonical key, value, original key -- for the warning text) in
-    // file order; a repeated alias for the same position still resolves last-one-wins among
-    // themselves, same as an ordinary repeated key would.
-    std::vector<std::array<std::string, 3>> pending_aliases;
-    std::set<std::string> exactly_set_keys;
-
     std::istringstream stream(text);
     std::string line;
     int line_number = 0;
@@ -568,38 +548,11 @@ DomainParseResult parseGameConfigDomain(ConfigSection section, std::string const
             if (!applyField(field->spec, value, &result.config)) {
                 result.warnings.push_back(badValueNote(field->spec, key, value));
             }
-            exactly_set_keys.insert(key);
-            continue;
-        }
-        std::string_view const canonical = canonicalLoadoutKey(key);
-        if (!canonical.empty()) {
-            pending_aliases.push_back({std::string(canonical), value, key});
             continue;
         }
         result.warnings.push_back("config: unknown key '" + key + "' -- ignored");
     }
 
-    for (auto const& [canonical_key, value, original_key] : pending_aliases) {
-        if (exactly_set_keys.count(canonical_key) != 0) continue;  // the new key already won
-        FieldDescriptor const* field = nullptr;
-        for (FieldDescriptor const& candidate : fieldDescriptors()) {
-            if (candidate.key == canonical_key) {
-                field = &candidate;
-                break;
-            }
-        }
-        if (field == nullptr) continue;  // canonicalLoadoutKey only ever names a real descriptor
-        if (field->section != section) {
-            result.errors.push_back("config: '" + original_key + "' belongs to the '" +
-                                    std::string(configSectionName(field->section)) +
-                                    "' domain, not '" + std::string(configSectionName(section)) +
-                                    "' -- rejected");
-            continue;
-        }
-        if (!applyField(field->spec, value, &result.config)) {
-            result.warnings.push_back(badValueNote(field->spec, original_key, value));
-        }
-    }
     return result;
 }
 
@@ -968,27 +921,10 @@ void seedShippedFiles(std::string const& dir) {
 
 }  // namespace
 
-std::string ensureConfigDir(std::string const& dir, std::string const& legacy_cfg_path) {
+std::string ensureConfigDir(std::string const& dir) {
     namespace fs = std::filesystem;
     std::error_code ec;
     if (fs::exists(dir, ec)) return {};  // already set up
-
-    if (fs::exists(legacy_cfg_path, ec) && fs::is_regular_file(legacy_cfg_path, ec)) {
-        GameConfig const legacy = loadGameConfig(legacy_cfg_path);
-        fs::create_directories(dir, ec);
-        for (ConfigSection const domain : allConfigSections()) {
-            std::ofstream file(dir + "/" + domainFileName("migrated", domain), std::ios::trunc);
-            file << serializeGameConfigDomain(domain, legacy);
-        }
-        std::map<ConfigSection, std::string> selection;
-        for (ConfigSection const domain : allConfigSections()) selection[domain] = "migrated";
-        writeActiveSelection(dir, selection);
-        std::string const backup_path = legacy_cfg_path + ".migrated-backup";
-        fs::rename(legacy_cfg_path, backup_path, ec);
-        seedShippedFiles(dir);
-        return "migrated legacy '" + legacy_cfg_path + "' into '" + dir + "' (backup: '" +
-               backup_path + "')";
-    }
 
     fs::create_directories(dir, ec);
     GameConfig const defaults;
@@ -1124,6 +1060,42 @@ bool isReadOnlyConfigFile(std::string_view name, ConfigSection domain) {
 
 bool domainDiffers(ConfigSection domain, GameConfig const& a, GameConfig const& b) {
     return serializeGameConfigDomain(domain, a) != serializeGameConfigDomain(domain, b);
+}
+
+std::string withConfigKeyValue(std::string const& text, std::string_view key,
+                               std::string_view value) {
+    std::string const replacement = std::string(key) + " = " + std::string(value);
+    std::string result;
+    bool replaced = false;
+    std::istringstream stream(text);
+    std::string line;
+    while (std::getline(stream, line)) {
+        std::string const stripped = trim(line);
+        std::size_t const eq = stripped.find('=');
+        bool const matches = !stripped.empty() && stripped[0] != '#' && eq != std::string::npos &&
+                             trim(stripped.substr(0, eq)) == key;
+        if (!matches) {
+            result += line + "\n";
+        } else if (!replaced) {
+            result += replacement + "\n";
+            replaced = true;
+        }
+    }
+    if (!replaced) result += replacement + "\n";
+    return result;
+}
+
+bool writeConfigKey(std::string const& dir, std::string const& name, ConfigSection domain,
+                    std::string_view key, std::string_view value) {
+    if (!isValidConfigName(name) || isReadOnlyConfigFile(name, domain)) return false;
+    std::optional<std::string> text = readConfigDomainFile(dir, name, domain);
+    if (!text) text = readConfigDomainFile(dir, std::string(k_protected_config_name), domain);
+    std::error_code ec;
+    std::filesystem::create_directories(dir, ec);
+    std::ofstream out(dir + "/" + domainFileName(name, domain), std::ios::trunc);
+    if (!out) return false;
+    out << withConfigKeyValue(text.value_or(std::string()), key, value);
+    return static_cast<bool>(out);
 }
 
 int ensureNamedConfigFiles(std::string const& dir, std::string const& name) {

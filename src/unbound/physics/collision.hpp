@@ -154,6 +154,25 @@ struct Aabb {
 ///   cannot possibly collide this tick.
 Aabb sweptSphereAabb(Vec3<Length> const& start, Vec3<Length> const& end, Length radius);
 
+/// \brief The AABB of a capsule of `radius` whose axis endpoints each translate linearly from
+///   their start to their end position: the box of the four endpoints grown by `radius`.
+Aabb sweptCapsuleAabb(Vec3<Length> const& bottom_start, Vec3<Length> const& bottom_end,
+                      Vec3<Length> const& top_start, Vec3<Length> const& top_end, Length radius);
+
+/// \brief How far a sweep's broad-phase box is grown so the interpolation rounding of the sampled
+///   sweeps never puts a sample outside it, in mm.
+inline constexpr double k_sweep_box_pad_mm = 1.0;
+
+/// \brief Whether two boxes meet (closed faces). An axis whose bounds compare with a NaN never
+///   separates them.
+/// \detail The broad-phase contract of the sampled sweeps, for finite inputs: when
+///   sweptSphereCapsuleOverlap returns true, aabbsMeet(sweptSphereAabb(sphere_start, sphere_end,
+///   sphere_radius + k_sweep_box_pad_mm), sweptCapsuleAabb(capsule endpoints, capsule_radius))
+///   holds; when sweptCapsuleCapsuleOverlap returns true, the two sweptCapsuleAabb boxes, one
+///   grown by its radius plus k_sweep_box_pad_mm, meet. A caller may skip the sweep when they do
+///   not.
+[[nodiscard]] bool aabbsMeet(Aabb const& a, Aabb const& b);
+
 /// \brief The index pairs (i < j) whose AABBs overlap, in ascending (i, then j) order -- a caller
 ///   iterates these exactly as it would a brute-force i<j double loop, just skipping the
 ///   non-overlapping majority.

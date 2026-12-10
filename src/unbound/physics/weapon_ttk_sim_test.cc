@@ -113,8 +113,7 @@ struct HoldFireOptions {
     bool stop_after_first_damage = false;
     std::optional<Vec3Point<ExactLength>> target_feet;  ///< replaces the target's place
     std::optional<Vec3Point<ExactLength>> aim_point;    ///< replaces the capsule-centre aim
-    bool slowed_impact = false;  ///< air drag has slowed the round: no floor on an impact's amount
-    bool wide_floor = false;     ///< `wideFlatFloor()` for `flatFloor()`
+    bool wide_floor = false;                            ///< `wideFlatFloor()` for `flatFloor()`
 };
 
 /// \brief A flat floor at z = 0 mm, 160 m on a side, for a target at a round's arming range.
@@ -173,8 +172,7 @@ std::optional<Vec3Point<ExactLength>> firstShotSpawn(WorldState world, PlayerInp
 ///   D + 1]`, `D` the rounded `directHitDemand` against the target suit's mass at launch speed
 ///   (a heavier target than the nominal light takes a larger push part), `r` being the target
 ///   suit's reduction, which a hit pays only on what reaches armor; gravity adds a little speed to
-///   a falling round in flight and can round its hit up by one; `options.slowed_impact` drops the
-///   impact's lower bound for a target far enough for air drag to count. `options.target_feet` and
+///   a falling round in flight and can round its hit up by one. `options.target_feet` and
 ///   `options.aim_point`, when set, replace the target's place and the aim on its centre.
 Measured holdFireAt(WeaponType w, suit::SuitType suit, HoldFireOptions const& options = {}) {
     Measured out;
@@ -265,9 +263,7 @@ Measured holdFireAt(WeaponType w, suit::SuitType suit, HoldFireOptions const& op
                 EXPECT_LE(d.amount, hit.blast_hp) << "tick " << t;
             } else {
                 EXPECT_EQ(d.source, DamageSource::k_projectile) << "tick " << t;
-                if (!options.slowed_impact) {
-                    EXPECT_GE(d.amount, hit.impact_hp - reduction) << "tick " << t;
-                }
+                EXPECT_GE(d.amount, hit.impact_hp - reduction) << "tick " << t;
                 EXPECT_LE(d.amount, upper_impact) << "tick " << t;
             }
         }
@@ -411,11 +407,9 @@ TEST(WeaponTtkSimTest, MortarKillsEverySuitOnTheModelledTickAtArmingRange) {
         SCOPED_TRACE(std::string(suit.name));
         Vec3Point<ExactLength> feet = *shell;
         feet.z -= suit.height / 2;
-        Measured const m = holdFireAt(WeaponType::k_mortar, suit.type,
-                                      HoldFireOptions{.target_feet = feet,
-                                                      .aim_point = aim_point,
-                                                      .slowed_impact = true,
-                                                      .wide_floor = true});
+        Measured const m = holdFireAt(
+            WeaponType::k_mortar, suit.type,
+            HoldFireOptions{.target_feet = feet, .aim_point = aim_point, .wide_floor = true});
         ASSERT_TRUE(m.first_fire.has_value());
         ASSERT_TRUE(m.first_damage.has_value());
         ASSERT_TRUE(m.kill.has_value());

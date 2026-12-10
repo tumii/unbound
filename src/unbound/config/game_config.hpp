@@ -275,6 +275,10 @@ struct GameConfig {
     // Whether a spawn screen opened by M with a complete funnel and a remembered spot closes
     // on a loadout or spawn pick (on by default); off, the player leaves it with M or Escape.
     bool auto_close_spawn_screen = true;
+    // Local play's simulated round-trip in ms (session/local_session.hpp runPhysicsThread): above
+    // 0 the ego is predicted and reconciled over an in-process link of this latency, 0 renders the
+    // server directly. Read once at session start.
+    int simulated_ping_ms = 60;
 
     // -- World / net --
     // A catalogue stem or a map file path ending in .map.ubd; read through mapFilePath.
@@ -289,9 +293,10 @@ struct GameConfig {
     // -- Serving (listen-server AND the dedicated `--serve` runnable) --
     // Shown in the server browser / Play tab via the k_server_info query.
     std::string server_name = "unbound server";
-    // Enforced once multi-joiner lands (the host serves ONE joiner today);
-    // carried in server info from day one so browsers can display it.
-    int max_players = 8;
+    // Admission limit: connected joiners (spawned or not, spectators included) plus the
+    // listen host's own ego; bots do not count. Range 1-64; the default seats a 16v16.
+    // Carried in server info so browsers can display it.
+    int max_players = 32;
     // Whether a served session clamps every client to a shared plane. "none"
     // (default) = unclamped: each client's view decides its heading (third/
     // first get free mouselook heading). "y0" = clamped to the fixed y=0
@@ -563,7 +568,7 @@ struct GameConfig {
     Binding bind_voice_bot_3{"C", ""};
     Binding bind_voice_bot_4{"V", ""};
     Binding bind_voice_bot_5{"B", ""};
-    Binding bind_screenshot{"PrintScreen", ""};
+    Binding bind_screenshot{"PrintScreen", "P"};
     /// The development time scale of a local session (faster / slower by
     /// 5 %, reset to 100 %, pause toggle). Only the bindings are config; the scale itself is not.
     Binding bind_time_faster{"Keypad +", ""};
@@ -621,11 +626,11 @@ struct GameConfig {
     // anchor=... offset=...` line per element, order = draw order, an empty line = no element), the
     // `hud` domain's whole surface. The running game re-reads its active `.hud.cfg` file about once
     // a second and reparses it into a render::HudLayout (shell:hot_reload's updateHotReload); a
-    // line that fails to parse contributes an error and no element. hud_element_1..23 default to
+    // line that fails to parse contributes an error and no element. hud_element_1..25 default to
     // render::defaultHudLines()'s layout, which is configs/default.hud.cfg's, SPELLED OUT
     // INDEPENDENTLY here (this module stays free of a `render` dependency, world only) -- same
     // reasoning as the loadout defaults below matching unbound/game/loadout.hpp's defaultLoadout
-    // without including it. hud_element_24..64 are empty (no element) until the user (or the
+    // without including it. hud_element_26..64 are empty (no element) until the user (or the
     // browser panel) adds more.
     std::string hud_element_1 = "type=ping name=ping anchor=top-left offset=284,8";
     std::string hud_element_2 = "type=fps name=fps anchor=top-left offset=204,8";
@@ -683,8 +688,8 @@ struct GameConfig {
     std::string hud_element_23 =
         "type=queue name=queue anchor=top pivot=top-right offset=-228,36 size=208,28 "
         "bg=#00000070 font=13";
-    std::string hud_element_24;
-    std::string hud_element_25;
+    std::string hud_element_24 = "type=banner name=banner anchor=top offset=0,260 font=26";
+    std::string hud_element_25 = "type=match_strip name=match_strip anchor=top offset=0,72";
     std::string hud_element_26;
     std::string hud_element_27;
     std::string hud_element_28;
@@ -730,7 +735,8 @@ struct GameConfig {
     // two team player lists, score, eventlog, chat, minimap, the followed player's three vital
     // bars and the replay speed dial, transport and timeline; 13 is the crosshair (its `file=` is
     // required by the grammar but unused: the set drawn is the one the player layout's crosshair
-    // names), drawn only in a first-person follow (HudState::crosshair_hud); 14..64 are empty.
+    // names), drawn only in a first-person follow (HudState::crosshair_hud); 14 is the queue line,
+    // 15 the round banner and 16 the match strip; 17..64 are empty.
     std::string spectator_element_1 = "type=score name=score anchor=top offset=0,12 size=520,40";
     std::string spectator_element_2 =
         "type=player_list name=team1 anchor=left pivot=left offset=12,20 size=380,240 team=1 "
@@ -759,13 +765,12 @@ struct GameConfig {
         "type=timeline name=timeline anchor=bottom offset=0,-12 size=900,28";
     std::string spectator_element_13 =
         "type=crosshair name=crosshair anchor=center offset=0,0 file=default";
-    // ISSUE 26-12-06-14 a personal HUD file saved before this element exists shows no queue line
     // ISSUE 26-12-06-18 the queue line is clipped for names longer than about four characters
     std::string spectator_element_14 =
         "type=queue name=queue anchor=top pivot=top-right offset=-268,24 size=168,28 "
         "bg=#00000070 font=13";
-    std::string spectator_element_15;
-    std::string spectator_element_16;
+    std::string spectator_element_15 = "type=banner name=banner anchor=top offset=0,260 font=26";
+    std::string spectator_element_16 = "type=match_strip name=match_strip anchor=top offset=0,72";
     std::string spectator_element_17;
     std::string spectator_element_18;
     std::string spectator_element_19;
@@ -839,11 +844,7 @@ struct GameConfig {
     // installLoadoutChoices the same way as the four hand slots) grows automatically with any
     // future melee-category weapon; an unrecognized/missing token reads as "none" through
     // `weapon::weaponFromName`, which `sanitizeLoadout` then repairs back to the blade (the melee
-    // slot may never sit empty). The legacy key spellings `loadout_N_sidearm/
-    // small/medium/large` are read-only aliases of `loadout_N_weapon_1/2/3/4` respectively
-    // (game_config_fields.hpp's canonicalLoadoutKey/game_config.cpp's parseGameConfigDomain) -- an
-    // existing personal .loadouts.cfg keeps its own picks; a save always writes the new keys only,
-    // and a file naming both resolves to the new key's value. grenade_chassis/grenade_payload are
+    // slot may never sit empty). grenade_chassis/grenade_payload are
     // the arm throwable's behavior and payload (unbound/game/loadout.hpp's armThrowFromNames) and
     // arm_item is what the arm currently holds (unbound/game/arm_item.hpp's ArmItem): unlike the
     // suit/weapon-slot fields, their choices are the fixed literal tokens
@@ -961,12 +962,10 @@ struct GameConfig {
 /// \detail Unknown keys and malformed values (including an IntField value outside its [min, max])
 ///   leave the default in place and append a human-readable note to `warnings` (if given), one
 ///   note per offending line -- a config typo must never take the game down.
-/// \todo ISSUE 26-09-19-11 Config loader: legacy aliases, bad-key policy, arm field
 GameConfig parseGameConfig(std::string const& text, std::vector<std::string>* warnings = nullptr);
 
 /// \brief The canonical text form of `config` (comments included).
-/// \detail What a fresh config file is seeded with, and what the browser UI will eventually POST
-///   back.
+/// \detail What a fresh config file is seeded with, and what GET /config serves.
 std::string serializeGameConfig(GameConfig const& config);
 
 /// \brief A machine-readable description of every field (key/section/kind/constraints/default) as
@@ -980,11 +979,6 @@ std::string serializeGameConfig(GameConfig const& config);
 ///   `k_all_mode_kinds` order (a field every mode reads has no "modes" key); "help":"<text>" when
 ///   the descriptor's `help` is not empty, the text JSON-escaped (`"`, `\` and line breaks).
 std::string configSchemaJson();
-
-/// \brief Loads a whole `GameConfig` from `path`.
-/// \detail A missing/unreadable file yields defaults and a note in `warnings`. (Writing the seed
-///   file on first run is the app's decision, not this module's.)
-GameConfig loadGameConfig(std::string const& path, std::vector<std::string>* warnings = nullptr);
 
 /// \brief `GameConfig::player_uid`'s on-disk hex text -> the 64-bit value the wire carries
 ///   (unbound/state/agent_identity.hpp `AgentIdentity::uid`, shell/session_datums.hpp
@@ -1032,7 +1026,7 @@ std::optional<ConfigSection> configSectionFromName(std::string_view name);
 
 /// \brief All nine sections in canonical order (player, game, graphics, sound, hud, input,
 ///   loadouts, recording, server).
-/// \detail What a full load, seed or migration iterates over; also the order of active.cfg lines.
+/// \detail What a full load or seed iterates over; also the order of active.cfg lines.
 std::vector<ConfigSection> const& allConfigSections();
 
 /// \brief The result of parsing one domain's config text: the assembled `config`, plus what went
@@ -1052,16 +1046,7 @@ struct DomainParseResult {
 ///   `result.config`, so an `.input.cfg` with a stray `window_width` is not ok() but keeps its
 ///   bindings. A key naming no
 ///   field at all, or a malformed value, still warns and keeps the default, same as
-///   `parseGameConfig`. A key `canonicalLoadoutKey`
-///   (game_config_fields.hpp) resolves to a real key -- `loadout_N_sidearm/small/medium/large`,
-///   the legacy spellings of `loadout_N_weapon_1/2/3/4` -- is treated as
-///   that resolved key EXCEPT it is applied only after every exact-key line in `text` has been,
-///   and only if no exact-key line for that same resolved key was present at all; a resolved key
-///   still obeys the same domain check as any other (a `loadout_N_sidearm` line in an
-///   `.input.cfg` is rejected the same way `loadout_N_weapon_1` would be). This is how a personal
-///   `.loadouts.cfg` that uses the legacy spellings keeps its own picks, while a file naming BOTH
-///   the old and the new key for the same position always resolves to the new key's own value,
-///   regardless of which line comes first.
+///   `parseGameConfig`.
 DomainParseResult parseGameConfigDomain(ConfigSection section, std::string const& text,
                                         GameConfig const& base = GameConfig{});
 
@@ -1118,16 +1103,11 @@ inline constexpr std::string_view k_tutorial_loadouts_name = "tutorial";
                                                               ConfigSection domain);
 
 /// \brief One-time setup for `dir`.
-/// \detail If `dir` doesn't exist yet and `legacy_cfg_path` does: parses the legacy single-file
-///   config, re-serializes it through every domain serializer into `dir`/migrated.<domain>.cfg,
-///   writes `dir`/active.cfg selecting "migrated" for every domain, and renames `legacy_cfg_path`
-///   to "<legacy_cfg_path>.migrated-backup" (kept, never deleted). If neither `dir` nor the legacy
-///   file exists: seeds `dir`/default.<domain>.cfg from schema defaults. Either branch also writes
-///   `dir`/default.crosshair.cfg (`defaultCrosshairFileText()`) -- as "default", not "migrated",
-///   since there was no legacy crosshair file to migrate -- and `dir`/tutorial.loadouts.cfg
-///   (`tutorialLoadoutsFileText()`). No-op if `dir` already exists. Returns a one-line
-///   human-readable note, or empty if nothing happened.
-std::string ensureConfigDir(std::string const& dir, std::string const& legacy_cfg_path);
+/// \detail If `dir` doesn't exist yet: creates it and seeds `dir`/default.<domain>.cfg from schema
+///   defaults, `dir`/default.crosshair.cfg (`defaultCrosshairFileText()`) and
+///   `dir`/tutorial.loadouts.cfg (`tutorialLoadoutsFileText()`); writes no active.cfg. No-op if
+///   `dir` already exists. Returns a one-line human-readable note, or empty if nothing happened.
+std::string ensureConfigDir(std::string const& dir);
 
 /// \brief `dir`/active.cfg read back as domain -> saved-config name.
 /// \detail A missing file, or a domain missing from it, resolves to "default".
@@ -1199,6 +1179,25 @@ inline constexpr std::string_view k_protected_config_name = "default";
 /// \detail Comparing canonical serializations means formatting and comments of the file a config
 ///   was parsed from never count as a difference.
 [[nodiscard]] bool domainDiffers(ConfigSection domain, GameConfig const& a, GameConfig const& b);
+
+/// \brief `text` (a config file's `key = value` lines) with `key`'s value replaced by `value`;
+///   every other line kept byte for byte.
+/// \detail A line matches when it is not a `#` comment and its text before the first `=`,
+///   trimmed, equals `key`. The first matching line becomes `<key> = <value>`; later matching
+///   lines are dropped, so the key is set once. Without a matching line `<key> = <value>` is
+///   appended as the last line. Every line of the result ends in `\n`. Pure.
+[[nodiscard]] std::string withConfigKeyValue(std::string const& text, std::string_view key,
+                                             std::string_view value);
+
+/// \brief Sets one key in `dir`/<name>.<domain>.cfg and leaves every other line of the file as it
+///   is (a key-level save: `withConfigKeyValue` over the file's text). Returns true when the file
+///   was written.
+/// \detail A read-only file (isReadOnlyConfigFile) or an invalid name (isValidConfigName) writes
+///   nothing and returns false. A missing file starts from default.<domain>.cfg's text (the file
+///   a load falls back to for it; empty when that is missing too), so the written file holds
+///   what the load read plus the one key. `dir` is created when missing.
+bool writeConfigKey(std::string const& dir, std::string const& name, ConfigSection domain,
+                    std::string_view key, std::string_view value);
 
 /// \brief Makes every domain file of `name` exist in `dir`: each missing `<name>.<domain>.cfg` is
 ///   written from default.<domain>.cfg's content (parsed onto the schema defaults, schema

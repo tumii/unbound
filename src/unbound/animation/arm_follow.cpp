@@ -41,8 +41,20 @@ bool sweepChecks(BodyPartKind kind) {
            toUnderlying(kind) > toUnderlying(BodyPartKind::k_hand);
 }
 
+/// \brief How far past the segment radius a part's lower bound must clear a segment before the
+///   depth skips that part for it (mm): keeps rounding in the bound from ever mattering.
+constexpr double k_sweep_skip_margin_mm = 1.0;
+
 /// \brief The depth of the arm at chest-frame directions `directions` into `parts`, as documented
-///   on `armSweepBlocked`.
+///   on `armSweepBlocked`, where it is positive; a part's terms for a segment are skipped when they
+///   cannot be positive, so a depth at or below 0 is only some value at or below 0.
+/// \detail Every shape's `posedBodyPartOutsideMm` is 1-Lipschitz in the point (an exact signed
+///   distance, or the ellipsoid's `(|rel / h| - 1) min(h)`, under an orthonormal frame). So with
+///   `m` a segment's midpoint and `l` its half length, every point of the segment lies at least
+///   `outside(m) - l` outside the part; when that is at least `segment_radius_mm +
+///   k_sweep_skip_margin_mm` none of the segment's 21 terms for the part is positive, and the part
+///   is skipped for that segment. Every caller reads only `max(depth, 0)` and `depth > limit` with
+///   `limit >= k_arm_follow_block_mm`, so the skip changes no result.
 double armDepthMm(PlayerState const& state, BodyPartPoses const& parts, Vec3<Length> const& root,
                   BoneFrame const& chest, std::array<Length, 3> const& lengths,
                   double segment_radius_mm, std::array<Vec3<double>, 3> const& directions) {
@@ -51,12 +63,19 @@ double armDepthMm(PlayerState const& state, BodyPartPoses const& parts, Vec3<Len
         armForward(root, chest, ArmDirections{directions}, lengths, 3);
     double depth = -std::numeric_limits<double>::infinity();
     for (std::size_t s = 0; s < 3; ++s) {
-        for (int k = 0; k < k_points; ++k) {
-            double const u = static_cast<double>(k) / static_cast<double>(k_points - 1);
-            Vec3<Length> const p = joints[s] + (joints[s + 1] - joints[s]) * u;
-            for (std::size_t i = 0; i < parts.count; ++i) {
-                BodyPartPose const& part = parts.parts[i];
-                if (!sweepChecks(part.kind)) continue;
+        Vec3<Length> const mid = joints[s] + (joints[s + 1] - joints[s]) * 0.5;
+        double const half_mm =
+            0.5 * static_cast<double>(magnitude(joints[s + 1] - joints[s]).numerical_value_in(mm));
+        for (std::size_t i = 0; i < parts.count; ++i) {
+            BodyPartPose const& part = parts.parts[i];
+            if (!sweepChecks(part.kind)) continue;
+            if (posedBodyPartOutsideMm(state, BodyLayer::k_drawn, part, mid) - half_mm >=
+                segment_radius_mm + k_sweep_skip_margin_mm) {
+                continue;
+            }
+            for (int k = 0; k < k_points; ++k) {
+                double const u = static_cast<double>(k) / static_cast<double>(k_points - 1);
+                Vec3<Length> const p = joints[s] + (joints[s + 1] - joints[s]) * u;
                 depth =
                     std::max(depth, segment_radius_mm -
                                         posedBodyPartOutsideMm(state, BodyLayer::k_drawn, part, p));
@@ -73,6 +92,74 @@ bool sameDirections(std::array<Vec3<double>, 3> const& a, std::array<Vec3<double
     }
     return true;
 }
+
+/// \brief The sweep test of one agent's arm on one torso, with what every test shares built once
+///   (root, chest, segment lengths, radius, the posed parts) and the depth of each sweep end kept,
+///   so repeated tests over shared ends compute each end's depth once. `blocked` equals
+///   `armSweepBlocked(state, torso, from, to)`.
+class ArmSweep {
+   public:
+    /// \brief The sweep of `state`'s arm on `torso`.
+    /// \pre as `armSweepBlocked`; `state` and `torso` outlive the object.
+    ArmSweep(PlayerState const& state, SkeletonPose const& torso)
+        : m_state(state),
+          m_chest(torso.bones[toUnderlying(Bone::k_chest)]),
+          m_root(restPointOn(state.spawn.suit_type, torso, Bone::k_chest,
+                             suitGeometry(state.spawn.suit_type).arm.root)),
+          m_lengths(detail::armSegmentLengths(state.spawn.suit_type)),
+          m_radius_mm(static_cast<double>(
+              suitGeometry(state.spawn.suit_type).arm.segment_radius.numerical_value_in(mm))),
+          m_parts(bodyPartPosesOn(state, torso, BodyLayer::k_drawn)) {}
+
+    /// \brief `armSweepBlocked(state, torso, from, to)`.
+    [[nodiscard]] bool blocked(std::array<Vec3<double>, 3> const& from,
+                               std::array<Vec3<double>, 3> const& to) {
+        if (sameDirections(from, to)) return false;
+        double const limit = std::max({endDepth(from), endDepth(to), 0.0}) + k_arm_follow_block_mm;
+        Vec3<double> const axis{1.0, 0.0, 0.0};
+        for (double const t : {0.25, 0.5, 0.75}) {
+            std::array<Vec3<double>, 3> sample{};
+            for (std::size_t i = 0; i < 3; ++i) sample[i] = slerpUnit(from[i], to[i], t, axis);
+            if (depth(sample) > limit) return true;
+        }
+        return false;
+    }
+
+   private:
+    /// \brief The most sweep ends one resolve tests: the held directions, the target and the two
+    ///   waypoints.
+    static constexpr std::size_t k_max_ends = 4;
+
+    /// \brief One sweep end and its depth.
+    struct End {
+        std::array<Vec3<double>, 3> directions{};
+        double depth_mm = 0.0;
+    };
+
+    /// \brief `armDepthMm` of the arm at `directions`.
+    [[nodiscard]] double depth(std::array<Vec3<double>, 3> const& directions) const {
+        return armDepthMm(m_state, m_parts, m_root, m_chest, m_lengths, m_radius_mm, directions);
+    }
+
+    /// \brief `depth(directions)`, computed once per distinct end while the memo has room.
+    [[nodiscard]] double endDepth(std::array<Vec3<double>, 3> const& directions) {
+        for (std::size_t i = 0; i < m_end_count; ++i) {
+            if (sameDirections(m_ends[i].directions, directions)) return m_ends[i].depth_mm;
+        }
+        double const value = depth(directions);
+        if (m_end_count < k_max_ends) m_ends[m_end_count++] = End{directions, value};
+        return value;
+    }
+
+    PlayerState const& m_state;
+    BoneFrame m_chest;
+    Vec3<Length> m_root;
+    std::array<Length, 3> m_lengths;
+    double m_radius_mm;
+    BodyPartPoses m_parts;
+    std::array<End, k_max_ends> m_ends{};
+    std::size_t m_end_count = 0;
+};
 
 }  // namespace
 
@@ -123,25 +210,7 @@ bool armSweepBlocked(PlayerState const& state, SkeletonPose const& torso,
                      std::array<Vec3<double>, 3> const& from,
                      std::array<Vec3<double>, 3> const& to) {
     if (sameDirections(from, to)) return false;
-    suit::SuitType const suit = state.spawn.suit_type;
-    SuitGeometry const& geometry = suitGeometry(suit);
-    BoneFrame const& chest = torso.bones[toUnderlying(Bone::k_chest)];
-    Vec3<Length> const root = restPointOn(suit, torso, Bone::k_chest, geometry.arm.root);
-    std::array<Length, 3> const lengths = detail::armSegmentLengths(suit);
-    double const radius_mm =
-        static_cast<double>(geometry.arm.segment_radius.numerical_value_in(mm));
-    BodyPartPoses const parts = bodyPartPosesOn(state, torso, BodyLayer::k_drawn);
-    auto const depth = [&](std::array<Vec3<double>, 3> const& directions) {
-        return armDepthMm(state, parts, root, chest, lengths, radius_mm, directions);
-    };
-    double const limit = std::max({depth(from), depth(to), 0.0}) + k_arm_follow_block_mm;
-    Vec3<double> const axis{1.0, 0.0, 0.0};
-    for (double const t : {0.25, 0.5, 0.75}) {
-        std::array<Vec3<double>, 3> sample{};
-        for (std::size_t i = 0; i < 3; ++i) sample[i] = slerpUnit(from[i], to[i], t, axis);
-        if (depth(sample) > limit) return true;
-    }
-    return false;
+    return ArmSweep(state, torso).blocked(from, to);
 }
 
 std::optional<std::array<Vec3<double>, 3>> resolveArmFollow(
@@ -204,12 +273,12 @@ std::optional<std::array<Vec3<double>, 3>> resolveArmFollow(
         return std::nullopt;
     }
     std::array<Vec3<double>, 3> goal = target;
-    if (armSweepBlocked(state, torso, entry.directions, target)) {
+    ArmSweep sweep(state, torso);
+    if (sweep.blocked(entry.directions, target)) {
         for (ArmKeyframe const keyframe : {ArmKeyframe::k_flag_carry, ArmKeyframe::k_fling_ready}) {
             std::array<Vec3<double>, 3> const waypoint =
                 armKeyframeDirections(keyframe, state.spawn.suit_type, 1.0).segment;
-            if (!armSweepBlocked(state, torso, entry.directions, waypoint) &&
-                !armSweepBlocked(state, torso, waypoint, target)) {
+            if (!sweep.blocked(entry.directions, waypoint) && !sweep.blocked(waypoint, target)) {
                 goal = waypoint;
                 break;
             }

@@ -200,7 +200,7 @@ std::string trimmed(std::string const& s) {
     return s.substr(begin, end - begin);
 }
 
-// GET/POST /config's "merged current selection" convenience view: whatever
+// GET /config's "merged current selection" convenience view: whatever
 // the nine active domain files resolve to, as one full-format blob.
 std::string mergedConfigText(std::string const& config_dir) {
     return serializeGameConfig(loadGameConfigFromDomains(config_dir, nullptr));
@@ -367,7 +367,9 @@ std::string loadoutTablesJson() {
             << ",\"energy\":" << stats.energy_max << ",\"regen\":" << stats.energy_regen_per_s
             << ",\"mass_kg\":" << stats.mass_kg << ",\"thrusters\":" << stats.thruster_count
             << ",\"grenades\":" << static_cast<int>(suit::describe(suit).grenades)
-            << ",\"slots\":" << static_cast<int>(stats.weapon_slot_count) << ",\"capacity\":{"
+            << ",\"slots\":" << static_cast<int>(stats.weapon_slot_count)
+            << ",\"radius_mm\":" << suit::describe(suit).radius.numerical_value_in(mm)
+            << ",\"capacity\":{"
             << "\"sidearm\":" << static_cast<int>(cap.sidearm)
             << ",\"small\":" << static_cast<int>(cap.small)
             << ",\"medium\":" << static_cast<int>(cap.medium)
@@ -420,7 +422,8 @@ std::string loadoutTablesJson() {
         }
         out << "],\"refill_s\":" << w.pouch_refill_s << ",\"shot_damage\":" << w.shot_damage
             << ",\"knockback_ns\":" << w.knockback_ns << ",\"rate\":" << w.shots_per_second
-            << ",\"speed_kph\":" << w.muzzle_speed_kph << ",\"splash_m\":" << w.splash_radius_m
+            << ",\"cooldown_s\":" << w.cooldown_s << ",\"speed_kph\":" << w.muzzle_speed_kph
+            << ",\"splash_m\":" << w.splash_radius_m
             << ",\"magazine\":" << static_cast<int>(w.magazine)
             << ",\"reload_s\":" << w.magazine_reload_s
             << ",\"arm_only\":" << (w.arm_only ? "true" : "false") << "}";
@@ -506,7 +509,9 @@ std::string loadoutTablesJson() {
             if (!first_blast) out << ",";
             first_blast = false;
             out << "{\"chassis\":" << jsonString(std::string(weapon::name(chassis)))
-                << ",\"payload\":" << jsonString(std::string(weapon::name(payload)))
+                << ",\"payload\":" << jsonString(std::string(weapon::name(payload))) << ",\"name\":"
+                << jsonString(std::string(
+                       weapon::describe(weapon::armThrowWeapon(chassis, payload)).display_name))
                 << ",\"line\":" << jsonString(grenadeBlastLine(chassis, payload)) << "}";
         }
     }
@@ -988,7 +993,7 @@ std::string replaysJson(ReplayPanel* panel) {
         }
         replay::ReplayScan const& scan = *entry.cached->scan;
         double const duration_s =
-            static_cast<double>(toNanos(scan.last_time - scan.first_time)) / 1e9;
+            static_cast<double>(toNanos(scan.world_end - scan.world_start)) / 1e9;
         out << ",\"ok\":true,\"map\":" << jsonString(scan.header.map_stem)
             << ",\"role\":" << jsonString(std::string(replay::roleName(scan.header.role)))
             << ",\"fidelity\":"
@@ -1100,6 +1105,7 @@ OpenReplay& openReplay(ReplayPanel* panel, std::string const& name,
     std::optional<std::string> const map_path = replayMapPath(*panel, stem);
     if (!map_path.has_value()) throw std::runtime_error("map '" + stem + "' not found");
     auto map = std::make_unique<GameMap>(loadMap(*map_path));
+    dropSkyboxPixels(*map);  // only overview frames read this map, never the sky
     panel->open = OpenReplay{name, *stamp, std::move(reader), std::move(map)};
     return *panel->open;
 }
@@ -1194,7 +1200,6 @@ std::optional<int> parseSetupInt(std::string const& text) {
 
 /// \brief The player domain's active name, or nullopt unless it is a known player
 ///   (`isKnownPlayer`: valid, not protected, its `.player.cfg` present).
-/// \todo ISSUE 26-10-12-06 First-start setup leftovers
 std::optional<std::string> activePlayerSet(std::string const& config_dir) {
     std::string const name = readActiveSelection(config_dir).at(ConfigSection::k_player);
     if (!isKnownPlayer(config_dir, name)) return std::nullopt;
@@ -1480,59 +1485,6 @@ void ConfigServer::servePanel(std::string const& config_dir,
         } else if (request.method == "POST" && request.target == "/configs/active") {
             writeActiveSelection(config_dir, parseActiveSelectionText(request.body));
             respond(fd, "200 OK", "text/plain", "saved active selection\n");
-        } else if (request.method == "POST" && request.target == "/config") {
-            // Replaces all nine ACTIVE domain files at once (a merged-view
-            // convenience write): parsed once as the full-format blob, then
-            // re-split and written per domain so each domain file only ever
-            // holds its own keys.
-            std::vector<std::string> warnings;
-            GameConfig const parsed = parseGameConfig(request.body, &warnings);
-            std::map<ConfigSection, std::string> const selection = readActiveSelection(config_dir);
-            std::map<std::string, std::string> changed_read_only;
-            for (ConfigSection const domain : allConfigSections()) {
-                std::string const& name = selection.at(domain);
-                if (!isReadOnlyConfigFile(name, domain)) continue;
-                GameConfig read_only_config = loadGameConfigNamedSet(config_dir, name);
-                read_only_config.player_uid = parsed.player_uid;
-                if (!domainDiffers(domain, parsed, read_only_config)) continue;
-                std::string& domains_changed = changed_read_only[name];
-                if (!domains_changed.empty()) domains_changed += ", ";
-                domains_changed += configSectionName(domain);
-            }
-            if (!changed_read_only.empty()) {
-                std::string body;
-                for (auto const& [name, domains_changed] : changed_read_only) {
-                    body += name + " is read-only: " + domains_changed +
-                            " changed; save under another name\n";
-                }
-                respond(fd, "409 Conflict", "text/plain", body);
-                platform::closeSocket(fd);
-                continue;
-            }
-            std::error_code ec;
-            std::filesystem::create_directories(config_dir, ec);
-            std::string report;
-            bool write_failed = false;
-            for (ConfigSection const domain : allConfigSections()) {
-                std::string const name = selection.at(domain);
-                if (isReadOnlyConfigFile(name, domain)) continue;
-                std::string const path = config_dir + "/" + domainFileName(name, domain);
-                std::ofstream file(path, std::ios::trunc);
-                if (!file) {
-                    write_failed = true;
-                    report += "could not write " + path + "\n";
-                    continue;
-                }
-                file << serializeGameConfigDomain(domain, parsed);
-            }
-            if (write_failed) {
-                respond(fd, "500 Internal Server Error", "text/plain", report);
-            } else {
-                report = "saved " + config_dir + "\n" + report;
-                for (std::string const& warning : warnings) report += warning + "\n";
-                report += hudLayoutReport(parsed);
-                respond(fd, "200 OK", "text/plain", report);
-            }
         } else if ((request.method == "GET" || request.method == "POST") &&
                    parseConfigsPath(request.target, &domain_name, &config_name)) {
             std::optional<ConfigSection> const domain = configSectionFromName(domain_name);

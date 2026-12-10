@@ -23,7 +23,26 @@ cc_library(
         "//unbound/game:bot_limit",
         "//unbound/game:game_mode",
         "//unbound/game:offered_modes",
+        "//unbound/game:player_limit",
         "//unbound/game:round_roster",
+    ],
+)
+
+# What the server_clamp value means for the allowed views: header-only pure predicates for both
+# binaries.
+cc_library(
+    name = "server_clamp",
+    hdrs = ["server_clamp.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "server_clamp_test",
+    srcs = ["server_clamp_test.cc"],
+    deps = [
+        ":server_clamp",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 
@@ -72,6 +91,7 @@ cc_test(
         "//unbound/game:bot_limit",
         "//unbound/game:game_mode",
         "//unbound/game:offered_modes",
+        "//unbound/game:player_limit",
         "//unbound/game:round_roster",
         "@googletest//:gtest",
         "@googletest//:gtest_main",

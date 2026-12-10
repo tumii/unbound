@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 // Argv parsing, shared by BOTH binaries: the client reads every mode, the
@@ -107,6 +108,10 @@ struct NetConfig {
 ///   (--host, --connect, --serve, --play, --tutorial, --replay, --configure) always wins.
 ///   Composes with applyPortableDefaults in either order. Pure.
 [[nodiscard]] NetConfig applyFirstStartGuard(NetConfig parsed, bool setup_needed);
+
+/// \brief `program` followed by argv[1..argc), each preceded by one space: the command line a
+///   profile capture's summary names. argv[0] is not read. Pure.
+[[nodiscard]] std::string commandLineText(std::string_view program, int argc, char** argv);
 
 }  // namespace unbound::app
 

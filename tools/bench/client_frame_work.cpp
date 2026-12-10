@@ -64,6 +64,12 @@ ClientFrameWork::ClientFrameWork(DebrisBenchOptions debris)
       m_overlays(profile::ThreadProfileSettings{"overlays", std::nullopt, 0,
                                                 profile::k_main_frame_budget_ns}) {}
 
+void ClientFrameWork::startDebrisWorker(GameMap const& map) {
+    if (!m_debris_options.enabled || m_debris_worker.has_value()) return;
+    m_debris_worker.emplace(map, profile::ThreadProfileSettings{"debris", std::nullopt, 0,
+                                                                profile::k_main_frame_budget_ns});
+}
+
 void ClientFrameWork::settle() {
     m_knowledge.waitIdle();
     m_overlays.waitIdle();
@@ -169,11 +175,7 @@ app::PreviewOverlays const& ClientFrameWork::run(WorldState const& world,
         profile::Scope const debris_scope("main.debris");
         std::vector<render::DebrisSuit> const suits =
             debrisSuitsOf(world, presentation, viewer_id, m_debris_options);
-        if (!m_debris_worker.has_value()) {
-            m_debris_worker.emplace(
-                map, profile::ThreadProfileSettings{"debris", std::nullopt, 0,
-                                                    profile::k_main_frame_budget_ns});
-        }
+        startDebrisWorker(map);
         m_debris_pieces = m_debris_worker->update(suits, world.explosions, toNanos(world.tick), 0);
     }
     return m_assembled;

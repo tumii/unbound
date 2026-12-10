@@ -40,7 +40,8 @@ layout(set = 1, binding = 0) uniform TubeParams {
 } u;
 
 layout(set = 1, binding = 1) uniform DrawParams {
-    uvec4 first_record;  // x: the record entity.frag reads
+    // x: the record entity.frag reads
+    uvec4 first_record;
 } d;
 
 layout(location = 0) out vec3 v_normal;
@@ -52,7 +53,8 @@ layout(location = 5) flat out float v_skin_girth_mm;
 layout(location = 6) out vec3 v_around;
 layout(location = 7) out float v_skin_t_mm;
 layout(location = 8) flat out uint v_instance;
-layout(location = 9) flat out vec3 v_camera;  // the camera, in v_model_position's frame
+// the camera, in v_model_position's frame
+layout(location = 9) flat out vec3 v_camera;
 
 // render/tube_skin.hpp tubeCameraPosition.
 vec3 cameraPosition(mat4 m) {

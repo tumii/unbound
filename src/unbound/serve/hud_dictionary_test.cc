@@ -87,10 +87,11 @@ bool hasId(std::string_view id) {
 
 // The type words of HudElementType, as the grammar's `type=` token spells them.
 std::vector<std::string> const k_types = {
-    "panel",         "bar",       "weapons",    "chat",       "fps",          "ping",
-    "debug_vectors", "text",      "line",       "circle",     "keymap",       "minimap",
-    "crosshair",     "score",     "compass",    "announce",   "eventlog",     "player_list",
-    "timeline",      "transport", "speed_dial", "voice_menu", "voice_timers", "queue"};
+    "panel",         "bar",        "weapons",    "chat",       "fps",          "ping",
+    "debug_vectors", "text",       "line",       "circle",     "keymap",       "minimap",
+    "crosshair",     "score",      "compass",    "announce",   "eventlog",     "player_list",
+    "timeline",      "transport",  "speed_dial", "voice_menu", "voice_timers", "queue",
+    "banner",        "match_strip"};
 
 // Every key parseHudElement's \detail and HudElement's members name.
 std::vector<std::string> const k_keys = {
@@ -126,7 +127,8 @@ TEST(HudDictionaryPageTest, EveryTypeHasARow) {
             words.insert(std::string(body.substr(5, body.find(' ') - 5)));
         }
     }
-    EXPECT_EQ(parsed_types.size(), static_cast<std::size_t>(render::HudElementType::k_queue) + 1);
+    EXPECT_EQ(parsed_types.size(),
+              static_cast<std::size_t>(render::HudElementType::k_match_strip) + 1);
     EXPECT_EQ(words, std::set<std::string>(k_types.begin(), k_types.end()));
 }
 

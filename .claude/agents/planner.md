@@ -91,7 +91,8 @@ So before a plan is ready:
 # Probes
 
 When a premise needs a measurement on a built tree, spawn the `prober` subagent (Sonnet 5.5) yourself rather than writing a probe into the plan for the orchestrator to run.
-It applies your code in a throwaway worktree of the current `HEAD`, runs it, and leaves source and output in the main checkout's `generated/probe/<slug>-<n>/` (`output.txt`, `probe.patch`, `BASE`); it never commits and cleans up its worktree and Bazel output base.
+It applies your code in a throwaway worktree of the current `HEAD`, runs it, and leaves source and output in the main checkout's `probes/<slug>-<n>/` (`output.txt`, `probe.patch`, `BASE`); it never commits and cleans up its worktree and Bazel output base.
+`probes/` is git-ignored and Bazel-ignored, so nothing under it builds in the main checkout; to rebuild a probe, apply its `probe.patch` in a worktree.
 
 Nobody reviews a probe, and its numbers go straight into the plan, so you write the code and the prober only runs it.
 The brief carries:
@@ -106,7 +107,7 @@ Before spawning, tell the developer the question and the expected run time in on
 Before using a number, read the prober's list of fixes: a fix that could move a number, or a failed or missing sanity line, means the number does not go into the plan.
 Settle what a round's result changes in the plan before you launch the next round.
 
-The plan cites a probe by its results, its `generated/probe/<slug>-<n>/` path and its `BASE` commit, not by its source: every coder pays for every line of the plan.
+The plan cites a probe by its results, its `probes/<slug>-<n>/` path and its `BASE` commit, not by its source: every coder pays for every line of the plan.
 When the implementation is meant to be a function of the probe, quote that function alone.
 
 Mechanical rules:

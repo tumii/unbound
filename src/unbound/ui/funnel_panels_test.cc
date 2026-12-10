@@ -402,6 +402,23 @@ TEST(FunnelPanelsTest, ColumnLayoutScoreboardClearsTheTeamPanelAndTheSettingsBut
     }
 }
 
+TEST(FunnelPanelsTest, ColumnBoundsContainEveryPartAndNothingBesideTheColumn) {
+    ColumnFrame const frame{1264.0F, 16.0F, 320.0F, 16.0F};
+    for (std::uint8_t teams = 0; teams <= 4; ++teams) {
+        SCOPED_TRACE(static_cast<int>(teams));
+        FunnelColumnLayout const l = funnelColumnLayout(frame, teams, false);
+        PanelRect const bounds = funnelColumnBounds(l);
+        for (PanelRect const& part : {l.team, l.loadout, l.spawn, l.scoreboard, l.settings}) {
+            EXPECT_TRUE(panelContains(bounds, part.x, part.y));
+            EXPECT_TRUE(panelContains(bounds, part.x + part.w, part.y + part.h));
+        }
+        float const mid_y = l.scoreboard.y + (l.scoreboard.h * 0.5F);
+        EXPECT_TRUE(panelContains(bounds, l.scoreboard.x + 1.0F, mid_y));
+        EXPECT_FALSE(panelContains(bounds, l.team.x - 1.0F, mid_y));
+        EXPECT_FALSE(panelContains(bounds, l.team.x + 1.0F, l.settings.y + l.settings.h + 1.0F));
+    }
+}
+
 TEST(FunnelPanelsTest, ColumnLayoutGrowsOnlyTheTeamPanelByOneEqualStepPerTeam) {
     ColumnFrame const frame{1264.0F, 16.0F, 320.0F, 16.0F};
     FunnelColumnLayout const one = funnelColumnLayout(frame, 1, false);

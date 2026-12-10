@@ -92,14 +92,25 @@ class SnapshotIntake {
         std::size_t bytes = 0;
     };
 
-    /// \brief Copies of the part datagrams of `held`, in index order.
-    [[nodiscard]] static std::vector<std::vector<std::byte>> partsOf(HeldTick const& held);
+    /// \brief The joined records of a complete tick takeNewest decoded, kept so rememberComplete
+    ///   need not decode that tick again.
+    struct CompleteDecode {
+        std::int64_t tick_ns = 0;
+        std::optional<std::int64_t> base_tick_ns;
+        SnapshotRecords records;
+    };
+
+    /// \brief Pointers to the part datagrams of `held`, in index order.
+    [[nodiscard]] static std::vector<std::vector<std::byte> const*> partsOf(HeldTick const& held);
 
     SnapshotBaselines m_baselines;
     std::map<std::int64_t, HeldTick> m_ticks;
     std::uint32_t m_map_generation = 0;
     /// The newest tick rememberComplete() returned since the last forget; empty: none.
     std::optional<std::int64_t> m_newest_remembered_ns;
+    /// The last complete decode takeNewest made; cleared by rememberComplete, clear() and
+    /// whenever a held tick is dropped.
+    std::optional<CompleteDecode> m_complete_decode;
 };
 
 }  // namespace unbound

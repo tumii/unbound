@@ -294,7 +294,7 @@ TEST(ClearLaunchStartTest, AnOriginWhoseSphereOverlapsAFaceIsBlockedAndOneClearO
 // One suit's disc fired level into the entrance wall from a capsule touching it.
 // `on_axis_and_push`: the FireEvent and push-back assertions, which the plan makes only for the
 // light case (the heavy launch may or may not count as blocked).
-void discIntoTheWall(suit::SuitType const k_suit, WeaponType const w, bool on_axis_and_push) {
+void discIntoTheWall(suit::SuitType const suit_type, WeaponType const w, bool on_axis_and_push) {
     static GameMap const k_map = loadMap("maps/ubd_skatepark.map.ubd");
     constexpr double k_cx = 120'000.0;
     constexpr double k_cy = 200'000.0;
@@ -303,11 +303,11 @@ void discIntoTheWall(suit::SuitType const k_suit, WeaponType const w, bool on_ax
 
     PlayerState p;
     p.spawn.agent_id = k_shooter;
-    p.spawn.suit_type = k_suit;
-    p.live.vitals.energy = suit::describe(k_suit).energy;
-    p.live.vitals.armor = suit::describe(k_suit).armor;
-    Vec3Point<ExactLength> const feet = pointAt(face_x - capsuleRadiusMm(k_suit) - 1, 200'000,
-                                                muzzle_z - capsuleHeightMm(k_suit) * 3 / 4);
+    p.spawn.suit_type = suit_type;
+    p.live.vitals.energy = suit::describe(suit_type).energy;
+    p.live.vitals.armor = suit::describe(suit_type).armor;
+    Vec3Point<ExactLength> const feet = pointAt(face_x - capsuleRadiusMm(suit_type) - 1, 200'000,
+                                                muzzle_z - capsuleHeightMm(suit_type) * 3 / 4);
     p.live.body.position = feet;
     p.live.body.prev_position = feet;
     p.live.look.view_yaw = 0;

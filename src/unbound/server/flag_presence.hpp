@@ -3,9 +3,13 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
+#include <string>
+#include <string_view>
 #include <vector>
 
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/map_flag_modes.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/state/flag.hpp"
 
@@ -31,6 +35,18 @@ enum class FlagSeed : std::uint8_t { k_none, k_merc, k_numbered };
 ///   k_slice_wars; else k_one_flag when flagScoringOn(rules) (the rabbit and ftdm presets, or
 ///   any rules a setting turned that way); else k_none. Pure; total.
 [[nodiscard]] FlagModeNeed flagModeNeed(ModeRules const& rules);
+
+/// \brief Why a match under `rules` cannot run on a map offering `offered`, as the line the
+///   sender (or the start-up console) reads; nullopt when it can.
+/// \detail flagModeNeed(rules) == k_two_flag and !offered.two_flag: "<mode_name> needs a
+///   two-flag map; <map_stem> is not one". k_one_flag and !offered.one_flag: "<mode_name> needs
+///   a one-flag map; <map_stem> is not one". k_none, or the needed flag set offered: nullopt.
+///   The other flag set being offered or not never matters. `mode_name` and `map_stem` are
+///   copied unchanged. THE predicate both command executors and both start paths use. Pure.
+[[nodiscard]] std::optional<std::string> flagModeRefusal(ModeRules const& rules,
+                                                         std::string_view mode_name,
+                                                         MapFlagModes offered,
+                                                         std::string_view map_stem);
 
 /// \brief Which flags a match under `rules` seeds: k_numbered for k_two_flag, k_merc for
 ///   k_one_flag; for k_none, k_numbered when `rules.kind` is ModeKind::k_roam (free play and the

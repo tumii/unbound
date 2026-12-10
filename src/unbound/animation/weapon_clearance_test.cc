@@ -136,13 +136,6 @@ double posedPartOutsideMm(PlayerState const& state, BodyPartPose const& part, do
                                   Vec3<Length>{x * mm, y * mm, z * mm});
 }
 
-/// Whether `p` lies strictly inside `part`, and how deep (mm) when it does.
-std::optional<double> penetration(PlayerState const& state, BodyPartPose const& part, P3 p) {
-    double const depth = -posedPartOutsideMm(state, part, p.x, p.y, p.z);
-    if (depth > 0.0) return depth;
-    return std::nullopt;
-}
-
 /// A sphere bounding `part` (centre, radius, mm); a tapered box may be wider at its bottom face
 /// than its top half extent, so the larger of the two counts.
 std::pair<P3, double> bound(BodyPartPose const& part) {
@@ -177,12 +170,12 @@ enum class ArmParts : std::uint8_t { k_included, k_excluded };
 
 /// The deepest penetration of any sample of the posed box `pose` of `weapon` (every spin, the
 /// trigger box excepted: it sits in the fist) into any part of `body` (without the holding arm
-/// parts when `arm_parts` is `k_excluded`), with a description of where; nullopt when clear.
-std::optional<std::pair<double, std::string>> deepestClash(PlayerState const& state,
-                                                           WeaponBoxPose const& pose,
-                                                           weapon::WeaponType weapon,
-                                                           BodyPartPoses const& body,
-                                                           ArmParts arm_parts) {
+/// parts when `arm_parts` is `k_excluded`), with a description of where; nullopt when clear. When
+/// `nearest_clear_mm` is set, it is lowered to the smallest distance (mm) outside a body part of
+/// any sample that lies outside the part but within its bounding sphere.
+std::optional<std::pair<double, std::string>> deepestClash(
+    PlayerState const& state, WeaponBoxPose const& pose, weapon::WeaponType weapon,
+    BodyPartPoses const& body, ArmParts arm_parts, double* nearest_clear_mm = nullptr) {
     std::optional<std::pair<double, std::string>> deepest;
     for (int spin_step = 0; spin_step < k_spin_steps; ++spin_step) {
         double const spin = 2.0 * std::numbers::pi * spin_step / k_spin_steps;
@@ -205,15 +198,20 @@ std::optional<std::pair<double, std::string>> deepestClash(PlayerState const& st
                 if (points.empty()) points = samples(part);
                 for (P3 const& p : points) {
                     if (length3(p - body_center) >= body_bound) continue;
-                    std::optional<double> const depth = penetration(state, body.parts[j], p);
-                    if (!depth.has_value() || (deepest.has_value() && *depth <= deepest->first)) {
+                    double const outside = posedPartOutsideMm(state, body.parts[j], p.x, p.y, p.z);
+                    if (outside >= 0.0) {
+                        if (nearest_clear_mm != nullptr) {
+                            *nearest_clear_mm = std::min(*nearest_clear_mm, outside);
+                        }
                         continue;
                     }
+                    double const depth = -outside;
+                    if (deepest.has_value() && depth <= deepest->first) continue;
                     std::ostringstream where;
                     where << "weapon part " << i << " into body part " << j << " (kind "
                           << static_cast<int>(body.parts[j].kind) << ", side "
                           << static_cast<int>(body.parts[j].side) << "), spin step " << spin_step;
-                    deepest = std::pair<double, std::string>{*depth, where.str()};
+                    deepest = std::pair<double, std::string>{depth, where.str()};
                 }
             }
         }
@@ -677,13 +675,15 @@ WeaponAim viewAim(PlayerState const& state, double yaw_deg, double pitch_deg) {
     return weaponAim(state, eyePoint(state) + view * (10'000.0 * mm), view);
 }
 
-// Promises A to C: the deepest clash of the held gun with the body posed by `motion`, or nullopt.
+// Promises A to C: the deepest clash of the held gun with the body posed by `motion`, or nullopt;
+// `nearest_clear_mm` as in `deepestClash`.
 std::optional<std::pair<double, std::string>> motionClash(PlayerState const& state,
                                                           WeaponAim const& aim, Held const& h,
-                                                          BodyMotion const& motion) {
+                                                          BodyMotion const& motion,
+                                                          double* nearest_clear_mm = nullptr) {
     WeaponBoxPose const pose = firingWeaponPose(state, aim, h.slot);
     BodyPartPoses const body = posedBodyPartPoses(state, aim, k_now, motion);
-    return deepestClash(state, pose, h.weapon, body, ArmParts::k_excluded);
+    return deepestClash(state, pose, h.weapon, body, ArmParts::k_excluded, nearest_clear_mm);
 }
 
 // Promise D: how far the right wrist target lies beyond the arm's reach from the right shoulder
@@ -711,11 +711,14 @@ std::vector<int> pitchesDeg(int limit) {
     return pitches;
 }
 
-// What a demoted promise measured on one suit: the deepest clash of
-// a held gun with the body and the largest reach shortfall of the right wrist, each with where.
+// What a demoted promise measured on one suit: the deepest clash of a held gun with the body, the
+// smallest clearance of a held gun from the body, and the largest reach shortfall of the right
+// wrist, each with where.
 struct Measured {
     double clash_mm = 0.0;
     std::string clash_where;
+    double clear_mm = std::numeric_limits<double>::infinity();
+    std::string clear_where;
     double shortfall_mm = -1e18;
     std::string shortfall_where;
 };
@@ -725,11 +728,18 @@ using Tally = std::array<Measured, 3>;
 
 std::size_t suitIndex(suit::SuitType suit) { return static_cast<std::size_t>(suit); }
 
-// Records the pose `where` of `h` on `tally`: its clash depth and its reach shortfall.
+// Records the pose `where` of `h` on `tally`: its clash depth, its clearance and its reach
+// shortfall.
 void measure(Tally& tally, PlayerState const& state, WeaponAim const& aim, Held const& h,
              BodyMotion const& motion, std::string const& where) {
     Measured& m = tally[suitIndex(state.spawn.suit_type)];
-    std::optional<std::pair<double, std::string>> const clash = motionClash(state, aim, h, motion);
+    double clear_mm = std::numeric_limits<double>::infinity();
+    std::optional<std::pair<double, std::string>> const clash =
+        motionClash(state, aim, h, motion, &clear_mm);
+    if (clear_mm < m.clear_mm) {
+        m.clear_mm = clear_mm;
+        m.clear_where = where;
+    }
     if (clash.has_value() && clash->first > m.clash_mm) {
         m.clash_mm = clash->first;
         m.clash_where = where + ": " + clash->second;
@@ -748,9 +758,11 @@ void report(char const* promise, Tally const& tally, std::array<bool, 3> clash_h
             std::array<bool, 3> reach_holds) {
     for (suit::SuitType const suit : k_suits) {
         Measured const& m = tally[suitIndex(suit)];
-        std::printf("[measured] %s %s: deepest clash %.2f mm (%s); reach shortfall %.2f mm (%s)\n",
-                    promise, std::string(suit::name(suit)).c_str(), m.clash_mm,
-                    m.clash_where.c_str(), m.shortfall_mm, m.shortfall_where.c_str());
+        std::printf(
+            "[measured] %s %s: deepest clash %.2f mm (%s); nearest clearance %.2f mm (%s); reach "
+            "shortfall %.2f mm (%s)\n",
+            promise, std::string(suit::name(suit)).c_str(), m.clash_mm, m.clash_where.c_str(),
+            m.clear_mm, m.clear_where.c_str(), m.shortfall_mm, m.shortfall_where.c_str());
         EXPECT_TRUE(std::isfinite(m.clash_mm)) << suit::name(suit);
         EXPECT_TRUE(std::isfinite(m.shortfall_mm)) << suit::name(suit);
         if (clash_holds[suitIndex(suit)]) {
@@ -783,8 +795,12 @@ void measurePromises(Tally& tally, Stance stance, int pitch_limit_deg, double ah
 }
 
 // Promises A and D standing: grounded, not skiing, view pitches -89 to +89. Measured, not
-// promised where `report` does not assert.
-// ISSUE 26-09-30-13 Promises with thin margins (reach, proportions, body motion)
+// promised where `report` does not assert. Every promise's current margin is the `[measured]`
+// line `report` logs: the deepest clash (0 where it holds), the nearest clearance of a held gun
+// from the body (an upper estimate of a holding clash promise's margin: only samples inside a body
+// part's bounding sphere count, and `inf` means none came that near) and the reach shortfall
+// (negative: the grip is reached with that much to spare). Widening thin margins belongs to a
+// planned pose pass.
 // ISSUE 26-10-01-11 Body motion promises fail in specific cases
 // ISSUE 26-10-01-13 Body-motion and gun-roll test gaps
 // ISSUE 26-10-03-05 Ski knees vs guns and deep dip

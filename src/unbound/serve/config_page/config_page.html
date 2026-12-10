@@ -304,6 +304,8 @@ it ignores it (parsed, no effect).</p>
 <tr id="hud-type-voice_menu"><td>voice_menu</td><td>the open voice-command menu</td><td>size</td><td>team_border, team_bg</td><td>bg (box fill), border, color (key accent, #FFFFFFFF keeps amber; also the outline colour with border &gt; 0 and team_border=0, and the outline's alpha with team_border=1), fill (cell backdrop; empty cells at a third of its alpha) (drawn by the game itself, not the HUD drawer; the poll panel in the same box takes bg and border)</td><td>player</td></tr>
 <tr id="hud-type-voice_timers"><td>voice_timers</td><td>the team's O or D voice-timer countdowns, one line each, the box only as tall as its rows and absent without rows</td><td>size, timers</td><td>timers, team_border, team_bg</td><td>bg, border (also the side letter's colour), font</td><td>player</td></tr>
 <tr id="hud-type-queue"><td>queue</td><td>the spectator queue line: queue place or spectating, and who is up next</td><td>size</td><td>none</td><td>bg, border, color, font</td><td>spectator</td></tr>
+<tr id="hud-type-banner"><td>banner</td><td>the transient round banner ("ROUND OVER", "ROUND 2"), centred on its anchor point; a layout without it shows no banner</td><td>none (size is rejected)</td><td>none</td><td>font</td><td>both</td></tr>
+<tr id="hud-type-match_strip"><td>match_strip</td><td>the slice-wars front and shootout "next round" box, its top centred on its anchor point; a layout without it shows neither</td><td>none (size is rejected)</td><td>none</td><td>position only</td><td>both</td></tr>
 </table>
 <p class="dim">Any generic key not listed for a type (for example <code>font</code> on a panel or
 <code>stat</code> on a minimap) is parsed, no effect. <code>enabled</code>, <code>anchor</code>,
@@ -312,7 +314,7 @@ it ignores it (parsed, no effect).</p>
 <ul>
 <li><code>size=</code> is required for panel, bar, weapons, chat, voice_menu, voice_timers, debug_vectors, keymap,
 minimap, score, compass, eventlog, player_list, timeline, transport, speed_dial and queue; rejected for
-crosshair and announce; optional for fps, ping, text, line and circle, which size themselves to their
+crosshair, announce, banner and match_strip; optional for fps, ping, text, line and circle, which size themselves to their
 content.</li>
 <li><code>team_border=1</code> shows only with <code>border</code> &gt; 0 and uses <code>color</code>'s
 alpha; <code>team_bg=1</code> uses <code>bg</code>'s alpha (so <code>bg</code> needs a non-zero alpha).
@@ -355,6 +357,8 @@ never zooms out past the fit that shows the whole field, so the default 2000 sho
 <pre class="hud-example">type=voice_menu name=voice_menu anchor=bottom-left offset=8,-136 size=408,124 bg=#00000070 border=1 team_border=1 team_bg=1</pre>
 <pre class="hud-example">type=voice_timers name=timers_o anchor=top pivot=top-right offset=-8,80 size=220,40 timers=offense bg=#00000070 border=1 team_border=1 team_bg=1 font=13</pre>
 <pre class="hud-example">type=queue name=queue anchor=top offset=0,92 size=320,28 bg=#00000070</pre>
+<pre class="hud-example">type=banner name=banner anchor=top offset=0,260 font=26</pre>
+<pre class="hud-example">type=match_strip name=match_strip anchor=top offset=0,72</pre>
 <p>Rejected lines and the parser's error:</p>
 <pre class="hud-counterexample">type=crosshair anchor=center size=32,32 file=default</pre>
 <p class="dim">unknown key: size</p>
@@ -445,9 +449,10 @@ frame: right, forward (the suit's view direction), up, from its feet.</p>
 <button class="action" id="btn-play-local" onclick="start('local')">Play local</button>
 <button class="action" id="btn-play-host" onclick="start('host')">Play host</button>
 <button class="action" id="btn-serve" onclick="start('serve')">Launch dedicated server</button>
+<p class="dim" id="local-mode-note" style="display:none">local play does not run shootout: Play host or a dedicated server runs it</p>
 <p class="dim" id="host-locked-note" style="display:none">finish the tutorial to unlock (or tick tutorial_completed under play &gt; tutorial with advanced options on)</p>
 <p class="dim">Launch dedicated server runs the headless server (no window, no local player)
-with the map and rules above. Terminate it from the terminal.</p>
+with the map and rules above. Stop it with Ctrl-C in its terminal.</p>
 </div>
 <div class="page" id="page-replays">
 <div class="row"><button class="small" onclick="loadReplays()">refresh</button><span class="dim" id="replays-dir" style="margin-left:0.8em"></span></div>
@@ -578,6 +583,7 @@ function applyModeRows() {
     const off = !!(field && field.modes && !field.modes.includes(values.game_mode));
     row.classList.toggle('off-mode', off);
   }
+  refreshPlayButtons();
 }
 
 function makeRow(parent, field, key, value) {
@@ -628,8 +634,10 @@ const k_hud_anchor_fraction = {
 };
 
 // The `type=`s render/hud_layout.hpp derives their extent from at draw time (fps/ping/text/
-// announce measured text, line/circle their own from/to/radius) rather than a `size=` token.
-const k_hud_content_sized_types = new Set(['fps', 'ping', 'text', 'line', 'circle', 'announce']);
+// announce/banner/match_strip measured text, line/circle their own from/to/radius) rather than a
+// `size=` token.
+const k_hud_content_sized_types =
+    new Set(['fps', 'ping', 'text', 'line', 'circle', 'announce', 'banner', 'match_strip']);
 const k_hud_content_pad = 6;
 
 // Colour reference: hud.cpp's naturalBarColor, copied by value (the preview has no C++ to read
@@ -700,11 +708,16 @@ function hudContentRect(ctx, tokens) {
   const fontPx = Number(tokens.font) || 16;
   const sample = tokens.type === 'fps' ? '999 fps' : tokens.type === 'ping' ? '999 ms' :
                  tokens.type === 'announce' ? 'the flag was taken by player' :
+                 tokens.type === 'banner' ? 'ROUND OVER' :
+                 tokens.type === 'match_strip' ? 'next round' :
                  (tokens.text || '');
   ctx.font = fontPx + 'px monospace';
   const w = ctx.measureText(sample).width;
   const h = fontPx;
-  const pivotFrac = k_hud_anchor_fraction[tokens.pivot || tokens.anchor] || [0, 0];
+  // The banner and the match strip centre their top edge on the anchor point (hud.hpp).
+  const centredTop = tokens.type === 'banner' || tokens.type === 'match_strip';
+  const pivotFrac = centredTop ? [0.5, 0] :
+                    k_hud_anchor_fraction[tokens.pivot || tokens.anchor] || [0, 0];
   return { x: anchor.x - pivotFrac[0] * w, y: anchor.y - pivotFrac[1] * h, w, h };
 }
 
@@ -1464,13 +1477,6 @@ function titleCaseToken(token) {
   return token.split('_').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
 }
 
-// snake_case token -> its first letter upper-cased, each '_' a space ("ground_mine" ->
-// "Ground mine"): the arm line's chassis/payload spelling, as unbound/game/loadout_stats.cpp's.
-function capitalizedToken(token) {
-  const spaced = token.replace(/_/g, ' ');
-  return spaced.charAt(0).toUpperCase() + spaced.slice(1);
-}
-
 function makeSelectRow(parent, field, key, value) {
   const row = document.createElement('div');
   row.className = 'row';
@@ -1993,8 +1999,9 @@ function loadoutArmLine(armItemToken, suit, armWeaponToken, chassisToken, payloa
     return 'Arm: ' + (weapon ? weapon.name : 'none');
   }
   if (armItemToken === 'grapple') return 'Arm: ' + suit.grenades + ' x Grapple';
-  return 'Arm: ' + suit.grenades + ' x ' + capitalizedToken(chassisToken) + ' ' +
-         capitalizedToken(payloadToken);
+  const grenade = loadoutTables.grenade_blasts.find(
+      b => b.chassis === chassisToken && b.payload === payloadToken);
+  return 'Arm: ' + suit.grenades + ' x ' + (grenade ? grenade.name : '');
 }
 
 // One "key = value" row reused by every card field: a plain text/select input built directly
@@ -2108,6 +2115,9 @@ function loadoutWeaponCardLines(weapon) {
   // Two decimals, not one -- a slow-firing weapon's own rate (e.g. the mortar's 0.4762/s)
   // would otherwise round coarsely enough that rate * per-hit visibly disagrees with dps.
   lines.push('rate ' + weapon.rate.toFixed(2) + '/s');
+  // The cooldown names the cadence two rate decimals hide (0.56/s is a 1.8 s cooldown): two
+  // decimals at most, trailing zeros dropped, as app/loadout_panel_model.cpp prints it.
+  if (weapon.cooldown_s > 0) lines.push('cooldown ' + Number(weapon.cooldown_s.toFixed(2)) + ' s');
   lines.push('speed ' + Math.round(weapon.speed_kph) + ' km/h');
   if (weapon.splash_m > 0) lines.push('splash ' + weapon.splash_m.toFixed(1) + ' m');
   if (weapon.magazine > 0) {
@@ -2325,12 +2335,19 @@ function hookTutorialLock() {
   }
   refreshPlayButtons();
 }
+// Play local also greys while game_mode is shootout: local play does not run that mode.
 function refreshPlayButtons() {
   const locked = values.tutorial_completed !== 'true';
+  const localModeOff = values.game_mode === 'shootout';
   for (const id of ['btn-play-local', 'btn-play-host', 'btn-play-connect']) {
     const button = document.getElementById(id);
-    if (button) button.disabled = locked || (id === 'btn-play-connect' && (serverFullLock || serverVersionLock));
+    if (button) {
+      button.disabled = locked || (id === 'btn-play-connect' && (serverFullLock || serverVersionLock)) ||
+                        (id === 'btn-play-local' && localModeOff);
+    }
   }
+  const localModeNote = document.getElementById('local-mode-note');
+  if (localModeNote) localModeNote.style.display = localModeOff ? '' : 'none';
   for (const id of ['play-locked-note', 'host-locked-note']) {
     const note = document.getElementById(id);
     if (note) note.style.display = locked ? '' : 'none';
@@ -2400,9 +2417,14 @@ async function saveDomainsUnder(domains, name) {
   return true;
 }
 // The bar's save: under `name`, or over the domain's selected config when `name` is empty; a
-// resulting read-only name asks for another name first and saves nothing on cancel.
+// resulting read-only name asks for another name first and saves nothing on cancel. An unchanged
+// domain saved over its own selected config writes nothing (status "no changes to save").
 async function saveDomainConfigAs(domain, name) {
   if (!name) name = activeSelection[domain];
+  if (name === activeSelection[domain] && serializeDomain(domain) === loadedText[domain]) {
+    document.getElementById('status').textContent = 'no changes to save';
+    return;
+  }
   if (isReadOnlyConfig(domain, name)) {
     name = promptReadOnlyName([domain]);
     if (name === null) return;
@@ -2413,22 +2435,20 @@ async function saveDomainConfigAs(domain, name) {
   renderCfgBar(domain);
 }
 
-function serialize() {
-  return keyOrder.map(k => k + ' = ' + savedValue(k)).join('\n') + '\n';
-}
 // The active-selection file (domain = name per line): which saved config each
 // domain launches with. Persisted before every start so a spawned child
 // (which reads active.cfg fresh off disk) inherits exactly what's selected
-// here -- the same "shared working directory" trick /config already relies
-// on.
+// here -- the same "shared working directory" trick the domain files rely on.
 function activeSelectionText() {
   let out = '';
   for (const domain of domains) out += domain + ' = ' + activeSelection[domain] + '\n';
   return out;
 }
 // save(): domains changed on top of a read-only config are first saved under a prompted name
-// (and made active), then active.cfg is written BEFORE the merged /config, so the server resolves
-// the new names and never writes a default file. Resolves true only when everything was saved.
+// (and made active); every other domain whose selected config is writable is then written over
+// it (POST /configs/<domain>/<name>, read-only ones are left alone), and active.cfg last, also
+// after a failed write, so it always names the files written so far. Resolves true only when
+// everything was saved.
 async function save() {
   const protectedChanged = [];
   for (const domain of domains) {
@@ -2436,20 +2456,28 @@ async function save() {
         serializeDomain(domain) !== loadedText[domain])
       protectedChanged.push(domain);
   }
+  let ok = true;
   if (protectedChanged.length > 0) {
     const name = promptReadOnlyName(protectedChanged);
     if (name === null) return false;
-    if (!(await saveDomainsUnder(protectedChanged, name))) return false;
+    ok = await saveDomainsUnder(protectedChanged, name);
+  }
+  let report = '';
+  for (const domain of domains) {
+    if (!ok) break;
+    if (protectedChanged.includes(domain) || isReadOnlyConfig(domain, activeSelection[domain]))
+      continue;
+    const r = await fetch('/configs/' + domain + '/' + activeSelection[domain],
+                          { method: 'POST', body: serializeDomain(domain) });
+    report += await r.text();
+    if (!r.ok) ok = false;
+    else loadedText[domain] = serializeDomain(domain);
   }
   await fetch('/configs/active', { method: 'POST', body: activeSelectionText() });
-  const r = await fetch('/config', { method: 'POST', body: serialize() });
-  document.getElementById('status').textContent = await r.text();
-  if (r.ok) {
-    for (const domain of domains) loadedText[domain] = serializeDomain(domain);
-  }
+  if (report) document.getElementById('status').textContent = report;
   await loadConfigsList();
   for (const domain of domains) renderCfgBar(domain);
-  return r.ok;
+  return ok;
 }
 async function queryServer() {
   const address = document.getElementById('play-address').value.trim();
@@ -2585,13 +2613,15 @@ function drawWatchFrame(overview, canvas = document.getElementById('play-map'),
     ctx.arc(sx, sy, 1.5, 0, 2 * Math.PI);
     ctx.fill();
   }
-  // ISSUE 26-09-20-22 config_server hardcoded suit/loadout lists
-  const suitRadii = [3, 4, 5];
+  // Each agent's disc is its suit's capsule radius (/loadout_tables "radius_mm", suits in
+  // SuitType order), never smaller than 3 px.
   for (const a of overview.agents) {
     const [sx, sy] = toScreen(a.x, a.y);
+    const suitRow = loadoutTables.suits[a.suit];
+    const radius_mm = suitRow ? suitRow.radius_mm : 0;
     ctx.fillStyle = a.color;
     ctx.beginPath();
-    ctx.arc(sx, sy, suitRadii[a.suit] || 4, 0, 2 * Math.PI);
+    ctx.arc(sx, sy, Math.max(radius_mm * scale, 3), 0, 2 * Math.PI);
     ctx.fill();
     ctx.strokeStyle = 'black';
     ctx.lineWidth = 1;
@@ -2673,6 +2703,12 @@ function replayCell(row, text) {
   return td;
 }
 async function loadReplays() {
+  // A reload drops the preview: its file may be gone or changed.
+  stopReplayPlay();
+  replayFile = null;
+  replayTerrain = null;
+  document.getElementById('replay-preview').style.display = 'none';
+  document.getElementById('replays-info').textContent = 'click a replay to preview it.';
   const r = await (await fetch('/replays')).json();
   document.getElementById('replays-dir').textContent = r.dir;
   const table = document.getElementById('replays-table');
@@ -2688,7 +2724,6 @@ async function loadReplays() {
   table.appendChild(head);
   for (const rep of r.replays) {
     const row = document.createElement('tr');
-    row.style.cursor = 'pointer';
     if (!rep.ok) {
       const td = replayCell(row, rep.file + ' -- broken: ' + rep.error);
       td.colSpan = 7;
@@ -2697,6 +2732,7 @@ async function loadReplays() {
       continue;
     }
     row.title = rep.file;
+    row.style.cursor = 'pointer';
     replayCell(row, rep.map);
     replayCell(row, rep.role);
     replayCell(row, rep.fidelity);

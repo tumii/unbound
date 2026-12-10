@@ -63,7 +63,7 @@ void SoundMixer::releaseLoop(Loop* loop) {
     if (loop->source.kind == LoopKind::k_spin) loop->voice->setSpinLevels({0.0, 0.0});
 }
 
-void SoundMixer::setScene(SoundScene scene) {
+void SoundMixer::setScene(SoundScene const& scene) {
     if (scene.tape.epoch_ns > m_epoch_ns) adoptEpoch(scene.tape.epoch_ns);
     m_tape = scene.tape;
     m_scene_stamp_ns = scene.stamp_ns;
@@ -154,6 +154,7 @@ void SoundMixer::setScene(SoundScene scene) {
         loop.voice->setSpinLevels(source->spin_levels);
         m_loops.emplace(LoopKey{source->source_id, source->kind, source->weapon}, std::move(loop));
     }
+    m_newcomer_waiting = !waiting.empty();
 }
 
 std::shared_ptr<std::vector<float> const> SoundMixer::cuePcm(SoundEvent const& event) {
@@ -339,9 +340,10 @@ std::vector<LoopVoiceInfo> SoundMixer::loopVoices() const {
 }
 
 void applySoundPoll(SoundMixer* mixer, std::vector<SoundEvent> const& events,
-                    ListenerPose const& listener, SoundScene scene, SoundKindVolumes volumes) {
+                    ListenerPose const& listener, SoundScene const* scene,
+                    SoundKindVolumes volumes) {
     mixer->setListener(listener);
-    mixer->setScene(std::move(scene));
+    if (scene != nullptr) mixer->setScene(*scene);
     mixer->setKindVolumes(volumes);
     for (SoundEvent const& event : events) mixer->push(event);
 }

@@ -50,27 +50,29 @@ TEST(CaptureHudPresetsTest, NoPresetIsACleanPictureAndTheOthersAreNot) {
     EXPECT_TRUE(render::hasEnabledElement(presetLayout("pov")));
 }
 
-TEST(CaptureHudPresetsTest, VideoPresetHoldsScoreEventlogAndAnnounceOnly) {
+TEST(CaptureHudPresetsTest, VideoPresetHoldsScoreEventlogAnnounceAndTheMatchBannersOnly) {
     render::HudLayout const layout = presetLayout("video");
     EXPECT_TRUE(layout.errors.empty());
     std::multiset<HudElementType> const types = typesOf(layout);
     EXPECT_EQ(std::set<HudElementType>(types.begin(), types.end()),
               (std::set<HudElementType>{HudElementType::k_score, HudElementType::k_eventlog,
-                                        HudElementType::k_announce}));
+                                        HudElementType::k_announce, HudElementType::k_banner,
+                                        HudElementType::k_match_strip}));
     expectNoReplayControls(types);
 }
 
-TEST(CaptureHudPresetsTest, PovPresetHoldsTheFifteenPlayerHudElements) {
+TEST(CaptureHudPresetsTest, PovPresetHoldsThePlayerHudElementsAndTheMatchBanners) {
     render::HudLayout const layout = presetLayout("pov");
     EXPECT_TRUE(layout.errors.empty());
     std::multiset<HudElementType> const types = typesOf(layout);
-    EXPECT_EQ(types.size(), 15U);
-    EXPECT_EQ(std::set<HudElementType>(types.begin(), types.end()),
-              (std::set<HudElementType>{HudElementType::k_panel, HudElementType::k_bar,
-                                        HudElementType::k_weapons, HudElementType::k_chat,
-                                        HudElementType::k_crosshair, HudElementType::k_minimap,
-                                        HudElementType::k_score, HudElementType::k_compass,
-                                        HudElementType::k_announce, HudElementType::k_eventlog}));
+    EXPECT_EQ(types.size(), 17U);
+    EXPECT_EQ(
+        std::set<HudElementType>(types.begin(), types.end()),
+        (std::set<HudElementType>{
+            HudElementType::k_panel, HudElementType::k_bar, HudElementType::k_weapons,
+            HudElementType::k_chat, HudElementType::k_crosshair, HudElementType::k_minimap,
+            HudElementType::k_score, HudElementType::k_compass, HudElementType::k_announce,
+            HudElementType::k_eventlog, HudElementType::k_banner, HudElementType::k_match_strip}));
     expectNoReplayControls(types);
 }
 

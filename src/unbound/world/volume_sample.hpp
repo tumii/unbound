@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <vector>
 
 #include "src/unbound/world/map_data.hpp"
@@ -122,12 +123,21 @@ struct SolidInterval {
 /// with an exact point-in-shape test -- the index alone is never enough to
 /// decide membership.
 ///
-/// Pure -- a function of (map, position) only. Owned by value; not written
-/// through a caller-supplied scratch buffer (GUIDELINES: measure before
-/// optimizing, and region/layer counts per column are tiny).
+/// Pure -- a function of (map, position) only. The composition runs in
+/// per-thread scratch buffers, so the returned vector is the only
+/// allocation once those have grown; solidIntervalsInto writes into a
+/// caller's vector instead.
 /// \pre Every layer height of `map` is finite (MapLayer).
 std::vector<SolidInterval> solidIntervals(GameMap const& map, MilliMeterF64 x_mm,
                                           MilliMeterF64 y_mm);
+
+/// \brief Writes `solidIntervals(map, x_mm, y_mm)` into `*out`, replacing its contents.
+/// \detail The same intervals, bounds, faces and normals, bit for bit. Allocates only when `*out`
+///   or the per-thread scratch must grow, so a caller that keeps `*out` across queries does not
+///   allocate per query.
+/// \pre Every layer height of `map` is finite (MapLayer); `out` is not null.
+void solidIntervalsInto(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 y_mm,
+                        std::vector<SolidInterval>* out);
 
 /// \brief `solidIntervals` at world (x_mm, y_mm) composed as if `map.regions[region_id]` were
 ///   absent: layer parity, then every other region in stored order.
@@ -149,7 +159,7 @@ std::vector<SolidInterval> solidIntervalsWithout(GameMap const& map, MilliMeterF
 ///   Out-of-order slabs (a map failing the precondition) can also differ, since the merge assumes
 ///   sorted input. In a column with regions it runs the full interval build and tests its merged
 ///   result, matching `solidIntervals` exactly; the layer-sample and interval scratch buffers are
-///   reused per thread, but the span subtraction and merge still allocate. A bounded pair follows
+///   reused per thread, as are the span subtraction and merge buffers. A bounded pair follows
 ///   the same rule in both paths. Pure in its result.
 /// \pre Every layer height of `map` is finite (MapLayer).
 [[nodiscard]] bool pointInSolidColumn(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 y_mm,
@@ -221,7 +231,9 @@ struct BoundaryContact {
 /// face whose top lies above the cylinder's TOP (fb > z_top_mm; a cylinder [0, 1] against a
 /// face [-5, 0.5] is not held), and a zero-height cylinder at z is held exactly when
 /// fa <= z < fb for some face. Such a region whose span reaches far above the terrain has no
-/// face in open air. k_solid regions are not affected by this paragraph.
+/// face in open air. k_solid regions are not affected by this paragraph. A k_layer_gap void
+/// takes no rock test, so its whole boundary is a wall from inside; bakeMap refuses two such
+/// voids of one gap whose footprints touch, whose shared edge would otherwise hold a body back.
 /// \pre Every layer height of `map` is finite (MapLayer).
 std::vector<BoundaryContact> nearestBoundaries(GameMap const& map,
                                                FootprintCylinder const& cylinder);
@@ -366,6 +378,15 @@ struct BearingFace {
 BearingFace bearingFace(GameMap const& map, FootprintDisc const& disc, MilliMeterF64 z_mm,
                         std::optional<FaceId> prev_face = std::nullopt,
                         MilliMeterF64 rest_tolerance_mm = 2.0 * mm);
+
+/// \brief `bearingFace` for a caller that already holds the disc centre's column, so that column
+///   is not composed a second time.
+/// \detail Returns exactly what the overload without `centre_intervals` returns. Pure.
+/// \pre `centre_intervals` equals `solidIntervals(map, disc.x_mm, disc.y_mm)`; every layer height
+///   of `map` is finite (MapLayer).
+BearingFace bearingFace(GameMap const& map, FootprintDisc const& disc,
+                        std::span<SolidInterval const> centre_intervals, MilliMeterF64 z_mm,
+                        std::optional<FaceId> prev_face, MilliMeterF64 rest_tolerance_mm);
 
 /// \brief One vertex of a region's plan-view boundary loop: the point, the shape's own outward
 ///   unit normal there (interior -> exterior, before any void/solid sign flip; see

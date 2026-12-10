@@ -15,6 +15,7 @@
 #include "src/unbound/physics/rubber_patch.hpp"
 #include "src/unbound/physics/step_up.hpp"
 #include "src/unbound/physics/surface_contact.hpp"
+#include "src/unbound/physics/volume_contact.hpp"
 #include "unbound/game/contact.hpp"
 
 namespace unbound {
@@ -325,6 +326,13 @@ BodyContacts resolveBodyContacts(Vec3<Length> const& start_feet, Vec3<Speed> con
     if (contact1.ground && new_pos.z < contact1.ground->height_mm) {
         new_pos.z = contact1.ground->height_mm;
         resolve_contact(contact1.ground->normal);
+    }
+
+    if (std::optional<MilliMeterF64> const open = nearestOpenFeetZ(
+            map, new_pos.x, new_pos.y, new_pos.z, volume.heightMm(), k_ground_epsilon_mm * mm)) {
+        bool const up = *open > new_pos.z;
+        new_pos.z = *open;
+        if (up ? new_v.z < 0.0 * (m / s) : new_v.z > 0.0 * (m / s)) new_v.z = 0.0 * (m / s);
     }
 
     // The wall/ground impact resolution above operates on the real 3D

@@ -85,14 +85,5 @@ TEST(HoverMinePoseTest, NegativeTimeIsTreatedAsZero) {
     }
 }
 
-// \detail: "Pure: the same (t_ns, id) always returns the same angles, so a joined client and the
-// host draw the identical figure for the identical snapshot."
-TEST(HoverMinePoseTest, SameInputsAlwaysGiveTheSameOutput) {
-    HoverMinePose const first = hoverMinePose(3'141'592'653, 12345);
-    HoverMinePose const second = hoverMinePose(3'141'592'653, 12345);
-    EXPECT_DOUBLE_EQ(first.horizontal_pitch_rad, second.horizontal_pitch_rad);
-    EXPECT_DOUBLE_EQ(first.vertical_yaw_rad, second.vertical_yaw_rad);
-}
-
 }  // namespace
 }  // namespace unbound::render

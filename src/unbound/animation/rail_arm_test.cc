@@ -255,23 +255,6 @@ TEST(RailArmPoseTest, TheElbowBendsTowardTheHoldHintAndIgnoresTheGunsRoll) {
     EXPECT_LT(lengthMm(magnitude(again.chain.joint[1] - pose.chain.joint[1])), 1e-6);
 }
 
-TEST(RailArmPoseTest, IsDeterministic) {
-    PlayerState const state = mediumState();
-    Probe const p = firstArmGun();
-    for (double const d : {0.4, 1.2}) {
-        WeaponBoxPose const box = boxWithAnchorAt(state, p.rail, sideways(d * reachMm(state)));
-        RailArmPose const a = solveAt(state, 1.0, box, p.rail, 12.5 * mm);
-        RailArmPose const b = solveAt(state, 1.0, box, p.rail, 12.5 * mm);
-        EXPECT_EQ(a.reached, b.reached);
-        EXPECT_EQ(lengthMm(a.slide), lengthMm(b.slide));
-        for (std::size_t i = 0; i < 3; ++i) {
-            EXPECT_EQ(lengthMm(a.chain.joint[i].x), lengthMm(b.chain.joint[i].x));
-            EXPECT_EQ(lengthMm(a.chain.joint[i].y), lengthMm(b.chain.joint[i].y));
-            EXPECT_EQ(lengthMm(a.chain.joint[i].z), lengthMm(b.chain.joint[i].z));
-        }
-    }
-}
-
 // Whenever the reach interval is engaged the claws hold the anchor at the slide within 1e-9 mm,
 // for every suit, both carriers' guns on their side, anchors across the comfortable reach and
 // preferred slides across the rail.

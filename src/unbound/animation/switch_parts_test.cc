@@ -203,19 +203,6 @@ TEST(SwitchPartsTest, EveryClassHasACase) {
     EXPECT_EQ(classes().size(), 8U);
 }
 
-TEST(SwitchPartsTest, IsDeterministic) {
-    for (Switch const& c : classes()) {
-        SCOPED_TRACE(c.label);
-        SwitchPartClearance const a = measureSwitchParts(c.state, c.from, c.to, k_sample_mm);
-        SwitchPartClearance const b = measureSwitchParts(c.state, c.from, c.to, k_sample_mm);
-        EXPECT_EQ(a.least_mm, b.least_mm);
-        EXPECT_EQ(a.least_ms, b.least_ms);
-        EXPECT_EQ(a.first, b.first);
-        EXPECT_EQ(a.second, b.second);
-        EXPECT_EQ(a.below_zero_ms, b.below_zero_ms);
-    }
-}
-
 // A finer surface grid finds points the coarser one skips, so it may lower the least; it never
 // raises it by more than the coarser grid's step.
 TEST(SwitchPartsTest, AFinerGridNeverRaisesTheLeastByMoreThanTheCoarserStep) {

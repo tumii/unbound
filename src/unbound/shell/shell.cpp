@@ -188,9 +188,7 @@ class Frame {
         FunnelContext context{.map = *m_in.map.map};
         context.active_slice = m_s.active_slice;
         context.free_heading = sessionFreeHeading(m_s.cameras, m_session);
-        context.respawn_hold =
-            spawnHoldFromDelay(sessionRespawnDelayS(m_s.funnel, m_session, m_config));
-        context.make_body = m_in.make_body;
+        context.respawn_hold = spawnHoldFromDelay(sessionRespawnDelayS(m_s.funnel, m_session));
         return context;
     }
 
@@ -231,7 +229,7 @@ class Frame {
             m_s.palette, colorSettingsFromConfig(m_config),
             colorViewerOf(m_session, m_view.local.agent_id, m_view.local.server_team));
         beginDeathFrame(m_s.death, m_s.screen, m_view, m_in.now_ns,
-                        spawnHoldFromDelay(sessionRespawnDelayS(m_s.funnel, m_session, m_config)),
+                        spawnHoldFromDelay(sessionRespawnDelayS(m_s.funnel, m_session)),
                         m_s.request_ids, m_out.requests);
         m_spawn_button_shown = heldForRelease(m_view.local);
         m_body_waiting = m_spawn_button_shown || m_s.death.automatic_respawn_in_flight;
@@ -310,7 +308,6 @@ class Frame {
         context.map_active = panels.map_active;
         context.funnel_key_step =
             ui::funnelKeyStep(panels.team == ui::PanelState::k_active, panels.role_step);
-        context.has_remembered_spawn = m_s.funnel.remembered_spawn.has_value();
         context.have_live_pick = m_s.funnel.have_live_pick;
         context.map_pan_active = m_s.funnel.map_pan_active;
         context.tutorial_map_screen = m_session.tutorial_active &&
@@ -326,6 +323,12 @@ class Frame {
         context.killcam_bindings = &release.killcam;
         context.play_release_bindings = &release.play_release;
         auto const* const press = std::get_if<MouseButtonEvent>(&routed);
+        if (press != nullptr && press->down) {
+            context.over_funnel_column = ui::panelContains(
+                ui::funnelColumnBounds(funnelColumnLayoutFor(m_in.display_width, m_view.team_count,
+                                                             m_s.funnel.join_funnel.roles)),
+                press->x / m_in.ui_scale, press->y / m_in.ui_scale);
+        }
         if (press != nullptr && press->down && press->button == k_button_left) {
             context.over_spawn_button =
                 m_spawn_button_shown &&
@@ -583,7 +586,6 @@ class Frame {
         owners.tutorial_dialog_open = m_panels.tutorial_dialog_open;
         owners.fly_active = cameras.debug_spectate;
         owners.spectating = cameras.spectating;
-        owners.has_body = !cameras.spectating;
         owners.spectator_look_held = m_spectator_look_held;
         owners.app_mode = m_s.screen.app_mode;
         owners.view_mode = cameras.view_mode;
@@ -755,8 +757,8 @@ class Frame {
         step_context.top_view_pose = top_view_pose;
         step_context.map = &map;
         CameraState const& cameras = m_s.cameras;
-        std::vector<PlayerState> const targets = spectatorTargets(cameras, m_view);
         if (spectatorCamerasOn(cameras) && m_in.supports_mouselook) {
+            std::vector<PlayerState> const targets = spectatorTargets(cameras, m_view);
             ui::SpectateState const destination_target{true, cameras.spectator_camera.target()};
             if (PlayerState const* const agent = ui::followedAgent(targets, destination_target);
                 agent != nullptr) {
@@ -897,7 +899,8 @@ class Frame {
                 app::spawnButtonText(local_view.spawn_hold_left, local_view.spawn_release_ready),
                 local_view.spawn_release_ready,
                 paletteTeam(m_s.palette, local_view.server_team).effect,
-                std::string(app::spawnButtonKeyHint(on_spawn_screen)), m_spawn_button_rect};
+                app::spawnButtonKeyHint(app::bindingKeyLabel(m_config.bind_respawn)),
+                m_spawn_button_rect};
         }
         std::int64_t const hold_ns = toNanos(snapshot.live.vitals.spawn_hold_remaining_ns);
         if (local_view.has_body && hold_ns > 0 && !m_spawn_button_shown) {

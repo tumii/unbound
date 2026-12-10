@@ -3,6 +3,7 @@
 #pragma once
 
 #include <atomic>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -76,6 +77,25 @@ class UdpChannel : public Channel {
     /// \detail Well past the player counts a prototype listen-server serves.
     static constexpr std::size_t k_max_peers = 72;
 
+    /// \brief The most datagrams one receive() call reads off the socket; the rest stay queued
+    ///   for the next call.
+    /// \detail Several times what 32 clients send in one host tick, so it never holds back honest
+    ///   traffic; under a flood it keeps one receive() call short enough for the caller's loop to
+    ///   go on ticking.
+    static constexpr std::size_t k_max_datagrams_per_receive = 1024;
+
+    /// \brief Verified out-of-band queries answered per source IPv4 address (any port) within one
+    ///   k_query_window; further verified queries from that address are dropped unanswered.
+    /// \detail A browser panel asks a few times a second, so several watchers behind one address
+    ///   stay under it; it bounds the reply bytes one address can draw from the host's uplink.
+    static constexpr std::size_t k_query_answers_per_window = 16;
+    /// \brief The window k_query_answers_per_window counts over, starting at an address's first
+    ///   answered query after the previous window ended.
+    static constexpr std::chrono::milliseconds k_query_window{1000};
+    /// \brief Addresses the query limit tracks at once; while every tracked address is inside its
+    ///   window, a verified query from an untracked address is dropped unanswered.
+    static constexpr std::size_t k_query_limit_addresses = 256;
+
     /// \brief Binds a non-blocking UDP socket on all interfaces to `local_port`
     ///   (0 = OS-assigned ephemeral).
     /// \throws std::runtime_error on failure.
@@ -132,13 +152,15 @@ class UdpChannel : public Channel {
     ///   setLatchFilter was called. Per query datagram of n bytes from address A:
     ///   - n < 9 (shorter than the request byte plus the token): dropped, no reply.
     ///   - the last 8 bytes equal A's token: answered with `responder()`'s bytes, fragmented as
-    ///     every outgoing payload is and carrying no token trailer.
+    ///     every outgoing payload is and carrying no token trailer, while A's address is within
+    ///     k_query_answers_per_window answers this k_query_window (k_query_limit_addresses); else
+    ///     dropped, unanswered and without running the responder.
     ///   - otherwise: answered with the 9-byte token challenge (the challenge tag byte, then A's
     ///     token, little-endian) and nothing else, so a reply to an unverified sender is never
     ///     longer than its request.
     ///   One responder PER request byte (a second call with the same byte replaces the first);
     ///   different bytes coexist. A non-peer datagram whose first byte has no responder is
-    ///   dropped as before. A token-less Hello still draws the 9-byte challenge whatever its
+    ///   dropped. A token-less Hello still draws the 9-byte challenge whatever its
     ///   length: the challenge is the only reply an unverified sender can get anywhere.
     ///   The challenge tag is byte 0x00, which no MessageType uses. No responder reply may be a
     ///   9-byte datagram starting with 0x00: a connectTo querier would take it for a challenge.
@@ -151,7 +173,8 @@ class UdpChannel : public Channel {
     void sendTo(PeerId peer, std::vector<std::byte> payload) override;
     void broadcast(std::vector<std::byte> payload) override;
 
-    /// \brief Drains every datagram currently queued on the socket.
+    /// \brief Drains the datagrams currently queued on the socket, at most
+    ///   k_max_datagrams_per_receive read per call (the rest wait for the next call).
     /// \detail A receive error that is interrupted (EINTR) or a connection-reset
     ///   (`SocketError::k_connection_reset` -- the Windows ICMP-port-unreachable
     ///   artefact described in the class comment) is skipped, not fatal: the drain keeps going,
@@ -170,6 +193,26 @@ class UdpChannel : public Channel {
     ///   A broadcast counts once, however many peers it targeted.
     [[nodiscard]] std::uint64_t oversizeDrops() const { return m_oversize_drops; }
 
+    /// \brief Outgoing datagrams (sendTo, broadcast, sendQuery, query replies and challenges) the
+    ///   socket refused, a full send buffer among the reasons, since construction.
+    /// \detail Each counts once per datagram (a fragmented payload's fragments count apart). The
+    ///   first also prints one line to stdout, "[net] an outgoing datagram of <n> bytes was not
+    ///   sent: <reason>"; later ones only count. A refused datagram adds nothing to bytesSent.
+    [[nodiscard]] std::uint64_t sendFailures() const {
+        return m_send_failures.load(std::memory_order_relaxed);
+    }
+
+    /// \brief The send buffer the constructor asks the OS for, in bytes.
+    static constexpr int k_requested_send_buffer_bytes = 4 * 1024 * 1024;
+    /// \brief The receive buffer the constructor asks the OS for, in bytes.
+    static constexpr int k_requested_receive_buffer_bytes = 1024 * 1024;
+    /// \brief The socket's buffer sizes as the OS granted them after the constructor asked for
+    ///   k_requested_send_buffer_bytes and k_requested_receive_buffer_bytes
+    ///   (platform::requestSocketBuffers; Linux caps the grant at net.core.wmem_max / rmem_max).
+    [[nodiscard]] platform::SocketBufferSizes socketBuffers() const { return m_socket_buffers; }
+
+    /// Payload bytes the socket accepted for sending (every datagram, its token trailer included),
+    /// since construction.
     std::uint64_t bytesSent() const { return m_bytes_sent.load(std::memory_order_relaxed); }
     std::uint64_t bytesReceived() const { return m_bytes_received.load(std::memory_order_relaxed); }
 
@@ -198,6 +241,15 @@ class UdpChannel : public Channel {
     std::optional<std::uint8_t> m_latch_first_byte;
     /// \brief Whether each newly admitted peer is logged; see setLogNewPeers.
     bool m_log_new_peers = false;
+    /// \brief Whether a verified query from `addr` may be answered now under
+    ///   k_query_answers_per_window; counts the answer when it may.
+    bool admitQueryAnswer(std::uint32_t addr);
+    struct QueryWindow {
+        std::chrono::steady_clock::time_point start;
+        std::size_t answered = 0;
+    };
+    // See k_query_answers_per_window: per source address (network byte order).
+    std::unordered_map<std::uint32_t, QueryWindow> m_query_windows;
     // See setQueryResponder: one responder per request first byte, keyed on it.
     std::unordered_map<std::uint8_t, std::function<std::vector<std::byte>()>> m_query_responders;
     // The per-session secret admission tokens are derived from (see the class
@@ -222,6 +274,9 @@ class UdpChannel : public Channel {
     std::uint32_t m_next_message_id = 0;  ///< the next fragmentPayload id; random at construction
     std::uint64_t m_oversize_drops = 0;   ///< see oversizeDrops
     bool m_oversize_logged = false;       ///< the first oversize drop has printed its line
+    platform::SocketBufferSizes m_socket_buffers;   ///< see socketBuffers
+    bool m_send_failure_logged = false;             ///< the first send failure has printed its line
+    std::atomic<std::uint64_t> m_send_failures{0};  ///< see sendFailures
     std::atomic<std::uint64_t> m_bytes_sent{0};
     std::atomic<std::uint64_t> m_bytes_received{0};
 };

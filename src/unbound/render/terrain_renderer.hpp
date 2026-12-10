@@ -145,9 +145,11 @@ static_assert(sizeof(TerrainFragUniforms) == 240);
 ///   else `w = distanceFogWeight(camera_z_mm - range.max_mm)` (render/distance_fog.hpp), the fog
 ///   weight terrain.frag scales its distance fog by;
 ///   `height_range_mm = {range.min_mm, range.max_mm, 0, 0}`, and the three colours of `style`
-///   copied r, g, b, a in order -- except that `overview` additionally writes `grid_color[3] = 0`
-///   and `height_line_color[3] = 0` (their rgb still copied): the map-select view shows neither
-///   the x/y grid nor the height lines. And
+///   copied r, g, b, a in order -- except that `grid_color[3]` and `height_line_color[3]` are the
+///   style's alphas times that same `w` (their rgb still copied): the map-select view (`w = 0`)
+///   shows neither the x/y grid nor the height lines, and a gameplay camera fades both out with
+///   its height above the range max exactly as the fog clears, so a high view matches map select.
+///   And
 ///   `light_dir = {light.direction, 0}`, `light_key = {light.key, 0}` and
 ///   `light_ambient = {light.ambient, 0}`, copied whatever `overview` is; `shadow` copied
 ///   unchanged, whatever `overview` is; and `fade_color` = the style's fade_color r, g, b, a and

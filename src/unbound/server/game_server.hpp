@@ -45,6 +45,30 @@
 
 namespace unbound {
 
+/// \brief The history capacity a GameServer needs: every entry a late action can read.
+/// \detail queueActions accepts lateness `L < k_action_late_window_ticks` and reads the entries at
+///   `T` and `T - 1 tick`, so the oldest readable entry is `state().tick -
+///   k_action_late_window_ticks ticks`; with the newest that is `k_action_late_window_ticks + 1`
+///   entries. Older entries are never read.
+inline constexpr std::size_t k_server_history_capacity =
+    static_cast<std::size_t>(k_action_late_window_ticks) + 1;
+
+/// \brief How far ahead of the server's world tick a client may tag its controls and actions, in
+///   ticks; queueControls drops and queueActions refuses (`k_gate_closed`) anything tagged later.
+/// \detail Well above an honest client's lead (at most 20 ticks, `k_lead_cap_ticks` in
+///   client/input_lead.hpp) and equal to the 64 tags queueControls keeps per agent, so a
+///   far-future tag can neither displace near ones nor wait forever in a queue.
+inline constexpr std::int64_t k_max_authored_lead_ticks = 64;
+
+/// \brief The most authored actions queueActions takes for one agent and one action tick, summed
+///   over every message for that tick; the actions of a message that would pass it are refused
+///   `k_gate_closed`.
+/// \detail One k_actions message carries at most this many (`k_max_actions_per_message`) and an
+///   honest client sends one message per predicted tick, so honest play never reaches it. It bounds
+///   what one client can make a tick simulate: each authored action can cost the server an agent
+///   step.
+inline constexpr std::size_t k_max_authored_actions_per_tick = k_max_actions_per_message;
+
 /// \brief The authoritative, headless game server: owns the canonical WorldState and advances it
 ///   one fixed tick at a time via stepWorld -- the exact same deterministic kernel the client
 ///   runs, with no SDL/render dependency.
@@ -56,14 +80,16 @@ class GameServer {
    public:
     /// \brief Empty world (just the slice); populate it with addAgent -- the dedicated-server
     ///   "players join over time" flow.
-    /// \detail Seeds `m_world.flags` by `seededFlags(map, modeRules())`; at construction the rules
+    /// \detail Keeps `map` without its skybox pixels (`dropSkyboxPixels`; see map()). Seeds
+    ///   `m_world.flags` by `seededFlags(map, modeRules())`; at construction the rules
     ///   are `ModeRules{}`, so a team-0 stand seeds no flag until `setModeRules` turns flag scoring
     ///   on.
     GameServer(GameMap map, Slice slice, std::size_t history_capacity);
 
     /// \brief Pre-composed world -- the listen-server/host flow, where the world already holds
     ///   the host's ego (conventionally k_ego_agent_id) plus any bots.
-    /// \detail Future addAgent ids continue past the highest id already present; likewise future
+    /// \detail Keeps `map` without its skybox pixels (`dropSkyboxPixels`; see map()). Future
+    ///   addAgent ids continue past the highest id already present; likewise future
     ///   addDeployable ids continue past the highest DeployableSpawn::id already in
     ///   `initial.deployables`. `initial.flags` is kept as given when non-empty; an empty vector is
     ///   seeded by `seededFlags(map, modeRules())`, same as the other constructor; at construction
@@ -76,7 +102,8 @@ class GameServer {
 
     /// \brief Replaces the map and world for a new match on `map`, keeping the session's roster
     ///   and chat: a server-administered map change (see server/chat_commands.hpp).
-    /// \detail Replaces `m_map` and `m_world`; `initial.flags` empty is seeded by
+    /// \detail Replaces `m_map` (without its skybox pixels, as the constructors keep it) and
+    ///   `m_world`; `initial.flags` empty is seeded by
     ///   `seededFlags(map, modeRules())`, same as the constructors. Clears the history
     ///   (re-recording the fresh state as its baseline, like a constructor), every
     ///   buffered/queued input, the `lateControlsDropped()`, `lateActionsApplied()`,
@@ -157,7 +184,8 @@ class GameServer {
 
     /// \brief The scoreboard name of `agent_id`: the last non-empty `setAgentName`, else the
     ///   `botDisplayName` default from `addAgent`, else "" for an id this server never saw.
-    ///   Survives `removeAgent` until the row is folded away (see setAgentUid) or `resetWorld`.
+    ///   Survives `removeAgent` until the row is folded away (see setAgentUid), the next match
+    ///   starts (see stats()) or `resetWorld`.
     [[nodiscard]] std::string nameOf(std::uint64_t agent_id) const;
 
     /// \brief False exactly for an id that was removed by `removeAgent` and still has a stats row
@@ -352,8 +380,9 @@ class GameServer {
     /// \brief Buffers controls tagged for a future tick, applied at exactly that tick (the last
     ///   applied controls coast otherwise).
     /// \detail Controls for an already-produced tick are dropped (that tick, produced without
-    ///   them, is what lateControlsDropped() counts); a re-send of an already-queued tag overwrites
-    ///   it; at most 64 tags are kept per agent (the oldest dropped).
+    ///   them, is what lateControlsDropped() counts), and so are controls tagged more than
+    ///   k_max_authored_lead_ticks ticks after state().tick; a re-send of an already-queued tag
+    ///   overwrites it; at most 64 tags are kept per agent (the oldest dropped).
     void queueControls(std::uint64_t agent_id, PlayerControls controls);
 
     /// \brief Takes one tick's authored actions of `agent_id`.
@@ -363,14 +392,20 @@ class GameServer {
     ///   tick is rejected `k_gate_closed` as a whole. An author absent from the world gets
     ///   `k_rejected`/`k_no_body` for every action.
     ///   Whatever the outcome, the list's highest seq raises highestActionSeq(agent_id).
+    ///   Before any other judgement, a T more than k_max_authored_lead_ticks ticks after the world
+    ///   tick is rejected `k_gate_closed` and one at least k_action_late_window_ticks ticks before
+    ///   it `k_too_late`, every action of the list; then a list that would take the actions taken
+    ///   for `agent_id` at T (by every earlier list for T since the agent last lost its body or
+    ///   the world was reset) past k_max_authored_actions_per_tick is rejected `k_gate_closed`.
     ///   A future T (after the current world tick) waits for its tick, appended in arrival order
     ///   (at most 64 ticks are kept per agent; the oldest tick's actions are dropped with
     ///   `k_rejected`/`k_too_late` verdicts). An already-produced T is late, with lateness `L =
     ///   state().tick - T` in ticks: every action is rejected `k_too_late` when `L >=
     ///   k_action_late_window_ticks` or the history lacks the entries at `T - 1 tick` or `T`, and
     ///   `k_no_body` when the author had no body at `T - 1 tick`; otherwise the list is judged
-    ///   together by `checkAuthoredActions` against the history's author state at `T - 1 tick`, the
-    ///   author's controls of the history's input at `T` and the world's movement constraint: each
+    ///   together by `checkAuthoredActions` against the history's author state, deployables and
+    ///   rubber patches at `T - 1 tick`, the author's controls of the history's input at `T` and
+    ///   the world's movement constraint: each
     ///   action is either rejected with its reason or scheduled for the next tick() (applied there
     ///   late, after that tick's own in-time actions) with a `k_applied_late` verdict whose
     ///   `applied_at` is that tick. There its resources are re-checked and every spawn's projectile
@@ -415,7 +450,6 @@ class GameServer {
     ///   the app's "re-clamp to the plane through the ego's current position" reaches the sim.
     /// \pre Call between ticks only (the session thread's loop top) -- the constraint must never
     ///   change mid-step.
-    /// \todo ISSUE 26-09-26-14 no_slice listen host swap failure demotes every joiner
     void setConstraint(MovementConstraint const& constraint) {
         m_world.rules.constraint = constraint;
         if (constraint.clamped()) m_world.rules.slice = constraint.slice();
@@ -587,7 +621,9 @@ class GameServer {
     [[nodiscard]] std::uint8_t assignAutoTeam(std::uint64_t agent_id);
 
     /// The map the authoritative world runs on -- read for spawn placement (ground height, spawn
-    ///   zones) between ticks, never mutated.
+    ///   zones) between ticks, never mutated after construction or resetWorld. It is the map as
+    ///   given minus its skybox pixels (`dropSkyboxPixels`): `skybox.face_size` is 0 and
+    ///   `skybox.rgba` empty, every other field is as given.
     [[nodiscard]] GameMap const& map() const { return m_map; }
 
     /// \brief Adds a deployable to the authoritative world and returns its id.
@@ -813,14 +849,16 @@ class GameServer {
     ///   into the NEW agent_id's entry here (and erasing the old one), never by changing this
     ///   map's key. Every tick() folds its step into it with foldStepStats (rules/stats.hpp). A
     ///   row is created by the first tick() or event that
-    ///   names an agent id, and is kept even after an agent leaves (until a
-    ///   fold erases its row), so departed players keep their final numbers on a scoreboard (see
-    ///   ISSUE 26-09-21-13).
+    ///   names an agent id, and is kept after an agent leaves (until a fold erases its row or the
+    ///   next match starts), so departed players keep their final numbers on the scoreboard of
+    ///   the match they played in.
     ///   On the tick a live phase begins from k_warmup (the phase before the tick's stepMatch was
-    ///   k_warmup and after it k_live) every row is set to PlayerStats{} after that tick's fold:
-    ///   the ids stay (a present or departed player keeps a row of zeros), and the numbers count
-    ///   from the next tick on. No other phase change touches them; resetWorld empties the table.
-    /// \todo ISSUE 26-09-23-02 Server/session doc and test nits
+    ///   k_warmup and after it k_live), after that tick's fold, every departed id (isPresent false)
+    ///   is dropped for good: its row, its nameOf entry, its team record (teamOf reads 0) and its
+    ///   uid association (a later rejoin under that uid starts a fresh row); isPresent reads true
+    ///   for it again (the "unknown id" rule). Every remaining row is then set to PlayerStats{}:
+    ///   a present player keeps a row of zeros, and the numbers count from the next tick on. No
+    ///   other phase change touches them; resetWorld empties the table.
     StatsTable const& stats() const { return m_stats; }
 
     /// \brief The scoreboard's SCORE for `agent_id`.
@@ -835,7 +873,8 @@ class GameServer {
     [[nodiscard]] std::int64_t scoreboardScore(std::uint64_t agent_id) const;
 
     /// \brief The stats this server recorded (rules/match_stats.hpp): the match table since warmup
-    ///   last went live, the map table since setModeRules/resetWorld or the last k_map summary.
+    ///   last went live, the map table since setModeRules/resetWorld or, after a k_map summary,
+    ///   since the next live phase begins from k_warmup.
     /// \detail tick() folds a step only when the match was in k_live before the step and the mode
     ///   is not k_roam; the fold's StatsStepInputs carry roles = the role record (each recorded
     ///   agent's agentRole) when modeHasRoles(modeRules().kind), else null, spots = spots()
@@ -845,7 +884,9 @@ class GameServer {
     ///   setModeRules and resetWorld empty the whole tracker (both tables and the memory). Whenever
     ///   a live phase begins (the phase before the tick's stepMatch was not k_live, the phase after
     ///   is) the memory's windows, grab ticks and lives are cleared (clearStatsLivesAndWindows);
-    ///   the match table is emptied only when that phase came from k_warmup.
+    ///   the match table is emptied only when that phase came from k_warmup, and the map table
+    ///   then too when a k_map summary was built since it was last emptied (so the map's rows,
+    ///   role and spot points included, stay readable through the intermission and warmup).
     [[nodiscard]] MatchStatsTracker const& matchStats() const { return m_match_stats; }
 
     /// \brief The summaries the most recent tick() produced, in event order; empty on most ticks.
@@ -865,9 +906,9 @@ class GameServer {
     ///   (0 without an entry); in every other mode scoreFor(base.kills, base.damage_dealt,
     ///   base.captures, base.returns, scoreWeightsFor(modeRules().scoring)) over the row's own
     ///   `base` (world/score_rules.hpp), plus row.stats.extra_points_milli / 1000 (truncating), in
-    ///   every mode. Agent 0 is a valid id. After a k_map summary the map table
-    ///   is emptied. The teamless top scorer rule applies to a continuous k_match_end only, never
-    ///   to k_map_end.
+    ///   every mode. Agent 0 is a valid id. A k_map summary leaves the map table as it is (see
+    ///   matchStats() for when it is emptied). The teamless top scorer rule applies to a continuous
+    ///   k_match_end only, never to k_map_end.
     [[nodiscard]] std::vector<MatchSummary> const& matchSummaries() const {
         return m_match_summaries;
     }
@@ -891,7 +932,8 @@ class GameServer {
     ///   roam, or without a qualifying grab or return.
     [[nodiscard]] std::vector<FlagDenial> const& flagDenials() const { return m_flag_denials; }
 
-    /// Serialized authoritative snapshot of the current state -- the snapshot channel's payload.
+    /// \brief serializeWorldState of the current state (tests only; the game's snapshots go out as
+    ///   GameHost k_snapshot_part parts).
     std::vector<std::byte> snapshot() const;
 
    private:
@@ -913,8 +955,12 @@ class GameServer {
     std::unordered_map<std::uint64_t, std::vector<AgentAction>> m_late_actions;
     std::vector<std::pair<std::uint64_t, ActionVerdict>> m_verdicts;
     std::unordered_map<std::uint64_t, std::uint64_t> m_highest_action_seq;
-    /// \brief Forgets every buffered control and action of `agent_id` (not the authored mark nor
-    ///   the highest seq), rejecting each dropped queued or accepted-late action `k_no_body`.
+    // Per authored agent, the actions queueActions took per action tick (tag ns -> count), for
+    // k_max_authored_actions_per_tick; ticks too old to be taken again are pruned on each call.
+    std::unordered_map<std::uint64_t, std::map<std::int64_t, std::size_t>> m_actions_taken;
+    /// \brief Forgets every buffered control and action of `agent_id` and its per-tick action
+    ///   counts (not the authored mark nor the highest seq), rejecting each dropped queued or
+    ///   accepted-late action `k_no_body`.
     void dropAuthoredQueues(std::uint64_t agent_id);
     /// \brief The input of authored `agent_id` for the tick at `produced_ns`: its controls tagged
     ///   for that tick (else the last applied ones) and its actions queued for that tick, then its
@@ -937,6 +983,9 @@ class GameServer {
     StatsTable m_stats;
     // Match and map stats tables plus their cross-tick memory; see matchStats().
     MatchStatsTracker m_match_stats;
+    // A k_map summary was built since the map table was last emptied: the next live phase begun
+    // from k_warmup empties it. Cleared with m_match_stats.
+    bool m_map_table_summarized = false;
     // Round muzzles and flag throws remembered across ticks for the match events' distances;
     // folded after every stepWorld in every phase and mode, cleared with m_match_stats.
     EventOrigins m_event_origins;
@@ -967,6 +1016,10 @@ class GameServer {
     std::map<std::uint64_t, RoleRecord> m_roles;
     // Erases every m_roles entry whose recorded team differs from teamOf(id).
     void dropStaleRoles();
+    // Forgets every departed id for good: its m_stats and m_names rows, its team record
+    // (ForgetAgent), its m_agent_uid entry and the m_uid_owner entry it still owns; m_departed
+    // ends empty. Run when a live phase begins from warmup (see stats()).
+    void dropDepartedRows();
     // Builds the summary for one k_match_end of this tick (see matchSummaries()).
     MatchSummary buildMatchSummary(MatchEventData const& event);
     // agent_id -> scoreboard display name: seeded by addAgent (botDisplayName of the added
@@ -974,7 +1027,8 @@ class GameServer {
     // a departed id's entry, keeps a present id's.
     std::unordered_map<std::uint64_t, std::string> m_names;
     // Ids removeAgent has taken the body of, whose m_stats/m_names row and team record is kept
-    // waiting for a possible reconnect (see setAgentUid) -- see isPresent.
+    // waiting for a possible reconnect (see setAgentUid) until the next match starts
+    // (dropDepartedRows) -- see isPresent.
     std::unordered_set<std::uint64_t> m_departed;
     // agent_id -> uid, for every agent whose row is still live (not yet folded away) and a
     // nonzero uid was ever set on (see setAgentUid) -- read back on removeAgent to find another

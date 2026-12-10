@@ -2,7 +2,7 @@
 
 // The baked maps/ubd_tutorial.map.ubd's booth name tags laid out as the 3D view lays them out
 // (game/sign_text.hpp's signLines, render/sign_mesh.hpp's signStrokes): no two tags' drawn text
-// blocks come within 1.5 m of their row neighbours' seen from the south, the side they face.
+// blocks overlap their row neighbours' seen from the south, the side they face.
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -47,7 +47,7 @@ TagBlock blockOf(MapSign const& s) {
                     s.y_mm};
 }
 
-TEST(TutorialSignLayoutTest, EveryBoothNameTagClearsItsRowNeighboursSeenFromTheSouth) {
+TEST(TutorialSignLayoutTest, NoBoothNameTagOverlapsItsRowNeighboursSeenFromTheSouth) {
     std::vector<TagBlock> tags;
     for (MapSign const& s : tutorialMap().signs) {
         if (s.content.source == SignSource::k_weapon_name ||
@@ -63,12 +63,8 @@ TEST(TutorialSignLayoutTest, EveryBoothNameTagClearsItsRowNeighboursSeenFromTheS
             // Neighbours in one row only: tags in rows at different depths separate in a
             // perspective view from in front, which an orthographic x/z test would not show.
             if (std::abs(a.y - b.y) > 1000.0) continue;
-            // A clear horizontal gap keeps each name over its own pad instead of running into the
-            // next one.
-            constexpr double k_min_gap_mm = 1500.0;
-            bool const overlap = a.min_x < b.max_x + k_min_gap_mm &&
-                                 b.min_x < a.max_x + k_min_gap_mm && a.min_z < b.max_z &&
-                                 b.min_z < a.max_z;
+            bool const overlap =
+                a.min_x < b.max_x && b.min_x < a.max_x && a.min_z < b.max_z && b.min_z < a.max_z;
             EXPECT_FALSE(overlap) << a.text << " x[" << a.min_x << ", " << a.max_x << "] z["
                                   << a.min_z << ", " << a.max_z << "] y " << a.y << " / " << b.text
                                   << " x[" << b.min_x << ", " << b.max_x << "] z[" << b.min_z

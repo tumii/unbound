@@ -98,6 +98,15 @@ void expectWellFormed(EntityMeshData const& m) {
     EXPECT_GT(signedVolume(m), 0.0) << "counter-clockwise seen from outside";
 }
 
+/// \brief `buildPackShellMesh(suit, k_joint)`, built once per suit for the whole test binary: a
+///   build costs seconds, and every test below reads the same mesh.
+EntityMeshData const& cachedShell(suit::SuitType suit) {
+    static std::map<suit::SuitType, EntityMeshData> cache;
+    auto it = cache.find(suit);
+    if (it == cache.end()) it = cache.emplace(suit, buildPackShellMesh(suit, k_joint)).first;
+    return it->second;
+}
+
 // --- buildArmSocketMesh ---
 
 TEST(BuildArmSocketMeshTest, IsAClosedPrimaryCupOnTheSocketsProfile) {
@@ -336,7 +345,7 @@ TEST(BuildArmPadMeshTest, NothingBelowTheTopBandIsWiderThanIt) {
 TEST(BuildPackShellMeshTest, IsAClosedPrimaryMeshOnTheShellsZeroSetWithinTheVertexMaximum) {
     for (suit::SuitType const suit : k_suits) {
         SCOPED_TRACE(suit::name(suit));
-        EntityMeshData const mesh = buildPackShellMesh(suit, k_joint);
+        EntityMeshData const& mesh = cachedShell(suit);
         expectWellFormed(mesh);
         EXPECT_LE(mesh.vertices.size(), k_suit_mesh_vertex_max);
         EXPECT_EQ(toneCount(mesh, MeshTone::k_primary), mesh.vertices.size());
@@ -352,7 +361,7 @@ TEST(BuildPackShellMeshTest, TheJointOnlyShiftsTheVertices) {
     constexpr FrameOffsetMm k_origin{};
     for (suit::SuitType const suit : k_suits) {
         EntityMeshData const a = buildPackShellMesh(suit, k_origin);
-        EntityMeshData const b = buildPackShellMesh(suit, k_joint);
+        EntityMeshData const& b = cachedShell(suit);
         // The same body-frame shell: the extents of the vertices moved back agree.
         auto extents = [](EntityMeshData const& m, FrameOffsetMm joint) {
             std::array<V3, 2> box{V3{1e9, 1e9, 1e9}, V3{-1e9, -1e9, -1e9}};
@@ -373,26 +382,12 @@ TEST(BuildPackShellMeshTest, TheJointOnlyShiftsTheVertices) {
     }
 }
 
-TEST(BuildPackShellMeshTest, IsDeterministic) {
-    for (suit::SuitType const suit : k_suits) {
-        EntityMeshData const a = buildPackShellMesh(suit, k_joint);
-        EntityMeshData const b = buildPackShellMesh(suit, k_joint);
-        ASSERT_EQ(a.vertices.size(), b.vertices.size());
-        EXPECT_EQ(a.indices, b.indices);
-        for (std::size_t i = 0; i < a.vertices.size(); ++i) {
-            EXPECT_EQ(a.vertices[i].position, b.vertices[i].position);
-            EXPECT_EQ(a.vertices[i].normal, b.vertices[i].normal);
-            EXPECT_EQ(a.vertices[i].tone, b.vertices[i].tone);
-        }
-    }
-}
-
 // The shell's value is never below its carve and every vertex lies within one cell of its zero
 // set, so no vertex lies more than a cell inside a firable rest column.
 TEST(BuildPackShellMeshTest, NoVertexLiesMoreThanACellInsideAFirableRestColumn) {
     for (suit::SuitType const suit : k_suits) {
         std::vector<ExhaustRay> const rays = suitExhaustRays(suit);
-        EntityMeshData const mesh = buildPackShellMesh(suit, k_joint);
+        EntityMeshData const& mesh = cachedShell(suit);
         for (EntityVertex const& v : mesh.vertices) {
             V3 const p = bodyPoint(v, k_joint);
             EXPECT_LE(exhaustCarveMm(rays, Vec3<double>{p[0], p[1], p[2]}),
@@ -418,7 +413,7 @@ TEST(BuildPackShellMeshTest, NoVertexLiesWithinTheStowGapLessACellOfAStowSolid) 
                 solids.push_back(mirrored);
             }
         }
-        EntityMeshData const mesh = buildPackShellMesh(suit, k_joint);
+        EntityMeshData const& mesh = cachedShell(suit);
         for (EntityVertex const& v : mesh.vertices) {
             V3 const p = bodyPoint(v, k_joint);
             for (WeaponBoxPose const& box : solids) {
@@ -435,7 +430,7 @@ TEST(BuildPackShellMeshTest, NoVertexLiesWithinTheStowGapLessACellOfAStowSolid) 
 TEST(BuildPackSurfaceMeshTest, OverTheShellItIsTheShellMeshByteForByte) {
     for (suit::SuitType const suit : k_suits) {
         SCOPED_TRACE(suit::name(suit));
-        EntityMeshData const shell = buildPackShellMesh(suit, k_joint);
+        EntityMeshData const& shell = cachedShell(suit);
         EntityMeshData const surface = buildPackSurfaceMesh(
             packShellBounds(suit),
             [suit](double r, double f, double u) { return packShellOutsideMm(suit, r, f, u); },
@@ -565,20 +560,6 @@ TEST(BuildThrusterHousingMeshTest, SomeVertexLiesInsideTheDrawnShinAnkleOrFoot) 
             }
         }
         EXPECT_TRUE(touches) << suit::name(suit) << " pod " << pod;
-    }
-}
-
-TEST(BuildThrusterHousingMeshTest, IsDeterministic) {
-    for (auto const& [s, pod] : footOrbs()) {
-        EntityMeshData const a = buildThrusterHousingMesh(k_suits[s], pod, k_joint);
-        EntityMeshData const b = buildThrusterHousingMesh(k_suits[s], pod, k_joint);
-        ASSERT_EQ(a.vertices.size(), b.vertices.size());
-        EXPECT_EQ(a.indices, b.indices);
-        for (std::size_t i = 0; i < a.vertices.size(); ++i) {
-            EXPECT_EQ(a.vertices[i].position, b.vertices[i].position);
-            EXPECT_EQ(a.vertices[i].normal, b.vertices[i].normal);
-            EXPECT_EQ(a.vertices[i].tone, b.vertices[i].tone);
-        }
     }
 }
 

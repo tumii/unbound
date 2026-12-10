@@ -117,6 +117,12 @@ struct CaptureParse {
                                                          std::string const& set,
                                                          GameConfig* config);
 
+/// \brief Sets `*config`'s colour scheme to "canonical" (colorSchemeName(k_canonical)): a capture
+///   shows every team in its canonical colours, whatever scheme and colours the player config
+///   holds. Every other field is untouched.
+/// \pre config is non-null.
+void applyCaptureColors(GameConfig* config);
+
 /// \brief loadTrackFile's and loadCaptureTrack's result: a track exactly when error is empty.
 struct CaptureTrackLoad {
     std::shared_ptr<shell::CameraTrack const> track;

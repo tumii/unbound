@@ -5,6 +5,7 @@
 #include <array>
 #include <cstdint>
 #include <span>
+#include <vector>
 
 #include "gtest/gtest.h"
 #include "src/unbound/render/camera3d.hpp"
@@ -236,6 +237,51 @@ TEST(BuildTracerConesTest, JointContinuityOverATenPointPath) {
         expectVec3Near(cones[i].end, cones[i + 1].start);
         EXPECT_NEAR(cones[i].end_radius_mm, cones[i + 1].start_radius_mm, 1e-9);
         EXPECT_NEAR(cones[i].end_alpha, cones[i + 1].start_alpha, 1e-6);
+    }
+}
+
+// Ending a path right after its first point at least window_ns old gives the same streak and the
+// same cones as the whole path, also across repeated positions at the window edge.
+TEST(TracerPathTruncationTest, PointsPastTheFirstAgedOneChangeNothing) {
+    std::vector<TracerPathPoint> path;
+    for (int i = 0; i < 40; ++i) {
+        int const k = i == 21 ? 20 : i;
+        path.push_back(at({37.0 * k, 3.0 * k, -2.0 * k}, 25 * i));
+    }
+    TracerParams const params = defaultParams();
+    for (std::int64_t const window_ns : {1, 24, 25, 26, 300, 500, 525, 530, 2'000}) {
+        std::size_t keep = path.size();
+        for (std::size_t i = 0; i < path.size(); ++i) {
+            if (0 - path[i].timestamp_ns >= window_ns) {
+                keep = i + 1;
+                break;
+            }
+        }
+        std::span<TracerPathPoint const> const whole(path);
+        std::span<TracerPathPoint const> const cut = whole.first(keep);
+
+        std::vector<TracerSample> const a = buildTracerStreak(whole, params, window_ns, 0);
+        std::vector<TracerSample> const b = buildTracerStreak(cut, params, window_ns, 0);
+        ASSERT_EQ(a.size(), b.size()) << window_ns;
+        for (std::size_t i = 0; i < a.size(); ++i) {
+            EXPECT_EQ(a[i].center.x, b[i].center.x);
+            EXPECT_EQ(a[i].center.y, b[i].center.y);
+            EXPECT_EQ(a[i].center.z, b[i].center.z);
+            EXPECT_EQ(a[i].radius_mm, b[i].radius_mm);
+            EXPECT_EQ(a[i].alpha, b[i].alpha);
+        }
+
+        std::vector<TracerCone> const c = buildTracerCones(whole, params, window_ns, 0);
+        std::vector<TracerCone> const d = buildTracerCones(cut, params, window_ns, 0);
+        ASSERT_EQ(c.size(), d.size()) << window_ns;
+        for (std::size_t i = 0; i < c.size(); ++i) {
+            EXPECT_EQ(c[i].start.x, d[i].start.x);
+            EXPECT_EQ(c[i].end.x, d[i].end.x);
+            EXPECT_EQ(c[i].end.y, d[i].end.y);
+            EXPECT_EQ(c[i].start_radius_mm, d[i].start_radius_mm);
+            EXPECT_EQ(c[i].end_radius_mm, d[i].end_radius_mm);
+            EXPECT_EQ(c[i].end_alpha, d[i].end_alpha);
+        }
     }
 }
 

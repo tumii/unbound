@@ -39,7 +39,7 @@ TEST(VoteBallotsTest, ASecondBallotReplacesTheFirst) {
     VoteBallots const twice = withBallot(once, 8, false, 300);
     ASSERT_EQ(twice.ballots.size(), 2u);
     EXPECT_FALSE(twice.ballots.at(8));
-    EXPECT_EQ(twice.last_ballot_ns, 300);
+    EXPECT_EQ(twice.last_ballot_ns, 200) << "a changed ballot moved the idle close";
 
     VoteBallots const caller_changes = withBallot(openVote(7, 100), 7, false, 400);
     ASSERT_EQ(caller_changes.ballots.size(), 1u);
@@ -139,6 +139,29 @@ TEST(VoteVerdictTest, ABallotRestartsTheIdleClose) {
     VoteBallots const balloted = withBallot(called, 2, false, later);
     EXPECT_EQ(voteVerdict(balloted, eligible, k_vote_idle_close_ns), VoteVerdict::k_open);
     EXPECT_EQ(voteVerdict(balloted, eligible, later + k_vote_idle_close_ns), VoteVerdict::k_failed);
+}
+
+// One voter re-casting every second cannot hold a vote open past the idle close counted from
+// the last first ballot.
+TEST(VoteVerdictTest, ReCastBallotsDoNotRestartTheIdleClose) {
+    std::vector<std::uint64_t> const eligible = ids(5);
+    std::int64_t const second = 1'000'000'000;
+    VoteBallots vote = withBallot(openVote(1, 0), 2, true, second);
+    for (std::int64_t t = 2; t * second < k_vote_idle_close_ns + 2 * second; ++t) {
+        vote = withBallot(vote, 2, t % 2 != 0, t * second);
+        vote = withBallot(vote, 1, t % 2 == 0, t * second);
+    }
+    EXPECT_EQ(vote.last_ballot_ns, second);
+    EXPECT_EQ(voteVerdict(vote, eligible, second + k_vote_idle_close_ns), VoteVerdict::k_failed);
+}
+
+TEST(VoteVerdictTest, ANewVotersFirstBallotRestartsTheIdleCloseAfterReCasts) {
+    std::vector<std::uint64_t> const eligible = ids(5);
+    std::int64_t const late = k_vote_idle_close_ns - 1;
+    VoteBallots const recast = withBallot(openVote(1, 0), 1, false, late / 2);
+    VoteBallots const fresh = withBallot(recast, 3, true, late);
+    EXPECT_EQ(voteVerdict(fresh, eligible, k_vote_idle_close_ns), VoteVerdict::k_open);
+    EXPECT_EQ(voteVerdict(fresh, eligible, late + k_vote_idle_close_ns), VoteVerdict::k_failed);
 }
 
 TEST(VoteVerdictTest, ZeroEligibleFails) {

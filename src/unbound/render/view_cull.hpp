@@ -64,6 +64,19 @@ struct ViewFrustum {
 [[nodiscard]] BoundingSphere placedSphere(BoundingSphere const& mesh_sphere, Vec3 const& origin_mm,
                                           Vec3 const& right, Vec3 const& up, Vec3 const& forward);
 
+/// \brief A sphere holding every point `model * (r * x, r * y, z)` (w = 1) of a mesh whose model-
+///   space points lie within `local_radius_mm` of its origin, with r = `radial_scale` (the
+///   per-ring radial scale the entity vertex shader applies to x and y before the model matrix).
+/// \detail The centre is `model`'s translation column. With A `model`'s upper 3x3 with its x and
+///   y columns times `radial_scale`, the radius is `local_radius_mm` times the square root of the
+///   smaller of two bounds on the largest eigenvalue of A^T A: its trace (the squared Frobenius
+///   norm of A) and its largest absolute row sum. Either bounds the length of A applied to any
+///   vector of length 1 whatever the columns' lengths or angles; for mutually orthogonal columns
+///   (rotations with any per-axis scales) the radius is `local_radius_mm` times the longest
+///   column. Pure.
+[[nodiscard]] BoundingSphere modelSphere(Mat4 const& model, double local_radius_mm,
+                                         double radial_scale = 1.0);
+
 /// \brief Whether the sphere of `radius_mm` about `center_mm` lies wholly on the outer side of at
 ///   least one plane of `frustum`: `dot(normal, center_mm) + offset < -radius_mm` for some plane.
 /// \detail Conservative: true only when no point of the sphere is inside the view volume; false

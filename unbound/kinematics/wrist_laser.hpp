@@ -3,9 +3,12 @@
 #pragma once
 
 #include <algorithm>
+#include <cstdint>
+#include <optional>
 
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/weapon_category_type.hpp"
+#include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/left_hand.hpp"
 #include "unbound/state/agent.hpp"
@@ -32,6 +35,23 @@ inline constexpr NanosecondI64 k_laser_warmup_ns = 100'000'000 * ns;
 /// \pre `state.live.slots.current < k_inventory_slot_count`; `state.spawn.suit_type` valid.
 [[nodiscard]] inline bool guidedCarrierCurrent(PlayerState const& state) {
     return guidedCarrierSlot(state, static_cast<InventorySlot>(state.live.slots.current));
+}
+
+/// \brief Whether the slot `state` holds after a switch request `select_slot` is a guided carrier
+///   (`guidedCarrierSlot`: the large carrier's slot, or the arm slot while the arm fires a weapon).
+/// \detail The slot after the request is `*select_slot` when it is set, below
+///   `k_inventory_slot_count` and occupied (the rule step() applies to a deciding agent's
+///   `PlayerIntents::select_slot`), else `state.live.slots.current`; the result is
+///   `guidedCarrierSlot` of that slot. With `select_slot` empty this is
+///   `guidedCarrierCurrent(state)`. Pure.
+/// \pre `state.live.slots.current < k_inventory_slot_count`; `state.spawn.suit_type` valid.
+[[nodiscard]] inline bool guidedCarrierAfterSelect(PlayerState const& state,
+                                                   std::optional<std::uint8_t> select_slot) {
+    bool const switches = select_slot.has_value() && *select_slot < k_inventory_slot_count &&
+                          state.spawn.loadout.weapons[*select_slot] != weapon::WeaponType::k_none;
+    auto const slot =
+        static_cast<InventorySlot>(switches ? *select_slot : state.live.slots.current);
+    return guidedCarrierSlot(state, slot);
 }
 
 /// \brief Whether `state` wants its wrist laser on at `now` (the tick `state` is for).

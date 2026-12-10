@@ -4,6 +4,7 @@
 // LoopbackLink, each receiving the snapshot parts through its own SnapshotIntake.
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <map>
 #include <memory>
 #include <optional>
@@ -27,12 +28,15 @@
 #include "unbound/common/units.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
+#include "unbound/state/projectile.hpp"
 #include "unbound/state/world.hpp"
 
 namespace unbound {
 namespace {
 
 constexpr int k_period = 5;
+/// Agents enough that their records alone pass 255 snapshot parts.
+constexpr std::size_t k_lean_overflow_agents = 8'000;
 
 /// \brief A host on `link`'s server end sending snapshots every k_period ticks.
 std::unique_ptr<GameHost> makeDeltaHost(GameMap const& map, WorldState const& initial,
@@ -266,6 +270,135 @@ TEST(SnapshotDeltaTest, AJoinerWithoutABodyStillGetsSnapshots) {
         EXPECT_TRUE(nextSnapshot(host, link, joiner).has_value())
             << "snapshot " << n << " after changeMap missing";
     }
+}
+
+// After changeMap every joiner's first snapshot is full, and the later fulls are spread over the
+// cadence ticks: at most ceil(joiners / k_full_snapshot_period) full snapshots on any one tick.
+TEST(SnapshotDeltaTest, AfterChangeMapLaterFullSnapshotsAreSpreadOverTheCadenceTicks) {
+    GameMap const map = makeFlatMap();
+    WorldState const initial = oneAgentWorld();
+    LoopbackLink link;
+    constexpr std::size_t k_joiners = 6;
+    std::vector<Channel*> channels = {&link.client()};
+    while (channels.size() < k_joiners) channels.push_back(&link.addClient());
+    std::unique_ptr<GameHost> const owned = makeDeltaHost(map, initial, link);
+    GameHost& host = *owned;
+    std::vector<Joiner> joiners;
+    for (Channel* c : channels) joiners.push_back(Joiner{c});
+    // All Hello on the same tick, then drain their join-time traffic.
+    for (Joiner& j : joiners) j.link->send(encodeHello());
+    for (int t = 0; t < 3 * k_period; ++t) (void)step(host, link, {});
+    for (Joiner& j : joiners) (void)j.link->receive();
+
+    host.changeMap("testbed", makeFlatMap(), initial);
+    std::vector<Joiner*> all;
+    for (Joiner& j : joiners) all.push_back(&j);
+    std::map<std::int64_t, std::size_t> fulls_by_tick;
+    std::map<std::int64_t, std::size_t> arrivals_by_tick;
+    for (int t = 0; t < 8 * k_period * GameHost::k_full_snapshot_period; ++t) {
+        std::vector<std::vector<Arrival>> const got = step(host, link, all);
+        for (std::vector<Arrival> const& arrivals : got) {
+            for (Arrival const& a : arrivals) {
+                ++arrivals_by_tick[a.tickNs()];
+                if (a.full()) ++fulls_by_tick[a.tickNs()];
+            }
+        }
+    }
+    ASSERT_GE(arrivals_by_tick.size(), 8U) << "too few cadence ticks decoded";
+    std::size_t const spread =
+        (k_joiners + GameHost::k_full_snapshot_period - 1) / GameHost::k_full_snapshot_period;
+    auto const first = arrivals_by_tick.begin();
+    EXPECT_EQ(first->second, k_joiners) << "a joiner missed the first snapshot on the new map";
+    EXPECT_EQ(fulls_by_tick[first->first], k_joiners) << "a first snapshot on the new map was lean";
+    for (auto it = std::next(first); it != arrivals_by_tick.end(); ++it) {
+        EXPECT_LE(fulls_by_tick[it->first], spread) << "tick " << it->first;
+    }
+}
+
+/// \brief `count` free balls on a grid 50 m over the flat map, owned by a non-agent.
+std::vector<ProjectileState> ballCloud(std::size_t count) {
+    std::vector<ProjectileState> out;
+    out.reserve(count);
+    for (std::size_t i = 0; i < count; ++i) {
+        ProjectileState p;
+        p.spawn.owner = 99;
+        p.spawn.id = (std::uint64_t{99} << 32) | i;
+        auto const x = static_cast<std::int64_t>(i % 100) * 400 - 20'000;
+        auto const y = static_cast<std::int64_t>(i / 100) * 400 - 20'000;
+        p.live.position = Vec3Point<ExactLength>{x * mm, y * mm, 50'000 * mm};
+        p.live.prev_position = p.live.position;
+        p.spawn.origin = p.live.position;
+        out.push_back(p);
+    }
+    return out;
+}
+
+// A full snapshot whose projectiles need more parts than a part header can count goes out lean
+// instead of throwing out of tick(), and later snapshots are exact deltas on it.
+TEST(SnapshotSizeFallbackTest, AFullSnapshotOverTheLimitGoesOutLeanAndDeltasFollow) {
+    GameMap const map = makeFlatMap();
+    WorldState initial = oneAgentWorld();
+    initial.projectiles = ballCloud(10'000);
+    LoopbackLink link;
+    std::unique_ptr<GameHost> const owned = makeDeltaHost(map, initial, link);
+    GameHost& host = *owned;
+    Joiner joiner{&link.client()};
+    joiner.link->send(encodeHello());
+
+    std::optional<Arrival> const first = nextSnapshot(host, link, joiner);
+    ASSERT_TRUE(first.has_value()) << "no snapshot arrived";
+    ASSERT_GT(host.state().projectiles.size(), 5'000U) << "test setup: the balls are gone";
+    EXPECT_FALSE(first->full()) << "an oversize full snapshot was not cut to lean";
+    EXPECT_GE(host.snapshotsSentLeanForSize(), 1U);
+    EXPECT_EQ(host.snapshotsSkippedForSize(), 0U);
+    EXPECT_EQ(first->decoded->world.agents.size(), host.state().agents.size());
+
+    joiner.accept(*first);
+    std::optional<Arrival> const next = nextSnapshot(host, link, joiner);
+    ASSERT_TRUE(next.has_value());
+    EXPECT_TRUE(next->delta);
+    EXPECT_EQ(next->base_ns, first->tickNs());
+    EXPECT_EQ(next->decoded->world.agents.size(), host.state().agents.size());
+}
+
+/// \brief The ego agent plus `count` more agents 2 m apart on a grid on the flat map.
+std::vector<PlayerState> agentCrowd(std::size_t count) {
+    std::vector<PlayerState> out = oneAgentWorld().agents;
+    out.reserve(count + 1);
+    for (std::size_t i = 0; i < count; ++i) {
+        auto const x = static_cast<double>(i % 100) * 2000.0 - 100'000.0;
+        auto const z = static_cast<double>(i / 100) * 2000.0 + 10'000.0;
+        out.push_back(makeAgent(x, z, k_ego_agent_id + 1 + i));
+    }
+    return out;
+}
+
+// A snapshot whose lean records (agents) alone need more parts than a part header can count is not
+// sent at all: no part reaches the joiner, tick() does not throw, and each skip is counted.
+TEST(SnapshotSizeFallbackTest, ALeanSnapshotOverTheLimitIsSkipped) {
+    GameMap const map = makeFlatMap();
+    WorldState initial = oneAgentWorld();
+    initial.agents = agentCrowd(k_lean_overflow_agents);
+    LoopbackLink link;
+    std::unique_ptr<GameHost> const owned = makeDeltaHost(map, initial, link);
+    GameHost& host = *owned;
+    Channel& client = link.client();
+    client.send(encodeHello());
+
+    int parts = 0;
+    for (int t = 0; t < 2 * k_period; ++t) {
+        link.advance();
+        host.poll();
+        ASSERT_NO_THROW(host.tick());
+        for (auto const& [from, dg] : client.receive()) {
+            if (messageType(dg) == MessageType::k_snapshot_part) ++parts;
+        }
+    }
+    ASSERT_GT(host.state().agents.size(), k_lean_overflow_agents)
+        << "test setup: the agents are gone";
+    EXPECT_EQ(parts, 0);
+    EXPECT_GE(host.snapshotsSkippedForSize(), 2U);
+    EXPECT_EQ(host.snapshotsSentLeanForSize(), 0U);
 }
 
 /// \brief The map generations of the k_snapshot_part datagrams `client` receives over `ticks`

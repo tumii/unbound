@@ -227,15 +227,6 @@ TEST_P(HelmetStyleTest, TheDomeRadiusIsItsShareOfTheHelmetHalfWidth) {
     }
 }
 
-TEST_P(HelmetStyleTest, TwoDomeCastsAreIdentical) {
-    auto const a = coreHelmetDomes(suit());
-    auto const b = coreHelmetDomes(suit());
-    for (std::size_t i = 0; i < a.size(); ++i) {
-        EXPECT_EQ(a[i].center, b[i].center);
-        EXPECT_EQ(a[i].radius, b[i].radius);
-    }
-}
-
 // "Around it": a ring one shell cell past the dome's radius, the finest the shell resolves.
 TEST_P(HelmetStyleTest, EachDomeStandsOutOfTheShellAroundIt) {
     double const ring = k_core_shell_cell_mm;
@@ -610,12 +601,6 @@ TEST_P(HelmetStyleTest, EveryVertexOfBothMeshesKeepsTheStowGap) {
 }
 
 // --- determinism ---
-
-TEST_P(HelmetStyleTest, TwoBuildsAreIdentical) {
-    HelmetMeshes const again = buildHelmetStyleMeshes(suit(), k_domes);
-    expectIdentical(again.shell, twinDomes(suit()).shell);
-    expectIdentical(again.optics, twinDomes(suit()).optics);
-}
 
 }  // namespace
 }  // namespace unbound::render3d

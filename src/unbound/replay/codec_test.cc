@@ -72,7 +72,7 @@ std::vector<Record> sampleRecords() {
             rec(RecordKind::k_world_delta, 10'000'000, bytesOf("d")),
             rec(RecordKind::k_input_key, 10'000'000, bytesOf("input")),
             rec(RecordKind::k_input_delta, 20'000'000, bytesOf("id")),
-            rec(RecordKind::k_own_controls, 30'000'000, bytesOf("controls"))};
+            rec(RecordKind::k_message, 30'000'000, bytesOf("message"))};
 }
 
 TEST(ReplayCodecTest, HeaderAndRecordsRoundTrip) {
@@ -230,6 +230,13 @@ TEST(ReplayCodecTest, ARecordKindByteAtTheCountThrows) {
     EXPECT_THROW((void)decodeReplay(file), std::runtime_error);
 }
 
+TEST(ReplayCodecTest, TheUnassignedRecordKindByteThrows) {
+    std::vector<std::byte> file = fileOf(sampleHeader(), {rec(RecordKind::k_message, 0, {})});
+    file[encodeHeader(sampleHeader()).size()] = std::byte{k_unassigned_record_kind};
+    EXPECT_THROW((void)decodeReplay(file), std::runtime_error);
+    EXPECT_THROW((void)scanReplay(file), std::runtime_error);
+}
+
 TEST(ReplayCodecTest, ARecordTimeBelowItsPredecessorThrows) {
     std::vector<Record> const records = {rec(RecordKind::k_message, 20, {}),
                                          rec(RecordKind::k_message, 19, {})};
@@ -312,8 +319,7 @@ TEST(ChainDecoderTest, NonChainKindsYieldNothingAndChangeNothing) {
     ChainDecoder decoder;
     std::vector<std::byte> const a = fullBytes('a');
     EXPECT_EQ(decoder.feed(rec(RecordKind::k_world_key, 0, a)), a);
-    for (RecordKind kind :
-         {RecordKind::k_own_controls, RecordKind::k_message, RecordKind::k_viewer}) {
+    for (RecordKind kind : {RecordKind::k_message, RecordKind::k_viewer}) {
         EXPECT_FALSE(decoder.feed(rec(kind, 0, fullBytes('z'))).has_value());
     }
     EXPECT_EQ(decoder.orphanDeltas(), 0u);
@@ -404,6 +410,26 @@ TEST(ScanReplayTest, CountsOnlyWorldKeysAndDeltas) {
     EXPECT_EQ(scan.world_records, 2u);
     EXPECT_QUANTITY_EQ(scan.first_time, NanosecondI64{0 * ns});
     EXPECT_QUANTITY_EQ(scan.last_time, NanosecondI64{9 * ns});
+}
+
+TEST(ScanReplayTest, TheWorldSpanRunsFromTheFirstKeyToTheLastRebuildableWorld) {
+    std::vector<Record> const records = {rec(RecordKind::k_message, 0, {}),
+                                         rec(RecordKind::k_world_delta, 2, bytesOf("orphan")),
+                                         rec(RecordKind::k_world_key, 5, bytesOf("w")),
+                                         rec(RecordKind::k_world_delta, 7, bytesOf("d")),
+                                         rec(RecordKind::k_world_key, 8, bytesOf("w2")),
+                                         rec(RecordKind::k_message, 12, {})};
+    ReplayScan const scan = scanReplay(fileOf(sampleHeader(), records));
+    EXPECT_QUANTITY_EQ(scan.world_start, NanosecondI64{5 * ns});
+    EXPECT_QUANTITY_EQ(scan.world_end, NanosecondI64{8 * ns});
+}
+
+TEST(ScanReplayTest, AFileWithoutAWorldKeyHasAnEmptyWorldSpan) {
+    std::vector<Record> const records = {rec(RecordKind::k_world_delta, 3, bytesOf("orphan")),
+                                         rec(RecordKind::k_message, 9, {})};
+    ReplayScan const scan = scanReplay(fileOf(sampleHeader(), records));
+    EXPECT_QUANTITY_EQ(scan.world_start, NanosecondI64{0 * ns});
+    EXPECT_QUANTITY_EQ(scan.world_end, NanosecondI64{0 * ns});
 }
 
 TEST(ScanReplayTest, ThrowsOnTheSameCorruptionsAsDecode) {

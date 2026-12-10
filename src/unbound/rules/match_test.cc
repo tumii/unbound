@@ -694,7 +694,7 @@ TEST(StepMatchTest, KillDetailFollowsTheCauseClass) {
         detail_of(
             {.killer = 2, .victim = 2, .cause = DamageSource::k_projectile, .weapon = pistol}),
         k_kill_detail_environment)
-        << "a self-kill reads environment whatever the cause";
+        << "a self-kill without a damage event reads environment whatever the cause";
     EXPECT_EQ(detail_of({.killer = 1, .victim = 2, .cause = DamageSource::k_melee}),
               k_kill_detail_melee);
     EXPECT_EQ(detail_of({.killer = 1, .victim = 2, .cause = DamageSource::k_environment}),
@@ -3306,6 +3306,25 @@ TEST(StepMatchEgoTest, AnAgentZeroSurvivorWinsTheRoundLikeANonZeroSurvivor) {
     EXPECT_EQ(a.next.team_scores, b.next.team_scores);
 }
 
+TEST(StepMatchEgoTest, ARoundEndNamesItsWinnerWithTheWinnerDetailAgentZeroIncluded) {
+    LiveRound ego(duelRules(), {k_ego_agent_id, 1});
+    MatchStep const out = ego.advance(deaths({DeathEvent{.killer = k_ego_agent_id, .victim = 1}}));
+    std::optional<MatchEventData> const end = firstOf(out.events, MatchEventKind::k_round_end);
+    ASSERT_TRUE(end.has_value());
+    EXPECT_EQ(end->subject_agent, k_ego_agent_id);
+    EXPECT_EQ(end->detail, k_verdict_detail_winner);
+}
+
+TEST(StepMatchEgoTest, ADrawnRoundEndCarriesNoWinnerDetail) {
+    LiveRound r(duelRules(), {k_ego_agent_id, 1});
+    MatchStep const out = r.advance(deaths({DeathEvent{.killer = 1, .victim = k_ego_agent_id},
+                                            DeathEvent{.killer = k_ego_agent_id, .victim = 1}}));
+    std::optional<MatchEventData> const end = firstOf(out.events, MatchEventKind::k_round_end);
+    ASSERT_TRUE(end.has_value());
+    EXPECT_NE(end->detail, k_verdict_detail_winner);
+    EXPECT_EQ(end->subject_agent, 0u);
+}
+
 TEST(StepMatchEgoTest, ANonZeroSurvivorOverAnEliminatedAgentZeroWinsTheRound) {
     LiveRound r(duelRules(), {k_ego_agent_id, 1});
     MatchStep const out = r.advance(deaths({DeathEvent{.killer = 1, .victim = k_ego_agent_id}}));
@@ -4863,10 +4882,17 @@ TEST(StepMatchDistanceTest, TheSuicideKeyReadsEnvironment) {
     EXPECT_EQ(selfKillDetail(f, {}, DamageSource::k_environment), k_kill_detail_environment);
 }
 
-TEST(StepMatchDistanceTest, AnOwnBlastReadsEnvironment) {
+TEST(StepMatchDistanceTest, AnOwnBlastNamesItsWeapon) {
     AnnounceFixture f;
     EXPECT_EQ(selfKillDetail(f, {selfHit(DamageSource::k_explosion)}, DamageSource::k_explosion),
-              k_kill_detail_environment);
+              static_cast<std::uint8_t>(weapon::WeaponType::k_thumper));
+}
+
+TEST(StepMatchDistanceTest, AnOwnRoundWithoutAWeaponReadsEnvironment) {
+    AnnounceFixture f;
+    DamageEvent unnamed = selfHit(DamageSource::k_projectile);
+    unnamed.weapon = weapon::WeaponType::k_none;
+    EXPECT_EQ(selfKillDetail(f, {unnamed}, DamageSource::k_projectile), k_kill_detail_environment);
 }
 
 TEST(StepMatchDistanceTest, OnlyTheLastPositiveDamageDecidesTheCrater) {
@@ -4877,7 +4903,7 @@ TEST(StepMatchDistanceTest, OnlyTheLastPositiveDamageDecidesTheCrater) {
     EXPECT_EQ(selfKillDetail(f, {blast, surface}, DamageSource::k_environment),
               k_kill_detail_crater);
     EXPECT_EQ(selfKillDetail(f, {surface, blast}, DamageSource::k_explosion),
-              k_kill_detail_environment);
+              static_cast<std::uint8_t>(weapon::WeaponType::k_thumper));
     EXPECT_EQ(selfKillDetail(f, {surface, zero_blast}, DamageSource::k_environment),
               k_kill_detail_crater)
         << "a zero-amount hit does not count";

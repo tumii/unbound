@@ -3,8 +3,8 @@
 #include "src/unbound/shell/hud_state.hpp"
 
 #include "unbound/common/angle.hpp"
+#include "unbound/kinematics/arm_pouch.hpp"
 #include "unbound/kinematics/debug.hpp"
-#include "unbound/kinematics/deployable.hpp"
 #include "unbound/kinematics/presentation_fold.hpp"
 
 namespace unbound::app {

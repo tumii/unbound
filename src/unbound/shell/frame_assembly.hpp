@@ -91,6 +91,7 @@ struct AssemblyState {
     /// The snapshot the last drawn sub-tick fraction belongs to, and that fraction.
     std::int64_t sub_tick_frac_snapshot_ns = -1;
     double last_sub_tick_frac = 0.0;
+    std::uint64_t seen_replay_session = 0;   ///< replay::Status::session as last seen
     std::uint32_t seen_replay_saves = 0;     ///< replay::Status::saves as last seen
     std::int64_t replay_saved_until_ns = 0;  ///< the SAVED label shows before this time
     /// This frame: the spectator layout replaces the player layout (set by beginAssemblyFrame).
@@ -230,11 +231,11 @@ struct ReplayLabelView {
 ///   the fps window; once now_ns - fps_window_start_ns reaches 1 s, fps becomes the count over
 ///   the elapsed seconds and a new window starts at now_ns. spectator_hud_active becomes true
 ///   while the view's local player uses the spectator cameras (ui::usesSpectatorCameras), in a
-///   replay (session.replay_mode), while `death` shows a kill-cam or the death zoom-out, or while
-///   `debug_spectate` (F5's debug spectate, CameraState::debug_spectate) is on.
-///   `death` is read as the death module left it last frame: this runs before updateDeath, and
-///   the same value serves the HUD pointer and assembleFrame later in the frame.
-///   hud_hidden becomes false when spectator_hud_active is false.
+///   replay (session.replay_mode), while `death` shows a kill-cam or the death zoom-out, while a
+///   highlight runs (view.highlight.active), or while `debug_spectate` (F5's debug spectate,
+///   CameraState::debug_spectate) is on. `death` is read as the death module left it last frame:
+///   this runs before updateDeath, and the same value serves the HUD pointer and assembleFrame
+///   later in the frame. hud_hidden becomes false when spectator_hud_active is false.
 void beginAssemblyFrame(AssemblyState& state, SessionView const& view, ShellSession const& session,
                         DeathState const& death, bool debug_spectate, std::int64_t now_ns);
 
@@ -290,9 +291,10 @@ void endHudDrags(AssemblyState& state);
                                       std::vector<PlayerState> const& bots, std::uint64_t id);
 
 /// \brief The replay REC/SAVED label of this frame.
-/// \detail A status whose saves count differs from seen_replay_saves remembers it and shows SAVED
-///   until now_ns + k_saved_label_ms. `saved` is status.saves > 0 and now_ns before that time;
-///   `text` is app::replayLabel(status, saved).
+/// \detail A status from another recording session than seen_replay_session remembers it and
+///   counts its saves from 0 (seen_replay_saves = 0). Then a status whose saves count differs from
+///   seen_replay_saves remembers it and shows SAVED until now_ns + k_saved_label_ms. `saved` is
+///   status.saves > 0 and now_ns before that time; `text` is app::replayLabel(status, saved).
 [[nodiscard]] ReplayLabelView replayLabelFor(AssemblyState& state, replay::Status const& status,
                                              std::int64_t now_ns);
 
@@ -326,7 +328,8 @@ void endHudDrags(AssemblyState& state);
 ///   knowledge and `*view.flags` as its flags; while context.tutorial is non-null and its
 ///   show_flags is false, overview_frame.flags is empty (the minimap and map screen show no flags
 ///   before the tutorial's grab step); scene.knowledge = in.knowledge. The follow announcement
-///   shows the followed name while ui::followAnnouncementAlpha of its age is above 0. Timing:
+///   shows the followed name while ui::followAnnouncementAlpha of its age is above 0 and
+///   context.modal_open is false (a modal screen has focus: no announcement over it). Timing:
 ///   hud.fps = state.fps; scene.now_ns = in.now_ns, scene.snapshot_ns =
 ///   toNanos(view.local.world_tick), scene.snapshot_arrival_ns = state.snapshot_arrival_ns,
 ///   scene.tick_wall_ns = context.tick_wall_ns, scene.agent_frac = scene.pose_frac =

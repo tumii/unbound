@@ -140,7 +140,8 @@ class SessionViewBuilder {
     void resetRoundsAbove(std::uint64_t epoch);
     /// \brief The view as filled so far.
     [[nodiscard]] SessionView const& current() const { return m_view; }
-    /// \brief Copies the ledger's `ended()` into a fresh `SessionView::ended_rounds`, then
+    /// \brief Copies the ledger's `ended()` into a fresh `SessionView::ended_rounds` when it
+    ///   changed since the last publish (otherwise the previous shared vector is kept), then
     ///   publishes a fresh shared_ptr copy of `current()` to `out`.
     /// \pre `out != nullptr`.
     void publish(SnapshotBuffer<SessionView>* out);
@@ -148,6 +149,8 @@ class SessionViewBuilder {
    private:
     SessionView m_view;
     RoundLedger m_round_ledger;
+    /// The ledger's endedVersion() at the last publish; 0 before the first.
+    std::uint64_t m_published_ended_version = 0;
     std::uint32_t m_forced_team_moves = 0;
     std::uint32_t m_mode_changes = 0;
 };

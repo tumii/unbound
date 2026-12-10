@@ -189,7 +189,11 @@ void SessionViewBuilder::resetRoundsAbove(std::uint64_t epoch) {
 }
 
 void SessionViewBuilder::publish(SnapshotBuffer<SessionView>* out) {
-    m_view.ended_rounds = std::make_shared<std::vector<EndedRound> const>(m_round_ledger.ended());
+    if (m_round_ledger.endedVersion() != m_published_ended_version) {
+        m_view.ended_rounds =
+            std::make_shared<std::vector<EndedRound> const>(m_round_ledger.ended());
+        m_published_ended_version = m_round_ledger.endedVersion();
+    }
     out->publish(m_view);
 }
 

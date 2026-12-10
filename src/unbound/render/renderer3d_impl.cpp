@@ -11,11 +11,12 @@
 #include <cstdint>
 #include <cstdlib>
 #include <deque>
+#include <limits>
 #include <map>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string_view>
-#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -445,8 +446,8 @@ class Renderer3d final : public Renderer {
 
     [[nodiscard]] std::optional<Vec3d> pickSpawnWorld(float mouse_x, float mouse_y) override {
         Vec3d point;
-        if (std::optional<Vec3d> const hit =
-                render::pickMapWorld(m_map_camera, *m_map, mouse_x, mouse_y, m_width, m_height)) {
+        if (std::optional<Vec3d> const hit = render::pickMapWorld(
+                m_map_camera, *m_map, mouse_x, mouse_y, m_width, m_height, m_pick_ground_top_mm)) {
             point = *hit;
         } else {
             render3d::Ray const ray =
@@ -761,7 +762,6 @@ class Renderer3d final : public Renderer {
         }
         if (s.show_scoreboard)
             render::drawScoreboard(s.scoreboard, s.match.mode, palette, ui_w, ui_h);
-        if (!clean_picture) render::drawMatchHud(s.match, ui_w, ui_h);
 
         phase.emplace("render.imgui");
         ImGui::Render();
@@ -884,17 +884,21 @@ class Renderer3d final : public Renderer {
     ///   with dash flash `dash` (nothing when no pod fires).
     void observeThrusters(std::uint64_t agent_id, SDL_FColor effect,
                           render::ThrusterPodPoses const& poses, bool dash) {
-        std::vector<render::JetPodSample> samples;
-        std::vector<Vec3d> centres;
+        std::array<render::JetPodSample, unbound::k_max_thrusters> samples{};
+        std::array<Vec3d, unbound::k_max_thrusters> centres{};
+        std::size_t firing = 0;
         for (std::size_t i = 0; i < poses.count; ++i) {
             if (!poses.pods[i].firing) continue;
-            samples.push_back({i, poses.pods[i].center_mm});
+            samples[firing] = {i, poses.pods[i].center_mm};
             auto const& c = poses.pods[i].center_mm;
-            centres.push_back(Vec3d{c.x, c.y, c.z});
+            centres[firing] = Vec3d{c.x, c.y, c.z};
+            ++firing;
         }
-        render::observeJetPods(m_jet_trails, agent_id, effect, samples);
+        render::observeJetPods(m_jet_trails, agent_id, effect,
+                               std::span<render::JetPodSample const>(samples).first(firing));
         if (std::optional<render::LocalLight> const light =
-                render::thrusterLight(centres, {effect.r, effect.g, effect.b}, dash)) {
+                render::thrusterLight(std::span<Vec3d const>(centres).first(firing),
+                                      {effect.r, effect.g, effect.b}, dash)) {
             m_local_lights.push_back(*light);
         }
     }
@@ -1078,7 +1082,7 @@ class Renderer3d final : public Renderer {
                              s.look_heading_yaw, s.look_view_pitch, s.aim_clamp));
     }
 
-    /// \brief `aim` with `large_frame` set by `withLaunchFrame(aim, look_state, T, s.aim_clamp)`
+    /// \brief `aim` with `launch_frame` set by `withLaunchFrame(aim, look_state, T, s.aim_clamp)`
     ///   for the first entry of `s.ballistic_tilts` whose `agent_id` is `look_state`'s, `T`
     ///   `ballisticTiltDrawnAimPointMm(tilt, look_state.live.body.position)` (the drawn sub-tick
     ///   blend) rounded to whole mm (`roundedAimPoint`); `aim` unchanged when it has
@@ -1111,8 +1115,9 @@ class Renderer3d final : public Renderer {
         if (m_crosshair_pick_memo.has_value() && sameRay(m_crosshair_pick_memo->ray, ray)) {
             return m_crosshair_pick_memo->point;
         }
-        Vec3 const aim = render3d::heightfieldHitOrFarPoint(
-            ray, *m_map, render::k_third_aim_max_distance_mm, render::k_third_aim_step_mm);
+        Vec3 const aim =
+            render3d::heightfieldHitOrFarPoint(ray, *m_map, render::k_third_aim_max_distance_mm,
+                                               render::k_third_aim_step_mm, m_pick_ground_top_mm);
         Vec3d const point{aim.x, aim.y, aim.z};
         m_crosshair_pick_memo = CrosshairPickMemo{.ray = ray, .point = point};
         return point;
@@ -1178,7 +1183,8 @@ class Renderer3d final : public Renderer {
     }
 
     /// \brief Whether `camera_mm` lies inside `agent`'s capsule as render::cameraInsideSuit
-    ///   counts it, so its body mesh and shield and overcharge shells are skipped.
+    ///   counts it, so its body mesh, shield and overcharge shells and thruster hardware are
+    ///   skipped (its thruster flames still draw).
     [[nodiscard]] static bool cameraInsideAgent(render3d::Vec3 const& camera_mm,
                                                 PlayerState const& agent) {
         suit::SuitDescription const& stats = suit::describe(agent.spawn.suit_type);
@@ -1972,7 +1978,9 @@ class Renderer3d final : public Renderer {
                     render::addThrusters(*m_entity, *m_map, agent.state, agent.presentation,
                                          frame_tick, remote_aim, color, armor, effect, motion,
                                          s.suit_model, meshesFor(agent.state), m_thruster_aim_hold,
-                                         s.pose_ns, steer_constraint),
+                                         s.pose_ns, steer_constraint,
+                                         hide_body ? render::ThrusterParts::k_flames_only
+                                                   : render::ThrusterParts::k_all),
                     unbound::dashFlashActive(agent.presentation, frame_tick));
                 render::addMeleeSwing(*m_entity, agent.state, effect);
                 beginSuitLighting(s.suit_model);
@@ -2062,7 +2070,9 @@ class Renderer3d final : public Renderer {
                                      *m_entity, *m_map, s.ego, s.ego_presentation, frame_tick,
                                      ego_aim, player_color, player_armor_color, player_effect_color,
                                      ego_motion, s.suit_model, meshesFor(s.ego),
-                                     m_thruster_aim_hold, s.pose_ns, steer_constraint),
+                                     m_thruster_aim_hold, s.pose_ns, steer_constraint,
+                                     hide_body ? render::ThrusterParts::k_flames_only
+                                               : render::ThrusterParts::k_all),
                                  unbound::dashFlashActive(s.ego_presentation, frame_tick));
                 render::addMeleeSwing(*m_entity, s.ego, player_effect_color);
                 if (!hide_body) {
@@ -2149,6 +2159,14 @@ class Renderer3d final : public Renderer {
         phase.emplace("render.local_lights");
         m_local_lights.insert(m_local_lights.end(), m_feature_lights.begin(),
                               m_feature_lights.end());
+        // A light reaches nothing past its radius, so one whose sphere lies outside the view
+        // cannot light a visible fragment: dropping it before packing leaves its slot to a light
+        // the view shows.
+        std::erase_if(m_local_lights, [&](render::LocalLight const& light) {
+            return render3d::sphereOutside(
+                view_frustum, Vec3{light.position_mm.x, light.position_mm.y, light.position_mm.z},
+                light.radius_mm);
+        });
         render::LocalLightFragUniforms const lights = render::packLocalLights(
             m_local_lights, Vec3d{cam.position.x, cam.position.y, cam.position.z}, s.local_lights,
             map_select);
@@ -2258,7 +2276,7 @@ class Renderer3d final : public Renderer {
     ///   `viewport_px_per_radian > 0`.
     /// \todo ISSUE 26-09-07-01 Fix tracer readability (thickness, contrast, defects)
     /// \todo ISSUE 26-09-19-09 Projectile, tracer and rail-beam doc/test nits
-    void drawTracer(std::vector<ui::TracerPathPoint> const& path_head_first,
+    void drawTracer(std::span<ui::TracerPathPoint const> path_head_first,
                     weapon::ProjectileType kind, double radius_mm, std::int64_t sim_now_ns,
                     SDL_FColor const& color, float fade, Vec3 const& camera_pos_mm,
                     Vec3 const& camera_forward, double viewport_px_per_radian) {
@@ -2302,28 +2320,30 @@ class Renderer3d final : public Renderer {
         }
         std::vector<ui::TracerSample> const samples =
             ui::buildTracerStreak(path_head_first, params, window_ns, sim_now_ns);
-        std::vector<double> drawn(samples.size());
-        std::vector<bool> capped(samples.size());
+        std::vector<double>& drawn = m_tracer_drawn;
+        std::vector<std::uint8_t>& capped = m_tracer_capped;
+        drawn.resize(samples.size());
+        capped.resize(samples.size());
         for (std::size_t i = 0; i < samples.size(); ++i) {
             drawn[i] = floored(samples[i].center, samples[i].radius_mm);
-            capped[i] = narrowed(samples[i].center, samples[i].radius_mm, drawn[i]);
+            capped[i] = narrowed(samples[i].center, samples[i].radius_mm, drawn[i]) ? 1 : 0;
         }
         auto const sample_color = [&](std::size_t i) {
             SDL_FColor c = color;
             c.a = samples[i].alpha * fade * alpha_scale;
             return c;
         };
-        if (!samples.empty() && capped[0] && !path_head_first.empty()) {
+        if (!samples.empty() && capped[0] != 0 && !path_head_first.empty()) {
             m_entity->addTranslucentOrientedCone(path_head_first[0].position, samples[0].center,
                                                  drawn[0], drawn[0], sample_color(0),
                                                  sample_color(0), tracer_glow);
         }
         for (std::size_t i = 0; i < samples.size(); ++i) {
-            if (!capped[i]) {
+            if (capped[i] == 0) {
                 m_entity->addTranslucentSphere(samples[i].center, drawn[i], sample_color(i),
                                                tracer_glow);
             }
-            if (i + 1 < samples.size() && (capped[i] || capped[i + 1])) {
+            if (i + 1 < samples.size() && (capped[i] != 0 || capped[i + 1] != 0)) {
                 m_entity->addTranslucentOrientedCone(samples[i].center, samples[i + 1].center,
                                                      drawn[i], drawn[i + 1], sample_color(i),
                                                      sample_color(i + 1), tracer_glow);
@@ -2416,6 +2436,21 @@ class Renderer3d final : public Renderer {
         m_entity->setLighting(render3d::k_flat_entity_lighting);
     }
 
+    /// \brief Appends to `*path` the first `count` entries of `entries` newest first (index
+    ///   `count - 1` down to 0), stopping after the first one at least `window_ns` old at
+    ///   `sim_now_ns`.
+    /// \detail The tracer builders (ui::buildTracerStreak, ui::buildTracerCones) stop at the first
+    ///   path point past the window, so the points after it change nothing they draw.
+    static void appendTracerPath(std::vector<ui::TracerPathPoint>* path,
+                                 std::deque<TrailEntry> const& entries, std::size_t count,
+                                 std::int64_t sim_now_ns, std::int64_t window_ns) {
+        for (std::size_t n = count; n > 0; --n) {
+            TrailEntry const& entry = entries[n - 1];
+            path->push_back({toRenderVec3(entry.position), entry.timestamp_ns});
+            if (sim_now_ns - entry.timestamp_ns >= window_ns) return;
+        }
+    }
+
     // ISSUE 26-12-06-05 a midair disc in a replay capture is not drawn for a stretch and shows no
     // blast
     /// \brief Draws every live round's head and tracer, then the trails of rounds no longer live
@@ -2441,11 +2476,11 @@ class Renderer3d final : public Renderer {
         double const frac = render::poseFraction(s);
         std::int64_t const sim_now_ns = s.pose_ns;
         float const head_glow = render::glowForAlpha(render::k_glow_projectile_head, 1.0f);
-        std::unordered_set<std::uint64_t> live_ids;
-        live_ids.reserve(s.projectiles.size());
+        std::vector<std::uint64_t>& live_ids = m_live_round_ids;
+        live_ids.clear();
         for (ProjectileState const& p : s.projectiles) {
             if (projectileBody(p) == weapon::ProjectileType::k_flag) continue;
-            live_ids.insert(p.spawn.id);
+            live_ids.push_back(p.spawn.id);
             if (projectileBody(p) == weapon::ProjectileType::k_shockwave) {
                 TickPoint const at = tickFromNanos(sim_now_ns);
                 SDL_FColor part_color =
@@ -2476,15 +2511,13 @@ class Renderer3d final : public Renderer {
                 m_local_lights.push_back(*light);
             }
 
-            std::vector<ui::TracerPathPoint> path;
+            std::vector<ui::TracerPathPoint>& path = m_tracer_path;
+            path.clear();
             path.push_back({head, sim_now_ns});
             if (auto const it = m_projectile_trails.find(p.spawn.id);
-                it != m_projectile_trails.end()) {
-                std::deque<TrailEntry> const& entries = it->second;
-                for (std::size_t n = entries.size(); n > 1; --n) {
-                    path.push_back(
-                        {toRenderVec3(entries[n - 2].position), entries[n - 2].timestamp_ns});
-                }
+                it != m_projectile_trails.end() && it->second.size() > 1) {
+                appendTracerPath(&path, it->second, it->second.size() - 1, sim_now_ns,
+                                 trailWindowNsForProjectile(projectileBody(p)));
             }
 
             drawTracer(path, projectileBody(p), radius_mm, sim_now_ns, color, fade, camera_pos_mm,
@@ -2571,20 +2604,21 @@ class Renderer3d final : public Renderer {
         // its streak vanishes the instant it stops being live instead of over its documented
         // window. No head sphere/disc is drawn for these -- there is no live position left to
         // anchor one, only the frozen last-known trail.
+        std::ranges::sort(live_ids);
         for (auto const& [id, entries] : m_projectile_trails) {
-            if (live_ids.contains(id) || entries.empty()) continue;
+            if (entries.empty() || std::ranges::binary_search(live_ids, id)) continue;
             weapon::ProjectileType const kind = weapon::projectile(entries.back().weapon);
+            std::int64_t const window_ns = trailWindowNsForProjectile(kind);
+            // Both tracer builders draw nothing once the newest point is past the window.
+            if (sim_now_ns - entries.back().timestamp_ns >= window_ns) continue;
             weapon::WeaponType const fired_by = entries.back().weapon;
             double const radius_mm = projectileHeadRenderRadiusMm(kind).numerical_value_in(mm);
             SDL_FColor const color =
                 roundColor(palette, entries.back().owner, entries.back().owner_team, fired_by);
 
-            std::vector<ui::TracerPathPoint> path;
-            path.reserve(entries.size());
-            for (std::size_t n = entries.size(); n > 0; --n) {
-                path.push_back(
-                    {toRenderVec3(entries[n - 1].position), entries[n - 1].timestamp_ns});
-            }
+            std::vector<ui::TracerPathPoint>& path = m_tracer_path;
+            path.clear();
+            appendTracerPath(&path, entries, entries.size(), sim_now_ns, window_ns);
 
             drawTracer(path, kind, radius_mm, sim_now_ns, color, entries.back().out_of_map_fade,
                        camera_pos_mm, camera_forward, viewport_px_per_radian);
@@ -2692,6 +2726,7 @@ class Renderer3d final : public Renderer {
         render::updateFirstPersonCamera(&m_first, seed_pos, suit::SuitType::k_light, 0.0, 0.0, map);
         m_last_aim = Vec3d{seed_pos.x, seed_pos.y, seed_pos.z};
         m_crosshair_pick_memo.reset();
+        m_pick_ground_top_mm = render3d::heightfieldTopMm(map);
         m_active = m_chase;
         m_map = &map;
     }
@@ -2731,6 +2766,7 @@ class Renderer3d final : public Renderer {
         m_last_aim = Vec3d{};
         m_ego_look_aim = Vec3d{};
         m_crosshair_pick_memo.reset();
+        m_pick_ground_top_mm = std::numeric_limits<double>::infinity();
         m_projectile_trails.clear();
         m_last_projectile_trail_tick_ns = -1;
         m_round_epoch = 0;
@@ -2788,7 +2824,8 @@ class Renderer3d final : public Renderer {
     double m_third_dolly_scale = 1.0;
     /// \brief The local lights this frame's explosions, rounds and test grid emit, filled only
     ///   while the world is played, and after them the map's crystal lights (`m_feature_lights`),
-    ///   added every frame; cleared at the start of every `drawWorld`.
+    ///   added every frame; those whose sphere lies outside the view are dropped before packing.
+    ///   Cleared at the start of every `drawWorld`.
     std::vector<render::LocalLight> m_local_lights;
     /// \brief The static lights of the map's crystals (render/feature_mesh.hpp featureLights),
     ///   built once per map.
@@ -2804,8 +2841,17 @@ class Renderer3d final : public Renderer {
     };
     /// \brief `crosshairPick`'s last march, reused on an identical ray; cleared with the map.
     mutable std::optional<CrosshairPickMemo> m_crosshair_pick_memo;
+    // The map's layer-0 ground top (heightfieldTopMm), bounding the crosshair and map picks.
+    double m_pick_ground_top_mm = std::numeric_limits<double>::infinity();
 
     std::map<std::uint64_t, std::deque<TrailEntry>> m_projectile_trails;
+    // Per-frame scratch of drawProjectiles and drawTracer, cleared and refilled, never shrunk:
+    // the ids of the live rounds, one tracer's head-first path, and its streak samples' drawn
+    // radii and narrowed flags.
+    std::vector<std::uint64_t> m_live_round_ids;
+    std::vector<ui::TracerPathPoint> m_tracer_path;
+    std::vector<double> m_tracer_drawn;
+    std::vector<std::uint8_t> m_tracer_capped;
     std::int64_t m_last_projectile_trail_tick_ns = -1;
     std::uint64_t m_round_epoch = 0;
 };

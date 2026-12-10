@@ -11,7 +11,9 @@
 #include "unbound/common/weapon/melee_table.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/game/rubber_patch.hpp"
 #include "unbound/kinematics/agent_queries.hpp"
+#include "unbound/kinematics/arm_pouch.hpp"
 #include "unbound/kinematics/left_hand.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
 
@@ -171,10 +173,19 @@ AgentStep stepAuthored(PlayerState const& prev, PlayerControls const& controls,
 
 std::vector<std::optional<ActionRejectReason>> checkAuthoredActions(
     PlayerState const& before, PlayerControls const& controls, std::span<AgentAction const> actions,
-    GameMap const& map, MovementConstraint const& constraint) {
-    AgentStep const result =
-        stepAuthored(before, controls, std::vector<AgentAction>(actions.begin(), actions.end()),
-                     actions.front().tick, map, constraint, SolidSet{map}, 0);
+    GameMap const& map, MovementConstraint const& constraint,
+    std::vector<DeployableState> const& deployables, std::span<RubberPatch const> rubber_patches) {
+    TickPoint const tick = actions.front().tick;
+    std::vector<StructurePrimitive> const deployable_solids = deployableSolids(deployables);
+    std::vector<RubberPatch> live_patches(rubber_patches.begin(), rubber_patches.end());
+    std::erase_if(live_patches, [&](RubberPatch const& patch) {
+        return tick - patch.spawn_tick >= k_rubber_patch_lifetime_ns;
+    });
+    std::uint8_t const live_owned_placed_count = livePlacedCountForArm(
+        deployables, before.spawn.agent_id, before.live.arm.item, before.spawn.arm_weapon);
+    AgentStep const result = stepAuthored(
+        before, controls, std::vector<AgentAction>(actions.begin(), actions.end()), tick, map,
+        constraint, SolidSet{map, deployable_solids}, live_owned_placed_count, live_patches);
     std::vector<std::optional<ActionRejectReason>> verdicts(actions.size());
     for (RejectedAction const& rejected : result.output.rejected) {
         for (std::size_t i = 0; i < actions.size(); ++i) {

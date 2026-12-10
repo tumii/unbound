@@ -289,6 +289,17 @@
       "ground_relative": true
     }
   ],
+  "play_bounds": {
+    "shape": "rectangle",
+    "x_mm": [
+      -58000.0,
+      58000.0
+    ],
+    "y_mm": [
+      -148000.0,
+      148000.0
+    ]
+  },
   "modes": [
     "two_flag"
   ]

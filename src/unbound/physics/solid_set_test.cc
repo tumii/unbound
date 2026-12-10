@@ -200,4 +200,36 @@ TEST(ForEachSolidCandidateTest, ANestedQueryOnTheSameSetDoesNotDisturbTheOuterOn
     EXPECT_EQ(outer_nested, outer_alone);
 }
 
+// Queries nested several levels deep, each level on a different box, each see their own
+// candidates whichever level they run at.
+void expectNestedQueriesMatch(SolidSet const& set, std::vector<StructureBox> const& boxes,
+                              std::vector<std::vector<std::size_t>> const& alone,
+                              std::size_t level) {
+    if (level == boxes.size()) return;
+    std::vector<std::size_t> seen;
+    bool descended = false;
+    forEachSolidCandidate(set, boxes[level], [&](std::size_t i) {
+        seen.push_back(i);
+        if (!descended) {
+            descended = true;
+            expectNestedQueriesMatch(set, boxes, alone, level + 1);
+        }
+    });
+    EXPECT_EQ(seen, alone[level]) << "level " << level;
+}
+
+TEST(ForEachSolidCandidateTest, QueriesNestedEightDeepEachSeeTheirOwnCandidates) {
+    GameMap const map = gridMap(spreadBoxes());
+    std::vector<StructurePrimitive> const extras = {boxAt(0, 0, 0, 50)};
+    SolidSet const set{map, extras};
+    std::vector<StructureBox> boxes;
+    std::vector<std::vector<std::size_t>> alone;
+    for (int level = 0; level < 8; ++level) {
+        boxes.push_back(boxAround(static_cast<double>(level) * 9000.0, (level % 3) * 5000.0, 1000.0,
+                                  2000.0 + level * 1500.0));
+        alone.push_back(visited(set, boxes.back()));
+    }
+    expectNestedQueriesMatch(set, boxes, alone, 0);
+}
+
 }  // namespace unbound

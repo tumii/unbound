@@ -137,7 +137,8 @@ struct CycleWindowMode {};
 struct WindowResized {};
 /// \brief The tutorial's K: ask for a suicide.
 struct SuicideKey {};
-/// \brief K outside the tutorial: release, suicide or confirm the remembered spot.
+/// \brief K (or Enter on the spawn screen) outside the tutorial: release, suicide or confirm the
+///   remembered spot.
 struct RespawnKey {};
 /// \brief M: open the map screen from play, or try to leave it.
 struct MapKey {};
@@ -178,8 +179,6 @@ struct PickRole {
 };
 /// \brief The spectate digit (ui::k_spectate_digit) or button on the team step: ask to spectate.
 struct Spectate {};
-/// \brief Enter on the spawn screen: confirm the remembered spot.
-struct ConfirmRememberedSpawn {};
 /// \brief The wheel on the spawn screen: zoom the map view.
 struct MapWheel {
     float notches = 0.0F;
@@ -237,10 +236,9 @@ using ShellCommand = std::variant<
     CloseSettings, ToggleLoadoutScreen, SelectLoadoutRow, Screenshot, ReplayKey, TimeScaleKey,
     PlaybackKey, CycleWindowMode, WindowResized, SuicideKey, RespawnKey, MapKey,
     ToggleDebugSpectate, ToggleDebugOverlay, SpectatorKey, ToggleView, ToggleSpectatorHud,
-    SelectView, SideView, ChooseLoadout, PickTeam, AutoTeam, PickRole, Spectate,
-    ConfirmRememberedSpawn, MapWheel, Wheel, SpectatorClick, HudPress, MapPanStart, MapPanEnd,
-    MapPress, MapRelease, MapPan, ScrubRelease, SayVoiceLine, SendPollAction, ToggleMatchSummary,
-    CloseMatchSummary, LeaveHighlight>;
+    SelectView, SideView, ChooseLoadout, PickTeam, AutoTeam, PickRole, Spectate, MapWheel, Wheel,
+    SpectatorClick, HudPress, MapPanStart, MapPanEnd, MapPress, MapRelease, MapPan, ScrubRelease,
+    SayVoiceLine, SendPollAction, ToggleMatchSummary, CloseMatchSummary, LeaveHighlight>;
 
 /// \brief The router's own state: the chat field and the voice menu.
 /// \detail `chat_opened_this_frame` is frame-local (beginRouteFrame clears it): set when a chat
@@ -290,6 +288,9 @@ struct RouteContext {
     bool spawn_release_ready = false;   ///< the held body can be released now
     bool over_hud_action = false;
     bool over_spawn_button = false;
+    /// A button press lands inside the spawn screen's funnel column (its panels, the compact
+    /// scoreboard and Settings), whatever input flags its windows carry.
+    bool over_funnel_column = false;
     bool relative_mouse = false;
     bool spectating = false;      ///< the local player watches; stepShell: as of last frame
     bool debug_spectate = false;  ///< F5's debug spectate is on (CameraState::debug_spectate)
@@ -302,7 +303,6 @@ struct RouteContext {
     /// ui::funnelKeyStep(panels.team == ui::PanelState::k_active, panels.role_step) of the
     /// funnel's funnelPanelsOf: the step the top-row digits address in k_funnel_keys.
     ui::FunnelKeyStep funnel_key_step = ui::FunnelKeyStep::k_loadout;
-    bool has_remembered_spawn = false;
     bool have_live_pick = false;
     bool map_pan_active = false;
     /// The tutorial lets the map key (MapKey, SpawnScreenExit) and the spawn screen's loadout
@@ -360,7 +360,6 @@ enum class RouteStage : std::uint8_t {
     k_debug_overlay,
     k_funnel_keys,
     k_keypad_loadout,
-    k_confirm_spawn,
     k_wheel,
     k_button_down,
     k_spawn_drag_release,
@@ -453,10 +452,9 @@ void beginRouteFrame(RoutingState& state);
 ///     the menu is closed and voiceMenuAllowed holds opens it at ui::k_voice_menu_root ("V"), adds
 ///     the key to voice_menu_keys and ends the event.
 ///   - k_spawn_release: with the SPAWN NOW button shown, no after-death view and no panel open:
-///     off play an Enter down without Alt ends the event (SpawnNow first when not a repeat and
-///     the body is ready); a left press on the button with the body ready and the mouse not
-///     relative gives SpawnNow and ends; in play an event requestsSpawnRelease accepts gives
-///     SpawnNow (ready) or LatchSpawnRelease and goes on.
+///     a left press on the button with the body ready and the mouse not relative gives SpawnNow
+///     and ends; in play an event requestsSpawnRelease accepts gives SpawnNow (ready) or
+///     LatchSpawnRelease and goes on. Enter on the spawn screen is the respawn key (k_respawn).
 ///   - k_loadout_escape: Escape down on the open loadout screen ends the event, closing it
 ///     (CloseLoadoutScreen) unless a repeat or an ImGui popup or text field owns it.
 ///   - k_summary_escape: with highlight_active, a non-repeat Escape down, a non-repeat summary
@@ -487,7 +485,8 @@ void beginRouteFrame(RoutingState& state);
 ///   - k_window_mode: F11 or Alt+Enter down, not a repeat: CycleWindowMode.
 ///   - k_pixel_size: a pixel-size event differing from the window size: WindowResized.
 ///   - k_tutorial_respawn: the respawn key down in the tutorial, settings closed, not a repeat:
-///     SuicideKey.
+///     SuicideKey. On the spawn screen with no panel open, Enter without Alt counts as the respawn
+///     key, here and in k_respawn.
 ///   - k_respawn: the respawn key down, not a repeat, outside a replay and the tutorial, no panel
 ///     open, not connecting: RespawnKey.
 ///   - k_map: the map key down, not a repeat, outside a replay, outside the tutorial or with
@@ -512,15 +511,13 @@ void beginRouteFrame(RoutingState& state);
 ///     k_auto_team AutoTeam, k_spectate Spectate, k_role PickRole{role}; k_none and every other
 ///     key emit nothing here. In a tutorial only k_loadout fires: team, auto-team, spectate and
 ///     role digits stay inert at every phase, completed included. No function key is a funnel
-///     key. A digit that fires resumes at k_confirm_spawn, so the same key never also reaches
+///     key. A digit that fires resumes at k_wheel, so the same key never also reaches
 ///     k_keypad_loadout (a ShellBindings::loadout key bound to a top-row digit acts once).
 ///   - k_keypad_loadout: a non-repeat down outside a replay and any playback, outside the
 ///     tutorial or with tutorial_loadout_screen, not
 ///     spectating, not in debug spectate, no kill-cam shown, no panel or chat field open, not
 ///     connecting: ChooseLoadout {i} for each ShellBindings::loadout[i - 1] (i = 1..9) the key
 ///     matches.
-///   - k_confirm_spawn: Enter down without Alt on the spawn screen with a remembered spot and no
-///     panel open: ConfirmRememberedSpawn.
 ///   - k_wheel: the wheel with no panel open: MapWheel on the spawn screen, Wheel elsewhere.
 ///   - k_button_down: a button press with no panel open: SpectatorClick for a left press while
 ///     spectating in play on a mouselook backend without ImGui wanting the mouse and with the
@@ -529,11 +526,12 @@ void beginRouteFrame(RoutingState& state);
 ///     left press while spectating or in a replay, in play, without ImGui wanting the mouse and
 ///     with the mouse not relative; then MapPanStart for a right press on the spawn screen, or
 ///     MapPress (with the event's world_pick) for a left press there with map_active; both
-///     only without ImGui wanting the mouse, so a press on a panel over the map starts no pan
-///     and no pick. The releases and the pan motion below do not read want_capture_mouse: a
-///     yielded press sets neither have_live_pick nor map_pan_active (so MapRelease and MapPan
-///     stay silent and MapPanEnd ends no pan), and a pick or pan started off a panel still ends
-///     when its release lands on one, so none is left half-started.
+///     only without ImGui wanting the mouse and off the funnel column (over_funnel_column), so
+///     a press on a panel over the map, a locked one included, starts no pan and no pick. The
+///     releases and the pan motion below do not read want_capture_mouse: a yielded press sets
+///     neither have_live_pick nor map_pan_active (so MapRelease and MapPan stay silent and
+///     MapPanEnd ends no pan), and a pick or pan started off a panel still ends when its release
+///     lands on one, so none is left half-started.
 ///   - k_spawn_drag_release: a left release with no panel open while have_live_pick: MapRelease.
 ///   - k_right_release: any right release: MapPanEnd.
 ///   - k_left_release: any left release: ScrubRelease.

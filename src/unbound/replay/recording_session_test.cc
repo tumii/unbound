@@ -158,6 +158,20 @@ TEST(ReplayFileNameTest, EveryRoleFidelityAndRingNameEndsInTheReplaySuffix) {
 
 // --- RecordingSession: lifecycle ----------------------------------------------------------------
 
+TEST(RecordingSessionTest, EachSessionReportsItsOwnNonZeroIdThatSavesDoNotChange) {
+    fs::path const dir = scratch();
+    RecordingSession first(Role::k_server, settingsIn(dir, /*record_on_start=*/true));
+    RecordingSession second(Role::k_server, settingsIn(dir));
+    std::uint64_t const id = first.status().session;
+    EXPECT_NE(id, 0u);
+    EXPECT_NE(second.status().session, 0u);
+    EXPECT_NE(second.status().session, id);
+    first.beginMap("cave", k_now);
+    serverTicks(first, 2);
+    ASSERT_TRUE(first.stop().has_value());
+    EXPECT_EQ(first.status().session, id);
+}
+
 TEST(RecordingSessionTest, NothingIsWrittenBeforeBeginMap) {
     fs::path const dir = scratch();
     RecordingSession session(Role::k_server, settingsIn(dir, /*record_on_start=*/true));
@@ -438,6 +452,33 @@ TEST(RecordingSessionTest, AClearedClientViewerLeavesLaterKeyframeGroupsWithoutA
     std::vector<std::optional<std::uint64_t>> const viewers = groupViewers(file);
     ASSERT_GE(viewers.size(), 2u) << "the run spans a second keyframe";
     EXPECT_FALSE(viewers.back().has_value()) << "cleared: the group names no viewer";
+}
+
+TEST(RecordingSessionTest, AClearedClientViewerTakesEffectAtTheNextWorldNotTheNextPeriodicKey) {
+    fs::path const dir = scratch();
+    Settings settings = settingsIn(dir, /*record_on_start=*/true);
+    settings.fidelity = Fidelity::k_high;
+    RecordingSession session(Role::k_client, settings);
+    session.beginMap("cave", k_now);
+    session.clientViewer(7);
+    session.clientWorld(worldAt(0));
+    for (std::int64_t n = 1; n <= 3; ++n) {
+        session.clientTick();
+        session.clientWorld(worldAt(n));
+    }
+    session.clearClientViewer();
+    for (std::int64_t n = 4; n <= 6; ++n) {
+        session.clientTick();
+        session.clientWorld(worldAt(n));
+    }
+    std::optional<std::string> const name = session.stop();
+    ASSERT_TRUE(name.has_value());
+    ReplayReader reader(readReplay(dir / *name));
+    NanosecondI64 const before_clear = (3 * k_physics_tick_ns) * ns;
+    NanosecondI64 const after_clear = (4 * k_physics_tick_ns) * ns;
+    EXPECT_EQ(reader.viewerAt(before_clear), std::optional<std::uint64_t>(7));
+    EXPECT_FALSE(reader.viewerAt(after_clear).has_value());
+    EXPECT_FALSE(reader.viewerAt(reader.end()).has_value());
 }
 
 TEST(RecordingSessionTest, AClientMessageBeforeTheFirstClientTickIsRecordedAtTimeZero) {

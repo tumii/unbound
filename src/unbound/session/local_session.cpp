@@ -62,16 +62,14 @@ namespace unbound {
 
 namespace {
 
-// ISSUE 26-07-03-00 Move session tuning constants into GameConfig
 constexpr std::int64_t k_tick_ns = k_physics_tick_ns;
 
-// Local playtest with simulated ping. When > 0, the render/input path runs
-// through a GameClient that predicts locally and reconciles against the
-// in-process authoritative GameServer over a LoopbackLink carrying this
-// round-trip latency -- so you feel client-side prediction + snapshot
-// correction on a single machine, no second process needed. 0 renders the
-// server authoritatively (the zero-latency listen-server path). The link is an
-// in-process Channel; UdpChannel is the drop-in for actual remote play.
+// Local playtest with simulated ping (runPhysicsThread's `simulated_ping_ms`, the round-trip).
+// When > 0, the render/input path runs through a GameClient that predicts locally and reconciles
+// against the in-process authoritative GameServer over a LoopbackLink carrying this round-trip
+// latency -- so you feel client-side prediction + snapshot correction on a single machine, no
+// second process needed. 0 renders the server authoritatively (the zero-latency listen-server
+// path). The link is an in-process Channel; UdpChannel is the drop-in for actual remote play.
 //
 // Inputs are tick-tagged (GameClient::predict stamps each with the tick it
 // produces; GameServer::queueControls applies it at exactly that tick), and the
@@ -79,7 +77,6 @@ constexpr std::int64_t k_tick_ns = k_physics_tick_ns;
 // that alignment a correct prediction reconciles as a no-op (covered by
 // net_session_test). Genuinely mispredicted corrections are eased out
 // render-side by the CorrectionSmoother (session/correction_smoother.hpp).
-constexpr int k_simulated_ping_ms = 60;  // round-trip; 0 disables the client path
 
 // Safety margin below the real 10ms (100Hz) tick period: warn once this
 // much of the budget is used, so there's still headroom for scheduling
@@ -129,24 +126,22 @@ PlayerScore tutorScoreRow() {
 }
 
 // ISSUE 26-08-04-07 Simulated-ping local mode lacks the reliable event channel
-// ISSUE 26-09-30-43 Local-play recording, client record failures and file start order
-void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
-                      SnapshotBuffer<SessionView>* session_view_buffer,
-                      SnapshotBuffer<RespawnRequest>* respawn_buffer,
-                      SnapshotBuffer<IdentityRequest>* identity_buffer,
-                      SnapshotBuffer<ConstraintRequest>* constraint_buffer,
-                      SnapshotBuffer<TeamRequest>* team_buffer,
-                      SnapshotBuffer<SuicideRequest>* suicide_buffer,
-                      SnapshotBuffer<ChatRequest>* chat_buffer, SoundQueue* sound_queue,
-                      SoundSceneQueue* scene_queue, GameMap const* map, std::string map_name,
-                      PlayerState initial_state, Slice initial_slice, PlayerIdentity local_identity,
-                      ModeRules mode_rules, std::int32_t ctf_overtime_min, double respawn_delay_s,
-                      int bots, int bot_team, tutorial::TutorialChannels tutorial,
-                      SnapshotBuffer<app::TimeScale> const* time_scale_buffer,
-                      SnapshotBuffer<SpawnReleaseRequest> const* spawn_release_buffer,
-                      profile::ThreadProfile* profile,
-                      SnapshotBuffer<VoiceRequest> const* voice_buffer,
-                      SnapshotBuffer<PollActionRequest> const* poll_buffer) {
+// ISSUE 26-09-30-43 Local-play recording
+void runPhysicsThread(
+    std::stop_token stop_token, LatchedInputBuffer* input_buffer,
+    SnapshotBuffer<SessionView>* session_view_buffer,
+    SnapshotBuffer<RespawnRequest>* respawn_buffer,
+    SnapshotBuffer<IdentityRequest>* identity_buffer,
+    SnapshotBuffer<ConstraintRequest>* constraint_buffer, SnapshotBuffer<TeamRequest>* team_buffer,
+    SnapshotBuffer<SuicideRequest>* suicide_buffer, SnapshotBuffer<ChatRequest>* chat_buffer,
+    SoundQueue* sound_queue, SoundSceneQueue* scene_queue, GameMap const* map, std::string map_name,
+    PlayerState initial_state, Slice initial_slice, PlayerIdentity local_identity,
+    ModeRules mode_rules, std::int32_t ctf_overtime_min, double respawn_delay_s, int bots,
+    int bot_team, int simulated_ping_ms, tutorial::TutorialChannels tutorial,
+    SnapshotBuffer<app::TimeScale> const* time_scale_buffer,
+    SnapshotBuffer<SpawnReleaseRequest> const* spawn_release_buffer,
+    profile::ThreadProfile* profile, SnapshotBuffer<VoiceRequest> const* voice_buffer,
+    SnapshotBuffer<PollActionRequest> const* poll_buffer) {
     SessionViewBuilder session_view;
     NanosecondI64 const bot_spawn_hold = spawnHoldFromDelay(respawn_delay_s);
     // A /map command's new copy: GameServer::resetWorld replaces its OWN map, but this thread's
@@ -183,27 +178,26 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
     // stepWorld kernel a networked server runs). The world is pre-composed with
     // the host ego (k_ego_agent_id) + bots.
     //
-    // With k_simulated_ping_ms == 0 the host renders the server's authoritative
+    // With simulated_ping_ms == 0 the host renders the server's authoritative
     // state directly (zero latency, no prediction). With it > 0 we instead run
     // the *remote-client* path locally: a GameClient predicts the ego forward
     // and reconciles against the server's snapshots, which travel a LoopbackLink
     // carrying the configured latency -- exactly the code a networked client
     // runs, so a single machine can playtest prediction + correction.
-    constexpr std::size_t k_history_capacity = 256;
-    constexpr int k_latency_ticks =
-        k_simulated_ping_ms / 2 / static_cast<int>(k_tick_ns / 1'000'000);  // one-way, in ticks
-    constexpr int k_snapshot_period_ticks = 100 / k_snapshot_hz;
-    constexpr bool k_networked = k_simulated_ping_ms > 0;
+    constexpr std::size_t k_client_history_capacity = 256;
+    int const latency_ticks =
+        std::max(simulated_ping_ms, 0) / 2 / static_cast<int>(k_tick_ns / 1'000'000);
+    bool const networked = simulated_ping_ms > 0;
     // The client predicts this many ticks ahead of the server, so an input
     // tagged for tick T is on the server's side before the server produces T
     // (one-way latency + one tick of margin). Ramped up over the first loops
     // (bounded predict steps below), not jumped in one burst.
     // ISSUE 26-07-06-00 Sub-tick fire offsets and late-input client lead
-    constexpr int k_client_lead_ticks = k_latency_ticks + 1;
-    // The simulated path's round-trip is a known constant, not something to
+    int const client_lead_ticks = latency_ticks + 1;
+    // The simulated path's round-trip is a configured value, not something to
     // measure -- publish it once for the HUD; unavailable when not networked
     // (renders as "local").
-    session_view.setPing(NetworkPing{k_networked, static_cast<double>(k_simulated_ping_ms)});
+    session_view.setPing(NetworkPing{networked, static_cast<double>(simulated_ping_ms)});
 
     // The session always STARTS clamped to initial_slice (session_constraint below is declared
     // clampedTo(initial_slice) too) -- matched here explicitly since it is not yet in scope.
@@ -211,7 +205,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         *active_map,
         makeWorld(initial_state, initial_slice, clampedTo(initial_slice), *active_map, bot_rng,
                   resolvedRoster(bot_roster, mode_rules.team_count), bot_spawn_hold),
-        k_history_capacity);
+        k_server_history_capacity);
     server.setModeRules(mode_rules);
     // The scoreboard's server-owned name for the ego -- set once here (unlike the host thread's
     // setLocalIdentity, which re-sets it on every live identity edit too); local play has no
@@ -267,7 +261,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
     // its fire/explosion sounds are local-origin.
     SoundDiffer sound_differ;
     // Mines are never predicted separately from the server's own world (unlike projectiles/
-    // explosions above): the SAME server state feeds this regardless of k_networked, once per
+    // explosions above): the SAME server state feeds this regardless of networked, once per
     // tick.
     MineSoundEdges mine_sound_edges;
     // Every agent's last observed position, where a k_kill's death cue is placed.
@@ -278,10 +272,10 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
     std::unordered_set<std::uint64_t> scheduled_explosions;
     auto rebuild_client = [&] {
         LinkConditions conditions;
-        conditions.latency_ticks = k_latency_ticks;
+        conditions.latency_ticks = latency_ticks;
         link.emplace(conditions);
         std::uint64_t const next_action_seq = client ? client->nextActionSeq() : 1;
-        client.emplace(*active_map, k_ego_agent_id, server.state(), k_history_capacity,
+        client.emplace(*active_map, k_ego_agent_id, server.state(), k_client_history_capacity,
                        next_action_seq);
         // The predicting ego authors its actions; the in-process server applies them.
         server.setAuthored(k_ego_agent_id);
@@ -291,20 +285,20 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         // reconcile.
         client->setConstraintOverride(session_constraint);
         last_applied_snapshot_ns = -1;
-        target_client_ns = toNanos(server.state().tick) + k_client_lead_ticks * k_tick_ns;
+        target_client_ns = toNanos(server.state().tick) + client_lead_ticks * k_tick_ns;
         smoother.reset();
         sound_differ.reset();
     };
-    if (k_networked) rebuild_client();
+    if (networked) rebuild_client();
 
     // What the render thread sees: the predicted client world when networked,
     // else the authoritative server world.
     auto rendered_world = [&]() -> WorldState const& {
-        return k_networked ? client->state() : server.state();
+        return networked ? client->state() : server.state();
     };
     // The presentation of rendered_world(): the predicting client's or the server's fold.
     auto rendered_presentation = [&]() -> WorldPresentation const& {
-        return k_networked ? client->presentation() : server.presentation();
+        return networked ? client->presentation() : server.presentation();
     };
     session_view.setWorld(
         rendered_world(), k_ego_agent_id, Vec3i{},
@@ -323,7 +317,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         session_view.clearMatchSummaries();
         scheduled_explosions.clear();
         kill_positions.clear();
-        if (k_networked) rebuild_client();
+        if (networked) rebuild_client();
         session_view.setWorld(
             rendered_world(), k_ego_agent_id, Vec3i{},
             sessionBodilessKind(server.matchStateData(), session_team, /*has_id=*/true,
@@ -393,6 +387,19 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
             continue;
         }
         loops_silenced_for_pause = false;
+        // Movement-mode switch (the view toggle's sim-side half), applied here
+        // at the loop top -- between ticks, never mid-step -- like the respawn
+        // request below. Latest-wins: intermediate flips inside one physics
+        // period collapse to the final one. Read before the respawn so a
+        // respawn supersedes a constraint of the same frame: the respawn keeps
+        // its clamped/free choice but re-points the plane at the picked slice.
+        if (std::optional<ConstraintRequest> const constraint_request =
+                constraint_cursor.take(constraint_buffer)) {
+            session_constraint = constraint_request->constraint;
+            server.setConstraint(session_constraint);
+            if (networked) client->setConstraintOverride(session_constraint);
+        }
+
         // A spectator has no body: swallow the request before it reaches
         // respawnLocalEgo, whose precondition excludes a spectator. A reserve_only
         // request (the M-while-alive re-pick) is swallowed the same way: local
@@ -409,7 +416,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
             } else {
                 last_spawn_state = respawn->initial_state;  // what a promotion respawns us at
                 // Bots never respawn: only the ego's request is served here.
-                // ISSUE 26-11-08-02 Local play does not run shootout: no fighter call-ups here.
+                // Local play does not run shootout (localPlayRunsMode): no fighter call-ups here.
                 // Clamped re-points at the freshly picked slice, unclamped stays
                 // unclamped so a third-person player respawns still free-heading.
                 MovementConstraint const constraint =
@@ -419,20 +426,9 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                     local_server_line(spawnRefusalLine(*refusal));
                 } else {
                     session_constraint = constraint;
-                    if (k_networked) client->setConstraintOverride(session_constraint);
+                    if (networked) client->setConstraintOverride(session_constraint);
                 }
             }
-        }
-
-        // Movement-mode switch (the view toggle's sim-side half), applied here
-        // at the loop top -- between ticks, never mid-step -- exactly like the
-        // respawn request above. Latest-wins: intermediate flips inside one
-        // physics period collapse to the final one.
-        if (std::optional<ConstraintRequest> const constraint_request =
-                constraint_cursor.take(constraint_buffer)) {
-            session_constraint = constraint_request->constraint;
-            server.setConstraint(session_constraint);
-            if (k_networked) client->setConstraintOverride(session_constraint);
         }
 
         // Team pick, applied between ticks like the constraint above: local
@@ -490,6 +486,11 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
             context.rights = CommandRights::k_host;
             context.rule_overlay = rule_overlay;
             context.running_preset = running_preset;
+            context.configured_rules = configured_rules;
+            context.ctf_overtime_min = ctf_overtime_min;
+            context.active_map_flag_modes = active_map->flag_modes;
+            context.active_map_stem = stemOfMapPath(loaded_map_name);
+            context.map_flag_modes = &map_catalog.flag_modes;
             std::variant<std::monostate, ChatLine, CommandReply> result = handleChatOrCommand(
                 server, k_ego_agent_id, chat_request->scope, chat_request->text, context);
             if (auto* line = std::get_if<ChatLine>(&result)) {
@@ -552,7 +553,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         PlayerInputState const ego_input = input_buffer->consume();
         requests_scope.reset();
         WorldStepTiming step_timing;
-        if (k_networked) {
+        if (networked) {
             link->advance();
             std::optional<profile::Scope> reconcile_scope;
             reconcile_scope.emplace("session.client_reconcile");
@@ -744,11 +745,11 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         }
         // The server itself is always authoritative truth for this thread (even
         // the simulated-ping path's rendered world is only a prediction) --
-        // hit confirmation reads its events directly, regardless of k_networked.
+        // hit confirmation reads its events directly, regardless of networked.
         publishHitConfirmation(server.events(), k_ego_agent_id, sound_now_ns, &session_view);
         pushAuthoritativeFeedback(server.events(), server.state(), server.matchEvents(),
                                   sound_now_ns, sound_epoch_ns, &kill_positions, sound_queue);
-        // Mines are this machine's own truth regardless of k_networked (see mine_sound_edges' own
+        // Mines are this machine's own truth regardless of networked (see mine_sound_edges' own
         // declaration comment) -- one edge-detector pass over the server's own deployables, once
         // per tick.
         pushMineSoundCues(mine_sound_edges.update(server.state().deployables, server.state().tick),
@@ -757,7 +758,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         // the rendered world is the PREDICTED client (replayed on reconcile), so
         // the idempotent diff produces them. Non-networked: the rendered world is
         // the authoritative server, so consume its once-per-tick events directly.
-        if (k_networked) {
+        if (networked) {
             sound_differ.emit(rendered_world().projectiles, rendered_world().explosions,
                               rendered_world().agents, SoundOrigin::k_local, sound_now_ns,
                               sound_epoch_ns, sound_queue);

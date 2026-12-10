@@ -6,14 +6,14 @@
 # the projectile load on top of the lasers. Look at sim.projectiles and sim.collisions, and at
 # render-free main costs against skatepark_laser (agents may die here).
 # usage: tools/bench/scenarios/skatepark_firefight.sh [out_dir] [extra scene flags...]
-# Env: MAP (skatepark), UNTIL_MS (10000, at least 1000), BENCH_WRAP (a command prefix).
+# Env: MAP (ubd_skatepark), UNTIL_MS (10000, at least 1000), BENCH_WRAP (a command prefix).
 # Run `bazel build //tools/bench` first; this only runs the already-built binary.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 name=skatepark_firefight
 out="${1:-generated/bench/${name}}"
 shift || true
-MAP="${MAP:-skatepark}"
+MAP="${MAP:-ubd_skatepark}"
 UNTIL_MS="${UNTIL_MS:-10000}"
 # shellcheck source=tools/bench/scenarios/layout.sh
 source tools/bench/scenarios/layout.sh

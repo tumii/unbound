@@ -18,7 +18,7 @@ namespace unbound {
 
 /// \brief The format-version byte every buffer this module writes carries, immediately after its
 ///   4-byte magic (byte offset 4: `u32 magic, u8 version, ...`) -- the same offset and value for
-///   `serializeWorldState`/`serializeWorldInput`/`serializePlayerInput`/`serializePlayerControls`/
+///   `serializeWorldState`/`serializeWorldInput`/`serializePlayerInput`/
 ///   `serializeMovementConstraint` alike, each with its own distinct magic.
 /// \detail Every `deserialize*` function reads this byte right after its own magic check and
 ///   throws `std::runtime_error` on anything other than this exact value -- there is no
@@ -44,8 +44,8 @@ namespace unbound {
 inline constexpr std::uint8_t k_snapshot_format_version = 86;
 
 /// \brief The largest magnitude (mm) a decoded i64 length component may have: every point, offset
-///   and length deserializeWorldState, deserializeWorldInput, deserializePlayerInput and
-///   deserializePlayerControls read, the points decodeActions and the spawn coordinates
+///   and length deserializeWorldState, deserializeWorldInput and deserializePlayerInput
+///   read, the points decodeActions and the spawn coordinates
 ///   decodeSpawnRequest and decodeSpawnMarkers (net/messages) read, and the points
 ///   decodeGameEvents (net/game_events) read. A component beyond it throws std::runtime_error;
 ///   +-k_max_wire_coordinate_mm itself decodes.
@@ -191,6 +191,18 @@ std::vector<std::byte> serializeWorldState(WorldState const& state,
                                               WorldPresentation const* presentation = nullptr,
                                               std::optional<std::uint64_t> owner = std::nullopt);
 
+/// \brief The records `snapshotRecords(state, narrower, presentation, owner)` gives, cut from
+///   `records == snapshotRecords(state, wider, presentation, owner)` without serializing again.
+/// \detail The head's sections byte (offset 5) becomes `narrower`; the agent, flag and rubber
+///   patch records are copied; the projectile, explosion and deployable records are copied when
+///   `narrower` has their bit and left empty otherwise; the tail is copied when `narrower` has
+///   k_presentation and left empty otherwise. Pure.
+/// \pre `records` came from snapshotRecords with some `wider` that has every bit of `narrower`
+///   and agrees with it on k_loadouts, k_per_viewer and k_expiry_ticks (so every copied record's
+///   bytes are the same under both).
+[[nodiscard]] SnapshotRecords narrowedRecords(SnapshotRecords const& records,
+                                              SnapshotSections narrower);
+
 /// \brief `agent` as a viewer other than its owner receives it in a per-viewer snapshot: every
 ///   field as given except the owner-only ones, which only the owner's own prediction reads:
 ///   `live.body.prev_position` = `live.body.position`, `live.body.ski_lock_drain_millis` = 0,
@@ -217,17 +229,9 @@ std::vector<std::byte> serializeWorldState(WorldState const& state,
                                                              std::uint64_t agent_id);
 std::vector<std::byte> serializeWorldInput(WorldInput const& input);
 
-/// Encodes one agent's input -- the per-connection input message (the
-/// server maps the connection to an agent id, so no id rides the wire).
+/// Encodes one agent's input in the WorldInput agent layout, without an agent id; no wire
+/// message uses it (inputs travel as k_inputs controls batches, sync/controls_batch).
 std::vector<std::byte> serializePlayerInput(PlayerInputState const& input);
-
-/// \brief Encodes a controls batch (oldest first) for the replay's k_own_controls record
-///   (replay/replay_format.hpp): magic, version, `u32 count`, then each `PlayerControls` (tick, the
-///   movement/jet/ski/attach/laser levels, thrust_z, view_yaw, view_pitch, then the aim target: a
-///   presence byte (0 = none, 1 = present; any other value is rejected with std::runtime_error by
-///   every decoder), followed, when present, by the point in the `putPoint` layout) in the layout
-///   `serializeWorldInput` uses for an agent's controls.
-std::vector<std::byte> serializePlayerControls(std::vector<PlayerControls> const& controls);
 
 /// Encodes the session's movement clamp announcement -- its own wire message,
 /// never part of a snapshot (see SessionRules::constraint).
@@ -310,12 +314,6 @@ WorldInput deserializeWorldInput(std::vector<std::byte> const& bytes);
 /// @throws std::runtime_error on a bad magic/version, a truncated buffer, a controls aim-target
 ///   presence byte other than 0/1, or an aim target component beyond k_max_wire_coordinate_mm.
 PlayerInputState deserializePlayerInput(std::vector<std::byte> const& bytes);
-/// \brief Decodes `serializePlayerControls`.
-/// @throws std::runtime_error on a bad magic/version, an implausible count, a truncated buffer,
-///   a `thrust_z` outside {-1, 0, 1}, a `view_pitch` outside [-k_pitch_quarter_turn_units,
-///   +k_pitch_quarter_turn_units], an aim-target presence byte other than 0/1, or an aim target
-///   component beyond k_max_wire_coordinate_mm.
-std::vector<PlayerControls> deserializePlayerControls(std::vector<std::byte> const& bytes);
 
 /// \brief The sections byte and tick a snapshot head (SnapshotRecords::head) carries.
 struct SnapshotHead {
@@ -376,5 +374,12 @@ struct AgentRecordLayout {
 ///   record. Pure.
 [[nodiscard]] std::optional<AgentRecordLayout> agentRecordLayout(SnapshotSections sections,
                                                                  std::span<std::byte const> record);
+
+/// \brief The bits of `sections` agentRecordLayout reads: k_loadouts and k_per_viewer.
+/// \detail For every `sections` and record, `agentRecordLayout(sections, record) ==
+///   agentRecordLayout(agentLayoutSections(sections), record)`.
+[[nodiscard]] constexpr SnapshotSections agentLayoutSections(SnapshotSections sections) {
+    return sections & (SnapshotSections::k_loadouts | SnapshotSections::k_per_viewer);
+}
 
 }  // namespace unbound

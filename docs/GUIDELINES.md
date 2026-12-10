@@ -55,7 +55,7 @@ and hard rules that matter to the maintainer.
 
 ## Comments
 
-- Never use inline comments.
+- Never use inline comments (GLSL shaders included: a field's comment goes on the line above it).
 - Documentation shall happen via speaking variable names (the source is the truth)
 - Use a Doxygen-style comment block over each function that has at least a \brief
 - Do not over-explain simple parameter (antipattern: \par length  length in meter ; esp. if the type is already strong)
@@ -66,11 +66,15 @@ and hard rules that matter to the maintainer.
 ## Conventions
 
 - **Naming** (clang-tidy): functions `camelBack`; types `CamelCase`; variables/ params `snake_case`; constants `k_snake_case`; private members `m_snake_case`.
+  Write constants as `k_snake_case` directly, never `kCamelCase`: the clang-tidy fix-it turns `kN` into `k_k_n`.
+  No declaration shadows an outer one (clang-tidy reports `-Wshadow`); a nested `k_<name>` initialised from a file-scope `k_<name>` reads itself.
 - **Verification:** unit tests (gtest `*_test.cc`) are the safety net — add/adjust them with logic changes.
-  Use the game's built-in screenshot key (`bind_screenshot`, default PrintScreen) to capture visual state for review.
+  Never test determinism by calling a state-free function twice on the same input: the kernel-identity hashes and the replay tests hold determinism. A call-twice test is only for code with mutable hidden state (a cache whose contents depend on earlier calls, a memo, private object state, an RNG, the clock, the file system); a function-local `static const` table or a write-once value built at first use from the arguments alone (`std::call_once`) counts as state-free.
+  Use the game's built-in screenshot key (`bind_screenshot`, default PrintScreen or P) to capture visual state for review.
 - **Data, one source of truth.** Values shown in UI/tools (suit stats, etc.) must read from the game's own tables, never be duplicated.
-- **On-disk formats are unversioned in dev.** Binary/asset formats (`.ubdmap`,…) carry a single current layout — the repo (git) is the version of record.
-  Do **not** add in-file version numbers or backward-compat readers for old dev files: nothing is released.
+- **On-disk formats have no backward compatibility in dev.** Binary/asset formats (`.map.ubd`,…) carry a single current layout — the repo (git) is the version of record.
+  Do **not** add backward-compat readers for old dev files: nothing is released.
+  A hand-bumped format version word that only makes a stale file fail with a clear message is fine (`.map.ubd` has one: `k_map_format_version`).
   A release pipeline will replace the dev magic with a `vXYZ` — major/minor/bugfix — stamp; that pipeline is out of scope at the moment.
 - Keep game **events** flowing through the sim, not buried in render code — the event stream is what stats and sounds will consume.
 - **Living plans.** `docs/plans/PLAN-*.md` hold only the forward path: as phases complete, delete their detail — the capability is described in STATUS.md (rewritten in place),

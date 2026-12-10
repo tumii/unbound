@@ -15,7 +15,8 @@ layout(location = 0) out vec4 out_color;
 layout(set = 2, binding = 0) uniform sampler2D source;
 
 layout(set = 3, binding = 0) uniform UpsampleParams {
-    vec4 params;  // xy: one source texel in uv, zw: unused
+    // xy: one source texel in uv, zw: unused
+    vec4 params;
 } u;
 
 vec3 tap(float dx, float dy) {

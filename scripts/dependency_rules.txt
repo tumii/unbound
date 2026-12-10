@@ -331,6 +331,8 @@ render:hud -> render:api
 render:hud -> render:build_stamp_layout
 render:hud -> render:compass_layout
 render:hud -> render:hud_bar_values
+# The `banner` and `match_strip` elements draw through drawMatchBanner/drawMatchStrip.
+render:hud -> render:hud_common
 # The replay timeline draws the highlight markers' ticks and hover label.
 render:hud -> render:timeline_marker
 # Element border and background colours come from the shared team-colour rule.
@@ -637,6 +639,8 @@ shell -> render:self_view
 # The spectator camera's destination is the follow camera's exact pose (shell:follow_camera_pose).
 shell -> render:camera3d
 shell -> render:view_cameras
+# The funnel places the spawn screen's panel column (margin and width) to hit-test presses on it.
+shell -> render:view_tuning
 
 # //src/unbound/session: the session threads' code, below app; never reaches app, SDL or ImGui (scripts/check_structural_deps.sh assertion 20).
 session -> audio
@@ -1040,6 +1044,8 @@ tools/arm_layout -> render:thruster_trunk
 overview -> structure
 physics -> structure
 render:backend_2d -> structure
+# camera_arm's CameraObstacle points at a StructurePrimitive.
+render:camera_arm -> structure
 render:hud -> structure
 render:structure_mesh -> structure
 tools/scene_viewer -> structure

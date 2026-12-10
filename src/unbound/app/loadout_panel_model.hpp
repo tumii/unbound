@@ -15,7 +15,8 @@
 // every number read through unbound/game/loadout_stats.hpp, never re-derived here.
 namespace unbound::app {
 
-/// \brief Whether a stat line's delta is an improvement for the player.
+/// \brief Whether a stat line's delta is an improvement for the player; the card leads a
+///   `k_better` delta with an up arrow and a `k_worse` one with a down arrow.
 enum class DeltaSense : std::uint8_t { k_neutral, k_better, k_worse };
 
 /// \brief One capacity pip row as the right column draws it.
@@ -96,16 +97,18 @@ struct LoadoutPanelModel {
 ///   (omitted when `shownDps(splash_dps) == 0`), "hits <l>/<m>/<h>" (`hits_to_kill`, slash-joined)
 ///   and "refill <pouch_refill_s> s" (both omitted when `pouch_refill_s == 0`, so only the railgun
 ///   has them), "per hit <shot_damage>", "knockback <knockback_ns> N·s" (U+00B7), "rate
-///   <shots_per_second>/s", "speed <muzzle_speed_kph> km/h", "splash <splash_radius_m> m" (omitted
+///   <shots_per_second>/s", "cooldown <cooldown_s> s" (omitted when `cooldown_s == 0`), "speed
+///   <muzzle_speed_kph> km/h", "splash <splash_radius_m> m" (omitted
 ///   when `splash_radius_m == 0`), then "magazine <magazine>" and "reload <magazine_reload_s> s"
 ///   (both omitted when `magazine == 0`). Every number is rounded to an integer except
-///   `shots_per_second` (two decimals) and `splash_radius_m`/`magazine_reload_s` (one decimal), as
-///   `snprintf` "%.Nf" prints them; dps and splash dps are first rounded by `shownDps` (half away
-///   from zero, so 562.5 prints "563"), and the refill, per-hit, knockback and speed values by
-///   `llround` (so 810.5 prints "811"), matching the browser panel's Math.round. The melee card's
-///   lines are `meleeStatLines(w)` without its first (name) line, for every melee weapon. A
-///   card is `focused` exactly when its slot equals `focused_slot`; a `focused_slot` without a card
-///   focuses nothing.
+///   `shots_per_second` (two decimals), `cooldown_s` (two decimals with the trailing zeros of the
+///   fraction and a bare point dropped: "1.8", "1", "0.07") and
+///   `splash_radius_m`/`magazine_reload_s` (one decimal), as `snprintf` "%.Nf" prints them; dps and
+///   splash dps are first rounded by `shownDps` (half away from zero, so 562.5 prints "563"), and
+///   the refill, per-hit, knockback and speed values by `llround` (so 810.5 prints "811"), matching
+///   the browser panel's Math.round. The melee card's lines are `meleeStatLines(w)` without its
+///   first (name) line, for every melee weapon. A card is `focused` exactly when its slot equals
+///   `focused_slot`; a `focused_slot` without a card focuses nothing.
 ///
 ///   With `preview`: the card of `preview.slot` (inserted at its slot-order position when the
 ///   slot has no card) shows `preview.weapon` instead, title suffixed " (preview)", `preview =
@@ -116,7 +119,8 @@ struct LoadoutPanelModel {
 ///   at the line's precision), printed at that precision with an explicit ASCII sign, `+` or
 ///   `-` ("+12", "-3", "+0.25"); when that difference is zero the line has no delta. Sense is
 ///   `k_better` when the change is an increase for dps, splash dps, per hit, knockback, rate,
-///   speed, splash and magazine or a decrease for reload and refill, else `k_worse`. The hits line
+///   speed, splash and magazine or a decrease for cooldown, reload and refill, else `k_worse`.
+///   The cooldown delta prints at two decimals ("-0.30"). The hits line
 ///   never has a delta. A line present on only one side, every
 ///   line of a melee preview, and every line of a preview into an empty slot has no delta and
 ///   `k_neutral` sense; a preview equal to the occupant therefore yields no deltas. Pure.

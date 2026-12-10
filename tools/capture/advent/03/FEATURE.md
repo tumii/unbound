@@ -4,7 +4,7 @@
 The three route bots of video 2 run at the enemy flag; each time a team-2 defender stops them.
 Agent 0 is always the route bot (`bot_light`, team 1, `routes/<map>.json`).
 Defenders use `HW=sword;shotgun;chaingun_s;disc_launcher_m` plus slot 4 as listed.
-The scene numbers come from the probes `generated/probe/advent03-feature-1` to `-5` and `advent-redo-2` to `-4`; `feature.sh` stops before a capture when a digest line below is missing or a forbidden grab is present.
+The scene numbers come from the probes `probes/advent03-feature-1` to `-5` and `advent-redo-2` to `-4`; `feature.sh` stops before a capture when a digest line below is missing or a forbidden grab is present.
 Times are digest ms, which equal the recording ms of the captures.
 The captures use the config directory `generated/advent/03/config` written by `advent_config` (`tools/capture/advent/config.sh`).
 

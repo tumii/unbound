@@ -293,6 +293,16 @@ TEST_F(FrameAssemblyTest, KillCamAndDeathZoomGetTheSpectatorHud) {
     EXPECT_FALSE(m_state.spectator_hud_active);
 }
 
+TEST_F(FrameAssemblyTest, AHighlightGetsTheSpectatorHudEvenWithABody) {
+    m_view->local.has_body = true;
+    m_view->highlight.active = true;
+    begin();
+    EXPECT_TRUE(m_state.spectator_hud_active);
+    m_view->highlight.active = false;
+    begin();
+    EXPECT_FALSE(m_state.spectator_hud_active);
+}
+
 // -- updateHudPointer / endHudDrags ---------------------------------------------------------
 
 TEST_F(FrameAssemblyTest, PressDoesNothingWhileTheSpectatorHudIsOff) {
@@ -596,6 +606,35 @@ TEST_F(FrameAssemblyTest, ASecondSaveRestartsTheSavedLabel) {
     std::int64_t const t1 = k_second_ns + k_saved_label_ms * ms - 10;
     (void)replayLabelFor(m_state, status, t1);
     EXPECT_TRUE(replayLabelFor(m_state, status, t1 + k_saved_label_ms * ms - 1).saved);
+}
+
+TEST_F(FrameAssemblyTest, ANewRecordingSessionsFirstSaveShowsSavedAtTheSameCount) {
+    std::int64_t const ms = 1'000'000;
+    replay::Status first;
+    first.session = 1;
+    first.saves = 1;
+    (void)replayLabelFor(m_state, first, k_second_ns);
+    std::int64_t const later = k_second_ns + 2 * k_saved_label_ms * ms;
+    ASSERT_FALSE(replayLabelFor(m_state, first, later).saved);
+
+    replay::Status second;
+    second.session = 2;
+    (void)replayLabelFor(m_state, second, later + 1);
+    second.saves = 1;
+    EXPECT_TRUE(replayLabelFor(m_state, second, later + 2).saved);
+}
+
+TEST_F(FrameAssemblyTest, ANewRecordingSessionWithoutASaveShowsNoSaved) {
+    std::int64_t const ms = 1'000'000;
+    replay::Status first;
+    first.session = 1;
+    first.saves = 3;
+    (void)replayLabelFor(m_state, first, k_second_ns);
+    std::int64_t const later = k_second_ns + 2 * k_saved_label_ms * ms;
+
+    replay::Status second;
+    second.session = 2;
+    EXPECT_FALSE(replayLabelFor(m_state, second, later).saved);
 }
 
 // -- assembleFrame / buildAssembledScene ----------------------------------------------------
@@ -1389,6 +1428,17 @@ TEST_F(FollowHudTest, TheFollowAnnouncementShowsTheNameUntilItsAlphaReachesZero)
     m_cameras.follow_announcement->started_ns =
         m_in.now_ns - ui::k_follow_announce_hold_ns - ui::k_follow_announce_fade_ns;
     EXPECT_FALSE(assemble().hud.follow_announcement.has_value());
+}
+
+TEST_F(FollowHudTest, NoFollowAnnouncementWhileAModalScreenHasFocus) {
+    watcher();
+    begin();
+    following(ui::FollowView::k_freelook);
+    m_cameras.follow_announcement = ui::FollowAnnouncement{k_followed, m_in.now_ns};
+    m_context.modal_open = true;
+    EXPECT_FALSE(assemble().hud.follow_announcement.has_value());
+    m_context.modal_open = false;
+    EXPECT_TRUE(assemble().hud.follow_announcement.has_value());
 }
 
 // Smoke: a replay followed in first person driven through beginAssemblyFrame, updateHudPointer
