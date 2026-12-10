@@ -7,6 +7,7 @@
 # in the ready pose. 250ms: level, after the switch; 550ms: 30 degrees up. Wrong: the mortar held in
 # the hands; the left arm hanging; the left arm pointing somewhere other than along the aim. Run
 # `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
+# ISSUE 26-10-30-02 Scene viewer leftovers: (e) expects the laser on without a tap
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 

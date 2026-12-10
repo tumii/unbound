@@ -1,4 +1,4 @@
-Next: D8, O3
+Next: D10, O5
 
 # Guided shoulder weapons series, then the advent learning series
 
@@ -14,6 +14,8 @@ Plans: PLAN-guided-arm-frame, PLAN-guided-toggle, PLAN-guided-reach, PLAN-guided
 - D5: the compose plan said tools/clip_edit stays unchanged, but its lesson render needs ISSUE 26-12-08-62 fixed (crossfade after a hard cut); the compose branch fixes it (re-time after concat) and closes the issue, the tester writes its argv test.
 - D6: the compose critic showed that the per-character em estimate lets wide-letter text (m/w runs) clip off the panel and overlap on the summary card; instead of accepting that in writing, round 1 replaces the estimate with a per-glyph advance table measured once from the Noto Sans faces rsvg uses (a table, not the text engine the plan ruled out). The U tile is enlarged in the same round.
 - D7: the compose plan's one uncommitted change (its playtest step renumbered P-REP-61 -> P-REP-65 by the planner) was adopted into PLAYTEST.md and the plan deleted with it; the runway's Pieces table is left to the planner, who has uncommitted edits there.
+- D8: toggle's HUD row fix (a too-wide row name is drawn smaller to fit beside its key badge) judged by me from a new batch at 720p and 1080p after the critic's verdict, without a second critic run.
+- D9: the plan's playtest IDs P-WPN-102/103 collided with an existing step; filed as P-WPN-103/104, and the existing P-WPN-102 rewritten for the guided latch.
 
 ## Open points
 
@@ -31,4 +33,11 @@ Checklist: STATUS unchanged (no behaviour change; the toggle merge rewrites the 
 MERGED 0bd6120 (963 unit, smoke 22/22).
 Checklist: STATUS unchanged (summary still holds); status/presentation.md touched: title card kicker, new lesson videos bullet; issues: 26-12-08-62 closed by the branch, nit 26-12-10-03 filed (segment frame rounding, unverified); PLAYTEST touched: P-REP-65; KEYS unchanged (no bindings); MAP touched: tools/capture/advent line; plan deleted; worktree and branch removed; no journals.
 
+- O3: guided toggle deviates from weapons CSV row 66 and armors row 19 (shoulder weapons now start unguided, the arm weapon joins the guided latch): a `guidance/deviation-*.md` or `under-playtest-*.md` is the developer's word.
+- O4: guided toggle taste and pre-existing picture notes from the critic: the arm gun's guided tilt is small at 20 m (about 1.5 degrees; clear only at far marks) and invisible in first person; the light's arm gun sits within about 1 cm of the head; the stowed heavy arm gun reads as a signpost; in first person a guided mortar covers the top-left of the screen including the minimap (as on main before).
+
+### PLAN-guided-toggle
+Shoulder weapons (large slot and utility arm weapon) start unguided and share one guided latch toggled by the laser key; guided carriers show the laser, re-aim gravity rounds onto the mark and draw the gun in the launch frame; rows read "(guided)". Round 1 fixed the tutorial popup text, the arm row label running under the F badge (now fitted to its column), stale Doxygen and the launch-frame tolerance (now sqrt(3)/2 mm, tests tightened); reviewer and critic mergeable.
+MERGED 9807268 (964 unit, smoke 22/22).
+Checklist: STATUS touched: version block (snapshot 86, kernel and ski-lock hashes); status/combat.md touched: wrist laser bullet; status/maps.md touched: scene viewer aim_lead tap; issues: 26-12-11-01 filed (arm booths no popup), 26-10-30-02 (d) reworded and (e) added (stale mortar laser scene); PLAYTEST touched: P-WPN-14, 75, 76, 102, the ARM rest/drawn line, new P-WPN-103/104; KEYS touched: marker laser row; MAP unchanged (no header added, moved or deleted); plan deleted; worktree and branch removed; no journals.
 ## Points of attention
