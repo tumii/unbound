@@ -1519,7 +1519,7 @@ Settings: two real machines on a LAN where possible, else `--host` + `--connect 
   2. The joiner dies (`/kill` or fall) and respawns. Correct: the panel stays without pressing anything. Wrong: it disappears until V W or `/ready`.
   3. The host types `/map <another map> tdm`. After the 3 s MAP CHANGE countdown and the load, the joiner spawns. Correct: the READY panel shows on the spawn screen and after spawning, nobody ready (a map change clears every ready flag). Wrong: no panel until the joiner readies. Over-corrected: the old map's ready marks carry over.
   4. Repeat step 3 with `/vote map <map>` passed by both. Same result.
-- P-NET-44 Version mismatch on connect (unphotographed: the scene viewer draws the connecting box only while waiting). Two builds whose newest `k_game_versions` row differs (e.g. `main` before and after the next version cut, each in its own checkout).
+- P-NET-44 Version mismatch on connect (unphotographed: the scene viewer draws the connecting box only while waiting). Two builds with the handshake and different versions: `main` (2650B) and commit 1521c1e (2650A), e.g. `git worktree add generated/build-2650a 1521c1e` and `./play` from there. A build from before the handshake is not a valid partner: it cannot read the refusal and shows its 5 s checklist.
   1. Host with one build: `./play --host`. Correct: its first `[net]` console line reads `[net] hosting version <V> on udp/7777; LAN addresses: ...` with its own version.
   2. Join from the other build: `./play --connect 127.0.0.1` (or from a second machine).
      - Correct: within about a second the connecting box reads "127.0.0.1:7777 refused the join", then "server is <host's V>, you are <yours>", then "close the window to quit"; the joiner's console prints the same text after `refused the join --`.
@@ -2393,6 +2393,16 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Wrong: mirrored or offset routes, a cursor out of step with the marker, a replay preview that stops drawing agents when something explodes.
   - Over-corrected: rollout paths drawn for routes whose rollout button was not pressed (rollouts stay on demand).
   - Headless screenshots of steps 1-3 (empty config dir, setup dialog hidden): `generated/sv/route-viewer/`.
+- P-CFG-52 Version on the panel and the info page (unphotographed: browser pages). `./play --configure`, Chromium and Firefox, browser window 1280x720 and 1920x1080.
+  - Correct: right of the `unbound` wordmark a small dim `2650B`, on one line and vertically centred with the wordmark, not pushing the nav icons onto a second row at 1280x720.
+  - Open the info section: the embedded info page shows no second version.
+  - Open `bazel-bin/src/unbound/serve/info.html` directly: the same small dim version right of its wordmark, before the tabs, at both sizes.
+  - Wrong: missing, the raw `<!--__GAME_VERSION__-->`, wrapped onto its own row, or as bright as the nav.
+- P-CFG-53 Server query checks the version (unphotographed: browser panel). `./play --configure`, connect tab, tutorial completed.
+  1. `./play --serve` from the same build, query `127.0.0.1`. Correct: "online: …", "version: 2650B", map, players; Connect enabled.
+  2. Query a `--serve` of the 2650A build from P-NET-44. Correct: "other version: …", "version: 2650A (yours 2650B)", Connect greyed, the note "other version: Connect is off …" shown. Wrong: Connect enabled, or the full-server note instead.
+  3. Edit the address. Correct: Connect enabled again, the note gone.
+  4. Query a build from before the handshake (e.g. commit 28b4eb2). Correct: "version: unknown (yours 2650B)", Connect greyed.
 
 ## MAP Maps and tools
 - P-MAP-01 Classic maps (`raindance_t1`, `dangerous_crossing_t1`, `katabatic_ta`, `raindance_ta`, `dangerous_crossing_ta`): original, mirrored or transposed?

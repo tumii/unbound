@@ -24,7 +24,7 @@ When behaviour changes, rewrite the affected bullet in place, in the area file a
 
 - Snapshot format `k_snapshot_format_version` = 85 (`sync/serialization.hpp`). Bump on a layout or decode-range change; old files and peers fail.
 - Kernel identity `k_kernel_identity_hash` = `0xe873cc075fe586f1` and `k_ski_lock_identity_hash` = `0xfb37eaff72c91d7a` (the second rides a ski lock on a stacked map; `physics/kernel_identity_test.cc`). Changes with sim behaviour, snapshot layout or any snapshot version bump (the version byte is in the hashed header).
-- Game version `k_game_version` = 2650A (`unbound/common/game_version.hpp`, the last row of `k_game_versions`; format YYCWA: ISO week-year, ISO week, letter A-Z). Shown on the HUD stamp and stored in every replay header next to the snapshot version; a replay from another version or snapshot fails to load. Cut only at a series end (`docs/ORCHESTRATION.md`, "Game version cut").
+- Game version `k_game_version` = 2650B (`unbound/common/game_version.hpp`, the last row of `k_game_versions`; format YYCWA: ISO week-year, ISO week, letter A-Z). Shown on the HUD stamp, the browser panel and info page top bars and the host start-up line; carried in the Hello, the join refusal and the server-info reply; stored in every replay header next to the snapshot version; a replay from another version or snapshot fails to load. Cut only at a series end (`docs/ORCHESTRATION.md`, "Game version cut").
 - `.map.ubd`: unversioned dev format; rebake all on change. Wire: the Hello carries the game version; a mismatch is refused (k_version_mismatch).
 - Config: `default.<domain>.cfg` lists every descriptor key (pinned by `config/default_config_files_test`); a new field is one descriptor edit plus the default file.
 
