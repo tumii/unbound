@@ -37,6 +37,7 @@
 #include "src/unbound/world/chat_rate.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/plan_shape.hpp"
+#include "unbound/common/game_version.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/types.hpp"
@@ -2917,6 +2918,173 @@ TEST(GameHostTest, RefusesAJoinPastMaxPlayers) {
 
     // The served client is untouched by the refusal.
     EXPECT_TRUE(hasAgent(host.state(), first_id));
+}
+
+// What a peer heard from the host over a run of ticks: every join refusal (reason and the
+// server version it names), and whether any Welcome or snapshot part reached it.
+struct HelloReplies {
+    std::vector<std::pair<JoinRefusalReason, GameVersion>> refusals;
+    bool welcomed = false;
+    bool snapshot_part = false;
+};
+
+GameVersion anotherGameVersion() { return k_game_versions.end()[-2].version; }
+
+// Sends `hello` from `peer` on each of `ticks` ticks (a connecting client keeps Helloing) and
+// collects what comes back. Other channels' traffic is drained and dropped.
+HelloReplies helloFor(GameHost& host, LoopbackLink& link, Channel& peer,
+                      std::vector<std::byte> const& hello, int ticks = 10) {
+    HelloReplies replies;
+    for (int t = 0; t < ticks; ++t) {
+        peer.send(hello);
+        link.advance();
+        host.poll();
+        host.tick();
+        for (auto const& [from, dg] : peer.receive()) {
+            switch (messageType(dg)) {
+                case MessageType::k_join_refused:
+                    replies.refusals.emplace_back(decodeJoinRefused(dg),
+                                                  decodeJoinRefusedVersion(dg));
+                    break;
+                case MessageType::k_welcome:
+                    replies.welcomed = true;
+                    break;
+                case MessageType::k_snapshot_part:
+                    replies.snapshot_part = true;
+                    break;
+                default:
+                    break;
+            }
+        }
+    }
+    return replies;
+}
+
+void expectOnlyVersionRefusals(HelloReplies const& replies) {
+    EXPECT_FALSE(replies.refusals.empty()) << "a mismatched Hello went unanswered";
+    for (auto const& [reason, version] : replies.refusals) {
+        EXPECT_EQ(reason, JoinRefusalReason::k_version_mismatch);
+        EXPECT_TRUE(version == k_game_version) << "the refusal must name the server's version";
+    }
+    EXPECT_FALSE(replies.welcomed) << "a refused client must not be welcomed";
+    EXPECT_FALSE(replies.snapshot_part) << "a refused client must get no snapshot";
+}
+
+// A Hello naming another game version is refused with k_version_mismatch naming the server's
+// version, and opens no slot.
+TEST(GameHostVersionTest, AHelloOfAnotherVersionIsRefusedAndOpensNoSlot) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    GameHost host = makeHost(map, initial, link);
+    std::size_t const before = host.joinerCount();
+
+    expectOnlyVersionRefusals(
+        helloFor(host, link, link.client(), encodeHello(anotherGameVersion())));
+    EXPECT_EQ(host.joinerCount(), before);
+}
+
+// The bare one-byte Hello of a build before the handshake names no version: refused the same.
+TEST(GameHostVersionTest, ABareOneByteHelloIsRefusedAsAVersionMismatch) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    GameHost host = makeHost(map, initial, link);
+    std::size_t const before = host.joinerCount();
+
+    expectOnlyVersionRefusals(helloFor(host, link, link.client(), {encodeHello()[0]}));
+    EXPECT_EQ(host.joinerCount(), before);
+}
+
+// The version check comes first: a full server still answers a mismatch with
+// k_version_mismatch, not k_server_full.
+TEST(GameHostVersionTest, AFullServerRefusesAMismatchAsVersionNotFull) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    Channel& second_link = link.addClient();
+    GameHost host = makeHost(map, initial, link);
+    host.configureServerInfo("small", "flatmap", 2, /*local_player_is_playing=*/true);
+    ASSERT_NE(handshakeOn(host, link, link.client()), k_unspawned_agent_id);
+    ASSERT_EQ(host.serverInfo().player_count, host.serverInfo().max_players);
+
+    expectOnlyVersionRefusals(helloFor(host, link, second_link, encodeHello(anotherGameVersion())));
+    EXPECT_EQ(host.joinerCount(), 1U);
+}
+
+// A refusal leaves no state: the same peer's correct Hello afterwards is welcomed.
+TEST(GameHostVersionTest, ACorrectHelloAfterARefusedOneIsWelcomed) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    GameHost host = makeHost(map, initial, link);
+
+    expectOnlyVersionRefusals(
+        helloFor(host, link, link.client(), encodeHello(anotherGameVersion())));
+    HelloReplies const after = helloFor(host, link, link.client(), encodeHello(), 3);
+    EXPECT_TRUE(after.welcomed);
+    EXPECT_TRUE(after.refusals.empty());
+    EXPECT_EQ(host.joinerCount(), 1U);
+}
+
+// An admitted joiner that then sends a mismatched Hello is refused and released.
+TEST(GameHostVersionTest, AnAdmittedJoinerSendingAMismatchedHelloIsReleased) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    GameHost host = makeHost(map, initial, link);
+    ASSERT_NE(handshakeOn(host, link, link.client()), k_unspawned_agent_id);
+    std::size_t const admitted = host.joinerCount();
+
+    HelloReplies const replies =
+        helloFor(host, link, link.client(), encodeHello(anotherGameVersion()), 1);
+    ASSERT_EQ(replies.refusals.size(), 1U);
+    EXPECT_EQ(replies.refusals[0].first, JoinRefusalReason::k_version_mismatch);
+    EXPECT_FALSE(replies.welcomed);
+    EXPECT_EQ(host.joinerCount(), admitted - 1);
+}
+
+// Smoke: a mismatched client Helloing for a while next to a served one gets only version
+// refusals, and the served client keeps its agent and its snapshot stream.
+TEST(GameHostVersionTest, SmokeAMismatchedClientNeverDisturbsAServedOne) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    Channel& second_link = link.addClient();
+    GameHost host = makeHost(map, initial, link);
+    TestClient first{&link.client()};
+    first.agent_id = handshakeOn(host, link, link.client());
+    ASSERT_NE(first.agent_id, k_unspawned_agent_id);
+
+    std::vector<std::byte> const hello = encodeHello(anotherGameVersion());
+    HelloReplies replies;
+    constexpr int k_ticks = 50;
+    for (int t = 0; t < k_ticks; ++t) {
+        second_link.send(hello);
+        link.advance();
+        host.poll();
+        host.tick();
+        pumpClient(first);
+        for (auto const& [from, dg] : second_link.receive()) {
+            MessageType const type = messageType(dg);
+            if (type == MessageType::k_join_refused) {
+                replies.refusals.emplace_back(decodeJoinRefused(dg), decodeJoinRefusedVersion(dg));
+            }
+            if (type == MessageType::k_welcome) replies.welcomed = true;
+            if (type == MessageType::k_snapshot_part) replies.snapshot_part = true;
+        }
+    }
+    expectOnlyVersionRefusals(replies);
+    EXPECT_EQ(host.joinerCount(), 1U);
+    EXPECT_TRUE(hasAgent(host.state(), first.agent_id));
+    EXPECT_GT(first.snapshots, 0) << "the served client's snapshots stopped";
+    EXPECT_TRUE(first.welcomes.empty()) << "the served client was re-welcomed";
 }
 
 // Liveness is per client: one going silent loses ITS body and slot on the

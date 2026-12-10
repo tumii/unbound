@@ -105,8 +105,11 @@ struct PendingMapSwitch {
 ///     keeps two joiners apart end to end. Hello opens (or re-opens) that peer's slot and
 ///     (re)sends a Welcome (the world + the client's id, or the unspawned sentinel) -- it does
 ///     NOT spawn a body, and it is refused with k_join_refused once the session is at
-///     max_players. A SpawnRequest is what actually spawns/respawns that joiner, server-side, via
-///     the spawn factory (which resolves ground height) and marks that agent authored
+///     max_players. A Hello whose game version is missing or is not k_game_version is refused
+///     first, with k_join_refused(k_version_mismatch), whatever else holds; an admitted peer
+///     sending one is released. A SpawnRequest is what actually spawns/respawns that joiner,
+///     server-side, via the spawn factory (which resolves ground height) and marks that agent
+///     authored
 ///     (`GameServer::setAuthored`, again for every joiner after a map change); k_inputs controls
 ///     and k_actions actions are routed to that joiner's agent (`queueControls`, `queueActions`).
 ///   - tick(): after the authoritative tick, every action verdict goes to the joiner that owns
