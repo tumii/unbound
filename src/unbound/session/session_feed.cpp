@@ -317,6 +317,12 @@ void SpoolPublisher::publish(replay::ReplayReader& reader, replay::PlaybackClock
     try {
         world = reader.worldAt(position);
         presentation = reader.presentationAt(position);
+        std::vector<ReplayAgentInput> inputs;
+        for (replay::RecordedAgentInput const& recorded :
+             reader.inputsAt(position, k_replay_input_edge_hold_ns * ns)) {
+            inputs.push_back(ReplayAgentInput{recorded.agent_id, recorded.input});
+        }
+        view->setReplayInputs(std::move(inputs));
         applyStreamRules(convergent, &world);
         chainPrevPositions(jumped ? std::nullopt : m_previous_world, &world);
         m_decode_failing = false;
@@ -326,6 +332,7 @@ void SpoolPublisher::publish(replay::ReplayReader& reader, replay::PlaybackClock
                         static_cast<long long>(position.numerical_value_in(ns)), e.what());
         }
         m_decode_failing = true;
+        view->setReplayInputs({});
     }
 
     view->setWorld(world, k_unspawned_agent_id, Vec3i{0, 0, 0}, ui::BodilessKind::k_watching,
