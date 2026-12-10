@@ -120,7 +120,7 @@ inline constexpr int k_ballistic_max_ticks = 1000;
 ///   weapon on a light or medium suit `k_large`, and the result is true when the other
 ///   conditions hold.
 /// \pre `slot < k_inventory_slot_count`; `author.spawn.suit_type` valid.
-/// \todo ISSUE 26-09-30-32 Ballistic aim solver reachability, pick, cost and loadout
+/// \todo ISSUE 26-09-30-32 Ballistic aim solver cost and loadout
 [[nodiscard]] bool ballisticAimApplies(PlayerState const& author, std::uint8_t slot,
                                        MovementConstraint const& constraint);
 
