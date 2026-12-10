@@ -7,7 +7,6 @@ import contextlib
 import copy
 import io
 import json
-import math
 import os
 import pathlib
 import re
@@ -31,8 +30,12 @@ TIMING = {"logo_ms": 2000, "logo_hold_ms": 300, "logo_fade_ms": 1000, "title_ms"
 ASSETS = {name: f"/abs/{name}.png" for name in ("logo_from", "logo", "title", "summary", "ad")}
 
 
-def limit(px, em, width=PANEL_TEXT_W):
-    return math.floor(width / (px * em))
+def longest(ch, px, bold, width=PANEL_TEXT_W):
+    """The most repetitions of `ch` whose text_width stays within `width`."""
+    n = 1
+    while lesson.text_width(ch * (n + 1), px, bold) <= width:
+        n += 1
+    return n
 
 
 def valid_lesson():
@@ -65,31 +68,58 @@ def with_assets(count):
     return assets
 
 
+class TextWidthTest(unittest.TestCase):
+    def test_width_is_additive_and_scales_with_px(self):
+        for bold in (False, True):
+            with self.subTest(bold=bold):
+                a, b = lesson.text_width("ab", 30, bold), lesson.text_width("cd e", 30, bold)
+                self.assertAlmostEqual(lesson.text_width("abcd e", 30, bold), a + b)
+                self.assertAlmostEqual(lesson.text_width("abcd e", 60, bold), 2 * (a + b))
+                self.assertEqual(lesson.text_width("", 30, bold), 0)
+
+    def test_width_uses_the_advance_tables(self):
+        for bold, table in ((False, lesson.ADVANCE_REGULAR), (True, lesson.ADVANCE_BOLD)):
+            with self.subTest(bold=bold):
+                self.assertEqual(len(table), 95)  # one advance per printable-ASCII glyph
+                for ch in " AmW~":
+                    self.assertAlmostEqual(lesson.text_width(ch, 10, bold),
+                                           table[ord(ch) - 32] * 10)
+
+    def test_wide_letters_are_wider_than_narrow_ones(self):
+        self.assertGreater(lesson.text_width("mmmm", 30, False), lesson.text_width("iiii", 30, False))
+        self.assertGreater(lesson.text_width("abc", 30, True), lesson.text_width("abc", 30, False))
+
+
 class WrapTextTest(unittest.TestCase):
-    def wrap(self, text, px=30, width=PANEL_TEXT_W, em=lesson.EM_REGULAR):
-        return lesson.wrap_text(text, px, width, em, "here")
+    def wrap(self, text, px=30, width=PANEL_TEXT_W, bold=False):
+        return lesson.wrap_text(text, px, width, bold, "here")
 
     def test_fitting_text_is_one_line(self):
         self.assertEqual(self.wrap("more lift"), ["more lift"])
 
-    def test_line_of_exactly_the_limit_stays_and_one_more_wraps(self):
-        n = limit(30, lesson.EM_REGULAR)
-        word = "a" * (n - 2)
-        exact = word + " b"
-        self.assertEqual(len(exact), n)
-        self.assertEqual(self.wrap(exact), [exact])
-        self.assertEqual(self.wrap(word + " bc"), [word, "bc"])
+    def test_line_at_the_width_stays_and_one_more_word_wraps(self):
+        for px, bold, ch in ((40, True, "m"), (30, False, "w"), (26, False, "a")):
+            with self.subTest(px=px, bold=bold):
+                n = longest(ch, px, bold)
+                head = ch * (n - 2) + " " + ch
+                if lesson.text_width(head, px, bold) <= PANEL_TEXT_W:
+                    self.assertEqual(self.wrap(head, px=px, bold=bold), [head])
+                self.assertEqual(self.wrap(ch * n, px=px, bold=bold), [ch * n])
+                self.assertEqual(self.wrap(ch * n + " " + ch, px=px, bold=bold), [ch * n, ch])
 
-    def test_limit_follows_the_formula_for_each_size_and_em(self):
-        for px, em in ((40, lesson.EM_BOLD), (30, lesson.EM_REGULAR), (26, lesson.EM_REGULAR)):
-            with self.subTest(px=px, em=em):
-                n = limit(px, em)
-                self.assertEqual(self.wrap("x" * n, px=px, em=em), ["x" * n])
-                with self.assertRaises(lesson.LessonError):
-                    self.wrap("x" * (n + 1), px=px, em=em)
+    def test_every_line_within_the_width_and_greedy(self):
+        text = " ".join(["ab", "cdefg", "hij", "klmnopq", "r", "stuvwx", "yz", "MWm"] * 6)
+        lines = self.wrap(text)
+        self.assertGreater(len(lines), 1)
+        self.assertEqual(" ".join(lines), text)
+        for k, line in enumerate(lines):
+            self.assertLessEqual(lesson.text_width(line, 30, False), PANEL_TEXT_W)
+            if k + 1 < len(lines):  # greedy: the next word would not have fitted
+                nxt = line + " " + lines[k + 1].split(" ")[0]
+                self.assertGreater(lesson.text_width(nxt, 30, False), PANEL_TEXT_W)
 
     def test_repeated_spaces_collapse_and_never_lead_or_trail(self):
-        n = limit(30, lesson.EM_REGULAR)
+        n = longest("z", 30, False)
         lines = self.wrap("  more   lift  " + "z" * n + "   near ")
         self.assertEqual(lines, ["more lift", "z" * n, "near"])
 
@@ -97,19 +127,11 @@ class WrapTextTest(unittest.TestCase):
         self.assertEqual(self.wrap(""), [])
         self.assertEqual(self.wrap("    "), [])
 
-    def test_too_long_word_raises_with_the_message(self):
-        n = limit(30, lesson.EM_REGULAR)
-        word = "w" * (n + 1)
+    def test_too_wide_word_raises_with_the_message(self):
+        word = "w" * (longest("w", 30, False) + 1)
         with self.assertRaises(lesson.LessonError) as cm:
             self.wrap("ok " + word)
-        self.assertEqual(str(cm.exception), f"here: word '{word}' is longer than {n} characters")
-
-    def test_every_line_within_the_limit(self):
-        n = limit(30, lesson.EM_REGULAR)
-        text = " ".join(["ab", "cdefg", "hij", "klmnopq", "r", "stuvwx", "yz"] * 6)
-        lines = self.wrap(text)
-        self.assertTrue(all(len(line) <= n for line in lines))
-        self.assertEqual(" ".join(lines), text)
+        self.assertEqual(str(cm.exception), f"here: word '{word}' is wider than {PANEL_TEXT_W} px")
 
 
 class LoadLessonTest(unittest.TestCase):
@@ -286,7 +308,7 @@ class LoadLessonTest(unittest.TestCase):
     def test_panel_past_the_bottom_refused_one_line_shorter_accepted(self):
         # One keyword line, no note: the last body baseline is 190 + 64 + 42 * (lines - 1).
         lines = (1040 - 190 - 64) // 42 + 1
-        word = "w" * limit(30, lesson.EM_REGULAR)  # one word per line
+        word = "w" * longest("w", 30, False)  # one word per line
         fits = self.mutated(lambda d: d["segments"][0].update(body=" ".join([word] * lines)))
         self.load(fits)
         over = self.mutated(
@@ -295,9 +317,52 @@ class LoadLessonTest(unittest.TestCase):
         self.assertEqual(self.error(over), "segments[0]: panel text runs past the column's bottom")
 
     def test_too_long_word_in_a_body_gives_the_wrap_message(self):
-        word = "w" * (limit(30, lesson.EM_REGULAR) + 1)
+        word = "w" * (longest("w", 30, False) + 1)
         message = self.error(self.mutated(lambda d: d["segments"][0].update(body=word)))
-        self.assertIn(f"word '{word}' is longer than", message)
+        self.assertEqual(message, f"segments[0]: word '{word}' is wider than {PANEL_TEXT_W} px")
+
+    def test_widest_keyword_loads_and_one_wide_letter_more_is_refused(self):
+        widest = "m" * longest("m", 40, True)
+        self.load(self.mutated(lambda d: d.update(points=[widest])))
+        over = widest + "m"
+        message = self.error(self.mutated(lambda d: d.update(points=[over])))
+        self.assertEqual(message, f"segments[0]: word '{over}' is wider than {PANEL_TEXT_W} px")
+
+    def test_worst_case_wide_letter_keyword_refused(self):
+        self.assertTrue(self.error(self.mutated(lambda d: d.update(points=["mmwwmmwwmmwwmm"])))
+                        .startswith("segments[0]: word 'mmwwmmwwmmwwmm' is wider than"))
+
+    def test_summary_key_and_body_wider_than_their_columns(self):
+        key, body = "W" * 19, "W" * 52
+        self.assertGreater(lesson.text_width(key, 48, True), 520)
+        self.assertGreater(lesson.text_width(body, 38, False), 1000)
+        self.assertEqual(self.error(self.mutated(lambda d: d["summary"][0].update(key=key))),
+                         "summary[0]: key is wider than 520 px")
+        self.assertEqual(self.error(self.mutated(lambda d: d["summary"][0].update(body=body))),
+                         "summary[0]: body is wider than 1000 px")
+
+    def test_length_is_checked_before_width(self):
+        self.assertEqual(self.error(self.mutated(lambda d: d["summary"][0].update(key="W" * 20))),
+                         "summary[0]: key is longer than 19 characters")
+
+    def test_texts_must_be_printable_ascii_and_not_only_spaces(self):
+        msg = "must be a non-empty string of printable ASCII, not only spaces"
+        cases = (
+            (lambda d: d.update(title="   "), "lesson: title"),
+            (lambda d: d.update(kicker="caf\u00e9"), "lesson: kicker"),
+            (lambda d: d.update(title="a\tb"), "lesson: title"),
+            (lambda d: d["segments"][0].update(body="  "), "segments[0]: body"),
+            (lambda d: d["segments"][0].update(note="\u2014"), "segments[0]: note"),
+            (lambda d: d["summary"][0].update(key=" "), "summary[0]: key"),
+            (lambda d: d["summary"][0].update(body="na\u00efve"), "summary[0]: body"),
+        )
+        for fn, prefix in cases:
+            with self.subTest(prefix=prefix):
+                self.assertEqual(self.error(self.mutated(fn)), f"{prefix} {msg}")
+        for points in (["  "], ["caf\u00e9"]):
+            with self.subTest(points=points):
+                self.assertEqual(self.error(self.mutated(lambda d: d.update(points=points))),
+                                 "lesson: points must be a list of 1 to 6 texts")
 
     def test_first_violation_in_document_order_wins(self):
         data = self.mutated(lambda d: (d.update(kicker=""), d["summary"][0].update(key="")))
@@ -352,10 +417,10 @@ class PanelSvgTest(unittest.TestCase):
     NOTE = "watch the fuel gauge while hovering low"
 
     def expected_lines(self, keyword, body, note):
-        lines = lesson.wrap_text(keyword, 40, PANEL_TEXT_W, lesson.EM_BOLD, "k")
-        lines += lesson.wrap_text(body, 30, PANEL_TEXT_W, lesson.EM_REGULAR, "b")
+        lines = lesson.wrap_text(keyword, 40, PANEL_TEXT_W, True, "k")
+        lines += lesson.wrap_text(body, 30, PANEL_TEXT_W, False, "b")
         if note is not None:
-            lines += lesson.wrap_text(note, 26, PANEL_TEXT_W, lesson.EM_REGULAR, "n")
+            lines += lesson.wrap_text(note, 26, PANEL_TEXT_W, False, "n")
         return lines
 
     def test_frame_text_order_and_green_keyword(self):
@@ -371,7 +436,7 @@ class PanelSvgTest(unittest.TestCase):
         ys = [baseline(e) for e in elements]
         self.assertEqual(ys, sorted(ys))
         self.assertEqual(len(set(ys)), len(ys))
-        keyword_lines = lesson.wrap_text(keyword, 40, PANEL_TEXT_W, lesson.EM_BOLD, "k")
+        keyword_lines = lesson.wrap_text(keyword, 40, PANEL_TEXT_W, True, "k")
         self.assertGreater(len(keyword_lines), 1)
         for e in elements[1:1 + len(keyword_lines)]:
             self.assertEqual((e.get("fill") or "").lower(), GREEN)
@@ -557,8 +622,8 @@ class MainTest(unittest.TestCase):
         return code, out.getvalue()
 
     def recorder(self, fail=None):
-        """A subprocess.run stand-in: ffprobe and git run for real, every other tool is recorded and
-        succeeds (or fails when its name equals `fail`)."""
+        """A subprocess.run stand-in: ffprobe runs for real, every other tool (git included) is
+        recorded and succeeds (or fails when its name equals `fail`)."""
         real_run = subprocess.run
         calls = []
 
@@ -566,11 +631,15 @@ class MainTest(unittest.TestCase):
             command = [str(part) for part in command]
             tool = len(command) > 1 and "/tools/" in command[1]
             name = pathlib.Path(command[1] if tool else command[0]).name
-            if name in ("ffprobe", "git"):  # measuring and locating the checkout
+            if name == "ffprobe":
                 return real_run(command, *args, **kwargs)
             calls.append((name, command))
             code = 1 if name == fail else 0
-            return subprocess.CompletedProcess(command, code, stdout="", stderr="")
+            result = subprocess.CompletedProcess(command, code, stdout="",
+                                                 stderr="fatal: not a git repository" if code else "")
+            if kwargs.get("check"):  # as the real run: check=True raises on a failure
+                result.check_returncode()
+            return result
 
         return fake, calls
 
@@ -597,6 +666,21 @@ class MainTest(unittest.TestCase):
                                    str(self.work), "--out", str(self.out)])
         self.assertEqual(code, 2)
         self.assertIn(f"lesson: no lesson file {self.lessons / '08' / 'lesson.json'}", out)
+
+    def test_git_failing_for_a_missing_default_exits_2(self):
+        self.write_lesson(valid_lesson())
+        for drop in ("--work", "--sections", "--out"):
+            with self.subTest(missing=drop):
+                argv = self.argv()
+                k = argv.index(drop)
+                del argv[k:k + 2]
+                fake, calls = self.recorder(fail="git")
+                code, out = self.run_main(argv, fake)
+                self.assertEqual(code, 2)
+                self.assertIn("lesson: cannot find the checkout for the default directories (",
+                              out)
+                self.assertEqual([n for n, _ in calls], ["git"])
+                self.assertEqual(list(self.work.iterdir()), [])
 
     def test_bad_lesson_file_exits_2(self):
         data = valid_lesson()
@@ -678,6 +762,8 @@ class MainTest(unittest.TestCase):
         self.assertIn("jetting", title)
         self.assertEqual(title[title.index("--kicker") + 1], "today we learn about")
         self.assertIn("U", calls[3][1])
+        u_tile = calls[3][1]
+        self.assertEqual(u_tile[u_tile.index("--size") + 1], "4096x2880")
         self.assertTrue(any(part.endswith("u_tile.png") for part in calls[3][1]))
         self.assertTrue(any(part.endswith("summary.png") for part in calls[7][1]))
         for k, (_, command) in enumerate(calls[9:12], start=1):
