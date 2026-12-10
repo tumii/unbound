@@ -81,4 +81,17 @@ bool sphereOutside(ViewFrustum const& frustum, Vec3 const& center_mm, double rad
     return false;
 }
 
+BoundingSphere modelSphere(Mat4 const& model, double local_radius_mm, double radial_scale) {
+    double norm_sq = 0.0;
+    for (int col = 0; col < 3; ++col) {
+        double const scale = col < 2 ? radial_scale : 1.0;
+        for (int row = 0; row < 3; ++row) {
+            double const v = model.at(row, col) * scale;
+            norm_sq += v * v;
+        }
+    }
+    return {.center_mm = Vec3{model.at(0, 3), model.at(1, 3), model.at(2, 3)},
+            .radius_mm = local_radius_mm * std::sqrt(norm_sq)};
+}
+
 }  // namespace unbound::render3d

@@ -92,9 +92,11 @@
 // record like every other draw's, its index pushed next to the rings. They have their own list,
 // recorded after the opaque draws and before the translucent ones.
 //
-// Rigid-mesh draws (addRigidMesh, addTranslucentRigidMesh) and tube skin pieces (addSkinnedTube)
-// whose bounding sphere lies wholly outside the view volume of begin()'s `view_proj` are not
-// recorded; every other add* records always.
+// Rigid-mesh draws (addRigidMesh, addTranslucentRigidMesh), tube skin pieces (addSkinnedTube) and
+// the built-in primitives (spheres, ghost shells, hemispheres, boxes, wedges, cones, frusta,
+// cylinders and tubes) whose bounding sphere lies wholly outside the view volume of begin()'s
+// `view_proj` are not recorded; before the first begin() nothing is outside. Capsules and the ski
+// dish record always.
 //
 // Every draw carries the lighting (render/entity_shader_uniforms.hpp EntityLighting) that was
 // current when it was recorded -- k_flat_entity_lighting unless setLighting chose another since
@@ -622,6 +624,13 @@ class EntityRenderer {
                  Mat4 const& normal_matrix, SDL_FColor const& color, float glow,
                  double radius_start_mm = 1.0, double radius_end_mm = 1.0);
 
+    /// \brief Whether a built-in mesh placed by `model` lies wholly outside the view volume of
+    ///   `begin()`: its local points within `local_radius_mm` of the mesh origin, x and y further
+    ///   scaled by `radial_scale` (the shader's per-ring radius), bounded in the world by
+    ///   `modelSphere` grown by 1 mm.
+    [[nodiscard]] bool modelOutsideView(Mat4 const& model, double local_radius_mm,
+                                        double radial_scale = 1.0) const;
+
     /// \brief Appends a rigid draw of extra mesh `mesh_index` to `list` (see `addRigidMesh`):
     ///   nothing for an index out of range, an empty mesh, or a mesh whose bounding sphere on this
     ///   basis, grown by 1 mm, is outside the view volume of `begin()`; the reversed-winding range
@@ -729,6 +738,8 @@ class EntityRenderer {
     std::vector<PendingDraw> m_translucent;
     std::vector<PendingDraw> m_ghost_shell;
     std::vector<PendingDraw> m_outline;
+    // prepare()'s scratch: one back-to-front list's sort keys, refilled per list, never shrunk.
+    std::vector<DepthOrderKey> m_depth_keys;
     std::vector<TubeDraw> m_tubes;
     /// \brief Whether `prepare` has run since the last `begin()`.
     bool m_prepared = false;

@@ -64,6 +64,17 @@ inline constexpr std::uint32_t k_min_entity_instance_capacity = 1024;
 ///   range forms one contiguous run. Empty input gives an empty result.
 [[nodiscard]] std::vector<std::uint32_t> opaqueRecordOrder(std::span<EntityMeshRange const> meshes);
 
+/// \brief A draw's sort key for the back-to-front lists: its view depth and its submission index.
+struct DepthOrderKey {
+    double view_depth_mm = 0.0;
+    std::uint32_t index = 0;
+};
+
+/// \brief Sorts `keys` back to front: view depth descending, equal depths keeping their order in
+///   `keys` (stable). Filled with indices ascending, the result lists the draws in the order a
+///   stable sort of the draws themselves by descending depth gives.
+void sortBackToFront(std::span<DepthOrderKey> keys);
+
 /// \brief The batches drawing `meshes_in_record_order`, whose first record sits at
 ///   `first_record`: one batch per maximal run of consecutive equal ranges, in order.
 /// \pre `first_record + meshes_in_record_order.size()` fits in `std::uint32_t`.

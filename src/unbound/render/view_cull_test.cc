@@ -484,5 +484,42 @@ TEST(ViewCullSmokeTest, OrthographicCameraKeepsFrontAndDropsBehindAndBeside) {
     smokeFor(cam, front, front + b.right * (half_w + 2000.0));
 }
 
+// Random, also skewed and non-uniformly scaled, model matrices: every point within the local
+// radius, its x and y scaled by the radial scale, lands inside modelSphere.
+TEST(ModelSphereTest, HoldsEveryPlacedPointOfTheLocalBall) {
+    std::mt19937 rng(7);
+    std::uniform_real_distribution<double> entry(-3.0, 3.0);
+    std::uniform_real_distribution<double> unit(-1.0, 1.0);
+    for (int trial = 0; trial < 200; ++trial) {
+        Mat4 model = Mat4::identity();
+        for (int row = 0; row < 3; ++row) {
+            for (int col = 0; col < 4; ++col)
+                model.at(row, col) = entry(rng) * (col == 3 ? 1e3 : 1);
+        }
+        double const local_radius = 1.0 + trial % 3;
+        double const radial = trial % 2 == 0 ? 1.0 : 0.25 + trial % 5;
+        BoundingSphere const bound = modelSphere(model, local_radius, radial);
+        EXPECT_EQ(bound.center_mm.x, model.at(0, 3));
+        EXPECT_EQ(bound.center_mm.y, model.at(1, 3));
+        EXPECT_EQ(bound.center_mm.z, model.at(2, 3));
+        for (int k = 0; k < 200; ++k) {
+            Vec3 v{unit(rng), unit(rng), unit(rng)};
+            double const len = std::sqrt(dot(v, v));
+            if (len < 1e-9) continue;
+            v = v * (local_radius / len);
+            Vec4 const placed = model * Vec4{v.x * radial, v.y * radial, v.z, 1.0};
+            Vec3 const offset{placed.x - bound.center_mm.x, placed.y - bound.center_mm.y,
+                              placed.z - bound.center_mm.z};
+            EXPECT_LE(std::sqrt(dot(offset, offset)), bound.radius_mm * (1.0 + 1e-12));
+        }
+    }
+}
+
+TEST(ModelSphereTest, AUniformScaleGivesTheScaledRadiusTimesRootThree) {
+    Mat4 const model = translation(Vec3{10.0, 20.0, 30.0}) * uniformScale(5.0);
+    BoundingSphere const bound = modelSphere(model, 1.0);
+    EXPECT_DOUBLE_EQ(bound.radius_mm, 5.0 * std::sqrt(3.0));
+}
+
 }  // namespace
 }  // namespace unbound::render3d

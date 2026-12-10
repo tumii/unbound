@@ -2001,6 +2001,7 @@ std::vector<SuitMeshDraw> suitMeshDraws(unbound::PlayerState const& state,
         armor ? unbound::render3d::drawPatternOf(factionStyle(meshes.faction).mesh.skin)
               : unbound::render3d::SkinPattern::k_none;
     std::vector<SuitMeshDraw> draws;
+    draws.reserve(poses.count * 3 + 2 * unbound::k_hand_part_count);
     for (std::size_t i = 0; i < poses.count; ++i) {
         unbound::BodyPartPose const& part = poses.parts[i];
         if (part.kind == unbound::BodyPartKind::k_hand) continue;

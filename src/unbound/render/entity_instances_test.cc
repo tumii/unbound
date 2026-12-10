@@ -5,6 +5,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cstddef>
 #include <cstdint>
@@ -273,6 +274,29 @@ TEST(EntityInstancesSmoke, OneAgentBatchesPerDistinctRange) {
             EXPECT_EQ(b.record_count, b.mesh == rigid[0] ? 2U : 1U);
         }
     }
+}
+
+// Sorting small keys gives the order a stable sort of whole draws by descending depth gives, many
+// ties included.
+TEST(SortBackToFront, MatchesAStableSortOfTheDrawsByDescendingDepth) {
+    struct FatDraw {
+        double view_depth_mm = 0.0;
+        std::uint32_t id = 0;
+        std::array<float, 64> payload{};
+    };
+    std::vector<FatDraw> draws;
+    for (std::uint32_t i = 0; i < 500; ++i) {
+        draws.push_back(
+            FatDraw{.view_depth_mm = static_cast<double>((i * 7919u) % 37) - 10.0, .id = i});
+    }
+    std::vector<DepthOrderKey> keys;
+    for (std::uint32_t i = 0; i < draws.size(); ++i) keys.push_back({draws[i].view_depth_mm, i});
+    sortBackToFront(keys);
+    std::ranges::stable_sort(draws, [](FatDraw const& a, FatDraw const& b) {
+        return a.view_depth_mm > b.view_depth_mm;
+    });
+    ASSERT_EQ(keys.size(), draws.size());
+    for (std::size_t i = 0; i < keys.size(); ++i) EXPECT_EQ(keys[i].index, draws[i].id) << i;
 }
 
 }  // namespace

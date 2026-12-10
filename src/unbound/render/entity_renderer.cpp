@@ -64,6 +64,15 @@ constexpr float k_unit_cone_height_mm = 1.0f;
 constexpr float k_unit_cylinder_radius_mm = 1.0f;
 constexpr float k_unit_cylinder_half_length_mm = 1.0f;
 
+// Model-space distance from the mesh origin to the farthest point of each shared unit mesh (mm),
+// the local radius modelOutsideView bounds a draw with: a box or wedge corner (1, 1, 1); a
+// cylinder rim point (radius 1 at z = +-1); the cone's base rim and apex (both 1 from its base
+// centre); the hemisphere's unit surface.
+constexpr double k_unit_box_corner_radius_mm = 1.7320508075688772;
+constexpr double k_unit_cylinder_rim_radius_mm = 1.4142135623730951;
+constexpr double k_unit_cone_reach_mm = 1.0;
+constexpr double k_unit_hemisphere_radius_mm = 1.0;
+
 // Builds a model matrix (column-vector convention, matching translation()/uniformScale() in
 // camera3d.hpp) from three explicit basis columns plus a translation -- what addOrientedBox needs
 // and neither of camera3d.hpp's two builders (rigid translate, uniform scale) can express.
@@ -529,6 +538,12 @@ void EntityRenderer::addDraw(std::vector<PendingDraw>* list, MeshRange const& me
     list->push_back(draw);
 }
 
+bool EntityRenderer::modelOutsideView(Mat4 const& model, double local_radius_mm,
+                                      double radial_scale) const {
+    BoundingSphere const bound = modelSphere(model, local_radius_mm, radial_scale);
+    return sphereOutside(m_frustum, bound.center_mm, bound.radius_mm + k_rigid_cull_slack_mm);
+}
+
 void EntityRenderer::addCapsule(int suit_index, Vec3 const& feet_pos_mm, SDL_FColor const& color,
                                 float glow) {
     if (suit_index < 0 || suit_index >= k_suit_mesh_count) return;
@@ -589,6 +604,7 @@ void EntityRenderer::addSphere(Vec3 const& center_mm, double radius_mm, SDL_FCol
                                float glow) {
     if (radius_mm <= 0.0) return;
     Mat4 const model = translation(center_mm) * uniformScale(radius_mm / k_unit_sphere_radius_mm);
+    if (modelOutsideView(model, k_unit_sphere_radius_mm)) return;
     addDraw(&m_opaque, m_sphere_meshes[roundLevel(center_mm, radius_mm)], model, model, color,
             glow);
 }
@@ -597,6 +613,7 @@ void EntityRenderer::addTranslucentSphere(Vec3 const& center_mm, double radius_m
                                           SDL_FColor const& color, float glow) {
     if (radius_mm <= 0.0) return;
     Mat4 const model = translation(center_mm) * uniformScale(radius_mm / k_unit_sphere_radius_mm);
+    if (modelOutsideView(model, k_unit_sphere_radius_mm)) return;
     addDraw(&m_translucent, m_sphere_meshes[roundLevel(center_mm, radius_mm)], model, model, color,
             glow);
 }
@@ -605,6 +622,7 @@ void EntityRenderer::addGhostShell(Vec3 const& center_mm, double radius_mm, SDL_
                                    float glow) {
     if (radius_mm <= 0.0) return;
     Mat4 const model = translation(center_mm) * uniformScale(radius_mm / k_unit_sphere_radius_mm);
+    if (modelOutsideView(model, k_unit_sphere_radius_mm)) return;
     addDraw(&m_ghost_shell, m_sphere_meshes[roundLevel(center_mm, radius_mm)], model, model, color,
             glow);
 }
@@ -627,6 +645,7 @@ void EntityRenderer::addTranslucentHemisphere(Vec3 const& center_mm, Vec3 const&
                                               float rim_exponent) {
     if (radius_mm <= 0.0 || !(color.a > 0.0f)) return;
     Mat4 const model = hemisphereModel(center_mm, pole, radius_mm);
+    if (modelOutsideView(model, k_unit_hemisphere_radius_mm)) return;
     addDraw(&m_ghost_shell, m_hemisphere_mesh, model, model, color, glow);
     applyRimFalloff(&m_ghost_shell.back(), center_mm, rim_exponent);
 }
@@ -637,6 +656,7 @@ void EntityRenderer::addTranslucentHemisphereRamp(Vec3 const& center_mm, Vec3 co
     if (radius_mm <= 0.0) return;
     if (std::ranges::none_of(palette, [](SDL_FColor const& c) { return c.a > 0.0f; })) return;
     Mat4 const model = hemisphereModel(center_mm, pole, radius_mm);
+    if (modelOutsideView(model, k_unit_hemisphere_radius_mm)) return;
     addDraw(&m_ghost_shell, m_hemisphere_mesh, model, model, palette[0], 0.0f);
     PendingDraw& draw = m_ghost_shell.back();
     for (std::size_t tone = 0; tone < palette.size(); ++tone) {
@@ -666,6 +686,7 @@ void EntityRenderer::addOrientedBox(Vec3 const& center_mm, Vec3 const& half_exte
     // baked CCW-outward triangles (primitives.hpp) need to stay front-facing under back-face cull.
     OrientedBoxMatrices const matrices =
         orientedBoxMatrices(center_mm, half_extents_mm, forward, right, up);
+    if (modelOutsideView(matrices.model, k_unit_box_corner_radius_mm)) return;
     addDraw(&m_opaque, m_box_mesh, matrices.model, matrices.normal_matrix, color, glow);
 }
 
@@ -680,6 +701,7 @@ void EntityRenderer::addOrientedWedge(Vec3 const& center_mm, Vec3 const& half_ex
     Mat4 const normal_matrix =
         basisModel(right * (1.0 / half_extents_mm.x), up * (1.0 / half_extents_mm.y),
                    corrected_forward * (1.0 / half_extents_mm.z), Vec3{});
+    if (modelOutsideView(model, k_unit_box_corner_radius_mm)) return;
     addDraw(&m_opaque, m_wedge_mesh, model, normal_matrix, color, glow);
 }
 
@@ -690,6 +712,7 @@ void EntityRenderer::addTranslucentOrientedBox(Vec3 const& center_mm, Vec3 const
     if (half_extents_mm.x <= 0.0 || half_extents_mm.y <= 0.0 || half_extents_mm.z <= 0.0) return;
     OrientedBoxMatrices const matrices =
         orientedBoxMatrices(center_mm, half_extents_mm, forward, right, up);
+    if (modelOutsideView(matrices.model, k_unit_box_corner_radius_mm)) return;
     addDraw(&m_translucent, m_box_mesh, matrices.model, matrices.normal_matrix, color, glow);
 }
 
@@ -700,6 +723,7 @@ void EntityRenderer::addOrientedCone(Vec3 const& apex_mm, Vec3 const& base_cente
     if (dot(axis_vec, axis_vec) <= 0.0) return;
     OrientedConeMatrices const matrices =
         orientedConeMatrices(apex_mm, base_center_mm, base_radius_mm);
+    if (modelOutsideView(matrices.model, k_unit_cone_reach_mm)) return;
     addDraw(&m_opaque, m_cone_meshes[roundLevel((apex_mm + base_center_mm) * 0.5, base_radius_mm)],
             matrices.model, matrices.normal_matrix, color, glow);
 }
@@ -712,6 +736,7 @@ void EntityRenderer::addTranslucentOrientedCone(Vec3 const& apex_mm, Vec3 const&
     if (dot(axis_vec, axis_vec) <= 0.0) return;
     OrientedConeMatrices const matrices =
         orientedConeMatrices(apex_mm, base_center_mm, base_radius_mm);
+    if (modelOutsideView(matrices.model, k_unit_cone_reach_mm)) return;
     addDraw(&m_translucent,
             m_cone_meshes[roundLevel((apex_mm + base_center_mm) * 0.5, base_radius_mm)],
             matrices.model, matrices.normal_matrix, color, glow);
@@ -731,6 +756,10 @@ void EntityRenderer::addTranslucentOrientedCone(Vec3 const& start_mm, Vec3 const
     // the header's own doc comment).
     OrientedCylinderMatrices const matrices = orientedCylinderMatrices(
         (start_mm + end_mm) * 0.5, axis, /*radius_mm=*/1.0, length_mm * 0.5);
+    if (modelOutsideView(matrices.model, k_unit_cylinder_rim_radius_mm,
+                         std::max(std::abs(start_radius_mm), std::abs(end_radius_mm)))) {
+        return;
+    }
     SDL_FColor const mean_color{
         (start_color.r + end_color.r) * 0.5f, (start_color.g + end_color.g) * 0.5f,
         (start_color.b + end_color.b) * 0.5f, (start_color.a + end_color.a) * 0.5f};
@@ -750,6 +779,10 @@ void EntityRenderer::addOrientedFrustum(Vec3 const& start_mm, Vec3 const& end_mm
     Vec3 const axis = axis_vec * (1.0 / length_mm);
     OrientedCylinderMatrices const matrices =
         orientedCylinderMatrices((start_mm + end_mm) * 0.5, axis, 1.0, length_mm * 0.5);
+    if (modelOutsideView(matrices.model, k_unit_cylinder_rim_radius_mm,
+                         std::max(std::abs(start_radius_mm), std::abs(end_radius_mm)))) {
+        return;
+    }
     std::size_t const level =
         roundLevel((start_mm + end_mm) * 0.5, std::max(start_radius_mm, end_radius_mm));
     addDraw(&m_opaque, m_cylinder_meshes[level], matrices.model, matrices.normal_matrix, color,
@@ -766,6 +799,10 @@ void EntityRenderer::addTranslucentFrustumSide(Vec3 const& start_mm, Vec3 const&
     Vec3 const axis = axis_vec * (1.0 / length_mm);
     OrientedCylinderMatrices const matrices =
         orientedCylinderMatrices((start_mm + end_mm) * 0.5, axis, 1.0, length_mm * 0.5);
+    if (modelOutsideView(matrices.model, k_unit_cylinder_rim_radius_mm,
+                         std::max(std::abs(start_radius_mm), std::abs(end_radius_mm)))) {
+        return;
+    }
     std::size_t const level =
         roundLevel((start_mm + end_mm) * 0.5, std::max(start_radius_mm, end_radius_mm));
     addDraw(&m_translucent, m_cylinder_side_meshes[level], matrices.model, matrices.normal_matrix,
@@ -780,6 +817,7 @@ void EntityRenderer::addOrientedCylinder(Vec3 const& center_mm, Vec3 const& axis
     if (axis_len < 0.999 || axis_len > 1.001) return;
     OrientedCylinderMatrices const matrices =
         orientedCylinderMatrices(center_mm, axis, radius_mm, half_length_mm);
+    if (modelOutsideView(matrices.model, k_unit_cylinder_rim_radius_mm)) return;
     addDraw(&m_opaque, m_cylinder_meshes[roundLevel(center_mm, radius_mm)], matrices.model,
             matrices.normal_matrix, color, glow);
 }
@@ -794,6 +832,7 @@ void EntityRenderer::addOrientedEllipticCylinder(Vec3 const& center_mm, Vec3 con
     if (axis_len < 0.999 || axis_len > 1.001) return;
     OrientedBoxMatrices const matrices = orientedBoxMatrices(
         center_mm, Vec3{half_width_mm, half_depth_mm, half_length_mm}, axis, across, normal);
+    if (modelOutsideView(matrices.model, k_unit_cylinder_rim_radius_mm)) return;
     addDraw(&m_opaque,
             m_cylinder_meshes[roundLevel(center_mm, std::max(half_width_mm, half_depth_mm))],
             matrices.model, matrices.normal_matrix, color, glow);
@@ -807,6 +846,7 @@ void EntityRenderer::addTranslucentOrientedCylinder(Vec3 const& center_mm, Vec3 
     if (axis_len < 0.999 || axis_len > 1.001) return;
     OrientedCylinderMatrices const matrices =
         orientedCylinderMatrices(center_mm, axis, radius_mm, half_length_mm);
+    if (modelOutsideView(matrices.model, k_unit_cylinder_rim_radius_mm)) return;
     addDraw(&m_translucent, m_cylinder_meshes[roundLevel(center_mm, radius_mm)], matrices.model,
             matrices.normal_matrix, color, glow);
 }
@@ -819,6 +859,7 @@ void EntityRenderer::addTranslucentOrientedTube(Vec3 const& center_mm, Vec3 cons
     if (axis_len < 0.999 || axis_len > 1.001) return;
     OrientedCylinderMatrices const matrices =
         orientedCylinderMatrices(center_mm, axis, radius_mm, half_length_mm);
+    if (modelOutsideView(matrices.model, k_unit_cylinder_rim_radius_mm)) return;
     addDraw(&m_translucent, m_cylinder_side_meshes[roundLevel(center_mm, radius_mm)],
             matrices.model, matrices.normal_matrix, color, glow);
 }
@@ -948,15 +989,6 @@ EntityInstance EntityRenderer::tubeRecord(TubeDraw const& draw) const {
 }
 
 void EntityRenderer::prepare(SDL_GPUCommandBuffer* cmd) {
-    auto const back_to_front = [](PendingDraw const& a, PendingDraw const& b) {
-        return a.view_depth_mm > b.view_depth_mm;
-    };
-    if (m_mesh_view != render::MeshView::k_wireframe) {
-        std::ranges::stable_sort(m_translucent, back_to_front);
-    }
-    std::ranges::stable_sort(m_outline, back_to_front);
-    std::ranges::stable_sort(m_ghost_shell, back_to_front);
-
     std::vector<MeshRange> list_meshes;
     list_meshes.reserve(m_opaque.size());
     for (PendingDraw const& draw : m_opaque) list_meshes.push_back(draw.mesh);
@@ -1017,18 +1049,26 @@ void EntityRenderer::prepare(SDL_GPUCommandBuffer* cmd) {
     m_tube_first_record = static_cast<std::uint32_t>(written);
     for (TubeDraw const& draw : m_tubes) put(tubeRecord(draw));
 
-    auto const pack = [&](std::vector<PendingDraw> const& draws) {
+    // Writes `draws` back to front (by key, so the draws themselves never move), or in
+    // submission order when `sorted` is false.
+    auto const pack = [&](std::vector<PendingDraw> const& draws, bool sorted) {
         auto const first_record = static_cast<std::uint32_t>(written);
+        m_depth_keys.clear();
+        for (std::size_t i = 0; i < draws.size(); ++i) {
+            m_depth_keys.push_back({draws[i].view_depth_mm, static_cast<std::uint32_t>(i)});
+        }
+        if (sorted) sortBackToFront(m_depth_keys);
         list_meshes.clear();
-        for (PendingDraw const& draw : draws) {
+        for (DepthOrderKey const& key : m_depth_keys) {
+            PendingDraw const& draw = draws[key.index];
             put(drawRecord(draw));
             list_meshes.push_back(draw.mesh);
         }
         return runBatches(list_meshes, first_record);
     };
-    m_translucent_batches = pack(m_translucent);
-    m_outline_batches = pack(m_outline);
-    m_ghost_shell_batches = pack(m_ghost_shell);
+    m_translucent_batches = pack(m_translucent, m_mesh_view != render::MeshView::k_wireframe);
+    m_outline_batches = pack(m_outline, true);
+    m_ghost_shell_batches = pack(m_ghost_shell, true);
     m_prepared = true;
 
     if (needed_records == 0) return;
