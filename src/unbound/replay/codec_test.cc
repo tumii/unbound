@@ -230,6 +230,13 @@ TEST(ReplayCodecTest, ARecordKindByteAtTheCountThrows) {
     EXPECT_THROW((void)decodeReplay(file), std::runtime_error);
 }
 
+TEST(ReplayCodecTest, TheUnassignedRecordKindByteThrows) {
+    std::vector<std::byte> file = fileOf(sampleHeader(), {rec(RecordKind::k_message, 0, {})});
+    file[encodeHeader(sampleHeader()).size()] = std::byte{k_unassigned_record_kind};
+    EXPECT_THROW((void)decodeReplay(file), std::runtime_error);
+    EXPECT_THROW((void)scanReplay(file), std::runtime_error);
+}
+
 TEST(ReplayCodecTest, ARecordTimeBelowItsPredecessorThrows) {
     std::vector<Record> const records = {rec(RecordKind::k_message, 20, {}),
                                          rec(RecordKind::k_message, 19, {})};

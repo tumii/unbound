@@ -105,7 +105,9 @@ bool walkReplay(std::span<std::byte const> bytes, Header* header, OnRecord&& on_
     while (offset < bytes.size()) {
         if (bytes.size() - offset < k_record_header_bytes) return true;
         auto const kind_byte = static_cast<std::uint8_t>(bytes[offset]);
-        if (kind_byte >= k_record_kind_count) fail("bad record kind byte");
+        if (kind_byte >= k_record_kind_count || kind_byte == k_unassigned_record_kind) {
+            fail("bad record kind byte");
+        }
         auto const time_ns =
             static_cast<std::int64_t>(getLittleEndian<std::uint64_t>(bytes, offset + 1));
         if (!first && time_ns < previous_time_ns) fail("record time goes backwards");
