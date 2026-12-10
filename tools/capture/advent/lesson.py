@@ -549,7 +549,9 @@ def main(argv):
     message), no lesson file ("lesson: no lesson file <path>"), or a LessonError ("lesson: " +
     its message), or git failing while a default directory is needed ("lesson: cannot find the
     checkout for the default directories (<reason>)"; git runs only for the defaults of the
-    options not given: --git-common-dir for --sections or --out, --show-toplevel for --work);
+    options not given: --git-common-dir for --sections or --out, --show-toplevel for --work; the
+    default directories are resolved right after the lesson file loads and before any capture
+    check, so a git failure for a needed default exits 2 and no exit-3 line is printed);
     3 files missing, one "lesson: missing <path>" per file in segment order (tiles
     row-major, each path once), or a capture shorter than its use ("lesson: <path> is <m> ms,
     shorter than <n> ms", one line per use), or a segment or summary_ms not longer than fade_ms
@@ -562,9 +564,8 @@ def main(argv):
     --still, with and without --color <logo_from>), title.png (make_title <title> --kicker
     <kicker>), u_tile.png (make_title U --tagline "" --size 4096x2880, only when a grid has a "U"
     tile; the grid crops it around the glyph so the U fills about 80 % of its tile's height),
-    panel_<k>.png (rsvg-convert of
-    panel_svg on stdin, 384x1080), summary.png
-    (rsvg-convert of summary_svg, 1920x1080), ad.png (make_ad, as assemble), then per segment k
+    panel_<k>.png (rsvg-convert of panel_svg on stdin, 384x1080), summary.png (rsvg-convert of
+    summary_svg, 1920x1080), ad.png (make_ad, as assemble), then per segment k
     an ffprobe of its audio source's audio streams (a split's capture, a grid's first file tile
     row-major; skipped for a grid without a file tile) and segment_<k>.mp4 (ffmpeg, 1920x1080,
     60 fps, H.264 yuv420p, crf assemble.OUTPUT["crf"], AAC 48 kHz; silence when the source has
