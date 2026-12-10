@@ -66,6 +66,8 @@ and hard rules that matter to the maintainer.
 ## Conventions
 
 - **Naming** (clang-tidy): functions `camelBack`; types `CamelCase`; variables/ params `snake_case`; constants `k_snake_case`; private members `m_snake_case`.
+  Write constants as `k_snake_case` directly, never `kCamelCase`: the clang-tidy fix-it turns `kN` into `k_k_n`.
+  No declaration shadows an outer one (clang-tidy reports `-Wshadow`); a nested `k_<name>` initialised from a file-scope `k_<name>` reads itself.
 - **Verification:** unit tests (gtest `*_test.cc`) are the safety net — add/adjust them with logic changes.
   Use the game's built-in screenshot key (`bind_screenshot`, default PrintScreen or P) to capture visual state for review.
 - **Data, one source of truth.** Values shown in UI/tools (suit stats, etc.) must read from the game's own tables, never be duplicated.

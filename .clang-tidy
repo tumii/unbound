@@ -27,7 +27,13 @@
 #
 # Brace placement (OTB) is a formatting, not naming, concern -- see
 # .clang-format's BreakBeforeBraces instead.
-Checks: '-*,readability-identifier-naming'
+#
+# -Wshadow is reported too (clang-diagnostic-shadow, enabled through
+# ExtraArgsBefore): a constant renamed to k_<name> can shadow a file-scope
+# k_<name>, and an initialiser that then reads "itself" is undefined
+# behaviour. It only warns; the naming fix-its never resolve a shadow.
+Checks: '-*,readability-identifier-naming,clang-diagnostic-shadow'
+ExtraArgsBefore: ['-Wshadow']
 # Anchored to THIS project's own subtree. The previous 'src/.*' was an
 # unanchored substring match that also caught vendored headers under
 # bazel's external repos (e.g. .../+http_archive+mp-units/src/core/...),

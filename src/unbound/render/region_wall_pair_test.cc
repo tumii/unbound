@@ -430,11 +430,11 @@ TEST(RegionWallPair, EveryDrawnSegmentHasTheSlabOnExactlyOneSide) {
 // circle crossing that edge at |y| = sqrt(6^2 - 3^2) m, so the slab ends at the edge only for
 // 5.196 m < |y| < 6 m. 33 x 33 samples 2 m apart, a flat ground and a flat pair.
 GameMap hornMap() {
-    constexpr std::uint32_t k_n = 33;
+    constexpr std::uint32_t k_horn_n = 33;
     GameMap map;
-    map_fixtures_detail::initExtent(&map, k_n, k_n, k_cell_mm);
+    map_fixtures_detail::initExtent(&map, k_horn_n, k_horn_n, k_cell_mm);
     for (double const h : {0.0, 3000.0, 4500.0}) {
-        map.layers.push_back(map_fixtures_detail::buildLayer(k_n, k_n, k_cell_mm,
+        map.layers.push_back(map_fixtures_detail::buildLayer(k_horn_n, k_horn_n, k_cell_mm,
                                                              [h](double, double) { return h; }));
     }
     map.layers[1].pair_bounded = true;
