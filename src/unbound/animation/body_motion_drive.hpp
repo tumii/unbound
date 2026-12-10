@@ -50,8 +50,8 @@
 //   walker exactly as on terrain (its motion is the terrain walker's). C. Airborne at any
 //   horizontal velocity, view pitches -45 to +45 degrees: every gun is clear. C also holds with
 //   the legs swung by any `legSwingOf` swing (`k_leg_swing_max`, `k_leg_swing_side_max`); a
-//   sideways swing puts the two thighs up to the bound of `leg_swing_test` into each other
-//   (accepted). D. In A, B and C the
+//   sideways swing puts each thigh with its hip ball into the other side's, up to the bound of
+//   `leg_swing_test` (accepted). D. In A, B and C the
 //   right hand reaches the grip of every gun. D (and the reach half of E) is measured, not
 //      promised, on every suit. Measured at the promises' pitches (5-degree grid and the ends,
 //      view yaws 0 and 125) on the shipped hold rows the right hand reaches the grip everywhere,
