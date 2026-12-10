@@ -73,6 +73,15 @@ TEST(SustainedOverrunTest, AWindowThatIsMostlyLateIsSustainedAndOneLateTickIsNot
     EXPECT_TRUE(sustainedOverrun(report));
 }
 
+TEST(SustainedOverrunTest, ATenthOfTheIterationsLateIsTheBoundary) {
+    TickLoadReport report;
+    report.ticks = 1000;
+    report.late = 99;
+    EXPECT_FALSE(sustainedOverrun(report));
+    report.late = 100;
+    EXPECT_TRUE(sustainedOverrun(report));
+}
+
 TEST(TickLoadLineTest, NamesEveryFieldInMilliseconds) {
     TickLoadReport report;
     report.ticks = 1000;
