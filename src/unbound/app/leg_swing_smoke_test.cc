@@ -88,6 +88,7 @@ TEST(LegSwingSmokeTest, ClimbingTheLegsTrailThePlumeAndTheyAreDownByTouchdown) {
         bool climbing = true;
         bool landed = false;
         BodyMotion last_air_target;
+        bool approached = false;
         while (toNanos(world.tick) - start_ns < k_fall_limit_ns) {
             if (climbing) world.agents.front().live.vitals.energy = suit::describe(suit).energy;
             in.controls.tick = world.tick + k_physics_tick_ns * ns;
@@ -127,9 +128,12 @@ TEST(LegSwingSmokeTest, ClimbingTheLegsTrailThePlumeAndTheyAreDownByTouchdown) {
                 }
                 break;
             }
-            last_air_target = bodyMotionTarget(b, aim, {}, 0.0, std::nullopt, input);
+            approached = approached || input.near_surface;
+            // The flight rule without any swing: the tuck the legs must be back in by touchdown.
+            last_air_target = bodyMotionTarget(b, aim);
         }
         EXPECT_TRUE(landed);
+        EXPECT_TRUE(approached);
     }
 }
 
