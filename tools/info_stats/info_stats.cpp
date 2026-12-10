@@ -6,10 +6,12 @@
 #include <cstdint>      // for int32_t
 #include <cstdio>       // for printf, putchar
 #include <optional>     // for optional
+#include <string>       // for string
 #include <string_view>  // for string_view
 
 #include "unbound/common/color.hpp"                     // for Color
 #include "unbound/common/extension.hpp"                 // for extension
+#include "unbound/common/game_version.hpp"              // for formatGameVersion, k_game_version
 #include "unbound/common/suit/suits.hpp"                // for k_suits, SuitDescription
 #include "unbound/common/units.hpp"                     // for kg, m, mm, ns, s
 #include "unbound/common/weapon/explosion.hpp"          // for Explosion
@@ -57,7 +59,7 @@ void printKey(std::string_view key) {
 
 /// \brief Writes the shared tuning every suit has in common as the `"global"` object.
 /// \detail `tick_s` is the sim tick (`k_physics_tick_ns`) in s, `full_falloff_fraction` is
-///   `k_explosion_full_falloff_fraction`.
+///   `k_explosion_full_falloff_fraction`, `game_version` is `formatGameVersion(k_game_version)`.
 void printGlobals() {
     printKey("global");
     std::printf("{");
@@ -80,7 +82,9 @@ void printGlobals() {
     printKey("tick_s");
     std::printf("%.17g, ", static_cast<double>(k_physics_tick_ns) / 1e9);
     printKey("full_falloff_fraction");
-    std::printf("%.17g", k_explosion_full_falloff_fraction);
+    std::printf("%.17g, ", k_explosion_full_falloff_fraction);
+    printKey("game_version");
+    printString(formatGameVersion(k_game_version));
     std::printf("}");
 }
 

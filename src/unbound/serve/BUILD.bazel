@@ -34,6 +34,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//unbound/common:file_kinds",
+        "//unbound/common:game_version",
         ":first_start",
         ":model_shot_spec",
         ":route_view",
@@ -345,6 +346,7 @@ cc_test(
         ":serve",
         "//src/unbound/config",
         "//src/unbound/config:window_mode",
+        "//src/unbound/net",
         "//src/unbound/net:messages",
         "//src/unbound/overview",
         "//src/unbound/replay:codec",
@@ -363,6 +365,7 @@ cc_test(
         "//src/unbound/world:map_catalog",
         "//unbound/common:color",
         "//unbound/common:file_kinds",
+        "//unbound/common:game_version",
         "//unbound/common:projectile_palette",
         "//unbound/common:suit",
         "//unbound/common:weapon",

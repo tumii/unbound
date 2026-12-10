@@ -11,7 +11,9 @@ Inputs:
   --timeline   timeline.json, the developer blog: a list of {date, title, body, tags}
   --logo-hpp   logo_svg.hpp, whose shield mark is the home page and whose word mark is the wordmark
   --stats      the JSON printed by //tools/info_stats: {global, suits, weapons} from the game's own
-               tables; the equipment tab and every number marker are filled from it
+               tables; the equipment tab and every number marker are filled from it.
+               `global.game_version` must match [0-9]{4}[A-Z], else exit 1 with "stats:
+               game_version must be YYCWA".
   --pictures   any number of .webp files; each is embedded as a data: URI at its PICTURE_<STEM>
                marker
   --design     the design sheets (*.csv) and deviation notes (deviation-*.md), in any order
@@ -32,6 +34,8 @@ Page shape:
   class `push`.
 - One `section.page` per page, id `page-<name>` for home, gameplay, equipment, stats, engine,
   visuals, story, design, about, blog; no other element has class `page`.
+- `header.top .bar` holds one `span#game-version` as the next element after `a.wordmark`; its
+  text is the stats JSON's `global.game_version`.
 - `page-home` holds one `div.home-mark` containing the `k_logo_mark_svg` SVG, and no text.
 - `page-stats` holds, in this order, `stats-suits` (the suit table: `table.stats` whose head
   row has one column per suit), `stats-damage` (`.graph-viewer` and `script#weapon-graph-data`)
@@ -873,7 +877,10 @@ def render_stats(stats):
     g = stats['global']
     suits = stats['suits']
     weapons = stats['weapons']
+    if not re.fullmatch(r'[0-9]{4}[A-Z]', g['game_version']):
+        raise ValueError(f"stats: game_version must be YYCWA, got {g['game_version']!r}")
     values = {
+        'GAME_VERSION': esc(g['game_version']),
         'SHIELD': str(g['shield']),
         'SHIELD_REGEN_DELAY': number(g['shield_regen_delay_s']),
         'JET_ENERGY': str(g['jet_energy_per_s']),
