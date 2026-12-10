@@ -1185,6 +1185,20 @@ class MainTest(unittest.TestCase):
         self.assertIn('<p>page</p>', self.output())
         self.assertTrue((self.root / 'out.hpp').exists())
 
+    def test_a_malformed_game_version_returns_1_naming_it_and_writes_nothing(self):
+        for bad in ('2650a', '265A', ''):
+            with self.subTest(game_version=bad), mock.patch.dict(GLOBAL, game_version=bad):
+                code, errors = self.run_main('<p>page</p>')
+                self.assertEqual(code, 1)
+                self.assertIn('game_version must be YYCWA', errors)
+                self.assertFalse((self.root / 'out.html').exists())
+                self.assertFalse((self.root / 'out.hpp').exists())
+
+    def test_the_game_version_marker_takes_the_stats_version(self):
+        code, errors = self.run_main('<b><!--__GAME_VERSION__--></b>')
+        self.assertEqual(code, 0, errors)
+        self.assertIn('<b>0101A</b>', self.output())
+
     def test_the_logo_markers_take_the_mark_and_the_word_literals(self):
         code, errors = self.run_main('<!--__LOGO_MARK_SVG__-->|<!--__LOGO_WORD_SVG__-->')
         self.assertEqual(code, 0, errors)

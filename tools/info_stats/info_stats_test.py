@@ -39,6 +39,12 @@ class GlobalTest(unittest.TestCase):
         for key in ('tick_s', 'full_falloff_fraction'):
             self.assertTrue(close(STATS['global'][key], REFERENCE[key]), key)
 
+    def test_game_version_is_the_games(self):
+        self.assertEqual(STATS['global']['game_version'], REFERENCE['game_version'])
+
+    def test_game_version_is_yycwa(self):
+        self.assertRegex(STATS['global']['game_version'], re.compile(r'^[0-9]{4}[A-Z]$'))
+
 
 class SuitsTest(unittest.TestCase):
     def test_kill_hp_is_shield_plus_armor(self):
