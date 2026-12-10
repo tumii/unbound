@@ -1645,6 +1645,34 @@ cc_test(
     ],
 )
 
+# leg_swing.hpp against its Doxygen, and the swung core mannequin's thigh-overlap bound.
+cc_test(
+    name = "leg_swing_test",
+    size = "large",
+    srcs = ["leg_swing_test.cc"],
+    deps = [
+        ":body",
+        ":body_motion",
+        ":body_motion_drive",
+        ":body_overlap",
+        ":leg_swing",
+        ":skeleton_frame",
+        "//unbound/common:angle",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:types",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/modelling:suit",
+        "//unbound/state:agent",
+        "//unbound/state:held_controls",
+        "//unbound/state:rules",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # gait.hpp: the steady gait, the gait memory and the plant through a reversal.
 cc_test(
     name = "gait_test",
