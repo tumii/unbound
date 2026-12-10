@@ -1460,7 +1460,7 @@ unbound::PlayerControls const& egoControls(unbound::WorldInput const& input) {
     return input.agent_inputs[0].controls;
 }
 
-TEST(SceneInputsForTickTest, LaserOnATickZeroSwitchToTheLargeCarrierLeavesTheLatchOff) {
+TEST(SceneInputsForTickTest, LaserOnATickZeroSwitchToTheLargeCarrierLeavesItUnguided) {
     Loadout const loadout = unbound::tools::resolveLoadout(parsedScript({"--suit", "heavy"}), {});
     std::optional<int> large;
     std::optional<int> plain;
@@ -1486,7 +1486,7 @@ TEST(SceneInputsForTickTest, LaserOnATickZeroSwitchToTheLargeCarrierLeavesTheLat
         world = stepScene(script, world, setup.map, tick).world;
     }
     EXPECT_EQ(world.agents[0].live.slots.current, *large);
-    EXPECT_FALSE(world.agents[0].live.look.large_laser_off);
+    EXPECT_FALSE(world.agents[0].live.look.guided);
 }
 
 TEST(SceneInputsForTickTest, LaserIsHeldOnAPlainSlot) {

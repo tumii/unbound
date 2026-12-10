@@ -27,20 +27,18 @@ namespace unbound {
 /// \detail Pure; step() calls it so the freeze is one rule and not a condition per branch.
 [[nodiscard]] PlayerInputState heldInput(PlayerInputState const& input);
 
-/// \brief The large-carrier laser latch (`AgentLook::large_laser_off`) step() gives the agent
-///   `prev` whose current slot after this tick's switch is `current_slot` and whose controls carry
-///   `laser_held`.
+/// \brief The guided latch (`AgentLook::guided`) step() gives the agent `prev` whose current slot
+///   after this tick's switch is `current_slot` and whose controls carry `laser_held`.
 /// \pre `current_slot < k_inventory_slot_count`; `prev.spawn.suit_type` valid.
 /// \detail A press is `laser_held && !prev.live.look.laser_on` (the laser key down this tick, up
-///   the tick before). On a press while `carrierClass(prev.spawn.suit_type,
-///   prev.spawn.loadout.weapons, current_slot)` is `k_large` the result is
-///   `!prev.live.look.large_laser_off`; in every other case (no press, key held on, key released,
-///   or a press on any other carrier, the arm or the melee slot) it is
-///   `prev.live.look.large_laser_off` unchanged. So the latch survives slot switches; a freshly
-///   spawned state starts it false. A held body steps with `heldInput`, which keeps `laser_held`,
-///   so a press during a spawn hold toggles too. Pure.
-[[nodiscard]] bool nextLargeLaserOff(PlayerState const& prev, std::uint8_t current_slot,
-                                     bool laser_held);
+///   the tick before). On a press while `guidedCarrierSlot(prev, current_slot)`
+///   (kinematics/wrist_laser.hpp) the result is `!prev.live.look.guided`; in every other case (no
+///   press, key held on, key released, a press on a hand-held carrier, the melee slot or an arm
+///   slot that does not fire a weapon) it is `prev.live.look.guided` unchanged. So the latch
+///   survives slot switches and is shared by the large slot and the arm slot: a press on either
+///   flips both. A freshly spawned state starts it false. A held body steps with `heldInput`,
+///   which keeps `laser_held`, so a press during a spawn hold toggles too. Pure.
+[[nodiscard]] bool nextGuided(PlayerState const& prev, std::uint8_t current_slot, bool laser_held);
 
 /// \brief What one agent's step() decided this tick besides its next state; never serialized.
 /// \detail `fire_requested`: the equipped slot fires this tick, with `fired_weapon` (the equipped
@@ -215,7 +213,7 @@ struct AgentStep {
 ///   tick), the suit's mass being the body's. While ski-locked, the contacts' share of
 ///   `attach_work_mm_s` is their `removed_normal_speed` in mm/s. step() never touches
 ///   armor itself: stepWorld applies the demand. Wrist laser: after `look.laser_on` and
-///   `look.large_laser_off` are set, `out.look.laser_warmup_ns = nextLaserWarmup(out, now,
+///   `look.guided` are set, `out.look.laser_warmup_ns = nextLaserWarmup(out, now,
 ///   k_physics_tick_ns)` with `out`'s warm-up still `prev.live.look.laser_warmup_ns`
 ///   (kinematics/wrist_laser.hpp): it grows by the tick, capped at `k_laser_warmup_ns`, on every
 ///   tick `laserWanted(out, now)` holds and is 0 on any other, so `laserShown` is first true on the

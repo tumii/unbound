@@ -837,7 +837,7 @@ void giveLookAndJet(PlayerState& agent, Vec3<double> dir) {
     agent.live.look.aim_target = Vec3Point<ExactLength>{4000 * mm, 1500 * mm, 900 * mm};
     agent.live.look.laser_on = true;
     agent.live.look.laser_warmup_ns = k_laser_warmup_ns;
-    agent.live.look.large_laser_off = true;
+    agent.live.look.guided = false;
     agent.live.look.laser_mark = k_local;
     agent.live.body.jetting = true;
     agent.live.body.jet_thrust_dir = dir;
@@ -851,7 +851,7 @@ void giveOtherLookNoJet(PlayerState& agent) {
     agent.live.look.aim_target.reset();
     agent.live.look.laser_on = false;
     agent.live.look.laser_warmup_ns = 0 * ns;
-    agent.live.look.large_laser_off = false;
+    agent.live.look.guided = true;
     agent.live.look.laser_mark.reset();
     agent.live.body.jetting = false;
     agent.live.body.jet_thrust_dir = Vec3<double>{};
@@ -874,7 +874,7 @@ void expectCarries(WorldState const& world, std::uint64_t id, PlayerState const&
         EXPECT_QUANTITY_EQ(a.aim_target->z, b.aim_target->z);
     }
     EXPECT_EQ(a.laser_on, b.laser_on);
-    EXPECT_EQ(a.large_laser_off, b.large_laser_off);
+    EXPECT_EQ(a.guided, b.guided);
     EXPECT_QUANTITY_EQ(a.laser_warmup_ns, b.laser_warmup_ns);
     EXPECT_EQ(a.laser_mark, b.laser_mark);
     EXPECT_EQ(got->live.body.jetting, src.live.body.jetting);

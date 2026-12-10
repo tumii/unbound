@@ -112,6 +112,7 @@ PlayerState holding(suit::SuitType suit, SlotWeapons const& weapons, InventorySl
     state.spawn.loadout.weapons = weapons;
     state.live.slots.current = static_cast<std::uint8_t>(current);
     state.live.look.laser_warmup_ns = k_laser_warmup_ns;
+    state.live.look.guided = current != InventorySlot::k_arm;
     if (current == InventorySlot::k_arm) state.live.arm.item = ArmItem::k_weapon;
     return state;
 }
@@ -1170,6 +1171,7 @@ TEST(HeldWeaponPosesSmokeTest, AHeavysMediumOnTheLargeCarrierFiresFromTheLeftSho
         shooter.live.slots.magazine_rounds[i] = magazineRounds(shooter.spawn.loadout.weapons[i]);
     }
     shooter.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
+    shooter.live.look.guided = true;
     WorldState world;
     world.agents.push_back(shooter);
 
@@ -1528,9 +1530,9 @@ TEST(LaserShownTest, LargeCarrierShowsUnlessLatchedOffOtherCarriersFollowLaserOn
             for (bool const off : {false, true}) {
                 PlayerState state = holding(hc.suit, hc.weapons, hc.slot);
                 state.live.look.laser_on = on;
-                state.live.look.large_laser_off = off;
-                bool const large = c == Category::k_large;
-                EXPECT_EQ(largeCarrierCurrent(state), large);
+                state.live.look.guided = !off;
+                bool const large = c == Category::k_large || hc.slot == InventorySlot::k_arm;
+                EXPECT_EQ(guidedCarrierCurrent(state), large);
                 EXPECT_EQ(laserShown(state), large ? !off : on)
                     << suit::name(hc.suit) << " slot " << static_cast<int>(hc.slot) << " on " << on
                     << " off " << off;
@@ -1551,6 +1553,7 @@ TEST(HumanArmPosesTest, LaserOnPointsTheLeftArmForEveryCarrierAndLeavesTheRightA
         PlayerState const plain = holding(hc.suit, hc.weapons, hc.slot);
         PlayerState lasering = plain;
         lasering.live.look.laser_on = true;
+        lasering.live.look.guided = true;
         for (double const yaw_deg : {0.0, 125.0}) {
             for (double const pitch_deg : {-45.0, -20.0, 0.0, 20.0, 45.0}) {
                 Vec3<double> const view = aimDirFromYawPitch(yaw_deg * k_deg, pitch_deg * k_deg);
@@ -1614,6 +1617,7 @@ TEST(HumanArmPosesTest, TheLaserArmBlendsFromTheReadyWristThroughASwitch) {
         Category const c = carrierClass(hc.suit, hc.weapons, hc.slot);
         PlayerState state = holding(hc.suit, hc.weapons, hc.slot);
         state.live.look.laser_on = true;
+        state.live.look.guided = true;
         NanosecondI64 const duration = slotSwitchDuration(hc.suit, hc.weapons, hc.slot);
         WeaponAim const aim = aimAlong(state, aimDirFromYawPitch(0.4, 15.0 * k_deg));
         BodyPartPoses const body = bodyPartPoses(state, aim.frame);

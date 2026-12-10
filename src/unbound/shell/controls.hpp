@@ -101,11 +101,12 @@ struct ControlsOutput {
 ///     mouselook view (cameras.view_mode not k_side), {side_view_yaw, 0} in the side view.
 ///   - The laser key: a laser level that is up clears `marker_laser_wait_release`; while that is
 ///     set the level reads as up, so a laser key held across a spawn needs a fresh press. The
-///     level then follows app::updateLaserKey with `large_current` =
-///     largeCarrierAfterSelect(view.local.state, mapped intents' select_slot): a press applies
-///     to the slot that is current after this frame's switch (on the large carrier the raw level
-///     passes, whatever config.marker_laser_toggle says; on any other slot it toggles or holds
-///     the small laser). The controls' laser_held is input_live and the laser key's result.
+///     level then follows app::updateLaserKey with `guided_current` =
+///     guidedCarrierAfterSelect(view.local.state, mapped intents' select_slot): a press applies
+///     to the slot that is current after this frame's switch (on a guided carrier, the large
+///     carrier's slot or the arm slot while the arm fires a weapon, the raw level passes,
+///     whatever config.marker_laser_toggle says; on any other slot it toggles or holds the
+///     hand-weapon laser). The controls' laser_held is input_live and the laser key's result.
 ///   - With `body_route` set, the mapped input passes app::routedBodyControls (held = the
 ///     last_body_controls) and app::routedBodyIntents. last_body_controls then takes the
 ///     controls the body receives this frame, so a held view and aim survive k_keys and k_none

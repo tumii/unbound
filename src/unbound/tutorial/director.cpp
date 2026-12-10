@@ -161,11 +161,12 @@ ui::TutorialPopup popupFor(ui::TutorialPopupKind kind, ui::TutorialKeyNames cons
         case ui::TutorialPopupKind::k_laser_aim:
             title = "TARGETING LASER";
             body =
-                "Large weapons carry a targeting laser that is on while you hold one. Once it has "
-                "warmed up, arcing rounds like mortar shells land on its dot, not on your "
-                "crosshair. Press {laser} to switch it off and fire at the crosshair; press it "
-                "again to switch it back on. With any other weapon in hand, {laser} works your "
-                "wrist laser: it marks enemies for your team.";
+                "Shoulder weapons (your large weapon and your utility arm's weapon) start "
+                "unguided: they fire along your crosshair. Press {laser} to switch them to "
+                "guided: the targeting laser comes on, and once it has warmed up, arcing rounds "
+                "like mortar shells land on its dot. Press it again to switch back. With any "
+                "other weapon in hand, {laser} works your wrist laser: it marks enemies for your "
+                "team.";
             break;
         case ui::TutorialPopupKind::k_map_screen:
             title = "MAP SCREEN";

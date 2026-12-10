@@ -420,7 +420,7 @@ WorldInput sceneInputsForTick(SceneScript const& script, WorldState const& world
             PlayerState held_after_switch = agent;
             std::optional<std::uint8_t> const pending_slot = input.intents.select_slot;
             if (pending_slot.has_value()) held_after_switch.live.slots.current = *pending_slot;
-            if (!largeCarrierCurrent(held_after_switch)) input.controls.laser_held = true;
+            if (!guidedCarrierCurrent(held_after_switch)) input.controls.laser_held = true;
         }
 
         std::optional<SceneAimLead> const aim_lead = aimLeadForTick(script, agent_index, tick);

@@ -601,40 +601,40 @@ TEST(SerializationTest, LaserHeldRoundTripsBothValues) {
     }
 }
 
-// AgentLook::large_laser_off rides the snapshot,
+// AgentLook::guided rides the snapshot,
 // independently of laser_on, in a full and a delta snapshot.
-TEST(SerializationTest, LargeLaserOffRoundTripsInAFullSnapshot) {
+TEST(SerializationTest, GuidedRoundTripsInAFullSnapshot) {
     for (bool const off : {false, true}) {
         for (bool const on : {false, true}) {
             WorldState original = makeVariedWorld();
             ASSERT_GE(original.agents.size(), 2u);
-            original.agents.front().live.look.large_laser_off = off;
+            original.agents.front().live.look.guided = off;
             original.agents.front().live.look.laser_on = on;
-            original.agents.back().live.look.large_laser_off = !off;
+            original.agents.back().live.look.guided = !off;
             original.agents.back().live.look.laser_on = !on;
             WorldState const restored =
                 deserializeWorldState(serializeWorldState(original, k_with_loadouts));
             ASSERT_EQ(restored.agents.size(), original.agents.size());
-            EXPECT_EQ(restored.agents.front().live.look.large_laser_off, off);
+            EXPECT_EQ(restored.agents.front().live.look.guided, off);
             EXPECT_EQ(restored.agents.front().live.look.laser_on, on);
-            EXPECT_EQ(restored.agents.back().live.look.large_laser_off, !off);
+            EXPECT_EQ(restored.agents.back().live.look.guided, !off);
             EXPECT_EQ(restored.agents.back().live.look.laser_on, !on);
         }
     }
 }
 
-TEST(SerializationTest, LargeLaserOffRoundTripsInADeltaSnapshot) {
+TEST(SerializationTest, GuidedRoundTripsInADeltaSnapshot) {
     for (bool const off : {false, true}) {
         WorldState base = makeVariedWorld();
-        base.agents.front().live.look.large_laser_off = !off;
+        base.agents.front().live.look.guided = !off;
         WorldState target = base;
-        target.agents.front().live.look.large_laser_off = off;
+        target.agents.front().live.look.guided = off;
         std::vector<std::byte> const base_bytes = serializeWorldState(base);
         std::vector<std::byte> const delta =
             encodeByteDelta(base_bytes, serializeWorldState(target));
         WorldState const restored = deserializeWorldState(decodeByteDelta(base_bytes, delta));
         ASSERT_EQ(restored.agents.size(), target.agents.size());
-        EXPECT_EQ(restored.agents.front().live.look.large_laser_off, off);
+        EXPECT_EQ(restored.agents.front().live.look.guided, off);
     }
 }
 

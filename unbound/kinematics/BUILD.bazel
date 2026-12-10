@@ -650,6 +650,22 @@ cc_test(
 )
 
 cc_test(
+    name = "wrist_laser_test",
+    srcs = ["wrist_laser_test.cc"],
+    deps = [
+        ":left_hand",
+        ":wrist_laser",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/state:agent",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "slot_path_test",
     srcs = ["slot_path_test.cc"],
     deps = [

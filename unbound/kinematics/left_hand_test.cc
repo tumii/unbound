@@ -327,11 +327,11 @@ TEST(LeftHandBusyTest, IndependentOfTheLookFlags) {
         for (bool const off : {false, true}) {
             PlayerState p = free_state;
             p.live.look.laser_on = on;
-            p.live.look.large_laser_off = off;
+            p.live.look.guided = !off;
             EXPECT_FALSE(leftHandBusy(p, k_now)) << on << off;
             for (BusyCase c : busyCases(free_state)) {
                 c.state.live.look.laser_on = on;
-                c.state.live.look.large_laser_off = off;
+                c.state.live.look.guided = !off;
                 EXPECT_TRUE(leftHandBusy(c.state, k_now)) << c.name << on << off;
             }
         }
@@ -346,12 +346,12 @@ TEST(LaserWantedBusyTest, ABusyHandWantsNoLaserOnAnyCarrierWhateverTheFlags) {
              {InventorySlot::k_weapon_1, InventorySlot::k_weapon_2, InventorySlot::k_weapon_4}) {
             PlayerState free_state = agentOf(suit);
             free_state.live.slots.current = static_cast<std::uint8_t>(current);
-            if (current == InventorySlot::k_weapon_4 && !largeCarrierCurrent(free_state)) continue;
+            if (current == InventorySlot::k_weapon_4 && !guidedCarrierCurrent(free_state)) continue;
             for (BusyCase c : busyCases(free_state)) {
                 for (bool const on : {false, true}) {
                     for (bool const off : {false, true}) {
                         c.state.live.look.laser_on = on;
-                        c.state.live.look.large_laser_off = off;
+                        c.state.live.look.guided = !off;
                         EXPECT_FALSE(laserWanted(c.state, k_now))
                             << suit::name(suit) << " slot " << static_cast<int>(current) << " "
                             << c.name << on << off;
@@ -367,13 +367,13 @@ TEST(LaserWantedBusyTest, AFreeHandKeepsTheLargeAndSmallRules) {
     for (InventorySlot const current :
          {InventorySlot::k_weapon_1, InventorySlot::k_weapon_2, InventorySlot::k_weapon_4}) {
         p.live.slots.current = static_cast<std::uint8_t>(current);
-        bool const large = largeCarrierCurrent(p);
+        bool const large = guidedCarrierCurrent(p);
         ASSERT_EQ(large, current == InventorySlot::k_weapon_4);
         ASSERT_FALSE(leftHandBusy(p, k_now));
         for (bool const on : {false, true}) {
             for (bool const off : {false, true}) {
                 p.live.look.laser_on = on;
-                p.live.look.large_laser_off = off;
+                p.live.look.guided = !off;
                 EXPECT_EQ(laserWanted(p, k_now), large ? !off : on)
                     << static_cast<int>(current) << on << off;
             }

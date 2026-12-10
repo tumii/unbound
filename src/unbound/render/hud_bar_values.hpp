@@ -60,13 +60,14 @@ inline constexpr double k_hud_speed_bar_max_kph = 360.0;
 [[nodiscard]] std::string hudBarLabel(HudBarStat stat, PlayerState const& snap, SpeedUnit unit);
 
 /// \brief The name a weapon row of `snap`'s `slot` starts with: `weapon::displayName` of the
-///   slot's weapon, followed by " (dumb fire)" when the slot is carried by the large carrier
-///   (`carrierClass(snap.suit_type, snap.loadout.weapons, slot) == k_large`), that weapon has a
-///   ballistic aim (`hasBallisticAim`, unbound/kinematics/weapon.hpp) and
-///   `snap.look.large_laser_off` is set -- the persistent, colour-independent cue that the large
-///   weapon's laser and ballistic aim are switched off. The cue shows whether or not that slot
-///   is current (the latch survives switches). Pure.
-/// \pre `static_cast<std::size_t>(slot) < k_inventory_slot_count`; `snap.suit_type` valid.
+///   slot's weapon, followed by " (guided)" when `guidedCarrierSlot(snap, slot)`
+///   (kinematics/wrist_laser.hpp: the large carrier's slot, or the arm slot while the arm fires a
+///   weapon), that weapon has a ballistic aim (`hasBallisticAim`, unbound/kinematics/weapon.hpp)
+///   and `snap.live.look.guided` is set -- the persistent, colour-independent cue that the
+///   shoulder weapons' laser and ballistic aim are on. The cue shows whether or not that slot is
+///   current (the latch is shared and survives switches). Every other row, and every row while
+///   unguided, is the bare display name. Pure.
+/// \pre `static_cast<std::size_t>(slot) < k_inventory_slot_count`; `snap.spawn.suit_type` valid.
 [[nodiscard]] std::string weaponRowName(PlayerState const& snap, InventorySlot slot);
 
 /// \brief The arm slot's bar fill in [0, 1].

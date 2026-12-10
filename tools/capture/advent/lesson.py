@@ -349,6 +349,7 @@ def _runs(segments):
                if k == 0 or s["point"] != segments[k - 1]["point"])
 
 
+# ISSUE 26-12-10-03 Lesson segments of a non-whole frame count may each come out one frame long
 def expected_length_ms(timing, lesson, segment_ms):
     r"""\brief logo_ms + title_ms + sum(segment_ms) + summary_ms + ad_ms - (runs + 3) * fade_ms,
     runs = the number of maximal runs of equal "point" in lesson["segments"].
