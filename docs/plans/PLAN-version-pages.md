@@ -1,6 +1,6 @@
 # PLAN-version-pages: the version on the config page and the info page; the server query checks it
 
-Status: ready (blocked until `PLAN-version-handshake-wire.md` is merged)
+Status: ready
 Pair: low
 Backlog source: `docs/backlog/ZZZ-housekeeping.md`, RUNWAY "next" (versioning), via the follow-ups of the landed game-version plan:
 > - Show the version in the config page, the info page and the dedicated server's start-up log.
@@ -8,7 +8,7 @@ Backlog source: `docs/backlog/ZZZ-housekeeping.md`, RUNWAY "next" (versioning), 
 Concept sources: none (tooling).
 Owner of the plan: planner + developer. Coder, tester and reviewer read it; the orchestrator trims it as sections land.
 
-Series: part 3 of 3. Part 1 (`PLAN-version-handshake-wire.md`) provides `ServerInfoData::version`. Part 2 (`PLAN-version-handshake-client.md`) has files disjoint from this part and may run in parallel with it. The start-up log line is in part 2.
+Series: part 3 of 3. Part 1 (the version handshake wire, merged) provides `ServerInfoData::version`. Part 2 (`PLAN-version-handshake-client.md`) has files disjoint from this part and may run in parallel with it. The start-up log line is in part 2.
 
 ## Goal
 
