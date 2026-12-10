@@ -406,9 +406,8 @@ def build_command(edit: dict, out_path: pathlib.Path, font: str) -> list[str]:
     xfade=transition=fade otherwise, at offset (timeline so far, by length_ms) - xfade_ms;
     concat otherwise, the video concat followed by settb=1/<fps> so its output keeps the clips'
     time base and a later xfade accepts it. One drawtext per title follows in list order; a
-    title with fade_ms 0 has no alpha expression.
-    BLACK_EXPR fades through black symmetrically: xfade's progress P runs from 1
-    to 0, the outgoing clip dims linearly to black (luma 16, chroma 128 of 8-bit yuv420p) over
+    title with fade_ms 0 has no alpha expression. BLACK_EXPR fades through black symmetrically:
+    xfade's progress P runs from 1 to 0, the outgoing clip dims linearly to black (luma 16, chroma 128 of 8-bit yuv420p) over
     the first half and the incoming clip brightens linearly from black over the second, so the
     darkest frame is mid-fade. amix appears only with music; the music fade-out starts at the total minus
     fade_out_ms, clamped at 0. The final labels are [vout] and [aout].
