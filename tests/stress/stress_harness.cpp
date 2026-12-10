@@ -355,10 +355,12 @@ int main(int argc, char** argv) {
             auto const& state = host.state();
             std::printf(
                 "[harness] t=%d  agents=%zu  projs=%zu  in=%.1f KB/s  out=%.1f KB/s  "
-                "clients=%zu  tick=%.2f ms\n",
+                "send_failures=%llu  clients=%zu  tick=%.2f ms\n",
                 t, state.agents.size(), state.projectiles.size(),
                 static_cast<double>(bytes_in - last_bytes_in) / 1024.0,
-                static_cast<double>(bytes_out - last_bytes_out) / 1024.0, host.joinerCount(), ms);
+                static_cast<double>(bytes_out - last_bytes_out) / 1024.0,
+                static_cast<unsigned long long>(server_link.sendFailures()), host.joinerCount(),
+                ms);
 
             if (csv.is_open()) {
                 auto const wall_us =
@@ -386,8 +388,9 @@ int main(int argc, char** argv) {
     std::printf("Duration: %d s (%d ticks)\n", args.duration_s, tick_count);
     std::printf("Avg tick: %.3f ms  Max tick: %.3f ms  Budget: %.1f%%\n", avg_tick_ms, max_tick_ms,
                 avg_tick_ms / 10.0 * 100.0);
-    std::printf("Server bandwidth: in=%.1f KB total  out=%.1f KB total\n",
-                server_link.bytesReceived() / 1024.0, server_link.bytesSent() / 1024.0);
+    std::printf("Server bandwidth: in=%.1f KB total  out=%.1f KB total  send failures=%llu\n",
+                server_link.bytesReceived() / 1024.0, server_link.bytesSent() / 1024.0,
+                static_cast<unsigned long long>(server_link.sendFailures()));
 
     int total_deaths = 0;
     int total_snaps = 0;

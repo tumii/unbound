@@ -23,6 +23,12 @@ inline constexpr SocketHandle k_invalid_socket = -1;
     return socket != k_invalid_socket;
 }
 
+/// \brief A socket's kernel buffer sizes in bytes (SO_SNDBUF, SO_RCVBUF); 0 = unknown.
+struct SocketBufferSizes {
+    int send_bytes = 0;
+    int receive_bytes = 0;
+};
+
 /// \brief The failures a transport branches on; anything else is k_other, which always means
 ///   "this socket is dead".
 enum class SocketError {

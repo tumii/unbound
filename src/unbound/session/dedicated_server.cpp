@@ -48,7 +48,10 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
     UdpChannel link(port);
     link.setLatchFilter(static_cast<std::uint8_t>(MessageType::k_hello));
     link.setLogNewPeers(true);
-    printHostingBanner(port);
+    printHostingBanner(
+        port, link.socketBuffers(),
+        platform::SocketBufferSizes{.send_bytes = UdpChannel::k_requested_send_buffer_bytes,
+                                    .receive_bytes = UdpChannel::k_requested_receive_buffer_bytes});
     app::HostPortMapping const port_mapping(upnp_enabled, port);
     std::printf("[serve] '%s' on udp/%u -- map %s, max %d players, %s (Ctrl-C stops)\n",
                 serve_settings.server_name.c_str(), port, serve_settings.map_name.c_str(),

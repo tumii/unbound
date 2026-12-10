@@ -744,6 +744,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//src/unbound/platform:socket",
+        "//src/unbound/platform:socket_types",
         "//src/unbound/replay:settings",
     ],
 )

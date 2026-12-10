@@ -1290,6 +1290,9 @@ Settings: local `./play`, default `hud` config (delete the personal hud file so 
   - Correct in the advent 04 long and arx captures (killfeed set): no "ROUND OVER" and no "next round" box from the kill on.
   - With an older personal hud file copied from the old default layout, the first start adds both elements once (the console prints "[config] added the round banner elements to N hud file(s)").
   - Wrong: no banner in the default HUD; a banner with an empty (no.hud) set.
+- P-HUD-66 Tab scoreboard at 16v16 (local tdm, `bots = 31`, 1280x720 window, then `ui_scale` at its cap on 1920x1080, then 1920x1080 at the default scale): hold Tab.
+  - Correct: the board ends above the bottom edge with both team names, headers and totals whole; a team that does not fit shows its top players and one "+N more" row. At 1920x1080 default every player shows.
+  - Wrong: the bottom team's last rows or its total cut off by the screen edge, or a scrollbar in the board.
 
 ## VIS Enemy information (sensors, sight, lasers)
 Settings: `./play --host`, `game_mode = ctf`, map `katabatic_t2` (any two-stand map), `bots = 2`, `bot_team = 2`, you on team 1, 3D, default HUD with minimap; 720p and 1080p.
@@ -1543,6 +1546,10 @@ Settings: two real machines on a LAN where possible, else `--host` + `--connect 
   1. The joiner dies (`/kill`) and respawns ten times. Correct: no stutter at the moment of spawning; the sky, stars and sun look as before on both screens. Wrong: a visible hitch of a few frames on every spawn.
   2. The host types `/map ubd_drop`, then `/map katabatic_t2` again. Correct: both land on the new map's spawn screen, its sky drawn, and play goes on; a joiner that reconnects mid-match also gets in.
   3. The host fires and throws grenades while the joiner reconnects. Correct: the joiner sees the host's rounds and explosions as before.
+- P-NET-46 Large session on the shipped defaults (a dedicated `./play --serve` with `configs/default.server.cfg`, tdm, `bots = 0`; as many joiners as can be gathered, at least 9; on Linux also note the second `[net]` line):
+  1. Every joiner connects. Correct: none is refused with "the server is full" (the default allows 32); the server terminal prints `[net] socket buffers: send <n> B, receive <m> B` after the hosting line, with the sysctl hint when the grant is below 4 MiB / 1 MiB.
+  2. Fight for a few minutes, then `/force restart` twice. Correct: everyone keeps moving smoothly through and after each restart; the terminal prints no `[net] an outgoing datagram ... was not sent` line. Wrong: a freeze or rubber-band for all joiners right after a restart, or that line appearing.
+  3. Everyone fires chainguns at once for ten seconds. Correct: remote rounds and explosions look as before; no stutter.
 
 ## MOD Server, modes, tutorial
 - P-NET-42 Replay rounds leave the muzzle (3D, 1280x720).

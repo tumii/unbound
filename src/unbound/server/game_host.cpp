@@ -5,10 +5,12 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdio>
 #include <exception>
 #include <map>
 #include <optional>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <tuple>
 #include <utility>
@@ -916,6 +918,10 @@ void GameHost::changeMap(std::string map_name, GameMap map, WorldState initial) 
         joiner.last_acked_ns.reset();
         joiner.sent.clear();
         joiner.snapshots_sent = 0;
+        // Every joiner's first snapshot on the new map is full; the later fulls are spread over
+        // the cadence ticks by slot, so they do not all fall on one tick.
+        joiner.full_phase = static_cast<int>(static_cast<std::size_t>(&joiner - m_joiners.data()) %
+                                             k_full_snapshot_period);
         // The event backlog restarts with the new world; a batch still in flight from the old
         // map carries the old generation and the joiner drops it.
         joiner.events_from = 0;
@@ -1160,6 +1166,7 @@ void GameHost::onHello(PeerId peer) {
         }
         Joiner fresh;
         fresh.peer = peer;
+        fresh.full_phase = static_cast<int>(m_joiners.size() % k_full_snapshot_period);
         fresh.reliable =
             ReliableStream{ReliableStreamConfig{.resend_interval_ticks = m_snapshot_period_ticks}};
         m_joiners.push_back(std::move(fresh));
@@ -1567,14 +1574,13 @@ void GameHost::sendSnapshotTo(Joiner& joiner, RecordDeltaMemo& memo) {
     // state (read after tick(), so every queueActions of the polls before it counts).
     std::uint64_t const actions_received =
         joiner.agent_id ? m_server.highestActionSeq(*joiner.agent_id) : k_every_action_received;
-    // Two-tier cadence, counted per client: its first snapshot and every
-    // k_full_snapshot_period-th thereafter is FULL (every section -- the correction substrate).
+    // Two-tier cadence, counted per client: its first snapshot is FULL (every section -- the
+    // correction substrate), and so is every k_full_snapshot_period-th one shifted by its phase.
     // The others are LEAN (agents and deployables).
-    bool const is_full =
-        (joiner.snapshots_sent == 0) || (joiner.snapshots_sent % k_full_snapshot_period == 0);
+    bool is_full = (joiner.snapshots_sent == 0) ||
+                   ((joiner.snapshots_sent + joiner.full_phase) % k_full_snapshot_period == 0);
     ++joiner.snapshots_sent;
     CachedSnapshot& current = m_snapshot_ring.back();
-    SnapshotRecords& target_set = is_full ? current.full : current.lean;
     // Parts against THIS client's acked tick, when the ring still holds it, rebuilt with the kind
     // and viewer that client was sent then; otherwise against empty records with no base tick.
     SnapshotRecords const no_base;
@@ -1594,37 +1600,66 @@ void GameHost::sendSnapshotTo(Joiner& joiner, RecordDeltaMemo& memo) {
             base_tick_ns = base_ns;
         }
     }
-    // Each side's viewer records are its shared public set with the viewer's owner record swapped
-    // in for this encode and swapped back after (no copy of the set). Only a base from the
-    // current ring entry itself (other than the very same set and viewer) is copied, before the
-    // target's swap touches that entry.
-    bool const base_is_target = base_set == &target_set && base_viewer == joiner.agent_id;
     bool const base_shares_entry = base_owners == &current.owners;
-    std::optional<SnapshotRecords> base_copy;
-    if (base_set != nullptr && base_shares_entry && !base_is_target) {
-        base_copy = viewerRecords(*base_set, *base_owners, base_viewer);
-    }
-    std::vector<std::vector<std::byte>> parts;
-    {
+    // The parts of `target_set` for this joiner, or nullopt when they would be more than the
+    // 255 a part header can count. Each side's viewer records are its shared public set with the
+    // viewer's owner record swapped in for this encode and swapped back after (no copy of the
+    // set). Only a base from the current ring entry itself (other than the very same set and
+    // viewer) is copied, before the target's swap touches that entry.
+    auto const encode_parts =
+        [&](SnapshotRecords& target_set) -> std::optional<std::vector<std::vector<std::byte>>> {
+        bool const base_is_target = base_set == &target_set && base_viewer == joiner.agent_id;
+        std::optional<SnapshotRecords> base_copy;
+        if (base_set != nullptr && base_shares_entry && !base_is_target) {
+            base_copy = viewerRecords(*base_set, *base_owners, base_viewer);
+        }
         OwnerRecordSwap const target_swap(target_set, current.owners, joiner.agent_id);
         std::optional<OwnerRecordSwap> base_swap;
         if (base_set != nullptr && !base_shares_entry) {
             base_swap.emplace(*base_set, *base_owners, base_viewer);
         }
         SnapshotRecords const& base = base_copy ? *base_copy : base_set ? *base_set : no_base;
-        parts = encodeRecordDeltaParts(base, target_set, AgentEntryCoding::k_fields, memo,
-                                       k_max_whole_payload_bytes - k_snapshot_part_header_bytes);
+        try {
+            return encodeRecordDeltaParts(base, target_set, AgentEntryCoding::k_fields, memo,
+                                          k_max_whole_payload_bytes - k_snapshot_part_header_bytes);
+        } catch (std::length_error const&) {
+            return std::nullopt;
+        }
+    };
+    std::optional<std::vector<std::vector<std::byte>>> parts =
+        encode_parts(is_full ? current.full : current.lean);
+    if (!parts && is_full) {
+        // Too many projectile and explosion entries for one snapshot: this one goes out lean
+        // (recorded as lean, so a later delta on it has the right base), and the joiner keeps the
+        // rounds it already has until a full one fits again.
+        is_full = false;
+        parts = encode_parts(current.lean);
+        if (parts) {
+            ++m_snapshots_sent_lean_for_size;
+            if (m_snapshots_sent_lean_for_size == 1) {
+                std::printf("[net] a full snapshot needed over 255 parts; sent lean instead\n");
+            }
+        }
     }
-    for (std::size_t i = 0; i < parts.size(); ++i) {
+    if (!parts) {
+        // Not even the lean records fit: nothing goes out this cadence and nothing is recorded,
+        // so the next snapshot is cut against the last acked base as usual.
+        ++m_snapshots_skipped_for_size;
+        if (m_snapshots_skipped_for_size == 1) {
+            std::printf("[net] a lean snapshot needed over 255 parts; skipped it\n");
+        }
+        return;
+    }
+    for (std::size_t i = 0; i < parts->size(); ++i) {
         m_link->sendTo(
             joiner.peer,
             encodeSnapshotPart(SnapshotPartHeader{.tick_ns = current.tick_ns,
                                                   .base_tick_ns = base_tick_ns,
                                                   .actions_received = actions_received,
                                                   .index = static_cast<std::uint8_t>(i),
-                                                  .count = static_cast<std::uint8_t>(parts.size()),
+                                                  .count = static_cast<std::uint8_t>(parts->size()),
                                                   .map_generation = m_map_generation},
-                               parts[i]));
+                               (*parts)[i]));
     }
     joiner.sent.push_back(
         SentSnapshot{.tick_ns = current.tick_ns, .full = is_full, .viewer = joiner.agent_id});
@@ -1893,16 +1928,9 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
             std::size_t const from = std::min(joiner.events_from, m_cadence_events.size());
             auto [batches, inserted] = event_batches.try_emplace(from);
             if (inserted) {
-                for (std::size_t first = from; first < m_cadence_events.size();
-                     first += k_game_events_per_datagram) {
-                    std::size_t const last =
-                        std::min(first + k_game_events_per_datagram, m_cadence_events.size());
-                    batches->second.push_back(encodeGameEvents(
-                        std::vector<NetGameEvent>(
-                            m_cadence_events.begin() + static_cast<std::ptrdiff_t>(first),
-                            m_cadence_events.begin() + static_cast<std::ptrdiff_t>(last)),
-                        m_map_generation));
-                }
+                batches->second = encodeGameEventBatches(
+                    std::span<NetGameEvent const>(m_cadence_events).subspan(from), m_map_generation,
+                    k_live_game_events_max_bytes);
             }
             for (std::vector<std::byte> const& batch : batches->second) joiner.reliable.send(batch);
             joiner.events_from = 0;

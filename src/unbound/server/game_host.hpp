@@ -197,8 +197,9 @@ struct PendingMapSwitch {
 ///     first; all-scope lines are not sent again.
 ///   - Game events: every joiner (spectators included) gets every tick's
 ///     `toNetEvents(events())` (never the k_bounce events, which reach the record feed only),
-///     with no relevance filter, in event order, in k_game_events batches of at most
-///     k_game_events_per_datagram events.
+///     with no relevance filter, in event order, in the k_game_events batches of
+///     `encodeGameEventBatches(backlog, map generation, k_live_game_events_max_bytes)`: each as
+///     many events as fit one unfragmented reliable datagram.
 ///   - Ladder entry: the constructor registers the host's own ego (when the initial world has a
 ///     body for k_ego_agent_id) as the ladder's first entrant (GameServer::joinQueue); bots never
 ///     enter it. A joiner enters it on its first non-reserve_only SpawnRequest (the one that
@@ -325,8 +326,18 @@ class GameHost {
     /// \pre Between ticks.
     bool stageFlagCarry(std::uint8_t flag_team, std::uint64_t agent_id);
 
-    /// \brief Two-tier cadence: a joiner's first snapshot and every k_full_snapshot_period-th
-    ///   one after it is FULL (every section); the others are LEAN (agents and deployables).
+    /// \brief Two-tier cadence: a joiner's first snapshot is FULL (every section), and so is its
+    ///   n-th snapshot (counted from 0 since its Hello or the last changeMap) whenever
+    ///   (n + phase) % k_full_snapshot_period == 0; the others are LEAN (agents and deployables).
+    /// \detail The phase is the joiner's slot index (its place among the connected joiners, in join
+    /// order) modulo
+    ///   k_full_snapshot_period, taken when its slot opens and again at every changeMap, so after
+    ///   a map change at most ceil(joiners / k_full_snapshot_period) of the later cadence ticks'
+    ///   snapshots are full per tick, not all of them on one tick. Size fallback: a full snapshot
+    ///   whose parts would number over 255 (the part header's count is one byte) is sent as the
+    ///   lean one instead and recorded as lean (snapshotsSentLeanForSize()); a lean one over 255
+    ///   parts is not sent at all and not recorded (snapshotsSkippedForSize()). The first of each
+    ///   prints one line to stdout. Neither throws out of tick().
     /// \detail Delta rule, per joiner: an ack (k_snapshot_ack) counts only when its tick is one of
     ///   the last 64 cadence snapshots this host sent that joiner since its Hello or the last
     ///   changeMap, and is newer than the joiner's current acked tick; other acks are ignored.
@@ -798,6 +809,17 @@ class GameHost {
     /// The agent ids of the joiners that have spawned, in join order.
     [[nodiscard]] std::vector<std::uint64_t> clientIds() const;
 
+    /// \brief Cadence snapshots sent lean because the full one needed over 255 parts, since
+    ///   construction (see k_full_snapshot_period).
+    [[nodiscard]] std::uint64_t snapshotsSentLeanForSize() const {
+        return m_snapshots_sent_lean_for_size;
+    }
+    /// \brief Cadence snapshots not sent because even the lean one needed over 255 parts, since
+    ///   construction (see k_full_snapshot_period).
+    [[nodiscard]] std::uint64_t snapshotsSkippedForSize() const {
+        return m_snapshots_skipped_for_size;
+    }
+
     /// \brief Join metadata (names/colors -- NOT sim state, never in a snapshot): the host's own
     ///   identity comes from its config; each joiner announces its own via k_player_info.
     /// \detail The known set is broadcast as k_roster on change and on a slow cadence (loss heals
@@ -950,11 +972,14 @@ class GameHost {
         // Two-tier cadence bookkeeping: a newly-connected client (0) always
         // gets a FULL first so it has a projectile/explosion baseline.
         int snapshots_sent = 0;
+        // Shifts which later snapshots are full (see k_full_snapshot_period): the joiner's slot
+        // index modulo the period, set when its slot opens and again by changeMap.
+        int full_phase = 0;
         // Liveness watchdog: ticks since a datagram arrived from THIS peer.
         int ticks_without_traffic = 0;
         // Where this joiner's game-event backlog starts in m_cadence_events: the events from here
         // on are sent at the next snapshot cadence tick through `reliable` as k_game_events
-        // (k_game_events_per_datagram per batch). Set by onHello, 0 after every cadence tick.
+        // (encodeGameEventBatches). Set by onHello, 0 after every cadence tick.
         std::size_t events_from = 0;
         // Reliable one-shot sub-stream (k_reliable): messages a single lost
         // datagram must not lose (hit confirms, chat, match events, action verdicts, game
@@ -1048,7 +1073,8 @@ class GameHost {
     ///   cadence count, as a record delta against ITS acked tick's ring entry or raw (the rule of
     ///   k_full_snapshot_period), each datagram stamped with the joiner's own agent's
     ///   GameServer::highestActionSeq, with the joiner's agent in owner form when the ring entry
-    ///   holds its owner record; records the tick, kind and viewer in the joiner's `sent`.
+    ///   holds its owner record; records the tick, kind and viewer in the joiner's `sent`. Over
+    ///   255 parts it falls back (lean, or nothing) as k_full_snapshot_period describes.
     ///   `memo` is shared by every joiner of one snapshot pass, so an agent or other entry two
     ///   joiners share is encoded once; the datagrams are the same as without it.
     /// \pre m_snapshot_ring.back() holds the current tick's records.
@@ -1121,6 +1147,9 @@ class GameHost {
     // Incremented by every changeMap; every k_game_events batch carries it, so a joiner drops a
     // batch produced before the latest map change it has seen.
     std::uint32_t m_map_generation = 0;
+    // See snapshotsSentLeanForSize and snapshotsSkippedForSize.
+    std::uint64_t m_snapshots_sent_lean_for_size = 0;
+    std::uint64_t m_snapshots_skipped_for_size = 0;
     std::vector<Joiner> m_joiners;
     // One cadence snapshot's records: full and lean with every agent in public form, and the
     // owner-form record of every joiner agent in the world that tick. A joiner's records are the

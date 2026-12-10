@@ -3302,14 +3302,15 @@ TEST(GameHostChatBacklogTest, AnotherTeamNeverGetsTheTeamLine) {
 // --- Live game-event batches ---------------------------------------------
 
 // The host fires its chaingun long enough that one snapshot cadence holds more events than one
-// datagram batch; the joiner's batches each stay within k_game_events_per_datagram and together
-// are every event of every tick, in order.
+// datagram batch; the joiner's batches each fit one unfragmented reliable datagram, hold more
+// events than the worst-case count when the events are typical, and together are every event of
+// every tick, in order.
 TEST(GameHostTest, LiveGameEventBatchesAreSplitPerDatagramAndKeepEventOrder) {
     GameMap const map = makeFlatMap();
     WorldState initial;
     initial.agents = {makeAgent(0.0, 0.0, k_ego_agent_id)};
     LoopbackLink link;
-    constexpr int k_period = 50;  // a long cadence so events pile up between flushes
+    constexpr int k_period = 250;  // a long cadence so events pile up between flushes
     GameHost host(
         map, initial, &link.server(),
         [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, k_period);
@@ -3322,7 +3323,10 @@ TEST(GameHostTest, LiveGameEventBatchesAreSplitPerDatagramAndKeepEventOrder) {
     spectator_stream.send(encodeTeamRequest(TeamRequestData{TeamRequestKind::k_spectate, 0}));
     std::int64_t spectator_now = 1000;
     std::vector<NetGameEvent> spectator_received;
+    // Both joiners ping every tick, so neither times out between the long cadence's flushes.
     auto const drain_spectator = [&] {
+        link.client().send(encodePing(0));
+        spectator_link.send(encodePing(0));
         for (std::vector<std::byte>& out : spectator_stream.drainOutgoing(++spectator_now)) {
             spectator_link.send(std::move(out));
         }
@@ -3336,6 +3340,7 @@ TEST(GameHostTest, LiveGameEventBatchesAreSplitPerDatagramAndKeepEventOrder) {
             spectator_received.insert(spectator_received.end(), batch.begin(), batch.end());
         }
     };
+    std::int64_t now = 1000;
     for (int t = 0; t < 2 * k_period; ++t) {  // settle the spectate and flush join-time events
         link.advance();
         host.poll();
@@ -3344,6 +3349,9 @@ TEST(GameHostTest, LiveGameEventBatchesAreSplitPerDatagramAndKeepEventOrder) {
         drain_spectator();
         std::vector<std::vector<std::byte>> inner;
         for (auto& [from, dg] : link.client().receive()) stream.unwrap(std::move(dg), &inner);
+        for (std::vector<std::byte>& out : stream.drainOutgoing(++now)) {
+            link.client().send(std::move(out));
+        }
     }
     std::vector<CommandPlayer> const players = host.commandPlayers();
     ASSERT_TRUE(std::any_of(players.begin(), players.end(), [](CommandPlayer const& p) {
@@ -3353,8 +3361,8 @@ TEST(GameHostTest, LiveGameEventBatchesAreSplitPerDatagramAndKeepEventOrder) {
 
     std::vector<NetGameEvent> produced;
     std::vector<NetGameEvent> received;
-    std::size_t largest_flush = 0;
-    std::int64_t now = 1000;
+    std::size_t most_batches_in_a_flush = 0;
+    std::size_t largest_batch = 0;
     auto const run = [&](int ticks, bool fire) {
         for (int t = 0; t < ticks; ++t) {
             PlayerInputState in;
@@ -3374,23 +3382,26 @@ TEST(GameHostTest, LiveGameEventBatchesAreSplitPerDatagramAndKeepEventOrder) {
             for (std::vector<std::byte>& out : stream.drainOutgoing(++now)) {
                 link.client().send(std::move(out));
             }
-            std::size_t flushed = 0;
+            std::size_t batches = 0;
             for (std::vector<std::byte> const& dg : inner) {
                 if (messageType(dg) != MessageType::k_game_events) continue;
+                EXPECT_LE(encodeReliable(1, dg).size(), k_max_whole_payload_bytes);
                 std::vector<NetGameEvent> const batch = decodeGameEvents(dg);
-                EXPECT_LE(batch.size(), k_game_events_per_datagram);
-                flushed += batch.size();
+                ++batches;
+                largest_batch = std::max(largest_batch, batch.size());
                 received.insert(received.end(), batch.begin(), batch.end());
             }
-            largest_flush = std::max(largest_flush, flushed);
+            most_batches_in_a_flush = std::max(most_batches_in_a_flush, batches);
             drain_spectator();
         }
     };
-    run(6 * k_period, true);
-    run(6 * k_period, false);  // let every round land and every batch flush
+    run(3 * k_period, true);
+    run(3 * k_period, false);  // let every round land and every batch flush
 
-    ASSERT_GT(largest_flush, k_game_events_per_datagram)
+    ASSERT_GE(most_batches_in_a_flush, 2U)
         << "test setup: no cadence carried more than one datagram's worth of events";
+    EXPECT_GT(largest_batch, k_game_events_per_datagram)
+        << "typical events were cut at the worst-case count, not by size";
     ASSERT_EQ(received.size(), produced.size());
     for (std::size_t i = 0; i < produced.size(); ++i) {
         EXPECT_EQ(received[i].kind, produced[i].kind) << i;

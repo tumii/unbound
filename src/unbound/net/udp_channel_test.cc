@@ -81,6 +81,43 @@ TEST(UdpChannelTest, ReceiveOnIdleSocketIsEmpty) {
     EXPECT_TRUE(a->receive().empty());
 }
 
+// The constructor asks for deep socket buffers and reports what the OS granted; sends the
+// socket accepts count as bytes, not as failures.
+TEST(UdpChannelTest, SocketBuffersAreReportedAndAcceptedSendsAreNoFailures) {
+    std::unique_ptr<UdpChannel> a;
+    std::unique_ptr<UdpChannel> b;
+    try {
+        a = std::make_unique<UdpChannel>(0);
+        b = std::make_unique<UdpChannel>(0);
+        a->connectTo("127.0.0.1", b->localPort());
+    } catch (std::exception const& e) {
+        GTEST_SKIP() << "no loopback UDP available here: " << e.what();
+    }
+    EXPECT_GT(a->socketBuffers().send_bytes, 0);
+    EXPECT_GT(a->socketBuffers().receive_bytes, 0);
+    EXPECT_EQ(a->sendFailures(), 0U);
+    a->send(bytes("ping"));
+    ASSERT_EQ(pollReceive(*b).size(), 1U);
+    EXPECT_EQ(a->sendFailures(), 0U);
+    EXPECT_GT(a->bytesSent(), 0U);
+}
+
+// A datagram the socket refuses (the limited broadcast address without SO_BROADCAST) is counted
+// once per datagram and adds no bytes.
+TEST(UdpChannelTest, ARefusedSendIsCountedAsASendFailure) {
+    std::unique_ptr<UdpChannel> a;
+    try {
+        a = std::make_unique<UdpChannel>(0);
+        a->connectTo("255.255.255.255", 7777);
+    } catch (std::exception const& e) {
+        GTEST_SKIP() << "no UDP socket available here: " << e.what();
+    }
+    a->send(bytes("one"));
+    a->send(bytes("two"));
+    EXPECT_EQ(a->sendFailures(), 2U);
+    EXPECT_EQ(a->bytesSent(), 0U);
+}
+
 // Message boundaries are preserved (UDP is datagram-framed): three sends arrive
 // as three distinct datagrams, not a coalesced stream.
 TEST(UdpChannelTest, PreservesMessageBoundaries) {

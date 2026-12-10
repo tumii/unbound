@@ -200,6 +200,94 @@ TEST(GameEventsCodecTest, PerDatagramBatchFitsOneWholeDatagramAndOneMoreDoesNot)
     EXPECT_GT(encodeReliable(1, encodeGameEvents(events)).size(), k_max_whole_payload_bytes);
 }
 
+// ---- size-cut batches --------------------------------------------------------------
+
+// Events of every kind with varied ticks, ids and positions: small and large varints mixed.
+std::vector<NetGameEvent> variedEvents(std::size_t count) {
+    constexpr NetEventKind k_kinds[] = {NetEventKind::k_fire,        NetEventKind::k_explosion,
+                                        NetEventKind::k_despawn,     NetEventKind::k_attach,
+                                        NetEventKind::k_melee_swing, NetEventKind::k_bounce};
+    std::vector<NetGameEvent> events;
+    for (std::size_t i = 0; i < count; ++i) {
+        NetGameEvent e = eventOf(k_kinds[(i * 7) % std::size(k_kinds)], i);
+        e.tick = tickFromNanos(static_cast<std::int64_t>((i / 5) * 10'000'000));
+        e.owner = i % 9;
+        e.projectile_id = (e.owner << 32) | (i % 13);
+        if (e.kind == NetEventKind::k_melee_swing) e.projectile_id = 0;
+        events.push_back(e);
+    }
+    return events;
+}
+
+// Every message equals encodeGameEvents of its run, fits the bound and holds at least one event;
+// the runs in order are the input, for several bounds and lengths.
+TEST(GameEventBatchesTest, MessagesAreTheReferenceEncodingOfConsecutiveRunsWithinTheBound) {
+    for (std::size_t const count :
+         {std::size_t{0}, std::size_t{1}, std::size_t{37}, std::size_t{400}, std::size_t{1500}}) {
+        std::vector<NetGameEvent> const events = variedEvents(count);
+        for (std::size_t const bound : {k_header + k_max_game_event_wire_bytes, std::size_t{300},
+                                        k_live_game_events_max_bytes, std::size_t{100'000}}) {
+            std::vector<std::vector<std::byte>> const batches =
+                encodeGameEventBatches(events, 42, bound);
+            std::size_t next = 0;
+            for (std::vector<std::byte> const& batch : batches) {
+                EXPECT_LE(batch.size(), bound) << count << " events, bound " << bound;
+                std::vector<NetGameEvent> const decoded = decodeGameEvents(batch);
+                ASSERT_FALSE(decoded.empty());
+                ASSERT_LE(next + decoded.size(), events.size());
+                std::vector<NetGameEvent> const run(
+                    events.begin() + static_cast<std::ptrdiff_t>(next),
+                    events.begin() + static_cast<std::ptrdiff_t>(next + decoded.size()));
+                EXPECT_EQ(batch, encodeGameEvents(run, 42)) << count << " events, bound " << bound;
+                EXPECT_EQ(decodeGameEventsMapGeneration(batch), 42U);
+                next += decoded.size();
+            }
+            EXPECT_EQ(next, events.size()) << count << " events, bound " << bound;
+        }
+    }
+}
+
+// A message closes only when the next event would not fit: adding the next run's first event to
+// any message but the last breaks the bound or the event count.
+TEST(GameEventBatchesTest, EveryMessageButTheLastIsFull) {
+    std::vector<NetGameEvent> const events = variedEvents(3000);
+    std::vector<std::vector<std::byte>> const batches =
+        encodeGameEventBatches(events, 0, k_live_game_events_max_bytes);
+    ASSERT_GE(batches.size(), 2U);
+    std::size_t next = 0;
+    for (std::size_t b = 0; b < batches.size(); ++b) {
+        std::size_t const n = decodeGameEvents(batches[b]).size();
+        if (b + 1 < batches.size()) {
+            std::vector<NetGameEvent> const grown(
+                events.begin() + static_cast<std::ptrdiff_t>(next),
+                events.begin() + static_cast<std::ptrdiff_t>(next + n + 1));
+            EXPECT_TRUE(grown.size() > k_max_game_events_per_message ||
+                        encodeGameEvents(grown).size() > k_live_game_events_max_bytes)
+                << "message " << b;
+            EXPECT_GE(n, k_game_events_per_datagram) << "message " << b;
+        }
+        next += n;
+    }
+}
+
+// Tiny events reach the per-message count before the byte bound.
+TEST(GameEventBatchesTest, AMessageHoldsAtMostTheMessageEventCount) {
+    std::vector<NetGameEvent> events;
+    for (std::size_t i = 0; i < 600; ++i) {
+        NetGameEvent e = eventOf(NetEventKind::k_melee_swing, 0);
+        e.tick = tickFromNanos(0);
+        e.owner = 0;
+        e.position = {};
+        events.push_back(e);
+    }
+    std::vector<std::vector<std::byte>> const batches =
+        encodeGameEventBatches(events, 0, std::size_t{100'000});
+    ASSERT_EQ(batches.size(), 3U);
+    EXPECT_EQ(decodeGameEvents(batches[0]).size(), k_max_game_events_per_message);
+    EXPECT_EQ(decodeGameEvents(batches[1]).size(), k_max_game_events_per_message);
+    EXPECT_EQ(decodeGameEvents(batches[2]).size(), 600 - 2 * k_max_game_events_per_message);
+}
+
 // ---- the compact per-kind layout ---------------------------------------------------
 
 bool carriesId(NetEventKind k) { return k != NetEventKind::k_melee_swing; }

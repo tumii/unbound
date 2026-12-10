@@ -471,6 +471,7 @@ cc_test(
         "//unbound/common:units",
         "//unbound/state:agent",
         "//unbound/state:controls",
+        "//unbound/state:projectile",
         "//unbound/state:world",
         "@googletest//:gtest",
         "@googletest//:gtest_main",

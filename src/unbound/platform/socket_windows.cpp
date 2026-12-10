@@ -77,6 +77,22 @@ bool setReceiveTimeout(SocketHandle socket, std::chrono::milliseconds timeout) {
                         static_cast<SocketLen>(sizeof(ms))) == 0;
 }
 
+SocketBufferSizes requestSocketBuffers(SocketHandle socket, SocketBufferSizes requested) {
+    auto const apply = [socket](int option, int bytes) {
+        auto const handle = static_cast<SOCKET>(socket);
+        if (bytes > 0) {
+            (void)::setsockopt(handle, SOL_SOCKET, option, sendBuffer(&bytes),
+                               static_cast<SocketLen>(sizeof(bytes)));
+        }
+        int granted = 0;
+        auto len = static_cast<SocketLen>(sizeof(granted));
+        if (::getsockopt(handle, SOL_SOCKET, option, recvBuffer(&granted), &len) != 0) return 0;
+        return granted;
+    };
+    return SocketBufferSizes{.send_bytes = apply(SO_SNDBUF, requested.send_bytes),
+                             .receive_bytes = apply(SO_RCVBUF, requested.receive_bytes)};
+}
+
 SocketError lastSocketError() {
     switch (::WSAGetLastError()) {
         case 0:

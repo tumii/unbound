@@ -40,6 +40,18 @@ bool setReceiveTimeout(SocketHandle socket, std::chrono::milliseconds timeout) {
     return ::setsockopt(socket, SOL_SOCKET, SO_RCVTIMEO, &value, sizeof(value)) == 0;
 }
 
+SocketBufferSizes requestSocketBuffers(SocketHandle socket, SocketBufferSizes requested) {
+    auto const apply = [socket](int option, int bytes) {
+        if (bytes > 0) (void)::setsockopt(socket, SOL_SOCKET, option, &bytes, sizeof(bytes));
+        int granted = 0;
+        socklen_t len = sizeof(granted);
+        if (::getsockopt(socket, SOL_SOCKET, option, &granted, &len) != 0) return 0;
+        return granted;
+    };
+    return SocketBufferSizes{.send_bytes = apply(SO_SNDBUF, requested.send_bytes),
+                             .receive_bytes = apply(SO_RCVBUF, requested.receive_bytes)};
+}
+
 SocketError lastSocketError() {
     switch (errno) {
         case 0:
