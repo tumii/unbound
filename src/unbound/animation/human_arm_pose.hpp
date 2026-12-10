@@ -275,18 +275,14 @@ inline constexpr double k_tube_lift_hint_back_share = 0.85;
 ///   exactly `r_in` from the shoulder. The palm stays on `P` (on the grip). Everywhere else `f' =
 ///   f`, so every table value below stands. Promise: for the light and the heavy suit, every
 ///   carrier and pitch in [-45, 45] degrees the angle between `f'` and `f` is at most 15.5
-///   degrees; on the medium it is measured, not promised (up to 18.6
-///   degrees, a hand holding the default loadout's outgoing slot-3 gun during the switch to slot
-///   2 at pitch 45).
-///   Measurement, not a promise (on the current suit and hand tables,
-///   which are first values to be retuned; every suit, its default loadout plus the railgun in the
-///   arm slot, every pair of outgoing and incoming slots, pitch -45..45 in 5-degree steps, switch
-///   progress in steps of 1/96, laser on and off, every reload and melee progress of the settled
-///   slots): the turn happens only on a `k_grip` hand during a switch (`0 < t < 1`) at pitches of
-///   30 degrees and more, never at a settled hold, in a reload or in a melee swing; the largest
-///   angle is 15.49 degrees (the heavy's right hand holding its outgoing disc launcher M at pitch
-///   45, `t` about 0.094), 2.94 on the medium and 0 on the light. The promise's current margin over
-///   the largest turn of a hand holding an outgoing gun is logged by `HumanArmInnerReachTest`.
+///   degrees; on the medium it is measured, not promised.
+///   Measurement, not a promise (on the current suit and hand tables, which are first values to be
+///   retuned): `HumanArmInnerReachTest` logs, per suit, the largest turn of a `k_grip` hand holding
+///   the outgoing gun of a switch (each suit's default loadout, and the heavy with chaingun M and
+///   disc launcher M, every pair of outgoing and incoming slots, pitch -45..45 in 5-degree steps,
+///   switch progress in steps of 1/96) and the promise's margin over it; on the current tables it
+///   is 0 degrees on every suit, a margin of the full 15.5. Settled holds and melee swings are
+///   checked against the promise without a logged figure.
 ///   Per hold:
 ///   - `k_ready`: `P = ready wrist + f * o`, `f = unit(ready wrist - ready elbow)`, `u` = `K.up`
 ///     made orthogonal to `f` and normalised (`K.right` when shorter than 1e-6; `levelUp(f,

@@ -1,4 +1,4 @@
-# Spectator camera/HUD split, dead field and contract docs
+# Spectator camera/HUD split and contract docs
 
 Area: docs
 Where: spectator HUD layout selection, timeline element; render:api, audio listener pose

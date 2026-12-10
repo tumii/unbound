@@ -130,7 +130,7 @@ struct BodyContacts {
 ///   height - capsule radius` above the feet position the contact resolved the body to. Every
 ///   other contact resolves as before. An empty span gives exactly the result without patches.
 ///   Pure.
-/// \todo ISSUE 26-08-03-02 Capsule and projectile map-collision backstop and ordering
+/// \todo ISSUE 26-08-03-02 Capsule and projectile map-collision ordering
 [[nodiscard]] BodyContacts resolveBodyContacts(Vec3<Length> const& start_feet,
                                                Vec3<Speed> const& velocity, Capsule const& volume,
                                                KilogramF64 mass, std::optional<FaceId> start_face,

@@ -169,7 +169,7 @@ class FlyTo {
 ///   followed, flown to, or awaited.
 /// \todo ISSUE 26-08-04-02 2D backend gaps: spectator camera and marker beams
 /// \todo ISSUE 26-12-06-06 the spectator follow camera is not clipped and loses a bot inside a base
-/// \todo ISSUE 26-09-30-25 Spectator camera/HUD split, dead field and contract docs
+/// \todo ISSUE 26-09-30-25 Spectator camera/HUD split and contract docs
 class SpectatorCamera {
    public:
     /// \brief Starts in k_free_fly at `start`, no target, view k_first, not awaiting.

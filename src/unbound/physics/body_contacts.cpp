@@ -328,9 +328,6 @@ BodyContacts resolveBodyContacts(Vec3<Length> const& start_feet, Vec3<Speed> con
         resolve_contact(contact1.ground->normal);
     }
 
-    // The backstop for a body whose feet are still inside rock (placed there, never reached by
-    // movement): no face named the pair to resolve against, so it leaves to the nearest open
-    // interval of its column.
     if (std::optional<MilliMeterF64> const open = nearestOpenFeetZ(
             map, new_pos.x, new_pos.y, new_pos.z, volume.heightMm(), k_ground_epsilon_mm * mm)) {
         bool const up = *open > new_pos.z;
