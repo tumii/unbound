@@ -12,6 +12,7 @@
 
 #include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/gait.hpp"
+#include "src/unbound/animation/leg_swing.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
@@ -47,7 +48,10 @@
 //   within the layer) nor strides, and B covers it. A suit standing on
 //   a walkable structure top strides as on terrain (`walksOnFoot`); A, D and E cover such a
 //   walker exactly as on terrain (its motion is the terrain walker's). C. Airborne at any
-//   horizontal velocity, view pitches -45 to +45 degrees: every gun is clear. D. In A, B and C the
+//   horizontal velocity, view pitches -45 to +45 degrees: every gun is clear. C also holds with
+//   the legs swung by any `legSwingOf` swing (`k_leg_swing_max`, `k_leg_swing_side_max`); a
+//   sideways swing puts the two thighs up to the bound of `leg_swing_test` into each other
+//   (accepted). D. In A, B and C the
 //   right hand reaches the grip of every gun. D (and the reach half of E) is measured, not
 //      promised, on every suit. Measured at the promises' pitches (5-degree grid and the ends,
 //      view yaws 0 and 125) on the shipped hold rows the right hand reaches the grip everywhere,
@@ -548,7 +552,7 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
 
 /// \brief The body motion `state` calls for when it aims along `aim`, before smoothing.
 /// \pre `aim.frame` unit; `state.spawn.suit_type` valid; `0 <= stride_phase < 1`;
-///   `lagged_velocity`, when given, finite.
+///   `lagged_velocity`, when given, finite; `leg_swing.steer` finite.
 /// \detail With `theta = asin(clamp(aim.frame.z, -1, 1))`, `h =
 ///   detail::headingBasis(aim.frame)`, `v = state.live.body.velocity` (mm/s) and "airborne" meaning
 ///   neither `body.grounded` nor `presentation.structure_supported` is set:
@@ -559,7 +563,13 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
 ///     applies; then `foot_pitch = foot_roll = board_roll = 0`. With that `root_pitch` (the flight
 ///     rule only: not locked, not preparing, not on foot) both feet are
 ///     `flightTuckStep(suit, flightTuck(root_pitch))`: the legs come forward into a seated pose
-///     with a forward lean; a backward or sideways lean leaves them straight.
+///     with a forward lean; a backward or sideways lean leaves them straight -- unless
+///     `!body.skiing` and `S = legSwingOf(leg_swing, T)` has a value, `T` the root axes (the
+///     heading basis `(h.right, h.horizontal, (0, 0, 1))` pitched by `root_pitch` about its right,
+///     then rolled by `root_roll` about the pitched forward: `torsoSkeletonPose`'s root). Then both
+///     feet are `legSwingStep(suit, *S)` and `foot_roll = legSwingFootRoll(*S)`: the straight legs
+///     swing into the plume, replacing the tuck. In every other case `leg_swing` has no effect,
+///     and the default `LegSwingInput{}` gives today's motion bit for bit.
 ///   - Locked (`u = skiLockLeanUp(state, k_ski_lock_body_lean)`, `l = skiLockLeanUp(state,
 ///     k_ski_lock_foot_lean)` and `b = skiLockBoardUp(state)` have values): `root_roll =
 ///     asin(clamp(dot(u, h.right), -1, 1))`, `root_pitch = atan2(dot(u, h.horizontal), u.z)`; with
@@ -599,18 +609,20 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
 ///     the unit horizontal velocity, `s` its speed and `t = (dot(d, h.right), dot(d,
 ///     h.horizontal))`: `drop = walkDrop(suit) * k` and each foot is
 ///     `scaledFootStep(steadyFootStep(suit, foot, t, s, stride_phase, theta), k)`. Otherwise both
-///     feet are the flight rule's (zero without a forward flight lean). `stride_phase` has no other
-///     effect. The feet stay within `legSweepRadius(suit)` of their rest places, the disc
-///     `walkDrop` is searched against.
+///     feet are the flight rule's (zero without a forward flight lean or a swing). `stride_phase`
+///     has no other effect. The feet stay within `legSweepRadius(suit)` of their rest places, the
+///     disc `walkDrop` is searched against.
 ///   `foot_lift` is always 0 and `utility_arm` unset (the renderer sets both). A level aim standing
 ///   still on the ground without skis still gives the zero motion but for `feet_level == 1`.
 ///   Depends on `state` only through `suit_type`, `body.velocity`, the body flags `grounded`,
 ///   `skiing`, `ski_locked`, `body.ski_normal` and `body.ski_heading`, on `lagged_velocity` as
 ///   stated, and on `presentation` (the agent's, kinematics/presentation_fold.hpp) only through
-///   `structure_supported` and `ski_preparing`; the default presentation has both false. Pure.
+///   `structure_supported` and `ski_preparing`; the default presentation has both false; and on
+///   `leg_swing` as stated. Pure.
 [[nodiscard]] inline BodyMotion bodyMotionTarget(
     PlayerState const& state, WeaponAim const& aim, AgentPresentation const& presentation = {},
-    double stride_phase = 0.0, std::optional<Vec3<double>> const& lagged_velocity = std::nullopt) {
+    double stride_phase = 0.0, std::optional<Vec3<double>> const& lagged_velocity = std::nullopt,
+    LegSwingInput const& leg_swing = {}) {
     double const theta = std::asin(std::clamp(aim.frame.z, -1.0, 1.0));
     detail::HeadingBasis const heading = detail::headingBasis(aim.frame);
     Vec3<double> const velocity{
@@ -652,10 +664,22 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
     } else if (!presentation.ski_preparing) {
         motion.root_pitch = lean(heading.horizontal);
         motion.root_roll = lean(heading.right);
-        FootStep const seated =
-            flightTuckStep(state.spawn.suit_type, flightTuck(motion.root_pitch));
-        motion.left_foot = seated;
-        motion.right_foot = seated;
+        FootStep feet = flightTuckStep(state.spawn.suit_type, flightTuck(motion.root_pitch));
+        if (!state.live.body.skiing) {
+            BoneFrame const root = detail::rolledFrame(
+                detail::pitchedFrame(BoneFrame{.origin = {},
+                                               .right = heading.right,
+                                               .forward = heading.horizontal,
+                                               .up = Vec3<double>{0.0, 0.0, 1.0}},
+                                     motion.root_pitch),
+                motion.root_roll);
+            if (std::optional<LegSwing> const swing = legSwingOf(leg_swing, root)) {
+                feet = legSwingStep(state.spawn.suit_type, *swing);
+                motion.foot_roll = legSwingFootRoll(*swing);
+            }
+        }
+        motion.left_foot = feet;
+        motion.right_foot = feet;
     }
     motion.drop = state.live.body.skiing || presentation.ski_preparing
                       ? crouchDrop(state.spawn.suit_type)
@@ -753,24 +777,24 @@ using BodyMotionHold = std::unordered_map<std::uint64_t, BodyMotionHoldEntry>;
 ///   - no entry, `pose_ns < last_ns` or a gap above `k_body_motion_snap_ns`: `gait =
 ///     settledGait(suit, S, 0)`, `lagged_velocity_mm_s = v` (the horizontal velocity of
 ///     `body.velocity`, z 0), the motion is `bodyMotionTarget(state, aim, presentation, 0,
-///     lagged_velocity_mm_s)`, `gait_share` is `k` when `walksOnFoot(state)` else 0, and
-///     `flight_feet` is `F(target)` of that motion (below), so its feet are the target's.
+///     lagged_velocity_mm_s, leg_swing)`, `gait_share` is `k` when `walksOnFoot(state)` else 0,
+///     and `flight_feet` is `F(target)` of that motion (below), so its feet are the target's.
 ///   - otherwise: `gait = advanceGait(gait, suit, S, elapsed)`; first `lagged_velocity_mm_s`
 ///     moves toward `v` by `1 - exp(-elapsed / k_ground_lean_lag_ns)`; with `w` = on foot and the
 ///     gait's lagged speed above `k_walk_min_speed`, `target = bodyMotionTarget(state, aim,
-///     presentation, gait.phase, lagged_velocity_mm_s)` with its `drop` set to `walkDrop(suit) *
-///     k` when `w` and the suit is not preparing to ski; `motion = approachBodyMotion(motion,
-///     target, elapsed)`; `gait_share` moves toward `w ? k : 0` by the same share as
-///     `approachBodyMotion`; `flight_feet` moves toward `F(target)` by that share too, `F(t)`
-///     being the zero step when `walksOnFoot(state)` and `k > 0` (the target's feet are then the
-///     stride) and `t.right_foot` otherwise (the flight rule's `flightTuckStep`, equal on both
-///     feet, zero without a forward flight lean); then each foot of the motion is `flight_feet`
-///     plus `scaledFootStep(gaitFootStep(gait, foot, suit, S), gait_share)`, field by field. So
-///     the seated legs come and go with the lean's smoothing, the stride fades in and out on top
-///     of them, and neither a snap nor the hand-over between walking and flight jumps: on foot
-///     `F` is zero and in flight `gait_share` falls to 0, each continuously.
-///     After the approach, `feet_level` below `k_feet_level_snap` becomes 0 and above `1 -
-///     k_feet_level_snap` becomes 1.
+///     presentation, gait.phase, lagged_velocity_mm_s, leg_swing)` with its `drop` set to
+///     `walkDrop(suit) * k` when `w` and the suit is not preparing to ski; `motion =
+///     approachBodyMotion(motion, target, elapsed)`; `gait_share` moves toward `w ? k : 0` by the
+///     same share as `approachBodyMotion`; `flight_feet` moves toward `F(target)` by that share
+///     too, `F(t)` being the zero step when `walksOnFoot(state)` and `k > 0` (the target's feet are
+///     then the stride) and `t.right_foot` otherwise (the flight rule's feet, `flightTuckStep` or
+///     `legSwingStep`, equal on both feet, zero without a forward flight lean or a swing); then
+///     each foot of the motion is `flight_feet` plus `scaledFootStep(gaitFootStep(gait, foot, suit,
+///     S), gait_share)`, field by field. So the seated legs come and go with the lean's smoothing,
+///     the stride fades in and out on top of them, and neither a snap nor the hand-over between
+///     walking and flight jumps: on foot `F` is zero and in flight `gait_share` falls to 0, each
+///     continuously. After the approach, `feet_level` below `k_feet_level_snap` becomes 0 and above
+///     `1 - k_feet_level_snap` becomes 1.
 ///   - Last, in both cases, after the feet are set: when `motion.feet_level > 0`, `motion.drop =
 ///     max(motion.drop, levelStanceDrop(state, aim.frame, motion))`, so every frame with
 ///     `feet_level > 0` (on foot, and the take-off and landing blends) puts the drawn feet on their
@@ -781,6 +805,8 @@ using BodyMotionHold = std::unordered_map<std::uint64_t, BodyMotionHoldEntry>;
 ///     frames only as far as the smoothed fields do, and the snap of `feet_level` moves each
 ///     ankle target by at most `k_feet_level_snap` of the distance between its swung and its
 ///     levelled target.
+///   The swing's `foot_roll` blends in `approachBodyMotion` like every other field, so tuck and
+///   swing cross-fade with the motion's time constant.
 ///   Then `last_ns = pose_ns`, `seen = true`. The returned motion has `utility_arm` unset. A
 ///   second call with the same `pose_ns` leaves the
 ///   motion unchanged. Entries of different agents are independent. The gait reaches the upper body
@@ -788,7 +814,8 @@ using BodyMotionHold = std::unordered_map<std::uint64_t, BodyMotionHoldEntry>;
 ///   level-stance drop may raise; no other field reads it and the feet alone carry its lag.
 [[nodiscard]] inline BodyMotion resolveBodyMotion(BodyMotionHold& hold, PlayerState const& state,
                                                   WeaponAim const& aim, std::int64_t pose_ns,
-                                                  AgentPresentation const& presentation = {}) {
+                                                  AgentPresentation const& presentation = {},
+                                                  LegSwingInput const& leg_swing = {}) {
     double const theta = std::asin(std::clamp(aim.frame.z, -1.0, 1.0));
     double const look_scale = walkLookScale(theta);
     suit::SuitType const suit = state.spawn.suit_type;
@@ -806,7 +833,8 @@ using BodyMotionHold = std::unordered_map<std::uint64_t, BodyMotionHoldEntry>;
     if (inserted || pose_ns < entry.last_ns || pose_ns - entry.last_ns > k_body_motion_snap_ns) {
         entry.gait = settledGait(suit, sample, 0.0);
         entry.lagged_velocity_mm_s = sample.velocity_mm_s;
-        entry.motion = bodyMotionTarget(state, aim, presentation, 0.0, entry.lagged_velocity_mm_s);
+        entry.motion =
+            bodyMotionTarget(state, aim, presentation, 0.0, entry.lagged_velocity_mm_s, leg_swing);
         entry.gait_share = walksOnFoot(state) ? look_scale : 0.0;
         entry.flight_feet =
             walksOnFoot(state) && look_scale > 0.0 ? FootStep{} : entry.motion.right_foot;
@@ -823,7 +851,7 @@ using BodyMotionHold = std::unordered_map<std::uint64_t, BodyMotionHoldEntry>;
         bool const stepping =
             sample.on_foot && entry.gait.speed_mm_s > k_walk_min_speed.numerical_value_in(mm / s);
         BodyMotion target = bodyMotionTarget(state, aim, presentation, entry.gait.phase,
-                                             entry.lagged_velocity_mm_s);
+                                             entry.lagged_velocity_mm_s, leg_swing);
         if (stepping && !presentation.ski_preparing) target.drop = walkDrop(suit) * look_scale;
         entry.motion = approachBodyMotion(entry.motion, target, elapsed_ns);
         if (entry.motion.feet_level < k_feet_level_snap) entry.motion.feet_level = 0.0;

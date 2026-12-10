@@ -297,6 +297,7 @@ cc_library(
     deps = [
         ":body_motion",
         ":gait",
+        ":leg_swing",
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/common:vec3",
