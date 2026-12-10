@@ -28,6 +28,7 @@
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
 #include "unbound/state/agent_presentation.hpp"
+#include "unbound/state/controls.hpp"
 #include "unbound/state/debug.hpp"
 #include "unbound/state/deployable.hpp"
 #include "unbound/state/ended_round.hpp"
@@ -310,6 +311,12 @@ struct HighlightView {
     std::uint32_t ends = 0;
 };
 
+/// \brief One agent's recorded input in a replay (`SessionView::replay_inputs`).
+struct ReplayAgentInput {
+    std::uint64_t agent_id = 0;
+    PlayerInputState input;
+};
+
 /// \brief Everything the render thread may know about the game this tick (see Design). Every
 ///   pointer member is non-null after the first publish (empty vectors, not null) -- and, thanks
 ///   to SessionView's own default member initializers, even before the first `setWorld`/
@@ -354,6 +361,12 @@ struct SessionView {
     /// server's, the host's or the predicting client's own world), by agent id.
     std::shared_ptr<std::vector<AgentDebugSample> const> agent_debug =
         std::make_shared<std::vector<AgentDebugSample> const>();
+    /// The inputs the server applied in the replay tick shown, one per agent (agent order of the
+    /// recording), short edges held for `k_replay_input_edge_hold_ns` (`SpoolPublisher::publish`,
+    /// `ReplayReader::inputsAt`). Empty on every live thread, in a replay without input records
+    /// (k_low, client files), on the first recorded tick and when the inputs do not decode.
+    std::shared_ptr<std::vector<ReplayAgentInput> const> replay_inputs =
+        std::make_shared<std::vector<ReplayAgentInput> const>();
     std::shared_ptr<std::vector<AgentIdentity> const> roster =
         std::make_shared<std::vector<AgentIdentity> const>();
     std::shared_ptr<std::vector<PlayerScore> const> stats =
