@@ -1534,6 +1534,7 @@ cc_test(
         ":body_motion",
         ":body_motion_drive",
         ":human_arm",
+        ":leg_swing",
         ":pose",
         ":skeleton_frame",
         ":weapon",

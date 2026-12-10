@@ -31,6 +31,7 @@
 #include "src/unbound/animation/body_motion_drive.hpp"
 #include "src/unbound/animation/body_pose.hpp"
 #include "src/unbound/animation/human_arm_pose.hpp"
+#include "src/unbound/animation/leg_swing.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/animation/weapon_motion.hpp"
 #include "unbound/common/suit/suits.hpp"
@@ -812,6 +813,41 @@ TEST(BodyMotionPromisesTest, AirborneNoGunEntersTheBodyAndTheRightHandReachesThe
         measurePromises(tally, Stance::k_airborne, 45, ahead, right);
     }
     report("C/D airborne", tally, k_every_suit, k_no_suit);
+}
+
+// Promise C with the legs swung (body_motion_drive.hpp): every hand-held gun, view yaw 0, pitches
+// -45 to 45 in 15-degree steps, the five velocities of the airborne sweep, and the swings
+// `legSwingOf` gives the eight flat move directions (the limit-bound swings): no gun enters the
+// body. The reach is measured, not promised.
+TEST(BodyMotionPromisesTest, AirborneWithTheLegsSwungNoGunEntersTheBody) {
+    Tally tally{};
+    detail::HeadingBasis const heading = detail::headingBasis(aimDirFromYawPitch(0.0, 0.0));
+    for (auto const [ahead, right] : std::vector<std::pair<double, double>>{
+             {0.0, 0.0}, {1.0, 0.0}, {-1.0, 0.0}, {0.0, 1.0}, {0.0, -1.0}}) {
+        for (suit::SuitType const suit : k_suits) {
+            for (Held const& h : handHeldCases(suit)) {
+                for (int pitch_deg = -45; pitch_deg <= 45; pitch_deg += 15) {
+                    PlayerState const state =
+                        posed(suit, h, 0.0, pitch_deg, Stance::k_airborne, ahead, right);
+                    WeaponAim const aim = viewAim(state, 0.0, pitch_deg);
+                    for (int k = 0; k < 8; ++k) {
+                        double const a = k * std::numbers::pi / 4.0;
+                        LegSwingInput const input{.steer = heading.right * std::cos(a) +
+                                                           heading.horizontal * std::sin(a)};
+                        BodyMotion const motion =
+                            bodyMotionTarget(state, aim, {}, 0.0, std::nullopt, input);
+                        ASSERT_NE(motion.right_foot, bodyMotionTarget(state, aim).right_foot);
+                        std::ostringstream where;
+                        where << weapon::name(h.weapon) << " carrier "
+                              << static_cast<int>(h.carrier) << " pitch " << pitch_deg
+                              << " velocity " << ahead << "," << right << " move " << k * 45;
+                        measure(tally, state, aim, h, motion, where.str());
+                    }
+                }
+            }
+        }
+    }
+    report("C airborne swung", tally, k_every_suit, k_no_suit);
 }
 
 // --- the attached state and walking ---
