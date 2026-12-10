@@ -67,6 +67,7 @@ PlayerState agentAt(std::uint64_t id, suit::SuitType suit, double x_mm) {
     p.live.body.prev_position = p.live.body.position;
     p.live.body.grounded = true;
     p.live.look.laser_warmup_ns = k_laser_warmup_ns;
+    p.live.look.guided = true;
     for (InventorySlot const s : {InventorySlot::k_weapon_1, InventorySlot::k_weapon_2,
                                   InventorySlot::k_weapon_3, InventorySlot::k_weapon_4}) {
         p.spawn.loadout.weapons[static_cast<std::size_t>(s)] = WeaponType::k_none;
@@ -153,7 +154,7 @@ TEST(BallisticTiltsTest, EntriesFollowAgentsOrder) {
 TEST(BallisticTiltsTest, NoTiltWhenLatchedOffClampedOrLaserOnTheSky) {
     GameMap const map = wideFlatFloor();
     PlayerState latched = mortarHeavy();
-    latched.live.look.large_laser_off = true;
+    latched.live.look.guided = false;
     EXPECT_TRUE(ballisticTilts(std::vector<PlayerState>{latched}, map, freeHeading()).empty());
     EXPECT_TRUE(
         ballisticTilts(std::vector<PlayerState>{mortarHeavy()}, map, clampedTo(Slice{})).empty());
@@ -260,7 +261,7 @@ TEST(BallisticTiltCacheTest, TheSameTickKeepsTheStoredListWhateverTheAgents) {
     GameMap const map = wideFlatFloor();
     std::vector<PlayerState> const tilting{mortarHeavy()};
     PlayerState latched = mortarHeavy();
-    latched.live.look.large_laser_off = true;
+    latched.live.look.guided = false;
     std::vector<PlayerState> const not_tilting{latched};
     BallisticTiltCache cache;
     TickPoint const t0 = tickFromNanos(0);
@@ -272,7 +273,7 @@ TEST(BallisticTiltCacheTest, ANewTickSolvesAgain) {
     GameMap const map = wideFlatFloor();
     std::vector<PlayerState> const tilting{mortarHeavy()};
     PlayerState latched = mortarHeavy();
-    latched.live.look.large_laser_off = true;
+    latched.live.look.guided = false;
     std::vector<PlayerState> const not_tilting{latched};
     BallisticTiltCache cache;
     TickPoint const t0 = tickFromNanos(0);
@@ -329,7 +330,7 @@ TEST(DrawnBallisticLaunchTest, IsTheLaunchOfTheCurrentSlotWithTheNextShotsId) {
     EXPECT_EQ(asMm(drawn->aim_point).z, asMm(launch->aim_point).z);
     EXPECT_DOUBLE_EQ(drawn->elevation_rad, launch->elevation_rad);
     PlayerState latched = p;
-    latched.live.look.large_laser_off = true;
+    latched.live.look.guided = false;
     EXPECT_FALSE(
         drawnBallisticLaunch(std::vector<PlayerState>{latched}, map, freeHeading(), latched)
             .has_value());
@@ -498,7 +499,7 @@ TEST(BallisticTiltCacheTest, ATickWithoutAMarkDropsTheStoredSolve) {
     GameMap const map = wideFlatFloor();
     PlayerState const p0 = mortarHeavy();
     PlayerState latched = p0;
-    latched.live.look.large_laser_off = true;
+    latched.live.look.guided = false;
     PlayerState const p2 = shiftedSideways(p0, 5);
     BallisticTiltCache cache;
     TickPoint const t0 = tickFromNanos(0);

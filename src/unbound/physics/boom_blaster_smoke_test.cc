@@ -399,7 +399,7 @@ TEST(BoomBlasterSmokeTest, AnOverchargedHeavyStillFires) {
 TEST(BoomBlasterBallisticAimTest, TheBoomBlasterOnTheLargeCarrierGetsNoBallisticAim) {
     PlayerState heavy = boomHeavy();
     heavy.live.look.laser_warmup_ns = k_laser_warmup_ns;
-    heavy.live.look.large_laser_off = false;
+    heavy.live.look.guided = true;
     std::uint8_t const slot = heavy.live.slots.current;
     EXPECT_FALSE(ballisticAimApplies(heavy, slot, freeHeading()));
 

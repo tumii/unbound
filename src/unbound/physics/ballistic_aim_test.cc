@@ -288,6 +288,7 @@ PlayerState suitAt(std::uint64_t id, suit::SuitType suit, Vec3Point<ExactLength>
     p.live.body.prev_position = feet;
     p.live.body.grounded = true;
     p.live.look.laser_warmup_ns = k_laser_warmup_ns;
+    p.live.look.guided = true;
     for (InventorySlot const s : {InventorySlot::k_weapon_1, InventorySlot::k_weapon_2,
                                   InventorySlot::k_weapon_3, InventorySlot::k_weapon_4}) {
         p.spawn.loadout.weapons[static_cast<std::size_t>(s)] = WeaponType::k_none;
@@ -763,18 +764,18 @@ TEST(BallisticAimWorldTest, AFreeHeadingFloorLaserLaunchesTowardTheLiftedAimPoin
     EXPECT_TRUE(samePoint(shot->action.basis.aim_target, lifted));
 }
 
-// --- Large-laser dumb fire: the latch, ballisticLaunch, and stepWorld ---
+// --- The guided latch: the latch, ballisticLaunch, and stepWorld ---
 
-TEST(BallisticAimAppliesTest, TheDumbFireLatchSwitchesItOff) {
+TEST(BallisticAimAppliesTest, UnguidedSwitchesItOff) {
     for (WeaponType const w : k_large_gravity) {
         PlayerState p = heavyWith(w);
         ASSERT_TRUE(ballisticAimApplies(p, slotOf(k_w4), freeHeading())) << weapon::name(w);
-        p.live.look.large_laser_off = true;
+        p.live.look.guided = false;
         EXPECT_FALSE(ballisticAimApplies(p, slotOf(k_w4), freeHeading())) << weapon::name(w);
     }
 }
 
-// The lob needs a warm laser; one tick short of the warm-up is still dumb.
+// The lob needs a warm laser; one tick short of the warm-up is still unguided.
 TEST(BallisticAimAppliesTest, AnUnwarmedLaserSwitchesItOff) {
     for (WeaponType const w : k_large_gravity) {
         PlayerState p = heavyWith(w);
@@ -786,55 +787,57 @@ TEST(BallisticAimAppliesTest, AnUnwarmedLaserSwitchesItOff) {
     }
 }
 
-TEST(NextLargeLaserOffTest, APressOnTheLargeCarrierFlipsTheLatch) {
-    for (bool const off : {false, true}) {
+TEST(NextGuidedTest, APressOnTheLargeCarrierFlipsTheLatch) {
+    for (bool const guided : {false, true}) {
         PlayerState p = heavyWith(WeaponType::k_mortar);
         p.live.look.laser_on = false;
-        p.live.look.large_laser_off = off;
-        EXPECT_EQ(nextLargeLaserOff(p, slotOf(k_w4), true), !off);
+        p.live.look.guided = guided;
+        EXPECT_EQ(nextGuided(p, slotOf(k_w4), true), !guided);
     }
 }
 
-TEST(NextLargeLaserOffTest, NoPressHeldKeyOrReleaseKeepsTheLatch) {
-    for (bool const off : {false, true}) {
+TEST(NextGuidedTest, NoPressHeldKeyOrReleaseKeepsTheLatch) {
+    for (bool const guided : {false, true}) {
         PlayerState p = heavyWith(WeaponType::k_mortar);
-        p.live.look.large_laser_off = off;
+        p.live.look.guided = guided;
         for (bool const was_on : {false, true}) {
             p.live.look.laser_on = was_on;
-            EXPECT_EQ(nextLargeLaserOff(p, slotOf(k_w4), false), off) << was_on;
+            EXPECT_EQ(nextGuided(p, slotOf(k_w4), false), guided) << was_on;
         }
         p.live.look.laser_on = true;
-        EXPECT_EQ(nextLargeLaserOff(p, slotOf(k_w4), true), off);
+        EXPECT_EQ(nextGuided(p, slotOf(k_w4), true), guided);
     }
 }
 
-TEST(NextLargeLaserOffTest, APressOnAnyOtherSlotKeepsTheLatch) {
+TEST(NextGuidedTest, APressOnAnyOtherSlotKeepsTheLatch) {
     PlayerState p = heavyWith(WeaponType::k_mortar);
     putInSlot(p, k_w3, WeaponType::k_chaingun_m);
     ASSERT_NE(carrierClass(p.spawn.suit_type, p.spawn.loadout.weapons, k_w3),
               weapon::WeaponCategoryType::k_large);
-    for (bool const off : {false, true}) {
-        p.live.look.large_laser_off = off;
+    ASSERT_NE(p.live.arm.item, ArmItem::k_weapon);
+    for (bool const guided : {false, true}) {
+        p.live.look.guided = guided;
         p.live.look.laser_on = false;
         for (InventorySlot const s : {k_w3, InventorySlot::k_weapon_1, InventorySlot::k_weapon_2,
                                       InventorySlot::k_arm, InventorySlot::k_melee}) {
-            EXPECT_EQ(nextLargeLaserOff(p, slotOf(s), true), off) << static_cast<int>(s);
+            EXPECT_EQ(nextGuided(p, slotOf(s), true), guided) << static_cast<int>(s);
         }
     }
 }
 
-TEST(NextLargeLaserOffTest, TheCurrentSlotAfterTheSwitchDecidesNotThePrevious) {
+TEST(NextGuidedTest, TheCurrentSlotAfterTheSwitchDecidesNotThePrevious) {
     PlayerState p = heavyWith(WeaponType::k_mortar);
+    p.live.look.guided = false;
     putInSlot(p, k_w3, WeaponType::k_chaingun_m);
     select(p, k_w3);
-    EXPECT_TRUE(nextLargeLaserOff(p, slotOf(k_w4), true));
+    EXPECT_TRUE(nextGuided(p, slotOf(k_w4), true));
     select(p, k_w4);
-    EXPECT_FALSE(nextLargeLaserOff(p, slotOf(k_w3), true));
+    EXPECT_FALSE(nextGuided(p, slotOf(k_w3), true));
 }
 
-TEST(NextLargeLaserOffTest, AFreshStateStartsWithTheLatchClear) {
-    EXPECT_FALSE(PlayerState{}.live.look.large_laser_off);
-    EXPECT_FALSE(AgentLook{}.large_laser_off);
+TEST(NextGuidedTest, AFreshStateStartsUnguided) {
+    EXPECT_FALSE(PlayerState{}.live.look.guided);
+    EXPECT_FALSE(AgentLook{}.guided);
 }
 
 TEST(BallisticLaunchTest, NulloptExactlyWhereTheAimTargetIsUnchanged) {
@@ -849,7 +852,7 @@ TEST(BallisticLaunchTest, NulloptExactlyWhereTheAimTargetIsUnchanged) {
                           Case{"latched", pitchOnFloorAhead(base, 30'000.0), true}}) {
         PlayerState p = base;
         p.live.look.view_pitch = c.pitch;
-        p.live.look.large_laser_off = c.off;
+        p.live.look.guided = !c.off;
         std::vector<PlayerState> const agents{p};
         EXPECT_FALSE(
             ballisticLaunch(agents, map, freeHeading(), p, slotOf(k_w4), firstId(p)).has_value())
@@ -926,8 +929,8 @@ PlayerState shooterIn(WorldState const& w) {
     return PlayerState{};
 }
 
-// A laser-key tap on the large carrier switches its laser off, and the
-// next shot is dumb-fired along the crosshair; a second tap brings the ballistic aim back.
+// A laser-key tap on the large carrier switches a guided shooter to unguided, and the next shot
+// fires along the crosshair; a second tap brings the ballistic aim back.
 TEST(BallisticAimWorldTest, ALaserTapOnTheLargeCarrierMakesTheNextShotFireAlongTheCrosshair) {
     GameMap const map = vastFlatFloor();
     PlayerState const shooter = heavyWith(WeaponType::k_mortar);
@@ -935,16 +938,16 @@ TEST(BallisticAimWorldTest, ALaserTapOnTheLargeCarrierMakesTheNextShotFireAlongT
     Vec3Point<ExactLength> const plain{30'000 * mm, 0 * mm, 0 * mm};
     WorldState w = sceneFor(shooter, false);
     w = stepOnce(w, map, idleAt(w, pitch, true));
-    ASSERT_TRUE(shooterIn(w).live.look.large_laser_off);
+    ASSERT_FALSE(shooterIn(w).live.look.guided);
     w = stepOnce(w, map, idleAt(w, pitch, false));
-    ASSERT_TRUE(shooterIn(w).live.look.large_laser_off);
-    std::optional<Shot> const dumb = fireOnce(w, map, fireAt(w, pitch, plain));
-    ASSERT_TRUE(dumb.has_value());
-    EXPECT_TRUE(samePoint(dumb->action.basis.aim_target, plain));
+    ASSERT_FALSE(shooterIn(w).live.look.guided);
+    std::optional<Shot> const unguided = fireOnce(w, map, fireAt(w, pitch, plain));
+    ASSERT_TRUE(unguided.has_value());
+    EXPECT_TRUE(samePoint(unguided->action.basis.aim_target, plain));
 
-    WorldState w2 = dumb->world;
+    WorldState w2 = unguided->world;
     w2 = stepOnce(w2, map, idleAt(w2, pitch, true));
-    ASSERT_FALSE(shooterIn(w2).live.look.large_laser_off);
+    ASSERT_TRUE(shooterIn(w2).live.look.guided);
     w2 = stepOnce(w2, map, idleAt(w2, pitch, false));
     // Wait out the refire interval before the aimed shot.
     std::optional<Shot> aimed;
@@ -960,15 +963,15 @@ TEST(BallisticAimWorldTest, TheLatchSurvivesSlotSwitchesAndPressesOnOtherSlots) 
     GameMap const map = vastFlatFloor();
     PlayerState shooter = heavyWith(WeaponType::k_mortar);
     putInSlot(shooter, k_w3, WeaponType::k_chaingun_m);
-    shooter.live.look.large_laser_off = true;
+    shooter.live.look.guided = false;
     WorldState w = sceneFor(shooter, false);
     PlayerInputState in = idleAt(w, 0, false);
     in.intents.select_slot = slotOf(k_w3);
     w = stepOnce(w, map, in);
     ASSERT_EQ(shooterIn(w).live.slots.current, slotOf(k_w3));
-    EXPECT_TRUE(shooterIn(w).live.look.large_laser_off);
+    EXPECT_FALSE(shooterIn(w).live.look.guided);
     for (int t = 0; t < 20; ++t) w = stepOnce(w, map, idleAt(w, 0, t % 2 == 0));
-    EXPECT_TRUE(shooterIn(w).live.look.large_laser_off);
+    EXPECT_FALSE(shooterIn(w).live.look.guided);
 }
 
 // --- ballisticMark, BallisticLaunch::mark / muzzle ---
@@ -1002,7 +1005,7 @@ TEST(BallisticMarkTest, NulloptWhenTheAimDoesNotApplyOrTheLaserHitsNothing) {
     sky.live.look.view_pitch = pitchToQuantum(20.0 * k_deg);
     PlayerState latched = base;
     latched.live.look.view_pitch = pitchOnFloorAhead(base, 30'000.0);
-    latched.live.look.large_laser_off = true;
+    latched.live.look.guided = false;
     PlayerState floor = base;
     floor.live.look.view_pitch = pitchOnFloorAhead(base, 30'000.0);
     EXPECT_FALSE(ballisticMark(std::vector<PlayerState>{sky}, map, freeHeading(), sky, slotOf(k_w4))

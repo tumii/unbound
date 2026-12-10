@@ -626,6 +626,7 @@ PlayerState holding(suit::SuitType suit, SlotWeapons const& weapons, InventorySl
     state.spawn.loadout.weapons = weapons;
     state.live.slots.current = static_cast<std::uint8_t>(current);
     state.live.look.laser_warmup_ns = k_laser_warmup_ns;
+    state.live.look.guided = true;
     if (current == InventorySlot::k_arm) state.live.arm.item = ArmItem::k_weapon;
     return state;
 }
@@ -836,6 +837,7 @@ TEST(WristLaserClearanceTest, TheBeamEntersNoBoxOfThePointingHand) {
     for (HoldCase const& hc : holdCases()) {
         PlayerState state = holding(hc.suit, hc.weapons, hc.slot);
         state.live.look.laser_on = true;
+        state.live.look.guided = true;
         ASSERT_TRUE(laserShown(state));
         for (double const yaw_deg : {0.0, 125.0}) {
             for (int pitch_deg = -45; pitch_deg <= 45; pitch_deg += 5) {

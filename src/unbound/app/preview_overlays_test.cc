@@ -81,6 +81,7 @@ PlayerState agentAt(std::uint64_t id, std::int64_t x_mm) {
 void setLaser(PlayerState* ego, bool on) {
     ego->live.look.laser_on = on;
     ego->live.look.laser_warmup_ns = on ? k_laser_warmup_ns : NanosecondI64{0 * ns};
+    ego->live.look.guided = on;
 }
 
 // The ego (id 0) at the origin looking along +x at agent 1 standing 5 m away, on flatFloor.
@@ -1132,6 +1133,7 @@ PlayerState heavyOnItsLargeWeapon(PlayerState agent) {
         weapon::WeaponType::k_disc_launcher_l;
     agent.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_4);
     agent.live.look.laser_warmup_ns = k_laser_warmup_ns;
+    agent.live.look.guided = true;
     EXPECT_EQ(
         carrierClass(agent.spawn.suit_type, agent.spawn.loadout.weapons, InventorySlot::k_weapon_4),
         weapon::WeaponCategoryType::k_large);

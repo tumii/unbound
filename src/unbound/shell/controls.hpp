@@ -91,8 +91,8 @@ struct ControlsOutput {
 ///     app::applyTutorialGates with the view's tutorial gates (a view without a tutorial: all
 ///     gates closed, not completed).
 ///   - The hold-or-toggle trajectory preview key (config.trajectory_preview_toggle) gives
-///     trajectory_preview_on; the laser key follows app::updateLaserKey, with `large_current` =
-///     largeCarrierCurrent(view.local.state) (the large carrier's slot is current: the key's raw
+///     trajectory_preview_on; the laser key follows app::updateLaserKey, with `guided_current` =
+///     guidedCarrierCurrent(view.local.state) (a guided carrier's slot is current: the key's raw
 ///     level passes, whatever config.marker_laser_toggle says).
 ///   - The key mapper maps the levels with app::egoContextFrom(view, facing_normal), the
 ///     context's settings, the tick of `in.now_ns`, the aim point (`in.aim_world`, origin when

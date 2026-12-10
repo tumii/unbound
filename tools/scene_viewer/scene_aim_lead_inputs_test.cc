@@ -1,7 +1,8 @@
 /// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
 // sceneInputsForTick's `aim_lead` resolution (lead aim, melee facing, a pruned target, the
-// dumb-fire laser tap) and the end-to-end smoke: a medium leading a strafing medium at 50 m.
+// laser tap that switches a guided heavy to unguided) and the end-to-end smoke: a medium leading a
+// strafing medium at 50 m.
 
 #include <gtest/gtest.h>
 
@@ -151,7 +152,7 @@ TEST(SceneInputsAimLeadTest, APrunedTargetTakesTheLookRay) {
 }
 
 // Steps `script` for up to `ticks`, recording on which ticks the ego's input held the laser and
-// the ego's `large_laser_off` after each step.
+// the ego's `!guided` after each step.
 struct TapRun {
     std::vector<std::int64_t> tap_ticks;
     std::vector<bool> latch_after;  ///< indexed by tick
@@ -166,8 +167,7 @@ TapRun runTaps(SceneScript const& script, int ticks) {
         WorldInput const input = sceneInputsForTick(script, world, tick);
         if (controlsOf(input, 0).laser_held) run.tap_ticks.push_back(tick);
         world = stepScene(script, world, setup.map, tick).world;
-        run.latch_after.push_back(!world.agents.empty() &&
-                                  world.agents[0].live.look.large_laser_off);
+        run.latch_after.push_back(!world.agents.empty() && !world.agents[0].live.look.guided);
     }
     return run;
 }
@@ -178,15 +178,28 @@ std::vector<std::string_view> tapArgs(std::string_view suit, std::string_view we
             "--do",   "aim_lead:1@0"};
 }
 
-TEST(SceneInputsAimLeadTest, AHeavysGrenadeLauncherTapsTheLaserOnceAndLatchesDumbFire) {
+TEST(SceneInputsAimLeadTest, AnUnguidedHeavysGrenadeLauncherNeverTaps) {
     SceneScript const script = parsed(tapArgs("heavy", "sword,grenade_launcher_l"));
     ASSERT_EQ(setupOf(script).world.agents[0].spawn.loadout.weapons[1],
               WeaponType::k_grenade_launcher_l);
     TapRun const run = runTaps(script, 400);
-    ASSERT_EQ(run.tap_ticks.size(), 1u) << "expected exactly one tap within 400 ticks";
-    std::int64_t const tap = run.tap_ticks[0];
+    EXPECT_TRUE(run.tap_ticks.empty());
+    for (std::size_t t = 0; t < run.latch_after.size(); ++t) EXPECT_TRUE(run.latch_after[t]) << t;
+}
+
+TEST(SceneInputsAimLeadTest, AGuidedHeavysGrenadeLauncherTapsTheLaserOnceAndGoesUnguided) {
+    std::vector<std::string_view> args = tapArgs("heavy", "sword,grenade_launcher_l");
+    args.push_back("--do");
+    args.push_back("laser:10@0");
+    SceneScript const script = parsed(args);
+    TapRun const run = runTaps(script, 400);
+    ASSERT_FALSE(run.tap_ticks.empty());
+    ASSERT_EQ(run.tap_ticks.front(), 0) << "the scripted tap switches guided on";
+    ASSERT_FALSE(run.latch_after.empty());
+    EXPECT_FALSE(run.latch_after[0]) << "guided after the scripted tap";
+    ASSERT_EQ(run.tap_ticks.size(), 2u) << "expected exactly one aim_lead tap within 400 ticks";
+    std::int64_t const tap = run.tap_ticks[1];
     ASSERT_LT(static_cast<std::size_t>(tap), run.latch_after.size());
-    EXPECT_TRUE(run.latch_after[static_cast<std::size_t>(tap)]);
     for (std::size_t t = static_cast<std::size_t>(tap); t < run.latch_after.size(); ++t) {
         EXPECT_TRUE(run.latch_after[t]) << t;
     }

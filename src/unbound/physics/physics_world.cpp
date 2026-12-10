@@ -444,12 +444,10 @@ PlayerInputState heldInput(PlayerInputState const& input) {
     return held;
 }
 
-bool nextLargeLaserOff(PlayerState const& prev, std::uint8_t current_slot, bool laser_held) {
+bool nextGuided(PlayerState const& prev, std::uint8_t current_slot, bool laser_held) {
     bool const pressed = laser_held && !prev.live.look.laser_on;
-    bool const large = carrierClass(prev.spawn.suit_type, prev.spawn.loadout.weapons,
-                                    static_cast<InventorySlot>(current_slot)) ==
-                       weapon::WeaponCategoryType::k_large;
-    return pressed && large ? !prev.live.look.large_laser_off : prev.live.look.large_laser_off;
+    bool const carrier = guidedCarrierSlot(prev, static_cast<InventorySlot>(current_slot));
+    return pressed && carrier ? !prev.live.look.guided : prev.live.look.guided;
 }
 
 AgentStep step(PlayerState const& prev, AgentInput const& input, TickPoint now, GameMap const& map,
@@ -691,8 +689,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     out.live.look.aim_target = input.controls.aim_target;
     out.live.look.laser_on = input.controls.laser_held;
     out.live.look.held = heldOf(input.controls);
-    out.live.look.large_laser_off =
-        nextLargeLaserOff(prev, out.live.slots.current, input.controls.laser_held);
+    out.live.look.guided = nextGuided(prev, out.live.slots.current, input.controls.laser_held);
     out.live.look.laser_warmup_ns = prev.live.look.laser_warmup_ns;
     out.live.look.laser_warmup_ns = nextLaserWarmup(out, now, tick_dt);
     PlayerDebugInfo debug;

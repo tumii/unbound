@@ -37,7 +37,7 @@ inline constexpr std::size_t k_grapple_target_kind_count = 4;
 ///   (`PlayerControls::view_yaw`/`view_pitch`/`aim_target`, same units), copied verbatim by
 ///   step() -- including for a held body, via heldInput -- so every client draws a remote agent's
 ///   weapon, thrusters and arm facing where it looks (`weaponAimOf`). The sim's own rules read
-///   only the view angles (firing bases, the ballistic aim's laser ray) and `large_laser_off`
+///   only the view angles (firing bases, the ballistic aim's laser ray) and `guided`
 ///   (`ballisticAimApplies`).
 struct AgentLook {
     std::uint16_t view_yaw = 0;
@@ -48,13 +48,15 @@ struct AgentLook {
     /// This tick's `PlayerControls::laser_held`, replicated so every viewer draws this agent's
     /// laser and its pointing arm once it is warm (`laserShown`, kinematics/wrist_laser.hpp).
     bool laser_on = false;
-    /// The large carrier's dumb-fire latch: while set, the large weapon's always-on laser is off
-    ///   (`laserShown`) and its shots get no ballistic aim (`ballisticAimApplies`). step() flips
-    ///   it on a press of the laser key (`laser_held` rising against the previous tick's
-    ///   `laser_on`) made while the current slot is carried by the large carrier
-    ///   (`nextLargeLaserOff` in physics_world.hpp); it survives slot switches and is false in a
-    ///   freshly spawned state, so a respawn resets it.
-    bool large_laser_off = false;
+    /// The shoulder weapons' guided latch, shared by the large carrier's slot and the arm slot
+    ///   (`guidedCarrierSlot`, kinematics/wrist_laser.hpp): while set, a guided carrier's laser
+    ///   is on once warm (`laserShown`) and its gravity rounds get the ballistic aim
+    ///   (`ballisticAimApplies`); while clear (unguided) its laser is off and shots go along the
+    ///   crosshair. step() flips it on a press of the laser key (`laser_held` rising against the
+    ///   previous tick's `laser_on`) made while the current slot after this tick's switch is a
+    ///   guided carrier (`nextGuided`, physics_world.hpp); it survives slot switches and is false
+    ///   in a freshly spawned state, so every spawn starts unguided.
+    bool guided = false;
     /// How long the wrist laser has been wanted without a break (`laserWanted` in
     ///   kinematics/wrist_laser.hpp), capped at `k_laser_warmup_ns`; 0 while not wanted and in a
     ///   freshly spawned state. Written by step() via `nextLaserWarmup`; `laserShown` and

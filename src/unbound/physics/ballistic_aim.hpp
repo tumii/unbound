@@ -72,18 +72,20 @@ inline constexpr int k_ballistic_max_ticks = 1000;
                                                     Speed launch_speed, weapon::ProjectileType body,
                                                     int max_ticks);
 
-/// \brief Whether a shot of `author` from `slot` gets the ballistic aim: the large laser is not
-///   switched off (`!author.live.look.large_laser_off`, the dumb-fire latch), the wrist laser is
-///   warm (`author.live.look.laser_warmup_ns >= k_laser_warmup_ns`, kinematics/wrist_laser.hpp),
-///   the session is free heading (`!constraint.clamped()`), `slot` is one of `k_weapon_1..4`,
-///   `carrierClass( author.spawn.suit_type, author.spawn.loadout.weapons, slot)` is `k_large`, and
-///   the slot's weapon launches a projectile (`launch_speed > 0`) whose body is
-///   `affected_by_gravity`. Pure.
-/// \detail An empty slot, the melee slot and the arm slot get false. For an admitted loadout
-///   (`capacityHolds(author.spawn.suit_type, author.spawn.loadout.weapons)`) only the heavy suit
-///   has a large carrier, so every light and medium suit gets false; for a loadout that breaks
-///   capacity, `carrierClass`' fallback gives a large weapon on a light or medium suit `k_large`,
-///   and the result is true when the other conditions hold.
+/// \brief Whether a shot of `author` from `slot` gets the ballistic aim: the shoulder weapons are
+///   guided (`author.live.look.guided`), the wrist laser is warm
+///   (`author.live.look.laser_warmup_ns >= k_laser_warmup_ns`, kinematics/wrist_laser.hpp), the
+///   session is free heading (`!constraint.clamped()`), `slot` is one of `k_weapon_1..4` or
+///   `k_arm`, `guidedCarrierSlot(author, slot)` holds (the large carrier's slot, or the arm slot
+///   while `author.live.arm.item == ArmItem::k_weapon`), and `hasBallisticAim(slot's weapon)`
+///   (launches a projectile, `launch_speed > 0`, whose body is `affected_by_gravity`). Pure.
+/// \detail An empty slot and the melee slot get false. The arm slot gets false while the arm
+///   holds a grenade, a turret, the grapple or a flag, and with the railgun (no gravity). Light
+///   and medium suits get true for a gravity weapon on the arm. For an admitted loadout
+///   (`capacityHolds(author.spawn.suit_type, author.spawn.loadout.weapons)`) only the heavy has a
+///   large carrier; for a loadout that breaks capacity, `carrierClass`' fallback gives a large
+///   weapon on a light or medium suit `k_large`, and the result is true when the other
+///   conditions hold.
 /// \pre `slot < k_inventory_slot_count`; `author.spawn.suit_type` valid.
 /// \todo ISSUE 26-09-30-32 Ballistic aim solver reachability, pick, cost and loadout
 [[nodiscard]] bool ballisticAimApplies(PlayerState const& author, std::uint8_t slot,
@@ -107,7 +109,7 @@ inline constexpr int k_ballistic_max_ticks = 1000;
 /// \pre as `ballisticAimApplies`; `author` is the stepped state of the agent (its `look` is this
 ///   tick's).
 /// \detail `nullopt` unless all of: `ballisticAimApplies(author, slot, constraint)` (so never
-///   while `author.live.look.large_laser_off`); the ray `castLaserRay(agents, map,
+///   while `!author.live.look.guided`); the ray `castLaserRay(agents, map,
 ///   author.spawn.agent_id, eyePoint(author), aimDirFromViewAngles(author),
 ///   k_marker_laser_range_mm, k_marker_laser_solid_step_mm)` ends on an agent or a solid; and the
 ///   mark `Q` is at least 1 mm away horizontally from both muzzles `O1` and `O2` below. `Q` is the

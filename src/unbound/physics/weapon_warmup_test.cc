@@ -237,11 +237,11 @@ TEST(StepSpinTest, ASpawnHeldBodyDoesNotSpinWithFireHeld) {
 TEST(LaserWantedTest, OffTheLargeCarrierItIsTheLaserKeyAlone) {
     PlayerState p = heavyWithMortar();
     TickPoint const now = tickFromNanos(1'000'000'000);
-    ASSERT_FALSE(largeCarrierCurrent(p));
+    ASSERT_FALSE(guidedCarrierCurrent(p));
     for (bool const on : {false, true}) {
         for (bool const off : {false, true}) {
             p.live.look.laser_on = on;
-            p.live.look.large_laser_off = off;
+            p.live.look.guided = !off;
             EXPECT_EQ(laserWanted(p, now), on) << on << off;
         }
     }
@@ -250,11 +250,12 @@ TEST(LaserWantedTest, OffTheLargeCarrierItIsTheLaserKeyAlone) {
 TEST(LaserWantedTest, OnTheLargeCarrierItWaitsForTheDrawAndTheLatch) {
     PlayerState p = heavyWithMortar();
     p.live.slots.current = static_cast<std::uint8_t>(k_w4);
-    ASSERT_TRUE(largeCarrierCurrent(p));
+    ASSERT_TRUE(guidedCarrierCurrent(p));
     NanosecondI64 const draw =
         slotSwitchDuration(p.spawn.suit_type, p.spawn.loadout.weapons, InventorySlot::k_weapon_4);
     TickPoint const switched = tickFromNanos(1'000'000'000);
     p.live.look.laser_on = false;
+    p.live.look.guided = true;
 
     EXPECT_TRUE(laserWanted(p, switched)) << "no switched_at: drawn";
     p.live.slots.switched_at = switched;
@@ -262,7 +263,7 @@ TEST(LaserWantedTest, OnTheLargeCarrierItWaitsForTheDrawAndTheLatch) {
     EXPECT_FALSE(laserWanted(p, switched + draw - 1 * ns));
     EXPECT_TRUE(laserWanted(p, switched + draw));
     EXPECT_TRUE(laserWanted(p, switched + draw + k_tick));
-    p.live.look.large_laser_off = true;
+    p.live.look.guided = false;
     EXPECT_FALSE(laserWanted(p, switched + draw));
     p.live.slots.switched_at.reset();
     EXPECT_FALSE(laserWanted(p, switched));
@@ -298,7 +299,7 @@ TEST(LaserShownTest, BelowTheWarmupItIsOffWhateverTheFlags) {
         for (bool const on : {false, true}) {
             for (bool const off : {false, true}) {
                 p.live.look.laser_on = on;
-                p.live.look.large_laser_off = off;
+                p.live.look.guided = !off;
                 EXPECT_FALSE(laserShown(p)) << large << on << off;
             }
         }
@@ -313,7 +314,7 @@ TEST(LaserShownTest, AtTheWarmupItFollowsTheSmallOrLargeRule) {
         for (bool const on : {false, true}) {
             for (bool const off : {false, true}) {
                 p.live.look.laser_on = on;
-                p.live.look.large_laser_off = off;
+                p.live.look.guided = !off;
                 EXPECT_EQ(laserShown(p), large ? !off : on) << large << on << off;
             }
         }
@@ -342,6 +343,7 @@ TEST(StepLaserTest, HeldLaserShowsOnTheWarmupTickAndDropsTheTickItIsReleased) {
 TEST(StepLaserTest, AHeavysLargeWeaponLasersFromTheWarmupTickCountingTheDrawFinishedTick) {
     GameMap const map = flatMap();
     PlayerState state = heavyWithMortar();
+    state.live.look.guided = true;
     NanosecondI64 const draw = slotSwitchDuration(
         state.spawn.suit_type, state.spawn.loadout.weapons, InventorySlot::k_weapon_4);
     ASSERT_EQ(toNanos(draw) % k_physics_tick_ns, 0) << "test setup: a whole-tick draw";
@@ -350,7 +352,7 @@ TEST(StepLaserTest, AHeavysLargeWeaponLasersFromTheWarmupTickCountingTheDrawFini
     in.intents.select_slot = static_cast<std::uint8_t>(k_w4);
     TickPoint now = tickFromNanos(0);
     state = stepOnce(state, in, now, map).state;
-    ASSERT_TRUE(largeCarrierCurrent(state));
+    ASSERT_TRUE(guidedCarrierCurrent(state));
     ASSERT_TRUE(state.live.slots.switched_at.has_value());
     TickPoint const drawn = *state.live.slots.switched_at + draw;
     std::int64_t const n = ticksOf(k_laser_warmup_ns);
