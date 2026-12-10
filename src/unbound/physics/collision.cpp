@@ -391,6 +391,22 @@ Aabb sweptSphereAabb(Vec3<Length> const& start, Vec3<Length> const& end, Length 
     return box;
 }
 
+Aabb sweptCapsuleAabb(Vec3<Length> const& bottom_start, Vec3<Length> const& bottom_end,
+                      Vec3<Length> const& top_start, Vec3<Length> const& top_end, Length radius) {
+    Aabb const bottom = sweptSphereAabb(bottom_start, bottom_end, radius);
+    Aabb const top = sweptSphereAabb(top_start, top_end, radius);
+    return Aabb{Vec3<Length>{std::min(bottom.min.x, top.min.x), std::min(bottom.min.y, top.min.y),
+                             std::min(bottom.min.z, top.min.z)},
+                Vec3<Length>{std::max(bottom.max.x, top.max.x), std::max(bottom.max.y, top.max.y),
+                             std::max(bottom.max.z, top.max.z)}};
+}
+
+bool aabbsMeet(Aabb const& a, Aabb const& b) {
+    // Written as "not clearly apart" so a NaN comparison (always false) keeps the pair.
+    return !(a.max.x < b.min.x || b.max.x < a.min.x || a.max.y < b.min.y || b.max.y < a.min.y ||
+             a.max.z < b.min.z || b.max.z < a.min.z);
+}
+
 std::vector<std::pair<int, int>> sweptAabbOverlapPairs(std::vector<Aabb> const& boxes) {
     int const n = static_cast<int>(boxes.size());
     std::vector<int> order(static_cast<std::size_t>(n));

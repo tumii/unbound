@@ -855,6 +855,9 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
     std::vector<Vec3<Length>> dome_centre_now(agent_count);
     std::vector<Length> dome_radii(agent_count);
     std::vector<Vec3<double>> dome_poles(agent_count);
+    // Each agent's swept capsule box: a round whose own swept box (grown by k_sweep_box_pad_mm)
+    // misses it cannot touch the capsule at any sample (aabbsMeet), so its sweep is skipped.
+    std::vector<Aabb> capsule_boxes(agent_count);
     for (std::size_t a = 0; a < agent_count; ++a) {
         PlayerState const& agent = (*agents)[a];
         Capsule const volume = suitCapsule(agent.spawn.suit_type);
@@ -872,6 +875,9 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
         dome_centre_now[a] = toLengthVec(agent.live.body.position) + center_offset;
         dome_radii[a] = bucklerDomeRadius(agent.spawn.suit_type);
         dome_poles[a] = aimDirFromViewAngles(agent);
+        capsule_boxes[a] =
+            sweptCapsuleAabb(capsule_bottom_prev[a], capsule_bottom_now[a], capsule_top_prev[a],
+                             capsule_top_now[a], agent_radii[a]);
     }
 
     for (std::size_t i = 0; i < count; ++i) {
@@ -901,7 +907,10 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
             MilliMeterF64 const proximity_radius_mm = rule.proximity_radius;
             if (proximity_radius_mm > 0.0 * mm) {
                 bool detonated = false;
+                Aabb const proximity_box = sweptSphereAabb(
+                    prev_positions[i], positions[i], proximity_radius_mm + k_sweep_box_pad_mm * mm);
                 for (std::size_t a = 0; a < agent_count && !detonated; ++a) {
+                    if (!aabbsMeet(proximity_box, capsule_boxes[a])) continue;
                     Vec3<double> proximity_normal{};
                     Length proximity_penetration{};
                     double proximity_hit_t = 0.0;
@@ -932,6 +941,8 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
         Vec3<double> best_normal{};
         Length best_penetration{};
         bool best_is_dome = false;
+        Aabb const round_box = sweptSphereAabb(prev_positions[i], positions[i],
+                                               properties[i].radius + k_sweep_box_pad_mm * mm);
         for (std::size_t a = 0; a < agent_count; ++a) {
             // Owner self-collision grace: a freshly-fired projectile ignores
             // the agent that fired it (owner == agent_id) for the first
@@ -947,7 +958,8 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
             Vec3<double> normal{};
             Length penetration{};
             double hit_t = 0.0;
-            if (sweptSphereCapsuleOverlap(prev_positions[i], positions[i], properties[i].radius,
+            if (aabbsMeet(round_box, capsule_boxes[a]) &&
+                sweptSphereCapsuleOverlap(prev_positions[i], positions[i], properties[i].radius,
                                           capsule_bottom_prev[a], capsule_bottom_now[a],
                                           capsule_top_prev[a], capsule_top_now[a], agent_radii[a],
                                           &hit_t, &normal, &penetration) &&

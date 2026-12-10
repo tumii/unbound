@@ -112,6 +112,9 @@ void pushAgents(ProjectileState& part, Sweep const& sweep, std::vector<PlayerSta
     ShockwaveHits& hits = part.live.shockwave_hits;
     Vec3d const centre = toVec3d(sweep.end);
     Vec3d const velocity = toVec3d(part.live.velocity);
+    // A capsule whose swept box misses this one cannot touch the sweep at any sample (aabbsMeet).
+    Aabb const sweep_box =
+        sweptSphereAabb(sweep.start, sweep.end, sweep.radius + k_sweep_box_pad_mm * mm);
     for (std::size_t const a : agent_order) {
         if (hits.agent_count >= hits.agents.size()) return;
         PlayerState& agent = agents[a];
@@ -133,6 +136,10 @@ void pushAgents(ProjectileState& part, Sweep const& sweep, std::vector<PlayerSta
         Vec3<Length> const capsule_centre = movedBack(
             toLengthVec(agent.live.body.position) + center_offset, agent_velocity, sweep.back);
         capsuleAxisEndpoints(capsule_centre, volume, bottom_now, top_now);
+        if (!aabbsMeet(sweep_box, sweptCapsuleAabb(bottom_prev, bottom_now, top_prev, top_now,
+                                                   volume.radius_mm))) {
+            continue;
+        }
         double hit_t = 0.0;
         Vec3<double> normal{};
         Length penetration{};
