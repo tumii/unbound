@@ -137,6 +137,10 @@ void SessionViewBuilder::setAgentDebug(std::vector<AgentDebugSample> samples) {
     m_view.agent_debug = std::make_shared<std::vector<AgentDebugSample> const>(std::move(samples));
 }
 
+void SessionViewBuilder::setReplayInputs(std::vector<ReplayAgentInput> inputs) {
+    m_view.replay_inputs = std::make_shared<std::vector<ReplayAgentInput> const>(std::move(inputs));
+}
+
 void SessionViewBuilder::setTutorial(std::optional<ui::TutorialView> view) {
     m_view.tutorial = std::move(view);
 }
