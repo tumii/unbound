@@ -11,6 +11,16 @@ py_library(
     visibility = ["//visibility:public"],
 )
 
+# Builds a learning video from a lesson file (title card, split and grid scenes with an info
+# column, summary card), reusing assemble's series timing.
+py_library(
+    name = "lesson",
+    srcs = ["lesson.py"],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+    deps = [":assemble"],
+)
+
 py_test(
     name = "assemble_test",
     srcs = ["assemble_test.py"],
