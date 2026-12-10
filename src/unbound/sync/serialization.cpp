@@ -805,7 +805,7 @@ void putLook(Bytes& b, AgentLook const& look, bool owner_fields) {
     if (owner_fields) putOptionalPoint(b, look.aim_target);
     putBool(b, look.laser_on);
     putHeld(b, look.held);
-    putBool(b, look.large_laser_off);
+    putBool(b, look.guided);
     putNanos(b, look.laser_warmup_ns);
     putBool(b, look.laser_mark.has_value());
     if (look.laser_mark.has_value()) putU64(b, *look.laser_mark);
@@ -818,7 +818,7 @@ AgentLook getLook(Reader& r, bool owner_fields) {
     if (owner_fields) look.aim_target = getOptionalPoint(r, "aim_target");
     look.laser_on = r.boolean();
     look.held = getHeld(r);
-    look.large_laser_off = r.boolean();
+    look.guided = r.boolean();
     look.laser_warmup_ns = getNanos(r);
     std::uint8_t const mark_raw = r.u8();
     if (mark_raw > 1) throw std::runtime_error("deserialize: bad laser_mark");

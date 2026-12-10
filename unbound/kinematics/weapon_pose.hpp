@@ -382,8 +382,10 @@ namespace detail {
 /// \detail `look_state` supplies the eye (`eyePoint(look_state)`: body position and committed
 ///   look) and the view yaw of the steep band. With the tick's state and `launch_aim_point =
 ///   toLength(ballisticLaunch(...)->aim_point)`, `muzzlePoint(look_state, result, n)` is the
-///   origin `fireLaunchBasis(look_state, aim_point, id)` fires from, within its 1 mm rounding
-///   (`n` the low half of `id`), whenever the current slot is the large carrier's or the arm slot.
+///   origin `fireLaunchBasis(look_state, aim_point, id)` fires from up to that origin's rounding
+///   (`n` the low half of `id`): both pose the gun in the same frame, and the origin rounds each
+///   component to whole mm, so the distance is at most sqrt(3)/2 mm (about 0.87 mm), whenever
+///   the current slot is the large carrier's or the arm slot.
 ///   Applies to every suit and weapon; an aim whose current slot is on any other carrier is posed
 ///   exactly as without `launch_frame`. Translating `look_state`'s body and `launch_aim_point` by
 ///   the same vector leaves `launch_frame` unchanged. A `launch_aim_point` within

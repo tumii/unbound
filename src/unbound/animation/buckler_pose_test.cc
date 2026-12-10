@@ -533,6 +533,7 @@ TEST(HumanArmPosesBuckler, LeftArmIsTheLaserArmOnASettledHold) {
         laser.live.melee.deployed_at.reset();
         laser.live.look.laser_on = true;
         laser.live.look.laser_warmup_ns = k_laser_warmup_ns;
+        laser.live.look.guided = true;
         HumanArmPose const a = humanArmPoses(state, weaponAimOf(state), k_now).left;
         HumanArmPose const b = humanArmPoses(laser, weaponAimOf(laser), k_now).left;
         expectSameJoints(a, b);

@@ -15,7 +15,8 @@
 #include "unbound/state/agent.hpp"
 #include "unbound/state/rules.hpp"
 
-// The drawn tilt of a heavy's large gravity weapon onto its ballistic launch: which agents tilt,
+// The drawn tilt of a guided shoulder gravity weapon (the large carrier's or the arm's) onto its
+// ballistic launch: which agents tilt,
 // a per-tick cache of the solve that reuses
 // an agent's previous solve while nothing that matters moved, the crosshair's owner and its
 // launch elevation. main.cpp and tools/scene_viewer both call it.
@@ -39,15 +40,17 @@ inline constexpr double k_tilt_reuse_velocity_mm_per_s = 100.0;
     std::span<PlayerState const> agents, GameMap const& map, MovementConstraint const& constraint,
     PlayerState const& agent);
 
-/// \brief One `BallisticTilt` per agent of `agents` whose current large weapon gets the
-///   ballistic aim this tick, in `agents` order.
+/// \brief One `BallisticTilt` per agent of `agents` whose current shoulder weapon (a guided
+///   carrier: the large carrier's or the arm's) gets the ballistic aim this tick, in `agents`
+///   order.
 /// \pre every agent's `slots.current < k_inventory_slot_count` and `suit_type` valid.
 /// \detail An agent whose `drawnBallisticLaunch` has a value gets `{agent_id, aim_point in mm
 ///   doubles, elevation_rad, body.position in mm doubles}`, every other agent none. So an agent
-///   tilts only while its current slot is the large carrier's, the weapon launches a gravity
-///   round, the session is free heading, its laser is not switched off (`look.large_laser_off`)
-///   and is warm (`look.laser_warmup_ns >= k_laser_warmup_ns`), and its laser's eye ray ends on a
-///   solid or an agent. Pure; each entry costs up to two full ballistic solves.
+///   tilts only while its current slot is a guided carrier (`guidedCarrierSlot`: the large
+///   carrier's, or the arm slot while the arm fires a weapon), the weapon launches a gravity
+///   round, the session is free heading, it is guided (`look.guided`) and its laser is warm
+///   (`look.laser_warmup_ns >= k_laser_warmup_ns`), and its laser's eye ray ends on a solid or an
+///   agent. Pure; each entry costs up to two full ballistic solves.
 [[nodiscard]] std::vector<BallisticTilt> ballisticTilts(std::span<PlayerState const> agents,
                                                         GameMap const& map,
                                                         MovementConstraint const& constraint);

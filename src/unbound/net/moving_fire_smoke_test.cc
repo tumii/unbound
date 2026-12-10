@@ -305,6 +305,7 @@ TEST(MovingFireSmokeTest, AHeavysBallisticMortarRoundFliesTheSameArcOnClientAndH
             in.controls.view_yaw = yawToQuantum(std::numbers::pi);
             in.controls.view_pitch = pitchToQuantum(view_pitch_rad);
             if (phase == 5) in.intents.select_slot = *mortar;
+            in.controls.laser_held = phase == 10;
             if (phase > 80 && phase <= 150) {
                 in.controls.fire_held = true;
                 in.intents.fire_pressed = phase % 20 == 0;
