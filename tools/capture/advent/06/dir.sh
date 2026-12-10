@@ -97,3 +97,13 @@ scene06_expect s1_fu 'hits source="merc light" target="merc light" count=1 damag
 scene06_expect s1_fu 'final agent="merc light" alive=1 armor=500'
 scene06_expect s2_rd 'hits source="deep medium" target="deep medium" count=1 damage=623'
 scene06_expect s2_rd 'final agent="deep medium" alive=1 armor=1377'
+
+scene06_capture s1_big s1_fu s1_big 0 5300 keys 1536x1080 config_simple
+scene06_capture s1_static s1_fu s1_grid 4040 5300 keys 1536x1080 config_simple
+for tile in "${s1_tiles[@]}"; do
+    scene06_capture "s1_$tile" "s1_$tile" s1_grid 4140 5340 no 1024x720 config
+done
+scene06_capture s2_big s2_rd s2_big 1850 3200 keys 1536x1080 config
+for tile in "${s2_tiles[@]}"; do
+    scene06_capture "s2_$tile" "s2_$tile" s2_grid 2050 3250 no 1024x720 config
+done
