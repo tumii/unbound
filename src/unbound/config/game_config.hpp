@@ -966,12 +966,10 @@ struct GameConfig {
 /// \detail Unknown keys and malformed values (including an IntField value outside its [min, max])
 ///   leave the default in place and append a human-readable note to `warnings` (if given), one
 ///   note per offending line -- a config typo must never take the game down.
-/// \todo ISSUE 26-09-19-11 Config loader: legacy aliases, bad-key policy, arm field
 GameConfig parseGameConfig(std::string const& text, std::vector<std::string>* warnings = nullptr);
 
 /// \brief The canonical text form of `config` (comments included).
-/// \detail What a fresh config file is seeded with, and what the browser UI will eventually POST
-///   back.
+/// \detail What a fresh config file is seeded with, and what GET /config serves.
 std::string serializeGameConfig(GameConfig const& config);
 
 /// \brief A machine-readable description of every field (key/section/kind/constraints/default) as
@@ -1223,52 +1221,6 @@ inline constexpr std::string_view k_protected_config_name = "default";
 ///   what the load read plus the one key. `dir` is created when missing.
 bool writeConfigKey(std::string const& dir, std::string const& name, ConfigSection domain,
                     std::string_view key, std::string_view value);
-
-/// \brief The file in a config directory whose presence records that
-///   migrateSpectatorQueueElement has run there.
-inline constexpr std::string_view k_spectator_queue_migration_file =
-    "spectator-queue.migration.cfg";
-
-/// \brief Whether `config`'s spectator layout is a copy of the default one from before the queue
-///   element: `spectator_element_14` is empty and each of `spectator_element_1`..`_13` has the
-///   same `type=` token as GameConfig{}'s element at that index (positions, sizes and styling are
-///   not compared). Pure.
-[[nodiscard]] bool spectatorLayoutPredatesQueue(GameConfig const& config);
-
-/// \brief The one-time spectator-queue migration of `dir`: every hud file (discoverConfigNames,
-///   the seeded default.hud.cfg included) whose parsed layout spectatorLayoutPredatesQueue gets
-///   GameConfig{}'s `spectator_element_14` (the queue element) by a key-level write
-///   (withConfigKeyValue over the file's text). Then `dir`/k_spectator_queue_migration_file is
-///   written. Returns the number of files migrated.
-/// \detail Does nothing and returns 0 when `dir` does not exist or the migration file is
-///   already there, so a layout whose owner empties element 14 later keeps it empty. A layout
-///   that empties the default elements too (a capture preset without a HUD) is not a copy of the
-///   default and is never touched.
-int migrateSpectatorQueueElement(std::string const& dir);
-
-/// \brief The file in a config directory whose presence records that
-///   migrateMatchBannerElements has run there.
-inline constexpr std::string_view k_match_banner_migration_file = "match-banner.migration.cfg";
-
-/// \brief Whether `config`'s player and spectator layouts are copies of the default ones from
-///   before the `banner` and `match_strip` elements: `hud_element_24`, `hud_element_25`,
-///   `spectator_element_15` and `spectator_element_16` are empty, and each of
-///   `hud_element_1`..`_23` and `spectator_element_1`..`_14` has the same `type=` token as
-///   GameConfig{}'s element at that index (positions, sizes and styling are not compared), except
-///   that `hud_element_21`..`_23` and `spectator_element_14` may also be empty (a copy from before
-///   the voice timers and the queue). Pure.
-[[nodiscard]] bool hudLayoutPredatesMatchBanner(GameConfig const& config);
-
-/// \brief The one-time round-banner migration of `dir`: every hud file (discoverConfigNames, the
-///   seeded default.hud.cfg included) whose parsed layout hudLayoutPredatesMatchBanner gets
-///   GameConfig{}'s `hud_element_24`, `hud_element_25`, `spectator_element_15` and
-///   `spectator_element_16` (the banner and match strip elements) by key-level writes
-///   (withConfigKeyValue over the file's text). Then `dir`/k_match_banner_migration_file is
-///   written. Returns the number of files migrated.
-/// \detail Does nothing and returns 0 when `dir` does not exist or the migration file is already
-///   there. A layout that is not a copy of the default (a capture preset that drops elements)
-///   is never touched, so it shows the banner only if it names one.
-int migrateMatchBannerElements(std::string const& dir);
 
 /// \brief Makes every domain file of `name` exist in `dir`: each missing `<name>.<domain>.cfg` is
 ///   written from default.<domain>.cfg's content (parsed onto the schema defaults, schema

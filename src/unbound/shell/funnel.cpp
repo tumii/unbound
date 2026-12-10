@@ -185,7 +185,10 @@ void confirmRespawn(FunnelState& state, ScreenState& screen, DeathState& death,
             return;
         }
     }
-    if (publishRespawn(state, screen, in, context, death.had_real_spawn, point, direction, ids,
+    bool const hold_until_release = in.view != nullptr && spawnHeld(in.view->local)
+                                        ? in.view->local.state.spawn.hold_until_release
+                                        : death.had_real_spawn;
+    if (publishRespawn(state, screen, in, context, hold_until_release, point, direction, ids,
                        requests, after)) {
         noteRespawnPublished(death);
         if (after == AfterPick::k_close) screen.app_mode = AppMode::k_playing;
@@ -297,8 +300,6 @@ void applyFunnelCommand(FunnelState& state, ScreenState& screen, DeathState& dea
                         state.spawn_exit_refused_at_ns = in.now_ns;
                         break;
                 }
-            } else if constexpr (std::is_same_v<T, ConfirmRememberedSpawn>) {
-                confirmRemembered(state, screen, death, in, context, ids, requests);
             } else if constexpr (std::is_same_v<T, MapPanStart>) {
                 state.map_pan_active = true;
             } else if constexpr (std::is_same_v<T, MapPanEnd>) {

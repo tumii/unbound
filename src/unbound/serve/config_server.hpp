@@ -173,32 +173,6 @@ struct ModelRenderResult {
 //                                 no text. No `id` value occurs twice in the page.
 //   GET  /config                 merged current-selection text (convenience:
 //                                 the nine active domain files as one blob)
-//   POST /config                 replace all nine active domain files from one
-//                                 blob; responds with parse warnings, then one
-//                                 "<key>: <message>" line per HUD grammar error
-//                                 of the player layout (hud_element_N) and the
-//                                 spectator layout (spectator_element_N).
-//                                 The body is parsed onto the schema
-//                                 defaults, so a key missing from it counts
-//                                 as its schema value (a partial body over a
-//                                 protected domain whose default file differs
-//                                 from the schema answers 409).
-//                                 Domains whose active file is read-only
-//                                 (isReadOnlyConfigFile: any domain of
-//                                 "default", the loadouts of "tutorial") are
-//                                 compared with that set
-//                                 (loadGameConfigNamedSet, domainDiffers):
-//                                 any difference answers 409 with one line
-//                                 "<name> is read-only: <domains> changed;
-//                                 save under another name\n" per changed
-//                                 read-only name, names ascending (domains
-//                                 joined by ", " in allConfigSections()
-//                                 order; the session's in-memory player_uid,
-//                                 which GET /config emits under "default",
-//                                 never counts as a difference) and
-//                                 writes nothing at all; unchanged read-only
-//                                 domains are skipped, not rewritten, so no
-//                                 read-only file is ever written
 //   GET  /schema                 field key/section/kind/constraints/default
 //                                 as JSON, so the page renders itself
 //   GET  /configs                JSON {domain: [discovered names...]}
