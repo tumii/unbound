@@ -204,9 +204,6 @@ TEST(GameEventsCodecTest, PerDatagramBatchFitsOneWholeDatagramAndOneMoreDoesNot)
 
 // Events of every kind with varied ticks, ids and positions: small and large varints mixed.
 std::vector<NetGameEvent> variedEvents(std::size_t count) {
-    constexpr NetEventKind k_kinds[] = {NetEventKind::k_fire,        NetEventKind::k_explosion,
-                                        NetEventKind::k_despawn,     NetEventKind::k_attach,
-                                        NetEventKind::k_melee_swing, NetEventKind::k_bounce};
     std::vector<NetGameEvent> events;
     for (std::size_t i = 0; i < count; ++i) {
         NetGameEvent e = eventOf(k_kinds[(i * 7) % std::size(k_kinds)], i);
