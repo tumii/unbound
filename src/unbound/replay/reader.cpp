@@ -238,17 +238,21 @@ std::optional<std::uint64_t> ReplayReader::viewerAt(NanosecondI64 t) const {
 
 WorldInput const& ReplayReader::inputOf(std::size_t index) {
     InputEntry const& entry = m_inputs[index];
-    if (!m_input_cache || m_input_cache->segment != entry.segment) {
-        m_input_cache.reset();
-        m_input_cache.emplace(CachedInputSegment{entry.segment, ChainDecoder{}, {}});
+    if (m_input_cache && m_input_cache->segment == entry.segment &&
+        m_input_cache->inputs.size() > entry.index_in_segment) {
+        return m_input_cache->inputs[entry.index_in_segment];
     }
+    CachedInputSegment work = (m_input_cache && m_input_cache->segment == entry.segment)
+                                  ? std::move(*m_input_cache)
+                                  : CachedInputSegment{entry.segment, ChainDecoder{}, {}};
+    m_input_cache.reset();
     std::vector<std::size_t> const& records = m_input_segments[entry.segment];
-    while (m_input_cache->inputs.size() <= entry.index_in_segment) {
-        std::size_t const record_index = records[m_input_cache->inputs.size()];
+    while (work.inputs.size() <= entry.index_in_segment) {
         std::optional<std::vector<std::byte>> const full =
-            m_input_cache->chains.feed(m_replay.records[record_index]);
-        m_input_cache->inputs.push_back(deserializeWorldInput(*full));
+            work.chains.feed(m_replay.records[records[work.inputs.size()]]);
+        work.inputs.push_back(deserializeWorldInput(*full));
     }
+    m_input_cache.emplace(std::move(work));
     return m_input_cache->inputs[entry.index_in_segment];
 }
 

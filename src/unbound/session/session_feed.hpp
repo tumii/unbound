@@ -139,10 +139,11 @@ class SpoolPublisher {
     ///      otherwise `prev_position` = `position`. A world that fails to decode keeps the
     ///      previously published world (an empty one before the first) and prints
     ///      "[replay] <file_name>: cannot decode the world at <p> ns: <what>" once each time
-    ///      decoding starts failing. With the world, `setReplayInputs` gets
+    ///      decoding starts failing. Then `setReplayInputs` gets
     ///      `reader.inputsAt(p, k_replay_input_edge_hold_ns)`, each entry copied into a
-    ///      `ReplayAgentInput`; an empty list when the world, the presentation or the inputs fail
-    ///      to decode.
+    ///      `ReplayAgentInput`; an empty list when the world or presentation failed to decode.
+    ///      When only `inputsAt` throws, the list is empty, nothing is printed, and the world and
+    ///      presentation are published exactly as on success.
     ///   2. `setWorld(world, k_unspawned_agent_id, {0,0,0}, BodilessKind::k_watching,
     ///      k_spectator_team)` and `setPresentation(reader.presentationAt(p))` (the recorded
     ///      presentation; an empty one when the world failed to decode); chat, roster, stats and
