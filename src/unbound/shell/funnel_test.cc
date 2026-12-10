@@ -328,7 +328,6 @@ TEST_F(FunnelTest, AfterAMapChangeTheRespawnKeyPublishesNoSpawn) {
     setSpotAndDeath(m_funnel, m_death, m_in.now_ns);
     restartFunnelForMapChange(m_funnel, m_screen, m_death);
     command(RespawnKey{});
-    command(ConfirmRememberedSpawn{});
     EXPECT_FALSE(m_requests.respawn.has_value());
     EXPECT_EQ(respawnsIssued(), 0U);
 }
@@ -951,35 +950,6 @@ TEST_F(FunnelTest, MapPanStartAndEnd) {
     EXPECT_FALSE(m_funnel.map_pan_active);
 }
 
-// --- the remembered spot ---
-
-TEST_F(FunnelTest, ConfirmRememberedSpawnRespawnsThere) {
-    walkToSpawnStep();
-    m_funnel.remembered_spawn = Slice{k_in_one, Vec3d{0.0, -1.0, 0.0}};
-    command(ConfirmRememberedSpawn{});
-    ASSERT_TRUE(m_requests.respawn.has_value());
-    EXPECT_DOUBLE_EQ(m_requests.respawn->slice.origin.x, k_in_one.x);
-    expectDirection(m_requests.respawn->direction, Vec3d{0.0, -1.0, 0.0});
-    EXPECT_EQ(m_screen.app_mode, AppMode::k_playing);
-}
-
-TEST_F(FunnelTest, ConfirmRememberedSpawnWithoutASpotDoesNothing) {
-    walkToSpawnStep();
-    command(ConfirmRememberedSpawn{});
-    EXPECT_FALSE(m_requests.respawn.has_value());
-    EXPECT_EQ(m_screen.app_mode, AppMode::k_birds_eye_select_spawn);
-}
-
-// The tutorial drops the panels' team actions, not the confirm key.
-TEST_F(FunnelTest, TutorialConfirmRememberedSpawnStillConfirmsTheSpot) {
-    m_session.tutorial_active = true;
-    walkToSpawnStep();
-    m_funnel.remembered_spawn = Slice{k_in_one, Vec3d{1.0, 0.0, 0.0}};
-    command(ConfirmRememberedSpawn{});
-    ASSERT_TRUE(m_requests.respawn.has_value());
-    EXPECT_TRUE(m_requests.respawn->reserve_only);
-}
-
 // --- RespawnKey ---
 
 TEST_F(FunnelTest, RespawnKeyWithALiveBodyInPlayAsksToDie) {
@@ -1111,10 +1081,13 @@ TEST_F(FunnelTest, MapEditPickReservesWithoutARespawn) {
     EXPECT_DOUBLE_EQ(m_funnel.remembered_spawn->origin.x, k_in_one.x);
 }
 
-// A body in its spawn countdown that is not held for release (a first spawn).
+// A body in its spawn countdown that is not held for release (a first spawn). Its body exists,
+// so had_real_spawn is already set; the re-pick is still a first spawn's request.
 TEST_F(FunnelTest, MapKeyDuringTheSpawnCountdownKeepsTheBodyAndARepickReplacesIt) {
     walkToSpawnStep();
     m_screen.app_mode = AppMode::k_playing;
+    m_context.respawn_hold = k_second_ns * ns;
+    m_death.had_real_spawn = true;
     setLiveBody();
     auto view = std::make_shared<SessionView>(*m_in.view);
     view->local.state.live.vitals.spawn_hold_remaining_ns = 1'000'000 * ns;
@@ -1127,6 +1100,22 @@ TEST_F(FunnelTest, MapKeyDuringTheSpawnCountdownKeepsTheBodyAndARepickReplacesIt
     command(MapRelease{100.0F, 100.0F, k_in_one});
     ASSERT_TRUE(m_requests.respawn.has_value());
     EXPECT_FALSE(m_requests.respawn->reserve_only) << "the re-pick restarts the countdown";
+    EXPECT_FALSE(m_requests.respawn->hold_until_release)
+        << "a first spawn's re-pick releases by itself, like the first spawn";
+}
+
+// A re-pick of a body held for SPAWN NOW is a new request of that kind: it waits for release too.
+TEST_F(FunnelTest, ARepickOfAHeldBodyStillWaitsForRelease) {
+    walkToSpawnStep();
+    m_context.respawn_hold = k_second_ns * ns;
+    m_death.had_real_spawn = true;
+    setHeldBody(false);
+    command(MapKey{});
+    command(MapPress{100.0F, 100.0F, k_in_one});
+    command(MapRelease{100.0F, 100.0F, k_in_one});
+    ASSERT_TRUE(m_requests.respawn.has_value());
+    EXPECT_FALSE(m_requests.respawn->reserve_only);
+    EXPECT_TRUE(m_requests.respawn->hold_until_release);
 }
 
 // --- the spawn-screen exit ---

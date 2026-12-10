@@ -2428,22 +2428,19 @@ async function saveDomainConfigAs(domain, name) {
   renderCfgBar(domain);
 }
 
-function serialize() {
-  return keyOrder.map(k => k + ' = ' + savedValue(k)).join('\n') + '\n';
-}
 // The active-selection file (domain = name per line): which saved config each
 // domain launches with. Persisted before every start so a spawned child
 // (which reads active.cfg fresh off disk) inherits exactly what's selected
-// here -- the same "shared working directory" trick /config already relies
-// on.
+// here -- the same "shared working directory" trick the domain files rely on.
 function activeSelectionText() {
   let out = '';
   for (const domain of domains) out += domain + ' = ' + activeSelection[domain] + '\n';
   return out;
 }
 // save(): domains changed on top of a read-only config are first saved under a prompted name
-// (and made active), then active.cfg is written BEFORE the merged /config, so the server resolves
-// the new names and never writes a default file. Resolves true only when everything was saved.
+// (and made active); every other domain whose selected config is writable is then written over
+// it (POST /configs/<domain>/<name>, read-only ones are left alone), and active.cfg last.
+// Resolves true only when everything was saved.
 async function save() {
   const protectedChanged = [];
   for (const domain of domains) {
@@ -2456,15 +2453,22 @@ async function save() {
     if (name === null) return false;
     if (!(await saveDomainsUnder(protectedChanged, name))) return false;
   }
-  await fetch('/configs/active', { method: 'POST', body: activeSelectionText() });
-  const r = await fetch('/config', { method: 'POST', body: serialize() });
-  document.getElementById('status').textContent = await r.text();
-  if (r.ok) {
-    for (const domain of domains) loadedText[domain] = serializeDomain(domain);
+  let report = '';
+  let ok = true;
+  for (const domain of domains) {
+    if (protectedChanged.includes(domain) || isReadOnlyConfig(domain, activeSelection[domain]))
+      continue;
+    const r = await fetch('/configs/' + domain + '/' + activeSelection[domain],
+                          { method: 'POST', body: serializeDomain(domain) });
+    report += await r.text();
+    if (!r.ok) { ok = false; break; }
+    loadedText[domain] = serializeDomain(domain);
   }
+  if (ok) await fetch('/configs/active', { method: 'POST', body: activeSelectionText() });
+  document.getElementById('status').textContent = report;
   await loadConfigsList();
   for (const domain of domains) renderCfgBar(domain);
-  return r.ok;
+  return ok;
 }
 async function queryServer() {
   const address = document.getElementById('play-address').value.trim();

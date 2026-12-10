@@ -449,12 +449,6 @@ int main(int argc, char** argv) {
     // value never blocks the launch (warn + default, see game_config.hpp).
     std::string const config_dir_note = unbound::ensureConfigDir(config_dir, "unbound.cfg");
     if (!config_dir_note.empty()) std::printf("[config] %s\n", config_dir_note.c_str());
-    if (int const migrated = unbound::migrateSpectatorQueueElement(config_dir); migrated > 0) {
-        std::printf("[config] added the spectator queue element to %d hud file(s)\n", migrated);
-    }
-    if (int const migrated = unbound::migrateMatchBannerElements(config_dir); migrated > 0) {
-        std::printf("[config] added the round banner elements to %d hud file(s)\n", migrated);
-    }
 
     // --config <name>: write through to active.cfg (all nine domains) BEFORE
     // anything reads it, so the client, --serve, and the --configure launcher

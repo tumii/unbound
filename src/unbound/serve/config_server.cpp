@@ -193,7 +193,7 @@ std::string trimmed(std::string const& s) {
     return s.substr(begin, end - begin);
 }
 
-// GET/POST /config's "merged current selection" convenience view: whatever
+// GET /config's "merged current selection" convenience view: whatever
 // the nine active domain files resolve to, as one full-format blob.
 std::string mergedConfigText(std::string const& config_dir) {
     return serializeGameConfig(loadGameConfigFromDomains(config_dir, nullptr));
@@ -1472,59 +1472,6 @@ void ConfigServer::servePanel(std::string const& config_dir,
         } else if (request.method == "POST" && request.target == "/configs/active") {
             writeActiveSelection(config_dir, parseActiveSelectionText(request.body));
             respond(fd, "200 OK", "text/plain", "saved active selection\n");
-        } else if (request.method == "POST" && request.target == "/config") {
-            // Replaces all nine ACTIVE domain files at once (a merged-view
-            // convenience write): parsed once as the full-format blob, then
-            // re-split and written per domain so each domain file only ever
-            // holds its own keys.
-            std::vector<std::string> warnings;
-            GameConfig const parsed = parseGameConfig(request.body, &warnings);
-            std::map<ConfigSection, std::string> const selection = readActiveSelection(config_dir);
-            std::map<std::string, std::string> changed_read_only;
-            for (ConfigSection const domain : allConfigSections()) {
-                std::string const& name = selection.at(domain);
-                if (!isReadOnlyConfigFile(name, domain)) continue;
-                GameConfig read_only_config = loadGameConfigNamedSet(config_dir, name);
-                read_only_config.player_uid = parsed.player_uid;
-                if (!domainDiffers(domain, parsed, read_only_config)) continue;
-                std::string& domains_changed = changed_read_only[name];
-                if (!domains_changed.empty()) domains_changed += ", ";
-                domains_changed += configSectionName(domain);
-            }
-            if (!changed_read_only.empty()) {
-                std::string body;
-                for (auto const& [name, domains_changed] : changed_read_only) {
-                    body += name + " is read-only: " + domains_changed +
-                            " changed; save under another name\n";
-                }
-                respond(fd, "409 Conflict", "text/plain", body);
-                platform::closeSocket(fd);
-                continue;
-            }
-            std::error_code ec;
-            std::filesystem::create_directories(config_dir, ec);
-            std::string report;
-            bool write_failed = false;
-            for (ConfigSection const domain : allConfigSections()) {
-                std::string const name = selection.at(domain);
-                if (isReadOnlyConfigFile(name, domain)) continue;
-                std::string const path = config_dir + "/" + domainFileName(name, domain);
-                std::ofstream file(path, std::ios::trunc);
-                if (!file) {
-                    write_failed = true;
-                    report += "could not write " + path + "\n";
-                    continue;
-                }
-                file << serializeGameConfigDomain(domain, parsed);
-            }
-            if (write_failed) {
-                respond(fd, "500 Internal Server Error", "text/plain", report);
-            } else {
-                report = "saved " + config_dir + "\n" + report;
-                for (std::string const& warning : warnings) report += warning + "\n";
-                report += hudLayoutReport(parsed);
-                respond(fd, "200 OK", "text/plain", report);
-            }
         } else if ((request.method == "GET" || request.method == "POST") &&
                    parseConfigsPath(request.target, &domain_name, &config_name)) {
             std::optional<ConfigSection> const domain = configSectionFromName(domain_name);

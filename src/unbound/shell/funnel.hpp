@@ -82,8 +82,8 @@ void beginFunnelFrame(FunnelState& state, ScreenState& screen, DeathState& death
 ///   spawn pick and pending respawn is forgotten (forgetSpawnPicks), team_panel_open clears and
 ///   the spawn screen opens (openSpawnScreen) from whatever screen was up.
 /// \detail Afterwards no command publishes a spawn until a team (unless watching), a loadout and
-///   a spot have been picked on the new map: RespawnKey, SpawnScreenExit and
-///   ConfirmRememberedSpawn find no remembered spot, and the death module has nothing in flight.
+///   a spot have been picked on the new map: RespawnKey and SpawnScreenExit find
+///   no remembered spot, and the death module has nothing in flight.
 void restartFunnelForMapChange(FunnelState& state, ScreenState& screen, DeathState& death);
 
 /// \brief The screen after the session's map is known: from k_connecting, a session info with a
@@ -92,8 +92,11 @@ void restartFunnelForMapChange(FunnelState& state, ScreenState& screen, DeathSta
 ///   otherwise. (A map change in play is restartFunnelForMapChange's.)
 void followSessionMap(FunnelState& state, ScreenState& screen, SessionView const& view);
 
-/// \brief Confirms a spawn at `point` facing `direction`: publishRespawn with
-///   death.had_real_spawn and `after`; a published one is noted with the death module
+/// \brief Confirms a spawn at `point` facing `direction`: publishRespawn with `after` and, as
+///   its had_real_spawn, the body's spawn.hold_until_release while spawnHeld(view.local) (a
+///   re-pick during a spawn countdown is a new request of the countdown's own kind: a first
+///   spawn's re-pick releases by itself, a held body's still waits for SPAWN NOW), else
+///   death.had_real_spawn; a published one is noted with the death module
 ///   (noteRespawnPublished) and, only for AfterPick::k_close, app_mode becomes k_playing. Publishes
 ///   nothing (and changes nothing) while the view has no body and ui::teamOutOfLives(view.match,
 ///   the funnel's team, 0 when none is picked). With a view, when
@@ -165,15 +168,14 @@ void chooseSavedLoadout(FunnelState& state, ScreenState& screen, DeathState& dea
 ///     team) and a remembered spot -> confirmRespawn there.
 ///   - MapKey: openSpawnScreen (death), then map_edit_mode is ui::mapKeyReopen(alive and not
 ///     spawnHeld)'s preserve_body (a body still in its spawn countdown is re-placed by a pick,
-///     which restarts the countdown; a live body past it is kept and the pick only reserves),
+///     a new spawn request that starts the countdown over (confirmRespawn); a live body past it
+///     is kept and the pick only reserves),
 ///     reopen_with_spot is ui::reopenWithSpot(join_funnel, remembered spot) and
 ///     spawn_screen_by_map_key is set.
 ///   - SpawnScreenExit: ui::spawnScreenExit for its key over (watching, canRequestSpawn,
 ///     remembered spot, alive, waiting): k_return ends the nag and the picks and goes to play;
 ///     k_confirm is confirmRespawn at the remembered spot; k_refuse sets spawn_exit_refused_at_ns
 ///     to in.now_ns.
-///   - ConfirmRememberedSpawn: confirmRespawn at the remembered spot (nothing without one); in a
-///     tutorial session publishRespawn only reserves the spot (its reserve-only outcome).
 ///   - MapPanStart / MapPanEnd: map_pan_active set / cleared.
 ///   - MapPress: a pick that acceptSpawnPick takes becomes pending_spawn_point (its y set to 0 in
 ///     a networked session without a free heading) with the press pixel as the drag anchor, and

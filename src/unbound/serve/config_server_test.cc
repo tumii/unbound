@@ -186,31 +186,6 @@ TEST(ConfigServerTest, ServesEditsAndStartsLikeTheBrowserFlow) {
               std::string::npos);
     EXPECT_NE(schema->find(R"("default":"E, Mouse X2")"), std::string::npos);
 
-    // Save an edit (with one typo: the warning must come back, and the file
-    // must be written regardless -- load warns-and-defaults on the bad key). The stray "xh_0"
-    // line mimics the browser HUD tab's own crosshair-row storage key (config_server.hpp's page
-    // JS keeps them in `values['xh_<i>']`, never pushed into `keyOrder`) -- if it ever reached
-    // POST /config it must be treated like any other unrecognised key: warned about, never
-    // persisted.
-    std::string const edited =
-        "player_name = Config Panel Enjoyer\n"
-        "window_width = enormous\n"
-        "xh_0 = type=line group=default anchor=center offset=0,0 from=-1,0 to=1,0 thickness=1\n";
-    ASSERT_TRUE(writeActiveSelectionForName(config_dir, "tester"));
-    auto const saved = httpRequest(port, "POST", "/config", edited);
-    ASSERT_TRUE(saved.has_value());
-    EXPECT_NE(saved->find("saved"), std::string::npos);
-    EXPECT_NE(saved->find("window_width"), std::string::npos);  // the typo warning
-
-    // POST /config splits the edit across the six active (here: "tester")
-    // domain files; the merged view round-trips through the normal loader.
-    GameConfig const loaded = loadGameConfigFromDomains(config_dir);
-    EXPECT_EQ(loaded.player_name, "Config Panel Enjoyer");
-    EXPECT_EQ(loaded.window_width, 1280);  // typo kept the default
-    // The stray xh_0 key is not a real config field: it never persists into any domain file or
-    // the merged view.
-    EXPECT_EQ(serializeGameConfig(loaded).find("xh_"), std::string::npos);
-
     // Unknown endpoint is a 404, not a crash; a garbage start action is a 400
     // that keeps the panel serving.
     auto const missing = httpRequest(port, "GET", "/nope");
@@ -349,46 +324,6 @@ TEST(ConfigServerTest, CrosshairPostRefusesTheProtectedDefaultName) {
     std::ostringstream text;
     text << in.rdbuf();
     EXPECT_EQ(text.str(), sentinel);
-}
-
-// POST /config over protected "default" domains: a changed domain answers 409 naming it and writes
-// nothing; a body equal to the current text is accepted and rewrites no default file.
-TEST(ConfigServerTest, ConfigPostNeverWritesDefaultDomainFiles) {
-    std::string const config_dir = tempConfigDir("config_server_test_post_default");
-    ASSERT_FALSE(ensureConfigDir(config_dir, config_dir + "/no_legacy.cfg").empty());
-    ASSERT_TRUE(writeActiveSelectionForName(config_dir, "default"));
-
-    auto const snapshot = [&] {
-        std::map<std::string, std::string> files;
-        for (auto const& entry : std::filesystem::directory_iterator(config_dir)) {
-            std::ifstream in(entry.path());
-            std::ostringstream text;
-            text << in.rdbuf();
-            files[entry.path().filename().string()] = text.str();
-        }
-        return files;
-    };
-    auto const before = snapshot();
-
-    withPanel(config_dir, [&](std::uint16_t port) {
-        auto const current = httpRequest(port, "GET", "/config");
-        ASSERT_TRUE(current.has_value());
-        std::size_t const split = current->find("\r\n\r\n");
-        ASSERT_NE(split, std::string::npos);
-        std::string const text = current->substr(split + 4);
-
-        auto const changed =
-            httpRequest(port, "POST", "/config", text + "\nplayer_name = Overwriter\n");
-        ASSERT_TRUE(changed.has_value());
-        EXPECT_TRUE(hasStatus(*changed, "409")) << *changed;
-        EXPECT_NE(changed->find("default is read-only"), std::string::npos) << *changed;
-        EXPECT_EQ(snapshot(), before);
-
-        auto const same = httpRequest(port, "POST", "/config", text);
-        ASSERT_TRUE(same.has_value());
-        EXPECT_TRUE(hasStatus(*same, "200")) << *same;
-        EXPECT_EQ(snapshot(), before);
-    });
 }
 
 // GET / carries the watch view's projectile colour table built from projectileColor, one row per
@@ -2768,27 +2703,6 @@ TEST(ConfigServerDefaultGuardTest, PostNamedDefaultIs403AndWritesNothing) {
     EXPECT_EQ(snapshotConfigFiles(config_dir), before);
 }
 
-TEST(ConfigServerDefaultGuardTest, PostConfigChangingADefaultDomainIs409AndWritesNothing) {
-    std::string const config_dir = seededConfigDir("config_server_test_config_409");
-    std::map<ConfigSection, std::string> selection = readActiveSelection(config_dir);
-    selection[ConfigSection::k_player] = "mine";
-    writeActiveSelection(config_dir, selection);
-    auto const before = snapshotConfigFiles(config_dir);
-
-    GameConfig edited = loadGameConfigNamedSet(config_dir, "default");
-    edited.hud_element_4 = "type=fps anchor=top-left offset=8,28";  // hud is on default
-    edited.player_name = "Mine Holder";                             // player is on "mine"
-    withPanel(config_dir, [&](std::uint16_t port) {
-        auto const rejected = httpRequest(port, "POST", "/config", serializeGameConfig(edited));
-        ASSERT_TRUE(rejected.has_value());
-        EXPECT_NE(rejected->find("409"), std::string::npos) << *rejected;
-        EXPECT_NE(rejected->find("default is read-only: hud changed; save under another name"),
-                  std::string::npos)
-            << *rejected;
-    });
-    EXPECT_EQ(snapshotConfigFiles(config_dir), before);
-}
-
 TEST(ConfigServerDefaultGuardTest, PostNamedTutorialLoadoutsIs403AndWritesNothing) {
     std::string const config_dir = seededConfigDir("config_server_test_tutorial_403");
     auto const before = snapshotConfigFiles(config_dir);
@@ -2803,74 +2717,6 @@ TEST(ConfigServerDefaultGuardTest, PostNamedTutorialLoadoutsIs403AndWritesNothin
             << *rejected;
     });
     EXPECT_EQ(snapshotConfigFiles(config_dir), before);
-}
-
-// The active loadouts on the shipped tutorial set, every other domain on "mine".
-std::string tutorialLoadoutsActiveDir(char const* name) {
-    std::string const config_dir = seededConfigDir(name);
-    std::map<ConfigSection, std::string> selection;
-    for (ConfigSection const domain : allConfigSections()) selection[domain] = "mine";
-    selection[ConfigSection::k_loadouts] = std::string(k_tutorial_loadouts_name);
-    writeActiveSelection(config_dir, selection);
-    return config_dir;
-}
-
-TEST(ConfigServerDefaultGuardTest, PostConfigChangingTheTutorialLoadoutsIs409AndWritesNothing) {
-    std::string const config_dir =
-        tutorialLoadoutsActiveDir("config_server_test_config_409_tutorial");
-    auto const before = snapshotConfigFiles(config_dir);
-    GameConfig edited =
-        withLoadoutsOf(GameConfig{}, config_dir, std::string(k_tutorial_loadouts_name));
-    edited.loadout_1_name = "Changed";
-    withPanel(config_dir, [&](std::uint16_t port) {
-        auto const rejected = httpRequest(port, "POST", "/config", serializeGameConfig(edited));
-        ASSERT_TRUE(rejected.has_value());
-        EXPECT_NE(rejected->find("409"), std::string::npos) << *rejected;
-        EXPECT_NE(rejected->find(std::string(k_tutorial_loadouts_name) +
-                                 " is read-only: loadouts changed; save under another name"),
-                  std::string::npos)
-            << *rejected;
-    });
-    EXPECT_EQ(snapshotConfigFiles(config_dir), before);
-}
-
-TEST(ConfigServerDefaultGuardTest, PostConfigWithUnchangedTutorialLoadoutsLeavesThemAlone) {
-    std::string const config_dir =
-        tutorialLoadoutsActiveDir("config_server_test_config_tutorial_unchanged");
-    std::string const tutorial_file =
-        domainFileName(std::string(k_tutorial_loadouts_name), ConfigSection::k_loadouts);
-    std::string const tutorial_text = snapshotConfigFiles(config_dir).at(tutorial_file);
-    GameConfig const edited =
-        withLoadoutsOf(GameConfig{}, config_dir, std::string(k_tutorial_loadouts_name));
-    withPanel(config_dir, [&](std::uint16_t port) {
-        auto const saved = httpRequest(port, "POST", "/config", serializeGameConfig(edited));
-        ASSERT_TRUE(saved.has_value());
-        EXPECT_NE(saved->find("200 OK"), std::string::npos) << *saved;
-    });
-    EXPECT_EQ(snapshotConfigFiles(config_dir).at(tutorial_file), tutorial_text);
-}
-
-TEST(ConfigServerDefaultGuardTest, PostConfig409ListsTheNewDomainsInCanonicalOrder) {
-    std::string const config_dir = seededConfigDir("config_server_test_config_409_new_domains");
-    GameConfig const original = loadGameConfigNamedSet(config_dir, "default");
-    GameConfig edited = original;
-    edited.replay_ring = !edited.replay_ring;
-    edited.master_volume_percent = edited.master_volume_percent / 2;
-    edited.kill_cam = !edited.kill_cam;
-    edited.hud_element_4 = "type=fps anchor=top-left offset=8,28";
-    std::string listed;
-    for (ConfigSection const domain : allConfigSections()) {
-        if (!domainDiffers(domain, edited, original)) continue;
-        if (!listed.empty()) listed += ", ";
-        listed += configSectionName(domain);
-    }
-    withPanel(config_dir, [&](std::uint16_t port) {
-        auto const rejected = httpRequest(port, "POST", "/config", serializeGameConfig(edited));
-        ASSERT_TRUE(rejected.has_value());
-        EXPECT_NE(rejected->find("409"), std::string::npos) << *rejected;
-        EXPECT_NE(rejected->find(listed + " changed"), std::string::npos) << listed << "\n"
-                                                                          << *rejected;
-    });
 }
 
 TEST(ConfigServerTest, RecordingDomainNamedConfigRoundTripsAndRejectsAGameKey) {
@@ -2897,42 +2743,6 @@ TEST(ConfigServerTest, RecordingDomainNamedConfigRoundTripsAndRejectsAGameKey) {
         EXPECT_NE(rejected->find("400"), std::string::npos) << *rejected;
         EXPECT_NE(rejected->find("kill_cam"), std::string::npos) << *rejected;
     });
-}
-
-TEST(ConfigServerDefaultGuardTest, PostConfig409NamesEveryChangedDefaultDomainInOrder) {
-    std::string const config_dir = seededConfigDir("config_server_test_config_409_two");
-    GameConfig edited = loadGameConfigNamedSet(config_dir, "default");
-    edited.hud_element_4 = "type=fps anchor=top-left offset=8,28";
-    edited.window_width = edited.window_width + 64;
-    withPanel(config_dir, [&](std::uint16_t port) {
-        auto const rejected = httpRequest(port, "POST", "/config", serializeGameConfig(edited));
-        ASSERT_TRUE(rejected.has_value());
-        EXPECT_NE(rejected->find("409"), std::string::npos) << *rejected;
-        EXPECT_NE(rejected->find("graphics, hud changed"), std::string::npos) << *rejected;
-    });
-}
-
-TEST(ConfigServerDefaultGuardTest, PostConfigChangingOnlyNamedDomainsSavesAndSkipsDefaults) {
-    std::string const config_dir = seededConfigDir("config_server_test_config_skip_default");
-    std::map<ConfigSection, std::string> selection = readActiveSelection(config_dir);
-    selection[ConfigSection::k_player] = "mine";
-    writeActiveSelection(config_dir, selection);
-    auto const before = snapshotConfigFiles(config_dir);
-
-    GameConfig edited = loadGameConfigNamedSet(config_dir, "default");
-    edited.player_name = "Mine Holder";
-    withPanel(config_dir, [&](std::uint16_t port) {
-        auto const saved = httpRequest(port, "POST", "/config", serializeGameConfig(edited));
-        ASSERT_TRUE(saved.has_value());
-        EXPECT_NE(saved->find("200 OK"), std::string::npos) << *saved;
-    });
-    auto const after = snapshotConfigFiles(config_dir);
-    for (ConfigSection const domain : allConfigSections()) {
-        std::string const file = domainFileName("default", domain);
-        ASSERT_TRUE(after.contains(file)) << file;
-        EXPECT_EQ(after.at(file), before.at(file)) << file;
-    }
-    EXPECT_EQ(loadGameConfigFromDomains(config_dir).player_name, "Mine Holder");
 }
 
 // -- First-start setup and player routes --------------------------------------------------------
