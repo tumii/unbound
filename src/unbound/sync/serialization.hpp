@@ -191,6 +191,18 @@ std::vector<std::byte> serializeWorldState(WorldState const& state,
                                               WorldPresentation const* presentation = nullptr,
                                               std::optional<std::uint64_t> owner = std::nullopt);
 
+/// \brief The records `snapshotRecords(state, narrower, presentation, owner)` gives, cut from
+///   `records == snapshotRecords(state, wider, presentation, owner)` without serializing again.
+/// \detail The head's sections byte (offset 5) becomes `narrower`; the agent, flag and rubber
+///   patch records are copied; the projectile, explosion and deployable records are copied when
+///   `narrower` has their bit and left empty otherwise; the tail is copied when `narrower` has
+///   k_presentation and left empty otherwise. Pure.
+/// \pre `records` came from snapshotRecords with some `wider` that has every bit of `narrower`
+///   and agrees with it on k_loadouts, k_per_viewer and k_expiry_ticks (so every copied record's
+///   bytes are the same under both).
+[[nodiscard]] SnapshotRecords narrowedRecords(SnapshotRecords const& records,
+                                              SnapshotSections narrower);
+
 /// \brief `agent` as a viewer other than its owner receives it in a per-viewer snapshot: every
 ///   field as given except the owner-only ones, which only the owner's own prediction reads:
 ///   `live.body.prev_position` = `live.body.position`, `live.body.ski_lock_drain_millis` = 0,
@@ -376,5 +388,12 @@ struct AgentRecordLayout {
 ///   record. Pure.
 [[nodiscard]] std::optional<AgentRecordLayout> agentRecordLayout(SnapshotSections sections,
                                                                  std::span<std::byte const> record);
+
+/// \brief The bits of `sections` agentRecordLayout reads: k_loadouts and k_per_viewer.
+/// \detail For every `sections` and record, `agentRecordLayout(sections, record) ==
+///   agentRecordLayout(agentLayoutSections(sections), record)`.
+[[nodiscard]] constexpr SnapshotSections agentLayoutSections(SnapshotSections sections) {
+    return sections & (SnapshotSections::k_loadouts | SnapshotSections::k_per_viewer);
+}
 
 }  // namespace unbound

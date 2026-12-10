@@ -45,6 +45,14 @@
 
 namespace unbound {
 
+/// \brief The history capacity a GameServer needs: every entry a late action can read.
+/// \detail queueActions accepts lateness `L < k_action_late_window_ticks` and reads the entries at
+///   `T` and `T - 1 tick`, so the oldest readable entry is `state().tick -
+///   k_action_late_window_ticks ticks`; with the newest that is `k_action_late_window_ticks + 1`
+///   entries. Older entries are never read.
+inline constexpr std::size_t k_server_history_capacity =
+    static_cast<std::size_t>(k_action_late_window_ticks) + 1;
+
 /// \brief The authoritative, headless game server: owns the canonical WorldState and advances it
 ///   one fixed tick at a time via stepWorld -- the exact same deterministic kernel the client
 ///   runs, with no SDL/render dependency.

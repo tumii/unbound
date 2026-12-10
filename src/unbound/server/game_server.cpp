@@ -56,6 +56,7 @@ bool hasVisibleContent(std::string_view text) {
 
 GameServer::GameServer(GameMap map, Slice slice, std::size_t history_capacity)
     : m_map(std::move(map)), m_history(history_capacity) {
+    dropSkyboxPixels(m_map);
     m_world.rules.slice = slice;
     m_world.tick = tickFromNanos(0);
     if (m_world.flags.empty()) m_world.flags = seededFlags(m_map, m_match.rules);
@@ -65,6 +66,7 @@ GameServer::GameServer(GameMap map, Slice slice, std::size_t history_capacity)
 
 GameServer::GameServer(GameMap map, WorldState initial, std::size_t history_capacity)
     : m_map(std::move(map)), m_world(std::move(initial)), m_history(history_capacity) {
+    dropSkyboxPixels(m_map);
     // Continue future id assignment past the highest id already in the world.
     for (PlayerState const& agent : m_world.agents) {
         m_next_agent_id = std::max(m_next_agent_id, agent.spawn.agent_id + 1);
@@ -83,6 +85,7 @@ GameServer::GameServer(GameMap map, WorldState initial, std::size_t history_capa
 
 void GameServer::resetWorld(GameMap map, WorldState initial) {
     m_map = std::move(map);
+    dropSkyboxPixels(m_map);
     m_world = std::move(initial);
     if (m_world.flags.empty()) m_world.flags = seededFlags(m_map, m_match.rules);
     m_presentation = WorldPresentation{};

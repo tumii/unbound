@@ -184,7 +184,7 @@ void runPhysicsThread(
     // and reconciles against the server's snapshots, which travel a LoopbackLink
     // carrying the configured latency -- exactly the code a networked client
     // runs, so a single machine can playtest prediction + correction.
-    constexpr std::size_t k_history_capacity = 256;
+    constexpr std::size_t k_client_history_capacity = 256;
     int const latency_ticks =
         std::max(simulated_ping_ms, 0) / 2 / static_cast<int>(k_tick_ns / 1'000'000);
     constexpr int k_snapshot_period_ticks = 100 / k_snapshot_hz;
@@ -206,7 +206,7 @@ void runPhysicsThread(
         *active_map,
         makeWorld(initial_state, initial_slice, clampedTo(initial_slice), *active_map, bot_rng,
                   resolvedRoster(bot_roster, mode_rules.team_count), bot_spawn_hold),
-        k_history_capacity);
+        k_server_history_capacity);
     server.setModeRules(mode_rules);
     // The scoreboard's server-owned name for the ego -- set once here (unlike the host thread's
     // setLocalIdentity, which re-sets it on every live identity edit too); local play has no
@@ -276,7 +276,7 @@ void runPhysicsThread(
         conditions.latency_ticks = latency_ticks;
         link.emplace(conditions);
         std::uint64_t const next_action_seq = client ? client->nextActionSeq() : 1;
-        client.emplace(*active_map, k_ego_agent_id, server.state(), k_history_capacity,
+        client.emplace(*active_map, k_ego_agent_id, server.state(), k_client_history_capacity,
                        next_action_seq);
         // The predicting ego authors its actions; the in-process server applies them.
         server.setAuthored(k_ego_agent_id);

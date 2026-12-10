@@ -421,6 +421,14 @@ std::vector<std::vector<std::vector<std::byte>>> RecordDeltaMemo::encodeEntries(
     std::optional<std::pair<SnapshotHead, SnapshotHead>> heads;
     if (fields && base_head.has_value() && target_head.has_value())
         heads = std::pair{*base_head, *target_head};
+    // An agent entry depends on the heads only through their ticks and the bits agentRecordLayout
+    // reads, so entries are keyed on those alone and shared across full and lean targets.
+    auto const key_head = [](std::optional<SnapshotHead> head) {
+        if (head.has_value()) head->sections = agentLayoutSections(head->sections);
+        return head;
+    };
+    std::optional<SnapshotHead> const base_key_head = key_head(base_head);
+    std::optional<SnapshotHead> const target_key_head = key_head(target_head);
     for (std::size_t s = 0; s < k_record_section_count; ++s) {
         auto const first = firstByKey(base.sections[s]);
         bool const agent_section = s == k_agent_section;
@@ -436,8 +444,8 @@ std::vector<std::vector<std::vector<std::byte>>> RecordDeltaMemo::encodeEntries(
                 .section = static_cast<std::uint8_t>(s),
                 .key = r.key,
                 .coding = agent_coding,
-                .base_head = agent_section ? base_head : std::nullopt,
-                .target_head = agent_section ? target_head : std::nullopt,
+                .base_head = agent_section ? base_key_head : std::nullopt,
+                .target_head = agent_section ? target_key_head : std::nullopt,
             };
             std::vector<Entry>& bucket = memo.m_entries[key];
             auto const hit = std::ranges::find_if(bucket, [&](Entry const& e) {

@@ -6,6 +6,7 @@
 #include <array>
 #include <cmath>
 #include <exception>
+#include <map>
 #include <optional>
 #include <span>
 #include <string>
@@ -83,6 +84,38 @@ SnapshotRecords viewerRecords(SnapshotRecords const& public_set,
     if (agent != agents.end()) *agent = *owner;
     return records;
 }
+
+/// \brief While alive, `public_set` holds the viewer records viewerRecords(public_set, owners,
+///   viewer) would copy: the agent record keyed `*viewer` and the owner record with that key are
+///   swapped (no allocation), and swapped back on destruction; nothing changes when `viewer` is
+///   empty or either record is missing.
+class OwnerRecordSwap {
+   public:
+    OwnerRecordSwap(SnapshotRecords& public_set, std::vector<SnapshotRecord>& owners,
+                    std::optional<std::uint64_t> viewer) {
+        if (!viewer) return;
+        auto const owner = std::ranges::find(owners, *viewer, &SnapshotRecord::key);
+        if (owner == owners.end()) return;
+        std::vector<SnapshotRecord>& agents =
+            public_set.sections[static_cast<std::size_t>(RecordSection::k_agents)];
+        auto const agent = std::ranges::find(agents, *viewer, &SnapshotRecord::key);
+        if (agent == agents.end()) return;
+        m_agent = &*agent;
+        m_owner = &*owner;
+        std::swap(*m_agent, *m_owner);
+    }
+    OwnerRecordSwap(OwnerRecordSwap const&) = delete;
+    OwnerRecordSwap& operator=(OwnerRecordSwap const&) = delete;
+    OwnerRecordSwap(OwnerRecordSwap&&) = delete;
+    OwnerRecordSwap& operator=(OwnerRecordSwap&&) = delete;
+    ~OwnerRecordSwap() {
+        if (m_agent != nullptr) std::swap(*m_agent, *m_owner);
+    }
+
+   private:
+    SnapshotRecord* m_agent = nullptr;
+    SnapshotRecord* m_owner = nullptr;
+};
 
 }  // namespace
 
@@ -871,6 +904,7 @@ void GameHost::changeMap(std::string map_name, GameMap map, WorldState initial) 
     m_server.resetWorld(std::move(map), std::move(initial));
     m_bot_identities.clear();
     m_snapshot_ring.clear();
+    m_cadence_events.clear();
     // The wire/browser file form "maps/<stem>.map.ubd", built from the bare catalogue stem this
     // function takes; ServeSettings::map_name has the same shape because callers wrap the config's
     // map_path (by default a bare stem) in mapFilePath.
@@ -884,7 +918,7 @@ void GameHost::changeMap(std::string map_name, GameMap map, WorldState initial) 
         joiner.snapshots_sent = 0;
         // The event backlog restarts with the new world; a batch still in flight from the old
         // map carries the old generation and the joiner drops it.
-        joiner.pending_events.clear();
+        joiner.events_from = 0;
         joiner.last_poll = PollState{};
     }
     ++m_map_generation;
@@ -1020,11 +1054,19 @@ std::uint8_t saturatedByte(std::uint32_t count) {
 }  // namespace
 
 PollState GameHost::pollStateFor(std::uint64_t agent) const {
+    std::vector<std::uint64_t> eligible;
+    PollState state = sharedPollState(eligible);
+    fillOwnPoll(state, agent, eligible);
+    return state;
+}
+
+PollState GameHost::sharedPollState(std::vector<std::uint64_t>& eligible) const {
     PollState state;
+    eligible.clear();
     if (m_vote) {
         std::int64_t const now_ns =
             static_cast<std::int64_t>(m_ticks_since_start) * k_physics_tick_ns;
-        std::vector<std::uint64_t> const eligible = voteEligible(commandPlayers());
+        eligible = voteEligible(commandPlayers());
         VoteCount const count = countVote(m_vote->ballots, eligible);
         VotePoll vote;
         vote.question = m_vote->question;
@@ -1032,11 +1074,6 @@ PollState GameHost::pollStateFor(std::uint64_t agent) const {
         vote.no = saturatedByte(count.no);
         vote.eligible = saturatedByte(count.eligible);
         vote.needed = saturatedByte(count.needed);
-        auto const ballot = m_vote->ballots.ballots.find(agent);
-        if (ballot != m_vote->ballots.ballots.end() &&
-            std::ranges::find(eligible, agent) != eligible.end()) {
-            vote.own = ballot->second ? PollBallot::k_yes : PollBallot::k_no;
-        }
         std::int64_t const remaining_ns = std::max<std::int64_t>(
             0, k_vote_idle_close_ns - (now_ns - m_vote->ballots.last_ballot_ns));
         vote.idle_remaining_ms = static_cast<std::uint32_t>(remaining_ns / 1'000'000);
@@ -1050,8 +1087,6 @@ PollState GameHost::pollStateFor(std::uint64_t agent) const {
                 ready.rows.push_back(
                     ReadyPollRow{row.team_id, saturatedByte(row.humans), saturatedByte(row.ready)});
             }
-            ready.own_ready = m_server.isReady(agent);
-            ready.own_counts = readyCounts(m_server.match(), agent);
             state.ready = std::move(ready);
         }
     }
@@ -1061,6 +1096,21 @@ PollState GameHost::pollStateFor(std::uint64_t agent) const {
                           static_cast<std::uint32_t>(pending->remaining_ns / 1'000'000)};
     }
     return state;
+}
+
+void GameHost::fillOwnPoll(PollState& state, std::uint64_t agent,
+                           std::vector<std::uint64_t> const& eligible) const {
+    if (state.vote && m_vote) {
+        auto const ballot = m_vote->ballots.ballots.find(agent);
+        if (ballot != m_vote->ballots.ballots.end() &&
+            std::ranges::find(eligible, agent) != eligible.end()) {
+            state.vote->own = ballot->second ? PollBallot::k_yes : PollBallot::k_no;
+        }
+    }
+    if (state.ready) {
+        state.ready->own_ready = m_server.isReady(agent);
+        state.ready->own_counts = readyCounts(m_server.match(), agent);
+    }
 }
 
 bool GameHost::applyPollAction(std::uint64_t agent, PollAction action) {
@@ -1120,7 +1170,7 @@ void GameHost::onHello(PeerId peer) {
     // out full. Everything reset here is that client's alone.
     joiner->last_acked_ns.reset();
     joiner->sent.clear();
-    joiner->pending_events.clear();
+    joiner->events_from = m_cadence_events.size();
     joiner->reliable.reset();
     joiner->last_poll = PollState{};
     joiner->snapshots_sent = 0;
@@ -1523,12 +1573,14 @@ void GameHost::sendSnapshotTo(Joiner& joiner, RecordDeltaMemo& memo) {
     bool const is_full =
         (joiner.snapshots_sent == 0) || (joiner.snapshots_sent % k_full_snapshot_period == 0);
     ++joiner.snapshots_sent;
-    CachedSnapshot const& current = m_snapshot_ring.back();
-    SnapshotRecords const target =
-        viewerRecords(is_full ? current.full : current.lean, current.owners, joiner.agent_id);
+    CachedSnapshot& current = m_snapshot_ring.back();
+    SnapshotRecords& target_set = is_full ? current.full : current.lean;
     // Parts against THIS client's acked tick, when the ring still holds it, rebuilt with the kind
     // and viewer that client was sent then; otherwise against empty records with no base tick.
-    SnapshotRecords base;
+    SnapshotRecords const no_base;
+    SnapshotRecords* base_set = nullptr;
+    std::vector<SnapshotRecord>* base_owners = nullptr;
+    std::optional<std::uint64_t> base_viewer;
     std::optional<std::int64_t> base_tick_ns;
     if (joiner.last_acked_ns) {
         std::int64_t const base_ns = *joiner.last_acked_ns;
@@ -1536,14 +1588,33 @@ void GameHost::sendSnapshotTo(Joiner& joiner, RecordDeltaMemo& memo) {
         auto const ring_entry =
             std::ranges::find(m_snapshot_ring, base_ns, &CachedSnapshot::tick_ns);
         if (sent_entry != joiner.sent.end() && ring_entry != m_snapshot_ring.end()) {
-            base = viewerRecords(sent_entry->full ? ring_entry->full : ring_entry->lean,
-                                 ring_entry->owners, sent_entry->viewer);
+            base_set = sent_entry->full ? &ring_entry->full : &ring_entry->lean;
+            base_owners = &ring_entry->owners;
+            base_viewer = sent_entry->viewer;
             base_tick_ns = base_ns;
         }
     }
-    std::vector<std::vector<std::byte>> const parts =
-        encodeRecordDeltaParts(base, target, AgentEntryCoding::k_fields, memo,
-                               k_max_whole_payload_bytes - k_snapshot_part_header_bytes);
+    // Each side's viewer records are its shared public set with the viewer's owner record swapped
+    // in for this encode and swapped back after (no copy of the set). Only a base from the
+    // current ring entry itself (other than the very same set and viewer) is copied, before the
+    // target's swap touches that entry.
+    bool const base_is_target = base_set == &target_set && base_viewer == joiner.agent_id;
+    bool const base_shares_entry = base_owners == &current.owners;
+    std::optional<SnapshotRecords> base_copy;
+    if (base_set != nullptr && base_shares_entry && !base_is_target) {
+        base_copy = viewerRecords(*base_set, *base_owners, base_viewer);
+    }
+    std::vector<std::vector<std::byte>> parts;
+    {
+        OwnerRecordSwap const target_swap(target_set, current.owners, joiner.agent_id);
+        std::optional<OwnerRecordSwap> base_swap;
+        if (base_set != nullptr && !base_shares_entry) {
+            base_swap.emplace(*base_set, *base_owners, base_viewer);
+        }
+        SnapshotRecords const& base = base_copy ? *base_copy : base_set ? *base_set : no_base;
+        parts = encodeRecordDeltaParts(base, target_set, AgentEntryCoding::k_fields, memo,
+                                       k_max_whole_payload_bytes - k_snapshot_part_header_bytes);
+    }
     for (std::size_t i = 0; i < parts.size(); ++i) {
         m_link->sendTo(
             joiner.peer,
@@ -1727,6 +1798,9 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
                                  m_map_generation));
         }
     }
+    // The poll's shared part once per tick; each joiner only fills in its own fields.
+    std::vector<std::uint64_t> poll_eligible;
+    PollState const shared_poll = m_joiners.empty() ? PollState{} : sharedPollState(poll_eligible);
     for (Joiner& joiner : m_joiners) {
         for (std::vector<std::byte> const& datagram : summary_datagrams) {
             joiner.reliable.send(datagram);
@@ -1760,33 +1834,43 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
                     damageTakenBy(m_server.events(), *joiner.agent_id, pool_after)) {
                 joiner.reliable.send(encodeDamageTaken(*taken));
             }
-            PollState poll = pollStateFor(*joiner.agent_id);
+            PollState poll = shared_poll;
+            fillOwnPoll(poll, *joiner.agent_id, poll_eligible);
             if (!samePollStanding(poll, joiner.last_poll)) {
                 joiner.reliable.send(encodePollState(poll));
                 joiner.last_poll = std::move(poll);
             }
         }
-        // Feed this tick's events into EVERY joiner's event backlog --
-        // including a bodiless spectator (no agent_id yet, e.g. one that chose
-        // to watch before ever spawning): it has no shots of its own, but this
-        // is the only channel it has for reconstructing OTHER agents'
-        // projectiles/explosions client-side. Gating this on agent_id would leave such
-        // a spectator's stream empty forever.
-        joiner.pending_events.insert(joiner.pending_events.end(), tick_events.begin(),
-                                     tick_events.end());
     }
-    if (m_ticks_since_start % static_cast<std::uint64_t>(m_snapshot_period_ticks) == 0) {
+    // This tick's events join EVERY joiner's event backlog (each joiner's suffix of the cadence
+    // list) -- including a bodiless spectator (no agent_id yet, e.g. one that chose to watch
+    // before ever spawning): it has no shots of its own, but this is the only channel it has for
+    // reconstructing OTHER agents' projectiles/explosions client-side. Gating this on agent_id
+    // would leave such a spectator's stream empty forever.
+    if (!m_joiners.empty()) {
+        m_cadence_events.insert(m_cadence_events.end(), tick_events.begin(), tick_events.end());
+    }
+    bool const cadence_tick =
+        m_ticks_since_start % static_cast<std::uint64_t>(m_snapshot_period_ticks) == 0;
+    // With no joiner nothing is sent and no ring entry can ever become a base (a Hello resets the
+    // joiner's sent ticks), so the cadence cuts nothing and the ring is let go.
+    if (cadence_tick && m_joiners.empty()) {
+        m_snapshot_ring.clear();
+        m_cadence_events.clear();
+    }
+    if (cadence_tick && !m_joiners.empty()) {
         // Cut into public records once per tick, plus one owner record per joiner agent in the
         // world, and pushed into the shared ring, the delta base of every joiner that acks this
         // tick; each joiner's records and parts are assembled from it in sendSnapshotTo, and
         // each part carries its joiner's own actions-received marker in its header.
+        // The lean set is cut from the full one: the records they share are the same bytes.
         WorldState const& state = m_server.state();
         CachedSnapshot cached{
             .tick_ns = toNanos(state.tick),
-            .full = snapshotRecords(state, SnapshotSections::k_full | k_network_sections),
-            .lean =
-                snapshotRecords(state, SnapshotSections::k_agents_only |
-                                           SnapshotSections::k_deployables | k_network_sections)};
+            .full = snapshotRecords(state, SnapshotSections::k_full | k_network_sections)};
+        cached.lean =
+            narrowedRecords(cached.full, SnapshotSections::k_agents_only |
+                                             SnapshotSections::k_deployables | k_network_sections);
         for (Joiner const& joiner : m_joiners) {
             if (!joiner.agent_id) continue;
             if (std::optional<SnapshotRecord> owner = ownerAgentRecord(
@@ -1799,23 +1883,31 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
             m_snapshot_ring.pop_front();
         }
         RecordDeltaMemo memo;
+        // Each distinct backlog start's batches, encoded once and sent to every joiner with it.
+        std::map<std::size_t, std::vector<std::vector<std::byte>>> event_batches;
         for (Joiner& joiner : m_joiners) {
             sendSnapshotTo(joiner, memo);
             // The accumulated game events on the snapshot cadence, through this client's
             // reliable stream, in batches that each fit one unfragmented datagram. NOT gated on
             // agent_id: a bodiless spectator's backlog is fed above just like anyone else's.
-            std::vector<NetGameEvent>& pending = joiner.pending_events;
-            for (std::size_t first = 0; first < pending.size();
-                 first += k_game_events_per_datagram) {
-                std::size_t const last =
-                    std::min(first + k_game_events_per_datagram, pending.size());
-                joiner.reliable.send(encodeGameEvents(
-                    std::vector<NetGameEvent>(pending.begin() + static_cast<std::ptrdiff_t>(first),
-                                              pending.begin() + static_cast<std::ptrdiff_t>(last)),
-                    m_map_generation));
+            std::size_t const from = std::min(joiner.events_from, m_cadence_events.size());
+            auto [batches, inserted] = event_batches.try_emplace(from);
+            if (inserted) {
+                for (std::size_t first = from; first < m_cadence_events.size();
+                     first += k_game_events_per_datagram) {
+                    std::size_t const last =
+                        std::min(first + k_game_events_per_datagram, m_cadence_events.size());
+                    batches->second.push_back(encodeGameEvents(
+                        std::vector<NetGameEvent>(
+                            m_cadence_events.begin() + static_cast<std::ptrdiff_t>(first),
+                            m_cadence_events.begin() + static_cast<std::ptrdiff_t>(last)),
+                        m_map_generation));
+                }
             }
-            pending.clear();
+            for (std::vector<std::byte> const& batch : batches->second) joiner.reliable.send(batch);
+            joiner.events_from = 0;
         }
+        m_cadence_events.clear();
     }
     // Roster: on change immediately, plus a slow re-broadcast so a lost
     // datagram heals (a broadcast with no peers is a no-op).

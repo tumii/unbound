@@ -111,7 +111,6 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
     std::printf("[net] waiting for a joiner to --connect\n");
 
     std::mt19937 bot_rng(0xB0715EEDu);
-    constexpr std::size_t k_history_capacity = 256;
     constexpr int k_snapshot_period_ticks = 100 / k_snapshot_hz;
 
     // A /map command's new copy: GameHost::changeMap replaces its OWN GameServer's map, but
@@ -136,7 +135,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
         makeWorld(initial_state, initial_slice, session_constraint, *map, bot_rng,
                   resolvedRoster(bot_roster, mode_rules.team_count), bot_spawn_hold);
     host_world.rules.constraint = session_constraint;
-    GameHost host(*map, std::move(host_world), &link, spawn_factory, k_history_capacity,
+    GameHost host(*map, std::move(host_world), &link, spawn_factory, k_server_history_capacity,
                   k_snapshot_period_ticks);
     host.setModeRules(mode_rules);  // the served match's rules, before the first tick
     host.setRespawnDelay(respawn_delay_s);

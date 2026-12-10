@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -307,6 +308,36 @@ TEST(SnapshotRecordsTest, TailIsEmptyWithoutPresentationAndNonEmptyWithIt) {
             .tail.empty());
     EXPECT_FALSE(
         snapshotRecords(WorldState{}, SnapshotSections::k_presentation, &pres).tail.empty());
+}
+
+// narrowedRecords of a wider cut equals the narrower cut serialized directly, for every world
+// class, for the network's full-to-lean narrowing and for dropping the presentation.
+TEST(SnapshotRecordsTest, NarrowedRecordsEqualTheNarrowerCut) {
+    using S = SnapshotSections;
+    struct Narrowing {
+        S wider;
+        S narrower;
+        std::optional<std::uint64_t> owner;
+    };
+    S const net = S::k_per_viewer | S::k_expiry_ticks;
+    std::vector<Narrowing> const narrowings = {
+        {S::k_full | net, S::k_deployables | net, std::nullopt},
+        {S::k_full | net, S::k_deployables | net, std::uint64_t{3}},
+        {S::k_full | net, S::k_projectiles | net, std::uint64_t{7}},
+        {S::k_full | S::k_loadouts | S::k_presentation, S::k_full | S::k_loadouts, std::nullopt},
+        {S::k_full | S::k_presentation, S::k_explosions | S::k_presentation, std::nullopt},
+        {S::k_full, S::k_full, std::nullopt},
+    };
+    for (WorldCase const& c : worldClasses()) {
+        WorldPresentation const pres = presentationFor(c.world);
+        for (Narrowing const& n : narrowings) {
+            WorldPresentation const* p = hasSection(n.wider, S::k_presentation) ? &pres : nullptr;
+            EXPECT_EQ(narrowedRecords(snapshotRecords(c.world, n.wider, p, n.owner), n.narrower),
+                      snapshotRecords(c.world, n.narrower, p, n.owner))
+                << c.name << " wider " << static_cast<int>(n.wider) << " narrower "
+                << static_cast<int>(n.narrower);
+        }
+    }
 }
 
 }  // namespace

@@ -1292,5 +1292,27 @@ TEST(RecordDeltaMemoTest, ACallDifferingOnlyInTheBaseHeadTickAddsOnePerAgentEntr
     EXPECT_EQ(memo.size(), after_one + agentEntries(target));
 }
 
+TEST(RecordDeltaMemoTest, TargetsDifferingOnlyInNonLayoutSectionBitsShareEveryAgentEntry) {
+    std::vector<SnapshotRecords> const steps = stepNet(3);
+    SnapshotRecords const base = withNonAgents(steps[2]);
+    SnapshotRecords const full = withNonAgents(steps[3]);
+    SnapshotRecords const lean =
+        narrowedRecords(full, S::k_deployables | S::k_per_viewer | S::k_expiry_ticks);
+    ASSERT_NE(lean.head, full.head);
+    for (AgentEntryCoding c : k_codings) {
+        SCOPED_TRACE(static_cast<int>(c));
+        RecordDeltaMemo memo;
+        expectMemoEqual(base, full, c, memo);
+        std::size_t const after_full = memo.size();
+        expectMemoEqual(base, lean, c, memo);
+        EXPECT_EQ(memo.size(), after_full);
+        // A base sent lean instead of full shares them too.
+        expectMemoEqual(
+            narrowedRecords(base, S::k_deployables | S::k_per_viewer | S::k_expiry_ticks), lean, c,
+            memo);
+        EXPECT_EQ(memo.size(), after_full);
+    }
+}
+
 }  // namespace
 }  // namespace unbound
