@@ -14,7 +14,7 @@ python3 tools/capture/advent/lesson.py NN [--sections DIR] [--work DIR] [--out F
 - Exit codes:
   - 0 done;
   - 1 an external tool failed (`lesson: <tool> failed`: ffprobe, ffmpeg, rsvg-convert, make_logo_anim, make_title, make_ad, edit.py);
-  - 2 bad command line, bad `series.json`, no lesson file or a bad lesson file (`lesson: <message>`);
+  - 2 bad command line, bad `series.json`, no lesson file, a bad lesson file (`lesson: <message>`), or git failing while a default directory is needed (git runs only for the options not given);
   - 3 nothing rendered because a capture is missing (`lesson: missing PATH` each), a capture is shorter than its use, or a segment or `summary_ms` is not longer than `fade_ms`.
 
 ## The lesson file
@@ -42,32 +42,34 @@ python3 tools/capture/advent/lesson.py NN [--sections DIR] [--work DIR] [--out F
 - `segments`: each has exactly one of
   - `split`: a capture file, played over `[in_ms, out_ms)`;
   - `grid`: exactly 9 tiles, each `"U"` (the logo's U, still) or `{"file", "in_ms"}` (plays `[in_ms, in_ms + duration_ms)`).
-  
+
   plus `body` and an optional `note` for the info panel.
 - A file is a name without `/` or `\` ending in `.mp4`.
-- `summary`: 1 to 6 rows, a `key` of at most 19 characters and a `body` of at most 52.
+- Every text (`kicker`, `title`, points, bodies, notes, summary keys and bodies) is printable ASCII (space to `~`) and not only spaces.
+- `summary`: 1 to 6 rows, a `key` of at most 19 characters and 520 px, a `body` of at most 52 characters and 1000 px (widths as below).
 - No other key is allowed; `load_lesson` names the first violation (`lesson`, `segments[i]`, `segments[i].grid[j]` or `summary[i]`).
 
 ## Layout
 
 The frame is 1920 × 1080 at 60 fps. The video area is x 0–1535, the info column x 1536–1919.
 
-Text is wrapped greedily by words with an estimate of the glyph width: a line holds at most `floor(width_px / (px * em))` characters, `em` 0.5 for regular and 0.55 for bold sans-serif (Noto Sans measures 0.45–0.49 and about 0.52). A word longer than a line is refused.
+Text width is the sum of the characters' advance widths times the font size, without kerning (`text_width`). The advances are a table in `lesson.py` (`ADVANCE_REGULAR`, `ADVANCE_BOLD`), read from the `hmtx` table of `NotoSans-Regular.ttf` and `NotoSans-Bold.ttf`, the faces `rsvg-convert` uses for `sans-serif`.
+Panel text is wrapped greedily by words so that no line is wider than 328 px; a word wider than that is refused.
 
 Info panel (384 × 1080, black, text at x 28, 328 px wide):
 
-| Line | Size | Colour | Placement | Characters per line |
-|---|---|---|---|---|
-| counter `point / N` | 24 px | `#808890` | baseline 120 | |
-| keyword | 40 px bold | `#8fd6a0` | first baseline 190, pitch 50 | 14 |
-| body | 30 px | `#ffffff` | 64 below the last keyword baseline, pitch 42 | 21 |
-| note | 26 px | `#b0b8c0` | 72 below the last body baseline, pitch 36 | 25 |
+| Line | Size | Colour | Placement |
+|---|---|---|---|
+| counter `point / N` | 24 px | `#808890` | baseline 120 |
+| keyword | 40 px bold | `#8fd6a0` | first baseline 190, pitch 50 |
+| body | 30 px | `#ffffff` | 64 below the last keyword baseline, pitch 42 |
+| note | 26 px | `#b0b8c0` | 72 below the last body baseline, pitch 36 |
 
 The last baseline must be at most 1040, else the lesson is refused.
 
-Summary card (1920 × 1080, black): heading `<title> in unbound` centred at x 960, baseline 150, 56 px bold white. Row k (0-based) of n sits at baseline `300 + k * pitch`, pitch 180 for n ≤ 4, else `floor(660 / (n - 1))`; a 1600 × 2 rule `#303840` at x 160, `round(pitch * 7 / 18)` above the baseline; the key at x 200 (48 px bold, green, one line), the body at x 760 (38 px white, one line, inside x 1760).
+Summary card (1920 × 1080, black): heading `<title> in unbound` centred at x 960, baseline 150, 56 px bold white. Row k (0-based) of n sits at baseline `300 + k * pitch`, pitch 180 for n ≤ 4, else `floor(660 / (n - 1))`; a 1600 × 2 rule `#303840` at x 160, `round(pitch * 7 / 18)` above the baseline; the key at x 200 (48 px bold, green, one line, at most 520 px so it ends 40 px before the body), the body at x 760 (38 px white, one line, at most 1000 px, inside x 1760).
 
-Split: the capture scaled to fit 1536 × 1080 keeping its aspect, centred on black. Grid: tile i in cell (i mod 3, i div 3) at (512 · column, 360 · row), its content fitted to 508 × 356 and centred, so a 2 px black border separates the tiles. A split takes its capture's audio, a grid that of its first file tile; silence without an audio stream or without a file tile.
+Split: the capture scaled to fit 1536 × 1080 keeping its aspect, centred on black. Grid: tile i in cell (i mod 3, i div 3) at (512 · column, 360 · row), its content fitted to 508 × 356 and centred, so a 2 px black border separates the tiles. A `"U"` tile is `make_title.py U --tagline "" --size 4096x2880`, cropped around the glyph so the U fills about 80 % of the tile's height. A split takes its capture's audio, a grid that of its first file tile; silence without an audio stream or without a file tile.
 
 ## Order and length
 
