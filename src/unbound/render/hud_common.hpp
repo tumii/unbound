@@ -62,6 +62,10 @@ void drawSpawnDragArrow(float origin_x, float origin_y, float cursor_x, float cu
 ///   team-0 group in MERC's); on a teamed board each block's header row names it with
 ///   `teamDisplayName(block.team_id)` in that colour over a wash of it.
 ///   `window_width` x `window_height` is the logical UI viewport (render/ui_scale.hpp).
+///   The window hangs from k_scoreboard_top_fraction of the height and its blocks are
+///   ui::fitScoreboardBlocks of the rows that fit above k_scoreboard_bottom_margin_px
+///   (ui::scoreboardRowCapacity), so a long board (16v16, departed players) shows each team's top
+///   players and a "+N more" row instead of running off the screen.
 void drawScoreboard(std::vector<unbound::ScoreRow> const& rows, unbound::ModeKind mode,
                     ColorPalette const& palette, int window_width, int window_height);
 

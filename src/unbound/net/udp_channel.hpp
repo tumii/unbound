@@ -170,6 +170,26 @@ class UdpChannel : public Channel {
     ///   A broadcast counts once, however many peers it targeted.
     [[nodiscard]] std::uint64_t oversizeDrops() const { return m_oversize_drops; }
 
+    /// \brief Outgoing datagrams (sendTo, broadcast, sendQuery, query replies and challenges) the
+    ///   socket refused, a full send buffer among the reasons, since construction.
+    /// \detail Each counts once per datagram (a fragmented payload's fragments count apart). The
+    ///   first also prints one line to stdout, "[net] an outgoing datagram of <n> bytes was not
+    ///   sent: <reason>"; later ones only count. A refused datagram adds nothing to bytesSent.
+    [[nodiscard]] std::uint64_t sendFailures() const {
+        return m_send_failures.load(std::memory_order_relaxed);
+    }
+
+    /// \brief The send buffer the constructor asks the OS for, in bytes.
+    static constexpr int k_requested_send_buffer_bytes = 4 * 1024 * 1024;
+    /// \brief The receive buffer the constructor asks the OS for, in bytes.
+    static constexpr int k_requested_receive_buffer_bytes = 1024 * 1024;
+    /// \brief The socket's buffer sizes as the OS reported them after the constructor asked for
+    ///   k_requested_send_buffer_bytes and k_requested_receive_buffer_bytes
+    ///   (platform::requestSocketBuffers; Linux caps the grant at net.core.wmem_max / rmem_max).
+    [[nodiscard]] platform::SocketBufferSizes socketBuffers() const { return m_socket_buffers; }
+
+    /// Payload bytes the socket accepted for sending (every datagram, its token trailer included),
+    /// since construction.
     std::uint64_t bytesSent() const { return m_bytes_sent.load(std::memory_order_relaxed); }
     std::uint64_t bytesReceived() const { return m_bytes_received.load(std::memory_order_relaxed); }
 
@@ -222,6 +242,9 @@ class UdpChannel : public Channel {
     std::uint32_t m_next_message_id = 0;  ///< the next fragmentPayload id; random at construction
     std::uint64_t m_oversize_drops = 0;   ///< see oversizeDrops
     bool m_oversize_logged = false;       ///< the first oversize drop has printed its line
+    platform::SocketBufferSizes m_socket_buffers;   ///< see socketBuffers
+    bool m_send_failure_logged = false;             ///< the first send failure has printed its line
+    std::atomic<std::uint64_t> m_send_failures{0};  ///< see sendFailures
     std::atomic<std::uint64_t> m_bytes_sent{0};
     std::atomic<std::uint64_t> m_bytes_received{0};
 };

@@ -51,6 +51,15 @@ void closeSocket(SocketHandle socket);
 /// POSIX and a millisecond DWORD on Windows).
 [[nodiscard]] bool setReceiveTimeout(SocketHandle socket, std::chrono::milliseconds timeout);
 
+/// \brief Asks for `requested` send and receive buffer sizes (a field <= 0 is left alone) and
+///   returns the sizes the OS then reports.
+/// \detail Best effort: a refused request leaves the socket usable, and a size that cannot be
+///   read back is 0. Linux caps each request at net.core.wmem_max / rmem_max and reports twice
+///   the granted value; Windows grants the request.
+/// \pre isValidSocket(socket).
+[[nodiscard]] SocketBufferSizes requestSocketBuffers(SocketHandle socket,
+                                                     SocketBufferSizes requested);
+
 /// This thread's last socket failure (errno / WSAGetLastError).
 /// @pre Called immediately after the failing call; any intervening call may
 /// overwrite it.

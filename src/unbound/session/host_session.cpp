@@ -106,7 +106,10 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
     // other stranger datagram is dropped at the transport.
     link.setLatchFilter(static_cast<std::uint8_t>(MessageType::k_hello));
     link.setLogNewPeers(true);
-    printHostingBanner(port);
+    printHostingBanner(
+        port, link.socketBuffers(),
+        platform::SocketBufferSizes{.send_bytes = UdpChannel::k_requested_send_buffer_bytes,
+                                    .receive_bytes = UdpChannel::k_requested_receive_buffer_bytes});
     app::HostPortMapping const port_mapping(upnp_enabled, port);
     std::printf("[net] waiting for a joiner to --connect\n");
 

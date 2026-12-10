@@ -411,13 +411,24 @@ void drawScoreboardBody(std::vector<unbound::ScoreRow> const& rows,
 
 void drawScoreboard(std::vector<unbound::ScoreRow> const& rows, unbound::ModeKind mode,
                     ColorPalette const& palette, int window_width, int window_height) {
-    ImGui::SetNextWindowPos(ImVec2(window_width * 0.5f, window_height * 0.12f), ImGuiCond_Always,
+    float const top = static_cast<float>(window_height) * k_scoreboard_top_fraction;
+    ImGui::SetNextWindowPos(ImVec2(static_cast<float>(window_width) * 0.5f, top), ImGuiCond_Always,
                             ImVec2(0.5f, 0.0f));
     ImGui::Begin("Scoreboard", nullptr,
                  ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse |
                      ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings);
     std::vector<ui::ScoreboardColumn> const columns = ui::visibleScoreboardColumns(mode);
-    drawScoreboardBody(rows, ui::layoutScoreboard(rows), columns, palette,
+    std::vector<ui::ScoreboardBlock> const blocks = ui::layoutScoreboard(rows);
+    // The window grows down from `top`; the rows that fit above the bottom margin, under the
+    // title bar and inside the padding and frames, are shown.
+    ImGuiStyle const& style = ImGui::GetStyle();
+    float const table_height = static_cast<float>(window_height) - top -
+                               k_scoreboard_bottom_margin_px - ImGui::GetFrameHeight() -
+                               (2.0f * style.WindowPadding.y) - k_scoreboard_frame_thickness_px;
+    std::size_t const row_capacity = ui::scoreboardRowCapacity(
+        table_height, ImGui::GetTextLineHeight() + (2.0f * style.CellPadding.y),
+        k_scoreboard_block_gap_px, blocks.size());
+    drawScoreboardBody(rows, ui::fitScoreboardBlocks(blocks, rows, row_capacity), columns, palette,
                        ImGuiTableFlags_SizingFixedFit);
     ImGui::End();
 }

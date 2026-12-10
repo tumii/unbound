@@ -7,6 +7,7 @@
 #include <random>
 #include <span>
 #include <stdexcept>
+#include <string>
 #include <utility>
 
 #include "src/unbound/net/fragment.hpp"
@@ -114,6 +115,11 @@ UdpChannel::UdpChannel(std::uint16_t local_port)
     // still liable to the ICMP-port-unreachable receive error udp_channel.hpp's receive() also
     // tolerates.
     (void)platform::disableUdpConnectionReset(m_fd);
+    // Deep buffers absorb a host's per-cadence burst to every joiner and the inputs that queue
+    // up during a long tick; best effort, so a capped grant still leaves a working socket.
+    m_socket_buffers = platform::requestSocketBuffers(
+        m_fd, platform::SocketBufferSizes{.send_bytes = k_requested_send_buffer_bytes,
+                                          .receive_bytes = k_requested_receive_buffer_bytes});
 
     sockaddr_in addr{};
     addr.sin_family = AF_INET;
@@ -140,6 +146,9 @@ UdpChannel::UdpChannel(UdpChannel&& other) noexcept
       m_next_message_id(other.m_next_message_id),
       m_oversize_drops(other.m_oversize_drops),
       m_oversize_logged(other.m_oversize_logged),
+      m_socket_buffers(other.m_socket_buffers),
+      m_send_failure_logged(other.m_send_failure_logged),
+      m_send_failures(other.m_send_failures.load(std::memory_order_relaxed)),
       m_bytes_sent(other.m_bytes_sent.load(std::memory_order_relaxed)),
       m_bytes_received(other.m_bytes_received.load(std::memory_order_relaxed)) {
     other.m_fd = platform::k_invalid_socket;
@@ -161,6 +170,10 @@ UdpChannel& UdpChannel::operator=(UdpChannel&& other) noexcept {
         m_next_message_id = other.m_next_message_id;
         m_oversize_drops = other.m_oversize_drops;
         m_oversize_logged = other.m_oversize_logged;
+        m_socket_buffers = other.m_socket_buffers;
+        m_send_failure_logged = other.m_send_failure_logged;
+        m_send_failures.store(other.m_send_failures.load(std::memory_order_relaxed),
+                              std::memory_order_relaxed);
         m_bytes_sent.store(other.m_bytes_sent.load(std::memory_order_relaxed),
                            std::memory_order_relaxed);
         m_bytes_received.store(other.m_bytes_received.load(std::memory_order_relaxed),
@@ -199,13 +212,22 @@ void UdpChannel::sendToAddress(std::uint32_t addr, std::uint16_t port,
     dest.sin_family = AF_INET;
     dest.sin_addr.s_addr = addr;
     dest.sin_port = port;
-    // Best-effort, exactly like the wire: a failed send is silently dropped,
-    // indistinguishable from a datagram lost in flight.
+    // Best-effort, exactly like the wire: a failed send is dropped like a datagram lost in
+    // flight, but counted (sendFailures) so a full send buffer shows.
     auto const sent =
         ::sendto(m_fd, platform::sendBuffer(bytes.data()), platform::bufferLen(bytes.size()), 0,
                  reinterpret_cast<sockaddr*>(&dest), sizeof(dest));
-    if (sent > 0)
-        m_bytes_sent.fetch_add(static_cast<std::uint64_t>(sent), std::memory_order_relaxed);
+    if (sent < 0) {
+        std::string const reason = platform::lastSocketErrorText();
+        m_send_failures.fetch_add(1, std::memory_order_relaxed);
+        if (!m_send_failure_logged) {
+            m_send_failure_logged = true;
+            std::printf("[net] an outgoing datagram of %zu bytes was not sent: %s\n", bytes.size(),
+                        reason.c_str());
+        }
+        return;
+    }
+    m_bytes_sent.fetch_add(static_cast<std::uint64_t>(sent), std::memory_order_relaxed);
 }
 
 std::vector<std::vector<std::byte>> UdpChannel::wireDatagrams(std::vector<std::byte> const& payload,
@@ -343,17 +365,13 @@ std::vector<Datagram> UdpChannel::receive() {
                     std::uint64_t const expected =
                         tokenForAddress(m_session_secret, src.sin_addr.s_addr, src.sin_port);
                     if (!hasValidToken(buf.data(), un, expected)) {
-                        std::vector<std::byte> const challenge = challengeDatagram(expected);
-                        ::sendto(m_fd, platform::sendBuffer(challenge.data()),
-                                 platform::bufferLen(challenge.size()), 0,
-                                 reinterpret_cast<sockaddr*>(&src), src_len);
+                        sendToAddress(src.sin_addr.s_addr, src.sin_port,
+                                      challengeDatagram(expected));
                         continue;
                     }
                     std::vector<std::byte> const reply = it->second();
                     for (std::vector<std::byte> const& d : wireDatagrams(reply, false)) {
-                        ::sendto(m_fd, platform::sendBuffer(d.data()),
-                                 platform::bufferLen(d.size()), 0,
-                                 reinterpret_cast<sockaddr*>(&src), src_len);
+                        sendToAddress(src.sin_addr.s_addr, src.sin_port, d);
                     }
                     continue;
                 }
@@ -380,10 +398,7 @@ std::vector<Datagram> UdpChannel::receive() {
                 std::uint64_t const expected =
                     tokenForAddress(m_session_secret, src.sin_addr.s_addr, src.sin_port);
                 if (!hasValidToken(buf.data(), un, expected)) {
-                    std::vector<std::byte> const challenge = challengeDatagram(expected);
-                    ::sendto(m_fd, platform::sendBuffer(challenge.data()),
-                             platform::bufferLen(challenge.size()), 0,
-                             reinterpret_cast<sockaddr*>(&src), src_len);
+                    sendToAddress(src.sin_addr.s_addr, src.sin_port, challengeDatagram(expected));
                     continue;
                 }
                 payload_len = un - k_token_bytes;

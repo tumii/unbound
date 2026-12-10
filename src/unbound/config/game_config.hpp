@@ -293,9 +293,10 @@ struct GameConfig {
     // -- Serving (listen-server AND the dedicated `--serve` runnable) --
     // Shown in the server browser / Play tab via the k_server_info query.
     std::string server_name = "unbound server";
-    // Enforced once multi-joiner lands (the host serves ONE joiner today);
-    // carried in server info from day one so browsers can display it.
-    int max_players = 8;
+    // Admission limit: connected joiners (spawned or not, spectators included) plus the
+    // listen host's own ego; bots do not count. Range 1-64; the default seats a 16v16.
+    // Carried in server info so browsers can display it.
+    int max_players = 32;
     // Whether a served session clamps every client to a shared plane. "none"
     // (default) = unclamped: each client's view decides its heading (third/
     // first get free mouselook heading). "y0" = clamped to the fixed y=0
