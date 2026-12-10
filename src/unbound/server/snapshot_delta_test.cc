@@ -35,6 +35,8 @@ namespace unbound {
 namespace {
 
 constexpr int k_period = 5;
+/// Agents enough that their records alone pass 255 snapshot parts.
+constexpr std::size_t k_lean_overflow_agents = 8'000;
 
 /// \brief A host on `link`'s server end sending snapshots every k_period ticks.
 std::unique_ptr<GameHost> makeDeltaHost(GameMap const& map, WorldState const& initial,
@@ -357,6 +359,46 @@ TEST(SnapshotSizeFallbackTest, AFullSnapshotOverTheLimitGoesOutLeanAndDeltasFoll
     EXPECT_TRUE(next->delta);
     EXPECT_EQ(next->base_ns, first->tickNs());
     EXPECT_EQ(next->decoded->world.agents.size(), host.state().agents.size());
+}
+
+/// \brief The ego agent plus `count` more agents 2 m apart on a grid on the flat map.
+std::vector<PlayerState> agentCrowd(std::size_t count) {
+    std::vector<PlayerState> out = oneAgentWorld().agents;
+    out.reserve(count + 1);
+    for (std::size_t i = 0; i < count; ++i) {
+        auto const x = static_cast<double>(i % 100) * 2000.0 - 100'000.0;
+        auto const z = static_cast<double>(i / 100) * 2000.0 + 10'000.0;
+        out.push_back(makeAgent(x, z, k_ego_agent_id + 1 + i));
+    }
+    return out;
+}
+
+// A snapshot whose lean records (agents) alone need more parts than a part header can count is not
+// sent at all: no part reaches the joiner, tick() does not throw, and each skip is counted.
+TEST(SnapshotSizeFallbackTest, ALeanSnapshotOverTheLimitIsSkipped) {
+    GameMap const map = makeFlatMap();
+    WorldState initial = oneAgentWorld();
+    initial.agents = agentCrowd(k_lean_overflow_agents);
+    LoopbackLink link;
+    std::unique_ptr<GameHost> const owned = makeDeltaHost(map, initial, link);
+    GameHost& host = *owned;
+    Channel& client = link.client();
+    client.send(encodeHello());
+
+    int parts = 0;
+    for (int t = 0; t < 2 * k_period; ++t) {
+        link.advance();
+        host.poll();
+        ASSERT_NO_THROW(host.tick());
+        for (auto const& [from, dg] : client.receive()) {
+            if (messageType(dg) == MessageType::k_snapshot_part) ++parts;
+        }
+    }
+    ASSERT_GT(host.state().agents.size(), k_lean_overflow_agents)
+        << "test setup: the agents are gone";
+    EXPECT_EQ(parts, 0);
+    EXPECT_GE(host.snapshotsSkippedForSize(), 2U);
+    EXPECT_EQ(host.snapshotsSentLeanForSize(), 0U);
 }
 
 /// \brief The map generations of the k_snapshot_part datagrams `client` receives over `ticks`

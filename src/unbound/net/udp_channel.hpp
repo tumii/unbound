@@ -183,7 +183,7 @@ class UdpChannel : public Channel {
     static constexpr int k_requested_send_buffer_bytes = 4 * 1024 * 1024;
     /// \brief The receive buffer the constructor asks the OS for, in bytes.
     static constexpr int k_requested_receive_buffer_bytes = 1024 * 1024;
-    /// \brief The socket's buffer sizes as the OS reported them after the constructor asked for
+    /// \brief The socket's buffer sizes as the OS granted them after the constructor asked for
     ///   k_requested_send_buffer_bytes and k_requested_receive_buffer_bytes
     ///   (platform::requestSocketBuffers; Linux caps the grant at net.core.wmem_max / rmem_max).
     [[nodiscard]] platform::SocketBufferSizes socketBuffers() const { return m_socket_buffers; }

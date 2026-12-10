@@ -329,15 +329,16 @@ class GameHost {
     /// \brief Two-tier cadence: a joiner's first snapshot is FULL (every section), and so is its
     ///   n-th snapshot (counted from 0 since its Hello or the last changeMap) whenever
     ///   (n + phase) % k_full_snapshot_period == 0; the others are LEAN (agents and deployables).
-    /// \detail The phase is the joiner's slot index (its place among the connected joiners, in join
-    /// order) modulo
-    ///   k_full_snapshot_period, taken when its slot opens and again at every changeMap, so after
-    ///   a map change at most ceil(joiners / k_full_snapshot_period) of the later cadence ticks'
-    ///   snapshots are full per tick, not all of them on one tick. Size fallback: a full snapshot
-    ///   whose parts would number over 255 (the part header's count is one byte) is sent as the
-    ///   lean one instead and recorded as lean (snapshotsSentLeanForSize()); a lean one over 255
-    ///   parts is not sent at all and not recorded (snapshotsSkippedForSize()). The first of each
-    ///   prints one line to stdout. Neither throws out of tick().
+    /// \detail The phase is the joiner's slot index (its place among the connected joiners, in
+    ///   join order) modulo k_full_snapshot_period, taken when its slot opens and again at every
+    ///   changeMap, so after a map change at most ceil(joiners / k_full_snapshot_period) of the
+    ///   later cadence ticks' snapshots are full per tick, not all of them on one tick. Size
+    ///   fallback: a full snapshot whose parts would number over 255 (the part header's count is
+    ///   one byte) is sent as the lean one instead and recorded as lean
+    ///   (snapshotsSentLeanForSize()); a lean one over 255 parts is not sent at all and not
+    ///   recorded (snapshotsSkippedForSize()), yet still counts as the n-th, so a skipped first
+    ///   snapshot leaves the next one to the phase rule. The first of each prints one line to
+    ///   stdout. Neither throws out of tick().
     /// \detail Delta rule, per joiner: an ack (k_snapshot_ack) counts only when its tick is one of
     ///   the last 64 cadence snapshots this host sent that joiner since its Hello or the last
     ///   changeMap, and is newer than the joiner's current acked tick; other acks are ignored.
