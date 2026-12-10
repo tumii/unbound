@@ -48,7 +48,7 @@ Page shape:
 - Each of `story-core`, `story-deep`, `story-merc` holds one `figure.concept` with one `img`
   whose src starts with `data:image/webp;base64,` and whose title is "AI-generated, non-final
   concept art", and a `figcaption` with the same text.
-- `engine-windows` holds no `.badge`; `engine-browser` holds one `.badge.partial`.
+- `engine-windows` holds no `.badge`; `engine-browser` holds one `.badge.planned`.
   `visuals-colours` holds one `.badge.partial` and no `.badge.planned`.
 - No element id or `#equipment/weapon-` link is made from a HIDDEN_WEAPONS row's card slug,
   and the row's display name appears nowhere on the page.

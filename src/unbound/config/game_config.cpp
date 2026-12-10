@@ -514,15 +514,6 @@ DomainParseResult parseGameConfigDomain(ConfigSection section, std::string const
                                         GameConfig const& base) {
     DomainParseResult result;
     result.config = base;
-    // A key resolved through canonicalLoadoutKey is
-    // applied only AFTER every exact-key line in the file has landed (below), and only for a
-    // canonical key no exact-key line already set -- so the new key wins regardless of which
-    // line comes first. Held as (canonical key, value, original key -- for the warning text) in
-    // file order; a repeated alias for the same position still resolves last-one-wins among
-    // themselves, same as an ordinary repeated key would.
-    std::vector<std::array<std::string, 3>> pending_aliases;
-    std::set<std::string> exactly_set_keys;
-
     std::istringstream stream(text);
     std::string line;
     int line_number = 0;
@@ -557,38 +548,11 @@ DomainParseResult parseGameConfigDomain(ConfigSection section, std::string const
             if (!applyField(field->spec, value, &result.config)) {
                 result.warnings.push_back(badValueNote(field->spec, key, value));
             }
-            exactly_set_keys.insert(key);
-            continue;
-        }
-        std::string_view const canonical = canonicalLoadoutKey(key);
-        if (!canonical.empty()) {
-            pending_aliases.push_back({std::string(canonical), value, key});
             continue;
         }
         result.warnings.push_back("config: unknown key '" + key + "' -- ignored");
     }
 
-    for (auto const& [canonical_key, value, original_key] : pending_aliases) {
-        if (exactly_set_keys.count(canonical_key) != 0) continue;  // the new key already won
-        FieldDescriptor const* field = nullptr;
-        for (FieldDescriptor const& candidate : fieldDescriptors()) {
-            if (candidate.key == canonical_key) {
-                field = &candidate;
-                break;
-            }
-        }
-        if (field == nullptr) continue;  // canonicalLoadoutKey only ever names a real descriptor
-        if (field->section != section) {
-            result.errors.push_back("config: '" + original_key + "' belongs to the '" +
-                                    std::string(configSectionName(field->section)) +
-                                    "' domain, not '" + std::string(configSectionName(section)) +
-                                    "' -- rejected");
-            continue;
-        }
-        if (!applyField(field->spec, value, &result.config)) {
-            result.warnings.push_back(badValueNote(field->spec, original_key, value));
-        }
-    }
     return result;
 }
 

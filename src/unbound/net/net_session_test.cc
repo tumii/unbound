@@ -50,7 +50,7 @@
 
 // End-to-end netcode over the transport seam: a headless GameServer and
 // GameClient exchanging *serialized* snapshots and inputs across a LoopbackLink
-// with latency, jitter, and loss. Any real Channel (UDP/WebSocket) drives this
+// with latency, jitter, and loss. Any real Channel (UDP) drives this
 // same loop unchanged. Everything is deterministic (fixed sim + seeded link), so
 // a whole lossy session is bit-for-bit reproducible.
 namespace unbound {

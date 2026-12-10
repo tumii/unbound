@@ -4,7 +4,7 @@ load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 
 # Transport seam: a datagram-oriented Channel interface plus an in-process,
 # deterministic lossy/jittery loopback implementation of it. This is the
-# stand-in a real UDP/WebSocket socket will later replace, letting the
+# stand-in a real UDP socket replaces, letting the
 # server<->client rollback loop run under adverse network conditions in a plain
 # headless unit test. No SDL, no OS sockets, no wall clock.
 # Pure fragment codec: splits a payload over one datagram into fragments and reassembles them
@@ -32,14 +32,12 @@ cc_library(
     srcs = [
         "loopback_link.cpp",
         "udp_channel.cpp",
-        "websocket_channel.cpp",
     ],
     hdrs = [
         "channel.hpp",
         "loopback_link.hpp",
         "peer.hpp",
         "udp_channel.hpp",
-        "websocket_channel.hpp",
     ],
     visibility = ["//visibility:public"],
     deps = [
@@ -77,7 +75,7 @@ cc_test(
 
 # The two blocking calls' one automated check (Test contract): a short discovery timeout must
 # still bound the call and neither function may throw, even with no LAN/multicast reachable here.
-# Opens real sockets like udp_channel_test/websocket_channel_test, hence the same tag.
+# Opens real sockets like udp_channel_test, hence the same tag.
 cc_test(
     name = "port_mapping_network_test",
     srcs = ["port_mapping_network_test.cc"],
@@ -465,49 +463,6 @@ cc_test(
         "//unbound/state:rules",
         "//unbound/state:world",
         "//unbound/state:rubber_patch",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
-# The RFC 6455 transport (browser-client leg) behind the same Channel
-# interface; loopback TCP, skipped where unavailable.
-cc_test(
-    name = "websocket_channel_test",
-    srcs = ["websocket_channel_test.cc"],
-    tags = ["requires-network"],
-    deps = [
-        ":net",
-        "//src/unbound/platform:socket",
-        "//src/unbound/platform:socket_os",
-        "//src/unbound/platform:socket_types",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
-# The drop-in proof: the UDP session's join/spawn/step/snapshot flow, driven
-# over WebSocketChannels unchanged.
-cc_test(
-    name = "ws_session_test",
-    srcs = ["ws_session_test.cc"],
-    tags = ["requires-network"],
-    deps = [
-        ":messages",
-        ":net",
-        ":reliable_stream",
-        "//src/unbound/client:game_client",
-        "//src/unbound/server:game_host",
-        "//src/unbound/testing:net_test_util",
-        "//src/unbound/testing:snapshot_receiver",
-        "//src/unbound/world:map_data",
-        "//unbound/common:suit",
-        "//unbound/common:types",
-        "//unbound/common:units",
-        "//unbound/state:agent",
-        "//unbound/state:agent_identity",
-        "//unbound/state:controls",
-        "//unbound/state:world",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

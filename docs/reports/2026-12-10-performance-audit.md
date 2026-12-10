@@ -100,7 +100,7 @@ Line numbers are from the branch head.
 7. **Reliable stream resend policy (P73, P75).**
    Where: the host's resend interval is the snapshot period (5 ticks, 50 ms), `src/unbound/server/game_host.cpp:1164`; the client resends every tick, `src/unbound/session/client_session.cpp:456`; `drainOutgoing`, `src/unbound/net/reliable_stream.cpp:58`.
    Cost: the reliable downstream is sent about 1 + RTT/50 ms times. The upstream sends RTT/10 ms copies of every action, about 20-25 KB/s extra per firing client at 100 ms. A stalled joiner has its whole outbox resent at 20 Hz.
-   Fix: smoothed RTT per stream (Karn's rule), resend at max(50 ms, 1.5 × SRTT), exponential backoff, and a cap on resends per drain. Keep resends on WebSocket, because it drops frames on would-block.
+   Fix: smoothed RTT per stream (Karn's rule), resend at max(50 ms, 1.5 × SRTT), exponential backoff, and a cap on resends per drain.
    Size: medium. Wire: timing only, not the format. Netcode: yes.
 8. **Agent posing on the client: no pose cache, off-screen resolves, hand-follow substeps, no level of detail (P35, P51, P36, P54, P53, P61).**
    Where: `src/unbound/render/renderer3d_impl.cpp:605-607` (resolves run for every agent before the cull at `:1912`); the `addSuitBody` family in `src/unbound/render/entity_effects.cpp`; the substep walk in `src/unbound/animation/hand_follow.cpp:224` with `k_hand_follow_substep_ns` = 1 ms (`hand_follow.hpp:40`).

@@ -244,7 +244,7 @@ class LabelsTest(unittest.TestCase):
             return [b for b in section(ident).find_all(cls='badge')
                     if kind is None or kind in b.classes]
         self.assertEqual(badges('engine-windows'), [])
-        self.assertEqual(len(badges('engine-browser', 'partial')), 1)
+        self.assertEqual(len(badges('engine-browser', 'planned')), 1)
         self.assertEqual(len(badges('visuals-colours', 'partial')), 1)
         self.assertEqual(badges('visuals-colours', 'planned'), [])
 
