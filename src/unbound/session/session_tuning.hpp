@@ -4,8 +4,6 @@
 
 // Session tuning constants shared by the server threads.
 
-#include <cstdint>
-
 #include "src/unbound/shell/killcam.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/kinematics/tuning.hpp"

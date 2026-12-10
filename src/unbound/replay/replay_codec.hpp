@@ -43,12 +43,13 @@ struct DecodedReplay {
 ///   "replay: recorded with " + formatGameVersion(file's) + ", this build is " +
 ///   formatGameVersion(k_game_version); a snapshot version (offset 7) other than
 ///   k_snapshot_format_version; then a role byte >= k_role_count, a fidelity byte >=
-///   k_fidelity_count, a stem cut short, a record kind byte >= k_record_kind_count, or a record
-///   time smaller than the previous record's (equal times are accepted). A trailing record with
-///   fewer than k_record_header_bytes bytes, or with fewer payload bytes than its length says, is
-///   dropped and sets `truncated`; everything before it is returned. A header with no records
-///   decodes to an empty `records`, `truncated == false`. The kind and time of a record whose
-///   13-byte fixed part is complete are checked before its payload length is.
+///   k_fidelity_count, a stem cut short, a record kind byte >= k_record_kind_count or equal to
+///   k_unassigned_record_kind, or a record time smaller than the previous record's (equal times
+///   are accepted). A trailing record with fewer than k_record_header_bytes bytes, or with fewer
+///   payload bytes than its length says, is dropped and sets `truncated`; everything before it is
+///   returned. A header with no records decodes to an empty `records`, `truncated == false`. The
+///   kind and time of a record whose 13-byte fixed part is complete are checked before its payload
+///   length is.
 [[nodiscard]] DecodedReplay decodeReplay(std::span<std::byte const> bytes);
 
 /// \brief A file's header and time range, found without copying any payload.

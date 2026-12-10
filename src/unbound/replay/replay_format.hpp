@@ -34,7 +34,8 @@ inline constexpr std::uint8_t k_role_count = 2;
 ///   presentation, sync/serialization.hpp), `k_world_delta` `encodeByteDelta` of those bytes
 ///   against the previous world record's full bytes; `k_input_key` / `k_input_delta` the same for
 ///   `serializeWorldInput`; `k_message` one complete wire datagram, verbatim; `k_viewer` a
-///   little-endian `u64` agent id (the agent whose view the file follows).
+///   little-endian `u64` agent id (the agent whose view the file follows). Kind byte
+///   k_unassigned_record_kind is no kind: decoding rejects it.
 /// \detail The viewer at a recording time is the agent of the latest k_viewer record at or before
 ///   it, counted from the latest k_world_key at or before it (a keyframe group restates the viewer
 ///   when one is known). No such k_viewer record -- a keyframe group without one, or a file with
@@ -46,10 +47,13 @@ enum class RecordKind : std::uint8_t {
     k_world_delta = 1,
     k_input_key = 2,
     k_input_delta = 3,
-    k_message = 4,
-    k_viewer = 5,
+    // 4 is unassigned (k_unassigned_record_kind).
+    k_message = 5,
+    k_viewer = 6,
 };
-inline constexpr std::uint8_t k_record_kind_count = 6;
+inline constexpr std::uint8_t k_record_kind_count = 7;
+/// \brief The one kind byte below k_record_kind_count that names no RecordKind.
+inline constexpr std::uint8_t k_unassigned_record_kind = 4;
 
 /// \brief "UBRP" read little-endian.
 inline constexpr std::uint32_t k_replay_magic = 0x50524255;
