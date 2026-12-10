@@ -12,6 +12,7 @@ cc_binary(
     deps = [
         "//unbound/common:color",
         "//unbound/common:extension",
+        "//unbound/common:game_version",
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/common:weapon",
@@ -35,6 +36,7 @@ cc_binary(
     srcs = ["info_stats_reference.cc"],
     deps = [
         "//unbound/common:extension",
+        "//unbound/common:game_version",
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/common:weapon",
