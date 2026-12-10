@@ -79,11 +79,13 @@ struct GameVersionRecord {
 }
 
 /// \brief Every released version, oldest first. A row is appended only at the end of a plan
-///   series whose kernel hashes, snapshot version or replay layout differ from the last row.
+///   series whose kernel hashes, snapshot version, replay layout or net message layout differ
+///   from the last row.
 ///   Rows are never edited or removed.
 inline constexpr std::array k_game_versions = {
     GameVersionRecord{{26, 49, 'A'}, 0xee984015f120775cULL, 0xeab0b9a4ca1916aaULL, 84},
     GameVersionRecord{{26, 50, 'A'}, 0xe873cc075fe586f1ULL, 0xfb37eaff72c91d7aULL, 85},
+    GameVersionRecord{{26, 50, 'B'}, 0xe873cc075fe586f1ULL, 0xfb37eaff72c91d7aULL, 85},
 };
 static_assert(isGameVersionTableValid(k_game_versions));
 
