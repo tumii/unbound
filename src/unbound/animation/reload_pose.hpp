@@ -52,7 +52,7 @@ inline constexpr double k_reload_pose_out = 0.8;
 ///   `r = clamp(e, b.lo_deg, b.hi_deg)` and `s = reloadPoseShare(progress)`: `aim` unchanged
 ///   (every member equal) when `s == 0` or `r == e`; otherwise `aim` with `frame = H cos(q) +
 ///   (0, 0, 1) sin(q)`, where `q = e + (r - e) s` in degrees and `H =
-///   detail::headingBasis(aim.frame).horizontal`. `target` and `large_frame` are unchanged. So the
+///   detail::headingBasis(aim.frame).horizontal`. `target` and `launch_frame` are unchanged. So the
 ///   frame is unit, has `aim.frame`'s heading and the elevation `q`; at `s == 1` the elevation is
 ///   `r`. Pure.
 /// \pre `aim.frame` unit; `state.live.slots.current < k_inventory_slot_count`;
