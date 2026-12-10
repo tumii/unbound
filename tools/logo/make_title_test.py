@@ -269,5 +269,121 @@ class MainTest(unittest.TestCase):
                 self.assertEqual(fh.read(), t.title_svg("grab a flag", "in unbound", 1920, 1080))
 
 
+
+
+KICKER = "today we learn about"
+LONG_KICKER = " ".join(["kicker"] * 20)
+
+
+class KickerTest(unittest.TestCase):
+    def assertNear(self, a, b):
+        self.assertLessEqual(abs(a - b), TOL, f"{a} != {b}")
+
+    def check_relations(self, title, kicker, width=1920, height=1080):
+        lay = t.title_layout(title, "in unbound", width, height, kicker=kicker)
+        s, ti, tg, ki = lay["scale"], lay["title"], lay["tagline"], lay["kicker"]
+        self.assertNear((ki["left"] + ki["right"]) / 2, width / 2)
+        self.assertNear(ti["top"] - ki["bottom"], t.LINE_GAP * s)
+        self.assertNear((ki["top"] + tg["bottom"]) / 2, height / 2)
+        self.assertNear((ti["left"] + ti["right"]) / 2, width / 2)
+        self.assertNear(tg["right"], ti["right"])
+        self.assertNear(tg["top"] - ti["bottom"], make_logo.STROKE * s)
+        # The kicker box is the line box at tagline scale.
+        ks = s * t.TAGLINE_SCALE
+        self.assertNear(ki["top"], ki["baseline"] + t.BOX_TOP * ks)
+        self.assertNear(ki["bottom"], ki["baseline"] + t.BOX_BOTTOM * ks)
+        return lay
+
+    def test_relations_short_title_wider_kicker(self):
+        lay = self.check_relations("jetting", KICKER)
+        self.assertGreater(visible(lay["kicker"]), visible(lay["title"]))
+
+    def test_relations_long_title_narrower_kicker(self):
+        lay = self.check_relations("midair a friend", "today")
+        self.assertLess(visible(lay["kicker"]), visible(lay["title"]))
+
+    def test_relations_at_other_sizes(self):
+        for width, height in SIZES:
+            with self.subTest(size=(width, height)):
+                self.check_relations("jetting", "today", width, height)
+
+    def test_kicker_without_tagline_centres_kicker_to_title(self):
+        lay = t.title_layout("jetting", "", 1920, 1080, kicker=KICKER)
+        self.assertIsNone(lay["tagline"])
+        self.assertNear((lay["kicker"]["top"] + lay["title"]["bottom"]) / 2, 540)
+
+    def test_empty_kicker_equals_old_result(self):
+        for tagline in TAGLINES:
+            with self.subTest(tagline=tagline):
+                old = t.title_layout("grab a flag", tagline, 1920, 1080)
+                self.assertEqual(t.title_layout("grab a flag", tagline, 1920, 1080, kicker=""),
+                                 old)
+                self.assertIsNone(old["kicker"])
+                self.assertEqual(t.title_svg("grab a flag", tagline, 1920, 1080, kicker=""),
+                                 t.title_svg("grab a flag", tagline, 1920, 1080))
+
+    def test_bad_kicker_message(self):
+        with self.assertRaises(ValueError) as cm:
+            t.title_layout("grab", "in unbound", 1920, 1080, kicker="to,day")
+        self.assertEqual(str(cm.exception), "kicker: unsupported character ','")
+
+    def test_kicker_too_wide_message(self):
+        w = visible(t.title_layout("a", "", 8000, 1080, kicker=LONG_KICKER)["kicker"])
+        self.assertGreater(w, 0.9 * 1920)
+        with self.assertRaises(ValueError) as cm:
+            t.title_layout("a", "", 1920, 1080, kicker=LONG_KICKER)
+        self.assertEqual(str(cm.exception),
+                         f"kicker is {round(w)} px wide, more than 90 % of the frame's 1920 px")
+
+    def test_check_order_with_kicker(self):
+        cases = (
+            (("grab", "in unbound", 63, 1080, ","), "size must be at least 64x64"),
+            (("Grab", "in unbound", 1920, 1080, ","), "unsupported character 'G'"),
+            (("grab", "in ,", 1920, 1080, ","), "tagline: unsupported character ','"),
+            ((LONG, "in unbound", 1920, 1080, ","), "kicker: unsupported character ','"),
+            ((LONG, LONG_TAG, 1920, 1080, LONG_KICKER), "title is "),
+            (("a", LONG_TAG, 1920, 1080, LONG_KICKER), "tagline is "),
+        )
+        for (title, tagline, w, h, kicker), prefix in cases:
+            for fn in (t.title_layout, t.title_svg):
+                with self.subTest(fn=fn.__name__, title=title, kicker=kicker):
+                    with self.assertRaises(ValueError) as cm:
+                        fn(title, tagline, w, h, kicker=kicker)
+                    self.assertTrue(str(cm.exception).startswith(prefix), str(cm.exception))
+
+    def test_svg_draws_kicker_group_only_with_a_kicker(self):
+        with_k = ET.fromstring(t.title_svg("jetting", "in unbound", 1920, 1080, kicker=KICKER))
+        without = ET.fromstring(t.title_svg("jetting", "in unbound", 1920, 1080))
+        kick = [e for e in with_k.iter() if (e.get("id") or "").startswith("kicker")]
+        self.assertTrue(kick)
+        self.assertFalse([e for e in without.iter() if (e.get("id") or "").startswith("kicker")])
+        ids = [e.get("id") for e in with_k.iter() if e.get("id") is not None]
+        self.assertEqual(len(ids), len(set(ids)))
+
+    @unittest.skipIf(shutil.which("rsvg-convert") is None, "rsvg-convert not installed")
+    def test_cli_kicker_reaches_the_svg(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out, svg = os.path.join(tmp, "t.png"), os.path.join(tmp, "t.svg")
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                code = t.main(["jetting", out, "--kicker", KICKER, "--svg", svg])
+            self.assertEqual(code, 0, err.getvalue())
+            with open(svg, encoding="utf-8") as f:
+                doc = f.read()
+            self.assertEqual(doc, t.title_svg("jetting", "in unbound", 1920, 1080, kicker=KICKER))
+            self.assertTrue(
+                [e for e in ET.fromstring(doc).iter() if (e.get("id") or "").startswith("kicker")]
+            )
+
+    def test_cli_bad_kicker_exits_2(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                code = t.main(["jetting", os.path.join(tmp, "t.png"), "--kicker", "X,"])
+            self.assertEqual(code, 2)
+            self.assertTrue(err.getvalue().startswith("make_title: kicker: "), err.getvalue())
+            self.assertEqual(os.listdir(tmp), [])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -46,3 +46,33 @@ py_test(
     target_compatible_with = ["@platforms//os:linux"],
     deps = [":assemble"],
 )
+
+py_test(
+    name = "lesson_test",
+    srcs = ["lesson_test.py"],
+    legacy_create_init = False,
+    main = "lesson_test.py",
+    deps = [
+        ":assemble",
+        ":lesson",
+        "//tools/clip_edit:edit",
+    ],
+)
+
+# A two-point lesson built for real from generated captures, checked with ffprobe; skips without
+# ffmpeg, ffprobe or rsvg-convert.
+py_test(
+    name = "lesson_smoke_test",
+    srcs = ["lesson_smoke_test.py"],
+    legacy_create_init = False,
+    main = "lesson_smoke_test.py",
+    tags = [
+        "manual",
+        "smoke",
+    ],
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        ":assemble",
+        ":lesson",
+    ],
+)

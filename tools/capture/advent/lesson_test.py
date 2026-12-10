@@ -1,0 +1,706 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
+"""Tests lesson.py against its docstrings and LESSON.md: wrap_text, load_lesson, panel_svg,
+summary_svg, expected_length_ms, build_edit, main."""
+
+import contextlib
+import copy
+import io
+import json
+import math
+import os
+import pathlib
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+import unittest.mock
+import xml.etree.ElementTree as ET
+
+import assemble
+import edit
+import lesson
+
+SVG = "{http://www.w3.org/2000/svg}"
+GREEN = "#8fd6a0"
+PANEL_TEXT_W = 328  # documented text width of the info panel
+HAS_FFMPEG = bool(shutil.which("ffmpeg") and shutil.which("ffprobe"))
+TIMING = {"logo_ms": 2000, "logo_hold_ms": 300, "logo_fade_ms": 1000, "title_ms": 1500,
+          "ad_ms": 4000, "fade_ms": 300}  # fmt: skip
+ASSETS = {name: f"/abs/{name}.png" for name in ("logo_from", "logo", "title", "summary", "ad")}
+
+
+def limit(px, em, width=PANEL_TEXT_W):
+    return math.floor(width / (px * em))
+
+
+def valid_lesson():
+    return {
+        "logo_from": "core.effect",
+        "kicker": "today we learn about",
+        "title": "jetting",
+        "points": ["ground effect"],
+        "segments": [{"split": "hover.mp4", "in_ms": 0, "out_ms": 1000, "point": 1,
+                      "body": "higher near the floor"}],
+        "summary_ms": 2000,
+        "summary": [{"key": "ground effect", "body": "more lift near the floor"}],
+    }  # fmt: skip
+
+
+def grid_segment(point=1, tiles=None, duration_ms=1000):
+    if tiles is None:
+        tiles = ["U"] + [{"file": f"t{k}.mp4", "in_ms": 0} for k in range(8)]
+    return {"grid": tiles, "duration_ms": duration_ms, "point": point, "body": "everyone"}
+
+
+def segment_ms(data):
+    return [s["out_ms"] - s["in_ms"] if "split" in s else s["duration_ms"]
+            for s in data["segments"]]
+
+
+def with_assets(count):
+    assets = dict(ASSETS)
+    assets.update({f"segment_{k}": f"/abs/segment_{k}.mp4" for k in range(1, count + 1)})
+    return assets
+
+
+class WrapTextTest(unittest.TestCase):
+    def wrap(self, text, px=30, width=PANEL_TEXT_W, em=lesson.EM_REGULAR):
+        return lesson.wrap_text(text, px, width, em, "here")
+
+    def test_fitting_text_is_one_line(self):
+        self.assertEqual(self.wrap("more lift"), ["more lift"])
+
+    def test_line_of_exactly_the_limit_stays_and_one_more_wraps(self):
+        n = limit(30, lesson.EM_REGULAR)
+        word = "a" * (n - 2)
+        exact = word + " b"
+        self.assertEqual(len(exact), n)
+        self.assertEqual(self.wrap(exact), [exact])
+        self.assertEqual(self.wrap(word + " bc"), [word, "bc"])
+
+    def test_limit_follows_the_formula_for_each_size_and_em(self):
+        for px, em in ((40, lesson.EM_BOLD), (30, lesson.EM_REGULAR), (26, lesson.EM_REGULAR)):
+            with self.subTest(px=px, em=em):
+                n = limit(px, em)
+                self.assertEqual(self.wrap("x" * n, px=px, em=em), ["x" * n])
+                with self.assertRaises(lesson.LessonError):
+                    self.wrap("x" * (n + 1), px=px, em=em)
+
+    def test_repeated_spaces_collapse_and_never_lead_or_trail(self):
+        n = limit(30, lesson.EM_REGULAR)
+        lines = self.wrap("  more   lift  " + "z" * n + "   near ")
+        self.assertEqual(lines, ["more lift", "z" * n, "near"])
+
+    def test_empty_and_spaces_only_give_no_lines(self):
+        self.assertEqual(self.wrap(""), [])
+        self.assertEqual(self.wrap("    "), [])
+
+    def test_too_long_word_raises_with_the_message(self):
+        n = limit(30, lesson.EM_REGULAR)
+        word = "w" * (n + 1)
+        with self.assertRaises(lesson.LessonError) as cm:
+            self.wrap("ok " + word)
+        self.assertEqual(str(cm.exception), f"here: word '{word}' is longer than {n} characters")
+
+    def test_every_line_within_the_limit(self):
+        n = limit(30, lesson.EM_REGULAR)
+        text = " ".join(["ab", "cdefg", "hij", "klmnopq", "r", "stuvwx", "yz"] * 6)
+        lines = self.wrap(text)
+        self.assertTrue(all(len(line) <= n for line in lines))
+        self.assertEqual(" ".join(lines), text)
+
+
+class LoadLessonTest(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.path = pathlib.Path(self.dir.name) / "lesson.json"
+
+    def write(self, data):
+        self.path.write_text(data if isinstance(data, str) else json.dumps(data))
+        return self.path
+
+    def load(self, data):
+        return lesson.load_lesson(self.write(data))
+
+    def mutated(self, fn):
+        data = valid_lesson()
+        fn(data)
+        return data
+
+    def error(self, data):
+        with self.assertRaises(lesson.LessonError) as cm:
+            self.load(data)
+        return str(cm.exception)
+
+    def assertError(self, data, where, *needles):
+        message = self.error(data)
+        self.assertTrue(message.startswith(where + ": "), message)
+        for needle in needles:
+            self.assertIn(needle, message)
+
+    def test_minimal_valid_lesson_loads(self):
+        self.assertEqual(self.load(valid_lesson()), valid_lesson())
+
+    def test_grid_segment_with_note_loads(self):
+        data = valid_lesson()
+        data["segments"].append(dict(grid_segment(), note="watch the fuel"))
+        self.assertEqual(self.load(data), data)
+
+    def test_each_required_key_missing(self):
+        for key in valid_lesson():
+            with self.subTest(key=key):
+                self.assertError(self.mutated(lambda d: d.pop(key)), "lesson",
+                                 f"{key} is required")
+        for key in ("in_ms", "out_ms", "point", "body"):
+            with self.subTest(segment_key=key):
+                self.assertError(self.mutated(lambda d: d["segments"][0].pop(key)),
+                                 "segments[0]", f"{key} is required")
+        for key in ("duration_ms", "point", "body"):
+            with self.subTest(grid_key=key):
+                def drop(d):
+                    seg = grid_segment()
+                    seg.pop(key)
+                    d["segments"].append(seg)
+                self.assertError(self.mutated(drop), "segments[1]", f"{key} is required")
+        for key in ("key", "body"):
+            with self.subTest(summary_key=key):
+                self.assertError(self.mutated(lambda d: d["summary"][0].pop(key)),
+                                 "summary[0]", f"{key} is required")
+        with self.subTest(tile_key="in_ms"):
+            def drop_tile(d):
+                d["segments"].append(grid_segment())
+                d["segments"][1]["grid"][1].pop("in_ms")
+            self.assertError(self.mutated(drop_tile), "segments[1].grid[1]", "in_ms is required")
+
+    def test_unknown_key_at_each_level(self):
+        def tile(d):
+            d["segments"].append(grid_segment())
+            d["segments"][1]["grid"][2]["x"] = 1
+        cases = (
+            (lambda d: d.update(x=1), "lesson"),
+            (lambda d: d["segments"][0].update(x=1), "segments[0]"),
+            (tile, "segments[1].grid[2]"),
+            (lambda d: d["summary"][0].update(x=1), "summary[0]"),
+        )
+        for fn, where in cases:
+            with self.subTest(where=where):
+                self.assertError(self.mutated(fn), where, "unknown key 'x'")
+
+    def test_unknown_key_reported_before_missing_key(self):
+        self.assertError(self.mutated(lambda d: (d.pop("title"), d.update(x=1))), "lesson",
+                         "unknown key 'x'")
+
+    def test_both_and_neither_split_and_grid(self):
+        both = self.mutated(lambda d: d["segments"][0].update(grid=grid_segment()["grid"]))
+        neither = self.mutated(lambda d: d["segments"][0].pop("split"))
+        for data in (both, neither):
+            self.assertEqual(self.error(data), "segments[0]: exactly one of split, grid")
+
+    def test_grid_must_have_exactly_nine_tiles(self):
+        tile = {"file": "a.mp4", "in_ms": 0}
+        for count in (8, 10):
+            with self.subTest(count=count):
+                data = valid_lesson()
+                data["segments"] = [grid_segment(tiles=[dict(tile) for _ in range(count)])]
+                self.assertError(data, "segments[0]", "grid")
+
+    def test_tile_neither_u_nor_object(self):
+        for bad in ("u", "X", 3, None, ["a.mp4"]):
+            with self.subTest(tile=bad):
+                data = valid_lesson()
+                seg = grid_segment()
+                seg["grid"][4] = bad
+                data["segments"] = [seg]
+                self.assertEqual(self.error(data),
+                                 'segments[0].grid[4]: must be "U" or an object')
+
+    def test_bad_file_names(self):
+        for bad in ("dir/a.mp4", "dir\\a.mp4", "a.mov", "a.mp4.txt", "", 5):
+            with self.subTest(split=bad):
+                self.assertError(self.mutated(lambda d: d["segments"][0].update(split=bad)),
+                                 "segments[0]", "split must be")
+            with self.subTest(tile=bad):
+                data = valid_lesson()
+                seg = grid_segment()
+                seg["grid"][1]["file"] = bad
+                data["segments"] = [seg]
+                self.assertError(data, "segments[0].grid[1]", "file must be")
+
+    def test_point_out_of_range(self):
+        for point in (0, 2):  # one point: 0 and len(points) + 1
+            with self.subTest(point=point):
+                self.assertError(self.mutated(lambda d: d["segments"][0].update(point=point)),
+                                 "segments[0]", "point must be")
+        data = self.mutated(lambda d: d["points"].append("fuel"))
+        data["segments"][0]["point"] = 2
+        self.assertEqual(self.load(data)["segments"][0]["point"], 2)
+
+    def test_out_ms_equal_to_in_ms_refused(self):
+        data = self.mutated(lambda d: d["segments"][0].update(in_ms=500, out_ms=500))
+        self.assertError(data, "segments[0]", "out_ms must be")
+        data["segments"][0]["out_ms"] = 501
+        self.load(data)
+
+    def test_bool_is_not_an_int(self):
+        cases = (
+            (lambda d: d["segments"][0].update(in_ms=False), "segments[0]", "in_ms must be"),
+            (lambda d: d["segments"][0].update(point=True), "segments[0]", "point must be"),
+            (lambda d: d.update(summary_ms=True), "lesson", "summary_ms must be"),
+        )
+        for fn, where, needle in cases:
+            with self.subTest(needle=needle):
+                self.assertError(self.mutated(fn), where, needle)
+
+    def test_points_limit(self):
+        data = self.mutated(lambda d: d.update(points=[f"p{k}" for k in range(6)]))
+        self.load(data)
+        data["points"].append("p6")
+        self.assertError(data, "lesson", "points must be")
+
+    def test_summary_rows_limit(self):
+        row = {"key": "k", "body": "b"}
+        data = self.mutated(lambda d: d.update(summary=[dict(row) for _ in range(6)]))
+        self.load(data)
+        data["summary"].append(dict(row))
+        self.assertError(data, "lesson", "summary must be")
+
+    def test_summary_key_and_body_length_boundaries(self):
+        key19, key20 = "abcd efgh ijkl mnop"[:19], "abcd efgh ijkl mnopq"
+        body52 = "more lift near the floor and less fuel when you hover"[:52]
+        body53 = body52 + "z"
+        self.assertEqual((len(key19), len(key20), len(body52), len(body53)), (19, 20, 52, 53))
+        ok = self.mutated(lambda d: d["summary"][0].update(key=key19, body=body52))
+        self.load(ok)
+        self.assertEqual(
+            self.error(self.mutated(lambda d: d["summary"][0].update(key=key20))),
+            "summary[0]: key is longer than 19 characters",
+        )
+        self.assertEqual(
+            self.error(self.mutated(lambda d: d["summary"][0].update(body=body53))),
+            "summary[0]: body is longer than 52 characters",
+        )
+
+    def test_panel_past_the_bottom_refused_one_line_shorter_accepted(self):
+        # One keyword line, no note: the last body baseline is 190 + 64 + 42 * (lines - 1).
+        lines = (1040 - 190 - 64) // 42 + 1
+        word = "w" * limit(30, lesson.EM_REGULAR)  # one word per line
+        fits = self.mutated(lambda d: d["segments"][0].update(body=" ".join([word] * lines)))
+        self.load(fits)
+        over = self.mutated(
+            lambda d: d["segments"][0].update(body=" ".join([word] * (lines + 1)))
+        )
+        self.assertEqual(self.error(over), "segments[0]: panel text runs past the column's bottom")
+
+    def test_too_long_word_in_a_body_gives_the_wrap_message(self):
+        word = "w" * (limit(30, lesson.EM_REGULAR) + 1)
+        message = self.error(self.mutated(lambda d: d["segments"][0].update(body=word)))
+        self.assertIn(f"word '{word}' is longer than", message)
+
+    def test_first_violation_in_document_order_wins(self):
+        data = self.mutated(lambda d: (d.update(kicker=""), d["summary"][0].update(key="")))
+        self.assertError(data, "lesson", "kicker")
+
+    def test_bad_logo_from_and_empty_texts(self):
+        cases = (
+            (lambda d: d.update(logo_from="core"), "logo_from"),
+            (lambda d: d.update(title=""), "title"),
+            (lambda d: d.update(points=[]), "points"),
+            (lambda d: d.update(points=[""]), "points"),
+            (lambda d: d.update(segments=[]), "segments"),
+            (lambda d: d.update(summary_ms=0), "summary_ms"),
+        )
+        for fn, key in cases:
+            with self.subTest(key=key):
+                self.assertError(self.mutated(fn), "lesson", f"{key} must be")
+
+    def test_unreadable_and_invalid_json(self):
+        message = self.error("{not json")
+        self.assertTrue(message.startswith(f"{self.path}: invalid JSON ("), message)
+        with self.assertRaises(lesson.LessonError) as cm:
+            lesson.load_lesson(pathlib.Path(self.dir.name) / "absent.json")
+        self.assertIn(": cannot read (", str(cm.exception))
+
+    def test_level_not_an_object(self):
+        self.assertEqual(self.error([1]), "lesson: must be an object")
+        self.assertEqual(
+            self.error(self.mutated(lambda d: d["segments"].__setitem__(0, 3))),
+            "segments[0]: must be an object",
+        )
+        self.assertEqual(
+            self.error(self.mutated(lambda d: d["summary"].__setitem__(0, "x"))),
+            "summary[0]: must be an object",
+        )
+
+
+def texts(root):
+    return [e for e in root.iter(SVG + "text")]
+
+
+def text_of(element):
+    return "".join(element.itertext()).strip()
+
+
+def baseline(element):
+    return float(element.get("y"))
+
+
+class PanelSvgTest(unittest.TestCase):
+    BODY = "higher for the same thrust near the floor and then some more words follow"
+    NOTE = "watch the fuel gauge while hovering low"
+
+    def expected_lines(self, keyword, body, note):
+        lines = lesson.wrap_text(keyword, 40, PANEL_TEXT_W, lesson.EM_BOLD, "k")
+        lines += lesson.wrap_text(body, 30, PANEL_TEXT_W, lesson.EM_REGULAR, "b")
+        if note is not None:
+            lines += lesson.wrap_text(note, 26, PANEL_TEXT_W, lesson.EM_REGULAR, "n")
+        return lines
+
+    def test_frame_text_order_and_green_keyword(self):
+        keyword = "ground effect and fuel"
+        doc = lesson.panel_svg(2, 3, keyword, self.BODY, self.NOTE)
+        root = ET.fromstring(doc)
+        self.assertEqual(float(root.get("width")), 384)
+        self.assertEqual(float(root.get("height")), 1080)
+        elements = texts(root)
+        self.assertEqual(text_of(elements[0]), "2 / 3")
+        shown = [text_of(e) for e in elements[1:]]
+        self.assertEqual(shown, self.expected_lines(keyword, self.BODY, self.NOTE))
+        ys = [baseline(e) for e in elements]
+        self.assertEqual(ys, sorted(ys))
+        self.assertEqual(len(set(ys)), len(ys))
+        keyword_lines = lesson.wrap_text(keyword, 40, PANEL_TEXT_W, lesson.EM_BOLD, "k")
+        self.assertGreater(len(keyword_lines), 1)
+        for e in elements[1:1 + len(keyword_lines)]:
+            self.assertEqual((e.get("fill") or "").lower(), GREEN)
+        for e in elements[1 + len(keyword_lines):]:
+            self.assertNotEqual((e.get("fill") or "").lower(), GREEN)
+
+    def test_no_note_draws_no_note_line(self):
+        root = ET.fromstring(lesson.panel_svg(1, 1, "fuel", self.BODY, None))
+        shown = [text_of(e) for e in texts(root)[1:]]
+        self.assertEqual(shown, self.expected_lines("fuel", self.BODY, None))
+        with_note = ET.fromstring(lesson.panel_svg(1, 1, "fuel", self.BODY, self.NOTE))
+        self.assertGreater(len(texts(with_note)), len(texts(root)))
+
+    def test_pure(self):
+        self.assertEqual(lesson.panel_svg(1, 2, "fuel", "b", "n"),
+                         lesson.panel_svg(1, 2, "fuel", "b", "n"))
+
+
+class SummarySvgTest(unittest.TestCase):
+    def rows(self, n):
+        return [{"key": f"key {k}", "body": f"body number {k}"} for k in range(n)]
+
+    def test_frame_heading_and_rows_in_increasing_y(self):
+        for n in (1, 4, 5, 6):
+            with self.subTest(rows=n):
+                root = ET.fromstring(lesson.summary_svg("jetting", self.rows(n)))
+                self.assertEqual(float(root.get("width")), 1920)
+                self.assertEqual(float(root.get("height")), 1080)
+                elements = texts(root)
+                self.assertEqual(text_of(elements[0]), "jetting in unbound")
+                keys = [e for e in elements if text_of(e).startswith("key ")]
+                bodies = [e for e in elements if text_of(e).startswith("body number ")]
+                self.assertEqual([text_of(e) for e in keys], [f"key {k}" for k in range(n)])
+                self.assertEqual([text_of(e) for e in bodies],
+                                 [f"body number {k}" for k in range(n)])
+                ys = [baseline(e) for e in keys]
+                self.assertEqual(ys, sorted(set(ys)))
+                self.assertLessEqual(ys[-1], 960)
+                self.assertLess(baseline(elements[0]), ys[0])
+                for e in keys:
+                    self.assertEqual((e.get("fill") or "").lower(), GREEN)
+                for e in bodies:
+                    self.assertNotEqual((e.get("fill") or "").lower(), GREEN)
+
+
+class ExpectedLengthAndBuildEditTest(unittest.TestCase):
+    def formula(self, timing, data, runs):
+        return (timing["logo_ms"] + timing["title_ms"] + sum(segment_ms(data))
+                + data["summary_ms"] + timing["ad_ms"] - (runs + 3) * timing["fade_ms"])
+
+    def edit_length(self, edit_list):
+        with tempfile.TemporaryDirectory() as d:
+            path = pathlib.Path(d) / "e.json"
+            path.write_text(json.dumps(edit_list))
+            return edit.total_ms(edit.load_edit(path))
+
+    def segment_clips(self, edit_list, count):
+        clips = edit_list["clips"]
+        files = [c.get("file") for c in clips]
+        return [clips[files.index(f"/abs/segment_{k}.mp4")] for k in range(1, count + 1)]
+
+    def test_split_then_grid_of_the_same_point_is_one_run_joined_by_a_cut(self):
+        data = valid_lesson()
+        data["segments"].append(grid_segment())
+        ms = segment_ms(data)
+        self.assertEqual(lesson.expected_length_ms(TIMING, data, ms), self.formula(TIMING, data, 1))
+        result = lesson.build_edit(TIMING, data, ms, with_assets(2))
+        first, second = self.segment_clips(result, 2)
+        self.assertEqual(first["xfade_ms"], TIMING["fade_ms"])
+        self.assertEqual(first["transition"], "black")
+        self.assertEqual(second.get("xfade_ms", 0), 0)
+        self.assertNotIn("transition", second)
+        self.assertEqual(self.edit_length(result), lesson.expected_length_ms(TIMING, data, ms))
+
+    def test_alternating_points_over_three_segments_are_three_runs(self):
+        data = valid_lesson()
+        data["points"].append("fuel")
+        data["segments"].append(grid_segment(point=2))
+        data["segments"].append(dict(data["segments"][0], out_ms=1500))
+        ms = segment_ms(data)
+        self.assertEqual(lesson.expected_length_ms(TIMING, data, ms), self.formula(TIMING, data, 3))
+        result = lesson.build_edit(TIMING, data, ms, with_assets(3))
+        for clip in self.segment_clips(result, 3):
+            self.assertEqual(clip["transition"], "black")
+            self.assertEqual(clip["xfade_ms"], TIMING["fade_ms"])
+        self.assertEqual(self.edit_length(result), lesson.expected_length_ms(TIMING, data, ms))
+
+    def test_clip_order_and_segment_spans(self):
+        data = valid_lesson()
+        data["segments"].append(grid_segment())
+        ms = segment_ms(data)
+        result = lesson.build_edit(TIMING, data, ms, with_assets(2))
+        self.assertEqual(result["output"], assemble.OUTPUT)
+        names = [pathlib.Path(c.get("file") or c.get("image")).stem for c in result["clips"]]
+        self.assertEqual(names, ["logo_from", "logo", "title", "segment_1", "segment_2",
+                                 "summary", "ad"])
+        for clip, length in zip(self.segment_clips(result, 2), ms):
+            self.assertEqual((clip["in_ms"], clip["out_ms"], clip["audio"]), (0, length, True))
+        for clip in result["clips"][-2:]:
+            self.assertEqual((clip["xfade_ms"], clip["transition"]),
+                             (TIMING["fade_ms"], "black"))
+
+    def test_fade_ms_zero_has_no_transition_after_the_logo(self):
+        timing = dict(TIMING, fade_ms=0)
+        data = valid_lesson()
+        data["points"].append("fuel")
+        data["segments"] += [grid_segment(point=2), grid_segment(point=2)]
+        ms = segment_ms(data)
+        result = lesson.build_edit(timing, data, ms, with_assets(3))
+        for clip in result["clips"][2:]:
+            self.assertNotIn("transition", clip)
+        self.assertEqual(self.edit_length(result), lesson.expected_length_ms(timing, data, ms))
+
+    def test_growing_a_segment_by_d_grows_the_length_by_d(self):
+        data = valid_lesson()
+        ms = segment_ms(data)
+        base = lesson.expected_length_ms(TIMING, data, ms)
+        self.assertEqual(lesson.expected_length_ms(TIMING, data, [ms[0] + 250]), base + 250)
+
+    def test_pure(self):
+        data = valid_lesson()
+        before = copy.deepcopy(data)
+        a = lesson.build_edit(TIMING, data, segment_ms(data), with_assets(1))
+        self.assertEqual(a, lesson.build_edit(TIMING, data, segment_ms(data), with_assets(1)))
+        self.assertEqual(data, before)
+
+
+def make_capture(path, seconds=1, size="320x180"):
+    subprocess.run(
+        ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+         "-f", "lavfi", "-i", f"testsrc=size={size}:rate=30:duration={seconds}",
+         "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-t", str(seconds),
+         "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", str(path)],
+        check=True,
+    )  # fmt: skip
+
+
+def series_fixture():
+    return {
+        "timing": {"logo_ms": 2000, "logo_hold_ms": 300, "logo_fade_ms": 1000,
+                   "title_ms": 1500, "ad_ms": 4000, "fade_ms": 300},
+        "ad": {"heading": "Unbound", "lines": ["more soon."], "signature": "- tumi"},
+        "videos": {"02": {"logo_from": "core.effect", "titles": ["a", "b", "c"]}},
+    }  # fmt: skip
+
+
+class MainTest(unittest.TestCase):
+    USAGE = "usage: lesson.py NN [--sections DIR] [--work DIR] [--out FILE] [--dry-run]"
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        root = pathlib.Path(self.dir.name)
+        self.lessons = root / "lessons"
+        self.sections = root / "sections"
+        self.work = root / "work"
+        self.out = root / "final" / "out.mp4"
+        for d in (self.lessons / "07", self.sections, self.work):
+            d.mkdir(parents=True)
+        series = root / "series.json"
+        series.write_text(json.dumps(series_fixture()))
+        for obj, name, value in ((lesson, "LESSON_ROOT", self.lessons),
+                                 (assemble, "SERIES_PATH", series)):
+            patcher = unittest.mock.patch.object(obj, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def write_lesson(self, data):
+        (self.lessons / "07" / "lesson.json").write_text(json.dumps(data))
+
+    def argv(self, *extra):
+        return ["07", "--sections", str(self.sections), "--work", str(self.work),
+                "--out", str(self.out), *extra]  # fmt: skip
+
+    def run_main(self, argv, fake=None):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.ExitStack() as stack:
+            stack.enter_context(contextlib.redirect_stdout(out))
+            stack.enter_context(contextlib.redirect_stderr(err))
+            if fake is not None:
+                stack.enter_context(unittest.mock.patch.object(lesson.subprocess, "run", fake))
+            code = lesson.main(argv)
+        return code, out.getvalue()
+
+    def recorder(self, fail=None):
+        """A subprocess.run stand-in: ffprobe and git run for real, every other tool is recorded and
+        succeeds (or fails when its name equals `fail`)."""
+        real_run = subprocess.run
+        calls = []
+
+        def fake(command, *args, **kwargs):
+            command = [str(part) for part in command]
+            tool = len(command) > 1 and "/tools/" in command[1]
+            name = pathlib.Path(command[1] if tool else command[0]).name
+            if name in ("ffprobe", "git"):  # measuring and locating the checkout
+                return real_run(command, *args, **kwargs)
+            calls.append((name, command))
+            code = 1 if name == fail else 0
+            return subprocess.CompletedProcess(command, code, stdout="", stderr="")
+
+        return fake, calls
+
+    def two_point_lesson(self, with_u=True):
+        data = valid_lesson()
+        data["points"].append("fuel")
+        tiles = [{"file": "hover.mp4", "in_ms": 0} for _ in range(9)]
+        if with_u:
+            tiles[0] = "U"
+        data["segments"] += [grid_segment(tiles=tiles, duration_ms=500),
+                             dict(data["segments"][0], point=2, split="fuel.mp4")]
+        return data
+
+    def test_usage_errors_exit_2(self):
+        for argv in ([], ["7"], ["007"], ["ab"], ["07", "08"], ["07", "--bogus"],
+                     ["07", "--work"]):
+            with self.subTest(argv=argv):
+                code, out = self.run_main(argv)
+                self.assertEqual(code, 2)
+                self.assertIn(self.USAGE, out)
+
+    def test_missing_lesson_file_exits_2(self):
+        code, out = self.run_main(["08", "--sections", str(self.sections), "--work",
+                                   str(self.work), "--out", str(self.out)])
+        self.assertEqual(code, 2)
+        self.assertIn(f"lesson: no lesson file {self.lessons / '08' / 'lesson.json'}", out)
+
+    def test_bad_lesson_file_exits_2(self):
+        data = valid_lesson()
+        data["x"] = 1
+        self.write_lesson(data)
+        code, out = self.run_main(self.argv())
+        self.assertEqual(code, 2)
+        self.assertIn("lesson: lesson: unknown key 'x'", out)
+
+    def test_missing_captures_exit_3_in_order_and_render_nothing(self):
+        data = valid_lesson()
+        tiles = ["U", {"file": "b.mp4", "in_ms": 0}, {"file": "hover.mp4", "in_ms": 0},
+                 {"file": "a.mp4", "in_ms": 0}, {"file": "b.mp4", "in_ms": 0}] + \
+                [{"file": "c.mp4", "in_ms": 0}] * 4
+        data["segments"].append(grid_segment(tiles=tiles))
+        self.write_lesson(data)
+        (self.sections / "a.mp4").write_bytes(b"")
+        fake, calls = self.recorder()
+        code, out = self.run_main(self.argv(), fake)
+        self.assertEqual(code, 3)
+        missing = [line for line in out.splitlines() if line.startswith("lesson: missing ")]
+        self.assertEqual(missing, [f"lesson: missing {self.sections / n}"
+                                   for n in ("hover.mp4", "b.mp4", "c.mp4")])
+        self.assertEqual(calls, [])
+        self.assertEqual(list(self.work.iterdir()), [])
+        self.assertFalse(self.out.exists())
+
+    @unittest.skipUnless(HAS_FFMPEG, "needs ffmpeg and ffprobe")
+    def test_capture_shorter_than_out_ms_exits_3(self):
+        data = valid_lesson()
+        data["segments"][0]["out_ms"] = 1500
+        self.write_lesson(data)
+        make_capture(self.sections / "hover.mp4", seconds=1)
+        fake, calls = self.recorder()
+        code, out = self.run_main(self.argv(), fake)
+        self.assertEqual(code, 3)
+        self.assertTrue(re.search(rf"lesson: {re.escape(str(self.sections / 'hover.mp4'))} is "
+                                  r"\d+ ms, shorter than 1500 ms", out), out)
+        self.assertEqual(calls, [])
+        self.assertEqual(list(self.work.iterdir()), [])
+
+    @unittest.skipUnless(HAS_FFMPEG, "needs ffmpeg and ffprobe")
+    def test_dry_run_prints_the_list_and_writes_nothing(self):
+        data = self.two_point_lesson()
+        self.write_lesson(data)
+        make_capture(self.sections / "hover.mp4")
+        make_capture(self.sections / "fuel.mp4")
+        fake, calls = self.recorder()
+        code, out = self.run_main(self.argv("--dry-run"), fake)
+        self.assertEqual(code, 0, out)
+        printed = json.loads(out)
+        self.assertEqual(set(printed), {"output", "clips"})
+        self.assertEqual(len(printed["clips"]), 2 + 1 + 3 + 2)
+        self.assertEqual(calls, [])
+        self.assertEqual(list(self.work.iterdir()), [])
+        self.assertFalse(self.out.exists())
+
+    def rendered(self, data, fail=None):
+        self.write_lesson(data)
+        make_capture(self.sections / "hover.mp4")
+        make_capture(self.sections / "fuel.mp4")
+        fake, calls = self.recorder(fail)
+        code, out = self.run_main(self.argv(), fake)
+        return code, out, calls
+
+    @unittest.skipUnless(HAS_FFMPEG, "needs ffmpeg and ffprobe")
+    def test_render_order_with_a_u_tile(self):
+        code, out, calls = self.rendered(self.two_point_lesson())
+        self.assertEqual(code, 0, out)
+        names = [name for name, _ in calls]
+        self.assertEqual(names, ["make_logo_anim.py", "make_logo_anim.py", "make_title.py",
+                                 "make_title.py"] + ["rsvg-convert"] * 4
+                         + ["make_ad.py"] + ["ffmpeg"] * 3 + ["edit.py"])
+        first, second = calls[0][1], calls[1][1]
+        self.assertIn("--color", first)
+        self.assertIn("core.effect", first)
+        self.assertNotIn("--color", second)
+        title = calls[2][1]
+        self.assertIn("jetting", title)
+        self.assertEqual(title[title.index("--kicker") + 1], "today we learn about")
+        self.assertIn("U", calls[3][1])
+        self.assertTrue(any(part.endswith("u_tile.png") for part in calls[3][1]))
+        self.assertTrue(any(part.endswith("summary.png") for part in calls[7][1]))
+        for k, (_, command) in enumerate(calls[9:12], start=1):
+            self.assertTrue(any(part.endswith(f"segment_{k}.mp4") for part in command))
+        self.assertIn(str(self.out), " ".join(calls[-1][1]) + " " + out)
+        self.assertIn(f"lesson: wrote {self.out} (", out)
+
+    @unittest.skipUnless(HAS_FFMPEG, "needs ffmpeg and ffprobe")
+    def test_no_u_tile_renders_no_u_tile(self):
+        code, out, calls = self.rendered(self.two_point_lesson(with_u=False))
+        self.assertEqual(code, 0, out)
+        self.assertEqual([n for n, _ in calls].count("make_title.py"), 1)
+        self.assertFalse(any(p.endswith("u_tile.png") for _, c in calls for p in c))
+
+    @unittest.skipUnless(HAS_FFMPEG, "needs ffmpeg and ffprobe")
+    def test_failing_tool_exits_1_and_stops_the_renders(self):
+        code, out, calls = self.rendered(self.two_point_lesson(), fail="make_title.py")
+        self.assertEqual(code, 1)
+        self.assertIn("lesson: make_title failed", out)
+        self.assertEqual([n for n, _ in calls],
+                         ["make_logo_anim.py", "make_logo_anim.py", "make_title.py"])
+        self.assertFalse(self.out.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()
