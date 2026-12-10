@@ -895,5 +895,36 @@ TEST(ReplayReaderInputsTest, ACorruptInputDeltaThrows) {
     EXPECT_THROW((void)reader.inputsAt(at(tickTime(2)), hold(0)), std::runtime_error);
 }
 
+TEST(ReplayReaderInputsTest, ALowHeaderWithInputRecordsAnswersAsAHighOne) {
+    std::vector<Record> const records = InputTrack{}.records();
+    ReplayReader low(decodedAs(Fidelity::k_low, records));
+    for (std::int64_t n = 1; n < 12; ++n) expectTick(low.inputsAt(at(tickTime(n)), hold(0)), n);
+}
+
+TEST(ReplayReaderInputsTest, AfterAnInputDecodeThrowItAnswersAsAFreshReader) {
+    // Inputs at ticks 1..11 with input keys at ticks 1, 5 and 9; the delta at tick 6 is corrupt.
+    std::vector<Record> records = InputTrack{}.records();
+    for (Record& r : records) {
+        if (r.kind == RecordKind::k_input_delta && r.time == at(tickTime(6))) {
+            r.payload = {std::byte{1}};
+        }
+    }
+    ReplayReader used(decodedAs(Fidelity::k_high, records));
+    EXPECT_THROW((void)used.inputsAt(at(tickTime(6)), hold(0)), std::runtime_error);
+    for (std::int64_t n : {3, 5, 10, 2, 9}) {
+        ReplayReader fresh(decodedAs(Fidelity::k_high, records));
+        std::vector<RecordedAgentInput> const want = fresh.inputsAt(at(tickTime(n)), hold(0));
+        std::vector<RecordedAgentInput> const got = used.inputsAt(at(tickTime(n)), hold(0));
+        expectTick(got, n);
+        ASSERT_EQ(got.size(), want.size()) << n;
+        for (std::size_t k = 0; k < got.size(); ++k) {
+            EXPECT_EQ(got[k].agent_id, want[k].agent_id) << n;
+            EXPECT_EQ(controlsBytes(got[k].input.controls), controlsBytes(want[k].input.controls))
+                << n;
+        }
+    }
+    EXPECT_THROW((void)used.inputsAt(at(tickTime(7)), hold(0)), std::runtime_error);
+}
+
 }  // namespace
 }  // namespace unbound::replay

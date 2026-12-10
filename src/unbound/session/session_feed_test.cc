@@ -1201,7 +1201,10 @@ std::vector<std::byte> inputBytes(bool jump) {
 // A server, k_high recording: one-agent world keys at k_t0 + n ticks for n in 0..4, inputs at
 // ticks 1 (a jump) and 2, and a world delta at tick 5 that does not decode (so the segment of
 // tick 4 does not decode either).
-replay::ReplayReader inputReader() {
+// With `tick3`, also an input at tick 3: a valid key (`k_valid`) or a delta that does not decode.
+enum class Tick3Input : std::uint8_t { k_none, k_valid, k_corrupt };
+
+replay::ReplayReader inputReader(Tick3Input tick3 = Tick3Input::k_none) {
     std::vector<replay::Record> records;
     for (std::int64_t n = 0; n < 5; ++n) {
         WorldState world;
@@ -1212,6 +1215,14 @@ replay::ReplayReader inputReader() {
         if (n == 1 || n == 2) {
             records.push_back(
                 record(replay::RecordKind::k_input_key, k_t0 + (n * k_tick), inputBytes(n == 1)));
+        }
+        if (n == 3 && tick3 == Tick3Input::k_valid) {
+            records.push_back(
+                record(replay::RecordKind::k_input_key, k_t0 + (n * k_tick), inputBytes(false)));
+        }
+        if (n == 3 && tick3 == Tick3Input::k_corrupt) {
+            records.push_back(
+                record(replay::RecordKind::k_input_delta, k_t0 + (n * k_tick), {std::byte{1}}));
         }
     }
     records.push_back(
@@ -1276,6 +1287,25 @@ TEST(SpoolPublisherInputsTest, AWorldThatDoesNotDecodeEmptiesThem) {
     InputSpool f;
     ASSERT_FALSE(f.publishAt(k_t0 + (2 * k_tick)).empty());
     EXPECT_TRUE(f.publishAt(k_t0 + (5 * k_tick)).empty());
+}
+
+TEST(SpoolPublisherInputsTest, InputsThatDoNotDecodeAloneAreEmptyAndLeaveTheWorldAsOnSuccess) {
+    InputSpool clean;
+    clean.reader = inputReader(Tick3Input::k_valid);
+    InputSpool broken;
+    broken.reader = inputReader(Tick3Input::k_corrupt);
+    seedInputs(&broken.view);
+    std::int64_t const t = k_t0 + (3 * k_tick);
+    ASSERT_FALSE(clean.publishAt(t).empty());
+    EXPECT_TRUE(broken.publishAt(t).empty());
+    SessionView const& a = clean.view.current();
+    SessionView const& b = broken.view.current();
+    EXPECT_EQ(a.world_tick, b.world_tick);
+    ASSERT_EQ(a.others->size(), b.others->size());
+    ASSERT_FALSE(b.others->empty());
+    for (std::size_t i = 0; i < a.others->size(); ++i) {
+        EXPECT_EQ((*a.others)[i].spawn.agent_id, (*b.others)[i].spawn.agent_id);
+    }
 }
 
 // --- SessionViewBuilder::resetRoundsAbove -------------------------------------------------------
