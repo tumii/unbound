@@ -42,14 +42,14 @@ struct ColorF32 {
     return {avg(a.r, b.r), avg(a.g, b.g), avg(a.b, b.b), avg(a.a, b.a)};
 }
 
-/// @brief \p base moved \p percent % of the way toward \p over, per RGB channel, rounded to
-///   nearest (half up): `(base * (100 - p) + over * p + 50) / 100` with `p = clamp(percent, 0,
+/// @brief \p base moved \p amount % of the way toward \p over, per RGB channel, rounded to
+///   nearest (half up): `(base * (100 - p) + over * p + 50) / 100` with `p = clamp(amount, 0,
 ///   100)`.
 /// @details Alpha is \p base's. 0 (or less) returns \p base exactly; 100 (or more) returns
-///   \p over's RGB with \p base's alpha. Identical inputs return the input for any percent.
+///   \p over's RGB with \p base's alpha. Identical inputs return the input for any amount.
 [[nodiscard]] constexpr Color mixPercent(Color const& base, Color const& over,
-                                         int percent) noexcept {
-    int const p = std::clamp(percent, 0, 100);
+                                         int amount) noexcept {
+    int const p = std::clamp(amount, 0, 100);
     auto const lerp = [p](U8 x, U8 y) {
         return static_cast<U8>((x * (100 - p) + y * p + 50) / 100);
     };

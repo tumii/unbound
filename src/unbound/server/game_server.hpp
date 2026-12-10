@@ -823,7 +823,6 @@ class GameServer {
     ///   for it again (the "unknown id" rule). Every remaining row is then set to PlayerStats{}:
     ///   a present player keeps a row of zeros, and the numbers count from the next tick on. No
     ///   other phase change touches them; resetWorld empties the table.
-    /// \todo ISSUE 26-09-23-02 Server/session doc and test nits
     StatsTable const& stats() const { return m_stats; }
 
     /// \brief The scoreboard's SCORE for `agent_id`.

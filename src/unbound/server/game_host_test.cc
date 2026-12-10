@@ -505,8 +505,8 @@ TEST(GameHostTest, BroadcastsRosterWithHostAndJoinerIdentity) {
 
     bool roster_seen = false;
     // The spawn-triggered broadcast is drained inside handshake(); wait for
-    // the slow re-broadcast (every 200 ticks) that heals exactly this case.
-    for (int t = 0; t < 250 && !roster_seen; ++t) {
+    // the slow re-broadcast that heals exactly this case.
+    for (int t = 0; t < static_cast<int>(k_roster_rebroadcast_ticks) && !roster_seen; ++t) {
         link.advance();
         host.poll();
         host.tick();
@@ -805,7 +805,7 @@ TEST(GameHostTest, BroadcastsStats) {
     link.client().send(encodeHello());
 
     bool stats_seen = false;
-    for (int t = 0; t < 260 && !stats_seen; ++t) {
+    for (int t = 0; t < static_cast<int>(k_roster_rebroadcast_ticks) && !stats_seen; ++t) {
         link.advance();
         host.poll();
         host.tick();
@@ -1085,6 +1085,9 @@ TEST(GameHostTest, AnnouncesTheMapNameToJoiners) {
 // at join, on the re-broadcast cadence and with a map change.
 namespace {
 
+// One re-broadcast window: every convergent type goes out at least once in any window this long.
+constexpr int k_rebroadcast_window = static_cast<int>(k_roster_rebroadcast_ticks);
+
 // Every k_session_info the joiner received while running `ticks` host ticks, decoded.
 std::vector<SessionInfoData> collectSessionInfos(GameHost& host, LoopbackLink& link, int ticks) {
     std::vector<SessionInfoData> out;
@@ -1116,7 +1119,8 @@ TEST(GameHostTest, AnnouncesSliceViewForbiddenAtJoinAndOnCadence) {
     host.setSliceViewAllowed(false);
     link.client().send(encodeHello());
 
-    std::vector<SessionInfoData> const infos = collectSessionInfos(host, link, 600);
+    std::vector<SessionInfoData> const infos =
+        collectSessionInfos(host, link, 2 * k_rebroadcast_window);
     ASSERT_GE(infos.size(), 2u) << "expected the join announcement and a cadence re-broadcast";
     for (SessionInfoData const& info : infos) {
         EXPECT_FALSE(info.slice_view_allowed);
@@ -1138,7 +1142,8 @@ TEST(GameHostTest, SetSliceViewAllowedTakesEffectFromTheNextSessionInfo) {
     for (SessionInfoData const& info : before) EXPECT_TRUE(info.slice_view_allowed);
 
     host.setSliceViewAllowed(false);
-    std::vector<SessionInfoData> const after = collectSessionInfos(host, link, 600);
+    std::vector<SessionInfoData> const after =
+        collectSessionInfos(host, link, k_rebroadcast_window);
     ASSERT_FALSE(after.empty()) << "host never re-broadcast session info";
     for (SessionInfoData const& info : after) EXPECT_FALSE(info.slice_view_allowed);
 }
@@ -1154,7 +1159,8 @@ TEST(GameHostTest, ClampedSessionAnnouncesSliceViewAllowedUntilUnclamped) {
     host.setSliceViewAllowed(false);
     link.client().send(encodeHello());
 
-    std::vector<SessionInfoData> const clamped = collectSessionInfos(host, link, 600);
+    std::vector<SessionInfoData> const clamped =
+        collectSessionInfos(host, link, 2 * k_rebroadcast_window);
     ASSERT_GE(clamped.size(), 2u) << "expected the join announcement and a cadence re-broadcast";
     for (SessionInfoData const& info : clamped) {
         EXPECT_TRUE(info.constraint.clamped());
@@ -1163,7 +1169,8 @@ TEST(GameHostTest, ClampedSessionAnnouncesSliceViewAllowedUntilUnclamped) {
     }
 
     host.setConstraint(freeHeading());
-    std::vector<SessionInfoData> const unclamped = collectSessionInfos(host, link, 600);
+    std::vector<SessionInfoData> const unclamped =
+        collectSessionInfos(host, link, k_rebroadcast_window);
     ASSERT_FALSE(unclamped.empty()) << "host never re-broadcast session info";
     for (SessionInfoData const& info : unclamped) {
         EXPECT_FALSE(info.constraint.clamped());

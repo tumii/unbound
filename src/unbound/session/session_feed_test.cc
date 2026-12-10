@@ -217,6 +217,30 @@ TEST(ApplyViewMessageTest, SessionInfoSetsTheSessionAndKeepsTheTeamCount) {
     EXPECT_EQ(f.view.current().team_count, 2);
 }
 
+TEST(SessionInfoOfTest, CopiesEveryAnnouncedFieldAndUnclampsAFreeHeading) {
+    SessionInfoData info;
+    info.constraint = freeHeading();
+    info.respawn_delay_s = 2.5;
+    info.spawn_reservation_distance_m = 7.0;
+    info.map_name = "drop";
+    info.slice_view_allowed = false;
+    SessionInfo const session = sessionInfoOf(info);
+    EXPECT_TRUE(session.unclamped);
+    EXPECT_DOUBLE_EQ(session.respawn_delay_s, 2.5);
+    EXPECT_DOUBLE_EQ(session.spawn_reservation_distance_m, 7.0);
+    EXPECT_EQ(session.map_name, "drop");
+    EXPECT_FALSE(session.slice_view_allowed);
+    info.slice_view_allowed = true;
+    EXPECT_TRUE(sessionInfoOf(info).slice_view_allowed);
+}
+
+TEST(SessionInfoOfTest, AClampedConstraintIsNotUnclamped) {
+    SessionInfoData info;
+    info.constraint = MovementConstraint{};
+    ASSERT_TRUE(info.constraint.clamped());
+    EXPECT_FALSE(sessionInfoOf(info).unclamped);
+}
+
 TEST(ApplyViewMessageTest, AChatLineIsPublishedWithTheStamp) {
     Fixture f;
     f.apply(encodeChatLine(ChatLine{4, ChatScope::k_all, "hello"}));

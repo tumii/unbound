@@ -255,10 +255,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         // depends on seeing `session.map_name` as soon as it is announced. `team_count` is left
         // exactly as it was (SessionInfo carries no team_count of its own; only k_match_state
         // updates it, below).
-        session_view.setSession(
-            SessionInfo{!info.constraint.clamped(), info.respawn_delay_s,
-                        info.spawn_reservation_distance_m, info.map_name, info.slice_view_allowed},
-            session_view.current().team_count);
+        session_view.setSession(sessionInfoOf(info), session_view.current().team_count);
         if (!spool.state.clock) session_view.publish(session_view_buffer);
         if (client) client->setConstraintOverride(info.constraint);
         bool const map_changing = !info.map_name.empty() && info.map_name != loaded_map_name;

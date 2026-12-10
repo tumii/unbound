@@ -162,11 +162,11 @@ TEST(SupportHandTargetTest, ThePalmLiesBesideTheRightPalmOnTheGunsLeftBeyondTheR
     WeaponBoxPose const b = genericBox();
     for (suit::SuitType const suit : k_suits) {
         HandGeometry const& hand = suitHand(suit);
-        Length const t =
+        Length const thickness =
             MilliMeterF64{hand.digits[static_cast<std::size_t>(Digit::k_index)].half_thickness};
         Length const gap =
             (MilliMeterF64{k_weapon_trigger_half_extents.right + hand.palm_half.up} * 2.0) +
-            (t * 2.0) + k_support_hand_gap;
+            (thickness * 2.0) + k_support_hand_gap;
         for (weapon::WeaponType const w : sideArms()) {
             SCOPED_TRACE(std::string(suit::name(suit)) + " " + std::string(weapon::name(w)));
             detail::HandTarget const t = supportHandTarget(suit, b, w);

@@ -2088,8 +2088,9 @@ TEST(HumanArmInnerReachTest, AHandHoldingTheOutgoingGunTurnsAtMostThePromisedAng
             for (std::size_t from = 0; from < k_inventory_slot_count; ++from) {
                 auto const previous = static_cast<InventorySlot>(from);
                 if (!suitHasSlot(suit, previous)) continue;
-                Category const outgoing = carrierClass(suit, weapons, previous);
-                if (outgoing != Category::k_small && outgoing != Category::k_medium) continue;
+                Category const outgoing_class = carrierClass(suit, weapons, previous);
+                if (outgoing_class != Category::k_small && outgoing_class != Category::k_medium)
+                    continue;
                 for (std::size_t to = 0; to < k_inventory_slot_count; ++to) {
                     auto const current = static_cast<InventorySlot>(to);
                     if (to == from || !suitHasSlot(suit, current)) continue;

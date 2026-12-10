@@ -3066,7 +3066,7 @@ TEST(HumanArmPosesTest, TheRightPalmIsContinuousAcrossTheSideArmPhaseBounds) {
                         previous = palm;
                     }
                     Length const steady = std::max(steps.front(), steps.back());
-                    for (Length const d : steps) EXPECT_LE(d, steady * 2.0 + 1e-6 * mm);
+                    for (Length const each : steps) EXPECT_LE(each, steady * 2.0 + 1e-6 * mm);
                     ++checked;
                 }
             }
