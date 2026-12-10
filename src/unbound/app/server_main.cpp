@@ -68,6 +68,7 @@ int main(int argc, char** argv) {
     unbound::GameMap map;
     try {
         map = unbound::loadMap(map_path);
+        unbound::dropSkyboxPixels(map);
     } catch (std::exception const& e) {
         std::printf("Failed to load map '%s': %s\n", map_path.c_str(), e.what());
         std::printf("%s and check `map_path` in the config.\n", unbound::k_map_rebake_hint);

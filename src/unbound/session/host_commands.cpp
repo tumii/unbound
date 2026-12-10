@@ -88,6 +88,7 @@ HostCommandOutcome executeHostCommand(HostCommandTarget& target, PendingCommand 
                         target.host.replyToRequester(pending.from_agent, line);
                         return;
                     }
+                    dropSkyboxPixels(candidate);
                     target.owned_map = std::move(candidate);
                     target.active_map = &*target.owned_map;
                     target.map_stem = command.stem;

@@ -209,15 +209,10 @@ void RecordingSession::serverTick(WorldState const& world, WorldInput const* app
                                   std::span<std::vector<std::byte> const> messages,
                                   WorldPresentation const& presentation) {
     for (std::vector<std::byte> const& datagram : messages) m_memory.observeMessage(datagram);
-    if (m_file) {
-        m_file->recorder.recordServerTick(world, applied_input, messages, m_memory, presentation);
-    }
-    if (m_ring_recorder) {
-        m_ring_recorder->recordServerTick(world, applied_input, messages, m_memory, presentation);
-    }
-    if (m_live_recorder) {
-        m_live_recorder->recordServerTick(world, applied_input, messages, m_memory, presentation);
-    }
+    TickBytes bytes(world, presentation, applied_input);
+    if (m_file) m_file->recorder.recordServerTick(bytes, messages, m_memory);
+    if (m_ring_recorder) m_ring_recorder->recordServerTick(bytes, messages, m_memory);
+    if (m_live_recorder) m_live_recorder->recordServerTick(bytes, messages, m_memory);
     countTick();
     drainRecorders();
 }
@@ -235,9 +230,10 @@ void RecordingSession::clientTick() {
 }
 
 void RecordingSession::clientWorld(WorldState const& world, WorldPresentation const& presentation) {
-    if (m_file) m_file->recorder.recordPresentedWorld(world, m_memory, presentation);
-    if (m_ring_recorder) m_ring_recorder->recordPresentedWorld(world, m_memory, presentation);
-    if (m_live_recorder) m_live_recorder->recordPresentedWorld(world, m_memory, presentation);
+    TickBytes bytes(world, presentation);
+    if (m_file) m_file->recorder.recordPresentedWorld(bytes, m_memory);
+    if (m_ring_recorder) m_ring_recorder->recordPresentedWorld(bytes, m_memory);
+    if (m_live_recorder) m_live_recorder->recordPresentedWorld(bytes, m_memory);
     drainRecorders();
 }
 

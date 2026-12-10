@@ -1539,6 +1539,10 @@ Settings: two real machines on a LAN where possible, else `--host` + `--connect 
   3. The host types `/map <another map> tdm`. After the 3 s MAP CHANGE countdown and the load, the joiner spawns. Correct: the READY panel shows on the spawn screen and after spawning, nobody ready (a map change clears every ready flag). Wrong: no panel until the joiner readies. Over-corrected: the old map's ready marks carry over.
   4. Repeat step 3 with `/vote map <map>` passed by both. Same result.
 - P-NET-44 Ctrl-C releases the UPnP mapping (`upnp = true`, a UPnP router; `./play --serve`, then the same with the dedicated `server_main` binary): after the mapping log line, press Ctrl-C. Correct: "[serve] stopping" prints, the process exits within a few seconds, and the router's port-forwarding table no longer lists the game port. A second Ctrl-C while it stops ends it at once. `kill <pid>` (SIGTERM) behaves like Ctrl-C. Wrong: the entry stays until its lease runs out. Unphotographed.
+- P-NET-45 Respawn and map change on a large map (host + one joiner, `./play --host` and `./play --connect <ip>`, `/force map katabatic_t2`, 3D):
+  1. The joiner dies (`/kill`) and respawns ten times. Correct: no stutter at the moment of spawning; the sky, stars and sun look as before on both screens. Wrong: a visible hitch of a few frames on every spawn.
+  2. The host types `/map ubd_drop`, then `/map katabatic_t2` again. Correct: both land on the new map's spawn screen, its sky drawn, and play goes on; a joiner that reconnects mid-match also gets in.
+  3. The host fires and throws grenades while the joiner reconnects. Correct: the joiner sees the host's rounds and explosions as before.
 
 ## MOD Server, modes, tutorial
 - P-NET-42 Replay rounds leave the muzzle (3D, 1280x720).

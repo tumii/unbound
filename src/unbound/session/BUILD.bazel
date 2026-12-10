@@ -796,6 +796,7 @@ cc_library(
         "//src/unbound/rules:spawn_state",
         "//src/unbound/server:bot_roster",
         "//src/unbound/server:game_host",
+        "//src/unbound/server:game_server",
         "//src/unbound/shell:spawn_hold",
         "//src/unbound/world:map_data",
         "//src/unbound/world:map_catalog",

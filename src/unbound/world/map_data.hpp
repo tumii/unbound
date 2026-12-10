@@ -281,6 +281,12 @@ inline constexpr char k_map_rebake_hint[] =
 ///   for overview_layer: "bad overview layer" (checked once the layers are read).
 GameMap loadMap(std::string const& path);
 
+/// \brief Drops the skybox's cube-face pixels from `map`, for a copy nothing renders.
+/// \detail Sets `skybox.face_size` to 0 and releases `skybox.rgba`, so the map reads as one with
+///   no baked cubemap; `skybox.stars`, `skybox.sun` and every other field are kept. Only the 3D
+///   sky reads the pixels, so a server's or a predicting client's copy can drop them.
+void dropSkyboxPixels(GameMap& map);
+
 /// \brief The flag modes of the map file at `path`, read from the file's head alone: what
 ///   loadMap(path).flag_modes would be, without reading the rest.
 /// \detail Throws std::runtime_error as loadMap does for a file it cannot open, a bad magic, a

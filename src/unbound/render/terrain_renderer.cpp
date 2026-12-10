@@ -121,73 +121,72 @@ TerrainRenderer::TerrainRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat col
     // --- Build + flatten the mesh into one vertex + one index buffer ---
     // Chunk indices are chunk-local; each chunk draws with a base vertex
     // offset so a single pair of buffers holds the whole terrain.
-    std::vector<TerrainChunk> const chunks = buildTerrainChunks(map);
-    std::vector<TerrainVertex> vertices;
-    std::vector<std::uint32_t> indices;
-    for (TerrainChunk const& chunk : chunks) {
-        if (chunk.indices.empty()) continue;
-        ChunkDraw draw;
-        draw.first_index = static_cast<std::uint32_t>(indices.size());
-        draw.num_indices = static_cast<std::uint32_t>(chunk.indices.size());
-        draw.vertex_offset = static_cast<std::int32_t>(vertices.size());
-        // Layer-above-0 chunks draw through the depth-biased pipeline (see
-        // header comment) -- geometry itself is untouched.
-        draw.biased = needsDepthBiasPipeline(chunk.layer);
-        draw.ceiling = cullsUpperSide(chunk.layer);
-        draw.layer = chunk.layer;
-        draw.sphere = terrainChunkSphere(chunk);
-        m_chunks.push_back(draw);
-        vertices.insert(vertices.end(), chunk.vertices.begin(), chunk.vertices.end());
-        indices.insert(indices.end(), chunk.indices.begin(), chunk.indices.end());
-    }
-
+    std::vector<TerrainChunk> chunks = buildTerrainChunks(map);
     // Every region's vertical face, drawn through the wall pipeline: it is the
     // extrusion of the region's own boundary loop, the analytic curve the sim
     // and terrain_mesh's surface clip both consume (see region_wall_mesh.hpp).
     // Always unbiased -- it reaches layer surfaces (biased or not) at their
     // real, unmoved position, so it must never be offset itself.
-    RegionWallMesh const walls = buildRegionWallMesh(map);
-    if (!walls.indices.empty()) {
-        ChunkDraw draw;
-        draw.first_index = static_cast<std::uint32_t>(indices.size());
-        draw.num_indices = static_cast<std::uint32_t>(walls.indices.size());
-        draw.vertex_offset = static_cast<std::int32_t>(vertices.size());
-        draw.wall = true;
-        m_chunks.push_back(draw);
-        vertices.insert(vertices.end(), walls.vertices.begin(), walls.vertices.end());
-        indices.insert(indices.end(), walls.indices.begin(), walls.indices.end());
-    }
-
+    RegionWallMesh walls = buildRegionWallMesh(map);
     // The cut floor of the cutaway layer and the walls of the regions not lying wholly above it,
     // in the same buffers: render() draws them instead of layers g and above and the full walls.
     m_cutaway_layer = cutawayLayer(map);
+    std::vector<TerrainChunk> cut_chunks;
+    RegionWallMesh cut_walls;
     if (m_cutaway_layer.has_value()) {
-        for (TerrainChunk const& chunk : buildCutawayChunks(map, *m_cutaway_layer)) {
+        cut_chunks = buildCutawayChunks(map, *m_cutaway_layer);
+        cut_walls = buildRegionWallMesh(cutawayWallMap(map, *m_cutaway_layer));
+    }
+
+    // The flattened arrays are sized once up front, and each piece's own vectors are released as
+    // soon as it is appended, so the mesh is never held more than about twice at once.
+    std::size_t vertex_total = walls.vertices.size() + cut_walls.vertices.size();
+    std::size_t index_total = walls.indices.size() + cut_walls.indices.size();
+    for (std::vector<TerrainChunk> const* list : {&chunks, &cut_chunks}) {
+        for (TerrainChunk const& chunk : *list) {
+            vertex_total += chunk.vertices.size();
+            index_total += chunk.indices.size();
+        }
+    }
+    std::vector<TerrainVertex> vertices;
+    std::vector<std::uint32_t> indices;
+    vertices.reserve(vertex_total);
+    indices.reserve(index_total);
+    auto const append = [&](std::vector<TerrainVertex>& piece_vertices,
+                            std::vector<std::uint32_t>& piece_indices, ChunkDraw draw,
+                            std::vector<ChunkDraw>& draws) {
+        draw.first_index = static_cast<std::uint32_t>(indices.size());
+        draw.num_indices = static_cast<std::uint32_t>(piece_indices.size());
+        draw.vertex_offset = static_cast<std::int32_t>(vertices.size());
+        draws.push_back(draw);
+        vertices.insert(vertices.end(), piece_vertices.begin(), piece_vertices.end());
+        indices.insert(indices.end(), piece_indices.begin(), piece_indices.end());
+        std::vector<TerrainVertex>().swap(piece_vertices);
+        std::vector<std::uint32_t>().swap(piece_indices);
+    };
+    // Layer-above-0 chunks draw through the depth-biased pipeline (see
+    // header comment) -- geometry itself is untouched.
+    auto const append_chunks = [&](std::vector<TerrainChunk>& list, std::vector<ChunkDraw>& draws) {
+        for (TerrainChunk& chunk : list) {
             if (chunk.indices.empty()) continue;
             ChunkDraw draw;
-            draw.first_index = static_cast<std::uint32_t>(indices.size());
-            draw.num_indices = static_cast<std::uint32_t>(chunk.indices.size());
-            draw.vertex_offset = static_cast<std::int32_t>(vertices.size());
             draw.biased = needsDepthBiasPipeline(chunk.layer);
             draw.ceiling = cullsUpperSide(chunk.layer);
             draw.layer = chunk.layer;
             draw.sphere = terrainChunkSphere(chunk);
-            m_cutaway_chunks.push_back(draw);
-            vertices.insert(vertices.end(), chunk.vertices.begin(), chunk.vertices.end());
-            indices.insert(indices.end(), chunk.indices.begin(), chunk.indices.end());
+            append(chunk.vertices, chunk.indices, draw, draws);
         }
-        RegionWallMesh const cut_walls = buildRegionWallMesh(cutawayWallMap(map, *m_cutaway_layer));
-        if (!cut_walls.indices.empty()) {
-            ChunkDraw draw;
-            draw.first_index = static_cast<std::uint32_t>(indices.size());
-            draw.num_indices = static_cast<std::uint32_t>(cut_walls.indices.size());
-            draw.vertex_offset = static_cast<std::int32_t>(vertices.size());
-            draw.wall = true;
-            m_cutaway_chunks.push_back(draw);
-            vertices.insert(vertices.end(), cut_walls.vertices.begin(), cut_walls.vertices.end());
-            indices.insert(indices.end(), cut_walls.indices.begin(), cut_walls.indices.end());
-        }
-    }
+    };
+    auto const append_walls = [&](RegionWallMesh& mesh, std::vector<ChunkDraw>& draws) {
+        if (mesh.indices.empty()) return;
+        ChunkDraw draw;
+        draw.wall = true;
+        append(mesh.vertices, mesh.indices, draw, draws);
+    };
+    append_chunks(chunks, m_chunks);
+    append_walls(walls, m_chunks);
+    append_chunks(cut_chunks, m_cutaway_chunks);
+    append_walls(cut_walls, m_cutaway_chunks);
 
     constexpr float k_inf = std::numeric_limits<float>::infinity();
     m_bounds.min = {k_inf, k_inf, k_inf};

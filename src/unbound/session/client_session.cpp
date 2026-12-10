@@ -202,8 +202,26 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     JoinerLink joiner_link;
     // The server may announce a different map than the one the caller loaded;
     // if so, reload it here and use the reloaded copy for the GameClient.
-    std::optional<GameMap> reloaded_map;
+    std::shared_ptr<GameMap const> reloaded_map;
     GameMap const* active_map = map;
+    // The map every GameClient of this session is built on, shared across rebuilds so a Welcome
+    // (every respawn) costs no map copy; `client_map_source` is the active_map it was made from.
+    // The caller's map is copied once (the app thread may replace it); a reloaded map is shared.
+    std::shared_ptr<GameMap const> client_map;
+    GameMap const* client_map_source = nullptr;
+    auto const shared_active_map = [&]() -> std::shared_ptr<GameMap const> const& {
+        if (client_map_source != active_map) {
+            if (active_map == reloaded_map.get()) {
+                client_map = reloaded_map;
+            } else {
+                GameMap copy = *active_map;
+                dropSkyboxPixels(copy);
+                client_map = std::make_shared<GameMap const>(std::move(copy));
+            }
+            client_map_source = active_map;
+        }
+        return client_map;
+    };
     std::string loaded_map_name = initial_map_name;
     // The ego's team as the host has it, learned from the authoritative scoreboard rows -- a
     // spectator has no body, so no snapshot carries it. Declared here (rather than after the
@@ -226,8 +244,10 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         if (name.empty() || name == loaded_map_name) return;
         try {
             std::string const path = platform::resolveRuntimePath(name);
-            reloaded_map = loadMap(path);
-            active_map = &*reloaded_map;
+            GameMap loaded = loadMap(path);
+            dropSkyboxPixels(loaded);
+            reloaded_map = std::make_shared<GameMap const>(std::move(loaded));
+            active_map = reloaded_map.get();
             loaded_map_name = name;
             std::printf("[net] server map '%s' -- loaded\n", name.c_str());
         } catch (std::exception const& e) {
@@ -318,8 +338,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                     joiner_link.local_id = decodeWelcomeAgentId(datagram);
                     setClientReplayViewer(replay, joiner_link.local_id);
                     WorldState world = decodeWelcomeWorld(datagram);
-                    client.emplace(*active_map, joiner_link.local_id, world, k_input_log_capacity,
-                                   next_action_seq);
+                    client.emplace(shared_active_map(), joiner_link.local_id, world,
+                                   k_input_log_capacity, next_action_seq);
                     restore_loadouts(world);
                     session_view.resetRounds();
                     session_view.clearMatchSummaries();
@@ -641,7 +661,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                                                                ? *client->lastSnapshot()
                                                                : client->state())
                                 : world;
-                        client.emplace(*active_map, joiner_link.local_id, rebuilt,
+                        client.emplace(shared_active_map(), joiner_link.local_id, rebuilt,
                                        k_input_log_capacity, next_action_seq);
                         restore_loadouts(world);
                         session_view.resetRounds();

@@ -22,6 +22,7 @@
 #include "src/unbound/rules/spawn_state.hpp"
 #include "src/unbound/server/bot_roster.hpp"
 #include "src/unbound/server/game_host.hpp"
+#include "src/unbound/server/game_server.hpp"
 #include "src/unbound/session/command_rules.hpp"
 #include "src/unbound/session/host_commands.hpp"
 #include "src/unbound/session/host_port_mapping.hpp"
@@ -69,7 +70,6 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
         world.agents.push_back(bot);
     }
 
-    constexpr std::size_t k_history_capacity = 256;
     constexpr int k_snapshot_period_ticks = 100 / k_snapshot_hz;
     // A /map command's new copy: GameHost::changeMap replaces its OWN GameServer's map, but
     // spawn_factory (below) and every future spawnBots call on this thread must place bodies
@@ -80,7 +80,7 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
                                                         double y) {
         return makeSpawnState(*active_map, x, y, loadout, spawnHoldFromDelay(respawn_delay_s));
     };
-    GameHost host(*map, std::move(world), &link, spawn_factory, k_history_capacity,
+    GameHost host(*map, std::move(world), &link, spawn_factory, k_server_history_capacity,
                   k_snapshot_period_ticks);
     host.setModeRules(mode_rules);  // the served match's rules, before the first tick
     host.setRespawnDelay(respawn_delay_s);

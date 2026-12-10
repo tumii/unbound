@@ -952,10 +952,10 @@ class GameHost {
         int snapshots_sent = 0;
         // Liveness watchdog: ticks since a datagram arrived from THIS peer.
         int ticks_without_traffic = 0;
-        // Game events (fires, attaches, explosions, despawns) accumulated since the last snapshot
-        // cadence tick; sent then through `reliable` as k_game_events (k_game_events_per_datagram
-        // per batch) and cleared.
-        std::vector<NetGameEvent> pending_events;
+        // Where this joiner's game-event backlog starts in m_cadence_events: the events from here
+        // on are sent at the next snapshot cadence tick through `reliable` as k_game_events
+        // (k_game_events_per_datagram per batch). Set by onHello, 0 after every cadence tick.
+        std::size_t events_from = 0;
         // Reliable one-shot sub-stream (k_reliable): messages a single lost
         // datagram must not lose (hit confirms, chat, match events, action verdicts, game
         // events). Resends on the snapshot cadence (set by onHello).
@@ -1053,6 +1053,14 @@ class GameHost {
     ///   joiners share is encoded once; the datagrams are the same as without it.
     /// \pre m_snapshot_ring.back() holds the current tick's records.
     void sendSnapshotTo(Joiner& joiner, RecordDeltaMemo& memo);
+    /// \brief The part of pollStateFor that is the same for every agent: the vote without `own`,
+    ///   the ready rows without `own_ready`/`own_counts`, and the map switch; `eligible` gets the
+    ///   vote's eligible ids (empty without a vote).
+    [[nodiscard]] PollState sharedPollState(std::vector<std::uint64_t>& eligible) const;
+    /// \brief Fills `agent`'s own fields into `state` from sharedPollState(`eligible`), so the
+    ///   result equals pollStateFor(agent).
+    void fillOwnPoll(PollState& state, std::uint64_t agent,
+                     std::vector<std::uint64_t> const& eligible) const;
     // Frees a joiner's slot: removes its body, unregisters it from the ladder,
     // and releases the transport peer. The Joiner record itself is erased by
     // the caller.
@@ -1124,8 +1132,12 @@ class GameHost {
         std::vector<SnapshotRecord> owners;
     };
     // The last k_max_cached_snapshots cadence snapshots, oldest first, shared by every joiner as
-    // delta bases.
+    // delta bases; empty while no joiner is connected (nothing could reference an entry).
     std::deque<CachedSnapshot> m_snapshot_ring;
+    // Game events (fires, attaches, explosions, despawns) of every tick since the last snapshot
+    // cadence tick, while any joiner is connected; each joiner's backlog is its suffix from
+    // Joiner::events_from, so joiners with the same start share one encoding.
+    std::vector<NetGameEvent> m_cadence_events;
     // Agent ids released by a stale-uid takeover or a kick (releaseJoinerByPeer) since the last
     // tick() --
     // drained into that tick's own k_player_left announcements, exactly like the ordinary

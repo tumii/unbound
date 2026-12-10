@@ -1311,5 +1311,45 @@ TEST(MapFormatVersion, AOneFlagFileWithoutLayerKeysFromBeforeTheVersionFieldIsRe
     }
 }
 
+// A layer far larger than any read buffer, followed by a small one, comes back bit for bit, and a
+// non-finite height deep inside it is reported with its own sample index.
+TEST(MapDataLayerRoundTrip, ALargeLayerComesBackBitForBitAndNamesADeepBadSample) {
+    GameMap map = makeMap();
+    map.layers = {distinctLayer(401, 333, 2.0f, false), distinctLayer(3, 2, 7.0f, true)};
+    GameMap const loaded = roundTrip(map, "large_layer.map.ubd");
+    ASSERT_EQ(loaded.layers.size(), 2u);
+    expectLayerBitIdentical(loaded.layers[0], map.layers[0], 0);
+    expectLayerBitIdentical(loaded.layers[1], map.layers[1], 1);
+
+    std::size_t const bad_sample = 401u * 333u - 7u;
+    map.layers[0].heights_m[bad_sample] = std::numeric_limits<float>::quiet_NaN();
+    std::string const path = tempPath("large_layer_nan.map.ubd");
+    saveMap(map, path);
+    try {
+        (void)loadMap(path);
+        ADD_FAILURE() << "loadMap accepted a non-finite height";
+    } catch (std::runtime_error const& e) {
+        EXPECT_NE(std::string(e.what()).find("sample " + std::to_string(bad_sample) + " "),
+                  std::string::npos)
+            << e.what();
+    }
+}
+
+// dropSkyboxPixels leaves a map with no cubemap but keeps the stars level and the sun.
+TEST(MapDataTest, DropSkyboxPixelsKeepsStarsAndSun) {
+    GameMap map = makeMap();
+    map.skybox.face_size = 4;
+    map.skybox.rgba.assign(6u * 4u * 4u * 4u, std::uint8_t{200});
+    map.skybox.stars = 0.25f;
+    map.skybox.sun = SkySun{1.0, 0.5, 0.01, {0.9f, 0.8f, 0.7f}, 1.5f, 0.75f};
+    dropSkyboxPixels(map);
+    EXPECT_EQ(map.skybox.face_size, 0u);
+    EXPECT_TRUE(map.skybox.rgba.empty());
+    EXPECT_EQ(map.skybox.stars, 0.25f);
+    ASSERT_TRUE(map.skybox.sun.has_value());
+    EXPECT_EQ(map.skybox.sun->intensity, 1.5f);
+    EXPECT_EQ(map.layers.size(), 1u);
+}
+
 }  // namespace
 }  // namespace unbound

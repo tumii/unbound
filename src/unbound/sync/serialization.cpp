@@ -1450,6 +1450,26 @@ SnapshotRecords snapshotRecords(WorldState const& state, SnapshotSections sectio
     return records;
 }
 
+SnapshotRecords narrowedRecords(SnapshotRecords const& records, SnapshotSections narrower) {
+    constexpr std::size_t k_sections_byte = 5;
+    SnapshotRecords narrowed;
+    narrowed.head = records.head;
+    if (narrowed.head.size() > k_sections_byte)
+        narrowed.head[k_sections_byte] = static_cast<std::byte>(narrower);
+    auto const keep = [&](RecordSection s) {
+        auto const i = static_cast<std::size_t>(s);
+        narrowed.sections[i] = records.sections[i];
+    };
+    keep(RecordSection::k_agents);
+    if (hasSection(narrower, SnapshotSections::k_projectiles)) keep(RecordSection::k_projectiles);
+    if (hasSection(narrower, SnapshotSections::k_explosions)) keep(RecordSection::k_explosions);
+    if (hasSection(narrower, SnapshotSections::k_deployables)) keep(RecordSection::k_deployables);
+    keep(RecordSection::k_flags);
+    keep(RecordSection::k_rubber_patches);
+    if (hasSection(narrower, SnapshotSections::k_presentation)) narrowed.tail = records.tail;
+    return narrowed;
+}
+
 std::vector<std::byte> serializeWorldState(WorldState const& state, SnapshotSections sections,
                                            WorldPresentation const* presentation,
                                            std::optional<std::uint64_t> owner) {

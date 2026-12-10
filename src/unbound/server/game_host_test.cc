@@ -3406,6 +3406,95 @@ TEST(GameHostTest, LiveGameEventBatchesAreSplitPerDatagramAndKeepEventOrder) {
     }
 }
 
+// A joiner that says Hello in the middle of a snapshot cadence gets exactly the game events of
+// the ticks from its Hello on, while a joiner connected throughout gets every event; both in
+// order.
+TEST(GameHostTest, AJoinerHelloingMidCadenceGetsTheEventsFromItsHelloTickOn) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 0.0, k_ego_agent_id)};
+    LoopbackLink link;
+    constexpr int k_period = 50;
+    GameHost host(
+        map, initial, &link.server(),
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, k_period);
+    ReliableStream stream;
+    ASSERT_NE(handshake(host, link, &stream), k_unspawned_agent_id);
+    Channel& late_link = link.addClient();
+    ReliableStream late_stream;
+
+    struct Receiver {
+        Channel& channel;
+        ReliableStream& stream;
+        std::vector<NetGameEvent> received;
+        std::int64_t now = 1000;
+        void drain() {
+            for (std::vector<std::byte>& out : stream.drainOutgoing(++now)) {
+                channel.send(std::move(out));
+            }
+            std::vector<std::vector<std::byte>> inner;
+            for (auto& [from, dg] : channel.receive()) stream.unwrap(std::move(dg), &inner);
+            for (std::vector<std::byte> const& dg : inner) {
+                if (messageType(dg) != MessageType::k_game_events) continue;
+                std::vector<NetGameEvent> const batch = decodeGameEvents(dg);
+                received.insert(received.end(), batch.begin(), batch.end());
+            }
+        }
+    };
+    Receiver early{link.client(), stream};
+    Receiver late{late_link, late_stream};
+    for (int t = 0; t < 2 * k_period; ++t) {
+        link.advance();
+        host.poll();
+        host.tick();
+        link.advance();
+        early.drain();
+    }
+    early.received.clear();
+
+    std::vector<NetGameEvent> produced;
+    std::size_t produced_before_hello = 0;
+    int const hello_tick = 2 * k_period + k_period / 2 + 3;
+    for (int t = 0; t < 8 * k_period; ++t) {
+        bool const fire = t < 5 * k_period;
+        PlayerInputState in;
+        in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+        in.controls.fire_held = fire;
+        in.intents.fire_pressed = fire;
+        in.controls.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 3000 * mm};
+        host.setLocalInput(in);
+        if (t == hello_tick) {
+            late_link.send(encodeHello());
+            produced_before_hello = produced.size();
+        }
+        link.advance();
+        host.poll();
+        host.tick();
+        std::vector<NetGameEvent> const tick_events = toNetEvents(host.events());
+        produced.insert(produced.end(), tick_events.begin(), tick_events.end());
+        link.advance();
+        early.drain();
+        late.drain();
+    }
+    ASSERT_GT(produced_before_hello, 0u) << "test setup: no event before the Hello";
+    ASSERT_GT(produced.size(), produced_before_hello) << "test setup: no event after the Hello";
+    auto const expect_events = [](std::vector<NetGameEvent> const& got,
+                                  std::vector<NetGameEvent> const& want, char const* who) {
+        ASSERT_EQ(got.size(), want.size()) << who;
+        for (std::size_t i = 0; i < want.size(); ++i) {
+            EXPECT_EQ(got[i].kind, want[i].kind) << who << " " << i;
+            EXPECT_EQ(got[i].tick, want[i].tick) << who << " " << i;
+            EXPECT_EQ(got[i].projectile_id, want[i].projectile_id) << who << " " << i;
+        }
+    };
+    expect_events(early.received, produced, "early");
+    expect_events(
+        late.received,
+        std::vector<NetGameEvent>(
+            produced.begin() + static_cast<std::ptrdiff_t>(produced_before_hello), produced.end()),
+        "late");
+}
+
 // The duel ladder with four human entrants (host ego + three joiners): every
 // joiner registers on its first spawn, so the front two hold the duelist slots
 // and the rest sit in spectators -- a ladder that can actually rotate.

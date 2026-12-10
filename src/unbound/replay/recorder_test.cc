@@ -494,5 +494,50 @@ TEST(RecorderTest, ClientHighSplitsManyActionsAcrossMessagesInOrder) {
     EXPECT_EQ(seqs, expected);
 }
 
+void expectSameRecords(std::vector<Record> const& shared, std::vector<Record> const& own,
+                       std::int64_t n) {
+    ASSERT_EQ(shared.size(), own.size()) << n;
+    for (std::size_t i = 0; i < own.size(); ++i) {
+        EXPECT_EQ(shared[i].kind, own[i].kind) << n << " record " << i;
+        EXPECT_EQ(shared[i].time.numerical_value_in(ns), own[i].time.numerical_value_in(ns))
+            << n << " record " << i;
+        EXPECT_EQ(shared[i].payload, own[i].payload) << n << " record " << i;
+    }
+}
+
+// Recorders of both fidelities fed one shared TickBytes per tick write exactly the records they
+// write when each serializes the tick itself, on the server and on the client side.
+TEST(RecorderTest, SharedTickBytesGiveTheSameRecordsAsPerRecorderSerialization) {
+    std::int64_t const ticks = k_keyframe_period_ticks + k_low_period_ticks + 2;
+    StreamMemory const memory = memoryWithTwoConvergent(std::uint64_t{7});
+    WorldPresentation const presentation;
+    for (Role const role : {Role::k_server, Role::k_client}) {
+        std::vector<Recorder> shared;
+        std::vector<Recorder> own;
+        for (Fidelity const fidelity : {Fidelity::k_low, Fidelity::k_high, Fidelity::k_low}) {
+            shared.emplace_back(role, fidelity);
+            own.emplace_back(role, fidelity);
+        }
+        for (std::int64_t n = 0; n < ticks; ++n) {
+            WorldState const world = worldAt(n);
+            WorldInput const input = inputAt(n);
+            WorldInput const* const applied = (n % 3) == 0 ? nullptr : &input;
+            TickBytes bytes(world, presentation, applied);
+            for (std::size_t r = 0; r < own.size(); ++r) {
+                if (role == Role::k_server) {
+                    shared[r].recordServerTick(bytes, {}, memory);
+                    own[r].recordServerTick(world, applied, {}, memory, presentation);
+                } else {
+                    shared[r].beginClientTick();
+                    own[r].beginClientTick();
+                    shared[r].recordPresentedWorld(bytes, memory);
+                    own[r].recordPresentedWorld(world, memory, presentation);
+                }
+                expectSameRecords(shared[r].takeRecords(), own[r].takeRecords(), n);
+            }
+        }
+    }
+}
+
 }  // namespace
 }  // namespace unbound::replay

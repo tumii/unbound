@@ -112,7 +112,7 @@ std::optional<AgentAction> firstOfKind(std::vector<AgentAction> const& actions, 
 }
 
 struct Rig {
-    GameServer server{flatFloor(), Slice{}, 256};
+    GameServer server{flatFloor(), Slice{}, k_server_history_capacity};
     std::uint64_t shooter = 0;
     std::uint64_t other = 0;
     Rig() {
