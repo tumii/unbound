@@ -546,8 +546,6 @@ class EntityRenderer {
     /// \throws std::runtime_error when the record buffer or its transfer buffer cannot be created
     ///   or mapped, or when the grown buffer would exceed 2^32 - 1 bytes (nothing is recorded or
     ///   uploaded then).
-    /// \todo ISSUE 26-11-18-07 Entity shaders: trailing field comments against the inline-comment
-    /// rule
     void prepare(SDL_GPUCommandBuffer* cmd);
 
     /// \brief Records the accumulated draws into `pass` as instanced batches over the record buffer

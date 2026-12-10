@@ -7,16 +7,22 @@
 // SDL_GPU SPIR-V binding convention (SDL_gpu.h, SDL_CreateGPUShader): fragment uniform buffers
 // live in set = 3, pushed per-frame via SDL_PushGPUFragmentUniformData(cmd, /*slot=*/0, ...).
 
-layout(location = 0) in vec3 v_world_pos;  // world millimetres
+// world millimetres
+layout(location = 0) in vec3 v_world_pos;
 layout(location = 1) in vec3 v_normal;
 layout(location = 0) out vec4 out_color;
 
 layout(set = 3, binding = 0) uniform FragParams {
-    vec4 focus_pos_mm;   // xyz: fade centre (ego / follow / camera); w: overview flag (>0.5 on)
-    vec4 color;          // straight rgba; a = line strength
-    vec4 params;         // x grid_spacing_mm, y fade_start_mm, z fade_full_mm, w unused
-    vec4 camera_pos_mm;  // xyz: the render camera's own world position; w unused
-    vec4 shape;          // circle centre xy, z radius (0 = rectangle), w tangent spacing
+    // xyz: fade centre (ego / follow / camera); w: overview flag (>0.5 on)
+    vec4 focus_pos_mm;
+    // straight rgba; a = line strength
+    vec4 color;
+    // x grid_spacing_mm, y fade_start_mm, z fade_full_mm, w unused
+    vec4 params;
+    // xyz: the render camera's own world position; w unused
+    vec4 camera_pos_mm;
+    // circle centre xy, z radius (0 = rectangle), w tangent spacing
+    vec4 shape;
 } u;
 
 const float k_pi = 3.14159265358979;
@@ -37,7 +43,8 @@ const float k_min_line_width_mm = 1e-3;
 // Density fade (identical to structure.frag's lineMask): at a grazing viewing angle fwidth(coord)
 // grows large, so without this the repeating 1m lines merge into a solid sheet instead of thinning
 // out (first-person skiing along the wall, third-person at the edge).
-const float k_grid_fade_start = 0.25;  // fade begins once the AA width hits this * spacing
+// fade begins once the AA width hits this * spacing
+const float k_grid_fade_start = 0.25;
 // k_bounds_camera_clear_mm (render/bounds_grid_tuning.hpp): distance from the camera within which
 // the grid fades to zero, so a camera sitting at/past the boundary plane never paints it over the
 // player's own body between the camera and the suit.

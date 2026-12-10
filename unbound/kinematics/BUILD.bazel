@@ -143,9 +143,16 @@ cc_library(
 )
 
 cc_library(
+    name = "flag_pose_data",
+    hdrs = ["flag_pose_data.hpp"],
+    deps = ["//unbound/common:vec3"],
+)
+
+cc_library(
     name = "flag_standing_pose",
     hdrs = ["flag_standing_pose.hpp"],
     deps = [
+        ":flag_pose_data",
         "//unbound/common:units",
         "//unbound/common:vec3",
         "//unbound/game:flag",

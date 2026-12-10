@@ -113,6 +113,18 @@ struct PinchClip {
 [[nodiscard]] bool insideSolid(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 y_mm,
                                MilliMeterF64 z_mm, MilliMeterF64 tolerance_mm);
 
+/// \brief The nearest feet height at which a body `height_mm` tall at column (`x_mm`, `y_mm`)
+///   leaves the solid interval that holds `z_mm`, or nullopt when `insideSolid(map, x_mm, y_mm,
+///   z_mm, tolerance_mm)` is false or that interval has neither bound.
+/// \detail With the holding interval's bounds: up is its upper bound (the feet on its top); down
+///   is its lower bound minus `height_mm` (the head under its underside), taken only when the feet
+///   there are not `insideSolid` with `tolerance_mm`. The result is the candidate nearer `z_mm`,
+///   up on a tie; a missing bound gives no candidate. Pure.
+[[nodiscard]] std::optional<MilliMeterF64> nearestOpenFeetZ(GameMap const& map, MilliMeterF64 x_mm,
+                                                            MilliMeterF64 y_mm, MilliMeterF64 z_mm,
+                                                            MilliMeterF64 height_mm,
+                                                            MilliMeterF64 tolerance_mm);
+
 /// \brief The cylinder an upright body at `feet` presents to region boundaries: its own radius
 ///   over the z span it occupies, INSET by the grounded tolerance at both ends.
 /// \detail The inset is bearingFace's rest-tolerance argument restated laterally: authoritative z

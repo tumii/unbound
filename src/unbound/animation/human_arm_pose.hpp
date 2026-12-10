@@ -285,7 +285,9 @@ inline constexpr double k_tube_lift_hint_back_share = 0.85;
 ///   slots): the turn happens only on a `k_grip` hand during a switch (`0 < t < 1`) at pitches of
 ///   30 degrees and more, never at a settled hold, in a reload or in a melee swing; the largest
 ///   angle is 15.49 degrees (the heavy's right hand holding its outgoing disc launcher M at pitch
-///   45, `t` about 0.094), 2.94 on the medium and 0 on the light. Per hold:
+///   45, `t` about 0.094), 2.94 on the medium and 0 on the light. The promise's current margin over
+///   the largest turn of a hand holding an outgoing gun is logged by `HumanArmInnerReachTest`.
+///   Per hold:
 ///   - `k_ready`: `P = ready wrist + f * o`, `f = unit(ready wrist - ready elbow)`, `u` = `K.up`
 ///     made orthogonal to `f` and normalised (`K.right` when shorter than 1e-6; `levelUp(f,
 ///     heading.right)` with the zero motion), `k_relaxed`. A `k_ready` arm is exactly the ready
@@ -767,7 +769,6 @@ inline constexpr double k_tube_lift_hint_back_share = 0.85;
 /// \todo ISSUE 26-09-20-11 Melee blade art and hand/latch issues
 /// \todo ISSUE 26-09-30-11 Laser arm pops in first person
 /// \todo ISSUE 26-09-30-12 Heavy's right elbow sweeps ~70 degrees while unequipping disc launcher M
-/// \todo ISSUE 26-09-30-13 Promises with thin margins (reach, proportions, body motion)
 /// \todo ISSUE 26-10-12-08 Left-hand steady release is brisk
 /// \todo ISSUE 26-09-27-00 Remove repeated pose/beam work per frame
 [[nodiscard]] HumanArmPoses humanArmPoses(PlayerState const& state, WeaponAim const& aim,

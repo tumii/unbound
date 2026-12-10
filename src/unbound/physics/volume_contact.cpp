@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <optional>
 #include <vector>
 
 #include "src/unbound/physics/collision.hpp"
@@ -163,6 +164,33 @@ bool insideSolid(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 y_mm, Mil
         if (z > bottom + tolerance && z < top - tolerance) return true;
     }
     return false;
+}
+
+std::optional<MilliMeterF64> nearestOpenFeetZ(GameMap const& map, MilliMeterF64 x_mm,
+                                              MilliMeterF64 y_mm, MilliMeterF64 z_mm,
+                                              MilliMeterF64 height_mm, MilliMeterF64 tolerance_mm) {
+    double const z = z_mm.numerical_value_in(mm);
+    double const tolerance = tolerance_mm.numerical_value_in(mm);
+    for (SolidInterval const& interval : solidIntervals(map, x_mm, y_mm)) {
+        double const bottom = interval.lower.has_value()
+                                  ? interval.lower->height_mm.numerical_value_in(mm)
+                                  : -std::numeric_limits<double>::infinity();
+        double const top = interval.upper.has_value()
+                               ? interval.upper->height_mm.numerical_value_in(mm)
+                               : std::numeric_limits<double>::infinity();
+        if (!(z > bottom + tolerance && z < top - tolerance)) continue;
+        std::optional<double> up;
+        if (interval.upper.has_value()) up = top;
+        std::optional<double> down;
+        if (interval.lower.has_value()) {
+            double const feet = bottom - height_mm.numerical_value_in(mm);
+            if (!insideSolid(map, x_mm, y_mm, feet * mm, tolerance_mm)) down = feet;
+        }
+        if (up && (!down || std::abs(*up - z) <= std::abs(*down - z))) return *up * mm;
+        if (down) return *down * mm;
+        return std::nullopt;
+    }
+    return std::nullopt;
 }
 
 FootprintCylinder bodyCylinder(Vec3<Length> const& feet, Length radius, Length rise) {

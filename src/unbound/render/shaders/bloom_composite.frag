@@ -18,7 +18,8 @@ layout(set = 2, binding = 0) uniform sampler2D scene;
 layout(set = 2, binding = 1) uniform sampler2D bloom;
 
 layout(set = 3, binding = 0) uniform CompositeParams {
-    vec4 params;  // x: bloom gain, yzw: unused
+    // x: bloom gain, yzw: unused
+    vec4 params;
 } u;
 
 void main() {

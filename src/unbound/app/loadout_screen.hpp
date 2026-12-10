@@ -130,11 +130,13 @@ struct UtilityChassisOption {
 /// \brief Applies a chassis combo pick to `loadout`'s arm and sanitizes it.
 /// \detail The Deployable entry: the arm item becomes `defaultDeployable()` unless
 ///   `isDeployableArmItem(armItem(loadout))` already (then `loadout` is left unchanged, not even
-///   re-sanitized). A throwable entry: the arm becomes `ArmItem::k_grenade` with that behavior and
-///   `payload` (arm weapon `weapon::armThrowWeapon(behavior, payload)`, stored as an empty arm
-///   slot when that is `weapon::k_default_arm_throw`), whatever the arm held before. Every change
-///   goes through `setArmChoices` (fired weapon `k_none`) followed by `sanitizeLoadout`, so the
-///   result satisfies `validateLoadout` whenever the input did.
+///   re-sanitized); the switch is `setArmItem(loadout, defaultDeployable())`, the one rule that
+///   keeps the current throwable's behavior and payload across an arm item change. A throwable
+///   entry: the arm becomes `ArmItem::k_grenade` with that behavior and `payload` (arm weapon
+///   `weapon::armThrowWeapon(behavior, payload)`, stored as an empty arm slot when that is
+///   `weapon::k_default_arm_throw`), whatever the arm held before, through `setArmChoices` (fired
+///   weapon `k_none`). Every change ends in `sanitizeLoadout`, so the result satisfies
+///   `validateLoadout` whenever the input did.
 /// \pre `armCategoryOf(armItem(loadout)) == ArmCategory::k_utility`; `payload` is one of
 ///   `armThrowPayloads()`.
 void applyUtilityChassis(Loadout& loadout, UtilityChassisOption option,

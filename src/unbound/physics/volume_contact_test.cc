@@ -537,6 +537,46 @@ GameMap flatStack(std::vector<double> const& heights_mm, bool carve_slab_one) {
     return map;
 }
 
+// --- nearestOpenFeetZ: the solid backstop's target ---
+
+TEST(NearestOpenFeetZ, NulloptOutsideTheSolid) {
+    GameMap const map = flatStack({0.0, 2000.0, 8000.0}, false);
+    for (double const z : {1000.0, 9000.0, 0.0, 8000.0}) {
+        EXPECT_FALSE(
+            nearestOpenFeetZ(map, 0.0 * mm, 0.0 * mm, z * mm, 1800.0 * mm, k_ground_epsilon_mm * mm)
+                .has_value())
+            << z;
+    }
+}
+
+TEST(NearestOpenFeetZ, InsideAFloatingSlabTheNearerSideWins) {
+    GameMap const map = flatStack({0.0, 2000.0, 8000.0}, false);
+    std::optional<MilliMeterF64> const near_top = nearestOpenFeetZ(
+        map, 0.0 * mm, 0.0 * mm, 7000.0 * mm, 1800.0 * mm, k_ground_epsilon_mm * mm);
+    ASSERT_TRUE(near_top.has_value());
+    EXPECT_QUANTITY_EQ(*near_top, 8000.0 * mm);
+    std::optional<MilliMeterF64> const near_bottom = nearestOpenFeetZ(
+        map, 0.0 * mm, 0.0 * mm, 2500.0 * mm, 1800.0 * mm, k_ground_epsilon_mm * mm);
+    ASSERT_TRUE(near_bottom.has_value());
+    EXPECT_QUANTITY_EQ(*near_bottom, (2000.0 - 1800.0) * mm);
+}
+
+TEST(NearestOpenFeetZ, ADownwardTargetInsideTheRockBelowIsNotTaken) {
+    GameMap const map = flatStack({0.0, 1000.0, 8000.0}, false);
+    std::optional<MilliMeterF64> const open = nearestOpenFeetZ(
+        map, 0.0 * mm, 0.0 * mm, 1500.0 * mm, 1800.0 * mm, k_ground_epsilon_mm * mm);
+    ASSERT_TRUE(open.has_value());
+    EXPECT_QUANTITY_EQ(*open, 8000.0 * mm);
+}
+
+TEST(NearestOpenFeetZ, UnboundedRockBelowTheGroundLeavesUpward) {
+    GameMap const map = flatStack({0.0}, false);
+    std::optional<MilliMeterF64> const open = nearestOpenFeetZ(
+        map, 0.0 * mm, 0.0 * mm, -30'000.0 * mm, 1800.0 * mm, k_ground_epsilon_mm * mm);
+    ASSERT_TRUE(open.has_value());
+    EXPECT_QUANTITY_EQ(*open, 0.0 * mm);
+}
+
 TEST(VolumeContactPinch, NoUpperLayerIsExactlyZeroWhereverTheBodysBottomIs) {
     MilliMeterF64 const height = lightHeight();
     GameMap const gap = convergingGap();
