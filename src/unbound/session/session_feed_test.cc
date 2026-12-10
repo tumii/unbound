@@ -24,6 +24,7 @@
 #include "src/unbound/session/session_view.hpp"
 #include "src/unbound/shell/killcam.hpp"
 #include "src/unbound/shell/playback_command.hpp"
+#include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/sync/snapshot_buffer.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
@@ -36,6 +37,7 @@
 #include "unbound/game/voice_line.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent_identity.hpp"
+#include "unbound/state/controls.hpp"
 #include "unbound/state/match_stats.hpp"
 #include "unbound/state/projectile.hpp"
 #include "unbound/state/rules.hpp"
@@ -1182,6 +1184,98 @@ TEST(SpoolPublisherTest, ResetForgetsTheSeedAsIfDefaultConstructed) {
     SpoolPublisher publisher(NanosecondI64{k_t0 * ns});
     publisher.reset();
     EXPECT_TRUE(f.publish(publisher, false).empty());
+}
+
+// --- SpoolPublisher's replay inputs -------------------------------------------------------------
+
+constexpr std::int64_t k_tick = k_sec / 100;
+
+std::vector<std::byte> inputBytes(bool jump) {
+    PlayerInputState in;
+    in.controls.jet_held = true;
+    in.controls.thrust_z = 1;
+    in.intents.jump_pressed = jump;
+    return serializeWorldInput(WorldInput{{AgentInput(in)}});
+}
+
+// A server, k_high recording: one-agent world keys at k_t0 + n ticks for n in 0..4, inputs at
+// ticks 1 (a jump) and 2, and a world delta at tick 5 that does not decode (so the segment of
+// tick 4 does not decode either).
+replay::ReplayReader inputReader() {
+    std::vector<replay::Record> records;
+    for (std::int64_t n = 0; n < 5; ++n) {
+        WorldState world;
+        world.tick = tickFromNanos(n * k_tick);
+        world.agents = {makeAgent(static_cast<double>(n), 5000.0, k_shooter)};
+        records.push_back(record(replay::RecordKind::k_world_key, k_t0 + (n * k_tick),
+                                 serializeWorldState(world, SnapshotSections::k_full)));
+        if (n == 1 || n == 2) {
+            records.push_back(
+                record(replay::RecordKind::k_input_key, k_t0 + (n * k_tick), inputBytes(n == 1)));
+        }
+    }
+    records.push_back(
+        record(replay::RecordKind::k_world_delta, k_t0 + (5 * k_tick), {std::byte{1}}));
+    replay::ReplayReader reader(
+        replay::Header{replay::Role::k_server, replay::Fidelity::k_high, "flat", 0});
+    reader.append(std::move(records));
+    return reader;
+}
+
+struct InputSpool {
+    replay::ReplayReader reader = inputReader();
+    replay::PlaybackClock clock{NanosecondI64{k_t0 * ns},
+                                NanosecondI64{(k_t0 + (5 * k_tick)) * ns}};
+    SessionViewBuilder view;
+    SoundQueue sounds;
+    SoundSceneQueue loops;
+    SpoolPublisher publisher;
+
+    std::vector<ReplayAgentInput> publishAt(std::int64_t t) {
+        clock.jumpTo(NanosecondI64{t * ns});
+        publisher.publish(reader, clock, true, false, false, "t", 0, &view, &sounds, &loops);
+        return *view.current().replay_inputs;
+    }
+};
+
+// A non-empty list in the view, so that a publish that sets it empty is observable.
+void seedInputs(SessionViewBuilder* view) {
+    view->setReplayInputs({ReplayAgentInput{.agent_id = 99, .input = {}}});
+}
+
+TEST(SpoolPublisherInputsTest, OnAHighReaderTheyAreTheReadersInputsWithTheEdgeHold) {
+    InputSpool f;
+    for (std::int64_t t :
+         {k_t0 + k_tick, k_t0 + (2 * k_tick), k_t0 + (2 * k_tick) + (k_tick / 2)}) {
+        std::vector<ReplayAgentInput> const got = f.publishAt(t);
+        std::vector<replay::RecordedAgentInput> const want = f.reader.inputsAt(
+            NanosecondI64{t * ns}, NanosecondI64{k_replay_input_edge_hold_ns * ns});
+        ASSERT_EQ(got.size(), want.size()) << t;
+        for (std::size_t i = 0; i < got.size(); ++i) {
+            EXPECT_EQ(got[i].agent_id, want[i].agent_id) << t;
+            EXPECT_EQ(serializePlayerInput(got[i].input), serializePlayerInput(want[i].input)) << t;
+            EXPECT_EQ(got[i].input.intents.jump_pressed, want[i].input.intents.jump_pressed) << t;
+        }
+    }
+    // The fixture is meant to show something: the agent's inputs right after the jump.
+    std::vector<ReplayAgentInput> const after_jump = f.publishAt(k_t0 + (2 * k_tick));
+    ASSERT_EQ(after_jump.size(), 1u);
+    EXPECT_EQ(after_jump[0].agent_id, k_shooter);
+    EXPECT_TRUE(after_jump[0].input.controls.jet_held);
+}
+
+TEST(SpoolPublisherInputsTest, OnALowReaderTheyAreEmpty) {
+    SpoolFixture f;
+    seedInputs(&f.view);
+    SpoolPublisher publisher;
+    (void)f.publish(publisher, false);
+    EXPECT_TRUE(f.view.current().replay_inputs->empty());
+}
+
+TEST(SpoolPublisherInputsTest, AWorldThatDoesNotDecodeEmptiesThem) {
+    InputSpool f;
+    ASSERT_FALSE(f.publishAt(k_t0 + (2 * k_tick)).empty());
+    EXPECT_TRUE(f.publishAt(k_t0 + (5 * k_tick)).empty());
 }
 
 // --- SessionViewBuilder::resetRoundsAbove -------------------------------------------------------
