@@ -34,10 +34,11 @@ namespace unbound {
 ///   key's state this tick. `step()` copies it into `AgentLook::laser_on` (so every viewer draws a
 ///   smaller weapon's laser once it has been held for the warm-up, `AgentLook::laser_warmup_ns`),
 ///   and a press -- `laser_held` true while the previous tick's `laser_on` is false -- made with
-///   the large carrier current flips the dumb-fire latch `AgentLook::large_laser_off`
-///   (`nextLargeLaserOff`), which the ballistic aim reads. The client sends the small-weapon laser
-///   (V held, or toggled on with `marker_laser_toggle`) on other carriers and V's raw level on the
-///   large carrier
+///   a guided carrier current (the large carrier's slot, or the arm slot while the arm fires a
+///   weapon) flips the guided latch `AgentLook::guided` (`nextGuided`), which the ballistic aim
+///   reads. The client sends the small-weapon laser
+///   (V held, or toggled on with `marker_laser_toggle`) on other slots and V's raw level on a
+///   guided carrier
 ///   (`app::updateLaserKey`). `fire_held`: the fire key's level this tick. Automatic weapons fire
 ///   on it, and `step()` spins a spin-up weapon while it is held (`AgentSlots::spin_ns`). On the
 ///   wire every tick, so the server spins an authoring client's weapon exactly as its prediction
@@ -62,8 +63,9 @@ struct PlayerControls {
     /// The world point under the crosshair or cursor (mm), or nullopt when the producer has none
     /// (bots, default input): the agent then aims along its view (`effectiveAimTarget`). On the
     /// wire every tick; `step()` copies it into `AgentLook::aim_target`. Fires, throws and casts
-    /// launch toward it, with one exception: a shot from the large carrier with a gravity round
-    /// while `ballisticAimApplies` holds (the wrist laser warm, the large laser on, free heading)
+    /// launch toward it, with one exception: a shot from a guided carrier (the large carrier or
+    /// the arm's weapon) with a gravity round while `ballisticAimApplies` holds (guided, the
+    /// wrist laser warm, free heading)
     /// flies onto the laser mark the view ray ends on (`ballisticAimTarget`,
     /// physics/ballistic_aim.hpp). So a producer whose view does not look at its aim point (a bot,
     /// a script) reaches the aim point with that weapon only while the laser is cold or off.

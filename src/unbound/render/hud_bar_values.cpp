@@ -13,6 +13,7 @@
 #include "unbound/game/shield.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/kinematics/weapon.hpp"
+#include "unbound/kinematics/wrist_laser.hpp"
 
 namespace unbound::render {
 
@@ -209,9 +210,9 @@ std::string hudBarLabel(HudBarStat stat, PlayerState const& snap, SpeedUnit unit
 std::string weaponRowName(PlayerState const& snap, InventorySlot slot) {
     weapon::WeaponType const weapon = snap.spawn.loadout.weapons[static_cast<std::size_t>(slot)];
     std::string name(weapon::displayName(weapon));
-    bool const large = carrierClass(snap.spawn.suit_type, snap.spawn.loadout.weapons, slot) ==
-                       weapon::WeaponCategoryType::k_large;
-    if (large && snap.live.look.large_laser_off && hasBallisticAim(weapon)) name += " (dumb fire)";
+    if (guidedCarrierSlot(snap, slot) && snap.live.look.guided && hasBallisticAim(weapon)) {
+        name += " (guided)";
+    }
     return name;
 }
 

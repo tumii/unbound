@@ -2010,6 +2010,7 @@ TEST(CheckAuthoredActionsTest, ABallisticallyLiftedMortarShotAppliesExactlyAsDec
     putInSlot(a, InventorySlot::k_weapon_4, WeaponType::k_mortar);
     a.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_4);
     a.live.look.laser_warmup_ns = k_laser_warmup_ns;
+    a.live.look.guided = true;
     WorldState w;
     w.rules.constraint = freeHeading();
     w.agents.push_back(a);

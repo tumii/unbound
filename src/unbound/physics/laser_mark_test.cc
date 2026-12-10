@@ -257,8 +257,8 @@ TEST(LaserMarkTest, TheLargeCarriersAlwaysOnLaserMarksWithoutTheKey) {
     auto const slot = InventorySlot::k_weapon_4;
     owner.spawn.loadout.weapons[static_cast<std::size_t>(slot)] = WeaponType::k_mortar;
     owner.live.slots.current = static_cast<std::uint8_t>(slot);
-    ASSERT_TRUE(largeCarrierCurrent(owner));
-    ASSERT_FALSE(owner.live.look.large_laser_off);
+    ASSERT_TRUE(guidedCarrierCurrent(owner));
+    owner.live.look.guided = true;
     WorldState const w = stepUntilWarm(scene.world, scene.map, false);
     EXPECT_EQ(find(w, k_owner)->live.look.laser_mark, std::optional<std::uint64_t>{k_target});
 }

@@ -29,15 +29,15 @@ inline bool updateHoldOrToggle(HoldOrToggle* key, bool level, bool toggle) {
 /// \brief Advances the laser key `key` by one frame and returns the `laser_held` the controls
 ///   carry.
 /// \pre `key` is non-null.
-/// \detail With `large_current` false (the current slot is not the large carrier's) this is
-///   `updateHoldOrToggle(key, level, toggle)`, the small-weapon hold or toggle laser. With
-///   `large_current` true the raw `level` is returned and only `key->previous_level = level` is
-///   stored (`active` is kept for when a smaller weapon is current again): there the sim itself
-///   latches the large laser on every press (`nextLargeLaserOff`), so the key must reach it as
-///   pressed and released whatever `toggle` says. The small-weapon laser the shell previews is
-///   `!large_current && result`.
-inline bool updateLaserKey(HoldOrToggle* key, bool level, bool toggle, bool large_current) {
-    if (!large_current) return updateHoldOrToggle(key, level, toggle);
+/// \detail With `guided_current` false (the current slot is not a guided carrier,
+///   `guidedCarrierCurrent`) this is `updateHoldOrToggle(key, level, toggle)`, the hand-weapon
+///   hold or toggle laser. With `guided_current` true the raw `level` is returned and only
+///   `key->previous_level = level` is stored (`active` is kept for when a hand weapon is current
+///   again): there the sim toggles the guided latch on every press (`nextGuided`), so the key
+///   must reach it as pressed and released whatever `toggle` says. The hand-weapon laser the
+///   shell previews is `!guided_current && result`.
+inline bool updateLaserKey(HoldOrToggle* key, bool level, bool toggle, bool guided_current) {
+    if (!guided_current) return updateHoldOrToggle(key, level, toggle);
     key->previous_level = level;
     return level;
 }

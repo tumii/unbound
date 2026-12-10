@@ -46,7 +46,7 @@ inline constexpr NanosecondI64 k_spot_spotter_cooldown = 2'000'000'000 * ns;
 ///   skipped when memory.said[s] exists and now - it < k_spot_spotter_cooldown; otherwise
 ///   Spot{s, t} is returned and both stamps become now (so a later pair of the same step sees
 ///   them). A mark held across steps is not new, so it spots once, however long it is held; a
-///   skipped pair is not retried while held. Releasing the laser key off the large carrier ends
+///   skipped pair is not retried while held. Releasing the laser key off a guided carrier ends
 ///   the wrist-laser mark on the step that applies the release (`laserShown` turns false, so
 ///   `look.laser_mark` is empty; see `AgentLook::laser_mark`), so lasering the same target again
 ///   makes a new pair. Afterwards memory.marks holds exactly this step's
