@@ -27,6 +27,7 @@
 #include "src/unbound/world/chat_rate.hpp"
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/file_kinds.hpp"
+#include "unbound/common/game_version.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/game/mode_change.hpp"
 #include "unbound/kinematics/tuning.hpp"
@@ -1123,6 +1124,15 @@ void GameHost::onHello(PeerId peer) {
 void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagram) {
     MessageType const type = messageType(datagram);
     if (type == MessageType::k_hello) {
+        if (decodeHelloVersion(datagram) != k_game_version) {
+            m_link->sendTo(peer, encodeJoinRefused(JoinRefusalReason::k_version_mismatch));
+            if (joinerFor(peer) != nullptr) {
+                releaseJoinerByPeer(peer);
+            } else {
+                m_link->disconnect(peer);
+            }
+            return;
+        }
         onHello(peer);  // may admit a new joiner: no Joiner& may be held across it
         return;
     }
