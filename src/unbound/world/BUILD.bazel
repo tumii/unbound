@@ -987,6 +987,7 @@ cc_library(
         ":top_surface",
         "//third_party/json",
         "//third_party/stb:stb_image",
+        "//unbound/common:enum",
         "//unbound/common:suit",
         "//unbound/common:weapon",
         "//unbound/structure:structure_primitive",
