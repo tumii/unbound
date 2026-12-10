@@ -1038,6 +1038,8 @@ tools/arm_layout -> render:thruster_trunk
 overview -> structure
 physics -> structure
 render:backend_2d -> structure
+# camera_arm's CameraObstacle points at a StructurePrimitive.
+render:camera_arm -> structure
 render:hud -> structure
 render:structure_mesh -> structure
 tools/scene_viewer -> structure
