@@ -2,6 +2,8 @@
 
 #pragma once
 
+#include <optional>
+
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 
@@ -16,6 +18,21 @@ struct BallisticFlight {
     double height_error_mm = 0.0;
     /// Smallest distance to the target in the vertical launch plane over the flight, mm.
     double closest_mm = 0.0;
+    /// How far along the target's bearing the flight comes down to the target's height, mm (see
+    ///   `ballisticFlight`); empty when the flight never comes down through that height and ends
+    ///   below it.
+    std::optional<double> range_mm;
+};
+
+/// \brief A launch direction and whether it passes through the target (see
+///   `ballisticLaunchDirection`).
+struct BallisticDirection {
+    /// Unit launch direction, horizontal part along the target's bearing.
+    Vec3<double> direction;
+    /// Some candidate's flight passes the target at or above it: the direction is the low arc
+    ///   through the target. False: out of reach, the direction is the max-range (or nearest)
+    ///   fallback.
+    bool reaches = false;
 };
 
 /// \brief A solved ballistic launch: the aim point a shot is launched toward and the elevation
@@ -29,6 +46,9 @@ struct BallisticLaunch {
     Vec3Point<ExactLength> mark;
     /// The second-pass muzzle `O2` (at the tick's start, `tickStartLaunchBasis`), whole mm.
     Vec3Point<ExactLength> muzzle;
+    /// The second pass's `BallisticDirection::reaches`: the mark is in reach of this weapon
+    ///   within its flight cap (`ballisticFlightTicks`).
+    bool reaches = false;
 };
 
 }  // namespace unbound

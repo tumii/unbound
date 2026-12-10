@@ -458,6 +458,9 @@ Settings: local or `--host` + joiner, `testbed`, bots on, unless stated.
   - Correct: the arm's launcher pitches up more the farther the mark (small at 20 m, clear at 100 m); grenades leave its muzzle along the drawn barrel; the claws stay on the gun; no jitter while walking; the light's gun close beside the head but not in it.
   - Wrong: the barrel stays on the view line while grenades arc; the claws leave the gun; the arm snaps on toggle.
   - Over-corrected: the whole body pitches with the tilt.
+- P-WPN-105 Out-of-reach tilt (`./play` local, `/dev_test_map testbed`, heavy, guided, grenade launcher L on the large slot, then the mortar; first person, 1280x720). Sweep the laser from 50 m to 400 m on level ground, firing every 50 m.
+  - Correct: the grenade launcher's barrel stops rising at about 130 m; beyond, grenades burst in the air at about that distance and the barrel holds a low angle (under ~10 degrees) however far the mark. The mortar hits the mark out to about 280 m, then holds a ~35 degree tilt with shells landing short.
+  - Wrong: the barrel keeps rising past those distances; the barrel jumps between two angles at the edge of reach; shells land farther with a lower tilt.
 
 ## ARM Arms, held weapons, body animation
 Settings: local or `--host`, `suit_model = body` or `mesh`, third person (C), side view (bind `bind_toggle_slice_view`), each suit via the loadout screen (L); slow motion Keypad - (10 % makes a switch 1.5 s), Keypad * back to normal.
