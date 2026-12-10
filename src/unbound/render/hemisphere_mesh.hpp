@@ -23,8 +23,8 @@ inline constexpr int k_hemisphere_ring_bands = 90 / k_hemisphere_ring_step_deg;
 ///   `2 pi j / 64`: `(sin t cos a, sin t sin a, cos t)`, each stored once. A fan joins the pole to
 ///   ring 1, and two triangles per segment join ring `k` to ring `k + 1`. Every vertex has tone 0
 ///   and a normal equal to its position (unit, outward). Every triangle is wound
-///   counter-clockwise seen from outside. The skin fields are zero. `64 * (2 * 18 - 1)` triangles,
-///   listed band by band from the pole. Deterministic.
+///   counter-clockwise seen from outside. The skin fields are zero. `64 * (2 * 18 - 1)` triangles.
+///   Deterministic.
 [[nodiscard]] EntityMeshData buildHemisphereMesh();
 
 }  // namespace unbound::render3d

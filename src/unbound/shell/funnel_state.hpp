@@ -41,11 +41,10 @@ struct LoadoutNotice {
 
 /// \brief The app-owned facts a spawn is published against, read when it is published.
 struct FunnelContext {
-    GameMap const& map;                    ///< the loaded map
-    Slice active_slice{};                  ///< the session's active slice
-    bool free_heading = false;             ///< the session runs with a free heading
-    NanosecondI64 respawn_hold = 0 * ns;   ///< the session's spawn hold (its respawn delay)
-    SpawnBodyFactory make_body = nullptr;  ///< the spawn factory, never null
+    GameMap const& map;                   ///< the loaded map
+    Slice active_slice{};                 ///< the session's active slice
+    bool free_heading = false;            ///< the session runs with a free heading
+    NanosecondI64 respawn_hold = 0 * ns;  ///< the session's spawn hold (its respawn delay)
 };
 
 /// \brief The join funnel carried from frame to frame.
@@ -160,12 +159,12 @@ struct FunnelAppEffects {
 
 /// \brief Publishes a spawn at `point` facing `direction`; returns whether a (not reserve-only)
 ///   respawn was published.
-/// \pre `in.view`, `in.config`, `in.session` and `context.make_body` are non-null.
+/// \pre `in.view`, `in.config` and `in.session` are non-null.
 /// \detail Nothing happens (false) when ui::canRequestSpawn refuses the funnel. When
 ///   acceptSpawnPick refuses `point` the result is false and only its spawn_pick_refused write
 ///   remains (nothing remembered, nothing issued). Otherwise the spot is remembered and a
-///   RespawnRequest issued: the body from context.make_body at (point.x, point.y) with
-///   pending_loadout and context.respawn_hold, the loadout, the facing. In map_edit_mode, and
+///   RespawnRequest issued: the body makeSpawnState(context.map, point.x, point.y,
+///   pending_loadout, context.respawn_hold), the loadout, the facing. In map_edit_mode, and
 ///   always in a tutorial session (session.tutorial_active), the request is reserve_only and the
 ///   result is false; with `after` k_close map_edit_mode ends and app_mode becomes k_playing, with
 ///   k_keep_open both are left as they are. Otherwise hold_until_release is `had_real_spawn`,
@@ -179,14 +178,14 @@ struct FunnelAppEffects {
 
 /// \brief Tells the server the loadout the next spawn uses without touching the body: issues one
 ///   reserve-only RespawnRequest at the remembered spot; returns whether one was issued.
-/// \pre `in.view`, `in.session`, `context.map` and `context.make_body` are non-null.
+/// \pre `in.view` and `in.session` are non-null.
 /// \todo ISSUE 26-12-09-01 the `in` parameter and its \pre are unused
 /// \detail Nothing happens (false) when ui::canRequestSpawn refuses the funnel or no spot is
 ///   remembered. Otherwise, with s = *remembered_spawn, the request has reserve_only true,
 ///   hold_until_release false, direction s.direction, loadout pending_loadout and initial_state
-///   context.make_body(*context.map, s.origin.x, s.origin.y, pending_loadout,
-///   context.respawn_hold); its slice is left default. No spawn-pick check runs (the server
-///   places the spot), and remembered_spawn, published_spawn, map_edit_mode and every other
+///   makeSpawnState(context.map, s.origin.x, s.origin.y, pending_loadout, context.respawn_hold);
+///   its slice is left default. No spawn-pick check runs (the server places the spot), and
+///   remembered_spawn, published_spawn, map_edit_mode and every other
 ///   funnel field are unchanged. The server records the request as the player's last spawn
 ///   request and moves its spawn marker; the body stays as it is.
 [[nodiscard]] bool publishLoadoutReservation(FunnelState const& state, FrameInputs const& in,

@@ -21,9 +21,9 @@ namespace unbound::bench {
 ///   unpinned.
 inline constexpr char const* k_bench_no_pin_env = "UNBOUND_BENCH_NO_PIN";
 
-/// \brief Whether the bench pins its thread: true unless k_bench_no_pin_env is set to a value other
-///   than "" or "0".
-[[nodiscard]] bool benchPinningEnabled();
+/// \brief Whether the bench pins its thread, given the value of k_bench_no_pin_env (null when
+///   unset): true unless `no_pin_value` is a value other than "" or "0".
+[[nodiscard]] bool benchPinningEnabled(char const* no_pin_value);
 
 /// \brief Pins the constructing thread to the one CPU it runs on for its lifetime.
 /// \detail With `enabled` (and on Linux), the constructor saves the thread's CPU affinity mask and
@@ -76,9 +76,10 @@ struct BenchResult {
 ///   agents_last = the last stepped world's. The scope names and counts are the same on every run
 ///   of the same script; only durations differ. The calling thread's installed profile is restored
 ///   on return.
-///   The ClientFrameWork is built with `debris` (the "main.debris" scope when enabled). Once its
-///   workers run, the calling thread is held by a BenchThreadPin(benchPinningEnabled()) for the
-///   run.
+///   The ClientFrameWork is built with `debris` (the "main.debris" scope when enabled) and its
+///   debris worker started (ClientFrameWork::startDebrisWorker) before anything is measured. Once
+///   all its workers run, the calling thread is held by a BenchThreadPin(benchPinningEnabled(the
+///   value of k_bench_no_pin_env)) for the run, so no worker shares the pinned CPU by inheritance.
 /// \pre `script` came from parseSceneArgs.
 [[nodiscard]] BenchResult runSceneBench(tools::SceneScript const& script, GameMap const& base_map,
                                         GameConfig const& config, DebrisBenchOptions debris = {});

@@ -115,6 +115,17 @@ struct LocalCommandOutcome {
 [[nodiscard]] LocalCommandOutcome executeLocalCommand(LocalCommandTarget& target,
                                                       ServerCommand const& command);
 
+/// \brief The line local play answers to a command that would start shootout.
+inline constexpr std::string_view k_local_shootout_refused_line =
+    "local play does not run shootout";
+
+/// \brief Whether local play runs mode `kind`: false exactly for k_shootout (its fighters are
+///   spawned only by a hosted game, and bots never join a shootout line), true for every other
+///   ModeKind. Pure.
+[[nodiscard]] constexpr bool localPlayRunsMode(ModeKind kind) {
+    return kind != ModeKind::k_shootout;
+}
+
 /// \brief `reply` as local play answers it. Local play has no recording, no ready check and no
 ///   other voter:
 ///   - RecordCommand: lines {"local play does not record"}, no command.
@@ -125,7 +136,10 @@ struct LocalCommandOutcome {
 ///     Spectate, MoveTeam or SetRuleSetting).
 ///   - CastVoteCommand: lines {"no vote is running"}, no command.
 ///   - Any other command, or none: `reply` unchanged.
-///   In the four rewritten cases the reply's previous lines are replaced, not kept. Pure.
+///   Then a command (a vote's proposal included) that starts a mode local play does not run
+///   (`localPlayRunsMode` false: a SetModeCommand of that kind, or a ChangeMapCommand whose
+///   `mode` is set to it): lines {std::string(k_local_shootout_refused_line)}, no command.
+///   In every rewritten case the reply's previous lines are replaced, not kept. Pure.
 [[nodiscard]] CommandReply localCommandReply(CommandReply reply);
 
 /// \brief The line a tutorial session answers to any command that would change the session.

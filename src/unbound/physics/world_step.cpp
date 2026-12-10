@@ -36,6 +36,7 @@
 #include "unbound/game/arm.hpp"
 #include "unbound/game/direct_hit.hpp"
 #include "unbound/game/rubber_patch.hpp"
+#include "unbound/kinematics/arm_pouch.hpp"
 #include "unbound/kinematics/constraint.hpp"
 #include "unbound/kinematics/explosion.hpp"
 #include "unbound/kinematics/tuning.hpp"

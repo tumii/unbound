@@ -8,10 +8,8 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
-#include <fstream>
 #include <initializer_list>
 #include <optional>
-#include <sstream>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -1733,17 +1731,6 @@ std::array<std::string, 64> hudLinesOf(GameConfig const& config) {
     return lines;
 }
 
-// The lines the shipped configs/default.hud.cfg carries.
-std::array<std::string, 64> fileHudLines() {
-    std::ifstream file("configs/default.hud.cfg");
-    std::ostringstream text;
-    text << file.rdbuf();
-    EXPECT_FALSE(text.str().empty()) << "configs/default.hud.cfg missing";
-    DomainParseResult const parsed = parseGameConfigDomain(ConfigSection::k_hud, text.str());
-    EXPECT_TRUE(parsed.ok());
-    return hudLinesOf(parsed.config);
-}
-
 std::optional<std::size_t> indexOfName(std::array<std::string, 64> const& lines,
                                        std::string_view name) {
     for (std::size_t i = 0; i < lines.size(); ++i) {
@@ -1820,14 +1807,14 @@ constexpr std::array<std::string_view, 5> k_fitted_names{"compass", "speed_l", "
                                                          "eventlog"};
 
 TEST(FitHudLinesTest, ShippedFileLayoutFitsWithoutWarningsAt16x9Sizes) {
-    std::array<std::string, 64> const input = fileHudLines();
+    std::array<std::string, 64> const input = defaultHudLines();
     for (auto const& [w, h] : k_fit_sizes) {
         EXPECT_TRUE(fitHudLines(input, w, h).warnings.empty()) << w << "x" << h;
     }
 }
 
 TEST(FitHudLinesTest, BothSpeedBarsGetEqualHeight) {
-    std::array<std::string, 64> const input = fileHudLines();
+    std::array<std::string, 64> const input = defaultHudLines();
     for (auto const& [w, h] : k_fit_sizes) {
         HudFit const fit = fitHudLines(input, w, h);
         EXPECT_FLOAT_EQ(rectOfName(fit.lines, "speed_l", w, h).h,
@@ -1837,7 +1824,7 @@ TEST(FitHudLinesTest, BothSpeedBarsGetEqualHeight) {
 }
 
 TEST(FitHudLinesTest, BarsKeepTheirWidthAndCompassKeepsItsHeight) {
-    std::array<std::string, 64> const input = fileHudLines();
+    std::array<std::string, 64> const input = defaultHudLines();
     for (auto const& [w, h] : k_fit_sizes) {
         HudFit const fit = fitHudLines(input, w, h);
         for (std::string_view const name : {"speed_l", "speed_r"}) {
@@ -1874,7 +1861,7 @@ float groupMinLeft(std::array<std::string, 64> const& lines, std::string_view gr
 
 // The compass keeps its anchor point as its centre and clears both groups.
 TEST(FitHudLinesTest, CompassStaysCentredOnItsAnchorAndClearsBothGroups) {
-    std::array<std::string, 64> const input = fileHudLines();
+    std::array<std::string, 64> const input = defaultHudLines();
     for (auto const& [w, h] : k_fit_sizes) {
         HudFit const fit = fitHudLines(input, w, h);
         HudRect const before = rectOfName(input, "compass", w, h);
@@ -1905,7 +1892,7 @@ TEST(FitHudLinesTest, CompassGapsAreEqualWhenTheGroupsAreSymmetricAboutIt) {
 }
 
 TEST(FitHudLinesTest, CompassWidthGrowsWithTheViewport) {
-    std::array<std::string, 64> const input = fileHudLines();
+    std::array<std::string, 64> const input = defaultHudLines();
     float previous = 0.0f;
     for (auto const& [w, h] : k_fit_sizes) {
         float const width = rectOfName(fitHudLines(input, w, h).lines, "compass", w, h).w;
@@ -1917,7 +1904,7 @@ TEST(FitHudLinesTest, CompassWidthGrowsWithTheViewport) {
 // Chat stands right of the left bar; the event log stands above the right bar's column and ends
 // a gap above it.
 TEST(FitHudLinesTest, ChatSitsRightOfSpeedLAndEventLogEndsAboveSpeedR) {
-    std::array<std::string, 64> const input = fileHudLines();
+    std::array<std::string, 64> const input = defaultHudLines();
     for (auto const& [w, h] : k_fit_sizes) {
         HudFit const fit = fitHudLines(input, w, h);
         HudRect const speed_l = rectOfName(fit.lines, "speed_l", w, h);
@@ -1930,7 +1917,7 @@ TEST(FitHudLinesTest, ChatSitsRightOfSpeedLAndEventLogEndsAboveSpeedR) {
 }
 
 TEST(FitHudLinesTest, BarsClearTheMinimapAndBothGroups) {
-    std::array<std::string, 64> const input = fileHudLines();
+    std::array<std::string, 64> const input = defaultHudLines();
     for (auto const& [w, h] : k_fit_sizes) {
         HudFit const fit = fitHudLines(input, w, h);
         HudRect const minimap = rectOfName(fit.lines, "minimap", w, h);
@@ -1945,7 +1932,7 @@ TEST(FitHudLinesTest, BarsClearTheMinimapAndBothGroups) {
 }
 
 TEST(FitHudLinesTest, IsIdempotentForTheFileAndSchemaLayouts) {
-    for (std::array<std::string, 64> const& input : {fileHudLines(), hudLinesOf(GameConfig{})}) {
+    for (std::array<std::string, 64> const& input : {defaultHudLines(), hudLinesOf(GameConfig{})}) {
         for (auto const& [w, h] : k_fit_sizes) {
             HudFit const once = fitHudLines(input, w, h);
             EXPECT_EQ(fitHudLines(once.lines, w, h).lines, once.lines) << w << "x" << h;
@@ -1954,7 +1941,7 @@ TEST(FitHudLinesTest, IsIdempotentForTheFileAndSchemaLayouts) {
 }
 
 TEST(FitHudLinesTest, LinesOfElementsNoRuleNamesAreUnchanged) {
-    for (std::array<std::string, 64> const& input : {fileHudLines(), hudLinesOf(GameConfig{})}) {
+    for (std::array<std::string, 64> const& input : {defaultHudLines(), hudLinesOf(GameConfig{})}) {
         for (auto const& [w, h] : k_fit_sizes) {
             HudFit const fit = fitHudLines(input, w, h);
             std::vector<std::size_t> fitted;
@@ -1985,7 +1972,7 @@ TEST(FitHudLinesTest, SchemaDefaultSpeedBarAndKeysAreNotFitted) {
 }
 
 TEST(FitHudLinesTest, WithoutCompassTheOtherRulesStillApply) {
-    std::array<std::string, 64> const input = withoutName(fileHudLines(), "compass");
+    std::array<std::string, 64> const input = withoutName(defaultHudLines(), "compass");
     HudFit const fit = fitHudLines(input, 1920, 1080);
     EXPECT_TRUE(fit.warnings.empty());
     EXPECT_FLOAT_EQ(rectOfName(fit.lines, "speed_l", 1920, 1080).h,
@@ -1994,7 +1981,7 @@ TEST(FitHudLinesTest, WithoutCompassTheOtherRulesStillApply) {
 }
 
 TEST(FitHudLinesTest, WithoutMinimapTheBarsAreNoShorter) {
-    std::array<std::string, 64> const full = fileHudLines();
+    std::array<std::string, 64> const full = defaultHudLines();
     std::array<std::string, 64> const no_minimap = withoutName(full, "minimap");
     for (auto const& [w, h] : k_fit_sizes) {
         float const with = rectOfName(fitHudLines(full, w, h).lines, "speed_l", w, h).h;
@@ -2006,7 +1993,7 @@ TEST(FitHudLinesTest, WithoutMinimapTheBarsAreNoShorter) {
 }
 
 TEST(FitHudLinesTest, WithoutGroupsTheCompassIsWiderAndBarsNoShorterButOnScreen) {
-    std::array<std::string, 64> const full = fileHudLines();
+    std::array<std::string, 64> const full = defaultHudLines();
     std::array<std::string, 64> const bare = withoutGroup(withoutGroup(full, "status"), "weapons");
     for (auto const& [w, h] : k_fit_sizes) {
         HudFit const with = fitHudLines(full, w, h);
@@ -2022,7 +2009,7 @@ TEST(FitHudLinesTest, WithoutGroupsTheCompassIsWiderAndBarsNoShorterButOnScreen)
 }
 
 TEST(FitHudLinesTest, DisabledSpeedLLeavesChatUntouchedAndStillFitsSpeedR) {
-    std::array<std::string, 64> const input = withDisabled(fileHudLines(), "speed_l");
+    std::array<std::string, 64> const input = withDisabled(defaultHudLines(), "speed_l");
     std::size_t const chat = *indexOfName(input, "chat");
     for (auto const& [w, h] : k_fit_sizes) {
         HudFit const fit = fitHudLines(input, w, h);
@@ -2034,7 +2021,7 @@ TEST(FitHudLinesTest, DisabledSpeedLLeavesChatUntouchedAndStillFitsSpeedR) {
 }
 
 TEST(FitHudLinesTest, UnparsableAndEmptyLinesPassThroughByteForByte) {
-    std::array<std::string, 64> input = fileHudLines();
+    std::array<std::string, 64> input = defaultHudLines();
     input[40] = "type=bogus anchor=nowhere !!";
     input[41] = "   \t";
     input[42] = "";
@@ -2046,7 +2033,7 @@ TEST(FitHudLinesTest, UnparsableAndEmptyLinesPassThroughByteForByte) {
 
 // At most one warning per element, except the event log (height rule and centre-column rule).
 TEST(FitHudLinesTest, TooSmallViewportLeavesTheCompassAndWarnsOnceByName) {
-    std::array<std::string, 64> const input = fileHudLines();
+    std::array<std::string, 64> const input = defaultHudLines();
     std::size_t const compass = *indexOfName(input, "compass");
     HudFit const fit = fitHudLines(input, 400, 300);
     EXPECT_EQ(fit.lines[compass], input[compass]);
@@ -2065,7 +2052,7 @@ TEST(FitHudLinesTest, TooSmallViewportLeavesTheCompassAndWarnsOnceByName) {
 }
 
 TEST(FitHudLinesTest, TooShortBarsAreBothLeftAndEachWarnedOnce) {
-    std::array<std::string, 64> const input = fileHudLines();
+    std::array<std::string, 64> const input = defaultHudLines();
     std::size_t const l = *indexOfName(input, "speed_l");
     std::size_t const r = *indexOfName(input, "speed_r");
     HudFit const fit = fitHudLines(input, 400, 300);
@@ -2163,7 +2150,7 @@ std::vector<std::pair<float, float>> oddLogicalViewports() {
 }
 
 TEST(FitHudLinesTest, ShippedFileLayoutFittedOrNotHasNoOverlapAtOddLogicalViewports) {
-    std::array<std::string, 64> const input = fileHudLines();
+    std::array<std::string, 64> const input = defaultHudLines();
     for (auto const& [w, h] : oddLogicalViewports()) {
         expectNoOverlapWithSixRowBackdrop(input, w, h, "unfitted");
         expectNoOverlapWithSixRowBackdrop(fitHudLines(input, w, h).lines, w, h, "fitted");
@@ -2171,7 +2158,7 @@ TEST(FitHudLinesTest, ShippedFileLayoutFittedOrNotHasNoOverlapAtOddLogicalViewpo
 }
 
 TEST(FitHudLinesTest, ShortWeaponsBackdropFitsTheBarsAsIfAuthoredAtSixRows) {
-    std::array<std::string, 64> const input = fileHudLines();
+    std::array<std::string, 64> const input = defaultHudLines();
     float const short_h = k_six_row_backdrop_h / 2.0f;
     for (auto const& [w, h] : oddLogicalViewports()) {
         HudFit const short_fit = fitHudLines(withWeaponsBackdropHeight(input, short_h, w, h), w, h);
@@ -2189,7 +2176,7 @@ TEST(FitHudLinesTest, ShortWeaponsBackdropFitsTheBarsAsIfAuthoredAtSixRows) {
 constexpr float k_fit_gap_px = 16.0f;  // fitHudLines' documented g
 
 TEST(FitHudLinesTest, CentreColumnChatAndEventLogEndAtLeastAGapOutsideTheScore) {
-    std::array<std::string, 64> const input = fileHudLines();
+    std::array<std::string, 64> const input = defaultHudLines();
     for (auto const& [w, h] : oddLogicalViewports()) {
         HudFit const fit = fitHudLines(input, w, h);
         HudRect const score = rectOfName(fit.lines, "score", w, h);
@@ -2201,7 +2188,7 @@ TEST(FitHudLinesTest, CentreColumnChatAndEventLogEndAtLeastAGapOutsideTheScore) 
 }
 
 TEST(FitHudLinesTest, CentreColumnNeverWidensChatOrEventLog) {
-    std::array<std::string, 64> const input = fileHudLines();
+    std::array<std::string, 64> const input = defaultHudLines();
     for (auto const& [w, h] : oddLogicalViewports()) {
         HudFit const fit = fitHudLines(input, w, h);
         for (std::string_view const name : {"chat", "eventlog"}) {
@@ -2212,7 +2199,7 @@ TEST(FitHudLinesTest, CentreColumnNeverWidensChatOrEventLog) {
 }
 
 TEST(FitHudLinesTest, WithoutScoreChatAndEventLogKeepTheirWidths) {
-    std::array<std::string, 64> const input = withoutName(fileHudLines(), "score");
+    std::array<std::string, 64> const input = withoutName(defaultHudLines(), "score");
     for (auto const& [w, h] : oddLogicalViewports()) {
         HudFit const fit = fitHudLines(input, w, h);
         for (std::string_view const name : {"chat", "eventlog"}) {
@@ -2223,7 +2210,7 @@ TEST(FitHudLinesTest, WithoutScoreChatAndEventLogKeepTheirWidths) {
 }
 
 TEST(FitHudLinesTest, ANarrowCentreColumnKeepsTheWidthAndWarnsOncePerElement) {
-    std::array<std::string, 64> input = fileHudLines();
+    std::array<std::string, 64> input = defaultHudLines();
     std::size_t const score = *indexOfName(input, "score");
     HudElement wide = parseOk(input[score]);
     wide.width = 1280.0f;  // the score fills the screen: no column is left beside it
@@ -2240,7 +2227,7 @@ TEST(FitHudLinesTest, ANarrowCentreColumnKeepsTheWidthAndWarnsOncePerElement) {
 }
 
 TEST(FitHudLinesTest, IsIdempotentAtOddLogicalViewports) {
-    std::array<std::string, 64> const input = fileHudLines();
+    std::array<std::string, 64> const input = defaultHudLines();
     for (auto const& [w, h] : oddLogicalViewports()) {
         HudFit const once = fitHudLines(input, w, h);
         EXPECT_EQ(fitHudLines(once.lines, w, h).lines, once.lines) << w << "x" << h;
@@ -2276,7 +2263,7 @@ void expectSameBars(std::array<std::string, 64> const& a, std::array<std::string
 }
 
 TEST(FitHudLinesVoiceMenuTest, ShippedBarsEndOneFitGapAboveTheVoiceMenu) {
-    std::array<std::string, 64> const input = fileHudLines();
+    std::array<std::string, 64> const input = defaultHudLines();
     for (auto const& [w, h] : k_fit_sizes) {
         HudFit const fit = fitHudLines(input, w, h);
         HudRect const menu = rectOfName(fit.lines, "voice_menu", w, h);
@@ -2289,7 +2276,7 @@ TEST(FitHudLinesVoiceMenuTest, ShippedBarsEndOneFitGapAboveTheVoiceMenu) {
 }
 
 TEST(FitHudLinesVoiceMenuTest, TheVoiceMenuItselfIsNeverChanged) {
-    std::array<std::string, 64> const input = fileHudLines();
+    std::array<std::string, 64> const input = defaultHudLines();
     std::optional<std::size_t> const i = indexOfName(input, "voice_menu");
     ASSERT_TRUE(i.has_value());
     for (auto const& [w, h] : k_fit_sizes) {
@@ -2298,7 +2285,7 @@ TEST(FitHudLinesVoiceMenuTest, TheVoiceMenuItselfIsNeverChanged) {
 }
 
 TEST(FitHudLinesVoiceMenuTest, ADisabledVoiceMenuLeavesTheBarsToTheGroupsAlone) {
-    std::array<std::string, 64> const input = fileHudLines();
+    std::array<std::string, 64> const input = defaultHudLines();
     std::array<std::string, 64> const disabled = withDisabled(input, "voice_menu");
     std::array<std::string, 64> const absent = withoutName(input, "voice_menu");
     for (auto const& [w, h] : k_fit_sizes) {
@@ -2311,7 +2298,7 @@ TEST(FitHudLinesVoiceMenuTest, ADisabledVoiceMenuLeavesTheBarsToTheGroupsAlone) 
 }
 
 TEST(FitHudLinesVoiceMenuTest, AVoiceMenuRightOfTheBarColumnIsIgnored) {
-    std::array<std::string, 64> const input = fileHudLines();
+    std::array<std::string, 64> const input = defaultHudLines();
     std::array<std::string, 64> const absent = withoutName(input, "voice_menu");
     for (auto const& [w, h] : k_fit_sizes) {
         // Touching edges do not overlap; clearly clear of the column neither.
@@ -2322,7 +2309,7 @@ TEST(FitHudLinesVoiceMenuTest, AVoiceMenuRightOfTheBarColumnIsIgnored) {
 }
 
 TEST(FitHudLinesVoiceMenuTest, AVoiceMenuOnePixelIntoTheBarColumnBoundsTheBars) {
-    std::array<std::string, 64> const input = fileHudLines();
+    std::array<std::string, 64> const input = defaultHudLines();
     for (auto const& [w, h] : k_fit_sizes) {
         std::array<std::string, 64> const lines = withVoiceMenuRightOfSpeedL(input, -1.0f, w, h);
         HudFit const fit = fitHudLines(lines, w, h);
@@ -2333,7 +2320,7 @@ TEST(FitHudLinesVoiceMenuTest, AVoiceMenuOnePixelIntoTheBarColumnBoundsTheBars) 
 }
 
 TEST(FitHudLinesVoiceMenuTest, IsIdempotentWithTheVoiceMenuShippedDisabledOrMoved) {
-    std::array<std::string, 64> const input = fileHudLines();
+    std::array<std::string, 64> const input = defaultHudLines();
     for (auto const& [w, h] : k_fit_sizes) {
         for (std::array<std::string, 64> const& lines :
              {input, withDisabled(input, "voice_menu"),
@@ -2356,7 +2343,7 @@ float groupTop(std::array<std::string, 64> const& lines, std::string_view group,
 }
 
 TEST(FitHudLinesCaptionBandTest, ShippedBarsKeepTheirCaptionsAFitGapFromEveryNeighbour) {
-    std::array<std::string, 64> const input = fileHudLines();
+    std::array<std::string, 64> const input = defaultHudLines();
     for (auto const& [w, h] : k_fit_sizes) {
         HudFit const fit = fitHudLines(input, w, h);
         HudRect const minimap = rectOfName(fit.lines, "minimap", w, h);
@@ -2392,7 +2379,7 @@ std::array<std::string, 64> withLabel(std::array<std::string, 64> lines, std::st
 }
 
 TEST(FitHudLinesCaptionBandTest, UnlabelledBarsAreTwoBandsTallerThanLabelledOnes) {
-    std::array<std::string, 64> const input = fileHudLines();
+    std::array<std::string, 64> const input = defaultHudLines();
     std::array<std::string, 64> const bare =
         withLabel(withLabel(input, "speed_l", false), "speed_r", false);
     for (auto const& [w, h] : k_fit_sizes) {
@@ -2412,7 +2399,7 @@ TEST(FitHudLinesCaptionBandTest, UnlabelledBarsAreTwoBandsTallerThanLabelledOnes
 }
 
 TEST(FitHudLinesCaptionBandTest, TheLeadBarsLabelDecidesTheBandForBothBars) {
-    std::array<std::string, 64> const input = fileHudLines();
+    std::array<std::string, 64> const input = defaultHudLines();
     for (auto const& [w, h] : k_fit_sizes) {
         // speed_l leads: its label alone decides.
         HudFit const lead_off = fitHudLines(withLabel(input, "speed_l", false), w, h);
@@ -2643,19 +2630,20 @@ TEST(FitHudLinesEventLogTest, IsIdempotentForEveryCaseAtEachSize) {
     }
 }
 
-// -- shipped file relations (configs/default.hud.cfg) ------------------------------------------
+// -- shipped layout relations (defaultHudLines: the lines configs/default.hud.cfg carries, which
+// //configs:shipped_hud_test checks) ------------------------------------------------------------
 
 constexpr float k_border_px = 8.0f;  // the shipped layout's distance to the screen border
 
 TEST(ShippedHudFileTest, IsTheFitsFixedPointAt1280x720WithoutWarnings) {
-    std::array<std::string, 64> const input = fileHudLines();
+    std::array<std::string, 64> const input = defaultHudLines();
     HudFit const fit = fitHudLines(input, 1280.0f, 720.0f);
     EXPECT_EQ(fit.lines, input);
     EXPECT_TRUE(fit.warnings.empty());
 }
 
 TEST(ShippedHudFileTest, FittedOrNotHasNoOverlapWithASixRowBackdropAt16x9Sizes) {
-    std::array<std::string, 64> const input = fileHudLines();
+    std::array<std::string, 64> const input = defaultHudLines();
     for (auto const& [w, h] : k_fit_sizes) {
         expectNoOverlapWithSixRowBackdrop(input, w, h, "unfitted");
         expectNoOverlapWithSixRowBackdrop(fitHudLines(input, w, h).lines, w, h, "fitted");
@@ -2677,7 +2665,7 @@ bool onBottom(HudAnchor a) {
 }
 
 TEST(ShippedHudFileTest, EverySizedElementKeepsTheBorderDistanceFittedOrNot) {
-    std::array<std::string, 64> const input = fileHudLines();
+    std::array<std::string, 64> const input = defaultHudLines();
     for (auto const& [w, h] : k_fit_sizes) {
         for (auto const& lines : {input, fitHudLines(input, w, h).lines}) {
             for (HudElement const& e : parseHudLayout(lines).elements) {
@@ -2693,7 +2681,7 @@ TEST(ShippedHudFileTest, EverySizedElementKeepsTheBorderDistanceFittedOrNot) {
 }
 
 TEST(ShippedHudFileTest, BorderElementsTouchTheBorderLineOnTheirAnchoredSides) {
-    std::array<std::string, 64> const input = fileHudLines();
+    std::array<std::string, 64> const input = defaultHudLines();
     for (auto const& [w, h] : k_fit_sizes) {
         for (auto const& lines : {input, fitHudLines(input, w, h).lines}) {
             for (std::string_view const name : {"minimap", "status_box", "weapons_box", "speed_l",
@@ -2714,7 +2702,7 @@ TEST(ShippedHudFileTest, BorderElementsTouchTheBorderLineOnTheirAnchoredSides) {
 }
 
 TEST(ShippedHudFileTest, FittedEventLogFillsTheTopRightCornerAboveSpeedRAndBesideTheScore) {
-    std::array<std::string, 64> const input = fileHudLines();
+    std::array<std::string, 64> const input = defaultHudLines();
     for (auto const& [w, h] : k_fit_sizes) {
         HudFit const fit = fitHudLines(input, w, h);
         HudRect const log = rectOfName(fit.lines, "eventlog", w, h);
@@ -2728,18 +2716,9 @@ TEST(ShippedHudFileTest, FittedEventLogFillsTheTopRightCornerAboveSpeedRAndBesid
 }
 
 TEST(ShippedHudFileTest, StatusAndWeaponsBoxesAreEquallyWide) {
-    std::array<std::string, 64> const input = fileHudLines();
+    std::array<std::string, 64> const input = defaultHudLines();
     EXPECT_FLOAT_EQ(rectOfName(input, "status_box", 1280, 720).w,
                     rectOfName(input, "weapons_box", 1280, 720).w);
-}
-
-// defaultHudLines() is the shipped file, line for line; the file is the source of truth.
-TEST(ShippedHudFileTest, DefaultHudLinesEqualTheFileLineForLine) {
-    std::array<std::string, 64> const file = fileHudLines();
-    std::array<std::string, 64> const seed = defaultHudLines();
-    for (std::size_t i = 0; i < file.size(); ++i) {
-        EXPECT_EQ(seed[i], file[i]) << "hud_element_" << (i + 1);
-    }
 }
 
 TEST(ShippedHudFileTest, GameConfigDefaultsEqualDefaultHudLines) {
@@ -2749,7 +2728,7 @@ TEST(ShippedHudFileTest, GameConfigDefaultsEqualDefaultHudLines) {
 // The event log draws at the HUD caption size, and the eight lines the log keeps on screen
 // (ui::k_event_log_max_visible) fit its box at that font's line pitch.
 TEST(ShippedHudFileTest, EventLogUsesTheCaptionFontAndFitsEightLines) {
-    std::array<std::string, 64> const file = fileHudLines();
+    std::array<std::string, 64> const file = defaultHudLines();
     std::optional<std::size_t> const index = indexOfName(file, "eventlog");
     ASSERT_TRUE(index.has_value());
     auto const parsed = parseHudElement(file[*index], *index);
@@ -2779,7 +2758,7 @@ std::array<std::string, 64> withDebugVectorsEnabled(std::array<std::string, 64> 
 }
 
 TEST(ShippedHudFileTest, EnabledDebugVectorsOverlapsNothingFittedOrNotAt16x9Sizes) {
-    std::array<std::string, 64> const input = withDebugVectorsEnabled(fileHudLines());
+    std::array<std::string, 64> const input = withDebugVectorsEnabled(defaultHudLines());
     for (auto const& [w, h] : k_fit_sizes) {
         expectNoOverlapWithSixRowBackdrop(input, w, h, "unfitted");
         expectNoOverlapWithSixRowBackdrop(fitHudLines(input, w, h).lines, w, h, "fitted");
@@ -2787,7 +2766,7 @@ TEST(ShippedHudFileTest, EnabledDebugVectorsOverlapsNothingFittedOrNotAt16x9Size
 }
 
 TEST(ShippedHudFileTest, EnabledDebugVectorsEndsOneFitGapLeftOfSpeedRFittedOrNot) {
-    std::array<std::string, 64> const input = withDebugVectorsEnabled(fileHudLines());
+    std::array<std::string, 64> const input = withDebugVectorsEnabled(defaultHudLines());
     for (auto const& [w, h] : k_fit_sizes) {
         for (auto const& lines : {input, fitHudLines(input, w, h).lines}) {
             HudRect const dv = rectOfName(lines, "debug_vectors", w, h);
@@ -2853,13 +2832,10 @@ TEST(WeaponsBackdropRectTest, ZeroRowsIsZeroHeightAtTheBottomEdge) {
 
 // -- spectator defaults ------------------------------------------------------------------------
 
-// The spectator_element_* lines the shipped configs/default.hud.cfg carries.
-std::array<std::string, 64> fileSpectatorLines() {
-    std::ifstream file("configs/default.hud.cfg");
-    std::ostringstream text;
-    text << file.rdbuf();
-    DomainParseResult const parsed = parseGameConfigDomain(ConfigSection::k_hud, text.str());
-    EXPECT_TRUE(parsed.ok());
+// The default spectator_element_* lines (GameConfig's, the same as configs/default.hud.cfg's,
+// which //configs:shipped_hud_test checks).
+std::array<std::string, 64> defaultSpectatorLines() {
+    GameConfig const config;
     std::array<std::string, 64> lines{};
     std::string_view const prefix = "spectator_element_";
     for (FieldDescriptor const& field : fieldDescriptors()) {
@@ -2867,13 +2843,13 @@ std::array<std::string, 64> fileSpectatorLines() {
         int const n = std::stoi(std::string(field.key.substr(prefix.size())));
         auto const* spec = std::get_if<StringField>(&field.spec);
         if (spec == nullptr || n < 1 || n > 64) continue;
-        lines[static_cast<std::size_t>(n - 1)] = parsed.config.*(spec->member);
+        lines[static_cast<std::size_t>(n - 1)] = config.*(spec->member);
     }
     return lines;
 }
 
 TEST(SpectatorDefaultsTest, NoTwoEnabledSizedElementsIntersectAtTheReference) {
-    HudLayout const layout = parseHudLayout(fileSpectatorLines());
+    HudLayout const layout = parseHudLayout(defaultSpectatorLines());
     EXPECT_TRUE(layout.errors.empty());
     float const w = k_ui_reference_width;
     float const h = k_ui_reference_height;
@@ -2892,7 +2868,7 @@ TEST(SpectatorDefaultsTest, NoTwoEnabledSizedElementsIntersectAtTheReference) {
 }
 
 TEST(SpectatorDefaultsTest, BarsSitBelowTheScoreAndInTheTopQuarter) {
-    std::array<std::string, 64> const lines = fileSpectatorLines();
+    std::array<std::string, 64> const lines = defaultSpectatorLines();
     float const w = k_ui_reference_width;
     float const h = k_ui_reference_height;
     HudRect const score = rectOfName(lines, "score", w, h);
@@ -3017,11 +2993,11 @@ TEST(VoiceMenuElementTest, ALayoutWithoutOneGetsTheDefaultLine) {
 }
 
 TEST(VoiceMenuElementTest, TheShippedHudFilesElementIsTheDefault) {
-    HudLayout const layout = parseHudLayout(fileHudLines());
+    HudLayout const layout = parseHudLayout(defaultHudLines());
     bool found = false;
     for (HudElement const& e : layout.elements)
         found = found || e.type == HudElementType::k_voice_menu;
-    EXPECT_TRUE(found) << "configs/default.hud.cfg carries a voice_menu element";
+    EXPECT_TRUE(found) << "the default layout carries a voice_menu element";
     EXPECT_EQ(serializeHudElement(voiceMenuElement(layout)),
               serializeHudElement(parsedOrFail(k_default_voice_menu_line)));
 }
@@ -3104,7 +3080,7 @@ TEST(HasEnabledElementTest, AnErrorsOnlyLayoutHasNone) {
     EXPECT_FALSE(hasEnabledElement(layout));
 }
 
-// -- the keymap element `keys` in the shipped file ----------------------------------------------
+// -- the keymap element `keys` in the shipped layout --------------------------------------------
 
 HudElement const* keymapNamedKeys(HudLayout const& layout) {
     for (HudElement const& e : layout.elements) {
@@ -3115,7 +3091,7 @@ HudElement const* keymapNamedKeys(HudLayout const& layout) {
 
 // Bottom-anchored, set=auto, and sized to the cap grid's own aspect for either set it resolves to.
 TEST(KeymapElementTest, ShippedFileCarriesTheKeysElementBottomAtTheGridsAspect) {
-    HudLayout const layout = parseHudLayout(fileHudLines());
+    HudLayout const layout = parseHudLayout(defaultHudLines());
     EXPECT_TRUE(layout.errors.empty());
     HudElement const* keys = keymapNamedKeys(layout);
     ASSERT_NE(keys, nullptr);
@@ -3225,7 +3201,7 @@ TEST(ParseHudElementOffsetTest, SmokeOffsetlessFpsLineSitsInTheTopRightCorner) {
     }
 }
 
-// -- shipped file: spectator lines and canonical minimap lines ----------------------------------
+// -- shipped layout: canonical minimap lines ---------------------------------------------------
 
 // The 64 values of the `<prefix>1..64` string fields of `config`, in field order.
 std::array<std::string, 64> prefixedLinesOf(GameConfig const& config, std::string_view prefix) {
@@ -3240,28 +3216,8 @@ std::array<std::string, 64> prefixedLinesOf(GameConfig const& config, std::strin
     return lines;
 }
 
-GameConfig shippedHudConfig() {
-    std::ifstream file("configs/default.hud.cfg");
-    std::ostringstream text;
-    text << file.rdbuf();
-    EXPECT_FALSE(text.str().empty()) << "configs/default.hud.cfg missing";
-    DomainParseResult const parsed = parseGameConfigDomain(ConfigSection::k_hud, text.str());
-    EXPECT_TRUE(parsed.ok());
-    return parsed.config;
-}
-
-TEST(ShippedHudFileTest, SpectatorLinesEqualGameConfigDefaults) {
-    std::array<std::string, 64> const file =
-        prefixedLinesOf(shippedHudConfig(), "spectator_element_");
-    std::array<std::string, 64> const defaults =
-        prefixedLinesOf(GameConfig{}, "spectator_element_");
-    for (std::size_t i = 0; i < file.size(); ++i) {
-        EXPECT_EQ(file[i], defaults[i]) << "spectator_element_" << i + 1;
-    }
-}
-
 TEST(ShippedHudFileTest, EveryMinimapLineIsInCanonicalForm) {
-    GameConfig const config = shippedHudConfig();
+    GameConfig const config;
     int minimaps = 0;
     for (std::string_view prefix : {"hud_element_", "spectator_element_"}) {
         for (std::string const& line : prefixedLinesOf(config, prefix)) {
@@ -3356,13 +3312,13 @@ std::vector<HudElement> enabledVoiceTimers(std::array<std::string, 64> const& li
 }
 
 TEST(VoiceTimersShippedTest, ShippedFileHasOneVoiceTimersElementPerSide) {
-    std::vector<HudElement> const vt = enabledVoiceTimers(fileHudLines());
+    std::vector<HudElement> const vt = enabledVoiceTimers(defaultHudLines());
     ASSERT_EQ(vt.size(), 2u);
     EXPECT_NE(vt[0].timers, vt[1].timers);
 }
 
 TEST(VoiceTimersShippedTest, OffenseBoxIsLeftOfDefenseBoxAndBothBelowTheScoreAtEachFitSize) {
-    std::array<std::string, 64> const input = fileHudLines();
+    std::array<std::string, 64> const input = defaultHudLines();
     for (auto const& [w, h] : k_fit_sizes) {
         HudFit const fit = fitHudLines(input, w, h);
         std::optional<HudRect> offense;

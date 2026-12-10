@@ -139,7 +139,7 @@ void chooseSavedLoadout(FunnelState& state, ScreenState& screen, DeathState& dea
                         std::string_view name, std::int64_t now_ns, bool auto_close, bool tutorial);
 
 /// \brief Performs one routed funnel command; every other command is ignored (nothing changes).
-/// \pre `in.view`, `in.config` and `in.session` are non-null; `context.make_body` is non-null.
+/// \pre `in.view`, `in.config` and `in.session` are non-null.
 /// \detail "Held" is heldForRelease of the view; "waiting" is held or
 ///   death.automatic_respawn_in_flight; "alive" is the funnel's has_body and not held.
 ///   Every confirm below passes AfterPick::k_close, except MapRelease.

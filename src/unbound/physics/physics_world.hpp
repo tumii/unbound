@@ -293,7 +293,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& input, TickPoint now, 
 ///   is byte-identical to before deployables existed. `solids` is not defaulted: `stepWorld` always
 ///   builds and forwards it.
 /// \detail `live_owned_placed_count` is the count of `prev`'s own placed items still live on the
-///   field that its arm pouch is tied to (`deployable.hpp`'s `livePlacedCountForArm(deployables,
+///   field that its arm pouch is tied to (`arm_pouch.hpp`'s `livePlacedCountForArm(deployables,
 ///   prev.spawn.agent_id, prev.live.arm.item, prev.spawn.arm_weapon)`: live mines for a mine arm,
 ///   live marker turrets for a marker arm, else 0), passed to `refillPouch` (arm_step.hpp). Default
 ///   0 (no effect) for a caller with no world deployables of its own (every existing call site but

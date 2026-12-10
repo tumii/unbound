@@ -365,6 +365,7 @@ cc_test(
         "//unbound/common:file_kinds",
         "//unbound/common:projectile_palette",
         "//unbound/common:suit",
+        "//unbound/common:units",
         "//unbound/common:weapon",
         "//unbound/game:arm_item",
         "//unbound/game:damage",

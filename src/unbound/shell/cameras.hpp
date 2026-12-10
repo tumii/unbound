@@ -213,7 +213,6 @@ CameraEffects enterMouselook(CameraState& state, int target, CameraContext const
 /// \detail In play with no respawn awaited the slice re-clamps to the vertical plane through
 ///   `last_ego_pos_mm` along the heading (returned in effects.slice); otherwise the active slice
 ///   stays. The clamp to the resulting slice is issued when the session owns the clamp.
-/// \todo ISSUE 26-09-26-14 no_slice listen host swap failure demotes every joiner
 [[nodiscard]] CameraEffects leaveMouselook(CameraState& state, CameraContext const& context,
                                            ShellSession const& session, RequestState& ids,
                                            ShellRequests& requests);

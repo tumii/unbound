@@ -47,13 +47,6 @@ constexpr std::int64_t k_frame_ns = 16'000'000;
 constexpr std::uint64_t k_viewer = 0;
 constexpr std::uint64_t k_ego = 7;
 
-PlayerState plainBody(GameMap const& /*map*/, double /*x_mm*/, double /*y_mm*/,
-                      Loadout const& /*loadout*/, NanosecondI64 spawn_hold) {
-    PlayerState body;
-    body.live.vitals.spawn_hold_remaining_ns = spawn_hold;
-    return body;
-}
-
 class ReplayFreeFlySmokeTest : public ::testing::Test {
    protected:
     ReplayFreeFlySmokeTest() {
@@ -129,7 +122,6 @@ class ReplayFreeFlySmokeTest : public ::testing::Test {
         in.bindings = &m_bindings;
         in.input_bindings = &m_input_bindings;
         in.session = &m_session;
-        in.make_body = &plainBody;
         in.map = ShellMap{&m_map, &m_terrain, &m_structures, &m_flag_stands, 0.0};
         in.backend_3d = true;
         in.supports_mouselook = true;

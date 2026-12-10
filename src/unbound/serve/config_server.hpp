@@ -244,6 +244,7 @@ struct ModelRenderResult {
 //                                 cascade has no `default`
 //   GET  /loadout_tables           JSON {"suits":[{"token","name","hitpoints","shield","energy",
 //                                 "regen","mass_kg","thrusters","grenades","slots",
+//                                 "radius_mm" (the suit's capsule radius),
 //                                 "capacity":{"sidearm","small","medium","large"},
 //                                 "default_loadout":{"melee","weapon_1".."weapon_4","arm_item",
 //                                 "grenade_chassis","grenade_payload","arm_weapon"} (the

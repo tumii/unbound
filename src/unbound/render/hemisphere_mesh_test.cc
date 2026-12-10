@@ -42,6 +42,17 @@ TEST(HemisphereMeshTest, VerticesAreOnTheUpperUnitSphereWithOutwardNormals) {
     }
 }
 
+TEST(HemisphereMeshTest, EachPositionIsStoredOnce) {
+    EntityMeshData const mesh = buildHemisphereMesh();
+    std::set<std::array<long, 3>> distinct;
+    for (EntityVertex const& v : mesh.vertices) {
+        V3 const p = pos(v);
+        distinct.insert(
+            {std::lround(p[0] * 1e5), std::lround(p[1] * 1e5), std::lround(p[2] * 1e5)});
+    }
+    EXPECT_EQ(distinct.size(), mesh.vertices.size());
+}
+
 TEST(HemisphereMeshTest, HasAPoleVertex) {
     EntityMeshData const mesh = buildHemisphereMesh();
     bool found = false;

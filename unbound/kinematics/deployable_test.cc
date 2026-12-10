@@ -10,6 +10,7 @@
 #include <optional>
 #include <vector>
 
+#include "unbound/kinematics/arm_pouch.hpp"
 #include "unbound/test_support/quantity_matchers.hpp"
 
 namespace unbound {

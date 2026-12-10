@@ -7,7 +7,6 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <cstdlib>
 #include <optional>
 #include <span>
 #include <stdexcept>
@@ -72,15 +71,10 @@ std::vector<std::tuple<std::string, int, std::size_t>> structureOf(BenchResult c
 // -- WorldStepTiming ------------------------------------------------------------------------
 
 TEST(BenchPinningTest, OnUnlessTheOptOutVariableIsSet) {
-    ::unsetenv(k_bench_no_pin_env);
-    EXPECT_TRUE(benchPinningEnabled());
-    ::setenv(k_bench_no_pin_env, "0", 1);
-    EXPECT_TRUE(benchPinningEnabled());
-    ::setenv(k_bench_no_pin_env, "", 1);
-    EXPECT_TRUE(benchPinningEnabled());
-    ::setenv(k_bench_no_pin_env, "1", 1);
-    EXPECT_FALSE(benchPinningEnabled());
-    ::unsetenv(k_bench_no_pin_env);
+    EXPECT_TRUE(benchPinningEnabled(nullptr));
+    EXPECT_TRUE(benchPinningEnabled("0"));
+    EXPECT_TRUE(benchPinningEnabled(""));
+    EXPECT_FALSE(benchPinningEnabled("1"));
 }
 
 TEST(BenchThreadPinTest, DisabledLeavesTheThreadUnpinned) {

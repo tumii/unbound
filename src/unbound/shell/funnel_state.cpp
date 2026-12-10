@@ -7,6 +7,7 @@
 
 #include "src/unbound/render/session_types.hpp"
 #include "src/unbound/rules/spawn_select.hpp"
+#include "src/unbound/rules/spawn_state.hpp"
 
 namespace unbound::shell {
 
@@ -62,8 +63,8 @@ bool publishRespawn(FunnelState& state, ScreenState& screen, FrameInputs const& 
 
     RespawnRequest respawn;
     respawn.direction = direction;
-    respawn.initial_state = context.make_body(context.map, point.x, point.y, state.pending_loadout,
-                                              context.respawn_hold);
+    respawn.initial_state =
+        makeSpawnState(context.map, point.x, point.y, state.pending_loadout, context.respawn_hold);
     respawn.loadout = state.pending_loadout;
 
     if (state.map_edit_mode || in.session->tutorial_active) {
@@ -92,8 +93,8 @@ bool publishLoadoutReservation(FunnelState const& state, FrameInputs const& /*in
     Slice const& spot = *state.remembered_spawn;
     RespawnRequest respawn;
     respawn.direction = spot.direction;
-    respawn.initial_state = context.make_body(context.map, spot.origin.x, spot.origin.y,
-                                              state.pending_loadout, context.respawn_hold);
+    respawn.initial_state = makeSpawnState(context.map, spot.origin.x, spot.origin.y,
+                                           state.pending_loadout, context.respawn_hold);
     respawn.loadout = state.pending_loadout;
     respawn.reserve_only = true;
     respawn.hold_until_release = false;

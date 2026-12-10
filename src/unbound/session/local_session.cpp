@@ -417,7 +417,7 @@ void runPhysicsThread(
             } else {
                 last_spawn_state = respawn->initial_state;  // what a promotion respawns us at
                 // Bots never respawn: only the ego's request is served here.
-                // ISSUE 26-11-08-02 Local play does not run shootout: no fighter call-ups here.
+                // Local play does not run shootout (localPlayRunsMode): no fighter call-ups here.
                 // Clamped re-points at the freshly picked slice, unclamped stays
                 // unclamped so a third-person player respawns still free-heading.
                 MovementConstraint const constraint =

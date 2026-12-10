@@ -360,7 +360,9 @@ std::string loadoutTablesJson() {
             << ",\"energy\":" << stats.energy_max << ",\"regen\":" << stats.energy_regen_per_s
             << ",\"mass_kg\":" << stats.mass_kg << ",\"thrusters\":" << stats.thruster_count
             << ",\"grenades\":" << static_cast<int>(suit::describe(suit).grenades)
-            << ",\"slots\":" << static_cast<int>(stats.weapon_slot_count) << ",\"capacity\":{"
+            << ",\"slots\":" << static_cast<int>(stats.weapon_slot_count)
+            << ",\"radius_mm\":" << suit::describe(suit).radius.numerical_value_in(mm)
+            << ",\"capacity\":{"
             << "\"sidearm\":" << static_cast<int>(cap.sidearm)
             << ",\"small\":" << static_cast<int>(cap.small)
             << ",\"medium\":" << static_cast<int>(cap.medium)
@@ -1185,7 +1187,6 @@ std::optional<int> parseSetupInt(std::string const& text) {
 
 /// \brief The player domain's active name, or nullopt unless it is a known player
 ///   (`isKnownPlayer`: valid, not protected, its `.player.cfg` present).
-/// \todo ISSUE 26-10-12-06 First-start setup leftovers
 std::optional<std::string> activePlayerSet(std::string const& config_dir) {
     std::string const name = readActiveSelection(config_dir).at(ConfigSection::k_player);
     if (!isKnownPlayer(config_dir, name)) return std::nullopt;
