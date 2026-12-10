@@ -4,11 +4,13 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <optional>
 #include <vector>
 
 #include "src/unbound/physics/entity.hpp"
 #include "src/unbound/physics/impact_damage.hpp"
+#include "src/unbound/physics/solid_set.hpp"
 #include "src/unbound/world/floor_under.hpp"
 #include "src/unbound/world/structure_contains.hpp"
 #include "src/unbound/world/structure_section.hpp"
@@ -20,42 +22,43 @@ namespace unbound {
 
 namespace {
 
-/// \brief Whether the point (`x`, `y`, `z`) mm lies in map solid, a map structure or one of
-///   `others`.
-bool blockedAt(GameMap const& map, std::span<StructurePrimitive const> others, double x, double y,
-               double z) {
+/// \brief Whether the point (`x`, `y`, `z`) mm lies in map solid or one of `solids` (the map's
+///   structures and the other deployables).
+/// \detail Only the solids whose grid box meets the point's padded box are tested: a solid that
+///   contains the point has its bounding sphere, and so its grid box, around it.
+bool blockedAt(GameMap const& map, SolidSet const& solids, double x, double y, double z) {
     if (pointInSolidColumn(map, x * mm, y * mm, z * mm)) return true;
     Vec3<double> const p{x, y, z};
-    for (StructurePrimitive const& s : map.structures) {
-        if (structureContainsPoint(s, p)) return true;
-    }
-    for (StructurePrimitive const& s : others) {
-        if (structureContainsPoint(s, p)) return true;
-    }
-    return false;
-}
-
-/// \brief The highest top among `solids` whose column span at (`x`, `y`) lies wholly at or below
-///   `z`, folded into `best`.
-void foldStructureFloors(std::span<StructurePrimitive const> solids, double x, double y, double z,
-                         std::optional<double>& best) {
-    for (StructurePrimitive const& s : solids) {
-        std::optional<ColumnSpan> const span = structureColumnSpan(s, x, y);
-        if (!span.has_value() || span->bottom_mm > z || span->top_mm > z) continue;
-        if (!best.has_value() || span->top_mm > *best) best = span->top_mm;
-    }
+    StructureBox const query{
+        Vec3<double>{x - k_solid_query_pad_mm, y - k_solid_query_pad_mm, z - k_solid_query_pad_mm},
+        Vec3<double>{x + k_solid_query_pad_mm, y + k_solid_query_pad_mm, z + k_solid_query_pad_mm}};
+    bool blocked = false;
+    forEachSolidCandidate(solids, query, [&](std::size_t i) {
+        if (!blocked && structureContainsPoint(solids[i], p)) blocked = true;
+    });
+    return blocked;
 }
 
 /// \brief The floor below height `z` mm on the vertical line through (`x`, `y`): the highest of
-///   floorUnder and the tops of map structures and `others` lying wholly at or below `z`; nullopt
-///   when none exists.
-std::optional<double> floorBelowMm(GameMap const& map, std::span<StructurePrimitive const> others,
-                                   double x, double y, double z) {
+///   floorUnder and the tops of `solids` (the map's structures and the other deployables) whose
+///   column span there lies wholly at or below `z`; nullopt when none exists.
+/// \detail Only the solids whose grid box meets the padded vertical line from far below up to `z`
+///   are tested: a span at or below `z` lies inside its solid's bounding sphere, and so inside its
+///   grid box. The highest top does not depend on the order the solids are visited in.
+std::optional<double> floorBelowMm(GameMap const& map, SolidSet const& solids, double x, double y,
+                                   double z) {
     std::optional<double> best;
     std::optional<IntervalBound> const floor = floorUnder(map, x * mm, y * mm, z * mm);
     if (floor.has_value()) best = floor->height_mm.numerical_value_in(mm);
-    foldStructureFloors(map.structures, x, y, z, best);
-    foldStructureFloors(others, x, y, z, best);
+    double const far_below_mm = -std::numeric_limits<double>::max();
+    StructureBox const query{
+        Vec3<double>{x - k_solid_query_pad_mm, y - k_solid_query_pad_mm, far_below_mm},
+        Vec3<double>{x + k_solid_query_pad_mm, y + k_solid_query_pad_mm, z + k_solid_query_pad_mm}};
+    forEachSolidCandidate(solids, query, [&](std::size_t i) {
+        std::optional<ColumnSpan> const span = structureColumnSpan(solids[i], x, y);
+        if (!span.has_value() || span->bottom_mm > z || span->top_mm > z) return;
+        if (!best.has_value() || span->top_mm > *best) best = span->top_mm;
+    });
     return best;
 }
 
@@ -69,8 +72,7 @@ ExactSpeed exactSpeedFromMmPerS(double v) {
 ///   innermost, floor before ceil), else the llround.
 /// \detail A centre stopped just short of a surface-inclusive face would otherwise round onto
 ///   the face, and every later move from it would test as blocked.
-Vec3Point<ExactLength> freeWholeMmCentre(GameMap const& map,
-                                         std::span<StructurePrimitive const> others, double x,
+Vec3Point<ExactLength> freeWholeMmCentre(GameMap const& map, SolidSet const& others, double x,
                                          double y, double z) {
     auto const exact = [](double a, double b, double c) {
         return Vec3Point<ExactLength>{exactLengthFromMm(static_cast<std::int64_t>(a)),
@@ -102,6 +104,7 @@ DeployableFallTick stepDeployableFall(DeployableState const& d, GameMap const& m
                                       TickPoint now, NanosecondI64 dt) {
     DeployableFallTick out{d, 0};
     if (!d.live.falling) return out;
+    SolidSet const solids{map, other_solids};
 
     double const dt_s = mp_units::value_cast<double>(dt).numerical_value_in(s);
     double const hz = static_cast<double>(d.spawn.half_extents.z.numerical_value_in(mm));
@@ -139,9 +142,9 @@ DeployableFallTick stepDeployableFall(DeployableState const& d, GameMap const& m
         double const dy = move_y ? py : 0.0;
         double const dz = move_z ? pz : 0.0;
         if (dx != 0.0 || dy != 0.0) {
-            if (blockedAt(map, other_solids, cx + dx, cy + dy, cz)) {
+            if (blockedAt(map, solids, cx + dx, cy + dy, cz)) {
                 if (dx != 0.0) {
-                    if (blockedAt(map, other_solids, cx + dx, cy, cz)) {
+                    if (blockedAt(map, solids, cx + dx, cy, cz)) {
                         contacts.push_back(std::abs(v1x));
                         v1x = 0.0;
                         move_x = false;
@@ -150,7 +153,7 @@ DeployableFallTick stepDeployableFall(DeployableState const& d, GameMap const& m
                     }
                 }
                 if (dy != 0.0) {
-                    if (blockedAt(map, other_solids, cx, cy + dy, cz)) {
+                    if (blockedAt(map, solids, cx, cy + dy, cz)) {
                         contacts.push_back(std::abs(v1y));
                         v1y = 0.0;
                         move_y = false;
@@ -164,7 +167,7 @@ DeployableFallTick stepDeployableFall(DeployableState const& d, GameMap const& m
             }
         }
         double const bottom = cz - hz;
-        std::optional<double> const floor = floorBelowMm(map, other_solids, cx, cy, bottom);
+        std::optional<double> const floor = floorBelowMm(map, solids, cx, cy, bottom);
         if (!floor.has_value()) {
             falling = false;
             v1x = v1y = v1z = 0.0;
@@ -177,7 +180,7 @@ DeployableFallTick stepDeployableFall(DeployableState const& d, GameMap const& m
             v1x = v1y = v1z = 0.0;
             break;
         }
-        if (dz > 0.0 && blockedAt(map, other_solids, cx, cy, cz + hz + dz)) {
+        if (dz > 0.0 && blockedAt(map, solids, cx, cy, cz + hz + dz)) {
             contacts.push_back(v1z);
             v1z = 0.0;
             move_z = false;
@@ -187,7 +190,7 @@ DeployableFallTick stepDeployableFall(DeployableState const& d, GameMap const& m
     }
 
     DeployableState& next = out.next;
-    next.live.center = freeWholeMmCentre(map, other_solids, cx, cy, cz);
+    next.live.center = freeWholeMmCentre(map, solids, cx, cy, cz);
     next.live.falling = falling;
     next.live.fall_velocity =
         falling ? Vec3<ExactSpeed>{exactSpeedFromMmPerS(v1x), exactSpeedFromMmPerS(v1y),
