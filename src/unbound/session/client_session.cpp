@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
+#include <cstdlib>
 #include <deque>
 #include <exception>
 #include <map>
@@ -95,14 +96,30 @@ constexpr std::int64_t k_tick_ns = k_physics_tick_ns;
 
 /// \brief The connecting box's refusal for a k_join_refused reason.
 ConnectRefusal connectRefusalFor(JoinRefusalReason reason) {
-    return reason == JoinRefusalReason::k_kicked ? ConnectRefusal::k_kicked
-                                                 : ConnectRefusal::k_server_full;
+    switch (reason) {
+        case JoinRefusalReason::k_server_full:
+            return ConnectRefusal::k_server_full;
+        case JoinRefusalReason::k_kicked:
+            return ConnectRefusal::k_kicked;
+        case JoinRefusalReason::k_version_mismatch:
+            return ConnectRefusal::k_version_mismatch;
+    }
+    std::abort();
 }
 
 /// \brief The console wording of a join refusal: "kicked by the server" for k_kicked, "the
-///   server is full" for k_server_full.
-char const* joinRefusalText(JoinRefusalReason reason) {
-    return reason == JoinRefusalReason::k_kicked ? "kicked by the server" : "the server is full";
+///   server is full" for k_server_full, versionMismatchText(server_version) for
+///   k_version_mismatch.
+std::string joinRefusalText(JoinRefusalReason reason, GameVersion server_version) {
+    switch (reason) {
+        case JoinRefusalReason::k_kicked:
+            return "kicked by the server";
+        case JoinRefusalReason::k_version_mismatch:
+            return versionMismatchText(server_version);
+        case JoinRefusalReason::k_server_full:
+            break;
+    }
+    return "the server is full";
 }
 
 /// \brief Client role: records every deducedBounceDatagrams(own, remote, generation) datagram
@@ -344,8 +361,11 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                     // The host declined us (server full, or kicked): retrying would just
                     // spin, so say why and give the port back.
                     JoinRefusalReason const reason = decodeJoinRefused(datagram);
+                    if (reason == JoinRefusalReason::k_version_mismatch) {
+                        connect_progress.server_version = decodeJoinRefusedVersion(datagram);
+                    }
                     std::printf("[net] %s:%u refused the join -- %s\n", host_address.c_str(), port,
-                                joinRefusalText(reason));
+                                joinRefusalText(reason, connect_progress.server_version).c_str());
                     connect_progress.refusal = connectRefusalFor(reason);
                     session_view.setConnectProgress(connect_progress);
                     session_view.publish(session_view_buffer);
@@ -907,8 +927,13 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         // re-Hello forever.
                         {
                             JoinRefusalReason const reason = decodeJoinRefused(datagram);
-                            std::printf("[net] %s:%u ended the session -- %s\n",
-                                        host_address.c_str(), port, joinRefusalText(reason));
+                            if (reason == JoinRefusalReason::k_version_mismatch) {
+                                connect_progress.server_version =
+                                    decodeJoinRefusedVersion(datagram);
+                            }
+                            std::printf(
+                                "[net] %s:%u ended the session -- %s\n", host_address.c_str(), port,
+                                joinRefusalText(reason, connect_progress.server_version).c_str());
                             connect_progress.refusal = connectRefusalFor(reason);
                             session_view.setConnectProgress(connect_progress);
                             session_view.publish(session_view_buffer);
