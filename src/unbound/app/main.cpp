@@ -832,9 +832,6 @@ int main(int argc, char** argv) {
     // Dedicated server: headless, no SDL, no window -- the pure authoritative
     // side. Runs until Ctrl-C or SIGTERM asks it to stop.
     if (net.mode == NetMode::k_serve) {
-        if (!net.profile_out.empty() || net.profile_seconds.has_value()) {
-            std::printf("[profile] --profile-out is ignored for --serve\n");
-        }
         try {
             map = unbound::loadMap(map_path);
         } catch (std::exception const& e) {
@@ -856,7 +853,9 @@ int main(int argc, char** argv) {
                                    server_replay_settings, config.admin_password},
             net.port, server_constraint, mode_rules, config.ctf_overtime_min,
             config.respawn_delay_s, config.spawn_reservation_distance_m, config.bots,
-            config.bot_team, config.upnp);
+            config.bot_team, config.upnp,
+            unbound::ServeProfile{net.profile_out, net.profile_seconds,
+                                  unbound::app::commandLineText("play", argc, argv)});
         return 0;
     }
 
@@ -2446,8 +2445,7 @@ int main(int argc, char** argv) {
         physics_thread.join();
     }
     if (profile_capture) {
-        std::string profile_source = "play";
-        for (int i = 1; i < argc; ++i) profile_source += std::string(" ") + argv[i];
+        std::string const profile_source = unbound::app::commandLineText("play", argc, argv);
         std::vector<unbound::profile::ThreadCapture> captures = {
             main_profile.capture(), session_profile.capture(), knowledge_worker.capture(),
             overlays.capture()};

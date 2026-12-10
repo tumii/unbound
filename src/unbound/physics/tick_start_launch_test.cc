@@ -675,7 +675,7 @@ TEST(JudgeLaunchTest, AMovingShotsOriginIsMeasuredFromTheTickStartMuzzle) {
         auto verdict = [&](AgentAction const& action) {
             std::vector<std::optional<ActionRejectReason>> const r =
                 checkAuthoredActions(t.prev.agents[0], t.in.controls,
-                                     std::vector<AgentAction>{action}, map, freeHeading());
+                                     std::vector<AgentAction>{action}, map, freeHeading(), {}, {});
             EXPECT_EQ(r.size(), 1U);
             return r.empty() ? std::nullopt : r[0];
         };

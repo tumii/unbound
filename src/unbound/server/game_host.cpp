@@ -1924,8 +1924,14 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
     for (MatchSummary const& summary : m_server.matchSummaries()) {
         summary_datagrams.push_back(encodeMatchSummary(summary));
     }
+    // Each match event encoded once, for the record feed and every joiner alike.
+    std::vector<std::vector<std::byte>> match_event_datagrams;
+    match_event_datagrams.reserve(m_match_events.size());
+    for (MatchEventData const& event : m_match_events) {
+        match_event_datagrams.push_back(encodeMatchEvent(event));
+    }
     if (m_record_feed_enabled) {
-        for (MatchEventData const& event : m_match_events) feedRecord(encodeMatchEvent(event));
+        for (std::vector<std::byte> const& datagram : match_event_datagrams) feedRecord(datagram);
         for (std::vector<std::byte> const& datagram : summary_datagrams) feedRecord(datagram);
         std::vector<NetGameEvent> recorded_events = tick_events;
         std::vector<NetGameEvent> const bounce_events = bounceNetEvents(m_server.events().bounces);
@@ -1952,8 +1958,8 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
             // Match announcements (round transitions, promotions, eliminations, kills, team
             // picks, joins/leaves) are one-shots: nothing restates them later, so they ride each
             // client's reliable stream. The local ego reads the same set from matchEvents().
-            for (MatchEventData const& event : m_match_events) {
-                joiner.reliable.send(encodeMatchEvent(event));
+            for (std::vector<std::byte> const& datagram : match_event_datagrams) {
+                joiner.reliable.send(datagram);
             }
             // Tell a joiner when ITS shot damaged another agent this tick, so it
             // can flash its hit marker -- a pure client has no per-hit damage

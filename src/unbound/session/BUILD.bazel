@@ -785,13 +785,16 @@ cc_library(
         ":host_commands",
         ":host_port_mapping",
         ":hosting",
+        ":live_profile",
         ":session_replay",
         ":session_tuning",
         ":session_world",
+        ":tick_load",
         "//src/unbound/net",
         "//src/unbound/net:messages",
         "//src/unbound/overview",
         "//src/unbound/platform:paths",
+        "//src/unbound/platform:process",
         "//src/unbound/platform:stop_signal",
         "//src/unbound/replay:recording_session",
         "//src/unbound/rules:spawn_state",
@@ -806,6 +809,9 @@ cc_library(
         "//unbound/game:game_mode",
         "//unbound/game:rule_settings",
         "//unbound/kinematics:tuning",
+        "//unbound/profile:capture_json",
+        "//unbound/profile:data",
+        "//unbound/profile:thread_profile",
         "//unbound/state:rules",
         "//unbound/state:world",
     ],
@@ -1022,6 +1028,25 @@ cc_test(
     deps = [
         ":step_timing_scopes",
         "//unbound/profile:thread_profile",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The dedicated server's tick-load window: work time, overruns and backlog per 1000 ticks.
+cc_library(
+    name = "tick_load",
+    srcs = ["tick_load.cpp"],
+    hdrs = ["tick_load.hpp"],
+    deps = ["//unbound/kinematics:tuning"],
+)
+
+cc_test(
+    name = "tick_load_test",
+    srcs = ["tick_load_test.cc"],
+    deps = [
+        ":tick_load",
+        "//unbound/kinematics:tuning",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

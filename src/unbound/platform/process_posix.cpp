@@ -159,4 +159,8 @@ void openUrl(std::string const& url) {
     (void)std::system(("xdg-open " + url + " >/dev/null 2>&1 &").c_str());
 }
 
+TimerResolutionRequest::TimerResolutionRequest() = default;
+
+TimerResolutionRequest::~TimerResolutionRequest() = default;
+
 }  // namespace unbound::platform

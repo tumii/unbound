@@ -400,8 +400,9 @@ class GameServer {
     ///   state().tick - T` in ticks: every action is rejected `k_too_late` when `L >=
     ///   k_action_late_window_ticks` or the history lacks the entries at `T - 1 tick` or `T`, and
     ///   `k_no_body` when the author had no body at `T - 1 tick`; otherwise the list is judged
-    ///   together by `checkAuthoredActions` against the history's author state at `T - 1 tick`, the
-    ///   author's controls of the history's input at `T` and the world's movement constraint: each
+    ///   together by `checkAuthoredActions` against the history's author state, deployables and
+    ///   rubber patches at `T - 1 tick`, the author's controls of the history's input at `T` and
+    ///   the world's movement constraint: each
     ///   action is either rejected with its reason or scheduled for the next tick() (applied there
     ///   late, after that tick's own in-time actions) with a `k_applied_late` verdict whose
     ///   `applied_at` is that tick. There its resources are re-checked and every spawn's projectile
