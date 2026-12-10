@@ -12,6 +12,7 @@
 #include <numbers>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "src/unbound/physics/action_gate.hpp"
@@ -20,9 +21,11 @@
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "unbound/common/angle.hpp"
+#include "unbound/common/extension.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
+#include "unbound/common/weapon/fuse.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/loadout.hpp"
@@ -1313,6 +1316,397 @@ TEST(GuidedToggleSmokeTest, ALightsArmGrenadeLauncherFiresAlongTheCrosshairUntil
     ASSERT_TRUE(third.has_value());
     EXPECT_FALSE(third->author.live.look.guided);
     EXPECT_TRUE(samePoint(third->action.basis.aim_target, plain));
+}
+
+// --- guided reach: range_mm, the out-of-reach pick, the flight cap, the level max range ---
+
+// The highest point over the ticks of a flight stepped as `ballisticFlight` documents (start point
+// included), along the bearing, for a shooter at rest.
+double apexMm(Vec3<Length> const& origin, Speed launch_speed, ProjectileType body, double e,
+              int max_ticks) {
+    double const v0 = launch_speed.numerical_value_in(mm / s);
+    double const g = weapon::describe(body).affected_by_gravity
+                         ? k_gravity.numerical_value_in(mm / (s * s))
+                         : 0.0;
+    double const drag =
+        (weapon::describe(body).air_drag * (1.0 * mm)).numerical_value_in(mp_units::one);
+    double const dt = k_physics_tick.numerical_value_in(s);
+    double vx = v0 * std::cos(e);
+    double vz = v0 * std::sin(e);
+    double z = origin.z.numerical_value_in(mm);
+    double apex = z;
+    for (int k = 0; k < max_ticks; ++k) {
+        double const speed = std::hypot(vx, vz);
+        double const ax = vx * (-drag * speed);
+        double const az = -g + vz * (-drag * speed);
+        vx += ax * dt;
+        vz += az * dt;
+        z += vz * dt;
+        apex = std::max(apex, z);
+    }
+    return apex;
+}
+
+TEST(BallisticFlightRangeTest, OnLevelGroundTheRangeIsWhereTheRoundComesBackDown) {
+    Vec3<Length> const origin = at(0, 0, 0);
+    Speed const v = speedOf(30'000.0);
+    ProjectileType const body = ProjectileType::k_mortar_shell;
+    BallisticFlight const f =
+        ballisticFlight(origin, at(1e9, 0, 0), k_at_rest, v, body, 45.0 * k_deg, 1000);
+    ASSERT_TRUE(f.range_mm.has_value());
+    EXPECT_GT(*f.range_mm, 0.0);
+    // A target at that range on the same plane is reached level with it.
+    BallisticFlight const there =
+        ballisticFlight(origin, at(*f.range_mm, 0, 0), k_at_rest, v, body, 45.0 * k_deg, 1000);
+    ASSERT_TRUE(there.reaches);
+    EXPECT_LT(std::abs(there.height_error_mm), 1.0);
+}
+
+TEST(BallisticFlightRangeTest, ATargetAboveTheApexOfAFlatShotHasNoRange) {
+    BallisticFlight const f =
+        ballisticFlight(at(0, 0, 0), at(1e9, 0, 5000), k_at_rest, speedOf(30'000.0),
+                        ProjectileType::k_mortar_shell, 0.0, 1000);
+    EXPECT_FALSE(f.range_mm.has_value());
+}
+
+TEST(BallisticFlightRangeTest, LaunchedDownFromAboveTheRangeIsTheCrossingOfTheTargetsHeight) {
+    Vec3<Length> const origin = at(0, 0, 20'000);
+    Speed const v = speedOf(30'000.0);
+    ProjectileType const body = ProjectileType::k_mortar_shell;
+    double const e = -30.0 * k_deg;
+    BallisticFlight const f = ballisticFlight(origin, at(0, 1e9, 0), k_at_rest, v, body, e, 1000);
+    ASSERT_TRUE(f.range_mm.has_value());
+    EXPECT_GT(*f.range_mm, 0.0);
+    BallisticFlight const there =
+        ballisticFlight(origin, at(0, *f.range_mm, 0), k_at_rest, v, body, e, 1000);
+    ASSERT_TRUE(there.reaches);
+    EXPECT_LT(std::abs(there.height_error_mm), 1.0);
+}
+
+TEST(BallisticFlightRangeTest, AFlightOutOfTicksAboveTheTargetsHeightRangesToItsLastPoint) {
+    Vec3<Length> const origin = at(0, 0, 0);
+    Vec3<Length> const far = at(1e9, 0, 0);
+    Speed const v = speedOf(30'000.0);
+    ProjectileType const body = ProjectileType::k_mortar_shell;
+    double const e = 45.0 * k_deg;
+    BallisticFlight const capped = ballisticFlight(origin, far, k_at_rest, v, body, e, 50);
+    BallisticFlight const longer = ballisticFlight(origin, far, k_at_rest, v, body, e, 60);
+    BallisticFlight const landed = ballisticFlight(origin, far, k_at_rest, v, body, e, 1000);
+    ASSERT_TRUE(capped.range_mm.has_value());
+    ASSERT_TRUE(longer.range_mm.has_value());
+    ASSERT_TRUE(landed.range_mm.has_value());
+    EXPECT_GT(*capped.range_mm, 0.0);
+    EXPECT_LT(*capped.range_mm, *longer.range_mm);
+    EXPECT_LT(*longer.range_mm, *landed.range_mm);
+    // The last point's `s` is where the capped flight ends: a target there is reached, below it.
+    BallisticFlight const there =
+        ballisticFlight(origin, at(*capped.range_mm, 0, 0), k_at_rest, v, body, e, 50);
+    ASSERT_TRUE(there.reaches);
+    EXPECT_GT(there.height_error_mm, 0.0);
+}
+
+TEST(BallisticFlightRangeTest, AFlightReachingTheTargetBelowItHasNoRange) {
+    BallisticFlight const f =
+        ballisticFlight(at(0, 0, 0), at(20'000, 0, 5000), k_at_rest, speedOf(30'000.0),
+                        ProjectileType::k_mortar_shell, 0.0, 1000);
+    ASSERT_TRUE(f.reaches);
+    ASSERT_LT(f.height_error_mm, 0.0);
+    EXPECT_FALSE(f.range_mm.has_value());
+}
+
+TEST(BallisticFlightRangeTest, ATargetJustBelowTheApexHasARangeAndJustAboveItHasNone) {
+    Vec3<Length> const origin = at(0, 0, 0);
+    Speed const v = speedOf(30'000.0);
+    ProjectileType const body = ProjectileType::k_mortar_shell;
+    double const e = 40.0 * k_deg;
+    double const apex = apexMm(origin, v, body, e, 1000);
+    ASSERT_GT(apex, 1000.0);
+    BallisticFlight const below =
+        ballisticFlight(origin, at(1e9, 0, apex - 1.0), k_at_rest, v, body, e, 1000);
+    BallisticFlight const above =
+        ballisticFlight(origin, at(1e9, 0, apex + 1.0), k_at_rest, v, body, e, 1000);
+    EXPECT_TRUE(below.range_mm.has_value());
+    EXPECT_FALSE(above.range_mm.has_value());
+}
+
+TEST(BallisticLaunchDirectionTest, InReachItReportsReachesAndPassesAtOrAboveTheTarget) {
+    Vec3<Length> const origin = at(0, 0, 1500);
+    Vec3<Length> const target = at(40'000, 0, 0);
+    Speed const v = speedOf(40'000.0);
+    BallisticDirection const solved = ballisticLaunchDirection(
+        origin, target, k_at_rest, v, ProjectileType::k_grenade, k_ballistic_max_ticks);
+    EXPECT_TRUE(solved.reaches);
+    BallisticFlight const f =
+        ballisticFlight(origin, target, k_at_rest, v, ProjectileType::k_grenade,
+                        elevationOf(solved.direction), k_ballistic_max_ticks);
+    ASSERT_TRUE(f.reaches);
+    EXPECT_GE(f.height_error_mm, 0.0);
+}
+
+TEST(BallisticLaunchDirectionTest, AStraightFlyingBodyFromRestReaches) {
+    BallisticDirection const solved =
+        ballisticLaunchDirection(at(0, 0, 1000), at(40'000, 30'000, 6000), k_at_rest,
+                                 speedOf(100'000.0), ProjectileType::k_rail_slug, 1000);
+    EXPECT_TRUE(solved.reaches);
+}
+
+TEST(BallisticLaunchDirectionTest, OutOfReachOnLevelGroundThrowsAtLeastAsFarAsAnyCandidate) {
+    WeaponType const gl = WeaponType::k_grenade_launcher_l;
+    Vec3<Length> const origin = at(0, 0, 0);
+    Vec3<Length> const target = at(0, 300'000, 0);
+    Speed const v = weapon::describe(gl).launch_speed;
+    ProjectileType const body = weapon::projectile(gl);
+    int const ticks = ballisticFlightTicks(gl);
+    BallisticDirection const solved =
+        ballisticLaunchDirection(origin, target, k_at_rest, v, body, ticks);
+    ASSERT_FALSE(solved.reaches);
+    BallisticFlight const chosen =
+        ballisticFlight(origin, target, k_at_rest, v, body, elevationOf(solved.direction), ticks);
+    ASSERT_TRUE(chosen.range_mm.has_value());
+    for (int deg = -k_ballistic_scan_limit_deg; deg <= k_ballistic_scan_limit_deg;
+         deg += k_ballistic_scan_step_deg) {
+        BallisticFlight const c =
+            ballisticFlight(origin, target, k_at_rest, v, body, deg * k_deg, ticks);
+        EXPECT_GE(*chosen.range_mm, c.range_mm.value_or(0.0) - 1e-6) << "candidate " << deg;
+    }
+}
+
+TEST(BallisticLaunchDirectionTest, AMarkHigherThanAnyArcFallsBackToTheNearestApproach) {
+    Vec3<Length> const origin = at(0, 0, 0);
+    Vec3<Length> const target = at(50'000, 0, 200'000);
+    Speed const v = speedOf(30'000.0);
+    ProjectileType const body = ProjectileType::k_mortar_shell;
+    double nearest = 1e300;
+    for (int deg = -k_ballistic_scan_limit_deg; deg <= k_ballistic_scan_limit_deg;
+         deg += k_ballistic_scan_step_deg) {
+        BallisticFlight const c =
+            ballisticFlight(origin, target, k_at_rest, v, body, deg * k_deg, 1000);
+        ASSERT_FALSE(c.range_mm.has_value()) << "candidate " << deg;
+        nearest = std::min(nearest, c.closest_mm);
+    }
+    BallisticDirection const solved =
+        ballisticLaunchDirection(origin, target, k_at_rest, v, body, 1000);
+    EXPECT_FALSE(solved.reaches);
+    BallisticFlight const chosen =
+        ballisticFlight(origin, target, k_at_rest, v, body, elevationOf(solved.direction), 1000);
+    EXPECT_NEAR(chosen.closest_mm, nearest, 1e-6);
+}
+
+TEST(BallisticLaunchDirectionTest, EqualInputsGiveEqualBits) {
+    for (double const dist : {40'000.0, 400'000.0}) {
+        Vec3<Length> const origin = at(100, -200, 1700);
+        Vec3<Length> const target = at(dist, 3000, 0);
+        Vec3<Speed> const sv{1000.0 * mm / s, -500.0 * mm / s, 200.0 * mm / s};
+        BallisticDirection const a = ballisticLaunchDirection(origin, target, sv, speedOf(40'000.0),
+                                                              ProjectileType::k_grenade, 200);
+        BallisticDirection const b = ballisticLaunchDirection(origin, target, sv, speedOf(40'000.0),
+                                                              ProjectileType::k_grenade, 200);
+        EXPECT_EQ(a.reaches, b.reaches) << dist;
+        EXPECT_EQ(a.direction.x, b.direction.x) << dist;
+        EXPECT_EQ(a.direction.y, b.direction.y) << dist;
+        EXPECT_EQ(a.direction.z, b.direction.z) << dist;
+    }
+}
+
+// The flight cap ballisticFlightTicks documents, derived from the fuse and weapon tables.
+int expectedFlightTicks(WeaponType w) {
+    std::int64_t cap = k_ballistic_max_ticks;
+    weapon::Fuse const* f = extension<weapon::Fuse>(w);
+    if (f != nullptr && f->hard_fuse > 0 * ns) {
+        cap = std::min(cap, f->hard_fuse.numerical_value_in(ns) / k_physics_tick_ns);
+    }
+    if (weapon::describe(w).lifetime > 0 * ns) {
+        cap =
+            std::min(cap, weapon::describe(w).lifetime.numerical_value_in(ns) / k_physics_tick_ns);
+    }
+    return static_cast<int>(cap);
+}
+
+TEST(BallisticFlightTicksTest, AGrenadeLauncherIsCappedByItsHardFuse) {
+    for (WeaponType const w : {WeaponType::k_grenade_launcher_s, WeaponType::k_grenade_launcher_m,
+                               WeaponType::k_grenade_launcher_l}) {
+        weapon::Fuse const* f = extension<weapon::Fuse>(w);
+        ASSERT_NE(f, nullptr) << weapon::name(w);
+        ASSERT_GT(f->hard_fuse, 0 * ns) << weapon::name(w);
+        EXPECT_EQ(ballisticFlightTicks(w), expectedFlightTicks(w)) << weapon::name(w);
+        EXPECT_LT(ballisticFlightTicks(w), k_ballistic_max_ticks) << weapon::name(w);
+    }
+}
+
+TEST(BallisticFlightTicksTest, AnUnfusedWeaponIsCappedByItsLifetime) {
+    WeaponType const w = WeaponType::k_chaingun_l;
+    ASSERT_EQ(extension<weapon::Fuse>(w), nullptr);
+    ASSERT_GT(weapon::describe(w).lifetime, 0 * ns);
+    EXPECT_EQ(ballisticFlightTicks(w), expectedFlightTicks(w));
+}
+
+TEST(BallisticFlightTicksTest, TheMortarsLongFuseLeavesTheCapAtTheLongestFlight) {
+    ASSERT_EQ(expectedFlightTicks(WeaponType::k_mortar), k_ballistic_max_ticks);
+    EXPECT_EQ(ballisticFlightTicks(WeaponType::k_mortar), k_ballistic_max_ticks);
+}
+
+TEST(BallisticFlightTicksTest, EveryLargeCarrierGravityWeaponFollowsTheRuleAndIsPositive) {
+    for (WeaponType const w : k_large_gravity) {
+        EXPECT_EQ(ballisticFlightTicks(w), expectedFlightTicks(w)) << weapon::name(w);
+        EXPECT_GE(ballisticFlightTicks(w), 1) << weapon::name(w);
+    }
+}
+
+// `R(e)` of levelMaxRangeElevation's Doxygen.
+double levelRange(WeaponType w, double e) {
+    return ballisticFlight(at(0, 0, 0), at(1e9, 0, 0), k_at_rest, weapon::describe(w).launch_speed,
+                           weapon::projectile(w), e, ballisticFlightTicks(w))
+        .range_mm.value_or(0.0);
+}
+
+TEST(LevelMaxRangeElevationTest, TheResultThrowsAtLeastAsFarAsItsNeighbours) {
+    double const limit = k_ballistic_scan_limit_deg * k_deg;
+    for (WeaponType const w : {WeaponType::k_grenade_launcher_l, WeaponType::k_mortar}) {
+        double const e = levelMaxRangeElevation(w);
+        EXPECT_GE(e, 0.0) << weapon::name(w);
+        EXPECT_LE(e, limit) << weapon::name(w);
+        double const r = levelRange(w, e);
+        EXPECT_GT(r, 0.0) << weapon::name(w);
+        for (double const off : {-5.0, -1.0, 1.0, 5.0}) {
+            double const n = std::clamp(e + off * k_deg, 0.0, limit);
+            EXPECT_GE(r, levelRange(w, n)) << weapon::name(w) << " offset " << off;
+        }
+        EXPECT_EQ(levelMaxRangeElevation(w), e) << weapon::name(w);
+    }
+}
+
+// A heavy with `w` on the large carrier, guided and warm, its view on the floor `ahead_mm` out.
+PlayerState heavyLookingAhead(WeaponType w, double ahead_mm) {
+    PlayerState p = heavyWith(w);
+    p.live.look.view_pitch = pitchOnFloorAhead(p, ahead_mm);
+    return p;
+}
+
+Vec3<Speed> velocityOf(PlayerState const& p) {
+    Vec3<ExactSpeed> const sv = p.live.body.velocity;
+    return Vec3<Speed>{Speed{sv.x}, Speed{sv.y}, Speed{sv.z}};
+}
+
+TEST(BallisticLaunchTest, AGrenadeLauncherReachesAMarkAt80MetresButNotAt200) {
+    GameMap const map = kilometreFlatFloor();
+    WeaponType const gl = WeaponType::k_grenade_launcher_l;
+    for (auto const& [ahead, reaches] : {std::pair{80'000.0, true}, std::pair{200'000.0, false}}) {
+        PlayerState const p = heavyLookingAhead(gl, ahead);
+        std::vector<PlayerState> const agents{p};
+        std::optional<BallisticLaunch> const launch =
+            ballisticLaunch(agents, map, freeHeading(), p, slotOf(k_w4), firstId(p));
+        ASSERT_TRUE(launch.has_value()) << ahead;
+        EXPECT_EQ(launch->reaches, reaches) << ahead;
+        // In or out of reach, the mark is the laser mark.
+        std::optional<Vec3Point<ExactLength>> const mark =
+            ballisticMark(agents, map, freeHeading(), p, slotOf(k_w4));
+        ASSERT_TRUE(mark.has_value()) << ahead;
+        EXPECT_TRUE(samePoint(launch->mark, *mark)) << ahead;
+    }
+}
+
+TEST(BallisticLaunchTest, OutOfReachOnLevelGroundTheElevationIsNearTheLevelMaxRange) {
+    GameMap const map = kilometreFlatFloor();
+    WeaponType const gl = WeaponType::k_grenade_launcher_l;
+    for (double const ahead : {200'000.0, 300'000.0}) {
+        PlayerState const p = heavyLookingAhead(gl, ahead);
+        std::vector<PlayerState> const agents{p};
+        std::optional<BallisticLaunch> const launch =
+            ballisticLaunch(agents, map, freeHeading(), p, slotOf(k_w4), firstId(p));
+        ASSERT_TRUE(launch.has_value()) << ahead;
+        ASSERT_FALSE(launch->reaches) << ahead;
+        EXPECT_NEAR(launch->elevation_rad, levelMaxRangeElevation(gl), 4.0 * k_deg) << ahead;
+    }
+}
+
+TEST(BallisticLaunchTest, ReachesAndTheElevationAreTheSecondPassFromTheMuzzleToTheMark) {
+    GameMap const map = kilometreFlatFloor();
+    for (WeaponType const w : {WeaponType::k_grenade_launcher_l, WeaponType::k_mortar}) {
+        for (double const ahead : {30'000.0, 80'000.0, 200'000.0, 350'000.0}) {
+            PlayerState const p = heavyLookingAhead(w, ahead);
+            std::vector<PlayerState> const agents{p};
+            std::optional<BallisticLaunch> const launch =
+                ballisticLaunch(agents, map, freeHeading(), p, slotOf(k_w4), firstId(p));
+            ASSERT_TRUE(launch.has_value()) << weapon::name(w) << " " << ahead;
+            BallisticDirection const second = ballisticLaunchDirection(
+                asLength(launch->muzzle), asLength(launch->mark), velocityOf(p),
+                weapon::describe(w).launch_speed, weapon::projectile(w), ballisticFlightTicks(w));
+            EXPECT_EQ(launch->reaches, second.reaches) << weapon::name(w) << " " << ahead;
+            EXPECT_DOUBLE_EQ(launch->elevation_rad, std::asin(second.direction.z))
+                << weapon::name(w) << " " << ahead;
+        }
+    }
+}
+
+TEST(BallisticLaunchTest, AMortarMarkInReachIsSolvedAsWithTheUncappedFlight) {
+    GameMap const map = kilometreFlatFloor();
+    WeaponType const w = WeaponType::k_mortar;
+    PlayerState const p = heavyLookingAhead(w, 150'000.0);
+    std::vector<PlayerState> const agents{p};
+    std::optional<BallisticLaunch> const launch =
+        ballisticLaunch(agents, map, freeHeading(), p, slotOf(k_w4), firstId(p));
+    ASSERT_TRUE(launch.has_value());
+    EXPECT_TRUE(launch->reaches);
+    BallisticDirection const uncapped = ballisticLaunchDirection(
+        asLength(launch->muzzle), asLength(launch->mark), velocityOf(p),
+        weapon::describe(w).launch_speed, weapon::projectile(w), k_ballistic_max_ticks);
+    EXPECT_TRUE(uncapped.reaches);
+    EXPECT_DOUBLE_EQ(launch->elevation_rad, std::asin(uncapped.direction.z));
+}
+
+// --- smoke: an out-of-reach grenade launcher holds the max-range elevation, through stepWorld ---
+
+TEST(GuidedReachSmokeTest, AGrenadeLauncherBeyondReachFiresAtMaxRangeAndBurstsShortOfTheMark) {
+    GameMap const map = kilometreFlatFloor();
+    WeaponType const gl = WeaponType::k_grenade_launcher_l;
+    PlayerState const shooter = heavyWith(gl);
+    std::int16_t const pitch = pitchOnFloorAhead(shooter, 250'000.0);
+    Vec3Point<ExactLength> const plain{250'000 * mm, 0 * mm, 0 * mm};
+
+    // 1-2. The shot leaves near the level max-range elevation.
+    WorldState w = sceneFor(shooter, false);
+    std::optional<Shot> const shot = fireWhenReady(&w, map, pitch, plain, 500);
+    ASSERT_TRUE(shot.has_value());
+    double const elevation =
+        elevationOf(asLength(shot->action.basis.aim_target) - asLength(shot->action.basis.origin));
+    EXPECT_NEAR(elevation, levelMaxRangeElevation(gl), 4.0 * k_deg);
+
+    // 4. The launch solve reports the mark out of reach, and a mark 60 m out in reach.
+    std::vector<PlayerState> const far_agents{shot->author};
+    std::optional<BallisticLaunch> const far =
+        ballisticLaunch(far_agents, map, freeHeading(), shot->author, slotOf(k_w4),
+                        shot->action.first_projectile_id);
+    ASSERT_TRUE(far.has_value());
+    EXPECT_FALSE(far->reaches);
+    PlayerState near_shooter = shot->author;
+    near_shooter.live.look.view_pitch = pitchOnFloorAhead(near_shooter, 60'000.0);
+    std::vector<PlayerState> const near_agents{near_shooter};
+    std::optional<BallisticLaunch> const near =
+        ballisticLaunch(near_agents, map, freeHeading(), near_shooter, slotOf(k_w4),
+                        shot->action.first_projectile_id);
+    ASSERT_TRUE(near.has_value());
+    EXPECT_TRUE(near->reaches);
+
+    // 3. The grenade bursts by its hard fuse, short of the mark.
+    Vec3<Length> const mark = asLength(far->mark);
+    Vec3<Length> const eye = eyePoint(shot->author);
+    weapon::Fuse const* fuse = extension<weapon::Fuse>(gl);
+    ASSERT_NE(fuse, nullptr);
+    std::int64_t const fuse_ticks = fuse->hard_fuse.numerical_value_in(ns) / k_physics_tick_ns;
+    std::optional<Vec3<Length>> burst;
+    for (std::int64_t t = 0; t <= fuse_ticks + 1 && !burst; ++t) {
+        PlayerInputState in;
+        in.controls.tick = w.tick + k_physics_tick_ns * ns;
+        WorldInput wi;
+        wi.agent_inputs.push_back(AgentInput(in));
+        WorldStepEvents events;
+        w = stepWorld(w, wi, map, nullptr, &events);
+        for (DespawnEvent const& d : events.despawns) {
+            if (d.projectile_id == shot->action.first_projectile_id) burst = asLength(d.position);
+        }
+    }
+    ASSERT_TRUE(burst.has_value()) << "no burst within the hard fuse";
+    EXPECT_LT(horizontalMm(*burst - eye), horizontalMm(mark - eye));
 }
 
 }  // namespace
