@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include <array>
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
@@ -77,13 +78,57 @@ class SolidSet {
     StructureGrid const* m_grid = nullptr;
 };
 
+/// \brief A candidate-id buffer reused across structure queries on one thread, so a query that
+///   finds candidates does not allocate once the buffer has grown.
+/// \detail Leases nest: each live lease on a thread holds a distinct buffer. The first
+///   k_pooled_depth nested leases take a per-thread pooled buffer; deeper ones own a fresh vector.
+///   The buffer's contents on construction are unspecified; the caller fills it.
+class SolidCandidateLease {
+   public:
+    SolidCandidateLease() {
+        std::size_t& depth = poolDepth();
+        if (depth < k_pooled_depth) {
+            m_ids = &pool()[depth];
+            ++depth;
+        } else {
+            m_ids = &m_own;
+        }
+    }
+    ~SolidCandidateLease() {
+        if (m_ids != &m_own) --poolDepth();
+    }
+    SolidCandidateLease(SolidCandidateLease const&) = delete;
+    SolidCandidateLease& operator=(SolidCandidateLease const&) = delete;
+    SolidCandidateLease(SolidCandidateLease&&) = delete;
+    SolidCandidateLease& operator=(SolidCandidateLease&&) = delete;
+
+    /// \brief The leased buffer, valid until this lease is destroyed.
+    [[nodiscard]] std::vector<std::uint32_t>& ids() { return *m_ids; }
+
+   private:
+    static constexpr std::size_t k_pooled_depth = 4;
+    static std::array<std::vector<std::uint32_t>, k_pooled_depth>& pool() {
+        thread_local std::array<std::vector<std::uint32_t>, k_pooled_depth> buffers;
+        return buffers;
+    }
+    static std::size_t& poolDepth() {
+        thread_local std::size_t depth = 0;
+        return depth;
+    }
+
+    std::vector<std::uint32_t>* m_ids = nullptr;
+    std::vector<std::uint32_t> m_own;
+};
+
 /// \brief Calls visit(i) once for every index i of `solids` a query confined to `query` must
 ///   consider, in ascending order.
 /// \pre `query` finite with min_mm <= max_mm on each axis.
 /// \detail Without a grid: every index 0 .. size() - 1. With one: every static index whose grid
 ///   box meets `query` (structureGridCandidates, closed faces), then every extra index. Every
 ///   solid whose bounding sphere meets `query` is visited, since a grid box contains its solid's
-///   bounding sphere. `visit` may call other queries (no shared scratch).
+///   bounding sphere. `visit` may call other queries, this one included: the candidate list is
+///   a buffer leased from a per-thread pool (SolidCandidateLease) for the duration of the call,
+///   so a nested call leases its own.
 template <typename Visit>
 void forEachSolidCandidate(SolidSet const& solids, StructureBox const& query, Visit&& visit) {
     StructureGrid const* const grid = solids.grid();
@@ -91,9 +136,9 @@ void forEachSolidCandidate(SolidSet const& solids, StructureBox const& query, Vi
         for (std::size_t i = 0; i < solids.size(); ++i) visit(i);
         return;
     }
-    std::vector<std::uint32_t> candidates;
-    structureGridCandidates(*grid, query, &candidates);
-    for (std::uint32_t const i : candidates) visit(static_cast<std::size_t>(i));
+    SolidCandidateLease lease;
+    structureGridCandidates(*grid, query, &lease.ids());
+    for (std::uint32_t const i : lease.ids()) visit(static_cast<std::size_t>(i));
     for (std::size_t i = solids.staticCount(); i < solids.size(); ++i) visit(i);
 }
 

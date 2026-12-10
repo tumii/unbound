@@ -397,8 +397,9 @@ std::int32_t applyArmorDamage(PlayerState& state, std::int32_t damage, TickPoint
 /// \brief Resolves contact between the agents on the field, pairwise, and damages both sides of
 ///   every crash.
 /// \pre `agents` and `damage_out` non-null.
-/// \detail Pairs (i < j) in `*agents` order; no self-pairing. Purely O(n^2), no broad-phase. Each
-///   agent's upright capsule is `suitCapsule(spawn.suit_type)` and its mass
+/// \detail Pairs (i < j) in `*agents` order; no self-pairing. O(n^2) pairs; a pair whose
+///   swept capsule boxes miss (aabbsMeet) is skipped before any narrow test, which changes no
+///   result. Each agent's upright capsule is `suitCapsule(spawn.suit_type)` and its mass
 ///   `suit::describe(spawn.suit_type).mass`; `position` is the feet, the capsule centre half a body
 ///   up. Each agent's tick-start pose is the `position` of
 ///   the first element of `tick_start` with the same `agent_id`. When BOTH agents of a pair have
