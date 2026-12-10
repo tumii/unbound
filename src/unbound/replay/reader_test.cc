@@ -6,6 +6,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -556,6 +557,373 @@ TEST(ReplayReaderAppendTest, AppendingNothingChangesNothing) {
     reader.append({});
     EXPECT_QUANTITY_EQ(at(timeOf(11)), reader.end());
     EXPECT_EQ(bytesOf(reader.worldAt(at(timeOf(11)))), bytesOf(worldN(11)));
+}
+
+// --- recorded inputs (inputsAt) ------------------------------------------------------------------
+
+constexpr std::int64_t k_tick_ns = 10 * k_ms;
+
+std::int64_t tickTime(std::int64_t n) { return k_origin_ns + (n * k_tick_ns); }
+
+std::uint64_t trackId(std::int64_t n, std::size_t k) {
+    return (100 * (k + 1)) + static_cast<std::uint64_t>(n);
+}
+
+// World n of an input track: `agents` agents with ids trackId(n, k), so that every world names
+// its agents differently and an input's ids show which world they were taken from.
+WorldState trackWorld(std::int64_t n, std::size_t agents) {
+    WorldState w;
+    w.tick = tickFromNanos(n * k_tick_ns);
+    for (std::size_t k = 0; k < agents; ++k) {
+        w.agents.push_back(makeAgent(static_cast<double>(n) * 10.0, 2000.0, trackId(n, k)));
+    }
+    return w;
+}
+
+// The controls of agent k in the input recorded at tick n: agent 0 walks forward on even ticks,
+// agent 1 jets up and holds fire on every tick; each looks along a yaw that names the tick.
+PlayerInputState trackInput(std::int64_t n, std::size_t k) {
+    PlayerInputState in;
+    in.controls.tick = tickFromNanos(n * k_tick_ns);
+    in.controls.view_yaw = static_cast<std::uint16_t>((1000 * k) + static_cast<std::size_t>(n));
+    if (k == 0) {
+        in.controls.move_forward = n % 2 == 0;
+    } else {
+        in.controls.jet_held = true;
+        in.controls.thrust_z = 1;
+        in.controls.fire_held = true;
+    }
+    return in;
+}
+
+// A server recording: world n at tickTime(n) for n in [0, ticks), and from n = 1 on the input
+// `input(n)` (when set) at the same time. World and input keys every `key_period` records of
+// their kind, deltas otherwise.
+struct InputTrack {
+    std::int64_t ticks = 12;
+    std::int64_t key_period = 4;
+    std::function<std::size_t(std::int64_t)> agents = [](std::int64_t) { return std::size_t{2}; };
+    std::function<std::optional<WorldInput>(std::int64_t)> input = [](std::int64_t n) {
+        return std::optional<WorldInput>(
+            WorldInput{{AgentInput(trackInput(n, 0)), AgentInput(trackInput(n, 1))}});
+    };
+
+    [[nodiscard]] std::vector<Record> records() const {
+        std::vector<Record> out;
+        std::vector<std::byte> previous_world;
+        std::vector<std::byte> previous_input;
+        std::int64_t inputs_written = 0;
+        for (std::int64_t n = 0; n < ticks; ++n) {
+            std::vector<std::byte> const world = bytesOf(trackWorld(n, agents(n)));
+            out.push_back(n % key_period == 0 ? rec(RecordKind::k_world_key, tickTime(n), world)
+                                              : rec(RecordKind::k_world_delta, tickTime(n),
+                                                    encodeByteDelta(previous_world, world)));
+            previous_world = world;
+            if (n == 0) continue;
+            std::optional<WorldInput> const in = input(n);
+            if (!in) continue;
+            std::vector<std::byte> const bytes = serializeWorldInput(*in);
+            out.push_back(inputs_written % key_period == 0
+                              ? rec(RecordKind::k_input_key, tickTime(n), bytes)
+                              : rec(RecordKind::k_input_delta, tickTime(n),
+                                    encodeByteDelta(previous_input, bytes)));
+            previous_input = bytes;
+            ++inputs_written;
+        }
+        return out;
+    }
+};
+
+DecodedReplay decodedAs(Fidelity fidelity, std::vector<Record> const& records) {
+    std::vector<std::byte> bytes = encodeHeader(Header{Role::k_server, fidelity, "flat", 0});
+    for (Record const& r : records) {
+        std::vector<std::byte> const one = encodeRecord(r);
+        bytes.insert(bytes.end(), one.begin(), one.end());
+    }
+    return decodeReplay(bytes);
+}
+
+ReplayReader highReader(InputTrack const& track) {
+    return ReplayReader(decodedAs(Fidelity::k_high, track.records()));
+}
+
+std::vector<std::byte> controlsBytes(PlayerControls const& controls) {
+    return serializePlayerInput(PlayerInputState{controls, {}});
+}
+
+// The result is the track's default input of tick n: ids of world n - 1, controls of tick n.
+void expectTick(std::vector<RecordedAgentInput> const& got, std::int64_t n) {
+    ASSERT_EQ(got.size(), 2u) << "tick " << n;
+    for (std::size_t k = 0; k < 2; ++k) {
+        EXPECT_EQ(got[k].agent_id, trackId(n - 1, k)) << "tick " << n << " agent " << k;
+        EXPECT_EQ(controlsBytes(got[k].input.controls), controlsBytes(trackInput(n, k).controls))
+            << "tick " << n << " agent " << k;
+    }
+}
+
+NanosecondI64 hold(std::int64_t ms) { return at(ms * k_ms); }
+
+TEST(ReplayReaderInputsTest, BetweenTicksIsTheTickBeforeWithTheIdsOfTheWorldItStepped) {
+    ReplayReader reader = highReader(InputTrack{});
+    for (std::int64_t n = 1; n < 11; ++n) {
+        expectTick(reader.inputsAt(at(tickTime(n) + (k_tick_ns / 2)), hold(0)), n);
+    }
+}
+
+TEST(ReplayReaderInputsTest, EachAgentGetsItsOwnControls) {
+    ReplayReader reader = highReader(InputTrack{});
+    std::vector<RecordedAgentInput> const got = reader.inputsAt(at(tickTime(6)), hold(0));
+    ASSERT_EQ(got.size(), 2u);
+    EXPECT_TRUE(got[0].input.controls.move_forward);
+    EXPECT_FALSE(got[0].input.controls.jet_held);
+    EXPECT_EQ(got[0].input.controls.thrust_z, 0);
+    EXPECT_FALSE(got[0].input.controls.fire_held);
+    EXPECT_EQ(got[0].input.controls.view_yaw, 6);
+    EXPECT_FALSE(got[1].input.controls.move_forward);
+    EXPECT_TRUE(got[1].input.controls.jet_held);
+    EXPECT_EQ(got[1].input.controls.thrust_z, 1);
+    EXPECT_TRUE(got[1].input.controls.fire_held);
+    EXPECT_EQ(got[1].input.controls.view_yaw, 1006);
+}
+
+TEST(ReplayReaderInputsTest, AtOrBeforeTheStartIsEmpty) {
+    ReplayReader reader = highReader(InputTrack{});
+    EXPECT_TRUE(reader.inputsAt(reader.start(), hold(200)).empty());
+    EXPECT_TRUE(reader.inputsAt(at(0), hold(200)).empty());
+    EXPECT_TRUE(reader.inputsAt(at(tickTime(0) + (k_tick_ns / 2)), hold(200)).empty());
+}
+
+TEST(ReplayReaderInputsTest, PastTheEndIsTheLastTick) {
+    ReplayReader reader = highReader(InputTrack{});
+    expectTick(reader.inputsAt(reader.end() + hold(500), hold(0)), 11);
+}
+
+TEST(ReplayReaderInputsTest, ExactlyOnARecordTimeIsThatTick) {
+    ReplayReader reader = highReader(InputTrack{});
+    for (std::int64_t n = 1; n < 12; ++n) expectTick(reader.inputsAt(at(tickTime(n)), hold(0)), n);
+}
+
+TEST(ReplayReaderInputsTest, ALowFileHasNoInputs) {
+    std::vector<Record> worlds_only;
+    for (Record const& r : InputTrack{}.records()) {
+        if (r.kind == RecordKind::k_world_key || r.kind == RecordKind::k_world_delta) {
+            worlds_only.push_back(r);
+        }
+    }
+    ReplayReader reader(decodedAs(Fidelity::k_low, worlds_only));
+    for (std::int64_t n = 0; n < 12; ++n) {
+        EXPECT_TRUE(reader.inputsAt(at(tickTime(n) + 1), hold(200)).empty()) << n;
+    }
+}
+
+TEST(ReplayReaderInputsTest, AHighFileWithoutInputRecordsHasNoInputs) {
+    InputTrack track;
+    track.input = [](std::int64_t) { return std::optional<WorldInput>(); };
+    ReplayReader reader = highReader(track);
+    for (std::int64_t n = 0; n < 12; ++n) {
+        EXPECT_TRUE(reader.inputsAt(at(tickTime(n) + 1), hold(200)).empty()) << n;
+    }
+}
+
+TEST(ReplayReaderInputsTest, ATickWhoseSteppedWorldHasAnotherAgentCountIsEmpty) {
+    InputTrack track;
+    // World 5 has three agents; the input of tick 6 (which stepped world 5) has two entries.
+    track.agents = [](std::int64_t n) { return n == 5 ? std::size_t{3} : std::size_t{2}; };
+    ReplayReader reader = highReader(track);
+    EXPECT_TRUE(reader.inputsAt(at(tickTime(6)), hold(0)).empty());
+    expectTick(reader.inputsAt(at(tickTime(5)), hold(0)), 5);
+    expectTick(reader.inputsAt(at(tickTime(8)), hold(0)), 8);
+}
+
+TEST(ReplayReaderInputsTest, ADecidingEntrysEdgeIntentsAreCopied) {
+    InputTrack track;
+    track.input = [](std::int64_t n) {
+        PlayerInputState deciding = trackInput(n, 1);
+        if (n == 5) {
+            deciding.intents.jump_pressed = true;
+            deciding.intents.dash_pressed = true;
+            deciding.intents.fire_pressed = true;
+            deciding.intents.reload_pressed = true;
+        }
+        return std::optional<WorldInput>(
+            WorldInput{{AgentInput(trackInput(n, 0)), AgentInput(deciding)}});
+    };
+    ReplayReader reader = highReader(track);
+    std::vector<RecordedAgentInput> const got = reader.inputsAt(at(tickTime(5)), hold(0));
+    ASSERT_EQ(got.size(), 2u);
+    PlayerIntents const& i = got[1].input.intents;
+    EXPECT_TRUE(i.jump_pressed);
+    EXPECT_TRUE(i.dash_pressed);
+    EXPECT_TRUE(i.fire_pressed);
+    EXPECT_TRUE(i.reload_pressed);
+    PlayerIntents const& other = got[0].input.intents;
+    EXPECT_FALSE(other.jump_pressed || other.dash_pressed || other.fire_pressed ||
+                 other.reload_pressed);
+}
+
+TEST(ReplayReaderInputsTest, AnAuthoredJumpAndFireYieldOnlyThoseTwoIntents) {
+    InputTrack track;
+    track.input = [](std::int64_t n) {
+        AgentAction jump;
+        jump.kind = ActionKind::k_jump;
+        jump.tick = tickFromNanos(n * k_tick_ns);
+        AgentAction fire;
+        fire.kind = ActionKind::k_fire;
+        fire.tick = jump.tick;
+        std::vector<AgentAction> actions;
+        if (n == 5) actions = {jump, fire};
+        return std::optional<WorldInput>(WorldInput{
+            {AgentInput(trackInput(n, 0)), AgentInput(trackInput(n, 1).controls, actions)}});
+    };
+    ReplayReader reader = highReader(track);
+    std::vector<RecordedAgentInput> const got = reader.inputsAt(at(tickTime(5)), hold(0));
+    ASSERT_EQ(got.size(), 2u);
+    PlayerIntents const& i = got[1].input.intents;
+    EXPECT_TRUE(i.jump_pressed);
+    EXPECT_TRUE(i.fire_pressed);
+    EXPECT_FALSE(i.dash_pressed);
+    EXPECT_FALSE(i.reload_pressed);
+    EXPECT_FALSE(i.melee_pressed);
+    EXPECT_FALSE(i.throw_held);
+    EXPECT_FALSE(i.select_slot.has_value());
+    EXPECT_EQ(controlsBytes(got[1].input.controls), controlsBytes(trackInput(5, 1).controls));
+}
+
+// Agent 1 jumps at tick `edge` only; every other tick of the track is its default.
+InputTrack jumpAt(std::int64_t edge, std::int64_t ticks) {
+    InputTrack track;
+    track.ticks = ticks;
+    track.input = [edge](std::int64_t n) {
+        PlayerInputState jumper = trackInput(n, 1);
+        jumper.intents.jump_pressed = n == edge;
+        return std::optional<WorldInput>(
+            WorldInput{{AgentInput(trackInput(n, 0)), AgentInput(jumper)}});
+    };
+    return track;
+}
+
+bool jumps(std::vector<RecordedAgentInput> const& got) {
+    return got.size() == 2 && got[1].input.intents.jump_pressed;
+}
+
+TEST(ReplayReaderInputsTest, AnEdgeIsVisibleOneTickLaterOnlyWithAHold) {
+    ReplayReader reader = highReader(jumpAt(10, 30));
+    EXPECT_TRUE(jumps(reader.inputsAt(at(tickTime(10)), hold(0))));
+    EXPECT_TRUE(jumps(reader.inputsAt(at(tickTime(11)), hold(50))));
+    EXPECT_FALSE(jumps(reader.inputsAt(at(tickTime(11)), hold(0))));
+}
+
+TEST(ReplayReaderInputsTest, AnEdgeIsHeldInsideTheHoldAndGoneBeyondIt) {
+    ReplayReader reader = highReader(jumpAt(10, 30));
+    // Hold 50 ms: the edge 40 ms back is inside it, 60 ms back is not.
+    std::vector<RecordedAgentInput> const held = reader.inputsAt(at(tickTime(14)), hold(50));
+    EXPECT_TRUE(jumps(held));
+    ASSERT_EQ(held.size(), 2u);
+    EXPECT_FALSE(held[0].input.intents.jump_pressed);
+    EXPECT_FALSE(jumps(reader.inputsAt(at(tickTime(16)), hold(50))));
+}
+
+TEST(ReplayReaderInputsTest, ALaterEdgeIsNeverVisible) {
+    ReplayReader reader = highReader(jumpAt(10, 30));
+    for (std::int64_t n = 1; n < 10; ++n) {
+        EXPECT_FALSE(jumps(reader.inputsAt(at(tickTime(n)), hold(1000)))) << n;
+    }
+}
+
+TEST(ReplayReaderInputsTest, AHeldLevelIsNotExtendedByTheHold) {
+    InputTrack track;
+    track.ticks = 20;
+    track.input = [](std::int64_t n) {
+        PlayerInputState jetter = trackInput(n, 1);
+        jetter.controls.jet_held = n == 10;
+        jetter.controls.fire_held = n == 10;
+        return std::optional<WorldInput>(
+            WorldInput{{AgentInput(trackInput(n, 0)), AgentInput(jetter)}});
+    };
+    ReplayReader reader = highReader(track);
+    std::vector<RecordedAgentInput> const on = reader.inputsAt(at(tickTime(10)), hold(1000));
+    ASSERT_EQ(on.size(), 2u);
+    EXPECT_TRUE(on[1].input.controls.jet_held);
+    std::vector<RecordedAgentInput> const after = reader.inputsAt(at(tickTime(11)), hold(1000));
+    ASSERT_EQ(after.size(), 2u);
+    EXPECT_FALSE(after[1].input.controls.jet_held);
+    EXPECT_FALSE(after[1].input.controls.fire_held);
+}
+
+TEST(ReplayReaderInputsTest, ALongFileAnswersAcrossInputKeysAndAfterABackwardsJump) {
+    InputTrack track = jumpAt(502, 1200);
+    track.key_period = 500;
+    ReplayReader reader = highReader(track);
+    for (std::int64_t n : {499, 500, 501, 502, 1001, 1100, 10, 499, 501}) {
+        expectTick(reader.inputsAt(at(tickTime(n)), hold(0)), n);
+    }
+    EXPECT_TRUE(jumps(reader.inputsAt(at(tickTime(503)), hold(50))));
+    EXPECT_FALSE(jumps(reader.inputsAt(at(tickTime(499)), hold(50))));
+}
+
+TEST(ReplayReaderInputsTest, AnAppendedReaderAnswersAsOneBuiltFromAllRecords) {
+    std::vector<Record> const all = jumpAt(9, 30).records();
+    auto const half = static_cast<std::ptrdiff_t>(all.size() / 2);
+    ReplayReader whole(decodedAs(Fidelity::k_high, all));
+    ReplayReader grown(Header{Role::k_server, Fidelity::k_high, "flat", 0});
+    grown.append(std::vector<Record>(all.begin(), all.begin() + half));
+    (void)grown.inputsAt(at(tickTime(3)), hold(50));
+    grown.append(std::vector<Record>(all.begin() + half, all.end()));
+    for (std::int64_t n = 0; n < 30; ++n) {
+        for (std::int64_t h : {0, 50}) {
+            std::vector<RecordedAgentInput> const a = whole.inputsAt(at(tickTime(n) + 1), hold(h));
+            std::vector<RecordedAgentInput> const b = grown.inputsAt(at(tickTime(n) + 1), hold(h));
+            ASSERT_EQ(a.size(), b.size()) << n;
+            for (std::size_t k = 0; k < a.size(); ++k) {
+                EXPECT_EQ(a[k].agent_id, b[k].agent_id) << n;
+                EXPECT_EQ(controlsBytes(a[k].input.controls), controlsBytes(b[k].input.controls))
+                    << n;
+                EXPECT_EQ(a[k].input.intents.jump_pressed, b[k].input.intents.jump_pressed) << n;
+            }
+        }
+    }
+}
+
+TEST(ReplayReaderInputsTest, ACorruptInputDeltaThrows) {
+    std::vector<Record> records = InputTrack{}.records();
+    for (Record& r : records) {
+        if (r.kind == RecordKind::k_input_delta && r.time == at(tickTime(2))) {
+            r.payload = {std::byte{1}};
+        }
+    }
+    ReplayReader reader(decodedAs(Fidelity::k_high, records));
+    EXPECT_THROW((void)reader.inputsAt(at(tickTime(2)), hold(0)), std::runtime_error);
+}
+
+TEST(ReplayReaderInputsTest, ALowHeaderWithInputRecordsAnswersAsAHighOne) {
+    std::vector<Record> const records = InputTrack{}.records();
+    ReplayReader low(decodedAs(Fidelity::k_low, records));
+    for (std::int64_t n = 1; n < 12; ++n) expectTick(low.inputsAt(at(tickTime(n)), hold(0)), n);
+}
+
+TEST(ReplayReaderInputsTest, AfterAnInputDecodeThrowItAnswersAsAFreshReader) {
+    // Inputs at ticks 1..11 with input keys at ticks 1, 5 and 9; the delta at tick 6 is corrupt.
+    std::vector<Record> records = InputTrack{}.records();
+    for (Record& r : records) {
+        if (r.kind == RecordKind::k_input_delta && r.time == at(tickTime(6))) {
+            r.payload = {std::byte{1}};
+        }
+    }
+    ReplayReader used(decodedAs(Fidelity::k_high, records));
+    EXPECT_THROW((void)used.inputsAt(at(tickTime(6)), hold(0)), std::runtime_error);
+    for (std::int64_t n : {3, 5, 10, 2, 9}) {
+        ReplayReader fresh(decodedAs(Fidelity::k_high, records));
+        std::vector<RecordedAgentInput> const want = fresh.inputsAt(at(tickTime(n)), hold(0));
+        std::vector<RecordedAgentInput> const got = used.inputsAt(at(tickTime(n)), hold(0));
+        expectTick(got, n);
+        ASSERT_EQ(got.size(), want.size()) << n;
+        for (std::size_t k = 0; k < got.size(); ++k) {
+            EXPECT_EQ(got[k].agent_id, want[k].agent_id) << n;
+            EXPECT_EQ(controlsBytes(got[k].input.controls), controlsBytes(want[k].input.controls))
+                << n;
+        }
+    }
+    EXPECT_THROW((void)used.inputsAt(at(tickTime(7)), hold(0)), std::runtime_error);
 }
 
 }  // namespace
