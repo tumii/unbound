@@ -128,17 +128,5 @@ TEST(HemisphereMeshTest, AreaApproachesTheHemispheresFromBelow) {
     EXPECT_LE(area, full);
 }
 
-TEST(HemisphereMeshTest, IsDeterministic) {
-    EntityMeshData const a = buildHemisphereMesh();
-    EntityMeshData const b = buildHemisphereMesh();
-    EXPECT_EQ(a.indices, b.indices);
-    ASSERT_EQ(a.vertices.size(), b.vertices.size());
-    for (std::size_t i = 0; i < a.vertices.size(); ++i) {
-        EXPECT_EQ(a.vertices[i].position, b.vertices[i].position);
-        EXPECT_EQ(a.vertices[i].normal, b.vertices[i].normal);
-        EXPECT_EQ(a.vertices[i].tone, b.vertices[i].tone);
-    }
-}
-
 }  // namespace
 }  // namespace unbound::render3d

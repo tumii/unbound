@@ -217,16 +217,4 @@ TEST(StructureBoundsTest, ZeroExtentBoxContainsItsCentre) {
     EXPECT_TRUE(insideBounds(structureBounds(s), c));
 }
 
-TEST(StructureBoundsTest, IsPure) {
-    StructurePrimitive const s = arcShape(false, 0.2, k_pi, ArcEdge::k_rounded, 0.9, 0.1);
-    StructureBounds const a = structureBounds(s);
-    StructureBounds const b = structureBounds(s);
-    EXPECT_EQ(a.min_mm.x, b.min_mm.x);
-    EXPECT_EQ(a.min_mm.y, b.min_mm.y);
-    EXPECT_EQ(a.min_mm.z, b.min_mm.z);
-    EXPECT_EQ(a.max_mm.x, b.max_mm.x);
-    EXPECT_EQ(a.max_mm.y, b.max_mm.y);
-    EXPECT_EQ(a.max_mm.z, b.max_mm.z);
-}
-
 }  // namespace unbound

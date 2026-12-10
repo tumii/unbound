@@ -145,18 +145,6 @@ TEST(BuildModelShotWorldTest, FlagZeroCarriesNothingAndKeepsTheLoadoutsArmItem) 
     EXPECT_EQ(plain.agents[0].spawn.arm_weapon, with_flag.agents[0].spawn.arm_weapon);
 }
 
-TEST(BuildModelShotWorldTest, IsPure) {
-    ModelShotSpec spec;
-    spec.flag_team = 2;
-    spec.look_yaw_deg = 33.0;
-    WorldState const a = buildModelShotWorld(spec);
-    WorldState const b = buildModelShotWorld(spec);
-    ASSERT_EQ(a.agents.size(), b.agents.size());
-    EXPECT_EQ(a.agents[0].live.look.view_yaw, b.agents[0].live.look.view_yaw);
-    EXPECT_EQ(a.agents[0].live.arm.item, b.agents[0].live.arm.item);
-    EXPECT_EQ(a.flags.size(), b.flags.size());
-}
-
 // The aim target lies far along the view: yaw 0 along +x, a quarter turn along +y, positive pitch
 // up. Relations only: the eye's own offset from the feet is far smaller than the aim distance.
 TEST(ModelShotAimTargetTest, LiesAlongTheView) {

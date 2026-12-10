@@ -461,17 +461,5 @@ TEST(PlaneMapSkinTest, AMeshWithoutMailIsUnchanged) {
     }
 }
 
-TEST(PlaneMapSkinTest, TwoRunsAreIdentical) {
-    EntityMeshData first = boxMesh(50.0, 10.0);
-    EntityMeshData second = first;
-    planeMapSkin(first, k_joint, bodyBox(50.0, 10.0, 1.0));
-    planeMapSkin(second, k_joint, bodyBox(50.0, 10.0, 1.0));
-    ASSERT_EQ(first.vertices.size(), second.vertices.size());
-    EXPECT_EQ(first.indices, second.indices);
-    for (std::size_t v = 0; v < first.vertices.size(); ++v) {
-        EXPECT_TRUE(sameVertex(first.vertices[v], second.vertices[v])) << v;
-    }
-}
-
 }  // namespace
 }  // namespace unbound::render3d

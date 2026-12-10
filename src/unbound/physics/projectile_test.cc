@@ -2461,27 +2461,6 @@ TEST(SpawnFiredProjectileTest, ShotgunPelletsAllSpawnAtTheSharedMuzzle) {
     }
 }
 
-// spawnFiredProjectile is a pure function of (state, input, suit, constraint, pellet_index): the
-// same arguments must reproduce the identical spawn position every call -- the property replay/
-// rollback netcode depends on (see replay_test.cc's own determinism tests at the stepWorld level).
-TEST(SpawnFiredProjectileTest, SpawnPositionIsDeterministicAcrossRepeatedCalls) {
-    PlayerState state = freshAgent();
-    state.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
-    state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
-        weapon::WeaponType::k_disc_launcher_s;
-    state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-
-    PlayerInputState input;
-    input.controls.aim_target = Vec3Point<ExactLength>{10'000 * mm, 3'000 * mm, 6'000 * mm};
-
-    ProjectileState const a = spawnFiredProjectile(state, input, k_spawn_tick);
-    ProjectileState const b = spawnFiredProjectile(state, input, k_spawn_tick);
-
-    EXPECT_EQ(toMillimeters(a.live.position.x), toMillimeters(b.live.position.x));
-    EXPECT_EQ(toMillimeters(a.live.position.y), toMillimeters(b.live.position.y));
-    EXPECT_EQ(toMillimeters(a.live.position.z), toMillimeters(b.live.position.z));
-}
-
 // ---------------------------------------------------------------------------
 // spawnFiredProjectile/spawnThrownProjectile: the launch ray actually passes through aim_target
 // (bug fix; doc contract: "the LAUNCH

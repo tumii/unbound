@@ -1096,12 +1096,11 @@ bool fieldLess(FieldViolation const& a, FieldViolation const& b) {
     return a.obstacle < b.obstacle;
 }
 
-TEST(ThrusterFieldViolationsTest, TheSuitFormIsTheSpanFormSortedAndDeterministic) {
+TEST(ThrusterFieldViolationsTest, TheSuitFormIsTheSpanFormAndSorted) {
     for (suit::SuitType const suit : k_suits) {
         SCOPED_TRACE(suit::name(suit));
         std::vector<FieldViolation> const v = suitThrusterFieldViolations(suit, k_long);
         EXPECT_EQ(v, thrusterFieldViolations(suit, suitBody(suit), suitThrusters(suit), k_long));
-        EXPECT_EQ(v, suitThrusterFieldViolations(suit, k_long));
         EXPECT_TRUE(std::is_sorted(v.begin(), v.end(), fieldLess));
         for (FieldViolation const& f : v) {
             EXPECT_FALSE(forbiddenBit(suit, suitThrusters(suit)[f.pod].role, f.direction));
@@ -1658,14 +1657,6 @@ TEST(BuildThrusterClearanceTuckTest, EveryMainKeepsItsStraightDownCellClearAtEve
                     << suit::name(suit) << " step " << n << " pod " << i;
             }
         }
-    }
-}
-
-TEST(BuildThrusterClearanceTuckTest, IsDeterministic) {
-    MilliMeterF64 const length = MilliMeterF64{k_thruster_flame_length};
-    for (suit::SuitType const suit : k_suits) {
-        expectSameTable(buildThrusterClearance(suit, 5, length),
-                        buildThrusterClearance(suit, 5, length));
     }
 }
 

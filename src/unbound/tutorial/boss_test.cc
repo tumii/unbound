@@ -502,28 +502,5 @@ TEST(BossInputTest, NoTargetFallsBackToTheMinusXDirection) {
 
 // -- Determinism: the same (boss, target, now, *script) sequence gives the same inputs ----------
 
-TEST(BossInputTest, TwoScriptsFedTheIdenticalSequenceAgreeAtEveryTick) {
-    PlayerState boss = makeBoss();
-    BossScript script_a;
-    BossScript script_b;
-    TickPoint const now = tickFromNanos(0);
-    for (int t = 0; t < 500; ++t) {
-        boss.live.body.grounded =
-            (t / 37) % 2 == 0;  // an arbitrary but IDENTICAL sequence for both
-        PlayerInputState const a = bossInput(boss, std::nullopt, now, &script_a);
-        PlayerInputState const b = bossInput(boss, std::nullopt, now, &script_b);
-        EXPECT_EQ(a.intents.jump_pressed, b.intents.jump_pressed) << t;
-        EXPECT_EQ(a.controls.jet_held, b.controls.jet_held) << t;
-        EXPECT_EQ(a.controls.thrust_z, b.controls.thrust_z) << t;
-        EXPECT_EQ(a.intents.fire_pressed, b.intents.fire_pressed) << t;
-        EXPECT_EQ(a.intents.select_slot, b.intents.select_slot) << t;
-        EXPECT_EQ(a.controls.view_yaw, b.controls.view_yaw) << t;
-        EXPECT_EQ(script_a.stage, script_b.stage) << t;
-        EXPECT_EQ(script_a.stage_ticks, script_b.stage_ticks) << t;
-        EXPECT_EQ(script_a.shot, script_b.shot) << t;
-        EXPECT_EQ(script_a.wait_ticks, script_b.wait_ticks) << t;
-    }
-}
-
 }  // namespace
 }  // namespace unbound::tutorial

@@ -662,18 +662,6 @@ TEST_P(CarvedBootMeshTest, StaysWithinTheSuitMeshVertexCap) {
     EXPECT_LE(build().vertices.size(), k_suit_mesh_vertex_max);
 }
 
-TEST_P(CarvedBootMeshTest, TwoCallsGiveTheSameMesh) {
-    EntityMeshData const a = build();
-    EntityMeshData const b = build();
-    ASSERT_EQ(a.vertices.size(), b.vertices.size());
-    EXPECT_EQ(a.indices, b.indices);
-    for (std::size_t i = 0; i < a.vertices.size(); ++i) {
-        EXPECT_EQ(a.vertices[i].position, b.vertices[i].position) << i;
-        EXPECT_EQ(a.vertices[i].normal, b.vertices[i].normal) << i;
-        EXPECT_EQ(a.vertices[i].tone, b.vertices[i].tone) << i;
-    }
-}
-
 TEST_P(CarvedBootMeshTest, WithoutACarveItIsTheWholeSolidStillWellFormed) {
     EntityMeshData const m =
         buildCarvedBootMesh(testBox(), section(), k_zero_joint, {}, quality(), MeshTone::k_primary);

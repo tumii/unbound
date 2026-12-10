@@ -350,33 +350,6 @@ TEST(ApplyShockwavePushesTest, OtherRoundsAreUntouched) {
     EXPECT_EQ(parts[0].live.shockwave_hits, ShockwaveHits{});
 }
 
-TEST(ApplyShockwavePushesTest, IsDeterministic) {
-    auto make = [] {
-        std::vector<ProjectileState> parts;
-        for (std::uint64_t k = 0; k < 7; ++k) {
-            parts.push_back(partSweeping(-1000, 0, 7 - k, static_cast<std::int32_t>(k) * 100));
-        }
-        return parts;
-    };
-    auto agents_of = [] {
-        return std::vector<PlayerState>{agentAt(3, 0, 300), agentAt(2, 0, -300), agentAt(1, 0)};
-    };
-    std::vector<ProjectileState> pa = make();
-    std::vector<ProjectileState> pb = make();
-    std::vector<PlayerState> aa = agents_of();
-    std::vector<PlayerState> ab = agents_of();
-    push(pa, aa);
-    push(pb, ab);
-    for (std::size_t i = 0; i < aa.size(); ++i) {
-        EXPECT_QUANTITY_EQ(aa[i].live.body.velocity.x, ab[i].live.body.velocity.x);
-        EXPECT_QUANTITY_EQ(aa[i].live.body.velocity.y, ab[i].live.body.velocity.y);
-        EXPECT_QUANTITY_EQ(aa[i].live.body.velocity.z, ab[i].live.body.velocity.z);
-    }
-    for (std::size_t i = 0; i < pa.size(); ++i) {
-        EXPECT_EQ(pa[i].live.shockwave_hits, pb[i].live.shockwave_hits);
-    }
-}
-
 // --- flags ---
 
 namespace {

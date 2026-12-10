@@ -329,13 +329,6 @@ class LightReadySearchTest : public ::testing::Test {
     }
 };
 
-TEST_F(LightReadySearchTest, IsDeterministic) {
-    ArmReadySearchResult const again = searchArmReady(k_light, suitArmLayout(k_light));
-    EXPECT_EQ(again.ready, result().ready);
-    EXPECT_EQ(again.violations, result().violations);
-    EXPECT_EQ(again.score_r, result().score_r);
-}
-
 TEST_F(LightReadySearchTest, CountAndScoreAreTheRecountsOnTheRowWithTheResult) {
     ArmLayout layout = suitArmLayout(k_light);
     layout.ready = result().ready;

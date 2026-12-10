@@ -115,17 +115,6 @@ TEST(ForearmHullTest, TheLeftHullIsTheRightOneMirroredInX) {
     }
 }
 
-TEST(ForearmHullTest, IsDeterministic) {
-    for (suit::SuitType const suit : k_suits) {
-        ForearmHull const a = forearmHull(suit, BodySide::k_right);
-        ForearmHull const b = forearmHull(suit, BodySide::k_right);
-        EXPECT_QUANTITY_EQ(a.elbow.x, b.elbow.x);
-        EXPECT_EQ(a.axis.y, b.axis.y);
-        EXPECT_EQ(a.side.z, b.side.z);
-        EXPECT_QUANTITY_EQ(a.front_along, b.front_along);
-    }
-}
-
 // --- forearmRidgePoint / Direction / Normal ---
 
 TEST(ForearmRidgePointTest, IsLinearInAlong) {

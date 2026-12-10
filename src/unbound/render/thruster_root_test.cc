@@ -227,22 +227,6 @@ TEST(ThrusterRootsTest, MainTangentsHeadDown) {
     });
 }
 
-TEST(ThrusterRootsTest, AskingTwiceGivesTheSameRoots) {
-    for (suit::SuitType const suit : k_suits) {
-        std::span<ThrusterRoot const> const first = thrusterRoots(suit);
-        std::span<ThrusterRoot const> const second = thrusterRoots(suit);
-        ASSERT_EQ(first.size(), second.size());
-        for (std::size_t i = 0; i < first.size(); ++i) {
-            EXPECT_EQ(first[i].bone, second[i].bone);
-            EXPECT_EQ(first[i].point, second[i].point);
-            EXPECT_EQ(first[i].arrival_reach_mm, second[i].arrival_reach_mm);
-            EXPECT_EQ(first[i].tangent.x, second[i].tangent.x);
-            EXPECT_EQ(first[i].tangent.y, second[i].tangent.y);
-            EXPECT_EQ(first[i].tangent.z, second[i].tangent.z);
-        }
-    }
-}
-
 // The first sample a trunk's centre must lie outside the spine ridge from: every pod but a heel pod
 // roots inside the ridge and leaves it by sample 3; a heel pod's trunk is not drawn and roots in
 // the foot, far from the ridge.

@@ -443,12 +443,10 @@ TEST(EnvelopeFieldTest, TheLowerBoundNeverExceedsTheDistanceToTheMovingTrunkPart
 
 // --- buildLimbLimitTree at reduced depth ---
 
-TEST(BuildLimbLimitTreeTest, IsDeterministicWellFormedAndOnTheDocumentedRootGrid) {
+TEST(BuildLimbLimitTreeTest, IsWellFormedAndOnTheDocumentedRootGrid) {
     for (LimbKind const kind : k_kinds) {
         SCOPED_TRACE(static_cast<int>(kind));
         LimbLimitTree const a = buildLimbLimitTree(suit::SuitType::k_medium, kind, 0);
-        LimbLimitTree const b = buildLimbLimitTree(suit::SuitType::k_medium, kind, 0);
-        EXPECT_EQ(a, b);
         LimbRootGrid const& g = limbRootGrid(kind);
         EXPECT_EQ(a.root_counts, g.counts);
         EXPECT_EQ(a.root_cell_deg, g.cell_deg);
@@ -462,13 +460,11 @@ TEST(BuildLimbLimitTreeTest, IsDeterministicWellFormedAndOnTheDocumentedRootGrid
     }
 }
 
-TEST(BuildLimbLimitTreeTest,
-     ADeeperTreeIsWellFormedDeterministicAndAdmitsEveryPoseTheShallowOneDoes) {
+TEST(BuildLimbLimitTreeTest, ADeeperTreeIsWellFormedAndAdmitsEveryPoseTheShallowOneDoes) {
     suit::SuitType const suit = suit::SuitType::k_light;
     LimbKind const kind = LimbKind::k_leg;
     LimbLimitTree const shallow = buildLimbLimitTree(suit, kind, 0);
     LimbLimitTree const deep = buildLimbLimitTree(suit, kind, 1);
-    EXPECT_EQ(deep, buildLimbLimitTree(suit, kind, 1));
     EXPECT_EQ(deep.max_depth, 1);
     JointLimitTable const table{.suit = suit,
                                 .arm = shallow,

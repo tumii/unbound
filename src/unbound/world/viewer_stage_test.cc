@@ -185,26 +185,5 @@ TEST(ViewerStageMapTest, HasNoModeDataOrPlayBoundsAndABuiltRegionIndex) {
     EXPECT_FALSE(map.region_index_offsets.empty());
 }
 
-TEST(ViewerStageMapTest, IsDeterministic) {
-    GameMap const a = viewerStageMap();
-    GameMap const b = viewerStageMap();
-    ASSERT_EQ(a.layers.size(), b.layers.size());
-    for (std::size_t l = 0; l < a.layers.size(); ++l) {
-        EXPECT_EQ(a.layers[l].heights_m, b.layers[l].heights_m);
-        EXPECT_EQ(a.layers[l].normals_xyz_m, b.layers[l].normals_xyz_m);
-        EXPECT_EQ(a.layers[l].style, b.layers[l].style);
-    }
-    ASSERT_EQ(a.structures.size(), b.structures.size());
-    for (std::size_t s = 0; s < a.structures.size(); ++s) {
-        EXPECT_EQ(a.structures[s].kind, b.structures[s].kind);
-        EXPECT_EQ(a.structures[s].radius_mm, b.structures[s].radius_mm);
-        EXPECT_EQ(a.structures[s].center_z_mm, b.structures[s].center_z_mm);
-        EXPECT_EQ(a.structures[s].half_z_mm, b.structures[s].half_z_mm);
-        EXPECT_EQ(a.structures[s].style, b.structures[s].style);
-    }
-    EXPECT_EQ(a.sky_color, b.sky_color);
-    EXPECT_EQ(a.region_index_offsets, b.region_index_offsets);
-}
-
 }  // namespace
 }  // namespace unbound

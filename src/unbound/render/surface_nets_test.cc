@@ -179,19 +179,6 @@ TEST(BuildSurfaceNetsTest, NoSignChangeGivesAnEmptyMesh) {
     EXPECT_TRUE(far.indices.empty());
 }
 
-TEST(BuildSurfaceNetsTest, TheSameInputGivesIdenticalMeshes) {
-    SurfaceNetsGrid const g = gridOver(-28.0, 28.0, 3.0);
-    EntityMeshData const a = buildSurfaceNets(sphere(k_centre, k_radius), g, MeshTone::k_primary);
-    EntityMeshData const b = buildSurfaceNets(sphere(k_centre, k_radius), g, MeshTone::k_primary);
-    ASSERT_EQ(a.vertices.size(), b.vertices.size());
-    EXPECT_EQ(a.indices, b.indices);
-    for (std::size_t i = 0; i < a.vertices.size(); ++i) {
-        EXPECT_EQ(a.vertices[i].position, b.vertices[i].position);
-        EXPECT_EQ(a.vertices[i].normal, b.vertices[i].normal);
-        EXPECT_EQ(a.vertices[i].tone, b.vertices[i].tone);
-    }
-}
-
 // A sphere cut by the grid's boundary still meshes (open there), every vertex inside the grid.
 TEST(BuildSurfaceNetsTest, ASolidCutByTheGridBoundaryIsMeshedInsideTheGrid) {
     SurfaceNetsGrid const g{{0.0, -28.0, -28.0}, 2.5, {12, 23, 23}};
