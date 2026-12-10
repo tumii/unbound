@@ -288,7 +288,7 @@ static_assert(k_kickban_duration_s == 600, "the kickban help line says 10 min");
 ///   whose CommandReply is returned for the
 ///   caller to deliver privately to `from_agent` alone. Otherwise this calls
 ///   `server.postChat(from_agent, scope, <sanitized text>)`: a routed ChatLine is returned for
-///   the caller to broadcast as before, and a rejected (whitespace-only) line yields
+///   the caller to broadcast, and a rejected (whitespace-only) line yields
 ///   std::monostate.
 [[nodiscard]] std::variant<std::monostate, ChatLine, CommandReply> handleChatOrCommand(
     GameServer& server, std::uint64_t from_agent, ChatScope scope, std::string_view text,

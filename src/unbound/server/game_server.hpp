@@ -927,7 +927,8 @@ class GameServer {
     ///   roam, or without a qualifying grab or return.
     [[nodiscard]] std::vector<FlagDenial> const& flagDenials() const { return m_flag_denials; }
 
-    /// Serialized authoritative snapshot of the current state -- the snapshot channel's payload.
+    /// \brief serializeWorldState of the current state (tests only; the game's snapshots go out as
+    ///   GameHost k_snapshot_part parts).
     std::vector<std::byte> snapshot() const;
 
    private:

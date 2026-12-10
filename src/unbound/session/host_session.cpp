@@ -114,7 +114,6 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
     std::printf("[net] waiting for a joiner to --connect\n");
 
     std::mt19937 bot_rng(0xB0715EEDu);
-    constexpr int k_snapshot_period_ticks = 100 / k_snapshot_hz;
 
     // A /map command's new copy: GameHost::changeMap replaces its OWN GameServer's map, but
     // spawn_factory (below) and every future spawnBots call on this thread must place bodies

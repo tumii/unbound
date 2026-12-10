@@ -142,13 +142,8 @@ void Recorder::recordViewer(std::uint64_t agent_id) {
     push(RecordKind::k_viewer, agentIdPayload(agent_id));
 }
 
-void Recorder::recordOwnTick(std::span<PlayerControls const> controls,
-                             std::span<AgentAction const> actions) {
+void Recorder::recordOwnActions(std::span<AgentAction const> actions) {
     if (m_fidelity != Fidelity::k_high) return;
-    if (!controls.empty()) {
-        push(RecordKind::k_own_controls, serializePlayerControls(std::vector<PlayerControls>(
-                                             controls.begin(), controls.end())));
-    }
     for (std::size_t first = 0; first < actions.size(); first += k_max_actions_per_message) {
         std::size_t const last = std::min(first + k_max_actions_per_message, actions.size());
         push(RecordKind::k_message, encodeActions(std::vector<AgentAction>(

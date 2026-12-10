@@ -1358,8 +1358,8 @@ TEST(GameHostTest, MapChangeSessionInfoCarriesSliceViewForbidden) {
 }
 
 // ---------------------------------------------------------------------------
-// k_spawn_request IS the reservation announcement (no
-// separate marker message any more) -- reserve_only re-picks without ever
+// k_spawn_request IS the reservation announcement (there is no
+// separate marker message) -- reserve_only re-picks without ever
 // touching the body, and only a SAME-SIDE reservation within the configured
 // distance relocates a later pick.
 // ---------------------------------------------------------------------------

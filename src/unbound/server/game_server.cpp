@@ -292,7 +292,7 @@ bool GameServer::isPresent(std::uint64_t agent_id) const {
 }
 
 void GameServer::setAgentUid(std::uint64_t agent_id, std::uint64_t uid) {
-    if (uid == 0) return;  // no stable identity announced -- keyed by agent_id, as before
+    if (uid == 0) return;  // no stable identity announced -- keyed by agent_id
     auto const owner_it = m_uid_owner.find(uid);
     if (owner_it != m_uid_owner.end() && owner_it->second != agent_id) {
         std::uint64_t const old = owner_it->second;

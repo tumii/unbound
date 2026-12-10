@@ -119,14 +119,12 @@ class Recorder {
     /// \pre Role::k_client; `beginClientTick` called at least once.
     void recordViewer(std::uint64_t agent_id);
 
-    /// \brief Client role, once per loop iteration after its predict steps: for k_high one
-    ///   k_own_controls (`serializePlayerControls(controls)`, when `controls` is non-empty), then
+    /// \brief Client role, once per loop iteration after its predict steps: for k_high the
     ///   k_actions k_messages (`encodeActions` of consecutive runs of at most
-    ///   k_max_actions_per_message actions each, in order, when `actions` is non-empty); for k_low
-    ///   nothing.
+    ///   k_max_actions_per_message actions each, in order; none when `actions` is empty); for
+    ///   k_low nothing.
     /// \pre Role::k_client; `beginClientTick` called at least once.
-    void recordOwnTick(std::span<PlayerControls const> controls,
-                       std::span<AgentAction const> actions);
+    void recordOwnActions(std::span<AgentAction const> actions);
 
     /// \brief The records written since the last call, in write order.
     [[nodiscard]] std::vector<Record> takeRecords();

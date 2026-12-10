@@ -101,7 +101,6 @@ void ReplayReader::indexRecord(std::size_t index) {
         }
         case RecordKind::k_input_key:
         case RecordKind::k_input_delta:
-        case RecordKind::k_own_controls:
             break;
     }
 }

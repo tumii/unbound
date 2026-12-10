@@ -160,7 +160,7 @@ class UdpChannel : public Channel {
     ///     longer than its request.
     ///   One responder PER request byte (a second call with the same byte replaces the first);
     ///   different bytes coexist. A non-peer datagram whose first byte has no responder is
-    ///   dropped as before. A token-less Hello still draws the 9-byte challenge whatever its
+    ///   dropped. A token-less Hello still draws the 9-byte challenge whatever its
     ///   length: the challenge is the only reply an unverified sender can get anywhere.
     ///   The challenge tag is byte 0x00, which no MessageType uses. No responder reply may be a
     ///   9-byte datagram starting with 0x00: a connectTo querier would take it for a challenge.

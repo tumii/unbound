@@ -129,9 +129,8 @@ class RecordingSession {
     ///   effect at that keyframe group, which carries no k_viewer (free camera from there on; see
     ///   RecordKind's \detail).
     void clearClientViewer();
-    /// \brief Client role: Recorder::recordOwnTick on each recorder.
-    void clientOwnTick(std::span<PlayerControls const> controls,
-                       std::span<AgentAction const> actions);
+    /// \brief Client role: Recorder::recordOwnActions on each recorder.
+    void clientOwnActions(std::span<AgentAction const> actions);
 
     /// \brief The current status (see Status); its `session` is this session's id, fixed at
     ///   construction and distinct from every other RecordingSession's in the process.

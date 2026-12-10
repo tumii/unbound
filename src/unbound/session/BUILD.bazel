@@ -734,6 +734,7 @@ cc_library(
     deps = [
         "//src/unbound/shell:killcam",
         "//unbound/common:units",
+        "//unbound/kinematics:tuning",
     ],
 )
 

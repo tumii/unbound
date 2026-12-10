@@ -118,7 +118,7 @@ class SpoolPublisher {
     /// \brief A publisher that remembers `previous_position` as the previously published position
     ///   (and no world): unless jumped, its first publish pushes the sounds of
     ///   (previous_position, p] (runReplayThread seeds the clock's start, so the first iteration
-    ///   plays the events it advanced over, as before the extraction).
+    ///   plays the events it advanced over).
     explicit SpoolPublisher(NanosecondI64 previous_position)
         : m_previous_position(previous_position) {}
 

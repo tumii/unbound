@@ -260,11 +260,10 @@ void RecordingSession::clearClientViewer() {
     if (m_live_recorder) m_live_recorder->forceWorldKey();
 }
 
-void RecordingSession::clientOwnTick(std::span<PlayerControls const> controls,
-                                     std::span<AgentAction const> actions) {
-    if (m_file) m_file->recorder.recordOwnTick(controls, actions);
-    if (m_ring_recorder) m_ring_recorder->recordOwnTick(controls, actions);
-    if (m_live_recorder) m_live_recorder->recordOwnTick(controls, actions);
+void RecordingSession::clientOwnActions(std::span<AgentAction const> actions) {
+    if (m_file) m_file->recorder.recordOwnActions(actions);
+    if (m_ring_recorder) m_ring_recorder->recordOwnActions(actions);
+    if (m_live_recorder) m_live_recorder->recordOwnActions(actions);
     drainRecorders();
 }
 

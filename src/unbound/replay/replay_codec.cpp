@@ -178,7 +178,6 @@ std::optional<std::vector<std::byte>> ChainDecoder::feed(Record const& record) {
             break;
         case RecordKind::k_input_delta:
             break;
-        case RecordKind::k_own_controls:
         case RecordKind::k_message:
         case RecordKind::k_viewer:
             return std::nullopt;

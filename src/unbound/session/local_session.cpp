@@ -187,7 +187,6 @@ void runPhysicsThread(
     constexpr std::size_t k_client_history_capacity = 256;
     int const latency_ticks =
         std::max(simulated_ping_ms, 0) / 2 / static_cast<int>(k_tick_ns / 1'000'000);
-    constexpr int k_snapshot_period_ticks = 100 / k_snapshot_hz;
     bool const networked = simulated_ping_ms > 0;
     // The client predicts this many ticks ahead of the server, so an input
     // tagged for tick T is on the server's side before the server produces T

@@ -63,7 +63,7 @@ namespace unbound {
 ///   reader's start, the buffer's head `liveHead()` and the wall time since the previous step) with
 ///   the newest `playback_commands` entry (nullable: `nullptr` means no playback keys; request_id 0
 ///   and repeats are no command), "watching" being the published local view's own bodiless
-///   k_watching. Live: the live view is published as before, with an active PlaybackView
+///   k_watching. Live: the live view is published as usual, with an active PlaybackView
 ///   `{live, at_live, start = reader start, end = position = head, 100 %, not paused}` while
 ///   watching with a buffer, inactive otherwise. Spooled: the live reception, simulation and
 ///   recording keep running, but the live view is not published and its loops and the sounds of
