@@ -181,6 +181,35 @@ cc_test(
     ],
 )
 
+# Smoke: the inputs smoke's scene published into a SessionView and turned into a HudState with
+# the shell following agent 1; the keymap shows agent 1's recorded keys.
+cc_test(
+    name = "scene_replay_keys_hud_smoke_test",
+    srcs = ["scene_replay_keys_hud_smoke_test.cc"],
+    data = ["//maps:t2_katabatic"],
+    deps = [
+        ":scene_replay_args",
+        ":scene_replay_run",
+        "//src/unbound/audio:sound_queue",
+        "//src/unbound/config",
+        "//src/unbound/config:loadout_config",
+        "//src/unbound/render:api",
+        "//src/unbound/replay:codec",
+        "//src/unbound/replay:playback",
+        "//src/unbound/session:session_feed",
+        "//src/unbound/session:session_view",
+        "//src/unbound/shell:hud_state",
+        "//src/unbound/shell:session_datums",
+        "//src/unbound/world:map_data",
+        "//tools/scene_viewer:scene_map",
+        "//tools/scene_viewer:scene_runner",
+        "//unbound/common:units",
+        "//unbound/state:agent",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Smoke: the binary spawned with the demo scene's arguments; its file decodes and its `--trace -`
 # stdout equals runSceneReplay's trace.
 cc_test(

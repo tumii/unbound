@@ -61,6 +61,14 @@ namespace unbound::app {
 ///   input yields all-false levels. Pure.
 [[nodiscard]] HudKeyLevels hudKeyLevelsFromInput(PlayerInputState const& input);
 
+/// \brief The followed agent's recorded keys in a replay, for the `keymap` element.
+/// \detail nullopt when `!view.replay_playback.active`, when `followed` is null, or when no entry
+///   of `*view.replay_inputs` has `agent_id == followed->spawn.agent_id`. Otherwise, for the first
+///   such entry `e`: `hudKeyLevelsFromInput(e.input)` with `fire` also true when
+///   `e.input.intents.fire_pressed`. Pure.
+[[nodiscard]] std::optional<HudKeyLevels> followedReplayKeys(SessionView const& view,
+                                                             PlayerState const* followed);
+
 /// \brief Everything `buildHudState` needs. Pointer members are non-owning and may be null; the
 ///   caller keeps what they point at alive through the frame's `drawFrame`, exactly as
 ///   `HudState`'s own non-owning members require.
@@ -90,6 +98,8 @@ struct HudStateInput {
     /// The crosshair set (see `HudState::crosshair`); copied through by `buildHudState` unchanged.
     render::CrosshairSet const* crosshair = nullptr;
     HudKeyLevels keys;
+    /// True when `keys` came from `followedReplayKeys`; copied to `HudState::keymap_followed`.
+    bool keymap_followed = false;
     HudWeaponKeyLabels weapon_keys;
     HudKeyLabels key_labels;
     bool hide_melee_slot = false;
@@ -156,13 +166,14 @@ struct HudStateInput {
 ///   `gameplay_hud`, `aim_hud`, `crosshair_hud`, `world_hud`, `slice_view` and
 ///   `viewer_heading_yaw_override` are left at their defaults -- each backend's `drawFrame` fills
 ///   them from the `FrameScene`, not the caller. `main_profile` is left null (main.cpp sets it
-///   after this call); `session_profile` is copied from `input.session_profile`. `modal_open` is
-///   copied straight from `input.modal_open` (it is the caller's own decision, not derived from
-///   anything else here). `compass_yaw_rad = has_player_state ? yawFromQuantum(snapshot.view_yaw) :
-///   nullopt` (with `snapshot` the followed agent's state when following, per the rule above) --
-///   the one derived field besides `has_player_state`/ `snapshot`; `match`, `local_team`, `flags`,
-///   `fov_deg`, `announcements`, `event_log`, `follow_announcement`, `play_field` are copied
-///   through like every other field. Pure.
+///   after this call); `session_profile` is copied from `input.session_profile`. `keys` and
+///   `keymap_followed` are copied as-is. `modal_open` is copied straight from `input.modal_open`
+///   (it is the caller's own decision, not derived from anything else here). `compass_yaw_rad =
+///   has_player_state ? yawFromQuantum(snapshot.view_yaw) : nullopt` (with `snapshot` the followed
+///   agent's state when following, per the rule above) -- the one derived field besides
+///   `has_player_state`/ `snapshot`; `match`, `local_team`, `flags`, `fov_deg`, `announcements`,
+///   `event_log`, `follow_announcement`, `play_field` are copied through like every other field.
+///   Pure.
 [[nodiscard]] HudState buildHudState(HudStateInput const& input);
 
 /// \brief What only the shell (main.cpp, tools/scene_viewer) knows this frame: widgets and modal
@@ -225,7 +236,9 @@ struct ShellHudInputs {
 ///   row's crossed-out pips always match whichever agent's bars are on screen.
 ///   `hide_melee_slot`/`hide_arm_slot` are `view.tutorial.has_value() &&
 ///   view.tutorial->hide_melee`/ `hide_arm` (false outside the tutorial). `playback =
-///   &view.replay_playback` while `view.replay_playback.active`, else null. Every other field is
+///   &view.replay_playback` while `view.replay_playback.active`, else null. `keys` is
+///   `followedReplayKeys(view, shell.followed)` when that has a value, else `shell.keys`;
+///   `keymap_followed` is true exactly in the first case. Every other field is
 ///   the same-named `shell` field (`play_field` among them), copied through unchanged. Pure.
 [[nodiscard]] HudStateInput hudStateInputFrom(SessionView const& view, ShellHudInputs const& shell);
 

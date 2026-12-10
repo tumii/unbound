@@ -328,9 +328,14 @@ struct HudState {
     /// \brief The crosshair-family gate: playing with the ego's own body (a spectator
     ///   following a player does not qualify, unlike for `gameplay_hud`), and in the 3D backend
     ///   additionally a mouselook view (not side), not free-flying, not previewing a spawn; the 2D
-    ///   backend has none of those to narrow by. Gates the `line`/`circle`/`text`/`keymap` element
-    ///   types in drawHudLayout. Implies `gameplay_hud` (a strict subset of its gate).
+    ///   backend has none of those to narrow by. Gates the `line`/`circle`/`text` element types in
+    ///   drawHudLayout; `keymap` with `keymap_followed`. Implies `gameplay_hud` (a strict subset of
+    ///   its gate).
     bool aim_hud = false;
+    /// \brief True while `keys` holds the followed agent's recorded input in a replay
+    ///   (`app::followedReplayKeys`); the `keymap` element then draws under `gameplay_hud` as well
+    ///   as under `aim_hud`. False in every other frame.
+    bool keymap_followed = false;
     /// \brief The `crosshair` element's own gate: `aim_hud`, or a first-person follow of another
     ///   player (a spectator's or a replay's `k_follow` camera in its first-person view), where the
     ///   crosshair shows the followed player's aim. Filled by each backend's drawFrame together
