@@ -811,5 +811,59 @@ class MainTest(_TmpCase):
         self.assertEqual(out.splitlines()[0], f"# total_ms {expected}")
 
 
+def _filters(graph):
+    """The graph's filters in order, labels stripped."""
+    return [re.sub(r"\[[^\]]*\]", "", f) for f in re.split(r"[;,]", graph)]
+
+
+class CutThenCrossfadeTest(_TmpCase):
+    """A hard cut (xfade_ms 0) followed later by a crossfade: the cut's video concat is re-timed."""
+
+    def edit_list(self, fps):
+        return {"output": {"fps": fps},
+                "clips": [_clip("a.mp4", out_ms=1000), _clip("b.mp4", out_ms=1000),
+                          _clip("c.mp4", out_ms=1000, xfade_ms=300, transition="black")]}
+
+    def test_every_video_concat_is_followed_by_settb_of_the_fps(self):
+        for fps in (60, 30):
+            with self.subTest(fps=fps):
+                argv = edit.build_command(self.load(self.edit_list(fps)), self.dir / "o.mp4",
+                                          "/fonts/f.ttf")
+                filters = _filters(_filtergraph(argv))
+                concats = [k for k, f in enumerate(filters) if f.startswith("concat=")
+                           and ":v=1" in f]
+                self.assertTrue(concats)
+                for k in concats:
+                    self.assertEqual(filters[k + 1], f"settb=1/{fps}")
+                xfade = next(k for k, f in enumerate(filters) if f.startswith("xfade="))
+                self.assertLess(concats[0] + 1, xfade)
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"),
+                         "needs ffmpeg and ffprobe")
+    def test_cut_then_crossfade_encodes(self):
+        for name in ("a.mp4", "b.mp4", "c.mp4"):
+            subprocess.run(
+                ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+                 "-f", "lavfi", "-i", "testsrc=size=320x180:rate=30:duration=1",
+                 "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-t", "1",
+                 "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest",
+                 str(self.dir / name)],
+                check=True,
+            )  # fmt: skip
+        data = self.edit_list(60)
+        data["output"].update({"width": 320, "height": 180})
+        loaded = self.load(data)
+        out = self.dir / "o.mp4"
+        run = subprocess.run(edit.build_command(loaded, out, "/fonts/f.ttf"),
+                             capture_output=True, text=True)
+        self.assertEqual(run.returncode, 0, run.stderr[-2000:])
+        probe = subprocess.run(
+            ["ffprobe", "-v", "error", "-show_entries", "format=duration",
+             "-of", "default=noprint_wrappers=1:nokey=1", str(out)],
+            capture_output=True, text=True, check=True,
+        )  # fmt: skip
+        self.assertAlmostEqual(float(probe.stdout) * 1000, edit.total_ms(loaded), delta=60)
+
+
 if __name__ == "__main__":
     unittest.main()

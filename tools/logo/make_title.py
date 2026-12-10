@@ -5,9 +5,11 @@ r"""Writes a title card: a line of text in the unbound alphabet, centred on blac
 tagline right-aligned under it, as a PNG and optionally as the SVG it was rendered from.
 
 Usage:
-  python3 tools/logo/make_title.py TEXT OUT.png [--tagline TEXT] [--size WxH] [--svg OUT.svg]
+  python3 tools/logo/make_title.py TEXT OUT.png [--tagline TEXT] [--kicker TEXT] [--size WxH]
+                                  [--svg OUT.svg]
 
-The default tagline is "in unbound" and --tagline "" draws none; the default size is 1920x1080.
+The default tagline is "in unbound" and --tagline "" draws none; --kicker draws a line at tagline
+size centred above the title (default "": none); the default size is 1920x1080.
 The letters have one size for a given frame height (PX_PER_UNIT_AT_1080 px per letter unit at
 1080 rows), so the cards of a series line up; a text too wide for that size is refused.
 
@@ -73,8 +75,8 @@ def _check_width(name, visible, width):
                          f"{round(MAX_WIDTH_SHARE * 100)} % of the frame's {width} px")
 
 
-def title_layout(title, tagline, width, height):
-    r"""\brief Where a card's two lines go, in pixels.
+def title_layout(title, tagline, width, height, kicker=""):
+    r"""\brief Where a card's lines go, in pixels.
     \pre width >= 64 and height >= 64 (ints); else ValueError("size must be at least 64x64").
     \detail Returns a dict:
       "scale": s = PX_PER_UNIT_AT_1080 * height / 1080 (px per title unit);
@@ -83,17 +85,23 @@ def title_layout(title, tagline, width, height):
                 +- STROKE/2) and top/bottom the fixed line box (-(ASCENDER + STROKE/2),
                 DESCENDER + STROKE/2), all times s from the baseline;
       "tagline": the same keys for the tagline at scale s * TAGLINE_SCALE, or None when tagline
-                 is "".
+                 is "";
+      "kicker": the same keys for the kicker at scale s * TAGLINE_SCALE, or None when kicker is
+                "".
     Relations: (title left + title right) / 2 == width / 2; tagline right == title right;
     tagline top - title bottom == STROKE * s; (block top + block bottom) / 2 == height / 2,
-    block = title top to (tagline bottom, or title bottom without a tagline). All +-1e-6 px.
+    block = (kicker top, or title top without a kicker) to (tagline bottom, or title bottom
+    without a tagline); with a kicker also (kicker left + kicker right) / 2 == width / 2 and
+    title top - kicker bottom == LINE_GAP * s; every title and tagline relation holds unchanged.
+    All +-1e-6 px. With kicker "" the result equals the result without the parameter.
     Errors, ValueError with the message, checked in this order: the size check of \pre, before
     every text and width error (so a bad size with a bad text reports the size);
     check_text(title) -> that
-    message; check_text(tagline) when tagline != "" -> "tagline: " + that message; a title
+    message; check_text(tagline) when tagline != "" -> "tagline: " + that message;
+    check_text(kicker) when kicker != "" -> "kicker: " + that message; a title
     visible width above MAX_WIDTH_SHARE * width -> "title is <w> px wide, more than 90 % of
     the frame's <width> px" (<w> rounded to an int); the same for the tagline with "tagline"
-    in place of "title"."""
+    in place of "title"; then the same for the kicker with "kicker"."""
     if width < MIN_SIZE or height < MIN_SIZE:
         raise ValueError(f"size must be at least {MIN_SIZE}x{MIN_SIZE}")
     problem = alphabet.check_text(title)
@@ -103,6 +111,10 @@ def title_layout(title, tagline, width, height):
         problem = alphabet.check_text(tagline)
         if problem is not None:
             raise ValueError("tagline: " + problem)
+    if kicker != "":
+        problem = alphabet.check_text(kicker)
+        if problem is not None:
+            raise ValueError("kicker: " + problem)
     s = PX_PER_UNIT_AT_1080 * height / 1080
     small = s * TAGLINE_SCALE
     title_total = alphabet.layout(title, 0.0, 0.0)[1]
@@ -114,7 +126,13 @@ def title_layout(title, tagline, width, height):
         tagline_total = alphabet.layout(tagline, 0.0, 0.0)[1]
         _check_width("tagline", (tagline_total + make_logo.STROKE) * small, width)
         block_bottom = BOX_BOTTOM + LINE_GAP + (BOX_BOTTOM - BOX_TOP) * TAGLINE_SCALE
-    baseline = height / 2 - (BOX_TOP + block_bottom) / 2 * s
+    kicker_total = 0.0
+    block_top = BOX_TOP
+    if kicker != "":
+        kicker_total = alphabet.layout(kicker, 0.0, 0.0)[1]
+        _check_width("kicker", (kicker_total + make_logo.STROKE) * small, width)
+        block_top = BOX_TOP - LINE_GAP - (BOX_BOTTOM - BOX_TOP) * TAGLINE_SCALE
+    baseline = height / 2 - (block_top + block_bottom) / 2 * s
     title_box = line_box((width - title_visible) / 2 + make_logo.STROKE / 2 * s, baseline, s,
                           title_total)
     tagline_box = None
@@ -122,7 +140,13 @@ def title_layout(title, tagline, width, height):
         tagline_baseline = title_box["bottom"] + LINE_GAP * s - BOX_TOP * small
         tagline_x = title_box["right"] - (tagline_total + make_logo.STROKE / 2) * small
         tagline_box = line_box(tagline_x, tagline_baseline, small, tagline_total)
-    return {"scale": s, "title": title_box, "tagline": tagline_box}
+    kicker_box = None
+    if kicker != "":
+        kicker_baseline = title_box["top"] - LINE_GAP * s - BOX_BOTTOM * small
+        kicker_visible = (kicker_total + make_logo.STROKE) * small
+        kicker_x = (width - kicker_visible) / 2 + make_logo.STROKE / 2 * small
+        kicker_box = line_box(kicker_x, kicker_baseline, small, kicker_total)
+    return {"scale": s, "title": title_box, "tagline": tagline_box, "kicker": kicker_box}
 
 
 def _stroke_mask_part(ch, tf, outer, outline):
@@ -172,21 +196,27 @@ def line_svg(text, uid, box, scale, outline):
     return defs, body
 
 
-def title_svg(title, tagline, width, height):
+def title_svg(title, tagline, width, height, kicker=""):
     r"""\brief The title card as an SVG document string.
     \pre as title_layout (same errors in the same order, the size check first).
     \detail viewBox "0 0 <width> <height>", width and height attributes equal to the size; the
     first drawn element is a full-frame rect filled #000000; then the title line and the tagline
-    line (absent when tagline is ""), each drawn as make_logo.lettering draws (glow colour
-    make_logo.GLOW, the glow filter, outline OUTLINE for the title and SMALL_OUTLINE for the
-    tagline in their letter units) at title_layout's positions. Every id is unique in the
-    document. Pure."""
-    card = title_layout(title, tagline, width, height)
+    line (absent when tagline is ""), then the kicker line (absent when kicker is ""), each
+    drawn as make_logo.lettering draws (glow colour make_logo.GLOW, the glow filter, outline
+    OUTLINE for the title and SMALL_OUTLINE for the tagline and the kicker in their letter
+    units; the kicker at scale s * TAGLINE_SCALE, ids starting "kicker") at title_layout's
+    positions. Every id is unique in the document. Pure."""
+    card = title_layout(title, tagline, width, height, kicker)
     s = card["scale"]
     defs, body = line_svg(title, "title", card["title"], s, make_logo.OUTLINE)
     bodies = [body]
     if card["tagline"] is not None:
         more, body = line_svg(tagline, "tagline", card["tagline"], s * TAGLINE_SCALE,
+                               make_logo.SMALL_OUTLINE)
+        defs += more
+        bodies.append(body)
+    if card["kicker"] is not None:
+        more, body = line_svg(kicker, "kicker", card["kicker"], s * TAGLINE_SCALE,
                                make_logo.SMALL_OUTLINE)
         defs += more
         bodies.append(body)
@@ -206,7 +236,8 @@ def _parse_size(text):
 
 
 def main(argv):
-    r"""\brief CLI: make_title.py TEXT OUT.png [--tagline TEXT] [--size WxH] [--svg OUT.svg].
+    r"""\brief CLI: make_title.py TEXT OUT.png [--tagline TEXT] [--kicker TEXT] [--size WxH]
+    [--svg OUT.svg]; --kicker defaults to "" (no kicker line).
     \detail Returns the exit code. 2 on bad input, before any file is written and before
     rsvg-convert is looked up, printing "make_title: <message>" to stderr: argparse errors, a
     --size that is not <int>x<int>, and every title_layout error (checked in that order, so a
@@ -218,12 +249,13 @@ def main(argv):
     parser.add_argument("text")
     parser.add_argument("out")
     parser.add_argument("--tagline", default=DEFAULT_TAGLINE)
+    parser.add_argument("--kicker", default="")
     parser.add_argument("--size", default="1920x1080")
     parser.add_argument("--svg")
     try:
         args = parser.parse_args(argv)
         width, height = _parse_size(args.size)
-        document = title_svg(args.text, args.tagline, width, height)
+        document = title_svg(args.text, args.tagline, width, height, args.kicker)
     except (_UsageError, ValueError) as error:
         sys.stderr.write(f"make_title: {error}\n")
         return 2
