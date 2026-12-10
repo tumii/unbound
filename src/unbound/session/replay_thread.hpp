@@ -34,7 +34,8 @@ namespace unbound {
 ///      under the same id gets `prev_position` = its previously published position, unless a
 ///      jump happened; otherwise `prev_position` = `position`. A world that fails to decode keeps
 ///      the previously published world (an empty one before the first) and is logged once each
-///      time decoding starts failing.
+///      time decoding starts failing. With the world, `SessionView::replay_inputs` is set to
+///      `reader.inputsAt(position, k_replay_input_edge_hold_ns)` (empty when that decode fails).
 ///   3. `setWorld(world, k_unspawned_agent_id, {0,0,0}, BodilessKind::k_watching,
 ///      k_spectator_team)`; the view-only state is rebuilt from scratch every iteration: chat,
 ///      roster, stats and spawn markers set empty and the session set to `SessionInfo{}` with
