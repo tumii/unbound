@@ -1078,7 +1078,7 @@ class Renderer3d final : public Renderer {
                              s.look_heading_yaw, s.look_view_pitch, s.aim_clamp));
     }
 
-    /// \brief `aim` with `large_frame` set by `withLaunchFrame(aim, look_state, T, s.aim_clamp)`
+    /// \brief `aim` with `launch_frame` set by `withLaunchFrame(aim, look_state, T, s.aim_clamp)`
     ///   for the first entry of `s.ballistic_tilts` whose `agent_id` is `look_state`'s, `T`
     ///   `ballisticTiltDrawnAimPointMm(tilt, look_state.live.body.position)` (the drawn sub-tick
     ///   blend) rounded to whole mm (`roundedAimPoint`); `aim` unchanged when it has
