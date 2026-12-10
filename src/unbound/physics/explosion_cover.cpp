@@ -4,6 +4,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <span>
+#include <vector>
 
 #include "src/unbound/world/segment_solid.hpp"
 #include "unbound/common/units.hpp"
@@ -32,10 +34,20 @@ CoverColumn deployableCoverColumn(DeployableState const& deployable) {
                        std::min(hx, hy) / 2.0};
 }
 
+namespace {
+
+/// \brief blastLineClear with the map's region plan boxes given (regionPlanBoxes(map)).
+bool blastLineClearWith(GameMap const& map, std::span<RegionPlanBox const> region_boxes,
+                        Vec3<double> const& centre_mm, Vec3<double> const& point_mm) {
+    return segmentSolidLength(map, region_boxes, centre_mm, point_mm, k_cover_min_solid_mm) <
+           k_cover_min_solid_mm;
+}
+
+}  // namespace
+
 bool blastLineClear(GameMap const& map, Vec3<double> const& centre_mm,
                     Vec3<double> const& point_mm) {
-    return segmentSolidLength(map, centre_mm, point_mm, k_cover_min_solid_mm) <
-           k_cover_min_solid_mm;
+    return blastLineClearWith(map, {}, centre_mm, point_mm);
 }
 
 double blastCoverage(GameMap const& map, Vec3<double> const& centre_mm, CoverColumn const& column) {
@@ -45,12 +57,13 @@ double blastCoverage(GameMap const& map, Vec3<double> const& centre_mm, CoverCol
     Vec3<double> const side =
         w > 1.0 ? Vec3<double>{-wy / w, wx / w, 0.0} : Vec3<double>{1.0, 0.0, 0.0};
     Vec3<double> const rise = column.top_mm - column.bottom_mm;
+    std::vector<RegionPlanBox> const region_boxes = regionPlanBoxes(map);
     int clear = 0;
     for (int i = 0; i < 3; ++i) {
         for (int j = 0; j < 3; ++j) {
             Vec3<double> const point = column.bottom_mm + rise * (static_cast<double>(i) / 2.0) +
                                        side * (static_cast<double>(j - 1) * column.half_width_mm);
-            if (blastLineClear(map, centre_mm, point)) ++clear;
+            if (blastLineClearWith(map, region_boxes, centre_mm, point)) ++clear;
         }
     }
     return static_cast<double>(clear) / 9.0;

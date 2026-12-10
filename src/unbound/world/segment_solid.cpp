@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <limits>
 #include <numbers>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -208,13 +209,7 @@ void appendLatticeCuts(double v0, double dv, double cell, std::vector<double>* c
     }
 }
 
-/// \brief A plan-view axis-aligned box in mm.
-struct PlanBox {
-    double min_x = 0.0;
-    double min_y = 0.0;
-    double max_x = 0.0;
-    double max_y = 0.0;
-};
+using PlanBox = RegionPlanBox;
 
 /// \brief The plan bounding box of `region`'s footprint.
 PlanBox regionPlanBox(GameMap const& map, Region const& region) {
@@ -295,13 +290,23 @@ void appendRegionPlanCuts(GameMap const& map, Region const& region, Line const& 
     }
 }
 
+/// \brief The total parameter length of `intervals`.
+double measure(Intervals const& intervals) {
+    double sum = 0.0;
+    for (auto const& [t0, t1] : intervals) sum += t1 - t0;
+    return sum;
+}
+
 /// \brief The inside intervals of the segment against the terrain and region columns.
 /// \detail Plan cuts (lattice lines, both diagonal families, the footprint boundaries of every
 ///   region whose plan box meets the segment's) split it into pieces on which every layer height
 ///   is linear in t; inside a piece the z crossings of every layer, k_layer_offset and k_z_span
-///   bound are its remaining boundaries.
-Intervals columnIntervals(GameMap const& map, Vec3<double> const& a, Vec3<double> const& b,
-                          double tol) {
+///   bound are its remaining boundaries. `region_boxes` is empty (each region's box is derived
+///   here) or regionPlanBoxes(map). The pieces are visited in t order, so the measure only grows:
+///   once it times `length` reaches `stop_at_mm` the intervals so far are returned.
+Intervals columnIntervals(GameMap const& map, std::span<RegionPlanBox const> region_boxes,
+                          Vec3<double> const& a, Vec3<double> const& b, double tol, double length,
+                          double stop_at_mm) {
     Line const line = lineThrough(a, b);
     std::vector<double> plan_cuts;
     double const cell = map.cell_size_m * 1000.0;
@@ -320,7 +325,8 @@ Intervals columnIntervals(GameMap const& map, Vec3<double> const& a, Vec3<double
                         std::max(a.x, b.x) + k_query_grow_mm, std::max(a.y, b.y) + k_query_grow_mm};
     std::vector<std::size_t> regions;
     for (std::size_t i = 0; i < map.regions.size(); ++i) {
-        PlanBox const box = regionPlanBox(map, map.regions[i]);
+        PlanBox const box =
+            region_boxes.empty() ? regionPlanBox(map, map.regions[i]) : region_boxes[i];
         if (box.max_x < query.min_x || box.min_x > query.max_x || box.max_y < query.min_y ||
             box.min_y > query.max_y) {
             continue;
@@ -374,6 +380,7 @@ Intervals columnIntervals(GameMap const& map, Vec3<double> const& a, Vec3<double
             }
         }
         appendInsidePieces(&cuts, t0, t1, solid, &out);
+        if (measure(out) * length >= stop_at_mm) return out;
     }
     return out;
 }
@@ -584,23 +591,28 @@ void unite(Intervals* into, Intervals const& add_in) {
     }
 }
 
-/// \brief The total parameter length of `intervals`.
-double measure(Intervals const& intervals) {
-    double sum = 0.0;
-    for (auto const& [t0, t1] : intervals) sum += t1 - t0;
-    return sum;
-}
-
 }  // namespace
+
+std::vector<RegionPlanBox> regionPlanBoxes(GameMap const& map) {
+    std::vector<RegionPlanBox> boxes;
+    boxes.reserve(map.regions.size());
+    for (Region const& region : map.regions) boxes.push_back(regionPlanBox(map, region));
+    return boxes;
+}
 
 double segmentSolidLength(GameMap const& map, Vec3<double> const& a_mm, Vec3<double> const& b_mm,
                           double stop_at_mm) {
+    return segmentSolidLength(map, std::span<RegionPlanBox const>{}, a_mm, b_mm, stop_at_mm);
+}
+
+double segmentSolidLength(GameMap const& map, std::span<RegionPlanBox const> region_boxes,
+                          Vec3<double> const& a_mm, Vec3<double> const& b_mm, double stop_at_mm) {
     Vec3<double> const d = b_mm - a_mm;
     double const length = std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
     if (length == 0.0) return 0.0;
     double const tol = k_root_tolerance_mm / length;
 
-    Intervals solid = columnIntervals(map, a_mm, b_mm, tol);
+    Intervals solid = columnIntervals(map, region_boxes, a_mm, b_mm, tol, length, stop_at_mm);
     if (measure(solid) * length >= stop_at_mm) return measure(solid) * length;
 
     std::vector<double> cuts;
