@@ -1,4 +1,4 @@
-Next: D10, O5
+Next: D11, O5
 
 # Guided shoulder weapons series, then the advent learning series
 
@@ -16,6 +16,7 @@ Plans: PLAN-guided-arm-frame, PLAN-guided-toggle, PLAN-guided-reach, PLAN-guided
 - D7: the compose plan's one uncommitted change (its playtest step renumbered P-REP-61 -> P-REP-65 by the planner) was adopted into PLAYTEST.md and the plan deleted with it; the runway's Pieces table is left to the planner, who has uncommitted edits there.
 - D8: toggle's HUD row fix (a too-wide row name is drawn smaller to fit beside its key badge) judged by me from a new batch at 720p and 1080p after the critic's verdict, without a second critic run.
 - D9: the plan's playtest IDs P-WPN-102/103 collided with an existing step; filed as P-WPN-103/104, and the existing P-WPN-102 rewritten for the guided latch.
+- D10: guided reach left the kernel hashes unpinned-again although its plan expected a re-pin; the reviewer confirmed no identity scenario reaches the ballistic aim (guided starts off, no laser press), filed as ISSUE 26-09-27-02 (b). Its playtest step was renumbered P-WPN-104 -> P-WPN-105.
 
 ## Open points
 
@@ -44,4 +45,8 @@ Checklist: STATUS touched: version block (snapshot 86, kernel and ski-lock hashe
 Replays publish each agent's recorded input of the shown tick (`ReplayReader::inputsAt`, `SessionView::replay_inputs`, 150 ms edge hold); nothing displays it yet. Round 1 isolated an input-only decode failure from the world path and made the reader's input cache exception-safe; reviewer mergeable. Nits for the developer: each frame within 150 ms after an input key re-decodes about 500 input records (one cached input segment; small records); two round-1 tests would also pass on the pre-fix code (a corrupt delta that fails before the chain moves; the world compared by tick and ids only); "nothing printed on an input-only failure" is untested (gtest capture needs /tmp).
 MERGED 83ffbc1 (965 unit, smoke 22/22).
 Checklist: STATUS unchanged (summary holds); status/network.md touched: replay bullet, recorded inputs; issues unchanged (none filed or closed); PLAYTEST unchanged (nothing visible until keys-hud); KEYS unchanged; MAP unchanged (no header added, moved or deleted); plan deleted; worktree and branch removed; no journals.
+### PLAN-guided-reach
+The ballistic solve simulates at most the round's flight (fuse and lifetime cap), an out-of-reach mark gets the farthest-carrying arc, and `BallisticLaunch::reaches` reports reach for the crosshair plan. No fix round; reviewer mergeable. Nits: the 80/200 m and 60 m test distances depend on grenade launcher L's tuning (from the plan's acceptance criteria); the smoke cannot tell a fuse burst from a ground hit (DespawnEvent has no cause); `ballisticFlightTicks`' positivity test iterates large-carrier weapons only.
+MERGED d388935 (965 unit, smoke 22/22).
+Checklist: STATUS unchanged (versions unchanged: hashes did not move); status/combat.md touched: wrist laser bullet, flight cap and out-of-reach pick; issues: 26-09-30-32 (a) and (b) closed, title and link narrowed to cost and loadout; 26-09-27-02 (b) added; PLAYTEST touched: P-WPN-105; KEYS unchanged; MAP unchanged (no header added, moved or deleted); plan deleted; worktree and branch removed; no journals.
 ## Points of attention

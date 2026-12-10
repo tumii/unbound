@@ -11,6 +11,7 @@
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/common/weapon/projectile_type.hpp"
+#include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/rules.hpp"
 
@@ -41,36 +42,68 @@ inline constexpr int k_ballistic_max_ticks = 1000;
 ///   target.z - D` (both `reaches = false`). `closest_mm` is the minimum of `sqrt((s - D)^2 + (z
 ///   - target.z)^2)` over the start point, every simulated tick and, when it reaches, the
 ///   interpolated point at `s == D`. Sideways drift from `shooter_velocity` is ignored (only the
-///   component along `a` and z count). Pure.
+///   component along `a` and z count). `range_mm`: with `z_k` and `s_k` the height and `s` after
+///   tick `k` (`z_0 = origin.z`, `s_0 = 0`) over the simulated ticks (up to whichever stop ends
+///   the flight), at the first tick `k` with `z_{k-1} >= target.z`, `z_k < target.z` and `v.z <
+///   0` after that tick, `s` interpolated linearly to `z = target.z` between ticks `k - 1` and
+///   `k`; when no such tick occurs and the last simulated point has `z >= target.z`, that
+///   point's `s` (the flight ran out of ticks still at or above the target's height, e.g. an air
+///   burst, or reached `D` above it); otherwise empty (the flight never came back down through
+///   the target's height and ends below it: it never rose to it, or it ended by reaching `D`
+///   below the target). Pure.
 [[nodiscard]] BallisticFlight ballisticFlight(Vec3<Length> const& origin,
                                               Vec3<Length> const& target,
                                               Vec3<Speed> const& shooter_velocity,
                                               Speed launch_speed, weapon::ProjectileType body,
                                               double elevation_rad, int max_ticks);
 
-/// \brief The unit launch direction, on `target`'s bearing from `origin`, whose free flight
-///   passes through `target` on the lowest arc, or comes nearest to it when none does.
+/// \brief The launch on `target`'s bearing from `origin` whose free flight passes through
+///   `target` on the lowest arc, or, out of reach, the one that throws farthest toward it.
 /// \pre as `ballisticFlight` (without the elevation).
 /// \detail Candidates `e_i = (-k_ballistic_scan_limit_deg + i * k_ballistic_scan_step_deg)`
 ///   degrees, `i = 0..N` with `N = 2 * k_ballistic_scan_limit_deg / k_ballistic_scan_step_deg`,
 ///   each judged by `ballisticFlight(origin, target, shooter_velocity, launch_speed, body, e_i,
 ///   max_ticks)`. A candidate is "above" when its flight reaches with `height_error_mm >= 0`.
 ///   Let `j` be the smallest `i` that is above.
-///   - No candidate is above (out of reach): the result uses the candidate with the smallest
-///     `closest_mm` (the smallest `i` among equals).
-///   - `j == 0`: the result uses `e_0`.
-///   - Otherwise bisect between `e_{j-1}` (not above) and `e_j` (above)
+///   - `j == 0`: the result uses `e_0`; `reaches = true`.
+///   - `j > 0`: bisect between `e_{j-1}` (not above) and `e_j` (above)
 ///     `k_ballistic_bisect_steps` times (midpoint above: it becomes the above end, else the other
-///     end); the result uses the above end.
-///   The result is `a * cos(e) + (0, 0, 1) * sin(e)` for that `e` (`a` as in `ballisticFlight`;
-///   unit, horizontal part along `a`). So with two arcs through the target the lower one is
-///   returned; for a body without gravity and a shooter at rest the result points at the target.
-///   Pure; equal inputs give equal outputs.
-[[nodiscard]] Vec3<double> ballisticLaunchDirection(Vec3<Length> const& origin,
-                                                    Vec3<Length> const& target,
-                                                    Vec3<Speed> const& shooter_velocity,
-                                                    Speed launch_speed, weapon::ProjectileType body,
-                                                    int max_ticks);
+///     end); the result uses the above end; `reaches = true`.
+///   - No candidate is above (out of reach, `reaches = false`): among the candidates whose
+///     `range_mm` has a value, the one with the largest `range_mm` (the smallest `i` among
+///     equals); when no candidate has one, the one with the smallest `closest_mm` (the smallest
+///     `i` among equals).
+///   `direction = a * cos(e) + (0, 0, 1) * sin(e)` for the chosen `e` (`a` as in
+///   `ballisticFlight`; unit, horizontal part along `a`). So with two arcs through the target the
+///   lower one is returned; on level ground an out-of-reach target gets the scan's max-range
+///   elevation within the scan step; a body without gravity and a shooter at rest point at the
+///   target with `reaches = true`. Pure; equal inputs give equal outputs.
+[[nodiscard]] BallisticDirection ballisticLaunchDirection(
+    Vec3<Length> const& origin, Vec3<Length> const& target, Vec3<Speed> const& shooter_velocity,
+    Speed launch_speed, weapon::ProjectileType body, int max_ticks);
+
+/// \brief The flight cap, in physics ticks, the ballistic aim simulates a round of `weapon` for:
+///   the smallest of `k_ballistic_max_ticks`, `floor(hard_fuse / k_physics_tick)` when
+///   `extension<weapon::Fuse>(weapon)` exists with `hard_fuse > 0`, and `floor(lifetime /
+///   k_physics_tick)` when `weapon::describe(weapon).lifetime > 0`; the terms that do not apply
+///   are left out. So a grenade launcher (2 s hard fuse) gets 200, the mortar (20 s) keeps 1000,
+///   a weapon with neither keeps 1000. At least 1 for every weapon with `hasBallisticAim`. Pure.
+/// \pre `hasBallisticAim(weapon)`.
+[[nodiscard]] int ballisticFlightTicks(weapon::WeaponType weapon);
+
+/// \brief The launch elevation, radians in [0, `k_ballistic_scan_limit_deg` degrees], that throws
+///   a round of `weapon` the farthest on level ground: launched and landing at the same height,
+///   shooter at rest, flight capped at `ballisticFlightTicks(weapon)` (an air burst counts where
+///   it bursts).
+/// \pre `hasBallisticAim(weapon)`.
+/// \detail With `R(e)` = `ballisticFlight(origin, target, zero velocity, the weapon's launch
+///   speed, its projectile body, e, ballisticFlightTicks(weapon)).range_mm` (0 when empty) for
+///   `origin = (0, 0, 0)` and `target = (1e9 mm, 0, 0)` (never reached): scan `e` = 0, 1, ...,
+///   `k_ballistic_scan_limit_deg` degrees and keep the largest `R` (smallest `e` among equals) as
+///   `b`; then scan `e = b - 1 + 0.05 k` degrees, `k = 0..40`, clamped to [0,
+///   `k_ballistic_scan_limit_deg`], with the same tie rule. Returns that `e` in radians. Costs at
+///   most 130 capped flights; deterministic, so callers may cache it per weapon. Pure.
+[[nodiscard]] double levelMaxRangeElevation(weapon::WeaponType weapon);
 
 /// \brief Whether a shot of `author` from `slot` gets the ballistic aim: the shoulder weapons are
 ///   guided (`author.live.look.guided`), the wrist laser is warm
@@ -87,7 +120,7 @@ inline constexpr int k_ballistic_max_ticks = 1000;
 ///   weapon on a light or medium suit `k_large`, and the result is true when the other
 ///   conditions hold.
 /// \pre `slot < k_inventory_slot_count`; `author.spawn.suit_type` valid.
-/// \todo ISSUE 26-09-30-32 Ballistic aim solver reachability, pick, cost and loadout
+/// \todo ISSUE 26-09-30-32 Ballistic aim solver cost and loadout
 [[nodiscard]] bool ballisticAimApplies(PlayerState const& author, std::uint8_t slot,
                                        MovementConstraint const& constraint);
 
@@ -115,15 +148,19 @@ inline constexpr int k_ballistic_max_ticks = 1000;
 ///   mark `Q` is at least 1 mm away horizontally from both muzzles `O1` and `O2` below. `Q` is the
 ///   ray's `end`, raised by the radius of the weapon's projectile body when the ray ended on a
 ///   solid (not when on an agent), each component rounded to whole mm. Then, with `v =
-///   author.live.body.velocity`, the weapon's launch speed and body, and `k_ballistic_max_ticks`:
+///   author.live.body.velocity`, the weapon's launch speed and body, and the flight cap
+///   `ballisticFlightTicks(weapon)`:
 ///   `O1 = tickStartLaunchBasis(author, fireLaunchBasis(author, Q, first_projectile_id)).origin`,
 ///   `d1 = ballisticLaunchDirection(O1, Q, v, ...)`, `T1 = O1 + d1 * |Q - O1|` rounded to mm; `O2 =
 ///   tickStartLaunchBasis(author, fireLaunchBasis(author, T1, first_projectile_id)).origin`, `d2 =
 ///   ballisticLaunchDirection(O2, Q, v, ...)`, and `aim_point = O2 + d2 * |Q - O2|` rounded to mm,
-///   `elevation_rad = asin(d2.z)`. (Two passes because the muzzle moves with the aim.) So a shot
-///   launched from `O2` toward `aim_point` leaves along `d2` and, in free flight, passes through
-///   `Q` on the low arc, or comes nearest to it when `Q` is out of reach. The laser ray is the one
-///   the drawn beam uses, so the mark is where the player sees the beam end. `mark` is `Q`
+///   `elevation_rad = asin(d2.z)`, `reaches` = the second pass's `BallisticDirection::reaches`
+///   (`d1`, `d2` are the passes' `direction`). (Two passes because the muzzle moves with the aim.)
+///   So a shot launched from `O2` toward `aim_point` leaves along `d2` and, in free flight, passes
+///   through `Q` on the low arc, or, when `Q` is out of reach within the flight cap, throws
+///   farthest toward it (the max range at `Q`'s height, else the nearest approach). The laser ray
+///   is the one the drawn beam uses, so the mark is where the player sees the beam end. `mark` is
+///   `Q`
 ///   (`ballisticMark`) and `muzzle` is `O2`. Pure; costs up to two full solves.
 [[nodiscard]] std::optional<BallisticLaunch> ballisticLaunch(
     std::span<PlayerState const> agents, GameMap const& map, MovementConstraint const& constraint,
