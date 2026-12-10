@@ -867,8 +867,9 @@ class GameHost {
     [[nodiscard]] std::uint64_t snapshotsSkippedForSize() const {
         return m_snapshots_skipped_for_size;
     }
-    /// \brief Messages the joiners' full reliable outboxes refused since construction, released
-    ///   joiners included (ReliableStream::refusedSends summed).
+    /// \brief Send attempts the joiners' full reliable outboxes refused since construction,
+    ///   released joiners included (ReliableStream::refusedSends summed); a message retried while
+    ///   the outbox stays full (k_poll_state) counts once per refused attempt.
     [[nodiscard]] std::uint64_t reliableSendsRefused() const;
 
     /// \brief Join metadata (names/colors -- NOT sim state, never in a snapshot): the host's own
@@ -1323,6 +1324,9 @@ class GameHost {
     // The running vote, if any (see handleVoteCommand).
     struct RunningVote {
         std::uint64_t caller = 0;
+        // voteCallKey(caller) when the vote was called, so a failed vote's cooldown lands on the
+        // caller's uid even after the caller left.
+        std::pair<bool, std::uint64_t> caller_key;
         VoteProposal proposal;
         std::string question;
         VoteBallots ballots;
