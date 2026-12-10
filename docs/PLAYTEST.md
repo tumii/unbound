@@ -1759,7 +1759,7 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
 - P-MOD-16 Tutorial map step (continue after P-MOD-15's leg E):
   - The map step appears. Press M: the real spawn screen opens and stays up; the 2D start spots read closed, the roof spot and pillars A-D open (Wrong: the screen flashes and closes; a closed spot accepts a click).
   - The spawn screen shows no team buttons, no "Auto", no "F8: spectate", and no "CHOOSE YOUR TEAM" prompt; F1-F5 and F8 do nothing.
-  - Press 2 (medium), then click pillar A's spot: you return to play where you were and the task completes ("Part 1 complete" follows). Press K: you respawn on A as medium, disc in hand.
+  - Press 2 (medium), then click pillar A's spot: you return to play where you were and the task completes ("Part 1 complete" follows). Press K: you respawn on A as medium, disc in hand. Press M, then Enter: you respawn on A as K does (Wrong: Enter does nothing).
   - Leg B as medium: the disc jump should just make it. Then pick C as heavy and press K: heavy on C with the rubber grenade; kill yourself twice: both respawns are heavy on C.
   - Blocks and the boss's body state survive every pick (look back into the rooms; the doors stay open).
   - 720p and 1080p: the map step's message fits the prompt area.
@@ -2255,10 +2255,10 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Over-corrected: the tint is so faint that you cannot tell your zone from the enemy's without the outline.
   - Unphotographed (the scene viewer cannot stage them): pick as team 2 on an active map; a teamless mode (zones reassigned); a pale or near-grey team colour over grey ground; a concave zone.
 - P-FUNNEL-24 Spawn screen keys and presses (`./play --host`, `bots 2`, tdm, respawn delay above 2 s, kill-cam off).
-  - (1) Die, wait for the held body (SPAWN NOW shown), press M: the spawn screen opens and the body stays. The button's hint reads `[K]` (your respawn key). Press Enter: the body is released at once, exactly as K does (its countdown does not restart). Die again, M, press K: released. A click on SPAWN NOW releases it too. Without a held body, Enter on the spawn screen spawns at the remembered spot like K.
+  - (1) Die, wait for the held body (SPAWN NOW shown), press M: the spawn screen opens and the body stays. The button's hint reads `[K]` (your respawn key). Press Enter: the body is released at once, exactly as K does (its countdown does not restart). Die again, M, press K: released. A click on SPAWN NOW releases it too. Without a body, Enter on the spawn screen spawns at the remembered spot like K. During a first spawn's countdown, M then Enter (or K) returns to play and the countdown goes on (it does not start over).
   - (2) A first spawn: while its spawn countdown runs press M and pick a new spot: the body moves there, the countdown starts over and the body releases by itself when it ends, like the first spawn (no SPAWN NOW wait). Die, wait for the held body, M and pick a new spot: the body moves, the countdown starts over and it still waits for SPAWN NOW. After the countdown, M and a pick only reserve the spot for the next life.
   - (3) Tutorial with SELECT TEAM locked over an active map, and the compact board in a tdm spawn screen: left and right presses on the locked panel and on the board neither pick a spot nor pan the map; the same presses beside the column do.
-  - Wrong: Enter re-places the held body or restarts its countdown; a first spawn's re-pick waiting for SPAWN NOW; M alone removes the body; a press on the column pans or picks.
+  - Wrong: Enter re-places the held body or restarts any countdown; a first spawn's re-pick waiting for SPAWN NOW; M alone removes the body; a press on the column pans or picks.
 
 ## SHELL Frame shell (key routing, screens, cameras)
 

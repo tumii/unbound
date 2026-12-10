@@ -1009,6 +1009,21 @@ TEST_F(FunnelTest, RespawnKeyOnTheSpawnScreenLatchesForAHeldBodyNotReady) {
     EXPECT_EQ(m_screen.app_mode, AppMode::k_playing);
 }
 
+TEST_F(FunnelTest, RespawnKeyOnTheSpawnScreenDuringAFirstSpawnCountdownKeepsTheCountdown) {
+    walkToSpawnStep();
+    m_funnel.remembered_spawn = Slice{k_in_one, Vec3d{1.0, 0.0, 0.0}};
+    setLiveBody();
+    auto view = std::make_shared<SessionView>(*m_in.view);
+    view->local.state.live.vitals.spawn_hold_remaining_ns = 1'000'000 * ns;
+    m_in.view = view;
+    m_screen.app_mode = AppMode::k_birds_eye_select_spawn;
+    command(RespawnKey{});
+    EXPECT_FALSE(m_requests.respawn.has_value()) << "the countdown is not restarted";
+    EXPECT_FALSE(m_requests.suicide.has_value());
+    EXPECT_FALSE(m_requests.spawn_release.has_value());
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_playing);
+}
+
 TEST_F(FunnelTest, RespawnKeyInPlayWithAHeldBodyDoesNothing) {
     walkToSpawnStep();
     m_screen.app_mode = AppMode::k_playing;

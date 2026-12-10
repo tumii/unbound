@@ -1031,6 +1031,16 @@ TEST_F(RoutingTest, EnterOnTheTutorialSpawnScreenIsTheTutorialRespawnKey) {
     EXPECT_EQ(countOf<RespawnKey>(r.commands), 0u);
 }
 
+TEST_F(RoutingTest, EnterOnTheTutorialSpawnScreenWithTheLoadoutScreenOpenIsNoRespawn) {
+    m_session.tutorial_active = true;
+    m_context.tutorial_map_screen = true;
+    m_context.app_mode = AppMode::k_birds_eye_select_spawn;
+    m_context.panels.loadout_screen_open = true;
+    EventRoute const r = route(down(k_key_return));
+    EXPECT_EQ(countOf<SuicideKey>(r.commands), 0u);
+    EXPECT_EQ(countOf<RespawnKey>(r.commands), 0u);
+}
+
 TEST_F(RoutingTest, SpawnNowButtonPressReleasesReadyBody) {
     m_context.app_mode = AppMode::k_birds_eye_select_spawn;
     m_context.spawn_button_shown = true;

@@ -485,8 +485,8 @@ void beginRouteFrame(RoutingState& state);
 ///   - k_window_mode: F11 or Alt+Enter down, not a repeat: CycleWindowMode.
 ///   - k_pixel_size: a pixel-size event differing from the window size: WindowResized.
 ///   - k_tutorial_respawn: the respawn key down in the tutorial, settings closed, not a repeat:
-///     SuicideKey. On the spawn screen Enter without Alt counts as the respawn key, here and in
-///     k_respawn.
+///     SuicideKey. On the spawn screen with no panel open, Enter without Alt counts as the respawn
+///     key, here and in k_respawn.
 ///   - k_respawn: the respawn key down, not a repeat, outside a replay and the tutorial, no panel
 ///     open, not connecting: RespawnKey.
 ///   - k_map: the map key down, not a repeat, outside a replay, outside the tutorial or with

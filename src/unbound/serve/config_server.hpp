@@ -186,10 +186,10 @@ struct ModelRenderResult {
 //                                 403, body "<name> is read-only; save under
 //                                 another name\n"; nothing written
 //   POST /configs/<domain>/<name>   validate name/domain/body, write the
-//                                 file; 400 on a cross-domain key, else parse
-//                                 warnings (same response shape as /config; a
-//                                 hud save also lists both layouts' grammar
-//                                 errors, the file is saved regardless)
+//                                 file; 400 on a cross-domain key, else 200
+//                                 "saved <path>" plus one line per parse
+//                                 warning (a hud save also lists both layouts'
+//                                 grammar errors, the file is saved regardless)
 //   POST /configs/active          body is active.cfg text (domain = name per
 //                                 line); writes the active-selection file
 //   GET  /maps                   JSON {"maps":[stem...]}: mapListJson of

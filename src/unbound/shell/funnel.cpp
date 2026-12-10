@@ -270,6 +270,10 @@ void applyFunnelCommand(FunnelState& state, ScreenState& screen, DeathState& dea
                             death.spawn_release_latched = true;
                         }
                     }
+                } else if (on_spawn_screen && spawnHeld(view.local)) {
+                    // A first spawn's countdown releases by itself: back to it, no new request.
+                    leaveSpawnPicks(state);
+                    screen.app_mode = AppMode::k_playing;
                 } else if (state.join_funnel.has_body && !on_spawn_screen) {
                     issue(ids, requests, SuicideRequest{});
                 } else if (ui::canRequestSpawn(state.join_funnel) &&

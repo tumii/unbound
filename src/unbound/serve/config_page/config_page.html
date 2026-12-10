@@ -2439,8 +2439,9 @@ function activeSelectionText() {
 }
 // save(): domains changed on top of a read-only config are first saved under a prompted name
 // (and made active); every other domain whose selected config is writable is then written over
-// it (POST /configs/<domain>/<name>, read-only ones are left alone), and active.cfg last.
-// Resolves true only when everything was saved.
+// it (POST /configs/<domain>/<name>, read-only ones are left alone), and active.cfg last, also
+// after a failed write, so it always names the files written so far. Resolves true only when
+// everything was saved.
 async function save() {
   const protectedChanged = [];
   for (const domain of domains) {
@@ -2448,24 +2449,25 @@ async function save() {
         serializeDomain(domain) !== loadedText[domain])
       protectedChanged.push(domain);
   }
+  let ok = true;
   if (protectedChanged.length > 0) {
     const name = promptReadOnlyName(protectedChanged);
     if (name === null) return false;
-    if (!(await saveDomainsUnder(protectedChanged, name))) return false;
+    ok = await saveDomainsUnder(protectedChanged, name);
   }
   let report = '';
-  let ok = true;
   for (const domain of domains) {
+    if (!ok) break;
     if (protectedChanged.includes(domain) || isReadOnlyConfig(domain, activeSelection[domain]))
       continue;
     const r = await fetch('/configs/' + domain + '/' + activeSelection[domain],
                           { method: 'POST', body: serializeDomain(domain) });
     report += await r.text();
-    if (!r.ok) { ok = false; break; }
-    loadedText[domain] = serializeDomain(domain);
+    if (!r.ok) ok = false;
+    else loadedText[domain] = serializeDomain(domain);
   }
-  if (ok) await fetch('/configs/active', { method: 'POST', body: activeSelectionText() });
-  document.getElementById('status').textContent = report;
+  await fetch('/configs/active', { method: 'POST', body: activeSelectionText() });
+  if (report) document.getElementById('status').textContent = report;
   await loadConfigsList();
   for (const domain of domains) renderCfgBar(domain);
   return ok;
