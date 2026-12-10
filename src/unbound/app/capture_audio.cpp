@@ -38,7 +38,7 @@ CaptureAudio::CaptureAudio(int sample_rate, VoiceSampleBank const& samples,
 void CaptureAudio::render(SoundQueue* queue, ListenerPose const& listener, SoundScene scene,
                           std::int64_t now_ns, int samples) {
     std::vector<SoundEvent> const events = queue->drain();
-    applySoundPoll(&m_mixer, events, listener, scene, m_volumes);
+    applySoundPoll(&m_mixer, events, listener, &scene, m_volumes);
     int const piece = m_sample_rate / 100;
     for (int offset = 0; offset < samples; offset += piece) {
         int const n = std::min(piece, samples - offset);

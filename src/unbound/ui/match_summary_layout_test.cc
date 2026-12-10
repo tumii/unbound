@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <set>
 #include <string>
@@ -54,6 +55,37 @@ MatchSummary tdmSummary(std::vector<SummaryRow> rows) {
     s.mode = ModeKind::k_tdm;
     s.rows = std::move(rows);
     return s;
+}
+
+// ---- MatchSummaryLayoutCache ----
+
+TEST(MatchSummaryLayoutCacheTest, LaysOutEachSummaryShownAsLayoutMatchSummaryDoes) {
+    auto const first = std::make_shared<MatchSummary const>(
+        tdmSummary({makeRow(1, "alpha", 1, 3), makeRow(2, "bravo", 2, 1)}));
+    auto const second = std::make_shared<MatchSummary const>(
+        tdmSummary({makeRow(3, "charlie", 1, 5), makeRow(4, "delta", 2, 2)}));
+    MatchSummaryLayoutCache cache;
+
+    for (std::shared_ptr<MatchSummary const> const& summary : {first, first, second, first}) {
+        MatchSummaryLayout const expected = layoutMatchSummary(*summary, render::SpeedUnit::k_kmh);
+        MatchSummaryLayout const& shown = cache.layoutFor(summary, render::SpeedUnit::k_kmh);
+        EXPECT_EQ(shown.title, expected.title);
+        EXPECT_EQ(shown.verdict, expected.verdict);
+        EXPECT_EQ(shown.headers, expected.headers);
+        ASSERT_EQ(shown.blocks.size(), expected.blocks.size());
+        for (std::size_t b = 0; b < shown.blocks.size(); ++b) {
+            EXPECT_EQ(namesOf(shown.blocks[b]), namesOf(expected.blocks[b]));
+        }
+    }
+}
+
+TEST(MatchSummaryLayoutCacheTest, ClearLaysTheSameSummaryOutAgain) {
+    auto const summary = std::make_shared<MatchSummary const>(
+        tdmSummary({makeRow(1, "alpha", 1, 3), makeRow(2, "bravo", 2, 1)}));
+    MatchSummaryLayoutCache cache;
+    std::string const title = cache.layoutFor(summary, render::SpeedUnit::k_ms).title;
+    cache.clear();
+    EXPECT_EQ(cache.layoutFor(summary, render::SpeedUnit::k_ms).title, title);
 }
 
 // ---- summaryColumns / summaryHeader ----

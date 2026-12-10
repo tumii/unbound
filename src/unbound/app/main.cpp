@@ -1410,6 +1410,7 @@ int main(int argc, char** argv) {
                 knowledge_worker, *view, shared_map,
                 view->local.agent_id.value_or(unbound::k_ego_agent_id), knowledge_pov);
         };
+    unbound::ui::MatchSummaryLayoutCache match_summary_layouts;
     while (running) {
         unbound::profile::FrameScope const main_frame;
         std::optional<unbound::profile::Scope> phase;
@@ -1890,9 +1891,12 @@ int main(int argc, char** argv) {
         }
 
         // The end-of-match summary screen: passive (input-transparent) or focused (modal).
-        if (labels.match_summary != nullptr) {
-            unbound::ui::MatchSummaryLayout const summary_layout = unbound::ui::layoutMatchSummary(
-                labels.match_summary->summary,
+        if (labels.match_summary == nullptr) {
+            match_summary_layouts.clear();
+        } else {
+            unbound::ui::MatchSummaryLayout const& summary_layout = match_summary_layouts.layoutFor(
+                std::shared_ptr<unbound::MatchSummary const>(labels.match_summary,
+                                                             &labels.match_summary->summary),
                 unbound::render::speedUnitFromToken(config.speed_unit)
                     .value_or(unbound::render::SpeedUnit::k_kmh));
             if (std::optional<unbound::app::HighlightPick> const pick =
@@ -2424,10 +2428,14 @@ int main(int argc, char** argv) {
         }
 
         phase.emplace("main.sleep");
+        bool const window_shows_nothing =
+            !capture_mode &&
+            (SDL_GetWindowFlags(window) & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_OCCLUDED)) != 0;
         std::int64_t const frame_wait_ns = unbound::shell::frameWaitNs(
-            config.max_render_fps, std::chrono::duration_cast<std::chrono::nanoseconds>(
-                                       std::chrono::steady_clock::now() - frame_start)
-                                       .count());
+            unbound::shell::frameRateCap(config.max_render_fps, window_shows_nothing),
+            std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() -
+                                                                 frame_start)
+                .count());
         if (frame_wait_ns > 0) {
             SDL_DelayPrecise(static_cast<Uint64>(frame_wait_ns));
         }

@@ -67,4 +67,11 @@ TEST(FramePacingTest, IsUsableInConstantExpressions) {
 }
 
 }  // namespace
+TEST(FramePacingTest, AWindowShowingNothingPacesAtTheLowestCap) {
+    for (double const cap : {k_min_render_fps, 144.0, k_max_render_fps}) {
+        EXPECT_EQ(frameRateCap(cap, true), k_min_render_fps) << cap;
+        EXPECT_EQ(frameRateCap(cap, false), cap) << cap;
+    }
+}
+
 }  // namespace unbound::shell

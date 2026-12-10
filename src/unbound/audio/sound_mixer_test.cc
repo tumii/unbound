@@ -262,9 +262,11 @@ TEST(SoundMixerTest, NewcomerAtTheCapGetsNoVoiceAndTheQuietestGraceVoiceReleases
     constexpr std::uint64_t k_newcomer = 1'000;
     std::vector<LoopSource> next(all.begin(), all.end() - 2);
     next.push_back(jet(k_newcomer, {1'000.0, 0.0, 0.0}));
+    EXPECT_FALSE(mixer.newcomerWaiting());
     mixer.setScene(sceneOf(next, k_t0 + 10 * k_ms_ns));
 
     EXPECT_FALSE(voiceOf(mixer, k_newcomer, LoopKind::k_jet).has_value());
+    EXPECT_TRUE(mixer.newcomerWaiting());
     std::optional<LoopVoiceInfo> const quieter = voiceOf(mixer, quieter_grace, LoopKind::k_jet);
     ASSERT_TRUE(quieter.has_value());
     EXPECT_TRUE(quieter->releasing);
@@ -289,6 +291,7 @@ TEST(SoundMixerTest, NewcomerAtTheCapGetsNoVoiceAndTheQuietestGraceVoiceReleases
 
     mixer.setScene(sceneOf(next, k_t0 + 20 * k_ms_ns));
     EXPECT_TRUE(voiceOf(mixer, k_newcomer, LoopKind::k_jet).has_value());
+    EXPECT_FALSE(mixer.newcomerWaiting());
     std::optional<LoopVoiceInfo> const louder_after = voiceOf(mixer, louder_grace, LoopKind::k_jet);
     ASSERT_TRUE(louder_after.has_value());
     EXPECT_FALSE(louder_after->releasing);
@@ -558,7 +561,8 @@ TEST(ApplySoundPollTest, AnEventOfTheScenesNewerEpochIsAdmitted) {
     mixer.setScene(sceneOf({}, k_t0, 1.0, 100));
     SoundEvent e = hitLocal();
     e.tape_epoch_ns = 200;
-    applySoundPoll(&mixer, {e}, ListenerPose{}, sceneOf({}, k_t0, 1.0, 200), SoundKindVolumes{});
+    SoundScene const scene = sceneOf({}, k_t0, 1.0, 200);
+    applySoundPoll(&mixer, {e}, ListenerPose{}, &scene, SoundKindVolumes{});
     EXPECT_EQ(mixer.epochNs(), 200);
     EXPECT_EQ(mixer.oneShotVoices().size(), 1u);
 }
@@ -568,7 +572,8 @@ TEST(ApplySoundPollTest, AnEventOlderThanTheScenesEpochIsDropped) {
     mixer.setScene(sceneOf({}, k_t0, 1.0, 100));
     SoundEvent e = hitLocal();
     e.tape_epoch_ns = 150;
-    applySoundPoll(&mixer, {e}, ListenerPose{}, sceneOf({}, k_t0, 1.0, 200), SoundKindVolumes{});
+    SoundScene const scene = sceneOf({}, k_t0, 1.0, 200);
+    applySoundPoll(&mixer, {e}, ListenerPose{}, &scene, SoundKindVolumes{});
     EXPECT_TRUE(mixer.oneShotVoices().empty());
 }
 
@@ -578,10 +583,27 @@ TEST(ApplySoundPollTest, EventsArePlacedAgainstTheListenerOfTheSameCall) {
     ASSERT_GT(spatialize(near, at).gain, spatialize(ListenerPose{}, at).gain);
     SoundMixer mixer(k_rate);
     mixer.setListener(ListenerPose{});
-    applySoundPoll(&mixer, {fireFrom(5, at)}, near, sceneOf({}, k_t0), SoundKindVolumes{});
+    SoundScene const scene = sceneOf({}, k_t0);
+    applySoundPoll(&mixer, {fireFrom(5, at)}, near, &scene, SoundKindVolumes{});
     std::vector<OneShotVoiceInfo> const voices = mixer.oneShotVoices();
     ASSERT_EQ(voices.size(), 1u);
     EXPECT_NEAR(voices[0].audible_gain, spatialize(near, at).gain, 1e-6);
+}
+
+TEST(ApplySoundPollTest, ANullSceneKeepsTheAppliedSceneAndStillPlacesEvents) {
+    SoundMixer mixer(k_rate);
+    SoundScene const scene = sceneOf({jet(1)}, k_t0, 1.0, 100);
+    applySoundPoll(&mixer, {}, ListenerPose{}, &scene, SoundKindVolumes{});
+    ASSERT_TRUE(voiceOf(mixer, 1, LoopKind::k_jet).has_value());
+
+    SoundEvent e = hitLocal();
+    e.tape_epoch_ns = 100;
+    applySoundPoll(&mixer, {e}, ListenerPose{}, nullptr, SoundKindVolumes{});
+    EXPECT_EQ(mixer.epochNs(), 100);
+    std::optional<LoopVoiceInfo> const kept = voiceOf(mixer, 1, LoopKind::k_jet);
+    ASSERT_TRUE(kept.has_value());
+    EXPECT_FALSE(kept->releasing);
+    EXPECT_EQ(mixer.oneShotVoices().size(), 1u);
 }
 
 // ---- voice lines -------------------------------------------------------------------

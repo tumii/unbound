@@ -424,6 +424,40 @@ TEST(SessionViewBuilderRoundsTest, ResetRoundsBumpsTheEpochAndPublishesNoEndedRo
     EXPECT_EQ(buffer.read().round_epoch, before.round_epoch + 2);
 }
 
+// Publish shares the previous ended_rounds while the ledger is unchanged, and carries a fresh
+// list once a round ends.
+TEST(SessionViewBuilderRoundsTest, PublishKeepsTheEndedListUntilTheLedgerChanges) {
+    ProjectileState p;
+    p.spawn.id = 21;
+    p.live.position = Vec3Point<ExactLength>{100 * mm, 0 * mm, 0 * mm};
+    WorldState with_round;
+    with_round.tick = tickFromNanos(0);
+    with_round.projectiles = {p};
+    WorldState still_flying = with_round;
+    still_flying.tick = tickFromNanos(k_physics_tick_ns);
+    WorldState without_round;
+    without_round.tick = tickFromNanos(2 * k_physics_tick_ns);
+
+    SessionViewBuilder builder;
+    SnapshotBuffer<SessionView> buffer;
+    builder.observeRounds(with_round);
+    builder.publish(&buffer);
+    std::shared_ptr<SessionView const> const first = buffer.readShared();
+    ASSERT_NE(first->ended_rounds, nullptr);
+    EXPECT_TRUE(first->ended_rounds->empty());
+
+    builder.observeRounds(still_flying);
+    builder.publish(&buffer);
+    EXPECT_EQ(buffer.readShared()->ended_rounds, first->ended_rounds);
+
+    builder.observeRounds(without_round);
+    builder.publish(&buffer);
+    std::shared_ptr<SessionView const> const ended = buffer.readShared();
+    ASSERT_EQ(ended->ended_rounds->size(), 1u);
+    EXPECT_EQ(ended->ended_rounds->front().id, 21u);
+    EXPECT_TRUE(first->ended_rounds->empty()) << "an earlier view's list never changes";
+}
+
 // observeRounds feeds the ledger: a beam round's ended muzzle is its spawn.origin.
 TEST(SessionViewBuilderRoundsTest, ObserveRoundsRecordsTheSpawnOriginAsMuzzle) {
     ProjectileState p;

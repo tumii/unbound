@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -388,6 +389,21 @@ bool awardReplayable(SummaryAwardLine const& line, std::optional<TickPoint> rewi
                      bool highlights_allowed) {
     return highlights_allowed && line.moment_tick.has_value() && rewind_first_tick.has_value() &&
            *rewind_first_tick <= *line.moment_tick;
+}
+
+MatchSummaryLayout const& MatchSummaryLayoutCache::layoutFor(
+    std::shared_ptr<MatchSummary const> const& summary, render::SpeedUnit unit) {
+    if (summary != m_summary || unit != m_unit) {
+        m_layout = layoutMatchSummary(*summary, unit);
+        m_summary = summary;
+        m_unit = unit;
+    }
+    return m_layout;
+}
+
+void MatchSummaryLayoutCache::clear() {
+    m_summary.reset();
+    m_layout = MatchSummaryLayout{};
 }
 
 }  // namespace unbound::ui

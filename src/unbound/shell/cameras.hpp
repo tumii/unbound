@@ -173,6 +173,12 @@ struct SpectatorStepContext {
 [[nodiscard]] std::vector<PlayerState> spectatorTargets(CameraState const& state,
                                                         SessionView const& view);
 
+/// \brief Replaces the contents of `*targets` with spectatorTargets(state, view), reusing its
+///   capacity.
+/// \pre `targets` is non-null.
+void refillSpectatorTargets(CameraState const& state, SessionView const& view,
+                            std::vector<PlayerState>* targets);
+
 /// \brief The spectator camera tuning from the graphics config's five `spectator_*` fields.
 [[nodiscard]] ui::CameraTuning cameraTuningFrom(GameConfig const& config);
 

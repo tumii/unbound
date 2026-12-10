@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
+#include <memory>
 #include <thread>
 #include <vector>
 
@@ -54,9 +55,16 @@ void runSoundThread(std::stop_token stop_token, SoundQueue* queue,
                    std::chrono::steady_clock::now().time_since_epoch())
             .count();
     };
+    std::shared_ptr<SoundScene const> applied_scene;
     while (!stop_token.stop_requested()) {
         std::vector<SoundEvent> const events = queue->drain();
-        applySoundPoll(&mixer, events, listener->read(), scenes->read(), kind_volumes->read());
+        // Loop selection runs on a newly published scene, or again on the same one while a
+        // newcomer waits for a voice; the listener's gains follow every chunk regardless.
+        std::shared_ptr<SoundScene const> const scene = scenes->readShared();
+        bool const select = scene != applied_scene || mixer.newcomerWaiting();
+        applySoundPoll(&mixer, events, listener->read(), select ? scene.get() : nullptr,
+                       kind_volumes->read());
+        applied_scene = scene;
         float const gain = master_volume->read();
         for (int i = 0; i <= k_target_buffered_chunks &&
                         SDL_GetAudioStreamQueued(stream) < k_target_buffered_chunks * k_chunk_bytes;

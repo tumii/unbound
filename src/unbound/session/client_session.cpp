@@ -1260,10 +1260,12 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         // Continuous loops for every audible agent at their rendered position: the ego predicted;
         // the remotes' ski, attach, overcharge and slot loop inputs from the newest applied
         // snapshot, their jet bit from the prediction, which steps them on their carried controls.
-        SoundScene live_scene = collectSoundScene(
-            withSnapshotLoopFields(render_world, client->lastSnapshot(), joiner_link.local_id),
-            TapeState{1.0, spool.live_epoch_ns}, nowNs());
+        // The render world is not read past this point, so the sound scene takes it over.
         observeAgentPositions(render_world.agents, &kill_positions);
+        SoundScene live_scene =
+            collectSoundScene(withSnapshotLoopFields(std::move(render_world),
+                                                     client->lastSnapshot(), joiner_link.local_id),
+                              TapeState{1.0, spool.live_epoch_ns}, nowNs());
 
         // The tick's one atomic publish (see runPhysicsThread's identical tail comment): the live
         // view, or the rewind buffer's while spooled.

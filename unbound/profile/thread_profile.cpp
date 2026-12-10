@@ -27,6 +27,7 @@ void ThreadProfile::beginFrame(std::int64_t now_ns) {
         endFrame(now_ns);
     }
     m_open_frame = FrameRecord{.start_ns = now_ns, .duration_ns = 0, .scopes = {}};
+    m_open_frame.scopes.reserve(m_last_frame_scopes);
     m_open_scopes.clear();
     m_frame_open = true;
     ++m_frame_serial;
@@ -50,6 +51,7 @@ void ThreadProfile::endFrame(std::int64_t now_ns) {
     if (!m_retained.empty() && frameEnd(m_retained.back()) > latest_end) {
         m_ends_monotonic = false;
     }
+    m_last_frame_scopes = m_open_frame.scopes.size();
     m_retained.push_back(std::move(m_open_frame));
     m_open_frame = FrameRecord{};
     if (!m_settings.retain_ns.has_value()) {
@@ -129,17 +131,19 @@ ThreadCapture ThreadProfile::capture() const {
 LiveProfile ThreadProfile::live(std::int64_t window_ns, std::size_t history) const {
     LiveProfile result;
     if (m_retained.empty()) {
-        result.summary = summarize(m_settings.thread_name, {}, m_settings.budget_ns);
+        result.summary =
+            summarize(m_settings.thread_name, std::span<FrameRecord const>{}, m_settings.budget_ns);
         return result;
     }
     std::int64_t const cutoff = frameEnd(m_retained.back()) - window_ns;
-    std::vector<FrameRecord> window;
+    std::vector<FrameRecord const*> window;
+    window.reserve(m_retained.size());
     for (FrameRecord const& frame : m_retained) {
         if (frameEnd(frame) >= cutoff) {
-            window.push_back(frame);
+            window.push_back(&frame);
         }
     }
-    result.summary = summarize(m_settings.thread_name, std::span<FrameRecord const>(window),
+    result.summary = summarize(m_settings.thread_name, std::span<FrameRecord const* const>(window),
                                m_settings.budget_ns);
     std::size_t const count = std::min(history, m_retained.size());
     result.recent_frame_ms.reserve(count);

@@ -282,7 +282,7 @@ FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
     bool const connecting = screen.app_mode == AppMode::k_connecting;
 
     FrameAssembly out;
-    state.spectator_targets = spectatorTargets(cameras, view);
+    refillSpectatorTargets(cameras, view, &state.spectator_targets);
     PlayerState const* const followed =
         spectatorCamerasOn(cameras) ? ui::followedAgent(state.spectator_targets, cameras.spectate)
                                     : nullptr;
