@@ -475,6 +475,7 @@ cc_test(
     name = "game_host_test",
     srcs = ["game_host_test.cc"],
     deps = [
+        "//unbound/common:game_version",
         ":game_host",
         "//unbound/test_support:quantity_matchers",
         ":server_command",
