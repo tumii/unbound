@@ -10,8 +10,8 @@ Reads LESSON_ROOT/NN/lesson.json and the timing and ad of assemble.SERIES_PATH, 
 info panels and segments into --work, writes --work/assembly.json (a tools/clip_edit list) and
 runs tools/clip_edit/edit.py. LESSON.md documents the lesson file, the layout and the length.
 
-Public API: LESSON_ROOT, EM_REGULAR, EM_BOLD, LessonError, wrap_text, load_lesson, panel_svg,
-summary_svg, expected_length_ms, build_edit, main.
+Public API: LESSON_ROOT, ADVANCE_REGULAR, ADVANCE_BOLD, LessonError, text_width, wrap_text,
+load_lesson, panel_svg, summary_svg, expected_length_ms, build_edit, main.
 """
 
 import json
@@ -24,8 +24,31 @@ from xml.sax.saxutils import escape
 import assemble
 
 LESSON_ROOT = pathlib.Path(__file__).resolve().parent
-EM_REGULAR = 0.5
-EM_BOLD = 0.55
+
+# Advance widths in em of the printable ASCII characters (space to '~', in code order), read once
+# from the hmtx and cmap tables of /usr/share/fonts/noto/NotoSans-Regular.ttf and NotoSans-Bold.ttf
+# (unitsPerEm 1000), the faces fontconfig resolves font-family="sans-serif" to for rsvg-convert.
+# Kerning is not applied.
+ADVANCE_REGULAR = (
+    0.26, 0.269, 0.408, 0.646, 0.572, 0.831, 0.732, 0.225, 0.3, 0.3, 0.551, 0.572, 0.268, 0.322,
+    0.268, 0.372, 0.572, 0.572, 0.572, 0.572, 0.572, 0.572, 0.572, 0.572, 0.572, 0.572, 0.268,
+    0.268, 0.572, 0.572, 0.572, 0.434, 0.899, 0.639, 0.65, 0.632, 0.73, 0.556, 0.519, 0.728,
+    0.741, 0.339, 0.273, 0.619, 0.524, 0.907, 0.76, 0.781, 0.605, 0.781, 0.622, 0.549, 0.556,
+    0.731, 0.6, 0.93, 0.586, 0.566, 0.572, 0.329, 0.372, 0.329, 0.572, 0.444, 0.281, 0.561, 0.615,
+    0.48, 0.615, 0.564, 0.344, 0.615, 0.618, 0.258, 0.258, 0.534, 0.258, 0.935, 0.618, 0.605,
+    0.615, 0.615, 0.413, 0.479, 0.361, 0.618, 0.508, 0.786, 0.529, 0.51, 0.47, 0.38, 0.551, 0.38,
+    0.572,
+)
+ADVANCE_BOLD = (
+    0.26, 0.282, 0.479, 0.646, 0.572, 0.902, 0.75, 0.266, 0.339, 0.339, 0.542, 0.572, 0.285, 0.32,
+    0.281, 0.415, 0.572, 0.572, 0.572, 0.572, 0.572, 0.572, 0.572, 0.572, 0.572, 0.572, 0.281,
+    0.285, 0.572, 0.572, 0.572, 0.477, 0.898, 0.692, 0.665, 0.642, 0.732, 0.56, 0.549, 0.724,
+    0.765, 0.389, 0.331, 0.664, 0.559, 0.943, 0.813, 0.791, 0.621, 0.791, 0.656, 0.551, 0.577,
+    0.756, 0.65, 0.967, 0.67, 0.626, 0.579, 0.331, 0.415, 0.331, 0.572, 0.411, 0.365, 0.599,
+    0.632, 0.516, 0.632, 0.597, 0.387, 0.632, 0.65, 0.299, 0.298, 0.62, 0.298, 0.975, 0.65, 0.625,
+    0.632, 0.632, 0.447, 0.502, 0.434, 0.65, 0.571, 0.856, 0.578, 0.571, 0.493, 0.394, 0.551,
+    0.394, 0.572,
+)
 
 USAGE = "usage: lesson.py NN [--sections DIR] [--work DIR] [--out FILE] [--dry-run]"
 REPO = pathlib.Path(__file__).resolve().parents[3]
@@ -45,34 +68,46 @@ NOTE = {"px": 26, "gap": 72, "pitch": 36, "colour": "#b0b8c0"}
 SUMMARY_HEADING = {"baseline": 150, "px": 56}
 SUMMARY_FIRST = 300
 SUMMARY_SPAN = 660
-SUMMARY_KEY = {"x": 200, "px": 48, "width": 520}
-SUMMARY_BODY = {"x": 760, "px": 38, "width": 1000}
+SUMMARY_KEY = {"x": 200, "px": 48, "width": 520, "chars": 19}
+SUMMARY_BODY = {"x": 760, "px": 38, "width": 1000, "chars": 52}
 RULE = {"x": 160, "width": 1600, "height": 2, "colour": "#303840"}
 TILE = {"cell_w": 512, "cell_h": 360, "w": 508, "h": 356}
+# The U tile is make_title's "U" card at U_TILE_SIZE, cropped to the window U_CROP (shares of the
+# card's height: width, height, centre y; centred in x) before it is fitted to the tile. On the
+# 1024x720 card the glyph's lit pixels span y 285-388 (103 px, centre 336.5) and x 478-546, and
+# every make_title dimension scales with the card height, so the window keeps the U about 80 % of
+# the tile's height; at 2880 rows the window is 515 px tall and the fit scales it down.
+U_TILE_SIZE = "4096x2880"
+U_CROP = {"w": 0.2556, "h": 0.179, "cy": 0.4674}
 POINT_LIMIT = 6
+TEXT_WHAT = "a non-empty string of printable ASCII, not only spaces"
 
 
 class LessonError(Exception):
     r"""\brief A bad lesson file or a text that does not fit; str() is the message."""
 
 
-def _limit(px, width_px, em):
-    return math.floor(width_px / (px * em))
+def text_width(text, px, bold):
+    r"""\brief The width in px of `text` set at `px` px: the sum of its characters' advances
+    (ADVANCE_BOLD when `bold`, else ADVANCE_REGULAR) times px, without kerning.
+    \pre every character of `text` is printable ASCII (space to '~'). Pure."""
+    table = ADVANCE_BOLD if bold else ADVANCE_REGULAR
+    return sum(table[ord(ch) - 32] for ch in text) * px
 
 
-def wrap_text(text, px, width_px, em, where):
-    r"""\brief `text` split into lines of at most floor(width_px / (px * em)) characters.
+def wrap_text(text, px, width_px, bold, where):
+    r"""\brief `text` split into lines no wider than `width_px` by text_width(line, px, bold).
     \detail Greedy over words separated by single or repeated spaces: a word joins the current
-    line (with one space) while the line stays within the limit, else it starts a new line. A
-    line never ends or starts with a space; a word longer than the limit raises
-    LessonError("<where>: word '<word>' is longer than <limit> characters"). An empty `text`
-    (or one of spaces only) gives []. Pure."""
-    limit = _limit(px, width_px, em)
+    line (with one space) while the line's text_width stays <= width_px, else it starts a new
+    line. A line never ends or starts with a space; a word wider than width_px raises
+    LessonError("<where>: word '<word>' is wider than <width_px> px"). An empty `text` (or one
+    of spaces only) gives [].
+    \pre every character of `text` is printable ASCII. Pure."""
     lines = []
     for word in text.split():
-        if len(word) > limit:
-            raise LessonError(f"{where}: word '{word}' is longer than {limit} characters")
-        if lines and len(lines[-1]) + 1 + len(word) <= limit:
+        if text_width(word, px, bold) > width_px:
+            raise LessonError(f"{where}: word '{word}' is wider than {width_px} px")
+        if lines and text_width(lines[-1] + " " + word, px, bold) <= width_px:
             lines[-1] += " " + word
         else:
             lines.append(word)
@@ -81,9 +116,9 @@ def wrap_text(text, px, width_px, em, where):
 
 def _panel_lines(keyword, body, note, where):
     r"""\brief The panel's (keyword, body, note) line lists and baselines by the panel rule."""
-    keyword_lines = wrap_text(keyword, KEYWORD["px"], PANEL_TEXT_W, EM_BOLD, where)
-    body_lines = wrap_text(body, BODY["px"], PANEL_TEXT_W, EM_REGULAR, where)
-    note_lines = [] if note is None else wrap_text(note, NOTE["px"], PANEL_TEXT_W, EM_REGULAR,
+    keyword_lines = wrap_text(keyword, KEYWORD["px"], PANEL_TEXT_W, True, where)
+    body_lines = wrap_text(body, BODY["px"], PANEL_TEXT_W, False, where)
+    note_lines = [] if note is None else wrap_text(note, NOTE["px"], PANEL_TEXT_W, False,
                                                      where)
     placed = []
     y = KEYWORD["first"]
@@ -106,11 +141,12 @@ def _is_int(value):
 
 
 def _text(value):
-    return isinstance(value, str) and value != ""
+    return (isinstance(value, str) and value.strip(" ") != ""
+            and all(" " <= ch <= "~" for ch in value))
 
 
 def _is_file(value):
-    return (_text(value) and "/" not in value and "\\" not in value
+    return (isinstance(value, str) and value != "" and "/" not in value and "\\" not in value
             and value.endswith(".mp4"))
 
 
@@ -167,9 +203,9 @@ def _check_segment(segment, where, points):
                  "duration_ms", "a positive integer")
     _require(_is_int(segment["point"]) and 1 <= segment["point"] <= len(points), where,
              "point", f"an integer from 1 to {len(points)}")
-    _require(_text(segment["body"]), where, "body", "a non-empty string")
+    _require(_text(segment["body"]), where, "body", TEXT_WHAT)
     if "note" in segment:
-        _require(_text(segment["note"]), where, "note", "a non-empty string")
+        _require(_text(segment["note"]), where, "note", TEXT_WHAT)
     placed = _panel_lines(points[segment["point"] - 1], segment["body"], segment.get("note"),
                           where)
     if placed[-1][3] > PANEL_BOTTOM:
@@ -179,30 +215,36 @@ def _check_segment(segment, where, points):
 def load_lesson(path, point_limit=POINT_LIMIT):
     r"""\brief The lesson file at `path`, checked, as a dict.
     \detail Format (no other key at any level; bool is not an int):
-    {"logo_from": one of assemble.LOGO_FROM, "kicker": non-empty str, "title": non-empty str,
-     "points": list of 1..point_limit non-empty str,
+    {"logo_from": one of assemble.LOGO_FROM, "kicker": text, "title": text,
+     "points": list of 1..point_limit texts,
      "segments": non-empty list of
         {"split": file, "in_ms": int >= 0, "out_ms": int > in_ms, "point": int 1..len(points),
-         "body": non-empty str, "note"?: non-empty str}
+         "body": text, "note"?: text}
       or {"grid": list of exactly 9 entries, each "U" or {"file": file, "in_ms": int >= 0},
           "duration_ms": int > 0, "point": ..., "body": ..., "note"?: ...},
      "summary_ms": int > 0,
-     "summary": list of 1..6 {"key": non-empty str, "body": non-empty str}}.
+     "summary": list of 1..6 {"key": text, "body": text}}.
+    A text is a str of printable ASCII characters (space to '~') with at least one that is not a
+    space; anything else gives "<where>: <key> must be a non-empty string of printable ASCII, not
+    only spaces" ("lesson: points must be a list of 1 to <point_limit> texts" for points).
     A file is a non-empty str without "/" or "\\", ending in ".mp4". A segment has exactly one of
     "split" and "grid". Text fit, checked with the panel and summary rules of LESSON.md: each
-    segment's panel (its point's keyword, its body, its note) ends at a baseline <= 1040; each
-    summary key fits one line of 19 characters and each body one line of 52.
+    segment's panel (its point's keyword, its body, its note, wrapped by wrap_text at 328 px)
+    ends at a baseline <= 1040; each summary key has at most 19 characters and a text_width
+    (48 px bold) of at most 520 px, each body at most 52 characters and a text_width (38 px
+    regular) of at most 1000 px.
     Checked in document order: the top-level keys (unknown first, then required), logo_from,
     kicker, title, points, segments (each: unknown keys, split/grid, required keys, then its
     values in the order above, the tiles row-major, then its panel fit), summary_ms, summary
-    (each row: keys, key, body, key fit, body fit).
+    (each row: keys, key, body, key length, key width, body length, body width).
     Raises LessonError on the first violation, messages "<path>: cannot read
     (<reason>)", "<path>: invalid JSON (<detail>)", "<where>: must be an object" (a level that is
     not an object; for a tile "<where>: must be \"U\" or an object"), "<where>: unknown key
     '<key>'", "<where>: <key> is required", "<where>: <key> must be <what>", "<where>: exactly
     one of split, grid", the wrap_text message, "<where>: panel text runs past the column's
-    bottom", "<where>: key is longer than 19 characters", "<where>: body is longer than 52
-    characters"; <where> is "lesson", "segments[<i>]", "segments[<i>].grid[<j>]" or
+    bottom", "<where>: key is longer than 19 characters", "<where>: key is wider than 520 px",
+    "<where>: body is longer than 52 characters", "<where>: body is wider than 1000 px";
+    <where> is "lesson", "segments[<i>]", "segments[<i>].grid[<j>]" or
     "summary[<i>]" (0-based). Titles and kicker are not checked against the alphabet here
     (make_title refuses at render time)."""
     try:
@@ -218,12 +260,12 @@ def load_lesson(path, point_limit=POINT_LIMIT):
           ("logo_from", "kicker", "title", "points", "segments", "summary_ms", "summary"))
     _require(isinstance(lesson["logo_from"], str) and lesson["logo_from"] in assemble.LOGO_FROM,
              "lesson", "logo_from", "one of " + ", ".join(assemble.LOGO_FROM))
-    _require(_text(lesson["kicker"]), "lesson", "kicker", "a non-empty string")
-    _require(_text(lesson["title"]), "lesson", "title", "a non-empty string")
+    _require(_text(lesson["kicker"]), "lesson", "kicker", TEXT_WHAT)
+    _require(_text(lesson["title"]), "lesson", "title", TEXT_WHAT)
     points = lesson["points"]
     _require(isinstance(points, list) and 1 <= len(points) <= point_limit
              and all(_text(p) for p in points), "lesson", "points",
-             f"a list of 1 to {point_limit} non-empty strings")
+             f"a list of 1 to {point_limit} texts")
     segments = lesson["segments"]
     _require(isinstance(segments, list) and segments, "lesson", "segments", "a non-empty list")
     for i, segment in enumerate(segments):
@@ -233,18 +275,17 @@ def load_lesson(path, point_limit=POINT_LIMIT):
     rows = lesson["summary"]
     _require(isinstance(rows, list) and 1 <= len(rows) <= POINT_LIMIT, "lesson", "summary",
              f"a list of 1 to {POINT_LIMIT} rows")
-    key_limit = _limit(SUMMARY_KEY["px"], SUMMARY_KEY["width"], EM_BOLD)
-    body_limit = _limit(SUMMARY_BODY["px"], SUMMARY_BODY["width"], EM_REGULAR)
     for i, row in enumerate(rows):
         where = f"summary[{i}]"
         _object(row, where)
         _keys(row, where, ("key", "body"))
-        _require(_text(row["key"]), where, "key", "a non-empty string")
-        _require(_text(row["body"]), where, "body", "a non-empty string")
-        if len(row["key"]) > key_limit:
-            raise LessonError(f"{where}: key is longer than {key_limit} characters")
-        if len(row["body"]) > body_limit:
-            raise LessonError(f"{where}: body is longer than {body_limit} characters")
+        _require(_text(row["key"]), where, "key", TEXT_WHAT)
+        _require(_text(row["body"]), where, "body", TEXT_WHAT)
+        for name, style, bold in (("key", SUMMARY_KEY, True), ("body", SUMMARY_BODY, False)):
+            if len(row[name]) > style["chars"]:
+                raise LessonError(f"{where}: {name} is longer than {style['chars']} characters")
+            if text_width(row[name], style["px"], bold) > style["width"]:
+                raise LessonError(f"{where}: {name} is wider than {style['width']} px")
     return lesson
 
 
@@ -267,8 +308,8 @@ def panel_svg(point, count, keyword, body, note):
     #808890); the keyword wrapped at 40 px bold in #8fd6a0 (first baseline 190, 50 px pitch);
     the body wrapped at 30 px in #ffffff (first baseline 64 below the last keyword baseline,
     42 px pitch); the note, when not None, wrapped at 26 px in #b0b8c0 (first baseline 72 below
-    the last body baseline, 36 px pitch). Lines are wrap_text's over the 328 px text width, all
-    at x 28, font-family sans-serif, in that order.
+    the last body baseline, 36 px pitch). Lines are wrap_text's at 328 px (measured by
+    text_width with the Noto Sans advances), all at x 28, font-family sans-serif, in that order.
     \pre the texts passed load_lesson's fit check. Pure."""
     parts = [_svg_text(PANEL_X, COUNTER["baseline"], COUNTER, False, f"{point} / {count}")]
     for style, bold, line, y in _panel_lines(keyword, body, note, "panel"):
@@ -282,8 +323,9 @@ def summary_svg(title, rows):
     \detail Black background; the heading centred at x 960, baseline 150, 56 px bold #ffffff.
     Row k (0-based) of n sits at baseline 300 + k * pitch, pitch 180 for n <= 4 else
     floor(660 / (n - 1)), so the last baseline is at most 960; above it a 1600 x 2 rule at
-    x 160, y = baseline - round(pitch * 7 / 18), #303840; the key at x 200, 48 px bold #8fd6a0;
-    the body at x 760, 38 px #ffffff.
+    x 160, y = baseline - round(pitch * 7 / 18), #303840; the key at x 200, 48 px bold #8fd6a0
+    (load_lesson keeps it within 520 px, ending at least 40 px before the body); the body at
+    x 760, 38 px #ffffff (within 1000 px, so inside x 1760).
     \pre 1 <= len(rows) <= 6 and the texts passed load_lesson's fit check. Pure."""
     heading = {"px": SUMMARY_HEADING["px"], "colour": "#ffffff"}
     parts = [_svg_text(FRAME_W // 2, SUMMARY_HEADING["baseline"], heading, True,
@@ -413,6 +455,14 @@ def _has_audio(path):
     return output.strip() != ""
 
 
+def _git_path(args):
+    r"""\brief The path git prints for `args`, run in this script's directory; raises OSError
+    or subprocess.CalledProcessError when git is missing or fails."""
+    result = subprocess.run(["git", *args], cwd=pathlib.Path(__file__).resolve().parent,
+                            capture_output=True, text=True, check=True)
+    return pathlib.Path(result.stdout.strip())
+
+
 def _segment_uses(segment):
     r"""\brief (file, end_ms) for every capture use of a segment, tiles row-major."""
     if "split" in segment:
@@ -452,7 +502,8 @@ def _segment_command(segment, sections, panel, u_tile, audio_file, audio_in_ms, 
         for i, tile in enumerate(segment["grid"]):
             if tile == "U":
                 inputs += ["-loop", "1", "-t", f"{length + 1}", "-i", str(u_tile)]
-                head = f"[{i}:v]fps=60,setpts=PTS-STARTPTS"
+                head = (f"[{i}:v]crop=w=ih*{U_CROP['w']}:h=ih*{U_CROP['h']}:x=(iw-ow)/2:"
+                        f"y=ih*{U_CROP['cy']}-oh/2,fps=60,setpts=PTS-STARTPTS")
             else:
                 if audio_index is None:
                     audio_index = i
@@ -496,7 +547,10 @@ def main(argv):
     (ffprobe, ffmpeg, rsvg-convert, make_logo_anim, make_title, make_ad, edit.py), "lesson:
     <tool> failed"; 2 a bad command line (the usage line), a SeriesError ("lesson: " + its
     message), no lesson file ("lesson: no lesson file <path>"), or a LessonError ("lesson: " +
-    its message); 3 files missing, one "lesson: missing <path>" per file in segment order (tiles
+    its message), or git failing while a default directory is needed ("lesson: cannot find the
+    checkout for the default directories (<reason>)"; git runs only for the defaults of the
+    options not given: --git-common-dir for --sections or --out, --show-toplevel for --work);
+    3 files missing, one "lesson: missing <path>" per file in segment order (tiles
     row-major, each path once), or a capture shorter than its use ("lesson: <path> is <m> ms,
     shorter than <n> ms", one line per use), or a segment or summary_ms not longer than fade_ms
     ("lesson: segments[<i>] is <m> ms, not longer than fade_ms", "lesson: summary_ms is <m> ms,
@@ -506,8 +560,10 @@ def main(argv):
     Measuring: ffprobe format=duration once per distinct capture (first use order), floored to
     ms. When not a dry run, renders in order into work: logo_from.png, logo.png (make_logo_anim
     --still, with and without --color <logo_from>), title.png (make_title <title> --kicker
-    <kicker>), u_tile.png (make_title U --tagline "" --size 1024x720, only when a grid has a "U"
-    tile), panel_<k>.png (rsvg-convert of panel_svg on stdin, 384x1080), summary.png
+    <kicker>), u_tile.png (make_title U --tagline "" --size 4096x2880, only when a grid has a "U"
+    tile; the grid crops it around the glyph so the U fills about 80 % of its tile's height),
+    panel_<k>.png (rsvg-convert of
+    panel_svg on stdin, 384x1080), summary.png
     (rsvg-convert of summary_svg, 1920x1080), ad.png (make_ad, as assemble), then per segment k
     an ffprobe of its audio source's audio streams (a split's capture, a grid's first file tile
     row-major; skipped for a grid without a file tile) and segment_<k>.mp4 (ffmpeg, 1920x1080,
@@ -537,9 +593,17 @@ def main(argv):
         print(f"lesson: {error}")
         return 2
 
-    main_checkout = assemble._git_path(
-        ["rev-parse", "--path-format=absolute", "--git-common-dir"]).parent
-    checkout = assemble._git_path(["rev-parse", "--show-toplevel"])
+    try:
+        main_checkout = None
+        if options["sections"] is None or options["out"] is None:
+            main_checkout = _git_path(
+                ["rev-parse", "--path-format=absolute", "--git-common-dir"]).parent
+        checkout = None
+        if options["work"] is None:
+            checkout = _git_path(["rev-parse", "--show-toplevel"])
+    except (OSError, subprocess.CalledProcessError) as error:
+        print(f"lesson: cannot find the checkout for the default directories ({error})")
+        return 2
     sections = pathlib.Path(
         options["sections"] or main_checkout / "generated/advent" / video).resolve()
     work = pathlib.Path(options["work"] or checkout / "generated/advent" / video / "lesson")
@@ -599,7 +663,7 @@ def main(argv):
     ]
     if any(tile == "U" for s in segments for tile in s.get("grid", ())):
         renders.append(("make_title", [py, title_tool, "U", str(u_tile), "--tagline", "",
-                                       "--size", "1024x720"], None))
+                                       "--size", U_TILE_SIZE], None))
     points = lesson["points"]
     for k, segment in enumerate(segments, start=1):
         document = panel_svg(segment["point"], len(points), points[segment["point"] - 1],
