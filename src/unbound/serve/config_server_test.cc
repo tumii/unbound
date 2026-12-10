@@ -2,8 +2,10 @@
 
 #include "src/unbound/serve/config_server.hpp"
 
+#include <algorithm>
 #include <atomic>
 #include <cctype>
+#include <chrono>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -28,6 +30,7 @@
 #include "src/unbound/config/player_set.hpp"
 #include "src/unbound/config/window_mode.hpp"
 #include "src/unbound/net/messages.hpp"
+#include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/overview/overview.hpp"
 #include "src/unbound/replay/reader.hpp"
 #include "src/unbound/replay/recording_session.hpp"
@@ -49,6 +52,7 @@
 #include "src/unbound/world/spawn_zone.hpp"
 #include "unbound/common/color.hpp"
 #include "unbound/common/file_kinds.hpp"
+#include "unbound/common/game_version.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/projectile_palette.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
@@ -424,6 +428,87 @@ TEST(ConfigServerTest, PageCarriesTheAdvancedOptionsTick) {
             << "the CSS selector that shows them while ticked";
         EXPECT_NE(page->find("show-advanced"), std::string::npos);
     });
+}
+
+// GET / shows this build's version in the top bar, right after the home link and before the
+// sections, and carries the connect page's version note (config_server.hpp's GET / doc).
+TEST(ConfigServerTest, PageShowsTheGameVersionInTheTopBar) {
+    std::string const config_dir = tempConfigDir("config_server_test_game_version");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const page = httpRequest(port, "GET", "/");
+        ASSERT_TRUE(page.has_value());
+        std::string const span = "<span id=\"game-version\" title=\"game version\">" +
+                                 formatGameVersion(k_game_version) + "</span>";
+        std::size_t const at = page->find(span);
+        ASSERT_NE(at, std::string::npos) << "expected: " << span;
+        std::size_t const home = page->find("id=\"nav-home\"");
+        std::size_t const sections = page->find("id=\"sections\"");
+        ASSERT_NE(home, std::string::npos);
+        ASSERT_NE(sections, std::string::npos);
+        EXPECT_LT(home, at);
+        EXPECT_LT(at, sections);
+        EXPECT_NE(page->find("id=\"play-version-note\""), std::string::npos);
+        EXPECT_EQ(page->find("__GAME_VERSION__"), std::string::npos);
+    });
+}
+
+// The body of a raw HTTP response, after the blank line that ends the headers.
+std::string responseBody(std::string const& response) {
+    std::size_t const end = response.find("\r\n\r\n");
+    return end == std::string::npos ? std::string{} : response.substr(end + 4);
+}
+
+// POST /query against a UDP server answering k_server_info_request with `info`, the responder
+// shape a dedicated server installs; the response body, or nullopt when loopback UDP is
+// unavailable.
+std::optional<std::string> queryAnswer(ServerInfoData const& info, char const* dir_name) {
+    std::optional<UdpChannel> udp;
+    try {
+        udp.emplace(0);
+    } catch (std::exception const&) {
+        return std::nullopt;
+    }
+    udp->setQueryResponder(static_cast<std::uint8_t>(MessageType::k_server_info_request),
+                           [info] { return encodeServerInfo(info); });
+    std::atomic<bool> stop{false};
+    std::thread pump([&] {
+        while (!stop.load()) {
+            (void)udp->receive();
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+    });
+    std::optional<std::string> body;
+    withPanel(tempConfigDir(dir_name), [&](std::uint16_t port) {
+        auto const response =
+            httpRequest(port, "POST", "/query", "127.0.0.1:" + std::to_string(udp->localPort()));
+        if (response) body = responseBody(*response);
+    });
+    stop = true;
+    pump.join();
+    return body;
+}
+
+// Smoke: the connect page's query of a server of this build's version reads "online: " with the
+// plain version line (serverInfoText through POST /query).
+TEST(ConfigServerTest, QueryOfASameVersionServerAnswersOnlineWithItsVersion) {
+    auto const body = queryAnswer(ServerInfoData{}, "config_server_test_query_same");
+    if (!body) GTEST_SKIP() << "no loopback UDP here";
+    EXPECT_TRUE(body->starts_with("online: ")) << *body;
+    std::size_t const first = body->find('\n');
+    ASSERT_NE(first, std::string::npos) << *body;
+    std::size_t const second = body->find('\n', first + 1);
+    ASSERT_NE(second, std::string::npos) << *body;
+    EXPECT_EQ(body->substr(first + 1, second - first - 1),
+              "version: " + formatGameVersion(k_game_version));
+}
+
+// Smoke: a server of another version reads "other version: " through POST /query.
+TEST(ConfigServerTest, QueryOfAnotherVersionServerAnswersOtherVersion) {
+    ServerInfoData info;
+    info.version = k_game_versions.end()[-2].version;
+    auto const body = queryAnswer(info, "config_server_test_query_other");
+    if (!body) GTEST_SKIP() << "no loopback UDP here";
+    EXPECT_TRUE(body->starts_with("other version: ")) << *body;
 }
 
 // GET / embeds the info page in the iframe `info-frame` with src "/info?embedded", and
@@ -1932,6 +2017,52 @@ TEST(ServerInfoTextTest, FourLinesWithAFullOrOnlinePrefix) {
     info.max_players = 4;
     info.player_count = 4;
     EXPECT_EQ(serverInfoText(info).rfind("full: den\n", 0), 0U);
+}
+
+// A server info for the version tests below: name "den", map "flat", `count` of 4 players.
+ServerInfoData versionedInfo(std::optional<GameVersion> version, int count) {
+    ServerInfoData info;
+    info.server_name = "den";
+    info.map_name = "flat";
+    info.max_players = 4;
+    info.player_count = static_cast<std::uint8_t>(count);
+    info.version = version;
+    return info;
+}
+
+// Another version's server reads "other version: " whether full or not, and line 2 names both
+// versions.
+TEST(ServerInfoTextTest, AnotherVersionIsOtherVersionAndNamesBoth) {
+    GameVersion const other = k_game_versions.end()[-2].version;
+    std::string const yours = formatGameVersion(k_game_version);
+    for (int const count : {1, 4}) {
+        EXPECT_EQ(serverInfoText(versionedInfo(other, count)),
+                  "other version: den\nversion: " + formatGameVersion(other) + " (yours " + yours +
+                      ")\nmap: flat\nplayers: " + std::to_string(count) + "/4\n");
+    }
+}
+
+// A server whose reply carried no version reads "other version: " with an unknown version line.
+TEST(ServerInfoTextTest, NoVersionIsOtherVersionAndUnknown) {
+    std::string const yours = formatGameVersion(k_game_version);
+    for (int const count : {1, 4}) {
+        EXPECT_EQ(serverInfoText(versionedInfo(std::nullopt, count)),
+                  "other version: den\nversion: unknown (yours " + yours +
+                      ")\nmap: flat\nplayers: " + std::to_string(count) + "/4\n");
+    }
+}
+
+// Every answer is exactly four newline-terminated lines.
+TEST(ServerInfoTextTest, EveryAnswerHasFourTerminatedLines) {
+    std::vector<std::optional<GameVersion>> const versions = {
+        k_game_version, k_game_versions.end()[-2].version, std::nullopt};
+    for (auto const& version : versions) {
+        for (int const count : {0, 4}) {
+            std::string const text = serverInfoText(versionedInfo(version, count));
+            EXPECT_EQ(std::count(text.begin(), text.end(), '\n'), 4) << text;
+            EXPECT_TRUE(text.ends_with('\n')) << text;
+        }
+    }
 }
 
 // -- Replay browser ------------------------------------------------------
@@ -3512,11 +3643,6 @@ void withModelPanel(std::string const& config_dir,
 
 std::string statusLine(std::string const& response) {
     return response.substr(0, response.find("\r\n"));
-}
-
-std::string responseBody(std::string const& response) {
-    std::size_t const at = response.find("\r\n\r\n");
-    return at == std::string::npos ? std::string{} : response.substr(at + 4);
 }
 
 void writeBytes(std::string const& path, std::string const& bytes) {
