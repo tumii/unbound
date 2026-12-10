@@ -867,5 +867,72 @@ TEST(WeaponRowNameTest, TheLatchMarksOnlyALargeWeaponWithABallisticAim) {
     EXPECT_TRUE(saw_plain);
 }
 
+// The heavy with a mortar on its large carrier, a pistol in position 1 and `arm_weapon` on an arm
+// that fires it.
+PlayerState heavyWithArmWeapon(weapon::WeaponType arm_weapon) {
+    PlayerState p = heavyWithMortar();
+    p.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
+        weapon::WeaponType::k_pistol;
+    p.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = arm_weapon;
+    p.live.arm.item = ArmItem::k_weapon;
+    return p;
+}
+
+TEST(WeaponRowNameTest, TheArmsGravityWeaponRowCarriesTheCueOnlyWhileGuided) {
+    for (InventorySlot const current : {InventorySlot::k_arm, InventorySlot::k_weapon_1}) {
+        PlayerState p = heavyWithArmWeapon(weapon::WeaponType::k_grenade_launcher_s);
+        p.live.slots.current = static_cast<std::uint8_t>(current);
+        ASSERT_TRUE(hasBallisticAim(weapon::WeaponType::k_grenade_launcher_s));
+        std::string const plain = plainName(p, InventorySlot::k_arm);
+        EXPECT_EQ(weaponRowName(p, InventorySlot::k_arm), plain);
+        p.live.look.guided = true;
+        EXPECT_EQ(weaponRowName(p, InventorySlot::k_arm), plain + " (guided)");
+        EXPECT_EQ(weaponRowName(p, InventorySlot::k_weapon_4),
+                  plainName(p, InventorySlot::k_weapon_4) + " (guided)");
+    }
+}
+
+TEST(WeaponRowNameTest, AGuidedCarrierWithoutGravityNeverCarriesTheCue) {
+    PlayerState rail = heavyWithArmWeapon(weapon::WeaponType::k_railgun);
+    PlayerState disc = heavyWithMortar();
+    disc.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] =
+        weapon::WeaponType::k_disc_launcher_l;
+    ASSERT_FALSE(hasBallisticAim(weapon::WeaponType::k_railgun));
+    ASSERT_FALSE(hasBallisticAim(weapon::WeaponType::k_disc_launcher_l));
+    for (bool const guided : {false, true}) {
+        rail.live.look.guided = guided;
+        disc.live.look.guided = guided;
+        EXPECT_EQ(weaponRowName(rail, InventorySlot::k_arm), plainName(rail, InventorySlot::k_arm));
+        EXPECT_EQ(weaponRowName(disc, InventorySlot::k_weapon_4),
+                  plainName(disc, InventorySlot::k_weapon_4));
+    }
+}
+
+TEST(WeaponRowNameTest, AHandHeldGravityWeaponNeverCarriesTheCue) {
+    PlayerState p = heavyWithArmWeapon(weapon::WeaponType::k_grenade_launcher_s);
+    p.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
+        weapon::WeaponType::k_grenade_launcher_m;
+    ASSERT_NE(carrierClass(p.spawn.suit_type, p.spawn.loadout.weapons, InventorySlot::k_weapon_3),
+              weapon::WeaponCategoryType::k_large);
+    ASSERT_TRUE(hasBallisticAim(weapon::WeaponType::k_grenade_launcher_m));
+    for (bool const guided : {false, true}) {
+        p.live.look.guided = guided;
+        EXPECT_EQ(weaponRowName(p, InventorySlot::k_weapon_3),
+                  plainName(p, InventorySlot::k_weapon_3));
+        EXPECT_EQ(weaponRowName(p, InventorySlot::k_weapon_1),
+                  plainName(p, InventorySlot::k_weapon_1));
+    }
+}
+
+TEST(WeaponRowNameTest, AnArmThatDoesNotFireAWeaponNeverCarriesTheCue) {
+    PlayerState p = heavyWithArmWeapon(weapon::WeaponType::k_grenade_launcher_s);
+    p.live.look.guided = true;
+    for (ArmItem const item : {ArmItem::k_grenade, ArmItem::k_grapple, ArmItem::k_flag}) {
+        p.live.arm.item = item;
+        EXPECT_EQ(weaponRowName(p, InventorySlot::k_arm), plainName(p, InventorySlot::k_arm))
+            << static_cast<int>(item);
+    }
+}
+
 }  // namespace
 }  // namespace unbound::render
