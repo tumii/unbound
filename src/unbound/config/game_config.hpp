@@ -1130,6 +1130,8 @@ inline constexpr std::string_view k_tutorial_loadouts_name = "tutorial";
 ///   since there was no legacy crosshair file to migrate -- and `dir`/tutorial.loadouts.cfg
 ///   (`tutorialLoadoutsFileText()`). No-op if `dir` already exists. Returns a one-line
 ///   human-readable note, or empty if nothing happened.
+/// \todo ISSUE 26-12-10-02 Start still converts an old single-file unbound.cfg into a config
+/// directory
 std::string ensureConfigDir(std::string const& dir, std::string const& legacy_cfg_path);
 
 /// \brief `dir`/active.cfg read back as domain -> saved-config name.

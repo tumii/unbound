@@ -115,7 +115,7 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
     bool const chat_key_down = matches_key(bindings.chat) || matches_key(bindings.chat_team);
     bool const respawn_key_fresh =
         fresh_key(bindings.respawn) ||
-        (fresh_down && on_spawn_screen && !alt && key_event->key == k_key_return);
+        (fresh_down && on_spawn_screen && no_panel && !alt && key_event->key == k_key_return);
     std::optional<app::KillCamInputEvent> const input_event = killCamInputEvent(event);
     auto const bound_to = [&](std::vector<int> const& keys) {
         return input_event.has_value() && input_event->kind == app::KillCamInputKind::k_key_down &&

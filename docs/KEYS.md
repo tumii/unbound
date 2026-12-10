@@ -111,7 +111,7 @@ spectator third/freelook it dollies.
 |  team step: join team 1-4 (teamless: 1 plays as MERC), 0 auto-join (team modes; server picks the team that needs a player), 8 spectate (a duelist in warmup: forfeit) | 1-4, 0, 8 | while SELECT TEAM is active |
 |  role step (modes with roles): 1 CAPPER, 2 OFFENSE, 3 DEFENSE, 4 ON FLAG, 0 AUTO/FLEX | 1-4, 0 | after a team pick |
 |  loadout step: pick loadout n (1-3 are the suit defaults, 4-9 your own); with the loadout screen open they select its row | 1 .. 9 | otherwise |
-| The respawn key (`bind_respawn`): SPAWN NOW for a held body, else spawn at the remembered point | Enter | map/spawn screen |
+| The respawn key (`bind_respawn`): SPAWN NOW for a held body; back to play during a first spawn's countdown (it goes on); else spawn at the remembered point. In the tutorial it is the tutorial's K. Not while a panel is open | Enter | map/spawn screen |
 | Place spawn (press), set heading (drag >= 6 px), confirm (release); a plain click faces the map centre; a press on a UI panel over the map is the panel's | LMB | map/spawn screen |
 | Pan the map (not when the press lands on a UI panel) | RMB drag | map/spawn screen |
 | Close the map screen (back to the capsule without restarting the countdown); without team, loadout or spot it nags and blinks own zones; never opens the settings menu here, repeats ignored. `bind_map` does the same | Escape | map/spawn screen |
@@ -202,7 +202,7 @@ ready (a press before ready is latched).
 ## Tutorial (`./play --tutorial`, the setup wizard's "tutorial", or a launch while `tutorial_completed = false`)
 
 The course reads your ordinary bindings and gates them per phase: K is suicide
-and respawn at the section spawn; F3-F10 are inert; M/F1 and L/F2 stay inert until their map and loadout steps (M/F1 from the map step after leg E), from which M opens the spawn screen and 1-9 pick the suit there (click a pillar or the roof, then K to restart there in that suit with that leg's tools); team, auto, spectate and role digits and panel buttons never act in the tutorial, nor does debug spectate (F5), and chat commands other than `/help` and `/map` answer "not in the tutorial"; L, the keypad loadout keys and the settings menu's loadout button act only from the loadout step after the target bots; the view key (`bind_toggle_view`, C)
+and respawn at the section spawn; F3-F10 are inert; M/F1 and L/F2 stay inert until their map and loadout steps (M/F1 from the map step after leg E), from which M opens the spawn screen and 1-9 pick the suit there (click a pillar or the roof, then K, or Enter on the spawn screen, to restart there in that suit with that leg's tools); team, auto, spectate and role digits and panel buttons never act in the tutorial, nor does debug spectate (F5), and chat commands other than `/help` and `/map` answer "not in the tutorial"; L, the keypad loadout keys and the settings menu's loadout button act only from the loadout step after the target bots; the view key (`bind_toggle_view`, C)
 opens at the first 3D view step, `bind_toggle_slice_view` (slice/side view, unbound by default) only once the course
 completes; weapon keys are taught in order (melee at the melee step, which
 breaks the box in the first doorway; fire and slot 1 at the fire step, then the

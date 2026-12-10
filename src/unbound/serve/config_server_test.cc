@@ -126,7 +126,7 @@ bool hasStatus(std::string const& response, std::string const& code) {
     return line.starts_with("HTTP/") && line.find(" " + code + " ") != std::string::npos;
 }
 
-TEST(ConfigServerTest, ServesEditsAndStartsLikeTheBrowserFlow) {
+TEST(ConfigServerTest, ServesThePageAndStartsLikeTheBrowserFlow) {
     std::string const config_dir = tempConfigDir("config_server_test_dir");
 
     std::optional<ConfigServer> server;
@@ -895,7 +895,7 @@ TEST(ConfigServerTest, LoadoutsDomainNamedConfigRoundTripsRealWeaponTokens) {
 }
 
 // An unrecognized weapon token is a soft warning, not a rejection -- config_server.hpp's own
-// contract ("else parse warnings, same response shape as /config") applies to the loadouts domain
+// contract ("plus one line per parse warning") applies to the loadouts domain
 // exactly like every other one: the file is still written.
 TEST(ConfigServerTest, LoadoutsDomainPostWarnsOnUnknownWeaponTokenButStillSaves) {
     std::string const config_dir = tempConfigDir("config_server_test_loadout_bad_token");
@@ -998,8 +998,8 @@ TEST(ConfigServerTest, HudSaveReportsGrammarErrorsOfBothLayoutsAndSavesTheFile) 
 }
 
 // The preview's undo-drag button and the click-to-select state variable, the same
-// page-string pins the tabs get in ServesEditsAndStartsLikeTheBrowserFlow above -- the JS behaviour
-// itself (drag/undo/selection sync) is playtest-only (no JS harness in this repo).
+// page-string pins the tabs get in ServesThePageAndStartsLikeTheBrowserFlow above -- the JS
+// behaviour itself (drag/undo/selection sync) is playtest-only (no JS harness in this repo).
 TEST(ConfigServerTest, PageCarriesTheHudUndoButtonAndTheSelectionState) {
     std::string const config_dir = tempConfigDir("config_server_test_hud_undo_selection");
     withPanel(config_dir, [&](std::uint16_t port) {
