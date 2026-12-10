@@ -715,6 +715,7 @@ TEST(BallisticLaunchMuzzleTest, AMovingHeavysMuzzleIsTheTickStartSecondPassMuzzl
     putInSlot(p, InventorySlot::k_weapon_4, w);
     p.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_4);
     p.live.look.laser_warmup_ns = k_laser_warmup_ns;
+    p.live.look.guided = true;
     p.live.look.view_yaw = 0;
     p.live.look.view_pitch = pitchOnFloorAhead(p, 30'000.0);
     p.live.body.velocity = Vec3<ExactSpeed>{0 * (mm / s), 24'000 * (mm / s), 0 * (mm / s)};

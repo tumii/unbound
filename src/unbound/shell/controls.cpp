@@ -99,7 +99,7 @@ ControlsOutput updateControls(ControlsState& state, FrameInputs const& in,
     bool const laser_key_held = app::updateLaserKey(
         &state.marker_laser_key, laser_level && !state.marker_laser_wait_release,
         config.marker_laser_toggle,
-        largeCarrierAfterSelect(local.state, out.input.intents.select_slot));
+        guidedCarrierAfterSelect(local.state, out.input.intents.select_slot));
     out.input.controls.laser_held = out.input_live && laser_key_held;
     if (context.body_route.has_value()) {
         out.input.controls = app::routedBodyControls(*context.body_route, out.input.controls,

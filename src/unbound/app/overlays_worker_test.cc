@@ -80,6 +80,7 @@ WorldState worldAt(TickPoint tick, double x_mm) {
     heavy.live.slots.magazine_rounds[w4] = magazineRounds(weapon::WeaponType::k_mortar);
     heavy.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_4);
     heavy.live.look.laser_warmup_ns = k_laser_warmup_ns;
+    heavy.live.look.guided = true;
     double const eye_z = eyePoint(heavy).z.numerical_value_in(mm);
     heavy.live.look.view_pitch = pitchToQuantum(-std::atan2(eye_z, 30'000.0));
 
