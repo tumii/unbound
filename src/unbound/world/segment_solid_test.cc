@@ -451,6 +451,48 @@ TEST(SegmentSolidLengthTest, PolygonRegionCrossedInPlanMatchesTheOracle) {
     EXPECT_GE(expectMatchesOracle(map, V{0, 0, 1750}, V{3500, 3500, 1200}, /*seed=*/41, 12), 3);
 }
 
+TEST(SegmentSolidLengthTest, PrecomputedRegionBoxesGiveTheSameLengthBitForBit) {
+    struct Case {
+        GameMap map;
+        V centre;
+        V half;
+    };
+    std::vector<Case> const cases = {
+        {polygonRegionMap(), V{0, 0, 1750}, V{3500, 3500, 1200}},
+        {halfHeightDivider(), V{0, 0, 2000}, V{4000, 1500, 1800}},
+        {curvedFloorHalfHeightDivider(), V{0, 0, 2500}, V{5000, 1500, 2500}},
+        {flatSlabWithShaft(), V{0, 0, 3000}, V{6000, 6000, 2500}},
+    };
+    int met = 0;
+    std::uint32_t seed = 51;
+    for (Case const& c : cases) {
+        ASSERT_FALSE(c.map.regions.empty());
+        std::vector<RegionPlanBox> const boxes = regionPlanBoxes(c.map);
+        ASSERT_EQ(boxes.size(), c.map.regions.size());
+        for (auto const& [a, b] : randomSegments(c.centre, c.half, 24, seed++)) {
+            double const want = segmentSolidLength(c.map, a, b);
+            EXPECT_EQ(segmentSolidLength(c.map, boxes, a, b), want);
+            EXPECT_EQ(segmentSolidLength(c.map, boxes, a, b, 10.0) >= 10.0, want >= 10.0);
+            if (want > 1.0) ++met;
+        }
+    }
+    EXPECT_GE(met, 8) << "setup: too few segments met solid";
+}
+
+TEST(SegmentSolidLengthTest, StopAtAboveTheTerrainLengthReturnsItExactly) {
+    GameMap const map = rollingMultiCellLayer();
+    int stopped = 0;
+    for (auto const& [a, b] : randomSegments(V{0, 0, 0}, V{6000, 6000, 2000}, 24, /*seed=*/61)) {
+        double const full = segmentSolidLength(map, a, b);
+        if (full > 2.0) {
+            EXPECT_GE(segmentSolidLength(map, a, b, 1.0), 1.0);
+            ++stopped;
+        }
+        EXPECT_EQ(segmentSolidLength(map, a, b, full + 1.0), full);
+    }
+    EXPECT_GE(stopped, 3) << "setup: too few segments crossed the terrain";
+}
+
 // --- off the map ------------------------------------------------------------------------------
 
 TEST(SegmentSolidLengthTest, SegmentLeavingTheMapFollowsTheEdgeColumnLikeTheOracle) {
