@@ -139,6 +139,11 @@ struct HudElement {
     float from_y = 0.0f;
     float to_x = 0.0f;
     float to_y = 0.0f;
+    /// \brief `line` only (`extend=max_range`): while the frame has a max-range drop
+    ///   (`HudState::crosshair_reach_drop_px`), the line's end is drawn at `to_y = max(to_y, drop)`
+    ///   below the drawn crosshair centre; otherwise as authored. False by default; never set on
+    ///   another type (the parser refuses it).
+    bool extend_max_range = false;
     bool horizontal = true;
     bool label = true;
     bool box = true;
@@ -496,9 +501,11 @@ struct CrosshairSet {
 ///     -> (sx·7, sy·7) -- the disc group with x and y swapped.
 ///   - `group=family:impaler`: the eight bolt lines renamed `impaler_<corner>_h/_v`, plus
 ///     `impaler_center` 0,-5 -> 0,5.
-///   - `group=kind:grenade`: `grenade_shaft` 0,-4 -> 0,28 and `grenade_tick_1..5` at y = 4, 10,
+///   - `group=kind:grenade`: `grenade_shaft` 0,-4 -> 0,28 (`extend=max_range`) and
+///   `grenade_tick_1..5` at y = 4, 10,
 ///     16, 22, 28 with half-widths 4, 4, 3, 3, 2 (from -hw,y to hw,y).
-///   - `group=kind:mortar` (the mortar shell projectile's name): `mortar_shaft` 0,-6 -> 0,46 and
+///   - `group=kind:mortar` (the mortar shell projectile's name): `mortar_shaft` 0,-6 -> 0,46
+///   (`extend=max_range`) and
 ///     `mortar_tick_1..6` at y = 6, 14, 22, 30, 38, 46 with half-widths 7, 6, 6, 5, 5, 4, all
 ///     thickness 2.
 ///   - `group=weapon:railgun` ("a dot and empty circle around it"): two circles, `rail_ring`
