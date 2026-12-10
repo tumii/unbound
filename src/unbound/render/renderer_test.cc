@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstdint>
 #include <optional>
+#include <utility>
 
 #include "src/unbound/render/map_view.hpp"
 #include "src/unbound/render/rubber_patch_visual.hpp"
@@ -209,6 +210,80 @@ TEST(StructureSliceReachTest, HoldsEveryDrawnPointOfTheStructure) {
                     double const x = slice.origin.x + slice.direction.x * ps;
                     double const y = slice.origin.y + slice.direction.y * ps;
                     EXPECT_LE(planDistance(s, x, y), reach) << static_cast<int>(s.kind);
+                }
+            }
+        }
+    }
+}
+
+// The untilted shapes drawn from a silhouette rather than an exact cut: an untilted wedge's
+// footprint corners, an arc's silhouette box (its arcSliceExtent x range, offset along its yaw,
+// by its length across), and the chord ends a frustum or sphere draws on slices at any distance
+// inside its radius all lie within the slice reach of the centre in plan.
+TEST(StructureSliceReachTest, HoldsTheSilhouettesOfUntiltedShapes) {
+    StructurePrimitive base;
+    base.center_x_mm = -3'000.0;
+    base.center_y_mm = 1'500.0;
+    base.center_z_mm = 800.0;
+    base.yaw_rad = -0.9;
+
+    StructurePrimitive wedge = base;
+    wedge.kind = StructureKind::k_wedge;
+    wedge.half_x_mm = 1'800.0;
+    wedge.half_y_mm = 600.0;
+    wedge.half_z_mm = 700.0;
+    double const wedge_reach = structureSliceReachMm(wedge);
+    for (FootprintPoint const& c : structureFootprint(wedge).corners)
+        EXPECT_LE(planDistance(wedge, c.x_mm, c.y_mm), wedge_reach);
+
+    // Sweeps whose x range is lopsided, so the silhouette box sits off the arc's centre.
+    for (auto const& [sweep_start, sweep] :
+         {std::pair{0.3, 1.2}, std::pair{-2.5, 0.9}, std::pair{1.0, 4.0}, std::pair{-0.4, -1.9}}) {
+        StructurePrimitive arc = base;
+        arc.kind = StructureKind::k_arc;
+        arc.radius_mm = 2'200.0;
+        arc.length_mm = 3'000.0;
+        arc.sweep_start_rad = sweep_start;
+        arc.sweep_rad = sweep;
+        arc.slope = 0.2;
+        double const reach = structureSliceReachMm(arc);
+        ArcSliceExtent const e = arcSliceExtent(arc.radius_mm, sweep_start, sweep);
+        double const ex = std::cos(arc.yaw_rad), ey = std::sin(arc.yaw_rad);
+        double const off_x = 0.5 * (e.x_min_mm + e.x_max_mm);
+        double const hx = 0.5 * (e.x_max_mm - e.x_min_mm), hl = 0.5 * arc.length_mm;
+        for (double const sx : {-1.0, 1.0}) {
+            for (double const sl : {-1.0, 1.0}) {
+                double const local_x = off_x + sx * hx, local_y = sl * hl;
+                double const x = arc.center_x_mm + ex * local_x - ey * local_y;
+                double const y = arc.center_y_mm + ey * local_x + ex * local_y;
+                EXPECT_LE(planDistance(arc, x, y), reach) << sweep_start << " " << sweep;
+            }
+        }
+    }
+
+    StructurePrimitive frustum = base;
+    frustum.kind = StructureKind::k_frustum;
+    frustum.radius_mm = 900.0;
+    frustum.top_radius_mm = 1'400.0;
+    frustum.half_z_mm = 1'000.0;
+    StructurePrimitive sphere = base;
+    sphere.kind = StructureKind::k_sphere;
+    sphere.radius_mm = 1'100.0;
+    for (StructurePrimitive const& round : {frustum, sphere}) {
+        double const reach = structureSliceReachMm(round);
+        double const r_max = std::max(round.radius_mm, round.top_radius_mm);
+        for (int k = 0; k < 16; ++k) {
+            double const heading = k * 0.39;
+            Vec3d const dir{std::cos(heading), std::sin(heading), 0.0};
+            for (double d = 0.0; d < r_max; d += 0.1 * r_max) {
+                for (double const r : {round.radius_mm, round.top_radius_mm}) {
+                    if (d >= r) continue;
+                    double const half = std::sqrt(r * r - d * d);
+                    for (double const side : {-1.0, 1.0}) {
+                        double const x = round.center_x_mm - d * dir.y + side * half * dir.x;
+                        double const y = round.center_y_mm + d * dir.x + side * half * dir.y;
+                        EXPECT_LE(planDistance(round, x, y), reach) << static_cast<int>(round.kind);
+                    }
                 }
             }
         }

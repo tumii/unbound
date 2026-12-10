@@ -216,28 +216,6 @@ class LightSearchTest : public ::testing::Test {
     }
 };
 
-TEST_F(LightSearchTest, IsDeterministic) {
-    ArmSearchResult const again = searchArmLayoutAt(k_light, k_segment_length_min_mm * mm);
-    ArmSearchResult const& a = result();
-    EXPECT_EQ(again.layout.root, a.layout.root);
-    EXPECT_EQ(again.layout.segment_length, a.layout.segment_length);
-    EXPECT_EQ(again.layout.hang, a.layout.hang);
-    EXPECT_EQ(again.layout.idle_tilt_back, a.layout.idle_tilt_back);
-    EXPECT_EQ(again.layout.arm_hold, a.layout.arm_hold);
-    EXPECT_EQ(again.layout.large_hold, a.layout.large_hold);
-    EXPECT_EQ(again.layout.ready, a.layout.ready);
-    EXPECT_EQ(again.found, a.found);
-    EXPECT_EQ(again.firing_asserted, a.firing_asserted);
-    EXPECT_EQ(again.firing_total, a.firing_total);
-    EXPECT_EQ(again.hang_violations, a.hang_violations);
-    EXPECT_EQ(again.idle_violations, a.idle_violations);
-    EXPECT_EQ(again.ready_asserted, a.ready_asserted);
-    EXPECT_EQ(again.ready_total, a.ready_total);
-    EXPECT_EQ(again.score_f, a.score_f);
-    EXPECT_EQ(again.score_h, a.score_h);
-    EXPECT_EQ(again.score_r, a.score_r);
-}
-
 TEST_F(LightSearchTest, CountsAndScoresAreTheRecountsOnTheResult) {
     ArmSearchResult const& r = result();
     std::vector<ArmViolation> const firing = armFiringViolations(r.layout, k_light);

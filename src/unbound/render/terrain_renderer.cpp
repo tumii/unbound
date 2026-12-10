@@ -139,7 +139,7 @@ TerrainRenderer::TerrainRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat col
     }
 
     // The flattened arrays are sized once up front, and each piece's own vectors are released as
-    // soon as it is appended, so the mesh is never held more than about twice at once.
+    // soon as it is appended.
     std::size_t vertex_total = walls.vertices.size() + cut_walls.vertices.size();
     std::size_t index_total = walls.indices.size() + cut_walls.indices.size();
     for (std::vector<TerrainChunk> const* list : {&chunks, &cut_chunks}) {

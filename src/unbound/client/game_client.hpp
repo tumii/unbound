@@ -55,7 +55,9 @@ class GameClient {
     ///   must start from the same state) -- in practice the Welcome, which carries every agent's
     ///   loadout: the loadout of every agent in `initial` is remembered as if setAgentLoadout had
     ///   been called for it. `local_agent_id` is the server-assigned id of the agent this client
-    ///   controls. Authored actions get consecutive seqs from `first_action_seq` on.
+    ///   controls. Authored actions get consecutive seqs from `first_action_seq` on. The client
+    ///   keeps `map` without its skybox pixels (`dropSkyboxPixels`): it only predicts, never
+    ///   renders the sky.
     /// \pre `first_action_seq > 0`.
     GameClient(GameMap map, std::uint64_t local_agent_id, WorldState initial,
                std::size_t input_log_capacity, std::uint64_t first_action_seq = 1);

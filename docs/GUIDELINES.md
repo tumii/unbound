@@ -69,7 +69,7 @@ and hard rules that matter to the maintainer.
   Write constants as `k_snake_case` directly, never `kCamelCase`: the clang-tidy fix-it turns `kN` into `k_k_n`.
   No declaration shadows an outer one (clang-tidy reports `-Wshadow`); a nested `k_<name>` initialised from a file-scope `k_<name>` reads itself.
 - **Verification:** unit tests (gtest `*_test.cc`) are the safety net — add/adjust them with logic changes.
-  Never test determinism by calling a state-free function twice on the same input: the kernel-identity hashes and the replay tests hold determinism. A call-twice test is only for code with mutable hidden state (a non-const cache written at run time, a memo, private object state, an RNG, the clock, the file system); a function-local `static const` table built at first use counts as state-free.
+  Never test determinism by calling a state-free function twice on the same input: the kernel-identity hashes and the replay tests hold determinism. A call-twice test is only for code with mutable hidden state (a cache whose contents depend on earlier calls, a memo, private object state, an RNG, the clock, the file system); a function-local `static const` table or a write-once value built at first use from the arguments alone (`std::call_once`) counts as state-free.
   Use the game's built-in screenshot key (`bind_screenshot`, default PrintScreen or P) to capture visual state for review.
 - **Data, one source of truth.** Values shown in UI/tools (suit stats, etc.) must read from the game's own tables, never be duplicated.
 - **On-disk formats have no backward compatibility in dev.** Binary/asset formats (`.map.ubd`,…) carry a single current layout — the repo (git) is the version of record.

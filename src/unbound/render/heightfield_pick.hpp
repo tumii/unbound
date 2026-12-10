@@ -36,10 +36,13 @@ inline constexpr int k_heightfield_refine_iterations = 20;
 ///   covering the rounding of the double corner blend in `sampleGround`.
 inline constexpr double k_heightfield_top_slack_mm = 1.0;
 
-/// \brief The highest corner height of layer 0 of `map`'s heightfield in mm: no `sampleGround`
-///   height, on the map or off it (edge-clamped), lies above it by more than rounding.
-/// \detail NaN corners are skipped (a sample that blends one never counts as a crossing). A map
-///   without layers or without a finite layer-0 corner returns +infinity, which bounds nothing.
+/// \brief The highest finite corner height of layer 0 of `map`'s heightfield in mm: when no
+///   corner is infinite, no `sampleGround` height, on the map or off it (edge-clamped), lies above
+///   it by more than rounding.
+/// \detail Non-finite corners are skipped. A NaN corner is harmless (a sample that blends one
+///   never counts as a crossing); with a +infinity corner the result does not bound the ground
+///   near it (`loadMap` rejects non-finite heights, so a loaded map never has one). A map without
+///   layers or without a finite layer-0 corner returns +infinity, which bounds nothing.
 [[nodiscard]] double heightfieldTopMm(GameMap const& map);
 
 /// \brief Raymarches `ray` against layer 0 of `map`'s heightfield and returns the first point
@@ -58,7 +61,8 @@ inline constexpr double k_heightfield_top_slack_mm = 1.0;
 ///   descending ray starting above it skips the samples before its first one at or below it when
 ///   `step_mm` is a whole number of millimetres (whole-millimetre steps add up exactly, so the
 ///   samples taken are the same).
-/// \pre `ground_top_mm` is no lower than `heightfieldTopMm(map)`.
+/// \pre `ground_top_mm` is +infinity, or no layer-0 corner of `map` is infinite and
+///   `ground_top_mm` is no lower than `heightfieldTopMm(map)`.
 /// \todo ISSUE 26-07-31-00 Fix aim and pick raymarch (layer 0)
 [[nodiscard]] HeightfieldHit intersectRayWithHeightfield(
     Ray const& ray, GameMap const& map, double max_distance_mm, double step_mm,

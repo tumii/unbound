@@ -1335,20 +1335,29 @@ TEST(MapDataLayerRoundTrip, ALargeLayerComesBackBitForBitAndNamesADeepBadSample)
     }
 }
 
-// dropSkyboxPixels leaves a map with no cubemap but keeps the stars level and the sun.
+// dropSkyboxPixels leaves a map with no cubemap and keeps every other field.
 TEST(MapDataTest, DropSkyboxPixelsKeepsStarsAndSun) {
     GameMap map = makeMap();
     map.skybox.face_size = 4;
     map.skybox.rgba.assign(6u * 4u * 4u * 4u, std::uint8_t{200});
     map.skybox.stars = 0.25f;
     map.skybox.sun = SkySun{1.0, 0.5, 0.01, {0.9f, 0.8f, 0.7f}, 1.5f, 0.75f};
+    GameMap expected = map;
+    expected.skybox.face_size = 0;
+    expected.skybox.rgba.clear();
     dropSkyboxPixels(map);
     EXPECT_EQ(map.skybox.face_size, 0u);
     EXPECT_TRUE(map.skybox.rgba.empty());
     EXPECT_EQ(map.skybox.stars, 0.25f);
     ASSERT_TRUE(map.skybox.sun.has_value());
     EXPECT_EQ(map.skybox.sun->intensity, 1.5f);
-    EXPECT_EQ(map.layers.size(), 1u);
+    // Every other saved field is kept: the map saves to the same bytes as a copy taken before the
+    // call with only the cube faces removed.
+    std::string const dropped_path = tempPath("dropped_sky.map.ubd");
+    std::string const expected_path = tempPath("expected_sky.map.ubd");
+    saveMap(map, dropped_path);
+    saveMap(expected, expected_path);
+    EXPECT_EQ(fileBytes(dropped_path), fileBytes(expected_path));
 }
 
 }  // namespace

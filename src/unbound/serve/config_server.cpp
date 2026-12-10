@@ -1093,6 +1093,7 @@ OpenReplay& openReplay(ReplayPanel* panel, std::string const& name,
     std::optional<std::string> const map_path = replayMapPath(*panel, stem);
     if (!map_path.has_value()) throw std::runtime_error("map '" + stem + "' not found");
     auto map = std::make_unique<GameMap>(loadMap(*map_path));
+    dropSkyboxPixels(*map);  // only overview frames read this map, never the sky
     panel->open = OpenReplay{name, *stamp, std::move(reader), std::move(map)};
     return *panel->open;
 }

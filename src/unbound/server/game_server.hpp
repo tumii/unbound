@@ -80,14 +80,16 @@ class GameServer {
    public:
     /// \brief Empty world (just the slice); populate it with addAgent -- the dedicated-server
     ///   "players join over time" flow.
-    /// \detail Seeds `m_world.flags` by `seededFlags(map, modeRules())`; at construction the rules
+    /// \detail Keeps `map` without its skybox pixels (`dropSkyboxPixels`; see map()). Seeds
+    ///   `m_world.flags` by `seededFlags(map, modeRules())`; at construction the rules
     ///   are `ModeRules{}`, so a team-0 stand seeds no flag until `setModeRules` turns flag scoring
     ///   on.
     GameServer(GameMap map, Slice slice, std::size_t history_capacity);
 
     /// \brief Pre-composed world -- the listen-server/host flow, where the world already holds
     ///   the host's ego (conventionally k_ego_agent_id) plus any bots.
-    /// \detail Future addAgent ids continue past the highest id already present; likewise future
+    /// \detail Keeps `map` without its skybox pixels (`dropSkyboxPixels`; see map()). Future
+    ///   addAgent ids continue past the highest id already present; likewise future
     ///   addDeployable ids continue past the highest DeployableSpawn::id already in
     ///   `initial.deployables`. `initial.flags` is kept as given when non-empty; an empty vector is
     ///   seeded by `seededFlags(map, modeRules())`, same as the other constructor; at construction
@@ -100,7 +102,8 @@ class GameServer {
 
     /// \brief Replaces the map and world for a new match on `map`, keeping the session's roster
     ///   and chat: a server-administered map change (see server/chat_commands.hpp).
-    /// \detail Replaces `m_map` and `m_world`; `initial.flags` empty is seeded by
+    /// \detail Replaces `m_map` (without its skybox pixels, as the constructors keep it) and
+    ///   `m_world`; `initial.flags` empty is seeded by
     ///   `seededFlags(map, modeRules())`, same as the constructors. Clears the history
     ///   (re-recording the fresh state as its baseline, like a constructor), every
     ///   buffered/queued input, the `lateControlsDropped()`, `lateActionsApplied()`,
@@ -618,7 +621,9 @@ class GameServer {
     [[nodiscard]] std::uint8_t assignAutoTeam(std::uint64_t agent_id);
 
     /// The map the authoritative world runs on -- read for spawn placement (ground height, spawn
-    ///   zones) between ticks, never mutated.
+    ///   zones) between ticks, never mutated after construction or resetWorld. It is the map as
+    ///   given minus its skybox pixels (`dropSkyboxPixels`): `skybox.face_size` is 0 and
+    ///   `skybox.rgba` empty, every other field is as given.
     [[nodiscard]] GameMap const& map() const { return m_map; }
 
     /// \brief Adds a deployable to the authoritative world and returns its id.
