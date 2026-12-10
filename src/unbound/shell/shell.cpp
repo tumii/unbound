@@ -758,8 +758,8 @@ class Frame {
         step_context.top_view_pose = top_view_pose;
         step_context.map = &map;
         CameraState const& cameras = m_s.cameras;
-        std::vector<PlayerState> const targets = spectatorTargets(cameras, m_view);
         if (spectatorCamerasOn(cameras) && m_in.supports_mouselook) {
+            std::vector<PlayerState> const targets = spectatorTargets(cameras, m_view);
             ui::SpectateState const destination_target{true, cameras.spectator_camera.target()};
             if (PlayerState const* const agent = ui::followedAgent(targets, destination_target);
                 agent != nullptr) {

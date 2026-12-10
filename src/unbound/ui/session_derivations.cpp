@@ -252,6 +252,8 @@ std::vector<HudAnnouncement> eventLogFrom(
                 static_cast<float>(run_alpha)});
             continue;
         }
+        double const alpha = eventLogAlpha(age_s);
+        if (alpha <= 0.0) continue;
         std::string const subject_name =
             nameFor(tag.event.subject_agent, roster, others, bot_suit_memory);
         std::string const other_name =
@@ -262,8 +264,6 @@ std::vector<HudAnnouncement> eventLogFrom(
         std::optional<EventLogLine> const log_line =
             eventLogLineFor(tag.event, viewer_agent, viewer_team, actors, speed_unit);
         if (!log_line) continue;
-        double const alpha = eventLogAlpha(age_s);
-        if (alpha <= 0.0) continue;
         out.push_back(
             HudAnnouncement{toHudSegments(log_line->segments, roster, others, stats, palette, true),
                             log_line->tone, static_cast<float>(alpha)});
@@ -283,13 +283,13 @@ std::vector<HudAnnouncement> announcementsFrom(
     std::vector<HudAnnouncement> out;
     for (MatchEventTag const& tag : events) {
         double const age_s = static_cast<double>(now_ns - tag.received_at_ns) / 1e9;
+        double const alpha = announcementAlpha(age_s);
+        if (alpha <= 0.0) continue;
         std::string const subject_name =
             nameFor(tag.event.subject_agent, roster, others, bot_suit_memory);
         std::optional<FlagAnnouncement> const line =
             flagAnnouncementFor(tag.event, viewer_team, subject_name);
         if (!line) continue;
-        double const alpha = announcementAlpha(age_s);
-        if (alpha <= 0.0) continue;
         out.push_back(
             HudAnnouncement{toHudSegments(line->segments, roster, others, {}, palette, false),
                             line->tone, static_cast<float>(alpha)});

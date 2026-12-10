@@ -1397,6 +1397,9 @@ Settings: headphones, default `master_volume_percent`, 3D view. Nothing in the s
   - Correct: the revolver's shot and fly-by sound clearly deeper than the light pistol's, but recognisably the same kind of sound.
   - Wrong: both sound the same.
   - Over-corrected: the revolver sounds like a different weapon class (a launcher or a chaingun), or its fly-by is lost under jet noise.
+- P-AUD-19 Long busy match and loops (`./play` local, `bots = 7`, `game_mode = tdm`, headphones; 15 minutes with chaingun-heavy bots):
+  - Correct: fire sounds only when a round is fired; ski, jet and fly-by loops start and stop as before, and a fly-by still swaps in when a louder round passes while several already whizz.
+  - Wrong: every few minutes a sudden burst of many shots at once with no new firing on screen; a loop that stays silent or hangs on after its source has gone.
 
 ## VGS Voice commands
 Settings: 3D, 1280x720, default input bindings unless a step rebinds; `./play --host`, game_mode ctf, a second `./play --connect 127.0.0.1` on the same team. The scene viewer cannot stage role pages or the Unready label: these steps are their only check.
@@ -3092,6 +3095,9 @@ Build first: `bazel build //...`.
   - Correct: tracers, heads, blasts, flames and shadows slide in and out at the edge with no gap, flicker or late pop-in; the light a blast or a jetting suit throws on the ground near the edge stays put while it is off screen and on screen.
   - In 2D, scroll so tall and wide structures (boxes, ramps, arcs) cross the left and right edges at the closest and the farthest zoom: they slide in whole, outline included.
   - Wrong: any of these appears or vanishes a few pixels inside the screen, or ground lighting near the edge switches on and off as you turn.
+- P-PERF-15 Minimized window (`./play --host`, `bots = 4`; a joiner on a second machine or `./play --connect 127.0.0.1`): watch the host's CPU use in a system monitor, minimize the host window for 30 s, then restore it.
+  - Correct: the host's CPU use drops clearly while minimized; the joiner keeps playing smoothly with no lag spike; on restore the host window shows the live match within a moment and sound never stopped.
+  - Wrong: CPU use unchanged while minimized; the joiner stutters or times out; the restored window shows a stale frame or sound gaps.
 
 ## WIN Windows and packaging
 - P-WIN-01 Windows portable build (`WINDOWS.md`): sound steps P-AUD-01, P-AUD-03, P-AUD-10 give the same result with no extra latency.

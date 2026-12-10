@@ -230,9 +230,15 @@ std::optional<app::BodyInputRoute> debugSpectateRoute(CameraState const& state) 
 }
 
 std::vector<PlayerState> spectatorTargets(CameraState const& state, SessionView const& view) {
-    std::vector<PlayerState> targets = *view.others;
-    if (state.debug_spectate && view.local.has_body) targets.push_back(view.local.state);
+    std::vector<PlayerState> targets;
+    refillSpectatorTargets(state, view, &targets);
     return targets;
+}
+
+void refillSpectatorTargets(CameraState const& state, SessionView const& view,
+                            std::vector<PlayerState>* targets) {
+    targets->assign(view.others->begin(), view.others->end());
+    if (state.debug_spectate && view.local.has_body) targets->push_back(view.local.state);
 }
 
 ui::CameraTuning cameraTuningFrom(GameConfig const& config) {

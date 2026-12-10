@@ -7,6 +7,9 @@
 #include <algorithm>
 #include <cstdint>
 #include <random>
+#include <span>
+#include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -64,7 +67,7 @@ TEST(DurationStatsTest, NanosecondsInMicrosecondsOut) {
 }
 
 TEST(SummarizeTest, NoFramesIsEmpty) {
-    ThreadSummary const s = summarize("t", {}, 1000);
+    ThreadSummary const s = summarize("t", std::span<FrameRecord const>{}, 1000);
     EXPECT_EQ(s.thread_name, "t");
     EXPECT_EQ(s.frames, 0);
     EXPECT_EQ(s.frame.max_us, 0.0);
@@ -146,6 +149,66 @@ TEST(SummarizeTest, ShareIsZeroWhenFramesTakeNoTime) {
     ThreadSummary const s = summarize("t", f, std::nullopt);
     ASSERT_EQ(s.scopes.size(), 1u);
     EXPECT_EQ(s.scopes[0].share, 0.0);
+}
+
+TEST(SummarizeTest, OneNameSpelledInSeparateBuffersIsOneScope) {
+    std::string const first = "scope";
+    std::string const second = "scope";
+    std::vector<FrameRecord> const f = {frame(0, 1000, {{first, 0, 10, 0}}),
+                                        frame(1000, 1000, {{second, 1000, 30, 0}})};
+    ThreadSummary const s = summarize("t", f, std::nullopt);
+    ASSERT_EQ(s.scopes.size(), 1u);
+    EXPECT_EQ(s.scopes[0].calls, 2);
+    EXPECT_EQ(s.scopes[0].total_ns, 40);
+}
+
+void expectSameStats(DurationStats const& a, DurationStats const& b) {
+    EXPECT_EQ(a.mean_us, b.mean_us);
+    EXPECT_EQ(a.p50_us, b.p50_us);
+    EXPECT_EQ(a.p95_us, b.p95_us);
+    EXPECT_EQ(a.p99_us, b.p99_us);
+    EXPECT_EQ(a.max_us, b.max_us);
+}
+
+TEST(SummarizeTest, PointedFramesSummarizeAsTheFramesThemselves) {
+    std::vector<std::string> const owned_names = {"alpha", "beta", "gamma"};
+    std::vector<std::string_view> const names = {"alpha",        "delta",        owned_names[0],
+                                                 owned_names[1], owned_names[2], "beta"};
+    std::mt19937 rng(7);
+    std::uniform_int_distribution<std::int64_t> duration(0, 5000);
+    std::uniform_int_distribution<std::size_t> pick(0, names.size() - 1);
+    std::uniform_int_distribution<int> count(0, 6);
+    std::vector<FrameRecord> frames;
+    for (int i = 0; i < 200; ++i) {
+        std::vector<ScopeEvent> scopes;
+        for (int n = count(rng); n > 0; --n) {
+            scopes.push_back(ScopeEvent{.name = names[pick(rng)],
+                                        .start_ns = i * 10'000,
+                                        .duration_ns = duration(rng),
+                                        .depth = static_cast<std::uint8_t>(n % 3)});
+        }
+        frames.push_back(frame(i * 10'000, duration(rng) * 2, std::move(scopes)));
+    }
+    std::vector<FrameRecord const*> pointed;
+    for (FrameRecord const& f : frames) pointed.push_back(&f);
+
+    ThreadSummary const direct = summarize("t", frames, 4000);
+    ThreadSummary const via = summarize("t", std::span<FrameRecord const* const>(pointed), 4000);
+    EXPECT_EQ(via.frames, direct.frames);
+    EXPECT_EQ(via.over_budget, direct.over_budget);
+    EXPECT_EQ(via.slow_frames, direct.slow_frames);
+    expectSameStats(via.frame, direct.frame);
+    ASSERT_EQ(via.scopes.size(), direct.scopes.size());
+    ASSERT_EQ(direct.scopes.size(), 4u);
+    for (std::size_t i = 0; i < via.scopes.size(); ++i) {
+        EXPECT_EQ(via.scopes[i].name, direct.scopes[i].name);
+        EXPECT_EQ(via.scopes[i].depth, direct.scopes[i].depth);
+        EXPECT_EQ(via.scopes[i].calls, direct.scopes[i].calls);
+        EXPECT_EQ(via.scopes[i].frames_with, direct.scopes[i].frames_with);
+        EXPECT_EQ(via.scopes[i].total_ns, direct.scopes[i].total_ns);
+        EXPECT_EQ(via.scopes[i].share, direct.scopes[i].share);
+        expectSameStats(via.scopes[i].per_frame, direct.scopes[i].per_frame);
+    }
 }
 
 }  // namespace

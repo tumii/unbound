@@ -83,6 +83,8 @@ class ThreadProfile {
     std::vector<std::size_t> m_open_scopes;
     std::optional<std::int64_t> m_first_frame_start_ns;
     bool m_ends_monotonic = true;
+    /// Scope events the last ended frame recorded; a new frame reserves that many.
+    std::size_t m_last_frame_scopes = 0;
 };
 
 /// \brief Makes `profile` the calling thread's current profile (nullptr: none); returns the one it

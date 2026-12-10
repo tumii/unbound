@@ -27,4 +27,12 @@ namespace unbound::shell {
     return std::max<std::int64_t>(target - elapsed_ns, 0);
 }
 
+/// \brief The frame-rate cap to pace this frame with: k_min_render_fps while the window shows
+///   nothing (`window_shows_nothing`: minimized or occluded), else `max_render_fps`.
+/// \detail A hidden window still runs its frames so restore and quit arrive, only at the lowest
+///   cap; the sim and session threads do not depend on the frame rate. Pure, constexpr.
+[[nodiscard]] constexpr double frameRateCap(double max_render_fps, bool window_shows_nothing) {
+    return window_shows_nothing ? unbound::k_min_render_fps : max_render_fps;
+}
+
 }  // namespace unbound::shell

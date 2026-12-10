@@ -9,6 +9,7 @@
 #include <span>
 #include <tuple>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 #include "src/unbound/net/game_events.hpp"
@@ -51,8 +52,22 @@ void SoundDiffer::emit(std::vector<ProjectileState> const& projectiles,
                                    .tape_epoch_ns = epoch_ns});
         }
     }
-    if (m_seen_projectiles.size() > 4096) m_seen_projectiles.clear();
-    if (m_seen_explosions.size() > 4096) m_seen_explosions.clear();
+    if (m_seen_projectiles.size() > k_seen_set_prune_threshold) {
+        std::unordered_set<std::uint64_t> still_offered;
+        for (ProjectileState const& p : projectiles) {
+            if (projectileBody(p) != weapon::ProjectileType::k_flag)
+                still_offered.insert(p.spawn.id);
+        }
+        m_seen_projectiles = std::move(still_offered);
+    }
+    if (m_seen_explosions.size() > k_seen_set_prune_threshold) {
+        decltype(m_seen_explosions) still_offered;
+        for (Explosion const& e : explosions) {
+            still_offered.emplace(toNanos(e.spawn_timestamp), toMillimeters(e.position.x),
+                                  toMillimeters(e.position.y), toMillimeters(e.position.z));
+        }
+        m_seen_explosions = std::move(still_offered);
+    }
 }
 
 void SoundDiffer::reset() {

@@ -401,6 +401,35 @@ TEST(SoundDifferTest, ResetMakesASeenProjectileAndExplosionSoundAgain) {
     EXPECT_EQ(countKind(out, SoundKind::k_explosion), 1u);
 }
 
+TEST(SoundDifferTest, PassingThePruneThresholdNeverResoundsWhatIsStillOffered) {
+    std::size_t const threshold = SoundDiffer::k_seen_set_prune_threshold;
+    std::vector<ProjectileState> history;
+    std::vector<Explosion> blasts;
+    for (std::size_t i = 1; i <= threshold; ++i) {
+        history.push_back(projectile(i, 1, k_disc_weapon));
+        blasts.push_back(explosion(10'000'000, static_cast<std::int64_t>(i)));
+    }
+    SoundDiffer differ;
+    SoundQueue queue;
+    differ.emit(history, blasts, {}, SoundOrigin::k_local, k_now, k_epoch, &queue);
+    ASSERT_EQ(countKind(queue.drain(), SoundKind::k_fire), threshold);
+
+    std::uint64_t const fresh_id = threshold + 1;
+    std::int64_t const fresh_x = static_cast<std::int64_t>(threshold) + 1;
+    std::vector<ProjectileState> const in_flight{projectile(1, 1, k_disc_weapon),
+                                                 projectile(2, 1, k_disc_weapon),
+                                                 projectile(fresh_id, 1, k_disc_weapon)};
+    std::vector<Explosion> const live_blasts{explosion(10'000'000, 1),
+                                             explosion(10'000'000, fresh_x)};
+    differ.emit(in_flight, live_blasts, {}, SoundOrigin::k_local, k_now + 10, k_epoch, &queue);
+    std::vector<SoundEvent> const passing = queue.drain();
+    EXPECT_EQ(countKind(passing, SoundKind::k_fire), 1u);
+    EXPECT_EQ(countKind(passing, SoundKind::k_explosion), 1u);
+
+    differ.emit(in_flight, live_blasts, {}, SoundOrigin::k_local, k_now + 20, k_epoch, &queue);
+    EXPECT_TRUE(queue.drain().empty());
+}
+
 // ---- pushMineSoundCues -------------------------------------------------------------------
 
 MineSoundCueOut cue(std::uint64_t id, MineSoundCue kind, std::int64_t x_mm) {
