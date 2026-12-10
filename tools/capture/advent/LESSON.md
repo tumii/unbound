@@ -79,5 +79,3 @@ length = logo_ms + title_ms + sum(segments) + summary_ms + ad_ms - (runs + 3) * 
 ```
 
 `runs` is the number of maximal runs of equal `point` among consecutive segments; a split lasts `out_ms - in_ms`, a grid `duration_ms`.
-
-ISSUE 26-12-08-62: `tools/clip_edit/edit.py` fails when a fade follows a cut, so a lesson with two consecutive segments of the same point does not render until that issue is closed; `--dry-run` is unaffected.
