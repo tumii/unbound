@@ -155,6 +155,32 @@ cc_test(
     ],
 )
 
+# Smoke: a scripted roam scene recorded by runSceneReplay, published through SpoolPublisher; agent
+# 1's scripted controls show in SessionView::replay_inputs.
+cc_test(
+    name = "scene_replay_inputs_smoke_test",
+    srcs = ["scene_replay_inputs_smoke_test.cc"],
+    data = ["//maps:t2_katabatic"],
+    deps = [
+        ":scene_replay_args",
+        ":scene_replay_run",
+        "//src/unbound/audio:sound_queue",
+        "//src/unbound/config",
+        "//src/unbound/config:loadout_config",
+        "//src/unbound/replay:codec",
+        "//src/unbound/replay:playback",
+        "//src/unbound/session:session_feed",
+        "//src/unbound/session:session_view",
+        "//src/unbound/shell:session_datums",
+        "//src/unbound/world:map_data",
+        "//tools/scene_viewer:scene_map",
+        "//tools/scene_viewer:scene_runner",
+        "//unbound/common:units",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Smoke: the binary spawned with the demo scene's arguments; its file decodes and its `--trace -`
 # stdout equals runSceneReplay's trace.
 cc_test(

@@ -76,6 +76,8 @@ class SessionViewBuilder {
     void setHit(HitConfirmation hit);
     /// \brief Replaces `SessionView::agent_debug` with a fresh shared_ptr over `samples`.
     void setAgentDebug(std::vector<AgentDebugSample> samples);
+    /// \brief Replaces `SessionView::replay_inputs` with a fresh shared_ptr over `inputs`.
+    void setReplayInputs(std::vector<ReplayAgentInput> inputs);
     /// \brief Replaces `SessionView::tutorial`.
     void setTutorial(std::optional<ui::TutorialView> view);
     /// \brief Replaces `SessionView::connect`.

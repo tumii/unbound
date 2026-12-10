@@ -327,6 +327,18 @@ void SpoolPublisher::publish(replay::ReplayReader& reader, replay::PlaybackClock
         }
         m_decode_failing = true;
     }
+    std::vector<ReplayAgentInput> inputs;
+    if (!m_decode_failing) {
+        try {
+            for (replay::RecordedAgentInput const& recorded :
+                 reader.inputsAt(position, k_replay_input_edge_hold_ns * ns)) {
+                inputs.push_back(ReplayAgentInput{recorded.agent_id, recorded.input});
+            }
+        } catch (std::exception const&) {
+            inputs.clear();
+        }
+    }
+    view->setReplayInputs(std::move(inputs));
 
     view->setWorld(world, k_unspawned_agent_id, Vec3i{0, 0, 0}, ui::BodilessKind::k_watching,
                    k_spectator_team);
