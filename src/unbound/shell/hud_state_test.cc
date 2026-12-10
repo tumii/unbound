@@ -848,6 +848,151 @@ TEST(HudStateInputFromTest, UnsetPlayFieldStaysUnset) {
               std::nullopt);
 }
 
+// -- followedReplayKeys -----------------------------------------------------------------------
+
+// A replay view whose recorded inputs are `entries`, playback active.
+SessionView replayView(std::vector<ReplayAgentInput> entries, bool active = true) {
+    SessionView view;
+    view.replay_playback.active = active;
+    view.replay_inputs = std::make_shared<std::vector<ReplayAgentInput> const>(std::move(entries));
+    return view;
+}
+
+ReplayAgentInput jettingEntry(std::uint64_t agent_id) {
+    ReplayAgentInput e;
+    e.agent_id = agent_id;
+    e.input.controls.jet_held = true;
+    return e;
+}
+
+TEST(FollowedReplayKeysTest, InactivePlaybackYieldsNulloptEvenWithAMatchingEntry) {
+    PlayerState const followed = makeSnapshot(4, 0);
+    SessionView const view = replayView({jettingEntry(4)}, false);
+    EXPECT_EQ(followedReplayKeys(view, &followed), std::nullopt);
+}
+
+TEST(FollowedReplayKeysTest, NullFollowedYieldsNullopt) {
+    SessionView const view = replayView({jettingEntry(4)});
+    EXPECT_EQ(followedReplayKeys(view, nullptr), std::nullopt);
+}
+
+TEST(FollowedReplayKeysTest, NoEntryForTheFollowedAgentYieldsNullopt) {
+    PlayerState const followed = makeSnapshot(4, 0);
+    EXPECT_EQ(followedReplayKeys(replayView({jettingEntry(3), jettingEntry(5)}), &followed),
+              std::nullopt);
+    EXPECT_EQ(followedReplayKeys(replayView({}), &followed), std::nullopt);
+}
+
+TEST(FollowedReplayKeysTest, AMatchingEntryGivesTheSameLevelsAsHudKeyLevelsFromInput) {
+    struct Case {
+        std::function<void(PlayerInputState&)> set;
+        char const* label;
+    };
+    std::vector<Case> const cases = {
+        {[](PlayerInputState&) {}, "nothing held"},
+        {[](PlayerInputState& s) { s.controls.jet_held = true; }, "jet_held"},
+        {[](PlayerInputState& s) { s.controls.thrust_z = 1; }, "thrust_z up"},
+        {[](PlayerInputState& s) { s.controls.thrust_z = -1; }, "thrust_z down"},
+        {[](PlayerInputState& s) { s.controls.thrust_z = 0; }, "thrust_z zero"},
+        {[](PlayerInputState& s) { s.controls.move_left = true; }, "move_left"},
+        {[](PlayerInputState& s) { s.controls.move_right = true; }, "move_right"},
+        {[](PlayerInputState& s) { s.controls.move_forward = true; }, "move_forward"},
+        {[](PlayerInputState& s) { s.controls.move_back = true; }, "move_back"},
+        {[](PlayerInputState& s) { s.controls.ski_held = true; }, "ski_held"},
+        {[](PlayerInputState& s) { s.controls.laser_held = true; }, "laser_held"},
+        {[](PlayerInputState& s) { s.intents.jump_pressed = true; }, "jump_pressed"},
+        {[](PlayerInputState& s) { s.intents.reload_pressed = true; }, "reload_pressed"},
+        {[](PlayerInputState& s) {
+             s.controls.jet_held = true;
+             s.controls.thrust_z = 1;
+             s.controls.move_forward = true;
+             s.controls.move_left = true;
+         },
+         "jet, up, forward and left together"},
+    };
+    PlayerState const followed = makeSnapshot(7, 0);
+    for (Case const& c : cases) {
+        SCOPED_TRACE(c.label);
+        ReplayAgentInput e;
+        e.agent_id = 7;
+        c.set(e.input);
+        std::optional<HudKeyLevels> const keys = followedReplayKeys(replayView({e}), &followed);
+        ASSERT_TRUE(keys.has_value());
+        EXPECT_TRUE(sameKeyLevels(*keys, hudKeyLevelsFromInput(e.input)));
+    }
+}
+
+TEST(FollowedReplayKeysTest, FireLightsForFireHeldFirePressedOrBothAndNotForNeither) {
+    struct Case {
+        bool held;
+        bool pressed;
+        bool lit;
+    };
+    PlayerState const followed = makeSnapshot(2, 0);
+    for (Case const c : {Case{false, false, false}, Case{true, false, true},
+                         Case{false, true, true}, Case{true, true, true}}) {
+        SCOPED_TRACE(::testing::Message() << "held=" << c.held << " pressed=" << c.pressed);
+        ReplayAgentInput e;
+        e.agent_id = 2;
+        e.input.controls.fire_held = c.held;
+        e.input.intents.fire_pressed = c.pressed;
+        std::optional<HudKeyLevels> const keys = followedReplayKeys(replayView({e}), &followed);
+        ASSERT_TRUE(keys.has_value());
+        EXPECT_EQ(keys->fire, c.lit);
+        HudKeyLevels others = *keys;
+        others.fire = false;
+        EXPECT_TRUE(sameKeyLevels(others, HudKeyLevels{}));
+    }
+}
+
+TEST(FollowedReplayKeysTest, TheFirstOfTwoEntriesWithTheSameIdWins) {
+    PlayerState const followed = makeSnapshot(9, 0);
+    ReplayAgentInput first;
+    first.agent_id = 9;
+    first.input.controls.move_left = true;
+    ReplayAgentInput second;
+    second.agent_id = 9;
+    second.input.controls.move_right = true;
+    std::optional<HudKeyLevels> const keys =
+        followedReplayKeys(replayView({first, second}), &followed);
+    ASSERT_TRUE(keys.has_value());
+    EXPECT_TRUE(sameKeyLevels(*keys, HudKeyLevels{.move_left = true}));
+}
+
+// -- hudStateInputFrom: the keymap's keys -------------------------------------------------------
+
+TEST(HudStateInputFromTest, AMatchingReplayEntryReplacesTheShellKeysAndMarksThemFollowed) {
+    PlayerState const followed = makeSnapshot(3, 0);
+    ShellHudInputs shell;
+    shell.followed = &followed;
+    shell.keys = HudKeyLevels{.down = true, .reload = true};
+    ReplayAgentInput e = jettingEntry(3);
+    HudStateInput const input = hudStateInputFrom(replayView({e}), shell);
+    EXPECT_TRUE(sameKeyLevels(input.keys, HudKeyLevels{.jet = true}));
+    EXPECT_TRUE(input.keymap_followed);
+}
+
+TEST(HudStateInputFromTest, WithoutAMatchingReplayEntryTheShellKeysStayAndAreNotFollowed) {
+    PlayerState const followed = makeSnapshot(3, 0);
+    ShellHudInputs shell;
+    shell.followed = &followed;
+    shell.keys = HudKeyLevels{.down = true, .reload = true};
+    for (SessionView const& view :
+         {replayView({jettingEntry(8)}), replayView({jettingEntry(3)}, false), SessionView{}}) {
+        HudStateInput const input = hudStateInputFrom(view, shell);
+        EXPECT_TRUE(sameKeyLevels(input.keys, shell.keys));
+        EXPECT_FALSE(input.keymap_followed);
+    }
+}
+
+TEST(BuildHudStateTest, KeymapFollowedIsCarriedToTheHudState) {
+    for (bool const followed : {false, true}) {
+        HudStateInput input;
+        input.keymap_followed = followed;
+        EXPECT_EQ(buildHudState(input).keymap_followed, followed);
+    }
+}
+
 // Smoke: drop's round play field reaches the default layout's minimap through the shell entry
 // points.
 TEST(MinimapPlayFieldSmokeTest, DropsCircleFieldDrawsTheDefaultMinimapRoundAndFitted) {
