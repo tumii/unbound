@@ -2,7 +2,11 @@
 
 #pragma once
 
+#include <vector>
+
 #include "src/unbound/render/camera3d.hpp"
+#include "src/unbound/world/structure_bounds.hpp"
+#include "unbound/structure/structure_primitive.hpp"
 
 // Camera placement against the map's solid volume. resolveCameraBoom places
 // the third-person and chase cameras: a boom from inside the framed body over
@@ -69,6 +73,30 @@ struct SpringArmResult {
 ///   inclusive). With clearance_mm == 0 the 15 points coincide and this is "p is not solid".
 ///   Deployables are not tested. Pure.
 [[nodiscard]] bool cameraPointClear(GameMap const& map, Vec3 const& p, double clearance_mm);
+
+/// \brief A structure of the map a camera test may meet, with its `structureBounds`.
+struct CameraObstacle {
+    StructurePrimitive const* structure = nullptr;
+    StructureBounds bounds;
+};
+
+/// \brief Every structure a `cameraPointClear` test with `clearance_mm` or less can meet for a
+///   point inside the box [lo, hi] (closed), in `map.structures` order: the structures whose
+///   `structureBounds`, padded by `clearance_mm`, overlap the box, less those the map's structure
+///   grid shows cannot reach it.
+/// \pre `map.structure_grid` was built over `map.structures` as they are now, or does not cover
+///   their count (then every structure is visited); `lo <= hi` on each axis.
+/// \detail Gathering once lets a caller test many points of one box without visiting the map's
+///   structures per point. Pure.
+[[nodiscard]] std::vector<CameraObstacle> cameraObstacles(GameMap const& map, Vec3 const& lo,
+                                                          Vec3 const& hi, double clearance_mm);
+
+/// \brief `cameraPointClear(map, p, clearance_mm)`, testing structures from `obstacles` only.
+/// \pre `obstacles` is `cameraObstacles(map, lo, hi, c)` for a box [lo, hi] holding `p` and
+///   `c >= clearance_mm`; then the result equals `cameraPointClear(map, p, clearance_mm)`.
+[[nodiscard]] bool cameraPointClear(GameMap const& map,
+                                    std::vector<CameraObstacle> const& obstacles, Vec3 const& p,
+                                    double clearance_mm);
 
 /// \brief Where a third-person or chase camera stands: the boom from `base` (a point inside the
 ///   framed body) up to `pivot`, then out along `desired - pivot`, stopped before the first point

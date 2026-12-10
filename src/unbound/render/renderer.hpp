@@ -6,6 +6,7 @@
 
 #include <cstdint>
 #include <deque>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -117,6 +118,41 @@ void drawPlayBounds2D(SDL_Renderer* renderer, Camera const& camera, GameMap cons
                       Slice const& slice, int window_width, int window_height, bool ego_has_body,
                       double ego_x_mm, double ego_y_mm, double draw_distance_mm);
 
+/// \brief The slice-coordinate range [s_min_mm, s_max_mm] a 2D view shows.
+struct SliceWindowMm {
+    double s_min_mm = 0.0;
+    double s_max_mm = 0.0;
+};
+
+/// \brief The slice-coordinate range `camera` shows across a window `window_width` pixels wide:
+///   [(0 - origin_screen_x) / pixels_per_mm, (window_width - origin_screen_x) / pixels_per_mm].
+/// \pre camera.pixels_per_mm > 0.
+[[nodiscard]] SliceWindowMm cameraSliceWindow(Camera const& camera, int window_width);
+
+/// \brief The local x and z extent of the arc `(radius_mm * sin(a), -radius_mm * cos(a))` for a
+///   in the closed sweep from `sweep_start_rad` to `sweep_start_rad + sweep_rad` (either sign).
+struct ArcSliceExtent {
+    double x_min_mm = 0.0;
+    double x_max_mm = 0.0;
+    double z_min_mm = 0.0;
+    double z_max_mm = 0.0;
+};
+
+/// \brief The exact `ArcSliceExtent` of an arc: its two end points plus every multiple of pi/2
+///   inside the sweep, where the curve reaches its x or z extreme (±radius_mm). Pure.
+[[nodiscard]] ArcSliceExtent arcSliceExtent(double radius_mm, double sweep_start_rad,
+                                            double sweep_rad);
+
+/// \brief A plan radius about (center_x_mm, center_y_mm) holding everything drawStructureSlices
+///   draws for `s` on any slice: a slice line farther than this from the centre draws nothing,
+///   and every drawn point's slice coordinate lies within this of the centre's.
+/// \detail Untilted, untapered boxes and wedges: the footprint half diagonal; untilted arcs:
+///   hypot(|radius|, |length| / 2) (the drawn silhouette box); untilted bends: sqrt(2) times
+///   (|bend_radius| + |radius| + max(0, thickness)) (the footprint box); frustum: the larger
+///   radius; sphere: the radius; tilted structures, tapered boxes and capsules: the bounding
+///   sphere radius (they draw their exact cut). Each grows by 1 mm for rounding. Pure.
+[[nodiscard]] double structureSliceReachMm(StructurePrimitive const& s);
+
 /// \brief Draws each of `structures`'s intersection with the vertical slice plane as a filled,
 ///   outlined cross-section (2D is a horizontal cut, so this is all it can honestly show of a
 ///   structure), in `fill_color`/`outline_color` at `outline_thickness_px`.
@@ -124,9 +160,9 @@ void drawPlayBounds2D(SDL_Renderer* renderer, Camera const& camera, GameMap cons
 ///   or wedge (`structureTilted`) draw the exact convex polygon of their `structureSlicePoints`
 ///   (world/structure_section.hpp; ordered around their centroid), nothing when fewer than three
 ///   points exist; wedges are exact trapezoids; arcs are approximated by their
-///   bounding cross-section, a sloped arc's lifted by slope * local y at each end of the span (a
-///   parallelogram); a bend is approximated by its bounding cross-section's z extent over the span
-///   where the slice crosses its plan-view footprint rectangle (structureFootprint).
+///   bounding cross-section (arcSliceExtent), a sloped arc's lifted by slope * local y at each end
+///   of the span (a parallelogram); a bend is approximated by its bounding cross-section's z extent
+///   over the span where the slice crosses its plan-view footprint rectangle (structureFootprint).
 ///   `outline_thickness_px <= 1.0` draws a plain 1px loop; a larger value grows the loop outward
 ///   from its own centroid in ~0.5px steps. Call after drawGround so the silhouettes sit over the
 ///   terrain curtain. `drawDeployableSlices` (below) reuses this for a single deployable's own
@@ -140,17 +176,23 @@ void drawPlayBounds2D(SDL_Renderer* renderer, Camera const& camera, GameMap cons
 ///   `(s0, center_z)` of radius `sqrt(R^2 - d^2)`, nothing when `d >= R`; a capsule draws the
 ///   polygon of its `structureSlicePoints` (support points on its exact cut, refined until each
 ///   edge lies within `k_capsule_slice_gap_mm` of it), nothing when the plane misses it.
+///   A structure farther from the slice line than `structureSliceReachMm`, or (with `visible`)
+///   whose reach about its slice coordinate misses `visible` padded by the outline width, is
+///   skipped before any per-kind work; those draw nothing on screen anyway.
 /// \pre Every capsule has radius_mm > 0 and half_z_mm >= 0.
 void drawStructureSlices(SDL_Renderer* renderer, Camera const& camera,
                          std::span<StructurePrimitive const> structures, Slice const& slice,
                          SDL_FColor fill_color, SDL_FColor outline_color,
-                         float outline_thickness_px = 1.0f);
+                         float outline_thickness_px = 1.0f,
+                         std::optional<SliceWindowMm> visible = std::nullopt);
 
 /// \brief Draws each map structure's slice cross-section (drawStructureSlices, 1px outline) in
 ///   its own resolved style: `sliceStructureColors(s.style)` (overview/overview_structures.hpp),
-///   fill and outline, structure by structure in order.
+///   fill and outline, structure by structure in order. `visible` culls as in
+///   drawStructureSlices.
 void drawStyledStructureSlices(SDL_Renderer* renderer, Camera const& camera,
-                               std::span<StructurePrimitive const> structures, Slice const& slice);
+                               std::span<StructurePrimitive const> structures, Slice const& slice,
+                               std::optional<SliceWindowMm> visible = std::nullopt);
 
 /// \brief Draws every deployable's box cross-section (via drawStructureSlices) plus a
 ///   hitpoint(+shield) bar 300mm above its top, spanning its own slice-cut width.

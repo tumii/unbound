@@ -46,7 +46,9 @@ struct TracerParams {
 /// \detail Samples run from just behind the head to the point that is window_ns
 ///   old, gap-filled between consecutive path points (spacing by fill_step_mm)
 ///   and faded to zero by age within the window. The head itself is not emitted
-///   -- the caller draws it as a crisp opaque sphere on top.
+///   -- the caller draws it as a crisp opaque sphere on top. With non-increasing
+///   timestamps, no point after the first one at least window_ns old changes
+///   the result, so a caller may end the path there.
 /// \todo ISSUE 26-07-18-00 Rework projectile trails and fix trail start artifacts
 [[nodiscard]] std::vector<TracerSample> buildTracerStreak(
     std::span<TracerPathPoint const> path_head_first, TracerParams const& params,
@@ -69,6 +71,8 @@ struct TracerCone {
 ///   edge, where a straddling segment is cut (position linear in time). Consecutive cones share
 ///   their joint exactly (`cones[i].end == cones[i+1].start`, same radius and alpha). Pairs with
 ///   equal positions are skipped. Empty for a path of fewer than 2 points or `window_ns <= 0`.
+///   No point after the first one at least `window_ns` old changes the result, so a caller may
+///   end the path there.
 /// \pre `path_head_first` timestamps are non-increasing; `params.base_radius_mm >= 0`.
 [[nodiscard]] std::vector<TracerCone> buildTracerCones(
     std::span<TracerPathPoint const> path_head_first, TracerParams const& params,

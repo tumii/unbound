@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <vector>
 
 #include "src/unbound/render/camera_arm.hpp"
 #include "src/unbound/ui/spectate.hpp"
@@ -247,8 +248,17 @@ void SpectatorCamera::startFlight(bool to_agent) {
 }
 
 Vec3d clippedFlyMove(GameMap const& map, Vec3d const& from, Vec3d const& to, double clearance_mm) {
+    // Every tested point lies between `from` and `to` on each axis; the 1 mm slack covers the
+    // rounding of the accumulated steps.
+    render3d::Vec3 const lo{std::min(from.x, to.x) - 1.0, std::min(from.y, to.y) - 1.0,
+                            std::min(from.z, to.z) - 1.0};
+    render3d::Vec3 const hi{std::max(from.x, to.x) + 1.0, std::max(from.y, to.y) + 1.0,
+                            std::max(from.z, to.z) + 1.0};
+    std::vector<render3d::CameraObstacle> const obstacles =
+        render3d::cameraObstacles(map, lo, hi, clearance_mm);
     auto const clear = [&](Vec3d const& p) {
-        return render3d::cameraPointClear(map, render3d::Vec3{p.x, p.y, p.z}, clearance_mm);
+        return render3d::cameraPointClear(map, obstacles, render3d::Vec3{p.x, p.y, p.z},
+                                          clearance_mm);
     };
     if (!clear(from)) return to;
     Vec3d const delta = to - from;

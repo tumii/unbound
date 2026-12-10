@@ -4,6 +4,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <functional>
 
@@ -228,6 +229,62 @@ TEST(HeightfieldHitOrFarPoint, AGroundCrossingBeyondMaxDistanceIsAMiss) {
     Vec3 const aim = heightfieldHitOrFarPoint(ray, map, 50'000.0, 500.0);
 
     EXPECT_NEAR(aim.z, 50'000.0, 1e-6);
+}
+
+TEST(HeightfieldTopMm, IsTheHighestFiniteLayerZeroCornerInMillimetres) {
+    GameMap map = makeMap(40.0, 40.0, 4.0, [](double x_m, double y_m) { return 0.1 * x_m - y_m; });
+    map.layers[0].heights_m[3] = std::nanf("");
+
+    double expected_mm = -1e30;
+    for (std::size_t i = 0; i < map.layers[0].heights_m.size(); ++i) {
+        if (i == 3) continue;
+        expected_mm =
+            std::max(expected_mm, static_cast<double>(map.layers[0].heights_m[i]) * 1000.0);
+    }
+
+    EXPECT_DOUBLE_EQ(heightfieldTopMm(map), expected_mm);
+}
+
+TEST(HeightfieldTopMm, AMapWithoutLayersBoundsNothing) {
+    EXPECT_TRUE(std::isinf(heightfieldTopMm(GameMap{})));
+    EXPECT_GT(heightfieldTopMm(GameMap{}), 0.0);
+}
+
+// The top bound only saves samples: over rolling terrain, rays rising, level and descending, from
+// above and below the top, on and off the map, give bit-identical results with and without it.
+TEST(HeightfieldPick, TheGroundTopBoundNeverChangesTheResult) {
+    GameMap const map = makeMap(400.0, 400.0, 4.0, [](double x_m, double y_m) {
+        return 30.0 * std::sin(x_m * 0.05) * std::cos(y_m * 0.03) + 0.02 * x_m;
+    });
+    double const top_mm = heightfieldTopMm(map);
+    int hits = 0;
+    int misses = 0;
+    for (double origin_z : {-50'000.0, 10'000.0, 45'000.0, 120'000.0, 2'000'000.0}) {
+        for (double dz : {-1.0, -0.3, -0.05, -0.001, 0.0, 0.002, 0.2, 1.0}) {
+            for (double step : {500.0, 250.0, 333.3}) {
+                Ray const ray{{-150'000.0 + origin_z * 0.01, 20'000.0, origin_z}, {1.0, 0.4, dz}};
+                HeightfieldHit const plain =
+                    intersectRayWithHeightfield(ray, map, 3'000'000.0, step);
+                HeightfieldHit const bounded =
+                    intersectRayWithHeightfield(ray, map, 3'000'000.0, step, top_mm);
+                ASSERT_EQ(plain.hit, bounded.hit) << origin_z << " " << dz << " " << step;
+                if (plain.hit) {
+                    ++hits;
+                    EXPECT_EQ(plain.point.x, bounded.point.x);
+                    EXPECT_EQ(plain.point.y, bounded.point.y);
+                    EXPECT_EQ(plain.point.z, bounded.point.z);
+                } else {
+                    ++misses;
+                }
+                Vec3 const far_plain = heightfieldHitOrFarPoint(ray, map, 3'000'000.0, step);
+                Vec3 const far_bounded =
+                    heightfieldHitOrFarPoint(ray, map, 3'000'000.0, step, top_mm);
+                EXPECT_EQ(far_plain.z, far_bounded.z);
+            }
+        }
+    }
+    EXPECT_GT(hits, 0);
+    EXPECT_GT(misses, 0);
 }
 
 }  // namespace

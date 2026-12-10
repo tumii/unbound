@@ -3,6 +3,7 @@
 #ifndef UNBOUND_APP_VIEW_CAMERAS_HPP
 #define UNBOUND_APP_VIEW_CAMERAS_HPP
 
+#include <limits>
 #include <optional>
 
 #include "src/unbound/render/camera3d.hpp"
@@ -162,10 +163,11 @@ void updateFirstPersonCamera(unbound::render3d::Camera3D* camera,
 /// \brief Screen pixel -> world point on the terrain via `map_camera`, the 3D counterpart of
 ///   birdsEyeScreenToWorld.
 /// \detail Returns nullopt when the ray misses the terrain (e.g. a click on empty sky past the
-///   map edge).
+///   map edge). `ground_top_mm` (normally `render3d::heightfieldTopMm(map)`) only bounds the
+///   march and never changes the result (see `render3d::intersectRayWithHeightfield`).
 [[nodiscard]] std::optional<unbound::Vec3d> pickMapWorld(
     unbound::render3d::Camera3D const& map_camera, unbound::GameMap const& map, float px, float py,
-    int viewport_w, int viewport_h);
+    int viewport_w, int viewport_h, double ground_top_mm = std::numeric_limits<double>::infinity());
 
 /// \brief The map-select camera for `view`, derived from the whole-map fit camera.
 /// \detail Copies `fit`, sets `ortho_half_height_mm = fit.ortho_half_height_mm / view.zoom`,

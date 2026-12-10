@@ -3087,6 +3087,11 @@ Build first: `bazel build //...`.
   - For `local_lights` 0, 16, 32, 64 and 128 (set live in the menu), at 1920x1080 and 1280x720: note the `main` frame time, `render.passes` and `render.local_lights` once settled. The added frame time of a count is its `main` time minus that of 0 at the same size.
   - Rule: the default becomes the largest count whose added frame time at 1920x1080 on the iGPU machine is under 0.5 ms; if even 16 is over, the default goes to 0 on that class of machine and the per-fragment loop needs a cheaper form before entities are lit.
   - Correct: cost grows about linearly and `render.local_lights` stays far below 0.1 ms. Wrong: frame time flat from 0 to 128 while the pools show (capped or CPU-bound: check `vsync` and the cap), or `render.local_lights` a visible share. Report the table of both machines and both sizes.
+- P-PERF-14 Off-screen effects and lights culled, nothing pops (`./play` local on `skatepark`, 3D, `suit_model = mesh`; chat `/force bot spawn 1 8 m`; then the same in 2D):
+  - Fire the chaingun and a disc gun past the screen edge and turn slowly so tracers, round heads, explosions and the bots' thruster flames and shadows cross the left and right edges; look at a crystal or a jetting bot just off screen and turn towards it.
+  - Correct: tracers, heads, blasts, flames and shadows slide in and out at the edge with no gap, flicker or late pop-in; the light a blast or a jetting suit throws on the ground near the edge stays put while it is off screen and on screen.
+  - In 2D, scroll so tall and wide structures (boxes, ramps, arcs) cross the left and right edges at the closest and the farthest zoom: they slide in whole, outline included.
+  - Wrong: any of these appears or vanishes a few pixels inside the screen, or ground lighting near the edge switches on and off as you turn.
 
 ## WIN Windows and packaging
 - P-WIN-01 Windows portable build (`WINDOWS.md`): sound steps P-AUD-01, P-AUD-03, P-AUD-10 give the same result with no extra latency.
