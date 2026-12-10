@@ -41,6 +41,7 @@
 #include "src/unbound/rules/spawn_state.hpp"
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/server/server_command.hpp"
+#include "src/unbound/shell/connect_progress.hpp"
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/testing/agent_fixtures.hpp"
@@ -48,6 +49,7 @@
 #include "src/unbound/world/map_catalog.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/angle.hpp"
+#include "unbound/common/game_version.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/common/units.hpp"
@@ -1129,6 +1131,67 @@ TEST(ConnectProgressSmokeTest, ReportsNotConnectedThenConnectedAsAHostAppears) {
     }
     EXPECT_TRUE(connected) << "ConnectProgress never reported connected after a host appeared";
 }  // jthread's destructor requests stop and joins
+
+// Test contract: a host of another version answers every Hello with a k_version_mismatch join
+// refusal carrying its version. The joiner's published ConnectProgress must name that refusal and
+// that version and stay not connected, and its client thread must stop on its own (a refusal is
+// final). Drives a REAL runClientThread against a bound UdpChannel this test polls by hand.
+TEST(ConnectProgressSmokeTest, AnotherVersionsRefusalReachesTheViewAndEndsTheClient) {
+    std::optional<UdpChannel> host_link;
+    try {
+        host_link.emplace(0);
+    } catch (std::exception const& e) {
+        GTEST_SKIP() << "no loopback UDP here: " << e.what();
+    }
+    host_link->setLatchFilter(static_cast<std::uint8_t>(MessageType::k_hello));
+    std::uint16_t const port = host_link->localPort();
+    GameVersion const another_version = k_game_versions.end()[-2].version;
+    GameMap const map = makeFlatMap();
+
+    LatchedInputBuffer input_buffer;
+    SnapshotBuffer<SessionView> session_view_buffer;
+    SnapshotBuffer<RespawnRequest> respawn_buffer;
+    SnapshotBuffer<IdentityRequest> identity_buffer;
+    SnapshotBuffer<TeamRequest> team_buffer;
+    SnapshotBuffer<SuicideRequest> suicide_buffer;
+    SnapshotBuffer<ChatRequest> chat_buffer;
+    SoundQueue sound_queue;
+    SoundSceneQueue scene_queue;
+    PlayerIdentity const identity;
+
+    std::jthread client(
+        runClientThread, &input_buffer, &session_view_buffer, &respawn_buffer, &identity_buffer,
+        &team_buffer, &suicide_buffer, &chat_buffer, &sound_queue, &scene_queue, &map,
+        std::string("test"), std::string("127.0.0.1"), port, identity,
+        /*replay_buffer=*/nullptr, replay::Settings{},
+        /*playback_commands=*/nullptr, /*spawn_release_buffer=*/nullptr,
+        /*killcam_requests=*/nullptr, /*kill_cam=*/false, nullptr, nullptr, nullptr);
+
+    bool refused = false;
+    auto const deadline = std::chrono::steady_clock::now() + k_session_wait_deadline;
+    while (std::chrono::steady_clock::now() < deadline) {
+        for (Datagram const& d : host_link->receive()) {
+            if (messageType(d.bytes) == MessageType::k_hello) {
+                host_link->sendTo(d.from, encodeJoinRefused(JoinRefusalReason::k_version_mismatch,
+                                                            another_version));
+            }
+        }
+        if (session_view_buffer.read().connect.refusal != ConnectRefusal::k_none) {
+            refused = true;
+            break;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    ASSERT_TRUE(refused) << "the version refusal never reached the published view";
+    ConnectProgress const progress = session_view_buffer.read().connect;
+    EXPECT_EQ(progress.refusal, ConnectRefusal::k_version_mismatch);
+    EXPECT_EQ(progress.server_version, another_version);
+    EXPECT_FALSE(progress.connected);
+
+    // A refusal stops the client thread by itself: join without requesting a stop. A thread that
+    // kept running would hang here until the test's timeout.
+    client.join();
+}
 
 // The joiner's poll through runClientThread against a playing GameHost: a vote the host calls
 // shows in the joiner's view with no ballot of its own, the joiner's k_vote_yes request counts on

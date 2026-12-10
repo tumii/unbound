@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "src/unbound/platform/socket.hpp"
+#include "unbound/common/game_version.hpp"
 
 namespace unbound {
 
@@ -21,7 +22,8 @@ void printHostingBanner(std::uint16_t port) {
             lan_text += addresses[i];
         }
     }
-    std::printf("[net] hosting on udp/%u; LAN addresses: %s\n", port, lan_text.c_str());
+    std::printf("[net] hosting version %s on udp/%u; LAN addresses: %s\n",
+                formatGameVersion(k_game_version).c_str(), port, lan_text.c_str());
 }
 
 }  // namespace unbound
