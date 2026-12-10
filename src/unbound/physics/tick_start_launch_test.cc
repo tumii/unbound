@@ -702,7 +702,8 @@ Vec3Point<ExactLength> secondPassMuzzle(PlayerState const& p, Vec3Point<ExactLen
     Vec3Point<ExactLength> const o1 = basis_of(q);
     Vec3<double> const d1 = ballisticLaunchDirection(asLength(o1), asLength(q), v,
                                                      Speed{weapon::describe(w).launch_speed},
-                                                     weapon::projectile(w), k_ballistic_max_ticks);
+                                                     weapon::projectile(w), ballisticFlightTicks(w))
+                                .direction;
     Vec3<Length> const to_q = asLength(q) - asLength(o1);
     Vec3Point<ExactLength> const t1 = roundedPoint(asLength(o1) + d1 * magnitude(to_q));
     return basis_of(t1);

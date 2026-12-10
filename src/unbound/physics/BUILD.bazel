@@ -1853,6 +1853,7 @@ cc_test(
         ":types",
         "//src/unbound/testing:map_fixtures",
         "//unbound/common:angle",
+        "//unbound/common:extension",
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/common:vec3",
