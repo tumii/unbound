@@ -1266,13 +1266,22 @@ TEST(MessagesTest, SpawnMarkersDecodeBoundsTheCoordinates) {
     EXPECT_THROW((void)decodeSpawnMarkers(list_of(0, k_max + 1)), std::runtime_error);
 }
 
-// The retired k_spawn_marker (17) is never reused -- a
-// datagram still tagged with it is rejected exactly like any other unknown
-// type, and the number is not renumbered onto k_spawn_markers or anything
-// else.
-TEST(MessagesTest, RetiredSpawnMarkerTypeIsRejected) {
-    std::vector<std::byte> const dg{std::byte{17}};
-    EXPECT_THROW(messageType(dg), std::runtime_error);
+// Every type byte inside [k_hello, k_num_messages) that no MessageType names is rejected exactly
+// like a byte outside the range; every other byte in the range comes back as its own type.
+TEST(MessagesTest, UnassignedTypeBytesAreRejectedAndAssignedOnesAccepted) {
+    for (int raw = 0; raw < 256; ++raw) {
+        std::vector<std::byte> const dg{static_cast<std::byte>(raw)};
+        bool const in_range = raw >= static_cast<int>(MessageType::k_hello) &&
+                              raw < static_cast<int>(MessageType::k_num_messages);
+        bool const unassigned =
+            std::ranges::find(k_unassigned_message_types, static_cast<std::uint8_t>(raw)) !=
+            k_unassigned_message_types.end();
+        if (in_range && !unassigned) {
+            EXPECT_EQ(static_cast<int>(messageType(dg)), raw);
+        } else {
+            EXPECT_THROW((void)messageType(dg), std::runtime_error) << raw;
+        }
+    }
 }
 
 // Match announcements are one-shots on the reliable stream: every field must

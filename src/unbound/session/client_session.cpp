@@ -568,7 +568,6 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     constexpr auto k_reconnect_hello_interval = std::chrono::seconds(1);
     auto last_server_datagram = std::chrono::steady_clock::now();
     auto last_reconnect_hello = last_server_datagram;
-    std::vector<PlayerControls> own_controls;
     std::vector<AgentAction> own_actions;
     std::vector<BounceEvent> own_bounces;
     std::vector<BounceEvent> remote_bounces;
@@ -1009,7 +1008,6 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         port);
         }
 
-        own_controls.clear();
         own_actions.clear();
         own_bounces.clear();
         remote_bounces.clear();
@@ -1170,7 +1168,6 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                 }
                 session_view.setAgentDebug(std::move(predicted_debug));
                 input_history.push_back(predicted.controls);
-                own_controls.push_back(predicted.controls);
                 own_actions.insert(own_actions.end(), predicted.actions.begin(),
                                    predicted.actions.end());
                 own_bounces.insert(own_bounces.end(), predicted.bounces.begin(),
@@ -1198,7 +1195,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         }
         std::optional<profile::Scope> publish_scope;
         publish_scope.emplace("session.publish");
-        replay.clientOwnTick(own_controls, own_actions);
+        replay.clientOwnActions(own_actions);
 
         // Render predicted agents (smooth local ego) but authoritative remote
         // entities: remote projectiles from RemoteProjectileReconstructor,

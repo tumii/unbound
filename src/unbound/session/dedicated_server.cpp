@@ -79,7 +79,6 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
         world.agents.push_back(bot);
     }
 
-    constexpr int k_snapshot_period_ticks = 100 / k_snapshot_hz;
     // A /map command's new copy: GameHost::changeMap replaces its OWN GameServer's map, but
     // spawn_factory (below) and every future spawnBots call on this thread must place bodies
     // against the CURRENT map too -- see runHostThread's identical active_map/owned_map pair.

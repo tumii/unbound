@@ -55,8 +55,7 @@ enum class MessageType : std::uint8_t {
     k_ping = 6,           ///< client -> server: latency probe (opaque i64 stamp)
     k_pong = 7,           ///< server -> client: the ping's stamp echoed verbatim
     k_snapshot_ack = 8,   ///< client -> server: tick of the last snapshot it applied
-    // 9 retired: cadence snapshots travel as k_snapshot_part. Left unnumbered on purpose -- never
-    // renumber a retired value.
+    // 9 is unassigned (k_unassigned_message_types).
     k_player_info = 10,          ///< client -> server: display name + color (join metadata)
     k_roster = 11,               ///< server -> client: agent_id -> name/color for known players
     k_server_info_request = 12,  ///< anyone -> server: out-of-band browser query
@@ -65,13 +64,9 @@ enum class MessageType : std::uint8_t {
     k_stats = 14,         ///< server -> client: per-agent scoreboard stats
     k_session_info = 15,  ///< server -> client: movement clamp + shared respawn delay
     k_hit_confirm = 16,   ///< server -> client: your shot damaged another agent
-    // 17 retired: k_spawn_request is the reservation announcement itself,
-    // so there is no separate client -> server marker message. Left unnumbered on purpose -- never
-    // renumber a retired value.
+    // 17 is unassigned (k_unassigned_message_types).
     k_spawn_markers = 18,  ///< server -> client: agent_id -> chosen spawn for known players
-    // 19 and 20 retired: the game events ride k_game_events through the
-    // reliable stream, which owns the acks. Left unnumbered on purpose -- never renumber a retired
-    // value.
+    // 19 and 20 are unassigned (k_unassigned_message_types).
     k_reliable = 21,         ///< both ways: sequenced envelope around an inner datagram
     k_reliable_ack = 22,     ///< both ways: highest contiguous reliable seq received
     k_match_state = 23,      ///< server -> client: mode/phase/scores/round (convergent)
@@ -101,6 +96,10 @@ enum class MessageType : std::uint8_t {
     k_poll_action = 47,    ///< client -> server: one PollAction (reliable)
     k_num_messages,        ///< always keep unnumbered at back
 };
+
+/// \brief The type bytes inside [k_hello, k_num_messages) that no MessageType names; messageType
+///   rejects a datagram tagged with one like any other unknown type.
+inline constexpr std::array<std::uint8_t, 4> k_unassigned_message_types = {9, 17, 19, 20};
 
 /// \brief Why a server declined a join.
 /// \detail A refusal is the answer to a Hello the server will not serve -- the
@@ -163,7 +162,7 @@ struct ScoreEntryData {
     ///   scoreboard shows in a mode with roles.
     PlayerRole role = PlayerRole::k_flex;
     /// \brief The server's `GameServer::nameOf` for this row, at most k_max_player_name_bytes
-    ///   bytes; may be empty (the client then derives a name as before).
+    ///   bytes; may be empty (the client then names the row from its roster, `nameFor`).
     std::string name;
     /// \brief `GameServer::isPresent`: false = the agent left, the row is history.
     bool present = true;
@@ -176,9 +175,9 @@ struct ScoreEntryData {
 /// \detail Loss-tolerant / rebroadcast on the roster cadence, exactly like k_player_info /
 ///   k_roster. Direction is a horizontal unit vector carried as milli-units (component * 1000,
 ///   rounded); position is integer world millimetres, matching the sim's fixed-point rule.
-///   Reservations are permanent (the draft's own word) -- there is no "spawning_now" flag any
-///   more, since the spawn orb (AgentLive::vitals.spawn_hold_remaining_ns) is drawn from the
-///   snapshot's own hold field, not from this join-metadata message.
+///   Reservations are permanent and carry no "spawning now" flag: the spawn orb
+///   (AgentLive::vitals.spawn_hold_remaining_ns) is drawn from the snapshot's own hold field,
+///   not from this join-metadata message.
 struct SpawnMarkerData {
     std::int64_t x_mm = 0;
     std::int64_t y_mm = 0;
@@ -353,8 +352,9 @@ std::vector<std::byte> encodePong(std::int64_t stamp);
 ///   (sync/record_delta) against the records of the acked snapshot instead of
 ///   the full world.
 /// \detail The delta names its base tick explicitly, so loss/reorder of acks
-///   can never desync the two ends -- worst case the server falls back to raw
-///   k_snapshot datagrams, lean or full on its usual cadence.
+///   can never desync the two ends -- worst case (no usable ack) the server
+///   encodes the k_snapshot_part datagrams against empty records with no base
+///   tick, lean or full on its usual cadence.
 std::vector<std::byte> encodeSnapshotAck(std::int64_t tick_ns);
 /// \brief The fixed header of a k_snapshot_part datagram (after its type byte).
 struct SnapshotPartHeader {

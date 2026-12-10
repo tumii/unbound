@@ -272,7 +272,7 @@ struct PendingMapSwitch {
 ///   - No body before a team: in a mode with teams, nobody gets a body before a team is picked.
 ///     A SpawnRequest from a joiner without an id and without a pending funnel team (no
 ///     k_team_request yet, or a k_spectate one last) while modeRules().team_count > 0 (in a
-///     teamless mode such a joiner lands on team 0, the only team, as before): its
+///     teamless mode such a joiner lands on team 0, the only team): its
 ///     last_spawn_request is recorded as for any request; then nothing else happens for a
 ///     reserve_only request; any other gets k_pick_team_first_line as one private server line on
 ///     its reliable stream and a Welcome with k_unspawned_agent_id. No spawn marker, no id, no
@@ -392,15 +392,15 @@ class GameHost {
     ///   Every cadence snapshot is sent as the k_snapshot_part datagrams of
     ///   `encodeRecordDeltaParts(base, target, AgentEntryCoding::k_fields, memo,
     ///   k_max_whole_payload_bytes - k_snapshot_part_header_bytes)`, in index order, each with
-    ///   header {tick, base tick, actions_received, index, count}: base is the records of the
-    ///   joiner's newest counted ack as that joiner was sent it (its kind and viewer then) when
-    ///   that tick is still among the host's last 64 cadence ticks, else SnapshotRecords{} with no
-    ///   base tick (a joiner's first snapshot always); target is this snapshot's records for that
-    ///   joiner (Per viewer, below). Each side's records are the public record set of the host's
-    ///   state at that tick, of the kind that joiner was sent then (full or lean), with the owner
-    ///   record of the viewer that joiner was sent then swapped in (none when it had no agent or
-    ///   its agent was not in the world). No k_snapshot is sent on the cadence.
-    ///   Lean and full snapshots follow the same rule.
+    ///   header {tick, base tick, actions_received, index, count, map_generation}: base is the
+    ///   records of the joiner's newest counted ack as that joiner was sent it (its kind and viewer
+    ///   then) when that tick is still among the host's last 64 cadence ticks, else
+    ///   SnapshotRecords{} with no base tick (a joiner's first snapshot always); target is this
+    ///   snapshot's records for that joiner (Per viewer, below). Each side's records are the public
+    ///   record set of the host's state at that tick, of the kind that joiner was sent then (full
+    ///   or lean), with the owner record of the viewer that joiner was sent then swapped in (none
+    ///   when it had no agent or its agent was not in the world). No k_snapshot is sent on the
+    ///   cadence. Lean and full snapshots follow the same rule.
     /// \detail Per viewer: every network snapshot carries SnapshotSections::k_per_viewer |
     ///   k_expiry_ticks (running countdowns as expiry ticks, exact after decoding). The joiner's
     ///   own agent (Joiner agent id at send time) is in owner form and every other agent,
@@ -1021,8 +1021,9 @@ class GameHost {
         std::optional<SpawnRequestData> last_spawn_request;
         // Snapshot delta compression, per client (see k_full_snapshot_period): the newest
         // counted ack, and the tick, kind and viewer of each of the last
-        // k_max_cached_snapshots cadence snapshots sent to it. No ack ever arriving means raw
-        // snapshots forever, so the mechanism is loss-safe by construction.
+        // k_max_cached_snapshots cadence snapshots sent to it. No ack ever arriving means every
+        // snapshot's parts are encoded against empty records (no base tick), so the mechanism is
+        // loss-safe by construction.
         std::optional<std::int64_t> last_acked_ns;
         std::deque<SentSnapshot> sent;
         // Two-tier cadence bookkeeping: a newly-connected client (0) always

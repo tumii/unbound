@@ -78,7 +78,7 @@ std::int64_t timeOf(std::int64_t n) { return k_origin_ns + (n * k_step_ns); }
 std::vector<std::byte> bytesOf(WorldState const& w) { return serializeWorldState(w, k_sections); }
 
 // Worlds 0..11 at timeOf(n), a key at n = 0, 4 and 8 (three segments), deltas otherwise, with
-// input and own-controls records mixed in (the reader ignores them).
+// input key and delta records mixed in (the reader ignores them).
 std::vector<Record> threeSegments() {
     std::vector<Record> out;
     std::vector<std::byte> previous;
@@ -91,7 +91,7 @@ std::vector<Record> threeSegments() {
         } else {
             out.push_back(
                 rec(RecordKind::k_world_delta, timeOf(n), encodeByteDelta(previous, full)));
-            out.push_back(rec(RecordKind::k_own_controls, timeOf(n), {std::byte{1}}));
+            out.push_back(rec(RecordKind::k_input_delta, timeOf(n), {std::byte{1}}));
         }
         previous = full;
     }

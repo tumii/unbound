@@ -21,7 +21,7 @@ namespace unbound::replay {
 /// \detail Both roles: the six convergent types, k_chat_line, k_match_event, k_match_summary,
 ///   k_agent_loadouts, k_game_events. k_client only, in addition: k_hit_confirm, k_team_assigned.
 ///   False for every other type (including k_welcome, k_snapshot, which becomes a world
-///   record, and k_actions, which a client records only through Recorder::recordOwnTick).
+///   record, and k_actions, which a client records only through Recorder::recordOwnActions).
 [[nodiscard]] bool isRecordedMessage(Role role, MessageType type);
 
 /// \brief What a recording that starts now needs from before it started: the latest datagram of

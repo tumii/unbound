@@ -1676,13 +1676,12 @@ void expectJoinerSeesHostMarker(JoinerState joiner_state) {
     ego.spawn.arm_weapon = weapon::WeaponType::k_marker;
     ego.live.arm.items_ready = armCapacity(ego.spawn.suit_type, ArmItem::k_marker_turret);
     initial_world.agents = {ego};
-    constexpr int k_snapshot_period_ticks = 5;
     GameHost host(
         map, initial_world, &host_link,
         [&map](Loadout const& l, double x, double y) {
             return makeSpawnState(map, x, y, l, 0 * ns);
         },
-        256, k_snapshot_period_ticks);
+        256, k_test_snapshot_period_ticks);
 
     LatchedInputBuffer input_buffer;
     SnapshotBuffer<SessionView> session_view_buffer;
@@ -1777,7 +1776,7 @@ void expectJoinerSeesHostMarker(JoinerState joiner_state) {
     host.setLocalInput(released);
 
     EXPECT_TRUE(pump_until([&] { return sees(*marker_id); },
-                           2 * GameHost::k_full_snapshot_period * k_snapshot_period_ticks))
+                           2 * GameHost::k_full_snapshot_period * k_test_snapshot_period_ticks))
         << "the joiner's published view never showed the host's marker from lean snapshots";
 }
 

@@ -87,7 +87,7 @@ std::vector<MessageType> everyMessageType() {
         try {
             out.push_back(messageType(probe));
         } catch (std::runtime_error const&) {
-            // A retired value.
+            // An unassigned value (k_unassigned_message_types).
         }
     }
     return out;
@@ -443,35 +443,30 @@ std::vector<AgentAction> actions(std::size_t count) {
     return out;
 }
 
-TEST(RecorderTest, ClientLowRecordsNoOwnTick) {
+TEST(RecorderTest, ClientLowRecordsNoOwnActions) {
     Recorder recorder(Role::k_client, Fidelity::k_low);
     recorder.beginClientTick();
-    std::vector<PlayerControls> const controls(2);
     std::vector<AgentAction> const acts = actions(3);
-    recorder.recordOwnTick(controls, acts);
+    recorder.recordOwnActions(acts);
     EXPECT_TRUE(recorder.takeRecords().empty());
 }
 
-TEST(RecorderTest, ClientHighRecordsOwnControlsThenActions) {
+TEST(RecorderTest, ClientHighRecordsOwnActionsAsOneActionsMessage) {
     Recorder recorder(Role::k_client, Fidelity::k_high);
     recorder.beginClientTick();
-    std::vector<PlayerControls> controls(2);
-    controls[1].move_left = true;
     std::vector<AgentAction> const acts = actions(2);
-    recorder.recordOwnTick(controls, acts);
+    recorder.recordOwnActions(acts);
     std::vector<Record> const records = recorder.takeRecords();
-    ASSERT_EQ(records.size(), 2u);
-    EXPECT_EQ(records[0].kind, RecordKind::k_own_controls);
-    EXPECT_EQ(records[0].payload, serializePlayerControls(controls));
-    EXPECT_EQ(records[1].kind, RecordKind::k_message);
-    EXPECT_EQ(messageType(records[1].payload), MessageType::k_actions);
-    EXPECT_EQ(records[1].payload, encodeActions(acts));
+    ASSERT_EQ(records.size(), 1u);
+    EXPECT_EQ(records[0].kind, RecordKind::k_message);
+    EXPECT_EQ(messageType(records[0].payload), MessageType::k_actions);
+    EXPECT_EQ(records[0].payload, encodeActions(acts));
 }
 
-TEST(RecorderTest, ClientHighEmptyOwnTickRecordsNothing) {
+TEST(RecorderTest, ClientHighEmptyOwnActionsRecordNothing) {
     Recorder recorder(Role::k_client, Fidelity::k_high);
     recorder.beginClientTick();
-    recorder.recordOwnTick({}, {});
+    recorder.recordOwnActions({});
     EXPECT_TRUE(recorder.takeRecords().empty());
 }
 
@@ -479,7 +474,7 @@ TEST(RecorderTest, ClientHighSplitsManyActionsAcrossMessagesInOrder) {
     Recorder recorder(Role::k_client, Fidelity::k_high);
     recorder.beginClientTick();
     std::vector<AgentAction> const acts = actions((2 * k_max_actions_per_message) + 1);
-    recorder.recordOwnTick({}, acts);
+    recorder.recordOwnActions(acts);
     std::vector<Record> const records = recorder.takeRecords();
     EXPECT_GE(records.size(), 3u);
     std::vector<std::uint64_t> seqs;

@@ -72,7 +72,7 @@ std::vector<Record> sampleRecords() {
             rec(RecordKind::k_world_delta, 10'000'000, bytesOf("d")),
             rec(RecordKind::k_input_key, 10'000'000, bytesOf("input")),
             rec(RecordKind::k_input_delta, 20'000'000, bytesOf("id")),
-            rec(RecordKind::k_own_controls, 30'000'000, bytesOf("controls"))};
+            rec(RecordKind::k_message, 30'000'000, bytesOf("message"))};
 }
 
 TEST(ReplayCodecTest, HeaderAndRecordsRoundTrip) {
@@ -312,8 +312,7 @@ TEST(ChainDecoderTest, NonChainKindsYieldNothingAndChangeNothing) {
     ChainDecoder decoder;
     std::vector<std::byte> const a = fullBytes('a');
     EXPECT_EQ(decoder.feed(rec(RecordKind::k_world_key, 0, a)), a);
-    for (RecordKind kind :
-         {RecordKind::k_own_controls, RecordKind::k_message, RecordKind::k_viewer}) {
+    for (RecordKind kind : {RecordKind::k_message, RecordKind::k_viewer}) {
         EXPECT_FALSE(decoder.feed(rec(kind, 0, fullBytes('z'))).has_value());
     }
     EXPECT_EQ(decoder.orphanDeltas(), 0u);
