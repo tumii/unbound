@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "unbound/common/game_version.hpp"
 
 namespace unbound {
 namespace {
@@ -124,6 +125,63 @@ TEST(ConnectHintLinesTest, NoRefusalPortIsInTheForwardingLine) {
     std::vector<std::string> const lines = connectHintLines(progress, 54321);
     ASSERT_EQ(lines.size(), 5U);
     EXPECT_NE(lines[2].find("54321"), std::string::npos) << lines[2];
+}
+
+// "Another version": the table's second-newest row, a real release that is not this build's.
+GameVersion anotherVersion() { return k_game_versions.end()[-2].version; }
+
+TEST(VersionMismatchTextTest, OwnVersionNamesItOnBothSides) {
+    std::string const v = formatGameVersion(k_game_version);
+    EXPECT_EQ(versionMismatchText(k_game_version), "server is " + v + ", you are " + v);
+}
+
+TEST(VersionMismatchTextTest, AnotherVersionIsTheServerSideAndOwnIsTheClientSide) {
+    EXPECT_EQ(versionMismatchText(anotherVersion()),
+              "server is " + formatGameVersion(anotherVersion()) + ", you are " +
+                  formatGameVersion(k_game_version));
+}
+
+// k_version_mismatch: exactly the mismatch text and the quit line, whatever connected and
+// seconds_waiting hold; the title follows connected like the other refusals.
+TEST(ConnectHintLinesTest, VersionMismatchGivesTheMismatchTextThenTheQuitLine) {
+    for (bool const connected : {false, true}) {
+        for (double const seconds : {0.0, 4.9, 100.0}) {
+            ConnectProgress progress;
+            progress.refusal = ConnectRefusal::k_version_mismatch;
+            progress.server_version = anotherVersion();
+            progress.connected = connected;
+            progress.seconds_waiting = seconds;
+            std::vector<std::string> const lines = connectHintLines(progress, k_port);
+            ASSERT_EQ(lines.size(), 2U) << "connected=" << connected << " s=" << seconds;
+            EXPECT_EQ(lines[0], versionMismatchText(anotherVersion()));
+            EXPECT_EQ(lines[1], "close the window to quit");
+        }
+    }
+}
+
+TEST(ConnectBoxTitleTest, VersionMismatchTitleFollowsConnected) {
+    ConnectProgress progress;
+    progress.refusal = ConnectRefusal::k_version_mismatch;
+    progress.server_version = anotherVersion();
+    progress.connected = false;
+    EXPECT_EQ(connectBoxTitle(progress, "h", 4242), "h:4242 refused the join");
+    progress.connected = true;
+    EXPECT_EQ(connectBoxTitle(progress, "h", 4242), "h:4242 ended the session");
+}
+
+// server_version is meaningful only with k_version_mismatch: with k_none it changes no line.
+TEST(ConnectHintLinesTest, NoRefusalIgnoresServerVersion) {
+    for (bool const connected : {false, true}) {
+        for (double const seconds : {0.0, 4.9, 100.0}) {
+            ConnectProgress plain;
+            plain.connected = connected;
+            plain.seconds_waiting = seconds;
+            ConnectProgress versioned = plain;
+            versioned.server_version = anotherVersion();
+            EXPECT_EQ(connectHintLines(versioned, k_port), connectHintLines(plain, k_port));
+            EXPECT_EQ(connectBoxTitle(versioned, "h", k_port), connectBoxTitle(plain, "h", k_port));
+        }
+    }
 }
 
 }  // namespace

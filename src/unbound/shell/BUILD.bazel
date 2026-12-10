@@ -50,6 +50,7 @@ cc_test(
     srcs = ["connect_progress_test.cc"],
     deps = [
         ":connect_progress",
+        "//unbound/common:game_version",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
