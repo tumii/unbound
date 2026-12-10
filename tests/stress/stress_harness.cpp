@@ -326,7 +326,7 @@ int main(int argc, char** argv) {
     std::ofstream csv;
     if (!args.report_path.empty()) {
         csv.open(args.report_path);
-        csv << "tick,wall_us,agents,projectiles,bytes_in,bytes_out,clients\n";
+        csv << "tick,wall_us,agents,projectiles,bytes_in,bytes_out,clients,send_failures\n";
     }
 
     auto next_tick = std::chrono::steady_clock::now();
@@ -338,6 +338,7 @@ int main(int argc, char** argv) {
     auto last_report = start;
     std::uint64_t last_bytes_in = 0;
     std::uint64_t last_bytes_out = 0;
+    std::uint64_t last_send_failures = 0;
 
     for (int t = 0; t < duration_ticks; ++t) {
         auto const t0 = std::chrono::steady_clock::now();
@@ -352,26 +353,28 @@ int main(int argc, char** argv) {
         if (t1 - last_report >= std::chrono::seconds(1)) {
             std::uint64_t const bytes_in = server_link.bytesReceived();
             std::uint64_t const bytes_out = server_link.bytesSent();
+            std::uint64_t const send_failures = server_link.sendFailures();
             auto const& state = host.state();
             std::printf(
                 "[harness] t=%d  agents=%zu  projs=%zu  in=%.1f KB/s  out=%.1f KB/s  "
-                "send_failures=%llu  clients=%zu  tick=%.2f ms\n",
+                "send_failures=%llu/s  clients=%zu  tick=%.2f ms\n",
                 t, state.agents.size(), state.projectiles.size(),
                 static_cast<double>(bytes_in - last_bytes_in) / 1024.0,
                 static_cast<double>(bytes_out - last_bytes_out) / 1024.0,
-                static_cast<unsigned long long>(server_link.sendFailures()), host.joinerCount(),
-                ms);
+                static_cast<unsigned long long>(send_failures - last_send_failures),
+                host.joinerCount(), ms);
 
             if (csv.is_open()) {
                 auto const wall_us =
                     std::chrono::duration_cast<std::chrono::microseconds>(t1 - start).count();
                 csv << t << "," << wall_us << "," << state.agents.size() << ","
                     << state.projectiles.size() << "," << bytes_in << "," << bytes_out << ","
-                    << host.joinerCount() << "\n";
+                    << host.joinerCount() << "," << send_failures << "\n";
             }
 
             last_bytes_in = bytes_in;
             last_bytes_out = bytes_out;
+            last_send_failures = send_failures;
             last_report = t1;
         }
 

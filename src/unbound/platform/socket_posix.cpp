@@ -46,6 +46,10 @@ SocketBufferSizes requestSocketBuffers(SocketHandle socket, SocketBufferSizes re
         int granted = 0;
         socklen_t len = sizeof(granted);
         if (::getsockopt(socket, SOL_SOCKET, option, &granted, &len) != 0) return 0;
+#if defined(__linux__)
+        // Linux reports twice the size it granted (the doubled part is its bookkeeping).
+        granted /= 2;
+#endif
         return granted;
     };
     return SocketBufferSizes{.send_bytes = apply(SO_SNDBUF, requested.send_bytes),
