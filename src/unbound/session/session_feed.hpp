@@ -105,6 +105,11 @@ void applyViewMessage(std::vector<std::byte> const& datagram, std::int64_t stamp
 ///   from (longer than either one's on-screen life).
 inline constexpr std::int64_t k_one_shot_window_ns = 30'000'000'000;
 
+/// \brief How long a replay keeps a recorded one-tick edge (jump, dash, fire, reload) in
+///   `SessionView::replay_inputs`, ns. Engineering choice: a 10 ms edge falls between 60 fps
+///   frames most of the time; 150 ms is nine frames at 100 % speed.
+inline constexpr std::int64_t k_replay_input_edge_hold_ns = 150'000'000;
+
 /// \brief The per-iteration publish-from-a-reader, shared by runReplayThread and the live threads'
 ///   spooled state.
 /// \detail Remembers, between calls, the previously published world and position, the last
@@ -134,7 +139,11 @@ class SpoolPublisher {
     ///      otherwise `prev_position` = `position`. A world that fails to decode keeps the
     ///      previously published world (an empty one before the first) and prints
     ///      "[replay] <file_name>: cannot decode the world at <p> ns: <what>" once each time
-    ///      decoding starts failing.
+    ///      decoding starts failing. Then `setReplayInputs` gets
+    ///      `reader.inputsAt(p, k_replay_input_edge_hold_ns)`, each entry copied into a
+    ///      `ReplayAgentInput`; an empty list when the world or presentation failed to decode.
+    ///      When only `inputsAt` throws, the list is empty, nothing is printed, and the world and
+    ///      presentation are published exactly as on success.
     ///   2. `setWorld(world, k_unspawned_agent_id, {0,0,0}, BodilessKind::k_watching,
     ///      k_spectator_team)` and `setPresentation(reader.presentationAt(p))` (the recorded
     ///      presentation; an empty one when the world failed to decode); chat, roster, stats and

@@ -7,6 +7,7 @@
 #include <iterator>
 #include <stdexcept>
 #include <utility>
+#include <variant>
 
 #include "src/unbound/replay/interpolate.hpp"
 #include "src/unbound/replay/stream_memory.hpp"
@@ -55,6 +56,32 @@ auto atOrAfterTime(std::vector<Entry> const& entries, NanosecondI64 t) {
         [](Entry const& entry, NanosecondI64 time) { return entry.time < time; });
 }
 
+/// \brief The intents of `input` as `ReplayReader::inputsAt` derives them: a deciding entry's
+///   intents; for an authored action list, the jump, dash, fire and reload edges of its actions.
+PlayerIntents intentsOf(AgentInput const& input) {
+    if (auto const* intents = std::get_if<PlayerIntents>(&input.decisions)) return *intents;
+    PlayerIntents out;
+    for (AgentAction const& action : std::get<std::vector<AgentAction>>(input.decisions)) {
+        switch (action.kind) {
+            case ActionKind::k_jump:
+                out.jump_pressed = true;
+                break;
+            case ActionKind::k_dash:
+                out.dash_pressed = true;
+                break;
+            case ActionKind::k_fire:
+                out.fire_pressed = true;
+                break;
+            case ActionKind::k_reload:
+                out.reload_pressed = true;
+                break;
+            default:
+                break;
+        }
+    }
+    return out;
+}
+
 }  // namespace
 
 ReplayReader::ReplayReader(DecodedReplay replay) : m_replay(std::move(replay)) {
@@ -100,7 +127,14 @@ void ReplayReader::indexRecord(std::size_t index) {
             break;
         }
         case RecordKind::k_input_key:
+            m_input_segments.push_back({index});
+            m_inputs.push_back(InputEntry{record.time, m_input_segments.size() - 1, 0});
+            break;
         case RecordKind::k_input_delta:
+            if (m_input_segments.empty()) break;
+            m_input_segments.back().push_back(index);
+            m_inputs.push_back(InputEntry{record.time, m_input_segments.size() - 1,
+                                          m_input_segments.back().size() - 1});
             break;
     }
 }
@@ -200,6 +234,68 @@ std::optional<std::uint64_t> ReplayReader::viewerAt(NanosecondI64 t) const {
     auto const after = afterTime(m_viewer_events, t);
     if (after == m_viewer_events.begin()) return std::nullopt;
     return std::prev(after)->viewer;
+}
+
+WorldInput const& ReplayReader::inputOf(std::size_t index) {
+    InputEntry const& entry = m_inputs[index];
+    if (m_input_cache && m_input_cache->segment == entry.segment &&
+        m_input_cache->inputs.size() > entry.index_in_segment) {
+        return m_input_cache->inputs[entry.index_in_segment];
+    }
+    CachedInputSegment work = (m_input_cache && m_input_cache->segment == entry.segment)
+                                  ? std::move(*m_input_cache)
+                                  : CachedInputSegment{entry.segment, ChainDecoder{}, {}};
+    m_input_cache.reset();
+    std::vector<std::size_t> const& records = m_input_segments[entry.segment];
+    while (work.inputs.size() <= entry.index_in_segment) {
+        std::optional<std::vector<std::byte>> const full =
+            work.chains.feed(m_replay.records[records[work.inputs.size()]]);
+        work.inputs.push_back(deserializeWorldInput(*full));
+    }
+    m_input_cache.emplace(std::move(work));
+    return m_input_cache->inputs[entry.index_in_segment];
+}
+
+std::vector<RecordedAgentInput> ReplayReader::inputsAt(NanosecondI64 t, NanosecondI64 edge_hold) {
+    std::size_t const a_index = recordBefore(t);
+    if (a_index == 0) return {};
+    NanosecondI64 const a_time = m_worlds[a_index].time;
+    auto const after = afterTime(m_inputs, a_time);
+    if (after == m_inputs.begin() || std::prev(after)->time != a_time) return {};
+    auto const tick_index = static_cast<std::size_t>(after - m_inputs.begin()) - 1;
+    auto const first_held =
+        static_cast<std::size_t>(afterTime(m_inputs, a_time - edge_hold) - m_inputs.begin());
+    std::size_t const held_end =
+        static_cast<std::size_t>(atOrAfterTime(m_inputs, a_time) - m_inputs.begin());
+    WorldInput const tick = inputOf(tick_index);
+    WorldState const stepped = worldOf(a_index - 1);
+    if (stepped.agents.size() != tick.agent_inputs.size()) return {};
+    std::vector<PlayerIntents> held(tick.agent_inputs.size());
+    for (std::size_t i = first_held; i < held_end; ++i) {
+        std::vector<AgentInput> const& entries = inputOf(i).agent_inputs;
+        if (entries.size() != held.size()) continue;
+        for (std::size_t k = 0; k < entries.size(); ++k) {
+            PlayerIntents const edges = intentsOf(entries[k]);
+            held[k].jump_pressed = held[k].jump_pressed || edges.jump_pressed;
+            held[k].dash_pressed = held[k].dash_pressed || edges.dash_pressed;
+            held[k].fire_pressed = held[k].fire_pressed || edges.fire_pressed;
+            held[k].reload_pressed = held[k].reload_pressed || edges.reload_pressed;
+        }
+    }
+    std::vector<RecordedAgentInput> out;
+    out.reserve(tick.agent_inputs.size());
+    for (std::size_t k = 0; k < tick.agent_inputs.size(); ++k) {
+        AgentInput const& entry = tick.agent_inputs[k];
+        RecordedAgentInput recorded{stepped.agents[k].spawn.agent_id,
+                                    PlayerInputState{entry.controls, intentsOf(entry)}};
+        PlayerIntents& intents = recorded.input.intents;
+        intents.jump_pressed = intents.jump_pressed || held[k].jump_pressed;
+        intents.dash_pressed = intents.dash_pressed || held[k].dash_pressed;
+        intents.fire_pressed = intents.fire_pressed || held[k].fire_pressed;
+        intents.reload_pressed = intents.reload_pressed || held[k].reload_pressed;
+        out.push_back(std::move(recorded));
+    }
+    return out;
 }
 
 }  // namespace unbound::replay
