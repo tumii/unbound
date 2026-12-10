@@ -268,6 +268,9 @@ struct BallisticTilt {
     ///   `aim_point_mm` by the drawn (sub-tick blended) feet minus this, the same shift the frame
     ///   scene gives `look.aim_target`, so a moving agent's barrel does not jump each tick.
     Vec3d agent_position_mm;
+    /// The launch passes through the laser mark (`BallisticLaunch::reaches`); false: the mark is
+    ///   out of this weapon's reach and the launch is the max-range fallback.
+    bool reaches = true;
 };
 
 /// \brief The launch aim point the renderer tilts `tilt`'s agent's barrel onto when that agent's
@@ -513,6 +516,15 @@ struct FrameScene {
     /// horizontally centred and moved vertically to where that elevation projects under the drawing
     /// camera's pitch (`crosshairOffsetYPx`).
     std::optional<double> crosshair_launch_elevation_rad;
+    /// Whether the crosshair's owner's tilt is out of reach (`app::crosshairOutOfReach`); false
+    ///   when `crosshair_launch_elevation_rad` is nullopt. 3D only: the HUD draws an X at the
+    ///   screen centre instead of the centre tick.
+    bool crosshair_out_of_reach = false;
+    /// The level max-range elevation of the crosshair owner's crosshair weapon
+    ///   (`app::crosshairMaxRangeElevation`), radians; nullopt when the owner has none or the
+    ///   weapon has no ballistic aim. 3D only: sets how far an `extend=max_range` line reaches
+    ///   down.
+    std::optional<double> crosshair_max_range_elevation_rad;
 
     // Spawn-zone overlay on the map/spawn-picking screen: the map's authored
     // zones, painted in their teams' colours so the server's relocation
