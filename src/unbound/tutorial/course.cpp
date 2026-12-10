@@ -190,6 +190,7 @@ BoothResult boothEquip(Booth const& booth, suit::SuitType suit,
     return BoothResult{reason, weapons, current_slot};
 }
 
+// ISSUE 26-12-11-01 Arm weapon booths never explain the guided toggle
 bool boothRaisesLaserPopup(Booth const& booth) {
     return booth.kind == BoothKind::k_weapon &&
            weapon::category(booth.weapon) == weapon::WeaponCategoryType::k_large;
