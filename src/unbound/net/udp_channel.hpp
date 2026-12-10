@@ -3,6 +3,7 @@
 #pragma once
 
 #include <atomic>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -76,6 +77,25 @@ class UdpChannel : public Channel {
     /// \detail Well past the player counts a prototype listen-server serves.
     static constexpr std::size_t k_max_peers = 72;
 
+    /// \brief The most datagrams one receive() call reads off the socket; the rest stay queued
+    ///   for the next call.
+    /// \detail Several times what 32 clients send in one host tick, so it never holds back honest
+    ///   traffic; under a flood it keeps one receive() call short enough for the caller's loop to
+    ///   go on ticking.
+    static constexpr std::size_t k_max_datagrams_per_receive = 1024;
+
+    /// \brief Verified out-of-band queries answered per source IPv4 address (any port) within one
+    ///   k_query_window; further verified queries from that address are dropped unanswered.
+    /// \detail A browser panel asks a few times a second, so several watchers behind one address
+    ///   stay under it; it bounds the reply bytes one address can draw from the host's uplink.
+    static constexpr std::size_t k_query_answers_per_window = 16;
+    /// \brief The window k_query_answers_per_window counts over, starting at an address's first
+    ///   answered query after the previous window ended.
+    static constexpr std::chrono::milliseconds k_query_window{1000};
+    /// \brief Addresses the query limit tracks at once; while every tracked address is inside its
+    ///   window, a verified query from an untracked address is dropped unanswered.
+    static constexpr std::size_t k_query_limit_addresses = 256;
+
     /// \brief Binds a non-blocking UDP socket on all interfaces to `local_port`
     ///   (0 = OS-assigned ephemeral).
     /// \throws std::runtime_error on failure.
@@ -132,7 +152,9 @@ class UdpChannel : public Channel {
     ///   setLatchFilter was called. Per query datagram of n bytes from address A:
     ///   - n < 9 (shorter than the request byte plus the token): dropped, no reply.
     ///   - the last 8 bytes equal A's token: answered with `responder()`'s bytes, fragmented as
-    ///     every outgoing payload is and carrying no token trailer.
+    ///     every outgoing payload is and carrying no token trailer, while A's address is within
+    ///     k_query_answers_per_window answers this k_query_window (k_query_limit_addresses); else
+    ///     dropped, unanswered and without running the responder.
     ///   - otherwise: answered with the 9-byte token challenge (the challenge tag byte, then A's
     ///     token, little-endian) and nothing else, so a reply to an unverified sender is never
     ///     longer than its request.
@@ -151,7 +173,8 @@ class UdpChannel : public Channel {
     void sendTo(PeerId peer, std::vector<std::byte> payload) override;
     void broadcast(std::vector<std::byte> payload) override;
 
-    /// \brief Drains every datagram currently queued on the socket.
+    /// \brief Drains the datagrams currently queued on the socket, at most
+    ///   k_max_datagrams_per_receive read per call (the rest wait for the next call).
     /// \detail A receive error that is interrupted (EINTR) or a connection-reset
     ///   (`SocketError::k_connection_reset` -- the Windows ICMP-port-unreachable
     ///   artefact described in the class comment) is skipped, not fatal: the drain keeps going,
@@ -218,6 +241,15 @@ class UdpChannel : public Channel {
     std::optional<std::uint8_t> m_latch_first_byte;
     /// \brief Whether each newly admitted peer is logged; see setLogNewPeers.
     bool m_log_new_peers = false;
+    /// \brief Whether a verified query from `addr` may be answered now under
+    ///   k_query_answers_per_window; counts the answer when it may.
+    bool admitQueryAnswer(std::uint32_t addr);
+    struct QueryWindow {
+        std::chrono::steady_clock::time_point start;
+        std::size_t answered = 0;
+    };
+    // See k_query_answers_per_window: per source address (network byte order).
+    std::unordered_map<std::uint32_t, QueryWindow> m_query_windows;
     // See setQueryResponder: one responder per request first byte, keyed on it.
     std::unordered_map<std::uint8_t, std::function<std::vector<std::byte>()>> m_query_responders;
     // The per-session secret admission tokens are derived from (see the class

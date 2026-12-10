@@ -99,6 +99,7 @@ void GameServer::resetWorld(GameMap map, WorldState initial) {
     m_queued_actions.clear();
     m_late_actions.clear();
     m_highest_action_seq.clear();
+    m_actions_taken.clear();
     m_verdicts.clear();
 
     m_pending_loadout_changes.clear();
@@ -571,6 +572,7 @@ void GameServer::removeBody(std::uint64_t agent_id) {
 }
 
 void GameServer::dropAuthoredQueues(std::uint64_t agent_id) {
+    m_actions_taken.erase(agent_id);
     m_controls.erase(agent_id);
     m_queued_controls.erase(agent_id);
     auto const queued_it = m_queued_actions.find(agent_id);
@@ -820,6 +822,7 @@ void GameServer::queueControls(std::uint64_t agent_id, PlayerControls controls) 
         // counted when it was produced (authoredInput).
         return;
     }
+    if (tag_ns > toNanos(m_world.tick) + k_max_authored_lead_ticks * k_physics_tick_ns) return;
     auto& queue = m_queued_controls[agent_id];
     queue[tag_ns] = controls;
     while (queue.size() > k_max_queued_inputs_per_agent) queue.erase(queue.begin());
@@ -838,6 +841,27 @@ void GameServer::queueActions(std::uint64_t agent_id, std::vector<AgentAction> a
         rejectAll(agent_id, actions, ActionRejectReason::k_gate_closed);
         return;
     }
+    // Range first, on raw nanoseconds, so no arithmetic below can overflow on a hostile tick: the
+    // world tick is small and non-negative, so both bounds are representable.
+    std::int64_t const tick_ns = toNanos(tick);
+    std::int64_t const world_ns = toNanos(m_world.tick);
+    std::int64_t const oldest_ns = world_ns - k_action_late_window_ticks * k_physics_tick_ns;
+    if (tick_ns > world_ns + k_max_authored_lead_ticks * k_physics_tick_ns) {
+        rejectAll(agent_id, actions, ActionRejectReason::k_gate_closed);
+        return;
+    }
+    if (tick_ns <= oldest_ns) {
+        rejectAll(agent_id, actions, ActionRejectReason::k_too_late);
+        return;
+    }
+    std::map<std::int64_t, std::size_t>& taken = m_actions_taken[agent_id];
+    taken.erase(taken.begin(), taken.upper_bound(oldest_ns));
+    std::size_t& taken_at_tick = taken[tick_ns];
+    if (taken_at_tick + actions.size() > k_max_authored_actions_per_tick) {
+        rejectAll(agent_id, actions, ActionRejectReason::k_gate_closed);
+        return;
+    }
+    taken_at_tick += actions.size();
     if (tick > m_world.tick) {
         auto& queue = m_queued_actions[agent_id];
         std::vector<AgentAction>& slot = queue[toNanos(tick)];
@@ -1018,6 +1042,7 @@ WorldState const& GameServer::tick(WorldStepTiming* timing_out,
         std::erase_if(m_controls, [&](auto const& entry) { return !is_present(entry.first); });
         std::erase_if(m_queued_controls,
                       [&](auto const& entry) { return !is_present(entry.first); });
+        std::erase_if(m_actions_taken, [&](auto const& entry) { return !is_present(entry.first); });
         std::vector<std::uint64_t> departed_authors;
         for (auto const& [id, queue] : m_queued_actions) {
             if (!is_present(id)) departed_authors.push_back(id);

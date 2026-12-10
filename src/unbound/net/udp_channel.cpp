@@ -140,6 +140,7 @@ UdpChannel::UdpChannel(UdpChannel&& other) noexcept
       m_next_peer_id(other.m_next_peer_id),
       m_latch_first_byte(other.m_latch_first_byte),
       m_log_new_peers(other.m_log_new_peers),
+      m_query_windows(std::move(other.m_query_windows)),
       m_query_responders(std::move(other.m_query_responders)),
       m_session_secret(other.m_session_secret),
       m_learned_token(other.m_learned_token),
@@ -164,6 +165,7 @@ UdpChannel& UdpChannel::operator=(UdpChannel&& other) noexcept {
         m_next_peer_id = other.m_next_peer_id;
         m_latch_first_byte = other.m_latch_first_byte;
         m_log_new_peers = other.m_log_new_peers;
+        m_query_windows = std::move(other.m_query_windows);
         m_query_responders = std::move(other.m_query_responders);
         m_session_secret = other.m_session_secret;
         m_learned_token = other.m_learned_token;
@@ -290,16 +292,37 @@ void UdpChannel::disconnect(PeerId peer) {
     std::erase_if(m_peers, [peer](Peer const& p) { return p.id == peer; });
 }
 
+bool UdpChannel::admitQueryAnswer(std::uint32_t addr) {
+    auto const now = std::chrono::steady_clock::now();
+    auto const expired = [&](QueryWindow const& window) {
+        return now - window.start >= k_query_window;
+    };
+    auto it = m_query_windows.find(addr);
+    if (it == m_query_windows.end()) {
+        if (m_query_windows.size() >= k_query_limit_addresses) {
+            std::erase_if(m_query_windows,
+                          [&](auto const& entry) { return expired(entry.second); });
+            if (m_query_windows.size() >= k_query_limit_addresses) return false;
+        }
+        it = m_query_windows.emplace(addr, QueryWindow{now, 0}).first;
+    } else if (expired(it->second)) {
+        it->second = QueryWindow{now, 0};
+    }
+    if (it->second.answered >= k_query_answers_per_window) return false;
+    ++it->second.answered;
+    return true;
+}
+
 std::vector<Datagram> UdpChannel::receive() {
     // On Windows, a sendto to a since-closed peer's port comes back as an ICMP port-unreachable
     // that surfaces on the NEXT recvfrom as WSAECONNRESET/WSAENETRESET (k_connection_reset) --
     // one departed joiner must not stall every other joiner's datagrams queued behind it, so this
     // is a retry exactly like EINTR. Bounded so a socket stuck returning nothing but errors still
     // returns control to the caller instead of spinning forever.
-    constexpr int k_max_consecutive_errors = 64;
+    constexpr std::size_t k_max_consecutive_errors = 64;
     std::vector<Datagram> out;
     std::vector<std::byte> buf(k_max_datagram);
-    for (int consecutive_errors = 0;;) {
+    for (std::size_t reads = 0, consecutive_errors = 0; reads < k_max_datagrams_per_receive;) {
         sockaddr_in src{};
         platform::SocketLen src_len = sizeof(src);
         platform::SocketSSize const n =
@@ -315,6 +338,7 @@ std::vector<Datagram> UdpChannel::receive() {
             break;  // nothing more queued, or a real error -- ends this drain pass
         }
         consecutive_errors = 0;
+        ++reads;
         auto const un = static_cast<std::size_t>(n);
         PeerId from = PeerId::k_none;
         Peer* known = nullptr;
@@ -369,6 +393,7 @@ std::vector<Datagram> UdpChannel::receive() {
                                       challengeDatagram(expected));
                         continue;
                     }
+                    if (!admitQueryAnswer(src.sin_addr.s_addr)) continue;
                     std::vector<std::byte> const reply = it->second();
                     for (std::vector<std::byte> const& d : wireDatagrams(reply, false)) {
                         sendToAddress(src.sin_addr.s_addr, src.sin_port, d);

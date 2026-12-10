@@ -1218,6 +1218,79 @@ TEST(GameHostVoteTest, SmokeAJoinersMapVotePassesOnTheSecondYes) {
 
 std::string const k_force_needs_admin = "/force needs admin: /admin <password>";
 
+std::size_t countHeard(Peer const& peer, std::string const& text) {
+    return static_cast<std::size_t>(
+        std::count_if(peer.chat.begin(), peer.chat.end(), [&](ChatLine const& l) {
+            return l.from_agent == k_server_chat_agent_id && l.text == text;
+        }));
+}
+
+// A changed ballot inside k_poll_action_min_interval_ns of the last counted one is dropped by
+// the gate /y and /n share with k_poll_action; an unchanged ballot is dropped at any time.
+TEST(GameHostVoteTest, ChatBallotsSkipAnUnchangedBallotAndShareThePollGate) {
+    VoteRig v;
+    v.rig.say(v.a, v.peers, "/vote map drop");
+    ASSERT_TRUE(v.rig.host.voteRunning());
+    std::string const no_line = v.name(v.b.agent_id) + " votes no: 1/2 yes, 1 no";
+    v.rig.say(v.b, v.peers, "/n");
+    EXPECT_EQ(countHeard(v.a, no_line), 1u);
+    v.rig.say(v.b, v.peers, "/y");
+    EXPECT_TRUE(v.rig.host.voteRunning()) << "a ballot inside the poll interval counted";
+
+    v.idle(static_cast<int>(k_poll_action_min_interval_ns / k_physics_tick_ns));
+    v.rig.say(v.b, v.peers, "/no");
+    EXPECT_EQ(countHeard(v.a, no_line), 1u) << "an unchanged ballot was broadcast again";
+    v.rig.say(v.b, v.peers, "/y");
+    EXPECT_FALSE(v.rig.host.voteRunning());
+    EXPECT_TRUE(heard(v.a, "vote passed: map drop (" + modeText(ModeKind::k_tdm) + ")"));
+}
+
+// After its vote fails, the caller may not call again for k_vote_call_cooldown_ns; another
+// player may.
+TEST(GameHostVoteTest, AFailedVoteHoldsItsCallerOffTheNextCall) {
+    VoteRig v;
+    v.rig.say(v.a, v.peers, "/vote map cave");
+    v.hostSays("/n");
+    v.rig.say(v.b, v.peers, "/no");
+    ASSERT_FALSE(v.rig.host.voteRunning());
+
+    v.rig.say(v.a, v.peers, "/vote map drop");
+    EXPECT_FALSE(v.rig.host.voteRunning());
+    EXPECT_TRUE(heard(v.a, "vote call blocked, wait 30 s"));
+    EXPECT_FALSE(heard(v.b, "vote call blocked, wait 30 s"));
+
+    v.idle(static_cast<int>(k_vote_call_cooldown_ns / k_physics_tick_ns));
+    v.rig.say(v.a, v.peers, "/vote map drop");
+    EXPECT_TRUE(v.rig.host.voteRunning());
+}
+
+// A passed vote leaves its caller free to call the next one at once.
+TEST(GameHostVoteTest, APassedVoteLeavesNoCooldown) {
+    VoteRig v;
+    v.rig.say(v.a, v.peers, "/vote map cave");
+    v.rig.say(v.b, v.peers, "/y");
+    ASSERT_FALSE(v.rig.host.voteRunning());
+    v.rig.say(v.a, v.peers, "/vote restart");
+    EXPECT_TRUE(v.rig.host.voteRunning());
+}
+
+// /admin attempts past k_admin_login_attempts in the window are refused unread, even with the
+// right password; once the window has passed, the login works.
+TEST(GameHostAdminTest, AdminAttemptsAreLimitedPerWindow) {
+    VoteRig v;
+    v.rig.host.setAdminPassword("pw");
+    for (std::size_t i = 0; i < k_admin_login_attempts; ++i) v.rig.say(v.a, v.peers, "/admin x");
+    EXPECT_EQ(countHeard(v.a, "wrong admin password"), k_admin_login_attempts);
+    v.rig.say(v.a, v.peers, "/admin pw");
+    EXPECT_FALSE(v.rig.host.isAdmin(v.a.agent_id));
+    EXPECT_TRUE(heard(v.a, "too many admin attempts, wait 60 s"));
+    EXPECT_FALSE(heard(v.b, "too many admin attempts, wait 60 s"));
+
+    v.idle(static_cast<int>(k_admin_login_window_ns / k_physics_tick_ns));
+    v.rig.say(v.a, v.peers, "/admin pw");
+    EXPECT_TRUE(v.rig.host.isAdmin(v.a.agent_id));
+}
+
 TEST(GameHostAdminTest, TheRightPasswordMakesAJoinerAdminAndTellsEveryone) {
     VoteRig v;
     v.rig.host.setAdminPassword("pw");
@@ -1254,6 +1327,7 @@ TEST(GameHostAdminTest, AdminEndsWithTheJoinersNextHello) {
     v.rig.host.setAdminPassword("pw");
     v.rig.say(v.a, v.peers, "/admin pw");
     ASSERT_TRUE(v.rig.host.isAdmin(v.a.agent_id));
+    v.idle(static_cast<int>(k_hello_repeat_min_ticks));
     std::uint64_t const before = v.a.agent_id;
     v.a.agent_id = k_unspawned_agent_id;
     v.a.wants_body = true;

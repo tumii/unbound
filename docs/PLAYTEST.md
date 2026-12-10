@@ -1550,6 +1550,12 @@ Settings: two real machines on a LAN where possible, else `--host` + `--connect 
   1. Every joiner connects. Correct: none is refused with "the server is full" (the default allows 32); the server terminal prints `[net] socket buffers: send <n> B, receive <m> B` after the hosting line, with the sysctl hint when the grant is below 4 MiB / 1 MiB.
   2. Fight for a few minutes, then `/force restart` twice. Correct: everyone keeps moving smoothly through and after each restart; the terminal prints no `[net] an outgoing datagram ... was not sent` line. Wrong: a freeze or rubber-band for all joiners right after a restart, or that line appearing.
   3. Everyone fires chainguns at once for ten seconds. Correct: remote rounds and explosions look as before; no stutter.
+- P-NET-47 Abuse limits (listen host + two joiners, `./play --host`, `./play --connect <ip>`, `game_mode = tdm`, `admin_password` left at its default):
+  1. Joiner A types `/vote map ubd_drop`; the host and joiner B type `/n`. Correct: "vote failed". A types `/vote map ubd_drop` again at once. Correct: A alone reads "vote call blocked, wait 30 s" (the number counting down on later tries); B can call a vote. After 30 s A can call again. A vote that passes leaves A free to call the next one at once.
+  2. During a vote, B types `/n` twice in a row. Correct: one "votes no" line, not two. B then types `/y` within a second of the first `/n`. Correct: nothing; a second later `/y` counts.
+  3. Joiner A types `/admin wrong` three times, then `/admin` with the right password. Correct: three "wrong admin password" lines, then "too many admin attempts, wait 60 s" and no admin; a minute later the right password makes A admin.
+  4. On the spawn screen B clicks map spots quickly, several per second, and changes loadout. Correct: B's marker on A's map follows B's last pick within a moment; nothing stutters.
+  5. On the host's scoreboard and spectator rows every name and colour is right after joins, renames and respawns (the roster carries no uids and goes out only on a change).
 
 ## MOD Server, modes, tutorial
 - P-NET-42 Replay rounds leave the muzzle (3D, 1280x720).

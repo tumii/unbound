@@ -346,18 +346,21 @@ std::vector<AgentIdentity> GameHost::roster() const {
     if (!m_local_identity.name.empty()) {
         AgentIdentity entry = m_local_identity;
         entry.agent_id = k_ego_agent_id;
+        entry.uid = 0;
         entries.push_back(std::move(entry));
     }
     for (Joiner const& joiner : m_joiners) {
         if (joiner.agent_id && joiner.identity) {
             AgentIdentity entry = *joiner.identity;
             entry.agent_id = *joiner.agent_id;
+            entry.uid = 0;
             entries.push_back(std::move(entry));
         }
     }
     for (auto const& [agent_id, identity] : m_bot_identities) {
         AgentIdentity entry = identity;
         entry.agent_id = agent_id;
+        entry.uid = 0;
         entries.push_back(std::move(entry));
     }
     return entries;
@@ -439,6 +442,16 @@ void GameHost::routeChatOrCommand(std::uint64_t from_agent, ChatScope scope,
         deliverPrivateChat(from_agent, line);
         return;
     }
+    if (from_agent != k_ego_agent_id) {
+        std::string const sanitized = sanitizeChatText(text);
+        if (isChatCommand(sanitized)) {
+            ChatCommand const command = parseChatCommand(sanitized);
+            if (command.name == "admin" && !command.args.empty() &&
+                !admitAdminAttempt(from_agent)) {
+                return;
+            }
+        }
+    }
     std::vector<CommandPlayer> const players = commandPlayers();
     std::size_t latched_bots = 0;
     for (PendingCommand const& pending : m_pending_commands) {
@@ -480,8 +493,10 @@ void GameHost::routeChatOrCommand(std::uint64_t from_agent, ChatScope scope,
         if (auto const* grant =
                 reply->command ? std::get_if<GrantAdminCommand>(&*reply->command) : nullptr) {
             grantAdmin(grant->agent_id);
-        } else if (reply->command && (std::holds_alternative<CallVoteCommand>(*reply->command) ||
-                                      std::holds_alternative<CastVoteCommand>(*reply->command))) {
+        } else if (auto const* cast =
+                       reply->command ? std::get_if<CastVoteCommand>(&*reply->command) : nullptr) {
+            castChatBallot(cast->agent_id, cast->yes);
+        } else if (reply->command && std::holds_alternative<CallVoteCommand>(*reply->command)) {
             handleVoteCommand(*reply->command);
         } else if (reply->command) {
             queueCommand(PendingCommand{from_agent, std::move(*reply->command)});
@@ -523,6 +538,15 @@ void GameHost::handleVoteCommand(ServerCommand const& command) {
             tell(call->caller, "a vote is running: " + m_vote->question);
             return;
         }
+        if (call->caller != k_ego_agent_id) {
+            auto const blocked = m_vote_call_blocked_until.find(voteCallKey(call->caller));
+            if (blocked != m_vote_call_blocked_until.end() && now_ns < blocked->second) {
+                std::int64_t const wait_s = std::max<std::int64_t>(
+                    1, (blocked->second - now_ns + 999'999'999) / 1'000'000'000);
+                tell(call->caller, "vote call blocked, wait " + std::to_string(wait_s) + " s");
+                return;
+            }
+        }
         m_vote = RunningVote{call->caller, call->proposal, call->question,
                              openVote(call->caller, now_ns)};
         VoteCount const count = countVote(m_vote->ballots, eligible);
@@ -554,6 +578,9 @@ void GameHost::settleVote() {
     std::string const line =
         (verdict == VoteVerdict::k_passed ? "vote passed: " : "vote failed: ") + vote.question;
     deliverChat(ChatLine{k_server_chat_agent_id, ChatScope::k_all, clampLine(line)});
+    if (verdict == VoteVerdict::k_failed && vote.caller != k_ego_agent_id) {
+        m_vote_call_blocked_until[voteCallKey(vote.caller)] = now_ns + k_vote_call_cooldown_ns;
+    }
     if (verdict == VoteVerdict::k_passed) {
         queueCommand(PendingCommand{
             vote.caller, std::visit([](auto const& proposal) -> ServerCommand { return proposal; },
@@ -838,6 +865,7 @@ void GameHost::resetTeamsForNewMode() {
         joiner.pending_role = PlayerRole::k_flex;
         joiner.spawn_marker.reset();
         joiner.last_spawn_request.reset();
+        joiner.deferred_reserve.reset();
     }
     if (m_local_player_is_playing && !kept(m_server.teamOf(k_ego_agent_id))) {
         m_server.assignSpectator(k_ego_agent_id);
@@ -915,6 +943,7 @@ void GameHost::changeMap(std::string map_name, GameMap map, WorldState initial) 
         if (joiner.agent_id) m_server.setAuthored(*joiner.agent_id);
         joiner.spawn_marker.reset();
         joiner.last_spawn_request.reset();
+        joiner.deferred_reserve.reset();
         joiner.last_acked_ns.reset();
         joiner.sent.clear();
         joiner.snapshots_sent = 0;
@@ -1137,6 +1166,50 @@ void GameHost::localPollAction(PollAction action) {
     std::ignore = applyPollAction(k_ego_agent_id, action);
 }
 
+void GameHost::castChatBallot(std::uint64_t agent, bool yes) {
+    PollAction const action = yes ? PollAction::k_vote_yes : PollAction::k_vote_no;
+    Joiner* const joiner = joinerForAgent(agent);
+    if (joiner == nullptr) {
+        std::ignore = applyPollAction(agent, action);
+        return;
+    }
+    std::int64_t const now_ns = static_cast<std::int64_t>(m_ticks_since_start) * k_physics_tick_ns;
+    if (joiner->last_poll_action_ns &&
+        now_ns - *joiner->last_poll_action_ns < k_poll_action_min_interval_ns) {
+        return;
+    }
+    if (applyPollAction(agent, action)) joiner->last_poll_action_ns = now_ns;
+}
+
+std::pair<bool, std::uint64_t> GameHost::voteCallKey(std::uint64_t agent) {
+    Joiner const* const joiner = joinerForAgent(agent);
+    if (joiner != nullptr && joiner->identity && joiner->identity->uid != 0) {
+        return {true, joiner->identity->uid};
+    }
+    return {false, agent};
+}
+
+bool GameHost::admitAdminAttempt(std::uint64_t agent) {
+    Joiner* const joiner = joinerForAgent(agent);
+    if (joiner == nullptr) return true;
+    std::deque<std::int64_t>& attempts = joiner->identity && joiner->identity->uid != 0
+                                             ? m_admin_attempts_by_uid[joiner->identity->uid]
+                                             : joiner->admin_attempts_ns;
+    std::int64_t const now_ns = static_cast<std::int64_t>(m_ticks_since_start) * k_physics_tick_ns;
+    while (!attempts.empty() && now_ns - attempts.front() >= k_admin_login_window_ns) {
+        attempts.pop_front();
+    }
+    if (attempts.size() < k_admin_login_attempts) {
+        attempts.push_back(now_ns);
+        return true;
+    }
+    std::int64_t const wait_ns = attempts.front() + k_admin_login_window_ns - now_ns;
+    std::int64_t const wait_s = std::max<std::int64_t>(1, (wait_ns + 999'999'999) / 1'000'000'000);
+    std::string const line = "too many admin attempts, wait " + std::to_string(wait_s) + " s";
+    deliverPrivateChat(agent, std::span<std::string const>(&line, 1));
+    return false;
+}
+
 /// \brief Sends every agent's `{agent_id, spawn.loadout}` of the server state, in state order,
 ///   as k_agent_loadouts messages of at most 255 rows each on `joiner`'s reliable stream; an
 ///   empty world sends nothing.
@@ -1171,7 +1244,11 @@ void GameHost::onHello(PeerId peer) {
             ReliableStream{ReliableStreamConfig{.resend_interval_ticks = m_snapshot_period_ticks}};
         m_joiners.push_back(std::move(fresh));
         joiner = &m_joiners.back();
+    } else if (joiner->last_hello_tick &&
+               m_ticks_since_start - *joiner->last_hello_tick < k_hello_repeat_min_ticks) {
+        return;
     }
+    joiner->last_hello_tick = m_ticks_since_start;
     // A Hello marks this client as having NO delta baselines (fresh join or
     // reconnect), so its acks restart from scratch and its next snapshots go
     // out full. Everything reset here is that client's alone.
@@ -1196,6 +1273,9 @@ void GameHost::onHello(PeerId peer) {
                                        m_server.state(), m_map_generation));
     m_link->sendTo(peer, encodeMatchState(matchState()));
     m_link->sendTo(peer, encodeSimRules(simRules()));
+    // The roster and spawn markers as they stand: the broadcasts only go out on a change.
+    m_link->sendTo(peer, encodeRoster(roster()));
+    m_link->sendTo(peer, encodeSpawnMarkers(spawnMarkersFor(peer)));
     // Recent chat, so a joiner is not talking into a void. Team lines only when
     // it already has an id whose team the server knows -- a joiner with no id
     // gets all-chat alone.
@@ -1206,6 +1286,35 @@ void GameHost::onHello(PeerId peer) {
         }
         joiner->reliable.send(encodeChatLine(line));
     }
+}
+
+std::optional<GameHost::PlacedRequest> GameHost::placeSpawnRequest(
+    Joiner& joiner, SpawnRequestData const& request) {
+    // Remembered regardless of whether THIS request lands right now (resetAgent no-ops while
+    // spectating) -- a later ladder promotion replays it via spawnPromoted.
+    joiner.last_spawn_request = request;
+    // In a mode with teams nobody gets a body (or an id) before a team pick.
+    if (!joiner.agent_id && !joiner.pending_team && m_server.modeRules().team_count > 0) {
+        return std::nullopt;
+    }
+    // The requested spot is client-supplied intent: selectSpawn clamps it to the map (so a
+    // hostile or buggy client can't spawn at absurd coordinates), holds it to the zones this
+    // joiner's team may use, and relocates it only if it crowds a same-team reservation. A joiner
+    // with no id yet spawns on the team it picked in the funnel (team 0, the only team, in a
+    // teamless mode where it picked none).
+    std::uint8_t const team =
+        joiner.agent_id ? m_server.teamOf(*joiner.agent_id) : joiner.pending_team.value_or(0);
+    SpawnPoint const point =
+        selectSpawn(m_server.map(), team, m_server.zoneOwners(), static_cast<double>(request.x_mm),
+                    static_cast<double>(request.y_mm), reservationsExcept(joiner.agent_id),
+                    m_reservation_mm, m_server.state().rules.constraint.plane);
+    // This message IS the reservation announcement: record it regardless of reserve_only, and
+    // broadcast the updated set.
+    joiner.spawn_marker = SpawnMarkerData{
+        static_cast<std::int64_t>(point.x_mm), static_cast<std::int64_t>(point.y_mm),
+        request.dir_x_milli, request.dir_y_milli, request.loadout.suit};
+    m_spawn_markers_dirty = true;
+    return PlacedRequest{point, team};
 }
 
 void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagram) {
@@ -1236,12 +1345,19 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
             if (!validateLoadout(request.loadout)) {
                 request.loadout = sanitizeLoadout(request.loadout);
             }
-            // Remembered regardless of whether THIS request lands right now
-            // (resetAgent no-ops while spectating) -- a later ladder promotion
-            // replays it via spawnPromoted.
-            joiner->last_spawn_request = request;
-            // In a mode with teams nobody gets a body (or an id) before a team pick.
-            if (!joiner->agent_id && !joiner->pending_team && m_server.modeRules().team_count > 0) {
+            if (request.reserve_only) {
+                std::int64_t const now_ns =
+                    static_cast<std::int64_t>(m_ticks_since_start) * k_physics_tick_ns;
+                if (joiner->last_reserve_ns &&
+                    now_ns - *joiner->last_reserve_ns < k_reserve_request_min_interval_ns) {
+                    joiner->deferred_reserve = request;
+                    break;
+                }
+                joiner->last_reserve_ns = now_ns;
+            }
+            joiner->deferred_reserve.reset();
+            std::optional<PlacedRequest> const placed = placeSpawnRequest(*joiner, request);
+            if (!placed) {
                 if (!request.reserve_only) {
                     std::string const line(k_pick_team_first_line);
                     sendServerLines(*joiner, std::span<std::string const>(&line, 1));
@@ -1250,24 +1366,8 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
                 }
                 break;
             }
-            // The requested spot is client-supplied intent: selectSpawn clamps
-            // it to the map (so a hostile or buggy client can't spawn at absurd
-            // coordinates), holds it to the zones this joiner's team may use, and
-            // relocates it only if it crowds a same-team reservation. A joiner
-            // with no id yet spawns on the team it picked in the funnel (team 0,
-            // the only team, in a teamless mode where it picked none).
-            std::uint8_t const team = joiner->agent_id ? m_server.teamOf(*joiner->agent_id)
-                                                       : joiner->pending_team.value_or(0);
-            SpawnPoint const point = selectSpawn(
-                m_server.map(), team, m_server.zoneOwners(), static_cast<double>(request.x_mm),
-                static_cast<double>(request.y_mm), reservationsExcept(joiner->agent_id),
-                m_reservation_mm, m_server.state().rules.constraint.plane);
-            // This message IS the reservation announcement: record it
-            // regardless of reserve_only, and broadcast the updated set.
-            joiner->spawn_marker = SpawnMarkerData{
-                static_cast<std::int64_t>(point.x_mm), static_cast<std::int64_t>(point.y_mm),
-                request.dir_x_milli, request.dir_y_milli, request.loadout.suit};
-            m_spawn_markers_dirty = true;
+            std::uint8_t const team = placed->team;
+            SpawnPoint const point = placed->point;
             std::optional<SpawnRefusal> const refusal =
                 request.reserve_only
                     ? std::nullopt
@@ -1534,7 +1634,14 @@ void GameHost::poll() {
     }
 }
 
+std::uint64_t GameHost::reliableSendsRefused() const {
+    std::uint64_t total = m_released_reliable_refusals;
+    for (Joiner const& joiner : m_joiners) total += joiner.reliable.refusedSends();
+    return total;
+}
+
 void GameHost::releaseJoiner(Joiner const& joiner) {
+    m_released_reliable_refusals += joiner.reliable.refusedSends();
     if (joiner.agent_id) {
         m_server.removeAgent(*joiner.agent_id);
         m_server.leaveQueue(*joiner.agent_id);
@@ -1871,8 +1978,8 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
             }
             PollState poll = shared_poll;
             fillOwnPoll(poll, *joiner.agent_id, poll_eligible);
-            if (!samePollStanding(poll, joiner.last_poll)) {
-                joiner.reliable.send(encodePollState(poll));
+            if (!samePollStanding(poll, joiner.last_poll) &&
+                joiner.reliable.send(encodePollState(poll))) {
                 joiner.last_poll = std::move(poll);
             }
         }
@@ -1937,19 +2044,42 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
         }
         m_cadence_events.clear();
     }
-    // Roster: on change immediately, plus a slow re-broadcast so a lost
+    // Reserve-only spawn requests held back by k_reserve_request_min_interval_ns, applied once
+    // their interval has passed.
+    std::int64_t const host_now_ns =
+        static_cast<std::int64_t>(m_ticks_since_start) * k_physics_tick_ns;
+    for (Joiner& joiner : m_joiners) {
+        if (!joiner.deferred_reserve ||
+            (joiner.last_reserve_ns &&
+             host_now_ns - *joiner.last_reserve_ns < k_reserve_request_min_interval_ns)) {
+            continue;
+        }
+        joiner.last_reserve_ns = host_now_ns;
+        std::ignore = placeSpawnRequest(joiner, *joiner.deferred_reserve);
+        joiner.deferred_reserve.reset();
+    }
+    bool const convergent_tick = m_ticks_since_start % k_roster_rebroadcast_ticks == 0;
+    // Roster: when it changed, plus a slow re-broadcast so a lost
     // datagram heals (a broadcast with no peers is a no-op).
-    if (m_roster_dirty || m_ticks_since_start % k_roster_rebroadcast_ticks == 0) {
-        broadcastAndFeed(encodeRoster(roster()));
+    if (m_roster_dirty || convergent_tick) {
+        std::vector<std::byte> roster_bytes = encodeRoster(roster());
+        if (convergent_tick || roster_bytes != m_last_roster_bytes) {
+            m_last_roster_bytes = roster_bytes;
+            broadcastAndFeed(std::move(roster_bytes));
+        }
         m_roster_dirty = false;
     }
-    // Spawn markers on the same policy as the roster: on change immediately,
+    // Spawn markers on the same policy as the roster: when they changed,
     // plus the slow re-broadcast so a lost datagram heals. The feed gets the
     // full list; each joiner its own view of it.
-    if (m_spawn_markers_dirty || m_ticks_since_start % k_roster_rebroadcast_ticks == 0) {
-        feedRecord(encodeSpawnMarkers(spawnMarkers()));
-        for (Joiner const& joiner : m_joiners) {
-            m_link->sendTo(joiner.peer, encodeSpawnMarkers(spawnMarkersFor(joiner.peer)));
+    if (m_spawn_markers_dirty || convergent_tick) {
+        std::vector<std::byte> markers_bytes = encodeSpawnMarkers(spawnMarkers());
+        if (convergent_tick || markers_bytes != m_last_spawn_markers_bytes) {
+            feedRecord(markers_bytes);
+            for (Joiner const& joiner : m_joiners) {
+                m_link->sendTo(joiner.peer, encodeSpawnMarkers(spawnMarkersFor(joiner.peer)));
+            }
+            m_last_spawn_markers_bytes = std::move(markers_bytes);
         }
         m_spawn_markers_dirty = false;
     }
@@ -1988,6 +2118,11 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
         for (std::vector<std::byte>& datagram :
              joiner.reliable.drainOutgoing(static_cast<std::int64_t>(m_ticks_since_start))) {
             m_link->sendTo(joiner.peer, std::move(datagram));
+        }
+        if (!joiner.refusal_logged && joiner.reliable.refusedSends() > 0) {
+            joiner.refusal_logged = true;
+            std::printf("[host] reliable outbox full for peer %llu: messages are being dropped\n",
+                        static_cast<unsigned long long>(joiner.peer));
         }
     }
 }
