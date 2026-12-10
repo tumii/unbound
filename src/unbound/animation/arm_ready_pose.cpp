@@ -216,8 +216,10 @@ ArmReadyPose armReadyPose(PlayerState const& state, WeaponAim const& aim, double
     Length const hang_slide = railHangSlide(rail, hang_half, geometry.arm.hang.rear_drop);
     WeaponBoxPose const hang_box =
         hangingWeaponBox(hang_joints[2], chest, hang_half, rail, hang_slide);
-    Vec3<double> const fire_hint = railArmHoldHint(
-        state, side > 0.0 ? aim.frame : holdAimFrame(aim, HoldClass::k_large), side, root, chest);
+    Vec3<double> const hold_frame =
+        side > 0.0 ? (grapple ? aim.frame : holdAimFrame(aim, HoldClass::k_arm))
+                   : holdAimFrame(aim, HoldClass::k_large);
+    Vec3<double> const fire_hint = railArmHoldHint(state, hold_frame, side, root, chest);
     Vec3<double> const via_hint = railArmFireHint(
         chest, side > 0.0 ? geometry.arm.ready.via_hint : geometry.arm.ready.large_via_hint, side);
     if (tau <= 0.0) {

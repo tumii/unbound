@@ -247,13 +247,13 @@ inline constexpr MilliMeterF64 k_view_aim_distance_mm = 1'000'000.0 * mm;
 }
 
 /// \brief An agent's aim for posing and firing: `frame` is the unit direction the suit's firing
-///   positions are rigid in, `target` the world point rounds converge on, `large_frame` the unit
-///   frame the large carrier's gun is held in when that differs from `frame` (a presentation's
-///   ballistic tilt; empty everywhere in the simulation).
+///   positions are rigid in, `target` the world point rounds converge on, `launch_frame` the unit
+///   frame the large carrier's gun and the arm slot's gun are held in when that differs from
+///   `frame` (a presentation's ballistic tilt; empty everywhere in the simulation).
 struct WeaponAim {
     Vec3<double> frame;
     Vec3<Length> target;
-    std::optional<Vec3<double>> large_frame{};
+    std::optional<Vec3<double>> launch_frame{};
 };
 
 namespace detail {
@@ -373,7 +373,7 @@ namespace detail {
                      aimDirFromViewAngles(state), clamp);
 }
 
-/// \brief `aim` with `large_frame` set to the frame the simulation holds the large carrier's gun
+/// \brief `aim` with `launch_frame` set to the frame the simulation holds the current slot's gun
 ///   in for a shot launched toward `launch_aim_point`: `weaponAim(look_state, launch_aim_point,
 ///   aimDirFromViewAngles(look_state), clamp).frame`. `frame` and `target` are returned as given.
 ///   Pure.
@@ -383,15 +383,15 @@ namespace detail {
 ///   look) and the view yaw of the steep band. With the tick's state and `launch_aim_point =
 ///   toLength(ballisticLaunch(...)->aim_point)`, `muzzlePoint(look_state, result, n)` is the
 ///   origin `fireLaunchBasis(look_state, aim_point, id)` fires from, within its 1 mm rounding
-///   (`n` the low half of `id`), whenever the current slot is the large carrier's. Applies to
-///   every suit and weapon; an aim whose current slot is not on the large carrier is posed
-///   exactly as without `large_frame`. Translating `look_state`'s body and `launch_aim_point` by
-///   the same vector leaves `large_frame` unchanged. A `launch_aim_point` within
+///   (`n` the low half of `id`), whenever the current slot is the large carrier's or the arm slot.
+///   Applies to every suit and weapon; an aim whose current slot is on any other carrier is posed
+///   exactly as without `launch_frame`. Translating `look_state`'s body and `launch_aim_point` by
+///   the same vector leaves `launch_frame` unchanged. A `launch_aim_point` within
 ///   `k_degenerate_aim_from_spawn_mm` of the eye gives `aimDirFromViewAngles(look_state)`.
 [[nodiscard]] inline WeaponAim withLaunchFrame(WeaponAim aim, PlayerState const& look_state,
                                                Vec3<Length> const& launch_aim_point,
                                                std::optional<Slice> const& clamp = std::nullopt) {
-    aim.large_frame =
+    aim.launch_frame =
         weaponAim(look_state, launch_aim_point, aimDirFromViewAngles(look_state), clamp).frame;
     return aim;
 }
@@ -459,11 +459,15 @@ namespace detail {
     return holdClass(carrierClass(suit, weapons, slot)).value_or(HoldClass::k_small);
 }
 
-/// \brief The frame a gun of hold class `cls` is held in for `aim`: `*aim.large_frame` when it
-///   has a value and `cls == HoldClass::k_large`, else `aim.frame`. Pure.
+/// \brief The frame a gun of hold class `cls` is held in for `aim`: `*aim.launch_frame` when it
+///   has a value and `cls` is `HoldClass::k_large` or `HoldClass::k_arm`, else `aim.frame`
+///   (`k_small`, `k_medium`, `k_side_arm` and every other hand-held class always get
+///   `aim.frame`). Pure.
 /// \pre `cls != HoldClass::k_count`.
 [[nodiscard]] inline Vec3<double> holdAimFrame(WeaponAim const& aim, HoldClass cls) {
-    if (cls == HoldClass::k_large && aim.large_frame.has_value()) return *aim.large_frame;
+    if ((cls == HoldClass::k_large || cls == HoldClass::k_arm) && aim.launch_frame.has_value()) {
+        return *aim.launch_frame;
+    }
     return aim.frame;
 }
 
@@ -628,8 +632,8 @@ namespace detail {
 /// \brief The box of the weapon in `slot` held by its hold class for `aim`: `w` the slot's
 ///   weapon, `detail::heldGunBox(heldGunMuzzleAnchor(state, holdAimFrame(aim, c), w, c), w)` with
 ///   `c = holdClassForSlot(state.spawn.suit_type, slot, state.spawn.loadout.weapons)`. Reads `aim`
-///   only through `holdAimFrame(aim, c)`: `aim.frame` for every hold class but `k_large`, which
-///   reads `aim.large_frame` when set.
+///   only through `holdAimFrame(aim, c)`: `aim.frame` for every hold class but `k_large` and
+///   `k_arm`, which read `aim.launch_frame` when set.
 /// \pre `holdAimFrame(aim, c)` unit; `slot < k_inventory_slot_count`;
 /// `state.spawn.loadout.weapons[slot]` is
 ///   not `k_none` (for `k_none` the result is finite with zero half extents).
@@ -650,7 +654,7 @@ namespace detail {
 ///   ..., 45), no point of a weapon part but the trigger box, at any spin, lies strictly inside a
 ///   part of `posedBodyPartPoses(state, aim, now, bodyMotionTarget(state, aim))` other than the
 ///   human arm parts (`k_upper_arm`, `k_elbow_joint`, `k_forearm`, `k_hand`). The clearance
-///   statement is for an aim without `large_frame`. Pure.
+///   statement is for an aim without `launch_frame`. Pure.
 [[nodiscard]] inline WeaponBoxPose firingWeaponPose(PlayerState const& state, WeaponAim const& aim,
                                                     InventorySlot slot) {
     weapon::WeaponType const weapon = state.spawn.loadout.weapons[static_cast<std::size_t>(slot)];

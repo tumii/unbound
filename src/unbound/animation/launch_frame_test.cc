@@ -1,6 +1,6 @@
 /// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
-// WeaponAim::large_frame (kinematics/weapon_pose.hpp): holdAimFrame's choice per hold class, the
+// WeaponAim::launch_frame (kinematics/weapon_pose.hpp): holdAimFrame's choice per hold class, the
 // held poses that read the aim only through it (firingWeaponPose, muzzlePoint), withLaunchFrame,
 // and armReadyPose's large side following the large frame while the body keeps facing the view.
 // Never pins a hold-row value or a tilt size.
@@ -75,7 +75,7 @@ WeaponAim aimOf(PlayerState const& s, double yaw_rad, double pitch_deg) {
 }
 
 WeaponAim withLarge(WeaponAim aim, Vec3<double> const& large) {
-    aim.large_frame = large;
+    aim.launch_frame = large;
     return aim;
 }
 
@@ -126,12 +126,13 @@ TEST(HoldAimFrameTest, WithoutALargeFrameEveryClassIsTheAimFrame) {
     }
 }
 
-TEST(HoldAimFrameTest, ALargeFrameIsReadByTheLargeClassAlone) {
+TEST(HoldAimFrameTest, ALaunchFrameIsReadByTheLargeAndArmClassesAlone) {
     Vec3<double> const f2 = aimDirFromYawPitch(0.3, 0.6);
     WeaponAim const aim = withLarge(WeaponAim{aimDirFromYawPitch(0.3, 0.2), Vec3<Length>{}}, f2);
     for (std::size_t c = 0; c < k_hold_class_count; ++c) {
         auto const cls = static_cast<HoldClass>(c);
-        expectSameBits(holdAimFrame(aim, cls), cls == HoldClass::k_large ? f2 : aim.frame,
+        expectSameBits(holdAimFrame(aim, cls),
+                       cls == HoldClass::k_large || cls == HoldClass::k_arm ? f2 : aim.frame,
                        "class " + std::to_string(c));
     }
 }
@@ -157,9 +158,9 @@ TEST(LargeFramePoseTest, ALargeFrameEqualToTheFrameChangesNoPoseOrMuzzle) {
     }
 }
 
-// Every slot of every suit: the large carrier's slot is posed in the large frame, every other
-// slot (hand-held carriers, the arm slot) in the aim frame.
-TEST(LargeFramePoseTest, OnlyTheLargeCarriersSlotFollowsADifferentLargeFrame) {
+// Every slot of every suit: the large carrier's slot and the arm slot are posed in the launch
+// frame, every other slot (hand-held carriers) in the aim frame.
+TEST(LargeFramePoseTest, OnlyTheLargeCarriersSlotAndTheArmSlotFollowADifferentLaunchFrame) {
     int large_slots = 0;
     int other_slots = 0;
     for (suit::SuitType const suit : k_suits) {
@@ -172,8 +173,8 @@ TEST(LargeFramePoseTest, OnlyTheLargeCarriersSlotFollowsADifferentLargeFrame) {
         for (InventorySlot const slot : k_slots) {
             WeaponType const w = s.spawn.loadout.weapons[static_cast<std::size_t>(slot)];
             if (!fires(w)) continue;
-            bool const is_large =
-                holdClassForSlot(suit, slot, s.spawn.loadout.weapons) == HoldClass::k_large;
+            HoldClass const cls = holdClassForSlot(suit, slot, s.spawn.loadout.weapons);
+            bool const is_large = cls == HoldClass::k_large || cls == HoldClass::k_arm;
             (is_large ? large_slots : other_slots) += 1;
             WeaponAim const& want = is_large ? f2 : f1;
             std::string const what = label(suit, slot);
@@ -216,8 +217,8 @@ TEST(WithLaunchFrameTest, KeepsFrameAndTargetAndSetsAUnitLargeFrame) {
     WeaponAim const got = withLaunchFrame(aim, s, point);
     expectSameBits(got.frame, aim.frame, "frame");
     expectSameBits(got.target, aim.target, "target");
-    ASSERT_TRUE(got.large_frame.has_value());
-    EXPECT_NEAR(magnitude(*got.large_frame), 1.0, 1e-12);
+    ASSERT_TRUE(got.launch_frame.has_value());
+    EXPECT_NEAR(magnitude(*got.launch_frame), 1.0, 1e-12);
 }
 
 TEST(WithLaunchFrameTest, APointOnTheViewRayGivesTheViewAimsFrame) {
@@ -230,9 +231,9 @@ TEST(WithLaunchFrameTest, APointOnTheViewRayGivesTheViewAimsFrame) {
                     eyePoint(s) + aimDirFromViewAngles(s) * (distance_mm * mm);
                 WeaponAim const aim = weaponAimOf(s);
                 WeaponAim const got = withLaunchFrame(aim, s, point);
-                ASSERT_TRUE(got.large_frame.has_value());
+                ASSERT_TRUE(got.launch_frame.has_value());
                 double const angle =
-                    std::acos(std::clamp(dot(*got.large_frame, aim.frame), -1.0, 1.0));
+                    std::acos(std::clamp(dot(*got.launch_frame, aim.frame), -1.0, 1.0));
                 EXPECT_LT(angle, 2e-3)
                     << suit::name(suit) << " pitch " << pitch << " distance " << distance_mm;
             }
@@ -253,9 +254,9 @@ TEST(WithLaunchFrameTest, TranslatingBodyAndPointTogetherKeepsTheLargeFrame) {
         WeaponAim const aim = aimOf(s, -1.3, pitch);
         WeaponAim const a = withLaunchFrame(aim, s, point);
         WeaponAim const b = withLaunchFrame(aim, moved, point + shift);
-        ASSERT_TRUE(a.large_frame.has_value());
-        ASSERT_TRUE(b.large_frame.has_value());
-        EXPECT_LT(magnitude(*a.large_frame - *b.large_frame), 1e-9) << "pitch " << pitch;
+        ASSERT_TRUE(a.launch_frame.has_value());
+        ASSERT_TRUE(b.launch_frame.has_value());
+        EXPECT_LT(magnitude(*a.launch_frame - *b.launch_frame), 1e-9) << "pitch " << pitch;
     }
 }
 
@@ -265,8 +266,8 @@ TEST(WithLaunchFrameTest, APointAtTheEyeGivesTheViewDirection) {
          {Vec3<double>{0.0, 0.0, 0.0}, Vec3<double>{0.0, 0.0, 1.0}, Vec3<double>{0.6, -0.8, 0.0}}) {
         Vec3<Length> const point = eyePoint(s) + off * (k_degenerate_aim_from_spawn_mm * 0.5);
         WeaponAim const got = withLaunchFrame(aimOf(s, 0.9, -35.0), s, point);
-        ASSERT_TRUE(got.large_frame.has_value());
-        expectSameBits(*got.large_frame, aimDirFromViewAngles(s), "degenerate");
+        ASSERT_TRUE(got.launch_frame.has_value());
+        expectSameBits(*got.launch_frame, aimDirFromViewAngles(s), "degenerate");
     }
 }
 
@@ -286,15 +287,24 @@ TEST(ArmReadyLargeFrameTest, TheDrawnLargeGunFollowsTheLargeFrameAndTheRootStays
     }
 }
 
-TEST(ArmReadyLargeFrameTest, TheArmSlotSideIgnoresTheLargeFrame) {
-    double const yaw = -2.0;
-    PlayerState s = placed(suit::SuitType::k_heavy, yaw, 15.0);
-    WeaponAim const plain = aimOf(s, yaw, 15.0);
-    WeaponAim const tilted = withLarge(plain, aimDirFromYawPitch(yaw, radians(40.0)));
-    for (double const tau : {0.0, 0.5, 1.0}) {
-        expectSameBits(armReadyPose(s, tilted, 1.0, WeaponType::k_railgun, tau),
-                       armReadyPose(s, plain, 1.0, WeaponType::k_railgun, tau),
-                       "tau " + std::to_string(tau));
+TEST(ArmReadyLargeFrameTest, TheArmSlotSideFollowsTheLaunchFrame) {
+    for (suit::SuitType const suit : k_suits) {
+        double const yaw = -2.0;
+        PlayerState s = placed(suit, yaw, 15.0);
+        s.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_arm);
+        WeaponAim const plain = aimOf(s, yaw, 15.0);
+        WeaponAim const tilted = withLarge(plain, aimDirFromYawPitch(yaw, radians(40.0)));
+        for (double const tau : {0.5, 1.0}) {
+            std::string const what = std::string(suit::name(suit)) + " tau " + std::to_string(tau);
+            ArmReadyPose const got = armReadyPose(s, tilted, 1.0, WeaponType::k_railgun, tau);
+            ArmReadyPose const base = armReadyPose(s, plain, 1.0, WeaponType::k_railgun, tau);
+            expectSameBits(got.joint[0], base.joint[0], what);
+            if (tau >= 1.0) {
+                expectSameBits(got.gun, firingWeaponPose(s, tilted, InventorySlot::k_arm), what);
+            }
+        }
+        expectSameBits(armReadyPose(s, tilted, 1.0, WeaponType::k_railgun, 0.0),
+                       armReadyPose(s, plain, 1.0, WeaponType::k_railgun, 0.0), "tau 0");
     }
 }
 
@@ -317,6 +327,56 @@ TEST(ArmReadyLargeFrameTest, ALargeFrameEqualToTheFrameChangesNeitherSide) {
                                std::string(suit::name(suit)) + " side " + std::to_string(side) +
                                    " tau " + std::to_string(tau));
             }
+        }
+    }
+}
+
+TEST(HoldAimFrameTest, ALaunchFrameEqualToTheFrameGivesTheFrameForEveryClass) {
+    WeaponAim const plain{aimDirFromYawPitch(-0.7, 0.4), Vec3<Length>{}};
+    WeaponAim const same = withLarge(plain, plain.frame);
+    for (std::size_t c = 0; c < k_hold_class_count; ++c) {
+        expectSameBits(holdAimFrame(same, static_cast<HoldClass>(c)), plain.frame,
+                       "class " + std::to_string(c));
+    }
+}
+
+// The arm slot follows by hold class, not by weapon: a small non-railgun gun and the railgun both
+// take the launch frame, and the pose really moves (the case is not vacuous).
+TEST(LargeFramePoseTest, TheArmSlotFollowsTheLaunchFrameForASmallGunAndTheRailgun) {
+    for (suit::SuitType const suit : k_suits) {
+        for (WeaponType const w : {WeaponType::k_chaingun_s, WeaponType::k_railgun}) {
+            double const yaw = 0.6;
+            PlayerState s = placed(suit, yaw, 0.0);
+            s.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = w;
+            s.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_arm);
+            ASSERT_EQ(holdClassForSlot(suit, InventorySlot::k_arm, s.spawn.loadout.weapons),
+                      HoldClass::k_arm);
+            WeaponAim const f1 = aimOf(s, yaw, 0.0);
+            Vec3<double> const launch = aimDirFromYawPitch(yaw, radians(30.0));
+            WeaponAim const tilted = withLarge(f1, launch);
+            WeaponAim const f2{launch, f1.target};
+            std::string const what =
+                label(suit, InventorySlot::k_arm) + " " + std::string(weapon::name(w));
+            expectSameBits(firingWeaponPose(s, tilted, InventorySlot::k_arm),
+                           firingWeaponPose(s, f2, InventorySlot::k_arm), what);
+            expectSameBits(muzzlePoint(s, tilted, 0), muzzlePoint(s, f2, 0), what);
+            EXPECT_GT(magnitude(muzzlePoint(s, tilted, 0) - muzzlePoint(s, f1, 0)), 1.0 * mm)
+                << what;
+        }
+    }
+}
+
+TEST(ArmReadyLargeFrameTest, TheGrappleIgnoresTheLaunchFrame) {
+    for (suit::SuitType const suit : k_suits) {
+        double const yaw = 1.2;
+        PlayerState s = placed(suit, yaw, 20.0);
+        s.live.arm.item = ArmItem::k_grapple;
+        WeaponAim const plain = aimOf(s, yaw, 20.0);
+        WeaponAim const tilted = withLarge(plain, aimDirFromYawPitch(yaw, radians(45.0)));
+        for (double const tau : {0.0, 0.5, 1.0}) {
+            expectSameBits(armReadyPose(s, tilted, 1.0, WeaponType::k_grapple, tau),
+                           armReadyPose(s, plain, 1.0, WeaponType::k_grapple, tau),
+                           std::string(suit::name(suit)) + " tau " + std::to_string(tau));
         }
     }
 }
