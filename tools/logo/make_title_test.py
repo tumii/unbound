@@ -269,8 +269,6 @@ class MainTest(unittest.TestCase):
                 self.assertEqual(fh.read(), t.title_svg("grab a flag", "in unbound", 1920, 1080))
 
 
-
-
 KICKER = "today we learn about"
 LONG_KICKER = " ".join(["kicker"] * 20)
 
