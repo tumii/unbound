@@ -327,9 +327,7 @@ def build_edit(timing, lesson, segment_ms, assets):
     from the previous segment's, the summary and the ad carry "xfade_ms" fade_ms and
     "transition" "black"; a segment with the previous segment's point carries "xfade_ms" 0 and
     no "transition"; with fade_ms 0 no join after the logo has a "transition". Its clip_edit
-    length equals expected_length_ms(timing, lesson, segment_ms). Pure.
-    \todo ISSUE 26-12-08-62 clip_edit fails when a crossfade follows a hard cut; edit.py cannot
-    render a list whose same-point cut precedes a later fade."""
+    length equals expected_length_ms(timing, lesson, segment_ms). Pure."""
     fade = timing["fade_ms"]
 
     def image(key, duration_ms):

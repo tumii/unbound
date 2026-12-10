@@ -388,7 +388,6 @@ def _title_filter(title, k, text_dir, font):
     return ":".join(parts)
 
 
-# ISSUE 26-12-08-62 clip_edit fails when a crossfade follows a hard cut
 def build_command(edit: dict, out_path: pathlib.Path, font: str) -> list[str]:
     """The full ffmpeg argv (starting with "ffmpeg") for a validated edit, per the plan's Design
     (inputs, -filter_complex graph, maps, encoder flags, -y out_path). Pure: equal inputs give
@@ -405,7 +404,8 @@ def build_command(edit: dict, out_path: pathlib.Path, font: str) -> list[str]:
     joined left to right: xfade (video) and acrossfade (audio) for a clip with xfade_ms > 0,
     with xfade=transition=custom:expr='<BLACK_EXPR>' when the clip's transition is "black" and
     xfade=transition=fade otherwise, at offset (timeline so far, by length_ms) - xfade_ms;
-    concat otherwise. One drawtext per title follows in list order; a title with fade_ms 0 has no
+    concat otherwise, the video concat followed by settb=1/<fps> so its output keeps the clips'
+    time base and a later xfade accepts it. One drawtext per title follows in list order; a title with fade_ms 0 has no
     alpha expression. BLACK_EXPR fades through black symmetrically: xfade's progress P runs from 1
     to 0, the outgoing clip dims linearly to black (luma 16, chroma 128 of 8-bit yuv420p) over
     the first half and the incoming clip brightens linearly from black over the second, so the
@@ -464,7 +464,7 @@ def build_command(edit: dict, out_path: pathlib.Path, font: str) -> list[str]:
             )
             chains.append(f"[{audio}][a{k}]acrossfade=d={d}[aj{k}]")
         else:
-            chains.append(f"[{video}][v{k}]concat=n=2:v=1:a=0[vj{k}]")
+            chains.append(f"[{video}][v{k}]concat=n=2:v=1:a=0,settb=1/{fps}[vj{k}]")
             chains.append(f"[{audio}][a{k}]concat=n=2:v=0:a=1[aj{k}]")
         video, audio = f"vj{k}", f"aj{k}"
         so_far += clip["length_ms"] - fade
