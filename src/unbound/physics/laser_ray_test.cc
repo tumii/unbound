@@ -262,7 +262,8 @@ TEST(CastLaserRayTest, ConcurrentCastsGiveTheSingleThreadResult) {
 
 // --- laserRayAgent: always castLaserRay(...).agent_id on the same arguments. ---
 
-// Returns laserRayAgent's answer after checking it equals castLaserRay's agent_id.
+// Returns laserRayAgent's answer after checking it equals castLaserRay's agent_id, and that
+// laserRayReachesAgent agrees with it for every agent.
 std::optional<std::uint64_t> agentOnRay(std::vector<PlayerState> const& agents, GameMap const& map,
                                         std::optional<std::uint64_t> excluded,
                                         Vec3<Length> const& origin, Vec3<double> const& dir,
@@ -272,6 +273,12 @@ std::optional<std::uint64_t> agentOnRay(std::vector<PlayerState> const& agents, 
         laserRayAgent(agents, map, excluded, origin, dir, range_mm, step_mm);
     LaserRayHit const full = castLaserRay(agents, map, excluded, origin, dir, range_mm, step_mm);
     EXPECT_EQ(fast, full.agent_id);
+    for (PlayerState const& agent : agents) {
+        std::uint64_t const id = agent.spawn.agent_id;
+        EXPECT_EQ(laserRayReachesAgent(agents, map, excluded, origin, dir, range_mm, step_mm, id),
+                  fast == std::optional<std::uint64_t>{id})
+            << "agent " << id;
+    }
     return fast;
 }
 
@@ -373,6 +380,28 @@ TEST(LaserRayAgentTest, AFanAroundTheSilhouetteAgreesWithTheFullCast) {
     }
     EXPECT_TRUE(saw_hit);
     EXPECT_TRUE(saw_miss);
+}
+
+TEST(LaserRayAgentTest, AFanOverAgentsBehindOneAnotherAndAWallAgreesForEveryAgent) {
+    GameMap const map = floorWithWall(7600.0, 400.0);
+    std::vector<PlayerState> agents{agentAt(5, 3000), agentAt(2, 5000), agentAt(9, 9000)};
+    agents[1].live.body.position.y = 800 * mm;
+    Vec3<Length> const origin{0.0 * mm, 0.0 * mm, capsuleMiddle()};
+    std::vector<bool> seen(3, false);
+    for (double yaw = -0.12; yaw <= 0.26; yaw += 0.004) {
+        for (double pitch = -0.3; pitch <= 0.3; pitch += 0.03) {
+            Vec3<double> const d{std::cos(pitch) * std::cos(yaw), std::cos(pitch) * std::sin(yaw),
+                                 std::sin(pitch)};
+            std::optional<std::uint64_t> const got =
+                agentOnRay(agents, map, std::nullopt, origin, d);
+            for (std::size_t i = 0; i < agents.size(); ++i) {
+                if (got == std::optional<std::uint64_t>{agents[i].spawn.agent_id}) seen[i] = true;
+            }
+        }
+    }
+    EXPECT_TRUE(seen[0]);
+    EXPECT_TRUE(seen[1]);
+    EXPECT_FALSE(seen[2]) << "the wall stands in front of agent 9";
 }
 
 }  // namespace
