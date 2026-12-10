@@ -8,6 +8,11 @@
 
 namespace unbound {
 
+std::string versionMismatchText(GameVersion server) {
+    return "server is " + formatGameVersion(server) + ", you are " +
+           formatGameVersion(k_game_version);
+}
+
 std::string connectBoxTitle(ConnectProgress const& progress, std::string const& host,
                             std::uint16_t port) {
     std::string const address = host + ":" + std::to_string(port);
@@ -17,9 +22,13 @@ std::string connectBoxTitle(ConnectProgress const& progress, std::string const& 
 
 std::vector<std::string> connectHintLines(ConnectProgress const& progress, std::uint16_t port) {
     if (progress.refusal != ConnectRefusal::k_none) {
-        return {
-            progress.refusal == ConnectRefusal::k_kicked ? "you were kicked" : "the server is full",
-            "close the window to quit"};
+        std::string reason = "the server is full";
+        if (progress.refusal == ConnectRefusal::k_kicked) {
+            reason = "you were kicked";
+        } else if (progress.refusal == ConnectRefusal::k_version_mismatch) {
+            reason = versionMismatchText(progress.server_version);
+        }
+        return {reason, "close the window to quit"};
     }
     if (progress.connected) return {};
     assert(progress.seconds_waiting >= 0.0);

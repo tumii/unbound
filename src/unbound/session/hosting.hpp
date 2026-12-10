@@ -28,8 +28,8 @@ struct ServeSettings {
     std::string admin_password;
 };
 
-/// \brief Prints the one-line "[net] hosting on udp/<port>; LAN addresses: a, b" banner, for both
-///   host paths (--host and --serve).
+/// \brief Prints the one-line "[net] hosting version <V> on udp/<port>; LAN addresses: a, b"
+///   banner (V = formatGameVersion(k_game_version)), for both host paths (--host and --serve).
 /// \detail "none found" when platform::localIpv4Addresses() is empty (a sandbox, or an
 ///   unreachable OS query): the port still listens, this is diagnostic only.
 void printHostingBanner(std::uint16_t port);
