@@ -11,8 +11,7 @@ The captures use the config directory `generated/advent/03/config` written by `a
 ## 1. dangerous_crossing_t2 (probes `advent03-feature-3`, run `dl_plus_100_39780`, and `advent-redo-2`)
 
 - Heavy: `suit=heavy,team=2,x=133467,y=224522,z=110800,yaw=-120,slot=4,weapons=$HW;boom_blaster;none`, in the side niche of the flag house.
-- Actions: `1:laser:20@500` (flips the gun to dumb fire: no targeting laser), `1:aim_lead:0@0`, `1:fire@39780`. Capper armour default. Run `--until 42000`.
-  The laser tap leaves the digest unchanged (`advent-redo-2`).
+- Actions: `1:aim_lead:0@0` (the gun is unguided by default: no targeting laser), `1:fire@39780`. Capper armour default. Run `--until 42000`.
 - Digest checked:
   - `flag t_ms=39780 kind=grabbed agent="bot_light"`
   - `kill t_ms=39950 killer="bot_light" victim="bot_light" weapon=none cause=environment`
