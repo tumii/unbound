@@ -13,6 +13,7 @@
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
+#include "unbound/common/game_version.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/match_event.hpp"
@@ -106,8 +107,9 @@ enum class MessageType : std::uint8_t {
 /// \detail A refusal is the answer to a Hello the server will not serve -- the
 ///   client must be able to say why rather than sit in a silent connect loop.
 enum class JoinRefusalReason : std::uint8_t {
-    k_server_full = 1,  ///< max_players reached
-    k_kicked = 2,       ///< a /kick removed this client
+    k_server_full = 1,       ///< max_players reached
+    k_kicked = 2,            ///< a /kick removed this client
+    k_version_mismatch = 3,  ///< the Hello named no game version or another one than the server's
 };
 
 /// \brief A client's requested spawn: which loadout (suit + per-slot weapons), where on the
@@ -212,6 +214,9 @@ struct ServerInfoData {
     std::string map_name;
     std::uint8_t player_count = 0;
     std::uint8_t max_players = 0;
+    /// \brief The answering server's game version; nullopt when its reply carried none (a build
+    ///   before the version handshake) or an invalid one. Defaults to this build's.
+    std::optional<GameVersion> version = k_game_version;
 };
 
 /// \brief Whether a server answering `info` refuses a new joiner: max_players > 0 and
@@ -313,7 +318,18 @@ struct TeamAssignedData {
 
 /// Encoders for the message set above -- each builds one complete, tagged
 /// datagram from its payload struct/args, ready for Channel::send/sendTo.
-std::vector<std::byte> encodeHello();
+/// \brief The Hello: the type byte, then `version` as u8 year, u8 week, u8 letter (ASCII).
+/// \detail Four bytes. This layout (type byte 1, the version at bytes 1..3) is part of the
+///   version handshake and never changes, so a build of any version can read any other's.
+///   Callers pass nothing; tests pass another version to play a mismatched client.
+/// \pre `isValidGameVersion(version)`; otherwise undefined.
+std::vector<std::byte> encodeHello(GameVersion version = k_game_version);
+/// \brief The game version a Hello names, or nullopt when it names none.
+/// \detail nullopt when fewer than 3 bytes follow the type byte (the bare one-byte Hello of a
+///   build before the version handshake) or when bytes 1..3 do not form a valid GameVersion
+///   (isValidGameVersion). Bytes after byte 3 are ignored.
+/// \throws std::runtime_error ("net message: unexpected type") when the datagram is not a Hello.
+std::optional<GameVersion> decodeHelloVersion(std::vector<std::byte> const& datagram);
 /// \brief The Welcome: the recipient's id, the map generation and a reduced world.
 /// \detail Layout: the type byte, `u64 agent_id`, `u32 map_generation` (GameHost's count of map
 ///   changes: the generation every k_game_events batch for this world carries), then
@@ -399,6 +415,10 @@ std::vector<std::byte> encodePlayerInfo(AgentIdentity const& identity);
 ///   entry u64 `agent_id` little-endian followed by the k_player_info body of that identity.
 std::vector<std::byte> encodeRoster(std::vector<AgentIdentity> const& entries);
 std::vector<std::byte> encodeServerInfoRequest();
+/// \brief k_server_info: the type byte, short-string server_name, short-string map_name,
+///   u8 player_count, u8 max_players, then, only when `info.version` is set, u8 year, u8 week,
+///   u8 letter (ASCII).
+/// \pre `!info.version || isValidGameVersion(*info.version)`.
 std::vector<std::byte> encodeServerInfo(ServerInfoData const& info);
 /// \brief Encodes a k_stats datagram: each row is its numeric fields, then `role` (u8), then
 ///   `present` (u8, 0 or 1), then `name` as a u8 length + that many bytes.
@@ -559,12 +579,14 @@ std::vector<std::byte> encodeSuicideRequest();
 ///   GameServer::releaseSpawnHold on the sender's own agent; a sender without an agent, or whose
 ///   body is not held until release, changes nothing.
 std::vector<std::byte> encodeSpawnRelease();
-/// \brief The server's answer to a join it will not serve (see
-///   JoinRefusalReason).
-/// \detail Unreliable like the Hello it answers: the client keeps Helloing, so
-///   a lost refusal is simply re-sent on the next attempt. Decode rejects an
-///   unknown reason byte.
-std::vector<std::byte> encodeJoinRefused(JoinRefusalReason reason);
+/// \brief The server's answer to a join it will not serve: the type byte, the reason byte, then
+///   `server_version` as u8 year, u8 week, u8 letter (ASCII), for every reason.
+/// \detail Five bytes. Unreliable like the Hello it answers: the client keeps Helloing, so a lost
+///   refusal is re-sent on the next attempt. The layout (type byte 29, reason at byte 1, the
+///   version at bytes 2..4) is part of the version handshake and never changes.
+/// \pre `isValidGameVersion(server_version)`; otherwise undefined.
+std::vector<std::byte> encodeJoinRefused(JoinRefusalReason reason,
+                                         GameVersion server_version = k_game_version);
 
 /// \brief Out-of-band overview query, answered like k_server_info_request (see
 ///   net/udp_channel.hpp's setQueryResponder) -- the payload is only the type byte.
@@ -640,6 +662,10 @@ AgentIdentity decodePlayerInfo(std::vector<std::byte> const& datagram);
 /// \brief The identities a k_roster datagram carries, in order, each with its `agent_id` and
 ///   both colours with alpha 255. Throws std::runtime_error like `decodePlayerInfo`.
 std::vector<AgentIdentity> decodeRoster(std::vector<std::byte> const& datagram);
+/// \brief The inverse of encodeServerInfo.
+/// \detail Throws std::runtime_error on a wrong type or a cut before the two count bytes.
+///   `version` is nullopt when fewer than 3 bytes follow max_players or when those 3 bytes are not
+///   a valid GameVersion; bytes after them are ignored.
 ServerInfoData decodeServerInfo(std::vector<std::byte> const& datagram);
 /// \brief Decodes a k_stats datagram encoded by `encodeStats`.
 /// \detail Throws std::runtime_error on a wrong type tag, truncation anywhere (including inside a
@@ -715,10 +741,17 @@ ChatLine decodeChatLine(std::vector<std::byte> const& datagram);
 ///   ("net message: bad flag denial"), and a distance above INT32_MAX.
 MatchEventData decodeMatchEvent(std::vector<std::byte> const& datagram);
 /// \brief Decodes a k_join_refused datagram; the inverse of encodeJoinRefused.
-/// \detail Throws std::runtime_error on a wrong type tag, a datagram shorter than 2 bytes ("net
-///   message: truncated join refusal"), or a reason byte that names no JoinRefusalReason ("net
-///   message: unknown join refusal reason"). Bytes after the reason byte are ignored.
+/// \detail Throws std::runtime_error on a wrong type tag, a datagram without a reason byte ("net
+///   message: truncated join refusal"), or a reason byte that names no JoinRefusalReason, i.e.
+///   not 1, 2 or 3 ("net message: unknown join refusal reason"). Bytes after the reason byte are
+///   not read.
 JoinRefusalReason decodeJoinRefused(std::vector<std::byte> const& datagram);
+/// \brief The refusing server's game version in a k_join_refused datagram (bytes 2..4).
+/// \detail Does not read or check the reason byte. Throws std::runtime_error on a wrong type tag,
+///   on fewer than 5 bytes ("net message: truncated join refusal version"), or when bytes 2..4 do
+///   not form a valid GameVersion ("net message: invalid join refusal version"). Bytes after
+///   byte 4 are ignored.
+GameVersion decodeJoinRefusedVersion(std::vector<std::byte> const& datagram);
 /// \brief Decodes a k_overview datagram.
 /// \detail Throws std::runtime_error on a wrong type tag, a truncated payload, a count above its
 ///   cap (k_overview_agent_cap/k_overview_shot_cap/k_overview_blast_cap/k_overview_flag_cap),
