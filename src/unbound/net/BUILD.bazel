@@ -191,6 +191,7 @@ cc_test(
     name = "messages_test",
     srcs = ["messages_test.cc"],
     deps = [
+        "//unbound/common:game_version",
         "//unbound/state:match_stats",
         ":fragment",
         ":messages",
