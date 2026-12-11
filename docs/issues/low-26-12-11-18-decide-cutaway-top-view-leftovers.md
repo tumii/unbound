@@ -1,0 +1,7 @@
+# Decide: which of the ceiling cutaway's top-view leftovers need a fix?
+Area: render-3d, maps
+Where: `src/unbound/render/cutaway.hpp` (the cutaway layer, which structures and regions it drops, when a frame draws it); `src/unbound/render/terrain_renderer.hpp`, `src/unbound/render/structure_renderer.hpp`; maps `ubd_cave`, `ubd_stalactite`
+
+A player who dies on a cave map watches the camera zoom out through the roof, and in map select and a high free view sees the cave floor with the roof cut away. Three things show that may read as glitches: (a) the roof and stalactites vanish in one frame as the camera passes the map's terrain top; (b) thin light circles on `ubd_cave`'s cut floor in a high free view, either the floor regions' outlines or the outlines of the dropped shafts; (c) small red glows in the pits under `ubd_stalactite`'s central platform, possibly the lights of crystals the cutaway hid.
+The cutaway draws in map select and for a free camera strictly above the terrain top (`cutawayActive`); it hides structures that do not rest on the cut layer and drops regions lying wholly above it (`structuresHiddenInCutaway`, `featuresHiddenInCutaway`, `cutawayWallMap`); nothing else in the cutaway's contract filters local lights or floor outlines.
+Options: (1) accept all three; (2) fade the cut over a short height band instead of switching in one frame (a); (3) drop the outlines and lights that belong to hidden regions and structures (b, c); any of (2) and (3) per item. Judged at P-REN-139.
