@@ -1,6 +1,7 @@
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
+load("//tools/scene_viewer:scene_test.bzl", "scene_trace_test")
 
 # The `--map` name -> GameMap rule scene_viewer and scene_trace share.
 cc_library(
