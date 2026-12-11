@@ -138,6 +138,7 @@ void RemoteProjectileReconstructor::step(TickPoint now_tick, GameMap const& map,
         t.state.spawn.owner_team = owner == agents.end() ? 0 : owner->spawn.team_id;
     }
 
+    // ISSUE 26-12-11-67 a published round hiding and ending in one step is never shown
     auto const report_unseen = [&](Tracked const& t) {
         if (t.published) return;
         bool const stepped = t.stepped_to >= t.state.spawn.spawn_timestamp;

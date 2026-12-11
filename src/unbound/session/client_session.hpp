@@ -95,9 +95,9 @@ namespace unbound {
 ///   steps, `clientOwnActions(<their actions>)` (empty while the connection is lost); the presented
 ///   world (predicted agents, reconstructed remote projectiles, own predicted shots, the explosion
 ///   feed's true stamps, RemoteExplosionFeed::explosions) goes to `clientWorld` just before it is
-///   published, and the published view gets RemoteExplosionFeed::presented (late blasts on the
-///   catch-up clock) instead, so an iteration without a client (awaiting a map Welcome) records
-///   no world. A k_session_info whose map_name differs from the
+///   published, so an iteration without a client (awaiting a map Welcome) records no world; the
+///   published view gets RemoteExplosionFeed::presented (late blasts on the catch-up clock)
+///   instead. A k_session_info whose map_name differs from the
 ///   last one begins a map (`beginMap(stemOfMapPath(map_name))`; the first announced map begins the
 ///   first). An adopted main-loop k_welcome restarts the recording (`RecordingSession::restartMap`
 ///   under the stem of the last begun map name: a new file when recording, an empty ring and live
