@@ -1171,8 +1171,12 @@ void drawCircleElement(render::HudRect const& rect, render::HudElement const& e)
 ///   drawers an ordinary element uses -- each shape's `offset` is relative to `centre` (viewport
 ///   centre re-based onto `centre.x`/`centre.y`) rather than the viewport itself,
 ///   moved down by `hud_state.crosshair_offset_y_px` (the rings are not moved). A `line` with
-///   `extend_max_range` ends at `to_y = max(to_y, *hud_state.crosshair_reach_drop_px)` while that
-///   drop has a value, else as authored. Then, while `hud_state.crosshair_tilted`, draws
+///   `extend_max_range` ends at `render::crosshairShaftEnd(to_y,
+///   *hud_state.crosshair_reach_drop_px, viewport_h).to_y` while that drop has a value (the
+///   max-range drop, capped at `k_crosshair_reach_drop_max_fraction` of the viewport height), else
+///   as authored; when the cap cut it, `crosshairShaftChevron` at the line's end in the line's own
+///   colour and thickness. Then, only when a group resolved and while
+///   `hud_state.crosshair_tilted`, draws
 ///   `render::crosshairTiltMarks(centre, crosshair_offset_y_px, crosshair_out_of_reach)` (the
 ///   link to `centre` and the centre tick or X) in the colour and thickness of the group's first
 ///   enabled `line` element, or `#EBEBEBDC` and 1.5 px when the group has none.
@@ -1204,6 +1208,7 @@ void drawCrosshairElement(HudState const& hud_state, render::HudRect const& rect
     for (render::HudElement const& c : hud_state.crosshair->elements) {
         if (!c.enabled || c.group != group) continue;
         render::HudElement shifted = c;
+        bool shaft_chevron = false;
         if (shifted.type == render::HudElementType::k_line) {
             if (!mark_style_found) {
                 mark_color = shifted.color;
@@ -1211,7 +1216,10 @@ void drawCrosshairElement(HudState const& hud_state, render::HudRect const& rect
                 mark_style_found = true;
             }
             if (shifted.extend_max_range && hud_state.crosshair_reach_drop_px.has_value()) {
-                shifted.to_y = std::max(shifted.to_y, *hud_state.crosshair_reach_drop_px);
+                render::CrosshairShaftEnd const end = render::crosshairShaftEnd(
+                    shifted.to_y, *hud_state.crosshair_reach_drop_px, viewport_h);
+                shifted.to_y = end.to_y;
+                shaft_chevron = end.capped;
             }
         }
         shifted.offset_x += centre.x - viewport_w / 2.0f;
@@ -1225,6 +1233,15 @@ void drawCrosshairElement(HudState const& hud_state, render::HudRect const& rect
                 break;
             case render::HudElementType::k_line:
                 drawLineElement(shifted_rect, shifted);
+                if (shaft_chevron) {
+                    for (render::CrosshairSegment const& segment : render::crosshairShaftChevron(
+                             {shifted_rect.x + shifted.to_x, shifted_rect.y + shifted.to_y})) {
+                        ImGui::GetBackgroundDrawList()->AddLine(
+                            ImVec2(segment.from.x, segment.from.y),
+                            ImVec2(segment.to.x, segment.to.y), colorU32(shifted.color),
+                            shifted.thickness_px);
+                    }
+                }
                 break;
             case render::HudElementType::k_circle:
                 drawCircleElement(shifted_rect, shifted);

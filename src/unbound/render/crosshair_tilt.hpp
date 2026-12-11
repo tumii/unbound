@@ -12,15 +12,46 @@
 namespace unbound::render {
 
 /// \brief Half length of the centre tick, px. Engineering choice.
-inline constexpr float k_crosshair_centre_tick_px = 3.0f;
-/// \brief Half size of the out-of-reach X, px. Engineering choice.
-inline constexpr float k_crosshair_out_of_reach_px = 4.0f;
+///   Wider than the laser's end blob, so it reads as a horizontal bar.
+inline constexpr float k_crosshair_centre_tick_px = 8.0f;
+/// \brief Half size of the out-of-reach X and of the shaft's end chevron, px. Engineering choice.
+inline constexpr float k_crosshair_out_of_reach_px = 6.0f;
+/// \brief The longest an `extend=max_range` line reaches below the drawn crosshair centre, as a
+///   fraction of the viewport height (180 px at 720p): it keeps the shaft above the key caps and
+///   the compass. The level max-range drop exceeds it whenever the max-range elevation is a large
+///   share of the half vertical FOV (the mortar's ~35.5 degrees exceed the ~29.4 degree half FOV of
+///   a 90 degree horizontal FOV at 16:9, where `crosshairReachDropPx` pins at `viewport_h_px / 2`);
+///   the grenade launchers' drop stays below it. Engineering choice.
+inline constexpr float k_crosshair_reach_drop_max_fraction = 0.25f;
 
 /// \brief One straight segment in HUD px (+y down).
 struct CrosshairSegment {
     HudPoint from;
     HudPoint to;
 };
+
+/// \brief Where an `extend=max_range` line ends this frame, relative to the drawn crosshair centre.
+struct CrosshairShaftEnd {
+    /// The line's end y, px below the drawn crosshair centre.
+    float to_y = 0.0f;
+    /// The max-range drop was cut by the cap: the end carries `crosshairShaftChevron`.
+    bool capped = false;
+};
+
+/// \brief The end of an `extend=max_range` line authored to end at `authored_to_y` when the frame's
+///   max-range drop is `drop_px`, on a viewport `viewport_h_px` tall.
+/// \detail With `cap = k_crosshair_reach_drop_max_fraction * viewport_h_px`: `to_y = max(
+///   authored_to_y, min(drop_px, cap))` and `capped = drop_px > max(authored_to_y, cap)`. So the
+///   line never ends above its authored end, never reaches below the cap by extension, and is
+///   marked capped only when the drop really reaches past where it is drawn. Pure.
+[[nodiscard]] CrosshairShaftEnd crosshairShaftEnd(float authored_to_y, float drop_px,
+                                                  float viewport_h_px);
+
+/// \brief A downward chevron with its tip at `tip`: `{tip.x - x, tip.y - x} -> tip` and
+///   `{tip.x + x, tip.y - x} -> tip` (`x = k_crosshair_out_of_reach_px`, so the strokes are at 45
+///   degrees and the chevron is as wide as the out-of-reach X). Drawn at a capped shaft's end: the
+///   range continues past the stem. Pure.
+[[nodiscard]] std::vector<CrosshairSegment> crosshairShaftChevron(HudPoint tip);
 
 /// \brief The tilt marks of a crosshair centred at `centre` whose shapes are moved down by
 ///   `offset_y_px` (negative = up), in drawing order.
@@ -42,7 +73,8 @@ struct CrosshairSegment {
 /// \pre as `crosshairOffsetYPx`; `max_range_elevation_rad >= 0`.
 /// \detail With the crosshair on the view (`crosshair_elevation_rad == camera_pitch_rad`) this is
 ///   `(viewport_h_px / 2) * tan(max_range_elevation_rad) / tan(vertical_fov_rad / 2)`, clamped at
-///   `viewport_h_px / 2`. With the crosshair raised by a tilt equal to
+///   `viewport_h_px / 2` (at a typical 16:9 view the mortar's drop pins there; the drawn line is
+///   cut shorter by `crosshairShaftEnd`). With the crosshair raised by a tilt equal to
 ///   `max_range_elevation_rad` it is the crosshair's own distance above the centre, so the end
 ///   sits on the centre. Never negative. Monotone non-decreasing in `max_range_elevation_rad`.
 ///   Pure.
