@@ -1488,6 +1488,21 @@ cc_library(
     ],
 )
 
+# A joined client's retry of a spawn request whose Welcome never came; pure, SDL-free.
+cc_library(
+    name = "spawn_retry",
+    srcs = ["spawn_retry.cpp"],
+    hdrs = ["spawn_retry.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/net:messages",
+        "//unbound/common:units",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:world",
+    ],
+)
+
 # The joining client's thread main: joins a host over UDP, predicts its ego and reconciles against
 # snapshots.
 cc_library(
@@ -1496,6 +1511,7 @@ cc_library(
     hdrs = ["client_session.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":spawn_retry",
         ":session_sounds",
         ":correction_smoother",
         ":session_agent",
