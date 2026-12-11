@@ -60,3 +60,65 @@ Extracted with `ffmpeg -ss` into `generated/advent/06/stills/`.
 | `s2_f_0600.png`, `s2_b_0600.png`, `s2_d_0600.png`, `s2_bld_0600.png` | 600 | the medium fully in frame beside the far roof; `d` straight down, `bld` back-left-down |
 
 No framing fallback was applied: neither big still shows the agent under the key caps.
+
+# Video 06, points 2–4: hover, ground effect and dash (scenes 3–5)
+
+`rest.sh` runs three scene_replay scenes on `katabatic_t2`, checks them, and writes three captures to `generated/advent/06/` (helpers in `scene_lib.sh`). Every capture is 1536x1080 with the `keys` HUD and config dir `config` (default bindings), following agent 0.
+
+## Scenes
+
+- **Scene 3, `s3` (ctf, `--until 7960`):** "core heavy", heavy suit, team 1, colours 55CDEB / 35B6A4, spawned at (−177553, −478000) on the south roof, 1.6 m inside its inner edge, facing yaw 90 (the north roof). It jumps at 0 and holds jet, forward and up for 960 ms, then jet alone for 7000 ms from 960: the hover. `ctf` puts the team-1 flag on its stand (−177553, −463373) below the stop.
+- **Scene 4, `s4` (tdm, `--until 3200`), both on the north roof:** agent 0, "core medium" (medium, slot 3, team 1, 55CDEB / 35B6A4), stands on the roof centre (−172072, −439369) facing yaw 0. Agent 1, "deep medium" (medium, slot 3, team 2, F0783C / F2C14E), starts at (−163353, −439369), 0.8 m inside the roof's vertical +x edge, facing +x; it jumps at 0 with 300 ms of forward and is 1.4 m past the edge at 600, with the porch roof 9 m below. From 600 both hold jet and up for 2000 ms.
+- **Scene 5, `s5` (tdm, `--until 9150`), both on the south roof 10 m apart:** agent 0, "core medium", at (−191000, −492377); agent 1, "deep medium", at (−191000, −482377); both face yaw 0 (+x). Each disc-jumps: jump at 0, looks straight down and aims at its own spot on the roof at 380, fires at 400, looks level again at 440. From the apex A = 2150 both hold forward for 4000 ms. The core medium taps jet for 60 ms at 2150 and again at 2300 with a dash at 2300 (a double tap inside the 300 ms window); the deep medium holds jet for 1520 ms, the 120 of the two taps plus the medium's 1400 dash cost.
+
+## Checks
+
+Before any capture each scene's trace must hold these agent lines and its digest these lines, exactly as listed in `rest.sh`; a failure prints `rest: scene <name>: expected '<line>'`. All 16 checks passed.
+
+- `s3`, trace: `agent 0 1 -177553 -470874 116963 0 10985 3133 3500 500 3030 …` (end of the forward jet, 960), `agent 0 1 -177553 -463483 119066 0 146 42 3500 500 1395 …` (the stop, 2680), `agent 0 1 -177553 -463457 119066 0 0 0 3500 500 0 …` (empty, 4270); digest `final agent="core heavy" alive=1 armor=3500`.
+- `s4`, trace at 2600: `agent 0 1 -172072 -439369 126946 0 0 10319 1500 500 7 …` and `agent 1 2 -153957 -439369 117914 3640 0 5020 1500 500 7 …`; digest `final agent="core medium" alive=1 armor=1500` and `final agent="deep medium" alive=1 armor=1500`.
+- `s5`, trace: `agent 0 1 -148230 -491497 94487 17753 -348 457 1188 0 988 …` (the dasher landed, 4810), `agent 1 2 -157219 -481518 97002 18647 207 1223 1191 0 1215 …` (the jetter landed, 4710); digest `hits source="core medium" target="core medium" count=2 damage=812`, `hits source="deep medium" target="deep medium" count=2 damage=809`, `final agent="core medium" alive=1 armor=1188`, `final agent="deep medium" alive=1 armor=1191`. Only self-hits: the two blasts land 10 m apart, beyond the disc launcher M's 4.5 m splash.
+
+## Captures and measured raw lengths (ffprobe)
+
+| name | scene | track | from–to | raw length |
+|---|---|---|---|---|
+| `s3_hover` | `s3` | `s3_orbit` | 0–4000 | 4016 ms |
+| `s4_ground` | `s4` | `s4_static` | 0–2700 | 2716 ms |
+| `s5_dash` | `s5` | `s5_look` | 0–5110 | 4716 ms |
+
+## Cameras
+
+- `s3_orbit`: `pose @0 eye -144315,-470671,114511 at -177553,-470671,108651 fov 70`, a fixed side view from east of the gap, 10° down, 33.8 m from the target; every feet and head point of the heavy from 0 to 3400 and the flag stand stay inside 80 % of the frame. From 2680, `orbit … smooth 800 0 radius 8000 height 4600 rate -45 phase 0 fov 70`: it starts on the fixed eye's side, so the blend is a push-in to 8 m, then it swings toward the heavy's right-rear. The orbit height stays 4600: the orbit still shows the heavy clear of the key caps.
+- `s4_static`: `pose @0 eye -163014,-464311,126242 at -163014,-439369,120941 fov 60`, from south of the north roof, 12° down; +x is to the right, so the core medium is on the left and the deep medium on the right.
+- `s5_look`: `look_at @0 0 eye -170395,-510377,124488 fov 60`, a fixed eye 18 m south of the dasher's lane and 25° up, turning with the dasher. Speed 200 % to 1650, back to 100 % over 1650–1850, 50 % from 2050 (ramp 100) for the two jet taps, 100 % again from 2550 (ramp 100). The dasher is on the near lane, the jetter on the far one.
+
+## Lesson windows
+
+`s3_hover` 100–4016, `s4_ground` 100–2716, `s5_dash` 100–4716.
+
+## Facts for the info texts
+
+- Scene 3: the heavy stops 0.1 m from the stand, 23.0 m above the plate, and hovers without sinking for 1.6 s until its energy is empty.
+- Scene 4: on the same keys the left medium climbs 13.9 m in 2 s, the right one 3.9 m.
+- Scene 5: same energy (540 against 543 left at A + 1600); the dash leads by up to 9.4 m and lands 43.3 m out against 34.3 m.
+
+## Stills viewed
+
+Extracted with `ffmpeg -ss` into `generated/advent/06/stills/`.
+
+| still | raw ms | what it showed |
+|---|---|---|
+| `s3_hover_0300.png` | 300 | the heavy just off the south roof's edge with its jet trail, the flag stand below in the gap; UP ("LShift"), FWD and JET ("RMB") lit |
+| `s3_hover_2600.png` | 2600 | the fixed view: the heavy almost stopped high over the gap, its trails arcing back to the roof edge, the flag stand on its plate below it; JET lit alone |
+| `s3_hover_3800.png` | 3800 | the orbit: the heavy from behind and above with its thruster fan and jet flame, well above the caps; JET lit alone |
+| `s3_hover_strip.png` | 300 / 1300 / 2600 / 3200 / 3800 | jump, glide, stop over the stand, push-in, orbit |
+| `s4_ground_0300.png` | 300 | the core medium standing on the roof (left), the deep medium in the air at the roof's edge (right); nothing lit |
+| `s4_ground_2500.png` | 2500 | the core medium high at the top left, the deep medium low on the right; UP and JET lit |
+| `s4_ground_strip.png` | 300 / 1000 / 1700 / 2500 | the left medium pulling away upward from the right one |
+| `s5_dash_1350.png`, `s5_dash_1650.png` | 1350, 1650 | the two taps: JET and FWD lit; at 1650 the dasher inside the dash's cyan capsule |
+| `s5_dash_1500.png` | 1500 | between the taps: FWD lit, JET dark, the jetter's trail beside the dasher |
+| `s5_dash_3500.png` | 3500 | over the base after the race: the dasher (centre) ahead of the jetter (left, the far lane) |
+| `s5_dash_strip.png` | 800 / 1500 / 2500 / 3500 / 4500 | the rise, the gap between the taps, the dash past the tower, the landings |
+
+In every still each named agent is in frame and clear of the key caps. No framing fallback was applied.
