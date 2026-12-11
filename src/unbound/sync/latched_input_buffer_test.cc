@@ -101,5 +101,110 @@ TEST(LatchedInputBufferTest, NonButtonFieldsAreLatestWins) {
     EXPECT_EQ(toMillimeters(out.controls.aim_target->x), 2000);
 }
 
+PlayerInputState allEdges() {
+    PlayerInputState in = idle();
+    in.intents.jump_pressed = true;
+    in.intents.dash_pressed = true;
+    in.intents.fire_pressed = true;
+    in.intents.melee_pressed = true;
+    in.intents.reload_pressed = true;
+    return in;
+}
+
+TEST(LatchedInputBufferTest, EachPublishedEdgeReachesExactlyOneConsume) {
+    LatchedInputBuffer buffer;
+    buffer.publish(allEdges());
+
+    PlayerInputState const first = buffer.consume();
+    EXPECT_TRUE(first.intents.jump_pressed);
+    EXPECT_TRUE(first.intents.dash_pressed);
+    EXPECT_TRUE(first.intents.fire_pressed);
+    EXPECT_TRUE(first.intents.melee_pressed);
+    EXPECT_TRUE(first.intents.reload_pressed);
+
+    PlayerInputState const second = buffer.consume();
+    EXPECT_FALSE(second.intents.jump_pressed);
+    EXPECT_FALSE(second.intents.dash_pressed);
+    EXPECT_FALSE(second.intents.fire_pressed);
+    EXPECT_FALSE(second.intents.melee_pressed);
+    EXPECT_FALSE(second.intents.reload_pressed);
+}
+
+TEST(LatchedInputBufferTest, LevelsPublishedOnceStayAcrossConsumesWhileEdgesClear) {
+    LatchedInputBuffer buffer;
+    PlayerInputState in = allEdges();
+    in.controls.fire_held = true;
+    in.controls.move_forward = true;
+    in.intents.throw_held = true;
+    buffer.publish(in);
+
+    (void)buffer.consume();
+    PlayerInputState const second = buffer.consume();
+    EXPECT_TRUE(second.controls.fire_held);
+    EXPECT_TRUE(second.controls.move_forward);
+    EXPECT_TRUE(second.intents.throw_held);
+    EXPECT_FALSE(second.intents.fire_pressed);
+}
+
+TEST(LatchedInputBufferTest, ASlotSelectionPublishedOnceIsReportedOnce) {
+    LatchedInputBuffer buffer;
+    PlayerInputState in = idle();
+    in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+    buffer.publish(in);
+
+    EXPECT_EQ(buffer.consume().intents.select_slot,
+              static_cast<std::uint8_t>(InventorySlot::k_weapon_2));
+    EXPECT_FALSE(buffer.consume().intents.select_slot.has_value());
+}
+
+TEST(WithoutEdgesTest, ClearsTheEdgesAndSlotSelectionAndKeepsEveryOtherField) {
+    PlayerInputState in = allEdges();
+    in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+    in.intents.throw_held = true;
+    in.controls.tick = tickFromNanos(7'000'000);
+    in.controls.move_left = true;
+    in.controls.jet_held = true;
+    in.controls.thrust_z = -1;
+    in.controls.ski_held = true;
+    in.controls.attach_held = true;
+    in.controls.laser_held = true;
+    in.controls.fire_held = true;
+    in.controls.melee_held = true;
+    in.controls.view_yaw = 1234;
+    in.controls.view_pitch = -321;
+    in.controls.aim_target = Vec3Point<ExactLength>{1000 * mm, 2000 * mm, 3000 * mm};
+
+    PlayerInputState expected = in;
+    expected.intents.jump_pressed = false;
+    expected.intents.dash_pressed = false;
+    expected.intents.fire_pressed = false;
+    expected.intents.melee_pressed = false;
+    expected.intents.reload_pressed = false;
+    expected.intents.select_slot.reset();
+
+    PlayerInputState const out = withoutEdges(in);
+    EXPECT_EQ(out.intents.jump_pressed, expected.intents.jump_pressed);
+    EXPECT_EQ(out.intents.dash_pressed, expected.intents.dash_pressed);
+    EXPECT_EQ(out.intents.fire_pressed, expected.intents.fire_pressed);
+    EXPECT_EQ(out.intents.melee_pressed, expected.intents.melee_pressed);
+    EXPECT_EQ(out.intents.reload_pressed, expected.intents.reload_pressed);
+    EXPECT_EQ(out.intents.throw_held, expected.intents.throw_held);
+    EXPECT_EQ(out.intents.select_slot, expected.intents.select_slot);
+    EXPECT_EQ(toNanos(out.controls.tick), toNanos(expected.controls.tick));
+    EXPECT_EQ(out.controls.move_left, expected.controls.move_left);
+    EXPECT_EQ(out.controls.move_right, expected.controls.move_right);
+    EXPECT_EQ(out.controls.jet_held, expected.controls.jet_held);
+    EXPECT_EQ(out.controls.thrust_z, expected.controls.thrust_z);
+    EXPECT_EQ(out.controls.ski_held, expected.controls.ski_held);
+    EXPECT_EQ(out.controls.attach_held, expected.controls.attach_held);
+    EXPECT_EQ(out.controls.laser_held, expected.controls.laser_held);
+    EXPECT_EQ(out.controls.fire_held, expected.controls.fire_held);
+    EXPECT_EQ(out.controls.melee_held, expected.controls.melee_held);
+    EXPECT_EQ(out.controls.view_yaw, expected.controls.view_yaw);
+    EXPECT_EQ(out.controls.view_pitch, expected.controls.view_pitch);
+    ASSERT_TRUE(out.controls.aim_target.has_value());
+    EXPECT_EQ(toMillimeters(out.controls.aim_target->y), 2000);
+}
+
 }  // namespace
 }  // namespace unbound

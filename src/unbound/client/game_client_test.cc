@@ -19,9 +19,11 @@
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/suit/suits.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/projectile_properties.hpp"
+#include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/kinematics/flag.hpp"
 #include "unbound/kinematics/presentation_fold.hpp"
@@ -166,6 +168,270 @@ TEST(GameClientSoundTest, OwnGrenadeBounceIsReportedOnceAndNotAfterAReconcile) {
             EXPECT_EQ(b.owner, 0U);
         }
     }
+}
+
+// ---- PredictedTick::explosions, ::fires and ::local_blocked_hit ----------------
+
+constexpr int k_blast_steps = static_cast<int>(3'000'000'000LL / k_tick_ns);  // 3 s
+
+// An exploding round of `owner` with weapon `w` at (x, y, z_mm) moving at `velocity` (mm/s).
+ProjectileState roundOf(std::uint64_t owner, std::uint64_t id, weapon::WeaponType w, double x_mm,
+                        double y_mm, double z_mm, Vec3<ExactSpeed> velocity) {
+    ProjectileState p;
+    p.spawn.id = id;
+    p.spawn.owner = owner;
+    p.spawn.weapon = w;
+    p.spawn.spawn_timestamp = tickFromNanos(0);
+    p.live.position = Vec3Point<ExactLength>{static_cast<std::int64_t>(x_mm) * mm,
+                                             static_cast<std::int64_t>(y_mm) * mm,
+                                             static_cast<std::int64_t>(z_mm) * mm};
+    p.live.prev_position = p.live.position;
+    p.live.velocity = velocity;
+    return p;
+}
+
+Vec3<ExactSpeed> const k_falling{0 * mm / s, 0 * mm / s, -6000 * mm / s};
+
+// A disc of `owner` falling onto the flat floor 40 m from both `twoAgents` agents.
+ProjectileState fallingDisc(std::uint64_t owner, std::uint64_t id) {
+    return roundOf(owner, id, weapon::WeaponType::k_disc_launcher_m, -40'000.0, 40'000.0, 1500.0,
+                   k_falling);
+}
+
+struct BlastRun {
+    int reports = 0;       // predict() calls whose `explosions` is non-empty
+    int report_step = -1;  // the last such call
+    int blast_step = -1;   // the first step whose state() gained an Explosion
+    std::vector<ExplosionEvent> reported;
+    std::vector<PlayerControls> controls;
+    std::vector<WorldState> before;
+};
+
+BlastRun runBlasts(GameClient& client, int steps) {
+    BlastRun run;
+    for (int t = 0; t < steps; ++t) {
+        run.before.push_back(client.state());
+        std::size_t const had = client.state().explosions.size();
+        PredictedTick const predicted = client.predict(PlayerInputState{});
+        run.controls.push_back(predicted.controls);
+        if (run.blast_step < 0 && client.state().explosions.size() > had) run.blast_step = t;
+        if (!predicted.explosions.empty()) {
+            ++run.reports;
+            run.report_step = t;
+            for (ExplosionEvent const& e : predicted.explosions) {
+                EXPECT_EQ(e.tick, predicted.controls.tick);
+                run.reported.push_back(e);
+            }
+        }
+    }
+    return run;
+}
+
+TEST(GameClientBlastTest, AnOwnDiscOnTheFloorFarFromEveryAgentIsReportedOnce) {
+    WorldState initial = twoAgents();
+    initial.projectiles.push_back(fallingDisc(0, 300));
+    GameClient client(makeFlatMap(), 0, initial, 512);
+    BlastRun const run = runBlasts(client, k_blast_steps);
+    ASSERT_GE(run.blast_step, 0) << "test setup: the disc blows up";
+    ASSERT_EQ(run.reports, 1);
+    ASSERT_EQ(run.reported.size(), 1U);
+    EXPECT_EQ(run.reported[0].owner, 0U);
+    EXPECT_EQ(run.reported[0].projectile_id, 300U);
+    EXPECT_EQ(run.report_step, run.blast_step);
+}
+
+TEST(GameClientBlastTest, AnOwnBouncyGrenadeThatBlowsUpClearOfEveryAgentIsReportedOnItsStep) {
+    WorldState initial = twoAgents();
+    initial.projectiles.push_back(droppedGrenade(0, 200, -40'000.0));
+    GameClient client(makeFlatMap(), 0, initial, 512);
+    BlastRun const run = runBlasts(client, k_blast_steps);
+    ASSERT_GE(run.blast_step, 0) << "test setup: the grenade blows up";
+    ASSERT_EQ(run.reports, 1);
+    ASSERT_EQ(run.reported.size(), 1U);
+    EXPECT_EQ(run.reported[0].owner, 0U);
+    EXPECT_EQ(run.reported[0].projectile_id, 200U);
+    EXPECT_EQ(run.report_step, run.blast_step);
+}
+
+void expectBlastNotReported(WorldState const& initial, char const* what) {
+    GameClient client(makeFlatMap(), 0, initial, 512);
+    BlastRun const run = runBlasts(client, k_blast_steps);
+    EXPECT_GE(run.blast_step, 0) << what << ": test setup, the round blows up";
+    EXPECT_EQ(run.reports, 0) << what;
+}
+
+TEST(GameClientBlastTest, ARemotesBlastsAreNotReported) {
+    WorldState disc = twoAgents();
+    disc.projectiles.push_back(fallingDisc(1, 300));
+    expectBlastNotReported(disc, "remote disc");
+    WorldState grenade = twoAgents();
+    grenade.projectiles.push_back(droppedGrenade(1, 200, -40'000.0));
+    expectBlastNotReported(grenade, "remote grenade");
+}
+
+TEST(GameClientBlastTest, AnOwnDiscIntoTheRemotesCapsuleIsNotReported) {
+    WorldState initial = twoAgents();
+    PlayerState const& remote = initial.agents[1];
+    double const dz = suitCapsule(remote.spawn.suit_type).heightMm().numerical_value_in(mm) / 2.0;
+    {
+        initial.projectiles.push_back(
+            roundOf(0, 300, weapon::WeaponType::k_disc_launcher_m,
+                    static_cast<double>(toMillimeters(remote.live.body.position.x)) - 1500.0,
+                    static_cast<double>(toMillimeters(remote.live.body.position.y)),
+                    static_cast<double>(toMillimeters(remote.live.body.position.z)) + dz,
+                    Vec3<ExactSpeed>{100'000 * mm / s, 0 * mm / s, 0 * mm / s}));
+    }
+    expectBlastNotReported(initial, "disc into the remote");
+}
+
+TEST(GameClientBlastTest, AnOwnBouncyGrenadeLandingBesideAnAgentIsNotReported) {
+    for (std::size_t const who : {std::size_t{1}, std::size_t{0}}) {
+        WorldState initial = twoAgents();
+        PlayerState const& agent = initial.agents[who];
+        initial.projectiles.push_back(roundOf(
+            0, 200, weapon::WeaponType::k_grenade_bouncy_explosive,
+            static_cast<double>(toMillimeters(agent.live.body.position.x)) + 800.0,
+            static_cast<double>(toMillimeters(agent.live.body.position.y)), 1500.0, k_falling));
+        expectBlastNotReported(initial, who == 1 ? "beside the remote" : "beside the local agent");
+    }
+}
+
+TEST(GameClientBlastTest, AfterASnapshotReAdoptsTheRoundAnyLaterReportIsOneStepWithItsId) {
+    WorldState initial = twoAgents();
+    initial.projectiles.push_back(fallingDisc(0, 300));
+    GameClient client(makeFlatMap(), 0, initial, 512);
+    BlastRun const run = runBlasts(client, k_blast_steps);
+    ASSERT_EQ(run.reports, 1) << "test setup";
+
+    client.applySnapshot(run.before[static_cast<std::size_t>(run.report_step)]);
+    int reporting_steps = 0;
+    for (int t = 0; t < 20; ++t) {
+        PredictedTick const predicted = client.predict(PlayerInputState{});
+        if (predicted.explosions.empty()) continue;
+        ++reporting_steps;
+        for (ExplosionEvent const& e : predicted.explosions) EXPECT_EQ(e.projectile_id, 300U);
+    }
+    EXPECT_LE(reporting_steps, 1);
+}
+
+// --- fires and blocked hits: armed heavies on the floor ---
+
+constexpr auto k_melee_slot = static_cast<std::size_t>(InventorySlot::k_melee);
+constexpr auto k_side_slot = static_cast<std::size_t>(InventorySlot::k_weapon_1);
+std::uint16_t const k_face_plus_x = yawToQuantum(0.0);
+std::uint16_t const k_face_minus_x = yawToQuantum(std::numbers::pi);
+
+PlayerState armedHeavy(std::uint64_t id, weapon::WeaponType melee, weapon::WeaponType side,
+                       std::uint8_t team, std::int64_t x_mm) {
+    PlayerState p;
+    p.spawn.agent_id = id;
+    p.spawn.suit_type = suit::SuitType::k_heavy;
+    p.spawn.team_id = team;
+    p.spawn.loadout.weapons[k_melee_slot] = melee;
+    p.spawn.loadout.weapons[k_side_slot] = side;
+    p.live.slots.magazine_rounds[k_side_slot] = magazineRounds(side);
+    p.live.slots.current = static_cast<std::uint8_t>(k_side_slot);
+    p.live.vitals.energy = suit::describe(p.spawn.suit_type).energy;
+    p.live.vitals.armor = suit::describe(p.spawn.suit_type).armor;
+    p.live.body.grounded = true;
+    p.live.body.position.x = exactLengthFromMm(x_mm);
+    p.live.body.prev_position = p.live.body.position;
+    return p;
+}
+
+PlayerInputState firing(std::uint16_t yaw, bool fire) {
+    PlayerInputState in;
+    in.controls.view_yaw = yaw;
+    in.intents.fire_pressed = fire;
+    in.controls.fire_held = fire;
+    return in;
+}
+
+TEST(GameClientShotTest, AnOwnShotIsInFiresOfItsStepOnly) {
+    WorldState initial;
+    initial.agents = {
+        armedHeavy(0, weapon::WeaponType::k_sword, weapon::WeaponType::k_pistol, 1, 0),
+        armedHeavy(1, weapon::WeaponType::k_sword, weapon::WeaponType::k_pistol, 2, 2'500)};
+    GameClient client(makeFlatMap(), 0, initial, 512);
+    constexpr int k_fire_step = 3;
+    int fire_steps = 0;
+    for (int t = 0; t < 30; ++t) {
+        PredictedTick const predicted = client.predict(firing(k_face_plus_x, t == k_fire_step));
+        if (t != k_fire_step) {
+            EXPECT_TRUE(predicted.fires.empty()) << t;
+            continue;
+        }
+        ++fire_steps;
+        ASSERT_FALSE(predicted.fires.empty()) << "the shot's step reports it";
+        for (std::size_t i = 0; i < predicted.fires.size(); ++i) {
+            EXPECT_EQ(predicted.fires[i].owner, 0U);
+            EXPECT_EQ(predicted.fires[i].tick, predicted.controls.tick);
+            for (std::size_t j = 0; j < i; ++j) {
+                EXPECT_NE(predicted.fires[i].projectile_id, predicted.fires[j].projectile_id)
+                    << "one FireEvent per round";
+            }
+        }
+    }
+    EXPECT_EQ(fire_steps, 1);
+}
+
+// A world of `shooter` (local, id 1, at +2.5 m facing -x) and `wielder` (id 0, at 0) whose buckler
+// is raised facing the shooter (or facing away), stepped until the buckler is up.
+WorldState bucklerWorld(bool wielder_faces_shooter) {
+    GameMap const map = makeFlatMap();
+    WorldState w;
+    w.agents = {armedHeavy(0, weapon::WeaponType::k_buckler, weapon::WeaponType::k_pistol, 1, 0),
+                armedHeavy(1, weapon::WeaponType::k_sword, weapon::WeaponType::k_pistol, 2, 2'500)};
+    constexpr int k_raise = 5;
+    for (int i = 0; i < k_raise + 31; ++i) {
+        WorldInput input;
+        for (PlayerState const& p : w.agents) {
+            PlayerInputState in;
+            in.controls.tick = w.tick + k_tick_ns * ns;
+            if (p.spawn.agent_id == 0) {
+                in.controls.view_yaw = wielder_faces_shooter ? k_face_plus_x : k_face_minus_x;
+                in.intents.melee_pressed = i == k_raise;
+                in.controls.melee_held = i >= k_raise;
+            } else {
+                in.controls.view_yaw = k_face_minus_x;
+            }
+            input.agent_inputs.push_back(AgentInput(in));
+        }
+        w = stepWorld(w, input, map);
+    }
+    return w;
+}
+
+struct HitRun {
+    int blocked_steps = 0;
+    int hit_steps = 0;
+    bool both = false;
+};
+
+HitRun shootAtWielder(bool wielder_faces_shooter) {
+    GameClient client(makeFlatMap(), 1, bucklerWorld(wielder_faces_shooter), 512);
+    HitRun run;
+    for (int t = 0; t < 60; ++t) {
+        PredictedTick const predicted = client.predict(firing(k_face_minus_x, t == 0));
+        run.blocked_steps += predicted.local_blocked_hit ? 1 : 0;
+        run.hit_steps += predicted.local_hit ? 1 : 0;
+        run.both = run.both || (predicted.local_blocked_hit && predicted.local_hit);
+    }
+    return run;
+}
+
+TEST(GameClientShotTest, AnOwnRoundIntoARaisedBucklerIsABlockedHitNotAHit) {
+    HitRun const run = shootAtWielder(/*wielder_faces_shooter=*/true);
+    EXPECT_EQ(run.blocked_steps, 1);
+    EXPECT_EQ(run.hit_steps, 0);
+    EXPECT_FALSE(run.both);
+}
+
+TEST(GameClientShotTest, AnOwnRoundThatLandsIsAHitNotABlockedHit) {
+    HitRun const run = shootAtWielder(/*wielder_faces_shooter=*/false);
+    EXPECT_EQ(run.hit_steps, 1);
+    EXPECT_EQ(run.blocked_steps, 0);
+    EXPECT_FALSE(run.both);
 }
 
 // ---- PredictedTick::melee_swings and lastSnapshot ----------------
