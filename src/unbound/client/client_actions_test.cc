@@ -605,13 +605,15 @@ TEST(ClientLateJudgementTest, ALateShotTheServerAppliedReconcilesAsANoOpOnceTheS
     for (int t = 0; t < k_lateness; ++t) (void)step(PlayerInputState{});
 
     server.queueActions(local, {*shot});
+    // As the app does, verdicts are taken after the server tick that applies them.
+    (void)step(PlayerInputState{});
     std::vector<std::pair<std::uint64_t, ActionVerdict>> const verdicts =
         server.takeActionVerdicts();
     ASSERT_EQ(verdicts.size(), 1U);
     ASSERT_EQ(verdicts[0].second.kind, VerdictKind::k_applied_late);
     client.applyVerdicts({verdicts[0].second});
     client.applySnapshot(before_shot);
-    for (int t = 0; t < 3; ++t) (void)step(PlayerInputState{});
+    for (int t = 0; t < 2; ++t) (void)step(PlayerInputState{});
     ASSERT_GT(server.state().tick, verdicts[0].second.applied_at);
 
     std::vector<std::byte> const before = bytesOf(client.state());
