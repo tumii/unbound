@@ -1,0 +1,3 @@
+# s4_steer.track.ubd: scene 4, the fast core medium locked on the wall from the chase camera on the open
+# side: it climbs the face on RIGHT and comes back down on LEFT.
+chase   @0 0 eye -5000,-7000,2500 at 0,6000,0 fov 70
