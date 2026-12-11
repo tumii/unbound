@@ -212,6 +212,42 @@ class LineHelpersTest(unittest.TestCase):
         self.assertAlmostEqual(box["bottom"], baseline + t.BOX_BOTTOM * scale)
 
 
+class DefaultTaglineTest(unittest.TestCase):
+    def test_default_tagline_is_in_unbound_and_laid_out(self):
+        self.assertEqual(t.DEFAULT_TAGLINE, "in Unbound")
+        self.assertIsNotNone(t.title_layout("jetting", t.DEFAULT_TAGLINE, 1920, 1080)["tagline"])
+
+
+class LineSvgColourTest(unittest.TestCase):
+    BOX = t.line_box(100.0, 200.0, 2.0, alphabet.layout("in Unbound", 0.0, 0.0)[1])
+
+    def line(self, *colour):
+        return t.line_svg("in Unbound", "ln", self.BOX, 2.0, make_logo.SMALL_OUTLINE, *colour)
+
+    def glow_rect_fills(self, body):
+        root = ET.fromstring(f'<svg xmlns="http://www.w3.org/2000/svg">{body}</svg>')
+        return [r.get("fill") for r in root.iter(SVG + "rect")]
+
+    def ids(self, defs, body):
+        doc = f'<svg xmlns="http://www.w3.org/2000/svg"><defs>{"".join(defs)}</defs>{body}</svg>'
+        return sorted(e.get("id") for e in ET.fromstring(doc).iter() if e.get("id"))
+
+    def test_default_colour_is_the_logo_glow(self):
+        self.assertEqual(self.line(), self.line(make_logo.GLOW))
+
+    def test_colour_fills_the_glow_rect(self):
+        _, body = self.line("#ffffff")
+        fills = self.glow_rect_fills(body)
+        self.assertTrue(fills)
+        self.assertEqual(set(fills), {"#ffffff"})
+
+    def test_ids_do_not_depend_on_the_colour(self):
+        ids = self.ids(*self.line())
+        self.assertTrue(ids)
+        self.assertTrue(all(i.startswith("ln") for i in ids))
+        self.assertEqual(self.ids(*self.line("#ffffff")), ids)
+
+
 class MainTest(unittest.TestCase):
     def run_main(self, argv):
         err = io.StringIO()
@@ -304,6 +340,22 @@ class KickerTest(unittest.TestCase):
         for width, height in SIZES:
             with self.subTest(size=(width, height)):
                 self.check_relations("jetting", "today", width, height)
+
+    def test_tagline_ends_under_the_wider_of_title_and_kicker_at_both_sizes(self):
+        for title, kicker, kicker_wider in (("jetting", KICKER, True),
+                                            ("midair a friend", "today", False)):
+            for width, height in ((1920, 1080), (1280, 720)):
+                with self.subTest(title=title, size=(width, height)):
+                    lay = self.check_relations(title, kicker, width, height)
+                    ti, ki, tg = lay["title"], lay["kicker"], lay["tagline"]
+                    self.assertEqual(visible(ki) > visible(ti), kicker_wider)
+                    self.assertNear(tg["right"], (ki if kicker_wider else ti)["right"])
+
+    def test_no_kicker_tagline_ends_under_the_title_at_both_sizes(self):
+        for width, height in ((1920, 1080), (1280, 720)):
+            with self.subTest(size=(width, height)):
+                lay = t.title_layout("jetting", t.DEFAULT_TAGLINE, width, height)
+                self.assertNear(lay["tagline"]["right"], lay["title"]["right"])
 
     def test_kicker_without_tagline_centres_kicker_to_title(self):
         lay = t.title_layout("jetting", "", 1920, 1080, kicker=KICKER)
