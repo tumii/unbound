@@ -17,6 +17,8 @@
 #include "src/unbound/physics/action_gate.hpp"
 #include "src/unbound/physics/deployable_step.hpp"
 #include "src/unbound/physics/flag.hpp"
+#include "src/unbound/physics/physics_world.hpp"
+#include "src/unbound/physics/solid_set.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
@@ -2539,6 +2541,238 @@ TEST(JumpWithJetTest, AnInTimeJumpOnAGroundedJettingTickApplies) {
         EXPECT_EQ(author(applied).live.body.jump_cooldown_remaining, k_jump_min_interval)
             << suit::displayName(suit);
     }
+}
+
+// stepWorld's `prejudged_agent` and stepAuthored's `judge_basis` (world_state.hpp,
+// action_gate.hpp): the named author's in-time spawns skip the plausibility judgement only; ids are
+// still judged.
+namespace prejudged {
+
+constexpr std::uint64_t k_absent = 99;
+
+WorldState stepWith(WorldState const& prev, std::vector<AgentAction> actions, GameMap const& map,
+                    WorldStepEvents* events, std::optional<std::uint64_t> prejudged) {
+    PlayerControls controls;
+    controls.tick = nextTick(prev.tick);
+    WorldInput wi;
+    wi.agent_inputs.push_back(AgentInput(controls, std::move(actions)));
+    return stepWorld(prev, wi, map, nullptr, events, nullptr, prejudged);
+}
+
+bool rejectedAs(WorldStepEvents const& events, std::uint64_t seq, ActionRejectReason reason) {
+    for (RejectedAction const& r : events.rejected_actions) {
+        if (r.agent_id == k_author && r.seq == seq && r.reason == reason) return true;
+    }
+    return false;
+}
+
+AgentAction originOff(AgentAction shot, ExactLength dx) {
+    shot.basis.origin.x = shot.basis.origin.x + dx;
+    return shot;
+}
+
+AgentAction velocityOff(AgentAction shot, ExactSpeed dz) {
+    shot.basis.shooter_velocity.z = shot.basis.shooter_velocity.z + dz;
+    return shot;
+}
+
+struct Outcome {
+    bool round = false;
+    bool rejected_origin = false;
+    bool rejected_velocity = false;
+    bool rejected_id = false;
+    std::size_t rejected_count = 0;
+};
+
+Outcome run(WorldState const& w, AgentAction const& shot, GameMap const& map,
+            std::optional<std::uint64_t> prejudged) {
+    WorldStepEvents events;
+    WorldState const after = stepWith(w, {shot}, map, &events, prejudged);
+    Outcome o;
+    o.round = findRound(after, shot.first_projectile_id) != nullptr;
+    o.rejected_origin = rejectedAs(events, shot.seq, ActionRejectReason::k_implausible_origin);
+    o.rejected_velocity = rejectedAs(events, shot.seq, ActionRejectReason::k_implausible_velocity);
+    o.rejected_id = rejectedAs(events, shot.seq, ActionRejectReason::k_bad_projectile_id);
+    o.rejected_count = events.rejected_actions.size();
+    return o;
+}
+
+WorldState withBystander() {
+    WorldState w = loneAuthor();
+    w.agents.push_back(agentAt(k_bystander, suit::SuitType::k_heavy, 3000));
+    return w;
+}
+
+}  // namespace prejudged
+
+TEST(PrejudgedAgentTest, AnOriginWithinTheTolerancePassesWithAndWithoutTheMarker) {
+    GameMap const map = flatFloor();
+    WorldState const w = prejudged::withBystander();
+    Judged j;
+    AgentAction const at =
+        prejudged::originOff(decidedShot(w, map, &j), k_action_origin_tolerance_mm);
+    for (std::optional<std::uint64_t> const marker :
+         {std::optional<std::uint64_t>{}, std::optional<std::uint64_t>{k_author}}) {
+        prejudged::Outcome const o = prejudged::run(w, at, map, marker);
+        EXPECT_TRUE(o.round);
+        EXPECT_EQ(o.rejected_count, 0U);
+    }
+}
+
+TEST(PrejudgedAgentTest, AnOriginBeyondTheToleranceIsRefusedOnlyWithoutTheAuthorMarked) {
+    GameMap const map = flatFloor();
+    WorldState const w = prejudged::withBystander();
+    Judged j;
+    AgentAction const shot = decidedShot(w, map, &j);
+    for (ExactLength const dx :
+         {k_action_origin_tolerance_mm + 1 * mm, k_action_origin_tolerance_mm + 1000 * mm}) {
+        AgentAction const off = prejudged::originOff(shot, dx);
+        for (std::optional<std::uint64_t> const refusing :
+             {std::optional<std::uint64_t>{}, std::optional<std::uint64_t>{k_bystander},
+              std::optional<std::uint64_t>{prejudged::k_absent}}) {
+            prejudged::Outcome const o = prejudged::run(w, off, map, refusing);
+            EXPECT_FALSE(o.round);
+            EXPECT_TRUE(o.rejected_origin);
+        }
+        prejudged::Outcome const marked = prejudged::run(w, off, map, k_author);
+        EXPECT_TRUE(marked.round);
+        EXPECT_EQ(marked.rejected_count, 0U);
+    }
+}
+
+TEST(PrejudgedAgentTest, AVelocityBeyondTheToleranceIsRefusedOnlyWithoutTheAuthorMarked) {
+    GameMap const map = flatFloor();
+    WorldState const w = prejudged::withBystander();
+    Judged j;
+    AgentAction const shot = decidedShot(w, map, &j);
+    AgentAction const at = prejudged::velocityOff(shot, k_action_shooter_velocity_tolerance);
+    EXPECT_TRUE(prejudged::run(w, at, map, std::nullopt).round);
+    EXPECT_TRUE(prejudged::run(w, at, map, k_author).round);
+    AgentAction const beyond = prejudged::velocityOff(at, 1 * (mm / s));
+    AgentAction const far = prejudged::velocityOff(shot, k_action_shooter_velocity_tolerance * 2);
+    for (AgentAction const& off : {beyond, far}) {
+        for (std::optional<std::uint64_t> const refusing :
+             {std::optional<std::uint64_t>{}, std::optional<std::uint64_t>{k_bystander},
+              std::optional<std::uint64_t>{prejudged::k_absent}}) {
+            prejudged::Outcome const o = prejudged::run(w, off, map, refusing);
+            EXPECT_FALSE(o.round);
+            EXPECT_TRUE(o.rejected_velocity);
+        }
+        prejudged::Outcome const marked = prejudged::run(w, off, map, k_author);
+        EXPECT_TRUE(marked.round);
+        EXPECT_EQ(marked.rejected_count, 0U);
+    }
+}
+
+TEST(PrejudgedAgentTest, ABadProjectileIdIsStillRefusedWithTheAuthorMarked) {
+    GameMap const map = flatFloor();
+    WorldState w = prejudged::withBystander();
+    w.agents[0].live.projectiles_spawned = 5;
+    Judged j;
+    AgentAction spent = decidedShot(w, map, &j);
+    spent.first_projectile_id = (k_author << 32) | 4U;
+    prejudged::Outcome const o = prejudged::run(w, spent, map, k_author);
+    EXPECT_TRUE(o.rejected_id);
+}
+
+TEST(PrejudgedAgentTest, AnAbsentIdOrNoMarkerLeavesTheResultExactlyAsWithout) {
+    GameMap const map = flatFloor();
+    WorldState const w = prejudged::withBystander();
+    Judged j;
+    AgentAction const off =
+        prejudged::originOff(decidedShot(w, map, &j), k_action_origin_tolerance_mm * 2);
+    WorldStepEvents plain_events;
+    WorldState const plain = prejudged::stepWith(w, {off}, map, &plain_events, std::nullopt);
+    WorldStepEvents absent_events;
+    WorldState const absent =
+        prejudged::stepWith(w, {off}, map, &absent_events, prejudged::k_absent);
+    EXPECT_EQ(serializeWorldState(plain, k_everything), serializeWorldState(absent, k_everything));
+    EXPECT_EQ(plain_events.rejected_actions.size(), absent_events.rejected_actions.size());
+}
+
+TEST(PrejudgedAgentTest, ADecidingInputOfTheMarkedAgentStepsExactlyAsUnmarked) {
+    GameMap const map = flatFloor();
+    WorldState const w = prejudged::withBystander();
+    PlayerInputState fire = aimUp();
+    fire.intents.fire_pressed = true;
+    fire.controls.tick = nextTick(w.tick);
+    WorldInput wi;
+    wi.agent_inputs.push_back(AgentInput(fire));
+    WorldState const plain = stepWorld(w, wi, map);
+    WorldState const marked = stepWorld(w, wi, map, nullptr, nullptr, nullptr, k_author);
+    EXPECT_EQ(serializeWorldState(plain, k_everything), serializeWorldState(marked, k_everything));
+}
+
+namespace prejudged {
+
+AgentStep authored(Judged const& j, AgentAction const& action, TickPoint now, GameMap const& map,
+                   bool judge_basis) {
+    PlayerControls controls = j.controls;
+    controls.tick = now;
+    return stepAuthored(j.before, controls, {action}, now, map, MovementConstraint(Slice{}),
+                        SolidSet(map), 0, {}, judge_basis);
+}
+
+bool performed(AgentStep const& step, std::uint64_t seq) {
+    return std::ranges::any_of(step.output.actions,
+                               [seq](AgentAction const& a) { return a.seq == seq; });
+}
+
+}  // namespace prejudged
+
+TEST(StepAuthoredJudgeBasisTest, AnImplausibleInTimeSpawnIsRefusedOnlyWhenJudged) {
+    GameMap const map = flatFloor();
+    Judged j;
+    AgentAction const shot = decidedShot(loneAuthor(), map, &j);
+    TickPoint const now = j.controls.tick;
+    for (AgentAction const& off :
+         {prejudged::originOff(shot, k_action_origin_tolerance_mm + 1 * mm),
+          prejudged::velocityOff(shot, k_action_shooter_velocity_tolerance + 1 * (mm / s))}) {
+        AgentStep const judged = prejudged::authored(j, off, now, map, true);
+        EXPECT_FALSE(prejudged::performed(judged, off.seq));
+        ASSERT_EQ(judged.output.rejected.size(), 1U);
+        EXPECT_NE(judged.output.rejected[0].reason, ActionRejectReason::k_gate_closed);
+        AgentStep const unjudged = prejudged::authored(j, off, now, map, false);
+        EXPECT_TRUE(prejudged::performed(unjudged, off.seq));
+        EXPECT_TRUE(unjudged.output.rejected.empty());
+    }
+}
+
+TEST(StepAuthoredJudgeBasisTest, ABadProjectileIdIsRefusedEitherWay) {
+    GameMap const map = flatFloor();
+    WorldState w = loneAuthor();
+    w.agents[0].live.projectiles_spawned = 5;
+    Judged j;
+    AgentAction spent = decidedShot(w, map, &j);
+    spent.first_projectile_id = (k_author << 32) | 4U;
+    for (bool const judge_basis : {true, false}) {
+        AgentStep const step = prejudged::authored(j, spent, j.controls.tick, map, judge_basis);
+        EXPECT_FALSE(prejudged::performed(step, spent.seq));
+        ASSERT_EQ(step.output.rejected.size(), 1U);
+        EXPECT_EQ(step.output.rejected[0].reason, ActionRejectReason::k_bad_projectile_id);
+    }
+}
+
+TEST(StepAuthoredJudgeBasisTest, ALateSpawnIsNeverBasisJudgedEitherWay) {
+    GameMap const map = flatFloor();
+    Judged j;
+    AgentAction const off =
+        prejudged::originOff(decidedShot(loneAuthor(), map, &j), k_action_origin_tolerance_mm * 2);
+    TickPoint const now = nextTick(j.controls.tick);
+    for (bool const judge_basis : {true, false}) {
+        AgentStep const step = prejudged::authored(j, off, now, map, judge_basis);
+        EXPECT_TRUE(prejudged::performed(step, off.seq)) << judge_basis;
+        EXPECT_TRUE(step.output.rejected.empty()) << judge_basis;
+    }
+}
+
+TEST(CheckAuthoredActionsTest, AlwaysJudgesPlausibility) {
+    GameMap const map = flatFloor();
+    Judged j;
+    AgentAction const shot = decidedShot(loneAuthor(), map, &j);
+    EXPECT_EQ(
+        judgeOne(j.before, j, prejudged::originOff(shot, k_action_origin_tolerance_mm * 2), map),
+        ActionRejectReason::k_implausible_origin);
 }
 
 }  // namespace
