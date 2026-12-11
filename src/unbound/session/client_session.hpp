@@ -36,9 +36,11 @@ namespace unbound {
 /// \brief Remote client: join a host over UDP, spawn via the bird's-eye picker
 ///   (server-authoritative), then predict locally + reconcile against snapshots.
 /// \detail The hit-marker seam: a client has no per-hit damage events of its own, so the host
-///   sends a k_hit_confirm one-shot when the client's shot lands, published as a
-///   `SessionViewBuilder::setHit` HitConfirmation on receipt, and played as
-///   hitConfirmSoundEvent(decodeHitConfirm(...)): the ka-tching for a midair the host decided,
+///   sends a k_hit_confirm one-shot when the client's shot lands, published as the confirmed stage
+///   of the HitConfirmation (`SessionViewBuilder::setConfirmedHit`) on receipt. The predicted stage
+///   (`SessionViewBuilder::setPredictedHit`) is published on each predicted step with
+///   `PredictedTick::local_hit`, at the time of that step's k_hit_local cue. The confirm is played
+///   as hitConfirmSoundEvent(decodeHitConfirm(...)): the ka-tching for a midair the host decided,
 ///   the pling otherwise.
 ///   Every predicted tick's controls are stamped with the tick they produce, and the predicted
 ///   tick leads the newest applied snapshot's tick by `stampTicksAfterSnapshot(<the smoothed

@@ -133,6 +133,17 @@ void SessionViewBuilder::setSessionProfile(
 
 void SessionViewBuilder::setHit(HitConfirmation hit) { m_view.hit = hit; }
 
+void SessionViewBuilder::setConfirmedHit(std::int64_t at_ns, bool blocked) {
+    m_view.hit.available = true;
+    m_view.hit.hit_at_ns = at_ns;
+    m_view.hit.blocked = blocked;
+}
+
+void SessionViewBuilder::setPredictedHit(std::int64_t at_ns) {
+    m_view.hit.predicted_available = true;
+    m_view.hit.predicted_at_ns = at_ns;
+}
+
 void SessionViewBuilder::setAgentDebug(std::vector<AgentDebugSample> samples) {
     m_view.agent_debug = std::make_shared<std::vector<AgentDebugSample> const>(std::move(samples));
 }
