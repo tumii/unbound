@@ -6,7 +6,7 @@ Backlog source: `docs/plans/PLAN-RUNWAY-advent-learn.md`, piece L-06-asm, the le
 Concept sources: as `PLAN-advent-06-dir.md` and `PLAN-advent-06-rest.md`.
 Owner of the plan: planner + developer. Coder, tester and reviewer read it; the orchestrator trims it as sections land.
 
-Waits for: `PLAN-advent-06-dir.md` and `PLAN-advent-06-rest.md` merged (`lesson.py` is on `main`).
+Waits for: `PLAN-advent-06-s5cam.md` merged and its `rest.sh` re-run in the main checkout (dir and rest are merged; `lesson.py` is on `main`).
 
 ## Goal
 
@@ -47,49 +47,69 @@ Video 06 teaches jetting: directional jetting, hover, ground effect and dash. Th
 - `kicker`: `"today we learn about"`;
 - `title`: `"jetting"`;
 - `points`: `["directional jetting", "hover", "ground effect", "dash"]`;
-- `summary_ms`: 2000;
+- `summary_ms`: 6000;
 - `summary`:
 
   | key | body |
   |---|---|
-  | `directional jetting` | `jet + direction (+ up or down): 26 directions` |
-  | `hover` | `only jet: cancels gravity and brakes you to a stop` |
-  | `ground effect` | `jet close to a surface: it pushes back` |
-  | `dash` | `double-tap jet + direction: a costly burst of speed` |
+  | `directional jetting` | `jet + direction: 26 ways` |
+  | `hover` | `only jet: brake and hover` |
+  | `ground effect` | `near a surface: climb higher` |
+  | `dash` | `double-tap: a costly burst` |
 
-**Segments.** A split's window is the one `SCENES.md` records under "Lesson windows" for its capture: `s1_big` 100–3283 and `s2_big` 100–1366, both measured. For `s3_hover`, `s4_ground` and `s5_dash` it is 100 to the raw length that the scenes 3–5 plan records.
+**Reading rule.** The texts are cut to what a viewer can read while the shot runs:
+- At every cut, count the words that appear new on screen (space-separated tokens of the body and the note). A body or note identical to the previous segment's counts 0, because it stays on screen.
+- Divide by the shot's visible time: its length minus `fade_ms` (300) for each faded join at its start or end.
+- The result is at most 5 words per second. The summary card counts all its keys and bodies over `summary_ms` minus two fades.
+- Hence the design:
+  - Point 1's five segments share one body, which stays on screen for 7.45 s; each segment adds only a short note.
+  - The notes carry no measured numbers.
+
+| shot | new words | visible s | words/s |
+|---|---|---|---|
+| 1 `s1_big` | 7 + 7 | 2.88 | 4.9 |
+| 2 up grid | 3 | 1.00 | 3.0 |
+| 3 `s2_big` | 4 | 1.27 | 3.2 |
+| 4 sideways grid | 3 | 1.00 | 3.0 |
+| 5 down grid | 3 | 0.70 | 4.3 |
+| 6 `s3_hover` | 11 + 5 | 4.32 | 3.7 |
+| 7 `s4_ground` | 7 | 1.92 | 3.7 |
+| 8 `s5_dash` | 9 + 8 | 4.02 | 4.2 |
+| summary | 6 + 19 | 5.40 | 4.6 |
+
+**Segments.** A split's window is the one `SCENES.md` records under "Lesson windows" for its capture: `s1_big` 100–3283, `s2_big` 100–1366, `s3_hover` 100–5016, `s4_ground` 100–2616 and `s5_dash` 100–4716, all measured. `PLAN-advent-06-s5cam.md` re-captures `s5_dash` with the same span and speed keys, so its window is unchanged; if its `SCENES.md` records a different length, use that.
 
 | # | kind | file(s) | window | point | body | note |
 |---|---|---|---|---|---|---|
-| 1 | split | `s1_big.mp4` | 100 – 3283 | 1 | `jet + direction: you push that way, here forward and up` | `simplified keys: RMB jumps and jets up` |
-| 2 | grid | `s1_flu s1_fu s1_fru / s1_lu s1_u s1_ru / s1_blu s1_bu s1_bru` | in 100, 1000 | 1 | `the nine up directions, laid out like the keys: forward on top, left on the left` | `diagonals up hold their height: the push splits between up and sideways` |
-| 3 | split | `s2_big.mp4` | 100 – 1366 | 1 | `add up or down: all 26 directions, pure sideways and straight down too` | `advanced keys: LCtrl jets down` |
-| 4 | grid | `s2_fl s2_f s2_fr / s2_l "U" s2_r / s2_bl s2_b s2_br` | in 100, 1000 | 1 | `the eight sideways directions, laid out like the keys: forward on top, back at the bottom` | `a medium sinks while it jets sideways` |
-| 5 | grid | `s2_fld s2_fd s2_frd / s2_ld s2_d s2_rd / s2_bld s2_bd s2_brd` | in 100, 1000 | 1 | `the nine down directions` | `straight down drops 11.7 m in one second` |
-| 6 | split | `s3_hover.mp4` | 100 – raw | 2 | `only jet, no direction: it cancels gravity and brakes you to a stop` | `the heavy stops over the flag and hangs there until its energy runs out` |
-| 7 | split | `s4_ground.mp4` | 100 – raw | 3 | `jet close to a surface, ground or wall: it pushes back, so you climb higher` | `left: from the roof, 13.9 m in 2 s. right: jumped off the edge, 3.9 m` |
-| 8 | split | `s5_dash.mp4` | 100 – raw | 4 | `double-tap jet + direction: a burst of speed for a lot of energy` | `near: dash, far: jet on the same energy. the dash lands 43 m out, the jet 34 m. the cyan glow: a dash overcharges you` |
+| 1 | split | `s1_big.mp4` | 100 – 3283 | 1 | `jet + direction: you push that way` | `simplified keys: RMB jumps and jets up` |
+| 2 | grid | `s1_flu s1_fu s1_fru / s1_lu s1_u s1_ru / s1_blu s1_bu s1_bru` | in 100, 1000 | 1 | `jet + direction: you push that way` | `nine ways up` |
+| 3 | split | `s2_big.mp4` | 100 – 1366 | 1 | `jet + direction: you push that way` | `advanced: LCtrl jets down` |
+| 4 | grid | `s2_fl s2_f s2_fr / s2_l "U" s2_r / s2_bl s2_b s2_br` | in 100, 1000 | 1 | `jet + direction: you push that way` | `eight ways sideways` |
+| 5 | grid | `s2_fld s2_fd s2_frd / s2_ld s2_d s2_rd / s2_bld s2_bd s2_brd` | in 100, 1000 | 1 | `jet + direction: you push that way` | `nine ways down` |
+| 6 | split | `s3_hover.mp4` | 100 – 5016 | 2 | `only jet, no direction: you brake to a stop and hover` | `it stops over the flag` |
+| 7 | split | `s4_ground.mp4` | 100 – 2616 | 3 | `jet near a surface: you climb higher` | none (no `note` key) |
+| 8 | split | `s5_dash.mp4` | 100 – 4716 | 4 | `double-tap jet + direction: a costly burst of speed` | `near: dash (cyan shell). far: jet, same energy` |
 
 - Grid files are written as `{"file": "<name>.mp4", "in_ms": 100}`, row-major; `duration_ms` is 1000.
-- The numbers in the notes are the scene plans' measured facts (`SCENES.md`, "facts for the info texts").
-- `s1_static.mp4` exists but is not used: the critic judged it adds little beside `s1_big`. The light's 75 m height does not read in the 12° grid, so segment 2's note says what the up tiles show instead: up-diagonals climb only 0.8–2.1 m in the second, against 5.0 m straight up (runway "Directions").
+- `s1_static.mp4` exists but is not used: the critic judged it adds little beside `s1_big`.
+- The art critic's notes on the first render decided these texts:
+  - **No claims the shot cannot show:** the landings fall at or past the end of `s5_dash`, the last of the s4 climb is under the fade, and s3's empty energy shows no sink before the fade. So the notes name what is on screen.
+  - **No number–unit wrap**, because no note has a number.
+  - **The cyan shell is named on the dasher:** CORE's jets and the s4 ground pool are cyan too, so a bare "cyan glow" is ambiguous.
+  - Segment 7 has no note: the shot shows the left medium climbing higher, and a note would push the shot past the reading rule.
 
 **Fit, computed with the merged `text_width` and `wrap_text` rule** (the advance tables of `lesson.py`, recomputed outside Python):
-- Panels' last baselines for segments 1–8: 496, 574, 538, 580, 454, 482, 524, 596. All are under 1040.
-- Segment 8's note names the cyan overcharge shell the dash puts on the dasher (`docs/KEYS.md`: "a dash overcharges you"). It blinks on the dasher for about 1.5 s after the dash and would otherwise read as more dashes or a shield (the critic's note on `PLAN-advent-06-rest.md`).
-- Segment 7's note says "jumped off the edge" because the deep medium drifts 7 m outward from its jump while it jets up.
-- The note texts name keys as the HUD's caps show them ("RMB", "LCtrl"). The `keys` set draws the short labels.
-- Segments 2 and 4 name the grid layout in their bodies, because the grid cameras sit 22.5° off the forward axis and show forward and back as partly sideways drift (the critic's note on `PLAN-advent-06-dir.md`).
-- Summary keys are 432, 138, 327 and 114 px wide (limit 520). Bodies are 764, 863, 639 and 871 px (limit 1000). They are 19, 5, 13 and 4 and 45, 50, 38 and 51 characters (limits 19 and 52).
+- Panels' last baselines for segments 1–8: 454, 418, 418, 418, 418, 410, 296, 446. All are under 1040.
+- The notes name keys as the HUD's caps show them ("RMB", "LCtrl"). The `keys` set draws the short labels.
+- Summary keys are 432, 138, 327 and 114 px wide (limit 520). Bodies are 407, 443, 498 and 453 px (limit 1000). They are 19, 5, 13 and 4 and 24, 25, 28 and 26 characters (limits 19 and 52).
 - Every text is printable ASCII.
 
 **Length:**
 - runs = 4 (segments 1–5 are point 1; then 2, 3 and 4).
-- The segments total about 18.6 s:
-  - s1_big 3.18 s and s2_big 1.27 s (measured windows);
-  - 3 grids at 1.0 s each;
-  - s3 3.92 s, s4 2.62 s, s5 4.60 s (expected).
-- So the video is about 2.0 + 1.5 + 18.6 + 2.0 + 4.0 − 7 · 0.3 = 26.0 s. `lesson.py` prints the exact value.
+- The segments total about 19.5 s:
+  - s1_big 3.18 s, s2_big 1.27 s, s3 4.92 s, s4 2.52 s, s5 4.62 s (measured windows);
+  - 3 grids at 1.0 s each.
+- So the video is about 2.0 + 1.5 + 19.5 + 6.0 + 4.0 − 7 · 0.3 = 30.9 s. `lesson.py` prints the exact value.
 
 ### Blast radius
 
