@@ -261,6 +261,14 @@ class MapTest(Base):
         self.assertClean(in_step("run with --map flat"))
         self.assertOne(in_step("map_path = flat"), 3, "map", "flat")
 
+    def test_sentence_period_stripped_from_map_value(self):
+        self.assertClean(in_step("run with map_path = ubdev_testbed."))
+        self.assertClean(in_step("run with --map flat."))
+        self.assertOne(in_step("run with map_path = nomap."), 3, "map", "nomap")
+
+    def test_value_of_periods_only_skipped(self):
+        self.assertClean(in_step("map_path = ..."))
+
     def test_map_option_with_variable_skipped(self):
         self.assertClean(in_step("--map $PWD/x.map.ubd"))
 
