@@ -54,8 +54,9 @@ struct DuelSpawnState {
 }
 
 /// \brief How long an unanswered intent waits before asking again.
-/// \detail A spawn request is an unreliable datagram and warmup will not end
-///   without us, so a single lost one must not strand the whole ladder.
+/// \detail The request rides the reliable stream, but its answer, a Welcome, is a plain
+///   datagram, and warmup will not end without us: a lost Welcome must not strand the whole
+///   ladder.
 inline constexpr std::int64_t k_duel_spawn_retry_ns = 1'000'000'000;  // 1s
 
 /// One spawn intent per promotion, not one per frame: the intent re-arms when
