@@ -24,6 +24,14 @@ py_library(
     ],
 )
 
+# Draws growing path lines from tools/path_project's points over a fixed-camera capture.
+py_library(
+    name = "path_overlay",
+    srcs = ["path_overlay.py"],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+)
+
 py_test(
     name = "assemble_test",
     srcs = ["assemble_test.py"],
