@@ -3339,5 +3339,66 @@ TEST(VoiceTimersShippedTest, OffenseBoxIsLeftOfDefenseBoxAndBothBelowTheScoreAtE
     }
 }
 
+// -- extend=max_range ----------------------------------------------------------------
+
+constexpr char const* k_plain_line =
+    "type=line anchor=center offset=0,0 from=0,-6 to=0,46 thickness=2";
+
+TEST(ExtendMaxRangeTest, AbsentByDefaultOnALine) {
+    EXPECT_FALSE(parseOk(k_plain_line).extend_max_range);
+}
+
+TEST(ExtendMaxRangeTest, ParsesOnALine) {
+    HudElement const e = parseOk(std::string(k_plain_line) + " extend=max_range");
+    EXPECT_EQ(e.type, HudElementType::k_line);
+    EXPECT_TRUE(e.extend_max_range);
+}
+
+TEST(ExtendMaxRangeTest, OnACircleOrTextIsAnError) {
+    for (std::string const line :
+         {std::string("type=circle anchor=center offset=0,0 radius=10 border=2 extend=max_range"),
+          std::string(R"(type=text anchor=top-left offset=0,0 text="hi" extend=max_range)")}) {
+        HudParseError const err = parseErr(line);
+        EXPECT_NE(err.message.find("extend only applies to line"), std::string::npos)
+            << err.message;
+    }
+}
+
+TEST(ExtendMaxRangeTest, AnotherValueIsAnError) {
+    HudParseError const err = parseErr(std::string(k_plain_line) + " extend=foo");
+    EXPECT_NE(err.message.find("extend must be max_range"), std::string::npos) << err.message;
+}
+
+TEST(ExtendMaxRangeTest, AnotherValueOnANonLineReportsTheValueError) {
+    HudParseError const err =
+        parseErr("type=circle anchor=center offset=0,0 radius=10 border=2 extend=foo");
+    EXPECT_NE(err.message.find("extend must be max_range"), std::string::npos) << err.message;
+}
+
+TEST(ExtendMaxRangeTest, RoundTripsThroughTheSerializer) {
+    for (bool const extend : {false, true}) {
+        HudElement const e =
+            parseOk(std::string(k_plain_line) + (extend ? " extend=max_range" : ""));
+        std::string const text = serializeHudElement(e);
+        EXPECT_EQ(text.find("extend") != std::string::npos, extend) << text;
+        HudElement const back = parseOk(text);
+        EXPECT_TRUE(sameElement(back, e)) << text;
+        EXPECT_EQ(back.extend_max_range, extend) << text;
+        EXPECT_EQ(serializeHudElement(back), text);
+    }
+}
+
+TEST(ExtendMaxRangeTest, OnlyTheGrenadeAndMortarShaftsOfTheDefaultsExtend) {
+    CrosshairSet const set = defaultCrosshairSet();
+    ASSERT_TRUE(set.errors.empty());
+    int extending = 0;
+    for (HudElement const& e : set.elements) {
+        bool const shaft = e.name == "grenade_shaft" || e.name == "mortar_shaft";
+        EXPECT_EQ(e.extend_max_range, shaft) << e.name;
+        if (e.extend_max_range) ++extending;
+    }
+    EXPECT_EQ(extending, 2);
+}
+
 }  // namespace
 }  // namespace unbound::render

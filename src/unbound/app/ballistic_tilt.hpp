@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -10,6 +11,7 @@
 #include "src/unbound/physics/ballistic_aim.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/common/enum.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/state/agent.hpp"
@@ -19,7 +21,8 @@
 // ballistic launch: which agents tilt,
 // a per-tick cache of the solve that reuses
 // an agent's previous solve while nothing that matters moved, the crosshair's owner and its
-// launch elevation. main.cpp and tools/scene_viewer both call it.
+// launch elevation, whether it is out of reach and the max-range elevation its shaft reads.
+// main.cpp and tools/scene_viewer both call it.
 namespace unbound::app {
 
 /// \brief Reuse tolerances of `BallisticTiltCache`: an agent's previous solve is kept while its
@@ -50,7 +53,8 @@ inline constexpr double k_tilt_reuse_velocity_mm_per_s = 100.0;
 ///   carrier's, or the arm slot while the arm fires a weapon), the weapon launches a gravity
 ///   round, the session is free heading, it is guided (`look.guided`) and its laser is warm
 ///   (`look.laser_warmup_ns >= k_laser_warmup_ns`), and its laser's eye ray ends on a solid or an
-///   agent. Pure; each entry costs up to two full ballistic solves.
+///   agent. `reaches` copies the launch's `reaches` (false: the mark is out of reach and the
+///   launch is the max-range fallback). Pure; each entry costs up to two full ballistic solves.
 [[nodiscard]] std::vector<BallisticTilt> ballisticTilts(std::span<PlayerState const> agents,
                                                         GameMap const& map,
                                                         MovementConstraint const& constraint);
@@ -80,8 +84,8 @@ class BallisticTiltCache {
     ///   the body velocity differs by less than `k_tilt_reuse_velocity_mm_per_s` from the one `L`
     ///   was solved with. Otherwise it solves `drawnBallisticLaunch` afresh (no entry when that is
     ///   `nullopt`). Each entry is
-    ///   `{agent_id, L.aim_point, L.elevation_rad, the agent's body.position now}`. A fresh
-    ///   solve equals `ballisticTilts`' entry; a reused one was solved for a mark, muzzle and
+    ///   `{agent_id, L.aim_point, L.elevation_rad, the agent's body.position now, L.reaches}`. A
+    ///   fresh solve equals `ballisticTilts`' entry; a reused one was solved for a mark, muzzle and
     ///   velocity within the tolerances of the current ones, so the drawn barrel may differ from
     ///   the fired round's fresh solve by roughly `(k_tilt_reuse_mark_mm +
     ///   k_tilt_reuse_muzzle_mm) / D` radians at a mark `D` away (about 0.2 degrees at 20 m); the
@@ -118,5 +122,33 @@ class BallisticTiltCache {
 ///   a frame whose crosshair has no owner). Pure.
 [[nodiscard]] std::optional<double> crosshairLaunchElevation(std::span<BallisticTilt const> tilts,
                                                              std::optional<std::uint64_t> owner_id);
+
+/// \brief Whether the crosshair's owner's tilt is out of reach: the first entry of `tilts` whose
+///   `agent_id` is `owner_id` has `reaches == false`; false when there is none or `owner_id` is
+///   nullopt. Pure.
+[[nodiscard]] bool crosshairOutOfReach(std::span<BallisticTilt const> tilts,
+                                       std::optional<std::uint64_t> owner_id);
+
+/// \brief `levelMaxRangeElevation` per weapon, computed on first use and kept.
+class MaxRangeElevationCache {
+   public:
+    /// \brief `levelMaxRangeElevation(weapon)` (physics/ballistic_aim.hpp) when
+    ///   `hasBallisticAim(weapon)`, else nullopt; the first call per weapon computes it, later
+    ///   calls return the stored value (equal bits).
+    /// \pre `weapon < WeaponType::k_count`.
+    [[nodiscard]] std::optional<double> elevation(weapon::WeaponType weapon);
+
+   private:
+    std::array<std::optional<std::optional<double>>, toUnderlying(weapon::WeaponType::k_count)>
+        m_values{};
+};
+
+/// \brief The max-range elevation the crosshair's shaft reads: with `s` the owner's state
+///   (`scene.follow_state` when `scene.follow_active && scene.follow_first_person`, else
+///   `scene.ego` when `scene.ego_has_body` and no follow is active, else none, as
+///   `crosshairOwner`), `cache.elevation(render::crosshairWeapon(s))`; nullopt when there is no
+///   owner.
+[[nodiscard]] std::optional<double> crosshairMaxRangeElevation(FrameScene const& scene,
+                                                               MaxRangeElevationCache& cache);
 
 }  // namespace unbound::app

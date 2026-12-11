@@ -169,6 +169,10 @@ app::PreviewOverlays const& ClientFrameWork::run(WorldState const& world,
         scene.ballistic_tilts = parts != nullptr ? parts->tilts : std::vector<BallisticTilt>{};
         scene.crosshair_launch_elevation_rad =
             app::crosshairLaunchElevation(scene.ballistic_tilts, app::crosshairOwner(scene));
+        scene.crosshair_out_of_reach =
+            app::crosshairOutOfReach(scene.ballistic_tilts, app::crosshairOwner(scene));
+        scene.crosshair_max_range_elevation_rad =
+            app::crosshairMaxRangeElevation(scene, m_max_range);
     }
 
     if (m_debris_options.enabled) {

@@ -2971,6 +2971,7 @@ cc_library(
         ":api",
         ":build_stamp_layout",
         ":compass_layout",
+        ":crosshair_tilt",
         ":crosshair_weapon",
         ":feed_glyph",
         ":hud_bar_values",
@@ -3255,6 +3256,7 @@ cc_library(
     defines = ["UNBOUND_HAVE_3D"],
     visibility = ["//visibility:public"],
     deps = [
+        ":crosshair_tilt",
         ":agent_cull",
         ":anatomy_mesh",
         ":api",
@@ -4500,6 +4502,31 @@ cc_library(
     srcs = ["fov.cpp"],
     hdrs = ["fov.hpp"],
     visibility = ["//visibility:public"],
+)
+
+# The tilted crosshair's marks (link, centre tick, out-of-reach X) and the max-range line drop:
+# pure geometry over :fov, drawn by render/hud.cpp.
+cc_library(
+    name = "crosshair_tilt",
+    srcs = ["crosshair_tilt.cpp"],
+    hdrs = ["crosshair_tilt.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":fov",
+        ":hud_layout",
+    ],
+)
+
+cc_test(
+    name = "crosshair_tilt_test",
+    srcs = ["crosshair_tilt_test.cc"],
+    deps = [
+        ":crosshair_tilt",
+        ":fov",
+        ":hud_layout",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
 )
 
 cc_test(

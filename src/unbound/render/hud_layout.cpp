@@ -430,6 +430,7 @@ std::variant<HudElement, HudParseError> parseHudElement(std::string_view line,
     bool seen_team_bg = false;
     bool seen_team = false;
     bool seen_timers = false;
+    bool seen_extend = false;
 
     for (std::size_t i = 1; i < tokens.size(); ++i) {
         std::string const& key = tokens[i].key;
@@ -555,6 +556,12 @@ std::variant<HudElement, HudParseError> parseHudElement(std::string_view line,
                 return HudParseError{line_index, "to must be two comma-separated numbers"};
             }
             seen_to = true;
+        } else if (key == "extend") {
+            if (value != "max_range") {
+                return HudParseError{line_index, "extend must be max_range"};
+            }
+            e.extend_max_range = true;
+            seen_extend = true;
         } else if (key == "thickness") {
             if (!parseFloatValue(value, &e.thickness_px)) {
                 return HudParseError{line_index, "thickness must be a number"};
@@ -660,6 +667,9 @@ std::variant<HudElement, HudParseError> parseHudElement(std::string_view line,
         if (!seen_to) return HudParseError{line_index, "missing required key: to"};
         if (!seen_thickness) return HudParseError{line_index, "missing required key: thickness"};
     }
+    if (e.type != HudElementType::k_line && seen_extend) {
+        return HudParseError{line_index, "extend only applies to line"};
+    }
     if (e.type == HudElementType::k_circle) {
         if (!seen_radius) return HudParseError{line_index, "missing required key: radius"};
         if (!seen_border) return HudParseError{line_index, "missing required key: border"};
@@ -740,6 +750,7 @@ std::string serializeHudElement(HudElement const& e) {
     if (e.type == HudElementType::k_line || e.to_x != 0.0f || e.to_y != 0.0f) {
         out << " to=" << formatFloat(e.to_x) << "," << formatFloat(e.to_y);
     }
+    if (e.extend_max_range) out << " extend=max_range";
     if (!e.horizontal) out << " orientation=v";
     if (!e.label) out << " label=0";
     if (!e.box) out << " box=0";
@@ -1127,8 +1138,9 @@ std::string resolveCrosshairGroup(CrosshairSet const& set,
 
 std::vector<std::string> defaultCrosshairLines() {
     HudColor const crosshair_color{235, 235, 235, 220};
-    auto const line = [&crosshair_color](char const* name, char const* group, float from_x,
-                                         float from_y, float to_x, float to_y, float thickness_px) {
+    auto const line_element = [&crosshair_color](char const* name, char const* group, float from_x,
+                                                 float from_y, float to_x, float to_y,
+                                                 float thickness_px) {
         HudElement element;
         element.type = HudElementType::k_line;
         element.name = name;
@@ -1141,6 +1153,17 @@ std::vector<std::string> defaultCrosshairLines() {
         element.to_y = to_y;
         element.thickness_px = thickness_px;
         element.color = crosshair_color;
+        return element;
+    };
+    auto const line = [&line_element](char const* name, char const* group, float from_x,
+                                      float from_y, float to_x, float to_y, float thickness_px) {
+        return serializeHudElement(
+            line_element(name, group, from_x, from_y, to_x, to_y, thickness_px));
+    };
+    auto const shaft = [&line_element](char const* name, char const* group, float from_x,
+                                       float from_y, float to_x, float to_y, float thickness_px) {
+        HudElement element = line_element(name, group, from_x, from_y, to_x, to_y, thickness_px);
+        element.extend_max_range = true;
         return serializeHudElement(element);
     };
 
@@ -1199,13 +1222,13 @@ std::vector<std::string> defaultCrosshairLines() {
         line("impaler_bottom_right_h", "family:impaler", 7.0f, 12.0f, 2.0f, 12.0f, 1.5f),
         line("impaler_bottom_right_v", "family:impaler", 7.0f, 12.0f, 7.0f, 7.0f, 1.5f),
         line("impaler_center", "family:impaler", 0.0f, -5.0f, 0.0f, 5.0f, 1.5f),
-        line("grenade_shaft", "kind:grenade", 0.0f, -4.0f, 0.0f, 28.0f, 1.5f),
+        shaft("grenade_shaft", "kind:grenade", 0.0f, -4.0f, 0.0f, 28.0f, 1.5f),
         line("grenade_tick_1", "kind:grenade", -4.0f, 4.0f, 4.0f, 4.0f, 1.5f),
         line("grenade_tick_2", "kind:grenade", -4.0f, 10.0f, 4.0f, 10.0f, 1.5f),
         line("grenade_tick_3", "kind:grenade", -3.0f, 16.0f, 3.0f, 16.0f, 1.5f),
         line("grenade_tick_4", "kind:grenade", -3.0f, 22.0f, 3.0f, 22.0f, 1.5f),
         line("grenade_tick_5", "kind:grenade", -2.0f, 28.0f, 2.0f, 28.0f, 1.5f),
-        line("mortar_shaft", "kind:mortar", 0.0f, -6.0f, 0.0f, 46.0f, 2.0f),
+        shaft("mortar_shaft", "kind:mortar", 0.0f, -6.0f, 0.0f, 46.0f, 2.0f),
         line("mortar_tick_1", "kind:mortar", -7.0f, 6.0f, 7.0f, 6.0f, 2.0f),
         line("mortar_tick_2", "kind:mortar", -6.0f, 14.0f, 6.0f, 14.0f, 2.0f),
         line("mortar_tick_3", "kind:mortar", -6.0f, 22.0f, 6.0f, 22.0f, 2.0f),
