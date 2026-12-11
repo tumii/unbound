@@ -7,6 +7,7 @@
 #include <span>
 #include <vector>
 
+#include "src/unbound/physics/late_action.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/state/agent.hpp"
@@ -120,6 +121,15 @@ struct ShotRecoil {
 ///   shooter only on a steep shot at the floor beside the feet (about 85 degrees down on flat
 ///   ground); at shallower aims (60 degrees) the rebound leaves forward and the shooter feels the
 ///   recoil alone.
+/// \detail Late frames (`late_frames`, default none): a late sweep at τ tests and pushes an agent
+///   for which `frameAgent(late_frames, τ, now, agent_id)` (physics/late_judge.hpp) gives an entry
+///   at that entry's capsule (swept from its `body.prev_position` to its `body.position`) with that
+///   entry's capsule centre at `body.position` as its push reference point, instead of moving the
+///   agent back; every other agent is moved back as above. Its push and damage still land at `now`
+///   on the agent in `agents`. Empty `late_frames` gives exactly the result without it.
+/// \detail `late_owner_pushes` (optional): receives one `LateImpulse{p.spawn.owner, τ, the
+///   velocity change, k_after_step}` per push a late sweep at τ gives the part's own owner, in
+///   push order; nullptr skips it. Never affects the result.
 /// \pre every agent's suit mass > 0; `now` the tick being stepped (`>=` every part's
 ///   `spawn_timestamp`); every element of `late_sweeps` has its round's `spawn_timestamp <= tick
 ///   < now`.
@@ -130,6 +140,8 @@ void applyShockwavePushes(std::vector<ProjectileState>& projectiles,
                           std::span<ShotRecoil const> shot_recoils,
                           std::vector<DamageEvent>& damage_out,
                           std::vector<PlantedFlagPush>& planted_out,
-                          std::vector<BucklerBlockEvent>* block_out = nullptr);
+                          std::vector<BucklerBlockEvent>* block_out = nullptr,
+                          std::span<LateJudgeFrame const> late_frames = {},
+                          std::vector<LateImpulse>* late_owner_pushes = nullptr);
 
 }  // namespace unbound
