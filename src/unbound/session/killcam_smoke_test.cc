@@ -174,7 +174,7 @@ struct KillCamMatch {
     // The local player as the joiner's thread would publish it from the live world.
     [[nodiscard]] LocalPlayerView live() const {
         SessionViewBuilder b;
-        b.setWorld(host.state(), me, Vec3i{}, ui::BodilessKind::k_owed, 0);
+        b.setWorld(host.state(), me, {}, ui::BodilessKind::k_owed, 0);
         return b.current().local;
     }
 

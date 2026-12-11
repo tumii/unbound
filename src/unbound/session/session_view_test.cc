@@ -6,10 +6,12 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <vector>
 
 #include "gtest/gtest.h"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/rules/spawn_state.hpp"
+#include "src/unbound/session/render_smoothing.hpp"
 #include "src/unbound/shell/death_cause.hpp"
 #include "src/unbound/shell/map_load_notice.hpp"
 #include "src/unbound/shell/session_datums.hpp"
@@ -21,6 +23,7 @@
 #include "unbound/common/vec3.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/common/weapon/weapons.hpp"
+#include "unbound/game/flag.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/poll_state.hpp"
@@ -29,7 +32,9 @@
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
 #include "unbound/state/events.hpp"
+#include "unbound/state/flag.hpp"
 #include "unbound/state/projectile.hpp"
+#include "unbound/state/rope.hpp"
 #include "unbound/state/rules.hpp"
 #include "unbound/state/world.hpp"
 #include "unbound/test_support/quantity_matchers.hpp"
@@ -68,7 +73,7 @@ TEST(SessionViewBuilderTest, ForcedTeamMovesAndModeChangesSurviveSetWorld) {
     PlayerState ego;
     ego.spawn.agent_id = k_ego_agent_id;
     world.agents = {ego};
-    builder.setWorld(world, k_ego_agent_id, Vec3i{}, ui::BodilessKind{}, 0);
+    builder.setWorld(world, k_ego_agent_id, {}, ui::BodilessKind{}, 0);
     EXPECT_EQ(builder.current().local.forced_team_moves, 3u);
     EXPECT_EQ(builder.current().local.mode_changes, 5u);
 
@@ -86,7 +91,7 @@ TEST(SessionViewBuilderSetWorldTest, TheUnspawnedSentinelPublishesNoAgentId) {
     other.spawn.agent_id = 0;
     world.agents = {other};
     SessionViewBuilder builder;
-    builder.setWorld(world, k_unspawned_agent_id, Vec3i{}, ui::BodilessKind::k_owed, 1);
+    builder.setWorld(world, k_unspawned_agent_id, {}, ui::BodilessKind::k_owed, 1);
     EXPECT_EQ(builder.current().local.agent_id, std::nullopt);
     EXPECT_FALSE(builder.current().local.has_body);
 }
@@ -97,7 +102,7 @@ TEST(SessionViewBuilderSetWorldTest, AnAbsentAgentKeepsItsIdWithoutABody) {
     other.spawn.agent_id = 0;
     world.agents = {other};
     SessionViewBuilder builder;
-    builder.setWorld(world, 7, Vec3i{}, ui::BodilessKind::k_owed, 2);
+    builder.setWorld(world, 7, {}, ui::BodilessKind::k_owed, 2);
     EXPECT_EQ(builder.current().local.agent_id, std::optional<std::uint64_t>{7});
     EXPECT_FALSE(builder.current().local.has_body);
 }
@@ -108,7 +113,7 @@ TEST(SessionViewBuilderSetWorldTest, AgentZeroPresentIsTheLocalBodyWithIdZero) {
     ego.spawn.agent_id = 0;
     world.agents = {ego};
     SessionViewBuilder builder;
-    builder.setWorld(world, 0, Vec3i{}, ui::BodilessKind::k_owed, 0);
+    builder.setWorld(world, 0, {}, ui::BodilessKind::k_owed, 0);
     EXPECT_EQ(builder.current().local.agent_id, std::optional<std::uint64_t>{0});
     EXPECT_TRUE(builder.current().local.has_body);
 }
@@ -144,8 +149,7 @@ TEST(SessionViewBuilderSetWorldTest, ASpectatorArrivesBodilessAndFlaggedAsOne) {
 
     SessionViewBuilder builder;
 
-    builder.setWorld(world, k_ego_agent_id, Vec3i{}, ui::BodilessKind::k_watching,
-                     k_spectator_team);
+    builder.setWorld(world, k_ego_agent_id, {}, ui::BodilessKind::k_watching, k_spectator_team);
     LocalPlayerView const spectator = builder.current().local;
     EXPECT_FALSE(spectator.has_body);
     EXPECT_EQ(spectator.bodiless_kind, ui::BodilessKind::k_watching);
@@ -154,7 +158,7 @@ TEST(SessionViewBuilderSetWorldTest, ASpectatorArrivesBodilessAndFlaggedAsOne) {
 
     // The same bodiless view with the default kind is a death/funnel step
     // owed, not a deliberate spectate.
-    builder.setWorld(world, k_ego_agent_id, Vec3i{}, ui::BodilessKind::k_owed, k_spectator_team);
+    builder.setWorld(world, k_ego_agent_id, {}, ui::BodilessKind::k_owed, k_spectator_team);
     LocalPlayerView const dead = builder.current().local;
     EXPECT_FALSE(dead.has_body);
     EXPECT_EQ(dead.bodiless_kind, ui::BodilessKind::k_owed);
@@ -166,8 +170,7 @@ TEST(SessionViewBuilderSetWorldTest, ASpectatorArrivesBodilessAndFlaggedAsOne) {
     PlayerState const live =
         makeSpawnState(map, 0.0, 0.0, defaultLoadout(suit::SuitType::k_light), 0 * ns);
     world.agents.push_back(live);
-    builder.setWorld(world, k_ego_agent_id, Vec3i{}, ui::BodilessKind::k_watching,
-                     k_spectator_team);
+    builder.setWorld(world, k_ego_agent_id, {}, ui::BodilessKind::k_watching, k_spectator_team);
     LocalPlayerView const alive = builder.current().local;
     EXPECT_TRUE(alive.has_body);
     // The world tick is the one clock a published view carries.
@@ -187,15 +190,13 @@ TEST(SessionViewBuilderSetWorldTest, BodilessWorldTickTracksTheWorldNotAFrozenBo
 
     SessionViewBuilder builder;
 
-    builder.setWorld(world, k_ego_agent_id, Vec3i{}, ui::BodilessKind::k_watching,
-                     k_spectator_team);
+    builder.setWorld(world, k_ego_agent_id, {}, ui::BodilessKind::k_watching, k_spectator_team);
     LocalPlayerView const first = builder.current().local;
     EXPECT_FALSE(first.has_body);
     EXPECT_EQ(toNanos(first.world_tick), toNanos(world.tick));
 
     world.tick = tickFromNanos(2'000'000'000);
-    builder.setWorld(world, k_ego_agent_id, Vec3i{}, ui::BodilessKind::k_watching,
-                     k_spectator_team);
+    builder.setWorld(world, k_ego_agent_id, {}, ui::BodilessKind::k_watching, k_spectator_team);
     LocalPlayerView const second = builder.current().local;
     EXPECT_FALSE(second.has_body);
     EXPECT_EQ(toNanos(second.world_tick), toNanos(world.tick));
@@ -217,7 +218,7 @@ LocalPlayerView localWithHold(std::int64_t hold_ns, bool flag, bool with_body = 
         world.agents.push_back(ego);
     }
     SessionViewBuilder builder;
-    builder.setWorld(world, k_ego_agent_id, Vec3i{}, ui::BodilessKind::k_owed, 0);
+    builder.setWorld(world, k_ego_agent_id, {}, ui::BodilessKind::k_owed, 0);
     return builder.current().local;
 }
 
@@ -246,7 +247,7 @@ TEST(SessionViewBuilderSetLocalPlayerTest, ReplacesTheLocalPlayerButKeepsTheWorl
     world.tick = tickFromNanos(3'000'000'000);
     world.rules.slice = Slice{};
     SessionViewBuilder builder;
-    builder.setWorld(world, k_ego_agent_id, Vec3i{}, ui::BodilessKind::k_owed, 0);
+    builder.setWorld(world, k_ego_agent_id, {}, ui::BodilessKind::k_owed, 0);
 
     LocalPlayerView live = localWithHold(k_physics_tick_ns, true);
     live.world_tick = tickFromNanos(9'000'000'000);
@@ -315,47 +316,310 @@ TEST(SessionViewTest, EveryPointerMemberIsNonNullAndEmptyBeforeAnyBuilderCall) {
     EXPECT_TRUE(view.chat->empty());
 }
 
-// SessionViewBuilder::setWorld's own doc contract: offset_mm is added to the published LOCAL
-// copy's position only (the correction smoother's residual) -- every other agent's own published
-// position must be untouched by it.
-TEST(SessionViewBuilderSetWorldTest, OffsetIsAddedToTheLocalCopyOnlyNotToOthers) {
+// ---- setWorld's RenderSmoothing ----------------------------------------------------------
+
+constexpr std::uint64_t k_remote_id = k_ego_agent_id + 1;
+constexpr std::uint64_t k_rope_on_ego_id = k_ego_agent_id + 2;
+constexpr std::uint64_t k_rope_on_world_id = k_ego_agent_id + 3;
+constexpr std::uint64_t k_remote_flying_hook_id = k_ego_agent_id + 4;
+
+constexpr std::uint64_t k_free_round = 101;
+constexpr std::uint64_t k_attached_to_ego_round = 102;
+constexpr std::uint64_t k_stuck_round = 103;
+constexpr std::uint64_t k_hover_round = 104;
+constexpr std::uint64_t k_attached_to_remote_round = 105;
+constexpr std::uint64_t k_plain_round = 106;
+
+constexpr std::uint8_t k_carried_by_ego_team = 1;
+constexpr std::uint8_t k_dropped_team = 2;
+constexpr std::uint8_t k_carried_by_remote_team = 3;
+
+Vec3Point<ExactLength> pointMm(std::int64_t x, std::int64_t y, std::int64_t z) {
+    return Vec3Point<ExactLength>{x * mm, y * mm, z * mm};
+}
+
+ProjectileState roundOf(std::uint64_t id, ProjectileMotion motion, std::int64_t at_x_mm,
+                        std::uint64_t attached_agent = 0) {
+    ProjectileState p;
+    p.spawn.id = id;
+    p.spawn.owner = k_ego_agent_id;
+    p.spawn.origin = pointMm(at_x_mm - 50, 10, 1000);
+    p.live.motion = motion;
+    p.live.attached_agent = attached_agent;
+    p.live.prev_position = pointMm(at_x_mm - 20, 20, 1000);
+    p.live.position = pointMm(at_x_mm, 30, 1000);
+    return p;
+}
+
+FlagState flagOf(std::uint8_t team, FlagPhase phase, std::uint64_t holder, std::int64_t at_x_mm) {
+    FlagState f;
+    f.spawn.team_id = team;
+    f.live.phase = phase;
+    f.live.holder = holder;
+    f.live.position = pointMm(at_x_mm, 40, 0);
+    return f;
+}
+
+PlayerState agentWithRope(GameMap const& map, std::uint64_t id, double x_m, GrapplePhase phase,
+                          GrappleTargetKind target, std::uint64_t target_id) {
+    PlayerState a =
+        makeSpawnState(map, x_m, 3000.0, defaultLoadout(suit::SuitType::k_light), 0 * ns);
+    a.spawn.agent_id = id;
+    a.live.grapple.phase = phase;
+    a.live.grapple.target = target;
+    a.live.grapple.target_id = target_id;
+    a.live.grapple.anchor = pointMm(static_cast<std::int64_t>(x_m) + 7, 70, 2000);
+    return a;
+}
+
+// A world holding the ego (after the others in the vector), remotes with every rope class, one
+// round of every motion class and flags carried by the ego, dropped and carried by a remote. The
+// ego's prev_position differs from its position so the two offset fields are told apart.
+WorldState smoothingWorld(bool with_ego = true) {
     GameMap const map = makeFlatMap();
     WorldState world;
     world.tick = tickFromNanos(0);
     world.rules.slice = Slice{};
-    PlayerState other =
-        makeSpawnState(map, 5000.0, 6000.0, defaultLoadout(suit::SuitType::k_light), 0 * ns);
-    other.spawn.agent_id = k_ego_agent_id + 1;
-    PlayerState local =
-        makeSpawnState(map, 1000.0, 2000.0, defaultLoadout(suit::SuitType::k_light), 0 * ns);
-    local.spawn.agent_id = k_ego_agent_id;
-    // The local agent deliberately sits AFTER the other one, mirroring setWorld's own "never the
-    // vector front" rule tested above.
-    world.agents.push_back(other);
-    world.agents.push_back(local);
+    world.agents.push_back(agentWithRope(map, k_remote_id, 5000.0, GrapplePhase::k_idle,
+                                         GrappleTargetKind::k_none, 0));
+    world.agents.push_back(agentWithRope(map, k_rope_on_ego_id, 6000.0, GrapplePhase::k_attached,
+                                         GrappleTargetKind::k_agent, k_ego_agent_id));
+    world.agents.push_back(agentWithRope(map, k_rope_on_world_id, 7000.0, GrapplePhase::k_attached,
+                                         GrappleTargetKind::k_world, k_ego_agent_id));
+    world.agents.push_back(agentWithRope(map, k_remote_flying_hook_id, 8000.0,
+                                         GrapplePhase::k_flying, GrappleTargetKind::k_none, 0));
+    if (with_ego) {
+        PlayerState ego = agentWithRope(map, k_ego_agent_id, 1000.0, GrapplePhase::k_flying,
+                                        GrappleTargetKind::k_none, 0);
+        ego.live.body.prev_position = pointMm(900, 2950, 0);
+        ego.live.look.aim_target = pointMm(40'000, 3000, 1500);
+        world.agents.push_back(ego);
+    }
+    world.projectiles = {
+        roundOf(k_free_round, ProjectileMotion::k_free, 10'000),
+        roundOf(k_attached_to_ego_round, ProjectileMotion::k_attached, 11'000, k_ego_agent_id),
+        roundOf(k_stuck_round, ProjectileMotion::k_stuck, 12'000),
+        roundOf(k_hover_round, ProjectileMotion::k_hover, 13'000),
+        roundOf(k_attached_to_remote_round, ProjectileMotion::k_attached, 14'000, k_remote_id),
+        roundOf(k_plain_round, ProjectileMotion::k_free, 15'000),
+    };
+    world.flags = {
+        flagOf(k_carried_by_ego_team, FlagPhase::k_carried, k_ego_agent_id, 20'000),
+        flagOf(k_dropped_team, FlagPhase::k_dropped, k_ego_agent_id, 21'000),
+        flagOf(k_carried_by_remote_team, FlagPhase::k_carried, k_remote_id, 22'000),
+    };
+    return world;
+}
 
-    Vec3i const offset{500, -300, 100};
+void expectShifted(Vec3Point<ExactLength> const& got, Vec3Point<ExactLength> const& base,
+                   Vec3i const& by) {
+    EXPECT_QUANTITY_EQ(got.x, base.x + exactLengthFromMm(by.x));
+    EXPECT_QUANTITY_EQ(got.y, base.y + exactLengthFromMm(by.y));
+    EXPECT_QUANTITY_EQ(got.z, base.z + exactLengthFromMm(by.z));
+}
+
+void expectSame(Vec3Point<ExactLength> const& got, Vec3Point<ExactLength> const& base) {
+    expectShifted(got, base, Vec3i{});
+}
+
+PlayerState const& agentById(std::vector<PlayerState> const& agents, std::uint64_t id) {
+    for (PlayerState const& a : agents) {
+        if (a.spawn.agent_id == id) return a;
+    }
+    ADD_FAILURE() << "no agent " << id;
+    return agents.front();
+}
+
+ProjectileState const& roundById(std::vector<ProjectileState> const& rounds, std::uint64_t id) {
+    for (ProjectileState const& p : rounds) {
+        if (p.spawn.id == id) return p;
+    }
+    ADD_FAILURE() << "no round " << id;
+    return rounds.front();
+}
+
+FlagState const& flagByTeam(std::vector<FlagState> const& flags, std::uint8_t team) {
+    for (FlagState const& f : flags) {
+        if (f.spawn.team_id == team) return f;
+    }
+    ADD_FAILURE() << "no flag of team " << static_cast<int>(team);
+    return flags.front();
+}
+
+SessionView smoothedView(WorldState const& world, RenderSmoothing const& smoothing) {
     SessionViewBuilder builder;
-    builder.setWorld(world, k_ego_agent_id, offset, ui::BodilessKind::k_watching, 0);
+    builder.setWorld(world, k_ego_agent_id, smoothing, ui::BodilessKind::k_watching, 0);
+    return builder.current();
+}
 
-    LocalPlayerView const view = builder.current().local;
-    ASSERT_TRUE(view.has_body);
-    EXPECT_EQ(
-        toMillimeters(view.state.live.body.position.x) - toMillimeters(local.live.body.position.x),
-        offset.x);
-    EXPECT_EQ(
-        toMillimeters(view.state.live.body.position.y) - toMillimeters(local.live.body.position.y),
-        offset.y);
-    EXPECT_EQ(
-        toMillimeters(view.state.live.body.position.z) - toMillimeters(local.live.body.position.z),
-        offset.z);
+Vec3i const k_ego_pos{500, -300, 100};
+Vec3i const k_ego_prev{700, -450, 160};
+Vec3i const k_round_pos{-40, 25, 9};
+Vec3i const k_round_prev{-60, 35, 12};
 
-    ASSERT_EQ(builder.current().others->size(), 1u);
-    PlayerState const& other_out = builder.current().others->front();
-    EXPECT_EQ(other_out.live.body.position.x, other.live.body.position.x)
-        << "the offset leaked into an agent OTHER than the local one";
-    EXPECT_EQ(other_out.live.body.position.y, other.live.body.position.y);
-    EXPECT_EQ(other_out.live.body.position.z, other.live.body.position.z);
+void expectAllUnmoved(SessionView const& view, WorldState const& world) {
+    for (PlayerState const& a : world.agents) {
+        if (a.spawn.agent_id == k_ego_agent_id) {
+            ASSERT_TRUE(view.local.has_body);
+            expectSame(view.local.state.live.body.position, a.live.body.position);
+            expectSame(view.local.state.live.body.prev_position, a.live.body.prev_position);
+            expectSame(view.local.state.live.grapple.anchor, a.live.grapple.anchor);
+            continue;
+        }
+        PlayerState const& got = agentById(*view.others, a.spawn.agent_id);
+        expectSame(got.live.body.position, a.live.body.position);
+        expectSame(got.live.body.prev_position, a.live.body.prev_position);
+        expectSame(got.live.grapple.anchor, a.live.grapple.anchor);
+    }
+    for (ProjectileState const& p : world.projectiles) {
+        ProjectileState const& got = roundById(*view.projectiles, p.spawn.id);
+        expectSame(got.live.position, p.live.position);
+        expectSame(got.live.prev_position, p.live.prev_position);
+        expectSame(got.spawn.origin, p.spawn.origin);
+    }
+    for (FlagState const& f : world.flags) {
+        expectSame(flagByTeam(*view.flags, f.spawn.team_id).live.position, f.live.position);
+    }
+}
+
+TEST(SessionViewBuilderSmoothingTest, ADefaultSmoothingPublishesEveryPositionUnchanged) {
+    WorldState const world = smoothingWorld();
+    expectAllUnmoved(smoothedView(world, RenderSmoothing{}), world);
+}
+
+// The local body takes position_mm on position and prev_position_mm on prev_position; every
+// other agent's body stays where the world has it.
+TEST(SessionViewBuilderSmoothingTest, TheEgoOffsetMovesTheLocalPositionAndPrevPositionOnly) {
+    WorldState const world = smoothingWorld();
+    PlayerState const& local = agentById(world.agents, k_ego_agent_id);
+    SessionView const view = smoothedView(
+        world, RenderSmoothing{.ego = {.position_mm = k_ego_pos, .prev_position_mm = k_ego_prev}});
+    ASSERT_TRUE(view.local.has_body);
+    expectShifted(view.local.state.live.body.position, local.live.body.position, k_ego_pos);
+    expectShifted(view.local.state.live.body.prev_position, local.live.body.prev_position,
+                  k_ego_prev);
+    ASSERT_TRUE(view.local.state.live.look.aim_target.has_value());
+    expectSame(*view.local.state.live.look.aim_target, *local.live.look.aim_target);
+    for (PlayerState const& a : world.agents) {
+        if (a.spawn.agent_id == k_ego_agent_id) continue;
+        PlayerState const& got = agentById(*view.others, a.spawn.agent_id);
+        expectSame(got.live.body.position, a.live.body.position);
+        expectSame(got.live.body.prev_position, a.live.body.prev_position);
+    }
+}
+
+TEST(SessionViewBuilderSmoothingTest, AnEgoOffsetWithoutALocalBodyChangesNothing) {
+    WorldState const world = smoothingWorld(/*with_ego=*/false);
+    SessionView const view = smoothedView(
+        world, RenderSmoothing{.ego = {.position_mm = k_ego_pos, .prev_position_mm = k_ego_prev}});
+    EXPECT_FALSE(view.local.has_body);
+    expectAllUnmoved(view, world);
+}
+
+// What the ego carries moves with it: the round attached to it (both fields), the flag it holds
+// and a remote's rope hooked onto it (position_mm).
+TEST(SessionViewBuilderSmoothingTest, WhatTheEgoCarriesMovesWithTheEgoOffset) {
+    WorldState const world = smoothingWorld();
+    SessionView const view = smoothedView(
+        world, RenderSmoothing{.ego = {.position_mm = k_ego_pos, .prev_position_mm = k_ego_prev}});
+
+    ProjectileState const& in_round = roundById(world.projectiles, k_attached_to_ego_round);
+    ProjectileState const& out_round = roundById(*view.projectiles, k_attached_to_ego_round);
+    expectShifted(out_round.live.position, in_round.live.position, k_ego_pos);
+    expectShifted(out_round.live.prev_position, in_round.live.prev_position, k_ego_prev);
+    expectSame(out_round.spawn.origin, in_round.spawn.origin);
+
+    expectShifted(flagByTeam(*view.flags, k_carried_by_ego_team).live.position,
+                  flagByTeam(world.flags, k_carried_by_ego_team).live.position, k_ego_pos);
+
+    expectShifted(agentById(*view.others, k_rope_on_ego_id).live.grapple.anchor,
+                  agentById(world.agents, k_rope_on_ego_id).live.grapple.anchor, k_ego_pos);
+}
+
+// The twins of each carried class stay: a stuck round, a round on a remote, a dropped flag, a
+// flag a remote carries, a rope on the world, a remote's flying hook and the ego's own hook.
+TEST(SessionViewBuilderSmoothingTest, WhatTheEgoDoesNotCarryIgnoresTheEgoOffset) {
+    WorldState const world = smoothingWorld();
+    SessionView const view = smoothedView(
+        world, RenderSmoothing{.ego = {.position_mm = k_ego_pos, .prev_position_mm = k_ego_prev}});
+
+    for (std::uint64_t id :
+         {k_free_round, k_stuck_round, k_hover_round, k_attached_to_remote_round, k_plain_round}) {
+        SCOPED_TRACE(id);
+        ProjectileState const& in = roundById(world.projectiles, id);
+        ProjectileState const& out = roundById(*view.projectiles, id);
+        expectSame(out.live.position, in.live.position);
+        expectSame(out.live.prev_position, in.live.prev_position);
+        expectSame(out.spawn.origin, in.spawn.origin);
+    }
+    for (std::uint8_t team : {k_dropped_team, k_carried_by_remote_team}) {
+        SCOPED_TRACE(static_cast<int>(team));
+        expectSame(flagByTeam(*view.flags, team).live.position,
+                   flagByTeam(world.flags, team).live.position);
+    }
+    for (std::uint64_t id : {k_remote_id, k_rope_on_world_id, k_remote_flying_hook_id}) {
+        SCOPED_TRACE(id);
+        expectSame(agentById(*view.others, id).live.grapple.anchor,
+                   agentById(world.agents, id).live.grapple.anchor);
+    }
+    expectSame(view.local.state.live.grapple.anchor,
+               agentById(world.agents, k_ego_agent_id).live.grapple.anchor);
+}
+
+// A rounds entry moves exactly its own free round (both fields), never its spawn.origin.
+TEST(SessionViewBuilderSmoothingTest, ARoundsEntryMovesOnlyItsFreeRound) {
+    WorldState const world = smoothingWorld();
+    RenderSmoothing smoothing;
+    smoothing.rounds[k_free_round] = {.position_mm = k_round_pos, .prev_position_mm = k_round_prev};
+    SessionView const view = smoothedView(world, smoothing);
+
+    ProjectileState const& in = roundById(world.projectiles, k_free_round);
+    ProjectileState const& out = roundById(*view.projectiles, k_free_round);
+    expectShifted(out.live.position, in.live.position, k_round_pos);
+    expectShifted(out.live.prev_position, in.live.prev_position, k_round_prev);
+    expectSame(out.spawn.origin, in.spawn.origin);
+
+    ProjectileState const& plain = roundById(*view.projectiles, k_plain_round);
+    expectSame(plain.live.position, roundById(world.projectiles, k_plain_round).live.position);
+    ASSERT_TRUE(view.local.has_body);
+    expectSame(view.local.state.live.body.position,
+               agentById(world.agents, k_ego_agent_id).live.body.position);
+}
+
+TEST(SessionViewBuilderSmoothingTest, ARoundsEntryOnARoundThatIsNotFreeIsIgnored) {
+    WorldState const world = smoothingWorld();
+    RenderSmoothing smoothing;
+    for (std::uint64_t id : {k_stuck_round, k_hover_round, k_attached_to_remote_round}) {
+        smoothing.rounds[id] = {.position_mm = k_round_pos, .prev_position_mm = k_round_prev};
+    }
+    SessionView const view = smoothedView(world, smoothing);
+    for (std::uint64_t id : {k_stuck_round, k_hover_round, k_attached_to_remote_round}) {
+        SCOPED_TRACE(id);
+        ProjectileState const& in = roundById(world.projectiles, id);
+        ProjectileState const& out = roundById(*view.projectiles, id);
+        expectSame(out.live.position, in.live.position);
+        expectSame(out.live.prev_position, in.live.prev_position);
+    }
+}
+
+TEST(SessionViewBuilderSmoothingTest, ARoundsEntryForAnUnknownIdIsIgnored) {
+    WorldState const world = smoothingWorld();
+    RenderSmoothing smoothing;
+    smoothing.rounds[999'999] = {.position_mm = k_round_pos, .prev_position_mm = k_round_prev};
+    expectAllUnmoved(smoothedView(world, smoothing), world);
+}
+
+// A round attached to the ego takes the ego offset, not its own rounds entry.
+TEST(SessionViewBuilderSmoothingTest, ARoundAttachedToTheEgoTakesTheEgoOffsetOverItsEntry) {
+    WorldState const world = smoothingWorld();
+    RenderSmoothing smoothing{.ego = {.position_mm = k_ego_pos, .prev_position_mm = k_ego_prev}};
+    smoothing.rounds[k_attached_to_ego_round] = {.position_mm = k_round_pos,
+                                                 .prev_position_mm = k_round_prev};
+    SessionView const view = smoothedView(world, smoothing);
+    ProjectileState const& in = roundById(world.projectiles, k_attached_to_ego_round);
+    ProjectileState const& out = roundById(*view.projectiles, k_attached_to_ego_round);
+    expectShifted(out.live.position, in.live.position, k_ego_pos);
+    expectShifted(out.live.prev_position, in.live.prev_position, k_ego_prev);
 }
 
 // SessionViewBuilder's own doc contract: "the rarely-changing vectors keep their previous
@@ -495,14 +759,14 @@ TEST(SessionViewBuilderTest, SetWorldPublishesTheWorldsEffectiveConstraint) {
     world.rules.slice = Slice{Vec3d{100.0, 200.0, 0.0}, Vec3d{0.0, 1.0, 0.0}};
     world.rules.constraint = clampedTo(Slice{});
     SessionViewBuilder builder;
-    builder.setWorld(world, k_ego_agent_id, Vec3i{}, ui::BodilessKind{}, 0);
+    builder.setWorld(world, k_ego_agent_id, {}, ui::BodilessKind{}, 0);
     ASSERT_TRUE(builder.current().constraint.clamped());
     EXPECT_EQ(builder.current().constraint.slice().origin.x, 100.0);
     EXPECT_EQ(builder.current().constraint.slice().origin.y, 200.0);
     EXPECT_EQ(builder.current().constraint.slice().direction.y, 1.0);
 
     world.rules.constraint = freeHeading();
-    builder.setWorld(world, k_ego_agent_id, Vec3i{}, ui::BodilessKind{}, 0);
+    builder.setWorld(world, k_ego_agent_id, {}, ui::BodilessKind{}, 0);
     EXPECT_FALSE(builder.current().constraint.clamped());
 }
 

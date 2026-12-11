@@ -58,6 +58,7 @@ cc_library(
     hdrs = ["session_view.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":render_smoothing",
         ":round_ledger",
         "//src/unbound/net:messages",
         "//src/unbound/render:api",
@@ -73,9 +74,12 @@ cc_library(
         "//unbound/kinematics:constraint",
         "//unbound/kinematics:tuning",
         "//unbound/profile:data",
+        "//unbound/state:agent",
         "//unbound/state:agent_identity",
         "//unbound/state:agent_presentation",
         "//unbound/state:debug",
+        "//unbound/state:flag",
+        "//unbound/state:projectile",
         "//unbound/state:world",
     ],
 )
@@ -84,6 +88,7 @@ cc_test(
     name = "session_view_test",
     srcs = ["session_view_test.cc"],
     deps = [
+        ":render_smoothing",
         ":session_view",
         "//src/unbound/net:messages",
         "//src/unbound/rules:spawn_state",
@@ -97,6 +102,7 @@ cc_test(
         "//unbound/common:units",
         "//unbound/common:vec3",
         "//unbound/common:weapon",
+        "//unbound/game:flag",
         "//unbound/game:game_mode",
         "//unbound/game:loadout",
         "//unbound/game:poll_state",
@@ -105,7 +111,9 @@ cc_test(
         "//unbound/state:agent",
         "//unbound/state:agent_identity",
         "//unbound/state:events",
+        "//unbound/state:flag",
         "//unbound/state:projectile",
+        "//unbound/state:rope",
         "//unbound/state:rules",
         "//unbound/state:world",
         "//unbound/test_support:quantity_matchers",
@@ -1082,6 +1090,14 @@ cc_test(
     ],
 )
 
+# Render-only displacements (ego offset, own-round offsets) a session applies to the world it publishes.
+cc_library(
+    name = "render_smoothing",
+    hdrs = ["render_smoothing.hpp"],
+    visibility = ["//visibility:public"],
+    deps = ["//unbound/common:vec3"],
+)
+
 # Render-side easing of a predicted ego's snapshot corrections, and the ego's render position it measures.
 cc_library(
     name = "correction_smoother",
@@ -1089,9 +1105,11 @@ cc_library(
     hdrs = ["correction_smoother.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":render_smoothing",
         "//unbound/common:units",
         "//unbound/common:vec3",
         "//unbound/state:agent",
+        "//unbound/state:projectile",
         "//unbound/state:world",
     ],
 )
@@ -1207,10 +1225,12 @@ cc_test(
     srcs = ["correction_smoother_test.cc"],
     deps = [
         ":correction_smoother",
+        ":render_smoothing",
         "//unbound/common:types",
         "//unbound/common:units",
         "//unbound/common:vec3",
         "//unbound/state:agent",
+        "//unbound/state:projectile",
         "//unbound/state:world",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -1260,6 +1280,7 @@ cc_test(
         "//unbound/state:agent",
         "//unbound/state:controls",
         "//unbound/state:rules",
+        "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
