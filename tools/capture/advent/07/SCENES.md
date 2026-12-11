@@ -31,14 +31,14 @@ All use config dir `generated/advent/07/config` (default, "advanced" bindings).
 
 | name | scene | track | from–to | HUD | size | raw length |
 |---|---|---|---|---|---|---|
-| `s4_fast` | `s4_fast` | `s4_fast` | 7990–14240 | `keys` | 1536x1080 | not yet measured (about 5220 ms) |
-| `s4_steer` | `s4_steer` | `s4_steer` | 10700–13300 | `keys` | 1536x1080 | not yet measured (about 2616 ms) |
-| `s4_slow` | `s4_slow` | `s4_slow` | 2000–15300 | `keys` | 1536x1080 | not yet measured (about 6650 ms) |
+| `s4_fast` | `s4_fast` | `s4_fast` | 7990–14240 | `keys` | 1536x1080 | 5233 ms |
+| `s4_steer` | `s4_steer` | `s4_steer` | 10700–13300 | `keys` | 1536x1080 | 2617 ms |
+| `s4_slow` | `s4_slow` | `s4_slow` | 2000–15300 | `keys` | 1536x1080 | 6717 ms |
 
 ## Cameras
 
-- **`s4_fast`:** first person through the lift and the first second of the lock; at 11000 a cut to a chase camera 5 m on the open side (+y; the chase "right" is −y while the rider moves +x), 7 m behind and 2.5 m above; the level ride at double speed; at 12850 a 500 ms blend to a fixed eye at (75000, −117000, 10000) looking down +x, and the rider jets away from it.
-- **`s4_steer`:** the same chase camera throughout.
+- **`s4_fast`:** first person through the lift and the first second of the lock; at 11000 a cut to a follow camera 5 m on the open side (+y; the follow frame is the view yaw, held at 0 (+x) through the lock, so its "right" is −y), 7 m behind and 2.5 m above; the level ride at double speed; at 12850 a 500 ms blend to a fixed eye at (75000, −117000, 10000) looking down +x, and the rider jets away from it.
+- **`s4_steer`:** the same follow camera throughout.
 - **`s4_slow`:** a fixed eye at (15000, −100000, 13000), 24 m out from the face, turning to follow the rider, 42–48 m away from it between the lock and the drop.
 
 ## Speed spans (raw ms, computed; ramps at their average speed)
@@ -70,12 +70,12 @@ All use config dir `generated/advent/07/config` (default, "advanced" bindings).
 Not yet viewed. To check:
 - `s4_fast` raw 1000: first person, the wall face ahead-right, JET and UP lit.
 - `s4_fast` raw 2000: first person, locked, the face close on the right, level.
-- `s4_fast` raw 3200: chase, double speed, the rider with the wall beside it, SKI and FWD lit.
+- `s4_fast` raw 3200: follow camera, double speed, the rider with the wall beside it, SKI and FWD lit.
 - `s4_fast` raw 5000: the rider small and away from the wall.
 - `s4_steer` raw 300: RIGHT lit; raw 1350 (rec 12050, the peak): the rider higher on the face than at raw 0.
 - `s4_slow` raw 1500: locked high on the face; raw 3600: energy bar near empty; raw 6300: below the wall's bottom edge or falling.
 
-Framing fallback: a rider under the key caps in an `s4_fast` or `s4_steer` still raises the chase `up` from 2500 to 4000 in both tracks; under the caps in `s4_slow` at raw 6300 raises the `look_at` eye z from 13000 to 18000.
+Framing fallback: a rider under the key caps in an `s4_fast` or `s4_steer` still raises the follow `up` from 2500 to 4000 in both tracks; under the caps in `s4_slow` at raw 6300 raises the `look_at` eye z from 13000 to 18000.
 
 # Video 07: the finale
 
@@ -85,8 +85,8 @@ Framing fallback: a rider under the key caps in an `s4_fast` or `s4_steer` still
 
 | name | track | from–to | HUD | size | raw length |
 |---|---|---|---|---|---|
-| `finale_pov` | `finale_pov` | 12000–15000 | `ego` | 1920x1080 | not yet measured (about 3016 ms) |
-| `finale_stay` | `finale_stay` | 15000–18000 | `no` | 1920x1080 | not yet measured (about 3016 ms) |
+| `finale_pov` | `finale_pov` | 12000–15000 | `ego` | 1920x1080 | 3017 ms |
+| `finale_stay` | `finale_stay` | 15000–18000 | `no` | 1920x1080 | 3017 ms |
 
 ## Cameras
 
