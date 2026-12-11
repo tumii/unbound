@@ -54,6 +54,20 @@ MERGED 4e3dd72, 997 unit + 22 smoke tests.
 - worktree and branch: removed.
 - journals: none.
 
+### PLAN-pa12-mov-a1 (PA-12, MOV route a)
+
+Five scene scripts with expectations (level dash, up-dash, hover drain, hover brake, step-up), each a `scene_trace_test`; the PLAYTEST numbers they check are gone from P-MOV-23, P-MOV-33 and P-MOV-30. Coder_low, no tester (the plan's contract is the scene tests), reviewer_low mergeable; at its word P-MOV-30 keeps step-up at walk and skiing in and P-MOV-33 keeps "no sink while braking, then hangs still" from a ski, which the head-on run scenes do not cover.
+
+MERGED def585b, 1002 unit + 22 smoke tests.
+- STATUS: unchanged.
+- status/maps.md: touched, scenes with expectations.
+- issues: unchanged.
+- PLAYTEST: touched, P-MOV-23, P-MOV-33, P-MOV-30 reduced; 843 open steps (bullets, not steps, retired).
+- KEYS, MAP: unchanged (no binding, no module).
+- plan file: deleted; runway State updated.
+- worktree and branch: removed.
+- journals: none.
+
 ## Points of attention
 
 - The pre-commit comment reflow merges two-column tables and grammar lines in Doxygen; a contract with a table needs one entry per line or a `clang-format off` block, and the coder should read the committed text after the hook.
