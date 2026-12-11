@@ -6,7 +6,9 @@
 #include <cmath>
 
 #include "src/unbound/physics/action_gate.hpp"
+#include "src/unbound/render/crosshair_weapon.hpp"
 #include "unbound/common/types.hpp"
+#include "unbound/kinematics/weapon.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
 
 namespace unbound::app {
@@ -37,7 +39,7 @@ namespace {
 
 [[nodiscard]] BallisticTilt tiltOf(PlayerState const& agent, BallisticLaunch const& launch) {
     return BallisticTilt{agent.spawn.agent_id, toMmDoubles(launch.aim_point), launch.elevation_rad,
-                         toMmDoubles(agent.live.body.position)};
+                         toMmDoubles(agent.live.body.position), launch.reaches};
 }
 
 }  // namespace
@@ -128,6 +130,34 @@ std::optional<double> crosshairLaunchElevation(std::span<BallisticTilt const> ti
         if (tilt.agent_id == *owner_id) return tilt.elevation_rad;
     }
     return std::nullopt;
+}
+
+bool crosshairOutOfReach(std::span<BallisticTilt const> tilts,
+                         std::optional<std::uint64_t> owner_id) {
+    if (!owner_id.has_value()) return false;
+    for (BallisticTilt const& tilt : tilts) {
+        if (tilt.agent_id == *owner_id) return !tilt.reaches;
+    }
+    return false;
+}
+
+std::optional<double> MaxRangeElevationCache::elevation(weapon::WeaponType weapon) {
+    std::optional<std::optional<double>>& slot = m_values[toUnderlying(weapon)];
+    if (!slot.has_value()) {
+        slot =
+            hasBallisticAim(weapon) ? std::optional{levelMaxRangeElevation(weapon)} : std::nullopt;
+    }
+    return *slot;
+}
+
+std::optional<double> crosshairMaxRangeElevation(FrameScene const& scene,
+                                                 MaxRangeElevationCache& cache) {
+    if (scene.follow_active) {
+        if (!scene.follow_first_person) return std::nullopt;
+        return cache.elevation(render::crosshairWeapon(scene.follow_state));
+    }
+    if (!scene.ego_has_body) return std::nullopt;
+    return cache.elevation(render::crosshairWeapon(scene.ego));
 }
 
 }  // namespace unbound::app

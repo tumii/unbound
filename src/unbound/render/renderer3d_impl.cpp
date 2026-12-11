@@ -41,6 +41,7 @@
 #include "src/unbound/render/contact_shadow.hpp"
 #include "src/unbound/render/core_beard.hpp"
 #include "src/unbound/render/crosshair_gate.hpp"
+#include "src/unbound/render/crosshair_tilt.hpp"
 #include "src/unbound/render/cutaway.hpp"
 #include "src/unbound/render/debris.hpp"
 #include "src/unbound/render/debris_worker.hpp"
@@ -726,6 +727,17 @@ class Renderer3d final : public Renderer {
                                                                 cam.pitch, cam.vertical_fov,
                                                                 static_cast<double>(m_ui.height)))
                 : 0.0f;
+        hud_for_layout.crosshair_tilted =
+            hud_for_layout.crosshair_hud && s.crosshair_launch_elevation_rad.has_value();
+        hud_for_layout.crosshair_out_of_reach =
+            hud_for_layout.crosshair_tilted && s.crosshair_out_of_reach;
+        hud_for_layout.crosshair_reach_drop_px =
+            hud_for_layout.crosshair_hud && s.crosshair_max_range_elevation_rad.has_value()
+                ? std::optional{static_cast<float>(render::crosshairReachDropPx(
+                      s.crosshair_launch_elevation_rad.value_or(cam.pitch),
+                      *s.crosshair_max_range_elevation_rad, cam.pitch, cam.vertical_fov,
+                      static_cast<double>(m_ui.height)))}
+                : std::nullopt;
         hud_for_layout.slice_view = s.view_mode == ViewMode::k_side && !s.follow_active;
         // The minimap heading tick's viewer override (HudState::viewer_heading_yaw_override): the
         // ego's own mouselook yaw while the ego itself is the overview's viewer row (has a body,
