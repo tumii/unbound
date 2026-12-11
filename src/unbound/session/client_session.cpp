@@ -59,6 +59,7 @@
 #include "src/unbound/session/session_view.hpp"
 #include "src/unbound/session/session_world.hpp"
 #include "src/unbound/session/sound_feed.hpp"
+#include "src/unbound/session/spawn_retry.hpp"
 #include "src/unbound/session/voice_feed.hpp"
 #include "src/unbound/shell/playback_command.hpp"
 #include "src/unbound/shell/session_datums.hpp"
@@ -479,6 +480,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // payloads past their schedule ride along with a younger payload's first send or early
     // copies, then follow the ping-fed round-trip timeout.
     ReliableStream reliable{joinedClientReliableConfig()};
+    SpawnRetry spawn_retry;
     std::int64_t reliable_now_ticks = 0;
     // Its true rounds (projectiles()) are recorded; the view, the round ledger and the sound scene
     // get the drawn ones (presentedProjectiles()), late remote rounds warped from the muzzle.
@@ -621,6 +623,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     app::ProfileInstall const profile_install(profile);
     app::LiveProfilePublisher profile_publisher;
     while (!stop_token.stop_requested()) {
+        // A token challenge is no sequenced datagram: it may replace our token only while we
+        // re-handshake (acceptsUnauthenticatedControl), never in a running session.
+        link.setAcceptChallenge(acceptsUnauthenticatedControl(joiner_link));
         std::optional<profile::FrameScope> frame_scope;
         frame_scope.emplace();
         ++reliable_now_ticks;
@@ -640,10 +645,17 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         for (auto& [from, raw] : link.receive()) {
             last_server_datagram = std::chrono::steady_clock::now();
             try {
-                if (reliable_restart_pending && !raw.empty()) {
+                if (!raw.empty()) {
                     MessageType const raw_type = messageType(raw);
-                    if (raw_type == MessageType::k_reliable) continue;
-                    if (raw_type == MessageType::k_welcome) {
+                    // A raw refusal is honoured only while re-handshaking; an admitted session
+                    // takes one only from the reliable stream, so a forged datagram from the
+                    // server's address cannot end it.
+                    if (raw_type == MessageType::k_join_refused &&
+                        !acceptsUnauthenticatedControl(joiner_link)) {
+                        continue;
+                    }
+                    if (reliable_restart_pending && raw_type == MessageType::k_reliable) continue;
+                    if (reliable_restart_pending && raw_type == MessageType::k_welcome) {
                         reliable.reset();
                         reliable_restart_pending = false;
                     }
@@ -668,6 +680,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                             WelcomeFacts{decodeWelcomeAgentId(datagram),
                                          decodeWelcomeMapGeneration(datagram), world_ns});
                         if (!adoption) break;
+                        spawn_retry.clear();
                         bool const was_reconnect = adoption->was_reconnect;
                         bool const was_map_change = adoption->was_map_change;
                         // True on every Welcome that changes the local id from the unspawned
@@ -1111,8 +1124,11 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                 last_ping_time = loop_now;
             }
 
-            // A bird's-eye spawn pick (main thread) -> ask the server to spawn us. This message
-            // IS the reservation announcement: a reserve_only request (the
+            // A bird's-eye spawn pick (main thread) -> ask the server to spawn us, through the
+            // reliable sub-stream. A non-reserve request also arms spawn_retry: its answer, a
+            // Welcome, is a plain datagram, so a lost one is asked for again with a doubling wait
+            // until a Welcome is adopted (SpawnRetry). This message IS the reservation
+            // announcement: a reserve_only request (the
             // M-while-alive re-pick) still sends it, updating the marker without touching the
             // body. last_spawn_request is updated unconditionally, reserve_only included -- a
             // promotion replaying it (below) must use the player's LATEST pick, matching
@@ -1124,21 +1140,30 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                 SpawnRequestData const request = spawnRequestFor(*respawn, clamped);
                 last_spawn_request = request;  // what a promotion respawns us at
                 last_spawn_request->hold_until_release = false;
-                link.send(encodeSpawnRequest(request));
+                reliable.send(encodeSpawnRequest(request));
+                if (!request.reserve_only) {
+                    spawn_retry.arm(request, nowNs(), spawnRetryRtoNs(reliable.rtoTicks()));
+                }
             }
 
             // Spawn-on-promotion: the ladder gave us a duelist slot but the
             // server never builds a body, so warmup/intermission waits for us
-            // until we ask. One request per promotion (with a slow retry, since
-            // a spawn request is unreliable).
+            // until we ask. One request per promotion, through the reliable
+            // sub-stream, with a slow retry of its own (its Welcome is a plain
+            // datagram that may be lost).
             if (announced_match_state) {
                 bool const has_body = joiner_link.local_id != k_unspawned_agent_id &&
                                       worldHasAgent(client->state(), joiner_link.local_id);
                 if (spawn_intent.poll(duelSpawnState(*announced_match_state, session_team, has_body,
                                                      last_spawn_request.has_value()),
                                       nowNs())) {
-                    link.send(encodeSpawnRequest(*last_spawn_request));
+                    reliable.send(encodeSpawnRequest(*last_spawn_request));
                 }
+            }
+
+            if (std::optional<SpawnRequestData> const again = spawn_retry.poll(
+                    nowNs(), spawnRetryAllowed(client->state(), joiner_link.local_id))) {
+                reliable.send(encodeSpawnRequest(*again));
             }
 
             // Team pick: one-shot intent, so it goes through the reliable
