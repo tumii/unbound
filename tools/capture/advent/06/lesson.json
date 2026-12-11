@@ -12,10 +12,27 @@
     {
       "split": "s1_big.mp4",
       "in_ms": 100,
-      "out_ms": 3283,
+      "out_ms": 4266,
       "point": 1,
-      "body": "jet + direction: you push that way",
-      "note": "simplified keys: RMB jumps and jets up"
+      "body": [
+        "jet + direction:",
+        "apply force",
+        "in that direction"
+      ],
+      "note": [
+        "simplified controls:",
+        "one key for",
+        "jump, jet and up"
+      ],
+      "hold_ms": 1500,
+      "marks": [
+        {
+          "from_ms": 800,
+          "to_ms": 2640,
+          "kind": "fast",
+          "label": "x2"
+        }
+      ]
     },
     {
       "grid": [
@@ -58,16 +75,30 @@
       ],
       "duration_ms": 1000,
       "point": 1,
-      "body": "jet + direction: you push that way",
-      "note": "nine ways up"
+      "body": [
+        "jet + direction:",
+        "apply force",
+        "in that direction"
+      ],
+      "note": "nine ways up",
+      "hold_ms": 1000
     },
     {
       "split": "s2_big.mp4",
       "in_ms": 100,
-      "out_ms": 1366,
+      "out_ms": 1816,
       "point": 1,
-      "body": "jet + direction: you push that way",
-      "note": "advanced: LCtrl jets down"
+      "body": [
+        "jet + direction:",
+        "apply force",
+        "in that direction"
+      ],
+      "note": [
+        "advanced controls:",
+        "individual keys for",
+        "jet, up and down"
+      ],
+      "hold_ms": 1500
     },
     {
       "grid": [
@@ -107,8 +138,13 @@
       ],
       "duration_ms": 1000,
       "point": 1,
-      "body": "jet + direction: you push that way",
-      "note": "eight ways sideways"
+      "body": [
+        "jet + direction:",
+        "apply force",
+        "in that direction"
+      ],
+      "note": "eight ways sideways",
+      "hold_ms": 1000
     },
     {
       "grid": [
@@ -151,31 +187,67 @@
       ],
       "duration_ms": 1000,
       "point": 1,
-      "body": "jet + direction: you push that way",
-      "note": "nine ways down"
+      "body": [
+        "jet + direction:",
+        "apply force",
+        "in that direction"
+      ],
+      "note": "nine ways down",
+      "hold_ms": 1000
     },
     {
       "split": "s3_hover.mp4",
       "in_ms": 100,
-      "out_ms": 5016,
+      "out_ms": 6033,
       "point": 2,
       "body": "only jet, no direction: you brake to a stop and hover",
-      "note": "it stops over the flag"
+      "note": [
+        "energy burn depends",
+        "on required force"
+      ],
+      "hold_ms": 1000
     },
     {
       "split": "s4_ground.mp4",
       "in_ms": 100,
       "out_ms": 2616,
       "point": 3,
-      "body": "jet near a surface: you climb higher"
+      "body": [
+        "jet into a surface:",
+        "reflected jets push"
+      ],
+      "hold_ms": 1500
     },
     {
       "split": "s5_dash.mp4",
       "in_ms": 100,
-      "out_ms": 4716,
+      "out_ms": 4950,
       "point": 4,
-      "body": "double-tap jet + direction: a costly burst of speed",
-      "note": "near: dash (cyan shell). far: jet, same energy"
+      "body": [
+        "jet (x2) + direction",
+        "a burst of speed",
+        "but at a cost"
+      ],
+      "note": [
+        "cyan shell shows",
+        "overcharged state",
+        "(more about that later)"
+      ],
+      "hold_ms": 1500,
+      "marks": [
+        {
+          "from_ms": 100,
+          "to_ms": 960,
+          "kind": "fast",
+          "label": "x2"
+        },
+        {
+          "from_ms": 1160,
+          "to_ms": 2220,
+          "kind": "slow",
+          "label": "x0.5"
+        }
+      ]
     }
   ],
   "summary_ms": 6000,
@@ -190,7 +262,7 @@
     },
     {
       "key": "ground effect",
-      "body": "near a surface: climb higher"
+      "body": "near a surface: get pushed back"
     },
     {
       "key": "dash",
