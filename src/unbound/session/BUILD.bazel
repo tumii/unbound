@@ -1097,9 +1097,11 @@ cc_library(
     hdrs = ["correction_smoother.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":render_smoothing",
         "//unbound/common:units",
         "//unbound/common:vec3",
         "//unbound/state:agent",
+        "//unbound/state:projectile",
         "//unbound/state:world",
     ],
 )

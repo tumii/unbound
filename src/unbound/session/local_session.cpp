@@ -697,9 +697,9 @@ void runPhysicsThread(
         // Projectile pruning (despawned/expired) is stepWorld's job, done at the
         // *start* of the next tick -- so an impact this tick is still published
         // (and rendered/trailed) at its true impact point first.
-        smoother.decay();
+        RenderOffset const ego_offset = smoother.advanceTick();
         session_view.setWorld(
-            rendered_world(), k_ego_agent_id, smoother.offsetMm(),
+            rendered_world(), k_ego_agent_id, ego_offset.position_mm,
             sessionBodilessKind(server.matchStateData(), session_team, /*has_id=*/true,
                                 worldHasAgent(rendered_world(), k_ego_agent_id),
                                 watching_by_choice),
