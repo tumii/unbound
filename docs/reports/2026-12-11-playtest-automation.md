@@ -75,6 +75,11 @@ Three scene expectations (trace_n hill fall line, trace_o hill lock, trace_p wal
 MERGED e8af07d, 1005 unit + 22 smoke pass, unused/dep/docs exit 0.
 Checklist: STATUS unchanged (scene list lives in status/maps); status/maps touched: scene viewer bullet list; issues touched: 88 (turn case releases the lock under held input, Decide), 89 (stale ski_board_b lock times); PLAYTEST touched: P-MOV-21, P-MOV-13; KEYS unchanged: no bindings; MAP unchanged: no new headers; plan deleted; runway state line touched; worktree removed; journals none.
 
+### PLAN-loopback-harness (PA-3a)
+A listen host and N clients in one process over a seeded impairing UDP relay, with per-player blocking calls and a text dump of each player's view, under `tests/loopback`. Round 1 fixed four defects (two from the plan's sketch: clamped movement constraint, metres for mm; a client spawn racing its team request, now retried every 200 ms; the host needing a team in every mode) and closed four contract gaps; reviewer mergeable after it. Agents: coder (first pass before this log section) + round 1 6 calls / 1.9 min; tester 58 / 9.7 min + 3 / 1.9 min; reviewer 63 / 5.5 min + 4 / 1.3 min; 13 files changed.
+MERGED f4fa754 (main merged into the branch first, suite green there), 1008 unit + 22 smoke pass, unused/dep/docs exit 0.
+Checklist: STATUS unchanged (test tooling, network index line still holds); status/network touched: loopback harness bullet; issues touched: 90 (host-side spawn retry); PLAYTEST unchanged: PA-3a converts no step itself; KEYS unchanged: no bindings; MAP touched: `tests/loopback`; plan deleted, runway PA-3a section and state line touched; worktree removed; journals none.
+
 ## Points of attention
 
 - The pre-commit comment reflow merges two-column tables and grammar lines in Doxygen; a contract with a table needs one entry per line or a `clang-format off` block, and the coder should read the committed text after the hook.

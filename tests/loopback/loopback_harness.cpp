@@ -29,6 +29,7 @@ using namespace mp_units::si::unit_symbols;
 /// \brief How often waitFor polls a view.
 constexpr std::chrono::milliseconds k_wait_poll{2};
 
+// ISSUE 26-12-11-90 the retry can reset the host's own body twice when its view lags 200 ms
 /// \brief How long spawn waits for a body before it re-publishes its request.
 constexpr std::chrono::milliseconds k_respawn_retry{200};
 
