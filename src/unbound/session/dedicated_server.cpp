@@ -5,7 +5,9 @@
 #include <algorithm>
 #include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <cstdio>
+#include <exception>
 #include <optional>
 #include <random>
 #include <string>
@@ -45,11 +47,11 @@
 
 namespace unbound {
 
-void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::uint16_t port,
-                        MovementConstraint session_constraint, ModeRules mode_rules,
-                        std::int32_t ctf_overtime_min, double respawn_delay_s,
-                        double spawn_reservation_distance_m, int bots, int bot_team,
-                        bool upnp_enabled, ServeProfile const& capture) {
+int runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::uint16_t port,
+                       MovementConstraint session_constraint, ModeRules mode_rules,
+                       std::int32_t ctf_overtime_min, double respawn_delay_s,
+                       double spawn_reservation_distance_m, int bots, int bot_team,
+                       bool upnp_enabled, ServeProfile const& capture) {
     NanosecondI64 const spawn_hold = spawnHoldFromDelay(respawn_delay_s);
     UdpChannel link(port);
     link.setLatchFilter(static_cast<std::uint8_t>(MessageType::k_hello));
@@ -63,6 +65,10 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
                 serve_settings.server_name.c_str(), port, serve_settings.map_name.c_str(),
                 serve_settings.max_players,
                 session_constraint.clamped() ? "clamped (y0)" : "unclamped");
+    ResolvedAdminPassword const admin = resolveAdminPassword(
+        serve_settings.admin_password,
+        (std::uint64_t{std::random_device{}()} << 32) ^ std::random_device{}());
+    std::printf("[serve] %s\n", adminPasswordLine(admin).c_str());
 
     // The PURE server world: no ego -- just the bots, so a joiner has
     // something on the field. The session constraint (announced to joiners)
@@ -94,7 +100,7 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
     host.setRespawnDelay(respawn_delay_s);
     host.setSpawnReservationDistance(spawn_reservation_distance_m);
     host.setSliceViewAllowed(serve_settings.slice_view_allowed);
-    host.setAdminPassword(serve_settings.admin_password);
+    host.setAdminPassword(admin.password);
     host.configureServerInfo(serve_settings.server_name, serve_settings.map_name,
                              serve_settings.max_players, /*local_player_is_playing=*/false);
     host.setMapCatalog(discoverMapCatalog(platform::resolveRuntimePath("maps")));
@@ -168,47 +174,55 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
     std::vector<std::uint64_t> served_ids;
     auto const loop_start = std::chrono::steady_clock::now();
     auto next_tick = loop_start;
+    std::optional<std::string> fatal;
     while (!platform::stopRequested()) {
         auto const work_start = std::chrono::steady_clock::now();
-        if (capture.seconds && work_start - loop_start >= std::chrono::seconds(*capture.seconds)) {
-            std::printf("[serve] --profile-seconds reached\n");
+        try {
+            if (capture.seconds &&
+                work_start - loop_start >= std::chrono::seconds(*capture.seconds)) {
+                std::printf("[serve] --profile-seconds reached\n");
+                break;
+            }
+            {
+                profile::FrameScope const frame;
+                {
+                    profile::Scope const poll_scope("serve.poll");
+                    host.poll();
+                }
+                {
+                    profile::Scope const tick_scope("serve.tick");
+                    host.tick();
+                }
+                {
+                    profile::Scope const record_scope("serve.record");
+                    replay.serverTick(host.state(), host.lastAppliedInput(), host.takeRecordFeed(),
+                                      host.presentation());
+                }
+                profile::Scope const commands_scope("serve.commands");
+                for (PendingCommand const& pending : host.takePendingCommands()) {
+                    (void)executeHostCommand(command_target, pending);
+                }
+                std::vector<std::uint64_t> const ids = host.clientIds();
+                if (ids != served_ids) {
+                    for (std::uint64_t const id : ids) {
+                        if (std::find(served_ids.begin(), served_ids.end(), id) ==
+                            served_ids.end()) {
+                            std::printf("[serve] player joined (agent %llu) -- %zu playing\n",
+                                        static_cast<unsigned long long>(id), ids.size());
+                        }
+                    }
+                    for (std::uint64_t const id : served_ids) {
+                        if (std::find(ids.begin(), ids.end(), id) == ids.end()) {
+                            std::printf("[serve] player left (agent %llu) -- %zu playing\n",
+                                        static_cast<unsigned long long>(id), ids.size());
+                        }
+                    }
+                    served_ids = ids;
+                }
+            }
+        } catch (std::exception const& e) {
+            fatal = e.what();
             break;
-        }
-        {
-            profile::FrameScope const frame;
-            {
-                profile::Scope const poll_scope("serve.poll");
-                host.poll();
-            }
-            {
-                profile::Scope const tick_scope("serve.tick");
-                host.tick();
-            }
-            {
-                profile::Scope const record_scope("serve.record");
-                replay.serverTick(host.state(), host.lastAppliedInput(), host.takeRecordFeed(),
-                                  host.presentation());
-            }
-            profile::Scope const commands_scope("serve.commands");
-            for (PendingCommand const& pending : host.takePendingCommands()) {
-                (void)executeHostCommand(command_target, pending);
-            }
-            std::vector<std::uint64_t> const ids = host.clientIds();
-            if (ids != served_ids) {
-                for (std::uint64_t const id : ids) {
-                    if (std::find(served_ids.begin(), served_ids.end(), id) == served_ids.end()) {
-                        std::printf("[serve] player joined (agent %llu) -- %zu playing\n",
-                                    static_cast<unsigned long long>(id), ids.size());
-                    }
-                }
-                for (std::uint64_t const id : served_ids) {
-                    if (std::find(ids.begin(), ids.end(), id) == ids.end()) {
-                        std::printf("[serve] player left (agent %llu) -- %zu playing\n",
-                                    static_cast<unsigned long long>(id), ids.size());
-                    }
-                }
-                served_ids = ids;
-            }
         }
         auto const work_end = std::chrono::steady_clock::now();
         next_tick += std::chrono::nanoseconds(k_physics_tick_ns);
@@ -233,7 +247,14 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
         }
         std::this_thread::sleep_until(next_tick);
     }
-    std::printf("[serve] stopping\n");
+    if (fatal) {
+        std::printf("[serve] fatal: %s\n", fatal->c_str());
+        if (replay.status().recording) {
+            if (auto const saved = replay.stop()) std::printf("[serve] saved %s\n", saved->c_str());
+        }
+    } else {
+        std::printf("[serve] stopping\n");
+    }
     if (serve_profile) {
         std::vector<profile::ThreadCapture> const captures{serve_profile->capture()};
         if (profile::writeCapture(capture.out, capture.source, captures)) {
@@ -241,6 +262,7 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
                         capture.out.string().c_str(), capture.out.string().c_str());
         }
     }
+    return fatal ? 1 : 0;
 }
 
 }  // namespace unbound

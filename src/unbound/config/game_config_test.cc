@@ -3668,6 +3668,10 @@ TEST(GameConfigTest, AdminPasswordParsesAndRoundTripsThroughTheServerDomain) {
     EXPECT_EQ(server.config.admin_password, "s3cret");
 }
 
+TEST(GameConfigTest, TheDefaultAdminPasswordIsEmpty) {
+    EXPECT_TRUE(GameConfig{}.admin_password.empty());
+}
+
 TEST(GameConfigTest, AnEmptyAdminPasswordParsesEmptyAndRoundTrips) {
     std::vector<std::string> warnings;
     GameConfig const off = parseGameConfig("admin_password =\n", &warnings);
