@@ -74,6 +74,13 @@ def issue_ids(errors):
 
 
 def playtest_errors(text, label, names, ids):
+    """The PLAYTEST pass over `text` as error lines.
+
+    Each finding is `<label>:<line>: <kind>: <message>`, in (line, kind, message) order. When the
+    catalogue cannot be built (a ValueError for an unreadable command table, an OSError for a
+    missing required file) the result is the single line `str(error)` and no finding.
+    `names` are the tracked file names, `ids` the issue ids of docs/issues/.
+    """
     try:
         catalog = playtest_check.load_catalog(ROOT, names, ids)
     except (ValueError, OSError) as error:
@@ -83,6 +90,15 @@ def playtest_errors(text, label, names, ids):
 
 
 def main():
+    """Runs the checks selected by sys.argv, prints every error line, and returns the exit code.
+
+    Default: the history and issue-link checks over tracked sources, the issue-file name checks,
+    and the PLAYTEST pass over docs/PLAYTEST.md (skipped when it does not exist), printed as
+    `docs/PLAYTEST.md:<line>: <kind>: <message>`. `--orphans` also lists unlinked issues.
+    `--playtest PATH`: only the PLAYTEST pass over PATH (relative to the current directory),
+    printed as `PATH:<line>: <kind>: <message>`; an unreadable PATH prints `PATH: cannot read`.
+    The exit code is 1 when `--check` is given and any error line was printed, else 0.
+    """
     errors = []
     ids = issue_ids(errors)
     names = tracked_names()
