@@ -721,3 +721,18 @@ scene_trace_test(
     name = "trace_m_step_up_expect_test",
     scene = "scenes/trace_m_step_up.sh",
 )
+
+scene_trace_test(
+    name = "trace_n_hill_fall_line_expect_test",
+    scene = "scenes/trace_n_hill_fall_line.sh",
+)
+
+scene_trace_test(
+    name = "trace_o_hill_lock_expect_test",
+    scene = "scenes/trace_o_hill_lock.sh",
+)
+
+scene_trace_test(
+    name = "trace_p_wall_lock_look_expect_test",
+    scene = "scenes/trace_p_wall_lock_look.sh",
+)
