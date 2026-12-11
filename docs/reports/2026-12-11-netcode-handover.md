@@ -25,14 +25,12 @@ Rules in force: at most 2 subagents at once, workflows included (memory `max-two
 
 ## In flight
 
-Up to 4 subagents now; two building agents at once each copy `/ai/unbound/.bazelrc.half` (gitignored via .git/info/exclude) as their worktree's `.bazelrc.local`.
-Nothing: every queued netcode plan has merged.
+Nothing: every queued netcode plan has merged. Subagent count is uncapped for now; two building agents at once each copy `/ai/unbound/.bazelrc.half` (gitignored via .git/info/exclude) as their worktree's `.bazelrc.local`.
 
 ## Queue after that (plans committed on main, all Status: ready)
 
-None: remote-rounds-prediction is the last queued plan.
-Playtest id clashes between these plans (P-NET-68 and others) are settled at landing.
-Not drafted yet (stopped to save tokens; draft after the queue lands, one planner at a time): wire-transport, wire-snapshot, actions-in-inputs (S3 + S5 A per-tick event flush + S6 slack field), lead-shedding (S6, 1 %), timing-visibility.
+The rest of the series is planned: thirteen plans, all Status: ready, ordered with their checkpoints (stress grid around timing-visibility, no playtest build during the wire series, one version cut after wire-renumber) in `docs/plans/PLAN-RUNWAY-netcode-feels-local.md`. Execution is the normal orchestrator's.
+Developer decisions taken while planning: no playtest build until the wire series has merged; jitter margin 2·rttvar clamped to 2-6 ticks, landing before lead-shedding; the audit's leftover wire items folded in (roster and spawn-marker batches and varint match state/events in wire-transport-d, smaller controls batches in actions-in-inputs-a/-b, the dense MessageType renumber in wire-renumber).
 
 ## Notes for the developer
 
