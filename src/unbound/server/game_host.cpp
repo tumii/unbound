@@ -1582,8 +1582,12 @@ void GameHost::flushDeferredRequests() {
         admitted_ns = now_ns;
         SpawnRequestData const request = *joiner.deferred_spawn;
         joiner.deferred_spawn.reset();
-        if (std::optional<PeerId> const twin = applySpawnRequest(joiner, request)) {
-            stale_uid_twins.push_back(*twin);
+        try {
+            if (std::optional<PeerId> const twin = applySpawnRequest(joiner, request)) {
+                stale_uid_twins.push_back(*twin);
+            }
+        } catch (std::exception const& e) {
+            countSendFailure(joiner, e);
         }
     }
     for (PeerId const twin : stale_uid_twins) releaseJoinerByPeer(twin);
@@ -2299,12 +2303,13 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
         // Each distinct backlog start's batches, encoded once and sent to every joiner with it.
         std::map<std::size_t, std::vector<std::vector<std::byte>>> event_batches;
         for (Joiner& joiner : m_joiners) {
+            // The accumulated game events on the snapshot cadence, through this client's
+            // reliable stream, in batches that each fit one unfragmented datagram. NOT gated on
+            // agent_id: a bodiless spectator's backlog is fed above just like anyone else's.
+            // Queued apart from the snapshot send, so a failing send loses none of them; a set is
+            // stored only once its encode has returned. The backlog is consumed either way.
+            bool events_queued = false;
             try {
-                sendSnapshotTo(joiner, memo);
-                // The accumulated game events on the snapshot cadence, through this client's
-                // reliable stream, in batches that each fit one unfragmented datagram. NOT gated
-                // on agent_id: a bodiless spectator's backlog is fed above just like anyone
-                // else's. A set is stored only once its encode has returned.
                 std::size_t const from = std::min(joiner.events_from, m_cadence_events.size());
                 auto batches = event_batches.find(from);
                 if (batches == event_batches.end()) {
@@ -2316,7 +2321,14 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
                 for (std::vector<std::byte> const& batch : batches->second) {
                     joiner.reliable.send(batch);
                 }
-                joiner.events_from = 0;
+                events_queued = true;
+            } catch (std::exception const& e) {
+                countSendFailure(joiner, e);
+            }
+            joiner.events_from = 0;
+            if (!events_queued) continue;
+            try {
+                sendSnapshotTo(joiner, memo);
                 joiner.send_failures = 0;
             } catch (std::exception const& e) {
                 // A throw mid-encode may leave a partial memo entry behind.
