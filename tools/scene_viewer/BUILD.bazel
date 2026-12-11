@@ -669,3 +669,8 @@ scene_trace_test(
     name = "trace_f_mine_alert_expect_test",
     scene = "scenes/trace_f_mine_alert.sh",
 )
+
+scene_trace_test(
+    name = "ski_board_e_lock_steer_expect_test",
+    scene = "scenes/ski_board_e_lock_steer.sh",
+)
