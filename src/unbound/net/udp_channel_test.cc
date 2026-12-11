@@ -971,6 +971,96 @@ TEST(UdpChannelTest, SendQueryAppendsZerosUntilAChallengeTeachesTheToken) {
     EXPECT_EQ(*third, with_newer) << "the later challenge's token replaces the learned one";
 }
 
+TEST(UdpChannelTest, AChannelRefusingChallengesDropsThemAndKeepsItsToken) {
+    std::unique_ptr<UdpChannel> querier;
+    RawSocket raw_server;
+    try {
+        querier = std::make_unique<UdpChannel>(0);
+    } catch (std::exception const& e) {
+        GTEST_SKIP() << "no loopback UDP available here: " << e.what();
+    }
+    ASSERT_TRUE(raw_server.open());
+    querier->connectTo("127.0.0.1", raw_server.port());
+    std::vector<std::byte> const request{std::byte{k_answered_query_byte}, std::byte{0x10}};
+    auto const drain = [&](char const* what) {
+        for (int i = 0; i < 50; ++i) {
+            EXPECT_TRUE(querier->receive().empty()) << what << " surfaced as a Datagram";
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+    };
+    auto const with = [&](std::vector<std::byte> const& trailer) {
+        std::vector<std::byte> out = request;
+        out.insert(out.end(), trailer.begin(), trailer.end());
+        return out;
+    };
+    std::vector<std::byte> const zeros(k_transport_trailer_bytes, std::byte{0});
+    std::vector<std::byte> const first{std::byte{0x11}, std::byte{0x22}, std::byte{0x33},
+                                       std::byte{0x44}, std::byte{0x55}, std::byte{0x66},
+                                       std::byte{0x77}, std::byte{0x88}};
+    std::vector<std::byte> const second{std::byte{0xA1}, std::byte{0xB2}, std::byte{0xC3},
+                                        std::byte{0xD4}, std::byte{0xE5}, std::byte{0xF6},
+                                        std::byte{0x07}, std::byte{0x18}};
+
+    // Off before any token: the challenge is dropped and the query still carries zeros.
+    querier->setAcceptChallenge(false);
+    querier->sendQuery(request);
+    ASSERT_EQ(raw_server.recv(), std::optional(with(zeros)));
+    raw_server.sendTo(querier->localPort(), withTrailer(0, first));
+    drain("a refused challenge");
+    querier->sendQuery(request);
+    EXPECT_EQ(raw_server.recv(), std::optional(with(zeros)))
+        << "a refused challenge taught a token";
+
+    // On: the next challenge teaches its token.
+    querier->setAcceptChallenge(true);
+    raw_server.sendTo(querier->localPort(), withTrailer(0, first));
+    drain("an accepted challenge");
+    querier->sendQuery(request);
+    EXPECT_EQ(raw_server.recv(), std::optional(with(first)));
+
+    // Off again: a new challenge neither surfaces nor replaces the learned token.
+    querier->setAcceptChallenge(false);
+    raw_server.sendTo(querier->localPort(), withTrailer(0, second));
+    drain("a refused challenge");
+    querier->sendQuery(request);
+    EXPECT_EQ(raw_server.recv(), std::optional(with(first)))
+        << "a refused challenge replaced the learned token";
+}
+
+TEST(UdpChannelTest, AChannelRefusingChallengesIsStillAnsweredByARealServerOnceItHasAToken) {
+    std::unique_ptr<UdpChannel> server;
+    std::unique_ptr<UdpChannel> client;
+    try {
+        server = std::make_unique<UdpChannel>(0);
+        client = std::make_unique<UdpChannel>(0);
+    } catch (std::exception const& e) {
+        GTEST_SKIP() << "no loopback UDP available here: " << e.what();
+    }
+    std::vector<std::byte> const reply{std::byte{0x7E}, std::byte{0x01}};
+    server->setQueryResponder(k_answered_query_byte, [&reply] { return reply; });
+    client->connectTo("127.0.0.1", server->localPort());
+    client->setAcceptChallenge(false);
+    std::vector<std::byte> const request{std::byte{k_answered_query_byte}};
+    auto const round = [&] {
+        client->sendQuery(request);
+        std::vector<std::vector<std::byte>> got;
+        for (int i = 0; i < 100; ++i) {
+            (void)server->receive();
+            for (auto& [from, payload] : client->receive()) got.push_back(std::move(payload));
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        return got;
+    };
+    for (int attempt = 0; attempt < 3; ++attempt) {
+        EXPECT_TRUE(round().empty()) << "refusing: no answer and no challenge delivered";
+    }
+    client->setAcceptChallenge(true);
+    EXPECT_TRUE(round().empty()) << "the challenge is consumed, never delivered";
+    std::vector<std::vector<std::byte>> const answered = round();
+    ASSERT_EQ(answered.size(), 1u);
+    EXPECT_EQ(answered.front(), reply);
+}
+
 TEST(UdpChannelTest, SendQueryViolatingItsPreconditionSendsNothing) {
     std::unique_ptr<UdpChannel> querier;
     RawSocket raw_server;
