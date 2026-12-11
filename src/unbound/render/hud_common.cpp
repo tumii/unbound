@@ -30,18 +30,37 @@ ImU32 hitMarkerColor(bool blocked) {
                     (k_hitmarker_color >> IM_COL32_A_SHIFT) & 0xFF);
 }
 
-void drawHitMarker(float center_x, float center_y, ImU32 color) {
+namespace {
+
+void drawHitMarkerArms(float center_x, float center_y, ImU32 color, float thickness) {
     ImDrawList* draw_list = ImGui::GetForegroundDrawList();
     float const inner = k_hitmarker_gap_px;
     float const outer = k_hitmarker_gap_px + k_hitmarker_arm_px;
     draw_list->AddLine(ImVec2(center_x - outer, center_y - outer),
-                       ImVec2(center_x - inner, center_y - inner), color, k_hitmarker_thickness_px);
+                       ImVec2(center_x - inner, center_y - inner), color, thickness);
     draw_list->AddLine(ImVec2(center_x + inner, center_y + inner),
-                       ImVec2(center_x + outer, center_y + outer), color, k_hitmarker_thickness_px);
+                       ImVec2(center_x + outer, center_y + outer), color, thickness);
     draw_list->AddLine(ImVec2(center_x - outer, center_y + outer),
-                       ImVec2(center_x - inner, center_y + inner), color, k_hitmarker_thickness_px);
+                       ImVec2(center_x - inner, center_y + inner), color, thickness);
     draw_list->AddLine(ImVec2(center_x + inner, center_y - inner),
-                       ImVec2(center_x + outer, center_y - outer), color, k_hitmarker_thickness_px);
+                       ImVec2(center_x + outer, center_y - outer), color, thickness);
+}
+
+}  // namespace
+
+void drawHitMarker(float center_x, float center_y, ImU32 color) {
+    drawHitMarkerArms(center_x, center_y, color, k_hitmarker_thickness_px);
+}
+
+void drawPredictedHitMarker(float center_x, float center_y) {
+    drawHitMarkerArms(center_x, center_y, k_hitmarker_predicted_color,
+                      k_hitmarker_predicted_thickness_px);
+}
+
+HitMarkersShown hitMarkersShown(HitConfirmation const& hit, std::int64_t now_ns) {
+    return HitMarkersShown{
+        hit.predicted_available && now_ns - hit.predicted_at_ns < k_hitmarker_duration_ns,
+        hit.available && now_ns - hit.hit_at_ns < k_hitmarker_duration_ns};
 }
 
 void drawSpawnMarkerScreen(float cx, float cy, float projected_radius_px, SDL_Color fill,
