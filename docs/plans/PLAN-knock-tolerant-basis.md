@@ -1,6 +1,6 @@
 # PLAN-knock-tolerant-basis: Return fire right after a knock is never refused: lead-aware basis tolerance, re-based beyond it
 
-Status: ready
+Status: done
 Pair: high
 Backlog source: docs/reports/2026-12-11-netcode-feels-local.md (§3, developer decision S1 = A + B; scenario in §S1) plus the audit docs/reports/2026-12-10-netcode-16v16-audit.md (the "a shot fired right after being knocked can vanish" finding, audit item NEW-C parts (a) and (c); part (b) is PLAN-own-reconcile). Developer rule: "local feel must be ping independent: shots fired fire exactly when and where I press them; late external forces are fine and may be blended toward the truth; the truth is with the server; remotes are NOT rewound and never shown in the past (no lag compensation of other players)."
 Concept sources: guidance/unbound - netcode.csv rows "filter-based approach (server): ... includes sanity check inherently (last state + dt gives reachable next state...)", "hit-dection: based on uncertainties; preliminary by client but ground-truth is the server's state". No guidance/deviation-*.md touches them.
