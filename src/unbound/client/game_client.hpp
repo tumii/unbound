@@ -371,18 +371,19 @@ class GameClient {
     ///   producing tick t re-adds, after its endRound removal and before it enters the history,
     ///   every join at t (in the order addRemoteRounds added them) whose id the world lacks and
     ///   that has no endRound entry with an end tick before t, so the replay holds a joined round
-    ///   from its join tick on exactly as the uninterrupted prediction did. (5) History miss: the
-    ///   replay runs without remote agent rounds and re-adds no join; afterwards state() holds the
-    ///   remote agent rounds state() held before the call (a lean or incomplete call puts back all
-    ///   its pre-call projectiles anyway; a full call appends them after the replayed projectiles,
-    ///   in their order before the call, minus ids with an endRound entry whose end tick is before
-    ///   state().tick); every join is forgotten; and the predicted history is emptied when state()
-    ///   before the call held a remote agent round (otherwise it is as described above for that
-    ///   call). (6) After the call every join at a tick at or before S is forgotten. Equivalence:
-    ///   when `authoritative` equals the uninterrupted prediction's world at S in every field but
-    ///   its remote agent rounds (which are ignored), and the other conditions of the equivalence
-    ///   paragraph above hold, a call with a history hit leaves state() equal to state() before it
-    ///   in every field, its remote agent rounds included.
+    ///   from its join tick on exactly as the uninterrupted prediction did; the kill guard (class
+    ///   \detail) applies to every replayed step. (5) History miss: the replay runs without remote
+    ///   agent rounds and re-adds no join; afterwards state() holds the remote agent rounds state()
+    ///   held before the call (a lean or incomplete call puts back all its pre-call projectiles
+    ///   anyway; a full call appends them after the replayed projectiles, in their order before the
+    ///   call, minus ids with an endRound entry whose end tick is before state().tick); every join
+    ///   is forgotten; and the predicted history is emptied when state() before the call held a
+    ///   remote agent round (otherwise it is as described above for that call). (6) After the call
+    ///   every join at a tick at or before S is forgotten. Equivalence: when `authoritative` equals
+    ///   the uninterrupted prediction's world at S in every field but its remote agent rounds
+    ///   (which are ignored), and the other conditions of the equivalence paragraph above hold, a
+    ///   call with a history hit leaves state() equal to state() before it in every field, its
+    ///   remote agent rounds included.
     void applySnapshot(WorldState const& authoritative, bool full = true,
                        std::uint64_t actions_received = k_every_action_received,
                        bool complete = true);
