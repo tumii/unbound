@@ -158,6 +158,8 @@ render:backend_3d -> render:entity_effects
 render:backend_3d -> render:entity_renderer
 render:backend_3d -> render:entity_visual_tuning
 render:backend_3d -> render:fov
+# render:backend_3d -> render:crosshair_tilt: the max-range line drop into HudState.
+render:backend_3d -> render:crosshair_tilt
 # drawProjectiles draws rounds at the frame's held pose fraction.
 render:backend_3d -> render:pose_fraction
 # poseFraction reads FrameScene's pose and snapshot times and the physics tick length.
@@ -326,6 +328,8 @@ render:hud -> state
 # drawEventLogElement measures and draws feed glyphs (render:feed_glyph).
 # render:hud draws the crosshair for render::crosshairWeapon.
 render:hud -> render:crosshair_weapon
+# render:hud -> render:crosshair_tilt: the tilted crosshair's link and centre tick or X.
+render:hud -> render:crosshair_tilt
 render:hud -> render:feed_glyph
 render:hud -> render:api
 render:hud -> render:build_stamp_layout
@@ -363,6 +367,9 @@ render:hud_bar_values -> render:speed_unit
 render:weapon_pips -> state
 
 render:hud_layout -> render:hud_row_geometry
+# render:crosshair_tilt: the drop is two crosshairOffsetYPx readings; its segments are HudPoints.
+render:crosshair_tilt -> render:fov
+render:crosshair_tilt -> render:hud_layout
 # render:imgui_ui_scale applies the logical viewport render:ui_scale computes.
 render:imgui_ui_scale -> render:ui_scale
 # Each backend frame lays its ImGui surfaces out in the logical UI viewport.
