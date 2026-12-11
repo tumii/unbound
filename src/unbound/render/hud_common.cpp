@@ -32,6 +32,8 @@ ImU32 hitMarkerColor(bool blocked) {
 
 namespace {
 
+// ISSUE 26-12-11-91 Decide: predicted X legibility, size at 1080p, the predicted stage hidden under
+// a confirmed hit
 void drawHitMarkerArms(float center_x, float center_y, ImU32 color, float thickness) {
     ImDrawList* draw_list = ImGui::GetForegroundDrawList();
     float const inner = k_hitmarker_gap_px;
