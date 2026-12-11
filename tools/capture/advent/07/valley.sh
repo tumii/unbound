@@ -71,3 +71,22 @@ echo "valley: all twelve checks pass"
 if [[ "${VALLEY_CHECKS_ONLY:-0}" == 1 ]]; then
     exit 0
 fi
+
+scene07_capture s1_ride v_omni s1_ride 4450 11440 keys 1536x1080 config
+scene07_capture s1_top v_omni s1_top 4440 11440 no 1536x1080 config
+scene07_capture s2_fwd v_fwd s2_follow 4860 7860 keys 1536x1080 config
+scene07_capture s2_left v_left s2_follow 4860 6000 keys 1536x1080 config
+scene07_capture s2_right v_right s2_follow 4860 6250 keys 1536x1080 config
+scene07_capture s2_curve v_curve s2_side 4860 8860 keys 1536x1080 config
+scene07_capture s3_boost v_boost s2_side 4860 8860 keys 1536x1080 config
+scene07_capture s3_top v_three s3_top 4440 10440 no 1536x1080 config
+
+bazel-bin/tools/path_project/path_project --trace "$scene07_out/v_omni.trace" \
+    --track "$scene07_here/s1_top.track.ubd" --size 1536x1080 > "$scene07_out/s1_top.points"
+python3 tools/capture/advent/path_overlay.py "$scene07_out/s1_top.mp4" "$scene07_out/s1_top.points" \
+    "$scene07_out/s1_top_path.mp4" --from 4440 --line 0:#55cdeb --width 8
+bazel-bin/tools/path_project/path_project --trace "$scene07_out/v_three.trace" \
+    --track "$scene07_here/s3_top.track.ubd" --size 1536x1080 > "$scene07_out/s3_top.points"
+python3 tools/capture/advent/path_overlay.py "$scene07_out/s3_top.mp4" "$scene07_out/s3_top.points" \
+    "$scene07_out/s3_top_path.mp4" --from 4440 --line 0:#55cdeb --line 1:#f0783c --line 2:#f05252 \
+    --width 8
