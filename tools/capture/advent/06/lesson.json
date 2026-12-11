@@ -1,0 +1,200 @@
+{
+  "logo_from": "merc.effect",
+  "kicker": "today we learn about",
+  "title": "jetting",
+  "points": [
+    "directional jetting",
+    "hover",
+    "ground effect",
+    "dash"
+  ],
+  "segments": [
+    {
+      "split": "s1_big.mp4",
+      "in_ms": 100,
+      "out_ms": 3283,
+      "point": 1,
+      "body": "jet + direction: you push that way",
+      "note": "simplified keys: RMB jumps and jets up"
+    },
+    {
+      "grid": [
+        {
+          "file": "s1_flu.mp4",
+          "in_ms": 100
+        },
+        {
+          "file": "s1_fu.mp4",
+          "in_ms": 100
+        },
+        {
+          "file": "s1_fru.mp4",
+          "in_ms": 100
+        },
+        {
+          "file": "s1_lu.mp4",
+          "in_ms": 100
+        },
+        {
+          "file": "s1_u.mp4",
+          "in_ms": 100
+        },
+        {
+          "file": "s1_ru.mp4",
+          "in_ms": 100
+        },
+        {
+          "file": "s1_blu.mp4",
+          "in_ms": 100
+        },
+        {
+          "file": "s1_bu.mp4",
+          "in_ms": 100
+        },
+        {
+          "file": "s1_bru.mp4",
+          "in_ms": 100
+        }
+      ],
+      "duration_ms": 1000,
+      "point": 1,
+      "body": "jet + direction: you push that way",
+      "note": "nine ways up"
+    },
+    {
+      "split": "s2_big.mp4",
+      "in_ms": 100,
+      "out_ms": 1366,
+      "point": 1,
+      "body": "jet + direction: you push that way",
+      "note": "advanced: LCtrl jets down"
+    },
+    {
+      "grid": [
+        {
+          "file": "s2_fl.mp4",
+          "in_ms": 100
+        },
+        {
+          "file": "s2_f.mp4",
+          "in_ms": 100
+        },
+        {
+          "file": "s2_fr.mp4",
+          "in_ms": 100
+        },
+        {
+          "file": "s2_l.mp4",
+          "in_ms": 100
+        },
+        "U",
+        {
+          "file": "s2_r.mp4",
+          "in_ms": 100
+        },
+        {
+          "file": "s2_bl.mp4",
+          "in_ms": 100
+        },
+        {
+          "file": "s2_b.mp4",
+          "in_ms": 100
+        },
+        {
+          "file": "s2_br.mp4",
+          "in_ms": 100
+        }
+      ],
+      "duration_ms": 1000,
+      "point": 1,
+      "body": "jet + direction: you push that way",
+      "note": "eight ways sideways"
+    },
+    {
+      "grid": [
+        {
+          "file": "s2_fld.mp4",
+          "in_ms": 100
+        },
+        {
+          "file": "s2_fd.mp4",
+          "in_ms": 100
+        },
+        {
+          "file": "s2_frd.mp4",
+          "in_ms": 100
+        },
+        {
+          "file": "s2_ld.mp4",
+          "in_ms": 100
+        },
+        {
+          "file": "s2_d.mp4",
+          "in_ms": 100
+        },
+        {
+          "file": "s2_rd.mp4",
+          "in_ms": 100
+        },
+        {
+          "file": "s2_bld.mp4",
+          "in_ms": 100
+        },
+        {
+          "file": "s2_bd.mp4",
+          "in_ms": 100
+        },
+        {
+          "file": "s2_brd.mp4",
+          "in_ms": 100
+        }
+      ],
+      "duration_ms": 1000,
+      "point": 1,
+      "body": "jet + direction: you push that way",
+      "note": "nine ways down"
+    },
+    {
+      "split": "s3_hover.mp4",
+      "in_ms": 100,
+      "out_ms": 5016,
+      "point": 2,
+      "body": "only jet, no direction: you brake to a stop and hover",
+      "note": "it stops over the flag"
+    },
+    {
+      "split": "s4_ground.mp4",
+      "in_ms": 100,
+      "out_ms": 2616,
+      "point": 3,
+      "body": "jet near a surface: you climb higher"
+    },
+    {
+      "split": "s5_dash.mp4",
+      "in_ms": 100,
+      "out_ms": 4716,
+      "point": 4,
+      "body": "double-tap jet + direction: a costly burst of speed",
+      "note": "near: dash (cyan shell). far: jet, same energy"
+    }
+  ],
+  "summary_ms": 6000,
+  "summary": [
+    {
+      "key": "directional jetting",
+      "body": "jet + direction: 26 ways"
+    },
+    {
+      "key": "hover",
+      "body": "only jet: brake and hover"
+    },
+    {
+      "key": "ground effect",
+      "body": "near a surface: climb higher"
+    },
+    {
+      "key": "dash",
+      "body": "double-tap: a costly burst"
+    }
+  ]
+}

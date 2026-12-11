@@ -124,3 +124,49 @@ Extracted with `ffmpeg -ss` into `generated/advent/06/stills/`.
 | `s5_dash_strip.png` | 800 / 1650 / 2200 / 2700 / 3500 / 4500 | the rise, the dash, the dasher drawing level and then pulling right, the landings |
 
 In every still each named agent is in frame and clear of the key caps. No framing fallback was applied.
+
+# Video 06: the lesson
+
+`lesson.json` in this directory is the lesson file; `lesson.py` renders it from the captures in `generated/advent/06/`.
+
+```sh
+python3 tools/capture/advent/lesson.py 06
+```
+
+## Segments
+
+| # | kind | capture | window (ms) | point |
+|---|---|---|---|---|
+| 1 | split | `s1_big` | 100–3283 | 1 directional jetting |
+| 2 | grid | the nine `s1_*u` tiles | 100 for 1000 | 1 |
+| 3 | split | `s2_big` | 100–1366 | 1 |
+| 4 | grid | the eight sideways `s2_` tiles, `U` in the centre | 100 for 1000 | 1 |
+| 5 | grid | the nine down `s2_*d` tiles | 100 for 1000 | 1 |
+| 6 | split | `s3_hover` | 100–5016 | 2 hover |
+| 7 | split | `s4_ground` | 100–2616 | 3 ground effect |
+| 8 | split | `s5_dash` | 100–4716 | 4 dash |
+
+`s1_static` is not used. Segments 1–5 share one body; segment 7 has no note.
+
+## Render
+
+The expected length is 30897 ms (`expected_length_ms`, printed by `lesson.py`). The render with `--out generated/advent/final/06.mp4` exited 0 and printed `wrote generated/advent/final/06.mp4 (30897 ms)`.
+
+Rendered segment lengths in ms: 3183, 1000, 1267, 1000, 1000, 4917, 2517, 4617.
+
+## Stills viewed
+
+Extracted with `ffmpeg -ss` from the render into `generated/advent/final/`, one per segment plus the title and summary cards.
+
+| still | render s | what it showed |
+|---|---|---|
+| `06_title.png` | 2.6 | the title card: "today we learn about / jetting / in unbound" in green |
+| `06_seg1.png` | 4.8 | the light in the split view, "1 / 4", green "directional jetting", the shared body and the note |
+| `06_seg2.png` | 6.9 | the 3 x 3 up grid, note "nine ways up" |
+| `06_seg3.png` | 7.7 | the medium against the night sky, DOWN and JET lit, note "advanced: LCtrl jets down" |
+| `06_seg4.png` | 8.8 | the sideways grid with the logo's U in the centre, note "eight ways sideways" |
+| `06_seg5.png` | 9.7 | the down grid, note "nine ways down" |
+| `06_seg6.png` | 12.8 | "2 / 4", "hover": the heavy with its jet trail above the roof edge, the flag stand below, note "it stops over the flag" |
+| `06_seg7.png` | 15.5 | "3 / 4", "ground effect", no note: both mediums just above the roof with UP and JET lit; the core medium (left) over a cyan ground-effect pool on the roof, the deep medium (right) with a pale jet column and no pool |
+| `06_seg8.png` | 19.5 | "4 / 4", "dash": the dasher and the jetter seen from the follow camera, note "near: dash (cyan shell). far: jet, same energy" |
+| `06_summary.png` | 24.0 | the summary card: four rows, keys in green, bodies in white |
