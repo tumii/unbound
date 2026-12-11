@@ -279,6 +279,31 @@ cc_test(
     ],
 )
 
+# Whether the kernel would end or stick one round on an agent at one tick, read-only.
+cc_library(
+    name = "round_contact",
+    srcs = ["round_contact.cpp"],
+    hdrs = ["round_contact.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//unbound/common:extension",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/game:direct_hit",
+        "//unbound/kinematics:buckler",
+        "//unbound/kinematics:buckler_dome",
+        "//unbound/kinematics:projectile",
+        "//unbound/kinematics:suit",
+        "//unbound/kinematics:volume",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
+        "//unbound/state:projectile",
+    ],
+)
+
 # The catch-up clock: a late event presented from its start on a quadratic time warp.
 cc_library(
     name = "catch_up_clock",
