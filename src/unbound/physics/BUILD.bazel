@@ -2958,3 +2958,22 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# The late-judgement helpers: backDate's lag formula, frameAgent's presence rule, judgedAt and
+# landJudged.
+cc_test(
+    name = "late_judge_test",
+    srcs = ["late_judge_test.cc"],
+    deps = [
+        ":sim",
+        ":types",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
