@@ -637,6 +637,7 @@ int main(int argc, char** argv) {
     unbound::visibility::KnowledgeTracker knowledge_tracker;
     unbound::TeamKnowledge const* knowledge = nullptr;
     bool free_camera_failed = false;
+    unbound::app::MaxRangeElevationCache max_range_cache;
     auto const render_tick = [&](std::int64_t tick, unbound::PlayerInputState const& in,
                                  bool want_screenshot, std::int64_t shot_ms) {
         std::optional<unbound::CameraPose> const free_pose =
@@ -822,6 +823,10 @@ int main(int argc, char** argv) {
             unbound::app::ballisticTilts(world.agents, map, unbound::effectiveConstraint(world));
         scene.crosshair_launch_elevation_rad = unbound::app::crosshairLaunchElevation(
             scene.ballistic_tilts, unbound::app::crosshairOwner(scene));
+        scene.crosshair_out_of_reach = unbound::app::crosshairOutOfReach(
+            scene.ballistic_tilts, unbound::app::crosshairOwner(scene));
+        scene.crosshair_max_range_elevation_rad =
+            unbound::app::crosshairMaxRangeElevation(scene, max_range_cache);
         if (script.scoreboard) {
             scene.show_scoreboard = true;
             scene.scoreboard =

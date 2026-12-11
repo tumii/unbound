@@ -5,6 +5,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -25,6 +26,7 @@
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/tuning.hpp"
+#include "unbound/kinematics/weapon.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/kinematics/wrist_laser.hpp"
 #include "unbound/state/agent.hpp"
@@ -618,6 +620,178 @@ TEST(CrosshairLaunchElevationTest, TheOwnersFirstEntryElseNullopt) {
     EXPECT_FALSE(crosshairLaunchElevation(tilts, 3U).has_value());
     EXPECT_FALSE(crosshairLaunchElevation(tilts, std::nullopt).has_value());
     EXPECT_FALSE(crosshairLaunchElevation({}, 1U).has_value());
+}
+
+// --- reaches ---
+
+// A floor wide enough that a laser can land past the grenade launcher L's reach.
+GameMap veryWideFlatFloor() {
+    constexpr std::uint32_t k_n = 401;
+    constexpr double k_cell = 2000.0;
+    GameMap map;
+    map_fixtures_detail::initExtent(&map, k_n, k_n, k_cell);
+    map.layers.push_back(
+        map_fixtures_detail::buildLayer(k_n, k_n, k_cell, [](double, double) { return 0.0; }));
+    buildRegionIndex(&map);
+    return map;
+}
+
+PlayerState grenadeHeavyLookingAt(double ahead_mm) {
+    PlayerState p = agentAt(k_heavy_id, suit::SuitType::k_heavy, 0.0);
+    equip(p, k_w4, WeaponType::k_grenade_launcher_l);
+    p.live.look.view_pitch = pitchOnFloorAhead(p, ahead_mm);
+    return p;
+}
+
+TEST(BallisticTiltsTest, AMarkInReachGivesAnEntryThatReaches) {
+    GameMap const map = wideFlatFloor();
+    std::vector<PlayerState> const agents{mortarHeavy()};
+    std::vector<BallisticTilt> const tilts = ballisticTilts(agents, map, freeHeading());
+    ASSERT_EQ(tilts.size(), 1U);
+    EXPECT_TRUE(tilts[0].reaches);
+}
+
+TEST(BallisticTiltsTest, AMarkOutOfReachGivesAnEntryThatDoesNotReachAndTheCacheCopiesIt) {
+    GameMap const map = veryWideFlatFloor();
+    std::vector<PlayerState> const agents{grenadeHeavyLookingAt(350'000.0)};
+    std::optional<BallisticLaunch> const launch =
+        drawnBallisticLaunch(agents, map, freeHeading(), agents[0]);
+    ASSERT_TRUE(launch.has_value());
+    ASSERT_FALSE(launch->reaches);  // premise: 350 m is past the grenade launcher L's reach
+    std::vector<BallisticTilt> const tilts = ballisticTilts(agents, map, freeHeading());
+    ASSERT_EQ(tilts.size(), 1U);
+    EXPECT_FALSE(tilts[0].reaches);
+    BallisticTiltCache cache;
+    std::vector<BallisticTilt> const& cached =
+        cache.update(TickPoint{}, agents, map, freeHeading());
+    ASSERT_EQ(cached.size(), 1U);
+    EXPECT_FALSE(cached[0].reaches);
+}
+
+TEST(BallisticTiltsTest, TheSameGrenadeLauncherReachesANearMark) {
+    GameMap const map = veryWideFlatFloor();
+    std::vector<PlayerState> const agents{grenadeHeavyLookingAt(40'000.0)};
+    std::vector<BallisticTilt> const tilts = ballisticTilts(agents, map, freeHeading());
+    ASSERT_EQ(tilts.size(), 1U);
+    EXPECT_TRUE(tilts[0].reaches);
+}
+
+// --- crosshairOutOfReach ---
+
+BallisticTilt tiltOfAgent(std::uint64_t id, bool reaches) {
+    BallisticTilt t;
+    t.agent_id = id;
+    t.reaches = reaches;
+    return t;
+}
+
+TEST(CrosshairOutOfReachTest, FalseWithoutAnOwnerOrWithoutItsEntry) {
+    std::vector<BallisticTilt> const tilts{tiltOfAgent(1, false)};
+    EXPECT_FALSE(crosshairOutOfReach(tilts, std::nullopt));
+    EXPECT_FALSE(crosshairOutOfReach(tilts, 2U));
+    EXPECT_FALSE(crosshairOutOfReach({}, 1U));
+}
+
+TEST(CrosshairOutOfReachTest, FollowsTheOwnersReaches) {
+    EXPECT_TRUE(crosshairOutOfReach(std::vector<BallisticTilt>{tiltOfAgent(1, false)}, 1U));
+    EXPECT_FALSE(crosshairOutOfReach(std::vector<BallisticTilt>{tiltOfAgent(1, true)}, 1U));
+}
+
+TEST(CrosshairOutOfReachTest, TheFirstMatchingEntryWins) {
+    std::vector<BallisticTilt> const out_first{tiltOfAgent(3, true), tiltOfAgent(1, false),
+                                               tiltOfAgent(1, true)};
+    EXPECT_TRUE(crosshairOutOfReach(out_first, 1U));
+    std::vector<BallisticTilt> const in_first{tiltOfAgent(1, true), tiltOfAgent(1, false)};
+    EXPECT_FALSE(crosshairOutOfReach(in_first, 1U));
+}
+
+// --- MaxRangeElevationCache ---
+
+TEST(MaxRangeElevationCacheTest, AWeaponWithoutBallisticAimGivesNullopt) {
+    MaxRangeElevationCache cache;
+    for (WeaponType const w : {WeaponType::k_none, WeaponType::k_sword, WeaponType::k_railgun}) {
+        ASSERT_FALSE(hasBallisticAim(w));
+        EXPECT_FALSE(cache.elevation(w).has_value()) << static_cast<int>(w);
+    }
+}
+
+TEST(MaxRangeElevationCacheTest, ABallisticWeaponGivesItsLevelMaxRangeElevationWithEqualBits) {
+    MaxRangeElevationCache cache;
+    for (WeaponType const w : {WeaponType::k_mortar, WeaponType::k_grenade_launcher_l}) {
+        ASSERT_TRUE(hasBallisticAim(w));
+        std::optional<double> const first = cache.elevation(w);
+        ASSERT_TRUE(first.has_value());
+        EXPECT_EQ(*first, levelMaxRangeElevation(w));
+        std::optional<double> const second = cache.elevation(w);
+        ASSERT_TRUE(second.has_value());
+        EXPECT_EQ(std::bit_cast<std::uint64_t>(*second), std::bit_cast<std::uint64_t>(*first));
+    }
+}
+
+// --- crosshairMaxRangeElevation ---
+
+FrameScene sceneWithMortarEgo() {
+    FrameScene scene;
+    scene.ego = mortarHeavy();
+    scene.ego_has_body = true;
+    return scene;
+}
+
+TEST(CrosshairMaxRangeElevationTest, TheEgoWithABodyReadsItsWeapon) {
+    FrameScene const scene = sceneWithMortarEgo();
+    MaxRangeElevationCache cache;
+    std::optional<double> const e = crosshairMaxRangeElevation(scene, cache);
+    ASSERT_TRUE(e.has_value());
+    EXPECT_EQ(*e, levelMaxRangeElevation(WeaponType::k_mortar));
+}
+
+TEST(CrosshairMaxRangeElevationTest, NoBodyAndNoFollowGivesNullopt) {
+    FrameScene scene = sceneWithMortarEgo();
+    scene.ego_has_body = false;
+    MaxRangeElevationCache cache;
+    EXPECT_FALSE(crosshairMaxRangeElevation(scene, cache).has_value());
+}
+
+TEST(CrosshairMaxRangeElevationTest, AFirstPersonFollowReadsTheFollowedAgentsWeapon) {
+    FrameScene scene = sceneWithMortarEgo();
+    scene.follow_state = grenadeHeavyLookingAt(30'000.0);
+    scene.follow_state.spawn.agent_id = k_light_id;
+    scene.follow_active = true;
+    scene.follow_first_person = true;
+    MaxRangeElevationCache cache;
+    std::optional<double> const e = crosshairMaxRangeElevation(scene, cache);
+    ASSERT_TRUE(e.has_value());
+    EXPECT_EQ(*e, levelMaxRangeElevation(WeaponType::k_grenade_launcher_l));
+}
+
+TEST(CrosshairMaxRangeElevationTest, AThirdPersonFollowGivesNulloptEvenWithAnEgoBody) {
+    FrameScene scene = sceneWithMortarEgo();
+    scene.follow_state = grenadeHeavyLookingAt(30'000.0);
+    scene.follow_active = true;
+    scene.follow_first_person = false;
+    MaxRangeElevationCache cache;
+    EXPECT_FALSE(crosshairMaxRangeElevation(scene, cache).has_value());
+}
+
+TEST(CrosshairMaxRangeElevationTest, AMeleeSwingShowsTheMeleeWeaponsCrosshairWhichHasNoShaft) {
+    FrameScene scene = sceneWithMortarEgo();
+    scene.ego.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
+        WeaponType::k_sword;
+    scene.ego.live.melee.swing_remaining_ns = 100'000'000 * ns;
+    MaxRangeElevationCache cache;
+    EXPECT_FALSE(crosshairMaxRangeElevation(scene, cache).has_value());
+}
+
+TEST(CrosshairMaxRangeElevationTest, ARaisedBucklerKeepsTheCurrentGunsShaftEvenMidSwing) {
+    FrameScene scene = sceneWithMortarEgo();
+    scene.ego.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
+        WeaponType::k_buckler;
+    scene.ego.live.melee.deployed = true;
+    scene.ego.live.melee.swing_remaining_ns = 100'000'000 * ns;
+    MaxRangeElevationCache cache;
+    std::optional<double> const e = crosshairMaxRangeElevation(scene, cache);
+    ASSERT_TRUE(e.has_value());
+    EXPECT_EQ(*e, levelMaxRangeElevation(WeaponType::k_mortar));
 }
 
 }  // namespace

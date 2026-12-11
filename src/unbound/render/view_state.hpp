@@ -348,6 +348,20 @@ struct HudState {
     ///   (`crosshair_launch_elevation_rad`); `buildHudState` leaves it 0. The rings drawn with the
     ///   crosshair (the hurt ring) stay at the element's own centre (crosshair_anchor_override).
     float crosshair_offset_y_px = 0.0f;
+    /// \brief Whether the crosshair draws its tilt marks this frame: the link from the moved
+    ///   crosshair to the viewport centre and the centre tick or X (`render::crosshairTiltMarks`).
+    ///   The 3D backend sets it to `crosshair_hud && scene.crosshair_launch_elevation_rad`;
+    ///   `buildHudState` and the 2D backend leave it false.
+    bool crosshair_tilted = false;
+    /// \brief With `crosshair_tilted`: the centre mark is the out-of-reach X, not the tick. False
+    ///   otherwise.
+    bool crosshair_out_of_reach = false;
+    /// \brief How far below the drawn crosshair centre (the anchor moved by
+    ///   `crosshair_offset_y_px`) an `extend=max_range` line's end reaches before the drawer's cap
+    ///   (`render::crosshairShaftEnd`), px, or nullopt (lines draw as authored). The 3D backend
+    ///   sets it from `render::crosshairReachDropPx` while `crosshair_hud` and the scene's
+    ///   max-range elevation are set; others leave it nullopt.
+    std::optional<float> crosshair_reach_drop_px;
     /// \brief Where the `crosshair` element centres this frame instead of its layout anchor, in
     ///   logical px (render::crosshairCentre); std::nullopt = the anchor. The 2D backend sets it
     ///   every frame to the mouse (window px / UiViewport::scale), the aim point of the slice

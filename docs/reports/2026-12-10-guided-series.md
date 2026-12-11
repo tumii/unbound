@@ -1,4 +1,4 @@
-Next: D11, O5
+Next: D14, O7
 
 # Guided shoulder weapons series, then the advent learning series
 
@@ -17,6 +17,9 @@ Plans: PLAN-guided-arm-frame, PLAN-guided-toggle, PLAN-guided-reach, PLAN-guided
 - D8: toggle's HUD row fix (a too-wide row name is drawn smaller to fit beside its key badge) judged by me from a new batch at 720p and 1080p after the critic's verdict, without a second critic run.
 - D9: the plan's playtest IDs P-WPN-102/103 collided with an existing step; filed as P-WPN-103/104, and the existing P-WPN-102 rewritten for the guided latch.
 - D10: guided reach left the kernel hashes unchanged although its plan expected a re-pin; the reviewer confirmed no identity scenario reaches the ballistic aim (guided starts off, no laser press), filed as ISSUE 26-09-27-02 (b). Its playtest step was renumbered P-WPN-104 -> P-WPN-105.
+- D11: the guided-crosshair plan assumed a 90 degree vertical FOV; 90 is horizontal (about 59 vertical at 16:9), so the mortar's max-range shaft ran through the key caps and compass to the screen edge. Round 1 caps the extended shaft at a quarter of the viewport height and ends a capped shaft with a small downward chevron; grenade launchers stay uncapped. Tick widened and X enlarged in the same round.
+- D12: advent 06 s2_big's follow camera pinned the diving medium visually to the roof edge; round 1 replaces the follow key with one fixed pose framing the whole dive.
+- D13: advent 06 s1 up grid's back row read as falling under the 35 degree look-down (real rise 0.8-2.1 m); round 1 refits s1_grid at 12 degrees elevation. s2_grid stays; its weak forward/back read goes to the planner.
 
 ## Open points
 
@@ -53,4 +56,22 @@ Checklist: STATUS unchanged (versions unchanged: hashes did not move); status/co
 During replay playback the keymap lights the followed agent's recorded keys and shows under the gameplay HUD alone; `advent_config` writes a `keys` HUD set for captures. No fix round; reviewer_low mergeable. Unphotographed: the scene viewer cannot play a replay, so the lit caps are P-REP-64 only. Nits: the `keys` set has no test (the plan's test contract names none); the smoke relies on `SpoolPublisher::publish` setting `replay_playback.active`, which its header does not state.
 MERGED 8814e3c (966 unit, smoke 22/22).
 Checklist: STATUS unchanged (summary holds); status/network.md touched: replay bullet, replayed keys on the keymap and the keys capture set; issues unchanged; PLAYTEST touched: P-REP-64; KEYS unchanged (no binding); MAP unchanged (no header added, moved or deleted); plan deleted; worktree and branch removed; no journals.
+### PLAN-guided-crosshair
+The guided crosshair now links to the screen centre, with a "+" while the mark is in reach and an "x" when it is out of reach; the grenade and mortar shafts reach toward the level max-range mark. At the default FOV the mortar's shaft is cut at a quarter of the viewport height and ends in a chevron (D11). Round 1 also added the HUD to the scene script and the `extend` contract; reviewer and critic both rated it mergeable after round 1.
+MERGED 4abf85f (967 unit, 22 smoke; main merged into the branch first because keys-hud touched HudState).
+Checklist:
+- STATUS unchanged: no summary line changed.
+- status: touched presentation.md, the crosshair sentence.
+- issues: 26-09-12-00 (e) rewritten to the pinned-ladder clamp; 26-12-11-02 filed, with its link in crosshair_tilt.hpp.
+- PLAYTEST: P-HUD-67/68 added; the plan's 63/64 collided and were renumbered; maps changed from testbed to an open 400 m map.
+- KEYS unchanged: no binding.
+- MAP: touched the render HUD list (crosshair_tilt).
+- Plan deleted; worktree and branch removed; no journals.
+- O5: the crosshair critic's notes for the developer:
+  - the chevron reads as an arrow (ISSUE 26-12-11-02);
+  - the link merges with the shipped shafts and so is only visible on custom crosshairs;
+  - out of reach, the mortar still draws a half-screen line;
+  - the ladder pins at the top edge (issue (e)).
+- O6: the plan's goal "the shaft's bottom is the max-range mark in both modes" holds only for the grenade launchers at the default FOV. For the mortar, decide whether the chevron cue is enough or whether the default FOV or the mortar's design should change.
+
 ## Points of attention
