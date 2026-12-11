@@ -3,10 +3,11 @@
 
 # The hit marker over the crosshair, each look at 1280x720 and 1920x1080, in 3D (first person) and
 # 2D, on `ubd_tutorial` with the shipped HUD: confirmed (red X), blocked (the X in the buckler's
-# blue), predicted (the thin white X alone) and both (the thin white X under the red one).
+# blue), predicted (the thin white X alone) and both (the predicted X under the confirmed one).
 # Correct: each X centred on the crosshair, the same size in both sizes relative to the screen;
-# blocked clearly blue and told apart from red at a glance; predicted thinner and white; in both
-# the white X visible under the red one. Wrong: an X away from the crosshair or in a corner, a
+# blocked clearly blue and told apart from red at a glance; predicted thinner and white; both
+# looks the same as confirmed (the confirmed X covers the predicted one; a hit that turns
+# confirmed replaces the white X). Wrong: an X away from the crosshair or in a corner, a
 # blocked X that reads red or purple, a predicted X as thick as the confirmed one.
 # Over-corrected: a marker large enough to hide the target behind the crosshair.
 # Run `bazel build //tools/scene_viewer` first; this only runs the already-built binary.

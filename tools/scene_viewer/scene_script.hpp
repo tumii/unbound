@@ -69,7 +69,8 @@ enum class SceneBackend { k_3d, k_2d };
 /// \detail `k_confirmed`: the confirmed X in its normal colour. `k_blocked`: the confirmed X in the
 ///   blocked colour (the buckler's). `k_predicted`: the thin white predicted X alone. `k_both`:
 ///   the predicted X under the confirmed X in its normal colour, as a joined client sees a
-///   prediction the host confirmed.
+///   prediction the host confirmed; the confirmed X covers the predicted one, so the shot looks
+///   the same as `k_confirmed`.
 enum class SceneHitMarker { k_confirmed, k_blocked, k_predicted, k_both };
 
 /// \brief Which Player Debug tab `--debug-tab player|timing|controls` selects. Any other value is
