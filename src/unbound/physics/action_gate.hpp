@@ -30,7 +30,8 @@
 namespace unbound {
 
 /// \brief How far an authored spawn's `basis.origin` may lie from the origin the server derives
-///   from its own stepped author state (the client correction smoother's teleport threshold).
+///   from its own stepped author state (a tuning value; independent of the client's render-side
+///   correction smoothing).
 inline constexpr ExactLength k_action_origin_tolerance_mm = 2000 * mm;
 
 /// \brief How far an authored spawn's `basis.shooter_velocity` may differ from the server's
