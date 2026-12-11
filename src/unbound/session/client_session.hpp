@@ -94,8 +94,10 @@ namespace unbound {
 ///   k_unspawned_agent_id; after the predict
 ///   steps, `clientOwnActions(<their actions>)` (empty while the connection is lost); the presented
 ///   world (predicted agents, reconstructed remote projectiles, own predicted shots, the explosion
-///   feed) goes to `clientWorld` just before it is published, so an iteration without a client
-///   (awaiting a map Welcome) records no world. A k_session_info whose map_name differs from the
+///   feed's true stamps, RemoteExplosionFeed::explosions) goes to `clientWorld` just before it is
+///   published, so an iteration without a client (awaiting a map Welcome) records no world; the
+///   published view gets RemoteExplosionFeed::presented (late blasts on the catch-up clock)
+///   instead. A k_session_info whose map_name differs from the
 ///   last one begins a map (`beginMap(stemOfMapPath(map_name))`; the first announced map begins the
 ///   first). An adopted main-loop k_welcome restarts the recording (`RecordingSession::restartMap`
 ///   under the stem of the last begun map name: a new file when recording, an empty ring and live
@@ -153,6 +155,10 @@ namespace unbound {
 ///   start time plus the step's offset (10 ms per step), leads each newly led blast in the sound
 ///   lead and in RemoteExplosionFeed::lead stamped at its predicted tick, and plays k_hit_local on
 ///   PredictedTick::local_hit. A delivered own k_explosion is held in the client's OwnBlastLeads.
+///   Remote rounds: the reconstructor hides a round where it meets an agent as the client
+///   predicts it (its round trip set from the smoothed RTT), every detonation it reports is led
+///   as a sound at once, and the detonations of never-hidden rounds
+///   (leadableDetonations) are led into RemoteExplosionFeed::lead stamped at their tick.
 ///   The consumed input's edges reach the first step of a pass only, and a pass with no step due
 ///   consumes nothing.
 ///   `voice_buffer` (nullable: no voice requests) carries the player's VoiceRequests; a new

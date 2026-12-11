@@ -468,7 +468,10 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // fast-forwards them into their impact/despawn -- they vanish (while the
     // explosion they spawn survives, since it's static). Reconstructed from
     // reliable events at full rate instead (RemoteProjectileReconstructor,
-    // RemoteExplosionFeed below), never sampled from 20 Hz snapshots.
+    // RemoteExplosionFeed below), never sampled from 20 Hz snapshots. A
+    // reconstructed round hides where it meets an agent as this client
+    // predicts that agent, and shows again when no server end event follows
+    // within the smoothed round trip plus a grace (setRoundTrip).
     // Reliable one-shot sub-stream: unwraps the host's envelopes (hit confirms,
     // game events, action verdicts, ...) and acks them. Its clock is this loop's own iteration
     // count -- the stream never reads a wall clock. Every payload goes out again on the joined
@@ -479,7 +482,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     std::int64_t reliable_now_ticks = 0;
     RemoteProjectileReconstructor remote_reconstructor(joiner_link.local_id);
     // The source of every drawn explosion: the server's from the reliable event stream at full
-    // rate plus own blasts led at their predicted tick (see client/remote_explosion_feed.hpp).
+    // rate, own blasts led at their predicted tick and the detonations of never-hidden remote
+    // rounds (see client/remote_explosion_feed.hpp). Drawn on the catch-up clock (presented()),
+    // recorded at the true stamps (explosions()).
     RemoteExplosionFeed remote_explosions;
     // Redundant input buffer: we send the last N *stamped* inputs every packet
     // so the server can reconstruct every one despite loss/reorder (tick-tags
@@ -509,7 +514,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // Every agent's last observed position, where a k_kill's death cue is placed.
     std::map<std::uint64_t, SoundVec3> kill_positions;
     // Plays each detonation of the reconstructor's last step as a remote explosion now and holds
-    // it as led, so the server's own k_explosion for it does not play again.
+    // it as led, so the server's own k_explosion for it does not play again. The detonations of
+    // rounds never hidden on an agent contact are also led into the explosion feed as visuals,
+    // stamped at their detonation tick, so a catch-up detonation warps from there.
     auto const lead_detonations = [&] {
         std::int64_t const now_ns = nowNs();
         for (ExplosionEvent const& detonation : remote_reconstructor.detonations()) {
@@ -522,6 +529,12 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                                                 .play_at_ns = now_ns,
                                                 .tape_epoch_ns = spool.live_epoch_ns});
             led_explosions.lead(detonation.projectile_id, position, now_ns);
+        }
+        for (ExplosionEvent const& detonation : remote_reconstructor.leadableDetonations()) {
+            remote_explosions.lead(detonation.projectile_id,
+                                   Explosion{.position = detonation.position,
+                                             .source_weapon = detonation.weapon,
+                                             .spawn_timestamp = detonation.tick});
         }
     };
     // Lists the remote rounds the reconstructor's last step removed unpublished as ended rounds,
@@ -736,6 +749,10 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         if (was_reconnect || first_real_id || was_map_change) {
                             remote_reconstructor =
                                 RemoteProjectileReconstructor{joiner_link.local_id};
+                            if (rtt_ewma_ns >= 0.0) {
+                                remote_reconstructor.setRoundTrip(
+                                    fromNanos(std::llround(rtt_ewma_ns)));
+                            }
                             led_explosions.clear();
                             own_blast_leads.clear();
                             kill_positions.clear();
@@ -900,6 +917,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                             rtt_ewma_ns = nextRttEwmaNs(rtt_ewma_ns, sample_ns);
                             stamp_ticks = stampTicksAfterSnapshot(rtt_ewma_ns);
                             session_view.setPing(NetworkPing{true, rtt_ewma_ns / 1'000'000.0});
+                            remote_reconstructor.setRoundTrip(fromNanos(std::llround(rtt_ewma_ns)));
                         }
                         break;
                     }
@@ -1296,8 +1314,10 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             if (p.spawn.owner == joiner_link.local_id) own_shots.push_back(p);
         }
         // Overwrite wholesale (never merged): the feed is the source of every
-        // drawn explosion, the server's plus own blasts led at their predicted
-        // tick (see client/remote_explosion_feed.hpp).
+        // drawn explosion, the server's plus blasts led at their predicted
+        // tick (see client/remote_explosion_feed.hpp). These are the true
+        // stamps the recording keeps; the published view gets presented()
+        // below.
         remote_explosions.prune(client->tick());
         render_world.explosions = remote_explosions.explosions();
         if (!reconstructor_stepped) {
@@ -1340,6 +1360,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         remote_corrections.advanceTick();
         remote_looks.advanceTick(client->state(), joiner_link.local_id);
         replay.clientWorld(render_world, client->presentation());
+        // Drawn on the catch-up clock: a late blast plays from its first frame.
+        render_world.explosions = remote_explosions.presented(client->tick());
         session_view.setReplayStatus(replay.status());
         session_view.setWorld(
             render_world, joiner_link.local_id,
