@@ -1,0 +1,3 @@
+# s1_top.track.ubd: scene 1 path shot, straight down over the omni run (eye 1 mm toward -y, so +y is the
+# top of the frame and +x its right); the run goes left to right and the weave shows as up and down.
+pose    @0 eye -135600,-1,98000 at -135600,0,-2000 fov 60

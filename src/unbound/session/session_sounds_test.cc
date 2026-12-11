@@ -591,6 +591,23 @@ TEST(PublishHitConfirmationTest, NeitherLeavesABlockedLastHitUnchanged) {
     EXPECT_TRUE(hit.blocked);
 }
 
+// The authoritative paths publish only the confirmed stage: one marker, never a predicted one.
+TEST(PublishHitConfirmationTest, AConfirmingEventPublishesNoPredictedStage) {
+    SessionViewBuilder builder;
+    WorldStepEvents events;
+    events.damage.push_back(damage(0, 5, 10));
+    publishHitConfirmation(events, /*local_agent_id=*/0, k_now, &builder);
+    EXPECT_FALSE(publishedHit(builder).predicted_available);
+}
+
+TEST(PublishHitConfirmationTest, ABlockedOnlyTickPublishesNoPredictedStage) {
+    SessionViewBuilder builder;
+    WorldStepEvents events;
+    events.buckler_blocks.push_back(blockOf(0, 5));
+    publishHitConfirmation(events, /*local_agent_id=*/0, k_now, &builder);
+    EXPECT_FALSE(publishedHit(builder).predicted_available);
+}
+
 // ---- produceAuthoritativeSounds ----------------------------------------------------------
 
 TEST(ProduceAuthoritativeSoundsTest, NothingAloftAndNoEventsPushNothing) {

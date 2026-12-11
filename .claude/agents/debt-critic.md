@@ -31,7 +31,8 @@ You change nothing and you write no files; your report is your output.
 
 # The three questions
 
-1. **What is overdue?** Playtest steps in `PLAYTEST.md` that `git log -S'<step id>'` shows are older than two weeks and nobody has confirmed.
+1. **What is overdue?** Playtest steps in `PLAYTEST.md` that `git log -S'<step id>'` shows are older than three weeks and nobody has confirmed, and the open-step count against the target of 150 (`docs/ORCHESTRATION.md`, "PLAYTEST.md").
+  Steps that break the playtest rules there: a criterion an existing test now asserts (name the test), an expectation relative to an earlier build, a setup that no longer runs (a map, key, command or fixture that is gone), a "judge whether" question that should be a `Decide:` issue.
   Issue files titled `Decide: ...` or awaiting a playtest, filed (the `YY-MM-DD` in the name) two weeks back or more with no follow-up; issues no code links to (`python3 scripts/check_docs_refs.py --orphans`).
   Plans in `docs/plans/` that are `in-progress` with no commit in a week, or `ready` for more than a month.
   Claims in `STATUS.md` marked unverified; `STATUS.md` over its 30 KB cap; a `docs/status/` area file past about 15 KB.

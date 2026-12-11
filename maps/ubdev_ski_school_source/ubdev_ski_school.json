@@ -1,0 +1,72 @@
+{
+  "name": "ubdev_ski_school",
+  "cell_size_mm": 2000,
+  "refine": 2,
+  "layers": [
+    {
+      "heightmap": "ubdev_ski_school_layer0.png",
+      "z_zero_mm": -25000,
+      "z_step_mm": 1,
+      "grid_color": [
+        0.3,
+        0.8,
+        0.35,
+        0.45
+      ],
+      "height_line_color": [
+        0.5,
+        0.32,
+        0.15,
+        0.45
+      ]
+    }
+  ],
+  "structure_outline_color": [
+    0.75,
+    0.0,
+    1.0,
+    1.0
+  ],
+  "skybox": {
+    "equirect": "skybox/kloppenheim_06_puresky.jpg",
+    "face_size": 512,
+    "yaw_deg": 0.0,
+    "stars": false
+  },
+  "structures": [
+    {
+      "kind": "box",
+      "center_mm": [
+        30000,
+        -125000,
+        10750
+      ],
+      "half_mm": [
+        100000,
+        500,
+        6000
+      ]
+    }
+  ],
+  "spawn_zones": [
+    {
+      "shape": "circle",
+      "center_mm": [
+        -200000,
+        -150000
+      ],
+      "radius_mm": 8000,
+      "team": 1
+    },
+    {
+      "shape": "circle",
+      "center_mm": [
+        200000,
+        150000
+      ],
+      "radius_mm": 8000,
+      "team": 2
+    }
+  ],
+  "objectives": []
+}

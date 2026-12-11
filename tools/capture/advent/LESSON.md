@@ -8,14 +8,14 @@ python3 tools/capture/advent/lesson.py NN [--sections DIR] [--work DIR] [--out F
 
 - `NN` is two decimal digits; the lesson file is `tools/capture/advent/NN/lesson.json`. `NN` need not be in `series.json`, which gives only the timing and the ad text.
 - `--sections` (default `<main>/generated/advent/NN`) holds the captures the lesson names.
-- `--work` (default `<checkout>/generated/advent/NN/lesson`) receives `logo_from.png`, `logo.png`, `title.png`, `u_tile.png` (only with a `"U"` grid tile), `panel_<k>.png`, `summary.png`, `ad.png`, `segment_<k>.mp4` and `assembly.json`.
+- `--work` (default `<checkout>/generated/advent/NN/lesson`) receives `logo_from.png`, `logo.png`, `title.png`, `u_tile.png` (only with a `"U"` grid tile), `panel_<k>.png`, `summary.png`, `outro_title.png` (only with an outro), `ad.png`, `segment_<k>.mp4`, `outro_<j>.mp4` (one per outro clip) and `assembly.json`.
 - `--out` (default `<main>/generated/advent/final/NN.mp4`) is the finished video.
 - `--dry-run` measures the captures and prints the edit list as JSON; it writes nothing.
 - Exit codes:
   - 0 done;
   - 1 an external tool failed (`lesson: <tool> failed`: ffprobe, ffmpeg, rsvg-convert, make_logo_anim, make_title, make_ad, edit.py);
   - 2 bad command line, bad `series.json`, no lesson file, a bad lesson file (`lesson: <message>`), or git failing while a default directory is needed (git runs only for the options not given);
-  - 3 nothing rendered because a capture is missing (`lesson: missing PATH` each), a capture is shorter than its use, or a segment or `summary_ms` is not longer than `fade_ms`.
+  - 3 nothing rendered because a capture is missing (`lesson: missing PATH` each), a capture (an outro clip's too) is shorter than its use, or a segment, `summary_ms` or an outro clip is not longer than `fade_ms` (`lesson: outro.clips[j] is M ms, not longer than fade_ms`).
 
 ## The lesson file
 
@@ -32,7 +32,10 @@ python3 tools/capture/advent/lesson.py NN [--sections DIR] [--work DIR] [--out F
      "duration_ms": 3000, "point": 1, "body": "everyone does it"}
   ],
   "summary_ms": 4000,
-  "summary": [{"key": "ground effect", "body": "more lift near the floor"}]
+  "summary": [{"key": "ground effect", "body": "more lift near the floor"}],
+  "outro": {"title": "... and shenanigans",
+            "clips": [{"file": "finale_pov.mp4", "in_ms": 100, "out_ms": 3100},
+                      {"file": "finale_stay.mp4", "in_ms": 100, "out_ms": 3100}]}
 }
 ```
 
@@ -50,7 +53,8 @@ python3 tools/capture/advent/lesson.py NN [--sections DIR] [--work DIR] [--out F
 - A file is a name without `/` or `\` ending in `.mp4`.
 - Every text (`kicker`, `title`, points, bodies, notes, summary keys and bodies) is printable ASCII (space to `~`) and not only spaces.
 - `summary`: 1 to 6 rows, a `key` of at most 19 characters and 520 px, a `body` of at most 52 characters and 1000 px (widths as below).
-- No other key is allowed; `load_lesson` names the first violation (`lesson`, `segments[i]`, `segments[i].grid[j]` or `summary[i]`).
+- `outro` (optional): a full-screen finale after the summary. `title` is a text in the logo alphabet, shown as a title card with the default tagline `in Unbound` and no kicker; `clips` is a list of 1 to 4 `{"file", "in_ms", "out_ms"}` (`in_ms` at least 0, `out_ms` above `in_ms`, in the capture's clock), each fitted to 1920 × 1080 on black with no info column, speed mark or hold, with the capture's audio or silence when it has none. Every clip must be longer than `fade_ms`.
+- No other key is allowed; `load_lesson` names the first violation (`lesson`, `segments[i]`, `segments[i].grid[j]`, `summary[i]`, `outro` or `outro.clips[j]`).
 
 ## Layout
 
@@ -78,11 +82,12 @@ Split: the capture scaled to fit 1536 × 1080 keeping its aspect, centred on bla
 
 ## Order and length
 
-Clips: `logo_from.png` (`logo_hold_ms + logo_fade_ms`), `logo.png` (`logo_ms - logo_hold_ms`, crossfaded in over `logo_fade_ms`), `title.png` (`title_ms`), each segment, `summary.png` (`summary_ms`), `ad.png` (`ad_ms`).
-The title, the first segment, every segment whose `point` differs from the previous one, the summary and the ad join by a `fade_ms` fade through black; a segment with the previous segment's `point` joins by a cut. With `fade_ms` 0 every join is a cut.
+Clips: `logo_from.png` (`logo_hold_ms + logo_fade_ms`), `logo.png` (`logo_ms - logo_hold_ms`, crossfaded in over `logo_fade_ms`), `title.png` (`title_ms`), each segment, `summary.png` (`summary_ms`), with an outro `outro_title.png` (`title_ms`) and each outro clip (`out_ms - in_ms`), `ad.png` (`ad_ms`).
+The title, the first segment, every segment whose `point` differs from the previous one, the summary, the outro title card, the first outro clip and the ad join by a `fade_ms` fade through black; a segment with the previous segment's `point` and every outro clip after the first join by a cut. With `fade_ms` 0 every join is a cut.
 
 ```
 length = logo_ms + title_ms + sum(segments) + summary_ms + ad_ms - (runs + 3) * fade_ms
 ```
 
 `runs` is the number of maximal runs of equal `point` among consecutive segments; a split lasts `out_ms - in_ms`, a grid `duration_ms`, each plus its `hold_ms`.
+With an outro the length grows by `title_ms + sum(out_ms - in_ms over its clips) - 2 * fade_ms`.

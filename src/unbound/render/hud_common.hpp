@@ -6,10 +6,12 @@
 #include <SDL3/SDL.h>
 #include <imgui.h>
 
+#include <cstdint>
 #include <span>
 #include <vector>
 
 #include "src/unbound/render/renderer_api.hpp"
+#include "src/unbound/render/session_types.hpp"
 #include "src/unbound/render/view_state.hpp"
 #include "src/unbound/ui/scoreboard_layout.hpp"
 #include "src/unbound/ui/tutorial_view.hpp"
@@ -32,6 +34,27 @@ namespace unbound::render {
 ///   mouse cursor) in `color`.
 /// \pre An ImGui frame is open.
 void drawHitMarker(float center_x, float center_y, ImU32 color);
+
+/// \brief Which hit-marker stages draw in one frame.
+struct HitMarkersShown {
+    /// \brief The predicted stage: the thin white X (drawPredictedHitMarker).
+    bool predicted = false;
+    /// \brief The confirmed stage: drawHitMarker in hitMarkerColor(hit.blocked).
+    bool confirmed = false;
+};
+
+/// \brief Which stages of `hit` draw at `now_ns` (nowNs()'s clock).
+/// \detail `predicted`: `hit.predicted_available` and `now_ns - hit.predicted_at_ns <
+///   k_hitmarker_duration_ns`. `confirmed`: `hit.available` and `now_ns - hit.hit_at_ns <
+///   k_hitmarker_duration_ns`. Each stage on its own time: either, both or neither. A stage time
+///   after `now_ns` counts as shown. An unavailable stage never shows, whatever its time. Pure.
+[[nodiscard]] HitMarkersShown hitMarkersShown(HitConfirmation const& hit, std::int64_t now_ns);
+
+/// \brief Draws the predicted-hit X over the aim point: drawHitMarker's arms
+///   (k_hitmarker_gap_px to k_hitmarker_gap_px + k_hitmarker_arm_px) in
+///   k_hitmarker_predicted_color at k_hitmarker_predicted_thickness_px.
+/// \pre An ImGui frame is open.
+void drawPredictedHitMarker(float center_x, float center_y);
 
 /// \brief Draws the spawn-selection marker on the ImGui background list: a filled disc in `fill`
 /// (primary color) outlined by a

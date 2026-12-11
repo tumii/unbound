@@ -33,6 +33,11 @@ constexpr float k_hitmarker_thickness_px = 2.0f;
 constexpr ImU32 k_hitmarker_color = IM_COL32(235, 60, 40, 235);
 constexpr std::int64_t k_hitmarker_duration_ns = 500'000'000;  // 500 ms
 
+// Predicted-hit marker: the hit marker's X, thin and white, over the aim point for
+// k_hitmarker_duration_ns after a joined client's prediction saw an own hit.
+constexpr float k_hitmarker_predicted_thickness_px = 1.0f;
+constexpr ImU32 k_hitmarker_predicted_color = IM_COL32(255, 255, 255, 235);
+
 // The hurt ring's plain-damage colour (render/hurt_ring.hpp): the hit marker's own red, derived
 // from k_hitmarker_color's own r, g, b (never restated as a separate literal) as a `Color`
 // (matching `render::k_overcharge_color`, the overcharge ring's colour) so the draw code (hud.cpp)

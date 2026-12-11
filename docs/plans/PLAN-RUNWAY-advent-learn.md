@@ -13,7 +13,7 @@ Six short videos, one mechanic each, "learning nuggets" in the advent look. Numb
 | NN | topic | `logo_from` | storyboard |
 |---|---|---|---|
 | 06 | jetting | `merc.effect` | below, decided |
-| 07 | skiing | `merc.player` | later session |
+| 07 | skiing | `merc.player` | below, decided; stage measurements open |
 | 08 | arm slot | `core.effect` | later session |
 | 09 | target laser | `core.player` | later session |
 | 10 | weapon slots | `deep.effect` | later session |
@@ -143,6 +143,112 @@ Probes `learn06-stage-1` … `-4`, all at BASE `3aab0e1`, run through `scene_rep
   - Scene 4 uses the north roof alone: the core medium on its centre, the deep medium 1.4 m past its vertical edge at J = 600.
   - Scene 5 puts both lanes on the south roof, 10 m apart; the dash lands 43.3 m out against 34.3 m, on the same energy.
 
+## Video 07: skiing (storyboard, decided; stage not measured)
+
+Concept source: `guidance/unbound - movement.csv` rows "on ground: only ski, omnidirectional friciton minimization, not as effiecient as directional", "on ground: direction + ski, cancel friction in certain direction, i.e. you can steer at the cost of speed", "on wall: forward + ski, wallrun/-slide (accelerate up to normal run speed, slide above)". The leaky tube is `guidance/unbound - gametypes.csv` row "routes" ("a pipe with one bottom quarter missing … if one however manages to travers that part on the top side spotting would be much harder"). No deviation or under-playtest file touches these rows.
+
+Game rules the scenes rely on (code, read for this runway):
+- **Omni ski** (ski, no direction key): the ski layer carries the body over the surface, and the only friction is `skiOmnidirectionalAccel`, `k_ski_friction_coeff` = 1 % of the tangential speed per second (`unbound/kinematics/suit.hpp`). Air drag still applies. Gravity's slope part steers the body, so a run across a slope curves downhill.
+- **Carve** (ski + direction): the heading turns toward the walk direction (view-relative, projected onto the surface) at most 2 rad/s (`k_ski_heading_max_rate`). There is no friction along the heading. Speed across the heading is removed at up to `skiEdgeCap` = g/2 × (1 + 2v / 20 m/s), so g/2 at rest and 1 g at 10 m/s (`physics/ski_field.hpp` `applySkiEdge`). That lost speed is the "cost of speed" of a turn. **Speed gate:** ski + direction below `k_ski_min_speed` (8 m/s) runs on the legs (`ski_step.hpp` rule 2). A carve that climbs and slows below 8 m/s turns into running, and every carve scene starts above that speed.
+- **Boost** (ski + direction + jet): the jet pushes along the walk direction (horizontal without `thrust_z`, `physics/agent_drive.hpp` `jetThrust`). While jetting, the ski layer stops bearing gravity (`physics_world.hpp` rule 6, b = 0) and the approach field is off (rule 9b). Ground effect applies near the surface (up to 2×, `kinematics/jet_ground_effect.hpp`).
+- **Wall lock** (ski + forward + attach, near a structured face of 60° or more, with the view's yaw within 60° of the face's level line): `skiTickStart` rule 4. The lock rides the level line in the view's direction. **The side key toward the face climbs and the key away descends** (`skiLockSteer`; `docs/KEYS.md`). The draft's "down/up" keys are these side keys; the overlay shows LEFT/RIGHT lit.
+  - The climb tilt scales with speed along the line, so a stopped rider rides level. The descent is a fixed 30° (`k_ski_lock_steer_angle`).
+  - The lock's automatic jets (`skiLockAssist`) make up only what the edge cannot hold. The edge alone holds a plumb wall from 10 m/s (cap 1 g). Below that the assist drains energy and blocks regen, and on an empty pool the rider slides down (`skiHold`). So the fast rider rides free, and the slow rider bleeds energy and drops off, as the storyboard wants.
+  - A jump from the lock pushes off the face (`skiLockJump`); the same wall does not catch the rider again after a jump (`docs/KEYS.md`).
+  - Scene scripts set `attach` directly (`scene_script.hpp` `k_attach`); in the game the default `hold` mode attaches with ski + forward.
+- **Scene grammar** as for 06, plus `ski:<ms>` and `attach:<ms>`. A scene cannot spawn with a velocity, so all speed comes from running, a slope or the jets.
+- **Bindings:** every 07 capture uses the advanced (default) bindings, `config` of `scene_lib.sh`. The simplified scheme's single key jets up as well, so ski + jet there is not a horizontal boost.
+
+**Stage (developer): a new internal map, `ubdev_ski_school`**, generated like `ubdev_carve_slope` (`maps/ubdev_ski_school_source/gen_ski_school.py`, `--check` py_test, a line in `maps/internal_maps.txt`). It bakes through `AUTO_REGISTERED_MAPS` without a genrule and stays out of `:default`. It has no quarter turn, so world equals manifest coordinates. What it must hold (the L-07-map plan sets the numbers by probe):
+- **Three identical parallel valleys** along world +x. The cross-section is U-shaped and the axis falls gently (about 3°), so that each holds the following:
+  - a medium that runs diagonally up the valley side at run top speed (10 m/s) and then omni-skis completes one full weave inside about 8 s of game time without crossing the ridge: up the side, swung down, across the floor, up the other side and down again;
+  - every carve stays above 8 m/s for its scene.
+  The ridges between the valleys are higher than any weave climbs. Scenes 1 and 2 use the middle valley; the comparison uses all three at once (developer).
+- **A floating wall:** a structured box with plumb faces, at least 150 m long and 10 m tall, its bottom well clear of the ground, and away from the valleys.
+- **The launch run**: the 45 % head, which spans the whole map width, also feeds the wall; there is no separate ramp (see "Stage measurements").
+- One spawn zone per team; no objectives.
+
+Points (N = 4) and the finale:
+
+| scene | point | shots | info body (draft, final text in the lesson file) |
+|---|---|---|---|
+| 1 | 1 omni ski | core medium slides in from the valley head (developer: a slide, not a run, because running tops out at 8.3 m/s, under the carve gate). A short carve at the foot sends it diagonally up the left side; then it holds ski alone: the path keeps climbing, is swung down by the slope, crosses the floor, climbs the other side and comes down. First person with keys, then third person. The scene may be sped up (speed mark `x2`). Then an overhead shot of the same run, **with the path drawn as a line** | "only ski: minimal friction in all directions; you slide down the slope" |
+| 2 | 2 carving | same slide-in and diagonal, ski + forward with the view fixed along the axis: the path is nearly a straight line. Repeat with ski + left and ski + right, the view fixed along the axis each time, so the heading points clearly one way; each side shot lasts only while the carve stays above 8 m/s. Then ski + forward with the view turned into scene 1's natural curve. The "travels further" claim is dropped: measured, it gains only 2 m on omni | "ski + direction: no friction along your heading; steer, and turning costs speed" |
+| 3 | 3 boosting | the last setup of scene 2 (forward, the view following the curve) plus jet: a clear speed gain. Then **one overhead shot of all three valleys at once**: core medium omni, deep medium carving with the curve, merc medium boosting, all starting on the same tick, each path drawn as a line in its faction colour | "ski + direction + jet: as above, but your thrusters add speed". Note "left: omni, middle: carve, right: boost" (the order the map's valleys give) |
+| 4 | 4 wall skiing | a fast medium slides off the head, jets into the floating wall at a shallow angle and locks. It rides level (first person, then a cut to third person), jumps off and jets out of view. Short repeat: locked, it climbs and descends for a moment on the side keys. Repeat level with a slower medium: the lock assist drains its energy, and when the pool is empty it slides down and drops off the bottom edge | "ski + forward at a wall: attach and stay level; steer up or down; jets hold you if you are slow" |
+| finale | "... and shenanigans" | `ubdev_rolling_hills`' leaky tube: a medium at high speed enters it and runs the trial on ski + forward + jet, looping round the spiral gaps. First person, then the camera stays inside the tube looking down its axis while the medium loops on away from it, seen from behind; fade to black, then the ad | none (full screen, no info column) |
+
+The leaky tube on `ubdev_rolling_hills` (manifest, no quarter turn, so world coordinates), axis along +x at y 601 m, z 153 m, radius 3 m:
+- a closed tube from x −330 to 70 m;
+- 73 open segments of 10 m from x 70 to 800 m, each a 270° arc whose missing quarter turns 45° per segment (one turn per 80 m);
+- a 400 m long wedge ramp at (−550, 650, 210) m and a 1130 m half pipe at y 699 m nearby.
+How the medium reaches the tube mouth at speed is a stage measurement.
+
+Rules fixed for the scene plans:
+- **Path lines** are drawn after capture, not by the game (`PLAN-advent-07-trail.md`, `tools/capture/advent/PATHS.md` once merged).
+  - A path shot's track is exactly one `pose @0 … fov <deg>` key with no speed keys, captured at 60 fps and 100 %.
+  - "Straight down" clamps to a pitch of −89°, with yaw 0: +x is the top of the frame and +y its left.
+  - Colours are hex; the scene plan takes each faction's value from the `--body-color` it uses.
+- **Finale placement:** after the summary card, before the ad: a "... and shenanigans" title card, then the clips full screen. It is the lesson file's `outro` block (piece L-07-outro).
+- **Factions:** core medium is the protagonist of scenes 1, 2 and 4. In the comparison: core omni, deep carve, merc boost. Colours as in 06 (canonical scheme, per-agent `body=`/`effect=` where the mode's team colours do not give them).
+- **Summary rows (4):**
+  - "omni ski": "only ski: minimal friction in all directions";
+  - "carving": "ski + direction: no friction along your heading";
+  - "boosting": "ski + direction + jet: thrust adds speed";
+  - "wall skiing": "ski + forward at a wall: ride it level".
+- **Length:** about 52–57 s: logo 2.0 + title 1.5 + scenes about 9 / 12 / 8 / 12 + summary 2 + outro card 1.5 + finale 6 + ad 4, less the fades. Longer than 06; the scene plans trim it with speed marks, not by cutting a shot.
+
+### Stage measurements (valley and wall)
+
+Probes `ski07-valley-1`, `-2` and `ski07-wall-1` … `-4` ran on a scratch map. Their BASE is `bc5de27`, except `-4` at `7b4046b`, which reproduces `-3`. Every round passed the video 06 s4 trace line, and every later round reproduced an earlier round's trigger times. `PLAN-advent-07-map.md` builds that scratch map as `ubdev_ski_school` unchanged. The head slope doubles as the wall's launch run, so there is no separate launch slope. All runs use a medium, `roam`, ego team 0, world mm.
+- **Running start: rejected.** Running diagonally up the side reaches 8.3 m/s, and at ski start the speed falls to about 7 m/s. Side carves then run on the legs out of the valley (`-1`).
+- **Slide-in** (`-2`): spawn (−220000, 0), `look:0,0@0`, `ski:14000@0`. Agent 0 passes x −185000 at 4430 ms at 14.6 m/s.
+  - The diagonal "kick" is `look:35,0@4450` plus `move:f:400@4450`, so K = 4850.
+- **Omni** (kick, then ski alone): max y 4.2 m, crossing the axis at 7810 and 10950 ms.
+- **Side carves** (from K, view along the axis): ski + right holds 1270 ms above 8 m/s, ski + left 890 ms. That is the length of those shots.
+- **Curve-following carve** (`look` every 50 ms along omni's velocity, from K): only 1.95 m further than omni at +8 s, against the 5 % rule (about 5.3 m), so the "further" claim is dropped.
+- **Boost:** the curve-following carve plus `jet:500@K`. At +2 s it is 1.38 × the carve's speed, max |y| 15.4 m, inside the valley.
+  - Its own curve needs self-following looks: two iterations leave 4.6° between look and velocity.
+  - With `jet:1000` it leaves the valley.
+- **Comparison shot:** three agents at y +40000 (omni), 0 (carve), −40000 (boost) give each the same path as its solo run (0 mm). Seen from above with +x up the frame, +y is on the left, so the note reads "left: omni, middle: carve, right: boost".
+- **Fast wall rider** (`-2`/`-3`): spawn (−232000, −100000).
+  - Script: `ski`, `attach`, `move:f` held; `jet:500@3610`; `look:-20,0@7220`; `jump`, `jet:1500` and `thrust_z:u:1500` at 8000; `look:0,0@L`.
+  - Lock at L = 9840 at 37.5 m/s, feet at 7.4 m. It rides 4.5 s to the wall's end.
+  - Side keys `move:r:300@L+1000` then `move:l:300@L+2200` climb 2.1 m and descend 1.8 m, locked throughout.
+  - `jump@L+3000` with `look:40,0`, `jet:1500` and `thrust_z:u:1500` takes it more than 10 m off the face within 1.5 s.
+  - 0.8 s windows carry it over the wall's top.
+- **Slow wall rider** (`-4`): spawn (−40000, −112000).
+  - Script: `look:-30,0@0`, `move:f:830@0`; at 830 `jump`, `jet:1200`, `thrust_z:u:1200`, `ski`, `attach`; `move:f` from 2030; `look:0,0@L`.
+  - Lock at L = 2910 at 8.3 m/s, feet at 14.1 m, energy 1416. The assist runs on 3 of 4 locked ticks and drains about 120 energy per second.
+  - It hangs until 14730 (energy 0), then slides down the face and drops off at 18300.
+  - A shorter hang is not possible: at 40 % start energy the path is unchanged and it hangs 7.8 s, and below that the lift changes (`ski07-wall-5`, `-6`). Scene 4 shows the hang at 400 % (`PLAN-advent-07-wall.md`).
+
+### Tube measurements (`ski07-tube-1`, `-2`, BASE `8eebf5e`, no tree change)
+
+- **Inner radius:** a still medium settles with its feet at z 150000, so the inner radius is 3000 mm.
+- **Gap side:** segment 0's gap lies on the +y side, so in the gap formula the angle (0 = straight down, positive toward +y) is −(−45° + 45°k) for segment k.
+- **Checks:** segment 1's bottom is open and segment 4's is closed, as the manifest predicts.
+- **No entry speed:** a medium that starts at rest in the closed part (x −320 m) and holds ski + forward + jet reaches only about 9 m/s (1 s of jet), or 13 m short of the open section after 20 s (2 s of jet). The 400 m closed tube is level, so it gives no speed.
+- **Ski in the scripted runs:** the trace's `skiing` stays 0 on every tick of these scripted starts from rest, even with ski held alone. Played at speed, ski holds in the tube (`ski07-tube-3` below), so the finale does not depend on this; the cause in the scripted starts is not investigated.
+- **Body across the axis:** a medium spawned with its body across the tube's axis line is lifted to the axis height and bounces there, in the closed part too (`probes/ski07-tube-1/a.trace`). This is an issue for the orchestrator to open; it does not touch a rider on the tube's floor.
+- **Verdict** (developer's rule, two rounds): no scripted run. The finale comes from a run the developer plays and records.
+
+### Finale recording (`ski07-tube-3`, BASE `0fd1cd0`, a read-only replay scan)
+
+- **Source:** `replays/20261211-120631-ubdev_rolling_hills-server-low.replay.ubd` of the main checkout (git-ignored, read by path as `SHENANIGANS.md` does). Server, low fidelity, 39.9 s, one agent: id 0, team 2, suit 1 (medium), viewer 0 throughout. Times below are recording ms (the clock of `--capture-from` and camera tracks).
+- **The run** (one tube window):
+  - It enters the closed part at 5520 (x −330 m) at 39 m/s, skis its floor (with jet) up to 57 m/s and reaches the open part at about 14000 (x 67 m).
+  - Through the open part it loops round the spiral: it skis the floor, crosses the tube through the air near the axis over each gap, and lands skiing on the far side. One turn takes about 2.5 s (about 110 m). In total it makes 7.8 turns, toward −y, at 40–59 m/s.
+  - It leaves at the tube's end at 31020 (x 800 m) by stopping dead (v 50.8 → 15.7 m/s, vx negative). That end lies outside the finale.
+  - Overall: ski is engaged on 70 % of the ticks and the lock on 9 %. Energy cycles between 0 and 2000.
+- **Finale windows** (decided; the L-07-wall plan writes the tracks):
+  - *First person* 12000–15000: the last of the closed tube at about 55 m/s, then the open part and the first crossing over a gap (14270).
+  - *Stay camera* 15000–18000: the camera is fixed on the tube axis at x 80 m (y 601 m, z 153 m), looking +x. The rider loops away from it, seen from behind, from x 102 m to about 217 m. The lesson's standard `fade_ms` fade to black leads into the ad.
+  - Total 6 s of clips after a "... and shenanigans" title card (`title_ms`), as in videos 02–05 (`PLAN-advent-07-outro.md`).
+- **Look:** the crossings are hops through the air, not rides around the wall. The lock flickers on single ticks (issue 26-11-18-09). The developer judged the run "not very well, but salvageable"; the art critic judges the cut.
+
+**Premises still open:** none for 07's stage. The pipe-axis bounce above is filed as issue 26-12-11-63.
+
 ## Pieces
 
 Order: L-keys-data and L-compose in parallel (disjoint files), then L-keys-hud; the stage probes can run at any time; then L-06-dir and L-06-rest, then L-06-asm. Status: open / plan ready / merged.
@@ -155,10 +261,23 @@ Order: L-keys-data and L-compose in parallel (disjoint files), then L-keys-hud; 
 | L-06-stage | Planner probes, no plan of their own. Results are in "Stage measurements" above; the left/right roof choice and the merc colours move to L-06-dir | nothing | done |
 | L-06-dir | Scenes 1 and 2: `tools/capture/advent/06/scene_lib.sh`, `dir.sh`, four tracks, `SCENES.md`; 26 scene runs checked against probe `learn06-stage-6`, 29 captures (`PLAN-advent-06-dir.md`, P-REP-66); Pair normal. Final cameras in `SCENES.md`: `s1_grid` at 12°, `s2_big` a fixed pose | L-keys-hud | merged |
 | L-06-rest | Scenes 3, 4 and 5: `rest.sh`, three tracks, `SCENES.md` sections; scene 4 on the north roof alone, scene 5 with both lanes on the south roof (probes `learn06-stage-5` … `-7`) (`PLAN-advent-06-rest.md`, P-REP-67); Pair normal | L-06-dir | merged |
-| L-06-s5cam | Scene 5's camera becomes a `follow` on the jetter, so the dash lead reads on screen; one track line, a `rest.sh` re-run, `SCENES.md` scene 5 parts (`PLAN-advent-06-s5cam.md`, P-REP-69); Pair low | L-06-rest | plan ready |
-| L-06-asm | `tools/capture/advent/06/lesson.json` (texts, eight segments, summary), a dry run and a worktree render; the main-checkout `final/06.mp4` is rendered from `main` after merge (`PLAN-advent-06-asm.md`, P-REP-68); Pair low | L-compose, L-06-dir, L-06-rest, L-06-s5cam | plan ready |
+| L-06-s5cam | Scene 5's camera becomes a `follow` on the jetter, so the dash lead reads on screen; one track line, a `rest.sh` re-run, `SCENES.md` scene 5 parts (`PLAN-advent-06-s5cam.md`, P-REP-69); Pair low | L-06-rest | merged |
+| L-06-asm | `tools/capture/advent/06/lesson.json` (texts, eight segments, summary), a dry run and a worktree render; the main-checkout `final/06.mp4` is rendered from `main` after merge (`PLAN-advent-06-asm.md`, P-REP-68); Pair low | L-compose, L-06-dir, L-06-rest, L-06-s5cam | merged |
 
-Videos 07–11 get their storyboards in later planner sessions and add rows here. L-keys and L-compose serve them unchanged.
+Video 07, in order: L-07-map, L-07-trail, L-07-outro and the L-07-tube probe are independent of each other; L-07-wall needs L-07-map and L-07-tube; L-07-valley needs L-07-map, L-07-trail and L-07-wall (07's `scene_lib.sh`); then L-07-asm.
+
+| id | piece | waits for | status |
+|---|---|---|---|
+| L-07-map | `ubdev_ski_school`: generator, manifest, heightmap, sky copy, `--check` py_test, `internal_maps.txt` line; geometry exactly the probes' scratch map (P-MAP-125); Pair normal | nothing | merged |
+| L-07-tube | Planner probes, no plan of their own: the scripted leaky-tube run (two rounds, none found), then the developer's recording scanned (`ski07-tube-3`) | nothing | done |
+| L-07-trail | Path overlay: `tools/path_project` (trace feet projected through a one-pose track with the renderer's own camera functions) and `path_overlay.py` (growing hex-coloured lines over the capture mp4) (`PLAN-advent-07-trail.md`, P-REP-72); Pair normal | nothing | merged |
+| L-07-outro | `lesson.json` gains an optional `outro`: a title card and 1–4 full-screen clips after the summary and before the ad (`PLAN-advent-07-outro.md`, P-REP-71); Pair low | nothing | merged |
+| L-07-stage | Planner probes on the scratch map, no plan of their own: the weave, the carves and the speed gate, the further claim, the boost, the wall entry and the slow rider's drain. Results are in "Stage measurements (valley and wall)". The scene plans re-run their scripts on the merged map and pin the lines they cut on | nothing | done |
+| L-07-valley | Scenes 1–3: `valley.sh` (sourcing 07's `scene_lib.sh`), tracks, path overlays, `SCENES.md` (`PLAN-advent-07-valley.md`, P-REP-74); Pair normal | L-07-map, L-07-trail, L-07-wall | merged |
+| L-07-wall | Scene 4 and the finale: 07's `scene_lib.sh`, `wall.sh`, `finale.sh`, five tracks, `SCENES.md`; checks pinned by probes `ski07-wall-5`/`-6` on the merged map (`PLAN-advent-07-wall.md`, P-REP-73); Pair normal | L-07-map, L-07-tube | merged |
+| L-07-asm | `tools/capture/advent/07/lesson.json`, dry run, worktree render; `final/07.mp4` from `main` after merge; Pair low | L-07-outro, L-07-valley, L-07-wall | open |
+
+Videos 08–11 get their storyboards in later planner sessions and add rows here. L-keys and L-compose serve them unchanged.
 
 ## Known issues the pieces will meet
 
@@ -166,6 +285,23 @@ Videos 07–11 get their storyboards in later planner sessions and add rows here
 - 26-12-06-06: the follow camera can sit inside walls; the roof scenes use `pose`/`orbit` keys where a wall is near.
 - 26-12-08-03: the still-frame rule runs short on slowed captures; event stills are measured.
 - 26-11-10-21: compass and keymap glyphs are about 6 px at 720p. The big shots are 1080 tall, so not hit.
+- 26-11-18-09: a wall lock pops where a curved face crosses the 60° contour. The leaky tube crosses it on every loop, so the finale may show the pop.
+- 26-10-01-07: a held lock keeps its into-wall drift (item f), and with forward held through a lock the suit can glide against its ski axis (item c, unverified). Scene 4's entry and jump-off meet both.
+- 26-10-01-05: the attach arrow flashes for one tick at a ramp lip. `ubdev_ski_school` has no lip, so only the tube may show it.
+
+## For the orchestrator: issue to open
+
+The planner cannot write issue files. This one was found by `ski07-tube-1` (BASE `8eebf5e`); none of the pieces depends on it.
+
+- **Filed as** `docs/issues/low-26-12-11-63-pipe-axis-hover.md`, area simulation (arc-structure collision, `physics/`).
+- **Symptom:** a medium whose capsule straddles the axis line of a closed arc pipe does not fall to the pipe's floor. It hovers at the axis height. Each tick it sinks about 0.5 m, then is put back to the axis.
+- **Expected:** it falls to the floor, where its feet rest at axis z − inner radius.
+- **Repro** on `ubdev_rolling_hills`'s leaky tube (axis y 601000, z 153000, inner radius 3000 mm):
+  - `scene_replay --map ubdev_rolling_hills --spawn-xy -300000,601000,152500` with no actions for 1.5 s.
+  - The trace's feet z jumps to 153000 at the second tick, falls with vz growing to about −3000 mm/s down to about 152510, snaps back to 152979, and repeats. After 1.5 s it reads z 152859, vz −1610 (`probes/ski07-tube-1/a.trace`).
+  - The same at x 85000 and 115000 in the open part (`c.trace`, `d.trace`).
+  - Feet spawned at 150500 (below the axis) fall normally to 150000 (`ski07-tube-2`).
+- **Reach in play:** a rider who crosses the axis at speed passes through (the developer's tube run crossed within 47 mm of it at 57 m/s with no stop, `ski07-tube-3`). Whether a slow or standing body can get there in play is untested, hence `low`.
 
 ## Open decisions for the developer
 

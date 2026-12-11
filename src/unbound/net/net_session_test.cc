@@ -621,6 +621,72 @@ TEST(NetSessionTest, CorrectionsAreNoOpsWhenPredictionIsPerfect) {
     EXPECT_LE(server.lateControlsDropped(), k_lead + k_latency);
 }
 
+// A disc jumper on lean snapshots: the ego fires a disc at its feet every 40 ticks over a lossless
+// latency-only link; three of every four received snapshots are applied lean (projectiles and
+// explosions cleared, as the host's lean cut carries none), the fourth full. The prediction is
+// exact, so every apply, lean or full, leaves the client's world unchanged.
+TEST(NetSessionTest, LeanAndFullAppliesAreNoOpsForAnOwnDiscJumper) {
+    GameMap const map = makeFlatMap();
+    GameServer server(map, Slice{}, 512);
+    PlayerState jumper = makeAgent(0.0, 0.0);
+    jumper.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
+        weapon::WeaponType::k_disc_launcher_s;
+    std::uint64_t const ego = server.addAgent(jumper);
+    server.setAuthored(ego);
+    server.addAgent(makeAgent(6000.0, 0.0));  // passive bot: never any input
+    GameClient client(map, ego, server.state(), 512);
+    constexpr int k_latency = 3;
+    constexpr int k_lead = k_latency + 1;
+    LinkConditions cond;
+    cond.latency_ticks = k_latency;
+    LoopbackLink link(cond);
+
+    int applies = 0;
+    int lean_applies = 0;
+    bool saw_round = false;
+    std::int64_t last_applied = -1;
+    for (int t = 1; t <= 400; ++t) {
+        link.advance();
+        for (auto const& [from, dg] : link.client().receive()) {
+            WorldState snap = deserializeWorldState(dg);
+            if (toNanos(snap.tick) <= last_applied) continue;
+            last_applied = toNanos(snap.tick);
+            saw_round = saw_round || !snap.projectiles.empty();
+            bool const full = applies % 4 == 3;
+            if (!full) {
+                snap.projectiles.clear();
+                snap.explosions.clear();
+                ++lean_applies;
+            }
+            std::vector<std::int64_t> const before = worldSignature(client.state());
+            client.applySnapshot(snap, full);
+            EXPECT_EQ(before, worldSignature(client.state()))
+                << (full ? "full" : "lean") << " apply was not a no-op at loop " << t;
+            ++applies;
+        }
+        std::int64_t const target = (static_cast<std::int64_t>(t) + k_lead) * k_tick_ns;
+        while (toNanos(client.tick()) < target) {
+            PlayerInputState raw;
+            if (t > k_lead + k_latency) {
+                raw.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+                Vec3Point<ExactLength> feet = client.state().agents.front().live.body.position;
+                feet.x += 300 * mm;
+                raw.controls.aim_target = feet;
+                bool const fire = toNanos(client.tick()) / k_tick_ns % 40 == 39;
+                raw.intents.fire_pressed = fire;
+                raw.controls.fire_held = fire;
+            }
+            sendPredicted(client, raw, link.client());
+        }
+        for (auto const& [from, dg] : link.server().receive()) queueAuthored(server, ego, dg);
+        server.tick();
+        if (t % 5 == 0) link.server().send(server.snapshot());
+    }
+    EXPECT_TRUE(saw_round) << "the ego fired discs";
+    EXPECT_GT(lean_applies, 40);
+    EXPECT_GT(applies - lean_applies, 10);
+}
+
 // A joiner falling onto a host's rubber patch: the patch rides every snapshot, the joiner predicts
 // the elastic bounce exactly, so every reconciliation is a no-op and the joiner's world holds the
 // server's patches at each snapshot tick.

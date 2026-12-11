@@ -2364,10 +2364,13 @@ int main(int argc, char** argv) {
             overlays.reset();
         }
 
-        // Hit-confirmation marker: drawn (by the backend, at the aim point) for
-        // k_hitmarker_duration_ns after a confirmed hit, on the session's steady_clock epoch.
-        scene.show_hit_marker = playing && view->hit.available &&
-                                frame.epoch_now_ns - view->hit.hit_at_ns < k_hitmarker_duration_ns;
+        // Hit markers: drawn (by the backend, at the aim point) per stage for
+        // k_hitmarker_duration_ns after its own time: the predicted stage (a joined client's
+        // prediction saw a hit) and the confirmed stage (the server's word), on the session's
+        // steady_clock epoch.
+        auto const hit_markers_shown = hitMarkersShown(view->hit, frame.epoch_now_ns);
+        scene.show_hit_marker = playing && hit_markers_shown.confirmed;
+        scene.show_predicted_hit_marker = playing && hit_markers_shown.predicted;
         scene.hit_marker_blocked = view->hit.blocked;
 
         // The app's own labels; a capture draws none of them.

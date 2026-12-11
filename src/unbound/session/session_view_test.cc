@@ -563,5 +563,79 @@ TEST(SessionViewBuilderSetMapLoadingTest, PublishedViewCarriesTheValueAndItsClea
     EXPECT_FALSE(buffer.read().map_loading.has_value());
 }
 
+// ---- hit stages: setHit, setConfirmedHit, setPredictedHit --------------------------------
+
+HitConfirmation publishedHitOf(SessionViewBuilder& builder) {
+    SnapshotBuffer<SessionView> buffer;
+    builder.publish(&buffer);
+    return buffer.read().hit;
+}
+
+TEST(SessionViewHitStagesTest, NeitherStageIsAvailableBeforeAnyCall) {
+    SessionViewBuilder builder;
+    HitConfirmation const hit = publishedHitOf(builder);
+    EXPECT_FALSE(hit.available);
+    EXPECT_FALSE(hit.predicted_available);
+}
+
+TEST(SessionViewHitStagesTest, SetPredictedHitKeepsTheConfirmedStage) {
+    SessionViewBuilder builder;
+    builder.setHit(HitConfirmation{true, 123, true});
+    builder.setPredictedHit(777);
+    HitConfirmation const hit = publishedHitOf(builder);
+    EXPECT_TRUE(hit.predicted_available);
+    EXPECT_EQ(hit.predicted_at_ns, 777);
+    EXPECT_TRUE(hit.available);
+    EXPECT_EQ(hit.hit_at_ns, 123);
+    EXPECT_TRUE(hit.blocked);
+}
+
+TEST(SessionViewHitStagesTest, SetConfirmedHitKeepsThePredictedStage) {
+    SessionViewBuilder builder;
+    builder.setPredictedHit(50);
+    builder.setConfirmedHit(900, false);
+    HitConfirmation const hit = publishedHitOf(builder);
+    EXPECT_TRUE(hit.available);
+    EXPECT_EQ(hit.hit_at_ns, 900);
+    EXPECT_FALSE(hit.blocked);
+    EXPECT_TRUE(hit.predicted_available);
+    EXPECT_EQ(hit.predicted_at_ns, 50);
+}
+
+TEST(SessionViewHitStagesTest, SetConfirmedHitCarriesBlocked) {
+    SessionViewBuilder builder;
+    builder.setConfirmedHit(900, true);
+    HitConfirmation const hit = publishedHitOf(builder);
+    EXPECT_TRUE(hit.available);
+    EXPECT_EQ(hit.hit_at_ns, 900);
+    EXPECT_TRUE(hit.blocked);
+    builder.setConfirmedHit(950, false);
+    EXPECT_FALSE(publishedHitOf(builder).blocked);
+}
+
+TEST(SessionViewHitStagesTest, AnEarlierPredictedTimeReplacesALaterOne) {
+    SessionViewBuilder builder;
+    builder.setPredictedHit(500);
+    builder.setPredictedHit(200);
+    EXPECT_EQ(publishedHitOf(builder).predicted_at_ns, 200);
+}
+
+TEST(SessionViewHitStagesTest, AnEarlierConfirmedTimeReplacesALaterOne) {
+    SessionViewBuilder builder;
+    builder.setConfirmedHit(500, false);
+    builder.setConfirmedHit(200, false);
+    EXPECT_EQ(publishedHitOf(builder).hit_at_ns, 200);
+}
+
+TEST(SessionViewHitStagesTest, SetHitWithoutAPredictedStageClearsIt) {
+    SessionViewBuilder builder;
+    builder.setPredictedHit(50);
+    builder.setHit(HitConfirmation{true, 123, false});
+    HitConfirmation const hit = publishedHitOf(builder);
+    EXPECT_FALSE(hit.predicted_available);
+    EXPECT_TRUE(hit.available);
+    EXPECT_EQ(hit.hit_at_ns, 123);
+}
+
 }  // namespace
 }  // namespace unbound

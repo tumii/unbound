@@ -763,14 +763,14 @@ class Renderer3d final : public Renderer {
             !s.fly_active) {
             render::drawAttachIndicator3d(cam, ui_w, ui_h, s.ego_attach_face);
         }
+        float const hit_marker_x =
+            s.view_mode == ViewMode::k_side ? s.mouse_x / m_ui.scale : m_ui.width * 0.5f;
+        float const hit_marker_y =
+            s.view_mode == ViewMode::k_side ? s.mouse_y / m_ui.scale : m_ui.height * 0.5f;
+        if (s.show_predicted_hit_marker) render::drawPredictedHitMarker(hit_marker_x, hit_marker_y);
         if (s.show_hit_marker) {
-            if (s.view_mode == ViewMode::k_side) {
-                render::drawHitMarker(s.mouse_x / m_ui.scale, s.mouse_y / m_ui.scale,
-                                      render::hitMarkerColor(s.hit_marker_blocked));
-            } else {
-                render::drawHitMarker(m_ui.width * 0.5f, m_ui.height * 0.5f,
-                                      render::hitMarkerColor(s.hit_marker_blocked));
-            }
+            render::drawHitMarker(hit_marker_x, hit_marker_y,
+                                  render::hitMarkerColor(s.hit_marker_blocked));
         }
         if (s.show_scoreboard)
             render::drawScoreboard(s.scoreboard, s.match.mode, palette, ui_w, ui_h);
