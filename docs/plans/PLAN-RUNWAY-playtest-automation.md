@@ -38,16 +38,11 @@ Pieces in the order the planner should take them; the first two are small and st
 
 ### PA-1 PLAYTEST check
 
-Extend `scripts/check_docs_refs.py` (already in the merge gate, already validates `docs/issues/`) with a pass over `docs/PLAYTEST.md`, so no new gate script and no CLAUDE.md change are needed.
-Checks, each an error with file and line:
-- every step ID `P-<AREA>-<NN>` is unique, sits under the heading `## <AREA>` (MERC steps under COLOR, or give MERC its own heading), and every `P-...` cross-reference names an existing step;
-- every `ISSUE`/issue ID named exists in `docs/issues/`;
-- every repo path named exists (paths under `generated/`, `replays/`, `$TMPDIR`, `~/` and placeholders with `<...>` are exempt);
-- `/force map <stem>` and `--map`/`map_path` name a listed map, never one in `maps/internal_maps.txt`; `/dev_test_map <stem>` names an internal one;
-- key names in backticks or as `bind_*` exist in `docs/KEYS.md` or `configs/default.input.cfg`; chat commands are ones the command table parses (the planner finds the machine-readable list or adds one);
-- the phrases "as before", "than before", "previous build", "before this plan/change" are errors.
-The first run will fail on the current file: the plan's first step is the cleanup pass (the ~100 rewrites and the reorder from the report's open points O1 and O2), done by the orchestrator on the coder's error list, then the gate goes live.
-Prototype: the triage's throwaway reference checker (paths, issue IDs, step references, config keys, flags, chat commands) found 27 broken references across 932 steps; its rules are a starting point, not a design.
+Done: `check_docs_refs.py --check` runs the PLAYTEST pass (`scripts/playtest_check.py`). Follow-ups for a later small plan:
+- config keys in `key = value` against `configs/default.*.cfg`, with an exemption list for map-JSON and HUD-element fields (17 false keys today);
+- `./play` flags against `src/unbound/app/cli_args.cpp`;
+- mode names after `/mode` and `/map <map> <mode>` against `commandModeNames()`;
+- judge and decide questions without an `ISSUE` link (about 67 lines; needs the developer's pass, triage O3).
 
 ### PA-2 `scene_trace` expectations
 
@@ -136,4 +131,4 @@ Also without new tooling, right away:
 ## State
 
 - Triage done; 90 steps dropped; playtest rules in `docs/ORCHESTRATION.md` and the agent files.
-- No piece planned yet. Next: PA-1, then PA-2.
+- PA-1 done. PA-2 planned (`PLAN-scene-trace-expect.md`). Next to plan: PA-3a, or the PA-12 route (d) pass.
