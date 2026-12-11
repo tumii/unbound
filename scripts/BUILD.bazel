@@ -24,3 +24,14 @@ py_test(
     legacy_create_init = False,
     main = "unused_deps_test.py",
 )
+
+py_test(
+    name = "playtest_check_test",
+    srcs = [
+        "playtest_check.py",
+        "playtest_check_test.py",
+    ],
+    size = "small",
+    legacy_create_init = False,
+    main = "playtest_check_test.py",
+)
