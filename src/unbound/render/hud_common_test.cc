@@ -5,8 +5,11 @@
 #include <gtest/gtest.h>
 #include <imgui.h>
 
+#include <cstdint>
+
 #include "src/unbound/render/hud_overlay_tuning.hpp"
 #include "src/unbound/render/renderer_api.hpp"
+#include "src/unbound/render/session_types.hpp"
 #include "unbound/common/color.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
@@ -84,6 +87,100 @@ TEST(HitMarkerColorTest, ABlockedHitIsTheBucklersRgbAtTheHitMarkerAlpha) {
 
 TEST(HitMarkerColorTest, TheTwoColoursDiffer) {
     EXPECT_NE(hitMarkerColor(true), hitMarkerColor(false));
+}
+
+TEST(HitMarkerColorTest, ThePredictedColourDiffersFromBothConfirmedColours) {
+    EXPECT_NE(k_hitmarker_predicted_color, hitMarkerColor(false));
+    EXPECT_NE(k_hitmarker_predicted_color, hitMarkerColor(true));
+}
+
+// hitMarkersShown: each available stage shows for k_hitmarker_duration_ns after its own time.
+constexpr std::int64_t k_t = 5'000'000'000;
+constexpr std::int64_t k_d = k_hitmarker_duration_ns;
+constexpr std::int64_t k_ms = 1'000'000;
+
+HitConfirmation predictedAt(std::int64_t t) {
+    HitConfirmation hit;
+    hit.predicted_available = true;
+    hit.predicted_at_ns = t;
+    return hit;
+}
+
+HitConfirmation confirmedAt(std::int64_t t, bool blocked = false) {
+    HitConfirmation hit;
+    hit.available = true;
+    hit.hit_at_ns = t;
+    hit.blocked = blocked;
+    return hit;
+}
+
+TEST(HitMarkersShownTest, ADefaultHitShowsNeither) {
+    HitMarkersShown const shown = hitMarkersShown(HitConfirmation{}, k_t);
+    EXPECT_FALSE(shown.predicted);
+    EXPECT_FALSE(shown.confirmed);
+}
+
+TEST(HitMarkersShownTest, APredictedStageShowsForTheDuration) {
+    HitConfirmation const hit = predictedAt(k_t);
+    EXPECT_TRUE(hitMarkersShown(hit, k_t).predicted);
+    EXPECT_TRUE(hitMarkersShown(hit, k_t + k_d - 1).predicted);
+    EXPECT_FALSE(hitMarkersShown(hit, k_t + k_d).predicted);
+    EXPECT_FALSE(hitMarkersShown(hit, k_t).confirmed);
+}
+
+TEST(HitMarkersShownTest, AConfirmedStageShowsForTheDuration) {
+    HitConfirmation const hit = confirmedAt(k_t);
+    EXPECT_TRUE(hitMarkersShown(hit, k_t).confirmed);
+    EXPECT_TRUE(hitMarkersShown(hit, k_t + k_d - 1).confirmed);
+    EXPECT_FALSE(hitMarkersShown(hit, k_t + k_d).confirmed);
+    EXPECT_FALSE(hitMarkersShown(hit, k_t).predicted);
+}
+
+TEST(HitMarkersShownTest, EachStageAgesOnItsOwnTime) {
+    HitConfirmation hit = confirmedAt(k_t + 100 * k_ms);
+    hit.predicted_available = true;
+    hit.predicted_at_ns = k_t;
+    HitMarkersShown const both = hitMarkersShown(hit, k_t + 150 * k_ms);
+    EXPECT_TRUE(both.predicted);
+    EXPECT_TRUE(both.confirmed);
+    HitMarkersShown const confirmed_only = hitMarkersShown(hit, k_t + k_d + 50 * k_ms);
+    EXPECT_FALSE(confirmed_only.predicted);
+    EXPECT_TRUE(confirmed_only.confirmed);
+    HitMarkersShown const neither = hitMarkersShown(hit, k_t + k_d + 100 * k_ms);
+    EXPECT_FALSE(neither.predicted);
+    EXPECT_FALSE(neither.confirmed);
+}
+
+TEST(HitMarkersShownTest, AStageTimeAfterNowIsShown) {
+    HitConfirmation hit = confirmedAt(k_t + k_ms);
+    hit.predicted_available = true;
+    hit.predicted_at_ns = k_t + k_ms;
+    HitMarkersShown const shown = hitMarkersShown(hit, k_t);
+    EXPECT_TRUE(shown.predicted);
+    EXPECT_TRUE(shown.confirmed);
+}
+
+TEST(HitMarkersShownTest, AnUnavailableStageNeverShowsWhateverItsTime) {
+    HitConfirmation hit;
+    hit.predicted_at_ns = k_t;
+    hit.hit_at_ns = k_t;
+    HitMarkersShown const shown = hitMarkersShown(hit, k_t);
+    EXPECT_FALSE(shown.predicted);
+    EXPECT_FALSE(shown.confirmed);
+}
+
+TEST(HitMarkersShownTest, BlockedDoesNotChangeWhichStagesShow) {
+    for (std::int64_t const now : {k_t, k_t + k_d - 1, k_t + k_d}) {
+        HitConfirmation plain = confirmedAt(k_t, false);
+        plain.predicted_available = true;
+        plain.predicted_at_ns = k_t;
+        HitConfirmation blocked = plain;
+        blocked.blocked = true;
+        HitMarkersShown const a = hitMarkersShown(plain, now);
+        HitMarkersShown const b = hitMarkersShown(blocked, now);
+        EXPECT_EQ(a.predicted, b.predicted);
+        EXPECT_EQ(a.confirmed, b.confirmed);
+    }
 }
 
 }  // namespace
