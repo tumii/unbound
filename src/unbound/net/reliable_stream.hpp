@@ -85,10 +85,11 @@ struct ReliableStreamConfig {
     ///   younger payload's first send or early copy.
     /// \detail True: in a clocked call in which some payload sends its first send or an
     ///   early-schedule copy (drainOutgoing rule 1 or 2), every older unacked payload that has used
-    ///   all its offsets and gets no other datagram in this call goes out too (rule 4 (b)), oldest
-    ///   first, sharing max_resends_per_drain with the timeout resends. False: such a payload goes
-    ///   out only by the fast retransmit or its timeout. With an empty early_resend_offsets the
-    ///   flag has no effect.
+    ///   all its offsets, gets no other datagram in this call and has not gone out at this call's
+    ///   tick already (in an earlier call with the same `now_ticks`) goes out too (rule 4 (b)),
+    ///   oldest first, sharing max_resends_per_drain with the timeout resends. False: such a
+    ///   payload goes out only by the fast retransmit or its timeout. With an empty
+    ///   early_resend_offsets the flag has no effect.
     bool ride_along_expired = false;
 };
 
@@ -168,25 +169,28 @@ class ReliableStream {
     ///      when both apply in one call the copy is the fast retransmit.
     ///   4. no offsets left, and either (a) `now_ticks - last send >= min(rtoTicks() << shift,
     ///      max_rto_ticks)` (a timeout resend), or (b) ride_along_expired is set,
-    ///      early_resend_offsets is not empty and a payload with a higher seq sends a rule-1 or
-    ///      rule-2 datagram in this call (a ride-along copy): one copy,
-    ///      while fewer than max_resends_per_drain rule-4 copies went out in this call, taken in
-    ///      seq order. A due payload past the cap stays due; a ride-along candidate past it
-    ///      misses this call. A call whose rule-4 copies include the front payload with its
-    ///      timeout due raises the shift by one, up to k_reliable_max_backoff_shift, effective
-    ///      from the next call (every payload in this call is judged with the shift the call
-    ///      started with); a ride-along copy of a payload whose timeout is not due leaves the
-    ///      shift alone.
+    ///      early_resend_offsets is not empty, a payload with a higher seq sends a rule-1 or
+    ///      rule-2 datagram in this call, and its own last send is before `now_ticks` (a
+    ///      ride-along copy): one copy, while fewer than max_resends_per_drain rule-4 copies went
+    ///      out in this call, taken in seq order. A due payload past the cap stays due; a
+    ///      ride-along candidate past it misses this call. A call whose rule-4 copies include the
+    ///      front payload with its timeout due raises the shift by one, up to
+    ///      k_reliable_max_backoff_shift, effective from the next call (every payload in this call
+    ///      is judged with the shift the call started with); a ride-along copy of a payload whose
+    ///      timeout is not due leaves the shift alone.
     ///   Every datagram sets the payload's last-send tick to `now_ticks` and counts as a send for
-    ///   Karn's rule. The payload datagrams come in seq order; last comes the cumulative ack when
-    ///   one is owed (uncapped).
-    ///   With an empty early_resend_offsets, a payload that went out once gets another datagram
-    ///   only at a call where its age exceeds `srtt + max(k_reliable_rto_granularity_ticks,
-    ///   rttvar)` (rule 3: the front, with an estimate) or reaches `min(rtoTicks() << shift,
-    ///   max_rto_ticks)` (rule 4), so on a peer whose ack retires every payload before such a call
-    ///   every payload goes out exactly once. With ride_along_expired, on a
-    ///   peer that acks every payload before its age exceeds the last offset, no ride-along copy
-    ///   is ever sent.
+    ///   Karn's rule. So a second call with the same `now_ticks` never repeats a payload's
+    ///   datagram: its early offsets up to that age are used up (rule 2), its fast retransmit is
+    ///   spent (rule 3), its timeout runs from `now_ticks` again (rule 4 (a), the timeout being at
+    ///   least 1) and rule 4 (b) skips it; a younger payload's first send in that second call
+    ///   still pulls along expired payloads that did not go out in the first. The payload datagrams
+    ///   come in seq order; last comes the cumulative ack when one is owed (uncapped). With an
+    ///   empty early_resend_offsets, a payload that went out once gets another datagram only at a
+    ///   call where its age exceeds `srtt + max(k_reliable_rto_granularity_ticks, rttvar)` (rule 3:
+    ///   the front, with an estimate) or reaches `min(rtoTicks() << shift, max_rto_ticks)` (rule
+    ///   4), so on a peer whose ack retires every payload before such a call every payload goes out
+    ///   exactly once. With ride_along_expired, on a peer that acks every payload before its age
+    ///   exceeds the last offset, no ride-along copy is ever sent.
     [[nodiscard]] std::vector<std::vector<std::byte>> drainOutgoing(std::int64_t now_ticks);
 
     /// \brief The owed cumulative ack alone, or nullopt when none is owed.
