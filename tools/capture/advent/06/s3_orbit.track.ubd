@@ -1,5 +1,7 @@
-# s3_orbit.track.ubd: scene 3, from east of the gap, 10 deg down: the core heavy's run, jump and braking glide
-# to a stop over the flag stand; as it comes to rest, a push-in to an orbit 8 m out and 4.6 m up that swings
-# toward its back through the whole hover.
-pose    @0 eye -144315,-470671,114511 at -177553,-470671,108651 fov 70
-orbit   @3730 smooth 800 0 radius 8000 height 4600 rate -45 phase 0 fov 70
+# s3_orbit.track.ubd: scene 3, from east of the gap, 8 deg down, 20 m out: the core heavy's jump off the
+# roof edge and braking glide to a stop over the flag stand; as it comes to rest, the replay slows to half
+# speed and the camera pushes in to an orbit 8 m out and 4.6 m up that turns more than 270 deg round the
+# hovering heavy before its energy runs out.
+pose    @0 eye -157610,-469400,117500 at -177553,-469400,114800 fov 70
+orbit   @3730 smooth 800 0 radius 8000 height 4600 rate -125 phase 0 fov 70
+speed   @3730 50 ramp 200
