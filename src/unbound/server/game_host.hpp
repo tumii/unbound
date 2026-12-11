@@ -924,10 +924,10 @@ class GameHost {
     ///   and is sent nothing. Agents without a body stay without one.
     /// \detail Match state on change: on a tick whose match phase, ready countdown (running or
     ///   not, MatchState::countdown_left > 0), GameServer::overtime() or
-    ///   GameServer::shootoutShownLines() differs from what the last k_match_state broadcast
-    ///   carried, a k_match_state goes out at once (to every joiner and the record feed), without
-    ///   waiting for the cadence; a phase flip sends k_sim_rules at once too. Outside shootout the
-    ///   lines are always empty, so they never send anything extra.
+    ///   GameServer::shootoutShownLines() or MatchState::team_scores differs from what the last
+    ///   k_match_state broadcast carried, a k_match_state goes out at once (to every joiner and the
+    ///   record feed), without waiting for the cadence; a phase flip sends k_sim_rules at once too.
+    ///   Outside shootout the lines are always empty, so they never send anything extra.
     void tick(WorldStepTiming* timing_out = nullptr,
               std::vector<AgentDebugSample>* debug_out = nullptr);
 
