@@ -97,6 +97,11 @@ The host sends the match state on the tick a team score changes, so a joiner's l
 MERGED 7898ae3, 1009 unit + 22 smoke pass, unused/dep/docs exit 0.
 Checklist: STATUS unchanged; status/network touched: match-state bullet; issues touched: 26-12-12-01 closed by the coder (no link left); PLAYTEST unchanged; KEYS unchanged; MAP unchanged; plan deleted; worktree removed; journals none.
 
+### PLAN-pa12-mod-duel (PA-12 route d)
+The duel ladder (warmup forfeit with and without a waiting player, live refusal, set and map rotation) runs on the loopback harness; P-MOD-32 keeps the M screen, the queue after a forfeit, the map banners and the map-clock play-out. First pass mergeable, no tester (no header changed). coder_low 15 / 2.6 min; reviewer_low 2 / 0.8 min; 2 files changed.
+MERGED a39a247, 1010 unit + 22 smoke pass, unused/dep/docs exit 0.
+Checklist: STATUS unchanged; status unchanged (test only); issues touched: 26-12-12-02 (duel ready countdown stalled with a short map clock); PLAYTEST touched: P-MOD-32; KEYS unchanged; MAP unchanged; plan deleted, runway state line touched; worktree removed; journals none.
+
 ## Points of attention
 - From the hit-marker merge on, the developer asked for one lane at a time to save tokens: one plan in flight, its agents in sequence.
 
