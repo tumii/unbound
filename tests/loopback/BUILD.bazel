@@ -1,0 +1,15 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
+load("@rules_cc//cc:defs.bzl", "cc_library")
+
+# A seeded UDP relay between joining clients and a host port: per-route latency, jitter, loss.
+cc_library(
+    name = "impair_relay",
+    testonly = True,
+    srcs = ["impair_relay.cpp"],
+    hdrs = ["impair_relay.hpp"],
+    deps = [
+        "//src/unbound/net",
+        "//tests/stress:link_conditioner",
+    ],
+)
