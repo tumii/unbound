@@ -52,7 +52,7 @@ Each plan goes through coder → tester → reviewer in its own worktree, then m
 - S3 (actions in the input datagram): **yes.**
 - S4 (true-past remotes with server rewind): **no.** It would warp the other party around. The truth is the server's. Your perceived truth holds while nothing perturbs you, and even then your shot fires. Remotes stay predicted-present: small nudges are smoothed, there is no lag compensation and no rewind of other players.
 - S5 (remote rounds): **go.** Fire and blast events every tick (after `wire-bump`), and remote rounds warped from the muzzle, with rounds whose path comes near the local player and fast bullets exempt.
-- S6 (shedding the lead): open. Explained that no shot is delayed (see the reply on the clock model); awaiting the rate.
+- S6 (shedding the lead): yes, at 1 %. The client sheds excess input lead by running its simulation 1 % slow while the server-reported uplink slack allows; the slack field rides in `wire-bump`.
 - S7 (remote rounds in the prediction): **yes, B.** A round's trajectory is fixed once its fire event spawns it, so predicting it does no repeated harm.
 - S8 provisional hit marker: **yes, it is the original design.** A local "I should hit" sound and marker, then the server's sound and marker, so the gap between them shows the ping. The two-tone sound exists (the thump comes from prediction and the pling from `k_hit_confirm`). The marker was never built: the sound plan scoped the duo as audio-only, and the crosshair marker has always drawn on the confirm alone. It joins `own-shot-feedback`.
 - S8 coasting ghost body: **no** (the leave message and the Hello-only timeout cover it).
