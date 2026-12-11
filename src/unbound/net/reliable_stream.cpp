@@ -120,7 +120,8 @@ std::vector<std::vector<std::byte>> ReliableStream::drainOutgoing(std::int64_t n
     std::size_t index = 0;
     for (Pending& pending : m_outbox) {
         bool const is_front = index == 0;
-        bool const rides_along = index < ride_along_below;
+        bool const rides_along = index < ride_along_below && pending.last_sent_tick &&
+                                 *pending.last_sent_tick < now_ticks;
         ++index;
         bool send_now = false;
         if (!pending.first_sent_tick) {
