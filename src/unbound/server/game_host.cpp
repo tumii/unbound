@@ -1529,11 +1529,17 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
             break;
         case MessageType::k_snapshot_ack: {
             // The newest tick THIS client confirmed applying, counted only for a tick it was
-            // sent -- its delta base from here on (never regress on reorder).
+            // sent -- its delta base from here on (never regress on reorder). The first ack of a
+            // sent tick is also a round-trip sample, measured to the coming tick.
             std::int64_t const acked = decodeSnapshotAck(datagram);
-            bool const was_sent = std::ranges::any_of(
-                joiner->sent, [acked](auto const& entry) { return entry.tick_ns == acked; });
-            if (was_sent && (!joiner->last_acked_ns || acked > *joiner->last_acked_ns)) {
+            auto const entry = std::ranges::find(joiner->sent, acked, &SentSnapshot::tick_ns);
+            if (entry == joiner->sent.end()) break;
+            if (!entry->rtt_sampled) {
+                joiner->reliable.addRttSample(static_cast<std::int64_t>(m_ticks_since_start) + 1 -
+                                              entry->sent_host_tick);
+                entry->rtt_sampled = true;
+            }
+            if (!joiner->last_acked_ns || acked > *joiner->last_acked_ns) {
                 joiner->last_acked_ns = acked;
             }
             break;
@@ -1724,9 +1730,26 @@ void GameHost::poll() {
             }
         }
     }
+    // Owed acks leave now rather than after the tick's simulation; the coming tick's drain then
+    // owes none for what arrived here.
+    std::int64_t const coming_tick = static_cast<std::int64_t>(m_ticks_since_start) + 1;
+    for (Joiner& joiner : m_joiners) {
+        if (std::optional<std::vector<std::byte>> ack = joiner.reliable.drainAck(coming_tick)) {
+            m_link->sendTo(joiner.peer, std::move(*ack));
+        }
+    }
 }
 
-std::vector<JoinerRtt> GameHost::joinerRtts() const { return {}; }
+std::vector<JoinerRtt> GameHost::joinerRtts() const {
+    std::vector<JoinerRtt> rtts;
+    for (Joiner const& joiner : m_joiners) {
+        if (std::optional<RttEstimate> const estimate = joiner.reliable.rttEstimate()) {
+            rtts.push_back(
+                JoinerRtt{.peer = joiner.peer, .agent_id = joiner.agent_id, .estimate = *estimate});
+        }
+    }
+    return rtts;
+}
 
 std::uint64_t GameHost::reliableSendsRefused() const {
     std::uint64_t total = m_released_reliable_refusals;
@@ -1863,7 +1886,10 @@ void GameHost::sendSnapshotTo(Joiner& joiner, RecordDeltaMemo& memo) {
                                (*parts)[i]));
     }
     joiner.sent.push_back(
-        SentSnapshot{.tick_ns = current.tick_ns, .full = is_full, .viewer = joiner.agent_id});
+        SentSnapshot{.tick_ns = current.tick_ns,
+                     .full = is_full,
+                     .viewer = joiner.agent_id,
+                     .sent_host_tick = static_cast<std::int64_t>(m_ticks_since_start)});
     while (joiner.sent.size() > k_max_cached_snapshots) {
         joiner.sent.pop_front();
     }
