@@ -7,12 +7,14 @@
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "src/unbound/client/round_contact.hpp"
 #include "src/unbound/net/game_events.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/impact_behavior.hpp"
 #include "unbound/common/weapon/payload_type.hpp"
@@ -20,6 +22,7 @@
 #include "unbound/common/weapon/projectile_type.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/kinematics/projectile.hpp"
+#include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/rubber_patch.hpp"
 #include "unbound/state/rules.hpp"
@@ -1855,6 +1858,419 @@ TEST(RemoteProjectileReconstructor, ABeamRoundsOriginIsItsFirePositionInFlightAn
     }
     EXPECT_TRUE(saw_frozen) << "setup: the round lingered frozen after its end";
     EXPECT_TRUE(reconstructor.projectiles().empty()) << "setup: the linger ended";
+}
+
+// ---- hiding on a predicted agent contact ------------------------------------------------------
+
+constexpr std::uint64_t k_victim = 5;
+constexpr std::uint64_t k_hid_id = 900;
+
+// A k_light agent standing at (x_mm, 0, 0).
+PlayerState standing(double x_mm, std::uint64_t id = k_victim) {
+    PlayerState a = makeAgent(x_mm, 0.0, id, suit::SuitType::k_light);
+    a.live.body.grounded = true;
+    return a;
+}
+
+std::int64_t victimCentreMm() {
+    return std::llround(suitCapsule(suit::SuitType::k_light).heightMm().numerical_value_in(mm) /
+                        2.0);
+}
+
+// A remote round of `w` at the victim's capsule-centre height, from x = `from_mm` along +x.
+NetGameEvent shotAlongX(TickPoint tick, weapon::WeaponType w, std::int64_t from_mm,
+                        std::int64_t speed_mm_s, std::uint64_t id = k_hid_id) {
+    NetGameEvent e;
+    e.kind = NetEventKind::k_fire;
+    e.tick = tick;
+    e.owner = k_remote_id;
+    e.projectile_id = id;
+    e.weapon = w;
+    e.position = Vec3Point<ExactLength>{from_mm * mm, 0 * mm, victimCentreMm() * mm};
+    e.velocity = Vec3<ExactSpeed>{speed_mm_s * mm / s, 0 * mm / s, 0 * mm / s};
+    return e;
+}
+
+ProjectileState const* findRound(RemoteProjectileReconstructor const& r, std::uint64_t id) {
+    for (ProjectileState const& p : r.projectiles()) {
+        if (p.spawn.id == id) return &p;
+    }
+    return nullptr;
+}
+
+bool hasDetonation(std::vector<ExplosionEvent> const& list, std::uint64_t id) {
+    for (ExplosionEvent const& e : list) {
+        if (e.projectile_id == id) return true;
+    }
+    return false;
+}
+
+bool hasBounce(std::vector<BounceEvent> const& list, std::uint64_t id) {
+    for (BounceEvent const& e : list) {
+        if (e.projectile_id == id) return true;
+    }
+    return false;
+}
+
+// The contact the kernel's rules give for `fire` against `agents` (unchanging), stepping the round
+// with stepProjectile on `map`: its tick and point, or nullopt within `max_ticks`.
+struct ReferenceContact {
+    TickPoint tick;
+    RoundContact contact;
+};
+std::optional<ReferenceContact> referenceContact(NetGameEvent const& fire, GameMap const& map,
+                                                 std::vector<PlayerState> const& agents,
+                                                 int max_ticks) {
+    ProjectileState p;
+    p.spawn.id = fire.projectile_id;
+    p.spawn.owner = fire.owner;
+    p.spawn.weapon = fire.weapon;
+    p.spawn.spawn_timestamp = fire.tick;
+    p.spawn.origin = fire.position;
+    p.live.position = fire.position;
+    p.live.prev_position = fire.position;
+    p.live.velocity = fire.velocity;
+    for (int i = 0; i < max_ticks; ++i) {
+        TickPoint const t = ticksAfter(fire.tick, i);
+        p = stepProjectile(p, map, t, freeHeading());
+        std::vector<ContactTarget> targets;
+        for (PlayerState const& a : agents) targets.push_back(contactTargetOf(a, t));
+        if (std::optional<RoundContact> c = firstAgentContact(p, t, targets)) {
+            return ReferenceContact{t, *c};
+        }
+        if (p.live.should_despawn) return std::nullopt;
+    }
+    return std::nullopt;
+}
+
+// Per step: whether the round was listed, and its state then.
+struct StepView {
+    TickPoint tick;
+    std::optional<ProjectileState> round;
+    bool detonated = false;
+    bool leadable = false;
+    bool bounced = false;
+};
+
+StepView stepAndLook(RemoteProjectileReconstructor& r, TickPoint now, GameMap const& map,
+                     std::vector<PlayerState> const& agents, std::uint64_t id = k_hid_id) {
+    r.step(now, map, freeHeading(), {}, agents);
+    StepView v;
+    v.tick = now;
+    if (ProjectileState const* p = findRound(r, id)) v.round = *p;
+    v.detonated = hasDetonation(r.detonations(), id);
+    v.leadable = hasDetonation(r.leadableDetonations(), id);
+    v.bounced = hasBounce(r.bounces(), id);
+    return v;
+}
+
+TickPoint const k_hide_fire_tick = tickFromNanos(100 * k_physics_tick_ns);
+
+// The disc of the contract: fired at a standing victim, a wall 4.8 m behind it.
+TEST(RemoteRoundHiding, ARoundIsOutputOnceAtTheContactThenNeverAgainEvenPastTheWall) {
+    GameMap const map = verticalSideCavern();
+    std::vector<PlayerState> const agents = {standing(3'000.0)};
+    NetGameEvent const fire =
+        shotAlongX(k_hide_fire_tick, weapon::WeaponType::k_disc_launcher_m, -6'000, 60'000);
+    std::optional<ReferenceContact> const ref = referenceContact(fire, map, agents, 100);
+    ASSERT_TRUE(ref.has_value()) << "test setup: the disc meets the victim";
+
+    RemoteProjectileReconstructor r(k_local_id);
+    r.ingest({fire}, freeHeading());
+    int listed_at_contact = 0;
+    for (int i = 0; i <= 80; ++i) {
+        StepView const v = stepAndLook(r, ticksAfter(k_hide_fire_tick, i), map, agents);
+        EXPECT_FALSE(v.detonated) << i;
+        EXPECT_FALSE(v.leadable) << i;
+        EXPECT_FALSE(v.bounced) << i;
+        if (v.tick < ref->tick) {
+            ASSERT_TRUE(v.round.has_value()) << "flying before the contact, tick " << i;
+            EXPECT_FALSE(v.round->live.should_despawn) << i;
+        } else if (v.tick == ref->tick) {
+            ASSERT_TRUE(v.round.has_value()) << "output once at the contact";
+            ++listed_at_contact;
+            EXPECT_TRUE(v.round->live.should_despawn);
+            EXPECT_QUANTITY_EQ(v.round->live.position.x, ref->contact.point.x);
+            EXPECT_QUANTITY_EQ(v.round->live.position.y, ref->contact.point.y);
+            EXPECT_QUANTITY_EQ(v.round->live.position.z, ref->contact.point.z);
+        } else {
+            EXPECT_FALSE(v.round.has_value()) << "hidden after its contact, tick " << i;
+        }
+    }
+    EXPECT_EQ(listed_at_contact, 1);
+    EXPECT_TRUE(r.unseenEnded().empty());
+}
+
+TEST(RemoteRoundHiding, AnExplosionAfterTheContactOutputEndsItForGood) {
+    GameMap const map = makeFlatMap();
+    std::vector<PlayerState> const agents = {standing(3'000.0)};
+    NetGameEvent const fire =
+        shotAlongX(k_hide_fire_tick, weapon::WeaponType::k_disc_launcher_m, 0, 60'000);
+    std::optional<ReferenceContact> const ref = referenceContact(fire, map, agents, 100);
+    ASSERT_TRUE(ref.has_value());
+
+    RemoteProjectileReconstructor r(k_local_id);
+    r.ingest({fire}, freeHeading());
+    TickPoint t = k_hide_fire_tick;
+    for (; t <= ref->tick; t = ticksAfter(t, 1)) (void)stepAndLook(r, t, map, agents);
+    NetGameEvent boom = makeExplosionEvent(ref->tick, k_hid_id);
+    r.ingest({boom}, freeHeading());
+    for (int i = 0; i < 100; ++i, t = ticksAfter(t, 1)) {
+        StepView const v = stepAndLook(r, t, map, agents);
+        EXPECT_FALSE(v.round.has_value()) << i;
+        EXPECT_FALSE(v.detonated) << i;
+    }
+    EXPECT_TRUE(r.unseenEnded().empty()) << "it was output at its contact";
+}
+
+// Steps every tick until the hidden round is listed again; returns that tick.
+std::optional<TickPoint> reappearance(RemoteProjectileReconstructor& r, GameMap const& map,
+                                      std::vector<PlayerState> const& agents, TickPoint contact,
+                                      int max_ticks) {
+    for (int i = 1; i <= max_ticks; ++i) {
+        StepView const v = stepAndLook(r, ticksAfter(contact, i), map, agents);
+        if (v.round.has_value()) return v.tick;
+        EXPECT_FALSE(v.detonated);
+    }
+    return std::nullopt;
+}
+
+// A slow disc in the cavern: hit 2 m from the muzzle, with room to fly on unseen past the
+// timeout before it ends at the wall or floor.
+struct HiddenRun {
+    GameMap map = verticalSideCavern();
+    std::vector<PlayerState> agents = {standing(-5'000.0)};
+    NetGameEvent fire =
+        shotAlongX(k_hide_fire_tick, weapon::WeaponType::k_disc_launcher_m, -7'000, 25'000);
+};
+
+void expectReappearsAfter(NanosecondI64 round_trip, std::optional<NanosecondI64> set) {
+    HiddenRun run;
+    std::optional<ReferenceContact> const ref =
+        referenceContact(run.fire, run.map, run.agents, 100);
+    ASSERT_TRUE(ref.has_value());
+    RemoteProjectileReconstructor r(k_local_id);
+    if (set) r.setRoundTrip(*set);
+    r.ingest({run.fire}, freeHeading());
+    for (TickPoint t = k_hide_fire_tick; t <= ref->tick; t = ticksAfter(t, 1)) {
+        (void)stepAndLook(r, t, run.map, run.agents);
+    }
+    std::optional<TickPoint> const back = reappearance(r, run.map, run.agents, ref->tick, 200);
+    ASSERT_TRUE(back.has_value()) << "shown again by the timeout";
+    NanosecondI64 const wait = round_trip + k_hidden_round_grace;
+    EXPECT_GE(toNanos(*back - ref->tick), toNanos(wait));
+    EXPECT_LT(toNanos(*back - ref->tick), toNanos(wait) + k_physics_tick_ns);
+    ProjectileState const& shown = *findRound(r, k_hid_id);
+    EXPECT_FALSE(shown.live.should_despawn);
+    EXPECT_GT(shown.live.position.x, ref->contact.point.x) << "at its stepped state, flown on";
+
+    // From then it reports its end as a detonation, but never as a leadable one.
+    bool detonated = false;
+    for (int i = 1; i <= 200 && !detonated; ++i) {
+        StepView const v = stepAndLook(r, ticksAfter(*back, i), run.map, run.agents);
+        EXPECT_FALSE(v.leadable) << i;
+        detonated = v.detonated;
+    }
+    EXPECT_TRUE(detonated) << "its wall or floor detonation is reported after it is shown again";
+}
+
+TEST(RemoteRoundHiding, WithoutAnEndEventItReappearsAfterTheGivenRoundTripPlusGrace) {
+    NanosecondI64 const rtt = 50'000'000 * ns;
+    expectReappearsAfter(rtt, rtt);
+}
+
+TEST(RemoteRoundHiding, WithoutAnEndEventItReappearsAfterTheDefaultRoundTripPlusGrace) {
+    expectReappearsAfter(k_default_round_trip, std::nullopt);
+}
+
+TEST(RemoteRoundHiding, ANegativeRoundTripCountsAsZero) {
+    expectReappearsAfter(0 * ns, -80'000'000 * ns);
+}
+
+TEST(RemoteRoundHiding, ResetKeepsTheRoundTrip) {
+    HiddenRun run;
+    std::optional<ReferenceContact> const ref =
+        referenceContact(run.fire, run.map, run.agents, 100);
+    ASSERT_TRUE(ref.has_value());
+    RemoteProjectileReconstructor r(k_local_id);
+    NanosecondI64 const rtt = 30'000'000 * ns;
+    r.setRoundTrip(rtt);
+    r.ingest(
+        {shotAlongX(k_hide_fire_tick, weapon::WeaponType::k_disc_launcher_m, -7'000, 25'000, 1)},
+        freeHeading());
+    r.step(k_hide_fire_tick, run.map, freeHeading(), {}, run.agents);
+    r.reset();
+    r.ingest({run.fire}, freeHeading());
+    for (TickPoint t = k_hide_fire_tick; t <= ref->tick; t = ticksAfter(t, 1)) {
+        (void)stepAndLook(r, t, run.map, run.agents);
+    }
+    std::optional<TickPoint> const back = reappearance(r, run.map, run.agents, ref->tick, 200);
+    ASSERT_TRUE(back.has_value());
+    EXPECT_GE(toNanos(*back - ref->tick), toNanos(rtt + k_hidden_round_grace));
+    EXPECT_LT(toNanos(*back - ref->tick), toNanos(rtt + k_hidden_round_grace) + k_physics_tick_ns);
+}
+
+NetGameEvent attachTo(TickPoint tick, std::uint64_t id, std::uint64_t agent,
+                      Vec3<ExactLength> offset) {
+    return makeAttachEvent(tick, id, agent, offset);
+}
+
+// A sticky grenade into a victim standing 3 m before the cavern's wall.
+struct StickyRun {
+    GameMap map = verticalSideCavern();
+    std::vector<PlayerState> agents = {standing(4'800.0)};
+    NetGameEvent fire =
+        shotAlongX(k_hide_fire_tick, weapon::WeaponType::k_grenade_sticky_explosive, 0, 40'000);
+};
+
+TEST(RemoteRoundHiding, AStickyRoundHeldAtItsContactRidesTheAgentAfterALateAttach) {
+    StickyRun run;
+    std::optional<ReferenceContact> const ref =
+        referenceContact(run.fire, run.map, run.agents, 100);
+    ASSERT_TRUE(ref.has_value());
+    ASSERT_TRUE(ref->contact.attaches) << "test setup: a sticky hit";
+
+    RemoteProjectileReconstructor r(k_local_id);
+    r.ingest({run.fire}, freeHeading());
+    TickPoint t = k_hide_fire_tick;
+    for (; t <= ref->tick; t = ticksAfter(t, 1)) (void)stepAndLook(r, t, run.map, run.agents);
+    constexpr int k_attach_delay = 30;
+    for (int i = 1; i < k_attach_delay; ++i, t = ticksAfter(t, 1)) {
+        StepView const v = stepAndLook(r, ticksAfter(ref->tick, i), run.map, run.agents);
+        EXPECT_FALSE(v.round.has_value()) << "hidden until its k_attach, " << i;
+    }
+    Vec3<ExactLength> const offset{-300 * mm, 0 * mm, victimCentreMm() * mm};
+    r.ingest({attachTo(ref->tick, k_hid_id, k_victim, offset)}, freeHeading());
+    for (int i = k_attach_delay; i < k_attach_delay + 5; ++i) {
+        StepView const v = stepAndLook(r, ticksAfter(ref->tick, i), run.map, run.agents);
+        ASSERT_TRUE(v.round.has_value()) << "shown again riding the agent, " << i;
+        EXPECT_EQ(v.round->live.motion, ProjectileMotion::k_attached);
+        EXPECT_EQ(v.round->live.attached_agent, k_victim);
+        Vec3Point<ExactLength> const expected = run.agents[0].live.body.position + offset;
+        EXPECT_QUANTITY_EQ(v.round->live.position.x, expected.x);
+        EXPECT_QUANTITY_EQ(v.round->live.position.z, expected.z);
+    }
+}
+
+TEST(RemoteRoundHiding, ARoundShownAgainByTheTimeoutIsNeverHiddenAgain) {
+    // The held sticky round resumes from its contact tick, through the victim it was hidden on.
+    StickyRun run;
+    std::optional<ReferenceContact> const ref =
+        referenceContact(run.fire, run.map, run.agents, 100);
+    ASSERT_TRUE(ref.has_value());
+    RemoteProjectileReconstructor r(k_local_id);
+    r.setRoundTrip(0 * ns);
+    r.ingest({run.fire}, freeHeading());
+    for (TickPoint t = k_hide_fire_tick; t <= ref->tick; t = ticksAfter(t, 1)) {
+        (void)stepAndLook(r, t, run.map, run.agents);
+    }
+    std::optional<TickPoint> const back = reappearance(r, run.map, run.agents, ref->tick, 100);
+    ASSERT_TRUE(back.has_value());
+    for (int i = 1; i <= 60; ++i) {
+        StepView const v = stepAndLook(r, ticksAfter(*back, i), run.map, run.agents);
+        ASSERT_TRUE(v.round.has_value()) << "listed every step after it is shown again, " << i;
+        EXPECT_FALSE(v.round->live.should_despawn) << i;
+    }
+}
+
+TEST(RemoteRoundHiding, ARailSlugIsFrozenAtTheContactForTheLingerNeverHidden) {
+    GameMap const map = verticalSideCavern();
+    std::vector<PlayerState> const agents = {standing(0.0)};
+    NetGameEvent const fire =
+        shotAlongX(k_hide_fire_tick, weapon::WeaponType::k_railgun, -6'000, 500'000);
+    ASSERT_EQ(weapon::projectile(fire.weapon), weapon::ProjectileType::k_rail_slug);
+    std::optional<ReferenceContact> const ref = referenceContact(fire, map, agents, 20);
+    ASSERT_TRUE(ref.has_value());
+
+    RemoteProjectileReconstructor r(k_local_id);
+    r.ingest({fire}, freeHeading());
+    std::optional<TickPoint> gone;
+    for (int i = 0; i <= 60 && !gone; ++i) {
+        StepView const v = stepAndLook(r, ticksAfter(k_hide_fire_tick, i), map, agents);
+        EXPECT_FALSE(v.detonated) << i;
+        EXPECT_TRUE(r.unseenEnded().empty()) << i;
+        if (!v.round) {
+            gone = v.tick;
+            break;
+        }
+        EXPECT_FALSE(v.round->live.should_despawn) << "never hidden, " << i;
+        if (v.tick >= ref->tick) {
+            EXPECT_QUANTITY_EQ(v.round->live.position.x, ref->contact.point.x) << i;
+            EXPECT_QUANTITY_EQ(v.round->live.position.y, ref->contact.point.y) << i;
+            EXPECT_QUANTITY_EQ(v.round->live.position.z, ref->contact.point.z) << i;
+        }
+    }
+    ASSERT_TRUE(gone.has_value());
+    EXPECT_EQ(toNanos(*gone - ref->tick), toNanos(k_remote_beam_linger));
+}
+
+TEST(RemoteRoundHiding, AHitDuringDeferredSteppingIsListedUnseenAtTheContact) {
+    GameMap const map = makeFlatMap();
+    std::vector<PlayerState> const agents = {standing(3'000.0)};
+    NetGameEvent const fire =
+        shotAlongX(k_hide_fire_tick, weapon::WeaponType::k_disc_launcher_m, 0, 60'000);
+    std::optional<ReferenceContact> const ref = referenceContact(fire, map, agents, 100);
+    ASSERT_TRUE(ref.has_value());
+    int const contact_ticks =
+        static_cast<int>((toNanos(ref->tick) - toNanos(k_hide_fire_tick)) / k_physics_tick_ns);
+
+    RemoteProjectileReconstructor r(k_local_id);
+    // The client steps (and stores its agents) every tick before the batch arrives.
+    for (int i = 0; i < contact_ticks + 10; ++i) {
+        r.step(ticksAfter(k_hide_fire_tick, i), map, freeHeading(), {}, agents);
+    }
+    r.ingest({fire, makeExplosionEvent(ticksAfter(ref->tick, 5), k_hid_id)}, freeHeading());
+    StepView const v =
+        stepAndLook(r, ticksAfter(k_hide_fire_tick, contact_ticks + 10), map, agents);
+    EXPECT_FALSE(v.round.has_value());
+    EXPECT_FALSE(v.detonated);
+    ASSERT_EQ(r.unseenEnded().size(), 1u);
+    UnseenRemoteRound const& u = r.unseenEnded().front();
+    EXPECT_EQ(u.id, k_hid_id);
+    EXPECT_EQ(u.end_tick, ref->tick);
+    EXPECT_QUANTITY_EQ(u.end_position.x, ref->contact.point.x);
+    EXPECT_QUANTITY_EQ(u.end_position.y, ref->contact.point.y);
+    EXPECT_QUANTITY_EQ(u.end_position.z, ref->contact.point.z);
+}
+
+TEST(RemoteRoundHiding, TicksWithoutStoredTargetsAreNotTested) {
+    GameMap const map = makeFlatMap();
+    std::vector<PlayerState> const agents = {standing(3'000.0)};
+    NetGameEvent const fire =
+        shotAlongX(k_hide_fire_tick, weapon::WeaponType::k_disc_launcher_m, 0, 60'000);
+    std::optional<ReferenceContact> const ref = referenceContact(fire, map, agents, 100);
+    ASSERT_TRUE(ref.has_value());
+
+    // Ingested late; the one step that sees the agents is well past the contact tick.
+    RemoteProjectileReconstructor r(k_local_id);
+    r.ingest({fire}, freeHeading());
+    TickPoint const now = ticksAfter(ref->tick, 20);
+    StepView const v = stepAndLook(r, now, map, agents);
+    ASSERT_TRUE(v.round.has_value()) << "not hidden: no targets for its contact tick";
+    EXPECT_FALSE(v.round->live.should_despawn);
+    EXPECT_GT(v.round->live.position.x, ref->contact.point.x);
+}
+
+TEST(RemoteRoundHiding, LeadableDetonationsAreAllDetonationsOfNeverHiddenRounds) {
+    GameMap const map = makeFlatMap();
+    RemoteProjectileReconstructor r(k_local_id);
+    EXPECT_TRUE(r.leadableDetonations().empty());
+    NetGameEvent const fire =
+        makeDownwardShot(tickFromNanos(10 * k_physics_tick_ns), 31, k_explosive);
+    r.ingest({fire}, MovementConstraint{});
+    int seen = 0;
+    for (int i = 0; i <= 60; ++i) {
+        r.step(ticksAfter(fire.tick, i), map, MovementConstraint{}, {}, {});
+        ASSERT_EQ(r.leadableDetonations().size(), r.detonations().size()) << i;
+        for (std::size_t k = 0; k < r.detonations().size(); ++k) {
+            EXPECT_EQ(r.leadableDetonations()[k].projectile_id, r.detonations()[k].projectile_id);
+            EXPECT_EQ(r.leadableDetonations()[k].tick, r.detonations()[k].tick);
+        }
+        seen += static_cast<int>(r.detonations().size());
+    }
+    EXPECT_EQ(seen, 1) << "test setup: one detonation";
+    r.reset();
+    EXPECT_TRUE(r.leadableDetonations().empty());
 }
 
 }  // namespace
