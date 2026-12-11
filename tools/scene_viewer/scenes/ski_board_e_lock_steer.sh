@@ -3,8 +3,8 @@
 
 # Steering a ski lock on the straight half-pipe of `--map ubd_skatepark` (see ski_board_d_half_pipe.sh):
 # a medium suit, viewing along +x with the wall at +y, jets onto the wall and locks; the right key
-# then steers away from the wall, down off the lock and across the pipe floor. `move:l` at 4500 ms
-# is the away key on the far wall.
+# then steers away from the wall, down off the lock and across the pipe floor; from 4500 ms the
+# suit stays on the pipe floor under `move:l`.
 # ski_board_f_lock_tilt.sh shows a settled tilt on a flat wall.
 # Correct: the suit high on the wall, then lower in the pipe, then on the pipe floor, with the board
 # along its line and no part of the suit or board inside the pipe. Wrong: the same height in all
