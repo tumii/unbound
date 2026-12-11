@@ -6,6 +6,7 @@ ubdev_cave_stress
 ubdev_pipe_park
 ubdev_rock_garden
 ubdev_rolling_hills
+ubdev_ski_school
 ubdev_testbed
 ubdev_tilt_park
 ubd_tutorial
