@@ -96,6 +96,13 @@ cc_library(
     ],
 )
 
+# A token bucket over caller-supplied time; pure, header-only.
+cc_library(
+    name = "token_bucket",
+    hdrs = ["token_bucket.hpp"],
+    visibility = ["//visibility:public"],
+)
+
 # The uids a server keeps out and until when; pure.
 cc_library(
     name = "ban_list",
@@ -257,6 +264,7 @@ cc_library(
         ":chat_commands",
         ":game_server",
         ":server_command",
+        ":token_bucket",
         ":vote",
         "//src/unbound/rules:match",
         "//src/unbound/rules:spawn_gate",
