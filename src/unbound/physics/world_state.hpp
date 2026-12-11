@@ -4,8 +4,10 @@
 
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <vector>
 
+#include "src/unbound/physics/late_action.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/debug.hpp"
@@ -197,17 +199,58 @@ struct WorldStepTiming {
 ///   the grapple cast from `basis.origin`; `projectiles_spawned` becomes the larger of its value
 ///   and `low32(first_projectile_id) + rounds`. A late fire or thrown round is created as at
 ///   `action.tick` (`spawn_timestamp` = `action.tick`, its FireEvent stamped `action.tick` with the
-///   spawn position and velocity) and then advanced one `stepProjectile` per tick from
-///   `action.tick` up to but not including the produced tick, each with its own tick as clock and
-///   against this tick's solids, before the protector pass; no agent is judged in the catch-up,
-///   except by a shockwave part (see the shockwave paragraph). A round that expires on the way is
-///   dropped; one that despawns (or a hover mine that settles)
-///   stops there and enters the produced tick in that state -- the projectile step skips it, its
-///   despawn, blast or mine conversion happens at the produced tick. Placements, flag throws,
-///   grapple casts and melee swings of a late action happen at the produced tick. Equivalence:
-///   for any prev and intents, running the decide path, then the apply path from the same prev
-///   with the recorded actions (seqs set) and the same controls, yields the identical WorldState
-///   and FireEvents.
+///   spawn position and velocity) and then advanced one catch-up step per tick from `action.tick`
+///   up to but not including the produced tick, each a `stepProjectile` with its own tick as clock
+///   and against this tick's solids, before the protector pass (see "Late judgement" for what a
+///   step at a tick `late_frames` holds judges). Without such a frame no agent is judged in that
+///   step, except by a shockwave part (see the shockwave paragraph). A late round's launch is
+///   cleared (`clearLaunchStart`) from the author's `frameAgent(late_frames, action.tick, produced
+///   tick, author)` entry (physics/late_judge.hpp) when there is one, else from the author as
+///   stepped this tick. A round that expires on the way is dropped; one that despawns (or a hover
+///   mine that settles) stops there and enters the produced tick in that state -- the projectile
+///   step skips it, its despawn, blast or mine conversion happens at the produced tick. Placements,
+///   flag throws, grapple casts and melee swings of a late action happen at the produced tick.
+///   Equivalence: for any prev and intents, running the decide path, then the apply path from the
+///   same prev with the recorded actions (seqs set) and the same controls, yields the identical
+///   WorldState and FireEvents.
+/// \detail Late judgement (`late_frames`, default none): frames at or after the produced tick
+///   are ignored. For a late round, a catch-up step at a tick τ that a frame holds: (a) after its
+///   stepProjectile, an attached round is carried as carryAttachedProjectiles carries it against
+///   the judged copies at τ; (b) the round is resolved by `resolveProjectileCollisions` at τ,
+///   alone, against `judgedAt(live, entry)` of every agent of this tick (stepped, before the
+///   collision passes) with an entry `frameAgent(late_frames, τ, produced tick, id)`, in agent
+///   order, with this tick's friendly-fire rule and no flags; then `landJudged` lands each copy
+///   on its agent: its damage, overcharge, buckler and every other change at the produced tick,
+///   its velocity by the copy's change; its position never moves. The events go to this tick's
+///   `damage`, `attaches` (stamped τ) and `buckler_blocks` in spawn order. A round that despawns
+///   in such a step ends its catch-up there ("judged end" at τ): it takes no part in this tick's
+///   `resolveProjectileCollisions` (its `struck_agent` is kept), and its blast at the produced
+///   tick (DespawnEvent, ExplosionEvent, rubber patch and explosion record as for any round)
+///   reaches the agents as judged copies at τ (agents with an entry; the others are not reached)
+///   and the projectiles and deployables as they are; each copy lands as above; its midair mark
+///   reads the struck agent's copy. A shockwave part's catch-up sweep at τ tests an agent with an
+///   entry at that entry's swept capsule (see applyShockwavePushes). With no frames, or no frame
+///   for a step, the result is exactly that of the same call without frames. An in-time action
+///   never reads the frames.
+/// \detail Back-dated late impulses: every velocity change a late action (tick before the
+///   produced tick P) makes on its own author this tick is a LateImpulse at the tick it belongs
+///   to: each late jump and dash (`AgentStepOutput::late_impulses`, at the action's tick), a late
+///   shot's shockwave recoil (the fire's tick), a late round's contact with its author in a
+///   judged catch-up step and its judged-end blast on its author (τ), a late shockwave sweep's
+///   push on the part's owner (the sweep's tick). Once per tick, after the explosion pass's mine
+///   chain (so every earlier pass of this tick sees the author where it was without
+///   back-dating), each author with late impulses moves, in addition to the velocity changes
+///   themselves, by `backDate(its impulses, P, its body.grounded in prev)` (late_judge.hpp): the
+///   velocity change is added to its velocity (rounded per axis to whole mm/s), and the
+///   displacement is swept from its position with `resolveBodyContacts` (its capsule, mass and
+///   start face, at P, against this tick's solids and rubber patches); only the resulting feet
+///   are kept (`prev_position`, `grounded` and every other field unchanged). An agent with no
+///   late impulse is untouched; an in-time action makes none. Without frames, a late round's
+///   contact or blast on its author happens at P against the live author and is not back-dated.
+/// \detail Frames hold each world as its producer made it: on a server the late action's own
+///   effects on its author are not in them, so a late round's self-contact, self-blast and launch
+///   clearance are judged against the author's body without those effects (at most `dv * lag`
+///   away).
 /// \pre Every authored action has `tick <= the produced tick` and `tick >= the produced tick -
 ///   k_action_late_window_ticks ticks`; every authored action has `seq != 0`.
 /// \detail `debug_out` (optional): when non-null it receives one `AgentDebugSample` per agent of
@@ -241,7 +284,8 @@ struct WorldStepTiming {
 ///   at its own tick's radius and push, targets moved back along their velocity before this
 ///   tick's shot recoil) before the part's own sweep, so the targets its caught-up path met,
 ///   bounces included, are pushed at the produced tick. The recoil and the pushes both change
-///   velocities at the produced tick.
+///   velocities at the produced tick; for a late shot the recoil and a late sweep's push on its
+///   owner are also back-dated (see Back-dated late impulses).
 /// \detail The marker pass runs after the agent step and before the projectile step, the damage
 ///   passes and the death prune, so a surviving agent's `look.laser_mark` may name an agent that
 ///   is killed and pruned later in the same tick. It first sets every agent's `look.laser_mark`:
@@ -279,6 +323,7 @@ struct WorldStepTiming {
 WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap const& map,
                      WorldStepTiming* timing_out = nullptr, WorldStepEvents* events_out = nullptr,
                      std::vector<AgentDebugSample>* debug_out = nullptr,
-                     std::optional<std::uint64_t> prejudged_agent = std::nullopt);
+                     std::optional<std::uint64_t> prejudged_agent = std::nullopt,
+                     std::span<LateJudgeFrame const> late_frames = {});
 
 }  // namespace unbound

@@ -263,14 +263,13 @@ Vec3d shockwavePushDirection(Vec3d const& velocity, Vec3d const& centre, Vec3d c
     return normalized(sum);
 }
 
-void applyShockwavePushes(std::vector<ProjectileState>& projectiles,
-                          std::vector<PlayerState>& agents, std::span<FlagState const> flags,
-                          SessionRules const& rules, TickPoint now,
-                          std::span<LateShockwaveSweep const> late_sweeps,
-                          std::span<ShotRecoil const> shot_recoils,
-                          std::vector<DamageEvent>& damage_out,
-                          std::vector<PlantedFlagPush>& planted_out,
-                          std::vector<BucklerBlockEvent>* block_out) {
+void applyShockwavePushes(
+    std::vector<ProjectileState>& projectiles, std::vector<PlayerState>& agents,
+    std::span<FlagState const> flags, SessionRules const& rules, TickPoint now,
+    std::span<LateShockwaveSweep const> late_sweeps, std::span<ShotRecoil const> shot_recoils,
+    std::vector<DamageEvent>& damage_out, std::vector<PlantedFlagPush>& planted_out,
+    std::vector<BucklerBlockEvent>* block_out, std::span<LateJudgeFrame const> /*late_frames*/,
+    std::vector<LateImpulse>* /*late_owner_pushes*/) {
     std::vector<std::size_t> const round_order =
         orderBy(projectiles, [](ProjectileState const& p) { return p.spawn.id; });
     std::vector<std::size_t> const agent_order =
