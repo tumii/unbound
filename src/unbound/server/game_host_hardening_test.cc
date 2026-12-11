@@ -2,16 +2,19 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <exception>
 #include <memory>
 #include <optional>
 #include <stdexcept>
+#include <tuple>
 #include <utility>
 #include <vector>
 
 #include "src/unbound/net/channel.hpp"
+#include "src/unbound/net/game_events.hpp"
 #include "src/unbound/net/loopback_link.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/peer.hpp"
@@ -22,6 +25,7 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/game/game_mode.hpp"
+#include "unbound/game/match_event.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/world.hpp"
@@ -49,7 +53,8 @@ class FaultyChannel : public Channel {
     explicit FaultyChannel(Channel& inner) : m_inner(inner) {}
 
     void sendTo(PeerId peer, std::vector<std::byte> payload) override {
-        if (peer == throw_peer && throws_left != 0) {
+        if (peer == throw_peer && throws_left != 0 &&
+            (!throw_type || (!payload.empty() && messageType(payload) == *throw_type))) {
             if (throws_left > 0) --throws_left;
             ++thrown;
             throw std::runtime_error("test send failure");
@@ -71,6 +76,8 @@ class FaultyChannel : public Channel {
 
     PeerId throw_peer = PeerId::k_none;
     int throws_left = 0;
+    // When set, only sends of this message type throw.
+    std::optional<MessageType> throw_type;
     int thrown = 0;
     bool drop_first_real_welcome = false;
     int dropped_welcomes = 0;
@@ -78,6 +85,13 @@ class FaultyChannel : public Channel {
    private:
     Channel& m_inner;
 };
+
+// A game event's identity: kind, tick (ns), owner, projectile id.
+using EventKey = std::tuple<int, std::int64_t, std::uint64_t, std::uint64_t>;
+
+EventKey keyOf(NetGameEvent const& e) {
+    return {static_cast<int>(e.kind), toNanos(e.tick), e.owner, e.projectile_id};
+}
 
 // One test-side joiner: its endpoint, its reliable stream and what it has seen.
 struct TestJoiner {
@@ -94,6 +108,10 @@ struct TestJoiner {
     std::vector<JoinRefusalReason> plain_refusals;
     std::vector<JoinRefusalReason> reliable_refusals;
     int snapshot_parts = 0;
+    // Game events received through k_game_events, in arrival order.
+    std::vector<EventKey> events;
+    // Subjects of the k_player_left match events received.
+    std::vector<std::uint64_t> players_left;
 
     void sendReliable(std::vector<std::byte> payload) {
         stream.send(std::move(payload));
@@ -106,6 +124,10 @@ struct HardeningRig {
     FaultyChannel faulty;
     GameHost host;
     std::vector<std::unique_ptr<TestJoiner>> joiners;
+    // While set, the ego fires every tick. Every tick's game events are appended to `produced`.
+    bool ego_fires = false;
+    int ego_tick = 0;
+    std::vector<EventKey> produced;
 
     explicit HardeningRig(std::int64_t hold_ns = 0)
         : faulty(link.server()),
@@ -143,6 +165,17 @@ struct HardeningRig {
                         inner_type == MessageType::k_join_refused) {
                         j.reliable_refusals.push_back(decodeJoinRefused(m));
                     }
+                    if (inner_type == MessageType::k_game_events) {
+                        for (NetGameEvent const& e : decodeGameEvents(m)) {
+                            j.events.push_back(keyOf(e));
+                        }
+                    }
+                    if (inner_type == MessageType::k_match_event) {
+                        MatchEventData const ev = decodeMatchEvent(m);
+                        if (ev.kind == MatchEventKind::k_player_left) {
+                            j.players_left.push_back(ev.subject_agent);
+                        }
+                    }
                     if (inner_type != MessageType::k_welcome) continue;
                     std::uint64_t const id = decodeWelcomeAgentId(m);
                     if (id == k_unspawned_agent_id) {
@@ -168,7 +201,9 @@ struct HardeningRig {
     void step() {
         link.advance();
         host.poll();
+        if (ego_fires) host.setLocalInput(egoInput(ego_tick++));
         host.tick();
+        for (NetGameEvent const& e : toNetEvents(host.events())) produced.push_back(keyOf(e));
         link.advance();
         for (std::unique_ptr<TestJoiner>& j : joiners) receive(*j);
     }
@@ -587,6 +622,8 @@ TEST(GameHostHardeningTest, AJoinerWhoseSendsAlwaysThrowIsReleasedAndOthersAreSe
     int const parts = other.snapshot_parts;
     rig.run(3 * k_snapshot_period_ticks);
     EXPECT_GT(other.snapshot_parts, parts) << "the other joiner's cadence snapshots keep arriving";
+    EXPECT_EQ(std::count(other.players_left.begin(), other.players_left.end(), failing.id), 1)
+        << "the other joiner hears the released joiner's k_player_left once";
 }
 
 TEST(GameHostHardeningTest, TheOtherJoinerKeepsReceivingSnapshotsWhileOneSendThrows) {
@@ -619,6 +656,139 @@ TEST(GameHostHardeningTest, AJoinerWhoseSendThrowsOnceStaysAndResumes) {
     int const parts = j.snapshot_parts;
     rig.run(2 * k_snapshot_period_ticks);
     EXPECT_GT(j.snapshot_parts, parts) << "its snapshots resume";
+}
+
+// --- Send failures and game events ---------------------------------------------------------------
+
+// Firing ticks after which the ego's chaingun (net_test_util's egoInput) is firing rounds.
+constexpr int k_chaingun_spin_ticks = 100;
+
+// Every event produced from tick `from_ns` on, as received: present once each, in order.
+void expectEventsFrom(std::vector<EventKey> const& produced, std::vector<EventKey> const& received,
+                      std::int64_t from_ns) {
+    std::vector<EventKey> want;
+    for (EventKey const& k : produced) {
+        if (std::get<1>(k) >= from_ns) want.push_back(k);
+    }
+    std::vector<EventKey> got;
+    for (EventKey const& k : received) {
+        if (std::get<1>(k) >= from_ns) got.push_back(k);
+    }
+    ASSERT_FALSE(want.empty()) << "test setup: no game events were produced";
+    EXPECT_EQ(got.size(), want.size());
+    EXPECT_EQ(got, want);
+}
+
+TEST(GameHostHardeningTest, AOnceThrowingSnapshotSendLosesNoGameEvents) {
+    HardeningRig rig;
+    TestJoiner& j = rig.join();
+    ASSERT_NE(j.id, k_unspawned_agent_id);
+    rig.run(10);
+    rig.ego_fires = true;
+    rig.run(k_chaingun_spin_ticks);
+    std::int64_t const from_ns = toNanos(rig.host.state().tick);
+    rig.faulty.throw_peer = j.peer;
+    rig.faulty.throw_type = MessageType::k_snapshot_part;
+    rig.faulty.throws_left = 1;
+    rig.run(4 * k_snapshot_period_ticks);
+    ASSERT_EQ(rig.faulty.thrown, 1) << "test setup: one snapshot send threw";
+    rig.ego_fires = false;
+    rig.run(4 * k_snapshot_period_ticks);  // everything in flight lands
+    expectEventsFrom(rig.produced, j.events, from_ns);
+}
+
+TEST(GameHostHardeningTest, AfterAMidCadenceHelloAFailedSnapshotSendLosesNoGameEvents) {
+    HardeningRig rig;
+    TestJoiner& j = rig.join();
+    ASSERT_NE(j.id, k_unspawned_agent_id);
+    rig.run(static_cast<int>(k_hello_repeat_min_ticks) + 3);
+    rig.ego_fires = true;
+    rig.run(k_chaingun_spin_ticks + k_snapshot_period_ticks / 2 + 1);
+    // A reconnecting client: fresh stream, Hello mid-cadence.
+    j.stream.reset();
+    j.events.clear();
+    j.channel->send(encodeHello());
+    rig.run(1);
+    std::int64_t const from_ns = toNanos(rig.host.state().tick);
+    rig.faulty.throw_peer = j.peer;
+    rig.faulty.throw_type = MessageType::k_snapshot_part;
+    rig.faulty.throws_left = 1;
+    rig.run(4 * k_snapshot_period_ticks);
+    ASSERT_EQ(rig.faulty.thrown, 1) << "test setup: one snapshot send threw";
+    rig.ego_fires = false;
+    rig.run(4 * k_snapshot_period_ticks);
+    expectEventsFrom(rig.produced, j.events, from_ns);
+}
+
+TEST(GameHostHardeningTest, AThrowingWelcomeInTheHeldRequestFlushSparesTheOtherJoiner) {
+    HardeningRig rig;
+    rig.host.setRespawnDelay(0.0);
+    TestJoiner& a = rig.join(requestAt(-2000));
+    TestJoiner& b = rig.join(requestAt(2000));
+    ASSERT_NE(a.id, k_unspawned_agent_id);
+    ASSERT_NE(b.id, k_unspawned_agent_id);
+    a.sendReliable(encodeSuicideRequest());
+    b.sendReliable(encodeSuicideRequest());
+    rig.run(k_spawn_interval_ticks + 1);
+    // Both admitted in the same tick, so both held requests come due in the same tick.
+    a.channel->send(encodeSpawnRequest(requestAt(-1000)));
+    b.channel->send(encodeSpawnRequest(requestAt(1000)));
+    rig.run(1);
+    ASSERT_NE(rig.body(a.id), nullptr);
+    ASSERT_NE(rig.body(b.id), nullptr);
+    a.sendReliable(encodeSuicideRequest());
+    b.sendReliable(encodeSuicideRequest());
+    a.channel->send(encodeSpawnRequest(requestAt(-3000)));
+    b.channel->send(encodeSpawnRequest(requestAt(3000)));
+    rig.run(1);
+    ASSERT_EQ(rig.body(a.id), nullptr) << "test setup: a's request is held";
+    ASSERT_EQ(rig.body(b.id), nullptr) << "test setup: b's request is held";
+
+    rig.faulty.throw_peer = a.peer;
+    rig.faulty.throw_type = MessageType::k_welcome;
+    rig.faulty.throws_left = -1;
+    std::uint64_t const exceptions_before = rig.host.sendPathExceptions();
+    int const b_welcomes = b.real_welcomes;
+    for (int t = 0; t < k_spawn_interval_ticks + 2; ++t) {
+        rig.link.advance();
+        EXPECT_NO_THROW(rig.host.poll()) << "tick " << t;
+        EXPECT_NO_THROW(rig.host.tick()) << "tick " << t;
+        rig.link.advance();
+        for (std::unique_ptr<TestJoiner>& j : rig.joiners) rig.receive(*j);
+    }
+    EXPECT_GT(rig.faulty.thrown, 0) << "test setup: a's Welcome send never threw";
+    EXPECT_GT(rig.host.sendPathExceptions(), exceptions_before);
+    EXPECT_NE(rig.body(b.id), nullptr) << "b's held request applied";
+    EXPECT_EQ(b.real_welcomes, b_welcomes + 1);
+}
+
+TEST(GameHostHardeningTest, AModeChangeDropsHeldTeamAndSpawnRequests) {
+    HardeningRig rig;
+    rig.host.setModeRules(rulesFor(ModeKind::k_tdm));
+    TestJoiner& j = rig.join(requestAt(0), 1);
+    ASSERT_NE(j.id, k_unspawned_agent_id);
+    rig.run(k_team_refill_ticks * k_team_request_burst + 1);
+    for (int i = 0; i < k_team_request_burst; ++i) {
+        j.sendReliable(encodeTeamRequest(TeamRequestData{TeamRequestKind::k_join_team, 1}));
+    }
+    rig.run(2);
+    constexpr std::int64_t k_held_x = 4321;
+    j.sendReliable(encodeTeamRequest(TeamRequestData{TeamRequestKind::k_join_team, 2}));
+    j.channel->send(encodeSpawnRequest(requestAt(k_held_x)));
+    rig.run(2);
+    ASSERT_EQ(rig.team(j.id), 1) << "test setup: the team request is held";
+
+    // The public mode change: new rules, then the teams reset for them.
+    rig.host.setModeRules(rulesFor(ModeKind::k_ctf));
+    rig.host.resetTeamsForNewMode();
+    std::optional<std::uint8_t> const team_after_change = rig.team(j.id);
+    for (int t = 0; t < k_team_refill_ticks + k_spawn_interval_ticks + 5; ++t) {
+        rig.step();
+        std::optional<SpawnMarkerData> const m = rig.marker(j.id);
+        if (m) EXPECT_NE(m->x_mm, k_held_x) << "tick " << t << ": the held spawn applied";
+    }
+    EXPECT_EQ(rig.team(j.id), team_after_change) << "the held team request applied";
+    EXPECT_NE(rig.team(j.id), std::optional<std::uint8_t>{2});
 }
 
 // --- Kick delivery -------------------------------------------------------------------------------
