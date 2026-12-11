@@ -71,12 +71,8 @@ The measured lengths run about 17 ms over these computed sums (capture overhead)
 
 - `s4_slow`: raw 1500 locked high near the wall's top edge; raw 3600 energy 69 and draining; raw 5000 energy 0; raw 5600–6600 it slides down and falls below the bottom edge (raw 6300 under the edge, its shadow on the ground).
 
-`s4_fast` and `s4_steer`: to be viewed after the re-capture. To check:
-- `s4_fast` raw 1000: first person, the wall face ahead-right, JET and UP lit.
-- `s4_fast` raw 2000: first person, locked, the face close on the right, level.
-- `s4_fast` raw 3200: follow camera, double speed, the rider with the wall beside it, SKI and FWD lit.
-- `s4_fast` raw 5000: the rider small and away from the wall.
-- `s4_steer` raw 300: RIGHT lit; raw 1350 (rec 12050, the peak): the rider higher on the face than at raw 0.
+- `s4_fast`: raw 1000 first person, the lift toward the wall, JET and UP lit; raw 2000 first person, locked, the face close on the right; raw 3200 the follow camera on the open side, the rider in core colours (dark blue suit, teal disc) beside the face, SKI and FWD lit; raw 3850 the frozen pose, the rider still at the face; raw 4000 the smooth blend starts, the rider jets left away from the wall with JUMP and JET lit; raw 4300 the rider small, leaving the face, and no camera jump into the wall at the look turn; raw 5000 the rider small and away.
+- `s4_steer`: the fixed side eye holds the whole wall, and the rider travels right to left along the face; raw 0 near the top right; raw 1350 (A/LEFT lit) higher on the face than at raw 0; raw 2400 lower again. The measured rise is about 40 px at 1080 (53 px expected).
 
 Framing fallback: not needed; no rider is under the key caps in any clip. The rule: a rider under the key caps in an `s4_fast` still raises its follow `up` from 2500 to 4000; under the caps in `s4_slow` at raw 6300 raises the `look_at` eye z from 13000 to 18000.
 
