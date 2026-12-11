@@ -1098,7 +1098,7 @@ cc_library(
     deps = ["//unbound/common:vec3"],
 )
 
-# Render-side easing of a predicted ego's snapshot corrections, and the ego's render position it measures.
+# Render-side easing of snapshot corrections (ego and remotes) and of remote view angles.
 cc_library(
     name = "correction_smoother",
     srcs = ["correction_smoother.cpp"],
@@ -1106,8 +1106,10 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":render_smoothing",
+        "//unbound/common:angle",
         "//unbound/common:units",
         "//unbound/common:vec3",
+        "//unbound/kinematics:tuning",
         "//unbound/state:agent",
         "//unbound/state:projectile",
         "//unbound/state:world",
