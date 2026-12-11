@@ -282,8 +282,9 @@ struct WorldStepTiming {
 ///   authored before this tick records every catch-up step after which it is free, not
 ///   despawning and inside the map; this tick's `applyShockwavePushes` judges those steps (each
 ///   at its own tick's radius and push, targets moved back along their velocity before this
-///   tick's shot recoil) before the part's own sweep, so the targets its caught-up path met,
-///   bounces included, are pushed at the produced tick. The recoil and the pushes both change
+///   tick's shot recoil, an agent with a `late_frames` entry at that tick tested at that entry)
+///   before the part's own sweep, so the targets its caught-up path met, bounces included, are
+///   pushed at the produced tick. The recoil and the pushes both change
 ///   velocities at the produced tick; for a late shot the recoil and a late sweep's push on its
 ///   owner are also back-dated (see Back-dated late impulses).
 /// \detail The marker pass runs after the agent step and before the projectile step, the damage
