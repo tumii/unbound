@@ -216,19 +216,26 @@ struct WorldStepTiming {
 /// \detail Late judgement (`late_frames`, default none): frames at or after the produced tick
 ///   are ignored. For a late round, a catch-up step at a tick τ that a frame holds: (a) after its
 ///   stepProjectile, an attached round is carried as carryAttachedProjectiles carries it against
-///   the judged copies at τ; (b) the round is resolved by `resolveProjectileCollisions` at τ,
-///   alone, against `judgedAt(live, entry)` of every agent of this tick (stepped, before the
-///   collision passes) with an entry `frameAgent(late_frames, τ, produced tick, id)`, in agent
-///   order, with this tick's friendly-fire rule and no flags; then `landJudged` lands each copy
-///   on its agent: its damage, overcharge, buckler and every other change at the produced tick,
-///   its velocity by the copy's change; its position never moves. The events go to this tick's
+///   the judged copies at τ; (b) when at least one agent of this tick (stepped, before the
+///   collision passes) has an entry `frameAgent(late_frames, τ, produced tick, id)`, the round is
+///   resolved by `resolveProjectileCollisions` at τ, alone, against `judgedAt(live, entry)` of
+///   every such agent, in agent order, with this tick's friendly-fire rule and no flags; then
+///   `landJudged` lands each copy on its agent: its damage, overcharge, buckler and every other
+///   change at the produced tick, its velocity by the copy's change; its position never moves; a
+///   `vitals.last_damage` the landing changes to a tick before the produced tick becomes the
+///   produced tick (damage never back-dates the shield regen gate). The events go to this tick's
 ///   `damage`, `attaches` (stamped τ) and `buckler_blocks` in spawn order. A round that despawns
-///   in such a step ends its catch-up there ("judged end" at τ): it takes no part in this tick's
-///   `resolveProjectileCollisions` (its `struck_agent` is kept), and its blast at the produced
+///   in a step that judged agents (b) ends its catch-up there ("judged end" at τ); one that
+///   despawns in a step without (no frame at τ, or a frame with no entry for any agent of this
+///   tick) is not a judged end and enters the produced tick as without frames. A judged-end round
+///   takes no part in this tick's `carryAttachedProjectiles` (it stays where its catch-up carried
+///   it at τ, which is where it blasts) nor in its `resolveProjectileCollisions` (its
+///   `struck_agent` is kept), and its blast at the produced
 ///   tick (DespawnEvent, ExplosionEvent, rubber patch and explosion record as for any round)
 ///   reaches the agents as judged copies at τ (agents with an entry; the others are not reached)
 ///   and the projectiles and deployables as they are; each copy lands as above; its midair mark
-///   reads the struck agent's copy. A shockwave part's catch-up sweep at τ tests an agent with an
+///   reads the struck agent's copy; a `last_damage` it lands is raised to the produced tick as in
+///   (b). A shockwave part's catch-up sweep at τ tests an agent with an
 ///   entry at that entry's swept capsule (see applyShockwavePushes). With no frames, or no frame
 ///   for a step, the result is exactly that of the same call without frames. An in-time action
 ///   never reads the frames.
@@ -240,13 +247,17 @@ struct WorldStepTiming {
 ///   push on the part's owner (the sweep's tick). Once per tick, after the explosion pass's mine
 ///   chain (so every earlier pass of this tick sees the author where it was without
 ///   back-dating), each author with late impulses moves, in addition to the velocity changes
-///   themselves, by `backDate(its impulses, P, its body.grounded in prev)` (late_judge.hpp): the
-///   velocity change is added to its velocity (rounded per axis to whole mm/s), and the
-///   displacement is swept from its position with `resolveBodyContacts` (its capsule, mass and
-///   start face, at P, against this tick's solids and rubber patches); only the resulting feet
-///   are kept (`prev_position`, `grounded` and every other field unchanged). An agent with no
-///   late impulse is untouched; an in-time action makes none. Without frames, a late round's
-///   contact or blast on its author happens at P against the live author and is not back-dated.
+///   themselves, by `backDate(its impulses, P, its body.grounded in prev, ground friction, its
+///   start normal)` (late_judge.hpp; ground friction is `groundFrictionCoeff(suit)`, zero when its
+///   `body.skiing` or `body.jetting` in prev; the start normal is `startSupport`'s normal of its
+///   state in prev, so a grounded author's tangential impulses decay over the lag as step()'s
+///   friction would have decayed them): the velocity change is added to its velocity (rounded per
+///   axis to whole mm/s), and the displacement is swept from its position with
+///   `resolveBodyContacts` (its capsule, mass and start face, at P, against this tick's solids and
+///   rubber patches); only the resulting feet are kept (`prev_position`, `grounded` and every other
+///   field unchanged). An agent with no late impulse is untouched; an in-time action makes none.
+///   Without frames, a late round's contact or blast on its author happens at P against the live
+///   author and is not back-dated.
 /// \detail Frames hold each world as its producer made it: on a server the late action's own
 ///   effects on its author are not in them, so a late round's self-contact, self-blast and launch
 ///   clearance are judged against the author's body without those effects (at most `dv * lag`
