@@ -83,6 +83,32 @@ cc_test(
     ],
 )
 
+# Own actions reconciled from the predicted history: lean, incomplete and missed applies,
+# verdicts and endOwnRound against an uninterrupted twin.
+cc_test(
+    name = "own_reconcile_test",
+    srcs = ["own_reconcile_test.cc"],
+    deps = [
+        ":game_client",
+        "//src/unbound/physics:types",
+        "//src/unbound/sync:serialization",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world:map_data",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:arm",
+        "//unbound/game:flag",
+        "//unbound/state:controls",
+        "//unbound/state:deployable",
+        "//unbound/state:flag",
+        "//unbound/state:projectile",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # A remote's flying flag without its projectile in a snapshot is rebuilt and flies on.
 cc_test(
     name = "remote_thrown_flag_test",
