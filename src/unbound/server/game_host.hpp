@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <exception>
 #include <functional>
 #include <map>
 #include <optional>
@@ -1324,6 +1325,9 @@ class GameHost {
     ///   bucket yields a token, then, with no team request held, a held spawn request whose kind's
     ///   interval has passed. Releases stale uid twins found by those spawns after the loop.
     void flushDeferredRequests();
+    /// \brief One caught exception of `joiner`'s send path (see "Send failures"): counts it in
+    ///   m_send_path_exceptions and in the joiner's failures in a row, and prints its first one.
+    void countSendFailure(Joiner& joiner, std::exception const& error);
     // Dispatch one decoded message from `peer` (its Joiner is looked up fresh:
     // admitting a client can move the records).
     void handleDatagram(PeerId peer, std::vector<std::byte> const& datagram);

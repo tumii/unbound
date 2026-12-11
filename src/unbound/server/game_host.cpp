@@ -1854,8 +1854,12 @@ void GameHost::poll() {
     // owes none for what arrived here.
     std::int64_t const coming_tick = static_cast<std::int64_t>(m_ticks_since_start) + 1;
     for (Joiner& joiner : m_joiners) {
-        if (std::optional<std::vector<std::byte>> ack = joiner.reliable.drainAck(coming_tick)) {
-            m_link->sendTo(joiner.peer, std::move(*ack));
+        try {
+            if (std::optional<std::vector<std::byte>> ack = joiner.reliable.drainAck(coming_tick)) {
+                m_link->sendTo(joiner.peer, std::move(*ack));
+            }
+        } catch (std::exception const& e) {
+            countSendFailure(joiner, e);
         }
     }
 }
@@ -2295,19 +2299,30 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
         // Each distinct backlog start's batches, encoded once and sent to every joiner with it.
         std::map<std::size_t, std::vector<std::vector<std::byte>>> event_batches;
         for (Joiner& joiner : m_joiners) {
-            sendSnapshotTo(joiner, memo);
-            // The accumulated game events on the snapshot cadence, through this client's
-            // reliable stream, in batches that each fit one unfragmented datagram. NOT gated on
-            // agent_id: a bodiless spectator's backlog is fed above just like anyone else's.
-            std::size_t const from = std::min(joiner.events_from, m_cadence_events.size());
-            auto [batches, inserted] = event_batches.try_emplace(from);
-            if (inserted) {
-                batches->second = encodeGameEventBatches(
-                    std::span<NetGameEvent const>(m_cadence_events).subspan(from), m_map_generation,
-                    k_live_game_events_max_bytes);
+            try {
+                sendSnapshotTo(joiner, memo);
+                // The accumulated game events on the snapshot cadence, through this client's
+                // reliable stream, in batches that each fit one unfragmented datagram. NOT gated
+                // on agent_id: a bodiless spectator's backlog is fed above just like anyone
+                // else's. A set is stored only once its encode has returned.
+                std::size_t const from = std::min(joiner.events_from, m_cadence_events.size());
+                auto batches = event_batches.find(from);
+                if (batches == event_batches.end()) {
+                    std::vector<std::vector<std::byte>> encoded = encodeGameEventBatches(
+                        std::span<NetGameEvent const>(m_cadence_events).subspan(from),
+                        m_map_generation, k_live_game_events_max_bytes);
+                    batches = event_batches.emplace(from, std::move(encoded)).first;
+                }
+                for (std::vector<std::byte> const& batch : batches->second) {
+                    joiner.reliable.send(batch);
+                }
+                joiner.events_from = 0;
+                joiner.send_failures = 0;
+            } catch (std::exception const& e) {
+                // A throw mid-encode may leave a partial memo entry behind.
+                memo.clear();
+                countSendFailure(joiner, e);
             }
-            for (std::vector<std::byte> const& batch : batches->second) joiner.reliable.send(batch);
-            joiner.events_from = 0;
         }
         m_cadence_events.clear();
     }
@@ -2330,8 +2345,12 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
         std::vector<std::byte> markers_bytes = encodeSpawnMarkers(spawnMarkers());
         if (convergent_tick || markers_bytes != m_last_spawn_markers_bytes) {
             feedRecord(markers_bytes);
-            for (Joiner const& joiner : m_joiners) {
-                m_link->sendTo(joiner.peer, encodeSpawnMarkers(spawnMarkersFor(joiner.peer)));
+            for (Joiner& joiner : m_joiners) {
+                try {
+                    m_link->sendTo(joiner.peer, encodeSpawnMarkers(spawnMarkersFor(joiner.peer)));
+                } catch (std::exception const& e) {
+                    countSendFailure(joiner, e);
+                }
             }
             m_last_spawn_markers_bytes = std::move(markers_bytes);
         }
@@ -2369,11 +2388,33 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
     // Reliable sub-streams: first sends, timeout resends, and the ack owed to
     // each joiner. Empty on a healthy link once everything queued is acked.
     for (Joiner& joiner : m_joiners) {
-        restateLostState(joiner);
-        for (std::vector<std::byte>& datagram :
-             joiner.reliable.drainOutgoing(static_cast<std::int64_t>(m_ticks_since_start))) {
-            m_link->sendTo(joiner.peer, std::move(datagram));
+        try {
+            restateLostState(joiner);
+            for (std::vector<std::byte>& datagram :
+                 joiner.reliable.drainOutgoing(static_cast<std::int64_t>(m_ticks_since_start))) {
+                m_link->sendTo(joiner.peer, std::move(datagram));
+            }
+        } catch (std::exception const& e) {
+            countSendFailure(joiner, e);
         }
+    }
+    std::vector<PeerId> failing_peers;
+    for (Joiner const& joiner : m_joiners) {
+        if (joiner.send_failures < k_send_failure_release_count) continue;
+        std::printf("[host] peer %llu released: sending to it failed %d times in a row\n",
+                    static_cast<unsigned long long>(joiner.peer), joiner.send_failures);
+        failing_peers.push_back(joiner.peer);
+    }
+    for (PeerId const peer : failing_peers) releaseJoinerByPeer(peer);
+}
+
+void GameHost::countSendFailure(Joiner& joiner, std::exception const& error) {
+    ++m_send_path_exceptions;
+    ++joiner.send_failures;
+    if (!joiner.send_failure_logged) {
+        joiner.send_failure_logged = true;
+        std::printf("[host] peer %llu send failed: %s\n",
+                    static_cast<unsigned long long>(joiner.peer), error.what());
     }
 }
 
