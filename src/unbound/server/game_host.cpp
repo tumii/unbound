@@ -898,6 +898,7 @@ void GameHost::resetTeamsForNewMode() {
         joiner.spawn_marker.reset();
         joiner.last_spawn_request.reset();
         joiner.deferred_spawn.reset();
+        joiner.deferred_team.reset();
     }
     if (m_local_player_is_playing && !kept(m_server.teamOf(k_ego_agent_id))) {
         m_server.assignSpectator(k_ego_agent_id);
@@ -993,6 +994,7 @@ void GameHost::changeMap(std::string map_name, GameMap map, WorldState initial) 
         joiner.spawn_marker.reset();
         joiner.last_spawn_request.reset();
         joiner.deferred_spawn.reset();
+        joiner.deferred_team.reset();
         joiner.last_acked_ns.reset();
         joiner.acked_at_produced.clear();
         joiner.sent.clear();
@@ -1507,10 +1509,57 @@ std::optional<PeerId> GameHost::applySpawnRequest(Joiner& joiner, SpawnRequestDa
     return stale_uid_twin;
 }
 
+void GameHost::applyTeamRequest(Joiner& joiner, TeamRequestData const& request) {
+    if (request.kind == TeamRequestKind::k_auto_team) {
+        if (!joiner.agent_id) {
+            // Reserve against every OTHER id-less joiner's already-
+            // chosen pending team, so two joiners auto-requesting back
+            // to back land on different teams even though neither has
+            // a body (and so no population) yet.
+            std::vector<std::uint8_t> reserved;
+            for (Joiner const& other : m_joiners) {
+                if (&other == &joiner || other.agent_id || !other.pending_team) continue;
+                reserved.push_back(*other.pending_team);
+            }
+            std::uint8_t const team = m_server.chooseAutoTeam(reserved);
+            joiner.pending_team = team;
+            joiner.pending_role = request.role;
+            sendTeamAssigned(joiner, TeamAssignedData{team});
+        } else {
+            std::uint8_t const team = m_server.assignAutoTeam(*joiner.agent_id);
+            std::ignore = m_server.setAgentRole(*joiner.agent_id, request.role);
+            sendTeamAssigned(joiner, TeamAssignedData{team});
+        }
+        return;
+    }
+    if (!joiner.agent_id) {
+        joiner.pending_team = request.kind == TeamRequestKind::k_spectate
+                                  ? std::optional<std::uint8_t>{}
+                                  : std::optional<std::uint8_t>{request.team_id};
+        joiner.pending_role =
+            request.kind == TeamRequestKind::k_spectate ? PlayerRole::k_flex : request.role;
+        return;
+    }
+    if (request.kind == TeamRequestKind::k_spectate && m_server.isDuelist(*joiner.agent_id)) {
+        std::ignore = requestForfeit(*joiner.agent_id);
+    } else if (request.kind == TeamRequestKind::k_spectate) {
+        m_server.assignSpectator(*joiner.agent_id);
+    } else {
+        bool const on_team = m_server.assignTeam(*joiner.agent_id, request.team_id) ||
+                             m_server.teamOf(*joiner.agent_id) == request.team_id;
+        if (on_team) std::ignore = m_server.setAgentRole(*joiner.agent_id, request.role);
+    }
+}
+
 void GameHost::flushDeferredRequests() {
     std::int64_t const now_ns = static_cast<std::int64_t>(m_ticks_since_start) * k_physics_tick_ns;
     std::vector<PeerId> stale_uid_twins;
     for (Joiner& joiner : m_joiners) {
+        if (joiner.deferred_team && joiner.team_bucket.take(now_ns)) {
+            TeamRequestData const team_request = *joiner.deferred_team;
+            joiner.deferred_team.reset();
+            applyTeamRequest(joiner, team_request);
+        }
         if (!joiner.deferred_spawn || joiner.deferred_team) continue;
         bool const reserve_only = joiner.deferred_spawn->reserve_only;
         std::optional<std::int64_t>& admitted_ns =
@@ -1654,45 +1703,14 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
             // Before its first spawn it has no id yet -- the funnel picks the
             // team first -- so the pick is held until addAgent mints one.
             TeamRequestData const request = decodeTeamRequest(datagram);
-            if (request.kind == TeamRequestKind::k_auto_team) {
-                if (!joiner->agent_id) {
-                    // Reserve against every OTHER id-less joiner's already-
-                    // chosen pending team, so two joiners auto-requesting back
-                    // to back land on different teams even though neither has
-                    // a body (and so no population) yet.
-                    std::vector<std::uint8_t> reserved;
-                    for (Joiner const& other : m_joiners) {
-                        if (&other == joiner || other.agent_id || !other.pending_team) continue;
-                        reserved.push_back(*other.pending_team);
-                    }
-                    std::uint8_t const team = m_server.chooseAutoTeam(reserved);
-                    joiner->pending_team = team;
-                    joiner->pending_role = request.role;
-                    sendTeamAssigned(*joiner, TeamAssignedData{team});
-                } else {
-                    std::uint8_t const team = m_server.assignAutoTeam(*joiner->agent_id);
-                    std::ignore = m_server.setAgentRole(*joiner->agent_id, request.role);
-                    sendTeamAssigned(*joiner, TeamAssignedData{team});
-                }
-                break;
-            }
             if (!joiner->agent_id) {
-                joiner->pending_team = request.kind == TeamRequestKind::k_spectate
-                                           ? std::optional<std::uint8_t>{}
-                                           : std::optional<std::uint8_t>{request.team_id};
-                joiner->pending_role =
-                    request.kind == TeamRequestKind::k_spectate ? PlayerRole::k_flex : request.role;
-                break;
-            }
-            if (request.kind == TeamRequestKind::k_spectate &&
-                m_server.isDuelist(*joiner->agent_id)) {
-                std::ignore = requestForfeit(*joiner->agent_id);
-            } else if (request.kind == TeamRequestKind::k_spectate) {
-                m_server.assignSpectator(*joiner->agent_id);
+                applyTeamRequest(*joiner, request);
+            } else if (joiner->deferred_team ||
+                       !joiner->team_bucket.take(static_cast<std::int64_t>(m_ticks_since_start) *
+                                                 k_physics_tick_ns)) {
+                joiner->deferred_team = request;
             } else {
-                bool const on_team = m_server.assignTeam(*joiner->agent_id, request.team_id) ||
-                                     m_server.teamOf(*joiner->agent_id) == request.team_id;
-                if (on_team) std::ignore = m_server.setAgentRole(*joiner->agent_id, request.role);
+                applyTeamRequest(*joiner, request);
             }
             break;
         }
