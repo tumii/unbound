@@ -123,6 +123,7 @@ LateBackDate backDate(std::span<LateImpulse const> impulses, TickPoint now, bool
     }
     result.displacement = travel - late_travel;
     result.velocity_change = velocity - applied;
+    result.lifted_off = height > ground_tolerance;
     return result;
 }
 
