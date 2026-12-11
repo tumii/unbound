@@ -85,8 +85,7 @@ struct RebuildMatch {
     void iterate() {
         host.tick();
         replay.serverTick(host.state(), nullptr, {});
-        live_view.setWorld(host.state(), k_ego_agent_id, Vec3i{0, 0, 0}, ui::BodilessKind::k_owed,
-                           1);
+        live_view.setWorld(host.state(), k_ego_agent_id, {}, ui::BodilessKind::k_owed, 1);
         publishLiveOrSpooled(&spool, replay, nullptr, nullptr, false, &live_view, SoundScene{},
                              &views, &sounds, &scene_queue);
     }

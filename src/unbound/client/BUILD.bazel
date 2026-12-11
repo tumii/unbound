@@ -190,6 +190,7 @@ cc_library(
     hdrs = ["remote_projectile_reconstructor.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":round_contact",
         "//src/unbound/net:game_events",
         "//src/unbound/physics:sim",
         "//src/unbound/physics:solid_set",
@@ -213,15 +214,18 @@ cc_test(
     srcs = ["remote_projectile_reconstructor_test.cc"],
     deps = [
         ":remote_projectile_reconstructor",
+        ":round_contact",
         "//src/unbound/net:game_events",
         "//src/unbound/physics:sim",
         "//src/unbound/physics:types",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/testing:net_test_util",
         "//src/unbound/world:map_data",
+        "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/common:weapon",
         "//unbound/kinematics:projectile",
+        "//unbound/kinematics:suit",
         "//unbound/kinematics:tuning",
         "//unbound/state:rubber_patch",
         "//unbound/state:rules",
@@ -279,12 +283,84 @@ cc_test(
     ],
 )
 
+# Whether the kernel would end or stick one round on an agent at one tick, read-only.
+cc_library(
+    name = "round_contact",
+    srcs = ["round_contact.cpp"],
+    hdrs = ["round_contact.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//unbound/common:extension",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/game:direct_hit",
+        "//unbound/kinematics:buckler",
+        "//unbound/kinematics:buckler_dome",
+        "//unbound/kinematics:projectile",
+        "//unbound/kinematics:suit",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
+        "//unbound/state:projectile",
+    ],
+)
+
+cc_test(
+    name = "round_contact_test",
+    srcs = ["round_contact_test.cc"],
+    deps = [
+        ":round_contact",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world:map_data",
+        "//unbound/common:angle",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:direct_hit",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:buckler",
+        "//unbound/kinematics:buckler_dome",
+        "//unbound/kinematics:projectile",
+        "//unbound/kinematics:suit",
+        "//unbound/kinematics:tuning",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
+        "//unbound/state:projectile",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The catch-up clock: a late event presented from its start on a quadratic time warp.
+cc_library(
+    name = "catch_up_clock",
+    hdrs = ["catch_up_clock.hpp"],
+    visibility = ["//visibility:public"],
+    deps = ["//unbound/common:units"],
+)
+
+cc_test(
+    name = "catch_up_clock_test",
+    srcs = ["catch_up_clock_test.cc"],
+    deps = [
+        ":catch_up_clock",
+        "//unbound/common:units",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_library(
     name = "remote_explosion_feed",
     srcs = ["remote_explosion_feed.cpp"],
     hdrs = ["remote_explosion_feed.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":catch_up_clock",
         "//src/unbound/net:game_events",
         "//unbound/common:units",
         "//unbound/common:weapon",
@@ -297,6 +373,7 @@ cc_test(
     name = "remote_explosion_feed_test",
     srcs = ["remote_explosion_feed_test.cc"],
     deps = [
+        ":catch_up_clock",
         ":remote_explosion_feed",
         "//src/unbound/net:game_events",
         "//unbound/common:extension",
@@ -306,6 +383,7 @@ cc_test(
         "//unbound/kinematics:tuning",
         "//unbound/state:explosion",
         "//unbound/state:projectile",
+        "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest_main",
     ],
 )
@@ -360,6 +438,35 @@ cc_test(
         "//unbound/state:projectile",
         "//unbound/state:rules",
         "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Smoke test: a remote disc fired at a standing agent through an in-process server, its events
+# delivered 120 ms late to the reconstructor and the explosion feed.
+cc_test(
+    name = "remote_catch_up_smoke_test",
+    srcs = ["remote_catch_up_smoke_test.cc"],
+    deps = [
+        ":remote_explosion_feed",
+        ":remote_projectile_reconstructor",
+        "//src/unbound/net:game_events",
+        "//src/unbound/server:game_server",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world:map_data",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:suit",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:explosion",
+        "//unbound/state:projectile",
+        "//unbound/state:rules",
+        "//unbound/state:world",
+        "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

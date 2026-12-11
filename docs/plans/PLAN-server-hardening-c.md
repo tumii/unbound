@@ -1,6 +1,6 @@
 # PLAN-server-hardening-c: no public admin password, and a dedicated server that exits cleanly on a fatal exception
 
-Status: ready
+Status: done
 Pair: normal
 Backlog source: docs/reports/2026-12-11-netcode-feels-local.md (§3 developer decisions, S8 admin password; area "timing" items #21 part b and #25) plus the audit docs/reports/2026-12-10-netcode-16v16-audit.md. The developer's standing rule: "local feel must be ping independent: shots fired fire exactly when and where I press them; late external forces are fine and may be blended toward the truth; the truth is with the server; remotes are NOT rewound and never shown in the past."
 Concept sources: none (server administration; no guidance row covers it).

@@ -1,6 +1,6 @@
 # PLAN-correction-blending-b: remote nudges and remote look blend instead of stepping
 
-Status: ready
+Status: done
 Pair: normal
 Backlog source: docs/reports/2026-12-10-netcode-16v16-audit.md (section D "Remote presentation and prediction at ping": #5 short term, N52 smoother; touches issue 26-10-29-16) plus the netcode feels-local work (items #5 part (1), NEW-b for remotes, 26-10-29-16 of the verified analysis). Developer rule: "late external forces are fine and may be blended toward the truth. Anything fixable losslessly is auto-go." Developer decision (delegated, final): a drawn remote may be up to 1 m from the predicted remote that own shots are judged against, halving every ~30 ms; larger reveals still pop (sign-off item, out of scope).
 Concept sources: guidance/unbound - netcode.csv rows "movement,no instantanious movement (warping) possible due to approach" and "hit-dection,based on uncertainties; preliminary by client but ground-truth is the server's state". No guidance/deviation-*.md touches them.

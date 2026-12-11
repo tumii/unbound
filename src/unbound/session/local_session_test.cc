@@ -28,6 +28,7 @@
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/rules.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
 
 namespace unbound {
 namespace {
@@ -567,6 +568,85 @@ TEST(RunPhysicsThreadPouchTest, RespawnAfterASuicideKeepsTheSpentPouch) {
     LocalPlayerView const respawned = session_view_buffer.read().local;
     ASSERT_TRUE(respawned.has_body);
     EXPECT_LT(respawned.state.live.arm.items_ready, capacity) << "dying must not refill the pouch";
+}
+
+// Local play on the simulated-ping path with no spawn hold: an ego standing still with no input
+// is never corrected, so its published body carries no render offset and no sub-tick saw-tooth
+// (position == prev_position exactly).
+TEST(RunPhysicsThreadSmoothingTest, AnUncorrectedStandingEgoPublishesPositionEqualToPrev) {
+    GameMap const map = makeFlatMap();
+    PlayerState const spawn =
+        makeSpawnState(map, 0.0, 0.0, defaultLoadout(suit::SuitType::k_light), 0 * ns);
+    Slice const slice;
+    ModeRules const roam = rulesFor(ModeKind::k_roam);
+
+    LatchedInputBuffer input_buffer;
+    SnapshotBuffer<SessionView> session_view_buffer;
+    SnapshotBuffer<RespawnRequest> respawn_buffer;
+    SnapshotBuffer<IdentityRequest> identity_buffer;
+    SnapshotBuffer<ConstraintRequest> constraint_buffer;
+    SnapshotBuffer<TeamRequest> team_buffer;
+    SnapshotBuffer<SuicideRequest> suicide_buffer;
+    SnapshotBuffer<ChatRequest> chat_buffer;
+    SoundQueue sound_queue;
+    SoundSceneQueue scene_queue;
+    PlayerIdentity const identity;
+
+    LocalPlayerView last;
+    {
+        std::jthread physics(runPhysicsThread, &input_buffer, &session_view_buffer, &respawn_buffer,
+                             &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer,
+                             &chat_buffer, &sound_queue, &scene_queue, &map, std::string("test"),
+                             spawn, slice, identity, roam, /*ctf_overtime_min=*/0,
+                             /*respawn_delay_s=*/0.0, /*bots=*/0, /*bot_team=*/0,
+                             /*simulated_ping_ms=*/60, tutorial::TutorialChannels{}, nullptr,
+                             /*spawn_release_buffer=*/nullptr, nullptr, nullptr, nullptr);
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        team_buffer.publish(TeamRequest{/*request_id=*/1, /*team_id=*/0, /*spectate=*/false});
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        respawn_buffer.publish(
+            RespawnRequest{1, spawn, Loadout{spawn.spawn.suit_type, spawn.spawn.loadout.weapons},
+                           slice, Vec3d{1.0, 0.0, 0.0},
+                           /*reserve_only=*/false});
+        std::this_thread::sleep_for(std::chrono::milliseconds(k_regression_net_wait_ms));
+        ASSERT_TRUE(session_view_buffer.read().local.has_body) << "test setup: the ego spawned";
+
+        // The spawn drops the ego onto the ground: wait until its published position is
+        // unchanged over several consecutive frames (landed and at rest).
+        auto const same_point = [](Vec3Point<ExactLength> const& a,
+                                   Vec3Point<ExactLength> const& b) {
+            return a.x == b.x && a.y == b.y && a.z == b.z;
+        };
+        auto const deadline = std::chrono::steady_clock::now() + std::chrono::seconds(8);
+        Vec3Point<ExactLength> previous = session_view_buffer.read().local.state.live.body.position;
+        int still_frames = 0;
+        while (still_frames < 20 && std::chrono::steady_clock::now() < deadline) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            Vec3Point<ExactLength> const now =
+                session_view_buffer.read().local.state.live.body.position;
+            still_frames = same_point(now, previous) ? still_frames + 1 : 0;
+            previous = now;
+        }
+        ASSERT_GE(still_frames, 20) << "test setup: the ego never came to rest within 8 s";
+
+        // Standing still: every published frame over the next second has position ==
+        // prev_position exactly.
+        for (int i = 0; i < 100; ++i) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            last = session_view_buffer.read().local;
+            ASSERT_TRUE(last.has_body);
+            EXPECT_QUANTITY_EQ(last.state.live.body.position.x,
+                               last.state.live.body.prev_position.x)
+                << "frame " << i;
+            EXPECT_QUANTITY_EQ(last.state.live.body.position.y,
+                               last.state.live.body.prev_position.y)
+                << "frame " << i;
+            EXPECT_QUANTITY_EQ(last.state.live.body.position.z,
+                               last.state.live.body.prev_position.z)
+                << "frame " << i;
+            if (::testing::Test::HasFailure()) break;
+        }
+    }  // jthread's destructor requests stop and joins
 }
 
 // A frame that issues a constraint and then a respawn: the respawn supersedes the constraint, so

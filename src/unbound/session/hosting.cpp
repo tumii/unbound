@@ -4,7 +4,9 @@
 
 #include <cstddef>
 #include <cstdio>
+#include <random>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "src/unbound/platform/socket.hpp"
@@ -36,6 +38,33 @@ void printHostingBanner(std::uint16_t port, platform::SocketBufferSizes granted,
             requested.send_bytes, requested.receive_bytes);
     }
     std::printf("\n");
+}
+
+ResolvedAdminPassword resolveAdminPassword(std::string_view configured, std::uint64_t seed) {
+    if (configured == k_admin_login_off) return {.password = {}, .login = AdminLogin::k_off};
+    if (!configured.empty()) {
+        return {.password = std::string(configured), .login = AdminLogin::k_configured};
+    }
+    std::mt19937_64 rng(seed);
+    std::string password;
+    password.reserve(k_generated_admin_password_length);
+    for (std::size_t i = 0; i < k_generated_admin_password_length; ++i) {
+        password += k_admin_password_alphabet[rng() % k_admin_password_alphabet.size()];
+    }
+    return {.password = std::move(password), .login = AdminLogin::k_generated};
+}
+
+std::string adminPasswordLine(ResolvedAdminPassword const& resolved) {
+    switch (resolved.login) {
+        case AdminLogin::k_generated:
+            return "admin password: " + resolved.password +
+                   " (generated; set admin_password in the server config to choose one, or off)";
+        case AdminLogin::k_configured:
+            return "admin password: set in the server config";
+        case AdminLogin::k_off:
+            return "admin login is off";
+    }
+    return "admin login is off";
 }
 
 }  // namespace unbound

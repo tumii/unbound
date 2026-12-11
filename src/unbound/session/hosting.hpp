@@ -4,8 +4,10 @@
 
 // What a hosting session (listen host or dedicated server) advertises and prints.
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
+#include <string_view>
 
 #include "src/unbound/platform/socket_types.hpp"
 #include "src/unbound/replay/settings.hpp"
@@ -24,8 +26,8 @@ struct ServeSettings {
     /// The served session's replay recording: auto-record, fidelity, ring
     /// (ignored by runDedicatedServer, which has no ring) and the replays directory.
     replay::Settings replay;
-    /// The password `/admin` checks (GameConfig::admin_password); handed to
-    /// GameHost::setAdminPassword. Empty turns the login off.
+    /// The configured password (GameConfig::admin_password), resolved by resolveAdminPassword at
+    /// session start; the result goes to GameHost::setAdminPassword.
     std::string admin_password;
 };
 
@@ -39,5 +41,47 @@ struct ServeSettings {
 ///   for: raise net.core.wmem_max and net.core.rmem_max for big matches".
 void printHostingBanner(std::uint16_t port, platform::SocketBufferSizes granted,
                         platform::SocketBufferSizes requested);
+
+/// \brief The configured admin_password value that turns admin login off (exact, case-sensitive).
+inline constexpr std::string_view k_admin_login_off = "off";
+
+/// \brief Length of a generated admin password.
+inline constexpr std::size_t k_generated_admin_password_length = 12;
+
+/// \brief The characters a generated admin password is drawn from: no 0, 1, l, I or O, no
+///   whitespace.
+inline constexpr std::string_view k_admin_password_alphabet =
+    "23456789abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ";
+
+/// \brief Where a hosted session's admin password came from.
+enum class AdminLogin : std::uint8_t {
+    k_configured,  ///< the config named a password
+    k_generated,   ///< the config left it empty; one was made at start
+    k_off,         ///< the config said k_admin_login_off
+};
+
+/// \brief A hosted session's admin password and its origin.
+struct ResolvedAdminPassword {
+    /// \brief What GameHost::setAdminPassword gets; empty exactly when login is off.
+    std::string password;
+    AdminLogin login = AdminLogin::k_configured;
+};
+
+/// \brief The admin password a hosted session uses for the configured value `configured`.
+/// \detail
+///   - `configured == k_admin_login_off`: {"", k_off}.
+///   - `configured` empty: {a password of k_generated_admin_password_length characters, each
+///     k_admin_password_alphabet[rng() % its size] for a std::mt19937_64 seeded with `seed`,
+///     k_generated}. The same seed gives the same password.
+///   - anything else ("OFF", " off" and "offline" included): {configured, k_configured}.
+///   Pure.
+[[nodiscard]] ResolvedAdminPassword resolveAdminPassword(std::string_view configured,
+                                                         std::uint64_t seed);
+
+/// \brief The start-up line a hosting session prints about its admin login, without prefix.
+/// \detail k_generated: "admin password: <password> (generated; set admin_password in the
+///   server config to choose one, or off)". k_configured: "admin password: set in the server
+///   config" (the password itself is never printed). k_off: "admin login is off". Pure.
+[[nodiscard]] std::string adminPasswordLine(ResolvedAdminPassword const& resolved);
 
 }  // namespace unbound
