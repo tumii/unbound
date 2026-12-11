@@ -43,16 +43,16 @@ All use config dir `generated/advent/07/config` (default, "advanced" bindings), 
 
 | name | scene | track | from–to | HUD | raw length |
 |---|---|---|---|---|---|
-| `s1_ride` | `v_omni` | `s1_ride` | 4450–11440 | `keys` | TODO(measured) ms |
-| `s1_top` | `v_omni` | `s1_top` | 4440–11440 | `no` | TODO(measured) ms |
-| `s2_fwd` | `v_fwd` | `s2_follow` | 4860–7860 | `keys` | TODO(measured) ms |
-| `s2_left` | `v_left` | `s2_follow` | 4860–6000 | `keys` | TODO(measured) ms |
-| `s2_right` | `v_right` | `s2_follow` | 4860–6250 | `keys` | TODO(measured) ms |
-| `s2_curve` | `v_curve` | `s2_side` | 4860–8860 | `keys` | TODO(measured) ms |
-| `s3_boost` | `v_boost` | `s2_side` | 4860–8860 | `keys` | TODO(measured) ms |
-| `s3_top` | `v_three` | `s3_top` | 4440–10440 | `no` | TODO(measured) ms |
+| `s1_ride` | `v_omni` | `s1_ride` | 4450–11440 | `keys` | 5033 ms |
+| `s1_top` | `v_omni` | `s1_top` | 4440–11440 | `no` | 7017 ms |
+| `s2_fwd` | `v_fwd` | `s2_follow` | 4860–7860 | `keys` | 3017 ms |
+| `s2_left` | `v_left` | `s2_follow` | 4860–6000 | `keys` | 1150 ms |
+| `s2_right` | `v_right` | `s2_follow` | 4860–6250 | `keys` | 1400 ms |
+| `s2_curve` | `v_curve` | `s2_side` | 4860–8860 | `keys` | 4017 ms |
+| `s3_boost` | `v_boost` | `s2_side` | 4860–8860 | `keys` | 4017 ms |
+| `s3_top` | `v_three` | `s3_top` | 4440–10440 | `no` | 6017 ms |
 
-Path overlays: `s1_top_path.mp4` (agent 0 in #55cdeb) and `s3_top_path.mp4` (agents 0, 1, 2 in #55cdeb, #f0783c, #f05252, each faction's body colour), width 8, `--from 4440`, points from `path_project` on the scene's trace and the shot's track.
+Path overlays: `s1_top_path.mp4` (agent 0 in #55cdeb) and `s3_top_path.mp4` (agents 0, 1, 2 in #55cdeb, #f0783c, #f05252, each faction's body colour), width 8, `--from 4440` (measured `s1_top_path` 7017 ms, `s3_top_path` 6017 ms), points from `path_project` on the scene's trace and the shot's track.
 
 ## Cameras
 
@@ -72,11 +72,11 @@ Every capture starts after the view snap it would otherwise show (the kick's at 
 | `s1_ride` | 2990–3123 | 7440–7640 | ramp 100 → 200 % |
 | `s1_ride` | 3123–5023 | 7640–11440 | 200 % |
 
-Measured raw span of the double speed in `s1_ride`: TODO(measured). Every other capture runs at 100 %.
+Measured: `s1_ride` is 5033 ms raw against the computed 5023, so its 200 % span runs from raw 3123 to the end at 5033 (one frame over). Every other capture runs at 100 %.
 
 ## Facts for the info texts
 
-- Omni ski crosses the valley floor twice in 6.5 s (scene 4430 to 10950) and stays within 4.2 m of the axis.
+- Omni ski crosses the valley floor twice in 6.5 s after the kick (scene 4450 to 10950, crossings at 7810 and 10950) and stays within 4.2 m of the axis.
 - Carving forward runs nearly straight: y drifts only from 0.9 to 4.8 m between the kick and scene 12450.
 - The side carves hold 0.9 s (left) and 1.3 s (right) above 8 m/s, then the rider runs on its legs up the side.
 - The curve-following carve ends only 2 m further than omni.
@@ -84,9 +84,16 @@ Measured raw span of the double speed in `s1_ride`: TODO(measured). Every other 
 
 ## Stills viewed
 
-TODO(viewed): `s1_ride` raw 500 and 4000; `s1_top_path` raw 6900; `s2_fwd` raw 2500; `s2_left` raw 800; `s2_right` raw 1000; `s2_curve` raw 3000; `s3_boost` raw 3000 (and JET until raw 500); `s3_top_path` raw 5900, the three riders' armour (core, deep, merc).
+- `s1_ride`: raw 500 first person, the view turned up the valley side, SKI lit, the held Disc Launcher M filling the lower right quarter (the normal view model); raw 4000 the follow camera, the rider swung back toward the floor.
+- `s1_top_path`: raw 6900 one blue line weaving left to right (about ±56 px), its end under the rider.
+- `s2_fwd`: raw 2500 the rider straight ahead down the valley, SKI and FWD lit.
+- `s2_left`: raw 800 the rider up the left side, LEFT and SKI lit.
+- `s2_right`: raw 1350, not 1000: at 1000 the rider is still on the valley floor (y −1.06 m at scene 6120, since the kick first sent it toward +y) and reads as a sideways slide; by 1350 the right horizon rises and the climb reads.
+- `s2_curve` raw 3000 against `s3_boost` raw 3000: the same eye, W lit in both; JET lit in `s3_boost` at raw 300 and off by 1000; the speed bar reads 52 against 66 km/h. The distance down the valley barely reads because the `look_at` keeps the rider centred; the speed bar and `s3_top` carry the claim.
+- `s3_top_path`: raw 5900 three lines 55CDEB, F0783C and F05252 left to right, the red one longest, each ending on its rider's feet. The pale pink tube beside the red line is the merc rider's jet trail, laid during raw 500–1000.
+- Armour (stop rule passed): at 152 m it is not legible, so three throwaway `look_at` captures of `v_three` at fov 30 checked it: core slate blue with teal, deep dark grey with orange-yellow, merc bone white with crimson.
 
-Framing fallback: TODO(viewed) whether any rider in `s2_*` or `s3_boost` is under the key caps.
+Framing fallback: not applied; the lowest rider pixel in `s2_*` is y 833 against key caps from y 928, and `s2_curve` and `s3_boost` keep the rider near y 510–590.
 
 # Video 07, point 4: wall skiing (scene 4)
 
