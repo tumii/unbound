@@ -92,9 +92,9 @@ def title_layout(title, tagline, width, height, kicker=""):
     Relations: (title left + title right) / 2 == width / 2; tagline right == title right when
     kicker is "", and == max(title right, kicker right) with a kicker; tagline top - title
     bottom == STROKE * s; (block top + block bottom) / 2 == height / 2, block = (kicker top, or
-    title top without a kicker) to (tagline bottom, or title bottom without a tagline); with a kicker also (kicker left + kicker right) / 2 == width / 2 and
-    title top - kicker bottom == LINE_GAP * s; every title and tagline relation holds unchanged.
-    All +-1e-6 px. With kicker "" the result equals the result without the parameter.
+    title top without a kicker) to (tagline bottom, or title bottom without a tagline); with a
+    kicker also (kicker left + kicker right) / 2 == width / 2 and title top - kicker bottom ==
+    LINE_GAP * s; every title and tagline relation holds unchanged. All +-1e-6 px. With kicker "" the result equals the result without the parameter.
     Errors, ValueError with the message, checked in this order: the size check of \pre, before
     every text and width error (so a bad size with a bad text reports the size);
     check_text(title) -> that
