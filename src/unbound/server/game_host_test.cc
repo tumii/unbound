@@ -3988,6 +3988,19 @@ TEST(GameHostTest, BothDuelJoinersGetBodiesAndTheRoundGoesLive) {
     ASSERT_NE(id_b, k_unspawned_agent_id);
     EXPECT_NE(id_a, id_b);
     host.forceReady(id_a);
+    std::int64_t client_ticks = 10'000;
+    // Each client acks the host's reliable stream every tick, as a real client does.
+    auto const ack_both = [&]() {
+        ++client_ticks;
+        for (auto [stream, channel] :
+             {std::pair{&stream_a, &link.client()}, std::pair{&stream_b, &second_link}}) {
+            std::vector<std::vector<std::byte>> arrived;
+            for (auto& [from, dg] : channel->receive()) stream->unwrap(std::move(dg), &arrived);
+            for (std::vector<std::byte>& dg : stream->drainOutgoing(client_ticks)) {
+                channel->send(std::move(dg));
+            }
+        }
+    };
 
     // 10s of warmup (1000 ticks at 100 Hz) plus margin: long enough for both
     // promotions AND for the round to actually begin. A real client sends
@@ -4001,6 +4014,7 @@ TEST(GameHostTest, BothDuelJoinersGetBodiesAndTheRoundGoesLive) {
         link.advance();
         host.poll();
         host.tick();
+        ack_both();
     }
 
     EXPECT_TRUE(hasAgent(host.state(), id_a)) << "the first duelist never got a body";
@@ -4032,6 +4046,19 @@ TEST(GameHostTest, DuelLoserRespawnsOnceAndTheRoundDoesNotLoop) {
         handshakeWithTeamPick(host, link, second_link, stream_b, 2, suit::SuitType::k_medium);
     ASSERT_NE(id_b, k_unspawned_agent_id);
     host.forceReady(id_a);
+    std::int64_t client_ticks = 10'000;
+    // Each client acks the host's reliable stream every tick, as a real client does.
+    auto const ack_both = [&]() {
+        ++client_ticks;
+        for (auto [stream, channel] :
+             {std::pair{&stream_a, &link.client()}, std::pair{&stream_b, &second_link}}) {
+            std::vector<std::vector<std::byte>> arrived;
+            for (auto& [from, dg] : channel->receive()) stream->unwrap(std::move(dg), &arrived);
+            for (std::vector<std::byte>& dg : stream->drainOutgoing(client_ticks)) {
+                channel->send(std::move(dg));
+            }
+        }
+    };
 
     for (int t = 0; t < 1200;
          ++t) {  // same warmup margin as BothDuelJoinersGetBodiesAndTheRoundGoesLive
@@ -4040,6 +4067,7 @@ TEST(GameHostTest, DuelLoserRespawnsOnceAndTheRoundDoesNotLoop) {
         link.advance();
         host.poll();
         host.tick();
+        ack_both();
     }
     ASSERT_EQ(host.match().phase, MatchPhase::k_live) << "test setup drifted: never went live";
 
@@ -4105,6 +4133,7 @@ TEST(GameHostTest, DuelLoserRespawnsOnceAndTheRoundDoesNotLoop) {
         host.poll();
         host.tick();
         tally();
+        ack_both();
     }
 
     EXPECT_EQ(eliminations_of_b, 1)

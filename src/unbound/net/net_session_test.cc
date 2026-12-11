@@ -1516,13 +1516,25 @@ TEST(NetSessionTest, HostAnnouncesAJoinersConnectAndDisconnectToAnotherClient) {
     // The observer connects and spawns first, but never announces its own identity, so its own
     // arrival never becomes a k_player_joined (Joiner::joined_announced needs both an id AND an
     // identity) -- it exists purely to watch the wire for the SECOND joiner's events.
+    ReliableStream observer_stream;
+    std::int64_t observer_ticks = 0;
+    auto const ack_observer = [&]() {
+        for (std::vector<std::byte>& dg : observer_stream.drainOutgoing(++observer_ticks)) {
+            observer_link.send(std::move(dg));
+        }
+    };
     observer_link.send(encodeHello());
     std::uint64_t observer_id = k_unspawned_agent_id;
     for (int t = 0; t < 200 && observer_id == k_unspawned_agent_id; ++t) {
         link.advance();
         host.poll();
         host.tick();
-        for (auto const& [from, dg] : observer_link.receive()) {
+        std::vector<std::vector<std::byte>> arrived;
+        for (auto& [from, dg] : observer_link.receive()) {
+            observer_stream.unwrap(std::move(dg), &arrived);
+        }
+        ack_observer();
+        for (std::vector<std::byte> const& dg : arrived) {
             if (messageType(dg) != MessageType::k_welcome) continue;
             std::uint64_t const id = decodeWelcomeAgentId(dg);
             if (id == k_unspawned_agent_id) {
@@ -1535,13 +1547,13 @@ TEST(NetSessionTest, HostAnnouncesAJoinersConnectAndDisconnectToAnotherClient) {
     }
     ASSERT_NE(observer_id, k_unspawned_agent_id);
 
-    ReliableStream observer_stream;
     std::vector<MatchEventData> observed;
     auto const drain_observer = [&]() {
         std::vector<std::vector<std::byte>> datagrams;
         for (auto& [from, dg] : observer_link.receive()) {
             observer_stream.unwrap(std::move(dg), &datagrams);
         }
+        ack_observer();
         for (std::vector<std::byte> const& dg : datagrams) {
             if (messageType(dg) == MessageType::k_match_event) {
                 observed.push_back(decodeMatchEvent(dg));
@@ -2153,22 +2165,40 @@ TEST_P(NetSessionRestartMatrixTest, RestartedClientOwnsExactlyOnePresentRowWithI
     std::vector<ScoreEntryData> new_client_rows;
     bool observer_rows_fresh = false;
     bool new_client_rows_fresh = false;
-    // One host tick: the observer (and the restarted client once it exists) stay alive, the
-    // newest k_stats each of them receives is kept.
+    ReliableStream observer_stream;
+    ReliableStream new_stream;
+    std::int64_t client_ticks = 0;
+    // One host tick: the observer (and the restarted client once it exists) stay alive and ack
+    // the host's reliable stream, the newest k_stats each of them receives is kept.
     auto const step = [&]() {
         observer_link.send(encodeInputs({PlayerControls{}}));
         if (new_link != nullptr) new_link->send(encodeInputs({PlayerControls{}}));
         link.advance();
         host.poll();
         host.tick();
-        for (auto const& [from, dg] : observer_link.receive()) {
+        ++client_ticks;
+        std::vector<std::vector<std::byte>> arrived;
+        for (auto& [from, dg] : observer_link.receive()) {
+            observer_stream.unwrap(std::move(dg), &arrived);
+        }
+        for (std::vector<std::byte>& dg : observer_stream.drainOutgoing(client_ticks)) {
+            observer_link.send(std::move(dg));
+        }
+        for (std::vector<std::byte> const& dg : arrived) {
             if (messageType(dg) != MessageType::k_stats) continue;
             observer_rows = decodeStats(dg);
             observer_rows_fresh = true;
         }
     };
     auto const drain_new_client = [&](std::uint64_t* welcomed_id) {
-        for (auto const& [from, dg] : new_link->receive()) {
+        std::vector<std::vector<std::byte>> arrived;
+        for (auto& [from, dg] : new_link->receive()) {
+            new_stream.unwrap(std::move(dg), &arrived);
+        }
+        for (std::vector<std::byte>& dg : new_stream.drainOutgoing(client_ticks)) {
+            new_link->send(std::move(dg));
+        }
+        for (std::vector<std::byte> const& dg : arrived) {
             if (messageType(dg) == MessageType::k_stats) {
                 new_client_rows = decodeStats(dg);
                 new_client_rows_fresh = true;
