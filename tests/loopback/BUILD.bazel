@@ -55,6 +55,7 @@ cc_library(
         "//src/unbound/sync:latched_input_buffer",
         "//src/unbound/world:chat",
         "//src/unbound/world:map_data",
+        "//tools/scene_viewer:scene_script",
         "//unbound/common:suit",
         "//unbound/common:types",
         "//unbound/common:units",
