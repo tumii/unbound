@@ -1,0 +1,6 @@
+# s1_ride.track.ubd: scene 1, the omni-ski core medium in first person through the kick and the climb up the
+# valley side; a cut to a follow camera behind and above (the view yaw stays 35 degrees for the whole run),
+# and the weave at double speed.
+pov     @0 0
+follow  @7440 0 eye 0,-7000,3000 at 0,5000,0 fov 70
+speed   @7440 200 ramp 200
