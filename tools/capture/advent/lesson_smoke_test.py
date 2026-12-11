@@ -43,6 +43,27 @@ def probe(path, entries, stream=None):
     return subprocess.run(command, capture_output=True, text=True, check=True).stdout.split()
 
 
+def frame(path, seconds, crop):
+    """The decoded RGB bytes of the frame at `seconds`, cropped to (x, y, w, h)."""
+    x, y, w, h = crop
+    return subprocess.run(
+        ["ffmpeg", "-hide_banner", "-loglevel", "error", "-ss", f"{seconds:.3f}", "-i", str(path),
+         "-frames:v", "1", "-vf", f"crop={w}:{h}:{x}:{y}", "-f", "rawvideo", "-pix_fmt", "rgb24",
+         "-"],
+        capture_output=True, check=True,
+    ).stdout  # fmt: skip
+
+
+def mean_difference(a, b):
+    assert len(a) == len(b) and a
+    return sum(abs(p - q) for p, q in zip(a, b)) / len(a)
+
+
+MARK_BOX = (1208, 24, 320, 80)  # where a mark sits: (1536 - 328, 24), 320 x 80
+VIDEO_AREA = (0, 0, 1536, 1080)
+HOLD_MS = 500
+
+
 def lesson_file():
     tiles = [{"file": name, "in_ms": in_ms}
              for name in ("a.mp4", "b.mp4", "c.mp4", "small.mp4")
@@ -55,8 +76,11 @@ def lesson_file():
         "points": ["ground effect", "fuel"],
         "segments": [
             {"split": "a.mp4", "in_ms": 0, "out_ms": 1800, "point": 1,
-             "body": "higher for the same thrust near the floor", "note": "hover low"},
-            {"grid": tiles, "duration_ms": 1500, "point": 1, "body": "everyone does it"},
+             "body": "higher for the same thrust near the floor", "note": "hover low",
+             "hold_ms": HOLD_MS,
+             "marks": [{"from_ms": 0, "to_ms": 900, "kind": "fast", "label": "2x"}]},
+            {"grid": tiles, "duration_ms": 1500, "point": 1, "body": "everyone does it",
+             "hold_ms": HOLD_MS},
             {"split": "small.mp4", "in_ms": 200, "out_ms": 2000, "point": 2,
              "body": "the gauge drains while you jet"},
         ],
@@ -99,13 +123,34 @@ class LessonSmokeTest(unittest.TestCase):
             self.assertEqual(code, 0, printed.getvalue())
 
             timing = assemble.load_series(series)["timing"]
-            segment_ms = [1800, 1500, 1800]
+            segment_ms = [1800 + HOLD_MS, 1500 + HOLD_MS, 1800]
             expected = lesson.expected_length_ms(timing, data, segment_ms)
             duration_ms = float(probe(out, "format=duration")[0]) * 1000
             self.assertLessEqual(abs(duration_ms - expected), 17, (duration_ms, expected))
             self.assertEqual(probe(out, "stream=width,height", "v:0"), ["1920", "1080"])
             self.assertEqual(probe(out, "stream=r_frame_rate", "v:0"), ["60/1"])
             self.assertEqual(probe(out, "stream=codec_type", "a"), ["audio"])
+
+            # The split (segment 1): the mark shows over [0, 0.9) s and is gone after it, and
+            # its last HOLD_MS are a still. A second run without marks is the reference.
+            segment = work / "segment_1.mp4"
+            plain_work = root / "work_plain"
+            plain_work.mkdir(exist_ok=True)
+            plain = lesson_file()
+            del plain["segments"][0]["marks"]
+            (lessons / "07" / "lesson.json").write_text(json.dumps(plain))
+            with contextlib.redirect_stdout(io.StringIO()) as printed:
+                code = lesson.main(["07", "--sections", str(sections), "--work", str(plain_work),
+                                    "--out", str(root / "final" / "plain.mp4")])
+            self.assertEqual(code, 0, printed.getvalue())
+            reference = plain_work / "segment_1.mp4"
+            inside = frame(segment, 0.45, MARK_BOX)
+            self.assertTrue(any(v >= 200 for v in inside))
+            self.assertGreater(mean_difference(inside, frame(reference, 0.45, MARK_BOX)), 2)
+            self.assertLessEqual(
+                mean_difference(frame(segment, 1.2, MARK_BOX), frame(reference, 1.2, MARK_BOX)), 2)
+            held = [frame(segment, t, VIDEO_AREA) for t in (1.85, 2.25)]
+            self.assertLessEqual(mean_difference(*held), 2)
 
             outputs = os.environ.get("TEST_UNDECLARED_OUTPUTS_DIR")
             if outputs:
