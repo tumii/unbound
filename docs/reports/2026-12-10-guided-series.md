@@ -1,4 +1,4 @@
-Next: D15, O8
+Next: D17, O9
 
 # Guided shoulder weapons series, then the advent learning series
 
@@ -21,6 +21,8 @@ Plans: PLAN-guided-arm-frame, PLAN-guided-toggle, PLAN-guided-reach, PLAN-guided
 - D12: advent 06 s2_big's follow camera pinned the diving medium visually to the roof edge; round 1 replaces the follow key with one fixed pose framing the whole dive.
 - D13: advent 06 s1 up grid's back row read as falling under the 35 degree look-down (real rise 0.8-2.1 m); round 1 refits s1_grid at 12 degrees elevation. s2_grid stays; its weak forward/back read goes to the planner.
 - D14: the advent 06 up grid's back row cannot show a rise (0.8-2.1 m over a second) from any camera; P-REP-66 says it holds its height (diagonal up mostly cancels gravity) instead of a third camera round.
+- D15: advent 06 rest round 1 holds the fixed side view a second after the hover stop before the orbit, and ends s4 at the jet end (2600); I judged both from the coder's new stills without a second critic run.
+- D16: rest merged with the plan's committed scene 5 `look_at` camera, because the planner was rewriting s5 as a `follow` on the jetter in an uncommitted edit; the plan file was left to the planner, not deleted.
 
 ## Open points
 
@@ -92,5 +94,19 @@ Checklist:
   - s1_static adds little beside s1_big;
   - the deep medium is dark against the night sky;
   - the small cap sub-labels (UP, FWD, about 7 px) will not survive the split-screen downscale.
+
+### PLAN-advent-06-rest
+Video 06 scenes 3-5 (hover, ground effect, dash) are recorded by rest.sh: 16 checks and three captures. Round 1 held the hover stop in the fixed view and trimmed s4 (D15). The reviewer found no defects; the critic found no blockers.
+MERGED e11fbc1 (967 unit, 22 smoke).
+Checklist:
+- STATUS unchanged.
+- status: touched presentation.md, the lesson videos bullet.
+- issues: none.
+- PLAYTEST: P-REP-67 added.
+- KEYS unchanged.
+- MAP unchanged.
+- Plan file: left with the planner's pending s5 camera rewrite (D16).
+- Worktree and branch removed; captures kept in generated/advent/06/.
+- O8: s5_dash shows the dasher in a blinking cyan overcharge shell for about 2 s after the dash, which reads as repeated dashes or a shield. Its lead hides in depth during the burst, and the two agents cross on screen. The planner has both; the camera rewrite is pending.
 
 ## Points of attention
