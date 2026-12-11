@@ -318,6 +318,7 @@ cc_library(
     hdrs = ["remote_explosion_feed.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":catch_up_clock",
         "//src/unbound/net:game_events",
         "//unbound/common:units",
         "//unbound/common:weapon",
