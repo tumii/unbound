@@ -1,6 +1,6 @@
 # PLAN-own-shot-feedback: Own blasts, blocked hits and fire cues sound and show at the pressed tick on a joined client
 
-Status: ready
+Status: done
 Pair: normal
 Backlog source: docs/reports/2026-12-10-netcode-16v16-audit.md (rows 7, 29) and docs/reports/2026-12-11-netcode-feels-local.md (section 1, plan `own-shot-feedback`)
 Concept sources: guidance/unbound - netcode.csv rows "(user),local filter gets updated continuously with local input and as often as possible by server data" and "hit-dection,based on uncertainties; preliminary by client but ground-truth is the server's state"; guidance/unbound - core features.csv row "...competetive play,this implies priority on player-i/o including netcode". No deviation file touches them.
