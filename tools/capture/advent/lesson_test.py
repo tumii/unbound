@@ -1017,6 +1017,8 @@ class SummaryHeadingTest(unittest.TestCase):
         self.assertAlmostEqual(y, 150, places=3)
         box = make_title.line_box(x, y, s, total)
         self.assertAlmostEqual((box["left"] + box["right"]) / 2, 960, delta=0.01)
+        self.assertGreaterEqual(box["top"], 81)
+        self.assertLessEqual(box["bottom"], 187)
 
 
 class MarkSvgTest(unittest.TestCase):
