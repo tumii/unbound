@@ -2851,3 +2851,22 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# Hit-marker stages end to end: a joined client's predicted then confirmed stage and the
+# authoritative path's confirmed-only stage, published and judged by hitMarkersShown.
+cc_test(
+    name = "hit_marker_stages_smoke_test",
+    srcs = ["hit_marker_stages_smoke_test.cc"],
+    deps = [
+        "//src/unbound/physics:sim",
+        "//src/unbound/render:api",
+        "//src/unbound/render:hud_common",
+        "//src/unbound/render:hud_overlay_tuning",
+        "//src/unbound/session:session_sounds",
+        "//src/unbound/session:session_view",
+        "//src/unbound/sync",
+        "//unbound/state:events",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)

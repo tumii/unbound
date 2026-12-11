@@ -486,6 +486,16 @@ py_test(
     main = "ubdev_carve_slope_source/gen_carve_slope.py",
 )
 
+# The checked-in ski_school outputs are what gen_ski_school.py writes, byte for byte.
+py_test(
+    name = "ski_school_gen_check_test",
+    srcs = ["ubdev_ski_school_source/gen_ski_school.py"],
+    args = ["--check"],
+    data = glob(["ubdev_ski_school_source/ubdev_ski_school*"]),
+    legacy_create_init = False,
+    main = "ubdev_ski_school_source/gen_ski_school.py",
+)
+
 # "ubdev_tilt_park": flat ground with boxes and wedges tilted by pitch_deg and roll_deg. See
 # maps/ubdev_tilt_park_source/gen_tilt_park.py.
 genrule(

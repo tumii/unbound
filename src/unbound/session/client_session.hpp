@@ -36,9 +36,11 @@ namespace unbound {
 /// \brief Remote client: join a host over UDP, spawn via the bird's-eye picker
 ///   (server-authoritative), then predict locally + reconcile against snapshots.
 /// \detail The hit-marker seam: a client has no per-hit damage events of its own, so the host
-///   sends a k_hit_confirm one-shot when the client's shot lands, published as a
-///   `SessionViewBuilder::setHit` HitConfirmation on receipt, and played as
-///   hitConfirmSoundEvent(decodeHitConfirm(...)): the ka-tching for a midair the host decided,
+///   sends a k_hit_confirm one-shot when the client's shot lands, published as the confirmed stage
+///   of the HitConfirmation (`SessionViewBuilder::setConfirmedHit`) on receipt. The predicted stage
+///   (`SessionViewBuilder::setPredictedHit`) is published on each predicted step with
+///   `PredictedTick::local_hit`, at the time of that step's k_hit_local cue. The confirm is played
+///   as hitConfirmSoundEvent(decodeHitConfirm(...)): the ka-tching for a midair the host decided,
 ///   the pling otherwise.
 ///   Every predicted tick's controls are stamped with the tick they produce, and the predicted
 ///   tick leads the newest applied snapshot's tick by `stampTicksAfterSnapshot(<the smoothed
@@ -140,12 +142,19 @@ namespace unbound {
 ///   snapshots had it.
 ///   `profile` (nullable): when non-null, installed on this thread until it returns; each loop
 ///   iteration is one frame ending before the pacing sleep, holding the scopes `session.receive`
-///   (the receive loop with its snapshot applies), `session.client_predict` (the predict step),
+///   (the receive loop with its snapshot applies), `session.client_reconcile` (each snapshot's
+///   reconcile, inside `session.receive`), `session.client_predict` (the predict step),
 ///   `session.profile` (the live-profile refresh), `session.publish` (from there through the view
 ///   publish). Its live(k_live_window_ns,
 ///   k_live_history_frames) goes to SessionView::session_profile after the first frame and then
 ///   whenever k_live_publish_period_ns of wall time have passed since the last publish. Null: no
 ///   profiling, session_profile stays null.
+///   Own cues: each forward predict step pushes ownStepCues of its PredictedTick at the pass's
+///   start time plus the step's offset (10 ms per step), leads each newly led blast in the sound
+///   lead and in RemoteExplosionFeed::lead stamped at its predicted tick, and plays k_hit_local on
+///   PredictedTick::local_hit. A delivered own k_explosion is held in the client's OwnBlastLeads.
+///   The consumed input's edges reach the first step of a pass only, and a pass with no step due
+///   consumes nothing.
 ///   `voice_buffer` (nullable: no voice requests) carries the player's VoiceRequests; a new
 ///   request_id is handled once. It is sent as a reliable k_voice_call; each received k_voice_line
 ///   that is voiceDeliveryShown publishes voiceChatLine through publishChatLine and pushes its

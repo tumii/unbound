@@ -16,6 +16,7 @@
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/common/vec3.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/loadout.hpp"
@@ -113,10 +114,11 @@ std::optional<AgentAction> firstOfKind(std::vector<AgentAction> const& actions, 
 }
 
 struct Rig {
-    GameServer server{flatFloor(), Slice{}, k_server_history_capacity};
+    GameServer server;
     std::uint64_t shooter = 0;
     std::uint64_t other = 0;
-    Rig() {
+    explicit Rig(GameMap map = flatFloor())
+        : server(std::move(map), Slice{}, k_server_history_capacity) {
         shooter = server.addAgent(standingAgent(-2000.0));
         other = server.addAgent(standingAgent(2000.0));
         server.setAuthored(shooter);
@@ -578,6 +580,221 @@ TEST(AuthoredControlsTest, LaserOnFollowsTheControlsAndCoastsAcrossAMissingTick)
     rig.server.queueControls(rig.shooter, off);
     rig.server.tick();
     EXPECT_FALSE(findAgent(rig.server.state(), rig.shooter)->live.look.laser_on);
+}
+
+// --- late judgement against the history ---
+
+auto poolsOf(WorldState const& w, std::uint64_t id) {
+    PlayerState const* a = findAgent(w, id);
+    EXPECT_NE(a, nullptr);
+    return a == nullptr ? 0 : a->live.vitals.armor + a->live.vitals.shield;
+}
+
+// A shot straight at `other` standing at +2 m (chest high, so a round that misses flies on far
+// past it instead of bursting at its feet).
+PlayerInputState aimedFireInput() {
+    PlayerInputState in = fireInput();
+    in.controls.aim_target = Vec3Point<ExactLength>{2000 * mm, 0 * mm, 1200 * mm};
+    return in;
+}
+
+// Moves `id` by `offset` in place, keeping everything else of its body.
+void displace(GameServer& server, std::uint64_t id, Vec3<ExactLength> offset) {
+    PlayerState const* now = findAgent(server.state(), id);
+    ASSERT_NE(now, nullptr);
+    PlayerState p = *now;
+    p.live.body.position = p.live.body.position + offset;
+    p.live.body.prev_position = p.live.body.position;
+    ASSERT_TRUE(server.resetAgent(id, p));
+}
+
+enum class Delivery : std::uint8_t { k_in_time, k_late, k_never };
+
+struct LateRun {
+    WorldState at_action;     // the server at T, the action's own tick
+    WorldState before_apply;  // the server at T + L, before the late action arrives
+    WorldState applied;       // the server at T + L + 1, the late action's applied tick
+    std::vector<std::pair<std::uint64_t, ActionVerdict>> verdicts;
+};
+
+// The shooter predicts two idle ticks, then `input` at T; the server gets the resulting action
+// as `delivery` says (late: after producing T + L). Before the arrival `before_arrival` runs
+// on the server (on every delivery, so twins stay comparable).
+template <typename Hook>
+LateRun runLate(Rig& rig, PlayerInputState input, ActionKind kind, Delivery delivery, int lateness,
+                Hook before_arrival) {
+    Author author(rig.server, rig.shooter);
+    for (int t = 0; t < 2; ++t) {
+        (void)author.predict(PlayerInputState{});
+        rig.server.tick();
+    }
+    std::optional<AgentAction> const action = firstOfKind(author.predict(input), kind);
+    EXPECT_TRUE(action.has_value());
+    if (!action.has_value()) return {};
+    if (delivery == Delivery::k_in_time) rig.server.queueActions(rig.shooter, {*action});
+    LateRun out;
+    for (int t = 0; t <= lateness; ++t) {
+        if (t > 0) (void)author.predict(PlayerInputState{});
+        rig.server.tick();
+        if (t == 0) out.at_action = rig.server.state();
+    }
+    EXPECT_EQ(ticksBetween(action->tick, rig.server.state().tick), lateness);
+    out.before_apply = rig.server.state();
+    before_arrival(rig.server);
+    if (delivery == Delivery::k_late) rig.server.queueActions(rig.shooter, {*action});
+    out.verdicts = rig.server.takeActionVerdicts();
+    (void)author.predict(PlayerInputState{});
+    rig.server.tick();
+    out.applied = rig.server.state();
+    return out;
+}
+
+void noHook(GameServer& /*server*/) {}
+
+TEST(LateJudgementTest, ALateJumpEndsNearTheInTimeJumpsPosition) {
+    PlayerInputState jump;
+    jump.intents.jump_pressed = true;
+    for (int const lateness : {3, 10}) {
+        Rig in_time_rig;
+        Rig late_rig;
+        LateRun const in_time =
+            runLate(in_time_rig, jump, ActionKind::k_jump, Delivery::k_in_time, lateness, noHook);
+        LateRun const late =
+            runLate(late_rig, jump, ActionKind::k_jump, Delivery::k_late, lateness, noHook);
+        ASSERT_EQ(late.verdicts.size(), 1U) << "lateness " << lateness;
+        EXPECT_EQ(late.verdicts[0].second.kind, VerdictKind::k_applied_late);
+
+        // The in-time jump's velocity gain at its own tick, against the twin that has not jumped.
+        PlayerState const* a_in = findAgent(in_time.at_action, in_time_rig.shooter);
+        PlayerState const* a_late = findAgent(late.at_action, late_rig.shooter);
+        ASSERT_NE(a_in, nullptr);
+        ASSERT_NE(a_late, nullptr);
+        Vec3<Speed> const dv(a_in->live.body.velocity - a_late->live.body.velocity);
+        ASSERT_GT(magnitude(dv), 0.0 * m / s) << "test setup: the in-time jump moved the author";
+
+        PlayerState const* p_in = findAgent(in_time.applied, in_time_rig.shooter);
+        PlayerState const* p_late = findAgent(late.applied, late_rig.shooter);
+        ASSERT_NE(p_in, nullptr);
+        ASSERT_NE(p_late, nullptr);
+        Length const off =
+            magnitude(Vec3<Length>(p_late->live.body.position - p_in->live.body.position));
+        Length const bound =
+            Length(0.1 * magnitude(dv) * (lateness * k_physics_tick_ns * ns)) + Length(5.0 * mm);
+        EXPECT_LE(off, bound) << "lateness " << lateness;
+    }
+}
+
+TEST(LateJudgementTest, ALateShotHitsATargetThatStoodOnItsLineAtTheCatchUpTicks) {
+    int const lateness = k_action_late_window_ticks - 1;
+    // Once the shot is in the past the target rises 5 m, far off the round's line: the live
+    // target stands where no round flies, the history's target where the round flew.
+    auto const lift = [](std::uint64_t id) {
+        return [id](GameServer& server) {
+            displace(server, id, Vec3<ExactLength>{0 * mm, 0 * mm, 5000 * mm});
+        };
+    };
+    Rig in_time_rig;
+    Rig late_rig;
+    Rig never_rig;
+    LateRun const in_time = runLate(in_time_rig, aimedFireInput(), ActionKind::k_fire,
+                                    Delivery::k_in_time, lateness, lift(in_time_rig.other));
+    LateRun const late = runLate(late_rig, aimedFireInput(), ActionKind::k_fire, Delivery::k_late,
+                                 lateness, lift(late_rig.other));
+    LateRun const never = runLate(never_rig, aimedFireInput(), ActionKind::k_fire,
+                                  Delivery::k_never, lateness, lift(never_rig.other));
+    ASSERT_LT(poolsOf(in_time.before_apply, in_time_rig.other),
+              poolsOf(never.before_apply, never_rig.other))
+        << "test setup: the in-time round reaches the target within the late window";
+    ASSERT_EQ(late.verdicts.size(), 1U);
+    EXPECT_EQ(late.verdicts[0].second.kind, VerdictKind::k_applied_late);
+
+    EXPECT_LT(poolsOf(late.applied, late_rig.other), poolsOf(never.applied, never_rig.other));
+    EXPECT_LT(poolsOf(in_time.applied, in_time_rig.other), poolsOf(never.applied, never_rig.other));
+}
+
+TEST(LateJudgementTest, ALateShotDoesNotJudgeAnAgentAbsentFromTheHistorysWorlds) {
+    int const lateness = k_action_late_window_ticks - 1;
+    // The target is gone while the round flies its catch-up and stands on the line again (a new
+    // body) when the shot arrives: no history world holds it, so no catch-up step hits it.
+    std::uint64_t late_target = 0;
+    std::uint64_t never_target = 0;
+    auto const returns = [](std::uint64_t* out) {
+        return [out](GameServer& server) { *out = server.addAgent(standingAgent(2000.0)); };
+    };
+    Rig late_rig;
+    late_rig.server.removeAgent(late_rig.other);
+    Rig never_rig;
+    never_rig.server.removeAgent(never_rig.other);
+    LateRun const late = runLate(late_rig, aimedFireInput(), ActionKind::k_fire, Delivery::k_late,
+                                 lateness, returns(&late_target));
+    LateRun const never = runLate(never_rig, aimedFireInput(), ActionKind::k_fire,
+                                  Delivery::k_never, lateness, returns(&never_target));
+    ASSERT_EQ(late.verdicts.size(), 1U);
+    EXPECT_EQ(late.verdicts[0].second.kind, VerdictKind::k_applied_late);
+    EXPECT_EQ(poolsOf(late.applied, late_target), poolsOf(never.applied, never_target));
+}
+
+TEST(LateJudgementTest, ALateShotAfterAResetWorldStillApplies) {
+    Rig rig;
+    rig.server.tick();
+    rig.server.resetWorld(flatFloor(), rig.server.state());
+    rig.server.setAuthored(rig.shooter);
+    rig.server.setAuthored(rig.other);
+    int const lateness = 3;
+    LateRun const late =
+        runLate(rig, fireInput(), ActionKind::k_fire, Delivery::k_late, lateness, noHook);
+    ASSERT_EQ(late.verdicts.size(), 1U);
+    EXPECT_EQ(late.verdicts[0].second.kind, VerdictKind::k_applied_late);
+    PlayerState const* shooter = findAgent(late.applied, rig.shooter);
+    ASSERT_NE(shooter, nullptr);
+    bool any_round = false;
+    for (ProjectileState const& p : late.applied.projectiles)
+        any_round |= p.spawn.owner == rig.shooter;
+    EXPECT_TRUE(any_round);
+}
+
+TEST(LateJudgementTest, ALateRoundStartsWhereTheInTimeRoundStartedAfterTheAuthorPassedAWall) {
+    int const lateness = 3;
+    // The shooter stands before the wall's face, shoots up and away from it, and is then moved
+    // past the wall before the shot arrives.
+    auto const setup = [](Rig& rig) {
+        PlayerState p = standingAgent(k_fixture_wall_face_x_mm - 1000.0);
+        p.spawn.agent_id = rig.shooter;
+        ASSERT_TRUE(rig.server.resetAgent(rig.shooter, p));
+    };
+    auto const pass_wall = [](std::uint64_t id) {
+        return [id](GameServer& server) {
+            displace(server, id, Vec3<ExactLength>{4000 * mm, 0 * mm, 0 * mm});
+        };
+    };
+    Rig in_time_rig(flatFloorWithWall());
+    Rig late_rig(flatFloorWithWall());
+    setup(in_time_rig);
+    setup(late_rig);
+    LateRun const in_time = runLate(in_time_rig, fireInput(), ActionKind::k_fire,
+                                    Delivery::k_in_time, lateness, pass_wall(in_time_rig.shooter));
+    LateRun const late = runLate(late_rig, fireInput(), ActionKind::k_fire, Delivery::k_late,
+                                 lateness, pass_wall(late_rig.shooter));
+    ASSERT_EQ(late.verdicts.size(), 1U);
+    EXPECT_EQ(late.verdicts[0].second.kind, VerdictKind::k_applied_late);
+    PlayerState const* moved = findAgent(late.applied, late_rig.shooter);
+    ASSERT_NE(moved, nullptr);
+    ASSERT_GT(moved->live.body.position.x, k_fixture_wall_face_x_mm * mm + 2000 * mm)
+        << "test setup: the shooter stands past the wall";
+
+    ProjectileState const* in_round = nullptr;
+    ProjectileState const* late_round = nullptr;
+    for (ProjectileState const& p : in_time.applied.projectiles) {
+        if (p.spawn.owner == in_time_rig.shooter) in_round = &p;
+    }
+    for (ProjectileState const& p : late.applied.projectiles) {
+        if (p.spawn.owner == late_rig.shooter) late_round = &p;
+    }
+    ASSERT_NE(in_round, nullptr);
+    ASSERT_NE(late_round, nullptr);
+    EXPECT_EQ(late_round->live.position.x, in_round->live.position.x);
+    EXPECT_EQ(late_round->live.position.y, in_round->live.position.y);
+    EXPECT_EQ(late_round->live.position.z, in_round->live.position.z);
 }
 
 }  // namespace

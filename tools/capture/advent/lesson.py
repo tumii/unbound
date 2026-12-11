@@ -86,6 +86,7 @@ TILE = {"cell_w": 512, "cell_h": 360, "w": 508, "h": 356}
 U_TILE_SIZE = "4096x2880"
 U_CROP = {"w": 0.2556, "h": 0.179, "cy": 0.4674}
 POINT_LIMIT = 6
+OUTRO_CLIP_LIMIT = 4
 TEXT_WHAT = "a non-empty string of printable ASCII, not only spaces"
 LINE_LIMIT = 6
 MARK = {"w": 320, "h": 80, "x": VIDEO_W - 320 - 8, "y": 24, "label_end": 300, "label_px": 40,
@@ -272,6 +273,29 @@ def _check_segment(segment, where, points):
         raise LessonError(f"{where}: panel text runs past the column's bottom")
 
 
+def _check_outro(outro):
+    r"""\brief Checks the lesson's "outro" block as load_lesson documents; raises LessonError on
+    the first violation."""
+    _object(outro, "outro")
+    _keys(outro, "outro", ("title", "clips"))
+    _require(_text(outro["title"]), "outro", "title", TEXT_WHAT)
+    problem = alphabet.check_text(outro["title"])
+    if problem is not None:
+        raise LessonError(f"outro: title: {problem}")
+    clips = outro["clips"]
+    _require(isinstance(clips, list) and 1 <= len(clips) <= OUTRO_CLIP_LIMIT, "outro", "clips",
+             f"a list of 1 to {OUTRO_CLIP_LIMIT} clips")
+    for j, clip in enumerate(clips):
+        where = f"outro.clips[{j}]"
+        _object(clip, where)
+        _keys(clip, where, ("file", "in_ms", "out_ms"))
+        _require(_is_file(clip["file"]), where, "file", "a file name ending in .mp4")
+        _require(_is_int(clip["in_ms"]) and clip["in_ms"] >= 0, where, "in_ms",
+                 "a non-negative integer")
+        _require(_is_int(clip["out_ms"]) and clip["out_ms"] > clip["in_ms"], where, "out_ms",
+                 "an integer above in_ms")
+
+
 def load_lesson(path, point_limit=POINT_LIMIT):
     r"""\brief The lesson file at `path`, checked, as a dict.
     \detail Format (no other key at any level; bool is not an int):
@@ -286,7 +310,9 @@ def load_lesson(path, point_limit=POINT_LIMIT):
           "duration_ms": int > 0, "point": ..., "body": ..., "note"?: ..., "hold_ms"?: ...}
           (a grid takes no "marks": the unknown-key message),
      "summary_ms": int > 0,
-     "summary": list of 1..6 {"key": text, "body": text}}.
+     "summary": list of 1..6 {"key": text, "body": text},
+     "outro"?: {"title": text, "clips": list of 1..OUTRO_CLIP_LIMIT
+                {"file": file, "in_ms": int >= 0, "out_ms": int > in_ms}}}.
     A text is a str of printable ASCII characters (space to '~') with at least one that is not a
     space; anything else gives "<where>: <key> must be a non-empty string of printable ASCII, not
     only spaces" ("lesson: points must be a list of 1 to <point_limit> texts" for points).
@@ -310,6 +336,13 @@ def load_lesson(path, point_limit=POINT_LIMIT):
     328 px and a list taking one line per entry) ends at a baseline <= 1040; each summary key
     has at most 19 characters and a text_width (48 px bold) of at most 520 px, each body at
     most 52 characters and a text_width (38 px regular) of at most 1000 px.
+    The optional "outro" is checked after summary, in this order: "outro: must be an object"; its
+    keys (unknown first, then required) with <where> "outro"; "outro: title must be a non-empty
+    string of printable ASCII, not only spaces"; alphabet.check_text(title), a refusal giving
+    "outro: title: <message>"; "outro: clips must be a list of 1 to 4 clips"; per clip j (0-based,
+    <where> "outro.clips[<j>]"): "<where>: must be an object", its keys, "<where>: file must be a
+    file name ending in .mp4", "<where>: in_ms must be a non-negative integer", "<where>: out_ms
+    must be an integer above in_ms". A lesson without "outro" loads as before.
     Checked in document order: the top-level keys (unknown first, then required), logo_from,
     kicker, title, points, segments (each: unknown keys, split/grid, required keys, then its
     values: the kind's values (the tiles row-major), point, body, note, hold_ms, marks, then its
@@ -322,8 +355,8 @@ def load_lesson(path, point_limit=POINT_LIMIT):
     one of split, grid", the wrap_text message, "<where>: panel text runs past the column's
     bottom", "<where>: key is longer than 19 characters", "<where>: key is wider than 520 px",
     "<where>: body is longer than 52 characters", "<where>: body is wider than 1000 px";
-    <where> is "lesson", "segments[<i>]", "segments[<i>].grid[<j>]" or
-    "summary[<i>]" (0-based)."""
+    <where> is "lesson", "segments[<i>]", "segments[<i>].grid[<j>]", "summary[<i>]" (0-based),
+    "outro" or "outro.clips[<j>]"."""
     try:
         text = pathlib.Path(path).read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as error:
@@ -334,7 +367,8 @@ def load_lesson(path, point_limit=POINT_LIMIT):
         raise LessonError(f"{path}: invalid JSON ({error})") from error
     _object(lesson, "lesson")
     _keys(lesson, "lesson",
-          ("logo_from", "kicker", "title", "points", "segments", "summary_ms", "summary"))
+          ("logo_from", "kicker", "title", "points", "segments", "summary_ms", "summary"),
+          ("outro",))
     _require(isinstance(lesson["logo_from"], str) and lesson["logo_from"] in assemble.LOGO_FROM,
              "lesson", "logo_from", "one of " + ", ".join(assemble.LOGO_FROM))
     for key in ("kicker", "title"):
@@ -366,6 +400,8 @@ def load_lesson(path, point_limit=POINT_LIMIT):
                 raise LessonError(f"{where}: {name} is longer than {style['chars']} characters")
             if text_width(row[name], style["px"], bold) > style["width"]:
                 raise LessonError(f"{where}: {name} is wider than {style['width']} px")
+    if "outro" in lesson:
+        _check_outro(lesson["outro"])
     return lesson
 
 
@@ -481,21 +517,30 @@ def _runs(segments):
 def expected_length_ms(timing, lesson, segment_ms):
     r"""\brief logo_ms + title_ms + sum(segment_ms) + summary_ms + ad_ms - (runs + 3) * fade_ms,
     runs = the number of maximal runs of equal "point" in lesson["segments"].
+    plus, when lesson has "outro", title_ms + sum(out_ms - in_ms over its clips) - 2 * fade_ms.
     \pre segment_ms[k] is segment k's full length in ms (0-based, len(segment_ms) == number of
     segments): its played span (split out_ms - in_ms, grid duration_ms) plus its hold_ms (0
     when absent). Pure."""
-    return (timing["logo_ms"] + timing["title_ms"] + sum(segment_ms) + lesson["summary_ms"]
-            + timing["ad_ms"] - (_runs(lesson["segments"]) + 3) * timing["fade_ms"])
+    length = (timing["logo_ms"] + timing["title_ms"] + sum(segment_ms) + lesson["summary_ms"]
+              + timing["ad_ms"] - (_runs(lesson["segments"]) + 3) * timing["fade_ms"])
+    if "outro" in lesson:
+        clips_ms = sum(c["out_ms"] - c["in_ms"] for c in lesson["outro"]["clips"])
+        length += timing["title_ms"] + clips_ms - 2 * timing["fade_ms"]
+    return length
 
 
 def build_edit(timing, lesson, segment_ms, assets):
     r"""\brief The clip_edit list {"output": assemble.OUTPUT, "clips": [...]} of the timeline.
     \pre assets maps "logo_from", "logo", "title", "summary", "ad" and "segment_<k>" (k from 1)
-    to absolute paths; segment_ms as expected_length_ms.
+    to absolute paths, and also "outro_title" and "outro_<j>" (j from 1) when lesson has
+    "outro"; segment_ms as expected_length_ms.
     \detail Clips in order: logo_from (logo_hold_ms + logo_fade_ms); logo (logo_ms -
     logo_hold_ms, "xfade_ms" logo_fade_ms, "transition" "fade"); title (title_ms); each segment
     k as {"file": segment_<k>, "in_ms": 0, "out_ms": segment_ms[k-1], "audio": true}; summary
-    (summary_ms); ad (ad_ms). The title, the first segment, each segment whose point differs
+    (summary_ms); when lesson has "outro": outro_title (title_ms, an image clip, "xfade_ms"
+    fade_ms, "transition" "black"), then each clip j as {"file": outro_<j>, "in_ms": 0,
+    "out_ms": out_ms - in_ms, "audio": true}, clip 1 faded ("xfade_ms" fade_ms, "transition"
+    "black"), later clips cut ("xfade_ms" 0, no "transition"); ad (ad_ms). The title, the first segment, each segment whose point differs
     from the previous segment's, the summary and the ad carry "xfade_ms" fade_ms and
     "transition" "black"; a segment with the previous segment's point carries "xfade_ms" 0 and
     no "transition"; with fade_ms 0 no join after the logo has a "transition". Its clip_edit
@@ -525,6 +570,12 @@ def build_edit(timing, lesson, segment_ms, assets):
                 "audio": True}
         clips.append(join(clip, faded))
     clips.append(join(image("summary", lesson["summary_ms"]), True))
+    if "outro" in lesson:
+        clips.append(join(image("outro_title", timing["title_ms"]), True))
+        for j, clip in enumerate(lesson["outro"]["clips"], start=1):
+            played = {"file": assets[f"outro_{j}"], "in_ms": 0,
+                      "out_ms": clip["out_ms"] - clip["in_ms"], "audio": True}
+            clips.append(join(played, j == 1))
     clips.append(join(image("ad", timing["ad_ms"]), True))
     return {"output": dict(assemble.OUTPUT), "clips": clips}
 
@@ -686,6 +737,28 @@ def _segment_command(segment, sections, panel, u_tile, marks, audio_file, audio_
             "-ar", "48000", str(out)]
 
 
+def _outro_command(clip, sections, audio_file, out):
+    r"""\brief The ffmpeg argv rendering one outro clip to a 1920x1080, 60 fps mp4: the capture
+    <sections>/<file> over [in_ms, out_ms) fitted to 1920x1080 on black, H.264 yuv420p at
+    assemble.OUTPUT["crf"], AAC 48 kHz; audio from audio_file cut to the same span, or silence
+    when audio_file is None; the output lasts out_ms - in_ms."""
+    start, end = clip["in_ms"] / 1000, clip["out_ms"] / 1000
+    length = end - start
+    inputs = ["-i", str(sections / clip["file"])]
+    filters = [f"[0:v]trim=start={start}:end={end},setpts=PTS-STARTPTS,fps=60,"
+               f"{_fit(FRAME_W, FRAME_H)},format=yuv420p[v]"]
+    if audio_file is None:
+        inputs += ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]
+        filters.append(f"[1:a]atrim=duration={length}[a]")
+    else:
+        filters.append(f"[0:a]atrim=start={start}:duration={length},asetpts=PTS-STARTPTS,"
+                       f"aresample=48000,apad,atrim=duration={length}[a]")
+    return ["ffmpeg", "-y", "-v", "error", *inputs, "-filter_complex", ";".join(filters),
+            "-map", "[v]", "-map", "[a]", "-t", f"{length}", "-r", "60", "-c:v", "libx264",
+            "-pix_fmt", "yuv420p", "-crf", str(assemble.OUTPUT["crf"]), "-c:a", "aac",
+            "-ar", "48000", str(out)]
+
+
 def main(argv):
     r"""\brief CLI: lesson.py NN [--sections DIR] [--work DIR] [--out FILE] [--dry-run]; returns
     the exit code.
@@ -705,11 +778,15 @@ def main(argv):
     default directories are resolved right after the lesson file loads and before any capture
     check, so a git failure for a needed default exits 2 and no exit-3 line is printed);
     3 files missing, one "lesson: missing <path>" per file in segment order (tiles
-    row-major, each path once), or a capture shorter than its use ("lesson: <path> is <m> ms,
+    row-major), then the outro's clips in order (each path once), or a capture shorter than its use ("lesson: <path> is <m> ms,
     shorter than <n> ms", one line per use; a use needs the played span only, a hold needs no
     more capture), or a segment or summary_ms not longer than fade_ms
     ("lesson: segments[<i>] is <m> ms, not longer than fade_ms", "lesson: summary_ms is <m> ms,
-    not longer than fade_ms"), nothing rendered. Those checks run in that order, each group
+    not longer than fade_ms"), or an outro clip not longer than fade_ms ("lesson:
+    outro.clips[<j>] is <m> ms, not longer than fade_ms", j 0-based, after the segment and
+    summary lines), nothing rendered. The outro's captures join the missing, measure and short
+    checks (the short check uses the clip's out_ms; a file used by a segment and a clip is
+    measured and listed missing once). Those checks run in that order, each group
     stopping the run after its lines. All messages to stdout; a failed tool's own stderr passes
     through.
     Measuring: ffprobe format=duration once per distinct capture (first use order), floored to
@@ -719,18 +796,21 @@ def main(argv):
     tile; the grid crops it around the glyph so the U fills about 80 % of its tile's height),
     panel_<k>.png (rsvg-convert of panel_svg on stdin, 384x1080), mark_<k>_<j>.png per split
     mark (k 1-based, j 0-based; rsvg-convert of mark_svg, 320x80), summary.png (rsvg-convert of
-    summary_svg, 1920x1080), ad.png (make_ad, as assemble), then per segment k
+    summary_svg, 1920x1080), outro_title.png (only with an outro: make_title <outro title>,
+    default tagline, no kicker), ad.png (make_ad, as assemble), then per segment k
     an ffprobe of its audio source's audio streams (a split's capture, a grid's first file tile
     row-major; skipped for a grid without a file tile) and segment_<k>.mp4 (ffmpeg, 1920x1080,
     60 fps, H.264 yuv420p, crf assemble.OUTPUT["crf"], AAC 48 kHz; silence when the source has
     no audio stream; each mark overlaid at (1536 - 328, 24) while the segment's clock t is in
     [(from_ms - in_ms) / 1000, (to_ms - in_ms) / 1000) s; a segment with hold_ms renders to
     played + hold_ms ms, its last hold_ms showing the last played frame, each tile's own for a
-    grid, with the panel and silence), then assembly.json, then edit.py writes OUT; prints
+    grid, with the panel and silence), outro_<j>.mp4 per outro clip (j 1-based; _outro_command; an
+    ffprobe of the clip's audio streams first, silence when none), then assembly.json, then edit.py writes OUT; prints
     "lesson: wrote <out> (<ms> ms)" with expected_length_ms. Every tool runs through
     subprocess.run with an argv list and no shell (the Python tools as
     [sys.executable, <repo>/tools/...]); a failed one stops the run before the next. The dry
-    run measures, prints build_edit's list (json, indent 2) and writes nothing."""
+    run measures, prints build_edit's list (json, indent 2; it lists the outro clips) and writes
+    nothing."""
     parsed = _parse_args(argv)
     if parsed is None:
         print(USAGE)
@@ -769,6 +849,8 @@ def main(argv):
 
     segments = lesson["segments"]
     uses = [use for segment in segments for use in _segment_uses(segment)]
+    outro_clips = lesson["outro"]["clips"] if "outro" in lesson else []
+    uses += [(clip["file"], clip["out_ms"]) for clip in outro_clips]
     files = list(dict.fromkeys(file for file, _ in uses))
     missing = [sections / f for f in files if not (sections / f).is_file()]
     if missing:
@@ -792,6 +874,8 @@ def main(argv):
     brief = [f"segments[{i}] is {ms} ms" for i, ms in enumerate(segment_ms) if ms <= fade]
     if lesson["summary_ms"] <= fade:
         brief.append(f"summary_ms is {lesson['summary_ms']} ms")
+    brief += [f"outro.clips[{j}] is {clip['out_ms'] - clip['in_ms']} ms"
+              for j, clip in enumerate(outro_clips) if clip["out_ms"] - clip["in_ms"] <= fade]
     if brief:
         for line in brief:
             print(f"lesson: {line}, not longer than fade_ms")
@@ -802,6 +886,10 @@ def main(argv):
               for name in ("logo_from", "logo", "title", "summary", "ad")}
     for k in range(1, len(segments) + 1):
         assets[f"segment_{k}"] = str(work / f"segment_{k}.mp4")
+    if outro_clips:
+        assets["outro_title"] = str(work / "outro_title.png")
+        for j in range(1, len(outro_clips) + 1):
+            assets[f"outro_{j}"] = str(work / f"outro_{j}.mp4")
     edit = build_edit(timing, lesson, segment_ms, assets)
     if dry_run:
         print(json.dumps(edit, indent=2))
@@ -837,6 +925,9 @@ def main(argv):
     renders.append(("rsvg-convert",
                     ["rsvg-convert", "-w", str(FRAME_W), "-h", str(FRAME_H), "-o",
                      assets["summary"]], summary_svg(lesson["title"], lesson["summary"])))
+    if outro_clips:
+        renders.append(("make_title",
+                        [py, title_tool, lesson["outro"]["title"], assets["outro_title"]], None))
     ad = series["ad"]
     ad_command = [py, str(REPO / "tools/logo/make_ad.py"), assets["ad"], "--heading", ad["heading"]]
     for line in ad["lines"]:
@@ -863,6 +954,15 @@ def main(argv):
         marks = [work / f"mark_{k}_{j}.png" for j in range(len(segment.get("marks", ())))]
         command = _segment_command(segment, sections, work / f"panel_{k}.png", u_tile, marks,
                                    source, source_in, assets[f"segment_{k}"])
+        if _run_tool("ffmpeg", command) is None:
+            return 1
+
+    for j, clip in enumerate(outro_clips, start=1):
+        audio = _has_audio(sections / clip["file"])
+        if audio is None:
+            return 1
+        command = _outro_command(clip, sections, sections / clip["file"] if audio else None,
+                                 assets[f"outro_{j}"])
         if _run_tool("ffmpeg", command) is None:
             return 1
 

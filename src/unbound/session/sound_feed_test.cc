@@ -447,7 +447,7 @@ TEST(LiveNetEventSoundsTest, RemoteFiresAndExplosionsSpreadByTickAndCapped) {
     LedExplosions led;
     std::vector<SoundEvent> const out =
         liveNetEventSounds(events, k_local, agents, k_now, k_epoch, &led);
-    ASSERT_EQ(out.size(), 3U);
+    ASSERT_EQ(out.size(), 4U);
     for (SoundEvent const& e : out) {
         EXPECT_EQ(e.origin, SoundOrigin::k_remote);
         EXPECT_EQ(e.tape_epoch_ns, k_epoch);
@@ -464,9 +464,13 @@ TEST(LiveNetEventSoundsTest, RemoteFiresAndExplosionsSpreadByTickAndCapped) {
     EXPECT_EQ(out[1].source_id, std::optional<std::uint64_t>{3});
     expectVecEq(out[1].source_velocity, k_zero);
 
-    EXPECT_EQ(out[2].kind, SoundKind::k_fire);
-    EXPECT_EQ(out[2].weapon, WeaponType::k_chaingun_l);
-    EXPECT_EQ(out[2].play_at_ns, k_now + k_max_remote_spread_ns);
+    EXPECT_EQ(out[2].kind, SoundKind::k_explosion);
+    EXPECT_EQ(out[2].play_at_ns, k_now + 5 * k_test_tick_ns);
+    EXPECT_EQ(out[2].source_id, std::optional<std::uint64_t>{k_local});
+
+    EXPECT_EQ(out[3].kind, SoundKind::k_fire);
+    EXPECT_EQ(out[3].weapon, WeaponType::k_chaingun_l);
+    EXPECT_EQ(out[3].play_at_ns, k_now + k_max_remote_spread_ns);
 }
 
 TEST(LiveNetEventSoundsTest, EmptyInEmptyOut) {
@@ -475,6 +479,206 @@ TEST(LiveNetEventSoundsTest, EmptyInEmptyOut) {
 }
 
 // ---- bounceSoundEvents -----------------------------------------------------------------
+
+// ---- own blasts: liveNetEventSounds' owner rule, OwnBlastLeads, ownStepCues ------------
+
+NetGameEvent ownExplosionAt(std::uint64_t owner, std::uint64_t id, Vec3Point<ExactLength> at) {
+    NetGameEvent e;
+    e.kind = NetEventKind::k_explosion;
+    e.tick = tickFromNanos(100 * k_test_tick_ns);
+    e.owner = owner;
+    e.projectile_id = id;
+    e.weapon = WeaponType::k_disc_launcher_m;
+    e.position = at;
+    return e;
+}
+
+TEST(LiveNetEventSoundsTest, AnUnledOwnExplosionPlaysAsRemote) {
+    constexpr std::uint64_t k_local = 1;
+    LedExplosions led;
+    std::vector<SoundEvent> const out = liveNetEventSounds(
+        {ownExplosionAt(k_local, 70, pointMm(1000, 0, 0))}, k_local, {}, k_now, k_epoch, &led);
+    ASSERT_EQ(out.size(), 1U);
+    EXPECT_EQ(out[0].kind, SoundKind::k_explosion);
+    EXPECT_EQ(out[0].origin, SoundOrigin::k_remote);
+}
+
+TEST(LiveNetEventSoundsTest, AnOwnExplosionLedAtItsPositionIsSilent) {
+    constexpr std::uint64_t k_local = 1;
+    LedExplosions led;
+    led.lead(70, toSoundVec3(pointMm(1000, 0, 0)), k_now);
+    std::vector<SoundEvent> const out = liveNetEventSounds(
+        {ownExplosionAt(k_local, 70, pointMm(1000, 0, 0))}, k_local, {}, k_now, k_epoch, &led);
+    EXPECT_TRUE(out.empty());
+}
+
+TEST(LiveNetEventSoundsTest, AnOwnExplosionLedBeyondTheMatchDistancePlays) {
+    constexpr std::uint64_t k_local = 1;
+    LedExplosions led;
+    auto const far_mm = static_cast<std::int64_t>(3.0 * k_led_explosion_match_mm);
+    led.lead(70, toSoundVec3(pointMm(1000 + far_mm, 0, 0)), k_now);
+    std::vector<SoundEvent> const out = liveNetEventSounds(
+        {ownExplosionAt(k_local, 70, pointMm(1000, 0, 0))}, k_local, {}, k_now, k_epoch, &led);
+    ASSERT_EQ(out.size(), 1U);
+    EXPECT_EQ(out[0].kind, SoundKind::k_explosion);
+}
+
+TEST(LiveNetEventSoundsTest, OwnFiresAndSwingsAreSilent) {
+    constexpr std::uint64_t k_local = 1;
+    LedExplosions led;
+    std::vector<SoundEvent> const out =
+        liveNetEventSounds({netEvent(NetEventKind::k_fire, 100, k_local),
+                            netEvent(NetEventKind::k_melee_swing, 101, k_local)},
+                           k_local, {}, k_now, k_epoch, &led);
+    EXPECT_TRUE(out.empty());
+}
+
+TEST(OwnBlastLeadsTest, AFreshIdLeadsOnceThenIsHeld) {
+    OwnBlastLeads leads;
+    EXPECT_EQ(leads.size(), 0U);
+    EXPECT_TRUE(leads.tryLead(5, k_now));
+    EXPECT_FALSE(leads.tryLead(5, k_now));
+    EXPECT_EQ(leads.size(), 1U);
+}
+
+TEST(OwnBlastLeadsTest, AHeldIdDoesNotLead) {
+    OwnBlastLeads leads;
+    leads.hold(5, k_now);
+    EXPECT_FALSE(leads.tryLead(5, k_now));
+    EXPECT_TRUE(leads.tryLead(6, k_now));
+    EXPECT_EQ(leads.size(), 2U);
+}
+
+TEST(OwnBlastLeadsTest, PruneKeepsAnIdHeldExactlyTheRetentionAndForgetsItOneNsLater) {
+    OwnBlastLeads leads;
+    leads.hold(5, k_now);
+    leads.prune(k_now + k_led_explosion_retention_ns);
+    EXPECT_EQ(leads.size(), 1U);
+    leads.prune(k_now + k_led_explosion_retention_ns + 1);
+    EXPECT_EQ(leads.size(), 0U);
+    EXPECT_TRUE(leads.tryLead(5, k_now + k_led_explosion_retention_ns + 1));
+}
+
+TEST(OwnBlastLeadsTest, AHeldIdKeepsItsFirstTimeForPruning) {
+    for (bool const via_try : {false, true}) {
+        OwnBlastLeads leads;
+        leads.hold(5, k_now);
+        if (via_try) {
+            (void)leads.tryLead(5, k_now + 1'000'000);
+        } else {
+            leads.hold(5, k_now + 1'000'000);
+        }
+        leads.prune(k_now + k_led_explosion_retention_ns + 1);
+        EXPECT_EQ(leads.size(), 0U) << via_try;
+    }
+}
+
+TEST(OwnBlastLeadsTest, ClearForgetsEveryId) {
+    OwnBlastLeads leads;
+    leads.hold(5, k_now);
+    (void)leads.tryLead(6, k_now);
+    leads.clear();
+    EXPECT_EQ(leads.size(), 0U);
+    EXPECT_TRUE(leads.tryLead(5, k_now));
+}
+
+constexpr std::int64_t k_play_at = k_now + 7 * k_ms_ns;
+
+FireEvent ownFire(std::uint64_t id, WeaponType w, std::int64_t tick, std::int64_t x = 9) {
+    return FireEvent{.tick = tickFromNanos(tick * k_test_tick_ns),
+                     .owner = 1,
+                     .projectile_id = id,
+                     .weapon = w,
+                     .position = pointMm(x, 8, 7)};
+}
+
+ExplosionEvent ownBlast(std::uint64_t id, std::int64_t x) {
+    return ExplosionEvent{.owner = 1,
+                          .projectile_id = id,
+                          .weapon = WeaponType::k_disc_launcher_m,
+                          .position = pointMm(x, 2, 3)};
+}
+
+TEST(OwnStepCuesTest, FiresThenExplosionsThenBlockedAllLocalAtPlayAt) {
+    std::vector<PlayerState> const agents{agentWith(1, WeaponType::k_none)};
+    OwnBlastLeads leads;
+    OwnStepCues const out =
+        ownStepCues({ownFire(50, WeaponType::k_pistol, 10)}, {ownBlast(60, 1), ownBlast(61, 4)},
+                    true, agents, k_play_at, k_epoch, &leads);
+    ASSERT_EQ(out.sounds.size(), 4U);
+    for (SoundEvent const& e : out.sounds) expectCommon(e, SoundOrigin::k_local, k_play_at);
+
+    EXPECT_EQ(out.sounds[0].kind, SoundKind::k_fire);
+    EXPECT_EQ(out.sounds[0].weapon, WeaponType::k_pistol);
+    EXPECT_EQ(out.sounds[0].source_id, std::optional<std::uint64_t>{1});
+    expectVecEq(out.sounds[0].source_position, toSoundVec3(pointMm(9, 8, 7)));
+    expectVecEq(out.sounds[0].source_velocity, ownerVelocity(agents, 1));
+
+    for (std::size_t i : {1U, 2U}) {
+        EXPECT_EQ(out.sounds[i].kind, SoundKind::k_explosion);
+        EXPECT_EQ(out.sounds[i].weapon, WeaponType::k_disc_launcher_m);
+        EXPECT_EQ(out.sounds[i].source_id, std::optional<std::uint64_t>{1});
+        expectVecEq(out.sounds[i].source_velocity, k_zero);
+    }
+    expectVecEq(out.sounds[1].source_position, toSoundVec3(pointMm(1, 2, 3)));
+    expectVecEq(out.sounds[2].source_position, toSoundVec3(pointMm(4, 2, 3)));
+
+    SoundEvent const blocked = hitSoundEvent(SoundKind::k_hit_blocked, k_play_at, k_epoch);
+    EXPECT_EQ(out.sounds[3].kind, blocked.kind);
+
+    ASSERT_EQ(out.led.size(), 2U);
+    EXPECT_EQ(out.led[0].projectile_id, 60U);
+    EXPECT_EQ(out.led[1].projectile_id, 61U);
+    EXPECT_EQ(leads.size(), 2U);
+}
+
+TEST(OwnStepCuesTest, AShockwaveShotsPartsAtOneTickAreOneFire) {
+    std::vector<FireEvent> fires;
+    for (std::uint64_t k = 0; k < 7; ++k) {
+        fires.push_back(ownFire(100 + k, WeaponType::k_boom_blaster, 10));
+    }
+    OwnBlastLeads leads;
+    OwnStepCues const out = ownStepCues(fires, {}, false, {}, k_play_at, k_epoch, &leads);
+    ASSERT_EQ(out.sounds.size(), 1U);
+    EXPECT_EQ(out.sounds[0].kind, SoundKind::k_fire);
+    EXPECT_EQ(out.sounds[0].weapon, WeaponType::k_boom_blaster);
+}
+
+TEST(OwnStepCuesTest, TwoShotsAtDifferentTicksAreTwoFires) {
+    OwnBlastLeads leads;
+    OwnStepCues const out = ownStepCues({ownFire(100, WeaponType::k_boom_blaster, 10),
+                                         ownFire(101, WeaponType::k_boom_blaster, 11)},
+                                        {}, false, {}, k_play_at, k_epoch, &leads);
+    ASSERT_EQ(out.sounds.size(), 2U);
+    EXPECT_EQ(out.sounds[0].kind, SoundKind::k_fire);
+    EXPECT_EQ(out.sounds[1].kind, SoundKind::k_fire);
+}
+
+TEST(OwnStepCuesTest, AnExplosionWithAHeldIdIsSilentAndNotLed) {
+    OwnBlastLeads leads;
+    leads.hold(60, k_now);
+    OwnStepCues const out =
+        ownStepCues({}, {ownBlast(60, 1), ownBlast(61, 4)}, false, {}, k_play_at, k_epoch, &leads);
+    ASSERT_EQ(out.sounds.size(), 1U);
+    expectVecEq(out.sounds[0].source_position, toSoundVec3(pointMm(4, 2, 3)));
+    ASSERT_EQ(out.led.size(), 1U);
+    EXPECT_EQ(out.led[0].projectile_id, 61U);
+
+    OwnStepCues const again =
+        ownStepCues({}, {ownBlast(61, 4)}, false, {}, k_play_at, k_epoch, &leads);
+    EXPECT_TRUE(again.sounds.empty());
+    EXPECT_TRUE(again.led.empty());
+}
+
+TEST(OwnStepCuesTest, EmptyInEmptyOutAndLeadsUnchanged) {
+    OwnBlastLeads leads;
+    leads.hold(60, k_now);
+    OwnStepCues const out = ownStepCues({}, {}, false, {}, k_play_at, k_epoch, &leads);
+    EXPECT_TRUE(out.sounds.empty());
+    EXPECT_TRUE(out.led.empty());
+    EXPECT_EQ(leads.size(), 1U);
+    EXPECT_TRUE(leads.tryLead(61, k_now));
+}
 
 TEST(BounceSoundEventsTest, OnePerBounceWithTheGivenOrigin) {
     std::vector<BounceEvent> const bounces{bounceEvent(3, 1), bounceEvent(4, 2)};

@@ -57,7 +57,7 @@ For each public function: equivalence classes of inputs, boundaries, preconditio
 
 ## Playtest steps
 
-What only a human can confirm, with exact settings and what correct, wrong and over-corrected each look like. The orchestrator copies these into PLAYTEST.md as `P-<AREA>-<NN>` steps when the plan lands.
+What only a human can confirm (feel, taste, motion at frame rate, real hardware, a real link, sound), with exact settings that run on a fresh checkout and what correct, wrong and over-corrected each look like in absolute terms, never relative to the build before this plan. Nothing the test contract asserts, a `scene_trace` run checks or the art critic judges on a scene batch; no questions for the developer (those are Open questions). List the existing `P-<AREA>-<NN>` steps this plan supersedes. The orchestrator copies these into PLAYTEST.md as `P-<AREA>-<NN>` steps when the plan lands and deletes the superseded ones (rules: `docs/ORCHESTRATION.md`, "PLAYTEST.md").
 
 ## Sequencing
 
@@ -73,6 +73,7 @@ Must be empty before `Status: ready`. Resolve with the developer, record the dec
 - [ ] Every number has a source, and every criterion and Design sentence was recomputed from those numbers.
 - [ ] Every "Current state" claim and every relied-on library behaviour is cited from code read for this plan.
 - [ ] Geometric, manoeuvre or search premises carry a probe result (numbers, `probes/<slug>-<n>/` path and `BASE`, not the probe source) with a passed sanity line; derived data is listed.
+- [ ] Playtest steps hold only what a human must see, in absolute terms, and name the steps they supersede.
 - [ ] Playtest and issue IDs are free or exist; scene shot times are 10 ms multiples; no "with tests" in coder steps.
 - [ ] No new dependency edge violates MAP.md; no include cycle.
 - [ ] Blast radius filled in; shared-header edits are a step of their own; the plan fits the size limit.

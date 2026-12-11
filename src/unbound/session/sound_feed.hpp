@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "src/unbound/audio/sound_types.hpp"
+#include "src/unbound/client/remote_explosion_feed.hpp"
 #include "src/unbound/net/game_events.hpp"
 #include "src/unbound/replay/reader.hpp"
 #include "unbound/common/types.hpp"
@@ -152,11 +153,8 @@ inline constexpr std::int64_t k_max_remote_spread_ns = 100'000'000;
 /// \brief How long a joined client remembers an explosion it led (equals RemoteExplosionFeed's
 ///   retention), ns.
 inline constexpr std::int64_t k_led_explosion_retention_ns = 2'000'000'000;
-/// \brief A server explosion farther than this (mm) from the led one is a different outcome and
-///   plays.
-inline constexpr double k_led_explosion_match_mm = 2'000.0;
 
-/// \brief The remote explosions a joined client already played ahead of the server's event.
+/// \brief The explosions a joined client already played ahead of the server's event.
 class LedExplosions {
    public:
     /// \brief Holds `projectile_id` as led at `position` (mm) at `now_ns`; a second lead of the
@@ -182,12 +180,66 @@ class LedExplosions {
     std::map<std::uint64_t, Lead> m_leads;
 };
 
+/// \brief The own round blasts a joined client has led (shown and sounded ahead of the server),
+///   or whose server event already arrived, so each is led at most once.
+/// \detail Holds projectile ids with the time each was first held. A fresh set holds nothing.
+class OwnBlastLeads {
+   public:
+    /// \brief True iff `projectile_id` is not held; holds it from `now_ns` either way (a held id
+    ///   keeps its first time).
+    [[nodiscard]] bool tryLead(std::uint64_t projectile_id, std::int64_t now_ns);
+    /// \brief Holds `projectile_id` from `now_ns` unless it is already held (then nothing
+    ///   changes): a delivered server blast of the client's own round.
+    void hold(std::uint64_t projectile_id, std::int64_t now_ns);
+    /// \brief Forgets every id with now_ns - its first time > k_led_explosion_retention_ns (one
+    ///   held exactly that long stays).
+    void prune(std::int64_t now_ns);
+    /// \brief Forgets every id.
+    void clear();
+    /// \brief How many ids are held.
+    [[nodiscard]] std::size_t size() const;
+
+   private:
+    std::map<std::uint64_t, std::int64_t> m_first_held_ns;
+};
+
+/// \brief The local cues of one forward predicted step of a joined client, and the blasts it
+///   newly leads.
+struct OwnStepCues {
+    std::vector<SoundEvent> sounds;
+    /// The elements of the call's `explosions` this call led, in their order.
+    std::vector<ExplosionEvent> led;
+};
+
+/// \brief A joined client's cues of one forward predicted step: its own shots, its own led
+///   blasts and its blocked hit, all origin k_local, play_at `play_at_ns`, epoch `epoch_ns`.
+/// \pre leads is non-null.
+/// \detail `sounds`, in order:
+///   - one k_fire per element of `fires` that a ShotCueFilter fresh for this call admits (weapon,
+///     owner, tick), so a shockwave weapon's parts of one tick are one cue: weapon the event's,
+///     source_id its owner, source_position toSoundVec3(its position), source_velocity
+///     ownerVelocity(agents, owner);
+///   - one k_explosion per element `e` of `explosions` for which leads->tryLead(e.projectile_id,
+///     play_at_ns) is true: weapon e.weapon, source_id e.owner, source_position
+///     toSoundVec3(e.position), zero velocity; `e` is appended to `led`. An element whose id is
+///     already held yields nothing and is not in `led`;
+///   - hitSoundEvent(k_hit_blocked, play_at_ns, epoch_ns) when `blocked_hit`.
+///   No owner filter: the caller passes PredictedTick's own lists. Empty in, empty out.
+[[nodiscard]] OwnStepCues ownStepCues(std::vector<FireEvent> const& fires,
+                                      std::vector<ExplosionEvent> const& explosions,
+                                      bool blocked_hit, std::vector<PlayerState> const& agents,
+                                      std::int64_t play_at_ns, std::int64_t epoch_ns,
+                                      OwnBlastLeads* leads);
+
 /// \brief A joined client's one-shots of one delivered k_game_events batch, origin k_remote.
-/// \detail k_fire (one per (owner, tick) for a shockwave weapon, `ShotCueFilter`), k_explosion
-///   and k_melee_swing whose owner != local_agent; a k_explosion for which
-///   led->consume(projectile_id, position) is true yields nothing. Every other kind (k_attach,
-///   k_despawn, a k_bounce from a malformed peer) yields nothing. play_at = now_ns + min(tick - the
-///   earliest tick of any event in `events`, k_max_remote_spread_ns). Source rules as
+/// \detail k_fire (one per (owner, tick) for a shockwave weapon, `ShotCueFilter`) and
+///   k_melee_swing whose owner != local_agent, and k_explosion of any owner, the local agent
+///   included (its own blasts that were not led: mines, turret rounds, hits on agents,
+///   proximity-armed rounds that blew up near an agent, and a blast the prediction never
+///   produced). A k_explosion for which led->consume(projectile_id, position) is true yields
+///   nothing (its blast was led, see k_led_explosion_match_mm). Every other kind (k_attach,
+///   k_despawn, a k_bounce from a malformed peer) yields nothing. play_at = now_ns + min(tick -
+///   the earliest tick of any event in `events`, k_max_remote_spread_ns). Source rules as
 ///   authoritativeEventSounds (k_melee_swing as meleeSwingSounds); epoch `epoch_ns`. Empty in,
 ///   empty out.
 /// \pre led is non-null.

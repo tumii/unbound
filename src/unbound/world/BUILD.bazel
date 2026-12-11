@@ -918,6 +918,25 @@ cc_test(
     ],
 )
 
+cc_test(
+    name = "ski_school_map_test",
+    srcs = ["ski_school_map_test.cc"],
+    data = [
+        "//maps:all",
+        "//maps:internal_maps",
+        "//maps:ubdev_ski_school",
+    ],
+    deps = [
+        ":map_catalog",
+        ":map_data",
+        ":structure_bounds",
+        ":volume_sample",
+        "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The cave's baked integration fixture, matching testbed_map_test.cc: an
 # in-test builder of the cave's own geometry, checked against the actual
 # compiled maps/ubd_cave.map.ubd.

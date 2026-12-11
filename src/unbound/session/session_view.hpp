@@ -72,8 +72,17 @@ class SessionViewBuilder {
     void setPing(NetworkPing ping);
     /// \brief Replaces `SessionView::session_profile`.
     void setSessionProfile(std::shared_ptr<profile::LiveProfile const> session_profile);
-    /// \brief Replaces `SessionView::hit`.
+    /// \brief Replaces `SessionView::hit` whole, both stages.
     void setHit(HitConfirmation hit);
+    /// \brief Sets the confirmed stage of `SessionView::hit`: `available` true, `hit_at_ns` =
+    ///   `at_ns`, `blocked` = `blocked`. The predicted stage keeps its values.
+    /// \detail A later call replaces the stage's time and colour, whatever `at_ns` (no ordering
+    ///   check).
+    void setConfirmedHit(std::int64_t at_ns, bool blocked);
+    /// \brief Sets the predicted stage of `SessionView::hit`: `predicted_available` true,
+    ///   `predicted_at_ns` = `at_ns`. The confirmed stage keeps its values.
+    /// \detail A later call replaces the stage's time, whatever `at_ns` (no ordering check).
+    void setPredictedHit(std::int64_t at_ns);
     /// \brief Replaces `SessionView::agent_debug` with a fresh shared_ptr over `samples`.
     void setAgentDebug(std::vector<AgentDebugSample> samples);
     /// \brief Replaces `SessionView::replay_inputs` with a fresh shared_ptr over `inputs`.

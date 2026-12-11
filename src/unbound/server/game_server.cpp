@@ -17,6 +17,7 @@
 #include "src/unbound/physics/action_gate.hpp"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/flag_step.hpp"
+#include "src/unbound/physics/late_action.hpp"
 #include "src/unbound/rules/awards.hpp"
 #include "src/unbound/rules/shootout.hpp"
 #include "src/unbound/rules/spot_report.hpp"
@@ -992,8 +993,14 @@ WorldState const& GameServer::tick(WorldStepTiming* timing_out,
         input.agent_inputs.push_back(it != m_inputs.end() ? it->second : PlayerInputState{});
     }
     std::size_t const agents_before = m_world.agents.size();
+    std::vector<LateJudgeFrame> late_frames;
+    late_frames.reserve(m_history.size());
+    for (HistoryEntry const& entry : m_history) {
+        late_frames.push_back(LateJudgeFrame{entry.state.tick, entry.state.agents});
+    }
     WorldStepEvents events;
-    WorldState next = stepWorld(m_world, input, m_map, timing_out, &events, debug_out);
+    WorldState next =
+        stepWorld(m_world, input, m_map, timing_out, &events, debug_out, std::nullopt, late_frames);
     StepDistances const distances = foldEventOrigins(m_event_origins, m_world, next, events);
     m_presentation = foldWorldPresentation(m_presentation, m_world, next, events);
     collectSpotLines(next);

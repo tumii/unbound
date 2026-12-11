@@ -24,20 +24,56 @@
 
 namespace unbound {
 
+/// \brief The distance (mm) beyond the proximity reach that every agent must keep, before the
+///   step, from a proximity-armed own round for its blast to count as one that no agent caused
+///   (PredictedTick::explosions). Covers an agent's travel during one step and the step's later
+///   position changes.
+inline constexpr double k_proximity_lead_clearance_mm = 2'000.0;
+
 /// \brief What one predicted tick produced, for the caller to send: the local agent's controls
 ///   stamped with the produced tick and its performed actions with their seqs assigned; plus what
-///   the step's events say for the local sounds.
+///   the step's events say for the local sounds and the led own blasts.
 /// \detail `local_hit`: true iff this predicted step produced a DamageEvent with source_owner ==
-///   the local agent, target_agent != the local agent and amount > 0. `bounces`: the BounceEvents
-///   of this predicted step whose owner is the local agent, in event order. Reconciliation replays
+///   the local agent, target_agent != the local agent and amount > 0. `local_blocked_hit`: true
+///   iff `blockedHitFor(step events, local agent)` is set (net/game_events.hpp): a raised buckler
+///   of another agent absorbed a hit of the local agent's on a step with no `local_hit`; never true
+///   together with `local_hit`. `bounces`: the BounceEvents of this predicted step whose owner is
+///   the local agent, in event order. `fires`: the step's FireEvents whose owner is the local
+///   agent, in event order (one per round, so a shotgun shot gives one per pellet and a shockwave
+///   shot one per part; thrown rounds and the local agent's protector-turret rounds included,
+///   since the turret's placer owns them). `explosions`: see the member. Reconciliation replays
 ///   never report.
 struct PredictedTick {
     PlayerControls controls;
     std::vector<AgentAction> actions;
     bool local_hit = false;
+    bool local_blocked_hit = false;
     std::vector<BounceEvent> bounces;
     /// The predicted step's MeleeSwingEvents whose owner is the local agent, in event order.
     std::vector<MeleeSwingEvent> melee_swings;
+    std::vector<FireEvent> fires;
+    /// \brief The predicted step's own blasts a joined client may show and sound before the
+    ///   server's event, in event order: every ExplosionEvent `e` of the step with owner == the
+    ///   local agent and an agent-minted projectile_id (`projectile_id &
+    ///   game::k_deployable_projectile_id_flag` is 0, so never a mine's or a turret round's
+    ///   blast) whose round `p` (the element of state() after the step with spawn.id ==
+    ///   e.projectile_id; it stays there, despawning, until the next step) has no
+    ///   `scratch.struck_agent`, has `live.motion != k_attached`, and, when `r =
+    ///   contactRule(p, e.tick).proximity_radius` is > 0, is clear of every agent `a` of state()
+    ///   as it was BEFORE the step: `|p.live.position - c| > r + h / 2 + |p.live.position -
+    ///   p.live.prev_position| + k_proximity_lead_clearance_mm`, with `h =
+    ///   suitCapsule(a.spawn.suit_type).heightMm()` and `c = a.live.body.position + (0, 0, h / 2)`.
+    /// \detail So a round that ends on a surface, a structure, a deployable, another round, or by
+    ///   its own fuse or countdown while stuck to a surface is reported, and so is a
+    ///   proximity-armed round (a grenade launcher's, a bouncy grenade, a mortar shell past its
+    ///   bounce window) that blows up clear of every agent. A round that ends on an agent's
+    ///   capsule, rides an agent, or blows up with a live proximity fuse within that reach of any
+    ///   agent (the local agent included; whatever ended it) is not. An event whose round state()
+    ///   lacks is not reported. Each forward step reports its own blasts only, but a round that a
+    ///   snapshot re-adopted alive after an earlier predict() reported its blast can be reported
+    ///   again by a later predict(): callers dedupe by projectile_id (OwnBlastLeads,
+    ///   session/sound_feed.hpp).
+    std::vector<ExplosionEvent> explosions;
 };
 
 /// \brief Client-side simulation: runs the same deterministic stepWorld kernel locally to predict
@@ -47,6 +83,15 @@ struct PredictedTick {
 ///   laser bit and held levels) and an empty action list, so a remote keeps moving as it last did
 ///   on the server and never fires, switches, jumps or dashes in prediction (predict()).
 ///   Headless (no SDL) so it's unit-testable and the app can wrap it.
+/// \detail Predicted history: after every predict() step and every replayed step of
+///   applySnapshot the client keeps that tick's agents and projectiles as the step left them (after
+///   the endOwnRound removal), at most `input_log_capacity` ticks, oldest dropped first; empty at
+///   construction. applySnapshot reads it at the snapshot tick and replaces it (see there).
+/// \detail The "own-round count" of a logged action: 0 when its `first_projectile_id` is 0; 1 for
+///   a `k_arm_throw`; for a `k_fire`, the `pellets` of `weapons[slot]` in the local agent's
+///   loadout (its body's, else the one remembered through the constructor or setAgentLoadout,
+///   else 1); 0 for every other action. Its projectiles are the ids `first_projectile_id` ..
+///   `first_projectile_id + own-round count - 1`.
 /// \todo ISSUE 26-09-02-07 Unified simulation buffer and future positioning (design note)
 class GameClient {
    public:
@@ -86,15 +131,17 @@ class GameClient {
     ///   nextActionSeq(), which advances by their number. Logs the stamped controls and the
     ///   actions and returns them. `debug_out`, if non-null, receives the predicted tick's
     ///   per-agent debug samples (see stepWorld's `debug_out`). `melee_swings` = the step's
-    ///   `WorldStepEvents::melee_swings` with owner == the local agent id. Reconciliation replays
-    ///   inside applySnapshot report none.
+    ///   `WorldStepEvents::melee_swings` with owner == the local agent id. `fires`, `explosions`
+    ///   and `local_blocked_hit` as PredictedTick documents; reconciliation replays inside
+    ///   applySnapshot report none.
     /// \detail Every agent other than the local one is stepped with the controls its own state
     ///   carries: `withHeld(PlayerControls{tick: the tick produced, laser_held: look.laser_on,
     ///   view_yaw: look.view_yaw, view_pitch: look.view_pitch}, look.held)`, no aim target, and no
     ///   actions. So between snapshots a remote keeps the levels, view and laser bit of the newest
     ///   snapshot (or of its own newest predicted step, which writes the same back), and never
     ///   fires, jumps or dashes in the prediction.
-    /// \todo ISSUE 26-07-03-02 Roll back rejected predicted placements
+    /// \detail Removes from the step's result every round endOwnRound ended at a tick before the
+    ///   produced tick (see there), then appends the predicted tick to the predicted history.
     [[nodiscard]] PredictedTick predict(PlayerInputState local_input,
                                         std::vector<AgentDebugSample>* debug_out = nullptr);
 
@@ -102,63 +149,132 @@ class GameClient {
     [[nodiscard]] std::uint64_t nextActionSeq() const { return m_next_action_seq; }
 
     /// \brief Applies the server's verdicts on logged actions, in order.
-    /// \detail `k_rejected`: the action leaves the log and its predicted projectiles (ids
-    ///   `first_projectile_id` .. `+ rounds - 1`, rounds = `roundsSpawnedBy` the local agent's
-    ///   current state, or 1 when it has no body; none for `first_projectile_id` 0) are removed
-    ///   from state() now; a rejected predicted placement's deployable stays until the next
-    ///   snapshot (full or lean: both carry the server's deployables). `k_applied_late`: the action
-    ///   is replayed at `applied_at` (as a late action, with its own tick) instead of at its own
-    ///   tick. A verdict for a seq not in the log is ignored.
+    /// \detail `k_rejected`: the action leaves the log, and at once: its predicted projectiles
+    ///   (its own-round count, see the class, the body being the local agent of state()) are
+    ///   removed from state() and from every tick of the predicted history, so no later
+    ///   applySnapshot brings them back; when the action is a placement (a `k_arm_throw` of a
+    ///   placing arm item, `armPlaces`) whose newest predicted or replayed step created a
+    ///   deployable, that deployable (same id, owned by the local agent) is removed from state().
+    ///   Nothing is removed when the placement was blocked, when the deployable is already gone, or
+    ///   when that step performed several placements of the local agent and created a different
+    ///   number of deployables (then it stays until the next snapshot). A protector turret the
+    ///   placement's step destroyed stays destroyed until the next snapshot. `k_applied_late`: the
+    ///   action is replayed at `applied_at` (as a late action, with its own tick) instead of at its
+    ///   own tick. A verdict for a seq not in the log is ignored. The erased rounds leave state()
+    ///   at once, so a caller that observes state() each tick (RoundLedger) ends their trails at
+    ///   their last observed position. A blast the caller already led for such a round is not
+    ///   undone.
     void applyVerdicts(std::vector<ActionVerdict> const& verdicts);
+
+    /// \brief Ends round `projectile_id` on the server's word: the server's k_explosion or
+    ///   k_despawn event for it, `end_tick` the event's tick (the server world at `end_tick` still
+    ///   holds the round, flagged `should_despawn`; every later world lacks it).
+    /// \detail Every world after `end_tick` loses the round, none at or before it: every projectile
+    ///   with that id is removed from state() at once when state().tick is after `end_tick`, and
+    ///   from every tick of the predicted history after `end_tick` (ticks at or before it keep it).
+    ///   Until an applySnapshot whose `authoritative.tick >= end_tick` returns, every predict()
+    ///   step and every replayed step producing a tick after `end_tick` removes that id from its
+    ///   result before the step is kept: so neither a history seed, nor a full snapshot older than
+    ///   `end_tick` that carries the round, nor an in-flight or late action the replay re-applies,
+    ///   nor a call made while state().tick is at or before `end_tick` keeps it past `end_tick`.
+    ///   That applySnapshot forgets the id. A second call for the same id keeps the earlier of the
+    ///   two ticks. An id state() does not hold (the prediction already ended the round, or never
+    ///   had it) changes nothing in state(). It acts on whatever round has that id; the session
+    ///   passes only events whose owner is the local agent. When the prediction flagged the round
+    ///   at `end_tick` too, the call changes nothing in state() or in any later apply.
+    void endOwnRound(std::uint64_t projectile_id, TickPoint end_tick);
 
     /// \brief Server-authoritative correction: adopts `authoritative` (tick S <= the client's
     ///   current tick) and replays the ticks after it in APPLY mode for the local agent, so
     ///   prediction continues from corrected ground truth.
-    /// \detail `actions_received` is the snapshot's marker: the highest seq of this client's
-    ///   actions the server had taken when it produced S (`k_every_action_received`, the default,
-    ///   when every logged action counts as received). Each replayed tick t gets the logged
-    ///   controls of t and, in this order, the logged actions with no verdict whose tick is t;
-    ///   for t = S + 1 only, the logged actions with no verdict, tick at/before S and a seq above
-    ///   `actions_received` (still in flight: the server may yet apply them late), in tick order
-    ///   and passed with their own tick, i.e. late; then the logged actions with a
+    /// \detail Replay inputs: `actions_received` is the snapshot's marker: the highest seq of this
+    ///   client's actions the server had taken when it produced S (`k_every_action_received`, the
+    ///   default, when every logged action counts as received). Each replayed tick t gets the
+    ///   logged controls of t and, in this order, the logged actions with no verdict whose tick is
+    ///   t; for t = S + 1 only, the logged actions with no verdict, tick at/before S and a seq
+    ///   above `actions_received` (still in flight: the server may yet apply them late), in tick
+    ///   order and passed with their own tick, i.e. late; then the logged actions with a
     ///   `k_applied_late` verdict whose `applied_at` is t (passed late the same way); remotes get
     ///   the controls their own state carries (as predict()) and no actions. Controls logged
     ///   at/before S are dropped; a no-verdict action at/before S with a seq at/below
     ///   `actions_received` is not replayed (it is in the snapshot); a no-verdict action leaves the
     ///   log once `S >= tick + k_action_late_window_ticks ticks`; an applied-late action leaves it
-    ///   once `S >= applied_at`. A correct prediction still reconciles as a bit-identical no-op.
-    ///   When `full` is true (default), the entire world is adopted including projectiles and
-    ///   explosions (server-truth correction). When false (lean snapshot), projectiles and
-    ///   explosions are preserved from the client's predicted state so own predicted shots survive
-    ///   across lean applies; deployables are the snapshot's (plus the own placements the replay
-    ///   re-creates), as after a full snapshot.
-    ///   Before the replay, every flag of `authoritative` that is k_flying and whose projectile
-    ///   (flagProjectileId(index, launches)) is neither in `authoritative.projectiles` nor, for a
-    ///   lean or incomplete call, among the preserved predicted projectiles, gets that projectile
-    ///   rebuilt from the flag (flagProjectileFromState, owner UINT64_MAX: no agent's), so the
-    ///   replay flies it; for a lean or incomplete call it is kept with the preserved projectiles
-    ///   after the replay. The server's next full snapshot replaces it.
-    /// \detail `complete` false (a snapshot tick decoded from some but not all of its parts, see
-    ///   ReceivedSnapshot::complete): `full` is treated as false (projectiles and explosions
-    ///   preserved from the prediction as for a lean snapshot). Every agent of state() before the
-    ///   call whose agent_id no agent of `authoritative` has ("uncovered", the local agent
-    ///   included) is appended to the replay's start world in its state before the call, in its
-    ///   order in state(), takes part in every replayed step, and after the replay (or at once when
-    ///   no tick is replayed) is set back to its state before the call. So after the call state()
-    ///   holds every agent of `authoritative` reconciled as for a complete snapshot and every
-    ///   uncovered agent exactly as before the call, its presentation() entry included; no
-    ///   agent disappears, also none the replay kills (it is put back after the other agents of
-    ///   state()). Uncovered agents are stepped in the replay from their state before the call
-    ///   (the predicted tick, not the snapshot tick), so what they do to the agents of
-    ///   `authoritative` and to the world during the replay is an approximation this contract
-    ///   does not specify (for example, an uncovered local agent's logged actions may have no
-    ///   effect); they themselves end exactly as before the call. The authoritative changes
-    ///   (presentation()) are folded for the agents of `authoritative` only, and only their
-    ///   predicted hits at or before `authoritative.tick` are forgotten: an uncovered agent's
-    ///   predicted damage yaw or shield block still counts as predicted when a later snapshot
-    ///   reveals that hit (see presentation()). The input and action
-    ///   logs are pruned by `authoritative.tick` as for a complete snapshot. With `complete` true
-    ///   (default) the behaviour is the one described above, unchanged.
+    ///   once `S >= applied_at`. Every replayed step passes stepWorld's `prejudged_agent` = the
+    ///   local agent: a logged action is never refused in the replay as `k_implausible_origin` or
+    ///   `k_implausible_velocity` (only the server's k_rejected verdict refuses it); the
+    ///   projectile-id check and every gate still apply. Deployables are the snapshot's (plus the
+    ///   own placements the replay re-creates) on every kind of call.
+    /// \detail Late judgement: every replayed step whose action list holds an action with a tick
+    ///   before the step's produced tick (an in-flight action at S + 1, an applied-late action at
+    ///   its `applied_at`) passes stepWorld's `late_frames`: the agents of the predicted history
+    ///   before the call at every tick from `S - (k_action_late_window_ticks - 1)` ticks up to S
+    ///   (exclusive) that it holds, the replay's start world at S, and the world of every replayed
+    ///   tick before the step. Every other replayed step passes none. So the replay judges a late
+    ///   round and back-dates a late impulse as the server does against its history; when the
+    ///   prediction was exact (every frame equals the server's world at that tick) the replay
+    ///   reproduces the server's world. Frames before S are the client's own prediction, which may
+    ///   already show the action's in-time effect (the author's own in-time displacement, a
+    ///   target's knock from a round that already hit it), and its remotes are the client's
+    ///   prediction of them; the result then differs from the server's until a snapshot at or after
+    ///   the applied tick. A tick before S the predicted history lacks (it was emptied, or nothing
+    ///   was predicted there) gives no frame, and that catch-up tick is not judged. On an
+    ///   incomplete snapshot the uncovered agents enter the start world as predicted at the
+    ///   client's tick (see Incomplete below), so the frame at S and the replayed frames hold them
+    ///   there, not where the server had them.
+    /// \detail Full and complete (`full` and `complete` true, the defaults): the replay starts from
+    ///   `authoritative` as given, projectiles and explosions included, and state() keeps what the
+    ///   replay produced.
+    /// \detail Lean or incomplete (`full` false, or `complete` false, which treats `full` as
+    ///   false), when the predicted history holds tick S (a "history hit"): the replay starts from
+    ///   `authoritative` with the history's projectiles at S instead of `authoritative`'s own, less
+    ///   (a) every k_flag_throw round whose id is not flagProjectileId(i, launches) of a flag i
+    ///   that is k_flying in `authoritative` (a matching one is kept as it was, owner and spawn
+    ///   tick included) and (b) every round whose id lies in `first_projectile_id` .. `+ own-round
+    ///   count - 1` (body: the local agent of the replay's start world) of a logged action some
+    ///   replayed step passes (a no-verdict action with tick after S; an in-flight one when S + 1
+    ///   is replayed; an applied-late one whose `applied_at` is replayed), so no id is in flight
+    ///   twice; an action no step passes keeps its rounds, and nothing is removed for (b) when the
+    ///   start world holds no local agent. Then every k_flying flag of `authoritative` whose
+    ///   projectile the start world lacks gets it rebuilt (flagProjectileFromState, owner
+    ///   UINT64_MAX: no agent's). After the replay state() keeps the replayed projectiles; its
+    ///   explosions are those of state() before the call.
+    /// \detail Lean or incomplete without tick S in the history (a "history miss": no predict()
+    ///   since construction or since the last miss reached S, or S lies more than
+    ///   `input_log_capacity` ticks back): the replay starts from `authoritative`'s projectiles
+    ///   plus the rebuilt projectile (as above) of every k_flying flag whose projectile is in
+    ///   neither `authoritative.projectiles` nor state() before the call; afterwards state()'s
+    ///   projectiles are those of state() before the call plus the rebuilt flag rounds, its
+    ///   explosions those of state() before the call, and the predicted history is emptied.
+    /// \detail Incomplete (`complete` false, a snapshot tick decoded from some but not all of its
+    ///   parts, see ReceivedSnapshot::complete), uncovered agents. On a history hit, every agent of
+    ///   the history at S whose agent_id `authoritative` lacks joins the replay's start world in
+    ///   its history state, placed right after the nearest agent before it in the history's agent
+    ///   order that the start world already holds (first when none), so the start world keeps the
+    ///   history's order; it is folded and replayed exactly like an agent of `authoritative` (steps
+    ///   (1) and (3) of presentation(), not (2)) and keeps its replayed state and presentation; one
+    ///   the replay kills is gone after the call. When the local agent joins this way, its history
+    ///   state already performed every logged action at/before S: no in-flight action and no
+    ///   applied-late action whose own tick is at/before S is passed in the replay (only logged
+    ///   actions with a tick after S are). Every agent of state() before the call that
+    ///   `authoritative` lacks and that is not joined this way (on a history hit: one the history
+    ///   at S lacks; on a history miss: every one) is appended to the start world in its state
+    ///   before the call, in its order in state(), takes part in every replayed step, and is set
+    ///   back to its state and presentation() entry before the call afterwards (appended after the
+    ///   other agents when the replay killed it); what it does to other agents during the replay
+    ///   is not specified. The authoritative changes (presentation()) are folded for the agents of
+    ///   `authoritative` only, and only their predicted hits at or before `authoritative.tick` are
+    ///   forgotten: an uncovered agent's predicted damage yaw or shield block still counts as
+    ///   predicted when a later snapshot reveals that hit (see presentation()). The input and
+    ///   action logs are pruned by `authoritative.tick` as for a complete snapshot.
+    /// \detail Equivalence: when `authoritative` is the world the uninterrupted prediction held at
+    ///   S (for a lean call without projectiles and explosions; for an incomplete call with any
+    ///   subset of its agents, in the prediction's order), every logged action at/before S has a
+    ///   seq at/below `actions_received`, no logged action has a verdict, no endOwnRound entry
+    ///   disagrees with the prediction and the history holds S, state() after the call equals
+    ///   state() before it, every field (flying flags included).
+    /// \detail History: after the call the predicted history holds exactly the replayed ticks
+    ///   (S, now], each as the replay left it, except after a history miss (emptied). The
+    ///   ended-round entries of endOwnRound with an end tick at/before S are forgotten.
     void applySnapshot(WorldState const& authoritative, bool full = true,
                        std::uint64_t actions_received = k_every_action_received,
                        bool complete = true);
@@ -252,6 +368,27 @@ class GameClient {
     // setAgentLoadout.
     void applyLoadouts();
 
+    /// \brief The own-round count (see the class) of `action`, its loadout taken from `body` when
+    ///   non-null, else from the remembered loadout of the local agent.
+    [[nodiscard]] std::size_t ownRoundCount(AgentAction const& action,
+                                            PlayerState const* body) const;
+
+    /// \brief Removes from `world->projectiles` every round with an m_ended_rounds entry whose end
+    ///   tick is before `world->tick`.
+    void removeEndedRounds(WorldState* world) const;
+
+    /// \brief Appends {m_world.tick, m_world.agents, m_world.projectiles} to m_history, dropping
+    ///   the oldest frame beyond m_log_capacity (its vectors are reused).
+    void appendHistory();
+
+    /// \brief Pairs the local agent's placement records of one step's `events` (`k_arm_throw`
+    ///   with `armPlaces` of its arm in `before`) with the deployables the step minted for it
+    ///   (ids at/above `before.next_deployable_id` in `after`, owner the local agent, not a hover
+    ///   mine, ascending): the k-th record's logged action (by seq) gets the k-th id when the
+    ///   counts match, every one nullopt otherwise.
+    void notePlacements(WorldStepEvents const& events, WorldState const& before,
+                        WorldState const& after);
+
     /// \brief Appends to `*world` the flag projectile (flagProjectileFromState, owner UINT64_MAX)
     ///   of every k_flying flag whose projectile id is in neither `world->projectiles` nor
     ///   `preserved`, and returns the appended ids in flag order.
@@ -304,15 +441,27 @@ class GameClient {
     std::size_t m_log_capacity;
     // One performed local action and its verdict state (nullopt = none yet, else the tick a
     // k_applied_late verdict names).
+    // `placed_deployable_id`: the deployable the newest predicted or replayed step performing
+    // this placement minted for it (see notePlacements), nullopt when none or unpaired.
     struct LoggedAction {
         AgentAction action;
         std::optional<TickPoint> applied_at;
+        std::optional<std::uint64_t> placed_deployable_id;
     };
     std::deque<LoggedAction> m_action_log;
     std::uint64_t m_next_action_seq;
     // Every agent's loadout as the Welcome and k_agent_loadouts delivered it (agent id ->
     // loadout); see setAgentLoadout.
     std::unordered_map<std::uint64_t, AgentLoadout> m_loadouts;
+    // One predicted or replayed tick as the step left it; see the class's predicted history.
+    struct PredictedFrame {
+        TickPoint tick = tickFromNanos(0);
+        std::vector<PlayerState> agents;
+        std::vector<ProjectileState> projectiles;
+    };
+    std::deque<PredictedFrame> m_history;
+    // Own round id -> the earliest end tick endOwnRound recorded for it.
+    std::unordered_map<std::uint64_t, TickPoint> m_ended_rounds;
 };
 
 }  // namespace unbound

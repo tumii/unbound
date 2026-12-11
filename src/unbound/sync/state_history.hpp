@@ -14,7 +14,9 @@ namespace unbound {
 
 /// One recorded tick: the WorldState *after* the tick, plus the WorldInput
 /// that produced it. Replaying `input` from a prior entry's `state` through
-/// stepWorld reproduces this entry's `state` exactly (see state_history_test).
+/// stepWorld reproduces this entry's `state` exactly (see state_history_test)
+/// when the tick judged no late action; a tick with one also read the earlier
+/// entries as stepWorld's `late_frames` (GameServer::tick).
 struct HistoryEntry {
     WorldState state;
     WorldInput input;
