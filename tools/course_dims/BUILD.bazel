@@ -103,8 +103,9 @@ cc_test(
 )
 
 # Test contract: the baked carve_slope map's house carve (the ground at its centre is the carve
-# floor, downhill inside it the terrain) and every suit's walk in through its door to the east
-# inner wall, end to end through GameServer::tick().
+# floor, downhill inside it the terrain), every suit's walk in through its door to the east inner
+# wall, end to end through GameServer::tick(), and its ramp kicker (bottom nowhere above the
+# terrain, top rising out of the slope once, carve inside its footprint below its top).
 cc_test(
     name = "carve_slope_smoke_test",
     size = "medium",
