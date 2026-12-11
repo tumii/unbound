@@ -437,6 +437,7 @@ def summary_svg(title, rows):
     return _svg(FRAME_W, FRAME_H, parts)
 
 
+# ISSUE 26-12-11-07 Lesson speed mark loses contrast over pale terrain
 def mark_svg(kind, label):
     r"""\brief A 320x80 speed mark as an SVG string with a transparent background (no
     background rect).
