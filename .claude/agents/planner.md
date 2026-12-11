@@ -46,7 +46,11 @@ The sections that decide whether the coder and the tester can work without you a
   Name relations, never catalogue literals ("magazine equals the weapon row's", not "magazine 4"); a number appears only where it is the documented contract.
   Every shape the tester must pin (JSON keys, text formats, event gates) has to be in the API sketch's Doxygen, because the tester may not take it from the Design section.
 - **Sequencing.** Buildable steps in order (declarations and BUILD deps before their uses), so a coder killed mid-way leaves a green tree.
-- **Playtest steps.** What only a human can confirm, with exact settings.
+- **Playtest steps.** What only a human can confirm, with exact settings. Follow the rules in `docs/ORCHESTRATION.md` ("PLAYTEST.md"):
+  - Nothing the test contract asserts, a `scene_trace` run can check, or the art critic judges on a scene batch; put a numeric expectation in the test contract or a scene script instead.
+  - Absolute expectations, never relative to the build before the plan.
+  - Questions for the developer go to Open questions, not into a step.
+  - Name the existing steps the plan supersedes, so the orchestrator deletes them at merge.
 - **Pair.** Recommend one and let the developer decide: `low` only when the plan is small and every decision is written down (few files, no sim, wire or threading change, a sequencing a cold coder can follow literally); `high` when the developer asks for it or the change is a hard rewrite; `art-ultra` when the developer asks for it or the plan's result is judged mainly by how it looks (models, effects, shaders, HUD or menu layout, map visuals); `normal` otherwise.
 
 **Containment decides what a plan costs.**
