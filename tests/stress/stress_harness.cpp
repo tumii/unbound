@@ -205,6 +205,16 @@ void printTrafficSummary(unbound::TrafficTally const& all, double mean_max_gap_m
     std::printf("Snapshot gaps: applied=%lld worst max gap=%.1f ms mean max gap=%.1f ms\n",
                 static_cast<long long>(all.snapshots_applied), all.max_snapshot_gap_ms,
                 mean_max_gap_ms);
+    std::int64_t const envelopes =
+        all.by_type[static_cast<std::size_t>(unbound::MessageType::k_reliable)].messages;
+    std::int64_t reliable_messages = 0;
+    for (unbound::MessageTally const& inner : all.inner_by_type)
+        reliable_messages += inner.messages;
+    std::printf("Reliable host to clients: envelopes=%lld messages=%lld envelopes/message=%.2f\n",
+                static_cast<long long>(envelopes), static_cast<long long>(reliable_messages),
+                reliable_messages > 0
+                    ? static_cast<double>(envelopes) / static_cast<double>(reliable_messages)
+                    : 0.0);
     if (!tally) return;
     auto const& d = all.delta_part_bytes;
     std::printf(

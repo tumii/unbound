@@ -4,10 +4,12 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <optional>
 #include <string>
 #include <tuple>
+#include <vector>
 
 #include "unbound/kinematics/tuning.hpp"
 
@@ -92,6 +94,47 @@ TEST(TickLoadLineTest, NamesEveryFieldInMilliseconds) {
     report.worst_backlog_ticks = 2;
     EXPECT_EQ(tickLoadLine(report, 32),
               "tick avg=1.25ms max=12.00ms over=3/1000 late=7 backlog=2 players=32");
+}
+
+// The line of NamesEveryFieldInMilliseconds, the base every rtt suffix is appended to.
+TickLoadReport sampleReport() {
+    TickLoadReport report;
+    report.ticks = 1000;
+    report.work_avg_ns = 1'250'000;
+    report.work_max_ns = 12'000'000;
+    report.over_budget = 3;
+    report.late = 7;
+    report.worst_backlog_ticks = 2;
+    return report;
+}
+
+TEST(TickLoadLineTest, AnEmptyRttSpanGivesTheTwoArgumentLine) {
+    std::vector<double> const none;
+    EXPECT_EQ(tickLoadLine(sampleReport(), 32, none), tickLoadLine(sampleReport(), 32));
+}
+
+TEST(TickLoadLineTest, OneRttIsBothPercentilesWithNoDecimals) {
+    std::vector<double> const one{37.4};
+    EXPECT_EQ(tickLoadLine(sampleReport(), 32, one),
+              tickLoadLine(sampleReport(), 32) + " rtt p50=37ms p95=37ms");
+}
+
+TEST(TickLoadLineTest, TwoRttsGiveTheSmallerAsP50AndTheLargerAsP95) {
+    std::vector<double> const two{80.0, 20.0};
+    EXPECT_EQ(tickLoadLine(sampleReport(), 32, two),
+              tickLoadLine(sampleReport(), 32) + " rtt p50=20ms p95=80ms");
+}
+
+TEST(TickLoadLineTest, TwentyShuffledRttsGiveTheNearestRankElements) {
+    // 10, 20, ..., 200 shuffled: nearest rank puts p50 at index 9 (100) and p95 at index 18 (190).
+    std::vector<double> values{130, 10, 200, 70,  40, 160, 100, 20, 190, 50,
+                               180, 90, 30,  150, 60, 120, 170, 80, 110, 140};
+    std::string const expected = tickLoadLine(sampleReport(), 32) + " rtt p50=100ms p95=190ms";
+    EXPECT_EQ(tickLoadLine(sampleReport(), 32, values), expected);
+    std::ranges::sort(values);
+    EXPECT_EQ(tickLoadLine(sampleReport(), 32, values), expected);
+    std::ranges::reverse(values);
+    EXPECT_EQ(tickLoadLine(sampleReport(), 32, values), expected);
 }
 
 }  // namespace

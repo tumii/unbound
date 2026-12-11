@@ -1,0 +1,292 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
+#include <gtest/gtest.h>
+
+#include <cstddef>
+#include <cstdint>
+#include <exception>
+#include <map>
+#include <optional>
+#include <set>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "src/unbound/net/loopback_link.hpp"
+#include "src/unbound/net/messages.hpp"
+#include "src/unbound/net/reliable_stream.hpp"
+#include "src/unbound/server/game_host.hpp"
+#include "src/unbound/testing/net_test_util.hpp"
+#include "src/unbound/world/chat.hpp"
+#include "unbound/common/suit/suit_type.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/world.hpp"
+
+// GameHost's per-joiner round-trip estimate (joinerRtts) and poll()'s ack-only flush, over a
+// LoopbackLink with a fixed one-way latency.
+namespace unbound {
+namespace {
+
+WorldState egoWorld() {
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    return initial;
+}
+
+// One host and one test-side joiner. The joiner unwraps what arrives, acks every complete
+// snapshot tick with encodeSnapshotAck and drains its reliable stream every tick, unless muted.
+struct RttRig {
+    LoopbackLink link;
+    GameHost host;
+    Channel* client = nullptr;
+    ReliableStream stream;
+    std::int64_t tick = 0;
+    bool muted = false;      // sends nothing at all (no acks, no stream drain)
+    bool wants_body = true;  // answers an unspawned Welcome with a spawn request
+    std::optional<std::uint64_t> agent_id;
+    std::map<std::int64_t, std::set<std::uint8_t>> parts;  // per snapshot tick, parts seen
+    std::set<std::int64_t> acked_ticks;
+    std::vector<std::int64_t> owed_snapshot_acks;
+    std::map<std::uint64_t, int> envelopes;            // k_reliable envelopes per seq
+    std::map<std::uint64_t, std::int64_t> first_seen;  // seq -> rig tick of its first envelope
+    std::vector<std::vector<std::byte>> last_arrivals;
+
+    explicit RttRig(int latency_ticks)
+        : link(LinkConditions{.latency_ticks = latency_ticks}),
+          host(
+              makeFlatMap(), egoWorld(), &link.server(),
+              [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5),
+          client(&link.client()) {}
+
+    void receive() {
+        last_arrivals.clear();
+        std::vector<std::vector<std::byte>> inner;
+        for (auto& [from, dg] : client->receive()) {
+            last_arrivals.push_back(dg);
+            try {
+                switch (messageType(dg)) {
+                    case MessageType::k_reliable: {
+                        std::uint64_t const seq = decodeReliable(dg).seq;
+                        if (envelopes[seq]++ == 0) first_seen[seq] = tick;
+                        break;
+                    }
+                    case MessageType::k_snapshot_part: {
+                        SnapshotPartHeader const h = decodeSnapshotPartHeader(dg);
+                        parts[h.tick_ns].insert(h.index);
+                        if (parts[h.tick_ns].size() == h.count &&
+                            !acked_ticks.contains(h.tick_ns)) {
+                            acked_ticks.insert(h.tick_ns);
+                            owed_snapshot_acks.push_back(h.tick_ns);
+                        }
+                        break;
+                    }
+                    default:
+                        break;
+                }
+                stream.unwrap(std::move(dg), &inner);
+            } catch (std::exception const&) {
+            }
+        }
+        for (std::vector<std::byte> const& dg : inner) {
+            if (messageType(dg) != MessageType::k_welcome) continue;
+            std::uint64_t const id = decodeWelcomeAgentId(dg);
+            if (id != k_unspawned_agent_id) {
+                agent_id = id;
+            } else if (wants_body) {
+                client->send(encodeSpawnRequest(
+                    SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 0, 0}));
+            }
+        }
+    }
+
+    void speak() {
+        if (muted) {
+            owed_snapshot_acks.clear();
+            return;
+        }
+        for (std::int64_t t : owed_snapshot_acks) client->send(encodeSnapshotAck(t));
+        owed_snapshot_acks.clear();
+        for (std::vector<std::byte>& out : stream.drainOutgoing(tick)) client->send(std::move(out));
+    }
+
+    // One host tick: the joiner receives and answers, the host polls and ticks, the link moves.
+    void step() {
+        receive();
+        speak();
+        host.poll();
+        host.tick();
+        link.advance();
+        ++tick;
+    }
+
+    void hello() { client->send(encodeHello()); }
+
+    [[nodiscard]] std::optional<JoinerRtt> rtt() const {
+        for (JoinerRtt const& r : host.joinerRtts()) {
+            if (r.peer == link.peerOf(0)) return r;
+        }
+        return std::nullopt;
+    }
+};
+
+TEST(GameHostRttTest, NoJoinerListsNothing) {
+    RttRig rig(2);
+    for (int t = 0; t < 30; ++t) rig.step();
+    EXPECT_TRUE(rig.host.joinerRtts().empty());
+}
+
+TEST(GameHostRttTest, AJoinerThatHasAckedNothingIsAbsent) {
+    RttRig rig(2);
+    rig.muted = true;
+    rig.hello();
+    for (int t = 0; t < 60; ++t) rig.step();
+    ASSERT_FALSE(rig.parts.empty()) << "the joiner was sent snapshots";
+    EXPECT_FALSE(rig.rtt().has_value());
+}
+
+TEST(GameHostRttTest, AnAckOfATickNeverSentLeavesTheJoinerAbsent) {
+    RttRig rig(2);
+    rig.muted = true;
+    rig.hello();
+    for (int t = 0; t < 30; ++t) rig.step();
+    rig.client->send(encodeSnapshotAck(987'654'321'987LL));
+    for (int t = 0; t < 10; ++t) rig.step();
+    EXPECT_FALSE(rig.rtt().has_value());
+}
+
+class GameHostRttBandTest : public ::testing::TestWithParam<int> {};
+
+TEST_P(GameHostRttBandTest, AnAckingJoinerSettlesWithinTwiceTheLatencyPlusTwo) {
+    int const d = GetParam();
+    RttRig rig(d);
+    rig.hello();
+    for (int t = 0; t < 300; ++t) rig.step();
+    std::optional<JoinerRtt> const r = rig.rtt();
+    ASSERT_TRUE(r.has_value());
+    EXPECT_GE(r->estimate.srtt_ticks, 2.0 * d);
+    EXPECT_LE(r->estimate.srtt_ticks, 2.0 * d + 2.0);
+}
+
+INSTANTIATE_TEST_SUITE_P(Latencies, GameHostRttBandTest, ::testing::Values(2, 6, 12));
+
+TEST(GameHostRttTest, AgentIdIsEmptyBeforeSpawnAndTheIdAfter) {
+    RttRig rig(2);
+    rig.wants_body = false;
+    rig.hello();
+    for (int t = 0; t < 60; ++t) rig.step();
+    ASSERT_TRUE(rig.rtt().has_value());
+    EXPECT_FALSE(rig.rtt()->agent_id.has_value());
+
+    rig.client->send(
+        encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 0, 0}));
+    for (int t = 0; t < 60 && !rig.agent_id.has_value(); ++t) rig.step();
+    ASSERT_TRUE(rig.agent_id.has_value());
+    ASSERT_TRUE(rig.rtt().has_value());
+    EXPECT_EQ(rig.rtt()->agent_id, rig.agent_id);
+}
+
+TEST(GameHostRttTest, ALateDuplicateSnapshotAckLeavesTheEstimateUnchanged) {
+    RttRig rig(2);
+    rig.hello();
+    for (int t = 0; t < 100; ++t) rig.step();
+    ASSERT_FALSE(rig.acked_ticks.empty());
+    std::int64_t const first_acked = *rig.acked_ticks.begin();
+    rig.muted = true;
+    for (int t = 0; t < 20; ++t) rig.step();  // everything in flight lands
+    std::optional<JoinerRtt> const before = rig.rtt();
+    ASSERT_TRUE(before.has_value());
+
+    rig.client->send(encodeSnapshotAck(first_acked));
+    for (int t = 0; t < 10; ++t) rig.step();
+    std::optional<JoinerRtt> const after = rig.rtt();
+    ASSERT_TRUE(after.has_value());
+    EXPECT_DOUBLE_EQ(after->estimate.srtt_ticks, before->estimate.srtt_ticks);
+    EXPECT_DOUBLE_EQ(after->estimate.rttvar_ticks, before->estimate.rttvar_ticks);
+}
+
+TEST(GameHostRttTest, AHelloLongAfterThePreviousResetsTheEstimateUntilTheNextSample) {
+    RttRig rig(2);
+    rig.hello();
+    for (int t = 0; t < 100; ++t) rig.step();
+    ASSERT_TRUE(rig.rtt().has_value());
+
+    rig.muted = true;
+    for (int t = 0; t < static_cast<int>(k_hello_repeat_min_ticks) + 10; ++t) rig.step();
+    ASSERT_TRUE(rig.rtt().has_value()) << "silence alone keeps the estimate";
+
+    rig.stream.reset();  // the joiner reconnects
+    rig.hello();
+    for (int t = 0; t < 6; ++t) rig.step();  // the Hello lands (latency 2), nothing else is sent
+    EXPECT_FALSE(rig.rtt().has_value());
+
+    rig.muted = false;
+    for (int t = 0; t < 100; ++t) rig.step();
+    EXPECT_TRUE(rig.rtt().has_value());
+}
+
+TEST(GameHostRttTest, AQuickRepeatHelloIsIgnoredAndKeepsTheEntry) {
+    RttRig rig(2);
+    rig.hello();
+    std::int64_t present_at = -1;
+    for (int t = 0; t < 20 && present_at < 0; ++t) {
+        rig.step();
+        if (rig.rtt().has_value()) present_at = rig.tick;
+    }
+    ASSERT_GE(present_at, 0) << "an estimate within 20 ticks of the Hello";
+    ASSERT_LT(present_at + 6, static_cast<std::int64_t>(k_hello_repeat_min_ticks));
+
+    rig.muted = true;
+    rig.hello();
+    for (int t = 0; t < 6; ++t) rig.step();
+    EXPECT_TRUE(rig.rtt().has_value());
+}
+
+class GameHostExactlyOnceTest : public ::testing::TestWithParam<int> {};
+
+TEST_P(GameHostExactlyOnceTest, PayloadsFirstSentWithTheEstimateInPlaceReachTheJoinerOnce) {
+    int const d = GetParam();
+    RttRig rig(d);
+    rig.hello();
+    std::optional<std::int64_t> estimate_tick;
+    for (int t = 0; t < 600; ++t) {
+        if (t % 10 == 0) rig.host.postLocalChat(ChatScope::k_all, "line " + std::to_string(t));
+        rig.step();
+        if (!estimate_tick.has_value() && rig.rtt().has_value()) estimate_tick = rig.tick;
+    }
+    ASSERT_TRUE(estimate_tick.has_value());
+    std::size_t counted = 0;
+    for (auto const& [seq, first] : rig.first_seen) {
+        if (first <= *estimate_tick + d) continue;
+        ++counted;
+        EXPECT_EQ(rig.envelopes.at(seq), 1) << "seq " << seq << " first seen at " << first;
+    }
+    EXPECT_GE(counted, 30U);
+}
+
+INSTANTIATE_TEST_SUITE_P(Latencies, GameHostExactlyOnceTest, ::testing::Values(2, 6, 12));
+
+TEST(GameHostRttTest, PollAcksAJoinersReliablePayloadBeforeTheTick) {
+    RttRig rig(0);
+    rig.hello();
+    for (int t = 0; t < 60; ++t) rig.step();
+    ASSERT_TRUE(rig.agent_id.has_value());
+    ASSERT_EQ(rig.stream.unackedCount(), 0U);
+
+    rig.stream.send(encodeChat(ChatMessage{ChatScope::k_all, "hi"}));
+    for (std::vector<std::byte>& out : rig.stream.drainOutgoing(rig.tick)) {
+        rig.client->send(std::move(out));
+    }
+    ASSERT_EQ(rig.stream.unackedCount(), 1U);
+    rig.host.poll();
+    rig.link.advance();
+    rig.receive();
+    bool ack_seen = false;
+    for (std::vector<std::byte> const& dg : rig.last_arrivals) {
+        if (messageType(dg) == MessageType::k_reliable_ack) ack_seen = true;
+    }
+    EXPECT_TRUE(ack_seen);
+    EXPECT_EQ(rig.stream.unackedCount(), 0U) << "the ack covers the payload, without a tick()";
+}
+
+}  // namespace
+}  // namespace unbound

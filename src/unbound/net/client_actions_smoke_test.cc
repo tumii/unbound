@@ -247,8 +247,11 @@ TEST_P(ClientActionsSmokeTest, AJoinersActionsOverALossyLinkMatchTheHostBitForBi
         map, initial, &link.server(),
         [](Loadout const& l, double x, double) { return spawnFor(l, x); }, 256, 5);
 
-    // The client thread's reliable stream resends every tick (resend 1).
-    ReliableStream stream{ReliableStreamConfig{1, 1024}};
+    // The client thread's reliable stream resends every tick.
+    ReliableStream stream{ReliableStreamConfig{.initial_rto_ticks = 1,
+                                               .min_rto_ticks = 1,
+                                               .max_rto_ticks = 1,
+                                               .max_resends_per_drain = 64}};
     std::int64_t now = 0;
     std::uint64_t const id = join(host, link, loadout, stream, now);
     ASSERT_NE(id, k_unspawned_agent_id) << "the joiner never spawned over the lossy link";
@@ -373,7 +376,10 @@ TEST(MapGenerationSmokeTest, EveryBatchAfterAMapChangeMatchesTheWelcomeAndNoOldO
     GameHost host(
         map, ego_with(WeaponType::k_chaingun_s), &link.server(),
         [](Loadout const& l, double x, double) { return spawnFor(l, x); }, 256, 5);
-    ReliableStream stream{ReliableStreamConfig{1, 1024}};
+    ReliableStream stream{ReliableStreamConfig{.initial_rto_ticks = 1,
+                                               .min_rto_ticks = 1,
+                                               .max_rto_ticks = 1,
+                                               .max_resends_per_drain = 64}};
     std::int64_t now = 0;
     ASSERT_NE(join(host, link, defaultLoadout(suit::SuitType::k_medium), stream, now),
               k_unspawned_agent_id);
@@ -541,7 +547,10 @@ TEST(BoomJumpSmokeTest, AJoinersBoomJumpArrivingFiveTicksLateLiftsItOnTheHost) {
         map, initial, &link.server(),
         [](Loadout const& l, double x, double) { return boomHeavySpawn(l, x); }, 256, 5);
 
-    ReliableStream stream{ReliableStreamConfig{1, 1024}};
+    ReliableStream stream{ReliableStreamConfig{.initial_rto_ticks = 1,
+                                               .min_rto_ticks = 1,
+                                               .max_rto_ticks = 1,
+                                               .max_resends_per_drain = 64}};
     std::int64_t now = 0;
     std::uint64_t const id = join(host, link, defaultLoadout(suit::SuitType::k_heavy), stream, now);
     ASSERT_NE(id, k_unspawned_agent_id);
