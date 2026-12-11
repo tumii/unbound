@@ -218,7 +218,13 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
                     .count())) {
             bool const behind = sustainedOverrun(*report);
             if (!served_ids.empty() || behind) {
-                std::printf("[serve] %s\n", tickLoadLine(*report, served_ids.size()).c_str());
+                std::vector<double> joiner_rtt_ms;
+                for (JoinerRtt const& rtt : host.joinerRtts()) {
+                    joiner_rtt_ms.push_back(rtt.estimate.srtt_ticks *
+                                            static_cast<double>(k_physics_tick_ns) / 1e6);
+                }
+                std::printf("[serve] %s\n",
+                            tickLoadLine(*report, served_ids.size(), joiner_rtt_ms).c_str());
             }
             if (behind) {
                 std::printf("[serve] warning: falling behind the tick rate (%d of %d ticks late)\n",

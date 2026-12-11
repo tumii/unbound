@@ -886,6 +886,22 @@ namespace {
 
 constexpr std::int64_t k_ticks_per_second = 1'000'000'000 / k_physics_tick_ns;
 
+// A joiner stream's retransmission timeout until its first round-trip sample: one snapshot
+// period.
+constexpr std::int64_t k_host_stream_initial_rto_ticks = 5;
+// Floor of a joiner stream's computed timeout; 2 ticks resends spuriously even on a LAN.
+constexpr std::int64_t k_host_stream_min_rto_ticks = 3;
+// Ceiling of a joiner stream's timeout and backoff: 1 s, far below the stuck-peer release.
+constexpr std::int64_t k_host_stream_max_rto_ticks = 100;
+
+/// \brief The reliable stream config of every joiner: a timeout from the measured round trip,
+///   5 ticks until the first sample, between 3 and 100 ticks after it, no early resends.
+ReliableStreamConfig hostJoinerStreamConfig() {
+    return ReliableStreamConfig{.initial_rto_ticks = k_host_stream_initial_rto_ticks,
+                                .min_rto_ticks = k_host_stream_min_rto_ticks,
+                                .max_rto_ticks = k_host_stream_max_rto_ticks};
+}
+
 }  // namespace
 
 void GameHost::queueCommand(PendingCommand pending) {
@@ -1304,8 +1320,7 @@ void GameHost::onHello(PeerId peer) {
         Joiner fresh;
         fresh.peer = peer;
         fresh.full_phase = static_cast<int>(m_joiners.size() % k_full_snapshot_period);
-        fresh.reliable =
-            ReliableStream{ReliableStreamConfig{.resend_interval_ticks = m_snapshot_period_ticks}};
+        fresh.reliable = ReliableStream{hostJoinerStreamConfig()};
         m_joiners.push_back(std::move(fresh));
         joiner = &m_joiners.back();
     } else if (joiner->last_hello_tick &&
@@ -1514,11 +1529,17 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
             break;
         case MessageType::k_snapshot_ack: {
             // The newest tick THIS client confirmed applying, counted only for a tick it was
-            // sent -- its delta base from here on (never regress on reorder).
+            // sent -- its delta base from here on (never regress on reorder). The first ack of a
+            // sent tick is also a round-trip sample, measured to the coming tick.
             std::int64_t const acked = decodeSnapshotAck(datagram);
-            bool const was_sent = std::ranges::any_of(
-                joiner->sent, [acked](auto const& entry) { return entry.tick_ns == acked; });
-            if (was_sent && (!joiner->last_acked_ns || acked > *joiner->last_acked_ns)) {
+            auto const entry = std::ranges::find(joiner->sent, acked, &SentSnapshot::tick_ns);
+            if (entry == joiner->sent.end()) break;
+            if (!entry->rtt_sampled) {
+                joiner->reliable.addRttSample(static_cast<std::int64_t>(m_ticks_since_start) + 1 -
+                                              entry->sent_host_tick);
+                entry->rtt_sampled = true;
+            }
+            if (!joiner->last_acked_ns || acked > *joiner->last_acked_ns) {
                 joiner->last_acked_ns = acked;
             }
             break;
@@ -1709,6 +1730,25 @@ void GameHost::poll() {
             }
         }
     }
+    // Owed acks leave now rather than after the tick's simulation; the coming tick's drain then
+    // owes none for what arrived here.
+    std::int64_t const coming_tick = static_cast<std::int64_t>(m_ticks_since_start) + 1;
+    for (Joiner& joiner : m_joiners) {
+        if (std::optional<std::vector<std::byte>> ack = joiner.reliable.drainAck(coming_tick)) {
+            m_link->sendTo(joiner.peer, std::move(*ack));
+        }
+    }
+}
+
+std::vector<JoinerRtt> GameHost::joinerRtts() const {
+    std::vector<JoinerRtt> rtts;
+    for (Joiner const& joiner : m_joiners) {
+        if (std::optional<RttEstimate> const estimate = joiner.reliable.rttEstimate()) {
+            rtts.push_back(
+                JoinerRtt{.peer = joiner.peer, .agent_id = joiner.agent_id, .estimate = *estimate});
+        }
+    }
+    return rtts;
 }
 
 std::uint64_t GameHost::reliableSendsRefused() const {
@@ -1846,7 +1886,10 @@ void GameHost::sendSnapshotTo(Joiner& joiner, RecordDeltaMemo& memo) {
                                (*parts)[i]));
     }
     joiner.sent.push_back(
-        SentSnapshot{.tick_ns = current.tick_ns, .full = is_full, .viewer = joiner.agent_id});
+        SentSnapshot{.tick_ns = current.tick_ns,
+                     .full = is_full,
+                     .viewer = joiner.agent_id,
+                     .sent_host_tick = static_cast<std::int64_t>(m_ticks_since_start)});
     while (joiner.sent.size() > k_max_cached_snapshots) {
         joiner.sent.pop_front();
     }
