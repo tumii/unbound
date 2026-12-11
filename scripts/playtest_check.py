@@ -253,6 +253,8 @@ def _command_findings(span, catalog):
     if name in ('vote', 'force'):
         if not arguments:
             return [], []
+        if _PLACEHOLDER_MAP_ARGUMENT & set(arguments[0]):
+            return [], []
         second = _ascii_lower(arguments[0])
         word = catalog.commands.get(second)
         allowed = word is not None and (word.votable if name == 'vote' else word.forcible)
@@ -342,7 +344,8 @@ def check_playtest(text: str, catalog: Catalog) -> list[Finding]:
     | command | A command span is a backtick span whose stripped text starts with `/`, `\` or
       `!` followed by an ASCII letter and whose first word has no other `/`. Its words are split
       on whitespace; the name is the first word without its prefix, lower-cased. When the name is
-      `vote` or `force` and a second word follows: that word (lower-cased) must be a
+      `vote` or `force` and a second word follows (one holding any of `<>[]\|` is a placeholder and is
+      skipped): that word (lower-cased) must be a
       `catalog.commands` entry with `votable` (after `vote`) or `forcible` (after `force`) set,
       and it becomes the name with the remaining words as arguments. Otherwise the name must be a
       `catalog.commands` key; a bare `vote` or `force` is valid. | non-code lines |
