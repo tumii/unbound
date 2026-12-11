@@ -9,6 +9,7 @@ if ! grep -Eq '^# expect(\[[a-z0-9_]+\])?: ' "$scene"; then
     echo "run_scene_test: $scene has no '# expect:' line" >&2
     exit 1
 fi
+# ISSUE 26-12-11-87 the --expect check also matches a comment line
 if ! grep -q -e '--expect ' "$scene"; then
     echo "run_scene_test: $scene never passes --expect to scene_trace" >&2
     exit 1

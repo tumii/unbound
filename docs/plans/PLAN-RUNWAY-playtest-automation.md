@@ -46,12 +46,10 @@ Done: `check_docs_refs.py --check` runs the PLAYTEST pass (`scripts/playtest_che
 
 ### PA-2 `scene_trace` expectations
 
-Today `tools/scene_viewer/scene_trace.cpp` prints a trace (`appendTrace` in `scene_runner.hpp`: agent position, velocity, armor, shield, energy, slot, ski state; projectile, deployable and flag lines; damage, death, fire, explosion, flag and block events) and checks determinism; nothing can fail on a value.
-Add expectations a scene states and `scene_trace` checks, with a new exit code, and a Bazel rule that turns a scene script plus its expectations into a test.
-- Expectations are bands and relations, never exact tuning values (the repo's rule that tests enforce behaviour, not numbers): "between 20 % and 30 % of armor lost", "z at 4500 ms above z at 1000 ms", "a `flag captured` event before 30 s", "no `ski_locked` between t0 and t1", "agent 1 loses a larger share than agent 0".
-- They live in the scene script, as `# expect:` lines next to its `Correct:` comment, so one file holds what is staged and what must happen.
-- The scene scripts' prose `Correct:` lines that are numeric become expectations; the art-critic part of a scene stays prose.
-Steps it converts: the MOV ski, landing, dash, pipe and wall-run numbers; WPN placement, refill, arming, rebound, push and reach numbers; map traversal (a heavy reaches the flag, no stop at the tunnel roof lines); route (a) in the tables.
+Done: `# expect:` lines, `scene_trace --expect`, `scene_trace_test` (`docs/status/maps.md`, scene viewer bullet). Follow-ups for the PA-12 route (a) pass:
+- a scene where an agent steps onto an already armed mine (P-WPN-02 keeps that clause);
+- a `first(death[...])` band on `trace_g_aim_lead` for the kill time (P-REP-19 keeps it);
+- `run_scene_test.sh` accepts a script whose prose mentions `--expect ` without passing it (ISSUE 26-12-11-87).
 
 ### PA-3 Loopback multi-client harness
 
@@ -131,4 +129,4 @@ Also without new tooling, right away:
 ## State
 
 - Triage done; 90 steps dropped; playtest rules in `docs/ORCHESTRATION.md` and the agent files.
-- PA-1 done. PA-2 planned (`PLAN-scene-trace-expect.md`). Next to plan: PA-3a, or the PA-12 route (d) pass.
+- PA-1 and PA-2 done. Next to plan: PA-12 route (a) conversion on the expectations, PA-3a, or the PA-12 route (d) pass.
