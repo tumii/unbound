@@ -10,9 +10,11 @@ set to a directory, the run happens there and is kept.
 import contextlib
 import io
 import json
+import math
 import os
 import pathlib
 import shutil
+import struct
 import subprocess
 import tempfile
 import unittest
@@ -24,10 +26,10 @@ import lesson
 SERIES = pathlib.Path(assemble.__file__).resolve().parent / "series.json"
 
 
-def make_capture(path, size):
+def make_capture(path, size, vf="null"):
     subprocess.run(
         ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
-         "-f", "lavfi", "-i", f"testsrc=size={size}:rate=60:duration=2",
+         "-f", "lavfi", "-i", f"testsrc=size={size}:rate=60:duration=2,{vf}",
          "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=2",
          "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", str(path)],
         check=True,
@@ -52,6 +54,19 @@ def frame(path, seconds, crop):
          "-"],
         capture_output=True, check=True,
     ).stdout  # fmt: skip
+
+
+def rms(path, start, end):
+    """The RMS of the mono 16-bit audio of `path` between `start` and `end` s."""
+    raw = subprocess.run(
+        ["ffmpeg", "-hide_banner", "-loglevel", "error", "-ss", f"{start:.3f}", "-to",
+         f"{end:.3f}", "-i", str(path), "-vn", "-ac", "1", "-f", "s16le", "-acodec", "pcm_s16le",
+         "-"],
+        capture_output=True, check=True,
+    ).stdout  # fmt: skip
+    samples = struct.unpack(f"<{len(raw) // 2}h", raw[: len(raw) // 2 * 2])
+    assert samples
+    return math.sqrt(sum(v * v for v in samples) / len(samples))
 
 
 def mean_difference(a, b):
@@ -107,8 +122,11 @@ class LessonSmokeTest(unittest.TestCase):
             lessons = root / "lessons"
             for d in (sections, work, lessons / "07"):
                 d.mkdir(parents=True, exist_ok=True)
+            # The mark box is painted black so the white mark shows against it.
+            x, y, w, h = MARK_BOX
+            dark = f"drawbox=x={x}:y={y}:w={w}:h={h}:color=black:t=fill"
             for name in ("a.mp4", "b.mp4", "c.mp4"):
-                make_capture(sections / name, "1536x1080")
+                make_capture(sections / name, "1536x1080", dark)
             make_capture(sections / "small.mp4", "1024x720")
             data = lesson_file()
             (lessons / "07" / "lesson.json").write_text(json.dumps(data))
@@ -151,6 +169,16 @@ class LessonSmokeTest(unittest.TestCase):
                 mean_difference(frame(segment, 1.2, MARK_BOX), frame(reference, 1.2, MARK_BOX)), 2)
             held = [frame(segment, t, VIDEO_AREA) for t in (1.85, 2.25)]
             self.assertLessEqual(mean_difference(*held), 2)
+
+            # The captures' tone runs 2 s, past every played span: the holds are silent.
+            # Split: played 0-1.8 s, hold to 2.3 s. Grid (audio from a.mp4): played 0-1.5 s,
+            # hold to 2.0 s.
+            for name, played, hold_end in (("segment_1.mp4", 1.8, 2.3),
+                                           ("segment_2.mp4", 1.5, 2.0)):
+                with self.subTest(segment=name):
+                    path = work / name
+                    self.assertGreater(rms(path, 0.2, played - 0.2), 1000)
+                    self.assertLess(rms(path, played + 0.1, hold_end - 0.05), 50)
 
             outputs = os.environ.get("TEST_UNDECLARED_OUTPUTS_DIR")
             if outputs:
