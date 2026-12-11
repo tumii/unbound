@@ -92,6 +92,11 @@ TDM team lives run on the loopback harness (`HostSpec::rule_overlay`, `tests/loo
 MERGED dba4b69, 1009 unit + 22 smoke pass, unused/dep/docs exit 0.
 Checklist: STATUS unchanged; status unchanged (harness bullet holds; rule_overlay is a test field); issues touched: 26-12-12-01 (joiner team scores lag); PLAYTEST touched: P-MOD-31, P-MOD-50; KEYS unchanged; MAP unchanged (no new header); plan deleted, runway state line touched; worktree removed; journals none.
 
+### PLAN-match-state-score-push
+The host sends the match state on the tick a team score changes, so a joiner's lives row follows the host's within a tick; closes the joiner-score lag found on the harness. One contract-gap line (`tick()` lists team scores), reviewer mergeable. coder_low 7 / 4.6 min + 3 / 0.6 min + 3 / 0.1 min; tester 15 / 1.9 min; reviewer_low 2 / 1.4 min; 5 files changed.
+MERGED 7898ae3, 1009 unit + 22 smoke pass, unused/dep/docs exit 0.
+Checklist: STATUS unchanged; status/network touched: match-state bullet; issues touched: 26-12-12-01 closed by the coder (no link left); PLAYTEST unchanged; KEYS unchanged; MAP unchanged; plan deleted; worktree removed; journals none.
+
 ## Points of attention
 - From the hit-marker merge on, the developer asked for one lane at a time to save tokens: one plan in flight, its agents in sequence.
 
