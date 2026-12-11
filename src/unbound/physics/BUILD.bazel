@@ -2977,3 +2977,30 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# stepWorld's late actions: back-dated late impulses against the in-time path, late rounds judged
+# against frames, and frames that judge nothing.
+cc_test(
+    name = "late_action_world_test",
+    srcs = ["late_action_world_test.cc"],
+    deps = [
+        ":sim",
+        ":types",
+        "//src/unbound/sync:serialization",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world:map_data",
+        "//unbound/common:extension",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:events",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
