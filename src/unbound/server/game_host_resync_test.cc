@@ -355,6 +355,43 @@ TEST(GameHostResyncTest, LoadoutsRefusedByAMapChangeAreRestatedAsTheFullSet) {
     EXPECT_EQ(r.host.reliableRestates(), 1u);
 }
 
+// A per-tick loadout change: the ego respawns in a body whose small slot holds `weapon`.
+void changeEgoWeapon(Rig& r, weapon::WeaponType weapon) {
+    r.host.respawnLocal(agentWithWeapon(k_ego_agent_id, weapon), Vec3d{1.0, 0.0, 0.0}, false);
+}
+
+// The ego's small-slot weapon in the host's state.
+std::optional<weapon::WeaponType> egoWeapon(Rig const& r) {
+    for (PlayerState const& agent : r.host.state().agents) {
+        if (agent.spawn.agent_id == k_ego_agent_id) {
+            return agent.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)];
+        }
+    }
+    return std::nullopt;
+}
+
+TEST(GameHostResyncTest, APerTickLoadoutChangeRefusedByAFullOutboxIsRestatedAsTheFullSet) {
+    Rig r(rulesFor(ModeKind::k_ffa), egoAndTwoBots(weapon::WeaponType::k_pistol));
+    ASSERT_TRUE(r.join(0));
+    // A map change first, as in the owed-loadouts test: the ego then respawns at once.
+    r.step([&] {
+        r.host.changeMap("ubdev_testbed", makeFlatMap(),
+                         egoAndTwoBots(weapon::WeaponType::k_pistol));
+    });
+    r.run(10);
+    std::size_t const mark = r.overflow();
+    r.step([&] { changeEgoWeapon(r, weapon::WeaponType::k_shotgun); });
+    ASSERT_EQ(egoWeapon(r), std::optional{weapon::WeaponType::k_shotgun}) << "setup: changed";
+    r.resume(1);
+
+    std::vector<std::size_t> const hiccups = hiccupsFrom(r.c, mark);
+    ASSERT_EQ(hiccups.size(), 1u);
+    ASSERT_FALSE(indicesOf(r.c, MessageType::k_agent_loadouts, mark).empty());
+    // The full set, not just the changed row.
+    expectRowsMatchWorld(loadoutRows(r.c, mark), r.host.state());
+    EXPECT_EQ(r.host.reliableRestates(), 1u);
+}
+
 TEST(GameHostResyncTest, LoadoutChangesWhileOwedArriveOnlyInsideTheRestate) {
     Rig r(rulesFor(ModeKind::k_ffa), egoAndTwoBots(weapon::WeaponType::k_pistol));
     ASSERT_TRUE(r.join(0));
@@ -364,16 +401,14 @@ TEST(GameHostResyncTest, LoadoutChangesWhileOwedArriveOnlyInsideTheRestate) {
                          egoAndTwoBots(weapon::WeaponType::k_shotgun));
     });
     r.run(5);
-    // Ack all but a few of the host's payloads: the outbox has room again, but less than the
-    // restate needs.
+    // Ack all but a few of the host's payloads: the outbox (the default max_outbox, see the class
+    // doc) has room again, but less than the restate needs.
     std::size_t const keep_unacked =
         ReliableStreamConfig{}.max_outbox - k_reliable_restate_room / 2;
     ASSERT_GT(r.c.stream.deliveredSeq(), keep_unacked);
     r.c.link->send(encodeReliableAck(r.c.stream.deliveredSeq() - keep_unacked));
-    r.step([&] {
-        r.host.changeMap("ubdev_testbed", makeFlatMap(),
-                         egoAndTwoBots(weapon::WeaponType::k_pistol));
-    });
+    r.step([&] { changeEgoWeapon(r, weapon::WeaponType::k_pistol); });
+    ASSERT_EQ(egoWeapon(r), std::optional{weapon::WeaponType::k_pistol}) << "setup: changed";
     r.run(5);
     ASSERT_EQ(r.host.reliableRestates(), 0u) << "setup: the outbox still lacks restate room";
     r.resume(12);
@@ -385,13 +420,14 @@ TEST(GameHostResyncTest, LoadoutChangesWhileOwedArriveOnlyInsideTheRestate) {
     EXPECT_LT(loadouts[0], hiccups[0]);
     expectRowsMatchWorld(loadoutRows(r.c, mark), r.host.state());
 
-    // Once restated, a loadout change goes out on its own again.
-    r.step([&] {
-        r.host.changeMap("ubdev_testbed", makeFlatMap(),
-                         egoAndTwoBots(weapon::WeaponType::k_shotgun));
-    });
+    // Once restated, a per-tick loadout change goes out on its own again.
+    r.step([&] { changeEgoWeapon(r, weapon::WeaponType::k_shotgun); });
     r.run(10);
-    EXPECT_FALSE(indicesOf(r.c, MessageType::k_agent_loadouts, hiccups[0]).empty());
+    std::map<std::uint64_t, AgentLoadout> const later = loadoutRows(r.c, hiccups[0]);
+    auto const ego = later.find(k_ego_agent_id);
+    ASSERT_NE(ego, later.end()) << "the change after the restate was not sent";
+    EXPECT_EQ(ego->second.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)],
+              weapon::WeaponType::k_shotgun);
     EXPECT_EQ(r.host.reliableRestates(), 1u);
 }
 
