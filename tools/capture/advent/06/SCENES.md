@@ -167,6 +167,6 @@ Extracted with `ffmpeg -ss` from the render into `generated/advent/final/`, one 
 | `06_seg4.png` | 8.8 | the sideways grid with the logo's U in the centre, note "eight ways sideways" |
 | `06_seg5.png` | 9.7 | the down grid, note "nine ways down" |
 | `06_seg6.png` | 12.8 | "2 / 4", "hover": the heavy with its jet trail above the roof edge, the flag stand below, note "it stops over the flag" |
-| `06_seg7.png` | 16.2 | "3 / 4", "ground effect", no note: the core medium climbing (left, in its cyan ground-effect pool) and the deep medium (right) lower |
+| `06_seg7.png` | 15.5 | "3 / 4", "ground effect", no note: both mediums just above the roof with UP and JET lit; the core medium (left) over a cyan ground-effect pool on the roof, the deep medium (right) with a pale jet column and no pool |
 | `06_seg8.png` | 19.5 | "4 / 4", "dash": the dasher and the jetter seen from the follow camera, note "near: dash (cyan shell). far: jet, same energy" |
 | `06_summary.png` | 24.0 | the summary card: four rows, keys in green, bodies in white |
