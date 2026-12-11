@@ -6,10 +6,13 @@
 #include <cstdint>
 #include <cstdlib>
 #include <initializer_list>
+#include <map>
+#include <numbers>
 #include <optional>
 
 #include "gtest/gtest.h"
 #include "src/unbound/session/render_smoothing.hpp"
+#include "unbound/common/angle.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
@@ -373,6 +376,440 @@ TEST(OwnRoundOffsetsTest, EachPrevIsThePreviousPositionForALargeOffset) {
         last = now;
     }
     expectVec(last.position_mm, 0, 0, 0);
+}
+
+// ---- agentPositionsMm ---------------------------------------------------------------------
+
+TEST(AgentPositionsMmTest, AnEmptyWorldGivesAnEmptyMap) {
+    EXPECT_TRUE(agentPositionsMm(WorldState{}).empty());
+}
+
+TEST(AgentPositionsMmTest, EveryBodiedAgentAppearsAtItsRenderPosition) {
+    Vec3Point<ExactLength> const a{1234 * mm, -567 * mm, 89 * mm};
+    Vec3Point<ExactLength> const b{-40 * mm, 300 * mm, 2000 * mm};
+    WorldState world;
+    world.agents.push_back(agentAt(3, a));
+    world.agents.push_back(agentAt(7, b));
+    std::map<std::uint64_t, Vec3i> const got = agentPositionsMm(world);
+    ASSERT_EQ(got.size(), 2u);
+    Vec3i const want_a = toRenderVec3i(a);
+    Vec3i const want_b = toRenderVec3i(b);
+    expectVec(got.at(3), want_a.x, want_a.y, want_a.z);
+    expectVec(got.at(7), want_b.x, want_b.y, want_b.z);
+}
+
+TEST(AgentPositionsMmTest, ASpawnHeldAgentIsAbsent) {
+    WorldState world;
+    world.agents.push_back(agentAt(3, Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm}));
+    world.agents.push_back(agentAt(7, Vec3Point<ExactLength>{100 * mm, 0 * mm, 0 * mm}));
+    world.agents.back().live.vitals.spawn_hold_remaining_ns = 1 * ns;
+    std::map<std::uint64_t, Vec3i> const got = agentPositionsMm(world);
+    EXPECT_EQ(got.count(3), 1u);
+    EXPECT_EQ(got.count(7), 0u);
+}
+
+TEST(AgentPositionsMmTest, ForARepeatedIdTheFirstAgentCounts) {
+    Vec3Point<ExactLength> const first{100 * mm, 0 * mm, 0 * mm};
+    WorldState world;
+    world.agents.push_back(agentAt(7, first));
+    world.agents.push_back(agentAt(7, Vec3Point<ExactLength>{900 * mm, 0 * mm, 0 * mm}));
+    std::map<std::uint64_t, Vec3i> const got = agentPositionsMm(world);
+    ASSERT_EQ(got.count(7), 1u);
+    EXPECT_EQ(got.at(7).x, toRenderVec3i(first).x);
+}
+
+TEST(AgentPositionsMmTest, ASpawnHeldFirstCopyHidesALaterUnheldOne) {
+    WorldState world;
+    world.agents.push_back(agentAt(7, Vec3Point<ExactLength>{100 * mm, 0 * mm, 0 * mm}));
+    world.agents.back().live.vitals.spawn_hold_remaining_ns = 1 * ns;
+    world.agents.push_back(agentAt(7, Vec3Point<ExactLength>{900 * mm, 0 * mm, 0 * mm}));
+    EXPECT_EQ(agentPositionsMm(world).count(7), 0u);
+}
+
+// ---- RemoteCorrections --------------------------------------------------------------------
+
+constexpr std::uint64_t k_local = 1;
+constexpr std::uint64_t k_remote = 7;
+constexpr auto k_remote_snap_mm = static_cast<Millimeters>(RemoteCorrections::k_snap_mm);
+
+using Positions = std::map<std::uint64_t, Vec3i>;
+
+// One reconcile moving `id` from `before` to the origin.
+void correct(RemoteCorrections& c, std::uint64_t id, Vec3i const& before) {
+    c.onReconcile(Positions{{id, before}}, Positions{{id, Vec3i{}}}, k_local);
+}
+
+Millimeters decayedMm(double mm_value) {
+    return static_cast<Millimeters>(std::llround(mm_value * RemoteCorrections::k_decay_per_tick));
+}
+
+TEST(RemoteCorrectionsTest, AFreshInstanceHasNoOffsets) {
+    EXPECT_TRUE(RemoteCorrections{}.offsets().empty());
+}
+
+TEST(RemoteCorrectionsTest, ACorrectionInBothMapsCreatesAnEntry) {
+    RemoteCorrections c;
+    c.onReconcile(Positions{{k_remote, Vec3i{1600, 50, -20}}},
+                  Positions{{k_remote, Vec3i{1000, 50, -20}}}, k_local);
+    c.advanceTick();
+    ASSERT_EQ(c.offsets().count(k_remote), 1u);
+    expectVec(c.offsets().at(k_remote).prev_position_mm, 600, 0, 0);
+}
+
+// advanceTick publishes the offset before the decay as prev and the decayed one as position.
+TEST(RemoteCorrectionsTest, AdvanceTickPublishesTheDecayedOffsetAndTheOffsetBefore) {
+    RemoteCorrections c;
+    correct(c, k_remote, Vec3i{600, -300, 100});
+    c.advanceTick();
+    RenderOffset const got = c.offsets().at(k_remote);
+    expectVec(got.prev_position_mm, 600, -300, 100);
+    expectVec(got.position_mm, decayedMm(600), decayedMm(-300), decayedMm(100));
+}
+
+TEST(RemoteCorrectionsTest, CorrectionsSumAcrossReconciles) {
+    RemoteCorrections c;
+    correct(c, k_remote, Vec3i{300, 0, 0});
+    correct(c, k_remote, Vec3i{200, 0, 40});
+    c.advanceTick();
+    expectVec(c.offsets().at(k_remote).prev_position_mm, 500, 0, 40);
+}
+
+TEST(RemoteCorrectionsTest, ACorrectionJustOverTheSnapDistanceLeavesNoEntry) {
+    RemoteCorrections c;
+    correct(c, k_remote, Vec3i{k_remote_snap_mm + 1, 0, 0});
+    c.advanceTick();
+    EXPECT_EQ(c.offsets().count(k_remote), 0u);
+}
+
+TEST(RemoteCorrectionsTest, ACorrectionJustUnderTheSnapDistanceIsKept) {
+    RemoteCorrections c;
+    correct(c, k_remote, Vec3i{0, k_remote_snap_mm - 1, 0});
+    c.advanceTick();
+    ASSERT_EQ(c.offsets().count(k_remote), 1u);
+    expectVec(c.offsets().at(k_remote).prev_position_mm, 0, k_remote_snap_mm - 1, 0);
+}
+
+// The snap applies to the summed offset, and the dropped entry leaves offsets() at once.
+TEST(RemoteCorrectionsTest, ASumPastTheSnapDistanceDropsTheEntryAtOnce) {
+    RemoteCorrections c;
+    Millimeters const part = k_remote_snap_mm * 3 / 5;
+    correct(c, k_remote, Vec3i{part, 0, 0});
+    c.advanceTick();
+    ASSERT_EQ(c.offsets().count(k_remote), 1u);
+    correct(c, k_remote, Vec3i{part, 0, 0});
+    EXPECT_EQ(c.offsets().count(k_remote), 0u);
+    c.advanceTick();
+    EXPECT_EQ(c.offsets().count(k_remote), 0u);
+}
+
+TEST(RemoteCorrectionsTest, OffsetsAreUnchangedByAReconcileUntilTheNextAdvanceTick) {
+    RemoteCorrections c;
+    correct(c, k_remote, Vec3i{400, 0, 0});
+    EXPECT_TRUE(c.offsets().empty());
+    c.advanceTick();
+    RenderOffset const published = c.offsets().at(k_remote);
+    correct(c, k_remote, Vec3i{100, 0, 0});
+    expectVec(c.offsets().at(k_remote).position_mm, published.position_mm.x, 0, 0);
+    expectVec(c.offsets().at(k_remote).prev_position_mm, published.prev_position_mm.x, 0, 0);
+}
+
+TEST(RemoteCorrectionsTest, AnIdMissingFromBeforeDropsItsEntryAtOnce) {
+    RemoteCorrections c;
+    correct(c, k_remote, Vec3i{400, 0, 0});
+    c.advanceTick();
+    ASSERT_EQ(c.offsets().count(k_remote), 1u);
+    c.onReconcile(Positions{}, Positions{{k_remote, Vec3i{}}}, k_local);
+    EXPECT_EQ(c.offsets().count(k_remote), 0u);
+    c.advanceTick();
+    EXPECT_EQ(c.offsets().count(k_remote), 0u);
+}
+
+TEST(RemoteCorrectionsTest, AnIdMissingFromAfterDropsItsEntryAtOnce) {
+    RemoteCorrections c;
+    correct(c, k_remote, Vec3i{400, 0, 0});
+    c.advanceTick();
+    ASSERT_EQ(c.offsets().count(k_remote), 1u);
+    c.onReconcile(Positions{{k_remote, Vec3i{400, 0, 0}}}, Positions{}, k_local);
+    EXPECT_EQ(c.offsets().count(k_remote), 0u);
+    c.advanceTick();
+    EXPECT_EQ(c.offsets().count(k_remote), 0u);
+}
+
+TEST(RemoteCorrectionsTest, AnIdInNeitherMapDropsItsEntry) {
+    RemoteCorrections c;
+    correct(c, k_remote, Vec3i{400, 0, 0});
+    c.advanceTick();
+    c.onReconcile(Positions{}, Positions{}, k_local);
+    EXPECT_EQ(c.offsets().count(k_remote), 0u);
+}
+
+TEST(RemoteCorrectionsTest, TheLocalIdNeverGetsAnEntry) {
+    RemoteCorrections c;
+    c.onReconcile(Positions{{k_local, Vec3i{400, 0, 0}}, {k_remote, Vec3i{300, 0, 0}}},
+                  Positions{{k_local, Vec3i{}}, {k_remote, Vec3i{}}}, k_local);
+    c.advanceTick();
+    EXPECT_EQ(c.offsets().count(k_local), 0u);
+    EXPECT_EQ(c.offsets().count(k_remote), 1u);
+}
+
+// After a published position p, a reconcile adding d makes the next prev p + d (within 1 mm).
+TEST(RemoteCorrectionsTest, ACorrectionBetweenTicksLandsOnTopOfThePreviousPosition) {
+    RemoteCorrections c;
+    correct(c, k_remote, Vec3i{513, -277, 91});
+    for (int i = 0; i < 3; ++i) c.advanceTick();
+    RenderOffset const before = c.offsets().at(k_remote);
+    Vec3i const d{123, 45, -67};
+    correct(c, k_remote, d);
+    c.advanceTick();
+    RenderOffset const after = c.offsets().at(k_remote);
+    EXPECT_LE(std::abs(after.prev_position_mm.x - (before.position_mm.x + d.x)), 1);
+    EXPECT_LE(std::abs(after.prev_position_mm.y - (before.position_mm.y + d.y)), 1);
+    EXPECT_LE(std::abs(after.prev_position_mm.z - (before.position_mm.z + d.z)), 1);
+}
+
+// Without corrections each prev is the previous position; the offset reaches exactly zero,
+// publishes zero once and is dropped on the next call.
+TEST(RemoteCorrectionsTest, AnEntryReachesExactlyZeroAndIsDroppedOneCallLater) {
+    RemoteCorrections c;
+    correct(c, k_remote, Vec3i{k_remote_snap_mm - 1, -3, 2});
+    c.advanceTick();
+    RenderOffset last = c.offsets().at(k_remote);
+    bool reached_zero = false;
+    for (int i = 0; i < 500 && !reached_zero; ++i) {
+        c.advanceTick();
+        ASSERT_EQ(c.offsets().count(k_remote), 1u) << "dropped before publishing zero, call " << i;
+        RenderOffset const now = c.offsets().at(k_remote);
+        expectVec(now.prev_position_mm, last.position_mm.x, last.position_mm.y, last.position_mm.z);
+        reached_zero = now.position_mm.x == 0 && now.position_mm.y == 0 && now.position_mm.z == 0;
+        last = now;
+    }
+    ASSERT_TRUE(reached_zero) << "the offset never reached zero";
+    c.advanceTick();
+    EXPECT_EQ(c.offsets().count(k_remote), 0u);
+}
+
+// A small offset whose decayed value rounds back to itself still reaches zero.
+TEST(RemoteCorrectionsTest, ASmallOffsetStillReachesZeroAndGoes) {
+    RemoteCorrections c;
+    correct(c, k_remote, Vec3i{2, 0, 0});
+    bool gone = false;
+    for (int i = 0; i < 100 && !gone; ++i) {
+        c.advanceTick();
+        gone = c.offsets().count(k_remote) == 0;
+    }
+    EXPECT_TRUE(gone);
+}
+
+TEST(RemoteCorrectionsTest, ResetEmptiesIt) {
+    RemoteCorrections c;
+    correct(c, k_remote, Vec3i{400, 0, 0});
+    correct(c, k_remote + 1, Vec3i{0, 400, 0});
+    c.advanceTick();
+    ASSERT_FALSE(c.offsets().empty());
+    c.reset();
+    EXPECT_TRUE(c.offsets().empty());
+    c.advanceTick();
+    EXPECT_TRUE(c.offsets().empty());
+}
+
+// ---- RemoteLookSmoother -------------------------------------------------------------------
+
+PlayerState lookingAgent(std::uint64_t id, std::uint16_t yaw, std::int16_t pitch) {
+    PlayerState agent = agentAt(id, Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm});
+    agent.live.look.view_yaw = yaw;
+    agent.live.look.view_pitch = pitch;
+    return agent;
+}
+
+WorldState lookWorld(std::uint16_t yaw, std::int16_t pitch) {
+    WorldState world;
+    world.agents.push_back(lookingAgent(k_remote, yaw, pitch));
+    return world;
+}
+
+double degrees(double deg) { return deg * std::numbers::pi / 180.0; }
+
+void expectLook(LookQuanta const& got, std::uint16_t yaw, std::int16_t pitch) {
+    EXPECT_EQ(got.yaw, yaw);
+    EXPECT_EQ(got.pitch, pitch);
+}
+
+TEST(RemoteLookSmootherTest, FirstSightIsExact) {
+    RemoteLookSmoother s;
+    s.advanceTick(lookWorld(12345, -2345), k_local);
+    ASSERT_EQ(s.looks().count(k_remote), 1u);
+    expectLook(s.looks().at(k_remote), 12345, -2345);
+}
+
+TEST(RemoteLookSmootherTest, AConstantTargetStaysExact) {
+    RemoteLookSmoother s;
+    WorldState const world = lookWorld(54321, 4321);
+    for (int i = 0; i < 30; ++i) {
+        s.advanceTick(world, k_local);
+        expectLook(s.looks().at(k_remote), 54321, 4321);
+    }
+}
+
+TEST(RemoteLookSmootherTest, OneCallAfterAYawStepMovesStrictlyTowardTheTarget) {
+    RemoteLookSmoother s;
+    std::uint16_t const from = yawToQuantum(degrees(10.0));
+    std::uint16_t const to = yawToQuantum(degrees(100.0));
+    s.advanceTick(lookWorld(from, 0), k_local);
+    s.advanceTick(lookWorld(to, 0), k_local);
+    LookQuanta const got = s.looks().at(k_remote);
+    EXPECT_GT(got.yaw, from);
+    EXPECT_LT(got.yaw, to);
+    EXPECT_EQ(got.pitch, 0);
+}
+
+TEST(RemoteLookSmootherTest, OneCallAfterAPitchStepMovesStrictlyTowardTheTarget) {
+    RemoteLookSmoother s;
+    std::int16_t const from = pitchToQuantum(degrees(-30.0));
+    std::int16_t const to = pitchToQuantum(degrees(40.0));
+    s.advanceTick(lookWorld(1000, from), k_local);
+    s.advanceTick(lookWorld(1000, to), k_local);
+    LookQuanta const got = s.looks().at(k_remote);
+    EXPECT_GT(got.pitch, from);
+    EXPECT_LT(got.pitch, to);
+    EXPECT_EQ(got.yaw, 1000);
+}
+
+// From 170 deg to -170 deg the drawn yaw moves up through 180 deg (the 20 deg arc), not down
+// through 0 (the 340 deg one).
+TEST(RemoteLookSmootherTest, AYawStepAcrossTheWrapTakesTheShortArc) {
+    RemoteLookSmoother s;
+    std::uint16_t const from = yawToQuantum(degrees(170.0));
+    std::uint16_t const to = yawToQuantum(degrees(-170.0));  // 190 deg as a quantum
+    ASSERT_GT(to, from);
+    s.advanceTick(lookWorld(from, 0), k_local);
+    s.advanceTick(lookWorld(to, 0), k_local);
+    std::uint16_t const got = s.looks().at(k_remote).yaw;
+    EXPECT_GT(got, from);
+    EXPECT_LT(got, to);
+}
+
+// The same across the wrap from the other side: 350 deg to 10 deg goes up through 0.
+TEST(RemoteLookSmootherTest, AYawStepUpAcrossZeroTakesTheShortArc) {
+    RemoteLookSmoother s;
+    std::uint16_t const from = yawToQuantum(degrees(350.0));
+    std::uint16_t const to = yawToQuantum(degrees(10.0));
+    s.advanceTick(lookWorld(from, 0), k_local);
+    s.advanceTick(lookWorld(to, 0), k_local);
+    std::uint16_t const got = s.looks().at(k_remote).yaw;
+    EXPECT_TRUE(got > from || got < to) << got;
+    EXPECT_NE(got, to);
+}
+
+TEST(RemoteLookSmootherTest, AYawStepJustOverTheSnapAngleSnaps) {
+    RemoteLookSmoother s;
+    std::uint16_t const from = yawToQuantum(degrees(5.0));
+    std::uint16_t const to = yawToQuantum(degrees(5.0) + RemoteLookSmoother::k_snap_rad + 0.01);
+    s.advanceTick(lookWorld(from, 0), k_local);
+    s.advanceTick(lookWorld(to, 0), k_local);
+    expectLook(s.looks().at(k_remote), to, 0);
+}
+
+TEST(RemoteLookSmootherTest, AYawStepJustUnderTheSnapAngleDoesNotSnap) {
+    RemoteLookSmoother s;
+    std::uint16_t const from = yawToQuantum(degrees(5.0));
+    std::uint16_t const to = yawToQuantum(degrees(5.0) + RemoteLookSmoother::k_snap_rad - 0.01);
+    s.advanceTick(lookWorld(from, 0), k_local);
+    s.advanceTick(lookWorld(to, 0), k_local);
+    std::uint16_t const got = s.looks().at(k_remote).yaw;
+    EXPECT_GT(got, from);
+    EXPECT_LT(got, to);
+}
+
+TEST(RemoteLookSmootherTest, APitchStepJustOverTheSnapAngleSnaps) {
+    RemoteLookSmoother s;
+    double const half = RemoteLookSmoother::k_snap_rad / 2.0 + 0.01;
+    std::int16_t const from = pitchToQuantum(-half);
+    std::int16_t const to = pitchToQuantum(half);
+    s.advanceTick(lookWorld(1000, from), k_local);
+    s.advanceTick(lookWorld(1000, to), k_local);
+    expectLook(s.looks().at(k_remote), 1000, to);
+}
+
+TEST(RemoteLookSmootherTest, APitchStepJustUnderTheSnapAngleDoesNotSnap) {
+    RemoteLookSmoother s;
+    double const half = RemoteLookSmoother::k_snap_rad / 2.0 - 0.01;
+    std::int16_t const from = pitchToQuantum(-half);
+    std::int16_t const to = pitchToQuantum(half);
+    s.advanceTick(lookWorld(1000, from), k_local);
+    s.advanceTick(lookWorld(1000, to), k_local);
+    std::int16_t const got = s.looks().at(k_remote).pitch;
+    EXPECT_GT(got, from);
+    EXPECT_LT(got, to);
+}
+
+TEST(RemoteLookSmootherTest, ASpawnHeldAgentSnaps) {
+    RemoteLookSmoother s;
+    std::uint16_t const to = yawToQuantum(degrees(100.0));
+    std::int16_t const pitch_to = pitchToQuantum(degrees(20.0));
+    s.advanceTick(lookWorld(yawToQuantum(degrees(10.0)), 0), k_local);
+    WorldState held = lookWorld(to, pitch_to);
+    held.agents.back().live.vitals.spawn_hold_remaining_ns = 1 * ns;
+    s.advanceTick(held, k_local);
+    expectLook(s.looks().at(k_remote), to, pitch_to);
+}
+
+TEST(RemoteLookSmootherTest, TheLocalIdGetsNoEntry) {
+    RemoteLookSmoother s;
+    WorldState world = lookWorld(100, 200);
+    world.agents.push_back(lookingAgent(k_local, 300, 400));
+    s.advanceTick(world, k_local);
+    EXPECT_EQ(s.looks().count(k_local), 0u);
+    EXPECT_EQ(s.looks().count(k_remote), 1u);
+}
+
+TEST(RemoteLookSmootherTest, AnAbsentAgentLosesItsEntryAndItsNextSightSnaps) {
+    RemoteLookSmoother s;
+    s.advanceTick(lookWorld(yawToQuantum(degrees(10.0)), 0), k_local);
+    s.advanceTick(WorldState{}, k_local);
+    EXPECT_EQ(s.looks().count(k_remote), 0u);
+    std::uint16_t const to = yawToQuantum(degrees(100.0));
+    s.advanceTick(lookWorld(to, 0), k_local);
+    expectLook(s.looks().at(k_remote), to, 0);
+}
+
+TEST(RemoteLookSmootherTest, ForARepeatedIdTheFirstAgentCounts) {
+    RemoteLookSmoother s;
+    WorldState world = lookWorld(1111, 222);
+    world.agents.push_back(lookingAgent(k_remote, 33333, -4444));
+    s.advanceTick(world, k_local);
+    expectLook(s.looks().at(k_remote), 1111, 222);
+}
+
+// From a gap of 120 deg (at, not over, the snap angle) in yaw and in pitch at once, the published
+// quanta equal the constant target after at most 22 calls.
+TEST(RemoteLookSmootherTest, AGapAtTheSnapAngleIsExactWithin22Calls) {
+    RemoteLookSmoother s;
+    double const half_pitch = RemoteLookSmoother::k_snap_rad / 2.0;
+    std::uint16_t const from = yawToQuantum(degrees(30.0));
+    std::uint16_t const to = yawToQuantum(degrees(30.0) + RemoteLookSmoother::k_snap_rad);
+    // One quantum inside the snap angle on each axis, so the gap is at or under it after
+    // quantisation.
+    std::int16_t const pitch_from = static_cast<std::int16_t>(pitchToQuantum(-half_pitch) + 1);
+    std::int16_t const pitch_to = pitchToQuantum(half_pitch);
+    std::uint16_t const yaw_to = static_cast<std::uint16_t>(to - 1);
+    s.advanceTick(lookWorld(from, pitch_from), k_local);
+    WorldState const target = lookWorld(yaw_to, pitch_to);
+    s.advanceTick(target, k_local);
+    EXPECT_NE(s.looks().at(k_remote).yaw, yaw_to) << "a gap under the snap angle must not snap";
+    for (int i = 1; i < 22; ++i) s.advanceTick(target, k_local);
+    expectLook(s.looks().at(k_remote), yaw_to, pitch_to);
+}
+
+TEST(RemoteLookSmootherTest, ResetEmptiesIt) {
+    RemoteLookSmoother s;
+    s.advanceTick(lookWorld(100, 200), k_local);
+    ASSERT_FALSE(s.looks().empty());
+    s.reset();
+    EXPECT_TRUE(s.looks().empty());
+}
+
+TEST(RemoteLookSmootherTest, AFreshInstanceHasNoLooks) {
+    EXPECT_TRUE(RemoteLookSmoother{}.looks().empty());
 }
 
 }  // namespace
