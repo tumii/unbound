@@ -53,10 +53,12 @@ class LatchedInputBuffer {
             m_select_slot_latch = sampled.intents.select_slot;
     }
 
-    /// Sim thread's side: returns the latest sample with latched buttons
-    /// OR'd in, then clears the latches.
-    /// @pre called exactly once per sim tick -- calling it more often splits
-    /// a latched press across reads.
+    /// Sim thread's side: returns the latest sample with latched buttons OR'd in, then clears the
+    /// latches and the latest sample's edge intents (jump, dash, fire, melee, reload pressed), so
+    /// each published edge reaches exactly one consume; levels (held buttons, moves, throw_held),
+    /// controls, view and aim stay as published.
+    /// @pre called at most once per sim tick -- calling it more often splits a latched press across
+    /// reads.
     PlayerInputState consume() {
         std::lock_guard<std::mutex> lock(m_mutex);
         PlayerInputState out = m_latest;
@@ -92,6 +94,11 @@ class LatchedInputBuffer {
         m_forward_pressed_latch = false;
         m_back_pressed_latch = false;
         m_select_slot_latch.reset();
+        m_latest.intents.jump_pressed = false;
+        m_latest.intents.dash_pressed = false;
+        m_latest.intents.fire_pressed = false;
+        m_latest.intents.melee_pressed = false;
+        m_latest.intents.reload_pressed = false;
         return out;
     }
 
@@ -118,5 +125,20 @@ class LatchedInputBuffer {
     // edge, so a frame that selected must not be overwritten by the next frame's empty one.
     std::optional<std::uint8_t> m_select_slot_latch;
 };
+
+/// \brief `input` with every edge intent cleared: jump_pressed, dash_pressed, fire_pressed,
+///   melee_pressed and reload_pressed false, select_slot empty. Every other field (controls
+///   levels, view, aim target, tick, throw_held) is kept. Pure.
+/// \detail For the later steps of a catch-up pass that predicts several ticks from one consumed
+///   input: the first step gets the input, the rest its levels only.
+[[nodiscard]] inline PlayerInputState withoutEdges(PlayerInputState input) {
+    input.intents.jump_pressed = false;
+    input.intents.dash_pressed = false;
+    input.intents.fire_pressed = false;
+    input.intents.melee_pressed = false;
+    input.intents.reload_pressed = false;
+    input.intents.select_slot.reset();
+    return input;
+}
 
 }  // namespace unbound
