@@ -659,3 +659,8 @@ scene_trace_test(
     name = "trace_h_fall_landing_expect_test",
     scene = "scenes/trace_h_fall_landing.sh",
 )
+
+scene_trace_test(
+    name = "trace_g_aim_lead_expect_test",
+    scene = "scenes/trace_g_aim_lead.sh",
+)
