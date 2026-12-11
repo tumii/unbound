@@ -152,9 +152,12 @@ TEST(ReliableStreamTest, ThirtyPercentLossDeliversEveryPayloadExactlyOnceInOrder
     constexpr std::uint64_t k_payloads = 200;
     LoopbackLink link(LinkConditions{/*latency_ticks=*/2, /*jitter_ticks=*/3,
                                      /*drop_probability=*/0.3, /*seed=*/0xC0FFEEULL});
-    // A resend cadence near the link's round trip, so the test converges in a
+    // A timeout pinned near the link's round trip, so the test converges in a
     // bounded number of ticks.
-    ReliableStreamConfig const config{/*resend_interval_ticks=*/5, /*max_outbox=*/1024};
+    ReliableStreamConfig const config{.initial_rto_ticks = 5,
+                                      .min_rto_ticks = 5,
+                                      .max_rto_ticks = 5,
+                                      .max_resends_per_drain = 64};
     Endpoint server{ReliableStream(config), &link.server(), {}};
     Endpoint client{ReliableStream(config), &link.client(), {}};
 
@@ -182,7 +185,10 @@ TEST(ReliableStreamTest, BothDirectionsDeliverUnderLoss) {
     constexpr std::uint64_t k_payloads = 100;
     LoopbackLink link(LinkConditions{/*latency_ticks=*/1, /*jitter_ticks=*/4,
                                      /*drop_probability=*/0.3, /*seed=*/0x5EEDULL});
-    ReliableStreamConfig const config{/*resend_interval_ticks=*/5, /*max_outbox=*/1024};
+    ReliableStreamConfig const config{.initial_rto_ticks = 5,
+                                      .min_rto_ticks = 5,
+                                      .max_rto_ticks = 5,
+                                      .max_resends_per_drain = 64};
     Endpoint server{ReliableStream(config), &link.server(), {}};
     Endpoint client{ReliableStream(config), &link.client(), {}};
 
@@ -209,7 +215,10 @@ TEST(ReliableStreamTest, PayloadsQueuedMidSessionSurviveLoss) {
     constexpr std::uint64_t k_payloads = 60;
     LoopbackLink link(LinkConditions{/*latency_ticks=*/2, /*jitter_ticks=*/2,
                                      /*drop_probability=*/0.3, /*seed=*/0xABCDEFULL});
-    ReliableStreamConfig const config{/*resend_interval_ticks=*/5, /*max_outbox=*/1024};
+    ReliableStreamConfig const config{.initial_rto_ticks = 5,
+                                      .min_rto_ticks = 5,
+                                      .max_rto_ticks = 5,
+                                      .max_resends_per_drain = 64};
     Endpoint server{ReliableStream(config), &link.server(), {}};
     Endpoint client{ReliableStream(config), &link.client(), {}};
 
@@ -227,7 +236,8 @@ TEST(ReliableStreamTest, PayloadsQueuedMidSessionSurviveLoss) {
 // A full outbox refuses new payloads rather than dropping a minted seq: the
 // receiver's in-order delivery must never stall on a seq that can't arrive.
 TEST(ReliableStreamTest, FullOutboxRefusesNewPayloadsInsteadOfStallingTheStream) {
-    ReliableStream sender(ReliableStreamConfig{/*resend_interval_ticks=*/20, /*max_outbox=*/2});
+    ReliableStream sender(ReliableStreamConfig{
+        .initial_rto_ticks = 20, .min_rto_ticks = 20, .max_rto_ticks = 20, .max_outbox = 2});
     ReliableStream receiver;
     sender.send(payload(1));
     sender.send(payload(2));
@@ -326,7 +336,8 @@ TEST(ReliableStreamOldestTest, IsNulloptOnAFreshStreamAndWhileNothingWasDrained)
 }
 
 TEST(ReliableStreamOldestTest, IsTheFirstDrainsTickAndResendsDoNotMoveIt) {
-    ReliableStream sender(ReliableStreamConfig{.resend_interval_ticks = 1});
+    ReliableStream sender(
+        ReliableStreamConfig{.initial_rto_ticks = 1, .min_rto_ticks = 1, .max_rto_ticks = 1});
     sender.send(payload(1));
     (void)sender.drainOutgoing(7);
     EXPECT_EQ(sender.oldestUnackedFirstSent(), std::optional<std::int64_t>{7});
@@ -393,8 +404,10 @@ TEST(ReliableStreamRoomTest, RoomFallsPerSendReachesZeroAtRefusalAndRisesOnAck) 
 // A sender capped at 3 resends per drain, resending every tick, with 10 payloads whose first
 // sends were all lost.
 struct CappedSender {
-    ReliableStream sender{
-        ReliableStreamConfig{.resend_interval_ticks = 1, .max_resends_per_drain = 3}};
+    ReliableStream sender{ReliableStreamConfig{.initial_rto_ticks = 1,
+                                               .min_rto_ticks = 1,
+                                               .max_rto_ticks = 1,
+                                               .max_resends_per_drain = 3}};
     ReliableStream receiver;
     std::vector<std::uint64_t> delivered;
 

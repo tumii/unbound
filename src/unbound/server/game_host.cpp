@@ -886,6 +886,22 @@ namespace {
 
 constexpr std::int64_t k_ticks_per_second = 1'000'000'000 / k_physics_tick_ns;
 
+// A joiner stream's retransmission timeout until its first round-trip sample: one snapshot
+// period.
+constexpr std::int64_t k_host_stream_initial_rto_ticks = 5;
+// Floor of a joiner stream's computed timeout; 2 ticks resends spuriously even on a LAN.
+constexpr std::int64_t k_host_stream_min_rto_ticks = 3;
+// Ceiling of a joiner stream's timeout and backoff: 1 s, far below the stuck-peer release.
+constexpr std::int64_t k_host_stream_max_rto_ticks = 100;
+
+/// \brief The reliable stream config of every joiner: a timeout from the measured round trip,
+///   5 ticks until the first sample, between 3 and 100 ticks after it, no early resends.
+ReliableStreamConfig hostJoinerStreamConfig() {
+    return ReliableStreamConfig{.initial_rto_ticks = k_host_stream_initial_rto_ticks,
+                                .min_rto_ticks = k_host_stream_min_rto_ticks,
+                                .max_rto_ticks = k_host_stream_max_rto_ticks};
+}
+
 }  // namespace
 
 void GameHost::queueCommand(PendingCommand pending) {
@@ -1304,8 +1320,7 @@ void GameHost::onHello(PeerId peer) {
         Joiner fresh;
         fresh.peer = peer;
         fresh.full_phase = static_cast<int>(m_joiners.size() % k_full_snapshot_period);
-        fresh.reliable =
-            ReliableStream{ReliableStreamConfig{.resend_interval_ticks = m_snapshot_period_ticks}};
+        fresh.reliable = ReliableStream{hostJoinerStreamConfig()};
         m_joiners.push_back(std::move(fresh));
         joiner = &m_joiners.back();
     } else if (joiner->last_hello_tick &&

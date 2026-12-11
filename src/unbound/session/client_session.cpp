@@ -473,7 +473,10 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // count -- the stream never reads a wall clock. Resent every iteration until acked: an authored
     // action lost on the wire must still arrive before (or barely after) its tick, so a lost one
     // costs one tick, not a round trip.
-    ReliableStream reliable{ReliableStreamConfig{.resend_interval_ticks = 1}};
+    ReliableStream reliable{ReliableStreamConfig{.initial_rto_ticks = 1,
+                                                 .min_rto_ticks = 1,
+                                                 .max_rto_ticks = 1,
+                                                 .max_resends_per_drain = 64}};
     std::int64_t reliable_now_ticks = 0;
     RemoteProjectileReconstructor remote_reconstructor(joiner_link.local_id);
     // Remote explosions render from the reliable event stream at full rate
