@@ -183,7 +183,8 @@ struct WorldStepTiming {
 ///   before its `FireEvent`, recoil and late catch-up, so a round whose path from the shooter's
 ///   capsule axis to its origin is blocked starts on that axis. A deciding agent's `k_fire` is
 ///   launched toward `ballisticAimTarget(...)` of its aim point (physics/ballistic_aim.hpp); an
-///   authored `k_fire` keeps its own basis. `events_out->actions` receives every performed action
+///   authored `k_fire` is not re-aimed (its basis is its own, or the server's when re-based on the
+///   apply path below). `events_out->actions` receives every performed action
 ///   (bases and ids filled), per agent in agent order.
 /// \detail Apply path: an agent whose `AgentInput` holds an action list is stepped by
 ///   `stepAuthored` (physics/action_gate.hpp): it performs exactly those actions -- per kind,

@@ -2832,13 +2832,13 @@ TEST(CheckAuthoredActionsTest, AlwaysJudgesTheBasis) {
 
 // --- The blind window W: kept at actionOriginTolerance(W) / actionShooterVelocityTolerance(W),
 // re-based to the server basis beyond (action_gate.hpp stepAuthored, checkAuthoredActions;
-// world_state.hpp stepWorld'sp `blind_window_ticks`) ---
+// world_state.hpp stepWorld's `blind_window_ticks`) ---
 namespace knock {
 
 struct Spawn {
     Judged j;
     AgentAction action;
-    WorldState world;  // the world the action'sp tick is stepped from
+    WorldState world;  // the world the action's tick is stepped from
 };
 
 // The first decided `kind` action from `w` under `in`, the arm key held for `hold_ticks`.
@@ -2948,8 +2948,8 @@ void expectKept(Spawn const& sp, AgentAction const& claimed, GameMap const& map,
 }
 
 // Checks one claimed basis is re-based to the decided (server) one: origin and shooter velocity
-// the server'sp, aim and view the claim'sp, performed, nothing rejected, the same state as the
-// decided action'sp step.
+// the server's, aim and view the claim's, performed, nothing rejected, the same state as the
+// decided action's step.
 void expectRebased(Spawn const& sp, AgentAction const& claimed, GameMap const& map, std::int64_t w,
                    std::string const& what) {
     AuthoredJudgement const j = judgeAt(sp, claimed, map, w);
@@ -2996,7 +2996,7 @@ TEST(BlindWindowBasisTest, EveryKindsVelocityIsKeptAtTheToleranceForWAndReBasedB
             knock::expectKept(*c.spawn, prejudged::velocityOff(c.spawn->action, tol), map, w, what);
             knock::expectRebased(*c.spawn,
                                  prejudged::velocityOff(c.spawn->action, tol + 1 * (mm / s)), map,
-                                 w, what + " +1 mm/sp");
+                                 w, what + " +1 mm/s");
         }
     }
 }
@@ -3134,7 +3134,7 @@ TEST(BlindWindowBasisTest, CheckAuthoredActionsReportsReasonAndBasisPerActionOfA
     EXPECT_TRUE(samePoint(r[2].basis.origin, second.basis.origin));
 }
 
-// stepWorld'sp `blind_window_ticks`: the authored agent at index 1 fires 3 m off its muzzle,
+// stepWorld's `blind_window_ticks`: the authored agent at index 1 fires 3 m off its muzzle,
 // between actionOriginTolerance(0) and actionOriginTolerance(10).
 namespace knock {
 
