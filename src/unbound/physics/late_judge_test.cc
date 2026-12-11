@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <vector>
 
+#include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/late_action.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
@@ -95,13 +96,16 @@ TEST(BackDateTest, SupportedAuthorWithoutLiftGetsNoGravityTerm) {
 }
 
 TEST(BackDateTest, SupportedAuthorsDownwardPartIsHeldByTheSupport) {
-    // The support stops the in-time author's fall at once: no vertical travel, and the downward
-    // part the late author was given is taken back.
+    // The support stops the in-time author's fall at once and bounces it back at the agents'
+    // restitution: the downward part the late author was given is taken back, the bounce kept,
+    // and the bounce rises (within the ground tolerance, so without gravity) over the lag.
     Vec3<Speed> const dv{1.0 * m / s, 2.0 * m / s, -2.0 * m / s};
     std::vector<LateImpulse> const imps{impulse(97, dv.x, dv.y, dv.z)};
+    Speed const bounce = -dv.z * k_impact_bounce_fraction;
     Vec3<Length> disp = lagDisplacement(dv, 3.0);
-    disp.z = 0.0 * m;
-    expectBackDate(backDate(imps, tickAt(100), true), disp, {0.0 * m / s, 0.0 * m / s, -dv.z});
+    disp.z = Length(bounce * (3.0 * k_physics_tick));
+    expectBackDateRoundedHeight(backDate(imps, tickAt(100), true), disp,
+                                {0.0 * m / s, 0.0 * m / s, bounce - dv.z}, 3.0);
 }
 
 TEST(BackDateTest, SupportedLiftLargerThanLagGravityLosesLagGravity) {
@@ -116,13 +120,23 @@ TEST(BackDateTest, SupportedLiftLargerThanLagGravityLosesLagGravity) {
 }
 
 TEST(BackDateTest, SupportedLiftSmallerThanLagGravityLosesTheWholeLift) {
+    // The in-time author lands well before now: it is back on the support, and of its lift only
+    // the landing's bounce (at most the restitution of the lift and one tick of gravity) is left.
     std::int64_t const lag = 10;
     Speed const lag_gravity = k_gravity * (static_cast<double>(lag) * k_physics_tick);
-    Vec3<Speed> const dv{0.5 * m / s, 0.0 * m / s, lag_gravity * 0.5};
+    Vec3<Speed> const dv{0.5 * m / s, 0.0 * m / s, lag_gravity * 0.25};
     std::vector<LateImpulse> const imps{impulse(100 - lag, dv.x, dv.y, dv.z)};
-    Vec3<Length> disp = lagDisplacement(dv, lag);
-    disp.z -= gravityDrop(lag);
-    expectBackDate(backDate(imps, tickAt(100), true), disp, {0.0 * m / s, 0.0 * m / s, -dv.z});
+    LateBackDate const got = backDate(imps, tickAt(100), true);
+    Vec3<Length> const disp = lagDisplacement(dv, lag);
+    EXPECT_QUANTITY_NEAR(disp.x, got.displacement.x, lenTol(disp.x));
+    EXPECT_QUANTITY_NEAR(disp.y, got.displacement.y, lenTol(disp.y));
+    Length const late_travel_z(dv.z * k_physics_tick);
+    EXPECT_QUANTITY_NEAR(-late_travel_z, got.displacement.z, lenTol(late_travel_z));
+    EXPECT_QUANTITY_NEAR(0.0 * m / s, got.velocity_change.x, spdTol(0.0 * m / s));
+    EXPECT_QUANTITY_NEAR(0.0 * m / s, got.velocity_change.y, spdTol(0.0 * m / s));
+    Speed const most_bounce = (dv.z + k_gravity * k_physics_tick) * k_impact_bounce_fraction;
+    EXPECT_GE(got.velocity_change.z, -dv.z);
+    EXPECT_LE(got.velocity_change.z, -dv.z + most_bounce);
 }
 
 TEST(BackDateTest, SupportedLiftEqualToLagGravityLosesExactlyIt) {
@@ -253,13 +267,13 @@ TEST(BackDateFrictionTest, GroundedLevelImpulseDecaysTangentiallyOverTheLag) {
 }
 
 TEST(BackDateFrictionTest, NormalPartIsHeldByTheSupportTangentialPartDecays) {
-    // A downward impulse on flat ground: the support holds its normal (vertical) part, its
-    // tangential part decays.
-    Vec3<Speed> const dv{1.0 * m / s, 0.0 * m / s, -2.0 * m / s};
+    // A downward impulse on flat ground: the support holds its normal (vertical) part (its bounce
+    // too slow to raise the whole-mm height), its tangential part decays.
+    Vec3<Speed> const dv{1.0 * m / s, 0.0 * m / s, -0.2 * m / s};
     std::vector<LateImpulse> const imps{impulse(90, dv.x, dv.y, dv.z)};
     LateBackDate want = frictionShare(dv, k_up, 10);
     want.displacement.z = 0.0 * m;
-    want.velocity_change.z = -dv.z;
+    want.velocity_change.z = -dv.z * (1.0 + k_impact_bounce_fraction);
     expectBackDate(backDate(imps, tickAt(100), true, k_friction, k_up), want.displacement,
                    want.velocity_change);
 }
