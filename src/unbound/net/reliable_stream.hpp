@@ -82,13 +82,13 @@ struct ReliableStreamConfig {
     ///   copy is ever held back.
     std::size_t max_resends_per_drain = 16;
     /// \brief Whether a payload past its last early_resend_offsets entry rides along with a
-    ///   younger payload's early copy.
-    /// \detail True: in a clocked call in which some payload sends an early-schedule copy
-    ///   (drainOutgoing rule 2), every older unacked payload that has used all its offsets and
-    ///   gets no other datagram in this call goes out too (rule 4 (b)), oldest first, sharing
-    ///   max_resends_per_drain with the timeout resends. False: such a payload goes out only by
-    ///   the fast retransmit or its timeout. With an empty early_resend_offsets the flag has no
-    ///   effect.
+    ///   younger payload's first send or early copy.
+    /// \detail True: in a clocked call in which some payload sends its first send or an
+    ///   early-schedule copy (drainOutgoing rule 1 or 2), every older unacked payload that has used
+    ///   all its offsets and gets no other datagram in this call goes out too (rule 4 (b)), oldest
+    ///   first, sharing max_resends_per_drain with the timeout resends. False: such a payload goes
+    ///   out only by the fast retransmit or its timeout. With an empty early_resend_offsets the
+    ///   flag has no effect.
     bool ride_along_expired = false;
 };
 
@@ -167,8 +167,9 @@ class ReliableStream {
     ///      once per payload. Uncapped; leaves the backoff shift alone. Checked before rule 4, so
     ///      when both apply in one call the copy is the fast retransmit.
     ///   4. no offsets left, and either (a) `now_ticks - last send >= min(rtoTicks() << shift,
-    ///      max_rto_ticks)` (a timeout resend), or (b) ride_along_expired is set and a payload
-    ///      with a higher seq sends a rule-2 copy in this call (a ride-along copy): one copy,
+    ///      max_rto_ticks)` (a timeout resend), or (b) ride_along_expired is set,
+    ///      early_resend_offsets is not empty and a payload with a higher seq sends a rule-1 or
+    ///      rule-2 datagram in this call (a ride-along copy): one copy,
     ///      while fewer than max_resends_per_drain rule-4 copies went out in this call, taken in
     ///      seq order. A due payload past the cap stays due; a ride-along candidate past it
     ///      misses this call. A call whose rule-4 copies include the front payload with its
@@ -179,8 +180,11 @@ class ReliableStream {
     ///   Every datagram sets the payload's last-send tick to `now_ticks` and counts as a send for
     ///   Karn's rule. The payload datagrams come in seq order; last comes the cumulative ack when
     ///   one is owed (uncapped).
-    ///   On a peer that acks every payload within rtoTicks() of its first send and an empty
-    ///   early_resend_offsets, every payload goes out exactly once. With ride_along_expired, on a
+    ///   With an empty early_resend_offsets, a payload that went out once gets another datagram
+    ///   only at a call where its age exceeds `srtt + max(k_reliable_rto_granularity_ticks,
+    ///   rttvar)` (rule 3: the front, with an estimate) or reaches `min(rtoTicks() << shift,
+    ///   max_rto_ticks)` (rule 4), so on a peer whose ack retires every payload before such a call
+    ///   every payload goes out exactly once. With ride_along_expired, on a
     ///   peer that acks every payload before its age exceeds the last offset, no ride-along copy
     ///   is ever sent.
     [[nodiscard]] std::vector<std::vector<std::byte>> drainOutgoing(std::int64_t now_ticks);

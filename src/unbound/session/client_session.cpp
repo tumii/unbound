@@ -473,8 +473,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // game events, action verdicts, ...) and acks them. Its clock is this loop's own iteration
     // count -- the stream never reads a wall clock. Every payload goes out again on the joined
     // client's early schedule, so a lost authored action still lands inside the late window;
-    // payloads past their schedule ride along with a fresh payload's early copies, then follow
-    // the ping-fed round-trip timeout.
+    // payloads past their schedule ride along with a younger payload's first send or early
+    // copies, then follow the ping-fed round-trip timeout.
     ReliableStream reliable{joinedClientReliableConfig()};
     std::int64_t reliable_now_ticks = 0;
     RemoteProjectileReconstructor remote_reconstructor(joiner_link.local_id);
