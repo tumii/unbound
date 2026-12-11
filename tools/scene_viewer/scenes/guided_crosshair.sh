@@ -4,14 +4,16 @@
 # The guided crosshair marks, first person, a heavy suit on the 400 m flat floor, standing near its
 # west edge and looking east along +x. Two weapons on the large carrier (mortar, grenade launcher
 # L), three shots each, at 1280x720 and 1920x1080 (12 PNGs):
-# - unguided (level view, 300 ms): the shaft hangs far below the centre (mortar) or a short way
-#   (grenade launcher), its bottom at the level max-range elevation below the view; no link, no
-#   centre mark.
+# - unguided (level view, 300 ms): the grenade launcher's shaft hangs a short way below the centre,
+#   its bottom at the level max-range elevation below the view; the mortar's would reach past the
+#   frame, so it stops a quarter of the height below the crosshair with a small downward chevron
+#   (above the key caps and the compass); no link, no centre mark.
 # - near (guided by a laser tap at 400 ms, shot at 800 ms; mark ~150 m out for the mortar, ~80 m
 #   for the grenade launcher): the crosshair above the centre, a thin line from it down to the
 #   centre, a short horizontal tick on the centre, the shaft's bottom below the centre.
 # - far (guided likewise; mark ~350 m out for the mortar, ~200 m for the grenade launcher, out of
-#   reach): an X on the centre instead of the tick, the shaft's bottom near the centre.
+#   reach; the mortar's is ~350 m rather than 400 m because the flat floor ends 390 m east of the
+#   spawn, and 350 m is already past its reach): an X on the centre instead of the tick, the shaft's bottom near the centre.
 # Correct: tick and X on the viewport centre; every mark inside the viewport; the link vertical.
 # Wrong: a tick at the far mark or an X at the near one; the link missing while the crosshair is
 # raised; a mark off the centre. Run `bazel build //tools/scene_viewer` first; this only runs the
@@ -31,6 +33,7 @@ shot() {
         --spawn-xy -190000,0 \
         --camera first \
         --size "$size" \
+        --hud default \
         --do "switch:4@0,look:0,$pitch@0$actions" \
         --at "$at"
 }

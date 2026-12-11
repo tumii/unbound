@@ -140,8 +140,10 @@ struct HudElement {
     float to_x = 0.0f;
     float to_y = 0.0f;
     /// \brief `line` only (`extend=max_range`): while the frame has a max-range drop
-    ///   (`HudState::crosshair_reach_drop_px`), the line's end is drawn at `to_y = max(to_y, drop)`
-    ///   below the drawn crosshair centre; otherwise as authored. False by default; never set on
+    ///   (`HudState::crosshair_reach_drop_px`), the line's end is drawn at
+    ///   `render::crosshairShaftEnd(to_y, drop, viewport_h).to_y` below the drawn crosshair centre
+    ///   (the drop, capped at a quarter of the viewport height, never above `to_y`), with a
+    ///   downward chevron when capped; otherwise as authored. False by default; never set on
     ///   another type (the parser refuses it).
     bool extend_max_range = false;
     bool horizontal = true;
@@ -257,6 +259,10 @@ struct HudParseError {
 /// \detail `voice_timers` requires `timers=offense|defense` ("missing required key: timers");
 ///   any other word is "timers must be offense or defense"; `timers=` on any other type is
 ///   "unknown key: timers".
+/// \detail `extend=max_range` is valid on `line` only (sets `extend_max_range`). Any other value
+///   is "extend must be max_range"; on another type it is "extend only applies to line". The value
+///   check runs while the tokens are read and the type check after all of them, so `extend=foo` on
+///   a non-line reports "extend must be max_range".
 /// \detail `type=queue` requires `size` ("missing required key: size"); it accepts the generic
 ///   tokens and `bg`, `border`, `color`, `font`; any other key is the usual unknown-key error.
 [[nodiscard]] std::variant<HudElement, HudParseError> parseHudElement(std::string_view line,
@@ -502,12 +508,11 @@ struct CrosshairSet {
 ///   - `group=family:impaler`: the eight bolt lines renamed `impaler_<corner>_h/_v`, plus
 ///     `impaler_center` 0,-5 -> 0,5.
 ///   - `group=kind:grenade`: `grenade_shaft` 0,-4 -> 0,28 (`extend=max_range`) and
-///   `grenade_tick_1..5` at y = 4, 10,
-///     16, 22, 28 with half-widths 4, 4, 3, 3, 2 (from -hw,y to hw,y).
+///     `grenade_tick_1..5` at y = 4, 10, 16, 22, 28 with half-widths 4, 4, 3, 3, 2 (from -hw,y to
+///     hw,y).
 ///   - `group=kind:mortar` (the mortar shell projectile's name): `mortar_shaft` 0,-6 -> 0,46
-///   (`extend=max_range`) and
-///     `mortar_tick_1..6` at y = 6, 14, 22, 30, 38, 46 with half-widths 7, 6, 6, 5, 5, 4, all
-///     thickness 2.
+///     (`extend=max_range`) and `mortar_tick_1..6` at y = 6, 14, 22, 30, 38, 46 with half-widths
+///     7, 6, 6, 5, 5, 4, all thickness 2.
 ///   - `group=weapon:railgun` ("a dot and empty circle around it"): two circles, `rail_ring`
 ///     (radius 11 px, `border=1.5`) and `rail_dot` (radius 1 px, `border=2`, a solid ~4 px dot).
 ///     Groups never combine (resolveCrosshairGroup draws one), hence the duplicated bracket lines.

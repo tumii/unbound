@@ -352,9 +352,10 @@ struct HudState {
     ///   otherwise.
     bool crosshair_out_of_reach = false;
     /// \brief How far below the drawn crosshair centre (the anchor moved by
-    ///   `crosshair_offset_y_px`) an `extend=max_range` line's end reaches, px, or nullopt (lines
-    ///   draw as authored). The 3D backend sets it from `render::crosshairReachDropPx` while
-    ///   `crosshair_hud` and the scene's max-range elevation are set; others leave it nullopt.
+    ///   `crosshair_offset_y_px`) an `extend=max_range` line's end reaches before the drawer's cap
+    ///   (`render::crosshairShaftEnd`), px, or nullopt (lines draw as authored). The 3D backend
+    ///   sets it from `render::crosshairReachDropPx` while `crosshair_hud` and the scene's
+    ///   max-range elevation are set; others leave it nullopt.
     std::optional<float> crosshair_reach_drop_px;
     /// \brief Where the `crosshair` element centres this frame instead of its layout anchor, in
     ///   logical px (render::crosshairCentre); std::nullopt = the anchor. The 2D backend sets it
