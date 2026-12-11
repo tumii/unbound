@@ -276,6 +276,7 @@ cc_test(
         "//unbound/common:weapon",
         "//unbound/kinematics:explosion",
         "//unbound/kinematics:tuning",
+        "//unbound/state:explosion",
         "//unbound/state:projectile",
         "@googletest//:gtest_main",
     ],
