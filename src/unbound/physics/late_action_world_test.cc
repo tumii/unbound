@@ -756,8 +756,11 @@ TEST(LateJudgementTest, AProximityFuseDetonatesNearAFrameTarget) {
     WorldState const judged = applyActions(before, h.shot, map, &events, h.frames);
     ASSERT_EQ(events.explosions.size(), 1U);
     ProjectileState const* left = authorRound(judged);
-    EXPECT_TRUE(left == nullptr || left->spawn.id != events.explosions[0].projectile_id)
-        << "the burst round is gone; left: " << (left ? left->spawn.id : 0) << " motion "
+    // A round that despawns this tick stays in this tick's output flagged, and is dropped by the
+    // next step's carry-forward.
+    EXPECT_TRUE(left == nullptr || left->spawn.id != events.explosions[0].projectile_id ||
+                left->live.should_despawn)
+        << "the burst round is despawning; left: " << (left ? left->spawn.id : 0) << " motion "
         << (left ? static_cast<int>(left->live.motion) : -1) << " burst "
         << events.explosions[0].projectile_id;
     PlayerState const& spared = find(applyActions(before, {}, map), k_target);
