@@ -5,7 +5,7 @@
 ## Scenes
 
 - **Stage:** the floating wall of `ubdev_ski_school`, a box centred (30000, −125000, 10750) with half extents (100000, 500, 6000); its north face is at y −124500, x −70000 … 130000, z 4750 … 16750. The valley head falls toward +x and feeds the wall's run-in.
-- **Every scene:** "core medium", medium suit, team 0 in `roam` (`--ego-team 0`), colours 55CDEB / 35B6A4.
+- **Every scene:** "core medium", medium suit, team 1 (core) in `tdm` (`--ego-team 1`), so the armour draws in core colours; secondary colours 55CDEB / 35B6A4. The scenes are identical to the same runs in `roam` with team 0 apart from the team field of the agent lines.
 - **`s4_fast`:** spawn (−232000, −100000), `--until 14500`. Looks level along +x and holds ski and forward from 0; a 500 ms jet at 3610; looks 20° left at 7220; at 8000 jumps and holds jet and up for 1500 ms, rising into the wall's run-in at a shallow angle; looks level again at 9840 as it locks. Attach is held until 12840, when it jumps off, looks 40° right, away from the face, and holds jet and up for 1500 ms.
 - **`s4_steer`:** the same approach with attach held to the end and no jump; RIGHT for 300 ms at 10840 climbs the face, LEFT for 300 ms at 12040 brings it back down. `--until 13400`.
 - **`s4_slow`:** spawn (−40000, −112000) at 40 % energy, `--until 15400`. Looks 30° left and runs forward to 830; jumps there and holds jet and up for 1200 ms, ski and attach from 830 on, forward again from 2030; looks level at 2910 as it locks.
@@ -16,12 +16,12 @@ Before any capture, each scene's trace must hold these lines, exactly as in `wal
 
 | scene | tick | what | line |
 |---|---|---|---|
-| `s4_fast` | 9840 | lock | `agent 0 0 -18277 -123689 7434 35478 -12154 -706 1500 500 738 3 disc_launcher_m 4 grenade 1 1 0 0 1000 0 -20` |
-| `s4_fast` | 14340 | after the jump | `agent 0 0 138282 -110837 6481 40975 12814 -790 1500 500 500 3 disc_launcher_m 4 grenade 0 0 0 0 0 0 0` |
-| `s4_steer` | 12050 | peak | `agent 0 0 56331 -123905 10494 31981 26 139 1500 500 1847 3 disc_launcher_m 4 grenade 1 1 1 0 1000 0 4` |
-| `s4_slow` | 2910 | lock | `agent 0 0 -19432 -123564 14089 7217 -4049 961 1500 500 797 3 disc_launcher_m 4 grenade 1 1 1 0 991 0 132` |
-| `s4_slow` | 10680 | energy empty | `agent 0 0 31499 -123905 14378 6157 27 10 1500 500 0 3 disc_launcher_m 4 grenade 1 1 1 0 1000 0 2` |
-| `s4_slow` | 14330 | last locked | `agent 0 0 53300 -123905 3238 5793 27 -5450 1500 500 0 3 disc_launcher_m 4 grenade 1 1 0 0 1000 0 2` |
+| `s4_fast` | 9840 | lock | `agent 0 1 -18277 -123689 7434 35478 -12154 -706 1500 500 738 3 disc_launcher_m 4 grenade 1 1 0 0 1000 0 -20` |
+| `s4_fast` | 14340 | after the jump | `agent 0 1 138282 -110837 6481 40975 12814 -790 1500 500 500 3 disc_launcher_m 4 grenade 0 0 0 0 0 0 0` |
+| `s4_steer` | 12050 | peak | `agent 0 1 56331 -123905 10494 31981 26 139 1500 500 1847 3 disc_launcher_m 4 grenade 1 1 1 0 1000 0 4` |
+| `s4_slow` | 2910 | lock | `agent 0 1 -19432 -123564 14089 7217 -4049 961 1500 500 797 3 disc_launcher_m 4 grenade 1 1 1 0 991 0 132` |
+| `s4_slow` | 10680 | energy empty | `agent 0 1 31499 -123905 14378 6157 27 10 1500 500 0 3 disc_launcher_m 4 grenade 1 1 1 0 1000 0 2` |
+| `s4_slow` | 14330 | last locked | `agent 0 1 53300 -123905 3238 5793 27 -5450 1500 500 0 3 disc_launcher_m 4 grenade 1 1 0 0 1000 0 2` |
 
 All three scenes and six checks passed with the names and colours set.
 
