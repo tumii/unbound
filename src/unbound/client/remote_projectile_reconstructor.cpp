@@ -253,12 +253,17 @@ void RemoteProjectileReconstructor::step(TickPoint now_tick, GameMap const& map,
             std::optional<RoundContact> const contact =
                 targets == nullptr ? std::nullopt : firstAgentContact(t.state, next, *targets);
             if (judged_by_prediction && t.predicted_contact.has_value() &&
-                t.predicted_contact->first == next) {
+                t.predicted_contact->tick == next && t.predicted_contact->untouched &&
+                (t.state.live.should_despawn || isProjectileExpired(t.state, next))) {
+                t.predicted_contact.reset();
+            }
+            if (judged_by_prediction && t.predicted_contact.has_value() &&
+                t.predicted_contact->tick == next) {
                 t.hidden_since = next;
                 t.ever_hidden = true;
                 t.contact_published = false;
                 t.contact_state = t.state;
-                t.contact_state.live.position = t.predicted_contact->second;
+                t.contact_state.live.position = t.predicted_contact->point;
                 t.contact_state.live.should_despawn = true;
                 t.predicted_contact.reset();
                 weapon::Fuse const* const fuse = extension<weapon::Fuse>(t.state.spawn.weapon);
@@ -487,7 +492,7 @@ void RemoteProjectileReconstructor::step(TickPoint now_tick, GameMap const& map,
         m_output.push_back(t.state);
         if (at_truth) m_presented.push_back(t.state);
         if (!t.listed && !t.ever_hidden && isPredictableRemoteRound(t.state) &&
-            t.state.spawn.spawn_timestamp <= now_tick) {
+            t.state.spawn.spawn_timestamp <= now_tick && t.stepped_to == now_tick) {
             t.listed = true;
             m_new.push_back(t.state);
         }
@@ -619,14 +624,15 @@ void RemoteProjectileReconstructor::relist() {
 
 void RemoteProjectileReconstructor::notePredictedContact(std::uint64_t projectile_id,
                                                          TickPoint contact_tick,
-                                                         Vec3Point<ExactLength> contact_point) {
+                                                         Vec3Point<ExactLength> contact_point,
+                                                         bool untouched) {
     auto const it = std::ranges::find_if(
         m_tracked, [&](Tracked const& t) { return t.state.spawn.id == projectile_id; });
     if (it == m_tracked.end() || !it->listed || it->hidden_since.has_value() ||
         it->stepped_to >= contact_tick) {
         return;
     }
-    it->predicted_contact = std::make_pair(contact_tick, contact_point);
+    it->predicted_contact = Tracked::NotedContact{contact_tick, contact_point, untouched};
 }
 
 void RemoteProjectileReconstructor::reset() {

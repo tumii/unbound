@@ -245,13 +245,20 @@ class RemoteProjectileReconstructor {
     ///   weapon::Fuse::fuse_after_impact > 0, judged on its stepped state at the noted tick) holds
     ///   it as an attaching contact above: it stays at its stepped state of that tick, that tick's
     ///   carry, settle and end tests are skipped, and it waits for a k_attach, an end event or the
-    ///   timeout. Every other round is tested as described above, an
+    ///   timeout. A note made with `untouched` (notePredictedContact) is dropped instead when that
+    ///   tick's stepProjectile ends the round (a solid, its fuse or its lifetime, which the kernel
+    ///   judges before a proximity detonation): the round then ends at its truth as an unhidden
+    ///   round, its detonation reported (and leadable). Every other round is tested as described
+    ///   above, an
     ///   un-hidden listed round included (shown again after a noted contact, it is tested from
     ///   its next catch-up tick on).
     /// \detail Listing: at the end of the call, every round output at its stepped state (not its
     ///   contact state) that is a predictable remote round (isPredictableRemoteRound), was never
-    ///   hidden, has spawn.spawn_timestamp <= now_tick and is not listed yet is listed: it enters
-    ///   newRounds() as output, in output order.
+    ///   hidden, has spawn.spawn_timestamp <= now_tick, has been stepped to exactly now_tick (so
+    ///   its output is its truth at now_tick) and is not listed yet is listed: it enters
+    ///   newRounds() as output, in output order. A round stepped past now_tick (an earlier call had
+    ///   a later now_tick; step() never steps back) is not listed and stays under the own contact
+    ///   test until a call's now_tick reaches its stepped tick.
     /// \detail A hidden round whose stepped state ends (solid, lifetime, settled-mine linger) is
     ///   removed without a report; if no output ever listed it, unseenEnded() lists it with
     ///   end_position = its contact point and end_tick = its contact tick. The same holds for an
@@ -352,9 +359,12 @@ class RemoteProjectileReconstructor {
 
     /// \brief The rounds the last step() listed: every round of projectiles() after that call
     ///   that is a predictable remote round (isPredictableRemoteRound), was never hidden on an
-    ///   agent contact, has `spawn.spawn_timestamp` at or before that call's `now_tick`, and was
-    ///   not listed by an earlier step() since construction, reset() or its last relist(); as
-    ///   projectiles() holds it (its stepped truth state at `now_tick`), in projectiles() order.
+    ///   agent contact, has `spawn.spawn_timestamp` at or before that call's `now_tick`, has been
+    ///   stepped to exactly that `now_tick`, and was not listed by an earlier step() since
+    ///   construction, reset() or its last relist(); as projectiles() holds it (its stepped truth
+    ///   state at `now_tick`), in projectiles() order. A round stepped past `now_tick` (after a
+    ///   relist() for a client rebuilt at an earlier tick) waits, unlisted, until a step()'s
+    ///   `now_tick` reaches its stepped tick.
     /// \detail Between relist() calls each such round is listed by exactly one step(), or by none
     ///   when it is removed or hidden before a step() publishes it at or after its fire tick (it
     ///   ended unseen, the server's k_despawn/k_explosion came first, or step()'s own contact test
@@ -368,9 +378,11 @@ class RemoteProjectileReconstructor {
 
     /// \brief Makes every tracked round listable again: the next step() lists (newRounds()) every
     ///   round its rule admits, also those an earlier step() listed, and drops every noted
-    ///   predicted contact. Call it when the prediction that held the listed rounds is replaced
-    ///   (a GameClient rebuilt by a Welcome). Changes nothing else; newRounds() keeps its content
-    ///   until the next step().
+    ///   predicted contact. A round stepped past that step()'s `now_tick` is listed only by the
+    ///   first step() whose `now_tick` reaches its stepped tick (see newRounds()); until then it is
+    ///   unlisted and takes step()'s own contact test. Call it when the prediction that held the
+    ///   listed rounds is replaced (a GameClient rebuilt by a Welcome). Changes nothing else;
+    ///   newRounds() keeps its content until the next step().
     void relist();
 
     /// \brief Notes that the client's prediction ended round `projectile_id` on an agent (or
@@ -383,8 +395,13 @@ class RemoteProjectileReconstructor {
     ///   stepProjectile also ended it on a solid or by expiry; no bounce or detonation of it is
     ///   reported for that tick. A noted contact of a round that attaches holds it, as an
     ///   attaching contact of step()'s own test does (see step()).
+    /// \detail `untouched`: the prediction ended the round without touching an agent's capsule
+    ///   (a proximity detonation, or a kill-guard removal; FedRoundContactKind::k_near). Such a
+    ///   note yields to the round's own end: when the stepProjectile of `contact_tick` ends it (a
+    ///   solid, its fuse or its lifetime), the note is dropped and the round ends as an unhidden
+    ///   round (see step()).
     void notePredictedContact(std::uint64_t projectile_id, TickPoint contact_tick,
-                              Vec3Point<ExactLength> contact_point);
+                              Vec3Point<ExactLength> contact_point, bool untouched = false);
 
     /// \brief Clears every tracked round, the output, bounces(), detonations(),
     ///   leadableDetonations(), unseenEnded(), presentedProjectiles(), clocks() and newRounds();
@@ -425,7 +442,12 @@ class RemoteProjectileReconstructor {
         // Listed by newRounds() since the last relist() or reset().
         bool listed = false;
         // The contact the client's prediction noted (notePredictedContact): tick and point.
-        std::optional<std::pair<TickPoint, Vec3Point<ExactLength>>> predicted_contact;
+        struct NotedContact {
+            TickPoint tick;
+            Vec3Point<ExactLength> point;
+            bool untouched = false;
+        };
+        std::optional<NotedContact> predicted_contact;
     };
     struct TrueState {
         TickPoint tick;

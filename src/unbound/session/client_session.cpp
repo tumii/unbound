@@ -1295,8 +1295,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                     // first), and the rounds it newly knows go to the prediction.
                     WorldState const& predicted_world = client->state();
                     for (FedRoundContact const& contact : predicted.fed_round_contacts) {
-                        remote_reconstructor.notePredictedContact(contact.projectile_id,
-                                                                  contact.tick, contact.position);
+                        remote_reconstructor.notePredictedContact(
+                            contact.projectile_id, contact.tick, contact.position,
+                            contact.kind == FedRoundContactKind::k_near);
                     }
                     remote_reconstructor.step(client->tick(), *active_map,
                                               announced_constraint.value_or(MovementConstraint{}),

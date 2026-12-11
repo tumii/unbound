@@ -163,8 +163,9 @@ namespace unbound {
 ///   as a sound at once, and the detonations of never-hidden rounds
 ///   (leadableDetonations) are led into RemoteExplosionFeed::lead stamped at their tick.
 ///   Remote rounds in prediction: the client predicts with RemoteRoundSource::k_feed; after every
-///   predict step the rounds it ended on an agent (PredictedTick::fed_round_contacts) are noted
-///   with the reconstructor before it steps, which hides them there; after every reconstructor
+///   predict step the rounds it ended on or near an agent (PredictedTick::fed_round_contacts,
+///   k_near ones noted as untouched) are noted with the reconstructor before it steps, which
+///   hides them there; after every reconstructor
 ///   step at the client's tick newRounds() goes to addRemoteRounds; a rebuilt client gets every
 ///   tracked round again (relist); and every k_explosion/k_despawn of its own or of another
 ///   agent's agent-minted id ends that round in the prediction (endRound).

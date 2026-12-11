@@ -12,6 +12,7 @@
 #include <utility>
 
 #include "src/unbound/client/remote_projectile_reconstructor.hpp"
+#include "src/unbound/client/round_contact.hpp"
 #include "src/unbound/net/game_events.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/physics/action_gate.hpp"
@@ -72,6 +73,25 @@ bool leadableOwnBlast(ExplosionEvent const& explosion, std::uint64_t local_agent
         if (distanceMm(round->live.position, centre) <= bound) return false;
     }
     return true;
+}
+
+/// \brief The agent whose proximity detonated `round` in the step that produced `result`, or
+///   nothing: `round` (an element of `result.projectiles`) ended this step (should_despawn) without
+///   a struck agent, and firstAgentContact of it with should_despawn cleared, against every agent
+///   of `result` at `result.tick`, is a k_proximity contact (the kernel's proximity gate).
+std::optional<std::uint64_t> proximityAgent(ProjectileState const& round,
+                                            WorldState const& result) {
+    if (!round.live.should_despawn || round.scratch.struck_agent.has_value()) return std::nullopt;
+    ProjectileState probe = round;
+    probe.live.should_despawn = false;
+    std::vector<ContactTarget> targets;
+    targets.reserve(result.agents.size());
+    for (PlayerState const& agent : result.agents) {
+        targets.push_back(contactTargetOf(agent, result.tick));
+    }
+    std::optional<RoundContact> const contact = firstAgentContact(probe, result.tick, targets);
+    if (!contact.has_value() || contact->kind != RoundContactKind::k_proximity) return std::nullopt;
+    return contact->agent_id;
 }
 
 }  // namespace
@@ -293,7 +313,7 @@ WorldState GameClient::stepGuarded(WorldState const& start, WorldInput const& in
     std::optional<WorldState> reduced;
     for (;;) {
         WorldState const& from = reduced.has_value() ? *reduced : start;
-        std::vector<std::uint64_t> lethal;
+        std::vector<std::pair<std::uint64_t, std::uint64_t>> lethal;
         for (DamageEvent const& damage : events->damage) {
             auto const has_target = [&](WorldState const& world) {
                 return std::ranges::any_of(world.agents, [&](PlayerState const& agent) {
@@ -306,16 +326,18 @@ WorldState GameClient::stepGuarded(WorldState const& start, WorldInput const& in
                     return round.spawn.id == damage.projectile_id &&
                            isRemoteAgentRound(round, m_local_agent_id);
                 });
-            if (by_remote_round &&
-                std::ranges::find(lethal, damage.projectile_id) == lethal.end()) {
-                lethal.push_back(damage.projectile_id);
+            if (by_remote_round && std::ranges::none_of(lethal, [&](auto const& entry) {
+                    return entry.first == damage.projectile_id;
+                })) {
+                lethal.emplace_back(damage.projectile_id, damage.target_agent);
             }
         }
         if (lethal.empty()) return next;
         if (guarded != nullptr) appendFedContacts(from, next, lethal, guarded);
         if (!reduced.has_value()) reduced = start;
         std::erase_if(reduced->projectiles, [&](ProjectileState const& round) {
-            return std::ranges::find(lethal, round.spawn.id) != lethal.end();
+            return std::ranges::any_of(
+                lethal, [&](auto const& entry) { return entry.first == round.spawn.id; });
         });
         *events = WorldStepEvents{};
         next = stepWorld(*reduced, input, *m_map, /*timing_out=*/nullptr, events, debug_out,
@@ -324,12 +346,15 @@ WorldState GameClient::stepGuarded(WorldState const& start, WorldInput const& in
 }
 
 void GameClient::appendFedContacts(WorldState const& start, WorldState const& result,
-                                   std::span<std::uint64_t const> only,
+                                   std::span<std::pair<std::uint64_t, std::uint64_t> const> removed,
                                    std::vector<FedRoundContact>* out) const {
     for (ProjectileState const& round : result.projectiles) {
         if (!isRemoteAgentRound(round, m_local_agent_id)) continue;
-        if (!only.empty() && std::ranges::find(only, round.spawn.id) == only.end()) continue;
+        auto const removal = std::ranges::find_if(
+            removed, [&](auto const& entry) { return entry.first == round.spawn.id; });
+        if (!removed.empty() && removal == removed.end()) continue;
         std::optional<std::uint64_t> agent;
+        FedRoundContactKind kind = FedRoundContactKind::k_struck;
         if (round.live.should_despawn && round.scratch.struck_agent.has_value()) {
             agent = *round.scratch.struck_agent;
         } else if (round.live.motion == ProjectileMotion::k_attached) {
@@ -339,13 +364,20 @@ void GameClient::appendFedContacts(WorldState const& start, WorldState const& re
             if (before == start.projectiles.end() ||
                 before->live.motion != ProjectileMotion::k_attached) {
                 agent = round.live.attached_agent;
+                kind = FedRoundContactKind::k_attached;
             }
+        }
+        if (!agent.has_value()) {
+            agent = proximityAgent(round, result);
+            if (!agent.has_value() && removal != removed.end()) agent = removal->second;
+            kind = FedRoundContactKind::k_near;
         }
         if (!agent.has_value()) continue;
         out->push_back(FedRoundContact{.projectile_id = round.spawn.id,
                                        .agent_id = *agent,
                                        .tick = result.tick,
-                                       .position = round.live.position});
+                                       .position = round.live.position,
+                                       .kind = kind});
     }
 }
 
