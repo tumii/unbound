@@ -110,6 +110,10 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
         port, link.socketBuffers(),
         platform::SocketBufferSizes{.send_bytes = UdpChannel::k_requested_send_buffer_bytes,
                                     .receive_bytes = UdpChannel::k_requested_receive_buffer_bytes});
+    ResolvedAdminPassword const admin = resolveAdminPassword(
+        serve_settings.admin_password,
+        (std::uint64_t{std::random_device{}()} << 32) ^ std::random_device{}());
+    std::printf("[net] %s\n", adminPasswordLine(admin).c_str());
     app::HostPortMapping const port_mapping(upnp_enabled, port);
     std::printf("[net] waiting for a joiner to --connect\n");
 
@@ -143,7 +147,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
     host.setRespawnDelay(respawn_delay_s);
     host.setSpawnReservationDistance(spawn_reservation_distance_m);
     host.setSliceViewAllowed(serve_settings.slice_view_allowed);
-    host.setAdminPassword(serve_settings.admin_password);
+    host.setAdminPassword(admin.password);
     // The host's own ego joins bodiless like anyone else: makeWorld's ego is
     // removed again here and the join funnel (team -> loadout -> spawn) is what
     // builds the first body.
@@ -256,7 +260,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
     // Every agent's last observed position, where a k_kill's death cue is placed.
     std::map<std::uint64_t, SoundVec3> kill_positions;
     session_view.setWorld(
-        host.state(), k_ego_agent_id, Vec3i{},
+        host.state(), k_ego_agent_id, {},
         sessionBodilessKind(host.matchState(), host.localTeam(), /*has_id=*/true,
                             worldHasAgent(host.state(), k_ego_agent_id), watching_by_choice),
         host.localTeam());
@@ -492,7 +496,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
         SoundScene live_scene =
             collectSoundScene(host.state(), TapeState{1.0, spool.live_epoch_ns}, host_now_ns);
         session_view.setWorld(
-            host.state(), k_ego_agent_id, Vec3i{},
+            host.state(), k_ego_agent_id, {},
             sessionBodilessKind(host.matchState(), host.localTeam(), /*has_id=*/true,
                                 worldHasAgent(host.state(), k_ego_agent_id), watching_by_choice),
             local_team);

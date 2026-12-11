@@ -257,6 +257,9 @@ void runPhysicsThread(
     std::int64_t last_applied_snapshot_ns = -1;
     std::int64_t target_client_ns = 0;  // the predicted tick the client paces toward
     CorrectionSmoother smoother;
+    OwnRoundOffsets own_round_offsets;
+    RemoteCorrections remote_corrections;
+    RemoteLookSmoother remote_looks;
     // Single machine: the rendered world is this machine's own truth, so all
     // its fire/explosion sounds are local-origin.
     SoundDiffer sound_differ;
@@ -287,6 +290,9 @@ void runPhysicsThread(
         last_applied_snapshot_ns = -1;
         target_client_ns = toNanos(server.state().tick) + client_lead_ticks * k_tick_ns;
         smoother.reset();
+        own_round_offsets.reset();
+        remote_corrections.reset();
+        remote_looks.reset();
         sound_differ.reset();
     };
     if (networked) rebuild_client();
@@ -301,7 +307,7 @@ void runPhysicsThread(
         return networked ? client->presentation() : server.presentation();
     };
     session_view.setWorld(
-        rendered_world(), k_ego_agent_id, Vec3i{},
+        rendered_world(), k_ego_agent_id, {},
         sessionBodilessKind(server.matchStateData(), session_team, /*has_id=*/true,
                             worldHasAgent(rendered_world(), k_ego_agent_id), watching_by_choice),
         session_team);
@@ -319,7 +325,7 @@ void runPhysicsThread(
         kill_positions.clear();
         if (networked) rebuild_client();
         session_view.setWorld(
-            rendered_world(), k_ego_agent_id, Vec3i{},
+            rendered_world(), k_ego_agent_id, {},
             sessionBodilessKind(server.matchStateData(), session_team, /*has_id=*/true,
                                 worldHasAgent(rendered_world(), k_ego_agent_id),
                                 watching_by_choice),
@@ -567,10 +573,13 @@ void runPhysicsThread(
                     // Measure how far the reconcile moved the predicted ego and
                     // hand the delta to the render-side smoother.
                     auto const before = localAgentPositionMm(client->state(), k_ego_agent_id);
+                    auto const before_all = agentPositionsMm(client->state());
                     bool const full =
                         (sections & SnapshotSections::k_full) == SnapshotSections::k_full;
                     client->applySnapshot(snapshot, full, decodeSnapshotActionsReceived(datagram));
                     auto const after = localAgentPositionMm(client->state(), k_ego_agent_id);
+                    remote_corrections.onReconcile(before_all, agentPositionsMm(client->state()),
+                                                   k_ego_agent_id);
                     if (before && after) {
                         smoother.onCorrection(*before, *after);
                     } else {
@@ -697,9 +706,18 @@ void runPhysicsThread(
         // Projectile pruning (despawned/expired) is stepWorld's job, done at the
         // *start* of the next tick -- so an impact this tick is still published
         // (and rendered/trailed) at its true impact point first.
-        smoother.decay();
+        RenderSmoothing smoothing;
+        if (networked) {
+            smoothing.ego = smoother.advanceTick();
+            own_round_offsets.advanceTick(client->state(), k_ego_agent_id, smoothing.ego);
+            smoothing.rounds = own_round_offsets.offsets();
+            remote_corrections.advanceTick();
+            remote_looks.advanceTick(client->state(), k_ego_agent_id);
+            smoothing.agents = remote_corrections.offsets();
+            smoothing.looks = remote_looks.looks();
+        }
         session_view.setWorld(
-            rendered_world(), k_ego_agent_id, smoother.offsetMm(),
+            rendered_world(), k_ego_agent_id, smoothing,
             sessionBodilessKind(server.matchStateData(), session_team, /*has_id=*/true,
                                 worldHasAgent(rendered_world(), k_ego_agent_id),
                                 watching_by_choice),

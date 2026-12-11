@@ -81,12 +81,11 @@ struct Rig {
     }
 
     void watch() {
-        live_view.setWorld(worldAt(m_ticks), k_unspawned_agent_id, Vec3i{0, 0, 0},
-                           ui::BodilessKind::k_watching, k_spectator_team);
+        live_view.setWorld(worldAt(m_ticks), k_unspawned_agent_id, {}, ui::BodilessKind::k_watching,
+                           k_spectator_team);
     }
     void play() {
-        live_view.setWorld(worldAt(m_ticks), k_agent_id, Vec3i{0, 0, 0}, ui::BodilessKind::k_owed,
-                           1);
+        live_view.setWorld(worldAt(m_ticks), k_agent_id, {}, ui::BodilessKind::k_owed, 1);
     }
 
     void step(SnapshotBuffer<PlaybackCommand> const* cmds = nullptr,

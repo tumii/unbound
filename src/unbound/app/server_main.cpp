@@ -104,7 +104,7 @@ int main(int argc, char** argv) {
             .value_or(unbound::replay::Fidelity::k_low),
         config.record_replays, false, unbound::platform::resolveRuntimePath("replays")};
     unbound::platform::installStopHandlers();
-    unbound::runDedicatedServer(
+    return unbound::runDedicatedServer(
         &map,
         unbound::ServeSettings{config.server_name, unbound::mapFilePath(config.map_path),
                                config.max_players,
@@ -114,5 +114,4 @@ int main(int argc, char** argv) {
         config.spawn_reservation_distance_m, config.bots, config.bot_team, config.upnp,
         unbound::ServeProfile{args.profile_out, args.profile_seconds,
                               unbound::app::commandLineText("unbound-server", argc, argv)});
-    return 0;
 }

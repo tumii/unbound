@@ -7,6 +7,7 @@
 #include <span>
 #include <vector>
 
+#include "src/unbound/client/round_contact.hpp"
 #include "src/unbound/net/game_events.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/units.hpp"
@@ -33,6 +34,15 @@ inline constexpr NanosecondI64 k_remote_beam_linger = 200'000'000 * ns;
 ///   above the server's despawn's normal arrival, below anything a player reads as a mine).
 inline constexpr NanosecondI64 k_remote_settled_mine_linger = 1'000'000'000 * ns;
 
+/// \brief How many ticks of contact targets the reconstructor keeps (step()): a catch-up tick
+///   older than that is not tested for agent contact.
+inline constexpr int k_contact_history_ticks = 64;
+/// \brief How long past the round trip a round hidden on a predicted agent contact waits for the
+///   server's end event before it is shown again.
+inline constexpr NanosecondI64 k_hidden_round_grace = 120'000'000 * ns;
+/// \brief The round trip the reconstructor assumes until setRoundTrip is called.
+inline constexpr NanosecondI64 k_default_round_trip = 200'000'000 * ns;
+
 /// \brief A remote round the reconstructor removed without ever publishing it in projectiles().
 struct UnseenRemoteRound {
     std::uint64_t id = 0;
@@ -52,12 +62,17 @@ struct UnseenRemoteRound {
 /// \brief Reconstructs REMOTE agents' projectiles on the networked client by re-simulating them
 ///   from reliable fire events instead of sampling their positions from 20 Hz snapshots.
 /// \detail Gives full-rate, sub-tick-correct remote projectiles for presentation/effect-timing
-///   ONLY -- damage/death stay server-authoritative.
+///   ONLY -- damage/death stay server-authoritative. A round is hidden where it meets an agent as
+///   the client predicts that agent (step()), so it never flies on through its target.
 class RemoteProjectileReconstructor {
    public:
     /// \brief Creates a reconstructor with no tracked rounds that ignores the shots of
     ///   `local_agent_id` (those are predicted by GameClient).
     explicit RemoteProjectileReconstructor(std::uint64_t local_agent_id);
+
+    /// \brief Sets the round trip used to un-hide a round (step()). Kept by reset().
+    /// \detail A negative `round_trip` counts as 0.
+    void setRoundTrip(NanosecondI64 round_trip);
 
     /// \brief Processes delivered events: spawns a tracked round on `k_fire` from a remote owner
     ///   (a `k_fire` whose `owner == local_agent_id` is ignored -- that shot is predicted by
@@ -74,6 +89,9 @@ class RemoteProjectileReconstructor {
     ///   tick, and the next step() steps the round on while its stepped tick is below min(event
     ///   tick, now_tick) and it has not hit a solid or outlived its lifetime, then removes it. A
     ///   published non-beam round is removed at once, as before.
+    /// \detail A `k_despawn`/`k_explosion` for a hidden round (step()) that a step already output
+    ///   at its contact removes it at once, as a published round; one for a hidden round never
+    ///   output is recorded as for any unpublished round.
     /// \detail A `k_attach` event for a tracked round whose weapon sticks
     ///   (`weapon::behavior(weapon) == k_sticky`) and that has not finished makes it `k_attached`
     ///   to the event's `attached_agent` with the event's `attach_offset` and its weapon's
@@ -86,6 +104,8 @@ class RemoteProjectileReconstructor {
     ///   `k_attached` before its first step, so the first catch-up tick of the next `step` carries
     ///   it from the muzzle onto the agent. A `k_attach` for an untracked id, or for a tracked
     ///   round whose weapon does not stick (only a malformed peer sends that), is ignored.
+    ///   A `k_attach` that attaches a hidden round (step()) also shows it again: it then rides the
+    ///   agent as every attached round, and a held round is caught up from its contact tick.
     /// \detail SPAWN-TICK CONVENTION: the `k_fire` case
     ///   seeds the tracked round's own state directly off the wire event (`prev_position ==
     ///   position == e.position`, the muzzle, zero steps taken) but records its `stepped_to` as ONE
@@ -150,6 +170,33 @@ class RemoteProjectileReconstructor {
     ///   of the agent in `agents` whose `spawn.agent_id` equals its `spawn.owner`, else 0; it is
     ///   kept after. A round that ends unseen in the step call that would first publish it gets
     ///   its team the same way, and its `unseenEnded()` entry carries it.
+    /// \detail Contact targets: the call first stores contactTargetOf(a, now_tick) of every `a` in
+    ///   `agents` as the targets of `now_tick` (replacing an earlier call's for that tick) and
+    ///   forgets every stored tick t with t <= now_tick - k_contact_history_ticks ticks or
+    ///   t > now_tick.
+    /// \detail Hiding: after each catch-up stepProjectile at tick `next`, a round that was never
+    ///   hidden and for which targets of `next` are stored is tested with firstAgentContact. On a
+    ///   contact the round is hidden from `next`: that tick's bounce and detonation are not
+    ///   reported, and the round keeps being stepped (catch-up, carry, settle, end tests) without
+    ///   reports or contact tests while hidden. The first step() output after the contact lists it
+    ///   once at its contact state (its stepped state at `next` with position = the contact point
+    ///   and should_despawn true); later outputs omit it. A beam-kind round (isBeamProjectile) is
+    ///   never hidden: a contact finishes it at that tick at its contact state, frozen for
+    ///   k_remote_beam_linger as after a solid hit, with no detonation reported.
+    /// \detail A round whose contact `attaches` (RoundContact::attaches) is held: it is not
+    ///   stepped while hidden (it stays at its state of tick `next`), and once a k_attach or the
+    ///   timeout below shows it again, the next call catches it up from `next` like any round
+    ///   stepped behind `now_tick` (riding its agent after a k_attach). A held round with a
+    ///   despawn/explosion recorded while unpublished is removed by the next call.
+    /// \detail Showing again: at the start of a call, before any catch-up, a hidden round with
+    ///   now_tick - its contact tick >= the round trip (setRoundTrip) + k_hidden_round_grace is
+    ///   no longer hidden: it is output at its stepped state and reports again from its next
+    ///   catch-up tick. A round is hidden at most once: once shown again it is never
+    ///   contact-tested.
+    /// \detail A hidden round whose stepped state ends (solid, lifetime, settled-mine linger) is
+    ///   removed without a report; if no output ever listed it, unseenEnded() lists it with
+    ///   end_position = its contact point and end_tick = its contact tick. The same holds for an
+    ///   unpublished round with a recorded despawn/explosion that hid during its stepping.
     void step(TickPoint now_tick, GameMap const& map, MovementConstraint const& constraint,
               std::vector<DeployableState> const& deployables,
               std::vector<PlayerState> const& agents,
@@ -162,7 +209,8 @@ class RemoteProjectileReconstructor {
     ///   round's owner, id, weapon, position and velocity after that stepProjectile call) per
     ///   stepProjectile call in that step() whose result had bounced_this_tick, catch-up ticks
     ///   included, in tracked order then tick order. Empty before the first step(), after reset(),
-    ///   and after a step() without bounces. ingest() does not change it.
+    ///   and after a step() without bounces. ingest() does not change it. Ticks at which the
+    ///   round was hidden (step()) are not reported.
     [[nodiscard]] std::vector<BounceEvent> const& bounces() const;
 
     /// \brief The detonations of the last step() call: one ExplosionEvent (tick = the stepped tick,
@@ -171,8 +219,13 @@ class RemoteProjectileReconstructor {
     ///   yieldPropertiesForWeapon(weapon).has_explosion, catch-up ticks included, in tracked order
     ///   then tick order. A round removed by a lifetime expiry or by ingest() (the server's
     ///   k_explosion/k_despawn) is not a detonation. Empty before the first step(), after reset(),
-    ///   and after a step() without one. ingest() does not change it.
+    ///   and after a step() without one. ingest() does not change it. Ticks at which the round
+    ///   was hidden (step()) are not reported.
     [[nodiscard]] std::vector<ExplosionEvent> const& detonations() const;
+    /// \brief The entries of detonations(), in order, whose round was never hidden on an agent
+    ///   contact (step()): the detonations the client may show before the server's event.
+    ///   Replaced by every step(); empty before the first step() and after reset().
+    [[nodiscard]] std::vector<ExplosionEvent> const& leadableDetonations() const;
     /// \brief The rounds removed since the previous step() call (by ingest or by this step) that no
     ///   step() ever published, in removal order; replaced by every step(). Never a beam kind.
     ///   Empty before the first step() and after reset().
@@ -182,8 +235,9 @@ class RemoteProjectileReconstructor {
     ///   position and tick (including the step in which it hit a solid or outlived its lifetime),
     ///   or the muzzle and the fire tick when it was never stepped.
     [[nodiscard]] std::vector<UnseenRemoteRound> const& unseenEnded() const;
-    /// \brief Clears every tracked round, the output, bounces(), detonations() and unseenEnded();
-    ///   on rejoin/respawn.
+    /// \brief Clears every tracked round, the output, bounces(), detonations(),
+    ///   leadableDetonations() and unseenEnded(); on rejoin/respawn. Also forgets every stored
+    ///   contact target and hidden round; the round trip stays.
     void reset();
 
    private:
@@ -200,6 +254,18 @@ class RemoteProjectileReconstructor {
         bool published = false;
         std::optional<TickPoint> despawn_tick;
         std::optional<TickPoint> settled_at;
+        // The contact tick while the round is hidden on a predicted agent contact.
+        std::optional<TickPoint> hidden_since;
+        // Its stepped state at the contact tick, moved to the contact point, should_despawn set.
+        ProjectileState contact_state;
+        bool contact_published = false;
+        bool ever_hidden = false;
+        // A contact that attaches: the round is not stepped while hidden.
+        bool contact_holds = false;
+    };
+    struct TickTargets {
+        TickPoint tick;
+        std::vector<ContactTarget> targets;
     };
 
     std::uint64_t m_local_agent_id;
@@ -207,6 +273,9 @@ class RemoteProjectileReconstructor {
     std::vector<ProjectileState> m_output;
     std::vector<BounceEvent> m_bounces;
     std::vector<ExplosionEvent> m_detonations;
+    std::vector<ExplosionEvent> m_leadable;
+    std::vector<TickTargets> m_contact_targets;
+    NanosecondI64 m_round_trip = k_default_round_trip;
     std::vector<UnseenRemoteRound> m_unseen;
 };
 

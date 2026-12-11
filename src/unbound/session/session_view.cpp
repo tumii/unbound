@@ -3,6 +3,7 @@
 #include "src/unbound/session/session_view.hpp"
 
 #include <algorithm>
+#include <map>
 #include <utility>
 
 #include "src/unbound/net/messages.hpp"
@@ -10,9 +11,23 @@
 #include "unbound/common/units.hpp"
 #include "unbound/kinematics/constraint.hpp"
 #include "unbound/kinematics/tuning.hpp"
+#include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
+#include "unbound/state/flag.hpp"
+#include "unbound/state/projectile.hpp"
 
 namespace unbound {
+
+namespace {
+
+/// \brief Adds a whole-mm render offset to `point`, per axis with exactLengthFromMm.
+void displaceMm(Vec3Point<ExactLength>& point, Vec3i const& offset_mm) {
+    point = Vec3Point<ExactLength>{point.x + exactLengthFromMm(offset_mm.x),
+                                   point.y + exactLengthFromMm(offset_mm.y),
+                                   point.z + exactLengthFromMm(offset_mm.z)};
+}
+
+}  // namespace
 
 void SessionViewBuilder::setForcedTeamMoves(std::uint32_t count) {
     m_forced_team_moves = count;
@@ -45,7 +60,7 @@ void SessionViewBuilder::setLocalDeath(LocalDeathView local_death) {
 }
 
 void SessionViewBuilder::setWorld(WorldState const& world, std::uint64_t local_agent_id,
-                                  Vec3i const& offset_mm, ui::BodilessKind bodiless_kind,
+                                  RenderSmoothing const& smoothing, ui::BodilessKind bodiless_kind,
                                   std::uint8_t server_team) {
     LocalPlayerView local;
     local.bodiless_kind = bodiless_kind;
@@ -64,11 +79,61 @@ void SessionViewBuilder::setWorld(WorldState const& world, std::uint64_t local_a
             others.push_back(agent);
         }
     }
+    std::vector<ProjectileState> projectiles = world.projectiles;
+    std::vector<FlagState> flags = world.flags;
+    std::map<std::uint64_t, RenderOffset const*> carriers;
     if (local.has_body) {
-        local.state.live.body.position = Vec3Point<ExactLength>{
-            local.state.live.body.position.x + exactLengthFromMm(offset_mm.x),
-            local.state.live.body.position.y + exactLengthFromMm(offset_mm.y),
-            local.state.live.body.position.z + exactLengthFromMm(offset_mm.z)};
+        carriers[local_agent_id] = &smoothing.ego;
+        displaceMm(local.state.live.body.position, smoothing.ego.position_mm);
+        displaceMm(local.state.live.body.prev_position, smoothing.ego.prev_position_mm);
+    }
+    for (PlayerState& other : others) {
+        std::uint64_t const id = other.spawn.agent_id;
+        if (id == local_agent_id) continue;
+        if (auto const entry = smoothing.agents.find(id); entry != smoothing.agents.end()) {
+            carriers.try_emplace(id, &entry->second);
+            displaceMm(other.live.body.position, entry->second.position_mm);
+            displaceMm(other.live.body.prev_position, entry->second.prev_position_mm);
+        }
+        if (auto const entry = smoothing.looks.find(id); entry != smoothing.looks.end()) {
+            other.live.look.view_yaw = entry->second.yaw;
+            other.live.look.view_pitch = entry->second.pitch;
+            other.live.look.aim_target.reset();
+        }
+    }
+    auto const carrier_offset = [&carriers](std::uint64_t id) -> RenderOffset const* {
+        auto const found = carriers.find(id);
+        return found == carriers.end() ? nullptr : found->second;
+    };
+    auto const move_hooked_rope = [&carrier_offset](PlayerState& agent) {
+        AgentGrapple& rope = agent.live.grapple;
+        if (rope.phase != GrapplePhase::k_attached || rope.target != GrappleTargetKind::k_agent ||
+            rope.target_id == agent.spawn.agent_id) {
+            return;
+        }
+        if (RenderOffset const* offset = carrier_offset(rope.target_id); offset != nullptr) {
+            displaceMm(rope.anchor, offset->position_mm);
+        }
+    };
+    for (PlayerState& other : others) move_hooked_rope(other);
+    if (local.has_body) move_hooked_rope(local.state);
+    for (FlagState& flag : flags) {
+        if (flag.live.phase != FlagPhase::k_carried) continue;
+        if (RenderOffset const* offset = carrier_offset(flag.live.holder); offset != nullptr) {
+            displaceMm(flag.live.position, offset->position_mm);
+        }
+    }
+    for (ProjectileState& round : projectiles) {
+        RenderOffset const* offset = nullptr;
+        if (round.live.motion == ProjectileMotion::k_attached) {
+            offset = carrier_offset(round.live.attached_agent);
+        } else if (round.live.motion == ProjectileMotion::k_free) {
+            auto const entry = smoothing.rounds.find(round.spawn.id);
+            if (entry != smoothing.rounds.end()) offset = &entry->second;
+        }
+        if (offset == nullptr) continue;
+        displaceMm(round.live.position, offset->position_mm);
+        displaceMm(round.live.prev_position, offset->prev_position_mm);
     }
     // No local body (unspawned/dead client, or a spectator): has_body=false drives the app's
     // bird's-eye respawn picker explicitly. The armor zeroing stays purely for DISPLAY parity --
@@ -86,10 +151,11 @@ void SessionViewBuilder::setWorld(WorldState const& world, std::uint64_t local_a
     m_view.constraint = effectiveConstraint(world);
     m_view.local = local;
     m_view.others = std::make_shared<std::vector<PlayerState> const>(std::move(others));
-    m_view.projectiles = std::make_shared<std::vector<ProjectileState> const>(world.projectiles);
+    m_view.projectiles =
+        std::make_shared<std::vector<ProjectileState> const>(std::move(projectiles));
     m_view.explosions = std::make_shared<std::vector<Explosion> const>(world.explosions);
     m_view.deployables = std::make_shared<std::vector<DeployableState> const>(world.deployables);
-    m_view.flags = std::make_shared<std::vector<FlagState> const>(world.flags);
+    m_view.flags = std::make_shared<std::vector<FlagState> const>(std::move(flags));
     m_view.rubber_patches = std::make_shared<std::vector<RubberPatch> const>(world.rubber_patches);
 }
 

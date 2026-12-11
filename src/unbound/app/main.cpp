@@ -839,7 +839,7 @@ int main(int argc, char** argv) {
             return 1;
         }
         unbound::platform::installStopHandlers();
-        unbound::runDedicatedServer(
+        return unbound::runDedicatedServer(
             &map,
             unbound::ServeSettings{config.server_name, unbound::mapFilePath(config.map_path),
                                    config.max_players,
@@ -850,7 +850,6 @@ int main(int argc, char** argv) {
             config.bot_team, config.upnp,
             unbound::ServeProfile{net.profile_out, net.profile_seconds,
                                   unbound::app::commandLineText("play", argc, argv)});
-        return 0;
     }
 
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO)) {

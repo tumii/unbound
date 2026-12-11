@@ -3,6 +3,7 @@
 #include "src/unbound/client/remote_projectile_reconstructor.hpp"
 
 #include <algorithm>
+#include <utility>
 
 #include "src/unbound/physics/deployable_step.hpp"
 #include "src/unbound/physics/solid_set.hpp"
@@ -60,6 +61,8 @@ void RemoteProjectileReconstructor::ingest(std::vector<NetGameEvent> const& even
                     [&](Tracked const& t) { return t.state.spawn.id == e.projectile_id; });
                 if (it == m_tracked.end() || it->finished_at.has_value()) break;
                 if (projectileBehavior(it->state) != weapon::ImpactBehavior::k_sticky) break;
+                it->hidden_since.reset();
+                it->contact_holds = false;
                 weapon::Fuse const* const fuse = extension<weapon::Fuse>(it->state.spawn.weapon);
                 it->state.live.motion = ProjectileMotion::k_attached;
                 it->state.live.attached_agent = e.attached_agent;
@@ -102,7 +105,31 @@ void RemoteProjectileReconstructor::step(TickPoint now_tick, GameMap const& map,
     SolidSet const solids{map, deployable_solids};
     m_bounces.clear();
     m_detonations.clear();
+    m_leadable.clear();
     m_unseen.clear();
+
+    std::erase_if(m_contact_targets, [&](TickTargets const& entry) {
+        return entry.tick == now_tick ||
+               entry.tick <= now_tick - k_contact_history_ticks * k_physics_tick_ns * ns ||
+               entry.tick > now_tick;
+    });
+    TickTargets current{.tick = now_tick, .targets = {}};
+    current.targets.reserve(agents.size());
+    for (PlayerState const& a : agents) current.targets.push_back(contactTargetOf(a, now_tick));
+    m_contact_targets.push_back(std::move(current));
+    auto const targets_at = [&](TickPoint tick) -> std::vector<ContactTarget> const* {
+        auto const it = std::ranges::find_if(
+            m_contact_targets, [&](TickTargets const& entry) { return entry.tick == tick; });
+        return it == m_contact_targets.end() ? nullptr : &it->targets;
+    };
+
+    for (Tracked& t : m_tracked) {
+        if (t.hidden_since.has_value() &&
+            now_tick - *t.hidden_since >= m_round_trip + k_hidden_round_grace) {
+            t.hidden_since.reset();
+            t.contact_holds = false;
+        }
+    }
 
     for (Tracked& t : m_tracked) {
         if (t.published) continue;
@@ -111,9 +138,21 @@ void RemoteProjectileReconstructor::step(TickPoint now_tick, GameMap const& map,
         t.state.spawn.owner_team = owner == agents.end() ? 0 : owner->spawn.team_id;
     }
 
+    // ISSUE 26-12-11-67 a published round hiding and ending in one step is never shown
     auto const report_unseen = [&](Tracked const& t) {
         if (t.published) return;
         bool const stepped = t.stepped_to >= t.state.spawn.spawn_timestamp;
+        if (t.hidden_since.has_value()) {
+            m_unseen.push_back(UnseenRemoteRound{.id = t.state.spawn.id,
+                                                 .weapon = t.state.spawn.weapon,
+                                                 .muzzle = t.muzzle,
+                                                 .spawn_tick = t.state.spawn.spawn_timestamp,
+                                                 .end_position = t.contact_state.live.position,
+                                                 .end_tick = *t.hidden_since,
+                                                 .owner = t.state.spawn.owner,
+                                                 .owner_team = t.state.spawn.owner_team});
+            return;
+        }
         m_unseen.push_back(
             UnseenRemoteRound{.id = t.state.spawn.id,
                               .weapon = t.state.spawn.weapon,
@@ -134,22 +173,49 @@ void RemoteProjectileReconstructor::step(TickPoint now_tick, GameMap const& map,
         bool const deferred = !beam && t.despawn_tick.has_value();
         TickPoint const target = deferred ? std::min(*t.despawn_tick, now_tick) : now_tick;
         int steps = 0;
-        while (steps < k_max_catchup_ticks &&
+        while (steps < k_max_catchup_ticks && !t.contact_holds &&
                (t.stepped_to < target || (beam && t.despawn_requested))) {
             TickPoint const next = tickFromNanos(toNanos(t.stepped_to) + k_physics_tick_ns);
             t.state = stepProjectile(t.state, map, next, constraint, solids, rubber_patches);
-            if (t.state.scratch.bounced_this_tick) {
+            std::vector<ContactTarget> const* const targets =
+                t.ever_hidden ? nullptr : targets_at(next);
+            std::optional<RoundContact> const contact =
+                targets == nullptr ? std::nullopt : firstAgentContact(t.state, next, *targets);
+            if (contact.has_value() && beam) {
+                t.state.live.position = contact->point;
+                t.state.live.should_despawn = false;
+                t.stepped_to = next;
+                t.finished_at = next;
+                return false;
+            }
+            if (contact.has_value()) {
+                t.hidden_since = next;
+                t.ever_hidden = true;
+                t.contact_published = false;
+                t.contact_state = t.state;
+                t.contact_state.live.position = contact->point;
+                t.contact_state.live.should_despawn = true;
+                if (contact->attaches) {
+                    t.contact_holds = true;
+                    t.stepped_to = next;
+                    break;
+                }
+            }
+            bool const hidden = t.hidden_since.has_value();
+            if (t.state.scratch.bounced_this_tick && !hidden) {
                 m_bounces.push_back(BounceEvent{next, t.state.spawn.owner, t.state.spawn.id,
                                                 t.state.spawn.weapon, t.state.live.position,
                                                 t.state.live.velocity});
             }
-            if (t.state.live.should_despawn &&
+            if (t.state.live.should_despawn && !hidden &&
                 yieldPropertiesForWeapon(t.state.spawn.weapon).has_explosion) {
-                m_detonations.push_back(ExplosionEvent{.tick = next,
-                                                       .owner = t.state.spawn.owner,
-                                                       .projectile_id = t.state.spawn.id,
-                                                       .weapon = t.state.spawn.weapon,
-                                                       .position = t.state.live.position});
+                ExplosionEvent const detonation{.tick = next,
+                                                .owner = t.state.spawn.owner,
+                                                .projectile_id = t.state.spawn.id,
+                                                .weapon = t.state.spawn.weapon,
+                                                .position = t.state.live.position};
+                m_detonations.push_back(detonation);
+                if (!t.ever_hidden) m_leadable.push_back(detonation);
             }
             if (t.state.live.motion == ProjectileMotion::k_attached) {
                 std::vector<ProjectileState> carried{t.state};
@@ -182,6 +248,13 @@ void RemoteProjectileReconstructor::step(TickPoint now_tick, GameMap const& map,
     m_output.clear();
     m_output.reserve(m_tracked.size());
     for (Tracked& t : m_tracked) {
+        if (t.hidden_since.has_value()) {
+            if (t.contact_published) continue;
+            t.contact_published = true;
+            t.published = true;
+            m_output.push_back(t.contact_state);
+            continue;
+        }
         t.published = true;
         m_output.push_back(t.state);
     }
@@ -197,6 +270,14 @@ std::vector<ExplosionEvent> const& RemoteProjectileReconstructor::detonations() 
     return m_detonations;
 }
 
+std::vector<ExplosionEvent> const& RemoteProjectileReconstructor::leadableDetonations() const {
+    return m_leadable;
+}
+
+void RemoteProjectileReconstructor::setRoundTrip(NanosecondI64 round_trip) {
+    m_round_trip = std::max(round_trip, NanosecondI64{0 * ns});
+}
+
 std::vector<UnseenRemoteRound> const& RemoteProjectileReconstructor::unseenEnded() const {
     return m_unseen;
 }
@@ -207,6 +288,8 @@ void RemoteProjectileReconstructor::reset() {
     m_output.clear();
     m_bounces.clear();
     m_detonations.clear();
+    m_leadable.clear();
+    m_contact_targets.clear();
 }
 
 }  // namespace unbound

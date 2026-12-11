@@ -1,6 +1,6 @@
 # PLAN-remote-catch-up-a: remote blasts catch up by time warp, and remote rounds stop at their targets
 
-Status: ready
+Status: done
 Pair: normal
 Backlog source: docs/reports/2026-12-11-netcode-feels-local.md (section 1 "Remote presentation", section 2 plan `remote-catch-up`, section 3 S5) plus the audit docs/reports/2026-12-10-netcode-16v16-audit.md (rows 6 and 7). Developer rule: "local feel must be ping independent: shots fired fire exactly when and where I press them; late external forces are fine and may be blended toward the truth; the truth is with the server; remotes are NOT rewound and never shown in the past (no lag compensation of other players)."
 Concept sources: guidance/unbound - netcode.csv rows "hit-dection,based on uncertainties; preliminary by client but ground-truth is the server's state" and "movement,no instantanious movement (warping) possible due to approach". No guidance/deviation-*.md touches them.
