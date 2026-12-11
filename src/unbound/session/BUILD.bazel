@@ -1841,3 +1841,36 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# A joined client's own shots: a rejected round's trail end, and an own blast led once end to end
+# through a GameServer and a predicting GameClient.
+cc_test(
+    name = "own_shot_feedback_test",
+    srcs = ["own_shot_feedback_test.cc"],
+    deps = [
+        ":round_ledger",
+        ":sound_feed",
+        "//src/unbound/audio:sound",
+        "//src/unbound/audio:sound_types",
+        "//src/unbound/client:game_client",
+        "//src/unbound/client:remote_explosion_feed",
+        "//src/unbound/net:game_events",
+        "//src/unbound/server:game_server",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world:map_data",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:ended_round",
+        "//unbound/state:events",
+        "//unbound/state:explosion",
+        "//unbound/state:world",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
