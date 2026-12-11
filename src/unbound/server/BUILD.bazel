@@ -573,6 +573,30 @@ cc_test(
     ],
 )
 
+# GameHost's hardening: spawn and team request limits, Hello-only liveness, the send guard and
+# kick delivery, over the loopback link.
+cc_test(
+    name = "game_host_hardening_test",
+    srcs = ["game_host_hardening_test.cc"],
+    deps = [
+        ":game_host",
+        "//src/unbound/net",
+        "//src/unbound/net:messages",
+        "//src/unbound/net:reliable_stream",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world:chat",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/game:game_mode",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:world",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # GameHost's restate of what a full reliable outbox refused, and the stuck-joiner release.
 cc_test(
     name = "game_host_resync_test",
