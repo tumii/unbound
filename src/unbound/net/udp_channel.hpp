@@ -67,6 +67,7 @@ namespace unbound {
 ///     mismatch.
 ///   - Out-of-band queries (setQueryResponder) carry the same address-bound token as a trailer
 ///     (sendQuery); an unverified one gets only the 9-byte challenge.
+///     A client channel learns a token from a challenge only while setAcceptChallenge allows it.
 ///
 ///   sendTo() to an unknown peer, and broadcast() with no peers, are silent
 ///   no-ops.
@@ -122,9 +123,10 @@ class UdpChannel : public Channel {
     ///   and `request.size() + 8 <= k_max_datagram_bytes`; a violation sends nothing.
     /// \detail A first query (no token yet) draws the server's challenge; receive() consumes it
     ///   and learns the token, so the caller's next sendQuery is answered. Callers resend until
-    ///   the reply arrives. Counts towards bytesSent like any datagram. receive() treats ANY
-    ///   9-byte datagram from the peer whose first byte is the challenge tag 0x00 as a challenge:
-    ///   it is never delivered and its last 8 bytes replace the learned token.
+    ///   the reply arrives. Counts towards bytesSent like any datagram. While challenges are
+    ///   accepted (setAcceptChallenge), receive() treats every 9-byte datagram from the peer whose
+    ///   first byte is the challenge tag 0x00 as a challenge: it is never delivered and its last
+    ///   8 bytes replace the learned token.
     void sendQuery(std::vector<std::byte> const& request);
 
     /// \brief True iff \p host is a dotted-quad IPv4 literal connectTo accepts ("10.0.0.2").
@@ -135,6 +137,14 @@ class UdpChannel : public Channel {
     /// \brief When on, receive() prints one "[net] first datagram from a.b.c.d:port" line per
     ///   newly admitted peer. Default off.
     void setLogNewPeers(bool on) { m_log_new_peers = on; }
+
+    /// \brief Client side (connectTo): whether receive() consumes a token challenge from the peer.
+    /// \detail On (the default): every 9-byte datagram from the connectTo peer whose first byte is
+    ///   the challenge tag is consumed: never delivered, and its last 8 bytes replace the learned
+    ///   token. Off: such a datagram is dropped: never delivered and the learned token unchanged.
+    ///   Every other datagram is unaffected either way. On a channel without connectTo it has no
+    ///   effect.
+    void setAcceptChallenge(bool accept) { m_accept_challenge = accept; }
 
     /// \brief Server side: only datagrams whose first byte equals `first_byte`
     ///   may admit a NEW peer; other datagrams from unknown senders are dropped.
@@ -271,6 +281,7 @@ class UdpChannel : public Channel {
     // every outgoing datagram from then on. Unset until the first reply
     // arrives.
     std::optional<std::uint64_t> m_learned_token;
+    bool m_accept_challenge = true;       ///< see setAcceptChallenge
     std::uint32_t m_next_message_id = 0;  ///< the next fragmentPayload id; random at construction
     std::uint64_t m_oversize_drops = 0;   ///< see oversizeDrops
     bool m_oversize_logged = false;       ///< the first oversize drop has printed its line

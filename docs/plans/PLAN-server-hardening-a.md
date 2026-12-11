@@ -1,6 +1,6 @@
 # PLAN-server-hardening-a: the host answers repeated spawn requests safely, rate-limits team picks, times out Hello-only joiners, survives a failing send and kicks through the reliable stream
 
-Status: ready
+Status: done
 Pair: normal
 Backlog source: docs/reports/2026-12-11-netcode-feels-local.md (§3 developer decisions; area "timing" items #16, #17, #18 part b, #19, #21 part a, #22 host part) plus the audit docs/reports/2026-12-10-netcode-16v16-audit.md. The developer's standing rule: "local feel must be ping independent: shots fired fire exactly when and where I press them; late external forces are fine and may be blended toward the truth; the truth is with the server; remotes are NOT rewound and never shown in the past."
 Concept sources: none (server robustness; no guidance row covers spawn, team or kick traffic).
