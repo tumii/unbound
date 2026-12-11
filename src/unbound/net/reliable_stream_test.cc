@@ -1039,5 +1039,44 @@ TEST(ReliableStreamRideAlongTest, WithEmptyOffsetsTheFlagChangesNothing) {
     EXPECT_EQ(wires[0], wires[1]);
 }
 
+TEST(ReliableStreamRideAlongTest, AFirstSendPullsAnExpiredPayloadInTheSameCall) {
+    ReliableStream sender(rideConfig(true));
+    sender.send(payload(1));
+    for (std::int64_t t = 0; t <= 4; ++t) (void)sender.drainOutgoing(t);  // A uses every offset
+    EXPECT_TRUE(envelopeSeqs(sender.drainOutgoing(7)).empty()) << "A is expired, not due";
+    sender.send(payload(2));
+    EXPECT_EQ(envelopeSeqs(sender.drainOutgoing(8)), (std::vector<std::uint64_t>{1, 2}));
+}
+
+TEST(ReliableStreamRideAlongTest, WithEmptyOffsetsAFirstSendPullsNothing) {
+    ReliableStreamConfig config = rideConfig(true);
+    config.early_resend_offsets.clear();
+    ReliableStream sender(config);
+    sender.send(payload(1));
+    (void)sender.drainOutgoing(0);
+    sender.send(payload(2));
+    EXPECT_EQ(envelopeSeqs(sender.drainOutgoing(5)), std::vector<std::uint64_t>{2});
+}
+
+// drainOutgoing: with empty offsets, a peer whose ack retires every payload at age 10 (below the
+// 20-tick timeout and below the fast-retransmit age its own Karn samples settle at) sees every
+// payload exactly once.
+TEST(ReliableStreamSteadyLinkTest, WithEmptyOffsetsAnAckBeforeTheTimeoutMeansOneDatagramEach) {
+    ReliableStreamConfig const config{.initial_rto_ticks = 20,
+                                      .min_rto_ticks = 20,
+                                      .max_rto_ticks = 20,
+                                      .ride_along_expired = true};
+    ReliableStream sender(config);
+    std::map<std::uint64_t, int> sent;
+    for (std::int64_t t = 0; t < 200; ++t) {
+        if (t >= 10)
+            sender.onReliableAck(encodeReliableAck(static_cast<std::uint64_t>(t - 10) + 1));
+        if (t < 150) sender.send(payload(static_cast<std::uint64_t>(t) + 1));
+        for (std::uint64_t seq : envelopeSeqs(sender.drainOutgoing(t))) ++sent[seq];
+    }
+    ASSERT_EQ(sent.size(), 150U);
+    for (auto const& [seq, n] : sent) EXPECT_EQ(n, 1) << "seq " << seq;
+}
+
 }  // namespace
 }  // namespace unbound
