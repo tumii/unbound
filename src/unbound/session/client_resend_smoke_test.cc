@@ -40,7 +40,8 @@ namespace {
 using weapon::WeaponType;
 
 constexpr int k_latency = 5;
-constexpr int k_lead = k_latency + 3;  // calibrated: a copy of age k lands at lateness k - 2
+// Calibrated: a copy of age k lands at lateness k - 2.
+constexpr int k_lead = k_latency + 3;
 constexpr std::size_t k_redundant_controls = 8;
 constexpr int k_fire_phase = 40;
 
