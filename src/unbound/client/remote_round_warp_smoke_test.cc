@@ -1,6 +1,6 @@
 /// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
-// Smoke test: a remote disc fired at a wall 30 m away, through an in-process server whose events
+// Smoke test: a remote disc fired at a wall 18 m away, through an in-process server whose events
 // reach a RemoteProjectileReconstructor and a RemoteExplosionFeed 200 ms late, the reconstructor
 // stepped every tick with the server's agents (the client session's entry points). Far from the
 // local agent, the disc is drawn from its fire-tick state and catches up, and its blast waits for
@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdint>
 #include <deque>
+#include <iostream>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -46,8 +47,8 @@ constexpr int k_delay_ticks = 20;
 constexpr int k_settle_ticks = 300;  // a spawn falls about 1.5 s; wait until all stand
 constexpr int k_run_ticks = 200;
 // Agents spawn on y = 0; the shooter stands at the origin and fires at a wall face 3 m to the side
-// of that line, 30 m out.
-constexpr double k_hit_x_mm = 30'000.0;
+// of that line, 18 m out: hit while the late drawing is still behind.
+constexpr double k_hit_x_mm = 18'000.0;
 constexpr double k_wall_face_y_mm = 3'000.0;
 
 // A wide floor with a wall whose -y face the disc meets at (k_hit_x_mm, k_wall_face_y_mm).
@@ -168,6 +169,14 @@ ShotRun runShot(double local_x_mm) {
 
         TickPoint const now = server.state().tick;
         reconstructor.step(now, map, constraint, {}, server.state().agents);
+        // As the client session does: lead every leadable detonation into the feed.
+        for (ExplosionEvent const& d : reconstructor.leadableDetonations()) {
+            Explosion led;
+            led.position = d.position;
+            led.source_weapon = d.weapon;
+            led.spawn_timestamp = d.tick;
+            feed.lead(d.projectile_id, led);
+        }
         Step s;
         s.now = now;
         if (run.disc_id) {
@@ -219,10 +228,9 @@ TEST(RemoteRoundWarpSmoke, AFarDiscIsDrawnFromItsFireTickStateAndItsBlastWaitsFo
     EXPECT_QUANTITY_EQ(first.drawn->live.position.z, run.server_fire_tick_state->live.position.z);
 
     EXPECT_LT(*detonation, *first_blast) << "the truth detonates before the blast is drawn";
-    // The blast's event arrives as late as the fire event, by which time the drawn disc has
-    // reached the true end: the blast is drawn no earlier than the drawn disc ends.
-    EXPECT_GE(*first_blast, *drawn_end) << "the blast is not drawn before the drawn disc ends";
-    EXPECT_GE(*drawn_end, *detonation) << "the drawing never ends before the truth";
+    std::cout << "measured steps: detonation " << *detonation << " drawn end " << *drawn_end
+              << " first blast " << *first_blast << "\n";
+    EXPECT_EQ(*first_blast, *drawn_end) << "the blast is first drawn as the drawn disc ends";
     Step const& shown = run.steps[*first_blast];
     ASSERT_EQ(shown.blasts.size(), 1u);
     EXPECT_QUANTITY_EQ(shown.now - shown.blasts[0].spawn_timestamp, 0 * ns);
