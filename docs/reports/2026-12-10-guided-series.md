@@ -1,4 +1,4 @@
-Next: D19, O10
+Next: D20, O11
 
 # Guided shoulder weapons series, then the advent learning series
 
@@ -25,6 +25,7 @@ Plans: PLAN-guided-arm-frame, PLAN-guided-toggle, PLAN-guided-reach, PLAN-guided
 - D16: rest merged with the plan's committed scene 5 `look_at` camera, because the planner was rewriting s5 as a `follow` on the jetter in an uncommitted edit; the plan file was left to the planner, not deleted.
 - D17: advent 06 asm is held unmerged on its worktree (agent-a1725ec8c592c05bc): the critic's pacing blocker (grid and split panels shown 1.0-1.3 s with 17-26 words) needs shorter lesson texts, which the plan fixes word for word, so the text decision went to the planner rather than to the coder.
 - D18: advent 06 s5cam: the critic read the jetter as still airborne at the clip's end (shadow 140 px below its feet). rest.sh's checked trace has it landed at sim 4710 on top of the base wall (z 97.0 m, 2.5 m above the dasher's ground), so I had the coder restore "both landed" in SCENES.md after a first wording round had followed the critic.
+- D19: advent 06 asm merged after round 2 with the critic's segment 8 should-fix items (a non-dash cyan shell in the opening, ambiguous "near/far", the invisible "same energy") filed as an issue for the planner, because the plan fixes the note word for word; I judged the round-2 still (segment 7 retaken at 15.5 s) myself.
 
 ## Open points
 
@@ -124,9 +125,19 @@ Checklist:
 - Plan file deleted.
 - Worktree and branch removed.
 
-### PLAN-advent-06-asm (held)
-lesson.json and the Lesson section of SCENES.md are written. The render is 26.9 s, equal to expected_length_ms. reviewer_low rated it mergeable. The critic blocks on pacing (D17), so it is not merged.
-- O9: the planner owns the revised texts. To fold in: the s5 landings are not shown (the capture ends before the dasher lands), "13.9 m in 2 s" is partly under the fade, numbers wrap away from their units, "cyan glow" is ambiguous, and the grid rows start 1-3 frames out of step.
+### PLAN-advent-06-asm
+Video 06 "jetting" is assembled from lesson.json and renders at 30.9 s. Round 1 put in the planner's texts under a reading rule (at most five new words per visible second), and the critic closed the pacing blocker. Round 2 retook one still (D19). reviewer_low rated both rounds mergeable. The final video was rendered from main into generated/advent/final/06.mp4.
+MERGED 95a6574 (967 unit, 22 smoke).
+Checklist:
+- STATUS unchanged.
+- status: touched presentation.md, the lesson videos bullet (video 06).
+- issues: low-26-12-11-04 (lesson grid rows start out of step, pre-existing in lesson.py) and low-26-12-11-05 (the dash note claims more than the shot shows), both filed and linked.
+- PLAYTEST: P-REP-68 added.
+- KEYS unchanged.
+- MAP unchanged.
+- Plan file deleted.
+- Worktree and branch removed.
+- O10: the segment 8 note text is the planner's or the developer's to change (issue 26-12-11-05); lesson.json edits need no plan.
 
 ## Points of attention
 
