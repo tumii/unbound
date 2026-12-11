@@ -26,6 +26,7 @@
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/poll_state.hpp"
+#include "unbound/game/rule_settings.hpp"
 
 namespace unbound::loopback {
 
@@ -42,6 +43,9 @@ struct HostSpec {
     ///   republishes the path form (mapPathForStem, e.g. `maps/test.map.ubd`).
     std::string map_name = "test";
     ModeKind mode = ModeKind::k_tdm;
+    /// Rule settings applied over rulesFor(mode) with withRuleOverlay (key -> value, each within
+    ///   its k_rule_settings range); empty = the mode's defaults.
+    RuleOverlay rule_overlay;
     double respawn_delay_s = 1.0;
     int bots = 0;
     int bot_team = 0;
