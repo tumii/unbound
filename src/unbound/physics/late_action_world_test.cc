@@ -150,7 +150,8 @@ PlayerInputState withoutIntents(PlayerInputState in) {
 struct LateRun {
     WorldState in_time;
     WorldState late;
-    Vec3<ExactSpeed> dv;  // the in-time velocity gain on the action's tick
+    // The in-time velocity gain on the action's tick.
+    Vec3<ExactSpeed> dv;
     bool rejected = false;
     bool decided = false;
 };
@@ -293,7 +294,8 @@ TEST(LateBackDatingTest, ALateShockwaveShotsRecoilLandsOnTheInTimePath) {
     for (suit::SuitType const suit : allSuits())
         for (int const lag : k_lags) {
             PlayerInputState in;
-            in.controls.aim_target = pointAt(40'000, 0, 501'200);  // level, away: no rebound
+            // Level, away: no rebound.
+            in.controls.aim_target = pointAt(40'000, 0, 501'200);
             in.intents.fire_pressed = true;
             WorldState const w0 = airborneBoomAuthor(suit);
             ASSERT_FALSE(selfPushedInTime(w0, in, map, lag))
@@ -312,7 +314,8 @@ TEST(LateBackDatingTest, ALateJumpAndUpwardRecoilInOneTickLoseTheLagsGravityOnce
     for (suit::SuitType const suit : allSuits())
         for (int const lag : k_lags) {
             PlayerInputState in;
-            in.controls.aim_target = pointAt(4000, 0, 0);  // down and ahead: the recoil lifts
+            // Down and ahead: the recoil lifts.
+            in.controls.aim_target = pointAt(4000, 0, 0);
             in.intents.fire_pressed = true;
             in.intents.jump_pressed = true;
             WorldState const w0 = boomAuthor(suit);
@@ -328,6 +331,56 @@ TEST(LateBackDatingTest, ALateJumpAndUpwardRecoilInOneTickLoseTheLagsGravityOnce
             EXPECT_QUANTITY_NEAR(Speed(author(r.in_time).live.body.velocity.z),
                                  Speed(author(r.late).live.body.velocity.z),
                                  0.05 * lift + 10.0 * mm / s)
+                << suit::displayName(suit) << " lag " << lag;
+        }
+}
+
+Speed velocityGap(WorldState const& a, WorldState const& b) {
+    return norm(Vec3<ExactSpeed>(author(a).live.body.velocity - author(b).live.body.velocity));
+}
+
+TEST(LateBackDatingTest, ALateLevelGroundDashLandsOnTheInTimePathForEverySuitAndLag) {
+    GameMap const map = vastFlatFloor();
+    for (suit::SuitType const suit : allSuits())
+        for (int const lag : k_lags) {
+            PlayerInputState in;
+            in.controls.move_right = true;
+            in.intents.dash_pressed = true;
+            WorldState const w0 = loneAuthor(suit);
+            LateRun r = runLate(w0, in, ActionKind::k_dash, lag, map);
+            if (!r.decided) {
+                in.controls.jet_held = true;
+                r = runLate(w0, in, ActionKind::k_dash, lag, map);
+            }
+            ASSERT_TRUE(r.decided) << "setup: the dash must be decided";
+            EXPECT_FALSE(r.rejected);
+            Speed const dv = norm(r.dv);
+            EXPECT_LE(gap(r.late, r.in_time), positionBound(dv, lag))
+                << suit::displayName(suit) << " lag " << lag;
+            EXPECT_LE(velocityGap(r.late, r.in_time), 0.05 * dv + 10.0 * mm / s)
+                << suit::displayName(suit) << " lag " << lag;
+        }
+}
+
+TEST(LateBackDatingTest, ALateGroundedLevelShockwaveRecoilLandsOnTheInTimePath) {
+    GameMap const map = vastFlatFloor();
+    for (suit::SuitType const suit : allSuits())
+        for (int const lag : k_lags) {
+            PlayerInputState in;
+            // Level and away: no part comes back to the shooter.
+            in.controls.aim_target = pointAt(40'000, 0, 1200);
+            in.intents.fire_pressed = true;
+            WorldState const w0 = boomAuthor(suit);
+            ASSERT_FALSE(selfPushedInTime(w0, in, map, lag))
+                << "setup: no part may reach the shooter";
+            LateRun const r = runLate(w0, in, ActionKind::k_fire, lag, map);
+            ASSERT_TRUE(r.decided) << "setup: the shot must be decided";
+            EXPECT_FALSE(r.rejected);
+            Speed const dv = norm(r.dv);
+            ASSERT_GT(dv, 0.0 * mm / s) << "setup: the shot must recoil";
+            EXPECT_LE(gap(r.late, r.in_time), positionBound(dv, lag))
+                << suit::displayName(suit) << " lag " << lag;
+            EXPECT_LE(velocityGap(r.late, r.in_time), 0.05 * dv + 10.0 * mm / s)
                 << suit::displayName(suit) << " lag " << lag;
         }
 }
@@ -379,7 +432,8 @@ WorldState targetLeft(History const& h) {
     WorldState w = h.worlds.back();
     for (PlayerState& a : w.agents) {
         if (a.spawn.agent_id != k_target) continue;
-        a.live.body.position = pointAt(-40'000, 0, 0);  // far behind the author
+        // Far behind the author.
+        a.live.body.position = pointAt(-40'000, 0, 0);
         a.live.body.prev_position = a.live.body.position;
     }
     return w;
@@ -421,6 +475,9 @@ TEST(LateJudgementTest, ALateRoundHitsAFrameTargetThatTheLiveAgentHasLeft) {
     EXPECT_QUANTITY_EQ(spared.live.body.position.x, hit.live.body.position.x);
     EXPECT_QUANTITY_EQ(spared.live.body.position.y, hit.live.body.position.y);
     EXPECT_QUANTITY_EQ(spared.live.body.position.z, hit.live.body.position.z);
+    // Catch-up damage never back-dates the shield regen gate.
+    ASSERT_TRUE(hit.live.vitals.last_damage.has_value());
+    EXPECT_GE(*hit.live.vitals.last_damage, judged.tick);
 
     WorldStepEvents no_frame_events;
     applyActions(before, h.shot, map, &no_frame_events);
@@ -450,7 +507,8 @@ TEST(LateJudgementTest, AnAgentMissingFromALaterFrameIsNotJudged) {
     History h = history(map);
     WorldState const before = targetLeft(h);
     std::vector<PlayerState> const author_only{author(h.worlds.back())};
-    h.frames.back().agents = author_only;  // the target is absent at the last held tick
+    // The target is absent at the last held tick.
+    h.frames.back().agents = author_only;
     WorldStepEvents events;
     applyActions(before, h.shot, map, &events, h.frames);
     EXPECT_FALSE(authorHurtTarget(events));
