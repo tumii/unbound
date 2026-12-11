@@ -310,6 +310,15 @@ TEST_P(ShippedServerPresetTest, MapPathNamesABakedMap) {
         << path << ": " << map_path << " is not baked";
 }
 
+// No shipped preset carries an admin password: each parses to the empty value, so a server run
+// from it generates its own.
+TEST_P(ShippedServerPresetTest, ShipsNoAdminPassword) {
+    std::string const path = std::string("configs/") + GetParam() + ".server.cfg";
+    DomainParseResult const parsed = parseGameConfigDomain(ConfigSection::k_server, readFile(path));
+    ASSERT_TRUE(parsed.ok()) << path;
+    EXPECT_TRUE(parsed.config.admin_password.empty()) << path;
+}
+
 INSTANTIATE_TEST_SUITE_P(Presets, ShippedServerPresetTest,
                          ::testing::Values("default", "rabbit", "ftdm"));
 
