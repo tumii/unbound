@@ -1696,6 +1696,36 @@ cc_test(
     ],
 )
 
+# Smoke: a joined client's fire survives a burst of lost copies on the joined-client reliable
+# config exactly as on the every-tick resend: in time, late, or too late at today's boundary.
+cc_test(
+    name = "client_resend_smoke_test",
+    srcs = ["client_resend_smoke_test.cc"],
+    deps = [
+        ":joiner_link",
+        "//src/unbound/client:game_client",
+        "//src/unbound/net",
+        "//src/unbound/net:messages",
+        "//src/unbound/net:reliable_stream",
+        "//src/unbound/server:game_host",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/testing:snapshot_receiver",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:arm",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:events",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "joiner_link_test",
     srcs = ["joiner_link_test.cc"],
