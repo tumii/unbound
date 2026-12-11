@@ -22,29 +22,35 @@
 // happens at its record's time. Lines before the first `tick` and lines with another first word
 // are ignored.
 //
+// clang-format off
 // Subjects and fields (positional fields of appendTrace's lines, named). A subject is written with
-// its number attached: `agent<id>` (the line's id), `deployable<id>` (the line's id), `flag<index>`
-// (the line's index). Token fields (marked T) hold a word, all others a number.
+// its number attached: `agent<id>` (the agent line's id), `deployable<id>` (the deployable line's
+// id), `flag<index>` (the flag line's first field, its index). Token fields (marked T) hold a word,
+// all others a number.
 //   agent:      team x y z vx vy vz armor shield energy slot weapon(T) items_ready arm_item(T)
 //               skiing ski_locked ski_lock_assisting ski_preparing axis_x axis_y axis_z, and the
 //               derived speed = sqrt(vx² + vy² + vz²), hspeed = sqrt(vx² + vy²)
 //   deployable: owner kind(T) x y z hitpoints armed
 //   flag:       team phase(T) holder x y z
 // Events, `<kind>` then its fields in trace order:
-//   damage: source_owner target_agent amount source(T)      death: killer victim
-//   fire: owner projectile_id weapon(T)                     explosion: owner projectile_id
-//   weapon(T) x y z despawn: owner projectile_id weapon(T)                  melee: owner
-//   deployable_damage: source_owner deployable_id amount    deployable_destroyed: killer
-//   deployable_id flag: kind(T) agent flag_team agent_team                buckler_block:
-//   source_owner target_agent
-//                                                             absorbed weapon(T) x y z dropped
+//   damage:               source_owner target_agent amount source(T)
+//   death:                killer victim
+//   fire:                 owner projectile_id weapon(T)
+//   explosion:            owner projectile_id weapon(T) x y z
+//   despawn:              owner projectile_id weapon(T)
+//   melee:                owner
+//   deployable_damage:    source_owner deployable_id amount
+//   deployable_destroyed: killer deployable_id
+//   flag:                 kind(T) agent flag_team agent_team
+//   buckler_block:        source_owner target_agent absorbed weapon(T) x y z dropped
 // Units are the trace's: mm, mm/s, ms (times), plain counts and 0/1.
 //
 // Grammar (whitespace between tokens is free; keywords lowercase):
 //   expectation := relation | ("always" | "never" | "ever") relation "during" window
 //   relation    := expr cmp expr | expr "in" "[" expr "," expr "]"        (inclusive band)
 //   cmp         := "<" | "<=" | ">" | ">=" | "==" | "!="
-//   expr        := term { ("+" | "-") term }       term := unary { ("*" | "/") unary }
+//   expr        := term { ("+" | "-") term }
+//   term        := unary { ("*" | "/") unary }
 //   unary       := "-" unary | primary
 //   primary     := number | "(" expr ")" | sample | aggregate | word
 //   number      := digits ["." digits] [unit]       (unit attached, no space; a "." must be
@@ -61,9 +67,12 @@
 //                | "count" "(" event "during" window ")"
 //                | ("sum" | "min" | "max") "(" event "." field "during" window ")"
 //                | ("first" | "last") "(" (event | relation) "during" window ")"
-//   event       := kind ["[" filter {"," filter} "]"]     filter := field "=" value
-//   window      := time ".." time                   time := number (bare, "ms" or "s") | "start" |
-//   "end" word        := [a-z_][a-z0-9_]* that is no keyword (a token literal)
+//   event       := kind ["[" filter {"," filter} "]"]
+//   filter      := field "=" value
+//   window      := time ".." time
+//   time        := number (bare, "ms" or "s") | "start" | "end"
+//   word        := [a-z_][a-z0-9_]* that is no keyword (a token literal)
+// clang-format on
 // Inside first/last, an event kind name as the first token starts an event; anything else a
 // relation. Keywords: always never ever during in min max count sum first last start end. A filter
 // value is a word or a number (an optional leading "-" included), compared by its text as written.
@@ -80,7 +89,8 @@
 // record, min/max over no record or no event, first/last with no match, a division by zero;
 // arithmetic with an absent operand is absent. count and sum over nothing are 0. first/last give
 // the matching record's time in ms. A filter matches when the event's field text equals the value
-// text exactly. A token field compares as text. A numeric field whose text is not a number reads as
+// text exactly. A token field compares as text, with a word or with another token field (== and
+// != only). A numeric field whose text is not a number reads as
 // absent.
 //
 // Truth. A relation with an absent operand is false. `always R during W` holds when R holds at

@@ -10,14 +10,16 @@
 # otherwise a stationary ego closer than the walker would be what the mine tracks, and the walker's
 # own retreat would never register as a distance RISE (the mine's own `d` is the single nearest
 # agent overall, not per-agent). Agent 1 (light; run once on team 1 -- the SAME team as the
-# ego/placer -- and once on team 2) starts at x=8000mm, closes to x=4443mm over the first ~700ms (`move:b:400@0`, coasting to a stop well
-# inside the 4800mm capture radius -- 80% of the grenade's 6000mm blast radius -- but comfortably
-# outside the ~600mm contact threshold), then holds still until it retreats (`move:f:2000@4000`).
+# ego/placer -- and once on team 2) starts at x=8000mm, closes to x=4443mm over the first ~700ms
+# (`move:b:400@0`, coasting to a stop well inside the 4800mm capture radius -- 80% of the
+# grenade's 6000mm blast radius -- but comfortably outside the ~600mm contact threshold), then
+# holds still until it retreats (`move:f:2000@4000`).
 #
 # The mine is placed unarmed and arms about 3 s later -- inert (no detonation) despite the
 # walker having been well inside the capture radius, and despite the ego's own earlier contact
 # while placing it, the whole time it was unarmed. The walker's own retreat starts at 4000ms;
-# the very first tick its distance rises past its held (alert) value, `event explosion` and `event deployable_destroyed` fire, whichever team the walker is on (no
+# the very first tick its distance rises past its held (alert) value, `event explosion` and
+# `event deployable_destroyed` fire, whichever team the walker is on (no
 # friend-or-foe). The blast lands on the walker too: mines are team-less (ISSUE 26-12-11-25).
 # expect: first(deployable1.armed == 0 during start..end) < first(deployable1.armed == 1 during start..end)
 # expect: first(explosion[weapon=mine] during start..end) > first(deployable1.armed == 1 during start..end)

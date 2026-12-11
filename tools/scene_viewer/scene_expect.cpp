@@ -39,7 +39,7 @@ namespace {
 /// \brief Whether `c` may continue a word ([a-z0-9_]).
 [[nodiscard]] bool isWordChar(char c) { return isWordStart(c) || isDigit(c); }
 
-/// \brief Formats `value` with up to six significant decimals, no trailing zeros.
+/// \brief Formats `value` with up to twelve significant digits, no trailing zeros.
 [[nodiscard]] std::string formatNumber(double value) {
     std::array<char, 64> buffer{};
     auto const [end, ec] = std::to_chars(buffer.data(), buffer.data() + buffer.size(), value,
@@ -432,15 +432,18 @@ class Parser {
     [[nodiscard]] std::string const& error() const { return m_error; }
 
    private:
+    /// \brief The token `ahead` places after the current one, clamped to the end token.
     [[nodiscard]] Token const& peek(std::size_t ahead = 0) const {
         std::size_t const index = std::min(m_pos + ahead, m_tokens.size() - 1);
         return m_tokens[index];
     }
 
+    /// \brief Moves to the next token unless at the end token.
     void advance() {
         if (m_pos + 1 < m_tokens.size()) ++m_pos;
     }
 
+    /// \brief Whether the token `ahead` places on is the punctuation `text`.
     [[nodiscard]] bool isPunct(std::string_view text, std::size_t ahead = 0) const {
         return peek(ahead).kind == TokKind::k_punct && peek(ahead).text == text;
     }
@@ -456,6 +459,7 @@ class Parser {
         return peek().kind == TokKind::k_end ? std::string("end of line") : "'" + peek().text + "'";
     }
 
+    /// \brief Consumes the punctuation `text`, or records an error and returns false.
     bool expectPunct(std::string_view text) {
         if (!isPunct(text)) {
             fail("expected '" + std::string(text) + "', got " + here());
@@ -465,6 +469,7 @@ class Parser {
         return true;
     }
 
+    /// \brief Consumes the word `text`, or records an error and returns false.
     bool expectWord(std::string_view text) {
         if (peek().kind != TokKind::k_word || peek().text != text) {
             fail("expected '" + std::string(text) + "', got " + here());
@@ -971,6 +976,7 @@ class Evaluator {
     }
 
    private:
+    /// \brief Records `message` as the evaluation error when none is set yet.
     void setError(std::string message) {
         if (m_error.empty()) m_error = std::move(message);
     }
@@ -1062,6 +1068,7 @@ class Evaluator {
         return Value{.number = *number, .text = {}};
     }
 
+    /// \brief Records why a value is absent when no reason is set yet.
     void noteAbsent(std::string message) {
         if (m_absent.empty()) m_absent = std::move(message);
     }
@@ -1080,14 +1087,17 @@ class Evaluator {
         return std::visit([&](auto const& node) { return evalNode(node); }, expr.node);
     }
 
+    /// \brief Evaluates one node kind; nullopt when absent.
     std::optional<Value> evalNode(NumberLit const& node) {
         return Value{.number = node.value, .text = {}};
     }
 
+    /// \brief Evaluates one node kind; nullopt when absent.
     std::optional<Value> evalNode(WordLit const& node) {
         return Value{.number = 0.0, .text = node.text};
     }
 
+    /// \brief Evaluates one node kind; nullopt when absent.
     std::optional<Value> evalNode(Sample const& node) {
         std::optional<std::size_t> index;
         if (node.at.has_value()) {
@@ -1099,6 +1109,7 @@ class Evaluator {
         return readSample(node, *index);
     }
 
+    /// \brief Evaluates one node kind; nullopt when absent.
     std::optional<Value> evalNode(Negate const& node) {
         std::optional<Value> operand = eval(*node.operand);
         if (!operand) return std::nullopt;
@@ -1106,6 +1117,7 @@ class Evaluator {
         return operand;
     }
 
+    /// \brief Evaluates one node kind; nullopt when absent.
     std::optional<Value> evalNode(Binary const& node) {
         std::optional<Value> const lhs = eval(*node.lhs);
         std::optional<Value> const rhs = eval(*node.rhs);
@@ -1126,6 +1138,7 @@ class Evaluator {
         }
     }
 
+    /// \brief Evaluates one node kind; nullopt when absent.
     std::optional<Value> evalNode(Aggregate const& node) {
         std::vector<std::size_t> const selected = select(node.window);
         if (!m_error.empty()) return std::nullopt;
