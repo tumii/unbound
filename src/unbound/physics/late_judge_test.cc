@@ -7,6 +7,8 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <vector>
 
@@ -216,6 +218,98 @@ TEST(BackDateTest, ImpulseAtNowAmongCountedOnesIsIgnored) {
                                         impulse(100, 0.0 * m / s, 0.0 * m / s, 9.0 * m / s)};
     // The ignored one lifts; ignored, it neither moves the author nor adds a gravity term.
     expectBackDate(backDate(imps, tickAt(100), true), lagDisplacement(counted, 4.0), zeroSpeed());
+}
+
+// ---- backDate's supported model: stages, landings and lift-off ----
+
+// The vertical in-time path late_judge.hpp's supported model gives one impulse `dz` at the tick
+// `lag` ticks before now, on flat ground without friction: travel `d`, velocity `u`, height `h`.
+struct VerticalPath {
+    Length d;
+    Speed u;
+    double h_mm = 0.0;
+};
+
+VerticalPath inTimeVertical(Speed dz, int lag, LateImpulseStage stage) {
+    double const t = k_physics_tick.numerical_value_in(s);
+    double const g = k_gravity.numerical_value_in(m / (s * s));
+    double const lift = dz.numerical_value_in(m / s);
+    double u = 0.0;
+    double d_mm = 0.0;
+    double h_mm = 0.0;
+    for (int tau = 0; tau <= lag; ++tau) {
+        if (h_mm > k_ground_epsilon_mm) u -= g * t;
+        if (tau == 0 && stage == LateImpulseStage::k_in_step) u += lift;
+        double const raw = h_mm + u * t * 1000.0;
+        d_mm += u * t * 1000.0;
+        double const next = std::max(0.0, std::round(raw));
+        if (raw < 0.0) u -= u * (1.0 + k_impact_bounce_fraction);
+        d_mm += next - raw;
+        h_mm = next;
+        if (tau == 0 && stage == LateImpulseStage::k_after_step) u += lift;
+    }
+    return {d_mm * mm, u * m / s, h_mm};
+}
+
+LateImpulse staged(std::int64_t tick_index, Speed dz, LateImpulseStage stage) {
+    return LateImpulse{.agent_id = 7,
+                       .tick = tickAt(tick_index),
+                       .velocity_delta = {0.0 * m / s, 0.0 * m / s, dz},
+                       .stage = stage};
+}
+
+TEST(BackDateStageTest, ASupportedAfterStepLiftStartsFromTheGroundOnTheTickAfterItsOwn) {
+    int const lag = 5;
+    Speed const dz = 3.0 * m / s;
+    std::vector<LateImpulse> const after{staged(100 - lag, dz, LateImpulseStage::k_after_step)};
+    LateBackDate const got = backDate(after, tickAt(100), true);
+    VerticalPath const want = inTimeVertical(dz, lag, LateImpulseStage::k_after_step);
+    // An after-step change has not moved the late author yet: its late travel is zero.
+    expectBackDateRoundedHeight(got, {0.0 * m, 0.0 * m, want.d},
+                                {0.0 * m / s, 0.0 * m / s, want.u - dz}, lag);
+    EXPECT_TRUE(got.lifted_off);
+    EXPECT_GT(want.h_mm, k_ground_epsilon_mm) << "setup: the in-time author is off the ground";
+
+    // The same in-time path as an in-step lift one tick later, whose late travel is one tick of it.
+    std::vector<LateImpulse> const in_step{staged(100 - lag + 1, dz, LateImpulseStage::k_in_step)};
+    LateBackDate const later = backDate(in_step, tickAt(100), true);
+    Length const late_travel(dz * k_physics_tick);
+    EXPECT_QUANTITY_NEAR(later.displacement.z + late_travel, got.displacement.z, 1e-6 * mm);
+    EXPECT_QUANTITY_NEAR(later.velocity_change.z, got.velocity_change.z, 1e-9 * m / s);
+    EXPECT_TRUE(later.lifted_off);
+}
+
+TEST(BackDateStageTest, ALargeChangeIntoTheSupportBouncesAtRestitutionAndLiftsOff) {
+    // A blast at the author's feet: far into the support, after the step.
+    int const lag = 5;
+    Speed const dz = -20.0 * m / s;
+    std::vector<LateImpulse> const imps{staged(100 - lag, dz, LateImpulseStage::k_after_step)};
+    LateBackDate const got = backDate(imps, tickAt(100), true);
+    VerticalPath const want = inTimeVertical(dz, lag, LateImpulseStage::k_after_step);
+    ASSERT_GT(want.h_mm, k_ground_epsilon_mm) << "setup: the bounce must lift the author";
+    EXPECT_TRUE(got.lifted_off);
+    EXPECT_GT(got.displacement.z, 0.0 * m);
+    EXPECT_GT(got.velocity_change.z, 0.0 * m / s);
+    expectBackDateRoundedHeight(got, {0.0 * m, 0.0 * m, want.d},
+                                {0.0 * m / s, 0.0 * m / s, want.u - dz}, lag);
+}
+
+TEST(BackDateStageTest, LiftedOffIsFalseWhenTheInTimeAuthorStandsAtNow) {
+    // No counted impulse.
+    EXPECT_FALSE(backDate({}, tickAt(100), true).lifted_off);
+    // An airborne author, whatever its lift.
+    std::vector<LateImpulse> const lift{staged(95, 3.0 * m / s, LateImpulseStage::k_in_step)};
+    EXPECT_FALSE(backDate(lift, tickAt(100), false).lifted_off);
+    // A level change keeps the author on the ground.
+    std::vector<LateImpulse> const level{impulse(95, 2.0 * m / s, 0.0 * m / s, 0.0 * m / s)};
+    EXPECT_FALSE(backDate(level, tickAt(100), true).lifted_off);
+    // A small lift the in-time author has landed from well before now.
+    int const lag = 19;
+    Speed const small = 0.3 * m / s;
+    ASSERT_LE(inTimeVertical(small, lag, LateImpulseStage::k_in_step).h_mm, k_ground_epsilon_mm)
+        << "setup: the in-time author must have landed";
+    std::vector<LateImpulse> const landed{staged(100 - lag, small, LateImpulseStage::k_in_step)};
+    EXPECT_FALSE(backDate(landed, tickAt(100), true).lifted_off);
 }
 
 // ---- backDate with ground friction ----
