@@ -228,6 +228,24 @@ void LedExplosions::clear() { m_leads.clear(); }
 
 std::size_t LedExplosions::size() const { return m_leads.size(); }
 
+bool OwnBlastLeads::tryLead(std::uint64_t projectile_id, std::int64_t now_ns) {
+    return m_first_held_ns.try_emplace(projectile_id, now_ns).second;
+}
+
+void OwnBlastLeads::hold(std::uint64_t projectile_id, std::int64_t now_ns) {
+    m_first_held_ns.try_emplace(projectile_id, now_ns);
+}
+
+void OwnBlastLeads::prune(std::int64_t now_ns) {
+    std::erase_if(m_first_held_ns, [&](auto const& entry) {
+        return now_ns - entry.second > k_led_explosion_retention_ns;
+    });
+}
+
+void OwnBlastLeads::clear() { m_first_held_ns.clear(); }
+
+std::size_t OwnBlastLeads::size() const { return m_first_held_ns.size(); }
+
 bool ShotCueFilter::admits(weapon::WeaponType weapon, std::uint64_t owner, TickPoint tick) {
     if (!hasExtension<weapon::Shockwave>(weapon)) return true;
     std::pair<std::uint64_t, TickPoint> const key{owner, tick};
@@ -286,6 +304,39 @@ std::vector<SoundEvent> authoritativeEventSounds(
     return out;
 }
 
+OwnStepCues ownStepCues(std::vector<FireEvent> const& fires,
+                        std::vector<ExplosionEvent> const& explosions, bool blocked_hit,
+                        std::vector<PlayerState> const& agents, std::int64_t play_at_ns,
+                        std::int64_t epoch_ns, OwnBlastLeads* leads) {
+    OwnStepCues out;
+    ShotCueFilter shots;
+    for (FireEvent const& fire : fires) {
+        if (!shots.admits(fire.weapon, fire.owner, fire.tick)) continue;
+        out.sounds.push_back(SoundEvent{.kind = SoundKind::k_fire,
+                                        .origin = SoundOrigin::k_local,
+                                        .weapon = fire.weapon,
+                                        .source_id = fire.owner,
+                                        .source_position = toSoundVec3(fire.position),
+                                        .source_velocity = ownerVelocity(agents, fire.owner),
+                                        .play_at_ns = play_at_ns,
+                                        .tape_epoch_ns = epoch_ns});
+    }
+    for (ExplosionEvent const& explosion : explosions) {
+        if (!leads->tryLead(explosion.projectile_id, play_at_ns)) continue;
+        out.sounds.push_back(SoundEvent{.kind = SoundKind::k_explosion,
+                                        .origin = SoundOrigin::k_local,
+                                        .weapon = explosion.weapon,
+                                        .source_id = explosion.owner,
+                                        .source_position = toSoundVec3(explosion.position),
+                                        .play_at_ns = play_at_ns,
+                                        .tape_epoch_ns = epoch_ns});
+        out.led.push_back(explosion);
+    }
+    if (blocked_hit)
+        out.sounds.push_back(hitSoundEvent(SoundKind::k_hit_blocked, play_at_ns, epoch_ns));
+    return out;
+}
+
 std::vector<SoundEvent> liveNetEventSounds(std::vector<NetGameEvent> const& events,
                                            std::uint64_t local_agent,
                                            std::vector<PlayerState> const& agents,
@@ -297,7 +348,7 @@ std::vector<SoundEvent> liveNetEventSounds(std::vector<NetGameEvent> const& even
     for (NetGameEvent const& event : events) earliest = std::min(earliest, event.tick);
     ShotCueFilter shots;
     for (NetGameEvent const& event : events) {
-        if (event.owner == local_agent) continue;
+        if (event.owner == local_agent && event.kind != NetEventKind::k_explosion) continue;
         SoundKind kind = SoundKind::k_fire;
         switch (event.kind) {
             case NetEventKind::k_fire:
