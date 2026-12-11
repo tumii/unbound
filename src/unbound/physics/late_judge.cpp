@@ -22,6 +22,7 @@ PlayerState const* findAgent(std::span<PlayerState const> agents, std::uint64_t 
 
 }  // namespace
 
+// ISSUE 26-12-11-65 a late round's frame lookups are linear in frames times agents
 PlayerState const* frameAgent(std::span<LateJudgeFrame const> frames, TickPoint tick, TickPoint now,
                               std::uint64_t agent_id) {
     if (tick >= now) return nullptr;

@@ -1,6 +1,6 @@
 # PLAN-late-action-backdating-b: Late rounds judged against the produced worlds (server and client replay)
 
-Status: ready
+Status: done
 Pair: high
 Backlog source: docs/reports/2026-12-11-netcode-feels-local.md (section 3, developer decision S2: "a late round is judged against where players were at each tick of its catch-up"; S4: no rewind of other players for presentation) plus the audit docs/reports/2026-12-10-netcode-16v16-audit.md (item N59, "late-round catch-up against history capsules")
 Concept sources: guidance/unbound - netcode.csv row "hit-dection: based on uncertainties; preliminary by client but ground-truth is the server's state". No guidance/deviation-*.md touches it.
