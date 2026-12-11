@@ -1,0 +1,7 @@
+# Decide: Do advent video 04's banner, gameplay section and spotter shots stay as captured?
+Area: presentation (advent videos)
+Where: `tools/capture/advent/config.sh` `advent_config` (the `ego` HUD set), `tools/capture/advent/series.json` `"04"` `"sections"`, `tools/capture/advent/04/gameplay.sh`, `tools/capture/advent/04/feature.sh` and its `*.track.ubd` tracks
+
+A viewer of advent video 04 sees a rail kill in first person with "ROUND OVER" mid-screen, and a spotting feature where a deep heavy and a marker turret spot a core light skiing in.
+The pov capture draws the `ego` HUD set, which drops the `announce` element but keeps `banner`, so "ROUND OVER" covers the centre through the rail kill from about raw frame 208 (`config.sh` `advent_config`, `04/gameplay.sh:45`). The video's gameplay section is `gameplay_pov.mp4` (`series.json` `"04"` `"sections"`); `gameplay_long.mp4` and `gameplay_arx.mp4` are the alternatives. In the feature the turret POV sees the light about 640 m away, barely a dot, and each POV shows the "knows nothing" moment for about 0.25 s before the spot. P-REP-52, P-REP-44 and P-REP-45 show them.
+Options: (1) keep all as captured; (2) drop `banner` from the `ego` set and re-capture pov; (3) another gameplay section (`series.json`, then `python3 tools/capture/advent/assemble.py 04`); (4) re-record the feature with the heavy nearer the field and a longer "knows nothing" moment.
