@@ -1812,7 +1812,12 @@ void GameHost::poll() {
         // dispatch below, reliable or not.
         std::vector<std::vector<std::byte>> datagrams;
         if (Joiner* const joiner = joinerFor(raw.from); joiner != nullptr) {
-            joiner->ticks_without_traffic = 0;  // this peer is alive
+            // Any datagram but a raw Hello proves this peer alive: a peer that only Hellos is
+            // released by the liveness timeout like a silent one.
+            if (raw.bytes.empty() ||
+                raw.bytes.front() != std::byte{static_cast<std::uint8_t>(MessageType::k_hello)}) {
+                joiner->ticks_without_traffic = 0;
+            }
             try {
                 joiner->reliable.unwrap(std::move(raw.bytes), &datagrams);
             } catch (std::exception const&) {
