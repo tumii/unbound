@@ -447,5 +447,28 @@ TEST(AwaitsReliableRestartTest, TrueExactlyWhenTheConnectionIsLostOrAMapWaitHell
     }
 }
 
+TEST(AcceptsUnauthenticatedControlTest, TrueExactlyWhenTheConnectionIsLostOrAMapWaitHelloWentOut) {
+    for (int bits = 0; bits < 8; ++bits) {
+        JoinerLink link;
+        link.connection_lost = (bits & 1) != 0;
+        link.awaiting_map_welcome = (bits & 2) != 0;
+        link.map_wait_hello_sent = (bits & 4) != 0;
+        bool const expected = link.connection_lost || link.map_wait_hello_sent;
+        EXPECT_EQ(acceptsUnauthenticatedControl(link), expected) << "bits " << bits;
+        EXPECT_EQ(acceptsUnauthenticatedControl(link), awaitsReliableRestart(link))
+            << "bits " << bits;
+    }
+}
+
+TEST(AcceptsUnauthenticatedControlTest, AFreshLinkDoesNot) {
+    EXPECT_FALSE(acceptsUnauthenticatedControl(JoinerLink{}));
+}
+
+TEST(AcceptsUnauthenticatedControlTest, AwaitingAMapWelcomeAloneDoesNot) {
+    JoinerLink link;
+    link.awaiting_map_welcome = true;
+    EXPECT_FALSE(acceptsUnauthenticatedControl(link));
+}
+
 }  // namespace
 }  // namespace unbound
