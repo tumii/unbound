@@ -107,11 +107,11 @@ LateBackDate backDate(std::span<LateImpulse const> impulses, TickPoint now, bool
         add(tick, LateImpulseStage::k_in_step);
         travel = travel + velocity * k_physics_tick;
         Length const raw_height = height + dot(velocity, ground_normal) * k_physics_tick;
-        Length snapped = std::round(raw_height.numerical_value_in(mm)) * mm;
-        if (snapped <= Length{}) {
-            snapped = Length{};
+        Length const snapped =
+            std::max<Length>(std::round(raw_height.numerical_value_in(mm)) * mm, Length{});
+        if (raw_height < Length{}) {
             Speed const into_support = dot(velocity, ground_normal);
-            if (into_support < Speed{}) velocity = velocity - ground_normal * into_support;
+            velocity = velocity - ground_normal * (into_support * (1.0 + k_impact_bounce_fraction));
         }
         travel = travel + ground_normal * (snapped - raw_height);
         height = snapped;

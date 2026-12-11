@@ -63,19 +63,22 @@ struct LateBackDate {
 ///   tangential to `n` is scaled by `r = 1 - ground_friction * t` (one tick of step()'s ground
 ///   friction; the normal part `n * dot(u, n)` is kept), else `u.z` loses `k_gravity * t`;
 ///   (2) every counted `k_in_step` impulse with tick τ is added to `u`; (3) `d += u * t` and the
-///   height becomes `h' = round(h + dot(u, n) * t)` to whole mm (as step() stores the feet); when
-///   `h' <= 0` it is 0 and a negative `dot(u, n)` is removed from `u` (the support holds the body;
-///   a landing stops its fall); `d` moves along `n` by `h'` minus the unrounded height, and `h =
-///   h'`; (4) every counted `k_after_step` impulse with tick τ is added to `u`. The late
+///   height becomes `h' = max(0, round(h + dot(u, n) * t))` to whole mm (as step() stores the
+///   feet); when the unrounded height is below 0 (the body meets the support) the normal part of
+///   `u` is reflected at the agents' restitution, `u -= n * dot(u, n) * (1 +
+///   k_impact_bounce_fraction)` (step()'s contact rule: the support stops the fall and bounces a
+///   fraction of it back); `d` moves along `n` by `h'` minus the unrounded height, and `h = h'`;
+///   (4) every counted `k_after_step` impulse with tick τ is added to `u`. The late
 ///   contribution: velocity `Σ dv_i` over every counted impulse, travel `D = Σ dv_i * t` over the
 ///   counted `k_in_step` ones (a `k_after_step` change at `now` has not moved the author yet),
 ///   less `n * dot(D, n)` when that is negative (the support holds the late author too). Result:
 ///   `displacement = d - D`, `velocity_change = u - Σ dv_i`. So a grounded level change decays
 ///   over the lag as step()'s friction decays it (a `k_after_step` one from the tick after its
-///   own on), a change into the support is held by it, a lift keeps the ground's friction until
-///   it starts a tick more than `k_ground_epsilon_mm` above the support, then falls under gravity
-///   and lands, and gravity over a lift is counted once per author. Stiction, the friction cap,
-///   the walk drive and drag are not modelled.
+///   own on), a change into the support is held by it and bounces off it at the restitution (a
+///   large one, such as a blast at the author's feet, lifts it off), a lift keeps the ground's
+///   friction until it starts a tick more than `k_ground_epsilon_mm` above the support, then falls
+///   under gravity and lands (bouncing likewise), and gravity over a lift is counted once per
+///   author. Stiction, the friction cap, the walk drive and drag are not modelled.
 ///   `ground_friction` is the author's ground friction rate (the caller passes zero for a skiing
 ///   or jetting author), `started_supported` the author's support at the start of the produced
 ///   tick (`prev.live.body.grounded` in stepWorld). `agent_id` is not read. Pure.
