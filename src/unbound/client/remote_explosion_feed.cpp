@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "src/unbound/client/catch_up_clock.hpp"
 #include "unbound/common/weapon/projectile_properties.hpp"
 #include "unbound/state/projectile.hpp"
 
@@ -71,6 +72,19 @@ void RemoteExplosionFeed::prune(TickPoint now_tick) {
         return toNanos(now_tick) - toNanos(t.explosion.spawn_timestamp) > toNanos(k_retention);
     });
     if (m_tracked.size() != before) rebuild();
+}
+
+std::vector<Explosion> RemoteExplosionFeed::presented(TickPoint now) {
+    std::vector<Explosion> out;
+    out.reserve(m_tracked.size());
+    for (Tracked& t : m_tracked) {
+        if (!t.first_shown.has_value()) t.first_shown = now;
+        NanosecondI64 const lag = *t.first_shown - t.explosion.spawn_timestamp;
+        Explosion shown = t.explosion;
+        shown.spawn_timestamp = now - presentedAge(lag, now - *t.first_shown);
+        out.push_back(shown);
+    }
+    return out;
 }
 
 void RemoteExplosionFeed::reset() {
