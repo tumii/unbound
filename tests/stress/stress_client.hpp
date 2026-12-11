@@ -153,11 +153,10 @@ class StressClient {
     // Every message m_link receives passes m_down before unwrap; every send passes m_up.
     LinkConditioner m_down;
     LinkConditioner m_up;
-    // Resent every tick until acked, like the game client's: carries the authored actions.
-    ReliableStream m_reliable{ReliableStreamConfig{.initial_rto_ticks = 1,
-                                                   .min_rto_ticks = 1,
-                                                   .max_rto_ticks = 1,
-                                                   .max_resends_per_drain = 64}};
+    // The game client's stream (joinedClientReliableConfig): carries the authored actions.
+    ReliableStream m_reliable{joinedClientReliableConfig()};
+    // m_reliable's clock: one per run() iteration, never reset (m_tick restarts at every spawn).
+    std::int64_t m_reliable_now_ticks = 0;
     // This client's own prediction (from its Welcome on), which authors its actions.
     std::optional<GameClient> m_client;
     // Every agent's loadout learned from k_agent_loadouts rows and Welcome worlds, cleared on a new

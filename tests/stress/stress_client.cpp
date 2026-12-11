@@ -136,6 +136,7 @@ void StressClient::run(std::atomic<bool> const& stop) {
             std::this_thread::sleep_until(next_tick);
         }
         next_tick += k_tick_period;
+        ++m_reliable_now_ticks;
 
         processDatagrams();
 
@@ -209,7 +210,7 @@ void StressClient::run(std::atomic<bool> const& stop) {
                 break;
         }
 
-        for (auto& dg : m_reliable.drainOutgoing(m_tick)) {
+        for (auto& dg : m_reliable.drainOutgoing(m_reliable_now_ticks)) {
             sendUp(std::move(dg));
         }
         flushUp();
@@ -406,7 +407,7 @@ void StressClient::processDatagrams() {
                             team_req.kind = TeamRequestKind::k_join_team;
                             team_req.team_id = m_config.team_id;
                             m_reliable.send(encodeTeamRequest(team_req));
-                            for (auto& dg : m_reliable.drainOutgoing(m_tick)) {
+                            for (auto& dg : m_reliable.drainOutgoing(m_reliable_now_ticks)) {
                                 sendUp(std::move(dg));
                             }
                             m_state = State::k_spawning;
@@ -543,7 +544,10 @@ void StressClient::processDatagrams() {
                         std::chrono::duration<double, std::milli>(now - sent).count();
                     std::int64_t const sample_ns =
                         std::chrono::duration_cast<std::chrono::nanoseconds>(now - sent).count();
-                    if (sample_ns >= 0) m_rtt_ewma_ns = nextRttEwmaNs(m_rtt_ewma_ns, sample_ns);
+                    if (sample_ns >= 0) {
+                        m_rtt_ewma_ns = nextRttEwmaNs(m_rtt_ewma_ns, sample_ns);
+                        m_reliable.addRttSample(pingRttTicks(sample_ns));
+                    }
                     m_rtt_sum += rtt_ms;
                     ++m_rtt_count;
                     if (rtt_ms > m_metrics.max_rtt_ms) m_metrics.max_rtt_ms = rtt_ms;
