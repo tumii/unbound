@@ -59,6 +59,10 @@ namespace unbound {
 ///   reliable payload is this old (see GameHost, Stuck release).
 inline constexpr int k_client_timeout_ticks = 500;
 
+/// \brief Free reliable-outbox slots a joiner's stream needs before GameHost restates the state a
+///   full outbox lost (see GameHost, "Reliable outbox").
+inline constexpr std::size_t k_reliable_restate_room = 16;
+
 /// \brief The stale-uid takeover threshold: a joiner is released immediately (as if timed out),
 ///   rather than making a rejoining twin wait, once it has sent nothing for this many ticks (1 s
 ///   at the 100 Hz sim) -- see `GameHost::scores()`'s own doc and `GameServer::setAgentUid`.
@@ -82,6 +86,10 @@ inline constexpr std::uint64_t k_roster_rebroadcast_ticks = 200;
 
 /// \brief The private line a refused forfeit (outside warmup) answers with.
 inline constexpr std::string_view k_forfeit_refused_line = "forfeit is possible during warmup";
+
+/// \brief The private line a joiner gets after a restate: some reliable messages to it were
+///   refused by its full outbox and are gone.
+inline constexpr std::string_view k_network_hiccup_line = "network hiccup: some messages were lost";
 
 /// \brief The private line a joiner's spawn request answers with while the joiner has picked no
 ///   team yet.
@@ -315,10 +323,17 @@ struct PendingMapSwitch {
 ///     Every answered Hello also sends that peer the current k_roster (roster()) and
 ///     k_spawn_markers (spawnMarkersFor(peer)) as plain datagrams.
 ///   - Reserve-only spawn requests are rate limited per joiner (k_reserve_request_min_interval_ns).
-///   - Reliable outbox: a message refused by a joiner's full reliable outbox is counted
-///     (reliableSendsRefused()); the first refusal of each joiner slot prints one line to stdout,
-///     "[host] reliable outbox full for peer <peer>: messages are being dropped". A k_poll_state
-///     the outbox refused does not count as sent, so the next tick() tries it again.
+///   - Reliable outbox: a message a joiner's full reliable outbox refuses is counted
+///     (reliableSendsRefused()). Refused state is restated: all agents' loadouts, one
+///     k_team_assigned with the joiner's team at restate time (forced when any refused one was;
+///     sent once) and the refused k_match_summary messages, in that order, once the joiner's
+///     outbox has k_reliable_restate_room free slots, followed by the private line
+///     k_network_hiccup_line, which any refusal owes. While a kind is owed, new messages of that
+///     kind join it rather than being sent. Each restate (also one that owes only the line)
+///     counts in reliableRestates() and prints "[host] peer <peer>: reliable outbox overflowed,
+///     owed messages queued again". Other refused messages are lost. A Hello clears what is
+///     owed. A k_poll_state the outbox refused does not count as sent, so the next tick() tries
+///     it again.
 ///   - Stuck release: a joiner whose oldest unacked reliable payload went out more than
 ///     k_client_timeout_ticks host ticks ago is released exactly as a timed-out one (its
 ///     k_player_left included) and "[host] peer <peer> released: reliable messages unacked for
@@ -879,6 +894,10 @@ class GameHost {
     ///   released joiners included (ReliableStream::refusedSends summed); a message retried while
     ///   the outbox stays full (k_poll_state) counts once per refused attempt.
     [[nodiscard]] std::uint64_t reliableSendsRefused() const;
+    /// \brief Restates since construction: ticks on which a joiner's owed messages (see the class
+    ///   doc, "Reliable outbox": state, the hiccup line, or only the line) were queued again,
+    ///   released joiners included.
+    [[nodiscard]] std::uint64_t reliableRestates() const { return m_reliable_restates; }
 
     /// \brief Join metadata (names/colors -- NOT sim state, never in a snapshot): the host's own
     ///   identity comes from its config; each joiner announces its own via k_player_info.
@@ -1069,8 +1088,19 @@ class GameHost {
         std::optional<SpawnRequestData> deferred_reserve;
         // Host times of its counted /admin attempts while it has no uid (k_admin_login_attempts).
         std::deque<std::int64_t> admin_attempts_ns;
-        // Whether its stream's first refused send has been logged.
-        bool refusal_logged = false;
+        // All agents' loadouts must be queued again: a k_agent_loadouts message to this joiner
+        // was refused and no full set has been queued since.
+        bool loadouts_owed = false;
+        // A k_team_assigned to this joiner was refused (or deferred behind a refused one): the
+        // next restate sends the joiner's team as the host has it then.
+        bool team_owed = false;
+        // The restated k_team_assigned is forced: one of the refused or deferred ones was.
+        bool team_owed_forced = false;
+        // k_match_summary datagrams refused (or deferred), in order.
+        std::vector<std::vector<std::byte>> owed_summaries;
+        // reliable.refusedSends() when the last hiccup line was queued (or at the last Hello): a
+        // higher count owes the line.
+        std::uint64_t refusals_at_restate = 0;
     };
     /// \brief The part of a SpawnRequest every request shares: records it as `joiner`'s last
     ///   request, then, past the team-pick check (the class's "No body before a team"), places it
@@ -1206,8 +1236,19 @@ class GameHost {
     // chat ring) on `joiner`'s reliable stream, whether or not it has an agent id yet.
     void sendServerLines(Joiner& joiner, std::span<std::string const> lines);
     // Sends every agent's loadout of the server state on `joiner`'s reliable stream as
-    // k_agent_loadouts (at most 255 rows each, state order); nothing for an empty world.
+    // k_agent_loadouts (at most 255 rows each, state order); nothing for an empty world. Sets
+    // joiner.loadouts_owed to whether any of those messages was refused.
     void queueAllLoadouts(Joiner& joiner);
+    // Sends `data` as k_team_assigned on `joiner`'s stream unless a team message is owed, in which
+    // case it only folds data.forced into the owed one; a refusal makes the team owed.
+    void sendTeamAssigned(Joiner& joiner, TeamAssignedData data);
+    // `joiner`'s team as the host has it: its agent's team, else its pending pick, else 0.
+    [[nodiscard]] std::uint8_t joinerTeam(Joiner const& joiner) const;
+    // Once `joiner` owes anything (loadouts, team, summaries, or the hiccup line after a refusal)
+    // and its outbox has k_reliable_restate_room free slots: queues the owed loadouts, team and
+    // summaries in that order, then k_network_hiccup_line, counts the restate and prints one
+    // line. A part refused again stays owed.
+    void restateLostState(Joiner& joiner);
     // Gives `agent_id` (the ego or a joiner) a body from its last spawn request: selectSpawn of the
     // request's spot, the spawn factory's body for the request's loadout (its timed hold, never
     // hold_until_release), the spawn marker updated, a joiner sent one plain k_welcome. With
@@ -1366,6 +1407,8 @@ class GameHost {
     std::vector<std::byte> m_last_spawn_markers_bytes;
     // Refusals of reliable outboxes of joiners already released (see reliableSendsRefused).
     std::uint64_t m_released_reliable_refusals = 0;
+    // Restates of owed reliable messages since construction (see reliableRestates).
+    std::uint64_t m_reliable_restates = 0;
     std::set<std::uint64_t> m_muted_agents;
     std::uint32_t m_mode_changes = 0;
     bool m_record_feed_enabled = false;
