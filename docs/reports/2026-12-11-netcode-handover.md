@@ -20,6 +20,7 @@ Rules in force: at most 2 subagents at once, workflows included (memory `max-two
 - PLAN-knock-tolerant-basis (merge ff9c80b): spawn bases judged against blind-window tolerances and re-based beyond them, never refused; `blind_window_ticks` is `stepWorld`'s last parameter. P-NET-72/73 folded into P-NET-56. The verdict reason bytes shifted (`k_bad_projectile_id` 4→2, `k_no_body` 5→3) without a version row: a new client against an old server drops a verdict message holding 4 or 5; cut the next release row knowingly. Reviewer nits: acceptance 14 should have exempted the game_client.hpp Doxygen; no test that W returns to the cap after Hello or map change.
 - PLAN-remote-catch-up-b (merge 68dce21): late remote rounds drawn from the muzzle on the catch-up clock, blasts wait for the drawn round, threats/bullets/beams at truth; P-NET-76 folded into P-NET-35. Follow-up issue 26-12-11-68 (look-ahead goes stale). For the planner: acceptance 10 (part a tests unchanged) contradicted criterion 7, one test retargeted; criterion 1's "non-decreasing" holds only from first_shown on; the plan's smoke geometry (30 m at 20 ticks) could not show the blast waiting, the test uses 18 m.
 - PLAN-server-hardening-a (merge cfd94a8): spawn and team request limits, identical/live requests only re-send the Welcome, Hello-only timeout, per-joiner send guard (cadence events queued apart from the snapshot send, the held-request flush guarded), reliable kick. No playtest step of its own (part b's P-NET-90 covers it). Left unguarded on purpose: `sendKickRefusal` and the banned `k_player_info` path (pre-existing). For the planner: the header names no public mode-change entry point for "drops held requests".
+- PLAN-server-hardening-b (merge e940e6a): joined-client spawn requests on the reliable stream with a lost-Welcome retry (any later spawn request supersedes it), raw refusals and challenges honoured only while re-handshaking; P-NET-90 folded into P-NET-15. Follow-up issue 26-12-11-69 (forged session info opens the re-handshake window). For the planner: no test drives the main loop's challenge switch or a raw refusal while re-handshaking (checked by reading).
 
 ## In flight
 
@@ -28,7 +29,7 @@ Up to 4 subagents now; two building agents at once each copy `/ai/unbound/.bazel
 
 ## Queue after that (plans committed on main, all Status: ready)
 
-`PLAN-server-hardening-b` (after remote-rounds-prediction: both edit client_session.cpp).
+None: remote-rounds-prediction is the last queued plan.
 Playtest id clashes between these plans (P-NET-68 and others) are settled at landing.
 Not drafted yet (stopped to save tokens; draft after the queue lands, one planner at a time): wire-transport, wire-snapshot, actions-in-inputs (S3 + S5 A per-tick event flush + S6 slack field), lead-shedding (S6, 1 %), timing-visibility.
 
