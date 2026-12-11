@@ -18,16 +18,16 @@ Rules in force: at most 2 subagents at once, workflows included (memory `max-two
 - PLAN-server-hardening-c (merge 9ce59d8, docs 065d96e): no shipped admin password (empty generates one per start, `off` disables), the dedicated server exits 1 with its recording saved on an escaping exception; P-CFG-45 rewritten. The untracked configs/tester.server.cfg and configs/tumi.server.cfg still carry the old password (developer edits by hand).
 - PLAN-remote-catch-up-a (merge d9188c4, docs 1d175e0): late remote blasts play from their start on a catch-up clock, remote rounds hide at a predicted agent contact, only never-hidden detonations are led; P-NET-74/75 folded into P-NET-35. Follow-up issue 26-12-11-67 (a shown round hiding and ending in one step is never drawn at its contact). Reviewer nits for the planner: the smoke test has no wall behind the target and allows zero contact outputs; no test of a dome tie.
 - PLAN-knock-tolerant-basis (merge ff9c80b): spawn bases judged against blind-window tolerances and re-based beyond them, never refused; `blind_window_ticks` is `stepWorld`'s last parameter. P-NET-72/73 folded into P-NET-56. The verdict reason bytes shifted (`k_bad_projectile_id` 4→2, `k_no_body` 5→3) without a version row: a new client against an old server drops a verdict message holding 4 or 5; cut the next release row knowingly. Reviewer nits: acceptance 14 should have exempted the game_client.hpp Doxygen; no test that W returns to the cap after Hello or map change.
+- PLAN-remote-catch-up-b (merge 68dce21): late remote rounds drawn from the muzzle on the catch-up clock, blasts wait for the drawn round, threats/bullets/beams at truth; P-NET-76 folded into P-NET-35. Follow-up issue 26-12-11-68 (look-ahead goes stale). For the planner: acceptance 10 (part a tests unchanged) contradicted criterion 7, one test retargeted; criterion 1's "non-decreasing" holds only from first_shown on; the plan's smoke geometry (30 m at 20 ticks) could not show the blast waiting, the test uses 18 m.
 
 ## In flight
 
 Up to 4 subagents now; two building agents at once each copy `/ai/unbound/.bazelrc.half` (gitignored via .git/info/exclude) as their worktree's `.bazelrc.local`.
-1. `PLAN-remote-catch-up-b`: coder in its own worktree.
-2. `PLAN-server-hardening-a`: coder in its own worktree (knock-tolerant-basis merged, game_host.cpp free).
+1. `PLAN-server-hardening-a`: coded, tester running (worktree agent-a8baa0c92871f8447). Docs at landing: network.md lines 13 and 25 plus the team bucket, Hello-only liveness, send guard, reliable kick; no playtest step of its own.
 
 ## Queue after that (plans committed on main, all Status: ready)
 
-`PLAN-server-hardening-b` (after -a) → `PLAN-remote-rounds-prediction` (S7, after remote-catch-up-b).
+`PLAN-server-hardening-b` (after -a), `PLAN-remote-rounds-prediction` (S7; remote-catch-up-b merged).
 Playtest id clashes between these plans (P-NET-68 and others) are settled at landing.
 Not drafted yet (stopped to save tokens; draft after the queue lands, one planner at a time): wire-transport, wire-snapshot, actions-in-inputs (S3 + S5 A per-tick event flush + S6 slack field), lead-shedding (S6, 1 %), timing-visibility.
 
