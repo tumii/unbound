@@ -119,5 +119,67 @@ TEST(PresentedAge, ANegativeSinceIsTheTrueAge) {
     }
 }
 
+// ---- presentedTick ----------------------------------------------------------------------------
+
+TickPoint const k_origin = tickFromNanos(1'000'000'000);
+
+TEST(PresentedTick, TheIdentityClockShowsNow) {
+    CatchUpClock const identity{k_origin, k_origin};
+    for (NanosecondI64 const d : std::array<NanosecondI64, 5>{
+             -30 * k_ms, 0 * ns, 5 * k_ms, k_catch_up_max_window, 2 * k_catch_up_max_lag}) {
+        EXPECT_EQ(presentedTick(identity, k_origin + d), k_origin + d) << toNanos(d);
+    }
+}
+
+TEST(PresentedTick, ACaughtUpLagStartsAtTheOriginAndShowsNowFromTheWindowEndOn) {
+    for (NanosecondI64 const lag : caughtUpLags()) {
+        CatchUpClock const clock{k_origin, k_origin + lag};
+        NanosecondI64 const w = catchUpWindow(lag);
+        EXPECT_EQ(presentedTick(clock, clock.first_shown), k_origin) << toNanos(lag);
+        TickPoint const inside = clock.first_shown + w / 2;
+        EXPECT_GT(presentedTick(clock, inside), k_origin) << toNanos(lag);
+        EXPECT_LT(presentedTick(clock, inside), inside) << toNanos(lag);
+        EXPECT_EQ(presentedTick(clock, clock.first_shown + w), clock.first_shown + w);
+        TickPoint const after = clock.first_shown + w + 7 * k_ms;
+        EXPECT_EQ(presentedTick(clock, after), after) << toNanos(lag);
+    }
+}
+
+TEST(PresentedTick, ALagJustAboveTheMaxLagShowsNow) {
+    CatchUpClock const clock{k_origin, k_origin + k_catch_up_max_lag + 1 * ns};
+    for (NanosecondI64 const since :
+         std::array<NanosecondI64, 3>{0 * ns, 5 * k_ms, k_catch_up_max_window / 2}) {
+        TickPoint const now = clock.first_shown + since;
+        EXPECT_EQ(presentedTick(clock, now), now) << toNanos(since);
+    }
+}
+
+TEST(PresentedTick, BeforeFirstShownItShowsNow) {
+    for (NanosecondI64 const lag : caughtUpLags()) {
+        CatchUpClock const clock{k_origin, k_origin + lag};
+        TickPoint const before = clock.first_shown - 1 * ns;
+        EXPECT_EQ(presentedTick(clock, before), before) << toNanos(lag);
+        TickPoint const well_before = clock.first_shown - 40 * k_ms;
+        EXPECT_EQ(presentedTick(clock, well_before), well_before) << toNanos(lag);
+    }
+}
+
+// From first_shown on: before it the clock shows now (BeforeFirstShownItShowsNow), which is later
+// than the origin it shows at first_shown.
+TEST(PresentedTick, IsNeverAfterNowAndNonDecreasingFromFirstShownOverAFineSweep) {
+    for (NanosecondI64 const lag : caughtUpLags()) {
+        CatchUpClock const clock{k_origin, k_origin + lag};
+        NanosecondI64 const w = catchUpWindow(lag);
+        TickPoint previous = presentedTick(clock, clock.first_shown);
+        for (TickPoint now = clock.first_shown; now <= clock.first_shown + w + 10 * k_ms;
+             now = now + 100'000 * ns) {
+            TickPoint const shown = presentedTick(clock, now);
+            EXPECT_LE(shown, now) << toNanos(lag);
+            EXPECT_GE(shown, previous) << toNanos(lag);
+            previous = shown;
+        }
+    }
+}
+
 }  // namespace
 }  // namespace unbound
