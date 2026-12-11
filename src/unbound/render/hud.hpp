@@ -218,7 +218,8 @@ void drawHudLayout(HudState const& hud_state, ColorPalette const& palette, float
 /// \brief Whether `element` passes this frame's scene gates (beyond its own `enabled`), as
 ///   `drawHudLayout` applies them (HudState's gameplay_hud / aim_hud / crosshair_hud / world_hud /
 ///   slice_view / bar_stat_visible, filled by each backend's drawFrame from its FrameScene). Pure.
-/// \detail fps/ping: `world_hud`. text/line/circle/keymap: `aim_hud`. crosshair: `crosshair_hud`.
+/// \detail fps/ping: `world_hud`. text/line/circle: `aim_hud`. keymap: `aim_hud || (gameplay_hud &&
+///   keymap_followed)`. crosshair: `crosshair_hud`.
 ///   minimap: `world_hud && !slice_view` (hidden while the frame is a clamped-slice view).
 ///   bar: `gameplay_hud && bar_stat_visible[element.stat]`. score: `(gameplay_hud || (world_hud &&
 ///   spectator_layout)) && match != nullptr && match->show`. compass: `world_hud &&

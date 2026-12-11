@@ -212,6 +212,49 @@ TEST(HudElementSceneGateOkTest, FpsAndPingDrawExactlyWhileTheWorldHudShows) {
     }
 }
 
+TEST(HudElementSceneGateOkTest, KeymapDrawsUnderAimHudWhetherOrNotTheKeysAreFollowed) {
+    for (bool const followed : {false, true}) {
+        HudState state;
+        state.aim_hud = true;
+        state.gameplay_hud = true;
+        state.keymap_followed = followed;
+        EXPECT_TRUE(hudElementSceneGateOk(state, elementOfType(render::HudElementType::k_keymap)))
+            << "followed=" << followed;
+    }
+}
+
+TEST(HudElementSceneGateOkTest, KeymapDrawsUnderGameplayHudAloneWhenTheKeysAreFollowed) {
+    HudState state;
+    state.aim_hud = false;
+    state.gameplay_hud = true;
+    state.keymap_followed = true;
+    EXPECT_TRUE(hudElementSceneGateOk(state, elementOfType(render::HudElementType::k_keymap)));
+}
+
+TEST(HudElementSceneGateOkTest, KeymapHiddenUnderGameplayHudAloneWhenTheKeysAreNotFollowed) {
+    HudState state;
+    state.aim_hud = false;
+    state.gameplay_hud = true;
+    state.keymap_followed = false;
+    EXPECT_FALSE(hudElementSceneGateOk(state, elementOfType(render::HudElementType::k_keymap)));
+}
+
+TEST(HudElementSceneGateOkTest, KeymapHiddenWithoutGameplayHudEvenWhenTheKeysAreFollowed) {
+    HudState state;
+    state.aim_hud = false;
+    state.gameplay_hud = false;
+    state.keymap_followed = true;
+    EXPECT_FALSE(hudElementSceneGateOk(state, elementOfType(render::HudElementType::k_keymap)));
+}
+
+TEST(HudElementSceneGateOkTest, FollowedKeysDoNotWidenTheTextGate) {
+    HudState state;
+    state.aim_hud = false;
+    state.gameplay_hud = true;
+    state.keymap_followed = true;
+    EXPECT_FALSE(hudElementSceneGateOk(state, elementOfType(render::HudElementType::k_text)));
+}
+
 // slice_view must not change the result of any non-minimap/compass gate, whether that gate
 // passes or fails.
 void expectSliceViewIrrelevant(HudState state, render::HudElement const& element) {
