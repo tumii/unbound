@@ -210,12 +210,13 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // awaiting_map_welcome: set by adopt_session_info when an announced map change drops an
     // already-built `client`; consumed by the next k_welcome, which then bypasses the ordinary
     // staleness guard (the fresh world's tick starts back near zero, like a genuine reconnect) and
-    // resets the reliable stream and rebuilds the reconstructor/explosion-feed in lockstep with the
-    // host's own GameHost::changeMap (a fresh reliable stream and event backlog per joiner).
+    // rebuilds the reconstructor/explosion-feed. The reliable stream continues: GameHost::changeMap
+    // keeps each joiner's stream and sends the new session info and Welcome through it.
     // map_wait_hello_sent: set when a re-Hello is sent while awaiting_map_welcome (the map-change
-    // k_session_info/ k_welcome pair was lost): GameHost::onHello resets that joiner's
-    // reliable-stream sequence unconditionally, so the eventual k_welcome must reset ours too,
-    // exactly like a genuine reconnect -- see the receive loop's reliable_restart_pending.
+    // k_session_info/ k_welcome pair was lost): GameHost::onHello restarts that joiner's reliable
+    // stream (unless it answered a Hello for it within k_hello_repeat_min_ticks), so the eventual
+    // k_welcome resets ours, as for a reconnect -- see awaitsReliableRestart and the receive
+    // loop's reliable_restart_pending.
     JoinerLink joiner_link;
     // The server may announce a different map than the one the caller loaded;
     // if so, reload it here and use the reloaded copy for the GameClient.
@@ -470,13 +471,11 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // RemoteExplosionFeed below), never sampled from 20 Hz snapshots.
     // Reliable one-shot sub-stream: unwraps the host's envelopes (hit confirms,
     // game events, action verdicts, ...) and acks them. Its clock is this loop's own iteration
-    // count -- the stream never reads a wall clock. Resent every iteration until acked: an authored
-    // action lost on the wire must still arrive before (or barely after) its tick, so a lost one
-    // costs one tick, not a round trip.
-    ReliableStream reliable{ReliableStreamConfig{.initial_rto_ticks = 1,
-                                                 .min_rto_ticks = 1,
-                                                 .max_rto_ticks = 1,
-                                                 .max_resends_per_drain = 64}};
+    // count -- the stream never reads a wall clock. Every payload goes out again on the joined
+    // client's early schedule, so a lost authored action still lands inside the late window;
+    // payloads past their schedule ride along with a fresh payload's early copies, then follow
+    // the ping-fed round-trip timeout.
+    ReliableStream reliable{joinedClientReliableConfig()};
     std::int64_t reliable_now_ticks = 0;
     RemoteProjectileReconstructor remote_reconstructor(joiner_link.local_id);
     // Remote explosions render from the reliable event stream at full rate
@@ -613,8 +612,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         // an envelope met now would be dropped as a duplicate and acked cumulatively, so the host
         // would retire it unseen. Such envelopes are skipped (unacked, so the host resends them),
         // and the stream is reset at the Welcome itself, before anything after it is unwrapped.
-        bool reliable_restart_pending =
-            joiner_link.connection_lost || joiner_link.map_wait_hello_sent;
+        bool reliable_restart_pending = awaitsReliableRestart(joiner_link);
         for (auto& [from, raw] : link.receive()) {
             last_server_datagram = std::chrono::steady_clock::now();
             try {
@@ -717,13 +715,13 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         // leave it alone. The host's reliable stream for this
                         // joiner is keyed by a seq counter that starts the
                         // moment it connects (its game events feed a bodiless
-                        // spectator too, not just a spawned body) and only
-                        // resets on Hello or a map change -- never on respawn/SpawnRequest.
-                        // Resetting our delivered seq on every such Welcome would desync it from
-                        // the host's still-advancing counter and silently kill the event stream for
-                        // the rest of the session; the reset above covers exactly the reconnect and
-                        // map-change cases. The reconstructor and the explosion feed hold no seq
-                        // state -- just cached remote entities -- so it's safe (and, for the
+                        // spectator too, not just a spawned body) and resets only on a Hello (a
+                        // reconnect or a map-wait re-Hello) -- never on a respawn, a SpawnRequest
+                        // or a map change. Resetting our delivered seq on every such Welcome would
+                        // desync it from the host's still-advancing counter and silently kill the
+                        // event stream for the rest of the session; the reset above covers exactly
+                        // those two Hello cases. The reconstructor and the explosion feed hold no
+                        // seq state -- just cached remote entities -- so it's safe (and, for the
                         // reconstructor, necessary to start filtering OUR shots under the new id)
                         // to also rebuild them the one time we learn our first real agent id.
                         if (was_reconnect || first_real_id || was_map_change) {
@@ -886,6 +884,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                                 .count();
                         std::int64_t const sample_ns = now_epoch_ns - decodePong(datagram);
                         if (sample_ns >= 0) {
+                            reliable.addRttSample(pingRttTicks(sample_ns));
                             rtt_ewma_ns = nextRttEwmaNs(rtt_ewma_ns, sample_ns);
                             stamp_ticks = stampTicksAfterSnapshot(rtt_ewma_ns);
                             session_view.setPing(NetworkPing{true, rtt_ewma_ns / 1'000'000.0});
@@ -991,10 +990,14 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
 
         receive_scope.reset();
 
-        // Reliable sub-stream: the cumulative ack we owe the host (and any
-        // client-originated reliable payload, once there is one).
-        for (std::vector<std::byte>& outgoing : reliable.drainOutgoing(reliable_now_ticks)) {
-            link.send(std::move(outgoing));
+        // Reliable sub-stream: the cumulative ack we owe the host and our own payloads' sends
+        // and copies. Skipped while the host's stream for us is about to restart: old seqs would
+        // land in its fresh stream in place of the new payloads with the same seqs, and the
+        // Welcome's reset discards our outbox anyway (no ack is owed, envelopes are skipped).
+        if (!awaitsReliableRestart(joiner_link)) {
+            for (std::vector<std::byte>& outgoing : reliable.drainOutgoing(reliable_now_ticks)) {
+                link.send(std::move(outgoing));
+            }
         }
 
         // Replay keys (F9 toggle, F10 ring save): answered as a local chat line, like /record.
@@ -1201,8 +1204,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                 own_bounces.insert(own_bounces.end(), predicted.bounces.begin(),
                                    predicted.bounces.end());
                 while (input_history.size() > k_input_redundancy) input_history.pop_front();
-                // The tick's authored actions ride the reliable stream (resent every tick until
-                // acked), one k_actions message per predicted tick that acted.
+                // The tick's authored actions ride the reliable stream (resent on the early
+                // schedule until acked), one k_actions message per predicted tick that acted.
                 if (!predicted.actions.empty()) reliable.send(encodeActions(predicted.actions));
             }
             predict_scope.reset();
