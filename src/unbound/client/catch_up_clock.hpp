@@ -57,10 +57,9 @@ struct CatchUpClock {
 
 /// \brief The time shown at `now`: origin + presentedAge(first_shown - origin, now - first_shown).
 /// \detail Equals `origin` at now == first_shown when 0 < first_shown - origin <=
-/// k_catch_up_max_lag,
-///   equals `now` from first_shown + catchUpWindow(first_shown - origin) on, and for the identity
-///   clock, a lag above k_catch_up_max_lag or now < first_shown, equals `now`. Never after `now`;
-///   non-decreasing in `now`. Pure.
+///   k_catch_up_max_lag, equals `now` from first_shown + catchUpWindow(first_shown - origin) on,
+///   and for the identity clock, a lag above k_catch_up_max_lag or now < first_shown, equals
+///   `now`. Never after `now`; non-decreasing in `now` from `first_shown` on. Pure.
 [[nodiscard]] inline TickPoint presentedTick(CatchUpClock const& clock, TickPoint now) {
     return clock.origin + presentedAge(clock.first_shown - clock.origin, now - clock.first_shown);
 }
