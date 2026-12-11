@@ -340,6 +340,18 @@ cc_library(
     deps = ["//unbound/common:units"],
 )
 
+cc_test(
+    name = "catch_up_clock_test",
+    srcs = ["catch_up_clock_test.cc"],
+    deps = [
+        ":catch_up_clock",
+        "//unbound/common:units",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_library(
     name = "remote_explosion_feed",
     srcs = ["remote_explosion_feed.cpp"],
