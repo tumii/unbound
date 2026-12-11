@@ -214,6 +214,7 @@ cc_test(
     name = "remote_projectile_reconstructor_test",
     srcs = ["remote_projectile_reconstructor_test.cc"],
     deps = [
+        ":catch_up_clock",
         ":remote_projectile_reconstructor",
         ":round_contact",
         "//src/unbound/net:game_events",
@@ -222,6 +223,7 @@ cc_test(
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/testing:net_test_util",
         "//src/unbound/world:map_data",
+        "//unbound/common:extension",
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/common:weapon",
