@@ -953,7 +953,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                                 if ((event.kind == NetEventKind::k_explosion ||
                                      event.kind == NetEventKind::k_despawn) &&
                                     event.owner == joiner_link.local_id) {
-                                    client->endOwnRound(event.projectile_id, event.tick);
+                                    client->endRound(event.projectile_id, event.tick);
                                 }
                             }
                         }

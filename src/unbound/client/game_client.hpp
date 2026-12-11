@@ -7,18 +7,21 @@
 #include <deque>
 #include <memory>
 #include <optional>
+#include <span>
 #include <unordered_map>
 #include <utility>
 #include <vector>
 
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/common/vec3.hpp"
 #include "unbound/game/match_phase.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/debug.hpp"
 #include "unbound/state/events.hpp"
+#include "unbound/state/projectile.hpp"
 #include "unbound/state/rules.hpp"
 #include "unbound/state/world.hpp"
 
@@ -29,6 +32,20 @@ namespace unbound {
 ///   (PredictedTick::explosions). Covers an agent's travel during one step and the step's later
 ///   position changes.
 inline constexpr double k_proximity_lead_clearance_mm = 2'000.0;
+
+/// \brief True iff `round` is a remote agent's round: its id is agent-minted
+///   (isAgentMintedProjectileId, client/remote_projectile_reconstructor.hpp) and
+///   `round.spawn.owner != local_agent_id`. Pure.
+[[nodiscard]] bool isRemoteAgentRound(ProjectileState const& round, std::uint64_t local_agent_id);
+
+/// \brief Where a GameClient's prediction takes remote agents' rounds (isRemoteAgentRound) from.
+enum class RemoteRoundSource : std::uint8_t {
+    /// Snapshots: a full snapshot's rounds are adopted, a lean one keeps the predicted ones
+    /// (applySnapshot). The default.
+    k_snapshots,
+    /// Only addRemoteRounds adds them; no snapshot ever does (applySnapshot).
+    k_feed,
+};
 
 /// \brief What one predicted tick produced, for the caller to send: the local agent's controls
 ///   stamped with the produced tick and its performed actions with their seqs assigned; plus what
@@ -85,8 +102,14 @@ struct PredictedTick {
 ///   Headless (no SDL) so it's unit-testable and the app can wrap it.
 /// \detail Predicted history: after every predict() step and every replayed step of
 ///   applySnapshot the client keeps that tick's agents and projectiles as the step left them (after
-///   the endOwnRound removal), at most `input_log_capacity` ticks, oldest dropped first; empty at
+///   the endRound removal), at most `input_log_capacity` ticks, oldest dropped first; empty at
 ///   construction. applySnapshot reads it at the snapshot tick and replaces it (see there).
+/// \detail Remote agents' rounds. With RemoteRoundSource::k_snapshots (the default) they come
+///   from full snapshots as described at applySnapshot. With k_feed they enter only through
+///   addRemoteRounds and live in state() and the predicted history like any round: predicted
+///   steps move them, push and damage agents with them, and end them; a replay starts them from
+///   the predicted history at the snapshot tick and re-adds each at the tick addRemoteRounds
+///   added it.
 /// \detail The "own-round count" of a logged action: 0 when its `first_projectile_id` is 0; 1 for
 ///   a `k_arm_throw`; for a `k_fire`, the `pellets` of `weapons[slot]` in the local agent's
 ///   loadout (its body's, else the one remembered through the constructor or setAgentLoadout,
@@ -140,7 +163,7 @@ class GameClient {
     ///   actions. So between snapshots a remote keeps the levels, view and laser bit of the newest
     ///   snapshot (or of its own newest predicted step, which writes the same back), and never
     ///   fires, jumps or dashes in the prediction.
-    /// \detail Removes from the step's result every round endOwnRound ended at a tick before the
+    /// \detail Removes from the step's result every round endRound ended at a tick before the
     ///   produced tick (see there), then appends the predicted tick to the predicted history.
     [[nodiscard]] PredictedTick predict(PlayerInputState local_input,
                                         std::vector<AgentDebugSample>* debug_out = nullptr);
@@ -172,6 +195,8 @@ class GameClient {
     /// \detail Every world after `end_tick` loses the round, none at or before it: every projectile
     ///   with that id is removed from state() at once when state().tick is after `end_tick`, and
     ///   from every tick of the predicted history after `end_tick` (ticks at or before it keep it).
+    ///   It also forgets every join (addRemoteRounds) of that id, so no later replay re-adds the
+    ///   round, and a later addRemoteRounds does not add that id while the entry lasts.
     ///   Until an applySnapshot whose `authoritative.tick >= end_tick` returns, every predict()
     ///   step and every replayed step producing a tick after `end_tick` removes that id from its
     ///   result before the step is kept: so neither a history seed, nor a full snapshot older than
@@ -180,9 +205,36 @@ class GameClient {
     ///   That applySnapshot forgets the id. A second call for the same id keeps the earlier of the
     ///   two ticks. An id state() does not hold (the prediction already ended the round, or never
     ///   had it) changes nothing in state(). It acts on whatever round has that id; the session
-    ///   passes only events whose owner is the local agent. When the prediction flagged the round
+    ///   passes the k_explosion and k_despawn events of the local agent's rounds and of every other
+    ///   agent's agent-minted id (isAgentMintedProjectileId). When the prediction flagged the round
     ///   at `end_tick` too, the call changes nothing in state() or in any later apply.
-    void endOwnRound(std::uint64_t projectile_id, TickPoint end_tick);
+    void endRound(std::uint64_t projectile_id, TickPoint end_tick);
+
+    /// \brief Sets where remote agents' rounds come from (see the class \detail).
+    /// \detail k_feed: every remote agent round (isRemoteAgentRound) leaves state() and every tick
+    ///   of the predicted history at once, and every join (addRemoteRounds) is forgotten.
+    ///   k_snapshots: every join is forgotten; state() is unchanged (its remote agent rounds stay
+    ///   until a full snapshot replaces them). A call with the current source changes nothing.
+    void setRemoteRoundSource(RemoteRoundSource source);
+
+    /// \brief The current RemoteRoundSource (k_snapshots after construction).
+    [[nodiscard]] RemoteRoundSource remoteRoundSource() const { return m_remote_source; }
+
+    /// \brief Adds remote agents' rounds the client has just learned of to the prediction at
+    ///   state().tick ("joins" them).
+    /// \pre Every round is stepped to state().tick: its state is that round's at the end of tick
+    ///   state().tick (as RemoteProjectileReconstructor::newRounds() after step(state().tick,
+    ///   ...)). Violated: it is added as given, so the prediction flies it from the wrong tick.
+    ///   Every round's `spawn.weapon != k_none` (isPredictableRemoteRound's).
+    /// \detail With k_snapshots: changes nothing. With k_feed, each round in order is added unless
+    ///   it is not a remote agent round (isRemoteAgentRound), it is not a predictable remote round
+    ///   (isPredictableRemoteRound: beams and hover mines are never added), its
+    ///   `spawn.spawn_timestamp` is after state().tick, state() already holds its id, or endRound
+    ///   has an entry for its id. Added: appended to state().projectiles; appended to the predicted
+    ///   history's frame of state().tick when the history's newest frame has that tick; and
+    ///   remembered as a join at state().tick, which every later applySnapshot whose replay
+    ///   produces that tick repeats (see there). Nothing else of state() changes.
+    void addRemoteRounds(std::span<ProjectileState const> rounds);
 
     /// \brief Server-authoritative correction: adopts `authoritative` (tick S <= the client's
     ///   current tick) and replays the ticks after it in APPLY mode for the local agent, so
@@ -269,12 +321,37 @@ class GameClient {
     /// \detail Equivalence: when `authoritative` is the world the uninterrupted prediction held at
     ///   S (for a lean call without projectiles and explosions; for an incomplete call with any
     ///   subset of its agents, in the prediction's order), every logged action at/before S has a
-    ///   seq at/below `actions_received`, no logged action has a verdict, no endOwnRound entry
+    ///   seq at/below `actions_received`, no logged action has a verdict, no endRound entry
     ///   disagrees with the prediction and the history holds S, state() after the call equals
     ///   state() before it, every field (flying flags included).
     /// \detail History: after the call the predicted history holds exactly the replayed ticks
     ///   (S, now], each as the replay left it, except after a history miss (emptied). The
-    ///   ended-round entries of endOwnRound with an end tick at/before S are forgotten.
+    ///   ended-round entries of endRound with an end tick at/before S are forgotten.
+    /// \detail RemoteRoundSource::k_feed changes the projectiles as follows; everything else is as
+    ///   above. (1) No remote agent round (isRemoteAgentRound) of `authoritative` enters the replay
+    ///   or state(), whether the call is full or not. (2) Full and complete with a history hit (the
+    ///   history holds S): the replay's start projectiles are those of the history at S, in that
+    ///   order, with each round that is not a remote agent round replaced by `authoritative`'s
+    ///   round of the same id or dropped when `authoritative` lacks that id; then every round of
+    ///   `authoritative` that is not a remote agent round and that the history at S lacks is
+    ///   appended in `authoritative`'s order. (3) Lean or incomplete with a history hit: as above
+    ///   (the history's projectiles at S, remote agent rounds included, with the flag and
+    ///   re-applied-action rules, which never remove a remote agent round). (4) Every replayed step
+    ///   producing tick t re-adds, after its endRound removal and before it enters the history,
+    ///   every join at t (in the order addRemoteRounds added them) whose id the world lacks and
+    ///   that has no endRound entry with an end tick before t, so the replay holds a joined round
+    ///   from its join tick on exactly as the uninterrupted prediction did. (5) History miss: the
+    ///   replay runs without remote agent rounds and re-adds no join; afterwards state() holds the
+    ///   remote agent rounds state() held before the call (a lean or incomplete call puts back all
+    ///   its pre-call projectiles anyway; a full call appends them after the replayed projectiles,
+    ///   in their order before the call, minus ids with an endRound entry whose end tick is before
+    ///   state().tick); every join is forgotten; and the predicted history is emptied when state()
+    ///   before the call held a remote agent round (otherwise it is as described above for that
+    ///   call). (6) After the call every join at a tick at or before S is forgotten. Equivalence:
+    ///   when `authoritative` equals the uninterrupted prediction's world at S in every field but
+    ///   its remote agent rounds (which are ignored), and the other conditions of the equivalence
+    ///   paragraph above hold, a call with a history hit leaves state() equal to state() before it
+    ///   in every field, its remote agent rounds included.
     void applySnapshot(WorldState const& authoritative, bool full = true,
                        std::uint64_t actions_received = k_every_action_received,
                        bool complete = true);
@@ -377,6 +454,10 @@ class GameClient {
     ///   tick is before `world->tick`.
     void removeEndedRounds(WorldState* world) const;
 
+    /// \brief Appends to m_world.projectiles every join at m_world.tick, in join order, whose id
+    ///   m_world lacks and that has no m_ended_rounds entry with an end tick before that tick.
+    void readdJoins();
+
     /// \brief Appends {m_world.tick, m_world.agents, m_world.projectiles} to m_history, dropping
     ///   the oldest frame beyond m_log_capacity (its vectors are reused).
     void appendHistory();
@@ -460,8 +541,15 @@ class GameClient {
         std::vector<ProjectileState> projectiles;
     };
     std::deque<PredictedFrame> m_history;
-    // Own round id -> the earliest end tick endOwnRound recorded for it.
+    // Round id -> the earliest end tick endRound recorded for it.
     std::unordered_map<std::uint64_t, TickPoint> m_ended_rounds;
+    RemoteRoundSource m_remote_source = RemoteRoundSource::k_snapshots;
+    // A remote agent round addRemoteRounds added at `tick`, as added (a "join").
+    struct Join {
+        TickPoint tick = tickFromNanos(0);
+        ProjectileState round;
+    };
+    std::vector<Join> m_joins;
 };
 
 }  // namespace unbound
