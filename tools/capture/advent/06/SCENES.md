@@ -124,3 +124,42 @@ Extracted with `ffmpeg -ss` into `generated/advent/06/stills/`.
 | `s5_dash_strip.png` | 800 / 1500 / 2500 / 3500 / 4500 | the rise, the gap between the taps, the dash past the tower, the landings |
 
 In every still each named agent is in frame and clear of the key caps. No framing fallback was applied.
+
+# Video 06: the lesson
+
+`lesson.json` in this directory is the lesson file; `lesson.py` renders it from the captures in `generated/advent/06/`.
+
+```sh
+python3 tools/capture/advent/lesson.py 06
+```
+
+## Segments
+
+| # | kind | capture | window (ms) | point |
+|---|---|---|---|---|
+| 1 | split | `s1_big` | 100–3283 | 1 directional jetting |
+| 2 | grid | the nine `s1_*u` tiles | 100 for 1000 | 1 |
+| 3 | split | `s2_big` | 100–1366 | 1 |
+| 4 | grid | the eight sideways `s2_` tiles, `U` in the centre | 100 for 1000 | 1 |
+| 5 | grid | the nine down `s2_*d` tiles | 100 for 1000 | 1 |
+| 6 | split | `s3_hover` | 100–5016 | 2 hover |
+| 7 | split | `s4_ground` | 100–2616 | 3 ground effect |
+| 8 | split | `s5_dash` | 100–4716 | 4 dash |
+
+`s1_static` is not used.
+
+## Render
+
+The expected length is 26897 ms (`expected_length_ms`, printed by `lesson.py`). The render with `--out generated/advent/final/06.mp4` exited 0 and printed `wrote generated/advent/final/06.mp4 (26897 ms)`; `ffprobe` reports 26.9 s.
+
+## Stills viewed
+
+Extracted with `ffmpeg -ss` from the render into `generated/advent/final/`.
+
+| still | render s | what it showed |
+|---|---|---|
+| `06_title.png` | 2.4 | the title card: "today we learn about / jetting / in unbound" in green |
+| `06_seg1.png` | 4.8 | segment 1: the light in the split view, "1 / 4", green "directional jetting", body and note, all inside the column |
+| `06_seg2.png` | 6.3 | segment 2: the 3 x 3 up grid with the panel text |
+| `06_seg7.png` | 15.3 | segment 7: the core medium (left, in its cyan overcharge) and the deep medium (right), "3 / 4", "ground effect", body and note |
+| `06_summary.png` | 22.0 | the summary card: four rows, keys in green, bodies in white |
