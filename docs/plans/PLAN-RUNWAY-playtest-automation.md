@@ -23,11 +23,11 @@ Pieces in the order the planner should take them; the first two are small and st
 |---|---|---|---|---|
 | PA-1 | PLAYTEST check in the merge gate | stops setup rot; finds about half of the ~100 partial rewrites | small, Python | none |
 | PA-2 | `scene_trace` expectations | about 100 (MOV, WPN, map traversal) | small to medium | none |
-| PA-3 | Loopback multi-client harness | about 75 | large, split in a/b | none |
-| PA-4 | Network impairment on the harness | about 11 | medium | PA-3a |
-| PA-5 | Browser and JS harness | about 45 | medium | decision D3 |
+| PA-3 | Loopback multi-client harness, with network impairment | about 85 | large, split in a/b | none |
+| PA-4 | Soak runs on the impaired harness | about 11 | medium | PA-3a |
+| PA-5 | Browser and JS harness | about 45 | medium | none |
 | PA-6 | `scene_viewer` staging gaps | about 22 | medium, several small plans | none |
-| PA-7 | Perf baselines with thresholds | about 20 | medium | decision D4 |
+| PA-7 | Perf baselines with thresholds, discrete GPU and iGPU | about 20 | medium | none |
 | PA-8 | Two-process smoke and launcher flags | about 9 | small | none |
 | PA-9 | Packaging job in the Docker image | 4 | small | none |
 | PA-10 | Audio render to WAV | about 6 | medium | none |
@@ -54,7 +54,7 @@ Prototype: the triage's throwaway reference checker (paths, issue IDs, step refe
 Today `tools/scene_viewer/scene_trace.cpp` prints a trace (`appendTrace` in `scene_runner.hpp`: agent position, velocity, armor, shield, energy, slot, ski state; projectile, deployable and flag lines; damage, death, fire, explosion, flag and block events) and checks determinism; nothing can fail on a value.
 Add expectations a scene states and `scene_trace` checks, with a new exit code, and a Bazel rule that turns a scene script plus its expectations into a test.
 - Expectations are bands and relations, never exact tuning values (the repo's rule that tests enforce behaviour, not numbers): "between 20 % and 30 % of armor lost", "z at 4500 ms above z at 1000 ms", "a `flag captured` event before 30 s", "no `ski_locked` between t0 and t1", "agent 1 loses a larger share than agent 0".
-- Where they live (decision D1): in the scene script next to its `Correct:` comment, or in a sibling file the test rule reads.
+- They live in the scene script, as `# expect:` lines next to its `Correct:` comment, so one file holds what is staged and what must happen.
 - The scene scripts' prose `Correct:` lines that are numeric become expectations; the art-critic part of a scene stays prose.
 Steps it converts: the MOV ski, landing, dash, pipe and wall-run numbers; WPN placement, refill, arming, rebound, push and reach numbers; map traversal (a heavy reaches the flag, no stop at the tunnel roof lines); route (a) in the tables.
 
@@ -62,13 +62,14 @@ Steps it converts: the MOV ski, landing, dash, pipe and wall-run numbers; WPN pl
 
 The step class that most needs two humans: what a joiner sees, what a second client sees of a first, warmup and ready flows, map changes, votes, kill-cam and spectate on a remote.
 Many `game_host_*_test.cc` tests already run a host and joiners over loopback (`src/unbound/testing/net_test_util.hpp`), but they assert server state, not what each client presents.
-- **PA-3a, the harness**: one `GameHost` plus N `ClientSession`s in one process over loopback, stepped tick by tick; per-client scripted input in the `--do` grammar of `scene_script.hpp` and typed chat; per-client dump of what the client would present (the HUD model, the active screen and funnel step, remote agents' drawn poses and items, chat and event-log lines), as text, so tests assert on it like on a `scene_trace` trace.
+- **PA-3a, the harness**: one `GameHost` plus N `ClientSession`s in one process over loopback, stepped tick by tick, with a seeded transport shim (latency, jitter, loss and reordering per direction) between them; per-client scripted input in the `--do` grammar of `scene_script.hpp` and typed chat; per-client dump of what the client would present (the HUD model, the active screen and funnel step, remote agents' drawn poses and items, chat and event-log lines), as text, so tests assert on it like on a `scene_trace` trace.
 - **PA-3b, UI input**: injected key and mouse input into the shell's routing and the ImGui screens (spawn screen, loadout screen, map screen, escape menu, chat field), so screen flows are testable without a window; the screen-state half of the funnel, shell, tutorial and replay-key steps.
-Decision D2: in-process only (deterministic, sandbox-runnable, the default) or also a process mode on real sockets (PA-8 covers the process level).
+In process only, because the shim models delay and loss; real sockets are PA-8's job.
+These are functional tests, not unit tests: they may take seconds each. They run in the normal suite (tagged `large`), because a converted step is only retired while its test keeps guarding it.
 
-### PA-4 Network impairment
+### PA-4 Soak runs
 
-A transport shim inside the PA-3 harness: added latency, jitter, loss and reordering per direction, seeded; soak runs of a few minutes of bot play that count snap-backs (correction magnitude over a bound), freezes (no new snapshot for longer than a bound), decode failures and resends, with thresholds.
+On the PA-3a harness and its shim: soak runs of a few minutes of bot play that count snap-backs (correction magnitude over a bound), freezes (no new snapshot for longer than a bound), decode failures and resends, with thresholds. Runs of minutes are tagged `manual` and run by the orchestrator after merges that touch the net code.
 Converts the NET real-link group (P-NET-24..33 style "smooth on a real link") and the audio-under-loss steps to soak results; one human real-link step per release stays.
 The net plans in `docs/plans/` (adaptive resend, correction blending, own reconcile) need the same measurements; the planner checks whether one of them already brings a shim and shares it.
 
@@ -76,7 +77,7 @@ The net plans in `docs/plans/` (adaptive resend, correction blending, own reconc
 
 About 45 steps live in the `--configure` page, the info page and the map editor, and the editor's JS has no tests at all (ISSUE 26-09-13-12, ISSUE 26-10-28-03).
 - Logic: the editor and page scripts under QuickJS, hermetic, as ISSUE 26-09-13-12 already decided.
-- DOM and pictures (decision D3): a headless browser (Playwright with Chromium or Firefox) driving the served page, with scripted clicks, DOM assertions and screenshots for the art critic; hermetic in Bazel or tagged `manual` and run by the orchestrator.
+- DOM and pictures: a headless browser (Playwright with Chromium or Firefox) driving the served page, with scripted clicks, DOM assertions and screenshots for the art critic. Not in the Bazel graph: a script tagged `manual`, run by the orchestrator after merges that touch the pages.
 Converts the CFG browser steps (loadouts, host tab, arm picker, route viewer, setup wizard), the info page order and the map-editor round trips.
 
 ### PA-6 `scene_viewer` staging gaps
@@ -93,7 +94,9 @@ The Docker dev image (`tools/docker/run.sh`) renders on lavapipe without a displ
 
 `tools/bench` (scenarios, `--compare`, `compare.py`) and `tools/profile.sh` exist and are run by hand, once per perf plan, and every perf plan added its own before/after step.
 - A `tools/perf_gate.sh <machine>` that runs the bench scenarios a fixed number of times, compares against stored baselines with `compare.py`, and fails on a regression beyond a threshold per scope.
-- Baselines per named machine (decision D4: which machines, where the baselines live, who refreshes them after an intended change).
+- Baselines for the developer's machine on both of its GPUs: the discrete RX 7700 XT and the Ryzen's integrated Radeon 610M (the "iGPU machine" and "target machine" of the PERF steps). Both are RADV; `MESA_VK_DEVICE_SELECT=1002:164e MESA_VK_DEVICE_SELECT_FORCE_DEFAULT_DEVICE=1` makes Vulkan enumerate only the iGPU, so SDL's device pick lands on it (checked with `vulkaninfo --summary`). The baselines live in the repo; the orchestrator refreshes one, with the developer's go, after a merge that changes performance on purpose.
+- `tools/bench` measures the client's CPU work only. The GPU steps read the F3 profile panel (`render.gpu`, `render.passes`, `render.agents`, `render.world`), so the plan adds a headless way to dump those means over a fixed frame count of a staged scene (a `scene_viewer` or client flag).
+- The sandbox hides `/dev/dri`: the gate runs outside it, or in the Docker image with `--gpu` and the same Mesa variables.
 - The orchestrator runs it after merges that touch render, sync or the server tick, and weekly; the iGPU and target-machine steps become one periodic run on that machine instead of a step per plan.
 - `profile.sh` symbol and frame-pointer checks (perf, valgrind) as a smoke run in the same script.
 
@@ -120,15 +123,15 @@ For the advent videos and clip tools: sample frames and audio levels of `tools/c
 Each tool unlocks steps only when they are converted. After a tool lands, one small plan per area takes the tables' steps for that route, writes the tests, scenes or expectations, and lists the steps to delete; the orchestrator deletes them at merge.
 Also without new tooling, right away:
 - route (d) in the tables: about 100 steps whose criterion fits an existing module's tests, usually one extra case each;
-- route (b): about 250 visual steps whose scene script exists; decision D5 says whether an art-critic pass on the current scene batch retires such a step, or reduces it to a one-line "in motion" step.
+- route (b): about 250 visual steps whose scene script exists; an art-critic pass that approves the current scene batch retires such a step outright.
 
-## Decisions for the developer
+## Decisions taken
 
-- D1: where `scene_trace` expectations live (in the scene script or a sibling file).
-- D2: the harness in-process only, or also on real sockets.
-- D3: the browser harness: Playwright in Bazel (hermetic, heavier) or tagged `manual` and run by the orchestrator.
-- D4: the perf machines and baseline ownership.
-- D5: whether an art-critic verdict on a scene batch is enough to retire a visual step.
+- Expectations live in the scene script (PA-2).
+- The multi-client harness runs in process, with a seeded impairment shim; its tests may be slow and run in the suite (PA-3, PA-4).
+- The browser harness is a `manual` script the orchestrator runs, not part of the Bazel graph (PA-5).
+- Perf baselines: the developer's machine, discrete GPU and iGPU, selected through Mesa (PA-7).
+- An art-critic approval of the scene batch retires a visual step (PA-12).
 
 ## State
 
