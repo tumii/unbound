@@ -3,17 +3,62 @@
 #include "src/unbound/client/remote_projectile_reconstructor.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <utility>
 
 #include "src/unbound/physics/deployable_step.hpp"
 #include "src/unbound/physics/solid_set.hpp"
 #include "unbound/common/extension.hpp"
+#include "unbound/common/weapon/explosion.hpp"
 #include "unbound/common/weapon/fuse.hpp"
 #include "unbound/common/weapon/projectile_properties.hpp"
+#include "unbound/common/weapon/projectile_type.hpp"
 #include "unbound/kinematics/projectile.hpp"
 #include "unbound/kinematics/tuning.hpp"
 
 namespace unbound {
+
+namespace {
+
+/// \brief One physics tick as a duration.
+constexpr NanosecondI64 k_tick = k_physics_tick_ns * ns;
+
+/// \brief A point in mm, for the threat distance.
+struct MmPoint {
+    double x = 0.0;
+    double y = 0.0;
+    double z = 0.0;
+};
+
+/// \brief `p` in mm.
+MmPoint mmOf(Vec3Point<ExactLength> const& p) {
+    return {static_cast<double>(toMillimeters(p.x)), static_cast<double>(toMillimeters(p.y)),
+            static_cast<double>(toMillimeters(p.z))};
+}
+
+/// \brief `v` in mm.
+MmPoint mmOf(Vec3<Length> const& v) {
+    return {v.x.numerical_value_in(mm), v.y.numerical_value_in(mm), v.z.numerical_value_in(mm)};
+}
+
+/// \brief The distance from `a` to `b` in mm.
+double distanceMm(MmPoint const& a, MmPoint const& b) {
+    double const dx = a.x - b.x;
+    double const dy = a.y - b.y;
+    double const dz = a.z - b.z;
+    return std::sqrt(dx * dx + dy * dy + dz * dz);
+}
+
+/// \brief True for the identity clock (shown at the present).
+bool isIdentity(CatchUpClock const& c) { return c.origin == c.first_shown; }
+
+}  // namespace
+
+MilliMeterF64 threatExemptRadius(weapon::WeaponType w) {
+    weapon::Explosion const* const blast = extension<weapon::Explosion>(w);
+    if (blast == nullptr) return k_threat_exempt_radius;
+    return std::max(k_threat_exempt_radius, blast->radius + k_threat_blast_margin);
+}
 
 RemoteProjectileReconstructor::RemoteProjectileReconstructor(std::uint64_t local_agent_id)
     : m_local_agent_id(local_agent_id) {}
@@ -61,6 +106,7 @@ void RemoteProjectileReconstructor::ingest(std::vector<NetGameEvent> const& even
                     [&](Tracked const& t) { return t.state.spawn.id == e.projectile_id; });
                 if (it == m_tracked.end() || it->finished_at.has_value()) break;
                 if (projectileBehavior(it->state) != weapon::ImpactBehavior::k_sticky) break;
+                if (it->hidden_since.has_value()) unhideWarp(it->state.spawn.id);
                 it->hidden_since.reset();
                 it->contact_holds = false;
                 weapon::Fuse const* const fuse = extension<weapon::Fuse>(it->state.spawn.weapon);
@@ -76,6 +122,11 @@ void RemoteProjectileReconstructor::ingest(std::vector<NetGameEvent> const& even
                 break;
             case NetEventKind::k_despawn:
             case NetEventKind::k_explosion: {
+                Warp* const warp = findWarp(e.projectile_id);
+                if (warp != nullptr) {
+                    warp->event_end =
+                        warp->event_end.has_value() ? std::min(*warp->event_end, e.tick) : e.tick;
+                }
                 auto const it = std::find_if(
                     m_tracked.begin(), m_tracked.end(),
                     [&](Tracked const& t) { return t.state.spawn.id == e.projectile_id; });
@@ -86,6 +137,14 @@ void RemoteProjectileReconstructor::ingest(std::vector<NetGameEvent> const& even
                     it->despawn_requested = true;
                     it->despawn_tick = e.tick;
                 } else if (!isBeamProjectile(projectileBody(it->state))) {
+                    if (warp != nullptr) {
+                        if (it->hidden_since.has_value() && !warp->contact_tick.has_value()) {
+                            warp->contact_tick = it->hidden_since;
+                            warp->contact_state = it->contact_state;
+                        }
+                        warp->truth_tracked = false;
+                        warp->truth_end = it->stepped_to;
+                    }
                     m_tracked.erase(it);
                 }
                 break;
@@ -126,6 +185,7 @@ void RemoteProjectileReconstructor::step(TickPoint now_tick, GameMap const& map,
     for (Tracked& t : m_tracked) {
         if (t.hidden_since.has_value() &&
             now_tick - *t.hidden_since >= m_round_trip + k_hidden_round_grace) {
+            unhideWarp(t.state.spawn.id);
             t.hidden_since.reset();
             t.contact_holds = false;
         }
@@ -164,9 +224,11 @@ void RemoteProjectileReconstructor::step(TickPoint now_tick, GameMap const& map,
                               .owner_team = t.state.spawn.owner_team});
     };
 
-    std::erase_if(m_tracked, [&](Tracked& t) {
+    enum class Outcome : std::uint8_t { k_keep, k_remove, k_ended };
+    auto const advance = [&](Tracked& t, std::vector<TrueState>* record) -> Outcome {
         if (t.finished_at.has_value()) {
-            return now_tick - *t.finished_at >= k_remote_beam_linger;
+            return now_tick - *t.finished_at >= k_remote_beam_linger ? Outcome::k_remove
+                                                                     : Outcome::k_keep;
         }
 
         bool const beam = isBeamProjectile(projectileBody(t.state));
@@ -186,7 +248,7 @@ void RemoteProjectileReconstructor::step(TickPoint now_tick, GameMap const& map,
                 t.state.live.should_despawn = false;
                 t.stepped_to = next;
                 t.finished_at = next;
-                return false;
+                return Outcome::k_keep;
             }
             if (contact.has_value()) {
                 t.hidden_since = next;
@@ -198,6 +260,7 @@ void RemoteProjectileReconstructor::step(TickPoint now_tick, GameMap const& map,
                 if (contact->attaches) {
                     t.contact_holds = true;
                     t.stepped_to = next;
+                    if (record != nullptr) record->push_back(TrueState{next, t.state});
                     break;
                 }
             }
@@ -224,45 +287,266 @@ void RemoteProjectileReconstructor::step(TickPoint now_tick, GameMap const& map,
             }
             t.stepped_to = next;
             ++steps;
+            if (record != nullptr) record->push_back(TrueState{next, t.state});
             if (!t.settled_at.has_value() && settledHoverMine(t.state)) t.settled_at = next;
             bool const ended =
                 t.state.live.should_despawn || isProjectileExpired(t.state, t.stepped_to);
             if (!ended) continue;
-            if (!beam) {
-                report_unseen(t);
-                return true;
-            }
+            if (!beam) return Outcome::k_ended;
             t.state.live.should_despawn = false;
             t.finished_at = t.stepped_to;
-            return false;
+            return Outcome::k_keep;
         }
         if (deferred || (t.settled_at.has_value() &&
                          now_tick - *t.settled_at >= k_remote_settled_mine_linger)) {
-            report_unseen(t);
-            return true;
+            return Outcome::k_ended;
         }
-        return false;
+        return Outcome::k_keep;
+    };
+
+    PlayerState const* const local = [&]() -> PlayerState const* {
+        auto const it = std::ranges::find_if(
+            agents, [&](PlayerState const& a) { return a.spawn.agent_id == m_local_agent_id; });
+        return it == agents.end() || it->live.vitals.armor <= 0 ? nullptr : &*it;
+    }();
+    MmPoint const local_centre =
+        local == nullptr ? MmPoint{} : mmOf(contactTargetOf(*local, now_tick).dome_centre_now);
+    MmPoint const local_velocity =
+        local == nullptr
+            ? MmPoint{}
+            : MmPoint{static_cast<double>(local->live.body.velocity.x.numerical_value_in(mm / s)),
+                      static_cast<double>(local->live.body.velocity.y.numerical_value_in(mm / s)),
+                      static_cast<double>(local->live.body.velocity.z.numerical_value_in(mm / s))};
+    auto const centre_at = [&](TickPoint tick) -> MmPoint {
+        if (tick <= now_tick) {
+            if (std::vector<ContactTarget> const* const stored = targets_at(tick)) {
+                auto const it = std::ranges::find_if(*stored, [&](ContactTarget const& c) {
+                    return c.agent_id == m_local_agent_id;
+                });
+                if (it != stored->end()) return mmOf(it->dome_centre_now);
+            }
+            return local_centre;
+        }
+        double const seconds = static_cast<double>(toNanos(tick - now_tick)) * 1e-9;
+        return MmPoint{local_centre.x + local_velocity.x * seconds,
+                       local_centre.y + local_velocity.y * seconds,
+                       local_centre.z + local_velocity.z * seconds};
+    };
+    auto const threatens = [&](TickPoint tick, Vec3Point<ExactLength> const& position,
+                               MilliMeterF64 radius) {
+        return local != nullptr &&
+               distanceMm(mmOf(position), centre_at(tick)) <= toMillimetersF64(radius);
+    };
+
+    auto const decide_warp = [&](Tracked const& t, std::vector<TrueState>&& fresh,
+                                 bool ended) -> Warp* {
+        weapon::ProjectileType const body = projectileBody(t.state);
+        if (weapon::isBullet(body) || isBeamProjectile(body) || fresh.empty()) return nullptr;
+        TickPoint const fire_tick = t.state.spawn.spawn_timestamp;
+        NanosecondI64 const lag = now_tick - fire_tick;
+        if (lag <= 0 * ns || lag > k_catch_up_max_lag) return nullptr;
+        MilliMeterF64 const radius = threatExemptRadius(t.state.spawn.weapon);
+        for (TrueState const& past : fresh) {
+            if (threatens(past.tick, past.state.live.position, radius)) return nullptr;
+        }
+        std::vector<TruePosition> look_ahead;
+        if (!ended && !t.contact_holds) {
+            TickPoint const horizon = now_tick + catchUpWindow(lag);
+            ProjectileState copy = t.state;
+            TickPoint tick = t.stepped_to;
+            while (tick < horizon) {
+                tick = tick + k_tick;
+                copy = stepProjectile(copy, map, tick, constraint, solids, rubber_patches);
+                if (threatens(tick, copy.live.position, radius)) return nullptr;
+                look_ahead.push_back(TruePosition{tick, copy.live.position});
+                if (copy.live.should_despawn || isProjectileExpired(copy, tick)) break;
+            }
+        }
+        Warp warp;
+        warp.id = t.state.spawn.id;
+        warp.clock = CatchUpClock{.origin = fire_tick, .first_shown = now_tick};
+        warp.fire_tick = fire_tick;
+        warp.threat_radius = radius;
+        warp.history = std::move(fresh);
+        warp.look_ahead = std::move(look_ahead);
+        m_warps.push_back(std::move(warp));
+        return &m_warps.back();
+    };
+
+    auto const retest_warp = [&](Warp& w, Tracked const& t) {
+        if (isIdentity(w.clock)) return;
+        TickPoint const warp_end =
+            w.clock.first_shown + catchUpWindow(w.clock.first_shown - w.clock.origin);
+        if (now_tick >= warp_end) return;
+        std::erase_if(w.look_ahead, [&](TruePosition const& p) { return p.tick <= now_tick; });
+        bool threat = threatens(t.stepped_to, t.state.live.position, w.threat_radius);
+        for (TruePosition const& p : w.look_ahead) {
+            if (threat) break;
+            threat = p.tick <= warp_end && threatens(p.tick, p.position, w.threat_radius);
+        }
+        if (threat) {
+            w.clock =
+                CatchUpClock{.origin = w.clock.first_shown, .first_shown = w.clock.first_shown};
+        }
+    };
+
+    auto const sync_contact = [](Warp& w, Tracked const& t) {
+        if (t.hidden_since.has_value() && !w.contact_tick.has_value()) {
+            w.contact_tick = t.hidden_since;
+            w.contact_state = t.contact_state;
+        }
+    };
+
+    std::erase_if(m_warps, [&](Warp const& w) {
+        return !w.truth_tracked && (w.done || isIdentity(w.clock));
     });
 
-    // Rebuild output.
+    std::erase_if(m_tracked, [&](Tracked& t) {
+        Warp* warp = t.warped ? findWarp(t.state.spawn.id) : nullptr;
+        std::vector<TrueState> fresh;
+        std::vector<TrueState>* record = nullptr;
+        if (!t.warp_decided) {
+            record = &fresh;
+        } else if (warp != nullptr && !isIdentity(warp->clock)) {
+            record = &warp->history;
+        }
+        Outcome const outcome = advance(t, record);
+        if (!t.warp_decided) {
+            t.warp_decided = true;
+            warp = decide_warp(t, std::move(fresh), outcome != Outcome::k_keep);
+            t.warped = warp != nullptr;
+        } else if (warp != nullptr && outcome == Outcome::k_keep) {
+            retest_warp(*warp, t);
+        }
+        if (warp != nullptr) sync_contact(*warp, t);
+        if (outcome == Outcome::k_keep) return false;
+        if (warp != nullptr) {
+            warp->truth_tracked = false;
+            warp->truth_end = t.stepped_to;
+        }
+        if (outcome == Outcome::k_ended && !t.warped) report_unseen(t);
+        return true;
+    });
+
+    std::vector<ContactTarget> const& targets_now = *targets_at(now_tick);
     m_output.clear();
     m_output.reserve(m_tracked.size());
+    m_presented.clear();
+    m_presented.reserve(m_tracked.size());
     for (Tracked& t : m_tracked) {
+        Warp* const warp = t.warped ? findWarp(t.state.spawn.id) : nullptr;
+        bool const at_truth = warp == nullptr || isIdentity(warp->clock);
+        if (!at_truth) {
+            std::optional<ProjectileState> const drawn =
+                drawWarp(*warp, now_tick, agents, targets_now);
+            if (drawn.has_value()) m_presented.push_back(*drawn);
+        }
         if (t.hidden_since.has_value()) {
             if (t.contact_published) continue;
             t.contact_published = true;
             t.published = true;
             m_output.push_back(t.contact_state);
+            if (at_truth) m_presented.push_back(t.contact_state);
             continue;
         }
         t.published = true;
         m_output.push_back(t.state);
+        if (at_truth) m_presented.push_back(t.state);
     }
+    for (Warp& w : m_warps) {
+        if (w.truth_tracked || isIdentity(w.clock)) continue;
+        std::optional<ProjectileState> const drawn = drawWarp(w, now_tick, agents, targets_now);
+        if (drawn.has_value()) m_presented.push_back(*drawn);
+    }
+    m_clocks.clear();
+    m_clocks.reserve(m_warps.size());
+    for (Warp const& w : m_warps) m_clocks.push_back(RoundClock{w.id, w.clock});
+}
+
+RemoteProjectileReconstructor::Warp* RemoteProjectileReconstructor::findWarp(std::uint64_t id) {
+    auto const it = std::ranges::find_if(m_warps, [&](Warp const& w) { return w.id == id; });
+    return it == m_warps.end() ? nullptr : &*it;
+}
+
+void RemoteProjectileReconstructor::unhideWarp(std::uint64_t id) {
+    Warp* const warp = findWarp(id);
+    if (warp == nullptr) return;
+    warp->clock =
+        CatchUpClock{.origin = warp->clock.first_shown, .first_shown = warp->clock.first_shown};
+    warp->contact_tick.reset();
+    warp->done = false;
+}
+
+std::optional<ProjectileState> RemoteProjectileReconstructor::drawWarp(
+    Warp& w, TickPoint now_tick, std::vector<PlayerState> const& agents,
+    std::vector<ContactTarget> const& targets_now) {
+    if (w.done || w.history.empty()) return std::nullopt;
+    TickPoint const shown = presentedTick(w.clock, now_tick);
+    std::int64_t const whole_ticks =
+        std::max<std::int64_t>(0, toNanos(shown - w.fire_tick) / k_physics_tick_ns);
+    TickPoint const s_tick = w.fire_tick + whole_ticks * k_tick;
+    auto const state_at = [&](TickPoint tick) -> ProjectileState const& {
+        auto const it = std::find_if(w.history.rbegin(), w.history.rend(),
+                                     [&](TrueState const& e) { return e.tick <= tick; });
+        return it == w.history.rend() ? w.history.front().state : it->state;
+    };
+
+    std::optional<TickPoint> end;
+    auto const lower_end = [&](std::optional<TickPoint> tick) {
+        if (tick.has_value() && (!end.has_value() || *tick < *end)) end = tick;
+    };
+    lower_end(w.contact_tick);
+    if (!w.truth_tracked) lower_end(w.truth_end);
+    lower_end(w.event_end);
+
+    ProjectileState drawn = state_at(s_tick);
+    Vec3Point<ExactLength> const prev =
+        !w.drawn ? drawn.live.prev_position : (w.drawn_now < now_tick ? w.drawn_at : w.drawn_from);
+    if (end.has_value() && s_tick >= *end) {
+        bool const at_contact = w.contact_tick.has_value() && *w.contact_tick == *end;
+        drawn = at_contact ? w.contact_state : state_at(*end);
+        drawn.live.should_despawn = true;
+        w.done = true;
+    } else if (w.contact_tick.has_value()) {
+        ProjectileState probe = drawn;
+        probe.live.prev_position = prev;
+        std::optional<RoundContact> const contact = firstAgentContact(probe, s_tick, targets_now);
+        if (contact.has_value()) {
+            drawn = probe;
+            drawn.live.position = contact->point;
+            drawn.live.should_despawn = true;
+            w.done = true;
+        }
+    }
+    if (!w.done && drawn.live.motion == ProjectileMotion::k_attached) {
+        std::vector<ProjectileState> carried{drawn};
+        carryAttachedProjectiles(agents, &carried);
+        drawn = carried.front();
+    }
+    drawn.live.prev_position = prev;
+    drawn.spawn.spawn_timestamp = now_tick - (s_tick - w.fire_tick);
+
+    if (!w.drawn || w.drawn_now < now_tick) {
+        w.drawn_from = prev;
+        w.drawn_now = now_tick;
+    }
+    w.drawn = true;
+    w.drawn_at = drawn.live.position;
+    auto const keep_from = std::find_if(w.history.begin(), w.history.end(),
+                                        [&](TrueState const& e) { return e.tick >= s_tick; });
+    if (keep_from != w.history.end()) w.history.erase(w.history.begin(), keep_from);
+    return drawn;
 }
 
 std::vector<ProjectileState> const& RemoteProjectileReconstructor::projectiles() const {
     return m_output;
 }
+
+std::vector<ProjectileState> const& RemoteProjectileReconstructor::presentedProjectiles() const {
+    return m_presented;
+}
+
+std::vector<RoundClock> const& RemoteProjectileReconstructor::clocks() const { return m_clocks; }
 
 std::vector<BounceEvent> const& RemoteProjectileReconstructor::bounces() const { return m_bounces; }
 
@@ -290,6 +574,9 @@ void RemoteProjectileReconstructor::reset() {
     m_detonations.clear();
     m_leadable.clear();
     m_contact_targets.clear();
+    m_warps.clear();
+    m_presented.clear();
+    m_clocks.clear();
 }
 
 }  // namespace unbound

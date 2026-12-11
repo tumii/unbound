@@ -190,6 +190,7 @@ cc_library(
     hdrs = ["remote_projectile_reconstructor.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":catch_up_clock",
         ":round_contact",
         "//src/unbound/net:game_events",
         "//src/unbound/physics:sim",
