@@ -350,6 +350,14 @@ New test file `src/unbound/physics/late_judge_test.cc` (helpers) and new world-l
 
 Supersedes no existing step (P-WPN-31's "Lagged" sub-step tests a steady 100-200 ms ping, not late actions, and stays).
 
+## Amendments after review round 1
+
+- Ground friction over the lag: `backDate` models ground friction for the ground-tangential part of the impulses of an author that started supported and stays on the ground in the model (no lifting impulse, or the gravity term consumes the whole lift). It uses the kernel's linear rate `groundFrictionCoeff(suit)` as a per-tick factor r: displacement `dv_t * t * sum(r^j)` over the lag, velocity change `-dv_t * (1 - r^L)`, the exact sum index from `step()`'s order of impulse, friction and integration. A skiing author keeps the no-decay rule; stiction is ignored. Acceptance: a late level ground dash (every suit, L in {1, 3, 10, 19}) and a late grounded level shockwave recoil meet the same bound as the airborne cases.
+- A judged catch-up hit never moves `last_damage` before the produced tick: catch-up damage that lands on the live agent leaves its `last_damage` at the produced tick at the earliest.
+- A judged-end round stays out of the produced tick's `carryAttachedProjectiles` as well as `resolveProjectileCollisions`, so its blast centre is where it was carried at its judged tick.
+- A round has a judged end only in a catch-up step where at least one live agent has a frame entry (item 4d's rule; item 4e follows it), so frames that hold nobody give the no-frames bytes for exploding rounds too.
+- For part b: the frame lookups are linear per call (`frameAgent`, `judgedAgentsAt`); part b adds an id-indexed presence check per frame or a broad phase before it hands in frames.
+
 ## Sequencing
 
 1. Headers, no behaviour: `late_action.hpp` (new, added to `:types` `hdrs`), the `AgentStepOutput::late_impulses` field, the trailing parameters of `stepWorld` and `applyShockwavePushes` with their full Doxygen (the new parameters stay unused in this commit), the `launch_clearance.hpp` `\pre`. One commit; this is the wide rebuild.
