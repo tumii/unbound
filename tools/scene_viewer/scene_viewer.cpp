@@ -850,7 +850,7 @@ int main(int argc, char** argv) {
             world.agents.empty() ? 0 : world.agents.front().spawn.agent_id;
         std::uint8_t const scripted_local_team =
             world.agents.empty() ? 0 : world.agents.front().spawn.team_id;
-        session_view_builder.setWorld(world, scripted_local_agent_id, unbound::Vec3i{},
+        session_view_builder.setWorld(world, scripted_local_agent_id, {},
                                       unbound::ui::BodilessKind::k_owed, scripted_local_team);
         session_view_builder.setPing(unbound::NetworkPing{/*available=*/true, k_scripted_ping_ms});
         session_view_builder.setAgentDebug(agent_debug);

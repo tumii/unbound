@@ -256,7 +256,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
     // Every agent's last observed position, where a k_kill's death cue is placed.
     std::map<std::uint64_t, SoundVec3> kill_positions;
     session_view.setWorld(
-        host.state(), k_ego_agent_id, Vec3i{},
+        host.state(), k_ego_agent_id, {},
         sessionBodilessKind(host.matchState(), host.localTeam(), /*has_id=*/true,
                             worldHasAgent(host.state(), k_ego_agent_id), watching_by_choice),
         host.localTeam());
@@ -492,7 +492,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
         SoundScene live_scene =
             collectSoundScene(host.state(), TapeState{1.0, spool.live_epoch_ns}, host_now_ns);
         session_view.setWorld(
-            host.state(), k_ego_agent_id, Vec3i{},
+            host.state(), k_ego_agent_id, {},
             sessionBodilessKind(host.matchState(), host.localTeam(), /*has_id=*/true,
                                 worldHasAgent(host.state(), k_ego_agent_id), watching_by_choice),
             local_team);

@@ -58,6 +58,7 @@ cc_library(
     hdrs = ["session_view.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":render_smoothing",
         ":round_ledger",
         "//src/unbound/net:messages",
         "//src/unbound/render:api",
@@ -73,9 +74,12 @@ cc_library(
         "//unbound/kinematics:constraint",
         "//unbound/kinematics:tuning",
         "//unbound/profile:data",
+        "//unbound/state:agent",
         "//unbound/state:agent_identity",
         "//unbound/state:agent_presentation",
         "//unbound/state:debug",
+        "//unbound/state:flag",
+        "//unbound/state:projectile",
         "//unbound/state:world",
     ],
 )

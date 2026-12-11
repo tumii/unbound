@@ -301,7 +301,7 @@ void runPhysicsThread(
         return networked ? client->presentation() : server.presentation();
     };
     session_view.setWorld(
-        rendered_world(), k_ego_agent_id, Vec3i{},
+        rendered_world(), k_ego_agent_id, {},
         sessionBodilessKind(server.matchStateData(), session_team, /*has_id=*/true,
                             worldHasAgent(rendered_world(), k_ego_agent_id), watching_by_choice),
         session_team);
@@ -319,7 +319,7 @@ void runPhysicsThread(
         kill_positions.clear();
         if (networked) rebuild_client();
         session_view.setWorld(
-            rendered_world(), k_ego_agent_id, Vec3i{},
+            rendered_world(), k_ego_agent_id, {},
             sessionBodilessKind(server.matchStateData(), session_team, /*has_id=*/true,
                                 worldHasAgent(rendered_world(), k_ego_agent_id),
                                 watching_by_choice),
@@ -699,7 +699,7 @@ void runPhysicsThread(
         // (and rendered/trailed) at its true impact point first.
         RenderOffset const ego_offset = smoother.advanceTick();
         session_view.setWorld(
-            rendered_world(), k_ego_agent_id, ego_offset.position_mm,
+            rendered_world(), k_ego_agent_id, RenderSmoothing{.ego = ego_offset},
             sessionBodilessKind(server.matchStateData(), session_team, /*has_id=*/true,
                                 worldHasAgent(rendered_world(), k_ego_agent_id),
                                 watching_by_choice),

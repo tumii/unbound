@@ -37,7 +37,7 @@ namespace unbound {
 ///      time decoding starts failing. With the world, `SessionView::replay_inputs` is set to
 ///      `reader.inputsAt(position, k_replay_input_edge_hold_ns)` (empty when the world fails to
 ///      decode or when only that call throws; the world path is then unchanged).
-///   3. `setWorld(world, k_unspawned_agent_id, {0,0,0}, BodilessKind::k_watching,
+///   3. `setWorld(world, k_unspawned_agent_id, {}, BodilessKind::k_watching,
 ///      k_spectator_team)`; the view-only state is rebuilt from scratch every iteration: chat,
 ///      roster, stats and spawn markers set empty and the session set to `SessionInfo{}` with
 ///      team_count 0 (so a type with no record at or before the position shows its default,
