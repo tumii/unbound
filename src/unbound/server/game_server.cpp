@@ -57,6 +57,18 @@ bool hasVisibleContent(std::string_view text) {
 }
 }  // namespace
 
+std::int64_t blindWindowTicks(TickPoint action_tick, std::optional<TickPoint> acked_tick) {
+    if (!acked_tick.has_value()) return k_action_blind_window_cap_ticks;
+    std::int64_t const action_ns = toNanos(action_tick);
+    std::int64_t const acked_ns = toNanos(*acked_tick);
+    if (action_ns <= acked_ns) return 0;
+    std::uint64_t const difference_ns =
+        static_cast<std::uint64_t>(action_ns) - static_cast<std::uint64_t>(acked_ns);
+    std::uint64_t const ticks = difference_ns / static_cast<std::uint64_t>(k_physics_tick_ns);
+    return static_cast<std::int64_t>(
+        std::min(ticks, static_cast<std::uint64_t>(k_action_blind_window_cap_ticks)));
+}
+
 GameServer::GameServer(GameMap map, Slice slice, std::size_t history_capacity)
     : m_map(std::move(map)), m_history(history_capacity) {
     dropSkyboxPixels(m_map);
@@ -580,8 +592,8 @@ void GameServer::dropAuthoredQueues(std::uint64_t agent_id) {
     m_queued_controls.erase(agent_id);
     auto const queued_it = m_queued_actions.find(agent_id);
     if (queued_it != m_queued_actions.end()) {
-        for (auto const& [tick_ns, actions] : queued_it->second) {
-            rejectAll(agent_id, actions, ActionRejectReason::k_no_body);
+        for (auto const& [tick_ns, queued] : queued_it->second) {
+            rejectAll(agent_id, queued.actions, ActionRejectReason::k_no_body);
         }
         m_queued_actions.erase(queued_it);
     }
@@ -831,7 +843,8 @@ void GameServer::queueControls(std::uint64_t agent_id, PlayerControls controls) 
     while (queue.size() > k_max_queued_inputs_per_agent) queue.erase(queue.begin());
 }
 
-void GameServer::queueActions(std::uint64_t agent_id, std::vector<AgentAction> actions) {
+void GameServer::queueActions(std::uint64_t agent_id, std::vector<AgentAction> actions,
+                              std::int64_t blind_window_ticks) {
     std::uint64_t& highest_seq = m_highest_action_seq[agent_id];
     for (AgentAction const& action : actions) highest_seq = std::max(highest_seq, action.seq);
     if (std::ranges::none_of(m_world.agents,
@@ -867,10 +880,11 @@ void GameServer::queueActions(std::uint64_t agent_id, std::vector<AgentAction> a
     taken_at_tick += actions.size();
     if (tick > m_world.tick) {
         auto& queue = m_queued_actions[agent_id];
-        std::vector<AgentAction>& slot = queue[toNanos(tick)];
-        slot.insert(slot.end(), actions.begin(), actions.end());
+        QueuedActions& slot = queue[toNanos(tick)];
+        slot.actions.insert(slot.actions.end(), actions.begin(), actions.end());
+        slot.blind_window_ticks = std::max(slot.blind_window_ticks, blind_window_ticks);
         while (queue.size() > k_max_queued_inputs_per_agent) {
-            rejectAll(agent_id, queue.begin()->second, ActionRejectReason::k_too_late);
+            rejectAll(agent_id, queue.begin()->second.actions, ActionRejectReason::k_too_late);
             queue.erase(queue.begin());
         }
         return;
@@ -897,9 +911,9 @@ void GameServer::queueActions(std::uint64_t agent_id, std::vector<AgentAction> a
     MovementConstraint const constraint = before->state.rules.constraint.clamped()
                                               ? clampedTo(before->state.rules.slice)
                                               : freeHeading();
-    std::vector<AuthoredJudgement> const judged =
-        checkAuthoredActions(before->state.agents[author_index], controls, actions, m_map,
-                             constraint, before->state.deployables, before->state.rubber_patches);
+    std::vector<AuthoredJudgement> const judged = checkAuthoredActions(
+        before->state.agents[author_index], controls, actions, m_map, constraint,
+        before->state.deployables, before->state.rubber_patches, blind_window_ticks);
     TickPoint const applied_at = m_world.tick + k_physics_tick_ns * ns;
     for (std::size_t i = 0; i < actions.size(); ++i) {
         ActionVerdict verdict;
@@ -920,7 +934,8 @@ void GameServer::queueActions(std::uint64_t agent_id, std::vector<AgentAction> a
     }
 }
 
-AgentInput GameServer::authoredInput(std::uint64_t agent_id, std::int64_t produced_ns) {
+AgentInput GameServer::authoredInput(std::uint64_t agent_id, std::int64_t produced_ns,
+                                     std::int64_t* blind_window_ticks_out) {
     bool tagged = false;
     auto const controls_it = m_queued_controls.find(agent_id);
     if (controls_it != m_queued_controls.end()) {
@@ -941,15 +956,17 @@ AgentInput GameServer::authoredInput(std::uint64_t agent_id, std::int64_t produc
         applied_it != m_controls.end() ? applied_it->second : PlayerControls{};
 
     std::vector<AgentAction> actions;
+    *blind_window_ticks_out = 0;
     auto const actions_it = m_queued_actions.find(agent_id);
     if (actions_it != m_queued_actions.end()) {
         auto& queue = actions_it->second;
         while (!queue.empty() && queue.begin()->first < produced_ns) {
-            rejectAll(agent_id, queue.begin()->second, ActionRejectReason::k_too_late);
+            rejectAll(agent_id, queue.begin()->second.actions, ActionRejectReason::k_too_late);
             queue.erase(queue.begin());
         }
         if (!queue.empty() && queue.begin()->first == produced_ns) {
-            actions = std::move(queue.begin()->second);
+            actions = std::move(queue.begin()->second.actions);
+            *blind_window_ticks_out = queue.begin()->second.blind_window_ticks;
             queue.erase(queue.begin());
         }
     }
@@ -980,13 +997,20 @@ WorldState const& GameServer::tick(WorldStepTiming* timing_out,
     // agent order, looking each agent's buffered input up by its stable id.
     WorldInput input;
     input.agent_inputs.reserve(m_world.agents.size());
+    // Each agent's blind window, parallel to input.agent_inputs (0 for a non-authored agent).
+    std::vector<std::int64_t> blind_windows;
+    blind_windows.reserve(m_world.agents.size());
     for (PlayerState const& agent : m_world.agents) {
         // An authored agent's controls tagged for exactly the tick being produced win and become
         // its coasting controls; a non-authored agent coasts on its latest setInput.
         if (m_authored.contains(agent.spawn.agent_id)) {
-            input.agent_inputs.push_back(authoredInput(agent.spawn.agent_id, produced_ns));
+            std::int64_t blind_window = 0;
+            input.agent_inputs.push_back(
+                authoredInput(agent.spawn.agent_id, produced_ns, &blind_window));
+            blind_windows.push_back(blind_window);
             continue;
         }
+        blind_windows.push_back(0);
         auto const it = m_inputs.find(agent.spawn.agent_id);
         // No input on record yet (a brand-new agent's very first tick, or the tick right after
         // resetAgent -- which deliberately erases the old life's input so a stale held-fire can't
@@ -1001,8 +1025,8 @@ WorldState const& GameServer::tick(WorldStepTiming* timing_out,
         late_frames.push_back(LateJudgeFrame{entry.state.tick, entry.state.agents});
     }
     WorldStepEvents events;
-    WorldState next =
-        stepWorld(m_world, input, m_map, timing_out, &events, debug_out, std::nullopt, late_frames);
+    WorldState next = stepWorld(m_world, input, m_map, timing_out, &events, debug_out, std::nullopt,
+                                late_frames, blind_windows);
     StepDistances const distances = foldEventOrigins(m_event_origins, m_world, next, events);
     m_presentation = foldWorldPresentation(m_presentation, m_world, next, events);
     collectSpotLines(next);
@@ -1065,8 +1089,8 @@ WorldState const& GameServer::tick(WorldStepTiming* timing_out,
         for (std::uint64_t const id : departed_authors) {
             auto const queued_it = m_queued_actions.find(id);
             if (queued_it != m_queued_actions.end()) {
-                for (auto const& [tick_ns, actions] : queued_it->second) {
-                    rejectAll(id, actions, ActionRejectReason::k_no_body);
+                for (auto const& [tick_ns, queued] : queued_it->second) {
+                    rejectAll(id, queued.actions, ActionRejectReason::k_no_body);
                 }
                 m_queued_actions.erase(queued_it);
             }
