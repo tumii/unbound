@@ -1,4 +1,4 @@
-# Large-carrier guns: upper-left view block, hidden claws
+# Large-carrier guns: hidden claws, dark and alike wedges at +30
 
 Area: render-3d, arms/animation
 Where: `src/unbound/animation/large_arm_pose.hpp` `largeArmPose`; `unbound/modelling/suit/hold_table.hpp` heavy `k_large` rows
