@@ -534,6 +534,38 @@ cc_test(
     ],
 )
 
+# GameHost's restate of what a full reliable outbox refused, and the stuck-joiner release.
+cc_test(
+    name = "game_host_resync_test",
+    srcs = ["game_host_resync_test.cc"],
+    deps = [
+        ":game_host",
+        "//src/unbound/net",
+        "//src/unbound/net:messages",
+        "//src/unbound/net:reliable_stream",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world:chat",
+        "//src/unbound/world:map_data",
+        "//unbound/common:suit",
+        "//unbound/common:types",
+        "//unbound/common:units",
+        "//unbound/game:game_mode",
+        "//unbound/game:loadout",
+        "//unbound/game:match_event",
+        "//unbound/game:match_phase",
+        "//unbound/kinematics:weapon",
+        "//unbound/state:agent",
+        "//unbound/state:agent_identity",
+        "//unbound/state:controls",
+        "//unbound/state:match_stats",
+        "//unbound/state:rules",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # GameHost's scripted-bot members: setBotInput, setBotIdentity, placeAgent.
 cc_test(
     name = "game_host_bot_test",
