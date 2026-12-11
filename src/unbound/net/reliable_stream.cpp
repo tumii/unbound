@@ -104,13 +104,14 @@ std::vector<std::vector<std::byte>> ReliableStream::drainOutgoing(std::int64_t n
     bool const peer_answering =
         second_first_sent && m_latest_ack_tick && *m_latest_ack_tick > *second_first_sent;
     std::size_t ride_along_below = 0;
-    if (m_config.ride_along_expired) {
+    if (m_config.ride_along_expired && !offsets.empty()) {
         for (std::size_t i = 0; i < m_outbox.size(); ++i) {
             Pending const& pending = m_outbox[i];
-            if (pending.first_sent_tick && pending.next_offset < offsets.size() &&
-                now_ticks - *pending.first_sent_tick >= offsets[pending.next_offset]) {
-                ride_along_below = i;
-            }
+            bool const first_send = !pending.first_sent_tick;
+            bool const early_copy =
+                pending.first_sent_tick && pending.next_offset < offsets.size() &&
+                now_ticks - *pending.first_sent_tick >= offsets[pending.next_offset];
+            if (first_send || early_copy) ride_along_below = i;
         }
     }
     std::vector<std::vector<std::byte>> out;

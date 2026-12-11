@@ -958,10 +958,10 @@ TEST(ReliableStreamRideAlongTest, OffAnExpiredPayloadWaitsForItsTimeout) {
     EXPECT_EQ(ticks.at(1), (std::vector<std::int64_t>{0, 1, 2, 4, 24}));
 }
 
-TEST(ReliableStreamRideAlongTest, OnAnExpiredPayloadRidesWithEachYoungerEarlyCopy) {
+TEST(ReliableStreamRideAlongTest, OnAnExpiredPayloadRidesWithEachYoungerFirstSendAndEarlyCopy) {
     ReliableStream sender(rideConfig(true));
     auto const ticks = runSends(sender, {{0, 1}, {10, 1}}, 40);
-    EXPECT_EQ(ticks.at(1), (std::vector<std::int64_t>{0, 1, 2, 4, 11, 12, 14, 34}))
+    EXPECT_EQ(ticks.at(1), (std::vector<std::int64_t>{0, 1, 2, 4, 10, 11, 12, 14, 34}))
         << "the timeout runs from the last ride-along copy";
 }
 
@@ -1008,10 +1008,10 @@ TEST(ReliableStreamRideAlongTest, ARideAlongCopyOfADueFrontDoublesTheNextInterva
     ReliableStreamConfig config = rideConfig(true);
     config.max_rto_ticks = 100;  // room above the timeout for the doubling
     ReliableStream sender(config);
-    // A's timeout is due at 24, when B (sent at 23) sends its offset-1 copy; B's later copies at 25
-    // and 27 pull A along without being due.
-    auto const ticks = runSends(sender, {{0, 1}, {23, 1}}, 80);
-    EXPECT_EQ(ticks.at(1), (std::vector<std::int64_t>{0, 1, 2, 4, 24, 25, 27, 27 + 2 * 20}));
+    // A's timeout is due at 24, when B sends its first send; B's copies at 25, 26 and 28 pull A
+    // along without being due.
+    auto const ticks = runSends(sender, {{0, 1}, {24, 1}}, 80);
+    EXPECT_EQ(ticks.at(1), (std::vector<std::int64_t>{0, 1, 2, 4, 24, 25, 26, 28, 28 + 2 * 20}));
 }
 
 TEST(ReliableStreamRideAlongTest, AnAckedRideAlongPayloadFeedsNoSample) {
