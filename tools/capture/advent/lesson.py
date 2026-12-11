@@ -727,9 +727,9 @@ def main(argv):
     played + hold_ms ms, its last hold_ms showing the last played frame, each tile's own for a
     grid, with the panel and silence), then assembly.json, then edit.py writes OUT; prints
     "lesson: wrote <out> (<ms> ms)" with expected_length_ms. Every tool runs through
-    subprocess.run with an argv list and no shell (the Python tools as [sys.executable, <repo>/tools/...]); a failed one stops
-    the run before the next. The dry run measures, prints build_edit's list (json, indent 2)
-    and writes nothing."""
+    subprocess.run with an argv list and no shell (the Python tools as
+    [sys.executable, <repo>/tools/...]); a failed one stops the run before the next. The dry
+    run measures, prints build_edit's list (json, indent 2) and writes nothing."""
     parsed = _parse_args(argv)
     if parsed is None:
         print(USAGE)
