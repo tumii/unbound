@@ -19,7 +19,12 @@ struct FeetSample {
     std::int64_t recording_ms = 0;
     std::uint64_t agent_id = 0;
     Vec3d feet_mm{};
-    friend bool operator==(FeetSample const&, FeetSample const&) = default;
+    /// \brief True when time, id and every feet coordinate are equal.
+    friend bool operator==(FeetSample const& a, FeetSample const& b) {
+        return a.recording_ms == b.recording_ms && a.agent_id == b.agent_id &&
+               a.feet_mm.x == b.feet_mm.x && a.feet_mm.y == b.feet_mm.y &&
+               a.feet_mm.z == b.feet_mm.z;
+    }
 };
 
 /// \brief The feet samples of a `scene_replay --trace` / `scene_trace` trace, in file order.

@@ -101,7 +101,7 @@ std::variant<render3d::Camera3D, std::string> pathShotCamera(std::string_view tr
         return std::string{"the track must be one pose key at @0 with fov and no speed keys"};
     }
     shell::CameraKey const& key = track.keys[0];
-    std::optional<render::CameraPose> const pose = render::lookAtCameraPose(key.eye_mm, key.at_mm);
+    std::optional<CameraPose> const pose = render::lookAtCameraPose(key.eye_mm, key.at_mm);
     if (!pose) {
         return std::string{"the track's eye and at are less than 1 mm apart"};
     }
