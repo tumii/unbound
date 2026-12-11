@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "src/unbound/physics/deployable_step.hpp"
+#include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/solid_set.hpp"
 #include "unbound/common/extension.hpp"
 #include "unbound/common/weapon/explosion.hpp"
@@ -261,6 +262,14 @@ void RemoteProjectileReconstructor::step(TickPoint now_tick, GameMap const& map,
                 t.contact_state.live.position = t.predicted_contact->second;
                 t.contact_state.live.should_despawn = true;
                 t.predicted_contact.reset();
+                weapon::Fuse const* const fuse = extension<weapon::Fuse>(t.state.spawn.weapon);
+                if (contactRule(t.state, next).sticks && fuse != nullptr &&
+                    fuse->fuse_after_impact > 0 * ns) {
+                    t.contact_holds = true;
+                    t.stepped_to = next;
+                    if (record != nullptr) record->push_back(TrueState{next, t.state});
+                    break;
+                }
             }
             if (contact.has_value() && beam) {
                 t.state.live.position = contact->point;

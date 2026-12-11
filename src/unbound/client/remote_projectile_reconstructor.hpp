@@ -240,7 +240,12 @@ class RemoteProjectileReconstructor {
     ///   notePredictedContact. When its catch-up steps it to the noted tick, it is hidden from
     ///   that tick as on its own contact above, with the noted point as its contact point, also
     ///   when that tick's stepProjectile ended it on a solid or by expiry; that tick's bounce and
-    ///   detonation are not reported. Every other round is tested as described above, an
+    ///   detonation are not reported. A noted contact of a round that attaches (the rule of
+    ///   RoundContact::attaches: contactRule(round, tick).sticks and its weapon's
+    ///   weapon::Fuse::fuse_after_impact > 0, judged on its stepped state at the noted tick) holds
+    ///   it as an attaching contact above: it stays at its stepped state of that tick, that tick's
+    ///   carry, settle and end tests are skipped, and it waits for a k_attach, an end event or the
+    ///   timeout. Every other round is tested as described above, an
     ///   un-hidden listed round included (shown again after a noted contact, it is tested from
     ///   its next catch-up tick on).
     /// \detail Listing: at the end of the call, every round output at its stepped state (not its
@@ -373,8 +378,8 @@ class RemoteProjectileReconstructor {
     ///   whose catch-up steps that round to `contact_tick` hides it there as on its own predicted
     ///   contact (see step()), with `contact_point` as the contact point, even when that tick's
     ///   stepProjectile also ended it on a solid or by expiry; no bounce or detonation of it is
-    ///   reported for that tick. A noted contact never holds the round: a sticky round keeps
-    ///   being stepped while hidden, as after a contact that does not attach.
+    ///   reported for that tick. A noted contact of a round that attaches holds it, as an
+    ///   attaching contact of step()'s own test does (see step()).
     void notePredictedContact(std::uint64_t projectile_id, TickPoint contact_tick,
                               Vec3Point<ExactLength> contact_point);
 
