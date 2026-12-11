@@ -737,6 +737,28 @@ def _segment_command(segment, sections, panel, u_tile, marks, audio_file, audio_
             "-ar", "48000", str(out)]
 
 
+def _outro_command(clip, sections, audio_file, out):
+    r"""\brief The ffmpeg argv rendering one outro clip to a 1920x1080, 60 fps mp4: the capture
+    <sections>/<file> over [in_ms, out_ms) fitted to 1920x1080 on black, H.264 yuv420p at
+    assemble.OUTPUT["crf"], AAC 48 kHz; audio from audio_file cut to the same span, or silence
+    when audio_file is None; the output lasts out_ms - in_ms."""
+    start, end = clip["in_ms"] / 1000, clip["out_ms"] / 1000
+    length = end - start
+    inputs = ["-i", str(sections / clip["file"])]
+    filters = [f"[0:v]trim=start={start}:end={end},setpts=PTS-STARTPTS,fps=60,"
+               f"{_fit(FRAME_W, FRAME_H)},format=yuv420p[v]"]
+    if audio_file is None:
+        inputs += ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]
+        filters.append(f"[1:a]atrim=duration={length}[a]")
+    else:
+        filters.append(f"[0:a]atrim=start={start}:duration={length},asetpts=PTS-STARTPTS,"
+                       f"aresample=48000,apad,atrim=duration={length}[a]")
+    return ["ffmpeg", "-y", "-v", "error", *inputs, "-filter_complex", ";".join(filters),
+            "-map", "[v]", "-map", "[a]", "-t", f"{length}", "-r", "60", "-c:v", "libx264",
+            "-pix_fmt", "yuv420p", "-crf", str(assemble.OUTPUT["crf"]), "-c:a", "aac",
+            "-ar", "48000", str(out)]
+
+
 def main(argv):
     r"""\brief CLI: lesson.py NN [--sections DIR] [--work DIR] [--out FILE] [--dry-run]; returns
     the exit code.
@@ -756,11 +778,15 @@ def main(argv):
     default directories are resolved right after the lesson file loads and before any capture
     check, so a git failure for a needed default exits 2 and no exit-3 line is printed);
     3 files missing, one "lesson: missing <path>" per file in segment order (tiles
-    row-major, each path once), or a capture shorter than its use ("lesson: <path> is <m> ms,
+    row-major), then the outro's clips in order (each path once), or a capture shorter than its use ("lesson: <path> is <m> ms,
     shorter than <n> ms", one line per use; a use needs the played span only, a hold needs no
     more capture), or a segment or summary_ms not longer than fade_ms
     ("lesson: segments[<i>] is <m> ms, not longer than fade_ms", "lesson: summary_ms is <m> ms,
-    not longer than fade_ms"), nothing rendered. Those checks run in that order, each group
+    not longer than fade_ms"), or an outro clip not longer than fade_ms ("lesson:
+    outro.clips[<j>] is <m> ms, not longer than fade_ms", j 0-based, after the segment and
+    summary lines), nothing rendered. The outro's captures join the missing, measure and short
+    checks (the short check uses the clip's out_ms; a file used by a segment and a clip is
+    measured and listed missing once). Those checks run in that order, each group
     stopping the run after its lines. All messages to stdout; a failed tool's own stderr passes
     through.
     Measuring: ffprobe format=duration once per distinct capture (first use order), floored to
@@ -770,18 +796,21 @@ def main(argv):
     tile; the grid crops it around the glyph so the U fills about 80 % of its tile's height),
     panel_<k>.png (rsvg-convert of panel_svg on stdin, 384x1080), mark_<k>_<j>.png per split
     mark (k 1-based, j 0-based; rsvg-convert of mark_svg, 320x80), summary.png (rsvg-convert of
-    summary_svg, 1920x1080), ad.png (make_ad, as assemble), then per segment k
+    summary_svg, 1920x1080), outro_title.png (only with an outro: make_title <outro title>,
+    default tagline, no kicker), ad.png (make_ad, as assemble), then per segment k
     an ffprobe of its audio source's audio streams (a split's capture, a grid's first file tile
     row-major; skipped for a grid without a file tile) and segment_<k>.mp4 (ffmpeg, 1920x1080,
     60 fps, H.264 yuv420p, crf assemble.OUTPUT["crf"], AAC 48 kHz; silence when the source has
     no audio stream; each mark overlaid at (1536 - 328, 24) while the segment's clock t is in
     [(from_ms - in_ms) / 1000, (to_ms - in_ms) / 1000) s; a segment with hold_ms renders to
     played + hold_ms ms, its last hold_ms showing the last played frame, each tile's own for a
-    grid, with the panel and silence), then assembly.json, then edit.py writes OUT; prints
+    grid, with the panel and silence), outro_<j>.mp4 per outro clip (j 1-based; _outro_command; an
+    ffprobe of the clip's audio streams first, silence when none), then assembly.json, then edit.py writes OUT; prints
     "lesson: wrote <out> (<ms> ms)" with expected_length_ms. Every tool runs through
     subprocess.run with an argv list and no shell (the Python tools as
     [sys.executable, <repo>/tools/...]); a failed one stops the run before the next. The dry
-    run measures, prints build_edit's list (json, indent 2) and writes nothing."""
+    run measures, prints build_edit's list (json, indent 2; it lists the outro clips) and writes
+    nothing."""
     parsed = _parse_args(argv)
     if parsed is None:
         print(USAGE)
@@ -820,6 +849,8 @@ def main(argv):
 
     segments = lesson["segments"]
     uses = [use for segment in segments for use in _segment_uses(segment)]
+    outro_clips = lesson["outro"]["clips"] if "outro" in lesson else []
+    uses += [(clip["file"], clip["out_ms"]) for clip in outro_clips]
     files = list(dict.fromkeys(file for file, _ in uses))
     missing = [sections / f for f in files if not (sections / f).is_file()]
     if missing:
@@ -843,6 +874,8 @@ def main(argv):
     brief = [f"segments[{i}] is {ms} ms" for i, ms in enumerate(segment_ms) if ms <= fade]
     if lesson["summary_ms"] <= fade:
         brief.append(f"summary_ms is {lesson['summary_ms']} ms")
+    brief += [f"outro.clips[{j}] is {clip['out_ms'] - clip['in_ms']} ms"
+              for j, clip in enumerate(outro_clips) if clip["out_ms"] - clip["in_ms"] <= fade]
     if brief:
         for line in brief:
             print(f"lesson: {line}, not longer than fade_ms")
@@ -853,6 +886,10 @@ def main(argv):
               for name in ("logo_from", "logo", "title", "summary", "ad")}
     for k in range(1, len(segments) + 1):
         assets[f"segment_{k}"] = str(work / f"segment_{k}.mp4")
+    if outro_clips:
+        assets["outro_title"] = str(work / "outro_title.png")
+        for j in range(1, len(outro_clips) + 1):
+            assets[f"outro_{j}"] = str(work / f"outro_{j}.mp4")
     edit = build_edit(timing, lesson, segment_ms, assets)
     if dry_run:
         print(json.dumps(edit, indent=2))
@@ -888,6 +925,9 @@ def main(argv):
     renders.append(("rsvg-convert",
                     ["rsvg-convert", "-w", str(FRAME_W), "-h", str(FRAME_H), "-o",
                      assets["summary"]], summary_svg(lesson["title"], lesson["summary"])))
+    if outro_clips:
+        renders.append(("make_title",
+                        [py, title_tool, lesson["outro"]["title"], assets["outro_title"]], None))
     ad = series["ad"]
     ad_command = [py, str(REPO / "tools/logo/make_ad.py"), assets["ad"], "--heading", ad["heading"]]
     for line in ad["lines"]:
@@ -914,6 +954,15 @@ def main(argv):
         marks = [work / f"mark_{k}_{j}.png" for j in range(len(segment.get("marks", ())))]
         command = _segment_command(segment, sections, work / f"panel_{k}.png", u_tile, marks,
                                    source, source_in, assets[f"segment_{k}"])
+        if _run_tool("ffmpeg", command) is None:
+            return 1
+
+    for j, clip in enumerate(outro_clips, start=1):
+        audio = _has_audio(sections / clip["file"])
+        if audio is None:
+            return 1
+        command = _outro_command(clip, sections, sections / clip["file"] if audio else None,
+                                 assets[f"outro_{j}"])
         if _run_tool("ffmpeg", command) is None:
             return 1
 
