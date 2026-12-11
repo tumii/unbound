@@ -87,6 +87,7 @@ cc_library(
         "flag.hpp",
         "grapple_state.hpp",
         "impact_damage.hpp",
+        "late_action.hpp",
         "midair.hpp",
         "movement.hpp",
         "physics_world.hpp",
@@ -209,6 +210,7 @@ cc_library(
         "grapple_step.cpp",
         "hand_weapons.cpp",
         "laser_ray.cpp",
+        "late_judge.cpp",
         "launch_clearance.cpp",
         "melee_step.cpp",
         "movement.cpp",
@@ -243,6 +245,7 @@ cc_library(
         "grapple_step.hpp",
         "hand_weapons.hpp",
         "laser_ray.hpp",
+        "late_judge.hpp",
         "launch_clearance.hpp",
         "melee_step.hpp",
         "shockwave.hpp",
@@ -2950,6 +2953,53 @@ cc_test(
         "//unbound/state:agent",
         "//unbound/state:deployable",
         "//unbound/structure:structure_primitive",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The late-judgement helpers: backDate's lag formula, frameAgent's presence rule, judgedAt and
+# landJudged.
+cc_test(
+    name = "late_judge_test",
+    srcs = ["late_judge_test.cc"],
+    deps = [
+        ":sim",
+        ":types",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# stepWorld's late actions: back-dated late impulses against the in-time path, late rounds judged
+# against frames, and frames that judge nothing.
+cc_test(
+    name = "late_action_world_test",
+    srcs = ["late_action_world_test.cc"],
+    deps = [
+        ":sim",
+        ":types",
+        "//src/unbound/sync:serialization",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world:map_data",
+        "//unbound/common:extension",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:events",
+        "//unbound/state:projectile",
         "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
