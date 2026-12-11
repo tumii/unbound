@@ -782,5 +782,17 @@ TEST(CrosshairMaxRangeElevationTest, AMeleeSwingShowsTheMeleeWeaponsCrosshairWhi
     EXPECT_FALSE(crosshairMaxRangeElevation(scene, cache).has_value());
 }
 
+TEST(CrosshairMaxRangeElevationTest, ARaisedBucklerKeepsTheCurrentGunsShaftEvenMidSwing) {
+    FrameScene scene = sceneWithMortarEgo();
+    scene.ego.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
+        WeaponType::k_buckler;
+    scene.ego.live.melee.deployed = true;
+    scene.ego.live.melee.swing_remaining_ns = 100'000'000 * ns;
+    MaxRangeElevationCache cache;
+    std::optional<double> const e = crosshairMaxRangeElevation(scene, cache);
+    ASSERT_TRUE(e.has_value());
+    EXPECT_EQ(*e, levelMaxRangeElevation(WeaponType::k_mortar));
+}
+
 }  // namespace
 }  // namespace unbound::app

@@ -166,5 +166,72 @@ TEST(CrosshairReachDropPxTest, AZeroHeightViewportGivesZero) {
     EXPECT_NEAR(crosshairReachDropPx(k_pitch, 0.3, k_pitch, k_fov, 0.0), 0.0, 1e-12);
 }
 
+// --- crosshairShaftEnd ---
+
+constexpr float k_vh = 720.0f;
+constexpr float k_cap = k_crosshair_reach_drop_max_fraction * k_vh;
+constexpr float k_short_authored = 46.0f;  // ends above the cap, like a shipped shaft
+
+void expectEnd(float authored, float drop, float to_y, bool capped) {
+    CrosshairShaftEnd const end = crosshairShaftEnd(authored, drop, k_vh);
+    EXPECT_FLOAT_EQ(end.to_y, to_y) << "authored " << authored << " drop " << drop;
+    EXPECT_EQ(end.capped, capped) << "authored " << authored << " drop " << drop;
+}
+
+TEST(CrosshairShaftEndTest, ADropAboveTheAuthoredEndKeepsTheAuthoredEnd) {
+    static_assert(k_short_authored < k_cap);
+    expectEnd(k_short_authored, 0.0f, k_short_authored, false);
+    expectEnd(k_short_authored, k_short_authored - 1.0f, k_short_authored, false);
+    expectEnd(k_short_authored, k_short_authored, k_short_authored, false);
+}
+
+TEST(CrosshairShaftEndTest, ADropBetweenTheAuthoredEndAndTheCapExtendsToTheDrop) {
+    expectEnd(k_short_authored, k_short_authored + 1.0f, k_short_authored + 1.0f, false);
+    expectEnd(k_short_authored, k_cap - 1.0f, k_cap - 1.0f, false);
+    expectEnd(k_short_authored, k_cap, k_cap, false);
+}
+
+TEST(CrosshairShaftEndTest, ADropPastTheCapStopsAtTheCapAndIsCapped) {
+    expectEnd(k_short_authored, k_cap + 1.0f, k_cap, true);
+    expectEnd(k_short_authored, k_vh / 2.0f, k_cap, true);
+}
+
+TEST(CrosshairShaftEndTest, TheCapScalesWithTheViewportHeight) {
+    CrosshairShaftEnd const small = crosshairShaftEnd(k_short_authored, 10'000.0f, 720.0f);
+    CrosshairShaftEnd const large = crosshairShaftEnd(k_short_authored, 10'000.0f, 1080.0f);
+    EXPECT_FLOAT_EQ(small.to_y, k_crosshair_reach_drop_max_fraction * 720.0f);
+    EXPECT_FLOAT_EQ(large.to_y, k_crosshair_reach_drop_max_fraction * 1080.0f);
+    EXPECT_TRUE(small.capped);
+    EXPECT_TRUE(large.capped);
+}
+
+TEST(CrosshairShaftEndTest, AnAuthoredEndBelowTheCapIsAFloorAndCappedOnlyPastIt) {
+    float const authored = k_cap + 20.0f;
+    expectEnd(authored, k_cap + 10.0f, authored, false);
+    expectEnd(authored, authored, authored, false);
+    expectEnd(authored, authored + 1.0f, authored, true);
+}
+
+// --- crosshairShaftChevron ---
+
+TEST(CrosshairShaftChevronTest, TwoStrokesMeetAtTheTipFromAboveAsWideAsTheX) {
+    constexpr HudPoint k_tip{300.0f, 500.0f};
+    std::vector<CrosshairSegment> const chevron = crosshairShaftChevron(k_tip);
+    ASSERT_EQ(chevron.size(), 2U);
+    for (CrosshairSegment const& s : chevron) {
+        EXPECT_TRUE(samePoint(s.to, k_tip));
+        EXPECT_LT(s.from.y, k_tip.y);  // above the tip: a downward chevron
+        EXPECT_FLOAT_EQ(std::abs(s.from.x - k_tip.x), k_tip.y - s.from.y);  // 45 degrees
+    }
+    // One stroke on each side of the tip.
+    EXPECT_FLOAT_EQ(chevron[0].from.x - k_tip.x, -(chevron[1].from.x - k_tip.x));
+    EXPECT_NE(chevron[0].from.x, chevron[1].from.x);
+    // As wide as the out-of-reach X.
+    std::vector<CrosshairSegment> const x = crosshairTiltMarks(k_tip, 0.0f, true);
+    ASSERT_EQ(x.size(), 2U);
+    EXPECT_FLOAT_EQ(std::abs(chevron[0].from.x - chevron[1].from.x),
+                    std::abs(x[0].to.x - x[0].from.x));
+}
+
 }  // namespace
 }  // namespace unbound::render
