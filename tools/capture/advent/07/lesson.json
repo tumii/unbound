@@ -1,0 +1,236 @@
+{
+  "logo_from": "merc.player",
+  "kicker": "today we learn about",
+  "title": "skiing",
+  "points": [
+    "omni ski",
+    "carving",
+    "boosting",
+    "wall skiing"
+  ],
+  "segments": [
+    {
+      "split": "s1_ride.mp4",
+      "in_ms": 100,
+      "out_ms": 5016,
+      "point": 1,
+      "body": [
+        "only ski:",
+        "minimal friction",
+        "in all directions"
+      ],
+      "note": [
+        "the slope swings you",
+        "side to side"
+      ],
+      "marks": [
+        {
+          "from_ms": 2990,
+          "to_ms": 5016,
+          "kind": "fast",
+          "label": "x2"
+        }
+      ]
+    },
+    {
+      "split": "s1_top_path.mp4",
+      "in_ms": 100,
+      "out_ms": 6600,
+      "point": 1,
+      "body": [
+        "only ski:",
+        "minimal friction",
+        "in all directions"
+      ],
+      "note": [
+        "from above"
+      ]
+    },
+    {
+      "split": "s2_fwd.mp4",
+      "in_ms": 100,
+      "out_ms": 3000,
+      "point": 2,
+      "body": [
+        "ski + direction:",
+        "no friction",
+        "along your heading"
+      ],
+      "note": [
+        "forward: nearly straight"
+      ]
+    },
+    {
+      "split": "s2_left.mp4",
+      "in_ms": 100,
+      "out_ms": 1133,
+      "point": 2,
+      "body": [
+        "ski + direction:",
+        "no friction",
+        "along your heading"
+      ],
+      "note": [
+        "carve left"
+      ]
+    },
+    {
+      "split": "s2_right.mp4",
+      "in_ms": 100,
+      "out_ms": 1383,
+      "point": 2,
+      "body": [
+        "ski + direction:",
+        "no friction",
+        "along your heading"
+      ],
+      "note": [
+        "carve right"
+      ]
+    },
+    {
+      "split": "s2_curve.mp4",
+      "in_ms": 100,
+      "out_ms": 4000,
+      "point": 2,
+      "body": [
+        "ski + direction:",
+        "no friction",
+        "along your heading"
+      ],
+      "note": [
+        "view along the curve"
+      ]
+    },
+    {
+      "split": "s3_boost.mp4",
+      "in_ms": 100,
+      "out_ms": 4000,
+      "point": 3,
+      "body": [
+        "ski + direction + jet:",
+        "your thrusters",
+        "add speed"
+      ],
+      "note": [
+        "same curve, jet on"
+      ]
+    },
+    {
+      "split": "s3_top_path.mp4",
+      "in_ms": 100,
+      "out_ms": 6000,
+      "point": 3,
+      "body": [
+        "ski + direction + jet:",
+        "your thrusters",
+        "add speed"
+      ],
+      "note": [
+        "left: omni",
+        "middle: carve",
+        "right: boost"
+      ]
+    },
+    {
+      "split": "s4_fast.mp4",
+      "in_ms": 100,
+      "out_ms": 5216,
+      "point": 4,
+      "body": [
+        "ski + forward at a wall:",
+        "you attach and",
+        "ride it level"
+      ],
+      "note": [
+        "jump off to leave"
+      ],
+      "marks": [
+        {
+          "from_ms": 2510,
+          "to_ms": 3610,
+          "kind": "fast",
+          "label": "x2"
+        }
+      ]
+    },
+    {
+      "split": "s4_steer.mp4",
+      "in_ms": 100,
+      "out_ms": 2600,
+      "point": 4,
+      "body": [
+        "ski + forward at a wall:",
+        "you attach and",
+        "ride it level"
+      ],
+      "note": [
+        "left and right:",
+        "climb or descend"
+      ]
+    },
+    {
+      "split": "s4_slow.mp4",
+      "in_ms": 100,
+      "out_ms": 6700,
+      "point": 4,
+      "body": [
+        "ski + forward at a wall:",
+        "you attach and",
+        "ride it level"
+      ],
+      "note": [
+        "slow: jets hold you",
+        "until energy runs out"
+      ],
+      "marks": [
+        {
+          "from_ms": 1900,
+          "to_ms": 3550,
+          "kind": "fast",
+          "label": "x4"
+        },
+        {
+          "from_ms": 3550,
+          "to_ms": 5550,
+          "kind": "fast",
+          "label": "x2"
+        }
+      ]
+    }
+  ],
+  "summary_ms": 8200,
+  "summary": [
+    {
+      "key": "omni ski",
+      "body": "only ski: minimal friction in all directions"
+    },
+    {
+      "key": "carving",
+      "body": "ski + direction: no friction along your heading"
+    },
+    {
+      "key": "boosting",
+      "body": "ski + direction + jet: thrust adds speed"
+    },
+    {
+      "key": "wall skiing",
+      "body": "ski + forward at a wall: ride it level"
+    }
+  ],
+  "outro": {
+    "title": "... and shenanigans",
+    "clips": [
+      {
+        "file": "finale_pov.mp4",
+        "in_ms": 100,
+        "out_ms": 3000
+      },
+      {
+        "file": "finale_stay.mp4",
+        "in_ms": 100,
+        "out_ms": 1200
+      }
+    ]
+  }
+}

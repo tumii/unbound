@@ -195,3 +195,45 @@ Framing fallback: not needed; no rider is under the key caps in any clip. The ru
 - `finale_stay` raw 0: the rider clear inside the tube; raw 1000: small; raw 1500: about 20 px. It is a speck by raw 1500 and gone from raw 2000.
 
 Usable span of `finale_stay`: raw 0–1200; L-07-asm cuts there.
+
+# Video 07: the lesson
+
+`lesson.json` holds the header (logo from `merc.player`, title "skiing", four points), eleven split segments, an 8200 ms summary and the outro "... and shenanigans" (`finale_pov` 100–3000, `finale_stay` 100–1200).
+
+## Segments
+
+| # | file | in–out ms | point | marks |
+|---|---|---|---|---|
+| 1 | `s1_ride` | 100–5016 | 1 | fast `x2` 2990–5016 |
+| 2 | `s1_top_path` | 100–6600 | 1 | none |
+| 3 | `s2_fwd` | 100–3000 | 2 | none |
+| 4 | `s2_left` | 100–1133 | 2 | none |
+| 5 | `s2_right` | 100–1383 | 2 | none |
+| 6 | `s2_curve` | 100–4000 | 2 | none |
+| 7 | `s3_boost` | 100–4000 | 3 | none |
+| 8 | `s3_top_path` | 100–6000 | 3 | none |
+| 9 | `s4_fast` | 100–5216 | 4 | fast `x2` 2510–3610 |
+| 10 | `s4_steer` | 100–2600 | 4 | none |
+| 11 | `s4_slow` | 100–6700 | 4 | fast `x4` 1900–3550, fast `x2` 3550–5550 |
+
+## Render
+
+```sh
+python3 tools/capture/advent/lesson.py 07
+```
+
+`lesson.py 07 --dry-run` exited 0. The render (`--out generated/advent/final/07.mp4`) exited 0 and printed `wrote generated/advent/final/07.mp4 (63048 ms)`, the expected length; ffprobe reports 63.050 s.
+
+## Stills viewed
+
+Extracted with `ffmpeg -ss` from the render into `generated/advent/07/stills/`.
+
+| still | render ms | what it showed |
+|---|---|---|
+| `render_title.png` | 2500 | the title card: "today we learn about / skiing / in Unbound" in green |
+| `render_seg1_x2.png` | 7500 | segment 1 during its mark: `x2` at the top right, "1 / 4", "omni ski", the three body and two note lines, the rider standing on its ski disc |
+| `render_seg8.png` | 30000 | segment 8: the overhead view with a cyan, an orange and a red line; "3 / 4", "boosting", three body lines and the note's three lines |
+| `render_seg11_x4.png` | 42750 | segment 11 during the `x4` mark: `x4` at the top right, "4 / 4", "wall skiing", the rider on the wall with its jet glow |
+| `render_summary.png` | 50000 | the summary card: heading "skiing in Unbound", four rows inside the margins |
+| `render_outro_title.png` | 55000 | the outro title card: "... and shenanigans / in Unbound" |
+| `render_finale_stay.png` | 58700 | `finale_stay`: the tube seen down its axis, the rider visible small near the centre |

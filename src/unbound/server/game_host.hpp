@@ -165,7 +165,11 @@ struct JoinerRtt {
 ///     server-side, via the spawn factory (which resolves ground height) and marks that agent
 ///     authored
 ///     (`GameServer::setAuthored`, again for every joiner after a map change); k_inputs controls
-///     and k_actions actions are routed to that joiner's agent (`queueControls`, `queueActions`).
+///     and k_actions actions are routed to that joiner's agent (`queueControls`, `queueActions`),
+///     each k_actions list with the joiner's blind window `blindWindowTicks(T, ack)` for its tick
+///     T: `ack` is the newest snapshot tick the joiner had acked at arrival when T is after the
+///     world tick, else the one it had acked right before the host produced T (none when the host
+///     no longer remembers T, or nothing was acked then).
 ///   - tick(): after the authoritative tick, every action verdict goes to the joiner that owns
 ///     the agent through its reliable stream (k_action_verdicts); a verdict for the host's own
 ///     ego (never authored) or for an agent with no connected joiner is dropped.
@@ -1091,6 +1095,10 @@ class GameHost {
         // snapshot's parts are encoded against empty records (no base tick), so the mechanism is
         // loss-safe by construction.
         std::optional<std::int64_t> last_acked_ns;
+        // The `last_acked_ns` this joiner had right before the host produced each of the last
+        // k_server_history_capacity ticks (produced tick ns, ack), oldest first: the ack a late
+        // action is judged as of (see blindWindowTicks).
+        std::deque<std::pair<std::int64_t, std::optional<std::int64_t>>> acked_at_produced;
         std::deque<SentSnapshot> sent;
         // Two-tier cadence bookkeeping: a newly-connected client (0) always
         // gets a FULL first so it has a projectile/explosion baseline.
