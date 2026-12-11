@@ -60,7 +60,9 @@ struct ServeProfile {
 ///   returns. `upnp_enabled` (GameConfig::upnp) starts a HostPortMapping right after `port` is
 ///   bound; returning releases that mapping (a kill that skips the handlers leaves it to expire
 ///   with its lease).
-///   `serve_settings.admin_password` goes to GameHost::setAdminPassword before the first poll.
+///   `resolveAdminPassword(serve_settings.admin_password, <random seed>)` goes to
+///   GameHost::setAdminPassword before the first poll, and `adminPasswordLine` of it is printed
+///   right after the hosting banner (prefix "[serve] ").
 ///   Replay recording: a server-role replay::RecordingSession over
 ///   `serve_settings.replay` with `ring` forced off. GameHost::setRecordFeed(true) runs before the
 ///   first tick; `beginMap(<stem of serve_settings.map_name>)` runs before the loop (so

@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <cstdio>
 #include <optional>
 #include <random>
@@ -63,6 +64,10 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
                 serve_settings.server_name.c_str(), port, serve_settings.map_name.c_str(),
                 serve_settings.max_players,
                 session_constraint.clamped() ? "clamped (y0)" : "unclamped");
+    ResolvedAdminPassword const admin = resolveAdminPassword(
+        serve_settings.admin_password,
+        (std::uint64_t{std::random_device{}()} << 32) ^ std::random_device{}());
+    std::printf("[serve] %s\n", adminPasswordLine(admin).c_str());
 
     // The PURE server world: no ego -- just the bots, so a joiner has
     // something on the field. The session constraint (announced to joiners)
@@ -94,7 +99,7 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
     host.setRespawnDelay(respawn_delay_s);
     host.setSpawnReservationDistance(spawn_reservation_distance_m);
     host.setSliceViewAllowed(serve_settings.slice_view_allowed);
-    host.setAdminPassword(serve_settings.admin_password);
+    host.setAdminPassword(admin.password);
     host.configureServerInfo(serve_settings.server_name, serve_settings.map_name,
                              serve_settings.max_players, /*local_player_is_playing=*/false);
     host.setMapCatalog(discoverMapCatalog(platform::resolveRuntimePath("maps")));
