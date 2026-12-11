@@ -1,0 +1,201 @@
+{
+  "logo_from": "merc.effect",
+  "kicker": "today we learn about",
+  "title": "jetting",
+  "points": [
+    "directional jetting",
+    "hover",
+    "ground effect",
+    "dash"
+  ],
+  "segments": [
+    {
+      "split": "s1_big.mp4",
+      "in_ms": 100,
+      "out_ms": 3283,
+      "point": 1,
+      "body": "jet + direction: you push that way, here forward and up",
+      "note": "simplified keys: RMB jumps and jets up"
+    },
+    {
+      "grid": [
+        {
+          "file": "s1_flu.mp4",
+          "in_ms": 100
+        },
+        {
+          "file": "s1_fu.mp4",
+          "in_ms": 100
+        },
+        {
+          "file": "s1_fru.mp4",
+          "in_ms": 100
+        },
+        {
+          "file": "s1_lu.mp4",
+          "in_ms": 100
+        },
+        {
+          "file": "s1_u.mp4",
+          "in_ms": 100
+        },
+        {
+          "file": "s1_ru.mp4",
+          "in_ms": 100
+        },
+        {
+          "file": "s1_blu.mp4",
+          "in_ms": 100
+        },
+        {
+          "file": "s1_bu.mp4",
+          "in_ms": 100
+        },
+        {
+          "file": "s1_bru.mp4",
+          "in_ms": 100
+        }
+      ],
+      "duration_ms": 1000,
+      "point": 1,
+      "body": "the nine up directions, laid out like the keys: forward on top, left on the left",
+      "note": "diagonals up hold their height: the push splits between up and sideways"
+    },
+    {
+      "split": "s2_big.mp4",
+      "in_ms": 100,
+      "out_ms": 1366,
+      "point": 1,
+      "body": "add up or down: all 26 directions, pure sideways and straight down too",
+      "note": "advanced keys: LCtrl jets down"
+    },
+    {
+      "grid": [
+        {
+          "file": "s2_fl.mp4",
+          "in_ms": 100
+        },
+        {
+          "file": "s2_f.mp4",
+          "in_ms": 100
+        },
+        {
+          "file": "s2_fr.mp4",
+          "in_ms": 100
+        },
+        {
+          "file": "s2_l.mp4",
+          "in_ms": 100
+        },
+        "U",
+        {
+          "file": "s2_r.mp4",
+          "in_ms": 100
+        },
+        {
+          "file": "s2_bl.mp4",
+          "in_ms": 100
+        },
+        {
+          "file": "s2_b.mp4",
+          "in_ms": 100
+        },
+        {
+          "file": "s2_br.mp4",
+          "in_ms": 100
+        }
+      ],
+      "duration_ms": 1000,
+      "point": 1,
+      "body": "the eight sideways directions, laid out like the keys: forward on top, back at the bottom",
+      "note": "a medium sinks while it jets sideways"
+    },
+    {
+      "grid": [
+        {
+          "file": "s2_fld.mp4",
+          "in_ms": 100
+        },
+        {
+          "file": "s2_fd.mp4",
+          "in_ms": 100
+        },
+        {
+          "file": "s2_frd.mp4",
+          "in_ms": 100
+        },
+        {
+          "file": "s2_ld.mp4",
+          "in_ms": 100
+        },
+        {
+          "file": "s2_d.mp4",
+          "in_ms": 100
+        },
+        {
+          "file": "s2_rd.mp4",
+          "in_ms": 100
+        },
+        {
+          "file": "s2_bld.mp4",
+          "in_ms": 100
+        },
+        {
+          "file": "s2_bd.mp4",
+          "in_ms": 100
+        },
+        {
+          "file": "s2_brd.mp4",
+          "in_ms": 100
+        }
+      ],
+      "duration_ms": 1000,
+      "point": 1,
+      "body": "the nine down directions",
+      "note": "straight down drops 11.7 m in one second"
+    },
+    {
+      "split": "s3_hover.mp4",
+      "in_ms": 100,
+      "out_ms": 5016,
+      "point": 2,
+      "body": "only jet, no direction: it cancels gravity and brakes you to a stop",
+      "note": "the heavy stops over the flag and hangs there until its energy runs out"
+    },
+    {
+      "split": "s4_ground.mp4",
+      "in_ms": 100,
+      "out_ms": 2616,
+      "point": 3,
+      "body": "jet close to a surface, ground or wall: it pushes back, so you climb higher",
+      "note": "left: from the roof, 13.9 m in 2 s. right: jumped off the edge, 3.9 m"
+    },
+    {
+      "split": "s5_dash.mp4",
+      "in_ms": 100,
+      "out_ms": 4716,
+      "point": 4,
+      "body": "double-tap jet + direction: a burst of speed for a lot of energy",
+      "note": "near: dash, far: jet on the same energy. the dash lands 43 m out, the jet 34 m. the cyan glow: a dash overcharges you"
+    }
+  ],
+  "summary_ms": 2000,
+  "summary": [
+    {
+      "key": "directional jetting",
+      "body": "jet + direction (+ up or down): 26 directions"
+    },
+    {
+      "key": "hover",
+      "body": "only jet: cancels gravity and brakes you to a stop"
+    },
+    {
+      "key": "ground effect",
+      "body": "jet close to a surface: it pushes back"
+    },
+    {
+      "key": "dash",
+      "body": "double-tap jet + direction: a costly burst of speed"
+    }
+  ]
+}
