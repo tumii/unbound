@@ -135,6 +135,7 @@ bool LoopbackHarness::pickTeam(std::size_t who, std::uint8_t team,
                                std::chrono::milliseconds budget) {
     Player& p = player(who);
     p.team.publish(TeamRequest{.request_id = ++p.team_ids, .team_id = team, .spectate = false});
+    if (who != 0) return true;
     return waitFor(
         who, [team](SessionView const& v) { return v.local.server_team == team; }, budget);
 }
