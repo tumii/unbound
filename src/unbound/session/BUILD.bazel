@@ -1082,6 +1082,14 @@ cc_test(
     ],
 )
 
+# Render-only displacements (ego offset, own-round offsets) a session applies to the world it publishes.
+cc_library(
+    name = "render_smoothing",
+    hdrs = ["render_smoothing.hpp"],
+    visibility = ["//visibility:public"],
+    deps = ["//unbound/common:vec3"],
+)
+
 # Render-side easing of a predicted ego's snapshot corrections, and the ego's render position it measures.
 cc_library(
     name = "correction_smoother",
