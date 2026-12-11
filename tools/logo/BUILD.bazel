@@ -1,6 +1,18 @@
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
-load("@rules_python//python:defs.bzl", "py_test")
+load("@rules_python//python:defs.bzl", "py_library", "py_test")
+
+# The title-card lettering (layout and line SVG) for the lesson composer's summary heading.
+py_library(
+    name = "make_title",
+    srcs = [
+        "alphabet.py",
+        "make_logo.py",
+        "make_title.py",
+    ],
+    imports = ["."],
+    visibility = ["//tools/capture/advent:__pkg__"],
+)
 
 # The logo generator: the committed SVGs, logo_svg.hpp and app_icon_shape.hpp are
 # exactly what make_logo.py writes.

@@ -17,9 +17,12 @@ import unittest
 import unittest.mock
 import xml.etree.ElementTree as ET
 
+import alphabet
 import assemble
 import edit
 import lesson
+import make_logo
+import make_title
 
 SVG = "{http://www.w3.org/2000/svg}"
 GREEN = "#8fd6a0"
@@ -86,7 +89,8 @@ class TextWidthTest(unittest.TestCase):
                                            table[ord(ch) - 32] * 10)
 
     def test_wide_letters_are_wider_than_narrow_ones(self):
-        self.assertGreater(lesson.text_width("mmmm", 30, False), lesson.text_width("iiii", 30, False))
+        self.assertGreater(lesson.text_width("mmmm", 30, False),
+                           lesson.text_width("iiii", 30, False))
         self.assertGreater(lesson.text_width("abc", 30, True), lesson.text_width("abc", 30, False))
 
 
@@ -347,18 +351,19 @@ class LoadLessonTest(unittest.TestCase):
 
     def test_texts_must_be_printable_ascii_and_not_only_spaces(self):
         msg = "must be a non-empty string of printable ASCII, not only spaces"
+        field_msg = "must be a text or a list of 1 to 6 lines"
         cases = (
-            (lambda d: d.update(title="   "), "lesson: title"),
-            (lambda d: d.update(kicker="caf\u00e9"), "lesson: kicker"),
-            (lambda d: d.update(title="a\tb"), "lesson: title"),
-            (lambda d: d["segments"][0].update(body="  "), "segments[0]: body"),
-            (lambda d: d["segments"][0].update(note="\u2014"), "segments[0]: note"),
-            (lambda d: d["summary"][0].update(key=" "), "summary[0]: key"),
-            (lambda d: d["summary"][0].update(body="na\u00efve"), "summary[0]: body"),
+            (lambda d: d.update(title="   "), "lesson: title", msg),
+            (lambda d: d.update(kicker="caf\u00e9"), "lesson: kicker", msg),
+            (lambda d: d.update(title="a\tb"), "lesson: title", msg),
+            (lambda d: d["segments"][0].update(body="  "), "segments[0]: body", field_msg),
+            (lambda d: d["segments"][0].update(note="\u2014"), "segments[0]: note", field_msg),
+            (lambda d: d["summary"][0].update(key=" "), "summary[0]: key", msg),
+            (lambda d: d["summary"][0].update(body="na\u00efve"), "summary[0]: body", msg),
         )
-        for fn, prefix in cases:
+        for fn, prefix, expected in cases:
             with self.subTest(prefix=prefix):
-                self.assertEqual(self.error(self.mutated(fn)), f"{prefix} {msg}")
+                self.assertEqual(self.error(self.mutated(fn)), f"{prefix} {expected}")
         for points in (["  "], ["caf\u00e9"]):
             with self.subTest(points=points):
                 self.assertEqual(self.error(self.mutated(lambda d: d.update(points=points))),
@@ -398,6 +403,132 @@ class LoadLessonTest(unittest.TestCase):
             self.error(self.mutated(lambda d: d["summary"].__setitem__(0, "x"))),
             "summary[0]: must be an object",
         )
+
+
+    FIELD = "must be a text or a list of 1 to 6 lines"
+
+    def seg(self, **fields):
+        return self.mutated(lambda d: d["segments"][0].update(**fields))
+
+    def test_text_body_and_note_still_wrap(self):
+        long = " ".join(["word"] * 40)
+        self.load(self.seg(body=long, note=long))
+
+    def test_line_lists_of_one_and_six_load_as_given(self):
+        for key in ("body", "note"):
+            for n in (1, 6):
+                with self.subTest(key=key, n=n):
+                    lines = [f"line {k}" for k in range(n)]
+                    data = self.seg(**{key: lines})
+                    self.assertEqual(self.load(data)["segments"][0][key], lines)
+
+    def test_line_lists_of_zero_seven_or_bad_entries_refused(self):
+        for key in ("body", "note"):
+            for value in ([], [f"l{k}" for k in range(7)], ["ok", 3], ["ok", "   "], 5):
+                with self.subTest(key=key, value=value):
+                    self.assertEqual(self.error(self.seg(**{key: value})),
+                                     f"segments[0]: {key} {self.FIELD}")
+
+    def test_line_list_on_a_grid(self):
+        data = valid_lesson()
+        data["segments"].append(dict(grid_segment(), body=["a", "b"], note=["c"]))
+        self.load(data)
+
+    def test_line_wider_than_the_column_names_its_index(self):
+        for key, px in (("body", 30), ("note", 26)):
+            fits = "w" * longest("w", px, False)
+            over = fits + "w"
+            with self.subTest(key=key):
+                self.assertLessEqual(lesson.text_width(fits, px, False), PANEL_TEXT_W)
+                self.assertGreater(lesson.text_width(over, px, False), PANEL_TEXT_W)
+                self.load(self.seg(**{key: ["a", fits]}))
+                self.assertEqual(self.error(self.seg(**{key: ["a", over]})),
+                                 f"segments[0]: {key} line 1 is wider than {PANEL_TEXT_W} px")
+
+    def test_list_panel_past_the_bottom_refused(self):
+        # Keyword lines of one word each, then a six-line body and a six-line note; the last
+        # baseline is 190 + 50 (k - 1) + 64 + 42 * 5 + 72 + 36 * 5.
+        word = "m" * longest("m", 40, True)
+        fit_k = (1040 - 190 - 64 - 42 * 5 - 72 - 36 * 5) // 50 + 1
+        six = [f"line {k}" for k in range(6)]
+
+        def data(k):
+            d = self.seg(body=six, note=six)
+            d["points"] = [" ".join([word] * k)]
+            return d
+
+        self.load(data(fit_k))
+        self.assertEqual(self.error(data(fit_k + 1)),
+                         "segments[0]: panel text runs past the column's bottom")
+
+    def test_hold_ms_accepted_values(self):
+        self.load(valid_lesson())
+        for hold in (0, 1, 500):
+            with self.subTest(hold=hold):
+                self.assertEqual(self.load(self.seg(hold_ms=hold))["segments"][0]["hold_ms"],
+                                 hold)
+        grid = valid_lesson()
+        grid["segments"].append(dict(grid_segment(), hold_ms=500))
+        self.load(grid)
+
+    def test_hold_ms_refused_values(self):
+        for hold in (-1, 0.5, True, "500"):
+            with self.subTest(hold=hold):
+                self.assertEqual(self.error(self.seg(hold_ms=hold)),
+                                 "segments[0]: hold_ms must be a non-negative integer")
+
+    def test_kicker_and_title_alphabet_checks(self):
+        self.load(self.mutated(lambda d: d.update(title="midair Unbound")))
+        self.load(self.mutated(lambda d: d.update(kicker="today in Unbound")))
+        message = self.error(self.mutated(lambda d: d.update(title="a,b")))
+        self.assertTrue(message.startswith("lesson: title: "), message)
+        self.assertIn("','", message)
+        both = self.mutated(lambda d: d.update(kicker="a,b", title="c,d"))
+        message = self.error(both)
+        self.assertTrue(message.startswith("lesson: kicker: "), message)
+
+    # Marks on the split of valid_lesson (in_ms 0, out_ms 1000).
+    def mark(self, from_ms, to_ms, kind="fast", label="2x"):
+        return {"from_ms": from_ms, "to_ms": to_ms, "kind": kind, "label": label}
+
+    def test_marks_accepted(self):
+        for marks in ([], [self.mark(0, 1000)], [self.mark(0, 400), self.mark(400, 1000, "slow")],
+                      [self.mark(0, 10, label="abcdef")]):
+            with self.subTest(marks=marks):
+                self.assertEqual(self.load(self.seg(marks=marks))["segments"][0]["marks"], marks)
+
+    def test_marks_with_in_ms_offset_span_in_to_out(self):
+        data = self.seg(in_ms=200, out_ms=900, marks=[self.mark(200, 900)])
+        self.load(data)
+        span = "from_ms and to_ms must be integers with in_ms <= from_ms < to_ms <= out_ms"
+        for marks in ([self.mark(199, 900)], [self.mark(200, 901)]):
+            with self.subTest(marks=marks):
+                self.assertEqual(
+                    self.error(self.seg(in_ms=200, out_ms=900, marks=marks)),
+                    f"segments[0].marks[0]: {span}")
+
+    def test_marks_refused_with_their_messages(self):
+        span = "from_ms and to_ms must be integers with in_ms <= from_ms < to_ms <= out_ms"
+        cases = (
+            ("x", "segments[0]: marks must be a list"),
+            ([5], "segments[0].marks[0]: must be an object"),
+            ([self.mark(300, 300)], f"segments[0].marks[0]: {span}"),
+            ([self.mark(0, 1001)], f"segments[0].marks[0]: {span}"),
+            ([self.mark(0, 400), self.mark(399, 600)],
+             "segments[0].marks[1]: starts before the previous mark ends"),
+            ([self.mark(0, 400, kind="rewind")], "segments[0].marks[0]: kind must be fast or slow"),
+            ([self.mark(0, 400, label="abcdefg")],
+             "segments[0].marks[0]: label must be a text of at most 6 characters"),
+            ([dict(self.mark(0, 400), extra=1)], "segments[0].marks[0]: unknown key 'extra'"),
+        )
+        for marks, expected in cases:
+            with self.subTest(expected=expected):
+                self.assertEqual(self.error(self.seg(marks=marks)), expected)
+
+    def test_marks_on_a_grid_are_an_unknown_key(self):
+        data = valid_lesson()
+        data["segments"].append(dict(grid_segment(), marks=[]))
+        self.assertEqual(self.error(data), "segments[1]: unknown key 'marks'")
 
 
 def texts(root):
@@ -466,7 +597,7 @@ class SummarySvgTest(unittest.TestCase):
                 self.assertEqual(float(root.get("width")), 1920)
                 self.assertEqual(float(root.get("height")), 1080)
                 elements = texts(root)
-                self.assertEqual(text_of(elements[0]), "jetting in unbound")
+                self.assertEqual(text_of(elements[0]), "key 0")
                 keys = [e for e in elements if text_of(e).startswith("key ")]
                 bodies = [e for e in elements if text_of(e).startswith("body number ")]
                 self.assertEqual([text_of(e) for e in keys], [f"key {k}" for k in range(n)])
@@ -475,7 +606,6 @@ class SummarySvgTest(unittest.TestCase):
                 ys = [baseline(e) for e in keys]
                 self.assertEqual(ys, sorted(set(ys)))
                 self.assertLessEqual(ys[-1], 960)
-                self.assertLess(baseline(elements[0]), ys[0])
                 for e in keys:
                     self.assertEqual((e.get("fill") or "").lower(), GREEN)
                 for e in bodies:
@@ -563,6 +693,19 @@ class ExpectedLengthAndBuildEditTest(unittest.TestCase):
         self.assertEqual(a, lesson.build_edit(TIMING, data, segment_ms(data), with_assets(1)))
         self.assertEqual(data, before)
 
+    def test_holds_on_a_split_and_a_grid_lengthen_the_clips_and_the_total(self):
+        data = valid_lesson()
+        data["segments"][0]["hold_ms"] = 500
+        data["segments"].append(dict(grid_segment(), hold_ms=700))
+        played = segment_ms(data)
+        full = [p + s.get("hold_ms", 0) for p, s in zip(played, data["segments"])]
+        edit_list = lesson.build_edit(TIMING, data, full, with_assets(2))
+        clips = self.segment_clips(edit_list, 2)
+        self.assertEqual([c["out_ms"] for c in clips], [played[0] + 500, played[1] + 700])
+        expected = lesson.expected_length_ms(TIMING, data, full)
+        self.assertEqual(expected, lesson.expected_length_ms(TIMING, data, played) + 1200)
+        self.assertEqual(self.edit_length(edit_list), expected)
+
 
 def make_capture(path, seconds=1, size="320x180"):
     subprocess.run(
@@ -635,8 +778,8 @@ class MainTest(unittest.TestCase):
                 return real_run(command, *args, **kwargs)
             calls.append((name, command))
             code = 1 if name == fail else 0
-            result = subprocess.CompletedProcess(command, code, stdout="",
-                                                 stderr="fatal: not a git repository" if code else "")
+            result = subprocess.CompletedProcess(
+                command, code, stdout="", stderr="fatal: not a git repository" if code else "")
             if kwargs.get("check"):  # as the real run: check=True raises on a failure
                 result.check_returncode()
             return result
@@ -788,6 +931,129 @@ class MainTest(unittest.TestCase):
         self.assertEqual([n for n, _ in calls],
                          ["make_logo_anim.py", "make_logo_anim.py", "make_title.py"])
         self.assertFalse(self.out.exists())
+
+    @unittest.skipUnless(HAS_FFMPEG, "needs ffmpeg and ffprobe")
+    def test_dry_run_segment_spans_include_the_hold_and_need_no_extra_capture(self):
+        data = valid_lesson()
+        data["segments"][0].update(hold_ms=500)  # the capture is 1 s, out_ms 1000
+        self.write_lesson(data)
+        make_capture(self.sections / "hover.mp4")
+        code, out = self.run_main(self.argv("--dry-run"))
+        self.assertEqual(code, 0, out)
+        clips = json.loads(out[out.index("{"):])["clips"]
+        segments = [c for c in clips if str(c.get("file", "")).endswith("segment_1.mp4")]
+        self.assertEqual([c["out_ms"] for c in segments], [1500])
+
+    @unittest.skipUnless(HAS_FFMPEG, "needs ffmpeg and ffprobe")
+    def test_each_mark_renders_a_png(self):
+        data = self.two_point_lesson(with_u=False)
+        data["segments"][0]["marks"] = [
+            {"from_ms": 0, "to_ms": 300, "kind": "fast", "label": "2x"},
+            {"from_ms": 300, "to_ms": 600, "kind": "slow", "label": "1/2"}]
+        code, out, calls = self.rendered(data)
+        self.assertEqual(code, 0, out)
+        rendered = " ".join(" ".join(c) for _, c in calls)
+        self.assertIn("mark_1_0.png", rendered)
+        self.assertIn("mark_1_1.png", rendered)
+        self.assertNotIn("mark_3_", rendered)
+        self.assertEqual([n for n, _ in calls].count("rsvg-convert"), 3 + 2 + 1)
+
+
+class PanelLinesTest(unittest.TestCase):
+    def test_list_body_one_text_per_entry_at_the_wrapped_places(self):
+        lines = ["first line", "second", "third one here"]
+        wrapped = ET.fromstring(lesson.panel_svg(1, 1, "fuel", "one", None))
+        listed = ET.fromstring(lesson.panel_svg(1, 1, "fuel", lines, None))
+        body = texts(listed)[2:]
+        self.assertEqual([text_of(e) for e in body], lines)
+        self.assertEqual(baseline(body[0]), baseline(texts(wrapped)[2]))
+        for a, b in zip(body, body[1:]):
+            self.assertEqual(baseline(b) - baseline(a), 42)
+        for e in body:
+            self.assertEqual(float(e.get("x")), 28)
+
+    def test_list_note_one_text_per_entry_at_the_wrapped_places(self):
+        lines = ["note a", "note b"]
+        wrapped = ET.fromstring(lesson.panel_svg(1, 1, "fuel", ["b1", "b2"], "one"))
+        listed = ET.fromstring(lesson.panel_svg(1, 1, "fuel", ["b1", "b2"], lines))
+        note = texts(listed)[4:]
+        self.assertEqual([text_of(e) for e in note], lines)
+        self.assertEqual(baseline(note[0]), baseline(texts(wrapped)[4]))
+        self.assertEqual(baseline(note[1]) - baseline(note[0]), 36)
+        for e in note:
+            self.assertEqual(float(e.get("x")), 28)
+
+    def test_list_lines_are_never_wrapped(self):
+        line = " ".join(["ab"] * 3)
+        root = ET.fromstring(lesson.panel_svg(1, 1, "fuel", [line], None))
+        self.assertEqual([text_of(e) for e in texts(root)[2:]], [line])
+
+
+class SummaryHeadingTest(unittest.TestCase):
+    ROWS = [{"key": "fuel", "body": "drains while you fly"}]
+
+    def root(self):
+        return ET.fromstring(lesson.summary_svg("jetting", self.ROWS))
+
+    def test_no_text_carries_the_heading(self):
+        for e in texts(self.root()):
+            self.assertNotIn("jetting", text_of(e))
+            self.assertNotIn("Unbound", text_of(e))
+
+    def test_title_glow_is_defined(self):
+        ids = [e.get("id") for e in self.root().iter() if e.get("id")]
+        self.assertIn("title-glow", ids)
+
+    def test_heading_line_box_centred_on_960_at_baseline_150(self):
+        scale = make_title.PX_PER_UNIT_AT_1080 * make_title.TAGLINE_SCALE
+        total = alphabet.layout("jetting in Unbound", 0.0, 0.0)[1]
+        pattern = re.compile(
+            r"translate\(\s*([-\d.]+)[ ,]+([-\d.]+)\s*\)\s*scale\(\s*([-\d.]+)\s*\)")
+        placed = [tuple(map(float, m.groups())) for g in self.root().iter(SVG + "g")
+                  if (m := pattern.fullmatch((g.get("transform") or "").strip()))]
+        self.assertEqual(len(placed), 1, placed)
+        x, y, s = placed[0]
+        self.assertAlmostEqual(s, scale, places=4)
+        self.assertAlmostEqual(y, 150, places=3)
+        box = make_title.line_box(x, y, s, total)
+        self.assertAlmostEqual((box["left"] + box["right"]) / 2, 960, delta=0.01)
+        self.assertGreaterEqual(box["top"], 81)
+        self.assertLessEqual(box["bottom"], 187)
+
+
+class MarkSvgTest(unittest.TestCase):
+    def root(self, kind, label):
+        return ET.fromstring(lesson.mark_svg(kind, label))
+
+    def test_size_and_no_background(self):
+        for kind in ("fast", "slow"):
+            with self.subTest(kind=kind):
+                root = self.root(kind, "2x")
+                self.assertEqual(float(root.get("width")), 320)
+                self.assertEqual(float(root.get("height")), 80)
+                for r in root.iter(SVG + "rect"):
+                    self.assertFalse(float(r.get("width")) >= 320 and float(r.get("height")) >= 80)
+
+    def test_fast_is_two_triangles_and_slow_a_triangle_and_a_bar(self):
+        fast, slow = self.root("fast", "2x"), self.root("slow", "1/2")
+        self.assertEqual(len(list(fast.iter(SVG + "path"))), 2)
+        self.assertEqual(len(list(fast.iter(SVG + "rect"))), 0)
+        self.assertEqual(len(list(slow.iter(SVG + "path"))), 1)
+        self.assertEqual(len(list(slow.iter(SVG + "rect"))), 1)
+
+    def test_label_ends_at_300(self):
+        for label in ("2x", "slow", "abcdef"):
+            with self.subTest(label=label):
+                (text,) = texts(self.root("fast", label))
+                self.assertEqual(text_of(text), label)
+                x = float(text.get("x"))
+                if text.get("text-anchor") == "end":
+                    self.assertEqual(x, 300)
+                else:
+                    self.assertAlmostEqual(x + lesson.text_width(label, 40, True), 300, delta=1)
+
+    def test_pure(self):
+        self.assertEqual(lesson.mark_svg("slow", "2x"), lesson.mark_svg("slow", "2x"))
 
 
 if __name__ == "__main__":

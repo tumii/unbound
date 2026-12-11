@@ -10,9 +10,11 @@ set to a directory, the run happens there and is kept.
 import contextlib
 import io
 import json
+import math
 import os
 import pathlib
 import shutil
+import struct
 import subprocess
 import tempfile
 import unittest
@@ -24,10 +26,10 @@ import lesson
 SERIES = pathlib.Path(assemble.__file__).resolve().parent / "series.json"
 
 
-def make_capture(path, size):
+def make_capture(path, size, vf="null"):
     subprocess.run(
         ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
-         "-f", "lavfi", "-i", f"testsrc=size={size}:rate=60:duration=2",
+         "-f", "lavfi", "-i", f"testsrc=size={size}:rate=60:duration=2,{vf}",
          "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=2",
          "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", str(path)],
         check=True,
@@ -43,6 +45,40 @@ def probe(path, entries, stream=None):
     return subprocess.run(command, capture_output=True, text=True, check=True).stdout.split()
 
 
+def frame(path, seconds, crop):
+    """The decoded RGB bytes of the frame at `seconds`, cropped to (x, y, w, h)."""
+    x, y, w, h = crop
+    return subprocess.run(
+        ["ffmpeg", "-hide_banner", "-loglevel", "error", "-ss", f"{seconds:.3f}", "-i", str(path),
+         "-frames:v", "1", "-vf", f"crop={w}:{h}:{x}:{y}", "-f", "rawvideo", "-pix_fmt", "rgb24",
+         "-"],
+        capture_output=True, check=True,
+    ).stdout  # fmt: skip
+
+
+def rms(path, start, end):
+    """The RMS of the mono 16-bit audio of `path` between `start` and `end` s."""
+    raw = subprocess.run(
+        ["ffmpeg", "-hide_banner", "-loglevel", "error", "-ss", f"{start:.3f}", "-to",
+         f"{end:.3f}", "-i", str(path), "-vn", "-ac", "1", "-f", "s16le", "-acodec", "pcm_s16le",
+         "-"],
+        capture_output=True, check=True,
+    ).stdout  # fmt: skip
+    samples = struct.unpack(f"<{len(raw) // 2}h", raw[: len(raw) // 2 * 2])
+    assert samples
+    return math.sqrt(sum(v * v for v in samples) / len(samples))
+
+
+def mean_difference(a, b):
+    assert len(a) == len(b) and a
+    return sum(abs(p - q) for p, q in zip(a, b)) / len(a)
+
+
+MARK_BOX = (1208, 24, 320, 80)  # where a mark sits: (1536 - 328, 24), 320 x 80
+VIDEO_AREA = (0, 0, 1536, 1080)
+HOLD_MS = 500
+
+
 def lesson_file():
     tiles = [{"file": name, "in_ms": in_ms}
              for name in ("a.mp4", "b.mp4", "c.mp4", "small.mp4")
@@ -55,8 +91,11 @@ def lesson_file():
         "points": ["ground effect", "fuel"],
         "segments": [
             {"split": "a.mp4", "in_ms": 0, "out_ms": 1800, "point": 1,
-             "body": "higher for the same thrust near the floor", "note": "hover low"},
-            {"grid": tiles, "duration_ms": 1500, "point": 1, "body": "everyone does it"},
+             "body": "higher for the same thrust near the floor", "note": "hover low",
+             "hold_ms": HOLD_MS,
+             "marks": [{"from_ms": 0, "to_ms": 900, "kind": "fast", "label": "2x"}]},
+            {"grid": tiles, "duration_ms": 1500, "point": 1, "body": "everyone does it",
+             "hold_ms": HOLD_MS},
             {"split": "small.mp4", "in_ms": 200, "out_ms": 2000, "point": 2,
              "body": "the gauge drains while you jet"},
         ],
@@ -83,8 +122,11 @@ class LessonSmokeTest(unittest.TestCase):
             lessons = root / "lessons"
             for d in (sections, work, lessons / "07"):
                 d.mkdir(parents=True, exist_ok=True)
+            # The mark box is painted black so the white mark shows against it.
+            x, y, w, h = MARK_BOX
+            dark = f"drawbox=x={x}:y={y}:w={w}:h={h}:color=black:t=fill"
             for name in ("a.mp4", "b.mp4", "c.mp4"):
-                make_capture(sections / name, "1536x1080")
+                make_capture(sections / name, "1536x1080", dark)
             make_capture(sections / "small.mp4", "1024x720")
             data = lesson_file()
             (lessons / "07" / "lesson.json").write_text(json.dumps(data))
@@ -99,13 +141,44 @@ class LessonSmokeTest(unittest.TestCase):
             self.assertEqual(code, 0, printed.getvalue())
 
             timing = assemble.load_series(series)["timing"]
-            segment_ms = [1800, 1500, 1800]
+            segment_ms = [1800 + HOLD_MS, 1500 + HOLD_MS, 1800]
             expected = lesson.expected_length_ms(timing, data, segment_ms)
             duration_ms = float(probe(out, "format=duration")[0]) * 1000
             self.assertLessEqual(abs(duration_ms - expected), 17, (duration_ms, expected))
             self.assertEqual(probe(out, "stream=width,height", "v:0"), ["1920", "1080"])
             self.assertEqual(probe(out, "stream=r_frame_rate", "v:0"), ["60/1"])
             self.assertEqual(probe(out, "stream=codec_type", "a"), ["audio"])
+
+            # The split (segment 1): the mark shows over [0, 0.9) s and is gone after it, and
+            # its last HOLD_MS are a still. A second run without marks is the reference.
+            segment = work / "segment_1.mp4"
+            plain_work = root / "work_plain"
+            plain_work.mkdir(exist_ok=True)
+            plain = lesson_file()
+            del plain["segments"][0]["marks"]
+            (lessons / "07" / "lesson.json").write_text(json.dumps(plain))
+            with contextlib.redirect_stdout(io.StringIO()) as printed:
+                code = lesson.main(["07", "--sections", str(sections), "--work", str(plain_work),
+                                    "--out", str(root / "final" / "plain.mp4")])
+            self.assertEqual(code, 0, printed.getvalue())
+            reference = plain_work / "segment_1.mp4"
+            inside = frame(segment, 0.45, MARK_BOX)
+            self.assertTrue(any(v >= 200 for v in inside))
+            self.assertGreater(mean_difference(inside, frame(reference, 0.45, MARK_BOX)), 2)
+            self.assertLessEqual(
+                mean_difference(frame(segment, 1.2, MARK_BOX), frame(reference, 1.2, MARK_BOX)), 2)
+            held = [frame(segment, t, VIDEO_AREA) for t in (1.85, 2.25)]
+            self.assertLessEqual(mean_difference(*held), 2)
+
+            # The captures' tone runs 2 s, past every played span: the holds are silent.
+            # Split: played 0-1.8 s, hold to 2.3 s. Grid (audio from a.mp4): played 0-1.5 s,
+            # hold to 2.0 s.
+            for name, played, hold_end in (("segment_1.mp4", 1.8, 2.3),
+                                           ("segment_2.mp4", 1.5, 2.0)):
+                with self.subTest(segment=name):
+                    path = work / name
+                    self.assertGreater(rms(path, 0.2, played - 0.2), 1000)
+                    self.assertLess(rms(path, played + 0.1, hold_end - 0.05), 50)
 
             outputs = os.environ.get("TEST_UNDECLARED_OUTPUTS_DIR")
             if outputs:

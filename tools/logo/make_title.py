@@ -2,13 +2,14 @@
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
 r"""Writes a title card: a line of text in the unbound alphabet, centred on black, with a smaller
-tagline right-aligned under it, as a PNG and optionally as the SVG it was rendered from.
+tagline right-aligned under it (under the kicker's end when the kicker is wider), as a PNG and
+optionally as the SVG it was rendered from.
 
 Usage:
   python3 tools/logo/make_title.py TEXT OUT.png [--tagline TEXT] [--kicker TEXT] [--size WxH]
                                   [--svg OUT.svg]
 
-The default tagline is "in unbound" and --tagline "" draws none; --kicker draws a line at tagline
+The default tagline is "in Unbound" and --tagline "" draws none; --kicker draws a line at tagline
 size centred above the title (default "": none); the default size is 1920x1080.
 The letters have one size for a given frame height (PX_PER_UNIT_AT_1080 px per letter unit at
 1080 rows), so the cards of a series line up; a text too wide for that size is refused.
@@ -34,7 +35,7 @@ import make_logo  # noqa: E402
 PX_PER_UNIT_AT_1080 = 2.4
 TAGLINE_SCALE = 0.45
 MAX_WIDTH_SHARE = 0.9
-DEFAULT_TAGLINE = "in unbound"
+DEFAULT_TAGLINE = "in Unbound"
 
 MIN_SIZE = 64
 BACKGROUND = "#000000"
@@ -88,12 +89,13 @@ def title_layout(title, tagline, width, height, kicker=""):
                  is "";
       "kicker": the same keys for the kicker at scale s * TAGLINE_SCALE, or None when kicker is
                 "".
-    Relations: (title left + title right) / 2 == width / 2; tagline right == title right;
-    tagline top - title bottom == STROKE * s; (block top + block bottom) / 2 == height / 2,
-    block = (kicker top, or title top without a kicker) to (tagline bottom, or title bottom
-    without a tagline); with a kicker also (kicker left + kicker right) / 2 == width / 2 and
-    title top - kicker bottom == LINE_GAP * s; every title and tagline relation holds unchanged.
-    All +-1e-6 px. With kicker "" the result equals the result without the parameter.
+    Relations: (title left + title right) / 2 == width / 2; tagline right == title right when
+    kicker is "", and == max(title right, kicker right) with a kicker; tagline top - title
+    bottom == STROKE * s; (block top + block bottom) / 2 == height / 2, block = (kicker top, or
+    title top without a kicker) to (tagline bottom, or title bottom without a tagline); with a
+    kicker also (kicker left + kicker right) / 2 == width / 2 and title top - kicker bottom ==
+    LINE_GAP * s; every title and tagline relation holds unchanged. All +-1e-6 px.
+    With kicker "" the result equals the result without the parameter.
     Errors, ValueError with the message, checked in this order: the size check of \pre, before
     every text and width error (so a bad size with a bad text reports the size);
     check_text(title) -> that
@@ -135,17 +137,20 @@ def title_layout(title, tagline, width, height, kicker=""):
     baseline = height / 2 - (block_top + block_bottom) / 2 * s
     title_box = line_box((width - title_visible) / 2 + make_logo.STROKE / 2 * s, baseline, s,
                           title_total)
-    tagline_box = None
-    if tagline != "":
-        tagline_baseline = title_box["bottom"] + LINE_GAP * s - BOX_TOP * small
-        tagline_x = title_box["right"] - (tagline_total + make_logo.STROKE / 2) * small
-        tagline_box = line_box(tagline_x, tagline_baseline, small, tagline_total)
     kicker_box = None
     if kicker != "":
         kicker_baseline = title_box["top"] - LINE_GAP * s - BOX_BOTTOM * small
         kicker_visible = (kicker_total + make_logo.STROKE) * small
         kicker_x = (width - kicker_visible) / 2 + make_logo.STROKE / 2 * small
         kicker_box = line_box(kicker_x, kicker_baseline, small, kicker_total)
+    tagline_box = None
+    if tagline != "":
+        tagline_right = title_box["right"]
+        if kicker_box is not None:
+            tagline_right = max(tagline_right, kicker_box["right"])
+        tagline_baseline = title_box["bottom"] + LINE_GAP * s - BOX_TOP * small
+        tagline_x = tagline_right - (tagline_total + make_logo.STROKE / 2) * small
+        tagline_box = line_box(tagline_x, tagline_baseline, small, tagline_total)
     return {"scale": s, "title": title_box, "tagline": tagline_box, "kicker": kicker_box}
 
 
@@ -163,14 +168,16 @@ def _stroke_mask_part(ch, tf, outer, outline):
     return f'<g transform="{tf}">{body}</g>'
 
 
-def line_svg(text, uid, box, scale, outline):
-    r"""\brief One line of text as SVG (defs, body), drawn as make_logo.lettering draws.
+def line_svg(text, uid, box, scale, outline, colour=make_logo.GLOW):
+    r"""\brief One line of text as SVG (defs, body), drawn as make_logo.lettering draws, its glow
+    rect filled `colour` (any SVG colour string, default make_logo.GLOW).
     \detail The glyphs stay in letter units inside a group translated to the line's origin
     (box["x"], box["baseline"]) and scaled by `scale`. The mask is the full stroke of every glyph
     minus the stroke less 2 * outline, so each letter shows as the outline of its stroke; "U"
     takes make_logo.cap_u_outline() instead. The mask and the glowing rect cover the line box
-    plus GLOW_MARGIN letter units on every side. Ids start with `uid`; the glow filter is
-    "title-glow"."""
+    plus GLOW_MARGIN letter units on every side. Ids start with `uid` and do not depend on
+    `colour`; the glow filter referenced is "title-glow", which the document holding the body
+    must define (make_logo.glow_filter("title"))."""
     items, total = alphabet.layout(text, 0.0, 0.0)
     defs = []
     outer, inner, outlines = [], [], []
@@ -191,7 +198,7 @@ def line_svg(text, uid, box, scale, outline):
     defs.append(f'<mask id="{uid}-m" maskUnits="userSpaceOnUse" {area}>'
                 + "".join(outer + inner + outlines) + "</mask>")
     body = (f'<g transform="translate({box["x"]:.4f} {box["baseline"]:.4f}) scale({scale:.6f})">'
-            f'<g filter="url(#title-glow)"><rect {area} fill="{make_logo.GLOW}" '
+            f'<g filter="url(#title-glow)"><rect {area} fill="{colour}" '
             f'mask="url(#{uid}-m)"/></g></g>')
     return defs, body
 
