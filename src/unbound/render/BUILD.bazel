@@ -4518,6 +4518,18 @@ cc_library(
 )
 
 cc_test(
+    name = "crosshair_tilt_test",
+    srcs = ["crosshair_tilt_test.cc"],
+    deps = [
+        ":crosshair_tilt",
+        ":fov",
+        ":hud_layout",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "fov_test",
     srcs = ["fov_test.cc"],
     deps = [
