@@ -1702,6 +1702,9 @@ cc_test(
     deps = [
         ":joiner_link",
         "//src/unbound/net:messages",
+        "//src/unbound/net:reliable_stream",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:controls",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
