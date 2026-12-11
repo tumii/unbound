@@ -170,7 +170,6 @@ struct MatchStep {
     std::uint8_t team_id = 0;            ///< AssignAutoTeam/ChooseAutoTeam: the team chosen
 };
 
-// ISSUE 26-12-12-02 duel ready countdown seen stalled when the map clock ran out in warmup
 /// \brief Advances the match by the step that produced `ctx.world` (now = ctx.world.tick).
 /// \pre Called once per world step, right after it, with that step's `events`; `prev` was
 ///   produced by the previous stepMatch or a later applyMatchAction.

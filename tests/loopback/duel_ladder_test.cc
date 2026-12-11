@@ -188,5 +188,46 @@ TEST(DuelLadderTest, WithTwoPlayersAWarmupForfeitIsRefused) {
     EXPECT_TRUE(isWarmup(h->view(0)));
 }
 
+// Readiness never shortens warmup (live at max(warmup_s, ready + k_ready_countdown_s)), so the
+// warmup here is short. The map clock runs out with both duelists at 0 set wins: the map plays
+// on, and the next set's end ends it with that set's winner.
+TEST(DuelLadderTest, AnExpiredMapClockOnATieEndsTheMapWithTheNextSet) {
+    std::optional<LoopbackHarness> h;
+    try {
+        h.emplace(HostSpec{.mode = ModeKind::k_duel,
+                           .rule_overlay = {{"score_limit", 1},
+                                            {"match_limit", 0},
+                                            {"warmup_s", 2},
+                                            {"intermission_s", 1},
+                                            {"map_time_limit_s", 3}}});
+    } catch (std::runtime_error const& e) {
+        GTEST_SKIP() << "no loopback UDP here: " << e.what();
+    }
+    Loadout const medium = defaultLoadout(suit::SuitType::k_medium);
+    ASSERT_TRUE(h->pickTeam(0, 1));
+    ASSERT_TRUE(h->spawn(0, 0.0, 0.0, medium));
+    std::optional<std::size_t> const a = h->addClient("alpha");
+    ASSERT_TRUE(a);
+    h->pickTeam(*a, 2);
+    ASSERT_TRUE(h->spawn(*a, 30.0, 0.0, medium));
+    std::uint64_t const alpha_id = *h->view(*a).local.agent_id;
+    h->say(0, "/ready");
+    h->say(*a, "/ready");
+    ASSERT_TRUE(h->waitFor(0, isLive, 15s)) << h->dump(0);
+    auto const map_ended = [](SessionView const& v) {
+        return std::ranges::any_of(v.match.events, [](MatchEventTag const& e) {
+            return e.event.kind == MatchEventKind::k_map_end;
+        });
+    };
+    // Past the map clock with no set won: the tied duelists play on.
+    EXPECT_FALSE(h->waitFor(0, map_ended, 5s)) << h->dump(0);
+    EXPECT_TRUE(isLive(h->view(0))) << h->dump(0);
+    // The next set's end ends the map, and the set's winner wins the map.
+    h->suicide(0);
+    EXPECT_TRUE(h->waitFor(0, [&](SessionView const& v) {
+        return hasEvent(v, MatchEventKind::k_map_end, alpha_id, 2);
+    })) << h->dump(0);
+}
+
 }  // namespace
 }  // namespace unbound::loopback
