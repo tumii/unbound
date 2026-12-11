@@ -889,7 +889,7 @@ void GameHost::resetTeamsForNewMode() {
         joiner.pending_role = PlayerRole::k_flex;
         joiner.spawn_marker.reset();
         joiner.last_spawn_request.reset();
-        joiner.deferred_reserve.reset();
+        joiner.deferred_spawn.reset();
     }
     if (m_local_player_is_playing && !kept(m_server.teamOf(k_ego_agent_id))) {
         m_server.assignSpectator(k_ego_agent_id);
@@ -984,7 +984,7 @@ void GameHost::changeMap(std::string map_name, GameMap map, WorldState initial) 
         if (joiner.agent_id) m_server.setAuthored(*joiner.agent_id);
         joiner.spawn_marker.reset();
         joiner.last_spawn_request.reset();
-        joiner.deferred_reserve.reset();
+        joiner.deferred_spawn.reset();
         joiner.last_acked_ns.reset();
         joiner.acked_at_produced.clear();
         joiner.sent.clear();
@@ -1466,12 +1466,12 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
                     static_cast<std::int64_t>(m_ticks_since_start) * k_physics_tick_ns;
                 if (joiner->last_reserve_ns &&
                     now_ns - *joiner->last_reserve_ns < k_reserve_request_min_interval_ns) {
-                    joiner->deferred_reserve = request;
+                    joiner->deferred_spawn = request;
                     break;
                 }
                 joiner->last_reserve_ns = now_ns;
             }
-            joiner->deferred_reserve.reset();
+            joiner->deferred_spawn.reset();
             std::optional<PlacedRequest> const placed = placeSpawnRequest(*joiner, request);
             if (!placed) {
                 if (!request.reserve_only) {
@@ -2226,14 +2226,14 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
     std::int64_t const host_now_ns =
         static_cast<std::int64_t>(m_ticks_since_start) * k_physics_tick_ns;
     for (Joiner& joiner : m_joiners) {
-        if (!joiner.deferred_reserve ||
+        if (!joiner.deferred_spawn ||
             (joiner.last_reserve_ns &&
              host_now_ns - *joiner.last_reserve_ns < k_reserve_request_min_interval_ns)) {
             continue;
         }
         joiner.last_reserve_ns = host_now_ns;
-        std::ignore = placeSpawnRequest(joiner, *joiner.deferred_reserve);
-        joiner.deferred_reserve.reset();
+        std::ignore = placeSpawnRequest(joiner, *joiner.deferred_spawn);
+        joiner.deferred_spawn.reset();
     }
     bool const convergent_tick = m_ticks_since_start % k_roster_rebroadcast_ticks == 0;
     // Roster: when it changed, plus a slow re-broadcast so a lost
