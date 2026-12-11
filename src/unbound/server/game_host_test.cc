@@ -4046,7 +4046,7 @@ TEST(GameHostTest, DuelLoserRespawnsOnceAndTheRoundDoesNotLoop) {
         handshakeWithTeamPick(host, link, second_link, stream_b, 2, suit::SuitType::k_medium);
     ASSERT_NE(id_b, k_unspawned_agent_id);
     host.forceReady(id_a);
-    std::int64_t client_ticks = 0;
+    std::int64_t client_ticks = 10'000;
     // Each client acks the host's reliable stream every tick, as a real client does.
     auto const ack_both = [&]() {
         ++client_ticks;
