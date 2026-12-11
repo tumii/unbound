@@ -65,6 +65,13 @@ enum class SceneMatchBanner {
 ///   `"unknown --backend '<v>'"`. Default 3D.
 enum class SceneBackend { k_3d, k_2d };
 
+/// \brief Which hit marker `--hit-marker` stages over every shot.
+/// \detail `k_confirmed`: the confirmed X in its normal colour. `k_blocked`: the confirmed X in the
+///   blocked colour (the buckler's). `k_predicted`: the thin white predicted X alone. `k_both`:
+///   the predicted X under the confirmed X in its normal colour, as a joined client sees a
+///   prediction the host confirmed.
+enum class SceneHitMarker { k_confirmed, k_blocked, k_predicted, k_both };
+
 /// \brief Which Player Debug tab `--debug-tab player|timing|controls` selects. Any other value is
 ///   the parse error `"unknown --debug-tab '<v>'"`. Needs `--debug-panel`, else
 ///   `"--debug-tab needs --debug-panel"`.
@@ -668,6 +675,10 @@ struct SceneScript {
     SceneBackend backend = SceneBackend::k_3d;
     /// `--scoreboard`: the Tab board over the frame, from `sceneScoreRows`.
     bool scoreboard = false;
+    /// `--hit-marker confirmed|blocked|predicted|both`: the hit marker drawn over every shot (see
+    ///   SceneHitMarker); absent = none. Any other value is the parse error
+    ///   `"unknown --hit-marker '<v>'"`; a later occurrence replaces an earlier one.
+    std::optional<SceneHitMarker> hit_marker;
     /// `--connect-seconds <s>`: seconds waited in the connecting box, finite and >= 0, else
     ///   `"invalid --connect-seconds '<v>'"`. Needs `--menu connecting`, else `"--connect-seconds
     ///   needs --menu connecting"`.
@@ -720,7 +731,8 @@ struct SceneScript {
 ///   the `SceneScript` fields of those names for their errors), `--spawn-xy <x_mm>,<y_mm>[,<z_mm>]`
 ///   (`agents[0]`'s x/y and, with a third value, its exact feet z as `--agent z=`, which wins over
 ///   `--spawn`; two or three finite numbers, else `"invalid --spawn-xy '<v>'"`), `--slot`,
-///   `--structure`, `--backend`, `--scoreboard`, `--connect-seconds`, `--menu-advanced`,
+///   `--structure`, `--backend`, `--hit-marker`, `--scoreboard`, `--connect-seconds`,
+///   `--menu-advanced`,
 ///   `--menu-tab`, `--funnel-stage`, `--funnel-hover`, `--debug-tab`, `--profile-fixture`,
 ///   `--death-prompt`,
 ///   `--death-prompt-blink`, `--name`, `--match-mode`, `--match-phase`, `--match-banner` (the three
