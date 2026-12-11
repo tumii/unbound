@@ -68,7 +68,7 @@ struct LargeArmPose {
 ///   the chest), while a
 ///   drawn gun's box is world-referenced.
 /// \todo ISSUE 26-09-15-09 Carrier, gripper and utility arm rig nits
-/// \todo ISSUE 26-10-18-10 Large-carrier guns: upper-left view block, hidden claws
+/// \todo ISSUE 26-10-18-10 Large-carrier guns: hidden claws, dark and alike wedges at +30
 [[nodiscard]] std::optional<LargeArmPose> largeArmPose(PlayerState const& state,
                                                        WeaponAim const& aim, TickPoint now,
                                                        BodyMotion const& motion = {},
