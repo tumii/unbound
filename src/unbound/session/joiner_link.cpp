@@ -53,4 +53,6 @@ bool awaitsReliableRestart(JoinerLink const& link) {
     return link.connection_lost || link.map_wait_hello_sent;
 }
 
+bool acceptsUnauthenticatedControl(JoinerLink const& link) { return awaitsReliableRestart(link); }
+
 }  // namespace unbound

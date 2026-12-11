@@ -144,6 +144,7 @@ UdpChannel::UdpChannel(UdpChannel&& other) noexcept
       m_query_responders(std::move(other.m_query_responders)),
       m_session_secret(other.m_session_secret),
       m_learned_token(other.m_learned_token),
+      m_accept_challenge(other.m_accept_challenge),
       m_next_message_id(other.m_next_message_id),
       m_oversize_drops(other.m_oversize_drops),
       m_oversize_logged(other.m_oversize_logged),
@@ -169,6 +170,7 @@ UdpChannel& UdpChannel::operator=(UdpChannel&& other) noexcept {
         m_query_responders = std::move(other.m_query_responders);
         m_session_secret = other.m_session_secret;
         m_learned_token = other.m_learned_token;
+        m_accept_challenge = other.m_accept_challenge;
         m_next_message_id = other.m_next_message_id;
         m_oversize_drops = other.m_oversize_drops;
         m_oversize_logged = other.m_oversize_logged;
@@ -352,10 +354,11 @@ std::vector<Datagram> UdpChannel::receive() {
         std::size_t payload_len = un;  // trimmed below when a token trailer applies
         if (from != PeerId::k_none) {
             // Client side: the server's out-of-band token-challenge reply,
-            // recognized by its reserved tag -- consumed here, never delivered
-            // to the app (see the class comment).
+            // recognized by its reserved tag -- never delivered to the app, and
+            // it replaces the learned token only while challenges are accepted
+            // (see setAcceptChallenge).
             if (m_peers_fixed && un == 1 + k_token_bytes && buf[0] == k_token_challenge_tag) {
-                m_learned_token = getTokenLE(&buf[1]);
+                if (m_accept_challenge) m_learned_token = getTokenLE(&buf[1]);
                 continue;
             }
             // Server side, admission-token enforcement on: every datagram from

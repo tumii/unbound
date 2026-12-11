@@ -2105,5 +2105,153 @@ TEST(ClientInputLeadSmokeTest, JoinerControlsArriveOnTimeBehindAFiftyMsEachWayLi
                              << " ticks applied the joiner's controls stamped for that tick";
 }
 
+/// \brief A host Channel that counts every k_welcome it sends naming a real agent id and drops
+///   the first `drop_real_welcomes` of them; remembers the last peer it heard from.
+class WelcomeCountingChannel final : public Channel {
+   public:
+    explicit WelcomeCountingChannel(Channel& inner) : m_inner(inner) {}
+    int drop_real_welcomes = 0;
+    int real_welcomes = 0;
+    PeerId last_peer = PeerId::k_none;
+
+    void sendTo(PeerId peer, std::vector<std::byte> payload) override {
+        if (isRealWelcome(payload)) {
+            ++real_welcomes;
+            if (drop_real_welcomes > 0) {
+                --drop_real_welcomes;
+                return;
+            }
+        }
+        m_inner.sendTo(peer, std::move(payload));
+    }
+    void broadcast(std::vector<std::byte> payload) override {
+        if (isRealWelcome(payload)) ++real_welcomes;
+        m_inner.broadcast(std::move(payload));
+    }
+    std::vector<Datagram> receive() override {
+        std::vector<Datagram> got = m_inner.receive();
+        for (Datagram const& d : got) last_peer = d.from;
+        return got;
+    }
+    void disconnect(PeerId peer) override { m_inner.disconnect(peer); }
+    /// \brief Sends straight through the wrapped channel, as a plain datagram.
+    void sendRaw(PeerId peer, std::vector<std::byte> payload) {
+        m_inner.sendTo(peer, std::move(payload));
+    }
+
+   private:
+    static bool isRealWelcome(std::vector<std::byte> const& payload) {
+        return !payload.empty() && messageType(payload) == MessageType::k_welcome &&
+               decodeWelcomeAgentId(payload) != k_unspawned_agent_id;
+    }
+    Channel& m_inner;
+};
+
+/// \brief A real runClientThread joined to a GameHost over loopback UDP through a
+///   WelcomeCountingChannel, with one non-reserve spawn pick published before the thread starts.
+class SpawnWelcomeTest : public ::testing::Test {
+   protected:
+    void SetUp() override {
+        try {
+            m_udp.emplace(0);
+        } catch (std::exception const& e) {
+            GTEST_SKIP() << "no loopback UDP here: " << e.what();
+        }
+        m_link.emplace(*m_udp);
+    }
+
+    void start(int drop_real_welcomes) {
+        m_link->drop_real_welcomes = drop_real_welcomes;
+        m_host.emplace(
+            m_map, WorldState{}, &*m_link,
+            [this](Loadout const& l, double x, double y) {
+                return makeSpawnState(m_map, x, y, l, 0 * ns);
+            },
+            k_test_history_capacity, k_test_snapshot_period_ticks);
+        Loadout const loadout = defaultLoadout(suit::SuitType::k_medium);
+        PlayerState const spawn = makeSpawnState(m_map, 0.0, 0.0, loadout, 0 * ns);
+        m_respawn.publish(RespawnRequest{/*request_id=*/1, spawn, loadout, Slice{},
+                                         Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/false});
+        m_client = std::jthread(
+            runClientThread, &m_input, &m_view, &m_respawn, &m_identity_buf, &m_team, &m_suicide,
+            &m_chat, &m_sounds, &m_scenes, &m_map, std::string("test"), std::string("127.0.0.1"),
+            m_udp->localPort(), PlayerIdentity{},
+            /*replay_buffer=*/nullptr, replay::Settings{},
+            /*playback_commands=*/nullptr, /*spawn_release_buffer=*/nullptr,
+            /*killcam_requests=*/nullptr, /*kill_cam=*/false, nullptr, nullptr, nullptr);
+    }
+
+    /// \brief Pumps the host every ~1 ms until `done()` or `for_time` passes; returns done().
+    template <typename Done>
+    bool pumpUntil(Done done, std::chrono::milliseconds for_time) {
+        auto const deadline = std::chrono::steady_clock::now() + for_time;
+        while (std::chrono::steady_clock::now() < deadline) {
+            if (done()) return true;
+            m_host->poll();
+            m_host->tick();
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        return static_cast<bool>(done());
+    }
+    void pumpFor(std::chrono::milliseconds for_time) {
+        (void)pumpUntil([] { return false; }, for_time);
+    }
+    bool hasBody() { return m_view.read().local.has_body; }
+
+    GameMap const m_map = makeFlatMap();
+    std::optional<UdpChannel> m_udp;
+    std::optional<WelcomeCountingChannel> m_link;
+    std::optional<GameHost> m_host;
+    LatchedInputBuffer m_input;
+    SnapshotBuffer<SessionView> m_view;
+    SnapshotBuffer<RespawnRequest> m_respawn;
+    SnapshotBuffer<IdentityRequest> m_identity_buf;
+    SnapshotBuffer<TeamRequest> m_team;
+    SnapshotBuffer<SuicideRequest> m_suicide;
+    SnapshotBuffer<ChatRequest> m_chat;
+    SoundQueue m_sounds;
+    SoundSceneQueue m_scenes;
+    std::jthread m_client;  // last: joined (stop requested) before the buffers it reads die
+};
+
+TEST_F(SpawnWelcomeTest, SmokeALostSpawnWelcomeIsRecoveredWithoutASecondPick) {
+    start(/*drop_real_welcomes=*/1);
+    EXPECT_TRUE(pumpUntil([&] { return hasBody(); }, std::chrono::seconds(2)))
+        << "the joiner never got its body after its first Welcome was lost";
+    EXPECT_GE(m_link->real_welcomes, 2) << "test setup: the dropped Welcome was never sent";
+}
+
+TEST_F(SpawnWelcomeTest, OnALossFreeLinkOnePickDrawsExactlyOneWelcome) {
+    start(/*drop_real_welcomes=*/0);
+    ASSERT_TRUE(pumpUntil([&] { return hasBody(); }, std::chrono::seconds(1)))
+        << "the joiner never got its body";
+    pumpFor(std::chrono::milliseconds(1000));
+    EXPECT_EQ(m_link->real_welcomes, 1) << "a premature retry drew a second Welcome";
+}
+
+TEST_F(SpawnWelcomeTest, AnAdmittedClientIgnoresARawRefusalButNotAKick) {
+    start(/*drop_real_welcomes=*/0);
+    ASSERT_TRUE(pumpUntil([&] { return hasBody(); }, k_session_wait_deadline))
+        << "the joiner never got its body";
+    ASSERT_EQ(m_host->state().agents.size(), 1u);
+    std::uint64_t const id = m_host->state().agents.front().spawn.agent_id;
+    ASSERT_NE(m_link->last_peer, PeerId::k_none);
+
+    m_link->sendRaw(m_link->last_peer, encodeJoinRefused(JoinRefusalReason::k_kicked));
+    pumpFor(std::chrono::milliseconds(500));
+    ConnectProgress const after_raw = m_view.read().connect;
+    EXPECT_EQ(after_raw.refusal, ConnectRefusal::k_none) << "a raw refusal ended the session";
+    EXPECT_TRUE(after_raw.connected);
+    EXPECT_TRUE(hasBody());
+
+    ASSERT_TRUE(m_host->kickAgent(id));
+    EXPECT_TRUE(pumpUntil([&] { return m_view.read().connect.refusal != ConnectRefusal::k_none; },
+                          k_session_wait_deadline))
+        << "the kick never reached the joiner's view";
+    EXPECT_EQ(m_view.read().connect.refusal, ConnectRefusal::k_kicked);
+    // A refusal is final: the thread ends by itself.
+    m_client.join();
+}
+
 }  // namespace
 }  // namespace unbound
