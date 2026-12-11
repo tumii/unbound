@@ -274,7 +274,7 @@ Video 07, in order: L-07-map, L-07-trail, L-07-outro and the L-07-tube probe are
 | L-07-outro | `lesson.json` gains an optional `outro`: a title card and 1–4 full-screen clips after the summary and before the ad (`PLAN-advent-07-outro.md`, P-REP-71); Pair low | nothing | plan ready |
 | L-07-stage | Planner probes on the scratch map, no plan of their own: the weave, the carves and the speed gate, the further claim, the boost, the wall entry and the slow rider's drain. Results are in "Stage measurements (valley and wall)". The scene plans re-run their scripts on the merged map and pin the lines they cut on | nothing | done |
 | L-07-valley | Scenes 1–3: `valley.sh` (sourcing 07's `scene_lib.sh`), tracks, path overlays, `SCENES.md`; Pair normal | L-07-map, L-07-trail, L-07-wall | open |
-| L-07-wall | Scene 4 and the finale: 07's `scene_lib.sh`, `wall.sh`, `finale.sh`, five tracks, `SCENES.md`; checks pinned by probes `ski07-wall-5`/`-6` on the merged map (`PLAN-advent-07-wall.md`, P-REP-73); Pair normal | L-07-map, L-07-tube | plan ready |
+| L-07-wall | Scene 4 and the finale: 07's `scene_lib.sh`, `wall.sh`, `finale.sh`, five tracks, `SCENES.md`; checks pinned by probes `ski07-wall-5`/`-6` on the merged map (`PLAN-advent-07-wall.md`, P-REP-73); Pair normal | L-07-map, L-07-tube | merged |
 | L-07-asm | `tools/capture/advent/07/lesson.json`, dry run, worktree render; `final/07.mp4` from `main` after merge; Pair low | L-07-outro, L-07-valley, L-07-wall | open |
 
 Videos 08–11 get their storyboards in later planner sessions and add rows here. L-keys and L-compose serve them unchanged.

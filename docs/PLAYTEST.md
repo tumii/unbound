@@ -2085,6 +2085,9 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Correct: the title card reads "today we learn about" small and centred above the big title, "in unbound" right-aligned under it; each split shows the test pattern on the left four fifths and a black column on the right with "1 / 2", the green keyword and the white body; the grid shows nine tiles with thin black borders and the U tile in the logo glow filling most of its cell; the summary shows green keys left and white bodies right; joins fade through black where the point changes and cut inside a point.
   - Wrong: text touching the frame's right edge or a row's body column, a video stretched out of its aspect, tiles without borders, a U tile that reads as an empty cell, a summary in columns.
   - Over-corrected: a fade between two segments of the same point.
+- P-REP-73 Video 07 wall and finale footage. With a display, from the repo root (the main checkout holds `replays/20261211-120631-ubdev_rolling_hills-server-low.replay.ubd`): `tools/capture/advent/07/wall.sh`, then `tools/capture/advent/07/finale.sh`; both end without an error line. Open `generated/advent/07/s4_fast.mp4`, `s4_steer.mp4`, `s4_slow.mp4`, `finale_pov.mp4`, `finale_stay.mp4`.
+  - Correct: s4_fast lifts in first person to the wall, rides level beside it, cuts to a camera on the open side (dark blue suit, teal disc), jumps off to the left and jets away from a camera that eases to a stop; s4_steer from a fixed side view rises on the face with RIGHT lit and sinks with LEFT lit; s4_slow locks high, its energy bar empties while it holds, then it slides down and drops below the bottom edge; finale_pov runs fast through the closed tube into the open spiral; finale_stay shows the rider looping away inside the tube for its first second.
+  - Wrong: a white suit with pink jets; the camera inside the wall at the jump; s4_slow falling off before the bar is empty.
 
 ## FUNNEL Spawn screen column
 
