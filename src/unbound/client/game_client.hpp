@@ -217,7 +217,10 @@ class GameClient {
     ///   target's knock from a round that already hit it), and its remotes are the client's
     ///   prediction of them; the result then differs from the server's until a snapshot at or after
     ///   the applied tick. A tick before S the predicted history lacks (it was emptied, or nothing
-    ///   was predicted there) gives no frame, and that catch-up tick is not judged.
+    ///   was predicted there) gives no frame, and that catch-up tick is not judged. On an
+    ///   incomplete snapshot the uncovered agents enter the start world as predicted at the
+    ///   client's tick (see Incomplete below), so the frame at S and the replayed frames hold them
+    ///   there, not where the server had them.
     /// \detail Full and complete (`full` and `complete` true, the defaults): the replay starts from
     ///   `authoritative` as given, projectiles and explosions included, and state() keeps what the
     ///   replay produced.

@@ -805,10 +805,11 @@ class GameServer {
     ///   stepWorld's `debug_out`).
     ///   The step judges late actions against this server's own past: stepWorld receives as
     ///   `late_frames` every history entry (its tick and its world's agents), so a late round's
-    ///   catch-up step at a tick the history holds is judged against the agents of the world this
-    ///   server produced at that tick, and a late action's impulses are back-dated (see
-    ///   stepWorld). After resetWorld cleared the history it holds fewer entries; the catch-up
-    ///   ticks it lacks are not judged.
+    ///   catch-up step is judged against the agents of the world this server produced at that tick
+    ///   (and an own contact or blast on the author is back-dated with it; impulses are back-dated
+    ///   without frames, see stepWorld). The history holds every catch-up tick of an applied-late
+    ///   action: queueActions refuses an action unless the history holds its tick and the tick
+    ///   before it, and the history is contiguous from its last resetWorld on.
     WorldState const& tick(WorldStepTiming* timing_out = nullptr,
                            std::vector<AgentDebugSample>* debug_out = nullptr);
 
