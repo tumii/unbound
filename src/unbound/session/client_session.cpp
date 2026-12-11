@@ -278,6 +278,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // processed before the SessionInfo the same host tick sent alongside it.
     std::string last_announced_map_name = initial_map_name;
     bool match_state_since_map = false;
+    // ISSUE 26-12-11-69 a forged session info opens the re-handshake window to a forged refusal
     auto const adopt_session_info = [&](std::vector<std::byte> const& datagram) {
         SessionInfoData const info = decodeSessionInfo(datagram);
         announced_constraint = info.constraint;
