@@ -967,10 +967,11 @@ void GameHost::changeMap(std::string map_name, GameMap map, WorldState initial) 
         m_server.state().rules.constraint, m_respawn_delay_s, m_reservation_mm / 1000.0,
         m_server_info_base.map_name,
         m_slice_view_allowed || m_server.state().rules.constraint.clamped()};
-    // Sent once plainly (the fast path) and once through each joiner's reliable stream, so a
-    // lossy link cannot lose them for good; the stream delivers in order, after every old-map
-    // batch still unacked and before the first new-map one. The client adopts whichever copy
-    // arrives first and ignores the other (same world tick).
+    // ISSUE 26-12-11-06 A map change's session info and Welcome are not restated after a full
+    // reliable outbox Sent once plainly (the fast path) and once through each joiner's reliable
+    // stream, so a lossy link cannot lose them for good; the stream delivers in order, after every
+    // old-map batch still unacked and before the first new-map one. The client adopts whichever
+    // copy arrives first and ignores the other (same world tick).
     for (Joiner& joiner : m_joiners) {
         std::vector<std::byte> const session_datagram = encodeSessionInfo(session_info);
         std::vector<std::byte> const welcome = encodeWelcome(
