@@ -2571,7 +2571,12 @@ TEST(NetSessionTest, TdmJoinerSwitchingTeamAndRespawningKeepsAPresentRow) {
     ASSERT_FALSE(hostHasBody(host, joiner_id)) << "test setup: a team switch takes the body";
     joiner_link.send(
         encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 2000, 0}));
-    tickKeepingAlive(host, link, alive);
+    // The respawn lands once the spawn request limit since the first spawn has passed.
+    for (std::int64_t t = 0;
+         t <= k_spawn_request_min_interval_ns / k_physics_tick_ns && !hostHasBody(host, joiner_id);
+         ++t) {
+        tickKeepingAlive(host, link, alive);
+    }
     ASSERT_TRUE(hostHasBody(host, joiner_id)) << "test setup: the respawn must land";
 
     std::vector<ScoreEntryData> const observed =
@@ -2607,7 +2612,12 @@ TEST(NetSessionTest, RoamJoinerSpectatingThenRejoiningKeepsAPresentRow) {
     joiner_link.send(encodeTeamRequest(TeamRequestData{TeamRequestKind::k_join_team, 0}));
     joiner_link.send(
         encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 2000, 0}));
-    tickKeepingAlive(host, link, alive);
+    // The respawn lands once the spawn request limit since the first spawn has passed.
+    for (std::int64_t t = 0;
+         t <= k_spawn_request_min_interval_ns / k_physics_tick_ns && !hostHasBody(host, joiner_id);
+         ++t) {
+        tickKeepingAlive(host, link, alive);
+    }
     ASSERT_TRUE(hostHasBody(host, joiner_id)) << "test setup: the respawn must land";
 
     std::vector<ScoreEntryData> const observed =
