@@ -45,6 +45,11 @@ struct ReliableStreamConfig {
     std::uint64_t receive_window = k_reliable_receive_window;
     /// \brief See k_reliable_max_reorder_bytes.
     std::size_t max_reorder_bytes = k_reliable_max_reorder_bytes;
+    /// \brief The most resends one drainOutgoing call sends.
+    /// \detail Resends go oldest first; a due payload past the cap stays due for the next call.
+    ///   First sends and the ack never count against it, so a new payload is never held back.
+    /// \pre At least 1. At 0 nothing is ever resent, so one lost datagram stalls the stream.
+    std::size_t max_resends_per_drain = 64;
 };
 
 /// \brief A payload-agnostic reliable, ordered sub-stream over the unreliable
@@ -90,11 +95,22 @@ class ReliableStream {
     ///   datagrams are never unwrapped again (no nesting).
     void unwrap(std::vector<std::byte> datagram, std::vector<std::vector<std::byte>>* out);
 
-    /// \brief The datagrams to hand to Channel::send this tick: first sends,
-    ///   resends of anything unacked for resend_interval_ticks, and the
-    ///   cumulative ack when one is owed.
-    /// \detail `now_ticks` is the caller's monotonic tick count.
+    /// \brief The datagrams to hand to Channel::send this tick: every first send, resends of
+    ///   payloads unacked for resend_interval_ticks (oldest first, at most max_resends_per_drain of
+    ///   them), and the cumulative ack when one is owed.
+    /// \detail `now_ticks` is the caller's monotonic tick count. A payload's first send records
+    ///   `now_ticks` as its first-send tick (see oldestUnackedFirstSent); resends do not change it.
+    ///   A due resend past the cap is skipped and stays due for the next call.
     [[nodiscard]] std::vector<std::vector<std::byte>> drainOutgoing(std::int64_t now_ticks);
+
+    /// \brief The tick (as passed to drainOutgoing) the oldest unacked payload first went out.
+    /// \detail nullopt when the outbox is empty or its oldest payload has not been drained yet.
+    ///   Advances when an ack retires that payload; resends never change it; reset() makes it
+    ///   nullopt.
+    [[nodiscard]] std::optional<std::int64_t> oldestUnackedFirstSent() const;
+
+    /// \brief How many more payloads send would accept now: max_outbox - unackedCount().
+    [[nodiscard]] std::size_t outboxRoom() const;
 
     /// Highest contiguous seq delivered to the application -- what we ack.
     [[nodiscard]] std::uint64_t deliveredSeq() const { return m_delivered_seq; }
@@ -116,6 +132,8 @@ class ReliableStream {
         std::vector<std::byte> payload;
         // Tick of the last (re)send; nullopt until it first goes out.
         std::optional<std::int64_t> last_sent_tick;
+        // Tick of the first send; nullopt until it first goes out, never changed by a resend.
+        std::optional<std::int64_t> first_sent_tick;
     };
 
     ReliableStreamConfig m_config;

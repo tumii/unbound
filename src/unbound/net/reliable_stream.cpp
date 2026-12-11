@@ -15,7 +15,7 @@ bool ReliableStream::send(std::vector<std::byte> payload) {
         ++m_refused_sends;
         return false;
     }
-    m_outbox.push_back(Pending{m_next_seq++, std::move(payload), std::nullopt});
+    m_outbox.push_back(Pending{m_next_seq++, std::move(payload), std::nullopt, std::nullopt});
     return true;
 }
 
@@ -70,12 +70,19 @@ void ReliableStream::unwrap(std::vector<std::byte> datagram,
 
 std::vector<std::vector<std::byte>> ReliableStream::drainOutgoing(std::int64_t now_ticks) {
     std::vector<std::vector<std::byte>> out;
+    std::size_t resends = 0;
     for (Pending& pending : m_outbox) {
-        bool const due = !pending.last_sent_tick ||
-                         now_ticks - *pending.last_sent_tick >= m_config.resend_interval_ticks;
-        if (!due) continue;
+        if (!pending.last_sent_tick) {
+            out.push_back(encodeReliable(pending.seq, pending.payload));
+            pending.last_sent_tick = now_ticks;
+            pending.first_sent_tick = now_ticks;
+            continue;
+        }
+        bool const due = now_ticks - *pending.last_sent_tick >= m_config.resend_interval_ticks;
+        if (!due || resends >= m_config.max_resends_per_drain) continue;
         out.push_back(encodeReliable(pending.seq, pending.payload));
         pending.last_sent_tick = now_ticks;
+        ++resends;
     }
     if (m_ack_due) {
         out.push_back(encodeReliableAck(m_delivered_seq));
@@ -83,6 +90,13 @@ std::vector<std::vector<std::byte>> ReliableStream::drainOutgoing(std::int64_t n
     }
     return out;
 }
+
+std::optional<std::int64_t> ReliableStream::oldestUnackedFirstSent() const {
+    if (m_outbox.empty()) return std::nullopt;
+    return m_outbox.front().first_sent_tick;
+}
+
+std::size_t ReliableStream::outboxRoom() const { return m_config.max_outbox - m_outbox.size(); }
 
 void ReliableStream::reset() {
     m_outbox.clear();
