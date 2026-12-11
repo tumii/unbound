@@ -90,6 +90,8 @@ cc_test(
         ":impair_relay",
         ":loopback_harness",
         "//src/unbound/shell:session_datums",
+        "//src/unbound/world:chat",
+        "//unbound/game:game_mode",
         "//unbound/common:suit",
         "//unbound/game:loadout",
         "@googletest//:gtest",
