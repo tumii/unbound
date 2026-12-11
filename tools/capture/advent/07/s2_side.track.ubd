@@ -1,0 +1,3 @@
+# s2_side.track.ubd: scenes 2 and 3, the curve-following carve and the boost from a fixed eye over the
+# ridge on the -y side, about 16 m above the valley floor, turning to the rider.
+look_at @0 0 eye -142000,-22000,16000 fov 60
