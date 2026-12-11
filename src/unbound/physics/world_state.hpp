@@ -189,12 +189,13 @@ struct WorldStepTiming {
 ///   `stepAuthored` (physics/action_gate.hpp): it performs exactly those actions -- per kind,
 ///   every late one (tick < the produced tick) in tick order, each on its own resource against
 ///   the running state with its timers back-dated, then at most one in time (tick == the produced
-///   tick) gated as the decide path gates it (see step()) -- every in-time spawn judged for
-///   plausibility and every spawn, late or in time, for projectile ids against the running spawn
-///   count (see stepAuthored). Every performed fire, arm throw and grapple cast spawns, per agent
-///   in performed order. Every refused action is in
+///   tick) gated as the decide path gates it (see step()) -- every in-time spawn's basis judged
+///   against the author's blind window and re-based beyond it, and every spawn, late or in time,
+///   for projectile ids against the running spawn count (see stepAuthored). Every performed fire,
+///   arm throw and grapple cast spawns, per agent in performed order. Every refused action is in
 ///   `events_out->rejected_actions`; the performed ones are in `events_out->actions` with their
-///   seqs. Spawns use the action's own basis and ids: `spawnFromBasis` for fire and thrown
+///   seqs. Spawns use the basis stepAuthored applied (the action's own, or the server's
+///   launch basis when re-based) and the action's ids: `spawnFromBasis` for fire and thrown
 ///   rounds, `launchFlag` for a flag, `placedDeployable` at `basis.origin` with yaw `basis.yaw`,
 ///   the grapple cast from `basis.origin`; `projectiles_spawned` becomes the larger of its value
 ///   and `low32(first_projectile_id) + rounds`. A late fire or thrown round is created as at
@@ -330,17 +331,24 @@ struct WorldStepTiming {
 ///   does not depend on `map.structure_grid`: the grid only narrows which structures a query visits
 ///   (physics/solid_set.hpp).
 /// \detail `prejudged_agent`: when it names an agent of `prev`, that agent's authored action list
-///   is applied with `stepAuthored(..., judge_basis = false)`: its in-time spawns are never refused
-///   as `k_implausible_origin` or `k_implausible_velocity` and never rerun for that reason. Its
+///   is applied with `stepAuthored(..., judge_basis = false)`: its in-time spawns are never
+///   basis-judged or re-based: they keep their own basis. Its
 ///   projectile-id check (`k_bad_projectile_id`), every gate of step() and every other agent are
 ///   unaffected; a deciding (intents) input of that agent is unaffected. nullopt (the default) or
 ///   an id no agent of `prev` has changes nothing: the result is exactly that of the call without
 ///   it. A client's reconciliation replay passes its own agent, whose actions only the server
 ///   judges; the server, the host and every recorded or hashed path leave it unset.
+/// \detail `blind_window_ticks`: entry i is the blind window W of `prev.agents[i]` (see
+///   stepAuthored), passed to that agent's stepAuthored when its input is an action list. A
+///   missing entry (the span shorter than the agents, or empty, the default) counts as 0; the
+///   entry of a deciding agent, and of `prejudged_agent`, has no effect. Server-only input: it is
+///   not part of WorldInput, so it is never serialized, recorded or hashed. GameServer::tick
+///   passes each authored agent's W of the list it applies; every other caller leaves it empty.
 WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap const& map,
                      WorldStepTiming* timing_out = nullptr, WorldStepEvents* events_out = nullptr,
                      std::vector<AgentDebugSample>* debug_out = nullptr,
                      std::optional<std::uint64_t> prejudged_agent = std::nullopt,
-                     std::span<LateJudgeFrame const> late_frames = {});
+                     std::span<LateJudgeFrame const> late_frames = {},
+                     std::span<std::int64_t const> blind_window_ticks = {});
 
 }  // namespace unbound

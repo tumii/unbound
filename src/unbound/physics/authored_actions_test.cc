@@ -872,18 +872,33 @@ Judged judgedFrom(WorldState const& w, PlayerInputState in, GameMap const& map) 
     return Judged{author(w), d.actions, in.controls};
 }
 
-std::vector<std::optional<ActionRejectReason>> judge(PlayerState const& before, Judged const& j,
-                                                     std::vector<AgentAction> const& actions,
-                                                     GameMap const& map) {
+std::vector<AuthoredJudgement> judgeFull(PlayerState const& before, Judged const& j,
+                                         std::vector<AgentAction> const& actions,
+                                         GameMap const& map) {
     return checkAuthoredActions(before, j.controls, actions, map, MovementConstraint(Slice{}), {},
                                 {});
 }
 
+std::vector<std::optional<ActionRejectReason>> judge(PlayerState const& before, Judged const& j,
+                                                     std::vector<AgentAction> const& actions,
+                                                     GameMap const& map) {
+    std::vector<std::optional<ActionRejectReason>> reasons;
+    for (AuthoredJudgement const& judged : judgeFull(before, j, actions, map)) {
+        reasons.push_back(judged.reason);
+    }
+    return reasons;
+}
+
+AuthoredJudgement judgeOneFull(PlayerState const& before, Judged const& j,
+                               AgentAction const& action, GameMap const& map) {
+    std::vector<AuthoredJudgement> const r = judgeFull(before, j, {action}, map);
+    EXPECT_EQ(r.size(), 1U);
+    return r.empty() ? AuthoredJudgement{} : r[0];
+}
+
 std::optional<ActionRejectReason> judgeOne(PlayerState const& before, Judged const& j,
                                            AgentAction const& action, GameMap const& map) {
-    std::vector<std::optional<ActionRejectReason>> const r = judge(before, j, {action}, map);
-    EXPECT_EQ(r.size(), 1U);
-    return r.empty() ? std::nullopt : r[0];
+    return judgeOneFull(before, j, action, map).reason;
 }
 
 struct GateCase {
@@ -947,21 +962,27 @@ AgentAction decidedShot(WorldState const& w, GameMap const& map, Judged* out) {
     return shot.value_or(AgentAction{});
 }
 
-TEST(CheckAuthoredActionsTest, AShotsOriginMayLieExactlyAtTheToleranceButNotAMillimetreBeyond) {
+TEST(CheckAuthoredActionsTest, AShotsOriginIsKeptExactlyAtTheToleranceAndReBasedAMillimetreBeyond) {
     GameMap const map = flatFloor();
     Judged j;
     AgentAction const shot = decidedShot(loneAuthor(), map, &j);
     AgentAction at = shot;
     at.basis.origin.x = at.basis.origin.x + k_action_origin_tolerance_mm;
-    EXPECT_EQ(judgeOne(j.before, j, at, map), std::nullopt);
+    AuthoredJudgement const kept = judgeOneFull(j.before, j, at, map);
+    EXPECT_EQ(kept.reason, std::nullopt);
+    EXPECT_FALSE(kept.rebased);
+    EXPECT_TRUE(samePoint(kept.basis.origin, at.basis.origin));
     AgentAction beyond = at;
     beyond.basis.origin.x = beyond.basis.origin.x + 1 * mm;
-    EXPECT_EQ(judgeOne(j.before, j, beyond, map), ActionRejectReason::k_implausible_origin);
+    AuthoredJudgement const rebased = judgeOneFull(j.before, j, beyond, map);
+    EXPECT_EQ(rebased.reason, std::nullopt);
+    EXPECT_TRUE(rebased.rebased);
+    EXPECT_TRUE(samePoint(rebased.basis.origin, shot.basis.origin));
 }
 
 // An authored marker placement is judged against placementLaunchBasis for the
 // marker (checkAuthoredActions/stepAuthored: "placementLaunchBasis ... for a throw by the arm item
-// it holds"), so the decided placement passes, a shifted origin is refused, and the placed
+// it holds"), so the decided placement passes, a shifted origin is re-based to it, and the placed
 // turret sits at that basis's origin, which differs from the protector's basis for the same aim.
 TEST(CheckAuthoredActionsTest, AMarkerPlacementIsJudgedAgainstTheMarkersPlacementBasis) {
     GameMap const map = flatFloor();
@@ -986,7 +1007,10 @@ TEST(CheckAuthoredActionsTest, AMarkerPlacementIsJudgedAgainstTheMarkersPlacemen
 
     AgentAction shifted = *placement;
     shifted.basis.origin.x = shifted.basis.origin.x + k_action_origin_tolerance_mm + 1 * mm;
-    EXPECT_EQ(judgeOne(j.before, j, shifted, map), ActionRejectReason::k_implausible_origin);
+    AuthoredJudgement const rebased = judgeOneFull(j.before, j, shifted, map);
+    EXPECT_EQ(rebased.reason, std::nullopt);
+    EXPECT_TRUE(rebased.rebased);
+    EXPECT_TRUE(samePoint(rebased.basis.origin, placement->basis.origin));
 
     LaunchBasis const expected =
         placementLaunchBasis(author(after), placement->basis.aim_target, placement->basis.yaw, map,
@@ -1027,24 +1051,30 @@ TEST(CheckAuthoredActionsTest, AJumpFromADeployablesTopPassesAgainstThatTicksDep
     Judged const j = judgedFrom(w, jump, map);
     std::optional<AgentAction> const action = onlyOfKind(j.actions, ActionKind::k_jump);
     ASSERT_TRUE(action.has_value());
-    std::vector<std::optional<ActionRejectReason>> const verdicts =
+    std::vector<AuthoredJudgement> const verdicts =
         checkAuthoredActions(j.before, j.controls, std::vector<AgentAction>{*action}, map,
                              MovementConstraint(Slice{}), w.deployables, w.rubber_patches);
     ASSERT_EQ(verdicts.size(), 1U);
-    EXPECT_EQ(verdicts[0], std::nullopt);
+    EXPECT_EQ(verdicts[0].reason, std::nullopt);
     EXPECT_EQ(judgeOne(j.before, j, *action, map), ActionRejectReason::k_gate_closed);
 }
 
-TEST(CheckAuthoredActionsTest, AShotsVelocityMayBeOffExactlyByTheToleranceButNotBeyond) {
+TEST(CheckAuthoredActionsTest, AShotsVelocityIsKeptExactlyAtTheToleranceAndReBasedBeyond) {
     GameMap const map = flatFloor();
     Judged j;
     AgentAction const shot = decidedShot(loneAuthor(), map, &j);
     AgentAction at = shot;
     at.basis.shooter_velocity.z = at.basis.shooter_velocity.z + k_action_shooter_velocity_tolerance;
-    EXPECT_EQ(judgeOne(j.before, j, at, map), std::nullopt);
+    AuthoredJudgement const kept = judgeOneFull(j.before, j, at, map);
+    EXPECT_EQ(kept.reason, std::nullopt);
+    EXPECT_FALSE(kept.rebased);
+    EXPECT_EQ(kept.basis.shooter_velocity.z, at.basis.shooter_velocity.z);
     AgentAction beyond = at;
     beyond.basis.shooter_velocity.z = beyond.basis.shooter_velocity.z + 1 * (mm / s);
-    EXPECT_EQ(judgeOne(j.before, j, beyond, map), ActionRejectReason::k_implausible_velocity);
+    AuthoredJudgement const rebased = judgeOneFull(j.before, j, beyond, map);
+    EXPECT_EQ(rebased.reason, std::nullopt);
+    EXPECT_TRUE(rebased.rebased);
+    EXPECT_EQ(rebased.basis.shooter_velocity.z, shot.basis.shooter_velocity.z);
 }
 
 TEST(CheckAuthoredActionsTest, AShotsIdMustBeTheAuthorsOwnAndNotAlreadySpent) {
@@ -1066,7 +1096,7 @@ TEST(CheckAuthoredActionsTest, AShotsIdMustBeTheAuthorsOwnAndNotAlreadySpent) {
 
 // An honest large-chaingun shot is admitted from either barrel: the server derives the origin
 // with the action's own first_projectile_id, so the barrel an even and an odd spawn count pick
-// matches. An origin shifted past the tolerance is still refused.
+// matches. An origin shifted past the tolerance is re-based to that barrel's muzzle.
 TEST(CheckAuthoredActionsTest, AnHonestLargeChaingunShotPassesFromEitherBarrel) {
     GameMap const map = flatFloor();
     std::vector<Vec3Point<ExactLength>> origins;
@@ -1088,8 +1118,10 @@ TEST(CheckAuthoredActionsTest, AnHonestLargeChaingunShotPassesFromEitherBarrel) 
 
         AgentAction shifted = *shot;
         shifted.basis.origin.y = shifted.basis.origin.y + k_action_origin_tolerance_mm + 1 * mm;
-        EXPECT_EQ(judgeOne(j.before, j, shifted, map), ActionRejectReason::k_implausible_origin)
-            << spawned;
+        AuthoredJudgement const rebased = judgeOneFull(j.before, j, shifted, map);
+        EXPECT_EQ(rebased.reason, std::nullopt) << spawned;
+        EXPECT_TRUE(rebased.rebased) << spawned;
+        EXPECT_TRUE(samePoint(rebased.basis.origin, shot->basis.origin)) << spawned;
     }
     ASSERT_EQ(origins.size(), 2U);
     EXPECT_NE(origins[0].y, origins[1].y) << "consecutive spawn counts left the same barrel";
@@ -2033,11 +2065,12 @@ TEST(CheckAuthoredActionsTest, ABallisticallyLiftedMortarShotAppliesExactlyAsDec
 
     PlayerControls controls = fire.controls;
     controls.tick = nextTick(w.tick);
-    std::vector<std::optional<ActionRejectReason>> const verdicts =
+    std::vector<AuthoredJudgement> const verdicts =
         checkAuthoredActions(author(w), controls, std::vector<AgentAction>{*shot}, map,
                              freeHeading(), w.deployables, w.rubber_patches);
     ASSERT_EQ(verdicts.size(), 1U);
-    EXPECT_EQ(verdicts[0], std::nullopt);
+    EXPECT_EQ(verdicts[0].reason, std::nullopt);
+    EXPECT_FALSE(verdicts[0].rebased);
 
     WorldInput wi;
     wi.agent_inputs.push_back(AgentInput(controls, d.actions));
@@ -2544,8 +2577,8 @@ TEST(JumpWithJetTest, AnInTimeJumpOnAGroundedJettingTickApplies) {
 }
 
 // stepWorld's `prejudged_agent` and stepAuthored's `judge_basis` (world_state.hpp,
-// action_gate.hpp): the named author's in-time spawns skip the plausibility judgement only; ids are
-// still judged.
+// action_gate.hpp): the named author's in-time spawns skip the basis judgement (they keep their
+// own basis, never re-based) only; ids are still judged.
 namespace prejudged {
 
 constexpr std::uint64_t k_absent = 99;
@@ -2578,8 +2611,7 @@ AgentAction velocityOff(AgentAction shot, ExactSpeed dz) {
 
 struct Outcome {
     bool round = false;
-    bool rejected_origin = false;
-    bool rejected_velocity = false;
+    std::optional<LaunchBasis> applied;
     bool rejected_id = false;
     std::size_t rejected_count = 0;
 };
@@ -2590,11 +2622,16 @@ Outcome run(WorldState const& w, AgentAction const& shot, GameMap const& map,
     WorldState const after = stepWith(w, {shot}, map, &events, prejudged);
     Outcome o;
     o.round = findRound(after, shot.first_projectile_id) != nullptr;
-    o.rejected_origin = rejectedAs(events, shot.seq, ActionRejectReason::k_implausible_origin);
-    o.rejected_velocity = rejectedAs(events, shot.seq, ActionRejectReason::k_implausible_velocity);
+    for (AgentActionRecord const& r : events.actions) {
+        if (r.agent_id == k_author && r.action.seq == shot.seq) o.applied = r.action.basis;
+    }
     o.rejected_id = rejectedAs(events, shot.seq, ActionRejectReason::k_bad_projectile_id);
     o.rejected_count = events.rejected_actions.size();
     return o;
+}
+
+bool sameVelocity(Vec3<ExactSpeed> const& a, Vec3<ExactSpeed> const& b) {
+    return a.x == b.x && a.y == b.y && a.z == b.z;
 }
 
 WorldState withBystander() {
@@ -2619,7 +2656,7 @@ TEST(PrejudgedAgentTest, AnOriginWithinTheTolerancePassesWithAndWithoutTheMarker
     }
 }
 
-TEST(PrejudgedAgentTest, AnOriginBeyondTheToleranceIsRefusedOnlyWithoutTheAuthorMarked) {
+TEST(PrejudgedAgentTest, AnOriginBeyondTheToleranceIsReBasedOnlyWithoutTheAuthorMarked) {
     GameMap const map = flatFloor();
     WorldState const w = prejudged::withBystander();
     Judged j;
@@ -2631,16 +2668,20 @@ TEST(PrejudgedAgentTest, AnOriginBeyondTheToleranceIsRefusedOnlyWithoutTheAuthor
              {std::optional<std::uint64_t>{}, std::optional<std::uint64_t>{k_bystander},
               std::optional<std::uint64_t>{prejudged::k_absent}}) {
             prejudged::Outcome const o = prejudged::run(w, off, map, refusing);
-            EXPECT_FALSE(o.round);
-            EXPECT_TRUE(o.rejected_origin);
+            EXPECT_TRUE(o.round);
+            EXPECT_EQ(o.rejected_count, 0U);
+            ASSERT_TRUE(o.applied.has_value());
+            EXPECT_TRUE(samePoint(o.applied->origin, shot.basis.origin));
         }
         prejudged::Outcome const marked = prejudged::run(w, off, map, k_author);
         EXPECT_TRUE(marked.round);
         EXPECT_EQ(marked.rejected_count, 0U);
+        ASSERT_TRUE(marked.applied.has_value());
+        EXPECT_TRUE(samePoint(marked.applied->origin, off.basis.origin));
     }
 }
 
-TEST(PrejudgedAgentTest, AVelocityBeyondTheToleranceIsRefusedOnlyWithoutTheAuthorMarked) {
+TEST(PrejudgedAgentTest, AVelocityBeyondTheToleranceIsReBasedOnlyWithoutTheAuthorMarked) {
     GameMap const map = flatFloor();
     WorldState const w = prejudged::withBystander();
     Judged j;
@@ -2655,12 +2696,18 @@ TEST(PrejudgedAgentTest, AVelocityBeyondTheToleranceIsRefusedOnlyWithoutTheAutho
              {std::optional<std::uint64_t>{}, std::optional<std::uint64_t>{k_bystander},
               std::optional<std::uint64_t>{prejudged::k_absent}}) {
             prejudged::Outcome const o = prejudged::run(w, off, map, refusing);
-            EXPECT_FALSE(o.round);
-            EXPECT_TRUE(o.rejected_velocity);
+            EXPECT_TRUE(o.round);
+            EXPECT_EQ(o.rejected_count, 0U);
+            ASSERT_TRUE(o.applied.has_value());
+            EXPECT_TRUE(
+                prejudged::sameVelocity(o.applied->shooter_velocity, shot.basis.shooter_velocity));
         }
         prejudged::Outcome const marked = prejudged::run(w, off, map, k_author);
         EXPECT_TRUE(marked.round);
         EXPECT_EQ(marked.rejected_count, 0U);
+        ASSERT_TRUE(marked.applied.has_value());
+        EXPECT_TRUE(
+            prejudged::sameVelocity(marked.applied->shooter_velocity, off.basis.shooter_velocity));
     }
 }
 
@@ -2720,7 +2767,7 @@ bool performed(AgentStep const& step, std::uint64_t seq) {
 
 }  // namespace prejudged
 
-TEST(StepAuthoredJudgeBasisTest, AnImplausibleInTimeSpawnIsRefusedOnlyWhenJudged) {
+TEST(StepAuthoredJudgeBasisTest, AnInTimeSpawnBeyondTheToleranceIsReBasedOnlyWhenJudged) {
     GameMap const map = flatFloor();
     Judged j;
     AgentAction const shot = decidedShot(loneAuthor(), map, &j);
@@ -2729,12 +2776,17 @@ TEST(StepAuthoredJudgeBasisTest, AnImplausibleInTimeSpawnIsRefusedOnlyWhenJudged
          {prejudged::originOff(shot, k_action_origin_tolerance_mm + 1 * mm),
           prejudged::velocityOff(shot, k_action_shooter_velocity_tolerance + 1 * (mm / s))}) {
         AgentStep const judged = prejudged::authored(j, off, now, map, true);
-        EXPECT_FALSE(prejudged::performed(judged, off.seq));
-        ASSERT_EQ(judged.output.rejected.size(), 1U);
-        EXPECT_NE(judged.output.rejected[0].reason, ActionRejectReason::k_gate_closed);
+        EXPECT_TRUE(prejudged::performed(judged, off.seq));
+        EXPECT_TRUE(judged.output.rejected.empty());
+        ASSERT_EQ(judged.output.actions.size(), 1U);
+        EXPECT_TRUE(samePoint(judged.output.actions[0].basis.origin, shot.basis.origin));
+        EXPECT_TRUE(prejudged::sameVelocity(judged.output.actions[0].basis.shooter_velocity,
+                                            shot.basis.shooter_velocity));
         AgentStep const unjudged = prejudged::authored(j, off, now, map, false);
         EXPECT_TRUE(prejudged::performed(unjudged, off.seq));
         EXPECT_TRUE(unjudged.output.rejected.empty());
+        ASSERT_EQ(unjudged.output.actions.size(), 1U);
+        EXPECT_TRUE(samePoint(unjudged.output.actions[0].basis.origin, off.basis.origin));
     }
 }
 
@@ -2766,13 +2818,15 @@ TEST(StepAuthoredJudgeBasisTest, ALateSpawnIsNeverBasisJudgedEitherWay) {
     }
 }
 
-TEST(CheckAuthoredActionsTest, AlwaysJudgesPlausibility) {
+TEST(CheckAuthoredActionsTest, AlwaysJudgesTheBasis) {
     GameMap const map = flatFloor();
     Judged j;
     AgentAction const shot = decidedShot(loneAuthor(), map, &j);
-    EXPECT_EQ(
-        judgeOne(j.before, j, prejudged::originOff(shot, k_action_origin_tolerance_mm * 2), map),
-        ActionRejectReason::k_implausible_origin);
+    AuthoredJudgement const judged = judgeOneFull(
+        j.before, j, prejudged::originOff(shot, k_action_origin_tolerance_mm * 2), map);
+    EXPECT_EQ(judged.reason, std::nullopt);
+    EXPECT_TRUE(judged.rebased);
+    EXPECT_TRUE(samePoint(judged.basis.origin, shot.basis.origin));
 }
 
 }  // namespace
