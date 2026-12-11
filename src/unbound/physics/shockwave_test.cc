@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "src/unbound/physics/flag_step.hpp"
+#include "src/unbound/physics/late_action.hpp"
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "unbound/common/extension.hpp"
@@ -788,6 +789,93 @@ TEST(LateShockwaveSweepTest, AFreeFlagRoundIgnoresShotRecoils) {
              SessionRules{}, {}, recoil);
     ASSERT_EQ(rounds[0].live.shockwave_hits.flag_count, 1);
     EXPECT_EQ(rounds[0].live.shockwave_hits.flags[0], flag_id);
+}
+
+// ---- late frames and late owner pushes ----
+
+TEST(LateShockwaveFrameTest, ALateSweepTestsAnAgentWithAFrameEntryAtThatEntry) {
+    // The live agent stands far off the sweep, at rest: moved back along its velocity it stays
+    // there, so only its frame entry at the sweep's tick lies on the sweep.
+    PlayerState const live = agentAt(7, 0, 50'000);
+    std::vector<PlayerState> const frame_agents{agentAt(7, 0)};
+    std::vector<LateJudgeFrame> const frames{
+        {.tick = ticksAgo(k_spawn_ticks_ago), .agents = frame_agents}};
+
+    std::vector<ProjectileState> without_parts{latePart()};
+    std::vector<PlayerState> without{live};
+    pushLate(without_parts, without, {sweepThrough(k_spawn_ticks_ago)});
+    EXPECT_FALSE(listsAgent(without_parts[0], 7)) << "setup: the moved-back rule must miss";
+    expectStill(without[0]);
+
+    std::vector<ProjectileState> parts{latePart()};
+    std::vector<PlayerState> agents{live};
+    PushOutput r;
+    std::vector<LateShockwaveSweep> const late{sweepThrough(k_spawn_ticks_ago)};
+    applyShockwavePushes(parts, agents, {}, SessionRules{}, now(), late, {}, r.damage, r.planted,
+                         nullptr, frames);
+    EXPECT_TRUE(listsAgent(parts[0], 7));
+    // The entry's centre lies dead ahead of the sweep's end: pushed along +x.
+    EXPECT_GT(agents[0].live.body.velocity.x, 0 * mm / s);
+    // The push lands on the live agent; its position never moves.
+    EXPECT_QUANTITY_EQ(live.live.body.position.y, agents[0].live.body.position.y);
+}
+
+TEST(LateShockwaveFrameTest, EmptyFramesGiveExactlyTheResultWithoutThem) {
+    std::vector<ProjectileState> a_parts{latePart()};
+    std::vector<PlayerState> a_agents{agentAt(7, 0), agentAt(8, 0, 50'000)};
+    std::vector<ProjectileState> b_parts = a_parts;
+    std::vector<PlayerState> b_agents = a_agents;
+    std::vector<LateShockwaveSweep> const late{sweepThrough(k_spawn_ticks_ago)};
+    pushLate(a_parts, a_agents, late);
+    PushOutput r;
+    applyShockwavePushes(b_parts, b_agents, {}, SessionRules{}, now(), late, {}, r.damage,
+                         r.planted, nullptr, std::span<LateJudgeFrame const>{});
+    for (std::size_t i = 0; i < a_agents.size(); ++i) {
+        EXPECT_QUANTITY_EQ(a_agents[i].live.body.velocity.x, b_agents[i].live.body.velocity.x);
+        EXPECT_QUANTITY_EQ(a_agents[i].live.body.velocity.y, b_agents[i].live.body.velocity.y);
+        EXPECT_QUANTITY_EQ(a_agents[i].live.body.velocity.z, b_agents[i].live.body.velocity.z);
+        EXPECT_EQ(a_agents[i].live.vitals.armor, b_agents[i].live.vitals.armor);
+    }
+}
+
+TEST(LateShockwaveFrameTest, ABouncedLateSweepReportsTheOwnersPushAtTheSweepsTick) {
+    std::vector<ProjectileState> parts{latePart()};
+    std::vector<PlayerState> agents{agentAt(k_shooter, 0)};
+    PushOutput r;
+    std::vector<LateImpulse> owner_pushes;
+    std::vector<LateShockwaveSweep> const late{sweepThrough(k_spawn_ticks_ago, 1, 0, 1)};
+    applyShockwavePushes(parts, agents, {}, SessionRules{}, now(), late, {}, r.damage, r.planted,
+                         nullptr, {}, &owner_pushes);
+    ASSERT_EQ(owner_pushes.size(), 1U);
+    EXPECT_EQ(owner_pushes[0].agent_id, k_shooter);
+    EXPECT_EQ(owner_pushes[0].tick, ticksAgo(k_spawn_ticks_ago));
+    EXPECT_QUANTITY_EQ(Speed(agents[0].live.body.velocity.x), owner_pushes[0].velocity_delta.x);
+    EXPECT_QUANTITY_EQ(Speed(agents[0].live.body.velocity.y), owner_pushes[0].velocity_delta.y);
+    EXPECT_QUANTITY_EQ(Speed(agents[0].live.body.velocity.z), owner_pushes[0].velocity_delta.z);
+}
+
+TEST(LateShockwaveFrameTest, AnInTimeSweepOnItsOwnerReportsNoLatePush) {
+    std::vector<ProjectileState> parts{partSweeping(-1000, 0)};
+    parts[0].live.shockwave_hits.bounces = 1;
+    std::vector<PlayerState> agents{agentAt(k_shooter, 0)};
+    PushOutput r;
+    std::vector<LateImpulse> owner_pushes;
+    applyShockwavePushes(parts, agents, {}, SessionRules{}, now(), {}, {}, r.damage, r.planted,
+                         nullptr, {}, &owner_pushes);
+    ASSERT_TRUE(listsAgent(parts[0], k_shooter)) << "setup: the in-time sweep must push its owner";
+    EXPECT_TRUE(owner_pushes.empty());
+}
+
+TEST(LateShockwaveFrameTest, ALateSweepOnAnotherAgentReportsNoOwnerPush) {
+    std::vector<ProjectileState> parts{latePart()};
+    std::vector<PlayerState> agents{agentAt(7, 0)};
+    PushOutput r;
+    std::vector<LateImpulse> owner_pushes;
+    std::vector<LateShockwaveSweep> const late{sweepThrough(k_spawn_ticks_ago, 1, 0, 1)};
+    applyShockwavePushes(parts, agents, {}, SessionRules{}, now(), late, {}, r.damage, r.planted,
+                         nullptr, {}, &owner_pushes);
+    ASSERT_TRUE(listsAgent(parts[0], 7));
+    EXPECT_TRUE(owner_pushes.empty());
 }
 
 }  // namespace unbound
