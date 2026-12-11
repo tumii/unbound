@@ -6,9 +6,9 @@
 
 - **Stage:** the floating wall of `ubdev_ski_school`, a box centred (30000, −125000, 10750) with half extents (100000, 500, 6000); its north face is at y −124500, x −70000 … 130000, z 4750 … 16750. The valley head falls toward +x and feeds the wall's run-in.
 - **Every scene:** "core medium", medium suit, team 1 (core) in `tdm` (`--ego-team 1`), so the armour draws in core colours; secondary colours 55CDEB / 35B6A4. The scenes are identical to the same runs in `roam` with team 0 apart from the team field of the agent lines.
-- **`s4_fast`:** spawn (−232000, −100000), `--until 14500`. Looks level along +x and holds ski and forward from 0; a 500 ms jet at 3610; looks 20° left at 7220; at 8000 jumps and holds jet and up for 1500 ms, rising into the wall's run-in at a shallow angle; looks level again at 9840 as it locks. Attach is held until 12840, when it jumps off, looks 40° right, away from the face, and holds jet and up for 1500 ms.
+- **`s4_fast`:** spawn (−232000, −100000), `--until 14500`. Looks level along +x and holds ski and forward from 0; a 500 ms jet at 3610; looks 20° right (toward the wall; yaw is positive toward +y) at 7220; at 8000 jumps and holds jet and up for 1500 ms, rising into the wall's run-in at a shallow angle; looks level again at 9840 as it locks. Attach is held until 12840, when it jumps off, looks 40° left, away from the face, and holds jet and up for 1500 ms.
 - **`s4_steer`:** the same approach with attach held to the end and no jump; RIGHT for 300 ms at 10840 climbs the face, LEFT for 300 ms at 12040 brings it back down. `--until 13400`.
-- **`s4_slow`:** spawn (−40000, −112000) at 40 % energy, `--until 15400`. Looks 30° left and runs forward to 830; jumps there and holds jet and up for 1200 ms, ski and attach from 830 on, forward again from 2030; looks level at 2910 as it locks.
+- **`s4_slow`:** spawn (−40000, −112000) at 40 % energy, `--until 15400`. Looks 30° right and runs forward to 830; jumps there and holds jet and up for 1200 ms, ski and attach from 830 on, forward again from 2030; looks level at 2910 as it locks.
 
 ## Checks
 
@@ -37,8 +37,8 @@ All use config dir `generated/advent/07/config` (default, "advanced" bindings).
 
 ## Cameras
 
-- **`s4_fast`:** first person through the lift and the first second of the lock; at 11000 a cut to a follow camera 5 m on the open side (+y; the follow frame is the view yaw, held at 0 (+x) through the lock, so its "right" is −y), 7 m behind and 2.5 m above; the level ride at double speed; at 12850 a 500 ms blend to a fixed eye at (75000, −117000, 10000) looking down +x, and the rider jets away from it.
-- **`s4_steer`:** the same follow camera throughout.
+- **`s4_fast`:** first person through the lift and the first second of the lock; at 11000 a cut to a follow camera 5 m on the open side (+y; the follow frame is the view yaw, held at 0 (+x) through the lock, so its "right" is −y), 7 m behind and 2.5 m above; the level ride at double speed; at 12850 a 500 ms blend to a fixed eye at (75000, −117000, 10000) looking down +x, and the rider jets away from it. At 12830, 10 ms before the jump's look turn snaps the view yaw (which would throw the follow eye 5.8 m into the face), a `pose` key freezes the follow camera where it is: eye (76012, −118905, 9513), target (89012, −123905, 7013), from the rider's feet (83012, −123905, 7013) at trace tick 12840 plus the follow offsets at yaw 0; the 500 ms blend runs from that frozen pose.
+- **`s4_steer`:** a fixed `pose` eye at (54000, −75905, 10750), 48 m out from the face on the open side at the wall's mid height (z 10.75 m), looking at (54000, −123905, 9000), horizontal fov 90. Over the clip (rec 10700–13300) the rider runs x 12151 … 96326 at feet z 7205 … 10494 (trace); at 1536x1080 the view is 96 m wide and 68 m high at the face, so the run stays in frame. The 3.3 m climb at the peak (x 56.3 m, 48 m from the eye) is expected to rise about 53 px (16 px per metre).
 - **`s4_slow`:** a fixed eye at (15000, −100000, 13000), 24 m out from the face, turning to follow the rider, 42–48 m away from it between the lock and the drop.
 
 ## Speed spans (raw ms, computed; ramps at their average speed)
@@ -59,6 +59,8 @@ All use config dir `generated/advent/07/config` (default, "advanced" bindings).
 | `s4_slow` | 5450–5650 | 14000–14300 | ramp 200 → 100 % |
 | `s4_slow` | 5650–6650 | 14300–15300 | 100 % |
 
+The measured lengths run about 17 ms over these computed sums (capture overhead), `s4_slow` about 67 ms over, unexplained; L-07-asm treats every span edge as ±70 ms.
+
 ## Facts for the info texts
 
 - The fast rider locks at 37.5 m/s, 7.4 m up, and rides 3 s with its feet dropping 0.4 m.
@@ -67,15 +69,16 @@ All use config dir `generated/advent/07/config` (default, "advanced" bindings).
 
 ## Stills viewed
 
-Not yet viewed. To check:
+- `s4_slow`: raw 1500 locked high near the wall's top edge; raw 3600 energy 69 and draining; raw 5000 energy 0; raw 5600–6600 it slides down and falls below the bottom edge (raw 6300 under the edge, its shadow on the ground).
+
+`s4_fast` and `s4_steer`: to be viewed after the re-capture. To check:
 - `s4_fast` raw 1000: first person, the wall face ahead-right, JET and UP lit.
 - `s4_fast` raw 2000: first person, locked, the face close on the right, level.
 - `s4_fast` raw 3200: follow camera, double speed, the rider with the wall beside it, SKI and FWD lit.
 - `s4_fast` raw 5000: the rider small and away from the wall.
 - `s4_steer` raw 300: RIGHT lit; raw 1350 (rec 12050, the peak): the rider higher on the face than at raw 0.
-- `s4_slow` raw 1500: locked high on the face; raw 3600: energy bar near empty; raw 6300: below the wall's bottom edge or falling.
 
-Framing fallback: a rider under the key caps in an `s4_fast` or `s4_steer` still raises the follow `up` from 2500 to 4000 in both tracks; under the caps in `s4_slow` at raw 6300 raises the `look_at` eye z from 13000 to 18000.
+Framing fallback: not needed; no rider is under the key caps in any clip. The rule: a rider under the key caps in an `s4_fast` still raises its follow `up` from 2500 to 4000; under the caps in `s4_slow` at raw 6300 raises the `look_at` eye z from 13000 to 18000.
 
 # Video 07: the finale
 
@@ -95,4 +98,7 @@ Framing fallback: a rider under the key caps in an `s4_fast` or `s4_steer` still
 
 ## Stills viewed
 
-Not yet viewed. To check: `finale_pov` raw 2300, the open tube's gap around the view; `finale_stay` raw 1500, the rider inside the tube, ahead of the camera.
+- `finale_pov` raw 2850: the open tube's gap wraps around the view (raw 2800–2950, not 2300).
+- `finale_stay` raw 0: the rider clear inside the tube; raw 1000: small; raw 1500: about 20 px. It is a speck by raw 1500 and gone from raw 2000.
+
+Usable span of `finale_stay`: raw 0–1200; L-07-asm cuts there.
