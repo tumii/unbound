@@ -102,6 +102,11 @@ The duel ladder (warmup forfeit with and without a waiting player, live refusal,
 MERGED a39a247, 1010 unit + 22 smoke pass, unused/dep/docs exit 0.
 Checklist: STATUS unchanged; status unchanged (test only); issues touched: 26-12-12-02 (duel ready countdown stalled with a short map clock); PLAYTEST touched: P-MOD-32; KEYS unchanged; MAP unchanged; plan deleted, runway state line touched; worktree removed; journals none.
 
+### PLAN-pa12-duel-map-clock
+The duel map clock on a tie runs on the harness; the ready stall turned out to be warmup not being shortened by readiness (documented rule), so its issue closed. reviewer_low mergeable first pass. coder_low 7 / 3.7 min; reviewer_low 2 / 0.5 min; 3 files changed.
+MERGED c19675d, 1010 unit + 22 smoke pass, unused/dep/docs exit 0.
+Checklist: STATUS unchanged; status unchanged; issues touched: 26-12-12-02 closed by the coder (no link left); PLAYTEST touched: P-MOD-32 (map-clock part removed); KEYS unchanged; MAP unchanged; plan deleted; worktree removed; journals none.
+
 ## Points of attention
 - From the hit-marker merge on, the developer asked for one lane at a time to save tokens: one plan in flight, its agents in sequence.
 
