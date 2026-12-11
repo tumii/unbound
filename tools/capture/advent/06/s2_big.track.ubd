@@ -1,2 +1,3 @@
-# s2_big.track.ubd: scene 2, the deep medium's down-right jet from behind-left, normal speed.
-follow  @1850 0 eye -2000,-6000,1500 at 1000,4000,-1500 fov 70
+# s2_big.track.ubd: scene 2, the deep medium's down-right jet from a fixed eye behind-left of the dive, 6 m
+# above the roof, so the dive crosses the frame down and to the right against the far terrain.
+pose    @1850 eye -188713,-510817,119036 at -181124,-488049,124818 fov 70
