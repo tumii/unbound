@@ -1,4 +1,4 @@
-Next: D18, O10
+Next: D19, O10
 
 # Guided shoulder weapons series, then the advent learning series
 
@@ -24,6 +24,7 @@ Plans: PLAN-guided-arm-frame, PLAN-guided-toggle, PLAN-guided-reach, PLAN-guided
 - D15: advent 06 rest round 1 holds the fixed side view a second after the hover stop before the orbit, and ends s4 at the jet end (2600); I judged both from the coder's new stills without a second critic run.
 - D16: rest merged with the plan's committed scene 5 `look_at` camera, because the planner was rewriting s5 as a `follow` on the jetter in an uncommitted edit; the plan file was left to the planner, not deleted.
 - D17: advent 06 asm is held unmerged on its worktree (agent-a1725ec8c592c05bc): the critic's pacing blocker (grid and split panels shown 1.0-1.3 s with 17-26 words) needs shorter lesson texts, which the plan fixes word for word, so the text decision went to the planner rather than to the coder.
+- D18: advent 06 s5cam: the critic read the jetter as still airborne at the clip's end (shadow 140 px below its feet). rest.sh's checked trace has it landed at sim 4710 on top of the base wall (z 97.0 m, 2.5 m above the dasher's ground), so I had the coder restore "both landed" in SCENES.md after a first wording round had followed the critic.
 
 ## Open points
 
@@ -110,11 +111,24 @@ Checklist:
 - Worktree and branch removed; captures kept in generated/advent/06/.
 - O8: s5_dash shows the dasher in a blinking cyan overcharge shell for about 2 s after the dash, which reads as repeated dashes or a shield. Its lead hides in depth during the burst, and the two agents cross on screen. The planner has both; the camera rewrite is pending.
 
-## Points of attention
+### PLAN-advent-06-s5cam
+Scene 5's camera is a `follow` beside the jetter, so the dasher pulls away to the right with no overlap and no eye clipping. reviewer_low rated it mergeable; the critic found no blockers. A wording round fixed the landing description in SCENES.md (D18), and main's rest.sh was re-run for asm.
+MERGED 4a2a7c8 (967 unit, 22 smoke).
+Checklist:
+- STATUS unchanged.
+- status: touched presentation.md, the lesson videos bullet (the scene 5 camera).
+- issues: none. The critic's taste notes (the lead narrows in the last second, the railing tangle at 2700) are not filed.
+- PLAYTEST: P-REP-69 added; P-REP-67's s5 line points to it.
+- KEYS unchanged.
+- MAP unchanged.
+- Plan file deleted.
+- Worktree and branch removed.
 
 ### PLAN-advent-06-asm (held)
 lesson.json and the Lesson section of SCENES.md are written. The render is 26.9 s, equal to expected_length_ms. reviewer_low rated it mergeable. The critic blocks on pacing (D17), so it is not merged.
 - O9: the planner owns the revised texts. To fold in: the s5 landings are not shown (the capture ends before the dasher lands), "13.9 m in 2 s" is partly under the fade, numbers wrap away from their units, "cyan glow" is ambiguous, and the grid rows start 1-3 frames out of step.
+
+## Points of attention
 
 - **Hand-backs and tests.** Every hand-back arrived this run. The tester could not render the scene smoke (no display), so the orchestrator ran all pictures.
 - **Wrong premises in plans.**
