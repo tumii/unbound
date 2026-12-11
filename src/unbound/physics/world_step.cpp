@@ -12,7 +12,9 @@
 #include <vector>
 
 #include "src/unbound/physics/action_gate.hpp"
+#include "src/unbound/physics/agent_drive.hpp"
 #include "src/unbound/physics/ballistic_aim.hpp"
+#include "src/unbound/physics/body_contacts.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/deployable_fall.hpp"
 #include "src/unbound/physics/deployable_step.hpp"
@@ -21,6 +23,7 @@
 #include "src/unbound/physics/grapple.hpp"
 #include "src/unbound/physics/grapple_step.hpp"
 #include "src/unbound/physics/laser_ray.hpp"
+#include "src/unbound/physics/late_judge.hpp"
 #include "src/unbound/physics/launch_clearance.hpp"
 #include "src/unbound/physics/midair.hpp"
 #include "src/unbound/physics/physics_world.hpp"
@@ -39,6 +42,7 @@
 #include "unbound/kinematics/arm_pouch.hpp"
 #include "unbound/kinematics/constraint.hpp"
 #include "unbound/kinematics/explosion.hpp"
+#include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/kinematics/wrist_laser.hpp"
@@ -148,6 +152,44 @@ Vec3<ExactSpeed> applyShotRecoil(PlayerState& shooter, ProjectileState const& ce
     velocity.y += change.y;
     velocity.z += change.z;
     return change;
+}
+
+/// \brief `velocity` rounded per axis to whole mm/s.
+Vec3<ExactSpeed> roundedSpeed(Vec3<Speed> const& velocity) {
+    return {
+        static_cast<Millimeters>(std::llround(velocity.x.numerical_value_in(mm / s))) * (mm / s),
+        static_cast<Millimeters>(std::llround(velocity.y.numerical_value_in(mm / s))) * (mm / s),
+        static_cast<Millimeters>(std::llround(velocity.z.numerical_value_in(mm / s))) * (mm / s)};
+}
+
+/// \brief Moves `agent` by `backDate(impulses, now, started_supported)`: adds its velocity change,
+///   rounded per axis to whole mm/s, to `agent.live.body.velocity`, and when its displacement is
+///   non-zero sweeps the feet from `body.position` by it with `resolveBodyContacts` (the agent's
+///   capsule and suit mass, its start face from `startSupport`, at `now`, against `solids` and
+///   `rubber_patches`) and keeps only the resulting feet, rounded to whole mm. Every other field
+///   of the agent, `prev_position` and `grounded` included, is unchanged.
+/// \pre Every element of `impulses` names `agent`.
+void backDateAgent(PlayerState& agent, std::span<LateImpulse const> impulses, TickPoint now,
+                   bool started_supported, GameMap const& map, MovementConstraint const& constraint,
+                   SolidSet solids, std::span<RubberPatch const> rubber_patches) {
+    LateBackDate const moved = backDate(impulses, now, started_supported);
+    agent.live.body.velocity = agent.live.body.velocity + roundedSpeed(moved.velocity_change);
+    if (moved.displacement.x == Length{} && moved.displacement.y == Length{} &&
+        moved.displacement.z == Length{}) {
+        return;
+    }
+    Capsule const volume = suitCapsule(agent.spawn.suit_type);
+    Vec3Point<ExactLength> const& position = agent.live.body.position;
+    Vec3<Length> const feet{position.x, position.y, position.z};
+    BodyContacts const swept =
+        resolveBodyContacts(feet, moved.displacement / k_physics_tick, volume,
+                            suit::describe(agent.spawn.suit_type).mass,
+                            startSupport(agent, map, solids, volume).contact.face, now, map,
+                            constraint, solids, rubber_patches);
+    agent.live.body.position = {
+        static_cast<Millimeters>(std::llround(swept.feet.x.numerical_value_in(mm))) * mm,
+        static_cast<Millimeters>(std::llround(swept.feet.y.numerical_value_in(mm))) * mm,
+        static_cast<Millimeters>(std::llround(swept.feet.z.numerical_value_in(mm))) * mm};
 }
 
 }  // namespace
@@ -288,6 +330,13 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
 
     std::vector<LateShockwaveSweep> late_sweeps;
     std::vector<ShotRecoil> shot_recoils;
+    // Every velocity change a late action made on its own author this tick, back-dated once after
+    // the explosion pass's mine chain.
+    std::vector<LateImpulse> late_impulses;
+    for (AgentStepOutput const& output : outputs) {
+        late_impulses.insert(late_impulses.end(), output.late_impulses.begin(),
+                             output.late_impulses.end());
+    }
     // Spawn any fired projectiles before stepping, so a just-fired round takes
     // its own first stepProjectile on the tick it was created.
     for (std::size_t i = 0; i < next.agents.size(); ++i) {
@@ -320,9 +369,13 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
                     spawnFromBasis(agent, *fire, pellet, constraint.plane), agent, map, solids);
                 if (pellet == 0) {
                     // ISSUE 26-10-19-10 Boom blaster leftovers
+                    Vec3<ExactSpeed> const recoil = applyShotRecoil(agent, fired, fire->basis);
                     shot_recoils.push_back(
-                        ShotRecoil{.agent_id = agent.spawn.agent_id,
-                                   .velocity_delta = applyShotRecoil(agent, fired, fire->basis)});
+                        ShotRecoil{.agent_id = agent.spawn.agent_id, .velocity_delta = recoil});
+                    if (fire->tick < next.tick) {
+                        late_impulses.push_back(
+                            LateImpulse{agent.spawn.agent_id, fire->tick, Vec3<Speed>{recoil}});
+                    }
                 }
                 if (events_out != nullptr) {
                     events_out->fires.push_back(
@@ -734,6 +787,21 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
             }
             next.explosions.push_back(explosion);
         }
+    }
+
+    // Back-dating: every author with late impulses this tick moves as if each had acted at its
+    // own tick (late_judge.hpp's backDate), after every pass above has seen it unmoved.
+    // next.agents is still index-parallel to prev.agents here.
+    std::vector<LateImpulse> own_impulses;
+    for (std::size_t i = 0; i < next.agents.size(); ++i) {
+        PlayerState& agent = next.agents[i];
+        own_impulses.clear();
+        for (LateImpulse const& impulse : late_impulses) {
+            if (impulse.agent_id == agent.spawn.agent_id) own_impulses.push_back(impulse);
+        }
+        if (own_impulses.empty()) continue;
+        backDateAgent(agent, own_impulses, next.tick, prev.agents[i].live.body.grounded, map,
+                      constraint, solids, next.rubber_patches);
     }
 
     // Rope cuts: every damaging round that moved this tick and every damaging blast spawned this
