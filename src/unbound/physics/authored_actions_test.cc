@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <limits>
 #include <numbers>
 #include <optional>
 #include <set>
@@ -2827,6 +2828,416 @@ TEST(CheckAuthoredActionsTest, AlwaysJudgesTheBasis) {
     EXPECT_EQ(judged.reason, std::nullopt);
     EXPECT_TRUE(judged.rebased);
     EXPECT_TRUE(samePoint(judged.basis.origin, shot.basis.origin));
+}
+
+// --- The blind window W: kept at actionOriginTolerance(W) / actionShooterVelocityTolerance(W),
+// re-based to the server basis beyond (action_gate.hpp stepAuthored, checkAuthoredActions;
+// world_state.hpp stepWorld'sp `blind_window_ticks`) ---
+namespace knock {
+
+struct Spawn {
+    Judged j;
+    AgentAction action;
+    WorldState world;  // the world the action'sp tick is stepped from
+};
+
+// The first decided `kind` action from `w` under `in`, the arm key held for `hold_ticks`.
+std::optional<Spawn> firstOfKind(WorldState w, PlayerInputState in, ActionKind kind, int hold_ticks,
+                                 GameMap const& map) {
+    for (int t = 0; t < 400; ++t) {
+        in.intents.throw_held = t < hold_ticks;
+        Decided const d = decide(w, in, map);
+        if (std::optional<AgentAction> const a = onlyOfKind(d.actions, kind)) {
+            PlayerInputState at = in;
+            at.controls.tick = nextTick(w.tick);
+            return Spawn{Judged{author(w), d.actions, at.controls}, *a, w};
+        }
+        w = d.world;
+    }
+    return std::nullopt;
+}
+
+WorldState flagCarrier() {
+    PlayerState a = agentAt(k_author, suit::SuitType::k_medium, 0);
+    a.spawn.team_id = 1;
+    a.live.arm.item = ArmItem::k_flag;
+    a.live.arm.items_ready = 1;
+    WorldState w;
+    w.agents.push_back(a);
+    FlagState carried;
+    carried.spawn.team_id = 2;
+    carried.spawn.stand = pointAt(6000, 0, 0);
+    carried.live.position = a.live.body.position;
+    carried.live.phase = FlagPhase::k_carried;
+    carried.live.holder = k_author;
+    w.flags = {carried};
+    return w;
+}
+
+WorldState armAuthor(WeaponType arm) {
+    WorldState w = loneAuthor();
+    giveArm(w.agents[0], arm);
+    return w;
+}
+
+struct KindCase {
+    std::string name;
+    std::optional<Spawn> spawn;
+};
+
+std::vector<KindCase> everySpawnKind(GameMap const& map) {
+    PlayerInputState fire = aimUp();
+    fire.intents.fire_pressed = true;
+    PlayerInputState up = aimUp();
+    PlayerInputState place;
+    place.controls.aim_target = pointAt(3000, 0, 0);
+    PlayerInputState cast;
+    cast.controls.aim_target = pointAt(2000, 0, 6000);
+    return {
+        {"fire", firstOfKind(loneAuthor(), fire, ActionKind::k_fire, 0, map)},
+        {"projectile throw",
+         firstOfKind(armAuthor(weapon::k_default_arm_throw), up, ActionKind::k_arm_throw, 30, map)},
+        {"flag throw", firstOfKind(flagCarrier(), up, ActionKind::k_arm_throw, 30, map)},
+        {"placement",
+         firstOfKind(armAuthor(WeaponType::k_marker), place, ActionKind::k_arm_throw, 30, map)},
+        {"grapple cast",
+         firstOfKind(armAuthor(WeaponType::k_grapple), cast, ActionKind::k_grapple_cast, 30, map)},
+    };
+}
+
+AuthoredJudgement judgeAt(Spawn const& sp, AgentAction const& action, GameMap const& map,
+                          std::int64_t w) {
+    std::vector<AuthoredJudgement> const r = checkAuthoredActions(
+        sp.j.before, sp.j.controls, std::vector<AgentAction>{action}, map,
+        MovementConstraint(Slice{}), sp.world.deployables, sp.world.rubber_patches, w);
+    EXPECT_EQ(r.size(), 1U);
+    return r.empty() ? AuthoredJudgement{} : r[0];
+}
+
+AgentStep stepAt(Spawn const& sp, std::vector<AgentAction> actions, GameMap const& map,
+                 bool judge_basis, std::int64_t w) {
+    return stepAuthored(sp.j.before, sp.j.controls, std::move(actions), sp.j.controls.tick, map,
+                        MovementConstraint(Slice{}), SolidSet(map), 0, {}, judge_basis, w);
+}
+
+bool sameAim(LaunchBasis const& a, LaunchBasis const& b) {
+    return samePoint(a.aim_target, b.aim_target) && a.yaw == b.yaw && a.pitch == b.pitch;
+}
+
+std::string stateBytes(PlayerState const& p) {
+    WorldState w;
+    w.agents.push_back(p);
+    auto const bytes = serializeWorldState(w, k_everything);
+    return {bytes.begin(), bytes.end()};
+}
+
+// Checks one claimed basis is kept (exactly its own) by checkAuthoredActions and stepAuthored.
+void expectKept(Spawn const& sp, AgentAction const& claimed, GameMap const& map, std::int64_t w,
+                std::string const& what) {
+    AuthoredJudgement const j = judgeAt(sp, claimed, map, w);
+    EXPECT_EQ(j.reason, std::nullopt) << what;
+    EXPECT_FALSE(j.rebased) << what;
+    EXPECT_TRUE(samePoint(j.basis.origin, claimed.basis.origin)) << what;
+    EXPECT_TRUE(sameVelocity(j.basis.shooter_velocity, claimed.basis.shooter_velocity)) << what;
+    AgentStep const step = stepAt(sp, {claimed}, map, true, w);
+    EXPECT_TRUE(step.output.rejected.empty()) << what;
+    std::optional<AgentAction> const done = onlyOfKind(step.output.actions, claimed.kind);
+    ASSERT_TRUE(done.has_value()) << what;
+    EXPECT_TRUE(samePoint(done->basis.origin, claimed.basis.origin)) << what;
+    EXPECT_TRUE(sameVelocity(done->basis.shooter_velocity, claimed.basis.shooter_velocity)) << what;
+}
+
+// Checks one claimed basis is re-based to the decided (server) one: origin and shooter velocity
+// the server'sp, aim and view the claim'sp, performed, nothing rejected, the same state as the
+// decided action'sp step.
+void expectRebased(Spawn const& sp, AgentAction const& claimed, GameMap const& map, std::int64_t w,
+                   std::string const& what) {
+    AuthoredJudgement const j = judgeAt(sp, claimed, map, w);
+    EXPECT_EQ(j.reason, std::nullopt) << what;
+    EXPECT_TRUE(j.rebased) << what;
+    EXPECT_TRUE(samePoint(j.basis.origin, sp.action.basis.origin)) << what;
+    EXPECT_TRUE(sameVelocity(j.basis.shooter_velocity, sp.action.basis.shooter_velocity)) << what;
+    EXPECT_TRUE(sameAim(j.basis, claimed.basis)) << what;
+    AgentStep const step = stepAt(sp, {claimed}, map, true, w);
+    EXPECT_TRUE(step.output.rejected.empty()) << what;
+    std::optional<AgentAction> const done = onlyOfKind(step.output.actions, claimed.kind);
+    ASSERT_TRUE(done.has_value()) << what;
+    EXPECT_TRUE(samePoint(done->basis.origin, sp.action.basis.origin)) << what;
+    EXPECT_TRUE(sameVelocity(done->basis.shooter_velocity, sp.action.basis.shooter_velocity))
+        << what;
+    EXPECT_TRUE(sameAim(done->basis, claimed.basis)) << what;
+    AgentStep const honest = stepAt(sp, {sp.action}, map, true, w);
+    EXPECT_EQ(stateBytes(step.state), stateBytes(honest.state)) << what;
+}
+
+}  // namespace knock
+
+TEST(BlindWindowBasisTest, EveryKindsOriginIsKeptAtTheToleranceForWAndReBasedAMillimetreBeyond) {
+    GameMap const map = flatFloor();
+    for (knock::KindCase const& c : knock::everySpawnKind(map)) {
+        ASSERT_TRUE(c.spawn.has_value()) << c.name << " was never decided";
+        for (std::int64_t const w : {std::int64_t{0}, std::int64_t{10}}) {
+            std::string const what = c.name + " W=" + std::to_string(w);
+            ExactLength const tol = actionOriginTolerance(w);
+            knock::expectKept(*c.spawn, prejudged::originOff(c.spawn->action, tol), map, w, what);
+            knock::expectRebased(*c.spawn, prejudged::originOff(c.spawn->action, tol + 1 * mm), map,
+                                 w, what + " +1 mm");
+        }
+    }
+}
+
+TEST(BlindWindowBasisTest, EveryKindsVelocityIsKeptAtTheToleranceForWAndReBasedBeyond) {
+    GameMap const map = flatFloor();
+    for (knock::KindCase const& c : knock::everySpawnKind(map)) {
+        ASSERT_TRUE(c.spawn.has_value()) << c.name << " was never decided";
+        for (std::int64_t const w : {std::int64_t{0}, std::int64_t{1}}) {
+            std::string const what = c.name + " W=" + std::to_string(w);
+            ExactSpeed const tol = actionShooterVelocityTolerance(w);
+            knock::expectKept(*c.spawn, prejudged::velocityOff(c.spawn->action, tol), map, w, what);
+            knock::expectRebased(*c.spawn,
+                                 prejudged::velocityOff(c.spawn->action, tol + 1 * (mm / s)), map,
+                                 w, what + " +1 mm/sp");
+        }
+    }
+}
+
+TEST(BlindWindowBasisTest, AnOffsetBeyondTheBaseToleranceIsKeptOnceWCoversIt) {
+    GameMap const map = flatFloor();
+    Judged j;
+    AgentAction const shot = decidedShot(loneAuthor(), map, &j);
+    knock::Spawn const sp{j, shot, loneAuthor()};
+    // Between the W = 0 and the W = 10 origin tolerance; between the W = 0 and W = 1 velocity one.
+    ExactLength const between = (actionOriginTolerance(0) + actionOriginTolerance(10)) / 2;
+    ASSERT_GT(between, actionOriginTolerance(0));
+    knock::expectKept(sp, prejudged::originOff(shot, between), map, 10, "origin W=10");
+    knock::expectRebased(sp, prejudged::originOff(shot, between), map, 0, "origin W=0");
+    ExactSpeed const fast =
+        (actionShooterVelocityTolerance(0) + actionShooterVelocityTolerance(1)) / 2;
+    ASSERT_GT(fast, actionShooterVelocityTolerance(0));
+    knock::expectKept(sp, prejudged::velocityOff(shot, fast), map, 1, "velocity W=1");
+    knock::expectRebased(sp, prejudged::velocityOff(shot, fast), map, 0, "velocity W=0");
+}
+
+TEST(BlindWindowBasisTest, WithoutJudgingTheBasisEveryOffsetIsKeptAtAnyW) {
+    GameMap const map = flatFloor();
+    Judged j;
+    AgentAction const shot = decidedShot(loneAuthor(), map, &j);
+    knock::Spawn const sp{j, shot, loneAuthor()};
+    AgentAction off = prejudged::originOff(shot, actionOriginTolerance(1'000'000) + 1000 * mm);
+    off = prejudged::velocityOff(off, actionShooterVelocityTolerance(1'000'000) + 1000 * (mm / s));
+    for (std::int64_t const w :
+         {std::int64_t{-1}, std::int64_t{0}, std::int64_t{10}, k_action_blind_window_cap_ticks,
+          std::numeric_limits<std::int64_t>::max()}) {
+        AgentStep const step = knock::stepAt(sp, {off}, map, false, w);
+        EXPECT_TRUE(step.output.rejected.empty()) << w;
+        ASSERT_EQ(step.output.actions.size(), 1U) << w;
+        EXPECT_TRUE(samePoint(step.output.actions[0].basis.origin, off.basis.origin)) << w;
+        EXPECT_TRUE(
+            sameVelocity(step.output.actions[0].basis.shooter_velocity, off.basis.shooter_velocity))
+            << w;
+    }
+}
+
+TEST(BlindWindowBasisTest, AReBasedSpawnWithAForeignOrSpentIdIsStillABadProjectileId) {
+    GameMap const map = flatFloor();
+    WorldState w = loneAuthor();
+    w.agents[0].live.projectiles_spawned = 5;
+    Judged j;
+    AgentAction const shot = decidedShot(w, map, &j);
+    knock::Spawn const sp{j, shot, w};
+    AgentAction const off = prejudged::originOff(shot, actionOriginTolerance(0) + 1 * mm);
+    AgentAction foreign = off;
+    foreign.first_projectile_id = ((k_author + 1) << 32) | 5U;
+    AgentAction spent = off;
+    spent.first_projectile_id = (k_author << 32) | 4U;
+    for (AgentAction const& bad : {foreign, spent}) {
+        AuthoredJudgement const judged = knock::judgeAt(sp, bad, map, 0);
+        EXPECT_EQ(judged.reason, ActionRejectReason::k_bad_projectile_id);
+        AgentStep const step = knock::stepAt(sp, {bad}, map, true, 0);
+        EXPECT_FALSE(prejudged::performed(step, bad.seq));
+        ASSERT_EQ(step.output.rejected.size(), 1U);
+        EXPECT_EQ(step.output.rejected[0].reason, ActionRejectReason::k_bad_projectile_id);
+    }
+}
+
+namespace knock {
+
+// A tick on which the author both fires its chaingun and throws its default arm projectile.
+std::optional<Spawn> fireAndThrowTick(GameMap const& map, AgentAction* fire_out,
+                                      AgentAction* throw_out) {
+    WorldState w = armAuthor(weapon::k_default_arm_throw);
+    w.agents[0].live.slots.current = k_w2;
+    spunUp(w.agents[0]);
+    PlayerInputState in = aimUp();
+    in.controls.fire_held = true;
+    for (int t = 0; t < 400; ++t) {
+        in.intents.fire_pressed = true;
+        in.intents.throw_held = t % 60 < 30;
+        Decided const d = decide(w, in, map);
+        std::optional<AgentAction> const f = onlyOfKind(d.actions, ActionKind::k_fire);
+        std::optional<AgentAction> const th = onlyOfKind(d.actions, ActionKind::k_arm_throw);
+        if (f && th) {
+            *fire_out = *f;
+            *throw_out = *th;
+            PlayerInputState at = in;
+            at.controls.tick = nextTick(w.tick);
+            return Spawn{Judged{author(w), d.actions, at.controls}, *f, w};
+        }
+        w = d.world;
+    }
+    return std::nullopt;
+}
+
+}  // namespace knock
+
+TEST(BlindWindowBasisTest, TwoInTimeSpawnsWhereTheSecondIsReBasedKeepTheirOrderAndIds) {
+    GameMap const map = flatFloor();
+    AgentAction fire;
+    AgentAction thrown;
+    std::optional<knock::Spawn> const sp = knock::fireAndThrowTick(map, &fire, &thrown);
+    ASSERT_TRUE(sp.has_value()) << "no tick both fired and threw";
+    ASSERT_GT(roundsSpawnedBy(sp->j.before, thrown), 0U);
+    AgentAction const off = prejudged::originOff(thrown, actionOriginTolerance(0) + 1 * mm);
+    AgentStep const step = knock::stepAt(*sp, {fire, off}, map, true, 0);
+    EXPECT_TRUE(step.output.rejected.empty());
+    ASSERT_EQ(step.output.actions.size(), 2U);
+    EXPECT_EQ(step.output.actions[0].seq, fire.seq);
+    EXPECT_EQ(step.output.actions[0].first_projectile_id, fire.first_projectile_id);
+    EXPECT_TRUE(samePoint(step.output.actions[0].basis.origin, fire.basis.origin));
+    EXPECT_EQ(step.output.actions[1].seq, off.seq);
+    EXPECT_EQ(step.output.actions[1].first_projectile_id, thrown.first_projectile_id);
+    EXPECT_TRUE(samePoint(step.output.actions[1].basis.origin, thrown.basis.origin));
+}
+
+TEST(BlindWindowBasisTest, CheckAuthoredActionsReportsReasonAndBasisPerActionOfAMixedList) {
+    GameMap const map = flatFloor();
+    AgentAction fire;
+    AgentAction thrown;
+    std::optional<knock::Spawn> const sp = knock::fireAndThrowTick(map, &fire, &thrown);
+    ASSERT_TRUE(sp.has_value()) << "no tick both fired and threw";
+    AgentAction const off = prejudged::originOff(thrown, actionOriginTolerance(0) + 1 * mm);
+    AgentAction second = fire;
+    second.seq = 100;
+    second.first_projectile_id = fire.first_projectile_id + 50;
+    std::vector<AuthoredJudgement> const r = checkAuthoredActions(
+        sp->j.before, sp->j.controls, std::vector<AgentAction>{fire, off, second}, map,
+        MovementConstraint(Slice{}), sp->world.deployables, sp->world.rubber_patches, 0);
+    ASSERT_EQ(r.size(), 3U);
+    EXPECT_EQ(r[0].reason, std::nullopt);
+    EXPECT_FALSE(r[0].rebased);
+    EXPECT_TRUE(samePoint(r[0].basis.origin, fire.basis.origin));
+    EXPECT_EQ(r[1].reason, std::nullopt);
+    EXPECT_TRUE(r[1].rebased);
+    EXPECT_TRUE(samePoint(r[1].basis.origin, thrown.basis.origin));
+    EXPECT_EQ(r[2].reason, ActionRejectReason::k_gate_closed);
+    EXPECT_FALSE(r[2].rebased);
+    EXPECT_TRUE(samePoint(r[2].basis.origin, second.basis.origin));
+}
+
+// stepWorld'sp `blind_window_ticks`: the authored agent at index 1 fires 3 m off its muzzle,
+// between actionOriginTolerance(0) and actionOriginTolerance(10).
+namespace knock {
+
+struct TwoAgents {
+    WorldState world;
+    AgentAction shot;  // the decided fire (server basis)
+    AgentAction off;   // shifted 3 m up
+    PlayerControls controls;
+};
+
+TwoAgents twoAgents(GameMap const& map) {
+    TwoAgents t;
+    t.world.agents.push_back(agentAt(k_bystander, suit::SuitType::k_heavy, -6000));
+    t.world.agents.push_back(loneAuthor().agents[0]);
+    PlayerInputState fire = aimUp();
+    fire.intents.fire_pressed = true;
+    fire.controls.tick = nextTick(t.world.tick);
+    PlayerInputState idle_in;
+    idle_in.controls.tick = fire.controls.tick;
+    WorldInput wi;
+    wi.agent_inputs = {AgentInput(idle_in), AgentInput(fire)};
+    WorldStepEvents events;
+    (void)stepWorld(t.world, wi, map, nullptr, &events);
+    for (AgentActionRecord const& r : events.actions) {
+        if (r.agent_id == k_author && r.action.kind == ActionKind::k_fire) t.shot = r.action;
+    }
+    t.shot.seq = 1;
+    t.off = t.shot;
+    t.off.basis.origin.z = t.off.basis.origin.z + 3000 * mm;
+    t.controls = fire.controls;
+    return t;
+}
+
+std::optional<FireEvent> authorFire(TwoAgents const& t, GameMap const& map,
+                                    std::vector<std::int64_t> const& span,
+                                    std::optional<std::uint64_t> prejudged = std::nullopt) {
+    PlayerInputState idle_in;
+    idle_in.controls.tick = t.controls.tick;
+    WorldInput wi;
+    wi.agent_inputs = {AgentInput(idle_in), AgentInput(t.controls, {t.off})};
+    WorldStepEvents events;
+    (void)stepWorld(t.world, wi, map, nullptr, &events, nullptr, prejudged, {}, span);
+    EXPECT_TRUE(events.rejected_actions.empty());
+    for (FireEvent const& f : events.fires) {
+        if (f.owner == k_author) return f;
+    }
+    return std::nullopt;
+}
+
+}  // namespace knock
+
+TEST(StepWorldBlindWindowTest, AFireThreeMetresOffIsKeptWithTheAuthorsEntryAtTen) {
+    GameMap const map = flatFloor();
+    knock::TwoAgents const t = knock::twoAgents(map);
+    ASSERT_EQ(t.shot.kind, ActionKind::k_fire);
+    ASSERT_GT(3000 * mm, actionOriginTolerance(0));
+    ASSERT_LE(3000 * mm, actionOriginTolerance(10));
+    std::optional<FireEvent> const f = knock::authorFire(t, map, {0, 10});
+    ASSERT_TRUE(f.has_value());
+    EXPECT_TRUE(samePoint(f->position, t.off.basis.origin));
+}
+
+TEST(StepWorldBlindWindowTest, AZeroMissingOrEmptyEntryReBasesItToTheServerOrigin) {
+    GameMap const map = flatFloor();
+    knock::TwoAgents const t = knock::twoAgents(map);
+    for (std::vector<std::int64_t> const& span :
+         {std::vector<std::int64_t>{0, 0}, std::vector<std::int64_t>{10},
+          std::vector<std::int64_t>{}}) {
+        std::optional<FireEvent> const f = knock::authorFire(t, map, span);
+        ASSERT_TRUE(f.has_value()) << span.size();
+        EXPECT_TRUE(samePoint(f->position, t.shot.basis.origin)) << span.size();
+    }
+}
+
+TEST(StepWorldBlindWindowTest, APrejudgedAuthorKeepsItsBasisWithAnySpan) {
+    GameMap const map = flatFloor();
+    knock::TwoAgents const t = knock::twoAgents(map);
+    for (std::vector<std::int64_t> const& span :
+         {std::vector<std::int64_t>{0, 0}, std::vector<std::int64_t>{0, 10},
+          std::vector<std::int64_t>{}}) {
+        std::optional<FireEvent> const f = knock::authorFire(t, map, span, k_author);
+        ASSERT_TRUE(f.has_value()) << span.size();
+        EXPECT_TRUE(samePoint(f->position, t.off.basis.origin)) << span.size();
+    }
+}
+
+TEST(StepWorldBlindWindowTest, ADecidingAgentsEntryHasNoEffect) {
+    GameMap const map = flatFloor();
+    knock::TwoAgents const t = knock::twoAgents(map);
+    PlayerInputState fire = aimUp();
+    fire.intents.fire_pressed = true;
+    fire.controls.tick = t.controls.tick;
+    PlayerInputState idle_in;
+    idle_in.controls.tick = t.controls.tick;
+    WorldInput wi;
+    wi.agent_inputs = {AgentInput(idle_in), AgentInput(fire)};
+    WorldState const plain = stepWorld(t.world, wi, map);
+    std::vector<std::int64_t> const windows{k_action_blind_window_cap_ticks,
+                                            k_action_blind_window_cap_ticks};
+    WorldState const windowed =
+        stepWorld(t.world, wi, map, nullptr, nullptr, nullptr, std::nullopt, {}, windows);
+    EXPECT_EQ(serializeWorldState(plain, k_everything),
+              serializeWorldState(windowed, k_everything));
 }
 
 }  // namespace
