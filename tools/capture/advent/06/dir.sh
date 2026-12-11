@@ -15,14 +15,15 @@
 #
 # All scenes and checks run before the first capture: each scene's trace must hold the agent's
 # line at the end of its jet (s2_big: its slide on the roof at 3650), and s1_fu and s2_rd also
-# check their self-hit and final-armour digest lines. A moved scene stops the script with "dir: scene <name>: expected '<line>'".
+# check their self-hit and final-armour digest lines. A moved scene stops the script with
+# "dir: scene <name>: expected '<line>'".
 #
 # The captures: s1_big (scene s1_big, s1_big track, keys HUD under the simplified key scheme),
 # s1_static (s1_fu from the grid camera, same HUD), the nine s1_<tile> grid tiles, s2_big
-# (scene s2_big, s2_big track, keys HUD under the default bindings) and the 17 s2_<tile> grid tiles. SCENES.md
-# lists the scenes, checks, captures and their measured lengths. Each capture opens a hidden
-# window and needs a display. Everything is written under generated/advent/06/ of the checkout this
-# runs in.
+# (scene s2_big, s2_big track, keys HUD under the default bindings) and the 17 s2_<tile> grid
+# tiles. SCENES.md lists the scenes, checks, captures and their measured lengths. Each capture
+# opens a hidden window and needs a display. Everything is written under generated/advent/06/ of
+# the checkout this runs in.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 source tools/capture/advent/06/scene_lib.sh

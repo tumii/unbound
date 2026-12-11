@@ -63,6 +63,6 @@ scene06_expect s5 'hits source="deep medium" target="deep medium" count=2 damage
 scene06_expect s5 'final agent="core medium" alive=1 armor=1188'
 scene06_expect s5 'final agent="deep medium" alive=1 armor=1209'
 
-scene06_capture s3_hover s3 s3_orbit 0 6050 keys 1536x1080 config
+scene06_capture s3_hover s3 s3_orbit 0 6020 keys 1536x1080 config
 scene06_capture s4_ground s4 s4_static 0 2600 keys 1536x1080 config
 scene06_capture s5_dash s5 s5_look 0 5350 keys 1536x1080 config
