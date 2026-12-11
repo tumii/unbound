@@ -1,0 +1,7 @@
+# s5_look.track.ubd: scene 5, a fixed eye south of the lanes turning with the dasher (core medium, near
+# lane); the disc jump at double speed, the two jet taps at half speed, the race at normal speed.
+look_at @0 0 eye -170395,-510377,124488 fov 60
+speed   @0 200
+speed   @1650 100 ramp 200
+speed   @2050 50 ramp 100
+speed   @2550 100 ramp 100
