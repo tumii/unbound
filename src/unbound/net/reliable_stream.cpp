@@ -103,12 +103,26 @@ std::vector<std::vector<std::byte>> ReliableStream::drainOutgoing(std::int64_t n
         m_outbox.size() > 1 ? m_outbox[1].first_sent_tick : std::nullopt;
     bool const peer_answering =
         second_first_sent && m_latest_ack_tick && *m_latest_ack_tick > *second_first_sent;
+    std::size_t ride_along_below = 0;
+    if (m_config.ride_along_expired && !offsets.empty()) {
+        for (std::size_t i = 0; i < m_outbox.size(); ++i) {
+            Pending const& pending = m_outbox[i];
+            bool const first_send = !pending.first_sent_tick;
+            bool const early_copy =
+                pending.first_sent_tick && pending.next_offset < offsets.size() &&
+                now_ticks - *pending.first_sent_tick >= offsets[pending.next_offset];
+            if (first_send || early_copy) ride_along_below = i;
+        }
+    }
     std::vector<std::vector<std::byte>> out;
     std::size_t resends = 0;
     bool front_timed_out = false;
-    bool front = true;
+    std::size_t index = 0;
     for (Pending& pending : m_outbox) {
-        bool const is_front = std::exchange(front, false);
+        bool const is_front = index == 0;
+        bool const rides_along = index < ride_along_below && pending.last_sent_tick &&
+                                 *pending.last_sent_tick < now_ticks;
+        ++index;
         bool send_now = false;
         if (!pending.first_sent_tick) {
             pending.first_sent_tick = now_ticks;
@@ -129,11 +143,13 @@ std::vector<std::vector<std::byte>> ReliableStream::drainOutgoing(std::int64_t n
                                std::max(k_reliable_rto_granularity_ticks, m_rtt->rttvar_ticks)) {
                 pending.fast_resent = true;
                 send_now = true;
-            } else if (now_ticks - *pending.last_sent_tick >= timeout &&
-                       resends < m_config.max_resends_per_drain) {
-                ++resends;
-                if (is_front) front_timed_out = true;
-                send_now = true;
+            } else if (resends < m_config.max_resends_per_drain) {
+                bool const timed_out = now_ticks - *pending.last_sent_tick >= timeout;
+                if (timed_out || rides_along) {
+                    ++resends;
+                    if (is_front && timed_out) front_timed_out = true;
+                    send_now = true;
+                }
             }
         }
         if (!send_now) continue;

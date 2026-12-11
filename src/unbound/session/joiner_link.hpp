@@ -2,10 +2,15 @@
 
 #pragma once
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 
+#include "src/unbound/client/input_lead.hpp"
 #include "src/unbound/net/messages.hpp"
+#include "src/unbound/net/reliable_stream.hpp"
+#include "unbound/state/controls.hpp"
 
 // A joining client's link to its host: which world it holds, and the rules by which a Welcome
 // replaces it and a game-event batch belongs to it. Shared by the session's joining client and
@@ -71,5 +76,66 @@ struct WelcomeAdoption {
 ///   holds: `map_generation == link.map_generation`. A batch of another generation is one the
 ///   host's reliable stream still resends from a map it has changed away from. Pure.
 [[nodiscard]] bool acceptsGameEvents(JoinerLink const& link, std::uint32_t map_generation);
+
+/// \brief Ages after its first send, in ticks, at which a joined client sends an unacked reliable
+///   payload again, whatever its round-trip timeout.
+/// \detail A copy sent k ticks after the first reaches the host at lateness about `k - m`, m the
+///   effective lead margin (nominally k_lead_margin_ticks, in practice 1 to
+///   k_lead_margin_ticks + 2), and the host accepts an action up to lateness
+///   `k_action_late_window_ticks - 1`. The tail from `k_action_late_window_ticks - 1` to the last
+///   offset `k_action_late_window_ticks + k_lead_margin_ticks + 1` is contiguous, so for every
+///   such m and every burst of b lost ticks with `b <= k_action_late_window_ticks - 1 + m` some
+///   offset lies in `[b, k_action_late_window_ticks - 1 + m]`: the copy that is accepted late
+///   after such a burst today still is. Strictly increasing, all at least 1.
+inline constexpr std::array<std::int64_t, 12> k_joined_client_early_resend_offsets{
+    1, 2, 3, 5, 8, 12, 16, 19, 20, 21, 22, 23};
+static_assert(k_joined_client_early_resend_offsets.back() ==
+              k_action_late_window_ticks + k_lead_margin_ticks + 1);
+static_assert(
+    [] {
+        std::int64_t expected = k_action_late_window_ticks - 1;
+        bool in_tail = false;
+        for (std::int64_t const offset : k_joined_client_early_resend_offsets) {
+            if (offset == expected) in_tail = true;
+            if (!in_tail) continue;
+            if (offset != expected) return false;
+            ++expected;
+        }
+        return in_tail;
+    }(),
+    "the early-resend tail must be contiguous from the late window's last accepted age");
+
+/// \brief A joined client's retransmission timeout before its first round-trip sample, ticks.
+inline constexpr std::int64_t k_joined_client_initial_rto_ticks = 20;
+/// \brief Floor of a joined client's computed timeout, ticks.
+inline constexpr std::int64_t k_joined_client_min_rto_ticks = 10;
+/// \brief Ceiling of a joined client's computed and backed-off timeout, ticks.
+inline constexpr std::int64_t k_joined_client_max_rto_ticks = 100;
+/// \brief The most rule-4 copies (timeout resends and ride-along copies together) one drain of a
+///   joined client's stream sends: the every-tick resend's former cap, so a blackout's expired
+///   payloads all ride along in one drain while they number at most this many.
+inline constexpr std::size_t k_joined_client_max_resends_per_drain = 64;
+
+/// \brief The reliable-stream configuration of every joined client: the session's and the
+///   stress client's.
+/// \detail early_resend_offsets = k_joined_client_early_resend_offsets, ride_along_expired true,
+///   initial_rto_ticks, min_rto_ticks and max_rto_ticks the three k_joined_client_*_rto_ticks
+///   values, max_resends_per_drain = k_joined_client_max_resends_per_drain (64, not the default
+///   16), every other field (max_outbox, receive_window, max_reorder_bytes) the
+///   ReliableStreamConfig default. Pure.
+[[nodiscard]] ReliableStreamConfig joinedClientReliableConfig();
+
+/// \brief A ping round trip in whole ticks, rounded up: `ceil(sample_ns / k_physics_tick_ns)`.
+/// \pre `sample_ns >= 0`.
+/// \detail 0 gives 0; 1 ns gives 1; exactly one tick gives 1; one tick plus 1 ns gives 2. Pure.
+[[nodiscard]] std::int64_t pingRttTicks(std::int64_t sample_ns);
+
+/// \brief Whether the host's reliable stream for this client is about to restart:
+///   `link.connection_lost || link.map_wait_hello_sent`. Pure.
+/// \detail True after a declared outage or a re-Hello sent while awaiting a map-change Welcome:
+///   the host resets its stream for us on that Hello, and the client resets its own at the
+///   Welcome. While true the client neither unwraps k_reliable envelopes nor drains its reliable
+///   stream. `awaiting_map_welcome` alone gives false: a map change keeps the stream.
+[[nodiscard]] bool awaitsReliableRestart(JoinerLink const& link);
 
 }  // namespace unbound

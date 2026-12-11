@@ -41,14 +41,19 @@ struct RttRig {
     Channel* client = nullptr;
     ReliableStream stream;
     std::int64_t tick = 0;
-    bool muted = false;      // sends nothing at all (no acks, no stream drain)
-    bool wants_body = true;  // answers an unspawned Welcome with a spawn request
+    // Sends nothing at all (no acks, no stream drain).
+    bool muted = false;
+    // Answers an unspawned Welcome with a spawn request.
+    bool wants_body = true;
     std::optional<std::uint64_t> agent_id;
-    std::map<std::int64_t, std::set<std::uint8_t>> parts;  // per snapshot tick, parts seen
+    // Per snapshot tick, parts seen.
+    std::map<std::int64_t, std::set<std::uint8_t>> parts;
     std::set<std::int64_t> acked_ticks;
     std::vector<std::int64_t> owed_snapshot_acks;
-    std::map<std::uint64_t, int> envelopes;            // k_reliable envelopes per seq
-    std::map<std::uint64_t, std::int64_t> first_seen;  // seq -> rig tick of its first envelope
+    // K_reliable envelopes per seq.
+    std::map<std::uint64_t, int> envelopes;
+    // Seq -> rig tick of its first envelope.
+    std::map<std::uint64_t, std::int64_t> first_seen;
     std::vector<std::vector<std::byte>> last_arrivals;
 
     explicit RttRig(int latency_ticks)
@@ -192,7 +197,8 @@ TEST(GameHostRttTest, ALateDuplicateSnapshotAckLeavesTheEstimateUnchanged) {
     ASSERT_FALSE(rig.acked_ticks.empty());
     std::int64_t const first_acked = *rig.acked_ticks.begin();
     rig.muted = true;
-    for (int t = 0; t < 20; ++t) rig.step();  // everything in flight lands
+    // Everything in flight lands.
+    for (int t = 0; t < 20; ++t) rig.step();
     std::optional<JoinerRtt> const before = rig.rtt();
     ASSERT_TRUE(before.has_value());
 
@@ -214,9 +220,11 @@ TEST(GameHostRttTest, AHelloLongAfterThePreviousResetsTheEstimateUntilTheNextSam
     for (int t = 0; t < static_cast<int>(k_hello_repeat_min_ticks) + 10; ++t) rig.step();
     ASSERT_TRUE(rig.rtt().has_value()) << "silence alone keeps the estimate";
 
-    rig.stream.reset();  // the joiner reconnects
+    // The joiner reconnects.
+    rig.stream.reset();
     rig.hello();
-    for (int t = 0; t < 6; ++t) rig.step();  // the Hello lands (latency 2), nothing else is sent
+    // The Hello lands (latency 2), nothing else is sent.
+    for (int t = 0; t < 6; ++t) rig.step();
     EXPECT_FALSE(rig.rtt().has_value());
 
     rig.muted = false;

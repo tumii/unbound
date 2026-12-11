@@ -889,7 +889,8 @@ constexpr std::int64_t k_ticks_per_second = 1'000'000'000 / k_physics_tick_ns;
 // A joiner stream's retransmission timeout until its first round-trip sample: one snapshot
 // period.
 constexpr std::int64_t k_host_stream_initial_rto_ticks = 5;
-// Floor of a joiner stream's computed timeout; 2 ticks resends spuriously even on a LAN.
+// Floor of a joiner stream's computed timeout: one tick above k_reliable_rto_granularity_ticks,
+// the drain and poll quantization alone, so a near-zero round trip still leaves a tick of slack.
 constexpr std::int64_t k_host_stream_min_rto_ticks = 3;
 // Ceiling of a joiner stream's timeout and backoff: 1 s, far below the stuck-peer release.
 constexpr std::int64_t k_host_stream_max_rto_ticks = 100;
