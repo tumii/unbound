@@ -497,13 +497,15 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         });
         return held;
     };
-    /// \brief Puts the rounds `holdOutJudgedEnds` returned back at their former indices.
-    auto const restore_judged_ends = [&](std::vector<std::pair<std::size_t, ProjectileState>>& held) {
-        for (auto& [index, round] : held) {
-            next.projectiles.insert(next.projectiles.begin() + static_cast<std::ptrdiff_t>(index),
-                                    std::move(round));
-        }
-    };
+    /// \brief Puts the rounds `hold_out_judged_ends` returned back at their former indices.
+    auto const restore_judged_ends =
+        [&](std::vector<std::pair<std::size_t, ProjectileState>>& held) {
+            for (auto& [index, round] : held) {
+                next.projectiles.insert(
+                    next.projectiles.begin() + static_cast<std::ptrdiff_t>(index),
+                    std::move(round));
+            }
+        };
     // Spawn any fired projectiles before stepping, so a just-fired round takes
     // its own first stepProjectile on the tick it was created.
     for (std::size_t i = 0; i < next.agents.size(); ++i) {
