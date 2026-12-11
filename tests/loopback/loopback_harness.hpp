@@ -86,8 +86,13 @@ class LoopbackHarness {
     /// \brief The number of clients added so far.
     [[nodiscard]] std::size_t clientCount() const;
 
-    /// \brief Publishes a TeamRequest for `team` and waits until the view shows
-    ///   local.server_team == team; false when the budget ends first.
+    /// \brief Publishes a TeamRequest for `team`. For the host (who == 0) it then waits until the
+    ///   view shows local.server_team == team and returns false when the budget ends first; for a
+    ///   joining client (who >= 1) it returns true once the request is published, without
+    ///   waiting.
+    /// \detail A joining client without a body has no agent id, so its view's server_team stays 0
+    ///   until it spawns; the picked team becomes observable in the client's view after spawn.
+    ///   `budget` is unused for a client.
     /// \pre who <= clientCount().
     bool pickTeam(std::size_t who, std::uint8_t team,
                   std::chrono::milliseconds budget = k_default_budget);
@@ -98,8 +103,11 @@ class LoopbackHarness {
     ///   (initial_state = makeSpawnState(map, x_m, y_m, loadout, 0 ns), direction +x, not
     ///   reserve-only) and waits until the view shows local.has_body; false when the budget
     ///   ends first.
-    /// \pre who <= clientCount(); in a mode with teams, pickTeam(who, ...) returned true before
-    ///   (the host builds no body before a team: a spawn request sent earlier is not replayed).
+    /// \detail (x_m, y_m) is a hint: in team modes the host places the spawn itself, so the body
+    ///   may appear elsewhere.
+    /// \pre who <= clientCount(); in a mode with teams, pickTeam(who, ...) was called before
+    ///   (for the host: returned true). The host builds no body before a team: a spawn request
+    ///   sent earlier is not replayed.
     bool spawn(std::size_t who, double x_m, double y_m, Loadout const& loadout,
                std::chrono::milliseconds budget = k_default_budget);
     /// \brief Publishes a ChatRequest; a line starting with '/' is a command, as typed in the
