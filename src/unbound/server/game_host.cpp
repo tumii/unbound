@@ -1054,7 +1054,8 @@ bool GameHost::matchStateChangedSinceBroadcast() const {
     return match.phase != m_last_broadcast_phase ||
            (match.countdown_left > 0) != m_last_broadcast_countdown ||
            match.overtime != m_last_broadcast_overtime ||
-           m_server.shootoutShownLines() != m_last_broadcast_lines;
+           m_server.shootoutShownLines() != m_last_broadcast_lines ||
+           match.team_scores != m_last_broadcast_scores;
 }
 
 void GameHost::respawnLocal(PlayerState spawn, Vec3d const& direction, bool reserve_only) {
@@ -2389,14 +2390,16 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
         if (m_server.match().phase != m_last_broadcast_phase) {
             broadcastAndFeed(encodeSimRules(simRules()));
         }
-        // So must a phase flip, a ready countdown starting or stopping, an overtime change
-        // and a shootout line change on k_match_state: the clock and score row read them.
+        // So must a phase flip, a ready countdown starting or stopping, an overtime change,
+        // a shootout line change and a team score change on k_match_state: the clock and score
+        // row read them.
         if (matchStateChangedSinceBroadcast()) broadcastAndFeed(encodeMatchState(matchState()));
     }
     m_last_broadcast_phase = m_server.match().phase;
     m_last_broadcast_countdown = m_server.match().countdown_left > 0;
     m_last_broadcast_overtime = m_server.match().overtime;
     m_last_broadcast_lines = m_server.shootoutShownLines();
+    m_last_broadcast_scores = m_server.match().team_scores;
     // Reliable sub-streams: first sends, timeout resends, and the ack owed to
     // each joiner. Empty on a healthy link once everything queued is acked.
     for (Joiner& joiner : m_joiners) {

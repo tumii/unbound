@@ -1474,8 +1474,8 @@ class GameHost {
     // reliable stream of the joiner whose agent it names (at most 255 per
     // k_action_verdicts message); a verdict naming no connected joiner is dropped.
     void routeActionVerdicts();
-    // True when the match phase, whether a ready countdown runs, the overtime or the shootout
-    // lines differ from what the last k_match_state broadcast carried.
+    // True when the match phase, whether a ready countdown runs, the overtime, the shootout
+    // lines or the team scores differ from what the last k_match_state broadcast carried.
     [[nodiscard]] bool matchStateChangedSinceBroadcast() const;
     // Chat lines the local ego may see, awaiting takeLocalChat.
     std::vector<ChatLine> m_local_chat;
@@ -1494,6 +1494,10 @@ class GameHost {
     // The shootout lines the last k_match_state broadcast carried -- lets tick() send an
     // immediate k_match_state when GameServer::shootoutShownLines() changes.
     std::array<std::vector<std::uint64_t>, k_max_teams + 1> m_last_broadcast_lines{};
+    // The team scores the last k_match_state broadcast carried -- lets tick() send an immediate
+    // k_match_state when a kill, a lost life or a capture changes MatchState::team_scores, so a
+    // joiner's score row trails the host's by the link delay only.
+    std::array<std::int64_t, k_max_teams + 1> m_last_broadcast_scores{};
     // This tick's full match-event set: the underlying server's own, plus this host's own
     // k_player_joined/k_player_left -- see matchEvents(). Rebuilt every tick().
     std::vector<MatchEventData> m_match_events;
