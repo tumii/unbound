@@ -11,7 +11,7 @@ info panels and segments into --work, writes --work/assembly.json (a tools/clip_
 runs tools/clip_edit/edit.py. LESSON.md documents the lesson file, the layout and the length.
 
 Public API: LESSON_ROOT, ADVANCE_REGULAR, ADVANCE_BOLD, LessonError, text_width, wrap_text,
-load_lesson, panel_svg, summary_svg, expected_length_ms, build_edit, main.
+load_lesson, panel_svg, summary_svg, mark_svg, expected_length_ms, build_edit, main.
 """
 
 import json
@@ -22,6 +22,12 @@ import sys
 from xml.sax.saxutils import escape
 
 import assemble
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "logo"))
+
+import alphabet  # noqa: E402
+import make_logo  # noqa: E402
+import make_title  # noqa: E402
 
 LESSON_ROOT = pathlib.Path(__file__).resolve().parent
 
@@ -65,7 +71,7 @@ COUNTER = {"baseline": 120, "px": 24, "colour": "#808890"}
 KEYWORD = {"px": 40, "first": 190, "pitch": 50, "colour": GREEN}
 BODY = {"px": 30, "gap": 64, "pitch": 42, "colour": "#ffffff"}
 NOTE = {"px": 26, "gap": 72, "pitch": 36, "colour": "#b0b8c0"}
-SUMMARY_HEADING = {"baseline": 150, "px": 56}
+SUMMARY_HEADING = {"baseline": 150, "x": 960}
 SUMMARY_FIRST = 300
 SUMMARY_SPAN = 660
 SUMMARY_KEY = {"x": 200, "px": 48, "width": 520, "chars": 19}
@@ -81,6 +87,10 @@ U_TILE_SIZE = "4096x2880"
 U_CROP = {"w": 0.2556, "h": 0.179, "cy": 0.4674}
 POINT_LIMIT = 6
 TEXT_WHAT = "a non-empty string of printable ASCII, not only spaces"
+LINE_LIMIT = 6
+MARK = {"w": 320, "h": 80, "x": VIDEO_W - 320 - 8, "y": 24, "label_end": 300, "label_px": 40,
+        "gap": 12, "tri_w": 40, "tri_h": 48, "bar_w": 12, "bar_gap": 8, "opacity": 0.85,
+        "label_chars": 6}
 
 
 class LessonError(Exception):
@@ -114,12 +124,18 @@ def wrap_text(text, px, width_px, bold, where):
     return lines
 
 
+def _field_lines(value, px, where):
+    r"""\brief A body or note's lines: a list kept as it is, a text wrapped at PANEL_TEXT_W."""
+    if isinstance(value, list):
+        return list(value)
+    return wrap_text(value, px, PANEL_TEXT_W, False, where)
+
+
 def _panel_lines(keyword, body, note, where):
     r"""\brief The panel's (keyword, body, note) line lists and baselines by the panel rule."""
     keyword_lines = wrap_text(keyword, KEYWORD["px"], PANEL_TEXT_W, True, where)
-    body_lines = wrap_text(body, BODY["px"], PANEL_TEXT_W, False, where)
-    note_lines = [] if note is None else wrap_text(note, NOTE["px"], PANEL_TEXT_W, False,
-                                                     where)
+    body_lines = _field_lines(body, BODY["px"], where)
+    note_lines = [] if note is None else _field_lines(note, NOTE["px"], where)
     placed = []
     y = KEYWORD["first"]
     for i, line in enumerate(keyword_lines):
@@ -169,23 +185,61 @@ def _require(ok, where, key, what):
         raise LessonError(f"{where}: {key} must be {what}")
 
 
+def _check_field(segment, where, key, style):
+    r"""\brief Checks segment[key] (body or note) is a text or a list of 1..LINE_LIMIT texts each
+    no wider than PANEL_TEXT_W at style's size, regular; raises LessonError otherwise."""
+    value = segment[key]
+    if isinstance(value, list):
+        _require(1 <= len(value) <= LINE_LIMIT and all(_text(line) for line in value), where,
+                 key, f"a text or a list of 1 to {LINE_LIMIT} lines")
+        for j, line in enumerate(value):
+            if text_width(line, style["px"], False) > PANEL_TEXT_W:
+                raise LessonError(f"{where}: {key} line {j} is wider than {PANEL_TEXT_W} px")
+    else:
+        _require(_text(value), where, key, f"a text or a list of 1 to {LINE_LIMIT} lines")
+
+
+def _check_marks(segment, where):
+    r"""\brief Checks a split's "marks" list as load_lesson documents; raises LessonError on the
+    first violation."""
+    marks = segment["marks"]
+    if not isinstance(marks, list):
+        raise LessonError(f"{where}: marks must be a list")
+    previous_end = None
+    for j, mark in enumerate(marks):
+        mark_where = f"{where}.marks[{j}]"
+        _object(mark, mark_where)
+        _keys(mark, mark_where, ("from_ms", "to_ms", "kind", "label"))
+        _require(mark["kind"] in ("fast", "slow"), mark_where, "kind", "fast or slow")
+        _require(_text(mark["label"]) and len(mark["label"]) <= MARK["label_chars"], mark_where,
+                 "label", f"a text of at most {MARK['label_chars']} characters")
+        start, end = mark["from_ms"], mark["to_ms"]
+        if not (_is_int(start) and _is_int(end)
+                and segment["in_ms"] <= start < end <= segment["out_ms"]):
+            raise LessonError(f"{mark_where}: from_ms and to_ms must be integers with in_ms <= "
+                              "from_ms < to_ms <= out_ms")
+        if previous_end is not None and start < previous_end:
+            raise LessonError(f"{mark_where}: starts before the previous mark ends")
+        previous_end = end
+
+
 def _check_segment(segment, where, points):
     _object(segment, where)
     kind = [k for k in ("split", "grid") if k in segment]
     common = ("point", "body")
     if len(kind) != 1:
         _keys(segment, where, (), ("split", "grid", "in_ms", "out_ms", "duration_ms", *common,
-                                   "note"))
+                                   "note", "hold_ms", "marks"))
         raise LessonError(f"{where}: exactly one of split, grid")
     if kind[0] == "split":
-        _keys(segment, where, ("split", "in_ms", "out_ms", *common), ("note",))
+        _keys(segment, where, ("split", "in_ms", "out_ms", *common), ("note", "hold_ms", "marks"))
         _require(_is_file(segment["split"]), where, "split", "a file name ending in .mp4")
         _require(_is_int(segment["in_ms"]) and segment["in_ms"] >= 0, where, "in_ms",
                  "a non-negative integer")
         _require(_is_int(segment["out_ms"]) and segment["out_ms"] > segment["in_ms"], where,
                  "out_ms", "an integer above in_ms")
     else:
-        _keys(segment, where, ("grid", "duration_ms", *common), ("note",))
+        _keys(segment, where, ("grid", "duration_ms", *common), ("note", "hold_ms"))
         grid = segment["grid"]
         _require(isinstance(grid, list) and len(grid) == 9, where, "grid",
                  "a list of exactly 9 tiles")
@@ -203,9 +257,15 @@ def _check_segment(segment, where, points):
                  "duration_ms", "a positive integer")
     _require(_is_int(segment["point"]) and 1 <= segment["point"] <= len(points), where,
              "point", f"an integer from 1 to {len(points)}")
-    _require(_text(segment["body"]), where, "body", TEXT_WHAT)
+    _check_field(segment, where, "body", BODY)
     if "note" in segment:
-        _require(_text(segment["note"]), where, "note", TEXT_WHAT)
+        _check_field(segment, where, "note", NOTE)
+    if "hold_ms" in segment:
+        hold = segment["hold_ms"]
+        if not (_is_int(hold) and hold >= 0):
+            raise LessonError(f"{where}: hold_ms must be a non-negative integer")
+    if "marks" in segment:
+        _check_marks(segment, where)
     placed = _panel_lines(points[segment["point"] - 1], segment["body"], segment.get("note"),
                           where)
     if placed[-1][3] > PANEL_BOTTOM:
@@ -219,23 +279,41 @@ def load_lesson(path, point_limit=POINT_LIMIT):
      "points": list of 1..point_limit texts,
      "segments": non-empty list of
         {"split": file, "in_ms": int >= 0, "out_ms": int > in_ms, "point": int 1..len(points),
-         "body": text, "note"?: text}
+         "body": text or lines, "note"?: text or lines, "hold_ms"?: int >= 0,
+         "marks"?: list of {"from_ms": int, "to_ms": int, "kind": "fast" | "slow",
+                            "label": text of at most 6 characters}}
       or {"grid": list of exactly 9 entries, each "U" or {"file": file, "in_ms": int >= 0},
-          "duration_ms": int > 0, "point": ..., "body": ..., "note"?: ...},
+          "duration_ms": int > 0, "point": ..., "body": ..., "note"?: ..., "hold_ms"?: ...}
+          (a grid takes no "marks": the unknown-key message),
      "summary_ms": int > 0,
      "summary": list of 1..6 {"key": text, "body": text}}.
     A text is a str of printable ASCII characters (space to '~') with at least one that is not a
     space; anything else gives "<where>: <key> must be a non-empty string of printable ASCII, not
     only spaces" ("lesson: points must be a list of 1 to <point_limit> texts" for points).
+    Lines are a list of 1..6 texts, each drawn as one panel line, in order, never wrapped; a
+    body or note that is neither a text nor such a list (a list entry that is not a text
+    counts) gives "<where>: <key> must be a text or a list of 1 to 6 lines", and a line whose
+    text_width (regular, at the field's size: body 30 px, note 26 px) exceeds 328 px gives
+    "<where>: <key> line <j> is wider than 328 px" (j 0-based). hold_ms that is not an int >= 0
+    gives "<where>: hold_ms must be a non-negative integer". Marks: "<where>: marks must be a
+    list" when not a list (an empty list is allowed); per mark, "<where>.marks[<j>]: must be
+    an object", its unknown and required keys as for any level, then "kind must be fast or
+    slow", "label must be a text of at most 6 characters", "from_ms and to_ms must be
+    integers with in_ms <= from_ms < to_ms <= out_ms" (the split's in_ms and out_ms), and
+    "starts before the previous mark ends" (from_ms below the previous mark's to_ms), each
+    after "<where>.marks[<j>]: ".
+    kicker and title are each checked with alphabet.check_text right after their text check
+    (kicker first); a refusal gives "lesson: kicker: <message>" or "lesson: title: <message>".
     A file is a non-empty str without "/" or "\\", ending in ".mp4". A segment has exactly one of
     "split" and "grid". Text fit, checked with the panel and summary rules of LESSON.md: each
-    segment's panel (its point's keyword, its body, its note, wrapped by wrap_text at 328 px)
-    ends at a baseline <= 1040; each summary key has at most 19 characters and a text_width
-    (48 px bold) of at most 520 px, each body at most 52 characters and a text_width (38 px
-    regular) of at most 1000 px.
+    segment's panel (its point's keyword, its body and its note, a text wrapped by wrap_text at
+    328 px and a list taking one line per entry) ends at a baseline <= 1040; each summary key
+    has at most 19 characters and a text_width (48 px bold) of at most 520 px, each body at
+    most 52 characters and a text_width (38 px regular) of at most 1000 px.
     Checked in document order: the top-level keys (unknown first, then required), logo_from,
     kicker, title, points, segments (each: unknown keys, split/grid, required keys, then its
-    values in the order above, the tiles row-major, then its panel fit), summary_ms, summary
+    values: the kind's values (the tiles row-major), point, body, note, hold_ms, marks, then its
+    panel fit), summary_ms, summary
     (each row: keys, key, body, key length, key width, body length, body width).
     Raises LessonError on the first violation, messages "<path>: cannot read
     (<reason>)", "<path>: invalid JSON (<detail>)", "<where>: must be an object" (a level that is
@@ -245,8 +323,7 @@ def load_lesson(path, point_limit=POINT_LIMIT):
     bottom", "<where>: key is longer than 19 characters", "<where>: key is wider than 520 px",
     "<where>: body is longer than 52 characters", "<where>: body is wider than 1000 px";
     <where> is "lesson", "segments[<i>]", "segments[<i>].grid[<j>]" or
-    "summary[<i>]" (0-based). Titles and kicker are not checked against the alphabet here
-    (make_title refuses at render time)."""
+    "summary[<i>]" (0-based)."""
     try:
         text = pathlib.Path(path).read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as error:
@@ -260,8 +337,11 @@ def load_lesson(path, point_limit=POINT_LIMIT):
           ("logo_from", "kicker", "title", "points", "segments", "summary_ms", "summary"))
     _require(isinstance(lesson["logo_from"], str) and lesson["logo_from"] in assemble.LOGO_FROM,
              "lesson", "logo_from", "one of " + ", ".join(assemble.LOGO_FROM))
-    _require(_text(lesson["kicker"]), "lesson", "kicker", TEXT_WHAT)
-    _require(_text(lesson["title"]), "lesson", "title", TEXT_WHAT)
+    for key in ("kicker", "title"):
+        _require(_text(lesson[key]), "lesson", key, TEXT_WHAT)
+        problem = alphabet.check_text(lesson[key])
+        if problem is not None:
+            raise LessonError(f"lesson: {key}: {problem}")
     points = lesson["points"]
     _require(isinstance(points, list) and 1 <= len(points) <= point_limit
              and all(_text(p) for p in points), "lesson", "points",
@@ -308,9 +388,11 @@ def panel_svg(point, count, keyword, body, note):
     #808890); the keyword wrapped at 40 px bold in #8fd6a0 (first baseline 190, 50 px pitch);
     the body wrapped at 30 px in #ffffff (first baseline 64 below the last keyword baseline,
     42 px pitch); the note, when not None, wrapped at 26 px in #b0b8c0 (first baseline 72 below
-    the last body baseline, 36 px pitch). Lines are wrap_text's at 328 px (measured by
-    text_width with the Noto Sans advances), all at x 28, font-family sans-serif, in that order.
-    \pre the texts passed load_lesson's fit check. Pure."""
+    the last body baseline, 36 px pitch). A text body or note is wrapped by wrap_text at
+    328 px (measured by text_width with the Noto Sans advances); a list body or note is drawn
+    one <text> per entry, in list order, never wrapped, at the same places wrapped lines take.
+    All lines at x 28, font-family sans-serif, in that order.
+    \pre the texts passed load_lesson's checks. Pure."""
     parts = [_svg_text(PANEL_X, COUNTER["baseline"], COUNTER, False, f"{point} / {count}")]
     for style, bold, line, y in _panel_lines(keyword, body, note, "panel"):
         parts.append(_svg_text(PANEL_X, y, style, bold, line))
@@ -318,18 +400,29 @@ def panel_svg(point, count, keyword, body, note):
 
 
 def summary_svg(title, rows):
-    r"""\brief The 1920x1080 summary card as an SVG string: heading "<title> in unbound" and
-    one row per {"key", "body"} of `rows`.
-    \detail Black background; the heading centred at x 960, baseline 150, 56 px bold #ffffff.
+    r"""\brief The 1920x1080 summary card as an SVG string: the heading "<title> in Unbound" in
+    the unbound lettering and one row per {"key", "body"} of `rows`.
+    \detail Black background. The heading is make_title.line_svg(f"{title} in Unbound", uid,
+    box, scale, make_logo.SMALL_OUTLINE, "#ffffff") with scale = make_title.PX_PER_UNIT_AT_1080
+    * make_title.TAGLINE_SCALE and box = make_title.line_box(x, 150, scale, total), total being
+    alphabet.layout's width of the heading and x putting (box left + box right) / 2 at 960; the
+    document's defs hold make_logo.glow_filter("title") and the line's defs. The heading is not
+    a <text> element.
     Row k (0-based) of n sits at baseline 300 + k * pitch, pitch 180 for n <= 4 else
     floor(660 / (n - 1)), so the last baseline is at most 960; above it a 1600 x 2 rule at
     x 160, y = baseline - round(pitch * 7 / 18), #303840; the key at x 200, 48 px bold #8fd6a0
     (load_lesson keeps it within 520 px, ending at least 40 px before the body); the body at
     x 760, 38 px #ffffff (within 1000 px, so inside x 1760).
-    \pre 1 <= len(rows) <= 6 and the texts passed load_lesson's fit check. Pure."""
-    heading = {"px": SUMMARY_HEADING["px"], "colour": "#ffffff"}
-    parts = [_svg_text(FRAME_W // 2, SUMMARY_HEADING["baseline"], heading, True,
-                       f"{title} in unbound", "middle")]
+    \pre 1 <= len(rows) <= 6; alphabet.check_text(title) is None; the row texts passed
+    load_lesson's fit check. Pure."""
+    heading = f"{title} in Unbound"
+    scale = make_title.PX_PER_UNIT_AT_1080 * make_title.TAGLINE_SCALE
+    total = alphabet.layout(heading, 0.0, 0.0)[1]
+    x = SUMMARY_HEADING["x"] - total * scale / 2
+    box = make_title.line_box(x, SUMMARY_HEADING["baseline"], scale, total)
+    defs, line = make_title.line_svg(heading, "heading", box, scale, make_logo.SMALL_OUTLINE,
+                                     "#ffffff")
+    parts = [f'<defs>{make_logo.glow_filter("title")}{"".join(defs)}</defs>', line]
     n = len(rows)
     pitch = 180 if n <= 4 else SUMMARY_SPAN // (n - 1)
     key_style = {"px": SUMMARY_KEY["px"], "colour": GREEN}
@@ -344,6 +437,40 @@ def summary_svg(title, rows):
     return _svg(FRAME_W, FRAME_H, parts)
 
 
+def mark_svg(kind, label):
+    r"""\brief A 320x80 speed mark as an SVG string with a transparent background (no
+    background rect).
+    \detail For "fast" two right-pointing triangles, each 40 wide and 48 tall, the second's
+    base at the first's tip (the fast-forward symbol); for "slow" one such triangle and a
+    12 x 48 bar 8 px to its right (the step symbol). Then `label` in 40 px bold sans-serif,
+    text-anchor end at x 300, 12 px after the symbol (the label's width by text_width, bold).
+    Symbol and label are #ffffff in one group of opacity 0.85, the symbol spanning y 16-64 and
+    the label's baseline at y 54, both centred on y 40.
+    \pre kind in ("fast", "slow"); label passed load_lesson's mark check. Pure."""
+    m = MARK
+    right = m["label_end"] - text_width(label, m["label_px"], True) - m["gap"]
+    top = (m["h"] - m["tri_h"]) / 2
+    bottom = top + m["tri_h"]
+
+    def triangle(x0):
+        return (f'<path d="M {x0:.2f} {top:.2f} L {x0 + m["tri_w"]:.2f} {m["h"] / 2:.2f} '
+                f'L {x0:.2f} {bottom:.2f} Z"/>')
+
+    if kind == "fast":
+        symbol = triangle(right - 2 * m["tri_w"]) + triangle(right - m["tri_w"])
+    else:
+        x0 = right - m["tri_w"] - m["bar_gap"] - m["bar_w"]
+        symbol = (triangle(x0) + f'<rect x="{right - m["bar_w"]:.2f}" y="{top:.2f}" '
+                  f'width="{m["bar_w"]}" height="{m["tri_h"]}"/>')
+    baseline = m["h"] / 2 + round(m["label_px"] * 0.7 / 2)
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {m["w"]} {m["h"]}" '
+            f'width="{m["w"]}" height="{m["h"]}">'
+            f'<g fill="#ffffff" opacity="{m["opacity"]}">{symbol}'
+            f'<text x="{m["label_end"]}" y="{baseline:g}" font-family="sans-serif" '
+            f'font-size="{m["label_px"]}" font-weight="bold" text-anchor="end">'
+            f'{escape(label)}</text></g></svg>\n')
+
+
 def _runs(segments):
     return sum(1 for k, s in enumerate(segments)
                if k == 0 or s["point"] != segments[k - 1]["point"])
@@ -353,8 +480,9 @@ def _runs(segments):
 def expected_length_ms(timing, lesson, segment_ms):
     r"""\brief logo_ms + title_ms + sum(segment_ms) + summary_ms + ad_ms - (runs + 3) * fade_ms,
     runs = the number of maximal runs of equal "point" in lesson["segments"].
-    \pre segment_ms[k] is segment k's length in ms (0-based, len(segment_ms) == number of
-    segments). Pure."""
+    \pre segment_ms[k] is segment k's full length in ms (0-based, len(segment_ms) == number of
+    segments): its played span (split out_ms - in_ms, grid duration_ms) plus its hold_ms (0
+    when absent). Pure."""
     return (timing["logo_ms"] + timing["title_ms"] + sum(segment_ms) + lesson["summary_ms"]
             + timing["ad_ms"] - (_runs(lesson["segments"]) + 3) * timing["fade_ms"])
 
@@ -472,10 +600,15 @@ def _segment_uses(segment):
             for tile in segment["grid"] if tile != "U"]
 
 
-def _segment_ms(segment):
+def _played_ms(segment):
+    r"""\brief The played span in ms: a split's out_ms - in_ms, a grid's duration_ms."""
     if "split" in segment:
         return segment["out_ms"] - segment["in_ms"]
     return segment["duration_ms"]
+
+
+def _segment_ms(segment):
+    return _played_ms(segment) + segment.get("hold_ms", 0)
 
 
 def _fit(width, height):
@@ -483,12 +616,19 @@ def _fit(width, height):
             f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:black,setsar=1")
 
 
-def _segment_command(segment, sections, panel, u_tile, audio_file, audio_in_ms, out):
+def _segment_command(segment, sections, panel, u_tile, marks, audio_file, audio_in_ms, out):
     r"""\brief The ffmpeg argv rendering one segment to a 1920x1080, 60 fps mp4: the video area
     left, the panel at x 1536, audio from `audio_file` at `audio_in_ms` or silence when it is
-    None; the last frame is cloned so the file is never shorter than the segment."""
+    None; the source audio is cut to the played span and padded with silence to played +
+    hold_ms, so the hold is silent; the played span is cut, then its last frame (each tile's own) is
+    cloned for hold_ms plus 1 s and the result trimmed to played + hold_ms, so the hold shows the
+    last played frame and the file is never shorter than the segment. `marks` are the mark PNG
+    paths of the segment's "marks" in order, each overlaid at (MARK x, MARK y) while the
+    segment's clock is in [(from_ms - in_ms) / 1000, (to_ms - in_ms) / 1000) s."""
+    played = _played_ms(segment) / 1000
     length = _segment_ms(segment) / 1000
-    pad = f"tpad=stop_mode=clone:stop_duration=1,trim=duration={length}"
+    hold = segment.get("hold_ms", 0) / 1000
+    pad = f"tpad=stop_mode=clone:stop_duration={hold + 1},trim=duration={length}"
     inputs, filters = [], []
     if "split" in segment:
         inputs += ["-i", str(sections / segment["split"])]
@@ -510,7 +650,7 @@ def _segment_command(segment, sections, panel, u_tile, audio_file, audio_in_ms, 
                 if audio_index is None:
                     audio_index = i
                 inputs += ["-i", str(sections / tile["file"])]
-                head = (f"[{i}:v]trim=start={tile['in_ms'] / 1000}:duration={length},"
+                head = (f"[{i}:v]trim=start={tile['in_ms'] / 1000}:duration={played},"
                         f"setpts=PTS-STARTPTS,fps=60")
             filters.append(f"{head},{_fit(TILE['w'], TILE['h'])},"
                            f"pad={TILE['cell_w']}:{TILE['cell_h']}:(ow-iw)/2:(oh-ih)/2:black,"
@@ -522,13 +662,22 @@ def _segment_command(segment, sections, panel, u_tile, audio_file, audio_in_ms, 
         video_inputs = 9
     inputs += ["-loop", "1", "-i", str(panel)]
     filters.append(f"[area]pad={FRAME_W}:{FRAME_H}:0:0:black[base]")
-    filters.append(f"[base][{video_inputs}:v]overlay=x={VIDEO_W}:y=0:shortest=1,format=yuv420p"
+    base = "[base]"
+    for j, (mark, png) in enumerate(zip(segment.get("marks", ()), marks)):
+        index = video_inputs + 1 + j
+        inputs += ["-loop", "1", "-t", f"{length + 1}", "-i", str(png)]
+        start = (mark["from_ms"] - segment["in_ms"]) / 1000
+        end = (mark["to_ms"] - segment["in_ms"]) / 1000
+        filters.append(f"{base}[{index}:v]overlay=x={MARK['x']}:y={MARK['y']}:shortest=1:"
+                       f"enable='gte(t,{start})*lt(t,{end})'[mark{j}]")
+        base = f"[mark{j}]"
+    filters.append(f"{base}[{video_inputs}:v]overlay=x={VIDEO_W}:y=0:shortest=1,format=yuv420p"
                    "[v]")
     if audio_file is None:
         inputs += ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]
-        filters.append(f"[{video_inputs + 1}:a]atrim=duration={length}[a]")
+        filters.append(f"[{video_inputs + 1 + len(marks)}:a]atrim=duration={length}[a]")
     else:
-        filters.append(f"[{audio_index}:a]atrim=start={audio_in_ms / 1000},"
+        filters.append(f"[{audio_index}:a]atrim=start={audio_in_ms / 1000}:duration={played},"
                        f"asetpts=PTS-STARTPTS,aresample=48000,apad,atrim=duration={length}[a]")
     return ["ffmpeg", "-y", "-v", "error", *inputs, "-filter_complex", ";".join(filters),
             "-map", "[v]", "-map", "[a]", "-t", f"{length}", "-r", "60", "-c:v", "libx264",
@@ -556,7 +705,8 @@ def main(argv):
     check, so a git failure for a needed default exits 2 and no exit-3 line is printed);
     3 files missing, one "lesson: missing <path>" per file in segment order (tiles
     row-major, each path once), or a capture shorter than its use ("lesson: <path> is <m> ms,
-    shorter than <n> ms", one line per use), or a segment or summary_ms not longer than fade_ms
+    shorter than <n> ms", one line per use; a use needs the played span only, a hold needs no
+    more capture), or a segment or summary_ms not longer than fade_ms
     ("lesson: segments[<i>] is <m> ms, not longer than fade_ms", "lesson: summary_ms is <m> ms,
     not longer than fade_ms"), nothing rendered. Those checks run in that order, each group
     stopping the run after its lines. All messages to stdout; a failed tool's own stderr passes
@@ -566,16 +716,20 @@ def main(argv):
     --still, with and without --color <logo_from>), title.png (make_title <title> --kicker
     <kicker>), u_tile.png (make_title U --tagline "" --size 4096x2880, only when a grid has a "U"
     tile; the grid crops it around the glyph so the U fills about 80 % of its tile's height),
-    panel_<k>.png (rsvg-convert of panel_svg on stdin, 384x1080), summary.png (rsvg-convert of
+    panel_<k>.png (rsvg-convert of panel_svg on stdin, 384x1080), mark_<k>_<j>.png per split
+    mark (k 1-based, j 0-based; rsvg-convert of mark_svg, 320x80), summary.png (rsvg-convert of
     summary_svg, 1920x1080), ad.png (make_ad, as assemble), then per segment k
     an ffprobe of its audio source's audio streams (a split's capture, a grid's first file tile
     row-major; skipped for a grid without a file tile) and segment_<k>.mp4 (ffmpeg, 1920x1080,
     60 fps, H.264 yuv420p, crf assemble.OUTPUT["crf"], AAC 48 kHz; silence when the source has
-    no audio stream), then assembly.json, then edit.py writes OUT; prints "lesson: wrote <out>
-    (<ms> ms)" with expected_length_ms. Every tool runs through subprocess.run with an argv list
-    and no shell (the Python tools as [sys.executable, <repo>/tools/...]); a failed one stops
-    the run before the next. The dry run measures, prints build_edit's list (json, indent 2)
-    and writes nothing."""
+    no audio stream; each mark overlaid at (1536 - 328, 24) while the segment's clock t is in
+    [(from_ms - in_ms) / 1000, (to_ms - in_ms) / 1000) s; a segment with hold_ms renders to
+    played + hold_ms ms, its last hold_ms showing the last played frame, each tile's own for a
+    grid, with the panel and silence), then assembly.json, then edit.py writes OUT; prints
+    "lesson: wrote <out> (<ms> ms)" with expected_length_ms. Every tool runs through
+    subprocess.run with an argv list and no shell (the Python tools as
+    [sys.executable, <repo>/tools/...]); a failed one stops the run before the next. The dry
+    run measures, prints build_edit's list (json, indent 2) and writes nothing."""
     parsed = _parse_args(argv)
     if parsed is None:
         print(USAGE)
@@ -674,6 +828,11 @@ def main(argv):
         renders.append(("rsvg-convert",
                         ["rsvg-convert", "-w", str(PANEL_W), "-h", str(FRAME_H), "-o",
                          str(work / f"panel_{k}.png")], document))
+        for j, mark in enumerate(segment.get("marks", ())):
+            renders.append(("rsvg-convert",
+                            ["rsvg-convert", "-w", str(MARK["w"]), "-h", str(MARK["h"]), "-o",
+                             str(work / f"mark_{k}_{j}.png")],
+                            mark_svg(mark["kind"], mark["label"])))
     renders.append(("rsvg-convert",
                     ["rsvg-convert", "-w", str(FRAME_W), "-h", str(FRAME_H), "-o",
                      assets["summary"]], summary_svg(lesson["title"], lesson["summary"])))
@@ -700,7 +859,8 @@ def main(argv):
                 return 1
             if not audio:
                 source = None
-        command = _segment_command(segment, sections, work / f"panel_{k}.png", u_tile,
+        marks = [work / f"mark_{k}_{j}.png" for j in range(len(segment.get("marks", ())))]
+        command = _segment_command(segment, sections, work / f"panel_{k}.png", u_tile, marks,
                                    source, source_in, assets[f"segment_{k}"])
         if _run_tool("ffmpeg", command) is None:
             return 1

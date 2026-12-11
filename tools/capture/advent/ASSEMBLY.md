@@ -88,7 +88,7 @@ The frame number at 60 fps is `round(t_ms * 60 / 1000)`. Extract with
 | logo start | `logo_hold_ms / 2` = 150 ms | the logo in the start colour |
 | logo fade | `logo_hold_ms + logo_fade_ms / 2` = 800 ms | the logo half way to green |
 | logo green | `(logo_hold_ms + logo_fade_ms + logo_ms - fade_ms) / 2` = 1500 ms | the logo in green |
-| title 1, 2, 3 | middle of the clip | the title with "in unbound" under it |
+| title 1, 2, 3 | middle of the clip | the title with "in Unbound" under it |
 | feature, gameplay, shenanigans | middle of the clip | the section |
 | ad | middle of the clip | the ad card: "Unbound", three lines, "- tumi" |
 | fade 1 to 7 | `start_k + fade_ms / 2` for k = 2 to 8 | dark |
