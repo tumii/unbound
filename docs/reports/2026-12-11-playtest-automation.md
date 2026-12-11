@@ -1,4 +1,4 @@
-Next: D7, O2
+Next: D10, O2
 
 # Playtest automation series
 
@@ -12,8 +12,8 @@ Runway: PLAN-RUNWAY-playtest-automation. Pieces in the runway's order, starting 
 - D4: the checker's 55 findings on PLAYTEST.md were all fixed in the file; `/info` (3 steps) is a URL path of the `--configure` server, not a chat command, so those steps now name the configure page's info tab instead of teaching the checker URLs.
 - D5: F4 and F8 have no binding; KEYS.md gained a row for them rather than rewording the steps that check they do nothing. Spectate steps that said F8 now say 8 on the spawn screen.
 - D6: the tester's last two contract gaps on PA-1 (the catalogue root of `playtest_errors` is unstated; `main`'s default skip and `cannot read` line untested because they need git) stay as nits; no third round.
-
-## Open points
+- D7: PA-2 retires only what its expectations cover: P-WPN-02 keeps "stepping into an already armed mine" (trace_f's walker is inside the radius before the mine exists), P-REP-19 keeps the kill time (about 2.2 s; the lead expectation counts the kill but not when).
+- D8: PA-2 round 1 sends the reflowed header (M1) to the coder with the reviewer's doc nits riding along, and the drift guard's 9 missing agent fields (M2) to the tester.
 
 - O1: `configs/tester.server.cfg` (untracked, yours) sets `map_path = maps/arx_novena_ta.ubdmap`, which names no map file.
 
@@ -34,4 +34,22 @@ MERGED 39604c4, 992 unit + 22 smoke tests.
 - worktree and branch: removed.
 - journals: none.
 
+### PLAN-scene-trace-expect (PA-2)
+
+Scene scripts state `# expect:` bands and relations over the trace; `scene_trace --expect` checks them (exit 6 on a failure) and `scene_trace_test` makes a script a Bazel test; four scenes carry expectations and retire P-MOV-25's 60 m fall bullet, the leaving half of a P-WPN-02 clause and P-REP-19's outcome checks. Coder, tester, reviewer (two must-fix: a header garbled by the comment reflow, a drift guard missing nine agent fields), one fix round; the comment-only coder fix was judged by the orchestrator without a second reviewer run.
+
+MERGED 4e3dd72, 997 unit + 22 smoke tests.
+- STATUS: unchanged (scene viewer detail lives in status/maps.md).
+- status/maps.md: touched, scene viewer bullet (expectations, exit codes, scene_trace_test).
+- issues: touched, ISSUE 26-12-11-87 filed (run_scene_test.sh guard), code link added.
+- PLAYTEST: touched, P-MOV-25 one bullet retired, P-WPN-02 and P-REP-19 reduced to what the expectations do not cover; 843 open steps, none added.
+- KEYS: unchanged (no binding).
+- MAP: touched, tools/scene_viewer line.
+- plan file: deleted; runway PA-2 section trimmed to follow-ups, State updated.
+- worktree and branch: removed.
+- journals: none.
+
 ## Points of attention
+
+- The pre-commit comment reflow merges two-column tables and grammar lines in Doxygen; a contract with a table needs one entry per line or a `clang-format off` block, and the coder should read the committed text after the hook.
+- A planner running as a subagent cannot run Python (its hook) or spawn the prober, so its counts are grep estimates (PA-1 estimated about 150 findings; the checker found 55).

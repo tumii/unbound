@@ -26,7 +26,6 @@ Settings: local roam on `maps/ubdev_rolling_hills.map.ubd` (NW speed park), `ren
   - Whether the light and medium dashes are worth their energy in a fight: judge for ISSUE 26-12-11-70.
 - P-MOV-24 Explosive jumps: a medium disc-jumps with disc M and a heavy with disc L from flat ground; a light jumps with an impulse grenade at its feet. Correct: each rises clearly higher than the same suit's plain jump from flat ground, and the health bar drops by a small share only. Wrong: a hop no higher than a plain jump, or a jump that costs as much health as a direct hit of that weapon on that suit.
 - P-MOV-25 Landings and crashes by contact (`testbed`, 3D, light, then heavy):
-  - Jet straight up about 60 m and fall flat onto open ground, no ski: about a quarter of the armor gone, alive (about 33 m/s at touchdown). Wrong: dead. Over-corrected: nothing lost.
   - Jet hard into a building wall head on (HUD `speed_unit kmh`, about 150 km/h): about a third of the armor; at about 210 km/h a little over half.
   - Ski down a slope and land a jump at a shallow angle: armor loss only on hard steep landings (ski softening: P-MOV-26).
   - `bots 1`: crash into a standing heavy bot at about 40 m/s: the light loses about 29 % armor and the heavy about 4 % (both take about 144 hp).
@@ -138,7 +137,7 @@ Settings: local or `--host` + joiner, `testbed`, bots on, unless stated.
   - Refund: local on `testbed`, roam, protector on the arm. Charge a throw, then release it and press dash in the same instant: the turret does not appear, the arm HUD still shows it ready, and after the dash's overcharge ends you can throw it at once. Wrong: the count drops with nothing thrown, or the arm stays on cooldown.
   - Joiner sees barrel track shots.
 - P-WPN-02 Mines: light, grenade chassis = ground_mine, F.
-  - Orange disc ~0.7 m ahead; the placer gets no grace: thrown at your feet and walked away from at once, it arms after 3 s with nobody inside and nothing happens; stand by it 4 s, then walk away: it explodes; a teammate or enemy stepping in then out detonates it as they leave; standing on it or pistol shot detonates; two mines 1 m apart chain in one tick. Throw one at your feet on each suit and walk away at once: judge the 3 s for ISSUE 26-12-11-24.
+  - Orange disc ~0.7 m ahead; the placer gets no grace: thrown at your feet and walked away from at once, it arms after 3 s with nobody inside and nothing happens; stand by it 4 s, then walk away: it explodes; a teammate or enemy stepping onto an already armed mine and out again detonates it as they leave; standing on it or pistol shot detonates; two mines 1 m apart chain in one tick. Throw one at your feet on each suit and walk away at once: judge the 3 s for ISSUE 26-12-11-24.
   - Hover mine (chassis = mine): arcs, hangs after 1 s, explodes as you jet away; over the bounds grid vanishes on settling, no blast.
   - Chaingun on a bouncing grenade detonates it.
   - A mine from 40 m and more, and a turret at 20 m: judge their read for ISSUE 26-09-19-00 (a), (e) and ISSUE 26-09-07-03.
@@ -1775,8 +1774,8 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - CTF: "Fastest grab" shows the grabber's view of the grab. Count and ratio awards are not clickable.
   - Wrong: wrong moment or player, the K/M death prompt, or the game thinking you died.
 
-- P-REP-19 Lead aim (`bazel build //tools/scene_viewer:scene_trace //tools/scene_viewer:scene_viewer`): run `tools/scene_viewer/scenes/trace_g_aim_lead.sh`; the digest reads a `kill` line (Alpha kills Bravo with impaler_m at about 2.2 s). Then, outside the sandbox, run `scene_viewer` with the script's args minus `--digest`, plus `--camera side --at 600,800,1000,1200`, and once more with `aim_lead:1:120` in place of `aim_lead:1`.
-  - Correct: the gun turns to a point ahead of the strafing target and bolts meet its body. With `:120` the turn-in is visibly smoothed and the bolts trail the target and miss (no kill): the lag trails a crossing target by design.
+- P-REP-19 Lead aim (`bazel build //tools/scene_viewer:scene_trace //tools/scene_viewer:scene_viewer`): `trace_g_aim_lead_expect_test` checks that the lead kills and the lag misses, but not when: the trace's kill lands at about 2.2 s. Outside the sandbox, run `scene_viewer` with the args of `tools/scene_viewer/scenes/trace_g_aim_lead.sh` minus `--digest`, plus `--camera side --at 600,800,1000,1200`, and once more with `aim_lead:1:120` in place of `aim_lead:1`.
+  - Correct: the gun turns to a point ahead of the strafing target and bolts meet its body. With `:120` the turn-in is visibly smoothed and the bolts trail the target and miss: the lag trails a crossing target by design.
   - Wrong: without lag, bolts pass behind the target or the gun points at the body as with `aim_at`.
   - Over-corrected: bolts pass in front of the target.
 
