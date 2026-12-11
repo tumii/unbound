@@ -37,13 +37,16 @@ python3 tools/capture/advent/lesson.py NN [--sections DIR] [--work DIR] [--out F
 ```
 
 - `logo_from`: the logo's start colour, a token of `assemble.LOGO_FROM`.
-- `kicker`, `title`: the title card's small top line and big title, in the logo alphabet (lowercase a to z, 0 to 9, `.`, `-`, space, capital `U`); the tagline is `in unbound`.
+- `kicker`, `title`: the title card's small top line and big title, in the logo alphabet (lowercase a to z, 0 to 9, `.`, `-`, space, capital `U`), checked when the lesson loads; the tagline is `in Unbound`, its right end under the end of the wider of title and kicker.
 - `points`: 1 to 6 keywords; a segment's `point` (1-based) picks its keyword and its counter `point / N`.
 - `segments`: each has exactly one of
   - `split`: a capture file, played over `[in_ms, out_ms)`;
   - `grid`: exactly 9 tiles, each `"U"` (the logo's U, still) or `{"file", "in_ms"}` (plays `[in_ms, in_ms + duration_ms)`).
 
-  plus `body` and an optional `note` for the info panel.
+  plus `body` and an optional `note` for the info panel, and an optional `hold_ms`.
+- `body` and `note` are each a text, wrapped to the panel, or a list of 1 to 6 texts, each drawn as one line in order and never wrapped; a listed line wider than 328 px is refused.
+- `hold_ms` (integer, at least 0, default 0): after the played span the segment shows its last played frame for `hold_ms` more, with the panel and silence; a grid holds each tile's own last frame. The capture only needs to cover the played span.
+- `marks` (split only, optional): a list of speed marks `{"from_ms", "to_ms", "kind", "label"}`, times in the capture's clock with `in_ms <= from_ms < to_ms <= out_ms`, each starting at or after the previous one's `to_ms`; `kind` is `fast` (two right-pointing triangles, fast-forward) or `slow` (a triangle and a bar, step); `label` is a text of at most 6 characters, e.g. `x2`, `x0.5`. While the played capture time is in `[from_ms, to_ms)` the mark shows in the video area's top-right corner; the hold never shows one.
 - A file is a name without `/` or `\` ending in `.mp4`.
 - Every text (`kicker`, `title`, points, bodies, notes, summary keys and bodies) is printable ASCII (space to `~`) and not only spaces.
 - `summary`: 1 to 6 rows, a `key` of at most 19 characters and 520 px, a `body` of at most 52 characters and 1000 px (widths as below).
@@ -65,9 +68,11 @@ Info panel (384 × 1080, black, text at x 28, 328 px wide):
 | body | 30 px | `#ffffff` | 64 below the last keyword baseline, pitch 42 |
 | note | 26 px | `#b0b8c0` | 72 below the last body baseline, pitch 36 |
 
-The last baseline must be at most 1040, else the lesson is refused.
+The last baseline must be at most 1040, else the lesson is refused. A listed body or note takes the places wrapped lines take.
 
-Summary card (1920 × 1080, black): heading `<title> in unbound` centred at x 960, baseline 150, 56 px bold white. Row k (0-based) of n sits at baseline `300 + k * pitch`, pitch 180 for n ≤ 4, else `floor(660 / (n - 1))`; a 1600 × 2 rule `#303840` at x 160, `round(pitch * 7 / 18)` above the baseline; the key at x 200 (48 px bold, green, one line, at most 520 px so it ends 40 px before the body), the body at x 760 (38 px white, one line, at most 1000 px, inside x 1760).
+Speed mark (`mark_<k>_<j>.png`, 320 × 80, transparent): the symbol (each triangle 40 × 48; the slow bar 12 × 48, 8 px after its triangle) then the label in 40 px bold sans, 12 px apart, white at opacity 0.85, centred on y 40, the label ending at x 300. It is overlaid at (1536 − 328, 24), right of the HUD speed gauges and above the scene.
+
+Summary card (1920 × 1080, black): heading `<title> in Unbound` in the logo lettering (`make_title.line_svg`, small outline, white glow) at the title card's tagline size (`PX_PER_UNIT_AT_1080 * TAGLINE_SCALE` px per letter unit), its visible span centred on x 960, baseline 150. Row k (0-based) of n sits at baseline `300 + k * pitch`, pitch 180 for n ≤ 4, else `floor(660 / (n - 1))`; a 1600 × 2 rule `#303840` at x 160, `round(pitch * 7 / 18)` above the baseline; the key at x 200 (48 px bold, green, one line, at most 520 px so it ends 40 px before the body), the body at x 760 (38 px white, one line, at most 1000 px, inside x 1760).
 
 Split: the capture scaled to fit 1536 × 1080 keeping its aspect, centred on black. Grid: tile i in cell (i mod 3, i div 3) at (512 · column, 360 · row), its content fitted to 508 × 356 and centred, so a 2 px black border separates the tiles. A `"U"` tile is `make_title.py U --tagline "" --size 4096x2880`, cropped around the glyph so the U fills about 80 % of the tile's height. A split takes its capture's audio, a grid that of its first file tile; silence without an audio stream or without a file tile.
 
@@ -80,4 +85,4 @@ The title, the first segment, every segment whose `point` differs from the previ
 length = logo_ms + title_ms + sum(segments) + summary_ms + ad_ms - (runs + 3) * fade_ms
 ```
 
-`runs` is the number of maximal runs of equal `point` among consecutive segments; a split lasts `out_ms - in_ms`, a grid `duration_ms`.
+`runs` is the number of maximal runs of equal `point` among consecutive segments; a split lasts `out_ms - in_ms`, a grid `duration_ms`, each plus its `hold_ms`.
