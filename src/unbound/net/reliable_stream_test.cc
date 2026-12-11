@@ -628,9 +628,11 @@ TEST(ReliableStreamKarnTest, ACumulativeAckOverACleanAndAResentPayloadFeedsNothi
         ReliableStreamConfig{.initial_rto_ticks = 2, .min_rto_ticks = 2, .max_rto_ticks = 2});
     sender.send(payload(1));
     (void)sender.drainOutgoing(0);
-    ASSERT_EQ(envelopeSeqs(sender.drainOutgoing(2)), std::vector<std::uint64_t>{1});  // resent
+    // Resent.
+    ASSERT_EQ(envelopeSeqs(sender.drainOutgoing(2)), std::vector<std::uint64_t>{1});
     sender.send(payload(2));
-    ASSERT_EQ(envelopeSeqs(sender.drainOutgoing(3)), std::vector<std::uint64_t>{2});  // clean
+    // Clean.
+    ASSERT_EQ(envelopeSeqs(sender.drainOutgoing(3)), std::vector<std::uint64_t>{2});
     sender.onReliableAck(encodeReliableAck(2));
     (void)sender.drainOutgoing(4);
     EXPECT_EQ(sender.unackedCount(), 0U);
@@ -644,7 +646,8 @@ TEST(ReliableStreamKarnTest, AHeldCleanSampleSurvivesALaterAckThatHoldsNothing) 
     ReliableStream sender(rttConfig());
     sender.send(payload(1));
     (void)sender.drainOutgoing(0);
-    sender.send(payload(2));  // never drained
+    // Never drained.
+    sender.send(payload(2));
     sender.onReliableAck(encodeReliableAck(1));
     sender.onReliableAck(encodeReliableAck(2));
     (void)sender.drainOutgoing(10);
@@ -760,7 +763,8 @@ TEST(ReliableStreamBackoffTest, ResetClearsTheBackoff) {
     ReliableStream sender(config);
     sender.send(payload(1));
     (void)sender.drainOutgoing(0);
-    (void)resendTicks(sender, 1, 60);  // several unanswered timeouts
+    // Several unanswered timeouts.
+    (void)resendTicks(sender, 1, 60);
     sender.reset();
     sender.send(payload(1));
     (void)sender.drainOutgoing(100);
@@ -875,7 +879,8 @@ TEST(ReliableStreamFastRetransmitTest, AnAckAfterTheNextSendResendsTheFrontOnceB
     std::int64_t const rto = rig.sender.rtoTicks();
     auto const expected_tick = static_cast<std::int64_t>(std::floor(rig.threshold())) + 1;
     ASSERT_LT(expected_tick, rto) << "the rig must separate the fast copy from the timeout";
-    rig.sender.onReliableAck(encodeReliableAck(0));  // a non-advancing ack, timed at tick 2
+    // A non-advancing ack, timed at tick 2.
+    rig.sender.onReliableAck(encodeReliableAck(0));
     auto const ticks = resendTicks(rig.sender, 2, rto - 1);
     ASSERT_TRUE(ticks.contains(1));
     EXPECT_EQ(ticks.at(1), std::vector<std::int64_t>{expected_tick});
@@ -891,7 +896,8 @@ TEST(ReliableStreamFastRetransmitTest, NeverASecondFastCopy) {
     FastRetransmitRig rig(rttConfig());
     std::int64_t const rto = rig.sender.rtoTicks();
     rig.sender.onReliableAck(encodeReliableAck(0));
-    (void)resendTicks(rig.sender, 2, rto - 1);  // the fast copy
+    // The fast copy.
+    (void)resendTicks(rig.sender, 2, rto - 1);
     // Fresh non-advancing acks keep arriving; only the timeout may send seq 1 again.
     std::vector<std::int64_t> later;
     for (std::int64_t t = rto; t < 2 * rto; ++t) {
@@ -918,7 +924,8 @@ TEST(ReliableStreamFastRetransmitTest, ReorderingAloneSendsNoFastCopy) {
     ASSERT_GT(arrives, 3);
     std::vector<std::int64_t> copies;
     for (std::int64_t t = 2; t < 40; ++t) {
-        if (t == 3) rig.sender.onReliableAck(encodeReliableAck(0));  // seq 2's, before seq 1
+        // Seq 2's, before seq 1.
+        if (t == 3) rig.sender.onReliableAck(encodeReliableAck(0));
         if (t == arrives) rig.sender.onReliableAck(encodeReliableAck(2));
         for (std::uint64_t seq : envelopeSeqs(rig.sender.drainOutgoing(t))) {
             if (seq == 1) copies.push_back(t);
@@ -981,7 +988,8 @@ TEST(ReliableStreamRideAlongTest, TheCapTakesTheOldestCandidatesAndTheRestMissTh
     ReliableStream sender(config);
     for (std::uint64_t i = 1; i <= 5; ++i) sender.send(payload(i));
     (void)sender.drainOutgoing(0);
-    (void)sender.drainOutgoing(4);  // one copy uses every offset: all five expired, none due
+    // One copy uses every offset: all five expired, none due.
+    (void)sender.drainOutgoing(4);
     sender.send(payload(6));
     (void)sender.drainOutgoing(5);
     EXPECT_EQ(envelopeSeqs(sender.drainOutgoing(6)), (std::vector<std::uint64_t>{1, 2, 3, 6}));
@@ -993,7 +1001,8 @@ TEST(ReliableStreamRideAlongTest, TheCapIsSharedWithTimeoutResendsOldestFirst) {
     ReliableStream sender(config);
     for (std::uint64_t i = 1; i <= 5; ++i) sender.send(payload(i));
     (void)sender.drainOutgoing(0);
-    (void)sender.drainOutgoing(4);  // all five expired at 4
+    // All five expired at 4.
+    (void)sender.drainOutgoing(4);
     sender.send(payload(6));
     (void)sender.drainOutgoing(10);
     // 1..3 ride along at 11 (capped); 4 and 5 keep their last send at 4.
@@ -1006,7 +1015,8 @@ TEST(ReliableStreamRideAlongTest, TheCapIsSharedWithTimeoutResendsOldestFirst) {
 
 TEST(ReliableStreamRideAlongTest, ARideAlongCopyOfADueFrontDoublesTheNextInterval) {
     ReliableStreamConfig config = rideConfig(true);
-    config.max_rto_ticks = 100;  // room above the timeout for the doubling
+    // Room above the timeout for the doubling.
+    config.max_rto_ticks = 100;
     ReliableStream sender(config);
     // A's timeout is due at 24, when B sends its first send; B's copies at 25, 26 and 28 pull A
     // along without being due.
@@ -1042,7 +1052,8 @@ TEST(ReliableStreamRideAlongTest, WithEmptyOffsetsTheFlagChangesNothing) {
 TEST(ReliableStreamRideAlongTest, AFirstSendPullsAnExpiredPayloadInTheSameCall) {
     ReliableStream sender(rideConfig(true));
     sender.send(payload(1));
-    for (std::int64_t t = 0; t <= 4; ++t) (void)sender.drainOutgoing(t);  // A uses every offset
+    // A uses every offset.
+    for (std::int64_t t = 0; t <= 4; ++t) (void)sender.drainOutgoing(t);
     EXPECT_TRUE(envelopeSeqs(sender.drainOutgoing(7)).empty()) << "A is expired, not due";
     sender.send(payload(2));
     EXPECT_EQ(envelopeSeqs(sender.drainOutgoing(8)), (std::vector<std::uint64_t>{1, 2}));
@@ -1076,6 +1087,48 @@ TEST(ReliableStreamSteadyLinkTest, WithEmptyOffsetsAnAckBeforeTheTimeoutMeansOne
     }
     ASSERT_EQ(sent.size(), 150U);
     for (auto const& [seq, n] : sent) EXPECT_EQ(n, 1) << "seq " << seq;
+}
+
+// --- Two clocked calls at the same tick ---
+
+// A payload sent at 0 and drained every tick to 4 has used every offset of rideConfig.
+void expireFirstPayload(ReliableStream& sender) {
+    sender.send(payload(1));
+    for (std::int64_t t = 0; t <= 4; ++t) (void)sender.drainOutgoing(t);
+}
+
+TEST(ReliableStreamSameTickTest, AnExpiredPayloadGoesOutOnceAcrossAnEarlyCopyThenAFirstSend) {
+    ReliableStream sender(rideConfig(true));
+    expireFirstPayload(sender);
+    sender.send(payload(2));
+    (void)sender.drainOutgoing(10);
+    std::vector<std::uint64_t> both = envelopeSeqs(sender.drainOutgoing(11));
+    ASSERT_NE(std::find(both.begin(), both.end(), 2U), both.end()) << "B's offset-1 copy";
+    sender.send(payload(3));
+    std::vector<std::uint64_t> const second = envelopeSeqs(sender.drainOutgoing(11));
+    both.insert(both.end(), second.begin(), second.end());
+    EXPECT_EQ(std::count(both.begin(), both.end(), 1U), 1);
+    EXPECT_EQ(std::count(both.begin(), both.end(), 2U), 1);
+    EXPECT_EQ(std::count(both.begin(), both.end(), 3U), 1);
+}
+
+TEST(ReliableStreamSameTickTest, AFirstSendInASecondCallPullsWhatTheIdleFirstCallLeft) {
+    ReliableStream sender(rideConfig(true));
+    expireFirstPayload(sender);
+    EXPECT_TRUE(envelopeSeqs(sender.drainOutgoing(7)).empty());
+    sender.send(payload(2));
+    EXPECT_EQ(envelopeSeqs(sender.drainOutgoing(7)), (std::vector<std::uint64_t>{1, 2}));
+}
+
+TEST(ReliableStreamSameTickTest, ASecondCallSendsTheCappedOutTimeoutsAndRepeatsNothing) {
+    ReliableStreamConfig config = rideConfig(true);
+    config.max_resends_per_drain = 3;
+    ReliableStream sender(config);
+    for (std::uint64_t i = 1; i <= 5; ++i) sender.send(payload(i));
+    for (std::int64_t t = 0; t <= 4; ++t) (void)sender.drainOutgoing(t);
+    EXPECT_EQ(envelopeSeqs(sender.drainOutgoing(24)), (std::vector<std::uint64_t>{1, 2, 3}));
+    EXPECT_EQ(envelopeSeqs(sender.drainOutgoing(24)), (std::vector<std::uint64_t>{4, 5}));
+    EXPECT_TRUE(envelopeSeqs(sender.drainOutgoing(24)).empty());
 }
 
 }  // namespace
