@@ -47,6 +47,8 @@ struct CrosshairShaftEnd {
 [[nodiscard]] CrosshairShaftEnd crosshairShaftEnd(float authored_to_y, float drop_px,
                                                   float viewport_h_px);
 
+/// \todo ISSUE 26-12-11-02 Capped max-range shaft: the chevron reads as an arrow, not as "range
+/// continues"
 /// \brief A downward chevron with its tip at `tip`: `{tip.x - x, tip.y - x} -> tip` and
 ///   `{tip.x + x, tip.y - x} -> tip` (`x = k_crosshair_out_of_reach_px`, so the strokes are at 45
 ///   degrees and the chevron is as wide as the out-of-reach X). Drawn at a capped shaft's end: the
