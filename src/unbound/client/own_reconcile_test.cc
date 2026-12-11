@@ -27,7 +27,7 @@
 #include "unbound/test_support/quantity_matchers.hpp"
 
 // GameClient's reconciliation of its own actions (game_client.hpp: the predicted history,
-// applySnapshot's history hit and miss, applyVerdicts, endOwnRound), each against an uninterrupted
+// applySnapshot's history hit and miss, applyVerdicts, endRound), each against an uninterrupted
 // twin client that predicted the same inputs and never applied a snapshot.
 namespace unbound {
 namespace {
@@ -537,7 +537,7 @@ TEST(OwnReconcileTest, ARejectedPlacementsDeployableLeavesAtOnce) {
                              [placed](DeployableState const& d) { return d.spawn.id == placed; }));
 }
 
-// ---- endOwnRound --------------------------------------------------------------------------------
+// ---- endRound --------------------------------------------------------------------------------
 
 TickPoint tickAt(int t) { return tickFromNanos(static_cast<std::int64_t>(t) * k_test_tick_ns); }
 
@@ -548,7 +548,7 @@ TEST(OwnReconcileTest, AnEndedRoundLeavesAtOnceAndNoEarlierSnapshotBringsItBack)
     for (bool const full : {false, true}) {
         SCOPED_TRACE(full ? "full" : "lean");
         GameClient client = up.client();
-        client.endOwnRound(id, tickAt(end));
+        client.endRound(id, tickAt(end));
         EXPECT_FALSE(hasRound(client.state(), id));
         WorldState auth = up.run.held[static_cast<std::size_t>(end - 2)];
         ASSERT_TRUE(hasRound(auth, id)) << "test setup: the snapshot carries the round";
@@ -563,7 +563,7 @@ TEST(OwnReconcileTest, AnEndTickAheadOfThePredictionKeepsTheRoundUntilPredictPas
     ShotUp const up;
     std::uint64_t const id = up.fire.first_projectile_id;
     GameClient client = up.client();
-    client.endOwnRound(id, tickAt(k_ticks + 2));
+    client.endRound(id, tickAt(k_ticks + 2));
     EXPECT_TRUE(hasRound(client.state(), id));
     (void)client.predict(up.input(k_ticks + 1));
     (void)client.predict(up.input(k_ticks + 2));
@@ -576,8 +576,8 @@ TEST(OwnReconcileTest, ASecondCallKeepsTheEarlierEndTick) {
     ShotUp const up;
     std::uint64_t const id = up.fire.first_projectile_id;
     GameClient client = up.client();
-    client.endOwnRound(id, tickAt(k_ticks + 1));
-    client.endOwnRound(id, tickAt(k_ticks + 5));
+    client.endRound(id, tickAt(k_ticks + 1));
+    client.endRound(id, tickAt(k_ticks + 5));
     (void)client.predict(up.input(k_ticks + 1));
     (void)client.predict(up.input(k_ticks + 2));
     EXPECT_FALSE(hasRound(client.state(), id));
@@ -594,7 +594,7 @@ TEST(OwnReconcileTest, EndingARoundThePredictionAlsoEndedChangesNothing) {
     for (int s = tickIndex(fire->tick); s <= last; ++s) {
         SCOPED_TRACE(s);
         GameClient client = predicted(d.initial, d.input, k_ticks);
-        client.endOwnRound(id, tickAt(last));
+        client.endRound(id, tickAt(last));
         expectSameWorld(client.state(), d.twin.state());
         client.applySnapshot(lean(d.run.held[static_cast<std::size_t>(s)]), /*full=*/false);
         expectSameWorld(client.state(), d.twin.state());
@@ -606,7 +606,7 @@ TEST(OwnReconcileTest, AFullApplyAtOrAfterTheEndTickForgetsTheEndedRound) {
     std::uint64_t const id = up.fire.first_projectile_id;
     GameClient client = up.client();
     int const end = up.fire_tick + 3;
-    client.endOwnRound(id, tickAt(end));
+    client.endRound(id, tickAt(end));
     client.applySnapshot(up.run.held[static_cast<std::size_t>(end)], /*full=*/true);
     // A later full snapshot that carries a round of that id again keeps it: the id is forgotten.
     client.applySnapshot(up.run.held[k_ticks], /*full=*/true);
