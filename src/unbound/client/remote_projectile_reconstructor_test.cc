@@ -3465,5 +3465,190 @@ TEST(RemoteRoundJudge, ANotedAttachingContactWithoutAnAttachIsShownAgainAfterThe
     EXPECT_LT(toNanos(*back - ref->tick), toNanos(k_hidden_round_grace) + k_physics_tick_ns);
 }
 
+// ---- listing at the client's tick, untouched notes, contacts that end the round ---------------
+
+TEST(RemoteRoundListing, ARoundSteppedPastNowIsListedOnlyWhenAStepReachesItsTick) {
+    // A client rebuilt at an earlier tick: relist(), then steps below the round's stepped tick.
+    GameMap const map = verticalSideCavern();
+    RemoteProjectileReconstructor r(k_local_id);
+    r.ingest({listDisc()}, freeHeading());
+    TickPoint const t = ticksAfter(k_list_fire_tick, 10);
+    r.step(t, map, freeHeading(), {}, {});
+    ASSERT_TRUE(listsId(r, k_list_id));
+    ProjectileState const truth = *findRound(r, k_list_id);
+    r.relist();
+    for (int i = 5; i < 10; ++i) {
+        r.step(ticksAfter(k_list_fire_tick, i), map, freeHeading(), {}, {});
+        EXPECT_FALSE(listsId(r, k_list_id)) << "waits below its stepped tick, " << i;
+    }
+    r.step(t, map, freeHeading(), {}, {});
+    ASSERT_EQ(r.newRounds().size(), 1U) << "listed by the step reaching its tick";
+    expectSameRound(r.newRounds()[0], truth);
+    r.step(ticksAfter(t, 1), map, freeHeading(), {}, {});
+    EXPECT_FALSE(listsId(r, k_list_id));
+}
+
+TEST(RemoteRoundJudge, AnUntouchedNoteHidesAFlyingRoundAndItsDetonationIsNotLed) {
+    JudgedRun j;
+    j.run.fire.weapon = weapon::WeaponType::k_grenade_launcher_m;
+    j.r.reset();
+    j.r.ingest({j.run.fire}, freeHeading());
+    j.run.agents = {};
+    TickPoint const noted = ticksAfter(k_list_fire_tick, 3);
+    (void)j.stepTo(k_list_fire_tick);
+    ASSERT_TRUE(listsId(j.r, k_list_id));
+    j.r.notePredictedContact(k_list_id, noted, k_noted_point, true);
+    int outputs = 0;
+    for (int i = 1; i <= 15; ++i) {
+        StepView const v = j.stepTo(ticksAfter(k_list_fire_tick, i));
+        EXPECT_FALSE(hasDetonation(j.r.leadableDetonations(), k_list_id)) << i;
+        if (v.tick == noted) {
+            ASSERT_TRUE(v.round.has_value());
+            ++outputs;
+            EXPECT_TRUE(v.round->live.should_despawn);
+            EXPECT_QUANTITY_EQ(v.round->live.position.x, k_noted_point.x);
+            EXPECT_QUANTITY_EQ(v.round->live.position.z, k_noted_point.z);
+            EXPECT_FALSE(v.detonated);
+        } else if (v.tick > noted) {
+            EXPECT_FALSE(v.round.has_value()) << i;
+        }
+    }
+    EXPECT_EQ(outputs, 1);
+}
+
+TEST(RemoteRoundJudge, AnUntouchedNoteYieldsToTheRoundsOwnEndOnTheFloor) {
+    GameMap const map = makeFlatMap();
+    NetGameEvent fire = listDisc();
+    fire.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -20'000 * mm / s};
+    std::optional<TickPoint> floor_tick;
+    Vec3Point<ExactLength> floor_point;
+    {
+        RemoteProjectileReconstructor plain(k_local_id);
+        plain.ingest({fire}, freeHeading());
+        for (int i = 0; i < 40 && !floor_tick; ++i) {
+            plain.step(ticksAfter(k_list_fire_tick, i), map, freeHeading(), {}, {});
+            for (ExplosionEvent const& e : plain.detonations()) {
+                if (e.projectile_id != k_list_id) continue;
+                floor_tick = e.tick;
+                floor_point = e.position;
+            }
+        }
+    }
+    ASSERT_TRUE(floor_tick.has_value()) << "test setup: it detonates on the floor";
+    RemoteProjectileReconstructor r(k_local_id);
+    r.ingest({fire}, freeHeading());
+    r.step(k_list_fire_tick, map, freeHeading(), {}, {});
+    ASSERT_TRUE(listsId(r, k_list_id));
+    r.notePredictedContact(k_list_id, *floor_tick, k_noted_point, true);
+    bool detonated = false;
+    for (TickPoint t = ticksAfter(k_list_fire_tick, 1); t <= ticksAfter(*floor_tick, 3);
+         t = ticksAfter(t, 1)) {
+        r.step(t, map, freeHeading(), {}, {});
+        if (t != *floor_tick) {
+            EXPECT_FALSE(hasDetonation(r.detonations(), k_list_id)) << toNanos(t);
+            continue;
+        }
+        detonated = true;
+        EXPECT_TRUE(hasDetonation(r.detonations(), k_list_id)) << "its own end is reported";
+        EXPECT_TRUE(hasDetonation(r.leadableDetonations(), k_list_id)) << "and leadable";
+        for (ExplosionEvent const& e : r.detonations()) {
+            if (e.projectile_id != k_list_id) continue;
+            EXPECT_QUANTITY_EQ(e.position.z, floor_point.z) << "at its truth";
+            EXPECT_QUANTITY_EQ(e.position.x, floor_point.x);
+        }
+    }
+    EXPECT_TRUE(detonated);
+}
+
+// A victim standing just before the cavern's east wall, placed so that a fast disc meets it on the
+// tick the same disc hits the wall (a long last step before the wall): {victim x, that tick}.
+struct SameTickEnd {
+    double victim_x = 0.0;
+    TickPoint tick;
+    RoundContact contact;
+};
+std::optional<SameTickEnd> victimWhereContactAndWallCoincide(NetGameEvent const& fire,
+                                                             GameMap const& map) {
+    std::optional<TickPoint> wall_tick;
+    RemoteProjectileReconstructor plain(k_local_id);
+    plain.ingest({fire}, freeHeading());
+    for (int i = 0; i < 60 && !wall_tick; ++i) {
+        plain.step(ticksAfter(fire.tick, i), map, freeHeading(), {}, {});
+        if (hasDetonation(plain.detonations(), fire.projectile_id)) {
+            wall_tick = ticksAfter(fire.tick, i);
+        }
+    }
+    if (!wall_tick) {
+        ADD_FAILURE() << "test setup: the disc detonates at the wall";
+        return std::nullopt;
+    }
+    for (double x = 7'700.0; x > 3'000.0; x -= 25.0) {
+        std::vector<PlayerState> const agents = {standing(x)};
+        std::optional<ReferenceContact> const ref = referenceContact(fire, map, agents, 60);
+        if (ref && ref->tick == *wall_tick) return SameTickEnd{x, ref->tick, ref->contact};
+    }
+    return std::nullopt;
+}
+
+TEST(RemoteRoundHiding, AShownRoundHiddenOnTheTickItHitsTheWallIsOutputOnceAtTheContact) {
+    GameMap const map = verticalSideCavern();
+    NetGameEvent const fire =
+        shotAlongX(k_hide_fire_tick, weapon::WeaponType::k_disc_launcher_m, -1'100, 150'000);
+    std::optional<SameTickEnd> const end = victimWhereContactAndWallCoincide(fire, map);
+    ASSERT_TRUE(end.has_value()) << "test setup: a victim meeting the disc on its wall tick";
+    std::vector<PlayerState> const agents = {standing(end->victim_x)};
+    RemoteProjectileReconstructor r(k_local_id);
+    r.ingest({fire}, freeHeading());
+    int outputs = 0;
+    for (int i = 0; i <= 40; ++i) {
+        StepView const v = stepAndLook(r, ticksAfter(k_hide_fire_tick, i), map, agents);
+        EXPECT_FALSE(v.detonated) << i;
+        EXPECT_TRUE(r.unseenEnded().empty()) << i;
+        if (v.tick < end->tick) {
+            ASSERT_TRUE(v.round.has_value()) << "shown in flight, " << i;
+        } else if (v.tick == end->tick) {
+            ASSERT_TRUE(v.round.has_value()) << "output once at its contact";
+            ++outputs;
+            EXPECT_TRUE(v.round->live.should_despawn);
+            EXPECT_QUANTITY_EQ(v.round->live.position.x, end->contact.point.x);
+            EXPECT_QUANTITY_EQ(v.round->live.position.z, end->contact.point.z);
+        } else {
+            EXPECT_FALSE(v.round.has_value()) << i;
+        }
+    }
+    EXPECT_EQ(outputs, 1);
+}
+
+TEST(RemoteRoundWarp, AWarpedRoundHiddenOnTheTickItHitsTheWallIsDrawnOnceAtTheContact) {
+    GameMap const map = verticalSideCavern();
+    NetGameEvent const fire =
+        shotAlongX(k_hide_fire_tick, weapon::WeaponType::k_disc_launcher_m, -1'100, 150'000);
+    std::optional<SameTickEnd> const end = victimWhereContactAndWallCoincide(fire, map);
+    ASSERT_TRUE(end.has_value()) << "test setup";
+    std::vector<PlayerState> const agents = {standing(end->victim_x)};
+    RemoteProjectileReconstructor r(k_local_id);
+    r.ingest({fire}, freeHeading());
+    bool warped = false;
+    int drawn_ends = 0;
+    std::optional<int> drawn_end_at;
+    for (int i = 3; i <= 80; ++i) {
+        r.relist();
+        r.step(ticksAfter(k_hide_fire_tick, i), map, freeHeading(), {}, agents);
+        warped = warped || clockOf(r, k_hid_id).has_value();
+        EXPECT_FALSE(hasDetonation(r.detonations(), k_hid_id)) << i;
+        std::optional<ProjectileState> const drawn = findIn(r.presentedProjectiles(), k_hid_id);
+        if (drawn_end_at) {
+            EXPECT_FALSE(drawn.has_value()) << "drawing ended, " << i;
+        } else if (drawn && drawn->live.should_despawn) {
+            ++drawn_ends;
+            drawn_end_at = i;
+            EXPECT_QUANTITY_EQ(drawn->live.position.x, end->contact.point.x);
+            EXPECT_QUANTITY_EQ(drawn->live.position.z, end->contact.point.z);
+        }
+    }
+    EXPECT_TRUE(warped) << "test setup: drawn late";
+    EXPECT_EQ(drawn_ends, 1);
+}
+
 }  // namespace
 }  // namespace unbound
