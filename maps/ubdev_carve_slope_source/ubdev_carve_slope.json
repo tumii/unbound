@@ -78,16 +78,17 @@
       "kind": "wedge",
       "center_mm": [
         20000,
-        0,
-        0
+        -18000,
+        383
       ],
       "half_mm": [
-        3000,
+        4000,
         2000,
-        1000
+        1500
       ],
-      "yaw_deg": 30,
-      "ground_relative": true
+      "yaw_deg": 210,
+      "ground_relative": true,
+      "carve_terrain": true
     }
   ],
   "spawn_zones": [
