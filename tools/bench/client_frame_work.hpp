@@ -6,6 +6,7 @@
 #include <optional>
 #include <vector>
 
+#include "src/unbound/app/ballistic_tilt.hpp"
 #include "src/unbound/app/knowledge_worker.hpp"
 #include "src/unbound/app/overlays_worker.hpp"
 #include "src/unbound/app/preview_overlays.hpp"
@@ -116,6 +117,7 @@ class ClientFrameWork {
     app::OverlaysWorker m_overlays;
     app::PreviewOverlayCache m_previews;
     app::PreviewOverlays m_assembled;
+    app::MaxRangeElevationCache m_max_range;
     std::optional<render::DebrisWorker> m_debris_worker;
 };
 

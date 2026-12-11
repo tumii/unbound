@@ -25,6 +25,7 @@
 #include "src/unbound/overview/overview.hpp"
 #include "src/unbound/render/build_stamp_layout.hpp"
 #include "src/unbound/render/compass_layout.hpp"
+#include "src/unbound/render/crosshair_tilt.hpp"
 #include "src/unbound/render/crosshair_weapon.hpp"
 #include "src/unbound/render/feed_glyph.hpp"
 #include "src/unbound/render/hud_bar_values.hpp"
@@ -1169,7 +1170,16 @@ void drawCircleElement(render::HudRect const& rect, render::HudElement const& e)
 ///   group, in file order, through the same text/line/circle
 ///   drawers an ordinary element uses -- each shape's `offset` is relative to `centre` (viewport
 ///   centre re-based onto `centre.x`/`centre.y`) rather than the viewport itself,
-///   moved down by `hud_state.crosshair_offset_y_px` (the rings are not moved).
+///   moved down by `hud_state.crosshair_offset_y_px` (the rings are not moved). A `line` with
+///   `extend_max_range` ends at `render::crosshairShaftEnd(to_y,
+///   *hud_state.crosshair_reach_drop_px, viewport_h).to_y` while that drop has a value (the
+///   max-range drop, capped at `k_crosshair_reach_drop_max_fraction` of the viewport height), else
+///   as authored; when the cap cut it, `crosshairShaftChevron` at the line's end in the line's own
+///   colour and thickness. Then, only when a group resolved and while
+///   `hud_state.crosshair_tilted`, draws
+///   `render::crosshairTiltMarks(centre, crosshair_offset_y_px, crosshair_out_of_reach)` (the
+///   link to `centre` and the centre tick or X) in the colour and thickness of the group's first
+///   enabled `line` element, or `#EBEBEBDC` and 1.5 px when the group has none.
 ///   `drawDamageRings` is called with `hud_state.has_player_state`'s own snapshot (this element
 ///   only draws while `crosshair_hud` holds: the ego's own body, or the followed player's in a
 ///   first-person follow, whose snapshot `hud_state.snapshot` then is), viewport_h for sizing, and
@@ -1192,9 +1202,26 @@ void drawCrosshairElement(HudState const& hud_state, render::HudRect const& rect
                         hud_state.now, ImVec2(centre.x, centre.y), viewport_h, view_yaw_rad);
     }
     if (group.empty()) return;
+    render::HudColor mark_color{235, 235, 235, 220};
+    float mark_thickness_px = 1.5f;
+    bool mark_style_found = false;
     for (render::HudElement const& c : hud_state.crosshair->elements) {
         if (!c.enabled || c.group != group) continue;
         render::HudElement shifted = c;
+        bool shaft_chevron = false;
+        if (shifted.type == render::HudElementType::k_line) {
+            if (!mark_style_found) {
+                mark_color = shifted.color;
+                mark_thickness_px = shifted.thickness_px;
+                mark_style_found = true;
+            }
+            if (shifted.extend_max_range && hud_state.crosshair_reach_drop_px.has_value()) {
+                render::CrosshairShaftEnd const end = render::crosshairShaftEnd(
+                    shifted.to_y, *hud_state.crosshair_reach_drop_px, viewport_h);
+                shifted.to_y = end.to_y;
+                shaft_chevron = end.capped;
+            }
+        }
         shifted.offset_x += centre.x - viewport_w / 2.0f;
         shifted.offset_y += centre.y - viewport_h / 2.0f + hud_state.crosshair_offset_y_px;
         ImVec2 const content = contentSizeFor(shifted);
@@ -1206,6 +1233,15 @@ void drawCrosshairElement(HudState const& hud_state, render::HudRect const& rect
                 break;
             case render::HudElementType::k_line:
                 drawLineElement(shifted_rect, shifted);
+                if (shaft_chevron) {
+                    for (render::CrosshairSegment const& segment : render::crosshairShaftChevron(
+                             {shifted_rect.x + shifted.to_x, shifted_rect.y + shifted.to_y})) {
+                        ImGui::GetBackgroundDrawList()->AddLine(
+                            ImVec2(segment.from.x, segment.from.y),
+                            ImVec2(segment.to.x, segment.to.y), colorU32(shifted.color),
+                            shifted.thickness_px);
+                    }
+                }
                 break;
             case render::HudElementType::k_circle:
                 drawCircleElement(shifted_rect, shifted);
@@ -1213,6 +1249,14 @@ void drawCrosshairElement(HudState const& hud_state, render::HudRect const& rect
             default:
                 break;
         }
+    }
+    if (!hud_state.crosshair_tilted) return;
+    ImDrawList* draw_list = ImGui::GetBackgroundDrawList();
+    for (render::CrosshairSegment const& segment : render::crosshairTiltMarks(
+             centre, hud_state.crosshair_offset_y_px, hud_state.crosshair_out_of_reach)) {
+        draw_list->AddLine(ImVec2(segment.from.x, segment.from.y),
+                           ImVec2(segment.to.x, segment.to.y), colorU32(mark_color),
+                           mark_thickness_px);
     }
 }
 

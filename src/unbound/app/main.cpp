@@ -1314,6 +1314,7 @@ int main(int argc, char** argv) {
     // world's overlays and the ballistic tilts from app/overlays_worker.hpp's OverlaysWorker on
     // its own thread, merged by app/world_overlays.hpp's assembleOverlays.
     unbound::app::PreviewOverlayCache preview_cache;
+    unbound::app::MaxRangeElevationCache max_range_cache;
     unbound::app::KnowledgeWorker knowledge_worker(unbound::profile::ThreadProfileSettings{
         "knowledge", profile_retain_ns, profile_warmup_ns,
         unbound::toNanos(unbound::visibility::k_knowledge_period)});
@@ -2353,6 +2354,10 @@ int main(int argc, char** argv) {
                 held_parts != nullptr ? held_parts->tilts : std::vector<unbound::BallisticTilt>{};
             scene.crosshair_launch_elevation_rad = unbound::app::crosshairLaunchElevation(
                 scene.ballistic_tilts, unbound::app::crosshairOwner(scene));
+            scene.crosshair_out_of_reach = unbound::app::crosshairOutOfReach(
+                scene.ballistic_tilts, unbound::app::crosshairOwner(scene));
+            scene.crosshair_max_range_elevation_rad =
+                unbound::app::crosshairMaxRangeElevation(scene, max_range_cache);
             phase.reset();
         } else {
             preview_cache.reset();
