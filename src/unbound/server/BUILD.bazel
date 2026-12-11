@@ -103,6 +103,16 @@ cc_library(
     visibility = ["//visibility:public"],
 )
 
+cc_test(
+    name = "token_bucket_test",
+    srcs = ["token_bucket_test.cc"],
+    deps = [
+        ":token_bucket",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The uids a server keeps out and until when; pure.
 cc_library(
     name = "ban_list",
