@@ -1,6 +1,6 @@
 # PLAN-remote-rounds-prediction: Remote rounds the client knows enter its prediction, so knocks from them are predicted
 
-Status: ready
+Status: done
 Pair: high
 Backlog source: docs/reports/2026-12-11-netcode-feels-local.md (section 3, decision S7: "yes, B. A round's trajectory is fixed once its fire event spawns it, so predicting it does no repeated harm"; S4: no rewind of remotes) plus the audit docs/reports/2026-12-10-netcode-16v16-audit.md (row 30, N61). Developer rule: "local feel must be ping independent: shots fired fire exactly when and where I press them; late external forces are fine and may be blended toward the truth; the truth is with the server; remotes are NOT rewound and never shown in the past (no lag compensation of other players)."
 Concept sources: guidance/unbound - netcode.csv rows "(user): local filter gets updated continuously with local input and as often as possible by server data", "hit-dection: based on uncertainties; preliminary by client but ground-truth is the server's state". No guidance/deviation-*.md touches them.
