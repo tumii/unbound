@@ -47,4 +47,27 @@ inline constexpr NanosecondI64 k_catch_up_max_lag = 1'000'000'000 * ns;
     return fromNanos(std::llround(age));
 }
 
+/// \brief A presentation clock: what is shown at `first_shown` is what happened at `origin`, and
+///   the shown time catches up with the present on presentedAge's curve.
+/// \detail origin == first_shown is the identity clock (shown at the present).
+struct CatchUpClock {
+    TickPoint origin = tickFromNanos(0);
+    TickPoint first_shown = tickFromNanos(0);
+};
+
+/// \brief The time shown at `now`: origin + presentedAge(first_shown - origin, now - first_shown).
+/// \detail Equals `origin` at now == first_shown when 0 < first_shown - origin <=
+///   k_catch_up_max_lag, equals `now` from first_shown + catchUpWindow(first_shown - origin) on,
+///   and for the identity clock, a lag above k_catch_up_max_lag or now < first_shown, equals
+///   `now`. Never after `now`; non-decreasing in `now` from `first_shown` on. Pure.
+[[nodiscard]] inline TickPoint presentedTick(CatchUpClock const& clock, TickPoint now) {
+    return clock.origin + presentedAge(clock.first_shown - clock.origin, now - clock.first_shown);
+}
+
+/// \brief One remote round's presentation clock, by its projectile id.
+struct RoundClock {
+    std::uint64_t projectile_id = 0;
+    CatchUpClock clock;
+};
+
 }  // namespace unbound
