@@ -610,14 +610,43 @@ TEST(RunPhysicsThreadSmoothingTest, AnUncorrectedStandingEgoPublishesPositionEqu
                            /*reserve_only=*/false});
         std::this_thread::sleep_for(std::chrono::milliseconds(k_regression_net_wait_ms));
         ASSERT_TRUE(session_view_buffer.read().local.has_body) << "test setup: the ego spawned";
-        std::this_thread::sleep_for(std::chrono::milliseconds(1000));
-        last = session_view_buffer.read().local;
-    }  // jthread's destructor requests stop and joins
 
-    ASSERT_TRUE(last.has_body);
-    EXPECT_QUANTITY_EQ(last.state.live.body.position.x, last.state.live.body.prev_position.x);
-    EXPECT_QUANTITY_EQ(last.state.live.body.position.y, last.state.live.body.prev_position.y);
-    EXPECT_QUANTITY_EQ(last.state.live.body.position.z, last.state.live.body.prev_position.z);
+        // The spawn drops the ego onto the ground: wait until its published position is
+        // unchanged over several consecutive frames (landed and at rest).
+        auto const same_point = [](Vec3Point<ExactLength> const& a,
+                                   Vec3Point<ExactLength> const& b) {
+            return a.x == b.x && a.y == b.y && a.z == b.z;
+        };
+        auto const deadline = std::chrono::steady_clock::now() + std::chrono::seconds(8);
+        Vec3Point<ExactLength> previous = session_view_buffer.read().local.state.live.body.position;
+        int still_frames = 0;
+        while (still_frames < 20 && std::chrono::steady_clock::now() < deadline) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            Vec3Point<ExactLength> const now =
+                session_view_buffer.read().local.state.live.body.position;
+            still_frames = same_point(now, previous) ? still_frames + 1 : 0;
+            previous = now;
+        }
+        ASSERT_GE(still_frames, 20) << "test setup: the ego never came to rest within 8 s";
+
+        // Standing still: every published frame over the next second has position ==
+        // prev_position exactly.
+        for (int i = 0; i < 100; ++i) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            last = session_view_buffer.read().local;
+            ASSERT_TRUE(last.has_body);
+            EXPECT_QUANTITY_EQ(last.state.live.body.position.x,
+                               last.state.live.body.prev_position.x)
+                << "frame " << i;
+            EXPECT_QUANTITY_EQ(last.state.live.body.position.y,
+                               last.state.live.body.prev_position.y)
+                << "frame " << i;
+            EXPECT_QUANTITY_EQ(last.state.live.body.position.z,
+                               last.state.live.body.prev_position.z)
+                << "frame " << i;
+            if (::testing::Test::HasFailure()) break;
+        }
+    }  // jthread's destructor requests stop and joins
 }
 
 // A frame that issues a constraint and then a respawn: the respawn supersedes the constraint, so
