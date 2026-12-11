@@ -93,11 +93,14 @@ namespace unbound {
 ///   viewer to its agent id (`clientViewer`), or clear it (`clearClientViewer`) when the id is
 ///   k_unspawned_agent_id; after the predict
 ///   steps, `clientOwnActions(<their actions>)` (empty while the connection is lost); the presented
-///   world (predicted agents, reconstructed remote projectiles, own predicted shots, the explosion
-///   feed's true stamps, RemoteExplosionFeed::explosions) goes to `clientWorld` just before it is
-///   published, so an iteration without a client (awaiting a map Welcome) records no world; the
-///   published view gets RemoteExplosionFeed::presented (late blasts on the catch-up clock)
-///   instead. A k_session_info whose map_name differs from the
+///   world (predicted agents, the reconstructor's true remote projectiles
+///   (RemoteProjectileReconstructor::projectiles), own predicted shots, the explosion feed's true
+///   stamps, RemoteExplosionFeed::explosions) goes to `clientWorld` just before it is published,
+///   so an iteration without a client (awaiting a map Welcome) records no world; the published
+///   view, the round ledger and the sound scene get the drawn remote rounds
+///   (RemoteProjectileReconstructor::presentedProjectiles, late rounds warped from the muzzle)
+///   and RemoteExplosionFeed::presented with the reconstructor's clocks (late blasts on the
+///   catch-up clock) instead. A k_session_info whose map_name differs from the
 ///   last one begins a map (`beginMap(stemOfMapPath(map_name))`; the first announced map begins the
 ///   first). An adopted main-loop k_welcome restarts the recording (`RecordingSession::restartMap`
 ///   under the stem of the last begun map name: a new file when recording, an empty ring and live
