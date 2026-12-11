@@ -1,4 +1,4 @@
-Next: D11, O2
+Next: D12, O2
 
 # Playtest automation series
 
@@ -16,6 +16,7 @@ Runway: PLAN-RUNWAY-playtest-automation. Pieces in the runway's order, starting 
 - D8: PA-2 round 1 sends the reflowed header (M1) to the coder with the reviewer's doc nits riding along, and the drift guard's 9 missing agent fields (M2) to the tester.
 - D9: the comment-only round-1 commit on PA-2 was read by the orchestrator instead of a second reviewer run; the tester's drift-guard fix was checked field by field against the review's list.
 - D10: on the developer's word the whole runway runs; the planner session planner-12-11 plans the pieces in order (PA-3a and the first PA-12 route (a) pass first, as two parallel lanes) and reports each ready plan to the orchestrator.
+- D11: no game version cut at the runway's per-plan merges; at the runway's end the orchestrator appends a `k_game_versions` row only if a kernel hash, the snapshot format, the replay layout or a net message layout changed since 2650B (ORCHESTRATION, "Game version cut").
 
 ## Open points
 
