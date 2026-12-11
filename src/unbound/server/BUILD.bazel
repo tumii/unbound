@@ -383,6 +383,25 @@ cc_test(
     ],
 )
 
+# GameHost's per-joiner round-trip estimate and poll()'s ack-only flush, over the loopback link.
+cc_test(
+    name = "game_host_rtt_test",
+    srcs = ["game_host_rtt_test.cc"],
+    deps = [
+        ":game_host",
+        "//src/unbound/net",
+        "//src/unbound/net:messages",
+        "//src/unbound/net:reliable_stream",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world:chat",
+        "//unbound/common:suit",
+        "//unbound/state:agent",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "game_server_test",
     srcs = ["game_server_test.cc"],
