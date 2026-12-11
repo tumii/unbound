@@ -490,6 +490,7 @@ cc_binary(
     visibility = ["//visibility:public"],
     deps = [
         ":scene_digest",
+        ":scene_expect",
         ":scene_map",
         ":scene_runner",
         ":scene_script",
@@ -497,6 +498,14 @@ cc_binary(
         "//src/unbound/config",
         "//src/unbound/world:map_data",
     ],
+)
+
+# The `# expect` lines of a scene script and their check on a scene_trace trace. Std only.
+cc_library(
+    name = "scene_expect",
+    srcs = ["scene_expect.cpp"],
+    hdrs = ["scene_expect.hpp"],
+    visibility = ["//visibility:public"],
 )
 
 # Smoke test: the checked-in two-agent scene (tools/scene_viewer/scenes/trace_a_two_agents.sh's own
