@@ -762,6 +762,17 @@ cc_library(
     ],
 )
 
+# resolveAdminPassword's three origins and adminPasswordLine's form per origin.
+cc_test(
+    name = "hosting_test",
+    srcs = ["hosting_test.cc"],
+    deps = [
+        ":hosting",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_library(
     name = "host_commands",
     srcs = ["host_commands.cpp"],
