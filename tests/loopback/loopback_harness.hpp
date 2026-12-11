@@ -37,7 +37,9 @@ struct HostSpec {
     /// Map file relative to the runfiles root (the test lists it in `data`); empty = a flat
     ///   2 km test map at z = 0.
     std::string map_path;
-    /// The served map's name as clients learn it (SessionInfo::map_name).
+    /// The served map's name as clients learn it (SessionInfo::map_name). The host's own view
+    ///   shows it until a world rebuild (a /mode or /map command), after which the host
+    ///   republishes the path form (mapPathForStem, e.g. `maps/test.map.ubd`).
     std::string map_name = "test";
     ModeKind mode = ModeKind::k_tdm;
     double respawn_delay_s = 1.0;
@@ -56,8 +58,10 @@ struct HostSpec {
 ///   with waitFor and asserts bands, never exact ticks. Every method is called from one thread
 ///   (the test's). The destructor stops the input driver, the clients (last added first), the
 ///   relay, then the host. Network failures to open a socket throw std::runtime_error from the
-///   constructor or addClient (a test GTEST_SKIPs on it). Every request method publishes with a
-///   fresh request id, counted per player and per kind from 1. A `who` out of range is a
+///   constructor or addClient (a test GTEST_SKIPs on it). The host runs the session free-heading
+///   (unclamped, freeHeading()), as the app's listen host does by default. Server chat lines
+///   carry from_agent == k_server_chat_agent_id (world/chat.hpp). Every request method publishes
+///   with a fresh request id, counted per player and per kind from 1. A `who` out of range is a
 ///   precondition violation (undefined).
 class LoopbackHarness {
    public:
@@ -99,15 +103,19 @@ class LoopbackHarness {
     /// \brief Publishes a spectate TeamRequest; returns at once.
     /// \pre who <= clientCount().
     void spectate(std::size_t who);
-    /// \brief Publishes a RespawnRequest at (x_m, y_m) on the map's surface with `loadout`
-    ///   (initial_state = makeSpawnState(map, x_m, y_m, loadout, 0 ns), direction +x, not
-    ///   reserve-only) and waits until the view shows local.has_body; false when the budget
-    ///   ends first.
-    /// \detail (x_m, y_m) is a hint: in team modes the host places the spawn itself, so the body
-    ///   may appear elsewhere.
-    /// \pre who <= clientCount(); in a mode with teams, pickTeam(who, ...) was called before
-    ///   (for the host: returned true). The host builds no body before a team: a spawn request
-    ///   sent earlier is not replayed.
+    /// \brief Publishes a RespawnRequest at (x_m, y_m) with `loadout` (initial_state =
+    ///   makeSpawnState(map, x_m * 1000, y_m * 1000, loadout, 0 ns): feet 10 m above the map's
+    ///   surface, a flying start held during the spawn hold; direction +x, not reserve-only) and
+    ///   waits until the view shows local.has_body; false when the budget ends first.
+    /// \detail While no body shows, the request is re-published with a fresh request id every
+    ///   200 ms within the budget: a client thread takes a respawn request before a team request
+    ///   published in the same pass, and the host refuses a spawn before a team ("pick a team
+    ///   first") without replaying it. (x_m, y_m) is a hint: in every mode the host's spawn
+    ///   selection clamps it to the map bounds, the team's spawn zones and the reservations
+    ///   around other spawns (spawn_reservation_distance_m), so the body may appear elsewhere.
+    /// \pre who <= clientCount(); pickTeam(who, ...) was called before, in every mode (team 0 in
+    ///   a mode without teams), and for the host returned true: the host starts as a spectator,
+    ///   and the host builds no body for a spectator or a player without a team.
     bool spawn(std::size_t who, double x_m, double y_m, Loadout const& loadout,
                std::chrono::milliseconds budget = k_default_budget);
     /// \brief Publishes a ChatRequest; a line starting with '/' is a command, as typed in the
@@ -123,7 +131,9 @@ class LoopbackHarness {
 
     /// \brief From now on, player `who` is driven by the `--do` actions `actions` (the
     ///   scene_script grammar, agent 0 = this player, t = 0 at this call), one input per
-    ///   10 ms tick; replaces any earlier play of `who`.
+    ///   10 ms tick; replaces any earlier play of `who`. The view yaw is the script's `look` yaw
+    ///   (0 degrees when the script has none), and forward is the view heading
+    ///   (cos yaw, sin yaw, 0): at yaw 0, `move:f` walks along world +x.
     /// \detail Every tick index from the last published one up to the elapsed time is published
     ///   in order, so an edge (fire@500, jump@0) is never skipped by a late wake-up. Returns the
     ///   parse error (parseSceneArgs's text) instead of starting, or "aim_at, aim_lead and

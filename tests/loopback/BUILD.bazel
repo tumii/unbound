@@ -63,7 +63,6 @@ cc_library(
         "//unbound/game:game_mode",
         "//unbound/game:loadout",
         "//unbound/game:poll_state",
-        "//unbound/kinematics:constraint",
         "//unbound/state:agent",
         "//unbound/state:rules",
     ],

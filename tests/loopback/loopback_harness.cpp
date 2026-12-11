@@ -18,7 +18,6 @@
 #include "unbound/common/types.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
-#include "unbound/kinematics/constraint.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/rules.hpp"
 
@@ -29,6 +28,12 @@ using namespace mp_units::si::unit_symbols;
 
 /// \brief How often waitFor polls a view.
 constexpr std::chrono::milliseconds k_wait_poll{2};
+
+/// \brief How long spawn waits for a body before it re-publishes its request.
+constexpr std::chrono::milliseconds k_respawn_retry{200};
+
+/// \brief Millimetres per metre: makeSpawnState takes its position in mm.
+constexpr double k_mm_per_m = 1000.0;
 
 /// \brief The input driver's period: one sim tick.
 constexpr std::chrono::milliseconds k_drive_period{10};
@@ -81,7 +86,7 @@ LoopbackHarness::LoopbackHarness(HostSpec spec)
     host.thread = std::jthread(
         runHostThread, &host.input, &host.view, &host.respawn, &host.identity, &host.constraint,
         &host.team, &host.suicide, &host.chat, &host.sounds, &host.scenes, &m_map, initial, Slice{},
-        identity, serve, port, MovementConstraint{}, rulesFor(m_spec.mode),
+        identity, serve, port, freeHeading(), rulesFor(m_spec.mode),
         /*ctf_overtime_min=*/0, m_spec.respawn_delay_s, /*spawn_reservation_distance_m=*/5.0,
         m_spec.bots, m_spec.bot_team, /*upnp_enabled=*/false, /*replay_buffer=*/nullptr,
         /*playback_commands=*/nullptr, /*spawn_release_buffer=*/nullptr,
@@ -148,15 +153,25 @@ void LoopbackHarness::spectate(std::size_t who) {
 bool LoopbackHarness::spawn(std::size_t who, double x_m, double y_m, Loadout const& loadout,
                             std::chrono::milliseconds budget) {
     Player& p = player(who);
-    p.respawn.publish(RespawnRequest{
-        .request_id = ++p.respawn_ids,
-        .initial_state = makeSpawnState(m_map, x_m, y_m, loadout, 0 * ns),
-        .loadout = loadout,
-        .slice = Slice{},
-        .direction = Vec3d{1.0, 0.0, 0.0},
-        .reserve_only = false,
-    });
-    return waitFor(who, [](SessionView const& v) { return v.local.has_body; }, budget);
+    PlayerState const initial =
+        makeSpawnState(m_map, x_m * k_mm_per_m, y_m * k_mm_per_m, loadout, 0 * ns);
+    auto const has_body = [](SessionView const& v) { return v.local.has_body; };
+    auto const deadline = std::chrono::steady_clock::now() + budget;
+    while (true) {
+        p.respawn.publish(RespawnRequest{
+            .request_id = ++p.respawn_ids,
+            .initial_state = initial,
+            .loadout = loadout,
+            .slice = Slice{},
+            .direction = Vec3d{1.0, 0.0, 0.0},
+            .reserve_only = false,
+        });
+        auto const left = std::chrono::duration_cast<std::chrono::milliseconds>(
+            deadline - std::chrono::steady_clock::now());
+        if (left <= k_respawn_retry)
+            return waitFor(who, has_body, std::max(left, std::chrono::milliseconds{0}));
+        if (waitFor(who, has_body, k_respawn_retry)) return true;
+    }
 }
 
 void LoopbackHarness::say(std::size_t who, std::string text, ChatScope scope) {
