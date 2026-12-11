@@ -62,8 +62,23 @@ class SessionViewBuilder {
     ///     (`k_stuck`, `k_attached`, `k_hover`) ignores its `rounds` entry; one attached to the
     ///     local agent takes the ego offset as above. `spawn.origin` is never moved. Entries
     ///     naming no published projectile are ignored.
+    ///   - Every other published agent whose agent_id has an entry in `smoothing.agents`: its
+    ///     `live.body.position` by the entry's `position_mm`, `live.body.prev_position` by its
+    ///     `prev_position_mm`, and what it carries by the same rule and fields as the local agent
+    ///     (rounds `k_attached` to it, the flag it carries, `k_attached`/`k_agent` rope anchors of
+    ///     any published agent, the local one included, hooked onto it). Its own grapple anchor
+    ///     is never moved, in any phase. A round attached to such an agent takes that agent's
+    ///     offset and ignores its `rounds` entry. An entry for `local_agent_id` is ignored (the
+    ///     local agent takes `smoothing.ego`).
+    ///   - Every other published agent whose agent_id has an entry in `smoothing.looks`:
+    ///     `live.look.view_yaw`/`view_pitch` become the entry's `yaw`/`pitch` and
+    ///     `live.look.aim_target` is cleared, so weaponAimOf poses its gun and laser along the
+    ///     drawn angles. An entry for `local_agent_id` is ignored. Nothing else of the look
+    ///     changes (`laser_on`, `laser_mark`, `held`, `guided`).
+    ///   - Entries of `smoothing.agents` and `smoothing.looks` naming no published agent are
+    ///     ignored.
     ///   - Without a local body, `smoothing.ego` is ignored. `smoothing = {}` publishes every
-    ///     position exactly as in `world`.
+    ///     position and look exactly as in `world`.
     ///   `bodiless_kind` and `server_team` land on `SessionView::local` unchanged, exactly like
     ///   `publishWorld`'s own same-named parameters. `local.agent_id` is nullopt when
     ///   `local_agent_id == k_unspawned_agent_id`, else `local_agent_id` (0 included), whether or
