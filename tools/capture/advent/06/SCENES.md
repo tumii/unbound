@@ -63,7 +63,7 @@ No framing fallback was applied: neither big still shows the agent under the key
 
 # Video 06, points 2–4: hover, ground effect and dash (scenes 3–5)
 
-`rest.sh` runs three scene_replay scenes on `katabatic_t2`, checks them, and writes three captures to `generated/advent/06/` (helpers in `scene_lib.sh`). Every capture is 1536x1080 with the `keys` HUD and config dir `config` (default bindings), following agent 0.
+`rest.sh` runs three scene_replay scenes on `katabatic_t2`, checks them, and writes three captures to `generated/advent/06/` (helpers in `scene_lib.sh`). Every capture is 1536x1080 with the `keys` HUD and config dir `config` (advanced bindings, the defaults), following agent 0.
 
 ## Scenes
 
@@ -83,19 +83,19 @@ Before any capture each scene's trace must hold these agent lines and its digest
 
 | name | scene | track | from–to | raw length |
 |---|---|---|---|---|
-| `s3_hover` | `s3` | `s3_orbit` | 0–4000 | 4016 ms |
-| `s4_ground` | `s4` | `s4_static` | 0–2700 | 2716 ms |
+| `s3_hover` | `s3` | `s3_orbit` | 0–5000 | 5016 ms |
+| `s4_ground` | `s4` | `s4_static` | 0–2600 | 2616 ms |
 | `s5_dash` | `s5` | `s5_look` | 0–5110 | 4716 ms |
 
 ## Cameras
 
-- `s3_orbit`: `pose @0 eye -144315,-470671,114511 at -177553,-470671,108651 fov 70`, a fixed side view from east of the gap, 10° down, 33.8 m from the target; every feet and head point of the heavy from 0 to 3400 and the flag stand stay inside 80 % of the frame. From 2680, `orbit … smooth 800 0 radius 8000 height 4600 rate -45 phase 0 fov 70`: it starts on the fixed eye's side, so the blend is a push-in to 8 m, then it swings toward the heavy's right-rear. The orbit height stays 4600: the orbit still shows the heavy clear of the key caps.
+- `s3_orbit`: `pose @0 eye -144315,-470671,114511 at -177553,-470671,108651 fov 70`, a fixed side view from east of the gap, 10° down, 33.8 m from the target; every feet and head point of the heavy from 0 to 3400 and the flag stand stay inside 80 % of the frame. The fixed view holds the heavy's stop (2680) for a full second, until 3680; from 3680, `orbit … smooth 800 0 radius 8000 height 4600 rate -45 phase 0 fov 70`: it starts on the fixed eye's side, so the blend is a push-in to 8 m, then it swings toward the heavy's right-rear. The orbit height stays 4600: the orbit still shows the heavy clear of the key caps.
 - `s4_static`: `pose @0 eye -163014,-464311,126242 at -163014,-439369,120941 fov 60`, from south of the north roof, 12° down; +x is to the right, so the core medium is on the left and the deep medium on the right.
 - `s5_look`: `look_at @0 0 eye -170395,-510377,124488 fov 60`, a fixed eye 18 m south of the dasher's lane and 25° up, turning with the dasher. Speed 200 % to 1650, back to 100 % over 1650–1850, 50 % from 2050 (ramp 100) for the two jet taps, 100 % again from 2550 (ramp 100). The dasher is on the near lane, the jetter on the far one.
 
 ## Lesson windows
 
-`s3_hover` 100–4016, `s4_ground` 100–2716, `s5_dash` 100–4716.
+`s3_hover` 100–5016, `s4_ground` 100–2616, `s5_dash` 100–4716.
 
 ## Facts for the info texts
 
@@ -111,11 +111,13 @@ Extracted with `ffmpeg -ss` into `generated/advent/06/stills/`.
 |---|---|---|
 | `s3_hover_0300.png` | 300 | the heavy just off the south roof's edge with its jet trail, the flag stand below in the gap; UP ("LShift"), FWD and JET ("RMB") lit |
 | `s3_hover_2600.png` | 2600 | the fixed view: the heavy almost stopped high over the gap, its trails arcing back to the roof edge, the flag stand on its plate below it; JET lit alone |
-| `s3_hover_3800.png` | 3800 | the orbit: the heavy from behind and above with its thruster fan and jet flame, well above the caps; JET lit alone |
-| `s3_hover_strip.png` | 300 / 1300 / 2600 / 3200 / 3800 | jump, glide, stop over the stand, push-in, orbit |
+| `s3_hover_3800.png` | 3800 | the start of the push-in toward the heavy hanging over the stand; JET lit alone |
+| `s3_hover_4600.png` | 4600 | the orbit: the heavy from behind with its thruster fan and jet flame, well above the caps; JET lit alone |
+| `s3_hold_strip.png` | 2700 / 3000 / 3300 / 3600 / 3900 | the fixed view: the heavy hangs in the same spot over the stand while the trails fade; at 3900 the push-in has begun |
+| `s3_hover_strip.png` | 300 / 1300 / 2600 / 4300 / 4800 | jump, glide, stop over the stand, orbit |
 | `s4_ground_0300.png` | 300 | the core medium standing on the roof (left), the deep medium in the air at the roof's edge (right); nothing lit |
 | `s4_ground_2500.png` | 2500 | the core medium high at the top left, the deep medium low on the right; UP and JET lit |
-| `s4_ground_strip.png` | 300 / 1000 / 1700 / 2500 | the left medium pulling away upward from the right one |
+| `s4_ground_strip.png` | 300 / 1000 / 1700 / 2500 (the capture ends at the jet end, 2600, inside the fitted frame) | the left medium pulling away upward from the right one |
 | `s5_dash_1350.png`, `s5_dash_1650.png` | 1350, 1650 | the two taps: JET and FWD lit; at 1650 the dasher inside the dash's cyan capsule |
 | `s5_dash_1500.png` | 1500 | between the taps: FWD lit, JET dark, the jetter's trail beside the dasher |
 | `s5_dash_3500.png` | 3500 | over the base after the race: the dasher (centre) ahead of the jetter (left, the far lane) |
