@@ -176,7 +176,6 @@ cc_test(
     deps = [
         ":sound_feed",
         "//src/unbound/audio:sound",
-        "//src/unbound/client:remote_explosion_feed",
         "//src/unbound/net:game_events",
         "//src/unbound/net:messages",
         "//src/unbound/physics:sim",
