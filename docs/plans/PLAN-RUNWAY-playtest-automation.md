@@ -129,4 +129,4 @@ Also without new tooling, right away:
 ## State
 
 - Triage done; 90 steps dropped; playtest rules in `docs/ORCHESTRATION.md` and the agent files.
-- PA-1 and PA-2 done; PA-12 MOV route (a) first pass done (dash, hover, step-up scenes; left for a later MOV pass: step-up at walk and skiing in, no sink while braking from a ski). Next to plan: PA-12 route (a) conversion on the expectations, PA-3a, or the PA-12 route (d) pass.
+- PA-1 and PA-2 done; PA-12 MOV route (a) first and second passes done (dash, hover, step-up, corner-hill fall line and lock, wall lock by look direction; left for a later MOV pass: step-up at walk and skiing in, no sink while braking from a ski, the hill drop with speed over the edge, a lock formed while moving). PA-3a in review; PA-6 hit-marker staging planned. Next to plan: PA-12 route (a) conversion on the expectations, PA-3a, or the PA-12 route (d) pass.

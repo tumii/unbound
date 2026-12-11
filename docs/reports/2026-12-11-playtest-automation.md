@@ -70,6 +70,11 @@ MERGED def585b, 1002 unit + 22 smoke tests.
 - worktree and branch: removed.
 - journals: none.
 
+### PLAN-pa12-mov-a2
+Three scene expectations (trace_n hill fall line, trace_o hill lock, trace_p wall lock by look direction) retire P-MOV-21 bullets 1, 2, 4 and the look part of P-MOV-13 bullet 1; the human keeps the drop with speed over the edge and a lock formed while moving. reviewer_low mergeable first pass, no tester (scene targets are the tests). coder_low 5 tool calls / 70 s, reviewer_low 5 / 51 s, 2 files changed.
+MERGED e8af07d, 1005 unit + 22 smoke pass, unused/dep/docs exit 0.
+Checklist: STATUS unchanged (scene list lives in status/maps); status/maps touched: scene viewer bullet list; issues touched: 88 (turn case releases the lock under held input, Decide), 89 (stale ski_board_b lock times); PLAYTEST touched: P-MOV-21, P-MOV-13; KEYS unchanged: no bindings; MAP unchanged: no new headers; plan deleted; runway state line touched; worktree removed; journals none.
+
 ## Points of attention
 
 - The pre-commit comment reflow merges two-column tables and grammar lines in Doxygen; a contract with a table needs one entry per line or a `clang-format off` block, and the coder should read the committed text after the hook.
