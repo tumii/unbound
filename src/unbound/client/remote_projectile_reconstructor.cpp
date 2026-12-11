@@ -205,7 +205,6 @@ void RemoteProjectileReconstructor::step(TickPoint now_tick, GameMap const& map,
         t.state.spawn.owner_team = owner == agents.end() ? 0 : owner->spawn.team_id;
     }
 
-    // ISSUE 26-12-11-67 a published round hiding and ending in one step is never shown
     auto const report_unseen = [&](Tracked const& t) {
         if (t.published) return;
         bool const stepped = t.stepped_to >= t.state.spawn.spawn_timestamp;
@@ -455,6 +454,10 @@ void RemoteProjectileReconstructor::step(TickPoint now_tick, GameMap const& map,
             warp->truth_tracked = false;
             warp->truth_end = t.stepped_to;
         }
+        if (t.published && t.hidden_since.has_value() && !t.contact_published) {
+            t.ending = true;
+            return false;
+        }
         if (outcome == Outcome::k_ended && !t.warped) report_unseen(t);
         return true;
     });
@@ -467,7 +470,7 @@ void RemoteProjectileReconstructor::step(TickPoint now_tick, GameMap const& map,
     for (Tracked& t : m_tracked) {
         Warp* const warp = t.warped ? findWarp(t.state.spawn.id) : nullptr;
         bool const at_truth = warp == nullptr || isIdentity(warp->clock);
-        if (!at_truth) {
+        if (!at_truth && !t.ending) {
             std::optional<ProjectileState> const drawn =
                 drawWarp(*warp, now_tick, agents, targets_now);
             if (drawn.has_value()) m_presented.push_back(*drawn);
@@ -489,6 +492,7 @@ void RemoteProjectileReconstructor::step(TickPoint now_tick, GameMap const& map,
             m_new.push_back(t.state);
         }
     }
+    std::erase_if(m_tracked, [](Tracked const& t) { return t.ending; });
     for (Warp& w : m_warps) {
         if (w.truth_tracked || isIdentity(w.clock)) continue;
         std::optional<ProjectileState> const drawn = drawWarp(w, now_tick, agents, targets_now);
