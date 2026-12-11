@@ -1,6 +1,6 @@
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
-"""Builds a two-point learning video from generated captures and checks it with ffprobe.
+"""Builds a two-point learning video with a two-clip outro from generated captures and checks it with ffprobe.
 
 Skips when ffmpeg, ffprobe or rsvg-convert is not on the PATH. The finished mp4 and the work
 dir's PNGs are copied to $TEST_UNDECLARED_OUTPUTS_DIR when it is set; with LESSON_SMOKE_KEEP
@@ -34,6 +34,21 @@ def make_capture(path, size, vf="null"):
          "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", str(path)],
         check=True,
     )  # fmt: skip
+
+
+def make_silent_capture(path, size):
+    """A 2 s capture with no audio stream."""
+    subprocess.run(
+        ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+         "-f", "lavfi", "-i", f"testsrc=size={size}:rate=30:duration=2",
+         "-c:v", "libx264", "-pix_fmt", "yuv420p", str(path)],
+        check=True,
+    )  # fmt: skip
+
+
+OUTRO = {"title": "... and shenanigans",
+         "clips": [{"file": "finale_loud.mp4", "in_ms": 100, "out_ms": 1300},
+                   {"file": "finale_quiet.mp4", "in_ms": 0, "out_ms": 1000}]}  # fmt: skip
 
 
 def probe(path, entries, stream=None):
@@ -128,7 +143,11 @@ class LessonSmokeTest(unittest.TestCase):
             for name in ("a.mp4", "b.mp4", "c.mp4"):
                 make_capture(sections / name, "1536x1080", dark)
             make_capture(sections / "small.mp4", "1024x720")
+            make_capture(sections / "finale_loud.mp4", "1280x720")
+            make_silent_capture(sections / "finale_quiet.mp4", "800x800")
+            self.assertEqual(probe(sections / "finale_quiet.mp4", "stream=codec_type", "a"), [])
             data = lesson_file()
+            data["outro"] = OUTRO
             (lessons / "07" / "lesson.json").write_text(json.dumps(data))
             series = root / "series.json"
             shutil.copyfile(SERIES, series)
@@ -148,6 +167,13 @@ class LessonSmokeTest(unittest.TestCase):
             self.assertEqual(probe(out, "stream=width,height", "v:0"), ["1920", "1080"])
             self.assertEqual(probe(out, "stream=r_frame_rate", "v:0"), ["60/1"])
             self.assertEqual(probe(out, "stream=codec_type", "a"), ["audio"])
+            for name in ("outro_1.mp4", "outro_2.mp4"):
+                with self.subTest(outro=name):
+                    path = work / name
+                    self.assertEqual(probe(path, "stream=width,height", "v:0"), ["1920", "1080"])
+                    self.assertEqual(probe(path, "stream=r_frame_rate", "v:0"), ["60/1"])
+                    self.assertEqual(probe(path, "stream=codec_type", "a"), ["audio"])
+            self.assertTrue((work / "outro_title.png").is_file())
 
             # The split (segment 1): the mark shows over [0, 0.9) s and is gone after it, and
             # its last HOLD_MS are a still. A second run without marks is the reference.

@@ -138,7 +138,9 @@ class WrapTextTest(unittest.TestCase):
         self.assertEqual(str(cm.exception), f"here: word '{word}' is wider than {PANEL_TEXT_W} px")
 
 
-class LoadLessonTest(unittest.TestCase):
+class LoadLessonCase(unittest.TestCase):
+    """A temp lesson file and its load and error helpers."""
+
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
         self.addCleanup(self.dir.cleanup)
@@ -167,6 +169,8 @@ class LoadLessonTest(unittest.TestCase):
         for needle in needles:
             self.assertIn(needle, message)
 
+
+class LoadLessonTest(LoadLessonCase):
     def test_minimal_valid_lesson_loads(self):
         self.assertEqual(self.load(valid_lesson()), valid_lesson())
 
@@ -612,7 +616,9 @@ class SummarySvgTest(unittest.TestCase):
                     self.assertNotEqual((e.get("fill") or "").lower(), GREEN)
 
 
-class ExpectedLengthAndBuildEditTest(unittest.TestCase):
+class EditCase(unittest.TestCase):
+    """Helpers to read an edit list."""
+
     def formula(self, timing, data, runs):
         return (timing["logo_ms"] + timing["title_ms"] + sum(segment_ms(data))
                 + data["summary_ms"] + timing["ad_ms"] - (runs + 3) * timing["fade_ms"])
@@ -628,6 +634,8 @@ class ExpectedLengthAndBuildEditTest(unittest.TestCase):
         files = [c.get("file") for c in clips]
         return [clips[files.index(f"/abs/segment_{k}.mp4")] for k in range(1, count + 1)]
 
+
+class ExpectedLengthAndBuildEditTest(EditCase):
     def test_split_then_grid_of_the_same_point_is_one_run_joined_by_a_cut(self):
         data = valid_lesson()
         data["segments"].append(grid_segment())
@@ -726,7 +734,9 @@ def series_fixture():
     }  # fmt: skip
 
 
-class MainTest(unittest.TestCase):
+class MainCase(unittest.TestCase):
+    """Temp LESSON_ROOT, sections, work and series, and a subprocess.run recorder."""
+
     USAGE = "usage: lesson.py NN [--sections DIR] [--work DIR] [--out FILE] [--dry-run]"
 
     def setUp(self):
@@ -796,6 +806,8 @@ class MainTest(unittest.TestCase):
                              dict(data["segments"][0], point=2, split="fuel.mp4")]
         return data
 
+
+class MainTest(MainCase):
     def test_usage_errors_exit_2(self):
         for argv in ([], ["7"], ["007"], ["ab"], ["07", "08"], ["07", "--bogus"],
                      ["07", "--work"]):
@@ -1054,6 +1066,255 @@ class MarkSvgTest(unittest.TestCase):
 
     def test_pure(self):
         self.assertEqual(lesson.mark_svg("slow", "2x"), lesson.mark_svg("slow", "2x"))
+
+
+def outro(n=2, title="... and shenanigans"):
+    return {"title": title,
+            "clips": [{"file": f"finale_{j}.mp4", "in_ms": 100, "out_ms": 1100 + 100 * j}
+                      for j in range(1, n + 1)]}  # fmt: skip
+
+
+def with_outro(data=None, n=2):
+    data = valid_lesson() if data is None else data
+    data["outro"] = outro(n)
+    return data
+
+
+def outro_assets(data):
+    assets = with_assets(len(data["segments"]))
+    assets["outro_title"] = "/abs/outro_title.png"
+    assets.update({f"outro_{j}": f"/abs/outro_{j}.mp4"
+                   for j in range(1, len(data["outro"]["clips"]) + 1)})
+    return assets
+
+
+class LoadLessonOutroTest(LoadLessonCase):
+    """The optional outro block of load_lesson."""
+
+    def outro_with(self, fn):
+        data = with_outro()
+        fn(data["outro"])
+        return data
+
+    def assertOutroError(self, fn, message):
+        self.assertEqual(self.error(self.outro_with(fn)), message)
+
+    def test_valid_outros_load_as_given(self):
+        for n in (1, lesson.OUTRO_CLIP_LIMIT):
+            with self.subTest(clips=n):
+                data = with_outro(n=n)
+                self.assertEqual(self.load(data), data)
+        self.assertEqual(lesson.OUTRO_CLIP_LIMIT, 4)  # the documented 1..4 range
+
+    def test_title_with_dots_and_spaces_loads(self):
+        data = with_outro()
+        self.assertEqual(self.load(data)["outro"]["title"], "... and shenanigans")
+
+    def test_outro_not_an_object(self):
+        for value in ([], "x", 3):
+            with self.subTest(value=value):
+                self.assertEqual(self.error(self.mutated(lambda d: d.update(outro=value))),
+                                 "outro: must be an object")
+
+    def test_unknown_key_in_the_block_and_in_a_clip(self):
+        self.assertOutroError(lambda o: o.update(bogus=1), "outro: unknown key 'bogus'")
+        self.assertOutroError(lambda o: o["clips"][1].update(bogus=1),
+                              "outro.clips[1]: unknown key 'bogus'")
+
+    def test_missing_title_or_clips(self):
+        for key in ("title", "clips"):
+            with self.subTest(key=key):
+                self.assertOutroError(lambda o: o.pop(key), f"outro: {key} is required")
+        self.assertOutroError(lambda o: o["clips"][0].pop("out_ms"),
+                              "outro.clips[0]: out_ms is required")
+
+    def test_title_only_spaces_or_non_ascii(self):
+        for title in ("   ", "caf\u00e9", ""):
+            with self.subTest(title=title):
+                self.assertOutroError(
+                    lambda o: o.update(title=title),
+                    "outro: title must be a non-empty string of printable ASCII, not only spaces")
+
+    def test_title_the_logo_alphabet_refuses(self):
+        message = alphabet.check_text("and Shenanigans")
+        self.assertIsNotNone(message)
+        self.assertOutroError(lambda o: o.update(title="and Shenanigans"),
+                              f"outro: title: {message}")
+        data = self.outro_with(lambda o: o.update(title="U and more"))
+        self.assertEqual(self.load(data), data)
+
+    def test_clips_empty_too_many_or_not_a_list(self):
+        too_many = outro(lesson.OUTRO_CLIP_LIMIT + 1)["clips"]
+        for clips in ([], too_many, "finale.mp4", {"file": "finale.mp4"}):
+            with self.subTest(clips=clips):
+                self.assertOutroError(lambda o: o.update(clips=clips),
+                                      "outro: clips must be a list of 1 to 4 clips")
+
+    def test_clip_not_an_object(self):
+        self.assertOutroError(lambda o: o["clips"].__setitem__(1, "finale.mp4"),
+                              "outro.clips[1]: must be an object")
+
+    def test_bad_file_names(self):
+        for name in ("dir/finale.mp4", "finale.mkv", "finale", ""):
+            with self.subTest(name=name):
+                self.assertOutroError(lambda o: o["clips"][0].update(file=name),
+                                      "outro.clips[0]: file must be a file name ending in .mp4")
+
+    def test_bad_in_ms(self):
+        for value in (-1, True, 1.5, "0"):
+            with self.subTest(value=value):
+                self.assertOutroError(lambda o: o["clips"][0].update(in_ms=value),
+                                      "outro.clips[0]: in_ms must be a non-negative integer")
+
+    def test_out_ms_equal_to_in_ms_refused(self):
+        self.assertOutroError(lambda o: o["clips"][0].update(in_ms=500, out_ms=500),
+                              "outro.clips[0]: out_ms must be an integer above in_ms")
+        self.assertOutroError(lambda o: o["clips"][0].update(out_ms=True),
+                              "outro.clips[0]: out_ms must be an integer above in_ms")
+
+    def test_boundaries_in_ms_zero_and_out_ms_one_above(self):
+        data = self.outro_with(lambda o: o["clips"][0].update(in_ms=0, out_ms=1))
+        self.assertEqual(self.load(data), data)
+
+    def test_outro_checked_after_summary(self):
+        data = with_outro()
+        data["summary"] = []
+        data["outro"] = []
+        self.assertFalse(self.error(data).startswith("outro"))
+
+
+class OutroEditTest(EditCase):
+    """expected_length_ms and build_edit with an outro."""
+
+    def outro_index(self, result):
+        files = [c.get("file") or c.get("image") for c in result["clips"]]
+        return files.index("/abs/outro_title.png")
+
+    def test_length_equals_the_edit_list_length(self):
+        for fade in (0, TIMING["fade_ms"]):
+            for n in (1, 3):
+                with self.subTest(fade=fade, clips=n):
+                    timing = dict(TIMING, fade_ms=fade)
+                    data = with_outro(n=n)
+                    ms = segment_ms(data)
+                    result = lesson.build_edit(timing, data, ms, outro_assets(data))
+                    self.assertEqual(self.edit_length(result),
+                                     lesson.expected_length_ms(timing, data, ms))
+
+    def test_outro_adds_title_clips_minus_two_fades(self):
+        data = with_outro(n=3)
+        ms = segment_ms(data)
+        plain = valid_lesson()
+        clips = sum(c["out_ms"] - c["in_ms"] for c in data["outro"]["clips"])
+        self.assertEqual(lesson.expected_length_ms(TIMING, data, ms),
+                         lesson.expected_length_ms(TIMING, plain, ms)
+                         + TIMING["title_ms"] + clips - 2 * TIMING["fade_ms"])
+
+    def test_clip_order_spans_and_joins(self):
+        data = with_outro(n=2)
+        ms = segment_ms(data)
+        result = lesson.build_edit(TIMING, data, ms, outro_assets(data))
+        names = [pathlib.Path(c.get("file") or c.get("image")).stem for c in result["clips"]]
+        self.assertEqual(names, ["logo_from", "logo", "title", "segment_1", "summary",
+                                 "outro_title", "outro_1", "outro_2", "ad"])
+        i = self.outro_index(result)
+        title, first, second, ad = result["clips"][i:i + 4]
+        self.assertIn("image", title)
+        for clip in (title, first, ad):
+            self.assertEqual((clip["xfade_ms"], clip["transition"]),
+                             (TIMING["fade_ms"], "black"))
+        self.assertEqual(second.get("xfade_ms", 0), 0)
+        self.assertNotIn("transition", second)
+        for clip, spec in zip((first, second), data["outro"]["clips"]):
+            self.assertEqual((clip["in_ms"], clip["out_ms"], clip["audio"]),
+                             (0, spec["out_ms"] - spec["in_ms"], True))
+
+    def test_fade_ms_zero_has_no_transition_after_the_logo(self):
+        timing = dict(TIMING, fade_ms=0)
+        data = with_outro(n=2)
+        result = lesson.build_edit(timing, data, segment_ms(data), outro_assets(data))
+        for clip in result["clips"][2:]:
+            self.assertNotIn("transition", clip)
+
+
+class MainOutroTest(MainCase):
+    """main's capture checks and dry run with an outro."""
+
+    def outro_lesson(self, clips):
+        data = valid_lesson()
+        data["outro"] = {"title": "... and shenanigans", "clips": clips}
+        self.write_lesson(data)
+        return data
+
+    def test_missing_outro_capture_exits_3_and_a_shared_file_is_listed_once(self):
+        self.outro_lesson([{"file": "finale.mp4", "in_ms": 0, "out_ms": 900},
+                           {"file": "hover.mp4", "in_ms": 0, "out_ms": 900}])
+        fake, calls = self.recorder()
+        code, out = self.run_main(self.argv("--dry-run"), fake)
+        self.assertEqual(code, 3)
+        missing = [line for line in out.splitlines() if line.startswith("lesson: missing ")]
+        self.assertEqual(missing, [f"lesson: missing {self.sections / n}"
+                                   for n in ("hover.mp4", "finale.mp4")])
+        self.assertEqual(calls, [])
+        self.assertEqual(list(self.work.iterdir()), [])
+
+    @unittest.skipUnless(HAS_FFMPEG, "needs ffmpeg and ffprobe")
+    def test_outro_capture_shorter_than_out_ms_exits_3(self):
+        make_capture(self.sections / "hover.mp4", seconds=2)
+        make_capture(self.sections / "finale.mp4", seconds=1)
+        self.outro_lesson([{"file": "finale.mp4", "in_ms": 0, "out_ms": 1500}])
+        fake, calls = self.recorder()
+        code, out = self.run_main(self.argv("--dry-run"), fake)
+        self.assertEqual(code, 3, out)
+        self.assertTrue(re.search(rf"lesson: {re.escape(str(self.sections / 'finale.mp4'))} is "
+                                  r"\d+ ms, shorter than 1500 ms", out), out)
+        self.assertEqual(calls, [])
+        self.assertEqual(list(self.work.iterdir()), [])
+
+    @unittest.skipUnless(HAS_FFMPEG, "needs ffmpeg and ffprobe")
+    def test_outro_clip_of_fade_ms_exits_3(self):
+        make_capture(self.sections / "hover.mp4", seconds=2)
+        fade = series_fixture()["timing"]["fade_ms"]
+        self.outro_lesson([{"file": "hover.mp4", "in_ms": 0, "out_ms": 1000},
+                           {"file": "hover.mp4", "in_ms": 100, "out_ms": 100 + fade}])
+        fake, calls = self.recorder()
+        code, out = self.run_main(self.argv("--dry-run"), fake)
+        self.assertEqual(code, 3, out)
+        self.assertIn(f"lesson: outro.clips[1] is {fade} ms, not longer than fade_ms", out)
+        self.assertNotIn("outro.clips[0]", out)
+        self.assertEqual(calls, [])
+
+    @unittest.skipUnless(HAS_FFMPEG, "needs ffmpeg and ffprobe")
+    def test_dry_run_lists_the_outro_clips(self):
+        make_capture(self.sections / "hover.mp4", seconds=2)
+        make_capture(self.sections / "finale.mp4", seconds=2)
+        self.outro_lesson([{"file": "finale.mp4", "in_ms": 200, "out_ms": 1700},
+                           {"file": "hover.mp4", "in_ms": 0, "out_ms": 800}])
+        fake, calls = self.recorder()
+        code, out = self.run_main(self.argv("--dry-run"), fake)
+        self.assertEqual(code, 0, out)
+        names = [pathlib.Path(c.get("file") or c.get("image")).stem
+                 for c in json.loads(out)["clips"]]
+        self.assertEqual(names[-4:], ["outro_title", "outro_1", "outro_2", "ad"])
+        self.assertEqual(calls, [])
+        self.assertEqual(list(self.work.iterdir()), [])
+
+    @unittest.skipUnless(HAS_FFMPEG, "needs ffmpeg and ffprobe")
+    def test_a_file_shared_by_a_segment_and_a_clip_is_measured_once(self):
+        make_capture(self.sections / "hover.mp4", seconds=2)
+        self.outro_lesson([{"file": "hover.mp4", "in_ms": 0, "out_ms": 900}])
+        fake, _ = self.recorder()
+        probed = []
+
+        def counting(command, *args, **kwargs):
+            command = [str(part) for part in command]
+            if pathlib.Path(command[0]).name == "ffprobe":
+                probed.append(command[-1])
+            return fake(command, *args, **kwargs)
+
+        code, out = self.run_main(self.argv("--dry-run"), counting)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(sum(str(self.sections / "hover.mp4") in p for p in probed), 1, probed)
 
 
 if __name__ == "__main__":
