@@ -52,17 +52,18 @@ double differenceNorm(std::int64_t ax, std::int64_t ay, std::int64_t az, std::in
     return std::sqrt(dx * dx + dy * dy + dz * dz);
 }
 
-/// \brief Whether `kind` spawns something the server judges for plausibility.
+/// \brief Whether `kind` spawns something whose basis the server judges.
 bool spawns(ActionKind kind) {
     return kind == ActionKind::k_fire || kind == ActionKind::k_arm_throw ||
            kind == ActionKind::k_grapple_cast;
 }
 
-/// \brief The server's plausibility judgement of the in-time spawning `action` against the
-///   stepped `author` (see stepAuthored): its origin and shooter velocity; nullopt = plausible.
-std::optional<ActionRejectReason> judgeBasis(PlayerState const& author, AgentAction const& action,
-                                             GameMap const& map,
-                                             std::optional<Slice> const& clamp) {
+/// \brief The server's basis judgement of the in-time spawning `action` against the stepped
+///   `author` with the author's blind window `blind_window_ticks` (see stepAuthored): nullopt when
+///   the action's basis is kept, else the server basis it is re-based to.
+std::optional<LaunchBasis> rebasedBasis(PlayerState const& author, AgentAction const& action,
+                                        GameMap const& map, std::optional<Slice> const& clamp,
+                                        std::int64_t blind_window_ticks) {
     PlayerState viewer = author;
     viewer.live.look.view_yaw = action.basis.yaw;
     viewer.live.look.view_pitch = action.basis.pitch;
@@ -88,20 +89,33 @@ std::optional<ActionRejectReason> judgeBasis(PlayerState const& author, AgentAct
         differenceNorm(toMillimeters(action.basis.origin.x), toMillimeters(action.basis.origin.y),
                        toMillimeters(action.basis.origin.z), toMillimeters(server.origin.x),
                        toMillimeters(server.origin.y), toMillimeters(server.origin.z));
-    if (origin_offset_mm > static_cast<double>(toMillimeters(k_action_origin_tolerance_mm))) {
-        return ActionRejectReason::k_implausible_origin;
-    }
     Vec3<ExactSpeed> const& claimed = action.basis.shooter_velocity;
     Vec3<ExactSpeed> const& actual = author.live.body.velocity;
     double const velocity_offset_mm_s =
         differenceNorm(claimed.x.numerical_value_in(mm / s), claimed.y.numerical_value_in(mm / s),
                        claimed.z.numerical_value_in(mm / s), actual.x.numerical_value_in(mm / s),
                        actual.y.numerical_value_in(mm / s), actual.z.numerical_value_in(mm / s));
-    if (velocity_offset_mm_s >
-        static_cast<double>(k_action_shooter_velocity_tolerance.numerical_value_in(mm / s))) {
-        return ActionRejectReason::k_implausible_velocity;
-    }
-    return std::nullopt;
+    bool const origin_kept =
+        origin_offset_mm <=
+        static_cast<double>(toMillimeters(actionOriginTolerance(blind_window_ticks)));
+    bool const velocity_kept =
+        velocity_offset_mm_s <=
+        static_cast<double>(
+            actionShooterVelocityTolerance(blind_window_ticks).numerical_value_in(mm / s));
+    if (origin_kept && velocity_kept) return std::nullopt;
+    server.aim_target = action.basis.aim_target;
+    server.yaw = action.basis.yaw;
+    server.pitch = action.basis.pitch;
+    return server;
+}
+
+/// \brief Whether `a` and `b` have the same `origin` and `shooter_velocity` (the two fields a
+///   re-base replaces).
+bool sameLaunchPoint(LaunchBasis const& a, LaunchBasis const& b) {
+    return a.origin.x == b.origin.x && a.origin.y == b.origin.y && a.origin.z == b.origin.z &&
+           a.shooter_velocity.x == b.shooter_velocity.x &&
+           a.shooter_velocity.y == b.shooter_velocity.y &&
+           a.shooter_velocity.z == b.shooter_velocity.z;
 }
 
 /// \brief Whether a projectile spawn's `first_projectile_id` belongs to `agent_id` and is not
@@ -112,6 +126,19 @@ bool ownsFreshIds(AgentAction const& action, std::uint64_t agent_id, std::uint64
 }
 
 }  // namespace
+
+ExactLength actionOriginTolerance(std::int64_t blind_window_ticks) {
+    std::int64_t const window =
+        std::clamp<std::int64_t>(blind_window_ticks, 0, k_action_blind_window_cap_ticks);
+    return std::min(k_action_origin_tolerance_mm + k_unpredicted_speed_mm_per_tick * window,
+                    k_action_origin_slack_cap_mm);
+}
+
+ExactSpeed actionShooterVelocityTolerance(std::int64_t blind_window_ticks) {
+    return blind_window_ticks <= 0
+               ? k_action_shooter_velocity_tolerance
+               : k_action_shooter_velocity_tolerance + k_unpredicted_velocity_slack;
+}
 
 std::size_t roundsSpawnedBy(PlayerState const& author, AgentAction const& action) {
     if (action.kind == ActionKind::k_fire) {
@@ -128,53 +155,54 @@ AgentStep stepAuthored(PlayerState const& prev, PlayerControls const& controls,
                        std::vector<AgentAction> actions, TickPoint now, GameMap const& map,
                        MovementConstraint const& constraint, SolidSet solids,
                        std::uint8_t live_owned_placed_count,
-                       std::span<RubberPatch const> rubber_patches, bool judge_basis) {
-    std::vector<RejectedAction> implausible;
+                       std::span<RubberPatch const> rubber_patches, bool judge_basis,
+                       std::int64_t blind_window_ticks) {
+    std::vector<RejectedAction> refusals;
     while (true) {
         AgentStep result = step(prev, AgentInput{controls, actions}, now, map, constraint, solids,
                                 live_owned_placed_count, rubber_patches);
-        std::vector<AgentAction const*> spawning;
-        for (AgentAction const& action : result.output.actions) {
+        std::vector<AgentAction*> spawning;
+        for (AgentAction& action : result.output.actions) {
             if (spawns(action.kind) && action.tick < now) spawning.push_back(&action);
         }
         std::ranges::stable_sort(
             spawning, [](AgentAction const* a, AgentAction const* b) { return a->tick < b->tick; });
-        for (AgentAction const& action : result.output.actions) {
+        for (AgentAction& action : result.output.actions) {
             if (spawns(action.kind) && action.tick == now) spawning.push_back(&action);
         }
         std::uint64_t running = prev.live.projectiles_spawned;
         std::optional<RejectedAction> refused;
-        for (AgentAction const* action : spawning) {
-            std::optional<ActionRejectReason> reason;
-            if (judge_basis && action->tick == now)
-                reason = judgeBasis(result.state, *action, map, constraint.plane);
-            std::size_t const rounds = roundsSpawnedBy(result.state, *action);
-            if (!reason.has_value() && rounds > 0 &&
-                !ownsFreshIds(*action, prev.spawn.agent_id, running)) {
-                reason = ActionRejectReason::k_bad_projectile_id;
+        for (AgentAction* action : spawning) {
+            if (judge_basis && action->tick == now) {
+                std::optional<LaunchBasis> const rebased =
+                    rebasedBasis(result.state, *action, map, constraint.plane, blind_window_ticks);
+                if (rebased.has_value()) action->basis = *rebased;
             }
-            if (reason.has_value()) {
-                refused = RejectedAction{prev.spawn.agent_id, action->seq, *reason};
+            std::size_t const rounds = roundsSpawnedBy(result.state, *action);
+            if (rounds > 0 && !ownsFreshIds(*action, prev.spawn.agent_id, running)) {
+                refused = RejectedAction{prev.spawn.agent_id, action->seq,
+                                         ActionRejectReason::k_bad_projectile_id};
                 break;
             }
             if (rounds > 0) running = (action->first_projectile_id & 0xFFFF'FFFFULL) + rounds;
         }
         if (!refused.has_value()) {
-            result.output.rejected.insert(result.output.rejected.end(), implausible.begin(),
-                                          implausible.end());
+            result.output.rejected.insert(result.output.rejected.end(), refusals.begin(),
+                                          refusals.end());
             return result;
         }
-        implausible.push_back(*refused);
+        refusals.push_back(*refused);
         std::erase_if(actions, [&](AgentAction const& action) {
             return spawns(action.kind) && action.seq == refused->seq;
         });
     }
 }
 
-std::vector<std::optional<ActionRejectReason>> checkAuthoredActions(
+std::vector<AuthoredJudgement> checkAuthoredActions(
     PlayerState const& before, PlayerControls const& controls, std::span<AgentAction const> actions,
     GameMap const& map, MovementConstraint const& constraint,
-    std::vector<DeployableState> const& deployables, std::span<RubberPatch const> rubber_patches) {
+    std::vector<DeployableState> const& deployables, std::span<RubberPatch const> rubber_patches,
+    std::int64_t blind_window_ticks) {
     TickPoint const tick = actions.front().tick;
     std::vector<StructurePrimitive> const deployable_solids = deployableSolids(deployables);
     std::vector<RubberPatch> live_patches(rubber_patches.begin(), rubber_patches.end());
@@ -183,16 +211,24 @@ std::vector<std::optional<ActionRejectReason>> checkAuthoredActions(
     });
     std::uint8_t const live_owned_placed_count = livePlacedCountForArm(
         deployables, before.spawn.agent_id, before.live.arm.item, before.spawn.arm_weapon);
-    AgentStep const result = stepAuthored(
-        before, controls, std::vector<AgentAction>(actions.begin(), actions.end()), tick, map,
-        constraint, SolidSet{map, deployable_solids}, live_owned_placed_count, live_patches);
-    std::vector<std::optional<ActionRejectReason>> verdicts(actions.size());
-    for (RejectedAction const& rejected : result.output.rejected) {
-        for (std::size_t i = 0; i < actions.size(); ++i) {
-            if (actions[i].seq == rejected.seq) verdicts[i] = rejected.reason;
+    AgentStep const result =
+        stepAuthored(before, controls, std::vector<AgentAction>(actions.begin(), actions.end()),
+                     tick, map, constraint, SolidSet{map, deployable_solids},
+                     live_owned_placed_count, live_patches, true, blind_window_ticks);
+    std::vector<AuthoredJudgement> judgements(actions.size());
+    for (std::size_t i = 0; i < actions.size(); ++i) {
+        judgements[i].basis = actions[i].basis;
+        for (RejectedAction const& rejected : result.output.rejected) {
+            if (actions[i].seq == rejected.seq) judgements[i].reason = rejected.reason;
+        }
+        if (judgements[i].reason.has_value() || !spawns(actions[i].kind)) continue;
+        for (AgentAction const& performed : result.output.actions) {
+            if (performed.seq != actions[i].seq || !spawns(performed.kind)) continue;
+            judgements[i].basis = performed.basis;
+            judgements[i].rebased = !sameLaunchPoint(performed.basis, actions[i].basis);
         }
     }
-    return verdicts;
+    return judgements;
 }
 
 bool dashGate(PlayerState const& prev, std::array<std::int8_t, 3> const& thrust) {

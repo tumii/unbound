@@ -327,7 +327,7 @@ struct WorldStepEvents {
     ///   has `seq` 0.
     std::vector<AgentActionRecord> actions;
     /// \brief Every authored action stepWorld refused this tick (the gate, a late resource, the
-    ///   plausibility or projectile-id checks), per agent in agent order.
+    ///   projectile-id check), per agent in agent order.
     std::vector<RejectedAction> rejected_actions;
     /// \brief One sample per agent of the stepped world, in `WorldState::agents` order (agents
     ///   that died this step have none): the presentation values this step produced for it (see

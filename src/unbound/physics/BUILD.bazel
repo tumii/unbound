@@ -2434,6 +2434,7 @@ cc_test(
         "//unbound/game:loadout",
         "//unbound/kinematics:tuning",
         "//unbound/state:agent",
+        "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
