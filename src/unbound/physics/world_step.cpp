@@ -331,7 +331,8 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
                      WorldStepTiming* timing_out, WorldStepEvents* events_out,
                      std::vector<AgentDebugSample>* debug_out,
                      std::optional<std::uint64_t> prejudged_agent,
-                     std::span<LateJudgeFrame const> late_frames) {
+                     std::span<LateJudgeFrame const> late_frames,
+                     std::span<std::int64_t const> blind_window_ticks) {
     std::int64_t const tick_start_ns = steadyNs();
     MovementConstraint const constraint = effectiveConstraint(prev);
     // Damage/explosion records are always collected locally, regardless of whether the caller
@@ -401,7 +402,8 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
                 ? stepAuthored(prev.agents[i], in.controls, *authored_list, next.tick, map,
                                constraint, solids, live_owned_placed_count, next.rubber_patches,
                                !(prejudged_agent.has_value() &&
-                                 *prejudged_agent == prev.agents[i].spawn.agent_id))
+                                 *prejudged_agent == prev.agents[i].spawn.agent_id),
+                               i < blind_window_ticks.size() ? blind_window_ticks[i] : 0)
                 : step(prev.agents[i], in, next.tick, map, constraint, solids,
                        live_owned_placed_count, next.rubber_patches);
         PlayerState stepped = std::move(step_result.state);
