@@ -3359,13 +3359,20 @@ TEST(ExtendMaxRangeTest, OnACircleOrTextIsAnError) {
          {std::string("type=circle anchor=center offset=0,0 radius=10 border=2 extend=max_range"),
           std::string(R"(type=text anchor=top-left offset=0,0 text="hi" extend=max_range)")}) {
         HudParseError const err = parseErr(line);
-        EXPECT_NE(err.message.find("extend"), std::string::npos) << err.message;
+        EXPECT_NE(err.message.find("extend only applies to line"), std::string::npos)
+            << err.message;
     }
 }
 
 TEST(ExtendMaxRangeTest, AnotherValueIsAnError) {
     HudParseError const err = parseErr(std::string(k_plain_line) + " extend=foo");
-    EXPECT_NE(err.message.find("extend"), std::string::npos) << err.message;
+    EXPECT_NE(err.message.find("extend must be max_range"), std::string::npos) << err.message;
+}
+
+TEST(ExtendMaxRangeTest, AnotherValueOnANonLineReportsTheValueError) {
+    HudParseError const err =
+        parseErr("type=circle anchor=center offset=0,0 radius=10 border=2 extend=foo");
+    EXPECT_NE(err.message.find("extend must be max_range"), std::string::npos) << err.message;
 }
 
 TEST(ExtendMaxRangeTest, RoundTripsThroughTheSerializer) {
