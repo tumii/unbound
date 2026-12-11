@@ -77,7 +77,7 @@ Converts the CFG browser steps (loadouts, host tab, arm picker, route viewer, se
 
 Steps marked "unphotographed: the scene viewer cannot ..." each name a missing staging flag. Group them into small plans:
 - match summary screen and highlight screen; map-change panel; FFA score and flag column; role tags; spot pings;
-- hit marker, including the blocked marker;
+- hit marker, including the blocked marker: done (`--hit-marker`, ISSUE 26-12-11-91 for the look);
 - ImGui popups (the loadout combo open), the funnel role step, the map-load progress box;
 - tutorial phase staging (a tutorial step with its dialog), an energy override for full-lean flight, a mid-run 2D/3D swap, a render with culling off for an edge diff.
 Also correct the stale "cannot" notes the triage found (the viewer has `--knowledge`, `--scoreboard`, `--backend 2d`, the player's own palette, VGS role pages).
@@ -129,4 +129,4 @@ Also without new tooling, right away:
 ## State
 
 - Triage done; 90 steps dropped; playtest rules in `docs/ORCHESTRATION.md` and the agent files.
-- PA-1 and PA-2 done; PA-12 MOV route (a) first and second passes done (dash, hover, step-up, corner-hill fall line and lock, wall lock by look direction; left for a later MOV pass: step-up at walk and skiing in, no sink while braking from a ski, the hill drop with speed over the edge, a lock formed while moving). PA-3a done (`tests/loopback`; follow-up ISSUE 26-12-11-90); PA-6 hit-marker staging in review. Next to plan: PA-12 route (a) conversion on the expectations, PA-3a, or the PA-12 route (d) pass.
+- PA-1 and PA-2 done; PA-12 MOV route (a) first and second passes done (dash, hover, step-up, corner-hill fall line and lock, wall lock by look direction; left for a later MOV pass: step-up at walk and skiing in, no sink while braking from a ski, the hill drop with speed over the edge, a lock formed while moving). PA-3a done (`tests/loopback`; follow-up ISSUE 26-12-11-90); PA-6 hit-marker staging done. Next to plan: PA-12 route (a) conversion on the expectations, PA-3a, or the PA-12 route (d) pass.

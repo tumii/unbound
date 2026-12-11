@@ -1,4 +1,4 @@
-Next: D14, O2
+Next: D15, O2
 
 # Playtest automation series
 
@@ -19,6 +19,7 @@ Runway: PLAN-RUNWAY-playtest-automation. Pieces in the runway's order, starting 
 - D11: no game version cut at the runway's per-plan merges; at the runway's end the orchestrator appends a `k_game_versions` row only if a kernel hash, the snapshot format, the replay layout or a net message layout changed since 2650B (ORCHESTRATION, "Game version cut").
 - D12: from the MOV merge on the run is unattended; the orchestrator keeps asking planner-12-11 for the next plan until the runway is through, then moves on to the netcode "feels local" runway.
 - D13: PA-3a's `pickTeam` cannot confirm a joining client's team (no agent id before a body, so `server_team` stays 0); for clients it returns once the request is published and the team is asserted after `spawn` (option (a) of the coder's three), host unchanged.
+- D14: PLAN-scene-hit-marker merged into main without first merging main into the branch, since main's commits after its base touched no file of the branch (tests/loopback and docs only); the gates on main passed. Its comment-only fix round was checked from the diff, without a tester or reviewer rerun (the fix states a visual fact only).
 
 ## Open points
 
@@ -80,7 +81,13 @@ A listen host and N clients in one process over a seeded impairing UDP relay, wi
 MERGED f4fa754 (main merged into the branch first, suite green there), 1008 unit + 22 smoke pass, unused/dep/docs exit 0.
 Checklist: STATUS unchanged (test tooling, network index line still holds); status/network touched: loopback harness bullet; issues touched: 90 (host-side spawn retry); PLAYTEST unchanged: PA-3a converts no step itself; KEYS unchanged: no bindings; MAP touched: `tests/loopback`; plan deleted, runway PA-3a section and state line touched; worktree removed; journals none.
 
+### PLAN-scene-hit-marker (PA-6, hit marker)
+The scene viewer stages the hit marker (`--hit-marker confirmed|blocked|predicted|both`, `scenes/hud_c_hit_marker.sh`, 16 shots); the art critic passed it at 720p and 1080p, and one comment round corrected the script's claim that the white X shows under the red one. coder_low 9 calls / 2.7 min + 2 / 1.1 min; tester 6 / 1.4 min; art-critic 22 / 1.2 min; reviewer_low 4 / 0.6 min; 5 files changed.
+MERGED c663e76, 1008 unit + 22 smoke pass, unused/dep/docs exit 0.
+Checklist: STATUS unchanged (detail in status/maps); status/maps touched: scene viewer bullet; issues touched: 91 (Decide: marker legibility, size, predicted stage hidden under confirmed); PLAYTEST touched: P-HUD-37 (unphotographed note dropped, look line added); KEYS unchanged; MAP unchanged: no new header; plan deleted, runway PA-6 touched; worktree removed; journals none.
+
 ## Points of attention
+- From the hit-marker merge on, the developer asked for one lane at a time to save tokens: one plan in flight, its agents in sequence.
 
 - The pre-commit comment reflow merges two-column tables and grammar lines in Doxygen; a contract with a table needs one entry per line or a `clang-format off` block, and the coder should read the committed text after the hook.
 - A planner running as a subagent cannot run Python (its hook) or spawn the prober, so its counts are grep estimates (PA-1 estimated about 150 findings; the checker found 55).
