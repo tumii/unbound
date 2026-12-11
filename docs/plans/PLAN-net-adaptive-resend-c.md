@@ -1,6 +1,6 @@
 # PLAN-net-adaptive-resend-c: the joined client resends on a late-window schedule, then on its measured round trip
 
-Status: ready
+Status: done
 Pair: high
 Backlog source: docs/reports/2026-12-10-netcode-16v16-audit.md (findings #3, #4, #23, plan A step 1) plus the netcode feels-local work; analysis items #3 and "#3 (own actions)", #23 part (a), and the missed items "stress client identical config" and "stale comment about map changes". The developer's standing rule: "local feel must be ping independent: shots fired fire exactly when and where I press them; late external forces are fine and may be blended toward the truth. Anything fixable losslessly is auto-go. Resends must adapt to the RTT (more latency only for lost packets, no flooding)."
 Concept sources: guidance/unbound - netcode.csv row `(user),local filter gets updated continuously with local input and as often as possible by server data`. No deviation file touches it.
