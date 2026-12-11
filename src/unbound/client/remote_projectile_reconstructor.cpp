@@ -338,6 +338,8 @@ void RemoteProjectileReconstructor::step(TickPoint now_tick, GameMap const& map,
                distanceMm(mmOf(position), centre_at(tick)) <= toMillimetersF64(radius);
     };
 
+    // ISSUE 26-12-11-68 a warped round's look-ahead is computed once and goes stale when its truth
+    // diverges
     auto const decide_warp = [&](Tracked const& t, std::vector<TrueState>&& fresh,
                                  bool ended) -> Warp* {
         weapon::ProjectileType const body = projectileBody(t.state);
@@ -415,7 +417,7 @@ void RemoteProjectileReconstructor::step(TickPoint now_tick, GameMap const& map,
             t.warp_decided = true;
             warp = decide_warp(t, std::move(fresh), outcome != Outcome::k_keep);
             t.warped = warp != nullptr;
-        } else if (warp != nullptr && outcome == Outcome::k_keep) {
+        } else if (warp != nullptr) {
             retest_warp(*warp, t);
         }
         if (warp != nullptr) sync_contact(*warp, t);

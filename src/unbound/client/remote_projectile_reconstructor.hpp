@@ -226,10 +226,10 @@ class RemoteProjectileReconstructor {
     ///   centre at t: from the contact targets stored for t when t <= now_tick and stored, else
     ///   the centre of the local agent in `agents` moved by its body velocity times
     ///   max(t - now_tick, 0). No local agent in `agents`, or one with no armor left: no threat.
-    ///   While now_tick - first_shown < W, each later call in which its truth is still tracked
-    ///   repeats the test for its current true position and its look-ahead positions after
-    ///   now_tick (centre extrapolated from the present body); a threat makes its clock the
-    ///   identity {first_shown, first_shown}.
+    ///   While now_tick - first_shown < W, each later call that steps its truth, the call in which
+    ///   its truth ends included (none after it), repeats the test for its current true position
+    ///   and its look-ahead positions after now_tick (centre extrapolated from the present body); a
+    ///   threat makes its clock the identity {first_shown, first_shown}.
     /// \detail Drawing: presentedProjectiles() lists every tracked round that is still drawn. A
     ///   round without a clock, or with the identity clock, is listed exactly as in projectiles()
     ///   (and only while it is there). A warped round is listed at its true state at S, the
@@ -263,14 +263,16 @@ class RemoteProjectileReconstructor {
 
     /// \brief The rounds as drawn at the last step()'s now_tick (see step()): at the muzzle and
     ///   behind their true state while warped, at truth otherwise. Order: the tracked rounds in
-    ///   projectiles() order, then the warped rounds whose truth ended, in tracked order. Empty
+    ///   tracked order (a hidden warped round already listed at its contact in projectiles() is
+    ///   still drawn here), then the warped rounds whose truth ended, in tracked order. Empty
     ///   before the first step() and after reset().
     [[nodiscard]] std::vector<ProjectileState> const& presentedProjectiles() const;
 
     /// \brief The clock of every tracked round that got one (warped, or snapped to the identity),
     ///   in tracked order, as of the last step(); for RemoteExplosionFeed::presented. A warped
     ///   round stays listed through the step() that lists it with should_despawn. Empty before
-    ///   the first step() and after reset().
+    ///   the first step() and after reset(). A round exempt at its first step() (bullet, beam, lag
+    ///   outside (0, k_catch_up_max_lag], threat) never gets a clock and never appears.
     [[nodiscard]] std::vector<RoundClock> const& clocks() const;
 
     /// \brief The bounces of the last step() call: one BounceEvent (tick = the stepped tick, the
