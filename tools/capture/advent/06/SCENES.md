@@ -33,6 +33,13 @@ Before any capture, each scene's trace must hold its agent line at the end of th
 
 `config` is `advent_config` alone (default bindings); `config_simple` adds the simplified key scheme (`scene_lib.sh`). Tile captures start 100 ms before A, so `in_ms` 100 is the jet start.
 
+## Cameras
+
+Fits use the scene traces (agent feet z and head z + 1900, every 50 ms) and a pinhole model with horizontal fov. The model reproduces the 35° grid eye of the measured design exactly.
+
+- `s1_grid`: `pose @0 eye -179981,-508376,195937 at -187467,-490302,191779 fov 60`. This is the nearest eye at azimuth 292.5° and 12° elevation (20.0 m from the target) that keeps every feet and head point of all nine up tiles, from 4240 to 5240, inside 80 % of a 1024x720 frame. At 12° the light shows against the far terrain. Points moving toward the camera still drift down the screen, but they now grow visibly as they come closer. Ground clearance: the eye sits at z 195.9 m, about 0.9 m horizontally from the 35° eye, which had 40 m or more of measured drop clearance (ground about 96 m there). So the estimated clearance is about 100 m; it was not measured by a drop run.
+- `s2_big`: `pose @1850 eye -188713,-510817,119036 at -181124,-488049,124818 fov 70`, fixed. The at point is the midpoint of the jet (traces at 2150 and 3150) with its z raised by half the agent height. The eye is 24 m back along the behind-left direction (−2000, −6000) and 6 m above the roof (z 119.0 m). It is the nearest such eye that keeps every sampled point from 1850 to 3200 inside ±0.8 horizontally and between −0.6 and +0.8 vertically, which keeps the agent clear of the key caps. The agent's centre moves across the frame from (−0.12, +0.36) at the apex to (+0.15, −0.48) at 3200, which is down and to the right. Because the eye sits below the apex, the agent shows against the sky and the far terrain, not the roof.
+
 ## Lesson windows
 
 - Splits: `s1_big` 100–3283, `s1_static` 100–1266, `s2_big` 100–1366.
@@ -46,9 +53,10 @@ Extracted with `ffmpeg -ss` into `generated/advent/06/stills/`.
 |---|---|---|
 | `s1_big_1950.png` | 1950 | the light high above the terrain, the roof edge far below at the bottom left; the key caps along the bottom, below the agent; nothing lit |
 | `s1_big_2700.png` | 2700 | the light jetting forward and up, jet trails below it; UP, FWD and JET lit; UP, JUMP and JET labelled "RMB" (the caps' short name for Mouse Right), DOWN blank |
-| `s1_static_0700.png` | 700 | the grid view: the light small above the roof's end, jetting, UP, FWD and JET lit |
-| `s1_flu_0600.png`, `s1_u_0600.png`, `s1_bru_0600.png` | 600 | the light fully in frame above the roof end; `bru` displaced right of `u` and `flu` left |
-| `s2_big_0900.png` | 900 | the medium from behind-left over the roof, jet beams up-left; JET, DOWN and RIGHT lit, DOWN labelled "LCtrl" (Left Ctrl), UP/JUMP "LShift"; the agent above the caps |
+| `s1_static_0700.png` | 700 | the 12° grid view: the light jetting against the terrain beside the tower, with UP, FWD and JET lit |
+| `s1_flu_0600.png`, `s1_u_0600.png`, `s1_bru_0600.png` | 600 | the light fully in frame against the terrain; `flu` is left of `u` and `bru` is right of `u` and nearer |
+| `s1_up_back_strip.png` | 200 / 600 / 1100 | rows `bu`, `bru`, `blu`: each light grows as it comes toward the camera (`bru` down-right, `blu` toward the left edge) and stays in frame |
+| `s2_big_0900.png`, `s2_big_strip.png` (raw 100, 400, 700, 1000, 1300) | | the medium against the night sky, travelling down and to the right across the frame to above the far terrain; JET, DOWN and RIGHT lit, DOWN labelled "LCtrl"; the agent always above the caps |
 | `s2_f_0600.png`, `s2_b_0600.png`, `s2_d_0600.png`, `s2_bld_0600.png` | 600 | the medium fully in frame beside the far roof; `d` straight down, `bld` back-left-down |
 
 No framing fallback was applied: neither big still shows the agent under the key caps.
