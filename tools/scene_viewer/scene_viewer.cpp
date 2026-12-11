@@ -110,6 +110,7 @@ constexpr bool k_has_3d_backend = false;
 
 using unbound::tools::SceneCamera;
 using unbound::tools::SceneFunnelStage;
+using unbound::tools::SceneHitMarker;
 using unbound::tools::SceneMenu;
 using unbound::tools::SceneScript;
 
@@ -827,6 +828,14 @@ int main(int argc, char** argv) {
             scene.ballistic_tilts, unbound::app::crosshairOwner(scene));
         scene.crosshair_max_range_elevation_rad =
             unbound::app::crosshairMaxRangeElevation(scene, max_range_cache);
+        if (script.hit_marker.has_value()) {
+            scene.show_hit_marker = *script.hit_marker != SceneHitMarker::k_predicted;
+            scene.show_predicted_hit_marker = *script.hit_marker == SceneHitMarker::k_predicted ||
+                                              *script.hit_marker == SceneHitMarker::k_both;
+            scene.hit_marker_blocked = *script.hit_marker == SceneHitMarker::k_blocked;
+            scene.mouse_x = static_cast<float>(script.width) * 0.5F;
+            scene.mouse_y = static_cast<float>(script.height) * 0.5F;
+        }
         if (script.scoreboard) {
             scene.show_scoreboard = true;
             scene.scoreboard =

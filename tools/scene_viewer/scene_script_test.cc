@@ -48,6 +48,7 @@ using unbound::tools::SceneColor;
 using unbound::tools::SceneDeathPrompt;
 using unbound::tools::SceneDebugTab;
 using unbound::tools::SceneFunnelStage;
+using unbound::tools::SceneHitMarker;
 using unbound::tools::SceneMatchBanner;
 using unbound::tools::SceneMenu;
 using unbound::tools::SceneScript;
@@ -3088,6 +3089,64 @@ TEST(ParseSceneArgsTest, VoiceTimerRejectsAnUnknownSideAndAMissingField) {
 TEST(ParseSceneArgsTest, VoiceTimerRejectsAThirdRowOnOneSide) {
     expectVoiceTimerError({"offense:a:x:1", "offense:b:y:2", "offense:c:z:3"}, "offense:c:z:3");
     expectVoiceTimerError({"defense:a:x:1", "defense:b:y:2", "defense:c:z:3"}, "defense:c:z:3");
+}
+
+// --hit-marker confirmed|blocked|predicted|both; absent = none.
+TEST(ParseSceneArgsTest, HitMarkerIsEmptyWithoutTheFlag) {
+    std::variant<SceneScript, std::string> const result = parseSceneArgs({"--out", "/tmp/s"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_FALSE(std::get<SceneScript>(result).hit_marker.has_value());
+}
+
+TEST(ParseSceneArgsTest, HitMarkerParsesEveryTokenAndLeavesOtherFieldsAtDefault) {
+    std::variant<SceneScript, std::string> const base_result = parseSceneArgs({"--out", "/tmp/s"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(base_result));
+    SceneScript const& base = std::get<SceneScript>(base_result);
+    std::vector<std::pair<std::string, SceneHitMarker>> const cases = {
+        {"confirmed", SceneHitMarker::k_confirmed},
+        {"blocked", SceneHitMarker::k_blocked},
+        {"predicted", SceneHitMarker::k_predicted},
+        {"both", SceneHitMarker::k_both},
+    };
+    for (auto const& [token, expected] : cases) {
+        SCOPED_TRACE(token);
+        std::variant<SceneScript, std::string> const result =
+            parseSceneArgs({"--out", "/tmp/s", "--hit-marker", token});
+        ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+        SceneScript const& script = std::get<SceneScript>(result);
+        ASSERT_TRUE(script.hit_marker.has_value());
+        EXPECT_EQ(*script.hit_marker, expected);
+        EXPECT_EQ(script.backend, base.backend);
+        EXPECT_EQ(script.scoreboard, base.scoreboard);
+        EXPECT_EQ(script.body_motion, base.body_motion);
+        EXPECT_EQ(script.shots_ms, base.shots_ms);
+        EXPECT_EQ(script.agents.size(), base.agents.size());
+        EXPECT_EQ(script.actions.size(), base.actions.size());
+    }
+}
+
+TEST(ParseSceneArgsTest, UnknownHitMarkerIsTheDocumentedErrorWithTheValueAsTyped) {
+    for (std::string const value : {"Blocked", "", "red"}) {
+        SCOPED_TRACE(value);
+        std::variant<SceneScript, std::string> const result =
+            parseSceneArgs({"--out", "/tmp/s", "--hit-marker", value});
+        ASSERT_TRUE(std::holds_alternative<std::string>(result));
+        EXPECT_EQ(std::get<std::string>(result), "unknown --hit-marker '" + value + "'");
+    }
+}
+
+TEST(ParseSceneArgsTest, HitMarkerAsTheLastArgumentNeedsAValue) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--hit-marker"});
+    ASSERT_TRUE(std::holds_alternative<std::string>(result));
+    EXPECT_EQ(std::get<std::string>(result), "'--hit-marker' needs a value");
+}
+
+TEST(ParseSceneArgsTest, TheLastHitMarkerWins) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--hit-marker", "blocked", "--hit-marker", "predicted"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_EQ(std::get<SceneScript>(result).hit_marker, SceneHitMarker::k_predicted);
 }
 
 }  // namespace
