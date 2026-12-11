@@ -12,7 +12,7 @@
 #   - spot.hud.cfg: as ego, but the player layout keeps chat (the spot callout) and the spectator
 #     layout is pov.hud.cfg's;
 #   - keys.hud.cfg: as ego, but the player layout keeps keymap (the followed agent's keys in a
-#     replay).
+#     replay) and drops the minimap.
 #   Overwrites every file each call. Blanked elements keep their key ("hud_element_N = "), so each
 #   set still has all 64 hud_element and 64 spectator_element lines.
 #   Runs from the repo root.
@@ -30,7 +30,7 @@ advent_config() {
     sed -E -e 's/^(hud_element_[0-9]+ = )type=(ping|fps|debug_vectors|keymap|score|announce|voice_menu|chat) .*/\1/' \
         -e 's/^(spectator_element_[0-9]+ = )type=(panel|bar|weapons|chat|crosshair|minimap|score|compass|announce|banner|match_strip) .*/\1/' \
         configs/pov.hud.cfg > "$dir/ego.hud.cfg"
-    sed -E -e 's/^(hud_element_[0-9]+ = )type=(ping|fps|debug_vectors|score|announce|voice_menu|chat) .*/\1/' \
+    sed -E -e 's/^(hud_element_[0-9]+ = )type=(ping|fps|debug_vectors|score|announce|voice_menu|chat|minimap) .*/\1/' \
         -e 's/^(spectator_element_[0-9]+ = )type=(panel|bar|weapons|chat|crosshair|minimap|score|compass|announce|banner|match_strip) .*/\1/' \
         configs/pov.hud.cfg > "$dir/keys.hud.cfg"
     sed -E 's/^(hud_element_[0-9]+ = )type=(ping|fps|debug_vectors|keymap|score|announce|voice_menu) .*/\1/' \

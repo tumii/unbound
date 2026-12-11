@@ -33,7 +33,7 @@ Before any capture, each scene's trace must hold its agent line at the end of th
 | `s2_big` | `s2_big` | `s2_big` | 1850–3650 | `keys` | 1536x1080 | `config` | 1816 ms |
 | `s2_<tile>` × 17 | `s2_<tile>` | `s2_grid` | 2050–3250 | `no` | 1024x720 | `config` | 1216 ms each |
 
-`config` is `advent_config` alone (default bindings); `config_simple` adds the simplified key scheme (`scene_lib.sh`). Tile captures start 100 ms before A, so `in_ms` 100 is the jet start.
+`config` is `advent_config` alone (default bindings); the `keys` HUD is the player HUD with the key caps and without the minimap; `config_simple` adds the simplified key scheme (`scene_lib.sh`). Tile captures start 100 ms before A, so `in_ms` 100 is the jet start.
 
 ## Cameras
 
@@ -66,7 +66,7 @@ No framing fallback was applied: the blast is in frame and neither big still sho
 
 # Video 06, points 2–4: hover, ground effect and dash (scenes 3–5)
 
-`rest.sh` runs three scene_replay scenes on `katabatic_t2`, checks them, and writes three captures to `generated/advent/06/` (helpers in `scene_lib.sh`). Every capture is 1536x1080 with the `keys` HUD and config dir `config` (advanced bindings, the defaults), following agent 0.
+`rest.sh` runs three scene_replay scenes on `katabatic_t2`, checks them, and writes three captures to `generated/advent/06/` (helpers in `scene_lib.sh`). Every capture is 1536x1080 with the `keys` HUD (`advent_config`'s `keys.hud.cfg`: the player HUD with the key caps, without the minimap) and config dir `config` (advanced bindings, the defaults), following agent 0.
 
 ## Scenes
 
@@ -121,7 +121,7 @@ Extracted with `ffmpeg -ss` into `generated/advent/06/stills/`.
 | `s5_dash_1350.png` | 1350 | the half-speed tap: the dasher in the cyan shell, the jetter above with its speed streaks; FWD lit |
 | `s5_dash_3000.png` | 3000 | the dasher ahead to the right on the far side of the tower, the jetter behind on the left; FWD and JET lit |
 | `s5_dash_4900.png` | 4900 | the fixed end view: the jetter (upper left) and the landed dasher (lower right), both whole over the slope, the base wall at the left; FWD lit |
-| `s5_dash_last.png`, `s5_dash_last20_sheet.png` | frames 277–296 (4617–4933) | both agents whole in every frame, clear of the caps, far ridge and sky at the top; the last frame is the held one |
+| `s5_dash_last.png` | frames 277–296 (4617–4933), each viewed | both agents whole in every frame, clear of the caps, far ridge and sky at the top; the last frame is the held one |
 | `s3_hover_last.png` | frame 361 (6017) | the held frame: the heavy over the stand with its hover fan lit; JET lit alone |
 
 # Video 06: the lesson
@@ -156,6 +156,8 @@ Texts (each line drawn as listed): segments 1–5 body "jet + direction:" / "app
 Segment lengths in ms (played span plus hold): 5666, 2000, 3216, 2000, 2000, 6933, 4016, 6350.
 
 ## Stills viewed
+
+`keys_last_frames_sheet.png`: the last frame of each `keys` capture (`s1_big`, `s1_static`, `s2_big`; `s3_hover`, `s4_ground`, `s5_dash`): no minimap at the top left; the bars, weapons, key caps, speed gauges and compass are all there.
 
 Extracted with `ffmpeg -ss` from the render into `generated/advent/06/stills/`.
 
