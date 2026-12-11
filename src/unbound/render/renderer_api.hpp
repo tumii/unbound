@@ -548,6 +548,9 @@ struct FrameScene {
     // the live pick, which draw on top. Read only while show_spawn_zones.
     float spawn_zone_veil = 0.0F;
 
+    // Predicted-hit marker this frame (a joined client's prediction saw an own hit): the thin
+    // white X (render::drawPredictedHitMarker) at the aim point, drawn under the hit marker.
+    bool show_predicted_hit_marker = false;
     // Hit-confirmation marker this frame (placed at the aim point).
     bool show_hit_marker = false;
     // The hit marker draws in render::hitMarkerColor(true): the confirmed hit was blocked

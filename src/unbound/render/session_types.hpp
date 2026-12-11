@@ -166,20 +166,29 @@ struct SpawnMarkerTag {
     suit::SuitType suit = suit::SuitType::k_light;
 };
 
-/// \brief The local player's last hit confirmation, for the render thread's hit-marker overlay:
-///   their own shot damaged another agent, or (`blocked`) another agent's raised buckler absorbed
-///   it whole.
-/// \detail `hit_at_ns` follows nowNs()'s steady_clock convention (session/session_feed.hpp);
-///   `available` distinguishes "never yet" from an honest 0ns sample, same as NetworkPing. The
-///   authoritative paths (local play, listen host) publish it per tick from WorldStepEvents
-///   (publishHitConfirmation, session/session_sounds.hpp). A joined client publishes it on each
-///   k_hit_confirm, with `blocked` false.
+/// \brief The local player's hit feedback for the render thread's hit-marker overlay, in two
+///   stages. The confirmed stage (`available`, `hit_at_ns`, `blocked`): their own shot damaged
+///   another agent, or (`blocked`) another agent's raised buckler absorbed it whole. The predicted
+///   stage (`predicted_available`, `predicted_at_ns`): a joined client's own prediction saw its
+///   shot damage another agent, before the server's word.
+/// \detail Times follow nowNs()'s steady_clock convention (session/session_feed.hpp); each
+///   `*available` flag distinguishes "never yet" from an honest 0 ns sample, same as NetworkPing.
+///   Each stage keeps its own time, so both can show at once (render::hitMarkersShown). The
+///   authoritative paths (local play, listen host) publish only the confirmed stage, per tick from
+///   WorldStepEvents (publishHitConfirmation, session/session_sounds.hpp): there prediction and
+///   confirmation are the same fact. A joined client publishes the predicted stage on each
+///   predicted step with PredictedTick::local_hit and the confirmed stage, with `blocked` false,
+///   on each k_hit_confirm.
 struct HitConfirmation {
     bool available = false;
     std::int64_t hit_at_ns = 0;
     /// The confirmation was a blocked hit (`blockedHitFor`): the marker draws in
     /// `render::hitMarkerColor(true)`.
     bool blocked = false;
+    /// \brief A predicted hit was published at least once.
+    bool predicted_available = false;
+    /// \brief When the latest predicted hit was published.
+    std::int64_t predicted_at_ns = 0;
 };
 
 }  // namespace unbound

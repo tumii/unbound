@@ -871,7 +871,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                     }
                     case MessageType::k_hit_confirm: {
                         HitConfirmData const confirm = decodeHitConfirm(datagram);
-                        session_view.setHit(HitConfirmation{true, nowNs()});
+                        session_view.setConfirmedHit(nowNs(), false);
                         spool.liveSounds()->push(
                             hitConfirmSoundEvent(confirm, nowNs(), spool.live_epoch_ns));
                         break;
@@ -1189,6 +1189,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                 if (predicted.local_hit) {
                     spool.liveSounds()->push(hitSoundEvent(SoundKind::k_hit_local, step_play_at_ns,
                                                            spool.live_epoch_ns));
+                    session_view.setPredictedHit(step_play_at_ns);
                 }
                 for (SoundEvent const& event :
                      meleeSwingSounds(predicted.melee_swings, client->state().agents,

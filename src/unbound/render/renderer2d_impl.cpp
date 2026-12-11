@@ -282,6 +282,8 @@ class Renderer2d final : public Renderer {
             !ImGui::IsWindowHovered(ImGuiHoveredFlags_AnyWindow)) {
             ImGui::SetMouseCursor(ImGuiMouseCursor_None);
         }
+        if (s.show_predicted_hit_marker)
+            render::drawPredictedHitMarker(s.mouse_x / m_ui.scale, s.mouse_y / m_ui.scale);
         if (s.show_hit_marker)
             render::drawHitMarker(s.mouse_x / m_ui.scale, s.mouse_y / m_ui.scale,
                                   render::hitMarkerColor(s.hit_marker_blocked));
