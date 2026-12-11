@@ -1726,6 +1726,8 @@ void GameHost::poll() {
     }
 }
 
+std::vector<JoinerRtt> GameHost::joinerRtts() const { return {}; }
+
 std::uint64_t GameHost::reliableSendsRefused() const {
     std::uint64_t total = m_released_reliable_refusals;
     for (Joiner const& joiner : m_joiners) total += joiner.reliable.refusedSends();

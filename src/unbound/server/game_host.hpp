@@ -142,6 +142,16 @@ struct PendingMapSwitch {
     std::int64_t remaining_ns{};  ///< time until the command is released, > 0
 };
 
+/// \brief One joiner's round-trip estimate in host ticks, as its reliable stream holds it.
+struct JoinerRtt {
+    /// \brief The joiner's transport peer.
+    PeerId peer = PeerId::k_none;
+    /// \brief Its agent id; nullopt while it has not spawned.
+    std::optional<std::uint64_t> agent_id;
+    /// \brief srtt and rttvar in host ticks.
+    RttEstimate estimate;
+};
+
 /// \brief A listen-server host that serves N remote joiners over a Channel while the host also
 ///   plays locally (its own ego is k_ego_agent_id).
 /// \detail It owns the authoritative GameServer and drives the wire protocol (net/messages):
@@ -793,6 +803,12 @@ class GameHost {
     ///   stamps the new body's `spawn.hold_until_release` from the request; a first spawn (a new
     ///   id) never does. A k_spawn_release calls `GameServer::releaseSpawnHold` on the sender's own
     ///   agent only; a sender without an agent id is ignored.
+    ///   A k_snapshot_ack for a tick this joiner was sent and whose ack has not been sampled yet
+    ///   feeds the joiner's reliable stream one round-trip sample (see joinerRtts()).
+    ///   After every datagram is handled, each joiner that is owed a reliable ack gets it at once,
+    ///   as one k_reliable_ack datagram (ReliableStream::drainAck at m_ticks_since_start + 1); no
+    ///   reliable payload goes out from poll(). The end of the next tick() then owes no ack for
+    ///   what this poll() received.
     void poll();
 
     /// \brief Advance one authoritative tick, then send snapshots every snapshot_period_ticks.
@@ -902,6 +918,16 @@ class GameHost {
     ///   released joiners included (ReliableStream::refusedSends summed); a message retried while
     ///   the outbox stays full (k_poll_state) counts once per refused attempt.
     [[nodiscard]] std::uint64_t reliableSendsRefused() const;
+    /// \brief Every joiner whose reliable stream holds a round-trip estimate, in join order.
+    /// \detail Samples come from two sources, each measured to the coming tick (the poll that takes
+    ///   the reply counts as m_ticks_since_start + 1):
+    ///   - a k_snapshot_ack for a tick this joiner was sent: once per sent snapshot, the host ticks
+    ///     from that snapshot's send to the poll that took the ack; a second ack of the same tick,
+    ///     or an ack of a tick never sent to it, feeds nothing;
+    ///   - an ack of reliable payloads that each went out once (ReliableStream's Karn rule).
+    ///   A joiner with no sample yet (just joined, or just reset by its Hello) is absent.
+    ///   Read-only.
+    [[nodiscard]] std::vector<JoinerRtt> joinerRtts() const;
     /// \brief Restates since construction: ticks on which a joiner's owed messages (see the class
     ///   doc, "Reliable outbox": state, the hiccup line, or only the line) were queued again,
     ///   released joiners included.
@@ -1020,12 +1046,16 @@ class GameHost {
     ServerInfoData serverInfo() const;
 
    private:
-    // One cadence snapshot as sent to one joiner: its tick, its kind (true = full) and the agent id
-    // whose record it carried in owner form (empty: every agent public).
+    // One cadence snapshot as sent to one joiner: its tick, its kind (true = full), the agent id
+    // whose record it carried in owner form (empty: every agent public), the host tick it was sent
+    // at (m_ticks_since_start after tick() advanced it) and whether an ack of it already fed a
+    // round-trip sample.
     struct SentSnapshot {
         std::int64_t tick_ns = 0;
         bool full = false;
         std::optional<std::uint64_t> viewer;
+        std::int64_t sent_host_tick = 0;
+        bool rtt_sampled = false;
     };
     // Everything the host holds for ONE served client. Its acked tick, sent ticks,
     // reliable streams and liveness counter are its own, so one client's
