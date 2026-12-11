@@ -91,7 +91,7 @@ Before any capture each scene's trace must hold these agent lines and its digest
 
 - `s3_orbit`: `pose @0 eye -144315,-470671,114511 at -177553,-470671,108651 fov 70`, a fixed side view from east of the gap, 10° down, 33.8 m from the target; every feet and head point of the heavy from 0 to 3400 and the flag stand stay inside 80 % of the frame. The fixed view holds the heavy's stop (2680) for a full second, until 3680; from 3680, `orbit … smooth 800 0 radius 8000 height 4600 rate -45 phase 0 fov 70`: it starts on the fixed eye's side, so the blend is a push-in to 8 m, then it swings toward the heavy's right-rear. The orbit height stays 4600: the orbit still shows the heavy clear of the key caps.
 - `s4_static`: `pose @0 eye -163014,-464311,126242 at -163014,-439369,120941 fov 60`, from south of the north roof, 12° down; +x is to the right, so the core medium is on the left and the deep medium on the right.
-- `s5_look`: `look_at @0 0 eye -170395,-510377,124488 fov 60`, a fixed eye 18 m south of the dasher's lane and 25° up, turning with the dasher. Speed 200 % to 1650, back to 100 % over 1650–1850, 50 % from 2050 (ramp 100) for the two jet taps, 100 % again from 2550 (ramp 100). The dasher is on the near lane, the jetter on the far one.
+- `s5_look`: `follow  @0 1 eye 24000,3000,8735 at 5000,4000,1000 fov 60`, a camera that travels beside the jetter (agent 1, far lane, facing +x so its frame is fixed: right = −y, forward = +x). The eye is 24 m south of the jetter (14 m beyond the dasher's lane), 3 m ahead and 8.7 m up (20° down); the target is between the lanes, 4 m ahead and 1 m up. The jetter stays fixed on screen and the dasher (agent 0, near lane) pulls away to the right. Speed 200 % to 1650, back to 100 % over 1650–1850, 50 % from 2050 (ramp 100) for the two jet taps, 100 % again from 2550 (ramp 100). The camera stops with the jetter when it lands on top of the base wall (sim 4710, about raw 4300); the dasher lands about 100 ms later, further right on the ground below.
 
 ## Lesson windows
 
@@ -118,9 +118,9 @@ Extracted with `ffmpeg -ss` into `generated/advent/06/stills/`.
 | `s4_ground_0300.png` | 300 | the core medium standing on the roof (left), the deep medium in the air at the roof's edge (right); nothing lit |
 | `s4_ground_2500.png` | 2500 | the core medium high at the top left, the deep medium low on the right; UP and JET lit |
 | `s4_ground_strip.png` | 300 / 1000 / 1700 / 2500 (the capture ends at the jet end, 2600, inside the fitted frame) | the left medium pulling away upward from the right one |
-| `s5_dash_1350.png`, `s5_dash_1650.png` | 1350, 1650 | the two taps: JET and FWD lit; at 1650 the dasher inside the dash's cyan capsule |
-| `s5_dash_1500.png` | 1500 | between the taps: FWD lit, JET dark, the jetter's trail beside the dasher |
-| `s5_dash_3500.png` | 3500 | over the base after the race: the dasher (centre) ahead of the jetter (left, the far lane) |
-| `s5_dash_strip.png` | 800 / 1500 / 2500 / 3500 / 4500 | the rise, the gap between the taps, the dash past the tower, the landings |
+| `s5_dash_1650.png` | 1650 | the dash: the dasher inside the cyan capsule with the white speed streaks, the jetter above and to the right with its own streaks; FWD and JET lit |
+| `s5_dash_2700.png` | 2700 | the dasher clearly right of the jetter on the far side of the tower, both clear of each other and of the caps; FWD lit |
+| `s5_dash_4500.png` | 4500 | both landed: the jetter on top of the base wall at the left, its shadow cast on the ground below it; the dasher further right on the ground, its shadow under its feet; FWD lit |
+| `s5_dash_strip.png` | 800 / 1650 / 2200 / 2700 / 3500 / 4500 | the rise, the dash, the dasher drawing level and then pulling right, the landings |
 
 In every still each named agent is in frame and clear of the key caps. No framing fallback was applied.
