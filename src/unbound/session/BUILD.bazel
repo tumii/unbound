@@ -1443,7 +1443,13 @@ cc_library(
     srcs = ["joiner_link.cpp"],
     hdrs = ["joiner_link.hpp"],
     visibility = ["//visibility:public"],
-    deps = ["//src/unbound/net:messages"],
+    deps = [
+        "//src/unbound/client:input_lead",
+        "//src/unbound/net:messages",
+        "//src/unbound/net:reliable_stream",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:controls",
+    ],
 )
 
 # The joining client's thread main: joins a host over UDP, predicts its ego and reconciles against
