@@ -88,3 +88,27 @@ py_test(
         ":lesson",
     ],
 )
+
+py_test(
+    name = "path_overlay_test",
+    srcs = ["path_overlay_test.py"],
+    legacy_create_init = False,
+    main = "path_overlay_test.py",
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [":path_overlay"],
+)
+
+# A path drawn over a generated 1 s capture for real, checked with ffprobe and two pixels; skips
+# without ffmpeg, ffprobe or rsvg-convert.
+py_test(
+    name = "path_overlay_smoke_test",
+    srcs = ["path_overlay_smoke_test.py"],
+    legacy_create_init = False,
+    main = "path_overlay_smoke_test.py",
+    tags = [
+        "manual",
+        "smoke",
+    ],
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [":path_overlay"],
+)
