@@ -11,30 +11,40 @@
 
 namespace unbound {
 
-/// \brief Renders REMOTE explosions from the reliable k_explosion event channel at full rate,
-///   rather than sampling snapshots:
-///   full snapshots land at only k_snapshot_hz/4 (~5 Hz), well below the
-///   interpolator's delay budget, so the playback clock parked between frames and every rendered
-///   explosion's age froze then jumped.
-/// \detail Each k_explosion event becomes exactly ONE Explosion, stamped with the event's own tick
-///   (server and client ticks share one clock -- see RemoteProjectileReconstructor, which already
-///   stamps spawn_timestamp from the event tick with no rebase) and never touched again until it
-///   prunes out; ingest() is the only writer, so a snapshot arriving in between changes nothing.
-///
-///   NOT owner-filtered (unlike RemoteProjectileReconstructor's own-shot skip): the client's
-///   predicted world can produce its own speculative Explosion entries when a local shot
-///   detonates in the predicted sim, but runClientThread never publishes them
-///   (render_world.explosions is overwritten wholesale by this feed's output, never merged) --
-///   so there is no second local source to double up against, and the local player's own
-///   confirmed blast is meant to arrive through this same event feed like everyone else's.
+/// \brief The distance (mm) within which a server explosion of an already led projectile id is
+///   that led blast; farther away it is a different outcome. Shared by the explosion feed
+///   (RemoteExplosionFeed::ingest) and the sound lead (LedExplosions, session/sound_feed.hpp).
+inline constexpr double k_led_explosion_match_mm = 2'000.0;
+
+/// \brief Every explosion a joined client draws: the server's k_explosion events at full rate,
+///   plus the client's own blasts led at their predicted detonation tick (lead()).
+/// \detail Each server event becomes at most one Explosion stamped with the event's own tick
+///   (server and client ticks share one clock), never touched again until it prunes out.
+///   A led blast keeps its predicted stamp and position. When the server's event for it lands
+///   within k_led_explosion_match_mm it adds nothing; farther away it adds a second blast. The
+///   client session overwrites render_world.explosions with explosions(), so the predicted
+///   world's own Explosion entries are never drawn and nothing doubles.
 class RemoteExplosionFeed {
    public:
-    /// Add one Explosion per NEW k_explosion event (deduped by projectile_id -- a retransmit or
-    ///   duplicate delivery is a no-op), its `source_weapon` the event's `weapon`. Non-explosion
-    ///   events are ignored, and so is a k_explosion event whose weapon has no
-    ///   `weapon::Explosion` (only a malformed peer sends one; every `Explosion`'s source weapon
-    ///   explodes, see `explosionRadius`).
+    /// \brief Adds the server's explosions of `events`.
+    /// \detail Only k_explosion events whose weapon has a `weapon::Explosion` count; every other
+    ///   event, and a k_explosion whose weapon has none (only a malformed peer sends one), is
+    ///   ignored. Per counted event, by its projectile_id:
+    ///   - already ingested by an earlier event (a retransmit or duplicate): nothing.
+    ///   - held only from lead(): when the distance from the led explosion's position to the
+    ///     event's position is <= k_led_explosion_match_mm, nothing is added; otherwise one
+    ///     Explosion at the event's position, weapon (`source_weapon`) and tick
+    ///     (`spawn_timestamp`) is added after the led one, which stays unchanged. Either way the
+    ///     id now counts as ingested.
+    ///   - not held: one Explosion at the event's position, weapon and tick.
     void ingest(std::vector<NetGameEvent> const& events);
+
+    /// \brief Adds `predicted` as the blast of `projectile_id` before the server's event (a
+    ///   joined client's own blast, stamped at its predicted detonation tick).
+    /// \detail Ignored when the feed already holds `projectile_id` (led or ingested) or when
+    ///   `predicted.source_weapon` has no `weapon::Explosion`. Otherwise appended to explosions()
+    ///   exactly as given. prune() and reset() treat it like an ingested entry.
+    void lead(std::uint64_t projectile_id, Explosion const& predicted);
 
     /// \brief Drop tracked explosions older than the feed's own retention window (independent of
     ///   -- and deliberately looser than -- the renderer's visual fade, purely a memory bound for
@@ -52,11 +62,12 @@ class RemoteExplosionFeed {
     struct Tracked {
         std::uint64_t projectile_id = 0;
         Explosion explosion;
+        bool ingested = false;
     };
     void rebuild();
 
     std::vector<Tracked> m_tracked;
-    std::vector<Explosion> m_explosions;  // cache rebuilt on ingest/prune
+    std::vector<Explosion> m_explosions;  // cache rebuilt on ingest/lead/prune
 };
 
 }  // namespace unbound

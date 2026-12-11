@@ -24,20 +24,56 @@
 
 namespace unbound {
 
+/// \brief The distance (mm) beyond the proximity reach that every agent must keep, before the
+///   step, from a proximity-armed own round for its blast to count as one that no agent caused
+///   (PredictedTick::explosions). Covers an agent's travel during one step and the step's later
+///   position changes.
+inline constexpr double k_proximity_lead_clearance_mm = 2'000.0;
+
 /// \brief What one predicted tick produced, for the caller to send: the local agent's controls
 ///   stamped with the produced tick and its performed actions with their seqs assigned; plus what
-///   the step's events say for the local sounds.
+///   the step's events say for the local sounds and the led own blasts.
 /// \detail `local_hit`: true iff this predicted step produced a DamageEvent with source_owner ==
-///   the local agent, target_agent != the local agent and amount > 0. `bounces`: the BounceEvents
-///   of this predicted step whose owner is the local agent, in event order. Reconciliation replays
+///   the local agent, target_agent != the local agent and amount > 0. `local_blocked_hit`: true
+///   iff `blockedHitFor(step events, local agent)` is set (net/game_events.hpp): a raised buckler
+///   of another agent absorbed a hit of the local agent's on a step with no `local_hit`; never true
+///   together with `local_hit`. `bounces`: the BounceEvents of this predicted step whose owner is
+///   the local agent, in event order. `fires`: the step's FireEvents whose owner is the local
+///   agent, in event order (one per round, so a shotgun shot gives one per pellet and a shockwave
+///   shot one per part; thrown rounds and the local agent's protector-turret rounds included,
+///   since the turret's placer owns them). `explosions`: see the member. Reconciliation replays
 ///   never report.
 struct PredictedTick {
     PlayerControls controls;
     std::vector<AgentAction> actions;
     bool local_hit = false;
+    bool local_blocked_hit = false;
     std::vector<BounceEvent> bounces;
     /// The predicted step's MeleeSwingEvents whose owner is the local agent, in event order.
     std::vector<MeleeSwingEvent> melee_swings;
+    std::vector<FireEvent> fires;
+    /// \brief The predicted step's own blasts a joined client may show and sound before the
+    ///   server's event, in event order: every ExplosionEvent `e` of the step with owner == the
+    ///   local agent and an agent-minted projectile_id (`projectile_id &
+    ///   game::k_deployable_projectile_id_flag` is 0, so never a mine's or a turret round's
+    ///   blast) whose round `p` (the element of state() after the step with spawn.id ==
+    ///   e.projectile_id; it stays there, despawning, until the next step) has no
+    ///   `scratch.struck_agent`, has `live.motion != k_attached`, and, when `r =
+    ///   contactRule(p, e.tick).proximity_radius` is > 0, is clear of every agent `a` of state()
+    ///   as it was BEFORE the step: `|p.live.position - c| > r + h / 2 + |p.live.position -
+    ///   p.live.prev_position| + k_proximity_lead_clearance_mm`, with `h =
+    ///   suitCapsule(a.spawn.suit_type).heightMm()` and `c = a.live.body.position + (0, 0, h / 2)`.
+    /// \detail So a round that ends on a surface, a structure, a deployable, another round, or by
+    ///   its own fuse or countdown while stuck to a surface is reported, and so is a
+    ///   proximity-armed round (a grenade launcher's, a bouncy grenade, a mortar shell past its
+    ///   bounce window) that blows up clear of every agent. A round that ends on an agent's
+    ///   capsule, rides an agent, or blows up with a live proximity fuse within that reach of any
+    ///   agent (the local agent included; whatever ended it) is not. An event whose round state()
+    ///   lacks is not reported. Each forward step reports its own blasts only, but a round that a
+    ///   snapshot re-adopted alive after an earlier predict() reported its blast can be reported
+    ///   again by a later predict(): callers dedupe by projectile_id (OwnBlastLeads,
+    ///   session/sound_feed.hpp).
+    std::vector<ExplosionEvent> explosions;
 };
 
 /// \brief Client-side simulation: runs the same deterministic stepWorld kernel locally to predict
@@ -86,8 +122,9 @@ class GameClient {
     ///   nextActionSeq(), which advances by their number. Logs the stamped controls and the
     ///   actions and returns them. `debug_out`, if non-null, receives the predicted tick's
     ///   per-agent debug samples (see stepWorld's `debug_out`). `melee_swings` = the step's
-    ///   `WorldStepEvents::melee_swings` with owner == the local agent id. Reconciliation replays
-    ///   inside applySnapshot report none.
+    ///   `WorldStepEvents::melee_swings` with owner == the local agent id. `fires`, `explosions`
+    ///   and `local_blocked_hit` as PredictedTick documents; reconciliation replays inside
+    ///   applySnapshot report none.
     /// \detail Every agent other than the local one is stepped with the controls its own state
     ///   carries: `withHeld(PlayerControls{tick: the tick produced, laser_held: look.laser_on,
     ///   view_yaw: look.view_yaw, view_pitch: look.view_pitch}, look.held)`, no aim target, and no
@@ -108,7 +145,9 @@ class GameClient {
     ///   from state() now; a rejected predicted placement's deployable stays until the next
     ///   snapshot (full or lean: both carry the server's deployables). `k_applied_late`: the action
     ///   is replayed at `applied_at` (as a late action, with its own tick) instead of at its own
-    ///   tick. A verdict for a seq not in the log is ignored.
+    ///   tick. A verdict for a seq not in the log is ignored. The erased rounds leave state() at
+    ///   once, so a caller that observes state() each tick (RoundLedger) ends their trails at their
+    ///   last observed position. A blast the caller already led for such a round is not undone.
     void applyVerdicts(std::vector<ActionVerdict> const& verdicts);
 
     /// \brief Server-authoritative correction: adopts `authoritative` (tick S <= the client's

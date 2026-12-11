@@ -3,6 +3,7 @@
 #include "src/unbound/client/remote_explosion_feed.hpp"
 
 #include <algorithm>
+#include <cmath>
 
 #include "unbound/common/weapon/projectile_properties.hpp"
 #include "unbound/state/projectile.hpp"
@@ -13,6 +14,17 @@ namespace {
 // Purely a memory bound for a long session -- deliberately looser than the
 // renderer's own visual fade (k_explosion_visual_lifetime_ns, render/visuals.hpp).
 constexpr NanosecondI64 k_retention = 2'000'000'000 * ns;  // 2s
+
+/// \brief True iff `a` and `b` are at most k_led_explosion_match_mm apart.
+bool withinLedMatch(Vec3Point<ExactLength> const& a, Vec3Point<ExactLength> const& b) {
+    double const dx =
+        static_cast<double>(toMillimeters(a.x)) - static_cast<double>(toMillimeters(b.x));
+    double const dy =
+        static_cast<double>(toMillimeters(a.y)) - static_cast<double>(toMillimeters(b.y));
+    double const dz =
+        static_cast<double>(toMillimeters(a.z)) - static_cast<double>(toMillimeters(b.z));
+    return std::sqrt(dx * dx + dy * dy + dz * dz) <= k_led_explosion_match_mm;
+}
 }  // namespace
 
 void RemoteExplosionFeed::ingest(std::vector<NetGameEvent> const& events) {
@@ -20,19 +32,37 @@ void RemoteExplosionFeed::ingest(std::vector<NetGameEvent> const& events) {
     for (NetGameEvent const& e : events) {
         if (e.kind != NetEventKind::k_explosion) continue;
         if (!yieldPropertiesForWeapon(e.weapon).has_explosion) continue;
-        bool const already_tracked =
-            std::any_of(m_tracked.begin(), m_tracked.end(),
-                        [&](Tracked const& t) { return t.projectile_id == e.projectile_id; });
-        if (already_tracked) continue;
+        bool already_ingested = false;
+        bool matches_lead = false;
+        for (Tracked& t : m_tracked) {
+            if (t.projectile_id != e.projectile_id) continue;
+            if (t.ingested) {
+                already_ingested = true;
+            } else {
+                t.ingested = true;
+                matches_lead = matches_lead || withinLedMatch(t.explosion.position, e.position);
+            }
+        }
+        if (already_ingested || matches_lead) continue;
 
         Explosion explosion;
         explosion.position = e.position;
         explosion.source_weapon = e.weapon;
         explosion.spawn_timestamp = e.tick;
-        m_tracked.push_back(Tracked{e.projectile_id, explosion});
+        m_tracked.push_back(Tracked{e.projectile_id, explosion, true});
         changed = true;
     }
     if (changed) rebuild();
+}
+
+void RemoteExplosionFeed::lead(std::uint64_t projectile_id, Explosion const& predicted) {
+    if (!yieldPropertiesForWeapon(predicted.source_weapon).has_explosion) return;
+    bool const held = std::any_of(m_tracked.begin(), m_tracked.end(), [&](Tracked const& t) {
+        return t.projectile_id == projectile_id;
+    });
+    if (held) return;
+    m_tracked.push_back(Tracked{projectile_id, predicted, false});
+    rebuild();
 }
 
 void RemoteExplosionFeed::prune(TickPoint now_tick) {
