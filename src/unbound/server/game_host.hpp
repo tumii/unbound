@@ -162,7 +162,9 @@ struct PendingMapSwitch {
 ///   - Loadouts on the reliable stream: every agent's loadout of the server state as
 ///     k_agent_loadouts (at most 255 rows each). At a Hello it is queued on the joiner's reliable
 ///     stream and leaves with the next tick's reliable drain, after the unreliable Welcome; at a
-///     map change it is queued after the reliable Welcome.
+///     map change it is queued after the reliable Welcome. Every tick the loadouts that changed
+///     go to every joiner on its reliable stream; they are withheld from a joiner while its
+///     loadouts are owed (see "Reliable outbox"), and a refusal there makes them owed.
 ///   - tick(): advance one authoritative tick and send each joiner ITS snapshot on cadence,
 ///     per viewer (the joiner's own agent in owner form, every other agent public) --
 ///     a record delta against the newest snapshot that joiner itself acked (see
@@ -328,12 +330,16 @@ struct PendingMapSwitch {
 ///     k_team_assigned with the joiner's team at restate time (forced when any refused one was;
 ///     sent once) and the refused k_match_summary messages, in that order, once the joiner's
 ///     outbox has k_reliable_restate_room free slots, followed by the private line
-///     k_network_hiccup_line, which any refusal owes. While a kind is owed, new messages of that
-///     kind join it rather than being sent. Each restate (also one that owes only the line)
-///     counts in reliableRestates() and prints "[host] peer <peer>: reliable outbox overflowed,
-///     owed messages queued again". Other refused messages are lost. A Hello clears what is
-///     owed. A k_poll_state the outbox refused does not count as sent, so the next tick() tries
-///     it again.
+///     k_network_hiccup_line, which any refusal owes. While a team or summary message is owed,
+///     new ones of that kind join it rather than being sent. A full loadout set queued at a Hello
+///     or a map change satisfies owed loadouts (and clears them when accepted); only the per-tick
+///     loadout changes are withheld while loadouts are owed and wait for the restate.
+///     Each joiner's reliable stream uses the default ReliableStreamConfig outbox (max_outbox)
+///     with the host's snapshot period as its resend interval. Each restate (also one that owes
+///     only the line) counts in reliableRestates() and prints "[host] peer <peer>: reliable outbox
+///     overflowed, owed messages queued again". Other refused messages are lost. A Hello clears
+///     what is owed. A k_poll_state the outbox refused does not count as sent, so the next tick()
+///     tries it again.
 ///   - Stuck release: a joiner whose oldest unacked reliable payload went out more than
 ///     k_client_timeout_ticks host ticks ago is released exactly as a timed-out one (its
 ///     k_player_left included) and "[host] peer <peer> released: reliable messages unacked for
@@ -685,7 +691,9 @@ class GameHost {
     ///   a numbered team, else "team <team>"); k_ego_agent_id gets the line.
     /// \detail false, and nothing is sent, for a bot, an unknown id, or a team assignTeam refuses.
     ///   k_ego_agent_id counts as a human only on a listen host (`configureServerInfo`'s
-    ///   `local_player_is_playing`).
+    ///   `local_player_is_playing`). It returns true also when the joiner's full reliable outbox
+    ///   refuses the k_team_assigned; that message then arrives later as a restate carrying the
+    ///   joiner's team at restate time (see the class doc, "Reliable outbox").
     /// \pre Between ticks.
     [[nodiscard]] bool forceTeam(std::uint64_t agent_id, std::uint8_t team);
 
