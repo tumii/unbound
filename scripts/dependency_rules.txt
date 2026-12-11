@@ -1134,6 +1134,12 @@ tools/route_replay -> world
 tools/route_replay -> rules
 tools/route_replay -> state
 
+# tools/path_project: scene trace feet projected through a one-pose camera track into capture pixels; reads tracks (shell) and the renderer's pure camera math.
+tools/path_project -> shell
+tools/path_project -> render:api
+tools/path_project -> render:fov
+tools/path_project -> render:camera3d
+
 # tools/scene_replay: scene scripts run through a GameHost and recorded as server replays. It reuses
 # the scene runner and drives the server, the loopback link and the replay recorder headless.
 tools/scene_replay -> tools/scene_viewer

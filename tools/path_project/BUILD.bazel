@@ -1,0 +1,26 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
+
+# A scene trace's feet positions projected through a one-pose camera track, as pixels of a capture,
+# for path lines drawn over that capture afterwards. Tool only; nothing in the game links it.
+
+cc_library(
+    name = "path_project_lib",
+    srcs = ["path_project.cpp"],
+    hdrs = ["path_project.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/render:api",
+        "//src/unbound/render:camera3d",
+        "//src/unbound/render:fov",
+        "//src/unbound/shell:camera_track",
+        "//unbound/common:types",
+    ],
+)
+
+cc_binary(
+    name = "path_project",
+    srcs = ["path_project_main.cpp"],
+    deps = [":path_project_lib"],
+)
