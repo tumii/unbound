@@ -60,6 +60,7 @@ TEST(TdmLivesTest, WarmupIsFreeLivesFallInLiveAndZeroLivesRefusesTheTeam) {
     h->suicide(*a);
     ASSERT_TRUE(h->waitFor(*a, bodiless));
     ASSERT_TRUE(h->spawn(*a, 30.0, 0.0, medium));
+    // ISSUE 26-12-12-01 scores read from the host view: a joiner's team_scores lagged
     EXPECT_EQ(h->view(0).match.team_scores[2], h->view(0).match.team_scores[1]);
 
     // Everyone ready: the match goes live with both teams at score_limit lives.
