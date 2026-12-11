@@ -785,7 +785,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     std::vector<PlantedFlagPush> shockwave_flag_pushes;
     applyShockwavePushes(next.projectiles, next.agents, next.flags, next.rules, next.tick,
                          late_sweeps, shot_recoils, *damage_out, shockwave_flag_pushes,
-                         &local_blocks);
+                         &local_blocks, late_frames, &late_impulses);
     // ISSUE 26-10-18-15 Idle agent moves below the floor on the first tick
     resolveAgentCollisions(&next.agents, prev.agents, next.tick, damage_out,
                            next.rules.friendly_fire);

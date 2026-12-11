@@ -10,6 +10,7 @@
 #include "src/unbound/physics/buckler_block.hpp"
 #include "src/unbound/physics/collision.hpp"
 #include "src/unbound/physics/flag_hit_volume.hpp"
+#include "src/unbound/physics/late_judge.hpp"
 #include "src/unbound/physics/physics_world.hpp"
 #include "unbound/common/extension.hpp"
 #include "unbound/common/suit/suits.hpp"
@@ -84,7 +85,10 @@ std::vector<std::size_t> orderBy(std::vector<T> const& items, Key key) {
 ///   with, the bounce count the owner rule reads, and how long before `now` (seconds) it
 ///   happened; agents and free flag rounds are moved back by that time along their velocity as
 ///   it was before this tick's shot recoil (`agent_velocities` by agent index,
-///   `round_velocities` by projectile index, mm/s).
+///   `round_velocities` by projectile index, mm/s). A late sweep carries its tick (`late_tick`):
+///   an agent with a `frameAgent(frames, late_tick, now, id)` entry is tested at that entry
+///   instead of moved back, and each push it gives the part's owner is appended to
+///   `owner_pushes` (when given).
 struct Sweep {
     Vec3<Length> start;
     Vec3<Length> end;
@@ -94,6 +98,9 @@ struct Sweep {
     SecondF64 back = 0.0 * s;
     std::span<Vec3d const> agent_velocities;
     std::span<Vec3d const> round_velocities;
+    std::optional<TickPoint> late_tick;
+    std::span<LateJudgeFrame const> frames;
+    std::vector<LateImpulse>* owner_pushes = nullptr;
 };
 
 /// \brief `point` moved back along `velocity` (mm/s) by `back`; `point` itself when `back` is 0.
@@ -125,16 +132,21 @@ void pushAgents(ProjectileState& part, Sweep const& sweep, std::vector<PlayerSta
         if (id == part.spawn.owner && sweep.bounces < 1) continue;
         Capsule const volume = suitCapsule(agent.spawn.suit_type);
         Vec3<Length> const center_offset{0.0 * mm, 0.0 * mm, volume.heightMm() * 0.5};
-        Vec3d const& agent_velocity = sweep.agent_velocities[a];
+        PlayerState const* const framed = sweep.late_tick.has_value()
+                                              ? frameAgent(sweep.frames, *sweep.late_tick, now, id)
+                                              : nullptr;
+        Vec3d const agent_velocity = framed != nullptr ? Vec3d{} : sweep.agent_velocities[a];
+        SecondF64 const back = framed != nullptr ? 0.0 * s : sweep.back;
+        AgentBody const& body = framed != nullptr ? framed->live.body : agent.live.body;
         Vec3<Length> bottom_prev;
         Vec3<Length> top_prev;
         Vec3<Length> bottom_now;
         Vec3<Length> top_now;
-        capsuleAxisEndpoints(movedBack(toLengthVec(agent.live.body.prev_position) + center_offset,
-                                       agent_velocity, sweep.back),
-                             volume, bottom_prev, top_prev);
-        Vec3<Length> const capsule_centre = movedBack(
-            toLengthVec(agent.live.body.position) + center_offset, agent_velocity, sweep.back);
+        capsuleAxisEndpoints(
+            movedBack(toLengthVec(body.prev_position) + center_offset, agent_velocity, back),
+            volume, bottom_prev, top_prev);
+        Vec3<Length> const capsule_centre =
+            movedBack(toLengthVec(body.position) + center_offset, agent_velocity, back);
         capsuleAxisEndpoints(capsule_centre, volume, bottom_now, top_now);
         if (!aabbsMeet(sweep_box, sweptCapsuleAabb(bottom_prev, bottom_now, top_prev, top_now,
                                                    volume.radius_mm))) {
@@ -152,8 +164,14 @@ void pushAgents(ProjectileState& part, Sweep const& sweep, std::vector<PlayerSta
         KilogramF64 const mass = suit::describe(agent.spawn.suit_type).mass;
         Vec3d const direction = shockwavePushDirection(velocity, centre, toVec3d(capsule_centre));
         double const delta = (sweep.impulse / mass).numerical_value_in(mm / s);
+        Vec3<ExactSpeed> const pushed_from = agent.live.body.velocity;
         agent.live.body.velocity =
             toExactSpeedVec(toVec3d(agent.live.body.velocity) + direction * delta);
+        if (sweep.late_tick.has_value() && sweep.owner_pushes != nullptr &&
+            id == part.spawn.owner) {
+            sweep.owner_pushes->push_back(LateImpulse{
+                id, *sweep.late_tick, Vec3<Speed>{agent.live.body.velocity - pushed_from}});
+        }
         if (!damageLands(part.spawn.owner, part.spawn.owner_team, agent, rules.friendly_fire)) {
             continue;
         }
@@ -268,8 +286,8 @@ void applyShockwavePushes(
     std::span<FlagState const> flags, SessionRules const& rules, TickPoint now,
     std::span<LateShockwaveSweep const> late_sweeps, std::span<ShotRecoil const> shot_recoils,
     std::vector<DamageEvent>& damage_out, std::vector<PlantedFlagPush>& planted_out,
-    std::vector<BucklerBlockEvent>* block_out, std::span<LateJudgeFrame const> /*late_frames*/,
-    std::vector<LateImpulse>* /*late_owner_pushes*/) {
+    std::vector<BucklerBlockEvent>* block_out, std::span<LateJudgeFrame const> late_frames,
+    std::vector<LateImpulse>* late_owner_pushes) {
     std::vector<std::size_t> const round_order =
         orderBy(projectiles, [](ProjectileState const& p) { return p.spawn.id; });
     std::vector<std::size_t> const agent_order =
@@ -306,7 +324,10 @@ void applyShockwavePushes(
                               .bounces = late.bounces,
                               .back = mp_units::value_cast<double>(now - late.tick),
                               .agent_velocities = agent_velocities,
-                              .round_velocities = round_velocities};
+                              .round_velocities = round_velocities,
+                              .late_tick = late.tick,
+                              .frames = late_frames,
+                              .owner_pushes = late_owner_pushes};
             judgeSweep(part, sweep, projectiles, agents, flags, round_order, agent_order, rules,
                        now, damage_out, planted_out, block_out);
         }
