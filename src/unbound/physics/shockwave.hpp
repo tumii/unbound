@@ -128,8 +128,8 @@ struct ShotRecoil {
 ///   agent back; every other agent is moved back as above. Its push and damage still land at `now`
 ///   on the agent in `agents`. Empty `late_frames` gives exactly the result without it.
 /// \detail `late_owner_pushes` (optional): receives one `LateImpulse{p.spawn.owner, τ, the
-///   velocity change}` per push a late sweep at τ gives the part's own owner, in push order;
-///   nullptr skips it. Never affects the result.
+///   velocity change, k_after_step}` per push a late sweep at τ gives the part's own owner, in
+///   push order; nullptr skips it. Never affects the result.
 /// \pre every agent's suit mass > 0; `now` the tick being stepped (`>=` every part's
 ///   `spawn_timestamp`); every element of `late_sweeps` has its round's `spawn_timestamp <= tick
 ///   < now`.

@@ -118,9 +118,9 @@ JudgedAgents judgedAgentsAt(std::span<LateJudgeFrame const> frames, TickPoint ti
 
 /// \brief Lands every copy of `judged` on its agent of `live` (`landJudged`); a non-zero velocity
 ///   change of the agent `owner` is appended to `impulses_out` as `LateImpulse{owner, tick,
-///   change}`. A landing that changes an agent's `vitals.last_damage` to a tick before the produced
-///   tick `now` (a hit judged at the past tick `tick`) sets it to `now` instead: damage lands at
-///   the produced tick.
+///   change, k_after_step}`. A landing that changes an agent's `vitals.last_damage` to a tick
+///   before the produced tick `now` (a hit judged at the past tick `tick`) sets it to `now`
+///   instead: damage lands at the produced tick.
 void landJudgedAgents(JudgedAgents const& judged, std::vector<PlayerState>& live,
                       std::uint64_t owner, TickPoint tick, TickPoint now,
                       std::vector<LateImpulse>& impulses_out) {
@@ -135,7 +135,8 @@ void landJudgedAgents(JudgedAgents const& judged, std::vector<PlayerState>& live
         bool const moved =
             change.x != ExactSpeed{} || change.y != ExactSpeed{} || change.z != ExactSpeed{};
         if (agent.spawn.agent_id != owner || !moved) continue;
-        impulses_out.push_back(LateImpulse{owner, tick, Vec3<Speed>{change}});
+        impulses_out.push_back(
+            LateImpulse{owner, tick, Vec3<Speed>{change}, LateImpulseStage::k_after_step});
     }
 }
 
@@ -543,8 +544,9 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
                     shot_recoils.push_back(
                         ShotRecoil{.agent_id = agent.spawn.agent_id, .velocity_delta = recoil});
                     if (fire->tick < next.tick) {
-                        late_impulses.push_back(
-                            LateImpulse{agent.spawn.agent_id, fire->tick, Vec3<Speed>{recoil}});
+                        late_impulses.push_back(LateImpulse{agent.spawn.agent_id, fire->tick,
+                                                            Vec3<Speed>{recoil},
+                                                            LateImpulseStage::k_after_step});
                     }
                 }
                 if (events_out != nullptr) {

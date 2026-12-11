@@ -41,6 +41,19 @@ void expectBackDate(LateBackDate const& got, Vec3<Length> disp, Vec3<Speed> dv) 
     EXPECT_QUANTITY_NEAR(dv.z, got.velocity_change.z, spdTol(dv.z));
 }
 
+// A supported author's height above the support is kept in whole mm per tick of the model (as
+// step() stores the feet), so its vertical displacement is the closed form within half a mm per
+// modelled tick.
+void expectBackDateRoundedHeight(LateBackDate const& got, Vec3<Length> disp, Vec3<Speed> dv,
+                                 double ticks) {
+    EXPECT_QUANTITY_NEAR(disp.x, got.displacement.x, lenTol(disp.x));
+    EXPECT_QUANTITY_NEAR(disp.y, got.displacement.y, lenTol(disp.y));
+    EXPECT_QUANTITY_NEAR(disp.z, got.displacement.z, Length(0.5 * mm * (ticks + 1.0)));
+    EXPECT_QUANTITY_NEAR(dv.x, got.velocity_change.x, spdTol(dv.x));
+    EXPECT_QUANTITY_NEAR(dv.y, got.velocity_change.y, spdTol(dv.y));
+    EXPECT_QUANTITY_NEAR(dv.z, got.velocity_change.z, spdTol(dv.z));
+}
+
 Vec3<Length> lagDisplacement(Vec3<Speed> dv, double lag) {
     SecondF64 const t = k_physics_tick;
     return {Length(dv.x * lag * t), Length(dv.y * lag * t), Length(dv.z * lag * t)};
@@ -76,11 +89,19 @@ TEST(BackDateTest, UnsupportedAuthorGetsLagDisplacementOnlyForAnyVerticalSign) {
 }
 
 TEST(BackDateTest, SupportedAuthorWithoutLiftGetsNoGravityTerm) {
-    for (double const dz : {0.0, -2.0}) {
-        Vec3<Speed> const dv{1.0 * m / s, 2.0 * m / s, dz * m / s};
-        std::vector<LateImpulse> const imps{impulse(97, dv.x, dv.y, dv.z)};
-        expectBackDate(backDate(imps, tickAt(100), true), lagDisplacement(dv, 3.0), zeroSpeed());
-    }
+    Vec3<Speed> const dv{1.0 * m / s, 2.0 * m / s, 0.0 * m / s};
+    std::vector<LateImpulse> const imps{impulse(97, dv.x, dv.y, dv.z)};
+    expectBackDate(backDate(imps, tickAt(100), true), lagDisplacement(dv, 3.0), zeroSpeed());
+}
+
+TEST(BackDateTest, SupportedAuthorsDownwardPartIsHeldByTheSupport) {
+    // The support stops the in-time author's fall at once: no vertical travel, and the downward
+    // part the late author was given is taken back.
+    Vec3<Speed> const dv{1.0 * m / s, 2.0 * m / s, -2.0 * m / s};
+    std::vector<LateImpulse> const imps{impulse(97, dv.x, dv.y, dv.z)};
+    Vec3<Length> disp = lagDisplacement(dv, 3.0);
+    disp.z = 0.0 * m;
+    expectBackDate(backDate(imps, tickAt(100), true), disp, {0.0 * m / s, 0.0 * m / s, -dv.z});
 }
 
 TEST(BackDateTest, SupportedLiftLargerThanLagGravityLosesLagGravity) {
@@ -90,8 +111,8 @@ TEST(BackDateTest, SupportedLiftLargerThanLagGravityLosesLagGravity) {
     std::vector<LateImpulse> const imps{impulse(100 - lag, dv.x, dv.y, dv.z)};
     Vec3<Length> disp = lagDisplacement(dv, lag);
     disp.z -= gravityDrop(lag);
-    expectBackDate(backDate(imps, tickAt(100), true), disp,
-                   {0.0 * m / s, 0.0 * m / s, -lag_gravity});
+    expectBackDateRoundedHeight(backDate(imps, tickAt(100), true), disp,
+                                {0.0 * m / s, 0.0 * m / s, -lag_gravity}, lag);
 }
 
 TEST(BackDateTest, SupportedLiftSmallerThanLagGravityLosesTheWholeLift) {
@@ -111,7 +132,8 @@ TEST(BackDateTest, SupportedLiftEqualToLagGravityLosesExactlyIt) {
     std::vector<LateImpulse> const imps{impulse(100 - lag, dv.x, dv.y, dv.z)};
     Vec3<Length> disp = lagDisplacement(dv, lag);
     disp.z -= gravityDrop(lag);
-    expectBackDate(backDate(imps, tickAt(100), true), disp, {0.0 * m / s, 0.0 * m / s, -dv.z});
+    expectBackDateRoundedHeight(backDate(imps, tickAt(100), true), disp,
+                                {0.0 * m / s, 0.0 * m / s, -dv.z}, lag);
 }
 
 TEST(BackDateTest, LagIsWholeTicksRoundedDown) {
@@ -134,7 +156,8 @@ TEST(BackDateTest, LagBoundariesOneTickAndLateWindow) {
         Vec3<Length> disp = lagDisplacement(dv, static_cast<double>(lag));
         disp.z -= gravityDrop(static_cast<double>(lag));
         Speed const lost = lag_gravity < dv.z ? lag_gravity : dv.z;
-        expectBackDate(backDate(imps, tickAt(200), true), disp, {0.0 * m / s, 0.0 * m / s, -lost});
+        expectBackDateRoundedHeight(backDate(imps, tickAt(200), true), disp,
+                                    {0.0 * m / s, 0.0 * m / s, -lost}, static_cast<double>(lag));
     }
 }
 
@@ -143,7 +166,8 @@ TEST(BackDateTest, SeveralImpulsesDisplacementsAdd) {
     Vec3<Speed> const b{0.0 * m / s, 3.0 * m / s, 0.0 * m / s};
     std::vector<LateImpulse> const imps{impulse(98, a.x, a.y, a.z), impulse(95, b.x, b.y, b.z)};
     Vec3<Length> const disp = lagDisplacement(a, 2.0) + lagDisplacement(b, 5.0);
-    expectBackDate(backDate(imps, tickAt(100), true), disp, zeroSpeed());
+    // Unsupported: the downward part of `a` is not held by a support.
+    expectBackDate(backDate(imps, tickAt(100), false), disp, zeroSpeed());
 }
 
 TEST(BackDateTest, TwoLiftsTakeGravityOnceWithLargestLagAndSummedLift) {
@@ -153,10 +177,11 @@ TEST(BackDateTest, TwoLiftsTakeGravityOnceWithLargestLagAndSummedLift) {
     double const big_l = 6.0;
     Vec3<Length> disp = lagDisplacement(a, 2.0) + lagDisplacement(b, big_l);
     disp.z -= gravityDrop(big_l);
+    // The author is still airborne at `now`: it has lost the lag's gravity once (not once per
+    // lift).
     Speed const lag_gravity = k_gravity * (big_l * k_physics_tick);
-    Speed const lift = a.z + b.z;
-    Speed const lost = lag_gravity < lift ? lag_gravity : lift;
-    expectBackDate(backDate(imps, tickAt(100), true), disp, {0.0 * m / s, 0.0 * m / s, -lost});
+    expectBackDateRoundedHeight(backDate(imps, tickAt(100), true), disp,
+                                {0.0 * m / s, 0.0 * m / s, -lag_gravity}, big_l);
 }
 
 TEST(BackDateTest, NonLiftingImpulseLagDoesNotSetGravityLag) {
@@ -167,8 +192,8 @@ TEST(BackDateTest, NonLiftingImpulseLagDoesNotSetGravityLag) {
     Vec3<Length> disp = lagDisplacement(lift, 3.0) + lagDisplacement(flat, 15.0);
     disp.z -= gravityDrop(3.0);
     Speed const lag_gravity = k_gravity * (3.0 * k_physics_tick);
-    expectBackDate(backDate(imps, tickAt(100), true), disp,
-                   {0.0 * m / s, 0.0 * m / s, -lag_gravity});
+    expectBackDateRoundedHeight(backDate(imps, tickAt(100), true), disp,
+                                {0.0 * m / s, 0.0 * m / s, -lag_gravity}, 15.0);
 }
 
 TEST(BackDateTest, ImpulseAtNowAmongCountedOnesIsIgnored) {
@@ -227,18 +252,22 @@ TEST(BackDateFrictionTest, GroundedLevelImpulseDecaysTangentiallyOverTheLag) {
                    want.velocity_change);
 }
 
-TEST(BackDateFrictionTest, NormalPartMovesUnchangedTangentialPartDecays) {
-    // A downward impulse on flat ground: its normal (vertical) part is not lifted and not decayed.
+TEST(BackDateFrictionTest, NormalPartIsHeldByTheSupportTangentialPartDecays) {
+    // A downward impulse on flat ground: the support holds its normal (vertical) part, its
+    // tangential part decays.
     Vec3<Speed> const dv{1.0 * m / s, 0.0 * m / s, -2.0 * m / s};
     std::vector<LateImpulse> const imps{impulse(90, dv.x, dv.y, dv.z)};
-    LateBackDate const want = frictionShare(dv, k_up, 10);
+    LateBackDate want = frictionShare(dv, k_up, 10);
+    want.displacement.z = 0.0 * m;
+    want.velocity_change.z = -dv.z;
     expectBackDate(backDate(imps, tickAt(100), true, k_friction, k_up), want.displacement,
                    want.velocity_change);
 }
 
 TEST(BackDateFrictionTest, ATiltedNormalSplitsAlongThatNormal) {
     Vec3<double> const n{0.6, 0.0, 0.8};
-    Vec3<Speed> const dv{1.0 * m / s, 0.0 * m / s, 0.0 * m / s};
+    // Along the tilted support (no part off it), so the author stays on it.
+    Vec3<Speed> const dv{0.8 * m / s, 0.0 * m / s, -0.6 * m / s};
     std::vector<LateImpulse> const imps{impulse(97, dv.x, dv.y, dv.z)};
     LateBackDate const want = frictionShare(dv, n, 3);
     expectBackDate(backDate(imps, tickAt(100), true, k_friction, n), want.displacement,
@@ -276,18 +305,21 @@ TEST(BackDateFrictionTest, ALiftThatLeavesTheGroundGetsNoFriction) {
     std::vector<LateImpulse> const imps{impulse(100 - lag, dv.x, dv.y, dv.z)};
     Vec3<Length> disp = lagDisplacement(dv, lag);
     disp.z -= gravityDrop(lag);
-    expectBackDate(backDate(imps, tickAt(100), true, k_friction, k_up), disp,
-                   {0.0 * m / s, 0.0 * m / s, -lag_gravity});
+    expectBackDateRoundedHeight(backDate(imps, tickAt(100), true, k_friction, k_up), disp,
+                                {0.0 * m / s, 0.0 * m / s, -lag_gravity}, lag);
 }
 
-TEST(BackDateFrictionTest, ALiftTheLagsGravityConsumesStaysOnTheGroundWithFriction) {
+TEST(BackDateFrictionTest, ALiftTooSmallToLeaveTheGroundKeepsFriction) {
+    // A lift of under half a mm per tick never raises the whole-mm height off the support: the
+    // author stays on the ground, its tangential part decays and its small lift is kept.
     int const lag = 10;
-    Speed const lag_gravity = k_gravity * (static_cast<double>(lag) * k_physics_tick);
-    Vec3<Speed> const dv{2.0 * m / s, 0.0 * m / s, lag_gravity * 0.5};
-    std::vector<LateImpulse> const imps{impulse(100 - lag, dv.x, dv.y, dv.z)};
+    Vec3<Speed> const dv{2.0 * m / s, 0.0 * m / s, 0.04 * m / s};
+    std::vector<LateImpulse> const imps{LateImpulse{.agent_id = 7,
+                                                    .tick = tickAt(100 - lag),
+                                                    .velocity_delta = dv,
+                                                    .stage = LateImpulseStage::k_after_step}};
     LateBackDate want = frictionShare(dv, k_up, lag);
-    want.displacement.z -= gravityDrop(lag);
-    want.velocity_change.z -= dv.z;
+    want.displacement.z = 0.0 * m;
     expectBackDate(backDate(imps, tickAt(100), true, k_friction, k_up), want.displacement,
                    want.velocity_change);
 }
