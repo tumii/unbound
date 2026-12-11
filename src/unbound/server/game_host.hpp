@@ -55,7 +55,8 @@ namespace unbound {
 /// \detail Comfortably above the client's own 3 s server-timeout, so a mutual outage resolves as
 ///   "client reconnects, then respawns via the picker". A stale-uid takeover
 ///   (`k_stale_takeover_ticks`) releases the same way, far sooner, when a rejoining twin proves
-///   the old slot really is dead.
+///   the old slot really is dead. The same threshold releases a joiner whose oldest unacked
+///   reliable payload is this old (see GameHost, Stuck release).
 inline constexpr int k_client_timeout_ticks = 500;
 
 /// \brief The stale-uid takeover threshold: a joiner is released immediately (as if timed out),
@@ -318,6 +319,10 @@ struct PendingMapSwitch {
 ///     (reliableSendsRefused()); the first refusal of each joiner slot prints one line to stdout,
 ///     "[host] reliable outbox full for peer <peer>: messages are being dropped". A k_poll_state
 ///     the outbox refused does not count as sent, so the next tick() tries it again.
+///   - Stuck release: a joiner whose oldest unacked reliable payload went out more than
+///     k_client_timeout_ticks host ticks ago is released exactly as a timed-out one (its
+///     k_player_left included) and "[host] peer <peer> released: reliable messages unacked for
+///     5 s" is printed.
 ///   Everything per-joiner (id, inputs, ack baseline, reliable streams, identity, spawn marker,
 ///   liveness) lives in one Joiner record, so nothing is special about the first client to
 ///   connect. Deliberately headless (no SDL) so the whole join/spawn/step/snapshot flow is
