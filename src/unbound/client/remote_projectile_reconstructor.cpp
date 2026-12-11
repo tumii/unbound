@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "src/unbound/physics/deployable_step.hpp"
+#include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/solid_set.hpp"
 #include "unbound/common/extension.hpp"
 #include "unbound/common/weapon/explosion.hpp"
@@ -53,6 +54,11 @@ double distanceMm(MmPoint const& a, MmPoint const& b) {
 bool isIdentity(CatchUpClock const& c) { return c.origin == c.first_shown; }
 
 }  // namespace
+
+bool isPredictableRemoteRound(ProjectileState const& round) {
+    return isAgentMintedProjectileId(round.spawn.id) && !isBeamProjectile(projectileBody(round)) &&
+           projectileBehavior(round) != weapon::ImpactBehavior::k_hover;
+}
 
 MilliMeterF64 threatExemptRadius(weapon::WeaponType w) {
     weapon::Explosion const* const blast = extension<weapon::Explosion>(w);
@@ -166,6 +172,7 @@ void RemoteProjectileReconstructor::step(TickPoint now_tick, GameMap const& map,
     m_detonations.clear();
     m_leadable.clear();
     m_unseen.clear();
+    m_new.clear();
 
     std::erase_if(m_contact_targets, [&](TickTargets const& entry) {
         return entry.tick == now_tick ||
@@ -198,7 +205,6 @@ void RemoteProjectileReconstructor::step(TickPoint now_tick, GameMap const& map,
         t.state.spawn.owner_team = owner == agents.end() ? 0 : owner->spawn.team_id;
     }
 
-    // ISSUE 26-12-11-67 a published round hiding and ending in one step is never shown
     auto const report_unseen = [&](Tracked const& t) {
         if (t.published) return;
         bool const stepped = t.stepped_to >= t.state.spawn.spawn_timestamp;
@@ -234,15 +240,41 @@ void RemoteProjectileReconstructor::step(TickPoint now_tick, GameMap const& map,
         bool const beam = isBeamProjectile(projectileBody(t.state));
         bool const deferred = !beam && t.despawn_tick.has_value();
         TickPoint const target = deferred ? std::min(*t.despawn_tick, now_tick) : now_tick;
+        bool const judged_by_prediction = t.listed && !t.ever_hidden;
         int steps = 0;
         while (steps < k_max_catchup_ticks && !t.contact_holds &&
                (t.stepped_to < target || (beam && t.despawn_requested))) {
             TickPoint const next = tickFromNanos(toNanos(t.stepped_to) + k_physics_tick_ns);
             t.state = stepProjectile(t.state, map, next, constraint, solids, rubber_patches);
+            bool const self_tested =
+                !judged_by_prediction && !t.hidden_since.has_value() && !t.self_hidden;
             std::vector<ContactTarget> const* const targets =
-                t.ever_hidden ? nullptr : targets_at(next);
+                self_tested ? targets_at(next) : nullptr;
             std::optional<RoundContact> const contact =
                 targets == nullptr ? std::nullopt : firstAgentContact(t.state, next, *targets);
+            if (judged_by_prediction && t.predicted_contact.has_value() &&
+                t.predicted_contact->tick == next && t.predicted_contact->untouched &&
+                (t.state.live.should_despawn || isProjectileExpired(t.state, next))) {
+                t.predicted_contact.reset();
+            }
+            if (judged_by_prediction && t.predicted_contact.has_value() &&
+                t.predicted_contact->tick == next) {
+                t.hidden_since = next;
+                t.ever_hidden = true;
+                t.contact_published = false;
+                t.contact_state = t.state;
+                t.contact_state.live.position = t.predicted_contact->point;
+                t.contact_state.live.should_despawn = true;
+                t.predicted_contact.reset();
+                weapon::Fuse const* const fuse = extension<weapon::Fuse>(t.state.spawn.weapon);
+                if (contactRule(t.state, next).sticks && fuse != nullptr &&
+                    fuse->fuse_after_impact > 0 * ns) {
+                    t.contact_holds = true;
+                    t.stepped_to = next;
+                    if (record != nullptr) record->push_back(TrueState{next, t.state});
+                    break;
+                }
+            }
             if (contact.has_value() && beam) {
                 t.state.live.position = contact->point;
                 t.state.live.should_despawn = false;
@@ -253,6 +285,7 @@ void RemoteProjectileReconstructor::step(TickPoint now_tick, GameMap const& map,
             if (contact.has_value()) {
                 t.hidden_since = next;
                 t.ever_hidden = true;
+                t.self_hidden = true;
                 t.contact_published = false;
                 t.contact_state = t.state;
                 t.contact_state.live.position = contact->point;
@@ -426,6 +459,10 @@ void RemoteProjectileReconstructor::step(TickPoint now_tick, GameMap const& map,
             warp->truth_tracked = false;
             warp->truth_end = t.stepped_to;
         }
+        if (t.published && t.hidden_since.has_value() && !t.contact_published) {
+            t.ending = true;
+            return false;
+        }
         if (outcome == Outcome::k_ended && !t.warped) report_unseen(t);
         return true;
     });
@@ -438,7 +475,7 @@ void RemoteProjectileReconstructor::step(TickPoint now_tick, GameMap const& map,
     for (Tracked& t : m_tracked) {
         Warp* const warp = t.warped ? findWarp(t.state.spawn.id) : nullptr;
         bool const at_truth = warp == nullptr || isIdentity(warp->clock);
-        if (!at_truth) {
+        if (!at_truth && !t.ending) {
             std::optional<ProjectileState> const drawn =
                 drawWarp(*warp, now_tick, agents, targets_now);
             if (drawn.has_value()) m_presented.push_back(*drawn);
@@ -454,7 +491,13 @@ void RemoteProjectileReconstructor::step(TickPoint now_tick, GameMap const& map,
         t.published = true;
         m_output.push_back(t.state);
         if (at_truth) m_presented.push_back(t.state);
+        if (!t.listed && !t.ever_hidden && isPredictableRemoteRound(t.state) &&
+            t.state.spawn.spawn_timestamp <= now_tick && t.stepped_to == now_tick) {
+            t.listed = true;
+            m_new.push_back(t.state);
+        }
     }
+    std::erase_if(m_tracked, [](Tracked const& t) { return t.ending; });
     for (Warp& w : m_warps) {
         if (w.truth_tracked || isIdentity(w.clock)) continue;
         std::optional<ProjectileState> const drawn = drawWarp(w, now_tick, agents, targets_now);
@@ -568,7 +611,32 @@ std::vector<UnseenRemoteRound> const& RemoteProjectileReconstructor::unseenEnded
     return m_unseen;
 }
 
+std::vector<ProjectileState> const& RemoteProjectileReconstructor::newRounds() const {
+    return m_new;
+}
+
+void RemoteProjectileReconstructor::relist() {
+    for (Tracked& t : m_tracked) {
+        t.listed = false;
+        t.predicted_contact.reset();
+    }
+}
+
+void RemoteProjectileReconstructor::notePredictedContact(std::uint64_t projectile_id,
+                                                         TickPoint contact_tick,
+                                                         Vec3Point<ExactLength> contact_point,
+                                                         bool untouched) {
+    auto const it = std::ranges::find_if(
+        m_tracked, [&](Tracked const& t) { return t.state.spawn.id == projectile_id; });
+    if (it == m_tracked.end() || !it->listed || it->hidden_since.has_value() ||
+        it->stepped_to >= contact_tick) {
+        return;
+    }
+    it->predicted_contact = Tracked::NotedContact{contact_tick, contact_point, untouched};
+}
+
 void RemoteProjectileReconstructor::reset() {
+    m_new.clear();
     m_unseen.clear();
     m_tracked.clear();
     m_output.clear();

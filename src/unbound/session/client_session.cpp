@@ -360,6 +360,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                     WorldState world = decodeWelcomeWorld(datagram);
                     client.emplace(shared_active_map(), joiner_link.local_id, world,
                                    k_input_log_capacity, next_action_seq);
+                    client->setRemoteRoundSource(RemoteRoundSource::k_feed);
                     restore_loadouts(world);
                     session_view.resetRounds();
                     session_view.clearMatchSummaries();
@@ -721,6 +722,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                                 : world;
                         client.emplace(shared_active_map(), joiner_link.local_id, rebuilt,
                                        k_input_log_capacity, next_action_seq);
+                        client->setRemoteRoundSource(RemoteRoundSource::k_feed);
+                        remote_reconstructor.relist();
                         restore_loadouts(world);
                         session_view.resetRounds();
                         session_view.clearMatchSummaries();
@@ -964,10 +967,13 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         }
                         if (client) {
                             for (NetGameEvent const& event : delivered) {
+                                bool const own = event.owner == joiner_link.local_id;
+                                bool const remote_agent =
+                                    isAgentMintedProjectileId(event.projectile_id) && !own;
                                 if ((event.kind == NetEventKind::k_explosion ||
                                      event.kind == NetEventKind::k_despawn) &&
-                                    event.owner == joiner_link.local_id) {
-                                    client->endOwnRound(event.projectile_id, event.tick);
+                                    (own || remote_agent)) {
+                                    client->endRound(event.projectile_id, event.tick);
                                 }
                             }
                         }
@@ -1284,12 +1290,20 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                 {
                     // The ledger sees what the renderer draws: remote rounds from the
                     // reconstructor (stepped to this predicted tick, so the publish block below
-                    // skips its own step), own rounds from the predicted world.
+                    // skips its own step), own rounds from the predicted world. The step also
+                    // hides the remote rounds this predicted step ended on an agent (noted
+                    // first), and the rounds it newly knows go to the prediction.
                     WorldState const& predicted_world = client->state();
+                    for (FedRoundContact const& contact : predicted.fed_round_contacts) {
+                        remote_reconstructor.notePredictedContact(
+                            contact.projectile_id, contact.tick, contact.position,
+                            contact.kind == FedRoundContactKind::k_near);
+                    }
                     remote_reconstructor.step(client->tick(), *active_map,
                                               announced_constraint.value_or(MovementConstraint{}),
                                               predicted_world.deployables, predicted_world.agents,
                                               predicted_world.rubber_patches);
+                    client->addRemoteRounds(remote_reconstructor.newRounds());
                     remote_bounces.insert(remote_bounces.end(),
                                           remote_reconstructor.bounces().begin(),
                                           remote_reconstructor.bounces().end());
@@ -1364,6 +1378,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             remote_reconstructor.step(client->tick(), *active_map, constraint,
                                       render_world.deployables, render_world.agents,
                                       client->state().rubber_patches);
+            client->addRemoteRounds(remote_reconstructor.newRounds());
             remote_bounces.insert(remote_bounces.end(), remote_reconstructor.bounces().begin(),
                                   remote_reconstructor.bounces().end());
             lead_detonations();
