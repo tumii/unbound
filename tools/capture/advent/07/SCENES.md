@@ -1,0 +1,98 @@
+# Video 07, point 4: wall skiing (scene 4)
+
+`wall.sh` runs three scene_replay scenes on `ubdev_ski_school`, checks them, and writes three captures to `generated/advent/07/` (helpers in `scene_lib.sh`). `WALL_CHECKS_ONLY=1 tools/capture/advent/07/wall.sh` runs the scenes and checks and stops before the captures.
+
+## Scenes
+
+- **Stage:** the floating wall of `ubdev_ski_school`, a box centred (30000, −125000, 10750) with half extents (100000, 500, 6000); its north face is at y −124500, x −70000 … 130000, z 4750 … 16750. The valley head falls toward +x and feeds the wall's run-in.
+- **Every scene:** "core medium", medium suit, team 0 in `roam` (`--ego-team 0`), colours 55CDEB / 35B6A4.
+- **`s4_fast`:** spawn (−232000, −100000), `--until 14500`. Looks level along +x and holds ski and forward from 0; a 500 ms jet at 3610; looks 20° left at 7220; at 8000 jumps and holds jet and up for 1500 ms, rising into the wall's run-in at a shallow angle; looks level again at 9840 as it locks. Attach is held until 12840, when it jumps off, looks 40° right, away from the face, and holds jet and up for 1500 ms.
+- **`s4_steer`:** the same approach with attach held to the end and no jump; RIGHT for 300 ms at 10840 climbs the face, LEFT for 300 ms at 12040 brings it back down. `--until 13400`.
+- **`s4_slow`:** spawn (−40000, −112000) at 40 % energy, `--until 15400`. Looks 30° left and runs forward to 830; jumps there and holds jet and up for 1200 ms, ski and attach from 830 on, forward again from 2030; looks level at 2910 as it locks.
+
+## Checks
+
+Before any capture, each scene's trace must hold these lines, exactly as in `wall.sh`; a failure prints `wall: scene <name>: expected '<line>'`.
+
+| scene | tick | what | line |
+|---|---|---|---|
+| `s4_fast` | 9840 | lock | `agent 0 0 -18277 -123689 7434 35478 -12154 -706 1500 500 738 3 disc_launcher_m 4 grenade 1 1 0 0 1000 0 -20` |
+| `s4_fast` | 14340 | after the jump | `agent 0 0 138282 -110837 6481 40975 12814 -790 1500 500 500 3 disc_launcher_m 4 grenade 0 0 0 0 0 0 0` |
+| `s4_steer` | 12050 | peak | `agent 0 0 56331 -123905 10494 31981 26 139 1500 500 1847 3 disc_launcher_m 4 grenade 1 1 1 0 1000 0 4` |
+| `s4_slow` | 2910 | lock | `agent 0 0 -19432 -123564 14089 7217 -4049 961 1500 500 797 3 disc_launcher_m 4 grenade 1 1 1 0 991 0 132` |
+| `s4_slow` | 10680 | energy empty | `agent 0 0 31499 -123905 14378 6157 27 10 1500 500 0 3 disc_launcher_m 4 grenade 1 1 1 0 1000 0 2` |
+| `s4_slow` | 14330 | last locked | `agent 0 0 53300 -123905 3238 5793 27 -5450 1500 500 0 3 disc_launcher_m 4 grenade 1 1 0 0 1000 0 2` |
+
+All three scenes and six checks passed with the names and colours set.
+
+## Captures and measured raw lengths (ffprobe)
+
+All use config dir `generated/advent/07/config` (default, "advanced" bindings).
+
+| name | scene | track | from–to | HUD | size | raw length |
+|---|---|---|---|---|---|---|
+| `s4_fast` | `s4_fast` | `s4_fast` | 7990–14240 | `keys` | 1536x1080 | not yet measured (about 5220 ms) |
+| `s4_steer` | `s4_steer` | `s4_steer` | 10700–13300 | `keys` | 1536x1080 | not yet measured (about 2616 ms) |
+| `s4_slow` | `s4_slow` | `s4_slow` | 2000–15300 | `keys` | 1536x1080 | not yet measured (about 6650 ms) |
+
+## Cameras
+
+- **`s4_fast`:** first person through the lift and the first second of the lock; at 11000 a cut to a chase camera 5 m on the open side (+y; the chase "right" is −y while the rider moves +x), 7 m behind and 2.5 m above; the level ride at double speed; at 12850 a 500 ms blend to a fixed eye at (75000, −117000, 10000) looking down +x, and the rider jets away from it.
+- **`s4_steer`:** the same chase camera throughout.
+- **`s4_slow`:** a fixed eye at (15000, −100000, 13000), 24 m out from the face, turning to follow the rider, 42–48 m away from it between the lock and the drop.
+
+## Speed spans (raw ms, computed; ramps at their average speed)
+
+| capture | raw span | recording span | speed |
+|---|---|---|---|
+| `s4_fast` | 0–2510 | 7990–10500 | 100 % |
+| `s4_fast` | 2510–2643 | 10500–10700 | ramp 100 → 200 % |
+| `s4_fast` | 2643–3543 | 10700–12500 | 200 % |
+| `s4_fast` | 3543–3677 | 12500–12700 | ramp 200 → 100 % |
+| `s4_fast` | 3677–5217 | 12700–14240 | 100 % |
+| `s4_steer` | 0–2600 | 10700–13300 | 100 % (RIGHT raw 140–440, LEFT raw 1340–1640) |
+| `s4_slow` | 0–1900 | 2000–3900 | 100 % |
+| `s4_slow` | 1900–2100 | 3900–4400 | ramp 100 → 400 % |
+| `s4_slow` | 2100–3500 | 4400–10000 | 400 % |
+| `s4_slow` | 3500–3600 | 10000–10300 | ramp 400 → 200 % |
+| `s4_slow` | 3600–5450 | 10300–14000 | 200 % |
+| `s4_slow` | 5450–5650 | 14000–14300 | ramp 200 → 100 % |
+| `s4_slow` | 5650–6650 | 14300–15300 | 100 % |
+
+## Facts for the info texts
+
+- The fast rider locks at 37.5 m/s, 7.4 m up, and rides 3 s with its feet dropping 0.4 m.
+- The steer run climbs 3.3 m on RIGHT and comes back down on LEFT.
+- The slow rider locks at 8.3 m/s, hangs level 7.8 s while the lock's jets drain 797 energy, then slides 11 m down the face in 3.65 s and drops off.
+
+## Stills viewed
+
+Not yet viewed. To check:
+- `s4_fast` raw 1000: first person, the wall face ahead-right, JET and UP lit.
+- `s4_fast` raw 2000: first person, locked, the face close on the right, level.
+- `s4_fast` raw 3200: chase, double speed, the rider with the wall beside it, SKI and FWD lit.
+- `s4_fast` raw 5000: the rider small and away from the wall.
+- `s4_steer` raw 300: RIGHT lit; raw 1350 (rec 12050, the peak): the rider higher on the face than at raw 0.
+- `s4_slow` raw 1500: locked high on the face; raw 3600: energy bar near empty; raw 6300: below the wall's bottom edge or falling.
+
+Framing fallback: a rider under the key caps in an `s4_fast` or `s4_steer` still raises the chase `up` from 2500 to 4000 in both tracks; under the caps in `s4_slow` at raw 6300 raises the `look_at` eye z from 13000 to 18000.
+
+# Video 07: the finale
+
+`finale.sh` writes two captures of the developer's leaky-tube run on `ubdev_rolling_hills` to `generated/advent/07/`, from `replays/20261211-120631-ubdev_rolling_hills-server-low.replay.ubd` in the main checkout (git-ignored; server, low fidelity, 39.9 s, one medium agent id 0, viewer 0). A missing replay stops it with `finale: missing <path>` and exit 1.
+
+## Captures and measured raw lengths (ffprobe)
+
+| name | track | from–to | HUD | size | raw length |
+|---|---|---|---|---|---|
+| `finale_pov` | `finale_pov` | 12000–15000 | `ego` | 1920x1080 | not yet measured (about 3016 ms) |
+| `finale_stay` | `finale_stay` | 15000–18000 | `no` | 1920x1080 | not yet measured (about 3016 ms) |
+
+## Cameras
+
+- **`finale_pov`:** the developer's first person through the closed tube into the open spiral.
+- **`finale_stay`:** a fixed eye on the tube's axis at x 80 m, (80000, 601000, 153000), looking down the tube (+x); the rider loops away from it.
+
+## Stills viewed
+
+Not yet viewed. To check: `finale_pov` raw 2300, the open tube's gap around the view; `finale_stay` raw 1500, the rider inside the tube, ahead of the camera.
