@@ -1,4 +1,4 @@
-Next: D17, O9
+Next: D18, O10
 
 # Guided shoulder weapons series, then the advent learning series
 
@@ -23,6 +23,7 @@ Plans: PLAN-guided-arm-frame, PLAN-guided-toggle, PLAN-guided-reach, PLAN-guided
 - D14: the advent 06 up grid's back row cannot show a rise (0.8-2.1 m over a second) from any camera; P-REP-66 says it holds its height (diagonal up mostly cancels gravity) instead of a third camera round.
 - D15: advent 06 rest round 1 holds the fixed side view a second after the hover stop before the orbit, and ends s4 at the jet end (2600); I judged both from the coder's new stills without a second critic run.
 - D16: rest merged with the plan's committed scene 5 `look_at` camera, because the planner was rewriting s5 as a `follow` on the jetter in an uncommitted edit; the plan file was left to the planner, not deleted.
+- D17: advent 06 asm is held unmerged on its worktree (agent-a1725ec8c592c05bc): the critic's pacing blocker (grid and split panels shown 1.0-1.3 s with 17-26 words) needs shorter lesson texts, which the plan fixes word for word, so the text decision went to the planner rather than to the coder.
 
 ## Open points
 
@@ -110,3 +111,22 @@ Checklist:
 - O8: s5_dash shows the dasher in a blinking cyan overcharge shell for about 2 s after the dash, which reads as repeated dashes or a shield. Its lead hides in depth during the burst, and the two agents cross on screen. The planner has both; the camera rewrite is pending.
 
 ## Points of attention
+
+### PLAN-advent-06-asm (held)
+lesson.json and the Lesson section of SCENES.md are written. The render is 26.9 s, equal to expected_length_ms. reviewer_low rated it mergeable. The critic blocks on pacing (D17), so it is not merged.
+- O9: the planner owns the revised texts. To fold in: the s5 landings are not shown (the capture ends before the dasher lands), "13.9 m in 2 s" is partly under the fade, numbers wrap away from their units, "cyan glow" is ambiguous, and the grid rows start 1-3 frames out of step.
+
+- **Hand-backs and tests.** Every hand-back arrived this run. The tester could not render the scene smoke (no display), so the orchestrator ran all pictures.
+- **Wrong premises in plans.**
+  - The crosshair plan took the 90 degree horizontal FOV for vertical. The art critic caught it; no test could have.
+  - Plan playtest IDs collided three times (toggle, reach, crosshair). Planners should take the next free ID from PLAYTEST.md at plan time, or leave the number to the orchestrator.
+  - Two plans claimed kernel re-pins or cap labels ("Mouse Right") that the code does not produce. Plan claims about rendered text should name the function that produces it.
+- **Camera framing.**
+  - Follow cameras centred on the agent hid motion twice (s2_big, s3's orbit start), and a 35 degree look-down cancelled small rises.
+  - The fit script (generated/advent/06/fit06.py) catches framing, not legibility of motion. Plans with motion as their point should state the on-screen direction the agent must travel.
+- **Panel pacing.** Lesson panel texts need a reading-time budget (about 3 words per second) checked against the segment length at plan time. lesson.py could warn on it.
+- **Tool friction.**
+  - Two Bazel runs in one worktree (the coder's tests and mine) killed each other's server once.
+  - While the session stands in a worktree, the sandbox refuses writes to main and to other worktrees. Doc edits wait for ExitWorktree, and shot scripts live in the worktree's generated/ until copied.
+  - Removing a worktree needs the sandbox off.
+
