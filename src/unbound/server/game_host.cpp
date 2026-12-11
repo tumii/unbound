@@ -786,14 +786,6 @@ bool GameHost::isBot(std::uint64_t agent_id) const {
     });
 }
 
-void GameHost::sendKickRefusal(PeerId peer) {
-    constexpr int k_kick_refusal_repeats = 3;
-    std::vector<std::byte> const refusal = encodeJoinRefused(JoinRefusalReason::k_kicked);
-    for (int repeat = 0; repeat < k_kick_refusal_repeats; ++repeat) {
-        m_link->sendTo(peer, refusal);
-    }
-}
-
 bool GameHost::kickAgent(std::uint64_t agent_id) {
     if (Joiner const* const joiner = joinerForAgent(agent_id)) {
         PeerId const peer = joiner->peer;
@@ -924,6 +916,8 @@ constexpr std::int64_t k_host_stream_initial_rto_ticks = 5;
 constexpr std::int64_t k_host_stream_min_rto_ticks = 3;
 // Ceiling of a joiner stream's timeout and backoff: 1 s, far below the stuck-peer release.
 constexpr std::int64_t k_host_stream_max_rto_ticks = 100;
+// How many times a kick's refusal datagrams are sent.
+constexpr int k_kick_refusal_repeats = 3;
 
 /// \brief The reliable stream config of every joiner: a timeout from the measured round trip,
 ///   5 ticks until the first sample, between 3 and 100 ticks after it, no early resends.
@@ -934,6 +928,24 @@ ReliableStreamConfig hostJoinerStreamConfig() {
 }
 
 }  // namespace
+
+void GameHost::sendKickRefusal(PeerId peer) {
+    std::vector<std::byte> const refusal = encodeJoinRefused(JoinRefusalReason::k_kicked);
+    for (int repeat = 0; repeat < k_kick_refusal_repeats; ++repeat) {
+        m_link->sendTo(peer, refusal);
+    }
+    Joiner* const joiner = joinerFor(peer);
+    if (joiner == nullptr) return;
+    // An admitted client delivers the refusal in order: the clock one maximum timeout ahead
+    // makes every unacked payload due, so the refusal's predecessors go out with it.
+    std::ignore = joiner->reliable.send(refusal);
+    for (std::vector<std::byte> const& datagram : joiner->reliable.drainOutgoing(
+             static_cast<std::int64_t>(m_ticks_since_start) + k_host_stream_max_rto_ticks)) {
+        for (int repeat = 0; repeat < k_kick_refusal_repeats; ++repeat) {
+            m_link->sendTo(peer, datagram);
+        }
+    }
+}
 
 void GameHost::queueCommand(PendingCommand pending) {
     auto const* change = std::get_if<ChangeMapCommand>(&pending.command);
