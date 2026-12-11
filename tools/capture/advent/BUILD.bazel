@@ -18,7 +18,10 @@ py_library(
     srcs = ["lesson.py"],
     imports = ["."],
     visibility = ["//visibility:public"],
-    deps = [":assemble"],
+    deps = [
+        ":assemble",
+        "//tools/logo:make_title",
+    ],
 )
 
 py_test(
