@@ -309,8 +309,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             session_view.setPoll({}, nowNs());
             joiner_link.local_id = k_unspawned_agent_id;
             joiner_link.awaiting_map_welcome = true;
-            session_view.setWorld(WorldState{}, k_unspawned_agent_id, Vec3i{},
-                                  ui::BodilessKind::k_owed, session_team);
+            session_view.setWorld(WorldState{}, k_unspawned_agent_id, {}, ui::BodilessKind::k_owed,
+                                  session_team);
             session_view.setPresentation(WorldPresentation{});
             session_view.publish(session_view_buffer);
         }
@@ -414,7 +414,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     if (!client) return;  // stop requested while waiting
     link.send(player_info_msg);
     std::printf("[net] connected -- choose a spawn\n");
-    session_view.setWorld(client->state(), joiner_link.local_id, Vec3i{}, ui::BodilessKind::k_owed,
+    session_view.setWorld(client->state(), joiner_link.local_id, {}, ui::BodilessKind::k_owed,
                           k_spectator_team);
     session_view.setPresentation(client->presentation());
     session_view.publish(session_view_buffer);
@@ -489,6 +489,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     constexpr std::size_t k_input_redundancy = 8;
     std::deque<PlayerControls> input_history;
     CorrectionSmoother smoother;
+    OwnRoundOffsets own_round_offsets;
     // The cadence snapshot parts of recent ticks and the delta baselines: the records of every
     // complete tick, keyed by tick. The ack we send for a complete tick names a base the server
     // may delta against; re-encoding the decoded world reproduces the server's records exactly
@@ -742,6 +743,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         if (was_reconnect || was_map_change) mine_sound_edges.reset();
                         input_history.clear();
                         smoother.reset();  // a (re)spawn is a teleport, not a correction
+                        own_round_offsets.reset();
                         target_ns = world_ns + stamp_ticks * k_tick_ns;
                         link.send(player_info_msg);  // (re)announce our identity
                         if (joiner_link.local_id != k_unspawned_agent_id) {
@@ -1326,11 +1328,13 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                                         remote_reconstructor.projectiles().end());
         render_world.projectiles.insert(render_world.projectiles.end(), own_shots.begin(),
                                         own_shots.end());
-        smoother.decay();
+        RenderOffset const ego_offset = smoother.advanceTick();
+        own_round_offsets.advanceTick(client->state(), joiner_link.local_id, ego_offset);
         replay.clientWorld(render_world, client->presentation());
         session_view.setReplayStatus(replay.status());
         session_view.setWorld(
-            render_world, joiner_link.local_id, smoother.offsetMm(),
+            render_world, joiner_link.local_id,
+            RenderSmoothing{.ego = ego_offset, .rounds = own_round_offsets.offsets()},
             sessionBodilessKind(announced_match_state.value_or(MatchStateData{}), session_team,
                                 joiner_link.local_id != k_unspawned_agent_id,
                                 worldHasAgent(render_world, joiner_link.local_id),

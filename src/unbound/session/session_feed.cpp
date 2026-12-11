@@ -340,8 +340,7 @@ void SpoolPublisher::publish(replay::ReplayReader& reader, replay::PlaybackClock
     }
     view->setReplayInputs(std::move(inputs));
 
-    view->setWorld(world, k_unspawned_agent_id, Vec3i{0, 0, 0}, ui::BodilessKind::k_watching,
-                   k_spectator_team);
+    view->setWorld(world, k_unspawned_agent_id, {}, ui::BodilessKind::k_watching, k_spectator_team);
     view->setPresentation(std::move(presentation));
     StreamViewState stream;
     view->setChat({});

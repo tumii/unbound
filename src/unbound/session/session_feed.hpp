@@ -144,7 +144,7 @@ class SpoolPublisher {
     ///      `ReplayAgentInput`; an empty list when the world or presentation failed to decode.
     ///      When only `inputsAt` throws, the list is empty, nothing is printed, and the world and
     ///      presentation are published exactly as on success.
-    ///   2. `setWorld(world, k_unspawned_agent_id, {0,0,0}, BodilessKind::k_watching,
+    ///   2. `setWorld(world, k_unspawned_agent_id, {}, BodilessKind::k_watching,
     ///      k_spectator_team)` and `setPresentation(reader.presentationAt(p))` (the recorded
     ///      presentation; an empty one when the world failed to decode); chat, roster, stats and
     ///      spawn markers set empty and the session set to `SessionInfo{}` with team_count 0, then
