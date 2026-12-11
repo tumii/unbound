@@ -49,7 +49,9 @@ namespace unbound {
 /// \detail queueActions accepts lateness `L < k_action_late_window_ticks` and reads the entries at
 ///   `T` and `T - 1 tick`, so the oldest readable entry is `state().tick -
 ///   k_action_late_window_ticks ticks`; with the newest that is `k_action_late_window_ticks + 1`
-///   entries. Older entries are never read.
+///   entries. Older entries are never read. The same entries, `T` to `state().tick`, are the
+///   frames a late round's catch-up is judged against when the action is applied at the next
+///   tick.
 inline constexpr std::size_t k_server_history_capacity =
     static_cast<std::size_t>(k_action_late_window_ticks) + 1;
 
@@ -801,6 +803,12 @@ class GameServer {
     ///   tick's step at the earliest.
     ///   `debug_out`, if non-null, receives stepWorld's per-agent debug samples of this tick (see
     ///   stepWorld's `debug_out`).
+    ///   The step judges late actions against this server's own past: stepWorld receives as
+    ///   `late_frames` every history entry (its tick and its world's agents), so a late round's
+    ///   catch-up step at a tick the history holds is judged against the agents of the world this
+    ///   server produced at that tick, and a late action's impulses are back-dated (see
+    ///   stepWorld). After resetWorld cleared the history it holds fewer entries; the catch-up
+    ///   ticks it lacks are not judged.
     WorldState const& tick(WorldStepTiming* timing_out = nullptr,
                            std::vector<AgentDebugSample>* debug_out = nullptr);
 
