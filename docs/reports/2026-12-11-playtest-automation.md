@@ -1,4 +1,4 @@
-Next: D10, O2
+Next: D11, O2
 
 # Playtest automation series
 
@@ -14,6 +14,10 @@ Runway: PLAN-RUNWAY-playtest-automation. Pieces in the runway's order, starting 
 - D6: the tester's last two contract gaps on PA-1 (the catalogue root of `playtest_errors` is unstated; `main`'s default skip and `cannot read` line untested because they need git) stay as nits; no third round.
 - D7: PA-2 retires only what its expectations cover: P-WPN-02 keeps "stepping into an already armed mine" (trace_f's walker is inside the radius before the mine exists), P-REP-19 keeps the kill time (about 2.2 s; the lead expectation counts the kill but not when).
 - D8: PA-2 round 1 sends the reflowed header (M1) to the coder with the reviewer's doc nits riding along, and the drift guard's 9 missing agent fields (M2) to the tester.
+- D9: the comment-only round-1 commit on PA-2 was read by the orchestrator instead of a second reviewer run; the tester's drift-guard fix was checked field by field against the review's list.
+- D10: on the developer's word the whole runway runs; the planner session planner-12-11 plans the pieces in order (PA-3a and the first PA-12 route (a) pass first, as two parallel lanes) and reports each ready plan to the orchestrator.
+
+## Open points
 
 - O1: `configs/tester.server.cfg` (untracked, yours) sets `map_path = maps/arx_novena_ta.ubdmap`, which names no map file.
 
