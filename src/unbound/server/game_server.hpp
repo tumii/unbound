@@ -1004,6 +1004,7 @@ class GameServer {
     ///   accepted late actions; consumes both and rejects `k_too_late` every queued action of an
     ///   earlier tick. `*blind_window_ticks_out` receives the blind window of the list queued for
     ///   that tick, 0 when none was.
+    /// \pre blind_window_ticks_out != nullptr
     AgentInput authoredInput(std::uint64_t agent_id, std::int64_t produced_ns,
                              std::int64_t* blind_window_ticks_out);
     /// \brief Queues a `k_rejected` verdict with `reason` for every action in `actions`.
