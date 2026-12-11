@@ -1,4 +1,4 @@
-Next: D14, O7
+Next: D15, O8
 
 # Guided shoulder weapons series, then the advent learning series
 
@@ -20,6 +20,7 @@ Plans: PLAN-guided-arm-frame, PLAN-guided-toggle, PLAN-guided-reach, PLAN-guided
 - D11: the guided-crosshair plan assumed a 90 degree vertical FOV; 90 is horizontal (about 59 vertical at 16:9), so the mortar's max-range shaft ran through the key caps and compass to the screen edge. Round 1 caps the extended shaft at a quarter of the viewport height and ends a capped shaft with a small downward chevron; grenade launchers stay uncapped. Tick widened and X enlarged in the same round.
 - D12: advent 06 s2_big's follow camera pinned the diving medium visually to the roof edge; round 1 replaces the follow key with one fixed pose framing the whole dive.
 - D13: advent 06 s1 up grid's back row read as falling under the 35 degree look-down (real rise 0.8-2.1 m); round 1 refits s1_grid at 12 degrees elevation. s2_grid stays; its weak forward/back read goes to the planner.
+- D14: the advent 06 up grid's back row cannot show a rise (0.8-2.1 m over a second) from any camera; P-REP-66 says it holds its height (diagonal up mostly cancels gravity) instead of a third camera round.
 
 ## Open points
 
@@ -73,5 +74,23 @@ Checklist:
   - out of reach, the mortar still draws a half-screen line;
   - the ladder pins at the top edge (issue (e)).
 - O6: the plan's goal "the shaft's bottom is the max-range mark in both modes" holds only for the grenade launchers at the default FOV. For the mortar, decide whether the chevron cue is enough or whether the default FOV or the mortar's design should change.
+
+### PLAN-advent-06-dir
+Video 06's directional jetting footage is in: 26 replay scenes, each checked against its trace or digest, and 29 captures. Round 1 replaced s2_big's follow camera with a fixed pose and refit the s1 grid camera at 12 degrees (D12, D13, D14). The reviewer found no defects, and the critic rated round 1 mergeable.
+MERGED 6d3ee6a (967 unit, 22 smoke; main merged into the branch first).
+Checklist:
+- STATUS unchanged.
+- status: touched presentation.md, the lesson videos bullet.
+- issues: 26-12-11-03 filed (the keycaps header says long names are shortened only on overflow; they always are), with its link in keycaps.hpp.
+- PLAYTEST: P-REP-66 added, with the cap labels "RMB" and "LCtrl", the deep medium "near-black with orange trim", and the back row "holding its height".
+- KEYS unchanged.
+- MAP unchanged: the generic `tools/capture/advent/<NN>/` line covers it.
+- Plan deleted; worktree and branch removed. The captures and the fit script are kept in generated/advent/06/.
+- O7: points from the dir critic for the planner and developer:
+  - in s1_bu and on s2_grid, forward and back read as sideways drift (rear three-quarter camera);
+  - the light's 75 m height is not readable at 12 degrees;
+  - s1_static adds little beside s1_big;
+  - the deep medium is dark against the night sky;
+  - the small cap sub-labels (UP, FWD, about 7 px) will not survive the split-screen downscale.
 
 ## Points of attention
