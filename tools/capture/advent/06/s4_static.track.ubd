@@ -1,3 +1,3 @@
-# s4_static.track.ubd: scene 4, from south of the north roof, 12 deg down: the core medium on the roof
-# (left) and the deep medium past its edge (right) jet straight up together.
-pose    @0 eye -163014,-464311,126242 at -163014,-439369,120941 fov 60
+# s4_static.track.ubd: scene 4, from south of the north roof, 12 deg down: the core medium over the roof
+# (left) and the deep medium past its edge (right) jump together and jet straight up together.
+pose    @0 eye -163104,-461866,123839 at -163104,-439369,119057 fov 60
