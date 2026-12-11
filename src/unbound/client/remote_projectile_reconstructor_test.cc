@@ -2898,9 +2898,9 @@ TEST(RemoteRoundWarp, ClocksListWarpedAndSnappedRoundsAndResetEmptiesThem) {
     EXPECT_EQ(warped->first_shown, firstSeen());
     EXPECT_FALSE(clockOf(r, 962).has_value()) << "a bullet gets no clock";
 
-    // Round 961 flies at the local agent (30 m ahead on its line): never warped; listed with the
-    // identity clock if at all.
-    if (std::optional<CatchUpClock> const c = clockOf(r, 961)) EXPECT_TRUE(isIdentity(*c));
+    // Round 961 flies at the local agent (30 m ahead on its line): exempt at its decision, so it
+    // gets no clock.
+    EXPECT_FALSE(clockOf(r, 961).has_value());
 
     r.reset();
     EXPECT_TRUE(r.clocks().empty());
