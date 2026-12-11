@@ -1,6 +1,6 @@
 # PLAN-own-reconcile: Reconcile keeps own rounds, own blasts and remotes consistent across lean and partial snapshots
 
-Status: ready
+Status: done
 Pair: high
 Backlog source: docs/reports/2026-12-10-netcode-16v16-audit.md (rows 31 and 32, N51 and N64) plus the netcode feels-local work (developer: "local feel must be ping independent: shots fired fire exactly when and where I press them; late external forces are fine and may be blended toward the truth. Anything fixable losslessly is auto-go.")
 Concept sources: guidance/unbound - netcode.csv rows "(user): local filter gets updated continuously with local input and as often as possible by server data", "hit-dection: based on uncertainties; preliminary by client but ground-truth is the server's state", "movement: no instantanious movement (warping) possible due to approach". No guidance/deviation-*.md touches them.
