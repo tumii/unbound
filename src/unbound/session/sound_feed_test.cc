@@ -447,7 +447,7 @@ TEST(LiveNetEventSoundsTest, RemoteFiresAndExplosionsSpreadByTickAndCapped) {
     LedExplosions led;
     std::vector<SoundEvent> const out =
         liveNetEventSounds(events, k_local, agents, k_now, k_epoch, &led);
-    ASSERT_EQ(out.size(), 3U);
+    ASSERT_EQ(out.size(), 4U);
     for (SoundEvent const& e : out) {
         EXPECT_EQ(e.origin, SoundOrigin::k_remote);
         EXPECT_EQ(e.tape_epoch_ns, k_epoch);
@@ -464,9 +464,13 @@ TEST(LiveNetEventSoundsTest, RemoteFiresAndExplosionsSpreadByTickAndCapped) {
     EXPECT_EQ(out[1].source_id, std::optional<std::uint64_t>{3});
     expectVecEq(out[1].source_velocity, k_zero);
 
-    EXPECT_EQ(out[2].kind, SoundKind::k_fire);
-    EXPECT_EQ(out[2].weapon, WeaponType::k_chaingun_l);
-    EXPECT_EQ(out[2].play_at_ns, k_now + k_max_remote_spread_ns);
+    EXPECT_EQ(out[2].kind, SoundKind::k_explosion);
+    EXPECT_EQ(out[2].play_at_ns, k_now + 5 * k_test_tick_ns);
+    EXPECT_EQ(out[2].source_id, std::optional<std::uint64_t>{k_local});
+
+    EXPECT_EQ(out[3].kind, SoundKind::k_fire);
+    EXPECT_EQ(out[3].weapon, WeaponType::k_chaingun_l);
+    EXPECT_EQ(out[3].play_at_ns, k_now + k_max_remote_spread_ns);
 }
 
 TEST(LiveNetEventSoundsTest, EmptyInEmptyOut) {
