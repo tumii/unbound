@@ -508,6 +508,26 @@ cc_library(
     visibility = ["//visibility:public"],
 )
 
+# The expectation engine against hand-built traces, plus a drift guard on a real appendTrace trace.
+cc_test(
+    name = "scene_expect_test",
+    srcs = ["scene_expect_test.cc"],
+    deps = [
+        ":scene_expect",
+        ":scene_runner",
+        ":scene_script",
+        "//src/unbound/config",
+        "//src/unbound/testing:map_fixtures",
+        "//unbound/common:units",
+        "//unbound/state:agent",
+        "//unbound/state:deployable",
+        "//unbound/state:flag",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Smoke test: the checked-in two-agent scene (tools/scene_viewer/scenes/trace_a_two_agents.sh's own
 # args), built and stepped through the same :scene_runner library the scene_trace binary above wraps
 # -- no GPU/display needed, so this runs as an ordinary cc_test in the sandbox rather than spawning
