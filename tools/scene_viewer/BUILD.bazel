@@ -1,6 +1,7 @@
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
+load("//tools/scene_viewer:scene_test.bzl", "scene_trace_test")
 
 # The `--map` name -> GameMap rule scene_viewer and scene_trace share.
 cc_library(
@@ -489,12 +490,43 @@ cc_binary(
     visibility = ["//visibility:public"],
     deps = [
         ":scene_digest",
+        ":scene_expect",
         ":scene_map",
         ":scene_runner",
         ":scene_script",
         "//src/unbound/config:loadout_config",
         "//src/unbound/config",
         "//src/unbound/world:map_data",
+    ],
+)
+
+# The `# expect` lines of a scene script and their check on a scene_trace trace. Std only.
+cc_library(
+    name = "scene_expect",
+    srcs = ["scene_expect.cpp"],
+    hdrs = ["scene_expect.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+# The expectation engine against hand-built traces, plus a drift guard on a real appendTrace trace.
+cc_test(
+    name = "scene_expect_test",
+    srcs = ["scene_expect_test.cc"],
+    deps = [
+        ":scene_expect",
+        ":scene_runner",
+        ":scene_script",
+        "//src/unbound/config",
+        "//src/unbound/testing:map_fixtures",
+        "//unbound/common:units",
+        "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
+        "//unbound/state:deployable",
+        "//unbound/state:events",
+        "//unbound/state:flag",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 
@@ -642,4 +674,25 @@ cc_test(
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
+)
+
+# Scene scripts whose `# expect` lines scene_trace checks (scene_test.bzl).
+scene_trace_test(
+    name = "trace_h_fall_landing_expect_test",
+    scene = "scenes/trace_h_fall_landing.sh",
+)
+
+scene_trace_test(
+    name = "trace_g_aim_lead_expect_test",
+    scene = "scenes/trace_g_aim_lead.sh",
+)
+
+scene_trace_test(
+    name = "trace_f_mine_alert_expect_test",
+    scene = "scenes/trace_f_mine_alert.sh",
+)
+
+scene_trace_test(
+    name = "ski_board_e_lock_steer_expect_test",
+    scene = "scenes/ski_board_e_lock_steer.sh",
 )
