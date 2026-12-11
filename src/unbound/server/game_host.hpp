@@ -27,6 +27,7 @@
 #include "src/unbound/server/ban_list.hpp"
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/server/server_command.hpp"
+#include "src/unbound/server/token_bucket.hpp"
 #include "src/unbound/server/vote.hpp"
 #include "src/unbound/sync/record_delta.hpp"
 #include "src/unbound/sync/snapshot_records.hpp"
@@ -49,8 +50,8 @@
 
 namespace unbound {
 
-/// \brief The client liveness timeout: a joiner that has sent nothing for this many ticks (5 s
-///   at the 100 Hz sim) is released, including its own `k_player_left` match event -- a
+/// \brief The client liveness timeout: a joiner that has sent nothing but raw Hellos for this many
+///   ticks (5 s at the 100 Hz sim) is released, including its own `k_player_left` match event -- a
 ///   returning client Hellos and spawns fresh with a new id via the picker.
 /// \detail Comfortably above the client's own 3 s server-timeout, so a mutual outage resolves as
 ///   "client reconnects, then respawns via the picker". A stale-uid takeover
@@ -112,12 +113,32 @@ inline constexpr std::int64_t k_poll_action_min_interval_ns = 1'000'000'000;
 ///   answered.
 inline constexpr std::uint64_t k_hello_repeat_min_ticks = 25;
 
-/// \brief A joiner's reserve-only spawn request closer than this (host time) to its last applied
-///   one is held back, the latest held one replacing any earlier, and applied once the interval
-///   has passed (at a tick()); a non-reserve-only request discards a held one.
+/// \brief A joiner's reserve-only spawn request closer than this (host time) to its last admitted
+///   reserve-only one is held back, as k_spawn_request_min_interval_ns describes; a request of
+///   either kind admitted at once discards a held one.
 /// \detail A reservation is a map pick or a loadout change, a human action far rarer than this;
 ///   the limit caps how often one client can make the host re-send every spawn marker.
 inline constexpr std::int64_t k_reserve_request_min_interval_ns = 100'000'000;
+
+/// \brief A joiner's non-reserve-only spawn request closer than this (host time) to its last
+///   admitted non-reserve one is held back; the newest held spawn request of either kind replaces
+///   any earlier one and is applied at the first tick() once the interval has passed.
+/// \detail Caps how often one client can make the host send its full-world Welcome. An honest
+///   pick is a human action far rarer than this; a client's retry after a lost Welcome is
+///   answered no sooner than this after the request it repeats.
+inline constexpr std::int64_t k_spawn_request_min_interval_ns = 250'000'000;
+
+/// \brief Team changes a joiner with an agent id may request at once before further requests
+///   wait (see GameHost, "Team request limit").
+inline constexpr int k_team_request_burst = 3;
+
+/// \brief Host time that earns a joiner with an agent id one more team request, up to
+///   k_team_request_burst.
+inline constexpr std::int64_t k_team_request_refill_ns = 1'000'000'000;
+
+/// \brief Failures in a row of a joiner's send path after which it is released (see GameHost,
+///   "Send failures").
+inline constexpr int k_send_failure_release_count = 3;
 
 /// \brief After a vote fails, its caller (keyed by uid when its joiner has a non-zero one, else
 ///   by agent id) may not call another for this long (host time); the host's own ego is exempt.
@@ -338,7 +359,44 @@ struct JoinerRtt {
 ///     k_hello_repeat_min_ticks host ticks after the last Hello answered for it, is ignored whole.
 ///     Every answered Hello also sends that peer the current k_roster (roster()) and
 ///     k_spawn_markers (spawnMarkersFor(peer)) as plain datagrams.
-///   - Reserve-only spawn requests are rate limited per joiner (k_reserve_request_min_interval_ns).
+///   - Spawn request limit: per joiner, a reserve-only request is admitted at most once per
+///     k_reserve_request_min_interval_ns and any other at most once per
+///     k_spawn_request_min_interval_ns (host time, each from its own kind's last admitted one).
+///     One not admitted is held; a newer one of either kind replaces it; a request of either kind
+///     admitted at once discards it. tick() applies the held one at the first tick its kind's
+///     interval has passed, exactly as if it had just arrived.
+///   - Repeated and live-body spawn requests: a non-reserve_only request equal to the joiner's
+///     last recorded request (loadout, x_mm, y_mm, dir_x_milli, dir_y_milli,
+///     hold_until_release; reserve_only ignored) while the joiner's agent has a body with armor
+///     above 0 is answered by one k_welcome for its id and nothing else: the body, its hold, the
+///     spawn marker and the recorded request stay as they are. Any other non-reserve_only request
+///     while that body's spawn_hold_remaining_ns is 0 is applied as a reserve_only one (marker
+///     and recorded request updated, the body untouched, no Welcome). A request for a body in its
+///     hold that differs from the recorded one re-places it and restarts the hold, as do
+///     requests from a joiner whose agent has no body or that has no id.
+///   - Team request limit: a joiner with an agent id spends one token of its own TokenBucket
+///     (k_team_request_burst, k_team_request_refill_ns, host time) per k_team_request applied.
+///     Without a token, or while one is already held, the request is held, a newer one replacing
+///     it, and tick() applies it when a token is earned. A joiner without an id is not limited.
+///     While a team request is held, every spawn request of that joiner is held behind it and
+///     applied (subject to the spawn request limit) in the same tick() that applies the team
+///     request, after it. A map or mode change drops held team and spawn requests.
+///   - Hello-only liveness: a datagram whose first byte is k_hello's type does not count as
+///     traffic for the liveness timeout (k_client_timeout_ticks), so a joiner that only Hellos
+///     is released like a silent one.
+///   - Send failures: each joiner's snapshot and game-event send on the cadence, its spawn-marker
+///     send and its reliable drain in tick(), and its ack flush at the end of poll(), run under a
+///     catch of std::exception; neither poll() nor tick() lets such an exception out. Every
+///     caught exception counts in sendPathExceptions(); a joiner's first one prints "[host] peer
+///     <peer> send failed: <what>". Each one raises the joiner's failure count by one; a cadence
+///     send that completes resets it to 0. At the end of a tick() every joiner whose count
+///     reached k_send_failure_release_count is released as if timed out (its k_player_left on
+///     the next tick()) with "[host] peer <peer> released: sending to it failed <n> times in a
+///     row". The other joiners are served as usual in the same tick.
+///   - Kick delivery: kickAgent, kickBan and a banned k_player_info send the joiner
+///     k_join_refused(k_kicked) three times as a plain datagram and also queue it on the joiner's
+///     reliable stream, whose outgoing datagrams (the refusal's first send, resends of up to the
+///     16 oldest unacked payloads and the owed ack) go out three times each, before the release.
 ///   - Reliable outbox: a message a joiner's full reliable outbox refuses is counted
 ///     (reliableSendsRefused()). Refused state is restated: all agents' loadouts, one
 ///     k_team_assigned with the joiner's team at restate time (forced when any refused one was;
@@ -922,6 +980,9 @@ class GameHost {
     ///   released joiners included (ReliableStream::refusedSends summed); a message retried while
     ///   the outbox stays full (k_poll_state) counts once per refused attempt.
     [[nodiscard]] std::uint64_t reliableSendsRefused() const;
+    /// \brief Exceptions caught on the per-joiner send path since construction (see
+    ///   "Send failures"); released joiners' included.
+    [[nodiscard]] std::uint64_t sendPathExceptions() const { return m_send_path_exceptions; }
     /// \brief Every joiner whose reliable stream holds a round-trip estimate, in join order.
     /// \detail Samples come from two sources, each measured to the coming tick (the poll that takes
     ///   the reply counts as m_ticks_since_start + 1):
@@ -1128,10 +1189,21 @@ class GameHost {
         // Host tick (m_ticks_since_start) of the last Hello answered for it
         // (k_hello_repeat_min_ticks).
         std::optional<std::uint64_t> last_hello_tick;
-        // Host time of its last applied reserve-only spawn request, and the newest one held back
-        // by k_reserve_request_min_interval_ns.
+        // Host time of its last admitted reserve-only spawn request
+        // (k_reserve_request_min_interval_ns) and of its last admitted other one
+        // (k_spawn_request_min_interval_ns), and the newest spawn request of either kind held back
+        // by those limits or behind deferred_team.
         std::optional<std::int64_t> last_reserve_ns;
-        std::optional<SpawnRequestData> deferred_reserve;
+        std::optional<std::int64_t> last_spawn_ns;
+        std::optional<SpawnRequestData> deferred_spawn;
+        // Its team request limit (k_team_request_burst, k_team_request_refill_ns), and the newest
+        // team request held back by it.
+        TokenBucket team_bucket{k_team_request_burst, k_team_request_refill_ns};
+        std::optional<TeamRequestData> deferred_team;
+        // Guarded send-path failures in a row (k_send_failure_release_count), and whether the
+        // first one was printed.
+        int send_failures = 0;
+        bool send_failure_logged = false;
         // Host times of its counted /admin attempts while it has no uid (k_admin_login_attempts).
         std::deque<std::int64_t> admin_attempts_ns;
         // All agents' loadouts must be queued again: a k_agent_loadouts message to this joiner
@@ -1233,8 +1305,25 @@ class GameHost {
     // The joiner spawned as `agent_id`, or nullptr when no joiner holds that id
     // (it's the host's own ego, or a stale id from a departed joiner).
     Joiner* joinerForAgent(std::uint64_t agent_id);
-    // Sends `peer` k_join_refused(k_kicked) three times (kickAgent's and the ban's refusal).
+    /// \brief Sends `peer` k_join_refused(k_kicked) three times as a plain datagram (kickAgent's
+    ///   and the ban's refusal); when `peer` holds a slot, also queues it on that joiner's reliable
+    ///   stream and sends every datagram that stream then has due three times.
+    /// \pre The caller releases this peer's joiner before the next poll() or tick(); its reliable
+    ///   stream's clock is advanced past every timeout.
     void sendKickRefusal(PeerId peer);
+    /// \brief A k_spawn_request past its admission (the spawn request limit and a held team
+    ///   request): the class's "Repeated and live-body spawn requests" for a non-reserve_only one
+    ///   with a live body, else placeSpawnRequest, the team-pick line, the spawnRefusalFor check,
+    ///   addAgent or resetAgent and the Welcome. Returns a stale uid twin found by a first spawn,
+    ///   for the caller to release once it no longer holds `joiner`; nullopt otherwise.
+    std::optional<PeerId> applySpawnRequest(Joiner& joiner, SpawnRequestData request);
+    /// \brief A k_team_request past the team request limit: an auto or explicit team, a
+    ///   spectate (a forfeit for a duelist) and the role, held as pending for a joiner without id.
+    void applyTeamRequest(Joiner& joiner, TeamRequestData const& request);
+    /// \brief The per-tick() flush of held requests, per joiner: a held team request when its
+    ///   bucket yields a token, then, with no team request held, a held spawn request whose kind's
+    ///   interval has passed. Releases stale uid twins found by those spawns after the loop.
+    void flushDeferredRequests();
     // Dispatch one decoded message from `peer` (its Joiner is looked up fresh:
     // admitting a client can move the records).
     void handleDatagram(PeerId peer, std::vector<std::byte> const& datagram);
@@ -1453,6 +1542,8 @@ class GameHost {
     std::vector<std::byte> m_last_spawn_markers_bytes;
     // Refusals of reliable outboxes of joiners already released (see reliableSendsRefused).
     std::uint64_t m_released_reliable_refusals = 0;
+    // Exceptions caught on the per-joiner send path (see sendPathExceptions).
+    std::uint64_t m_send_path_exceptions = 0;
     // Restates of owed reliable messages since construction (see reliableRestates).
     std::uint64_t m_reliable_restates = 0;
     std::set<std::uint64_t> m_muted_agents;
