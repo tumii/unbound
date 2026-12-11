@@ -51,11 +51,11 @@ The per-scene column at 30 px holds a six-line body with room to spare (`content
 
 ### Keys overlay
 
-The big shots show the `keymap` HUD element (the key caps UP, JUMP, DOWN, SKI, FWD, LEFT, BACK, RIGHT, JET, FIRE, RELOAD, MARK, `render/keycaps.hpp` `keymapCaps`) lit by **the followed agent's** inputs. Today it cannot:
-- the caps are lit from the local `ActionLevels` (`app/main.cpp:1664`, `frame.levels = sampleActions(...)`);
-- the element is gated by `aim_hud` (own body only, `render/view_state.hpp`), so it never draws in a replay;
-- `scene_replay` files are `Fidelity::k_high` (`tools/scene_replay/scene_replay_run.cpp:168`) and carry every tick's applied `WorldInput`, but `ReplayReader` skips the input records (`replay/reader.cpp:102`).
-Pieces L-keys-data and L-keys-hud close this. Cap labels come from the capture config's bindings, so a scene can be captured under the simplified or the advanced scheme (`docs/KEYS.md`, first-start wizard).
+The big shots show the `keymap` HUD element (the key caps UP, JUMP, DOWN, SKI, FWD, LEFT, BACK, RIGHT, JET, FIRE, RELOAD, MARK, `render/keycaps.hpp` `keymapCaps`) lit by **the followed agent's** inputs.
+- In a replay the caps light from the followed agent's recorded inputs: `ReplayReader::inputsAt`, `SessionView::replay_inputs`, `app::followedReplayKeys`, `HudState::keymap_followed`. That works in first person, third person and under a capture track.
+- One-tick edges (jump, dash, fire, reload) are held 150 ms; held levels such as jet are shown as recorded.
+- Captures carry the element with the advent HUD set `keys` (`tools/capture/advent/config.sh`).
+- Cap labels come from the capture config's bindings, so a scene can be captured under the simplified or the advanced scheme (`docs/KEYS.md`, first-start wizard; `PLAN-advent-06-dir.md` writes both config dirs).
 
 ## Video 06: jetting (storyboard, decided)
 
@@ -136,10 +136,12 @@ Probes `learn06-stage-1` … `-4`, all at BASE `3aab0e1`, run through `scene_rep
   - The dasher is ahead from A + 200 (1.1 m against 0.2 m).
   - The dasher lands 43.1 m out at A + 2650, at z 94803; the jetter lands 35.5 m out at A + 2620, at z 95442. Both come down off the roof at about plate height.
   - Lanes along y are rejected: from the south roof the jetter lands back on its roof while the dasher drops to the plate, so the two ranges are not comparable.
-- **Still open for L-06-dir and L-06-rest:**
-  - the left/right roof choice and the static camera, on stills;
-  - the merc light's colours (team 0 needs ffa/roam or `--agent body=`/`effect=`);
-  - scene 4's edge jump.
+- **Settled in the scene plans** (probes `learn06-stage-5` … `-7`, BASE `75d464d`):
+  - Scenes 1, 2 and 5 start on the south roof. The grid cameras sit at a rear three-quarter azimuth of 292.5°, 35° down, fitted over the real poses. This replaces "elevated over the right roof", because from there the forward jet would point at the camera.
+  - Colours: captures force the canonical scheme, so team 0 in `roam` is MERC. Every agent gets its faction's player and effect colour.
+  - Scene 3 runs in `ctf` so the flag is drawn; T = 960 stops 0.1 m from the stand.
+  - Scene 4 uses the north roof alone: the core medium on its centre, the deep medium 1.4 m past its vertical edge at J = 600.
+  - Scene 5 puts both lanes on the south roof, 10 m apart; the dash lands 43.3 m out against 34.3 m, on the same energy.
 
 ## Pieces
 
@@ -147,13 +149,14 @@ Order: L-keys-data and L-compose in parallel (disjoint files), then L-keys-hud; 
 
 | id | piece | waits for | status |
 |---|---|---|---|
-| L-keys-data | `ReplayReader::inputsAt` (each agent's applied input of the shown tick, short edges held 150 ms) and `SessionView::replay_inputs`, filled by `SpoolPublisher::publish` (`PLAN-advent-learn-keys-data.md`); Pair normal | nothing | plan ready |
-| L-keys-hud | The `keymap` element lights the followed agent's recorded keys in a replay, in first person, third person and under a track (`HudState::keymap_followed`, `app::followedReplayKeys`), plus the advent HUD set `keys` (`PLAN-advent-learn-keys-hud.md`, P-REP-60); Pair low | L-keys-data | plan ready |
-| L-compose | `tools/capture/advent/lesson.py NN` and `make_title.py --kicker` (`PLAN-advent-learn-compose.md`, P-REP-61). Builds logo, title card, split and grid segments, summary rows and ad card from `tools/capture/advent/NN/lesson.json`; Pair normal | nothing | plan ready |
+| L-keys-data | `ReplayReader::inputsAt` (each agent's applied input of the shown tick, short edges held 150 ms) and `SessionView::replay_inputs`, filled by `SpoolPublisher::publish` (`PLAN-advent-learn-keys-data.md`); Pair normal | nothing | merged |
+| L-keys-hud | The `keymap` element lights the followed agent's recorded keys in a replay, in first person, third person and under a track (`HudState::keymap_followed`, `app::followedReplayKeys`), plus the advent HUD set `keys` (`PLAN-advent-learn-keys-hud.md`, P-REP-64); Pair low | L-keys-data | merged |
+| L-compose | `tools/capture/advent/lesson.py NN` and `make_title.py --kicker` (`PLAN-advent-learn-compose.md`, P-REP-65). Builds logo, title card, split and grid segments, summary rows and ad card from `tools/capture/advent/NN/lesson.json`; Pair normal. Text fit is by per-glyph Noto Sans advances, not character counts (`LESSON.md`) | nothing | merged |
 | L-06-stage | Planner probes, no plan of their own. Results are in "Stage measurements" above; the left/right roof choice and the merc colours move to L-06-dir | nothing | done |
-| L-06-dir | Scenes 1 and 2: scripts, tracks and captures for the two big shots, the static re-view and the three grids (28 scene runs) | L-06-stage; renders with keys wait for L-keys | open |
-| L-06-rest | Scenes 3, 4 and 5 | L-06-stage; renders wait for L-keys | open |
-| L-06-asm | `tools/capture/advent/06/lesson.json` complete, render `final/06.mp4`, stills, a P-REP step | L-compose, L-06-dir, L-06-rest | open |
+| L-06-dir | Scenes 1 and 2: `tools/capture/advent/06/scene_lib.sh`, `dir.sh`, four tracks, `SCENES.md`; 26 scene runs checked against probe `learn06-stage-6`, 29 captures (`PLAN-advent-06-dir.md`, P-REP-66); Pair normal. Final cameras in `SCENES.md`: `s1_grid` at 12°, `s2_big` a fixed pose | L-keys-hud | merged |
+| L-06-rest | Scenes 3, 4 and 5: `rest.sh`, three tracks, `SCENES.md` sections; scene 4 on the north roof alone, scene 5 with both lanes on the south roof (probes `learn06-stage-5` … `-7`) (`PLAN-advent-06-rest.md`, P-REP-67); Pair normal | L-06-dir | merged |
+| L-06-s5cam | Scene 5's camera becomes a `follow` on the jetter, so the dash lead reads on screen; one track line, a `rest.sh` re-run, `SCENES.md` scene 5 parts (`PLAN-advent-06-s5cam.md`, P-REP-69); Pair low | L-06-rest | plan ready |
+| L-06-asm | `tools/capture/advent/06/lesson.json` (texts, eight segments, summary), a dry run and a worktree render; the main-checkout `final/06.mp4` is rendered from `main` after merge (`PLAN-advent-06-asm.md`, P-REP-68); Pair low | L-compose, L-06-dir, L-06-rest, L-06-s5cam | plan ready |
 
 Videos 07–11 get their storyboards in later planner sessions and add rows here. L-keys and L-compose serve them unchanged.
 
