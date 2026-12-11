@@ -1,0 +1,54 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
+load("@rules_python//python:defs.bzl", "py_test")
+
+# A scene trace's feet positions projected through a one-pose camera track, as pixels of a capture,
+# for path lines drawn over that capture afterwards. Tool only; nothing in the game links it.
+
+cc_library(
+    name = "path_project_lib",
+    srcs = ["path_project.cpp"],
+    hdrs = ["path_project.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/render:api",
+        "//src/unbound/render:camera3d",
+        "//src/unbound/render:fov",
+        "//src/unbound/shell:camera_track",
+        "//unbound/common:types",
+    ],
+)
+
+cc_binary(
+    name = "path_project",
+    srcs = ["path_project_main.cpp"],
+    deps = [":path_project_lib"],
+)
+
+cc_test(
+    name = "path_project_test",
+    srcs = ["path_project_test.cc"],
+    deps = [
+        ":path_project_lib",
+        "//src/unbound/render:api",
+        "//src/unbound/render:camera3d",
+        "//src/unbound/render:fov",
+        "//unbound/common:types",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The path_project binary run as a subprocess: usage, size and read errors, a valid run.
+py_test(
+    name = "path_project_cli_test",
+    srcs = ["path_project_cli_test.py"],
+    data = [
+        "examples/roof_top.track.ubd",
+        ":path_project",
+    ],
+    legacy_create_init = False,
+    main = "path_project_cli_test.py",
+    target_compatible_with = ["@platforms//os:linux"],
+)

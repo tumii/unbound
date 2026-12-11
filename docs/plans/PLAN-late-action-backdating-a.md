@@ -358,6 +358,10 @@ Supersedes no existing step (P-WPN-31's "Lagged" sub-step tests a steady 100-200
 - A round has a judged end only in a catch-up step where at least one live agent has a frame entry (item 4d's rule; item 4e follows it), so frames that hold nobody give the no-frames bytes for exploding rounds too.
 - For part b: the frame lookups are linear per call (`frameAgent`, `judgedAgentsAt`); part b adds an id-indexed presence check per frame or a broad phase before it hands in frames.
 
+## Amendments after the fix round
+
+- `backDate` for a `started_supported` author is no longer a closed form: it runs the in-time path tick by tick from the earliest counted tick to `now`, in `step()`'s order (ground friction or gravity, in-step impulses, integration with the height above the support kept in whole mm and a landing that removes the fall, after-step impulses such as recoils and pushes), and returns that path's contribution minus the late one. Each `LateImpulse` names its stage in the tick (`k_in_step` or `k_after_step`). A change into the support bounces off it as a landing does: when the unrounded height goes below the support, the normal part of the velocity is reflected at `k_impact_bounce_fraction`, which can lift the author off (a disc blast at the owner's feet). An airborne author keeps the lag-displacement-only rule. Gravity over a lift is still counted once per author. The `backDate` test classes follow `late_judge.hpp`'s Doxygen: supported vertical displacements within half a mm per modelled tick, and exact formulas elsewhere. The world-level bounds of the acceptance criteria stand unchanged.
+
 ## Sequencing
 
 1. Headers, no behaviour: `late_action.hpp` (new, added to `:types` `hdrs`), the `AgentStepOutput::late_impulses` field, the trailing parameters of `stepWorld` and `applyShockwavePushes` with their full Doxygen (the new parameters stay unused in this commit), the `launch_clearance.hpp` `\pre`. One commit; this is the wide rebuild.
