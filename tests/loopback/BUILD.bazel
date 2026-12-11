@@ -33,3 +33,37 @@ cc_library(
         "//unbound/state:agent_identity",
     ],
 )
+
+# A listen host and N joining clients in one process, each client behind its own relay route.
+cc_library(
+    name = "loopback_harness",
+    testonly = True,
+    srcs = ["loopback_harness.cpp"],
+    hdrs = ["loopback_harness.hpp"],
+    deps = [
+        ":impair_relay",
+        ":presented_view",
+        "//src/unbound/audio:sound_queue",
+        "//src/unbound/net",
+        "//src/unbound/replay:settings",
+        "//src/unbound/rules:spawn_state",
+        "//src/unbound/session:client_session",
+        "//src/unbound/session:host_session",
+        "//src/unbound/session:hosting",
+        "//src/unbound/shell:session_datums",
+        "//src/unbound/sync",
+        "//src/unbound/sync:latched_input_buffer",
+        "//src/unbound/world:chat",
+        "//src/unbound/world:map_data",
+        "//unbound/common:suit",
+        "//unbound/common:types",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/game:game_mode",
+        "//unbound/game:loadout",
+        "//unbound/game:poll_state",
+        "//unbound/kinematics:constraint",
+        "//unbound/state:agent",
+        "//unbound/state:rules",
+    ],
+)
