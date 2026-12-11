@@ -489,6 +489,7 @@ void GameClient::applySnapshot(WorldState const& authoritative, bool full,
             replayed_actions[step], [&](AgentAction const& a) { return a.tick < produced_tick; });
         if (late_step[step]) last_late_step = step;
     }
+    // ISSUE 26-12-11-66 the frame at S can differ from the server's history after host edits
     std::deque<std::pair<TickPoint, std::vector<PlayerState>>> judge;
     if (last_late_step.has_value()) {
         TickPoint const oldest =
