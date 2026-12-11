@@ -2062,6 +2062,10 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
 - P-REP-74 Video 07 valley footage. With a display, from the repo root: `tools/capture/advent/07/valley.sh`; it ends without an `expected` line. Open `generated/advent/07/s1_top_path.mp4`, `s2_left.mp4`, `s2_right.mp4`, `s3_top_path.mp4`.
   - Correct: in s1_top_path, seen from straight above, a blue line grows under the medium as it swings up one side of the valley, back across the floor, up the other side and back; in s2_left (s2_right) with LEFT (RIGHT) lit the rider cuts up the left (right) side and slows, the right climb reading only from about 1.3 s in; in s3_top_path three riders start together in three valleys, blue (left) and orange (middle) draw nearly the same S, red (right) curves and pulls far ahead with a pale pink jet trail beside its line.
   - Wrong: a line offset from its rider or ahead of it; a side carve that slides sideways without ever turning up the slope.
+- P-REP-75 Video 07 "skiing", whole video. With a display, from the repo root: `tools/capture/advent/07/valley.sh`, `tools/capture/advent/07/wall.sh`, `tools/capture/advent/07/finale.sh`, then `python3 tools/capture/advent/lesson.py 07`. Watch `generated/advent/final/07.mp4` (63 s) at 1080p.
+  - Correct: the logo from MERC player colour to green, then "today we learn about / skiing / in Unbound"; point 1: the ride with `x2` top right during the weave, then the overhead line, cut together; point 2: four shots cut together; point 3: two shots; point 4: three shots, with `x2`, then `x4` and `x2` in the slow wall run; the summary with four rows, then "... and shenanigans", the tube ride and the stay camera, then the ad.
+  - Wrong: a speed mark showing while the shot plays at 100 %; text past the column's right edge; a fade between shots of the same point.
+  - Texts: to change them, edit `tools/capture/advent/07/lesson.json` and re-run the last command. Trims if 63 s is too long: end `s4_slow` at raw 6000 (−0.7 s), or shorten the summary bodies (−0.2 s per token of `summary_ms`).
 
 ## FUNNEL Spawn screen column
 
