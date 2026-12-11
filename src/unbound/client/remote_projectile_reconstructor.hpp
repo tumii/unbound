@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <utility>
 #include <vector>
 
 #include "src/unbound/client/catch_up_clock.hpp"
@@ -14,6 +15,8 @@
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
+#include "unbound/game/deployable.hpp"
+#include "unbound/game/flag.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/deployable.hpp"
 #include "unbound/state/events.hpp"
@@ -55,6 +58,21 @@ inline constexpr MilliMeterF64 k_threat_blast_margin = 2'000.0 * mm;
 ///   weapon::Explosion. Pure.
 [[nodiscard]] MilliMeterF64 threatExemptRadius(weapon::WeaponType w);
 
+/// \brief True iff `projectile_id` is minted by an agent: neither k_deployable_projectile_id_flag
+///   (a turret round or a mine blast) nor k_flag_projectile_id_flag (a flag round) is set. Pure.
+[[nodiscard]] constexpr bool isAgentMintedProjectileId(std::uint64_t projectile_id) {
+    return (projectile_id & (game::k_deployable_projectile_id_flag | k_flag_projectile_id_flag)) ==
+           0;
+}
+
+/// \brief True iff a client prediction can hold `round` as a remote agent's round: its id is
+///   agent-minted (isAgentMintedProjectileId), its body is not a beam kind
+///   (isBeamProjectile(projectileBody(round))) and its impact behaviour is not
+///   weapon::ImpactBehavior::k_hover (a hover mine, in flight or settled). Pure; the owner is not
+///   tested.
+/// \pre round.spawn.weapon != k_none (projectileBody's; violated: asserts in debug).
+[[nodiscard]] bool isPredictableRemoteRound(ProjectileState const& round);
+
 /// \brief A remote round the reconstructor removed without ever publishing it in projectiles().
 struct UnseenRemoteRound {
     std::uint64_t id = 0;
@@ -75,7 +93,10 @@ struct UnseenRemoteRound {
 ///   from reliable fire events instead of sampling their positions from 20 Hz snapshots.
 /// \detail Gives full-rate, sub-tick-correct remote projectiles for presentation/effect-timing
 ///   ONLY -- damage/death stay server-authoritative. A round is hidden where it meets an agent as
-///   the client predicts that agent (step()), so it never flies on through its target.
+///   the client predicts that agent, or where the client's prediction ended it on an agent
+///   (notePredictedContact), so it never flies on through its target (step()).
+/// \detail The rounds the client's prediction can hold are handed to it once each (newRounds());
+///   from then on the prediction judges their agent contacts, not this class.
 /// \detail Two lists: projectiles() is the truth (what the recording keeps), and
 ///   presentedProjectiles() is what is drawn: a round first seen late that cannot reach the local
 ///   agent is drawn from its muzzle and catches up with its truth on its CatchUpClock.
@@ -193,8 +214,9 @@ class RemoteProjectileReconstructor {
     ///   `agents` as the targets of `now_tick` (replacing an earlier call's for that tick) and
     ///   forgets every stored tick t with t <= now_tick - k_contact_history_ticks ticks or
     ///   t > now_tick.
-    /// \detail Hiding: after each catch-up stepProjectile at tick `next`, a round that was never
-    ///   hidden and for which targets of `next` are stored is tested with firstAgentContact. On a
+    /// \detail Hiding: after each catch-up stepProjectile at tick `next`, a round that is not
+    ///   hidden, was never hidden by this test, is not judged by the prediction (below), and for
+    ///   which targets of `next` are stored is tested with firstAgentContact. On a
     ///   contact the round is hidden from `next`: that tick's bounce and detonation are not
     ///   reported, and the round keeps being stepped (catch-up, carry, settle, end tests) without
     ///   reports or contact tests while hidden. The first step() output after the contact lists it
@@ -210,8 +232,21 @@ class RemoteProjectileReconstructor {
     /// \detail Showing again: at the start of a call, before any catch-up, a hidden round with
     ///   now_tick - its contact tick >= the round trip (setRoundTrip) + k_hidden_round_grace is
     ///   no longer hidden: it is output at its stepped state and reports again from its next
-    ///   catch-up tick. A round is hidden at most once: once shown again it is never
-    ///   contact-tested.
+    ///   catch-up tick. A round is hidden by its own contact test at most once: once shown again
+    ///   after such a hide it is never contact-tested.
+    /// \detail Judged by the prediction: a round that newRounds() listed (since construction,
+    ///   reset() or the last relist()) and that was never hidden takes no contact test of its own:
+    ///   the client's prediction judges it, and it hides only on a contact noted with
+    ///   notePredictedContact. When its catch-up steps it to the noted tick, it is hidden from
+    ///   that tick as on its own contact above, with the noted point as its contact point, also
+    ///   when that tick's stepProjectile ended it on a solid or by expiry; that tick's bounce and
+    ///   detonation are not reported. Every other round is tested as described above, an
+    ///   un-hidden listed round included (shown again after a noted contact, it is tested from
+    ///   its next catch-up tick on).
+    /// \detail Listing: at the end of the call, every round output at its stepped state (not its
+    ///   contact state) that is a predictable remote round (isPredictableRemoteRound), was never
+    ///   hidden, has spawn.spawn_timestamp <= now_tick and is not listed yet is listed: it enters
+    ///   newRounds() as output, in output order.
     /// \detail A hidden round whose stepped state ends (solid, lifetime, settled-mine linger) is
     ///   removed without a report; if no output ever listed it, unseenEnded() lists it with
     ///   end_position = its contact point and end_tick = its contact tick. The same holds for an
@@ -306,10 +341,47 @@ class RemoteProjectileReconstructor {
     ///   position and tick (including the step in which it hit a solid or outlived its lifetime),
     ///   or the muzzle and the fire tick when it was never stepped.
     [[nodiscard]] std::vector<UnseenRemoteRound> const& unseenEnded() const;
+
+    /// \brief The rounds the last step() listed: every round of projectiles() after that call
+    ///   that is a predictable remote round (isPredictableRemoteRound), was never hidden on an
+    ///   agent contact, has `spawn.spawn_timestamp` at or before that call's `now_tick`, and was
+    ///   not listed by an earlier step() since construction, reset() or its last relist(); as
+    ///   projectiles() holds it (its stepped truth state at `now_tick`), in projectiles() order.
+    /// \detail Between relist() calls each such round is listed by exactly one step(), or by none
+    ///   when it is removed or hidden before a step() publishes it at or after its fire tick (it
+    ///   ended unseen, the server's k_despawn/k_explosion came first, or step()'s own contact test
+    ///   hid it; a hidden round is never listed, also after it is shown again). A round published
+    ///   while its fire tick is after `now_tick` is listed by the first later step() whose
+    ///   `now_tick` reaches its fire tick. Never lists a round whose output in that step() is its
+    ///   contact state. Empty before the first step(), after reset(), and after a step() that lists
+    ///   nothing; ingest(), relist() and notePredictedContact() do not change it.
+    ///   GameClient::addRemoteRounds takes it.
+    [[nodiscard]] std::vector<ProjectileState> const& newRounds() const;
+
+    /// \brief Makes every tracked round listable again: the next step() lists (newRounds()) every
+    ///   round its rule admits, also those an earlier step() listed, and drops every noted
+    ///   predicted contact. Call it when the prediction that held the listed rounds is replaced
+    ///   (a GameClient rebuilt by a Welcome). Changes nothing else; newRounds() keeps its content
+    ///   until the next step().
+    void relist();
+
+    /// \brief Notes that the client's prediction ended round `projectile_id` on an agent (or
+    ///   attached it) at `contact_tick`, at `contact_point` (PredictedTick::fed_round_contacts).
+    /// \detail Kept only when a tracked round with that id is listed (newRounds(), since the last
+    ///   relist() or reset()), is not hidden, and has been stepped to a tick before `contact_tick`;
+    ///   otherwise ignored. A later note for the same round replaces the earlier one. The step()
+    ///   whose catch-up steps that round to `contact_tick` hides it there as on its own predicted
+    ///   contact (see step()), with `contact_point` as the contact point, even when that tick's
+    ///   stepProjectile also ended it on a solid or by expiry; no bounce or detonation of it is
+    ///   reported for that tick. A noted contact never holds the round: a sticky round keeps
+    ///   being stepped while hidden, as after a contact that does not attach.
+    void notePredictedContact(std::uint64_t projectile_id, TickPoint contact_tick,
+                              Vec3Point<ExactLength> contact_point);
+
     /// \brief Clears every tracked round, the output, bounces(), detonations(),
-    ///   leadableDetonations(), unseenEnded(), presentedProjectiles() and clocks(); on
-    ///   rejoin/respawn. Also forgets every stored
-    ///   contact target and hidden round; the round trip stays.
+    ///   leadableDetonations(), unseenEnded(), presentedProjectiles(), clocks() and newRounds();
+    ///   on rejoin/respawn. Also forgets every stored contact target and hidden round, every
+    ///   listing and every noted contact; the round trip stays.
     void reset();
 
    private:
@@ -332,11 +404,17 @@ class RemoteProjectileReconstructor {
         ProjectileState contact_state;
         bool contact_published = false;
         bool ever_hidden = false;
+        // Hidden by this class's own contact test at least once.
+        bool self_hidden = false;
         // A contact that attaches: the round is not stepped while hidden.
         bool contact_holds = false;
         // Whether the warp decision (step()) was taken, and whether it gave the round a clock.
         bool warp_decided = false;
         bool warped = false;
+        // Listed by newRounds() since the last relist() or reset().
+        bool listed = false;
+        // The contact the client's prediction noted (notePredictedContact): tick and point.
+        std::optional<std::pair<TickPoint, Vec3Point<ExactLength>>> predicted_contact;
     };
     struct TrueState {
         TickPoint tick;
@@ -393,6 +471,7 @@ class RemoteProjectileReconstructor {
     std::vector<Warp> m_warps;
     std::vector<ProjectileState> m_presented;
     std::vector<RoundClock> m_clocks;
+    std::vector<ProjectileState> m_new;
 };
 
 }  // namespace unbound

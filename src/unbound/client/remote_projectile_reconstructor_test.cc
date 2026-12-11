@@ -1957,8 +1957,11 @@ struct StepView {
     bool bounced = false;
 };
 
+// No prediction holds the round: relist() before every step keeps it judged by the
+// reconstructor's own contact test.
 StepView stepAndLook(RemoteProjectileReconstructor& r, TickPoint now, GameMap const& map,
                      std::vector<PlayerState> const& agents, std::uint64_t id = k_hid_id) {
+    r.relist();
     r.step(now, map, freeHeading(), {}, agents);
     StepView v;
     v.tick = now;
@@ -2401,8 +2404,11 @@ struct WarpView {
     bool unseen = false;
 };
 
+// No prediction holds the round: relist() before every step keeps it judged by the
+// reconstructor's own contact test.
 WarpView warpStep(RemoteProjectileReconstructor& r, TickPoint now, GameMap const& map,
                   std::vector<PlayerState> const& agents, std::uint64_t id = k_warp_id) {
+    r.relist();
     r.step(now, map, freeHeading(), {}, agents);
     WarpView v;
     v.now = now;
