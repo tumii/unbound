@@ -170,7 +170,8 @@ void pushAgents(ProjectileState& part, Sweep const& sweep, std::vector<PlayerSta
         if (sweep.late_tick.has_value() && sweep.owner_pushes != nullptr &&
             id == part.spawn.owner) {
             sweep.owner_pushes->push_back(LateImpulse{
-                id, *sweep.late_tick, Vec3<Speed>{agent.live.body.velocity - pushed_from}});
+                id, *sweep.late_tick, Vec3<Speed>{agent.live.body.velocity - pushed_from},
+                LateImpulseStage::k_after_step});
         }
         if (!damageLands(part.spawn.owner, part.spawn.owner_team, agent, rules.friendly_fire)) {
             continue;

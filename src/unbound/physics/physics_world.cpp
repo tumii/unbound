@@ -567,7 +567,8 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
         new_v = applyJumps(std::span{&jump, 1}, ski, normal0, constraint, keys.view_forward,
                            prev.spawn.suit_type, new_v);
         if (jump.tick < now) {
-            late_impulses.push_back(LateImpulse{prev.spawn.agent_id, jump.tick, new_v - before});
+            late_impulses.push_back(LateImpulse{prev.spawn.agent_id, jump.tick, new_v - before,
+                                                LateImpulseStage::k_in_step});
         }
     }
     for (AgentAction const& dash : dashes) {
@@ -575,7 +576,8 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
         new_v = applyDashes(std::span{&dash, 1}, grounded, normal0, constraint, keys.view_forward,
                             prev.spawn.suit_type, new_v);
         if (dash.tick < now) {
-            late_impulses.push_back(LateImpulse{prev.spawn.agent_id, dash.tick, new_v - before});
+            late_impulses.push_back(LateImpulse{prev.spawn.agent_id, dash.tick, new_v - before,
+                                                LateImpulseStage::k_in_step});
         }
     }
     double const gravity_carried = jetting && jet.hovers ? 0.0 : 1.0 - gravity_bearing;

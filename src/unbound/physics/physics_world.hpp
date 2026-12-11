@@ -76,8 +76,8 @@ struct AgentStepOutput {
     std::vector<RejectedAction> rejected;
     /// Apply mode only: one entry per performed LATE jump and dash (`tick < now`), jumps first,
     /// each kind in performed order: {the agent's id, the action's tick, the velocity that one
-    /// impulse added (its own share of applyJumps/applyDashes)}. Empty in decide mode and for
-    /// in-time actions. stepWorld back-dates them (world_state.hpp).
+    /// impulse added (its own share of applyJumps/applyDashes), `k_in_step`}. Empty in decide
+    /// mode and for in-time actions. stepWorld back-dates them (world_state.hpp).
     std::vector<LateImpulse> late_impulses;
 };
 

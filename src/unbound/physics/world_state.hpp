@@ -241,23 +241,24 @@ struct WorldStepTiming {
 ///   never reads the frames.
 /// \detail Back-dated late impulses: every velocity change a late action (tick before the
 ///   produced tick P) makes on its own author this tick is a LateImpulse at the tick it belongs
-///   to: each late jump and dash (`AgentStepOutput::late_impulses`, at the action's tick), a late
-///   shot's shockwave recoil (the fire's tick), a late round's contact with its author in a
-///   judged catch-up step and its judged-end blast on its author (τ), a late shockwave sweep's
-///   push on the part's owner (the sweep's tick). Once per tick, after the explosion pass's mine
-///   chain (so every earlier pass of this tick sees the author where it was without
-///   back-dating), each author with late impulses moves, in addition to the velocity changes
-///   themselves, by `backDate(its impulses, P, its body.grounded in prev, ground friction, its
-///   start normal)` (late_judge.hpp; ground friction is `groundFrictionCoeff(suit)`, zero when its
-///   `body.skiing` or `body.jetting` in prev; the start normal is `startSupport`'s normal of its
-///   state in prev, so a grounded author's tangential impulses decay over the lag as step()'s
-///   friction would have decayed them): the velocity change is added to its velocity (rounded per
-///   axis to whole mm/s), and the displacement is swept from its position with
-///   `resolveBodyContacts` (its capsule, mass and start face, at P, against this tick's solids and
-///   rubber patches); only the resulting feet are kept (`prev_position`, `grounded` and every other
-///   field unchanged). An agent with no late impulse is untouched; an in-time action makes none.
-///   Without frames, a late round's contact or blast on its author happens at P against the live
-///   author and is not back-dated.
+///   to: each late jump and dash (`AgentStepOutput::late_impulses`, at the action's tick,
+///   `k_in_step`), and, all `k_after_step`, a late shot's shockwave recoil (the fire's tick), a
+///   late round's contact with its author in a judged catch-up step and its judged-end blast on
+///   its author (τ), a late shockwave sweep's push on the part's owner (the sweep's tick). Once per
+///   tick, after the explosion pass's mine chain (so every earlier pass of this tick sees the
+///   author where it was without back-dating), each author with late impulses moves, in addition to
+///   the velocity changes themselves, by `backDate(its impulses, P, its body.grounded in prev,
+///   ground friction, its start normal)` (late_judge.hpp; ground friction is
+///   `groundFrictionCoeff(suit)`, zero when its `body.skiing` or `body.jetting` in prev; the start
+///   normal is `startSupport`'s normal of its state in prev, so a grounded author's impulses decay,
+///   lift off, fall and land over the lag as step() would have moved them, each from the point of
+///   the tick its stage names): the velocity change is added to its velocity (rounded per axis to
+///   whole mm/s), and the displacement is swept from its position with `resolveBodyContacts` (its
+///   capsule, mass and start face, at P, against this tick's solids and rubber patches); only the
+///   resulting feet are kept (`prev_position`, `grounded` and every other field unchanged). An
+///   agent with no late impulse is untouched; an in-time action makes none. Without frames, a late
+///   round's contact or blast on its author happens at P against the live author and is not
+///   back-dated.
 /// \detail Frames hold each world as its producer made it: on a server the late action's own
 ///   effects on its author are not in them, so a late round's self-contact, self-blast and launch
 ///   clearance are judged against the author's body without those effects (at most `dv * lag`

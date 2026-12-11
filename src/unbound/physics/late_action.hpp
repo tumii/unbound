@@ -24,6 +24,12 @@ struct LateJudgeFrame {
     std::span<PlayerState const> agents;
 };
 
+/// \brief Where in a tick's step a velocity change acts on its author: inside the author's own
+///   step() before its position integrates (`k_in_step`: a jump or a dash), or after the step,
+///   on the stepped velocity, so the position first integrates it on the next tick
+///   (`k_after_step`: a shot's recoil, a round's contact or blast, a shockwave push).
+enum class LateImpulseStage : std::uint8_t { k_in_step, k_after_step };
+
 /// \brief One velocity change a late action made on its own author at the produced tick, as of
 ///   the tick it belongs to: agent `agent_id`'s velocity changed by `velocity_delta` for an effect
 ///   the in-time action would have had at `tick`.
@@ -35,6 +41,9 @@ struct LateImpulse {
     TickPoint tick = tickFromNanos(0);
     /// The velocity change itself, already applied to the author at the produced tick.
     Vec3<Speed> velocity_delta{};
+    /// Where in a tick's step the change acts (in the in-time tick and at the produced tick
+    /// alike).
+    LateImpulseStage stage = LateImpulseStage::k_in_step;
 };
 
 }  // namespace unbound

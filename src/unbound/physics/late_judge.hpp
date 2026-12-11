@@ -49,29 +49,37 @@ struct LateBackDate {
 
 /// \brief The displacement and velocity change that make one author's `impulses`, all applied
 ///   at the produced tick `now`, act as of their own ticks.
-/// \detail `t = k_physics_tick`. Only impulses with `tick < now` count; for each,
-///   `L_i = (now - tick) / t` (whole ticks, rounded down) and `dv_i = velocity_delta`. A counted
-///   impulse with `dv_i.z > 0` lifts; `L` is the largest `L_i` and `Z` the sum of `dv_i.z` over
-///   the lifting impulses (`L = 0`, `Z = 0` without one).
-///   Ground friction: the author stays on the ground in this model when `started_supported` and
-///   either no counted impulse lifts or `k_gravity * L * t >= Z` (the lag's gravity consumes the
-///   whole lift). When it stays on the ground and `ground_friction` is not zero, with `n` =
-///   `ground_normal` (a unit vector), `r = 1 - ground_friction * t` (the share of the
-///   ground-tangential velocity one tick of step()'s friction keeps), `dv_n,i = n * dot(dv_i, n)`
-///   and `dv_t,i = dv_i - dv_n,i`, each counted impulse contributes `dv_n,i * L_i * t +
-///   dv_t,i * t * Σ_{j=1..L_i} r^j` to `displacement` and `-dv_t,i * (1 - r^L_i)` to
-///   `velocity_change` (the in-time impulse would have decayed under friction from the tick after
-///   its own up to `now`; stiction, the friction cap and the walk drive are not modelled).
-///   Otherwise (airborne, lifting off, or `ground_friction` zero, as the caller passes for a
-///   skiing author) each counted impulse contributes `dv_i * L_i * t` to `displacement` and
-///   nothing to `velocity_change`.
-///   Gravity: when `started_supported` and at least one counted impulse lifts, the lag's gravity
-///   is added once: `displacement.z -= k_gravity * t * t * L * (L + 1) / 2` and
-///   `velocity_change.z -= min(k_gravity * L * t, Z)`. No counted impulse (empty, or every tick
-///   at or after `now`): both zero. `started_supported` is the author's support at the start of
-///   the produced tick (`prev.live.body.grounded` in stepWorld). `agent_id` is not read. With
-///   the defaults (`ground_friction` zero) the result is the friction-free rule above. Pure.
-/// \pre Every element of `impulses` names the same author; `ground_friction * t < 1`.
+/// \detail `t = k_physics_tick`. Only impulses with `tick < now` count ("counted"); for each,
+///   `L_i = (now - tick) / t` (whole ticks, rounded down) and `dv_i = velocity_delta`. No counted
+///   impulse (empty, or every tick at or after `now`): both zero.
+///   Not `started_supported` (an airborne author, on which gravity and drag act alike with and
+///   without the impulses): `displacement = Σ dv_i * L_i * t`, `velocity_change = 0`, whatever the
+///   stages.
+///   `started_supported`: the result is the in-time contribution of the impulses minus the late
+///   one. The in-time contribution is this model, run on a velocity `u` (starts zero), a travel
+///   `d` (starts zero) and a height `h` above the support along `n` = `ground_normal` (a unit
+///   vector; starts zero), once per tick τ from the earliest counted tick up to and including
+///   `now`, in step()'s order: (1) when `h <= k_ground_epsilon_mm` (on the ground) the part of `u`
+///   tangential to `n` is scaled by `r = 1 - ground_friction * t` (one tick of step()'s ground
+///   friction; the normal part `n * dot(u, n)` is kept), else `u.z` loses `k_gravity * t`;
+///   (2) every counted `k_in_step` impulse with tick τ is added to `u`; (3) `d += u * t` and the
+///   height becomes `h' = round(h + dot(u, n) * t)` to whole mm (as step() stores the feet); when
+///   `h' <= 0` it is 0 and a negative `dot(u, n)` is removed from `u` (the support holds the body;
+///   a landing stops its fall); `d` moves along `n` by `h'` minus the unrounded height, and `h =
+///   h'`; (4) every counted `k_after_step` impulse with tick τ is added to `u`. The late
+///   contribution: velocity `Σ dv_i` over every counted impulse, travel `D = Σ dv_i * t` over the
+///   counted `k_in_step` ones (a `k_after_step` change at `now` has not moved the author yet),
+///   less `n * dot(D, n)` when that is negative (the support holds the late author too). Result:
+///   `displacement = d - D`, `velocity_change = u - Σ dv_i`. So a grounded level change decays
+///   over the lag as step()'s friction decays it (a `k_after_step` one from the tick after its
+///   own on), a change into the support is held by it, a lift keeps the ground's friction until
+///   it starts a tick more than `k_ground_epsilon_mm` above the support, then falls under gravity
+///   and lands, and gravity over a lift is counted once per author. Stiction, the friction cap,
+///   the walk drive and drag are not modelled.
+///   `ground_friction` is the author's ground friction rate (the caller passes zero for a skiing
+///   or jetting author), `started_supported` the author's support at the start of the produced
+///   tick (`prev.live.body.grounded` in stepWorld). `agent_id` is not read. Pure.
+/// \pre Every element of `impulses` names the same author; `0 <= ground_friction * t < 1`.
 [[nodiscard]] LateBackDate backDate(std::span<LateImpulse const> impulses, TickPoint now,
                                     bool started_supported, PerSecondF64 ground_friction = {},
                                     Vec3<double> const& ground_normal = {0.0, 0.0, 1.0});
