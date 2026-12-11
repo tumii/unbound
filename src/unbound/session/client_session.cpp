@@ -309,8 +309,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             session_view.setPoll({}, nowNs());
             joiner_link.local_id = k_unspawned_agent_id;
             joiner_link.awaiting_map_welcome = true;
-            session_view.setWorld(WorldState{}, k_unspawned_agent_id, Vec3i{},
-                                  ui::BodilessKind::k_owed, session_team);
+            session_view.setWorld(WorldState{}, k_unspawned_agent_id, {}, ui::BodilessKind::k_owed,
+                                  session_team);
             session_view.setPresentation(WorldPresentation{});
             session_view.publish(session_view_buffer);
         }
@@ -414,7 +414,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     if (!client) return;  // stop requested while waiting
     link.send(player_info_msg);
     std::printf("[net] connected -- choose a spawn\n");
-    session_view.setWorld(client->state(), joiner_link.local_id, Vec3i{}, ui::BodilessKind::k_owed,
+    session_view.setWorld(client->state(), joiner_link.local_id, {}, ui::BodilessKind::k_owed,
                           k_spectator_team);
     session_view.setPresentation(client->presentation());
     session_view.publish(session_view_buffer);
@@ -1330,7 +1330,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         replay.clientWorld(render_world, client->presentation());
         session_view.setReplayStatus(replay.status());
         session_view.setWorld(
-            render_world, joiner_link.local_id, ego_offset.position_mm,
+            render_world, joiner_link.local_id, RenderSmoothing{.ego = ego_offset},
             sessionBodilessKind(announced_match_state.value_or(MatchStateData{}), session_team,
                                 joiner_link.local_id != k_unspawned_agent_id,
                                 worldHasAgent(render_world, joiner_link.local_id),

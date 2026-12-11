@@ -12,6 +12,7 @@
 #include "src/unbound/render/session_types.hpp"
 #include "src/unbound/render/view_state.hpp"
 #include "src/unbound/replay/status.hpp"
+#include "src/unbound/session/render_smoothing.hpp"
 #include "src/unbound/session/round_ledger.hpp"
 #include "src/unbound/shell/connect_progress.hpp"
 #include "src/unbound/shell/session_datums.hpp"
@@ -31,26 +32,48 @@ namespace unbound {
 
 /// \brief Accumulates the pieces a thread main knows and publishes one consistent SessionView.
 /// \detail `setWorld` splits the world by `local_agent_id` exactly as `publishWorld` did (id
-///   match, never vector front; render offset added to the published local position only);
+///   match, never vector front; render-only displacements from a RenderSmoothing applied to the
+///   published copies);
 ///   the rarely-changing vectors keep their previous shared_ptr until set again. `publish` copies
 ///   the current view into a fresh shared_ptr. Not thread-safe; one builder per producing thread.
 class SessionViewBuilder {
    public:
     /// \brief Splits `world` into the locally-controlled agent (`local_agent_id`, matched by id,
-    ///   never the vector's front) and everyone else, and republishes the world-derived vectors
-    ///   (`others`/`projectiles`/`explosions`/`deployables`/`flags`) as fresh shared_ptrs, and
-    ///   sets `SessionView::constraint` to `effectiveConstraint(world)`.
-    /// \detail `offset_mm` is added to the published local position only (the correction
-    ///   smoother's residual); `bodiless_kind` and `server_team` land on `SessionView::local`
-    ///   unchanged, exactly like `publishWorld`'s own same-named parameters. `local.agent_id` is
-    ///   nullopt when `local_agent_id == k_unspawned_agent_id`, else `local_agent_id` (0
-    ///   included), whether or not `world` holds that agent. A bodiless result
-    ///   zeros `local.state.vitals.armor` for display parity.
-    ///   `local.spawn_hold_left` is the local body's `spawn_hold_remaining_ns` (0 without a body)
-    ///   and `local.spawn_release_ready` is true exactly when the body exists, its
+    ///   never the vector's front) and everyone else, republishes the world-derived vectors
+    ///   (`others`/`projectiles`/`explosions`/`deployables`/`flags`) as fresh shared_ptrs with
+    ///   `smoothing` applied to the published copies, and sets `SessionView::constraint` to
+    ///   `effectiveConstraint(world)`.
+    /// \detail `smoothing` displaces published copies only; `world` is never changed. Positions
+    ///   are whole mm, added with exactLengthFromMm per axis.
+    ///   - Local agent, when `world` holds it (`local.has_body`): `smoothing.ego.position_mm` is
+    ///     added to `live.body.position` and `smoothing.ego.prev_position_mm` to
+    ///     `live.body.prev_position`. Its `look.aim_target` is not moved.
+    ///   - What the local agent carries, with the same ego offset and only while it has a body:
+    ///     every projectile with `live.motion == k_attached` and `live.attached_agent ==
+    ///     local_agent_id` (`live.position` by `position_mm`, `live.prev_position` by
+    ///     `prev_position_mm`); every flag with `live.phase == k_carried` and `live.holder ==
+    ///     local_agent_id` (`live.position` by `position_mm`); and the `live.grapple.anchor` of
+    ///     every other published agent whose grapple phase is `k_attached` with `target ==
+    ///     k_agent` and `target_id == local_agent_id` (by `position_mm`). The local agent's own
+    ///     grapple anchor is never moved, in any phase.
+    ///   - Every other published projectile whose `spawn.id` has an entry in `smoothing.rounds`
+    ///     and whose `live.motion == k_free`: `live.position` by the entry's `position_mm`,
+    ///     `live.prev_position` by its `prev_position_mm`. A round in any other motion
+    ///     (`k_stuck`, `k_attached`, `k_hover`) ignores its `rounds` entry; one attached to the
+    ///     local agent takes the ego offset as above. `spawn.origin` is never moved. Entries
+    ///     naming no published projectile are ignored.
+    ///   - Without a local body, `smoothing.ego` is ignored. `smoothing = {}` publishes every
+    ///     position exactly as in `world`.
+    ///   `bodiless_kind` and `server_team` land on `SessionView::local` unchanged, exactly like
+    ///   `publishWorld`'s own same-named parameters. `local.agent_id` is nullopt when
+    ///   `local_agent_id == k_unspawned_agent_id`, else `local_agent_id` (0 included), whether or
+    ///   not `world` holds that agent. A bodiless result zeros `local.state.vitals.armor` for
+    ///   display parity. `local.spawn_hold_left` is the local body's `spawn_hold_remaining_ns` (0
+    ///   without a body) and `local.spawn_release_ready` is true exactly when the body exists, its
     ///   `hold_until_release` is set and 0 < its hold <= `k_physics_tick_ns`.
-    void setWorld(WorldState const& world, std::uint64_t local_agent_id, Vec3i const& offset_mm,
-                  ui::BodilessKind bodiless_kind, std::uint8_t server_team);
+    void setWorld(WorldState const& world, std::uint64_t local_agent_id,
+                  RenderSmoothing const& smoothing, ui::BodilessKind bodiless_kind,
+                  std::uint8_t server_team);
     /// \brief Replaces `SessionView::presentation` with a fresh shared_ptr over `presentation`.
     ///   `setWorld` leaves it alone, so a thread main publishes both for every world it shows.
     void setPresentation(WorldPresentation presentation);

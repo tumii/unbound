@@ -68,7 +68,7 @@ TEST(SessionViewBuilderTest, ForcedTeamMovesAndModeChangesSurviveSetWorld) {
     PlayerState ego;
     ego.spawn.agent_id = k_ego_agent_id;
     world.agents = {ego};
-    builder.setWorld(world, k_ego_agent_id, Vec3i{}, ui::BodilessKind{}, 0);
+    builder.setWorld(world, k_ego_agent_id, {}, ui::BodilessKind{}, 0);
     EXPECT_EQ(builder.current().local.forced_team_moves, 3u);
     EXPECT_EQ(builder.current().local.mode_changes, 5u);
 
@@ -86,7 +86,7 @@ TEST(SessionViewBuilderSetWorldTest, TheUnspawnedSentinelPublishesNoAgentId) {
     other.spawn.agent_id = 0;
     world.agents = {other};
     SessionViewBuilder builder;
-    builder.setWorld(world, k_unspawned_agent_id, Vec3i{}, ui::BodilessKind::k_owed, 1);
+    builder.setWorld(world, k_unspawned_agent_id, {}, ui::BodilessKind::k_owed, 1);
     EXPECT_EQ(builder.current().local.agent_id, std::nullopt);
     EXPECT_FALSE(builder.current().local.has_body);
 }
@@ -97,7 +97,7 @@ TEST(SessionViewBuilderSetWorldTest, AnAbsentAgentKeepsItsIdWithoutABody) {
     other.spawn.agent_id = 0;
     world.agents = {other};
     SessionViewBuilder builder;
-    builder.setWorld(world, 7, Vec3i{}, ui::BodilessKind::k_owed, 2);
+    builder.setWorld(world, 7, {}, ui::BodilessKind::k_owed, 2);
     EXPECT_EQ(builder.current().local.agent_id, std::optional<std::uint64_t>{7});
     EXPECT_FALSE(builder.current().local.has_body);
 }
@@ -108,7 +108,7 @@ TEST(SessionViewBuilderSetWorldTest, AgentZeroPresentIsTheLocalBodyWithIdZero) {
     ego.spawn.agent_id = 0;
     world.agents = {ego};
     SessionViewBuilder builder;
-    builder.setWorld(world, 0, Vec3i{}, ui::BodilessKind::k_owed, 0);
+    builder.setWorld(world, 0, {}, ui::BodilessKind::k_owed, 0);
     EXPECT_EQ(builder.current().local.agent_id, std::optional<std::uint64_t>{0});
     EXPECT_TRUE(builder.current().local.has_body);
 }
@@ -144,8 +144,7 @@ TEST(SessionViewBuilderSetWorldTest, ASpectatorArrivesBodilessAndFlaggedAsOne) {
 
     SessionViewBuilder builder;
 
-    builder.setWorld(world, k_ego_agent_id, Vec3i{}, ui::BodilessKind::k_watching,
-                     k_spectator_team);
+    builder.setWorld(world, k_ego_agent_id, {}, ui::BodilessKind::k_watching, k_spectator_team);
     LocalPlayerView const spectator = builder.current().local;
     EXPECT_FALSE(spectator.has_body);
     EXPECT_EQ(spectator.bodiless_kind, ui::BodilessKind::k_watching);
@@ -154,7 +153,7 @@ TEST(SessionViewBuilderSetWorldTest, ASpectatorArrivesBodilessAndFlaggedAsOne) {
 
     // The same bodiless view with the default kind is a death/funnel step
     // owed, not a deliberate spectate.
-    builder.setWorld(world, k_ego_agent_id, Vec3i{}, ui::BodilessKind::k_owed, k_spectator_team);
+    builder.setWorld(world, k_ego_agent_id, {}, ui::BodilessKind::k_owed, k_spectator_team);
     LocalPlayerView const dead = builder.current().local;
     EXPECT_FALSE(dead.has_body);
     EXPECT_EQ(dead.bodiless_kind, ui::BodilessKind::k_owed);
@@ -166,8 +165,7 @@ TEST(SessionViewBuilderSetWorldTest, ASpectatorArrivesBodilessAndFlaggedAsOne) {
     PlayerState const live =
         makeSpawnState(map, 0.0, 0.0, defaultLoadout(suit::SuitType::k_light), 0 * ns);
     world.agents.push_back(live);
-    builder.setWorld(world, k_ego_agent_id, Vec3i{}, ui::BodilessKind::k_watching,
-                     k_spectator_team);
+    builder.setWorld(world, k_ego_agent_id, {}, ui::BodilessKind::k_watching, k_spectator_team);
     LocalPlayerView const alive = builder.current().local;
     EXPECT_TRUE(alive.has_body);
     // The world tick is the one clock a published view carries.
@@ -187,15 +185,13 @@ TEST(SessionViewBuilderSetWorldTest, BodilessWorldTickTracksTheWorldNotAFrozenBo
 
     SessionViewBuilder builder;
 
-    builder.setWorld(world, k_ego_agent_id, Vec3i{}, ui::BodilessKind::k_watching,
-                     k_spectator_team);
+    builder.setWorld(world, k_ego_agent_id, {}, ui::BodilessKind::k_watching, k_spectator_team);
     LocalPlayerView const first = builder.current().local;
     EXPECT_FALSE(first.has_body);
     EXPECT_EQ(toNanos(first.world_tick), toNanos(world.tick));
 
     world.tick = tickFromNanos(2'000'000'000);
-    builder.setWorld(world, k_ego_agent_id, Vec3i{}, ui::BodilessKind::k_watching,
-                     k_spectator_team);
+    builder.setWorld(world, k_ego_agent_id, {}, ui::BodilessKind::k_watching, k_spectator_team);
     LocalPlayerView const second = builder.current().local;
     EXPECT_FALSE(second.has_body);
     EXPECT_EQ(toNanos(second.world_tick), toNanos(world.tick));
@@ -217,7 +213,7 @@ LocalPlayerView localWithHold(std::int64_t hold_ns, bool flag, bool with_body = 
         world.agents.push_back(ego);
     }
     SessionViewBuilder builder;
-    builder.setWorld(world, k_ego_agent_id, Vec3i{}, ui::BodilessKind::k_owed, 0);
+    builder.setWorld(world, k_ego_agent_id, {}, ui::BodilessKind::k_owed, 0);
     return builder.current().local;
 }
 
@@ -246,7 +242,7 @@ TEST(SessionViewBuilderSetLocalPlayerTest, ReplacesTheLocalPlayerButKeepsTheWorl
     world.tick = tickFromNanos(3'000'000'000);
     world.rules.slice = Slice{};
     SessionViewBuilder builder;
-    builder.setWorld(world, k_ego_agent_id, Vec3i{}, ui::BodilessKind::k_owed, 0);
+    builder.setWorld(world, k_ego_agent_id, {}, ui::BodilessKind::k_owed, 0);
 
     LocalPlayerView live = localWithHold(k_physics_tick_ns, true);
     live.world_tick = tickFromNanos(9'000'000'000);
@@ -336,7 +332,9 @@ TEST(SessionViewBuilderSetWorldTest, OffsetIsAddedToTheLocalCopyOnlyNotToOthers)
 
     Vec3i const offset{500, -300, 100};
     SessionViewBuilder builder;
-    builder.setWorld(world, k_ego_agent_id, offset, ui::BodilessKind::k_watching, 0);
+    builder.setWorld(world, k_ego_agent_id,
+                     RenderSmoothing{.ego = RenderOffset{.position_mm = offset}},
+                     ui::BodilessKind::k_watching, 0);
 
     LocalPlayerView const view = builder.current().local;
     ASSERT_TRUE(view.has_body);
@@ -495,14 +493,14 @@ TEST(SessionViewBuilderTest, SetWorldPublishesTheWorldsEffectiveConstraint) {
     world.rules.slice = Slice{Vec3d{100.0, 200.0, 0.0}, Vec3d{0.0, 1.0, 0.0}};
     world.rules.constraint = clampedTo(Slice{});
     SessionViewBuilder builder;
-    builder.setWorld(world, k_ego_agent_id, Vec3i{}, ui::BodilessKind{}, 0);
+    builder.setWorld(world, k_ego_agent_id, {}, ui::BodilessKind{}, 0);
     ASSERT_TRUE(builder.current().constraint.clamped());
     EXPECT_EQ(builder.current().constraint.slice().origin.x, 100.0);
     EXPECT_EQ(builder.current().constraint.slice().origin.y, 200.0);
     EXPECT_EQ(builder.current().constraint.slice().direction.y, 1.0);
 
     world.rules.constraint = freeHeading();
-    builder.setWorld(world, k_ego_agent_id, Vec3i{}, ui::BodilessKind{}, 0);
+    builder.setWorld(world, k_ego_agent_id, {}, ui::BodilessKind{}, 0);
     EXPECT_FALSE(builder.current().constraint.clamped());
 }
 
