@@ -1,4 +1,4 @@
-Next: D15, O2
+Next: D16, O2
 
 # Playtest automation series
 
@@ -20,6 +20,7 @@ Runway: PLAN-RUNWAY-playtest-automation. Pieces in the runway's order, starting 
 - D12: from the MOV merge on the run is unattended; the orchestrator keeps asking planner-12-11 for the next plan until the runway is through, then moves on to the netcode "feels local" runway.
 - D13: PA-3a's `pickTeam` cannot confirm a joining client's team (no agent id before a body, so `server_team` stays 0); for clients it returns once the request is published and the team is asserted after `spawn` (option (a) of the coder's three), host unchanged.
 - D14: PLAN-scene-hit-marker merged into main without first merging main into the branch, since main's commits after its base touched no file of the branch (tests/loopback and docs only); the gates on main passed. Its comment-only fix round was checked from the diff, without a tester or reviewer rerun (the fix states a visual fact only).
+- D15: P-MOD-50 kept as a one-line human check of a real reconnect instead of deleted as the plan said: the test covers a fresh joiner, and nobody verified that the host never restores a reconnecting player's record.
 
 ## Open points
 
@@ -85,6 +86,11 @@ Checklist: STATUS unchanged (test tooling, network index line still holds); stat
 The scene viewer stages the hit marker (`--hit-marker confirmed|blocked|predicted|both`, `scenes/hud_c_hit_marker.sh`, 16 shots); the art critic passed it at 720p and 1080p, and one comment round corrected the script's claim that the white X shows under the red one. coder_low 9 calls / 2.7 min + 2 / 1.1 min; tester 6 / 1.4 min; art-critic 22 / 1.2 min; reviewer_low 4 / 0.6 min; 5 files changed.
 MERGED c663e76, 1008 unit + 22 smoke pass, unused/dep/docs exit 0.
 Checklist: STATUS unchanged (detail in status/maps); status/maps touched: scene viewer bullet; issues touched: 91 (Decide: marker legibility, size, predicted stage hidden under confirmed); PLAYTEST touched: P-HUD-37 (unphotographed note dropped, look line added); KEYS unchanged; MAP unchanged: no new header; plan deleted, runway PA-6 touched; worktree removed; journals none.
+
+### PLAN-pa12-mod-lives (PA-12 route d, first pass)
+TDM team lives run on the loopback harness (`HostSpec::rule_overlay`, `tests/loopback/tdm_lives_test.cc`), retiring P-MOD-31's rule half; P-MOD-50 keeps a short reconnect check (D15). First pass mergeable, four test nits. coder_low 13 calls / 2.7 min; tester 6 / 1.5 min; reviewer_low 2 / 0.6 min; 5 files changed.
+MERGED dba4b69, 1009 unit + 22 smoke pass, unused/dep/docs exit 0.
+Checklist: STATUS unchanged; status unchanged (harness bullet holds; rule_overlay is a test field); issues touched: 26-12-12-01 (joiner team scores lag); PLAYTEST touched: P-MOD-31, P-MOD-50; KEYS unchanged; MAP unchanged (no new header); plan deleted, runway state line touched; worktree removed; journals none.
 
 ## Points of attention
 - From the hit-marker merge on, the developer asked for one lane at a time to save tokens: one plan in flight, its agents in sequence.
