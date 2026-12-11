@@ -2959,6 +2959,64 @@ TEST(GameHostTest, AJoinerHearsSuddenDeathOnKMatchStateAtOnce) {
     EXPECT_EQ(joiner.match_state->phase_ends_ns, host.matchState().phase_ends_ns);
 }
 
+// A team score change reaches a joiner's k_match_state within a few ticks, well before the
+// next cadence re-broadcast would have carried it.
+TEST(GameHostTest, AJoinerHearsATeamScoreChangeOnKMatchStateAtOnce) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 0.0, k_ego_agent_id)};
+    LoopbackLink link;
+    GameHost host(
+        map, initial, &link.server(),
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+    ModeRules rules = rulesFor(ModeKind::k_tdm);
+    rules.warmup_s = 0;
+    host.setModeRules(rules);
+    ASSERT_TRUE(host.requestLocalTeam(1));
+    TestClient joiner{&link.client()};
+    joiner.agent_id = handshakeWithTeamPick(host, link, *joiner.link, joiner.stream, 2);
+    ASSERT_NE(joiner.agent_id, k_unspawned_agent_id);
+    host.forceReady(k_ego_agent_id);
+    auto const run = [&] {
+        link.advance();
+        host.poll();
+        host.tick();
+        pumpClient(joiner);
+    };
+    for (int t = 0; t < 1000 && host.matchState().phase != MatchPhase::k_live; ++t) run();
+    ASSERT_EQ(host.matchState().phase, MatchPhase::k_live) << "setup: the match goes live";
+
+    // Wait for a cadence send: a k_match_state that follows the previous one by a full cadence.
+    constexpr auto k_cadence = static_cast<std::int64_t>(k_roster_rebroadcast_ticks);
+    bool cadence_seen = false;
+    for (int t = 0; t < 4 * static_cast<int>(k_cadence) && !cadence_seen; ++t) {
+        std::size_t const before = joiner.match_state_at.size();
+        run();
+        cadence_seen =
+            joiner.match_state_at.size() > before && before > 0 &&
+            joiner.match_state_at.back() - joiner.match_state_at[before - 1] >= k_cadence - 1;
+    }
+    ASSERT_TRUE(cadence_seen) << "setup: a cadence k_match_state arrives";
+    std::int64_t const cadence_at = joiner.match_state_at.back();
+
+    auto const scores_before = host.matchState().team_scores;
+    joiner.stream.send(encodeSuicideRequest());
+    for (std::vector<std::byte>& dg : joiner.stream.drainOutgoing(10'000))
+        joiner.link->send(std::move(dg));
+    bool changed = false;
+    for (int t = 0; t < 20 && !changed; ++t) {
+        run();
+        changed = host.matchState().team_scores != scores_before;
+    }
+    ASSERT_TRUE(changed) << "setup: the joiner's death changes a team score";
+    for (int t = 0; t < 3; ++t) run();
+    ASSERT_TRUE(joiner.match_state.has_value());
+    EXPECT_EQ(joiner.match_state->team_scores, host.matchState().team_scores)
+        << "the joiner's score row trails the host's";
+    EXPECT_LT(joiner.match_state_at.back() - cadence_at, k_cadence / 2)
+        << "the score change went out well before the next cadence send";
+}
+
 // Clients from one machine must not share a slot (same agent id, each seeing about half the
 // updates). Three clients, the ladder-relevant count: three distinct ids, three bodies, three
 // complete streams, none starved by the others.

@@ -60,7 +60,6 @@ TEST(TdmLivesTest, WarmupIsFreeLivesFallInLiveAndZeroLivesRefusesTheTeam) {
     h->suicide(*a);
     ASSERT_TRUE(h->waitFor(*a, bodiless));
     ASSERT_TRUE(h->spawn(*a, 30.0, 0.0, medium));
-    // ISSUE 26-12-12-01 scores read from the host view: a joiner's team_scores lagged
     EXPECT_EQ(h->view(0).match.team_scores[2], h->view(0).match.team_scores[1]);
 
     // Everyone ready: the match goes live with both teams at score_limit lives.
@@ -89,6 +88,10 @@ TEST(TdmLivesTest, WarmupIsFreeLivesFallInLiveAndZeroLivesRefusesTheTeam) {
     ASSERT_TRUE(h->waitFor(0, [](SessionView const& v) { return v.match.team_scores[2] == 0; }))
         << h->dump(0);
     ASSERT_TRUE(h->waitFor(*a, bodiless)) << h->dump(*a);
+    EXPECT_TRUE(h->waitFor(
+        *a, [](SessionView const& v) { return v.match.team_scores[2] == 0; }, 1s))
+        << "the joiner's score row trails the host's by the link delay only\n"
+        << h->dump(*a);
     EXPECT_FALSE(h->spawn(*a, 30.0, 0.0, medium, 2s)) << h->dump(*a);
     EXPECT_TRUE(h->waitFor(*a, [](SessionView const& v) {
         return hasChat(v, "no lives left for");
