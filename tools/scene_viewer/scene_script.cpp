@@ -710,6 +710,18 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
             } else {
                 return "unknown --backend '" + std::string(value) + "'";
             }
+        } else if (flag == "--hit-marker") {
+            if (value == "confirmed") {
+                script.hit_marker = SceneHitMarker::k_confirmed;
+            } else if (value == "blocked") {
+                script.hit_marker = SceneHitMarker::k_blocked;
+            } else if (value == "predicted") {
+                script.hit_marker = SceneHitMarker::k_predicted;
+            } else if (value == "both") {
+                script.hit_marker = SceneHitMarker::k_both;
+            } else {
+                return "unknown --hit-marker '" + std::string(value) + "'";
+            }
         } else if (flag == "--debug-tab") {
             if (value == "player") {
                 script.debug_tab = SceneDebugTab::k_player;
