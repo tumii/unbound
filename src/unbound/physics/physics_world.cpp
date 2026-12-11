@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstddef>
 #include <optional>
+#include <span>
 #include <utility>
 #include <variant>
 
@@ -560,10 +561,23 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
 
     JumpTake const jump_take = takeJumps(prev, input, now, held, grounded, keys.thrust, authored);
     bool const jump_rising_edge = jump_take.rising_edge;
-    new_v = applyJumps(jump_take.jumps, ski, normal0, constraint, keys.view_forward,
-                       prev.spawn.suit_type, new_v);
-    new_v = applyDashes(dashes, grounded, normal0, constraint, keys.view_forward,
-                        prev.spawn.suit_type, new_v);
+    std::vector<LateImpulse> late_impulses;
+    for (AgentAction const& jump : jump_take.jumps) {
+        Vec3<Speed> const before = new_v;
+        new_v = applyJumps(std::span{&jump, 1}, ski, normal0, constraint, keys.view_forward,
+                           prev.spawn.suit_type, new_v);
+        if (jump.tick < now) {
+            late_impulses.push_back(LateImpulse{prev.spawn.agent_id, jump.tick, new_v - before});
+        }
+    }
+    for (AgentAction const& dash : dashes) {
+        Vec3<Speed> const before = new_v;
+        new_v = applyDashes(std::span{&dash, 1}, grounded, normal0, constraint, keys.view_forward,
+                            prev.spawn.suit_type, new_v);
+        if (dash.tick < now) {
+            late_impulses.push_back(LateImpulse{prev.spawn.agent_id, dash.tick, new_v - before});
+        }
+    }
     double const gravity_carried = jetting && jet.hovers ? 0.0 : 1.0 - gravity_bearing;
     new_v = flagCarryLoad(prev, prev_v, new_v, gravity_carried);
 
@@ -786,6 +800,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     output.grapple_launched = arm.launches_grapple;
     output.melee_committed = melee.commits;
     output.impact_hitpoints = held ? 0 : contactArmorHitpoints(contacts.impact_demand);
+    if (authored.applying()) output.late_impulses = std::move(late_impulses);
     return AgentStep{std::move(out), output, debug, presentation};
 }
 
