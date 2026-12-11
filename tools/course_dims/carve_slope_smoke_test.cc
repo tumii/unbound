@@ -25,9 +25,9 @@
 // slope in its downhill half, and a body of each suit walks in through the west door, onto the
 // floor, to the east inner wall, end to end through GameServer::tick(). The ramp (the map's one
 // wedge) is a kicker: its bottom lies nowhere above the terrain, its top rises out of the slope
-// once and clears the terrain at its high end, and its carve lies inside its footprint. Every
-// position is read from the baked map (the carve regions and structures), never from the map's
-// source.
+// once and its high end is a launch lip at least 2 m clear of the terrain, and its carve lies
+// inside its footprint. Every position is read from the baked map (the carve regions and
+// structures), never from the map's source.
 namespace unbound::course_dims {
 namespace {
 
@@ -100,9 +100,6 @@ StructurePrimitive const& ramp() {
     return carveSlope().structures.at(0);
 }
 
-// The ramp's carve: the ramp is the last carving structure, and nothing is mirrored.
-Region const& rampCarve() { return carveSlope().regions.back(); }
-
 // The world point at local (lx, ly) of the ramp's yaw frame, and back.
 std::array<double, 2> rampWorld(double lx, double ly) {
     StructurePrimitive const& s = ramp();
@@ -118,6 +115,23 @@ std::array<double, 2> rampLocal(double x_mm, double y_mm) {
     double const dx = x_mm - s.center_x_mm;
     double const dy = y_mm - s.center_y_mm;
     return {dx * c + dy * n, -dx * n + dy * c};
+}
+
+// The ramp's carve: the one region whose every corner lies inside the ramp's footprint.
+Region const& rampCarve() {
+    StructurePrimitive const& s = ramp();
+    GameMap const& map = carveSlope();
+    for (Region const& r : map.regions) {
+        bool inside = r.point_count > 0;
+        for (std::uint32_t k = 0; inside && k < r.point_count; ++k) {
+            RegionPoint const& q = map.region_points.at(r.first_point + k);
+            std::array<double, 2> const l = rampLocal(q.x_mm, q.y_mm);
+            inside = std::abs(l[0]) <= s.half_x_mm + 1.0 && std::abs(l[1]) <= s.half_y_mm + 1.0;
+        }
+        if (inside) return r;
+    }
+    ADD_FAILURE() << "no region lies inside the ramp's footprint";
+    return map.regions.at(0);
 }
 
 double rampTopMm(double lx) {
@@ -214,9 +228,12 @@ TEST(CarveSlopeSmoke, RampBottomIsNowhereAboveTheTerrainUnderIt) {
     }
 }
 
+// A kicker, not a bump: the least height of the ramp's high end above the terrain below it.
+constexpr double k_min_lip_mm = 2000.0;
+
 // Along every line up the ramp the terrain minus the top only falls: the top rises out of the
-// slope once, with no step, is buried at its low end and stands clear of the terrain at its
-// high end.
+// slope once, with no step, is buried at its low end and its high end stands at least
+// k_min_lip_mm clear of the terrain.
 TEST(CarveSlopeSmoke, RampTopRisesOutOfTheSlopeOnceAndClearsItAtItsHighEnd) {
     StructurePrimitive const& s = ramp();
     for (int j = 0; j <= k_ramp_steps; ++j) {
@@ -229,7 +246,9 @@ TEST(CarveSlopeSmoke, RampTopRisesOutOfTheSlopeOnceAndClearsItAtItsHighEnd) {
             EXPECT_LT(above_top, previous) << lx << "," << ly;
             previous = above_top;
             if (i == 0) EXPECT_GT(above_top, 0.0) << "low end not buried at " << ly;
-            if (i == k_ramp_steps) EXPECT_LT(above_top, 0.0) << "high end buried at " << ly;
+            if (i == k_ramp_steps) {
+                EXPECT_LE(above_top, -k_min_lip_mm) << "no launch lip at " << ly;
+            }
         }
     }
 }
