@@ -4,7 +4,9 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdio>
+#include <vector>
 
 #include "unbound/kinematics/tuning.hpp"
 
@@ -35,13 +37,34 @@ bool sustainedOverrun(TickLoadReport const& report) {
     return report.ticks > 0 && report.late * 10 >= report.ticks;
 }
 
-std::string tickLoadLine(TickLoadReport const& report, std::size_t players) {
-    std::array<char, 160> line{};
-    std::snprintf(line.data(), line.size(),
-                  "tick avg=%.2fms max=%.2fms over=%d/%d late=%d backlog=%lld players=%zu",
-                  static_cast<double>(report.work_avg_ns) / 1e6,
-                  static_cast<double>(report.work_max_ns) / 1e6, report.over_budget, report.ticks,
-                  report.late, static_cast<long long>(report.worst_backlog_ticks), players);
+namespace {
+
+/// \brief The nearest-rank `q` percentile of the ascending `sorted`: the element at index
+///   `ceil(q * n) - 1`.
+/// \pre `sorted` is non-empty and ascending; `0 < q <= 1`.
+double nearestRank(std::vector<double> const& sorted, double q) {
+    auto const rank = static_cast<std::size_t>(std::ceil(q * static_cast<double>(sorted.size())));
+    return sorted[std::max<std::size_t>(rank, 1) - 1];
+}
+
+}  // namespace
+
+std::string tickLoadLine(TickLoadReport const& report, std::size_t players,
+                         std::span<double const> joiner_rtt_ms) {
+    std::array<char, 200> line{};
+    int const written = std::snprintf(
+        line.data(), line.size(),
+        "tick avg=%.2fms max=%.2fms over=%d/%d late=%d backlog=%lld players=%zu",
+        static_cast<double>(report.work_avg_ns) / 1e6,
+        static_cast<double>(report.work_max_ns) / 1e6, report.over_budget, report.ticks,
+        report.late, static_cast<long long>(report.worst_backlog_ticks), players);
+    if (!joiner_rtt_ms.empty() && written > 0 && static_cast<std::size_t>(written) < line.size()) {
+        std::vector<double> sorted(joiner_rtt_ms.begin(), joiner_rtt_ms.end());
+        std::ranges::sort(sorted);
+        std::snprintf(line.data() + written, line.size() - static_cast<std::size_t>(written),
+                      " rtt p50=%.0fms p95=%.0fms", nearestRank(sorted, 0.5),
+                      nearestRank(sorted, 0.95));
+    }
     return line.data();
 }
 

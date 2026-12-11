@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 
 namespace unbound {
@@ -56,7 +57,13 @@ class TickLoadMeter {
 [[nodiscard]] bool sustainedOverrun(TickLoadReport const& report);
 
 /// \brief "tick avg=<a>ms max=<m>ms over=<o>/<ticks> late=<l> backlog=<b> players=<players>", the
-///   times in ms with two decimals, `backlog` the worst backlog in ticks. Pure.
-[[nodiscard]] std::string tickLoadLine(TickLoadReport const& report, std::size_t players);
+///   times in ms with two decimals, `backlog` the worst backlog in ticks; when `joiner_rtt_ms` is
+///   non-empty, followed by " rtt p50=<p>ms p95=<q>ms" with no decimals. Pure.
+/// \detail p50 and p95 are nearest-rank percentiles of `joiner_rtt_ms`: sorted ascending, the
+///   element at index `ceil(q * n) - 1` for q = 0.5 and 0.95 (n = 1: both the one value; n = 2:
+///   p50 the smaller, p95 the larger). Order of `joiner_rtt_ms` does not matter.
+/// \pre Every value in `joiner_rtt_ms` is finite and non-negative.
+[[nodiscard]] std::string tickLoadLine(TickLoadReport const& report, std::size_t players,
+                                       std::span<double const> joiner_rtt_ms = {});
 
 }  // namespace unbound
