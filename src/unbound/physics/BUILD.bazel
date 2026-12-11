@@ -1575,6 +1575,7 @@ cc_test(
     srcs = ["authored_actions_test.cc"],
     deps = [
         ":sim",
+        ":solid_set",
         ":types",
         "//src/unbound/sync:serialization",
         "//src/unbound/testing:map_fixtures",
