@@ -50,17 +50,30 @@ struct LateBackDate {
 /// \brief The displacement and velocity change that make one author's `impulses`, all applied
 ///   at the produced tick `now`, act as of their own ticks.
 /// \detail `t = k_physics_tick`. Only impulses with `tick < now` count; for each,
-///   `L_i = (now - tick) / t` (whole ticks, rounded down) and `dv_i = velocity_delta`.
-///   `displacement = Σ dv_i * L_i * t` and `velocity_change = 0`, except that when
-///   `started_supported` and at least one counted impulse has `dv_i.z > 0` (a lift), the lag's
-///   gravity is added once: with `L` the largest `L_i` and `Z` the sum of `dv_i.z` over the
-///   lifting impulses, `displacement.z -= k_gravity * t * t * L * (L + 1) / 2` and
-///   `velocity_change.z = -min(k_gravity * L * t, Z)`. No counted impulse (empty, or every tick
+///   `L_i = (now - tick) / t` (whole ticks, rounded down) and `dv_i = velocity_delta`. A counted
+///   impulse with `dv_i.z > 0` lifts; `L` is the largest `L_i` and `Z` the sum of `dv_i.z` over
+///   the lifting impulses (`L = 0`, `Z = 0` without one).
+///   Ground friction: the author stays on the ground in this model when `started_supported` and
+///   either no counted impulse lifts or `k_gravity * L * t >= Z` (the lag's gravity consumes the
+///   whole lift). When it stays on the ground and `ground_friction` is not zero, with `n` =
+///   `ground_normal` (a unit vector), `r = 1 - ground_friction * t` (the share of the
+///   ground-tangential velocity one tick of step()'s friction keeps), `dv_n,i = n * dot(dv_i, n)`
+///   and `dv_t,i = dv_i - dv_n,i`, each counted impulse contributes `dv_n,i * L_i * t +
+///   dv_t,i * t * Σ_{j=1..L_i} r^j` to `displacement` and `-dv_t,i * (1 - r^L_i)` to
+///   `velocity_change` (the in-time impulse would have decayed under friction from the tick after
+///   its own up to `now`; stiction, the friction cap and the walk drive are not modelled).
+///   Otherwise (airborne, lifting off, or `ground_friction` zero, as the caller passes for a
+///   skiing author) each counted impulse contributes `dv_i * L_i * t` to `displacement` and
+///   nothing to `velocity_change`.
+///   Gravity: when `started_supported` and at least one counted impulse lifts, the lag's gravity
+///   is added once: `displacement.z -= k_gravity * t * t * L * (L + 1) / 2` and
+///   `velocity_change.z -= min(k_gravity * L * t, Z)`. No counted impulse (empty, or every tick
 ///   at or after `now`): both zero. `started_supported` is the author's support at the start of
-///   the produced tick (`prev.live.body.grounded` in stepWorld). `agent_id` is not read.
-///   Pure.
-/// \pre Every element of `impulses` names the same author.
+///   the produced tick (`prev.live.body.grounded` in stepWorld). `agent_id` is not read. With
+///   the defaults (`ground_friction` zero) the result is the friction-free rule above. Pure.
+/// \pre Every element of `impulses` names the same author; `ground_friction * t < 1`.
 [[nodiscard]] LateBackDate backDate(std::span<LateImpulse const> impulses, TickPoint now,
-                                    bool started_supported);
+                                    bool started_supported, PerSecondF64 ground_friction = {},
+                                    Vec3<double> const& ground_normal = {0.0, 0.0, 1.0});
 
 }  // namespace unbound

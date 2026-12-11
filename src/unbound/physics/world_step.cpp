@@ -118,12 +118,20 @@ JudgedAgents judgedAgentsAt(std::span<LateJudgeFrame const> frames, TickPoint ti
 
 /// \brief Lands every copy of `judged` on its agent of `live` (`landJudged`); a non-zero velocity
 ///   change of the agent `owner` is appended to `impulses_out` as `LateImpulse{owner, tick,
-///   change}`.
+///   change}`. A landing that changes an agent's `vitals.last_damage` to a tick before the produced
+///   tick `now` (a hit judged at the past tick `tick`) sets it to `now` instead: damage lands at
+///   the produced tick.
 void landJudgedAgents(JudgedAgents const& judged, std::vector<PlayerState>& live,
-                      std::uint64_t owner, TickPoint tick, std::vector<LateImpulse>& impulses_out) {
+                      std::uint64_t owner, TickPoint tick, TickPoint now,
+                      std::vector<LateImpulse>& impulses_out) {
     for (std::size_t k = 0; k < judged.copies.size(); ++k) {
         PlayerState& agent = live[judged.live_index[k]];
+        std::optional<TickPoint> const damaged_before = agent.live.vitals.last_damage;
         Vec3<ExactSpeed> const change = landJudged(agent, judged.copies[k], *judged.entries[k]);
+        std::optional<TickPoint>& last_damage = agent.live.vitals.last_damage;
+        if (last_damage != damaged_before && last_damage.has_value() && *last_damage < now) {
+            last_damage = now;
+        }
         bool const moved =
             change.x != ExactSpeed{} || change.y != ExactSpeed{} || change.z != ExactSpeed{};
         if (agent.spawn.agent_id != owner || !moved) continue;
@@ -161,10 +169,12 @@ struct CaughtUpRound {
 ///   when a frame holds τ and at least one agent has an entry at τ, `resolveProjectileCollisions`
 ///   at τ of the round alone against those copies (`judge.friendly_fire`, no flags, events to
 ///   `judge`'s lists), whose copies then land on their agents (`landJudgedAgents`, the round's
-///   owner's change into `judge.impulses_out` at τ). Without a frame at τ no agent is judged in
-///   that step. Stops early once the round despawns or a hover mine settles: the round enters
-///   `to` in that state, and its despawn, blast or conversion happens at `to`; a round that
-///   despawned in a step a frame holds has `judged_end` = that step's tick. For a `k_shockwave`
+///   owner's change into `judge.impulses_out` at τ, a changed `last_damage` raised to `to`).
+///   Without a frame at τ, or without an agent with an entry at τ, no agent is judged in that
+///   step. Stops early once the round despawns or a hover mine settles: the round enters `to` in
+///   that state, and its despawn, blast or conversion happens at `to`; a round that despawned in
+///   a step that judged agents (a frame holds it and at least one agent has an entry) has
+///   `judged_end` = that step's tick. For a `k_shockwave`
 ///   body that does not expire, appends to `sweeps_out` one `LateShockwaveSweep` per step after
 ///   which it is `k_free`, not `should_despawn` and without `left_map_at` (in tick order);
 ///   appends nothing otherwise.
@@ -203,10 +213,12 @@ CaughtUpRound catchUpLateRound(ProjectileState round, TickPoint from, TickPoint 
                                         judge.friendly_fire, judge.attach_out, {},
                                         &judge.block_out);
             round = resolved.front();
-            landJudgedAgents(judged, judge.agents, round.spawn.owner, tick, judge.impulses_out);
+            landJudgedAgents(judged, judge.agents, round.spawn.owner, tick, to, judge.impulses_out);
         }
         if (round.live.should_despawn || settledHoverMine(round)) {
-            if (framed && round.live.should_despawn) caught_up.judged_end = tick;
+            if (framed && !judged.copies.empty() && round.live.should_despawn) {
+                caught_up.judged_end = tick;
+            }
             break;
         }
     }
@@ -260,17 +272,27 @@ Vec3<ExactSpeed> roundedSpeed(Vec3<Speed> const& velocity) {
         static_cast<Millimeters>(std::llround(velocity.z.numerical_value_in(mm / s))) * (mm / s)};
 }
 
-/// \brief Moves `agent` by `backDate(impulses, now, started_supported)`: adds its velocity change,
+/// \brief Moves `agent` by `backDate(impulses, now, started.live.body.grounded, friction,
+///   startSupport(started, map, solids, capsule).normal)`, where `started` is the agent at the
+///   start of the produced tick and `friction` is `groundFrictionCoeff(suit)`, or zero when
+///   `started.live.body.skiing` or `started.live.body.jetting` (step() applies no ground friction
+///   to a skiing or jetting body): adds its velocity change,
 ///   rounded per axis to whole mm/s, to `agent.live.body.velocity`, and when its displacement is
 ///   non-zero sweeps the feet from `body.position` by it with `resolveBodyContacts` (the agent's
 ///   capsule and suit mass, its start face from `startSupport`, at `now`, against `solids` and
 ///   `rubber_patches`) and keeps only the resulting feet, rounded to whole mm. Every other field
 ///   of the agent, `prev_position` and `grounded` included, is unchanged.
 /// \pre Every element of `impulses` names `agent`.
-void backDateAgent(PlayerState& agent, std::span<LateImpulse const> impulses, TickPoint now,
-                   bool started_supported, GameMap const& map, MovementConstraint const& constraint,
-                   SolidSet solids, std::span<RubberPatch const> rubber_patches) {
-    LateBackDate const moved = backDate(impulses, now, started_supported);
+void backDateAgent(PlayerState& agent, PlayerState const& started,
+                   std::span<LateImpulse const> impulses, TickPoint now, GameMap const& map,
+                   MovementConstraint const& constraint, SolidSet solids,
+                   std::span<RubberPatch const> rubber_patches) {
+    Capsule const started_volume = suitCapsule(started.spawn.suit_type);
+    PerSecondF64 const friction = started.live.body.skiing || started.live.body.jetting
+                                      ? PerSecondF64{}
+                                      : groundFrictionCoeff(started.spawn.suit_type);
+    LateBackDate const moved = backDate(impulses, now, started.live.body.grounded, friction,
+                                        startSupport(started, map, solids, started_volume).normal);
     agent.live.body.velocity = agent.live.body.velocity + roundedSpeed(moved.velocity_change);
     if (moved.displacement.x == Length{} && moved.displacement.y == Length{} &&
         moved.displacement.z == Length{}) {
@@ -460,6 +482,27 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
             judged_ends.emplace(caught_up.round->spawn.id, *caught_up.judged_end);
         }
         next.projectiles.push_back(*caught_up.round);
+    };
+    /// \brief Removes every round with a judged end from `next.projectiles` and returns each with
+    ///   its former index, ascending.
+    auto const hold_out_judged_ends = [&] {
+        std::vector<std::pair<std::size_t, ProjectileState>> held;
+        for (std::size_t p = 0; p < next.projectiles.size(); ++p) {
+            if (judged_ends.contains(next.projectiles[p].spawn.id)) {
+                held.emplace_back(p, next.projectiles[p]);
+            }
+        }
+        std::erase_if(next.projectiles, [&](ProjectileState const& round) {
+            return judged_ends.contains(round.spawn.id);
+        });
+        return held;
+    };
+    /// \brief Puts the rounds `holdOutJudgedEnds` returned back at their former indices.
+    auto const restore_judged_ends = [&](std::vector<std::pair<std::size_t, ProjectileState>>& held) {
+        for (auto& [index, round] : held) {
+            next.projectiles.insert(next.projectiles.begin() + static_cast<std::ptrdiff_t>(index),
+                                    std::move(round));
+        }
     };
     // Spawn any fired projectiles before stepping, so a just-fired round takes
     // its own first stepProjectile on the tick it was created.
@@ -740,7 +783,10 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
             }
         }
     }
+    // A round whose catch-up ended in a judged step stays where its catch-up carried it.
+    std::vector<std::pair<std::size_t, ProjectileState>> judged_out = hold_out_judged_ends();
     carryAttachedProjectiles(next.agents, &next.projectiles);
+    restore_judged_ends(judged_out);
 
     // Mine conversion: a thrown hover mine that just settled (stepProjectile set motion to
     // k_hover this tick) becomes a mine deployable instead of ever surviving as a projectile --
@@ -766,22 +812,11 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // the firer only; agents also push apart from each other.
     // Rounds whose catch-up ended in a judged step sit this pass out (their struck_agent stays,
     // they are never swept against the live agents) and return to their indices after it.
-    std::vector<std::pair<std::size_t, ProjectileState>> judged_out;
-    for (std::size_t p = 0; p < next.projectiles.size(); ++p) {
-        if (judged_ends.contains(next.projectiles[p].spawn.id)) {
-            judged_out.emplace_back(p, next.projectiles[p]);
-        }
-    }
-    std::erase_if(next.projectiles, [&](ProjectileState const& round) {
-        return judged_ends.contains(round.spawn.id);
-    });
+    judged_out = hold_out_judged_ends();
     resolveProjectileCollisions(
         &next.agents, next.tick, &next.projectiles, damage_out, next.rules.friendly_fire,
         events_out != nullptr ? &events_out->attaches : nullptr, next.flags, &local_blocks);
-    for (auto& [index, round] : judged_out) {
-        next.projectiles.insert(next.projectiles.begin() + static_cast<std::ptrdiff_t>(index),
-                                std::move(round));
-    }
+    restore_judged_ends(judged_out);
     std::vector<PlantedFlagPush> shockwave_flag_pushes;
     applyShockwavePushes(next.projectiles, next.agents, next.flags, next.rules, next.tick,
                          late_sweeps, shot_recoils, *damage_out, shockwave_flag_pushes,
@@ -878,7 +913,8 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
                                 yield_props.explosion_blast_yield, owner, owner_team, &no_agents,
                                 &next.projectiles, damage_out, next.rules.friendly_fire,
                                 &next.deployables, deployable_damage_out, &local_blocks, &map);
-            landJudgedAgents(*judged_blast, next.agents, owner, judged_end->second, late_impulses);
+            landJudgedAgents(*judged_blast, next.agents, owner, judged_end->second, next.tick,
+                             late_impulses);
         }
         if (explosionPayload(explosion) == weapon::PayloadType::k_rubber) {
             next.rubber_patches.push_back(
@@ -957,8 +993,8 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
             if (impulse.agent_id == agent.spawn.agent_id) own_impulses.push_back(impulse);
         }
         if (own_impulses.empty()) continue;
-        backDateAgent(agent, own_impulses, next.tick, prev.agents[i].live.body.grounded, map,
-                      constraint, solids, next.rubber_patches);
+        backDateAgent(agent, prev.agents[i], own_impulses, next.tick, map, constraint, solids,
+                      next.rubber_patches);
     }
 
     // Rope cuts: every damaging round that moved this tick and every damaging blast spawned this
