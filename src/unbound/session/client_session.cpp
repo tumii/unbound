@@ -920,6 +920,15 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                                 own_blast_leads.hold(event.projectile_id, nowNs());
                             }
                         }
+                        if (client) {
+                            for (NetGameEvent const& event : delivered) {
+                                if ((event.kind == NetEventKind::k_explosion ||
+                                     event.kind == NetEventKind::k_despawn) &&
+                                    event.owner == joiner_link.local_id) {
+                                    client->endOwnRound(event.projectile_id, event.tick);
+                                }
+                            }
+                        }
                         break;
                     }
                     case MessageType::k_team_assigned:
@@ -978,10 +987,10 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         }
 
         // The batch's snapshot parts: apply the newest tick whose part 0 arrived, whole or
-        // partial. An incomplete tick missing our own agent while we have one is treated as a
-        // lost snapshot (a replay from the predicted state would reject our own logged shots):
+        // partial. An incomplete tick missing our own agent while we have one is held back:
         // last_applied_snapshot_ns stays and its parts stay held, so a late part can still
-        // complete it. Then every complete tick is remembered as a baseline and acked.
+        // complete it with our own record. Then every complete tick is remembered as a baseline
+        // and acked.
         if (std::optional<ReceivedSnapshot> const received =
                 snapshot_intake.takeNewest(last_applied_snapshot_ns)) {
             auto const holds_local = [&](WorldState const& world) {
@@ -1183,7 +1192,6 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                  ++steps) {
                 std::vector<AgentDebugSample> predicted_debug;
                 std::int64_t const step_play_at_ns = pass_now_ns + steps * k_tick_ns;
-                // ISSUE 26-07-03-02 Predict own shots client-side and roll back rejected placements
                 PredictedTick const predicted = client->predict(
                     steps == 0 ? consumed : withoutEdges(consumed), &predicted_debug);
                 if (predicted.local_hit) {

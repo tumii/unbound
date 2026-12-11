@@ -1415,6 +1415,9 @@ TEST(GameClientPartialSnapshotTest, AnUncoveredRemoteKeepsItsPresentationEntry) 
 
 // Remote 3 is shieldless with 1 armor; the snapshot (which lacks it) carries rounds of remote 2
 // fired at it, so the replay kills it -- a complete twin snapshot holding remote 3 shows the kill.
+// A lean apply at tick 0 (before every predicted tick) first empties the client's predicted
+// history, so the incomplete apply is a history miss and remote 3 is an uncovered agent kept from
+// before the call.
 TEST(GameClientPartialSnapshotTest, AnUncoveredRemoteKilledInTheReplayIsPutBackLast) {
     WorldState initial = threeAgents();
     PlayerState& fragile = agentIn(initial, k_part_far);
@@ -1428,6 +1431,7 @@ TEST(GameClientPartialSnapshotTest, AnUncoveredRemoteKilledInTheReplayIsPutBackL
         (void)client.predict(PlayerInputState{});
         (void)twin.predict(PlayerInputState{});
     }
+    client.applySnapshot(initial, /*full=*/false);
     PlayerState const far_before = *findAgent(client.state(), k_part_far);
     std::size_t const count_before = client.state().agents.size();
     for (ProjectileState const& p : roundsAt(far_before, k_part_near, 500)) {
@@ -1449,7 +1453,8 @@ TEST(GameClientPartialSnapshotTest, AnUncoveredRemoteKilledInTheReplayIsPutBackL
 }
 
 // An uncovered local agent that fires through the replayed ticks ends exactly as before the call
-// (what its shots do during the replay is unspecified), and the covered remote stays.
+// (it joins the replay from the predicted history at the snapshot tick), and the covered remote
+// stays.
 TEST(GameClientPartialSnapshotTest, AnUncoveredShootingLocalAgentEndsAsBeforeTheCall) {
     constexpr int k_ticks = 30;
     WorldState const initial = threeAgents();

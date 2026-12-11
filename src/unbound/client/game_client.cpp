@@ -17,7 +17,9 @@
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "unbound/common/weapon/weapons.hpp"
+#include "unbound/game/arm.hpp"
 #include "unbound/game/deployable.hpp"
+#include "unbound/game/flag.hpp"
 #include "unbound/kinematics/presentation_fold.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/tuning.hpp"
@@ -136,6 +138,7 @@ PredictedTick GameClient::predict(PlayerInputState local_input,
     WorldStepEvents events;
     WorldState next = stepWorld(m_world, buildInput(AgentInput{local_input}), *m_map,
                                 /*timing_out=*/nullptr, &events, debug_out);
+    removeEndedRounds(&next);
     m_presentation = foldWorldPresentation(m_presentation, m_world, next, events);
     std::vector<ExplosionEvent> led_explosions;
     for (ExplosionEvent const& explosion : events.explosions) {
@@ -143,17 +146,18 @@ PredictedTick GameClient::predict(PlayerInputState local_input,
             led_explosions.push_back(explosion);
         }
     }
-    m_world = std::move(next);
+    WorldState const before = std::exchange(m_world, std::move(next));
     notePredictedDamage(events, m_world.tick);
     PredictedTick predicted;
     predicted.controls = local_input.controls;
-    for (AgentActionRecord const& record : events.actions) {
+    for (AgentActionRecord& record : events.actions) {
         if (record.agent_id != m_local_agent_id) continue;
-        AgentAction action = record.action;
-        action.seq = m_next_action_seq++;
-        predicted.actions.push_back(action);
-        m_action_log.push_back(LoggedAction{action, std::nullopt});
+        record.action.seq = m_next_action_seq++;
+        predicted.actions.push_back(record.action);
+        m_action_log.push_back(LoggedAction{record.action, std::nullopt, std::nullopt});
     }
+    notePlacements(events, before, m_world);
+    appendHistory();
     for (DamageEvent const& damage : events.damage) {
         if (damage.source_owner == m_local_agent_id && damage.target_agent != m_local_agent_id &&
             damage.amount > 0) {
@@ -194,16 +198,104 @@ void GameClient::applyVerdicts(std::vector<ActionVerdict> const& verdicts) {
             continue;
         }
         AgentAction const rejected = it->action;
+        std::optional<std::uint64_t> const placed = it->placed_deployable_id;
         m_action_log.erase(it);
-        if (rejected.first_projectile_id == 0) continue;
-        std::size_t rounds = 1;
-        for (PlayerState const& agent : m_world.agents) {
-            if (agent.spawn.agent_id == m_local_agent_id) rounds = roundsSpawnedBy(agent, rejected);
+        if (placed.has_value()) {
+            std::erase_if(m_world.deployables, [&](DeployableState const& deployable) {
+                return deployable.spawn.id == *placed && deployable.spawn.owner == m_local_agent_id;
+            });
         }
-        std::erase_if(m_world.projectiles, [&](ProjectileState const& projectile) {
+        auto const body = std::ranges::find_if(m_world.agents, [&](PlayerState const& agent) {
+            return agent.spawn.agent_id == m_local_agent_id;
+        });
+        std::size_t const rounds =
+            ownRoundCount(rejected, body != m_world.agents.end() ? &*body : nullptr);
+        if (rounds == 0) continue;
+        auto const of_rejected = [&](ProjectileState const& projectile) {
             return projectile.spawn.id >= rejected.first_projectile_id &&
                    projectile.spawn.id < rejected.first_projectile_id + rounds;
+        };
+        std::erase_if(m_world.projectiles, of_rejected);
+        for (PredictedFrame& frame : m_history) std::erase_if(frame.projectiles, of_rejected);
+    }
+}
+
+void GameClient::endOwnRound(std::uint64_t projectile_id, TickPoint end_tick) {
+    auto const [it, inserted] = m_ended_rounds.try_emplace(projectile_id, end_tick);
+    if (!inserted && end_tick < it->second) it->second = end_tick;
+    auto const same_id = [&](ProjectileState const& projectile) {
+        return projectile.spawn.id == projectile_id;
+    };
+    if (m_world.tick > end_tick) std::erase_if(m_world.projectiles, same_id);
+    for (PredictedFrame& frame : m_history) {
+        if (frame.tick > end_tick) std::erase_if(frame.projectiles, same_id);
+    }
+}
+
+std::size_t GameClient::ownRoundCount(AgentAction const& action, PlayerState const* body) const {
+    if (action.first_projectile_id == 0) return 0;
+    if (action.kind == ActionKind::k_arm_throw) return 1;
+    if (action.kind != ActionKind::k_fire) return 0;
+    AgentLoadout const* loadout = body != nullptr ? &body->spawn.loadout : nullptr;
+    if (loadout == nullptr) {
+        auto const remembered = m_loadouts.find(m_local_agent_id);
+        if (remembered == m_loadouts.end()) return 1;
+        loadout = &remembered->second;
+    }
+    return weapon::describe(loadout->weapons[action.slot]).firing.pellets;
+}
+
+void GameClient::removeEndedRounds(WorldState* world) const {
+    if (m_ended_rounds.empty()) return;
+    std::erase_if(world->projectiles, [&](ProjectileState const& projectile) {
+        auto const it = m_ended_rounds.find(projectile.spawn.id);
+        return it != m_ended_rounds.end() && it->second < world->tick;
+    });
+}
+
+void GameClient::appendHistory() {
+    PredictedFrame frame;
+    if (m_history.size() >= m_log_capacity) {
+        frame = std::move(m_history.front());
+        m_history.pop_front();
+    }
+    frame.tick = m_world.tick;
+    frame.agents = m_world.agents;
+    frame.projectiles = m_world.projectiles;
+    m_history.push_back(std::move(frame));
+}
+
+void GameClient::notePlacements(WorldStepEvents const& events, WorldState const& before,
+                                WorldState const& after) {
+    auto const body = std::ranges::find_if(before.agents, [&](PlayerState const& agent) {
+        return agent.spawn.agent_id == m_local_agent_id;
+    });
+    if (body == before.agents.end() || !armPlaces(body->live.arm.item, body->spawn.arm_weapon)) {
+        return;
+    }
+    std::vector<std::uint64_t> placements;
+    for (AgentActionRecord const& record : events.actions) {
+        if (record.agent_id == m_local_agent_id && record.action.kind == ActionKind::k_arm_throw) {
+            placements.push_back(record.action.seq);
+        }
+    }
+    if (placements.empty()) return;
+    std::vector<std::uint64_t> minted;
+    for (DeployableState const& deployable : after.deployables) {
+        if (deployable.spawn.id >= before.next_deployable_id &&
+            deployable.spawn.owner == m_local_agent_id && !deployable.spawn.mine_hovers) {
+            minted.push_back(deployable.spawn.id);
+        }
+    }
+    std::ranges::sort(minted);
+    bool const paired = minted.size() == placements.size();
+    for (std::size_t k = 0; k < placements.size(); ++k) {
+        auto const logged = std::ranges::find_if(m_action_log, [&](LoggedAction const& entry) {
+            return entry.action.seq == placements[k];
         });
+        if (logged == m_action_log.end()) continue;
+        logged->placed_deployable_id =
+            paired ? std::optional<std::uint64_t>{minted[k]} : std::nullopt;
     }
 }
 
@@ -236,12 +328,22 @@ void GameClient::applyMatchOverride() {
 void GameClient::applySnapshot(WorldState const& authoritative, bool full,
                                std::uint64_t actions_received, bool complete) {
     if (!complete) full = false;
+    auto const has_agent = [](std::vector<PlayerState> const& agents, std::uint64_t id) {
+        return std::ranges::any_of(
+            agents, [&](PlayerState const& agent) { return agent.spawn.agent_id == id; });
+    };
+    std::optional<PredictedFrame> seed;
+    if (!full) {
+        auto const frame = std::ranges::find_if(m_history, [&](PredictedFrame const& entry) {
+            return entry.tick == authoritative.tick;
+        });
+        if (frame != m_history.end()) seed = *frame;
+    }
     std::vector<PlayerState> uncovered;
     if (!complete) {
         for (PlayerState const& agent : m_world.agents) {
-            if (std::ranges::none_of(authoritative.agents, [&](PlayerState const& covered) {
-                    return covered.spawn.agent_id == agent.spawn.agent_id;
-                })) {
+            if (!has_agent(authoritative.agents, agent.spawn.agent_id) &&
+                !(seed.has_value() && has_agent(seed->agents, agent.spawn.agent_id))) {
                 uncovered.push_back(agent);
             }
         }
@@ -259,6 +361,25 @@ void GameClient::applySnapshot(WorldState const& authoritative, bool full,
         saved_explosions = std::move(prior.explosions);
     }
     m_world = authoritative;
+    bool seeded_local = false;
+    if (seed.has_value() && !complete) {
+        for (std::size_t k = 0; k < seed->agents.size(); ++k) {
+            PlayerState const& agent = seed->agents[k];
+            if (has_agent(authoritative.agents, agent.spawn.agent_id)) continue;
+            auto at = m_world.agents.begin();
+            for (std::size_t before = k; before-- > 0;) {
+                auto const held = std::ranges::find_if(m_world.agents, [&](PlayerState const& p) {
+                    return p.spawn.agent_id == seed->agents[before].spawn.agent_id;
+                });
+                if (held != m_world.agents.end()) {
+                    at = held + 1;
+                    break;
+                }
+            }
+            m_world.agents.insert(at, agent);
+            if (agent.spawn.agent_id == m_local_agent_id) seeded_local = true;
+        }
+    }
     applyLoadouts();
     // Re-assert the session's movement mode before replaying: a deserialized
     // snapshot's constraint always reads clamped (deliberately not
@@ -284,10 +405,12 @@ void GameClient::applySnapshot(WorldState const& authoritative, bool full,
                snapshot_ns;
     });
     std::vector<AgentAction> in_flight;
-    for (LoggedAction const& logged : m_action_log) {
-        if (!logged.applied_at.has_value() && toNanos(logged.action.tick) <= snapshot_ns &&
-            logged.action.seq > actions_received) {
-            in_flight.push_back(logged.action);
+    if (!seeded_local) {
+        for (LoggedAction const& logged : m_action_log) {
+            if (!logged.applied_at.has_value() && toNanos(logged.action.tick) <= snapshot_ns &&
+                logged.action.seq > actions_received) {
+                in_flight.push_back(logged.action);
+            }
         }
     }
     std::ranges::stable_sort(
@@ -300,15 +423,14 @@ void GameClient::applySnapshot(WorldState const& authoritative, bool full,
                              complete);
     if (!complete) {
         keepUncoveredAuthoritative(previous_authoritative);
-        // ISSUE 26-11-04-10 Uncovered agents replay from their predicted state on a partial
-        // snapshot tick
         m_world.agents.insert(m_world.agents.end(), uncovered.begin(), uncovered.end());
     }
-    std::vector<std::uint64_t> const rebuilt_flags =
-        rebuildMissingFlagProjectiles(&m_world, saved_projectiles);
     TickPoint const first_replayed = authoritative.tick + k_physics_tick_ns * ns;
-    for (auto const& [produced_tick, controls] : m_input_log) {
-        std::vector<AgentAction> actions;
+    std::vector<std::vector<AgentAction>> replayed_actions;
+    replayed_actions.reserve(m_input_log.size());
+    for (auto const& entry : m_input_log) {
+        TickPoint const produced_tick = entry.first;
+        std::vector<AgentAction>& actions = replayed_actions.emplace_back();
         for (LoggedAction const& logged : m_action_log) {
             if (!logged.applied_at.has_value() && logged.action.tick == produced_tick) {
                 actions.push_back(logged.action);
@@ -318,16 +440,58 @@ void GameClient::applySnapshot(WorldState const& authoritative, bool full,
             actions.insert(actions.end(), in_flight.begin(), in_flight.end());
         }
         for (LoggedAction const& logged : m_action_log) {
-            if (logged.applied_at.has_value() && *logged.applied_at == produced_tick) {
+            if (logged.applied_at.has_value() && *logged.applied_at == produced_tick &&
+                !(seeded_local && toNanos(logged.action.tick) <= snapshot_ns)) {
                 actions.push_back(logged.action);
             }
         }
+    }
+    std::vector<std::uint64_t> rebuilt_flags;
+    if (seed.has_value()) {
+        m_world.projectiles = std::move(seed->projectiles);
+        std::erase_if(m_world.projectiles, [&](ProjectileState const& projectile) {
+            if (projectile.spawn.weapon != weapon::WeaponType::k_flag_throw) return false;
+            for (std::size_t i = 0; i < authoritative.flags.size(); ++i) {
+                if (authoritative.flags[i].live.phase == FlagPhase::k_flying &&
+                    projectile.spawn.id ==
+                        flagProjectileId(i, authoritative.flags[i].live.launches)) {
+                    return false;
+                }
+            }
+            return true;
+        });
+        auto const body = std::ranges::find_if(m_world.agents, [&](PlayerState const& agent) {
+            return agent.spawn.agent_id == m_local_agent_id;
+        });
+        if (body != m_world.agents.end()) {
+            for (std::vector<AgentAction> const& actions : replayed_actions) {
+                for (AgentAction const& action : actions) {
+                    std::size_t const rounds = ownRoundCount(action, &*body);
+                    if (rounds == 0) continue;
+                    std::erase_if(m_world.projectiles, [&](ProjectileState const& projectile) {
+                        return projectile.spawn.id >= action.first_projectile_id &&
+                               projectile.spawn.id < action.first_projectile_id + rounds;
+                    });
+                }
+            }
+        }
+        rebuildMissingFlagProjectiles(&m_world, {});
+    } else {
+        rebuilt_flags = rebuildMissingFlagProjectiles(&m_world, saved_projectiles);
+    }
+    m_history.clear();
+    for (std::size_t step = 0; step < replayed_actions.size(); ++step) {
+        PlayerControls const& controls = m_input_log[step].second;
         WorldStepEvents events;
-        WorldState next = stepWorld(m_world, buildInput(AgentInput{controls, std::move(actions)}),
-                                    *m_map, /*timing_out=*/nullptr, &events);
+        WorldState next = stepWorld(
+            m_world, buildInput(AgentInput{controls, std::move(replayed_actions[step])}), *m_map,
+            /*timing_out=*/nullptr, &events, /*debug_out=*/nullptr, m_local_agent_id);
+        removeEndedRounds(&next);
         m_presentation = foldWorldPresentation(m_presentation, m_world, next, events);
-        m_world = std::move(next);
+        WorldState const before = std::exchange(m_world, std::move(next));
         notePredictedDamage(events, m_world.tick);
+        notePlacements(events, before, m_world);
+        appendHistory();
     }
     for (PlayerState const& before : uncovered) {
         auto const it = std::ranges::find_if(m_world.agents, [&](PlayerState const& agent) {
@@ -343,14 +507,19 @@ void GameClient::applySnapshot(WorldState const& authoritative, bool full,
         m_presentation.agents[id] = presentation;
     }
     if (!full) {
-        for (ProjectileState const& projectile : m_world.projectiles) {
-            if (std::ranges::find(rebuilt_flags, projectile.spawn.id) != rebuilt_flags.end()) {
-                saved_projectiles.push_back(projectile);
+        if (!seed.has_value()) {
+            for (ProjectileState const& projectile : m_world.projectiles) {
+                if (std::ranges::find(rebuilt_flags, projectile.spawn.id) != rebuilt_flags.end()) {
+                    saved_projectiles.push_back(projectile);
+                }
             }
+            m_world.projectiles = std::move(saved_projectiles);
+            m_history.clear();
         }
-        m_world.projectiles = std::move(saved_projectiles);
         m_world.explosions = std::move(saved_explosions);
     }
+    std::erase_if(m_ended_rounds,
+                  [&](auto const& entry) { return entry.second <= authoritative.tick; });
 }
 
 // ISSUE 26-12-08-08 a client-rebuilt flag round's origin is its mid-flight position

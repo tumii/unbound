@@ -243,11 +243,16 @@ struct FireGateInputs {
 ///   its `RejectedAction` joins the result's `output.rejected`.
 ///   `rubber_patches` is forwarded to every `step` it runs (physics_world.hpp), so a contact on an
 ///   active rubber patch resolves there exactly as in `step`; empty (the default) changes nothing.
+/// \detail `judge_basis` false: in-time spawns skip the plausibility judgement (no
+///   `k_implausible_origin`, no `k_implausible_velocity`); the projectile-id judgement of every
+///   spawn, late or in time, and the rerun without a refused spawn are unchanged. true (the
+///   default) is the behaviour above. checkAuthoredActions always judges (true).
 [[nodiscard]] AgentStep stepAuthored(PlayerState const& prev, PlayerControls const& controls,
                                      std::vector<AgentAction> actions, TickPoint now,
                                      GameMap const& map, MovementConstraint const& constraint,
                                      SolidSet solids, std::uint8_t live_owned_placed_count,
-                                     std::span<RubberPatch const> rubber_patches = {});
+                                     std::span<RubberPatch const> rubber_patches = {},
+                                     bool judge_basis = true);
 
 /// \brief Judges one tick's authored actions of one author, in list order, exactly as stepWorld's
 ///   in-time apply path would at that tick: one entry per action, nullopt = passes.
@@ -268,7 +273,8 @@ struct FireGateInputs {
 ///   kind in the running state (cooldown, melee lock, overcharge, spawn hold, unoccupied slot, not
 ///   grounded for a jump, no charge ready for a release, rounds/arm items/energy short, a second
 ///   action of a kind, ...); `k_implausible_origin`, `k_implausible_velocity` and
-///   `k_bad_projectile_id` as `stepAuthored` judges a spawn.
+///   `k_bad_projectile_id` as `stepAuthored` judges a spawn (with `judge_basis` true: it always
+///   judges plausibility).
 [[nodiscard]] std::vector<std::optional<ActionRejectReason>> checkAuthoredActions(
     PlayerState const& before, PlayerControls const& controls, std::span<AgentAction const> actions,
     GameMap const& map, MovementConstraint const& constraint,
