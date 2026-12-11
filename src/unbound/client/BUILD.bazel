@@ -371,6 +371,7 @@ cc_test(
     name = "remote_explosion_feed_test",
     srcs = ["remote_explosion_feed_test.cc"],
     deps = [
+        ":catch_up_clock",
         ":remote_explosion_feed",
         "//src/unbound/net:game_events",
         "//unbound/common:extension",
@@ -380,6 +381,7 @@ cc_test(
         "//unbound/kinematics:tuning",
         "//unbound/state:explosion",
         "//unbound/state:projectile",
+        "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest_main",
     ],
 )
