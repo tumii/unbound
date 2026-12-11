@@ -45,6 +45,10 @@ struct LateBackDate {
     Vec3<Length> displacement{};
     /// What is added to the author's velocity, on top of the impulses themselves.
     Vec3<Speed> velocity_change{};
+    /// Whether the in-time impulses hold the author off its support at the produced tick: true
+    /// only for a `started_supported` author whose modelled height `h` after the tick `now` is
+    /// above `k_ground_epsilon_mm`; false for an airborne author or when no impulse counts.
+    bool lifted_off = false;
 };
 
 /// \brief The displacement and velocity change that make one author's `impulses`, all applied
@@ -78,11 +82,17 @@ struct LateBackDate {
 ///   large one, such as a blast at the author's feet, lifts it off), a lift keeps the ground's
 ///   friction until it starts a tick more than `k_ground_epsilon_mm` above the support, then falls
 ///   under gravity and lands (bouncing likewise), and gravity over a lift is counted once per
-///   author. Stiction, the friction cap, the walk drive and drag are not modelled.
+///   author. Stiction, the friction cap, the walk drive and drag are not modelled. The support
+///   is a plane, so the whole-mm height matches step()'s stored feet exactly only on flat ground.
+///   `lifted_off` is `h > k_ground_epsilon_mm` after the tick `now` (step()'s ground tolerance:
+///   the in-time author does not stand on its support at `now`).
 ///   `ground_friction` is the author's ground friction rate (the caller passes zero for a skiing
 ///   or jetting author), `started_supported` the author's support at the start of the produced
 ///   tick (`prev.live.body.grounded` in stepWorld). `agent_id` is not read. Pure.
 /// \pre Every element of `impulses` names the same author; `0 <= ground_friction * t < 1`.
+/// \pre When `started_supported`, every counted impulse's `tick` lies on `now`'s tick grid
+///   (`now - tick` a whole multiple of `t`): the model steps in whole ticks from the earliest
+///   counted tick and adds an impulse only at its exact tick.
 [[nodiscard]] LateBackDate backDate(std::span<LateImpulse const> impulses, TickPoint now,
                                     bool started_supported, PerSecondF64 ground_friction = {},
                                     Vec3<double> const& ground_normal = {0.0, 0.0, 1.0});

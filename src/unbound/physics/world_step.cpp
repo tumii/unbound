@@ -281,8 +281,13 @@ Vec3<ExactSpeed> roundedSpeed(Vec3<Speed> const& velocity) {
 ///   rounded per axis to whole mm/s, to `agent.live.body.velocity`, and when its displacement is
 ///   non-zero sweeps the feet from `body.position` by it with `resolveBodyContacts` (the agent's
 ///   capsule and suit mass, its start face from `startSupport`, at `now`, against `solids` and
-///   `rubber_patches`) and keeps only the resulting feet, rounded to whole mm. Every other field
-///   of the agent, `prev_position` and `grounded` included, is unchanged.
+///   `rubber_patches`) and keeps the resulting feet, rounded to whole mm. `grounded` then says
+///   what the in-time path would have stored at `now`: false when backDate's `lifted_off`; else,
+///   for an author that started grounded and was swept, `startSupport`'s `walk_grounded` at the
+///   new feet (step()'s ground and structure support rule), or true when the agent is skiing and
+///   its stored `grounded` was true (the ski field's bearing is not judged again); else unchanged
+///   (an airborne author keeps it). Every other field of the agent, `prev_position` included, is
+///   unchanged.
 /// \pre Every element of `impulses` names `agent`.
 void backDateAgent(PlayerState& agent, PlayerState const& started,
                    std::span<LateImpulse const> impulses, TickPoint now, GameMap const& map,
@@ -295,6 +300,7 @@ void backDateAgent(PlayerState& agent, PlayerState const& started,
     LateBackDate const moved = backDate(impulses, now, started.live.body.grounded, friction,
                                         startSupport(started, map, solids, started_volume).normal);
     agent.live.body.velocity = agent.live.body.velocity + roundedSpeed(moved.velocity_change);
+    if (moved.lifted_off) agent.live.body.grounded = false;
     if (moved.displacement.x == Length{} && moved.displacement.y == Length{} &&
         moved.displacement.z == Length{}) {
         return;
@@ -311,6 +317,11 @@ void backDateAgent(PlayerState& agent, PlayerState const& started,
         static_cast<Millimeters>(std::llround(swept.feet.x.numerical_value_in(mm))) * mm,
         static_cast<Millimeters>(std::llround(swept.feet.y.numerical_value_in(mm))) * mm,
         static_cast<Millimeters>(std::llround(swept.feet.z.numerical_value_in(mm))) * mm};
+    if (started.live.body.grounded && !moved.lifted_off) {
+        bool const ski_borne = agent.live.body.skiing && agent.live.body.grounded;
+        agent.live.body.grounded =
+            startSupport(agent, map, solids, volume).walk_grounded || ski_borne;
+    }
 }
 
 }  // namespace
