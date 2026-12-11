@@ -1,0 +1,121 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+
+# A seeded UDP relay between joining clients and a host port: per-route latency, jitter, loss.
+cc_library(
+    name = "impair_relay",
+    testonly = True,
+    srcs = ["impair_relay.cpp"],
+    hdrs = ["impair_relay.hpp"],
+    deps = [
+        "//src/unbound/net",
+        "//tests/stress:link_conditioner",
+    ],
+)
+
+# A text dump of one player's published SessionView, one fact per line.
+cc_library(
+    name = "presented_view",
+    testonly = True,
+    srcs = ["presented_view.cpp"],
+    hdrs = ["presented_view.hpp"],
+    deps = [
+        "//src/unbound/render:api",
+        "//src/unbound/shell:session_datums",
+        "//src/unbound/world:chat",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/game:game_mode",
+        "//unbound/game:match_phase",
+        "//unbound/game:poll_state",
+        "//unbound/state:agent",
+        "//unbound/state:agent_identity",
+    ],
+)
+
+# A listen host and N joining clients in one process, each client behind its own relay route.
+cc_library(
+    name = "loopback_harness",
+    testonly = True,
+    srcs = ["loopback_harness.cpp"],
+    hdrs = ["loopback_harness.hpp"],
+    deps = [
+        ":impair_relay",
+        ":presented_view",
+        "//src/unbound/audio:sound_queue",
+        "//src/unbound/net",
+        "//src/unbound/replay:settings",
+        "//src/unbound/rules:spawn_state",
+        "//src/unbound/session:client_session",
+        "//src/unbound/session:host_session",
+        "//src/unbound/session:hosting",
+        "//src/unbound/shell:session_datums",
+        "//src/unbound/sync",
+        "//src/unbound/sync:latched_input_buffer",
+        "//src/unbound/world:chat",
+        "//src/unbound/world:map_data",
+        "//tools/scene_viewer:scene_script",
+        "//unbound/common:suit",
+        "//unbound/common:types",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/game:game_mode",
+        "//unbound/game:loadout",
+        "//unbound/game:poll_state",
+        "//unbound/state:agent",
+        "//unbound/state:rules",
+    ],
+)
+
+cc_test(
+    name = "impair_relay_test",
+    size = "medium",
+    srcs = ["impair_relay_test.cc"],
+    tags = ["requires-network"],
+    deps = [
+        ":impair_relay",
+        "//src/unbound/net",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "loopback_harness_test",
+    size = "large",
+    srcs = ["loopback_harness_test.cc"],
+    tags = ["requires-network"],
+    deps = [
+        ":impair_relay",
+        ":loopback_harness",
+        "//src/unbound/shell:session_datums",
+        "//src/unbound/world:chat",
+        "//unbound/game:game_mode",
+        "//unbound/common:suit",
+        "//unbound/game:loadout",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "presented_view_test",
+    size = "small",
+    srcs = ["presented_view_test.cc"],
+    deps = [
+        ":presented_view",
+        "//src/unbound/render:api",
+        "//src/unbound/shell:session_datums",
+        "//src/unbound/world:chat",
+        "//unbound/game:game_mode",
+        "//unbound/game:match_phase",
+        "//unbound/game:poll_state",
+        "//unbound/state:agent",
+        "//unbound/state:agent_identity",
+        "//unbound/state:flag",
+        "//unbound/state:projectile",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)

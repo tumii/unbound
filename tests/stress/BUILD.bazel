@@ -6,6 +6,7 @@ cc_library(
     name = "link_conditioner",
     srcs = ["link_conditioner.cpp"],
     hdrs = ["link_conditioner.hpp"],
+    visibility = ["//visibility:public"],
     deps = ["//src/unbound/net:fragment"],
 )
 
