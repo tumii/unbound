@@ -2999,6 +2999,7 @@ cc_test(
         "//unbound/state:agent",
         "//unbound/state:controls",
         "//unbound/state:events",
+        "//unbound/state:projectile",
         "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",

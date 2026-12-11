@@ -29,6 +29,7 @@
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/events.hpp"
+#include "unbound/state/projectile.hpp"
 #include "unbound/test_support/quantity_matchers.hpp"
 
 namespace unbound {
@@ -548,6 +549,264 @@ TEST(LateJudgementTest, AnInTimeOnlyInputIgnoresAnyFrames) {
     }
     EXPECT_EQ(serializeWorldState(applyActions(before, now_shot.actions, map, nullptr, frames)),
               serializeWorldState(applyActions(before, now_shot.actions, map)));
+}
+
+// ---- judgement by kind of round ----
+
+WorldState duelWith(WeaponType w) {
+    WorldState world = loneAuthor(suit::SuitType::k_medium, w);
+    world.agents.push_back(agentAt(k_target, suit::SuitType::k_medium, k_target_x_mm));
+    return world;
+}
+
+PlayerInputState shootAt(Vec3Point<ExactLength> aim) {
+    PlayerInputState in;
+    in.controls.aim_target = aim;
+    in.intents.fire_pressed = true;
+    return in;
+}
+
+// The app-like history of a shot `lag` ticks late from `w0`: the decided shot and the worlds
+// stepped without it from the shot's tick up to the tick before the produced one, as frames.
+History historyOf(WorldState const& w0, PlayerInputState shot, GameMap const& map, int lag) {
+    History h;
+    h.shot = decide(w0, shot, map).actions;
+    WorldState w = stepWith(w0, withoutIntents(shot), map);
+    h.worlds.push_back(w);
+    for (int i = 1; i < lag; ++i) {
+        w = idle(w, map, 1);
+        h.worlds.push_back(w);
+    }
+    for (WorldState const& world : h.worlds) h.frames.push_back({world.tick, world.agents});
+    return h;
+}
+
+// The in-time path of the same shot: decided on the first tick, then idle up to the produced tick.
+WorldState inTimeOf(WorldState const& w0, PlayerInputState shot, GameMap const& map, int lag,
+                    std::vector<WorldStepEvents>* events = nullptr) {
+    WorldState w = w0;
+    for (int i = 0; i <= lag; ++i) {
+        WorldStepEvents e;
+        w = stepWith(w, i == 0 ? shot : PlayerInputState{}, map, &e);
+        if (events != nullptr) events->push_back(e);
+    }
+    return w;
+}
+
+bool authorHurtTargetBy(WorldStepEvents const& events, DamageSource source) {
+    for (DamageEvent const& e : events.damage) {
+        if (e.source_owner == k_author && e.target_agent == k_target && e.source == source &&
+            e.amount > 0)
+            return true;
+    }
+    return false;
+}
+
+ProjectileState const* authorRound(WorldState const& w) {
+    for (ProjectileState const& p : w.projectiles) {
+        if (p.spawn.owner == k_author) return &p;
+    }
+    return nullptr;
+}
+
+Length distance(Vec3Point<ExactLength> const& a, Vec3Point<ExactLength> const& b) {
+    return norm(Vec3<Length>(a - b));
+}
+
+TEST(LateJudgementTest, AJudgedEndBlastsTheFrameAgentAlthoughTheLiveAgentIsOutOfReach) {
+    GameMap const map = flatFloor();
+    History const h = history(map);
+    WorldState const before = targetLeft(h);
+    WorldStepEvents events;
+    WorldState const judged = applyActions(before, h.shot, map, &events, h.frames);
+    ASSERT_EQ(events.explosions.size(), 1U) << "the round ends in its catch-up and blasts";
+    EXPECT_TRUE(authorHurtTargetBy(events, DamageSource::k_explosion));
+    // The blast is where the round met the frame target, far beyond reach of the live agent.
+    PlayerState const& live_target = find(judged, k_target);
+    Vec3Point<ExactLength> const framed_target = find(h.worlds.back(), k_target).live.body.position;
+    EXPECT_LT(distance(events.explosions[0].position, framed_target),
+              distance(events.explosions[0].position, live_target.live.body.position));
+    PlayerState const& spared = find(applyActions(before, {}, map), k_target);
+    EXPECT_LT(live_target.live.vitals.armor + live_target.live.vitals.shield,
+              spared.live.vitals.armor + spared.live.vitals.shield);
+
+    WorldStepEvents plain_events;
+    applyActions(before, h.shot, map, &plain_events);
+    EXPECT_FALSE(authorHurtTarget(plain_events));
+}
+
+TEST(LateJudgementTest, FramesWithNoLiveAgentGiveTheNoFramesBytesForARoundEndingInCatchUp) {
+    GameMap const map = flatFloor();
+    // Into the floor between the two: the round ends inside its catch-up.
+    PlayerInputState const shot = shootAt(pointAt(1500, 0, 0));
+    History const h = historyOf(duelWith(WeaponType::k_disc_launcher_s), shot, map, k_shot_lag);
+    WorldState const before = targetLeft(h);
+    WorldStepEvents plain_events;
+    WorldState const plain = applyActions(before, h.shot, map, &plain_events);
+    ASSERT_FALSE(plain_events.explosions.empty()) << "setup: the round must end before now";
+    std::vector<PlayerState> const nobody{};
+    // Agents no live agent is: one stands where the round lands.
+    std::vector<PlayerState> const strangers{agentAt(99, suit::SuitType::k_medium, 1500),
+                                             agentAt(98, suit::SuitType::k_heavy, 0)};
+    for (std::vector<PlayerState> const* held : {&nobody, &strangers}) {
+        std::vector<LateJudgeFrame> frames;
+        for (WorldState const& world : h.worlds) frames.push_back({world.tick, *held});
+        EXPECT_EQ(serializeWorldState(applyActions(before, h.shot, map, nullptr, frames)),
+                  serializeWorldState(plain))
+            << held->size() << " strangers";
+    }
+}
+
+TEST(LateJudgementTest, ALateLaunchIsClearedFromTheFrameAuthor) {
+    GameMap const map = flatFloorWithWall();
+    constexpr int k_lag = 5;
+    WorldState w0 = loneAuthor(suit::SuitType::k_medium);
+    w0.agents[0].live.body.position = pointAt(4000, 0, 0);
+    w0.agents[0].live.body.prev_position = w0.agents[0].live.body.position;
+    // Away from the wall.
+    PlayerInputState const shot = shootAt(pointAt(-10'000, 0, 1000));
+    History const h = historyOf(w0, shot, map, k_lag);
+    // The live author has since moved past the wall.
+    WorldState before = h.worlds.back();
+    before.agents[0].live.body.position = pointAt(9500, 0, 0);
+    before.agents[0].live.body.prev_position = before.agents[0].live.body.position;
+
+    WorldState const in_time = inTimeOf(w0, shot, map, k_lag);
+    WorldState const judged = applyActions(before, h.shot, map, nullptr, h.frames);
+    ProjectileState const* expected = authorRound(in_time);
+    ProjectileState const* got = authorRound(judged);
+    ASSERT_NE(expected, nullptr) << "setup: the in-time round must still fly";
+    ASSERT_NE(got, nullptr);
+    EXPECT_EQ(got->spawn.id, expected->spawn.id);
+    EXPECT_QUANTITY_EQ(expected->live.position.x, got->live.position.x);
+    EXPECT_QUANTITY_EQ(expected->live.position.y, got->live.position.y);
+    EXPECT_QUANTITY_EQ(expected->live.position.z, got->live.position.z);
+    EXPECT_QUANTITY_EQ(expected->live.velocity.x, got->live.velocity.x);
+    EXPECT_QUANTITY_EQ(expected->live.velocity.y, got->live.velocity.y);
+    EXPECT_QUANTITY_EQ(expected->live.velocity.z, got->live.velocity.z);
+
+    // Cleared from the live author instead, the wall stands between its axis and the origin.
+    WorldState const unframed = applyActions(before, h.shot, map);
+    ProjectileState const* blocked = authorRound(unframed);
+    EXPECT_TRUE(blocked == nullptr || blocked->live.position.x != expected->live.position.x)
+        << "setup: without the frame the wall must change the round";
+}
+
+TEST(LateJudgementTest, AStickyRoundAttachedToAFrameTargetRidesTheLiveAgent) {
+    GameMap const map = flatFloor();
+    PlayerInputState const shot = shootAt(pointAt(k_target_x_mm, 0, 1000));
+    History const h = historyOf(duelWith(WeaponType::k_imploder_xs), shot, map, k_shot_lag);
+    WorldState const before = targetLeft(h);
+    WorldStepEvents events;
+    WorldState const judged = applyActions(before, h.shot, map, &events, h.frames);
+    ASSERT_EQ(events.attaches.size(), 1U) << "the round attaches to the frame target";
+    EXPECT_EQ(events.attaches[0].agent_id, k_target);
+    ProjectileState const* round = authorRound(judged);
+    ASSERT_NE(round, nullptr);
+    EXPECT_EQ(round->live.motion, ProjectileMotion::k_attached);
+    EXPECT_EQ(round->live.attached_agent, k_target);
+    Vec3Point<ExactLength> const at = find(judged, k_target).live.body.position;
+    EXPECT_QUANTITY_EQ(at.x + round->live.attach_offset.x, round->live.position.x);
+    EXPECT_QUANTITY_EQ(at.y + round->live.attach_offset.y, round->live.position.y);
+    EXPECT_QUANTITY_EQ(at.z + round->live.attach_offset.z, round->live.position.z);
+
+    WorldStepEvents plain_events;
+    applyActions(before, h.shot, map, &plain_events);
+    EXPECT_TRUE(plain_events.attaches.empty());
+}
+
+TEST(LateJudgementTest, AnUnarmedShellBouncesOffAFrameTargetAndHurtsIt) {
+    GameMap const map = flatFloor();
+    PlayerInputState const shot = shootAt(pointAt(k_target_x_mm, 0, 1000));
+    History const h = historyOf(duelWith(WeaponType::k_mortar), shot, map, k_shot_lag);
+    WorldState const before = targetLeft(h);
+    WorldStepEvents events;
+    WorldState const judged = applyActions(before, h.shot, map, &events, h.frames);
+    EXPECT_TRUE(authorHurtTargetBy(events, DamageSource::k_projectile));
+    EXPECT_TRUE(events.explosions.empty()) << "an unarmed shell does not burst on the target";
+    EXPECT_NE(authorRound(judged), nullptr) << "it bounced off and flies on";
+    PlayerState const& hit = find(judged, k_target);
+    PlayerState const& spared = find(applyActions(before, {}, map), k_target);
+    EXPECT_LT(hit.live.vitals.armor + hit.live.vitals.shield,
+              spared.live.vitals.armor + spared.live.vitals.shield);
+
+    WorldStepEvents plain_events;
+    applyActions(before, h.shot, map, &plain_events);
+    EXPECT_FALSE(authorHurtTarget(plain_events));
+}
+
+TEST(LateJudgementTest, AProximityFuseDetonatesNearAFrameTarget) {
+    GameMap const map = flatFloor();
+    // Over the target's head: no direct contact, within the proximity fuse.
+    PlayerInputState const shot = shootAt(pointAt(k_target_x_mm + 1000, 0, 2150));
+    WorldState const w0 = duelWith(WeaponType::k_grenade_launcher_s);
+    std::vector<WorldStepEvents> in_time_events;
+    inTimeOf(w0, shot, map, k_shot_lag, &in_time_events);
+    bool burst = false;
+    for (WorldStepEvents const& e : in_time_events) {
+        ASSERT_FALSE(authorHurtTargetBy(e, DamageSource::k_projectile))
+            << "setup: the round must pass without a direct hit";
+        burst = burst || !e.explosions.empty();
+    }
+    ASSERT_TRUE(burst) << "setup: in time the fuse must fire near the target";
+
+    History const h = historyOf(w0, shot, map, k_shot_lag);
+    WorldState const before = targetLeft(h);
+    WorldStepEvents events;
+    WorldState const judged = applyActions(before, h.shot, map, &events, h.frames);
+    ASSERT_EQ(events.explosions.size(), 1U);
+    ProjectileState const* left = authorRound(judged);
+    EXPECT_TRUE(left == nullptr || left->spawn.id != events.explosions[0].projectile_id)
+        << "the burst round is gone; left: " << (left ? left->spawn.id : 0) << " motion "
+        << (left ? static_cast<int>(left->live.motion) : -1) << " burst "
+        << events.explosions[0].projectile_id;
+    PlayerState const& spared = find(applyActions(before, {}, map), k_target);
+    EXPECT_GT(norm(Vec3<ExactSpeed>(find(judged, k_target).live.body.velocity -
+                                    spared.live.body.velocity)),
+              0.0 * mm / s)
+        << "the blast reaches the frame target";
+
+    WorldStepEvents plain_events;
+    WorldState const plain = applyActions(before, h.shot, map, &plain_events);
+    EXPECT_TRUE(plain_events.explosions.empty());
+    EXPECT_NE(authorRound(plain), nullptr);
+}
+
+TEST(LateJudgementTest, TheOwnersOwnLateBlastLandsOnTheInTimePath) {
+    GameMap const map = vastFlatFloor();
+    for (suit::SuitType const suit : allSuits())
+        for (int const lag : {3, 10, 19}) {
+            // A disc at its own feet.
+            WorldState const w0 = loneAuthor(suit);
+            PlayerInputState const shot = shootAt(pointAt(400, 0, 0));
+            std::vector<WorldStepEvents> in_time_events;
+            WorldState const in_time = inTimeOf(w0, shot, map, lag, &in_time_events);
+            // The in-time velocity gain on the blast's tick, against the path without the shot.
+            WorldState with = w0;
+            WorldState without = w0;
+            std::optional<Speed> dv;
+            for (int i = 0; i <= lag && !dv; ++i) {
+                WorldStepEvents e;
+                with = stepWith(with, i == 0 ? shot : PlayerInputState{}, map, &e);
+                without =
+                    stepWith(without, i == 0 ? withoutIntents(shot) : PlayerInputState{}, map);
+                for (DamageEvent const& d : e.damage) {
+                    if (d.target_agent == k_author && d.source == DamageSource::k_explosion)
+                        dv = velocityGap(with, without);
+                }
+            }
+            ASSERT_TRUE(dv.has_value()) << "setup: the blast must reach the owner within the lag";
+            ASSERT_GT(*dv, 0.0 * mm / s);
+
+            History const h = historyOf(w0, shot, map, lag);
+            WorldStepEvents events;
+            WorldState const late = applyActions(h.worlds.back(), h.shot, map, &events, h.frames);
+            ASSERT_EQ(late.tick, in_time.tick);
+            EXPECT_TRUE(events.rejected_actions.empty());
+            EXPECT_LE(gap(late, in_time),
+                      Length(0.1 * *dv * (static_cast<double>(lag) * k_physics_tick)) + 20.0 * mm)
+                << suit::displayName(suit) << " lag " << lag;
+        }
 }
 
 }  // namespace
