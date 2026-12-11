@@ -7,6 +7,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <exception>
 #include <memory>
 #include <optional>
@@ -17,8 +18,10 @@
 
 #include "gtest/gtest.h"
 #include "src/unbound/shell/session_datums.hpp"
+#include "src/unbound/world/chat.hpp"
 #include "tests/loopback/impair_relay.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/game/game_mode.hpp"
 #include "unbound/game/loadout.hpp"
 
 namespace unbound::loopback {
@@ -59,6 +62,23 @@ std::optional<std::int64_t> agentX(LoopbackHarness const& h, std::size_t who, st
     return posX(lines.front());
 }
 
+// The y of a line's `pos_mm=<x>,<y>,<z>` field, in mm; nullopt without one.
+std::optional<std::int64_t> posY(std::string const& line) {
+    auto const at = line.find("pos_mm=");
+    if (at == std::string::npos) return std::nullopt;
+    auto const comma = line.find(',', at);
+    if (comma == std::string::npos) return std::nullopt;
+    return std::stoll(line.substr(comma + 1));
+}
+
+// Waits until player `who` stands on the flat map (its `self` z is 0): a spawn starts 10 m up.
+bool waitLanded(LoopbackHarness const& h, std::size_t who) {
+    return h.waitFor(who, [&](SessionView const&) {
+        auto const lines = linesWith(h.dump(who), "self ");
+        return lines.size() == 1 && lines.front().find(",0 armor=") != std::string::npos;
+    });
+}
+
 // The agent id player `who` sees as its own.
 std::uint64_t agentOf(LoopbackHarness const& h, std::size_t who) {
     return h.view(who).local.agent_id.value_or(~std::uint64_t{0});
@@ -80,15 +100,12 @@ std::unique_ptr<LoopbackHarness> makeHarness(HostSpec spec, std::string* why) {
     if (!name) GTEST_SKIP() << "no loopback UDP here: " << name##_why
 
 // Team 1 for the host and client 1, team 2 for client 2, then everybody spawns, spread along x.
-void teamUpAndSpawn(LoopbackHarness& h, bool gap = true) {
+void teamUpAndSpawn(LoopbackHarness& h) {
     ASSERT_TRUE(h.pickTeam(0, 1));
     ASSERT_TRUE(h.spawn(0, 0.0, 0.0, k_loadout)) << "the host never spawned";
     for (std::size_t who = 1; who <= h.clientCount(); ++who) {
         auto const team = static_cast<std::uint8_t>(who == 2 ? 2 : 1);
         ASSERT_TRUE(h.pickTeam(who, team));
-        // A spawn published at once after a client's pickTeam is refused ("pick a team
-        // first"); SpawnRightAfterPickTeamSucceeds pins that, the other tests leave a gap.
-        if (gap) std::this_thread::sleep_for(milliseconds(300));
         ASSERT_TRUE(h.spawn(who, 20.0 * static_cast<double>(who), 0.0, k_loadout))
             << "client " << who << " never spawned";
     }
@@ -114,7 +131,7 @@ TEST(LoopbackHarnessTest, HostHasNoTeamAndNoBodyAtStart) {
 TEST(LoopbackHarnessTest, SpawnRightAfterPickTeamSucceeds) {
     MAKE_HARNESS(h, HostSpec{});
     ASSERT_EQ(h->addClient("one"), std::optional<std::size_t>{1});
-    teamUpAndSpawn(*h, /*gap=*/false);
+    teamUpAndSpawn(*h);  // spawn published at once after pickTeam
     EXPECT_TRUE(h->view(1).local.has_body) << h->dump(1);
 }
 
@@ -181,11 +198,7 @@ TEST(LoopbackHarnessTest, PlayedMoveWalksTheClientAndTheOtherClientSeesIt) {
     std::uint64_t const mover = agentOf(*h, 1);
     ASSERT_TRUE(
         h->waitFor(2, [&](SessionView const&) { return agentX(*h, 2, mover).has_value(); }));
-    // The host may place a team spawn above the ground: walk only once standing on the flat map.
-    ASSERT_TRUE(h->waitFor(1, [&](SessionView const&) {
-        auto const lines = linesWith(h->dump(1), "self ");
-        return lines.size() == 1 && lines.front().find(",0 armor=") != std::string::npos;
-    })) << h->dump(1);
+    ASSERT_TRUE(waitLanded(*h, 1)) << h->dump(1);
     std::optional<std::int64_t> const start = selfX(*h, 1);
     ASSERT_TRUE(start.has_value());
 
@@ -272,6 +285,56 @@ TEST(LoopbackHarnessTest, HostModeCommandReachesAClient) {
     EXPECT_TRUE(h->waitFor(1, [&](SessionView const&) {
         auto const match = linesWith(h->dump(1), "match ");
         return match.size() == 1 && match.front().rfind("match mode=ffa ", 0) == 0;
+    })) << h->dump(1);
+}
+
+TEST(LoopbackHarnessTest, RoamSpawnsAfterTeamZeroForHostAndClient) {
+    MAKE_HARNESS(h, HostSpec{.mode = ModeKind::k_roam});
+    ASSERT_TRUE(h->addClient("one").has_value());
+    ASSERT_TRUE(h->pickTeam(0, 0));
+    EXPECT_TRUE(h->spawn(0, 0.0, 0.0, k_loadout)) << h->dump(0);
+    ASSERT_TRUE(h->pickTeam(1, 0));
+    EXPECT_TRUE(h->spawn(1, 20.0, 0.0, k_loadout)) << h->dump(1);
+}
+
+TEST(LoopbackHarnessTest, SpawnStartsAboveTheSurfaceAndLands) {
+    MAKE_HARNESS(h, HostSpec{});
+    ASSERT_TRUE(h->pickTeam(0, 1));
+    ASSERT_TRUE(h->spawn(0, 0.0, 0.0, k_loadout));
+    auto const first = linesWith(h->dump(0), "self ");
+    ASSERT_EQ(first.size(), 1U);
+    EXPECT_EQ(first.front().find(",0 armor="), std::string::npos)
+        << "the body should start above the z = 0 surface: " << first.front();
+    EXPECT_TRUE(waitLanded(*h, 0)) << h->dump(0);
+}
+
+TEST(LoopbackHarnessTest, PlayedMoveFollowsTheScriptLookYaw) {
+    MAKE_HARNESS(h, HostSpec{});
+    ASSERT_TRUE(h->addClient("one").has_value());
+    teamUpAndSpawn(*h);
+    ASSERT_TRUE(waitLanded(*h, 1)) << h->dump(1);
+    auto const self = [&] { return linesWith(h->dump(1), "self ").at(0); };
+    std::int64_t const x0 = *posX(self());
+    std::int64_t const y0 = *posY(self());
+
+    EXPECT_EQ(h->play(1, "look:90,0@0,move:f:1000@0"), std::nullopt);
+    EXPECT_TRUE(h->waitFor(
+        1, [&](SessionView const&) { return *posY(self()) - y0 >= 1000; }, milliseconds(2000)))
+        << "yaw 90 did not walk client 1 along +y:\n"
+        << h->dump(1);
+    EXPECT_LT(std::abs(*posX(self()) - x0), *posY(self()) - y0)
+        << "the walk should run mostly along +y: " << self();
+    h->stop(1);
+}
+
+TEST(LoopbackHarnessTest, ServerChatLinesCarryTheServerAgentId) {
+    MAKE_HARNESS(h, HostSpec{});
+    ASSERT_TRUE(h->addClient("one").has_value());
+    teamUpAndSpawn(*h);
+    h->say(0, "/vote spec one");
+    std::string const prefix = "chat " + std::to_string(k_server_chat_agent_id) + " ";
+    EXPECT_TRUE(h->waitFor(1, [&](SessionView const&) {
+        return !linesWith(h->dump(1), prefix).empty();
     })) << h->dump(1);
 }
 
