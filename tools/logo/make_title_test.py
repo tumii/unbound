@@ -302,7 +302,8 @@ class MainTest(unittest.TestCase):
             self.assertEqual(head[12:16], b"IHDR")
             self.assertEqual(struct.unpack(">II", head[16:24]), (1920, 1080))
             with open(svg, encoding="utf-8") as fh:
-                self.assertEqual(fh.read(), t.title_svg("grab a flag", t.DEFAULT_TAGLINE, 1920, 1080))
+                self.assertEqual(fh.read(),
+                                 t.title_svg("grab a flag", t.DEFAULT_TAGLINE, 1920, 1080))
 
 
 KICKER = "today we learn about"
@@ -420,7 +421,8 @@ class KickerTest(unittest.TestCase):
             self.assertEqual(code, 0, err.getvalue())
             with open(svg, encoding="utf-8") as f:
                 doc = f.read()
-            self.assertEqual(doc, t.title_svg("jetting", t.DEFAULT_TAGLINE, 1920, 1080, kicker=KICKER))
+            self.assertEqual(doc,
+                             t.title_svg("jetting", t.DEFAULT_TAGLINE, 1920, 1080, kicker=KICKER))
             self.assertTrue(
                 [e for e in ET.fromstring(doc).iter() if (e.get("id") or "").startswith("kicker")]
             )
