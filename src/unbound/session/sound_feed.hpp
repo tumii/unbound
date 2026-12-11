@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "src/unbound/audio/sound_types.hpp"
+#include "src/unbound/client/remote_explosion_feed.hpp"
 #include "src/unbound/net/game_events.hpp"
 #include "src/unbound/replay/reader.hpp"
 #include "unbound/common/types.hpp"
@@ -152,9 +153,6 @@ inline constexpr std::int64_t k_max_remote_spread_ns = 100'000'000;
 /// \brief How long a joined client remembers an explosion it led (equals RemoteExplosionFeed's
 ///   retention), ns.
 inline constexpr std::int64_t k_led_explosion_retention_ns = 2'000'000'000;
-/// \brief A server explosion farther than this (mm) from the led one is a different outcome and
-///   plays.
-inline constexpr double k_led_explosion_match_mm = 2'000.0;
 
 /// \brief The remote explosions a joined client already played ahead of the server's event.
 class LedExplosions {
