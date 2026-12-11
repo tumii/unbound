@@ -1,0 +1,5 @@
+# s1_big.track.ubd: scene 1, the merc light's disc jump and its forward-up jet, from behind and above;
+# the rise at double speed, back to normal speed at the apex (4240).
+follow  @0 0 eye 1500,-6000,2500 at 0,5000,-1500 fov 70
+speed   @0 200
+speed   @3740 100 ramp 500
