@@ -63,4 +63,5 @@ scene06_expect s5 'final agent="deep medium" alive=1 armor=1191'
 
 scene06_capture s3_hover s3 s3_orbit 0 5000 keys 1536x1080 config
 scene06_capture s4_ground s4 s4_static 0 2600 keys 1536x1080 config
+# ISSUE 26-12-11-05 Video 06 dash segment: the note claims more than the shot shows
 scene06_capture s5_dash s5 s5_look 0 5110 keys 1536x1080 config

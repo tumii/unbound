@@ -498,6 +498,7 @@ def _segment_command(segment, sections, panel, u_tile, audio_file, audio_in_ms, 
         video_inputs = 1
         audio_index = 0
     else:
+        # ISSUE 26-12-11-04 Lesson grids: the top row starts moving before rows 2 and 3
         names = []
         audio_index = None
         for i, tile in enumerate(segment["grid"]):
