@@ -57,7 +57,7 @@ struct ServeProfile {
 ///   this thread reads its own freshly loaded copy for spawn placement. Runs until
 ///   platform::stopRequested() (platform/stop_signal.hpp: the caller installs the handlers, so
 ///   Ctrl-C or SIGTERM stops it), checked once per tick; it then logs "[serve] stopping" and
-///   returns. `upnp_enabled` (GameConfig::upnp) starts a HostPortMapping right after `port` is
+///   returns 0. `upnp_enabled` (GameConfig::upnp) starts a HostPortMapping right after `port` is
 ///   bound; returning releases that mapping (a kill that skips the handlers leaves it to expire
 ///   with its lease).
 ///   `resolveAdminPassword(serve_settings.admin_password, <random seed>)` goes to
@@ -86,10 +86,16 @@ struct ServeProfile {
 ///   profile::writeCapture to `capture.out` after the loop ends, logging "[profile] wrote
 ///   <out>/trace.json and <out>/summary.json". `capture.seconds` ends the loop that long after it
 ///   started, logged as "[serve] --profile-seconds reached".
-void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::uint16_t port,
-                        MovementConstraint session_constraint, ModeRules mode_rules,
-                        std::int32_t ctf_overtime_min, double respawn_delay_s,
-                        double spawn_reservation_distance_m, int bots, int bot_team,
-                        bool upnp_enabled, ServeProfile const& capture = {});
+///   Returns 0 after platform::stopRequested() or `capture.seconds`. An std::exception escaping
+///   one loop iteration (poll, tick, record or commands) ends the loop: "[serve] fatal: <what>"
+///   is printed instead of "[serve] stopping", an active recording is stopped and saved
+///   ("[serve] saved <name>"), the profile capture is written as on a normal stop, and 1 is
+///   returned. Anything that is not an std::exception still terminates.
+[[nodiscard]] int runDedicatedServer(GameMap const* map, ServeSettings serve_settings,
+                                     std::uint16_t port, MovementConstraint session_constraint,
+                                     ModeRules mode_rules, std::int32_t ctf_overtime_min,
+                                     double respawn_delay_s, double spawn_reservation_distance_m,
+                                     int bots, int bot_team, bool upnp_enabled,
+                                     ServeProfile const& capture = {});
 
 }  // namespace unbound
