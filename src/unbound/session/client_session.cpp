@@ -479,8 +479,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                                                  .max_resends_per_drain = 64}};
     std::int64_t reliable_now_ticks = 0;
     RemoteProjectileReconstructor remote_reconstructor(joiner_link.local_id);
-    // Remote explosions render from the reliable event stream at full rate
-    // (see client/remote_explosion_feed.hpp), not sampled from snapshots.
+    // The source of every drawn explosion: the server's from the reliable event stream at full
+    // rate plus own blasts led at their predicted tick (see client/remote_explosion_feed.hpp).
     RemoteExplosionFeed remote_explosions;
     // Redundant input buffer: we send the last N *stamped* inputs every packet
     // so the server can reconstruct every one despite loss/reorder (tick-tags
@@ -496,13 +496,13 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // (the serializer is deterministic and every field round-trips bit-exact), so both ends hold
     // the same baseline without shipping it twice.
     SnapshotIntake snapshot_intake;
-    // Sounds split by origin: your OWN shots are predicted locally and get an
-    // instant k_local fire; everyone else's shots + all explosions arrive on
-    // the reliable event stream and get a k_remote confirmation (so your disc
-    // is a crisp local fire, and its blast the server confirms is a remote
-    // explosion). Reset together on (re)spawn.
+    // Sounds split by origin: own fires and own blasts that no agent caused are led locally
+    // (k_local) at the predicted step that produced them; other own blasts, remote shots and
+    // remote blasts come from the reliable event stream (k_remote).
     // Remote explosions this client already played at the reconstructor's detonation.
     LedExplosions led_explosions;
+    // Own round blasts already led or already delivered by the server, so each is led once.
+    OwnBlastLeads own_blast_leads;
     // Every agent's last observed position, where a k_kill's death cue is placed.
     std::map<std::uint64_t, SoundVec3> kill_positions;
     // Plays each detonation of the reconstructor's last step as a remote explosion now and holds
@@ -543,7 +543,6 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         }
         session_view.observeRounds(observed);
     };
-    SoundDiffer local_sound_differ;
     // One edge-detector pass per applied snapshot, fed the snapshot's OWN deployables/tick rather
     // than client->state()'s (which also carries local prediction) -- mines are never locally
     // predicted, so the just-arrived authoritative values are exactly what a host/local pass would
@@ -565,7 +564,10 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         // Measure how far the reconcile moved the predicted ego; the
         // render-side smoother eases that delta out.
         auto const before = localAgentPositionMm(client->state(), joiner_link.local_id);
-        client->applySnapshot(snapshot, full, received.actions_received, received.complete);
+        {
+            profile::Scope const reconcile_scope("session.client_reconcile");
+            client->applySnapshot(snapshot, full, received.actions_received, received.complete);
+        }
         auto const after = localAgentPositionMm(client->state(), joiner_link.local_id);
         if (before && after) {
             smoother.onCorrection(*before, *after);
@@ -730,6 +732,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                             remote_reconstructor =
                                 RemoteProjectileReconstructor{joiner_link.local_id};
                             led_explosions.clear();
+                            own_blast_leads.clear();
                             kill_positions.clear();
                             remote_explosions.reset();
                         }
@@ -738,7 +741,6 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         // reconnect/map-change doesn't misread an already-armed/alert mine's first
                         // post-reset snapshot as a stale non-rise (see MineSoundEdges' own doc).
                         if (was_reconnect || was_map_change) mine_sound_edges.reset();
-                        local_sound_differ.reset();
                         input_history.clear();
                         smoother.reset();  // a (re)spawn is a teleport, not a correction
                         target_ns = world_ns + stamp_ticks * k_tick_ns;
@@ -910,6 +912,12 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                                  client ? client->state().agents : std::vector<PlayerState>{},
                                  nowNs(), spool.live_epoch_ns, &led_explosions)) {
                             spool.liveSounds()->push(event);
+                        }
+                        for (NetGameEvent const& event : delivered) {
+                            if (event.kind == NetEventKind::k_explosion &&
+                                event.owner == joiner_link.local_id) {
+                                own_blast_leads.hold(event.projectile_id, nowNs());
+                            }
                         }
                         break;
                     }
@@ -1160,22 +1168,44 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             // tick-tag is what the server applies it at.
             std::optional<profile::Scope> predict_scope;
             predict_scope.emplace("session.client_predict");
-            PlayerInputState const input = input_buffer->consume();
             target_ns += k_tick_ns;
+            // A pass with no step due consumes nothing, so its latched presses carry over; the
+            // consumed edges reach the pass's first step only.
+            PlayerInputState consumed;
+            std::int64_t pass_now_ns = 0;
+            if (toNanos(client->tick()) < target_ns) {
+                consumed = input_buffer->consume();
+                pass_now_ns = nowNs();
+            }
             for (int steps = 0;
                  steps < k_max_predict_steps_per_loop && toNanos(client->tick()) < target_ns;
                  ++steps) {
                 std::vector<AgentDebugSample> predicted_debug;
+                std::int64_t const step_play_at_ns = pass_now_ns + steps * k_tick_ns;
                 // ISSUE 26-07-03-02 Predict own shots client-side and roll back rejected placements
-                PredictedTick const predicted = client->predict(input, &predicted_debug);
+                PredictedTick const predicted = client->predict(
+                    steps == 0 ? consumed : withoutEdges(consumed), &predicted_debug);
                 if (predicted.local_hit) {
-                    spool.liveSounds()->push(
-                        hitSoundEvent(SoundKind::k_hit_local, nowNs(), spool.live_epoch_ns));
+                    spool.liveSounds()->push(hitSoundEvent(SoundKind::k_hit_local, step_play_at_ns,
+                                                           spool.live_epoch_ns));
                 }
                 for (SoundEvent const& event :
                      meleeSwingSounds(predicted.melee_swings, client->state().agents,
-                                      SoundOrigin::k_local, nowNs(), spool.live_epoch_ns)) {
+                                      SoundOrigin::k_local, step_play_at_ns, spool.live_epoch_ns)) {
                     spool.liveSounds()->push(event);
+                }
+                OwnStepCues const cues = ownStepCues(
+                    predicted.fires, predicted.explosions, predicted.local_blocked_hit,
+                    client->state().agents, step_play_at_ns, spool.live_epoch_ns, &own_blast_leads);
+                for (SoundEvent const& event : cues.sounds) spool.liveSounds()->push(event);
+                for (ExplosionEvent const& blast : cues.led) {
+                    led_explosions.lead(blast.projectile_id, toSoundVec3(blast.position),
+                                        step_play_at_ns);
+                    Explosion predicted_blast;
+                    predicted_blast.position = blast.position;
+                    predicted_blast.source_weapon = blast.weapon;
+                    predicted_blast.spawn_timestamp = blast.tick;
+                    remote_explosions.lead(blast.projectile_id, predicted_blast);
                 }
                 {
                     // The ledger sees what the renderer draws: remote rounds from the
@@ -1227,9 +1257,10 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
 
         // Render predicted agents (smooth local ego) but authoritative remote
         // entities: remote projectiles from RemoteProjectileReconstructor,
-        // remote explosions from RemoteExplosionFeed -- both reconstructed at
-        // full rate from reliable events (their own headers explain the
-        // tick-stamping), never sampled from 20 Hz snapshots.
+        // explosions from RemoteExplosionFeed -- the server's from reliable
+        // events at full rate plus own blasts led at their predicted tick
+        // (their own headers explain the tick-stamping), never sampled from
+        // 20 Hz snapshots.
         //
         // OWN-SHOT PREDICTION: projectiles owned by the local agent render
         // from the PREDICTED world -- the sim already simulates them at 100 Hz
@@ -1242,12 +1273,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         for (ProjectileState const& p : render_world.projectiles) {
             if (p.spawn.owner == joiner_link.local_id) own_shots.push_back(p);
         }
-        // Own shots fire instantly (predicted): a local-origin sound the tick
-        // they spawn, before the server ever confirms them.
-        local_sound_differ.emit(own_shots, {}, render_world.agents, SoundOrigin::k_local, nowNs(),
-                                spool.live_epoch_ns, spool.liveSounds());
-        // Overwrite wholesale (never merged): the feed is the sole source of
-        // remote explosions (see client/remote_explosion_feed.hpp).
+        // Overwrite wholesale (never merged): the feed is the source of every
+        // drawn explosion, the server's plus own blasts led at their predicted
+        // tick (see client/remote_explosion_feed.hpp).
         remote_explosions.prune(client->tick());
         render_world.explosions = remote_explosions.explosions();
         if (!reconstructor_stepped) {
@@ -1267,6 +1295,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             observe_rounds(client->state());
         }
         led_explosions.prune(nowNs());
+        own_blast_leads.prune(nowNs());
         recordDeducedBounces(own_bounces, remote_bounces, joiner_link.map_generation, replay);
         for (SoundEvent const& event :
              bounceSoundEvents(own_bounces, SoundOrigin::k_local, nowNs(), spool.live_epoch_ns)) {
