@@ -26,7 +26,8 @@ namespace {
 
 using namespace mp_units::si::unit_symbols;
 
-constexpr double k_m = 1000.0;  // mm per m
+/// Millimetres per metre.
+constexpr double k_m = 1000.0;
 
 // Documented in the generator: valley centres, half width.
 constexpr double k_valley_centres_m[] = {-40.0, 0.0, 40.0};
