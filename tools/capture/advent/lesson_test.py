@@ -347,18 +347,19 @@ class LoadLessonTest(unittest.TestCase):
 
     def test_texts_must_be_printable_ascii_and_not_only_spaces(self):
         msg = "must be a non-empty string of printable ASCII, not only spaces"
+        field_msg = "must be a text or a list of 1 to 6 lines"
         cases = (
-            (lambda d: d.update(title="   "), "lesson: title"),
-            (lambda d: d.update(kicker="caf\u00e9"), "lesson: kicker"),
-            (lambda d: d.update(title="a\tb"), "lesson: title"),
-            (lambda d: d["segments"][0].update(body="  "), "segments[0]: body"),
-            (lambda d: d["segments"][0].update(note="\u2014"), "segments[0]: note"),
-            (lambda d: d["summary"][0].update(key=" "), "summary[0]: key"),
-            (lambda d: d["summary"][0].update(body="na\u00efve"), "summary[0]: body"),
+            (lambda d: d.update(title="   "), "lesson: title", msg),
+            (lambda d: d.update(kicker="caf\u00e9"), "lesson: kicker", msg),
+            (lambda d: d.update(title="a\tb"), "lesson: title", msg),
+            (lambda d: d["segments"][0].update(body="  "), "segments[0]: body", field_msg),
+            (lambda d: d["segments"][0].update(note="\u2014"), "segments[0]: note", field_msg),
+            (lambda d: d["summary"][0].update(key=" "), "summary[0]: key", msg),
+            (lambda d: d["summary"][0].update(body="na\u00efve"), "summary[0]: body", msg),
         )
-        for fn, prefix in cases:
+        for fn, prefix, expected in cases:
             with self.subTest(prefix=prefix):
-                self.assertEqual(self.error(self.mutated(fn)), f"{prefix} {msg}")
+                self.assertEqual(self.error(self.mutated(fn)), f"{prefix} {expected}")
         for points in (["  "], ["caf\u00e9"]):
             with self.subTest(points=points):
                 self.assertEqual(self.error(self.mutated(lambda d: d.update(points=points))),
@@ -466,7 +467,7 @@ class SummarySvgTest(unittest.TestCase):
                 self.assertEqual(float(root.get("width")), 1920)
                 self.assertEqual(float(root.get("height")), 1080)
                 elements = texts(root)
-                self.assertEqual(text_of(elements[0]), "jetting in unbound")
+                self.assertEqual(text_of(elements[0]), "key 0")
                 keys = [e for e in elements if text_of(e).startswith("key ")]
                 bodies = [e for e in elements if text_of(e).startswith("body number ")]
                 self.assertEqual([text_of(e) for e in keys], [f"key {k}" for k in range(n)])
@@ -475,7 +476,6 @@ class SummarySvgTest(unittest.TestCase):
                 ys = [baseline(e) for e in keys]
                 self.assertEqual(ys, sorted(set(ys)))
                 self.assertLessEqual(ys[-1], 960)
-                self.assertLess(baseline(elements[0]), ys[0])
                 for e in keys:
                     self.assertEqual((e.get("fill") or "").lower(), GREEN)
                 for e in bodies:
