@@ -1,0 +1,8 @@
+# s4_fast.track.ubd: scene 4, the fast core medium in first person through the lift and the first second
+# of the lock; a cut to a chase camera on the open side, behind and above, the wall beside the rider; the
+# level ride at double speed; at the jump a smooth blend to a fixed eye, and the rider jets away from it.
+pov     @0 0
+chase   @11000 0 eye -5000,-7000,2500 at 0,6000,0 fov 70
+speed   @10500 200 ramp 200
+speed   @12500 100 ramp 200
+pose    @12850 smooth 500 eye 75000,-117000,10000 at 130000,-117000,8000 fov 70

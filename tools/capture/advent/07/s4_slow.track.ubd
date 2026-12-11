@@ -1,0 +1,7 @@
+# s4_slow.track.ubd: scene 4, a fixed eye 24 m out from the face on the open side turning to follow the
+# slow core medium: the end of the lift and the lock at normal speed, the hang while the lock's jets drain
+# its energy at 400 % and 200 %, then the slide down the face and the drop at normal speed.
+look_at @0 0 eye 15000,-100000,13000 fov 70
+speed   @3900 400 ramp 500
+speed   @10000 200 ramp 300
+speed   @14000 100 ramp 300
