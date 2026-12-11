@@ -74,10 +74,20 @@ void RemoteExplosionFeed::prune(TickPoint now_tick) {
     if (m_tracked.size() != before) rebuild();
 }
 
-std::vector<Explosion> RemoteExplosionFeed::presented(TickPoint now) {
+std::vector<Explosion> RemoteExplosionFeed::presented(TickPoint now,
+                                                      std::span<RoundClock const> clocks) {
+    for (Tracked& t : m_tracked) {
+        for (RoundClock const& c : clocks) {
+            if (c.projectile_id == t.projectile_id) t.bound = c.clock;
+        }
+    }
     std::vector<Explosion> out;
     out.reserve(m_tracked.size());
     for (Tracked& t : m_tracked) {
+        if (!t.first_shown.has_value() && t.bound.has_value() &&
+            presentedTick(*t.bound, now) < t.explosion.spawn_timestamp) {
+            continue;
+        }
         if (!t.first_shown.has_value()) t.first_shown = now;
         NanosecondI64 const lag = *t.first_shown - t.explosion.spawn_timestamp;
         Explosion shown = t.explosion;
