@@ -4,9 +4,11 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include <vector>
 
 #include "src/unbound/client/game_client.hpp"
+#include "src/unbound/physics/late_action.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/sync/serialization.hpp"
@@ -417,6 +419,215 @@ TEST(ClientActionsTest, AnInputReusedForTwoPredictStepsDashesOnce) {
     std::size_t const second = dashCount(client.predict(in));
     EXPECT_EQ(first, 1U);
     EXPECT_EQ(second, 0U);
+}
+
+// --- late judgement in the replay ---
+
+PlayerInputState aimedFireInput() {
+    PlayerInputState in = fireInput();
+    in.controls.aim_target = Vec3Point<ExactLength>{2000 * mm, 0 * mm, 1200 * mm};
+    return in;
+}
+
+auto poolsOf(WorldState const& w, std::uint64_t id) {
+    PlayerState const* a = findAgent(w, id);
+    EXPECT_NE(a, nullptr);
+    return a == nullptr ? 0 : a->live.vitals.armor + a->live.vitals.shield;
+}
+
+std::vector<LateJudgeFrame> framesOf(std::vector<WorldState> const& worlds) {
+    std::vector<LateJudgeFrame> frames;
+    for (WorldState const& w : worlds) frames.push_back(LateJudgeFrame{w.tick, w.agents});
+    return frames;
+}
+
+// The server rule, independently: from `start`, step every predicted tick with its controls,
+// its actions in time except `late`, which applies at `applied_at`; the remote (if any) idles.
+// The step that applies `late` is judged against every world of the chain before it.
+WorldState serverRuleChain(GameMap const& map, WorldState const& start,
+                           std::vector<PredictedTick> const& ticks, AgentAction const& late,
+                           TickPoint applied_at) {
+    std::vector<WorldState> worlds{start};
+    for (PredictedTick const& t : ticks) {
+        if (t.controls.tick <= start.tick) continue;
+        std::vector<AgentAction> actions;
+        for (AgentAction const& a : t.actions) {
+            if (a.seq != late.seq) actions.push_back(a);
+        }
+        std::vector<LateJudgeFrame> frames;
+        if (t.controls.tick == applied_at) {
+            actions.push_back(late);
+            frames = framesOf(worlds);
+        }
+        WorldInput wi;
+        wi.agent_inputs.push_back(AgentInput(t.controls, actions));
+        if (worlds.back().agents.size() > 1) {
+            wi.agent_inputs.push_back(AgentInput(PlayerControls{}, std::vector<AgentAction>{}));
+        }
+        worlds.push_back(
+            stepWorld(worlds.back(), wi, map, nullptr, nullptr, nullptr, std::nullopt, frames));
+    }
+    return worlds.back();
+}
+
+TEST(ClientLateJudgementTest, AnAppliedLateJumpOfALoneAuthorReplaysAsTheServerRuleSteps) {
+    GameMap const map = flatFloor();
+    WorldState w0;
+    w0.agents = {standing(k_local, -2000.0)};
+    GameClient client(map, k_local, w0, 256);
+    std::vector<PredictedTick> ticks;
+    ticks.push_back(client.predict(PlayerInputState{}));
+    PlayerInputState jump;
+    jump.intents.jump_pressed = true;
+    ticks.push_back(client.predict(jump));
+    for (int t = 0; t < 8; ++t) ticks.push_back(client.predict(PlayerInputState{}));
+    AgentAction const* hop = nullptr;
+    for (AgentAction const& a : ticks[1].actions) {
+        if (a.kind == ActionKind::k_jump) hop = &a;
+    }
+    ASSERT_NE(hop, nullptr);
+
+    ActionVerdict v;
+    v.seq = hop->seq;
+    v.kind = VerdictKind::k_applied_late;
+    v.applied_at = ticks[5].controls.tick;
+    client.applyVerdicts({v});
+    ASSERT_LT(w0.tick, hop->tick);
+    client.applySnapshot(w0);
+
+    EXPECT_EQ(bytesOf(client.state()),
+              bytesOf(serverRuleChain(map, w0, ticks, *hop, v.applied_at)));
+}
+
+TEST(ClientLateJudgementTest, AnAppliedLateShotAtAStillRemoteReplaysAsTheServerRuleSteps) {
+    GameMap const map = flatFloor();
+    WorldState const w0 = twoAgents();
+    GameClient client(map, k_local, w0, 256);
+    std::vector<PredictedTick> ticks;
+    ticks.push_back(client.predict(PlayerInputState{}));
+    ticks.push_back(client.predict(aimedFireInput()));
+    for (int t = 0; t < 10; ++t) ticks.push_back(client.predict(PlayerInputState{}));
+    AgentAction const* shot = firstFire(ticks[1]);
+    ASSERT_NE(shot, nullptr);
+
+    ActionVerdict v;
+    v.seq = shot->seq;
+    v.kind = VerdictKind::k_applied_late;
+    v.applied_at = ticks[7].controls.tick;
+    client.applyVerdicts({v});
+    ASSERT_LT(w0.tick, shot->tick);
+    client.applySnapshot(w0);
+
+    WorldState const expected = serverRuleChain(map, w0, ticks, *shot, v.applied_at);
+    EXPECT_EQ(bytesOf(client.state()), bytesOf(expected));
+    EXPECT_LT(poolsOf(client.state(), k_remote), poolsOf(w0, k_remote)) << "the remote was hit";
+}
+
+TEST(ClientLateJudgementTest,
+     AnInFlightLateShotIsJudgedAgainstThePredictedWorldsBeforeTheSnapshot) {
+    GameMap const map = flatFloor();
+    WorldState const w0 = twoAgents();
+    GameClient client(map, k_local, w0, 256);
+    std::vector<PredictedTick> ticks;
+    std::vector<WorldState> predicted;
+    for (int t = 0; t < 12; ++t) {
+        ticks.push_back(client.predict(t == 2 ? aimedFireInput() : PlayerInputState{}));
+        predicted.push_back(client.state());
+    }
+    AgentAction const* shot = firstFire(ticks[2]);
+    ASSERT_NE(shot, nullptr);
+
+    // The server has not received the shot when it produces S, several ticks after the shot.
+    constexpr std::size_t k_snapshot_ticks = 6;
+    WorldState snapshot = w0;
+    for (std::size_t t = 0; t < k_snapshot_ticks; ++t) {
+        WorldInput wi;
+        wi.agent_inputs = {AgentInput(ticks[t].controls, std::vector<AgentAction>{}),
+                           AgentInput(PlayerControls{}, std::vector<AgentAction>{})};
+        snapshot = stepWorld(snapshot, wi, map);
+    }
+    ASSERT_GT(snapshot.tick, shot->tick);
+    client.applySnapshot(snapshot, true, shot->seq - 1);
+
+    // Independently: from S, the shot late at S + 1 judged against the predicted worlds before S
+    // (the client's own, in which the shot hit in time) and S itself; then the rest.
+    std::vector<WorldState> frames_before;
+    for (WorldState const& w : predicted) {
+        if (w.tick < snapshot.tick) frames_before.push_back(w);
+    }
+    std::vector<WorldState> worlds{snapshot};
+    for (std::size_t i = k_snapshot_ticks; i < ticks.size(); ++i) {
+        std::vector<AgentAction> actions;
+        std::vector<LateJudgeFrame> frames;
+        std::vector<WorldState> judged;
+        if (i == k_snapshot_ticks) {
+            actions.push_back(*shot);
+            judged = frames_before;
+            judged.push_back(snapshot);
+            frames = framesOf(judged);
+        }
+        WorldInput wi;
+        wi.agent_inputs = {AgentInput(ticks[i].controls, actions),
+                           AgentInput(PlayerControls{}, std::vector<AgentAction>{})};
+        worlds.push_back(
+            stepWorld(worlds.back(), wi, map, nullptr, nullptr, nullptr, std::nullopt, frames));
+    }
+    EXPECT_EQ(bytesOf(client.state()), bytesOf(worlds.back()));
+}
+
+TEST(ClientLateJudgementTest, ALateShotTheServerAppliedReconcilesAsANoOpOnceTheServerPassedIt) {
+    GameMap const map = flatFloor();
+    GameServer server(map, Slice{}, k_server_history_capacity);
+    std::uint64_t const local = server.addAgent(standing(0, -2000.0));
+    std::uint64_t const remote = server.addAgent(standing(0, 2000.0));
+    server.setAuthored(local);
+    GameClient client(map, local, server.state(), 256);
+    // Snapshots carry no loadouts; the app hands them to the client as the server lists them.
+    for (PlayerState const& a : server.state().agents) {
+        client.setAgentLoadout(a.spawn.agent_id, a.spawn.loadout);
+    }
+    auto const pools0 = poolsOf(server.state(), remote);
+
+    std::vector<PredictedTick> ticks;
+    auto const step = [&](PlayerInputState in) {
+        PredictedTick const p = client.predict(in);
+        ticks.push_back(p);
+        server.queueControls(local, p.controls);
+        server.tick();
+        return p;
+    };
+    for (int t = 0; t < 2; ++t) ASSERT_TRUE(step(PlayerInputState{}).actions.empty());
+    WorldState const before_shot = deserializeWorldState(server.snapshot());
+    PredictedTick const shot_tick = step(aimedFireInput());
+    AgentAction const* shot = firstFire(shot_tick);
+    ASSERT_NE(shot, nullptr);
+    constexpr int k_lateness = 5;
+    for (int t = 0; t < k_lateness; ++t) (void)step(PlayerInputState{});
+
+    server.queueActions(local, {*shot});
+    std::vector<std::pair<std::uint64_t, ActionVerdict>> const verdicts =
+        server.takeActionVerdicts();
+    ASSERT_EQ(verdicts.size(), 1U);
+    ASSERT_EQ(verdicts[0].second.kind, VerdictKind::k_applied_late);
+    client.applyVerdicts({verdicts[0].second});
+    client.applySnapshot(before_shot);
+    for (int t = 0; t < 3; ++t) (void)step(PlayerInputState{});
+    ASSERT_GT(server.state().tick, verdicts[0].second.applied_at);
+
+    std::vector<std::byte> const before = bytesOf(client.state());
+    // The server rule from the same snapshot (loadouts as the client holds them).
+    WorldState start = before_shot;
+    for (PlayerState& a : start.agents) {
+        PlayerState const* now = findAgent(server.state(), a.spawn.agent_id);
+        ASSERT_NE(now, nullptr);
+        a.spawn.loadout = now->spawn.loadout;
+    }
+    EXPECT_EQ(bytesOf(client.state()),
+              bytesOf(serverRuleChain(map, start, ticks, *shot, verdicts[0].second.applied_at)));
+    EXPECT_LT(poolsOf(client.state(), remote), pools0);
+    client.applySnapshot(deserializeWorldState(server.snapshot()));
+    EXPECT_EQ(bytesOf(client.state()), before);
+    EXPECT_LT(poolsOf(client.state(), remote), pools0);
 }
 
 }  // namespace
