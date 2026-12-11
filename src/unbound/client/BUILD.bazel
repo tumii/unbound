@@ -298,7 +298,6 @@ cc_library(
         "//unbound/kinematics:buckler_dome",
         "//unbound/kinematics:projectile",
         "//unbound/kinematics:suit",
-        "//unbound/kinematics:volume",
         "//unbound/kinematics:weapon_pose",
         "//unbound/state:agent",
         "//unbound/state:projectile",
