@@ -257,6 +257,7 @@ void runPhysicsThread(
     std::int64_t last_applied_snapshot_ns = -1;
     std::int64_t target_client_ns = 0;  // the predicted tick the client paces toward
     CorrectionSmoother smoother;
+    OwnRoundOffsets own_round_offsets;
     // Single machine: the rendered world is this machine's own truth, so all
     // its fire/explosion sounds are local-origin.
     SoundDiffer sound_differ;
@@ -287,6 +288,7 @@ void runPhysicsThread(
         last_applied_snapshot_ns = -1;
         target_client_ns = toNanos(server.state().tick) + client_lead_ticks * k_tick_ns;
         smoother.reset();
+        own_round_offsets.reset();
         sound_differ.reset();
     };
     if (networked) rebuild_client();
@@ -697,9 +699,14 @@ void runPhysicsThread(
         // Projectile pruning (despawned/expired) is stepWorld's job, done at the
         // *start* of the next tick -- so an impact this tick is still published
         // (and rendered/trailed) at its true impact point first.
-        RenderOffset const ego_offset = smoother.advanceTick();
+        RenderSmoothing smoothing;
+        if (networked) {
+            smoothing.ego = smoother.advanceTick();
+            own_round_offsets.advanceTick(client->state(), k_ego_agent_id, smoothing.ego);
+            smoothing.rounds = own_round_offsets.offsets();
+        }
         session_view.setWorld(
-            rendered_world(), k_ego_agent_id, RenderSmoothing{.ego = ego_offset},
+            rendered_world(), k_ego_agent_id, smoothing,
             sessionBodilessKind(server.matchStateData(), session_team, /*has_id=*/true,
                                 worldHasAgent(rendered_world(), k_ego_agent_id),
                                 watching_by_choice),
