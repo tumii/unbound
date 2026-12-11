@@ -59,6 +59,7 @@ py_test(
         ":assemble",
         ":lesson",
         "//tools/clip_edit:edit",
+        "//tools/logo:make_title",
     ],
 )
 
