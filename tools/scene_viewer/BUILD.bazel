@@ -653,3 +653,9 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# Scene scripts whose `# expect` lines scene_trace checks (scene_test.bzl).
+scene_trace_test(
+    name = "trace_h_fall_landing_expect_test",
+    scene = "scenes/trace_h_fall_landing.sh",
+)
