@@ -87,7 +87,8 @@ LoopbackHarness::LoopbackHarness(HostSpec spec)
     host.thread = std::jthread(
         runHostThread, &host.input, &host.view, &host.respawn, &host.identity, &host.constraint,
         &host.team, &host.suicide, &host.chat, &host.sounds, &host.scenes, &m_map, initial, Slice{},
-        identity, serve, port, freeHeading(), rulesFor(m_spec.mode),
+        identity, serve, port, freeHeading(),
+        withRuleOverlay(rulesFor(m_spec.mode), m_spec.rule_overlay),
         /*ctf_overtime_min=*/0, m_spec.respawn_delay_s, /*spawn_reservation_distance_m=*/5.0,
         m_spec.bots, m_spec.bot_team, /*upnp_enabled=*/false, /*replay_buffer=*/nullptr,
         /*playback_commands=*/nullptr, /*spawn_release_buffer=*/nullptr,
