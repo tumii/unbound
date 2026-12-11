@@ -696,3 +696,28 @@ scene_trace_test(
     name = "ski_board_e_lock_steer_expect_test",
     scene = "scenes/ski_board_e_lock_steer.sh",
 )
+
+scene_trace_test(
+    name = "trace_i_level_dash_expect_test",
+    scene = "scenes/trace_i_level_dash.sh",
+)
+
+scene_trace_test(
+    name = "trace_j_up_dash_expect_test",
+    scene = "scenes/trace_j_up_dash.sh",
+)
+
+scene_trace_test(
+    name = "trace_k_hover_drain_expect_test",
+    scene = "scenes/trace_k_hover_drain.sh",
+)
+
+scene_trace_test(
+    name = "trace_l_hover_brake_expect_test",
+    scene = "scenes/trace_l_hover_brake.sh",
+)
+
+scene_trace_test(
+    name = "trace_m_step_up_expect_test",
+    scene = "scenes/trace_m_step_up.sh",
+)
