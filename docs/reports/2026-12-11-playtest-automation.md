@@ -1,4 +1,4 @@
-Next: D11, O2
+Next: D14, O2
 
 # Playtest automation series
 
@@ -16,6 +16,9 @@ Runway: PLAN-RUNWAY-playtest-automation. Pieces in the runway's order, starting 
 - D8: PA-2 round 1 sends the reflowed header (M1) to the coder with the reviewer's doc nits riding along, and the drift guard's 9 missing agent fields (M2) to the tester.
 - D9: the comment-only round-1 commit on PA-2 was read by the orchestrator instead of a second reviewer run; the tester's drift-guard fix was checked field by field against the review's list.
 - D10: on the developer's word the whole runway runs; the planner session planner-12-11 plans the pieces in order (PA-3a and the first PA-12 route (a) pass first, as two parallel lanes) and reports each ready plan to the orchestrator.
+- D11: no game version cut at the runway's per-plan merges; at the runway's end the orchestrator appends a `k_game_versions` row only if a kernel hash, the snapshot format, the replay layout or a net message layout changed since 2650B (ORCHESTRATION, "Game version cut").
+- D12: from the MOV merge on the run is unattended; the orchestrator keeps asking planner-12-11 for the next plan until the runway is through, then moves on to the netcode "feels local" runway.
+- D13: PA-3a's `pickTeam` cannot confirm a joining client's team (no agent id before a body, so `server_team` stays 0); for clients it returns once the request is published and the team is asserted after `spawn` (option (a) of the coder's three), host unchanged.
 
 ## Open points
 
@@ -52,6 +55,25 @@ MERGED 4e3dd72, 997 unit + 22 smoke tests.
 - plan file: deleted; runway PA-2 section trimmed to follow-ups, State updated.
 - worktree and branch: removed.
 - journals: none.
+
+### PLAN-pa12-mov-a1 (PA-12, MOV route a)
+
+Five scene scripts with expectations (level dash, up-dash, hover drain, hover brake, step-up), each a `scene_trace_test`; the PLAYTEST numbers they check are gone from P-MOV-23, P-MOV-33 and P-MOV-30. Coder_low, no tester (the plan's contract is the scene tests), reviewer_low mergeable; at its word P-MOV-30 keeps step-up at walk and skiing in and P-MOV-33 keeps "no sink while braking, then hangs still" from a ski, which the head-on run scenes do not cover.
+
+MERGED def585b, 1002 unit + 22 smoke tests.
+- STATUS: unchanged.
+- status/maps.md: touched, scenes with expectations.
+- issues: unchanged.
+- PLAYTEST: touched, P-MOV-23, P-MOV-33, P-MOV-30 reduced; 843 open steps (bullets, not steps, retired).
+- KEYS, MAP: unchanged (no binding, no module).
+- plan file: deleted; runway State updated.
+- worktree and branch: removed.
+- journals: none.
+
+### PLAN-pa12-mov-a2
+Three scene expectations (trace_n hill fall line, trace_o hill lock, trace_p wall lock by look direction) retire P-MOV-21 bullets 1, 2, 4 and the look part of P-MOV-13 bullet 1; the human keeps the drop with speed over the edge and a lock formed while moving. reviewer_low mergeable first pass, no tester (scene targets are the tests). coder_low 5 tool calls / 70 s, reviewer_low 5 / 51 s, 2 files changed.
+MERGED e8af07d, 1005 unit + 22 smoke pass, unused/dep/docs exit 0.
+Checklist: STATUS unchanged (scene list lives in status/maps); status/maps touched: scene viewer bullet list; issues touched: 88 (turn case releases the lock under held input, Decide), 89 (stale ski_board_b lock times); PLAYTEST touched: P-MOV-21, P-MOV-13; KEYS unchanged: no bindings; MAP unchanged: no new headers; plan deleted; runway state line touched; worktree removed; journals none.
 
 ## Points of attention
 

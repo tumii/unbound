@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+# ISSUE 26-12-11-89 the lock-start times below are stale (trace: 180 / 300 / 410 ms)
 
 # The wall lock: each suit stands beside a 2 m box (`--box` ahead along +x, `--box-yaw 90`, its near
 # face about 200 mm beyond the suit's capsule), looks along the face (+y, the face on the right),
