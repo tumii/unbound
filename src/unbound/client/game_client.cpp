@@ -3,23 +3,72 @@
 #include "src/unbound/client/game_client.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <limits>
 #include <memory>
 #include <utility>
 
+#include "src/unbound/net/game_events.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/physics/action_gate.hpp"
 #include "src/unbound/physics/flag_step.hpp"
 #include "src/unbound/physics/physics_world.hpp"
+#include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "unbound/common/weapon/weapons.hpp"
+#include "unbound/game/deployable.hpp"
 #include "unbound/kinematics/presentation_fold.hpp"
+#include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
 
 namespace unbound {
+
+namespace {
+
+/// \brief The distance (mm) between `a` and `b`.
+double distanceMm(Vec3Point<ExactLength> const& a, Vec3Point<ExactLength> const& b) {
+    double const dx =
+        static_cast<double>(toMillimeters(a.x)) - static_cast<double>(toMillimeters(b.x));
+    double const dy =
+        static_cast<double>(toMillimeters(a.y)) - static_cast<double>(toMillimeters(b.y));
+    double const dz =
+        static_cast<double>(toMillimeters(a.z)) - static_cast<double>(toMillimeters(b.z));
+    return std::sqrt(dx * dx + dy * dy + dz * dz);
+}
+
+/// \brief Whether `explosion` is a blast of `local_agent`'s that PredictedTick::explosions
+///   reports, judged on the stepped world `after` and the agents `before_agents` of the world
+///   before the step.
+/// \detail Applies PredictedTick::explosions' rules: owner, agent-minted id, round present in
+///   `after`, no struck agent, not attached, and the proximity clearance against every pre-step
+///   agent when the round's proximity radius at the event tick is live.
+bool leadableOwnBlast(ExplosionEvent const& explosion, std::uint64_t local_agent,
+                      WorldState const& after, std::vector<PlayerState> const& before_agents) {
+    if (explosion.owner != local_agent) return false;
+    if ((explosion.projectile_id & game::k_deployable_projectile_id_flag) != 0) return false;
+    auto const round = std::ranges::find_if(after.projectiles, [&](ProjectileState const& p) {
+        return p.spawn.id == explosion.projectile_id;
+    });
+    if (round == after.projectiles.end()) return false;
+    if (round->scratch.struck_agent.has_value()) return false;
+    if (round->live.motion == ProjectileMotion::k_attached) return false;
+    double const reach = toMillimetersF64(contactRule(*round, explosion.tick).proximity_radius);
+    if (reach <= 0.0) return true;
+    double const travel = distanceMm(round->live.position, round->live.prev_position);
+    for (PlayerState const& agent : before_agents) {
+        double const height = toMillimetersF64(suitCapsule(agent.spawn.suit_type).heightMm());
+        Vec3Point<ExactLength> centre = agent.live.body.position;
+        centre.z += static_cast<std::int64_t>(std::llround(height / 2.0)) * mm;
+        double const bound = reach + height / 2.0 + travel + k_proximity_lead_clearance_mm;
+        if (distanceMm(round->live.position, centre) <= bound) return false;
+    }
+    return true;
+}
+
+}  // namespace
 
 GameClient::GameClient(GameMap map, std::uint64_t local_agent_id, WorldState initial,
                        std::size_t input_log_capacity, std::uint64_t first_action_seq)
@@ -88,6 +137,12 @@ PredictedTick GameClient::predict(PlayerInputState local_input,
     WorldState next = stepWorld(m_world, buildInput(AgentInput{local_input}), *m_map,
                                 /*timing_out=*/nullptr, &events, debug_out);
     m_presentation = foldWorldPresentation(m_presentation, m_world, next, events);
+    std::vector<ExplosionEvent> led_explosions;
+    for (ExplosionEvent const& explosion : events.explosions) {
+        if (leadableOwnBlast(explosion, m_local_agent_id, next, m_world.agents)) {
+            led_explosions.push_back(explosion);
+        }
+    }
     m_world = std::move(next);
     notePredictedDamage(events, m_world.tick);
     PredictedTick predicted;
@@ -111,6 +166,11 @@ PredictedTick GameClient::predict(PlayerInputState local_input,
     for (MeleeSwingEvent const& swing : events.melee_swings) {
         if (swing.owner == m_local_agent_id) predicted.melee_swings.push_back(swing);
     }
+    for (FireEvent const& fire : events.fires) {
+        if (fire.owner == m_local_agent_id) predicted.fires.push_back(fire);
+    }
+    predicted.local_blocked_hit = blockedHitFor(events, m_local_agent_id).has_value();
+    predicted.explosions = std::move(led_explosions);
     m_input_log.emplace_back(m_world.tick, local_input.controls);
     while (m_input_log.size() > m_log_capacity) m_input_log.pop_front();
     while (m_action_log.size() > m_log_capacity * k_max_actions_per_message) {
