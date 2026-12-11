@@ -44,7 +44,9 @@ namespace unbound {
 ///   (`serve_settings.map_name`) is published via `SessionViewBuilder::setSession` at start and
 ///   again on every `/map` command this session's chat accepts, alongside
 ///   `GameHost::changeMap` -- the same view a joining client learns the served map from.
-///   `serve_settings.admin_password` goes to GameHost::setAdminPassword before the first poll.
+///   `resolveAdminPassword(serve_settings.admin_password, <random seed>)` goes to
+///   GameHost::setAdminPassword before the first poll, and `adminPasswordLine` of it is printed
+///   right after the hosting banner (prefix "[net] ").
 ///   Every server command executes here exactly as runDedicatedServer
 ///   (session/dedicated_server.hpp) describes, over the same roster; a forced `/spec` or `/team` of
 ///   the host's own ego increments `LocalPlayerView::forced_team_moves`, and `/mode` republishes

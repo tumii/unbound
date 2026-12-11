@@ -403,7 +403,9 @@ constexpr std::array<std::pair<std::string_view, std::string_view>, 31> k_field_
     {"replay_fidelity", "Detail of the replays this server records: low or high."},
     {"net_port", "Port the server listens on."},
     {"upnp", "Try a UPnP port forward for net_port on start; released on a clean stop."},
-    {"admin_password", "Password for /admin <password> in chat; empty turns admin login off."},
+    {"admin_password",
+     "Password for /admin <password> in chat; empty: a random one is made at start and printed; "
+     "off: no admin login."},
     {"server_clamp",
      "none: free heading. y0: every client is clamped to the shared y=0 slice. no_slice: free "
      "heading, and clients may not use the 2D slice view."},
