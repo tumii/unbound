@@ -827,7 +827,7 @@ bool GameHost::forceTeam(std::uint64_t agent_id, std::uint8_t team) {
     if (joiner == nullptr && !is_local_ego) return false;
     if (!m_server.assignTeam(agent_id, team)) return false;
     if (joiner != nullptr) {
-        joiner->reliable.send(encodeTeamAssigned(TeamAssignedData{team, true}));
+        sendTeamAssigned(*joiner, TeamAssignedData{team, true});
     }
     std::array<std::string, 1> const line{"you were moved to " + teamDisplayName(team)};
     deliverPrivateChat(agent_id, line);
@@ -840,7 +840,7 @@ bool GameHost::forceSpectate(std::uint64_t agent_id) {
     if (joiner == nullptr && !is_local_ego) return false;
     m_server.assignSpectator(agent_id);
     if (joiner != nullptr) {
-        joiner->reliable.send(encodeTeamAssigned(TeamAssignedData{k_spectator_team, true}));
+        sendTeamAssigned(*joiner, TeamAssignedData{k_spectator_team, true});
     }
     std::array<std::string, 1> const line{"you were moved to spectators"};
     deliverPrivateChat(agent_id, line);
@@ -1215,18 +1215,76 @@ bool GameHost::admitAdminAttempt(std::uint64_t agent) {
 
 /// \brief Sends every agent's `{agent_id, spawn.loadout}` of the server state, in state order,
 ///   as k_agent_loadouts messages of at most 255 rows each on `joiner`'s reliable stream; an
-///   empty world sends nothing.
+///   empty world sends nothing. Sets `joiner.loadouts_owed` to whether any message was refused:
+///   a full set queued whole satisfies anything owed.
 void GameHost::queueAllLoadouts(Joiner& joiner) {
     std::vector<AgentLoadoutEntryData> rows;
     for (PlayerState const& agent : m_server.state().agents) {
         rows.push_back(AgentLoadoutEntryData{agent.spawn.agent_id, agent.spawn.loadout});
     }
+    bool refused = false;
     for (std::size_t first = 0; first < rows.size(); first += 255) {
         std::size_t const last = std::min(first + 255, rows.size());
-        joiner.reliable.send(encodeAgentLoadouts(
+        refused |= !joiner.reliable.send(encodeAgentLoadouts(
             std::vector<AgentLoadoutEntryData>(rows.begin() + static_cast<std::ptrdiff_t>(first),
                                                rows.begin() + static_cast<std::ptrdiff_t>(last))));
     }
+    joiner.loadouts_owed = refused;
+}
+
+/// \brief Sends `data` as k_team_assigned on `joiner`'s reliable stream, keeping team messages in
+///   order behind an owed one.
+/// \detail While a team message is owed, nothing is sent and `data.forced` is folded into the
+///   owed one's forced flag (the restate reads the team itself from joinerTeam). Otherwise `data`
+///   is sent; a refusal makes the team owed with `data.forced`.
+void GameHost::sendTeamAssigned(Joiner& joiner, TeamAssignedData data) {
+    if (joiner.team_owed) {
+        joiner.team_owed_forced = joiner.team_owed_forced || data.forced;
+        return;
+    }
+    if (!joiner.reliable.send(encodeTeamAssigned(data))) {
+        joiner.team_owed = true;
+        joiner.team_owed_forced = data.forced;
+    }
+}
+
+/// \brief `joiner`'s team as the host has it: its agent's team when it has an id, else its
+///   pending pick, else 0.
+std::uint8_t GameHost::joinerTeam(Joiner const& joiner) const {
+    return joiner.agent_id ? m_server.teamOf(*joiner.agent_id) : joiner.pending_team.value_or(0);
+}
+
+/// \brief Restates what `joiner`'s full reliable outbox refused, once there is room for it.
+/// \detail Does nothing unless something is owed (loadouts, team, summaries, or a refusal since
+///   the last hiccup line) and the outbox has k_reliable_restate_room free slots. Then queues all
+///   loadouts, one k_team_assigned with joinerTeam and the owed forced flag, the owed summaries
+///   front to back (stopping at a refusal), then k_network_hiccup_line as a private server line,
+///   counts the restate and prints one line. A part refused again stays owed for a later tick.
+void GameHost::restateLostState(Joiner& joiner) {
+    bool const owed = joiner.loadouts_owed || joiner.team_owed || !joiner.owed_summaries.empty() ||
+                      joiner.reliable.refusedSends() > joiner.refusals_at_restate;
+    if (!owed || joiner.reliable.outboxRoom() < k_reliable_restate_room) return;
+    if (joiner.loadouts_owed) queueAllLoadouts(joiner);
+    if (joiner.team_owed && joiner.reliable.send(encodeTeamAssigned(
+                                TeamAssignedData{joinerTeam(joiner), joiner.team_owed_forced}))) {
+        joiner.team_owed = false;
+        joiner.team_owed_forced = false;
+    }
+    std::size_t sent_summaries = 0;
+    while (sent_summaries < joiner.owed_summaries.size() &&
+           joiner.reliable.send(joiner.owed_summaries[sent_summaries])) {
+        ++sent_summaries;
+    }
+    joiner.owed_summaries.erase(
+        joiner.owed_summaries.begin(),
+        joiner.owed_summaries.begin() + static_cast<std::ptrdiff_t>(sent_summaries));
+    if (joiner.reliable.send(encodeChatLine(ChatLine{k_server_chat_agent_id, ChatScope::k_all,
+                                                     std::string(k_network_hiccup_line)}))) {
+        joiner.refusals_at_restate = joiner.reliable.refusedSends();
+    }
+    ++m_reliable_restates;
+    std::printf("[host] peer %llu: reliable outbox overflowed, owed messages queued again\n",
+                static_cast<unsigned long long>(joiner.peer));
 }
 
 void GameHost::onHello(PeerId peer) {
@@ -1259,6 +1317,10 @@ void GameHost::onHello(PeerId peer) {
     joiner->sent.clear();
     joiner->events_from = m_cadence_events.size();
     joiner->reliable.reset();
+    joiner->team_owed = false;
+    joiner->team_owed_forced = false;
+    joiner->owed_summaries.clear();
+    joiner->refusals_at_restate = joiner->reliable.refusedSends();
     joiner->last_poll = PollState{};
     joiner->snapshots_sent = 0;
     joiner->is_admin = false;
@@ -1497,11 +1559,11 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
                     std::uint8_t const team = m_server.chooseAutoTeam(reserved);
                     joiner->pending_team = team;
                     joiner->pending_role = request.role;
-                    joiner->reliable.send(encodeTeamAssigned(TeamAssignedData{team}));
+                    sendTeamAssigned(*joiner, TeamAssignedData{team});
                 } else {
                     std::uint8_t const team = m_server.assignAutoTeam(*joiner->agent_id);
                     std::ignore = m_server.setAgentRole(*joiner->agent_id, request.role);
-                    joiner->reliable.send(encodeTeamAssigned(TeamAssignedData{team}));
+                    sendTeamAssigned(*joiner, TeamAssignedData{team});
                 }
                 break;
             }
@@ -1904,7 +1966,10 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
                 loadout_changes.begin() + static_cast<std::ptrdiff_t>(first),
                 loadout_changes.begin() + static_cast<std::ptrdiff_t>(last)));
         feedRecord(message);
-        for (Joiner& joiner : m_joiners) joiner.reliable.send(message);
+        for (Joiner& joiner : m_joiners) {
+            if (joiner.loadouts_owed) continue;
+            if (!joiner.reliable.send(message)) joiner.loadouts_owed = true;
+        }
     }
     routeActionVerdicts();
     // k_player_joined fires the tick a joiner's roster entry first has BOTH an id (its first
@@ -1972,7 +2037,9 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
     PollState const shared_poll = m_joiners.empty() ? PollState{} : sharedPollState(poll_eligible);
     for (Joiner& joiner : m_joiners) {
         for (std::vector<std::byte> const& datagram : summary_datagrams) {
-            joiner.reliable.send(datagram);
+            if (!joiner.owed_summaries.empty() || !joiner.reliable.send(datagram)) {
+                joiner.owed_summaries.push_back(datagram);
+            }
         }
         if (joiner.agent_id) {
             // Match announcements (round transitions, promotions, eliminations, kills, team
@@ -2142,14 +2209,10 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
     // Reliable sub-streams: first sends, timeout resends, and the ack owed to
     // each joiner. Empty on a healthy link once everything queued is acked.
     for (Joiner& joiner : m_joiners) {
+        restateLostState(joiner);
         for (std::vector<std::byte>& datagram :
              joiner.reliable.drainOutgoing(static_cast<std::int64_t>(m_ticks_since_start))) {
             m_link->sendTo(joiner.peer, std::move(datagram));
-        }
-        if (!joiner.refusal_logged && joiner.reliable.refusedSends() > 0) {
-            joiner.refusal_logged = true;
-            std::printf("[host] reliable outbox full for peer %llu: messages are being dropped\n",
-                        static_cast<unsigned long long>(joiner.peer));
         }
     }
 }
