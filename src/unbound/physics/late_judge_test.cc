@@ -179,6 +179,119 @@ TEST(BackDateTest, ImpulseAtNowAmongCountedOnesIsIgnored) {
     expectBackDate(backDate(imps, tickAt(100), true), lagDisplacement(counted, 4.0), zeroSpeed());
 }
 
+// ---- backDate with ground friction ----
+
+constexpr PerSecondF64 k_friction = 6.0 / s;
+
+double keep() { return 1.0 - (k_friction * k_physics_tick).numerical_value_in(mp_units::one); }
+
+double keptSum(int lag) {
+    double sum = 0.0;
+    double rj = 1.0;
+    for (int j = 1; j <= lag; ++j) {
+        rj *= keep();
+        sum += rj;
+    }
+    return sum;
+}
+
+double keptPow(int lag) {
+    double rj = 1.0;
+    for (int j = 1; j <= lag; ++j) rj *= keep();
+    return rj;
+}
+
+// What one counted impulse on the ground contributes with normal `n`: the normal part moves
+// unchanged, the tangential part decays by r per tick.
+LateBackDate frictionShare(Vec3<Speed> dv, Vec3<double> n, int lag) {
+    double const along = dv.x.numerical_value_in(m / s) * n.x +
+                         dv.y.numerical_value_in(m / s) * n.y +
+                         dv.z.numerical_value_in(m / s) * n.z;
+    Vec3<Speed> const dn{along * n.x * m / s, along * n.y * m / s, along * n.z * m / s};
+    Vec3<Speed> const dt = dv - dn;
+    SecondF64 const t = k_physics_tick;
+    LateBackDate out;
+    out.displacement =
+        Vec3<Length>(dn * (static_cast<double>(lag) * t)) + Vec3<Length>(dt * (t * keptSum(lag)));
+    out.velocity_change = dt * -(1.0 - keptPow(lag));
+    return out;
+}
+
+Vec3<double> const k_up{0.0, 0.0, 1.0};
+
+TEST(BackDateFrictionTest, GroundedLevelImpulseDecaysTangentiallyOverTheLag) {
+    Vec3<Speed> const dv{2.0 * m / s, -1.0 * m / s, 0.0 * m / s};
+    std::vector<LateImpulse> const imps{impulse(95, dv.x, dv.y, dv.z)};
+    LateBackDate const want = frictionShare(dv, k_up, 5);
+    expectBackDate(backDate(imps, tickAt(100), true, k_friction, k_up), want.displacement,
+                   want.velocity_change);
+}
+
+TEST(BackDateFrictionTest, NormalPartMovesUnchangedTangentialPartDecays) {
+    // A downward impulse on flat ground: its normal (vertical) part is not lifted and not decayed.
+    Vec3<Speed> const dv{1.0 * m / s, 0.0 * m / s, -2.0 * m / s};
+    std::vector<LateImpulse> const imps{impulse(90, dv.x, dv.y, dv.z)};
+    LateBackDate const want = frictionShare(dv, k_up, 10);
+    expectBackDate(backDate(imps, tickAt(100), true, k_friction, k_up), want.displacement,
+                   want.velocity_change);
+}
+
+TEST(BackDateFrictionTest, ATiltedNormalSplitsAlongThatNormal) {
+    Vec3<double> const n{0.6, 0.0, 0.8};
+    Vec3<Speed> const dv{1.0 * m / s, 0.0 * m / s, 0.0 * m / s};
+    std::vector<LateImpulse> const imps{impulse(97, dv.x, dv.y, dv.z)};
+    LateBackDate const want = frictionShare(dv, n, 3);
+    expectBackDate(backDate(imps, tickAt(100), true, k_friction, n), want.displacement,
+                   want.velocity_change);
+}
+
+TEST(BackDateFrictionTest, EachImpulseDecaysOverItsOwnLag) {
+    Vec3<Speed> const a{1.0 * m / s, 0.0 * m / s, 0.0 * m / s};
+    Vec3<Speed> const b{0.0 * m / s, 3.0 * m / s, 0.0 * m / s};
+    std::vector<LateImpulse> const imps{impulse(99, a.x, a.y, a.z), impulse(81, b.x, b.y, b.z)};
+    LateBackDate const wa = frictionShare(a, k_up, 1);
+    LateBackDate const wb = frictionShare(b, k_up, 19);
+    expectBackDate(backDate(imps, tickAt(100), true, k_friction, k_up),
+                   wa.displacement + wb.displacement, wa.velocity_change + wb.velocity_change);
+}
+
+TEST(BackDateFrictionTest, ZeroFrictionIsTheFrictionFreeRule) {
+    Vec3<Speed> const dv{2.0 * m / s, 0.0 * m / s, 0.0 * m / s};
+    std::vector<LateImpulse> const imps{impulse(95, dv.x, dv.y, dv.z)};
+    expectBackDate(backDate(imps, tickAt(100), true, 0.0 / s, k_up), lagDisplacement(dv, 5.0),
+                   zeroSpeed());
+}
+
+TEST(BackDateFrictionTest, AnUnsupportedAuthorGetsNoFriction) {
+    Vec3<Speed> const dv{2.0 * m / s, 0.0 * m / s, 0.0 * m / s};
+    std::vector<LateImpulse> const imps{impulse(95, dv.x, dv.y, dv.z)};
+    expectBackDate(backDate(imps, tickAt(100), false, k_friction, k_up), lagDisplacement(dv, 5.0),
+                   zeroSpeed());
+}
+
+TEST(BackDateFrictionTest, ALiftThatLeavesTheGroundGetsNoFriction) {
+    int const lag = 3;
+    Speed const lag_gravity = k_gravity * (static_cast<double>(lag) * k_physics_tick);
+    Vec3<Speed> const dv{2.0 * m / s, 0.0 * m / s, lag_gravity * 10.0};
+    std::vector<LateImpulse> const imps{impulse(100 - lag, dv.x, dv.y, dv.z)};
+    Vec3<Length> disp = lagDisplacement(dv, lag);
+    disp.z -= gravityDrop(lag);
+    expectBackDate(backDate(imps, tickAt(100), true, k_friction, k_up), disp,
+                   {0.0 * m / s, 0.0 * m / s, -lag_gravity});
+}
+
+TEST(BackDateFrictionTest, ALiftTheLagsGravityConsumesStaysOnTheGroundWithFriction) {
+    int const lag = 10;
+    Speed const lag_gravity = k_gravity * (static_cast<double>(lag) * k_physics_tick);
+    Vec3<Speed> const dv{2.0 * m / s, 0.0 * m / s, lag_gravity * 0.5};
+    std::vector<LateImpulse> const imps{impulse(100 - lag, dv.x, dv.y, dv.z)};
+    LateBackDate want = frictionShare(dv, k_up, lag);
+    want.displacement.z -= gravityDrop(lag);
+    want.velocity_change.z -= dv.z;
+    expectBackDate(backDate(imps, tickAt(100), true, k_friction, k_up), want.displacement,
+                   want.velocity_change);
+}
+
 // ---- frameAgent ----
 
 void expectSamePoint(Vec3Point<ExactLength> const& a, Vec3Point<ExactLength> const& b) {
@@ -265,7 +378,8 @@ PlayerState livePlayer() {
 
 PlayerState framedPlayer() {
     PlayerState p = agentWithId(4, -5000);
-    p.spawn.team_id = 2;  // a frame's other fields must not leak into the judged copy
+    // A frame's other fields must not leak into the judged copy.
+    p.spawn.team_id = 2;
     p.live.body.velocity = {-300 * mm / s, 40 * mm / s, -10 * mm / s};
     p.live.body.grounded = false;
     p.live.vitals.armor = 5;
