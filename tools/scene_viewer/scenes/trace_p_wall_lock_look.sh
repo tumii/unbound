@@ -11,6 +11,7 @@
 # expect[at]: never agent0.ski_locked == 1 during start..end
 # expect[turn]: never agent0.ski_locked == 1 during start..990
 # expect[turn]: ever agent0.ski_locked == 1 during 1000..1100
+# ISSUE 26-12-11-88 the turn case leaves the lock again at about 1430-1780 ms with jet and forward held
 # Run `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
 set -euo pipefail
 scene="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"

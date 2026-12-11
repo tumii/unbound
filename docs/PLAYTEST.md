@@ -43,10 +43,9 @@ Settings: local roam on `maps/ubdev_rolling_hills.map.ubd` (NW speed park), `ren
 - P-MOV-16 Open slope, heavy: ski down a long hill on the skatepark's upper floor. Correct: speed keeps building well past running pace (36 km/h) on a 10° slope. Wrong: it stalls near running pace.
 - P-MOV-17 Heavy flight: heavy on flat ground, dash then jet forward until empty. Correct: it carries speed like a light glide (every suit shares one level jet top speed). Judge its speed for ISSUE 26-12-11-56.
 - P-MOV-21 Steep hill ski (`./play --host`, map `skatepark`, 3D first person, `speed_unit kmh`, default keys, light then heavy): jet to the corner hill's plateau at about x 214 m, y 283 m (z 225 m; the hill centred at (+234 m, +294 m)), face west (-x).
-  - Hold Space only, no keys, and drop over the west flank where it is steepest: you ski straight down the face and run out at its foot, gaining speed. Wrong: you swing north or south and hang on the face, or you slow on it.
-  - Repeat looking north (along the face) without W: still straight down, no clamp.
+  - Drop over the west flank from the plateau with speed, Space only: you carry the speed over the edge and ski straight down (from rest on the face the fall line is checked by `trace_n_hill_fall_line.sh`). Wrong: you swing north or south or slow on the face.
   - From the foot, ski up the flank at speed holding Space only, view anywhere: you ride up and fall back, never clamped. Over: you climb higher than your speed allows.
-  - On the flank, hold Space + W looking north along it: you lock and ride level. Now look down the face and up at the plateau with W still held: the lock holds. Release W: you drop off the lock and ski down. Wrong: the lock drops when you look away, or it does not form while looking along.
+  - Skiing along the flank with speed, hold Space + W looking north: the lock forms while moving; then release only W with Space still held: you drop off and ski down (the lock from a standing start, holding through look changes, is checked by `trace_o_hill_lock.sh`). Wrong: no lock while moving, or the lock stays after W is released.
   - Skiing through the half pipe or a corridor with Space held and no W never snaps onto a side wall; with W and the view along a wall it locks.
 - P-MOV-22 Lock steer feel (`./play --host`, map `skatepark`, 3D first person, `speed_unit kmh`, default keys, light then heavy): ride a wall-run wall of the upper floor's midline line (ski + W, looking along it) at speed.
   - Tap the side key toward the wall: the line tilts up gently, about two thirds of the way in under a second, and you climb at most about half your speed upward. Hold it: you climb until your speed runs low, then ride level at the new height. Wrong: a jerk upward, or no climb. Over: so slow that a tap does nothing.
@@ -60,7 +59,7 @@ Settings: local roam on `maps/ubdev_rolling_hills.map.ubd` (NW speed park), `ren
   - Wrong: stuck at one height. Over: pipes feel like rails you cannot leave. A small pop at the 60 deg line, down and on the re-lock: judge for ISSUE 26-11-18-09. The board steps about 15 deg there (issue 26-07-19-03 (e)).
   - The first-person camera does not roll with the steer, and the lock tilts at most 30 degrees: judge both for ISSUE 26-12-11-57.
 - P-MOV-13 Wall attach (`./play`, skatepark or the tutorial after leg A, 3D first person; the default `hold` with `attach_with_ski = true`):
-  - Fly at a wall with ski and W held, looking along it: you lock on contact (Wrong: nothing until you re-press). Looking straight at the wall: no lock until you turn along it.
+  - Fly at a wall with ski and W held, looking along it: the lock forms on contact without re-pressing a key (Wrong: nothing until you re-press).
   - Run along a wall, look along it, hold ski + W: you lock and ride (Wrong: no lock; Over: you lock onto walls you are moving away from).
   - On the lock, jump: you leave the wall and fly free (Wrong: a pull back onto the wall, or an instant re-lock on the same wall). Try it at a low frame rate too: the jump must never fail to leave.
   - Tutorial leg A: ride the one wall east of pillar A holding ski and forward, then land on A.
