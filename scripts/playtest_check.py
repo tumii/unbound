@@ -336,7 +336,9 @@ def check_playtest(text: str, catalog: Catalog) -> list[Finding]:
       with exactly one internal match is the finding "internal map, use /dev_test_map"; several
       name them. `dev_test_map`: `match_map_names(map_stems, arg)` must give exactly one stem and
       it must be internal. And on every line: each match of
-      `(?:--map\|map_path)(?:\s*=\s*\|\s+)([^\s`,;)]+)` whose value holds none of `<>$*`: `flat`
+      `(?:--map\|map_path)(?:\s*=\s*\|\s+)([^\s`,;)]+)` whose value, after trailing `.`
+      characters are stripped (a sentence-ending period is no part of it; an empty value is
+      skipped), holds none of `<>$*`: `flat`
       after `--map` is valid; otherwise `p` = the value if it ends in `.map.ubd` else
       `maps/<value>.map.ubd`, minus a leading `./`; valid when `p` is `maps/<stem>.map.ubd` with
       `<stem>` in `map_stems`, or `p` is a tracked file. | command spans; all lines for `--map`
