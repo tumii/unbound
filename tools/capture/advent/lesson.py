@@ -86,6 +86,7 @@ TILE = {"cell_w": 512, "cell_h": 360, "w": 508, "h": 356}
 U_TILE_SIZE = "4096x2880"
 U_CROP = {"w": 0.2556, "h": 0.179, "cy": 0.4674}
 POINT_LIMIT = 6
+OUTRO_CLIP_LIMIT = 4
 TEXT_WHAT = "a non-empty string of printable ASCII, not only spaces"
 LINE_LIMIT = 6
 MARK = {"w": 320, "h": 80, "x": VIDEO_W - 320 - 8, "y": 24, "label_end": 300, "label_px": 40,
@@ -272,6 +273,29 @@ def _check_segment(segment, where, points):
         raise LessonError(f"{where}: panel text runs past the column's bottom")
 
 
+def _check_outro(outro):
+    r"""\brief Checks the lesson's "outro" block as load_lesson documents; raises LessonError on
+    the first violation."""
+    _object(outro, "outro")
+    _keys(outro, "outro", ("title", "clips"))
+    _require(_text(outro["title"]), "outro", "title", TEXT_WHAT)
+    problem = alphabet.check_text(outro["title"])
+    if problem is not None:
+        raise LessonError(f"outro: title: {problem}")
+    clips = outro["clips"]
+    _require(isinstance(clips, list) and 1 <= len(clips) <= OUTRO_CLIP_LIMIT, "outro", "clips",
+             f"a list of 1 to {OUTRO_CLIP_LIMIT} clips")
+    for j, clip in enumerate(clips):
+        where = f"outro.clips[{j}]"
+        _object(clip, where)
+        _keys(clip, where, ("file", "in_ms", "out_ms"))
+        _require(_is_file(clip["file"]), where, "file", "a file name ending in .mp4")
+        _require(_is_int(clip["in_ms"]) and clip["in_ms"] >= 0, where, "in_ms",
+                 "a non-negative integer")
+        _require(_is_int(clip["out_ms"]) and clip["out_ms"] > clip["in_ms"], where, "out_ms",
+                 "an integer above in_ms")
+
+
 def load_lesson(path, point_limit=POINT_LIMIT):
     r"""\brief The lesson file at `path`, checked, as a dict.
     \detail Format (no other key at any level; bool is not an int):
@@ -286,7 +310,9 @@ def load_lesson(path, point_limit=POINT_LIMIT):
           "duration_ms": int > 0, "point": ..., "body": ..., "note"?: ..., "hold_ms"?: ...}
           (a grid takes no "marks": the unknown-key message),
      "summary_ms": int > 0,
-     "summary": list of 1..6 {"key": text, "body": text}}.
+     "summary": list of 1..6 {"key": text, "body": text},
+     "outro"?: {"title": text, "clips": list of 1..OUTRO_CLIP_LIMIT
+                {"file": file, "in_ms": int >= 0, "out_ms": int > in_ms}}}.
     A text is a str of printable ASCII characters (space to '~') with at least one that is not a
     space; anything else gives "<where>: <key> must be a non-empty string of printable ASCII, not
     only spaces" ("lesson: points must be a list of 1 to <point_limit> texts" for points).
@@ -310,6 +336,13 @@ def load_lesson(path, point_limit=POINT_LIMIT):
     328 px and a list taking one line per entry) ends at a baseline <= 1040; each summary key
     has at most 19 characters and a text_width (48 px bold) of at most 520 px, each body at
     most 52 characters and a text_width (38 px regular) of at most 1000 px.
+    The optional "outro" is checked after summary, in this order: "outro: must be an object"; its
+    keys (unknown first, then required) with <where> "outro"; "outro: title must be a non-empty
+    string of printable ASCII, not only spaces"; alphabet.check_text(title), a refusal giving
+    "outro: title: <message>"; "outro: clips must be a list of 1 to 4 clips"; per clip j (0-based,
+    <where> "outro.clips[<j>]"): "<where>: must be an object", its keys, "<where>: file must be a
+    file name ending in .mp4", "<where>: in_ms must be a non-negative integer", "<where>: out_ms
+    must be an integer above in_ms". A lesson without "outro" loads as before.
     Checked in document order: the top-level keys (unknown first, then required), logo_from,
     kicker, title, points, segments (each: unknown keys, split/grid, required keys, then its
     values: the kind's values (the tiles row-major), point, body, note, hold_ms, marks, then its
@@ -322,8 +355,8 @@ def load_lesson(path, point_limit=POINT_LIMIT):
     one of split, grid", the wrap_text message, "<where>: panel text runs past the column's
     bottom", "<where>: key is longer than 19 characters", "<where>: key is wider than 520 px",
     "<where>: body is longer than 52 characters", "<where>: body is wider than 1000 px";
-    <where> is "lesson", "segments[<i>]", "segments[<i>].grid[<j>]" or
-    "summary[<i>]" (0-based)."""
+    <where> is "lesson", "segments[<i>]", "segments[<i>].grid[<j>]", "summary[<i>]" (0-based),
+    "outro" or "outro.clips[<j>]"."""
     try:
         text = pathlib.Path(path).read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as error:
@@ -334,7 +367,8 @@ def load_lesson(path, point_limit=POINT_LIMIT):
         raise LessonError(f"{path}: invalid JSON ({error})") from error
     _object(lesson, "lesson")
     _keys(lesson, "lesson",
-          ("logo_from", "kicker", "title", "points", "segments", "summary_ms", "summary"))
+          ("logo_from", "kicker", "title", "points", "segments", "summary_ms", "summary"),
+          ("outro",))
     _require(isinstance(lesson["logo_from"], str) and lesson["logo_from"] in assemble.LOGO_FROM,
              "lesson", "logo_from", "one of " + ", ".join(assemble.LOGO_FROM))
     for key in ("kicker", "title"):
@@ -366,6 +400,8 @@ def load_lesson(path, point_limit=POINT_LIMIT):
                 raise LessonError(f"{where}: {name} is longer than {style['chars']} characters")
             if text_width(row[name], style["px"], bold) > style["width"]:
                 raise LessonError(f"{where}: {name} is wider than {style['width']} px")
+    if "outro" in lesson:
+        _check_outro(lesson["outro"])
     return lesson
 
 
@@ -481,21 +517,30 @@ def _runs(segments):
 def expected_length_ms(timing, lesson, segment_ms):
     r"""\brief logo_ms + title_ms + sum(segment_ms) + summary_ms + ad_ms - (runs + 3) * fade_ms,
     runs = the number of maximal runs of equal "point" in lesson["segments"].
+    plus, when lesson has "outro", title_ms + sum(out_ms - in_ms over its clips) - 2 * fade_ms.
     \pre segment_ms[k] is segment k's full length in ms (0-based, len(segment_ms) == number of
     segments): its played span (split out_ms - in_ms, grid duration_ms) plus its hold_ms (0
     when absent). Pure."""
-    return (timing["logo_ms"] + timing["title_ms"] + sum(segment_ms) + lesson["summary_ms"]
-            + timing["ad_ms"] - (_runs(lesson["segments"]) + 3) * timing["fade_ms"])
+    length = (timing["logo_ms"] + timing["title_ms"] + sum(segment_ms) + lesson["summary_ms"]
+              + timing["ad_ms"] - (_runs(lesson["segments"]) + 3) * timing["fade_ms"])
+    if "outro" in lesson:
+        clips_ms = sum(c["out_ms"] - c["in_ms"] for c in lesson["outro"]["clips"])
+        length += timing["title_ms"] + clips_ms - 2 * timing["fade_ms"]
+    return length
 
 
 def build_edit(timing, lesson, segment_ms, assets):
     r"""\brief The clip_edit list {"output": assemble.OUTPUT, "clips": [...]} of the timeline.
     \pre assets maps "logo_from", "logo", "title", "summary", "ad" and "segment_<k>" (k from 1)
-    to absolute paths; segment_ms as expected_length_ms.
+    to absolute paths, and also "outro_title" and "outro_<j>" (j from 1) when lesson has
+    "outro"; segment_ms as expected_length_ms.
     \detail Clips in order: logo_from (logo_hold_ms + logo_fade_ms); logo (logo_ms -
     logo_hold_ms, "xfade_ms" logo_fade_ms, "transition" "fade"); title (title_ms); each segment
     k as {"file": segment_<k>, "in_ms": 0, "out_ms": segment_ms[k-1], "audio": true}; summary
-    (summary_ms); ad (ad_ms). The title, the first segment, each segment whose point differs
+    (summary_ms); when lesson has "outro": outro_title (title_ms, an image clip, "xfade_ms"
+    fade_ms, "transition" "black"), then each clip j as {"file": outro_<j>, "in_ms": 0,
+    "out_ms": out_ms - in_ms, "audio": true}, clip 1 faded ("xfade_ms" fade_ms, "transition"
+    "black"), later clips cut ("xfade_ms" 0, no "transition"); ad (ad_ms). The title, the first segment, each segment whose point differs
     from the previous segment's, the summary and the ad carry "xfade_ms" fade_ms and
     "transition" "black"; a segment with the previous segment's point carries "xfade_ms" 0 and
     no "transition"; with fade_ms 0 no join after the logo has a "transition". Its clip_edit
@@ -525,6 +570,12 @@ def build_edit(timing, lesson, segment_ms, assets):
                 "audio": True}
         clips.append(join(clip, faded))
     clips.append(join(image("summary", lesson["summary_ms"]), True))
+    if "outro" in lesson:
+        clips.append(join(image("outro_title", timing["title_ms"]), True))
+        for j, clip in enumerate(lesson["outro"]["clips"], start=1):
+            played = {"file": assets[f"outro_{j}"], "in_ms": 0,
+                      "out_ms": clip["out_ms"] - clip["in_ms"], "audio": True}
+            clips.append(join(played, j == 1))
     clips.append(join(image("ad", timing["ad_ms"]), True))
     return {"output": dict(assemble.OUTPUT), "clips": clips}
 
