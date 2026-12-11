@@ -4,6 +4,7 @@
 
 #include <gtest/gtest.h>
 
+#include <cmath>
 #include <cstdint>
 #include <optional>
 #include <sstream>
@@ -18,7 +19,9 @@
 #include "tools/scene_viewer/scene_script.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/deployable.hpp"
+#include "unbound/state/events.hpp"
 #include "unbound/state/flag.hpp"
 #include "unbound/state/world.hpp"
 
@@ -471,6 +474,8 @@ TEST(EvaluateExpectationsTest, TokenFieldsCompareAsText) {
     EXPECT_EQ(verdictOf("agent0.weapon@end != disc", trace), k_fail);
     EXPECT_EQ(verdictOf("agent0.weapon@end != pistol", trace), k_pass);
     EXPECT_EQ(verdictOf("agent0.weapon@end == agent1.weapon@end", trace), k_fail);
+    EXPECT_EQ(verdictOf("agent0.weapon@end != agent1.weapon@end", trace), k_pass);
+    EXPECT_EQ(verdictOf("agent0.weapon@end == agent0.weapon@start", trace), k_pass);
     EXPECT_EQ(verdictOf("flag0.phase@end == dropped", trace), k_pass);
     EXPECT_EQ(verdictOf("flag0.z@end == 3", trace), k_pass);
     EXPECT_EQ(verdictOf("count(explosion[weapon=mine] during start..end) == 1", trace), k_pass);
@@ -523,8 +528,9 @@ TEST(EvaluateExpectationsTest, OneResultPerExpectationInFileOrderWithLinesAndTex
 TEST(EvaluateExpectationsTest, ARealTraceReadsBackTheFinalWorldState) {
     auto const parsed = unbound::tools::parseSceneArgs(
         {"--out", "/dev/null", "--map", "flat", "--agent", "suit=light,team=2,x=8000", "--grenade",
-         "ground_mine:explosive", "--do", "0:throw_hold:600@0", "--flag-ahead", "3000", "--until",
-         "1500"});
+         "ground_mine:explosive", "--do",
+         "0:throw_hold:600@0,1:ski:1500@0,1:attach:1500@0,1:move:f:1500@0,1:jet:300@0",
+         "--flag-ahead", "3000", "--until", "1500"});
     ASSERT_TRUE(std::holds_alternative<unbound::tools::SceneScript>(parsed))
         << std::get<std::string>(parsed);
     auto const& script = std::get<unbound::tools::SceneScript>(parsed);
@@ -533,12 +539,14 @@ TEST(EvaluateExpectationsTest, ARealTraceReadsBackTheFinalWorldState) {
         unbound::tools::buildSceneSetup(script, unbound::flatFloor(), config);
     unbound::WorldState world = setup.world;
     std::string trace;
+    unbound::WorldStepEvents last_events;
     std::int64_t const last = unbound::tools::lastSceneTick(script);
     for (std::int64_t tick = 0; tick <= last; ++tick) {
         unbound::tools::SceneTick const stepped =
             unbound::tools::stepScene(script, world, setup.map, tick);
         unbound::tools::appendTrace(&trace, stepped.world, stepped.events);
         world = stepped.world;
+        last_events = stepped.events;
     }
     ASSERT_EQ(world.agents.size(), 2u);
     ASSERT_FALSE(world.deployables.empty());
@@ -563,6 +571,19 @@ TEST(EvaluateExpectationsTest, ARealTraceReadsBackTheFinalWorldState) {
         expect(subject, "armor", agent.live.vitals.armor);
         expect(subject, "shield", agent.live.vitals.shield);
         expect(subject, "energy", agent.live.vitals.energy);
+        expect(subject, "slot", agent.live.slots.current);
+        expect(subject, "items_ready", agent.live.arm.items_ready);
+        expect(subject, "skiing", body.skiing ? 1 : 0);
+        expect(subject, "ski_locked", body.ski_locked ? 1 : 0);
+        unbound::PresentationSample sample;
+        for (unbound::PresentationSample const& s : last_events.presentation) {
+            if (s.agent_id == agent.spawn.agent_id) sample = s;
+        }
+        expect(subject, "ski_lock_assisting", sample.ski_lock_assisting ? 1 : 0);
+        expect(subject, "ski_preparing", sample.ski_preparing ? 1 : 0);
+        expect(subject, "axis_x", std::llround(sample.ski_axis.x * 1000.0));
+        expect(subject, "axis_y", std::llround(sample.ski_axis.y * 1000.0));
+        expect(subject, "axis_z", std::llround(sample.ski_axis.z * 1000.0));
     }
     for (auto const& deployable : world.deployables) {
         std::string const subject = "deployable" + std::to_string(deployable.spawn.id);
@@ -585,6 +606,15 @@ TEST(EvaluateExpectationsTest, ARealTraceReadsBackTheFinalWorldState) {
     for (ExpectResult const& result : evaluate(file, trace)) {
         EXPECT_EQ(result.verdict, k_pass) << result.text << " (" << result.detail << ")";
     }
+}
+
+TEST(EvaluateExpectationsTest, AFlagSubjectIsNamedByTheLinesFirstField) {
+    std::string const trace = tickLine(10) + agentLine({}) + "flag 4 1 home 0 10 20 30\n" +
+                              "flag 7 2 dropped 0 40 50 60\n";
+    EXPECT_EQ(verdictOf("flag4.team@10 == 1", trace), k_pass);
+    EXPECT_EQ(verdictOf("flag7.phase@10 == dropped", trace), k_pass);
+    EXPECT_EQ(verdictOf("flag7.z@10 == 60", trace), k_pass);
+    EXPECT_EQ(verdictOf("flag0.x@10 == 10", trace), k_fail);
 }
 
 // ---- formatExpectResult -------------------------------------------------------------------------
