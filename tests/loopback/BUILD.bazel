@@ -83,6 +83,22 @@ cc_test(
 )
 
 cc_test(
+    name = "loopback_harness_test",
+    size = "large",
+    srcs = ["loopback_harness_test.cc"],
+    tags = ["requires-network"],
+    deps = [
+        ":impair_relay",
+        ":loopback_harness",
+        "//src/unbound/shell:session_datums",
+        "//unbound/common:suit",
+        "//unbound/game:loadout",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "presented_view_test",
     size = "small",
     srcs = ["presented_view_test.cc"],
