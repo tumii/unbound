@@ -693,6 +693,97 @@ TEST(FedRoundContacts, AReplayedStepDoesNotReportAgain) {
     EXPECT_EQ(contactsOver(c, 10), 0);
 }
 
+// A round of `w` flying along +x 300 mm over `target`'s head: inside a 500 mm proximity reach,
+// clear of its capsule.
+ProjectileState roundOverHead(PlayerState const& target, std::uint64_t owner, std::uint64_t id,
+                              weapon::WeaponType w, TickPoint tick) {
+    ExactLength const height = exactLengthFromMm(
+        std::llround(suitCapsule(target.spawn.suit_type).heightMm().numerical_value_in(mm)));
+    Vec3Point<ExactLength> const at{target.live.body.position.x - 1500 * mm,
+                                    target.live.body.position.y,
+                                    target.live.body.position.z + height + 300 * mm};
+    return roundAt(owner, id, w, at, Vec3<ExactSpeed>{40'000 * mm / s, 0 * mm / s, 0 * mm / s},
+                   tick);
+}
+
+TEST(FedRoundContacts, AProximityDetonationNextToARemoteIsOneNearEntry) {
+    // Past its bounce window: launched 1.2 s before the join, drifting onto B's head.
+    WorldState const initial = threeAgents();
+    GameClient c = feedClient(initial);
+    for (int i = 0; i < 150; ++i) (void)c.predict(PlayerInputState{});
+    ProjectileState round = roundOverHead(*agentOf(c.state(), k_b), k_a, k_disc_id,
+                                          weapon::WeaponType::k_grenade_launcher_m,
+                                          tickFromNanos(toNanos(c.tick()) - 120 * k_test_tick_ns));
+    round.live.position.x += 1'000 * mm;
+    round.live.prev_position = round.live.position;
+    round.live.velocity = Vec3<ExactSpeed>{2'000 * mm / s, 0 * mm / s, 0 * mm / s};
+    addOne(c, round);
+    BurstRun const run = burst(c, {k_disc_id});
+    ASSERT_FALSE(run.round_left) << "test setup: it detonated";
+    ASSERT_EQ(run.contacts.size(), 1U);
+    EXPECT_EQ(run.contacts[0].projectile_id, k_disc_id);
+    EXPECT_EQ(run.contacts[0].kind, FedRoundContactKind::k_near);
+    EXPECT_EQ(run.contacts[0].agent_id, k_b);
+}
+
+TEST(FedRoundContacts, AStrikeIsStruckAndAnAttachIsAttached) {
+    for (bool const sticky : {false, true}) {
+        WorldState const initial = threeAgents();
+        GameClient c = feedClient(initial);
+        addOne(c, roundInto(*agentOf(initial, k_b), k_a, k_disc_id,
+                            sticky ? weapon::WeaponType::k_grenade_sticky_explosive
+                                   : weapon::WeaponType::k_disc_launcher_m,
+                            c.tick()));
+        int seen = 0;
+        for (int i = 0; i < 30; ++i) {
+            for (FedRoundContact const& f : c.predict(PlayerInputState{}).fed_round_contacts) {
+                ++seen;
+                EXPECT_EQ(f.kind,
+                          sticky ? FedRoundContactKind::k_attached : FedRoundContactKind::k_struck);
+            }
+        }
+        EXPECT_EQ(seen, 1) << sticky;
+    }
+}
+
+TEST(KillGuard, AGuardedBlastKillIsReportedNearItsTarget) {
+    WorldState const initial = withFragile(k_b);
+    GameClient c = feedClient(initial);
+    addOne(c, discAtFeet(*agentOf(initial, k_b), k_a, k_disc_id, c.tick()));
+    BurstRun const run = burst(c, {k_disc_id});
+    ASSERT_NE(agentOf(run.after, k_b), nullptr);
+    ASSERT_EQ(run.contacts.size(), 1U);
+    EXPECT_EQ(run.contacts[0].projectile_id, k_disc_id);
+    EXPECT_EQ(run.contacts[0].kind, FedRoundContactKind::k_near);
+    EXPECT_EQ(run.contacts[0].agent_id, k_b);
+}
+
+TEST(KillGuard, AGuardedBounceKillIsReportedNearItsTarget) {
+    // A mortar round before its arm delay deals its direct hit and bounces off.
+    WorldState const initial = withFragile(k_b);
+    {
+        WorldState w = initial;
+        w.projectiles.push_back(roundInto(*agentOf(initial, k_b), k_a, k_disc_id,
+                                          weapon::WeaponType::k_mortar, w.tick));
+        GameClient plain(makeFlatMap(), k_ego, w, 512);
+        for (int i = 0; i < 10; ++i) (void)plain.predict(PlayerInputState{});
+        ASSERT_EQ(agentOf(plain.state(), k_b), nullptr) << "test setup: the bounce kills";
+    }
+    GameClient c = feedClient(initial);
+    addOne(c, roundInto(*agentOf(initial, k_b), k_a, k_disc_id, weapon::WeaponType::k_mortar,
+                        c.tick()));
+    std::vector<FedRoundContact> all;
+    for (int i = 0; i < 10; ++i) {
+        PredictedTick const p = c.predict(PlayerInputState{});
+        all.insert(all.end(), p.fed_round_contacts.begin(), p.fed_round_contacts.end());
+    }
+    EXPECT_NE(agentOf(c.state(), k_b), nullptr);
+    EXPECT_FALSE(hasRound(c.state(), k_disc_id)) << "removed by the guard";
+    ASSERT_EQ(all.size(), 1U);
+    EXPECT_EQ(all[0].kind, FedRoundContactKind::k_near);
+    EXPECT_EQ(all[0].agent_id, k_b);
+}
+
 // ---- the disc's push equals the server's -------------------------------------------------------
 
 TEST(FeedApply, TheDiscsPushOnThePredictedEgoEqualsTheServers) {
