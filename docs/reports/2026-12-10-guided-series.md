@@ -16,7 +16,7 @@ Plans: PLAN-guided-arm-frame, PLAN-guided-toggle, PLAN-guided-reach, PLAN-guided
 - D7: the compose plan's one uncommitted change (its playtest step renumbered P-REP-61 -> P-REP-65 by the planner) was adopted into PLAYTEST.md and the plan deleted with it; the runway's Pieces table is left to the planner, who has uncommitted edits there.
 - D8: toggle's HUD row fix (a too-wide row name is drawn smaller to fit beside its key badge) judged by me from a new batch at 720p and 1080p after the critic's verdict, without a second critic run.
 - D9: the plan's playtest IDs P-WPN-102/103 collided with an existing step; filed as P-WPN-103/104, and the existing P-WPN-102 rewritten for the guided latch.
-- D10: guided reach left the kernel hashes unpinned-again although its plan expected a re-pin; the reviewer confirmed no identity scenario reaches the ballistic aim (guided starts off, no laser press), filed as ISSUE 26-09-27-02 (b). Its playtest step was renumbered P-WPN-104 -> P-WPN-105.
+- D10: guided reach left the kernel hashes unchanged although its plan expected a re-pin; the reviewer confirmed no identity scenario reaches the ballistic aim (guided starts off, no laser press), filed as ISSUE 26-09-27-02 (b). Its playtest step was renumbered P-WPN-104 -> P-WPN-105.
 
 ## Open points
 
@@ -49,4 +49,8 @@ Checklist: STATUS unchanged (summary holds); status/network.md touched: replay b
 The ballistic solve simulates at most the round's flight (fuse and lifetime cap), an out-of-reach mark gets the farthest-carrying arc, and `BallisticLaunch::reaches` reports reach for the crosshair plan. No fix round; reviewer mergeable. Nits: the 80/200 m and 60 m test distances depend on grenade launcher L's tuning (from the plan's acceptance criteria); the smoke cannot tell a fuse burst from a ground hit (DespawnEvent has no cause); `ballisticFlightTicks`' positivity test iterates large-carrier weapons only.
 MERGED d388935 (965 unit, smoke 22/22).
 Checklist: STATUS unchanged (versions unchanged: hashes did not move); status/combat.md touched: wrist laser bullet, flight cap and out-of-reach pick; issues: 26-09-30-32 (a) and (b) closed, title and link narrowed to cost and loadout; 26-09-27-02 (b) added; PLAYTEST touched: P-WPN-105; KEYS unchanged; MAP unchanged (no header added, moved or deleted); plan deleted; worktree and branch removed; no journals.
+### PLAN-advent-learn-keys-hud
+During replay playback the keymap lights the followed agent's recorded keys and shows under the gameplay HUD alone; `advent_config` writes a `keys` HUD set for captures. No fix round; reviewer_low mergeable. Unphotographed: the scene viewer cannot play a replay, so the lit caps are P-REP-64 only. Nits: the `keys` set has no test (the plan's test contract names none); the smoke relies on `SpoolPublisher::publish` setting `replay_playback.active`, which its header does not state.
+MERGED 8814e3c (966 unit, smoke 22/22).
+Checklist: STATUS unchanged (summary holds); status/network.md touched: replay bullet, replayed keys on the keymap and the keys capture set; issues unchanged; PLAYTEST touched: P-REP-64; KEYS unchanged (no binding); MAP unchanged (no header added, moved or deleted); plan deleted; worktree and branch removed; no journals.
 ## Points of attention

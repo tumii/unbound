@@ -102,6 +102,21 @@ HudKeyLevels hudKeyLevelsFromInput(PlayerInputState const& input) {
     return keys;
 }
 
+std::optional<HudKeyLevels> followedReplayKeys(SessionView const& view,
+                                               PlayerState const* followed) {
+    if (!view.replay_playback.active || followed == nullptr) {
+        return std::nullopt;
+    }
+    for (ReplayAgentInput const& entry : *view.replay_inputs) {
+        if (entry.agent_id == followed->spawn.agent_id) {
+            HudKeyLevels keys = hudKeyLevelsFromInput(entry.input);
+            keys.fire = keys.fire || entry.input.intents.fire_pressed;
+            return keys;
+        }
+    }
+    return std::nullopt;
+}
+
 HudState buildHudState(HudStateInput const& input) {
     HudState hud_state;
     hud_state.has_player_state = !input.spectating || input.followed != nullptr;
@@ -122,6 +137,7 @@ HudState buildHudState(HudStateInput const& input) {
     hud_state.layout = input.layout;
     hud_state.crosshair = input.crosshair;
     hud_state.keys = input.keys;
+    hud_state.keymap_followed = input.keymap_followed;
     hud_state.weapon_keys = input.weapon_keys;
     hud_state.key_labels = input.key_labels;
     hud_state.hide_melee_slot = input.hide_melee_slot;
@@ -169,7 +185,9 @@ HudStateInput hudStateInputFrom(SessionView const& view, ShellHudInputs const& s
     input.ping = view.ping;
     input.layout = shell.layout;
     input.crosshair = shell.crosshair;
-    input.keys = shell.keys;
+    std::optional<HudKeyLevels> const recorded = followedReplayKeys(view, shell.followed);
+    input.keys = recorded.value_or(shell.keys);
+    input.keymap_followed = recorded.has_value();
     input.weapon_keys = shell.weapon_keys;
     input.key_labels = shell.key_labels;
     input.hide_melee_slot = view.tutorial.has_value() && view.tutorial->hide_melee;

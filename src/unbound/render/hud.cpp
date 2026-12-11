@@ -2640,8 +2640,9 @@ bool hudElementSceneGateOk(HudState const& hud_state, render::HudElement const& 
         case render::HudElementType::k_text:
         case render::HudElementType::k_line:
         case render::HudElementType::k_circle:
-        case render::HudElementType::k_keymap:
             return hud_state.aim_hud;
+        case render::HudElementType::k_keymap:
+            return hud_state.aim_hud || (hud_state.gameplay_hud && hud_state.keymap_followed);
         case render::HudElementType::k_crosshair:
             return hud_state.crosshair_hud;
         case render::HudElementType::k_minimap:
