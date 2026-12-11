@@ -120,3 +120,22 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_test(
+    name = "tdm_lives_test",
+    size = "large",
+    srcs = ["tdm_lives_test.cc"],
+    tags = ["requires-network"],
+    deps = [
+        ":loopback_harness",
+        "//src/unbound/shell:session_datums",
+        "//src/unbound/world:chat",
+        "//unbound/common:suit",
+        "//unbound/game:game_mode",
+        "//unbound/game:loadout",
+        "//unbound/game:match_event",
+        "//unbound/game:match_phase",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
