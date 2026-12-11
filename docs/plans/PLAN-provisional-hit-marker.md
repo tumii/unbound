@@ -1,6 +1,6 @@
 # PLAN-provisional-hit-marker: a joined client shows a thin white hit marker at its predicted hit, then the confirmed marker on the server's word
 
-Status: ready
+Status: done
 Pair: low
 Backlog source: docs/reports/2026-12-11-netcode-feels-local.md §3 (S8, provisional hit marker: "yes, it is the original design")
 Concept sources: guidance/unbound - netcode.csv row "hit-dection,based on uncertainties; preliminary by client but ground-truth is the server's state"; guidance/unbound - core features.csv row "...competetive play,this implies priority on player-i/o including netcode". No deviation file touches them.
