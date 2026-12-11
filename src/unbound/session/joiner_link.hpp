@@ -138,4 +138,16 @@ inline constexpr std::size_t k_joined_client_max_resends_per_drain = 64;
 ///   stream. `awaiting_map_welcome` alone gives false: a map change keeps the stream.
 [[nodiscard]] bool awaitsReliableRestart(JoinerLink const& link);
 
+/// \brief Whether a joined client honours the server datagrams that no sequence protects: a raw
+///   k_join_refused (one not delivered by the reliable stream) and the transport's token
+///   challenge (UdpChannel::setAcceptChallenge).
+/// \detail True exactly while `link.connection_lost || link.map_wait_hello_sent` (the same
+///   states as awaitsReliableRestart): the client has sent a Hello that restarts the host's
+///   stream for it, so it is re-handshaking and the reliable path cannot carry a refusal.
+///   Otherwise an admitted client takes both only from the reliable stream or not at all, so a
+///   forged datagram from the server's address can neither end its session nor replace its
+///   token. `awaiting_map_welcome` alone does not count. Before the first Welcome (the
+///   handshake) the session honours both without asking. Pure.
+[[nodiscard]] bool acceptsUnauthenticatedControl(JoinerLink const& link);
+
 }  // namespace unbound
