@@ -849,6 +849,7 @@ TEST(LateShockwaveFrameTest, ABouncedLateSweepReportsTheOwnersPushAtTheSweepsTic
     ASSERT_EQ(owner_pushes.size(), 1U);
     EXPECT_EQ(owner_pushes[0].agent_id, k_shooter);
     EXPECT_EQ(owner_pushes[0].tick, ticksAgo(k_spawn_ticks_ago));
+    EXPECT_EQ(owner_pushes[0].stage, LateImpulseStage::k_after_step);
     EXPECT_QUANTITY_EQ(Speed(agents[0].live.body.velocity.x), owner_pushes[0].velocity_delta.x);
     EXPECT_QUANTITY_EQ(Speed(agents[0].live.body.velocity.y), owner_pushes[0].velocity_delta.y);
     EXPECT_QUANTITY_EQ(Speed(agents[0].live.body.velocity.z), owner_pushes[0].velocity_delta.z);

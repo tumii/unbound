@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "src/unbound/physics/late_action.hpp"
+#include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
@@ -386,6 +387,143 @@ TEST(LateBackDatingTest, ALateGroundedLevelShockwaveRecoilLandsOnTheInTimePath) 
         }
 }
 
+TEST(LateBackDatingTest, StepReportsALateJumpAndDashAsInStepImpulsesAtTheirTicks) {
+    GameMap const map = vastFlatFloor();
+    int const lag = 5;
+    PlayerInputState jump;
+    jump.intents.jump_pressed = true;
+    struct Case {
+        WorldState w0;
+        PlayerInputState in;
+        ActionKind kind;
+    };
+    for (Case const& c :
+         {Case{loneAuthor(suit::SuitType::k_medium), jump, ActionKind::k_jump},
+          Case{airborne(suit::SuitType::k_medium), airDash(true), ActionKind::k_dash}}) {
+        Decided const d = decide(c.w0, c.in, map);
+        ASSERT_TRUE(hasKind(d.actions, c.kind)) << "setup: the action must be decided";
+        WorldState const before = idle(stepWith(c.w0, withoutIntents(c.in), map), map, lag - 1);
+        TickPoint const now = nextTick(before.tick);
+        PlayerControls controls;
+        controls.tick = now;
+        AgentStep const late = step(author(before), AgentInput(controls, d.actions), now, map);
+        ASSERT_FALSE(late.output.late_impulses.empty());
+        for (LateImpulse const& imp : late.output.late_impulses) {
+            EXPECT_EQ(imp.agent_id, k_author);
+            EXPECT_EQ(imp.tick, d.world.tick);
+            EXPECT_EQ(imp.stage, LateImpulseStage::k_in_step);
+        }
+        // The same actions in time make no late impulse.
+        PlayerControls in_time_controls = c.in.controls;
+        in_time_controls.tick = d.world.tick;
+        AgentStep const in_time =
+            step(author(c.w0), AgentInput(in_time_controls, d.actions), d.world.tick, map);
+        EXPECT_TRUE(in_time.output.late_impulses.empty());
+    }
+}
+
+PlayerInputState recoilDownAhead() {
+    PlayerInputState in;
+    // Down and ahead: the recoil lifts.
+    in.controls.aim_target = pointAt(4000, 0, 0);
+    in.intents.fire_pressed = true;
+    return in;
+}
+
+TEST(LateBackDatingTest, ALateLiftThenALateDashOnTheNextTickStayOnTheInTimePath) {
+    // Produced tick P: a late recoil lifts the grounded author in time. P+1: a late airborne dash.
+    GameMap const map = vastFlatFloor();
+    int cases = 0;
+    for (suit::SuitType const suit : allSuits())
+        for (int const lag : {3, 10, 19}) {
+            PlayerInputState const fire = recoilDownAhead();
+            PlayerInputState const dash = airDash(true);
+            WorldState const w0 = boomAuthor(suit);
+            ASSERT_FALSE(selfPushedInTime(w0, fire, map, lag + 1))
+                << "setup: no part may reach the shooter";
+            Decided const fired = decide(w0, fire, map);
+            ASSERT_TRUE(hasKind(fired.actions, ActionKind::k_fire)) << "setup";
+            WorldState const plain1 = stepWith(w0, withoutIntents(fire), map);
+            // The dash is decided on the first tick after the shot that starts in the air and
+            // allows it.
+            WorldState in_time_pre = fired.world;
+            WorldState late_pre = plain1;
+            Decided dashed = decide(in_time_pre, dash, map);
+            int dash_offset = 1;
+            auto airborne_dash = [&] {
+                return hasKind(dashed.actions, ActionKind::k_dash) &&
+                       !author(in_time_pre).live.body.grounded;
+            };
+            while (!airborne_dash() && dash_offset < lag - 1) {
+                in_time_pre = idle(in_time_pre, map, 1);
+                late_pre = idle(late_pre, map, 1);
+                dashed = decide(in_time_pre, dash, map);
+                ++dash_offset;
+            }
+            // A suit whose energy the shot leaves short of a dash in the air is not this case.
+            if (!airborne_dash()) continue;
+            ++cases;
+            Speed const dv =
+                velocityGap(fired.world, plain1) +
+                velocityGap(dashed.world, stepWith(in_time_pre, withoutIntents(dash), map));
+            WorldState const in_time_p = idle(dashed.world, map, lag - dash_offset);
+            ASSERT_FALSE(author(in_time_p).live.body.grounded)
+                << "setup: in time the recoil lifts the author off by P";
+            WorldState const in_time = idle(in_time_p, map, 1);
+
+            WorldState const before =
+                idle(stepWith(late_pre, withoutIntents(dash), map), map, lag - 1 - dash_offset);
+            WorldStepEvents fire_events;
+            WorldState const late_p = applyActions(before, fired.actions, map, &fire_events);
+            ASSERT_EQ(late_p.tick, in_time_p.tick);
+            EXPECT_TRUE(fire_events.rejected_actions.empty());
+            EXPECT_FALSE(author(late_p).live.body.grounded)
+                << suit::displayName(suit) << " lag " << lag;
+            WorldStepEvents dash_events;
+            WorldState const late = applyActions(late_p, dashed.actions, map, &dash_events);
+            ASSERT_EQ(late.tick, in_time.tick);
+            EXPECT_TRUE(dash_events.rejected_actions.empty());
+            EXPECT_LE(gap(late, in_time), positionBound(dv, lag))
+                << suit::displayName(suit) << " lag " << lag;
+        }
+    EXPECT_GT(cases, 0) << "setup: some suit must afford the dash after the shot";
+}
+
+TEST(LateBackDatingTest, ALateJumpLeavesGroundedAsTheInTimePathHasItAtP) {
+    GameMap const map = vastFlatFloor();
+    for (suit::SuitType const suit : allSuits())
+        for (int const lag : k_lags) {
+            PlayerInputState in;
+            in.intents.jump_pressed = true;
+            LateRun const r = runLate(loneAuthor(suit), in, ActionKind::k_jump, lag, map);
+            ASSERT_TRUE(r.decided) << "setup: the jump must be decided";
+            EXPECT_EQ(author(r.late).live.body.grounded, author(r.in_time).live.body.grounded)
+                << suit::displayName(suit) << " lag " << lag;
+        }
+}
+
+TEST(LateBackDatingTest, ALateSmallLiftTheInTimePathHasLandedFromLeavesTheAuthorGrounded) {
+    GameMap const map = vastFlatFloor();
+    int const lag = 19;
+    int landed = 0;
+    for (suit::SuitType const suit : allSuits()) {
+        PlayerInputState in;
+        // Far ahead and a little down: a small upward part of the recoil.
+        in.controls.aim_target = pointAt(40'000, 0, 0);
+        in.intents.fire_pressed = true;
+        WorldState const w0 = boomAuthor(suit);
+        ASSERT_FALSE(selfPushedInTime(w0, in, map, lag)) << "setup: no part may reach the shooter";
+        LateRun const r = runLate(w0, in, ActionKind::k_fire, lag, map);
+        ASSERT_TRUE(r.decided) << "setup: the shot must be decided";
+        ASSERT_GT(Speed(r.dv.z), 0.0 * mm / s) << "setup: the recoil must lift";
+        // A suit this recoil holds off the ground at P is not this case.
+        if (!author(r.in_time).live.body.grounded) continue;
+        ++landed;
+        EXPECT_TRUE(author(r.late).live.body.grounded) << suit::displayName(suit);
+    }
+    EXPECT_GT(landed, 0) << "setup: in time some suit must be back on the ground at P";
+}
+
 // ---- judgement against frames ----
 
 constexpr std::int64_t k_target_x_mm = 3000;
@@ -755,14 +893,11 @@ TEST(LateJudgementTest, AProximityFuseDetonatesNearAFrameTarget) {
     WorldStepEvents events;
     WorldState const judged = applyActions(before, h.shot, map, &events, h.frames);
     ASSERT_EQ(events.explosions.size(), 1U);
+    // The burst is the author's own round, which stays in this tick's output flagged to despawn.
     ProjectileState const* left = authorRound(judged);
-    // A round that despawns this tick stays in this tick's output flagged, and is dropped by the
-    // next step's carry-forward.
-    EXPECT_TRUE(left == nullptr || left->spawn.id != events.explosions[0].projectile_id ||
-                left->live.should_despawn)
-        << "the burst round is despawning; left: " << (left ? left->spawn.id : 0) << " motion "
-        << (left ? static_cast<int>(left->live.motion) : -1) << " burst "
-        << events.explosions[0].projectile_id;
+    ASSERT_NE(left, nullptr) << "the burst round is in the produced tick's output";
+    EXPECT_EQ(left->spawn.id, events.explosions[0].projectile_id);
+    EXPECT_TRUE(left->live.should_despawn);
     PlayerState const& spared = find(applyActions(before, {}, map), k_target);
     EXPECT_GT(norm(Vec3<ExactSpeed>(find(judged, k_target).live.body.velocity -
                                     spared.live.body.velocity)),
