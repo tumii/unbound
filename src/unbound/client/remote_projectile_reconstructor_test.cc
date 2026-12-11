@@ -2214,7 +2214,8 @@ TEST(RemoteRoundHiding, AHitDuringDeferredSteppingIsListedUnseenAtTheContact) {
     int const contact_ticks =
         static_cast<int>((toNanos(ref->tick) - toNanos(k_hide_fire_tick)) / k_physics_tick_ns);
 
-    RemoteProjectileReconstructor r(k_local_id);
+    // The victim is the local agent: a round that can reach it is never warped.
+    RemoteProjectileReconstructor r(k_victim);
     // The client steps (and stores its agents) every tick before the batch arrives.
     for (int i = 0; i < contact_ticks + 10; ++i) {
         r.step(ticksAfter(k_hide_fire_tick, i), map, freeHeading(), {}, agents);
