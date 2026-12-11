@@ -385,15 +385,17 @@ struct JoinerRtt {
 ///   - Hello-only liveness: a datagram whose first byte is k_hello's type does not count as
 ///     traffic for the liveness timeout (k_client_timeout_ticks), so a joiner that only Hellos
 ///     is released like a silent one.
-///   - Send failures: each joiner's snapshot and game-event send on the cadence, its spawn-marker
-///     send and its reliable drain in tick(), and its ack flush at the end of poll(), run under a
-///     catch of std::exception; neither poll() nor tick() lets such an exception out. Every
-///     caught exception counts in sendPathExceptions(); a joiner's first one prints "[host] peer
-///     <peer> send failed: <what>". Each one raises the joiner's failure count by one; a cadence
-///     send that completes resets it to 0. At the end of a tick() every joiner whose count
-///     reached k_send_failure_release_count is released as if timed out (its k_player_left on
-///     the next tick()) with "[host] peer <peer> released: sending to it failed <n> times in a
-///     row". The other joiners are served as usual in the same tick.
+///   - Send failures: each joiner's game-event queueing and its snapshot send on the cadence (in
+///     that order and apart: a failing snapshot send loses none of that cadence's game events,
+///     and the next cadence's events start after them), its held spawn request applied by tick()
+///     (with its Welcome), its spawn-marker send and its reliable drain in tick(), and its ack
+///     flush at the end of poll(), run under a catch of std::exception; neither poll() nor tick()
+///     lets such an exception out. Every caught exception counts in sendPathExceptions(); a
+///     joiner's first one prints "[host] peer <peer> send failed: <what>". Each one raises the
+///     joiner's failure count by one; a cadence send that completes resets it to 0. At the end of a
+///     tick() every joiner whose count reached k_send_failure_release_count is released as if timed
+///     out (its k_player_left on the next tick()) with "[host] peer <peer> released: sending to it
+///     failed <n> times in a row". The other joiners are served as usual in the same tick.
 ///   - Kick delivery: kickAgent, kickBan and a banned k_player_info send the joiner
 ///     k_join_refused(k_kicked) three times as a plain datagram and also queue it on the joiner's
 ///     reliable stream, whose outgoing datagrams (the refusal's first send, resends of up to the
@@ -1323,7 +1325,8 @@ class GameHost {
     void applyTeamRequest(Joiner& joiner, TeamRequestData const& request);
     /// \brief The per-tick() flush of held requests, per joiner: a held team request when its
     ///   bucket yields a token, then, with no team request held, a held spawn request whose kind's
-    ///   interval has passed. Releases stale uid twins found by those spawns after the loop.
+    ///   interval has passed, the spawn under the per-joiner send guard (countSendFailure).
+    ///   Releases stale uid twins found by those spawns after the loop.
     void flushDeferredRequests();
     /// \brief One caught exception of `joiner`'s send path (see "Send failures"): counts it in
     ///   m_send_path_exceptions and in the joiner's failures in a row, and prints its first one.
