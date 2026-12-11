@@ -255,7 +255,11 @@ struct WorldStepTiming {
 ///   the tick its stage names): the velocity change is added to its velocity (rounded per axis to
 ///   whole mm/s), and the displacement is swept from its position with `resolveBodyContacts` (its
 ///   capsule, mass and start face, at P, against this tick's solids and rubber patches); only the
-///   resulting feet are kept (`prev_position`, `grounded` and every other field unchanged). An
+///   resulting feet are kept. Its `grounded` then agrees with the back-dated pose: false when
+///   backDate's `lifted_off` (the in-time impulses hold it off its support at P); else, for an
+///   author grounded in prev whose feet were swept, step()'s walk support at the new feet
+///   (`startSupport`'s `walk_grounded`), kept true for a skiing author the ski field bore; an
+///   airborne author's is unchanged. `prev_position` and every other field are unchanged. An
 ///   agent with no late impulse is untouched; an in-time action makes none. Without frames, a late
 ///   round's contact or blast on its author happens at P against the live author and is not
 ///   back-dated.
