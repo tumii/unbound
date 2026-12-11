@@ -2041,7 +2041,13 @@ TEST(GameHostTest, AppliesAJoinersTeamRequestAndRejectsAnOutOfRangeTeam) {
     host.tick();
     EXPECT_FALSE(joiner_body()) << "a spectator is never spawned";
 
-    // Picking a real team makes it spawnable again -- the next spawn lands.
+    // Picking a real team makes it spawnable again -- the next spawn lands, once the team
+    // request limit has earned a token and the spawn request limit has passed.
+    for (std::int64_t t = 0; t < k_team_request_refill_ns / k_physics_tick_ns; ++t) {
+        link.advance();
+        host.poll();
+        host.tick();
+    }
     send_reliable(encodeTeamRequest(TeamRequestData{TeamRequestKind::k_join_team, 1}));
     link.client().send(
         encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 1000, 0}));
@@ -4195,7 +4201,12 @@ TEST(GameHostTest, AJoinersSuicideKillsOnlyItsOwnBodyAndCountsADeath) {
         if (e.agent_id == k_ego_agent_id) EXPECT_EQ(e.kills, 0);
     }
 
-    // And the ordinary spawn path brings it back.
+    // And the ordinary spawn path brings it back (applied at once past the spawn request limit).
+    for (std::int64_t t = 0; t < k_spawn_request_min_interval_ns / k_physics_tick_ns; ++t) {
+        link.advance();
+        host.poll();
+        host.tick();
+    }
     link.client().send(
         encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 1000, 0}));
     link.advance();
@@ -4626,6 +4637,13 @@ void sendReliable(ReliableStream& stream, Channel& client, std::vector<std::byte
     for (std::vector<std::byte>& dg : stream.drainOutgoing(100'000)) client.send(std::move(dg));
 }
 
+// Kills the joiner's live body and runs the host past the spawn request limit, so its next
+// spawn request respawns it at once.
+void killForRespawn(GameHost& host, LoopbackLink& link, ReliableStream& stream, Channel& client) {
+    sendReliable(stream, client, encodeSuicideRequest());
+    runTicks(host, link, static_cast<int>(k_spawn_request_min_interval_ns / k_physics_tick_ns));
+}
+
 SpawnRequestData holdingRequest(std::int64_t x_mm) {
     SpawnRequestData request{defaultLoadout(suit::SuitType::k_light), x_mm, 0};
     request.hold_until_release = true;
@@ -4666,6 +4684,7 @@ TEST(GameHostSpawnHoldTest, AJoinersReSpawnStampsTheFlagFromTheRequest) {
     ASSERT_NE(id, k_unspawned_agent_id);
     runTicks(host, link, 10);
 
+    killForRespawn(host, link, stream, link.client());
     link.client().send(encodeSpawnRequest(holdingRequest(2000)));
     runTicks(host, link, 30);
     expectHeldUntilRelease(host.state(), id);
@@ -4693,6 +4712,8 @@ TEST(GameHostSpawnHoldTest, AJoinersReleaseFreesItsOwnBodyOnly) {
     ASSERT_NE(id_a, k_unspawned_agent_id);
     ASSERT_NE(id_b, k_unspawned_agent_id);
 
+    killForRespawn(host, link, stream_a, link.client());
+    killForRespawn(host, link, stream_b, second_link);
     link.client().send(encodeSpawnRequest(holdingRequest(-3000)));
     second_link.send(encodeSpawnRequest(holdingRequest(3000)));
     runTicks(host, link, 30);
@@ -4720,6 +4741,7 @@ TEST(GameHostSpawnHoldTest, AReleaseFromAPeerWithoutAnAgentDoesNothing) {
         handshakeRequesting(host, link, link.client(), stream_a,
                             SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 0, 0});
     ASSERT_NE(id_a, k_unspawned_agent_id);
+    killForRespawn(host, link, stream_a, link.client());
     link.client().send(encodeSpawnRequest(holdingRequest(-3000)));
     PlayerState ego = makeAgent(3000.0, 5000.0, k_ego_agent_id);
     ego.live.vitals.spawn_hold_remaining_ns = k_factory_hold_ns * ns;
@@ -5552,7 +5574,9 @@ TEST(GameHostSuitCapTest, APromotedDuelistWhoseRequestWasHeavyGetsTheLineAndNoBo
 
     d.c.link->send(
         encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit::SuitType::k_heavy), 0, 0}));
-    for (int t = 0; t < 5; ++t) d.tick();
+    for (std::int64_t t = 0; t <= k_spawn_request_min_interval_ns / k_physics_tick_ns; ++t) {
+        d.tick();
+    }
     ASSERT_FALSE(hasAgent(d.host.state(), d.c.agent_id));
 
     sendTeamRequest(d.a, TeamRequestKind::k_spectate, 0);
@@ -6465,7 +6489,11 @@ struct ContinuousGoLive {
                                                       suit::SuitType::k_medium)
                               : handshakeOn(host, link, *joiner.link, nullptr,
                                             suit::SuitType::k_medium, std::nullopt, &joiner.stream);
-        // The joiner's last request: a point inside its team's zone, nobody of its team near.
+        // The joiner's last request: a point inside its team's zone, nobody of its team near,
+        // sent once the spawn request limit has passed.
+        for (std::int64_t t = 0; t < k_spawn_request_min_interval_ns / k_physics_tick_ns; ++t) {
+            goLiveTick(host, link, {&joiner, &watcher});
+        }
         joiner.link->send(encodeSpawnRequest(
             SpawnRequestData{defaultLoadout(suit::SuitType::k_medium), k_joiner_x, k_joiner_y}));
         for (int t = 0; t < 5; ++t) goLiveTick(host, link, {&joiner, &watcher});
