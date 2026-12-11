@@ -143,9 +143,15 @@ PredictedTick GameClient::predict(PlayerInputState local_input,
     // actually produces.
     local_input.controls.tick = m_world.tick + k_physics_tick_ns * ns;
     WorldStepEvents events;
-    WorldState next = stepWorld(m_world, buildInput(AgentInput{local_input}), *m_map,
-                                /*timing_out=*/nullptr, &events, debug_out);
+    std::vector<FedRoundContact> guarded_contacts;
+    WorldState next = stepGuarded(m_world, buildInput(AgentInput{local_input}), &events, debug_out,
+                                  std::nullopt, {}, &guarded_contacts);
     removeEndedRounds(&next);
+    std::vector<FedRoundContact> fed_contacts;
+    if (m_remote_source == RemoteRoundSource::k_feed) {
+        appendFedContacts(m_world, next, {}, &fed_contacts);
+        fed_contacts.insert(fed_contacts.end(), guarded_contacts.begin(), guarded_contacts.end());
+    }
     m_presentation = foldWorldPresentation(m_presentation, m_world, next, events);
     std::vector<ExplosionEvent> led_explosions;
     for (ExplosionEvent const& explosion : events.explosions) {
@@ -182,6 +188,7 @@ PredictedTick GameClient::predict(PlayerInputState local_input,
     }
     predicted.local_blocked_hit = blockedHitFor(events, m_local_agent_id).has_value();
     predicted.explosions = std::move(led_explosions);
+    predicted.fed_round_contacts = std::move(fed_contacts);
     m_input_log.emplace_back(m_world.tick, local_input.controls);
     while (m_input_log.size() > m_log_capacity) m_input_log.pop_front();
     while (m_action_log.size() > m_log_capacity * k_max_actions_per_message) {
@@ -270,6 +277,75 @@ void GameClient::addRemoteRounds(std::span<ProjectileState const> rounds) {
             m_history.back().projectiles.push_back(round);
         }
         m_joins.push_back(Join{m_world.tick, round});
+    }
+}
+
+WorldState GameClient::stepGuarded(WorldState const& start, WorldInput const& input,
+                                   WorldStepEvents* events,
+                                   std::vector<AgentDebugSample>* debug_out,
+                                   std::optional<std::uint64_t> prejudged_agent,
+                                   std::span<LateJudgeFrame const> late_frames,
+                                   std::vector<FedRoundContact>* guarded) const {
+    *events = WorldStepEvents{};
+    WorldState next = stepWorld(start, input, *m_map, /*timing_out=*/nullptr, events, debug_out,
+                                prejudged_agent, late_frames);
+    if (m_remote_source != RemoteRoundSource::k_feed) return next;
+    std::optional<WorldState> reduced;
+    for (;;) {
+        WorldState const& from = reduced.has_value() ? *reduced : start;
+        std::vector<std::uint64_t> lethal;
+        for (DamageEvent const& damage : events->damage) {
+            auto const has_target = [&](WorldState const& world) {
+                return std::ranges::any_of(world.agents, [&](PlayerState const& agent) {
+                    return agent.spawn.agent_id == damage.target_agent;
+                });
+            };
+            if (!has_target(from) || has_target(next)) continue;
+            bool const by_remote_round =
+                std::ranges::any_of(from.projectiles, [&](ProjectileState const& round) {
+                    return round.spawn.id == damage.projectile_id &&
+                           isRemoteAgentRound(round, m_local_agent_id);
+                });
+            if (by_remote_round &&
+                std::ranges::find(lethal, damage.projectile_id) == lethal.end()) {
+                lethal.push_back(damage.projectile_id);
+            }
+        }
+        if (lethal.empty()) return next;
+        if (guarded != nullptr) appendFedContacts(from, next, lethal, guarded);
+        if (!reduced.has_value()) reduced = start;
+        std::erase_if(reduced->projectiles, [&](ProjectileState const& round) {
+            return std::ranges::find(lethal, round.spawn.id) != lethal.end();
+        });
+        *events = WorldStepEvents{};
+        next = stepWorld(*reduced, input, *m_map, /*timing_out=*/nullptr, events, debug_out,
+                         prejudged_agent, late_frames);
+    }
+}
+
+void GameClient::appendFedContacts(WorldState const& start, WorldState const& result,
+                                   std::span<std::uint64_t const> only,
+                                   std::vector<FedRoundContact>* out) const {
+    for (ProjectileState const& round : result.projectiles) {
+        if (!isRemoteAgentRound(round, m_local_agent_id)) continue;
+        if (!only.empty() && std::ranges::find(only, round.spawn.id) == only.end()) continue;
+        std::optional<std::uint64_t> agent;
+        if (round.live.should_despawn && round.scratch.struck_agent.has_value()) {
+            agent = *round.scratch.struck_agent;
+        } else if (round.live.motion == ProjectileMotion::k_attached) {
+            auto const before = std::ranges::find_if(
+                start.projectiles,
+                [&](ProjectileState const& p) { return p.spawn.id == round.spawn.id; });
+            if (before == start.projectiles.end() ||
+                before->live.motion != ProjectileMotion::k_attached) {
+                agent = round.live.attached_agent;
+            }
+        }
+        if (!agent.has_value()) continue;
+        out->push_back(FedRoundContact{.projectile_id = round.spawn.id,
+                                       .agent_id = *agent,
+                                       .tick = result.tick,
+                                       .position = round.live.position});
     }
 }
 
@@ -594,9 +670,10 @@ void GameClient::applySnapshot(WorldState const& authoritative, bool full,
             for (auto const& [tick, agents] : judge) late_frames.push_back({tick, agents});
         }
         WorldStepEvents events;
-        WorldState next = stepWorld(
-            m_world, buildInput(AgentInput{controls, std::move(replayed_actions[step])}), *m_map,
-            /*timing_out=*/nullptr, &events, /*debug_out=*/nullptr, m_local_agent_id, late_frames);
+        WorldState next = stepGuarded(
+            m_world, buildInput(AgentInput{controls, std::move(replayed_actions[step])}), &events,
+            /*debug_out=*/nullptr, m_local_agent_id, late_frames,
+            /*guarded=*/nullptr);
         removeEndedRounds(&next);
         m_presentation = foldWorldPresentation(m_presentation, m_world, next, events);
         WorldState const before = std::exchange(m_world, std::move(next));

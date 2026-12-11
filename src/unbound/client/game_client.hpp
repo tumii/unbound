@@ -12,6 +12,7 @@
 #include <utility>
 #include <vector>
 
+#include "src/unbound/physics/late_action.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
@@ -47,6 +48,18 @@ enum class RemoteRoundSource : std::uint8_t {
     k_feed,
 };
 
+/// \brief A remote agent's round that a predicted step ended on an agent or attached to one.
+struct FedRoundContact {
+    std::uint64_t projectile_id = 0;
+    /// The agent whose capsule ended it (`scratch.struck_agent`) or that it attached to
+    /// (`live.attached_agent`).
+    std::uint64_t agent_id = 0;
+    /// The tick the step produced.
+    TickPoint tick = tickFromNanos(0);
+    /// The round's `live.position` in that step's result.
+    Vec3Point<ExactLength> position;
+};
+
 /// \brief What one predicted tick produced, for the caller to send: the local agent's controls
 ///   stamped with the produced tick and its performed actions with their seqs assigned; plus what
 ///   the step's events say for the local sounds and the led own blasts.
@@ -58,8 +71,9 @@ enum class RemoteRoundSource : std::uint8_t {
 ///   the local agent, in event order. `fires`: the step's FireEvents whose owner is the local
 ///   agent, in event order (one per round, so a shotgun shot gives one per pellet and a shockwave
 ///   shot one per part; thrown rounds and the local agent's protector-turret rounds included,
-///   since the turret's placer owns them). `explosions`: see the member. Reconciliation replays
-///   never report.
+///   since the turret's placer owns them). `explosions`: see the member. `fed_round_contacts`:
+///   see the member; empty with RemoteRoundSource::k_snapshots. Reconciliation replays never
+///   report.
 struct PredictedTick {
     PlayerControls controls;
     std::vector<AgentAction> actions;
@@ -91,6 +105,16 @@ struct PredictedTick {
     ///   again by a later predict(): callers dedupe by projectile_id (OwnBlastLeads,
     ///   session/sound_feed.hpp).
     std::vector<ExplosionEvent> explosions;
+    /// \brief With RemoteRoundSource::k_feed: every remote agent round (isRemoteAgentRound) that
+    ///   this predicted step ended on an agent or attached to one, in the result's projectile
+    ///   order: one whose state in the result has `live.should_despawn` and `scratch.struck_agent`
+    ///   set (agent_id = that agent), or one that is `k_attached` in the result and was not
+    ///   `k_attached` (or was absent) before the step (agent_id = `live.attached_agent`);
+    ///   `position` its `live.position` in the result, `tick` the produced tick. The result is the
+    ///   step's kept result after the endRound removal. A round the kill guard (GameClient class
+    ///   \detail) removed is reported after those, by the same rule applied to the attempt it was
+    ///   removed from. Empty with k_snapshots; reconciliation replays never report.
+    std::vector<FedRoundContact> fed_round_contacts;
 };
 
 /// \brief Client-side simulation: runs the same deterministic stepWorld kernel locally to predict
@@ -109,7 +133,13 @@ struct PredictedTick {
 ///   addRemoteRounds and live in state() and the predicted history like any round: predicted
 ///   steps move them, push and damage agents with them, and end them; a replay starts them from
 ///   the predicted history at the snapshot tick and re-adds each at the tick addRemoteRounds
-///   added it.
+///   added it. Kill guard (k_feed only, every predict() step and every replayed step): let K be
+///   the ids named by `projectile_id` of the step's DamageEvents on agents of the step's start
+///   world that its result lacks, restricted to remote agent rounds of the start world; while K
+///   is not empty, the step is redone from the same start world and input without the rounds in
+///   K; the last attempt's result and events are kept (its state, presentation fold, predicted
+///   damage, PredictedTick and history), with any death it still produces. So a remote agent
+///   round never removes an agent from the prediction; such deaths come from snapshots.
 /// \detail The "own-round count" of a logged action: 0 when its `first_projectile_id` is 0; 1 for
 ///   a `k_arm_throw`; for a `k_fire`, the `pellets` of `weapons[slot]` in the local agent's
 ///   loadout (its body's, else the one remembered through the constructor or setAgentLoadout,
@@ -154,9 +184,10 @@ class GameClient {
     ///   nextActionSeq(), which advances by their number. Logs the stamped controls and the
     ///   actions and returns them. `debug_out`, if non-null, receives the predicted tick's
     ///   per-agent debug samples (see stepWorld's `debug_out`). `melee_swings` = the step's
-    ///   `WorldStepEvents::melee_swings` with owner == the local agent id. `fires`, `explosions`
-    ///   and `local_blocked_hit` as PredictedTick documents; reconciliation replays inside
-    ///   applySnapshot report none.
+    ///   `WorldStepEvents::melee_swings` with owner == the local agent id. `fires`, `explosions`,
+    ///   `local_blocked_hit` and `fed_round_contacts` as PredictedTick documents; reconciliation
+    ///   replays inside applySnapshot report none. With RemoteRoundSource::k_feed the step runs
+    ///   under the kill guard (see the class).
     /// \detail Every agent other than the local one is stepped with the controls its own state
     ///   carries: `withHeld(PlayerControls{tick: the tick produced, laser_held: look.laser_on,
     ///   view_yaw: look.view_yaw, view_pitch: look.view_pitch}, look.held)`, no aim target, and no
@@ -453,6 +484,25 @@ class GameClient {
     /// \brief Removes from `world->projectiles` every round with an m_ended_rounds entry whose end
     ///   tick is before `world->tick`.
     void removeEndedRounds(WorldState* world) const;
+
+    /// \brief stepWorld(`start`, `input`, ...) under the kill guard (see the class) when the source
+    ///   is k_feed, a single stepWorld otherwise. `*events` (cleared first) receives the kept
+    ///   attempt's events and `*debug_out`, when non-null, its debug samples. When `guarded` is
+    ///   non-null, every round a discarded attempt removed that the PredictedTick
+    ///   fed_round_contacts rule names in that attempt is appended to it, attempt by attempt.
+    [[nodiscard]] WorldState stepGuarded(WorldState const& start, WorldInput const& input,
+                                         WorldStepEvents* events,
+                                         std::vector<AgentDebugSample>* debug_out,
+                                         std::optional<std::uint64_t> prejudged_agent,
+                                         std::span<LateJudgeFrame const> late_frames,
+                                         std::vector<FedRoundContact>* guarded) const;
+
+    /// \brief Appends to `*out` every remote agent round of `result` whose id passes `only` (all
+    ///   when `only` is empty) that the PredictedTick fed_round_contacts rule names, judged against
+    ///   the step's start world `start`, in `result`'s projectile order.
+    void appendFedContacts(WorldState const& start, WorldState const& result,
+                           std::span<std::uint64_t const> only,
+                           std::vector<FedRoundContact>* out) const;
 
     /// \brief Appends to m_world.projectiles every join at m_world.tick, in join order, whose id
     ///   m_world lacks and that has no m_ended_rounds entry with an end tick before that tick.
