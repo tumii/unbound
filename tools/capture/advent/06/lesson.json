@@ -198,7 +198,7 @@
     {
       "split": "s3_hover.mp4",
       "in_ms": 100,
-      "out_ms": 6066,
+      "out_ms": 6033,
       "point": 2,
       "body": "only jet, no direction: you brake to a stop and hover",
       "note": [

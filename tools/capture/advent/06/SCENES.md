@@ -76,7 +76,7 @@ No framing fallback was applied: the blast is in frame and neither big still sho
 
 ## Checks
 
-Before any capture each scene's trace must hold these agent lines and its digest these lines, exactly as listed in `rest.sh`; a failure prints `rest: scene <name>: expected '<line>'`. All 15 checks passed.
+Before any capture each scene's trace must hold these agent lines and its digest these lines, exactly as listed in `rest.sh`; a failure prints `rest: scene <name>: expected '<line>'`. All 13 checks passed.
 
 - `s3`, trace: `agent 0 1 -177553 -462357 114174 0 48 12 3500 500 1676 …` (the stop, 4130), `agent 0 1 -177553 -462357 114174 0 0 0 3500 500 0 …` (empty, 6040); digest `final agent="core heavy" alive=1 armor=3500`.
 - `s4`, trace at 2560: `agent 0 1 -172072 -439369 123158 0 0 7876 1500 500 7 …` and `agent 1 2 -154101 -439369 118748 3640 0 5412 1500 500 7 …`; digest `final agent="core medium" alive=1 armor=1500` and `final agent="deep medium" alive=1 armor=1500`.
@@ -86,7 +86,7 @@ Before any capture each scene's trace must hold these agent lines and its digest
 
 | name | scene | track | from–to | raw length |
 |---|---|---|---|---|
-| `s3_hover` | `s3` | `s3_orbit` | 0–6050 | 6066 ms |
+| `s3_hover` | `s3` | `s3_orbit` | 0–6020 | 6033 ms |
 | `s4_ground` | `s4` | `s4_static` | 0–2600 | 2616 ms |
 | `s5_dash` | `s5` | `s5_look` | 0–5350 | 4950 ms |
 
@@ -95,15 +95,15 @@ Before any capture each scene's trace must hold these agent lines and its digest
 - `s3_orbit`: `pose @0 eye -144315,-470671,114511 at -177553,-470671,108651 fov 70`, a fixed side view from east of the gap, 10° down; every point of the heavy from 0 to 6540 stays inside ±0.8 and −0.6..+0.8, agents 74–75 px. From 3730, as the heavy comes to rest, `orbit … smooth 800 0 radius 8000 height 4600 rate -45 phase 0 fov 70`: a push-in to 8 m that swings toward its back through the whole still hover (about 2.3 s, about 105°), so the hover fan shows.
 - `s4_static`: `pose @0 eye -163104,-461866,123839 at -163104,-439369,119057 fov 60`, from south of the north roof, 12° down (azimuth 270, 23.0 m), fitted to both paths plus the roof centre and edge, agents 103–124 px; +x is to the right, so the core medium is on the left and the deep medium on the right.
 - `s5_look`: `follow @0 1 eye 28000,3000,10191 at 5000,4000,1000 fov 60`, a camera that travels beside the jetter (agent 1, far lane, frame right = −y, forward = +x), 28 m south of it, 3 m ahead and 10.2 m up (20° down); the target is between the lanes, 4 m ahead and 1 m up. 28 m keeps both agents inside ±0.8 and −0.6..+0.8 from 2150 to 5350; at 5350 the landed dasher is at x −0.74. Speed 200 % to 1650, back to 100 % over 1650–1850, 50 % from 2050 (ramp 100) for the two jet taps, 100 % again from 2550 (ramp 100). Raw speed spans: fast 0–958, slow 1158–2224.
-  - Framing defect, outside what the fit measured: as the jetter descends past the base, the eye goes inside the terrain from raw frame 286 (about raw 4767 ms, scene about 5170) to the end of the capture. The last 0.18 s and the held end frame show only the two name tags and health bars over grey terrain interior, not the agents.
+  - From 4500, `pose @4500 smooth 600 eye -152000,-510000,108000 at -141000,-485500,98000 fov 60`: the follow eye would sink into the north-facing slope south of the lanes from about scene 5140 (the jetter sinks 9.4 m while the ground under the eye rises about 16 m), so over 600 ms the camera blends from the follow eye (at 4500 about (−154330, −509559, 111914)) to a fixed eye near it, 108 m high, looking down at the landing area between the lanes. Every frame 277–296 of the capture shows both agents whole above the key caps, the slope and a strip of far ridge and sky at the top. An eye due south of the target (−141000, −514000, 110000) was tried and sits inside the terrain.
 
 ## Lesson windows
 
-`s3_hover` 100–6066, `s4_ground` 100–2616, `s5_dash` 100–4950.
+`s3_hover` 100–6033, `s4_ground` 100–2616, `s5_dash` 100–4950.
 
 ## Facts for the info texts
 
-- Scene 3: from a plain jump the heavy brakes to a stop 1.0 m from the flag stand and hangs still for 1.9 s (4130–6040) until its energy is empty.
+- Scene 3: from a plain jump the heavy brakes to a stop 1.0 m from the flag stand and hangs still for 1.9 s (4130–6040) until its energy is empty; the capture ends at 6020, so the held frame still shows the hover fan.
 - Scene 4: from the same jump on the same keys the medium over the roof climbs 9.1 m in 2 s, the one past the edge 4.7 m.
 - Scene 5: the dash leads by up to 9.4 m (4.8 m at A + 500, 8.7 m at A + 1000, 9.4 m at A + 1500); the jet held for the dash's full price (its energy and the overcharge's lost regeneration) passes the dasher's x between 5000 and 5050, about 2.9 s after the taps, and lands 56.7 m out (5440) against the dasher's 43.3 m (4810).
 
@@ -120,10 +120,9 @@ Extracted with `ffmpeg -ss` into `generated/advent/06/stills/`.
 | `s4_ground_2500.png` | 2500 | the core medium high at the top left, the deep medium clearly lower on the right; JET and UP lit |
 | `s5_dash_1350.png` | 1350 | the half-speed tap: the dasher in the cyan shell, the jetter above with its speed streaks; FWD lit |
 | `s5_dash_3000.png` | 3000 | the dasher ahead to the right on the far side of the tower, the jetter behind on the left; FWD and JET lit |
-| `s5_dash_4000_4300_4600_strip.png` | 4000 / 4300 / 4600 | the descent: the jetter closing on the dasher, then both low over the terrain, the dasher growing as the camera nears the slope |
-| `s5_dash_4900.png` | 4900 | the eye inside the terrain: only the two name tags and health bars over a grey wall; the agents are not visible (see `s5_look` above) |
-
-The `s5_dash` end fails the planned "jetter just past the landed dasher, both in frame" still; the other stills show what they were planned to show.
+| `s5_dash_4900.png` | 4900 | the fixed end view: the jetter (upper left) and the landed dasher (lower right), both whole over the slope, the base wall at the left; FWD lit |
+| `s5_dash_last.png`, `s5_dash_last20_sheet.png` | frames 277–296 (4617–4933) | both agents whole in every frame, clear of the caps, far ridge and sky at the top; the last frame is the held one |
+| `s3_hover_last.png` | frame 361 (6017) | the held frame: the heavy over the stand with its hover fan lit; JET lit alone |
 
 # Video 06: the lesson
 
@@ -144,7 +143,7 @@ Every split starts at `in_ms` 100; its `out_ms` is the capture's measured raw le
 | 3 | split | `s2_big` | 100–1816 | 1500 | 1 | |
 | 4 | grid | the eight sideways `s2_` tiles, `U` in the centre | 100 for 1000 | 1000 | 1 | |
 | 5 | grid | the nine down `s2_*d` tiles | 100 for 1000 | 1000 | 1 | |
-| 6 | split | `s3_hover` | 100–6066 | 1000 | 2 hover | |
+| 6 | split | `s3_hover` | 100–6033 | 1000 | 2 hover | |
 | 7 | split | `s4_ground` | 100–2616 | 1500 | 3 ground effect | |
 | 8 | split | `s5_dash` | 100–4950 | 1500 | 4 dash | fast 100–960 "x2", slow 1160–2220 "x0.5" |
 
@@ -152,9 +151,9 @@ Texts (each line drawn as listed): segments 1–5 body "jet + direction:" / "app
 
 ## Render
 
-`lesson.py 06 --dry-run` exited 0. The render exited 0 and printed `wrote …/generated/advent/final/06.mp4 (43614 ms)`, the `expected_length_ms`; ffmpeg's output ended at 00:00:43.61.
+`lesson.py 06 --dry-run` exited 0. The render exited 0 and printed `wrote …/generated/advent/final/06.mp4 (43581 ms)`, the `expected_length_ms`.
 
-Segment lengths in ms (played span plus hold): 5666, 2000, 3216, 2000, 2000, 6966, 4016, 6350.
+Segment lengths in ms (played span plus hold): 5666, 2000, 3216, 2000, 2000, 6933, 4016, 6350.
 
 ## Stills viewed
 
@@ -165,5 +164,5 @@ Extracted with `ffmpeg -ss` from the render into `generated/advent/06/stills/`.
 | `render_title.png` | 2500 | the title card: "today we learn about / jetting / in Unbound", the tagline ending under the end of the kicker |
 | `render_grid_hold.png` | 10300 | the up grid's held end: all nine tiles still, each light at its own end point; panel "1 / 4", the three body lines, note "nine ways up" |
 | `render_seg1_x2.png` | 4400 | segment 1 during the climb: the light jetting ahead, the fast mark and "x2" at the top right of the video area; the three body and three note lines |
-| `render_seg8_x05.png` | 29500 | segment 8 during the taps: the dasher in the cyan shell, the jetter above; the slow mark and "x0.5" at the top right; "4 / 4", "dash", the three body and three note lines |
-| `render_summary.png` | 36500 | the summary card: heading "jetting in Unbound", four rows, the ground-effect row "near a surface: get pushed back" |
+| `render_seg8_x05.png` | 29467 | segment 8 during the taps: the dasher in the cyan shell, the jetter above; the slow mark and "x0.5" at the top right; "4 / 4", "dash", the three body and three note lines |
+| `render_summary.png` | 36467 | the summary card: heading "jetting in Unbound", four rows, the ground-effect row "near a surface: get pushed back" |

@@ -1,8 +1,11 @@
 # s5_look.track.ubd: scene 5, the camera travels beside the jetter (deep medium, far lane) from the
 # south, so the dasher (core medium, near lane) pulls away to the right and the jetter later passes it;
-# the disc jump at double speed, the two jet taps at half speed, the race at normal speed.
+# the disc jump at double speed, the two jet taps at half speed, the race at normal speed. From 4500,
+# before the follow eye sinks into the slope south of the lanes, a blend to a fixed eye above it that
+# holds both landings in frame.
 follow  @0 1 eye 28000,3000,10191 at 5000,4000,1000 fov 60
 speed   @0 200
 speed   @1650 100 ramp 200
 speed   @2050 50 ramp 100
 speed   @2550 100 ramp 100
+pose    @4500 smooth 600 eye -152000,-510000,108000 at -141000,-485500,98000 fov 60
