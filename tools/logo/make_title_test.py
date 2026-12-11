@@ -284,7 +284,7 @@ class KickerTest(unittest.TestCase):
         self.assertNear(ti["top"] - ki["bottom"], t.LINE_GAP * s)
         self.assertNear((ki["top"] + tg["bottom"]) / 2, height / 2)
         self.assertNear((ti["left"] + ti["right"]) / 2, width / 2)
-        self.assertNear(tg["right"], ti["right"])
+        self.assertNear(tg["right"], max(ti["right"], ki["right"]))
         self.assertNear(tg["top"] - ti["bottom"], make_logo.STROKE * s)
         # The kicker box is the line box at tagline scale.
         ks = s * t.TAGLINE_SCALE
