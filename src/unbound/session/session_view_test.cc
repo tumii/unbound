@@ -2,10 +2,12 @@
 
 #include "src/unbound/session/session_view.hpp"
 
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <optional>
 #include <span>
+#include <utility>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -620,6 +622,270 @@ TEST(SessionViewBuilderSmoothingTest, ARoundAttachedToTheEgoTakesTheEgoOffsetOve
     ProjectileState const& out = roundById(*view.projectiles, k_attached_to_ego_round);
     expectShifted(out.live.position, in.live.position, k_ego_pos);
     expectShifted(out.live.prev_position, in.live.prev_position, k_ego_prev);
+}
+
+// ---- setWorld's remote agents and looks ----------------------------------------------------
+
+constexpr std::uint64_t k_r_id = k_ego_agent_id + 11;          // the smoothed remote R
+constexpr std::uint64_t k_rope_on_r_id = k_ego_agent_id + 12;  // a remote hooked onto R
+constexpr std::uint64_t k_bystander_id = k_ego_agent_id + 13;  // a remote with no entry
+constexpr std::uint64_t k_rope_on_bystander_id = k_ego_agent_id + 14;
+
+constexpr std::uint64_t k_attached_to_r_round = 201;
+constexpr std::uint64_t k_own_free_round_near_r = 202;
+constexpr std::uint64_t k_attached_to_bystander_round = 203;
+
+constexpr std::uint8_t k_carried_by_r_team = 4;
+constexpr std::uint8_t k_dropped_near_r_team = 5;
+constexpr std::uint8_t k_carried_by_bystander_team = 6;
+
+Vec3i const k_r_pos{300, -200, 50};
+Vec3i const k_r_prev{420, -260, 70};
+
+// A world holding R (its own hook flying, prev_position apart from position), a remote whose
+// rope hooks R, a bystander and a remote hooked onto the bystander, and the ego hooked onto R;
+// a round attached to R and its twins, a flag R carries and its twins.
+WorldState remoteSmoothingWorld() {
+    GameMap const map = makeFlatMap();
+    WorldState world;
+    world.tick = tickFromNanos(0);
+    world.rules.slice = Slice{};
+    PlayerState r =
+        agentWithRope(map, k_r_id, 5000.0, GrapplePhase::k_flying, GrappleTargetKind::k_none, 0);
+    r.live.body.prev_position = pointMm(4900, 2950, 10);
+    world.agents.push_back(r);
+    world.agents.push_back(agentWithRope(map, k_rope_on_r_id, 6000.0, GrapplePhase::k_attached,
+                                         GrappleTargetKind::k_agent, k_r_id));
+    world.agents.push_back(agentWithRope(map, k_bystander_id, 7000.0, GrapplePhase::k_idle,
+                                         GrappleTargetKind::k_none, 0));
+    world.agents.push_back(agentWithRope(map, k_rope_on_bystander_id, 8000.0,
+                                         GrapplePhase::k_attached, GrappleTargetKind::k_agent,
+                                         k_bystander_id));
+    world.agents.push_back(agentWithRope(map, k_ego_agent_id, 1000.0, GrapplePhase::k_attached,
+                                         GrappleTargetKind::k_agent, k_r_id));
+    world.projectiles = {
+        roundOf(k_attached_to_r_round, ProjectileMotion::k_attached, 5100, k_r_id),
+        roundOf(k_own_free_round_near_r, ProjectileMotion::k_free, 5050),
+        roundOf(k_attached_to_bystander_round, ProjectileMotion::k_attached, 7100, k_bystander_id),
+    };
+    world.flags = {
+        flagOf(k_carried_by_r_team, FlagPhase::k_carried, k_r_id, 5000),
+        flagOf(k_dropped_near_r_team, FlagPhase::k_dropped, k_r_id, 5020),
+        flagOf(k_carried_by_bystander_team, FlagPhase::k_carried, k_bystander_id, 7000),
+    };
+    return world;
+}
+
+RenderSmoothing remoteOffset(std::uint64_t id) {
+    RenderSmoothing smoothing;
+    smoothing.agents[id] = {.position_mm = k_r_pos, .prev_position_mm = k_r_prev};
+    return smoothing;
+}
+
+TEST(SessionViewBuilderRemoteSmoothingTest, AnAgentsEntryMovesTheRemoteBodyOnBothFields) {
+    WorldState const world = remoteSmoothingWorld();
+    SessionView const view = smoothedView(world, remoteOffset(k_r_id));
+    PlayerState const& in = agentById(world.agents, k_r_id);
+    PlayerState const& out = agentById(*view.others, k_r_id);
+    expectShifted(out.live.body.position, in.live.body.position, k_r_pos);
+    expectShifted(out.live.body.prev_position, in.live.body.prev_position, k_r_prev);
+}
+
+// What R carries moves with R: its attached round (both fields), the flag it holds, and the
+// ropes hooked onto it from another remote and from the local agent (position_mm).
+TEST(SessionViewBuilderRemoteSmoothingTest, WhatTheRemoteCarriesMovesWithItsOffset) {
+    WorldState const world = remoteSmoothingWorld();
+    SessionView const view = smoothedView(world, remoteOffset(k_r_id));
+
+    ProjectileState const& in_round = roundById(world.projectiles, k_attached_to_r_round);
+    ProjectileState const& out_round = roundById(*view.projectiles, k_attached_to_r_round);
+    expectShifted(out_round.live.position, in_round.live.position, k_r_pos);
+    expectShifted(out_round.live.prev_position, in_round.live.prev_position, k_r_prev);
+    expectSame(out_round.spawn.origin, in_round.spawn.origin);
+
+    expectShifted(flagByTeam(*view.flags, k_carried_by_r_team).live.position,
+                  flagByTeam(world.flags, k_carried_by_r_team).live.position, k_r_pos);
+
+    expectShifted(agentById(*view.others, k_rope_on_r_id).live.grapple.anchor,
+                  agentById(world.agents, k_rope_on_r_id).live.grapple.anchor, k_r_pos);
+    ASSERT_TRUE(view.local.has_body);
+    expectShifted(view.local.state.live.grapple.anchor,
+                  agentById(world.agents, k_ego_agent_id).live.grapple.anchor, k_r_pos);
+}
+
+// The non-carried twins stay: R's own flying hook, an own free round near R without a rounds
+// entry, a dropped flag near R, what the bystander carries, the local body and the bystander.
+TEST(SessionViewBuilderRemoteSmoothingTest, WhatTheRemoteDoesNotCarryStays) {
+    WorldState const world = remoteSmoothingWorld();
+    SessionView const view = smoothedView(world, remoteOffset(k_r_id));
+
+    expectSame(agentById(*view.others, k_r_id).live.grapple.anchor,
+               agentById(world.agents, k_r_id).live.grapple.anchor);
+    expectSame(agentById(*view.others, k_rope_on_bystander_id).live.grapple.anchor,
+               agentById(world.agents, k_rope_on_bystander_id).live.grapple.anchor);
+    for (std::uint64_t id : {k_own_free_round_near_r, k_attached_to_bystander_round}) {
+        SCOPED_TRACE(id);
+        ProjectileState const& in = roundById(world.projectiles, id);
+        ProjectileState const& out = roundById(*view.projectiles, id);
+        expectSame(out.live.position, in.live.position);
+        expectSame(out.live.prev_position, in.live.prev_position);
+    }
+    for (std::uint8_t team : {k_dropped_near_r_team, k_carried_by_bystander_team}) {
+        SCOPED_TRACE(static_cast<int>(team));
+        expectSame(flagByTeam(*view.flags, team).live.position,
+                   flagByTeam(world.flags, team).live.position);
+    }
+    for (std::uint64_t id : {k_rope_on_r_id, k_bystander_id, k_rope_on_bystander_id}) {
+        SCOPED_TRACE(id);
+        PlayerState const& in = agentById(world.agents, id);
+        PlayerState const& out = agentById(*view.others, id);
+        expectSame(out.live.body.position, in.live.body.position);
+        expectSame(out.live.body.prev_position, in.live.body.prev_position);
+    }
+    ASSERT_TRUE(view.local.has_body);
+    PlayerState const& ego = agentById(world.agents, k_ego_agent_id);
+    expectSame(view.local.state.live.body.position, ego.live.body.position);
+    expectSame(view.local.state.live.body.prev_position, ego.live.body.prev_position);
+}
+
+// R's own grapple anchor stays in every phase, also when R's rope hooks another agent.
+TEST(SessionViewBuilderRemoteSmoothingTest, TheRemotesOwnAnchorNeverMoves) {
+    GameMap const map = makeFlatMap();
+    for (auto [phase, target] : {std::pair{GrapplePhase::k_idle, GrappleTargetKind::k_none},
+                                 std::pair{GrapplePhase::k_flying, GrappleTargetKind::k_none},
+                                 std::pair{GrapplePhase::k_attached, GrappleTargetKind::k_world},
+                                 std::pair{GrapplePhase::k_attached, GrappleTargetKind::k_agent}}) {
+        SCOPED_TRACE(static_cast<int>(phase));
+        WorldState world = remoteSmoothingWorld();
+        world.agents.front() = agentWithRope(map, k_r_id, 5000.0, phase, target, k_bystander_id);
+        SessionView const view = smoothedView(world, remoteOffset(k_r_id));
+        expectSame(agentById(*view.others, k_r_id).live.grapple.anchor,
+                   agentById(world.agents, k_r_id).live.grapple.anchor);
+    }
+}
+
+// A round attached to R takes R's offset and ignores its own rounds entry.
+TEST(SessionViewBuilderRemoteSmoothingTest, ARoundAttachedToTheRemoteIgnoresItsRoundsEntry) {
+    WorldState const world = remoteSmoothingWorld();
+    RenderSmoothing smoothing = remoteOffset(k_r_id);
+    smoothing.rounds[k_attached_to_r_round] = {.position_mm = k_round_pos,
+                                               .prev_position_mm = k_round_prev};
+    SessionView const view = smoothedView(world, smoothing);
+    ProjectileState const& in = roundById(world.projectiles, k_attached_to_r_round);
+    ProjectileState const& out = roundById(*view.projectiles, k_attached_to_r_round);
+    expectShifted(out.live.position, in.live.position, k_r_pos);
+    expectShifted(out.live.prev_position, in.live.prev_position, k_r_prev);
+}
+
+TEST(SessionViewBuilderRemoteSmoothingTest, AnAgentsEntryForTheLocalIdChangesNothing) {
+    WorldState const world = remoteSmoothingWorld();
+    WorldState hooked_on_ego = world;
+    for (PlayerState& a : hooked_on_ego.agents) {
+        if (a.spawn.agent_id == k_rope_on_r_id) a.live.grapple.target_id = k_ego_agent_id;
+    }
+    expectAllUnmoved(smoothedView(hooked_on_ego, remoteOffset(k_ego_agent_id)), hooked_on_ego);
+}
+
+TEST(SessionViewBuilderRemoteSmoothingTest, AnAgentsEntryForAnUnknownIdIsIgnored) {
+    WorldState const world = remoteSmoothingWorld();
+    expectAllUnmoved(smoothedView(world, remoteOffset(999'999)), world);
+}
+
+// Two copies of R's id: every copy is displaced.
+TEST(SessionViewBuilderRemoteSmoothingTest, EveryCopyOfARepeatedRemoteIdIsDisplaced) {
+    GameMap const map = makeFlatMap();
+    WorldState world = remoteSmoothingWorld();
+    world.agents.push_back(
+        agentWithRope(map, k_r_id, 9000.0, GrapplePhase::k_idle, GrappleTargetKind::k_none, 0));
+    SessionView const view = smoothedView(world, remoteOffset(k_r_id));
+    std::vector<PlayerState const*> in;
+    std::vector<PlayerState const*> out;
+    for (PlayerState const& a : world.agents) {
+        if (a.spawn.agent_id == k_r_id) in.push_back(&a);
+    }
+    for (PlayerState const& a : *view.others) {
+        if (a.spawn.agent_id == k_r_id) out.push_back(&a);
+    }
+    ASSERT_EQ(out.size(), in.size());
+    for (std::size_t i = 0; i < in.size(); ++i) {
+        SCOPED_TRACE(i);
+        expectShifted(out[i]->live.body.position, in[i]->live.body.position, k_r_pos);
+        expectShifted(out[i]->live.body.prev_position, in[i]->live.body.prev_position, k_r_prev);
+    }
+}
+
+// A world whose remote R aims at a point with its laser on, a mark, held controls and guided.
+WorldState lookingRemoteWorld() {
+    WorldState world = remoteSmoothingWorld();
+    for (PlayerState& a : world.agents) {
+        a.live.look.view_yaw = 1234;
+        a.live.look.view_pitch = -567;
+        a.live.look.aim_target = pointMm(40'000, 3000, 1500);
+        a.live.look.laser_on = true;
+        a.live.look.laser_mark = k_bystander_id;
+        a.live.look.guided = true;
+        a.live.look.held.jet_held = true;
+        a.live.look.held.thrust_z = 1;
+    }
+    return world;
+}
+
+void expectLookUnchanged(AgentLook const& got, AgentLook const& in) {
+    EXPECT_EQ(got.view_yaw, in.view_yaw);
+    EXPECT_EQ(got.view_pitch, in.view_pitch);
+    ASSERT_EQ(got.aim_target.has_value(), in.aim_target.has_value());
+    if (in.aim_target) expectSame(*got.aim_target, *in.aim_target);
+}
+
+TEST(SessionViewBuilderRemoteLookTest, ALooksEntryWritesTheAnglesAndClearsTheAimTargetOnly) {
+    WorldState const world = lookingRemoteWorld();
+    RenderSmoothing smoothing;
+    smoothing.looks[k_r_id] = LookQuanta{.yaw = 40'000, .pitch = 2'500};
+    SessionView const view = smoothedView(world, smoothing);
+    AgentLook const& in = agentById(world.agents, k_r_id).live.look;
+    AgentLook const& out = agentById(*view.others, k_r_id).live.look;
+    EXPECT_EQ(out.view_yaw, 40'000);
+    EXPECT_EQ(out.view_pitch, 2'500);
+    EXPECT_FALSE(out.aim_target.has_value());
+    EXPECT_EQ(out.laser_on, in.laser_on);
+    EXPECT_EQ(out.laser_mark, in.laser_mark);
+    EXPECT_EQ(out.guided, in.guided);
+    EXPECT_TRUE(out.held == in.held);
+
+    for (std::uint64_t id : {k_rope_on_r_id, k_bystander_id}) {
+        SCOPED_TRACE(id);
+        expectLookUnchanged(agentById(*view.others, id).live.look,
+                            agentById(world.agents, id).live.look);
+    }
+    expectLookUnchanged(view.local.state.live.look,
+                        agentById(world.agents, k_ego_agent_id).live.look);
+}
+
+TEST(SessionViewBuilderRemoteLookTest, ALooksEntryForTheLocalOrAnUnknownIdChangesNothing) {
+    WorldState const world = lookingRemoteWorld();
+    RenderSmoothing smoothing;
+    smoothing.looks[k_ego_agent_id] = LookQuanta{.yaw = 40'000, .pitch = 2'500};
+    smoothing.looks[999'999] = LookQuanta{.yaw = 40'000, .pitch = 2'500};
+    SessionView const view = smoothedView(world, smoothing);
+    ASSERT_TRUE(view.local.has_body);
+    expectLookUnchanged(view.local.state.live.look,
+                        agentById(world.agents, k_ego_agent_id).live.look);
+    for (PlayerState const& a : world.agents) {
+        if (a.spawn.agent_id == k_ego_agent_id) continue;
+        SCOPED_TRACE(a.spawn.agent_id);
+        expectLookUnchanged(agentById(*view.others, a.spawn.agent_id).live.look, a.live.look);
+    }
+}
+
+TEST(SessionViewBuilderRemoteLookTest, ADefaultSmoothingPublishesEveryPositionAndLookUnchanged) {
+    WorldState const world = lookingRemoteWorld();
+    SessionView const view = smoothedView(world, RenderSmoothing{});
+    expectAllUnmoved(view, world);
+    for (PlayerState const& a : world.agents) {
+        if (a.spawn.agent_id == k_ego_agent_id) continue;
+        SCOPED_TRACE(a.spawn.agent_id);
+        expectLookUnchanged(agentById(*view.others, a.spawn.agent_id).live.look, a.live.look);
+    }
 }
 
 // SessionViewBuilder's own doc contract: "the rarely-changing vectors keep their previous
