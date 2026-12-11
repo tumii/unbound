@@ -23,8 +23,11 @@
 
 // The baked carve_slope map: the house's carve leaves a flat floor in its uphill half and the
 // slope in its downhill half, and a body of each suit walks in through the west door, onto the
-// floor, to the east inner wall, end to end through GameServer::tick(). Every position is read
-// from the baked map (the house's carve region and structures), never from the map's source.
+// floor, to the east inner wall, end to end through GameServer::tick(). The ramp (the map's one
+// wedge) is a kicker: its bottom lies nowhere above the terrain, its top rises out of the slope
+// once and clears the terrain at its high end, and its carve lies inside its footprint. Every
+// position is read from the baked map (the carve regions and structures), never from the map's
+// source.
 namespace unbound::course_dims {
 namespace {
 
@@ -87,6 +90,46 @@ Maneuver walkEast(suit::SuitType suit, std::int64_t x_mm, std::int64_t y_mm) {
     m.plan.jet_ticks = 0;
     return m;
 }
+
+// The ramp: the map's one wedge (its top rising along local +x).
+StructurePrimitive const& ramp() {
+    for (StructurePrimitive const& s : carveSlope().structures) {
+        if (s.kind == StructureKind::k_wedge) return s;
+    }
+    ADD_FAILURE() << "carve_slope has no wedge";
+    return carveSlope().structures.at(0);
+}
+
+// The ramp's carve: the ramp is the last carving structure, and nothing is mirrored.
+Region const& rampCarve() { return carveSlope().regions.back(); }
+
+// The world point at local (lx, ly) of the ramp's yaw frame, and back.
+std::array<double, 2> rampWorld(double lx, double ly) {
+    StructurePrimitive const& s = ramp();
+    double const c = std::cos(s.yaw_rad);
+    double const n = std::sin(s.yaw_rad);
+    return {s.center_x_mm + lx * c - ly * n, s.center_y_mm + lx * n + ly * c};
+}
+
+std::array<double, 2> rampLocal(double x_mm, double y_mm) {
+    StructurePrimitive const& s = ramp();
+    double const c = std::cos(s.yaw_rad);
+    double const n = std::sin(s.yaw_rad);
+    double const dx = x_mm - s.center_x_mm;
+    double const dy = y_mm - s.center_y_mm;
+    return {dx * c + dy * n, -dx * n + dy * c};
+}
+
+double rampTopMm(double lx) {
+    StructurePrimitive const& s = ramp();
+    return s.center_z_mm + lx * s.half_z_mm / s.half_x_mm;
+}
+
+double terrainMm(double x_mm, double y_mm) {
+    return sampleGround(carveSlope(), x_mm * mm, y_mm * mm).height_mm.numerical_value_in(mm);
+}
+
+constexpr int k_ramp_steps = 40;
 
 double horizontalStep(Sample const& a, Sample const& b) {
     return std::hypot(static_cast<double>(b.x_mm - a.x_mm), static_cast<double>(b.y_mm - a.y_mm));
@@ -153,6 +196,75 @@ TEST(CarveSlopeSmoke, EverySuitWalksInThroughTheDoorToTheEastInnerWall) {
         EXPECT_NEAR(static_cast<double>(end.x_mm), wall_x - radius_mm, 20.0)
             << static_cast<int>(suit);
         EXPECT_NEAR(static_cast<double>(end.y_mm), c.y_mm, 20.0) << static_cast<int>(suit);
+    }
+}
+
+// The ramp's flat bottom lies at or below the terrain everywhere under its footprint: no gap
+// and no overhang under it.
+TEST(CarveSlopeSmoke, RampBottomIsNowhereAboveTheTerrainUnderIt) {
+    StructurePrimitive const& s = ramp();
+    double const bottom = s.center_z_mm - s.half_z_mm;
+    for (int i = 0; i <= k_ramp_steps; ++i) {
+        for (int j = 0; j <= k_ramp_steps; ++j) {
+            double const lx = s.half_x_mm * (2.0 * i / k_ramp_steps - 1.0);
+            double const ly = s.half_y_mm * (2.0 * j / k_ramp_steps - 1.0);
+            std::array<double, 2> const p = rampWorld(lx, ly);
+            EXPECT_LE(bottom, terrainMm(p[0], p[1]) + k_height_eps) << lx << "," << ly;
+        }
+    }
+}
+
+// Along every line up the ramp the terrain minus the top only falls: the top rises out of the
+// slope once, with no step, is buried at its low end and stands clear of the terrain at its
+// high end.
+TEST(CarveSlopeSmoke, RampTopRisesOutOfTheSlopeOnceAndClearsItAtItsHighEnd) {
+    StructurePrimitive const& s = ramp();
+    for (int j = 0; j <= k_ramp_steps; ++j) {
+        double const ly = s.half_y_mm * (2.0 * j / k_ramp_steps - 1.0);
+        double previous = 1e300;
+        for (int i = 0; i <= k_ramp_steps; ++i) {
+            double const lx = s.half_x_mm * (2.0 * i / k_ramp_steps - 1.0);
+            std::array<double, 2> const p = rampWorld(lx, ly);
+            double const above_top = terrainMm(p[0], p[1]) - rampTopMm(lx);
+            EXPECT_LT(above_top, previous) << lx << "," << ly;
+            previous = above_top;
+            if (i == 0) EXPECT_GT(above_top, 0.0) << "low end not buried at " << ly;
+            if (i == k_ramp_steps) EXPECT_LT(above_top, 0.0) << "high end buried at " << ly;
+        }
+    }
+}
+
+// The ramp carves: its carve is a void z-span from its bottom whose footprint lies inside the
+// ramp's footprint (no moat beside it), reaches its high end and leaves its buried low end out;
+// no terrain under the carve stands above the ramp's top.
+TEST(CarveSlopeSmoke, RampCarveLiesInsideItsFootprintBelowItsTop) {
+    StructurePrimitive const& s = ramp();
+    Region const& r = rampCarve();
+    ASSERT_EQ(r.sign, RegionSign::k_void);
+    ASSERT_EQ(r.extent, RegionExtent::k_z_span);
+    ASSERT_EQ(r.shape, RegionShape::k_polygon);
+    ASSERT_EQ(r.point_count, 4u);
+    EXPECT_NEAR(r.z_min_mm, s.center_z_mm - s.half_z_mm, 1.0);
+    double lo_x = 1e300;
+    double hi_x = -1e300;
+    for (std::uint32_t k = 0; k < r.point_count; ++k) {
+        RegionPoint const& q = carveSlope().region_points.at(r.first_point + k);
+        std::array<double, 2> const l = rampLocal(q.x_mm, q.y_mm);
+        EXPECT_LE(std::abs(l[0]), s.half_x_mm + 1.0);
+        EXPECT_LE(std::abs(l[1]), s.half_y_mm + 1.0);
+        lo_x = std::min(lo_x, l[0]);
+        hi_x = std::max(hi_x, l[0]);
+    }
+    EXPECT_NEAR(hi_x, s.half_x_mm, 1.0);
+    EXPECT_GT(lo_x, -s.half_x_mm);
+    ASSERT_LT(lo_x, hi_x);
+    for (int i = 0; i <= k_ramp_steps; ++i) {
+        for (int j = 0; j <= k_ramp_steps; ++j) {
+            double const lx = lo_x + (hi_x - lo_x) * i / k_ramp_steps;
+            double const ly = s.half_y_mm * (2.0 * j / k_ramp_steps - 1.0);
+            std::array<double, 2> const p = rampWorld(lx, ly);
+            EXPECT_LE(terrainMm(p[0], p[1]), rampTopMm(lx) + k_height_eps) << lx << "," << ly;
+        }
     }
 }
 
