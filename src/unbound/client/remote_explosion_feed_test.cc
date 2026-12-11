@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "src/unbound/client/catch_up_clock.hpp"
 #include "src/unbound/net/game_events.hpp"
 #include "unbound/common/extension.hpp"
 #include "unbound/common/units.hpp"
@@ -17,6 +18,7 @@
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/explosion.hpp"
 #include "unbound/state/projectile.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
 
 namespace unbound {
 namespace {
@@ -267,6 +269,148 @@ TEST(RemoteExplosionFeedLead, ResetClearsLedEntries) {
     // The id is forgotten too: a new lead of it is fresh again.
     feed.lead(9, ledAt(k_led_pos, k_led_tick));
     EXPECT_EQ(feed.explosions().size(), 1u);
+}
+
+// ---- presented() ----------------------------------------------------------------------------
+
+TickPoint ticksAfter(TickPoint t, int n) {
+    return tickFromNanos(toNanos(t) + n * k_physics_tick_ns);
+}
+
+NanosecondI64 ageAt(Explosion const& e, TickPoint now) { return now - e.spawn_timestamp; }
+
+TickPoint const k_blast_tick = tickFromNanos(100 * k_physics_tick_ns);
+constexpr int k_lag_ticks = 10;
+
+TEST(RemoteExplosionFeedPresented, AnEmptyFeedPresentsNothing) {
+    RemoteExplosionFeed feed;
+    EXPECT_TRUE(feed.presented(k_blast_tick).empty());
+}
+
+TEST(RemoteExplosionFeedPresented, ALateBlastStartsAtAgeZeroAndCatchesUpWithinTheWindow) {
+    RemoteExplosionFeed feed;
+    NetGameEvent const e = makeExplosionEvent(k_blast_tick, 1);
+    feed.ingest({e});
+    TickPoint const first = ticksAfter(k_blast_tick, k_lag_ticks);
+    NanosecondI64 const lag = first - k_blast_tick;
+    ASSERT_GT(toNanos(lag), 0);
+    ASSERT_LE(lag, k_catch_up_max_lag);
+
+    std::vector<Explosion> const shown = feed.presented(first);
+    ASSERT_EQ(shown.size(), 1u);
+    EXPECT_QUANTITY_EQ(ageAt(shown[0], first), 0 * ns);
+    EXPECT_EQ(toMillimeters(shown[0].position.x), toMillimeters(e.position.x));
+    EXPECT_EQ(toMillimeters(shown[0].position.y), toMillimeters(e.position.y));
+    EXPECT_EQ(toMillimeters(shown[0].position.z), toMillimeters(e.position.z));
+    EXPECT_EQ(shown[0].source_weapon, e.weapon);
+
+    TickPoint const mid = first + catchUpWindow(lag) / 2;
+    std::vector<Explosion> const half = feed.presented(mid);
+    ASSERT_EQ(half.size(), 1u);
+    EXPECT_LT(toNanos(ageAt(half[0], mid)), toNanos(mid - k_blast_tick));
+    EXPECT_GE(toNanos(ageAt(half[0], mid)), toNanos(mid - first));
+
+    TickPoint const synced = first + catchUpWindow(lag);
+    std::vector<Explosion> const at_w = feed.presented(synced);
+    ASSERT_EQ(at_w.size(), 1u);
+    EXPECT_EQ(at_w[0].spawn_timestamp, k_blast_tick) << "true age from the window on";
+    TickPoint const later = ticksAfter(synced, 7);
+    std::vector<Explosion> const after = feed.presented(later);
+    ASSERT_EQ(after.size(), 1u);
+    EXPECT_EQ(after[0].spawn_timestamp, k_blast_tick);
+}
+
+TEST(RemoteExplosionFeedPresented, ABlastShownOnItsOwnTickKeepsItsStamp) {
+    RemoteExplosionFeed feed;
+    feed.ingest({makeExplosionEvent(k_blast_tick, 1)});
+    for (int i = 0; i < 5; ++i) {
+        std::vector<Explosion> const shown = feed.presented(ticksAfter(k_blast_tick, i));
+        ASSERT_EQ(shown.size(), 1u);
+        EXPECT_EQ(shown[0].spawn_timestamp, k_blast_tick) << i;
+    }
+}
+
+TEST(RemoteExplosionFeedPresented, ABlastFirstShownBeyondTheMaxLagKeepsItsStamp) {
+    RemoteExplosionFeed feed;
+    feed.ingest({makeExplosionEvent(k_blast_tick, 1)});
+    TickPoint const first = k_blast_tick + k_catch_up_max_lag + k_catch_up_max_lag / 2;
+    std::vector<Explosion> const shown = feed.presented(first);
+    ASSERT_EQ(shown.size(), 1u);
+    EXPECT_EQ(shown[0].spawn_timestamp, k_blast_tick);
+}
+
+TEST(RemoteExplosionFeedPresented, TwoBlastsFirstShownAtDifferentTicksRunOnTheirOwnClocks) {
+    RemoteExplosionFeed feed;
+    feed.ingest({makeExplosionEvent(k_blast_tick, 1)});
+    TickPoint const first_a = ticksAfter(k_blast_tick, k_lag_ticks);
+    (void)feed.presented(first_a);
+
+    feed.ingest({makeExplosionEvent(ticksAfter(k_blast_tick, 5), 2)});
+    TickPoint const first_b = ticksAfter(first_a, 6);
+    std::vector<Explosion> const both = feed.presented(first_b);
+    ASSERT_EQ(both.size(), 2u);
+    // Order of explosions(): the first ingested first.
+    EXPECT_GT(toNanos(ageAt(both[0], first_b)), 0) << "the first is already running";
+    EXPECT_QUANTITY_EQ(ageAt(both[1], first_b), 0 * ns) << "the second starts now";
+
+    NanosecondI64 const lag_a = first_a - k_blast_tick;
+    NanosecondI64 const lag_b = first_b - ticksAfter(k_blast_tick, 5);
+    TickPoint const probe = first_b + k_physics_tick_ns * 2 * ns;
+    std::vector<Explosion> const later = feed.presented(probe);
+    ASSERT_EQ(later.size(), 2u);
+    EXPECT_QUANTITY_EQ(ageAt(later[0], probe), presentedAge(lag_a, probe - first_a));
+    EXPECT_QUANTITY_EQ(ageAt(later[1], probe), presentedAge(lag_b, probe - first_b));
+}
+
+TEST(RemoteExplosionFeedPresented, ExplosionsAndPruneKeepTheTrueStamps) {
+    RemoteExplosionFeed with_presented;
+    RemoteExplosionFeed without;
+    for (RemoteExplosionFeed* f : {&with_presented, &without}) {
+        f->ingest({makeExplosionEvent(k_blast_tick, 1)});
+    }
+    TickPoint now = ticksAfter(k_blast_tick, k_lag_ticks);
+    for (int i = 0; i < 20; ++i, now = ticksAfter(now, 1)) {
+        (void)with_presented.presented(now);
+        ASSERT_EQ(with_presented.explosions().size(), 1u);
+        EXPECT_EQ(with_presented.explosions()[0].spawn_timestamp, k_blast_tick) << i;
+    }
+    // Pruned at the same ticks as a feed that never presented: the true age decides.
+    for (std::int64_t step_ms : {100, 500, 1'000, 1'500, 1'900, 2'000, 2'100, 3'000, 60'000}) {
+        TickPoint const t = tickFromNanos(toNanos(k_blast_tick) + step_ms * 1'000'000);
+        (void)with_presented.presented(t);
+        with_presented.prune(t);
+        without.prune(t);
+        EXPECT_EQ(with_presented.explosions().size(), without.explosions().size()) << step_ms;
+    }
+    EXPECT_TRUE(with_presented.explosions().empty()) << "test setup: pruned by the end";
+}
+
+TEST(RemoteExplosionFeedPresented, ALeadStampedNowIsShownUnwarped) {
+    RemoteExplosionFeed feed;
+    TickPoint const now = ticksAfter(k_blast_tick, 3);
+    Explosion const led = ledAt(k_led_pos, now);
+    feed.lead(9, led);
+    std::vector<Explosion> const shown = feed.presented(now);
+    ASSERT_EQ(shown.size(), 1u);
+    expectSameExplosion(shown[0], led);
+    std::vector<Explosion> const next = feed.presented(ticksAfter(now, 4));
+    ASSERT_EQ(next.size(), 1u);
+    EXPECT_EQ(next[0].spawn_timestamp, now);
+}
+
+TEST(RemoteExplosionFeedPresented, AfterResetAReingestedIdStartsAFreshClock) {
+    RemoteExplosionFeed feed;
+    feed.ingest({makeExplosionEvent(k_blast_tick, 1)});
+    (void)feed.presented(ticksAfter(k_blast_tick, k_lag_ticks));
+    feed.reset();
+    EXPECT_TRUE(feed.presented(ticksAfter(k_blast_tick, k_lag_ticks + 1)).empty());
+
+    TickPoint const again = ticksAfter(k_blast_tick, k_lag_ticks + 2);
+    feed.ingest({makeExplosionEvent(ticksAfter(k_blast_tick, k_lag_ticks), 1)});
+    TickPoint const first = ticksAfter(again, 8);
+    std::vector<Explosion> const shown = feed.presented(first);
+    ASSERT_EQ(shown.size(), 1u);
+    EXPECT_QUANTITY_EQ(ageAt(shown[0], first), 0 * ns);
 }
 
 }  // namespace
