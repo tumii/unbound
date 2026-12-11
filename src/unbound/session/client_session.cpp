@@ -490,6 +490,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     std::deque<PlayerControls> input_history;
     CorrectionSmoother smoother;
     OwnRoundOffsets own_round_offsets;
+    RemoteCorrections remote_corrections;
+    RemoteLookSmoother remote_looks;
     // The cadence snapshot parts of recent ticks and the delta baselines: the records of every
     // complete tick, keyed by tick. The ack we send for a complete tick names a base the server
     // may delta against; re-encoding the decoded world reproduces the server's records exactly
@@ -565,11 +567,14 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         // Measure how far the reconcile moved the predicted ego; the
         // render-side smoother eases that delta out.
         auto const before = localAgentPositionMm(client->state(), joiner_link.local_id);
+        auto const before_all = agentPositionsMm(client->state());
         {
             profile::Scope const reconcile_scope("session.client_reconcile");
             client->applySnapshot(snapshot, full, received.actions_received, received.complete);
         }
         auto const after = localAgentPositionMm(client->state(), joiner_link.local_id);
+        remote_corrections.onReconcile(before_all, agentPositionsMm(client->state()),
+                                       joiner_link.local_id);
         if (before && after) {
             smoother.onCorrection(*before, *after);
         } else {
@@ -744,6 +749,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         input_history.clear();
                         smoother.reset();  // a (re)spawn is a teleport, not a correction
                         own_round_offsets.reset();
+                        remote_corrections.reset();
+                        remote_looks.reset();
                         target_ns = world_ns + stamp_ticks * k_tick_ns;
                         link.send(player_info_msg);  // (re)announce our identity
                         if (joiner_link.local_id != k_unspawned_agent_id) {
@@ -1330,11 +1337,16 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                                         own_shots.end());
         RenderOffset const ego_offset = smoother.advanceTick();
         own_round_offsets.advanceTick(client->state(), joiner_link.local_id, ego_offset);
+        remote_corrections.advanceTick();
+        remote_looks.advanceTick(client->state(), joiner_link.local_id);
         replay.clientWorld(render_world, client->presentation());
         session_view.setReplayStatus(replay.status());
         session_view.setWorld(
             render_world, joiner_link.local_id,
-            RenderSmoothing{.ego = ego_offset, .rounds = own_round_offsets.offsets()},
+            RenderSmoothing{.ego = ego_offset,
+                            .rounds = own_round_offsets.offsets(),
+                            .agents = remote_corrections.offsets(),
+                            .looks = remote_looks.looks()},
             sessionBodilessKind(announced_match_state.value_or(MatchStateData{}), session_team,
                                 joiner_link.local_id != k_unspawned_agent_id,
                                 worldHasAgent(render_world, joiner_link.local_id),

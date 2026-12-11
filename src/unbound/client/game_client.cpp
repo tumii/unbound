@@ -119,7 +119,6 @@ WorldInput GameClient::buildInput(AgentInput const& local_input) const {
             continue;
         }
         AgentLook const& look = agent.live.look;
-        // ISSUE 26-10-29-16 Remote look steps at the snapshot rate on a joined client
         PlayerControls const carried = withHeld(PlayerControls{.tick = tick,
                                                                .laser_held = look.laser_on,
                                                                .view_yaw = look.view_yaw,

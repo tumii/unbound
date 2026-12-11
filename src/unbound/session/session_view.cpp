@@ -3,6 +3,7 @@
 #include "src/unbound/session/session_view.hpp"
 
 #include <algorithm>
+#include <map>
 #include <utility>
 
 #include "src/unbound/net/messages.hpp"
@@ -80,28 +81,52 @@ void SessionViewBuilder::setWorld(WorldState const& world, std::uint64_t local_a
     }
     std::vector<ProjectileState> projectiles = world.projectiles;
     std::vector<FlagState> flags = world.flags;
+    std::map<std::uint64_t, RenderOffset const*> carriers;
     if (local.has_body) {
-        RenderOffset const& ego = smoothing.ego;
-        displaceMm(local.state.live.body.position, ego.position_mm);
-        displaceMm(local.state.live.body.prev_position, ego.prev_position_mm);
-        for (PlayerState& other : others) {
-            AgentGrapple& rope = other.live.grapple;
-            if (rope.phase == GrapplePhase::k_attached &&
-                rope.target == GrappleTargetKind::k_agent && rope.target_id == local_agent_id) {
-                displaceMm(rope.anchor, ego.position_mm);
-            }
+        carriers[local_agent_id] = &smoothing.ego;
+        displaceMm(local.state.live.body.position, smoothing.ego.position_mm);
+        displaceMm(local.state.live.body.prev_position, smoothing.ego.prev_position_mm);
+    }
+    for (PlayerState& other : others) {
+        std::uint64_t const id = other.spawn.agent_id;
+        if (id == local_agent_id) continue;
+        if (auto const entry = smoothing.agents.find(id); entry != smoothing.agents.end()) {
+            carriers.try_emplace(id, &entry->second);
+            displaceMm(other.live.body.position, entry->second.position_mm);
+            displaceMm(other.live.body.prev_position, entry->second.prev_position_mm);
         }
-        for (FlagState& flag : flags) {
-            if (flag.live.phase == FlagPhase::k_carried && flag.live.holder == local_agent_id) {
-                displaceMm(flag.live.position, ego.position_mm);
-            }
+        if (auto const entry = smoothing.looks.find(id); entry != smoothing.looks.end()) {
+            other.live.look.view_yaw = entry->second.yaw;
+            other.live.look.view_pitch = entry->second.pitch;
+            other.live.look.aim_target.reset();
+        }
+    }
+    auto const carrier_offset = [&carriers](std::uint64_t id) -> RenderOffset const* {
+        auto const found = carriers.find(id);
+        return found == carriers.end() ? nullptr : found->second;
+    };
+    auto const move_hooked_rope = [&carrier_offset](PlayerState& agent) {
+        AgentGrapple& rope = agent.live.grapple;
+        if (rope.phase != GrapplePhase::k_attached || rope.target != GrappleTargetKind::k_agent ||
+            rope.target_id == agent.spawn.agent_id) {
+            return;
+        }
+        if (RenderOffset const* offset = carrier_offset(rope.target_id); offset != nullptr) {
+            displaceMm(rope.anchor, offset->position_mm);
+        }
+    };
+    for (PlayerState& other : others) move_hooked_rope(other);
+    if (local.has_body) move_hooked_rope(local.state);
+    for (FlagState& flag : flags) {
+        if (flag.live.phase != FlagPhase::k_carried) continue;
+        if (RenderOffset const* offset = carrier_offset(flag.live.holder); offset != nullptr) {
+            displaceMm(flag.live.position, offset->position_mm);
         }
     }
     for (ProjectileState& round : projectiles) {
         RenderOffset const* offset = nullptr;
         if (round.live.motion == ProjectileMotion::k_attached) {
-            if (local.has_body && round.live.attached_agent == local_agent_id)
-                offset = &smoothing.ego;
+            offset = carrier_offset(round.live.attached_agent);
         } else if (round.live.motion == ProjectileMotion::k_free) {
             auto const entry = smoothing.rounds.find(round.spawn.id);
             if (entry != smoothing.rounds.end()) offset = &entry->second;
