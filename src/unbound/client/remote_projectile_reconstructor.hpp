@@ -7,6 +7,7 @@
 #include <span>
 #include <vector>
 
+#include "src/unbound/client/catch_up_clock.hpp"
 #include "src/unbound/client/round_contact.hpp"
 #include "src/unbound/net/game_events.hpp"
 #include "src/unbound/world/map_data.hpp"
@@ -43,6 +44,17 @@ inline constexpr NanosecondI64 k_hidden_round_grace = 120'000'000 * ns;
 /// \brief The round trip the reconstructor assumes until setRoundTrip is called.
 inline constexpr NanosecondI64 k_default_round_trip = 200'000'000 * ns;
 
+/// \brief The least distance between a remote round's true path and the local agent's body for
+///   it to be drawn late (warped); see threatExemptRadius.
+inline constexpr MilliMeterF64 k_threat_exempt_radius = 8'000.0 * mm;
+/// \brief What a round's blast radius is grown by for the threat test (threatExemptRadius).
+inline constexpr MilliMeterF64 k_threat_blast_margin = 2'000.0 * mm;
+
+/// \brief The threat radius of a round of weapon `w`: max(k_threat_exempt_radius, its
+///   weapon::Explosion radius + k_threat_blast_margin), or k_threat_exempt_radius when `w` has no
+///   weapon::Explosion. Pure.
+[[nodiscard]] MilliMeterF64 threatExemptRadius(weapon::WeaponType w);
+
 /// \brief A remote round the reconstructor removed without ever publishing it in projectiles().
 struct UnseenRemoteRound {
     std::uint64_t id = 0;
@@ -64,6 +76,9 @@ struct UnseenRemoteRound {
 /// \detail Gives full-rate, sub-tick-correct remote projectiles for presentation/effect-timing
 ///   ONLY -- damage/death stay server-authoritative. A round is hidden where it meets an agent as
 ///   the client predicts that agent (step()), so it never flies on through its target.
+/// \detail Two lists: projectiles() is the truth (what the recording keeps), and
+///   presentedProjectiles() is what is drawn: a round first seen late that cannot reach the local
+///   agent is drawn from its muzzle and catches up with its truth on its CatchUpClock.
 class RemoteProjectileReconstructor {
    public:
     /// \brief Creates a reconstructor with no tracked rounds that ignores the shots of
@@ -105,7 +120,11 @@ class RemoteProjectileReconstructor {
     ///   it from the muzzle onto the agent. A `k_attach` for an untracked id, or for a tracked
     ///   round whose weapon does not stick (only a malformed peer sends that), is ignored.
     ///   A `k_attach` that attaches a hidden round (step()) also shows it again: it then rides the
-    ///   agent as every attached round, and a held round is caught up from its contact tick.
+    ///   agent as every attached round, and a held round is caught up from its contact tick; a
+    ///   warped round shown again this way gets the identity clock (step()).
+    /// \detail A `k_despawn`/`k_explosion` for a warped round (step()) also makes the event's tick
+    ///   an end tick of its drawing (only ever moving its end earlier), also when its truth already
+    ///   ended and it is no longer in projectiles(); a `k_attach` for such a round is ignored.
     /// \detail SPAWN-TICK CONVENTION: the `k_fire` case
     ///   seeds the tracked round's own state directly off the wire event (`prev_position ==
     ///   position == e.position`, the muzzle, zero steps taken) but records its `stepped_to` as ONE
@@ -197,13 +216,64 @@ class RemoteProjectileReconstructor {
     ///   removed without a report; if no output ever listed it, unseenEnded() lists it with
     ///   end_position = its contact point and end_tick = its contact tick. The same holds for an
     ///   unpublished round with a recorded despawn/explosion that hid during its stepping.
+    /// \detail Warp: in the first step() after its k_fire, after its catch-up, a round gets the
+    ///   clock {its fire tick, now_tick} unless its body is a bullet (weapon::isBullet) or a beam
+    ///   (isBeamProjectile), now_tick - fire tick is not in (0, k_catch_up_max_lag], or it is a
+    ///   threat: some known true position p(t), t in [fire tick, now_tick + W] with W =
+    ///   catchUpWindow(now_tick - fire tick) (its catch-up states and a stepProjectile look-ahead
+    ///   of a copy to now_tick + W while the copy has not ended; no look-ahead when its truth
+    ///   ended or it is held), lies within threatExemptRadius(weapon) of the local agent's capsule
+    ///   centre at t: from the contact targets stored for t when t <= now_tick and stored, else
+    ///   the centre of the local agent in `agents` moved by its body velocity times
+    ///   max(t - now_tick, 0). No local agent in `agents`, or one with no armor left: no threat.
+    ///   While now_tick - first_shown < W, each later call that steps its truth, the call in which
+    ///   its truth ends included (none after it), repeats the test for its current true position
+    ///   and its look-ahead positions after now_tick (centre extrapolated from the present body); a
+    ///   threat makes its clock the identity {first_shown, first_shown}.
+    /// \detail Drawing: presentedProjectiles() lists every tracked round that is still drawn. A
+    ///   round without a clock, or with the identity clock, is listed exactly as in projectiles()
+    ///   (and only while it is there). A warped round is listed at its true state at S, the
+    ///   largest whole tick <= presentedTick(clock, now_tick) and >= its fire tick, with
+    ///   prev_position the position it was listed at by the latest earlier call with a smaller
+    ///   now_tick (its state's own prev_position on its first listing), spawn.spawn_timestamp =
+    ///   now_tick - (S - fire tick), and, when k_attached, carried with `agents`.
+    /// \detail End of drawing: E is the earliest of its contact tick (while hidden), the tick of
+    ///   its last true state once its truth ended (solid, lifetime, settled-mine linger, deferred
+    ///   end), and the tick of a received k_despawn or k_explosion. The first call with S >= E
+    ///   lists it once at its end state with should_despawn true (its contact state for a
+    ///   contact, else its true state at E or its last true state when E is later); later calls
+    ///   do not list it. While hidden, it also ends where its drawn path meets a target of
+    ///   now_tick: firstAgentContact(q, S, targets of now_tick) with q its true state at S whose
+    ///   prev_position is the drawn prev_position (spawn, spawn_timestamp included, unchanged);
+    ///   listed once there with should_despawn true. A warped round that is not hidden is never
+    ///   tested against the drawn agents. Shown again (timeout or k_attach): its clock becomes the
+    ///   identity and it is listed at its true state again.
+    /// \detail A warped round whose truth ended leaves projectiles() as before but stays tracked
+    ///   (no stepping, no reports) until its drawing ended. A warped round is never listed in
+    ///   unseenEnded(). bounces(), detonations() and leadableDetonations() are reported at the
+    ///   true tick, whatever is drawn.
     void step(TickPoint now_tick, GameMap const& map, MovementConstraint const& constraint,
               std::vector<DeployableState> const& deployables,
               std::vector<PlayerState> const& agents,
               std::span<RubberPatch const> rubber_patches = {});
 
-    /// Current reconstructed remote projectiles for rendering.
+    /// \brief The true remote rounds of the last step(): what the recording keeps. The drawn ones
+    ///   are presentedProjectiles().
     [[nodiscard]] std::vector<ProjectileState> const& projectiles() const;
+
+    /// \brief The rounds as drawn at the last step()'s now_tick (see step()): at the muzzle and
+    ///   behind their true state while warped, at truth otherwise. Order: the tracked rounds in
+    ///   tracked order (a hidden warped round already listed at its contact in projectiles() is
+    ///   still drawn here), then the warped rounds whose truth ended, in tracked order. Empty
+    ///   before the first step() and after reset().
+    [[nodiscard]] std::vector<ProjectileState> const& presentedProjectiles() const;
+
+    /// \brief The clock of every tracked round that got one (warped, or snapped to the identity),
+    ///   in tracked order, as of the last step(); for RemoteExplosionFeed::presented. A warped
+    ///   round stays listed through the step() that lists it with should_despawn. Empty before
+    ///   the first step() and after reset(). A round exempt at its first step() (bullet, beam, lag
+    ///   outside (0, k_catch_up_max_lag], threat) never gets a clock and never appears.
+    [[nodiscard]] std::vector<RoundClock> const& clocks() const;
 
     /// \brief The bounces of the last step() call: one BounceEvent (tick = the stepped tick, the
     ///   round's owner, id, weapon, position and velocity after that stepProjectile call) per
@@ -227,7 +297,8 @@ class RemoteProjectileReconstructor {
     ///   Replaced by every step(); empty before the first step() and after reset().
     [[nodiscard]] std::vector<ExplosionEvent> const& leadableDetonations() const;
     /// \brief The rounds removed since the previous step() call (by ingest or by this step) that no
-    ///   step() ever published, in removal order; replaced by every step(). Never a beam kind.
+    ///   step() ever published, in removal order; replaced by every step(). Never a beam kind and
+    ///   never a warped round (step()): that one is drawn from its muzzle instead.
     ///   Empty before the first step() and after reset().
     /// \detail Each entry's `id`, `weapon`, `owner` and `owner_team` are the round's spawn's
     ///   (`owner_team` resolved from `agents` as step() documents), `muzzle` and `spawn_tick` the
@@ -236,7 +307,8 @@ class RemoteProjectileReconstructor {
     ///   or the muzzle and the fire tick when it was never stepped.
     [[nodiscard]] std::vector<UnseenRemoteRound> const& unseenEnded() const;
     /// \brief Clears every tracked round, the output, bounces(), detonations(),
-    ///   leadableDetonations() and unseenEnded(); on rejoin/respawn. Also forgets every stored
+    ///   leadableDetonations(), unseenEnded(), presentedProjectiles() and clocks(); on
+    ///   rejoin/respawn. Also forgets every stored
     ///   contact target and hidden round; the round trip stays.
     void reset();
 
@@ -262,7 +334,48 @@ class RemoteProjectileReconstructor {
         bool ever_hidden = false;
         // A contact that attaches: the round is not stepped while hidden.
         bool contact_holds = false;
+        // Whether the warp decision (step()) was taken, and whether it gave the round a clock.
+        bool warp_decided = false;
+        bool warped = false;
     };
+    struct TrueState {
+        TickPoint tick;
+        ProjectileState state;
+    };
+    struct TruePosition {
+        TickPoint tick;
+        Vec3Point<ExactLength> position;
+    };
+    // A round with a clock: its drawing, which outlives its truth.
+    struct Warp {
+        std::uint64_t id = 0;
+        CatchUpClock clock;
+        TickPoint fire_tick;
+        MilliMeterF64 threat_radius = k_threat_exempt_radius;
+        std::vector<TrueState> history;
+        std::vector<TruePosition> look_ahead;
+        bool truth_tracked = true;
+        std::optional<TickPoint> truth_end;
+        std::optional<TickPoint> event_end;
+        std::optional<TickPoint> contact_tick;
+        ProjectileState contact_state;
+        bool drawn = false;
+        Vec3Point<ExactLength> drawn_at;
+        TickPoint drawn_now;
+        Vec3Point<ExactLength> drawn_from;
+        bool done = false;
+    };
+
+    /// \brief The warp of round `id`, or nullptr.
+    Warp* findWarp(std::uint64_t id);
+    /// \brief Gives the warp of round `id`, if any, the identity clock and resumes its drawing
+    ///   at truth (a hidden round shown again).
+    void unhideWarp(std::uint64_t id);
+    /// \brief The drawn state of `w` at `now_tick` (step()'s drawing and end rules), or nothing
+    ///   when its drawing ended; updates its drawn position and drops history before S.
+    std::optional<ProjectileState> drawWarp(Warp& w, TickPoint now_tick,
+                                            std::vector<PlayerState> const& agents,
+                                            std::vector<ContactTarget> const& targets_now);
     struct TickTargets {
         TickPoint tick;
         std::vector<ContactTarget> targets;
@@ -277,6 +390,9 @@ class RemoteProjectileReconstructor {
     std::vector<TickTargets> m_contact_targets;
     NanosecondI64 m_round_trip = k_default_round_trip;
     std::vector<UnseenRemoteRound> m_unseen;
+    std::vector<Warp> m_warps;
+    std::vector<ProjectileState> m_presented;
+    std::vector<RoundClock> m_clocks;
 };
 
 }  // namespace unbound

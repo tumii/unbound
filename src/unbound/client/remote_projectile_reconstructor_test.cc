@@ -2,11 +2,14 @@
 
 #include "src/unbound/client/remote_projectile_reconstructor.hpp"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <optional>
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "src/unbound/client/catch_up_clock.hpp"
 #include "src/unbound/client/round_contact.hpp"
 #include "src/unbound/net/game_events.hpp"
 #include "src/unbound/physics/projectile.hpp"
@@ -14,8 +17,10 @@
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/common/extension.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/common/weapon/explosion.hpp"
 #include "unbound/common/weapon/impact_behavior.hpp"
 #include "unbound/common/weapon/payload_type.hpp"
 #include "unbound/common/weapon/projectile_properties.hpp"
@@ -2214,7 +2219,8 @@ TEST(RemoteRoundHiding, AHitDuringDeferredSteppingIsListedUnseenAtTheContact) {
     int const contact_ticks =
         static_cast<int>((toNanos(ref->tick) - toNanos(k_hide_fire_tick)) / k_physics_tick_ns);
 
-    RemoteProjectileReconstructor r(k_local_id);
+    // The victim is the local agent: a round that can reach it is never warped.
+    RemoteProjectileReconstructor r(k_victim);
     // The client steps (and stores its agents) every tick before the batch arrives.
     for (int i = 0; i < contact_ticks + 10; ++i) {
         r.step(ticksAfter(k_hide_fire_tick, i), map, freeHeading(), {}, agents);
@@ -2271,6 +2277,634 @@ TEST(RemoteRoundHiding, LeadableDetonationsAreAllDetonationsOfNeverHiddenRounds)
     EXPECT_EQ(seen, 1) << "test setup: one detonation";
     r.reset();
     EXPECT_TRUE(r.leadableDetonations().empty());
+}
+// ---- drawing a round first seen late (warp) ---------------------------------------------------
+
+TEST(ThreatExemptRadius, IsTheExemptRadiusForAWeaponWithoutAnExplosion) {
+    constexpr weapon::WeaponType k_w = weapon::WeaponType::k_chaingun_s;
+    ASSERT_EQ(extension<weapon::Explosion>(k_w), nullptr) << "test setup: no blast";
+    EXPECT_QUANTITY_EQ(threatExemptRadius(k_w), k_threat_exempt_radius);
+}
+
+TEST(ThreatExemptRadius, IsTheLargerOfTheExemptRadiusAndTheGrownBlast) {
+    for (weapon::WeaponType const w :
+         {weapon::WeaponType::k_disc_launcher_m, weapon::WeaponType::k_grenade_launcher_m,
+          weapon::WeaponType::k_mortar}) {
+        weapon::Explosion const* const e = extension<weapon::Explosion>(w);
+        ASSERT_NE(e, nullptr) << "test setup: a blast";
+        MilliMeterF64 const grown = e->radius + k_threat_blast_margin;
+        EXPECT_QUANTITY_EQ(threatExemptRadius(w), std::max(k_threat_exempt_radius, grown));
+        EXPECT_GE(threatExemptRadius(w), k_threat_exempt_radius);
+    }
+}
+
+TEST(ThreatExemptRadius, TheMortarsGrownBlastExceedsTheExemptRadius) {
+    weapon::Explosion const* const e = extension<weapon::Explosion>(weapon::WeaponType::k_mortar);
+    ASSERT_NE(e, nullptr);
+    EXPECT_GT(threatExemptRadius(weapon::WeaponType::k_mortar), k_threat_exempt_radius);
+    EXPECT_QUANTITY_EQ(threatExemptRadius(weapon::WeaponType::k_mortar),
+                       e->radius + k_threat_blast_margin);
+}
+
+constexpr std::uint64_t k_local = 7;
+constexpr std::uint64_t k_warp_id = 950;
+constexpr int k_lag = 20;
+constexpr std::int64_t k_warp_speed = 60'000;
+TickPoint const k_warp_fire = tickFromNanos(200 * k_physics_tick_ns);
+
+TickPoint firstSeen() { return ticksAfter(k_warp_fire, k_lag); }
+NanosecondI64 warpWindow() { return catchUpWindow(firstSeen() - k_warp_fire); }
+int windowTicks() { return static_cast<int>(toNanos(warpWindow()) / k_physics_tick_ns); }
+
+// A remote round of `w` from `from` along +x at `speed_mm_s`, fired at k_warp_fire.
+NetGameEvent warpShot(weapon::WeaponType w, Vec3Point<ExactLength> from,
+                      std::int64_t speed_mm_s = k_warp_speed, std::uint64_t id = k_warp_id) {
+    NetGameEvent e;
+    e.kind = NetEventKind::k_fire;
+    e.tick = k_warp_fire;
+    e.owner = k_remote_id;
+    e.projectile_id = id;
+    e.weapon = w;
+    e.position = from;
+    e.velocity = Vec3<ExactSpeed>{speed_mm_s * mm / s, 0 * mm / s, 0 * mm / s};
+    return e;
+}
+
+Vec3Point<ExactLength> pointMm(std::int64_t x, std::int64_t y, std::int64_t z) {
+    return Vec3Point<ExactLength>{x * mm, y * mm, z * mm};
+}
+
+// An open-air disc 5 m up on the wide floor.
+NetGameEvent openDisc(std::uint64_t id = k_warp_id) {
+    return warpShot(weapon::WeaponType::k_disc_launcher_m, pointMm(-30'000, 0, 5'000), k_warp_speed,
+                    id);
+}
+
+// An agent whose capsule centre is at `centre`.
+PlayerState agentCentredAt(std::uint64_t id, Vec3Point<ExactLength> const& centre) {
+    PlayerState a = standing(0.0, id);
+    a.live.body.position = centre + Vec3<ExactLength>{0 * mm, 0 * mm, -victimCentreMm() * mm};
+    a.live.body.prev_position = a.live.body.position;
+    a.live.body.grounded = false;
+    return a;
+}
+
+// The local agent 30 m to the side of every open-air path.
+PlayerState farLocal() { return agentCentredAt(k_local, pointMm(0, 30'000, 5'000)); }
+
+double distanceMm(Vec3Point<ExactLength> const& a, Vec3Point<ExactLength> const& b) {
+    double const dx = static_cast<double>(toMillimeters(a.x) - toMillimeters(b.x));
+    double const dy = static_cast<double>(toMillimeters(a.y) - toMillimeters(b.y));
+    double const dz = static_cast<double>(toMillimeters(a.z) - toMillimeters(b.z));
+    return std::sqrt(dx * dx + dy * dy + dz * dz);
+}
+
+std::optional<ProjectileState> findIn(std::vector<ProjectileState> const& list, std::uint64_t id) {
+    for (ProjectileState const& p : list) {
+        if (p.spawn.id == id) return p;
+    }
+    return std::nullopt;
+}
+
+std::optional<CatchUpClock> clockOf(RemoteProjectileReconstructor const& r, std::uint64_t id) {
+    for (RoundClock const& c : r.clocks()) {
+        if (c.projectile_id == id) return c.clock;
+    }
+    return std::nullopt;
+}
+
+bool isIdentity(CatchUpClock const& c) { return c.origin == c.first_shown; }
+
+// The truth of `fire` per tick from its fire tick: a reconstructor that sees it on time.
+std::vector<std::optional<ProjectileState>> truthPerTick(NetGameEvent const& fire,
+                                                         GameMap const& map,
+                                                         std::vector<PlayerState> const& agents,
+                                                         int ticks) {
+    RemoteProjectileReconstructor r(k_local);
+    r.ingest({fire}, freeHeading());
+    std::vector<std::optional<ProjectileState>> out;
+    for (int i = 0; i <= ticks; ++i) {
+        r.step(ticksAfter(fire.tick, i), map, freeHeading(), {}, agents);
+        out.push_back(findIn(r.projectiles(), fire.projectile_id));
+    }
+    return out;
+}
+
+// One step of a late reconstructor, seen for round `id`.
+struct WarpView {
+    TickPoint now;
+    std::optional<ProjectileState> truth;
+    std::optional<ProjectileState> drawn;
+    std::optional<CatchUpClock> clock;
+    bool detonated = false;
+    bool leadable = false;
+    bool unseen = false;
+};
+
+WarpView warpStep(RemoteProjectileReconstructor& r, TickPoint now, GameMap const& map,
+                  std::vector<PlayerState> const& agents, std::uint64_t id = k_warp_id) {
+    r.step(now, map, freeHeading(), {}, agents);
+    WarpView v;
+    v.now = now;
+    v.truth = findIn(r.projectiles(), id);
+    v.drawn = findIn(r.presentedProjectiles(), id);
+    v.clock = clockOf(r, id);
+    v.detonated = hasDetonation(r.detonations(), id);
+    v.leadable = hasDetonation(r.leadableDetonations(), id);
+    for (UnseenRemoteRound const& u : r.unseenEnded()) v.unseen = v.unseen || u.id == id;
+    return v;
+}
+
+// The drawn tick S of a warped round listed at `now` (step(): spawn_timestamp = now - (S - fire)).
+TickPoint drawnTick(ProjectileState const& p, TickPoint now, TickPoint fire) {
+    return fire + (now - p.spawn.spawn_timestamp);
+}
+
+int ticksBetween(TickPoint from, TickPoint to) {
+    return static_cast<int>((toNanos(to) - toNanos(from)) / k_physics_tick_ns);
+}
+
+void expectSamePosition(ProjectileState const& a, ProjectileState const& b) {
+    EXPECT_QUANTITY_EQ(a.live.position.x, b.live.position.x);
+    EXPECT_QUANTITY_EQ(a.live.position.y, b.live.position.y);
+    EXPECT_QUANTITY_EQ(a.live.position.z, b.live.position.z);
+}
+
+void expectDrawnAtTruth(WarpView const& v) {
+    ASSERT_EQ(v.drawn.has_value(), v.truth.has_value());
+    if (!v.truth) return;
+    expectSamePosition(*v.drawn, *v.truth);
+    EXPECT_EQ(v.drawn->spawn.spawn_timestamp, v.truth->spawn.spawn_timestamp);
+    EXPECT_EQ(v.drawn->live.should_despawn, v.truth->live.should_despawn);
+}
+
+TEST(RemoteRoundWarp, ALateDiscIsDrawnFromItsFireTickStateAndCatchesUpWithItsTruth) {
+    GameMap const map = wideFlatFloor();
+    std::vector<PlayerState> const agents = {farLocal()};
+    NetGameEvent const fire = openDisc();
+    ASSERT_LT(threatExemptRadius(fire.weapon), 30'000.0 * mm) << "test setup: far";
+    int const run = k_lag + windowTicks() + 15;
+    std::vector<std::optional<ProjectileState>> const truth = truthPerTick(fire, map, agents, run);
+    for (std::optional<ProjectileState> const& t : truth) {
+        ASSERT_TRUE(t.has_value()) << "test setup: the disc flies through the run";
+    }
+
+    RemoteProjectileReconstructor r(k_local);
+    r.ingest({fire}, freeHeading());
+    std::optional<TickPoint> last_s;
+    std::optional<std::int64_t> last_x;
+    for (int i = 0; k_lag + i <= run; ++i) {
+        TickPoint const now = ticksAfter(firstSeen(), i);
+        WarpView const v = warpStep(r, now, map, agents);
+        ASSERT_TRUE(v.truth.has_value()) << i;
+        ASSERT_TRUE(v.drawn.has_value()) << i;
+        // Drawing leaves the truth as it is.
+        expectSamePosition(*v.truth, *truth[static_cast<std::size_t>(k_lag + i)]);
+        ASSERT_TRUE(v.clock.has_value()) << i;
+        EXPECT_EQ(v.clock->origin, k_warp_fire);
+        EXPECT_EQ(v.clock->first_shown, firstSeen());
+
+        TickPoint const s = drawnTick(*v.drawn, now, k_warp_fire);
+        EXPECT_GE(s, k_warp_fire) << i;
+        EXPECT_LE(s, now) << i;
+        int const s_index = ticksBetween(k_warp_fire, s);
+        expectSamePosition(*v.drawn, *truth[static_cast<std::size_t>(s_index)]);
+        EXPECT_FALSE(v.drawn->live.should_despawn) << i;
+        if (i == 0) {
+            EXPECT_EQ(s, k_warp_fire) << "first drawn at its fire-tick state, age 0";
+            EXPECT_QUANTITY_EQ(now - v.drawn->spawn.spawn_timestamp, 0 * ns);
+        }
+        if (now - firstSeen() >= warpWindow()) {
+            expectDrawnAtTruth(v);
+        }
+        if (last_s) {
+            EXPECT_GE(s, *last_s) << "the drawn tick never goes back, " << i;
+        }
+        if (last_x) {
+            EXPECT_GE(toMillimeters(v.drawn->live.position.x), *last_x) << "never backwards, " << i;
+        }
+        last_s = s;
+        last_x = toMillimeters(v.drawn->live.position.x);
+    }
+}
+
+TEST(RemoteRoundWarp, BulletsAndRailSlugsAreDrawnAtTruth) {
+    GameMap const map = wideFlatFloor();
+    std::vector<PlayerState> const agents = {farLocal()};
+    for (weapon::ProjectileType const kind :
+         {weapon::ProjectileType::k_bullet_light, weapon::ProjectileType::k_rail_slug}) {
+        NetGameEvent const fire =
+            warpShot(referenceWeapon(kind), pointMm(-30'000, 0, 5'000), 300'000);
+        RemoteProjectileReconstructor r(k_local);
+        r.ingest({fire}, freeHeading());
+        bool listed = false;
+        for (int i = 0; i < 40; ++i) {
+            WarpView const v = warpStep(r, ticksAfter(firstSeen(), i), map, agents);
+            expectDrawnAtTruth(v);
+            EXPECT_EQ(r.presentedProjectiles().size(), r.projectiles().size()) << i;
+            EXPECT_TRUE(r.clocks().empty()) << i;
+            listed = listed || v.truth.has_value();
+        }
+        EXPECT_TRUE(listed) << "test setup: the round was tracked";
+    }
+}
+
+TEST(RemoteRoundWarp, ARoundFirstSeenBeyondTheMaxLagIsDrawnAtTruth) {
+    GameMap const map = wideFlatFloor();
+    std::vector<PlayerState> const agents = {farLocal()};
+    NetGameEvent const fire =
+        warpShot(weapon::WeaponType::k_disc_launcher_m, pointMm(-30'000, 0, 5'000), 10'000);
+    TickPoint const first = k_warp_fire + k_catch_up_max_lag + k_catch_up_max_lag / 2;
+    RemoteProjectileReconstructor r(k_local);
+    r.ingest({fire}, freeHeading());
+    bool listed = false;
+    for (int i = 0; i < 30; ++i) {
+        WarpView const v = warpStep(r, ticksAfter(first, i), map, agents);
+        expectDrawnAtTruth(v);
+        EXPECT_FALSE(v.clock.has_value()) << i;
+        listed = listed || v.truth.has_value();
+    }
+    EXPECT_TRUE(listed) << "test setup: the disc still flew 1.5 s after its fire tick";
+}
+
+TEST(RemoteRoundWarp, ADiscFiredAtTheLocalAgentIsDrawnAtTruth) {
+    GameMap const map = wideFlatFloor();
+    NetGameEvent const fire = openDisc();
+    std::vector<PlayerState> const agents = {
+        agentCentredAt(k_local, fire.position + Vec3<ExactLength>{30'000 * mm, 0 * mm, 0 * mm})};
+    RemoteProjectileReconstructor r(k_local);
+    r.ingest({fire}, freeHeading());
+    for (int i = 0; i < 60; ++i) {
+        WarpView const v = warpStep(r, ticksAfter(firstSeen(), i), map, agents);
+        expectDrawnAtTruth(v);
+        if (v.clock) EXPECT_TRUE(isIdentity(*v.clock)) << i;
+    }
+}
+
+TEST(RemoteRoundWarp, ADeadLocalAgentIsNoThreat) {
+    GameMap const map = wideFlatFloor();
+    NetGameEvent const fire = openDisc();
+    PlayerState dead =
+        agentCentredAt(k_local, fire.position + Vec3<ExactLength>{30'000 * mm, 0 * mm, 0 * mm});
+    dead.live.vitals.armor = 0;
+    std::vector<PlayerState> const agents = {dead};
+    RemoteProjectileReconstructor r(k_local);
+    r.ingest({fire}, freeHeading());
+    WarpView const v = warpStep(r, firstSeen(), map, agents);
+    ASSERT_TRUE(v.clock.has_value()) << "warped: nothing is a threat to a dead agent";
+    EXPECT_FALSE(isIdentity(*v.clock));
+    ASSERT_TRUE(v.drawn.has_value());
+    EXPECT_QUANTITY_EQ(firstSeen() - v.drawn->spawn.spawn_timestamp, 0 * ns);
+}
+
+// The local agent `side_mm` to the side of where the disc's truth is shortly before the window
+// ends: reached only by the look-ahead of the first drawing step.
+std::vector<PlayerState> localBesideTheLookAhead(GameMap const& map, NetGameEvent const& fire,
+                                                 std::int64_t side_mm) {
+    std::vector<std::optional<ProjectileState>> const truth =
+        truthPerTick(fire, map, {farLocal()}, k_lag + windowTicks());
+    std::optional<ProjectileState> const ahead =
+        truth[static_cast<std::size_t>(k_lag + windowTicks() - 3)];
+    EXPECT_TRUE(ahead.has_value());
+    if (!ahead) return {};
+    Vec3Point<ExactLength> const centre =
+        ahead->live.position + Vec3<ExactLength>{0 * mm, side_mm * mm, 0 * mm};
+    MilliMeterF64 const radius = threatExemptRadius(fire.weapon);
+    for (int i = 0; i <= k_lag; ++i) {
+        EXPECT_GT(distanceMm(truth[static_cast<std::size_t>(i)]->live.position, centre),
+                  toMillimetersF64(radius))
+            << "test setup: the past is outside the threat radius, " << i;
+    }
+    return {agentCentredAt(k_local, centre)};
+}
+
+TEST(RemoteRoundWarp, ADiscWhoseLookAheadPassesCloseToTheLocalAgentIsDrawnAtTruth) {
+    GameMap const map = wideFlatFloor();
+    NetGameEvent const fire = openDisc();
+    ASSERT_LT(5'000.0 * mm, threatExemptRadius(fire.weapon));
+    std::vector<PlayerState> const agents = localBesideTheLookAhead(map, fire, 5'000);
+    ASSERT_FALSE(agents.empty());
+    RemoteProjectileReconstructor r(k_local);
+    r.ingest({fire}, freeHeading());
+    for (int i = 0; i < 40; ++i) {
+        WarpView const v = warpStep(r, ticksAfter(firstSeen(), i), map, agents);
+        expectDrawnAtTruth(v);
+        if (v.clock) EXPECT_TRUE(isIdentity(*v.clock)) << i;
+    }
+}
+
+TEST(RemoteRoundWarp, ADiscWhoseLookAheadPassesFarFromTheLocalAgentIsWarped) {
+    GameMap const map = wideFlatFloor();
+    NetGameEvent const fire = openDisc();
+    ASSERT_GT(20'000.0 * mm, threatExemptRadius(fire.weapon));
+    std::vector<PlayerState> const agents = localBesideTheLookAhead(map, fire, 20'000);
+    ASSERT_FALSE(agents.empty());
+    RemoteProjectileReconstructor r(k_local);
+    r.ingest({fire}, freeHeading());
+    WarpView const v = warpStep(r, firstSeen(), map, agents);
+    ASSERT_TRUE(v.clock.has_value());
+    EXPECT_FALSE(isIdentity(*v.clock));
+    ASSERT_TRUE(v.drawn.has_value());
+    EXPECT_QUANTITY_EQ(firstSeen() - v.drawn->spawn.spawn_timestamp, 0 * ns);
+}
+
+TEST(RemoteRoundWarp, AWarpedRoundTheLocalAgentRunsTowardIsSnappedToTruthOnThatStep) {
+    GameMap const map = wideFlatFloor();
+    NetGameEvent const fire = openDisc();
+    std::vector<PlayerState> agents = localBesideTheLookAhead(map, fire, 20'000);
+    ASSERT_FALSE(agents.empty());
+    RemoteProjectileReconstructor r(k_local);
+    r.ingest({fire}, freeHeading());
+    constexpr int k_turn = 3;
+    for (int i = 0; i < k_turn; ++i) {
+        WarpView const v = warpStep(r, ticksAfter(firstSeen(), i), map, agents);
+        ASSERT_TRUE(v.clock.has_value());
+        EXPECT_FALSE(isIdentity(*v.clock)) << "warped while far, " << i;
+    }
+    // Runs at the path: its body velocity points at where the disc will be.
+    agents[0].live.body.velocity = Vec3<ExactSpeed>{0 * mm / s, -110'000 * mm / s, 0 * mm / s};
+    for (int i = k_turn; i < k_turn + 20; ++i) {
+        WarpView const v = warpStep(r, ticksAfter(firstSeen(), i), map, agents);
+        expectDrawnAtTruth(v);
+        ASSERT_TRUE(v.clock.has_value()) << i;
+        EXPECT_EQ(v.clock->origin, firstSeen()) << "the identity at its first_shown, " << i;
+        EXPECT_EQ(v.clock->first_shown, firstSeen()) << i;
+    }
+}
+
+TEST(RemoteRoundWarp, AnExplosionAheadOfTheDrawingEndsTheTruthAtOnceAndTheDrawingLater) {
+    GameMap const map = wideFlatFloor();
+    std::vector<PlayerState> const agents = {farLocal()};
+    RemoteProjectileReconstructor r(k_local);
+    r.ingest({openDisc()}, freeHeading());
+    (void)warpStep(r, firstSeen(), map, agents);
+    TickPoint const boom_tick = ticksAfter(firstSeen(), 1);
+    WarpView v = warpStep(r, boom_tick, map, agents);
+    ASSERT_TRUE(v.drawn.has_value());
+    ASSERT_LT(drawnTick(*v.drawn, boom_tick, k_warp_fire), boom_tick) << "test setup: behind";
+    r.ingest({makeExplosionEvent(boom_tick, k_warp_id)}, freeHeading());
+
+    int ends = 0;
+    bool done = false;
+    for (int i = 2; i < 60; ++i) {
+        TickPoint const now = ticksAfter(firstSeen(), i);
+        v = warpStep(r, now, map, agents);
+        EXPECT_FALSE(v.truth.has_value()) << "gone from the truth at once, " << i;
+        EXPECT_FALSE(v.unseen) << i;
+        if (done) {
+            EXPECT_FALSE(v.drawn.has_value()) << "not listed after its end, " << i;
+            continue;
+        }
+        ASSERT_TRUE(v.drawn.has_value()) << "drawn until its drawn tick reaches the event, " << i;
+        EXPECT_TRUE(v.clock.has_value()) << "its clock is listed while it is drawn, " << i;
+        TickPoint const s = drawnTick(*v.drawn, now, k_warp_fire);
+        if (v.drawn->live.should_despawn) {
+            ++ends;
+            done = true;
+            EXPECT_GE(s, boom_tick);
+        } else {
+            EXPECT_LT(s, boom_tick) << i;
+        }
+    }
+    EXPECT_EQ(ends, 1) << "listed once with should_despawn";
+}
+
+// A disc in the cavern toward its wall, the local agent far outside.
+struct WallRun {
+    GameMap map = verticalSideCavern();
+    std::vector<PlayerState> agents = {agentCentredAt(k_local, pointMm(0, -40'000, 1'000))};
+};
+
+TEST(RemoteRoundWarp, AWallDetonationIsReportedWhenTheTruthReachesTheWall) {
+    WallRun run;
+    NetGameEvent const fire = warpShot(weapon::WeaponType::k_disc_launcher_m,
+                                       pointMm(-7'000, 0, victimCentreMm()), k_warp_speed);
+    // The on-time reference: the tick its truth detonates.
+    std::optional<TickPoint> true_boom;
+    {
+        RemoteProjectileReconstructor ref(k_local);
+        ref.ingest({fire}, freeHeading());
+        for (int i = 0; i < 100 && !true_boom; ++i) {
+            ref.step(ticksAfter(k_warp_fire, i), run.map, freeHeading(), {}, run.agents);
+            if (hasDetonation(ref.detonations(), k_warp_id)) true_boom = ticksAfter(k_warp_fire, i);
+        }
+    }
+    ASSERT_TRUE(true_boom.has_value());
+    ASSERT_GT(*true_boom, firstSeen()) << "test setup: it hits the wall after it is first seen";
+
+    RemoteProjectileReconstructor r(k_local);
+    r.ingest({fire}, freeHeading());
+    int detonation_steps = 0;
+    int ends = 0;
+    for (int i = 0; i < 80; ++i) {
+        TickPoint const now = ticksAfter(firstSeen(), i);
+        WarpView const v = warpStep(r, now, run.map, run.agents);
+        EXPECT_FALSE(v.unseen) << i;
+        EXPECT_EQ(v.leadable, v.detonated) << i;
+        if (v.detonated) {
+            ++detonation_steps;
+            EXPECT_EQ(now, *true_boom) << "reported at the true tick, not the drawn one";
+            ASSERT_TRUE(v.drawn.has_value());
+            EXPECT_LT(drawnTick(*v.drawn, now, k_warp_fire), now) << "drawn behind meanwhile";
+            EXPECT_FALSE(v.drawn->live.should_despawn);
+        }
+        if (v.drawn && v.drawn->live.should_despawn) ++ends;
+    }
+    EXPECT_EQ(detonation_steps, 1);
+    EXPECT_EQ(ends, 1) << "the drawing ends once, after the truth did";
+}
+
+TEST(RemoteRoundWarp, AWarpedRoundWhoseTruthEndsBeforeItIsDrawnIsNeverUnseen) {
+    WallRun run;
+    NetGameEvent const fire = warpShot(weapon::WeaponType::k_disc_launcher_m,
+                                       pointMm(5'000, 0, victimCentreMm()), k_warp_speed);
+    RemoteProjectileReconstructor r(k_local);
+    r.ingest({fire}, freeHeading());
+    WarpView const first = warpStep(r, firstSeen(), run.map, run.agents);
+    EXPECT_FALSE(first.truth.has_value()) << "test setup: its truth ended in the catch-up";
+    EXPECT_FALSE(first.unseen);
+    ASSERT_TRUE(first.drawn.has_value()) << "drawn from its muzzle instead";
+    EXPECT_QUANTITY_EQ(firstSeen() - first.drawn->spawn.spawn_timestamp, 0 * ns);
+    ASSERT_TRUE(first.clock.has_value());
+    EXPECT_FALSE(isIdentity(*first.clock));
+    int ends = 0;
+    for (int i = 1; i < 60; ++i) {
+        WarpView const v = warpStep(r, ticksAfter(firstSeen(), i), run.map, run.agents);
+        EXPECT_FALSE(v.unseen) << i;
+        if (v.drawn && v.drawn->live.should_despawn) ++ends;
+    }
+    EXPECT_EQ(ends, 1);
+}
+
+// A victim (not the local agent) on the open-air disc's path, `ahead_mm` from its muzzle.
+std::vector<PlayerState> victimOnThePath(NetGameEvent const& fire, std::int64_t ahead_mm) {
+    return {
+        agentCentredAt(k_victim, fire.position + Vec3<ExactLength>{ahead_mm * mm, 0 * mm, 0 * mm}),
+        farLocal()};
+}
+
+TEST(RemoteRoundWarp, AHiddenWarpedRoundIsDrawnNoFurtherThanItsContact) {
+    GameMap const map = wideFlatFloor();
+    NetGameEvent const fire = openDisc();
+    std::vector<PlayerState> const agents = victimOnThePath(fire, 20'000);
+    std::optional<ReferenceContact> const ref = referenceContact(fire, map, agents, 100);
+    ASSERT_TRUE(ref.has_value());
+    ASSERT_GT(ref->tick, firstSeen()) << "test setup: the contact is after the first step";
+
+    RemoteProjectileReconstructor r(k_local);
+    r.ingest({fire}, freeHeading());
+    // Up to the timeout that would show it again.
+    TickPoint const shown_again = ref->tick + k_default_round_trip + k_hidden_round_grace;
+    int ends = 0;
+    for (int i = 0; ticksAfter(firstSeen(), i) < shown_again; ++i) {
+        WarpView const v = warpStep(r, ticksAfter(firstSeen(), i), map, agents);
+        if (!v.drawn) continue;
+        EXPECT_LE(toMillimeters(v.drawn->live.position.x), toMillimeters(ref->contact.point.x))
+            << i;
+        if (v.drawn->live.should_despawn) {
+            ++ends;
+            EXPECT_QUANTITY_EQ(v.drawn->live.position.x, ref->contact.point.x);
+            EXPECT_QUANTITY_EQ(v.drawn->live.position.y, ref->contact.point.y);
+            EXPECT_QUANTITY_EQ(v.drawn->live.position.z, ref->contact.point.z);
+        }
+    }
+    EXPECT_EQ(ends, 1) << "listed once at its contact";
+}
+
+TEST(RemoteRoundWarp, AHiddenWarpedRoundEndsWhereItsDrawnPathMeetsAnAgentFirst) {
+    GameMap const map = wideFlatFloor();
+    NetGameEvent const fire = openDisc();
+    std::vector<PlayerState> agents = victimOnThePath(fire, 14'000);
+    std::optional<ReferenceContact> const ref = referenceContact(fire, map, agents, 100);
+    ASSERT_TRUE(ref.has_value());
+    ASSERT_GT(ref->tick, firstSeen());
+
+    RemoteProjectileReconstructor r(k_local);
+    r.ingest({fire}, freeHeading());
+    TickPoint now = firstSeen();
+    WarpView v = warpStep(r, now, map, agents);
+    for (; now < ref->tick;) {
+        now = ticksAfter(now, 1);
+        v = warpStep(r, now, map, agents);
+    }
+    ASSERT_TRUE(v.drawn.has_value());
+    ASSERT_FALSE(v.drawn->live.should_despawn) << "test setup: drawn behind its contact";
+    // The victim steps back onto the drawn path, just ahead of the drawn round.
+    std::int64_t const cross_x = toMillimeters(v.drawn->live.position.x) + 3'000;
+    ASSERT_LT(cross_x, toMillimeters(ref->contact.point.x) - 2'000) << "test setup: room";
+    agents[0] = agentCentredAt(k_victim, pointMm(cross_x, 0, toMillimeters(fire.position.z)));
+
+    int ends = 0;
+    TickPoint const shown_again = ref->tick + k_default_round_trip + k_hidden_round_grace;
+    for (int i = 1; ticksAfter(now, i) < shown_again; ++i) {
+        v = warpStep(r, ticksAfter(now, i), map, agents);
+        if (!v.drawn) continue;
+        EXPECT_LE(toMillimeters(v.drawn->live.position.x), cross_x) << i;
+        if (v.drawn->live.should_despawn) ++ends;
+    }
+    EXPECT_EQ(ends, 1) << "ended once, where the drawn path met the agent";
+}
+
+TEST(RemoteRoundWarp, AHiddenWarpedRoundShownAgainByTheTimeoutIsDrawnAtTruth) {
+    GameMap const map = wideFlatFloor();
+    NetGameEvent const fire = openDisc();
+    std::vector<PlayerState> const agents = victimOnThePath(fire, 14'000);
+    std::optional<ReferenceContact> const ref = referenceContact(fire, map, agents, 100);
+    ASSERT_TRUE(ref.has_value());
+    ASSERT_GT(ref->tick, firstSeen());
+
+    RemoteProjectileReconstructor r(k_local);
+    r.setRoundTrip(0 * ns);
+    r.ingest({fire}, freeHeading());
+    bool shown_again = false;
+    for (int i = 0; i < 80; ++i) {
+        TickPoint const now = ticksAfter(firstSeen(), i);
+        WarpView const v = warpStep(r, now, map, agents);
+        if (now <= ref->tick || !v.truth) {
+            EXPECT_FALSE(shown_again && !v.truth) << "listed every step once shown, " << i;
+            continue;
+        }
+        shown_again = true;
+        expectDrawnAtTruth(v);
+        ASSERT_TRUE(v.clock.has_value()) << i;
+        EXPECT_TRUE(isIdentity(*v.clock)) << i;
+    }
+    EXPECT_TRUE(shown_again) << "test setup: shown again by the timeout";
+}
+
+TEST(RemoteRoundWarp, AnAttachedWarpedRoundIsDrawnRidingItsAgentsCurrentPosition) {
+    GameMap const map = wideFlatFloor();
+    NetGameEvent const fire = warpShot(weapon::WeaponType::k_grenade_sticky_explosive,
+                                       pointMm(-30'000, 0, 5'000), 20'000);
+    PlayerState rider = agentCentredAt(k_victim, pointMm(10'000, -10'000, 2'000));
+    std::vector<PlayerState> agents = {rider, farLocal()};
+    RemoteProjectileReconstructor r(k_local);
+    r.ingest({fire}, freeHeading());
+    (void)warpStep(r, firstSeen(), map, agents);
+    WarpView v = warpStep(r, ticksAfter(firstSeen(), 1), map, agents);
+    ASSERT_TRUE(v.clock.has_value());
+    ASSERT_FALSE(isIdentity(*v.clock)) << "test setup: warped";
+    Vec3<ExactLength> const offset{-300 * mm, 0 * mm, victimCentreMm() * mm};
+    r.ingest({attachTo(ticksAfter(firstSeen(), 1), k_warp_id, k_victim, offset)}, freeHeading());
+
+    int attached = 0;
+    for (int i = 2; i < 60; ++i) {
+        agents[0].live.body.position =
+            agents[0].live.body.position + Vec3<ExactLength>{100 * mm, 0 * mm, 0 * mm};
+        agents[0].live.body.prev_position = agents[0].live.body.position;
+        v = warpStep(r, ticksAfter(firstSeen(), i), map, agents);
+        if (!v.drawn || v.drawn->live.motion != ProjectileMotion::k_attached) continue;
+        ++attached;
+        Vec3Point<ExactLength> const expected = agents[0].live.body.position + offset;
+        EXPECT_QUANTITY_EQ(v.drawn->live.position.x, expected.x) << i;
+        EXPECT_QUANTITY_EQ(v.drawn->live.position.y, expected.y) << i;
+        EXPECT_QUANTITY_EQ(v.drawn->live.position.z, expected.z) << i;
+    }
+    EXPECT_GT(attached, 0) << "drawn riding the agent";
+}
+
+TEST(RemoteRoundWarp, PresentedListsTheTrackedRoundsFirstThenTheWarpedOnesWhoseTruthEnded) {
+    GameMap const map = wideFlatFloor();
+    std::vector<PlayerState> const agents = {farLocal()};
+    constexpr std::uint64_t k_ended = 951;
+    constexpr std::uint64_t k_flying = 952;
+    RemoteProjectileReconstructor r(k_local);
+    r.ingest({openDisc(k_ended), openDisc(k_flying)}, freeHeading());
+    (void)warpStep(r, firstSeen(), map, agents);
+    r.ingest({makeExplosionEvent(firstSeen(), k_ended)}, freeHeading());
+    (void)warpStep(r, ticksAfter(firstSeen(), 1), map, agents);
+    ASSERT_EQ(r.projectiles().size(), 1u);
+    EXPECT_EQ(r.projectiles()[0].spawn.id, k_flying);
+    ASSERT_EQ(r.presentedProjectiles().size(), 2u) << "the ended one still drawn behind";
+    EXPECT_EQ(r.presentedProjectiles()[0].spawn.id, k_flying);
+    EXPECT_EQ(r.presentedProjectiles()[1].spawn.id, k_ended);
+}
+
+TEST(RemoteRoundWarp, ClocksListWarpedAndSnappedRoundsAndResetEmptiesThem) {
+    GameMap const map = wideFlatFloor();
+    NetGameEvent const far = openDisc(960);
+    NetGameEvent const at_local = warpShot(weapon::WeaponType::k_disc_launcher_m,
+                                           pointMm(-30'000, 30'000, 5'000), k_warp_speed, 961);
+    NetGameEvent const bullet = warpShot(referenceWeapon(weapon::ProjectileType::k_bullet_light),
+                                         pointMm(-30'000, -30'000, 5'000), 300'000, 962);
+    RemoteProjectileReconstructor r(k_local);
+    EXPECT_TRUE(r.clocks().empty()) << "before the first step";
+    EXPECT_TRUE(r.presentedProjectiles().empty());
+    r.ingest({far, at_local, bullet}, freeHeading());
+    (void)warpStep(r, firstSeen(), map, {farLocal()});
+    std::optional<CatchUpClock> const warped = clockOf(r, 960);
+    ASSERT_TRUE(warped.has_value());
+    EXPECT_EQ(warped->origin, k_warp_fire);
+    EXPECT_EQ(warped->first_shown, firstSeen());
+    EXPECT_FALSE(clockOf(r, 962).has_value()) << "a bullet gets no clock";
+
+    // Round 961 flies at the local agent (30 m ahead on its line): exempt at its decision, so it
+    // gets no clock.
+    EXPECT_FALSE(clockOf(r, 961).has_value());
+
+    r.reset();
+    EXPECT_TRUE(r.clocks().empty());
+    EXPECT_TRUE(r.presentedProjectiles().empty());
 }
 
 }  // namespace

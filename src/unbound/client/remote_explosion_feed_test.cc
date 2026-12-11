@@ -413,5 +413,108 @@ TEST(RemoteExplosionFeedPresented, AfterResetAReingestedIdStartsAFreshClock) {
     EXPECT_QUANTITY_EQ(ageAt(shown[0], first), 0 * ns);
 }
 
+// ---- presented() with round clocks -------------------------------------------------------------
+
+// The clock of a round fired `fired_before` ticks before k_blast_tick and first drawn
+// `drawn_after` ticks after it.
+RoundClock roundClock(std::uint64_t id, int fired_before, int drawn_after) {
+    return RoundClock{id, CatchUpClock{ticksAfter(k_blast_tick, -fired_before),
+                                       ticksAfter(k_blast_tick, drawn_after)}};
+}
+
+TEST(RemoteExplosionFeedPresentedClocks, ABlastWaitsForItsRoundsDrawnTickThenCatchesUp) {
+    RemoteExplosionFeed feed;
+    feed.ingest({makeExplosionEvent(k_blast_tick, 1)});
+    RoundClock const rc = roundClock(1, 10, 5);
+    std::vector<RoundClock> const clocks = {rc};
+    TickPoint now = rc.clock.first_shown;
+    ASSERT_LT(presentedTick(rc.clock, now), k_blast_tick) << "test setup: drawn behind";
+    for (; presentedTick(rc.clock, now) < k_blast_tick; now = ticksAfter(now, 1)) {
+        EXPECT_TRUE(feed.presented(now, clocks).empty()) << "waits for its round";
+    }
+    TickPoint const first = now;
+    std::vector<Explosion> const shown = feed.presented(first, clocks);
+    ASSERT_EQ(shown.size(), 1u);
+    EXPECT_QUANTITY_EQ(ageAt(shown[0], first), 0 * ns) << "first drawn at age 0";
+
+    NanosecondI64 const lag = first - k_blast_tick;
+    ASSERT_GT(toNanos(lag), 0) << "test setup: first drawn late";
+    TickPoint const synced = first + catchUpWindow(lag);
+    for (now = ticksAfter(first, 1); now <= ticksAfter(synced, 5); now = ticksAfter(now, 1)) {
+        std::vector<Explosion> const later = feed.presented(now, clocks);
+        ASSERT_EQ(later.size(), 1u);
+        if (now >= synced) {
+            EXPECT_EQ(later[0].spawn_timestamp, k_blast_tick) << "its true age";
+        } else {
+            EXPECT_LE(toNanos(ageAt(later[0], now)), toNanos(now - k_blast_tick));
+        }
+    }
+}
+
+TEST(RemoteExplosionFeedPresentedClocks, ABlastAlreadyShownIsNotWithdrawnByALaterClock) {
+    RemoteExplosionFeed feed;
+    feed.ingest({makeExplosionEvent(k_blast_tick, 1)});
+    TickPoint const first = ticksAfter(k_blast_tick, 3);
+    ASSERT_EQ(feed.presented(first).size(), 1u);
+    RoundClock const rc = roundClock(1, 10, 3);
+    TickPoint const next = ticksAfter(first, 1);
+    ASSERT_LT(presentedTick(rc.clock, next), k_blast_tick) << "test setup: behind its stamp";
+    EXPECT_EQ(feed.presented(next, std::vector<RoundClock>{rc}).size(), 1u);
+}
+
+TEST(RemoteExplosionFeedPresentedClocks, ABlastKeepsItsBoundClockAfterItsIdLeavesTheClocks) {
+    RemoteExplosionFeed feed;
+    feed.ingest({makeExplosionEvent(k_blast_tick, 1)});
+    RoundClock const rc = roundClock(1, 10, 5);
+    TickPoint now = rc.clock.first_shown;
+    ASSERT_LT(presentedTick(rc.clock, ticksAfter(now, 1)), k_blast_tick) << "test setup";
+    EXPECT_TRUE(feed.presented(now, std::vector<RoundClock>{rc}).empty());
+    now = ticksAfter(now, 1);
+    for (; presentedTick(rc.clock, now) < k_blast_tick; now = ticksAfter(now, 1)) {
+        EXPECT_TRUE(feed.presented(now).empty()) << "still bound";
+    }
+    std::vector<Explosion> const shown = feed.presented(now);
+    ASSERT_EQ(shown.size(), 1u);
+    EXPECT_QUANTITY_EQ(ageAt(shown[0], now), 0 * ns);
+}
+
+TEST(RemoteExplosionFeedPresentedClocks, ABlastBoundToAnIdentityClockIsWarpedFromItsFirstShowing) {
+    RemoteExplosionFeed feed;
+    feed.ingest({makeExplosionEvent(k_blast_tick, 1)});
+    TickPoint const first = k_blast_tick + 150'000'000 * ns;
+    std::vector<RoundClock> const clocks = {RoundClock{1, CatchUpClock{first, first}}};
+    std::vector<Explosion> const shown = feed.presented(first, clocks);
+    ASSERT_EQ(shown.size(), 1u);
+    EXPECT_QUANTITY_EQ(ageAt(shown[0], first), 0 * ns) << "age 0, not its true age";
+}
+
+TEST(RemoteExplosionFeedPresentedClocks, ABlastWithoutItsRoundsClockBehavesAsWithoutClocks) {
+    RemoteExplosionFeed with_clocks;
+    RemoteExplosionFeed without;
+    for (RemoteExplosionFeed* f : {&with_clocks, &without}) {
+        f->ingest({makeExplosionEvent(k_blast_tick, 1)});
+    }
+    std::vector<RoundClock> const others = {roundClock(2, 10, 5)};
+    for (int i = k_lag_ticks; i < k_lag_ticks + 40; ++i) {
+        TickPoint const now = ticksAfter(k_blast_tick, i);
+        std::vector<Explosion> const a = with_clocks.presented(now, others);
+        std::vector<Explosion> const b = without.presented(now);
+        ASSERT_EQ(a.size(), b.size()) << i;
+        ASSERT_EQ(a.size(), 1u) << i;
+        EXPECT_EQ(a[0].spawn_timestamp, b[0].spawn_timestamp) << i;
+    }
+}
+
+TEST(RemoteExplosionFeedPresentedClocks, ExplosionsKeepTheTrueStamps) {
+    RemoteExplosionFeed feed;
+    feed.ingest({makeExplosionEvent(k_blast_tick, 1)});
+    RoundClock const rc = roundClock(1, 10, 5);
+    for (int i = 5; i < 60; ++i) {
+        (void)feed.presented(ticksAfter(k_blast_tick, i), std::vector<RoundClock>{rc});
+        ASSERT_EQ(feed.explosions().size(), 1u);
+        EXPECT_EQ(feed.explosions()[0].spawn_timestamp, k_blast_tick) << i;
+    }
+}
+
 }  // namespace
 }  // namespace unbound

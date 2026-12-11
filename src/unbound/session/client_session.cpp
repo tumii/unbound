@@ -480,6 +480,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // copies, then follow the ping-fed round-trip timeout.
     ReliableStream reliable{joinedClientReliableConfig()};
     std::int64_t reliable_now_ticks = 0;
+    // Its true rounds (projectiles()) are recorded; the view, the round ledger and the sound scene
+    // get the drawn ones (presentedProjectiles()), late remote rounds warped from the muzzle.
     RemoteProjectileReconstructor remote_reconstructor(joiner_link.local_id);
     // The source of every drawn explosion: the server's from the reliable event stream at full
     // rate, own blasts led at their predicted tick and the detonations of never-hidden remote
@@ -549,11 +551,11 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         session_view.addEndedRounds(ended);
     };
     // Feeds the round ledger what the renderer draws at `predicted_world`'s tick: the
-    // reconstructor's remote rounds plus the predicted world's own rounds.
+    // reconstructor's drawn remote rounds plus the predicted world's own rounds.
     auto const observe_rounds = [&](WorldState const& predicted_world) {
         WorldState observed;
         observed.tick = predicted_world.tick;
-        observed.projectiles = remote_reconstructor.projectiles();
+        observed.projectiles = remote_reconstructor.presentedProjectiles();
         for (ProjectileState const& p : predicted_world.projectiles) {
             if (p.spawn.owner == joiner_link.local_id) observed.projectiles.push_back(p);
         }
@@ -1347,8 +1349,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                                                          nowNs(), spool.live_epoch_ns)) {
             spool.liveSounds()->push(event);
         }
-        // Remote projectiles are the reconstructor's full-rate output; own
-        // predicted shots come from GameClient.
+        // Remote projectiles are the reconstructor's full-rate output; own predicted shots come
+        // from GameClient. The recording gets the true remote rounds and blast stamps; the view
+        // and the sound scene after it the drawn ones.
         render_world.projectiles.clear();
         render_world.projectiles.insert(render_world.projectiles.end(),
                                         remote_reconstructor.projectiles().begin(),
@@ -1360,8 +1363,16 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         remote_corrections.advanceTick();
         remote_looks.advanceTick(client->state(), joiner_link.local_id);
         replay.clientWorld(render_world, client->presentation());
-        // Drawn on the catch-up clock: a late blast plays from its first frame.
-        render_world.explosions = remote_explosions.presented(client->tick());
+        render_world.projectiles.clear();
+        render_world.projectiles.insert(render_world.projectiles.end(),
+                                        remote_reconstructor.presentedProjectiles().begin(),
+                                        remote_reconstructor.presentedProjectiles().end());
+        render_world.projectiles.insert(render_world.projectiles.end(), own_shots.begin(),
+                                        own_shots.end());
+        // Drawn on the catch-up clock: a late blast plays from its first frame, a warped remote
+        // round's blast not before its drawn round reaches it.
+        render_world.explosions =
+            remote_explosions.presented(client->tick(), remote_reconstructor.clocks());
         session_view.setReplayStatus(replay.status());
         session_view.setWorld(
             render_world, joiner_link.local_id,
