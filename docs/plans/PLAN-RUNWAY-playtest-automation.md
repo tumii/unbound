@@ -55,7 +55,7 @@ Done: `# expect:` lines, `scene_trace --expect`, `scene_trace_test` (`docs/statu
 
 The step class that most needs two humans: what a joiner sees, what a second client sees of a first, warmup and ready flows, map changes, votes, kill-cam and spectate on a remote.
 Many `game_host_*_test.cc` tests already run a host and joiners over loopback (`src/unbound/testing/net_test_util.hpp`), but they assert server state, not what each client presents.
-- **PA-3a, the harness**: one `GameHost` plus N `ClientSession`s in one process over loopback, stepped tick by tick, with a seeded transport shim (latency, jitter, loss and reordering per direction) between them; per-client scripted input in the `--do` grammar of `scene_script.hpp` and typed chat; per-client dump of what the client would present (the HUD model, the active screen and funnel step, remote agents' drawn poses and items, chat and event-log lines), as text, so tests assert on it like on a `scene_trace` trace.
+- **PA-3a, the harness**: done (`tests/loopback`, `docs/status/network.md`). Follow-ups: the host-side spawn retry (ISSUE 26-12-11-90); a test-side trigger for server lines other than `/vote`.
 - **PA-3b, UI input**: injected key and mouse input into the shell's routing and the ImGui screens (spawn screen, loadout screen, map screen, escape menu, chat field), so screen flows are testable without a window; the screen-state half of the funnel, shell, tutorial and replay-key steps.
 In process only, because the shim models delay and loss; real sockets are PA-8's job.
 These are functional tests, not unit tests: they may take seconds each. They run in the normal suite (tagged `large`), because a converted step is only retired while its test keeps guarding it.
@@ -129,4 +129,4 @@ Also without new tooling, right away:
 ## State
 
 - Triage done; 90 steps dropped; playtest rules in `docs/ORCHESTRATION.md` and the agent files.
-- PA-1 and PA-2 done; PA-12 MOV route (a) first and second passes done (dash, hover, step-up, corner-hill fall line and lock, wall lock by look direction; left for a later MOV pass: step-up at walk and skiing in, no sink while braking from a ski, the hill drop with speed over the edge, a lock formed while moving). PA-3a in review; PA-6 hit-marker staging planned. Next to plan: PA-12 route (a) conversion on the expectations, PA-3a, or the PA-12 route (d) pass.
+- PA-1 and PA-2 done; PA-12 MOV route (a) first and second passes done (dash, hover, step-up, corner-hill fall line and lock, wall lock by look direction; left for a later MOV pass: step-up at walk and skiing in, no sink while braking from a ski, the hill drop with speed over the edge, a lock formed while moving). PA-3a done (`tests/loopback`; follow-up ISSUE 26-12-11-90); PA-6 hit-marker staging in review. Next to plan: PA-12 route (a) conversion on the expectations, PA-3a, or the PA-12 route (d) pass.
