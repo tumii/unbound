@@ -317,6 +317,7 @@ void backDateAgent(PlayerState& agent, PlayerState const& started,
         static_cast<Millimeters>(std::llround(swept.feet.x.numerical_value_in(mm))) * mm,
         static_cast<Millimeters>(std::llround(swept.feet.y.numerical_value_in(mm))) * mm,
         static_cast<Millimeters>(std::llround(swept.feet.z.numerical_value_in(mm))) * mm};
+    // ISSUE 26-12-11-62 an author that started the tick airborne keeps a stale grounded
     if (started.live.body.grounded && !moved.lifted_off) {
         bool const ski_borne = agent.live.body.skiing && agent.live.body.grounded;
         agent.live.body.grounded =
