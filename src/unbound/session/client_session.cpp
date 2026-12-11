@@ -999,9 +999,10 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         if (client) client->applyVerdicts(decodeActionVerdicts(datagram));
                         break;
                     case MessageType::k_join_refused:
-                        // Refused mid-session (a reconnect into a now-full
-                        // server): the session is over, so stop rather than
-                        // re-Hello forever.
+                        // Refused mid-session: a kick delivered through the reliable
+                        // stream, or a raw refusal honoured while re-handshaking (a
+                        // reconnect into a now-full server). The session is over, so
+                        // stop rather than re-Hello forever.
                         {
                             JoinRefusalReason const reason = decodeJoinRefused(datagram);
                             if (reason == JoinRefusalReason::k_version_mismatch) {
@@ -1127,8 +1128,10 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             // A bird's-eye spawn pick (main thread) -> ask the server to spawn us, through the
             // reliable sub-stream. A non-reserve request also arms spawn_retry: its answer, a
             // Welcome, is a plain datagram, so a lost one is asked for again with a doubling wait
-            // until a Welcome is adopted (SpawnRetry). This message IS the reservation
-            // announcement: a reserve_only request (the
+            // (SpawnRetry). The retry stops on an adopted Welcome, after
+            // k_spawn_retry_max_resends re-sends, once spawnRetryAllowed is false, and when any
+            // later spawn request supersedes it (a reserve_only one or a promotion clears it).
+            // This message IS the reservation announcement: a reserve_only request (the
             // M-while-alive re-pick) still sends it, updating the marker without touching the
             // body. last_spawn_request is updated unconditionally, reserve_only included -- a
             // promotion replaying it (below) must use the player's LATEST pick, matching
@@ -1141,7 +1144,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                 last_spawn_request = request;  // what a promotion respawns us at
                 last_spawn_request->hold_until_release = false;
                 reliable.send(encodeSpawnRequest(request));
-                if (!request.reserve_only) {
+                if (request.reserve_only) {
+                    spawn_retry.clear();
+                } else {
                     spawn_retry.arm(request, nowNs(), spawnRetryRtoNs(reliable.rtoTicks()));
                 }
             }
@@ -1158,6 +1163,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                                                      last_spawn_request.has_value()),
                                       nowNs())) {
                     reliable.send(encodeSpawnRequest(*last_spawn_request));
+                    spawn_retry.clear();
                 }
             }
 

@@ -33,10 +33,11 @@ inline constexpr int k_spawn_retry_max_resends = 5;
 /// \pre `stream_rto_ticks >= 0`; a negative value yields k_spawn_retry_min_rto_ns.
 [[nodiscard]] std::int64_t spawnRetryRtoNs(std::int64_t stream_rto_ticks);
 
-/// \brief Whether the server would still honour a non-reserve spawn request from the client
-///   playing `local_id` in `world`: true when `local_id` is k_unspawned_agent_id, when `world`
+/// \brief Whether a re-sent non-reserve spawn request from the client playing `local_id` in
+///   `world` can still draw a Welcome: true when `local_id` is k_unspawned_agent_id, when `world`
 ///   has no agent with that id, or when that agent's live.vitals.spawn_hold_remaining_ns is
-///   above 0; false for a body whose hold is 0. Pure.
+///   above 0; false for a body whose hold is 0 (the host then only moves the spawn marker,
+///   which draws no Welcome). Pure.
 [[nodiscard]] bool spawnRetryAllowed(WorldState const& world, std::uint64_t local_id);
 
 /// \brief Re-sends a non-reserve spawn request whose Welcome never came, with a doubling wait.
