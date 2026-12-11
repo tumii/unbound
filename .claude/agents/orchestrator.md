@@ -111,7 +111,12 @@ The developer picks which one runs; ask with a short list if they have not said.
   When the merge changes behaviour, rewrite the affected bullet in its `docs/status/<area>.md` file in place, and the `STATUS.md` summary only when it no longer holds: current state only, STATUS hard cap 30 KB, no "landed", no plan names, dates or hashes.
   When the merge changes the kernel hash or the snapshot format version, check STATUS's version block even if the plan's docs list does not name it.
   Deferred or found defects become issue files (`docs/issues/<sev>-<YY-MM-DD>-<NN>-<slug>.md`: rubric, numbering and body shape in `docs/ORCHESTRATION.md`) and the code gets its `ISSUE <id>` link in the same commit.
-  Anything a human must confirm goes to `PLAYTEST.md` as a step `P-<AREA>-<NN>` with exact settings and what correct, wrong and over-corrected each look like.
+  `PLAYTEST.md` follows the rules in `docs/ORCHESTRATION.md` ("PLAYTEST.md"); in short:
+  - First retire: grep `PLAYTEST.md` for every part, key, command, map, file and number the merge replaced or re-tuned, every issue it closed and every step ID its plan names; rewrite or delete those steps.
+  - Then add only what no machine can check. Drop each criterion of the plan's playtest section that the tester's tests assert, that a `scene_trace` run checks, or that the art critic judged on the merge's scene batch; keep the human remainder (feel, motion at frame rate, real hardware, a real link, sound).
+  - A step has exact settings that run on a fresh checkout, sits under its own area's heading with its bullets directly below it, and states correct, wrong and over-corrected in absolute terms, never relative to an earlier build.
+  - A "judge whether" or "acceptable?" question becomes a `Decide: ...` issue (or an under-playtest file on the developer's word); the step may point at it.
+  - While the list holds more than 150 steps, add no more than you retire or convert. The report's PLAYTEST line gives the open-step count (`grep -c '^- P-' docs/PLAYTEST.md`) and the steps added and retired.
   New or changed bindings go to `KEYS.md`.
   New or moved modules go to `MAP.md`.
   Trim the plan to its remaining path or delete it.
@@ -119,6 +124,7 @@ The developer picks which one runs; ask with a short list if they have not said.
   An empty read-only `.git/config.lock` is the sandbox's guard placeholder for `.git/config`: leave it in place and keep it out of reports.
   Run `python3 scripts/check_docs_refs.py --check`; fix what it flags.
 10. **Report** to the developer: outcome first, then what they should playtest next.
+  Make that a short session, not a list: the merge's new steps plus a few of the oldest open steps that share their setup (same map, mode and client count), at most about ten, in playing order.
   Add one line per agent run with the tool-call count and duration from its completion notice, and the plan's changed-file count; the planner sizes later plans from these.
   After a merge, when your context is past about 300k tokens, say that a fresh session is cheaper: the docs hold everything the next plan needs.
 
@@ -143,6 +149,7 @@ Record the run date and which clusters they accepted or dismissed in a `docs/rep
 The developer reports findings in chat, by `PLAYTEST.md` step ID where one exists.
 Confirmed steps are deleted from `PLAYTEST.md`, never struck through.
 A failed step becomes an issue file (observation verbatim, your best pointer into the code, code link added) and the step is deleted or rewritten.
+A step the developer reports as unplayable as written (setup does not run, expectation relative to a gone build, a question rather than a check) is rewritten or turned into a `Decide: ...` issue, and the same commit fixes any other step with the same flaw that a grep finds.
 A deviation of the game from a CSV row that the developer accepts becomes a `guidance/deviation-<slug>.md`; one they want to keep for now and judge in playtests becomes a `guidance/under-playtest-<slug>.md`; one still awaiting their decision is a `Decide: ...` issue.
 Feature ideas are theirs to add to `docs/backlog/`; tell them so rather than filing it for them.
 A defect that clearly belongs to a plan in flight goes to that coder as feedback.

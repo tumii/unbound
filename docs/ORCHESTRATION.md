@@ -126,7 +126,7 @@ Its blockers are must-fix findings on par the reviewer's; taste-level findings r
 
 **Debt critic** (`debt-critic`, Opus 5.5).
 A bookkeeping audit the spawns on your request, and offers at the start of a session when the last run is older than two weeks.
-It reads `docs/issues/`, `PLAYTEST.md`, the plans and backlog, the git log since the last, and answers three questions, at most five items each: what is overdue(unconfirmed playtest steps, deferred decisions with no follow-up, stalled), what was decided without a decision (numbers or behaviors nothing in `guidance/` or the docs backs, deferrals that later plans built on), and which findings should become one backlog item (a draft title, the entries absorbs, the decision you have to take first).
+It reads `docs/issues/`, `PLAYTEST.md`, the plans and backlog, the git log since the last, and answers three questions, at most five items each: what is overdue(unconfirmed playtest steps older than three weeks, steps a test now asserts or whose setup no longer runs, deferred decisions with no follow-up, stalled), what was decided without a decision (numbers or behaviors nothing in `guidance/` or the docs backs, deferrals that later plans built on), and which findings should become one backlog item (a draft title, the entries absorbs, the decision you have to take first).
 Backlog remains yours to; the orchestrator only re-dates playtest steps, cross-references issues, files accepted clusters as issues and tells you the rest.
 
 ## Probes
@@ -236,6 +236,15 @@ When a merge changes behaviour, rewrite the affected bullet in place; never appe
 
 **PLAYTEST.md** is a lean checklist with step IDs `P-<AREA>-<NN>`; you report by ID.
 A confirmed step is deleted, never struck through; a failed step becomes an issue file and the step is deleted or rewritten.
+Human playtest time is the scarcest resource in the loop, so the list holds only what a human must see, and few enough steps that a session can clear a section.
+- **Only what no machine can check.** A step is for feel, taste, tuning, real hardware, a real network link or audio perception. A criterion that a unit or loopback test asserts, that a `scene_trace` run can check, that the art critic judged on a scene batch at merge, or that a bench threshold guards gets no step. When part of a check is automatable, the step keeps only the human part, often one line ("in motion, at 60 Hz: no pop").
+- **Absolute expectations.** Correct, wrong and over-corrected are stated in absolute terms (heights, speeds, shares, what is on screen). Never "as before", "than before" or "on the previous build": nobody can compare against a build that is gone.
+- **Decisions are not steps.** "Judge whether", "acceptable?", "Decide: ..." questions become a `Decide: ...` issue, or a `guidance/under-playtest-*.md` file when the game keeps the change meanwhile. A step may point at it ("judge for ISSUE <id>") but is not where the question lives.
+- **Setup that runs.** Every step sits under its own area's heading with all its bullets directly below it. Its setup names maps the game loads that way (internal maps through `/dev_test_map`, not `/force map`), keys as `KEYS.md` lists them, chat commands as the game parses them, and fixture files that exist on a fresh checkout.
+- **A merge retires what it replaces.** A merge that replaces a part, renames a key, command, map or file, re-tunes a number or closes an issue greps `PLAYTEST.md` for the old name, the old number, the issue ID and the step IDs it touches, and rewrites or deletes those steps in the same docs commit. A new step on a feature first deletes the older steps it supersedes.
+- **No net growth.** The target is at most 150 open steps. While the list is longer, a merge adds no more steps than it retires or converts, and the merge report gives the open-step count.
+- **Steps move to machines.** When an automation route exists for a step (a `scene_trace` expectation, a scene batch for the critic, a loopback or browser test, a bench threshold), the step is converted into that test or scene in a plan and deleted. While the tools are being built, `docs/plans/PLAN-RUNWAY-playtest-automation.md` tracks which route serves which steps.
+- **Steps expire.** A step that nobody has confirmed for three weeks is put to you by the debt critic: confirm, drop, or turn it into a `Decide:` issue.
 
 **`guidance/`** holds the human-owned design CSVs and `guidance/deviation-<slug>.md`, one per accepted deviation of the game from a CSV:
 `# <title>` / `CSV: <file> — "<row>"` / `Code: <what the game does instead>; where: <paths>` / `Why: ...` / `Confirmed by the developer: yes|no`.
