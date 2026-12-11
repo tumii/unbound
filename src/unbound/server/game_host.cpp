@@ -1862,10 +1862,19 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
         host_events.push_back(MatchEventData{MatchEventKind::k_player_left, 0, agent_id});
     }
     m_released_left_agent_ids.clear();
+    std::int64_t const liveness_now = static_cast<std::int64_t>(m_ticks_since_start);
     for (std::size_t i = 0; i < m_joiners.size();) {
         Joiner& joiner = m_joiners[i];
         ++joiner.ticks_without_traffic;
-        if (joiner.ticks_without_traffic > k_client_timeout_ticks) {
+        bool const silent = joiner.ticks_without_traffic > k_client_timeout_ticks;
+        std::optional<std::int64_t> const oldest_unacked = joiner.reliable.oldestUnackedFirstSent();
+        bool const stuck =
+            oldest_unacked && liveness_now - *oldest_unacked > k_client_timeout_ticks;
+        if (silent || stuck) {
+            if (!silent) {
+                std::printf("[host] peer %llu released: reliable messages unacked for 5 s\n",
+                            static_cast<unsigned long long>(joiner.peer));
+            }
             // A joiner that never spawned was never announced joined either -- no left to match.
             if (joiner.agent_id) {
                 host_events.push_back(
