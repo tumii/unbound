@@ -89,7 +89,8 @@ class TextWidthTest(unittest.TestCase):
                                            table[ord(ch) - 32] * 10)
 
     def test_wide_letters_are_wider_than_narrow_ones(self):
-        self.assertGreater(lesson.text_width("mmmm", 30, False), lesson.text_width("iiii", 30, False))
+        self.assertGreater(lesson.text_width("mmmm", 30, False),
+                           lesson.text_width("iiii", 30, False))
         self.assertGreater(lesson.text_width("abc", 30, True), lesson.text_width("abc", 30, False))
 
 
@@ -777,8 +778,8 @@ class MainTest(unittest.TestCase):
                 return real_run(command, *args, **kwargs)
             calls.append((name, command))
             code = 1 if name == fail else 0
-            result = subprocess.CompletedProcess(command, code, stdout="",
-                                                 stderr="fatal: not a git repository" if code else "")
+            result = subprocess.CompletedProcess(
+                command, code, stdout="", stderr="fatal: not a git repository" if code else "")
             if kwargs.get("check"):  # as the real run: check=True raises on a failure
                 result.check_returncode()
             return result
@@ -1006,7 +1007,8 @@ class SummaryHeadingTest(unittest.TestCase):
     def test_heading_line_box_centred_on_960_at_baseline_150(self):
         scale = make_title.PX_PER_UNIT_AT_1080 * make_title.TAGLINE_SCALE
         total = alphabet.layout("jetting in Unbound", 0.0, 0.0)[1]
-        pattern = re.compile(r"translate\(\s*([-\d.]+)[ ,]+([-\d.]+)\s*\)\s*scale\(\s*([-\d.]+)\s*\)")
+        pattern = re.compile(
+            r"translate\(\s*([-\d.]+)[ ,]+([-\d.]+)\s*\)\s*scale\(\s*([-\d.]+)\s*\)")
         placed = [tuple(map(float, m.groups())) for g in self.root().iter(SVG + "g")
                   if (m := pattern.fullmatch((g.get("transform") or "").strip()))]
         self.assertEqual(len(placed), 1, placed)

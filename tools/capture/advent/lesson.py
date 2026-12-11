@@ -186,6 +186,8 @@ def _require(ok, where, key, what):
 
 
 def _check_field(segment, where, key, style):
+    r"""\brief Checks segment[key] (body or note) is a text or a list of 1..LINE_LIMIT texts each
+    no wider than PANEL_TEXT_W at style's size, regular; raises LessonError otherwise."""
     value = segment[key]
     if isinstance(value, list):
         _require(1 <= len(value) <= LINE_LIMIT and all(_text(line) for line in value), where,
@@ -198,6 +200,8 @@ def _check_field(segment, where, key, style):
 
 
 def _check_marks(segment, where):
+    r"""\brief Checks a split's "marks" list as load_lesson documents; raises LessonError on the
+    first violation."""
     marks = segment["marks"]
     if not isinstance(marks, list):
         raise LessonError(f"{where}: marks must be a list")
@@ -303,9 +307,9 @@ def load_lesson(path, point_limit=POINT_LIMIT):
     A file is a non-empty str without "/" or "\\", ending in ".mp4". A segment has exactly one of
     "split" and "grid". Text fit, checked with the panel and summary rules of LESSON.md: each
     segment's panel (its point's keyword, its body and its note, a text wrapped by wrap_text at
-    328 px and a list taking one line per entry) ends at a baseline <= 1040; each summary key has at most 19 characters and a text_width
-    (48 px bold) of at most 520 px, each body at most 52 characters and a text_width (38 px
-    regular) of at most 1000 px.
+    328 px and a list taking one line per entry) ends at a baseline <= 1040; each summary key
+    has at most 19 characters and a text_width (48 px bold) of at most 520 px, each body at
+    most 52 characters and a text_width (38 px regular) of at most 1000 px.
     Checked in document order: the top-level keys (unknown first, then required), logo_from,
     kicker, title, points, segments (each: unknown keys, split/grid, required keys, then its
     values: the kind's values (the tiles row-major), point, body, note, hold_ms, marks, then its
@@ -412,9 +416,9 @@ def summary_svg(title, rows):
     \pre 1 <= len(rows) <= 6; alphabet.check_text(title) is None; the row texts passed
     load_lesson's fit check. Pure."""
     heading = f"{title} in Unbound"
-    scale = make_title.PX_PER_UNIT_AT_1080 * make_title.TAGLINE_SCALE * FRAME_H / 1080
+    scale = make_title.PX_PER_UNIT_AT_1080 * make_title.TAGLINE_SCALE
     total = alphabet.layout(heading, 0.0, 0.0)[1]
-    x = SUMMARY_HEADING["x"] - (total + make_logo.STROKE) * scale / 2 + make_logo.STROKE / 2 * scale
+    x = SUMMARY_HEADING["x"] - total * scale / 2
     box = make_title.line_box(x, SUMMARY_HEADING["baseline"], scale, total)
     defs, line = make_title.line_svg(heading, "heading", box, scale, make_logo.SMALL_OUTLINE,
                                      "#ffffff")
@@ -597,6 +601,7 @@ def _segment_uses(segment):
 
 
 def _played_ms(segment):
+    r"""\brief The played span in ms: a split's out_ms - in_ms, a grid's duration_ms."""
     if "split" in segment:
         return segment["out_ms"] - segment["in_ms"]
     return segment["duration_ms"]
@@ -614,7 +619,8 @@ def _fit(width, height):
 def _segment_command(segment, sections, panel, u_tile, marks, audio_file, audio_in_ms, out):
     r"""\brief The ffmpeg argv rendering one segment to a 1920x1080, 60 fps mp4: the video area
     left, the panel at x 1536, audio from `audio_file` at `audio_in_ms` or silence when it is
-    None, padded with silence; the played span is cut, then its last frame (each tile's own) is
+    None; the source audio is cut to the played span and padded with silence to played +
+    hold_ms, so the hold is silent; the played span is cut, then its last frame (each tile's own) is
     cloned for hold_ms plus 1 s and the result trimmed to played + hold_ms, so the hold shows the
     last played frame and the file is never shorter than the segment. `marks` are the mark PNG
     paths of the segment's "marks" in order, each overlaid at (MARK x, MARK y) while the
@@ -671,7 +677,7 @@ def _segment_command(segment, sections, panel, u_tile, marks, audio_file, audio_
         inputs += ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]
         filters.append(f"[{video_inputs + 1 + len(marks)}:a]atrim=duration={length}[a]")
     else:
-        filters.append(f"[{audio_index}:a]atrim=start={audio_in_ms / 1000},"
+        filters.append(f"[{audio_index}:a]atrim=start={audio_in_ms / 1000}:duration={played},"
                        f"asetpts=PTS-STARTPTS,aresample=48000,apad,atrim=duration={length}[a]")
     return ["ffmpeg", "-y", "-v", "error", *inputs, "-filter_complex", ";".join(filters),
             "-map", "[v]", "-map", "[a]", "-t", f"{length}", "-r", "60", "-c:v", "libx264",
@@ -699,8 +705,8 @@ def main(argv):
     check, so a git failure for a needed default exits 2 and no exit-3 line is printed);
     3 files missing, one "lesson: missing <path>" per file in segment order (tiles
     row-major, each path once), or a capture shorter than its use ("lesson: <path> is <m> ms,
-    shorter than <n> ms", one line per use; a use
-    needs the played span only, a hold needs no more capture), or a segment or summary_ms not longer than fade_ms
+    shorter than <n> ms", one line per use; a use needs the played span only, a hold needs no
+    more capture), or a segment or summary_ms not longer than fade_ms
     ("lesson: segments[<i>] is <m> ms, not longer than fade_ms", "lesson: summary_ms is <m> ms,
     not longer than fade_ms"), nothing rendered. Those checks run in that order, each group
     stopping the run after its lines. All messages to stdout; a failed tool's own stderr passes
@@ -719,9 +725,9 @@ def main(argv):
     no audio stream; each mark overlaid at (1536 - 328, 24) while the segment's clock t is in
     [(from_ms - in_ms) / 1000, (to_ms - in_ms) / 1000) s; a segment with hold_ms renders to
     played + hold_ms ms, its last hold_ms showing the last played frame, each tile's own for a
-    grid, with the panel and silence), then assembly.json, then edit.py writes OUT; prints "lesson: wrote <out>
-    (<ms> ms)" with expected_length_ms. Every tool runs through subprocess.run with an argv list
-    and no shell (the Python tools as [sys.executable, <repo>/tools/...]); a failed one stops
+    grid, with the panel and silence), then assembly.json, then edit.py writes OUT; prints
+    "lesson: wrote <out> (<ms> ms)" with expected_length_ms. Every tool runs through
+    subprocess.run with an argv list and no shell (the Python tools as [sys.executable, <repo>/tools/...]); a failed one stops
     the run before the next. The dry run measures, prints build_edit's list (json, indent 2)
     and writes nothing."""
     parsed = _parse_args(argv)
