@@ -255,7 +255,10 @@ class RemoteProjectileReconstructor {
     /// \detail A hidden round whose stepped state ends (solid, lifetime, settled-mine linger) is
     ///   removed without a report; if no output ever listed it, unseenEnded() lists it with
     ///   end_position = its contact point and end_tick = its contact tick. The same holds for an
-    ///   unpublished round with a recorded despawn/explosion that hid during its stepping.
+    ///   unpublished round with a recorded despawn/explosion that hid during its stepping. A round
+    ///   an earlier output listed whose truth ends in the call that hid it (its own contact or a
+    ///   noted one) is still output once at its contact state in that call, then removed; it is
+    ///   not listed in unseenEnded().
     /// \detail Warp: in the first step() after its k_fire, after its catch-up, a round gets the
     ///   clock {its fire tick, now_tick} unless its body is a bullet (weapon::isBullet) or a beam
     ///   (isBeamProjectile), now_tick - fire tick is not in (0, k_catch_up_max_lag], or it is a
@@ -416,6 +419,9 @@ class RemoteProjectileReconstructor {
         // Whether the warp decision (step()) was taken, and whether it gave the round a clock.
         bool warp_decided = false;
         bool warped = false;
+        // Its truth ended in this step while its one-time contact output is still due: output,
+        // then removed at the end of the step.
+        bool ending = false;
         // Listed by newRounds() since the last relist() or reset().
         bool listed = false;
         // The contact the client's prediction noted (notePredictedContact): tick and point.
