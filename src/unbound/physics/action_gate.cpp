@@ -128,7 +128,7 @@ AgentStep stepAuthored(PlayerState const& prev, PlayerControls const& controls,
                        std::vector<AgentAction> actions, TickPoint now, GameMap const& map,
                        MovementConstraint const& constraint, SolidSet solids,
                        std::uint8_t live_owned_placed_count,
-                       std::span<RubberPatch const> rubber_patches) {
+                       std::span<RubberPatch const> rubber_patches, bool judge_basis) {
     std::vector<RejectedAction> implausible;
     while (true) {
         AgentStep result = step(prev, AgentInput{controls, actions}, now, map, constraint, solids,
@@ -146,7 +146,7 @@ AgentStep stepAuthored(PlayerState const& prev, PlayerControls const& controls,
         std::optional<RejectedAction> refused;
         for (AgentAction const* action : spawning) {
             std::optional<ActionRejectReason> reason;
-            if (action->tick == now)
+            if (judge_basis && action->tick == now)
                 reason = judgeBasis(result.state, *action, map, constraint.plane);
             std::size_t const rounds = roundsSpawnedBy(result.state, *action);
             if (!reason.has_value() && rounds > 0 &&

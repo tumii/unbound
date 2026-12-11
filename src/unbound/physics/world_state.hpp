@@ -3,6 +3,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 #include "src/unbound/world/map_data.hpp"
@@ -267,8 +268,17 @@ struct WorldStepTiming {
 ///   heading (see `MovementConstraint` in unbound/state/rules.hpp and `stepProjectile`). The result
 ///   does not depend on `map.structure_grid`: the grid only narrows which structures a query visits
 ///   (physics/solid_set.hpp).
+/// \detail `prejudged_agent`: when it names an agent of `prev`, that agent's authored action list
+///   is applied with `stepAuthored(..., judge_basis = false)`: its in-time spawns are never refused
+///   as `k_implausible_origin` or `k_implausible_velocity` and never rerun for that reason. Its
+///   projectile-id check (`k_bad_projectile_id`), every gate of step() and every other agent are
+///   unaffected; a deciding (intents) input of that agent is unaffected. nullopt (the default) or
+///   an id no agent of `prev` has changes nothing: the result is exactly that of the call without
+///   it. A client's reconciliation replay passes its own agent, whose actions only the server
+///   judges; the server, the host and every recorded or hashed path leave it unset.
 WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap const& map,
                      WorldStepTiming* timing_out = nullptr, WorldStepEvents* events_out = nullptr,
-                     std::vector<AgentDebugSample>* debug_out = nullptr);
+                     std::vector<AgentDebugSample>* debug_out = nullptr,
+                     std::optional<std::uint64_t> prejudged_agent = std::nullopt);
 
 }  // namespace unbound
