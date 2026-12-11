@@ -1,4 +1,4 @@
-Next: D13, O2
+Next: D14, O2
 
 # Playtest automation series
 
@@ -18,6 +18,7 @@ Runway: PLAN-RUNWAY-playtest-automation. Pieces in the runway's order, starting 
 - D10: on the developer's word the whole runway runs; the planner session planner-12-11 plans the pieces in order (PA-3a and the first PA-12 route (a) pass first, as two parallel lanes) and reports each ready plan to the orchestrator.
 - D11: no game version cut at the runway's per-plan merges; at the runway's end the orchestrator appends a `k_game_versions` row only if a kernel hash, the snapshot format, the replay layout or a net message layout changed since 2650B (ORCHESTRATION, "Game version cut").
 - D12: from the MOV merge on the run is unattended; the orchestrator keeps asking planner-12-11 for the next plan until the runway is through, then moves on to the netcode "feels local" runway.
+- D13: PA-3a's `pickTeam` cannot confirm a joining client's team (no agent id before a body, so `server_team` stays 0); for clients it returns once the request is published and the team is asserted after `spawn` (option (a) of the coder's three), host unchanged.
 
 ## Open points
 
