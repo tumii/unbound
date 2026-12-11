@@ -23,6 +23,7 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/game/match_phase.hpp"
 
 namespace unbound::loopback {
 namespace {
@@ -286,6 +287,19 @@ TEST(LoopbackHarnessTest, HostModeCommandReachesAClient) {
         auto const match = linesWith(h->dump(1), "match ");
         return match.size() == 1 && match.front().rfind("match mode=ffa ", 0) == 0;
     })) << h->dump(1);
+}
+
+TEST(LoopbackHarnessTest, RuleOverlayAppliesOverTheModeRulesOnTheHost) {
+    MAKE_HARNESS(h, (HostSpec{.mode = ModeKind::k_tdm,
+                              .rule_overlay = {{"score_limit", 3}, {"warmup_s", 5}}}));
+    ASSERT_TRUE(h->pickTeam(0, 1));
+    ASSERT_TRUE(h->spawn(0, 0.0, 0.0, k_loadout));
+    h->say(0, "/ready");
+    ASSERT_TRUE(h->waitFor(
+        0, [](SessionView const& v) { return v.match.phase == MatchPhase::k_live; },
+        std::chrono::seconds{20}))
+        << h->dump(0);
+    EXPECT_EQ(h->view(0).match.team_scores[1], 3) << h->dump(0);
 }
 
 TEST(LoopbackHarnessTest, RoamSpawnsAfterTeamZeroForHostAndClient) {

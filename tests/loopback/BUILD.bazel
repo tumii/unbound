@@ -95,6 +95,7 @@ cc_test(
         "//unbound/game:game_mode",
         "//unbound/common:suit",
         "//unbound/game:loadout",
+        "//unbound/game:match_phase",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
