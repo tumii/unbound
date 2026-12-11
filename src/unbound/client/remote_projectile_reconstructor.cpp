@@ -54,6 +54,11 @@ bool isIdentity(CatchUpClock const& c) { return c.origin == c.first_shown; }
 
 }  // namespace
 
+bool isPredictableRemoteRound(ProjectileState const& round) {
+    return isAgentMintedProjectileId(round.spawn.id) && !isBeamProjectile(projectileBody(round)) &&
+           projectileBehavior(round) != weapon::ImpactBehavior::k_hover;
+}
+
 MilliMeterF64 threatExemptRadius(weapon::WeaponType w) {
     weapon::Explosion const* const blast = extension<weapon::Explosion>(w);
     if (blast == nullptr) return k_threat_exempt_radius;
@@ -166,6 +171,7 @@ void RemoteProjectileReconstructor::step(TickPoint now_tick, GameMap const& map,
     m_detonations.clear();
     m_leadable.clear();
     m_unseen.clear();
+    m_new.clear();
 
     std::erase_if(m_contact_targets, [&](TickTargets const& entry) {
         return entry.tick == now_tick ||
@@ -234,15 +240,28 @@ void RemoteProjectileReconstructor::step(TickPoint now_tick, GameMap const& map,
         bool const beam = isBeamProjectile(projectileBody(t.state));
         bool const deferred = !beam && t.despawn_tick.has_value();
         TickPoint const target = deferred ? std::min(*t.despawn_tick, now_tick) : now_tick;
+        bool const judged_by_prediction = t.listed && !t.ever_hidden;
         int steps = 0;
         while (steps < k_max_catchup_ticks && !t.contact_holds &&
                (t.stepped_to < target || (beam && t.despawn_requested))) {
             TickPoint const next = tickFromNanos(toNanos(t.stepped_to) + k_physics_tick_ns);
             t.state = stepProjectile(t.state, map, next, constraint, solids, rubber_patches);
+            bool const self_tested =
+                !judged_by_prediction && !t.hidden_since.has_value() && !t.self_hidden;
             std::vector<ContactTarget> const* const targets =
-                t.ever_hidden ? nullptr : targets_at(next);
+                self_tested ? targets_at(next) : nullptr;
             std::optional<RoundContact> const contact =
                 targets == nullptr ? std::nullopt : firstAgentContact(t.state, next, *targets);
+            if (judged_by_prediction && t.predicted_contact.has_value() &&
+                t.predicted_contact->first == next) {
+                t.hidden_since = next;
+                t.ever_hidden = true;
+                t.contact_published = false;
+                t.contact_state = t.state;
+                t.contact_state.live.position = t.predicted_contact->second;
+                t.contact_state.live.should_despawn = true;
+                t.predicted_contact.reset();
+            }
             if (contact.has_value() && beam) {
                 t.state.live.position = contact->point;
                 t.state.live.should_despawn = false;
@@ -253,6 +272,7 @@ void RemoteProjectileReconstructor::step(TickPoint now_tick, GameMap const& map,
             if (contact.has_value()) {
                 t.hidden_since = next;
                 t.ever_hidden = true;
+                t.self_hidden = true;
                 t.contact_published = false;
                 t.contact_state = t.state;
                 t.contact_state.live.position = contact->point;
@@ -454,6 +474,11 @@ void RemoteProjectileReconstructor::step(TickPoint now_tick, GameMap const& map,
         t.published = true;
         m_output.push_back(t.state);
         if (at_truth) m_presented.push_back(t.state);
+        if (!t.listed && !t.ever_hidden && isPredictableRemoteRound(t.state) &&
+            t.state.spawn.spawn_timestamp <= now_tick) {
+            t.listed = true;
+            m_new.push_back(t.state);
+        }
     }
     for (Warp& w : m_warps) {
         if (w.truth_tracked || isIdentity(w.clock)) continue;
@@ -568,7 +593,31 @@ std::vector<UnseenRemoteRound> const& RemoteProjectileReconstructor::unseenEnded
     return m_unseen;
 }
 
+std::vector<ProjectileState> const& RemoteProjectileReconstructor::newRounds() const {
+    return m_new;
+}
+
+void RemoteProjectileReconstructor::relist() {
+    for (Tracked& t : m_tracked) {
+        t.listed = false;
+        t.predicted_contact.reset();
+    }
+}
+
+void RemoteProjectileReconstructor::notePredictedContact(std::uint64_t projectile_id,
+                                                         TickPoint contact_tick,
+                                                         Vec3Point<ExactLength> contact_point) {
+    auto const it = std::ranges::find_if(
+        m_tracked, [&](Tracked const& t) { return t.state.spawn.id == projectile_id; });
+    if (it == m_tracked.end() || !it->listed || it->hidden_since.has_value() ||
+        it->stepped_to >= contact_tick) {
+        return;
+    }
+    it->predicted_contact = std::make_pair(contact_tick, contact_point);
+}
+
 void RemoteProjectileReconstructor::reset() {
+    m_new.clear();
     m_unseen.clear();
     m_tracked.clear();
     m_output.clear();
