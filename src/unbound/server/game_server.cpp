@@ -897,21 +897,23 @@ void GameServer::queueActions(std::uint64_t agent_id, std::vector<AgentAction> a
     MovementConstraint const constraint = before->state.rules.constraint.clamped()
                                               ? clampedTo(before->state.rules.slice)
                                               : freeHeading();
-    std::vector<std::optional<ActionRejectReason>> const judged =
+    std::vector<AuthoredJudgement> const judged =
         checkAuthoredActions(before->state.agents[author_index], controls, actions, m_map,
                              constraint, before->state.deployables, before->state.rubber_patches);
     TickPoint const applied_at = m_world.tick + k_physics_tick_ns * ns;
     for (std::size_t i = 0; i < actions.size(); ++i) {
         ActionVerdict verdict;
         verdict.seq = actions[i].seq;
-        if (judged[i].has_value()) {
+        if (judged[i].reason.has_value()) {
             verdict.kind = VerdictKind::k_rejected;
-            verdict.reason = *judged[i];
+            verdict.reason = *judged[i].reason;
             ++m_actions_rejected;
         } else {
             verdict.kind = VerdictKind::k_applied_late;
             verdict.applied_at = applied_at;
-            m_late_actions[agent_id].push_back(actions[i]);
+            AgentAction applied = actions[i];
+            applied.basis = judged[i].basis;
+            m_late_actions[agent_id].push_back(applied);
             ++m_late_actions_applied;
         }
         m_verdicts.emplace_back(agent_id, verdict);

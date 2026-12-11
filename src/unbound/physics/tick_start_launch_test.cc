@@ -673,16 +673,21 @@ TEST(JudgeLaunchTest, AMovingShotsOriginIsMeasuredFromTheTickStartMuzzle) {
             return moved_shot;
         };
         auto verdict = [&](AgentAction const& action) {
-            std::vector<std::optional<ActionRejectReason>> const r =
+            std::vector<AuthoredJudgement> const r =
                 checkAuthoredActions(t.prev.agents[0], t.in.controls,
                                      std::vector<AgentAction>{action}, map, freeHeading(), {}, {});
             EXPECT_EQ(r.size(), 1U);
-            return r.empty() ? std::nullopt : r[0];
+            return r.empty() ? AuthoredJudgement{} : r[0];
         };
-        EXPECT_EQ(verdict(offset(k_action_origin_tolerance_mm)), std::nullopt) << nameOf(suit);
-        EXPECT_EQ(verdict(offset(k_action_origin_tolerance_mm + 1 * mm)),
-                  ActionRejectReason::k_implausible_origin)
-            << nameOf(suit);
+        AuthoredJudgement const kept = verdict(offset(k_action_origin_tolerance_mm));
+        EXPECT_EQ(kept.reason, std::nullopt) << nameOf(suit);
+        EXPECT_FALSE(kept.rebased) << nameOf(suit);
+        AuthoredJudgement const rebased = verdict(offset(k_action_origin_tolerance_mm + 1 * mm));
+        EXPECT_EQ(rebased.reason, std::nullopt) << nameOf(suit);
+        EXPECT_TRUE(rebased.rebased) << nameOf(suit);
+        EXPECT_EQ(rebased.basis.origin.x, moved.x) << nameOf(suit);
+        EXPECT_EQ(rebased.basis.origin.y, moved.y) << nameOf(suit);
+        EXPECT_EQ(rebased.basis.origin.z, moved.z) << nameOf(suit);
     }
 }
 

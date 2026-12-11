@@ -470,7 +470,7 @@ TEST(OwnReconcileTest, AFlagTheEgoThrewKeepsItsRoundAndIsNotCaughtAgainAfterALea
 
 ActionVerdict rejected(std::uint64_t seq) {
     return ActionVerdict{seq, VerdictKind::k_rejected, tickFromNanos(0),
-                         ActionRejectReason::k_implausible_origin};
+                         ActionRejectReason::k_gate_closed};
 }
 
 TEST(OwnReconcileTest, ARejectedRoundLeavesAtOnceAndNoLaterLeanApplyBringsItBack) {
