@@ -1326,11 +1326,11 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                                         remote_reconstructor.projectiles().end());
         render_world.projectiles.insert(render_world.projectiles.end(), own_shots.begin(),
                                         own_shots.end());
-        smoother.decay();
+        RenderOffset const ego_offset = smoother.advanceTick();
         replay.clientWorld(render_world, client->presentation());
         session_view.setReplayStatus(replay.status());
         session_view.setWorld(
-            render_world, joiner_link.local_id, smoother.offsetMm(),
+            render_world, joiner_link.local_id, ego_offset.position_mm,
             sessionBodilessKind(announced_match_state.value_or(MatchStateData{}), session_team,
                                 joiner_link.local_id != k_unspawned_agent_id,
                                 worldHasAgent(render_world, joiner_link.local_id),

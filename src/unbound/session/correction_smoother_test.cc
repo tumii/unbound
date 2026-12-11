@@ -64,7 +64,7 @@ TEST(CorrectionSmootherTest, TheSnapAppliesToTheSummedOffset) {
     expectVec(smoother.offsetMm(), 0, 0, 0);
 }
 
-TEST(CorrectionSmootherTest, RepeatedDecayReachesExactlyZeroAndStaysThere) {
+TEST(CorrectionSmootherTest, RepeatedAdvanceTickReachesExactlyZeroAndStaysThere) {
     CorrectionSmoother smoother = withOffset(1500, -1000, 700);
     int calls = 0;
     auto const is_zero = [&] {
@@ -72,11 +72,11 @@ TEST(CorrectionSmootherTest, RepeatedDecayReachesExactlyZeroAndStaysThere) {
         return o.x == 0 && o.y == 0 && o.z == 0;
     };
     while (!is_zero() && calls < 10'000) {
-        smoother.decay();
+        (void)smoother.advanceTick();
         ++calls;
     }
     ASSERT_TRUE(is_zero()) << "the offset never reached zero";
-    for (int i = 0; i < 10; ++i) smoother.decay();
+    for (int i = 0; i < 10; ++i) (void)smoother.advanceTick();
     expectVec(smoother.offsetMm(), 0, 0, 0);
 }
 
@@ -85,7 +85,7 @@ TEST(CorrectionSmootherTest, AnOffsetShorterThanOneMmAfterADecayBecomesZero) {
     ASSERT_GT(CorrectionSmoother::k_decay_per_tick, 0.0);
     ASSERT_LT(CorrectionSmoother::k_decay_per_tick, 1.0);
     CorrectionSmoother smoother = withOffset(1, 0, 0);
-    smoother.decay();
+    (void)smoother.advanceTick();
     expectVec(smoother.offsetMm(), 0, 0, 0);
 }
 
@@ -102,8 +102,8 @@ TEST(CorrectionSmootherTest, OffsetMmRoundsEachAxisHalfAwayFromZero) {
     for (Millimeters n = 10; n <= 200; n += 10) {
         CorrectionSmoother positive = withOffset(n, -(n + 5), 2 * n);
         CorrectionSmoother negative = withOffset(-n, n + 5, -2 * n);
-        positive.decay();
-        negative.decay();
+        (void)positive.advanceTick();
+        (void)negative.advanceTick();
         Vec3i const p = positive.offsetMm();
         Vec3i const q = negative.offsetMm();
         EXPECT_EQ(p.x, std::llround(static_cast<double>(n) * k)) << "n = " << n;
