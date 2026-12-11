@@ -7,6 +7,7 @@
 #include <span>
 #include <vector>
 
+#include "src/unbound/physics/late_action.hpp"
 #include "src/unbound/physics/solid_set.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/kinematics/debug.hpp"
@@ -73,6 +74,11 @@ struct AgentStepOutput {
     std::int32_t impact_hitpoints = 0;
     std::vector<AgentAction> actions;
     std::vector<RejectedAction> rejected;
+    /// Apply mode only: one entry per performed LATE jump and dash (`tick < now`), jumps first,
+    /// each kind in performed order: {the agent's id, the action's tick, the velocity that one
+    /// impulse added (its own share of applyJumps/applyDashes)}. Empty in decide mode and for
+    /// in-time actions. stepWorld back-dates them (world_state.hpp).
+    std::vector<LateImpulse> late_impulses;
 };
 
 /// \brief step()'s result: the agent's next state, this tick's outputs, the step's force
@@ -141,7 +147,8 @@ struct AgentStep {
 ///   commit's charge would be at `now`), the stamps
 ///   (`switched_at`) are the latest performed tick, the melee wedge the latest
 ///   performed swing's, and every dash and jump impulse is applied at `now`, in performed order
-///   (`applyJumps`, `applyDashes` in agent_drive.hpp). Late actions are ordered by tick
+///   (`applyJumps`, `applyDashes` in agent_drive.hpp, one impulse at a time), and each late one is
+///   reported in `AgentStepOutput::late_impulses`. Late actions are ordered by tick
 ///   only within one kind (or the arm's commit/release sequence): across kinds step()'s evaluation
 ///   order rules, so a late fire at T1 and a late reload at T2 > T1 are judged reload first, a late
 ///   cast and a later late cut cut first. Every refused action lands in `AgentStepOutput::rejected`

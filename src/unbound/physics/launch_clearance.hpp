@@ -42,7 +42,9 @@ inline constexpr int k_launch_clear_max_hops = 8;
 ///   else with `live.position` and `live.prev_position` both set to that safe point and every
 ///   other field unchanged.
 /// \pre `round` is fresh from `spawnFromBasis` (`position == prev_position`, motion `k_free`,
-///   no `left_map_at`); `author` is the state step() produced this tick for `round.spawn.owner`.
+///   no `left_map_at`); `author` is `round.spawn.owner`'s state produced at
+///   `round.spawn.spawn_timestamp`: the state step() produced this tick, or for a late round the
+///   author's entry in a past world stepWorld was given (see stepWorld's late judgement).
 /// \detail Clear is decided by hops from `p = safe point` toward `origin = round.live.position`,
 ///   at most `k_launch_clear_max_hops`. Before each hop: `p` within
 ///   `k_launch_clear_tolerance_mm` of `origin` means clear. A hop takes a copy of `round` at `p`

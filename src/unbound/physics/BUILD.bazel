@@ -87,6 +87,7 @@ cc_library(
         "flag.hpp",
         "grapple_state.hpp",
         "impact_damage.hpp",
+        "late_action.hpp",
         "midair.hpp",
         "movement.hpp",
         "physics_world.hpp",

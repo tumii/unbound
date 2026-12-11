@@ -155,7 +155,8 @@ Vec3<ExactSpeed> applyShotRecoil(PlayerState& shooter, ProjectileState const& ce
 WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap const& map,
                      WorldStepTiming* timing_out, WorldStepEvents* events_out,
                      std::vector<AgentDebugSample>* debug_out,
-                     std::optional<std::uint64_t> prejudged_agent) {
+                     std::optional<std::uint64_t> prejudged_agent,
+                     std::span<LateJudgeFrame const> /*late_frames*/) {
     std::int64_t const tick_start_ns = steadyNs();
     MovementConstraint const constraint = effectiveConstraint(prev);
     // Damage/explosion records are always collected locally, regardless of whether the caller
