@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <deque>
 #include <limits>
 #include <memory>
 #include <utility>
@@ -13,6 +14,7 @@
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/physics/action_gate.hpp"
 #include "src/unbound/physics/flag_step.hpp"
+#include "src/unbound/physics/late_action.hpp"
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/world_state.hpp"
@@ -479,19 +481,46 @@ void GameClient::applySnapshot(WorldState const& authoritative, bool full,
     } else {
         rebuilt_flags = rebuildMissingFlagProjectiles(&m_world, saved_projectiles);
     }
+    std::vector<bool> late_step(replayed_actions.size(), false);
+    std::optional<std::size_t> last_late_step;
+    for (std::size_t step = 0; step < replayed_actions.size(); ++step) {
+        TickPoint const produced_tick = m_input_log[step].first;
+        late_step[step] = std::ranges::any_of(
+            replayed_actions[step], [&](AgentAction const& a) { return a.tick < produced_tick; });
+        if (late_step[step]) last_late_step = step;
+    }
+    std::deque<std::pair<TickPoint, std::vector<PlayerState>>> judge;
+    if (last_late_step.has_value()) {
+        TickPoint const oldest =
+            m_world.tick - (k_action_late_window_ticks - 1) * k_physics_tick_ns * ns;
+        for (PredictedFrame const& frame : m_history) {
+            if (frame.tick >= oldest && frame.tick < m_world.tick) {
+                judge.emplace_back(frame.tick, frame.agents);
+            }
+        }
+        judge.emplace_back(m_world.tick, m_world.agents);
+    }
     m_history.clear();
     for (std::size_t step = 0; step < replayed_actions.size(); ++step) {
         PlayerControls const& controls = m_input_log[step].second;
+        std::vector<LateJudgeFrame> late_frames;
+        if (late_step[step]) {
+            late_frames.reserve(judge.size());
+            for (auto const& [tick, agents] : judge) late_frames.push_back({tick, agents});
+        }
         WorldStepEvents events;
         WorldState next = stepWorld(
             m_world, buildInput(AgentInput{controls, std::move(replayed_actions[step])}), *m_map,
-            /*timing_out=*/nullptr, &events, /*debug_out=*/nullptr, m_local_agent_id);
+            /*timing_out=*/nullptr, &events, /*debug_out=*/nullptr, m_local_agent_id, late_frames);
         removeEndedRounds(&next);
         m_presentation = foldWorldPresentation(m_presentation, m_world, next, events);
         WorldState const before = std::exchange(m_world, std::move(next));
         notePredictedDamage(events, m_world.tick);
         notePlacements(events, before, m_world);
         appendHistory();
+        if (last_late_step.has_value() && step < *last_late_step) {
+            judge.emplace_back(m_world.tick, m_world.agents);
+        }
     }
     for (PlayerState const& before : uncovered) {
         auto const it = std::ranges::find_if(m_world.agents, [&](PlayerState const& agent) {

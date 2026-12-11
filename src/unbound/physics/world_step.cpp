@@ -546,7 +546,6 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
             std::uint8_t const pellets =
                 weapon::describe(agent.spawn.loadout.weapons[fire->slot]).firing.pellets;
             for (std::uint8_t pellet = 0; pellet < pellets; ++pellet) {
-                // ISSUE 26-11-19-11 A late round's launch is cleared from the produced tick's body
                 ProjectileState const fired =
                     clearLaunchStart(spawnFromBasis(agent, *fire, pellet, constraint.plane),
                                      launch_author(agent, fire->tick), map, solids);

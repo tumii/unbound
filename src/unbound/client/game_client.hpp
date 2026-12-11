@@ -204,6 +204,23 @@ class GameClient {
     ///   `k_implausible_velocity` (only the server's k_rejected verdict refuses it); the
     ///   projectile-id check and every gate still apply. Deployables are the snapshot's (plus the
     ///   own placements the replay re-creates) on every kind of call.
+    /// \detail Late judgement: every replayed step whose action list holds an action with a tick
+    ///   before the step's produced tick (an in-flight action at S + 1, an applied-late action at
+    ///   its `applied_at`) passes stepWorld's `late_frames`: the agents of the predicted history
+    ///   before the call at every tick from `S - (k_action_late_window_ticks - 1)` ticks up to S
+    ///   (exclusive) that it holds, the replay's start world at S, and the world of every replayed
+    ///   tick before the step. Every other replayed step passes none. So the replay judges a late
+    ///   round and back-dates a late impulse as the server does against its history; when the
+    ///   prediction was exact (every frame equals the server's world at that tick) the replay
+    ///   reproduces the server's world. Frames before S are the client's own prediction, which may
+    ///   already show the action's in-time effect (the author's own in-time displacement, a
+    ///   target's knock from a round that already hit it), and its remotes are the client's
+    ///   prediction of them; the result then differs from the server's until a snapshot at or after
+    ///   the applied tick. A tick before S the predicted history lacks (it was emptied, or nothing
+    ///   was predicted there) gives no frame, and that catch-up tick is not judged. On an
+    ///   incomplete snapshot the uncovered agents enter the start world as predicted at the
+    ///   client's tick (see Incomplete below), so the frame at S and the replayed frames hold them
+    ///   there, not where the server had them.
     /// \detail Full and complete (`full` and `complete` true, the defaults): the replay starts from
     ///   `authoritative` as given, projectiles and explosions included, and state() keeps what the
     ///   replay produced.
