@@ -153,7 +153,10 @@ FireRun runJoinerFiring(GameMap const& map, Loadout const& loadout,
         [](Loadout const& l, double x, double) { return spawnFor(l, x); }, 256, 5);
     if (constraint.has_value()) host.setConstraint(*constraint);
 
-    ReliableStream stream{ReliableStreamConfig{1, 1024}};
+    ReliableStream stream{ReliableStreamConfig{.initial_rto_ticks = 1,
+                                               .min_rto_ticks = 1,
+                                               .max_rto_ticks = 1,
+                                               .max_resends_per_drain = 64}};
     std::int64_t now = 0;
     std::uint64_t const id = join(host, link, loadout, stream, now);
     EXPECT_NE(id, k_unspawned_agent_id);

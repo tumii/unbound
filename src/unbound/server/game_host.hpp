@@ -335,11 +335,11 @@ struct PendingMapSwitch {
 ///     or a map change satisfies owed loadouts (and clears them when accepted); only the per-tick
 ///     loadout changes are withheld while loadouts are owed and wait for the restate.
 ///     Each joiner's reliable stream uses the default ReliableStreamConfig outbox (max_outbox)
-///     with the host's snapshot period as its resend interval. Each restate (also one that owes
-///     only the line) counts in reliableRestates() and prints "[host] peer <peer>: reliable outbox
-///     overflowed, owed messages queued again". Other refused messages are lost. A Hello clears
-///     what is owed. A k_poll_state the outbox refused does not count as sent, so the next tick()
-///     tries it again.
+///     and times its resends from the joiner's measured round trip. Each restate (also one that
+///     owes only the line) counts in reliableRestates() and prints "[host] peer <peer>: reliable
+///     outbox overflowed, owed messages queued again". Other refused messages are lost. A Hello
+///     clears what is owed. A k_poll_state the outbox refused does not count as sent, so the next
+///     tick() tries it again.
 ///   - Stuck release: a joiner whose oldest unacked reliable payload went out more than
 ///     k_client_timeout_ticks host ticks ago is released exactly as a timed-out one (its
 ///     k_player_left included) and "[host] peer <peer> released: reliable messages unacked for
@@ -1076,7 +1076,7 @@ class GameHost {
         std::size_t events_from = 0;
         // Reliable one-shot sub-stream (k_reliable): messages a single lost
         // datagram must not lose (hit confirms, chat, match events, action verdicts, game
-        // events). Resends on the snapshot cadence (set by onHello).
+        // events). Resends after a timeout from its measured round trip (set by onHello).
         ReliableStream reliable;
         // This joiner's chat rate state (world/chat_rate.hpp), judged at host time; used while the
         // joiner has no uid.

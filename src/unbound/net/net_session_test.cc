@@ -1091,7 +1091,10 @@ TEST(NetSessionTest, ReliableEventDeliveryUnderLoss) {
 
     constexpr int k_ticks = 600;
     constexpr int k_snapshot_cadence = 5;
-    ReliableStream server_stream{ReliableStreamConfig{.resend_interval_ticks = k_snapshot_cadence}};
+    ReliableStream server_stream{ReliableStreamConfig{.initial_rto_ticks = k_snapshot_cadence,
+                                                      .min_rto_ticks = k_snapshot_cadence,
+                                                      .max_rto_ticks = k_snapshot_cadence,
+                                                      .max_resends_per_drain = 64}};
     ReliableStream client_stream;
 
     std::vector<NetGameEvent> produced;

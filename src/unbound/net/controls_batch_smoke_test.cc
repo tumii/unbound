@@ -107,7 +107,10 @@ TEST(ControlsBatchSmokeTest, RedundantBatchesFillEveryFifthDroppedInputDatagram)
         },
         256, 5);
 
-    ReliableStream stream{ReliableStreamConfig{1, 1024}};
+    ReliableStream stream{ReliableStreamConfig{.initial_rto_ticks = 1,
+                                               .min_rto_ticks = 1,
+                                               .max_rto_ticks = 1,
+                                               .max_resends_per_drain = 64}};
     std::int64_t now = 0;
     Loadout const loadout = defaultLoadout(suit::SuitType::k_medium);
     std::uint64_t const id = join(host, link, loadout, stream, now);

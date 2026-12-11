@@ -2,6 +2,9 @@
 
 #include "src/unbound/net/reliable_stream.hpp"
 
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
 #include <utility>
 
 namespace unbound {
@@ -15,7 +18,7 @@ bool ReliableStream::send(std::vector<std::byte> payload) {
         ++m_refused_sends;
         return false;
     }
-    m_outbox.push_back(Pending{m_next_seq++, std::move(payload), std::nullopt, std::nullopt});
+    m_outbox.push_back(Pending{.seq = m_next_seq++, .payload = std::move(payload)});
     return true;
 }
 
@@ -48,7 +51,20 @@ std::vector<std::vector<std::byte>> ReliableStream::onReliable(
 
 void ReliableStream::onReliableAck(std::vector<std::byte> const& datagram) {
     std::uint64_t const acked_seq = decodeReliableAck(datagram);
-    while (!m_outbox.empty() && m_outbox.front().seq <= acked_seq) m_outbox.pop_front();
+    m_ack_untimed = true;
+    bool retired_any = false;
+    bool all_clean = true;
+    std::optional<std::int64_t> newest_first_sent;
+    while (!m_outbox.empty() && m_outbox.front().seq <= acked_seq) {
+        Pending const& front = m_outbox.front();
+        retired_any = true;
+        if (front.sends != 1) all_clean = false;
+        newest_first_sent = front.first_sent_tick;
+        m_outbox.pop_front();
+    }
+    if (!retired_any) return;
+    m_backoff_shift = 0;
+    if (all_clean) m_karn_first_sent = newest_first_sent;
 }
 
 void ReliableStream::unwrap(std::vector<std::byte> datagram,
@@ -68,27 +84,97 @@ void ReliableStream::unwrap(std::vector<std::byte> datagram,
     }
 }
 
+void ReliableStream::timeIngestedAcks(std::int64_t now_ticks) {
+    if (m_ack_untimed) {
+        m_latest_ack_tick = now_ticks;
+        m_ack_untimed = false;
+    }
+    if (m_karn_first_sent) {
+        addRttSample(now_ticks - *m_karn_first_sent);
+        m_karn_first_sent.reset();
+    }
+}
+
 std::vector<std::vector<std::byte>> ReliableStream::drainOutgoing(std::int64_t now_ticks) {
+    timeIngestedAcks(now_ticks);
+    std::vector<std::int64_t> const& offsets = m_config.early_resend_offsets;
+    std::int64_t const timeout = std::min(rtoTicks() << m_backoff_shift, m_config.max_rto_ticks);
+    std::optional<std::int64_t> const second_first_sent =
+        m_outbox.size() > 1 ? m_outbox[1].first_sent_tick : std::nullopt;
+    bool const peer_answering =
+        second_first_sent && m_latest_ack_tick && *m_latest_ack_tick > *second_first_sent;
     std::vector<std::vector<std::byte>> out;
     std::size_t resends = 0;
+    bool front_timed_out = false;
+    bool front = true;
     for (Pending& pending : m_outbox) {
-        if (!pending.last_sent_tick) {
-            out.push_back(encodeReliable(pending.seq, pending.payload));
-            pending.last_sent_tick = now_ticks;
+        bool const is_front = std::exchange(front, false);
+        bool send_now = false;
+        if (!pending.first_sent_tick) {
             pending.first_sent_tick = now_ticks;
-            continue;
+            send_now = true;
+        } else {
+            std::int64_t const age = now_ticks - *pending.first_sent_tick;
+            if (pending.next_offset < offsets.size()) {
+                if (age < offsets[pending.next_offset]) continue;
+                while (pending.next_offset < offsets.size() &&
+                       offsets[pending.next_offset] <= age) {
+                    ++pending.next_offset;
+                }
+                send_now = true;
+            } else if (is_front && pending.sends == 1 && !pending.fast_resent && m_rtt &&
+                       peer_answering &&
+                       static_cast<double>(age) >
+                           m_rtt->srtt_ticks +
+                               std::max(k_reliable_rto_granularity_ticks, m_rtt->rttvar_ticks)) {
+                pending.fast_resent = true;
+                send_now = true;
+            } else if (now_ticks - *pending.last_sent_tick >= timeout &&
+                       resends < m_config.max_resends_per_drain) {
+                ++resends;
+                if (is_front) front_timed_out = true;
+                send_now = true;
+            }
         }
-        bool const due = now_ticks - *pending.last_sent_tick >= m_config.resend_interval_ticks;
-        if (!due || resends >= m_config.max_resends_per_drain) continue;
+        if (!send_now) continue;
         out.push_back(encodeReliable(pending.seq, pending.payload));
         pending.last_sent_tick = now_ticks;
-        ++resends;
+        ++pending.sends;
+    }
+    if (front_timed_out) {
+        m_backoff_shift = std::min(m_backoff_shift + 1, k_reliable_max_backoff_shift);
     }
     if (m_ack_due) {
         out.push_back(encodeReliableAck(m_delivered_seq));
         m_ack_due = false;
     }
     return out;
+}
+
+std::optional<std::vector<std::byte>> ReliableStream::drainAck(std::int64_t now_ticks) {
+    timeIngestedAcks(now_ticks);
+    if (!m_ack_due) return std::nullopt;
+    m_ack_due = false;
+    return encodeReliableAck(m_delivered_seq);
+}
+
+void ReliableStream::addRttSample(std::int64_t sample_ticks) {
+    double const sample =
+        static_cast<double>(std::clamp<std::int64_t>(sample_ticks, 0, m_config.max_rto_ticks));
+    if (!m_rtt) {
+        m_rtt = RttEstimate{.srtt_ticks = sample, .rttvar_ticks = sample / 2.0};
+        return;
+    }
+    m_rtt->rttvar_ticks = 0.75 * m_rtt->rttvar_ticks + 0.25 * std::abs(m_rtt->srtt_ticks - sample);
+    m_rtt->srtt_ticks = 0.875 * m_rtt->srtt_ticks + 0.125 * sample;
+}
+
+std::int64_t ReliableStream::rtoTicks() const {
+    if (!m_rtt) return m_config.initial_rto_ticks;
+    double const rto = std::ceil(
+        m_rtt->srtt_ticks + std::max(k_reliable_rto_granularity_ticks, 4.0 * m_rtt->rttvar_ticks));
+    return std::clamp(static_cast<std::int64_t>(rto), m_config.min_rto_ticks,
+                      m_config.max_rto_ticks);
 }
 
 std::optional<std::int64_t> ReliableStream::oldestUnackedFirstSent() const {
@@ -105,6 +191,11 @@ void ReliableStream::reset() {
     m_reorder_buffer.clear();
     m_reorder_bytes = 0;
     m_ack_due = false;
+    m_rtt.reset();
+    m_backoff_shift = 0;
+    m_karn_first_sent.reset();
+    m_ack_untimed = false;
+    m_latest_ack_tick.reset();
 }
 
 }  // namespace unbound
