@@ -499,7 +499,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // Sounds split by origin: own fires and own blasts that no agent caused are led locally
     // (k_local) at the predicted step that produced them; other own blasts, remote shots and
     // remote blasts come from the reliable event stream (k_remote).
-    // Remote explosions this client already played at the reconstructor's detonation.
+    // Explosions this client already played ahead of the server: remote ones at the reconstructor's
+    // detonation, own ones led from the prediction.
     LedExplosions led_explosions;
     // Own round blasts already led or already delivered by the server, so each is led once.
     OwnBlastLeads own_blast_leads;
