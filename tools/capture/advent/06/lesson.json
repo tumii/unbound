@@ -198,14 +198,22 @@
     {
       "split": "s3_hover.mp4",
       "in_ms": 100,
-      "out_ms": 6033,
+      "out_ms": 7033,
       "point": 2,
       "body": "only jet, no direction: you brake to a stop and hover",
       "note": [
         "energy burn depends",
         "on required force"
       ],
-      "hold_ms": 1000
+      "hold_ms": 1000,
+      "marks": [
+        {
+          "from_ms": 2750,
+          "to_ms": 7033,
+          "kind": "fast",
+          "label": "x0.5"
+        }
+      ]
     },
     {
       "split": "s4_ground.mp4",
@@ -244,7 +252,7 @@
         {
           "from_ms": 1160,
           "to_ms": 2220,
-          "kind": "slow",
+          "kind": "fast",
           "label": "x0.5"
         }
       ]
