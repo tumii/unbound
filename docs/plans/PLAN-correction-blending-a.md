@@ -1,6 +1,6 @@
 # PLAN-correction-blending-a: ego corrections blend instead of popping, and own rounds leave the drawn gun
 
-Status: ready
+Status: done
 Pair: normal
 Backlog source: docs/reports/2026-12-10-netcode-16v16-audit.md (section D "Remote presentation and prediction at ping": N52 smoother) plus the netcode feels-local work (items NEW-D, NEW-b, NEW-L of the verified analysis). Developer rule: "local feel must be ping independent: shots fired fire exactly when and where I press them; late external forces are fine and may be blended toward the truth. Anything fixable losslessly is auto-go."
 Concept sources: guidance/unbound - netcode.csv rows "(user),local filter gets updated continuously with local input and as often as possible by server data" and "movement,no instantanious movement (warping) possible due to approach". No guidance/deviation-*.md touches them.
