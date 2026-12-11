@@ -62,15 +62,76 @@ Settings: local roam on `maps/ubdev_rolling_hills.map.ubd` (NW speed park), `ren
   - Toward key at the rim: you leave over the rim on your momentum, onto the deck or back into the pipe.
   - Wrong: stuck at one height. A small pop at the 60 deg line, down and on the re-lock, is issue 26-11-18-09: report how much it hurts. The board steps about 15 deg there (issue 26-07-19-03 (e)). Over: pipes feel like rails you cannot leave.
   - The first-person camera does not roll with the steer: judge. Judge the 30 degree tilt.
-
-## WPN Weapons, projectiles, deployables, grapple, flag physics
-Settings: local or `--host` + joiner, `testbed`, bots on, unless stated.
-
 - P-MOV-13 Wall attach (`./play`, skatepark or the tutorial after leg A, 3D first person; the default `hold` with `attach_with_ski = true`):
   - Fly at a wall with ski and W held, looking along it: you lock on contact (Wrong: nothing until you re-press). Looking straight at the wall: no lock until you turn along it.
   - Run along a wall, look along it, hold ski + W: you lock and ride (Wrong: no lock; Over: you lock onto walls you are moving away from).
   - On the lock, jump: you leave the wall and fly free (Wrong: a pull back onto the wall, or an instant re-lock on the same wall). Try it at a low frame rate too: the jump must never fail to leave.
   - Tutorial leg A: ride the one wall east of pillar A holding ski and forward, then land on A.
+- P-MOV-28 Flight pose and mains (each suit, third person from the side and from behind, then first person looking down): jet straight up from a run and while flying forward fast, hold the jet without steering. Correct: as the body leans into the flight the knees come forward and up, shins hanging parallel to the back, like sitting; the main thrusters behind the hips stay lit and their flames pass behind the heels; slowing down straightens the legs. Wrong: mains flickering or going dark while flying forward with the jet held; a flame through a boot or a foot thruster; legs snapping between straight and seated; a held gun, a hand or the hand-carried gun cutting through a raised thigh. Over: knees so high that the suit reads as curled up at moderate speed. Replay on the medium and heavy: the two upper mains stay lit straight down at full forward lean (unphotographed: the scene viewer runs out of energy before full lean); known: a brief blackout of every flame after a sharp input change is the thruster slew (ISSUE 26-11-14-17).
+- P-MOV-29 Looking down (`./play --host`, `bots 0`, 3D, 1280x720; each suit, each faction; third person from the side, then first person). Stand and move the view slowly from level to straight down, then back.
+- P-MOV-30 Step-up (`./play --host` on a map with low structures: tutorial pads, crate or platform edges, or an editor test map with boxes of 0.1, 0.15, 0.3 and 0.5 m on flat ground; each with light, medium and heavy, at walk, at run, and skiing in from a slope). (1) Run onto a 0.1 m and a 0.15 m box: the body rises onto it without a hop and keeps its speed; wrong: a hop, launch or getting stuck; the view popping up is expected for now. (2) Run into a 0.3 m and a 0.5 m box: it stops like a wall; wrong: thrown upward; over-corrected: sliding along it far more than along a tall wall. (3) Jet up beside a 2 m ledge and drift onto it with the feet about 10 cm short: you end up on top; about 20 cm short: you do not. (4) Ski onto a wedge ramp: launches off the lip feel as before. (5) Stand still half over a box edge: the body may stay perched up to about 0.26 / 0.36 / 0.43 m (light / medium / heavy) past the edge; judge whether that reads as wrong. (6) Tutorial pipe hole: without a dash a light rider falls into the hole; dashing riders still cross it, and one who sinks is caught by the now steeper catch ramp.
+- P-MOV-32 Tunnel-mouth edge (`./play --host`, rabbit_hole, each suit, default settings). Walk along the grass beside the brown main-tunnel mouth (x about 80 to 100 m) close to its side edge, then stand still with the feet half over the edge. Correct: you stay on the grass until your centre is over the edge, then drop. Wrong: you slide sideways and drop while clearly still on the grass. Over-corrected: you hover over the opening, or cannot walk off the edge into the mouth.
+- P-MOV-31 Step dip (`./play --host`, a map with 0.1 m and 0.15 m boxes on flat ground as for P-MOV-30; light, medium and heavy, in first person, third person and spectating a bot in first person). (1) Walk slowly onto each box: the view eases up over about a sixth of a second, in third person the knees bend and straighten; wrong: a pop, or the view sinking below the old height; over-corrected: a wobble, bounce, or a dip long enough to read as lag. (2) Run onto a box and straight off: one gentle bump, no jolt at the top. (3) Ski at speed onto a box: a short bump, the legs never fold through the board. (4) Hop up three 0.15 m boxes 0.5 m apart: the view rises steadily, never more than one step below the body. (5) With `body_motion` off the view still dips but the own drawn arms and guns rise by the dip for a moment; judge whether that shows. (6) Spawn next to a box: no dip while materialising.
+- P-MOV-33 Hover in place (`./play --host`, any open map, light, medium and heavy, default settings).
+  1. Run or ski at speed, take off, then hold jet alone (no WASD, no up/down). Correct: the suit stops climbing or falling at once and slows smoothly to a stop over one or two seconds, then hangs still. Wrong: a jolt to a dead stop, a sink while braking, or drifting on. Over-corrected: it overshoots and swings back, or brakes so softly that it reads like the old glide.
+  2. Hover still and watch the energy bar. Correct: it empties in about 2 s (light), 2.6 s (medium) and 4.5 s (heavy), then the suit falls. Judge whether that is too generous.
+  3. Hover still and take a disc hit. Correct: knocked away, then braked smoothly to a stop where it ends up, with no return to the old spot.
+  4. Jet with a direction, then release the direction but keep jet held. Correct: the suit eases out of the move into a hover; the change of feel is acceptable.
+  5. Climb fast with jet and up, then release up and keep jet. Correct: the climb decays smoothly, the energy bar barely moves meanwhile, the exhaust turns to push down. Judge whether the nearly free climb decay is acceptable.
+  - Correct: from about 45 degrees down the hips move back and the body sinks slightly while the feet stay planted; the neck bends forward and the chin stays out of the chest; straight down, in first person, the chest does not fill the picture (the own legs are not drawn in first person, so "between the feet" is judged in third person).
+  - Wrong: feet sliding; the knees snapping; the head or chin entering the chest or yoke (check the MERC heavy standing straight down, ISSUE 26-11-18-05 (b)); a step in the camera's path; the own chest or arms covering the middle of the view straight down.
+  - Over-corrected: the body visibly squatting or the hips swinging back on a small look down (the hips shall not move above about 45 degrees).
+  - Also: flick the view from level to straight down as fast as possible while holding a gun. The drawn hips follow in about 120 ms while the gun's place follows at once; wrong is an arm visibly stretching or a gun detaching for those frames.
+  - Also: fly backward at full speed and look straight down (the head then reaches its limit). On the heavy the helmet's chin edge may touch the yoke (measured up to 10 mm at the limit); say whether it shows.
+  - CORE only: the beard while looking down. Down to about 60 degrees it hangs free ahead of the chest; straight down it is hidden between chin and chest (ISSUE 26-11-18-05 (c)). Wrong is strands through the chest or the chin, or strands jumping while the view moves.
+- P-MOV-35 Route replay video: judge a found route as a video.
+  1. `bazel run //tools/route_search:route_search -- --map katabatic_ta --out generated/routes/katabatic_ta.json`
+  2. `bazel run //tools/route_replay:route_replay -- --route generated/routes/katabatic_ta.json --out generated/routes/katabatic_ta.replay.ubd`; its `return_ms` equals step 1's.
+  3. `./play --replay generated/routes/katabatic_ta.replay.ubd`: watch at 100 %, then at 25 % around the grab and the capture.
+  4. `./play --replay generated/routes/katabatic_ta.replay.ubd --capture generated/routes/kata_frames --capture-view third`, then `python3 tools/capture/mux.py generated/routes/kata_frames generated/routes/katabatic_ta.mp4`; play the mp4.
+  Results:
+  - Correct: opens on katabatic_ta with the runner followed from the start, already steering while it falls from the spawn height, then ski and jet along the route, enemy flag taken, carried home, capped; length about grab + return + 2 s; jet flame and ski pose show.
+  - Wrong: does not open, wrong map, or a free camera with no runner followed; teleports or stutter (a recording gap); flag not taken or not carried although step 1 reports a capture; no jet or ski presentation (missing fold).
+  - Also note: whether the route looks humanly flyable (turns, landings) and whether the armor loss is visible.
+- P-MOV-36 Route video with leg modes and the flick disc jump: judge how a route uses height and the flick.
+  1. `bazel run //tools/route_search:route_search -- --map dangerous_crossing_t2 --out generated/routes/dc.json` and `bazel run //tools/route_search:route_search -- --map katabatic_ta --out generated/routes/kata.json`. The stderr line names the winning seed family (plain or modes). dangerous_crossing_t2's winner uses the modes family. Note each leg's `"mode"` and `"jump"` in the JSON.
+  2. For each file: `bazel run //tools/route_replay:route_replay -- --route generated/routes/<f>.json --out generated/routes/<f>.replay.ubd`, then `./play --replay generated/routes/<f>.replay.ubd` (100 %, then 25 % around high legs and flicks).
+  Results:
+  - Correct: high legs climb, then come down near the next waypoint and keep skiing. Low legs stay near the ground with short forward jet bursts. A flick, where the route has one, reads as a quick look back with a strong forward push.
+  - Wrong: the runner hovers or stalls mid-air at a high leg's end, or lands far past the waypoint and turns back. A flick that fires without a push.
+  - Over-corrected: high legs that never use their height (coasting before the climb).
+- P-MOV-37 Route start from the spawn: judge the first second of every route.
+  1. Recorded replays from a fresh default search (team 1, light), one per map: `generated/route-baseline-air/<map>.replay.ubd` for katabatic_ta, raindance_t1, dangerous_crossing_t2 and arx_novena_ta. To make your own: `bazel run //tools/route_search:route_search -- --map <map> --out generated/routes/<map>.json`, then `bazel run //tools/route_replay:route_replay -- --route generated/routes/<map>.json --out generated/routes/<map>.replay.ubd`.
+  2. `./play --replay <file>`, at 25 % for the first 3 s. Note whether leg 0 of the route JSON (`policies[0]`) has `"jump": "disc_45_behind"` (a jump start; raindance_t1's recorded route has one, the other three jet from the spawn).
+  Results:
+  - Correct: the runner moves from the first frame after the spawn: either jetting along the first leg while it falls, or, with a jump start, dropping without jet, landing, and flicking at once.
+  - Wrong: it hangs or drops straight down for about a second before moving (a settle survived), or it jets during the drop of a jump start.
+  - Over-corrected: a jump start's flick fires in the air.
+- P-MOV-38 Route site survey: check access gates and spawn launches against the maps.
+  1. `bazel run //tools/route_search:route_search -- --map <m> --survey` for arx_novena_ta, dangerous_crossing_t2, katabatic_ta and raindance_t1 (outputs also in `generated/route-baseline-air/survey-<m>.txt`). `rel_deg` counts counter-clockwise from the direction toward the own stand; gate and launch points are in mm.
+  2. Compare the gate directions and the top launches with the map in `./play --host <m>`, free spectating.
+  Results:
+  - Correct: on dangerous_crossing_t2 the two gates of each base sit at the two tunnel mouths; the open maps give front, left, back and right. The top downhill launches start on real crests and run down real slopes.
+  - Wrong: a gate points into a wall, or a launch runs uphill.
+  - Over-corrected: a gate is missing where you know a runner enters straight.
+- P-MOV-39 Route search breadth: judge the default search's winners.
+  1. The orchestrator's default search (all seed families) on the four maps is in `routes/<map>.json` and `generated/route-baseline-site/` (stdout, stderr progress, `.replay.ubd`).
+  2. Open `./play --configure`, record > routes, and roll each route out; watch the `.replay.ubd` files with `./play --replay`.
+  Results:
+  - Correct: the dangerous_crossing_t2 route enters the base through a tunnel mouth. At least one map's winner starts with a launch (a downhill run or a disc jump onto a slope) and builds speed before heading for the flag.
+  - Wrong: a route leaves the play area, a launch start runs uphill, or the stderr progress stops for minutes without a start line.
+  - Over-corrected: every winner takes a long launch detour although a direct line is faster on that map.
+- P-MOV-40 Route search depth: judge the deepened winners.
+  1. The orchestrator's default search (depth stage on, `--depth-bases 4`) on the four maps is in `routes/<map>.json` and `generated/route-baseline-depth/` (stdout, stderr progress, `.replay.ubd`; the site-baseline JSONs it replaced are in `site-before/`).
+  2. Open `./play --configure`, record > routes, and roll each route out; watch the `.replay.ubd` files with `./play --replay`.
+  Results:
+  - Correct: no map's return time is worse than its site baseline (katabatic_ta 24.21 s, raindance_t1 19.48 s, dangerous_crossing_t2 25.31 s, arx_novena_ta 24.76 s). Where depth won (`depth base` >= 1 in the summary) the route takes a line the straight legs did not: on katabatic_ta the carrier leaves the enemy stand through its front gate, down the slope; on raindance_t1 the runner enters the stand from the 270° side.
+  - Wrong: a time worse than the baseline; a return waypoint that sends the carrier away from home without a visible gain in speed; stderr silent for more than a minute during the depth stage.
+  - Over-corrected: every winner detours behind the enemy stand or through a side gate although a direct line was faster on that map.
+
+## WPN Weapons, projectiles, deployables, grapple, flag physics
+Settings: local or `--host` + joiner, `testbed`, bots on, unless stated.
+
 - P-WPN-01 Protector: heavy, arm = Protector, hold F 0.5 s, release.
   - Dome+barrel tower ~2 m ahead on ground, F row refills over 50 s, second replaces first, no blast. Wrong: floating, embedded, at feet.
   - Bot/client lobs discs+grenades from 15 m: it fires drawn chaingun rounds at projectiles within 10 m, discs explode mid-air, some grenades get through (one lobber never, two opposite do). Over: nothing gets through.
@@ -217,68 +278,6 @@ Settings: local or `--host` + joiner, `testbed`, bots on, unless stated.
   - First person, E held, look up and down. Correct: the hands stay on the shaft or out of view, never cover the crosshair.
   - Heavy suit with a mortar in its large slot, mortar drawn, hold E: the mortar hangs from the large arm while E is held.
   - A second player holds E in front of you, standing and turning: their hands stay on their lance.
-- P-MOV-28 Flight pose and mains (each suit, third person from the side and from behind, then first person looking down): jet straight up from a run and while flying forward fast, hold the jet without steering. Correct: as the body leans into the flight the knees come forward and up, shins hanging parallel to the back, like sitting; the main thrusters behind the hips stay lit and their flames pass behind the heels; slowing down straightens the legs. Wrong: mains flickering or going dark while flying forward with the jet held; a flame through a boot or a foot thruster; legs snapping between straight and seated; a held gun, a hand or the hand-carried gun cutting through a raised thigh. Over: knees so high that the suit reads as curled up at moderate speed. Replay on the medium and heavy: the two upper mains stay lit straight down at full forward lean (unphotographed: the scene viewer runs out of energy before full lean); known: a brief blackout of every flame after a sharp input change is the thruster slew (ISSUE 26-11-14-17).
-
-- P-MOV-29 Looking down (`./play --host`, `bots 0`, 3D, 1280x720; each suit, each faction; third person from the side, then first person). Stand and move the view slowly from level to straight down, then back.
-- P-MOV-30 Step-up (`./play --host` on a map with low structures: tutorial pads, crate or platform edges, or an editor test map with boxes of 0.1, 0.15, 0.3 and 0.5 m on flat ground; each with light, medium and heavy, at walk, at run, and skiing in from a slope). (1) Run onto a 0.1 m and a 0.15 m box: the body rises onto it without a hop and keeps its speed; wrong: a hop, launch or getting stuck; the view popping up is expected for now. (2) Run into a 0.3 m and a 0.5 m box: it stops like a wall; wrong: thrown upward; over-corrected: sliding along it far more than along a tall wall. (3) Jet up beside a 2 m ledge and drift onto it with the feet about 10 cm short: you end up on top; about 20 cm short: you do not. (4) Ski onto a wedge ramp: launches off the lip feel as before. (5) Stand still half over a box edge: the body may stay perched up to about 0.26 / 0.36 / 0.43 m (light / medium / heavy) past the edge; judge whether that reads as wrong. (6) Tutorial pipe hole: without a dash a light rider falls into the hole; dashing riders still cross it, and one who sinks is caught by the now steeper catch ramp.
-- P-MOV-32 Tunnel-mouth edge (`./play --host`, rabbit_hole, each suit, default settings). Walk along the grass beside the brown main-tunnel mouth (x about 80 to 100 m) close to its side edge, then stand still with the feet half over the edge. Correct: you stay on the grass until your centre is over the edge, then drop. Wrong: you slide sideways and drop while clearly still on the grass. Over-corrected: you hover over the opening, or cannot walk off the edge into the mouth.
-- P-MOV-31 Step dip (`./play --host`, a map with 0.1 m and 0.15 m boxes on flat ground as for P-MOV-30; light, medium and heavy, in first person, third person and spectating a bot in first person). (1) Walk slowly onto each box: the view eases up over about a sixth of a second, in third person the knees bend and straighten; wrong: a pop, or the view sinking below the old height; over-corrected: a wobble, bounce, or a dip long enough to read as lag. (2) Run onto a box and straight off: one gentle bump, no jolt at the top. (3) Ski at speed onto a box: a short bump, the legs never fold through the board. (4) Hop up three 0.15 m boxes 0.5 m apart: the view rises steadily, never more than one step below the body. (5) With `body_motion` off the view still dips but the own drawn arms and guns rise by the dip for a moment; judge whether that shows. (6) Spawn next to a box: no dip while materialising.
-- P-MOV-33 Hover in place (`./play --host`, any open map, light, medium and heavy, default settings).
-  1. Run or ski at speed, take off, then hold jet alone (no WASD, no up/down). Correct: the suit stops climbing or falling at once and slows smoothly to a stop over one or two seconds, then hangs still. Wrong: a jolt to a dead stop, a sink while braking, or drifting on. Over-corrected: it overshoots and swings back, or brakes so softly that it reads like the old glide.
-  2. Hover still and watch the energy bar. Correct: it empties in about 2 s (light), 2.6 s (medium) and 4.5 s (heavy), then the suit falls. Judge whether that is too generous.
-  3. Hover still and take a disc hit. Correct: knocked away, then braked smoothly to a stop where it ends up, with no return to the old spot.
-  4. Jet with a direction, then release the direction but keep jet held. Correct: the suit eases out of the move into a hover; the change of feel is acceptable.
-  5. Climb fast with jet and up, then release up and keep jet. Correct: the climb decays smoothly, the energy bar barely moves meanwhile, the exhaust turns to push down. Judge whether the nearly free climb decay is acceptable.
-  - Correct: from about 45 degrees down the hips move back and the body sinks slightly while the feet stay planted; the neck bends forward and the chin stays out of the chest; straight down, in first person, the chest does not fill the picture (the own legs are not drawn in first person, so "between the feet" is judged in third person).
-  - Wrong: feet sliding; the knees snapping; the head or chin entering the chest or yoke (check the MERC heavy standing straight down, ISSUE 26-11-18-05 (b)); a step in the camera's path; the own chest or arms covering the middle of the view straight down.
-  - Over-corrected: the body visibly squatting or the hips swinging back on a small look down (the hips shall not move above about 45 degrees).
-  - Also: flick the view from level to straight down as fast as possible while holding a gun. The drawn hips follow in about 120 ms while the gun's place follows at once; wrong is an arm visibly stretching or a gun detaching for those frames.
-  - Also: fly backward at full speed and look straight down (the head then reaches its limit). On the heavy the helmet's chin edge may touch the yoke (measured up to 10 mm at the limit); say whether it shows.
-  - CORE only: the beard while looking down. Down to about 60 degrees it hangs free ahead of the chest; straight down it is hidden between chin and chest (ISSUE 26-11-18-05 (c)). Wrong is strands through the chest or the chin, or strands jumping while the view moves.
-- P-MOV-35 Route replay video: judge a found route as a video.
-  1. `bazel run //tools/route_search:route_search -- --map katabatic_ta --out generated/routes/katabatic_ta.json`
-  2. `bazel run //tools/route_replay:route_replay -- --route generated/routes/katabatic_ta.json --out generated/routes/katabatic_ta.replay.ubd`; its `return_ms` equals step 1's.
-  3. `./play --replay generated/routes/katabatic_ta.replay.ubd`: watch at 100 %, then at 25 % around the grab and the capture.
-  4. `./play --replay generated/routes/katabatic_ta.replay.ubd --capture generated/routes/kata_frames --capture-view third`, then `python3 tools/capture/mux.py generated/routes/kata_frames generated/routes/katabatic_ta.mp4`; play the mp4.
-  Results:
-  - Correct: opens on katabatic_ta with the runner followed from the start, already steering while it falls from the spawn height, then ski and jet along the route, enemy flag taken, carried home, capped; length about grab + return + 2 s; jet flame and ski pose show.
-  - Wrong: does not open, wrong map, or a free camera with no runner followed; teleports or stutter (a recording gap); flag not taken or not carried although step 1 reports a capture; no jet or ski presentation (missing fold).
-  - Also note: whether the route looks humanly flyable (turns, landings) and whether the armor loss is visible.
-- P-MOV-36 Route video with leg modes and the flick disc jump: judge how a route uses height and the flick.
-  1. `bazel run //tools/route_search:route_search -- --map dangerous_crossing_t2 --out generated/routes/dc.json` and `bazel run //tools/route_search:route_search -- --map katabatic_ta --out generated/routes/kata.json`. The stderr line names the winning seed family (plain or modes). dangerous_crossing_t2's winner uses the modes family. Note each leg's `"mode"` and `"jump"` in the JSON.
-  2. For each file: `bazel run //tools/route_replay:route_replay -- --route generated/routes/<f>.json --out generated/routes/<f>.replay.ubd`, then `./play --replay generated/routes/<f>.replay.ubd` (100 %, then 25 % around high legs and flicks).
-  Results:
-  - Correct: high legs climb, then come down near the next waypoint and keep skiing. Low legs stay near the ground with short forward jet bursts. A flick, where the route has one, reads as a quick look back with a strong forward push.
-  - Wrong: the runner hovers or stalls mid-air at a high leg's end, or lands far past the waypoint and turns back. A flick that fires without a push.
-  - Over-corrected: high legs that never use their height (coasting before the climb).
-- P-MOV-37 Route start from the spawn: judge the first second of every route.
-  1. Recorded replays from a fresh default search (team 1, light), one per map: `generated/route-baseline-air/<map>.replay.ubd` for katabatic_ta, raindance_t1, dangerous_crossing_t2 and arx_novena_ta. To make your own: `bazel run //tools/route_search:route_search -- --map <map> --out generated/routes/<map>.json`, then `bazel run //tools/route_replay:route_replay -- --route generated/routes/<map>.json --out generated/routes/<map>.replay.ubd`.
-  2. `./play --replay <file>`, at 25 % for the first 3 s. Note whether leg 0 of the route JSON (`policies[0]`) has `"jump": "disc_45_behind"` (a jump start; raindance_t1's recorded route has one, the other three jet from the spawn).
-  Results:
-  - Correct: the runner moves from the first frame after the spawn: either jetting along the first leg while it falls, or, with a jump start, dropping without jet, landing, and flicking at once.
-  - Wrong: it hangs or drops straight down for about a second before moving (a settle survived), or it jets during the drop of a jump start.
-  - Over-corrected: a jump start's flick fires in the air.
-- P-MOV-38 Route site survey: check access gates and spawn launches against the maps.
-  1. `bazel run //tools/route_search:route_search -- --map <m> --survey` for arx_novena_ta, dangerous_crossing_t2, katabatic_ta and raindance_t1 (outputs also in `generated/route-baseline-air/survey-<m>.txt`). `rel_deg` counts counter-clockwise from the direction toward the own stand; gate and launch points are in mm.
-  2. Compare the gate directions and the top launches with the map in `./play --host <m>`, free spectating.
-  Results:
-  - Correct: on dangerous_crossing_t2 the two gates of each base sit at the two tunnel mouths; the open maps give front, left, back and right. The top downhill launches start on real crests and run down real slopes.
-  - Wrong: a gate points into a wall, or a launch runs uphill.
-  - Over-corrected: a gate is missing where you know a runner enters straight.
-- P-MOV-39 Route search breadth: judge the default search's winners.
-  1. The orchestrator's default search (all seed families) on the four maps is in `routes/<map>.json` and `generated/route-baseline-site/` (stdout, stderr progress, `.replay.ubd`).
-  2. Open `./play --configure`, record > routes, and roll each route out; watch the `.replay.ubd` files with `./play --replay`.
-  Results:
-  - Correct: the dangerous_crossing_t2 route enters the base through a tunnel mouth. At least one map's winner starts with a launch (a downhill run or a disc jump onto a slope) and builds speed before heading for the flag.
-  - Wrong: a route leaves the play area, a launch start runs uphill, or the stderr progress stops for minutes without a start line.
-  - Over-corrected: every winner takes a long launch detour although a direct line is faster on that map.
-- P-MOV-40 Route search depth: judge the deepened winners.
-  1. The orchestrator's default search (depth stage on, `--depth-bases 4`) on the four maps is in `routes/<map>.json` and `generated/route-baseline-depth/` (stdout, stderr progress, `.replay.ubd`; the site-baseline JSONs it replaced are in `site-before/`).
-  2. Open `./play --configure`, record > routes, and roll each route out; watch the `.replay.ubd` files with `./play --replay`.
-  Results:
-  - Correct: no map's return time is worse than its site baseline (katabatic_ta 24.21 s, raindance_t1 19.48 s, dangerous_crossing_t2 25.31 s, arx_novena_ta 24.76 s). Where depth won (`depth base` >= 1 in the summary) the route takes a line the straight legs did not: on katabatic_ta the carrier leaves the enemy stand through its front gate, down the slope; on raindance_t1 the runner enters the stand from the 270° side.
-  - Wrong: a time worse than the baseline; a return waypoint that sends the carrier away from home without a visible gain in speed; stderr silent for more than a minute during the depth stage.
-  - Over-corrected: every winner detours behind the enemy stand or through a side gate although a direct line was faster on that map.
 - P-WPN-53 Laser off while the left hand is busy: `./play --host`, `testbed`, bots on, third person (C) unless stated; laser = middle mouse held.
   - Medium, loadout melee sword, shotgun, chaingun S, chaingun M; shotgun drawn, hold middle mouse, fire. Correct: the beam and the pointing arm vanish at the shot, the left hand works the breech with no beam, about a second later the beam is back by itself while you keep holding. Wrong: a beam leaving the hand at the breech, pointing forward or sweeping; the laser not back until you release and press again. Over: the beam gone while the hand is free (chaingun S firing with the laser held), or flickering with no reload running. First person, same: no beam line from the screen edge during the break.
   - Same suit with a pistol instead of the shotgun: empty the magazine or press R with the laser held. The beam is off during the magazine change and back right after; single shots with a full magazine keep the beam.
@@ -580,10 +579,6 @@ Settings: local or `--host`, `suit_model = body` or `mesh`, third person (C), si
 - P-ARM-64 Shingle stows: `./play`, local match, `suit_model mesh`, each suit; the light with a disc launcher S, the medium and heavy with a disc launcher S on the small carrier and a disc launcher M on the medium carrier (loadout screen, L), then the same with shuriken launchers. Third person (C), walk, then F5 freelook round the back. Correct: each disc launcher hangs across the back tilted, its lower edge further from the back than its upper edge; the small launcher's upper edge sits in front of (under) the medium launcher's lower edge with a visible gap, no box passes through another or through the back; more of the back shows below each launcher than before. Wrong: launchers flat against the back, a box through another or through the back, the lower edge toward the back. Over-corrected: launchers standing out like open flaps (lower edge far off the back, more than a hand), or the stack reading as louvres from the side. Also check: on the heavy, daylight shows between the empty large-carrier claws and the tilted medium launcher's grip block (the scene viewer shows near-contact in projection). On the medium the gap between the two stows is about 5 mm and may read as one stepped plate at a distance; that is accepted.
 
 - P-ARM-65 `./play`, team CORE then DEEP then MERC, each suit, loadouts with a grenade launcher S, a chaingun and a disc launcher in the tube slots, third person from behind and from the side at 2 m, 1280x720 and 1920x1080, then switch through every gun. Correct: on each side the tubes leave the ridge flat on the back at one fixed height per slot whatever gun is stowed, and grip each gun's end face at that height in a flat U, with no tube through a stowed gun. Wrong: a root standing off the ridge, a root jumping when the loadout changes, a tube through its own gun, a twisted or kinked U. Over-corrected: the tubes buried in the back or the ridge for most of their length. Known: seen from above, the small-row tube shows as a seam along the grenade launcher S's top edge (white beads on DEEP); say whether either is acceptable.
-
-## REN Rendering 3D (suits, effects, visuals)
-Settings: local roam, 3D, bots on, 720p and 1080p, third person (C); `suit_model` in graphics (`capsule`, `body`, `mesh`; default `mesh`).
-
 - P-ARM-22 Hand-held grip and steady by pitch (`./play --host`, testbed, third person, side view, then first person; each suit with its default loadout and `melee,pistol,impaler_s`, medium/heavy also `chaingun_m` and `impaler_m`): look slowly from straight down through level to straight up and back.
   - Correct: the right arm swings with the view about the shoulder, the hand never lets go of the grip and the wrist does not break, elbow bent; the left hand steadies under the fore-end only around level aim and eases to the side at its interval's edge.
   - Wrong: the arm stays forward while looking down; the hand leaves the grip; a forearm or hand passes through the gun.
@@ -602,6 +597,74 @@ Settings: local roam, 3D, bots on, 720p and 1080p, third person (C); `suit_model
   - In game, medium suit, hold the marker laser in first and third person at 1280x720: the stud reads as part of the hand, not as a grip.
 - P-ARM-27 Thin weapon rail (`./play`, heavy with a large gun, then light with railgun and grapple on the arm; F5 third person side and below, then first person looking 10 deg up): correct: a 40 mm rail under each robot-carried gun, the claw saddles still wider than the gripper hub, the jaws hugging the rail, and in first person a sliver of the arm grapple still visible; wrong: jaws floating beside the rail, the saddle narrower than the hub, or the grapple gone from view; over-corrected: a rail so thin it vanishes under the grip box.
 - P-ARM-23 Heavy tube path (`./play`, heavy, small and medium guns plus a large gun, F5, freelook low from the right, replay at 25 %): the drawn gun passes outside the right waist thruster and between it and the main thrusters. Known: the small-slot path still dips into the main and waist orbs by about 5 cm (measured, issue 26-10-19-02 (a)); judge whether it shows.
+- P-ARM-53 Arm turns from where it is. 3D view, third person, each suit (stills `generated/sv/arm-pose-continuity/{before,after,b2}/`):
+  1. Hold the arm key to wind up a grenade and release early (before the spin-up ends). Correct: the arm swings back down. Wrong: it jumps to the back in one frame. Over-corrected: it drifts down so slowly that it is still raised half a second later.
+  2. Wind up a grenade while running through the enemy flag. Correct: the arm turns from the raised pose into the flag carry. Wrong: a jump, or the arm passes through the helmet.
+  3. Throw a grenade while standing 2 m from the enemy flag. Correct: after the throw the arm rises and reaches for the flag without crossing the head (on the light a slight graze of the helmet is known). Wrong: the arm sweeps through the head.
+  4. Throw a grenade at full charge several times. Correct: the round leaves from the hand exactly as before this change.
+  - Judge too: the first frame after a pose change moves the hand 0.2–0.27 m before the smooth chase (a small kick); the heavy's windup lands last (about 300 ms).
+- P-ARM-54 Throw in view. `./play`, each suit, grenades on the arm (stills `generated/sv/throw-in-view/{before,after}/`):
+  1. First person, level aim, throw at full charge. Correct: the hand and the round appear at the right edge of the view (upper right on the light and heavy, right of centre on the medium), rest for a moment, then leave. Wrong: nothing of the arm is seen. Over-corrected: the hand covers the crosshair area or stays long enough to block the view.
+  2. First person, aim 45 degrees up and 45 degrees down, throw. Correct: the hand appears at the same place in the view.
+  3. Third person, side and front, throw. Correct: the round leaves from the hand; on the heavy the hand is beside the head, no longer far out to the side. Wrong: the arm passes through the helmet. Known: on the medium the arm grazes the helmet by about 2 mm and sits about 10 mm deeper in the shoulder yoke than before.
+  4. Throw at a wall 2 m ahead and at the floor 5 m ahead. Correct: grenades land where they did before, within a hand's width. Wrong: the heavy's grenade hits its own body at aims above 60 degrees down.
+- P-ARM-57 Arm lift. Each suit with an empty utility arm (heavy `sword,chaingun_s,impaler_m,pistol,none,railgun`), third person from the side and from behind, switch between the tube guns (scene viewer slots count from 0: the heavy's `switch:2` draws the impaler, `switch:3` the pistol; stills `generated/sv/arm-lift-turn/fix/`).
+  - Correct: the hand segment swings back and up over about 60 to 90 ms as the switch starts and swings down after it; at most one frame with a gun touching the arm (seen on the heavy's impaler draw).
+  - Wrong: the hand segment popping between two poses; the arm passing through the carry or throw pose; the arm staying up after the switch.
+  - Over: a swing so slow that the gun visibly passes through the arm for several frames.
+  - Judge: the return takes about 170 ms, so the arm still sticks back, above the helmet seen from behind, for about 100 ms after the new gun is in hand; whether it should return as fast as it lifts.
+- P-ARM-56 Interrupted switch. `./play`, medium with a small and a medium gun plus a side arm, third person (F5), replay at 25 %: scroll the wheel two and three notches quickly (stills `generated/sv/interrupted-tube-switch/r1/after/`). Correct: each gun keeps moving from where it is, a gun no longer wanted swings back the way it came, nothing teleports to the back or to the hands. Wrong: a gun pops to its stow or to the aim at the second notch, or a tube end jumps. Known, not this step: hands may hop between guns; a gun kept in or put away from the heavy's hand carry still restarts (ISSUE 26-10-19-00).
+- P-ARM-55 Tube hand-over. 3D view, third person from the left and the back, each suit, a gun in each tube slot (stills `generated/sv/tube-handover-low/{before,after}/`; `tools/scene_viewer/scenes/tubes_b_hand_back.sh`):
+  1. Switch from a tube gun to another slot. Correct: the left hand takes the gun near the muzzle, swings it in front of the body to the left hip, and the left tube takes it there at about the height where the right hand takes a drawn gun. Wrong: the hand-over happens at chest height or above the shoulder, or the hand holds the gun's rear end. Over-corrected: the gun's muzzle drops into the thigh or the floor.
+  2. Switch back and forth quickly. Correct: no tube passes through the gun or the hand.
+- P-ARM-58 Two guns going home (heavy, loadout with a small-slot gun, a medium-slot gun and a large gun: `sword,chaingun_s,impaler_m,pistol,mortar,railgun`; switch small -> medium -> large -> pistol as fast as the keys allow, third person from behind and from the side): both tube guns travel back to their stows on their tubes. Correct: two guns in motion at once, each ending on its stow; the hands stay with the later one. Wrong: a gun popping onto its stow while the other is still moving; a tube pointing at a gun that is elsewhere; a gun folding in mid-air at once. Over: nothing to overdo; a gun drifting unheld for a moment in this sequence is expected. Known: the two guns overlap by up to 66 mm for about 30 ms just after the third switch (recorded in `measureSwitchParts`).
+- P-ARM-59 Hands through fast switching (each suit, third person from the front quarter and first person; switch between two tube guns and the side arm in quick succession, also back and forth before a switch has finished, also while turning the view fast): the hands sweep from the gun they held to the one they take. Correct: a quick, visible reach, done within a few frames; in a plain switch the hands are on the guns exactly as before; turning the view never pulls a hand off its gun. Wrong: a hand popping from one place to another; a hand lagging behind the gun it holds during a plain switch or a fast turn; a hand stuck off its gun after the switches have ended. Over: reaches so slow that a gun travels a long way unheld. Known: right after the side arm interrupts a switch, the hand trails the pistol by up to about 150 mm for one or two frames; the gun's own jump at an interrupted put-away (ISSUE 26-10-19-00) is not followed by the hand, which goes to its next hold.
+- P-ARM-60 Held guns at a steep look down (same settings as P-MOV-29; each suit with a side arm, each tube gun size it carries, and a gun on the utility arm; first person, view between 60 degrees down and straight down).
+  - Correct: the gun stays in the hands, aims where the crosshair is, and leaves most of the view free.
+  - Wrong: the gun or the forearm covering the middle of the view (accepted cover residuals: 15 samples on the light and 19 on the arm slots), a hand off the grip, the left hand leaving and returning within a few degrees. Known: straight down the support hand lets go (ISSUE 26-11-18-05 (a)); say whether it shows.
+- P-ARM-80 (stills `generated/sv/sidearm-elbow-out/`; carry hand-over (3) and reload (4) unphotographed) Side-arm elbow out: `./play --host` on `drop`, light then medium suit, loadout with the pistol and the thumper, 720p.
+  - (1) First person, look from 45 degrees up to 45 degrees down slowly: the right forearm comes up from the lower right edge toward the centred gun, and the elbow (when visible) is below and to the right of the line from shoulder to hand.
+  - (2) Third person or a bot holding each, side and front at 3 m, pitches -30, 0 and +30: the elbow points out and down.
+  - (3) Switch from a robot-carried gun and back: the lowered side arm in the carry sits a little higher than before and the hand still holds it.
+  - (4) Reload the pistol at level aim on the light: the magazine drops onto the open left palm with no overlap.
+  - Wrong: the elbow tucked in front of the chest (the screenshots).
+  - Judge: in the stills the medium's wrist is visibly bent at side -30 (the forearm level, the gun 25-30 degrees down), the light's a little less; and at -30 from the front the upper arms hang straight down with the gun at belly height. Say whether either reads wrong in play.
+  - Over-corrected: a chicken-wing elbow far out to the side, or the wrist visibly bent back at -30..-40 on the medium (the wrist sits at its 45-degree bound there).
+- P-ARM-81 Medium weapon arm held straight back:
+  - **Scene viewer:** run `tools/scene_viewer/scenes/arm_layout_a_hang.sh` (medium back, side and front at 1400), then `tubes_a_switch.sh <out> --arm-item weapon` (medium, body and mesh, 300 to 950); without `--arm-item weapon` the viewer puts the grenade on the arm and the hang is not drawn (shots: `generated/sv/backside-paths/tubes_a_switch_armgun/`, `medium_hang_close_1080_armgun/`).
+  - **In game:** `./play`, medium with `sword,chaingun_s,disc_launcher_m,pistol,none,railgun`, third person from behind and the side. Switch 1, 2, 1 at full speed and in a replay at 25 %, then draw the railgun (arm slot) and back. Check first that the arm holds the railgun, not a grenade.
+  - **Correct:**
+    - at rest the railgun stands muzzle up at the end of a level two-segment arm reaching straight back from the pack top, its top below the helmet;
+    - every tube gun leaves and enters its stow clear of the hanging gun;
+    - the railgun's draw lifts off the straight arm in one smooth motion.
+  - **Wrong:** a switching gun through the hanging gun; the elbow flipping sides in the first 50 ms of a draw; a visible gap between claws and gun at the draw start (allowed: at most 7 mm).
+  - **Over-corrected:** the hanging gun standing off the arm's end, or its top above the helmet.
+  - **Known and accepted:** drawing a disc launcher S or shuriken launcher S, its sight block passes the stowed disc launcher M by up to 2 cm for about 16 ms.
+- P-ARM-82 The side arm's fork link (stills `generated/sv/sidearm-fork-link/`, close-ups in `close/`; first person is unphotographed):
+  - Setup: `./play`, `suit_model = mesh`, flat map, third person and first person at 1280x720 and 1920x1080. Each suit with the pistol, then the thumper, then the impaler XS as side arm, sword and small gun in the other slots.
+  - At rest (sword drawn, then the small gun drawn): orbit the right forearm.
+  - Then draw and put away the side arm several times, at level look and at 45 degrees up and down.
+  - Correct: at rest a grey fork straddles the forearm armour, one leg on each side. The legs run parallel past the gun's body and turn in under the grip to a small round end at its back. On the arc the fork swings with the gun about the joints, and it disappears once the gun is in the hand.
+  - Wrong:
+    - a leg through the armour or the gun at rest;
+    - the fork visible in the hand;
+    - the fork jumping in width during the arc.
+  - Over-corrected: legs so far out that they read as a cage around the arm.
+  - Judge the stub of the back bar between the armour and the leg on the outer (narrow) side; it is the hidden joint's axle.
+  - Known and accepted: on the arc the legs pass through the thumper and shotgun for about three frames, and through the impaler XS limbs while they fold after a put-away.
+  - Also judge ISSUE 26-12-01-08: does the fork read as a part or as an outline box, and does it shimmer in motion?
+- P-ARM-84 Melee during a tube switch: `./play`, `suit_model = mesh`, third person from the front quarter, each suit with its default loadout; in a replay at 25 %, switch from the small (and the medium) tube gun to another slot and press melee right after the switch starts. Correct: the left hand stays on the outgoing gun's barrel until the gun is about halfway home, then goes to the melee grip and swings. Wrong: the outgoing gun floating with no hand on it early in the switch. Known: if the swing is already in its arc at the halfway point, the left hand cuts into the arc there.
+- P-ARM-85 (stills `generated/sv/flight-leg-swing/`) Legs into the plume: `./play --host` on `ubd_drop`, `suit_model = mesh`, third person, each of light, medium, heavy.
+  1. Jet up while holding W, then A, then S+D: the straight legs trail opposite the climb. Correct: with W (and S) legs and plume aligned; with A or D the legs stop at about 35 degrees while the flame leans 45 (side limit); in all cases the legs move when the key goes down (before the jet lights) and settle in about a third of a second. Wrong: legs that only move once the jet fires; knees bending; feet pointing forward while the flame goes back.
+  2. Flat jet (W only, no up) high in the air: legs back about 55 degrees from the body; D only: legs out to the left, about 35 degrees. Over-corrected: legs flung horizontal, splits.
+  3. Down-jet (with any direction) and pure up: legs as before (seated with a forward lean).
+  4. Coast down from high with W held and no jet onto flat ground: the legs swing back in open air (skydiver pose), come down before touchdown, and the landing shows no snap. Flat jet low over the ground: legs stay down. Up-jet off the ground: legs swing at once. Say whether the skydiver pose while coasting with W reads right, since forward is held for most airtime.
+  5. Ski held toward a wall and lock: legs in the landing pose before the lock, no snap into the lock pose.
+  Known: strafing in the air, the upper thighs touch (heavy most; accepted). From behind, the heavy's swung legs sit inside its own flame bundle (issue 26-11-25-16): report whether the flames still visibly cross the legs, in which direction, and whether the heavy's silhouette still reads when chasing it.
+
+## REN Rendering 3D (suits, effects, visuals)
+Settings: local roam, 3D, bots on, 720p and 1080p, third person (C); `suit_model` in graphics (`capsule`, `body`, `mesh`; default `mesh`).
+
 - P-REN-01 Body model (`body`, each suit, orbit): head with coloured forward visor, neck, chest/abdomen blocks, no pack (orbs and stowed guns hang in place behind the back), two-segment arms in a ready pose, two-segment legs on block feet; three suits clearly different in bulk (wrong: floating parts, a pack slab, left/right swapped, visor backward, feet below ground, body turning with pitch).
   - Switching `suit_model` capsule/body/mesh while playing takes effect next frame without restart; spawn zones, projectiles, explosions, shield shells, ski dish look the same in every mode.
 - P-REN-02 Mesh figure (each suit, each faction): DEEP a dark smooth figure, MERC bone white, CORE slate blue; no muscle bulbs, no pack, hard-edged visor, thicker at shoulders/hips than waist, limbs tapering (wrong: gap/step at a joint, twisting limb, part lit from inside, visor in the undersuit's tone).
@@ -872,26 +935,6 @@ Settings: local roam, 3D, bots on, 720p and 1080p, third person (C); `suit_model
   - Over-corrected: the cheeks read as a shelf or as two balls stuck on.
   - In motion: note at which poses a thigh visibly leaves or enters a cheek, and whether the trunks' bends leave the cheeks when the torso bends. Report; these feed the box-model step.
   - Known: on MERC and DEEP heavies the hip ball's crown stands a little above the cheek (ISSUE 26-11-16-15).
-- P-ARM-53 Arm turns from where it is. 3D view, third person, each suit (stills `generated/sv/arm-pose-continuity/{before,after,b2}/`):
-  1. Hold the arm key to wind up a grenade and release early (before the spin-up ends). Correct: the arm swings back down. Wrong: it jumps to the back in one frame. Over-corrected: it drifts down so slowly that it is still raised half a second later.
-  2. Wind up a grenade while running through the enemy flag. Correct: the arm turns from the raised pose into the flag carry. Wrong: a jump, or the arm passes through the helmet.
-  3. Throw a grenade while standing 2 m from the enemy flag. Correct: after the throw the arm rises and reaches for the flag without crossing the head (on the light a slight graze of the helmet is known). Wrong: the arm sweeps through the head.
-  4. Throw a grenade at full charge several times. Correct: the round leaves from the hand exactly as before this change.
-  - Judge too: the first frame after a pose change moves the hand 0.2–0.27 m before the smooth chase (a small kick); the heavy's windup lands last (about 300 ms).
-- P-ARM-54 Throw in view. `./play`, each suit, grenades on the arm (stills `generated/sv/throw-in-view/{before,after}/`):
-  1. First person, level aim, throw at full charge. Correct: the hand and the round appear at the right edge of the view (upper right on the light and heavy, right of centre on the medium), rest for a moment, then leave. Wrong: nothing of the arm is seen. Over-corrected: the hand covers the crosshair area or stays long enough to block the view.
-  2. First person, aim 45 degrees up and 45 degrees down, throw. Correct: the hand appears at the same place in the view.
-  3. Third person, side and front, throw. Correct: the round leaves from the hand; on the heavy the hand is beside the head, no longer far out to the side. Wrong: the arm passes through the helmet. Known: on the medium the arm grazes the helmet by about 2 mm and sits about 10 mm deeper in the shoulder yoke than before.
-  4. Throw at a wall 2 m ahead and at the floor 5 m ahead. Correct: grenades land where they did before, within a hand's width. Wrong: the heavy's grenade hits its own body at aims above 60 degrees down.
-- P-ARM-57 Arm lift. Each suit with an empty utility arm (heavy `sword,chaingun_s,impaler_m,pistol,none,railgun`), third person from the side and from behind, switch between the tube guns (scene viewer slots count from 0: the heavy's `switch:2` draws the impaler, `switch:3` the pistol; stills `generated/sv/arm-lift-turn/fix/`).
-  - Correct: the hand segment swings back and up over about 60 to 90 ms as the switch starts and swings down after it; at most one frame with a gun touching the arm (seen on the heavy's impaler draw).
-  - Wrong: the hand segment popping between two poses; the arm passing through the carry or throw pose; the arm staying up after the switch.
-  - Over: a swing so slow that the gun visibly passes through the arm for several frames.
-  - Judge: the return takes about 170 ms, so the arm still sticks back, above the helmet seen from behind, for about 100 ms after the new gun is in hand; whether it should return as fast as it lifts.
-- P-ARM-56 Interrupted switch. `./play`, medium with a small and a medium gun plus a side arm, third person (F5), replay at 25 %: scroll the wheel two and three notches quickly (stills `generated/sv/interrupted-tube-switch/r1/after/`). Correct: each gun keeps moving from where it is, a gun no longer wanted swings back the way it came, nothing teleports to the back or to the hands. Wrong: a gun pops to its stow or to the aim at the second notch, or a tube end jumps. Known, not this step: hands may hop between guns; a gun kept in or put away from the heavy's hand carry still restarts (ISSUE 26-10-19-00).
-- P-ARM-55 Tube hand-over. 3D view, third person from the left and the back, each suit, a gun in each tube slot (stills `generated/sv/tube-handover-low/{before,after}/`; `tools/scene_viewer/scenes/tubes_b_hand_back.sh`):
-  1. Switch from a tube gun to another slot. Correct: the left hand takes the gun near the muzzle, swings it in front of the body to the left hip, and the left tube takes it there at about the height where the right hand takes a drawn gun. Wrong: the hand-over happens at chest height or above the shoulder, or the hand holds the gun's rear end. Over-corrected: the gun's muzzle drops into the thigh or the floor.
-  2. Switch back and forth quickly. Correct: no tube passes through the gun or the hand.
 - P-REN-89 DEEP round boot. Scene viewer `--ego-team 2`, each suit, `--mesh-quality high`, 720p, camera 1 m behind and beside the feet (`tools/scene_viewer/scenes/armor_feet_a_views.sh`; stills `generated/sv/deep-round-boot/{before,after}/`), then a DEEP agent in game from 2 m.
   - Correct: the boot's heel and sides are round with no visible flat sides; the heavy's instep plate sits on it as before; MERC's boot still has its eight flat sides.
   - Wrong: flat facets on the boot; the plate floating or sunk.
@@ -908,51 +951,6 @@ Settings: local roam, 3D, bots on, 720p and 1080p, third person (C); `suit_model
 - P-REN-49 `./play`, team DEEP, heavy; third person, front at 3 m, 10 m, 50 m, in your own colour. Correct: the breast reads as one big chevron, the shins as one chevron each from foot to over the knee, a bold lit outline around each shell, at 10 m a connected outline, the shells outranking the chevrons. Thumbnail test: the heavy reads apart from the medium by the shells alone. Wrong: plates that clip each other. Over-corrected: a shell covering the whole torso. Decide: does the chest read as a chevron or an open book (ISSUE 26-11-02-15 (b))? Do the lines crawl in motion at 10 m?
 - P-REN-50 Same suit, orbit to quarter views and behind at 1.5 m; `glow_percent` 0, 100, 200. Correct: from behind a bright edge band with a dull warm interior, posts dark against it; from the front a line only, no visible light on the plates beside a shell. Wrong: a floodlit panel or a hole in the model. Say whether posts showing only from behind are enough (ISSUE 26-10-21-19 (f)).
 - P-REN-51 Same suit, walk, jet, ski, crouch; hold each gun class. Correct: no shell through a thigh at full knee bend; no shell over the sights in first person with `self_view high`. Wrong: the shin shell's tip through the thigh at every step. Known and open: at toe-off the shin shell runs over the boot and the rims cross (ISSUE 26-11-02-15 (a)): fix or accept. Looking down, bright strips in the screen's lower corners ((d)). Full crouch was never photographed.
-- P-ARM-58 Two guns going home (heavy, loadout with a small-slot gun, a medium-slot gun and a large gun: `sword,chaingun_s,impaler_m,pistol,mortar,railgun`; switch small -> medium -> large -> pistol as fast as the keys allow, third person from behind and from the side): both tube guns travel back to their stows on their tubes. Correct: two guns in motion at once, each ending on its stow; the hands stay with the later one. Wrong: a gun popping onto its stow while the other is still moving; a tube pointing at a gun that is elsewhere; a gun folding in mid-air at once. Over: nothing to overdo; a gun drifting unheld for a moment in this sequence is expected. Known: the two guns overlap by up to 66 mm for about 30 ms just after the third switch (recorded in `measureSwitchParts`).
-- P-ARM-59 Hands through fast switching (each suit, third person from the front quarter and first person; switch between two tube guns and the side arm in quick succession, also back and forth before a switch has finished, also while turning the view fast): the hands sweep from the gun they held to the one they take. Correct: a quick, visible reach, done within a few frames; in a plain switch the hands are on the guns exactly as before; turning the view never pulls a hand off its gun. Wrong: a hand popping from one place to another; a hand lagging behind the gun it holds during a plain switch or a fast turn; a hand stuck off its gun after the switches have ended. Over: reaches so slow that a gun travels a long way unheld. Known: right after the side arm interrupts a switch, the hand trails the pistol by up to about 150 mm for one or two frames; the gun's own jump at an interrupted put-away (ISSUE 26-10-19-00) is not followed by the hand, which goes to its next hold.
-
-- P-ARM-60 Held guns at a steep look down (same settings as P-MOV-29; each suit with a side arm, each tube gun size it carries, and a gun on the utility arm; first person, view between 60 degrees down and straight down).
-  - Correct: the gun stays in the hands, aims where the crosshair is, and leaves most of the view free.
-  - Wrong: the gun or the forearm covering the middle of the view (accepted cover residuals: 15 samples on the light and 19 on the arm slots), a hand off the grip, the left hand leaving and returning within a few degrees. Known: straight down the support hand lets go (ISSUE 26-11-18-05 (a)); say whether it shows.
-- P-ARM-80 (stills `generated/sv/sidearm-elbow-out/`; carry hand-over (3) and reload (4) unphotographed) Side-arm elbow out: `./play --host` on `drop`, light then medium suit, loadout with the pistol and the thumper, 720p.
-  - (1) First person, look from 45 degrees up to 45 degrees down slowly: the right forearm comes up from the lower right edge toward the centred gun, and the elbow (when visible) is below and to the right of the line from shoulder to hand.
-  - (2) Third person or a bot holding each, side and front at 3 m, pitches -30, 0 and +30: the elbow points out and down.
-  - (3) Switch from a robot-carried gun and back: the lowered side arm in the carry sits a little higher than before and the hand still holds it.
-  - (4) Reload the pistol at level aim on the light: the magazine drops onto the open left palm with no overlap.
-  - Wrong: the elbow tucked in front of the chest (the screenshots).
-  - Judge: in the stills the medium's wrist is visibly bent at side -30 (the forearm level, the gun 25-30 degrees down), the light's a little less; and at -30 from the front the upper arms hang straight down with the gun at belly height. Say whether either reads wrong in play.
-  - Over-corrected: a chicken-wing elbow far out to the side, or the wrist visibly bent back at -30..-40 on the medium (the wrist sits at its 45-degree bound there).
-- P-ARM-81 Medium weapon arm held straight back:
-  - **Scene viewer:** run `tools/scene_viewer/scenes/arm_layout_a_hang.sh` (medium back, side and front at 1400), then `tubes_a_switch.sh <out> --arm-item weapon` (medium, body and mesh, 300 to 950); without `--arm-item weapon` the viewer puts the grenade on the arm and the hang is not drawn (shots: `generated/sv/backside-paths/tubes_a_switch_armgun/`, `medium_hang_close_1080_armgun/`).
-  - **In game:** `./play`, medium with `sword,chaingun_s,disc_launcher_m,pistol,none,railgun`, third person from behind and the side. Switch 1, 2, 1 at full speed and in a replay at 25 %, then draw the railgun (arm slot) and back. Check first that the arm holds the railgun, not a grenade.
-  - **Correct:**
-    - at rest the railgun stands muzzle up at the end of a level two-segment arm reaching straight back from the pack top, its top below the helmet;
-    - every tube gun leaves and enters its stow clear of the hanging gun;
-    - the railgun's draw lifts off the straight arm in one smooth motion.
-  - **Wrong:** a switching gun through the hanging gun; the elbow flipping sides in the first 50 ms of a draw; a visible gap between claws and gun at the draw start (allowed: at most 7 mm).
-  - **Over-corrected:** the hanging gun standing off the arm's end, or its top above the helmet.
-  - **Known and accepted:** drawing a disc launcher S or shuriken launcher S, its sight block passes the stowed disc launcher M by up to 2 cm for about 16 ms.
-- P-ARM-82 The side arm's fork link (stills `generated/sv/sidearm-fork-link/`, close-ups in `close/`; first person is unphotographed):
-  - Setup: `./play`, `suit_model = mesh`, flat map, third person and first person at 1280x720 and 1920x1080. Each suit with the pistol, then the thumper, then the impaler XS as side arm, sword and small gun in the other slots.
-  - At rest (sword drawn, then the small gun drawn): orbit the right forearm.
-  - Then draw and put away the side arm several times, at level look and at 45 degrees up and down.
-  - Correct: at rest a grey fork straddles the forearm armour, one leg on each side. The legs run parallel past the gun's body and turn in under the grip to a small round end at its back. On the arc the fork swings with the gun about the joints, and it disappears once the gun is in the hand.
-  - Wrong:
-    - a leg through the armour or the gun at rest;
-    - the fork visible in the hand;
-    - the fork jumping in width during the arc.
-  - Over-corrected: legs so far out that they read as a cage around the arm.
-  - Judge the stub of the back bar between the armour and the leg on the outer (narrow) side; it is the hidden joint's axle.
-  - Known and accepted: on the arc the legs pass through the thumper and shotgun for about three frames, and through the impaler XS limbs while they fold after a put-away.
-  - Also judge ISSUE 26-12-01-08: does the fork read as a part or as an outline box, and does it shimmer in motion?
-- P-ARM-84 Melee during a tube switch: `./play`, `suit_model = mesh`, third person from the front quarter, each suit with its default loadout; in a replay at 25 %, switch from the small (and the medium) tube gun to another slot and press melee right after the switch starts. Correct: the left hand stays on the outgoing gun's barrel until the gun is about halfway home, then goes to the melee grip and swings. Wrong: the outgoing gun floating with no hand on it early in the switch. Known: if the swing is already in its arc at the halfway point, the left hand cuts into the arc there.
-- P-ARM-85 (stills `generated/sv/flight-leg-swing/`) Legs into the plume: `./play --host` on `ubd_drop`, `suit_model = mesh`, third person, each of light, medium, heavy.
-  1. Jet up while holding W, then A, then S+D: the straight legs trail opposite the climb. Correct: with W (and S) legs and plume aligned; with A or D the legs stop at about 35 degrees while the flame leans 45 (side limit); in all cases the legs move when the key goes down (before the jet lights) and settle in about a third of a second. Wrong: legs that only move once the jet fires; knees bending; feet pointing forward while the flame goes back.
-  2. Flat jet (W only, no up) high in the air: legs back about 55 degrees from the body; D only: legs out to the left, about 35 degrees. Over-corrected: legs flung horizontal, splits.
-  3. Down-jet (with any direction) and pure up: legs as before (seated with a forward lean).
-  4. Coast down from high with W held and no jet onto flat ground: the legs swing back in open air (skydiver pose), come down before touchdown, and the landing shows no snap. Flat jet low over the ground: legs stay down. Up-jet off the ground: legs swing at once. Say whether the skydiver pose while coasting with W reads right, since forward is held for most airtime.
-  5. Ski held toward a wall and lock: legs in the landing pose before the lock, no snap into the lock pose.
-  Known: strafing in the air, the upper thighs touch (heavy most; accepted). From behind, the heavy's swung legs sit inside its own flame bundle (issue 26-11-25-16): report whether the flames still visibly cross the legs, in which direction, and whether the heavy's silhouette still reads when chasing it.
 - P-REN-102 Tube arms as skins (target machine, 1920x1080, `suit_model = mesh`; chat `/force bot spawn 0 4 h` and `/force bot spawn 1 4 h`, MERC and CORE heavies):
   - Look at the tube arms from 2 m, 5 m and 20 m, at rest and through a weapon switch.
   - Correct: smooth tubes with three thin glowing bands in the player's body colour; the root sits closed on the pack; the tip is round; the bands stay visible at 20 m in the bloom.
@@ -1003,10 +1001,6 @@ Settings: local roam, 3D, bots on, 720p and 1080p, third person (C); `suit_model
   - Wrong: a trunk base reads as fused with the arm pad or the arm's root.
   - Over-corrected: the trunk visibly starts from the ridge's flank rather than near its top, or looks detached from the ridge.
   - Judge: from the heavy's rear-right quarter the shoulder pod still reads as resting on the arm pad in projection (the geometry clears it by about 13 mm); say whether that bothers in play.
-
-## HUD HUD and UI
-Settings: local `./play`, default `hud` config (delete the personal hud file so the default seeds), 720p and 1080p, both backends unless stated.
-
 - P-REN-136 Thrusters pre-aim, stay lit through turns, fan in a still hover (stills `generated/sv/thruster-preaim/`, close running/idle pair `generated/sv/thruster-preaim-extra/heavy/`). `./play`, each suit, third person at 1280x720, flat map.
   - Run forward without jet. Correct: the pods point back (and down where back is blocked), dark. Wrong: the idle down-back pose while running.
   - Press jet while running. Correct: flames on the press, with no visible turn. Wrong: a visible 50–100 ms dark turn first.
@@ -1055,6 +1049,10 @@ Settings: local `./play`, default `hud` config (delete the personal hud file so 
 - P-REN-144 Smooth rounds in slowed captures (stills and frames `generated/sv/smooth-slow/`, scripts `shots.sh`, `r2.sh`, `r3.sh`). (1) Capture `replays/20261202-203218-ubd_rabbit_hole-client-low.replay.ubd` from 520000 to 520500 ms with `--capture-speed 25`, mux and play at 60 fps. Correct: the disc glides toward the target in every frame. Wrong: it stutters in groups or blinks. (2) `./play`, first person, each suit, throw a grenade level and 45 degrees down. Correct: a thin streak leaves the hand and stays one unbroken line, no wider than a pencil stroke at 1280x720 and 1920x1080; the hand stays visible. Wrong: a string of separate dots; a wide translucent band over the upper right. Over-corrected: no trail visible near the hand. Say whether the faint brighter beads along the line read as texture or as noise. (3) Grapple at the ground nearby in a 25 % capture or replay at 25 %. Correct: the cord shortens every frame as it reels in. Known: the grenade head fills the corner for one tick at release (ISSUE 26-12-06-13); a flying hook steps per tick (ISSUE 26-12-06-12); the first-person view in a slowed capture turns once per tick (ISSUE 26-12-06-11).
 - P-REN-147 Terrain grid and height lines in high views (3D, 1280x720 and 1920x1080; maps `raindance_t1`, `katabatic_t2`). (1) Die (`/kill`) with the kill cam on and watch the whole zoom-out. Correct: the grid and the height lines thin out together while the camera rises and are gone at the top, so the cut to map select shows the same plain relief. Wrong: dashed lines or rectangular loops over the T1 terraces at 400 m and more. Over-corrected: the grid gone or faded while jetting about 50 m above a hilltop. (2) Spectate, free-fly straight up from the ground to about 600 m above the highest peak. Correct: no step or pop as the lines fade; at ground level the grid at your feet looks as before.
 - P-REN-148 Thrusters with the camera inside a suit (3D, `suit_model = mesh`, each suit). (1) Chase camera: back into a wall or rock face so the camera boom pulls the camera into your own suit, then jet. (2) Spectator free camera: fly into another suit while it jets. Correct: while the body is hidden, no thruster roots, trunks or orbs float in the air; the flames still burn from where the orbs would be. Wrong: floating orbs or trunk pieces, or the flames vanishing too. Leaving the suit, the whole suit with its thrusters reappears at once.
+
+## HUD HUD and UI
+Settings: local `./play`, default `hud` config (delete the personal hud file so the default seeds), 720p and 1080p, both backends unless stated.
+
 - P-HUD-01 Minimap (`ubdev_rolling_hills`, HUD tab line 15; sizes and ranges are in `tools/scene_viewer/scenes/hud_a_minimap.sh`):
   - `range=200`: scrolls to map edge, outside is background, no jump.
   - F8 alive: minimap stays, white ring vanishes; following a bot gives it the ring and centres on it when `range>0` (Wrong: minimap gone without a body).
@@ -1222,10 +1220,6 @@ Settings: local `./play`, default `hud` config (delete the personal hud file so 
 - P-HUD-66 Tab scoreboard at 16v16 (local tdm, `bots = 31`, 1280x720 window, then `ui_scale` at its cap on 1920x1080, then 1920x1080 at the default scale): hold Tab.
   - Correct: the board ends above the bottom edge with both team names, headers and totals whole; a team that does not fit shows its top players and one "+N more" row. At 1920x1080 default every player shows.
   - Wrong: the bottom team's last rows or its total cut off by the screen edge, or a scrollbar in the board.
-
-## VIS Enemy information (sensors, sight, lasers)
-Settings: `./play --host`, `game_mode = ctf`, map `katabatic_t2` (any two-stand map), `bots = 2`, `bot_team = 2`, you on team 1, 3D, default HUD with minimap; 720p and 1080p.
-
 - P-HUD-62 Version on the build stamp (`./play --host`, 3D, any map, default HUD, 1280x720 and 1920x1080): correct: the stamp's first line reads `2650A_<8 hex>_lnx` (or the then-current version), white with a black outline, right of the score. Wrong: the old `<commit>_lnx`, a missing version, or a line clipped at the viewport. At 1280x720 it does not cross event-log text (scene-viewer shots showed it clear of a right-aligned log line).
 - P-HUD-61 Side tint of rounds (`./play --host`, 3D, `/force map ubdev_rolling_hills`, `/force mode tdm`, you on team 1; a second client `./play --connect 127.0.0.1` on team 2 with the railgun and a disc launcher; colour settings scheme `override`, own and enemy projectile at 40 %; default HUD; 1920x1080). The scene viewer cannot show this (it views as a spectator with default colours).
   - Correct: your own rail beam and discs lean cyan-blue, the other client's lean orange-red, in 3D and as minimap lines and dots; a far enemy rail beam (30 m or more) reads orange along its whole length, not only at its halo; at 0 % every round shows its plain weapon colour; the same mirrored on the second client.
@@ -1237,6 +1231,10 @@ Settings: `./play --host`, `game_mode = ctf`, map `katabatic_t2` (any two-stand 
   - Wrong: a dot instead of a line, a line that vanishes clearly before or after the 3D beam, a start that jumps after about 0.2 s, a line outside the round minimap disc, a line drawn with the minimap's `shots=0`.
   - Over-corrected: lines that stay after the 3D beam is gone or after a replay seek.
   - Unphotographed: `shots=0`, the browser watch view. The start at the shooter also holds in loopback play and in a replay of the same shots.
+
+## VIS Enemy information (sensors, sight, lasers)
+Settings: `./play --host`, `game_mode = ctf`, map `katabatic_t2` (any two-stand map), `bots = 2`, `bot_team = 2`, you on team 1, 3D, default HUD with minimap; 720p and 1080p.
+
 - P-VIS-01 Stand rings: wait in your base while a bot approaches from 300 m. The enemy shows 1, 2, 3 corners as it crosses 250, 200, 150 m from your stand, then name, bar, 4 corners and the minimap glyph inside 100 m; beyond 250 m it is absent from the minimap. Wrong: corners pop in random order (fill is top-left, bottom-left, bottom-right, top-right), or a bar shows at 1 to 3 corners. Over: the enemy body disappears (only HUD information may hide).
 - P-VIS-02 Sight: far from both stands, look straight at a bot in the open about 2 s, then turn away. One corner per half second while looking, one lost per half second after; the minimap symbol goes glyph-less to full and back (is the sparse/full difference readable at all? see issue 26-09-13-04 (h)). Wrong: gain while the bot is behind a hill or structure.
 - P-VIS-03 Through walls: an enemy 12 to 25 m behind a structure shows its ring corners without line of sight; at 30 m nothing.
@@ -1283,13 +1281,16 @@ Settings: `./play --host`, `game_mode = ctf`, `team_count = 2`, `bots = 3`, your
 - P-COLOR-05 Deployables and beams: as heavy place a protector, a mine and a marker turret, then shoot your protector: bodies in your team colour at full health, redden as damaged; the mine keeps its red payload plate and blinks red on alert; the protector shell in your effect colour (green). Hold middle mouse near a bot: your beam magenta; a CORE bot's beam cyan, a DEEP bot's orange, also side-on at 30 m. Wrong: a beam reads white. Over: beams so thin and dim without glow that they are lost at 30 m.
 - P-COLOR-06 2D (`--//src/unbound/render:backend=2d`): capsules in team colours, nameplates in player colours, shield border in effect colour; capsules readable against the slice background.
 - P-COLOR-07 FFA (`game_mode = roam`), two humans with different colours (the `canonical` half is P-MERC-02). Under `override` with `color_own_effect = #FFFFFF` at 100 and `color_enemy_effect = #FF0000` at 100, on the host: your own thrusters white, the other player's red. Wrong: your own suit red.
+- P-COLOR-09 2D mine: `--//src/unbound/render:backend=2d`, place a mine as heavy and let a bot trigger the alert; PrintScreen the armed and the alerting mine for the art critic. The alert red stays by decision.
+- P-COLOR-08 Joining client: `./play --host`, place a protector and a mine as the host on DEEP; `./play --connect 127.0.0.1` with different colours, and before ever spawning, watch (8) and look at the host's deployables and wrist beam: host's DEEP colours, not the joiner's. Wrong: the host's mine body in the joiner's team colour.
+
+## MERC Mercenary colours (free for all)
+Settings: as COLOR unless a step says otherwise.
 - P-MERC-01 FFA armour, default scheme. `game_mode = roam`, `bots = 3`, `color_scheme = default`, your `player_color`/`effect_color` anything but red. Spawn once each as light, medium and heavy; look at bots and yourself in third person at 720p. Correct: every suit's plates bone white; bots' thrusters and shields crimson, emissives coral red; your own thrusters/emissives keep your colours on bone-white plates. Wrong: gunmetal/grey plates, or bots in teal/gold. Over: plates flat white with no shading or seams.
 - P-MERC-02 FFA canonical: P-MERC-01 with `color_scheme = canonical` (live). Correct: your thrusters and shield crimson whatever your effect colour; emissives coral red with a faint lean toward your player colour; bots identical apart from that lean. Wrong: your own thrusters keep your effect colour.
 - P-MERC-03 2D: P-MERC-01's settings with `--//src/unbound/render:backend=2d`. Correct: capsules filled bone white, readable against the slice background; nameplates in player colours. Wrong: capsules vanish against a light background.
 - P-MERC-04 Scoreboard and funnel, roam with bots, at 1280x720 and 1920x1080: hold Tab: one block framed crimson, no header row. Die and open the funnel: the team button reads MERC with key box 1 and the prompt says "or click MERC". Then `game_mode = tdm`: Tab shows CORE (teal) and DEEP (gold) blocks as before, funnel CORE with box 1, DEEP with box 2. Wrong: a grey frame in roam, or `1: play`.
 - P-MERC-05 Browser, `./play --configure`: Story tab shows three faction cards (two per row at a narrow window), the Mercs card with bone white, crimson and coral red swatches. Model tab: team list MERC/CORE/DEEP, flag list none/CORE/DEEP; render the default (MERC, no flag), then each suit. Correct: bone-white armour.
-- P-COLOR-09 2D mine: `--//src/unbound/render:backend=2d`, place a mine as heavy and let a bot trigger the alert; PrintScreen the armed and the alerting mine for the art critic. The alert red stays by decision.
-- P-COLOR-08 Joining client: `./play --host`, place a protector and a mine as the host on DEEP; `./play --connect 127.0.0.1` with different colours, and before ever spawning, watch (8) and look at the host's deployables and wrist beam: host's DEEP colours, not the joiner's. Wrong: the host's mine body in the joiner's team colour.
 
 ## AUD Audio
 Settings: headphones, default `master_volume_percent`, 3D view. Nothing in the sound design pass (every gain, recipe, the Doppler exaggeration) has been heard yet: judge the whole mix.
@@ -1476,8 +1477,6 @@ Settings: two real machines on a LAN where possible, else `--host` + `--connect 
      - Wrong: "the server is full", the waiting checklist, a hang, or a crash.
   3. Repeat with the dedicated server (`./play --serve`): its first `[net]` line names the version, and the joiner sees the same box.
   4. A same-version join still works on both host kinds.
-
-## MOD Server, modes, tutorial
 - P-NET-42 Replay rounds leave the muzzle (3D, 1280x720).
   1. `./play --replay replays/20261202-211148-ubd_drop-client-low.replay.ubd`; follow a remote player firing chaingun or disc launcher, first and third person (Keypad . / Keypad 3), at 25 % (Keypad -).
      - Correct: each round starts at that player's drawn gun and flies out; close-range chaingun hits now show briefly.
@@ -1485,6 +1484,8 @@ Settings: two real machines on a LAN where possible, else `--host` + `--connect 
      - Over-corrected: rounds visible before the shot, standing at the gun, or lingering at an impact.
   2. The same with the file's own player in `replays/20261201-150522-katabatic_t2-server-low.replay.ubd`.
   3. `bazel run //src/unbound/replay:replay_enrich -- $PWD/replays/20261202-211148-ubd_drop-client-low.replay.ubd $PWD/generated/enriched.replay.ubd` prints the stats line; `./play --replay generated/enriched.replay.ubd` looks the same as step 1.
+
+## MOD Server, modes, tutorial
 - P-MOD-01 Duel (`game_mode = duel`, `bots = 0`, two machines): both walk team, loadout, spawn; both get a body, and after warmup the round goes live with fresh bodies in their spawn orbs.
   - Third player queued, round ends: promoted challenger gets a body at the spot it last picked (not map origin, not an unchosen suit); a standing player is not moved or re-suited then.
   - Host alive: M, pick a new point, release; die and get promoted: spawn at the NEW point (host and joiner).
@@ -1621,10 +1622,6 @@ Settings: two real machines on a LAN where possible, else `--host` + `--connect 
   - Over-corrected: `/force mode tdm` or `/force mode ctf` (on `skatepark`): rows inside a team no longer ordered by kills (tdm) or captures (ctf).
   - Also judge at 1280x720 in ctf: whether the eleven columns still fit their headers (ISSUE 26-10-29-21 (f)); and a duel set's cards show "Score: N" as their last line.
   - Any `.replay.ubd` recorded before this change: opening it reports a version error instead of playing.
-
-## REP Replay, spectating, kill-cam
-Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `spectator_rewind_buffer = true`, testbed, 720p and 1080p; joiner via `--connect`; record settings in the server/player config.
-
 - P-MOD-89 Closest flag denial and clutch return in the end screen (listen host + one joiner, 1280x720, then again at 1920x1080).
   - (a) Rabbit: host with the `rabbit` server preset on `rabbit_hole`, `time_limit_s = 120`. The host stands about 2 m from the flag without touching it; the joiner runs in and grabs it.
     - Correct: at match end the summary lists "Closest flag denial: <joiner>  0 ms" (or a small value), and clicking it replays the grab.
@@ -1718,6 +1715,12 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Popups: first shock grenade -> SHOCK; first impulse grenade -> IMPULSE; protector (heavy) -> PROTECTOR and the heavy bot sets its own; marker -> MARKER; railgun, hook or an arm gun -> ARM WEAPONS; each once, each readable at both resolutions, none flashing away (take two quickly: the second follows the first).
   - Take the hook, go into the tunnel: the arm returns to grenades with the tutor line; respawn (K): still grenades.
   - Easter egg: from the top floor west of the pipe's end, jet up the north wall into the niche with the ball launcher; take it (Wrong: unreachable for heavy; Over: visible from the hall entrance as an obvious target).
+- P-MOD-72 Spot lines (`./play --host`, CTF preset, `bots 0`, a second client `./play --connect 127.0.0.1` on the other team, 3D, 1280x720): the client stands still, then skis fast past the host. The host holds the wrist laser (middle mouse) on the client. Correct: the host's chat shows "(team) <host>: Spotted full Medium Flex <area>"-style lines (a still, unhurt medium) with the right area (compare with the minimap: north is up), "slow/fast/very fast" matching the client's HUD km/h, "full" at spawn and "low" after a few hits; the client sees nothing; holding the laser on the client posts one line, letting go and re-marking within 5 s posts nothing, after 5 s posts again. The client picks CAPPER: the next line says "Capper". Place a marker turret facing the client's route: its lock posts the line from the host. Repeat in TDM: no role word. Wrong: lines on the target's screen, a line per tick, wrong area. Over-corrected: no line at all after a 5 s gap. Unphotographed: the scene viewer cannot produce spot lines.
+- P-MOD-73 Role scoring (`./play --host`, CTF preset, `bots 0`, a second client on the other team, 3D, 1280x720): the host picks DEFENSE and the client CAPPER. The client grabs the host's flag at speed and dies to the host; the host's Tab score rises by more than a plain kill (carrier kill + capper kill), the client's by the stand grab. Swap: host OFFENSE, kill the client near the client's flag: a near-flag bonus. Host FLEX: the same kill gives a smaller bonus. Laser the client while it is CAPPER: +10 per posted spot line on the host. At map end the summary score matches the Tab score's direction. Wrong: no difference between roles, a FLEX player out-scoring the role holder for that role's action. Over-corrected: kills worth more than captures.
+
+## REP Replay, spectating, kill-cam
+Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `spectator_rewind_buffer = true`, testbed, 720p and 1080p; joiner via `--connect`; record settings in the server/player config.
+
 - P-REP-01 Recording: `--host` with `bots = 4`: red "REC low" under the time-label position within a second; after 60 s `replays/<date>-<map>-server-low.replay.ubd` exists and grows.
   - F9: "SAVED <name>" amber ~3 s, file stops growing; F9 again: "REC low", new file with a later timestamp.
   - Chat: `/record` -> "recording (low)"; `/record stop` -> "stopping the recording" then "saved <name>"; `/record start high` -> "starting a high recording", "recording to <name>", "REC high"; `/record start` -> "already recording (high)"; `/record fast` -> usage line.
@@ -1773,9 +1776,6 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Own-mine death and `kill_cam = false`: straight into play on the held body with countdown, no map flash; `respawn_delay_s = 0`: live spawn at once.
   - First join: spawn screen where Escape/M only nag (blinking own zones, "SELECT A SPAWN POSITION" after team + loadout) and the Settings button opens the menu; a drag arrow (not dots) follows the pick in 3D and 2D (contrast ok on bright terrain and inside tinted zones?).
   - Local play: falls and K zoom out, bot kills land in play at once; do bots jump/reset at your death (acceptable?).
-- P-MOD-72 Spot lines (`./play --host`, CTF preset, `bots 0`, a second client `./play --connect 127.0.0.1` on the other team, 3D, 1280x720): the client stands still, then skis fast past the host. The host holds the wrist laser (middle mouse) on the client. Correct: the host's chat shows "(team) <host>: Spotted full Medium Flex <area>"-style lines (a still, unhurt medium) with the right area (compare with the minimap: north is up), "slow/fast/very fast" matching the client's HUD km/h, "full" at spawn and "low" after a few hits; the client sees nothing; holding the laser on the client posts one line, letting go and re-marking within 5 s posts nothing, after 5 s posts again. The client picks CAPPER: the next line says "Capper". Place a marker turret facing the client's route: its lock posts the line from the host. Repeat in TDM: no role word. Wrong: lines on the target's screen, a line per tick, wrong area. Over-corrected: no line at all after a 5 s gap. Unphotographed: the scene viewer cannot produce spot lines.
-- P-MOD-73 Role scoring (`./play --host`, CTF preset, `bots 0`, a second client on the other team, 3D, 1280x720): the host picks DEFENSE and the client CAPPER. The client grabs the host's flag at speed and dies to the host; the host's Tab score rises by more than a plain kill (carrier kill + capper kill), the client's by the stand grab. Swap: host OFFENSE, kill the client near the client's flag: a near-flag bonus. Host FLEX: the same kill gives a smaller bonus. Laser the client while it is CAPPER: +10 per posted spot line on the host. At map end the summary score matches the Tab score's direction. Wrong: no difference between roles, a FLEX player out-scoring the role holder for that role's action. Over-corrected: kills worth more than captures.
-
 - P-REP-12 Kill-cam slow motion (`respawn_delay_s 3`, `kill_cam 1`, tdm with `bots 2`, 3D, mesh suits), let a disc bot kill you from ~30-40 m: the kill-cam opens at normal speed and eases down over about a second until the disc leaves the bot's launcher; the disc flies at quarter speed; on the hit the speed comes back almost at once; the cam ends about half a second later; sounds slow and drop in pitch with the picture (Wrong: constant speed, a visible jump in speed, the slowest moment not at the shot; Over: so slow the death is never reached before you click, with 3 s it should end ~1 s past "ready").
   - Chaingun kill: the slowest stretch is just before the death; the replay never stalls or stutters.
   - Mortar kill at long range: the round's flight is slow the whole time and the kill-cam lasts noticeably longer.
@@ -1964,9 +1964,6 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Wrong: a frame of flat grey wall with the name tag floating over it, or the camera flicking between inside and outside a wall.
   - Over-corrected: the camera hugging the bot for the whole stretch although the room has space behind it.
   - Known and filed, not for this step: around 63.8 to 64.3 s the camera passes the bot and shows the empty room, then pops back over four frames (ISSUE 26-12-06-10).
-
-## FUNNEL Spawn screen column
-
 - P-REP-37 Spectator speed and HUD keys. `./play --replay replays/20261202-211148-ubd_drop-client-low.replay.ubd`. These keys share letters with melee, reload, the voice grid and the trajectory preview on purpose; they act only while spectating.
   1. In free fly or freelook (speed dial shown) press Q four times: 80 %. E twice: 90 %. X pauses, X resumes. Z returns to 100 % and plays. Wrong: Q or E move the camera or open the voice menu.
   2. Follow a player (Keypad 3), press R: every HUD element, the spectating line, score, name plates, health bars, flag markers and the build stamp vanish; world, trails and effects stay. R again brings everything back. Over-corrected: R also hides trails or the world.
@@ -2088,6 +2085,12 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Correct: the title card reads "today we learn about" small and centred above the big title, "in unbound" right-aligned under it; each split shows the test pattern on the left four fifths and a black column on the right with "1 / 2", the green keyword and the white body; the grid shows nine tiles with thin black borders and the U tile in the logo glow filling most of its cell; the summary shows green keys left and white bodies right; joins fade through black where the point changes and cut inside a point.
   - Wrong: text touching the frame's right edge or a row's body column, a video stretched out of its aspect, tiles without borders, a U tile that reads as an empty cell, a summary in columns.
   - Over-corrected: a fade between two segments of the same point.
+- P-REP-73 Video 07 wall and finale footage. With a display, from the repo root (the main checkout holds `replays/20261211-120631-ubdev_rolling_hills-server-low.replay.ubd`): `tools/capture/advent/07/wall.sh`, then `tools/capture/advent/07/finale.sh`; both end without an error line. Open `generated/advent/07/s4_fast.mp4`, `s4_steer.mp4`, `s4_slow.mp4`, `finale_pov.mp4`, `finale_stay.mp4`.
+  - Correct: s4_fast lifts in first person to the wall, rides level beside it, cuts to a camera on the open side (dark blue suit, teal disc), jumps off to the left and jets away from a camera that eases to a stop; s4_steer from a fixed side view rises on the face with RIGHT lit and sinks with LEFT lit; s4_slow locks high, its energy bar empties while it holds, then it slides down and drops below the bottom edge; finale_pov runs fast through the closed tube into the open spiral; finale_stay shows the rider looping away inside the tube for its first second.
+  - Wrong: a white suit with pink jets; the camera inside the wall at the jump; s4_slow falling off before the bar is empty.
+
+## FUNNEL Spawn screen column
+
 - P-FUNNEL-01 `./play --host`, fresh join. Correct: only SELECT TEAM bright; the map dim; the compact scoreboard over the lower two panels. Hover CORE, then DEEP: each lights its own zones only while hovered. Wrong: zones light without a hover, or the map stays bright. Over-corrected: the map so dark the zones are unreadable.
 - P-FUNNEL-02 Pick CORE. Correct: SELECT TEAM collapses to a title at 60 %, SELECT LOADOUT bright, SELECT SPAWN fainter at 20 %. Each loadout row shows H/M/L and `n / m` matching the team (`n / -` where the mode caps nothing). Wrong: counts of the other team.
 - P-FUNNEL-03 Pick a loadout (click and keypad). Correct: it glows, the map brightens, SELECT SPAWN shows the drag hint. Click outside the zone: the map greys briefly and the panel says why. Press-drag-release inside: you spawn facing the drag, the screen gone at once.
@@ -2148,6 +2151,7 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Known: `--host` with a refused map or mode now flashes the window and loads the map before printing the refusal (same text, exit 1).
 - P-SHELL-11 Window icon, wider U gap (Linux): `bazel run -c opt //src/unbound/app:app_icon_preview -- $PWD/generated/app_icon`, open the 64, 128 and 256 px PNGs, then `./play` windowed and look at the taskbar and Alt+Tab. Correct: the U is visibly smaller than before. The black gap between the rim's glow and the U is about twice as wide as the rim's glow band at 64 px and wider still at 256 px, and the U stays centred left to right with equal gaps above and below. Wrong: the U touches or blurs into the rim anywhere. Over-corrected: the U is so small that the shield reads as mostly empty black, or the U reads as a solid green blob at 64 px (report it).
   - Then re-run P-WIN-16 (Windows 11, 100 % and 150 % scaling) and report whether the U now reads as a U at 100 %. That is ISSUE 26-11-25-21's done-criterion.
+
 ## CFG Config and front end
 - P-CFG-01 In-game menu (Escape): live rebinds, sensitivity, identity apply and feel right.
 - P-CFG-02 Advanced options: Esc hides glow %, third-person distance/height/side, FOV step/transition, spectator speeds, `tutorial_completed`, raw hud/loadout lines; hud section keeps "Edit in browser", loadouts "Open loadout screen"; a section with only advanced fields says "(advanced fields hidden)".
@@ -2671,11 +2675,6 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
 5. Visit both pagodas:
    - Correct: a square roof floating 6 m over a bevelled platform whose 45° edges meet the ground.
    - Compare with the T1 and T2 pagodas: same style.
-
-## PERF Profiling and bench
-
-Build first: `bazel build //...`.
-
 - P-MAP-26 SW building and leaky pipe (`/dev_test_map tutorial`, roam, light, 3D):
   - From the start belt the SW building is a closed block with a roof (four walls); you cannot get in except through the pipe (Wrong: a gap at a corner or under the roof).
   - Ride the pipe from the East roof's SW corner: the open quarter jumps around, sometimes under you; falling out drops you into the valley; it ends on the top floor inside (Wrong: a seam you snag on between segments; the exit blocked by the wall). Can you see the gaps that face the ground in time?
@@ -2878,6 +2877,11 @@ Build first: `bazel build //...`.
   - Wrong: vertical walls along the approach, wing-shaped cuts beside the mouth, or green triangles flickering through the floor at the tunnel's end.
   - Judge: the lip-height face along each mouth's side seen from the side and from inside, and the wider strip at the cross mouths' ends (ISSUE 26-11-18-04 (a), (b)): acceptable, or a follow-up.
   - Also: walk from the main tunnel into the cavern: no step at the join.
+
+## PERF Profiling and bench
+
+Build first: `bazel build //...`.
+
 - P-PERF-01 Live Profile window.
   - Settings: server cfg `map_path = maps/ubd_skatepark.map.ubd`, `bots = 8`; graphics windowed at `window_width = 1280`, `window_height = 720`, then again at 1920x1080. Run `./play --play`, spawn, press F3.
   - Correct: a "Profile" window top-right, fully on screen, with "main", "session", "knowledge" and "overlays" headers, four moving plots and indented tables (`main.draw` > `render.world` > `render.gpu` > `render.acquire`; `session.server_tick` > `sim.*`; `knowledge.step`; `overlays.parts` then `overlays.tilts`). Holding middle mouse raises `main.previews`. Near enemies, `main.knowledge` stays under 1 ms max, and the knowledge plot adds one frame per 100 ms. The knowledge section appears only once you have a side and a first step landed (not as spectator or in a replay).

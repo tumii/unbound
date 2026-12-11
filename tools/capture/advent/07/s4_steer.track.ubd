@@ -1,0 +1,4 @@
+# s4_steer.track.ubd: scene 4, a fixed eye 48 m out from the face on the open side at the wall's mid
+# height, wide enough to hold the locked rider's whole run along the face (x 12 m to 96 m): it climbs the
+# face on RIGHT and comes back down on LEFT against the wall.
+pose    @0 eye 54000,-75905,10750 at 54000,-123905,9000 fov 90
