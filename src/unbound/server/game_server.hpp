@@ -829,6 +829,10 @@ class GameServer {
     ///   without frames, see stepWorld). The history holds every catch-up tick of an applied-late
     ///   action: queueActions refuses an action unless the history holds its tick and the tick
     ///   before it, and the history is contiguous from its last resetWorld on.
+    ///   stepWorld's `blind_window_ticks` holds, per agent, the blind window queueActions stored
+    ///   with the authored list it applies at this tick (0 when none was queued for it, and for
+    ///   every agent that is not authored), so each in-time spawn's basis is judged against its
+    ///   author's W.
     WorldState const& tick(WorldStepTiming* timing_out = nullptr,
                            std::vector<AgentDebugSample>* debug_out = nullptr);
 
