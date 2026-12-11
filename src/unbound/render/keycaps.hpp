@@ -64,6 +64,8 @@ inline constexpr ImVec4 k_keycap_glow_fill{0.92f, 0.92f, 0.92f, 1.0f};
 ///   `gap_px` between cells; a lit cap fills `lit_color` with dark text, an unlit one dark grey
 ///   with light text; `key_name` is drawn at 9 px in the cap's lower-left corner when
 ///   `show_key_names` and non-empty, the label at 12 px centred.
+/// \todo ISSUE 26-12-11-03 Keycaps: the header says long key names are shortened only when they do
+/// not fit
 /// \detail Both strings are clipped to their own cap's square and, when they do not fit at their
 ///   drawn font size, shortened: a common long key name (e.g. "Mouse Right") is first replaced by
 ///   its short form (`shortKeyName`-equivalent table, internal); if it still overflows, its font
