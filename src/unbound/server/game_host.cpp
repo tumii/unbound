@@ -6,6 +6,7 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <deque>
 #include <exception>
 #include <map>
 #include <optional>
@@ -120,6 +121,26 @@ class OwnerRecordSwap {
     SnapshotRecord* m_agent = nullptr;
     SnapshotRecord* m_owner = nullptr;
 };
+
+/// \brief The blind window of a k_actions list tagged `action_ns` arriving while the world is at
+///   `world_ns`: blindWindowTicks against `last_acked_ns` when the list arrives before its tick,
+///   else against the ack `acked_at_produced` holds for the produced tick `action_ns` (none when
+///   it holds no entry for it).
+std::int64_t actionsBlindWindow(
+    std::int64_t action_ns, std::int64_t world_ns, std::optional<std::int64_t> last_acked_ns,
+    std::deque<std::pair<std::int64_t, std::optional<std::int64_t>>> const& acked_at_produced) {
+    std::optional<std::int64_t> ack;
+    if (action_ns > world_ns) {
+        ack = last_acked_ns;
+    } else {
+        auto const entry =
+            std::ranges::find(acked_at_produced, action_ns,
+                              &std::pair<std::int64_t, std::optional<std::int64_t>>::first);
+        if (entry != acked_at_produced.end()) ack = entry->second;
+    }
+    return blindWindowTicks(tickFromNanos(action_ns),
+                            ack.has_value() ? std::optional{tickFromNanos(*ack)} : std::nullopt);
+}
 
 }  // namespace
 
@@ -965,6 +986,7 @@ void GameHost::changeMap(std::string map_name, GameMap map, WorldState initial) 
         joiner.last_spawn_request.reset();
         joiner.deferred_reserve.reset();
         joiner.last_acked_ns.reset();
+        joiner.acked_at_produced.clear();
         joiner.sent.clear();
         joiner.snapshots_sent = 0;
         // Every joiner's first snapshot on the new map is full; the later fulls are spread over
@@ -1333,6 +1355,7 @@ void GameHost::onHello(PeerId peer) {
     // reconnect), so its acks restart from scratch and its next snapshots go
     // out full. Everything reset here is that client's alone.
     joiner->last_acked_ns.reset();
+    joiner->acked_at_produced.clear();
     joiner->sent.clear();
     joiner->events_from = m_cadence_events.size();
     joiner->reliable.reset();
@@ -1520,7 +1543,13 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
         case MessageType::k_actions:
             // One predicted tick's authored actions (sent through the client's reliable stream):
             // applied at their tick, late, or refused with a verdict routed back in tick().
-            if (joiner->agent_id) m_server.queueActions(*joiner->agent_id, decodeActions(datagram));
+            if (joiner->agent_id) {
+                std::vector<AgentAction> actions = decodeActions(datagram);
+                std::int64_t const blind_window = actionsBlindWindow(
+                    toNanos(actions.front().tick), toNanos(m_server.state().tick),
+                    joiner->last_acked_ns, joiner->acked_at_produced);
+                m_server.queueActions(*joiner->agent_id, std::move(actions), blind_window);
+            }
             break;
         case MessageType::k_ping:
             // Latency probe: echo the opaque stamp straight back, to the peer
@@ -1994,6 +2023,13 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
             m_roster_dirty = true;
         } else {
             ++i;
+        }
+    }
+    std::int64_t const produced_ns = toNanos(m_server.state().tick) + k_physics_tick_ns;
+    for (Joiner& joiner : m_joiners) {
+        joiner.acked_at_produced.emplace_back(produced_ns, joiner.last_acked_ns);
+        while (joiner.acked_at_produced.size() > k_server_history_capacity) {
+            joiner.acked_at_produced.pop_front();
         }
     }
     MatchPhase const phase_before = m_server.match().phase;

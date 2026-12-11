@@ -200,8 +200,8 @@ class GameClient {
     ///   `actions_received` is not replayed (it is in the snapshot); a no-verdict action leaves the
     ///   log once `S >= tick + k_action_late_window_ticks ticks`; an applied-late action leaves it
     ///   once `S >= applied_at`. Every replayed step passes stepWorld's `prejudged_agent` = the
-    ///   local agent: a logged action is never refused in the replay as `k_implausible_origin` or
-    ///   `k_implausible_velocity` (only the server's k_rejected verdict refuses it); the
+    ///   local agent: a logged action's basis is never judged or re-based in the replay (it keeps
+    ///   its own basis; only the server's k_rejected verdict refuses an action); the
     ///   projectile-id check and every gate still apply. Deployables are the snapshot's (plus the
     ///   own placements the replay re-creates) on every kind of call.
     /// \detail Late judgement: every replayed step whose action list holds an action with a tick

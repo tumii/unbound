@@ -21,11 +21,13 @@
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
 #include "src/unbound/net/snapshot_baselines.hpp"
+#include "src/unbound/physics/action_gate.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/rules/match.hpp"
 #include "src/unbound/rules/shootout.hpp"
 #include "src/unbound/rules/spawn_gate.hpp"
 #include "src/unbound/rules/spawn_select.hpp"
+#include "src/unbound/server/game_server.hpp"
 #include "src/unbound/server/server_command.hpp"
 #include "src/unbound/sync/record_delta.hpp"
 #include "src/unbound/sync/serialization.hpp"
@@ -7491,6 +7493,204 @@ TEST(GameHostRoleTest, SmokeRolesReachTheDecodedStatsBroadcast) {
     ASSERT_NE(joiner, k_unspawned_agent_id) << "the joiner never spawned";
     EXPECT_EQ(joiner_role, PlayerRole::k_defense);
     EXPECT_EQ(ego_role, PlayerRole::k_capper);
+}
+
+// Smoke: return fire right after a knock is never refused. A joiner fires with its claimed origin
+// 5 m above its predicted muzzle; GameHost hands queueActions the blind window
+// blindWindowTicks(T, ack) (game_host.hpp), so the round leaves from the claim when the joiner
+// was blind long enough for actionOriginTolerance to cover 5 m, and from the server muzzle
+// otherwise. No case refuses the shot.
+class KnockReturnFireTest : public ::testing::Test {
+   protected:
+    static constexpr ExactLength k_offset = 5000 * mm;
+
+    KnockReturnFireTest()
+        : m_map(makeFlatMap()),
+          m_host(
+              m_map, initialWorld(), &m_link.server(),
+              [](Loadout const& loadout, double x, double y) {
+                  PlayerState p = makeAgent(x, y, 0);
+                  p.spawn.suit_type = loadout.suit;
+                  p.spawn.loadout.weapons = loadout.weapons;
+                  p.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+                  return p;
+              },
+              256, 5) {}
+
+    static WorldState initialWorld() {
+        WorldState w;
+        w.agents = {makeAgent(-20000.0, 5000.0, k_ego_agent_id)};
+        return w;
+    }
+
+    void join() {
+        m_me = handshake(m_host, m_link, &m_reliable);
+        ASSERT_NE(m_me, k_unspawned_agent_id);
+        m_client.emplace(m_map, m_me, m_host.state(), 64);
+    }
+
+    // One host tick: the client predicts the next tick (firing when `fire`) and, when `send`,
+    // sends its controls and actions (the fire 5 m off; when not sent, they are held for a late
+    // copy), then the host ticks and the client acks its snapshots when `ack`. Returns the fire
+    // as predicted, if any.
+    std::optional<AgentAction> pump(bool fire, bool send, bool ack) {
+        PlayerInputState in;
+        in.intents.fire_pressed = fire;
+        in.controls.fire_held = fire;
+        in.controls.aim_target = Vec3Point<ExactLength>{-20000 * mm, 0 * mm, 30000 * mm};
+        PredictedTick const predicted = m_client->predict(in);
+        std::optional<AgentAction> shot;
+        std::vector<AgentAction> sent;
+        for (AgentAction a : predicted.actions) {
+            if (a.kind == ActionKind::k_fire) {
+                shot = a;
+                a.basis.origin.z = a.basis.origin.z + k_offset;
+            }
+            sent.push_back(a);
+        }
+        if (send) {
+            m_link.client().send(encodeInputs({predicted.controls}));
+            if (!sent.empty()) m_link.client().send(encodeActions(sent));
+        } else if (!sent.empty()) {
+            m_held = sent;
+        }
+        step(ack);
+        return shot;
+    }
+
+    void step(bool ack) {
+        m_link.advance();
+        m_host.poll();
+        m_host.tick();
+        std::vector<std::vector<std::byte>> inner;
+        for (auto& [from, dg] : m_link.client().receive()) m_reliable.unwrap(std::move(dg), &inner);
+        for (std::vector<std::byte>& out : m_reliable.drainOutgoing(++m_reliable_ticks)) {
+            m_link.client().send(std::move(out));
+        }
+        for (std::vector<std::byte> const& dg : inner) {
+            if (messageType(dg) == MessageType::k_action_verdicts) {
+                for (ActionVerdict const& v : decodeActionVerdicts(dg)) m_verdicts.push_back(v);
+                continue;
+            }
+            if (std::optional<ReceivedSnapshot> const got = m_receiver.receive(dg)) {
+                m_newest_snapshot_ns = toNanos(got->world.tick);
+            }
+        }
+        std::vector<std::int64_t> const acks = m_receiver.takeAcks();
+        if (ack) {
+            for (std::int64_t const t : acks) {
+                m_link.client().send(encodeSnapshotAck(t));
+                m_acked_ns = t;
+            }
+        }
+    }
+
+    // Pumps with the joiner's controls sent (and acks when `ack`) until it fires.
+    std::optional<AgentAction> fireWhenReady(bool ack) {
+        for (int t = 0; t < 400; ++t) {
+            if (std::optional<AgentAction> shot = pump(true, true, ack)) return shot;
+        }
+        return std::nullopt;
+    }
+
+    ProjectileState const* round(std::uint64_t id) const {
+        for (ProjectileState const& p : m_host.state().projectiles) {
+            if (p.spawn.id == id) return &p;
+        }
+        return nullptr;
+    }
+
+    bool anyRejected() const {
+        return std::ranges::any_of(
+            m_verdicts, [](ActionVerdict const& v) { return v.kind == VerdictKind::k_rejected; });
+    }
+
+    static Vec3Point<ExactLength> shifted(AgentAction const& shot) {
+        Vec3Point<ExactLength> p = shot.basis.origin;
+        p.z = p.z + k_offset;
+        return p;
+    }
+
+    static bool samePoint(Vec3Point<ExactLength> const& a, Vec3Point<ExactLength> const& b) {
+        return a.x == b.x && a.y == b.y && a.z == b.z;
+    }
+
+    GameMap m_map;
+    LoopbackLink m_link;
+    GameHost m_host;
+    ReliableStream m_reliable;
+    std::int64_t m_reliable_ticks = 0;
+    std::uint64_t m_me = k_unspawned_agent_id;
+    std::optional<GameClient> m_client;
+    TestSnapshotReceiver m_receiver;
+    std::optional<std::int64_t> m_newest_snapshot_ns;
+    std::optional<std::int64_t> m_acked_ns;
+    std::vector<ActionVerdict> m_verdicts;
+    std::vector<AgentAction> m_held;
+};
+
+TEST_F(KnockReturnFireTest, AJoinerThatNeverAckedFiresFromItsClaim) {
+    ASSERT_LE(k_offset, actionOriginTolerance(k_action_blind_window_cap_ticks));
+    join();
+    std::optional<AgentAction> const shot = fireWhenReady(false);
+    ASSERT_TRUE(shot.has_value());
+    for (int t = 0; t < 3; ++t) step(false);
+    ProjectileState const* r = round(shot->first_projectile_id);
+    ASSERT_NE(r, nullptr);
+    EXPECT_TRUE(samePoint(r->spawn.origin, shifted(*shot)));
+    EXPECT_FALSE(anyRejected());
+}
+
+TEST_F(KnockReturnFireTest, AJoinerAckingEverySnapshotFiresFromTheServerMuzzle) {
+    join();
+    for (int t = 0; t < 30; ++t) (void)pump(false, true, true);
+    ASSERT_TRUE(m_acked_ns.has_value()) << "no snapshot was acked";
+    std::optional<AgentAction> const shot = fireWhenReady(true);
+    ASSERT_TRUE(shot.has_value());
+    // The ack the host held when the fire arrived is at least the client's newest ack before it
+    // sent the fire, so its blind window is at most this.
+    std::int64_t const w = blindWindowTicks(shot->tick, tickFromNanos(*m_acked_ns));
+    ASSERT_LT(actionOriginTolerance(w), k_offset) << "test setup: W " << w;
+    for (int t = 0; t < 3; ++t) step(true);
+    ProjectileState const* r = round(shot->first_projectile_id);
+    ASSERT_NE(r, nullptr);
+    EXPECT_FALSE(samePoint(r->spawn.origin, shifted(*shot)));
+    EXPECT_LE(r->spawn.origin.z, shot->basis.origin.z + k_action_origin_tolerance_mm);
+    EXPECT_FALSE(anyRejected());
+}
+
+TEST_F(KnockReturnFireTest, ALateCopyAfterALossBurstKeepsTheBlindWindowOfItsTick) {
+    join();
+    // Ack every snapshot until one is acked on the tick it was produced: that tick is A.
+    std::int64_t a_ns = -1;
+    for (int t = 0; t < 300 && a_ns < 0; ++t) {
+        std::optional<std::int64_t> const before = m_acked_ns;
+        (void)pump(false, true, true);
+        if (t >= 30 && m_acked_ns != before && *m_acked_ns == toNanos(m_host.state().tick)) {
+            a_ns = *m_acked_ns;
+        }
+    }
+    ASSERT_GE(a_ns, 0) << "no snapshot acked on its own tick";
+    // Silence: the joiner keeps predicting, fires at A + 12, and sends nothing until A + 15.
+    std::optional<AgentAction> shot;
+    for (int k = 1; k <= 15; ++k) {
+        std::optional<AgentAction> const s = pump(k == 12, false, false);
+        if (k == 12) shot = s;
+    }
+    ASSERT_TRUE(shot.has_value()) << "the joiner did not fire at A + 12";
+    ASSERT_EQ(blindWindowTicks(shot->tick, tickFromNanos(a_ns)), 12);
+    ASSERT_LE(k_offset, actionOriginTolerance(12));
+    ASSERT_GT(k_offset, actionOriginTolerance(0));
+    ASSERT_TRUE(m_newest_snapshot_ns.has_value());
+    ASSERT_GT(*m_newest_snapshot_ns, a_ns) << "test setup: a newer snapshot arrived";
+    // The newest ack first, then the late fire, in the same poll.
+    m_link.client().send(encodeSnapshotAck(*m_newest_snapshot_ns));
+    m_link.client().send(encodeActions(m_held));
+    for (int t = 0; t < 3; ++t) step(true);
+    ProjectileState const* r = round(shot->first_projectile_id);
+    ASSERT_NE(r, nullptr) << "the late fire never spawned";
+    EXPECT_TRUE(samePoint(r->spawn.origin, shifted(*shot)));
+    EXPECT_FALSE(anyRejected());
 }
 
 }  // namespace

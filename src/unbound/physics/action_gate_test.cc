@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
@@ -18,6 +19,7 @@
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
 
 namespace unbound {
 namespace {
@@ -132,6 +134,63 @@ TEST(FireGateTest, AWeaponFiringNoRoundsIsRefused) {
     FireGateInputs in;
     in.fires_rounds = false;
     EXPECT_FALSE(fireGate(in));
+}
+
+// --- actionOriginTolerance / actionShooterVelocityTolerance ---
+
+constexpr std::int64_t k_i64_min = std::numeric_limits<std::int64_t>::min();
+constexpr std::int64_t k_i64_max = std::numeric_limits<std::int64_t>::max();
+
+TEST(ActionOriginToleranceTest, NoBlindWindowIsTheBaseTolerance) {
+    EXPECT_QUANTITY_EQ(k_action_origin_tolerance_mm, actionOriginTolerance(0));
+}
+
+TEST(ActionOriginToleranceTest, ANegativeWindowCountsAsZero) {
+    for (std::int64_t const w : {std::int64_t{-1}, std::int64_t{-40}, k_i64_min}) {
+        EXPECT_QUANTITY_EQ(actionOriginTolerance(0), actionOriginTolerance(w)) << w;
+    }
+}
+
+TEST(ActionOriginToleranceTest, GrowsByTheUnpredictedTickDistanceWhileBelowTheCap) {
+    for (std::int64_t w = 1; w <= k_action_blind_window_cap_ticks; ++w) {
+        ExactLength const prev = actionOriginTolerance(w - 1);
+        if (prev + k_unpredicted_speed_mm_per_tick > k_action_origin_slack_cap_mm) break;
+        EXPECT_QUANTITY_EQ(prev + k_unpredicted_speed_mm_per_tick, actionOriginTolerance(w)) << w;
+    }
+}
+
+TEST(ActionOriginToleranceTest, IsNonDecreasingAndNeverPastTheCap) {
+    for (std::int64_t w = -5; w <= k_action_blind_window_cap_ticks + 5; ++w) {
+        EXPECT_LE(actionOriginTolerance(w - 1), actionOriginTolerance(w)) << w;
+        EXPECT_LE(actionOriginTolerance(w), k_action_origin_slack_cap_mm) << w;
+    }
+}
+
+TEST(ActionOriginToleranceTest, ReachesTheCapInsideTheWindowAndHoldsItBeyond) {
+    // The documented cap point: W = 20, inside the blind-window cap.
+    EXPECT_QUANTITY_EQ(k_action_origin_slack_cap_mm, actionOriginTolerance(20));
+    EXPECT_LT(actionOriginTolerance(19), k_action_origin_slack_cap_mm);
+    for (std::int64_t const w : {std::int64_t{21}, k_action_blind_window_cap_ticks,
+                                 k_action_blind_window_cap_ticks + 1, k_i64_max}) {
+        EXPECT_QUANTITY_EQ(k_action_origin_slack_cap_mm, actionOriginTolerance(w)) << w;
+    }
+}
+
+TEST(ActionShooterVelocityToleranceTest, NoBlindWindowIsTheBaseTolerance) {
+    for (std::int64_t const w : {std::int64_t{0}, std::int64_t{-1}, k_i64_min}) {
+        EXPECT_QUANTITY_EQ(k_action_shooter_velocity_tolerance, actionShooterVelocityTolerance(w))
+            << w;
+    }
+}
+
+TEST(ActionShooterVelocityToleranceTest, AnyBlindWindowAddsTheUnpredictedSlack) {
+    for (std::int64_t const w :
+         {std::int64_t{1}, std::int64_t{10}, std::int64_t{20}, k_action_blind_window_cap_ticks,
+          k_action_blind_window_cap_ticks + 1, k_i64_max}) {
+        EXPECT_QUANTITY_EQ(k_action_shooter_velocity_tolerance + k_unpredicted_velocity_slack,
+                           actionShooterVelocityTolerance(w))
+            << w;
+    }
 }
 
 }  // namespace

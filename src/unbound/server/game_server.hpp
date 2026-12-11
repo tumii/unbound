@@ -55,6 +55,17 @@ namespace unbound {
 inline constexpr std::size_t k_server_history_capacity =
     static_cast<std::size_t>(k_action_late_window_ticks) + 1;
 
+/// \brief The blind window W, in ticks, of an authored action tagged `action_tick` whose author's
+///   newest acked snapshot as of that tick is `acked_tick` (GameHost passes the ack it held at
+///   arrival for an action that arrives before its tick, else the ack it held right before it
+///   produced that tick): `floor((action_tick - acked_tick) / tick)` clamped to
+///   `[0, k_action_blind_window_cap_ticks]` (physics/action_gate.hpp); the cap when `acked_tick`
+///   is nullopt (nothing acked yet).
+/// \detail Defined for every pair of ticks (a hostile action tick from the wire included): 0 when
+///   `action_tick <= acked_tick`, the difference taken without signed overflow otherwise. Pure.
+[[nodiscard]] std::int64_t blindWindowTicks(TickPoint action_tick,
+                                            std::optional<TickPoint> acked_tick);
+
 /// \brief How far ahead of the server's world tick a client may tag its controls and actions, in
 ///   ticks; queueControls drops and queueActions refuses (`k_gate_closed`) anything tagged later.
 /// \detail Well above an honest client's lead (at most 20 ticks, `k_lead_cap_ticks` in
@@ -387,7 +398,8 @@ class GameServer {
     ///   overwrites it; at most 64 tags are kept per agent (the oldest dropped).
     void queueControls(std::uint64_t agent_id, PlayerControls controls);
 
-    /// \brief Takes one tick's authored actions of `agent_id`.
+    /// \brief Takes one tick's authored actions of `agent_id`, whose author had the blind window
+    ///   `blind_window_ticks` (W, see blindWindowTicks) when it sent them.
     /// \pre `agent_id` was marked setAuthored; `actions` is non-empty.
     /// \detail `actions` is meant as one tick's list (all share one tick T), in author order, as
     ///   one k_actions message carries it; a list whose actions do not all share the first one's
@@ -405,16 +417,23 @@ class GameServer {
     ///   state().tick - T` in ticks: every action is rejected `k_too_late` when `L >=
     ///   k_action_late_window_ticks` or the history lacks the entries at `T - 1 tick` or `T`, and
     ///   `k_no_body` when the author had no body at `T - 1 tick`; otherwise the list is judged
-    ///   together by `checkAuthoredActions` against the history's author state, deployables and
-    ///   rubber patches at `T - 1 tick`, the author's controls of the history's input at `T` and
-    ///   the world's movement constraint: each
-    ///   action is either rejected with its reason or scheduled for the next tick() (applied there
-    ///   late, after that tick's own in-time actions) with a `k_applied_late` verdict whose
-    ///   `applied_at` is that tick. There its resources are re-checked and every spawn's projectile
-    ///   ids judged against the running spawn count (a late spawn whose ids a later spawn already
-    ///   used is refused `k_bad_projectile_id`, see stepAuthored); a refusal there adds a
-    ///   `k_rejected` after the `k_applied_late`. Every verdict is queued for takeActionVerdicts().
-    void queueActions(std::uint64_t agent_id, std::vector<AgentAction> actions);
+    ///   together by `checkAuthoredActions` (with W) against the history's author state,
+    ///   deployables and rubber patches at `T - 1 tick`, the author's controls of the history's
+    ///   input at `T` and the world's movement constraint: each action is either rejected with its
+    ///   reason or scheduled, with the basis the judgement applied (its own, or the server's launch
+    ///   basis at T when its claimed basis lay beyond the tolerance for W), for the next tick()
+    ///   (applied there late, after that tick's own in-time actions) with a `k_applied_late`
+    ///   verdict whose `applied_at` is that tick. There its resources are re-checked and every
+    ///   spawn's projectile ids judged against the running spawn count (a late spawn whose ids a
+    ///   later spawn already used is refused `k_bad_projectile_id`, see stepAuthored); a refusal
+    ///   there adds a `k_rejected` after the `k_applied_late`. Every verdict is queued for
+    ///   takeActionVerdicts(). A future T waits for its tick with W (the larger W when several
+    ///   lists arrive for one T); at T, tick() judges its spawns' bases against W (stepWorld's
+    ///   blind_window_ticks). No basis is ever refused. W never leaves the server: GameHost
+    ///   computes it from the joiner's newest acked snapshot as of T (for a late T, the ack it held
+    ///   when it produced T); 0 (the default, local play) is the 2 m / 20 m/s tolerance.
+    void queueActions(std::uint64_t agent_id, std::vector<AgentAction> actions,
+                      std::int64_t blind_window_ticks = 0);
 
     /// \brief Drains every verdict produced since the last call, as (agent id, verdict) pairs, in
     ///   production order: the verdicts from queueActions; a `k_rejected` for every authored
@@ -810,6 +829,10 @@ class GameServer {
     ///   without frames, see stepWorld). The history holds every catch-up tick of an applied-late
     ///   action: queueActions refuses an action unless the history holds its tick and the tick
     ///   before it, and the history is contiguous from its last resetWorld on.
+    ///   stepWorld's `blind_window_ticks` holds, per agent, the blind window queueActions stored
+    ///   with the authored list it applies at this tick (0 when none was queued for it, and for
+    ///   every agent that is not authored), so each in-time spawn's basis is judged against its
+    ///   author's W.
     WorldState const& tick(WorldStepTiming* timing_out = nullptr,
                            std::vector<AgentDebugSample>* debug_out = nullptr);
 
@@ -959,8 +982,13 @@ class GameServer {
     std::unordered_set<std::uint64_t> m_authored;
     std::unordered_map<std::uint64_t, PlayerControls> m_controls;
     std::unordered_map<std::uint64_t, std::map<std::int64_t, PlayerControls>> m_queued_controls;
-    std::unordered_map<std::uint64_t, std::map<std::int64_t, std::vector<AgentAction>>>
-        m_queued_actions;
+    /// \brief The actions queued for one future tick, with the blind window they are judged with
+    ///   (the largest W of the lists that arrived for it).
+    struct QueuedActions {
+        std::vector<AgentAction> actions;
+        std::int64_t blind_window_ticks = 0;
+    };
+    std::unordered_map<std::uint64_t, std::map<std::int64_t, QueuedActions>> m_queued_actions;
     std::unordered_map<std::uint64_t, std::vector<AgentAction>> m_late_actions;
     std::vector<std::pair<std::uint64_t, ActionVerdict>> m_verdicts;
     std::unordered_map<std::uint64_t, std::uint64_t> m_highest_action_seq;
@@ -974,8 +1002,11 @@ class GameServer {
     /// \brief The input of authored `agent_id` for the tick at `produced_ns`: its controls tagged
     ///   for that tick (else the last applied ones) and its actions queued for that tick, then its
     ///   accepted late actions; consumes both and rejects `k_too_late` every queued action of an
-    ///   earlier tick.
-    AgentInput authoredInput(std::uint64_t agent_id, std::int64_t produced_ns);
+    ///   earlier tick. `*blind_window_ticks_out` receives the blind window of the list queued for
+    ///   that tick, 0 when none was.
+    /// \pre blind_window_ticks_out != nullptr
+    AgentInput authoredInput(std::uint64_t agent_id, std::int64_t produced_ns,
+                             std::int64_t* blind_window_ticks_out);
     /// \brief Queues a `k_rejected` verdict with `reason` for every action in `actions`.
     void rejectAll(std::uint64_t agent_id, std::vector<AgentAction> const& actions,
                    ActionRejectReason reason);

@@ -10,6 +10,7 @@
 #include <utility>
 #include <vector>
 
+#include "src/unbound/physics/action_gate.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
@@ -795,6 +796,181 @@ TEST(LateJudgementTest, ALateRoundStartsWhereTheInTimeRoundStartedAfterTheAuthor
     EXPECT_EQ(late_round->live.position.x, in_round->live.position.x);
     EXPECT_EQ(late_round->live.position.y, in_round->live.position.y);
     EXPECT_EQ(late_round->live.position.z, in_round->live.position.z);
+}
+
+// --- blindWindowTicks and the blind window W queueActions takes (game_server.hpp) ---
+
+TickPoint ticksAfter(TickPoint t, std::int64_t n) { return t + n * k_physics_tick_ns * ns; }
+
+TEST(BlindWindowTicksTest, NothingAckedIsTheCap) {
+    for (std::int64_t const t : {std::int64_t{0}, std::int64_t{1000}, std::int64_t{-5}}) {
+        EXPECT_EQ(blindWindowTicks(ticksAfter(tickFromNanos(0), t), std::nullopt),
+                  k_action_blind_window_cap_ticks);
+    }
+}
+
+TEST(BlindWindowTicksTest, AnActionAtOrBeforeItsAckHasNoBlindWindow) {
+    TickPoint const ack = ticksAfter(tickFromNanos(0), 100);
+    EXPECT_EQ(blindWindowTicks(ack, ack), 0);
+    EXPECT_EQ(blindWindowTicks(ticksAfter(ack, -1), ack), 0);
+    EXPECT_EQ(blindWindowTicks(ticksAfter(ack, -1000), ack), 0);
+}
+
+TEST(BlindWindowTicksTest, CountsWholeTicksAfterTheAckUpToTheCap) {
+    TickPoint const ack = ticksAfter(tickFromNanos(0), 100);
+    for (std::int64_t const n : {std::int64_t{1}, std::int64_t{5}}) {
+        EXPECT_EQ(blindWindowTicks(ticksAfter(ack, n), ack), n);
+    }
+    EXPECT_EQ(blindWindowTicks(ticksAfter(ack, k_action_blind_window_cap_ticks), ack),
+              k_action_blind_window_cap_ticks);
+    EXPECT_EQ(blindWindowTicks(ticksAfter(ack, k_action_blind_window_cap_ticks + 1), ack),
+              k_action_blind_window_cap_ticks);
+}
+
+TEST(BlindWindowTicksTest, APartialTickFloors) {
+    TickPoint const ack = ticksAfter(tickFromNanos(0), 100);
+    TickPoint const action = ticksAfter(ack, 3) + (k_physics_tick_ns / 2) * ns;
+    EXPECT_EQ(blindWindowTicks(action, ack), 3);
+    EXPECT_EQ(blindWindowTicks(ack + 1 * ns, ack), 0);
+    EXPECT_EQ(blindWindowTicks(ticksAfter(ack, 1) - 1 * ns, ack), 0);
+}
+
+TEST(BlindWindowTicksTest, ExtremeTicksDoNotOverflow) {
+    constexpr std::int64_t k_min = std::numeric_limits<std::int64_t>::min();
+    constexpr std::int64_t k_max = std::numeric_limits<std::int64_t>::max();
+    TickPoint const small = ticksAfter(tickFromNanos(0), 5);
+    EXPECT_EQ(blindWindowTicks(tickFromNanos(k_min), small), 0);
+    EXPECT_EQ(blindWindowTicks(tickFromNanos(k_max), small), k_action_blind_window_cap_ticks);
+    // A hostile ack at the far ends against an ordinary action tick.
+    EXPECT_EQ(blindWindowTicks(small, tickFromNanos(k_max)), 0);
+    EXPECT_EQ(blindWindowTicks(small, tickFromNanos(k_min)), k_action_blind_window_cap_ticks);
+    EXPECT_EQ(blindWindowTicks(tickFromNanos(k_max), tickFromNanos(k_min)),
+              k_action_blind_window_cap_ticks);
+    EXPECT_EQ(blindWindowTicks(tickFromNanos(k_min), tickFromNanos(k_max)), 0);
+}
+
+// A fire whose claimed origin lies 5 m above the shooter's muzzle: beyond the W = 0 tolerance,
+// within the W = 15 one.
+constexpr std::int64_t k_far_w = 15;
+
+AgentAction fiveMetresOff(AgentAction shot) {
+    shot.basis.origin.z = shot.basis.origin.z + 5000 * mm;
+    return shot;
+}
+
+ProjectileState const* roundOf(WorldState const& w, std::uint64_t id) {
+    for (ProjectileState const& p : w.projectiles) {
+        if (p.spawn.id == id) return &p;
+    }
+    return nullptr;
+}
+
+bool samePoint(Vec3Point<ExactLength> const& a, Vec3Point<ExactLength> const& b) {
+    return a.x == b.x && a.y == b.y && a.z == b.z;
+}
+
+TEST(BlindWindowActionsTest, TheFiveMetreOffsetLiesBetweenTheZeroAndTheFarTolerance) {
+    EXPECT_GT(5000 * mm, actionOriginTolerance(0));
+    EXPECT_LE(5000 * mm, actionOriginTolerance(k_far_w));
+}
+
+TEST(BlindWindowActionsTest, ALateFireFarOffIsAppliedLateAndReBasedOnlyWithoutABlindWindow) {
+    for (std::int64_t const w : {std::int64_t{0}, k_far_w}) {
+        Rig rig;
+        Author author(rig.server, rig.shooter);
+        AgentAction const shot = predictShotAfter(rig, author, 2);
+        for (int t = 0; t <= 3; ++t) {
+            (void)author.predict(PlayerInputState{});
+            rig.server.tick();
+        }
+        ASSERT_EQ(ticksBetween(shot.tick, rig.server.state().tick), 3);
+        AgentAction const off = fiveMetresOff(shot);
+        rig.server.queueActions(rig.shooter, {off}, w);
+        std::vector<std::pair<std::uint64_t, ActionVerdict>> verdicts =
+            rig.server.takeActionVerdicts();
+        ASSERT_EQ(verdicts.size(), 1U) << w;
+        EXPECT_EQ(verdicts[0].second.kind, VerdictKind::k_applied_late) << w;
+        rig.server.tick();
+        for (auto const& v : rig.server.takeActionVerdicts()) {
+            EXPECT_NE(v.second.kind, VerdictKind::k_rejected) << w;
+        }
+        ProjectileState const* round = roundOf(rig.server.state(), shot.first_projectile_id);
+        ASSERT_NE(round, nullptr) << w;
+        Vec3Point<ExactLength> const& expected = w == 0 ? shot.basis.origin : off.basis.origin;
+        EXPECT_TRUE(samePoint(round->spawn.origin, expected)) << w;
+    }
+}
+
+TEST(BlindWindowActionsTest, AnInTimeFireFarOffSpawnsFromTheClaimOnlyWithABlindWindow) {
+    for (std::int64_t const w : {std::int64_t{0}, k_far_w}) {
+        Rig rig;
+        Author author(rig.server, rig.shooter);
+        AgentAction const shot = predictShotAfter(rig, author, 2);
+        for (int t = 0; t < 3; ++t) (void)author.predict(PlayerInputState{});
+        AgentAction const off = fiveMetresOff(shot);
+        rig.server.queueActions(rig.shooter, {off}, w);
+        EXPECT_TRUE(rig.server.takeActionVerdicts().empty()) << w;
+        while (rig.server.state().tick < shot.tick) rig.server.tick();
+        EXPECT_TRUE(rig.server.takeActionVerdicts().empty()) << w;
+        ProjectileState const* round = roundOf(rig.server.state(), shot.first_projectile_id);
+        ASSERT_NE(round, nullptr) << w;
+        Vec3Point<ExactLength> const& expected = w == 0 ? shot.basis.origin : off.basis.origin;
+        EXPECT_TRUE(samePoint(round->spawn.origin, expected)) << w;
+    }
+}
+
+TEST(BlindWindowActionsTest, TwoListsForOneFutureTickJudgeWithTheLargerBlindWindow) {
+    // The fire's list and a second list for the same tick, in either order and either W.
+    for (bool const fire_first : {true, false}) {
+        for (std::int64_t const fire_w : {std::int64_t{0}, k_far_w}) {
+            Rig rig;
+            Author author(rig.server, rig.shooter);
+            (void)author.predict(PlayerInputState{});
+            rig.server.tick();
+            PlayerInputState in = fireInput();
+            in.intents.jump_pressed = true;
+            std::vector<AgentAction> const actions = author.predict(in);
+            std::optional<AgentAction> const shot = firstOfKind(actions, ActionKind::k_fire);
+            std::optional<AgentAction> const hop = firstOfKind(actions, ActionKind::k_jump);
+            ASSERT_TRUE(shot.has_value() && hop.has_value());
+            AgentAction const off = fiveMetresOff(*shot);
+            std::int64_t const other_w = fire_w == 0 ? k_far_w : 0;
+            if (fire_first) {
+                rig.server.queueActions(rig.shooter, {off}, fire_w);
+                rig.server.queueActions(rig.shooter, {*hop}, other_w);
+            } else {
+                rig.server.queueActions(rig.shooter, {*hop}, other_w);
+                rig.server.queueActions(rig.shooter, {off}, fire_w);
+            }
+            while (rig.server.state().tick < shot->tick) rig.server.tick();
+            EXPECT_TRUE(rig.server.takeActionVerdicts().empty());
+            ProjectileState const* round = roundOf(rig.server.state(), shot->first_projectile_id);
+            ASSERT_NE(round, nullptr);
+            EXPECT_TRUE(samePoint(round->spawn.origin, off.basis.origin))
+                << "fire first " << fire_first << " fire W " << fire_w;
+        }
+    }
+}
+
+TEST(BlindWindowActionsTest, ADroppedQueueWithABlindWindowStillRejectsNoBody) {
+    for (bool const remove : {false, true}) {
+        Rig rig;
+        Author author(rig.server, rig.shooter);
+        AgentAction const shot = predictShotAfter(rig, author, 2);
+        rig.server.queueActions(rig.shooter, {fiveMetresOff(shot)}, k_far_w);
+        if (remove) {
+            rig.server.removeAgent(rig.shooter);
+        } else {
+            PlayerState p = standingAgent(-2000.0);
+            p.spawn.agent_id = rig.shooter;
+            ASSERT_TRUE(rig.server.resetAgent(rig.shooter, p));
+        }
+        std::vector<std::pair<std::uint64_t, ActionVerdict>> const verdicts =
+            rig.server.takeActionVerdicts();
+        ASSERT_EQ(verdicts.size(), 1U) << remove;
+        EXPECT_EQ(verdicts[0].second.kind, VerdictKind::k_rejected) << remove;
+        EXPECT_EQ(verdicts[0].second.reason, ActionRejectReason::k_no_body) << remove;
+    }
 }
 
 }  // namespace
