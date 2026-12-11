@@ -2,8 +2,10 @@
 
 #include "tests/loopback/loopback_harness.hpp"
 
+#include <algorithm>
 #include <cassert>
 #include <utility>
+#include <variant>
 
 #include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/replay/settings.hpp"
@@ -27,6 +29,9 @@ using namespace mp_units::si::unit_symbols;
 
 /// \brief How often waitFor polls a view.
 constexpr std::chrono::milliseconds k_wait_poll{2};
+
+/// \brief The input driver's period: one sim tick.
+constexpr std::chrono::milliseconds k_drive_period{10};
 
 /// \brief Flat ground at z = 0 over 2 km, up-normal everywhere; needs no asset on disk.
 GameMap makeFlatMap() {
@@ -83,9 +88,11 @@ LoopbackHarness::LoopbackHarness(HostSpec spec)
         /*killcam_requests=*/nullptr, /*kill_cam=*/false, /*profile=*/nullptr,
         /*voice_buffer=*/nullptr, &host.poll);
     m_relay = std::make_unique<ImpairRelay>(port, m_spec.seed);
+    m_driver = std::jthread([this](std::stop_token const& stop) { driveLoop(stop); });
 }
 
 LoopbackHarness::~LoopbackHarness() {
+    stopAndJoin(m_driver);
     for (std::size_t who = m_players.size() - 1; who >= 1; --who) {
         stopAndJoin(m_players[who]->thread);
     }
@@ -167,6 +174,31 @@ void LoopbackHarness::pollAction(std::size_t who, PollAction action) {
     p.poll.publish(PollActionRequest{.request_id = ++p.poll_ids, .action = action});
 }
 
+std::optional<std::string> LoopbackHarness::play(std::size_t who, std::string_view actions) {
+    Player& p = player(who);
+    auto parsed = tools::parseSceneArgs({"--out", "/dev/null", "--do", actions});
+    if (auto const* error = std::get_if<std::string>(&parsed)) return *error;
+    tools::SceneScript& script = std::get<tools::SceneScript>(parsed);
+    bool const aims = std::ranges::any_of(script.actions, [](tools::SceneAction const& a) {
+        return a.kind == tools::SceneAction::Kind::k_aim_at ||
+               a.kind == tools::SceneAction::Kind::k_aim_lead ||
+               a.kind == tools::SceneAction::Kind::k_aim_point;
+    });
+    if (aims) return std::string("aim_at, aim_lead and aim_point need the scene runner");
+    std::lock_guard const lock(m_plays_mutex);
+    m_plays.insert_or_assign(who, Play{.script = std::move(script),
+                                       .input = &p.input,
+                                       .start = std::chrono::steady_clock::now(),
+                                       .last_tick = -1});
+    return std::nullopt;
+}
+
+void LoopbackHarness::stop(std::size_t who) {
+    assert(who < m_players.size());
+    std::lock_guard const lock(m_plays_mutex);
+    m_plays.erase(who);
+}
+
 SessionView LoopbackHarness::view(std::size_t who) const { return player(who).view.read(); }
 
 std::string LoopbackHarness::dump(std::size_t who) const { return formatPresentedView(view(who)); }
@@ -180,6 +212,25 @@ bool LoopbackHarness::waitFor(std::size_t who, std::function<bool(SessionView co
         std::this_thread::sleep_for(k_wait_poll);
     }
     return done(*p.view.readShared());
+}
+
+void LoopbackHarness::driveLoop(std::stop_token const& stop) {
+    while (!stop.stop_requested()) {
+        {
+            std::lock_guard const lock(m_plays_mutex);
+            auto const now = std::chrono::steady_clock::now();
+            for (auto& [who, play] : m_plays) {
+                auto const elapsed =
+                    std::chrono::duration_cast<std::chrono::milliseconds>(now - play.start);
+                std::int64_t const due = elapsed.count() / k_drive_period.count();
+                for (std::int64_t tick = play.last_tick + 1; tick <= due; ++tick) {
+                    play.input->publish(tools::inputForTick(play.script, 0, tick));
+                }
+                play.last_tick = std::max(play.last_tick, due);
+            }
+        }
+        std::this_thread::sleep_for(k_drive_period);
+    }
 }
 
 LoopbackHarness::Player& LoopbackHarness::player(std::size_t who) const {

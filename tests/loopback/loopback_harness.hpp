@@ -6,9 +6,12 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <vector>
 
@@ -19,6 +22,7 @@
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "tests/loopback/impair_relay.hpp"
+#include "tools/scene_viewer/scene_script.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/poll_state.hpp"
@@ -109,6 +113,21 @@ class LoopbackHarness {
     /// \pre who <= clientCount().
     void pollAction(std::size_t who, PollAction action);
 
+    /// \brief From now on, player `who` is driven by the `--do` actions `actions` (the
+    ///   scene_script grammar, agent 0 = this player, t = 0 at this call), one input per
+    ///   10 ms tick; replaces any earlier play of `who`.
+    /// \detail Every tick index from the last published one up to the elapsed time is published
+    ///   in order, so an edge (fire@500, jump@0) is never skipped by a late wake-up. Returns the
+    ///   parse error (parseSceneArgs's text) instead of starting, or "aim_at, aim_lead and
+    ///   aim_point need the scene runner" for a script holding one of those. On an error an
+    ///   earlier play of `who` keeps running. Returns std::nullopt when the play started.
+    /// \pre who <= clientCount().
+    [[nodiscard]] std::optional<std::string> play(std::size_t who, std::string_view actions);
+    /// \brief Stops driving `who`; the last published input stays in effect. No effect when
+    ///   `who` is not being driven.
+    /// \pre who <= clientCount().
+    void stop(std::size_t who);
+
     /// \brief The latest view player `who` published (a default SessionView before its first).
     /// \pre who <= clientCount().
     [[nodiscard]] SessionView view(std::size_t who) const;
@@ -146,6 +165,18 @@ class LoopbackHarness {
         std::jthread thread;
     };
 
+    /// \brief One running play: its script, the input buffer it feeds, its start and the last
+    ///   tick index published (-1 before the first).
+    struct Play {
+        tools::SceneScript script;
+        LatchedInputBuffer* input = nullptr;
+        std::chrono::steady_clock::time_point start;
+        std::int64_t last_tick = -1;
+    };
+
+    /// \brief The input driver's loop: every 10 ms, publishes every due tick of every play.
+    void driveLoop(std::stop_token const& stop);
+
     /// \brief Player `who`'s state.
     [[nodiscard]] Player& player(std::size_t who) const;
 
@@ -153,6 +184,9 @@ class LoopbackHarness {
     GameMap m_map;
     std::vector<std::unique_ptr<Player>> m_players;
     std::unique_ptr<ImpairRelay> m_relay;
+    std::mutex m_plays_mutex;
+    std::map<std::size_t, Play> m_plays;
+    std::jthread m_driver;
 };
 
 }  // namespace unbound::loopback
