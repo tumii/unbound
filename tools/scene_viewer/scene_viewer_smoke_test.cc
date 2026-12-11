@@ -828,3 +828,130 @@ TEST(SceneViewerSmokeTest, MatchModeWithoutMatchExitsWithArgumentError) {
     std::string const out_dir = testing::TempDir() + "/scene_viewer_smoke_match_mode_alone";
     EXPECT_EQ(runSceneViewer({"--out", out_dir, "--match-mode", "shootout", "--at", "0"}), 2);
 }
+
+// ---- scene_trace --expect ----------------------------------------------------------------------
+
+namespace {
+
+std::string sceneTraceBinaryPath() {
+    if (runfiles() == nullptr) return {};
+    return runfiles()->Rlocation("unbound/tools/scene_viewer/scene_trace");
+}
+
+// Writes `text` to a fresh file in the test's temp dir and returns its path.
+std::string writeExpectFile(std::string const& name, std::string const& text) {
+    std::string const path = testing::TempDir() + "/" + name;
+    std::ofstream(path, std::ios::binary) << text;
+    return path;
+}
+
+// The stderr lines that start with `prefix`.
+std::vector<std::string> linesStartingWith(std::string const& text, std::string const& prefix) {
+    std::vector<std::string> lines;
+    std::istringstream stream(text);
+    std::string line;
+    while (std::getline(stream, line)) {
+        if (line.rfind(prefix, 0) == 0) lines.push_back(line);
+    }
+    return lines;
+}
+
+struct ExpectRun {
+    int status = -1;
+    std::string out;
+    std::string err;
+};
+
+ExpectRun runSceneTraceExpect(std::string const& name, std::vector<std::string> extra) {
+    std::vector<std::string> args{
+        "--out", testing::TempDir() + "/" + name, "--map", "flat", "--until", "100"};
+    args.insert(args.end(), extra.begin(), extra.end());
+    std::string const out = testing::TempDir() + "/" + name + ".out";
+    std::string const err = testing::TempDir() + "/" + name + ".err";
+    ExpectRun run;
+    run.status = runRedirected(sceneTraceBinaryPath(), args, out, err);
+    run.out = fileText(out);
+    run.err = fileText(err);
+    return run;
+}
+
+std::string const k_two_passing =
+    "#!/usr/bin/env bash\n"
+    "# expect: count(death during start..end) == 0\n"
+    "# expect: agent0.x@start == agent0.x@start\n";
+
+}  // namespace
+
+TEST(SceneTraceExpectSmokeTest, APassingFileExitsZeroWithOnePassLinePerExpectation) {
+    std::string const path = writeExpectFile("expect_pass.sh", k_two_passing);
+    ExpectRun const run = runSceneTraceExpect("expect_pass", {"--expect", path});
+    EXPECT_EQ(run.status, 0) << run.err;
+    EXPECT_EQ(linesStartingWith(run.err, "scene_trace: " + path + ":").size(), 2u) << run.err;
+    EXPECT_EQ(linesStartingWith(run.err, "scene_trace: " + path + ":2: pass: ").size(), 1u);
+    EXPECT_EQ(linesStartingWith(run.err, "scene_trace: " + path + ":3: pass: ").size(), 1u);
+    EXPECT_TRUE(run.out.empty()) << run.out;
+}
+
+TEST(SceneTraceExpectSmokeTest, AFailingExpectationExitsSixWithAFailLine) {
+    std::string const path = writeExpectFile(
+        "expect_fail.sh", k_two_passing + "# expect: count(death during start..end) == 5\n");
+    ExpectRun const run = runSceneTraceExpect("expect_fail", {"--expect", path});
+    EXPECT_EQ(run.status, 6) << run.err;
+    EXPECT_EQ(linesStartingWith(run.err, "scene_trace: " + path + ":4: FAIL: ").size(), 1u)
+        << run.err;
+}
+
+TEST(SceneTraceExpectSmokeTest, AParseErrorExitsTwoNamingPathAndLine) {
+    std::string const path =
+        writeExpectFile("expect_parse.sh", k_two_passing + "# expect: robot0.z@10 == 1\n");
+    ExpectRun const run = runSceneTraceExpect("expect_parse", {"--expect", path});
+    EXPECT_EQ(run.status, 2);
+    EXPECT_NE(run.err.find(path + ":4"), std::string::npos) << run.err;
+}
+
+TEST(SceneTraceExpectSmokeTest, AnUnreadableExpectFileExitsTwo) {
+    ExpectRun const run = runSceneTraceExpect(
+        "expect_missing", {"--expect", testing::TempDir() + "/no_such_expect_file.sh"});
+    EXPECT_EQ(run.status, 2);
+}
+
+TEST(SceneTraceExpectSmokeTest, AnErrorVerdictExitsTwo) {
+    std::string const path =
+        writeExpectFile("expect_error.sh", k_two_passing + "# expect: agent0.x@60000 == 0\n");
+    ExpectRun const run = runSceneTraceExpect("expect_error", {"--expect", path});
+    EXPECT_EQ(run.status, 2);
+    EXPECT_EQ(linesStartingWith(run.err, "scene_trace: " + path + ":4: ERROR: ").size(), 1u)
+        << run.err;
+}
+
+TEST(SceneTraceExpectSmokeTest, ATaggedRunEvaluatesUntaggedAndItsTagOnly) {
+    std::string const path =
+        writeExpectFile("expect_tag.sh", k_two_passing +
+                                             "# expect[a]: count(death during start..end) == 0\n"
+                                             "# expect[b]: count(death during start..end) == 9\n");
+    ExpectRun const run =
+        runSceneTraceExpect("expect_tag", {"--expect-tag", "a", "--expect", path});
+    EXPECT_EQ(run.status, 0) << run.err;
+    EXPECT_EQ(linesStartingWith(run.err, "scene_trace: " + path + ":").size(), 3u) << run.err;
+    EXPECT_EQ(linesStartingWith(run.err, "scene_trace: " + path + ":4: pass: ").size(), 1u);
+    EXPECT_TRUE(linesStartingWith(run.err, "scene_trace: " + path + ":5:").empty());
+}
+
+TEST(SceneTraceExpectSmokeTest, ExpectWithStdoutTraceKeepsTraceAndReportApart) {
+    std::string const path = writeExpectFile("expect_stdout.sh", k_two_passing);
+    ExpectRun const run = runSceneTraceExpect("expect_stdout", {"--expect", path, "--trace", "-"});
+    EXPECT_EQ(run.status, 0) << run.err;
+    EXPECT_EQ(run.out.rfind("tick ", 0), 0u) << run.out.substr(0, 200);
+    EXPECT_EQ(run.out.find("scene_trace:"), std::string::npos);
+    EXPECT_EQ(linesStartingWith(run.err, "scene_trace: " + path + ":").size(), 2u) << run.err;
+    EXPECT_EQ(run.err.find("\ntick "), std::string::npos);
+}
+
+TEST(SceneViewerSmokeTest, ExpectIsAnArgumentErrorForSceneViewer) {
+    std::string const path = writeExpectFile("expect_viewer.sh", k_two_passing);
+    EXPECT_EQ(runRedirected(
+                  sceneViewerBinaryPath(),
+                  {"--out", testing::TempDir() + "/expect_viewer", "--expect", path, "--at", "0"},
+                  "/dev/null", "/dev/null"),
+              2);
+}
