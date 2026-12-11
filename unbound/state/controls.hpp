@@ -200,18 +200,17 @@ struct AgentAction {
 /// \detail `k_too_late`: it arrived too late to be applied (lateness at or past
 ///   `k_action_late_window_ticks`, or the history no longer covers it). `k_gate_closed`: the sim
 ///   would not perform this kind in the author's running state (or, applied late, a resource ran
-///   out). `k_implausible_origin`/`k_implausible_velocity`: a spawn's basis is too far from what
-///   the server's own author state yields. `k_bad_projectile_id`: a spawn's projectile id is not
-///   the author's own or reuses an already spent one. `k_no_body`: the author is not in the world.
+///   out). `k_bad_projectile_id`: a spawn's projectile id is not the author's own or reuses an
+///   already spent one. `k_no_body`: the author is not in the world. A spawn's launch basis is
+///   never a reason: one too far from the server's is applied from the server's own basis
+///   (physics/action_gate.hpp stepAuthored).
 enum class ActionRejectReason : std::uint8_t {
     k_too_late,
     k_gate_closed,
-    k_implausible_origin,
-    k_implausible_velocity,
     k_bad_projectile_id,
     k_no_body,
 };
-inline constexpr std::size_t k_action_reject_reason_count = 6;
+inline constexpr std::size_t k_action_reject_reason_count = 4;
 
 /// \brief How the server answered an authored action that was not applied exactly at its tick.
 enum class VerdictKind : std::uint8_t { k_applied_late, k_rejected };
