@@ -8,6 +8,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <deque>
@@ -15,6 +16,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <random>
 #include <string>
 #include <thread>
 #include <type_traits>
@@ -213,12 +215,26 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // staleness guard (the fresh world's tick starts back near zero, like a genuine reconnect) and
     // rebuilds the reconstructor/explosion-feed. The reliable stream continues: GameHost::changeMap
     // keeps each joiner's stream and sends the new session info and Welcome through it.
-    // map_wait_hello_sent: set when a re-Hello is sent while awaiting_map_welcome (the map-change
-    // k_session_info/ k_welcome pair was lost): GameHost::onHello restarts that joiner's reliable
-    // stream (unless it answered a Hello for it within k_hello_repeat_min_ticks), so the eventual
-    // k_welcome resets ours, as for a reconnect -- see awaitsReliableRestart and the receive
-    // loop's reliable_restart_pending.
+    // map_wait_hello_sent: set (noteMapWaitHello) when a re-Hello is sent while
+    // awaiting_map_welcome (the map-change k_session_info/ k_welcome pair was lost).
+    // hello_nonce / stream_epoch: every Hello carries the nonce of its episode (the handshake, an
+    // outage, the first re-Hello of a map wait: beginHelloEpisode, seeded once per thread below);
+    // GameHost::onHello restarts that joiner's reliable stream with the nonce as its epoch on the
+    // episode's first answered Hello and keeps it on a repeat of the same nonce, and every Welcome
+    // names the epoch of the stream the host holds for us. While awaitsHelloAnswer only the
+    // Welcome naming the newest nonce is adopted and resets our stream to its epoch
+    // (welcomeRestartsStream), before any later datagram is unwrapped; a late Welcome or bundle of
+    // the old stream is stale (adoptWelcome) or dropped as foreign by the stream itself -- see
+    // awaitsReliableRestart and the receive loop's reliable_restart_pending.
     JoinerLink joiner_link;
+    joiner_link.hello_nonce = static_cast<std::uint32_t>(std::random_device{}());
+    // A quitting client's k_leave copies, one set per epoch the host may hold for it
+    // (leaveEpochs), so the host releases its body and slot at once.
+    auto const send_leaves = [&] {
+        for (std::uint32_t const epoch : leaveEpochs(joiner_link)) {
+            for (int copy = 0; copy < k_leave_repeats; ++copy) link.send(encodeLeave(epoch));
+        }
+    };
     // The server may announce a different map than the one the caller loaded;
     // if so, reload it here and use the reloaded copy for the GameClient.
     std::shared_ptr<GameMap const> reloaded_map;
@@ -350,11 +366,15 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     std::optional<std::chrono::steady_clock::time_point> first_hello_time;
     auto last_hello = std::chrono::steady_clock::now() - std::chrono::seconds(60);
     auto last_wait_notice = last_hello;
+    static_cast<void>(beginHelloEpisode(joiner_link));
     while (!client && !stop_token.stop_requested()) {
         for (auto const& [from, datagram] : link.receive()) {
             try {
                 replay.clientMessage(datagram);
                 if (messageType(datagram) == MessageType::k_welcome) {
+                    std::uint32_t const epoch = decodeWelcomeStreamEpoch(datagram);
+                    if (!welcomeRestartsStream(joiner_link, epoch)) continue;
+                    joiner_link.stream_epoch = epoch;
                     joiner_link.local_id = decodeWelcomeAgentId(datagram);
                     setClientReplayViewer(replay, joiner_link.local_id);
                     WorldState world = decodeWelcomeWorld(datagram);
@@ -398,7 +418,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         if (!client) {
             auto const now = std::chrono::steady_clock::now();
             if (now - last_hello >= std::chrono::milliseconds(500)) {
-                link.send(encodeHello());
+                link.send(encodeHello(k_game_version, joiner_link.hello_nonce));
                 last_hello = now;
                 if (!first_hello_time) first_hello_time = now;
                 ++connect_progress.hellos_sent;
@@ -414,7 +434,10 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             std::this_thread::sleep_for(std::chrono::milliseconds(20));
         }
     }
-    if (!client) return;  // stop requested while waiting
+    if (!client) {  // stop requested while waiting
+        if (first_hello_time) send_leaves();
+        return;
+    }
     link.send(player_info_msg);
     std::printf("[net] connected -- choose a spawn\n");
     session_view.setWorld(client->state(), joiner_link.local_id, {}, ui::BodilessKind::k_owed,
@@ -479,7 +502,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // client's early schedule, so a lost authored action still lands inside the late window;
     // payloads past their schedule ride along with a younger payload's first send or early
     // copies, then follow the ping-fed round-trip timeout.
-    ReliableStream reliable{joinedClientReliableConfig()};
+    ReliableStream reliable{joinedClientReliableConfig(), joiner_link.stream_epoch};
     SpawnRetry spawn_retry;
     std::int64_t reliable_now_ticks = 0;
     // Its true rounds (projectiles()) are recorded; the view, the round ledger and the sound scene
@@ -639,7 +662,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         // reliable stream for us restarted at seq 1 but ours still holds the old delivered mark:
         // an entry met now would be dropped as a duplicate and acked cumulatively, so the host
         // would retire it unseen. Such bundles are skipped (unacked, so the host resends them),
-        // and the stream is reset at the Welcome itself, before anything after it is unwrapped.
+        // and the stream is reset to the new epoch at the Welcome that answers the newest Hello
+        // (welcomeRestartsStream), before anything after it is unwrapped; a Welcome of the old
+        // stream resets nothing.
         bool reliable_restart_pending = awaitsReliableRestart(joiner_link);
         for (auto& [from, raw] : link.receive()) {
             last_server_datagram = std::chrono::steady_clock::now();
@@ -655,8 +680,11 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                     }
                     if (reliable_restart_pending && raw_type == MessageType::k_reliable) continue;
                     if (reliable_restart_pending && raw_type == MessageType::k_welcome) {
-                        reliable.reset();
-                        reliable_restart_pending = false;
+                        std::uint32_t const epoch = decodeWelcomeStreamEpoch(raw);
+                        if (welcomeRestartsStream(joiner_link, epoch)) {
+                            reliable.reset(epoch);
+                            reliable_restart_pending = false;
+                        }
                     }
                 }
                 reliable.unwrap(std::move(raw), &datagrams);
@@ -677,7 +705,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         std::optional<WelcomeAdoption> const adoption = adoptWelcome(
                             joiner_link,
                             WelcomeFacts{decodeWelcomeAgentId(datagram),
-                                         decodeWelcomeMapGeneration(datagram), world_ns});
+                                         decodeWelcomeMapGeneration(datagram), world_ns,
+                                         decodeWelcomeStreamEpoch(datagram)});
                         if (!adoption) break;
                         spawn_retry.clear();
                         bool const was_reconnect = adoption->was_reconnect;
@@ -1087,9 +1116,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             if (joiner_link.awaiting_map_welcome) {
                 auto const now = std::chrono::steady_clock::now();
                 if (now - last_hello >= std::chrono::milliseconds(500)) {
-                    link.send(encodeHello());
+                    link.send(encodeHello(k_game_version, noteMapWaitHello(joiner_link)));
                     last_hello = now;
-                    joiner_link.map_wait_hello_sent = true;
                 }
             }
             frame_scope.reset();
@@ -1101,7 +1129,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         // session ever shows (snapshots alone arrive every 50ms).
         auto const loop_now = std::chrono::steady_clock::now();
         if (!joiner_link.connection_lost && loop_now - last_server_datagram >= k_server_timeout) {
-            joiner_link.connection_lost = true;
+            static_cast<void>(declareConnectionLost(joiner_link));
             std::printf("[net] connection to %s:%u lost -- retrying...\n", host_address.c_str(),
                         port);
         }
@@ -1119,7 +1147,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             // Just knock on a slow cadence; the Welcome handler above ends the
             // outage.
             if (loop_now - last_reconnect_hello >= k_reconnect_hello_interval) {
-                link.send(encodeHello());
+                link.send(encodeHello(k_game_version, joiner_link.hello_nonce));
                 last_reconnect_hello = loop_now;
             }
         } else {
@@ -1467,6 +1495,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         next_tick += std::chrono::nanoseconds(k_tick_ns);
         std::this_thread::sleep_until(next_tick);
     }
+    send_leaves();
 }
 
 }  // namespace unbound
