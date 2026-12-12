@@ -147,6 +147,11 @@ Roster and spawn markers go to peers as row-batch sets merged by agent id (recor
 MERGED 6bc8507, 22 smoke pass (unit stage green), unused/dep/docs exit 0.
 Checklist: STATUS unchanged (summary still holds); status/network touched: roster and markers as batches, varint match state and events; issues unchanged (nits in this entry); PLAYTEST unchanged (plan names no step); KEYS unchanged; MAP touched: net `row_batches.hpp` codecs; plan deleted, runway row touched; worktree removed; journals none.
 
+### PLAN-pa4-soak (playtest automation, PA-4)
+A manual `soak_test` plays three 60 s links (clean, lossy, bursts) through the impaired loopback harness and bounds step excess, missed ticks, freezes, stalls and respawns; P-NET-24, -25 and -28 lose their smoothness clauses. One Doxygen-only round closed two contract gaps (first advance time, cleared stall runs uncounted). Soak on main after wire-transport-d: `SOAK clean ... remote_max_mm=236 ... stalls=0 freezes=0`, `lossy ... missed=102 of 5957 pairs, remote_max_mm=193`, `bursts ... remote_max_mm=175`; the clean link's 236 mm (bound 300) sits above the plan's measured 198. coder_low 16 / 7.6 + 3 / 0.5 min; tester 15 / 3.0 + 4 / 4.2 min; reviewer_low 3 / 0.7 min; 5 files changed.
+MERGED 725f37f, 22 smoke pass (unit stage green), unused/dep exit 0.
+Checklist: STATUS unchanged; status/network touched: soak runs bullet; issues unchanged; PLAYTEST touched: P-NET-24 rewritten, P-NET-25 and -28 trimmed; KEYS unchanged; MAP touched: `tests/loopback/soak_monitor.hpp`; plan deleted; runway row not touched (the runway file has your uncommitted edits: PA-4 is done there); worktree removed; journals none.
+
 ## Points of attention
 - From the hit-marker merge on, the developer asked for one lane at a time to save tokens: one plan in flight, its agents in sequence.
 
