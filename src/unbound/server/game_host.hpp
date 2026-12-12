@@ -82,8 +82,14 @@ inline constexpr int k_stale_takeover_ticks = 100;
 ///   tick whose count since construction (that tick included) is a multiple of this, so every one
 ///   of the six goes out at least once in any window of this many consecutive ticks (roster and
 ///   spawn markers also on change, sim rules also on a phase flip, match state also on the changes
-///   `tick()` lists). A lost datagram heals itself within this bound. k_spawn_markers goes to each
-///   peer as `spawnMarkersFor(peer)`, and to the record feed as `spawnMarkers()`. Stats go to the
+///   `tick()` lists). A lost datagram heals itself within this bound. The roster goes to the peers
+///   as the k_roster_batch datagrams of `encodeRosterBatches(roster(), set)` and to the record feed
+///   as one whole k_roster (`encodeRoster(roster())`). The spawn markers go to each peer as the
+///   k_spawn_markers_batch datagrams of `encodeSpawnMarkerBatches(spawnMarkersFor(peer), set)`,
+///   one set shared by every peer of that pass, and to the record feed as one whole
+///   k_spawn_markers of `spawnMarkers()`. Each roster or marker send takes one new set (per-host
+///   counters starting at 1, one for each kind), its batches in index order; no whole k_roster or
+///   k_spawn_markers goes to a peer. Stats go to the
 ///   peers as the k_stats_batch datagrams of `encodeStatsBatches(scores(), set)` (scores() sampled
 ///   after that tick's step), in index order, under one new set per cadence (a per-host counter
 ///   starting at 1), and to the record feed as one whole k_stats
@@ -383,8 +389,9 @@ struct JoinerInputTiming {
 ///     and summaries, the poll memory and the admin hold, restarts the stream with epoch = the
 ///     nonce, queues all loadouts on it and replays the recent chat (see "Chat backlog").
 ///     Every Welcome to a joiner carries its stream epoch. Every answered Hello sends that peer
-///     the current k_roster (roster()) and k_spawn_markers (spawnMarkersFor(peer)) as plain
-///     datagrams.
+///     the k_roster_batch datagrams of `encodeRosterBatches(roster(), set)` and the
+///     k_spawn_markers_batch datagrams of `encodeSpawnMarkerBatches(spawnMarkersFor(peer), set)`
+///     as plain datagrams, each kind under a new set of its own.
 ///   - Leave: a k_leave from an admitted joiner naming its stream epoch releases it as if timed out
 ///     (its k_player_left on the next tick()) and prints "[host] peer <peer> left" to stdout
 ///     (printf); one naming another epoch, or from an unadmitted peer, is ignored.
@@ -1053,8 +1060,10 @@ class GameHost {
 
     /// \brief Join metadata (names/colors -- NOT sim state, never in a snapshot): the host's own
     ///   identity comes from its config; each joiner announces its own via k_player_info.
-    /// \detail The known set is broadcast as k_roster when its encoded bytes differ from the
-    ///   last k_roster broadcast, and on a slow cadence (loss heals itself); bots carry no entry --
+    /// \detail The known set goes to the peers as the k_roster_batch datagrams of one new set
+    ///   (encodeRosterBatches) and to the record feed as a whole k_roster when its whole
+    ///   k_roster encoding differs from the last one sent, and on a slow cadence (loss heals
+    ///   itself); bots carry no entry --
     ///   every screen derives "bot_<suit>" locally. Also calls
     ///   `GameServer::setAgentName(k_ego_agent_id, identity.name)`, so the scoreboard's own name
     ///   for the host follows every live identity edit, not just the first. `identity.agent_id`
@@ -1070,12 +1079,15 @@ class GameHost {
     /// \brief Every known reservation (host ego + joiners that ever sent a spawn request past the
     ///   team-pick check; a request refused for having no team pick records none), the
     ///   k_spawn_markers payload of the record feed. tick() sends the markers when this list's
-    ///   encoding differs from the last one sent, and on the slow cadence. Each entry carries the
+    ///   whole k_spawn_markers encoding differs from the last one sent, and on the slow cadence:
+    ///   this list whole to the record feed, and to each peer the k_spawn_markers_batch datagrams
+    ///   of spawnMarkersFor(peer) under one new set for the pass. Each entry carries the
     ///   holder's `agent_id` (k_ego_agent_id for the host itself, k_unspawned_agent_id for a joiner
     ///   without an agent id) and current team alongside its marker -- never the marker alone.
     std::vector<SpawnMarkerEntryData> spawnMarkers() const;
 
-    /// \brief The k_spawn_markers payload sent to the joiner at `peer`: spawnMarkers() without
+    /// \brief The spawn-marker rows sent to the joiner at `peer` (as k_spawn_markers_batch
+    ///   datagrams, encodeSpawnMarkerBatches): spawnMarkers() without
     ///   that joiner's own entry when it has no agent id (it cannot recognise an entry under
     ///   k_unspawned_agent_id as its own); spawnMarkers() unchanged when it has one, or when no
     ///   joiner is at `peer`.
@@ -1121,9 +1133,10 @@ class GameHost {
     ///   k_stats, k_session_info, k_match_state, k_sim_rules. While on, the feed also gets:
     ///   - every datagram `tick()` broadcasts to all peers, whether or not any peer is connected
     ///     (so each convergent type at least once every k_roster_rebroadcast_ticks ticks), with
-    ///     k_spawn_markers fed as `spawnMarkers()` whenever `tick()` sends the peers their
-    ///     `spawnMarkersFor(peer)`, and the stats fed as one whole k_stats in place of the
-    ///     k_stats_batch datagrams the peers get;
+    ///     the roster fed as one whole k_roster in place of the k_roster_batch datagrams the
+    ///     peers get, k_spawn_markers fed as `spawnMarkers()` whenever `tick()` sends the peers
+    ///     the k_spawn_markers_batch datagrams of their `spawnMarkersFor(peer)`, and the stats fed
+    ///     as one whole k_stats in place of the k_stats_batch datagrams the peers get;
     ///   - per `tick()`, each k_agent_loadouts message it builds, one k_match_event per
     ///     `matchEvents()` entry, one k_match_summary per `matchSummaries()` entry, and the tick's
     ///     `toNetEvents(events())` followed by `bounceNetEvents(events().bounces)` as k_game_events
@@ -1490,6 +1503,12 @@ class GameHost {
     // The set number of the last stats batches broadcast (row_batches.hpp); raised by one per
     // stats cadence, never wraps within a process lifetime.
     std::uint32_t m_stats_set = 0;
+    // The set number of the last roster batches sent (on the broadcast or to an answered Hello);
+    // raised by one per send.
+    std::uint32_t m_roster_set = 0;
+    // The set number of the last spawn-marker batches sent (one per broadcast pass, one per
+    // answered Hello); raised by one per send.
+    std::uint32_t m_spawn_markers_set = 0;
     // Incremented by every changeMap; every k_game_events batch carries it, so a joiner drops a
     // batch produced before the latest map change it has seen.
     std::uint32_t m_map_generation = 0;
@@ -1615,7 +1634,8 @@ class GameHost {
     std::map<std::uint64_t, std::deque<std::int64_t>> m_admin_attempts_by_uid;
     // Host time until which each caller key (voteCallKey) may not call a vote.
     std::map<std::pair<bool, std::uint64_t>, std::int64_t> m_vote_call_blocked_until;
-    // The last k_roster and full k_spawn_markers bytes sent, so an unchanged set is not re-sent.
+    // The last whole k_roster and full k_spawn_markers encodings sent, so an unchanged set is not
+    // re-sent (the peers get batches of them).
     std::vector<std::byte> m_last_roster_bytes;
     std::vector<std::byte> m_last_spawn_markers_bytes;
     // Refusals of reliable outboxes of joiners already released (see reliableSendsRefused).

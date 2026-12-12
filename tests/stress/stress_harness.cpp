@@ -102,6 +102,10 @@ char const* messageTypeName(std::size_t type) {
             return "stats";
         case MessageType::k_stats_batch:
             return "stats_batch";
+        case MessageType::k_roster_batch:
+            return "roster_batch";
+        case MessageType::k_spawn_markers_batch:
+            return "spawn_markers_batch";
         case MessageType::k_session_info:
             return "session_info";
         case MessageType::k_hit_confirm:

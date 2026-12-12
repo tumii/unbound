@@ -1424,9 +1424,15 @@ void GameHost::onHello(PeerId peer, std::uint32_t nonce) {
                                  m_map_generation, joiner->reliable.epoch()));
     m_link->sendTo(peer, encodeMatchState(matchState()));
     m_link->sendTo(peer, encodeSimRules(simRules()));
-    // The roster and spawn markers as they stand: the broadcasts only go out on a change.
-    m_link->sendTo(peer, encodeRoster(roster()));
-    m_link->sendTo(peer, encodeSpawnMarkers(spawnMarkersFor(peer)));
+    // The roster and spawn markers as they stand, each as the batches of a new set: the
+    // broadcasts only go out on a change.
+    for (std::vector<std::byte>& batch : encodeRosterBatches(roster(), ++m_roster_set)) {
+        m_link->sendTo(peer, std::move(batch));
+    }
+    for (std::vector<std::byte>& batch :
+         encodeSpawnMarkerBatches(spawnMarkersFor(peer), ++m_spawn_markers_set)) {
+        m_link->sendTo(peer, std::move(batch));
+    }
     // Recent chat on a restarted stream, so a joiner is not talking into a void. Team lines only
     // when it already has an id whose team the server knows -- a joiner with no id gets all-chat
     // alone.
@@ -1809,6 +1815,8 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
         case MessageType::k_server_info:
         case MessageType::k_stats:
         case MessageType::k_stats_batch:
+        case MessageType::k_roster_batch:
+        case MessageType::k_spawn_markers_batch:
         case MessageType::k_session_info:
         case MessageType::k_hit_confirm:
         case MessageType::k_damage_taken:
@@ -2422,21 +2430,29 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
     if (m_roster_dirty || convergent_tick) {
         std::vector<std::byte> roster_bytes = encodeRoster(roster());
         if (convergent_tick || roster_bytes != m_last_roster_bytes) {
-            m_last_roster_bytes = roster_bytes;
-            broadcastAndFeed(std::move(roster_bytes));
+            feedRecord(roster_bytes);
+            m_last_roster_bytes = std::move(roster_bytes);
+            for (std::vector<std::byte>& batch : encodeRosterBatches(roster(), ++m_roster_set)) {
+                m_link->broadcast(std::move(batch));
+            }
         }
         m_roster_dirty = false;
     }
     // Spawn markers on the same policy as the roster: when they changed,
     // plus the slow re-broadcast so a lost datagram heals. The feed gets the
-    // full list; each joiner its own view of it.
+    // full list as one k_spawn_markers; each joiner its own view of it as the batches of one new
+    // set shared by the whole pass.
     if (m_spawn_markers_dirty || convergent_tick) {
         std::vector<std::byte> markers_bytes = encodeSpawnMarkers(spawnMarkers());
         if (convergent_tick || markers_bytes != m_last_spawn_markers_bytes) {
             feedRecord(markers_bytes);
+            std::uint32_t const set = ++m_spawn_markers_set;
             for (Joiner& joiner : m_joiners) {
                 try {
-                    m_link->sendTo(joiner.peer, encodeSpawnMarkers(spawnMarkersFor(joiner.peer)));
+                    for (std::vector<std::byte>& batch :
+                         encodeSpawnMarkerBatches(spawnMarkersFor(joiner.peer), set)) {
+                        m_link->sendTo(joiner.peer, std::move(batch));
+                    }
                 } catch (std::exception const& e) {
                     countSendFailure(joiner, e);
                 }
