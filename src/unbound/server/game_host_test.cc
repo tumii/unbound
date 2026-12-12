@@ -6681,6 +6681,56 @@ bool insideTeamSpawnZone(GameMap const& map, PlayerState const& agent, std::uint
     return false;
 }
 
+TEST(GameHostForfeitTest, APromotedEntrantWithNoPickGetsTheDefaultLoadoutInItsTeamsZone) {
+    GameMap const map = twoSpawnZoneMap();
+    LoopbackLink link;
+    Channel& c_link = link.addClient();
+    std::vector<Loadout> built;  // every loadout the spawn factory received, in call order
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    GameHost host(
+        map, std::move(initial), &link.server(),
+        [&built](Loadout const& loadout, double x, double y) {
+            built.push_back(loadout);
+            PlayerState p = makeAgent(x, 0.0, 0, loadout.suit);
+            p.live.body.position.y = exactLengthFromMm(std::llround(y));
+            p.live.body.prev_position = p.live.body.position;
+            return p;
+        },
+        256, 5);
+    host.setModeRules(hostDuelRules(600));
+    TestClient a{&link.client()};
+    TestClient c{&c_link};
+    a.agent_id = handshakeOn(host, link, *a.link, nullptr, suit::SuitType::k_medium, 2, &a.stream);
+    c.agent_id = handshakeOn(host, link, *c.link, nullptr, suit::SuitType::k_medium, 2, &c.stream);
+    auto const tick = [&] { tickHost(host, link, {&a, &c}); };
+    ASSERT_NE(c.agent_id, k_unspawned_agent_id);
+    tick();
+    ASSERT_TRUE(isDuelistIn(host.match(), a.agent_id)) << "test setup: A holds a slot";
+    ASSERT_FALSE(isDuelistIn(host.match(), c.agent_id)) << "test setup: C waits";
+    host.changeMap("flat", map, WorldState{});
+    for (int t = 0; t < 5; ++t) tick();
+    ASSERT_EQ(host.match().phase, MatchPhase::k_warmup);
+    ASSERT_FALSE(hasAgent(host.state(), c.agent_id)) << "test setup: the map change cleared C";
+
+    std::size_t const calls_before = built.size();
+    sendTeamRequest(a, TeamRequestKind::k_spectate, 0);
+    for (int t = 0; t < 20 && !isDuelistIn(host.match(), c.agent_id); ++t) tick();
+    ASSERT_TRUE(isDuelistIn(host.match(), c.agent_id)) << "test setup: A's forfeit promotes C";
+    for (int t = 0; t < 5 && !hasAgent(host.state(), c.agent_id); ++t) tick();
+    PlayerState const* body = nullptr;
+    for (PlayerState const& agent : host.state().agents) {
+        if (agent.spawn.agent_id == c.agent_id) body = &agent;
+    }
+    ASSERT_NE(body, nullptr) << "the promotion built a body";
+    ASSERT_EQ(built.size(), calls_before + 1) << "test setup: the promotion is the only new body";
+    ASSERT_NE(body->spawn.team_id, 0) << "test setup: C stands on a numbered team";
+    suit::SuitType const first = k_unpicked_entrant_suits[0];
+    EXPECT_EQ(built.back().suit, first);
+    EXPECT_EQ(built.back().weapons, defaultLoadout(first).weapons);
+    EXPECT_TRUE(insideTeamSpawnZone(map, *body, body->spawn.team_id));
+}
+
 bool freshFromFactory(PlayerState const& agent) {
     return agent.live.vitals.spawn_hold_remaining_ns == k_go_live_hold;
 }
