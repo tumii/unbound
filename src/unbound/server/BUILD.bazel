@@ -484,6 +484,7 @@ cc_test(
         "//src/unbound/net:messages",
         "//src/unbound/net:reliable_stream",
         "//src/unbound/testing:net_test_util",
+        "//unbound/common:game_version",
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/kinematics:tuning",

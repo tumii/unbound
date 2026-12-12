@@ -17,6 +17,7 @@
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/server/input_timing.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
+#include "unbound/common/game_version.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
@@ -41,6 +42,8 @@ struct TestJoiner {
     ReliableStream stream;
     bool wants_body = true;
     std::optional<std::uint64_t> agent_id;
+    // The uplink_slack_ticks of every k_snapshot_part received, in arrival order.
+    std::vector<std::optional<std::int8_t>> part_slacks;
 };
 
 struct TimingRig {
@@ -88,6 +91,9 @@ struct TimingRig {
             }
         }
         for (std::vector<std::byte> const& dg : inner) {
+            if (messageType(dg) == MessageType::k_snapshot_part) {
+                j.part_slacks.push_back(decodeSnapshotPartHeader(dg).uplink_slack_ticks);
+            }
             if (messageType(dg) != MessageType::k_welcome) continue;
             std::uint64_t const id = decodeWelcomeAgentId(dg);
             if (id != k_unspawned_agent_id) {
@@ -381,6 +387,134 @@ TEST(GameHostInputTimingSmokeTest, LateInputIsNamedAndOnTimeInputIsNot) {
     EXPECT_EQ(on_time.slack.min_ticks, 2);
     EXPECT_EQ(on_time.coasted_ticks, 0);
     EXPECT_FALSE(inputTimingLate(on_time));
+}
+
+// --- Uplink slack in the snapshot parts (UplinkSlackWindow) ---
+
+// Steps until joiner `j` receives the parts of a snapshot sent after this call, and returns their
+// uplink_slack_ticks (every part of the snapshot must carry the same).
+std::optional<std::int8_t> nextSnapshotSlack(TimingRig& rig, TestJoiner& j) {
+    j.part_slacks.clear();
+    for (int t = 0; t < 50 && j.part_slacks.empty(); ++t) rig.step();
+    EXPECT_FALSE(j.part_slacks.empty()) << "no snapshot arrived";
+    if (j.part_slacks.empty()) return std::nullopt;
+    for (std::optional<std::int8_t> const& s : j.part_slacks) EXPECT_EQ(s, j.part_slacks.front());
+    return j.part_slacks.front();
+}
+
+// Sends `dg` from `j` for the host's next poll, then drops what arrived before that poll, so the
+// next nextSnapshotSlack sees a snapshot sent after the datagram was handled.
+void deliverAndForget(TimingRig& rig, TestJoiner& j, std::vector<std::byte> dg) {
+    rig.deliver(j, std::move(dg));
+    j.part_slacks.clear();
+}
+
+std::optional<std::int8_t> slackOf(std::int64_t v) { return static_cast<std::int8_t>(v); }
+
+TEST(GameHostUplinkSlackTest, AJoinerWithoutInputsReportsNoSlack) {
+    TimingRig rig;
+    TestJoiner& j = rig.joiners[0];
+    rig.spawn(j);
+    EXPECT_EQ(nextSnapshotSlack(rig, j), std::nullopt);
+}
+
+TEST(GameHostUplinkSlackTest, SnapshotsCarryTheSmallestSlackOfTheLastWindow) {
+    TimingRig rig;
+    TestJoiner& j = rig.joiners[0];
+    rig.spawn(j);
+    deliverAndForget(rig, j, rig.inputsAhead(4));
+    EXPECT_EQ(nextSnapshotSlack(rig, j), slackOf(3));
+    EXPECT_EQ(nextSnapshotSlack(rig, j), slackOf(3)) << "the sample is still in the window";
+    deliverAndForget(rig, j, rig.inputsAhead(1));
+    EXPECT_EQ(nextSnapshotSlack(rig, j), slackOf(0));
+    for (std::int64_t t = 0; t <= k_uplink_slack_window_ticks; ++t) rig.step();
+    EXPECT_EQ(nextSnapshotSlack(rig, j), std::nullopt) << "every sample left the window";
+}
+
+TEST(GameHostUplinkSlackTest, TheSnapshotSlackAndTheInputTimingWindowTakeTheSameSample) {
+    TimingRig rig;
+    TestJoiner& j = rig.joiners[0];
+    rig.spawn(j);
+    std::ignore = rig.host.takeJoinerInputTimings();
+    deliverAndForget(rig, j, rig.inputsAhead(0));  // late: slack below 0
+    std::optional<std::int8_t> const reported = nextSnapshotSlack(rig, j);
+    InputTimingWindow const w = rig.take(j);
+    ASSERT_EQ(w.slack.count, 1);
+    ASSERT_TRUE(reported.has_value());
+    EXPECT_EQ(std::int64_t{*reported}, w.slack.min_ticks);
+    EXPECT_LT(*reported, 0);
+}
+
+TEST(GameHostUplinkSlackTest, AnInputsOfAnotherGenerationAddsNoSample) {
+    TimingRig rig;
+    TestJoiner& j = rig.joiners[0];
+    rig.spawn(j);
+    std::ignore = rig.host.takeJoinerInputTimings();
+    PlayerControls c;
+    c.tick = ticksAfter(rig.host.state().tick, 4);
+    deliverAndForget(rig, j, encodeInputs({c}, {}, rig.host.mapGeneration() + 1));
+    EXPECT_EQ(nextSnapshotSlack(rig, j), std::nullopt);
+    EXPECT_EQ(rig.take(j).slack.count, 0);
+}
+
+TEST(GameHostUplinkSlackTest, AnInputsWithoutControlsAddsNoSample) {
+    TimingRig rig;
+    TestJoiner& j = rig.joiners[0];
+    rig.spawn(j);
+    std::ignore = rig.host.takeJoinerInputTimings();
+    deliverAndForget(rig, j, encodeInputs({}));
+    EXPECT_EQ(nextSnapshotSlack(rig, j), std::nullopt);
+    EXPECT_EQ(rig.take(j).slack.count, 0);
+}
+
+TEST(GameHostUplinkSlackTest, AJoinerWithoutAnAgentIdAddsNoSample) {
+    TimingRig rig;
+    TestJoiner& j = rig.joiners[0];
+    j.wants_body = false;
+    j.channel->send(encodeHello());
+    for (int t = 0; t < 10; ++t) rig.step();
+    ASSERT_FALSE(j.agent_id.has_value());
+    deliverAndForget(rig, j, rig.inputsAhead(4));
+    EXPECT_EQ(nextSnapshotSlack(rig, j), std::nullopt);
+    EXPECT_FALSE(rig.timingOf(rig.host.takeJoinerInputTimings(), j).has_value());
+}
+
+// After `reset` the next snapshot reports no slack; a new sample is reported again.
+template <typename Reset>
+void expectResetUntilANewSample(Reset reset) {
+    TimingRig rig;
+    TestJoiner& j = rig.joiners[0];
+    rig.spawn(j);
+    for (std::uint64_t t = 0; t <= k_hello_repeat_min_ticks; ++t) rig.step();
+    deliverAndForget(rig, j, rig.inputsAhead(4));
+    ASSERT_EQ(nextSnapshotSlack(rig, j), slackOf(3));
+    reset(rig, j);
+    EXPECT_EQ(nextSnapshotSlack(rig, j), std::nullopt);
+    PlayerControls c;
+    c.tick = ticksAfter(rig.host.state().tick, 6);
+    deliverAndForget(rig, j, encodeInputs({c}, {}, rig.host.mapGeneration()));
+    EXPECT_EQ(nextSnapshotSlack(rig, j), slackOf(5));
+}
+
+TEST(GameHostUplinkSlackTest, AReHelloWithTheSameNonceResetsTheWindow) {
+    expectResetUntilANewSample([](TimingRig& rig, TestJoiner& j) {
+        deliverAndForget(rig, j, encodeHello(k_game_version, 0));
+    });
+}
+
+TEST(GameHostUplinkSlackTest, AReHelloWithAnotherNonceResetsTheWindow) {
+    expectResetUntilANewSample([](TimingRig& rig, TestJoiner& j) {
+        deliverAndForget(rig, j, encodeHello(k_game_version, 7));
+    });
+}
+
+TEST(GameHostUplinkSlackTest, AMapChangeResetsTheWindow) {
+    expectResetUntilANewSample([](TimingRig& rig, TestJoiner& j) {
+        WorldState w;
+        w.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+        rig.host.changeMap("flat", makeFlatMap(), w);
+        j.part_slacks.clear();
+    });
 }
 
 }  // namespace
