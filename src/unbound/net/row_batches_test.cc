@@ -479,11 +479,82 @@ TEST(RowBatchAssemblerTest, AfterRestartALowerSetIsCollected) {
     EXPECT_EQ(ids(a), (Ids{{2, 1}}));
 }
 
+TEST(RowBatchAssemblerTest, AfterRestartTheCompletedSetIsCollectedAgain) {
+    Assembler a(&sameStatsRow);
+    EXPECT_EQ(a.add(batch(3, 0, 1, {statsRow(1, 30)})), RowBatchOutcome::k_completed);
+    EXPECT_EQ(a.add(batch(3, 0, 1, {statsRow(2, 30)})), RowBatchOutcome::k_ignored);
+    a.restart();
+    EXPECT_EQ(a.add(batch(3, 0, 1, {statsRow(2, 30)})), RowBatchOutcome::k_completed);
+    EXPECT_EQ(ids(a), (Ids{{2, 30}}));
+}
+
 TEST(RowBatchAssemblerTest, AnEmptySingleBatchCompletesAndEmptiesTheTable) {
     Assembler a(&sameStatsRow);
     feedThreeRowSet(a, 1, 10);
     EXPECT_EQ(a.add(batch(2, 0, 1, {})), RowBatchOutcome::k_completed);
     EXPECT_TRUE(a.table().empty());
+}
+
+TEST(RowBatchAssemblerTest, AfterACompletedSetAnOlderSingleBatchSetIsIgnored) {
+    Assembler a(&sameStatsRow);
+    feedThreeRowSet(a, 5, 50);
+    EXPECT_EQ(a.add(batch(4, 0, 1, {statsRow(1, 40), statsRow(9, 40)})),
+              RowBatchOutcome::k_ignored);
+    EXPECT_EQ(ids(a), (Ids{{1, 50}, {2, 50}, {3, 50}}));
+}
+
+TEST(RowBatchAssemblerTest, AfterACompletedSetAnOlderMultiBatchSetIsIgnored) {
+    Assembler a(&sameStatsRow);
+    feedThreeRowSet(a, 5, 50);
+    EXPECT_EQ(a.add(batch(4, 1, 2, {statsRow(3, 40)})), RowBatchOutcome::k_ignored);
+    EXPECT_EQ(a.add(batch(4, 0, 2, {statsRow(1, 40)})), RowBatchOutcome::k_ignored);
+    EXPECT_EQ(ids(a), (Ids{{1, 50}, {2, 50}, {3, 50}}));
+}
+
+TEST(RowBatchAssemblerTest, ADuplicateOfTheCompletedSetIsIgnoredAndCompletesNoSecondTime) {
+    Assembler a(&sameStatsRow);
+    feedThreeRowSet(a, 5, 50);
+    EXPECT_EQ(a.add(batch(5, 1, 2, {statsRow(3, 50)})), RowBatchOutcome::k_ignored);
+    EXPECT_EQ(a.add(batch(5, 0, 2, {statsRow(1, 50), statsRow(2, 50)})),
+              RowBatchOutcome::k_ignored);
+    EXPECT_EQ(ids(a), (Ids{{1, 50}, {2, 50}, {3, 50}}));
+}
+
+TEST(RowBatchAssemblerTest, TheSetAfterACompletedOneIsCollected) {
+    Assembler a(&sameStatsRow);
+    feedThreeRowSet(a, 5, 50);
+    (void)a.add(batch(5, 0, 2, {statsRow(1, 50)}));  // a duplicate in between
+    EXPECT_EQ(a.add(batch(6, 0, 2, {statsRow(1, 60), statsRow(2, 60)})), RowBatchOutcome::k_merged);
+    EXPECT_EQ(a.add(batch(6, 1, 2, {statsRow(3, 60)})), RowBatchOutcome::k_completed);
+    EXPECT_EQ(ids(a), (Ids{{1, 60}, {2, 60}, {3, 60}}));
+}
+
+TEST(RowBatchAssemblerTest, AnIndexAtOrAboveCountStartingANewSetChangesNothing) {
+    Assembler a(&sameStatsRow);
+    feedThreeRowSet(a, 1, 10, /*skip=*/1);  // set 1 in progress
+    EXPECT_EQ(a.add(batch(2, 2, 2, {statsRow(7, 20)})), RowBatchOutcome::k_ignored);
+    EXPECT_EQ(a.add(batch(2, 5, 2, {statsRow(7, 20)})), RowBatchOutcome::k_ignored);
+    EXPECT_EQ(ids(a), (Ids{{1, 10}, {2, 10}}));
+    // Set 1 is still the one in progress.
+    EXPECT_EQ(a.add(batch(1, 1, 2, {statsRow(3, 10)})), RowBatchOutcome::k_completed);
+    EXPECT_EQ(ids(a), (Ids{{1, 10}, {2, 10}, {3, 10}}));
+}
+
+TEST(RowBatchAssemblerTest, AnIndexAtOrAboveCountOnAFreshAssemblerChangesNothing) {
+    Assembler a(&sameStatsRow);
+    EXPECT_EQ(a.add(batch(9, 1, 1, {statsRow(7, 90)})), RowBatchOutcome::k_ignored);
+    EXPECT_TRUE(a.table().empty());
+    EXPECT_EQ(a.add(batch(1, 0, 1, {statsRow(1, 10)})), RowBatchOutcome::k_completed);
+    EXPECT_EQ(ids(a), (Ids{{1, 10}}));
+}
+
+TEST(RowBatchAssemblerTest, AnIndexAtOrAboveCountInTheMiddleOfASetChangesNothing) {
+    Assembler a(&sameStatsRow);
+    EXPECT_EQ(a.add(batch(1, 0, 2, {statsRow(1, 10)})), RowBatchOutcome::k_merged);
+    EXPECT_EQ(a.add(batch(1, 2, 2, {statsRow(7, 10)})), RowBatchOutcome::k_ignored);
+    EXPECT_EQ(ids(a), (Ids{{1, 10}}));
+    EXPECT_EQ(a.add(batch(1, 1, 2, {statsRow(3, 10)})), RowBatchOutcome::k_completed);
+    EXPECT_EQ(ids(a), (Ids{{1, 10}, {3, 10}}));
 }
 
 bool sameIdAndScore(ScoreEntryData const& a, ScoreEntryData const& b) {

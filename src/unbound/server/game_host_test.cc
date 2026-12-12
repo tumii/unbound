@@ -981,8 +981,9 @@ TEST(GameHostTest, BroadcastsStats) {
 }
 
 // Per stats cadence every joiner gets the k_stats_batch datagrams of one set, newer than the
-// previous cadence's, whose rows in index order are scores(); the record feed keeps one whole
-// k_stats equal to encodeStats(scores()); no k_stats goes over the link.
+// previous cadence's, whose rows in index order are scores() right after the tick that sent them;
+// the record feed keeps one whole k_stats equal to encodeStats(scores()); no k_stats goes over the
+// link.
 TEST(GameHostTest, StatsCadenceSendsOneNewerBatchSetPerCadenceAndFeedsOneWholeStats) {
     GameMap const map = makeFlatMap();
     WorldState initial;
@@ -992,15 +993,13 @@ TEST(GameHostTest, StatsCadenceSendsOneNewerBatchSetPerCadenceAndFeedsOneWholeSt
         map, initial, &link.server(),
         [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
     host.setRecordFeed(true);
-    // The construction cadence (tick 0) runs before any agent has a stats row and before the
-    // joiner is latched; the cadences compared are the later ones.
-    host.tick();
-    (void)host.takeRecordFeed();
+    (void)host.takeRecordFeed();  // the convergent group setRecordFeed(true) queues
     link.client().send(encodeHello());
 
+    // encodeStats(scores()) right after each tick that fed a k_stats, in cadence order.
+    std::vector<std::vector<std::byte>> expected;
     std::vector<std::uint32_t> sets;  // in arrival order, one entry per set seen
     std::vector<std::vector<std::byte>> current;
-    int fed_stats = 0;
     auto const check_set = [&](std::vector<std::vector<std::byte>> const& batches) {
         std::vector<ScoreEntryData> rows;
         for (std::size_t i = 0; i < batches.size(); ++i) {
@@ -1009,25 +1008,19 @@ TEST(GameHostTest, StatsCadenceSendsOneNewerBatchSetPerCadenceAndFeedsOneWholeSt
             EXPECT_EQ(b.count, batches.size());
             rows.insert(rows.end(), b.rows.begin(), b.rows.end());
         }
-        std::vector<ScoreEntryData> const scores = host.scores();
-        ASSERT_EQ(rows.size(), scores.size());
-        for (std::size_t i = 0; i < rows.size(); ++i) {
-            EXPECT_EQ(rows[i].agent_id, scores[i].agent_id);
-            EXPECT_EQ(rows[i].kills, scores[i].kills);
-            EXPECT_EQ(rows[i].score, scores[i].score);
-            EXPECT_EQ(rows[i].name, scores[i].name);
-            EXPECT_EQ(rows[i].present, scores[i].present);
-            EXPECT_EQ(rows[i].role, scores[i].role);
-        }
+        ASSERT_LE(sets.size(), expected.size()) << "a stats set arrived without a fed k_stats";
+        // Every field of every row: the whole-table encoding of the rows equals the fed one.
+        EXPECT_EQ(encodeStats(rows), expected[sets.size() - 1]);
     };
     for (int t = 0; t < (2 * static_cast<int>(k_roster_rebroadcast_ticks)) + 10; ++t) {
         link.advance();
         host.poll();
         host.tick();
+        std::vector<std::byte> const after_tick = encodeStats(host.scores());
         for (std::vector<std::byte> const& dg : host.takeRecordFeed()) {
             if (messageType(dg) != MessageType::k_stats) continue;
-            ++fed_stats;
-            EXPECT_EQ(dg, encodeStats(host.scores()));
+            EXPECT_EQ(dg, after_tick);
+            expected.push_back(after_tick);
         }
         for (auto const& [from, dg] : link.client().receive()) {
             EXPECT_NE(messageType(dg), MessageType::k_stats) << "k_stats went over the link";
@@ -1044,7 +1037,7 @@ TEST(GameHostTest, StatsCadenceSendsOneNewerBatchSetPerCadenceAndFeedsOneWholeSt
     }
     if (!current.empty()) check_set(current);
     EXPECT_GE(sets.size(), 2U) << "two cadences should each send a stats set";
-    EXPECT_EQ(fed_stats, static_cast<int>(sets.size()));
+    EXPECT_EQ(expected.size(), sets.size());
 }
 
 // Every scores() row carries the server's own name/presence --
