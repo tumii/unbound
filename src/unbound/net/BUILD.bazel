@@ -535,6 +535,7 @@ cc_test(
         ":messages",
         ":net",
         ":reliable_stream",
+        ":row_batches",
         "//src/unbound/client:game_client",
         "//src/unbound/overview",
         "//src/unbound/server:game_host",

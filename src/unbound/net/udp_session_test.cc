@@ -13,6 +13,7 @@
 #include "src/unbound/net/fragment.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
+#include "src/unbound/net/row_batches.hpp"
 #include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/overview/overview.hpp"
 #include "src/unbound/server/game_host.hpp"
@@ -187,8 +188,8 @@ TEST(UdpSessionTest, ReliableSubStreamCarriesJoinMessages) {
                     connected = true;
                     if (decodeWelcomeAgentId(dg) != k_unspawned_agent_id) spawned = true;
                     break;
-                case MessageType::k_roster:
-                    for (AgentIdentity const& entry : decodeRoster(dg)) {
+                case MessageType::k_roster_batch:
+                    for (AgentIdentity const& entry : decodeRosterBatch(dg).rows) {
                         if (entry.name == info.name) named_in_roster = true;
                     }
                     break;
