@@ -147,6 +147,21 @@ cc_library(
     ],
 )
 
+# Row batches: a table's rows cut into one-datagram batches of a set, the client-side merge, and
+# the scoreboard stats rows on them.
+cc_library(
+    name = "row_batches",
+    srcs = ["row_batches.cpp"],
+    hdrs = ["row_batches.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":fragment",
+        ":messages",
+        "//src/unbound/sync:varint",
+        "//unbound/game:player_role",
+    ],
+)
+
 # The client's snapshot decode and delta baselines: raw and record-delta snapshot datagrams.
 cc_library(
     name = "snapshot_baselines",
