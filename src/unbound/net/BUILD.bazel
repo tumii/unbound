@@ -407,6 +407,20 @@ cc_library(
     ],
 )
 
+# The reliable bundle codec: round trips, size bounds, rejections, epoch peek.
+cc_test(
+    name = "reliable_bundle_test",
+    srcs = ["reliable_bundle_test.cc"],
+    deps = [
+        ":fragment",
+        ":messages",
+        ":reliable_bundle",
+        "//src/unbound/sync:varint",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The payload-agnostic reliable sub-stream over a Channel: sender outbox with
 # timeout resends, cumulative acks, receiver dedup/reordering. Bidirectional and
 # transport-neutral -- what one-shot messages (hit confirms, later chat and
