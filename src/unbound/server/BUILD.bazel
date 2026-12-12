@@ -96,6 +96,19 @@ cc_library(
     ],
 )
 
+# Uplink slack and late-input counts per window; pure leaf shared by the host, the serve log and
+# the stress harness.
+cc_library(
+    name = "input_timing",
+    srcs = ["input_timing.cpp"],
+    hdrs = ["input_timing.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//unbound/common:units",
+        "//unbound/kinematics:tuning",
+    ],
+)
+
 # A token bucket over caller-supplied time; pure, header-only.
 cc_library(
     name = "token_bucket",
