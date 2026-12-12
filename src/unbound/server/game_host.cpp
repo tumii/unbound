@@ -922,6 +922,7 @@ constexpr std::int64_t k_host_stream_max_rto_ticks = 100;
 // How many times a kick's refusal datagrams are sent.
 constexpr int k_kick_refusal_repeats = 3;
 
+// ISSUE 26-12-12-06 Host joiner stream never leaves its initial timeout without snapshot acks
 /// \brief The reliable stream config of every joiner: a timeout from the measured round trip,
 ///   5 ticks until the first sample, between 3 and 100 ticks after it, no early resends.
 ReliableStreamConfig hostJoinerStreamConfig() {
