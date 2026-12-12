@@ -223,5 +223,95 @@ TEST(InputTimingLateTest, AnyOneLateCountMakesTheWindowLate) {
     EXPECT_TRUE(inputTimingLate(late_sample));
 }
 
+// --- UplinkSlackWindow ---
+
+constexpr std::uint64_t k_w = static_cast<std::uint64_t>(k_uplink_slack_window_ticks);
+constexpr std::int64_t k_bound = k_uplink_slack_wire_bound_ticks;
+
+std::optional<std::int8_t> slack(std::int64_t v) { return static_cast<std::int8_t>(v); }
+
+TEST(UplinkSlackWindowTest, AFreshWindowHasNoMinimum) {
+    UplinkSlackWindow const window;
+    EXPECT_EQ(window.minimum(0), std::nullopt);
+    EXPECT_EQ(window.minimum(1000), std::nullopt);
+}
+
+TEST(UplinkSlackWindowTest, OneSampleIsReportedForTheWholeWindowAndThenExpires) {
+    constexpr std::uint64_t k_h = 37;
+    UplinkSlackWindow window;
+    window.observe(k_h, 5);
+    EXPECT_EQ(window.minimum(k_h), slack(5));
+    EXPECT_EQ(window.minimum(k_h + 1), slack(5));
+    EXPECT_EQ(window.minimum(k_h + k_w - 1), slack(5));
+    EXPECT_EQ(window.minimum(k_h + k_w), std::nullopt);
+}
+
+TEST(UplinkSlackWindowTest, TwoSamplesOfOneHostTickKeepTheSmaller) {
+    UplinkSlackWindow larger_first;
+    larger_first.observe(10, 9);
+    larger_first.observe(10, -3);
+    EXPECT_EQ(larger_first.minimum(10), slack(-3));
+
+    UplinkSlackWindow smaller_first;
+    smaller_first.observe(10, -3);
+    smaller_first.observe(10, 9);
+    EXPECT_EQ(smaller_first.minimum(10), slack(-3));
+    EXPECT_EQ(smaller_first.minimum(10 + k_w - 1), slack(-3));
+}
+
+TEST(UplinkSlackWindowTest, AYoungerSmallerSampleOutlivesTheOlderOne) {
+    constexpr std::uint64_t k_h = 200;
+    constexpr std::uint64_t k_later = k_h + k_w / 2;
+    UplinkSlackWindow window;
+    window.observe(k_h, 5);
+    window.observe(k_later, 2);
+    EXPECT_EQ(window.minimum(k_later), slack(2));
+    EXPECT_EQ(window.minimum(k_h + k_w), slack(2));
+    EXPECT_EQ(window.minimum(k_later + k_w - 1), slack(2));
+    EXPECT_EQ(window.minimum(k_later + k_w), std::nullopt);
+}
+
+TEST(UplinkSlackWindowTest, ALargerLaterSampleNeverRaisesTheMinimumWhileTheSmallerIsInTheWindow) {
+    UplinkSlackWindow window;
+    window.observe(0, 1);
+    for (std::uint64_t t = 1; t < k_w; ++t) {
+        window.observe(t, 50);
+        EXPECT_EQ(window.minimum(t), slack(1)) << t;
+    }
+    // Once the small one has left, the larger ones still inside are the minimum.
+    EXPECT_EQ(window.minimum(k_w), slack(50));
+}
+
+TEST(UplinkSlackWindowTest, SamplesBeyondTheWireBoundReportTheBound) {
+    for (std::int64_t const beyond : {k_bound + 1, std::int64_t{1024}}) {
+        SCOPED_TRACE(beyond);
+        UplinkSlackWindow high;
+        high.observe(3, beyond);
+        EXPECT_EQ(high.minimum(3), slack(k_bound));
+        UplinkSlackWindow low;
+        low.observe(3, -beyond);
+        EXPECT_EQ(low.minimum(3), slack(-k_bound));
+    }
+}
+
+TEST(UplinkSlackWindowTest, SamplesAtTheWireBoundAreKept) {
+    UplinkSlackWindow high;
+    high.observe(0, k_bound);
+    EXPECT_EQ(high.minimum(0), slack(k_bound));
+    UplinkSlackWindow low;
+    low.observe(0, -k_bound);
+    EXPECT_EQ(low.minimum(0), slack(-k_bound));
+}
+
+TEST(UplinkSlackWindowTest, ResetForgetsEverySampleAndLaterOnesCountAgain) {
+    UplinkSlackWindow window;
+    window.observe(5, -2);
+    window.observe(6, 4);
+    window.reset();
+    EXPECT_EQ(window.minimum(6), std::nullopt);
+    window.observe(7, 8);
+    EXPECT_EQ(window.minimum(7), slack(8));
+}
+
 }  // namespace
 }  // namespace unbound
