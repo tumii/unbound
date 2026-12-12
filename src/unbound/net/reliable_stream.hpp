@@ -142,8 +142,7 @@ class ReliableStream {
     /// \brief Ingest one k_reliable datagram; returns the payloads it completed, whole, in send
     ///   order (empty when it only filled a gap, carried duplicates or no entries, or was foreign).
     /// \detail A bundle whose epoch differs from epoch() is dropped whole: nothing delivered, no
-    /// ack
-    ///   made due, its ack retires nothing and is no ack arrival; foreignBundles() counts it.
+    ///   ack made due, its ack retires nothing and is no ack arrival; foreignBundles() counts it.
     ///   Otherwise, first its ack is applied. It is clock-free; its effects that need a time are
     ///   applied at the next clocked call (drainOutgoing or drainAck), whose `now_ticks` becomes
     ///   this bundle's ack arrival tick:
