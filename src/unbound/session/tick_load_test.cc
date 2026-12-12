@@ -11,6 +11,7 @@
 #include <tuple>
 #include <vector>
 
+#include "src/unbound/server/input_timing.hpp"
 #include "unbound/kinematics/tuning.hpp"
 
 namespace unbound {
@@ -135,6 +136,72 @@ TEST(TickLoadLineTest, TwentyShuffledRttsGiveTheNearestRankElements) {
     EXPECT_EQ(tickLoadLine(sampleReport(), 32, values), expected);
     std::ranges::reverse(values);
     EXPECT_EQ(tickLoadLine(sampleReport(), 32, values), expected);
+}
+
+// Whole milliseconds of `ticks` ticks, the unit both lines print slack in.
+std::string slackMs(std::int64_t ticks) {
+    return std::to_string(ticks * (k_physics_tick_ns / 1'000'000)) + "ms";
+}
+
+InputSlackStats slackOf(std::vector<std::int64_t> const& samples) {
+    InputSlackStats s;
+    for (std::int64_t v : samples) addSlackSample(&s, v);
+    return s;
+}
+
+TEST(TickLoadLineTest, AnEmptyPooledSlackLeavesTheLineByteIdentical) {
+    std::vector<double> const none;
+    std::vector<double> const two{80.0, 20.0};
+    EXPECT_EQ(tickLoadLine(sampleReport(), 32, none, InputSlackStats{}),
+              tickLoadLine(sampleReport(), 32));
+    EXPECT_EQ(tickLoadLine(sampleReport(), 32, two, InputSlackStats{}),
+              tickLoadLine(sampleReport(), 32, two));
+}
+
+TEST(TickLoadLineTest, PooledSlackEndsTheLineAfterPlayersWithoutRtts) {
+    InputSlackStats const slack = slackOf({-1});
+    std::vector<double> const none;
+    EXPECT_EQ(
+        tickLoadLine(sampleReport(), 32, none, slack),
+        tickLoadLine(sampleReport(), 32) + " slack p5=" + slackMs(-1) + " p50=" + slackMs(-1));
+    EXPECT_NE(tickLoadLine(sampleReport(), 32, none, slack).find("p5=-10ms"), std::string::npos)
+        << "one late tick prints as -10ms at 100 Hz";
+}
+
+TEST(TickLoadLineTest, PooledSlackFollowsTheRttSuffixWithTheNearestRankPercentiles) {
+    // 1..20: p5 is the smallest, p50 the tenth.
+    std::vector<std::int64_t> samples;
+    for (std::int64_t v = 20; v >= 1; --v) samples.push_back(v);
+    std::vector<double> const two{80.0, 20.0};
+    EXPECT_EQ(
+        tickLoadLine(sampleReport(), 32, two, slackOf(samples)),
+        tickLoadLine(sampleReport(), 32, two) + " slack p5=" + slackMs(1) + " p50=" + slackMs(10));
+}
+
+TEST(InputTimingLineTest, NamesTheCountsAndOmitsSlackAndRttWhenAbsent) {
+    InputTimingWindow window;
+    window.coasted_ticks = 4;
+    window.late_actions = 2;
+    window.refused_late = 1;
+    EXPECT_EQ(inputTimingLine(17, window, std::nullopt),
+              "input agent=17 coast=4 late_inputs=0/0 late_actions=2 refused_late=1");
+}
+
+TEST(InputTimingLineTest, SlackGivesLateOverCountThenP50AndTheTrueMinimum) {
+    InputTimingWindow window;
+    window.slack = slackOf({-20, 3, 5});
+    EXPECT_EQ(inputTimingLine(9, window, std::nullopt),
+              "input agent=9 coast=0 late_inputs=1/3 late_actions=0 refused_late=0 slack p50=" +
+                  slackMs(3) + " min=" + slackMs(-20));
+}
+
+TEST(InputTimingLineTest, AnRttEndsTheLineWithNoDecimals) {
+    InputTimingWindow window;
+    window.slack = slackOf({2});
+    EXPECT_EQ(inputTimingLine(9, window, 37.4),
+              inputTimingLine(9, window, std::nullopt) + " rtt=37ms");
+    EXPECT_EQ(inputTimingLine(9, InputTimingWindow{}, 80.0),
+              inputTimingLine(9, InputTimingWindow{}, std::nullopt) + " rtt=80ms");
 }
 
 }  // namespace
