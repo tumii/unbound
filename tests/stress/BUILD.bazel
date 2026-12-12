@@ -95,6 +95,7 @@ cc_test(
         "//src/unbound/physics:types",
         "//src/unbound/rules:spawn_state",
         "//src/unbound/server:game_host",
+        "//src/unbound/server:input_timing",
         "//src/unbound/testing:net_test_util",
         "//src/unbound/world:map_data",
         "//unbound/common:suit",
