@@ -136,7 +136,7 @@ TEST(ReliableBundleTest, AManyEntryBundleStaysWithinTheSummedBound) {
 TEST(ReliableBundleTest, AHandWrittenDatagramInTheDocumentedLayoutDecodes) {
     std::vector<std::byte> dg = header(0x01020304U, 300, 2);
     appendEntry(dg, 5, 2, true);
-    appendEntry(dg, 3, 0, false);  // delta 3: seq 8
+    appendEntry(dg, 3, 0, false);
     ReliableBundle const b = decodeReliableBundle(dg);
     EXPECT_EQ(b.epoch, 0x01020304U);
     EXPECT_EQ(b.ack, 300U);
@@ -165,12 +165,12 @@ TEST(ReliableBundleTest, FourBytesAreRejected) {
 
 TEST(ReliableBundleTest, ATruncatedAckVarintIsRejected) {
     std::vector<std::byte> dg = header(1, k_u64_max, 0);
-    dg.resize(5 + 3);  // the ack's continuation bytes run out
+    dg.resize(5 + 3);
     EXPECT_THROW((void)decodeReliableBundle(dg), std::runtime_error);
 }
 
 TEST(ReliableBundleTest, ATruncatedCountVarintIsRejected) {
-    std::vector<std::byte> dg = header(1, 0, 300);  // a two-byte count
+    std::vector<std::byte> dg = header(1, 0, 300);
     dg.pop_back();
     EXPECT_THROW((void)decodeReliableBundle(dg), std::runtime_error);
 }
