@@ -1074,6 +1074,7 @@ cc_test(
     srcs = ["tick_load_test.cc"],
     deps = [
         ":tick_load",
+        "//src/unbound/server:input_timing",
         "//unbound/kinematics:tuning",
         "@googletest//:gtest",
         "@googletest//:gtest_main",

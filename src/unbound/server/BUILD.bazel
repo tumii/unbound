@@ -109,6 +109,18 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "input_timing_test",
+    srcs = ["input_timing_test.cc"],
+    deps = [
+        ":input_timing",
+        "//unbound/common:units",
+        "//unbound/kinematics:tuning",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # A token bucket over caller-supplied time; pure, header-only.
 cc_library(
     name = "token_bucket",
