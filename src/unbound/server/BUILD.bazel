@@ -283,6 +283,16 @@ cc_test(
     ],
 )
 
+# The host's exactly-once rule for authored actions: the per-joiner seq watermark and the
+# Welcome's seq floor.
+cc_library(
+    name = "action_intake",
+    srcs = ["action_intake.cpp"],
+    hdrs = ["action_intake.hpp"],
+    visibility = ["//visibility:public"],
+    deps = ["//unbound/state:controls"],
+)
+
 # Listen-server wrapper: GameServer + the wire protocol to serve one remote
 # joiner. Pulls in net (Channel) + net:messages; still no SDL/render.
 cc_library(
