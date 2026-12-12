@@ -225,6 +225,17 @@
     return [0, 0, 0, 0];
   }
 
+  /** \brief True when box record `s`'s `top_inset_mm` equals, element by element, the insets
+   *   topInsetFromManifest gives for its `top_scale` and current `half_mm`. Pure. */
+  function topInsetMatchesScale(s) {
+    if (!s.top_inset_mm) return false;
+    var expected = topInsetFromManifest({ top_scale: s.top_scale, half_mm: s.half_mm });
+    for (var i = 0; i < 4; i += 1) {
+      if (s.top_inset_mm[i] !== expected[i]) return false;
+    }
+    return true;
+  }
+
   /** \brief True for the structure kinds that may carve their site (box, wedge, frustum,
    *   sphere). Pure. */
   function canCarve(kind) {
@@ -233,7 +244,8 @@
 
   /** \brief A structure record (manifest keys, defaults filled in) from a parsed manifest
    *   structure object. A box record always carries `top_inset_mm` (four numbers, default
-   *   [0, 0, 0, 0]; a manifest "top_scale" is converted to insets) and `cuts` (an array of
+   *   [0, 0, 0, 0]; a manifest "top_scale" is converted to insets; a box whose manifest has
+   *   "top_scale" also keeps it as `top_scale`) and `cuts` (an array of
    *   `{center_mm, half_mm}` in host-local mm, copied; [] when the manifest has none). A box or
    *   wedge record carries `pitch_deg` and `roll_deg` (default 0). An arc
    *   record carries `slope` (default 0) and `bowl_ends` (default "none"); a bend record the
@@ -252,6 +264,7 @@
       out.roll_deg = s.roll_deg || 0;
       if (s.kind === "box") {
         out.top_inset_mm = topInsetFromManifest(s);
+        if (s.top_scale !== undefined) out.top_scale = s.top_scale;
         out.cuts = (s.cuts || []).map(function (c) {
           return { center_mm: c.center_mm.slice(), half_mm: c.half_mm.slice() };
         });
@@ -298,9 +311,12 @@
     return out;
   }
 
-  /** \brief The inverse of structureRecordFromManifest: manifest keys with defaults omitted,
-   *   exactly as serializeManifest's structureToJson; a box or wedge writes "pitch_deg" and "roll_deg" each only when non-zero; a box writes "top_inset_mm" only when one
-   *   of its insets is non-zero and "cuts" only when it has at least one; a record with
+  /** \brief The inverse of structureRecordFromManifest: manifest keys with defaults omitted;
+   *   a box or wedge writes "pitch_deg" and "roll_deg" each only when non-zero; a box writes
+   *   "top_inset_mm" only when one of its insets is non-zero and "cuts" only when it has at
+   *   least one. A box with `top_scale` whose top_inset_mm still equals (1 - top_scale) *
+   *   half_mm per side (topInsetFromManifest's rule, with the current half_mm) writes
+   *   "top_scale" and no "top_inset_mm"; otherwise the insets rule; a record with
    *   `carve_terrain` writes "carve_terrain": true and "carve_bottom_mm" / "carve_inset_mm" when
    *   non-zero (neither without carve_terrain); a capsule writes "radius_mm" and
    *   "half_length_mm" always, "tilt_deg" and "tilt_toward_deg" only when non-zero, and never
@@ -312,7 +328,10 @@
       out.half_mm = s.half_mm.slice();
       if (s.pitch_deg) out.pitch_deg = s.pitch_deg;
       if (s.roll_deg) out.roll_deg = s.roll_deg;
-      if (s.kind === "box" && s.top_inset_mm && s.top_inset_mm.some(function (v) { return v !== 0; })) {
+      if (s.kind === "box" && s.top_scale !== undefined && topInsetMatchesScale(s)) {
+        out.top_scale = s.top_scale;
+      } else if (
+          s.kind === "box" && s.top_inset_mm && s.top_inset_mm.some(function (v) { return v !== 0; })) {
         out.top_inset_mm = s.top_inset_mm.slice();
       }
       if (s.kind === "box" && s.cuts && s.cuts.length > 0) {
@@ -444,14 +463,19 @@
     if (color && !colorEquals(color, def)) out[key] = color.slice();
   }
 
+  /** \brief A layer's manifest entry: "heightmap", "z_zero_mm" and "z_step_mm" as held (not
+   *   rounded), "bounded" only when true, each colour only when set and not its default,
+   *   "fade_color" and "fade_heights_mm" each only when set (copied). Pure. */
   function layerRecordToManifest(layer) {
     var out = { heightmap: layer.heightmapName };
-    out.z_zero_mm = Math.round(layer.zZeroMm);
-    out.z_step_mm = Math.round(layer.zStepMm);
+    out.z_zero_mm = layer.zZeroMm;
+    out.z_step_mm = layer.zStepMm;
     if (layer.bounded) out.bounded = true;
     addColorIfSet(out, "fill_color", layer.fillColor, DEFAULT_FILL_COLOR);
     addColorIfSet(out, "grid_color", layer.gridColor, DEFAULT_GRID_COLOR);
     addColorIfSet(out, "height_line_color", layer.heightLineColor, DEFAULT_HEIGHT_LINE_COLOR);
+    if (layer.fadeColor) out.fade_color = layer.fadeColor.slice();
+    if (layer.fadeHeightsMm) out.fade_heights_mm = layer.fadeHeightsMm.slice();
     return out;
   }
 
@@ -569,6 +593,8 @@
         fillColor: lj.fill_color ? lj.fill_color.slice() : null,
         gridColor: lj.grid_color ? lj.grid_color.slice() : null,
         heightLineColor: lj.height_line_color ? lj.height_line_color.slice() : null,
+        fadeColor: lj.fade_color ? lj.fade_color.slice() : null,
+        fadeHeightsMm: lj.fade_heights_mm ? lj.fade_heights_mm.slice() : null,
       });
     }
 
@@ -593,8 +619,12 @@
     return model;
   }
 
-  /** \brief The manifest JSON object for the model, keys and default-omission
-   *  exactly as serializeManifest (map_compile_lib.cpp). Pure. */
+  /** \brief The manifest JSON object for the model. Each record writes its keys and omits
+   *   those equal to the grammar's default (parseManifest's defaults); numbers are written as the
+   *   model holds them. Opening a manifest with fromBundle and writing it with toManifest gives
+   *   back every key and value of the source except keys whose source value is the default
+   *   (e.g. "mirror": "none", "yaw_deg": 0, "ground_relative": false, an empty "objectives").
+   *   Pure. */
   function toManifest(model) {
     var out = {};
     if (model.name) out.name = model.name;
@@ -914,6 +944,12 @@
     structureRecordFromManifest: structureRecordFromManifest,
     featureRecordFromManifest: featureRecordFromManifest,
     featureRecordToManifest: featureRecordToManifest,
+    structureRecordToManifest: structureRecordToManifest,
+    regionRecordToManifest: regionRecordToManifest,
+    zoneRecordToManifest: zoneRecordToManifest,
+    captureZoneRecordToManifest: captureZoneRecordToManifest,
+    objectiveRecordToManifest: objectiveRecordToManifest,
+    layerRecordToManifest: layerRecordToManifest,
     regionRecordFromManifest: regionRecordFromManifest,
     zoneRecordFromManifest: zoneRecordFromManifest,
     captureZoneRecordFromManifest: captureZoneRecordFromManifest,

@@ -3,11 +3,9 @@
 Area: tools
 Where: maps/tools/editor/editor.js; serve/config_server.cpp / editor JS; map editor frustum/sphere inspector JS; `step()` push-out
 
-Add a check for the browser map editor JavaScript (run under node or a browser harness); done when each item below is covered.
+Add a check for the browser map editor JavaScript; done when each item below is covered.
 
-- [ ] (a) The browser editor has no model test for the `ground_relative` round trip (no JS harness available). Add a test once a harness exists.
-- [ ] (b) The editor JavaScript for the zone kind select and span fields was only reviewed by reading (no `node` available in the sandbox). Run it in a browser or under node and confirm it works.
-- [ ] (d) The feature and capsule editing (model, geometry, views, editor) was only reviewed by reading; run it (P-MAP-91).
-- [ ] (c) The editor JavaScript (frustum/sphere inspector) is unchecked, and there is no pure test of the `step()` push-out overshoot relation. Done when both have a check or test.
+- [ ] (a) The editor's DOM is unchecked: the zone kind select and z-span fields, the frustum/sphere inspector, and feature and capsule editing (P-MAP-91) have only been run by hand. Needs the headless-browser half of PA-5.
+- [ ] (b) No pure test of the `step()` push-out overshoot relation.
 
-Decided (plan-sized): the editor checks run on QuickJS, the engine of `//tools/js_check`; its syntax is already checked by `//maps/tools:editor_scripts_test`.
+Decided (plan-sized): the editor's pure scripts (model, geometry) run under QuickJS in the suite (`//maps/tools:editor_roundtrip_test` and the editor logic tests); DOM checks wait for the headless browser.
