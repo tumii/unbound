@@ -1513,17 +1513,14 @@ TEST(MessagesTest, SpawnMarkersDecodeBoundsTheCoordinates) {
     EXPECT_THROW((void)decodeSpawnMarkers(list_of(0, k_max + 1)), std::runtime_error);
 }
 
-// Every type byte inside [k_hello, k_num_messages) that no MessageType names is rejected exactly
-// like a byte outside the range; every other byte in the range comes back as its own type.
-TEST(MessagesTest, UnassignedTypeBytesAreRejectedAndAssignedOnesAccepted) {
+// Every type byte inside [k_hello, k_num_messages) comes back as its own type; every byte
+// outside it is rejected.
+TEST(MessagesTest, TypeBytesInTheDenseRangeAreAcceptedAndOthersRejected) {
     for (int raw = 0; raw < 256; ++raw) {
         std::vector<std::byte> const dg{static_cast<std::byte>(raw)};
         bool const in_range = raw >= static_cast<int>(MessageType::k_hello) &&
                               raw < static_cast<int>(MessageType::k_num_messages);
-        bool const unassigned =
-            std::ranges::find(k_unassigned_message_types, static_cast<std::uint8_t>(raw)) !=
-            k_unassigned_message_types.end();
-        if (in_range && !unassigned) {
+        if (in_range) {
             EXPECT_EQ(static_cast<int>(messageType(dg)), raw);
         } else {
             EXPECT_THROW((void)messageType(dg), std::runtime_error) << raw;

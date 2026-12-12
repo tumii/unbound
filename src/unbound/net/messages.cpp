@@ -201,8 +201,7 @@ MessageType messageType(std::vector<std::byte> const& datagram) {
     if (datagram.empty()) throw std::runtime_error("net message: empty datagram");
     auto const raw = static_cast<std::uint8_t>(datagram[0]);
     if (raw < static_cast<std::uint8_t>(MessageType::k_hello) ||
-        raw >= static_cast<std::uint8_t>(MessageType::k_num_messages) ||
-        std::ranges::find(k_unassigned_message_types, raw) != k_unassigned_message_types.end()) {
+        raw >= static_cast<std::uint8_t>(MessageType::k_num_messages)) {
         throw std::runtime_error("net message: unknown type");
     }
     return static_cast<MessageType>(raw);

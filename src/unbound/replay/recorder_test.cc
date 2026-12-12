@@ -83,12 +83,7 @@ std::vector<std::byte> viewerPayload(std::uint64_t id) {
 std::vector<MessageType> everyMessageType() {
     std::vector<MessageType> out;
     for (int v = 1; v < static_cast<int>(MessageType::k_num_messages); ++v) {
-        std::vector<std::byte> const probe{static_cast<std::byte>(v)};
-        try {
-            out.push_back(messageType(probe));
-        } catch (std::runtime_error const&) {
-            // An unassigned value (k_unassigned_message_types).
-        }
+        out.push_back(messageType(std::vector<std::byte>{static_cast<std::byte>(v)}));
     }
     return out;
 }
