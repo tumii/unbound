@@ -10,4 +10,4 @@ Add a check for the browser map editor JavaScript (run under node or a browser h
 - [ ] (d) The feature and capsule editing (model, geometry, views, editor) was only reviewed by reading; run it (P-MAP-91).
 - [ ] (c) The editor JavaScript (frustum/sphere inspector) is unchecked, and there is no pure test of the `step()` push-out overshoot relation. Done when both have a check or test.
 
-Decided (plan-sized): the editor checks use the QuickJS hermetic tool of ISSUE 26-10-28-03.
+Decided (plan-sized): the editor checks run on QuickJS, the engine of `//tools/js_check`; its syntax is already checked by `//maps/tools:editor_scripts_test`.
