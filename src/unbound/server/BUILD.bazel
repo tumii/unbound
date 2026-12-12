@@ -730,6 +730,34 @@ cc_test(
     ],
 )
 
+# Smoke test: GameHost and one joined client stream over a 60 ms LoopbackLink, with and without
+# loss: every reliable payload once and in order, one copy per seq without loss.
+cc_test(
+    name = "reliable_transport_smoke_test",
+    srcs = ["reliable_transport_smoke_test.cc"],
+    deps = [
+        ":game_host",
+        "//src/unbound/net",
+        "//src/unbound/net:messages",
+        "//src/unbound/net:reliable_bundle",
+        "//src/unbound/net:reliable_stream",
+        "//src/unbound/session:joiner_link",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world:chat",
+        "//unbound/common:suit",
+        "//unbound/game:game_mode",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:agent_identity",
+        "//unbound/state:controls",
+        "//unbound/state:match_stats",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Smoke test: GameServer's events, k_kill value and stats, the feed line and hit cues.
 cc_test(
     name = "midair_smoke_test",
