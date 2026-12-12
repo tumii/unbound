@@ -21,6 +21,7 @@
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/reliable_bundle.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
+#include "src/unbound/net/row_batches.hpp"
 #include "src/unbound/net/snapshot_baselines.hpp"
 #include "src/unbound/physics/action_gate.hpp"
 #include "src/unbound/physics/projectile.hpp"
@@ -970,8 +971,8 @@ TEST(GameHostTest, BroadcastsStats) {
         host.poll();
         host.tick();
         for (auto const& [from, dg] : link.client().receive()) {
-            if (messageType(dg) != MessageType::k_stats) continue;
-            std::vector<ScoreEntryData> const scores = decodeStats(dg);
+            if (messageType(dg) != MessageType::k_stats_batch) continue;
+            std::vector<ScoreEntryData> const scores = decodeStatsBatch(dg).rows;
             EXPECT_FALSE(scores.empty()) << "stats broadcast carried no rows";
             stats_seen = true;
         }
@@ -7569,8 +7570,9 @@ TEST(GameHostRoleTest, SmokeRolesReachTheDecodedStatsBroadcast) {
                 } else {
                     joiner = id;
                 }
-            } else if (messageType(dg) == MessageType::k_stats && joiner != k_unspawned_agent_id) {
-                for (ScoreEntryData const& e : decodeStats(dg)) {
+            } else if (messageType(dg) == MessageType::k_stats_batch &&
+                       joiner != k_unspawned_agent_id) {
+                for (ScoreEntryData const& e : decodeStatsBatch(dg).rows) {
                     if (e.agent_id == joiner) joiner_role = e.role;
                     if (e.agent_id == k_ego_agent_id) ego_role = e.role;
                 }

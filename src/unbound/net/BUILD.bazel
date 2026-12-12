@@ -480,6 +480,7 @@ cc_test(
         "//unbound/common:angle",
         ":game_events",
         ":messages",
+        ":row_batches",
         ":net",
         ":reliable_stream",
         "//src/unbound/client:game_client",
