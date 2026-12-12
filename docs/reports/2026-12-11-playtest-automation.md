@@ -167,6 +167,11 @@ Checklist: STATUS unchanged; status/network touched: rounds base; issues unchang
 MERGED 3314cba, 1029 unit + 22 smoke pass (smoke also passed uncached on the branch), unused/dep/docs exit 0.
 Checklist: STATUS unchanged; status/network touched: action part of k_inputs, watermark, seq floor, slack gap; issues unchanged; PLAYTEST unchanged (plan names none); KEYS unchanged; MAP touched: `sync/actions_batch.hpp`, `server/action_intake.hpp`; plan deleted, runway row touched; worktree removed; journals none.
 
+### PLAN-actions-in-inputs-b (netcode feels-local, wire)
+Joined and stress clients stop sending `k_actions`: every `k_inputs` carries the unacked actions from an `ActionOutbox` plus 4-8 ticks of controls and the real map generation (so the host's slack samples resume after a map change), and clients author from the Welcome's seq floor; one late-window predicate is shared by server and client. Review mergeable, no fix round; the reviewer read the untested session wiring line by line and found no defect. Nits left: the stress client's `m_reliable` comment still names spawn requests (they go raw); an older comment in `client_session.cpp` says "outbox" for the reliable queue, next to the new action outbox; the stress client acknowledges only on snapshots its `GameClient` applies and raises the floor only on a spawned Welcome; one BUILD dep out of order. The session wiring has no test of its own (the smoke re-implements it), as the plan scopes. coder 25 / 8.0 min; tester 52 / 31.8 min; reviewer 19 / 1.9 min; 16 files changed.
+MERGED 9420042, 1032 unit + 22 smoke pass (smoke also uncached on the branch), unused/dep/docs exit 0.
+Checklist: STATUS unchanged; status/network touched: action outbox, redundancy depth, map generation; issues unchanged; PLAYTEST touched: P-NET-56 "Loss bursts" replaced, P-NET-27 deleted; KEYS unchanged; MAP touched: `client/input_uplink.hpp`, `kinematics/late_window.hpp`; plan deleted, runway row touched; worktree removed; journals none.
+
 ## Points of attention
 - From the hit-marker merge on, the developer asked for one lane at a time to save tokens: one plan in flight, its agents in sequence.
 
