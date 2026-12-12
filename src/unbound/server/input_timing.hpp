@@ -8,7 +8,9 @@
 
 #include <array>
 #include <cstdint>
+#include <deque>
 #include <optional>
+#include <utility>
 
 #include "unbound/common/units.hpp"
 
@@ -83,5 +85,31 @@ void mergeInputTiming(InputTimingWindow* into, InputTimingWindow const& from);
 /// \brief Whether `window` shows late input: any of coasted_ticks, late_actions, refused_late or
 ///   slack.late above 0. Pure.
 [[nodiscard]] bool inputTimingLate(InputTimingWindow const& window);
+
+/// \brief How many host ticks of samples an UplinkSlackWindow keeps.
+inline constexpr std::int64_t k_uplink_slack_window_ticks = 100;
+/// \brief The largest slack magnitude an UplinkSlackWindow reports, in ticks (the i8 wire field).
+inline constexpr std::int64_t k_uplink_slack_wire_bound_ticks = 127;
+
+/// \brief The smallest uplink slack (inputArrivalSlackTicks samples) of one joiner over the last
+///   k_uplink_slack_window_ticks host ticks: what its snapshot parts report as
+///   uplink_slack_ticks.
+class UplinkSlackWindow {
+   public:
+    /// \brief Records `sample_ticks`, clamped to +-k_uplink_slack_wire_bound_ticks, as observed
+    ///   at host tick `host_tick`; several samples of one host tick keep their smallest.
+    /// \pre `host_tick` is at least every host_tick observed since construction or reset().
+    void observe(std::uint64_t host_tick, std::int64_t sample_ticks);
+    /// \brief The smallest sample observed at a host tick h with `now_host_tick - h <
+    ///   k_uplink_slack_window_ticks`; nullopt when none (nothing observed, everything older, or
+    ///   just reset).
+    /// \pre `now_host_tick` is at least every observed host_tick.
+    [[nodiscard]] std::optional<std::int8_t> minimum(std::uint64_t now_host_tick) const;
+    /// \brief Forgets every sample.
+    void reset();
+
+   private:
+    std::deque<std::pair<std::uint64_t, std::int8_t>> m_per_tick;
+};
 
 }  // namespace unbound

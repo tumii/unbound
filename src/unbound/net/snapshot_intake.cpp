@@ -19,7 +19,8 @@ void SnapshotIntake::add(std::vector<std::byte> datagram) {
         SnapshotPartHeader const& first = tick.header;
         if (header.count != first.count || header.base_tick_ns != first.base_tick_ns ||
             header.rounds_base_tick_ns != first.rounds_base_tick_ns ||
-            header.actions_received != first.actions_received) {
+            header.actions_received != first.actions_received ||
+            header.uplink_slack_ticks != first.uplink_slack_ticks) {
             throw std::runtime_error("SnapshotIntake::add: part disagrees with its tick");
         }
         if (tick.parts.contains(header.index)) return;

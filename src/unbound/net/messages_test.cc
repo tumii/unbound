@@ -3011,7 +3011,7 @@ TEST(SnapshotPartTest, HeaderBytesDoNotDependOnIndexOrCount) {
 }
 
 /// Every varint at its longest: zigzag tick, base difference and rounds base difference of 10
-/// bytes, actions_received + 1 of 10 bytes, generation of 5 bytes.
+/// bytes, actions_received + 1 of 10 bytes, generation of 5 bytes, uplink slack of 2 bytes.
 SnapshotPartHeader extremePartHeader() {
     return {.tick_ns = std::numeric_limits<std::int64_t>::min(),
             .base_tick_ns = 0,
@@ -3019,7 +3019,8 @@ SnapshotPartHeader extremePartHeader() {
             .index = 254,
             .count = 255,
             .map_generation = UINT32_MAX,
-            .rounds_base_tick_ns = 0};
+            .rounds_base_tick_ns = 0,
+            .uplink_slack_ticks = -127};
 }
 
 TEST(SnapshotPartTest, AnExtremeHeaderAttainsTheMaximum) {
@@ -3029,7 +3030,7 @@ TEST(SnapshotPartTest, AnExtremeHeaderAttainsTheMaximum) {
 }
 
 TEST(SnapshotPartTest, RejectsEachUndefinedFlagsBit) {
-    for (int bit = 2; bit <= 7; ++bit) {
+    for (int bit = 3; bit <= 7; ++bit) {
         SCOPED_TRACE(bit);
         // partWithByte's header has a base, so bit 0 stays set.
         expectPartRejected(partWithByte(1, 1 | (1 << bit)));
@@ -4112,6 +4113,110 @@ TEST(MatchEventVarintTest, ADatagramCutAtAnyByteIsRejected) {
                          dg.begin(), dg.begin() + static_cast<std::ptrdiff_t>(len))),
                      std::runtime_error);
     }
+}
+
+// --- Snapshot part uplink slack (optional field 2) ---
+
+/// The uplink slack's classes: absent, 0, the one-byte edges 63 and -64, the two-byte edges 64 and
+/// -65, and the wire bound +-127.
+std::vector<std::optional<std::int8_t>> uplinkSlackValues() {
+    return {std::nullopt,    std::int8_t{0},   std::int8_t{63},  std::int8_t{-64},
+            std::int8_t{64}, std::int8_t{-65}, std::int8_t{127}, std::int8_t{-127}};
+}
+
+/// The slack's documented size: absent 0 bytes, one byte within -64..63, two bytes otherwise.
+std::size_t uplinkSlackFieldBytes(std::optional<std::int8_t> slack) {
+    if (!slack.has_value()) return 0;
+    return *slack >= -64 && *slack <= 63 ? 1 : 2;
+}
+
+/// Bases for the slack matrix: the other fields at their extremes, with the rounds base field
+/// (bit 1) absent and present.
+std::vector<SnapshotPartHeader> uplinkSlackBaseHeaders() {
+    SnapshotPartHeader const extreme = extremePartHeader();
+    SnapshotPartHeader no_rounds = extreme;
+    no_rounds.rounds_base_tick_ns.reset();
+    SnapshotPartHeader no_base = extreme;
+    no_base.base_tick_ns.reset();
+    no_base.rounds_base_tick_ns.reset();
+    SnapshotPartHeader const small{
+        .tick_ns = 20, .base_tick_ns = 10, .index = 0, .count = 1, .rounds_base_tick_ns = 5};
+    SnapshotPartHeader const plain{.tick_ns = 0, .index = 0, .count = 1};
+    return {extreme, no_rounds, no_base, small, plain};
+}
+
+TEST(SnapshotPartUplinkSlackTest, RoundTripsWithAndWithoutARoundsBaseAndExtremeFields) {
+    for (SnapshotPartHeader h : uplinkSlackBaseHeaders()) {
+        for (std::optional<std::int8_t> const slack : uplinkSlackValues()) {
+            h.uplink_slack_ticks = slack;
+            SCOPED_TRACE(testing::Message()
+                         << h.tick_ns << " rounds " << h.rounds_base_tick_ns.has_value()
+                         << " slack " << (slack ? int{*slack} : 999));
+            std::vector<std::byte> const dg = encodeSnapshotPart(h, someDelta());
+            EXPECT_EQ(decodeSnapshotPartHeader(dg), h);
+            EXPECT_EQ(decodeSnapshotPartDelta(dg), someDelta());
+        }
+    }
+}
+
+TEST(SnapshotPartUplinkSlackTest, TheFieldTakesZeroOneOrTwoBytes) {
+    for (SnapshotPartHeader h : uplinkSlackBaseHeaders()) {
+        h.uplink_slack_ticks.reset();
+        std::size_t const without = snapshotPartHeaderBytes(h);
+        for (std::optional<std::int8_t> const slack : uplinkSlackValues()) {
+            h.uplink_slack_ticks = slack;
+            SCOPED_TRACE(slack ? int{*slack} : 999);
+            std::size_t const with = snapshotPartHeaderBytes(h);
+            EXPECT_EQ(with - without, uplinkSlackFieldBytes(slack));
+            EXPECT_EQ(encodeSnapshotPart(h, {}).size(), with);
+            EXPECT_LE(with, k_snapshot_part_header_max_bytes);
+        }
+    }
+}
+
+TEST(SnapshotPartUplinkSlackTest, EveryFieldAtItsLargestStaysWithinTheMaximum) {
+    for (std::int8_t const slack : {std::int8_t{127}, std::int8_t{-127}}) {
+        SnapshotPartHeader h = extremePartHeader();
+        h.uplink_slack_ticks = slack;
+        EXPECT_LE(snapshotPartHeaderBytes(h), k_snapshot_part_header_max_bytes) << int{slack};
+    }
+}
+
+/// A header with no delta whose last field is map_generation, with flags bit 2 set and
+/// `slack_varint` (already zigzagged) appended as the slack field.
+std::vector<std::byte> partWithRawSlack(std::optional<std::uint64_t> slack_varint) {
+    std::vector<std::byte> dg = encodeSnapshotPart({.tick_ns = 20, .index = 0, .count = 1}, {});
+    dg.at(1) |= std::byte{1 << 2};
+    if (slack_varint.has_value()) appendVarint(dg, *slack_varint);
+    return dg;
+}
+
+TEST(SnapshotPartUplinkSlackTest, AHandBuiltFieldDecodesAsTheZigzagValue) {
+    // zigzag(-127) = 253, zigzag(127) = 254: the documented wire bound decodes.
+    EXPECT_EQ(decodeSnapshotPartHeader(partWithRawSlack(253)).uplink_slack_ticks,
+              std::optional<std::int8_t>{-127});
+    EXPECT_EQ(decodeSnapshotPartHeader(partWithRawSlack(254)).uplink_slack_ticks,
+              std::optional<std::int8_t>{127});
+}
+
+TEST(SnapshotPartUplinkSlackTest, RejectsAValueOutsideTheWireBound) {
+    // zigzag(128) = 256, zigzag(-128) = 255, and a far larger one.
+    for (std::uint64_t const raw : {std::uint64_t{256}, std::uint64_t{255}, std::uint64_t{4096}}) {
+        SCOPED_TRACE(raw);
+        expectPartRejected(partWithRawSlack(raw));
+    }
+}
+
+TEST(SnapshotPartUplinkSlackTest, RejectsFlagsBitTwoWithTheFieldMissing) {
+    expectPartRejected(partWithRawSlack(std::nullopt));
+}
+
+TEST(SnapshotPartUplinkSlackTest, AnUndefinedBitBesideTheSlackStillThrows) {
+    SnapshotPartHeader const h{.tick_ns = 20, .index = 0, .count = 1, .uplink_slack_ticks = 3};
+    std::vector<std::byte> dg = encodeSnapshotPart(h, {});
+    ASSERT_EQ(decodeSnapshotPartHeader(dg), h);
+    dg.at(1) |= std::byte{1 << 3};
+    expectPartRejected(dg);
 }
 
 }  // namespace

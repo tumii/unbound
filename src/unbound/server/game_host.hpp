@@ -66,6 +66,10 @@ inline constexpr int k_client_timeout_ticks = 500;
 ///   full outbox lost (see GameHost, "Reliable outbox").
 inline constexpr std::size_t k_reliable_restate_room = 16;
 
+/// \brief A joiner whose reliable outbox has at most this many free slots gets no k_game_events
+///   batch that tick (counted in gameEventBatchesShed); other payloads keep the full outbox.
+inline constexpr std::size_t k_event_outbox_reserve = 256;
+
 /// \brief The stale-uid takeover threshold: a joiner is released immediately (as if timed out),
 ///   rather than making a rejoining twin wait, once it has sent nothing for this many ticks (1 s
 ///   at the 100 Hz sim) -- see `GameHost::scores()`'s own doc and `GameServer::setAgentUid`.
@@ -226,6 +230,11 @@ struct JoinerInputTiming {
 ///   - Every Welcome to a joiner names actionSeqFloor(its action watermark).
 ///   - Every snapshot part of a joiner with an agent id carries that joiner's action watermark
 ///     as actions_received (k_every_action_received without an agent id), read after tick().
+///   - Every snapshot part of a joiner carries `uplink_slack_ticks`: the joiner's
+///     UplinkSlackWindow minimum at the current host tick (ticks since start), fed with the one
+///     inputArrivalSlackTicks sample of every k_inputs from it with an agent id, at least one
+///     control and the host's map generation (the sample its input-timing window also takes),
+///     reset in both branches of an answered Hello and at every map change.
 ///   - tick(): after the authoritative tick, every action verdict goes to the joiner that owns
 ///     the agent through its reliable stream (k_action_verdicts); a verdict for the host's own
 ///     ego (never authored) or for an agent with no connected joiner is dropped.
@@ -318,11 +327,16 @@ struct JoinerInputTiming {
 ///     plus the team lines a joiner that already has an id may see (chatVisibleTo). When a
 ///     joiner's agent id is first assigned (after its pending team is applied), it gets the recent
 ///     k_team lines chatVisibleTo it, oldest first; all-scope lines are not sent again.
-///   - Game events: every joiner (spectators included) gets every tick's
-///     `toNetEvents(events())` (never the k_bounce events, which reach the record feed only),
-///     with no relevance filter, in event order, in the k_game_events batches of
-///     `encodeGameEventBatches(backlog, map generation, k_live_game_events_max_bytes)`: each as
-///     many events as fit one unchunked reliable bundle entry.
+///   - Game events: every joiner (spectators included) gets each tick's `toNetEvents(events())`
+///     (never the k_bounce events, which reach the record feed only) in that tick, with no
+///     relevance filter, in event order, through its reliable stream, as the k_game_events batches
+///     of `encodeGameEventBatches(the tick's events, map generation,
+///     k_live_game_events_max_bytes)` (each as many events as fit one unchunked reliable bundle
+///     entry), encoded once per tick, unless its outbox room is at or below
+///     k_event_outbox_reserve (then that tick's batches are shed for it and counted in
+///     gameEventBatchesShed()); a joiner gets the events of the ticks after its Hello; on a
+///     cadence tick the tick's events are queued before the snapshot, and a joiner whose event
+///     send threw gets no snapshot that cadence.
 ///   - Ladder entry: the constructor registers the host's own ego (when the initial world has a
 ///     body for k_ego_agent_id) as the ladder's first entrant (GameServer::joinQueue); bots never
 ///     enter it. A joiner enters it on its first non-reserve_only SpawnRequest (the one that
@@ -395,9 +409,10 @@ struct JoinerInputTiming {
 ///     ignored. A new peer's joiner gets a reliable stream of epoch = the nonce. A known peer's
 ///     Hello within k_hello_repeat_min_ticks host ticks of the last answered one is ignored whole.
 ///     One whose nonce equals the joiner's stream epoch re-sends session info, Welcome, match
-///     state, sim rules, roster and spawn markers and resets the snapshot baselines, and keeps the
-///     stream with everything queued and owed on it (no chat replay, no loadout set). One with
-///     another nonce resets the snapshot baselines, the game-event backlog start, the owed team
+///     state, sim rules, roster and spawn markers and resets the snapshot baselines and the uplink
+///     slack window, and keeps the stream with everything queued and owed on it (no chat replay,
+///     no loadout set). One with another nonce resets the snapshot baselines, the uplink slack
+///     window, the owed team
 ///     and summaries, the poll memory and the admin hold, restarts the stream with epoch = the
 ///     nonce, queues all loadouts on it and replays the recent chat (see "Chat backlog").
 ///     Every Welcome to a joiner carries its stream epoch. Every answered Hello sends that peer
@@ -432,9 +447,10 @@ struct JoinerInputTiming {
 ///   - Hello-only liveness: a datagram whose first byte is k_hello's type does not count as
 ///     traffic for the liveness timeout (k_client_timeout_ticks), so a joiner that only Hellos
 ///     is released like a silent one.
-///   - Send failures: each joiner's game-event queueing and its snapshot send on the cadence (in
-///     that order and apart: a failing snapshot send loses none of that cadence's game events, and
-///     the next cadence's events start after them), its held spawn request applied by tick() (with
+///   - Send failures: each joiner's game-event queueing in every tick and its snapshot send on
+///     the cadence (in that order and apart: a failing snapshot send loses none of that tick's
+///     game events; a failing event queueing, or an encode of the tick's events that throws,
+///     skips that joiner's snapshot of the tick), its held spawn request applied by tick() (with
 ///     its Welcome), its spawn-marker send and its reliable drain in tick(), and its ack flush at
 ///     the end of poll(), run under a catch of std::exception; neither poll() nor tick() lets such
 ///     an exception out. Every caught exception counts in sendPathExceptions(); a joiner's first
@@ -547,7 +563,8 @@ class GameHost {
     ///   Every cadence snapshot is sent as the k_snapshot_part datagrams of
     ///   `encodeRecordDeltaParts(base, target, AgentEntryCoding::k_fields, memo,
     ///   k_max_whole_payload_bytes - snapshotPartHeaderBytes(header))`, in index order, each with
-    ///   header {tick, base tick, actions_received, index, count, map_generation}: base is the
+    ///   header {tick, base tick, actions_received, index, count, map_generation, rounds base,
+    ///   uplink_slack_ticks}: base is the
     ///   records of the joiner's newest counted ack as that joiner was sent it (its kind and viewer
     ///   then) when that tick is still among the host's last 64 cadence ticks, else
     ///   SnapshotRecords{} with no base tick (a joiner's first snapshot always); target is this
@@ -745,8 +762,8 @@ class GameHost {
     /// \brief Switches the served session to `map`: resets the server world (see
     ///   GameServer::resetWorld), announces it as "maps/<map_name>.map.ubd" (serverInfo()'s own
     ///   wire form, never the bare stem `map_name` itself is), then clears every joiner's spawn
-    ///   reservation, last-requested spawn, sent ticks and acked tick (so its next snapshot is a
-    ///   raw FULL; an ack for an earlier tick is ignored), pending game events (its reliable
+    ///   reservation, last-requested spawn, sent ticks, acked tick (so its next snapshot is a
+    ///   raw FULL; an ack for an earlier tick is ignored), uplink slack window (its reliable
     ///   stream is kept) and the last k_poll_state it was sent (so the next tick() sends its
     ///   current poll state unless that is empty; see the class's Poll rule), plus the host's own
     ///   local reservation memory, clears the host's snapshot ring, drops every setBotIdentity
@@ -1049,6 +1066,10 @@ class GameHost {
     ///   released joiners included (ReliableStream::refusedSends summed); a message retried while
     ///   the outbox stays full (k_poll_state) counts once per refused attempt.
     [[nodiscard]] std::uint64_t reliableSendsRefused() const;
+    /// \brief k_game_events batches not queued for a joiner because its outbox room was at or
+    ///   below k_event_outbox_reserve, since construction (released joiners included). Shedding is
+    ///   not a refusal: reliableSendsRefused does not count it, and it owes no restate.
+    [[nodiscard]] std::uint64_t gameEventBatchesShed() const;
     /// \brief Exceptions caught on the per-joiner send path since construction (see
     ///   "Send failures"); released joiners' included.
     [[nodiscard]] std::uint64_t sendPathExceptions() const { return m_send_path_exceptions; }
@@ -1231,6 +1252,9 @@ class GameHost {
         bool joined_announced = false;
         // The open input-timing window, closed by takeJoinerInputTimings().
         InputTimingWindow input_timing;
+        // The smallest uplink slack of the last second (UplinkSlackWindow), stamped into every
+        // snapshot part as uplink_slack_ticks; reset by every answered Hello and by changeMap.
+        UplinkSlackWindow uplink_slack;
         // The highest authored-action seq the host passed to queueActions for this joiner, from
         // either path (k_inputs, k_actions): the takeIfFresh watermark, the actions_received of
         // its snapshots and, plus one, the floor of its Welcomes. 0 at creation and never reset
@@ -1272,10 +1296,6 @@ class GameHost {
         int full_phase = 0;
         // Liveness watchdog: ticks since a datagram arrived from THIS peer.
         int ticks_without_traffic = 0;
-        // Where this joiner's game-event backlog starts in m_cadence_events: the events from here
-        // on are sent at the next snapshot cadence tick through `reliable` as k_game_events
-        // (encodeGameEventBatches). Set by a stream-restarting onHello, 0 after every cadence tick.
-        std::size_t events_from = 0;
         // Reliable one-shot sub-stream (k_reliable): messages a single lost
         // datagram must not lose (hit confirms, chat, match events, action verdicts, game
         // events). Resends after a timeout from its measured round trip (set by onHello).
@@ -1501,9 +1521,10 @@ class GameHost {
     // an agent id and takeIfFresh(run, joiner.action_seq_taken) accepts it; otherwise drops it
     // without a verdict. The only path to queueActions.
     void takeActionRun(Joiner& joiner, std::span<AgentAction const> run);
-    // Adds one uplink slack sample to `joiner`'s input-timing window for a k_inputs datagram whose
-    // newest control is tagged `newest_tag`. The only place the host computes a slack sample: every
-    // window fed from slack is fed here.
+    // Adds one uplink slack sample to `joiner`'s input-timing window and to its uplink_slack
+    // window (at the current ticks since start) for a k_inputs datagram whose newest control is
+    // tagged `newest_tag`. The only place the host computes a slack sample: every window fed from
+    // slack is fed here, from the one sample.
     void noteInputSlack(Joiner& joiner, TickPoint newest_tag);
     // Gives `agent_id` (the ego or a joiner) a body from its last spawn request: selectSpawn of the
     // request's spot, the spawn factory's body for the request's loadout (its timed hold, never
@@ -1565,10 +1586,6 @@ class GameHost {
     // The last k_max_cached_snapshots cadence snapshots, oldest first, shared by every joiner as
     // delta bases; empty while no joiner is connected (nothing could reference an entry).
     std::deque<CachedSnapshot> m_snapshot_ring;
-    // Game events (fires, attaches, explosions, despawns) of every tick since the last snapshot
-    // cadence tick, while any joiner is connected; each joiner's backlog is its suffix from
-    // Joiner::events_from, so joiners with the same start share one encoding.
-    std::vector<NetGameEvent> m_cadence_events;
     // Agent ids released by a stale-uid takeover or a kick (releaseJoinerByPeer) since the last
     // tick() --
     // drained into that tick's own k_player_left announcements, exactly like the ordinary
@@ -1677,6 +1694,8 @@ class GameHost {
     std::vector<std::byte> m_last_spawn_markers_bytes;
     // Refusals of reliable outboxes of joiners already released (see reliableSendsRefused).
     std::uint64_t m_released_reliable_refusals = 0;
+    // k_game_events batches shed for a low outbox (see gameEventBatchesShed).
+    std::uint64_t m_event_batches_shed = 0;
     // Exceptions caught on the per-joiner send path (see sendPathExceptions).
     std::uint64_t m_send_path_exceptions = 0;
     // Restates of owed reliable messages since construction (see reliableRestates).

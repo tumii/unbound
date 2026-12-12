@@ -549,5 +549,52 @@ TEST(SnapshotIntakeSmokeTest, SteppedTicksTravelAsPartsWithALatePart) {
     EXPECT_EQ(intake.rememberComplete(), Ticks{tickNs(w.at(20))});
 }
 
+// --- Uplink slack (uplink_slack_ticks) ---
+
+/// \brief `dg` with its header's uplink_slack_ticks set to `slack`.
+std::vector<std::byte> withSlack(std::vector<std::byte> const& dg,
+                                 std::optional<std::int8_t> slack) {
+    SnapshotPartHeader h = decodeSnapshotPartHeader(dg);
+    h.uplink_slack_ticks = slack;
+    return encodeSnapshotPart(h, decodeSnapshotPartDelta(dg));
+}
+
+TEST(SnapshotIntakeUplinkSlackTest, AgreeingPartsGiveTheSlackInTheTakenSnapshot) {
+    std::map<int, WorldState> const w = steppedFour();
+    Datagrams const parts = partsOf(nullptr, w.at(10), k_one_per_agent);
+    for (std::optional<std::int8_t> const slack :
+         {std::optional<std::int8_t>{}, std::optional<std::int8_t>{-7},
+          std::optional<std::int8_t>{42}}) {
+        SCOPED_TRACE(slack ? int{*slack} : 999);
+        SnapshotIntake intake;
+        for (std::vector<std::byte> const& dg : parts) intake.add(withSlack(dg, slack));
+        std::optional<ReceivedSnapshot> const got = intake.takeNewest(0);
+        expectViewed(got, w.at(10), true);
+        ASSERT_TRUE(got.has_value());
+        EXPECT_EQ(got->uplink_slack_ticks, slack);
+    }
+}
+
+TEST(SnapshotIntakeUplinkSlackTest, APartDisagreeingOnTheSlackThrowsAndIsNotHeld) {
+    std::map<int, WorldState> const w = steppedFour();
+    Datagrams const parts = partsOf(nullptr, w.at(10), k_one_per_agent);
+    ASSERT_GE(parts.size(), 3U);
+    struct Pair {
+        std::optional<std::int8_t> held;
+        std::optional<std::int8_t> other;
+    };
+    for (Pair const p : {Pair{std::nullopt, 2}, Pair{2, std::nullopt}, Pair{2, -2}}) {
+        SnapshotIntake intake;
+        intake.add(withSlack(parts[0], p.held));
+        EXPECT_THROW(intake.add(withSlack(parts[1], p.other)), std::runtime_error);
+        // Also when the disagreeing part's (tick, index) is already held.
+        EXPECT_THROW(intake.add(withSlack(parts[0], p.other)), std::runtime_error);
+        for (std::size_t i = 2; i < parts.size(); ++i) intake.add(withSlack(parts[i], p.held));
+        EXPECT_EQ(intake.rememberComplete(), Ticks{}) << "the rejected part 1 was not held";
+        intake.add(withSlack(parts[1], p.held));
+        EXPECT_EQ(intake.rememberComplete(), Ticks{tickNs(w.at(10))});
+    }
+}
+
 }  // namespace
 }  // namespace unbound
