@@ -633,8 +633,9 @@ TEST(GameHostResyncTest, AReHelloResetsTheUnackedAge) {
     for (int t = 1; t <= 1000; ++t) {
         static_assert(100 > k_hello_repeat_min_ticks);
         if (t % 100 == 0) {
-            r.c.stream.reset();
-            r.c.link->send(encodeHello());
+            auto const nonce = static_cast<std::uint32_t>(t / 100);
+            r.c.stream.reset(nonce);
+            r.c.link->send(encodeHello(k_game_version, nonce));
         }
         r.host.postLocalChat(ChatScope::k_all, "unacked " + std::to_string(t));
         r.step();
@@ -649,9 +650,9 @@ TEST(GameHostResyncTest, AHelloClearsWhatIsOwed) {
     ASSERT_TRUE(r.host.forceTeam(r.c.agent_id, 2));
     r.run(50);
     std::size_t const mark = r.c.got.size();
-    r.c.stream.reset();
+    r.c.stream.reset(1);
     r.c.acking = true;
-    r.c.link->send(encodeHello());
+    r.c.link->send(encodeHello(k_game_version, 1));
     r.run(150);
 
     EXPECT_TRUE(hiccupsFrom(r.c, mark).empty());

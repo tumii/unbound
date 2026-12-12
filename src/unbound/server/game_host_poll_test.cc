@@ -502,8 +502,8 @@ TEST(GameHostPollSendTest, AReconnectGetsTheRunningVoteAgain) {
     p.idle(static_cast<int>(k_hello_repeat_min_ticks));
     p.clearReceived();
 
-    p.b.link->send(encodeHello());
-    p.b.stream = ReliableStream{};
+    p.b.link->send(encodeHello(k_game_version, 1));
+    p.b.stream = ReliableStream{{}, 1};
     p.b.now_ticks = 0;
     p.idle(20);
     ASSERT_EQ(p.rig.host.joinerCount(), 2u);
@@ -516,8 +516,8 @@ TEST(GameHostPollSendTest, AReconnectGetsTheRunningVoteAgain) {
 TEST(GameHostPollSendTest, AReconnectWithNothingToShowGetsNothing) {
     PollRig p;
     p.clearReceived();
-    p.b.link->send(encodeHello());
-    p.b.stream = ReliableStream{};
+    p.b.link->send(encodeHello(k_game_version, 1));
+    p.b.stream = ReliableStream{{}, 1};
     p.b.now_ticks = 0;
     p.idle(20);
     ASSERT_EQ(p.rig.host.joinerCount(), 2u);

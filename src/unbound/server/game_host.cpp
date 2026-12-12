@@ -324,7 +324,8 @@ bool GameHost::spawnPromoted(std::uint64_t agent_id, bool replace_body) {
     bool const built =
         m_server.resetAgent(agent_id, m_spawn_factory(request->loadout, point.x_mm, point.y_mm));
     if (Joiner* const joiner = joinerForAgent(agent_id); joiner != nullptr) {
-        m_link->sendTo(joiner->peer, encodeWelcome(agent_id, m_server.state(), m_map_generation));
+        m_link->sendTo(joiner->peer, encodeWelcome(agent_id, m_server.state(), m_map_generation,
+                                                   joiner->reliable.epoch()));
     }
     return built;
 }
@@ -370,7 +371,8 @@ void GameHost::respawnForLive() {
         }
         m_server.resetAgent(id, m_spawn_factory(loadout, point.x_mm, point.y_mm));
         if (joiner != nullptr) {
-            m_link->sendTo(joiner->peer, encodeWelcome(id, m_server.state(), m_map_generation));
+            m_link->sendTo(joiner->peer, encodeWelcome(id, m_server.state(), m_map_generation,
+                                                       joiner->reliable.epoch()));
         }
     }
 }
@@ -1041,8 +1043,9 @@ void GameHost::changeMap(std::string map_name, GameMap map, WorldState initial) 
     // reliable outbox.
     for (Joiner& joiner : m_joiners) {
         std::vector<std::byte> const session_datagram = encodeSessionInfo(session_info);
-        std::vector<std::byte> const welcome = encodeWelcome(
-            joiner.agent_id.value_or(k_unspawned_agent_id), m_server.state(), m_map_generation);
+        std::vector<std::byte> const welcome =
+            encodeWelcome(joiner.agent_id.value_or(k_unspawned_agent_id), m_server.state(),
+                          m_map_generation, joiner.reliable.epoch());
         m_link->sendTo(joiner.peer, session_datagram);
         m_link->sendTo(joiner.peer, welcome);
         joiner.reliable.send(session_datagram);
@@ -1362,9 +1365,10 @@ void GameHost::restateLostState(Joiner& joiner) {
                 static_cast<unsigned long long>(joiner.peer));
 }
 
-void GameHost::onHello(PeerId peer) {
+void GameHost::onHello(PeerId peer, std::uint32_t nonce) {
     Joiner* joiner = joinerFor(peer);
-    if (joiner == nullptr) {
+    bool const admits = joiner == nullptr;
+    if (admits) {
         // Admission: max_players counts the host's own ego on a listen-server,
         // so a full session refuses in a way the client can act on instead of
         // leaving it Helloing into silence. 0 = no limit.
@@ -1376,7 +1380,7 @@ void GameHost::onHello(PeerId peer) {
         Joiner fresh;
         fresh.peer = peer;
         fresh.full_phase = static_cast<int>(m_joiners.size() % k_full_snapshot_period);
-        fresh.reliable = ReliableStream{hostJoinerStreamConfig()};
+        fresh.reliable = ReliableStream{hostJoinerStreamConfig(), nonce};
         m_joiners.push_back(std::move(fresh));
         joiner = &m_joiners.back();
     } else if (joiner->last_hello_tick &&
@@ -1384,22 +1388,27 @@ void GameHost::onHello(PeerId peer) {
         return;
     }
     joiner->last_hello_tick = m_ticks_since_start;
-    // A Hello marks this client as having NO delta baselines (fresh join or
-    // reconnect), so its acks restart from scratch and its next snapshots go
-    // out full. Everything reset here is that client's alone.
+    // A Hello marks this client as having NO delta baselines (fresh join, reconnect or a lost
+    // Welcome), so its acks restart from scratch and its next snapshots go out full. Everything
+    // reset here is that client's alone.
     joiner->last_acked_ns.reset();
     joiner->acked_at_produced.clear();
     joiner->sent.clear();
-    joiner->events_from = m_cadence_events.size();
-    joiner->reliable.reset();
-    joiner->team_owed = false;
-    joiner->team_owed_forced = false;
-    joiner->owed_summaries.clear();
-    joiner->refusals_at_restate = joiner->reliable.refusedSends();
-    joiner->last_poll = PollState{};
     joiner->snapshots_sent = 0;
-    joiner->is_admin = false;
-    queueAllLoadouts(*joiner);
+    // A known peer's nonce equal to its stream's epoch repeats the Hello of the connection the
+    // stream already serves: the stream and everything queued or owed on it stay.
+    bool const restarts_stream = admits || joiner->reliable.epoch() != nonce;
+    if (restarts_stream) {
+        joiner->events_from = m_cadence_events.size();
+        joiner->reliable.reset(nonce);
+        joiner->team_owed = false;
+        joiner->team_owed_forced = false;
+        joiner->owed_summaries.clear();
+        joiner->refusals_at_restate = joiner->reliable.refusedSends();
+        joiner->last_poll = PollState{};
+        joiner->is_admin = false;
+        queueAllLoadouts(*joiner);
+    }
     // Register the connection; do NOT spawn a body -- the client chooses a
     // spawn via the bird's-eye picker and follows up with a SpawnRequest.
     // Session info BEFORE the welcome: the joiner needs the map name to load
@@ -1409,16 +1418,18 @@ void GameHost::onHello(PeerId peer) {
                              m_reservation_mm / 1000.0, m_server_info_base.map_name,
                              m_slice_view_allowed || m_server.state().rules.constraint.clamped()}));
     // Report its id (or the unspawned sentinel) + world.
-    m_link->sendTo(peer, encodeWelcome(joiner->agent_id.value_or(k_unspawned_agent_id),
-                                       m_server.state(), m_map_generation));
+    m_link->sendTo(peer,
+                   encodeWelcome(joiner->agent_id.value_or(k_unspawned_agent_id), m_server.state(),
+                                 m_map_generation, joiner->reliable.epoch()));
     m_link->sendTo(peer, encodeMatchState(matchState()));
     m_link->sendTo(peer, encodeSimRules(simRules()));
     // The roster and spawn markers as they stand: the broadcasts only go out on a change.
     m_link->sendTo(peer, encodeRoster(roster()));
     m_link->sendTo(peer, encodeSpawnMarkers(spawnMarkersFor(peer)));
-    // Recent chat, so a joiner is not talking into a void. Team lines only when
-    // it already has an id whose team the server knows -- a joiner with no id
-    // gets all-chat alone.
+    // Recent chat on a restarted stream, so a joiner is not talking into a void. Team lines only
+    // when it already has an id whose team the server knows -- a joiner with no id gets all-chat
+    // alone.
+    if (!restarts_stream) return;
     for (ChatLine const& line : m_server.recentChat()) {
         if (line.scope != ChatScope::k_all &&
             !(joiner->agent_id && m_server.chatVisibleTo(line, *joiner->agent_id))) {
@@ -1465,7 +1476,8 @@ std::optional<PeerId> GameHost::applySpawnRequest(Joiner& joiner, SpawnRequestDa
         if (body != m_server.state().agents.end() && body->live.vitals.armor > 0) {
             if (joiner.last_spawn_request && sameSpawnPick(*joiner.last_spawn_request, request)) {
                 m_link->sendTo(joiner.peer,
-                               encodeWelcome(*joiner.agent_id, m_server.state(), m_map_generation));
+                               encodeWelcome(*joiner.agent_id, m_server.state(), m_map_generation,
+                                             joiner.reliable.epoch()));
                 return std::nullopt;
             }
             if (body->live.vitals.spawn_hold_remaining_ns == 0 * ns) {
@@ -1481,8 +1493,8 @@ std::optional<PeerId> GameHost::applySpawnRequest(Joiner& joiner, SpawnRequestDa
         if (!request.reserve_only) {
             std::string const line(k_pick_team_first_line);
             sendServerLines(joiner, std::span<std::string const>(&line, 1));
-            m_link->sendTo(joiner.peer,
-                           encodeWelcome(k_unspawned_agent_id, m_server.state(), m_map_generation));
+            m_link->sendTo(joiner.peer, encodeWelcome(k_unspawned_agent_id, m_server.state(),
+                                                      m_map_generation, joiner.reliable.epoch()));
         }
         return std::nullopt;
     }
@@ -1495,8 +1507,9 @@ std::optional<PeerId> GameHost::applySpawnRequest(Joiner& joiner, SpawnRequestDa
     if (refusal) {
         std::string const line = spawnRefusalLine(*refusal);
         sendServerLines(joiner, std::span<std::string const>(&line, 1));
-        m_link->sendTo(joiner.peer, encodeWelcome(joiner.agent_id.value_or(k_unspawned_agent_id),
-                                                  m_server.state(), m_map_generation));
+        m_link->sendTo(joiner.peer,
+                       encodeWelcome(joiner.agent_id.value_or(k_unspawned_agent_id),
+                                     m_server.state(), m_map_generation, joiner.reliable.epoch()));
     } else if (!request.reserve_only) {
         PlayerState spawn = m_spawn_factory(request.loadout, point.x_mm, point.y_mm);
         if (!joiner.agent_id) {
@@ -1526,8 +1539,8 @@ std::optional<PeerId> GameHost::applySpawnRequest(Joiner& joiner, SpawnRequestDa
             spawn.spawn.hold_until_release = request.hold_until_release;
             m_server.resetAgent(*joiner.agent_id, std::move(spawn));  // respawn: keep id
         }
-        m_link->sendTo(joiner.peer,
-                       encodeWelcome(*joiner.agent_id, m_server.state(), m_map_generation));
+        m_link->sendTo(joiner.peer, encodeWelcome(*joiner.agent_id, m_server.state(),
+                                                  m_map_generation, joiner.reliable.epoch()));
     }
     return stale_uid_twin;
 }
@@ -1616,7 +1629,9 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
             }
             return;
         }
-        onHello(peer);  // may admit a new joiner: no Joiner& may be held across it
+        std::optional<std::uint32_t> const nonce = decodeHelloNonce(datagram);
+        if (!nonce) return;
+        onHello(peer, *nonce);  // may admit a new joiner: no Joiner& may be held across it
         return;
     }
     Joiner* const joiner = joinerFor(peer);
@@ -1628,6 +1643,7 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
     // while the cases below are still reading/writing it.
     std::optional<PeerId> stale_uid_twin;
     std::optional<PeerId> banned_peer;
+    bool leaves = false;
     switch (type) {
         // ISSUE 26-08-04-11 Join funnel: spawner id and spawn refusal
         case MessageType::k_spawn_request: {
@@ -1827,6 +1843,9 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
         }
         case MessageType::k_reliable:
             break;  // consumed by the sub-stream in the unwrap pass above
+        case MessageType::k_leave:
+            leaves = decodeLeave(datagram) == joiner->reliable.epoch();
+            break;
         case MessageType::k_num_messages:
             break;  // the enum's bound, never a datagram
     }
@@ -1834,6 +1853,10 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
     // declaration above).
     if (stale_uid_twin) releaseJoinerByPeer(*stale_uid_twin);
     if (banned_peer) releaseJoinerByPeer(*banned_peer);
+    if (leaves) {
+        std::printf("[host] peer %llu left\n", static_cast<unsigned long long>(peer));
+        releaseJoinerByPeer(peer);
+    }
 }
 
 void GameHost::poll() {
