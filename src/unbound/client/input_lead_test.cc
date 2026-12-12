@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <optional>
 
 #include "unbound/kinematics/tuning.hpp"
 
@@ -13,117 +14,168 @@ namespace unbound {
 namespace {
 
 constexpr std::int64_t k_ms = 1'000'000;
-
-TEST(NextRttEwmaNs, NoSampleYetReturnsTheSample) {
-    EXPECT_DOUBLE_EQ(nextRttEwmaNs(-1.0, 40 * k_ms), 40.0 * k_ms);
-}
-
-TEST(NextRttEwmaNs, BlendsAnEighthOfTheSample) {
-    EXPECT_DOUBLE_EQ(nextRttEwmaNs(80.0 * k_ms, 40 * k_ms), 75.0 * k_ms);
-}
-
-TEST(NextRttEwmaNs, ConstantSampleIsAFixedPoint) {
-    double const ewma = 55.0 * k_ms;
-    EXPECT_DOUBLE_EQ(nextRttEwmaNs(ewma, 55 * k_ms), ewma);
-}
-
-TEST(InputLeadTicks, NoSampleGivesInitialLead) {
-    EXPECT_EQ(inputLeadTicks(-1.0), k_initial_lead_ticks);
-}
-
-// Half the round trip rounded up to whole ticks: exactly on a tick boundary, then half a
-// millisecond past it.
-TEST(InputLeadTicks, HalfRoundTripRoundsUpToWholeTicks) {
-    std::int64_t const on = 6 * k_physics_tick_ns;  // half = 3 ticks exactly
-    EXPECT_EQ(inputLeadTicks(static_cast<double>(on)), 3 + k_lead_margin_ticks);
-    EXPECT_EQ(inputLeadTicks(static_cast<double>(on + k_ms)), 4 + k_lead_margin_ticks);
-}
-
-TEST(InputLeadTicks, LongRoundTripIsCapped) {
-    EXPECT_EQ(inputLeadTicks(1000.0 * k_ms), k_lead_cap_ticks);
-}
-
 constexpr std::int64_t k_tick = k_physics_tick_ns;
-/// The plan's sweep: 0 to 2·(cap + 5) ticks in 1 ms steps, past the lead cap.
-constexpr std::int64_t k_sweep_end_ns = 2 * (k_lead_cap_ticks + 5) * k_tick;
 
-double asNs(std::int64_t ns) { return static_cast<double>(ns); }
+RoundTripNs rt(double srtt_ns, double rttvar_ns) { return RoundTripNs{srtt_ns, rttvar_ns}; }
 
-TEST(SnapshotAgeTicks, NoSampleGivesZero) { EXPECT_EQ(snapshotAgeTicks(-1.0), 0); }
+// --- nextRoundTripNs ---
 
-TEST(SnapshotAgeTicks, ZeroRoundTripGivesZero) { EXPECT_EQ(snapshotAgeTicks(0.0), 0); }
-
-TEST(SnapshotAgeTicks, HalfRoundTripOnATickIsExactAndTwoNsPastRoundsUp) {
-    std::int64_t const k = 3;
-    EXPECT_EQ(snapshotAgeTicks(asNs(2 * k * k_tick)), k);
-    EXPECT_EQ(snapshotAgeTicks(asNs(2 * k * k_tick + 2)), k + 1);
-}
-
-TEST(SnapshotAgeTicks, NonDecreasingAndUncappedOverASweep) {
-    std::int64_t prev = snapshotAgeTicks(0.0);
-    for (std::int64_t ns = 0; ns <= k_sweep_end_ns; ns += k_ms) {
-        std::int64_t const age = snapshotAgeTicks(asNs(ns));
-        EXPECT_GE(age, prev) << ns;
-        prev = age;
-    }
-    EXPECT_GT(prev, k_lead_cap_ticks) << "the age is not capped";
-}
-
-TEST(InputLeadTicks, IsTheSnapshotAgePlusMarginClampedOverASweep) {
-    for (std::int64_t ns = 0; ns <= k_sweep_end_ns; ns += k_ms) {
-        EXPECT_EQ(inputLeadTicks(asNs(ns)),
-                  std::clamp(snapshotAgeTicks(asNs(ns)) + k_lead_margin_ticks, k_min_lead_ticks,
-                             k_lead_cap_ticks))
-            << ns;
+TEST(NextRoundTripNs, FirstSampleIsTheSrttWithZeroVariance) {
+    for (std::int64_t const s : {std::int64_t{0}, k_tick, std::int64_t{1'000'000'000}}) {
+        RoundTripNs const r = nextRoundTripNs(std::nullopt, s);
+        EXPECT_DOUBLE_EQ(r.srtt_ns, static_cast<double>(s));
+        EXPECT_DOUBLE_EQ(r.rttvar_ns, 0.0);
     }
 }
+
+TEST(NextRoundTripNs, BlendsSrttAndVarianceAgainstThePreviousSrtt) {
+    RoundTripNs const r = nextRoundTripNs(rt(100.0 * k_ms, 0.0), 140 * k_ms);
+    EXPECT_DOUBLE_EQ(r.srtt_ns, 105.0 * k_ms);
+    EXPECT_DOUBLE_EQ(r.rttvar_ns, 10.0 * k_ms);
+}
+
+TEST(NextRoundTripNs, VarianceUsesTheOldSrttAndDecaysThePreviousVariance) {
+    RoundTripNs const r = nextRoundTripNs(rt(100.0 * k_ms, 8.0 * k_ms), 60 * k_ms);
+    EXPECT_DOUBLE_EQ(r.srtt_ns, 0.875 * 100.0 * k_ms + 0.125 * 60.0 * k_ms);
+    EXPECT_DOUBLE_EQ(r.rttvar_ns, 0.75 * 8.0 * k_ms + 0.25 * 40.0 * k_ms);
+}
+
+TEST(NextRoundTripNs, ConstantSampleFixesSrttAndDrivesVarianceDown) {
+    RoundTripNs r = rt(50.0 * k_ms, 20.0 * k_ms);
+    for (int i = 0; i < 50; ++i) {
+        RoundTripNs const next = nextRoundTripNs(r, 50 * k_ms);
+        EXPECT_DOUBLE_EQ(next.srtt_ns, 50.0 * k_ms);
+        if (r.rttvar_ns > 0.0) EXPECT_LT(next.rttvar_ns, r.rttvar_ns);
+        r = next;
+    }
+    EXPECT_LT(r.rttvar_ns, 1.0 * k_ms);
+}
+
+// --- leadMarginTicks ---
+
+TEST(LeadMarginTicks, BoundaryRows) {
+    double const t = static_cast<double>(k_tick);
+    EXPECT_EQ(leadMarginTicks(rt(0, 0.0)), k_min_lead_margin_ticks);
+    EXPECT_EQ(leadMarginTicks(rt(0, t / 2)), k_min_lead_margin_ticks);  // 1 before the clamp
+    EXPECT_EQ(leadMarginTicks(rt(0, t)), 2);
+    EXPECT_EQ(leadMarginTicks(rt(0, t + 1)), 3);
+    EXPECT_EQ(leadMarginTicks(rt(0, 1e18)), k_max_lead_margin_ticks);
+}
+
+TEST(LeadMarginTicks, PlanRowsAtTheTenMsTick) {
+    if (k_tick != 10 * k_ms) GTEST_SKIP() << "rows are stated for a 10 ms tick";
+    EXPECT_EQ(leadMarginTicks(rt(0, 5.0 * k_ms)), 2);
+    EXPECT_EQ(leadMarginTicks(rt(0, 10.0 * k_ms)), 2);
+    EXPECT_EQ(leadMarginTicks(rt(0, 10.0 * k_ms + 1)), 3);
+    EXPECT_EQ(leadMarginTicks(rt(0, 25.0 * k_ms)), 5);
+    EXPECT_EQ(leadMarginTicks(rt(0, 25.0 * k_ms + 1)),
+              std::min<std::int64_t>(6, k_max_lead_margin_ticks));
+    EXPECT_EQ(leadMarginTicks(rt(0, 30.0 * k_ms)),
+              std::min<std::int64_t>(6, k_max_lead_margin_ticks));
+}
+
+TEST(LeadMarginTicks, NonDecreasingAndWithinTheClampOverASweep) {
+    std::int64_t prev = leadMarginTicks(rt(0, 0.0));
+    for (std::int64_t v = 0; v <= 50 * k_tick; v += k_tick / 7 + 1) {
+        std::int64_t const m = leadMarginTicks(rt(0, static_cast<double>(v)));
+        EXPECT_GE(m, prev) << v;
+        EXPECT_GE(m, k_min_lead_margin_ticks);
+        EXPECT_LE(m, k_max_lead_margin_ticks);
+        prev = m;
+    }
+}
+
+// --- stampTicksAfterSnapshot ---
 
 TEST(StampTicksAfterSnapshot, NoSampleGivesInitialLead) {
-    EXPECT_EQ(stampTicksAfterSnapshot(-1.0), k_initial_lead_ticks);
+    EXPECT_EQ(stampTicksAfterSnapshot(std::nullopt), k_initial_lead_ticks);
 }
 
-TEST(StampTicksAfterSnapshot, IsSnapshotAgePlusInputLeadOverASweep) {
-    for (std::int64_t ns = 0; ns <= k_sweep_end_ns; ns += k_ms) {
-        EXPECT_EQ(stampTicksAfterSnapshot(asNs(ns)),
-                  snapshotAgeTicks(asNs(ns)) + inputLeadTicks(asNs(ns)))
-            << ns;
+TEST(StampTicksAfterSnapshot, RoundTripRoundsUpToWholeTicksOnce) {
+    EXPECT_EQ(stampTicksAfterSnapshot(rt(0.0, 0.0)), 2);
+    EXPECT_EQ(stampTicksAfterSnapshot(rt(1.0, 0.0)), 3);
+    for (std::int64_t const k : {1, 10, 37}) {
+        double const exact = static_cast<double>(k * k_tick);
+        EXPECT_EQ(stampTicksAfterSnapshot(rt(exact, 0.0)), k + 2) << k;
+        EXPECT_EQ(stampTicksAfterSnapshot(rt(exact + 1.0, 0.0)), k + 3) << k;
     }
 }
 
-// The sweep's values are whole even ns, so the truncated round trip r equals the sample itself.
-TEST(StampTicksAfterSnapshot, CoversTheRoundTripPlusMarginUpToTheMarginBound) {
-    std::int64_t const bound = 2 * (k_lead_cap_ticks - k_lead_margin_ticks) * k_tick;
-    for (std::int64_t ns = 0; ns <= bound; ns += k_ms) {
-        EXPECT_GE(stampTicksAfterSnapshot(asNs(ns)) * k_tick, ns + k_lead_margin_ticks * k_tick)
-            << ns;
-    }
+TEST(StampTicksAfterSnapshot, IsCappedAtTwiceTheLeadCap) {
+    double const t = static_cast<double>(k_tick);
+    EXPECT_EQ(stampTicksAfterSnapshot(rt(38 * t, 0.0)), 2 * k_lead_cap_ticks);
+    EXPECT_EQ(stampTicksAfterSnapshot(rt(38 * t + 1.0, 0.0)), 2 * k_lead_cap_ticks);
+    EXPECT_EQ(stampTicksAfterSnapshot(rt(1e18, 0.0)), 2 * k_lead_cap_ticks);
 }
 
-TEST(StampTicksAfterSnapshot, CoversTheRoundTripUpToTwiceTheCap) {
-    std::int64_t const bound = 2 * k_lead_cap_ticks * k_tick;
-    for (std::int64_t ns = 0; ns <= bound; ns += k_ms) {
-        EXPECT_GE(stampTicksAfterSnapshot(asNs(ns)) * k_tick, ns) << ns;
-    }
+TEST(StampTicksAfterSnapshot, VarianceWidensTheMargin) {
+    double const t = static_cast<double>(k_tick);
+    RoundTripNs const jittery = rt(0.0, 2 * t);  // margin 4
+    ASSERT_EQ(leadMarginTicks(jittery), 4);
+    EXPECT_EQ(stampTicksAfterSnapshot(rt(10 * t, 2 * t)), 14);
+    EXPECT_EQ(stampTicksAfterSnapshot(rt(36 * t, 2 * t)), 2 * k_lead_cap_ticks);
+    EXPECT_EQ(stampTicksAfterSnapshot(rt(35 * t + 1.0, 2 * t)), 2 * k_lead_cap_ticks);
 }
 
-// An odd sample truncates to the even ns below it; the margin is promised against that.
-TEST(StampTicksAfterSnapshot, OddSampleIsCoveredAgainstItsTruncatedRoundTrip) {
-    std::int64_t const e = 2 * 3 * k_tick + 1;
-    EXPECT_GE(stampTicksAfterSnapshot(asNs(e)) * k_tick, (e - 1) + k_lead_margin_ticks * k_tick);
+TEST(StampTicksAfterSnapshot, RelationsOverASweep) {
+    double const t = static_cast<double>(k_tick);
+    for (std::int64_t s = 0; s <= 60 * k_tick; s += k_tick / 3 + 1) {
+        std::int64_t prev_in_var = -1;
+        for (double v = 0.0; v <= 8 * t; v += t / 4 + 1) {
+            RoundTripNs const r = rt(static_cast<double>(s), v);
+            std::int64_t const lead = stampTicksAfterSnapshot(r);
+            EXPECT_GE(lead, k_min_lead_margin_ticks);
+            EXPECT_LE(lead, 2 * k_lead_cap_ticks);
+            EXPECT_GE(lead, prev_in_var) << s << " " << v;
+            prev_in_var = lead;
+            if (s + 1 <= 60 * k_tick) {
+                EXPECT_LE(lead,
+                          stampTicksAfterSnapshot(rt(static_cast<double>(s + k_tick / 3 + 1), v)));
+            }
+            std::int64_t const m = leadMarginTicks(r);
+            std::int64_t const uncapped = (s + k_tick - 1) / k_tick + m;
+            if (uncapped <= 2 * k_lead_cap_ticks) EXPECT_GE(lead * k_tick, s + m * k_tick);
+            if (s <= 2 * k_lead_cap_ticks * k_tick) EXPECT_GE(lead * k_tick, s);
+        }
+    }
 }
 
 TEST(StampTicksAfterSnapshot, FallsShortOfTheRoundTripPastTwiceTheCap) {
-    std::int64_t const e = 2 * (k_lead_cap_ticks + 1) * k_tick;
-    EXPECT_LT(stampTicksAfterSnapshot(asNs(e)) * k_tick, e);
+    double const r = static_cast<double>((2 * k_lead_cap_ticks + 5) * k_tick);
+    EXPECT_LT(stampTicksAfterSnapshot(rt(r, 0.0)) * k_tick, static_cast<std::int64_t>(r));
 }
 
-TEST(StampTicksAfterSnapshot, NonDecreasingOverASweep) {
-    std::int64_t prev = stampTicksAfterSnapshot(0.0);
-    for (std::int64_t ns = 0; ns <= k_sweep_end_ns; ns += k_ms) {
-        std::int64_t const stamp = stampTicksAfterSnapshot(asNs(ns));
-        EXPECT_GE(stamp, prev) << ns;
-        prev = stamp;
+// --- anchoredLeadTargetNs ---
+
+constexpr std::int64_t k_snap = 1'000 * k_tick;
+
+TEST(AnchoredLeadTargetNs, TargetBelowTheFloorIsRaisedToIt) {
+    std::int64_t const floor = k_snap + 5 * k_tick;
+    EXPECT_EQ(anchoredLeadTargetNs(k_snap, k_snap, 5), floor);
+    EXPECT_EQ(anchoredLeadTargetNs(floor - 1, k_snap, 5), floor);
+    EXPECT_EQ(anchoredLeadTargetNs(floor, k_snap, 5), floor);
+}
+
+TEST(AnchoredLeadTargetNs, TargetBetweenFloorAndCeilingIsKept) {
+    std::int64_t const ceiling = k_snap + k_max_lead_ticks * k_tick;
+    for (std::int64_t t = k_snap + 5 * k_tick; t <= ceiling; t += k_tick / 3 + 1) {
+        EXPECT_EQ(anchoredLeadTargetNs(t, k_snap, 5), t);
     }
+    EXPECT_EQ(anchoredLeadTargetNs(ceiling, k_snap, 5), ceiling);
+}
+
+TEST(AnchoredLeadTargetNs, TargetAboveTheCeilingIsLoweredToIt) {
+    std::int64_t const ceiling = k_snap + k_max_lead_ticks * k_tick;
+    EXPECT_EQ(anchoredLeadTargetNs(ceiling + 1, k_snap, 5), ceiling);
+    EXPECT_EQ(anchoredLeadTargetNs(ceiling + 100 * k_tick, k_snap, 5), ceiling);
+}
+
+TEST(AnchoredLeadTargetNs, StampAboveTheMaxLeadPinsTheTarget) {
+    std::int64_t const s = k_max_lead_ticks + 4;
+    std::int64_t const pinned = k_snap + s * k_tick;
+    EXPECT_EQ(anchoredLeadTargetNs(k_snap, k_snap, s), pinned);
+    EXPECT_EQ(anchoredLeadTargetNs(pinned, k_snap, s), pinned);
+    EXPECT_EQ(anchoredLeadTargetNs(pinned + 50 * k_tick, k_snap, s), pinned);
 }
 
 }  // namespace
