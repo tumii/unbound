@@ -3958,5 +3958,54 @@ TEST(TutorialDirectorPopupTest, SmokeNameToLoadoutSeesThePhasePopupsInOrder) {
     EXPECT_EQ(countOf(lines, substitutedMessage(h, tutorial::Phase::k_name)), 0);
 }
 
+// A slot switch on the tick after the disc grant holds: the grant is an entry effect, applied once.
+TEST(TutorialDirectorTest, ASlotSwitchRightAfterTheDiscGrantSticks) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_disc);
+    h.tick();
+    std::optional<PlayerState> ego = h.ego();
+    ASSERT_TRUE(ego.has_value());
+    ASSERT_EQ(ego->live.slots.current, 2) << "test premise: the grant made the disc current";
+    ASSERT_NE(ego->spawn.loadout.weapons[1], weapon::WeaponType::k_none)
+        << "test premise: slot 1 holds the revolver";
+    PlayerInputState pick;
+    pick.intents.select_slot = std::uint8_t{1};
+    h.tick(pick);
+    for (int t = 0; t < 120; ++t) h.tick();
+    ego = h.ego();
+    ASSERT_TRUE(ego.has_value());
+    EXPECT_EQ(ego->live.slots.current, 1);
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_disc) << "no phase entry re-granted";
+}
+
+// A slot switch while still standing on the booth that just equipped holds: a booth applies on
+// entry only.
+TEST(TutorialDirectorArmoryTest, ASlotSwitchWhileStandingOnTheBoothThatEquippedSticks) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_booths);
+    if (HasFatalFailure()) return;
+    stepOntoBooth(h, weaponBooth(W::k_pistol));
+    if (HasFatalFailure()) return;
+    ASSERT_EQ(h.ego()->live.slots.current, k_w1_slot) << "test premise: the booth equipped";
+    std::optional<std::uint8_t> other;
+    for (InventorySlot const s :
+         {InventorySlot::k_weapon_2, InventorySlot::k_weapon_3, InventorySlot::k_weapon_4}) {
+        auto const i = static_cast<std::size_t>(s);
+        if (!other && h.ego()->spawn.loadout.weapons[i] != weapon::WeaponType::k_none) {
+            other = static_cast<std::uint8_t>(i);
+        }
+    }
+    ASSERT_TRUE(other.has_value()) << "test premise: a second numbered slot is occupied";
+    W const other_weapon = h.ego()->spawn.loadout.weapons[*other];
+    PlayerInputState pick;
+    pick.intents.select_slot = *other;
+    h.tick(pick);
+    for (int t = 0; t < 120; ++t) h.tick();
+    std::optional<PlayerState> const ego = h.ego();
+    ASSERT_TRUE(ego.has_value());
+    EXPECT_EQ(ego->live.slots.current, *other);
+    EXPECT_EQ(ego->spawn.loadout.weapons[*other], other_weapon);
+}
+
 }  // namespace
 }  // namespace unbound::tutorial
