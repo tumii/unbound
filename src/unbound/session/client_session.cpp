@@ -28,6 +28,7 @@
 #include "src/unbound/audio/sound_queue.hpp"
 #include "src/unbound/client/game_client.hpp"
 #include "src/unbound/client/input_lead.hpp"
+#include "src/unbound/client/input_uplink.hpp"
 #include "src/unbound/client/remote_explosion_feed.hpp"
 #include "src/unbound/client/remote_projectile_reconstructor.hpp"
 #include "src/unbound/net/game_events.hpp"
@@ -385,6 +386,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                     joiner_link.local_id = decodeWelcomeAgentId(datagram);
                     setClientReplayViewer(replay, joiner_link.local_id);
                     WorldState world = decodeWelcomeWorld(datagram);
+                    next_action_seq =
+                        std::max(next_action_seq, decodeWelcomeActionSeqFloor(datagram));
                     client.emplace(shared_active_map(), joiner_link.local_id, world,
                                    k_input_log_capacity, next_action_seq);
                     client->setRemoteRoundSource(RemoteRoundSource::k_feed);
@@ -505,11 +508,15 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // within the smoothed round trip plus a grace (setRoundTrip).
     // Reliable one-shot sub-stream: unwraps the host's bundles (hit confirms,
     // game events, action verdicts, ...) and acks them. Its clock is this loop's own iteration
-    // count -- the stream never reads a wall clock. Every payload goes out again on the joined
-    // client's early schedule, so a lost authored action still lands inside the late window;
-    // payloads past their schedule ride along with a younger payload's first send or early
-    // copies, then follow the ping-fed round-trip timeout.
+    // count -- the stream never reads a wall clock. Spawn requests, chat lines, team picks and
+    // ballots go out again on the joined client's early schedule; payloads past their schedule
+    // ride along with a younger payload's first send or early copies, then follow the ping-fed
+    // round-trip timeout. Authored actions never ride it: see `outbox`.
     ReliableStream reliable{joinedClientReliableConfig(), joiner_link.stream_epoch};
+    // The authored actions the host has not acknowledged: every k_inputs datagram carries them
+    // until an applied snapshot's actions_received or a verdict covers them, or the late window
+    // closes, so a lost datagram delays an action by one tick and nothing else holds it back.
+    ActionOutbox outbox;
     SpawnRetry spawn_retry;
     std::int64_t reliable_now_ticks = 0;
     // Its true rounds (projectiles()) are recorded; the view, the round ledger and the sound scene
@@ -520,12 +527,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // rounds (see client/remote_explosion_feed.hpp). Drawn on the catch-up clock (presented()),
     // recorded at the true stamps (explosions()).
     RemoteExplosionFeed remote_explosions;
-    // Redundant input buffer: we send the last N *stamped* inputs every packet
-    // so the server can reconstruct every one despite loss/reorder (tick-tags
-    // dedupe re-sends). Without this, a single-tick event -- a disc click's
-    // fire edge -- is routinely dropped, while a held signal (chaingun)
-    // survives.
-    constexpr std::size_t k_input_redundancy = 8;
+    // Redundant input buffer: every k_inputs carries the last inputRedundancyTicks(round_trip)
+    // *stamped* controls (tick tags dedupe re-sends), every copy that can still reach the host
+    // before it produces its tick, so a control survives the loss of a few datagrams in a row.
     std::deque<PlayerControls> input_history;
     CorrectionSmoother smoother;
     OwnRoundOffsets own_round_offsets;
@@ -619,6 +623,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             profile::Scope const reconcile_scope("session.client_reconcile");
             client->applySnapshot(snapshot, full, received.actions_received, received.complete);
         }
+        outbox.acknowledge(received.actions_received);
+        outbox.expire(snapshot.tick);
         auto const after = localAgentPositionMm(client->state(), joiner_link.local_id);
         remote_corrections.onReconcile(before_all, agentPositionsMm(client->state()),
                                        joiner_link.local_id);
@@ -746,7 +752,12 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         // processed first -- a no-op once the right map is already loaded.
                         reload_map_for(last_announced_map_name);
                         if (client) next_action_seq = client->nextActionSeq();
-                        if (was_reconnect || was_map_change) agent_loadouts.clear();
+                        next_action_seq =
+                            std::max(next_action_seq, decodeWelcomeActionSeqFloor(datagram));
+                        if (was_reconnect || was_map_change) {
+                            agent_loadouts.clear();
+                            outbox.clear();
+                        }
                         // The Welcome carries only our own agent and the flags: within the same
                         // session every other agent, deployable and rubber patch carries over
                         // from the last snapshot, so nothing blinks out on a respawn.
@@ -1062,7 +1073,16 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                     case MessageType::k_action_verdicts:
                         // The host's answers about our authored actions: a late one replays at
                         // its applied tick, a refused one (and its predicted rounds) goes now.
-                        if (client) client->applyVerdicts(decodeActionVerdicts(datagram));
+                        // Each verdict also acknowledges: the host took that run, so its watermark
+                        // reaches the batch's highest seq.
+                        {
+                            std::vector<ActionVerdict> const verdicts =
+                                decodeActionVerdicts(datagram);
+                            for (ActionVerdict const& verdict : verdicts) {
+                                outbox.acknowledge(verdict.seq);
+                            }
+                            if (client) client->applyVerdicts(verdicts);
+                        }
                         break;
                     case MessageType::k_join_refused:
                         // Refused mid-session: a kick delivered through the reliable
@@ -1376,17 +1396,18 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                                    predicted.actions.end());
                 own_bounces.insert(own_bounces.end(), predicted.bounces.begin(),
                                    predicted.bounces.end());
-                while (input_history.size() > k_input_redundancy) input_history.pop_front();
-                // The tick's authored actions ride the reliable stream (resent on the early
-                // schedule until acked), one k_actions message per predicted tick that acted.
-                if (!predicted.actions.empty()) reliable.send(encodeActions(predicted.actions));
+                while (std::cmp_greater(input_history.size(), inputRedundancyTicks(round_trip))) {
+                    input_history.pop_front();
+                }
+                outbox.add(predicted.actions);
             }
             predict_scope.reset();
-            // Ship the last N stamped controls (redundant) so the server never
-            // misses one; duplicate tags collapse server-side.
+            // Ship the recent stamped controls (redundant) and every unacknowledged action;
+            // duplicate tags and seqs collapse server-side.
             if (!input_history.empty()) {
                 link.send(encodeInputs(
-                    std::vector<PlayerControls>(input_history.begin(), input_history.end())));
+                    std::vector<PlayerControls>(input_history.begin(), input_history.end()),
+                    outbox.held(), joiner_link.map_generation));
             }
             for (std::vector<std::byte>& outgoing : reliable.drainOutgoing(reliable_now_ticks)) {
                 link.send(std::move(outgoing));
