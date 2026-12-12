@@ -11,6 +11,7 @@
 #include "src/unbound/net/fragment.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/sync/varint.hpp"
+#include "unbound/state/agent_identity.hpp"
 
 namespace unbound {
 
@@ -170,5 +171,54 @@ inline constexpr std::size_t k_stats_row_max_bytes =
 
 /// \brief Stats rows name the same entry when their agent_id is equal. Pure.
 [[nodiscard]] bool sameStatsRow(ScoreEntryData const& a, ScoreEntryData const& b);
+
+/// \brief The most bytes one roster row takes: a 10-byte agent id varint, six colour bytes,
+///   the name length and k_max_player_name_bytes.
+inline constexpr std::size_t k_roster_row_max_bytes =
+    k_max_varint_bytes + 7 + k_max_player_name_bytes;
+
+/// \brief The first k_max_rows_per_set of `rows`, in order, as k_roster_batch datagrams
+///   (packRowBatches). A row: `varint agent_id`, body r, g, b, effect r, g, b (u8 each),
+///   `u8 name length` and the name truncated to k_max_player_name_bytes. uid and alpha are not
+///   carried. Pure.
+/// \pre max_datagram_bytes >= k_row_batch_header_max_bytes + k_roster_row_max_bytes.
+[[nodiscard]] std::vector<std::vector<std::byte>> encodeRosterBatches(
+    std::span<AgentIdentity const> rows, std::uint32_t set,
+    std::size_t max_datagram_bytes = k_max_whole_payload_bytes);
+
+/// \brief The batch encodeRosterBatches wrote: agent ids, colours and names as encoded (names
+///   truncated), alpha 255, uid 0.
+/// \throws std::runtime_error as readRowBatchHeader, and on truncation inside a row, a
+///   malformed varint, or a name length above k_max_player_name_bytes. Bytes after the last
+///   row are ignored.
+[[nodiscard]] RowBatch<AgentIdentity> decodeRosterBatch(std::vector<std::byte> const& datagram);
+
+/// \brief Roster rows name the same entry when their agent_id is equal. Pure.
+[[nodiscard]] bool sameRosterRow(AgentIdentity const& a, AgentIdentity const& b);
+
+/// \brief The most bytes one spawn-marker row takes: three 10-byte varints (agent id, x, y),
+///   two 5-byte varints (the directions; 5 is the most a 32-bit value's varint takes), team and
+///   suit.
+inline constexpr std::size_t k_spawn_marker_row_max_bytes = 3 * k_max_varint_bytes + 2 * 5 + 2;
+
+/// \brief The first k_max_rows_per_set of `rows`, in order, as k_spawn_markers_batch datagrams
+///   (packRowBatches). A row: `varint agent_id | u8 team_id | zigzag x_mm | zigzag y_mm |
+///   zigzag dir_x_milli | zigzag dir_y_milli | u8 suit`. Pure.
+/// \pre max_datagram_bytes >= k_row_batch_header_max_bytes + k_spawn_marker_row_max_bytes.
+[[nodiscard]] std::vector<std::vector<std::byte>> encodeSpawnMarkerBatches(
+    std::span<SpawnMarkerEntryData const> rows, std::uint32_t set,
+    std::size_t max_datagram_bytes = k_max_whole_payload_bytes);
+
+/// \brief The batch encodeSpawnMarkerBatches wrote: every field of every row as encoded.
+/// \throws std::runtime_error as readRowBatchHeader, and on truncation inside a row, a
+///   malformed varint, an x_mm or y_mm magnitude above k_max_wire_coordinate_mm, a direction
+///   outside int32, or a suit byte >= SuitType::k_count. Bytes after the last row are ignored.
+[[nodiscard]] RowBatch<SpawnMarkerEntryData> decodeSpawnMarkerBatch(
+    std::vector<std::byte> const& datagram);
+
+/// \brief Spawn-marker rows name the same entry when their agent_id is equal and, when that id
+///   is k_unspawned_agent_id (several joiners without an id share it), also their team_id,
+///   x_mm, y_mm, dir_x_milli, dir_y_milli and suit are. Pure.
+[[nodiscard]] bool sameSpawnMarkerRow(SpawnMarkerEntryData const& a, SpawnMarkerEntryData const& b);
 
 }  // namespace unbound
