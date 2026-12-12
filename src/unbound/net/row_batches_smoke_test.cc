@@ -10,11 +10,13 @@
 #include <map>
 #include <random>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "gtest/gtest.h"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/row_batches.hpp"
+#include "unbound/state/agent_identity.hpp"
 
 namespace unbound {
 namespace {
@@ -110,6 +112,154 @@ TEST(RowBatchesSmokeTest, LossyReorderedStatsSetsKeepEachRowAtItsNewestArrival) 
     EXPECT_TRUE(replayed);
     EXPECT_GT(completed, 0);
     EXPECT_GT(dropped, 0) << "the seeded draw should drop at least one batch";
+}
+
+// Roster and spawn-marker rows through their codecs, a lossy delivery (one set reversed) and one
+// assembler each, while one agent leaves, one renames and one joiner without an agent id moves.
+
+constexpr std::uint64_t k_leaver = 10;
+constexpr std::uint32_t k_leave_set = 4;
+constexpr std::uint64_t k_renamer = 20;
+constexpr std::uint32_t k_rename_set = 6;
+constexpr std::size_t k_sentinel_rows = 3;
+
+/// The roster of `set`: agents 1..k_agents (k_leaver gone from k_leave_set on), each colour
+/// naming the set; k_renamer's name changes at k_rename_set.
+std::vector<AgentIdentity> rosterOf(std::uint32_t set) {
+    std::vector<AgentIdentity> rows;
+    for (std::uint64_t id = 1; id <= k_agents; ++id) {
+        if (id == k_leaver && set >= k_leave_set) continue;
+        std::string name(k_max_player_name_bytes, static_cast<char>('a' + (id % 26)));
+        if (id == k_renamer && set >= k_rename_set) name = "renamed";
+        rows.push_back({.agent_id = id,
+                        .name = std::move(name),
+                        .body_color = {static_cast<std::uint8_t>(set), 1, 2, 255},
+                        .effect_color = {3, 4, static_cast<std::uint8_t>(id), 255}});
+    }
+    return rows;
+}
+
+/// The markers of `set`: k_agents rows, the first k_sentinel_rows without an agent id (the last
+/// of them moving every set), the others' x naming the set; k_leaver gone from k_leave_set on.
+std::vector<SpawnMarkerEntryData> markersOf(std::uint32_t set) {
+    std::vector<SpawnMarkerEntryData> rows;
+    for (std::uint64_t i = 1; i <= k_agents; ++i) {
+        bool const sentinel = i <= k_sentinel_rows;
+        if (i == k_leaver && set >= k_leave_set) continue;
+        std::int64_t x =
+            (static_cast<std::int64_t>(set) * k_set_stride) + static_cast<std::int64_t>(i);
+        if (sentinel)
+            x = i == k_sentinel_rows ? -static_cast<std::int64_t>(set)
+                                     : -100 * static_cast<std::int64_t>(i);
+        rows.push_back({.agent_id = sentinel ? k_unspawned_agent_id : i,
+                        .team_id = static_cast<std::uint8_t>(i % 3),
+                        .marker = {.x_mm = x, .y_mm = static_cast<std::int64_t>(i)}});
+    }
+    return rows;
+}
+
+bool sameRoster(AgentIdentity const& a, AgentIdentity const& b) {
+    return a.agent_id == b.agent_id && a.name == b.name && a.body_color == b.body_color &&
+           a.effect_color == b.effect_color;
+}
+
+bool sameMarker(SpawnMarkerEntryData const& a, SpawnMarkerEntryData const& b) {
+    return a.agent_id == b.agent_id && a.team_id == b.team_id && a.marker.x_mm == b.marker.x_mm &&
+           a.marker.y_mm == b.marker.y_mm && a.marker.dir_x_milli == b.marker.dir_x_milli &&
+           a.marker.dir_y_milli == b.marker.dir_y_milli && a.marker.suit == b.marker.suit;
+}
+
+/// Delivers sets 1..k_sets of one kind and checks the assembler's table after every batch.
+/// `rows_of(set)` gives a set's rows, `encode`/`decode` the codec, `same_row` the kind's
+/// same...Row and `equal` field equality. On completion the table holds exactly the set's rows
+/// (each matched once by same_row and equal in every field); otherwise a row whose entry arrived
+/// since the last completed set equals that entry's newest arrival, and every other row is the
+/// last completed set's (so at most one completed set old).
+template <class Row, class RowsOf, class Encode, class Decode>
+void deliverSets(RowsOf rows_of, Encode encode, Decode decode,
+                 bool (*same_row)(Row const&, Row const&), bool (*equal)(Row const&, Row const&),
+                 std::size_t max_datagram_bytes) {
+    std::mt19937 rng(20261213);
+    std::bernoulli_distribution drop(0.05);
+    RowBatchAssembler<Row> assembler(same_row);
+    std::vector<Row> since_completion;  // every row delivered since the last completed set
+    std::vector<Row> last_completed;    // the rows of the last completed set
+    int completed = 0;
+    int dropped = 0;
+    for (std::uint32_t set = 1; set <= k_sets; ++set) {
+        SCOPED_TRACE(set);
+        std::vector<Row> const rows = rows_of(set);
+        std::vector<std::vector<std::byte>> batches = encode(rows, set, max_datagram_bytes);
+        ASSERT_GE(batches.size(), 3U) << "each set must span at least three batches";
+        if (set == k_reversed_set) std::ranges::reverse(batches);
+        for (std::vector<std::byte> const& dg : batches) {
+            if (drop(rng)) {
+                ++dropped;
+                continue;
+            }
+            RowBatch<Row> const batch = decode(dg);
+            RowBatchOutcome const outcome = assembler.add(batch);
+            ASSERT_NE(outcome, RowBatchOutcome::k_ignored);
+            std::vector<Row> const& table = assembler.table();
+            if (outcome == RowBatchOutcome::k_completed) {
+                ++completed;
+                ASSERT_EQ(table.size(), rows.size());
+                for (Row const& want : rows) {
+                    EXPECT_EQ(std::ranges::count_if(
+                                  table, [&](Row const& r) { return same_row(r, want); }),
+                              1);
+                    EXPECT_EQ(
+                        std::ranges::count_if(table, [&](Row const& r) { return equal(r, want); }),
+                        1);
+                }
+                since_completion.clear();
+                last_completed = rows;
+                continue;
+            }
+            since_completion.insert(since_completion.end(), batch.rows.begin(), batch.rows.end());
+            for (Row const& r : table) {
+                // The newest delivered row of the same entry, if any arrived since completion.
+                auto const newest =
+                    std::ranges::find_if(since_completion.rbegin(), since_completion.rend(),
+                                         [&](Row const& d) { return same_row(d, r); });
+                if (newest != since_completion.rend()) {
+                    EXPECT_TRUE(equal(r, *newest)) << "a merged row is its entry's newest arrival";
+                } else {
+                    EXPECT_TRUE(std::ranges::any_of(last_completed, [&](Row const& p) {
+                        return equal(p, r);
+                    })) << "a row not merged since is the last completed set's";
+                }
+            }
+        }
+    }
+    EXPECT_GT(completed, 0);
+    EXPECT_GT(dropped, 0) << "the seeded draw should drop at least one batch";
+}
+
+/// A datagram size that holds `rows` of the largest rows (the smoke asserts it cuts each set
+/// into at least three batches).
+constexpr std::size_t datagramFor(std::size_t row_max_bytes, std::size_t rows) {
+    return k_row_batch_header_max_bytes + (rows * row_max_bytes);
+}
+
+TEST(RowBatchesSmokeTest, LossyRosterSetsWithALeaverAndARenameConverge) {
+    deliverSets<AgentIdentity>(
+        rosterOf,
+        [](std::vector<AgentIdentity> const& rows, std::uint32_t set, std::size_t max) {
+            return encodeRosterBatches(rows, set, max);
+        },
+        [](std::vector<std::byte> const& dg) { return decodeRosterBatch(dg); }, &sameRosterRow,
+        &sameRoster, datagramFor(k_roster_row_max_bytes, 20));
+}
+
+TEST(RowBatchesSmokeTest, LossyMarkerSetsWithALeaverAndAMovingJoinerWithoutAnIdConverge) {
+    deliverSets<SpawnMarkerEntryData>(
+        markersOf,
+        [](std::vector<SpawnMarkerEntryData> const& rows, std::uint32_t set, std::size_t max) {
+            return encodeSpawnMarkerBatches(rows, set, max);
+        },
+        [](std::vector<std::byte> const& dg) { return decodeSpawnMarkerBatch(dg); },
+        &sameSpawnMarkerRow, &sameMarker, datagramFor(k_spawn_marker_row_max_bytes, 2));
 }
 
 }  // namespace

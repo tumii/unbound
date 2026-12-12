@@ -1175,24 +1175,37 @@ GameVersion decodeJoinRefusedVersion(std::vector<std::byte> const& datagram) {
     return *version;
 }
 
+namespace {
+/// \brief Reads the varint at `pos` of `datagram`, advancing `pos`.
+/// \throws std::runtime_error with `truncated` when the datagram ends before the varint's last
+///   byte (within k_max_varint_bytes), and as readVarint on a malformed varint.
+std::uint64_t readFieldVarint(std::vector<std::byte> const& datagram, std::size_t& pos,
+                              char const* truncated) {
+    for (std::size_t i = 0; i < k_max_varint_bytes; ++i) {
+        if (pos + i >= datagram.size()) throw std::runtime_error(truncated);
+        if ((static_cast<std::uint8_t>(datagram[pos + i]) & 0x80U) == 0) break;
+    }
+    return readVarint(std::span<std::byte const>{datagram}, pos);
+}
+}  // namespace
+
 std::vector<std::byte> encodeMatchState(MatchStateData const& state) {
     std::vector<std::byte> payload;
     payload.push_back(static_cast<std::byte>(static_cast<std::uint8_t>(state.mode)));
     payload.push_back(static_cast<std::byte>(static_cast<std::uint8_t>(state.phase)));
-    putU64le(payload, static_cast<std::uint64_t>(state.phase_ends_ns));
-    for (std::int64_t score : state.team_scores)
-        putU64le(payload, static_cast<std::uint64_t>(score));
-    putU64le(payload, static_cast<std::uint64_t>(state.round_index));
+    appendZigzagVarint(payload, state.phase_ends_ns);
+    for (std::int64_t score : state.team_scores) appendZigzagVarint(payload, score);
+    appendVarint(payload, state.round_index);
     payload.push_back(static_cast<std::byte>(state.team_count));
     std::size_t const queued = std::min<std::size_t>(state.queue.size(), 255);
     payload.push_back(static_cast<std::byte>(static_cast<std::uint8_t>(queued)));
-    for (std::size_t i = 0; i < queued; ++i) putU64le(payload, state.queue[i]);
+    for (std::size_t i = 0; i < queued; ++i) appendVarint(payload, state.queue[i]);
     std::size_t const zones = std::min<std::size_t>(state.zone_owners.size(), 255);
     payload.push_back(static_cast<std::byte>(static_cast<std::uint8_t>(zones)));
     for (std::size_t i = 0; i < zones; ++i) {
         payload.push_back(static_cast<std::byte>(state.zone_owners[i]));
     }
-    putU32le(payload, state.mode_changes);
+    appendVarint(payload, state.mode_changes);
     payload.push_back(static_cast<std::byte>(static_cast<std::uint8_t>(state.overtime)));
     for (std::uint8_t const thirds : state.suit_cap_thirds) {
         payload.push_back(static_cast<std::byte>(thirds));
@@ -1204,30 +1217,35 @@ std::vector<std::byte> encodeMatchState(MatchStateData const& state) {
         std::vector<std::uint64_t> const& line = state.shootout_lines[team];
         std::size_t const shown = std::min<std::size_t>(line.size(), 255);
         payload.push_back(static_cast<std::byte>(static_cast<std::uint8_t>(shown)));
-        for (std::size_t i = 0; i < shown; ++i) putU64le(payload, line[i]);
+        for (std::size_t i = 0; i < shown; ++i) appendVarint(payload, line[i]);
     }
     return withType(MessageType::k_match_state, std::move(payload));
 }
 
 MatchStateData decodeMatchState(std::vector<std::byte> const& datagram) {
     requireType(datagram, MessageType::k_match_state);
+    char const* const truncated = "net message: truncated match state";
     std::size_t pos = 1;
     auto const u8 = [&]() -> std::uint8_t {
-        if (pos >= datagram.size()) throw std::runtime_error("net message: truncated match state");
+        if (pos >= datagram.size()) throw std::runtime_error(truncated);
         return static_cast<std::uint8_t>(datagram[pos++]);
+    };
+    auto const varint = [&]() { return readFieldVarint(datagram, pos, truncated); };
+    auto const u32 = [&](char const* what) {
+        std::uint64_t const v = varint();
+        if (v > std::numeric_limits<std::uint32_t>::max()) throw std::runtime_error(what);
+        return static_cast<std::uint32_t>(v);
     };
     MatchStateData state;
     state.mode = static_cast<ModeKind>(u8());
     state.phase = static_cast<MatchPhase>(u8());
-    state.phase_ends_ns = static_cast<std::int64_t>(getU64le(datagram, &pos));
-    for (std::int64_t& score : state.team_scores) {
-        score = static_cast<std::int64_t>(getU64le(datagram, &pos));
-    }
-    state.round_index = static_cast<std::uint32_t>(getU64le(datagram, &pos));
+    state.phase_ends_ns = unzigzag(varint());
+    for (std::int64_t& score : state.team_scores) score = unzigzag(varint());
+    state.round_index = u32("net message: match state round index above u32");
     state.team_count = u8();
     std::uint8_t const queued = u8();
     state.queue.reserve(queued);
-    for (std::uint8_t i = 0; i < queued; ++i) state.queue.push_back(getU64le(datagram, &pos));
+    for (std::uint8_t i = 0; i < queued; ++i) state.queue.push_back(varint());
     std::uint8_t const zone_count = u8();
     state.zone_owners.reserve(zone_count);
     for (std::uint8_t i = 0; i < zone_count; ++i) {
@@ -1237,7 +1255,7 @@ MatchStateData decodeMatchState(std::vector<std::byte> const& datagram) {
         }
         state.zone_owners.push_back(owner);
     }
-    state.mode_changes = getU32le(datagram, &pos);
+    state.mode_changes = u32("net message: match state mode changes above u32");
     std::uint8_t const overtime = u8();
     if (overtime >= k_overtime_kind_count) {
         throw std::runtime_error("net message: invalid overtime kind");
@@ -1252,9 +1270,7 @@ MatchStateData decodeMatchState(std::vector<std::byte> const& datagram) {
     for (std::size_t team = 1; team <= k_max_teams; ++team) {
         std::uint8_t const shown = u8();
         state.shootout_lines[team].reserve(shown);
-        for (std::uint8_t i = 0; i < shown; ++i) {
-            state.shootout_lines[team].push_back(getU64le(datagram, &pos));
-        }
+        for (std::uint8_t i = 0; i < shown; ++i) state.shootout_lines[team].push_back(varint());
     }
     return state;
 }
@@ -1381,30 +1397,37 @@ ChatLine decodeChatLine(std::vector<std::byte> const& datagram) {
 std::vector<std::byte> encodeMatchEvent(MatchEventData const& event) {
     std::vector<std::byte> payload;
     payload.push_back(static_cast<std::byte>(static_cast<std::uint8_t>(event.kind)));
-    putU64le(payload, event.round_index);
-    putU64le(payload, event.subject_agent);
-    putU64le(payload, event.other_agent);
+    appendVarint(payload, event.round_index);
+    appendVarint(payload, event.subject_agent);
+    appendVarint(payload, event.other_agent);
     payload.push_back(static_cast<std::byte>(event.winner_team));
     payload.push_back(static_cast<std::byte>(event.detail));
-    putU64le(payload, static_cast<std::uint64_t>(static_cast<std::uint32_t>(event.value)));
-    putU64le(payload, static_cast<std::uint64_t>(event.distance_mm));
+    appendZigzagVarint(payload, event.value);
+    appendVarint(payload, static_cast<std::uint64_t>(static_cast<std::int64_t>(event.distance_mm)));
     return withType(MessageType::k_match_event, std::move(payload));
 }
 
 MatchEventData decodeMatchEvent(std::vector<std::byte> const& datagram) {
     requireType(datagram, MessageType::k_match_event);
-    if (datagram.size() < 1 + 1 + 8 * 3 + 1 + 1 + 8 + 8)
-        throw std::runtime_error("net message: truncated match event");
+    char const* const truncated = "net message: truncated match event";
     std::size_t pos = 1;
-    auto const kind = static_cast<std::uint8_t>(datagram[pos++]);
+    auto const u8 = [&]() -> std::uint8_t {
+        if (pos >= datagram.size()) throw std::runtime_error(truncated);
+        return static_cast<std::uint8_t>(datagram[pos++]);
+    };
+    auto const varint = [&]() { return readFieldVarint(datagram, pos, truncated); };
+    std::uint8_t const kind = u8();
     if (kind > static_cast<std::uint8_t>(MatchEventKind::k_flag_denial))
         throw std::runtime_error("net message: bad match event kind");
     MatchEventData event;
     event.kind = static_cast<MatchEventKind>(kind);
-    event.round_index = static_cast<std::uint32_t>(getU64le(datagram, &pos));
-    event.subject_agent = getU64le(datagram, &pos);
-    event.other_agent = getU64le(datagram, &pos);
-    event.winner_team = static_cast<std::uint8_t>(datagram[pos++]);
+    std::uint64_t const round_index = varint();
+    if (round_index > std::numeric_limits<std::uint32_t>::max())
+        throw std::runtime_error("net message: match event round index above u32");
+    event.round_index = static_cast<std::uint32_t>(round_index);
+    event.subject_agent = varint();
+    event.other_agent = varint();
+    event.winner_team = u8();
     // k_team_joined alone may name the spectator sentinel (spectating is not a numbered team);
     // every other kind's winner_team must be a real team id.
     bool const spectating_ok =
@@ -1412,8 +1435,12 @@ MatchEventData decodeMatchEvent(std::vector<std::byte> const& datagram) {
     if (!spectating_ok && event.winner_team > k_max_teams) {
         throw std::runtime_error("net message: bad team id");
     }
-    event.detail = static_cast<std::uint8_t>(datagram[pos++]);
-    event.value = static_cast<std::int32_t>(static_cast<std::uint32_t>(getU64le(datagram, &pos)));
+    event.detail = u8();
+    std::int64_t const value = unzigzag(varint());
+    if (value < std::numeric_limits<std::int32_t>::min() ||
+        value > std::numeric_limits<std::int32_t>::max())
+        throw std::runtime_error("net message: match event value outside int32");
+    event.value = static_cast<std::int32_t>(value);
     if (event.kind == MatchEventKind::k_kill && event.value != 0 &&
         event.value != k_kill_value_midair) {
         throw std::runtime_error("net message: bad kill value");
@@ -1421,7 +1448,7 @@ MatchEventData decodeMatchEvent(std::vector<std::byte> const& datagram) {
     if (event.kind == MatchEventKind::k_flag_denial && event.detail > 1) {
         throw std::runtime_error("net message: bad flag denial");
     }
-    std::uint64_t const distance = getU64le(datagram, &pos);
+    std::uint64_t const distance = varint();
     if (distance > static_cast<std::uint64_t>(std::numeric_limits<std::int32_t>::max())) {
         throw std::runtime_error("net message: bad event distance");
     }
