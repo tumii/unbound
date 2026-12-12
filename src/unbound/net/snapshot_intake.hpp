@@ -46,8 +46,8 @@ class SnapshotIntake {
     /// \throws std::runtime_error as decodeSnapshotPartHeader; when the datagram is longer than
     ///   k_max_snapshot_part_bytes; when holding it would make its tick's held bytes exceed
     ///   k_max_snapshot_tick_bytes; or when the part's count, base_tick_ns, rounds_base_tick_ns
-    ///   or actions_received differ from a held part of the same tick. A part that throws is not
-    ///   held.
+    ///   actions_received or uplink_slack_ticks differ from a held part of the same tick. A part
+    ///   that throws is not held.
     void add(std::vector<std::byte> datagram);
 
     /// \brief Takes the map generation parts must carry to be held. When `generation` differs

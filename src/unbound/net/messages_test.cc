@@ -3011,7 +3011,7 @@ TEST(SnapshotPartTest, HeaderBytesDoNotDependOnIndexOrCount) {
 }
 
 /// Every varint at its longest: zigzag tick, base difference and rounds base difference of 10
-/// bytes, actions_received + 1 of 10 bytes, generation of 5 bytes.
+/// bytes, actions_received + 1 of 10 bytes, generation of 5 bytes, uplink slack of 2 bytes.
 SnapshotPartHeader extremePartHeader() {
     return {.tick_ns = std::numeric_limits<std::int64_t>::min(),
             .base_tick_ns = 0,
@@ -3019,7 +3019,8 @@ SnapshotPartHeader extremePartHeader() {
             .index = 254,
             .count = 255,
             .map_generation = UINT32_MAX,
-            .rounds_base_tick_ns = 0};
+            .rounds_base_tick_ns = 0,
+            .uplink_slack_ticks = -127};
 }
 
 TEST(SnapshotPartTest, AnExtremeHeaderAttainsTheMaximum) {
@@ -3029,7 +3030,7 @@ TEST(SnapshotPartTest, AnExtremeHeaderAttainsTheMaximum) {
 }
 
 TEST(SnapshotPartTest, RejectsEachUndefinedFlagsBit) {
-    for (int bit = 2; bit <= 7; ++bit) {
+    for (int bit = 3; bit <= 7; ++bit) {
         SCOPED_TRACE(bit);
         // partWithByte's header has a base, so bit 0 stays set.
         expectPartRejected(partWithByte(1, 1 | (1 << bit)));

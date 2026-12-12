@@ -42,7 +42,8 @@ std::optional<DecodedSnapshot> SnapshotBaselines::decode(
     for (auto const& [header, part] : headed) {
         if (header.tick_ns != first.tick_ns || header.base_tick_ns != first.base_tick_ns ||
             header.rounds_base_tick_ns != first.rounds_base_tick_ns ||
-            header.actions_received != first.actions_received || header.count != first.count) {
+            header.actions_received != first.actions_received ||
+            header.uplink_slack_ticks != first.uplink_slack_ticks || header.count != first.count) {
             throw std::runtime_error("SnapshotBaselines::decodeParts: part headers disagree");
         }
     }
@@ -82,6 +83,7 @@ std::optional<DecodedSnapshot> SnapshotBaselines::decode(
     received.world = deserializeWorldState(joinSnapshotRecords(result.records), &received.sections,
                                            nullptr, &received.owner);
     received.actions_received = first.actions_received;
+    received.uplink_slack_ticks = first.uplink_slack_ticks;
     received.complete = headed.size() == first.count;
     return result;
 }

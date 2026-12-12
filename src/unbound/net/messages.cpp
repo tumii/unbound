@@ -344,7 +344,8 @@ namespace {
 void appendSnapshotPartHead(std::vector<std::byte>& out, SnapshotPartHeader const& header) {
     out.push_back(static_cast<std::byte>(MessageType::k_snapshot_part));
     out.push_back(static_cast<std::byte>((header.base_tick_ns.has_value() ? 1U : 0U) |
-                                         (header.rounds_base_tick_ns.has_value() ? 2U : 0U)));
+                                         (header.rounds_base_tick_ns.has_value() ? 2U : 0U) |
+                                         (header.uplink_slack_ticks.has_value() ? 4U : 0U)));
     appendZigzagVarint(out, header.tick_ns);
     if (header.base_tick_ns.has_value()) {
         appendZigzagVarint(
@@ -355,7 +356,7 @@ void appendSnapshotPartHead(std::vector<std::byte>& out, SnapshotPartHeader cons
 }
 
 /// \brief The bytes of a k_snapshot_part header after index and count: map_generation, then
-///   the optional rounds base difference.
+///   the optional rounds base difference, then the optional uplink slack.
 void appendSnapshotPartTail(std::vector<std::byte>& out, SnapshotPartHeader const& header) {
     appendVarint(out, header.map_generation);
     if (header.rounds_base_tick_ns.has_value()) {
@@ -363,6 +364,7 @@ void appendSnapshotPartTail(std::vector<std::byte>& out, SnapshotPartHeader cons
                                     static_cast<std::uint64_t>(header.tick_ns) -
                                     static_cast<std::uint64_t>(*header.rounds_base_tick_ns)));
     }
+    if (header.uplink_slack_ticks.has_value()) appendZigzagVarint(out, *header.uplink_slack_ticks);
 }
 
 }  // namespace
@@ -396,7 +398,7 @@ std::pair<SnapshotPartHeader, std::size_t> readSnapshotPartHeader(
     std::size_t pos = 1;
     if (pos >= datagram.size()) throw std::runtime_error("net message: truncated snapshot part");
     std::uint8_t const flags = static_cast<std::uint8_t>(datagram[pos++]);
-    if ((flags & ~std::uint8_t{3}) != 0)
+    if ((flags & ~std::uint8_t{7}) != 0)
         throw std::runtime_error("net message: snapshot part flags name an unknown field");
     if ((flags & 3U) == 2U)
         throw std::runtime_error("net message: snapshot part has a rounds base without a base");
@@ -419,6 +421,12 @@ std::pair<SnapshotPartHeader, std::size_t> readSnapshotPartHeader(
         std::uint64_t const back = static_cast<std::uint64_t>(readZigzagVarint(bytes, pos));
         header.rounds_base_tick_ns =
             static_cast<std::int64_t>(static_cast<std::uint64_t>(header.tick_ns) - back);
+    }
+    if ((flags & 4U) != 0) {
+        std::int64_t const slack = readZigzagVarint(bytes, pos);
+        if (slack < -127 || slack > 127)
+            throw std::runtime_error("net message: snapshot part uplink slack outside +-127");
+        header.uplink_slack_ticks = static_cast<std::int8_t>(slack);
     }
     if (header.count == 0) throw std::runtime_error("net message: snapshot part count 0");
     if (header.index >= header.count)
