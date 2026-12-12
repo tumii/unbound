@@ -130,6 +130,11 @@ Reliable payloads now travel in `k_reliable` bundles with a piggybacked cumulati
 MERGED 18dfb85, 1016 unit + 22 smoke pass, unused/dep/docs exit 0.
 Checklist: STATUS unchanged; status/network touched: reliable stream bullet; issues touched: 26-12-12-05 (chunk raw Welcome and snapshot part 0), 26-12-12-06 (host RTO starves without snapshot acks); PLAYTEST unchanged (P-NET-29 covers it); KEYS unchanged; MAP touched: net `reliable_bundle.hpp`; plan deleted, runway row touched; worktree removed; journals none.
 
+### PLAN-wire-transport-b (netcode feels-local, wire)
+The Hello carries a client nonce that becomes the joiner's stream epoch, every Welcome carries it, the client adopts only the newest epoch's Welcome, a same-nonce Hello keeps the stream, and `k_leave` releases a quitter at once; issue 26-11-04-15 (b) closed. One round: Doxygen wording and reflow (coder), and the outage smoke moved into the stale-Welcome window (tester); reviewer_high confirmed the smoke catches both mutations by reasoning, not by a mutated run. Nits left: the k_leave line is uncaptured in tests (sandbox), and one smoke assertion message overstates what it guards. coder_high 72 / 16.5 + 8 / 2.2 min; tester 38 / 6.8 + 5 / 1.6 min; reviewer_high 31 / 5.4 + 3 / 0.6 min; 22 files changed.
+MERGED 1827549, 1018 unit + 22 smoke pass, unused/dep/docs exit 0.
+Checklist: STATUS unchanged; status/network touched: Hello/Welcome epoch and leave sentences; issues touched: 26-11-04-15 item (b) removed; PLAYTEST touched: P-NET-07 (leave within a second); KEYS unchanged; MAP unchanged (no new header); plan deleted, runway row touched; worktree removed; journals none.
+
 ## Points of attention
 - From the hit-marker merge on, the developer asked for one lane at a time to save tokens: one plan in flight, its agents in sequence.
 
