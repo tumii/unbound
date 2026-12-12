@@ -1425,6 +1425,19 @@ Settings: two real machines on a LAN where possible, else `--host` + `--connect 
   - Remote disc knock (folds the remote-rounds-prediction knock check; joiner medium suit, `netem delay 100ms` on lo for 200 ms; `bots = 2`, `/force ready`; the host fires a spinfusor at the ground at the joiner's feet from 30-40 m, ten times standing and ten times while the joiner runs straight). Correct: the push starts the moment the blast is drawn at your feet, one smooth shove away from the blast; a disc fired from under 10 m may arrive as a short glide, and a direct body hit shoves at once with its blast drawn slightly after. Wrong: the blast shows first and the shove comes a moment later, or you glide sideways after the blast. Over-corrected: one disc pushes twice; a shove from a disc that burst more than 5 m away; jumping back to where you stood and being shoved again.
   - Prediction cost at 32 bots (`map_path = ubd_drop`, `game_mode = tdm`, `bots = 32`; joiner on the same machine at 0 ms, then 200 ms; 60 s of open battle each, joiner alive and fighting; F3 opens the Profile window): read the means of `session.client_reconcile` and `session.client_predict` at both pings, repeat on the remote-rounds-prediction merge's first parent, and report the four pairs. No bound: the developer decides whether the cheaper replay (audit #29b) comes next.
   - Own flag throw (200 ms, host config `game_mode = ctf`, `bots = 2`): take the enemy flag and throw it ahead while running after it, five times. Correct: the flag flies off and lands as on the host; it can be picked up only after the usual short delay. Wrong: the flag snaps back into your hands a moment after the throw.
+  - Lead comes back down after a spike:
+    - Setup: the step's host config and loopback setup; start the joiner from a terminal so its stdout is visible; medium suit.
+    - `sudo tc qdisc add dev lo root netem delay 30ms` (60 ms round trip). Play 20 s.
+    - `sudo tc qdisc change dev lo root netem delay 150ms` for 2 s while running, then `sudo tc qdisc change dev lo root netem delay 30ms`.
+    - Keep running, skiing, jetting and turning for 40 s, then `sudo tc qdisc del dev lo root`.
+    - Correct:
+      - within the 40 s the joiner's terminal prints one or more `[net] input lead shed by <x> ticks over <y> s` lines whose x add up to at least 7.8;
+      - throughout, own motion and turning are smooth: no stutter or hitch about once a second, no visible slow motion;
+      - jumps and dashes act at the press.
+    - Wrong: no such line within 40 s, or a hitch about once a second while lines are being printed.
+    - Over-corrected:
+      - a shed line with the delay left at 30 ms for a whole minute (repeat once without the spike);
+      - after a shed line, jumps or dashes pulled back a moment after the press, or own shots vanishing mid-flight.
 - P-NET-34 A joined client's keys behind a real round trip (unphotographed: needs a networked join). Machine A runs `./play --host` on `drop`; machine B runs `./play --connect <A's address>` over the Internet with an 80 ms or larger round trip (the HUD ping shows it). If only a LAN is available, add the delay with `tc qdisc add dev <if> root netem delay 50ms` on one machine. On B: run, strafe, jet, jump and dash for a minute, fire the disc launcher at a wall while moving, and switch weapons. Then watch A's agent run past while A changes direction.
   - Correct: B's own agent answers every key at once with no snap-back. Shots leave from where B's agent is. Weapon switches and dashes happen when pressed. A's agent moves smoothly, with occasional small corrections when A turns sharply.
   - Wrong: B's agent ignores keys for a moment, then snaps (rubber-banding). Jumps or dashes come late or not at all. Shots are refused or appear from a stale position.
