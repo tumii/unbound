@@ -2658,7 +2658,7 @@ TEST(SnapshotPartTest, RejectsADatagramOneByteShortOfTheHeader) {
     expectPartRejected(dg);
 }
 
-TEST(SnapshotPartTest, RejectsAFlagsBitThatNamesNoField) { expectPartRejected(partWithByte(1, 3)); }
+TEST(SnapshotPartTest, RejectsARoundsBaseWithoutABase) { expectPartRejected(partWithByte(1, 2)); }
 
 TEST(SnapshotPartTest, RejectsCountZero) { expectPartRejected(partWithByte(6, 0)); }
 
@@ -2753,7 +2753,8 @@ SnapshotPartHeader extremePartHeader() {
             .actions_received = std::numeric_limits<std::uint64_t>::max() - 1,
             .index = 254,
             .count = 255,
-            .map_generation = UINT32_MAX};
+            .map_generation = UINT32_MAX,
+            .rounds_base_tick_ns = 0};
 }
 
 TEST(SnapshotPartTest, AnExtremeHeaderAttainsTheMaximum) {
@@ -2763,7 +2764,7 @@ TEST(SnapshotPartTest, AnExtremeHeaderAttainsTheMaximum) {
 }
 
 TEST(SnapshotPartTest, RejectsEachUndefinedFlagsBit) {
-    for (int bit = 1; bit <= 7; ++bit) {
+    for (int bit = 2; bit <= 7; ++bit) {
         SCOPED_TRACE(bit);
         // partWithByte's header has a base, so bit 0 stays set.
         expectPartRejected(partWithByte(1, 1 | (1 << bit)));
