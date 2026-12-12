@@ -135,6 +135,11 @@ The Hello carries a client nonce that becomes the joiner's stream epoch, every W
 MERGED 1827549, 1018 unit + 22 smoke pass, unused/dep/docs exit 0.
 Checklist: STATUS unchanged; status/network touched: Hello/Welcome epoch and leave sentences; issues touched: 26-11-04-15 item (b) removed; PLAYTEST touched: P-NET-07 (leave within a second); KEYS unchanged; MAP unchanged (no new header); plan deleted, runway row touched; worktree removed; journals none.
 
+### PLAN-wire-transport-c (netcode feels-local, wire)
+The snapshot-part header is a flags byte plus varints with a documented extension rule, and stats go out as `k_stats_batch` row-batch sets per cadence through a reusable `RowBatchAssembler` (recordings keep whole `k_stats`); issue 26-10-26-05 closed. One round: the assembler forgot the newest set after completing one, so a late older or duplicated batch re-completed a stale table (reviewer defect, missed by the first tests); fixed and pinned by eight tests and a cross-set replay in the smoke. The plan's smoke bound "every row at most one set old" over-specified it (two losses in a row leave two sets). coder 42 / 14.7 + 3 / 3.9 min; tester 28 / 6.2 + 5 / 2.9 min; reviewer 18 / 1.9 + 3 / 0.4 min; 20 files changed.
+MERGED 5f7158c, 1020 unit + 22 smoke pass, unused/dep/docs exit 0.
+Checklist: STATUS unchanged; status/network touched: snapshot-part header, stats batches; issues touched: 26-10-26-05 deleted by the coder (no dangling link); PLAYTEST unchanged; KEYS unchanged; MAP touched: net `row_batches.hpp`; plan deleted, runway row touched; worktree removed; journals none.
+
 ## Points of attention
 - From the hit-marker merge on, the developer asked for one lane at a time to save tokens: one plan in flight, its agents in sequence.
 

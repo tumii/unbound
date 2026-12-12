@@ -30,7 +30,7 @@ One plan builds at a time; the only free lane is wire-snapshot-a.
 | - | `PLAN-wire-snapshot-a` | low | - | Touches only `src/unbound/sync/`; may run beside any plan, at the latest before #8. | Done.
 | 3 | `PLAN-wire-transport-a` | high | 1, 2 | Starts the no-build window (checkpoint W). Done; window W open. |
 | 4 | `PLAN-wire-transport-b` | high | 3 | Done. |
-| 5 | `PLAN-wire-transport-c` | normal | 4 | Owns the part-header extension rule (bit 1 wire-snapshot-b, bit 2 actions-in-inputs-c). |
+| 5 | `PLAN-wire-transport-c` | normal | 4 | Owns the part-header extension rule (bit 1 wire-snapshot-b, bit 2 actions-in-inputs-c). Done. |
 | 6 | `PLAN-wire-transport-d` | normal | 5 | Changes recorded match-state and match-event bytes (checkpoint R). |
 | 7 | `PLAN-wire-snapshot-b` | normal | 5, 6, wire-snapshot-a | |
 | 8 | `PLAN-actions-in-inputs-a` | high | 1, 3-7 | |
