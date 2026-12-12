@@ -124,6 +124,7 @@ cc_library(
         "//src/unbound/overview",
         "//src/unbound/sync:controls_batch",
         "//src/unbound/sync:serialization",
+        "//src/unbound/sync:varint",
         "//src/unbound/world:chat",
         "//unbound/game:game_mode",
         "//unbound/game:match_event",

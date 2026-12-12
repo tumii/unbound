@@ -277,7 +277,7 @@ void addAll(SnapshotIntake& intake, Datagrams const& parts) {
 std::vector<std::byte> partOfSize(std::int64_t tick_ns, std::uint8_t index, std::size_t total) {
     SnapshotPartHeader const h{.tick_ns = tick_ns, .index = index, .count = 255};
     std::vector<std::byte> dg =
-        encodeSnapshotPart(h, std::vector<std::byte>(total - k_snapshot_part_header_bytes));
+        encodeSnapshotPart(h, std::vector<std::byte>(total - snapshotPartHeaderBytes(h)));
     EXPECT_EQ(dg.size(), total);
     return dg;
 }
@@ -375,14 +375,14 @@ TEST(SnapshotIntakeSizeTest, ATickOf255PartsWhoseDeltasFillTheRebuiltCapIsHeld) 
     constexpr std::size_t k_parts = 255;
     constexpr std::size_t k_delta_each = k_max_rebuilt_snapshot_bytes / k_parts;
     constexpr std::size_t k_delta_extra = k_max_rebuilt_snapshot_bytes % k_parts;
-    static_assert(k_delta_each + 1 + k_snapshot_part_header_bytes <=
+    static_assert(k_delta_each + 1 + k_snapshot_part_header_max_bytes <=
                   SnapshotIntake::k_max_snapshot_part_bytes);
     SnapshotIntake intake;
     std::int64_t const tick = tickNs(tinyAt(10));
+    std::size_t const header = snapshotPartHeaderBytes({.tick_ns = tick, .count = 255});
     for (std::size_t n = 0; n < k_parts; ++n) {
         std::size_t const delta = k_delta_each + (n < k_delta_extra ? 1 : 0);
-        ASSERT_NO_THROW(intake.add(
-            partOfSize(tick, static_cast<std::uint8_t>(n), delta + k_snapshot_part_header_bytes)))
+        ASSERT_NO_THROW(intake.add(partOfSize(tick, static_cast<std::uint8_t>(n), delta + header)))
             << n;
     }
     EXPECT_EQ(intake.heldTicks(), Ticks{tick});
@@ -393,7 +393,7 @@ TEST(SnapshotIntakeSizeTest, ThePartCrossingTheTickBoundThrowsAndPartsUpToItAreH
     constexpr std::size_t k_tick = SnapshotIntake::k_max_snapshot_tick_bytes;
     constexpr std::size_t k_whole = k_tick / k_part;
     constexpr std::size_t k_rest = k_tick - k_whole * k_part;
-    static_assert(k_whole + 2 < 255 && k_rest > k_snapshot_part_header_bytes,
+    static_assert(k_whole + 2 < 255 && k_rest > k_snapshot_part_header_max_bytes,
                   "the test fills one 255-part tick with maximal parts and a remainder");
     SnapshotIntake intake;
     std::int64_t const tick = tickNs(tinyAt(10));
@@ -406,7 +406,8 @@ TEST(SnapshotIntakeSizeTest, ThePartCrossingTheTickBoundThrowsAndPartsUpToItAreH
     // The thrown part counted no bytes: a part filling the tick exactly is still held.
     EXPECT_NO_THROW(intake.add(partOfSize(tick, index, k_rest)));
     ++index;
-    EXPECT_THROW(intake.add(partOfSize(tick, index, k_snapshot_part_header_bytes)),
+    EXPECT_THROW(intake.add(partOfSize(tick, index,
+                                       snapshotPartHeaderBytes({.tick_ns = tick, .count = 255}))),
                  std::runtime_error);
     EXPECT_EQ(intake.heldTicks(), Ticks{tick});
     // The bound is per tick: another tick still takes parts.

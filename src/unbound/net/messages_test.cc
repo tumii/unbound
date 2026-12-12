@@ -2622,11 +2622,11 @@ TEST(SnapshotPartTest, HeaderRoundTripsAcrossItsClasses) {
     }
 }
 
-TEST(SnapshotPartTest, DeltaRoundTripsAndFollowsTheFixedHeader) {
+TEST(SnapshotPartTest, DeltaRoundTripsAndFollowsTheHeader) {
     SnapshotPartHeader const h{.tick_ns = 20, .base_tick_ns = 10, .index = 1, .count = 2};
     for (std::vector<std::byte> const& delta : {someDelta(), std::vector<std::byte>{}}) {
         std::vector<std::byte> const dg = encodeSnapshotPart(h, delta);
-        EXPECT_EQ(dg.size(), k_snapshot_part_header_bytes + delta.size());
+        EXPECT_EQ(dg.size(), snapshotPartHeaderBytes(h) + delta.size());
         EXPECT_EQ(decodeSnapshotPartDelta(dg), delta);
         EXPECT_EQ(decodeSnapshotPartHeader(dg), h);
     }
@@ -2645,24 +2645,24 @@ void expectPartRejected(std::vector<std::byte> const& dg) {
     EXPECT_THROW((void)decodeSnapshotPartDelta(dg), std::runtime_error);
 }
 
-// Offsets from the documented layout: type 0, tick 1..8, has_base 9, base 10..17,
-// actions_received 18..25, index 26, count 27, map_generation 28..31.
+// Offsets from the documented layout for partWithByte's header (every varint one byte): type 0,
+// flags 1, tick 2, base difference 3, actions_received + 1 4, index 5, count 6, map_generation 7.
 TEST(SnapshotPartTest, RejectsAnotherTypeByte) {
     expectPartRejected(partWithByte(0, static_cast<int>(MessageType::k_snapshot)));
 }
 
 TEST(SnapshotPartTest, RejectsADatagramOneByteShortOfTheHeader) {
-    std::vector<std::byte> dg =
-        encodeSnapshotPart({.tick_ns = 20, .index = 0, .count = 1}, std::vector<std::byte>{});
-    dg.resize(k_snapshot_part_header_bytes - 1);
+    SnapshotPartHeader const h{.tick_ns = 20, .index = 0, .count = 1};
+    std::vector<std::byte> dg = encodeSnapshotPart(h, std::vector<std::byte>{});
+    dg.resize(snapshotPartHeaderBytes(h) - 1);
     expectPartRejected(dg);
 }
 
-TEST(SnapshotPartTest, RejectsHasBaseOtherThanZeroOrOne) { expectPartRejected(partWithByte(9, 2)); }
+TEST(SnapshotPartTest, RejectsAFlagsBitThatNamesNoField) { expectPartRejected(partWithByte(1, 3)); }
 
-TEST(SnapshotPartTest, RejectsCountZero) { expectPartRejected(partWithByte(27, 0)); }
+TEST(SnapshotPartTest, RejectsCountZero) { expectPartRejected(partWithByte(6, 0)); }
 
-TEST(SnapshotPartTest, RejectsAnIndexEqualToCount) { expectPartRejected(partWithByte(26, 3)); }
+TEST(SnapshotPartTest, RejectsAnIndexEqualToCount) { expectPartRejected(partWithByte(5, 3)); }
 
 TEST(SnapshotPartTest, MapGenerationRoundTripsAtZeroOneAndTheMaximum) {
     for (std::uint32_t const generation : {std::uint32_t{0}, std::uint32_t{1}, UINT32_MAX}) {
@@ -2673,21 +2673,9 @@ TEST(SnapshotPartTest, MapGenerationRoundTripsAtZeroOneAndTheMaximum) {
                                    .count = 2,
                                    .map_generation = generation};
         std::vector<std::byte> const dg = encodeSnapshotPart(h, someDelta());
-        EXPECT_EQ(dg.size(), k_snapshot_part_header_bytes + someDelta().size());
+        EXPECT_EQ(dg.size(), snapshotPartHeaderBytes(h) + someDelta().size());
         EXPECT_EQ(decodeSnapshotPartHeader(dg), h);
         EXPECT_EQ(decodeSnapshotPartDelta(dg), someDelta());
-    }
-}
-
-TEST(SnapshotPartTest, RejectsHasBaseZeroWithANonzeroBaseField) {
-    std::vector<std::byte> const dg = encodeSnapshotPart(
-        {.tick_ns = 20, .base_tick_ns = std::nullopt, .index = 0, .count = 1}, someDelta());
-    ASSERT_NO_THROW((void)decodeSnapshotPartHeader(dg));
-    for (std::size_t const at : {std::size_t{10}, std::size_t{17}}) {
-        SCOPED_TRACE(at);
-        std::vector<std::byte> patched = dg;
-        patched.at(at) = std::byte{1};
-        expectPartRejected(patched);
     }
 }
 

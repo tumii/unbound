@@ -1807,6 +1807,7 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
         case MessageType::k_server_info_request:
         case MessageType::k_server_info:
         case MessageType::k_stats:
+        case MessageType::k_stats_batch:
         case MessageType::k_session_info:
         case MessageType::k_hit_confirm:
         case MessageType::k_damage_taken:
@@ -2017,6 +2018,11 @@ void GameHost::sendSnapshotTo(Joiner& joiner, RecordDeltaMemo& memo) {
         }
     }
     bool const base_shares_entry = base_owners == &current.owners;
+    std::size_t const part_header_bytes =
+        snapshotPartHeaderBytes(SnapshotPartHeader{.tick_ns = current.tick_ns,
+                                                   .base_tick_ns = base_tick_ns,
+                                                   .actions_received = actions_received,
+                                                   .map_generation = m_map_generation});
     // The parts of `target_set` for this joiner, or nullopt when they would be more than the
     // 255 a part header can count. Each side's viewer records are its shared public set with the
     // viewer's owner record swapped in for this encode and swapped back after (no copy of the
@@ -2037,7 +2043,7 @@ void GameHost::sendSnapshotTo(Joiner& joiner, RecordDeltaMemo& memo) {
         SnapshotRecords const& base = base_copy ? *base_copy : base_set ? *base_set : no_base;
         try {
             return encodeRecordDeltaParts(base, target_set, AgentEntryCoding::k_fields, memo,
-                                          k_max_whole_payload_bytes - k_snapshot_part_header_bytes);
+                                          k_max_whole_payload_bytes - part_header_bytes);
         } catch (std::length_error const&) {
             return std::nullopt;
         }
