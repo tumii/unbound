@@ -27,6 +27,7 @@
 #include "src/unbound/rules/spawn_select.hpp"
 #include "src/unbound/server/ban_list.hpp"
 #include "src/unbound/server/game_server.hpp"
+#include "src/unbound/server/input_timing.hpp"
 #include "src/unbound/server/server_command.hpp"
 #include "src/unbound/server/token_bucket.hpp"
 #include "src/unbound/server/vote.hpp"
@@ -172,6 +173,16 @@ struct JoinerRtt {
     std::optional<std::uint64_t> agent_id;
     /// \brief srtt and rttvar in host ticks.
     RttEstimate estimate;
+};
+
+/// \brief One joiner's input timing over the window that takeJoinerInputTimings closed.
+struct JoinerInputTiming {
+    /// \brief The joiner's transport peer.
+    PeerId peer = PeerId::k_none;
+    /// \brief Its agent id at the take.
+    std::uint64_t agent_id = 0;
+    /// \brief Its counts and slack samples since the previous take (or since its slot opened).
+    InputTimingWindow window;
 };
 
 /// \brief A listen-server host that serves N remote joiners over a Channel while the host also
@@ -996,6 +1007,22 @@ class GameHost {
     ///   A joiner with no sample yet (just joined, or just reset by its Hello) is absent.
     ///   Read-only.
     [[nodiscard]] std::vector<JoinerRtt> joinerRtts() const;
+    /// \brief Closes every joiner's input-timing window and returns those of the joiners that hold
+    ///   an agent id, in join order; every joiner starts a new, empty window.
+    /// \detail What a window holds, per joiner:
+    ///   - `slack`: one inputArrivalSlackTicks sample per k_inputs datagram that decoded to at
+    ///   least
+    ///     one control while the joiner held an agent id, from the largest `controls.tick` in it
+    ///     and the world tick at its poll;
+    ///   - `late_actions` / `refused_late`: the `k_applied_late` and the `k_rejected`/`k_too_late`
+    ///     verdicts routed to it;
+    ///   - `coasted_ticks`: the increase of GameServer::lateCoastedTicks(agent_id) since the
+    ///   previous
+    ///     take for the same agent id; the whole count when the agent id differs from the previous
+    ///     take's or the count fell (a removeAgent or resetWorld cleared it).
+    ///   A joiner released before the take loses its open window. The host's own ego and bots are
+    ///   never listed.
+    [[nodiscard]] std::vector<JoinerInputTiming> takeJoinerInputTimings();
     /// \brief Restates since construction: ticks on which a joiner's owed messages (see the class
     ///   doc, "Reliable outbox": state, the hiccup line, or only the line) were queued again,
     ///   released joiners included.
@@ -1138,6 +1165,10 @@ class GameHost {
         // tick tick() announces its k_player_joined -- never announced twice, whichever of the
         // two arrives last.
         bool joined_announced = false;
+        // The open input-timing window, closed by takeJoinerInputTimings().
+        InputTimingWindow input_timing;
+        // The agent id and its GameServer::lateCoastedTicks at the previous take.
+        std::optional<std::pair<std::uint64_t, std::int64_t>> coasted_baseline;
         // This joiner's spawn reservation -- filled from its own k_spawn_request (which IS the
         // reservation announcement) rather than a separate marker message.
         // Persists across death; dropped only when the joiner disconnects.
@@ -1391,6 +1422,10 @@ class GameHost {
     // summaries in that order, then k_network_hiccup_line, counts the restate and prints one
     // line. A part refused again stays owed.
     void restateLostState(Joiner& joiner);
+    // Adds one uplink slack sample to `joiner`'s input-timing window for a k_inputs datagram whose
+    // newest control is tagged `newest_tag`. The only place the host computes a slack sample: every
+    // window fed from slack is fed here.
+    void noteInputSlack(Joiner& joiner, TickPoint newest_tag);
     // Gives `agent_id` (the ego or a joiner) a body from its last spawn request: selectSpawn of the
     // request's spot, the spawn factory's body for the request's loadout (its timed hold, never
     // hold_until_release), the spawn marker updated, a joiner sent one plain k_welcome. With

@@ -286,6 +286,7 @@ cc_library(
         ":ban_list",
         ":chat_commands",
         ":game_server",
+        ":input_timing",
         ":server_command",
         ":token_bucket",
         ":vote",

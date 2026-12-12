@@ -42,6 +42,9 @@
 
 namespace unbound {
 
+static_assert(k_slack_bin_max_ticks == k_max_authored_lead_ticks,
+              "the slack histogram's top bin is the farthest lead the server accepts");
+
 namespace {
 // How many cadence snapshots the host's shared ring holds as delta bases, and how many sent
 // ticks it remembers per joiner. At 20 Hz this is >3s of history -- an ack older than that (a
@@ -1656,7 +1659,13 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
                 // Tick-tagged redundant controls batch: the server applies each at
                 // exactly its tagged tick; duplicate tags from the redundancy
                 // collapse inside queueControls.
-                for (PlayerControls const& controls : decodeInputs(datagram)) {
+                std::vector<PlayerControls> const batch = decodeInputs(datagram);
+                if (!batch.empty()) {
+                    auto const newest = std::ranges::max_element(
+                        batch, {}, [](PlayerControls const& controls) { return controls.tick; });
+                    noteInputSlack(*joiner, newest->tick);
+                }
+                for (PlayerControls const& controls : batch) {
                     m_server.queueControls(*joiner->agent_id, controls);
                 }
             }
@@ -1880,6 +1889,31 @@ std::vector<JoinerRtt> GameHost::joinerRtts() const {
     return rtts;
 }
 
+std::vector<JoinerInputTiming> GameHost::takeJoinerInputTimings() {
+    std::vector<JoinerInputTiming> timings;
+    for (Joiner& joiner : m_joiners) {
+        if (joiner.agent_id) {
+            std::uint64_t const id = *joiner.agent_id;
+            std::int64_t const now = m_server.lateCoastedTicks(id);
+            auto const& baseline = joiner.coasted_baseline;
+            joiner.input_timing.coasted_ticks =
+                baseline && baseline->first == id && now >= baseline->second
+                    ? now - baseline->second
+                    : now;
+            joiner.coasted_baseline = std::pair{id, now};
+            timings.push_back(JoinerInputTiming{
+                .peer = joiner.peer, .agent_id = id, .window = joiner.input_timing});
+        }
+        joiner.input_timing = InputTimingWindow{};
+    }
+    return timings;
+}
+
+void GameHost::noteInputSlack(Joiner& joiner, TickPoint newest_tag) {
+    addSlackSample(&joiner.input_timing.slack,
+                   inputArrivalSlackTicks(newest_tag, m_server.state().tick));
+}
+
 std::uint64_t GameHost::reliableSendsRefused() const {
     std::uint64_t total = m_released_reliable_refusals;
     for (Joiner const& joiner : m_joiners) total += joiner.reliable.refusedSends();
@@ -2032,7 +2066,13 @@ void GameHost::routeActionVerdicts() {
         if (!joiner.agent_id) continue;
         std::vector<ActionVerdict> mine;
         for (auto const& [agent_id, verdict] : verdicts) {
-            if (agent_id == *joiner.agent_id) mine.push_back(verdict);
+            if (agent_id != *joiner.agent_id) continue;
+            mine.push_back(verdict);
+            if (verdict.kind == VerdictKind::k_applied_late) {
+                ++joiner.input_timing.late_actions;
+            } else if (verdict.reason == ActionRejectReason::k_too_late) {
+                ++joiner.input_timing.refused_late;
+            }
         }
         for (std::size_t first = 0; first < mine.size(); first += 255) {
             std::size_t const last = std::min(first + 255, mine.size());
