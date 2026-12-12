@@ -63,4 +63,30 @@ bool inputTimingLate(InputTimingWindow const& window) {
            window.slack.late > 0;
 }
 
+void UplinkSlackWindow::observe(std::uint64_t host_tick, std::int64_t sample_ticks) {
+    auto const value = static_cast<std::int8_t>(std::clamp(
+        sample_ticks, -k_uplink_slack_wire_bound_ticks, k_uplink_slack_wire_bound_ticks));
+    auto const window = static_cast<std::uint64_t>(k_uplink_slack_window_ticks);
+    while (!m_per_tick.empty() && host_tick - m_per_tick.front().first >= window) {
+        m_per_tick.pop_front();
+    }
+    if (!m_per_tick.empty() && m_per_tick.back().first == host_tick) {
+        m_per_tick.back().second = std::min(m_per_tick.back().second, value);
+        return;
+    }
+    m_per_tick.emplace_back(host_tick, value);
+}
+
+std::optional<std::int8_t> UplinkSlackWindow::minimum(std::uint64_t now_host_tick) const {
+    auto const window = static_cast<std::uint64_t>(k_uplink_slack_window_ticks);
+    std::optional<std::int8_t> smallest;
+    for (auto const& [tick, value] : m_per_tick) {
+        if (now_host_tick - tick >= window) continue;
+        if (!smallest || value < *smallest) smallest = value;
+    }
+    return smallest;
+}
+
+void UplinkSlackWindow::reset() { m_per_tick.clear(); }
+
 }  // namespace unbound
