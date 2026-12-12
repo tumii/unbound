@@ -825,6 +825,7 @@ cc_library(
         "//src/unbound/server:bot_roster",
         "//src/unbound/server:game_host",
         "//src/unbound/server:game_server",
+        "//src/unbound/server:input_timing",
         "//src/unbound/shell:spawn_hold",
         "//src/unbound/world:map_data",
         "//src/unbound/world:map_catalog",
@@ -1062,7 +1063,10 @@ cc_library(
     name = "tick_load",
     srcs = ["tick_load.cpp"],
     hdrs = ["tick_load.hpp"],
-    deps = ["//unbound/kinematics:tuning"],
+    deps = [
+        "//src/unbound/server:input_timing",
+        "//unbound/kinematics:tuning",
+    ],
 )
 
 cc_test(

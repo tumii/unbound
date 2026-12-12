@@ -11,6 +11,8 @@
 #include <span>
 #include <string>
 
+#include "src/unbound/server/input_timing.hpp"
+
 namespace unbound {
 
 /// \brief How many server loop iterations one TickLoadReport covers: 10 s at 100 Hz.
@@ -62,8 +64,21 @@ class TickLoadMeter {
 /// \detail p50 and p95 are nearest-rank percentiles of `joiner_rtt_ms`: sorted ascending, the
 ///   element at index `ceil(q * n) - 1` for q = 0.5 and 0.95 (n = 1: both the one value; n = 2:
 ///   p50 the smaller, p95 the larger). Order of `joiner_rtt_ms` does not matter.
+///   When `pooled_slack.count > 0`, the line then ends with " slack p5=<a>ms p50=<b>ms"
+///   (slackPercentileTicks at 0.05 and 0.5, times the tick length in whole ms), after the rtt
+///   suffix when there is one. With an empty `pooled_slack` the line is exactly the one without it.
 /// \pre Every value in `joiner_rtt_ms` is finite and non-negative.
 [[nodiscard]] std::string tickLoadLine(TickLoadReport const& report, std::size_t players,
-                                       std::span<double const> joiner_rtt_ms = {});
+                                       std::span<double const> joiner_rtt_ms = {},
+                                       InputSlackStats const& pooled_slack = {});
+
+/// \brief "input agent=<id> coast=<c> late_inputs=<l>/<n> late_actions=<a> refused_late=<r>",
+///   then " slack p50=<p>ms min=<m>ms" when `window.slack.count > 0` (p50 by
+///   slackPercentileTicks, min the true minimum, both times the tick length in whole ms), then
+///   " rtt=<x>ms" (no decimals) when `rtt_ms` holds a value. `l` is slack.late, `n` slack.count.
+///   Pure.
+/// \pre `rtt_ms`, when set, is finite and non-negative.
+[[nodiscard]] std::string inputTimingLine(std::uint64_t agent_id, InputTimingWindow const& window,
+                                          std::optional<double> rtt_ms);
 
 }  // namespace unbound
