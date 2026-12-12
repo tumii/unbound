@@ -58,6 +58,32 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "lead_shedding_test",
+    srcs = ["lead_shedding_test.cc"],
+    deps = [
+        ":lead_shedding",
+        "//unbound/common:units",
+        "//unbound/kinematics:tuning",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Smoke test: a closed-loop link model (host tick reports, client snapshot applies and loop
+# stretch) driving LeadShedder as the joined session does: steady, jittery, outage, late datagram.
+cc_test(
+    name = "lead_shedding_smoke_test",
+    srcs = ["lead_shedding_smoke_test.cc"],
+    deps = [
+        ":lead_shedding",
+        "//unbound/common:units",
+        "//unbound/kinematics:tuning",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_library(
     name = "input_uplink",
     srcs = ["input_uplink.cpp"],
