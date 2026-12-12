@@ -1809,6 +1809,8 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
         case MessageType::k_server_info:
         case MessageType::k_stats:
         case MessageType::k_stats_batch:
+        case MessageType::k_roster_batch:
+        case MessageType::k_spawn_markers_batch:
         case MessageType::k_session_info:
         case MessageType::k_hit_confirm:
         case MessageType::k_damage_taken:
