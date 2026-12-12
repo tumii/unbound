@@ -345,5 +345,98 @@ TEST(SnapshotRecordsTest, NarrowedRecordsEqualTheNarrowerCut) {
     }
 }
 
+// ---- spawn-identified keys ----
+
+/// The agents class with explosions and patches at distinct and shared spawn ticks; the first
+/// explosion and the first patch each have a spawn tick no other element of their vector has, as
+/// an expired element in play does.
+WorldState spawnKeyedWorld() {
+    WorldState w = worldClasses()[1].world;
+    Explosion e;
+    e.position = Vec3Point<ExactLength>{10 * mm, 20 * mm, 30 * mm};
+    e.source_weapon = weapon::WeaponType::k_boom_blaster;
+    for (std::int64_t ns : {std::int64_t{990'000'000}, std::int64_t{1'000'000'000},
+                            std::int64_t{1'000'000'000}, std::int64_t{1'230'000'000}}) {
+        e.spawn_timestamp = tickFromNanos(ns);
+        e.position.x += 1 * mm;
+        w.explosions.push_back(e);
+    }
+    RubberPatch rp;
+    rp.center = Vec3Point<ExactLength>{1 * mm, 2 * mm, 3 * mm};
+    for (std::int64_t ns :
+         {std::int64_t{1'000'000'000}, std::int64_t{1'100'000'000}, std::int64_t{1'100'000'000}}) {
+        rp.spawn_tick = tickFromNanos(ns);
+        rp.center.z += 1 * mm;
+        w.rubber_patches.push_back(rp);
+    }
+    return w;
+}
+
+std::vector<std::uint64_t> sectionKeys(SnapshotRecords const& r, RecordSection s) {
+    std::vector<std::uint64_t> k;
+    for (SnapshotRecord const& rec : section(r, s)) k.push_back(rec.key);
+    return k;
+}
+
+std::vector<std::uint64_t> explosionSpawnKeys(WorldState const& w) {
+    std::vector<std::int64_t> ns;
+    for (Explosion const& e : w.explosions) ns.push_back(toNanos(e.spawn_timestamp));
+    return spawnRecordKeys(ns);
+}
+
+std::vector<std::uint64_t> patchSpawnKeys(WorldState const& w) {
+    std::vector<std::int64_t> ns;
+    for (RubberPatch const& p : w.rubber_patches) ns.push_back(toNanos(p.spawn_tick));
+    return spawnRecordKeys(ns);
+}
+
+TEST(SnapshotRecordsTest, ExplosionAndPatchKeysAreSpawnRecordKeysUnderEveryNetworkMask) {
+    using S = SnapshotSections;
+    WorldState const w = spawnKeyedWorld();
+    for (S mask : {S::k_full, S::k_full | S::k_per_viewer, S::k_full | S::k_expiry_ticks,
+                   S::k_full | S::k_per_viewer | S::k_expiry_ticks}) {
+        for (std::optional<std::uint64_t> owner :
+             {std::optional<std::uint64_t>{}, std::optional{std::uint64_t{3}}}) {
+            SnapshotRecords const r = snapshotRecords(w, mask, nullptr, owner);
+            EXPECT_EQ(sectionKeys(r, RecordSection::k_explosions), explosionSpawnKeys(w))
+                << static_cast<int>(mask);
+            EXPECT_EQ(sectionKeys(r, RecordSection::k_rubber_patches), patchSpawnKeys(w))
+                << static_cast<int>(mask);
+        }
+    }
+}
+
+TEST(SnapshotRecordsTest, NarrowedRecordsKeepSpawnRecordKeys) {
+    using S = SnapshotSections;
+    WorldState const w = spawnKeyedWorld();
+    S const net = S::k_per_viewer | S::k_expiry_ticks;
+    SnapshotRecords const full = snapshotRecords(w, S::k_full | net);
+    SnapshotRecords const narrowed = narrowedRecords(full, S::k_explosions | net);
+    EXPECT_EQ(sectionKeys(narrowed, RecordSection::k_explosions), explosionSpawnKeys(w));
+    EXPECT_EQ(sectionKeys(narrowed, RecordSection::k_rubber_patches), patchSpawnKeys(w));
+}
+
+TEST(SnapshotRecordsTest, RemovingTheFirstExplosionOrPatchLeavesEveryOtherRecordAsItWas) {
+    using S = SnapshotSections;
+    S const mask = S::k_full | S::k_per_viewer | S::k_expiry_ticks;
+    WorldState const before = spawnKeyedWorld();
+    SnapshotRecords const rb = snapshotRecords(before, mask);
+    for (RecordSection removed : {RecordSection::k_explosions, RecordSection::k_rubber_patches}) {
+        WorldState after = before;
+        if (removed == RecordSection::k_explosions) {
+            after.explosions.erase(after.explosions.begin());
+        } else {
+            after.rubber_patches.erase(after.rubber_patches.begin());
+        }
+        SnapshotRecords const ra = snapshotRecords(after, mask);
+        for (RecordSection s : {RecordSection::k_explosions, RecordSection::k_rubber_patches}) {
+            std::vector<SnapshotRecord> const& b = section(rb, s);
+            std::vector<SnapshotRecord> expected(b.begin() + (s == removed ? 1 : 0), b.end());
+            EXPECT_EQ(section(ra, s), expected)
+                << "removed " << static_cast<int>(removed) << " section " << static_cast<int>(s);
+        }
+    }
+}
+
 }  // namespace
 }  // namespace unbound
