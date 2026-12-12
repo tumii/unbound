@@ -446,6 +446,29 @@ cc_test(
     ],
 )
 
+# GameHost::takeJoinerInputTimings: per-joiner slack, late verdicts and coasts, over the loopback.
+cc_test(
+    name = "game_host_input_timing_test",
+    srcs = ["game_host_input_timing_test.cc"],
+    deps = [
+        ":game_host",
+        ":input_timing",
+        "//src/unbound/client:game_client",
+        "//src/unbound/net",
+        "//src/unbound/net:messages",
+        "//src/unbound/net:reliable_stream",
+        "//src/unbound/testing:net_test_util",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "game_server_test",
     srcs = ["game_server_test.cc"],
