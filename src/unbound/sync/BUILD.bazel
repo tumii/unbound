@@ -167,6 +167,14 @@ cc_library(
     ],
 )
 
+cc_library(
+    name = "record_keys",
+    srcs = ["record_keys.cpp"],
+    hdrs = ["record_keys.hpp"],
+    visibility = ["//visibility:public"],
+    deps = ["//unbound/kinematics:tuning"],
+)
+
 cc_test(
     name = "snapshot_records_test",
     srcs = ["snapshot_records_test.cc"],
