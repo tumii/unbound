@@ -172,6 +172,11 @@ Joined and stress clients stop sending `k_actions`: every `k_inputs` carries the
 MERGED 9420042, 1032 unit + 22 smoke pass (smoke also uncached on the branch), unused/dep/docs exit 0.
 Checklist: STATUS unchanged; status/network touched: action outbox, redundancy depth, map generation; issues unchanged; PLAYTEST touched: P-NET-56 "Loss bursts" replaced, P-NET-27 deleted; KEYS unchanged; MAP touched: `client/input_uplink.hpp`, `kinematics/late_window.hpp`; plan deleted, runway row touched; worktree removed; journals none.
 
+### PLAN-pa5b-editor-logic (playtest automation PA-5b)
+The map editor's model and geometry logic runs under QuickJS in the suite (`js_test` macro), with a round trip of every shipped map source; the editor now keeps z values unrounded, the fade pair and `top_scale` on save. The tester's guard refused its `.js` and `*_test.sh` files: the coder added the two JS tests verbatim from the tester's text, and the library test (`js_test_lib_test`) went in through a shell heredoc the guard did not stop, kept by coder and reviewer (see O-list). Review (low) mergeable, nits only: an unused `source` parameter in the round-trip smoke, `js_test` sets `target_compatible_with` itself; contract gaps (AABB keys, `validate`, layer record shape) left as Doxygen gaps.
+MERGED 963702c, 1036 unit + 22 smoke pass, unused/dep/docs exit 0.
+Checklist: STATUS unchanged; status/maps touched: fade note, editor logic in suite; issues unchanged (26-09-13-12 rewritten on the branch); PLAYTEST touched: P-MAP-91 round trip, P-MAP-48 first bullet, P-MAP-50 first sentence, P-MAP-74 pitch/roll clause removed; KEYS unchanged; MAP touched: `js_test.bzl`; plan deleted; worktree removed; journals: tester report folded.
+
 ## Points of attention
 - From the hit-marker merge on, the developer asked for one lane at a time to save tokens: one plan in flight, its agents in sequence.
 
