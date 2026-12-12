@@ -125,8 +125,7 @@ struct Joiner {
             in.intents.select_slot = k_w2;
             in.controls.aim_target = Vec3Point<ExactLength>{3000 * mm, 0 * mm, 0 * mm};
             PredictedTick const predicted = client.predict(in);
-            link.client().send(encodeInputs({predicted.controls}));
-            if (!predicted.actions.empty()) link.client().send(encodeActions(predicted.actions));
+            link.client().send(encodeInputs({predicted.controls}, predicted.actions));
             step();
             std::vector<std::uint64_t> const all = myFires();
             fired = all.size() > before;

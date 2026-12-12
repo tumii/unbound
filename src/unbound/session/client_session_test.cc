@@ -97,12 +97,10 @@ std::vector<NetGameEvent> receiveGameEvents(Channel& channel, ReliableStream& st
 }
 
 /// \brief Predicts one tick of `client` from `input` and sends what a joining client sends for it
-///   through `channel`: the stamped controls (k_inputs) and, when the tick acted, its actions
-///   (k_actions).
+///   through `channel`: one k_inputs carrying the stamped controls and the tick's actions.
 void sendPredicted(GameClient& client, PlayerInputState const& input, Channel& channel) {
     PredictedTick const predicted = client.predict(input);
-    channel.send(encodeInputs({predicted.controls}));
-    if (!predicted.actions.empty()) channel.send(encodeActions(predicted.actions));
+    channel.send(encodeInputs({predicted.controls}, predicted.actions));
 }
 
 using namespace mp_units::si::unit_symbols;

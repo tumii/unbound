@@ -11,9 +11,9 @@
 #include <vector>
 
 #include "src/unbound/client/game_client.hpp"
+#include "src/unbound/client/input_uplink.hpp"
 #include "src/unbound/net/loopback_link.hpp"
 #include "src/unbound/net/messages.hpp"
-#include "src/unbound/net/reliable_bundle.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/session/joiner_link.hpp"
@@ -32,9 +32,9 @@
 #include "unbound/state/events.hpp"
 #include "unbound/state/world.hpp"
 
-// Smoke: a joined client on the joined-client reliable config fires once while the first copies of
-// its k_actions envelope are lost for a burst. The host applies it in time, late, or refuses it
-// too late exactly as the every-tick resend it replaces would.
+// Smoke: a joined client fires once while the first k_inputs datagrams carrying the fire are lost
+// for a burst; every later k_inputs carries it again until a snapshot acknowledges it. The host
+// applies it in time, late, or refuses it too late.
 namespace unbound {
 namespace {
 
@@ -42,7 +42,7 @@ using weapon::WeaponType;
 
 constexpr int k_latency = 5;
 // Calibrated: a copy of age k lands at lateness k - 2.
-constexpr int k_lead = k_latency + 3;
+constexpr int k_lead = k_latency + 2;
 constexpr std::size_t k_redundant_controls = 8;
 constexpr int k_fire_phase = 40;
 
@@ -101,12 +101,8 @@ std::uint64_t join(GameHost& host, LoopbackLink& link, Loadout const& loadout,
 }
 
 bool carriesFire(std::vector<std::byte> const& dg) {
-    if (messageType(dg) != MessageType::k_reliable) return false;
-    for (ReliableEntry const& entry : decodeReliableBundle(dg).entries) {
-        if (messageType(entry.bytes) != MessageType::k_actions) continue;
-        for (AgentAction const& a : decodeActions(entry.bytes)) {
-            if (a.kind == ActionKind::k_fire) return true;
-        }
+    for (AgentAction const& a : decodeInputsMessage(dg).actions) {
+        if (a.kind == ActionKind::k_fire) return true;
     }
     return false;
 }
@@ -119,11 +115,10 @@ struct BurstRun {
     bool host_fired = false;
 };
 
-// Joins with `config`, fires once, and drops every bundle carrying a copy of the fire's k_actions
-// entry younger than `drop_younger_than` ticks (age counted from the entry's first send). With
-// `drop_first_only`, only the first such bundle is dropped.
-BurstRun runBurst(ReliableStreamConfig const& config, std::int64_t drop_younger_than,
-                  bool drop_first_only = false) {
+// Joins, fires once, and drops every k_inputs carrying the fire younger than `drop_younger_than`
+// ticks (age counted from the first such datagram). With `drop_first_only`, only the first such
+// datagram is dropped.
+BurstRun runBurst(std::int64_t drop_younger_than, bool drop_first_only = false) {
     BurstRun run;
     Loadout const loadout = defaultLoadout(suit::SuitType::k_medium);
     std::optional<std::uint8_t> const gun = projectileSlot(loadout);
@@ -137,7 +132,7 @@ BurstRun runBurst(ReliableStreamConfig const& config, std::int64_t drop_younger_
         flatFloor(), initial, &link.server(),
         [](Loadout const& l, double x, double) { return spawnFor(l, x); }, 256, 5);
 
-    ReliableStream stream{config};
+    ReliableStream stream{joinedClientReliableConfig()};
     std::int64_t now = 0;
     std::uint64_t const id = join(host, link, loadout, stream, now);
     EXPECT_NE(id, k_unspawned_agent_id);
@@ -145,6 +140,7 @@ BurstRun runBurst(ReliableStreamConfig const& config, std::int64_t drop_younger_
     GameClient client(flatFloor(), id, host.state(), 512);
     TestSnapshotReceiver snapshots;
     std::deque<PlayerControls> recent;
+    ActionOutbox outbox;
     std::int64_t last_applied_ns = -1;
     std::optional<std::int64_t> fire_first_sent;
     int fire_copies = 0;
@@ -161,7 +157,10 @@ BurstRun runBurst(ReliableStreamConfig const& config, std::int64_t drop_younger_
         for (std::vector<std::byte> const& dg : inner) {
             if (messageType(dg) == MessageType::k_snapshot_part) {
                 std::optional<ReceivedSnapshot> const got = snapshots.receive(dg);
-                if (!got || toNanos(got->world.tick) <= last_applied_ns) continue;
+                if (!got) continue;
+                outbox.acknowledge(got->actions_received);
+                outbox.expire(got->world.tick);
+                if (toNanos(got->world.tick) <= last_applied_ns) continue;
                 last_applied_ns = toNanos(got->world.tick);
                 client.applySnapshot(got->world,
                                      hasSection(got->sections, SnapshotSections::k_projectiles),
@@ -180,13 +179,6 @@ BurstRun runBurst(ReliableStreamConfig const& config, std::int64_t drop_younger_
         }
         ++now;
         for (std::vector<std::byte>& out : stream.drainOutgoing(now)) {
-            if (carriesFire(out)) {
-                if (!fire_first_sent.has_value()) fire_first_sent = now;
-                bool const drop =
-                    drop_first_only ? fire_copies == 0 : now - *fire_first_sent < drop_younger_than;
-                ++fire_copies;
-                if (drop) continue;
-            }
             link.client().send(std::move(out));
         }
 
@@ -202,12 +194,20 @@ BurstRun runBurst(ReliableStreamConfig const& config, std::int64_t drop_younger_
             PredictedTick const p = client.predict(in);
             recent.push_back(p.controls);
             if (recent.size() > k_redundant_controls) recent.pop_front();
-            link.client().send(
-                encodeInputs(std::vector<PlayerControls>(recent.begin(), recent.end())));
-            if (!p.actions.empty()) stream.send(encodeActions(p.actions));
             for (AgentAction const& a : p.actions) {
                 if (a.kind == ActionKind::k_fire && !run.fire.has_value()) run.fire = a;
             }
+            outbox.add(p.actions);
+            std::vector<std::byte> out = encodeInputs(
+                std::vector<PlayerControls>(recent.begin(), recent.end()), outbox.held());
+            if (carriesFire(out)) {
+                if (!fire_first_sent.has_value()) fire_first_sent = now;
+                bool const drop =
+                    drop_first_only ? fire_copies == 0 : now - *fire_first_sent < drop_younger_than;
+                ++fire_copies;
+                if (drop) continue;
+            }
+            link.client().send(std::move(out));
         }
 
         host.setLocalInput(PlayerInputState{});
@@ -221,13 +221,6 @@ BurstRun runBurst(ReliableStreamConfig const& config, std::int64_t drop_younger_
         }
     }
     return run;
-}
-
-ReliableStreamConfig everyTickConfig() {
-    return ReliableStreamConfig{.initial_rto_ticks = 1,
-                                .min_rto_ticks = 1,
-                                .max_rto_ticks = 1,
-                                .max_resends_per_drain = 64};
 }
 
 bool hasTooLate(BurstRun const& run) {
@@ -250,7 +243,7 @@ std::optional<ActionVerdict> appliedLate(BurstRun const& run) {
 // first copy to arrive, of age 3, has lateness 1 and is applied at the tick after its arrival
 // (GameServer::queueActions: applied_at = T + L + 1).
 TEST(ClientResendSmokeTest, CalibrationACopyOfAgeThreeLandsAtLatenessOne) {
-    BurstRun const run = runBurst(joinedClientReliableConfig(), 3);
+    BurstRun const run = runBurst(3);
     ASSERT_TRUE(run.fire.has_value()) << "the joiner never fired";
     std::optional<ActionVerdict> const late = appliedLate(run);
     ASSERT_TRUE(late.has_value());
@@ -258,27 +251,23 @@ TEST(ClientResendSmokeTest, CalibrationACopyOfAgeThreeLandsAtLatenessOne) {
 }
 
 TEST(ClientResendSmokeTest, OnlyTheFirstCopyLostIsAppliedInTime) {
-    BurstRun const run = runBurst(joinedClientReliableConfig(), 0, /*drop_first_only=*/true);
+    BurstRun const run = runBurst(0, /*drop_first_only=*/true);
     ASSERT_TRUE(run.fire.has_value());
     EXPECT_TRUE(run.verdicts.empty()) << "an action applied at its own tick gets no verdict";
     EXPECT_TRUE(run.host_fired);
 }
 
 TEST(ClientResendSmokeTest, ABurstUpToTheWindowIsAppliedLateNotTooLate) {
-    for (ReliableStreamConfig const& config : {joinedClientReliableConfig(), everyTickConfig()}) {
-        BurstRun const run = runBurst(config, 21);
-        ASSERT_TRUE(run.fire.has_value());
-        EXPECT_TRUE(appliedLate(run).has_value()) << "max_rto " << config.max_rto_ticks;
-        EXPECT_FALSE(hasTooLate(run)) << "max_rto " << config.max_rto_ticks;
-    }
+    BurstRun const run = runBurst(21);
+    ASSERT_TRUE(run.fire.has_value());
+    EXPECT_TRUE(appliedLate(run).has_value());
+    EXPECT_FALSE(hasTooLate(run));
 }
 
-TEST(ClientResendSmokeTest, ABurstPastTheWindowIsTooLateAsWithTheEveryTickResend) {
-    for (ReliableStreamConfig const& config : {joinedClientReliableConfig(), everyTickConfig()}) {
-        BurstRun const run = runBurst(config, 22);
-        ASSERT_TRUE(run.fire.has_value());
-        EXPECT_TRUE(hasTooLate(run)) << "max_rto " << config.max_rto_ticks;
-    }
+TEST(ClientResendSmokeTest, ABurstPastTheWindowIsTooLate) {
+    BurstRun const run = runBurst(22);
+    ASSERT_TRUE(run.fire.has_value());
+    EXPECT_TRUE(hasTooLate(run));
 }
 
 }  // namespace

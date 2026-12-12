@@ -601,23 +601,18 @@ void runPhysicsThread(
                 PredictedTick const predicted = client->predict(ego_input, &predicted_debug);
                 session_view.observeRounds(client->state());
                 session_view.setAgentDebug(std::move(predicted_debug));
-                link->client().send(encodeInputs({predicted.controls}));
-                // The link only delays (no drop), so the actions need no reliable wrapper here.
-                if (!predicted.actions.empty()) {
-                    link->client().send(encodeActions(predicted.actions));
-                }
+                // The link only delays (no drop), so each tick's actions ride its one k_inputs.
+                link->client().send(encodeInputs({predicted.controls}, predicted.actions));
             }
             predict_scope.reset();
             // (3) Server buffers the tick-tagged controls and the authored actions (bots stand:
             // no input), advances, and emits a snapshot on cadence.
             for (auto const& [from, datagram] : link->server().receive()) {
-                if (messageType(datagram) == MessageType::k_actions) {
-                    server.queueActions(k_ego_agent_id, decodeActions(datagram));
-                    continue;
-                }
-                for (PlayerControls const& controls : decodeInputs(datagram)) {
+                InputsMessage const message = decodeInputsMessage(datagram);
+                for (PlayerControls const& controls : message.controls) {
                     server.queueControls(k_ego_agent_id, controls);
                 }
+                if (!message.actions.empty()) server.queueActions(k_ego_agent_id, message.actions);
             }
             {
                 profile::Scope const server_tick_scope("session.server_tick");

@@ -570,6 +570,60 @@ TEST(RunPhysicsThreadPouchTest, RespawnAfterASuicideKeepsTheSpentPouch) {
     EXPECT_LT(respawned.state.live.arm.items_ready, capacity) << "dying must not refill the pouch";
 }
 
+// Local play on the simulated-ping path carries the ego's authored actions to the server: a
+// weapon-slot switch still holds 2 s later, long after the client stops re-applying an action
+// the server has not taken.
+TEST(RunPhysicsThreadActionsTest, AnEgoSlotSwitchUnderSimulatedPingIsKeptByTheServer) {
+    GameMap const map = makeFlatMap();
+    PlayerState const spawn =
+        makeSpawnState(map, 0.0, 0.0, defaultLoadout(suit::SuitType::k_medium), 0 * ns);
+    auto const melee = static_cast<std::uint8_t>(InventorySlot::k_melee);
+    ASSERT_NE(spawn.live.slots.current, melee) << "test setup: the spawn slot must not be melee";
+    Slice const slice;
+    ModeRules const roam = rulesFor(ModeKind::k_roam);
+
+    LatchedInputBuffer input_buffer;
+    SnapshotBuffer<SessionView> session_view_buffer;
+    SnapshotBuffer<RespawnRequest> respawn_buffer;
+    SnapshotBuffer<IdentityRequest> identity_buffer;
+    SnapshotBuffer<ConstraintRequest> constraint_buffer;
+    SnapshotBuffer<TeamRequest> team_buffer;
+    SnapshotBuffer<SuicideRequest> suicide_buffer;
+    SnapshotBuffer<ChatRequest> chat_buffer;
+    SoundQueue sound_queue;
+    SoundSceneQueue scene_queue;
+    PlayerIdentity const identity;
+
+    bool spawned = false;
+    {
+        std::jthread physics(runPhysicsThread, &input_buffer, &session_view_buffer, &respawn_buffer,
+                             &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer,
+                             &chat_buffer, &sound_queue, &scene_queue, &map, std::string("test"),
+                             spawn, slice, identity, roam, /*ctf_overtime_min=*/0,
+                             /*respawn_delay_s=*/0.0, /*bots=*/0, /*bot_team=*/0,
+                             /*simulated_ping_ms=*/60, tutorial::TutorialChannels{}, nullptr,
+                             /*spawn_release_buffer=*/nullptr, nullptr, nullptr, nullptr);
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        team_buffer.publish(TeamRequest{/*request_id=*/1, /*team_id=*/0, /*spectate=*/false});
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        respawn_buffer.publish(RespawnRequest{
+            /*request_id=*/1, spawn, Loadout{spawn.spawn.suit_type, spawn.spawn.loadout.weapons},
+            slice, Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/false});
+        std::this_thread::sleep_for(std::chrono::milliseconds(k_regression_net_wait_ms));
+        spawned = session_view_buffer.read().local.has_body;
+
+        PlayerInputState in;
+        in.intents.select_slot = melee;
+        input_buffer.publish(in);
+        std::this_thread::sleep_for(std::chrono::milliseconds(2000));
+    }  // jthread's destructor requests stop and joins
+
+    ASSERT_TRUE(spawned) << "test setup: the ego must spawn";
+    LocalPlayerView const view = session_view_buffer.read().local;
+    ASSERT_TRUE(view.has_body);
+    EXPECT_EQ(view.state.live.slots.current, melee) << "the server never took the switch";
+}
+
 // Local play on the simulated-ping path with no spawn hold: an ego standing still with no input
 // is never corrected, so its published body carries no render offset and no sub-tick saw-tooth
 // (position == prev_position exactly).

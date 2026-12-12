@@ -1473,7 +1473,7 @@ cc_test(
     ],
 )
 
-# GameHost's intake of authored actions: exactly once per joiner from k_inputs and k_actions,
+# GameHost's intake of authored actions: exactly once per joiner from k_inputs,
 # the Welcome's seq floor and the map generation fence, with a lossy-link smoke.
 cc_test(
     name = "game_host_action_intake_test",
