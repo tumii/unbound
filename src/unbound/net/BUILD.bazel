@@ -669,6 +669,7 @@ cc_test(
     deps = [
         ":messages",
         ":row_batches",
+        "//unbound/state:agent_identity",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
