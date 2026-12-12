@@ -31,6 +31,7 @@ cc_library(
         ":traffic_tally",
         "//src/unbound/client:game_client",
         "//src/unbound/client:input_lead",
+        "//src/unbound/client:input_uplink",
         "//src/unbound/net",
         "//src/unbound/net:fragment",
         "//src/unbound/net:game_events",

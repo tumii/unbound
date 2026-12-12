@@ -15,6 +15,7 @@
 
 #include "src/unbound/client/game_client.hpp"
 #include "src/unbound/client/input_lead.hpp"
+#include "src/unbound/client/input_uplink.hpp"
 #include "src/unbound/net/game_events.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
@@ -157,9 +158,12 @@ class StressClient {
     // Every message m_link receives passes m_down before unwrap; every send passes m_up.
     LinkConditioner m_down;
     LinkConditioner m_up;
-    // The game client's stream (joinedClientReliableConfig): carries the authored actions. Reset
-    // to the epoch of the first Welcome that answers its Hello (welcomeRestartsStream).
+    // The game client's stream (joinedClientReliableConfig): carries spawn and team requests,
+    // never authored actions. Reset to the epoch of the first Welcome that answers its Hello
+    // (welcomeRestartsStream).
     ReliableStream m_reliable{joinedClientReliableConfig()};
+    // The authored actions the host has not acknowledged; every k_inputs carries them.
+    ActionOutbox m_outbox;
     // m_reliable's clock: one per run() iteration, never reset (m_tick restarts at every spawn).
     std::int64_t m_reliable_now_ticks = 0;
     // This client's own prediction (from its Welcome on), which authors its actions.
