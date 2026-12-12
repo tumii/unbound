@@ -238,15 +238,14 @@ struct JoinerInputTiming {
 ///     k_admin_login_window_ns is not run: the joiner alone gets the private line "too many admin
 ///     attempts, wait <n> s", n = whole seconds (rounded up, at least 1) until the oldest counted
 ///     attempt leaves the window. A refused attempt does not count.
-///   - Command rights: a command line is run with CommandRights::k_host for k_ego_agent_id,
-///     k_admin for a joiner held as admin, else k_player, and `admin_password` as set by
-///     setAdminPassword. A returned GrantAdminCommand{agent} is applied at once (never queued):
-///     the joiner owning `agent` is held as admin until its next Hello that restarts its stream
-///     or its release, and every
-///     client gets the server line "<name> is admin" (deliverChat, k_server_chat_agent_id,
-///     ChatScope::k_all, clamped to k_max_chat_text_bytes; <name> as commandPlayers() lists it);
-///     an agent no joiner owns changes nothing and gets no line. commandPlayers() sets is_admin
-///     from the same state.
+///   - Command rights: a command line is run with CommandRights::k_host for k_ego_agent_id, k_admin
+///     for a joiner held as admin, else k_player, and `admin_password` as set by setAdminPassword.
+///     A returned GrantAdminCommand{agent} is applied at once (never queued): the joiner owning
+///     `agent` is held as admin until its next Hello that restarts its stream or its release, and
+///     every client gets the server line "<name> is admin" (deliverChat, k_server_chat_agent_id,
+///     ChatScope::k_all, clamped to k_max_chat_text_bytes; <name> as commandPlayers() lists it); an
+///     agent no joiner owns changes nothing and gets no line. commandPlayers() sets is_admin from
+///     the same state.
 ///   - Mute (setMuted, isMuted): a line from a muted sender that is not a command (`isChatCommand`
 ///     on the sanitized text) is neither stored nor routed; the sender alone gets the private
 ///     line "you are muted". Commands from a muted sender run as usual. commandPlayers() sets
@@ -295,10 +294,9 @@ struct JoinerInputTiming {
 ///     time) after that joiner's last accepted one (an action exactly at the interval is accepted).
 ///     The chat cooldown does not apply. A joiner without an agent id is ignored.
 ///   - Chat backlog: a Hello that restarts the joiner's stream gets the recent all-scope lines,
-///   plus the team lines a joiner that
-///     already has an id may see (chatVisibleTo). When a joiner's agent id is first assigned (after
-///     its pending team is applied), it gets the recent k_team lines chatVisibleTo it, oldest
-///     first; all-scope lines are not sent again.
+///     plus the team lines a joiner that already has an id may see (chatVisibleTo). When a
+///     joiner's agent id is first assigned (after its pending team is applied), it gets the recent
+///     k_team lines chatVisibleTo it, oldest first; all-scope lines are not sent again.
 ///   - Game events: every joiner (spectators included) gets every tick's
 ///     `toNetEvents(events())` (never the k_bounce events, which reach the record feed only),
 ///     with no relevance filter, in event order, in the k_game_events batches of
@@ -378,13 +376,15 @@ struct JoinerInputTiming {
 ///     One whose nonce equals the joiner's stream epoch re-sends session info, Welcome, match
 ///     state, sim rules, roster and spawn markers and resets the snapshot baselines, and keeps the
 ///     stream with everything queued and owed on it (no chat replay, no loadout set). One with
-///     another nonce resets everything as before and restarts the stream with epoch = the nonce.
+///     another nonce resets the snapshot baselines, the game-event backlog start, the owed team
+///     and summaries, the poll memory and the admin hold, restarts the stream with epoch = the
+///     nonce, queues all loadouts on it and replays the recent chat (see "Chat backlog").
 ///     Every Welcome to a joiner carries its stream epoch. Every answered Hello sends that peer
 ///     the current k_roster (roster()) and k_spawn_markers (spawnMarkersFor(peer)) as plain
 ///     datagrams.
-///   - Leave: a k_leave from an admitted joiner naming its stream epoch releases it as if timed
-///     out (its k_player_left on the next tick()) and prints "[host] peer <peer> left"; one naming
-///     another epoch, or from an unadmitted peer, is ignored.
+///   - Leave: a k_leave from an admitted joiner naming its stream epoch releases it as if timed out
+///     (its k_player_left on the next tick()) and prints "[host] peer <peer> left" to stdout
+///     (printf); one naming another epoch, or from an unadmitted peer, is ignored.
 ///   - Spawn request limit: per joiner, a reserve-only request is admitted at most once per
 ///     k_reserve_request_min_interval_ns and any other at most once per
 ///     k_spawn_request_min_interval_ns (host time, each from its own kind's last admitted one).
@@ -411,12 +411,12 @@ struct JoinerInputTiming {
 ///     traffic for the liveness timeout (k_client_timeout_ticks), so a joiner that only Hellos
 ///     is released like a silent one.
 ///   - Send failures: each joiner's game-event queueing and its snapshot send on the cadence (in
-///     that order and apart: a failing snapshot send loses none of that cadence's game events,
-///     and the next cadence's events start after them), its held spawn request applied by tick()
-///     (with its Welcome), its spawn-marker send and its reliable drain in tick(), and its ack
-///     flush at the end of poll(), run under a catch of std::exception; neither poll() nor tick()
-///     lets such an exception out. Every caught exception counts in sendPathExceptions(); a
-///     joiner's first one prints "[host] peer <peer> send failed: <what>". Each one raises the
+///     that order and apart: a failing snapshot send loses none of that cadence's game events, and
+///     the next cadence's events start after them), its held spawn request applied by tick() (with
+///     its Welcome), its spawn-marker send and its reliable drain in tick(), and its ack flush at
+///     the end of poll(), run under a catch of std::exception; neither poll() nor tick() lets such
+///     an exception out. Every caught exception counts in sendPathExceptions(); a joiner's first
+///     one prints "[host] peer <peer> send failed: <what>" to stdout (printf). Each one raises the
 ///     joiner's failure count by one; a cadence send that completes resets it to 0. At the end of a
 ///     tick() every joiner whose count reached k_send_failure_release_count is released as if timed
 ///     out (its k_player_left on the next tick()) with "[host] peer <peer> released: sending to it
@@ -429,21 +429,21 @@ struct JoinerInputTiming {
 ///   - Reliable outbox: a message a joiner's full reliable outbox refuses is counted
 ///     (reliableSendsRefused()). Refused state is restated: all agents' loadouts, one
 ///     k_team_assigned with the joiner's team at restate time (forced when any refused one was;
-///     sent once) and the refused k_match_summary messages, in that order, once the joiner's
-///     outbox has k_reliable_restate_room free slots plus the chunks (ReliableStream::chunkCount)
-///     of every owed summary, followed by the private line
-///     k_network_hiccup_line, which any refusal owes. While a team or summary message is owed,
-///     new ones of that kind join it rather than being sent. A full loadout set queued at a Hello
-///     that restarts the stream or a map change satisfies owed loadouts (and clears them when
-///     accepted); only the per-tick loadout changes are withheld while loadouts are owed and wait
-///     for the restate. Each joiner's reliable stream uses the default ReliableStreamConfig outbox
-///     (max_outbox), bundle size (max_bundle_bytes) and payload cap (max_payload_bytes), so an owed
-///     summary of s bytes takes ReliableStream{}.chunkCount(s) seqs, and times its resends from the
-///     joiner's measured round trip. Each restate (also one that
-///     owes only the line) counts in reliableRestates() and prints "[host] peer <peer>: reliable
-///     outbox overflowed, owed messages queued again". Other refused messages are lost. A Hello
-///     that restarts the stream clears what is owed. A k_poll_state the outbox refused does not
-///     count as sent, so the next tick() tries it again.
+///     sent once) and the refused k_match_summary messages, in that order, once the joiner's outbox
+///     has k_reliable_restate_room free slots plus the chunks (ReliableStream::chunkCount) of every
+///     owed summary, followed by the private line k_network_hiccup_line, which any refusal owes.
+///     While a team or summary message is owed, new ones of that kind join it rather than being
+///     sent. A full loadout set queued at a Hello that restarts the stream or a map change
+///     satisfies owed loadouts (and clears them when accepted); only the per-tick loadout changes
+///     are withheld while loadouts are owed and wait for the restate. Each joiner's reliable stream
+///     uses the default ReliableStreamConfig outbox (max_outbox), bundle size (max_bundle_bytes)
+///     and payload cap (max_payload_bytes), so an owed summary of s bytes takes
+///     ReliableStream{}.chunkCount(s) seqs, and times its resends from the joiner's measured round
+///     trip. Each restate (also one that owes only the line) counts in reliableRestates() and
+///     prints to stdout (printf) "[host] peer <peer>: reliable outbox overflowed, owed messages
+///     queued again". Other refused messages are lost. A Hello that restarts the stream clears what
+///     is owed. A k_poll_state the outbox refused does not count as sent, so the next tick() tries
+///     it again.
 ///   - Stuck release: a joiner whose oldest unacked reliable payload went out more than
 ///     k_client_timeout_ticks host ticks ago is released exactly as a timed-out one (its
 ///     k_player_left included) and "[host] peer <peer> released: reliable messages unacked for
