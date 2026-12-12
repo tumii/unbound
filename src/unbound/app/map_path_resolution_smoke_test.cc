@@ -30,5 +30,12 @@ TEST(MapPathResolutionSmokeTest, TheCompiledDefaultMapPathLoads) {
     EXPECT_NO_THROW({ (void)loadMap(path); }) << value << " -> " << path;
 }
 
+// An internal (unlisted) map is reachable through map_path like a listed one.
+TEST(MapPathResolutionSmokeTest, AnInternalStemLoadsThroughTheSamePath) {
+    std::string const value = "ubdev_rolling_hills";
+    std::string const path = platform::resolveRuntimePath(mapFilePath(value));
+    EXPECT_NO_THROW({ (void)loadMap(path); }) << value << " -> " << path;
+}
+
 }  // namespace
 }  // namespace unbound
