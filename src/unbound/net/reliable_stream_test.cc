@@ -1219,13 +1219,13 @@ TEST(ReliableStreamChunkTest, APayloadIsAcceptedWhenItsChunksFitTheRoomAndRefuse
     ReliableStreamConfig config = chunkConfig(10);
     config.max_outbox = 6;
     ReliableStream stream(config);
-    ASSERT_TRUE(stream.send(distinctBytes(21)));  // 3 chunks, room 3 left
+    ASSERT_TRUE(stream.send(distinctBytes(21)));
     ASSERT_EQ(stream.outboxRoom(), stream.chunkCount(21));
     EXPECT_TRUE(stream.send(distinctBytes(21))) << "room equal to the count";
     EXPECT_EQ(stream.outboxRoom(), 0U);
 
     ReliableStream short_room(config);
-    ASSERT_TRUE(short_room.send(distinctBytes(31)));  // 4 chunks, room 2 left
+    ASSERT_TRUE(short_room.send(distinctBytes(31)));
     ASSERT_EQ(short_room.outboxRoom() + 1, short_room.chunkCount(21));
     EXPECT_FALSE(short_room.send(distinctBytes(21)));
     EXPECT_EQ(short_room.unackedCount(), 4U) << "nothing of the refused payload is queued";
@@ -1503,6 +1503,48 @@ TEST(ReliableStreamEpochTest, ResetTakesTheNewEpochForSendingAndKeepsTheCounters
     for (auto const& dg : wire) EXPECT_EQ(decodeReliableBundle(dg).epoch, 7U);
     (void)stream.onBundle(epochBundle(1, 0, {{1, false, distinctBytes(1)}}));
     EXPECT_EQ(stream.foreignBundles(), 2U) << "the old epoch is foreign now";
+}
+
+TEST(ReliableStreamReassemblyTest, AnOversizedPayloadWhoseLastChunkOverflowsEndsThere) {
+    std::vector<std::byte> const big = distinctBytes(28, 1);
+    std::vector<std::byte> const next = distinctBytes(15, 2);
+    ReliableStream sender(chunkConfig(10));
+    ASSERT_TRUE(sender.send(big));
+    ASSERT_TRUE(sender.send(next));
+    ReliableStreamConfig small;
+    small.max_payload_bytes = 25;
+    ASSERT_LT(small.max_payload_bytes, big.size());
+    ASSERT_GE(small.max_payload_bytes, 2 * std::size_t{10}) << "only the last chunk overflows";
+    ReliableStream receiver(small);
+    std::vector<std::vector<std::byte>> got;
+    for (auto const& dg : perEntry(sender.drainOutgoing(0))) {
+        for (auto& p : receiver.onBundle(dg)) got.push_back(p);
+    }
+    EXPECT_EQ(got, std::vector<std::vector<std::byte>>{next});
+}
+
+TEST(ReliableStreamBundleAckTest, AnEntryCarryingBundleCountsAsAnAckArrivalForTheFastRetransmit) {
+    FastRetransmitRig rig(rttConfig());
+    std::int64_t const rto = rig.sender.rtoTicks();
+    auto const expected_tick = static_cast<std::int64_t>(std::floor(rig.threshold())) + 1;
+    ASSERT_LT(expected_tick, rto);
+    (void)rig.sender.onBundle(
+        bundleOf(0, {ReliableEntry{.seq = 1, .more = false, .bytes = payload(1)}}));
+    auto const ticks = resendTicks(rig.sender, 2, rto - 1);
+    ASSERT_TRUE(ticks.contains(1));
+    EXPECT_EQ(ticks.at(1), std::vector<std::int64_t>{expected_tick});
+}
+
+TEST(ReliableStreamBundleAckTest, TheAckPiggybackedOnAnEntryCarryingBundleRetires) {
+    ReliableStream stream;
+    ASSERT_TRUE(stream.send(payload(1)));
+    ASSERT_TRUE(stream.send(payload(2)));
+    (void)stream.drainOutgoing(0);
+    auto const got =
+        stream.onBundle(bundleOf(1, {ReliableEntry{.seq = 1, .more = false, .bytes = payload(7)}}));
+    ASSERT_EQ(got.size(), 1U);
+    EXPECT_EQ(ordinalOf(got[0]), 7U);
+    EXPECT_EQ(stream.unackedCount(), 1U);
 }
 
 }  // namespace
