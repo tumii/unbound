@@ -176,6 +176,17 @@ cc_library(
 )
 
 cc_test(
+    name = "record_keys_test",
+    srcs = ["record_keys_test.cc"],
+    deps = [
+        ":record_keys",
+        "//unbound/kinematics:tuning",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "snapshot_records_test",
     srcs = ["snapshot_records_test.cc"],
     deps = [
