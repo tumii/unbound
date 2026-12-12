@@ -124,6 +124,7 @@ cc_library(
         "//src/unbound/overview",
         "//src/unbound/sync:controls_batch",
         "//src/unbound/sync:serialization",
+        "//src/unbound/sync:varint",
         "//src/unbound/world:chat",
         "//unbound/game:game_mode",
         "//unbound/game:match_event",
@@ -143,6 +144,21 @@ cc_library(
         "//unbound/state:match_stats",
         "//unbound/state:rules",
         "//unbound/state:world",
+    ],
+)
+
+# Row batches: a table's rows cut into one-datagram batches of a set, the client-side merge, and
+# the scoreboard stats rows on them.
+cc_library(
+    name = "row_batches",
+    srcs = ["row_batches.cpp"],
+    hdrs = ["row_batches.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":fragment",
+        ":messages",
+        "//src/unbound/sync:varint",
+        "//unbound/game:player_role",
     ],
 )
 
@@ -189,6 +205,7 @@ cc_test(
     name = "messages_test",
     srcs = ["messages_test.cc"],
     deps = [
+        "//src/unbound/sync:varint",
         "//unbound/common:game_version",
         "//unbound/state:match_stats",
         ":fragment",
@@ -464,6 +481,7 @@ cc_test(
         "//unbound/common:angle",
         ":game_events",
         ":messages",
+        ":row_batches",
         ":net",
         ":reliable_stream",
         "//src/unbound/client:game_client",
@@ -618,6 +636,31 @@ cc_test(
         "//unbound/state:projectile",
         "//unbound/state:rubber_patch",
         "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "row_batches_test",
+    srcs = ["row_batches_test.cc"],
+    deps = [
+        ":fragment",
+        ":messages",
+        ":row_batches",
+        "//src/unbound/sync:varint",
+        "//unbound/game:player_role",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "row_batches_smoke_test",
+    srcs = ["row_batches_smoke_test.cc"],
+    deps = [
+        ":messages",
+        ":row_batches",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

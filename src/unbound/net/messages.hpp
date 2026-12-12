@@ -11,6 +11,7 @@
 
 #include "src/unbound/overview/overview.hpp"
 #include "src/unbound/sync/serialization.hpp"
+#include "src/unbound/sync/varint.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
 #include "unbound/common/game_version.hpp"
@@ -61,10 +62,10 @@ enum class MessageType : std::uint8_t {
     k_roster = 11,               ///< server -> client: agent_id -> name/color for known players
     k_server_info_request = 12,  ///< anyone -> server: out-of-band browser query
     k_server_info = 13,          ///< server -> querier: name/map/players (never latches)
-    /// \todo ISSUE 26-10-26-05 k_stats is one message for all rows
-    k_stats = 14,         ///< server -> client: per-agent scoreboard stats
-    k_session_info = 15,  ///< server -> client: movement clamp + shared respawn delay
-    k_hit_confirm = 16,   ///< server -> client: your shot damaged another agent
+    k_stats = 14,                ///< the whole scoreboard table, in recordings and the record feed;
+                                 ///< the wire carries k_stats_batch
+    k_session_info = 15,         ///< server -> client: movement clamp + shared respawn delay
+    k_hit_confirm = 16,          ///< server -> client: your shot damaged another agent
     // 17 is unassigned (k_unassigned_message_types).
     k_spawn_markers = 18,  ///< server -> client: agent_id -> chosen spawn for known players
     // 19 and 20 are unassigned (k_unassigned_message_types).
@@ -97,6 +98,7 @@ enum class MessageType : std::uint8_t {
     k_poll_state = 46,     ///< server -> one client: its PollState (reliable)
     k_poll_action = 47,    ///< client -> server: one PollAction (reliable)
     k_leave = 48,          ///< client -> server: this connection ends (u32 stream epoch), plain
+    k_stats_batch = 49,    ///< server -> client: one batch of scoreboard rows (net/row_batches.hpp)
     k_num_messages,        ///< always keep unnumbered at back
 };
 
@@ -227,7 +229,7 @@ struct ServerInfoData {
 }
 
 /// \brief GameServer's match state (mode, phase clock, per-team scores, round
-///   index) -- broadcast as metadata beside k_roster/k_stats, never in a
+///   index) -- broadcast as metadata beside k_roster and the stats, never in a
 ///   snapshot.
 /// \detail Convergent: a client that misses one gets the next on cadence.
 ///   team_scores is indexed by team_id (k_max_teams + 1 slots, one per valid
@@ -385,7 +387,7 @@ std::vector<std::byte> encodePong(std::int64_t stamp);
 ///   encodes the k_snapshot_part datagrams against empty records with no base
 ///   tick, lean or full on its usual cadence.
 std::vector<std::byte> encodeSnapshotAck(std::int64_t tick_ns);
-/// \brief The fixed header of a k_snapshot_part datagram (after its type byte).
+/// \brief The header of a k_snapshot_part datagram (after its type byte).
 struct SnapshotPartHeader {
     /// The snapshot's tick.
     std::int64_t tick_ns = 0;
@@ -401,22 +403,38 @@ struct SnapshotPartHeader {
     std::uint32_t map_generation = 0;
     bool operator==(SnapshotPartHeader const&) const = default;
 };
-/// \brief Bytes of a k_snapshot_part datagram before its delta.
-inline constexpr std::size_t k_snapshot_part_header_bytes = 32;
-/// \brief A k_snapshot_part datagram: the type byte, `i64 tick_ns`, `u8 has_base` (0 or 1),
-///   `i64 base_tick_ns` (0 when has_base is 0), `u64 actions_received`, `u8 index`, `u8 count`,
-///   `u32 map_generation` (little-endian, k_snapshot_part_header_bytes in all), then `delta`
-///   verbatim.
-/// \pre header.count >= 1 and header.index < header.count; without a base tick the base field is
-///   written as 0.
+/// \brief The most bytes a k_snapshot_part header takes: type, flags, three 10-byte varints,
+///   index, count and a 5-byte generation varint (plus the maximum of every optional field a
+///   later header field adds).
+inline constexpr std::size_t k_snapshot_part_header_max_bytes =
+    1 + 1 + 3 * k_max_varint_bytes + 1 + 1 + 5;
+/// \brief A k_snapshot_part datagram: `u8 type | u8 flags | zigzag varint tick_ns |
+///   [zigzag varint (tick_ns - *base_tick_ns), present iff flags bit 0] |
+///   varint (actions_received + 1) | u8 index | u8 count | varint map_generation`, then `delta`
+///   verbatim. The base difference and the +1 wrap in 64 bits, so every value round-trips and
+///   k_every_action_received is the one byte 0.
+/// \detail Flags bit 0 is has_base. Flags bit k (1 <= k <= 7) marks optional field k; present
+///   optional fields follow map_generation in ascending bit order, before the delta. A decoder
+///   must know every field to find the delta, so a bit no field is defined for is 0 on encode and
+///   rejected on decode (this build defines none). A new field takes one bit: it lifts the
+///   rejection for that bit only, joins SnapshotPartHeader after map_generation in bit order,
+///   raises k_snapshot_part_header_max_bytes by its largest encoded size, keeps
+///   snapshotPartHeaderBytes exact and independent of index and count, and, when every part of a
+///   tick must agree on it, joins the agreement checks of SnapshotIntake::add and decodeParts.
+/// \pre header.count >= 1 and header.index < header.count.
 std::vector<std::byte> encodeSnapshotPart(SnapshotPartHeader const& header,
                                           std::vector<std::byte> const& delta);
-/// \brief The header of a k_snapshot_part datagram.
-/// \throws std::runtime_error when the datagram is not k_snapshot_part, is shorter than
-///   k_snapshot_part_header_bytes, has has_base other than 0 or 1, has has_base 0 with a nonzero
-///   base field, count 0, or index >= count.
+/// \brief The bytes encodeSnapshotPart writes before `delta` for `header`.
+/// \detail Independent of header.index and header.count; at most
+///   k_snapshot_part_header_max_bytes. Pure.
+[[nodiscard]] std::size_t snapshotPartHeaderBytes(SnapshotPartHeader const& header);
+/// \brief The header of a k_snapshot_part datagram; decode(encode(h, d)) == h for every h meeting
+///   encodeSnapshotPart's precondition.
+/// \throws std::runtime_error when the datagram is not k_snapshot_part, ends inside the header,
+///   has a flags bit set that names no defined field (bits 1-7 in this build), a malformed
+///   varint, a map_generation above UINT32_MAX, count 0, or index >= count.
 [[nodiscard]] SnapshotPartHeader decodeSnapshotPartHeader(std::vector<std::byte> const& datagram);
-/// \brief The delta of a k_snapshot_part datagram: every byte after the header (possibly none).
+/// \brief The delta of a k_snapshot_part datagram: every byte after its header (possibly none).
 /// \throws std::runtime_error as decodeSnapshotPartHeader.
 [[nodiscard]] std::vector<std::byte> decodeSnapshotPartDelta(
     std::vector<std::byte> const& datagram);

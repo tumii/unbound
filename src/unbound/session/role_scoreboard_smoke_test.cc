@@ -12,6 +12,7 @@
 #include "src/unbound/net/loopback_link.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
+#include "src/unbound/net/row_batches.hpp"
 #include "src/unbound/render/session_types.hpp"
 #include "src/unbound/render/view_state.hpp"
 #include "src/unbound/server/game_host.hpp"
@@ -79,8 +80,9 @@ TEST(RoleScoreboardSmokeTest, AJoinersCapperPickShowsAsTheCapTagInItsScoreboardC
                 } else {
                     joiner = id;
                 }
-            } else if (messageType(dg) == MessageType::k_stats && joiner != k_unspawned_agent_id) {
-                for (ScoreEntryData const& e : decodeStats(dg)) {
+            } else if (messageType(dg) == MessageType::k_stats_batch &&
+                       joiner != k_unspawned_agent_id) {
+                for (ScoreEntryData const& e : decodeStatsBatch(dg).rows) {
                     if (e.agent_id == joiner) joiner_row = e;
                 }
             }
