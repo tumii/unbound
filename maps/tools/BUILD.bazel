@@ -2,6 +2,7 @@
 
 load("@rules_python//python:defs.bzl", "py_binary", "py_test")
 load("//tools/js_check:js_check_test.bzl", "js_check_test")
+load("//tools/js_check:js_test.bzl", "js_test")
 
 # Tribes 2 .mis/.ter -> map source converter.
 # Pure stdlib, like maps/*_source/gen_*.py; no bazel data dep on real Tribes 2
@@ -324,4 +325,21 @@ py_test(
 js_check_test(
     name = "editor_scripts_test",
     srcs = glob(["editor/*.js"]) + ["editor/index.html"],
+)
+
+EDITOR_LOGIC = [
+    "editor/png.js",
+    "editor/zip.js",
+    "editor/model.js",
+    "editor/brushes.js",
+    "editor/geometry.js",
+]
+
+# Every shipped map source survives the editor's open and save, apart from keys left at their default.
+js_test(
+    name = "editor_roundtrip_test",
+    args = ["$(rootpaths //maps:map_source_files)"],
+    data = ["//maps:map_source_files"],
+    includes = EDITOR_LOGIC,
+    main = "editor_tests/roundtrip_test.js",
 )
