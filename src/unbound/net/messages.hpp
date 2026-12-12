@@ -229,7 +229,7 @@ struct ServerInfoData {
 }
 
 /// \brief GameServer's match state (mode, phase clock, per-team scores, round
-///   index) -- broadcast as metadata beside k_roster/k_stats, never in a
+///   index) -- broadcast as metadata beside k_roster and the stats, never in a
 ///   snapshot.
 /// \detail Convergent: a client that misses one gets the next on cadence.
 ///   team_scores is indexed by team_id (k_max_teams + 1 slots, one per valid
