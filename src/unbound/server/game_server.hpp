@@ -68,9 +68,10 @@ inline constexpr std::size_t k_server_history_capacity =
 
 /// \brief How far ahead of the server's world tick a client may tag its controls and actions, in
 ///   ticks; queueControls drops and queueActions refuses (`k_gate_closed`) anything tagged later.
-/// \detail Well above an honest client's lead (at most 20 ticks, `k_lead_cap_ticks` in
-///   client/input_lead.hpp) and equal to the 64 tags queueControls keeps per agent, so a
-///   far-future tag can neither displace near ones nor wait forever in a queue.
+/// \detail Well above an honest client's lead over the server's tick (about half its round trip
+///   plus its jitter margin, bounded through `k_lead_cap_ticks` in client/input_lead.hpp) and equal
+///   to the 64 tags queueControls keeps per agent, so a far-future tag can neither displace near
+///   ones nor wait forever in a queue.
 inline constexpr std::int64_t k_max_authored_lead_ticks = 64;
 
 /// \brief The most authored actions queueActions takes for one agent and one action tick, summed
@@ -463,6 +464,18 @@ class GameServer {
     std::int64_t lateActionsApplied() const { return m_late_actions_applied; }
     /// \brief How many `k_rejected` verdicts this server produced.
     std::int64_t actionsRejected() const { return m_actions_rejected; }
+    /// \brief How many ticks tick() produced for the authored agent `agent_id` with no controls
+    /// tagged
+    ///   for them while its body had already been applied tagged controls (since it last appeared:
+    ///   addAgent, resetAgent or a respawn after death), so it coasted on its last applied
+    ///   controls.
+    /// \detail The per-agent, late-only share of lateControlsDropped(): a body's ticks before its
+    /// first
+    ///   applied tagged controls (the spawn's round trip) and ticks without a body do not count; a
+    ///   copy arriving after its tick or a re-send adds nothing by itself. Kept across death and
+    ///   resetAgent; removeAgent and resetWorld clear it. 0 for an agent never counted (unknown,
+    ///   non-authored, or never late).
+    [[nodiscard]] std::int64_t lateCoastedTicks(std::uint64_t agent_id) const;
 
     /// \brief Session movement-mode switch: flips the authoritative world between clamped and
     ///   free-heading.
@@ -1012,6 +1025,8 @@ class GameServer {
                    ActionRejectReason reason);
 
     std::int64_t m_late_controls_dropped = 0;
+    // Per authored agent: its coasting ticks after it had been fed; see lateCoastedTicks().
+    std::unordered_map<std::uint64_t, std::int64_t> m_late_coasted_ticks;
     std::int64_t m_late_actions_applied = 0;
     std::int64_t m_actions_rejected = 0;
     // Loadout changes since the last tick() (agent id -> latest loadout), drained into
