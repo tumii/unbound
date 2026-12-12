@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <limits>
 #include <optional>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -225,14 +226,72 @@ TEST(MessagesTest, UnspawnedWelcomeCarriesNoAgent) {
     EXPECT_EQ(toNanos(got.tick), toNanos(host.tick));
 }
 
-// One datagram for a crowded world with up to 5 flags (the documented bound).
+constexpr std::uint32_t k_u32_top = std::numeric_limits<std::uint32_t>::max();
+constexpr std::uint64_t k_u64_max = std::numeric_limits<std::uint64_t>::max();
+
+// One datagram for a crowded world with up to 5 flags (the documented bound), at the widest
+// generation, epoch and seq floor.
 TEST(MessagesTest, WelcomeOfACrowdedWorldIsOneDatagramUpToFiveFlags) {
     for (std::size_t const flags : {std::size_t{0}, std::size_t{2}, std::size_t{5}}) {
         WorldState const host = makeCrowdedWorld(flags);
-        EXPECT_LE(encodeWelcome(64, host, 1, std::numeric_limits<std::uint32_t>::max()).size(),
+        EXPECT_LE(encodeWelcome(64, host, k_u32_top, k_u32_top, k_u64_max).size(),
                   k_max_whole_payload_bytes)
             << flags << " flags";
     }
+}
+
+// The same with the recipient's every optional field present.
+TEST(MessagesTest, WelcomeOfACrowdedWorldWithTheRecipientsOptionalFieldsIsOneDatagramAtFiveFlags) {
+    WorldState host = makeCrowdedWorld(5);
+    PlayerState& me = host.agents[63];
+    ASSERT_EQ(me.spawn.agent_id, 64U);
+    me.live.vitals.last_damage = tickFromNanos(80'000'000);
+    me.live.slots.switched_at = tickFromNanos(70'000'000);
+    me.live.melee.deployed_at = tickFromNanos(60'000'000);
+    me.live.look.aim_target =
+        Vec3Point<ExactLength>{-k_max_wire_coordinate_mm * mm, k_max_wire_coordinate_mm * mm,
+                               -k_max_wire_coordinate_mm * mm};
+    me.live.look.laser_mark = k_u64_max;
+    std::vector<std::byte> const dg = encodeWelcome(64, host, k_u32_top, k_u32_top, k_u64_max);
+    EXPECT_LE(dg.size(), k_max_whole_payload_bytes);
+    WorldState const got = decodeWelcomeWorld(dg);
+    ASSERT_EQ(got.agents.size(), 1U);
+    EXPECT_TRUE(got.agents[0].live.look.aim_target.has_value()) << "the fields are carried";
+    EXPECT_TRUE(got.agents[0].live.look.laser_mark.has_value());
+}
+
+TEST(MessagesTest, WelcomeCarriesItsActionSeqFloorBesideTheOtherFields) {
+    WorldState const host = makeCrowdedWorld(2);
+    for (std::uint64_t const floor : {std::uint64_t{1}, std::uint64_t{127}, std::uint64_t{128},
+                                      std::uint64_t{1} << 21, k_u64_max}) {
+        SCOPED_TRACE(floor);
+        std::vector<std::byte> const dg = encodeWelcome(22, host, 0xA1B2C3D4U, 0x0F1E2D3CU, floor);
+        EXPECT_EQ(decodeWelcomeActionSeqFloor(dg), floor);
+        EXPECT_EQ(decodeWelcomeAgentId(dg), 22U);
+        EXPECT_EQ(decodeWelcomeMapGeneration(dg), 0xA1B2C3D4U);
+        EXPECT_EQ(decodeWelcomeStreamEpoch(dg), 0x0F1E2D3CU);
+        WorldState const got = decodeWelcomeWorld(dg);
+        EXPECT_EQ(serializeWorldState(got),
+                  serializeWorldState(decodeWelcomeWorld(encodeWelcome(22, host, 4, 5))))
+            << "the world reads the same whatever the floor";
+    }
+}
+
+TEST(MessagesTest, AWelcomesDefaultActionSeqFloorIsOne) {
+    EXPECT_EQ(decodeWelcomeActionSeqFloor(encodeWelcome(3, makeWorld())), 1U);
+    EXPECT_EQ(decodeWelcomeActionSeqFloor(encodeWelcome(3, makeWorld(), 6, 7)), 1U);
+}
+
+TEST(MessagesTest, AWelcomeCutInsideTheFloorIsRejected) {
+    std::vector<std::byte> const dg = encodeWelcome(3, makeWorld(), 1, 2, k_u64_max);
+    // type, agent id, generation, epoch, then the 10-byte floor varint.
+    std::size_t const floor_at = 1 + 8 + 4 + 4;
+    for (std::size_t len : {floor_at, floor_at + 1, floor_at + 9}) {
+        std::vector<std::byte> const cut(dg.begin(), dg.begin() + static_cast<std::ptrdiff_t>(len));
+        EXPECT_THROW((void)decodeWelcomeActionSeqFloor(cut), std::runtime_error) << len;
+    }
+    EXPECT_THROW((void)decodeWelcomeActionSeqFloor(encodeInputs({})), std::runtime_error)
+        << "another type";
 }
 
 TEST(MessagesTest, HelloTypeRoundTrips) {
@@ -323,6 +382,206 @@ TEST(MessagesTest, InputsWithAPayloadTheBatchDecoderRejectsAreRejected) {
     EXPECT_THROW((void)decodeInputs(overlong), std::runtime_error);
     std::vector<std::byte> type_only(good.begin(), good.begin() + 1);
     EXPECT_THROW((void)decodeInputs(type_only), std::runtime_error);
+}
+
+// --- k_inputs with an action part ---------------------------------------------------------------
+
+AgentAction inputsAction(ActionKind kind, std::int64_t tick_count, std::uint64_t seq) {
+    AgentAction a;
+    a.kind = kind;
+    a.tick = tickFromNanos(tick_count * 10'000'000);
+    a.seq = seq;
+    return a;
+}
+
+// A fire whose fields take the most bytes the wire allows: far-apart coordinates, a pid far from
+// its predecessor's and a seq far from its predecessor's.
+AgentAction wideFire(std::int64_t tick_count, std::uint64_t seq, std::uint64_t pid) {
+    AgentAction a = inputsAction(ActionKind::k_fire, tick_count, seq);
+    a.slot = 1;
+    a.first_projectile_id = pid;
+    std::int64_t const w = k_max_wire_coordinate_mm;
+    a.basis.origin = Vec3Point<ExactLength>{w * mm, -w * mm, w * mm};
+    a.basis.aim_target = Vec3Point<ExactLength>{-w * mm, w * mm, -w * mm};
+    std::int64_t const v = k_max_wire_speed_mm_s;
+    a.basis.shooter_velocity = Vec3<ExactSpeed>{-v * mm / s, v * mm / s, -v * mm / s};
+    a.basis.yaw = 65535;
+    a.basis.pitch = -16384;
+    a.thrust = {1, -1, 1};
+    return a;
+}
+
+void expectSameActions(std::vector<AgentAction> const& got, std::span<AgentAction const> want) {
+    ASSERT_EQ(got.size(), want.size());
+    for (std::size_t i = 0; i < want.size(); ++i) {
+        SCOPED_TRACE(i);
+        EXPECT_EQ(got[i].kind, want[i].kind);
+        EXPECT_EQ(toNanos(got[i].tick), toNanos(want[i].tick));
+        EXPECT_EQ(got[i].seq, want[i].seq);
+        EXPECT_EQ(got[i].slot, want[i].slot);
+        EXPECT_EQ(got[i].first_projectile_id, want[i].first_projectile_id);
+        EXPECT_EQ(got[i].basis.yaw, want[i].basis.yaw);
+        EXPECT_EQ(got[i].basis.pitch, want[i].basis.pitch);
+        EXPECT_EQ(toMillimeters(got[i].basis.origin.x), toMillimeters(want[i].basis.origin.x));
+        EXPECT_EQ(toMillimeters(got[i].basis.aim_target.z),
+                  toMillimeters(want[i].basis.aim_target.z));
+        EXPECT_EQ(got[i].thrust, want[i].thrust);
+    }
+}
+
+void expectSameControls(std::vector<PlayerControls> const& got,
+                        std::vector<PlayerControls> const& want) {
+    ASSERT_EQ(got.size(), want.size());
+    for (std::size_t i = 0; i < want.size(); ++i) {
+        EXPECT_EQ(toNanos(got[i].tick), toNanos(want[i].tick));
+        EXPECT_EQ(got[i].fire_held, want[i].fire_held);
+        EXPECT_EQ(got[i].thrust_z, want[i].thrust_z);
+        EXPECT_EQ(got[i].view_yaw, want[i].view_yaw);
+        EXPECT_EQ(got[i].aim_target.has_value(), want[i].aim_target.has_value());
+    }
+}
+
+// The datagram encodeInputs would build if it carried exactly `carried` (the documented layout).
+std::size_t inputsSize(std::vector<PlayerControls> const& controls,
+                       std::span<AgentAction const> carried, std::uint32_t generation) {
+    std::vector<std::byte> const batch = encodeControlsBatch(controls);
+    std::vector<std::byte> c;
+    appendVarint(c, batch.size());
+    return 1 + c.size() + batch.size() + encodeActionsBatch(carried, generation).size();
+}
+
+// Eight controls whose every field differs from its predecessor's.
+std::vector<PlayerControls> wideControls() {
+    std::vector<PlayerControls> out;
+    for (int i = 0; i < 8; ++i) {
+        PlayerControls c;
+        c.tick = tickFromNanos((i % 2 == 0 ? 3'000'000 : 9) * std::int64_t{10'000'000});
+        c.fire_held = c.jet_held = c.move_left = (i % 2 == 0);
+        c.thrust_z = static_cast<std::int8_t>(i % 2 == 0 ? 1 : -1);
+        c.view_yaw = static_cast<std::uint16_t>(i % 2 == 0 ? 0 : 32768);
+        c.view_pitch = static_cast<std::int16_t>(i % 2 == 0 ? 16384 : -16384);
+        std::int64_t const w = (i % 2 == 0 ? 1 : -1) * k_max_wire_coordinate_mm;
+        c.aim_target = Vec3Point<ExactLength>{w * mm, -w * mm, w * mm};
+        out.push_back(c);
+    }
+    return out;
+}
+
+TEST(MessagesTest, InputsMessageRoundTripsControlsGenerationAndActions) {
+    std::vector<PlayerControls> const controls = sampleControls();
+    AgentAction jump = inputsAction(ActionKind::k_jump, 8, 41);
+    jump.thrust = {0, 0, 1};
+    std::vector<AgentAction> const actions{jump, wideFire(8, 42, 900), wideFire(9, 50, 901)};
+    std::vector<std::byte> const dg = encodeInputs(controls, actions, 0xDEADBEEFU);
+    InputsMessage const got = decodeInputsMessage(dg);
+    expectSameControls(got.controls, controls);
+    EXPECT_EQ(got.map_generation, 0xDEADBEEFU);
+    expectSameActions(got.actions, actions);
+    expectSameControls(decodeInputs(dg), controls);
+}
+
+TEST(MessagesTest, InputsWithoutActionsDecodeToNoActionsAndTheDefaultsToGenerationZero) {
+    InputsMessage const with_gen = decodeInputsMessage(encodeInputs(sampleControls(), {}, 12));
+    EXPECT_TRUE(with_gen.actions.empty());
+    EXPECT_EQ(with_gen.map_generation, 12U);
+    InputsMessage const defaults = decodeInputsMessage(encodeInputs(sampleControls()));
+    EXPECT_TRUE(defaults.actions.empty());
+    EXPECT_EQ(defaults.map_generation, 0U);
+    expectSameControls(defaults.controls, sampleControls());
+}
+
+// Runs of `per_run` wide fires on consecutive ticks, seqs and pids far apart.
+std::vector<AgentAction> wideRuns(int runs, int per_run) {
+    std::vector<AgentAction> out;
+    std::uint64_t seq = 1;
+    for (int r = 0; r < runs; ++r) {
+        for (int i = 0; i < per_run; ++i) {
+            std::uint64_t const pid = (out.size() % 2 == 0) ? 1 : ~std::uint64_t{0} - out.size();
+            out.push_back(wideFire(100 + r, seq, pid));
+            seq += std::uint64_t{1} << 40;
+        }
+    }
+    return out;
+}
+
+TEST(MessagesTest, InputsCarryTheLongestPrefixOfWholeRunsWithinTheBudget) {
+    std::vector<PlayerControls> const controls = wideControls();
+    for (int per_run : {1, 3, 7}) {
+        SCOPED_TRACE(per_run);
+        std::vector<AgentAction> const actions = wideRuns(60, per_run);
+        std::vector<std::byte> const dg = encodeInputs(controls, actions, 5);
+        InputsMessage const got = decodeInputsMessage(dg);
+        std::size_t const n = got.actions.size();
+        ASSERT_GT(n, std::size_t{0});
+        ASSERT_LT(n, actions.size()) << "test setup: the runs exceed the budget";
+        ASSERT_EQ(n % static_cast<std::size_t>(per_run), 0U) << "whole runs only";
+        expectSameActions(got.actions, std::span<AgentAction const>(actions).first(n));
+        EXPECT_EQ(got.map_generation, 5U);
+        if (n > static_cast<std::size_t>(per_run)) {
+            EXPECT_LE(dg.size(), k_max_whole_payload_bytes);
+        }
+        std::span<AgentAction const> const longer =
+            std::span<AgentAction const>(actions).first(n + static_cast<std::size_t>(per_run));
+        EXPECT_TRUE(inputsSize(controls, longer, 5) > k_max_whole_payload_bytes ||
+                    longer.size() > k_max_actions_per_inputs)
+            << "the next run would have fit";
+    }
+}
+
+TEST(MessagesTest, InputsCarryTheFirstRunWholeEvenPastTheBudget) {
+    std::vector<PlayerControls> const controls = wideControls();
+    std::vector<AgentAction> const actions =
+        wideRuns(3, static_cast<int>(k_max_actions_per_message));
+    std::span<AgentAction const> const first =
+        std::span<AgentAction const>(actions).first(k_max_actions_per_message);
+    ASSERT_GT(inputsSize(controls, first, 0), k_max_whole_payload_bytes)
+        << "test setup: the first run alone exceeds the budget";
+    std::vector<std::byte> const dg = encodeInputs(controls, actions);
+    EXPECT_GT(dg.size(), k_max_whole_payload_bytes);
+    InputsMessage const got = decodeInputsMessage(dg);
+    expectSameActions(got.actions, first);
+    expectSameControls(got.controls, controls);
+}
+
+TEST(MessagesTest, InputsWithTheControlsLengthPastTheEndAreRejected) {
+    std::vector<std::byte> const good = encodeInputs(sampleControls());
+    std::vector<std::byte> const batch = encodeControlsBatch(sampleControls());
+    ASSERT_LT(batch.size(), std::size_t{127}) << "test setup: c is one byte";
+    EXPECT_NO_THROW((void)decodeInputsMessage(good));
+    std::vector<std::byte> bad = good;
+    bad[1] = static_cast<std::byte>(good.size());  // c beyond the bytes left
+    EXPECT_THROW((void)decodeInputsMessage(bad), std::runtime_error);
+}
+
+TEST(MessagesTest, InputsWhoseControlsBatchTheCodecRejectsAreRejected) {
+    std::vector<std::byte> const good = encodeInputs(sampleControls(), {}, 3);
+    EXPECT_NO_THROW((void)decodeInputsMessage(good));
+    // c bytes [2, 2 + c): n, then the first entry's flags; set a reserved flag bit there.
+    std::vector<std::byte> bad = good;
+    bad[3] = bad[3] | std::byte{0x80};
+    EXPECT_THROW((void)decodeInputsMessage(bad), std::runtime_error);
+    EXPECT_THROW((void)decodeInputs(bad), std::runtime_error);
+}
+
+TEST(MessagesTest, InputsWithAValidControlsBatchAndAMalformedActionPartAreRejected) {
+    std::vector<AgentAction> const one{inputsAction(ActionKind::k_jump, 3, 1)};
+    std::vector<std::byte> const good = encodeInputs(sampleControls(), one, 2);
+    EXPECT_NO_THROW((void)decodeInputsMessage(good));
+    std::size_t const action_at = good.size() - encodeActionsBatch(one, 2).size();
+    // The action part: generation 2, n 1, then the entry's kind byte.
+    std::vector<std::byte> bad_kind = good;
+    bad_kind[action_at + 2] = static_cast<std::byte>(k_action_kind_count);
+    EXPECT_THROW((void)decodeInputsMessage(bad_kind), std::runtime_error);
+    EXPECT_THROW((void)decodeInputs(bad_kind), std::runtime_error) << "the whole datagram";
+    std::vector<std::byte> no_part(good.begin(),
+                                   good.begin() + static_cast<std::ptrdiff_t>(action_at));
+    EXPECT_THROW((void)decodeInputsMessage(no_part), std::runtime_error);
+}
+
+TEST(MessagesTest, InputsMessageWithAWrongTypeByteIsRejected) {
+    std::vector<std::byte> dg = encodeInputs(sampleControls());
+    dg[0] = encodeHello()[0];
+    EXPECT_THROW((void)decodeInputsMessage(dg), std::runtime_error);
 }
 
 TEST(MessagesTest, SnapshotRoundTrips) {
