@@ -175,6 +175,7 @@ struct JoinerRtt {
     RttEstimate estimate;
 };
 
+// ISSUE 26-12-12-03 takeJoinerInputTimings and lateCoastedTicks Doxygen reflowed badly
 /// \brief One joiner's input timing over the window that takeJoinerInputTimings closed.
 struct JoinerInputTiming {
     /// \brief The joiner's transport peer.
