@@ -42,6 +42,14 @@ One plan builds at a time; the only free lane is wire-snapshot-a.
 ## Checkpoints
 
 - **T1, after timing-visibility-a:** run the stress grid before part b: 31 clients, 60 s, `--ping` 60/100/150 × `--jitter` 0/10/30, plus one run at `--loss 5`. Record the new "Input timing:" line (coasted, late_inputs/n, late_actions, refused_late, slack p5/p50).
+- **T1 result** (31 clients, 60 s; coasted, late_inputs/n, late_actions, refused_late, slack p5/p50 ms):
+  | ping \ jitter | 0 | 10 | 30 |
+  |---|---|---|---|
+  | 60 | 39, 382/183697, 17, 0, 30/50 | 9, 498/182856, 36, 0, 30/40 | 160, 768/182754, 32, 0, 20/40 |
+  | 100 | 17, 841/183203, 34, 0, 30/50 | 17, 835/182469, 34, 0, 30/40 | 97, 1046/182192, 35, 0, 20/40 |
+  | 150 | 0, 1043/182958, 31, 0, 30/40 | 52, 1242/181872, 33, 0, 20/50 | 180, 1585/181970, 53, 19, 10/40 |
+
+  At 100/10 with `--loss 5`: 16, 926/173236, 40, 0, 30/40.
 - **T2, after timing-visibility-b:** the same grid. At jitter 0 coasted must not rise and slack p50 should drop by 0-1 tick; at jitter 30 coasted and late inputs should fall. The model behind part b predicts 3.7 % → 0.7 % late at the P-NET-56 netem setting. If late inputs at jitter 30 stay above about 5 %, or slack p50 rises by more than 4 ticks, the margin's factor or cap goes back to the developer.
 - **W, the no-build window:** from wire-transport-a's merge until checkpoint V, no playtest build is handed out from `main`. Builds from either side of a wire merge both call themselves 2650B, admit each other and then fail without a message.
 - **R, recordings:** after wire-transport-d, recordings made before it still open but misread the match clock, scores and kill feed; after V they are refused. The advent capture scripts read recordings from the main checkout's `replays/` (`tools/capture/advent/02/README.md`): capture what needs older recordings before #6 merges, or re-record.
