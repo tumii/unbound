@@ -20,6 +20,7 @@
 
 #include "src/unbound/net/fragment.hpp"
 #include "src/unbound/net/messages.hpp"
+#include "src/unbound/net/row_batches.hpp"
 #include "src/unbound/rules/match.hpp"
 #include "src/unbound/rules/spawn_gate.hpp"
 #include "src/unbound/rules/spawn_select.hpp"
@@ -2447,7 +2448,12 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
     // Stats scoreboard: broadcast on the same slow cadence (they change every
     // tick, but the scoreboard is a low-rate overlay -- no need for 100 Hz).
     if (m_ticks_since_start % k_roster_rebroadcast_ticks == 0) {
-        broadcastAndFeed(encodeStats(scores()));
+        std::vector<ScoreEntryData> const rows = scores();
+        ++m_stats_set;
+        for (std::vector<std::byte>& batch : encodeStatsBatches(rows, m_stats_set)) {
+            m_link->broadcast(std::move(batch));
+        }
+        feedRecord(encodeStats(rows));
         // Session info (clamp + respawn delay) on the same cadence: heals a
         // lost join-time announce (both are fixed for the session, so
         // re-sending is cheap).
