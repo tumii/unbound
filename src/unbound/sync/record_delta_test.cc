@@ -20,10 +20,13 @@
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/controls.hpp"
+#include "unbound/state/explosion.hpp"
+#include "unbound/state/rubber_patch.hpp"
 #include "unbound/state/world.hpp"
 
 namespace unbound {
@@ -1311,6 +1314,57 @@ TEST(RecordDeltaMemoTest, TargetsDifferingOnlyInNonLayoutSectionBitsShareEveryAg
             narrowedRecords(base, S::k_deployables | S::k_per_viewer | S::k_expiry_ticks), lean, c,
             memo);
         EXPECT_EQ(memo.size(), after_full);
+    }
+}
+
+// ---- spawn-keyed sections across a removal ----
+
+/// A world whose explosions and rubber patches sit at distinct spawn ticks, one shared.
+WorldState blastWorld() {
+    WorldState w;
+    w.tick = tickFromNanos(2'000'000'000);
+    Explosion e;
+    e.source_weapon = weapon::WeaponType::k_boom_blaster;
+    RubberPatch rp;
+    for (std::int64_t i : {0, 1, 1, 2}) {
+        e.spawn_timestamp = tickFromNanos(1'000'000'000 + i * 50'000'000);
+        e.position = Vec3Point<ExactLength>{(100 + 7 * i) * mm, 20 * mm, 30 * mm};
+        w.explosions.push_back(e);
+        e.position.y += 1 * mm;
+        rp.spawn_tick = e.spawn_timestamp;
+        rp.center = Vec3Point<ExactLength>{(5 + i) * mm, 2 * mm, 3 * mm};
+        w.rubber_patches.push_back(rp);
+    }
+    return w;
+}
+
+TEST(RecordDeltaTest, SurvivorsOfARemovedFirstExplosionOrPatchMatchTheirBaseRecords) {
+    SnapshotSections const mask = SnapshotSections::k_full | SnapshotSections::k_per_viewer |
+                                  SnapshotSections::k_expiry_ticks;
+    WorldState const before = blastWorld();
+    SnapshotRecords const base = snapshotRecords(before, mask);
+    for (RecordSection removed : {RecordSection::k_explosions, RecordSection::k_rubber_patches}) {
+        WorldState after = before;
+        if (removed == RecordSection::k_explosions) {
+            after.explosions.erase(after.explosions.begin());
+        } else {
+            after.rubber_patches.erase(after.rubber_patches.begin());
+        }
+        SnapshotRecords const target = snapshotRecords(after, mask);
+        for (RecordSection s : {RecordSection::k_explosions, RecordSection::k_rubber_patches}) {
+            std::vector<SnapshotRecord> const& b = base.sections[static_cast<std::size_t>(s)];
+            for (SnapshotRecord const& survivor : target.sections[static_cast<std::size_t>(s)]) {
+                auto const first = std::find_if(b.begin(), b.end(), [&](SnapshotRecord const& r) {
+                    return r.key == survivor.key;
+                });
+                ASSERT_NE(first, b.end()) << "survivor key " << survivor.key << " not in base";
+                EXPECT_EQ(first->bytes, survivor.bytes) << "survivor key " << survivor.key;
+            }
+        }
+        for (AgentEntryCoding c : {AgentEntryCoding::k_bytes, AgentEntryCoding::k_fields}) {
+            EXPECT_EQ(decodeRecordDelta(base, encodeRecordDelta(base, target, c), c), target)
+                << static_cast<int>(removed);
+        }
     }
 }
 
