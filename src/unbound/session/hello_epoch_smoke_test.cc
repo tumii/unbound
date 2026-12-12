@@ -47,6 +47,8 @@ struct HandClient {
     std::vector<std::string> delivered;
     std::vector<std::uint32_t> adopted_epochs;
     std::vector<std::uint32_t> stale_epochs;
+    // The epochs the client reset its stream to at a Welcome.
+    std::vector<std::uint32_t> stream_resets;
     std::vector<std::int64_t> owed_acks;
     // Copies of what arrived, for the outage replay.
     std::optional<std::vector<std::byte>> first_welcome;
@@ -58,7 +60,10 @@ struct HandClient {
         std::uint32_t const epoch = decodeWelcomeStreamEpoch(dg);
         WelcomeFacts const facts{decodeWelcomeAgentId(dg), decodeWelcomeMapGeneration(dg),
                                  toNanos(decodeWelcomeWorld(dg).tick), epoch};
-        if (welcomeRestartsStream(link, epoch)) stream.reset(epoch);
+        if (welcomeRestartsStream(link, epoch)) {
+            stream.reset(epoch);
+            stream_resets.push_back(epoch);
+        }
         if (adoptWelcome(link, facts).has_value()) {
             adopted_epochs.push_back(epoch);
             if (facts.agent_id == k_unspawned_agent_id) {
@@ -78,6 +83,8 @@ struct HandClient {
                 onWelcome(dg);
                 return;
             }
+            // While the host's stream for us is about to restart, raw bundles are not unwrapped.
+            if (messageType(dg) == MessageType::k_reliable && awaitsReliableRestart(link)) return;
             if (messageType(dg) == MessageType::k_snapshot_part) {
                 SnapshotPartHeader const h = decodeSnapshotPartHeader(dg);
                 if (h.index + 1 == h.count) owed_acks.push_back(h.tick_ns);
@@ -111,6 +118,10 @@ TEST(HelloEpochSmokeTest, AfterAnOutageOnlyTheNewEpochIsAdoptedAndDelivered) {
     c.hello();
 
     bool outage = false;
+    // Set for the re-Hello: the stale copies are handled just before the new Welcome.
+    std::optional<std::uint32_t> inject_before_welcome_of;
+    std::size_t delivered_at_injection = 0;
+    bool injected = false;
     std::optional<std::vector<std::byte>> held_old_bundle;
     std::int64_t tick = 0;
     auto step = [&] {
@@ -124,10 +135,28 @@ TEST(HelloEpochSmokeTest, AfterAnOutageOnlyTheNewEpochIsAdoptedAndDelivered) {
                 (void)declareConnectionLost(c.link);
             }
         } else {
-            for (auto& [from, dg] : arrived) c.handle(std::move(dg));
+            for (auto& [from, dg] : arrived) {
+                if (!injected && inject_before_welcome_of &&
+                    messageType(dg) == MessageType::k_welcome &&
+                    decodeWelcomeStreamEpoch(dg) == *inject_before_welcome_of) {
+                    // The host has answered the new Hello; the client still awaits its Welcome.
+                    EXPECT_TRUE(awaitsHelloAnswer(c.link));
+                    EXPECT_FALSE(welcomeRestartsStream(c.link, c.link.stream_epoch));
+                    delivered_at_injection = c.delivered.size();
+                    c.handle(*held_old_bundle);
+                    c.handle(*c.first_welcome);
+                    EXPECT_EQ(c.delivered.size(), delivered_at_injection)
+                        << "an old-epoch payload was delivered";
+                    EXPECT_TRUE(awaitsHelloAnswer(c.link)) << "the stale Welcome was adopted";
+                    injected = true;
+                }
+                c.handle(std::move(dg));
+            }
             for (std::int64_t t : c.owed_acks) c.channel->send(encodeSnapshotAck(t));
-            for (std::vector<std::byte>& out : c.stream.drainOutgoing(tick))
-                c.channel->send(std::move(out));
+            if (!awaitsReliableRestart(c.link)) {
+                for (std::vector<std::byte>& out : c.stream.drainOutgoing(tick))
+                    c.channel->send(std::move(out));
+            }
         }
         c.owed_acks.clear();
         host.poll();
@@ -158,27 +187,26 @@ TEST(HelloEpochSmokeTest, AfterAnOutageOnlyTheNewEpochIsAdoptedAndDelivered) {
     // Traffic flows again; the client re-Hellos with its new episode's nonce.
     outage = false;
     (void)c.channel->receive();
+    inject_before_welcome_of = new_epoch;
+    std::size_t const resets_before = c.stream_resets.size();
     c.hello();
     std::vector<std::string> queued;
     std::size_t const delivered_before = c.delivered.size();
-    bool replayed = false;
     for (int t = 0; t < 200; ++t) {
         if (t < 100 && t % 10 == 0) {
             queued.push_back("after " + std::to_string(t));
             host.postLocalChat(ChatScope::k_all, queued.back());
         }
         step();
-        if (!replayed && c.link.stream_epoch == new_epoch) {
-            // The host has answered: the stale copies arrive now.
-            std::size_t const before_replay = c.delivered.size();
-            c.handle(*held_old_bundle);
-            c.handle(*c.first_welcome);
-            EXPECT_EQ(c.delivered.size(), before_replay) << "an old-epoch payload was delivered";
-            replayed = true;
-        }
     }
 
-    ASSERT_TRUE(replayed) << "the new Welcome was adopted";
+    ASSERT_TRUE(injected) << "the new Welcome arrived";
+    EXPECT_EQ(std::vector<std::uint32_t>(
+                  c.stream_resets.begin() + static_cast<std::ptrdiff_t>(resets_before),
+                  c.stream_resets.end()),
+              std::vector<std::uint32_t>{new_epoch})
+        << "only the new Welcome resets the stream";
+    EXPECT_EQ(c.stream.epoch(), new_epoch);
     EXPECT_EQ(c.adopted_epochs.back(), new_epoch);
     for (std::size_t i = 2; i < c.adopted_epochs.size(); ++i)
         EXPECT_EQ(c.adopted_epochs[i], new_epoch) << "only the new epoch is adopted";
