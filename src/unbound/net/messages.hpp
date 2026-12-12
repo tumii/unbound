@@ -96,17 +96,18 @@ enum class MessageType : std::uint8_t {
     k_overview_terrain = 35,          ///< server -> querier: OverviewTerrain (never latches)
     k_agent_loadouts = 36,            ///< server -> client: agent_id -> loadout rows (reliable)
     k_actions = 37,                   ///< own authored actions in k_high client recordings only
-                     ///< (replay::Recorder::recordOwnActions); clients send actions in k_inputs
-    k_action_verdicts = 38,  ///< server -> one client: its action verdicts (reliable)
-    k_game_events = 39,      ///< server -> client: one batch of game events (reliable)
-    k_spawn_release = 40,    ///< client -> server: release my held spawn (reliable, no payload)
-    k_damage_taken = 41,     ///< server -> the damaged joiner: DamageTakenData (reliable)
-    k_voice_call = 42,       ///< client -> server: one VoiceCall (reliable)
-    k_voice_line = 43,       ///< server -> one recipient: one VoiceDelivery (reliable)
-    k_match_summary = 44,    ///< server -> clients: one MatchSummary (reliable)
-    k_snapshot_part = 45,    ///< server -> client: one part of a snapshot tick (record delta)
-    k_poll_state = 46,       ///< server -> one client: its PollState (reliable)
-    k_num_messages,          ///< always keep unnumbered at back
+                                      ///< (replay::Recorder::recordOwnActions); clients send
+                                      ///< actions in k_inputs
+    k_action_verdicts = 38,           ///< server -> one client: its action verdicts (reliable)
+    k_game_events = 39,               ///< server -> client: one batch of game events (reliable)
+    k_spawn_release = 40,  ///< client -> server: release my held spawn (reliable, no payload)
+    k_damage_taken = 41,   ///< server -> the damaged joiner: DamageTakenData (reliable)
+    k_voice_call = 42,     ///< client -> server: one VoiceCall (reliable)
+    k_voice_line = 43,     ///< server -> one recipient: one VoiceDelivery (reliable)
+    k_match_summary = 44,  ///< server -> clients: one MatchSummary (reliable)
+    k_snapshot_part = 45,  ///< server -> client: one part of a snapshot tick (record delta)
+    k_poll_state = 46,     ///< server -> one client: its PollState (reliable)
+    k_num_messages,        ///< always keep unnumbered at back
 };
 static_assert(toUnderlying(MessageType::k_hello) == 1);
 static_assert(toUnderlying(MessageType::k_server_info_request) == 12);
