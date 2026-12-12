@@ -16,6 +16,7 @@
 #include "gtest/gtest.h"
 #include "src/unbound/net/fragment.hpp"
 #include "src/unbound/overview/overview.hpp"
+#include "src/unbound/sync/actions_batch.hpp"
 #include "src/unbound/sync/controls_batch.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/sync/varint.hpp"
@@ -288,14 +289,19 @@ std::vector<PlayerControls> sampleControls() {
     return {a, b};
 }
 
-TEST(MessagesTest, InputsAreTheTypeByteThenTheControlsBatch) {
+TEST(MessagesTest, InputsAreTheTypeByteTheSizedControlsBatchThenTheActionPart) {
     for (std::vector<PlayerControls> const& controls :
          {std::vector<PlayerControls>{}, sampleControls()}) {
         std::vector<std::byte> const dg = encodeInputs(controls);
         ASSERT_FALSE(dg.empty());
         EXPECT_EQ(messageType(dg), MessageType::k_inputs);
         std::vector<std::byte> const batch = encodeControlsBatch(controls);
-        EXPECT_EQ(std::vector<std::byte>(dg.begin() + 1, dg.end()), batch);
+        std::vector<std::byte> want;
+        appendVarint(want, batch.size());
+        want.insert(want.end(), batch.begin(), batch.end());
+        std::vector<std::byte> const action_part = encodeActionsBatch({}, 0);
+        want.insert(want.end(), action_part.begin(), action_part.end());
+        EXPECT_EQ(std::vector<std::byte>(dg.begin() + 1, dg.end()), want);
     }
 }
 
@@ -312,9 +318,9 @@ TEST(MessagesTest, InputsWithAPayloadTheBatchDecoderRejectsAreRejected) {
     EXPECT_THROW((void)decodeInputs(trailing), std::runtime_error);
     std::vector<std::byte> cut(good.begin(), good.end() - 1);
     EXPECT_THROW((void)decodeInputs(cut), std::runtime_error);
-    std::vector<std::byte> version = good;
-    version[1] = std::byte{k_snapshot_format_version + 1};
-    EXPECT_THROW((void)decodeInputs(version), std::runtime_error);
+    std::vector<std::byte> overlong = good;
+    overlong[1] = std::byte{0x7F};
+    EXPECT_THROW((void)decodeInputs(overlong), std::runtime_error);
     std::vector<std::byte> type_only(good.begin(), good.begin() + 1);
     EXPECT_THROW((void)decodeInputs(type_only), std::runtime_error);
 }

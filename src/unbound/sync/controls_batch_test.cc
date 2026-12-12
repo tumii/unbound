@@ -26,6 +26,8 @@ using Bytes = std::vector<std::byte>;
 
 constexpr std::int64_t k_wire = k_max_wire_coordinate_mm;
 constexpr std::int16_t k_pitch = k_pitch_quarter_turn_units;
+constexpr std::int64_t k_max_tick_count =
+    std::numeric_limits<std::int64_t>::max() / k_physics_tick_ns;
 
 void expectControlsEq(PlayerControls const& got, PlayerControls const& want) {
     EXPECT_EQ(toNanos(got.tick), toNanos(want.tick));
@@ -83,9 +85,9 @@ std::size_t varintLength(std::uint64_t v) {
     return b.size();
 }
 
-// A batch header: the version byte and n.
+// A batch header: n.
 Bytes header(std::uint64_t n) {
-    Bytes b{std::byte{k_snapshot_format_version}};
+    Bytes b;
     appendVarint(b, n);
     return b;
 }
@@ -154,11 +156,10 @@ TEST(ControlsBatchTest, GapEqualAndBackwardTicksRoundTrip) {
                      atTick(4 * k_physics_tick_ns)});
 }
 
-TEST(ControlsBatchTest, TicksAtTheI64ExtremesRoundTripNextToEachOther) {
-    constexpr std::int64_t k_min = std::numeric_limits<std::int64_t>::min();
-    constexpr std::int64_t k_max = std::numeric_limits<std::int64_t>::max();
-    expectRoundTrip({atTick(0), atTick(-1), atTick(k_min), atTick(k_max), atTick(k_min), atTick(0),
-                     atTick(k_max), atTick(-1)});
+TEST(ControlsBatchTest, TicksAtTheCountExtremesRoundTripNextToEachOther) {
+    constexpr std::int64_t k_max = k_max_tick_count * k_physics_tick_ns;
+    expectRoundTrip({atTick(0), atTick(k_physics_tick_ns), atTick(k_max), atTick(0), atTick(k_max),
+                     atTick(k_max), atTick(k_physics_tick_ns)});
 }
 
 TEST(ControlsBatchTest, YawWrappingBackAndForthRoundTrips) {
@@ -232,15 +233,6 @@ TEST(ControlsBatchTest, EachLevelTogglingAloneRoundTrips) {
 
 // --- Sizes -------------------------------------------------------------------------------------
 
-TEST(ControlsBatchTest, FirstByteIsTheSnapshotFormatVersion) {
-    for (std::vector<PlayerControls> const& in :
-         {std::vector<PlayerControls>{}, std::vector<PlayerControls>{allLevels(-1)}}) {
-        Bytes const b = encodeControlsBatch(in);
-        ASSERT_FALSE(b.empty());
-        EXPECT_EQ(b[0], std::byte{k_snapshot_format_version});
-    }
-}
-
 TEST(ControlsBatchTest, AppendingTheNextTicksUnchangedControlGrowsTheBatchByOneByte) {
     PlayerControls a = allLevels(-1);
     a.view_yaw = 4000;
@@ -258,22 +250,22 @@ TEST(ControlsBatchTest, AppendingTheNextTicksUnchangedControlGrowsTheBatchByOneB
 
 TEST(ControlsBatchTest, OneControlAtTheRangeMaximaFitsTheEntryBound) {
     PlayerControls c = allLevels(-1);
-    c.tick = tickFromNanos(std::numeric_limits<std::int64_t>::min());  // 10-byte zigzag
-    c.view_yaw = 32768;                                                // d = -32768
+    c.tick = tickFromNanos(k_max_tick_count * k_physics_tick_ns);
+    c.view_yaw = 32768;
     c.view_pitch = static_cast<std::int16_t>(-k_pitch);
     c.aim_target = aim(-k_wire, k_wire, -k_wire);
     EXPECT_LE(encodeControlsBatch(std::vector<PlayerControls>{c}).size(),
-              1 + 1 + k_max_controls_entry_bytes);
+              1 + k_max_controls_entry_bytes);
 }
 
 TEST(ControlsBatchTest, AControlAtTheMaximaAfterTheOppositeMaximaFitsTheEntryBound) {
     PlayerControls a = allLevels(-1);
-    a.tick = tickFromNanos(std::numeric_limits<std::int64_t>::max());
+    a.tick = tickFromNanos(k_max_tick_count * k_physics_tick_ns);
     a.view_yaw = 0;
     a.view_pitch = k_pitch;
     a.aim_target = aim(k_wire, -k_wire, k_wire);
     PlayerControls b;
-    b.tick = tickFromNanos(std::numeric_limits<std::int64_t>::min() + 7);
+    b.tick = tickFromNanos(0);
     b.view_yaw = 32768;
     b.view_pitch = static_cast<std::int16_t>(-k_pitch);
     b.aim_target = aim(-k_wire, k_wire, -k_wire);
@@ -290,7 +282,9 @@ TEST(ControlsBatchTest, RandomValidBatchesRoundTripWithinTheSizeBound) {
         std::vector<PlayerControls> in;
         for (std::size_t i = 0; i < n; ++i) {
             PlayerControls c;
-            c.tick = tickFromNanos(static_cast<std::int64_t>(rng()));
+            c.tick = tickFromNanos(static_cast<std::int64_t>(
+                                       rng() % static_cast<std::uint64_t>(k_max_tick_count + 1)) *
+                                   k_physics_tick_ns);
             c.move_left = bit();
             c.move_right = bit();
             c.move_forward = bit();
@@ -315,7 +309,7 @@ TEST(ControlsBatchTest, RandomValidBatchesRoundTripWithinTheSizeBound) {
         }
         SCOPED_TRACE(trial);
         Bytes const b = encodeControlsBatch(in);
-        EXPECT_LE(b.size(), 1 + varintLength(n) + k_max_controls_entry_bytes * n);
+        EXPECT_LE(b.size(), varintLength(n) + k_max_controls_entry_bytes * n);
         EXPECT_EQ(encodeControlsBatch(in), b) << "deterministic";
         expectRoundTrip(in);
     }
@@ -325,16 +319,6 @@ TEST(ControlsBatchTest, RandomValidBatchesRoundTripWithinTheSizeBound) {
 
 TEST(ControlsBatchTest, EmptyBytesAreRejected) {
     EXPECT_THROW((void)decodeControlsBatch(Bytes{}), std::runtime_error);
-}
-
-TEST(ControlsBatchTest, AnyOtherVersionByteIsRejected) {
-    Bytes b = encodeControlsBatch(std::vector<PlayerControls>{allLevels(1)});
-    EXPECT_NO_THROW((void)decodeControlsBatch(b));
-    for (unsigned v : {k_snapshot_format_version - 1U, k_snapshot_format_version + 1U}) {
-        Bytes bad = b;
-        bad[0] = static_cast<std::byte>(v);
-        EXPECT_THROW((void)decodeControlsBatch(bad), std::runtime_error) << v;
-    }
 }
 
 TEST(ControlsBatchTest, CountAboveTheRemainingBytesIsRejected) {
@@ -520,11 +504,12 @@ TEST(ControlsBatchTest, OneTrailingByteIsRejected) {
 TEST(ControlsBatchTest, AnElevenByteVarintIsRejected) {
     Bytes good = header(1);
     push(good, 0x01);
-    for (int i = 0; i < 9; ++i) push(good, 0xFF);
-    push(good, 0x01);  // 10 bytes: zigzag 2^64 - 1, a d of INT64_MIN
+    push(good, 0x86);
+    for (int i = 0; i < 8; ++i) push(good, 0x80);
+    push(good, 0x00);  // 10 bytes, non-canonical: zigzag 6, a d of 3 ticks
     std::vector<PlayerControls> const got = decodeControlsBatch(good);
     ASSERT_EQ(got.size(), 1U);
-    EXPECT_EQ(toNanos(got[0].tick), std::numeric_limits<std::int64_t>::min());
+    EXPECT_EQ(toNanos(got[0].tick), 3 * k_physics_tick_ns);
 
     Bytes bad = header(1);
     push(bad, 0x01);

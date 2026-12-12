@@ -4,6 +4,7 @@
 
 #include <array>
 #include <cstdint>
+#include <limits>
 #include <optional>
 #include <stdexcept>
 
@@ -24,6 +25,11 @@ constexpr std::uint8_t k_flag_reserved = 0xF0;
 constexpr std::uint64_t k_thrust_shift = 10;
 constexpr std::uint64_t k_aim_bit = std::uint64_t{1} << 12;
 constexpr std::uint64_t k_levels_mask = (std::uint64_t{1} << 13) - 1;
+constexpr std::int64_t k_max_tick_count =
+    std::numeric_limits<std::int64_t>::max() / k_physics_tick_ns;
+
+/// \brief The tick count of `tick`: toNanos(tick) / k_physics_tick_ns.
+std::int64_t tickCount(TickPoint tick) { return toNanos(tick) / k_physics_tick_ns; }
 
 /// \brief Wrapping 64-bit difference a - b.
 std::int64_t wrappingSub(std::int64_t a, std::int64_t b) {
@@ -94,11 +100,10 @@ std::int64_t checkedAimMm(std::int64_t v) {
 
 std::vector<std::byte> encodeControlsBatch(std::span<PlayerControls const> controls) {
     std::vector<std::byte> out;
-    out.push_back(static_cast<std::byte>(k_snapshot_format_version));
     appendVarint(out, controls.size());
     PlayerControls prev{};
     for (PlayerControls const& c : controls) {
-        std::int64_t const d_tick = wrappingSub(toNanos(c.tick), toNanos(prev.tick));
+        std::int64_t const d_tick = wrappingSub(tickCount(c.tick), tickCount(prev.tick));
         std::uint64_t const levels = levelsOf(c);
         bool const levels_differ = levels != levelsOf(prev);
         bool const view_differ = c.view_yaw != prev.view_yaw || c.view_pitch != prev.view_pitch;
@@ -106,7 +111,7 @@ std::vector<std::byte> encodeControlsBatch(std::span<PlayerControls const> contr
         std::array<std::int64_t, 3> const base = aimMm(prev.aim_target);
         bool const aim_differs = c.aim_target.has_value() && aim != base;
         std::uint8_t flags = 0;
-        if (d_tick != k_physics_tick_ns) flags |= k_flag_tick;
+        if (d_tick != 1) flags |= k_flag_tick;
         if (levels_differ) flags |= k_flag_levels;
         if (view_differ) flags |= k_flag_view;
         if (aim_differs) flags |= k_flag_aim;
@@ -130,10 +135,7 @@ std::vector<std::byte> encodeControlsBatch(std::span<PlayerControls const> contr
 
 std::vector<PlayerControls> decodeControlsBatch(std::span<std::byte const> bytes) {
     if (bytes.empty()) throw std::runtime_error("controls batch: empty");
-    if (std::to_integer<std::uint8_t>(bytes[0]) != k_snapshot_format_version) {
-        throw std::runtime_error("controls batch: bad version");
-    }
-    std::size_t pos = 1;
+    std::size_t pos = 0;
     std::uint64_t const n = readVarint(bytes, pos);
     if (n > bytes.size() - pos) throw std::runtime_error("controls batch: count exceeds bytes");
     std::vector<PlayerControls> result;
@@ -145,9 +147,12 @@ std::vector<PlayerControls> decodeControlsBatch(std::span<std::byte const> bytes
         if ((flags & k_flag_reserved) != 0)
             throw std::runtime_error("controls batch: reserved flag bit");
         PlayerControls c = prev;
-        std::int64_t const d_tick =
-            (flags & k_flag_tick) != 0 ? readZigzagVarint(bytes, pos) : k_physics_tick_ns;
-        c.tick = tickFromNanos(wrappingAdd(toNanos(prev.tick), d_tick));
+        std::int64_t const d_tick = (flags & k_flag_tick) != 0 ? readZigzagVarint(bytes, pos) : 1;
+        std::int64_t const count = wrappingAdd(tickCount(prev.tick), d_tick);
+        if (count < 0 || count > k_max_tick_count) {
+            throw std::runtime_error("controls batch: tick out of range");
+        }
+        c.tick = tickFromNanos(count * k_physics_tick_ns);
         if ((flags & k_flag_levels) != 0) applyLevels(c, readVarint(bytes, pos));
         if ((flags & k_flag_view) != 0) {
             std::int64_t const d_yaw = readZigzagVarint(bytes, pos);

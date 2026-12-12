@@ -121,7 +121,9 @@ cc_library(
     hdrs = ["messages.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":fragment",
         "//src/unbound/overview",
+        "//src/unbound/sync:actions_batch",
         "//src/unbound/sync:controls_batch",
         "//src/unbound/sync:serialization",
         "//src/unbound/sync:varint",
@@ -215,6 +217,7 @@ cc_test(
         ":fragment",
         ":messages",
         "//src/unbound/overview",
+        "//src/unbound/sync:actions_batch",
         "//src/unbound/sync:controls_batch",
         "//src/unbound/sync:serialization",
         "//src/unbound/world:chat",
