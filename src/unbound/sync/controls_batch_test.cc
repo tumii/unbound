@@ -518,6 +518,56 @@ TEST(ControlsBatchTest, AnElevenByteVarintIsRejected) {
     EXPECT_THROW((void)decodeControlsBatch(bad), std::runtime_error);
 }
 
+// A one-entry batch whose tick field is zigzag `d` (a tick count, entry 0 against count 0).
+Bytes tickEntry(std::int64_t d) {
+    Bytes b = header(1);
+    push(b, 0x01);
+    appendZigzagVarint(b, d);
+    return b;
+}
+
+TEST(ControlsBatchTest, ADecodedTickCountOfMinusOneIsRejected) {
+    std::vector<PlayerControls> const got = decodeControlsBatch(tickEntry(0));
+    ASSERT_EQ(got.size(), 1U);
+    EXPECT_EQ(toNanos(got[0].tick), 0);
+    EXPECT_THROW((void)decodeControlsBatch(tickEntry(-1)), std::runtime_error);
+
+    // The same count reached backwards from a valid predecessor.
+    Bytes back = header(2);
+    push(back, 0x01);
+    appendZigzagVarint(back, 5);
+    push(back, 0x01);
+    appendZigzagVarint(back, -5);
+    EXPECT_NO_THROW((void)decodeControlsBatch(back));
+    Bytes past = header(2);
+    push(past, 0x01);
+    appendZigzagVarint(past, 5);
+    push(past, 0x01);
+    appendZigzagVarint(past, -6);
+    EXPECT_THROW((void)decodeControlsBatch(past), std::runtime_error);
+}
+
+TEST(ControlsBatchTest, ADecodedTickCountAboveTheLargestIsRejected) {
+    std::vector<PlayerControls> const got = decodeControlsBatch(tickEntry(k_max_tick_count));
+    ASSERT_EQ(got.size(), 1U);
+    EXPECT_EQ(toNanos(got[0].tick), k_max_tick_count * k_physics_tick_ns);
+    EXPECT_THROW((void)decodeControlsBatch(tickEntry(k_max_tick_count + 1)), std::runtime_error);
+
+    // One implicit tick after the largest count.
+    Bytes implicit = tickEntry(k_max_tick_count);
+    implicit[0] = std::byte{2};
+    push(implicit, 0x00);
+    EXPECT_THROW((void)decodeControlsBatch(implicit), std::runtime_error);
+}
+
+TEST(ControlsBatchTest, ExtremeTicksEncodeAsTheDocumentedTickField) {
+    Bytes const low = encodeControlsBatch(std::vector<PlayerControls>{atTick(0)});
+    EXPECT_EQ(low, tickEntry(0)) << "the layout the mutations below start from";
+    Bytes const high = encodeControlsBatch(
+        std::vector<PlayerControls>{atTick(k_max_tick_count * k_physics_tick_ns)});
+    EXPECT_EQ(high, tickEntry(k_max_tick_count));
+}
+
 // --- Non-canonical entries ---------------------------------------------------------------------
 
 TEST(ControlsBatchTest, AViewFlagWithZeroDifferencesKeepsThePredecessorsView) {
