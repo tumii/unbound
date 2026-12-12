@@ -980,6 +980,73 @@ TEST(GameHostTest, BroadcastsStats) {
     EXPECT_TRUE(stats_seen) << "host never broadcast a k_stats datagram";
 }
 
+// Per stats cadence every joiner gets the k_stats_batch datagrams of one set, newer than the
+// previous cadence's, whose rows in index order are scores(); the record feed keeps one whole
+// k_stats equal to encodeStats(scores()); no k_stats goes over the link.
+TEST(GameHostTest, StatsCadenceSendsOneNewerBatchSetPerCadenceAndFeedsOneWholeStats) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    GameHost host(
+        map, initial, &link.server(),
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+    host.setRecordFeed(true);
+    // The construction cadence (tick 0) runs before any agent has a stats row and before the
+    // joiner is latched; the cadences compared are the later ones.
+    host.tick();
+    (void)host.takeRecordFeed();
+    link.client().send(encodeHello());
+
+    std::vector<std::uint32_t> sets;  // in arrival order, one entry per set seen
+    std::vector<std::vector<std::byte>> current;
+    int fed_stats = 0;
+    auto const check_set = [&](std::vector<std::vector<std::byte>> const& batches) {
+        std::vector<ScoreEntryData> rows;
+        for (std::size_t i = 0; i < batches.size(); ++i) {
+            RowBatch<ScoreEntryData> const b = decodeStatsBatch(batches[i]);
+            EXPECT_EQ(b.index, i);
+            EXPECT_EQ(b.count, batches.size());
+            rows.insert(rows.end(), b.rows.begin(), b.rows.end());
+        }
+        std::vector<ScoreEntryData> const scores = host.scores();
+        ASSERT_EQ(rows.size(), scores.size());
+        for (std::size_t i = 0; i < rows.size(); ++i) {
+            EXPECT_EQ(rows[i].agent_id, scores[i].agent_id);
+            EXPECT_EQ(rows[i].kills, scores[i].kills);
+            EXPECT_EQ(rows[i].score, scores[i].score);
+            EXPECT_EQ(rows[i].name, scores[i].name);
+            EXPECT_EQ(rows[i].present, scores[i].present);
+            EXPECT_EQ(rows[i].role, scores[i].role);
+        }
+    };
+    for (int t = 0; t < (2 * static_cast<int>(k_roster_rebroadcast_ticks)) + 10; ++t) {
+        link.advance();
+        host.poll();
+        host.tick();
+        for (std::vector<std::byte> const& dg : host.takeRecordFeed()) {
+            if (messageType(dg) != MessageType::k_stats) continue;
+            ++fed_stats;
+            EXPECT_EQ(dg, encodeStats(host.scores()));
+        }
+        for (auto const& [from, dg] : link.client().receive()) {
+            EXPECT_NE(messageType(dg), MessageType::k_stats) << "k_stats went over the link";
+            if (messageType(dg) != MessageType::k_stats_batch) continue;
+            std::uint32_t const set = decodeStatsBatch(dg).set;
+            if (sets.empty() || sets.back() != set) {
+                if (!current.empty()) check_set(current);
+                current.clear();
+                if (!sets.empty()) EXPECT_GT(set, sets.back());
+                sets.push_back(set);
+            }
+            current.push_back(dg);
+        }
+    }
+    if (!current.empty()) check_set(current);
+    EXPECT_GE(sets.size(), 2U) << "two cadences should each send a stats set";
+    EXPECT_EQ(fed_stats, static_cast<int>(sets.size()));
+}
+
 // Every scores() row carries the server's own name/presence --
 // the host ego with an identity, a bot (default suit name), and a joiner whose identity arrived,
 // then departed (timed out) and is still listed, grey (present == false), under its real name.
