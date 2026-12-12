@@ -51,6 +51,14 @@ One plan builds at a time; the only free lane is wire-snapshot-a.
 
   At 100/10 with `--loss 5`: 16, 926/173236, 40, 0, 30/40.
 - **T2, after timing-visibility-b:** the same grid. At jitter 0 coasted must not rise and slack p50 should drop by 0-1 tick; at jitter 30 coasted and late inputs should fall. The model behind part b predicts 3.7 % → 0.7 % late at the P-NET-56 netem setting. If late inputs at jitter 30 stay above about 5 %, or slack p50 rises by more than 4 ticks, the margin's factor or cap goes back to the developer.
+- **T2 result** (same grid and columns as T1):
+  | ping \ jitter | 0 | 10 | 30 |
+  |---|---|---|---|
+  | 60 | 27, 431/183654, 20, 0, 20/40 | 10, 511/182854, 36, 0, 20/40 | 186, 766/182806, 38, 0, 20/40 |
+  | 100 | 21, 815/183235, 34, 0, 20/40 | 10, 879/182424, 39, 0, 20/40 | 215, 1169/182153, 37, 0, 20/40 |
+  | 150 | 3, 1147/182858, 32, 0, 30/40 | 21, 1276/181831, 32, 0, 20/40 | 232, 1478/181952, 43, 22, 20/50 |
+
+  At 100/10 with `--loss 5`: 16, 825/173257, 38, 0, 20/40. Against T1: no escalation threshold crossed (late inputs ≤ 0.9 %, p50 not up); at jitter 0 slack p5/p50 fell by one tick as expected, but at jitter 30 coasted rose (160→186, 97→215, 180→232) and late inputs fell only at ping 150. One 60 s run per cell.
 - **W, the no-build window:** from wire-transport-a's merge until checkpoint V, no playtest build is handed out from `main`. Builds from either side of a wire merge both call themselves 2650B, admit each other and then fail without a message.
 - **R, recordings:** after wire-transport-d, recordings made before it still open but misread the match clock, scores and kill feed; after V they are refused. The advent capture scripts read recordings from the main checkout's `replays/` (`tools/capture/advent/02/README.md`): capture what needs older recordings before #6 merges, or re-record.
 - **V, the version cut:** after wire-renumber the orchestrator appends one `k_game_versions` row (`docs/ORCHESTRATION.md` "Game version cut"). It also covers what is already on `main` without a row: snapshot format 86 and the shifted verdict reason bytes. No plan cuts a row.
