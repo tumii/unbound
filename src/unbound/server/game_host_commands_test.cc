@@ -132,8 +132,8 @@ struct Rig {
 
     // Hello (and the team pick, when given) -> spawned Welcome, optionally named.
     void join(Peer& peer, std::vector<Peer*> const& everyone, std::string const& name = "",
-              std::optional<std::uint8_t> team = std::nullopt) {
-        peer.link->send(encodeHello());
+              std::optional<std::uint8_t> team = std::nullopt, std::uint32_t nonce = 0) {
+        peer.link->send(encodeHello(k_game_version, nonce));
         if (team) {
             peer.stream.send(
                 encodeTeamRequest(TeamRequestData{TeamRequestKind::k_join_team, *team}));
@@ -1363,7 +1363,8 @@ TEST(GameHostAdminTest, AdminEndsWithTheJoinersNextHello) {
     std::uint64_t const before = v.a.agent_id;
     v.a.agent_id = k_unspawned_agent_id;
     v.a.wants_body = true;
-    v.rig.join(v.a, v.peers);
+    v.a.stream.reset(1);
+    v.rig.join(v.a, v.peers, "", std::nullopt, 1);
     EXPECT_FALSE(v.rig.host.isAdmin(before));
     EXPECT_FALSE(v.rig.host.isAdmin(v.a.agent_id));
 }

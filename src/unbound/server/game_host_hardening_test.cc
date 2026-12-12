@@ -705,9 +705,9 @@ TEST(GameHostHardeningTest, AfterAMidCadenceHelloAFailedSnapshotSendLosesNoGameE
     rig.ego_fires = true;
     rig.run(k_chaingun_spin_ticks + k_snapshot_period_ticks / 2 + 1);
     // A reconnecting client: fresh stream, Hello mid-cadence.
-    j.stream.reset();
+    j.stream.reset(1);
     j.events.clear();
-    j.channel->send(encodeHello());
+    j.channel->send(encodeHello(k_game_version, 1));
     rig.run(1);
     std::int64_t const from_ns = toNanos(rig.host.state().tick);
     rig.faulty.throw_peer = j.peer;
