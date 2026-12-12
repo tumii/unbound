@@ -189,6 +189,11 @@ A host no longer accepts `k_actions` (local play with simulated ping now carries
 MERGED 4cd9326, 1037 unit + 22 smoke pass (smoke also uncached on the branch), unused/dep/docs exit 0; version row 2650C after it, suite green.
 Checklist: STATUS touched: version block 2650C; status/network touched: `k_actions` host-ignored, dense types; issues unchanged; PLAYTEST unchanged: plan has no steps; KEYS unchanged; MAP unchanged: no header added or moved; plan deleted, runway rows touched; worktree removed; journals none.
 
+### PLAN-lead-shedding (netcode feels-local, last plan)
+A joined client runs its loop 1 % slow while every applied snapshot of the last second shows enough lead headroom and uplink slack, so the input lead comes back down after a ping spike; it logs each run of 100 loops or more. Review mergeable, no fix round, no contract gaps; the reviewer read the session wiring line by line. Nits: one BUILD dep out of order; a Welcome inside a shedding run prints the log line with `-` minima. coder 11 / 3.0 min; tester 13 / 2.6 min; reviewer 14 / 1.5 min; 7 files changed.
+MERGED e44c40c, 1039 unit + 22 smoke pass, unused/dep/docs exit 0.
+Checklist: STATUS unchanged; status/network touched: lead shedding; issues touched: 26-07-06-00 (b) rewritten to its upward half; PLAYTEST touched: P-NET-56 sub-step "Lead comes back down after a spike"; KEYS unchanged; MAP touched: `client/lead_shedding.hpp`; plan deleted, runway row touched (runway complete); worktree removed; journals none.
+
 ## Points of attention
 - From the hit-marker merge on, the developer asked for one lane at a time to save tokens: one plan in flight, its agents in sequence.
 
