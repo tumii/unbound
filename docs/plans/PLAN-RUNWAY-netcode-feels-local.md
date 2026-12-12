@@ -35,7 +35,7 @@ One plan builds at a time; the only free lane is wire-snapshot-a.
 | 7 | `PLAN-wire-snapshot-b` | normal | 5, 6, wire-snapshot-a | Done. |
 | 8 | `PLAN-actions-in-inputs-a` | high | 1, 3-7 | Done. |
 | 9 | `PLAN-actions-in-inputs-b` | normal | 2, 8 | 13 files over 5 packages, accepted: its step 1 is a mechanical commit that is green alone. Done. |
-| 10 | `PLAN-actions-in-inputs-c` | normal | 1, 3-5, 7, 8 | |
+| 10 | `PLAN-actions-in-inputs-c` | normal | 1, 3-5, 7, 8 |  Done. |
 | 11 | `PLAN-wire-renumber` | normal | 3-10 | The last net-layout change; then checkpoint V. |
 | 12 | `PLAN-lead-shedding` | normal | 1, 2, 10, 11 | Its step 1 (the `client/lead_shedding` leaf) may land earlier. |
 

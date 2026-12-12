@@ -933,6 +933,7 @@ class GameHost {
     void setCommandConfiguredRules(ModeRules configured_rules, std::int32_t ctf_overtime_min);
 
     /// \brief Every client gets `line` as a server chat line (deliverChat, k_server_chat_agent_id,
+    /// \todo ISSUE 26-12-12-07 Host all-scope chat skips joiners that have only sent Hello
     ///   ChatScope::k_all, clamped to k_max_chat_text_bytes): the local ego, every admitted joiner,
     ///   and the record feed, as for a vote line.
     void broadcastServerLine(std::string_view line);

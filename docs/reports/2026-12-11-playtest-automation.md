@@ -177,6 +177,11 @@ The map editor's model and geometry logic runs under QuickJS in the suite (`js_t
 MERGED 963702c, 1036 unit + 22 smoke pass, unused/dep/docs exit 0.
 Checklist: STATUS unchanged; status/maps touched: fade note, editor logic in suite; issues unchanged (26-09-13-12 rewritten on the branch); PLAYTEST touched: P-MAP-91 round trip, P-MAP-48 first bullet, P-MAP-50 first sentence, P-MAP-74 pitch/roll clause removed; KEYS unchanged; MAP touched: `js_test.bzl`; plan deleted; worktree removed; journals: tester report folded.
 
+### PLAN-actions-in-inputs-c (netcode feels-local, wire)
+The host sends game events on the tick they happen instead of on the snapshot cadence, sheds a joiner's event batches when its outbox room reaches the 256 reserve, and stamps each joiner's smallest uplink slack over the last second into the snapshot part header (flags bit 2). Review mergeable, no fix round; the coder rewrote three tests (tester audited all three, restored the size-split check in a new test). Acceptance 7's 32-client stall run shed nothing (peak ~480 of 768), so shedding rests on the tester's reserve test; the plan's line "the batch precedes the snapshot parts on the link" cannot hold (parts go out first, as on main) and was ruled a plan error; a 1000-bot burst can push even an acking joiner to the reserve; nits: a misplaced BUILD comment, two Doxygen line wraps. coder 53 / 24.7 min; tester 87 / 39.0 min; reviewer 21 / 2.3 min; 22 files changed.
+MERGED 3178884, 1037 unit + 22 smoke pass (smoke also uncached on the branch), unused/dep/docs exit 0.
+Checklist: STATUS unchanged; status/network touched: events per tick, reserve, uplink slack field; issues touched: filed 26-12-12-07 (host chat reach); PLAYTEST unchanged: plan has no steps; KEYS unchanged; MAP unchanged: no header added or moved; plan deleted, runway row touched; worktree removed; journals none.
+
 ## Points of attention
 - From the hit-marker merge on, the developer asked for one lane at a time to save tokens: one plan in flight, its agents in sequence.
 
