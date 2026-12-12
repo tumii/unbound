@@ -208,12 +208,24 @@ struct JoinerInputTiming {
 ///     "Hello" bullet below. A SpawnRequest is what actually spawns/respawns that joiner,
 ///     server-side, via the spawn factory (which resolves ground height) and marks that agent
 ///     authored
-///     (`GameServer::setAuthored`, again for every joiner after a map change); k_inputs controls
-///     and k_actions actions are routed to that joiner's agent (`queueControls`, `queueActions`),
-///     each k_actions list with the joiner's blind window `blindWindowTicks(T, ack)` for its tick
-///     T: `ack` is the newest snapshot tick the joiner had acked at arrival when T is after the
-///     world tick, else the one it had acked right before the host produced T (none when the host
-///     no longer remembers T, or nothing was acked then).
+///     (`GameServer::setAuthored`, again for every joiner after a map change).
+///   - k_inputs: with an agent id, decodeInputsMessage of the whole datagram (a throw drops it);
+///     every control goes to queueControls; when the message's map_generation equals the
+///     host's, the datagram adds one uplink slack sample (the sample takeJoinerInputTimings
+///     reports) when it holds a control, and every tickRuns run of its actions that
+///     takeIfFresh(run, the joiner's action watermark) accepts goes to queueActions with the
+///     joiner's blind window for the run's tick.
+///     k_actions: with an agent id, the whole decoded list is one run under the same rule. A run
+///     takeIfFresh refuses is dropped without a verdict. The watermark starts at 0 when the host
+///     admits a peer it does not hold and lives as long as that joiner: every later Hello of the
+///     peer (whatever its nonce), respawn, removal of its agent and map change keeps it. The
+///     blind window of a run tagged T is `blindWindowTicks(T, ack)`: `ack` is the newest snapshot
+///     tick the joiner had acked at arrival when T is after the world tick, else the one it had
+///     acked right before the host produced T (none when the host no longer remembers T, or
+///     nothing was acked then).
+///   - Every Welcome to a joiner names actionSeqFloor(its action watermark).
+///   - Every snapshot part of a joiner with an agent id carries that joiner's action watermark
+///     as actions_received (k_every_action_received without an agent id), read after tick().
 ///   - tick(): after the authoritative tick, every action verdict goes to the joiner that owns
 ///     the agent through its reliable stream (k_action_verdicts); a verdict for the host's own
 ///     ego (never authored) or for an agent with no connected joiner is dropped.
@@ -1056,8 +1068,8 @@ class GameHost {
     /// \detail What a window holds, per joiner:
     ///   - `slack`: one inputArrivalSlackTicks sample per k_inputs datagram that decoded to at
     ///   least
-    ///     one control while the joiner held an agent id, from the largest `controls.tick` in it
-    ///     and the world tick at its poll;
+    ///     one control while the joiner held an agent id and whose map generation equals the
+    ///     host's, from the largest `controls.tick` in it and the world tick at its poll;
     ///   - `late_actions` / `refused_late`: the `k_applied_late` and the `k_rejected`/`k_too_late`
     ///     verdicts routed to it;
     ///   - `coasted_ticks`: the increase of GameServer::lateCoastedTicks(agent_id) since the
@@ -1219,6 +1231,11 @@ class GameHost {
         bool joined_announced = false;
         // The open input-timing window, closed by takeJoinerInputTimings().
         InputTimingWindow input_timing;
+        // The highest authored-action seq the host passed to queueActions for this joiner, from
+        // either path (k_inputs, k_actions): the takeIfFresh watermark, the actions_received of
+        // its snapshots and, plus one, the floor of its Welcomes. 0 at creation and never reset
+        // while the joiner lives (no Hello, respawn or map change touches it).
+        std::uint64_t action_seq_taken = 0;
         // The agent id and its GameServer::lateCoastedTicks at the previous take.
         std::optional<std::pair<std::uint64_t, std::int64_t>> coasted_baseline;
         // This joiner's spawn reservation -- filled from its own k_spawn_request (which IS the
@@ -1426,12 +1443,12 @@ class GameHost {
     void onHello(PeerId peer, std::uint32_t nonce);
     /// \brief Sends one joiner its own snapshot for the current tick: full or lean on its own
     ///   cadence count, as a record delta against ITS acked tick's ring entry or raw (the rule of
-    ///   k_full_snapshot_period), each datagram stamped with the joiner's own agent's
-    ///   GameServer::highestActionSeq, with the joiner's agent in owner form when the ring entry
-    ///   holds its owner record; records the tick, kind and viewer in the joiner's `sent`. Over
-    ///   255 parts it falls back (lean, or nothing) as k_full_snapshot_period describes.
-    ///   `memo` is shared by every joiner of one snapshot pass, so an agent or other entry two
-    ///   joiners share is encoded once; the datagrams are the same as without it.
+    ///   k_full_snapshot_period), each datagram stamped with the joiner's action watermark
+    ///   (k_every_action_received without an agent id), with the joiner's agent in owner form when
+    ///   the ring entry holds its owner record; records the tick, kind and viewer in the joiner's
+    ///   `sent`. Over 255 parts it falls back (lean, or nothing) as k_full_snapshot_period
+    ///   describes. `memo` is shared by every joiner of one snapshot pass, so an agent or other
+    ///   entry two joiners share is encoded once; the datagrams are the same as without it.
     /// \pre m_snapshot_ring.back() holds the current tick's records.
     void sendSnapshotTo(Joiner& joiner, RecordDeltaMemo& memo);
     /// \brief The part of pollStateFor that is the same for every agent: the vote without `own`,
@@ -1479,6 +1496,11 @@ class GameHost {
     // summaries in that order, then k_network_hiccup_line, counts the restate and prints one
     // line. A part refused again stays owed.
     void restateLostState(Joiner& joiner);
+    // Passes one run of `joiner`'s authored actions (one tick's, or a whole k_actions list) to
+    // queueActions with the joiner's blind window for the run's first tick when the joiner holds
+    // an agent id and takeIfFresh(run, joiner.action_seq_taken) accepts it; otherwise drops it
+    // without a verdict. The only path to queueActions.
+    void takeActionRun(Joiner& joiner, std::span<AgentAction const> run);
     // Adds one uplink slack sample to `joiner`'s input-timing window for a k_inputs datagram whose
     // newest control is tagged `newest_tag`. The only place the host computes a slack sample: every
     // window fed from slack is fed here.

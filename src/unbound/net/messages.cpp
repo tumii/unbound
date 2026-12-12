@@ -11,6 +11,8 @@
 #include <stdexcept>
 #include <utility>
 
+#include "src/unbound/net/fragment.hpp"
+#include "src/unbound/sync/actions_batch.hpp"
 #include "src/unbound/sync/controls_batch.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/sync/varint.hpp"
@@ -104,13 +106,15 @@ std::optional<std::uint32_t> decodeHelloNonce(std::vector<std::byte> const& data
 }
 
 std::vector<std::byte> encodeWelcome(std::uint64_t agent_id, WorldState const& world,
-                                     std::uint32_t map_generation, std::uint32_t stream_epoch) {
+                                     std::uint32_t map_generation, std::uint32_t stream_epoch,
+                                     std::uint64_t action_seq_floor) {
     std::vector<std::byte> payload(8);
     for (int i = 0; i < 8; ++i) {
         payload[i] = static_cast<std::byte>((agent_id >> (8 * i)) & 0xFFU);  // little-endian
     }
     putU32le(payload, map_generation);
     putU32le(payload, stream_epoch);
+    appendVarint(payload, action_seq_floor);
     WorldState reduced;
     reduced.tick = world.tick;
     reduced.next_deployable_id = world.next_deployable_id;
@@ -128,8 +132,26 @@ std::vector<std::byte> encodeWelcome(std::uint64_t agent_id, WorldState const& w
     return withType(MessageType::k_welcome, std::move(payload));
 }
 
-std::vector<std::byte> encodeInputs(std::vector<PlayerControls> const& controls) {
-    return withType(MessageType::k_inputs, encodeControlsBatch(controls));
+std::vector<std::byte> encodeInputs(std::vector<PlayerControls> const& controls,
+                                    std::span<AgentAction const> actions,
+                                    std::uint32_t map_generation) {
+    std::vector<std::byte> const batch = encodeControlsBatch(controls);
+    std::vector<std::byte> out{static_cast<std::byte>(MessageType::k_inputs)};
+    appendVarint(out, batch.size());
+    out.insert(out.end(), batch.begin(), batch.end());
+    std::vector<std::span<AgentAction const>> const runs = tickRuns(actions);
+    std::size_t carried = runs.empty() ? 0 : runs.front().size();
+    std::vector<std::byte> action_part = encodeActionsBatch(actions.first(carried), map_generation);
+    for (std::size_t i = 1; i < runs.size(); ++i) {
+        std::size_t const next = carried + runs[i].size();
+        if (next > k_max_actions_per_inputs) break;
+        std::vector<std::byte> candidate = encodeActionsBatch(actions.first(next), map_generation);
+        if (out.size() + candidate.size() > k_max_whole_payload_bytes) break;
+        carried = next;
+        action_part = std::move(candidate);
+    }
+    out.insert(out.end(), action_part.begin(), action_part.end());
+    return out;
 }
 
 std::vector<std::byte> encodeSnapshot(WorldState const& world, SnapshotSections sections,
@@ -198,7 +220,10 @@ std::uint64_t decodeWelcomeAgentId(std::vector<std::byte> const& datagram) {
 
 WorldState decodeWelcomeWorld(std::vector<std::byte> const& datagram) {
     requireType(datagram, MessageType::k_welcome);
-    return deserializeWorldState(payloadOf(datagram, 1 + 8 + 4 + 4));
+    if (datagram.size() < 1 + 8 + 4 + 4) throw std::runtime_error("net message: truncated welcome");
+    std::size_t pos = 1 + 8 + 4 + 4;
+    static_cast<void>(readVarint(datagram, pos));
+    return deserializeWorldState(payloadOf(datagram, pos));
 }
 
 std::uint32_t decodeWelcomeMapGeneration(std::vector<std::byte> const& datagram) {
@@ -215,9 +240,32 @@ std::uint32_t decodeWelcomeStreamEpoch(std::vector<std::byte> const& datagram) {
     return getU32le(datagram, &pos);
 }
 
-std::vector<PlayerControls> decodeInputs(std::vector<std::byte> const& datagram) {
+std::uint64_t decodeWelcomeActionSeqFloor(std::vector<std::byte> const& datagram) {
+    requireType(datagram, MessageType::k_welcome);
+    if (datagram.size() < 1 + 8 + 4 + 4) throw std::runtime_error("net message: truncated welcome");
+    std::size_t pos = 1 + 8 + 4 + 4;
+    return readVarint(datagram, pos);
+}
+
+InputsMessage decodeInputsMessage(std::vector<std::byte> const& datagram) {
     requireType(datagram, MessageType::k_inputs);
-    return decodeControlsBatch(std::span<std::byte const>(datagram).subspan(1));
+    std::span<std::byte const> const bytes(datagram);
+    std::size_t pos = 1;
+    std::uint64_t const controls_bytes = readVarint(bytes, pos);
+    if (controls_bytes > bytes.size() - pos) {
+        throw std::runtime_error("net message: inputs controls length exceeds bytes");
+    }
+    auto const length = static_cast<std::size_t>(controls_bytes);
+    InputsMessage message;
+    message.controls = decodeControlsBatch(bytes.subspan(pos, length));
+    ActionsBatch batch = decodeActionsBatch(bytes.subspan(pos + length));
+    message.map_generation = batch.map_generation;
+    message.actions = std::move(batch.actions);
+    return message;
+}
+
+std::vector<PlayerControls> decodeInputs(std::vector<std::byte> const& datagram) {
+    return decodeInputsMessage(datagram).controls;
 }
 
 WorldState decodeSnapshot(std::vector<std::byte> const& datagram, SnapshotSections* sections_out,
@@ -1609,27 +1657,11 @@ void putPointMm(std::vector<std::byte>& out, Vec3Point<ExactLength> const& p) {
     putI64le(out, toMillimeters(p.z));
 }
 
-/// \brief The next i64 length component (mm); throws when its magnitude exceeds
-///   `k_max_wire_coordinate_mm`.
-std::int64_t getCheckedMm(std::vector<std::byte> const& b, std::size_t* pos) {
-    return checkedWireMm(getI64le(b, pos));
-}
-
-/// \brief The next i64 velocity component (mm/s); throws when its magnitude exceeds
-///   `k_max_wire_speed_mm_s`.
-std::int64_t getCheckedMmS(std::vector<std::byte> const& b, std::size_t* pos) {
-    std::int64_t const v = getI64le(b, pos);
-    if (v > k_max_wire_speed_mm_s || v < -k_max_wire_speed_mm_s) {
-        throw std::runtime_error("net message: velocity out of range");
-    }
-    return v;
-}
-
-/// \brief The next point of three range-checked i64 mm components (`getCheckedMm`).
+/// \brief The next point of three i64 mm components.
 Vec3Point<ExactLength> getPointMm(std::vector<std::byte> const& b, std::size_t* pos) {
-    std::int64_t const x = getCheckedMm(b, pos);
-    std::int64_t const y = getCheckedMm(b, pos);
-    std::int64_t const z = getCheckedMm(b, pos);
+    std::int64_t const x = getI64le(b, pos);
+    std::int64_t const y = getI64le(b, pos);
+    std::int64_t const z = getI64le(b, pos);
     return Vec3Point<ExactLength>{exactLengthFromMm(x), exactLengthFromMm(y), exactLengthFromMm(z)};
 }
 
@@ -1669,37 +1701,25 @@ std::vector<AgentAction> decodeActions(std::vector<std::byte> const& datagram) {
     actions.reserve(count);
     for (std::uint8_t i = 0; i < count; ++i) {
         AgentAction action;
-        std::uint8_t const kind = getActionByte(datagram, &pos);
-        if (kind >= k_action_kind_count) throw std::runtime_error("net message: bad action kind");
-        action.kind = static_cast<ActionKind>(kind);
+        action.kind = static_cast<ActionKind>(getActionByte(datagram, &pos));
         action.tick = tickFromNanos(getI64le(datagram, &pos));
         action.seq = getU64le(datagram, &pos);
-        if (action.seq == 0) throw std::runtime_error("net message: action seq 0");
         action.slot = getActionByte(datagram, &pos);
-        if (action.slot >= k_inventory_slot_count) {
-            throw std::runtime_error("net message: bad action slot");
-        }
         action.first_projectile_id = getU64le(datagram, &pos);
         action.basis.origin = getPointMm(datagram, &pos);
         action.basis.aim_target = getPointMm(datagram, &pos);
-        std::int64_t const vx = getCheckedMmS(datagram, &pos);
-        std::int64_t const vy = getCheckedMmS(datagram, &pos);
-        std::int64_t const vz = getCheckedMmS(datagram, &pos);
+        std::int64_t const vx = getI64le(datagram, &pos);
+        std::int64_t const vy = getI64le(datagram, &pos);
+        std::int64_t const vz = getI64le(datagram, &pos);
         action.basis.shooter_velocity =
             Vec3<ExactSpeed>{vx * (mm / s), vy * (mm / s), vz * (mm / s)};
         if (pos + 4 > datagram.size()) throw std::runtime_error("net message: truncated actions");
         action.basis.yaw = getU16le(datagram, &pos);
         action.basis.pitch = std::bit_cast<std::int16_t>(getU16le(datagram, &pos));
-        if (action.basis.pitch < -k_pitch_quarter_turn_units ||
-            action.basis.pitch > k_pitch_quarter_turn_units) {
-            throw std::runtime_error("net message: action pitch out of range");
-        }
         for (std::int8_t& component : action.thrust) {
             component = std::bit_cast<std::int8_t>(getActionByte(datagram, &pos));
-            if (component < -1 || component > 1) {
-                throw std::runtime_error("net message: action thrust out of range");
-            }
         }
+        if (!wireActionFieldsValid(action)) throw std::runtime_error("net message: bad action");
         actions.push_back(action);
     }
     return actions;
