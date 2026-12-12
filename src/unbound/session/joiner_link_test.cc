@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <limits>
 #include <map>
 #include <optional>
 #include <set>
@@ -477,6 +478,189 @@ TEST(AcceptsUnauthenticatedControlTest, AwaitingAMapWelcomeAloneDoesNot) {
     link.awaiting_map_welcome = true;
     EXPECT_FALSE(acceptsUnauthenticatedControl(link));
 }
+
+// --- Hello episodes and stream epochs ---
+
+constexpr std::uint32_t k_u32_max = std::numeric_limits<std::uint32_t>::max();
+
+JoinerLink linkWith(std::uint32_t hello_nonce, std::uint32_t stream_epoch) {
+    JoinerLink link;
+    link.hello_nonce = hello_nonce;
+    link.stream_epoch = stream_epoch;
+    return link;
+}
+
+struct EpisodeRow {
+    std::uint32_t hello_nonce;
+    std::uint32_t stream_epoch;
+    std::uint32_t expected;
+};
+
+TEST(BeginHelloEpisodeTest, StepsByOneSkippingTheHeldEpochAndWrapping) {
+    EpisodeRow const rows[] = {
+        {0, 0, 1},          // fresh link
+        {4, 4, 5},          // plain step
+        {4, 2, 5},          // plain step while awaiting
+        {4, 5, 6},          // the step lands on the held epoch: once more
+        {k_u32_max, 7, 0},  // wraps to 0
+        {k_u32_max, 0, 1},  // wraps onto the held epoch 0: once more
+        {k_u32_max - 1, k_u32_max, 0},
+    };
+    for (EpisodeRow const& row : rows) {
+        JoinerLink link = linkWith(row.hello_nonce, row.stream_epoch);
+        link.map_generation = 3;
+        link.last_welcome_ns = 11;
+        link.local_id = k_id;
+        EXPECT_EQ(beginHelloEpisode(link), row.expected)
+            << row.hello_nonce << "/" << row.stream_epoch;
+        EXPECT_EQ(link.hello_nonce, row.expected);
+        EXPECT_EQ(link.stream_epoch, row.stream_epoch);
+        EXPECT_TRUE(awaitsHelloAnswer(link));
+        expectLinkEq(link, JoinerLink{3, 11, k_id, false, false, false});
+    }
+}
+
+TEST(AwaitsHelloAnswerTest, TrueExactlyWhenTheNonceDiffersFromTheEpoch) {
+    EXPECT_FALSE(awaitsHelloAnswer(JoinerLink{}));
+    EXPECT_FALSE(awaitsHelloAnswer(linkWith(5, 5)));
+    EXPECT_TRUE(awaitsHelloAnswer(linkWith(6, 5)));
+    EXPECT_TRUE(awaitsHelloAnswer(linkWith(0, k_u32_max)));
+}
+
+TEST(WelcomeRestartsStreamTest, OnlyTheNewestNonceWhileAwaiting) {
+    JoinerLink const awaiting = linkWith(6, 5);
+    EXPECT_TRUE(welcomeRestartsStream(awaiting, 6));
+    EXPECT_FALSE(welcomeRestartsStream(awaiting, 5));
+    EXPECT_FALSE(welcomeRestartsStream(awaiting, 7));
+    JoinerLink const settled = linkWith(5, 5);
+    for (std::uint32_t const epoch : {0U, 4U, 5U, 6U, k_u32_max}) {
+        EXPECT_FALSE(welcomeRestartsStream(settled, epoch)) << epoch;
+    }
+}
+
+TEST(DeclareConnectionLostTest, TheFirstCallBeginsAnEpisodeASecondChangesNothing) {
+    JoinerLink link = adoptedLink();
+    std::uint32_t const nonce = declareConnectionLost(link);
+    EXPECT_TRUE(link.connection_lost);
+    EXPECT_EQ(nonce, link.hello_nonce);
+    EXPECT_TRUE(awaitsHelloAnswer(link));
+    JoinerLink const before = link;
+    EXPECT_EQ(declareConnectionLost(link), nonce);
+    expectLinkEq(link, before);
+    EXPECT_EQ(link.hello_nonce, before.hello_nonce);
+    EXPECT_EQ(link.stream_epoch, before.stream_epoch);
+}
+
+TEST(NoteMapWaitHelloTest, TheFirstCallBeginsAnEpisodeASecondChangesNothing) {
+    JoinerLink link = adoptedLink();
+    link.awaiting_map_welcome = true;
+    std::uint32_t const nonce = noteMapWaitHello(link);
+    EXPECT_TRUE(link.map_wait_hello_sent);
+    EXPECT_EQ(nonce, link.hello_nonce);
+    EXPECT_TRUE(awaitsHelloAnswer(link));
+    JoinerLink const before = link;
+    EXPECT_EQ(noteMapWaitHello(link), nonce);
+    expectLinkEq(link, before);
+    EXPECT_EQ(link.hello_nonce, before.hello_nonce);
+    EXPECT_EQ(link.stream_epoch, before.stream_epoch);
+}
+
+TEST(LeaveEpochsTest, TheHeldEpochWhenNotAwaiting) {
+    JoinerLink link = adoptedLink();
+    link.hello_nonce = 4;
+    link.stream_epoch = 4;
+    EXPECT_EQ(leaveEpochs(link), (std::vector<std::uint32_t>{4}));
+}
+
+TEST(LeaveEpochsTest, BothEpochsWhenAwaitingAfterAnAdoptedWelcome) {
+    JoinerLink link = adoptedLink();
+    link.hello_nonce = 5;
+    link.stream_epoch = 4;
+    EXPECT_EQ(leaveEpochs(link), (std::vector<std::uint32_t>{5, 4}));
+}
+
+TEST(LeaveEpochsTest, OnlyTheNonceWhenAwaitingTheFirstWelcome) {
+    JoinerLink link = linkWith(5, 0);
+    ASSERT_LT(link.last_welcome_ns, 0);
+    EXPECT_EQ(leaveEpochs(link), (std::vector<std::uint32_t>{5}));
+}
+
+WelcomeFacts factsOf(std::uint32_t gen, std::int64_t tick, std::uint32_t epoch) {
+    return WelcomeFacts{k_id, gen, tick, epoch};
+}
+
+TEST(AdoptWelcomeEpochTest, WhileAwaitingTheOldEpochIsStaleWhateverItsTickOrGeneration) {
+    JoinerLink link = adoptedLink();
+    ASSERT_EQ(link.stream_epoch, 0U);
+    (void)declareConnectionLost(link);
+    for (WelcomeFacts const& w : {factsOf(k_gen, k_tick + 1000, 0), factsOf(k_gen + 1, 0, 0),
+                                  factsOf(k_gen + 1, k_tick + 1000, 0)}) {
+        JoinerLink copy = link;
+        EXPECT_FALSE(adoptWelcome(copy, w).has_value());
+        expectLinkEq(copy, link);
+        EXPECT_EQ(copy.hello_nonce, link.hello_nonce);
+        EXPECT_EQ(copy.stream_epoch, link.stream_epoch);
+    }
+}
+
+TEST(AdoptWelcomeEpochTest, WhileAwaitingTheNewestNonceIsAdoptedAtAnyTick) {
+    for (std::int64_t const tick : {std::int64_t{0}, k_tick - 1, k_tick, k_tick + 1}) {
+        JoinerLink link = adoptedLink();
+        std::uint32_t const nonce = declareConnectionLost(link);
+        auto const r = adoptWelcome(link, factsOf(k_gen, tick, nonce));
+        ASSERT_TRUE(r.has_value()) << tick;
+        EXPECT_TRUE(r->was_reconnect);
+        EXPECT_EQ(link.stream_epoch, nonce);
+        EXPECT_EQ(link.hello_nonce, nonce);
+        EXPECT_FALSE(awaitsHelloAnswer(link));
+        EXPECT_FALSE(link.connection_lost);
+    }
+}
+
+TEST(AdoptWelcomeEpochTest, AMapWaitWelcomeOfTheNewestNonceIsAdoptedAndTheOldIsStale) {
+    JoinerLink link = adoptedLink();
+    link.awaiting_map_welcome = true;
+    std::uint32_t const nonce = noteMapWaitHello(link);
+    JoinerLink stale = link;
+    EXPECT_FALSE(adoptWelcome(stale, factsOf(k_gen + 1, 0, 0)).has_value());
+    auto const r = adoptWelcome(link, factsOf(k_gen + 1, 0, nonce));
+    ASSERT_TRUE(r.has_value());
+    EXPECT_TRUE(r->was_map_change);
+    EXPECT_EQ(link.stream_epoch, nonce);
+    EXPECT_FALSE(awaitsHelloAnswer(link));
+    EXPECT_FALSE(link.map_wait_hello_sent);
+}
+
+TEST(AdoptWelcomeEpochTest, NotAwaitingAnotherEpochIsStaleEvenWithANewerTickAndGeneration) {
+    JoinerLink link = adoptedLink();
+    link.hello_nonce = 2;
+    link.stream_epoch = 2;
+    JoinerLink const before = link;
+    for (std::uint32_t const epoch : {0U, 1U, 3U}) {
+        EXPECT_FALSE(adoptWelcome(link, factsOf(k_gen + 1, k_tick + 1000, epoch)).has_value())
+            << epoch;
+        expectLinkEq(link, before);
+        EXPECT_EQ(link.stream_epoch, 2U);
+    }
+}
+
+TEST(AdoptWelcomeEpochTest, NotAwaitingTheHeldEpochFollowsTheTickRule) {
+    JoinerLink link = adoptedLink();
+    link.hello_nonce = 2;
+    link.stream_epoch = 2;
+    EXPECT_FALSE(adoptWelcome(link, factsOf(k_gen, k_tick, 2)).has_value());
+    EXPECT_FALSE(adoptWelcome(link, factsOf(k_gen, k_tick - 1, 2)).has_value());
+    auto const newer = adoptWelcome(link, factsOf(k_gen, k_tick + 1, 2));
+    ASSERT_TRUE(newer.has_value());
+    EXPECT_TRUE(newer->keepsWorld());
+    auto const map_change = adoptWelcome(link, factsOf(k_gen + 1, 0, 2));
+    ASSERT_TRUE(map_change.has_value());
+    EXPECT_TRUE(map_change->was_map_change);
+    EXPECT_EQ(link.stream_epoch, 2U);
+    EXPECT_EQ(link.hello_nonce, 2U);
+}
+
+TEST(LeaveRepeatsTest, AQuitSendsAtLeastOneCopy) { EXPECT_GE(k_leave_repeats, 1); }
 
 }  // namespace
 }  // namespace unbound
