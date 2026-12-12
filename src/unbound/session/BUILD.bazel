@@ -1906,6 +1906,7 @@ cc_test(
         "//src/unbound/net",
         "//src/unbound/net:messages",
         "//src/unbound/net:reliable_stream",
+        "//src/unbound/net:row_batches",
         "//src/unbound/render:api",
         "//src/unbound/server:game_host",
         "//src/unbound/testing:net_test_util",
