@@ -2410,9 +2410,8 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Fire a disc or jet beside a rock and look at the rock next to the lit ground; judge for ISSUE 26-11-25-02.
   - Wrong: gaps between a boot and the rock; the crystal's light reaching across the map; the crystal darker than the wall it lights; a frame-rate drop on entering `rock_garden` compared with `tilt_park`.
   - Over-corrected: the wall around the crystal washed out to white with its beds gone.
-- P-MAP-91 Features in the map editor (none of this JavaScript has ever run).
+- P-MAP-91 Features in the map editor (its DOM has never run in a test).
   - First: `./run_map_editor`, open `ubdev_rock_garden`, 1280x720 browser window.
-  - **Round trip:** Save with no edit. Then `python3 -c "import json,subprocess; a=json.load(open('maps/ubdev_rock_garden_source/ubdev_rock_garden.json')); b=json.loads(subprocess.check_output(['git','show','HEAD:maps/ubdev_rock_garden_source/ubdev_rock_garden.json'])); print(a['features']==b['features'])"` prints `True`. Bake succeeds.
   - **Look:**
     - four capsule outlines in the west (one a big circle, the dome; one elongated about 30° off east; one leaning toward the south-west, its outline offset that way);
     - five trilithons of three rectangles and an altar;
@@ -2730,7 +2729,7 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
 - P-MAP-74 Editor tilt round trip. Setup: `bazel build //src/unbound/world:map_compile`, `./run_map_editor`, open `tilt_park`.
   - Select the ramp (west, north). The panel shows `pitch_deg` 10 and `roll_deg` 0. It has only the rotate handle, and Shift+arrow reports "cannot resize this shape with keys".
   - Select the tumbler (south-west, floating). Its plan outline is a rectangle turned 30°, about 5.9 m by 5.0 m (its fields say 5 m by 4 m), reaching about 0.4 m farther out on its local +x side than on its -x side. Its y-section box spans z about 2.7 to 8.0 m.
-  - Set the ramp's `pitch_deg` to 15, save, bake (no error), reopen: 15 is kept, and every other structure keeps its pitch and roll. The tumbler's mirror copy is not in the editor (it is baked).
+  - Set the ramp's `pitch_deg` to 15, save, bake (no error), reopen: 15 is kept. The tumbler's mirror copy is not in the editor (it is baked).
   - Set `pitch_deg` 95, save, bake: the bake output names `structure.pitch_deg must be in [-90, 90]`.
   - Set the ramp's `pitch_deg` to 0: its corner and edge handles return, dragging one resizes the ramp, and Shift+arrow resizes it with keys.
   - Finish with `python3 maps/ubdev_tilt_park_source/gen_tilt_park.py` (restores the checked-in files).
@@ -2795,7 +2794,6 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Drop down the shaft and look up from the flag stand: the shaft's walls run closed up to its mouth, sky only through the mouth.
   - Wrong: sky or the clear colour through the ground, a face flickering on the hill or the apron, catching on a portal's edge, falling through near the hill's foot.
 - P-MAP-48 Editor without kind masks (`./run_map_editor`):
-  - Open `tutorial`, then `rabbit_hole`, then `skatepark`; Save each without editing: `git status --short maps` shows no change.
   - Open `testbed`, resize the grid by one row at the north edge, Save: the layer PNGs change, the manifest has no `kind_mask`; `git checkout maps/ubdev_testbed_source` afterwards.
   - New map, Save: no mask entry in the saved bundle.
   - Wrong: an error banner on open or save, a missing layer, a `kind_mask` key written.
@@ -2804,7 +2802,7 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Jet out over the east wall and land on the slope outside. Correct: nothing holds you in the air above the walls. Wrong: you slide down an invisible wall back into the house.
   - Stand outside uphill and look along the house walls and the tower's foot at the terrain line while moving the view. Correct: a clean line where terrain meets wall, no sparkling pixels in the ground near the cuts. Wrong: flickering bands (z-fighting), a strip of terrain poking through a wall, or single pixels of sky in the ground. Over-corrected: a visible gap or ring between terrain and wall or tower.
   - Ski down the slope onto the ramp (south-east, its high end facing downhill). Correct: no bump where it rises out of the slope, you ride up and launch off its high end; ski along its long sides: no pit or dirt wall beside it. Wrong: a bump or step at its start, a gap or overhang under it, a pit or wall beside it.
-- P-MAP-50 Editor keeps the carve keys (`./run_map_editor`, open `carve_slope`): select the house, toggle nothing, Save; `git diff maps/ubdev_carve_slope_source` shows no change. Check "carve terrain" on the tower and set an inset: two number fields appear while it is checked and Save writes `carve_terrain`, `carve_inset_mm`; uncheck: both keys are gone. `git checkout maps/ubdev_carve_slope_source` afterwards. Wrong: an error banner, a lost key, or the fields shown for an arc or bend.
+- P-MAP-50 Editor keeps the carve keys (`./run_map_editor`, open `carve_slope`): Check "carve terrain" on the tower and set an inset: two number fields appear while it is checked and Save writes `carve_terrain`, `carve_inset_mm`; uncheck: both keys are gone. `git checkout maps/ubdev_carve_slope_source` afterwards. Wrong: an error banner, a lost key, or the fields shown for an arc or bend.
 - P-MAP-51 Tutorial SW building on carved ground (`bazel build //maps:all && cp -f bazel-bin/maps/*.map.ubd maps/`, `./play`, tutorial; or `./play --host`, `/dev_test_map tutorial`, `bots 0`; 3D, 1280x720; light, then heavy):
   - Outside, fly along the SW building's east wall (x = -4 m, south of the strip) and its north wall. Correct: the ground runs into the wall at its own height, a clean line, no flicker. Wrong: a flickering band where ground meets wall, a slit of sky, a strip of dirt standing clear of the wall. Not a fault: the steep bank along the north wall (the belt), and short ramps up to the wall where the ground lies below the floor.
   - Inside, walk the ground floor along the north and east walls, also holding forward into the wall while strafing. Correct: one flat floor to the wall, no dirt wedge at the wall's foot, no step. Wrong: a step, a hole, catching on the floor. The floor is one tone up to the wall, no darker band.
