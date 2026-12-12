@@ -43,43 +43,39 @@ namespace unbound {
 ///   as hitConfirmSoundEvent(decodeHitConfirm(...)): the ka-tching for a midair the host decided,
 ///   the pling otherwise.
 ///   Every predicted tick's controls are stamped with the tick they produce, and the predicted
-///   tick leads the newest applied snapshot's tick by `stampTicksAfterSnapshot(<the smoothed
-///   round trip of the 500 ms pings>)` (client/input_lead.hpp), set at each adopted Welcome and
-///   floored at each applied snapshot. So behind a link that adds half the round trip in each
-///   direction, the host applies each tick's controls at that tick (`GameHost::lastAppliedInput`
-///   carries them with `controls.tick` equal to the tick produced) once the first round-trip
-///   sample has arrived and the predicted tick has caught up (at most 4 predicted steps per
-///   iteration).
-///   `identity_buffer` is the live
-///   name/color update channel (IdentityRequest, shell/session_datums.hpp): a change re-sends
-///   k_player_info to the host, which re-broadcasts the roster. `SessionView::team_count` is the
-///   mode's team_count as the server announces it (k_match_state) -- a pure client has no
-///   ModeRules of its own, so this is what the team picker must offer from instead of guessing
-///   off local config.
-///   Each new `RespawnRequest` (a request_id not seen before) is sent to the
-///   host as the k_spawn_request `spawnRequestFor(respawn, clamped)` with `clamped` = no
-///   session constraint announced yet, or the announced one is clamped: the loadout, arm slot
-///   included, comes from `respawn.loadout`, never from `respawn.initial_state`, so the
-///   joiner's agent on the host carries the picked arm weapon. Every `RespawnRequest` updates this
-///   client's own promotion-replay memory unconditionally, `reserve_only` included -- matching
-///   `GameHost::respawnLocal`'s `m_local_last_spawn_request` and a joiner's
-///   `Joiner::last_spawn_request` (both themselves unconditional), so a promotion landing right
-///   after an M-while-alive re-pick replays the LATEST pick, never a stale pre-re-pick one; the
-///   replayed request never asks for `hold_until_release`. Join order in a mode with teams:
-///   the host builds no body before a team pick (GameHost's "No body before a team" rule), so a
-///   k_spawn_request that reaches the host before this client's k_team_request is answered
-///   with k_pick_team_first_line and an unspawned Welcome, is only remembered for a promotion,
-///   and is not replayed by the team pick; the body comes with the first RespawnRequest sent
-///   after the team pick has reached the host. A
-///   server-administered map change (`/map`) announces a new
-///   SessionInfo::map_name: the predicting client is dropped (a bodiless LocalPlayerView
-///   republished immediately) and rebuilt from the fresh k_welcome the host sends the same tick, on
-///   the newly reloaded map -- k_welcome may thus arrive more than once per connection (see
-///   net/messages.hpp). If that k_session_info/ k_welcome pair is lost outright, this thread
-///   re-Hellos on the same 500ms cadence the initial handshake uses until one lands --
-///   GameHost::onHello answers an already-admitted peer with a fresh Welcome for its KEPT agent id
-///   (never a new one), so recovery never re-joins from scratch. A k_welcome whose map generation
-///   differs from the one this client holds is adopted as a map change even when
+///   tick leads the newest applied snapshot's tick by `stampTicksAfterSnapshot(<the round trip
+///   of the 500 ms pings, nextRoundTripNs>)` (client/input_lead.hpp), set at each adopted Welcome
+///   and anchored at each applied snapshot (anchoredLeadTargetNs). So behind a link that adds half
+///   the round trip in each direction, the host applies each tick's controls at that tick
+///   (`GameHost::lastAppliedInput` carries them with `controls.tick` equal to the tick produced)
+///   once the first round-trip sample has arrived and the predicted tick has caught up (at most 4
+///   predicted steps per iteration). `identity_buffer` is the live name/color update channel
+///   (IdentityRequest, shell/session_datums.hpp): a change re-sends k_player_info to the host,
+///   which re-broadcasts the roster. `SessionView::team_count` is the mode's team_count as the
+///   server announces it (k_match_state) -- a pure client has no ModeRules of its own, so this is
+///   what the team picker must offer from instead of guessing off local config. Each new
+///   `RespawnRequest` (a request_id not seen before) is sent to the host as the k_spawn_request
+///   `spawnRequestFor(respawn, clamped)` with `clamped` = no session constraint announced yet, or
+///   the announced one is clamped: the loadout, arm slot included, comes from `respawn.loadout`,
+///   never from `respawn.initial_state`, so the joiner's agent on the host carries the picked arm
+///   weapon. Every `RespawnRequest` updates this client's own promotion-replay memory
+///   unconditionally, `reserve_only` included -- matching `GameHost::respawnLocal`'s
+///   `m_local_last_spawn_request` and a joiner's `Joiner::last_spawn_request` (both themselves
+///   unconditional), so a promotion landing right after an M-while-alive re-pick replays the LATEST
+///   pick, never a stale pre-re-pick one; the replayed request never asks for `hold_until_release`.
+///   Join order in a mode with teams: the host builds no body before a team pick (GameHost's "No
+///   body before a team" rule), so a k_spawn_request that reaches the host before this client's
+///   k_team_request is answered with k_pick_team_first_line and an unspawned Welcome, is only
+///   remembered for a promotion, and is not replayed by the team pick; the body comes with the
+///   first RespawnRequest sent after the team pick has reached the host. A server-administered map
+///   change (`/map`) announces a new SessionInfo::map_name: the predicting client is dropped (a
+///   bodiless LocalPlayerView republished immediately) and rebuilt from the fresh k_welcome the
+///   host sends the same tick, on the newly reloaded map -- k_welcome may thus arrive more than
+///   once per connection (see net/messages.hpp). If that k_session_info/ k_welcome pair is lost
+///   outright, this thread re-Hellos on the same 500ms cadence the initial handshake uses until one
+///   lands -- GameHost::onHello answers an already-admitted peer with a fresh Welcome for its KEPT
+///   agent id (never a new one), so recovery never re-joins from scratch. A k_welcome whose map
+///   generation differs from the one this client holds is adopted as a map change even when
 ///   SessionInfo::map_name did not change (`/restart`, `/mode`, `/map` of the current map): it
 ///   bypasses the staleness guard and rebuilds the reconstructor, explosion feed and mine edges
 ///   as a map change does. A `k_team_assigned` with `forced` set updates the published team and

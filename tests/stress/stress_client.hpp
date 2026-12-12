@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "src/unbound/client/game_client.hpp"
+#include "src/unbound/client/input_lead.hpp"
 #include "src/unbound/net/game_events.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
@@ -136,7 +137,7 @@ class StressClient {
     };
 
     /// \brief The next tick's controls. Stamped `m_server_tick_ns` (the newest snapshot) plus the
-    ///   ticks since that snapshot plus `stampTicksAfterSnapshot(m_rtt_ewma_ns)`.
+    ///   ticks since that snapshot plus `stampTicksAfterSnapshot(m_round_trip)`.
     PlayerInputState buildInput();
     void sendHello();
     void sendSpawnRequest();
@@ -192,7 +193,7 @@ class StressClient {
     std::chrono::steady_clock::time_point m_last_ping;
     std::chrono::steady_clock::time_point m_last_spawn_request;
 
-    double m_rtt_ewma_ns = -1.0;
+    std::optional<RoundTripNs> m_round_trip;
     double m_rtt_sum = 0.0;
     int m_rtt_count = 0;
 
