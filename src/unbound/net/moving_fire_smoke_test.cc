@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "src/unbound/client/game_client.hpp"
+#include "src/unbound/client/input_uplink.hpp"
 #include "src/unbound/net/loopback_link.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
@@ -165,6 +166,7 @@ FireRun runJoinerFiring(GameMap const& map, Loadout const& loadout,
     if (constraint.has_value()) client.setConstraintOverride(*constraint);
     TestSnapshotReceiver snapshots;
     std::deque<PlayerControls> recent;
+    ActionOutbox outbox;
     std::int64_t last_applied_ns = -1;
 
     for (int t = 1; t <= 200; ++t) {
@@ -179,7 +181,10 @@ FireRun runJoinerFiring(GameMap const& map, Loadout const& loadout,
         for (std::vector<std::byte> const& dg : inner) {
             if (messageType(dg) == MessageType::k_snapshot_part) {
                 std::optional<ReceivedSnapshot> const got = snapshots.receive(dg);
-                if (!got || toNanos(got->world.tick) <= last_applied_ns) continue;
+                if (!got) continue;
+                outbox.acknowledge(got->actions_received);
+                outbox.expire(got->world.tick);
+                if (toNanos(got->world.tick) <= last_applied_ns) continue;
                 last_applied_ns = toNanos(got->world.tick);
                 client.applySnapshot(got->world,
                                      hasSection(got->sections, SnapshotSections::k_projectiles),
@@ -201,9 +206,9 @@ FireRun runJoinerFiring(GameMap const& map, Loadout const& loadout,
             PredictedTick const p = client.predict(input_at(t));
             recent.push_back(p.controls);
             if (recent.size() > k_redundant_controls) recent.pop_front();
-            link.client().send(
-                encodeInputs(std::vector<PlayerControls>(recent.begin(), recent.end())));
-            if (!p.actions.empty()) stream.send(encodeActions(p.actions));
+            outbox.add(p.actions);
+            link.client().send(encodeInputs(
+                std::vector<PlayerControls>(recent.begin(), recent.end()), outbox.held()));
             record(client.state(), id, &run.predicted);
             PlayerState const* self = agentOf(client.state(), id);
             for (AgentAction const& a : p.actions) {

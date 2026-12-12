@@ -1742,14 +1742,6 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
                 }
             }
             break;
-        case MessageType::k_actions:
-            // One predicted tick's authored actions (sent through the client's reliable stream):
-            // one run under the same exactly-once rule as the actions k_inputs carries.
-            if (joiner->agent_id) {
-                std::vector<AgentAction> const actions = decodeActions(datagram);
-                takeActionRun(*joiner, actions);
-            }
-            break;
         case MessageType::k_ping:
             // Latency probe: echo the opaque stamp straight back, to the peer
             // that asked. The client measures RTT on the echo and adapts its
@@ -1873,12 +1865,14 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
         case MessageType::k_overview_terrain_request:
         case MessageType::k_overview_terrain:
         case MessageType::k_agent_loadouts:
+        case MessageType::k_actions:
         case MessageType::k_action_verdicts:
         case MessageType::k_voice_line:
         case MessageType::k_match_summary:
         case MessageType::k_snapshot_part:
         case MessageType::k_poll_state:
-            break;  // server-authored / out-of-band: a host never receives them here
+            break;  // server-authored / out-of-band / recording-only: a host never receives them
+                    // here
         case MessageType::k_poll_action: {
             if (!joiner->agent_id) break;
             PollAction const action = decodePollAction(datagram);

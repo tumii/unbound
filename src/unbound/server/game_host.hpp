@@ -218,15 +218,13 @@ struct JoinerInputTiming {
 ///     host's, the datagram adds one uplink slack sample (the sample takeJoinerInputTimings
 ///     reports) when it holds a control, and every tickRuns run of its actions that
 ///     takeIfFresh(run, the joiner's action watermark) accepts goes to queueActions with the
-///     joiner's blind window for the run's tick.
-///     k_actions: with an agent id, the whole decoded list is one run under the same rule. A run
-///     takeIfFresh refuses is dropped without a verdict. The watermark starts at 0 when the host
-///     admits a peer it does not hold and lives as long as that joiner: every later Hello of the
-///     peer (whatever its nonce), respawn, removal of its agent and map change keeps it. The
-///     blind window of a run tagged T is `blindWindowTicks(T, ack)`: `ack` is the newest snapshot
-///     tick the joiner had acked at arrival when T is after the world tick, else the one it had
-///     acked right before the host produced T (none when the host no longer remembers T, or
-///     nothing was acked then).
+///     joiner's blind window for the run's tick. A run takeIfFresh refuses is dropped without a
+///     verdict. The watermark starts at 0 when the host admits a peer it does not hold and lives as
+///     long as that joiner: every later Hello of the peer (whatever its nonce), respawn, removal of
+///     its agent and map change keeps it. The blind window of a run tagged T is
+///     `blindWindowTicks(T, ack)`: `ack` is the newest snapshot tick the joiner had acked at
+///     arrival when T is after the world tick, else the one it had acked right before the host
+///     produced T (none when the host no longer remembers T, or nothing was acked then).
 ///   - Every Welcome to a joiner names actionSeqFloor(its action watermark).
 ///   - Every snapshot part of a joiner with an agent id carries that joiner's action watermark
 ///     as actions_received (k_every_action_received without an agent id), read after tick().
@@ -1257,7 +1255,7 @@ class GameHost {
         // snapshot part as uplink_slack_ticks; reset by every answered Hello and by changeMap.
         UplinkSlackWindow uplink_slack;
         // The highest authored-action seq the host passed to queueActions for this joiner, from
-        // either path (k_inputs, k_actions): the takeIfFresh watermark, the actions_received of
+        // k_inputs: the takeIfFresh watermark, the actions_received of
         // its snapshots and, plus one, the floor of its Welcomes. 0 at creation and never reset
         // while the joiner lives (no Hello, respawn or map change touches it).
         std::uint64_t action_seq_taken = 0;
@@ -1517,7 +1515,7 @@ class GameHost {
     // summaries in that order, then k_network_hiccup_line, counts the restate and prints one
     // line. A part refused again stays owed.
     void restateLostState(Joiner& joiner);
-    // Passes one run of `joiner`'s authored actions (one tick's, or a whole k_actions list) to
+    // Passes one run of `joiner`'s authored actions (one tick's) to
     // queueActions with the joiner's blind window for the run's first tick when the joiner holds
     // an agent id and takeIfFresh(run, joiner.action_seq_taken) accepts it; otherwise drops it
     // without a verdict. The only path to queueActions.

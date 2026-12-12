@@ -117,8 +117,7 @@ TEST(UdpSessionTest, JoinerHandshakesAndConverges) {
         // predict() stamps the input with its tick-tag; the stamped input is
         // what goes on the wire.
         PredictedTick const predicted = client->predict(in);
-        client_link->send(encodeInputs({predicted.controls}));
-        if (!predicted.actions.empty()) client_link->send(encodeActions(predicted.actions));
+        client_link->send(encodeInputs({predicted.controls}, predicted.actions));
 
         host.setLocalInput(PlayerInputState{});  // host stands still
         host.poll();
@@ -756,8 +755,7 @@ TEST(UdpSessionTest, CrowdedSessionWelcomesInOneDatagramAndRateLimitsChat) {
         PlayerInputState in;
         in.controls.jet_held = (t % 2) == 0;
         PredictedTick const predicted = client->predict(in);
-        client_link->send(encodeInputs({predicted.controls}));
-        if (!predicted.actions.empty()) client_link->send(encodeActions(predicted.actions));
+        client_link->send(encodeInputs({predicted.controls}, predicted.actions));
         host.poll();
         host.tick();
         pump_client();
