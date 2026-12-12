@@ -8,7 +8,6 @@
 #include <cstdio>
 #include <deque>
 #include <exception>
-#include <map>
 #include <optional>
 #include <span>
 #include <stdexcept>
@@ -1038,7 +1037,6 @@ void GameHost::changeMap(std::string map_name, GameMap map, WorldState initial) 
     m_server.resetWorld(std::move(map), std::move(initial));
     m_bot_identities.clear();
     m_snapshot_ring.clear();
-    m_cadence_events.clear();
     // The wire/browser file form "maps/<stem>.map.ubd", built from the bare catalogue stem this
     // function takes; ServeSettings::map_name has the same shape because callers wrap the config's
     // map_path (by default a bare stem) in mapFilePath.
@@ -1058,9 +1056,6 @@ void GameHost::changeMap(std::string map_name, GameMap map, WorldState initial) 
         // the cadence ticks by slot, so they do not all fall on one tick.
         joiner.full_phase = static_cast<int>(static_cast<std::size_t>(&joiner - m_joiners.data()) %
                                              k_full_snapshot_period);
-        // The event backlog restarts with the new world; a batch still in flight from the old
-        // map carries the old generation and the joiner drops it.
-        joiner.events_from = 0;
         joiner.last_poll = PollState{};
     }
     ++m_map_generation;
@@ -1437,7 +1432,6 @@ void GameHost::onHello(PeerId peer, std::uint32_t nonce) {
     // stream already serves: the stream and everything queued or owed on it stay.
     bool const restarts_stream = admits || joiner->reliable.epoch() != nonce;
     if (restarts_stream) {
-        joiner->events_from = m_cadence_events.size();
         joiner->reliable.reset(nonce);
         joiner->team_owed = false;
         joiner->team_owed_forced = false;
@@ -2009,6 +2003,8 @@ void GameHost::noteInputSlack(Joiner& joiner, TickPoint newest_tag) {
     joiner.uplink_slack.observe(m_ticks_since_start, sample);
 }
 
+std::uint64_t GameHost::gameEventBatchesShed() const { return m_event_batches_shed; }
+
 std::uint64_t GameHost::reliableSendsRefused() const {
     std::uint64_t total = m_released_reliable_refusals;
     for (Joiner const& joiner : m_joiners) total += joiner.reliable.refusedSends();
@@ -2433,13 +2429,42 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
             }
         }
     }
-    // This tick's events join EVERY joiner's event backlog (each joiner's suffix of the cadence
-    // list) -- including a bodiless spectator (no agent_id yet, e.g. one that chose to watch
-    // before ever spawning): it has no shots of its own, but this is the only channel it has for
-    // reconstructing OTHER agents' projectiles/explosions client-side. Gating this on agent_id
-    // would leave such a spectator's stream empty forever.
-    if (!m_joiners.empty()) {
-        m_cadence_events.insert(m_cadence_events.end(), tick_events.begin(), tick_events.end());
+    // This tick's events go to EVERY joiner in this tick, through its reliable stream, in batches
+    // that each fit one unfragmented datagram, encoded once -- including a bodiless spectator (no
+    // agent_id yet, e.g. one that chose to watch before ever spawning): it has no shots of its
+    // own, but this is the only channel it has for reconstructing OTHER agents'
+    // projectiles/explosions client-side. A joiner whose outbox room is down to
+    // k_event_outbox_reserve gets none of them (shed, counted): the reserve keeps the outbox for
+    // the payloads that must not be lost. A joiner whose send threw is marked, so it gets no
+    // snapshot this tick.
+    std::vector<bool> events_threw(m_joiners.size(), false);
+    if (!tick_events.empty() && !m_joiners.empty()) {
+        std::vector<std::vector<std::byte>> batches;
+        std::optional<std::runtime_error> encode_error;
+        try {
+            batches =
+                encodeGameEventBatches(tick_events, m_map_generation, k_live_game_events_max_bytes);
+        } catch (std::exception const& e) {
+            encode_error.emplace(e.what());
+        }
+        for (std::size_t i = 0; i < m_joiners.size(); ++i) {
+            Joiner& joiner = m_joiners[i];
+            if (encode_error) {
+                countSendFailure(joiner, *encode_error);
+                events_threw[i] = true;
+                continue;
+            }
+            if (joiner.reliable.outboxRoom() <= k_event_outbox_reserve) {
+                m_event_batches_shed += batches.size();
+                continue;
+            }
+            try {
+                for (std::vector<std::byte> const& batch : batches) joiner.reliable.send(batch);
+            } catch (std::exception const& e) {
+                countSendFailure(joiner, e);
+                events_threw[i] = true;
+            }
+        }
     }
     bool const cadence_tick =
         m_ticks_since_start % static_cast<std::uint64_t>(m_snapshot_period_ticks) == 0;
@@ -2447,7 +2472,6 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
     // joiner's sent ticks), so the cadence cuts nothing and the ring is let go.
     if (cadence_tick && m_joiners.empty()) {
         m_snapshot_ring.clear();
-        m_cadence_events.clear();
     }
     if (cadence_tick && !m_joiners.empty()) {
         // Cut into public records once per tick, plus one owner record per joiner agent in the
@@ -2474,33 +2498,9 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
             m_snapshot_ring.pop_front();
         }
         RecordDeltaMemo memo;
-        // Each distinct backlog start's batches, encoded once and sent to every joiner with it.
-        std::map<std::size_t, std::vector<std::vector<std::byte>>> event_batches;
-        for (Joiner& joiner : m_joiners) {
-            // The accumulated game events on the snapshot cadence, through this client's
-            // reliable stream, in batches that each fit one unfragmented datagram. NOT gated on
-            // agent_id: a bodiless spectator's backlog is fed above just like anyone else's.
-            // Queued apart from the snapshot send, so a failing send loses none of them; a set is
-            // stored only once its encode has returned. The backlog is consumed either way.
-            bool events_queued = false;
-            try {
-                std::size_t const from = std::min(joiner.events_from, m_cadence_events.size());
-                auto batches = event_batches.find(from);
-                if (batches == event_batches.end()) {
-                    std::vector<std::vector<std::byte>> encoded = encodeGameEventBatches(
-                        std::span<NetGameEvent const>(m_cadence_events).subspan(from),
-                        m_map_generation, k_live_game_events_max_bytes);
-                    batches = event_batches.emplace(from, std::move(encoded)).first;
-                }
-                for (std::vector<std::byte> const& batch : batches->second) {
-                    joiner.reliable.send(batch);
-                }
-                events_queued = true;
-            } catch (std::exception const& e) {
-                countSendFailure(joiner, e);
-            }
-            joiner.events_from = 0;
-            if (!events_queued) continue;
+        for (std::size_t i = 0; i < m_joiners.size(); ++i) {
+            Joiner& joiner = m_joiners[i];
+            if (events_threw[i]) continue;
             try {
                 sendSnapshotTo(joiner, memo);
                 joiner.send_failures = 0;
@@ -2510,7 +2510,6 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
                 countSendFailure(joiner, e);
             }
         }
-        m_cadence_events.clear();
     }
     flushDeferredRequests();
     bool const convergent_tick = m_ticks_since_start % k_roster_rebroadcast_ticks == 0;
