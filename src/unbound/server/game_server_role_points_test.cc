@@ -57,13 +57,14 @@ struct Rig {
     std::uint64_t b = 0;
     bool live = false;
 
-    explicit Rig(ModeKind kind, std::uint32_t time_limit_s = 0)
+    explicit Rig(ModeKind kind, std::uint32_t time_limit_s = 0, void (*tweak)(ModeRules&) = nullptr)
         : server(mapFor(kind), Slice{}, 1024) {
         ModeRules rules = rulesFor(kind);
         rules.warmup_s = 0;
         rules.time_limit_s = time_limit_s;
         rules.score_limit = 0;
         rules.overtime_min = 0;  // a tied clock ends the map
+        if (tweak != nullptr) tweak(rules);
         server.setModeRules(rules);
         a = server.addAgent(duelist(k_a_mm, 0));
         b = server.addAgent(duelist(k_b_mm, 0));
@@ -169,6 +170,41 @@ TEST(GameServerRolePointsTest, TdmHasNoRolesNoExtraPointsAndTheScoreIsUnchanged)
     EXPECT_EQ(rig.extraMilli(rig.a), 0);
     ASSERT_GT(rig.statsScore(rig.a), 0);
     EXPECT_EQ(rig.server.scoreboardScore(rig.a), rig.statsScore(rig.a));
+}
+
+TEST(GameServerRolePointsTest, RolePointsStayOnTheScoreboardUntilTheNextGoLive) {
+    Rig rig(ModeKind::k_ctf, /*time_limit_s=*/8, [](ModeRules& r) {
+        r.warmup_s = 2;
+        r.intermission_s = 2;
+    });
+    ASSERT_TRUE(rig.live);
+    ASSERT_TRUE(rig.server.setAgentRole(rig.a, PlayerRole::k_defense));
+    ASSERT_TRUE(rig.server.setAgentRole(rig.b, PlayerRole::k_capper));
+    ASSERT_TRUE(rig.killB());
+    std::int64_t const earned = rig.server.scoreboardScore(rig.a);
+    ASSERT_GT(rig.extraMilli(rig.a), 0) << "test setup: the capper kill pays role points";
+    ASSERT_GT(earned, rig.statsScore(rig.a)) << "test setup: the role points show on the score";
+    int intermission_ticks = 0;
+    int warmup_ticks = 0;
+    for (int t = 0; t < 4 * k_tick_budget; ++t) {
+        rig.server.tick();
+        MatchPhase const phase = rig.server.match().phase;
+        if (phase == MatchPhase::k_intermission) {
+            ++intermission_ticks;
+            EXPECT_EQ(rig.server.scoreboardScore(rig.a), earned) << "intermission tick " << t;
+        } else if (phase == MatchPhase::k_warmup && intermission_ticks > 0) {
+            ++warmup_ticks;
+            EXPECT_EQ(rig.server.scoreboardScore(rig.a), earned) << "warmup tick " << t;
+        } else if (phase == MatchPhase::k_live && warmup_ticks > 0) {
+            break;
+        }
+    }
+    ASSERT_GT(intermission_ticks, 0) << "test setup: the time limit must end the match";
+    ASSERT_GT(warmup_ticks, 0) << "test setup: the intermission must lead to a warmup";
+    ASSERT_EQ(rig.server.match().phase, MatchPhase::k_live)
+        << "test setup: the warmup must go live";
+    EXPECT_EQ(rig.extraMilli(rig.a), 0);
+    EXPECT_EQ(rig.server.scoreboardScore(rig.a), 0);
 }
 
 }  // namespace
