@@ -343,3 +343,17 @@ js_test(
     includes = EDITOR_LOGIC,
     main = "editor_tests/roundtrip_test.js",
 )
+
+# Editor.model's record readers and writers, validate and fromBundle's failures.
+js_test(
+    name = "editor_model_test",
+    includes = EDITOR_LOGIC,
+    main = "editor_tests/model_test.js",
+)
+
+# Editor.geometry's AABBs, capsule ends, plan hits and segment distance.
+js_test(
+    name = "editor_geometry_test",
+    includes = EDITOR_LOGIC,
+    main = "editor_tests/geometry_test.js",
+)
