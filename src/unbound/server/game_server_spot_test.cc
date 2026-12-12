@@ -15,9 +15,12 @@
 #include <vector>
 
 #include "src/unbound/rules/role_points.hpp"
+#include "src/unbound/rules/speed_class.hpp"
+#include "src/unbound/rules/spot_report.hpp"
 #include "src/unbound/rules/spotting.hpp"
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
+#include "src/unbound/world/callout_area.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/score_rules.hpp"
@@ -28,10 +31,12 @@
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/match_phase.hpp"
 #include "unbound/game/player_role.hpp"
+#include "unbound/kinematics/deployable.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
+#include "unbound/state/deployable.hpp"
 #include "unbound/state/match_stats.hpp"
 
 namespace unbound {
@@ -235,6 +240,70 @@ TEST(GameServerSpotTest, ResetWorldEmptiesTheSpotMemory) {
     for (int t = 0; t < 5 && rig.lines.size() < 2; ++t) rig.holdLaser();
     ASSERT_TRUE(rig.marked());
     EXPECT_EQ(rig.lines.size(), 2u) << "the held mark is new again to an emptied memory";
+}
+
+// --- What the line says, read from the stepped world ----------------------------------------
+
+// The facts spotLines() documents, read from `id`'s body in the server's current world.
+SpotFacts steppedFactsOf(GameServer const& server, std::uint64_t id) {
+    SpotFacts facts;
+    PlayerState const* body = bodyOf(server, id);
+    if (body == nullptr) return facts;
+    std::int64_t const vx = body->live.body.velocity.x.numerical_value_in(mm / s);
+    std::int64_t const vy = body->live.body.velocity.y.numerical_value_in(mm / s);
+    std::int64_t const vz = body->live.body.velocity.z.numerical_value_in(mm / s);
+    facts.speed_mm_s = std::llround(std::sqrt(static_cast<double>(vx * vx + vy * vy + vz * vz)));
+    facts.armor = body->live.vitals.armor;
+    facts.suit = body->spawn.suit_type;
+    facts.role = server.agentRole(id);
+    facts.where = calloutAt(server.map(), body->live.body.position.x.numerical_value_in(mm),
+                            body->live.body.position.y.numerical_value_in(mm));
+    return facts;
+}
+
+TEST(GameServerSpotTest, TheLineSaysTheTargetsSteppedSpeedArmorSuitRoleAndArea) {
+    Rig rig(ModeKind::k_ctf, suit::SuitType::k_heavy);
+    ASSERT_TRUE(rig.server.setAgentRole(rig.b, PlayerRole::k_capper));
+    // In the air and moving straight away from the spotter: no ground friction, and the
+    // laser's aim stays on B.
+    PlayerState moving = makeAgent(k_target_mm, 10'000.0, rig.b, suit::SuitType::k_heavy);
+    moving.live.body.velocity = Vec3<ExactSpeed>{40'000 * mm / s, 0 * mm / s, 0 * mm / s};
+    moving.live.vitals.armor = suit::describe(suit::SuitType::k_heavy).armor / 5;
+    rig.server.resetAgent(rig.b, moving);
+    for (int t = 0; t < k_tick_budget && rig.lines.empty(); ++t) rig.holdLaser();
+    ASSERT_FALSE(rig.lines.empty()) << "test setup: the laser must spot B";
+    ASSERT_EQ(rig.lines.size(), 1u);
+    SpotFacts const facts = steppedFactsOf(rig.server, rig.b);
+    ASSERT_FALSE(spotSpeedWord(speedClassOf(facts.speed_mm_s)).empty())
+        << "test setup: B must still move on the spot tick, " << facts.speed_mm_s << " mm/s";
+    ASSERT_FALSE(spotDamageWord(facts.armor, suit::describe(facts.suit).armor).empty())
+        << "test setup: B's armor must say a damage word, " << facts.armor;
+    EXPECT_EQ(rig.lines[0].text, spotLineText(facts));
+}
+
+TEST(GameServerSpotTest, AnOwnedMarkerTurretsLockPostsTheLineFromItsOwner) {
+    Rig rig(ModeKind::k_ctf);
+    DeployableState marker;
+    marker.spawn.kind = DeployableKind::k_marker_turret;
+    marker.spawn.owner = rig.a;
+    marker.spawn.team_id = 1;
+    marker.spawn.half_extents = deployableHalfExtents(DeployableKind::k_marker_turret);
+    marker.spawn.hitpoints_max = 100;
+    marker.live.hitpoints = 100;
+    marker.live.center = Vec3Point<ExactLength>{23'000 * mm, 4'000 * mm, 900 * mm};
+    (void)rig.server.addDeployable(marker);
+    for (int t = 0; t < k_tick_budget && rig.lines.empty(); ++t) {
+        rig.server.setInput(rig.a, PlayerInputState{});
+        rig.tick();
+    }
+    ASSERT_FALSE(rig.marked()) << "test setup: A's own laser stays off";
+    ASSERT_EQ(rig.lines.size(), 1u) << "test setup: the turret's lock must spot B";
+    EXPECT_EQ(rig.spots[0].spotter, rig.a);
+    EXPECT_EQ(rig.spots[0].target, rig.b);
+    EXPECT_EQ(rig.lines[0].from_agent, rig.a);
+    EXPECT_EQ(rig.lines[0].scope, ChatScope::k_team);
+    EXPECT_TRUE(rig.server.chatVisibleTo(rig.lines[0], rig.a));
+    EXPECT_FALSE(rig.server.chatVisibleTo(rig.lines[0], rig.b));
 }
 
 // --- Spot points ---------------------------------------------------------------------------
