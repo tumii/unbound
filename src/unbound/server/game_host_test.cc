@@ -9,6 +9,7 @@
 #include <exception>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -517,8 +518,8 @@ TEST(GameHostTest, BroadcastsRosterWithHostAndJoinerIdentity) {
         host.poll();
         host.tick();
         for (auto const& [from, dg] : link.client().receive()) {
-            if (messageType(dg) != MessageType::k_roster) continue;
-            std::vector<AgentIdentity> const roster = decodeRoster(dg);
+            if (messageType(dg) != MessageType::k_roster_batch) continue;
+            std::vector<AgentIdentity> const roster = decodeRosterBatch(dg).rows;
             if (roster.size() != 2) continue;  // pre-spawn broadcasts carry only the host
             EXPECT_EQ(roster[0].agent_id, k_ego_agent_id);
             EXPECT_EQ(roster[0].name, "hosty");
@@ -587,7 +588,7 @@ TEST(GameHostTest, RosterListsHostFirstThenIdentifiedJoiner) {
 // Spawn markers mirror the roster: the host persists its own reservation
 // (respawnLocal) and the joiner's (its own k_spawn_request IS the
 // reservation announcement), then broadcasts the set as
-// k_spawn_markers keyed by agent id -- what draws everyone's spawn marker.
+// k_spawn_markers_batch rows keyed by agent id -- what draws everyone's spawn marker.
 TEST(GameHostTest, BroadcastsSpawnMarkersWithHostAndJoiner) {
     GameMap const map = makeFlatMap();
     WorldState initial;
@@ -617,8 +618,8 @@ TEST(GameHostTest, BroadcastsSpawnMarkersWithHostAndJoiner) {
         host.poll();
         host.tick();
         for (auto const& [from, dg] : link.client().receive()) {
-            if (messageType(dg) != MessageType::k_spawn_markers) continue;
-            std::vector<SpawnMarkerEntryData> const markers = decodeSpawnMarkers(dg);
+            if (messageType(dg) != MessageType::k_spawn_markers_batch) continue;
+            std::vector<SpawnMarkerEntryData> const markers = decodeSpawnMarkerBatch(dg).rows;
             if (markers.size() != 2) continue;  // pre-spawn broadcasts carry only the host
             EXPECT_EQ(markers[0].agent_id, k_ego_agent_id);
             EXPECT_EQ(markers[0].marker.x_mm, 111);
@@ -640,6 +641,8 @@ struct AbuseRig {
     GameHost host;
     std::uint64_t joiner_id = k_unspawned_agent_id;
     std::map<MessageType, int> received;
+    // The set of every k_roster_batch received.
+    std::set<std::uint32_t> roster_sets;
 
     AbuseRig()
         : host(
@@ -661,19 +664,25 @@ struct AbuseRig {
             host.poll();
             host.tick();
             link.advance();
-            for (auto const& [from, dg] : link.client().receive()) ++received[messageType(dg)];
+            for (auto const& [from, dg] : link.client().receive()) {
+                ++received[messageType(dg)];
+                if (messageType(dg) == MessageType::k_roster_batch) {
+                    roster_sets.insert(readRowBatchHeader(dg, MessageType::k_roster_batch).set);
+                }
+            }
         }
     }
 
-    // Pumps until a slow-cadence k_roster arrives (nothing else changes the roster meanwhile),
-    // so the next k_roster_rebroadcast_ticks - 1 ticks carry no cadence broadcast.
+    // Pumps until a slow-cadence k_roster_batch arrives (nothing else changes the roster
+    // meanwhile), so the next k_roster_rebroadcast_ticks - 1 ticks carry no cadence broadcast.
     void pumpPastCadence() {
-        int const before = received[MessageType::k_roster];
+        int const before = received[MessageType::k_roster_batch];
         for (std::uint64_t t = 0;
-             t <= k_roster_rebroadcast_ticks && received[MessageType::k_roster] == before; ++t) {
+             t <= k_roster_rebroadcast_ticks && received[MessageType::k_roster_batch] == before;
+             ++t) {
             pump(1);
         }
-        ASSERT_GT(received[MessageType::k_roster], before);
+        ASSERT_GT(received[MessageType::k_roster_batch], before);
     }
 };
 
@@ -691,8 +700,9 @@ TEST(GameHostAbuseTest, ARepeatedHelloInsideTheRepeatIntervalIsIgnored) {
     rig.link.client().send(encodeHello());
     rig.pump(2);
     EXPECT_EQ(rig.received[MessageType::k_welcome], 1);
-    EXPECT_GE(rig.received[MessageType::k_roster], 1) << "an answered Hello carries the roster";
-    EXPECT_GE(rig.received[MessageType::k_spawn_markers], 1)
+    EXPECT_GE(rig.received[MessageType::k_roster_batch], 1)
+        << "an answered Hello carries the roster";
+    EXPECT_GE(rig.received[MessageType::k_spawn_markers_batch], 1)
         << "an answered Hello carries the spawn markers";
 }
 
@@ -701,14 +711,19 @@ TEST(GameHostAbuseTest, TheRosterNeverCarriesAUid) {
     AbuseRig rig;
     rig.host.setLocalIdentity(AgentIdentity{.name = "hosty", .uid = 7});
     rig.link.client().send(encodePlayerInfo(AgentIdentity{.name = "joiny", .uid = 42}));
-    std::vector<AgentIdentity> last_wire;
+    std::vector<AgentIdentity> last_wire;  // every row of the newest roster set received
+    std::optional<std::uint32_t> last_set;
     for (int t = 0; t < 10; ++t) {
         rig.link.advance();
         rig.host.poll();
         rig.host.tick();
         rig.link.advance();
         for (auto const& [from, dg] : rig.link.client().receive()) {
-            if (messageType(dg) == MessageType::k_roster) last_wire = decodeRoster(dg);
+            if (messageType(dg) != MessageType::k_roster_batch) continue;
+            RowBatch<AgentIdentity> const batch = decodeRosterBatch(dg);
+            if (last_set != batch.set) last_wire.clear();
+            last_set = batch.set;
+            last_wire.insert(last_wire.end(), batch.rows.begin(), batch.rows.end());
         }
     }
     std::vector<AgentIdentity> const roster = rig.host.roster();
@@ -726,16 +741,17 @@ TEST(GameHostAbuseTest, OnlyAChangedRosterIsBroadcast) {
     rig.pump(5);
     rig.pumpPastCadence();
     rig.received.clear();
+    rig.roster_sets.clear();
     for (int i = 0; i < 5; ++i) {
         rig.link.client().send(encodePlayerInfo(identity));
         rig.pump(2);
     }
-    EXPECT_EQ(rig.received[MessageType::k_roster], 0);
+    EXPECT_EQ(rig.received[MessageType::k_roster_batch], 0);
     AgentIdentity renamed = identity;
     renamed.name = "joiny2";
     rig.link.client().send(encodePlayerInfo(renamed));
     rig.pump(2);
-    EXPECT_EQ(rig.received[MessageType::k_roster], 1);
+    EXPECT_EQ(rig.roster_sets.size(), 1U) << "one roster send, as one set of batches";
 }
 
 // Reserve-only requests closer than k_reserve_request_min_interval_ns are held back; the newest
@@ -775,7 +791,7 @@ TEST(GameHostAbuseTest, ReserveOnlyRequestsAreRateLimitedAndUnchangedMarkersNotR
     reserve_at(2000);
     rig.pump(5);
     EXPECT_EQ(joiner_marker_x(), held);
-    EXPECT_EQ(rig.received[MessageType::k_spawn_markers], 0);
+    EXPECT_EQ(rig.received[MessageType::k_spawn_markers_batch], 0);
 }
 
 // Messages a full reliable outbox refuses are counted.
@@ -937,9 +953,10 @@ TEST_F(SpawnMarkerIdentityTest, AMarkerChangeReachesEachPeerAsItsOwnListAndTheFe
 
     std::optional<std::vector<SpawnMarkerEntryData>> a_got;
     for (auto const& [from, dg] : m_a_link.receive()) {
-        if (messageType(dg) == MessageType::k_spawn_markers) a_got = decodeSpawnMarkers(dg);
+        if (messageType(dg) == MessageType::k_spawn_markers_batch)
+            a_got = decodeSpawnMarkerBatch(dg).rows;
     }
-    ASSERT_TRUE(a_got.has_value()) << "A got no k_spawn_markers after the change";
+    ASSERT_TRUE(a_got.has_value()) << "A got no k_spawn_markers_batch after the change";
     expectSameMarkers(*a_got, m_host.spawnMarkersFor(peerA()));
 
     int fed = 0;
@@ -949,6 +966,179 @@ TEST_F(SpawnMarkerIdentityTest, AMarkerChangeReachesEachPeerAsItsOwnListAndTheFe
         expectSameMarkers(decodeSpawnMarkers(dg), m_host.spawnMarkers());
     }
     EXPECT_EQ(fed, 1);
+}
+
+// The datagrams of `type` among `received`, grouped by their row-batch set, in arrival order.
+std::vector<std::pair<std::uint32_t, std::vector<std::vector<std::byte>>>> batchSets(
+    std::vector<std::vector<std::byte>> const& received, MessageType type) {
+    std::vector<std::pair<std::uint32_t, std::vector<std::vector<std::byte>>>> sets;
+    for (std::vector<std::byte> const& dg : received) {
+        if (messageType(dg) != type) continue;
+        std::uint32_t const set = readRowBatchHeader(dg, type).set;
+        if (sets.empty() || sets.back().first != set)
+            sets.emplace_back(set, std::vector<std::vector<std::byte>>{});
+        sets.back().second.push_back(dg);
+    }
+    return sets;
+}
+
+std::vector<std::vector<std::byte>> datagramsOf(Channel& client) {
+    std::vector<std::vector<std::byte>> out;
+    for (auto& [from, dg] : client.receive()) out.push_back(std::move(dg));
+    return out;
+}
+
+void expectNoWholeRosterOrMarkers(std::vector<std::vector<std::byte>> const& received) {
+    for (std::vector<std::byte> const& dg : received) {
+        EXPECT_NE(messageType(dg), MessageType::k_roster) << "a whole k_roster reached a peer";
+        EXPECT_NE(messageType(dg), MessageType::k_spawn_markers)
+            << "a whole k_spawn_markers reached a peer";
+    }
+}
+
+TEST_F(SpawnMarkerIdentityTest, AMarkerChangeSendsEveryPeerTheBatchesOfItsOwnList) {
+    m_host.respawnLocal(makeAgent(2500.0, 5000.0, k_ego_agent_id), Vec3d{1.0, 0.0, 0.0},
+                        /*reserve_only=*/true);
+    m_link.advance();
+    m_host.poll();
+    m_host.tick();
+    m_link.advance();
+    std::vector<std::vector<std::byte>> const a_got = datagramsOf(m_a_link);
+    std::vector<std::vector<std::byte>> const b_got = datagramsOf(m_link.client(0));
+    for (auto const& [got, peer] : {std::pair{&a_got, peerA()}, std::pair{&b_got, peerB()}}) {
+        expectNoWholeRosterOrMarkers(*got);
+        auto const sets = batchSets(*got, MessageType::k_spawn_markers_batch);
+        ASSERT_EQ(sets.size(), 1U) << "one marker set per peer for the change";
+        EXPECT_EQ(sets[0].second,
+                  encodeSpawnMarkerBatches(m_host.spawnMarkersFor(peer), sets[0].first));
+    }
+}
+
+// After a roster change every peer gets the k_roster_batch datagrams of one set, newer than every
+// roster set it got before, that are encodeRosterBatches(roster(), set) (no uid on the wire); the
+// record feed gets one whole k_roster equal to encodeRoster(roster()).
+TEST(GameHostTest, ARosterChangeSendsEveryPeerOneNewerBatchSetAndFeedsOneWholeRoster) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    Channel& second = link.addClient();
+    GameHost host(
+        map, initial, &link.server(),
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+    host.setLocalIdentity(
+        AgentIdentity{.name = "hosty", .body_color = {10, 20, 30, 255}, .uid = 77});
+    ASSERT_NE(handshake(host, link), k_unspawned_agent_id);
+    link.client().send(encodePlayerInfo(AgentIdentity{.name = "joiny", .uid = 5}));
+    second.send(encodeHello());
+    for (int t = 0; t < 5; ++t) {  // the identity and the Hello land; their sends are drained
+        link.advance();
+        host.poll();
+        host.tick();
+        link.advance();
+        (void)link.client().receive();
+        (void)second.receive();
+    }
+    host.setRecordFeed(true);
+    (void)host.takeRecordFeed();
+
+    std::map<int, std::uint32_t> newest_set;  // per client index
+    bool renamed_seen = false;
+    for (int t = 0; t < static_cast<int>(k_roster_rebroadcast_ticks) + 10; ++t) {
+        SCOPED_TRACE(t);
+        if (t == 20) link.client().send(encodePlayerInfo(AgentIdentity{.name = "joiny2"}));
+        link.advance();
+        host.poll();
+        host.tick();
+        link.advance();
+        std::vector<AgentIdentity> const roster = host.roster();
+        bool const renamed_now =
+            std::ranges::any_of(roster, [](AgentIdentity const& e) { return e.name == "joiny2"; });
+        bool const change_tick = renamed_now && !renamed_seen;
+        renamed_seen = renamed_now;
+
+        int fed = 0;
+        for (std::vector<std::byte> const& dg : host.takeRecordFeed()) {
+            if (messageType(dg) != MessageType::k_roster) continue;
+            ++fed;
+            EXPECT_EQ(dg, encodeRoster(roster));
+        }
+        if (change_tick) EXPECT_EQ(fed, 1) << "the change feeds one whole k_roster";
+
+        int client_index = 0;
+        for (Channel* client : {&link.client(), &second}) {
+            SCOPED_TRACE(client_index);
+            std::vector<std::vector<std::byte>> const got = datagramsOf(*client);
+            expectNoWholeRosterOrMarkers(got);
+            auto const sets = batchSets(got, MessageType::k_roster_batch);
+            if (change_tick) EXPECT_EQ(sets.size(), 1U) << "the change sends each peer one set";
+            for (auto const& [set, batches] : sets) {
+                if (newest_set.contains(client_index)) EXPECT_GT(set, newest_set[client_index]);
+                newest_set[client_index] = set;
+                EXPECT_EQ(batches, encodeRosterBatches(roster, set));
+                for (std::vector<std::byte> const& dg : batches) {
+                    for (AgentIdentity const& row : decodeRosterBatch(dg).rows) {
+                        EXPECT_EQ(row.uid, 0U);
+                    }
+                }
+            }
+            ++client_index;
+        }
+    }
+    EXPECT_TRUE(renamed_seen) << "the rename never reached roster()";
+    EXPECT_EQ(newest_set.size(), 2U) << "both peers got roster sets";
+}
+
+// An answered Hello sends that peer the roster and spawn-marker batches, each under a new set,
+// that are encodeRosterBatches(roster(), set) and encodeSpawnMarkerBatches(spawnMarkersFor(peer),
+// set).
+TEST(GameHostTest, AnAnsweredHelloSendsThatPeerNewRosterAndMarkerSets) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    GameHost host(
+        map, initial, &link.server(),
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+    host.setLocalIdentity(AgentIdentity{.name = "hosty"});
+    host.respawnLocal(makeAgent(100.0, 5000.0, k_ego_agent_id), Vec3d{1.0, 0.0, 0.0},
+                      /*reserve_only=*/true);
+    ASSERT_NE(handshake(host, link), k_unspawned_agent_id);
+
+    std::map<MessageType, std::uint32_t> newest;
+    auto const pump = [&](bool check_welcome) {
+        link.advance();
+        host.poll();
+        host.tick();
+        link.advance();
+        std::vector<std::vector<std::byte>> const got = datagramsOf(link.client());
+        expectNoWholeRosterOrMarkers(got);
+        bool const welcomed = std::ranges::any_of(got, [](std::vector<std::byte> const& dg) {
+            return messageType(dg) == MessageType::k_welcome;
+        });
+        for (MessageType const type :
+             {MessageType::k_roster_batch, MessageType::k_spawn_markers_batch}) {
+            auto const sets = batchSets(got, type);
+            if (check_welcome && welcomed) {
+                EXPECT_GE(sets.size(), 1U)
+                    << "the answered Hello carries type " << static_cast<int>(type);
+            }
+            for (auto const& [set, batches] : sets) {
+                if (newest.contains(type)) EXPECT_GT(set, newest[type]);
+                newest[type] = set;
+                EXPECT_EQ(batches, type == MessageType::k_roster_batch
+                                       ? encodeRosterBatches(host.roster(), set)
+                                       : encodeSpawnMarkerBatches(
+                                             host.spawnMarkersFor(link.peerOf(0)), set));
+            }
+        }
+        return welcomed;
+    };
+    for (int t = 0; t < static_cast<int>(k_hello_repeat_min_ticks) + 2; ++t) (void)pump(false);
+    link.client().send(encodeHello());
+    bool welcomed = false;
+    for (int t = 0; t < 3 && !welcomed; ++t) welcomed = pump(true);
+    EXPECT_TRUE(welcomed) << "the repeated Hello past the interval was not answered";
 }
 
 // The host broadcasts the scoreboard on its slow cadence: after enough ticks

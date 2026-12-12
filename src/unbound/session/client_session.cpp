@@ -267,6 +267,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // The scoreboard table merged from k_stats_batch rows; restarted at every adopted Welcome,
     // since a restarted host numbers its sets from 1 again.
     RowBatchAssembler<ScoreEntryData> stats_assembler{&sameStatsRow};
+    // The roster and the spawn markers merged from their row batches, restarted with the stats.
+    RowBatchAssembler<AgentIdentity> roster_assembler{&sameRosterRow};
+    RowBatchAssembler<SpawnMarkerEntryData> markers_assembler{&sameSpawnMarkerRow};
     std::uint32_t forced_team_moves = 0;
     std::uint32_t mode_changes = 0;
     std::optional<std::uint32_t> mode_changes_baseline;
@@ -713,6 +716,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                                          decodeWelcomeStreamEpoch(datagram)});
                         if (!adoption) break;
                         stats_assembler.restart();
+                        roster_assembler.restart();
+                        markers_assembler.restart();
                         spawn_retry.clear();
                         bool const was_reconnect = adoption->was_reconnect;
                         bool const was_map_change = adoption->was_map_change;
@@ -831,20 +836,34 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         // catch below like any other bad datagram.
                         snapshot_intake.add(datagram);
                         break;
-                    case MessageType::k_roster: {
-                        // The host's known names/colors; agents without an
-                        // entry are bots (named render-side).
-                        session_view.setRoster(decodeRoster(datagram));
+                    case MessageType::k_roster_batch: {
+                        // The host's known names/colors merged by agent; agents without an
+                        // entry are bots (named render-side). A completed set is recorded as the
+                        // whole roster.
+                        RowBatchOutcome const outcome =
+                            roster_assembler.add(decodeRosterBatch(datagram));
+                        if (outcome == RowBatchOutcome::k_ignored) break;
+                        session_view.setRoster(roster_assembler.table());
+                        if (outcome == RowBatchOutcome::k_completed) {
+                            replay.clientMessage(encodeRoster(roster_assembler.table()));
+                        }
                         break;
                     }
-                    case MessageType::k_spawn_markers: {
+                    case MessageType::k_spawn_markers_batch: {
                         // Every known player's reserved spawn -- draw them all in the map-select
                         // overlay, own included (the map screen draws its own exclusion ring too).
+                        // A completed set is recorded as the whole list.
+                        RowBatchOutcome const outcome =
+                            markers_assembler.add(decodeSpawnMarkerBatch(datagram));
+                        if (outcome == RowBatchOutcome::k_ignored) break;
                         std::vector<SpawnMarkerTag> markers;
-                        for (SpawnMarkerEntryData const& e : decodeSpawnMarkers(datagram)) {
+                        for (SpawnMarkerEntryData const& e : markers_assembler.table()) {
                             markers.push_back(toSpawnMarkerTag(e));
                         }
                         session_view.setSpawnMarkers(std::move(markers));
+                        if (outcome == RowBatchOutcome::k_completed) {
+                            replay.clientMessage(encodeSpawnMarkers(markers_assembler.table()));
+                        }
                         break;
                     }
                     case MessageType::k_stats_batch: {
