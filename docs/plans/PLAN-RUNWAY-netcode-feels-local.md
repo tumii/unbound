@@ -27,7 +27,7 @@ One plan builds at a time; the only free lane is wire-snapshot-a.
 |---|---|---|---|---|
 | 1 | `PLAN-timing-visibility-a` | normal | - | Done. Then checkpoint T1. |
 | 2 | `PLAN-timing-visibility-b` | low | 1 | Then checkpoint T2. Done. |
-| - | `PLAN-wire-snapshot-a` | low | - | Touches only `src/unbound/sync/`; may run beside any plan, at the latest before #8. |
+| - | `PLAN-wire-snapshot-a` | low | - | Touches only `src/unbound/sync/`; may run beside any plan, at the latest before #8. | Done.
 | 3 | `PLAN-wire-transport-a` | high | 1, 2 | Starts the no-build window (checkpoint W). |
 | 4 | `PLAN-wire-transport-b` | high | 3 | |
 | 5 | `PLAN-wire-transport-c` | normal | 4 | Owns the part-header extension rule (bit 1 wire-snapshot-b, bit 2 actions-in-inputs-c). |
