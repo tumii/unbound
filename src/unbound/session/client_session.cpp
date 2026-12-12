@@ -29,6 +29,7 @@
 #include "src/unbound/client/game_client.hpp"
 #include "src/unbound/client/input_lead.hpp"
 #include "src/unbound/client/input_uplink.hpp"
+#include "src/unbound/client/lead_shedding.hpp"
 #include "src/unbound/client/remote_explosion_feed.hpp"
 #include "src/unbound/client/remote_projectile_reconstructor.hpp"
 #include "src/unbound/net/game_events.hpp"
@@ -489,13 +490,17 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // (client/input_lead.hpp): the snapshot is half a round trip old on arrival
     // and the input needs the other half to reach the host before it produces
     // its tick. Anchored at each applied snapshot (anchoredLeadTargetNs) and
-    // set at each Welcome.
+    // set at each Welcome. Above the floor, LeadShedder (client/lead_shedding.hpp)
+    // sheds the excess one tick per second by running this loop 1 % slow while
+    // the host's uplink slack report allows.
     constexpr int k_max_predict_steps_per_loop = 4;  // catch-up burst bound
     constexpr std::int64_t k_ping_interval_ns = 500'000'000;
     std::int64_t stamp_ticks = stampTicksAfterSnapshot(std::nullopt);
     std::optional<RoundTripNs> round_trip;
     auto last_ping_time = std::chrono::steady_clock::now() - std::chrono::seconds(60);
     std::int64_t target_ns = toNanos(client->tick()) + stamp_ticks * k_tick_ns;
+    LeadShedder lead_shedder;
+    std::int64_t shed_run_loops = 0;
     // Projectiles are REMOTE entities: rendered from the authoritative
     // snapshots, not from the predicted world. The client predicts ~RTT ahead,
     // so stepping the host's projectiles forward through that window
@@ -634,6 +639,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             smoother.reset();  // ego (dis)appeared: nothing to ease
         }
         last_applied_snapshot_ns = snapshot_ns;
+        lead_shedder.observe(
+            snapshot.tick, leadHeadroomTicks(tickFromNanos(target_ns), snapshot.tick, stamp_ticks),
+            received.uplink_slack_ticks);
         pushMineSoundCues(mine_sound_edges.update(snapshot.deployables, snapshot.tick),
                           SoundOrigin::k_remote, nowNs(), spool.live_epoch_ns, spool.liveSounds());
         // Lead resync: keep the predicted tick at least `stamp_ticks` ahead of
@@ -835,6 +843,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         remote_corrections.reset();
                         remote_looks.reset();
                         target_ns = world_ns + stamp_ticks * k_tick_ns;
+                        lead_shedder.reset();
                         link.send(player_info_msg);  // (re)announce our identity
                         if (joiner_link.local_id != k_unspawned_agent_id) {
                             std::printf("[net] spawned as agent %llu\n",
@@ -1544,7 +1553,28 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         publish_scope.reset();
         frame_scope.reset();
 
-        next_tick += std::chrono::nanoseconds(k_tick_ns);
+        bool const shedding = lead_shedder.sheds();
+        if (shedding) {
+            ++shed_run_loops;
+        } else {
+            constexpr std::int64_t k_loops_per_shed_tick =
+                k_physics_tick_ns / k_lead_shed_stretch_ns;
+            if (shed_run_loops >= k_loops_per_shed_tick) {
+                auto const format_min = [](std::optional<std::int64_t> const v) {
+                    return v ? std::to_string(*v) : std::string("-");
+                };
+                std::printf(
+                    "[net] input lead shed by %.2f ticks over %.1f s (headroom %s, slack %s)\n",
+                    static_cast<double>(shed_run_loops) / 100.0,
+                    static_cast<double>(shed_run_loops) *
+                        static_cast<double>(k_tick_ns + k_lead_shed_stretch_ns) / 1e9,
+                    format_min(lead_shedder.minHeadroomTicks()).c_str(),
+                    format_min(lead_shedder.minUplinkSlackTicks()).c_str());
+            }
+            shed_run_loops = 0;
+        }
+        next_tick += std::chrono::nanoseconds(k_tick_ns + (shedding ? k_lead_shed_stretch_ns : 0));
+        lead_shedder.advanceLoop();
         std::this_thread::sleep_until(next_tick);
     }
     send_leaves();
