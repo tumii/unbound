@@ -391,6 +391,20 @@ cc_test(
     ],
 )
 
+# The k_reliable bundle: the reliable stream's one wire message (epoch, cumulative ack, payload
+# copies), its codec and its overhead bounds. Pure.
+cc_library(
+    name = "reliable_bundle",
+    srcs = ["reliable_bundle.cpp"],
+    hdrs = ["reliable_bundle.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":fragment",
+        ":messages",
+        "//src/unbound/sync:varint",
+    ],
+)
+
 # The payload-agnostic reliable sub-stream over a Channel: sender outbox with
 # timeout resends, cumulative acks, receiver dedup/reordering. Bidirectional and
 # transport-neutral -- what one-shot messages (hit confirms, later chat and
