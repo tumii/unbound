@@ -48,6 +48,17 @@ cc_library(
 )
 
 cc_library(
+    name = "lead_shedding",
+    srcs = ["lead_shedding.cpp"],
+    hdrs = ["lead_shedding.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//unbound/common:units",
+        "//unbound/kinematics:tuning",
+    ],
+)
+
+cc_library(
     name = "input_uplink",
     srcs = ["input_uplink.cpp"],
     hdrs = ["input_uplink.hpp"],
