@@ -80,17 +80,19 @@ struct WelcomeAdoption {
 /// \brief Ages after its first send, in ticks, at which a joined client sends an unacked reliable
 ///   payload again, whatever its round-trip timeout.
 /// \detail A copy sent k ticks after the first reaches the host at lateness about `k - m`, m the
-///   effective lead margin (nominally k_lead_margin_ticks, in practice 1 to
-///   k_lead_margin_ticks + 2), and the host accepts an action up to lateness
+///   effective lead margin (at least k_min_lead_margin_ticks - 1 in practice; larger on a jittery
+///   link), and the host accepts an action up to lateness
 ///   `k_action_late_window_ticks - 1`. The tail from `k_action_late_window_ticks - 1` to the last
-///   offset `k_action_late_window_ticks + k_lead_margin_ticks + 1` is contiguous, so for every
-///   such m and every burst of b lost ticks with `b <= k_action_late_window_ticks - 1 + m` some
-///   offset lies in `[b, k_action_late_window_ticks - 1 + m]`: the copy that is accepted late
-///   after such a burst today still is. Strictly increasing, all at least 1.
+///   offset `k_action_late_window_ticks + k_min_lead_margin_ticks + 1` is contiguous, so for every
+///   m from 1 to `k_min_lead_margin_ticks + 2` and every burst of b lost ticks with
+///   `b <= k_action_late_window_ticks - 1 + m` some offset lies in
+///   `[b, k_action_late_window_ticks - 1 + m]`: the copy that is accepted late after such a burst
+///   still is; a larger margin only makes every copy arrive earlier. Strictly increasing, all at
+///   least 1.
 inline constexpr std::array<std::int64_t, 12> k_joined_client_early_resend_offsets{
     1, 2, 3, 5, 8, 12, 16, 19, 20, 21, 22, 23};
 static_assert(k_joined_client_early_resend_offsets.back() ==
-              k_action_late_window_ticks + k_lead_margin_ticks + 1);
+              k_action_late_window_ticks + k_min_lead_margin_ticks + 1);
 static_assert(
     [] {
         std::int64_t expected = k_action_late_window_ticks - 1;

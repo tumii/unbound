@@ -452,17 +452,15 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     std::int64_t last_applied_snapshot_ns = -1;
     joiner_link.last_welcome_ns = toNanos(client->state().tick);
     // The predicted tick, and so every input's stamp, leads the newest applied
-    // snapshot's tick by stampTicksAfterSnapshot(smoothed round trip)
+    // snapshot's tick by stampTicksAfterSnapshot(round trip)
     // (client/input_lead.hpp): the snapshot is half a round trip old on arrival
     // and the input needs the other half to reach the host before it produces
-    // its tick. Floored at each applied snapshot and set at each Welcome;
-    // bounded above by k_max_lead_ticks (or the stamp, when larger) against a
-    // stall or clock drift.
-    constexpr std::int64_t k_max_lead_ticks = 30;    // runaway clamp (stall/drift)
+    // its tick. Anchored at each applied snapshot (anchoredLeadTargetNs) and
+    // set at each Welcome.
     constexpr int k_max_predict_steps_per_loop = 4;  // catch-up burst bound
     constexpr std::int64_t k_ping_interval_ns = 500'000'000;
-    std::int64_t stamp_ticks = stampTicksAfterSnapshot(-1.0);
-    double rtt_ewma_ns = -1.0;
+    std::int64_t stamp_ticks = stampTicksAfterSnapshot(std::nullopt);
+    std::optional<RoundTripNs> round_trip;
     auto last_ping_time = std::chrono::steady_clock::now() - std::chrono::seconds(60);
     std::int64_t target_ns = toNanos(client->tick()) + stamp_ticks * k_tick_ns;
     // Projectiles are REMOTE entities: rendered from the authoritative
@@ -605,8 +603,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         // Lead resync: keep the predicted tick at least `stamp_ticks` ahead of
         // the freshest authoritative tick, clamped so a stall or clock drift
         // can't run it away.
-        target_ns = std::clamp(target_ns, snapshot_ns + stamp_ticks * k_tick_ns,
-                               snapshot_ns + std::max(stamp_ticks, k_max_lead_ticks) * k_tick_ns);
+        target_ns = anchoredLeadTargetNs(target_ns, snapshot_ns, stamp_ticks);
     };
     // Server-liveness watchdog: snapshots normally arrive at 20 Hz, so ANY
     // stretch of k_server_timeout with zero datagrams means the host is gone
@@ -768,9 +765,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         if (was_reconnect || first_real_id || was_map_change) {
                             remote_reconstructor =
                                 RemoteProjectileReconstructor{joiner_link.local_id};
-                            if (rtt_ewma_ns >= 0.0) {
+                            if (round_trip) {
                                 remote_reconstructor.setRoundTrip(
-                                    fromNanos(std::llround(rtt_ewma_ns)));
+                                    fromNanos(std::llround(round_trip->srtt_ns)));
                             }
                             led_explosions.clear();
                             own_blast_leads.clear();
@@ -933,10 +930,12 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         std::int64_t const sample_ns = now_epoch_ns - decodePong(datagram);
                         if (sample_ns >= 0) {
                             reliable.addRttSample(pingRttTicks(sample_ns));
-                            rtt_ewma_ns = nextRttEwmaNs(rtt_ewma_ns, sample_ns);
-                            stamp_ticks = stampTicksAfterSnapshot(rtt_ewma_ns);
-                            session_view.setPing(NetworkPing{true, rtt_ewma_ns / 1'000'000.0});
-                            remote_reconstructor.setRoundTrip(fromNanos(std::llround(rtt_ewma_ns)));
+                            round_trip = nextRoundTripNs(round_trip, sample_ns);
+                            stamp_ticks = stampTicksAfterSnapshot(round_trip);
+                            session_view.setPing(
+                                NetworkPing{true, round_trip->srtt_ns / 1'000'000.0});
+                            remote_reconstructor.setRoundTrip(
+                                fromNanos(std::llround(round_trip->srtt_ns)));
                         }
                         break;
                     }
