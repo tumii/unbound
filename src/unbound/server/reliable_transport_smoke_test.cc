@@ -7,6 +7,8 @@
 #include <cstdint>
 #include <exception>
 #include <map>
+#include <optional>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -61,6 +63,8 @@ struct SceneRun {
     std::vector<MatchSummary> summaries_sent;
     std::vector<MatchSummary> summaries_received;
     std::map<std::uint64_t, int> copies_per_seq;
+    std::map<std::uint64_t, std::int64_t> first_seen;
+    std::optional<std::int64_t> estimate_tick;
     std::size_t host_bundles = 0;
     bool joined = false;
 };
@@ -83,6 +87,9 @@ SceneRun runScene(double drop_probability) {
     std::uint64_t agent_id = k_unspawned_agent_id;
     bool welcomed = false;
     std::int64_t now = 0;
+    std::map<std::int64_t, std::set<std::uint32_t>> parts;
+    std::set<std::int64_t> acked_ticks;
+    std::vector<std::int64_t> owed_snapshot_acks;
     stream.send(encodeTeamRequest(TeamRequestData{TeamRequestKind::k_join_team, 0}));
 
     std::int64_t const queue_ticks = 10 * k_ticks_per_second;
@@ -110,12 +117,26 @@ SceneRun runScene(double drop_probability) {
         host.tick();
         for (MatchSummary const& s : host.matchSummaries()) run.summaries_sent.push_back(s);
 
+        if (!run.estimate_tick) {
+            for (JoinerRtt const& rtt : host.joinerRtts()) {
+                if (rtt.peer == link.peerOf(0)) run.estimate_tick = now;
+            }
+        }
+
         std::vector<std::vector<std::byte>> got;
         for (auto& [from, dg] : client.receive()) {
+            if (!dg.empty() && messageType(dg) == MessageType::k_snapshot_part) {
+                SnapshotPartHeader const h = decodeSnapshotPartHeader(dg);
+                parts[h.tick_ns].insert(h.index);
+                if (parts[h.tick_ns].size() == h.count && acked_ticks.insert(h.tick_ns).second) {
+                    owed_snapshot_acks.push_back(h.tick_ns);
+                }
+            }
             if (!dg.empty() && messageType(dg) == MessageType::k_reliable) {
                 ++run.host_bundles;
                 for (ReliableEntry const& e : decodeReliableBundle(dg).entries) {
                     ++run.copies_per_seq[e.seq];
+                    run.first_seen.emplace(e.seq, now);
                 }
             }
             stream.unwrap(std::move(dg), &got);
@@ -140,6 +161,8 @@ SceneRun runScene(double drop_probability) {
                     break;
             }
         }
+        for (std::int64_t const t : owed_snapshot_acks) client.send(encodeSnapshotAck(t));
+        owed_snapshot_acks.clear();
         for (std::vector<std::byte>& out : stream.drainOutgoing(now)) client.send(std::move(out));
     }
     run.joined = agent_id != k_unspawned_agent_id;
@@ -159,11 +182,22 @@ TEST(ReliableTransportSmokeTest, FivePercentLossDeliversEveryPayloadOnceInOrder)
     EXPECT_EQ(run.summaries_received, run.summaries_sent);
 }
 
+// Seqs first sent before the host's first round-trip sample may go out twice, because the joiner
+// stream's initial timeout is below this link's round trip; exactly once holds only for a peer
+// whose ack arrives before the timeout (drainOutgoing \detail).
 TEST(ReliableTransportSmokeTest, WithoutLossTheHostSendsFewerBundlesThanSeqs) {
     SceneRun const run = runScene(0.0);
     ASSERT_TRUE(run.joined) << "setup: the client never got an agent";
     ASSERT_FALSE(run.copies_per_seq.empty());
     EXPECT_LT(run.host_bundles, run.copies_per_seq.size());
+    ASSERT_TRUE(run.estimate_tick.has_value()) << "setup: the host never sampled the round trip";
+    std::size_t scoped = 0;
+    for (auto const& [seq, first] : run.first_seen) {
+        if (first <= *run.estimate_tick + k_one_way_ticks) continue;
+        ++scoped;
+        EXPECT_EQ(run.copies_per_seq.at(seq), 1) << "seq " << seq;
+    }
+    ASSERT_GE(scoped, 30U);
     EXPECT_EQ(run.chat_received, run.chat_sent);
 }
 
