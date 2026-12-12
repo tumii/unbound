@@ -38,6 +38,12 @@ struct DecodedSnapshot {
     SnapshotRecords records;
 };
 
+/// \brief The delta base of a snapshot part whose header names a rounds base: `base` with its
+///   projectile and explosion sections (RecordSection::k_projectiles, k_explosions) replaced by
+///   those of `rounds`; head, tail and every other section are `base`'s. Pure.
+[[nodiscard]] SnapshotRecords withRoundSections(SnapshotRecords base,
+                                                SnapshotRecords const& rounds);
+
 /// \brief The client's snapshot decode and delta baselines: the records of the snapshots it
 ///   remembered, by tick, and the decode of the parts of
 ///   one snapshot tick.
@@ -50,15 +56,17 @@ class SnapshotBaselines {
 
     /// \brief Decodes some or all parts of one snapshot tick (k_snapshot_part datagrams, any
     ///   order), which must include part 0.
-    /// \detail All parts must agree on tick_ns, base_tick_ns, actions_received and count, and
-    ///   have distinct indices. The base records are the baseline held for base_tick_ns, or
-    ///   SnapshotRecords{} when the header has none. Each part's delta is decoded as
+    /// \detail All parts must agree on tick_ns, base_tick_ns, rounds_base_tick_ns,
+    ///   actions_received and count, and have distinct indices. The base records are
+    ///   SnapshotRecords{} when the header has no base_tick_ns; else the baseline held for
+    ///   base_tick_ns, and when the header also has rounds_base_tick_ns, withRoundSections(that
+    ///   baseline, the baseline held for rounds_base_tick_ns). Each part's delta is decoded as
     ///   `decodeRecordDelta(base records, delta, AgentEntryCoding::k_fields)`; the results are
     ///   joined by `joinRecordParts` in index order; `world`, `sections` and `owner` are as
     ///   `deserializeWorldState` gives them for
     ///   `deserializeWorldState(joinSnapshotRecords(joined))`; `actions_received` is the headers';
-    ///   `complete` is whether all `count` parts are given. Returns nullopt when base_tick_ns names
-    ///   a tick with no baseline held. Remembers nothing.
+    ///   `complete` is whether all `count` parts are given. Returns nullopt when base_tick_ns or
+    ///   rounds_base_tick_ns names a tick with no baseline held. Remembers nothing.
     /// \throws std::runtime_error when `parts` is empty, a datagram's header does not decode
     ///   (decodeSnapshotPartHeader), the headers disagree, an index repeats, part 0 is missing, a
     ///   delta does not decode, a decoded head does not read (readSnapshotHead) or its tick
