@@ -3160,6 +3160,109 @@ TEST(MessagesVersionTest, DecodeHelloVersionThrowsOnAnotherType) {
                  std::runtime_error);
 }
 
+// --- The Hello nonce, the Welcome stream epoch and k_leave ---
+
+constexpr std::uint32_t k_u32_max = std::numeric_limits<std::uint32_t>::max();
+
+TEST(MessagesHelloNonceTest, ANonceRoundTripsAtZeroOneAndMax) {
+    for (std::uint32_t const nonce : {0U, 1U, k_u32_max}) {
+        std::vector<std::byte> const dg = encodeHello(k_game_version, nonce);
+        EXPECT_EQ(decodeHelloNonce(dg), std::optional<std::uint32_t>(nonce)) << nonce;
+        EXPECT_TRUE(decodeHelloVersion(dg) == std::optional<GameVersion>(k_game_version));
+    }
+}
+
+TEST(MessagesHelloNonceTest, AFourByteHelloHasNoNonceButStillItsVersion) {
+    std::vector<std::byte> const hello = encodeHello(anotherGameVersion(), 9);
+    std::vector<std::byte> const old(hello.begin(), hello.begin() + 4);
+    EXPECT_FALSE(decodeHelloNonce(old).has_value());
+    EXPECT_TRUE(decodeHelloVersion(old) == std::optional<GameVersion>(anotherGameVersion()));
+}
+
+TEST(MessagesHelloNonceTest, ASevenByteHelloHasNoNonce) {
+    std::vector<std::byte> const hello = encodeHello(k_game_version, 9);
+    std::vector<std::byte> const cut(hello.begin(), hello.begin() + 7);
+    EXPECT_FALSE(decodeHelloNonce(cut).has_value());
+}
+
+TEST(MessagesHelloNonceTest, BytesAfterTheNonceAreIgnored) {
+    std::vector<std::byte> hello = encodeHello(k_game_version, 0x01020304U);
+    hello.push_back(std::byte{0xff});
+    hello.push_back(std::byte{0x7f});
+    EXPECT_EQ(decodeHelloNonce(hello), std::optional<std::uint32_t>(0x01020304U));
+}
+
+TEST(MessagesHelloNonceTest, TheVersionBytesAreNotCheckedForTheNonce) {
+    std::vector<std::byte> const bad =
+        withVersionBytes(encodeHello(k_game_version, 5), 1, 26, 0, 'A');
+    EXPECT_FALSE(decodeHelloVersion(bad).has_value());
+    EXPECT_EQ(decodeHelloNonce(bad), std::optional<std::uint32_t>(5U));
+}
+
+TEST(MessagesHelloNonceTest, DecodeHelloNonceThrowsOnAnotherType) {
+    EXPECT_THROW((void)decodeHelloNonce(encodeServerInfoRequest()), std::runtime_error);
+    EXPECT_THROW((void)decodeHelloNonce(encodeLeave(1)), std::runtime_error);
+}
+
+TEST(MessagesWelcomeEpochTest, AStreamEpochRoundTripsAndLeavesTheRestUnchanged) {
+    WorldState const host = makeCrowdedWorld(2);
+    for (std::uint32_t const epoch : {0U, k_u32_max}) {
+        std::vector<std::byte> const dg = encodeWelcome(22, host, 4, epoch);
+        EXPECT_EQ(decodeWelcomeStreamEpoch(dg), epoch);
+        EXPECT_EQ(decodeWelcomeAgentId(dg), 22U);
+        EXPECT_EQ(decodeWelcomeMapGeneration(dg), 4U);
+        WorldState const got = decodeWelcomeWorld(dg);
+        EXPECT_EQ(toNanos(got.tick), toNanos(host.tick));
+        EXPECT_EQ(got.next_deployable_id, host.next_deployable_id);
+        ASSERT_EQ(got.agents.size(), 1U);
+        EXPECT_EQ(got.agents[0].spawn.agent_id, 22U);
+        EXPECT_EQ(got.flags.size(), host.flags.size());
+    }
+}
+
+TEST(MessagesWelcomeEpochTest, ADefaultWelcomeNamesEpochZero) {
+    EXPECT_EQ(decodeWelcomeStreamEpoch(encodeWelcome(1, makeWorld())), 0U);
+}
+
+TEST(MessagesWelcomeEpochTest, AHeaderCutInsideTheEpochThrows) {
+    std::vector<std::byte> const dg = encodeWelcome(1, makeWorld(), 2, 7);
+    // Type byte, u64 agent id, u32 generation: the epoch starts at byte 13.
+    for (std::size_t const keep : {13U, 14U, 16U}) {
+        std::vector<std::byte> const cut(dg.begin(),
+                                         dg.begin() + static_cast<std::ptrdiff_t>(keep));
+        EXPECT_THROW((void)decodeWelcomeStreamEpoch(cut), std::runtime_error) << keep << " bytes";
+    }
+}
+
+TEST(MessagesWelcomeEpochTest, DecodeWelcomeStreamEpochThrowsOnAnotherType) {
+    EXPECT_THROW((void)decodeWelcomeStreamEpoch(encodeHello(k_game_version, 1)),
+                 std::runtime_error);
+}
+
+TEST(MessagesLeaveTest, AnEpochRoundTripsAtZeroAndMax) {
+    for (std::uint32_t const epoch : {0U, k_u32_max}) {
+        std::vector<std::byte> const dg = encodeLeave(epoch);
+        EXPECT_EQ(messageType(dg), MessageType::k_leave);
+        EXPECT_EQ(decodeLeave(dg), epoch);
+    }
+}
+
+TEST(MessagesLeaveTest, FourBytesThrow) {
+    std::vector<std::byte> const dg = encodeLeave(3);
+    std::vector<std::byte> const cut(dg.begin(), dg.begin() + 4);
+    EXPECT_THROW((void)decodeLeave(cut), std::runtime_error);
+}
+
+TEST(MessagesLeaveTest, TrailingBytesAreIgnored) {
+    std::vector<std::byte> dg = encodeLeave(0xa1b2c3d4U);
+    dg.push_back(std::byte{0x55});
+    EXPECT_EQ(decodeLeave(dg), 0xa1b2c3d4U);
+}
+
+TEST(MessagesLeaveTest, DecodeLeaveThrowsOnAnotherType) {
+    EXPECT_THROW((void)decodeLeave(encodeHello(k_game_version, 3)), std::runtime_error);
+}
+
 TEST(MessagesVersionTest, EveryRefusalReasonAndVersionRoundTrip) {
     for (JoinRefusalReason const reason :
          {JoinRefusalReason::k_server_full, JoinRefusalReason::k_kicked,
