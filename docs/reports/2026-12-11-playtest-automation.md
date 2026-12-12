@@ -108,6 +108,11 @@ The duel map clock on a tie runs on the harness; the ready stall turned out to b
 MERGED c19675d, 1010 unit + 22 smoke pass, unused/dep/docs exit 0.
 Checklist: STATUS unchanged; status unchanged; issues touched: 26-12-12-02 closed by the coder (no link left); PLAYTEST touched: P-MOD-32 (map-clock part removed); KEYS unchanged; MAP unchanged; plan deleted; worktree removed; journals none.
 
+### PLAN-timing-visibility-a (netcode feels-local #1)
+Per-joiner late-input counters and uplink slack percentiles in the serve log and the stress harness (`server/input_timing`); no sim, wire or threading change. First pass mergeable, four nits filed. coder 24 / 9.0 min; tester 39 / 5.9 min; reviewer 13 / 1.2 min; 18 files changed.
+MERGED 5ae8882, 1012 unit + 22 smoke pass, unused/dep/docs exit 0.
+Checklist: STATUS unchanged; status/network touched: serve log bullet; issues touched: 26-12-12-03 (Doxygen reflow, stress tick length); PLAYTEST touched: P-NET-49 sub-step "Late input is named"; KEYS unchanged; MAP touched: server `input_timing.hpp`; plan deleted, netcode runway order row touched; worktree removed; journals none.
+
 ## Points of attention
 - From the hit-marker merge on, the developer asked for one lane at a time to save tokens: one plan in flight, its agents in sequence.
 

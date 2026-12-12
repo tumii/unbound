@@ -25,7 +25,7 @@ One plan builds at a time; the only free lane is wire-snapshot-a.
 
 | # | Plan | Pair | Needs on main | Notes |
 |---|---|---|---|---|
-| 1 | `PLAN-timing-visibility-a` | normal | - | Then checkpoint T1. |
+| 1 | `PLAN-timing-visibility-a` | normal | - | Done. Then checkpoint T1. |
 | 2 | `PLAN-timing-visibility-b` | low | 1 | Then checkpoint T2. |
 | - | `PLAN-wire-snapshot-a` | low | - | Touches only `src/unbound/sync/`; may run beside any plan, at the latest before #8. |
 | 3 | `PLAN-wire-transport-a` | high | 1, 2 | Starts the no-build window (checkpoint W). |
