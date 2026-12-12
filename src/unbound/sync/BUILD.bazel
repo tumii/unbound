@@ -167,10 +167,30 @@ cc_library(
     ],
 )
 
+cc_library(
+    name = "record_keys",
+    srcs = ["record_keys.cpp"],
+    hdrs = ["record_keys.hpp"],
+    visibility = ["//visibility:public"],
+    deps = ["//unbound/kinematics:tuning"],
+)
+
+cc_test(
+    name = "record_keys_test",
+    srcs = ["record_keys_test.cc"],
+    deps = [
+        ":record_keys",
+        "//unbound/kinematics:tuning",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "snapshot_records_test",
     srcs = ["snapshot_records_test.cc"],
     deps = [
+        ":record_keys",
         ":serialization",
         ":snapshot_records",
         "//unbound/common:units",
@@ -200,10 +220,13 @@ cc_test(
         "//src/unbound/testing:net_test_util",
         "//src/unbound/world:map_data",
         "//unbound/common:units",
+        "//unbound/common:weapon",
         "//unbound/kinematics:tuning",
         "//unbound/state:agent",
         "//unbound/state:agent_presentation",
         "//unbound/state:controls",
+        "//unbound/state:explosion",
+        "//unbound/state:rubber_patch",
         "//unbound/state:world",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -235,6 +258,7 @@ cc_library(
     hdrs = ["serialization.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":record_keys",
         ":snapshot_records",
         "//unbound/game:game_mode",
         "//unbound/common:angle",
@@ -483,6 +507,33 @@ cc_test(
         "//unbound/state:agent_presentation",
         "//unbound/state:controls",
         "//unbound/state:events",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Explosions and rubber patches keep their record keys and bytes while they live, through stepWorld.
+cc_test(
+    name = "spawn_keys_smoke_test",
+    srcs = ["spawn_keys_smoke_test.cc"],
+    deps = [
+        ":serialization",
+        ":snapshot_records",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:map_fixtures",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:deployable",
+        "//unbound/kinematics:deployable",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:deployable",
+        "//unbound/state:explosion",
+        "//unbound/state:rubber_patch",
         "//unbound/state:world",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
