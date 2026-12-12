@@ -157,6 +157,11 @@ Checklist: STATUS unchanged; status/network touched: soak runs bullet; issues un
 MERGED 4677226, 22 smoke pass (unit stage green), unused/dep/docs exit 0 after the PLAYTEST fix.
 Checklist: STATUS unchanged; status/maps touched: page script check bullet; issues touched: 26-10-28-03 deleted by the coder, PLAYTEST link removed; PLAYTEST touched: P-CFG-21; KEYS unchanged; MAP touched: `tools/js_check`; plan deleted; runway row not touched (your uncommitted edits); worktree removed; journals none.
 
+### PLAN-wire-snapshot-b (netcode feels-local, wire)
+A full snapshot on a lean base now names a rounds base (the newest acked full still cached, header flags bit 1) and the client decodes against base plus that full's round sections, so in-flight rounds stop going out whole every fourth snapshot. Review mergeable with nits only, no fix round. Nits left: the plan's size bullet ("rounds base at the opposite extreme") would not reach the header maximum (the test's choice does); the smoke's stall check uses fixed 20-tick windows (a gap up to about 38 ticks passes); the size-fallback test checks agent count, not the decoded view; the round-section list is spelled out in three places (host swap, host copy path, `withRoundSections`). coder 35 / 9.7 min; tester 52 / 9.4 min; reviewer 13 / 1.6 min; 16 files changed.
+MERGED b9377ea, 1026 unit + 22 smoke pass, unused/dep/docs exit 0.
+Checklist: STATUS unchanged; status/network touched: rounds base; issues unchanged; PLAYTEST touched: P-NET-24 sub-bullet; KEYS unchanged; MAP unchanged (no header added or moved); plan deleted, runway row touched; worktree removed; journals none.
+
 ## Points of attention
 - From the hit-marker merge on, the developer asked for one lane at a time to save tokens: one plan in flight, its agents in sequence.
 

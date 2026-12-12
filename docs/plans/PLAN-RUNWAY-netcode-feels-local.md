@@ -32,7 +32,7 @@ One plan builds at a time; the only free lane is wire-snapshot-a.
 | 4 | `PLAN-wire-transport-b` | high | 3 | Done. |
 | 5 | `PLAN-wire-transport-c` | normal | 4 | Owns the part-header extension rule (bit 1 wire-snapshot-b, bit 2 actions-in-inputs-c). Done. |
 | 6 | `PLAN-wire-transport-d` | normal | 5 | Changes recorded match-state and match-event bytes (checkpoint R). Done. |
-| 7 | `PLAN-wire-snapshot-b` | normal | 5, 6, wire-snapshot-a | |
+| 7 | `PLAN-wire-snapshot-b` | normal | 5, 6, wire-snapshot-a | Done. |
 | 8 | `PLAN-actions-in-inputs-a` | high | 1, 3-7 | |
 | 9 | `PLAN-actions-in-inputs-b` | normal | 2, 8 | 13 files over 5 packages, accepted: its step 1 is a mechanical commit that is green alone. |
 | 10 | `PLAN-actions-in-inputs-c` | normal | 1, 3-5, 7, 8 | |
