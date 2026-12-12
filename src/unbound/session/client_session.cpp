@@ -33,6 +33,7 @@
 #include "src/unbound/net/game_events.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
+#include "src/unbound/net/row_batches.hpp"
 #include "src/unbound/net/snapshot_baselines.hpp"
 #include "src/unbound/net/snapshot_intake.hpp"
 #include "src/unbound/net/udp_channel.hpp"
@@ -263,6 +264,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // handshake loop, its ordinary first use) so adopt_session_info below -- called from BOTH
     // the handshake loop and the main loop -- can name it too.
     std::uint8_t session_team = 0;
+    // The scoreboard table merged from k_stats_batch rows; restarted at every adopted Welcome,
+    // since a restarted host numbers its sets from 1 again.
+    RowBatchAssembler<ScoreEntryData> stats_assembler{&sameStatsRow};
     std::uint32_t forced_team_moves = 0;
     std::uint32_t mode_changes = 0;
     std::optional<std::uint32_t> mode_changes_baseline;
@@ -708,6 +712,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                                          decodeWelcomeMapGeneration(datagram), world_ns,
                                          decodeWelcomeStreamEpoch(datagram)});
                         if (!adoption) break;
+                        stats_assembler.restart();
                         spawn_retry.clear();
                         bool const was_reconnect = adoption->was_reconnect;
                         bool const was_map_change = adoption->was_map_change;
@@ -842,14 +847,21 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         session_view.setSpawnMarkers(std::move(markers));
                         break;
                     }
-                    case MessageType::k_stats: {
-                        // Authoritative scoreboard rows from the host.
+                    case MessageType::k_stats_batch: {
+                        // Authoritative scoreboard rows from the host, merged by agent; a
+                        // completed set is recorded as the whole table.
+                        RowBatchOutcome const outcome =
+                            stats_assembler.add(decodeStatsBatch(datagram));
+                        if (outcome == RowBatchOutcome::k_ignored) break;
                         std::vector<PlayerScore> scores;
-                        for (ScoreEntryData const& e : decodeStats(datagram)) {
+                        for (ScoreEntryData const& e : stats_assembler.table()) {
                             if (e.agent_id == joiner_link.local_id) session_team = e.team_id;
                             scores.push_back(toPlayerScore(e));
                         }
                         session_view.setStats(std::move(scores));
+                        if (outcome == RowBatchOutcome::k_completed) {
+                            replay.clientMessage(encodeStats(stats_assembler.table()));
+                        }
                         break;
                     }
                     case MessageType::k_session_info:
