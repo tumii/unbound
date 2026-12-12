@@ -47,6 +47,19 @@ cc_library(
     deps = ["//unbound/kinematics:tuning"],
 )
 
+cc_library(
+    name = "input_uplink",
+    srcs = ["input_uplink.cpp"],
+    hdrs = ["input_uplink.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":input_lead",
+        "//unbound/common:units",
+        "//unbound/kinematics:late_window",
+        "//unbound/state:controls",
+    ],
+)
+
 cc_test(
     name = "input_lead_test",
     srcs = ["input_lead_test.cc"],
