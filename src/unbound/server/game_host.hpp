@@ -544,6 +544,20 @@ class GameHost {
     ///   or lean), with the owner record of the viewer that joiner was sent then swapped in (none
     ///   when it had no agent or its agent was not in the world). No k_snapshot is sent on the
     ///   cadence. Lean and full snapshots follow the same rule.
+    /// \detail Rounds base, per joiner: every counted ack (a k_snapshot_ack for a tick of the last
+    ///   64 cadence snapshots sent to that joiner since its Hello or the last changeMap) marks that
+    ///   tick acked, whether or not it is newer than the joiner's current acked tick. A FULL
+    ///   snapshot whose base (Delta rule) is a tick that joiner was sent LEAN also names, as the
+    ///   parts' rounds_base_tick_ns, the newest tick F that joiner was sent FULL (a full sent lean
+    ///   for size counts as lean), has acked, and that is still among the host's last 64 cadence
+    ///   ticks, when there is one. Its parts then encode against withRoundSections(the base's
+    ///   records as that joiner was sent them, F's records), which give it every projectile and
+    ///   explosion record of F, and are cut with k_max_whole_payload_bytes -
+    ///   snapshotPartHeaderBytes of the header that names F. A lean snapshot, a full one without a
+    ///   base or whose base was sent full, a full one with no such F, and a full one re-sent lean
+    ///   for size name no rounds base. Every part of one snapshot carries the same header fields
+    ///   but index. So the world a joiner decodes is still viewedBy(host state at T, its agent id),
+    ///   and every rounds base it is sent names a tick it remembered and still holds.
     /// \detail Per viewer: every network snapshot carries SnapshotSections::k_per_viewer |
     ///   k_expiry_ticks (running countdowns as expiry ticks, exact after decoding). The joiner's
     ///   own agent (Joiner agent id at send time) is in owner form and every other agent,
@@ -1180,14 +1194,15 @@ class GameHost {
    private:
     // One cadence snapshot as sent to one joiner: its tick, its kind (true = full), the agent id
     // whose record it carried in owner form (empty: every agent public), the host tick it was sent
-    // at (m_ticks_since_start after tick() advanced it) and whether an ack of it already fed a
-    // round-trip sample.
+    // at (m_ticks_since_start after tick() advanced it), whether an ack of it already fed a
+    // round-trip sample and whether a counted ack of it arrived (a rounds base candidate).
     struct SentSnapshot {
         std::int64_t tick_ns = 0;
         bool full = false;
         std::optional<std::uint64_t> viewer;
         std::int64_t sent_host_tick = 0;
         bool rtt_sampled = false;
+        bool acked = false;
     };
     // Everything the host holds for ONE served client. Its acked tick, sent ticks,
     // reliable streams and liveness counter are its own, so one client's
@@ -1222,7 +1237,7 @@ class GameHost {
         // builds no body of its own.
         std::optional<SpawnRequestData> last_spawn_request;
         // Snapshot delta compression, per client (see k_full_snapshot_period): the newest
-        // counted ack, and the tick, kind and viewer of each of the last
+        // counted ack, and the tick, kind, viewer and acked mark of each of the last
         // k_max_cached_snapshots cadence snapshots sent to it. No ack ever arriving means every
         // snapshot's parts are encoded against empty records (no base tick), so the mechanism is
         // loss-safe by construction.
