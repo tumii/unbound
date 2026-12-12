@@ -24,6 +24,7 @@ cc_library(
         "//unbound/game:deployable",
         "//unbound/game:flag",
         "//unbound/game:match_phase",
+        "//unbound/kinematics:late_window",
         "//unbound/kinematics:presentation_fold",
         "//unbound/kinematics:suit",
         "//unbound/kinematics:tuning",
@@ -46,12 +47,40 @@ cc_library(
     deps = ["//unbound/kinematics:tuning"],
 )
 
+cc_library(
+    name = "input_uplink",
+    srcs = ["input_uplink.cpp"],
+    hdrs = ["input_uplink.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":input_lead",
+        "//unbound/common:units",
+        "//unbound/kinematics:late_window",
+        "//unbound/state:controls",
+    ],
+)
+
 cc_test(
     name = "input_lead_test",
     srcs = ["input_lead_test.cc"],
     deps = [
         ":input_lead",
         "//unbound/kinematics:tuning",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "input_uplink_test",
+    srcs = ["input_uplink_test.cc"],
+    deps = [
+        ":input_lead",
+        ":input_uplink",
+        "//unbound/common:units",
+        "//unbound/kinematics:late_window",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:controls",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

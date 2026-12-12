@@ -25,6 +25,7 @@
 #include "unbound/game/arm.hpp"
 #include "unbound/game/deployable.hpp"
 #include "unbound/game/flag.hpp"
+#include "unbound/kinematics/late_window.hpp"
 #include "unbound/kinematics/presentation_fold.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/tuning.hpp"
@@ -571,8 +572,7 @@ void GameClient::applySnapshot(WorldState const& authoritative, bool full,
     }
     std::erase_if(m_action_log, [&](LoggedAction const& logged) {
         if (logged.applied_at.has_value()) return toNanos(*logged.applied_at) <= snapshot_ns;
-        return toNanos(logged.action.tick) + k_action_late_window_ticks * k_physics_tick_ns <=
-               snapshot_ns;
+        return actionPastLateWindow(logged.action.tick, authoritative.tick);
     });
     std::vector<AgentAction> in_flight;
     if (!seeded_local) {

@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <exception>
 #include <thread>
+#include <utility>
 
 #include "src/unbound/client/input_lead.hpp"
 #include "src/unbound/net/fragment.hpp"
@@ -21,7 +22,6 @@ namespace unbound {
 
 namespace {
 constexpr std::int64_t k_tick_ns = 10'000'000;
-constexpr std::size_t k_input_redundancy = 8;
 constexpr auto k_hello_interval = std::chrono::milliseconds(500);
 constexpr auto k_spawn_retry_interval = std::chrono::milliseconds(500);
 constexpr auto k_ping_interval = std::chrono::milliseconds(500);
@@ -175,20 +175,20 @@ void StressClient::run(std::atomic<bool> const& stop) {
                      ++steps) {
                     PredictedTick const predicted = m_client->predict(in);
                     m_input_history.push_back(predicted.controls);
-                    while (m_input_history.size() > k_input_redundancy) {
+                    while (std::cmp_greater(m_input_history.size(),
+                                            inputRedundancyTicks(m_round_trip))) {
                         m_input_history.pop_front();
                     }
-                    if (!predicted.actions.empty()) {
-                        m_reliable.send(encodeActions(predicted.actions));
-                    }
+                    m_outbox.add(predicted.actions);
                     in.intents.jump_pressed = false;
                     in.intents.dash_pressed = false;
                     in.intents.fire_pressed = false;
                 }
 
                 if (!m_input_history.empty()) {
-                    sendUp(encodeInputs(std::vector<PlayerControls>(m_input_history.begin(),
-                                                                    m_input_history.end())));
+                    sendUp(encodeInputs(
+                        std::vector<PlayerControls>(m_input_history.begin(), m_input_history.end()),
+                        m_outbox.held(), m_joiner_link.map_generation));
                 }
 
                 if (loop_now - m_last_ping >= k_ping_interval) {
@@ -300,6 +300,8 @@ void StressClient::applyReceived(ReceivedSnapshot const& received) {
         m_client->applySnapshot(
             world, (received.sections & SnapshotSections::k_full) == SnapshotSections::k_full,
             received.actions_received, received.complete);
+        m_outbox.acknowledge(received.actions_received);
+        m_outbox.expire(world.tick);
     }
     if (m_state == State::k_playing && m_joiner_link.local_id != k_unspawned_agent_id) {
         bool found = false;
@@ -413,6 +415,7 @@ void StressClient::processDatagrams() {
                     // forgets held parts and baselines and ignores old-map parts. Any other
                     // Welcome keeps them.
                     m_intake.setMapGeneration(m_joiner_link.map_generation);
+                    if (!adoption->keepsWorld()) m_outbox.clear();
                     if (adoption->was_map_change) {
                         m_tally_parts.clear();
                         m_tally_records.clear();
@@ -450,6 +453,8 @@ void StressClient::processDatagrams() {
                         }
                         m_server_tick_ns = toNanos(world.tick);
                         if (m_client) m_next_action_seq = m_client->nextActionSeq();
+                        m_next_action_seq =
+                            std::max(m_next_action_seq, decodeWelcomeActionSeqFloor(datagram));
                         // The Welcome carries only the own agent and the flags: within the same
                         // map every other agent, deployable and rubber patch carries over from
                         // the last snapshot.
@@ -528,9 +533,13 @@ void StressClient::processDatagrams() {
                     }
                     break;
 
-                case MessageType::k_action_verdicts:
-                    if (m_client) m_client->applyVerdicts(decodeActionVerdicts(datagram));
+                case MessageType::k_action_verdicts: {
+                    // Each verdict also acknowledges: the host took that run.
+                    std::vector<ActionVerdict> const verdicts = decodeActionVerdicts(datagram);
+                    for (ActionVerdict const& verdict : verdicts) m_outbox.acknowledge(verdict.seq);
+                    if (m_client) m_client->applyVerdicts(verdicts);
                     break;
+                }
 
                 case MessageType::k_session_info:
                     m_constraint = decodeSessionInfo(datagram).constraint;
