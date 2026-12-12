@@ -39,6 +39,8 @@ void TrafficTally::merge(TrafficTally const& other) {
                                  other.snapshot_sizes[k].end());
         snapshot_datagrams[k] += other.snapshot_datagrams[k];
     }
+    reliable_entries += other.reliable_entries;
+    reliable_seqs += other.reliable_seqs;
     snapshots_applied += other.snapshots_applied;
     parts_per_tick.insert(parts_per_tick.end(), other.parts_per_tick.begin(),
                           other.parts_per_tick.end());

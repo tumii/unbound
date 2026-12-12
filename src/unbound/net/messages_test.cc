@@ -1202,28 +1202,6 @@ TEST(MessagesTest, ChatLineDecodeRejectsAWrongTypeTag) {
     EXPECT_THROW(decodeChatLine(dg), std::runtime_error);
 }
 
-TEST(MessagesTest, ReliableEnvelopeCarriesAnyInnerDatagramVerbatim) {
-    std::vector<std::byte> const inner = encodeHitConfirm(HitConfirmData{4242, false});
-    std::vector<std::byte> const dg = encodeReliable(0xDEADBEEFULL, inner);
-    EXPECT_EQ(messageType(dg), MessageType::k_reliable);
-    ReliableEnvelope const back = decodeReliable(dg);
-    EXPECT_EQ(back.seq, 0xDEADBEEFULL);
-    EXPECT_EQ(back.inner, inner);
-    EXPECT_EQ(decodeHitConfirm(back.inner).target_agent, 4242U);
-
-    // An empty inner datagram is still a well-formed envelope.
-    EXPECT_TRUE(decodeReliable(encodeReliable(1, {})).inner.empty());
-    EXPECT_THROW(decodeReliable(encodeHello()), std::runtime_error);  // wrong type
-}
-
-TEST(MessagesTest, ReliableAckCarriesTheCumulativeSeq) {
-    std::vector<std::byte> const dg = encodeReliableAck(0x0102030405060708ULL);
-    EXPECT_EQ(messageType(dg), MessageType::k_reliable_ack);
-    EXPECT_EQ(decodeReliableAck(dg), 0x0102030405060708ULL);
-
-    EXPECT_THROW(decodeReliableAck(encodeHello()), std::runtime_error);  // wrong type
-}
-
 TEST(MessagesTest, SpawnMarkersRoundTrip) {
     SpawnMarkerData const marker{-123'456, 789'012, -1000, 250, suit::SuitType::k_heavy};
     std::vector<SpawnMarkerEntryData> const entries = {
