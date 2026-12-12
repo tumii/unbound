@@ -1155,5 +1155,355 @@ TEST(ReliableStreamSameTickTest, ASecondCallSendsTheCappedOutTimeoutsAndRepeatsN
     EXPECT_TRUE(entrySeqs(sender.drainOutgoing(24)).empty());
 }
 
+// --- Chunking ---
+
+// A config whose chunk holds `chunk` bytes.
+ReliableStreamConfig chunkConfig(std::size_t chunk) {
+    ReliableStreamConfig config;
+    config.max_bundle_bytes = k_reliable_single_payload_overhead_bytes + chunk;
+    return config;
+}
+
+// `n` distinct bytes, so a reassembly that reorders or drops a chunk shows.
+std::vector<std::byte> distinctBytes(std::size_t n, std::uint8_t salt = 0) {
+    std::vector<std::byte> out;
+    for (std::size_t i = 0; i < n; ++i)
+        out.push_back(static_cast<std::byte>((i * 7 + salt) & 0xFF));
+    return out;
+}
+
+TEST(ReliableStreamChunkTest, ChunkCountIsOneUpToAChunkThenOnePerStartedChunk) {
+    constexpr std::size_t k_c = 10;
+    ReliableStream const stream(chunkConfig(k_c));
+    EXPECT_EQ(stream.chunkCount(0), 1U);
+    EXPECT_EQ(stream.chunkCount(1), 1U);
+    EXPECT_EQ(stream.chunkCount(k_c), 1U);
+    EXPECT_EQ(stream.chunkCount(k_c + 1), 2U);
+    EXPECT_EQ(stream.chunkCount(2 * k_c), 2U);
+    EXPECT_EQ(stream.chunkCount(2 * k_c + 1), 3U);
+}
+
+TEST(ReliableStreamChunkTest, ASendTakesChunkCountSeqsAndEveryChunkButTheLastIsFlaggedMore) {
+    constexpr std::size_t k_c = 10;
+    for (std::size_t size : {std::size_t{0}, std::size_t{1}, k_c, k_c + 1, 2 * k_c, 2 * k_c + 1}) {
+        ReliableStream stream(chunkConfig(k_c));
+        ASSERT_TRUE(stream.send(distinctBytes(size)));
+        EXPECT_EQ(stream.unackedCount(), stream.chunkCount(size)) << size;
+        std::vector<ReliableEntry> entries;
+        for (auto const& dg : stream.drainOutgoing(0)) {
+            for (auto& e : decodeReliableBundle(dg).entries) entries.push_back(e);
+        }
+        ASSERT_EQ(entries.size(), stream.chunkCount(size)) << size;
+        std::vector<std::byte> joined;
+        for (std::size_t i = 0; i < entries.size(); ++i) {
+            EXPECT_EQ(entries[i].more, i + 1 < entries.size()) << size << " chunk " << i;
+            if (i + 1 < entries.size()) EXPECT_EQ(entries[i].bytes.size(), k_c);
+            joined.insert(joined.end(), entries[i].bytes.begin(), entries[i].bytes.end());
+        }
+        EXPECT_EQ(joined, distinctBytes(size)) << size;
+    }
+}
+
+TEST(ReliableStreamChunkTest, TheLargestPayloadIsAcceptedAndOneMoreByteRefused) {
+    ReliableStreamConfig config = chunkConfig(10);
+    config.max_payload_bytes = 50;
+    ReliableStream stream(config);
+    EXPECT_TRUE(stream.send(distinctBytes(50)));
+    std::size_t const queued = stream.unackedCount();
+    EXPECT_FALSE(stream.send(distinctBytes(51)));
+    EXPECT_EQ(stream.unackedCount(), queued);
+    EXPECT_EQ(stream.refusedSends(), 1U);
+}
+
+TEST(ReliableStreamChunkTest, APayloadIsAcceptedWhenItsChunksFitTheRoomAndRefusedWholeOtherwise) {
+    ReliableStreamConfig config = chunkConfig(10);
+    config.max_outbox = 6;
+    ReliableStream stream(config);
+    ASSERT_TRUE(stream.send(distinctBytes(21)));  // 3 chunks, room 3 left
+    ASSERT_EQ(stream.outboxRoom(), stream.chunkCount(21));
+    EXPECT_TRUE(stream.send(distinctBytes(21))) << "room equal to the count";
+    EXPECT_EQ(stream.outboxRoom(), 0U);
+
+    ReliableStream short_room(config);
+    ASSERT_TRUE(short_room.send(distinctBytes(31)));  // 4 chunks, room 2 left
+    ASSERT_EQ(short_room.outboxRoom() + 1, short_room.chunkCount(21));
+    EXPECT_FALSE(short_room.send(distinctBytes(21)));
+    EXPECT_EQ(short_room.unackedCount(), 4U) << "nothing of the refused payload is queued";
+    EXPECT_EQ(short_room.refusedSends(), 1U);
+}
+
+// --- Reassembly ---
+
+// The single-entry bundles of a chunked `payload` sent by a fresh stream with `chunk`-byte chunks.
+std::vector<std::vector<std::byte>> chunkedWire(std::vector<std::byte> const& payload,
+                                                std::size_t chunk) {
+    ReliableStream sender(chunkConfig(chunk));
+    EXPECT_TRUE(sender.send(payload));
+    return perEntry(sender.drainOutgoing(0));
+}
+
+TEST(ReliableStreamReassemblyTest, AChunkedPayloadArrivesWholeOnlyWithItsLastChunk) {
+    std::vector<std::byte> const sent = distinctBytes(35);
+    auto const wire = chunkedWire(sent, 10);
+    ASSERT_EQ(wire.size(), 4U);
+    ReliableStream receiver;
+    for (std::size_t i = 0; i + 1 < wire.size(); ++i)
+        EXPECT_TRUE(receiver.onBundle(wire[i]).empty());
+    auto const got = receiver.onBundle(wire.back());
+    ASSERT_EQ(got.size(), 1U);
+    EXPECT_EQ(got[0], sent);
+}
+
+TEST(ReliableStreamReassemblyTest, ReversedChunksDeliverOnceWhenTheFirstArrives) {
+    std::vector<std::byte> const sent = distinctBytes(35);
+    auto const wire = chunkedWire(sent, 10);
+    ReliableStream receiver;
+    std::vector<std::vector<std::byte>> got;
+    for (auto it = wire.rbegin(); it != wire.rend(); ++it) {
+        for (auto& p : receiver.onBundle(*it)) got.push_back(p);
+    }
+    ASSERT_EQ(got.size(), 1U);
+    EXPECT_EQ(got[0], sent);
+}
+
+TEST(ReliableStreamReassemblyTest, ADuplicatedChunkChangesNothing) {
+    std::vector<std::byte> const sent = distinctBytes(35);
+    auto const wire = chunkedWire(sent, 10);
+    ReliableStream receiver;
+    std::vector<std::vector<std::byte>> got;
+    for (std::size_t i : {0, 1, 1, 2, 0, 3, 3}) {
+        for (auto& p : receiver.onBundle(wire[i])) got.push_back(p);
+    }
+    ASSERT_EQ(got.size(), 1U);
+    EXPECT_EQ(got[0], sent);
+}
+
+TEST(ReliableStreamReassemblyTest, ALostChunkIsFilledByTheSendersResend) {
+    std::vector<std::byte> const sent = distinctBytes(35);
+    ReliableStream sender(chunkConfig(10));
+    ASSERT_TRUE(sender.send(sent));
+    auto const first = perEntry(sender.drainOutgoing(0));
+    ASSERT_EQ(first.size(), 4U);
+    ReliableStream receiver;
+    for (std::size_t i : {0, 2, 3}) EXPECT_TRUE(receiver.onBundle(first[i]).empty());
+    // Nothing acked: by the ceiling every seq has timed out and goes out again.
+    auto const resent = perEntry(sender.drainOutgoing(sender.rtoTicks() + 1));
+    std::vector<std::vector<std::byte>> got;
+    for (auto const& dg : resent) {
+        if (decodeReliableBundle(dg).entries[0].seq != 2) continue;
+        for (auto& p : receiver.onBundle(dg)) got.push_back(p);
+    }
+    ASSERT_EQ(got.size(), 1U);
+    EXPECT_EQ(got[0], sent);
+}
+
+TEST(ReliableStreamReassemblyTest, TwoChunkedPayloadsBackToBackArriveSeparatelyInOrder) {
+    std::vector<std::byte> const a = distinctBytes(25, 1);
+    std::vector<std::byte> const b = distinctBytes(31, 2);
+    ReliableStream sender(chunkConfig(10));
+    ASSERT_TRUE(sender.send(a));
+    ASSERT_TRUE(sender.send(b));
+    auto const wire = perEntry(sender.drainOutgoing(0));
+    ReliableStream receiver;
+    std::vector<std::vector<std::byte>> got;
+    for (auto const& dg : wire) {
+        for (auto& p : receiver.onBundle(dg)) got.push_back(p);
+    }
+    EXPECT_EQ(got, (std::vector<std::vector<std::byte>>{a, b}));
+}
+
+TEST(ReliableStreamReassemblyTest, AChunkedPayloadTakesContiguousSeqsBetweenItsNeighbours) {
+    ReliableStream sender(chunkConfig(10));
+    ASSERT_TRUE(sender.send(distinctBytes(3)));
+    ASSERT_TRUE(sender.send(distinctBytes(35)));
+    ASSERT_TRUE(sender.send(distinctBytes(3)));
+    std::vector<ReliableEntry> entries;
+    for (auto const& dg : sender.drainOutgoing(0)) {
+        for (auto& e : decodeReliableBundle(dg).entries) entries.push_back(e);
+    }
+    ASSERT_EQ(entries.size(), 6U);
+    for (std::size_t i = 0; i < entries.size(); ++i) EXPECT_EQ(entries[i].seq, i + 1);
+    std::vector<bool> more;
+    for (auto const& e : entries) more.push_back(e.more);
+    EXPECT_EQ(more, (std::vector<bool>{false, true, true, true, false, false}));
+}
+
+TEST(ReliableStreamReassemblyTest, AnOversizedPayloadDeliversNothingAndTheNextOneArrives) {
+    std::vector<std::byte> const big = distinctBytes(35, 1);
+    std::vector<std::byte> const next = distinctBytes(15, 2);
+    ReliableStream sender(chunkConfig(10));
+    ASSERT_TRUE(sender.send(big));
+    ASSERT_TRUE(sender.send(next));
+    ReliableStreamConfig small;
+    small.max_payload_bytes = 25;
+    ReliableStream receiver(small);
+    std::vector<std::vector<std::byte>> got;
+    for (auto const& dg : sender.drainOutgoing(0)) {
+        for (auto& p : receiver.onBundle(dg)) got.push_back(p);
+    }
+    EXPECT_EQ(got, std::vector<std::vector<std::byte>>{next});
+}
+
+// --- Packing ---
+
+// How many bundles of at most `max_bytes` the entries of `wire` fill when each entry joins the
+// open bundle unless that would push its encoded size past `max_bytes`.
+std::size_t greedyBundleCount(std::vector<std::vector<std::byte>> const& wire,
+                              std::size_t max_bytes) {
+    std::size_t count = 0;
+    ReliableBundle open;
+    bool has_open = false;
+    for (auto const& dg : wire) {
+        ReliableBundle const b = decodeReliableBundle(dg);
+        for (ReliableEntry const& e : b.entries) {
+            ReliableBundle trial = has_open ? open : ReliableBundle{b.epoch, b.ack, {}};
+            trial.entries.push_back(e);
+            if (has_open && encodeReliableBundle(trial).size() > max_bytes) {
+                open = ReliableBundle{b.epoch, b.ack, {e}};
+                ++count;
+            } else {
+                if (!has_open) ++count;
+                open = trial;
+                has_open = true;
+            }
+        }
+    }
+    return count;
+}
+
+TEST(ReliableStreamPackingTest, ManyCopiesSplitGreedilyIntoBundlesWithinTheCap) {
+    ReliableStreamConfig const config = chunkConfig(40);
+    ReliableStream sender(config);
+    for (std::uint8_t i = 0; i < 10; ++i) ASSERT_TRUE(sender.send(distinctBytes(12, i)));
+    auto const wire = sender.drainOutgoing(0);
+    ASSERT_GT(wire.size(), 1U) << "the rig must force a split";
+    for (auto const& dg : wire) EXPECT_LE(dg.size(), config.max_bundle_bytes);
+    EXPECT_EQ(entrySeqs(wire), ordinalsUpTo(10)) << "each copy once, ascending across bundles";
+    EXPECT_EQ(wire.size(), greedyBundleCount(wire, config.max_bundle_bytes));
+}
+
+TEST(ReliableStreamPackingTest, ResendsPackWithinTheCapAndEachSeqOnce) {
+    ReliableStreamConfig const config = chunkConfig(40);
+    ReliableStream sender(config);
+    for (std::uint8_t i = 0; i < 10; ++i) ASSERT_TRUE(sender.send(distinctBytes(30, i)));
+    (void)sender.drainOutgoing(0);
+    auto const wire = sender.drainOutgoing(sender.rtoTicks());
+    for (auto const& dg : wire) EXPECT_LE(dg.size(), config.max_bundle_bytes);
+    std::vector<std::uint64_t> const seqs = entrySeqs(wire);
+    EXPECT_TRUE(std::is_sorted(seqs.begin(), seqs.end()));
+    EXPECT_EQ(std::adjacent_find(seqs.begin(), seqs.end()), seqs.end());
+    EXPECT_EQ(wire.size(), greedyBundleCount(wire, config.max_bundle_bytes));
+}
+
+// --- Ack ---
+
+TEST(ReliableStreamBundleAckTest, CopiesCarryTheOwedAckAndNoBareAckGoesOut) {
+    ReliableStream stream(chunkConfig(40));
+    ASSERT_EQ(stream.onBundle(entryBundle(1, payload(1))).size(), 1U);
+    for (std::uint8_t i = 0; i < 10; ++i) ASSERT_TRUE(stream.send(distinctBytes(12, i)));
+    auto const wire = stream.drainOutgoing(0);
+    ASSERT_FALSE(wire.empty());
+    EXPECT_EQ(entrylessCount(wire), 0U);
+    for (auto const& dg : wire) EXPECT_EQ(decodeReliableBundle(dg).ack, stream.deliveredSeq());
+}
+
+TEST(ReliableStreamBundleAckTest, AnOwedAckAloneIsExactlyOneBareBundle) {
+    ReliableStream stream;
+    ASSERT_EQ(stream.onBundle(entryBundle(1, payload(1))).size(), 1U);
+    auto const wire = stream.drainOutgoing(0);
+    ASSERT_EQ(wire.size(), 1U);
+    ReliableBundle const b = decodeReliableBundle(wire[0]);
+    EXPECT_TRUE(b.entries.empty());
+    EXPECT_EQ(b.ack, 1U);
+    EXPECT_TRUE(stream.drainOutgoing(1).empty()) << "the ack was paid";
+}
+
+TEST(ReliableStreamBundleAckTest, NoCopyAndNoOwedAckDrainsNothing) {
+    ReliableStream stream;
+    EXPECT_TRUE(stream.drainOutgoing(0).empty());
+    EXPECT_FALSE(stream.drainAck(0).has_value());
+}
+
+TEST(ReliableStreamBundleAckTest, ABareBundleMakesNoAckDueSoAckOnlyPeersGoQuiet) {
+    ReliableStream a;
+    ReliableStream b;
+    ASSERT_TRUE(a.send(payload(1)));
+    for (auto const& dg : a.drainOutgoing(0)) (void)b.onBundle(dg);
+    auto const b_ack = b.drainOutgoing(1);
+    ASSERT_EQ(entrylessCount(b_ack), b_ack.size());
+    ASSERT_EQ(b_ack.size(), 1U);
+    for (auto const& dg : b_ack) (void)a.onBundle(dg);
+    EXPECT_TRUE(a.drainOutgoing(2).empty()) << "a bare ack owes no ack back";
+    EXPECT_FALSE(a.drainAck(2).has_value());
+    EXPECT_TRUE(b.drainOutgoing(2).empty());
+}
+
+TEST(ReliableStreamBundleAckTest, ABundleOfOnlyDuplicatesMakesAnAckDue) {
+    ReliableStream stream;
+    ASSERT_EQ(stream.onBundle(entryBundle(1, payload(1))).size(), 1U);
+    ASSERT_TRUE(stream.drainAck(0).has_value());
+    EXPECT_TRUE(stream.onBundle(entryBundle(1, payload(1))).empty());
+    auto const ack = stream.drainAck(1);
+    ASSERT_TRUE(ack.has_value());
+    EXPECT_EQ(decodeReliableBundle(*ack).ack, 1U);
+}
+
+// --- Epoch ---
+
+std::vector<std::byte> epochBundle(std::uint32_t epoch, std::uint64_t ack,
+                                   std::vector<ReliableEntry> entries = {}) {
+    return encodeReliableBundle(
+        ReliableBundle{.epoch = epoch, .ack = ack, .entries = std::move(entries)});
+}
+
+TEST(ReliableStreamEpochTest, AForeignBundleDeliversNothingOwesNoAckAndIsCounted) {
+    ReliableStream stream(ReliableStreamConfig{}, 3);
+    EXPECT_TRUE(stream.onBundle(epochBundle(4, 0, {{1, false, payload(1)}})).empty());
+    EXPECT_EQ(stream.deliveredSeq(), 0U);
+    EXPECT_FALSE(stream.drainAck(0).has_value());
+    EXPECT_EQ(stream.foreignBundles(), 1U);
+    EXPECT_EQ(stream.onBundle(epochBundle(3, 0, {{1, false, payload(1)}})).size(), 1U)
+        << "the same entry in the stream's epoch is taken";
+    EXPECT_EQ(stream.foreignBundles(), 1U);
+}
+
+TEST(ReliableStreamEpochTest, AForeignAckRetiresNothing) {
+    ReliableStream stream(ReliableStreamConfig{}, 3);
+    ASSERT_TRUE(stream.send(payload(1)));
+    (void)stream.drainOutgoing(0);
+    (void)stream.onBundle(epochBundle(2, 1));
+    EXPECT_EQ(stream.unackedCount(), 1U);
+    (void)stream.onBundle(epochBundle(3, 1));
+    EXPECT_EQ(stream.unackedCount(), 0U);
+}
+
+TEST(ReliableStreamEpochTest, AForeignBundleIsNoAckArrivalForTheFastRetransmit) {
+    FastRetransmitRig rig(rttConfig());
+    std::int64_t const rto = rig.sender.rtoTicks();
+    ASSERT_EQ(rig.sender.epoch(), 0U);
+    (void)rig.sender.onBundle(epochBundle(1, 0));
+    EXPECT_FALSE(resendTicks(rig.sender, 2, rto - 1).contains(1));
+    EXPECT_EQ(rig.sender.foreignBundles(), 1U);
+}
+
+TEST(ReliableStreamEpochTest, ResetTakesTheNewEpochForSendingAndKeepsTheCounters) {
+    ReliableStreamConfig config;
+    config.max_payload_bytes = 4;
+    ReliableStream stream(config, 1);
+    EXPECT_EQ(stream.epoch(), 1U);
+    EXPECT_FALSE(stream.send(distinctBytes(5)));
+    (void)stream.onBundle(epochBundle(9, 0));
+    stream.reset(7);
+    EXPECT_EQ(stream.epoch(), 7U);
+    EXPECT_EQ(stream.refusedSends(), 1U);
+    EXPECT_EQ(stream.foreignBundles(), 1U);
+    ASSERT_TRUE(stream.send(distinctBytes(2)));
+    auto const wire = stream.drainOutgoing(0);
+    ASSERT_FALSE(wire.empty());
+    for (auto const& dg : wire) EXPECT_EQ(decodeReliableBundle(dg).epoch, 7U);
+    (void)stream.onBundle(epochBundle(1, 0, {{1, false, distinctBytes(1)}}));
+    EXPECT_EQ(stream.foreignBundles(), 2U) << "the old epoch is foreign now";
+}
+
 }  // namespace
 }  // namespace unbound
