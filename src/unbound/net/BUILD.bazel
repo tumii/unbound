@@ -157,8 +157,11 @@ cc_library(
     deps = [
         ":fragment",
         ":messages",
+        "//src/unbound/sync:serialization",
         "//src/unbound/sync:varint",
+        "//unbound/common:suit",
         "//unbound/game:player_role",
+        "//unbound/state:agent_identity",
     ],
 )
 
