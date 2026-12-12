@@ -177,6 +177,22 @@ cc_library(
 
 # Minutes of bot play on the impaired loopback; run by hand after net changes.
 cc_test(
+    name = "soak_monitor_test",
+    size = "small",
+    srcs = ["soak_monitor_test.cc"],
+    deps = [
+        ":soak_monitor",
+        "//src/unbound/shell:session_datums",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "soak_test",
     size = "enormous",
     srcs = ["soak_test.cc"],
