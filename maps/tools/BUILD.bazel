@@ -1,6 +1,7 @@
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
 load("@rules_python//python:defs.bzl", "py_binary", "py_test")
+load("//tools/js_check:js_check_test.bzl", "js_check_test")
 
 # Tribes 2 .mis/.ter -> map source converter.
 # Pure stdlib, like maps/*_source/gen_*.py; no bazel data dep on real Tribes 2
@@ -317,4 +318,10 @@ py_test(
     # A Linux-side authoring tool: the Windows box (no Python) skips it as
     # incompatible rather than failing `bazel test //...`.
     target_compatible_with = ["@platforms//os:linux"],
+)
+
+# The editor's scripts and index.html's inline script compile under QuickJS.
+js_check_test(
+    name = "editor_scripts_test",
+    srcs = glob(["editor/*.js"]) + ["editor/index.html"],
 )

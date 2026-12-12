@@ -2,6 +2,7 @@
 
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 load("@rules_python//python:defs.bzl", "py_binary", "py_test")
+load("//tools/js_check:js_check_test.bzl", "js_check_test")
 
 # Read by the logo generators' tests in //tools/logo.
 exports_files(
@@ -381,5 +382,15 @@ cc_test(
         "//unbound/state:world",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+    ],
+)
+
+# Every inline script of the configure page source and of the generated info page compiles under
+# QuickJS.
+js_check_test(
+    name = "page_scripts_test",
+    srcs = [
+        "config_page/config_page.html",
+        ":info.html",
     ],
 )
