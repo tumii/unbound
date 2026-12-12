@@ -1562,6 +1562,7 @@ cc_library(
         "//src/unbound/net:messages",
         "//src/unbound/net:welcome",
         "//src/unbound/net:reliable_stream",
+        "//src/unbound/net:row_batches",
         "//src/unbound/net:snapshot_baselines",
         "//src/unbound/net:snapshot_intake",
         "//src/unbound/overview",
