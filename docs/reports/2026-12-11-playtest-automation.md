@@ -120,6 +120,11 @@ The client's input lead is now the smoothed round trip rounded up once plus a cl
 MERGED 146bb10, 1012 unit + 22 smoke pass, unused/dep/docs exit 0.
 Checklist: STATUS unchanged; status/network touched: lead sentence; issues touched: 26-12-12-04 (test literals, inline comments); PLAYTEST unchanged (plan names none); KEYS unchanged; MAP touched: client `input_lead.hpp`, stress entry; plan deleted, runway row touched; worktree removed; journals none.
 
+### PLAN-wire-snapshot-a (netcode feels-local #3)
+Explosion and rubber-patch snapshot records are keyed by spawn tick (`sync/record_keys`), so a despawn no longer shifts its neighbours' keys; no format-version or kernel-hash change. One tester line (allowlist) via the coder, then mergeable first pass. coder_low 22 / 19.9 min (incl. the allowlist resume); tester 42 / 6.5 min; reviewer_low 3 / 0.8 min.
+MERGED 3172010, 1014 unit + 22 smoke pass, unused/dep/docs exit 0.
+Checklist: STATUS unchanged; status/network touched: snapshot bullet; issues unchanged (two nits, cosmetic, not filed); PLAYTEST unchanged; KEYS unchanged; MAP touched: sync `record_keys.hpp`; plan deleted, runway row touched; worktree removed; journals none.
+
 ## Points of attention
 - From the hit-marker merge on, the developer asked for one lane at a time to save tokens: one plan in flight, its agents in sequence.
 
