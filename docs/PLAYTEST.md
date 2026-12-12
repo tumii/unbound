@@ -1637,7 +1637,7 @@ Settings: two real machines on a LAN where possible, else `--host` + `--connect 
   - Large floor: heavy armour, then the mortar. Back to light: slots 3 and 4 empty.
   - Ground floor: grenades and mines go to the arm (F throws or places them); the grapple, railgun and marker too; the protector as light is refused.
   - Die on purpose: you respawn on the top floor with the suit and weapons you last took.
-  - Props: weapons read as the held models, twice the size, turning slowly (Over: so large they clip the floor above); suit capsules stand on their pads (P-MOD-75).
+  - Props: weapons read as the held models, twice the size, turning slowly (Over: so large they clip the floor above); suit capsules stand on their pads.
   - Three clusters in the hall: south, the heavy rises ~5 m, hovers, drops, waits, again; middle, two mediums climb in turn and land softly; north, three lights run a ring and dash now and then, sometimes upward (Wrong: two mediums in the air at once; lights dashing together or always the same way).
   - Shoot each down: each reappears about 5 s later at its spot, untouchable for a moment; the task completes after the sixth. Disc a medium off its spot: it walks back before flying again.
   - Step onto the protector booth (any suit): the heavy plants a turret next to itself (after landing if it is in the air), and the turret shoots at you.
