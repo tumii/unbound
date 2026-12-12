@@ -179,6 +179,7 @@ cc_test(
     name = "snapshot_records_test",
     srcs = ["snapshot_records_test.cc"],
     deps = [
+        ":record_keys",
         ":serialization",
         ":snapshot_records",
         "//unbound/common:units",
@@ -243,6 +244,7 @@ cc_library(
     hdrs = ["serialization.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":record_keys",
         ":snapshot_records",
         "//unbound/game:game_mode",
         "//unbound/common:angle",

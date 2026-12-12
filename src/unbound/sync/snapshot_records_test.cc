@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "src/unbound/sync/record_keys.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
@@ -238,10 +239,14 @@ TEST(SnapshotRecordsTest, ElementKeysAreIdsOrIndicesInStateOrder) {
     EXPECT_EQ(keys(RecordSection::k_agents), (std::vector<std::uint64_t>{7, 3, 42}));
     EXPECT_EQ(keys(RecordSection::k_projectiles),
               (std::vector<std::uint64_t>{(7ULL << 32) | 41, (7ULL << 32) | 9}));
-    EXPECT_EQ(keys(RecordSection::k_explosions), (std::vector<std::uint64_t>{0, 1, 2}));
+    std::vector<std::int64_t> explosion_ns;
+    for (Explosion const& e : w.explosions) explosion_ns.push_back(toNanos(e.spawn_timestamp));
+    EXPECT_EQ(keys(RecordSection::k_explosions), spawnRecordKeys(explosion_ns));
     EXPECT_EQ(keys(RecordSection::k_deployables), (std::vector<std::uint64_t>{1002, 1001}));
     EXPECT_EQ(keys(RecordSection::k_flags), (std::vector<std::uint64_t>{0, 1}));
-    EXPECT_EQ(keys(RecordSection::k_rubber_patches), (std::vector<std::uint64_t>{0, 1}));
+    std::vector<std::int64_t> patch_ns;
+    for (RubberPatch const& p : w.rubber_patches) patch_ns.push_back(toNanos(p.spawn_tick));
+    EXPECT_EQ(keys(RecordSection::k_rubber_patches), spawnRecordKeys(patch_ns));
     for (std::size_t s = 0; s < k_record_section_count; ++s) {
         for (SnapshotRecord const& rec : r.sections[s]) EXPECT_FALSE(rec.bytes.empty());
     }
