@@ -2,6 +2,7 @@
 
 #include "src/unbound/net/row_batches.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -13,8 +14,12 @@
 #include "gtest/gtest.h"
 #include "src/unbound/net/fragment.hpp"
 #include "src/unbound/net/messages.hpp"
+#include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/sync/varint.hpp"
+#include "unbound/common/color.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/player_role.hpp"
+#include "unbound/state/agent_identity.hpp"
 
 namespace unbound {
 namespace {
@@ -566,6 +571,400 @@ TEST(RowBatchAssemblerTest, RowsTheSameRowCallsDifferentBothStay) {
     EXPECT_EQ(a.add(batch(1, 0, 2, {statsRow(1, 10)})), RowBatchOutcome::k_merged);
     EXPECT_EQ(a.add(batch(1, 1, 2, {statsRow(1, 20)})), RowBatchOutcome::k_completed);
     EXPECT_EQ(ids(a), (Ids{{1, 10}, {1, 20}}));
+}
+
+// --- encodeRosterBatches / decodeRosterBatch ---
+
+AgentIdentity rosterRow(std::uint64_t id, std::string name) {
+    return {.agent_id = id,
+            .name = std::move(name),
+            .body_color = {10, 20, 30, 255},
+            .effect_color = {40, 50, 60, 255}};
+}
+
+/// Every roster row of every batch, in index order, checking the batches' header fields agree.
+std::vector<AgentIdentity> decodeAllRoster(Batches const& batches, std::uint32_t set) {
+    std::vector<AgentIdentity> rows;
+    for (std::size_t i = 0; i < batches.size(); ++i) {
+        RowBatch<AgentIdentity> const b = decodeRosterBatch(batches[i]);
+        EXPECT_EQ(b.set, set);
+        EXPECT_EQ(b.index, i);
+        EXPECT_EQ(b.count, batches.size());
+        rows.insert(rows.end(), b.rows.begin(), b.rows.end());
+    }
+    return rows;
+}
+
+TEST(RosterBatchesTest, ExtremeRowsRoundTripAtTheSmallestAllowedDatagram) {
+    std::size_t const max = k_row_batch_header_max_bytes + k_roster_row_max_bytes;
+    std::vector<AgentIdentity> rows{
+        {.agent_id = 1, .name = "", .body_color = {0, 0, 0, 7}, .effect_color = {0, 0, 0, 0}},
+        {.agent_id = std::numeric_limits<std::uint64_t>::max(),
+         .name = std::string(k_max_player_name_bytes, 'z'),
+         .body_color = {255, 255, 255, 255},
+         .effect_color = {255, 0, 255, 3},
+         .uid = 77},
+        {.agent_id = 0, .name = "mid", .body_color = {1, 128, 254, 0}, .uid = 1}};
+    Batches const batches = encodeRosterBatches(rows, UINT32_MAX, max);
+    for (Datagram const& dg : batches) EXPECT_LE(dg.size(), max);
+    std::vector<AgentIdentity> const decoded = decodeAllRoster(batches, UINT32_MAX);
+    ASSERT_EQ(decoded.size(), rows.size());
+    for (std::size_t i = 0; i < rows.size(); ++i) {
+        SCOPED_TRACE(i);
+        EXPECT_EQ(decoded[i].agent_id, rows[i].agent_id);
+        EXPECT_EQ(decoded[i].name, rows[i].name);
+        Color body = rows[i].body_color;
+        Color effect = rows[i].effect_color;
+        body.a = 255;
+        effect.a = 255;
+        EXPECT_EQ(decoded[i].body_color, body) << "colours as sent, alpha 255";
+        EXPECT_EQ(decoded[i].effect_color, effect) << "colours as sent, alpha 255";
+        EXPECT_EQ(decoded[i].uid, 0U) << "the uid is never carried";
+    }
+}
+
+TEST(RosterBatchesTest, ALongerNameComesBackTruncated) {
+    std::string const longer(k_max_player_name_bytes + 5, 'q');
+    std::vector<AgentIdentity> const rows{rosterRow(3, longer)};
+    std::vector<AgentIdentity> const decoded = decodeAllRoster(encodeRosterBatches(rows, 1), 1);
+    ASSERT_EQ(decoded.size(), 1U);
+    EXPECT_EQ(decoded[0].name, longer.substr(0, k_max_player_name_bytes));
+}
+
+std::vector<AgentIdentity> rosterRows(std::size_t n) {
+    std::vector<AgentIdentity> rows;
+    for (std::size_t i = 0; i < n; ++i) rows.push_back(rosterRow(i + 1, "p" + std::to_string(i)));
+    return rows;
+}
+
+TEST(RosterBatchesTest, TheMostRowsRoundTripAndOneMoreIsDropped) {
+    for (std::size_t const n : {k_max_rows_per_set, k_max_rows_per_set + 1}) {
+        SCOPED_TRACE(n);
+        std::vector<AgentIdentity> const rows = rosterRows(n);
+        std::vector<AgentIdentity> const decoded = decodeAllRoster(encodeRosterBatches(rows, 2), 2);
+        ASSERT_EQ(decoded.size(), k_max_rows_per_set);
+        for (std::size_t i = 0; i < decoded.size(); ++i) {
+            EXPECT_EQ(decoded[i].agent_id, rows[i].agent_id);
+            EXPECT_EQ(decoded[i].name, rows[i].name);
+        }
+    }
+}
+
+/// A one-row k_roster_batch datagram built from the documented layout.
+Datagram rawRosterBatch(Datagram const& agent_id, std::size_t name_length) {
+    Datagram dg{static_cast<std::byte>(MessageType::k_roster_batch)};
+    appendVarint(dg, 1);         // set
+    dg.push_back(std::byte{0});  // index
+    dg.push_back(std::byte{1});  // count
+    dg.push_back(std::byte{1});  // row_count
+    dg.insert(dg.end(), agent_id.begin(), agent_id.end());
+    for (int c = 1; c <= 6; ++c) dg.push_back(static_cast<std::byte>(c));  // body, effect rgb
+    dg.push_back(static_cast<std::byte>(name_length));
+    for (std::size_t i = 0; i < name_length; ++i) dg.push_back(std::byte{'n'});
+    return dg;
+}
+
+Datagram varintOf(std::uint64_t v) {
+    Datagram out;
+    appendVarint(out, v);
+    return out;
+}
+
+TEST(DecodeRosterBatchTest, ReadsARowBuiltFromTheDocumentedLayoutAndIgnoresTrailingBytes) {
+    Datagram dg = rawRosterBatch(varintOf(9), 2);
+    dg.push_back(std::byte{0xAB});
+    RowBatch<AgentIdentity> const b = decodeRosterBatch(dg);
+    ASSERT_EQ(b.rows.size(), 1U);
+    EXPECT_EQ(b.rows[0].agent_id, 9U);
+    EXPECT_EQ(b.rows[0].body_color, (Color{1, 2, 3, 255}));
+    EXPECT_EQ(b.rows[0].effect_color, (Color{4, 5, 6, 255}));
+    EXPECT_EQ(b.rows[0].name, "nn");
+}
+
+TEST(DecodeRosterBatchTest, RejectsABadHeader) {
+    Datagram dg = rawRosterBatch(varintOf(9), 2);
+    dg.at(0) = static_cast<std::byte>(MessageType::k_roster);
+    EXPECT_THROW((void)decodeRosterBatch(dg), std::runtime_error);
+    Datagram zero_count = rawRosterBatch(varintOf(9), 2);
+    zero_count.at(3) = std::byte{0};
+    EXPECT_THROW((void)decodeRosterBatch(zero_count), std::runtime_error);
+}
+
+TEST(DecodeRosterBatchTest, RejectsTruncationInsideARow) {
+    Datagram const dg = rawRosterBatch(varintOf(300), 3);
+    std::size_t const rows_offset = readRowBatchHeader(dg, MessageType::k_roster_batch).rows_offset;
+    for (std::size_t len = rows_offset; len < dg.size(); ++len) {
+        SCOPED_TRACE(len);
+        EXPECT_THROW((void)decodeRosterBatch(
+                         Datagram(dg.begin(), dg.begin() + static_cast<std::ptrdiff_t>(len))),
+                     std::runtime_error);
+    }
+}
+
+TEST(DecodeRosterBatchTest, RejectsAMalformedVarint) {
+    Datagram eleven(10, std::byte{0x80});
+    eleven.push_back(std::byte{0});
+    EXPECT_THROW((void)decodeRosterBatch(rawRosterBatch(eleven, 1)), std::runtime_error);
+}
+
+TEST(DecodeRosterBatchTest, RejectsANameLongerThanTheMaximum) {
+    EXPECT_NO_THROW((void)decodeRosterBatch(rawRosterBatch(varintOf(1), k_max_player_name_bytes)));
+    EXPECT_THROW((void)decodeRosterBatch(rawRosterBatch(varintOf(1), k_max_player_name_bytes + 1)),
+                 std::runtime_error);
+}
+
+TEST(SameRosterRowTest, ComparesOnlyTheAgentId) {
+    EXPECT_TRUE(sameRosterRow(rosterRow(3, "a"), rosterRow(3, "b")));
+    EXPECT_FALSE(sameRosterRow(rosterRow(3, "a"), rosterRow(4, "a")));
+}
+
+// --- encodeSpawnMarkerBatches / decodeSpawnMarkerBatch ---
+
+SpawnMarkerEntryData markerRow(std::uint64_t id, std::int64_t x, std::int64_t y,
+                               std::uint8_t team = 0,
+                               suit::SuitType suit = suit::SuitType::k_light) {
+    return {.agent_id = id,
+            .team_id = team,
+            .marker = {.x_mm = x, .y_mm = y, .dir_x_milli = 0, .dir_y_milli = 1000, .suit = suit}};
+}
+
+bool sameFields(SpawnMarkerEntryData const& a, SpawnMarkerEntryData const& b) {
+    return a.agent_id == b.agent_id && a.team_id == b.team_id && a.marker.x_mm == b.marker.x_mm &&
+           a.marker.y_mm == b.marker.y_mm && a.marker.dir_x_milli == b.marker.dir_x_milli &&
+           a.marker.dir_y_milli == b.marker.dir_y_milli && a.marker.suit == b.marker.suit;
+}
+
+std::vector<SpawnMarkerEntryData> decodeAllMarkers(Batches const& batches, std::uint32_t set) {
+    std::vector<SpawnMarkerEntryData> rows;
+    for (std::size_t i = 0; i < batches.size(); ++i) {
+        RowBatch<SpawnMarkerEntryData> const b = decodeSpawnMarkerBatch(batches[i]);
+        EXPECT_EQ(b.set, set);
+        EXPECT_EQ(b.index, i);
+        EXPECT_EQ(b.count, batches.size());
+        rows.insert(rows.end(), b.rows.begin(), b.rows.end());
+    }
+    return rows;
+}
+
+TEST(SpawnMarkerBatchesTest, ExtremeRowsOfEverySuitRoundTripAtTheSmallestAllowedDatagram) {
+    constexpr std::int64_t k_bound = k_max_wire_coordinate_mm;
+    constexpr std::int32_t k_lo = std::numeric_limits<std::int32_t>::min();
+    constexpr std::int32_t k_hi = std::numeric_limits<std::int32_t>::max();
+    std::vector<SpawnMarkerEntryData> rows;
+    for (int s = 0; s < static_cast<int>(suit::SuitType::k_count); ++s) {
+        auto const suit = static_cast<suit::SuitType>(s);
+        rows.push_back({.agent_id = k_unspawned_agent_id,
+                        .team_id = 255,
+                        .marker = {k_bound, -k_bound, k_lo, k_hi, suit}});
+        rows.push_back(
+            {.agent_id = 0, .team_id = 0, .marker = {-k_bound, k_bound, k_hi, k_lo, suit}});
+        rows.push_back({.agent_id = 5, .team_id = 2, .marker = {0, -1, -1, 0, suit}});
+    }
+    std::size_t const max = k_row_batch_header_max_bytes + k_spawn_marker_row_max_bytes;
+    Batches const batches = encodeSpawnMarkerBatches(rows, UINT32_MAX, max);
+    for (Datagram const& dg : batches) EXPECT_LE(dg.size(), max);
+    std::vector<SpawnMarkerEntryData> const decoded = decodeAllMarkers(batches, UINT32_MAX);
+    ASSERT_EQ(decoded.size(), rows.size());
+    for (std::size_t i = 0; i < rows.size(); ++i) EXPECT_TRUE(sameFields(decoded[i], rows[i])) << i;
+}
+
+TEST(SpawnMarkerBatchesTest, TheMostRowsRoundTripAndOneMoreIsDropped) {
+    std::vector<SpawnMarkerEntryData> rows;
+    for (std::size_t i = 0; i <= k_max_rows_per_set; ++i) {
+        rows.push_back(markerRow(i + 1, static_cast<std::int64_t>(i), 0));
+    }
+    std::vector<SpawnMarkerEntryData> const decoded =
+        decodeAllMarkers(encodeSpawnMarkerBatches(rows, 4), 4);
+    ASSERT_EQ(decoded.size(), k_max_rows_per_set);
+    for (std::size_t i = 0; i < decoded.size(); ++i) EXPECT_TRUE(sameFields(decoded[i], rows[i]));
+}
+
+/// A one-row k_spawn_markers_batch datagram built from the documented layout.
+struct RawMarker {
+    Datagram agent_id = varintOf(3);
+    std::int64_t x = 0;
+    std::int64_t y = 0;
+    std::int64_t dir_x = 1000;
+    std::int64_t dir_y = 0;
+    int suit = 0;
+};
+
+Datagram rawMarkerBatch(RawMarker const& r) {
+    Datagram dg{static_cast<std::byte>(MessageType::k_spawn_markers_batch)};
+    appendVarint(dg, 1);         // set
+    dg.push_back(std::byte{0});  // index
+    dg.push_back(std::byte{1});  // count
+    dg.push_back(std::byte{1});  // row_count
+    dg.insert(dg.end(), r.agent_id.begin(), r.agent_id.end());
+    dg.push_back(std::byte{2});  // team
+    appendZigzagVarint(dg, r.x);
+    appendZigzagVarint(dg, r.y);
+    appendZigzagVarint(dg, r.dir_x);
+    appendZigzagVarint(dg, r.dir_y);
+    dg.push_back(static_cast<std::byte>(r.suit));
+    return dg;
+}
+
+TEST(DecodeSpawnMarkerBatchTest, ReadsARowBuiltFromTheDocumentedLayoutAndIgnoresTrailingBytes) {
+    Datagram dg = rawMarkerBatch({.x = -12, .y = 34, .dir_x = -1000, .dir_y = 5, .suit = 2});
+    dg.push_back(std::byte{0xAB});
+    RowBatch<SpawnMarkerEntryData> const b = decodeSpawnMarkerBatch(dg);
+    ASSERT_EQ(b.rows.size(), 1U);
+    SpawnMarkerEntryData const want{
+        .agent_id = 3, .team_id = 2, .marker = {-12, 34, -1000, 5, suit::SuitType::k_heavy}};
+    EXPECT_TRUE(sameFields(b.rows[0], want));
+}
+
+TEST(DecodeSpawnMarkerBatchTest, RejectsACoordinateOneBeyondTheBound) {
+    constexpr std::int64_t k_bound = k_max_wire_coordinate_mm;
+    EXPECT_NO_THROW((void)decodeSpawnMarkerBatch(rawMarkerBatch({.x = k_bound, .y = -k_bound})));
+    for (std::int64_t const bad : {k_bound + 1, -k_bound - 1}) {
+        SCOPED_TRACE(bad);
+        EXPECT_THROW((void)decodeSpawnMarkerBatch(rawMarkerBatch({.x = bad})), std::runtime_error);
+        EXPECT_THROW((void)decodeSpawnMarkerBatch(rawMarkerBatch({.y = bad})), std::runtime_error);
+    }
+}
+
+TEST(DecodeSpawnMarkerBatchTest, RejectsADirectionOneBeyondInt32) {
+    constexpr std::int64_t k_lo = std::numeric_limits<std::int32_t>::min();
+    constexpr std::int64_t k_hi = std::numeric_limits<std::int32_t>::max();
+    EXPECT_NO_THROW((void)decodeSpawnMarkerBatch(rawMarkerBatch({.dir_x = k_lo, .dir_y = k_hi})));
+    for (std::int64_t const bad : {k_hi + 1, k_lo - 1}) {
+        SCOPED_TRACE(bad);
+        EXPECT_THROW((void)decodeSpawnMarkerBatch(rawMarkerBatch({.dir_x = bad})),
+                     std::runtime_error);
+        EXPECT_THROW((void)decodeSpawnMarkerBatch(rawMarkerBatch({.dir_y = bad})),
+                     std::runtime_error);
+    }
+}
+
+TEST(DecodeSpawnMarkerBatchTest, RejectsASuitByteAtTheSuitCount) {
+    int const count = static_cast<int>(suit::SuitType::k_count);
+    EXPECT_NO_THROW((void)decodeSpawnMarkerBatch(rawMarkerBatch({.suit = count - 1})));
+    EXPECT_THROW((void)decodeSpawnMarkerBatch(rawMarkerBatch({.suit = count})), std::runtime_error);
+}
+
+TEST(DecodeSpawnMarkerBatchTest, RejectsTruncationInsideARow) {
+    Datagram const dg = rawMarkerBatch({.agent_id = varintOf(k_unspawned_agent_id), .x = -5000});
+    std::size_t const rows_offset =
+        readRowBatchHeader(dg, MessageType::k_spawn_markers_batch).rows_offset;
+    for (std::size_t len = rows_offset; len < dg.size(); ++len) {
+        SCOPED_TRACE(len);
+        EXPECT_THROW((void)decodeSpawnMarkerBatch(
+                         Datagram(dg.begin(), dg.begin() + static_cast<std::ptrdiff_t>(len))),
+                     std::runtime_error);
+    }
+}
+
+TEST(DecodeSpawnMarkerBatchTest, RejectsHeaderErrors) {
+    Datagram const valid = rawMarkerBatch({});
+    Datagram wrong_type = valid;
+    wrong_type.at(0) = static_cast<std::byte>(MessageType::k_spawn_markers);
+    EXPECT_THROW((void)decodeSpawnMarkerBatch(wrong_type), std::runtime_error);
+    Datagram index_at_count = valid;
+    index_at_count.at(2) = index_at_count.at(3);
+    EXPECT_THROW((void)decodeSpawnMarkerBatch(index_at_count), std::runtime_error);
+    Datagram zero_count = valid;
+    zero_count.at(3) = std::byte{0};
+    EXPECT_THROW((void)decodeSpawnMarkerBatch(zero_count), std::runtime_error);
+    for (std::size_t len = 0; len < 5; ++len) {
+        EXPECT_THROW((void)decodeSpawnMarkerBatch(
+                         Datagram(valid.begin(), valid.begin() + static_cast<std::ptrdiff_t>(len))),
+                     std::runtime_error);
+    }
+}
+
+TEST(DecodeSpawnMarkerBatchTest, RejectsAMalformedVarint) {
+    Datagram eleven(10, std::byte{0x80});
+    eleven.push_back(std::byte{0});
+    EXPECT_THROW((void)decodeSpawnMarkerBatch(rawMarkerBatch({.agent_id = eleven})),
+                 std::runtime_error);
+}
+
+TEST(SameSpawnMarkerRowTest, RealIdsCompareByIdOnly) {
+    EXPECT_TRUE(sameSpawnMarkerRow(markerRow(3, 0, 0), markerRow(3, 900, -900, 2)));
+    EXPECT_FALSE(sameSpawnMarkerRow(markerRow(3, 0, 0), markerRow(4, 0, 0)));
+}
+
+TEST(SameSpawnMarkerRowTest, SentinelIdsCompareByEveryField) {
+    SpawnMarkerEntryData const base = markerRow(k_unspawned_agent_id, 100, 200, 1);
+    EXPECT_TRUE(sameSpawnMarkerRow(base, base));
+    SpawnMarkerEntryData moved_x = base;
+    moved_x.marker.x_mm += 1;
+    SpawnMarkerEntryData moved_y = base;
+    moved_y.marker.y_mm += 1;
+    SpawnMarkerEntryData turned_x = base;
+    turned_x.marker.dir_x_milli += 1;
+    SpawnMarkerEntryData turned_y = base;
+    turned_y.marker.dir_y_milli += 1;
+    SpawnMarkerEntryData other_team = base;
+    other_team.team_id = 2;
+    SpawnMarkerEntryData other_suit = base;
+    other_suit.marker.suit = suit::SuitType::k_heavy;
+    for (SpawnMarkerEntryData const& other :
+         {moved_x, moved_y, turned_x, turned_y, other_team, other_suit}) {
+        EXPECT_FALSE(sameSpawnMarkerRow(base, other));
+    }
+}
+
+// --- RowBatchAssembler with spawn-marker rows ---
+
+using MarkerAssembler = RowBatchAssembler<SpawnMarkerEntryData>;
+
+RowBatch<SpawnMarkerEntryData> markerBatch(std::uint32_t set, int index, int count,
+                                           std::vector<SpawnMarkerEntryData> rows) {
+    return {.set = set,
+            .index = static_cast<std::uint8_t>(index),
+            .count = static_cast<std::uint8_t>(count),
+            .rows = std::move(rows)};
+}
+
+int countFields(MarkerAssembler const& a, SpawnMarkerEntryData const& row) {
+    return static_cast<int>(std::ranges::count_if(
+        a.table(), [&](SpawnMarkerEntryData const& r) { return sameFields(r, row); }));
+}
+
+TEST(MarkerAssemblerTest, TwoJoinersWithoutAnIdKeepTwoRowsThroughMergesAndCompletion) {
+    MarkerAssembler a(&sameSpawnMarkerRow);
+    SpawnMarkerEntryData const one = markerRow(k_unspawned_agent_id, -100, 0);
+    SpawnMarkerEntryData const two = markerRow(k_unspawned_agent_id, 100, 0);
+    for (std::uint32_t const set : {1U, 2U}) {
+        SCOPED_TRACE(set);
+        EXPECT_EQ(a.add(markerBatch(set, 0, 2, {one})), RowBatchOutcome::k_merged);
+        EXPECT_EQ(a.add(markerBatch(set, 1, 2, {two})), RowBatchOutcome::k_completed);
+        EXPECT_EQ(a.table().size(), 2U);
+        EXPECT_EQ(countFields(a, one), 1);
+        EXPECT_EQ(countFields(a, two), 1);
+    }
+}
+
+TEST(MarkerAssemblerTest, AnUnspawnedJoinersMovedMarkerKeepsOnlyTheNewPositionAfterTheNextSet) {
+    MarkerAssembler a(&sameSpawnMarkerRow);
+    SpawnMarkerEntryData const host = markerRow(0, 0, 0);
+    SpawnMarkerEntryData const before = markerRow(k_unspawned_agent_id, -100, 0);
+    SpawnMarkerEntryData const after = markerRow(k_unspawned_agent_id, 300, 0);
+    ASSERT_EQ(a.add(markerBatch(1, 0, 1, {host, before})), RowBatchOutcome::k_completed);
+    EXPECT_EQ(a.add(markerBatch(2, 1, 2, {after})), RowBatchOutcome::k_merged);
+    EXPECT_EQ(countFields(a, after), 1);
+    EXPECT_EQ(a.add(markerBatch(2, 0, 2, {host})), RowBatchOutcome::k_completed);
+    EXPECT_EQ(a.table().size(), 2U);
+    EXPECT_EQ(countFields(a, before), 0);
+    EXPECT_EQ(countFields(a, after), 1);
+    EXPECT_EQ(countFields(a, host), 1);
+}
+
+TEST(MarkerAssemblerTest, ASpawnedJoinersMovedMarkerIsReplacedInPlaceAtOnce) {
+    MarkerAssembler a(&sameSpawnMarkerRow);
+    SpawnMarkerEntryData const host = markerRow(0, 0, 0);
+    SpawnMarkerEntryData const before = markerRow(7, -100, 0);
+    SpawnMarkerEntryData const after = markerRow(7, 300, 0);
+    SpawnMarkerEntryData const last = markerRow(9, 1, 1);
+    ASSERT_EQ(a.add(markerBatch(1, 0, 1, {host, before, last})), RowBatchOutcome::k_completed);
+    EXPECT_EQ(a.add(markerBatch(2, 1, 2, {after})), RowBatchOutcome::k_merged);
+    ASSERT_EQ(a.table().size(), 3U);
+    EXPECT_TRUE(sameFields(a.table()[0], host));
+    EXPECT_TRUE(sameFields(a.table()[1], after)) << "replaced where the old row stood";
+    EXPECT_TRUE(sameFields(a.table()[2], last));
 }
 
 }  // namespace
