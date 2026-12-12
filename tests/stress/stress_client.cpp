@@ -225,7 +225,12 @@ void StressClient::run(std::atomic<bool> const& stop) {
 }
 
 void StressClient::sendUp(std::vector<std::byte> message) {
-    m_up.push(std::chrono::steady_clock::now(), std::move(message));
+    auto const now = std::chrono::steady_clock::now();
+    auto const stall_start = m_start_time + std::chrono::seconds(10);
+    if (now >= stall_start &&
+        now < stall_start + std::chrono::milliseconds(m_config.stall_uplink_ms))
+        return;
+    m_up.push(now, std::move(message));
 }
 
 void StressClient::flushUp() {
