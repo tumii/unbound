@@ -640,3 +640,28 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_test(
+    name = "row_batches_test",
+    srcs = ["row_batches_test.cc"],
+    deps = [
+        ":fragment",
+        ":messages",
+        ":row_batches",
+        "//src/unbound/sync:varint",
+        "//unbound/game:player_role",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "row_batches_smoke_test",
+    srcs = ["row_batches_smoke_test.cc"],
+    deps = [
+        ":messages",
+        ":row_batches",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
