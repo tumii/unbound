@@ -159,3 +159,55 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# A tally of render snaps, freezes, remote stalls and skipped ticks over one player's published views.
+cc_library(
+    name = "soak_monitor",
+    testonly = True,
+    srcs = ["soak_monitor.cpp"],
+    hdrs = ["soak_monitor.hpp"],
+    deps = [
+        ":loopback_harness",
+        "//src/unbound/shell:session_datums",
+        "//unbound/common:units",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+    ],
+)
+
+cc_test(
+    name = "soak_monitor_test",
+    size = "small",
+    srcs = ["soak_monitor_test.cc"],
+    deps = [
+        ":soak_monitor",
+        "//src/unbound/shell:session_datums",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Minutes of bot play on the impaired loopback; run by hand after net changes.
+cc_test(
+    name = "soak_test",
+    size = "enormous",
+    srcs = ["soak_test.cc"],
+    data = ["//maps:ubd_drop"],
+    tags = [
+        "manual",
+        "requires-network",
+    ],
+    deps = [
+        ":loopback_harness",
+        ":soak_monitor",
+        "//unbound/common:suit",
+        "//unbound/game:game_mode",
+        "//unbound/game:loadout",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
