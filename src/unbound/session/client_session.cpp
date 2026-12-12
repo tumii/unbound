@@ -473,7 +473,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // reconstructed round hides where it meets an agent as this client
     // predicts that agent, and shows again when no server end event follows
     // within the smoothed round trip plus a grace (setRoundTrip).
-    // Reliable one-shot sub-stream: unwraps the host's envelopes (hit confirms,
+    // Reliable one-shot sub-stream: unwraps the host's bundles (hit confirms,
     // game events, action verdicts, ...) and acks them. Its clock is this loop's own iteration
     // count -- the stream never reads a wall clock. Every payload goes out again on the joined
     // client's early schedule, so a lost authored action still lands inside the late window;
@@ -631,14 +631,14 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         replay.clientTick();
         std::optional<profile::Scope> receive_scope;
         receive_scope.emplace("session.receive");
-        // Unwrap first: reliable envelopes/acks are consumed by the sub-stream,
+        // Unwrap first: reliable bundles are consumed by the sub-stream,
         // which hands back the inner datagrams it completed, in order. The
         // switch below then dispatches reliable and unreliable arrivals alike.
         std::vector<std::vector<std::byte>> datagrams;
         // While a reconnect's or a map-wait re-Hello's Welcome is outstanding, the host's
         // reliable stream for us restarted at seq 1 but ours still holds the old delivered mark:
-        // an envelope met now would be dropped as a duplicate and acked cumulatively, so the host
-        // would retire it unseen. Such envelopes are skipped (unacked, so the host resends them),
+        // an entry met now would be dropped as a duplicate and acked cumulatively, so the host
+        // would retire it unseen. Such bundles are skipped (unacked, so the host resends them),
         // and the stream is reset at the Welcome itself, before anything after it is unwrapped.
         bool reliable_restart_pending = awaitsReliableRestart(joiner_link);
         for (auto& [from, raw] : link.receive()) {
@@ -699,7 +699,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         // (GameHost::onHello restarts this joiner's reliable
                         // sequence exactly like a reconnect's Hello does), restarted the host's
                         // reliable sequence at 1: the receive loop above already reset `reliable`
-                        // when it met this Welcome, so envelopes after it are judged afresh.
+                        // when it met this Welcome, so bundles after it are judged afresh.
                         setClientReplayViewer(replay, joiner_link.local_id);
                         // Ordinarily adopt_session_info already reloaded active_map (SessionInfo
                         // and this Welcome are sent the same host tick, in that order); this is
@@ -1060,7 +1060,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         // Reliable sub-stream: the cumulative ack we owe the host and our own payloads' sends
         // and copies. Skipped while the host's stream for us is about to restart: old seqs would
         // land in its fresh stream in place of the new payloads with the same seqs, and the
-        // Welcome's reset discards our outbox anyway (no ack is owed, envelopes are skipped).
+        // Welcome's reset discards our outbox anyway (no ack is owed, bundles are skipped).
         if (!awaitsReliableRestart(joiner_link)) {
             for (std::vector<std::byte>& outgoing : reliable.drainOutgoing(reliable_now_ticks)) {
                 link.send(std::move(outgoing));

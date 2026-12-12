@@ -92,8 +92,6 @@ char const* messageTypeName(std::size_t type) {
             return "snapshot_part";
         case MessageType::k_reliable:
             return "reliable";
-        case MessageType::k_reliable_ack:
-            return "reliable_ack";
         case MessageType::k_pong:
             return "pong";
         case MessageType::k_welcome:
@@ -172,7 +170,7 @@ void printTypeTable(char const* title, std::array<unbound::MessageTally, 256> co
 
 void printTrafficSummary(unbound::TrafficTally const& all, double mean_max_gap_ms, bool tally) {
     printTypeTable("Received payload by type (all clients):", all.by_type);
-    printTypeTable("Inside reliable envelopes:", all.inner_by_type);
+    printTypeTable("Inside reliable bundles:", all.inner_by_type);
     for (std::size_t k = 0; k < unbound::k_snapshot_kind_count; ++k) {
         std::vector<std::size_t> const& sizes = all.snapshot_sizes[k];
         if (sizes.empty()) continue;
@@ -207,16 +205,16 @@ void printTrafficSummary(unbound::TrafficTally const& all, double mean_max_gap_m
     std::printf("Snapshot gaps: applied=%lld worst max gap=%.1f ms mean max gap=%.1f ms\n",
                 static_cast<long long>(all.snapshots_applied), all.max_snapshot_gap_ms,
                 mean_max_gap_ms);
-    std::int64_t const envelopes =
+    std::int64_t const bundles =
         all.by_type[static_cast<std::size_t>(unbound::MessageType::k_reliable)].messages;
-    std::int64_t reliable_messages = 0;
-    for (unbound::MessageTally const& inner : all.inner_by_type)
-        reliable_messages += inner.messages;
-    std::printf("Reliable host to clients: envelopes=%lld messages=%lld envelopes/message=%.2f\n",
-                static_cast<long long>(envelopes), static_cast<long long>(reliable_messages),
-                reliable_messages > 0
-                    ? static_cast<double>(envelopes) / static_cast<double>(reliable_messages)
-                    : 0.0);
+    double const seqs = static_cast<double>(all.reliable_seqs);
+    std::printf(
+        "Reliable host to clients: bundles=%lld entries=%lld seqs=%lld entries/seq=%.2f "
+        "bundles/seq=%.2f\n",
+        static_cast<long long>(bundles), static_cast<long long>(all.reliable_entries),
+        static_cast<long long>(all.reliable_seqs),
+        seqs > 0 ? static_cast<double>(all.reliable_entries) / seqs : 0.0,
+        seqs > 0 ? static_cast<double>(bundles) / seqs : 0.0);
     if (!tally) return;
     auto const& d = all.delta_part_bytes;
     std::printf(

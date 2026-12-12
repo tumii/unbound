@@ -1,0 +1,69 @@
+/// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <vector>
+
+#include "src/unbound/net/fragment.hpp"
+#include "src/unbound/net/messages.hpp"
+#include "src/unbound/sync/varint.hpp"
+
+namespace unbound {
+
+/// \brief Bytes a bundle spends before its first entry, at most: type byte, u32 epoch, the ack
+///   varint (k_max_varint_bytes) and a count varint of at most 2 bytes (count below 2^14).
+inline constexpr std::size_t k_reliable_bundle_header_max_bytes = 1 + 4 + k_max_varint_bytes + 2;
+/// \brief Bytes one entry spends besides its payload bytes, at most: the seq varint and a length
+///   varint of at most 2 bytes (len at most 8191).
+inline constexpr std::size_t k_reliable_entry_overhead_max_bytes = k_max_varint_bytes + 2;
+/// \brief The most bytes a bundle holding one entry adds to that entry's payload bytes.
+inline constexpr std::size_t k_reliable_single_payload_overhead_bytes =
+    k_reliable_bundle_header_max_bytes + k_reliable_entry_overhead_max_bytes;
+/// \brief The largest payload (or chunk) a bundle of k_max_whole_payload_bytes carries alone.
+inline constexpr std::size_t k_reliable_chunk_bytes =
+    k_max_whole_payload_bytes - k_reliable_single_payload_overhead_bytes;
+
+/// \brief One payload copy in a bundle: its seq, whether the payload continues in seq + 1, and
+///   its bytes.
+struct ReliableEntry {
+    std::uint64_t seq = 0;
+    bool more = false;
+    std::vector<std::byte> bytes;
+    bool operator==(ReliableEntry const&) const = default;
+};
+
+/// \brief One k_reliable datagram: the sender's stream epoch, its cumulative ack, and the
+///   payload copies it carries (possibly none: a bare ack).
+struct ReliableBundle {
+    std::uint32_t epoch = 0;
+    std::uint64_t ack = 0;
+    std::vector<ReliableEntry> entries;
+    bool operator==(ReliableBundle const&) const = default;
+};
+
+/// \brief A complete k_reliable datagram: `u8 type | u32 epoch LE | varint ack | varint count`,
+///   then per entry `varint seq_field | varint (len << 1 | more) | len bytes`, where seq_field is
+///   the first entry's seq and every later entry's seq minus the previous entry's.
+/// \pre Entry seqs strictly increase and the first is at least 1.
+/// \detail Varints are unsigned LEB128 (sync/varint.hpp). Its size is at most
+///   k_reliable_bundle_header_max_bytes + the sum over entries of
+///   (k_reliable_entry_overhead_max_bytes + bytes.size()) whenever there are fewer than 2^14
+///   entries of at most 8191 bytes each. decodeReliableBundle(encodeReliableBundle(b)) == b for
+///   every b meeting the precondition.
+[[nodiscard]] std::vector<std::byte> encodeReliableBundle(ReliableBundle const& bundle);
+
+/// \brief The bundle encodeReliableBundle wrote.
+/// \throws std::runtime_error ("net message: ...") on a type byte other than k_reliable, fewer
+///   than 5 bytes, a malformed varint (sync/varint.hpp), a first seq of 0, a seq delta of 0, a
+///   seq past UINT64_MAX, an entry whose length runs past the datagram, or bytes after the last
+///   entry.
+[[nodiscard]] ReliableBundle decodeReliableBundle(std::vector<std::byte> const& datagram);
+
+/// \brief The epoch of a k_reliable datagram (bytes 1..4, little-endian), without decoding the
+///   rest.
+/// \throws std::runtime_error on a type byte other than k_reliable or fewer than 5 bytes.
+[[nodiscard]] std::uint32_t decodeReliableBundleEpoch(std::vector<std::byte> const& datagram);
+
+}  // namespace unbound

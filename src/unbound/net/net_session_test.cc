@@ -1200,7 +1200,7 @@ TEST(NetSessionTest, ReliableEventDeliveryUnderLoss) {
         for (auto& [from, dg] : link.server().receive()) {
             if (dg.empty()) continue;
             if (static_cast<std::uint8_t>(dg[0]) ==
-                static_cast<std::uint8_t>(MessageType::k_reliable_ack)) {
+                static_cast<std::uint8_t>(MessageType::k_reliable)) {
                 server_stream.unwrap(std::move(dg), &acks);
             } else {
                 server.setInput(ego, deserializePlayerInput(dg));

@@ -10,6 +10,7 @@
 
 #include "src/unbound/client/input_lead.hpp"
 #include "src/unbound/net/fragment.hpp"
+#include "src/unbound/net/reliable_bundle.hpp"
 #include "src/unbound/net/welcome.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "unbound/common/suit/suits.hpp"
@@ -361,10 +362,17 @@ void StressClient::processDatagrams() {
         ++traffic.by_type[first].messages;
         traffic.by_type[first].bytes += static_cast<std::int64_t>(raw.size());
         std::size_t const before = datagrams.size();
+        std::uint64_t const delivered_before = m_reliable.deliveredSeq();
         try {
+            if (first == static_cast<std::uint8_t>(MessageType::k_reliable)) {
+                traffic.reliable_entries +=
+                    static_cast<std::int64_t>(decodeReliableBundle(raw).entries.size());
+            }
             m_reliable.unwrap(std::move(raw), &datagrams);
         } catch (std::exception const&) {
         }
+        traffic.reliable_seqs +=
+            static_cast<std::int64_t>(m_reliable.deliveredSeq() - delivered_before);
         if (first == static_cast<std::uint8_t>(MessageType::k_reliable)) {
             for (std::size_t i = before; i < datagrams.size(); ++i) {
                 if (datagrams[i].empty()) continue;

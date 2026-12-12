@@ -1376,31 +1376,6 @@ MatchEventData decodeMatchEvent(std::vector<std::byte> const& datagram) {
     return event;
 }
 
-std::vector<std::byte> encodeReliable(std::uint64_t seq, std::vector<std::byte> const& inner) {
-    std::vector<std::byte> payload;
-    payload.reserve(8 + inner.size());
-    putU64le(payload, seq);
-    payload.insert(payload.end(), inner.begin(), inner.end());
-    return withType(MessageType::k_reliable, std::move(payload));
-}
-
-ReliableEnvelope decodeReliable(std::vector<std::byte> const& datagram) {
-    requireType(datagram, MessageType::k_reliable);
-    std::size_t pos = 1;
-    ReliableEnvelope envelope;
-    envelope.seq = getU64le(datagram, &pos);
-    envelope.inner = payloadOf(datagram, 1 + 8);
-    return envelope;
-}
-
-std::vector<std::byte> encodeReliableAck(std::uint64_t seq) {
-    return encodeStamped(MessageType::k_reliable_ack, static_cast<std::int64_t>(seq));
-}
-
-std::uint64_t decodeReliableAck(std::vector<std::byte> const& datagram) {
-    return static_cast<std::uint64_t>(decodeStamped(datagram, MessageType::k_reliable_ack));
-}
-
 namespace {
 
 // {i64 x, i64 y, i32 dir_x_milli, i32 dir_y_milli, u8 suit} -- the shared body

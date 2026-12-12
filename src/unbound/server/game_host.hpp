@@ -299,7 +299,7 @@ struct JoinerInputTiming {
 ///     `toNetEvents(events())` (never the k_bounce events, which reach the record feed only),
 ///     with no relevance filter, in event order, in the k_game_events batches of
 ///     `encodeGameEventBatches(backlog, map generation, k_live_game_events_max_bytes)`: each as
-///     many events as fit one unfragmented reliable datagram.
+///     many events as fit one unchunked reliable bundle entry.
 ///   - Ladder entry: the constructor registers the host's own ego (when the initial world has a
 ///     body for k_ego_agent_id) as the ladder's first entrant (GameServer::joinQueue); bots never
 ///     enter it. A joiner enters it on its first non-reserve_only SpawnRequest (the one that
@@ -410,19 +410,23 @@ struct JoinerInputTiming {
 ///     failed <n> times in a row". The other joiners are served as usual in the same tick.
 ///   - Kick delivery: kickAgent, kickBan and a banned k_player_info send the joiner
 ///     k_join_refused(k_kicked) three times as a plain datagram and also queue it on the joiner's
-///     reliable stream, whose outgoing datagrams (the refusal's first send, resends of up to the
-///     16 oldest unacked payloads and the owed ack) go out three times each, before the release.
+///     reliable stream, whose outgoing bundles (carrying the refusal's first send, resends of up
+///     to the 16 oldest unacked seqs and the owed ack) go out three times each, before the
+///     release.
 ///   - Reliable outbox: a message a joiner's full reliable outbox refuses is counted
 ///     (reliableSendsRefused()). Refused state is restated: all agents' loadouts, one
 ///     k_team_assigned with the joiner's team at restate time (forced when any refused one was;
 ///     sent once) and the refused k_match_summary messages, in that order, once the joiner's
-///     outbox has k_reliable_restate_room free slots, followed by the private line
+///     outbox has k_reliable_restate_room free slots plus the chunks (ReliableStream::chunkCount)
+///     of every owed summary, followed by the private line
 ///     k_network_hiccup_line, which any refusal owes. While a team or summary message is owed,
 ///     new ones of that kind join it rather than being sent. A full loadout set queued at a Hello
 ///     or a map change satisfies owed loadouts (and clears them when accepted); only the per-tick
 ///     loadout changes are withheld while loadouts are owed and wait for the restate.
-///     Each joiner's reliable stream uses the default ReliableStreamConfig outbox (max_outbox)
-///     and times its resends from the joiner's measured round trip. Each restate (also one that
+///     Each joiner's reliable stream uses the default ReliableStreamConfig outbox (max_outbox),
+///     bundle size (max_bundle_bytes) and payload cap (max_payload_bytes), so an owed summary of
+///     s bytes takes ReliableStream{}.chunkCount(s) seqs, and times its resends from the
+///     joiner's measured round trip. Each restate (also one that
 ///     owes only the line) counts in reliableRestates() and prints "[host] peer <peer>: reliable
 ///     outbox overflowed, owed messages queued again". Other refused messages are lost. A Hello
 ///     clears what is owed. A k_poll_state the outbox refused does not count as sent, so the next
@@ -883,7 +887,7 @@ class GameHost {
     ///   A k_snapshot_ack for a tick this joiner was sent and whose ack has not been sampled yet
     ///   feeds the joiner's reliable stream one round-trip sample (see joinerRtts()).
     ///   After every datagram is handled, each joiner that is owed a reliable ack gets it at once,
-    ///   as one k_reliable_ack datagram (ReliableStream::drainAck at m_ticks_since_start + 1); no
+    ///   as one bundle with no entries (ReliableStream::drainAck at m_ticks_since_start + 1); no
     ///   reliable payload goes out from poll(). The end of the next tick() then owes no ack for
     ///   what this poll() received.
     void poll();
@@ -1419,7 +1423,8 @@ class GameHost {
     // `joiner`'s team as the host has it: its agent's team, else its pending pick, else 0.
     [[nodiscard]] std::uint8_t joinerTeam(Joiner const& joiner) const;
     // Once `joiner` owes anything (loadouts, team, summaries, or the hiccup line after a refusal)
-    // and its outbox has k_reliable_restate_room free slots: queues the owed loadouts, team and
+    // and its outbox has k_reliable_restate_room free slots plus the chunks of every owed summary:
+    // queues the owed loadouts, team and
     // summaries in that order, then k_network_hiccup_line, counts the restate and prints one
     // line. A part refused again stays owed.
     void restateLostState(Joiner& joiner);

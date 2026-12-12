@@ -133,7 +133,7 @@ TEST(UdpSessionTest, JoinerHandshakesAndConverges) {
 }
 
 // The reliable sub-stream over a real socket: the joiner announces its
-// identity and asks to spawn through k_reliable envelopes instead of bare
+// identity and asks to spawn through k_reliable bundles instead of bare
 // datagrams. The host unwraps them, dispatches the inner messages through its
 // normal path (so the joiner spawns and appears in the broadcast roster) and
 // acks cumulatively, which retires the joiner's outbox.
