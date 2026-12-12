@@ -176,13 +176,14 @@ std::vector<std::byte> serializeWorldState(WorldState const& state,
 ///   byte before the agent count (magic, version, sections, tick, next_deployable_id,
 ///   flag_return_ns, slice). Records per section, in the state's vector order, each holding exactly
 ///   the bytes serializeWorldState writes for that element: agents keyed by `spawn.agent_id`,
-///   projectiles by `spawn.id`, deployables by `spawn.id`; explosions, flags and rubber patches by
-///   their index in their vector (0, 1, ...). Projectiles, explosions and deployables have no
-///   records when `sections` lacks their bit, whatever `state` holds; agents, flags and rubber
-///   patches always have theirs. `tail` is the presentation's bytes when `sections` has
-///   `k_presentation`, else empty. With k_per_viewer an agent record includes its form byte (owner
-///   form for `*owner`). With k_expiry_ticks agent, deployable and flag records hold the listed
-///   countdowns as expiry ticks.
+///   projectiles by `spawn.id`, deployables by `spawn.id`, explosions by `spawnRecordKeys` of their
+///   `spawn_timestamp` and rubber patches by `spawnRecordKeys` of their `spawn_tick`
+///   (sync/record_keys.hpp), flags by their index in their vector (0, 1, ...). Projectiles,
+///   explosions and deployables have no records when `sections` lacks their bit, whatever `state`
+///   holds; agents, flags and rubber patches always have theirs. `tail` is the presentation's bytes
+///   when `sections` has `k_presentation`, else empty. With k_per_viewer an agent record includes
+///   its form byte (owner form for `*owner`). With k_expiry_ticks agent, deployable and flag
+///   records hold the listed countdowns as expiry ticks.
 /// \pre `presentation != nullptr` when `sections` has `k_presentation`.
 /// \pre agent ids in `state.agents` are unique.
 /// \pre with k_expiry_ticks: as serializeWorldState.

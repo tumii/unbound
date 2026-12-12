@@ -15,6 +15,7 @@
 #include <utility>
 #include <variant>
 
+#include "src/unbound/sync/record_keys.hpp"
 #include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/marker.hpp"
@@ -1392,9 +1393,13 @@ SnapshotRecords snapshotRecords(WorldState const& state, SnapshotSections sectio
         }
     }
     if (hasSection(sections, SnapshotSections::k_explosions)) {
+        std::vector<std::int64_t> spawn_ns;
+        spawn_ns.reserve(state.explosions.size());
+        for (Explosion const& e : state.explosions) spawn_ns.push_back(toNanos(e.spawn_timestamp));
+        std::vector<std::uint64_t> const keys = spawnRecordKeys(spawn_ns);
         for (std::size_t i = 0; i < state.explosions.size(); ++i) {
             SnapshotRecord& r = section(RecordSection::k_explosions).emplace_back();
-            r.key = i;
+            r.key = keys[i];
             putExplosion(r.bytes, state.explosions[i]);
         }
     }
@@ -1414,9 +1419,14 @@ SnapshotRecords snapshotRecords(WorldState const& state, SnapshotSections sectio
         FlagState const& f = state.flags[i];
         putFlag(r.bytes, expiry_ticks ? flagWithExpiryTicks(f, tick_ns) : f);
     }
+    std::vector<std::int64_t> patch_spawn_ns;
+    patch_spawn_ns.reserve(state.rubber_patches.size());
+    for (RubberPatch const& p : state.rubber_patches)
+        patch_spawn_ns.push_back(toNanos(p.spawn_tick));
+    std::vector<std::uint64_t> const patch_keys = spawnRecordKeys(patch_spawn_ns);
     for (std::size_t i = 0; i < state.rubber_patches.size(); ++i) {
         SnapshotRecord& r = section(RecordSection::k_rubber_patches).emplace_back();
-        r.key = i;
+        r.key = patch_keys[i];
         putRubberPatch(r.bytes, state.rubber_patches[i]);
     }
     if (hasSection(sections, SnapshotSections::k_presentation))
