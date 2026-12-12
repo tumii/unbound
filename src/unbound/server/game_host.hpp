@@ -410,13 +410,15 @@ struct JoinerInputTiming {
 ///     failed <n> times in a row". The other joiners are served as usual in the same tick.
 ///   - Kick delivery: kickAgent, kickBan and a banned k_player_info send the joiner
 ///     k_join_refused(k_kicked) three times as a plain datagram and also queue it on the joiner's
-///     reliable stream, whose outgoing datagrams (the refusal's first send, resends of up to the
-///     16 oldest unacked payloads and the owed ack) go out three times each, before the release.
+///     reliable stream, whose outgoing bundles (carrying the refusal's first send, resends of up
+///     to the 16 oldest unacked seqs and the owed ack) go out three times each, before the
+///     release.
 ///   - Reliable outbox: a message a joiner's full reliable outbox refuses is counted
 ///     (reliableSendsRefused()). Refused state is restated: all agents' loadouts, one
 ///     k_team_assigned with the joiner's team at restate time (forced when any refused one was;
 ///     sent once) and the refused k_match_summary messages, in that order, once the joiner's
-///     outbox has k_reliable_restate_room free slots, followed by the private line
+///     outbox has k_reliable_restate_room free slots plus the chunks (ReliableStream::chunkCount)
+///     of every owed summary, followed by the private line
 ///     k_network_hiccup_line, which any refusal owes. While a team or summary message is owed,
 ///     new ones of that kind join it rather than being sent. A full loadout set queued at a Hello
 ///     or a map change satisfies owed loadouts (and clears them when accepted); only the per-tick
@@ -883,7 +885,7 @@ class GameHost {
     ///   A k_snapshot_ack for a tick this joiner was sent and whose ack has not been sampled yet
     ///   feeds the joiner's reliable stream one round-trip sample (see joinerRtts()).
     ///   After every datagram is handled, each joiner that is owed a reliable ack gets it at once,
-    ///   as one k_reliable_ack datagram (ReliableStream::drainAck at m_ticks_since_start + 1); no
+    ///   as one bundle with no entries (ReliableStream::drainAck at m_ticks_since_start + 1); no
     ///   reliable payload goes out from poll(). The end of the next tick() then owes no ack for
     ///   what this poll() received.
     void poll();
@@ -1419,7 +1421,8 @@ class GameHost {
     // `joiner`'s team as the host has it: its agent's team, else its pending pick, else 0.
     [[nodiscard]] std::uint8_t joinerTeam(Joiner const& joiner) const;
     // Once `joiner` owes anything (loadouts, team, summaries, or the hiccup line after a refusal)
-    // and its outbox has k_reliable_restate_room free slots: queues the owed loadouts, team and
+    // and its outbox has k_reliable_restate_room free slots plus the chunks of every owed summary:
+    // queues the owed loadouts, team and
     // summaries in that order, then k_network_hiccup_line, counts the restate and prints one
     // line. A part refused again stays owed.
     void restateLostState(Joiner& joiner);

@@ -15,6 +15,7 @@
 #include "gtest/gtest.h"
 #include "src/unbound/net/loopback_link.hpp"
 #include "src/unbound/net/messages.hpp"
+#include "src/unbound/net/reliable_bundle.hpp"
 
 namespace unbound {
 namespace {
@@ -29,6 +30,51 @@ std::uint64_t ordinalOf(std::vector<std::byte> const& inner) {
     return decodeHitConfirm(inner).target_agent;
 }
 
+// A bundle of epoch 0 carrying `ack` and `entries`.
+std::vector<std::byte> bundleOf(std::uint64_t ack, std::vector<ReliableEntry> entries = {}) {
+    return encodeReliableBundle(
+        ReliableBundle{.epoch = 0, .ack = ack, .entries = std::move(entries)});
+}
+
+// A bundle carrying only the cumulative ack `ack`.
+std::vector<std::byte> ackBundle(std::uint64_t ack) { return bundleOf(ack); }
+
+// A bundle (ack 0) carrying one whole payload at `seq`.
+std::vector<std::byte> entryBundle(std::uint64_t seq, std::vector<std::byte> bytes) {
+    return bundleOf(0, {ReliableEntry{.seq = seq, .more = false, .bytes = std::move(bytes)}});
+}
+
+// Every entry of the bundles in `wire` as a bundle of its own carrying its bundle's ack, in wire
+// order, so a test can deliver, reorder or drop single copies.
+std::vector<std::vector<std::byte>> perEntry(std::vector<std::vector<std::byte>> const& wire) {
+    std::vector<std::vector<std::byte>> out;
+    for (std::vector<std::byte> const& dg : wire) {
+        ReliableBundle const bundle = decodeReliableBundle(dg);
+        for (ReliableEntry const& entry : bundle.entries)
+            out.push_back(bundleOf(bundle.ack, {entry}));
+    }
+    return out;
+}
+
+// The seqs of the entries in the bundles of `wire`, in wire order.
+std::vector<std::uint64_t> entrySeqs(std::vector<std::vector<std::byte>> const& wire) {
+    std::vector<std::uint64_t> seqs;
+    for (std::vector<std::byte> const& dg : wire) {
+        for (ReliableEntry const& entry : decodeReliableBundle(dg).entries)
+            seqs.push_back(entry.seq);
+    }
+    return seqs;
+}
+
+// The bundles in `wire` that carry no entry (bare acks).
+std::size_t entrylessCount(std::vector<std::vector<std::byte>> const& wire) {
+    std::size_t bare = 0;
+    for (std::vector<std::byte> const& dg : wire) {
+        if (decodeReliableBundle(dg).entries.empty()) ++bare;
+    }
+    return bare;
+}
+
 // One endpoint under test: its stream, its Channel, and everything it has been
 // handed by the stream in delivery order.
 struct Endpoint {
@@ -38,7 +84,7 @@ struct Endpoint {
 };
 
 // One tick for one endpoint: drain the link through the stream, then put the
-// stream's outgoing datagrams (first sends, resends, ack) back on the link.
+// stream's outgoing bundles (first sends, resends, ack) back on the link.
 void pumpEndpoint(Endpoint& endpoint, std::int64_t now_ticks) {
     std::vector<std::vector<std::byte>> datagrams;
     for (auto& [from, raw] : endpoint.link->receive()) {
@@ -69,13 +115,13 @@ TEST(ReliableStreamTest, DeliversInOrderAndRetiresOnAck) {
     sender.send(payload(2));
     EXPECT_EQ(sender.unackedCount(), 2U);
 
-    std::vector<std::vector<std::byte>> const wire = sender.drainOutgoing(0);
+    std::vector<std::vector<std::byte>> const wire = perEntry(sender.drainOutgoing(0));
     ASSERT_EQ(wire.size(), 2U);
 
-    auto const first = receiver.onReliable(wire[0]);
+    auto const first = receiver.onBundle(wire[0]);
     ASSERT_EQ(first.size(), 1U);
     EXPECT_EQ(ordinalOf(first[0]), 1U);
-    auto const second = receiver.onReliable(wire[1]);
+    auto const second = receiver.onBundle(wire[1]);
     ASSERT_EQ(second.size(), 1U);
     EXPECT_EQ(ordinalOf(second[0]), 2U);
     EXPECT_EQ(receiver.deliveredSeq(), 2U);
@@ -83,7 +129,7 @@ TEST(ReliableStreamTest, DeliversInOrderAndRetiresOnAck) {
     // The ack the receiver owes retires the whole outbox.
     std::vector<std::vector<std::byte>> const acks = receiver.drainOutgoing(0);
     ASSERT_EQ(acks.size(), 1U);
-    sender.onReliableAck(acks[0]);
+    (void)sender.onBundle(acks[0]);
     EXPECT_EQ(sender.unackedCount(), 0U);
 }
 
@@ -92,12 +138,12 @@ TEST(ReliableStreamTest, ReorderedArrivalsAreBufferedUntilTheGapFills) {
     ReliableStream sender;
     ReliableStream receiver;
     for (std::uint64_t i = 1; i <= 3; ++i) sender.send(payload(i));
-    std::vector<std::vector<std::byte>> const wire = sender.drainOutgoing(0);
+    std::vector<std::vector<std::byte>> const wire = perEntry(sender.drainOutgoing(0));
     ASSERT_EQ(wire.size(), 3U);
 
-    EXPECT_TRUE(receiver.onReliable(wire[2]).empty());  // seq 3 first: nothing yet
-    EXPECT_TRUE(receiver.onReliable(wire[1]).empty());  // seq 2: still waiting on 1
-    auto const released = receiver.onReliable(wire[0]);
+    EXPECT_TRUE(receiver.onBundle(wire[2]).empty());  // seq 3 first: nothing yet
+    EXPECT_TRUE(receiver.onBundle(wire[1]).empty());  // seq 2: still waiting on 1
+    auto const released = receiver.onBundle(wire[0]);
     ASSERT_EQ(released.size(), 3U);
     EXPECT_EQ(ordinalOf(released[0]), 1U);
     EXPECT_EQ(ordinalOf(released[1]), 2U);
@@ -111,13 +157,13 @@ TEST(ReliableStreamTest, DuplicatesDeliverOnceAndStillProvokeAnAck) {
     std::vector<std::vector<std::byte>> const wire = sender.drainOutgoing(0);
     ASSERT_EQ(wire.size(), 1U);
 
-    EXPECT_EQ(receiver.onReliable(wire[0]).size(), 1U);
-    (void)receiver.drainOutgoing(0);                    // the first ack goes out
-    EXPECT_TRUE(receiver.onReliable(wire[0]).empty());  // the duplicate delivers nothing
+    EXPECT_EQ(receiver.onBundle(wire[0]).size(), 1U);
+    (void)receiver.drainOutgoing(0);                  // the first ack goes out
+    EXPECT_TRUE(receiver.onBundle(wire[0]).empty());  // the duplicate delivers nothing
     // ...but must still be acked, or a lost ack would never heal.
     std::vector<std::vector<std::byte>> const acks = receiver.drainOutgoing(1);
     ASSERT_EQ(acks.size(), 1U);
-    EXPECT_EQ(decodeReliableAck(acks[0]), 1U);
+    EXPECT_EQ(decodeReliableBundle(acks[0]).ack, 1U);
 }
 
 // Cheap pass-through: with nothing lost, a payload goes out exactly once and
@@ -128,8 +174,8 @@ TEST(ReliableStreamTest, SendsOncePerPayloadWhenNothingIsLost) {
     sender.send(payload(1));
     std::vector<std::vector<std::byte>> const wire = sender.drainOutgoing(0);
     ASSERT_EQ(wire.size(), 1U);
-    (void)receiver.onReliable(wire[0]);
-    sender.onReliableAck(receiver.drainOutgoing(0)[0]);
+    (void)receiver.onBundle(wire[0]);
+    (void)sender.onBundle(receiver.drainOutgoing(0)[0]);
 
     // Far past the resend interval, with nothing unacked: nothing to say.
     EXPECT_TRUE(sender.drainOutgoing(10'000).empty());
@@ -250,7 +296,7 @@ TEST(ReliableStreamTest, FullOutboxRefusesNewPayloadsInsteadOfStallingTheStream)
 
     std::vector<std::uint64_t> delivered;
     for (std::vector<std::byte> const& dg : sender.drainOutgoing(0)) {
-        for (std::vector<std::byte> const& inner : receiver.onReliable(dg)) {
+        for (std::vector<std::byte> const& inner : receiver.onBundle(dg)) {
             delivered.push_back(ordinalOf(inner));
         }
     }
@@ -269,40 +315,40 @@ TEST(ReliableStreamTest, FullOutboxRefusalIsReportedAndCounted) {
     EXPECT_EQ(sender.unackedCount(), 2U);
 }
 
-// An envelope further ahead than the receive window is dropped unbuffered but still acked; one
+// An entry further ahead than the receive window is dropped unbuffered but still acked; one
 // at the window's edge is held.
-TEST(ReliableStreamTest, EnvelopesBeyondTheReceiveWindowAreNotBuffered) {
+TEST(ReliableStreamTest, EntriesBeyondTheReceiveWindowAreNotBuffered) {
     ReliableStream receiver(ReliableStreamConfig{.receive_window = 8});
-    EXPECT_TRUE(receiver.onReliable(encodeReliable(9, payload(9))).empty());
-    EXPECT_TRUE(receiver.onReliable(encodeReliable(~std::uint64_t{0}, payload(1))).empty());
+    EXPECT_TRUE(receiver.onBundle(entryBundle(9, payload(9))).empty());
+    EXPECT_TRUE(receiver.onBundle(entryBundle(~std::uint64_t{0}, payload(1))).empty());
     EXPECT_EQ(receiver.reorderedCount(), 0U);
     std::vector<std::vector<std::byte>> const acks = receiver.drainOutgoing(0);
     ASSERT_EQ(acks.size(), 1U);
-    EXPECT_EQ(decodeReliableAck(acks[0]), 0U);
+    EXPECT_EQ(decodeReliableBundle(acks[0]).ack, 0U);
 
-    EXPECT_TRUE(receiver.onReliable(encodeReliable(8, payload(8))).empty());
+    EXPECT_TRUE(receiver.onBundle(entryBundle(8, payload(8))).empty());
     EXPECT_EQ(receiver.reorderedCount(), 1U);
 }
 
-// The reorder buffer's bytes are capped; the next in-order envelope is still taken past the cap,
-// delivery goes on, and a dropped envelope delivers when its resend arrives.
+// The reorder buffer's bytes are capped; the next in-order entry is still taken past the cap,
+// delivery goes on, and a dropped entry delivers when its resend arrives.
 TEST(ReliableStreamTest, ReorderByteCapDropsGapFillersButNeverTheNextInOrder) {
     std::size_t const one = payload(1).size();
     ReliableStream receiver(ReliableStreamConfig{.max_reorder_bytes = 2 * one});
-    EXPECT_TRUE(receiver.onReliable(encodeReliable(3, payload(3))).empty());
-    EXPECT_TRUE(receiver.onReliable(encodeReliable(4, payload(4))).empty());
-    EXPECT_TRUE(receiver.onReliable(encodeReliable(5, payload(5))).empty());
+    EXPECT_TRUE(receiver.onBundle(entryBundle(3, payload(3))).empty());
+    EXPECT_TRUE(receiver.onBundle(entryBundle(4, payload(4))).empty());
+    EXPECT_TRUE(receiver.onBundle(entryBundle(5, payload(5))).empty());
     EXPECT_EQ(receiver.reorderedCount(), 2U);
     EXPECT_EQ(receiver.reorderedBytes(), 2 * one);
 
-    EXPECT_EQ(receiver.onReliable(encodeReliable(1, payload(1))).size(), 1U);
+    EXPECT_EQ(receiver.onBundle(entryBundle(1, payload(1))).size(), 1U);
     std::vector<std::uint64_t> delivered;
-    for (auto const& inner : receiver.onReliable(encodeReliable(2, payload(2)))) {
+    for (auto const& inner : receiver.onBundle(entryBundle(2, payload(2)))) {
         delivered.push_back(ordinalOf(inner));
     }
     EXPECT_EQ(delivered, (std::vector<std::uint64_t>{2, 3, 4}));
     EXPECT_EQ(receiver.reorderedBytes(), 0U);
-    auto const resent = receiver.onReliable(encodeReliable(5, payload(5)));
+    auto const resent = receiver.onBundle(entryBundle(5, payload(5)));
     ASSERT_EQ(resent.size(), 1U);
     EXPECT_EQ(ordinalOf(resent[0]), 5U);
 }
@@ -313,7 +359,7 @@ TEST(ReliableStreamTest, ResetClearsBothHalves) {
     ReliableStream sender;
     ReliableStream receiver;
     sender.send(payload(1));
-    (void)receiver.onReliable(sender.drainOutgoing(0)[0]);
+    (void)receiver.onBundle(sender.drainOutgoing(0)[0]);
     EXPECT_EQ(receiver.deliveredSeq(), 1U);
     EXPECT_EQ(sender.unackedCount(), 1U);
 
@@ -324,7 +370,7 @@ TEST(ReliableStreamTest, ResetClearsBothHalves) {
 
     // The restarted sequence starts at 1 again and delivers.
     sender.send(payload(9));
-    auto const delivered = receiver.onReliable(sender.drainOutgoing(0)[0]);
+    auto const delivered = receiver.onBundle(sender.drainOutgoing(0)[0]);
     ASSERT_EQ(delivered.size(), 1U);
     EXPECT_EQ(ordinalOf(delivered[0]), 9U);
 }
@@ -358,10 +404,10 @@ TEST(ReliableStreamOldestTest, AdvancesToTheNextPayloadWhenAnAckRetiresTheFront)
     sender.send(payload(2));
     (void)sender.drainOutgoing(9);
     ASSERT_EQ(first.size(), 1U);
-    ASSERT_EQ(receiver.onReliable(first[0]).size(), 1U);
+    ASSERT_EQ(receiver.onBundle(first[0]).size(), 1U);
     std::vector<std::vector<std::byte>> const acks = receiver.drainOutgoing(0);
     ASSERT_EQ(acks.size(), 1U);
-    sender.onReliableAck(acks[0]);
+    (void)sender.onBundle(acks[0]);
     EXPECT_EQ(sender.oldestUnackedFirstSent(), std::optional<std::int64_t>{9});
 }
 
@@ -370,9 +416,9 @@ TEST(ReliableStreamOldestTest, IsNulloptOnceEverythingIsAckedAndAfterReset) {
     ReliableStream receiver;
     sender.send(payload(1));
     for (std::vector<std::byte> const& dg : sender.drainOutgoing(2)) {
-        (void)receiver.onReliable(dg);
+        (void)receiver.onBundle(dg);
     }
-    for (std::vector<std::byte> const& ack : receiver.drainOutgoing(2)) sender.onReliableAck(ack);
+    for (std::vector<std::byte> const& ack : receiver.drainOutgoing(2)) (void)sender.onBundle(ack);
     EXPECT_FALSE(sender.oldestUnackedFirstSent().has_value());
 
     sender.send(payload(2));
@@ -395,11 +441,11 @@ TEST(ReliableStreamRoomTest, RoomFallsPerSendReachesZeroAtRefusalAndRisesOnAck) 
     EXPECT_FALSE(sender.send(payload(5)));
     EXPECT_EQ(sender.outboxRoom(), 0U);
 
-    std::vector<std::vector<std::byte>> const wire = sender.drainOutgoing(0);
+    std::vector<std::vector<std::byte>> const wire = perEntry(sender.drainOutgoing(0));
     ASSERT_EQ(wire.size(), 4U);
-    (void)receiver.onReliable(wire[0]);
-    (void)receiver.onReliable(wire[1]);
-    for (std::vector<std::byte> const& ack : receiver.drainOutgoing(0)) sender.onReliableAck(ack);
+    (void)receiver.onBundle(wire[0]);
+    (void)receiver.onBundle(wire[1]);
+    for (std::vector<std::byte> const& ack : receiver.drainOutgoing(0)) (void)sender.onBundle(ack);
     EXPECT_EQ(sender.outboxRoom(), 2U);
 }
 
@@ -419,22 +465,21 @@ struct CappedSender {
         for (std::uint64_t i = 1; i <= 10; ++i) sender.send(payload(i));
         (void)sender.drainOutgoing(0);  // every first send is lost
     }
-    // Hands `wire` to the receiver, recording what it delivers, and returns how many envelopes
-    // (k_reliable) `wire` held.
+    // Hands `wire` to the receiver, recording what it delivers, and returns how many entries
+    // (payload copies) `wire` held.
     std::size_t deliver(std::vector<std::vector<std::byte>> const& wire) {
-        std::size_t envelopes = 0;
+        std::size_t entries = 0;
         for (std::vector<std::byte> const& dg : wire) {
-            if (messageType(dg) != MessageType::k_reliable) continue;
-            ++envelopes;
-            for (std::vector<std::byte> const& inner : receiver.onReliable(dg)) {
+            entries += decodeReliableBundle(dg).entries.size();
+            for (std::vector<std::byte> const& inner : receiver.onBundle(dg)) {
                 delivered.push_back(ordinalOf(inner));
             }
         }
-        return envelopes;
+        return entries;
     }
     void ackBack() {
         for (std::vector<std::byte> const& ack : receiver.drainOutgoing(0)) {
-            sender.onReliableAck(ack);
+            (void)sender.onBundle(ack);
         }
     }
 };
@@ -464,19 +509,17 @@ TEST(ReliableStreamResendCapTest, NewPayloadsGoOutAlongsideTheCappedResends) {
 
 TEST(ReliableStreamResendCapTest, TheAckGoesOutWithACappedDrain) {
     CappedSender c;
-    // The capped side also receives: an envelope from its peer makes an ack due.
+    // The capped side also receives: an entry from its peer makes an ack due.
     ReliableStream peer;
     peer.send(payload(99));
     for (std::vector<std::byte> const& dg : peer.drainOutgoing(0)) {
-        (void)c.sender.onReliable(dg);
+        (void)c.sender.onBundle(dg);
     }
     std::vector<std::vector<std::byte>> const wire = c.sender.drainOutgoing(1);
-    std::size_t acks = 0;
-    for (std::vector<std::byte> const& dg : wire) {
-        if (messageType(dg) == MessageType::k_reliable_ack) ++acks;
-    }
-    EXPECT_EQ(acks, 1U);
+    EXPECT_EQ(entrylessCount(wire), 0U) << "the ack rides in the capped drain's bundles";
+    for (std::vector<std::byte> const& dg : wire) EXPECT_EQ(decodeReliableBundle(dg).ack, 1U);
     EXPECT_EQ(c.deliver(wire), 3U);
+    EXPECT_FALSE(c.sender.drainAck(1).has_value()) << "the drain cleared the owed ack";
 }
 
 TEST(ReliableStreamResendCapTest, ACappedStreamStillDeliversEverythingOnceInOrder) {
@@ -501,23 +544,6 @@ std::int64_t expectedRto(RttEstimate const& e, ReliableStreamConfig const& confi
     double const raw =
         std::ceil(e.srtt_ticks + std::max(k_reliable_rto_granularity_ticks, 4.0 * e.rttvar_ticks));
     return std::clamp(static_cast<std::int64_t>(raw), config.min_rto_ticks, config.max_rto_ticks);
-}
-
-// The seqs of the k_reliable envelopes in `wire`, in wire order.
-std::vector<std::uint64_t> envelopeSeqs(std::vector<std::vector<std::byte>> const& wire) {
-    std::vector<std::uint64_t> seqs;
-    for (std::vector<std::byte> const& dg : wire) {
-        if (messageType(dg) == MessageType::k_reliable) seqs.push_back(decodeReliable(dg).seq);
-    }
-    return seqs;
-}
-
-std::size_t ackCount(std::vector<std::vector<std::byte>> const& wire) {
-    std::size_t acks = 0;
-    for (std::vector<std::byte> const& dg : wire) {
-        if (messageType(dg) == MessageType::k_reliable_ack) ++acks;
-    }
-    return acks;
 }
 
 TEST(ReliableStreamRttTest, WithoutASampleThereIsNoEstimateAndTheTimeoutIsTheInitialOne) {
@@ -595,8 +621,8 @@ TEST(ReliableStreamKarnTest, ACleanAckFeedsArrivalMinusFirstSendAtTheNextDrain) 
     ReliableStream sender(rttConfig());
     sender.send(payload(1));
     (void)sender.drainOutgoing(5);
-    sender.onReliableAck(encodeReliableAck(1));
-    EXPECT_FALSE(sender.rttEstimate().has_value()) << "onReliableAck is clock-free";
+    (void)sender.onBundle(ackBundle(1));
+    EXPECT_FALSE(sender.rttEstimate().has_value()) << "onBundle is clock-free";
     (void)sender.drainOutgoing(12);
     ASSERT_TRUE(sender.rttEstimate().has_value());
     EXPECT_DOUBLE_EQ(sender.rttEstimate()->srtt_ticks, 7.0);
@@ -606,8 +632,8 @@ TEST(ReliableStreamKarnTest, DrainAckTakesTheSampleAsDrainOutgoingDoes) {
     ReliableStream sender(rttConfig());
     sender.send(payload(1));
     (void)sender.drainOutgoing(5);
-    sender.onReliableAck(encodeReliableAck(1));
-    EXPECT_FALSE(sender.drainAck(12).has_value()) << "no envelope arrived, so no ack is owed";
+    (void)sender.onBundle(ackBundle(1));
+    EXPECT_FALSE(sender.drainAck(12).has_value()) << "no entry arrived, so no ack is owed";
     ASSERT_TRUE(sender.rttEstimate().has_value());
     EXPECT_DOUBLE_EQ(sender.rttEstimate()->srtt_ticks, 7.0);
 }
@@ -617,8 +643,8 @@ TEST(ReliableStreamKarnTest, APayloadResentBeforeItsAckFeedsNothing) {
         ReliableStreamConfig{.initial_rto_ticks = 2, .min_rto_ticks = 2, .max_rto_ticks = 2});
     sender.send(payload(1));
     (void)sender.drainOutgoing(0);
-    ASSERT_EQ(envelopeSeqs(sender.drainOutgoing(2)), std::vector<std::uint64_t>{1});
-    sender.onReliableAck(encodeReliableAck(1));
+    ASSERT_EQ(entrySeqs(sender.drainOutgoing(2)), std::vector<std::uint64_t>{1});
+    (void)sender.onBundle(ackBundle(1));
     (void)sender.drainOutgoing(3);
     EXPECT_FALSE(sender.rttEstimate().has_value());
 }
@@ -629,11 +655,11 @@ TEST(ReliableStreamKarnTest, ACumulativeAckOverACleanAndAResentPayloadFeedsNothi
     sender.send(payload(1));
     (void)sender.drainOutgoing(0);
     // Resent.
-    ASSERT_EQ(envelopeSeqs(sender.drainOutgoing(2)), std::vector<std::uint64_t>{1});
+    ASSERT_EQ(entrySeqs(sender.drainOutgoing(2)), std::vector<std::uint64_t>{1});
     sender.send(payload(2));
     // Clean.
-    ASSERT_EQ(envelopeSeqs(sender.drainOutgoing(3)), std::vector<std::uint64_t>{2});
-    sender.onReliableAck(encodeReliableAck(2));
+    ASSERT_EQ(entrySeqs(sender.drainOutgoing(3)), std::vector<std::uint64_t>{2});
+    (void)sender.onBundle(ackBundle(2));
     (void)sender.drainOutgoing(4);
     EXPECT_EQ(sender.unackedCount(), 0U);
     EXPECT_FALSE(sender.rttEstimate().has_value());
@@ -648,8 +674,8 @@ TEST(ReliableStreamKarnTest, AHeldCleanSampleSurvivesALaterAckThatHoldsNothing) 
     (void)sender.drainOutgoing(0);
     // Never drained.
     sender.send(payload(2));
-    sender.onReliableAck(encodeReliableAck(1));
-    sender.onReliableAck(encodeReliableAck(2));
+    (void)sender.onBundle(ackBundle(1));
+    (void)sender.onBundle(ackBundle(2));
     (void)sender.drainOutgoing(10);
     ASSERT_TRUE(sender.rttEstimate().has_value());
     EXPECT_DOUBLE_EQ(sender.rttEstimate()->srtt_ticks, 10.0);
@@ -687,13 +713,12 @@ TEST(ReliableStreamSteadyLinkTest, ASeededSenderPutsEveryPayloadOnTheWireExactly
     std::vector<std::uint64_t> delivered;
 
     for (std::int64_t t = 0; t < k_payload_ticks + 10 * k_r; ++t) {
-        for (auto& dg : back.pop(t)) sender.onReliableAck(dg);
+        for (auto& dg : back.pop(t)) (void)sender.onBundle(dg);
         if (t < k_payload_ticks) sender.send(payload(static_cast<std::uint64_t>(t) + 1));
         forward.push(t, sender.drainOutgoing(t));
         for (auto& dg : forward.pop(t)) {
-            if (messageType(dg) != MessageType::k_reliable) continue;
-            ++seen[decodeReliable(dg).seq];
-            for (auto const& inner : receiver.onReliable(dg)) delivered.push_back(ordinalOf(inner));
+            for (std::uint64_t seq : entrySeqs({dg})) ++seen[seq];
+            for (auto const& inner : receiver.onBundle(dg)) delivered.push_back(ordinalOf(inner));
         }
         back.push(t, receiver.drainOutgoing(t));
     }
@@ -709,7 +734,7 @@ std::map<std::uint64_t, std::vector<std::int64_t>> resendTicks(ReliableStream& s
                                                                std::int64_t from, std::int64_t to) {
     std::map<std::uint64_t, std::vector<std::int64_t>> ticks;
     for (std::int64_t t = from; t <= to; ++t) {
-        for (std::uint64_t seq : envelopeSeqs(sender.drainOutgoing(t))) ticks[seq].push_back(t);
+        for (std::uint64_t seq : entrySeqs(sender.drainOutgoing(t))) ticks[seq].push_back(t);
     }
     return ticks;
 }
@@ -721,7 +746,7 @@ TEST(ReliableStreamBackoffTest, UnansweredTimeoutResendsDoubleTheIntervalUpToThe
                                       .max_resends_per_drain = 16};
     ReliableStream sender(config);
     for (std::uint64_t i = 1; i <= 3; ++i) sender.send(payload(i));
-    ASSERT_EQ(envelopeSeqs(sender.drainOutgoing(0)).size(), 3U);
+    ASSERT_EQ(entrySeqs(sender.drainOutgoing(0)).size(), 3U);
 
     std::vector<std::int64_t> expected;
     std::int64_t age = 0;
@@ -749,7 +774,7 @@ TEST(ReliableStreamBackoffTest, AnAckRetiringTheFrontResetsTheNextIntervalToTheT
     ASSERT_GE(before.at(2).size(), 3U) << "backed off at least three times";
     std::int64_t const last = before.at(2).back();
 
-    sender.onReliableAck(encodeReliableAck(1));
+    (void)sender.onBundle(ackBundle(1));
     auto const after = resendTicks(sender, 41, 200);
     ASSERT_TRUE(after.contains(2));
     EXPECT_EQ(after.at(2).front(), std::max<std::int64_t>(41, last + sender.rtoTicks()));
@@ -794,9 +819,9 @@ TEST(ReliableStreamEarlyTest, ADrainPastSeveralOffsetsSendsOneCopyAndUsesThemAll
     ReliableStream sender(earlyConfig());
     sender.send(payload(1));
     (void)sender.drainOutgoing(0);
-    EXPECT_EQ(envelopeSeqs(sender.drainOutgoing(3)), std::vector<std::uint64_t>{1});
-    EXPECT_EQ(envelopeSeqs(sender.drainOutgoing(4)), std::vector<std::uint64_t>{1});
-    EXPECT_TRUE(envelopeSeqs(sender.drainOutgoing(5)).empty());
+    EXPECT_EQ(entrySeqs(sender.drainOutgoing(3)), std::vector<std::uint64_t>{1});
+    EXPECT_EQ(entrySeqs(sender.drainOutgoing(4)), std::vector<std::uint64_t>{1});
+    EXPECT_TRUE(entrySeqs(sender.drainOutgoing(5)).empty());
 }
 
 TEST(ReliableStreamEarlyTest, AnAckBetweenOffsetsStopsEveryLaterCopy) {
@@ -804,7 +829,7 @@ TEST(ReliableStreamEarlyTest, AnAckBetweenOffsetsStopsEveryLaterCopy) {
     sender.send(payload(1));
     (void)sender.drainOutgoing(0);
     (void)sender.drainOutgoing(1);
-    sender.onReliableAck(encodeReliableAck(1));
+    (void)sender.onBundle(ackBundle(1));
     EXPECT_TRUE(resendTicks(sender, 2, 50).empty());
 }
 
@@ -816,12 +841,11 @@ TEST(ReliableStreamEarlyTest, ThreeLostCopiesInARowStillDeliverInOrder) {
     std::map<std::uint64_t, int> dropped;
     std::vector<std::uint64_t> delivered;
     for (std::int64_t t = 0; t < 60; ++t) {
-        for (auto const& dg : sender.drainOutgoing(t)) {
-            if (messageType(dg) != MessageType::k_reliable) continue;
-            if (dropped[decodeReliable(dg).seq]++ < 3) continue;
-            for (auto const& inner : receiver.onReliable(dg)) delivered.push_back(ordinalOf(inner));
+        for (auto const& dg : perEntry(sender.drainOutgoing(t))) {
+            if (dropped[entrySeqs({dg}).front()]++ < 3) continue;
+            for (auto const& inner : receiver.onBundle(dg)) delivered.push_back(ordinalOf(inner));
         }
-        for (auto const& ack : receiver.drainOutgoing(t)) sender.onReliableAck(ack);
+        for (auto const& ack : receiver.drainOutgoing(t)) (void)sender.onBundle(ack);
     }
     EXPECT_EQ(delivered, ordinalsUpTo(2));
     EXPECT_EQ(sender.unackedCount(), 0U);
@@ -836,20 +860,21 @@ TEST(ReliableStreamResendCapTest, EarlyCopiesAndFirstSendsAreUncappedNextToCappe
                                                .early_resend_offsets = {2},
                                                .max_resends_per_drain = 1});
     for (std::uint64_t i = 1; i <= 3; ++i) sender.send(payload(i));
-    ASSERT_EQ(envelopeSeqs(sender.drainOutgoing(0)).size(), 3U);
+    ASSERT_EQ(entrySeqs(sender.drainOutgoing(0)).size(), 3U);
     sender.send(payload(4));
     sender.send(payload(5));
-    EXPECT_EQ(envelopeSeqs(sender.drainOutgoing(2)).size(), 5U)
+    EXPECT_EQ(entrySeqs(sender.drainOutgoing(2)).size(), 5U)
         << "three early copies and two first sends, none held back by a cap of one";
 
     ReliableStream peer;
     peer.send(payload(99));
-    for (auto const& dg : peer.drainOutgoing(0)) (void)sender.onReliable(dg);
+    for (auto const& dg : peer.drainOutgoing(0)) (void)sender.onBundle(dg);
     sender.send(payload(6));
     std::vector<std::vector<std::byte>> const wire = sender.drainOutgoing(4);
-    EXPECT_EQ(envelopeSeqs(wire), (std::vector<std::uint64_t>{1, 4, 5, 6}))
+    EXPECT_EQ(entrySeqs(wire), (std::vector<std::uint64_t>{1, 4, 5, 6}))
         << "one capped timeout resend (the oldest), two early copies, one first send";
-    EXPECT_EQ(ackCount(wire), 1U);
+    EXPECT_EQ(entrylessCount(wire), 0U) << "the owed ack rides in the copies' bundles";
+    for (auto const& dg : wire) EXPECT_EQ(decodeReliableBundle(dg).ack, 1U);
 }
 
 // --- Fast retransmit ---
@@ -880,7 +905,7 @@ TEST(ReliableStreamFastRetransmitTest, AnAckAfterTheNextSendResendsTheFrontOnceB
     auto const expected_tick = static_cast<std::int64_t>(std::floor(rig.threshold())) + 1;
     ASSERT_LT(expected_tick, rto) << "the rig must separate the fast copy from the timeout";
     // A non-advancing ack, timed at tick 2.
-    rig.sender.onReliableAck(encodeReliableAck(0));
+    (void)rig.sender.onBundle(ackBundle(0));
     auto const ticks = resendTicks(rig.sender, 2, rto - 1);
     ASSERT_TRUE(ticks.contains(1));
     EXPECT_EQ(ticks.at(1), std::vector<std::int64_t>{expected_tick});
@@ -895,14 +920,14 @@ TEST(ReliableStreamFastRetransmitTest, NoAckAfterTheNextSendMeansNoFastCopy) {
 TEST(ReliableStreamFastRetransmitTest, NeverASecondFastCopy) {
     FastRetransmitRig rig(rttConfig());
     std::int64_t const rto = rig.sender.rtoTicks();
-    rig.sender.onReliableAck(encodeReliableAck(0));
+    (void)rig.sender.onBundle(ackBundle(0));
     // The fast copy.
     (void)resendTicks(rig.sender, 2, rto - 1);
     // Fresh non-advancing acks keep arriving; only the timeout may send seq 1 again.
     std::vector<std::int64_t> later;
     for (std::int64_t t = rto; t < 2 * rto; ++t) {
-        rig.sender.onReliableAck(encodeReliableAck(0));
-        for (std::uint64_t seq : envelopeSeqs(rig.sender.drainOutgoing(t))) {
+        (void)rig.sender.onBundle(ackBundle(0));
+        for (std::uint64_t seq : entrySeqs(rig.sender.drainOutgoing(t))) {
             if (seq == 1) later.push_back(t);
         }
     }
@@ -914,7 +939,7 @@ TEST(ReliableStreamFastRetransmitTest, APayloadWithEarlyOffsetsLeftIsNeverFastRe
     ReliableStreamConfig config = rttConfig();
     config.early_resend_offsets = {50};
     FastRetransmitRig rig(config);
-    rig.sender.onReliableAck(encodeReliableAck(0));
+    (void)rig.sender.onBundle(ackBundle(0));
     EXPECT_FALSE(resendTicks(rig.sender, 2, 49).contains(1));
 }
 
@@ -925,9 +950,9 @@ TEST(ReliableStreamFastRetransmitTest, ReorderingAloneSendsNoFastCopy) {
     std::vector<std::int64_t> copies;
     for (std::int64_t t = 2; t < 40; ++t) {
         // Seq 2's, before seq 1.
-        if (t == 3) rig.sender.onReliableAck(encodeReliableAck(0));
-        if (t == arrives) rig.sender.onReliableAck(encodeReliableAck(2));
-        for (std::uint64_t seq : envelopeSeqs(rig.sender.drainOutgoing(t))) {
+        if (t == 3) (void)rig.sender.onBundle(ackBundle(0));
+        if (t == arrives) (void)rig.sender.onBundle(ackBundle(2));
+        for (std::uint64_t seq : entrySeqs(rig.sender.drainOutgoing(t))) {
             if (seq == 1) copies.push_back(t);
         }
     }
@@ -954,7 +979,7 @@ std::map<std::uint64_t, std::vector<std::int64_t>> runSends(
         if (auto it = sends.find(t); it != sends.end()) {
             for (int i = 0; i < it->second; ++i) sender.send(payload(next++));
         }
-        for (std::uint64_t seq : envelopeSeqs(sender.drainOutgoing(t))) ticks[seq].push_back(t);
+        for (std::uint64_t seq : entrySeqs(sender.drainOutgoing(t))) ticks[seq].push_back(t);
     }
     return ticks;
 }
@@ -992,7 +1017,7 @@ TEST(ReliableStreamRideAlongTest, TheCapTakesTheOldestCandidatesAndTheRestMissTh
     (void)sender.drainOutgoing(4);
     sender.send(payload(6));
     (void)sender.drainOutgoing(5);
-    EXPECT_EQ(envelopeSeqs(sender.drainOutgoing(6)), (std::vector<std::uint64_t>{1, 2, 3, 6}));
+    EXPECT_EQ(entrySeqs(sender.drainOutgoing(6)), (std::vector<std::uint64_t>{1, 2, 3, 6}));
 }
 
 TEST(ReliableStreamRideAlongTest, TheCapIsSharedWithTimeoutResendsOldestFirst) {
@@ -1006,10 +1031,10 @@ TEST(ReliableStreamRideAlongTest, TheCapIsSharedWithTimeoutResendsOldestFirst) {
     sender.send(payload(6));
     (void)sender.drainOutgoing(10);
     // 1..3 ride along at 11 (capped); 4 and 5 keep their last send at 4.
-    ASSERT_EQ(envelopeSeqs(sender.drainOutgoing(11)), (std::vector<std::uint64_t>{1, 2, 3, 6}));
+    ASSERT_EQ(entrySeqs(sender.drainOutgoing(11)), (std::vector<std::uint64_t>{1, 2, 3, 6}));
     // At 24: 4 and 5 are timeout-due, 1..3 are ride-along candidates, 6 sends an early copy.
-    EXPECT_EQ(envelopeSeqs(sender.drainOutgoing(24)), (std::vector<std::uint64_t>{1, 2, 3, 6}));
-    EXPECT_EQ(envelopeSeqs(sender.drainOutgoing(25)), (std::vector<std::uint64_t>{4, 5}))
+    EXPECT_EQ(entrySeqs(sender.drainOutgoing(24)), (std::vector<std::uint64_t>{1, 2, 3, 6}));
+    EXPECT_EQ(entrySeqs(sender.drainOutgoing(25)), (std::vector<std::uint64_t>{4, 5}))
         << "due payloads past the cap stay due";
 }
 
@@ -1027,7 +1052,7 @@ TEST(ReliableStreamRideAlongTest, ARideAlongCopyOfADueFrontDoublesTheNextInterva
 TEST(ReliableStreamRideAlongTest, AnAckedRideAlongPayloadFeedsNoSample) {
     ReliableStream sender(rideConfig(true));
     (void)runSends(sender, {{0, 1}, {10, 1}}, 11);
-    sender.onReliableAck(encodeReliableAck(1));
+    (void)sender.onBundle(ackBundle(1));
     (void)sender.drainOutgoing(12);
     EXPECT_FALSE(sender.rttEstimate().has_value());
 }
@@ -1042,7 +1067,7 @@ TEST(ReliableStreamRideAlongTest, WithEmptyOffsetsTheFlagChangesNothing) {
         ReliableStream sender(config);
         for (std::int64_t t = 0; t < 120; ++t) {
             if (t % 7 == 0 && t < 60) sender.send(payload(static_cast<std::uint64_t>(t) + 1));
-            if (t == 50) sender.onReliableAck(encodeReliableAck(2));
+            if (t == 50) (void)sender.onBundle(ackBundle(2));
             wires[ride].push_back(sender.drainOutgoing(t));
         }
     }
@@ -1054,9 +1079,9 @@ TEST(ReliableStreamRideAlongTest, AFirstSendPullsAnExpiredPayloadInTheSameCall) 
     sender.send(payload(1));
     // A uses every offset.
     for (std::int64_t t = 0; t <= 4; ++t) (void)sender.drainOutgoing(t);
-    EXPECT_TRUE(envelopeSeqs(sender.drainOutgoing(7)).empty()) << "A is expired, not due";
+    EXPECT_TRUE(entrySeqs(sender.drainOutgoing(7)).empty()) << "A is expired, not due";
     sender.send(payload(2));
-    EXPECT_EQ(envelopeSeqs(sender.drainOutgoing(8)), (std::vector<std::uint64_t>{1, 2}));
+    EXPECT_EQ(entrySeqs(sender.drainOutgoing(8)), (std::vector<std::uint64_t>{1, 2}));
 }
 
 TEST(ReliableStreamRideAlongTest, WithEmptyOffsetsAFirstSendPullsNothing) {
@@ -1066,7 +1091,7 @@ TEST(ReliableStreamRideAlongTest, WithEmptyOffsetsAFirstSendPullsNothing) {
     sender.send(payload(1));
     (void)sender.drainOutgoing(0);
     sender.send(payload(2));
-    EXPECT_EQ(envelopeSeqs(sender.drainOutgoing(5)), std::vector<std::uint64_t>{2});
+    EXPECT_EQ(entrySeqs(sender.drainOutgoing(5)), std::vector<std::uint64_t>{2});
 }
 
 // drainOutgoing: with empty offsets, a peer whose ack retires every payload at age 10 (below the
@@ -1080,10 +1105,9 @@ TEST(ReliableStreamSteadyLinkTest, WithEmptyOffsetsAnAckBeforeTheTimeoutMeansOne
     ReliableStream sender(config);
     std::map<std::uint64_t, int> sent;
     for (std::int64_t t = 0; t < 200; ++t) {
-        if (t >= 10)
-            sender.onReliableAck(encodeReliableAck(static_cast<std::uint64_t>(t - 10) + 1));
+        if (t >= 10) (void)sender.onBundle(ackBundle(static_cast<std::uint64_t>(t - 10) + 1));
         if (t < 150) sender.send(payload(static_cast<std::uint64_t>(t) + 1));
-        for (std::uint64_t seq : envelopeSeqs(sender.drainOutgoing(t))) ++sent[seq];
+        for (std::uint64_t seq : entrySeqs(sender.drainOutgoing(t))) ++sent[seq];
     }
     ASSERT_EQ(sent.size(), 150U);
     for (auto const& [seq, n] : sent) EXPECT_EQ(n, 1) << "seq " << seq;
@@ -1102,10 +1126,10 @@ TEST(ReliableStreamSameTickTest, AnExpiredPayloadGoesOutOnceAcrossAnEarlyCopyThe
     expireFirstPayload(sender);
     sender.send(payload(2));
     (void)sender.drainOutgoing(10);
-    std::vector<std::uint64_t> both = envelopeSeqs(sender.drainOutgoing(11));
+    std::vector<std::uint64_t> both = entrySeqs(sender.drainOutgoing(11));
     ASSERT_NE(std::find(both.begin(), both.end(), 2U), both.end()) << "B's offset-1 copy";
     sender.send(payload(3));
-    std::vector<std::uint64_t> const second = envelopeSeqs(sender.drainOutgoing(11));
+    std::vector<std::uint64_t> const second = entrySeqs(sender.drainOutgoing(11));
     both.insert(both.end(), second.begin(), second.end());
     EXPECT_EQ(std::count(both.begin(), both.end(), 1U), 1);
     EXPECT_EQ(std::count(both.begin(), both.end(), 2U), 1);
@@ -1115,9 +1139,9 @@ TEST(ReliableStreamSameTickTest, AnExpiredPayloadGoesOutOnceAcrossAnEarlyCopyThe
 TEST(ReliableStreamSameTickTest, AFirstSendInASecondCallPullsWhatTheIdleFirstCallLeft) {
     ReliableStream sender(rideConfig(true));
     expireFirstPayload(sender);
-    EXPECT_TRUE(envelopeSeqs(sender.drainOutgoing(7)).empty());
+    EXPECT_TRUE(entrySeqs(sender.drainOutgoing(7)).empty());
     sender.send(payload(2));
-    EXPECT_EQ(envelopeSeqs(sender.drainOutgoing(7)), (std::vector<std::uint64_t>{1, 2}));
+    EXPECT_EQ(entrySeqs(sender.drainOutgoing(7)), (std::vector<std::uint64_t>{1, 2}));
 }
 
 TEST(ReliableStreamSameTickTest, ASecondCallSendsTheCappedOutTimeoutsAndRepeatsNothing) {
@@ -1126,9 +1150,9 @@ TEST(ReliableStreamSameTickTest, ASecondCallSendsTheCappedOutTimeoutsAndRepeatsN
     ReliableStream sender(config);
     for (std::uint64_t i = 1; i <= 5; ++i) sender.send(payload(i));
     for (std::int64_t t = 0; t <= 4; ++t) (void)sender.drainOutgoing(t);
-    EXPECT_EQ(envelopeSeqs(sender.drainOutgoing(24)), (std::vector<std::uint64_t>{1, 2, 3}));
-    EXPECT_EQ(envelopeSeqs(sender.drainOutgoing(24)), (std::vector<std::uint64_t>{4, 5}));
-    EXPECT_TRUE(envelopeSeqs(sender.drainOutgoing(24)).empty());
+    EXPECT_EQ(entrySeqs(sender.drainOutgoing(24)), (std::vector<std::uint64_t>{1, 2, 3}));
+    EXPECT_EQ(entrySeqs(sender.drainOutgoing(24)), (std::vector<std::uint64_t>{4, 5}));
+    EXPECT_TRUE(entrySeqs(sender.drainOutgoing(24)).empty());
 }
 
 }  // namespace

@@ -1781,6 +1781,7 @@ cc_test(
         "//src/unbound/client:game_client",
         "//src/unbound/net",
         "//src/unbound/net:messages",
+        "//src/unbound/net:reliable_bundle",
         "//src/unbound/net:reliable_stream",
         "//src/unbound/server:game_host",
         "//src/unbound/testing:map_fixtures",
@@ -1807,6 +1808,7 @@ cc_test(
     deps = [
         ":joiner_link",
         "//src/unbound/net:messages",
+        "//src/unbound/net:reliable_bundle",
         "//src/unbound/net:reliable_stream",
         "//unbound/kinematics:tuning",
         "//unbound/state:controls",

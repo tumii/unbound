@@ -14,6 +14,7 @@
 
 #include "src/unbound/net/loopback_link.hpp"
 #include "src/unbound/net/messages.hpp"
+#include "src/unbound/net/reliable_bundle.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
@@ -50,9 +51,9 @@ struct RttRig {
     std::map<std::int64_t, std::set<std::uint8_t>> parts;
     std::set<std::int64_t> acked_ticks;
     std::vector<std::int64_t> owed_snapshot_acks;
-    // K_reliable envelopes per seq.
-    std::map<std::uint64_t, int> envelopes;
-    // Seq -> rig tick of its first envelope.
+    // Copies (bundle entries) per seq.
+    std::map<std::uint64_t, int> copies;
+    // Seq -> rig tick of its first copy.
     std::map<std::uint64_t, std::int64_t> first_seen;
     std::vector<std::vector<std::byte>> last_arrivals;
 
@@ -71,8 +72,9 @@ struct RttRig {
             try {
                 switch (messageType(dg)) {
                     case MessageType::k_reliable: {
-                        std::uint64_t const seq = decodeReliable(dg).seq;
-                        if (envelopes[seq]++ == 0) first_seen[seq] = tick;
+                        for (ReliableEntry const& entry : decodeReliableBundle(dg).entries) {
+                            if (copies[entry.seq]++ == 0) first_seen[entry.seq] = tick;
+                        }
                         break;
                     }
                     case MessageType::k_snapshot_part: {
@@ -266,7 +268,7 @@ TEST_P(GameHostExactlyOnceTest, PayloadsFirstSentWithTheEstimateInPlaceReachTheJ
     for (auto const& [seq, first] : rig.first_seen) {
         if (first <= *estimate_tick + d) continue;
         ++counted;
-        EXPECT_EQ(rig.envelopes.at(seq), 1) << "seq " << seq << " first seen at " << first;
+        EXPECT_EQ(rig.copies.at(seq), 1) << "seq " << seq << " first seen at " << first;
     }
     EXPECT_GE(counted, 30U);
 }
@@ -290,7 +292,10 @@ TEST(GameHostRttTest, PollAcksAJoinersReliablePayloadBeforeTheTick) {
     rig.receive();
     bool ack_seen = false;
     for (std::vector<std::byte> const& dg : rig.last_arrivals) {
-        if (messageType(dg) == MessageType::k_reliable_ack) ack_seen = true;
+        if (messageType(dg) == MessageType::k_reliable &&
+            decodeReliableBundle(dg).entries.empty()) {
+            ack_seen = true;
+        }
     }
     EXPECT_TRUE(ack_seen);
     EXPECT_EQ(rig.stream.unackedCount(), 0U) << "the ack covers the payload, without a tick()";

@@ -13,6 +13,7 @@
 #include "src/unbound/client/game_client.hpp"
 #include "src/unbound/net/loopback_link.hpp"
 #include "src/unbound/net/messages.hpp"
+#include "src/unbound/net/reliable_bundle.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/session/joiner_link.hpp"
@@ -101,10 +102,11 @@ std::uint64_t join(GameHost& host, LoopbackLink& link, Loadout const& loadout,
 
 bool carriesFire(std::vector<std::byte> const& dg) {
     if (messageType(dg) != MessageType::k_reliable) return false;
-    std::vector<std::byte> const inner = decodeReliable(dg).inner;
-    if (messageType(inner) != MessageType::k_actions) return false;
-    for (AgentAction const& a : decodeActions(inner)) {
-        if (a.kind == ActionKind::k_fire) return true;
+    for (ReliableEntry const& entry : decodeReliableBundle(dg).entries) {
+        if (messageType(entry.bytes) != MessageType::k_actions) continue;
+        for (AgentAction const& a : decodeActions(entry.bytes)) {
+            if (a.kind == ActionKind::k_fire) return true;
+        }
     }
     return false;
 }
@@ -117,9 +119,9 @@ struct BurstRun {
     bool host_fired = false;
 };
 
-// Joins with `config`, fires once, and drops every copy of the fire's k_actions envelope younger
-// than `drop_younger_than` ticks (age counted from the envelope's first send). With
-// `drop_first_only`, only the first copy is dropped.
+// Joins with `config`, fires once, and drops every bundle carrying a copy of the fire's k_actions
+// entry younger than `drop_younger_than` ticks (age counted from the entry's first send). With
+// `drop_first_only`, only the first such bundle is dropped.
 BurstRun runBurst(ReliableStreamConfig const& config, std::int64_t drop_younger_than,
                   bool drop_first_only = false) {
     BurstRun run;

@@ -123,8 +123,8 @@ inline constexpr std::size_t k_joined_client_max_resends_per_drain = 64;
 /// \detail early_resend_offsets = k_joined_client_early_resend_offsets, ride_along_expired true,
 ///   initial_rto_ticks, min_rto_ticks and max_rto_ticks the three k_joined_client_*_rto_ticks
 ///   values, max_resends_per_drain = k_joined_client_max_resends_per_drain (64, not the default
-///   16), every other field (max_outbox, receive_window, max_reorder_bytes) the
-///   ReliableStreamConfig default. Pure.
+///   16), every other field (max_outbox, receive_window, max_reorder_bytes, max_bundle_bytes,
+///   max_payload_bytes) the ReliableStreamConfig default. Pure.
 [[nodiscard]] ReliableStreamConfig joinedClientReliableConfig();
 
 /// \brief A ping round trip in whole ticks, rounded up: `ceil(sample_ns / k_physics_tick_ns)`.
@@ -136,7 +136,7 @@ inline constexpr std::size_t k_joined_client_max_resends_per_drain = 64;
 ///   `link.connection_lost || link.map_wait_hello_sent`. Pure.
 /// \detail True after a declared outage or a re-Hello sent while awaiting a map-change Welcome:
 ///   the host resets its stream for us on that Hello, and the client resets its own at the
-///   Welcome. While true the client neither unwraps k_reliable envelopes nor drains its reliable
+///   Welcome. While true the client neither unwraps k_reliable bundles nor drains its reliable
 ///   stream. `awaiting_map_welcome` alone gives false: a map change keeps the stream.
 [[nodiscard]] bool awaitsReliableRestart(JoinerLink const& link);
 

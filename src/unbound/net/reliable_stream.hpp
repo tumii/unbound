@@ -10,23 +10,25 @@
 #include <utility>
 #include <vector>
 
+#include "src/unbound/net/fragment.hpp"
 #include "src/unbound/net/messages.hpp"
+#include "src/unbound/net/reliable_bundle.hpp"
 
 namespace unbound {
 
 /// \brief The default receive window: how far past the highest contiguous delivered seq an
-///   arriving envelope may be and still be buffered.
+///   arriving entry may be and still be buffered.
 /// \detail At least the sender's outbox cap (ReliableStreamConfig::max_outbox, 1024 on both
-///   ends): an honest sender never has more unacked payloads than that, so its seqs always land
+///   ends): an honest sender never has more unacked seqs than that, so its seqs always land
 ///   inside the window. A seq beyond it can only come from a hostile or broken peer and is dropped
 ///   (still acked), so the reorder buffer holds at most this many entries.
 inline constexpr std::uint64_t k_reliable_receive_window = 1024;
 
-/// \brief The default cap on the summed inner bytes the reorder buffer holds for out-of-order
+/// \brief The default cap on the summed entry bytes the reorder buffer holds for out-of-order
 ///   arrivals (256 KiB).
 /// \detail Honest reliable traffic in a gap is a handful of small messages, far below it. An
-///   out-of-order envelope that would push the total past it is dropped (still acked) and comes
-///   back with the sender's next resend; the next in-order envelope is always accepted, so the
+///   out-of-order entry that would push the total past it is dropped (still acked) and comes
+///   back with the sender's next resend; the next in-order entry is always accepted, so the
 ///   cap can never stall delivery.
 inline constexpr std::size_t k_reliable_max_reorder_bytes = 256 * 1024;
 
@@ -50,8 +52,12 @@ struct RttEstimate {
 
 /// \brief Timing and size knobs for one endpoint's reliable sub-stream.
 /// \detail Time is counted in whole ticks supplied by the caller; this layer never reads a clock.
+///   Every count below is per seq: a payload takes one seq per chunk (ReliableStream::send), and a
+///   copy is one entry of one seq in one bundle.
 /// \pre `1 <= min_rto_ticks <= initial_rto_ticks <= max_rto_ticks`; `early_resend_offsets` is
-///   strictly increasing and every entry is at least 1; `max_resends_per_drain >= 1`. A violated
+///   strictly increasing and every entry is at least 1; `max_resends_per_drain >= 1`;
+///   `k_reliable_single_payload_overhead_bytes < max_bundle_bytes <=
+///   k_reliable_single_payload_overhead_bytes + 8191`. A violated
 ///   precondition is a programming error: delivery stays in order and nothing throws, but the
 ///   resend timing is unspecified.
 struct ReliableStreamConfig {
@@ -62,13 +68,14 @@ struct ReliableStreamConfig {
     /// \brief Ceiling of the computed timeout, of the backed-off timeout and of every round-trip
     ///   sample.
     std::int64_t max_rto_ticks = 100;
-    /// \brief Ages after its first send, in ticks, at which an unacked payload goes out again
+    /// \brief Ages after its first send, in ticks, at which an unacked seq goes out again
     ///   whatever the timeout. Empty: none.
-    /// \detail While a payload has offsets left it gets neither a fast retransmit nor a timeout
+    /// \detail While a seq has offsets left it gets neither a fast retransmit nor a timeout
     ///   resend; after its last offset its timeout runs from that copy. Never capped.
     std::vector<std::int64_t> early_resend_offsets;
-    /// \brief Hard cap on unacked payloads.
-    /// \detail Past it a new payload is refused (send returns false and refusedSends counts it):
+    /// \brief Hard cap on unacked seqs (a chunked payload holds one per chunk).
+    /// \detail A new payload whose seqs do not fit under it is refused whole (send returns false
+    ///   and refusedSends counts it):
     ///   a peer this far behind is gone, not merely lagging, and the outbox must stay bounded.
     std::size_t max_outbox = 1024;
     /// \brief See k_reliable_receive_window; must be at least the peer's max_outbox.
@@ -76,30 +83,37 @@ struct ReliableStreamConfig {
     /// \brief See k_reliable_max_reorder_bytes.
     std::size_t max_reorder_bytes = k_reliable_max_reorder_bytes;
     /// \brief The most timeout resends and ride-along copies, together, one clocked call sends.
-    /// \detail They go oldest first; a due payload past the cap stays due for the next call, a
+    /// \detail They go oldest first; a due seq past the cap stays due for the next call, a
     ///   ride-along candidate past it misses the call. First sends, early-schedule copies, the fast
     ///   retransmit and the ack never count against it, so neither a new payload nor a scheduled
     ///   copy is ever held back.
     std::size_t max_resends_per_drain = 16;
-    /// \brief Whether a payload past its last early_resend_offsets entry rides along with a
-    ///   younger payload's first send or early copy.
-    /// \detail True: in a clocked call in which some payload sends its first send or an
-    ///   early-schedule copy (drainOutgoing rule 1 or 2), every older unacked payload that has used
-    ///   all its offsets, gets no other datagram in this call and has not gone out at this call's
+    /// \brief Whether a seq past its last early_resend_offsets entry rides along with a
+    ///   younger seq's first send or early copy.
+    /// \detail True: in a clocked call in which some seq sends its first send or an
+    ///   early-schedule copy (drainOutgoing rule 1 or 2), every older unacked seq that has used
+    ///   all its offsets, gets no other copy in this call and has not gone out at this call's
     ///   tick already (in an earlier call with the same `now_ticks`) goes out too (rule 4 (b)),
     ///   oldest first, sharing max_resends_per_drain with the timeout resends. False: such a
-    ///   payload goes out only by the fast retransmit or its timeout. With an empty
+    ///   seq goes out only by the fast retransmit or its timeout. With an empty
     ///   early_resend_offsets the flag has no effect.
     bool ride_along_expired = false;
+    /// \brief The most bytes one bundle drainOutgoing or drainAck returns takes.
+    /// \detail The default never needs fragmenting by UdpChannel.
+    std::size_t max_bundle_bytes = k_max_whole_payload_bytes;
+    /// \brief The largest payload send accepts and the largest one onBundle reassembles.
+    std::size_t max_payload_bytes = k_max_message_bytes;
 };
 
 /// \brief A payload-agnostic reliable, ordered sub-stream over the unreliable
 ///   Channel seam, symmetric in both directions: each endpoint owns one instance
 ///   holding both halves.
-/// \detail Sender: every payload gets a monotonic seq and stays in the outbox
-///   until the peer's cumulative ack covers it. Receiver: out-of-order arrivals
-///   inside the receive window and the reorder byte cap are buffered, duplicates
-///   dropped, and payloads delivered in strict send order.
+/// \detail Sender: every payload gets one monotonic seq per chunk and each seq stays in the
+///   outbox until the peer's cumulative ack covers it. The copies one clocked call sends travel
+///   packed in k_reliable bundles (net/reliable_bundle.hpp), each carrying the stream epoch and
+///   this end's cumulative ack. Receiver: out-of-order entries inside the receive window and the
+///   reorder byte cap are buffered, duplicates dropped, chunks reassembled, and payloads
+///   delivered whole in strict send order.
 ///
 ///   Payloads are opaque inner datagrams -- in practice a complete message the
 ///   receiver re-dispatches, so a message becomes reliable by routing it here
@@ -107,97 +121,125 @@ struct ReliableStreamConfig {
 class ReliableStream {
    public:
     ReliableStream() = default;
-    explicit ReliableStream(ReliableStreamConfig config) : m_config(std::move(config)) {}
+    /// \brief A stream with `config` and stream epoch `epoch`.
+    /// \param epoch The stream epoch every bundle it sends carries and every bundle it accepts must
+    ///   carry.
+    explicit ReliableStream(ReliableStreamConfig config, std::uint32_t epoch = 0)
+        : m_config(std::move(config)), m_epoch(epoch) {}
 
     /// \brief Queue one payload for reliable, in-order delivery to the peer.
-    /// \detail Returns false, queueing nothing, when the outbox already holds
-    ///   ReliableStreamConfig::max_outbox unacked payloads; every such refusal is counted in
-    ///   refusedSends.
+    /// \detail The payload takes chunkCount(payload.size()) consecutive seqs; every chunk but the
+    ///   last is flagged `more`, each chunk holds max_bundle_bytes -
+    ///   k_reliable_single_payload_overhead_bytes bytes except the last, which holds the rest (an
+    ///   empty payload is one empty entry). Returns false, queueing nothing and counting one in
+    ///   refusedSends, when payload.size() > max_payload_bytes or outboxRoom() < that count.
     bool send(std::vector<std::byte> payload);
 
-    /// \brief Ingest one k_reliable datagram; returns the payloads it completed,
-    ///   in send order (empty when it only filled a gap or was a duplicate).
-    /// \detail Every envelope makes an ack due. An envelope at or below deliveredSeq is a
-    ///   duplicate. One more than receive_window seqs past deliveredSeq is dropped unbuffered.
-    ///   An out-of-order one (above deliveredSeq + 1) whose inner bytes would push the reorder
-    ///   buffer's total past max_reorder_bytes is dropped unbuffered too; deliveredSeq + 1 itself
-    ///   is always taken. Throws like every other decoder on a malformed or mistyped datagram.
-    [[nodiscard]] std::vector<std::vector<std::byte>> onReliable(
+    /// \brief The seqs a payload of `payload_bytes` takes: max(1, ceil(payload_bytes / chunk)),
+    ///   chunk = max_bundle_bytes - k_reliable_single_payload_overhead_bytes. Pure.
+    [[nodiscard]] std::size_t chunkCount(std::size_t payload_bytes) const;
+
+    /// \brief Ingest one k_reliable datagram; returns the payloads it completed, whole, in send
+    ///   order (empty when it only filled a gap, carried duplicates or no entries, or was foreign).
+    /// \detail A bundle whose epoch differs from epoch() is dropped whole: nothing delivered, no
+    /// ack
+    ///   made due, its ack retires nothing and is no ack arrival; foreignBundles() counts it.
+    ///   Otherwise, first its ack is applied. It is clock-free; its effects that need a time are
+    ///   applied at the next clocked call (drainOutgoing or drainAck), whose `now_ticks` becomes
+    ///   this bundle's ack arrival tick:
+    ///   - It retires every unacked seq up to the ack; an ack at or below the newest already
+    ///     retired seq retires nothing.
+    ///   - One that retires at least one seq resets the backoff shift to 0 at once.
+    ///   - Karn's rule: when every seq it retires went out exactly once (one copy: no early copy,
+    ///     fast retransmit or timeout resend), the first-send tick of the newest one it retires is
+    ///     held; the next clocked call feeds `now_ticks - that tick` to the estimator exactly as
+    ///     addRttSample would. A later clean ack before that call replaces the held tick. An ack
+    ///     that retires a seq never drained, or any resent one, holds nothing of its own and
+    ///     leaves a tick already held by an earlier clean ack in place.
+    ///   - Every such bundle, retiring or not and with or without entries, counts as an ack
+    ///     arrival for the fast-retransmit rule (see drainOutgoing).
+    ///   Then each entry, in bundle order: at or below deliveredSeq a duplicate; more than
+    ///   receive_window past it dropped unbuffered; above deliveredSeq + 1 and pushing the
+    ///   buffered bytes past max_reorder_bytes dropped unbuffered (deliveredSeq + 1 itself is
+    ///   always taken); otherwise buffered (a seq already buffered keeps its first copy).
+    ///   Buffered entries from deliveredSeq + 1 on are taken in order, each advancing
+    ///   deliveredSeq; each appends to the pending payload, and one without `more` completes it,
+    ///   which is returned. A bundle with at least one entry (duplicates and dropped ones
+    ///   included) makes an ack due; one with none never does, so two idle peers never trade
+    ///   acks. An entry that would grow the pending payload past max_payload_bytes discards that
+    ///   payload: nothing is returned for it, and the entries taken after it up to and including
+    ///   the first one without `more` (that entry itself when it has no `more`) are discarded too;
+    ///   delivery continues with the next payload. Only a broken or hostile peer sends such a
+    ///   payload.
+    /// \throws std::runtime_error as decodeReliableBundle; a bundle that throws changes nothing.
+    [[nodiscard]] std::vector<std::vector<std::byte>> onBundle(
         std::vector<std::byte> const& datagram);
 
-    /// \brief Ingest one k_reliable_ack datagram, retiring everything it covers.
-    /// \detail Clock-free; its effects that need a time are applied at the next clocked call
-    ///   (drainOutgoing or drainAck), whose `now_ticks` becomes this ack's arrival tick:
-    ///   - Karn's rule: when every payload it retires went out exactly once (one datagram: no
-    ///     early copy, fast retransmit or timeout resend), the first-send tick of the newest one it
-    ///     retires is held; the next clocked call feeds `now_ticks - that tick` to the estimator
-    ///     exactly as addRttSample would. A later clean ack before that call replaces the held
-    ///     tick. An ack that retires a payload never drained, or any resent one, holds nothing
-    ///     of its own and leaves a tick already held by an earlier clean ack in place.
-    ///   - An ack that retires at least one payload resets the backoff shift to 0 at once.
-    ///   - Every ack datagram, retiring or not, counts as an ack arrival for the fast-retransmit
-    ///     rule (see drainOutgoing).
-    ///   An ack at or below the newest already retired seq retires nothing. Throws like every
-    ///   other decoder on a malformed or mistyped datagram.
-    void onReliableAck(std::vector<std::byte> const& datagram);
-
-    /// \brief Route one datagram off the Channel: envelopes and acks are
-    ///   consumed here and any inner datagrams they complete are appended to
-    ///   `out`; every other datagram is appended unchanged.
+    /// \brief Route one datagram off the Channel: a k_reliable bundle goes to onBundle and the
+    ///   payloads it completes are appended to `out`; every other datagram is appended unchanged.
     /// \detail The caller then dispatches `out` through its normal message
     ///   switch, so reliable and unreliable arrivals take one path. Inner
-    ///   datagrams are never unwrapped again (no nesting). An ack it consumes behaves as
-    ///   onReliableAck.
+    ///   datagrams are never unwrapped again (no nesting).
+    /// \throws std::runtime_error as onBundle for a k_reliable datagram, and as messageType for
+    ///   an empty datagram or an unknown type byte.
     void unwrap(std::vector<std::byte> datagram, std::vector<std::vector<std::byte>>* out);
 
-    /// \brief The datagrams to hand to Channel::send this tick.
+    /// \brief The bundles to hand to Channel::send this tick.
     /// \pre `now_ticks` is at least the value of every earlier drainOutgoing or drainAck call on
     ///   this stream since construction or reset(). A smaller value is a programming error: no
     ///   throw, negative ages count as not due, samples clamp to 0.
     /// \detail First, every ack ingested since the previous clocked call takes `now_ticks` as its
-    ///   arrival tick, and a held Karn sample is fed. Then each unacked payload, in seq order,
-    ///   gets at most one datagram, by the first rule that applies:
+    ///   arrival tick, and a held Karn sample is fed. Then each unacked seq (a payload or one chunk
+    ///   of it), in seq order, gets at most one copy, by the first rule that applies:
     ///   1. never sent: its first send; `now_ticks` becomes its first-send tick (see
     ///      oldestUnackedFirstSent). Uncapped.
     ///   2. early_resend_offsets left and its age `now_ticks - first-send tick` has reached the
     ///      next one: one copy, and every offset not above the age is used up. Uncapped.
     ///   3. it is the front (lowest unacked seq), it went out exactly once, it was never fast
-    ///      retransmitted, rttEstimate() has a value, the payload right after it went out at tick
+    ///      retransmitted, rttEstimate() has a value, the seq right after it went out at tick
     ///      t and some ack arrived at a tick above t, and its age exceeds
     ///      `srtt + max(k_reliable_rto_granularity_ticks, rttvar)`: one fast retransmit. At most
-    ///      once per payload. Uncapped; leaves the backoff shift alone. Checked before rule 4, so
+    ///      once per seq. Uncapped; leaves the backoff shift alone. Checked before rule 4, so
     ///      when both apply in one call the copy is the fast retransmit.
     ///   4. no offsets left, and either (a) `now_ticks - last send >= min(rtoTicks() << shift,
     ///      max_rto_ticks)` (a timeout resend), or (b) ride_along_expired is set,
-    ///      early_resend_offsets is not empty, a payload with a higher seq sends a rule-1 or
-    ///      rule-2 datagram in this call, and its own last send is before `now_ticks` (a
-    ///      ride-along copy): one copy, while fewer than max_resends_per_drain rule-4 copies went
-    ///      out in this call, taken in seq order. A due payload past the cap stays due; a
-    ///      ride-along candidate past it misses this call. A call whose rule-4 copies include the
-    ///      front payload with its timeout due raises the shift by one, up to
-    ///      k_reliable_max_backoff_shift, effective from the next call (every payload in this call
-    ///      is judged with the shift the call started with); a ride-along copy of a payload whose
-    ///      timeout is not due leaves the shift alone.
-    ///   Every datagram sets the payload's last-send tick to `now_ticks` and counts as a send for
-    ///   Karn's rule. So a second call with the same `now_ticks` never repeats a payload's
-    ///   datagram: its early offsets up to that age are used up (rule 2), its fast retransmit is
+    ///      early_resend_offsets is not empty, a seq above it sends a rule-1 or rule-2 copy in
+    ///      this call, and its own last send is before `now_ticks` (a ride-along copy): one copy,
+    ///      while fewer than max_resends_per_drain rule-4 copies went out in this call, taken in
+    ///      seq order. A due seq past the cap stays due; a ride-along candidate past it misses
+    ///      this call. A call whose rule-4 copies include the front seq with its timeout due
+    ///      raises the shift by one, up to k_reliable_max_backoff_shift, effective from the next
+    ///      call (every seq in this call is judged with the shift the call started with); a
+    ///      ride-along copy of a seq whose timeout is not due leaves the shift alone.
+    ///   Every copy sets the seq's last-send tick to `now_ticks` and counts as a send for
+    ///   Karn's rule. So a second call with the same `now_ticks` never repeats a seq's
+    ///   copy: its early offsets up to that age are used up (rule 2), its fast retransmit is
     ///   spent (rule 3), its timeout runs from `now_ticks` again (rule 4 (a), the timeout being at
-    ///   least 1) and rule 4 (b) skips it; a younger payload's first send in that second call
-    ///   still pulls along expired payloads that did not go out in the first. The payload datagrams
-    ///   come in seq order; last comes the cumulative ack when one is owed (uncapped). With an
-    ///   empty early_resend_offsets, a payload that went out once gets another datagram only at a
-    ///   call where its age exceeds `srtt + max(k_reliable_rto_granularity_ticks, rttvar)` (rule 3:
-    ///   the front, with an estimate) or reaches `min(rtoTicks() << shift, max_rto_ticks)` (rule
-    ///   4), so on a peer whose ack retires every payload before such a call every payload goes out
-    ///   exactly once. With ride_along_expired, on a peer that acks every payload before its age
-    ///   exceeds the last offset, no ride-along copy is ever sent.
+    ///   least 1) and rule 4 (b) skips it; a younger seq's first send in that second call
+    ///   still pulls along expired seqs that did not go out in the first. With an empty
+    ///   early_resend_offsets, a seq that went out once gets another copy only at a call where
+    ///   its age exceeds `srtt + max(k_reliable_rto_granularity_ticks, rttvar)` (rule 3: the
+    ///   front, with an estimate) or reaches `min(rtoTicks() << shift, max_rto_ticks)` (rule 4),
+    ///   so on a peer whose ack retires every seq before such a call every seq goes out exactly
+    ///   once. With ride_along_expired, on a peer that acks every seq before its age exceeds the
+    ///   last offset, no ride-along copy is ever sent.
+    ///
+    ///   Packing: the call's copies, in seq order, fill bundles greedily: a copy joins the open
+    ///   bundle when the bundle's encoded size with it stays at most max_bundle_bytes, else it
+    ///   opens the next one. Every bundle carries epoch() and deliveredSeq() as its ack, the
+    ///   bundles come in seq order of their entries, and every bundle is at most
+    ///   max_bundle_bytes. An owed ack is cleared by the first bundle; when an ack is owed and no
+    ///   copy goes out, the result is exactly one bundle with no entries; with no copy and no
+    ///   owed ack the result is empty. So no call returns both an entry-carrying bundle and an
+    ///   entry-less one.
     [[nodiscard]] std::vector<std::vector<std::byte>> drainOutgoing(std::int64_t now_ticks);
 
-    /// \brief The owed cumulative ack alone, or nullopt when none is owed.
+    /// \brief The owed ack as one bundle with no entries (epoch(), deliveredSeq()), or nullopt
+    ///   when none is owed.
     /// \pre As drainOutgoing's for `now_ticks`.
     /// \detail Times the acks ingested since the previous clocked call and feeds a held Karn
-    ///   sample exactly as drainOutgoing does, then returns the ack and clears the debt. Sends no
-    ///   payload, first sends included: the next drainOutgoing sends them.
+    ///   sample exactly as drainOutgoing does, then returns the bundle and clears the debt. Sends
+    ///   no payload copy, first sends included: the next drainOutgoing sends them.
     [[nodiscard]] std::optional<std::vector<std::byte>> drainAck(std::int64_t now_ticks);
 
     /// \brief Feed one round-trip sample measured outside the stream (a ping echo, a snapshot
@@ -216,45 +258,69 @@ class ReliableStream {
     ///   max_rto_ticks)`.
     [[nodiscard]] std::int64_t rtoTicks() const;
 
-    /// \brief The tick (as passed to drainOutgoing) the oldest unacked payload first went out.
-    /// \detail nullopt when the outbox is empty or its oldest payload has not been drained yet.
-    ///   Advances when an ack retires that payload; resends never change it; reset() makes it
+    /// \brief The tick (as passed to drainOutgoing) the oldest unacked seq first went out.
+    /// \detail nullopt when the outbox is empty or its oldest seq has not been drained yet.
+    ///   Advances when an ack retires that seq; resends never change it; reset() makes it
     ///   nullopt.
     [[nodiscard]] std::optional<std::int64_t> oldestUnackedFirstSent() const;
 
-    /// \brief How many more payloads send would accept now: max_outbox - unackedCount().
+    /// \brief How many more seqs send would accept now: max_outbox - unackedCount().
     [[nodiscard]] std::size_t outboxRoom() const;
 
     /// Highest contiguous seq delivered to the application -- what we ack.
     [[nodiscard]] std::uint64_t deliveredSeq() const { return m_delivered_seq; }
+    /// \brief Unacked seqs in the outbox (a chunked payload holds one per chunk).
     [[nodiscard]] std::size_t unackedCount() const { return m_outbox.size(); }
-    /// \brief Payloads send refused because the outbox was full, since construction (reset keeps
-    ///   the count).
+    /// \brief Payloads send refused (too large, or their seqs did not fit the outbox), since
+    ///   construction (reset keeps the count).
     [[nodiscard]] std::uint64_t refusedSends() const { return m_refused_sends; }
-    /// \brief Out-of-order payloads held for a gap to fill, and their summed inner bytes.
+    /// \brief Out-of-order entries held for a gap to fill, and their summed entry bytes.
     [[nodiscard]] std::size_t reorderedCount() const { return m_reorder_buffer.size(); }
     [[nodiscard]] std::size_t reorderedBytes() const { return m_reorder_bytes; }
 
+    /// \brief The epoch this stream sends and accepts.
+    [[nodiscard]] std::uint32_t epoch() const { return m_epoch; }
+    /// \brief Bundles onBundle dropped for another epoch, since construction (reset keeps it).
+    [[nodiscard]] std::uint64_t foreignBundles() const { return m_foreign_bundles; }
+
     /// \brief Drop both halves' state, so a (re)connecting peer never inherits a backlog, a
-    ///   sequence number or a round-trip estimate from the previous session.
-    /// \detail Also clears the estimate, the backoff shift, a held Karn sample and the ack
-    ///   arrival record. refusedSends survives.
-    void reset();
+    ///   sequence number or a round-trip estimate from the previous session, and take `epoch`.
+    /// \detail Also clears the estimate, the backoff shift, a held Karn sample, the ack
+    ///   arrival record, the pending payload and its discard state. refusedSends and
+    ///   foreignBundles survive.
+    void reset(std::uint32_t epoch = 0);
 
    private:
     struct Pending {
         std::uint64_t seq = 0;
-        std::vector<std::byte> payload;
-        // Tick of the last datagram carrying it; nullopt until it first goes out.
+        // This seq's chunk of its payload.
+        std::vector<std::byte> bytes;
+        // The payload continues in seq + 1.
+        bool more = false;
+        // Tick of the last copy carrying it; nullopt until it first goes out.
         std::optional<std::int64_t> last_sent_tick;
         // Tick of the first send; nullopt until it first goes out, never changed by a resend.
         std::optional<std::int64_t> first_sent_tick;
-        // Datagrams that carried it: first send, early copies, fast retransmit, timeout resends.
+        // Copies that carried it: first send, early copies, fast retransmit, timeout resends.
         std::uint32_t sends = 0;
         // Index of the next early_resend_offsets entry still to send.
         std::size_t next_offset = 0;
         bool fast_resent = false;
     };
+
+    /// \brief A received entry waiting in the reorder buffer.
+    struct Received {
+        std::vector<std::byte> bytes;
+        bool more = false;
+    };
+
+    /// \brief The ack half of onBundle: retires the outbox up to `acked_seq`, resets the backoff,
+    ///   holds a Karn sample and records an ack arrival, as onBundle documents.
+    void applyAck(std::uint64_t acked_seq);
+
+    /// \brief Appends one in-order entry to the pending payload; a completed payload goes to
+    ///   `delivered`, an oversized one is discarded as onBundle documents.
+    void takeInOrder(Received received, std::vector<std::vector<std::byte>>* delivered);
 
     /// \brief The timing step of every clocked call: the acks ingested since the previous one
     ///   take `now_ticks` as their arrival tick, and a held Karn sample is fed as
@@ -262,22 +328,28 @@ class ReliableStream {
     void timeIngestedAcks(std::int64_t now_ticks);
 
     ReliableStreamConfig m_config;
+    std::uint32_t m_epoch = 0;
     std::deque<Pending> m_outbox;
     std::uint64_t m_next_seq = 1;
     std::uint64_t m_delivered_seq = 0;
-    std::map<std::uint64_t, std::vector<std::byte>> m_reorder_buffer;
+    std::map<std::uint64_t, Received> m_reorder_buffer;
     std::size_t m_reorder_bytes = 0;
+    // The in-order chunks of the payload being reassembled.
+    std::vector<std::byte> m_pending_payload;
+    // An oversized payload is being discarded until its entry without `more`.
+    bool m_discarding = false;
     std::uint64_t m_refused_sends = 0;
+    std::uint64_t m_foreign_bundles = 0;
     std::optional<RttEstimate> m_rtt;
     int m_backoff_shift = 0;
-    // First-send tick of the newest payload the latest clean ack retired, until the next clocked
+    // First-send tick of the newest seq the latest clean ack retired, until the next clocked
     // call turns it into a sample.
     std::optional<std::int64_t> m_karn_first_sent;
-    // An ack datagram arrived since the previous clocked call.
+    // A bundle of this epoch (and so an ack) arrived since the previous clocked call.
     bool m_ack_untimed = false;
-    // Arrival tick of the latest ack datagram, as timed by a clocked call.
+    // Arrival tick of the latest ack, as timed by a clocked call.
     std::optional<std::int64_t> m_latest_ack_tick;
-    // Set by any arriving envelope (including duplicates, so a lost ack heals
+    // Set by any arriving bundle with entries (including duplicates, so a lost ack heals
     // on the sender's next resend).
     bool m_ack_due = false;
 };

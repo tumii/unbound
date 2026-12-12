@@ -18,6 +18,7 @@
 #include "gtest/gtest.h"
 #include "src/unbound/net/loopback_link.hpp"
 #include "src/unbound/net/messages.hpp"
+#include "src/unbound/net/reliable_bundle.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
@@ -48,8 +49,8 @@ constexpr int k_fill_lines = 1100;
 constexpr int k_withhold_ticks = 200;
 
 // The test-side client: its endpoint, its own reliable stream, and every inner message it has
-// received in arrival order. While `acking` is false its stream's acks are dropped, everything
-// else it sends (its own reliable requests) still goes out.
+// received in arrival order. While `acking` is false its stream's acks are dropped (bare acks
+// are not sent, and the bundles carrying its own reliable requests still go out with ack 0).
 struct Client {
     Channel* link = nullptr;
     ReliableStream stream;
@@ -68,7 +69,12 @@ void pump(Client& c) {
         }
     }
     for (std::vector<std::byte>& out : c.stream.drainOutgoing(++c.now_ticks)) {
-        if (!c.acking && messageType(out) == MessageType::k_reliable_ack) continue;
+        if (!c.acking) {
+            ReliableBundle bundle = decodeReliableBundle(out);
+            if (bundle.entries.empty()) continue;
+            bundle.ack = 0;
+            out = encodeReliableBundle(bundle);
+        }
         c.link->send(std::move(out));
     }
 }
@@ -406,7 +412,8 @@ TEST(GameHostResyncTest, LoadoutChangesWhileOwedArriveOnlyInsideTheRestate) {
     std::size_t const keep_unacked =
         ReliableStreamConfig{}.max_outbox - k_reliable_restate_room / 2;
     ASSERT_GT(r.c.stream.deliveredSeq(), keep_unacked);
-    r.c.link->send(encodeReliableAck(r.c.stream.deliveredSeq() - keep_unacked));
+    r.c.link->send(
+        encodeReliableBundle(ReliableBundle{.ack = r.c.stream.deliveredSeq() - keep_unacked}));
     r.step([&] { changeEgoWeapon(r, weapon::WeaponType::k_pistol); });
     ASSERT_EQ(egoWeapon(r), std::optional{weapon::WeaponType::k_pistol}) << "setup: changed";
     r.run(5);

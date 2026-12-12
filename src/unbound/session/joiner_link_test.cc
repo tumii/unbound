@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "src/unbound/net/messages.hpp"
+#include "src/unbound/net/reliable_bundle.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/controls.hpp"
@@ -204,12 +205,19 @@ std::vector<std::byte> payloadOf(std::uint64_t ordinal) {
     return encodeHitConfirm(HitConfirmData{ordinal, false});
 }
 
-std::vector<std::uint64_t> envelopeSeqs(std::vector<std::vector<std::byte>> const& wire) {
+// The seqs of the entries in the bundles of `wire`, in wire order.
+std::vector<std::uint64_t> entrySeqs(std::vector<std::vector<std::byte>> const& wire) {
     std::vector<std::uint64_t> seqs;
     for (std::vector<std::byte> const& dg : wire) {
-        if (messageType(dg) == MessageType::k_reliable) seqs.push_back(decodeReliable(dg).seq);
+        for (ReliableEntry const& entry : decodeReliableBundle(dg).entries)
+            seqs.push_back(entry.seq);
     }
     return seqs;
+}
+
+// A bundle of epoch 0 carrying only the cumulative ack `ack`.
+std::vector<std::byte> ackBundle(std::uint64_t ack) {
+    return encodeReliableBundle(ReliableBundle{.epoch = 0, .ack = ack});
 }
 
 std::vector<std::int64_t> offsets() {
@@ -238,8 +246,8 @@ std::vector<std::int64_t> singlePayloadAges(std::int64_t until,
     sender.send(payloadOf(1));
     std::vector<std::int64_t> ages;
     for (std::int64_t t = 0; t <= until; ++t) {
-        if (ack_at == t) sender.onReliableAck(encodeReliableAck(1));
-        if (!envelopeSeqs(sender.drainOutgoing(t)).empty()) ages.push_back(t);
+        if (ack_at == t) (void)sender.onBundle(ackBundle(1));
+        if (!entrySeqs(sender.drainOutgoing(t)).empty()) ages.push_back(t);
     }
     return ages;
 }
@@ -311,13 +319,13 @@ std::map<std::uint64_t, std::int64_t> blackoutLatencies(ReliableStreamConfig con
     for (std::int64_t t = 0; t < 600; ++t) {
         bool const blackout = t >= 100 && t <= 129;
         for (auto& dg : back.pop(t)) {
-            if (!(drop_acks && blackout)) sender.onReliableAck(dg);
+            if (!(drop_acks && blackout)) (void)sender.onBundle(dg);
         }
         if (t <= 200) sender.send(payloadOf(static_cast<std::uint64_t>(t) + 1));
         auto out = sender.drainOutgoing(t);
         if (!blackout) forward.push(t, std::move(out));
         for (auto& dg : forward.pop(t)) {
-            for (auto const& inner : receiver.onReliable(dg)) {
+            for (auto const& inner : receiver.onBundle(dg)) {
                 std::uint64_t const ordinal = decodeHitConfirm(inner).target_agent;
                 latency[ordinal] = t - static_cast<std::int64_t>(ordinal - 1);
             }
@@ -365,16 +373,16 @@ TEST(JoinedClientQuietLinkTest, EveryDatagramLeavesAtAgeZeroOrAnOffset) {
     std::vector<std::int64_t> allowed{0};
     for (std::int64_t o : offsets()) allowed.push_back(o);
     for (std::int64_t t = 0; t < 400; ++t) {
-        for (auto& dg : back.pop(t)) sender.onReliableAck(dg);
+        for (auto& dg : back.pop(t)) (void)sender.onBundle(dg);
         if (t < 300) sender.send(payloadOf(static_cast<std::uint64_t>(t) + 1));
         auto out = sender.drainOutgoing(t);
-        for (std::uint64_t seq : envelopeSeqs(out)) {
+        for (std::uint64_t seq : entrySeqs(out)) {
             std::int64_t const age = t - static_cast<std::int64_t>(seq - 1);
             EXPECT_NE(std::find(allowed.begin(), allowed.end(), age), allowed.end())
                 << "seq " << seq << " at age " << age;
         }
         forward.push(t, std::move(out));
-        for (auto& dg : forward.pop(t)) (void)receiver.onReliable(dg);
+        for (auto& dg : forward.pop(t)) (void)receiver.onBundle(dg);
         back.push(t, receiver.drainOutgoing(t));
     }
     EXPECT_EQ(sender.unackedCount(), 0U);
@@ -386,7 +394,7 @@ TEST(JoinedClientFloodTest, ADrainNeverExceedsOneFirstSendEveryOffsetAndTheCap) 
         1 + k_joined_client_early_resend_offsets.size() + k_joined_client_max_resends_per_drain;
     for (std::int64_t t = 0; t < 300; ++t) {
         sender.send(payloadOf(static_cast<std::uint64_t>(t) + 1));
-        EXPECT_LE(sender.drainOutgoing(t).size(), bound) << "tick " << t;
+        EXPECT_LE(entrySeqs(sender.drainOutgoing(t)).size(), bound) << "tick " << t;
     }
 }
 
@@ -412,13 +420,13 @@ TEST(JoinedClientFloodTest, AnAckResetsTheBackoffForTheNextPayload) {
     ReliableStream sender(joinedClientReliableConfig());
     sender.send(payloadOf(1));
     for (std::int64_t t = 0; t <= 300; ++t) (void)sender.drainOutgoing(t);
-    sender.onReliableAck(encodeReliableAck(1));
+    (void)sender.onBundle(ackBundle(1));
     sender.send(payloadOf(2));
     std::int64_t const first = 301;
     std::int64_t const last_offset = first + k_joined_client_early_resend_offsets.back();
     std::optional<std::int64_t> timeout_copy;
     for (std::int64_t t = first; t <= last_offset + k_joined_client_max_rto_ticks; ++t) {
-        if (!envelopeSeqs(sender.drainOutgoing(t)).empty() && t > last_offset && !timeout_copy) {
+        if (!entrySeqs(sender.drainOutgoing(t)).empty() && t > last_offset && !timeout_copy) {
             timeout_copy = t;
         }
     }
