@@ -24,6 +24,7 @@ cc_library(
         "//unbound/game:deployable",
         "//unbound/game:flag",
         "//unbound/game:match_phase",
+        "//unbound/kinematics:late_window",
         "//unbound/kinematics:presentation_fold",
         "//unbound/kinematics:suit",
         "//unbound/kinematics:tuning",
