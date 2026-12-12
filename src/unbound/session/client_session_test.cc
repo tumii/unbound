@@ -40,6 +40,7 @@
 #include "src/unbound/rules/spawn_select.hpp"
 #include "src/unbound/rules/spawn_state.hpp"
 #include "src/unbound/server/game_host.hpp"
+#include "src/unbound/server/input_timing.hpp"
 #include "src/unbound/server/server_command.hpp"
 #include "src/unbound/shell/connect_progress.hpp"
 #include "src/unbound/shell/session_datums.hpp"
@@ -2056,6 +2057,7 @@ TEST(ClientInputLeadSmokeTest, JoinerControlsArriveOnTimeBehindAFiftyMsEachWayLi
     int on_time = 0;
     int measured = 0;
     bool spawned = false;
+    std::vector<JoinerInputTiming> measured_timings;
     {
         std::jthread client(
             runClientThread, &input_buffer, &session_view_buffer, &respawn_buffer, &identity_buffer,
@@ -2087,6 +2089,7 @@ TEST(ClientInputLeadSmokeTest, JoinerControlsArriveOnTimeBehindAFiftyMsEachWayLi
                 continue;
             }
             if (now < measure_from) continue;
+            if (measured == 0) (void)host.takeJoinerInputTimings();  // open the measured window
             WorldInput const* applied = host.lastAppliedInput();
             ++measured;
             if (applied != nullptr && !applied->agent_inputs.empty() &&
@@ -2094,6 +2097,7 @@ TEST(ClientInputLeadSmokeTest, JoinerControlsArriveOnTimeBehindAFiftyMsEachWayLi
                 ++on_time;
             }
         }
+        if (measured == k_measured_ticks) measured_timings = host.takeJoinerInputTimings();
     }  // jthread's destructor requests stop and joins
 
     ASSERT_TRUE(spawned) << "the joiner never spawned behind the delaying link";
@@ -2103,6 +2107,13 @@ TEST(ClientInputLeadSmokeTest, JoinerControlsArriveOnTimeBehindAFiftyMsEachWayLi
               << k_measured_ticks << ")\n";
     EXPECT_GE(fraction, 0.8) << on_time << " of " << k_measured_ticks
                              << " ticks applied the joiner's controls stamped for that tick";
+    // The host's own view of the measured window: the joiner's input datagrams arrive with slack.
+    ASSERT_EQ(measured_timings.size(), 1u);
+    InputSlackStats const& slack = measured_timings[0].window.slack;
+    EXPECT_GT(slack.count, 0);
+    std::optional<std::int64_t> const p50 = slackPercentileTicks(slack, 0.5);
+    ASSERT_TRUE(p50.has_value());
+    EXPECT_GE(*p50, 0) << "median uplink slack in ticks";
 }
 
 /// \brief A host Channel that counts every k_welcome it sends naming a real agent id and drops

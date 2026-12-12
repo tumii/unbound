@@ -1625,6 +1625,7 @@ cc_test(
         "//src/unbound/replay:codec",
         "//src/unbound/replay:recording_session",
         "//src/unbound/server:game_host",
+        "//src/unbound/server:input_timing",
         "//src/unbound/server:server_command",
         "//src/unbound/rules:spawn_select",
         "//src/unbound/sync:serialization",
