@@ -113,6 +113,11 @@ Per-joiner late-input counters and uplink slack percentiles in the serve log and
 MERGED 5ae8882, 1012 unit + 22 smoke pass, unused/dep/docs exit 0.
 Checklist: STATUS unchanged; status/network touched: serve log bullet; issues touched: 26-12-12-03 (Doxygen reflow, stress tick length); PLAYTEST touched: P-NET-49 sub-step "Late input is named"; KEYS unchanged; MAP touched: server `input_timing.hpp`; plan deleted, netcode runway order row touched; worktree removed; journals none.
 
+### PLAN-timing-visibility-b (netcode feels-local #2)
+The client's input lead is now the smoothed round trip rounded up once plus a clamped rttvar margin, and the session's lead anchor is clamped; the stress client stamps the same way. First pass mergeable; nits filed. coder_low 8 / 4.6 min; tester 17 / 2.6 min; reviewer_low 10 / 1.2 min.
+MERGED 146bb10, 1012 unit + 22 smoke pass, unused/dep/docs exit 0.
+Checklist: STATUS unchanged; status/network touched: lead sentence; issues touched: 26-12-12-04 (test literals, inline comments); PLAYTEST unchanged (plan names none); KEYS unchanged; MAP touched: client `input_lead.hpp`, stress entry; plan deleted, runway row touched; worktree removed; journals none.
+
 ## Points of attention
 - From the hit-marker merge on, the developer asked for one lane at a time to save tokens: one plan in flight, its agents in sequence.
 

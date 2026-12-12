@@ -108,6 +108,7 @@ TEST(StampTicksAfterSnapshot, IsCappedAtTwiceTheLeadCap) {
     EXPECT_EQ(stampTicksAfterSnapshot(rt(1e18, 0.0)), 2 * k_lead_cap_ticks);
 }
 
+// ISSUE 26-12-12-04 input_lead tests carry inline comments and margin-factor literals
 TEST(StampTicksAfterSnapshot, VarianceWidensTheMargin) {
     double const t = static_cast<double>(k_tick);
     RoundTripNs const jittery = rt(0.0, 2 * t);  // margin 4
