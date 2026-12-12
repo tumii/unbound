@@ -59,7 +59,8 @@ enum class MessageType : std::uint8_t {
     k_snapshot_ack = 8,   ///< client -> server: tick of the last snapshot it applied
     // 9 is unassigned (k_unassigned_message_types).
     k_player_info = 10,          ///< client -> server: display name + color (join metadata)
-    k_roster = 11,               ///< server -> client: agent_id -> name/color for known players
+    k_roster = 11,               ///< the whole roster, in recordings and the record feed; the
+                                 ///< wire carries k_roster_batch
     k_server_info_request = 12,  ///< anyone -> server: out-of-band browser query
     k_server_info = 13,          ///< server -> querier: name/map/players (never latches)
     k_stats = 14,                ///< the whole scoreboard table, in recordings and the record feed;
@@ -67,7 +68,8 @@ enum class MessageType : std::uint8_t {
     k_session_info = 15,         ///< server -> client: movement clamp + shared respawn delay
     k_hit_confirm = 16,          ///< server -> client: your shot damaged another agent
     // 17 is unassigned (k_unassigned_message_types).
-    k_spawn_markers = 18,  ///< server -> client: agent_id -> chosen spawn for known players
+    k_spawn_markers = 18,  ///< the whole spawn-marker list, in recordings and the record feed;
+                           ///< the wire carries k_spawn_markers_batch
     // 19 and 20 are unassigned (k_unassigned_message_types).
     k_reliable = 21,  ///< both ways: a bundle of reliable payload copies with the sender's
                       ///< cumulative ack, net/reliable_bundle.hpp
@@ -99,7 +101,9 @@ enum class MessageType : std::uint8_t {
     k_poll_action = 47,    ///< client -> server: one PollAction (reliable)
     k_leave = 48,          ///< client -> server: this connection ends (u32 stream epoch), plain
     k_stats_batch = 49,    ///< server -> client: one batch of scoreboard rows (net/row_batches.hpp)
-    k_num_messages,        ///< always keep unnumbered at back
+    k_roster_batch = 50,   ///< server -> client: one batch of roster rows (net/row_batches.hpp)
+    k_spawn_markers_batch = 51,  ///< server -> client: one batch of spawn-marker rows
+    k_num_messages,              ///< always keep unnumbered at back
 };
 
 /// \brief The type bytes inside [k_hello, k_num_messages) that no MessageType names; messageType
@@ -257,8 +261,8 @@ struct MatchStateData {
     // authored). Empty for a map without zones, or before this server has ever called
     // setModeRules. Capped at 255 entries on the wire, like queue above.
     std::vector<std::uint8_t> zone_owners;
-    /// How many `/mode` commands this server has executed since it started (u32 on the wire,
-    /// after zone_owners). Clients react to it advancing, never to its absolute value.
+    /// How many `/mode` commands this server has executed since it started (a varint on the
+    /// wire, after zone_owners). Clients react to it advancing, never to its absolute value.
     std::uint32_t mode_changes = 0;
     /// GameServer::overtime(); one byte after mode_changes; decode throws on a byte >=
     /// k_overtime_kind_count ("net message: invalid overtime kind").
@@ -444,6 +448,7 @@ std::vector<std::byte> encodeSnapshotPart(SnapshotPartHeader const& header,
 std::vector<std::byte> encodePlayerInfo(AgentIdentity const& identity);
 /// \brief A k_roster datagram: u8 count (at most 255; later entries are dropped), then per
 ///   entry u64 `agent_id` little-endian followed by the k_player_info body of that identity.
+///   Recordings and the record feed keep it; peers get k_roster_batch (net/row_batches.hpp).
 std::vector<std::byte> encodeRoster(std::vector<AgentIdentity> const& entries);
 std::vector<std::byte> encodeServerInfoRequest();
 /// \brief k_server_info: the type byte, short-string server_name, short-string map_name,
@@ -566,7 +571,12 @@ VoiceDelivery decodeVoiceLine(std::vector<std::byte> const& datagram);
 /// \brief The epoch a k_leave names. Bytes after it are ignored.
 /// \throws std::runtime_error on a type other than k_leave or fewer than 5 bytes.
 [[nodiscard]] std::uint32_t decodeLeave(std::vector<std::byte> const& datagram);
-/// GameServer's match state; see MatchStateData.
+/// \brief A k_match_state datagram: `u8 mode | u8 phase | zigzag varint phase_ends_ns |
+///   (k_max_teams + 1) x zigzag varint team_scores | varint round_index | u8 team_count |
+///   u8 queue count (at most 255) | queue x varint agent id | u8 zone count (at most 255) |
+///   zones x u8 owner | varint mode_changes | u8 overtime | 3 x u8 suit_cap_thirds |
+///   (k_max_teams + 1) x u8 team_population`, then for team ids 1..k_max_teams in order
+///   `u8 count (at most 255) | count x varint agent id`. Longer lists are cut to their first 255.
 std::vector<std::byte> encodeMatchState(MatchStateData const& state);
 /// \brief The announced sim rules; the client feeds this to
 ///   GameClient::setMatchOverride (a snapshot never carries friendly_fire). k_sim_rules
@@ -600,9 +610,9 @@ std::vector<std::byte> encodeChatLine(ChatLine const& line);
 /// \detail One-shot by nature -- nothing later restates it, so it must not be
 ///   dropped. Decode rejects an unknown kind byte or a truncated payload
 ///   outright. Decode also rejects a k_kill whose value is neither 0 nor
-///   k_kill_value_midair. The payload ends with `distance_mm` as u64 LE; decode throws
-///   std::runtime_error("net message: bad event distance") for a value above INT32_MAX and
-///   "net message: truncated match event" for a datagram shorter than the full layout.
+///   k_kill_value_midair. Layout: `u8 kind | varint round_index | varint subject_agent |
+///   varint other_agent | u8 winner_team | u8 detail | zigzag varint value | varint
+///   distance_mm` (the distance as its 64-bit two's-complement value).
 std::vector<std::byte> encodeMatchEvent(MatchEventData const& event);
 /// \brief A client asking the server to kill its own body ("die and re-pick"):
 ///   payload-free, since who is asking is the transport's PeerId.
@@ -749,6 +759,12 @@ SessionInfoData decodeSessionInfo(std::vector<std::byte> const& datagram);
 ///   datagram shorter than 1 + 8 + 1 bytes, or on a midair byte other than 0 or 1. Bytes after the
 ///   midair byte are ignored.
 HitConfirmData decodeHitConfirm(std::vector<std::byte> const& datagram);
+/// \brief The MatchStateData encodeMatchState wrote (lists cut to 255).
+/// \throws std::runtime_error on a wrong type, a datagram that ends inside any field ("net
+///   message: truncated match state"), a malformed varint, round_index or mode_changes above
+///   UINT32_MAX, a zone owner byte above k_max_teams other than k_zone_closed, an overtime byte
+///   >= k_overtime_kind_count, a suit cap byte above k_suit_cap_unlimited. Bytes after the last
+///   shown line are ignored.
 MatchStateData decodeMatchState(std::vector<std::byte> const& datagram);
 /// \brief The SimRulesData `encodeSimRules` wrote.
 /// \detail Throws std::runtime_error on a datagram of another type, a payload of any length
@@ -775,11 +791,13 @@ ChatMessage decodeChat(std::vector<std::byte> const& datagram);
 ///   before the 8 bytes a has_spot of 1 announces. decodeChatLine(encodeChatLine(l)) equals `l`
 ///   field by field for every `l` with text within the cap.
 ChatLine decodeChatLine(std::vector<std::byte> const& datagram);
-/// \brief Decodes a k_match_event datagram; the inverse of encodeMatchEvent.
-/// \detail Throws std::runtime_error on a wrong type tag, a truncated payload, a kind byte above
-///   k_flag_denial, a winner_team above k_max_teams (a spectating k_team_joined excepted), a
-///   k_kill value other than 0 or k_kill_value_midair, a k_flag_denial whose detail is above 1
-///   ("net message: bad flag denial"), and a distance above INT32_MAX.
+/// \brief The MatchEventData encodeMatchEvent wrote. Bytes after the distance are ignored.
+/// \throws std::runtime_error on a wrong type, truncation ("net message: truncated match
+///   event"), a malformed varint, a kind byte above k_flag_denial, round_index above UINT32_MAX,
+///   a winner_team above k_max_teams (a spectating k_team_joined excepted), a value outside
+///   int32, a k_kill value other than 0 or k_kill_value_midair, a k_flag_denial detail above 1
+///   ("net message: bad flag denial"), a distance above INT32_MAX ("net message: bad event
+///   distance"; a negative distance reads as one).
 MatchEventData decodeMatchEvent(std::vector<std::byte> const& datagram);
 /// \brief Decodes a k_join_refused datagram; the inverse of encodeJoinRefused.
 /// \detail Throws std::runtime_error on a wrong type tag, a datagram without a reason byte ("net
@@ -809,9 +827,9 @@ OverviewFrame decodeOverview(std::vector<std::byte> const& datagram);
 OverviewTerrain decodeOverviewTerrain(std::vector<std::byte> const& datagram);
 
 /// \brief Spawn-marker join-metadata, mirroring encodePlayerInfo/encodeRoster: the known
-///   reservation set as the server sends it to one peer (`GameHost::spawnMarkersFor`) (capped at
-///   255 rows, one datagram) -- filled from each client's own k_spawn_request, never a separate
-///   client -> server marker message.
+///   reservation set (capped at 255 rows, one datagram) as recordings and the record feed keep it;
+///   peers get it as k_spawn_markers_batch (net/row_batches.hpp) -- filled from each client's own
+///   k_spawn_request, never a separate client -> server marker message.
 /// \detail Bounds-checked on decode: `decodeSpawnMarkers` throws std::runtime_error on a wrong type
 ///   tag, a truncated payload, a marker whose x_mm or y_mm magnitude exceeds
 ///   k_max_wire_coordinate_mm, or a marker whose suit byte is `>= toUnderlying(suit::SuitType::

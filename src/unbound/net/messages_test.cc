@@ -1292,8 +1292,8 @@ TEST(MessagesTest, MatchEventRoundTripsAndRejectsMalformedPayloads) {
 
     // k_spectator_team is not a team a k_elimination event can name (only k_team_joined may).
     std::vector<std::byte> bad_team = datagram;
-    // winner_team sits before the trailing detail (1 byte) + value (8 bytes) + distance (8 bytes).
-    bad_team[bad_team.size() - 8 - 1 - 8 - 1] = static_cast<std::byte>(k_spectator_team);
+    // winner_team sits before the trailing detail, value 0 and distance 0 (one byte each).
+    bad_team[bad_team.size() - 1 - 1 - 1 - 1] = static_cast<std::byte>(k_spectator_team);
     EXPECT_THROW(decodeMatchEvent(bad_team), std::runtime_error);
 }
 
@@ -1321,13 +1321,10 @@ TEST(MessagesTest, MatchEventDistanceAboveInt32MaxIsRejected) {
                               .winner_team = 1,
                               .distance_mm = 1};
     std::vector<std::byte> datagram = encodeMatchEvent(sent);
-    ASSERT_GE(datagram.size(), 8u);
-    // The payload ends with distance_mm as u64 LE: write INT32_MAX + 1 there.
-    std::uint64_t const too_far =
-        static_cast<std::uint64_t>(std::numeric_limits<std::int32_t>::max()) + 1;
-    for (std::size_t i = 0; i < 8; ++i) {
-        datagram[datagram.size() - 8 + i] = static_cast<std::byte>((too_far >> (8 * i)) & 0xFF);
-    }
+    // The payload ends with distance_mm as a varint (1 is one byte): write INT32_MAX + 1 there.
+    datagram.pop_back();
+    appendVarint(datagram,
+                 static_cast<std::uint64_t>(std::numeric_limits<std::int32_t>::max()) + 1);
     EXPECT_THROW(decodeMatchEvent(datagram), std::runtime_error);
 }
 
@@ -1489,8 +1486,9 @@ TEST(MessagesTest, MatchEventFlagDenialWithADetailAboveOneIsRejected) {
                               .detail = 1,
                               .value = 120};
     std::vector<std::byte> datagram = encodeMatchEvent(sent);
-    // detail sits before the trailing value (8 bytes) + distance (8 bytes).
-    std::size_t const detail_at = datagram.size() - 8 - 8 - 1;
+    // detail sits before the trailing value varint (120 zigzags to 240: 2 bytes) + distance 0
+    // (1 byte).
+    std::size_t const detail_at = datagram.size() - 2 - 1 - 1;
     ASSERT_EQ(datagram[detail_at], std::byte{1}) << "test setup: the detail byte";
     for (std::uint8_t const bad : {std::uint8_t{2}, std::uint8_t{255}}) {
         datagram[detail_at] = static_cast<std::byte>(bad);
