@@ -3585,6 +3585,19 @@ TEST(MatchStateVarintTest, TheDocumentedLayoutIsWhatEncodeWrites) {
     EXPECT_EQ(rawMatchState(varintBytes(0), varintBytes(0)), encodeMatchState(MatchStateData{}));
 }
 
+TEST(MatchStateVarintTest, ShownLineIdsAreVarints) {
+    MatchStateData state;
+    state.shootout_lines[1] = {300, std::numeric_limits<std::uint64_t>::max()};
+    std::vector<std::byte> want = rawMatchState(varintBytes(0), varintBytes(0));
+    want.resize(want.size() - k_max_teams);  // the shown lines, rebuilt below
+    want.push_back(std::byte{2});
+    appendVarint(want, 300);
+    appendVarint(want, std::numeric_limits<std::uint64_t>::max());
+    for (int t = 2; t <= k_max_teams; ++t) want.push_back(std::byte{0});
+    EXPECT_EQ(encodeMatchState(state), want);
+    expectSameMatchState(decodeMatchState(want), state);
+}
+
 TEST(MatchStateVarintTest, RoundIndexOrModeChangesAboveUint32MaxIsRejected) {
     std::uint64_t const max = std::numeric_limits<std::uint32_t>::max();
     EXPECT_NO_THROW((void)decodeMatchState(rawMatchState(varintBytes(max), varintBytes(max))));
