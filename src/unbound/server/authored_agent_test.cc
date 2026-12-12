@@ -973,5 +973,124 @@ TEST(BlindWindowActionsTest, ADroppedQueueWithABlindWindowStillRejectsNoBody) {
     }
 }
 
+// --- lateCoastedTicks ---
+
+// A server with one authored agent and nothing else, so lateControlsDropped() is its count alone.
+struct SoloRig {
+    GameServer server;
+    std::uint64_t id = 0;
+    SoloRig() : server(flatFloor(), Slice{}, k_server_history_capacity) {
+        id = server.addAgent(standingAgent(0.0));
+        server.setAuthored(id);
+    }
+    // Queues controls tagged for the next produced tick, then produces it.
+    void fed() {
+        PlayerControls c;
+        c.tick = nextTick(server.state().tick);
+        server.queueControls(id, c);
+        server.tick();
+    }
+    // Produces `n` ticks without controls for them.
+    void skip(int n) {
+        for (int t = 0; t < n; ++t) server.tick();
+    }
+};
+
+TEST(LateCoastedTicksTest, AnAgentNeverFedCountsNothingWhileTheGlobalCountRises) {
+    SoloRig rig;
+    std::int64_t const dropped_before = rig.server.lateControlsDropped();
+    rig.skip(7);
+    EXPECT_EQ(rig.server.lateCoastedTicks(rig.id), 0);
+    EXPECT_EQ(rig.server.lateControlsDropped() - dropped_before, 7);
+}
+
+TEST(LateCoastedTicksTest, TicksSkippedAfterFeedingEachCountOnce) {
+    SoloRig rig;
+    for (int t = 0; t < 3; ++t) rig.fed();
+    rig.skip(4);
+    EXPECT_EQ(rig.server.lateCoastedTicks(rig.id), 4);
+}
+
+TEST(LateCoastedTicksTest, AnAgentFedEveryTickCountsNothing) {
+    SoloRig rig;
+    for (int t = 0; t < 20; ++t) rig.fed();
+    EXPECT_EQ(rig.server.lateCoastedTicks(rig.id), 0);
+}
+
+TEST(LateCoastedTicksTest, ALateCopyOfAProducedTickAddsNothing) {
+    SoloRig rig;
+    rig.fed();
+    rig.skip(1);
+    ASSERT_EQ(rig.server.lateCoastedTicks(rig.id), 1);
+    PlayerControls late;
+    late.tick = rig.server.state().tick;  // already produced
+    rig.server.queueControls(rig.id, late);
+    rig.server.queueControls(rig.id, late);  // and a re-send
+    EXPECT_EQ(rig.server.lateCoastedTicks(rig.id), 1);
+    rig.fed();
+    EXPECT_EQ(rig.server.lateCoastedTicks(rig.id), 1);
+}
+
+TEST(LateCoastedTicksTest, NonAuthoredAndUnknownAgentsReadZero) {
+    GameServer server(flatFloor(), Slice{}, k_server_history_capacity);
+    std::uint64_t const staged = server.addAgent(standingAgent(0.0));
+    server.setInput(staged, PlayerInputState{});
+    server.tick();
+    for (int t = 0; t < 5; ++t) server.tick();
+    EXPECT_EQ(server.lateCoastedTicks(staged), 0);
+    EXPECT_EQ(server.lateCoastedTicks(staged + 1000), 0);
+}
+
+TEST(LateCoastedTicksTest, ResetAgentKeepsTheCountAndItsFreshBodyStartsUncounted) {
+    SoloRig rig;
+    rig.fed();
+    rig.skip(3);
+    std::int64_t const k = rig.server.lateCoastedTicks(rig.id);
+    ASSERT_EQ(k, 3);
+    PlayerState fresh = standingAgent(500.0);
+    fresh.spawn.agent_id = rig.id;
+    ASSERT_TRUE(rig.server.resetAgent(rig.id, fresh));
+    rig.skip(5);  // the spawn's round trip: not late
+    EXPECT_EQ(rig.server.lateCoastedTicks(rig.id), k);
+    rig.fed();
+    rig.skip(2);
+    EXPECT_EQ(rig.server.lateCoastedTicks(rig.id), k + 2);
+}
+
+TEST(LateCoastedTicksTest, RemoveAgentClearsItsCount) {
+    SoloRig rig;
+    rig.fed();
+    rig.skip(3);
+    ASSERT_GT(rig.server.lateCoastedTicks(rig.id), 0);
+    rig.server.removeAgent(rig.id);
+    EXPECT_EQ(rig.server.lateCoastedTicks(rig.id), 0);
+}
+
+TEST(LateCoastedTicksTest, ResetWorldClearsEveryCount) {
+    Rig rig;
+    for (std::uint64_t const id : {rig.shooter, rig.other}) {
+        PlayerControls c;
+        c.tick = nextTick(rig.server.state().tick);
+        rig.server.queueControls(id, c);
+    }
+    rig.server.tick();
+    for (int t = 0; t < 3; ++t) rig.server.tick();
+    ASSERT_GT(rig.server.lateCoastedTicks(rig.shooter), 0);
+    ASSERT_GT(rig.server.lateCoastedTicks(rig.other), 0);
+    rig.server.resetWorld(flatFloor(), WorldState{});
+    EXPECT_EQ(rig.server.lateCoastedTicks(rig.shooter), 0);
+    EXPECT_EQ(rig.server.lateCoastedTicks(rig.other), 0);
+}
+
+TEST(LateCoastedTicksTest, NeverExceedsTheGlobalDroppedCount) {
+    SoloRig rig;
+    rig.skip(2);
+    for (int round = 0; round < 6; ++round) {
+        for (int t = 0; t <= round % 3; ++t) rig.fed();
+        rig.skip(round);
+        EXPECT_LE(rig.server.lateCoastedTicks(rig.id), rig.server.lateControlsDropped());
+    }
+}
+
 }  // namespace
 }  // namespace unbound
