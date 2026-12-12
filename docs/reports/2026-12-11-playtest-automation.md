@@ -1,4 +1,4 @@
-Next: D20, O3
+Next: D22, O3
 
 # Playtest automation series
 
@@ -25,6 +25,8 @@ Runway: PLAN-RUNWAY-playtest-automation. Pieces in the runway's order, starting 
 - D16: with planner-12-11 idle for 30+ min after the duel map-clock merge and no playtest-runway plan ready, the free lane went to the netcode feels-local runway (PLAN-timing-visibility-a first, its own order); the playtest runway resumes when the planner marks a plan ready, still one lane at a time.
 - D18: from the wire-transport-d spawn on, two lanes run at once on the developer's word (the netcode runway and the playtest-automation runway, PA-4 first); only one tester, reviewer or critic at a time across both.
 - D19: wire-transport-d's comment-only round (two stale sentences, one a confirmed contract gap) was checked from the diff without a reviewer rerun; the tester reran and pinned the corrected claim.
+- D20: wire-renumber's contract-gap round (one Doxygen sentence in `local_session.hpp`, two comment reflows) was checked from the diff without a tester rerun: the tester's new simulated-ping test already pins the sentence.
+- D21: checkpoint V cut as game version 2650C (kernel 0x8c43565b2cb25b1f, ski lock 0xee43f59fd28bb8c6, snapshot 86); window W is closed, a playtest build from `main` may go out.
 
 ## Open points
 
@@ -181,6 +183,11 @@ Checklist: STATUS unchanged; status/maps touched: fade note, editor logic in sui
 The host sends game events on the tick they happen instead of on the snapshot cadence, sheds a joiner's event batches when its outbox room reaches the 256 reserve, and stamps each joiner's smallest uplink slack over the last second into the snapshot part header (flags bit 2). Review mergeable, no fix round; the coder rewrote three tests (tester audited all three, restored the size-split check in a new test). Acceptance 7's 32-client stall run shed nothing (peak ~480 of 768), so shedding rests on the tester's reserve test; the plan's line "the batch precedes the snapshot parts on the link" cannot hold (parts go out first, as on main) and was ruled a plan error; a 1000-bot burst can push even an acking joiner to the reserve; nits: a misplaced BUILD comment, two Doxygen line wraps. coder 53 / 24.7 min; tester 87 / 39.0 min; reviewer 21 / 2.3 min; 22 files changed.
 MERGED 3178884, 1037 unit + 22 smoke pass (smoke also uncached on the branch), unused/dep/docs exit 0.
 Checklist: STATUS unchanged; status/network touched: events per tick, reserve, uplink slack field; issues touched: filed 26-12-12-07 (host chat reach); PLAYTEST unchanged: plan has no steps; KEYS unchanged; MAP unchanged: no header added or moved; plan deleted, runway row touched; worktree removed; journals none.
+
+### PLAN-wire-renumber (netcode feels-local, wire)
+A host no longer accepts `k_actions` (local play with simulated ping now carries its actions in `k_inputs` too), and message types are dense 1-46 with recorded types unmoved. Review mergeable with no defect; one confirmed contract gap closed in a Doxygen-only round (D20); the coder ported two tests beyond the plan's list and recalibrated two lossy smokes for `k_inputs` arriving a tick earlier than the reliable copy did (tester and reviewer both judged intent kept). Then checkpoint V: row 2650C appended (D21). coder 49+3 / 17.2+3.3 min; tester 26 / 50.1 min; reviewer 17 / 1.8 min; 25 files changed.
+MERGED 4cd9326, 1037 unit + 22 smoke pass (smoke also uncached on the branch), unused/dep/docs exit 0; version row 2650C after it, suite green.
+Checklist: STATUS touched: version block 2650C; status/network touched: `k_actions` host-ignored, dense types; issues unchanged; PLAYTEST unchanged: plan has no steps; KEYS unchanged; MAP unchanged: no header added or moved; plan deleted, runway rows touched; worktree removed; journals none.
 
 ## Points of attention
 - From the hit-marker merge on, the developer asked for one lane at a time to save tokens: one plan in flight, its agents in sequence.
