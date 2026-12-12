@@ -11,6 +11,7 @@
 #include <exception>
 #include <fstream>
 #include <memory>
+#include <optional>
 #include <random>
 #include <string>
 #include <thread>
@@ -22,6 +23,7 @@
 #include "src/unbound/platform/paths.hpp"
 #include "src/unbound/rules/spawn_state.hpp"
 #include "src/unbound/server/game_host.hpp"
+#include "src/unbound/server/input_timing.hpp"
 #include "src/unbound/shell/spawn_hold.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "tests/stress/stress_client.hpp"
@@ -349,6 +351,12 @@ int main(int argc, char** argv) {
     std::uint64_t last_bytes_in = 0;
     std::uint64_t last_bytes_out = 0;
     std::uint64_t last_send_failures = 0;
+    unbound::InputTimingWindow input_timing_total;
+    auto const take_input_timings = [&] {
+        for (unbound::JoinerInputTiming const& timing : host.takeJoinerInputTimings()) {
+            unbound::mergeInputTiming(&input_timing_total, timing.window);
+        }
+    };
 
     for (int t = 0; t < duration_ticks; ++t) {
         auto const t0 = std::chrono::steady_clock::now();
@@ -382,6 +390,7 @@ int main(int argc, char** argv) {
                     << host.joinerCount() << "," << send_failures << "\n";
             }
 
+            take_input_timings();
             last_bytes_in = bytes_in;
             last_bytes_out = bytes_out;
             last_send_failures = send_failures;
@@ -392,6 +401,7 @@ int main(int argc, char** argv) {
         std::this_thread::sleep_until(next_tick);
     }
 
+    take_input_timings();
     stop.store(true);
     std::printf("[harness] stopping clients...\n");
     for (auto& t : threads) t.join();
@@ -426,6 +436,20 @@ int main(int argc, char** argv) {
                 args.num_clients, total_deaths, total_snaps, worst_rtt);
     std::printf("Link: ping=%d ms jitter=%d ms loss=%.1f %%\n", args.ping_ms, args.jitter_ms,
                 args.loss_pct);
+    auto const slack_ms = [&](double q) {
+        std::optional<std::int64_t> const ticks =
+            unbound::slackPercentileTicks(input_timing_total.slack, q);
+        return ticks ? std::to_string(*ticks * (k_tick_ns / 1'000'000)) + "ms" : std::string("n/a");
+    };
+    std::printf(
+        "Input timing: coasted=%lld late_inputs=%lld/%lld late_actions=%lld refused_late=%lld "
+        "slack p5=%s p50=%s\n",
+        static_cast<long long>(input_timing_total.coasted_ticks),
+        static_cast<long long>(input_timing_total.slack.late),
+        static_cast<long long>(input_timing_total.slack.count),
+        static_cast<long long>(input_timing_total.late_actions),
+        static_cast<long long>(input_timing_total.refused_late), slack_ms(0.05).c_str(),
+        slack_ms(0.5).c_str());
     printTrafficSummary(all_traffic, gap_clients > 0 ? sum_max_gap_ms / gap_clients : 0.0,
                         args.tally);
 
