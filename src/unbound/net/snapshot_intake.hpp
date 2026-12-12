@@ -29,10 +29,10 @@ class SnapshotIntake {
         k_max_fragments * k_fragment_chunk_bytes;
     /// \brief The most bytes of part datagrams held for one tick: the record delta's rebuilt cap
     ///   (k_max_rebuilt_snapshot_bytes, sync/record_delta) plus the headers of the most parts a
-    ///   tick can have (255, the largest u8 count, times k_snapshot_part_header_bytes).
+    ///   tick can have (255, the largest u8 count, times k_snapshot_part_header_max_bytes).
     static constexpr std::size_t k_max_snapshot_tick_bytes =
         k_max_rebuilt_snapshot_bytes +
-        std::size_t{std::numeric_limits<std::uint8_t>::max()} * k_snapshot_part_header_bytes;
+        std::size_t{std::numeric_limits<std::uint8_t>::max()} * k_snapshot_part_header_max_bytes;
 
     /// \brief Holds one k_snapshot_part datagram.
     /// \detail Ignored, without throwing: a part whose header map_generation differs from

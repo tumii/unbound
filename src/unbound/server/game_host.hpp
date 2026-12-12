@@ -524,7 +524,7 @@ class GameHost {
     ///   changeMap, and is newer than the joiner's current acked tick; other acks are ignored.
     ///   Every cadence snapshot is sent as the k_snapshot_part datagrams of
     ///   `encodeRecordDeltaParts(base, target, AgentEntryCoding::k_fields, memo,
-    ///   k_max_whole_payload_bytes - k_snapshot_part_header_bytes)`, in index order, each with
+    ///   k_max_whole_payload_bytes - snapshotPartHeaderBytes(header))`, in index order, each with
     ///   header {tick, base tick, actions_received, index, count, map_generation}: base is the
     ///   records of the joiner's newest counted ack as that joiner was sent it (its kind and viewer
     ///   then) when that tick is still among the host's last 64 cadence ticks, else
