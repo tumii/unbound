@@ -299,7 +299,7 @@ struct JoinerInputTiming {
 ///     `toNetEvents(events())` (never the k_bounce events, which reach the record feed only),
 ///     with no relevance filter, in event order, in the k_game_events batches of
 ///     `encodeGameEventBatches(backlog, map generation, k_live_game_events_max_bytes)`: each as
-///     many events as fit one unfragmented reliable datagram.
+///     many events as fit one unchunked reliable bundle entry.
 ///   - Ladder entry: the constructor registers the host's own ego (when the initial world has a
 ///     body for k_ego_agent_id) as the ladder's first entrant (GameServer::joinQueue); bots never
 ///     enter it. A joiner enters it on its first non-reserve_only SpawnRequest (the one that
