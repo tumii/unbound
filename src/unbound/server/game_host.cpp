@@ -1827,6 +1827,8 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
         }
         case MessageType::k_reliable:
             break;  // consumed by the sub-stream in the unwrap pass above
+        case MessageType::k_leave:
+            break;
         case MessageType::k_num_messages:
             break;  // the enum's bound, never a datagram
     }
