@@ -83,13 +83,12 @@ namespace unbound {
 ///   welcomeRestartsStream holds. When the thread ends because `stop_token` was requested (after
 ///   the main loop, or in the handshake once a Hello went out) it sends k_leave_repeats copies of
 ///   encodeLeave(e) for every e of leaveEpochs, in that order; a k_join_refused ends it without
-///   one. A k_welcome whose map
-///   generation differs from the one this client holds is adopted as a map change even when
-///   SessionInfo::map_name did not change (`/restart`, `/mode`, `/map` of the current map): it
-///   bypasses the staleness guard and rebuilds the reconstructor, explosion feed and mine edges
-///   as a map change does. A `k_team_assigned` with `forced` set updates the published team and
-///   increments `LocalPlayerView::forced_team_moves`; a `k_join_refused` prints "kicked by the
-///   server" for k_kicked ("the server is full" otherwise) and ends the session.
+///   one. A k_welcome whose map generation differs from the one this client holds is adopted as a
+///   map change even when SessionInfo::map_name did not change (`/restart`, `/mode`, `/map` of the
+///   current map): it bypasses the staleness guard and rebuilds the reconstructor, explosion feed
+///   and mine edges as a map change does. A `k_team_assigned` with `forced` set updates the
+///   published team and increments `LocalPlayerView::forced_team_moves`; a `k_join_refused` prints
+///   "kicked by the server" for k_kicked ("the server is full" otherwise) and ends the session.
 ///   Replay recording: a client-role replay::RecordingSession over
 ///   `replay_settings`. Every main-loop iteration starts with `clientTick()` (the handshake loop
 ///   does not tick, so everything received while connecting is recorded at recording time 0);
