@@ -512,3 +512,30 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# Explosions and rubber patches keep their record keys and bytes while they live, through stepWorld.
+cc_test(
+    name = "spawn_keys_smoke_test",
+    srcs = ["spawn_keys_smoke_test.cc"],
+    deps = [
+        ":serialization",
+        ":snapshot_records",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:map_fixtures",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:deployable",
+        "//unbound/kinematics:deployable",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:deployable",
+        "//unbound/state:explosion",
+        "//unbound/state:rubber_patch",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
