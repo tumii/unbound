@@ -43,6 +43,8 @@ void expectLinkEq(JoinerLink const& a, JoinerLink const& b) {
     EXPECT_EQ(a.connection_lost, b.connection_lost);
     EXPECT_EQ(a.awaiting_map_welcome, b.awaiting_map_welcome);
     EXPECT_EQ(a.map_wait_hello_sent, b.map_wait_hello_sent);
+    EXPECT_EQ(a.hello_nonce, b.hello_nonce);
+    EXPECT_EQ(a.stream_epoch, b.stream_epoch);
 }
 
 TEST(JoinerLinkTest, FreshLinkAdoptsAFirstWelcomeAsFirstRealId) {
@@ -516,7 +518,8 @@ TEST(BeginHelloEpisodeTest, StepsByOneSkippingTheHeldEpochAndWrapping) {
         EXPECT_EQ(link.hello_nonce, row.expected);
         EXPECT_EQ(link.stream_epoch, row.stream_epoch);
         EXPECT_TRUE(awaitsHelloAnswer(link));
-        expectLinkEq(link, JoinerLink{3, 11, k_id, false, false, false});
+        expectLinkEq(link,
+                     JoinerLink{3, 11, k_id, false, false, false, row.expected, row.stream_epoch});
     }
 }
 
