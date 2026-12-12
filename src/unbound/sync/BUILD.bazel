@@ -128,6 +128,24 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "actions_batch_test",
+    srcs = ["actions_batch_test.cc"],
+    deps = [
+        ":actions_batch",
+        ":serialization",
+        ":varint",
+        "//unbound/common:angle",
+        "//unbound/common:units",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:controls",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # A batch of stamped controls as per-control deltas (the k_inputs payload).
 cc_library(
     name = "controls_batch",
