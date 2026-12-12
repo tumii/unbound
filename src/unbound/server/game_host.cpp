@@ -24,7 +24,9 @@
 #include "src/unbound/rules/match.hpp"
 #include "src/unbound/rules/spawn_gate.hpp"
 #include "src/unbound/rules/spawn_select.hpp"
+#include "src/unbound/server/action_intake.hpp"
 #include "src/unbound/server/chat_commands.hpp"
+#include "src/unbound/sync/actions_batch.hpp"
 #include "src/unbound/sync/record_delta.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/sync/snapshot_records.hpp"
@@ -164,8 +166,9 @@ class RoundSectionsSwap {
     SnapshotRecords& m_rounds;
 };
 
-/// \brief The blind window of a k_actions list tagged `action_ns` arriving while the world is at
-///   `world_ns`: blindWindowTicks against `last_acked_ns` when the list arrives before its tick,
+/// \brief The blind window of an authored-action run tagged `action_ns` arriving while the world
+///   is at `world_ns`: blindWindowTicks against `last_acked_ns` when the run arrives before its
+///   tick,
 ///   else against the ack `acked_at_produced` holds for the produced tick `action_ns` (none when
 ///   it holds no entry for it).
 std::int64_t actionsBlindWindow(
@@ -356,7 +359,8 @@ bool GameHost::spawnPromoted(std::uint64_t agent_id, bool replace_body) {
         m_server.resetAgent(agent_id, m_spawn_factory(request->loadout, point.x_mm, point.y_mm));
     if (Joiner* const joiner = joinerForAgent(agent_id); joiner != nullptr) {
         m_link->sendTo(joiner->peer, encodeWelcome(agent_id, m_server.state(), m_map_generation,
-                                                   joiner->reliable.epoch()));
+                                                   joiner->reliable.epoch(),
+                                                   actionSeqFloor(joiner->action_seq_taken)));
     }
     return built;
 }
@@ -403,7 +407,8 @@ void GameHost::respawnForLive() {
         m_server.resetAgent(id, m_spawn_factory(loadout, point.x_mm, point.y_mm));
         if (joiner != nullptr) {
             m_link->sendTo(joiner->peer, encodeWelcome(id, m_server.state(), m_map_generation,
-                                                       joiner->reliable.epoch()));
+                                                       joiner->reliable.epoch(),
+                                                       actionSeqFloor(joiner->action_seq_taken)));
         }
     }
 }
@@ -1074,9 +1079,9 @@ void GameHost::changeMap(std::string map_name, GameMap map, WorldState initial) 
     // reliable outbox.
     for (Joiner& joiner : m_joiners) {
         std::vector<std::byte> const session_datagram = encodeSessionInfo(session_info);
-        std::vector<std::byte> const welcome =
-            encodeWelcome(joiner.agent_id.value_or(k_unspawned_agent_id), m_server.state(),
-                          m_map_generation, joiner.reliable.epoch());
+        std::vector<std::byte> const welcome = encodeWelcome(
+            joiner.agent_id.value_or(k_unspawned_agent_id), m_server.state(), m_map_generation,
+            joiner.reliable.epoch(), actionSeqFloor(joiner.action_seq_taken));
         m_link->sendTo(joiner.peer, session_datagram);
         m_link->sendTo(joiner.peer, welcome);
         joiner.reliable.send(session_datagram);
@@ -1449,9 +1454,9 @@ void GameHost::onHello(PeerId peer, std::uint32_t nonce) {
                              m_reservation_mm / 1000.0, m_server_info_base.map_name,
                              m_slice_view_allowed || m_server.state().rules.constraint.clamped()}));
     // Report its id (or the unspawned sentinel) + world.
-    m_link->sendTo(peer,
-                   encodeWelcome(joiner->agent_id.value_or(k_unspawned_agent_id), m_server.state(),
-                                 m_map_generation, joiner->reliable.epoch()));
+    m_link->sendTo(peer, encodeWelcome(joiner->agent_id.value_or(k_unspawned_agent_id),
+                                       m_server.state(), m_map_generation, joiner->reliable.epoch(),
+                                       actionSeqFloor(joiner->action_seq_taken)));
     m_link->sendTo(peer, encodeMatchState(matchState()));
     m_link->sendTo(peer, encodeSimRules(simRules()));
     // The roster and spawn markers as they stand, each as the batches of a new set: the
@@ -1512,9 +1517,9 @@ std::optional<PeerId> GameHost::applySpawnRequest(Joiner& joiner, SpawnRequestDa
                               [](PlayerState const& agent) { return agent.spawn.agent_id; });
         if (body != m_server.state().agents.end() && body->live.vitals.armor > 0) {
             if (joiner.last_spawn_request && sameSpawnPick(*joiner.last_spawn_request, request)) {
-                m_link->sendTo(joiner.peer,
-                               encodeWelcome(*joiner.agent_id, m_server.state(), m_map_generation,
-                                             joiner.reliable.epoch()));
+                m_link->sendTo(joiner.peer, encodeWelcome(*joiner.agent_id, m_server.state(),
+                                                          m_map_generation, joiner.reliable.epoch(),
+                                                          actionSeqFloor(joiner.action_seq_taken)));
                 return std::nullopt;
             }
             if (body->live.vitals.spawn_hold_remaining_ns == 0 * ns) {
@@ -1531,7 +1536,8 @@ std::optional<PeerId> GameHost::applySpawnRequest(Joiner& joiner, SpawnRequestDa
             std::string const line(k_pick_team_first_line);
             sendServerLines(joiner, std::span<std::string const>(&line, 1));
             m_link->sendTo(joiner.peer, encodeWelcome(k_unspawned_agent_id, m_server.state(),
-                                                      m_map_generation, joiner.reliable.epoch()));
+                                                      m_map_generation, joiner.reliable.epoch(),
+                                                      actionSeqFloor(joiner.action_seq_taken)));
         }
         return std::nullopt;
     }
@@ -1546,7 +1552,8 @@ std::optional<PeerId> GameHost::applySpawnRequest(Joiner& joiner, SpawnRequestDa
         sendServerLines(joiner, std::span<std::string const>(&line, 1));
         m_link->sendTo(joiner.peer,
                        encodeWelcome(joiner.agent_id.value_or(k_unspawned_agent_id),
-                                     m_server.state(), m_map_generation, joiner.reliable.epoch()));
+                                     m_server.state(), m_map_generation, joiner.reliable.epoch(),
+                                     actionSeqFloor(joiner.action_seq_taken)));
     } else if (!request.reserve_only) {
         PlayerState spawn = m_spawn_factory(request.loadout, point.x_mm, point.y_mm);
         if (!joiner.agent_id) {
@@ -1577,7 +1584,8 @@ std::optional<PeerId> GameHost::applySpawnRequest(Joiner& joiner, SpawnRequestDa
             m_server.resetAgent(*joiner.agent_id, std::move(spawn));  // respawn: keep id
         }
         m_link->sendTo(joiner.peer, encodeWelcome(*joiner.agent_id, m_server.state(),
-                                                  m_map_generation, joiner.reliable.epoch()));
+                                                  m_map_generation, joiner.reliable.epoch(),
+                                                  actionSeqFloor(joiner.action_seq_taken)));
     }
     return stale_uid_twin;
 }
@@ -1718,27 +1726,32 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
             if (joiner->agent_id) {
                 // Tick-tagged redundant controls batch: the server applies each at
                 // exactly its tagged tick; duplicate tags from the redundancy
-                // collapse inside queueControls.
-                std::vector<PlayerControls> const batch = decodeInputs(datagram);
-                if (!batch.empty()) {
+                // collapse inside queueControls. The carried actions and the slack sample count
+                // only from a sender of the host's map generation.
+                InputsMessage const message = decodeInputsMessage(datagram);
+                bool const current_map = message.map_generation == m_map_generation;
+                if (current_map && !message.controls.empty()) {
                     auto const newest = std::ranges::max_element(
-                        batch, {}, [](PlayerControls const& controls) { return controls.tick; });
+                        message.controls, {},
+                        [](PlayerControls const& controls) { return controls.tick; });
                     noteInputSlack(*joiner, newest->tick);
                 }
-                for (PlayerControls const& controls : batch) {
+                for (PlayerControls const& controls : message.controls) {
                     m_server.queueControls(*joiner->agent_id, controls);
+                }
+                if (current_map) {
+                    for (std::span<AgentAction const> const run : tickRuns(message.actions)) {
+                        takeActionRun(*joiner, run);
+                    }
                 }
             }
             break;
         case MessageType::k_actions:
             // One predicted tick's authored actions (sent through the client's reliable stream):
-            // applied at their tick, late, or refused with a verdict routed back in tick().
+            // one run under the same exactly-once rule as the actions k_inputs carries.
             if (joiner->agent_id) {
-                std::vector<AgentAction> actions = decodeActions(datagram);
-                std::int64_t const blind_window = actionsBlindWindow(
-                    toNanos(actions.front().tick), toNanos(m_server.state().tick),
-                    joiner->last_acked_ns, joiner->acked_at_produced);
-                m_server.queueActions(*joiner->agent_id, std::move(actions), blind_window);
+                std::vector<AgentAction> const actions = decodeActions(datagram);
+                takeActionRun(*joiner, actions);
             }
             break;
         case MessageType::k_ping:
@@ -1979,6 +1992,15 @@ std::vector<JoinerInputTiming> GameHost::takeJoinerInputTimings() {
     return timings;
 }
 
+void GameHost::takeActionRun(Joiner& joiner, std::span<AgentAction const> run) {
+    if (!joiner.agent_id || !takeIfFresh(run, joiner.action_seq_taken)) return;
+    std::int64_t const blind_window =
+        actionsBlindWindow(toNanos(run.front().tick), toNanos(m_server.state().tick),
+                           joiner.last_acked_ns, joiner.acked_at_produced);
+    m_server.queueActions(*joiner.agent_id, std::vector<AgentAction>(run.begin(), run.end()),
+                          blind_window);
+}
+
 void GameHost::noteInputSlack(Joiner& joiner, TickPoint newest_tag) {
     addSlackSample(&joiner.input_timing.slack,
                    inputArrivalSlackTicks(newest_tag, m_server.state().tick));
@@ -2027,10 +2049,10 @@ void GameHost::releaseJoinerByPeer(PeerId peer) {
 }
 
 void GameHost::sendSnapshotTo(Joiner& joiner, RecordDeltaMemo& memo) {
-    // What this joiner's own agent had authored and the server had taken when it produced this
-    // state (read after tick(), so every queueActions of the polls before it counts).
+    // The highest action seq the host had taken from this joiner when it produced this state
+    // (read after tick(), so every run taken in the polls before it counts).
     std::uint64_t const actions_received =
-        joiner.agent_id ? m_server.highestActionSeq(*joiner.agent_id) : k_every_action_received;
+        joiner.agent_id ? joiner.action_seq_taken : k_every_action_received;
     // Two-tier cadence, counted per client: its first snapshot is FULL (every section -- the
     // correction substrate), and so is every k_full_snapshot_period-th one shifted by its phase.
     // The others are LEAN (agents and deployables).

@@ -7185,6 +7185,7 @@ TEST(GameHostSmokeTest, DuelGoLiveWelcomesBothJoinersAndAJoinersFireEndsTheRound
     std::int32_t pool = b_body->live.vitals.armor + b_body->live.vitals.shield;
     bool damaged = false;
     bool round_over = false;
+    std::uint64_t next_action_seq = 1;
     for (int t = 0; t < 3000 && !round_over; ++t) {
         b_body = agentIn(host.state(), b.agent_id);
         if (b_body == nullptr) break;
@@ -7193,8 +7194,9 @@ TEST(GameHostSmokeTest, DuelGoLiveWelcomesBothJoinersAndAJoinersFireEndsTheRound
         in.controls.fire_held = true;
         in.intents.fire_pressed = true;
         in.controls.aim_target = b_body->live.body.position;
-        GameClient client(map, a.agent_id, host.state(), 64);
+        GameClient client(map, a.agent_id, host.state(), 64, next_action_seq);
         sendPredicted(client, in, *a.link);
+        next_action_seq = client.nextActionSeq();
         b.link->send(encodeInputs({PlayerControls{}}));
         tickHost(host, link, {&a, &b});
 
