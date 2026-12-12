@@ -1,4 +1,4 @@
-Next: D18, O3
+Next: D20, O3
 
 # Playtest automation series
 
@@ -23,6 +23,8 @@ Runway: PLAN-RUNWAY-playtest-automation. Pieces in the runway's order, starting 
 - D15: P-MOD-50 kept as a one-line human check of a real reconnect instead of deleted as the plan said: the test covers a fresh joiner, and nobody verified that the host never restores a reconnecting player's record.
 - D17: T2 judged against its written escalation thresholds only (none crossed), so the runway went on to wire-snapshot-a; the missed expectation is O2.
 - D16: with planner-12-11 idle for 30+ min after the duel map-clock merge and no playtest-runway plan ready, the free lane went to the netcode feels-local runway (PLAN-timing-visibility-a first, its own order); the playtest runway resumes when the planner marks a plan ready, still one lane at a time.
+- D18: from the wire-transport-d spawn on, two lanes run at once on the developer's word (the netcode runway and the playtest-automation runway, PA-4 first); only one tester, reviewer or critic at a time across both.
+- D19: wire-transport-d's comment-only round (two stale sentences, one a confirmed contract gap) was checked from the diff without a reviewer rerun; the tester reran and pinned the corrected claim.
 
 ## Open points
 
@@ -139,6 +141,11 @@ Checklist: STATUS unchanged; status/network touched: Hello/Welcome epoch and lea
 The snapshot-part header is a flags byte plus varints with a documented extension rule, and stats go out as `k_stats_batch` row-batch sets per cadence through a reusable `RowBatchAssembler` (recordings keep whole `k_stats`); issue 26-10-26-05 closed. One round: the assembler forgot the newest set after completing one, so a late older or duplicated batch re-completed a stale table (reviewer defect, missed by the first tests); fixed and pinned by eight tests and a cross-set replay in the smoke. The plan's smoke bound "every row at most one set old" over-specified it (two losses in a row leave two sets). coder 42 / 14.7 + 3 / 3.9 min; tester 28 / 6.2 + 5 / 2.9 min; reviewer 18 / 1.9 + 3 / 0.4 min; 20 files changed.
 MERGED 5f7158c, 1020 unit + 22 smoke pass, unused/dep/docs exit 0.
 Checklist: STATUS unchanged; status/network touched: snapshot-part header, stats batches; issues touched: 26-10-26-05 deleted by the coder (no dangling link); PLAYTEST unchanged; KEYS unchanged; MAP touched: net `row_batches.hpp`; plan deleted, runway row touched; worktree removed; journals none.
+
+### PLAN-wire-transport-d (netcode feels-local, wire)
+Roster and spawn markers go to peers as row-batch sets merged by agent id (recordings keep the whole tables), and match state and match events carry varints, so recordings made before this merge misread clock, scores and kill feed (checkpoint R). Review mergeable with no defects; one comment-only round closed a stale layout comment. Nits left: `row_batches.cpp` scans ahead for the varint end where `readVarint` already throws; `TheRosterNeverCarriesAUid`'s wire-row assertion can no longer fail; the plan's smoke wording "at most one set old" over-specifies again (as in part c). coder 46 / 13.8 + 3 / 4.0 min; tester 34 / 8.9 + 3 / 0.9 min; reviewer 33 / 2.8 min; 15 files changed.
+MERGED 6bc8507, 22 smoke pass (unit stage green), unused/dep/docs exit 0.
+Checklist: STATUS unchanged (summary still holds); status/network touched: roster and markers as batches, varint match state and events; issues unchanged (nits in this entry); PLAYTEST unchanged (plan names no step); KEYS unchanged; MAP touched: net `row_batches.hpp` codecs; plan deleted, runway row touched; worktree removed; journals none.
 
 ## Points of attention
 - From the hit-marker merge on, the developer asked for one lane at a time to save tokens: one plan in flight, its agents in sequence.
