@@ -28,6 +28,8 @@ struct ReceivedSnapshot {
     /// False when the snapshot was decoded from some but not all of its parts (decodeParts);
     /// such a world lacks the agents, projectiles and explosions of the missing parts.
     bool complete = true;
+    /// The parts' header value (SnapshotPartHeader::uplink_slack_ticks).
+    std::optional<std::int8_t> uplink_slack_ticks;
 };
 
 /// \brief A decoded snapshot together with the joined records it was deserialized from.
@@ -57,14 +59,15 @@ class SnapshotBaselines {
     /// \brief Decodes some or all parts of one snapshot tick (k_snapshot_part datagrams, any
     ///   order), which must include part 0.
     /// \detail All parts must agree on tick_ns, base_tick_ns, rounds_base_tick_ns,
-    ///   actions_received and count, and have distinct indices. The base records are
-    ///   SnapshotRecords{} when the header has no base_tick_ns; else the baseline held for
-    ///   base_tick_ns, and when the header also has rounds_base_tick_ns, withRoundSections(that
+    ///   actions_received, uplink_slack_ticks and count, and have distinct indices. The base
+    ///   records are SnapshotRecords{} when the header has no base_tick_ns; else the baseline held
+    ///   for base_tick_ns, and when the header also has rounds_base_tick_ns, withRoundSections(that
     ///   baseline, the baseline held for rounds_base_tick_ns). Each part's delta is decoded as
     ///   `decodeRecordDelta(base records, delta, AgentEntryCoding::k_fields)`; the results are
     ///   joined by `joinRecordParts` in index order; `world`, `sections` and `owner` are as
     ///   `deserializeWorldState` gives them for
-    ///   `deserializeWorldState(joinSnapshotRecords(joined))`; `actions_received` is the headers';
+    ///   `deserializeWorldState(joinSnapshotRecords(joined))`; `actions_received` and
+    ///   `uplink_slack_ticks` are the headers';
     ///   `complete` is whether all `count` parts are given. Returns nullopt when base_tick_ns or
     ///   rounds_base_tick_ns names a tick with no baseline held. Remembers nothing.
     /// \throws std::runtime_error when `parts` is empty, a datagram's header does not decode

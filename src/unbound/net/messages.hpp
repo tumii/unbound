@@ -436,43 +436,52 @@ struct SnapshotPartHeader {
     /// part's delta base (withRoundSections, net/snapshot_baselines.hpp); empty: the base's own.
     /// Present only together with base_tick_ns.
     std::optional<std::int64_t> rounds_base_tick_ns;
+    /// The joiner's uplink slack (server/input_timing UplinkSlackWindow: the smallest margin, in
+    /// whole ticks, by which its newest controls arrived before their tick over the host's last
+    /// second, clamped to +-127); nullopt when the host has no sample in that second. Every part
+    /// of one tick carries the same value.
+    std::optional<std::int8_t> uplink_slack_ticks;
     bool operator==(SnapshotPartHeader const&) const = default;
 };
 /// \brief The most bytes a k_snapshot_part header takes: type, flags, four 10-byte varints
-///   (tick, base difference, actions_received + 1, rounds base difference), index, count and a
-///   5-byte generation varint.
+///   (tick, base difference, actions_received + 1, rounds base difference), index, count, a
+///   5-byte generation varint and a 2-byte uplink slack varint.
 inline constexpr std::size_t k_snapshot_part_header_max_bytes =
-    1 + 1 + 4 * k_max_varint_bytes + 1 + 1 + 5;
+    1 + 1 + 4 * k_max_varint_bytes + 1 + 1 + 5 + 2;
 /// \brief A k_snapshot_part datagram: `u8 type | u8 flags | zigzag varint tick_ns |
 ///   [zigzag varint (tick_ns - *base_tick_ns), present iff flags bit 0] |
 ///   varint (actions_received + 1) | u8 index | u8 count | varint map_generation |
-///   [zigzag varint (tick_ns - *rounds_base_tick_ns), present iff flags bit 1]`, then `delta`
+///   [zigzag varint (tick_ns - *rounds_base_tick_ns), present iff flags bit 1] |
+///   [zigzag varint uplink_slack_ticks, present iff flags bit 2]`, then `delta`
 ///   verbatim. Differences and the +1 wrap in 64 bits, so every value round-trips and
 ///   k_every_action_received is the one byte 0.
 /// \detail Flags bit 0 is has_base. Flags bit k (1 <= k <= 7) marks optional field k; present
 ///   optional fields follow map_generation in ascending bit order, before the delta. A decoder
 ///   must know every field to find the delta, so a bit no field is defined for is 0 on encode and
-///   rejected on decode. Bit 1 is has_rounds_base (field 1 above); bits 2-7 name no field in this
-///   build. A new field takes one bit: it lifts the
+///   rejected on decode. Bit 1 is has_rounds_base (field 1 above); bit 2 is
+///   has_uplink_slack (field 2: one byte within -64..63, two bytes otherwise); bits 3-7 name no
+///   field in this build. A new field takes one bit: it lifts the
 ///   rejection for that bit only, joins SnapshotPartHeader after map_generation in bit order,
 ///   raises k_snapshot_part_header_max_bytes by its largest encoded size, keeps
 ///   snapshotPartHeaderBytes exact and independent of index and count, and, when every part of a
 ///   tick must agree on it, joins the agreement checks of SnapshotIntake::add and decodeParts.
 /// \pre header.count >= 1, header.index < header.count, and rounds_base_tick_ns is empty when
-///   base_tick_ns is empty.
+///   base_tick_ns is empty, and a present uplink_slack_ticks lies in [-127, 127].
 std::vector<std::byte> encodeSnapshotPart(SnapshotPartHeader const& header,
                                           std::vector<std::byte> const& delta);
-/// \brief The bytes encodeSnapshotPart writes before `delta` for `header`, rounds base field
-///   included.
+/// \brief The bytes encodeSnapshotPart writes before `delta` for `header`, rounds base and uplink
+/// slack
+///   fields included.
 /// \detail Independent of header.index and header.count; at most
 ///   k_snapshot_part_header_max_bytes. Pure.
 [[nodiscard]] std::size_t snapshotPartHeaderBytes(SnapshotPartHeader const& header);
 /// \brief The header of a k_snapshot_part datagram; decode(encode(h, d)) == h for every h meeting
 ///   encodeSnapshotPart's precondition.
 /// \throws std::runtime_error when the datagram is not k_snapshot_part, ends inside the header
-///   (the rounds base field included), has a flags bit set that names no defined field (bits 2-7
-///   in this build), has flags bit 1 set without bit 0, a malformed varint, a map_generation
-///   above UINT32_MAX, count 0, or index >= count.
+///   (the rounds base and uplink slack fields included), has a flags bit set that names no
+///   defined field (bits 3-7 in this build), has flags bit 1 set without bit 0, a malformed
+///   varint, a map_generation above UINT32_MAX, an uplink slack outside [-127, 127], count 0, or
+///   index >= count.
 [[nodiscard]] SnapshotPartHeader decodeSnapshotPartHeader(std::vector<std::byte> const& datagram);
 /// \brief The delta of a k_snapshot_part datagram: every byte after its header (possibly none).
 /// \throws std::runtime_error as decodeSnapshotPartHeader.
