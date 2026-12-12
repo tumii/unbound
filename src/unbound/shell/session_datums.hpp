@@ -248,7 +248,8 @@ struct LocalPlayerView {
 /// \brief The locally-controlled player's display identity, from GameConfig -- join
 ///   metadata, never sim state.
 /// \detail In networked play the client announces it to the host (k_player_info) and the
-///   host broadcasts the known set (k_roster), so every screen shows the same names/colors.
+///   host broadcasts the known set (as k_roster_batch row batches; the whole k_roster only in
+///   recordings and the record feed), so every screen shows the same names/colors.
 struct PlayerIdentity {
     std::string name;
     int color_r = 0;
