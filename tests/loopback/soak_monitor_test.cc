@@ -287,7 +287,43 @@ TEST(SoakTally, MultiTickAdvanceClearsAStallRun) {
     feed(16, 1500);
     EXPECT_EQ(tally.counts().missed_ticks, 2);
     EXPECT_EQ(tally.counts().remote_stalls, 0);
-    EXPECT_LT(tally.counts().longest_remote_stall_ticks, 10);
+    // The cleared run of 6 is dropped uncounted; the run of 6 after the advance ends counted.
+    EXPECT_EQ(tally.counts().longest_remote_stall_ticks, 6);
+}
+
+TEST(SoakTally, RemoteMissingFromNewViewLosesItsRunUncounted) {
+    SoakTally tally;
+    Clock::time_point const t0{};
+    std::int64_t t = 0;
+    for (; t <= 12; ++t) {
+        tally.add(bodiless(t, {stuckRemote(9, 1000, 2001)}), t0 + milliseconds(10 * t));
+    }
+    tally.add(bodiless(t), t0 + milliseconds(10 * t));
+    EXPECT_EQ(tally.counts().remote_stalls, 0);
+    EXPECT_EQ(tally.counts().longest_remote_stall_ticks, 0);
+}
+
+TEST(SoakTally, RestartDropsAStallRunUncounted) {
+    SoakTally tally;
+    Clock::time_point const t0{};
+    std::int64_t t = 0;
+    for (; t <= 12; ++t) {
+        tally.add(bodiless(100 + t, {stuckRemote(9, 1000, 2001)}), t0 + milliseconds(10 * t));
+    }
+    tally.add(bodiless(1, {stuckRemote(9, 1500, 2001)}), t0 + milliseconds(10 * t));
+    tally.add(bodiless(2, {stuckRemote(9, 2000, 2001)}), t0 + milliseconds(10 * (t + 1)));
+    EXPECT_EQ(tally.counts().restarts, 1);
+    EXPECT_EQ(tally.counts().remote_stalls, 0);
+    EXPECT_EQ(tally.counts().longest_remote_stall_ticks, 0);
+}
+
+TEST(SoakTally, FirstCallStartsTheGapClock) {
+    SoakTally tally;
+    Clock::time_point const t0{};
+    tally.add(bodiless(0), t0);
+    tally.add(bodiless(1), t0 + milliseconds(251));
+    EXPECT_EQ(tally.counts().freezes, 1);
+    EXPECT_EQ(tally.counts().longest_gap_ms, 251);
 }
 
 TEST(SoakTally, HistogramValueAtEdgeIsNotOverIt) {
