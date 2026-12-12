@@ -174,3 +174,24 @@ cc_library(
         "//unbound/state:agent",
     ],
 )
+
+# Minutes of bot play on the impaired loopback; run by hand after net changes.
+cc_test(
+    name = "soak_test",
+    size = "enormous",
+    srcs = ["soak_test.cc"],
+    data = ["//maps:ubd_drop"],
+    tags = [
+        "manual",
+        "requires-network",
+    ],
+    deps = [
+        ":loopback_harness",
+        ":soak_monitor",
+        "//unbound/common:suit",
+        "//unbound/game:game_mode",
+        "//unbound/game:loadout",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
