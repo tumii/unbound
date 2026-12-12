@@ -226,6 +226,11 @@ struct JoinerInputTiming {
 ///   - Every Welcome to a joiner names actionSeqFloor(its action watermark).
 ///   - Every snapshot part of a joiner with an agent id carries that joiner's action watermark
 ///     as actions_received (k_every_action_received without an agent id), read after tick().
+///   - Every snapshot part of a joiner carries `uplink_slack_ticks`: the joiner's
+///     UplinkSlackWindow minimum at the current host tick (ticks since start), fed with the one
+///     inputArrivalSlackTicks sample of every k_inputs from it with an agent id, at least one
+///     control and the host's map generation (the sample its input-timing window also takes),
+///     reset in both branches of an answered Hello and at every map change.
 ///   - tick(): after the authoritative tick, every action verdict goes to the joiner that owns
 ///     the agent through its reliable stream (k_action_verdicts); a verdict for the host's own
 ///     ego (never authored) or for an agent with no connected joiner is dropped.
@@ -547,7 +552,8 @@ class GameHost {
     ///   Every cadence snapshot is sent as the k_snapshot_part datagrams of
     ///   `encodeRecordDeltaParts(base, target, AgentEntryCoding::k_fields, memo,
     ///   k_max_whole_payload_bytes - snapshotPartHeaderBytes(header))`, in index order, each with
-    ///   header {tick, base tick, actions_received, index, count, map_generation}: base is the
+    ///   header {tick, base tick, actions_received, index, count, map_generation, rounds base,
+    ///   uplink_slack_ticks}: base is the
     ///   records of the joiner's newest counted ack as that joiner was sent it (its kind and viewer
     ///   then) when that tick is still among the host's last 64 cadence ticks, else
     ///   SnapshotRecords{} with no base tick (a joiner's first snapshot always); target is this
@@ -1231,6 +1237,9 @@ class GameHost {
         bool joined_announced = false;
         // The open input-timing window, closed by takeJoinerInputTimings().
         InputTimingWindow input_timing;
+        // The smallest uplink slack of the last second (UplinkSlackWindow), stamped into every
+        // snapshot part as uplink_slack_ticks; reset by every answered Hello and by changeMap.
+        UplinkSlackWindow uplink_slack;
         // The highest authored-action seq the host passed to queueActions for this joiner, from
         // either path (k_inputs, k_actions): the takeIfFresh watermark, the actions_received of
         // its snapshots and, plus one, the floor of its Welcomes. 0 at creation and never reset
@@ -1501,9 +1510,10 @@ class GameHost {
     // an agent id and takeIfFresh(run, joiner.action_seq_taken) accepts it; otherwise drops it
     // without a verdict. The only path to queueActions.
     void takeActionRun(Joiner& joiner, std::span<AgentAction const> run);
-    // Adds one uplink slack sample to `joiner`'s input-timing window for a k_inputs datagram whose
-    // newest control is tagged `newest_tag`. The only place the host computes a slack sample: every
-    // window fed from slack is fed here.
+    // Adds one uplink slack sample to `joiner`'s input-timing window and to its uplink_slack
+    // window (at the current ticks since start) for a k_inputs datagram whose newest control is
+    // tagged `newest_tag`. The only place the host computes a slack sample: every window fed from
+    // slack is fed here, from the one sample.
     void noteInputSlack(Joiner& joiner, TickPoint newest_tag);
     // Gives `agent_id` (the ego or a joiner) a body from its last spawn request: selectSpawn of the
     // request's spot, the spawn factory's body for the request's loadout (its timed hold, never

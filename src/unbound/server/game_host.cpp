@@ -1050,6 +1050,7 @@ void GameHost::changeMap(std::string map_name, GameMap map, WorldState initial) 
         joiner.deferred_spawn.reset();
         joiner.deferred_team.reset();
         joiner.last_acked_ns.reset();
+        joiner.uplink_slack.reset();
         joiner.acked_at_produced.clear();
         joiner.sent.clear();
         joiner.snapshots_sent = 0;
@@ -1428,6 +1429,7 @@ void GameHost::onHello(PeerId peer, std::uint32_t nonce) {
     // Welcome), so its acks restart from scratch and its next snapshots go out full. Everything
     // reset here is that client's alone.
     joiner->last_acked_ns.reset();
+    joiner->uplink_slack.reset();
     joiner->acked_at_produced.clear();
     joiner->sent.clear();
     joiner->snapshots_sent = 0;
@@ -2002,8 +2004,9 @@ void GameHost::takeActionRun(Joiner& joiner, std::span<AgentAction const> run) {
 }
 
 void GameHost::noteInputSlack(Joiner& joiner, TickPoint newest_tag) {
-    addSlackSample(&joiner.input_timing.slack,
-                   inputArrivalSlackTicks(newest_tag, m_server.state().tick));
+    std::int64_t const sample = inputArrivalSlackTicks(newest_tag, m_server.state().tick);
+    addSlackSample(&joiner.input_timing.slack, sample);
+    joiner.uplink_slack.observe(m_ticks_since_start, sample);
 }
 
 std::uint64_t GameHost::reliableSendsRefused() const {
@@ -2098,11 +2101,13 @@ void GameHost::sendSnapshotTo(Joiner& joiner, RecordDeltaMemo& memo) {
     }
     bool const base_shares_entry = base_owners == &current.owners;
     auto const part_header = [&](std::optional<std::int64_t> rounds_tick_ns) {
-        return SnapshotPartHeader{.tick_ns = current.tick_ns,
-                                  .base_tick_ns = base_tick_ns,
-                                  .actions_received = actions_received,
-                                  .map_generation = m_map_generation,
-                                  .rounds_base_tick_ns = rounds_tick_ns};
+        return SnapshotPartHeader{
+            .tick_ns = current.tick_ns,
+            .base_tick_ns = base_tick_ns,
+            .actions_received = actions_received,
+            .map_generation = m_map_generation,
+            .rounds_base_tick_ns = rounds_tick_ns,
+            .uplink_slack_ticks = joiner.uplink_slack.minimum(m_ticks_since_start)};
     };
     // The parts of `target_set` for this joiner, or nullopt when they would be more than the
     // 255 a part header can count. Each side's viewer records are its shared public set with the
