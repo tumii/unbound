@@ -21,6 +21,7 @@ inline constexpr std::size_t k_reliable_entry_overhead_max_bytes = k_max_varint_
 /// \brief The most bytes a bundle holding one entry adds to that entry's payload bytes.
 inline constexpr std::size_t k_reliable_single_payload_overhead_bytes =
     k_reliable_bundle_header_max_bytes + k_reliable_entry_overhead_max_bytes;
+// ISSUE 26-12-12-05 Chunk the raw Welcome and snapshot part 0
 /// \brief The largest payload (or chunk) a bundle of k_max_whole_payload_bytes carries alone.
 inline constexpr std::size_t k_reliable_chunk_bytes =
     k_max_whole_payload_bytes - k_reliable_single_payload_overhead_bytes;

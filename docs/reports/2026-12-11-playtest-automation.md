@@ -125,6 +125,11 @@ Explosion and rubber-patch snapshot records are keyed by spawn tick (`sync/recor
 MERGED 3172010, 1014 unit + 22 smoke pass, unused/dep/docs exit 0.
 Checklist: STATUS unchanged; status/network touched: snapshot bullet; issues unchanged (two nits, cosmetic, not filed); PLAYTEST unchanged; KEYS unchanged; MAP touched: sync `record_keys.hpp`; plan deleted, runway row touched; worktree removed; journals none.
 
+### PLAN-wire-transport-a (netcode feels-local, first wire plan)
+Reliable payloads now travel in `k_reliable` bundles with a piggybacked cumulative ack, chunked above 1163 B; type 22 is retired, so builds before and after this merge cannot talk (window W is open: no playtest build from main until checkpoint V). One round: a header sentence (coder) and the restate test and loss smoke (tester); the smoke's double copies were the test client's missing snapshot acks (reviewer_high's ruling), and the scoped exactly-once check now covers 304 of 309 seqs. The plan's literal "every host seq exactly once at 0 % loss" over-specified it. coder_high 85 / 23.6 min + 3 / 1.8 min; tester 16 / 3.6 + 34 / 6.4 + 4 / 1.2 min; reviewer_high 37 / 5.1 + 7 / 1.5 min; 31 files changed.
+MERGED 18dfb85, 1016 unit + 22 smoke pass, unused/dep/docs exit 0.
+Checklist: STATUS unchanged; status/network touched: reliable stream bullet; issues touched: 26-12-12-05 (chunk raw Welcome and snapshot part 0), 26-12-12-06 (host RTO starves without snapshot acks); PLAYTEST unchanged (P-NET-29 covers it); KEYS unchanged; MAP touched: net `reliable_bundle.hpp`; plan deleted, runway row touched; worktree removed; journals none.
+
 ## Points of attention
 - From the hit-marker merge on, the developer asked for one lane at a time to save tokens: one plan in flight, its agents in sequence.
 
