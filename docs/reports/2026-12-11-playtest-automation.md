@@ -1,4 +1,4 @@
-Next: D16, O2
+Next: D17, O2
 
 # Playtest automation series
 
@@ -21,6 +21,7 @@ Runway: PLAN-RUNWAY-playtest-automation. Pieces in the runway's order, starting 
 - D13: PA-3a's `pickTeam` cannot confirm a joining client's team (no agent id before a body, so `server_team` stays 0); for clients it returns once the request is published and the team is asserted after `spawn` (option (a) of the coder's three), host unchanged.
 - D14: PLAN-scene-hit-marker merged into main without first merging main into the branch, since main's commits after its base touched no file of the branch (tests/loopback and docs only); the gates on main passed. Its comment-only fix round was checked from the diff, without a tester or reviewer rerun (the fix states a visual fact only).
 - D15: P-MOD-50 kept as a one-line human check of a real reconnect instead of deleted as the plan said: the test covers a fresh joiner, and nobody verified that the host never restores a reconnecting player's record.
+- D16: with planner-12-11 idle for 30+ min after the duel map-clock merge and no playtest-runway plan ready, the free lane went to the netcode feels-local runway (PLAN-timing-visibility-a first, its own order); the playtest runway resumes when the planner marks a plan ready, still one lane at a time.
 
 ## Open points
 
