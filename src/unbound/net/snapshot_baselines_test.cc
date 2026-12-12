@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <span>
 #include <stdexcept>
@@ -21,6 +22,7 @@
 #include "unbound/common/units.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
+#include "unbound/state/projectile.hpp"
 #include "unbound/state/world.hpp"
 
 namespace unbound {
@@ -732,6 +734,218 @@ TEST(SnapshotBaselinesTest, DecodedRecordsEqualTheRebuiltOnesAndServeAsTheSameBa
             EXPECT_EQ(via_kept->owner, via_rebuilt->owner);
         }
     }
+}
+
+// --- Rounds base (withRoundSections and decodeParts with rounds_base_tick_ns) ---
+
+/// \brief Records with distinct bytes in every part: head, tail and one record per section, each
+///   tagged by `tag` and its section.
+SnapshotRecords taggedRecords(int tag) {
+    SnapshotRecords r;
+    r.head = {static_cast<std::byte>(tag), std::byte{0xA0}};
+    r.tail = {static_cast<std::byte>(tag), std::byte{0xB0}};
+    for (std::size_t s = 0; s < k_record_section_count; ++s) {
+        r.sections[s].push_back(
+            SnapshotRecord{.key = static_cast<std::uint64_t>(tag * 10 + static_cast<int>(s)),
+                           .bytes = {static_cast<std::byte>(tag), static_cast<std::byte>(s)}});
+    }
+    return r;
+}
+
+constexpr std::size_t k_projectiles = static_cast<std::size_t>(RecordSection::k_projectiles);
+constexpr std::size_t k_explosions = static_cast<std::size_t>(RecordSection::k_explosions);
+
+bool isRoundSection(std::size_t s) { return s == k_projectiles || s == k_explosions; }
+
+TEST(WithRoundSectionsTest, TakesTheRoundSectionsFromRoundsAndEverythingElseFromBase) {
+    SnapshotRecords const base = taggedRecords(1);
+    SnapshotRecords const rounds = taggedRecords(2);
+    SnapshotRecords const got = withRoundSections(base, rounds);
+    EXPECT_EQ(got.head, base.head);
+    EXPECT_EQ(got.tail, base.tail);
+    for (std::size_t s = 0; s < k_record_section_count; ++s) {
+        SCOPED_TRACE(s);
+        EXPECT_EQ(got.sections[s], isRoundSection(s) ? rounds.sections[s] : base.sections[s]);
+    }
+}
+
+TEST(WithRoundSectionsTest, EmptyRoundSectionsEmptyTheResults) {
+    SnapshotRecords rounds = taggedRecords(2);
+    rounds.sections[k_projectiles].clear();
+    rounds.sections[k_explosions].clear();
+    SnapshotRecords const got = withRoundSections(taggedRecords(1), rounds);
+    EXPECT_TRUE(got.sections[k_projectiles].empty());
+    EXPECT_TRUE(got.sections[k_explosions].empty());
+}
+
+TEST(WithRoundSectionsTest, TheBasesRoundSectionsAreReplacedNotMerged) {
+    SnapshotRecords base = taggedRecords(1);
+    base.sections[k_projectiles].push_back(SnapshotRecord{.key = 99, .bytes = {std::byte{9}}});
+    SnapshotRecords const rounds = taggedRecords(2);
+    SnapshotRecords const got = withRoundSections(base, rounds);
+    EXPECT_EQ(got.sections[k_projectiles], rounds.sections[k_projectiles]);
+    EXPECT_EQ(got.sections[k_explosions], rounds.sections[k_explosions]);
+}
+
+TEST(WithRoundSectionsTest, TheRoundsHeadAgentsAndTailDoNotReachTheResult) {
+    SnapshotRecords const base = taggedRecords(1);
+    SnapshotRecords rounds = taggedRecords(2);
+    rounds.sections[static_cast<std::size_t>(RecordSection::k_agents)].push_back(
+        SnapshotRecord{.key = 77, .bytes = {std::byte{7}}});
+    SnapshotRecords const got = withRoundSections(base, rounds);
+    EXPECT_EQ(got.head, base.head);
+    EXPECT_EQ(got.tail, base.tail);
+    EXPECT_EQ(got.sections[static_cast<std::size_t>(RecordSection::k_agents)],
+              base.sections[static_cast<std::size_t>(RecordSection::k_agents)]);
+}
+
+constexpr SnapshotSections k_full_bits =
+    SnapshotSections::k_full | SnapshotSections::k_per_viewer | SnapshotSections::k_expiry_ticks;
+
+/// \brief Four moving agents and, from tick 5, four slow rounds high above them, stepped from
+///   tick 0; the worlds at every tick.
+std::map<int, WorldState> firingRun(int ticks) {
+    GameMap const map = makeFlatMap();
+    WorldState w;
+    for (std::uint64_t id = 1; id <= 4; ++id) {
+        w.agents.push_back(makeAgent(1500.0 * static_cast<double>(id), 3000.0, id));
+    }
+    std::map<int, WorldState> out;
+    for (int t = 1; t <= ticks; ++t) {
+        if (t == 5) {
+            for (std::uint64_t id = 1; id <= 4; ++id) {
+                ProjectileState p;
+                p.spawn.id = 100 + id;
+                p.spawn.owner = id;
+                p.spawn.spawn_timestamp = w.tick;
+                p.live.position =
+                    Vec3Point<ExactLength>{exactLengthFromMm(static_cast<std::int64_t>(2000 * id)),
+                                           0 * mm, exactLengthFromMm(40'000)};
+                p.spawn.origin = p.live.position;
+                p.live.prev_position = p.live.position;
+                p.live.velocity = Vec3<ExactSpeed>{3000 * mm / s, 0 * mm / s, 4000 * mm / s};
+                w.projectiles.push_back(p);
+            }
+        }
+        WorldInput in;
+        for (std::size_t i = 0; i < w.agents.size(); ++i) in.agent_inputs.push_back(botInput(t));
+        w = stepWorld(w, in, map);
+        out[t] = w;
+    }
+    return out;
+}
+
+/// The run's rounds snapshot F, the lean base A and the full target T, T at least ten ticks
+/// after F, F's projectiles still in flight at T.
+struct RoundsRun {
+    WorldState rounds;
+    WorldState lean;
+    WorldState target;
+};
+
+RoundsRun roundsRun() {
+    std::map<int, WorldState> const run = firingRun(40);
+    return {run.at(25), run.at(33), run.at(36)};
+}
+
+SnapshotRecords fullRecords(WorldState const& w) {
+    return snapshotRecords(w, k_full_bits, nullptr, k_part_owner);
+}
+
+/// \brief `target`'s full records as parts against withRoundSections(lean records of `lean`,
+///   full records of `rounds`), the header naming both.
+Datagrams roundsParts(RoundsRun const& r, std::size_t limit) {
+    RecordDeltaMemo memo;
+    std::vector<std::vector<std::byte>> const deltas =
+        encodeRecordDeltaParts(withRoundSections(partRecords(r.lean), fullRecords(r.rounds)),
+                               fullRecords(r.target), AgentEntryCoding::k_fields, memo, limit);
+    Datagrams out;
+    for (std::size_t i = 0; i < deltas.size(); ++i) {
+        SnapshotPartHeader h;
+        h.tick_ns = tickNs(r.target);
+        h.base_tick_ns = tickNs(r.lean);
+        h.rounds_base_tick_ns = tickNs(r.rounds);
+        h.actions_received = 3;
+        h.index = static_cast<std::uint8_t>(i);
+        h.count = static_cast<std::uint8_t>(deltas.size());
+        out.push_back(encodeSnapshotPart(h, deltas[i]));
+    }
+    return out;
+}
+
+TEST(SnapshotBaselinesRoundsTest, TheRunHasRoundsInFlightFromFToT) {
+    RoundsRun const r = roundsRun();
+    SnapshotRecords const f = fullRecords(r.rounds);
+    SnapshotRecords const t = fullRecords(r.target);
+    ASSERT_FALSE(f.sections[k_projectiles].empty());
+    bool shared = false;
+    for (SnapshotRecord const& a : f.sections[k_projectiles]) {
+        for (SnapshotRecord const& b : t.sections[k_projectiles]) shared |= a.key == b.key;
+    }
+    EXPECT_TRUE(shared) << "the fixture needs a round of F still in flight at T";
+    EXPECT_TRUE(partRecords(r.lean).sections[k_projectiles].empty()) << "A is lean";
+}
+
+TEST(SnapshotBaselinesRoundsTest, ARoundsBaseMakesTheDeltaSmallerAndBothDecodeToTheTarget) {
+    RoundsRun const r = roundsRun();
+    SnapshotRecords const lean = partRecords(r.lean);
+    SnapshotRecords const composed = withRoundSections(lean, fullRecords(r.rounds));
+    SnapshotRecords const target = fullRecords(r.target);
+    std::vector<std::byte> const with_rounds =
+        encodeRecordDelta(composed, target, AgentEntryCoding::k_fields);
+    std::vector<std::byte> const lean_only =
+        encodeRecordDelta(lean, target, AgentEntryCoding::k_fields);
+    EXPECT_LT(with_rounds.size(), lean_only.size());
+    EXPECT_EQ(decodeRecordDelta(composed, with_rounds, AgentEntryCoding::k_fields), target);
+    EXPECT_EQ(decodeRecordDelta(lean, lean_only, AgentEntryCoding::k_fields), target);
+}
+
+/// \brief Baselines holding `r`'s lean A and full F, as the selected ones of them.
+SnapshotBaselines baselinesWith(RoundsRun const& r, bool lean, bool rounds) {
+    SnapshotBaselines b;
+    if (lean) b.remember(tickNs(r.lean), partRecords(r.lean));
+    if (rounds) b.remember(tickNs(r.rounds), fullRecords(r.rounds));
+    return b;
+}
+
+TEST(SnapshotBaselinesRoundsTest, BaseAndRoundsBaseHeldDecodeExactlyTheTarget) {
+    RoundsRun const r = roundsRun();
+    SnapshotBaselines const b = baselinesWith(r, true, true);
+    for (std::size_t const limit : {std::size_t{1} << 20, k_tight}) {
+        SCOPED_TRACE(limit);
+        std::optional<ReceivedSnapshot> const got = b.decodeParts(roundsParts(r, limit));
+        ASSERT_TRUE(got.has_value());
+        EXPECT_TRUE(got->complete);
+        EXPECT_EQ(got->sections, k_full_bits);
+        EXPECT_EQ(worldSignature(got->world), worldSignature(viewedBy(r.target, k_part_owner)));
+        EXPECT_EQ(serializeWorldState(got->world, k_full_bits),
+                  serializeWorldState(viewedBy(r.target, k_part_owner), k_full_bits));
+    }
+}
+
+TEST(SnapshotBaselinesRoundsTest, AnUnheldRoundsBaseIsNullopt) {
+    RoundsRun const r = roundsRun();
+    EXPECT_FALSE(baselinesWith(r, true, false).decodeParts(roundsParts(r, k_tight)).has_value());
+}
+
+TEST(SnapshotBaselinesRoundsTest, AnUnheldBaseWithTheRoundsBaseHeldIsNullopt) {
+    RoundsRun const r = roundsRun();
+    EXPECT_FALSE(baselinesWith(r, false, true).decodeParts(roundsParts(r, k_tight)).has_value());
+}
+
+TEST(SnapshotBaselinesRoundsTest, PartsDisagreeingOnlyOnTheRoundsBaseThrow) {
+    RoundsRun const r = roundsRun();
+    Datagrams parts = roundsParts(r, k_tight);
+    ASSERT_GE(parts.size(), 2U);
+    SnapshotBaselines b = baselinesWith(r, true, true);
+    b.remember(tickNs(r.rounds) + k_test_tick_ns, fullRecords(r.rounds));  // held either way
+    Datagrams other = parts;
+    other[1] = rewrapped(parts[1],
+                         [](SnapshotPartHeader& h) { *h.rounds_base_tick_ns += k_test_tick_ns; });
+    EXPECT_THROW((void)b.decodeParts(other), std::runtime_error);
+    Datagrams absent = parts;
+    absent[1] = rewrapped(parts[1], [](SnapshotPartHeader& h) { h.rounds_base_tick_ns.reset(); });
+    EXPECT_THROW((void)b.decodeParts(absent), std::runtime_error);
 }
 
 }  // namespace

@@ -198,6 +198,7 @@ cc_test(
         "//src/unbound/sync:snapshot_records",
         "//src/unbound/testing:net_test_util",
         "//unbound/common:units",
+        "//unbound/state:projectile",
         "//unbound/state:world",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
