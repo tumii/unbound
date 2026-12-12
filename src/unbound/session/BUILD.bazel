@@ -1989,3 +1989,26 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# Smoke: after a declared outage and a re-Hello, a client following the JoinerLink helpers adopts
+# only the new epoch's Welcome and delivers only the new stream's payloads, once, in order.
+cc_test(
+    name = "hello_epoch_smoke_test",
+    srcs = ["hello_epoch_smoke_test.cc"],
+    deps = [
+        ":joiner_link",
+        "//src/unbound/net",
+        "//src/unbound/net:messages",
+        "//src/unbound/net:reliable_bundle",
+        "//src/unbound/net:reliable_stream",
+        "//src/unbound/server:game_host",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world:chat",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/state:agent",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
