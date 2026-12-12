@@ -295,7 +295,8 @@ namespace {
 ///   optional base difference, actions_received + 1.
 void appendSnapshotPartHead(std::vector<std::byte>& out, SnapshotPartHeader const& header) {
     out.push_back(static_cast<std::byte>(MessageType::k_snapshot_part));
-    out.push_back(static_cast<std::byte>(header.base_tick_ns.has_value() ? 1U : 0U));
+    out.push_back(static_cast<std::byte>((header.base_tick_ns.has_value() ? 1U : 0U) |
+                                         (header.rounds_base_tick_ns.has_value() ? 2U : 0U)));
     appendZigzagVarint(out, header.tick_ns);
     if (header.base_tick_ns.has_value()) {
         appendZigzagVarint(
@@ -303,6 +304,17 @@ void appendSnapshotPartHead(std::vector<std::byte>& out, SnapshotPartHeader cons
                                            static_cast<std::uint64_t>(*header.base_tick_ns)));
     }
     appendVarint(out, header.actions_received + 1);
+}
+
+/// \brief The bytes of a k_snapshot_part header after index and count: map_generation, then
+///   the optional rounds base difference.
+void appendSnapshotPartTail(std::vector<std::byte>& out, SnapshotPartHeader const& header) {
+    appendVarint(out, header.map_generation);
+    if (header.rounds_base_tick_ns.has_value()) {
+        appendZigzagVarint(out, static_cast<std::int64_t>(
+                                    static_cast<std::uint64_t>(header.tick_ns) -
+                                    static_cast<std::uint64_t>(*header.rounds_base_tick_ns)));
+    }
 }
 
 }  // namespace
@@ -314,7 +326,7 @@ std::vector<std::byte> encodeSnapshotPart(SnapshotPartHeader const& header,
     appendSnapshotPartHead(out, header);
     out.push_back(static_cast<std::byte>(header.index));
     out.push_back(static_cast<std::byte>(header.count));
-    appendVarint(out, header.map_generation);
+    appendSnapshotPartTail(out, header);
     out.insert(out.end(), delta.begin(), delta.end());
     return out;
 }
@@ -322,7 +334,7 @@ std::vector<std::byte> encodeSnapshotPart(SnapshotPartHeader const& header,
 std::size_t snapshotPartHeaderBytes(SnapshotPartHeader const& header) {
     std::vector<std::byte> out;
     appendSnapshotPartHead(out, header);
-    appendVarint(out, header.map_generation);
+    appendSnapshotPartTail(out, header);
     return out.size() + 2;
 }
 
@@ -336,8 +348,10 @@ std::pair<SnapshotPartHeader, std::size_t> readSnapshotPartHeader(
     std::size_t pos = 1;
     if (pos >= datagram.size()) throw std::runtime_error("net message: truncated snapshot part");
     std::uint8_t const flags = static_cast<std::uint8_t>(datagram[pos++]);
-    if ((flags & ~std::uint8_t{1}) != 0)
+    if ((flags & ~std::uint8_t{3}) != 0)
         throw std::runtime_error("net message: snapshot part flags name an unknown field");
+    if ((flags & 3U) == 2U)
+        throw std::runtime_error("net message: snapshot part has a rounds base without a base");
     SnapshotPartHeader header;
     header.tick_ns = readZigzagVarint(bytes, pos);
     if ((flags & 1U) != 0) {
@@ -353,6 +367,11 @@ std::pair<SnapshotPartHeader, std::size_t> readSnapshotPartHeader(
     if (generation > std::numeric_limits<std::uint32_t>::max())
         throw std::runtime_error("net message: snapshot part map generation above u32");
     header.map_generation = static_cast<std::uint32_t>(generation);
+    if ((flags & 2U) != 0) {
+        std::uint64_t const back = static_cast<std::uint64_t>(readZigzagVarint(bytes, pos));
+        header.rounds_base_tick_ns =
+            static_cast<std::int64_t>(static_cast<std::uint64_t>(header.tick_ns) - back);
+    }
     if (header.count == 0) throw std::runtime_error("net message: snapshot part count 0");
     if (header.index >= header.count)
         throw std::runtime_error("net message: snapshot part index not below count");
