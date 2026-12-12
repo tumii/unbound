@@ -134,6 +134,36 @@ class OwnerRecordSwap {
     SnapshotRecord* m_owner = nullptr;
 };
 
+/// \brief While alive, `base_set` holds the projectile and explosion sections of `rounds_set`
+///   and `rounds_set` those of `base_set` (swapped, no allocation), so `base_set` is the
+///   withRoundSections(base_set, rounds_set) delta base; swapped back on destruction.
+/// \pre `base_set` and `rounds_set` are different objects.
+class RoundSectionsSwap {
+   public:
+    RoundSectionsSwap(SnapshotRecords& base_set, SnapshotRecords& rounds_set)
+        : m_base(base_set), m_rounds(rounds_set) {
+        swapSections();
+    }
+    RoundSectionsSwap(RoundSectionsSwap const&) = delete;
+    RoundSectionsSwap& operator=(RoundSectionsSwap const&) = delete;
+    RoundSectionsSwap(RoundSectionsSwap&&) = delete;
+    RoundSectionsSwap& operator=(RoundSectionsSwap&&) = delete;
+    ~RoundSectionsSwap() { swapSections(); }
+
+   private:
+    /// \brief Swaps the projectile and explosion sections of the two sets.
+    void swapSections() {
+        for (RecordSection const section :
+             {RecordSection::k_projectiles, RecordSection::k_explosions}) {
+            auto const i = static_cast<std::size_t>(section);
+            std::swap(m_base.sections[i], m_rounds.sections[i]);
+        }
+    }
+
+    SnapshotRecords& m_base;
+    SnapshotRecords& m_rounds;
+};
+
 /// \brief The blind window of a k_actions list tagged `action_ns` arriving while the world is at
 ///   `world_ns`: blindWindowTicks against `last_acked_ns` when the list arrives before its tick,
 ///   else against the ack `acked_at_produced` holds for the produced tick `action_ns` (none when
@@ -1724,6 +1754,7 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
             std::int64_t const acked = decodeSnapshotAck(datagram);
             auto const entry = std::ranges::find(joiner->sent, acked, &SentSnapshot::tick_ns);
             if (entry == joiner->sent.end()) break;
+            entry->acked = true;
             if (!entry->rtt_sampled) {
                 joiner->reliable.addRttSample(static_cast<std::int64_t>(m_ticks_since_start) + 1 -
                                               entry->sent_host_tick);
@@ -2014,6 +2045,7 @@ void GameHost::sendSnapshotTo(Joiner& joiner, RecordDeltaMemo& memo) {
     std::vector<SnapshotRecord>* base_owners = nullptr;
     std::optional<std::uint64_t> base_viewer;
     std::optional<std::int64_t> base_tick_ns;
+    bool base_sent_full = false;
     if (joiner.last_acked_ns) {
         std::int64_t const base_ns = *joiner.last_acked_ns;
         auto const sent_entry = std::ranges::find(joiner.sent, base_ns, &SentSnapshot::tick_ns);
@@ -2024,31 +2056,65 @@ void GameHost::sendSnapshotTo(Joiner& joiner, RecordDeltaMemo& memo) {
             base_owners = &ring_entry->owners;
             base_viewer = sent_entry->viewer;
             base_tick_ns = base_ns;
+            base_sent_full = sent_entry->full;
+        }
+    }
+    // A full on a base sent lean takes its projectile and explosion sections from the newest
+    // acked full still in the ring (the rounds base), whose records the joiner holds.
+    SnapshotRecords* rounds_set = nullptr;
+    std::optional<std::int64_t> rounds_base_tick_ns;
+    if (is_full && base_set != nullptr && !base_sent_full) {
+        for (auto sent = joiner.sent.rbegin(); sent != joiner.sent.rend(); ++sent) {
+            if (!sent->full || !sent->acked) continue;
+            auto const ring_entry =
+                std::ranges::find(m_snapshot_ring, sent->tick_ns, &CachedSnapshot::tick_ns);
+            if (ring_entry == m_snapshot_ring.end()) continue;
+            rounds_set = &ring_entry->full;
+            rounds_base_tick_ns = sent->tick_ns;
+            break;
         }
     }
     bool const base_shares_entry = base_owners == &current.owners;
-    std::size_t const part_header_bytes =
-        snapshotPartHeaderBytes(SnapshotPartHeader{.tick_ns = current.tick_ns,
-                                                   .base_tick_ns = base_tick_ns,
-                                                   .actions_received = actions_received,
-                                                   .map_generation = m_map_generation});
+    auto const part_header = [&](std::optional<std::int64_t> rounds_tick_ns) {
+        return SnapshotPartHeader{.tick_ns = current.tick_ns,
+                                  .base_tick_ns = base_tick_ns,
+                                  .actions_received = actions_received,
+                                  .map_generation = m_map_generation,
+                                  .rounds_base_tick_ns = rounds_tick_ns};
+    };
     // The parts of `target_set` for this joiner, or nullopt when they would be more than the
     // 255 a part header can count. Each side's viewer records are its shared public set with the
     // viewer's owner record swapped in for this encode and swapped back after (no copy of the
     // set). Only a base from the current ring entry itself (other than the very same set and
-    // viewer) is copied, before the target's swap touches that entry.
+    // viewer) is copied, before the target's swap touches that entry. With `rounds`, the base's
+    // projectile and explosion sections are those of `rounds` (swapped in and back, or assigned
+    // into the copy), and the parts are cut for the header that names the rounds base.
     auto const encode_parts =
-        [&](SnapshotRecords& target_set) -> std::optional<std::vector<std::vector<std::byte>>> {
+        [&](SnapshotRecords& target_set,
+            SnapshotRecords* rounds) -> std::optional<std::vector<std::vector<std::byte>>> {
         bool const base_is_target = base_set == &target_set && base_viewer == joiner.agent_id;
         std::optional<SnapshotRecords> base_copy;
         if (base_set != nullptr && base_shares_entry && !base_is_target) {
             base_copy = viewerRecords(*base_set, *base_owners, base_viewer);
+            if (rounds != nullptr) {
+                for (RecordSection const section :
+                     {RecordSection::k_projectiles, RecordSection::k_explosions}) {
+                    auto const i = static_cast<std::size_t>(section);
+                    base_copy->sections[i] = rounds->sections[i];
+                }
+            }
         }
         OwnerRecordSwap const target_swap(target_set, current.owners, joiner.agent_id);
         std::optional<OwnerRecordSwap> base_swap;
         if (base_set != nullptr && !base_shares_entry) {
             base_swap.emplace(*base_set, *base_owners, base_viewer);
         }
+        std::optional<RoundSectionsSwap> rounds_swap;
+        if (rounds != nullptr && base_set != nullptr && !base_copy) {
+            rounds_swap.emplace(*base_set, *rounds);
+        }
+        std::size_t const part_header_bytes = snapshotPartHeaderBytes(
+            part_header(rounds != nullptr ? rounds_base_tick_ns : std::nullopt));
         SnapshotRecords const& base = base_copy ? *base_copy : base_set ? *base_set : no_base;
         try {
             return encodeRecordDeltaParts(base, target_set, AgentEntryCoding::k_fields, memo,
@@ -2058,13 +2124,14 @@ void GameHost::sendSnapshotTo(Joiner& joiner, RecordDeltaMemo& memo) {
         }
     };
     std::optional<std::vector<std::vector<std::byte>>> parts =
-        encode_parts(is_full ? current.full : current.lean);
+        encode_parts(is_full ? current.full : current.lean, rounds_set);
     if (!parts && is_full) {
         // Too many projectile and explosion entries for one snapshot: this one goes out lean
         // (recorded as lean, so a later delta on it has the right base), and the joiner keeps the
         // rounds it already has until a full one fits again.
         is_full = false;
-        parts = encode_parts(current.lean);
+        rounds_base_tick_ns.reset();
+        parts = encode_parts(current.lean, nullptr);
         if (parts) {
             ++m_snapshots_sent_lean_for_size;
             if (m_snapshots_sent_lean_for_size == 1) {
@@ -2081,16 +2148,11 @@ void GameHost::sendSnapshotTo(Joiner& joiner, RecordDeltaMemo& memo) {
         }
         return;
     }
+    SnapshotPartHeader header = part_header(rounds_base_tick_ns);
+    header.count = static_cast<std::uint8_t>(parts->size());
     for (std::size_t i = 0; i < parts->size(); ++i) {
-        m_link->sendTo(
-            joiner.peer,
-            encodeSnapshotPart(SnapshotPartHeader{.tick_ns = current.tick_ns,
-                                                  .base_tick_ns = base_tick_ns,
-                                                  .actions_received = actions_received,
-                                                  .index = static_cast<std::uint8_t>(i),
-                                                  .count = static_cast<std::uint8_t>(parts->size()),
-                                                  .map_generation = m_map_generation},
-                               (*parts)[i]));
+        header.index = static_cast<std::uint8_t>(i);
+        m_link->sendTo(joiner.peer, encodeSnapshotPart(header, (*parts)[i]));
     }
     joiner.sent.push_back(
         SentSnapshot{.tick_ns = current.tick_ns,

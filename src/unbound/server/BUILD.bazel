@@ -568,6 +568,35 @@ cc_test(
     ],
 )
 
+# The rounds base of full snapshots (GameHost "Rounds base") over the loopback link, and its smoke.
+cc_test(
+    name = "snapshot_rounds_base_test",
+    srcs = ["snapshot_rounds_base_test.cc"],
+    deps = [
+        ":game_host",
+        "//src/unbound/net",
+        "//src/unbound/net:messages",
+        "//src/unbound/net:reliable_stream",
+        "//src/unbound/net:snapshot_baselines",
+        "//src/unbound/net:snapshot_intake",
+        "//src/unbound/sync:serialization",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/testing:snapshot_receiver",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:arm",
+        "//unbound/game:loadout",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:projectile",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "game_host_test",
     srcs = ["game_host_test.cc"],

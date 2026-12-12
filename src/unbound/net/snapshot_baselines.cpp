@@ -12,6 +12,15 @@
 
 namespace unbound {
 
+SnapshotRecords withRoundSections(SnapshotRecords base, SnapshotRecords const& rounds) {
+    for (RecordSection const section :
+         {RecordSection::k_projectiles, RecordSection::k_explosions}) {
+        auto const i = static_cast<std::size_t>(section);
+        base.sections[i] = rounds.sections[i];
+    }
+    return base;
+}
+
 std::optional<ReceivedSnapshot> SnapshotBaselines::decodeParts(
     std::span<std::vector<std::byte> const> parts) const {
     std::vector<std::vector<std::byte> const*> pointers;
@@ -32,6 +41,7 @@ std::optional<DecodedSnapshot> SnapshotBaselines::decode(
     SnapshotPartHeader const& first = headed.front().first;
     for (auto const& [header, part] : headed) {
         if (header.tick_ns != first.tick_ns || header.base_tick_ns != first.base_tick_ns ||
+            header.rounds_base_tick_ns != first.rounds_base_tick_ns ||
             header.actions_received != first.actions_received || header.count != first.count) {
             throw std::runtime_error("SnapshotBaselines::decodeParts: part headers disagree");
         }
@@ -45,10 +55,17 @@ std::optional<DecodedSnapshot> SnapshotBaselines::decode(
         throw std::runtime_error("SnapshotBaselines::decodeParts: part 0 missing");
     SnapshotRecords const empty;
     SnapshotRecords const* base = &empty;
+    SnapshotRecords composed;
     if (first.base_tick_ns.has_value()) {
         auto const baseline = m_baselines.find(*first.base_tick_ns);
         if (baseline == m_baselines.end()) return std::nullopt;
         base = &baseline->second;
+        if (first.rounds_base_tick_ns.has_value()) {
+            auto const rounds = m_baselines.find(*first.rounds_base_tick_ns);
+            if (rounds == m_baselines.end()) return std::nullopt;
+            composed = withRoundSections(baseline->second, rounds->second);
+            base = &composed;
+        }
     }
     std::vector<SnapshotRecords> decoded;
     decoded.reserve(headed.size());
