@@ -2745,8 +2745,8 @@ TEST(SnapshotPartTest, HeaderBytesDoNotDependOnIndexOrCount) {
     }
 }
 
-/// Every varint at its longest: zigzag tick and base difference of 10 bytes, actions_received + 1
-/// of 10 bytes, generation of 5 bytes.
+/// Every varint at its longest: zigzag tick, base difference and rounds base difference of 10
+/// bytes, actions_received + 1 of 10 bytes, generation of 5 bytes.
 SnapshotPartHeader extremePartHeader() {
     return {.tick_ns = std::numeric_limits<std::int64_t>::min(),
             .base_tick_ns = 0,
@@ -2798,6 +2798,112 @@ TEST(SnapshotPartTest, RejectsAnElevenByteVarint) {
     std::vector<std::byte> dg = encodeSnapshotPart({.tick_ns = 0, .index = 0, .count = 1}, {});
     ASSERT_EQ(dg.at(2), std::byte{0});
     dg.insert(dg.begin() + 2, 10, std::byte{0x80});
+    expectPartRejected(dg);
+}
+
+/// Headers naming a rounds base across its classes: ticks at 0, a match tick, negative and both
+/// extremes; a base equal to, older than and at the opposite extreme from the tick; a rounds base
+/// equal to the tick, equal to the base, older, newer and at the opposite extreme from the tick.
+std::vector<SnapshotPartHeader> roundsBaseMatrix() {
+    constexpr std::int64_t k_lo = std::numeric_limits<std::int64_t>::min();
+    constexpr std::int64_t k_hi = std::numeric_limits<std::int64_t>::max();
+    std::vector<SnapshotPartHeader> out;
+    for (std::int64_t const tick :
+         {std::int64_t{0}, std::int64_t{150'000'000}, std::int64_t{-12345}, k_hi, k_lo}) {
+        std::int64_t const opposite = tick < 0 ? k_hi : k_lo;
+        std::int64_t const older = tick == k_lo ? tick : tick - 1;
+        std::int64_t const newer = tick == k_hi ? tick : tick + 1;
+        for (std::int64_t const base : {tick, older, opposite}) {
+            for (std::int64_t const rounds : {tick, base, older, newer, opposite}) {
+                for (std::uint32_t const generation : {std::uint32_t{0}, UINT32_MAX}) {
+                    out.push_back({.tick_ns = tick,
+                                   .base_tick_ns = base,
+                                   .actions_received = 9,
+                                   .index = 1,
+                                   .count = 3,
+                                   .map_generation = generation,
+                                   .rounds_base_tick_ns = rounds});
+                }
+            }
+        }
+    }
+    return out;
+}
+
+TEST(SnapshotPartRoundsBaseTest, RoundTripsWithEveryOtherFieldUnchanged) {
+    for (SnapshotPartHeader const& h : roundsBaseMatrix()) {
+        SCOPED_TRACE(testing::Message() << h.tick_ns << " " << *h.base_tick_ns << " "
+                                        << *h.rounds_base_tick_ns << " " << h.map_generation);
+        std::vector<std::byte> const dg = encodeSnapshotPart(h, someDelta());
+        EXPECT_EQ(decodeSnapshotPartHeader(dg), h);
+        EXPECT_EQ(decodeSnapshotPartDelta(dg), someDelta());
+    }
+}
+
+TEST(SnapshotPartRoundsBaseTest, HeaderBytesAreExactIndependentOfIndexAndWithinTheMaximum) {
+    for (SnapshotPartHeader h : roundsBaseMatrix()) {
+        SCOPED_TRACE(testing::Message() << h.tick_ns << " " << *h.rounds_base_tick_ns);
+        std::size_t const bytes = snapshotPartHeaderBytes(h);
+        EXPECT_EQ(bytes, encodeSnapshotPart(h, someDelta()).size() - someDelta().size());
+        EXPECT_LE(bytes, k_snapshot_part_header_max_bytes);
+        for (auto const [index, count] : {std::pair{0, 1}, std::pair{254, 255}}) {
+            h.index = static_cast<std::uint8_t>(index);
+            h.count = static_cast<std::uint8_t>(count);
+            EXPECT_EQ(snapshotPartHeaderBytes(h), bytes);
+            EXPECT_EQ(encodeSnapshotPart(h, {}).size(), bytes);
+        }
+    }
+}
+
+TEST(SnapshotPartRoundsBaseTest, NamingARoundsBaseMakesTheHeaderLarger) {
+    for (SnapshotPartHeader const& h : roundsBaseMatrix()) {
+        SnapshotPartHeader without = h;
+        without.rounds_base_tick_ns.reset();
+        EXPECT_GT(snapshotPartHeaderBytes(h), snapshotPartHeaderBytes(without));
+    }
+}
+
+TEST(SnapshotPartRoundsBaseTest, TheFieldFollowsTheGenerationAndSetsFlagsBitOne) {
+    for (SnapshotPartHeader const& h : roundsBaseMatrix()) {
+        SnapshotPartHeader without = h;
+        without.rounds_base_tick_ns.reset();
+        std::vector<std::byte> const with_bytes = encodeSnapshotPart(h, {});
+        std::vector<std::byte> const without_bytes = encodeSnapshotPart(without, {});
+        ASSERT_LT(without_bytes.size(), with_bytes.size());
+        std::vector<std::byte> prefix(
+            with_bytes.begin(),
+            with_bytes.begin() + static_cast<std::ptrdiff_t>(without_bytes.size()));
+        EXPECT_EQ(std::to_integer<int>(prefix.at(1)) & 2, 2);
+        prefix.at(1) &= std::byte{0xFD};
+        EXPECT_EQ(prefix, without_bytes);
+    }
+}
+
+/// A header without a rounds base, encoded with no delta, so map_generation is its last byte.
+std::vector<std::byte> partEndingAtTheGeneration(bool with_base) {
+    SnapshotPartHeader h{.tick_ns = 20, .index = 0, .count = 1};
+    if (with_base) h.base_tick_ns = 10;
+    return encodeSnapshotPart(h, {});
+}
+
+TEST(SnapshotPartRoundsBaseTest, RejectsBitOneWithoutBitZeroOtherwiseWellFormed) {
+    std::vector<std::byte> dg = partEndingAtTheGeneration(false);
+    dg.at(1) |= std::byte{2};
+    appendVarint(dg, std::uint64_t{2});  // a well-formed rounds base field
+    expectPartRejected(dg);
+}
+
+TEST(SnapshotPartRoundsBaseTest, RejectsBitOneWithTheFieldMissing) {
+    std::vector<std::byte> dg = partEndingAtTheGeneration(true);
+    dg.at(1) |= std::byte{2};
+    expectPartRejected(dg);
+}
+
+TEST(SnapshotPartRoundsBaseTest, RejectsAnElevenByteRoundsBaseVarint) {
+    std::vector<std::byte> dg = partEndingAtTheGeneration(true);
+    dg.at(1) |= std::byte{2};
+    dg.insert(dg.end(), 10, std::byte{0x80});
+    dg.push_back(std::byte{0});
     expectPartRejected(dg);
 }
 
