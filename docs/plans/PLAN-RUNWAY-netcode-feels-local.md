@@ -28,7 +28,7 @@ One plan builds at a time; the only free lane is wire-snapshot-a.
 | 1 | `PLAN-timing-visibility-a` | normal | - | Done. Then checkpoint T1. |
 | 2 | `PLAN-timing-visibility-b` | low | 1 | Then checkpoint T2. Done. |
 | - | `PLAN-wire-snapshot-a` | low | - | Touches only `src/unbound/sync/`; may run beside any plan, at the latest before #8. | Done.
-| 3 | `PLAN-wire-transport-a` | high | 1, 2 | Starts the no-build window (checkpoint W). Done; window W open. |
+| 3 | `PLAN-wire-transport-a` | high | 1, 2 | Starts the no-build window (checkpoint W). Done; window W closed at V. |
 | 4 | `PLAN-wire-transport-b` | high | 3 | Done. |
 | 5 | `PLAN-wire-transport-c` | normal | 4 | Owns the part-header extension rule (bit 1 wire-snapshot-b, bit 2 actions-in-inputs-c). Done. |
 | 6 | `PLAN-wire-transport-d` | normal | 5 | Changes recorded match-state and match-event bytes (checkpoint R). Done. |
@@ -36,7 +36,7 @@ One plan builds at a time; the only free lane is wire-snapshot-a.
 | 8 | `PLAN-actions-in-inputs-a` | high | 1, 3-7 | Done. |
 | 9 | `PLAN-actions-in-inputs-b` | normal | 2, 8 | 13 files over 5 packages, accepted: its step 1 is a mechanical commit that is green alone. Done. |
 | 10 | `PLAN-actions-in-inputs-c` | normal | 1, 3-5, 7, 8 |  Done. |
-| 11 | `PLAN-wire-renumber` | normal | 3-10 | The last net-layout change; then checkpoint V. |
+| 11 | `PLAN-wire-renumber` | normal | 3-10 | The last net-layout change; then checkpoint V. Done; V cut as 2650C, window W closed. |
 | 12 | `PLAN-lead-shedding` | normal | 1, 2, 10, 11 | Its step 1 (the `client/lead_shedding` leaf) may land earlier. |
 
 ## Checkpoints
