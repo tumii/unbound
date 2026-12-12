@@ -10,6 +10,7 @@
 
 #include "src/unbound/net/fragment.hpp"
 #include "src/unbound/net/messages.hpp"
+#include "src/unbound/net/reliable_bundle.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
@@ -99,22 +100,23 @@ inline constexpr std::size_t k_game_events_header_bytes = 6;
 /// \brief The most bytes one event takes in a k_game_events datagram: a fire or bounce whose
 ///   varints all take their 10 bytes (see encodeGameEvents). Other kinds take less.
 inline constexpr std::size_t k_max_game_event_wire_bytes = 92;
-/// \brief How many worst-case events fit one k_game_events message inside a reliable envelope, in
-///   one unfragmented datagram: the fewest events any live batch but the last holds.
-/// \detail encodeReliable(seq, encodeGameEvents(events)) with this many events of any content is
-///   at most k_max_whole_payload_bytes; with one more event of k_max_game_event_wire_bytes it is
-///   not. GameHost cuts each joiner's pending events by encoded size (encodeGameEventBatches with
-///   k_live_game_events_max_bytes), so a batch of typical events holds several times this many;
-///   the record feed keeps batches of up to k_max_game_events_per_message.
+/// \brief How many worst-case events fit one k_game_events message carried alone in a reliable
+///   bundle, in one unfragmented datagram: the fewest events any live batch but the last holds.
+/// \detail encodeGameEvents(events) with this many events of any content plus
+///   k_reliable_single_payload_overhead_bytes is at most k_max_whole_payload_bytes; with one more
+///   event of k_max_game_event_wire_bytes it is not. GameHost cuts each joiner's pending events by
+///   encoded size (encodeGameEventBatches with k_live_game_events_max_bytes), so a batch of typical
+///   events holds several times this many; the record feed keeps batches of up to
+///   k_max_game_events_per_message.
 inline constexpr std::size_t k_game_events_per_datagram =
-    (k_max_whole_payload_bytes - k_reliable_envelope_header_bytes - k_game_events_header_bytes) /
+    (k_max_whole_payload_bytes - k_reliable_single_payload_overhead_bytes -
+     k_game_events_header_bytes) /
     k_max_game_event_wire_bytes;
 static_assert(k_game_events_per_datagram >= 1);
 
-/// \brief The most bytes one live k_game_events message takes: what one unfragmented datagram
-///   holds inside a reliable envelope.
-inline constexpr std::size_t k_live_game_events_max_bytes =
-    k_max_whole_payload_bytes - k_reliable_envelope_header_bytes;
+/// \brief The most bytes one live k_game_events message takes: the largest payload a default
+///   reliable bundle carries alone, so every live batch travels as one unchunked entry.
+inline constexpr std::size_t k_live_game_events_max_bytes = k_reliable_chunk_bytes;
 
 /// \brief A complete k_game_events datagram: the type byte, `u32 map_generation` (little-endian;
 ///   GameHost's count of map changes when the batch was produced), `u8 count`, then per event:

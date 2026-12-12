@@ -19,6 +19,7 @@
 #include "src/unbound/net/game_events.hpp"
 #include "src/unbound/net/loopback_link.hpp"
 #include "src/unbound/net/messages.hpp"
+#include "src/unbound/net/reliable_bundle.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
 #include "src/unbound/net/snapshot_baselines.hpp"
 #include "src/unbound/physics/action_gate.hpp"
@@ -1671,7 +1672,7 @@ TEST(GameHostTest, ConfirmsAJoinerHitToThePeer) {
     (void)link.client().receive();  // drain the welcomes
 
     // The confirm rides the reliable sub-stream, so it arrives inside an
-    // envelope the peer's own ReliableStream unwraps.
+    // bundle the peer's own ReliableStream unwraps.
     ReliableStream peer_stream;
     bool hit_confirm_seen = false;
     for (int t = 0; t < 10 && !hit_confirm_seen; ++t) {
@@ -1888,9 +1889,9 @@ DamageRoutingSeen runDamageRouting(std::int32_t a_armor, std::uint64_t a_round_o
             std::vector<std::vector<std::byte>> inner;
             for (auto& [from, dg] : j.channel->receive()) {
                 EXPECT_NE(messageType(dg), MessageType::k_hit_confirm)
-                    << "joiner " << j.id << " tick " << t << ": outside a k_reliable envelope";
+                    << "joiner " << j.id << " tick " << t << ": outside a k_reliable bundle";
                 EXPECT_NE(messageType(dg), MessageType::k_damage_taken)
-                    << "joiner " << j.id << " tick " << t << ": outside a k_reliable envelope";
+                    << "joiner " << j.id << " tick " << t << ": outside a k_reliable bundle";
                 j.stream.unwrap(std::move(dg), &inner);
             }
             for (std::vector<std::byte>& out : j.stream.drainOutgoing(++j.now)) {
@@ -3788,7 +3789,7 @@ TEST(GameHostTest, LiveGameEventBatchesAreSplitPerDatagramAndKeepEventOrder) {
             std::size_t batches = 0;
             for (std::vector<std::byte> const& dg : inner) {
                 if (messageType(dg) != MessageType::k_game_events) continue;
-                EXPECT_LE(encodeReliable(1, dg).size(), k_max_whole_payload_bytes);
+                EXPECT_LE(dg.size(), k_reliable_chunk_bytes);
                 std::vector<NetGameEvent> const batch = decodeGameEvents(dg);
                 ++batches;
                 largest_batch = std::max(largest_batch, batch.size());
@@ -4156,7 +4157,7 @@ TEST(GameHostTest, DuelLoserRespawnsOnceAndTheRoundDoesNotLoop) {
     // Sent on B's OWN reliable stream (stream_b, already mid-sequence with the
     // host from its team pick) -- a fresh ReliableStream here would restart
     // sequence numbering from 1 and the host's sub-stream for this peer would
-    // see it as a stale duplicate of the team-pick envelope, never unwrapping it.
+    // see it as a stale duplicate of the team-pick entry, never unwrapping it.
     stream_b.send(encodeSuicideRequest());
     for (std::vector<std::byte>& dg : stream_b.drainOutgoing(10'000))
         second_link.send(std::move(dg));
@@ -6230,8 +6231,8 @@ TEST(GameHostLivesTest, AnIdlessJoinerPickingATeamOutOfLivesIsRefusedAndOneWithL
 
 // What one client saw over its reliable stream: every k_agent_loadouts row by agent id (a later row
 // for an id overwrites an earlier one), the row count of each message, whether a Welcome carried
-// in a k_reliable envelope had arrived before the first loadout message, and whether every loadout
-// message came in a k_reliable envelope.
+// in a k_reliable bundle had arrived before the first loadout message, and whether every loadout
+// message came in a k_reliable bundle.
 struct LoadoutsSeen {
     std::map<std::uint64_t, AgentLoadout> rows;
     std::vector<std::size_t> message_sizes;
@@ -6249,7 +6250,7 @@ LoadoutsSeen collectLoadouts(GameHost& host, LoopbackLink& link, ReliableStream&
         link.advance();
         host.poll();
         host.tick();
-        // Each received datagram's inner messages, flagged by whether a k_reliable envelope
+        // Each received datagram's inner messages, flagged by whether a k_reliable bundle
         // carried them (a plain datagram passes unwrap unchanged).
         std::vector<std::pair<bool, std::vector<std::byte>>> inner;
         for (auto& [from, dg] : link.client().receive()) {

@@ -14,6 +14,7 @@
 
 #include "src/unbound/net/fragment.hpp"
 #include "src/unbound/net/messages.hpp"
+#include "src/unbound/net/reliable_bundle.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
@@ -181,9 +182,9 @@ TEST(GameEventsCodecTest, DecodeBoundsPositionVelocityAndAttachOffsetComponents)
     }
 }
 
-// A live batch of k_game_events_per_datagram worst-case events, in a reliable envelope, is one
-// unfragmented datagram; one more event is not. Ticks alternate INT64_MIN and 0 so every tick
-// difference is INT64_MIN (wrapping), whose zigzag varint takes 10 bytes.
+// A live batch of k_game_events_per_datagram worst-case events, carried alone in a reliable
+// bundle, is one unfragmented datagram; one more event is not. Ticks alternate INT64_MIN and 0 so
+// every tick difference is INT64_MIN (wrapping), whose zigzag varint takes 10 bytes.
 TEST(GameEventsCodecTest, PerDatagramBatchFitsOneWholeDatagramAndOneMoreDoesNot) {
     auto const worst = [](std::size_t i) {
         NetGameEvent e = worstCaseFire();
@@ -195,9 +196,11 @@ TEST(GameEventsCodecTest, PerDatagramBatchFitsOneWholeDatagramAndOneMoreDoesNot)
     for (std::size_t i = 0; i < k_game_events_per_datagram; ++i) events.push_back(worst(i));
     EXPECT_EQ(encodeGameEvents(events).size(),
               k_header + k_game_events_per_datagram * k_max_game_event_wire_bytes);
-    EXPECT_LE(encodeReliable(1, encodeGameEvents(events)).size(), k_max_whole_payload_bytes);
+    EXPECT_LE(encodeGameEvents(events).size() + k_reliable_single_payload_overhead_bytes,
+              k_max_whole_payload_bytes);
     events.push_back(worst(k_game_events_per_datagram));
-    EXPECT_GT(encodeReliable(1, encodeGameEvents(events)).size(), k_max_whole_payload_bytes);
+    EXPECT_GT(encodeGameEvents(events).size() + k_reliable_single_payload_overhead_bytes,
+              k_max_whole_payload_bytes);
 }
 
 // ---- size-cut batches --------------------------------------------------------------

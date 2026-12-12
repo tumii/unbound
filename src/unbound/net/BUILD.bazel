@@ -257,6 +257,7 @@ cc_library(
     deps = [
         ":fragment",
         ":messages",
+        ":reliable_bundle",
         "//src/unbound/sync:serialization",
         "//src/unbound/sync:varint",
         "//unbound/common:types",
@@ -274,6 +275,7 @@ cc_test(
         ":fragment",
         ":game_events",
         ":messages",
+        ":reliable_bundle",
         "//src/unbound/sync:serialization",
         "//unbound/common:units",
         "//unbound/common:weapon",
@@ -414,7 +416,11 @@ cc_library(
     srcs = ["reliable_stream.cpp"],
     hdrs = ["reliable_stream.hpp"],
     visibility = ["//visibility:public"],
-    deps = [":messages"],
+    deps = [
+        ":fragment",
+        ":messages",
+        ":reliable_bundle",
+    ],
 )
 
 cc_test(
@@ -423,6 +429,7 @@ cc_test(
     deps = [
         ":messages",
         ":net",
+        ":reliable_bundle",
         ":reliable_stream",
         "@googletest//:gtest",
         "@googletest//:gtest_main",

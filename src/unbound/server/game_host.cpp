@@ -1324,14 +1324,20 @@ std::uint8_t GameHost::joinerTeam(Joiner const& joiner) const {
 
 /// \brief Restates what `joiner`'s full reliable outbox refused, once there is room for it.
 /// \detail Does nothing unless something is owed (loadouts, team, summaries, or a refusal since
-///   the last hiccup line) and the outbox has k_reliable_restate_room free slots. Then queues all
+///   the last hiccup line) and the outbox has k_reliable_restate_room free slots plus the chunks
+///   (ReliableStream::chunkCount) of every owed summary. Then queues all
 ///   loadouts, one k_team_assigned with joinerTeam and the owed forced flag, the owed summaries
 ///   front to back (stopping at a refusal), then k_network_hiccup_line as a private server line,
 ///   counts the restate and prints one line. A part refused again stays owed for a later tick.
 void GameHost::restateLostState(Joiner& joiner) {
     bool const owed = joiner.loadouts_owed || joiner.team_owed || !joiner.owed_summaries.empty() ||
                       joiner.reliable.refusedSends() > joiner.refusals_at_restate;
-    if (!owed || joiner.reliable.outboxRoom() < k_reliable_restate_room) return;
+    if (!owed) return;
+    std::size_t needed_room = k_reliable_restate_room;
+    for (std::vector<std::byte> const& summary : joiner.owed_summaries) {
+        needed_room += joiner.reliable.chunkCount(summary.size());
+    }
+    if (joiner.reliable.outboxRoom() < needed_room) return;
     if (joiner.loadouts_owed) queueAllLoadouts(joiner);
     if (joiner.team_owed && joiner.reliable.send(encodeTeamAssigned(
                                 TeamAssignedData{joinerTeam(joiner), joiner.team_owed_forced}))) {
@@ -1833,7 +1839,7 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
 void GameHost::poll() {
     for (Datagram& raw : m_link->receive()) {
         // Unwrap first, on the SENDING peer's own sub-stream: reliable
-        // envelopes and acks are consumed there, which hands back the inner
+        // bundles are consumed there, which hands back the inner
         // datagrams it has completed in order. Everything then takes the one
         // dispatch below, reliable or not.
         std::vector<std::vector<std::byte>> datagrams;
@@ -1847,7 +1853,7 @@ void GameHost::poll() {
             try {
                 joiner->reliable.unwrap(std::move(raw.bytes), &datagrams);
             } catch (std::exception const&) {
-                // Malformed envelope from anyone who can reach this port: drop it.
+                // Malformed bundle from anyone who can reach this port: drop it.
             }
         } else {
             // No slot yet: no sub-stream to unwrap on either, and only a Hello
