@@ -2606,6 +2606,7 @@ cc_test(
     data = [
         "//configs:default_cfgs",
         "//maps:ubd_drop",
+        "//maps:ubdev_rolling_hills",
     ],
     deps = [
         "//src/unbound/config",
