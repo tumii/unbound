@@ -162,6 +162,11 @@ A full snapshot on a lean base now names a rounds base (the newest acked full st
 MERGED b9377ea, 1026 unit + 22 smoke pass, unused/dep/docs exit 0.
 Checklist: STATUS unchanged; status/network touched: rounds base; issues unchanged; PLAYTEST touched: P-NET-24 sub-bullet; KEYS unchanged; MAP unchanged (no header added or moved); plan deleted, runway row touched; worktree removed; journals none.
 
+### PLAN-actions-in-inputs-a (netcode feels-local, wire)
+`k_inputs` now carries the authored actions beside the controls, and the host takes each action exactly once through a per-joiner seq watermark that survives re-Hellos and is announced as the Welcome's seq floor; the controls batch lost its version byte and codes whole ticks. reviewer_high: mergeable, no defects, no fix round. Transitional: clients still send map generation 0, so after a map change no slack samples are taken until part b (status/network says so). Nits for the planner: the sketch's `operator== = default` on `ActionsBatch`/`InputsMessage` cannot be used (members have none), and "grep found none" missed one test rebuilding clients. Test nits: re-Hello tests compare two hosts' world signatures (determinism not promised in the header), `Rig::rounds` counts copies per tick, literal `10'000'000` tick lengths and a partial action comparison in messages_test, two Doxygen reflow leftovers. coder_high 94 / 27.3 min; tester 78 / 36.2 min; reviewer_high 28 / 4.5 min; 19 files changed.
+MERGED 3314cba, 1029 unit + 22 smoke pass (smoke also passed uncached on the branch), unused/dep/docs exit 0.
+Checklist: STATUS unchanged; status/network touched: action part of k_inputs, watermark, seq floor, slack gap; issues unchanged; PLAYTEST unchanged (plan names none); KEYS unchanged; MAP touched: `sync/actions_batch.hpp`, `server/action_intake.hpp`; plan deleted, runway row touched; worktree removed; journals none.
+
 ## Points of attention
 - From the hit-marker merge on, the developer asked for one lane at a time to save tokens: one plan in flight, its agents in sequence.
 
