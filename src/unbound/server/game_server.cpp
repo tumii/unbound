@@ -34,6 +34,7 @@
 #include "unbound/game/voice_rules.hpp"
 #include "unbound/kinematics/arm_pouch.hpp"
 #include "unbound/kinematics/flag.hpp"
+#include "unbound/kinematics/late_window.hpp"
 #include "unbound/kinematics/presentation_fold.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/deployable.hpp"
@@ -868,7 +869,7 @@ void GameServer::queueActions(std::uint64_t agent_id, std::vector<AgentAction> a
         rejectAll(agent_id, actions, ActionRejectReason::k_gate_closed);
         return;
     }
-    if (tick_ns <= oldest_ns) {
+    if (actionPastLateWindow(tick, m_world.tick)) {
         rejectAll(agent_id, actions, ActionRejectReason::k_too_late);
         return;
     }

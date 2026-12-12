@@ -301,6 +301,16 @@ cc_library(
 )
 
 cc_library(
+    name = "late_window",
+    hdrs = ["late_window.hpp"],
+    deps = [
+        ":tuning",
+        "//unbound/common:units",
+        "//unbound/state:controls",
+    ],
+)
+
+cc_library(
     name = "volume",
     hdrs = ["volume.hpp"],
     deps = ["//unbound/common:units"],
