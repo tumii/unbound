@@ -554,6 +554,34 @@ TEST_F(HostCommandsTest, SetModeKeepsEveryBotsRequestedTeam) {
     for (BotEntry const& e : m_roster) EXPECT_EQ(e.team, 2);
 }
 
+// Spawned heavies on team 2 keep their suit and requested team through a restart, a map change
+// and a mode change there and back; every rebuild gives each roster entry its body.
+TEST_F(HostCommandsTest, SpawnedHeaviesOnTeamTwoKeepSuitAndTeamThroughRestartMapAndModeChanges) {
+    (void)run(SpawnBotsCommand{.team = 2, .count = 3, .suit = suit::SuitType::k_heavy});
+    ASSERT_EQ(m_roster.size(), 3U) << "test premise: three bots spawned";
+    auto const expect_heavies = [&](char const* when, bool on_team_two) {
+        expectOneBodyPerRosterEntry();
+        for (BotEntry const& e : m_roster) {
+            EXPECT_EQ(e.team, 2) << when;
+            EXPECT_EQ(e.suit, suit::SuitType::k_heavy) << when;
+            for (PlayerState const& p : m_host.state().agents) {
+                if (p.spawn.agent_id != e.agent_id) continue;
+                EXPECT_EQ(p.spawn.suit_type, suit::SuitType::k_heavy) << when;
+                if (on_team_two) EXPECT_EQ(p.spawn.team_id, 2) << when;
+            }
+        }
+    };
+    expect_heavies("spawn", true);
+    EXPECT_TRUE(run(RestartCommand{}).world_rebuilt);
+    expect_heavies("restart", true);
+    EXPECT_TRUE(run(ChangeMapCommand{.stem = k_catalogue_stem, .mode = {}}).world_rebuilt);
+    expect_heavies("map", true);
+    EXPECT_TRUE(run(SetModeCommand{.kind = ModeKind::k_roam}).world_rebuilt);
+    expect_heavies("roam", false);
+    EXPECT_TRUE(run(SetModeCommand{.kind = ModeKind::k_tdm}).world_rebuilt);
+    expect_heavies("tdm", true);
+}
+
 // --- the recording restarts with every rebuild ---------------------------------------------
 
 replay::Settings liveReplaySettings() {
