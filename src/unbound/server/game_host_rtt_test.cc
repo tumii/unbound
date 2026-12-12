@@ -126,7 +126,7 @@ struct RttRig {
         ++tick;
     }
 
-    void hello() { client->send(encodeHello()); }
+    void hello(std::uint32_t nonce = 0) { client->send(encodeHello(k_game_version, nonce)); }
 
     [[nodiscard]] std::optional<JoinerRtt> rtt() const {
         for (JoinerRtt const& r : host.joinerRtts()) {
@@ -223,8 +223,8 @@ TEST(GameHostRttTest, AHelloLongAfterThePreviousResetsTheEstimateUntilTheNextSam
     ASSERT_TRUE(rig.rtt().has_value()) << "silence alone keeps the estimate";
 
     // The joiner reconnects.
-    rig.stream.reset();
-    rig.hello();
+    rig.stream.reset(1);
+    rig.hello(1);
     // The Hello lands (latency 2), nothing else is sent.
     for (int t = 0; t < 6; ++t) rig.step();
     EXPECT_FALSE(rig.rtt().has_value());

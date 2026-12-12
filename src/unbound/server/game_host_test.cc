@@ -3409,7 +3409,7 @@ TEST(GameHostTest, AReconnectResetsOnlyThatClientsStream) {
 
     // The other client restarts: a fresh Hello on its own peer.
     steady.delta_bases.clear();
-    rejoiner.link->send(encodeHello());
+    rejoiner.link->send(encodeHello(k_game_version, 1));
     step(120);
     for (std::int64_t const base : steady.delta_bases) EXPECT_EQ(base, steady_base);
     EXPECT_FALSE(steady.delta_bases.empty()) << "a neighbour's reconnect stalled this stream";

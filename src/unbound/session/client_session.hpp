@@ -74,13 +74,21 @@ namespace unbound {
 ///   once per connection (see net/messages.hpp). If that k_session_info/ k_welcome pair is lost
 ///   outright, this thread re-Hellos on the same 500ms cadence the initial handshake uses until one
 ///   lands -- GameHost::onHello answers an already-admitted peer with a fresh Welcome for its KEPT
-///   agent id (never a new one), so recovery never re-joins from scratch. A k_welcome whose map
-///   generation differs from the one this client holds is adopted as a map change even when
-///   SessionInfo::map_name did not change (`/restart`, `/mode`, `/map` of the current map): it
-///   bypasses the staleness guard and rebuilds the reconstructor, explosion feed and mine edges
-///   as a map change does. A `k_team_assigned` with `forced` set updates the published team and
-///   increments `LocalPlayerView::forced_team_moves`; a `k_join_refused` prints "kicked by the
-///   server" for k_kicked ("the server is full" otherwise) and ends the session.
+///   agent id (never a new one), so recovery never re-joins from scratch. Every Hello carries the
+///   nonce of its Hello episode (session/joiner_link.hpp: one episode at the handshake, one when
+///   an outage is declared, one at the first re-Hello of a map wait; the nonces seeded once per
+///   thread from std::random_device). The handshake builds the client only from a Welcome for
+///   which welcomeRestartsStream holds; a main-loop Welcome is adopted by adoptWelcome's epoch and
+///   tick rules, and resets the reliable stream (to the Welcome's epoch) only when
+///   welcomeRestartsStream holds. When the thread ends because `stop_token` was requested (after
+///   the main loop, or in the handshake once a Hello went out) it sends k_leave_repeats copies of
+///   encodeLeave(e) for every e of leaveEpochs, in that order; a k_join_refused ends it without
+///   one. A k_welcome whose map generation differs from the one this client holds is adopted as a
+///   map change even when SessionInfo::map_name did not change (`/restart`, `/mode`, `/map` of the
+///   current map): it bypasses the staleness guard and rebuilds the reconstructor, explosion feed
+///   and mine edges as a map change does. A `k_team_assigned` with `forced` set updates the
+///   published team and increments `LocalPlayerView::forced_team_moves`; a `k_join_refused` prints
+///   "kicked by the server" for k_kicked ("the server is full" otherwise) and ends the session.
 ///   Replay recording: a client-role replay::RecordingSession over
 ///   `replay_settings`. Every main-loop iteration starts with `clientTick()` (the handshake loop
 ///   does not tick, so everything received while connecting is recorded at recording time 0);
