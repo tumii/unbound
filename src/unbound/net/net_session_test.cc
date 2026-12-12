@@ -14,6 +14,7 @@
 #include "src/unbound/net/loopback_link.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
+#include "src/unbound/net/row_batches.hpp"
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/sync/serialization.hpp"
@@ -1958,8 +1959,8 @@ TEST(NetSessionTest, StaleUidTwinFoldsAtOnceAndAnOrdinaryTimeoutLeavesADepartedR
         host.poll();
         host.tick();
         for (auto const& [from, dg] : observer_link.receive()) {
-            if (messageType(dg) != MessageType::k_stats) continue;
-            for (ScoreEntryData const& e : decodeStats(dg)) {
+            if (messageType(dg) != MessageType::k_stats_batch) continue;
+            for (ScoreEntryData const& e : decodeStatsBatch(dg).rows) {
                 if (e.agent_id != b_id) continue;
                 if (e.name == "Alice" && e.present && e.top_speed_mm_s == a_top_speed_captured) {
                     observer_confirmed = true;
@@ -2254,8 +2255,8 @@ TEST_P(NetSessionRestartMatrixTest, RestartedClientOwnsExactlyOnePresentRowWithI
             observer_link.send(std::move(dg));
         }
         for (std::vector<std::byte> const& dg : arrived) {
-            if (messageType(dg) != MessageType::k_stats) continue;
-            observer_rows = decodeStats(dg);
+            if (messageType(dg) != MessageType::k_stats_batch) continue;
+            observer_rows = decodeStatsBatch(dg).rows;
             observer_rows_fresh = true;
         }
     };
@@ -2268,8 +2269,8 @@ TEST_P(NetSessionRestartMatrixTest, RestartedClientOwnsExactlyOnePresentRowWithI
             new_link->send(std::move(dg));
         }
         for (std::vector<std::byte> const& dg : arrived) {
-            if (messageType(dg) == MessageType::k_stats) {
-                new_client_rows = decodeStats(dg);
+            if (messageType(dg) == MessageType::k_stats_batch) {
+                new_client_rows = decodeStatsBatch(dg).rows;
                 new_client_rows_fresh = true;
             }
             if (welcomed_id == nullptr || messageType(dg) != MessageType::k_welcome) continue;
@@ -2485,7 +2486,7 @@ std::vector<ScoreEntryData> nextObservedStats(GameHost& host, LoopbackLink& link
     for (int t = 0; t < k_client_timeout_ticks; ++t) {
         tickKeepingAlive(host, link, keep_alive);
         for (auto const& [from, dg] : observer.receive()) {
-            if (messageType(dg) == MessageType::k_stats) return decodeStats(dg);
+            if (messageType(dg) == MessageType::k_stats_batch) return decodeStatsBatch(dg).rows;
         }
     }
     return {};

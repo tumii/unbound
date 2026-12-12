@@ -13,6 +13,7 @@
 
 #include "src/unbound/sync/controls_batch.hpp"
 #include "src/unbound/sync/serialization.hpp"
+#include "src/unbound/sync/varint.hpp"
 #include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/player_role.hpp"
@@ -288,55 +289,84 @@ std::int64_t decodeSnapshotAck(std::vector<std::byte> const& datagram) {
     return decodeStamped(datagram, MessageType::k_snapshot_ack);
 }
 
+namespace {
+
+/// \brief The bytes of a k_snapshot_part header before index and count: type, flags, tick,
+///   optional base difference, actions_received + 1.
+void appendSnapshotPartHead(std::vector<std::byte>& out, SnapshotPartHeader const& header) {
+    out.push_back(static_cast<std::byte>(MessageType::k_snapshot_part));
+    out.push_back(static_cast<std::byte>(header.base_tick_ns.has_value() ? 1U : 0U));
+    appendZigzagVarint(out, header.tick_ns);
+    if (header.base_tick_ns.has_value()) {
+        appendZigzagVarint(
+            out, static_cast<std::int64_t>(static_cast<std::uint64_t>(header.tick_ns) -
+                                           static_cast<std::uint64_t>(*header.base_tick_ns)));
+    }
+    appendVarint(out, header.actions_received + 1);
+}
+
+}  // namespace
+
 std::vector<std::byte> encodeSnapshotPart(SnapshotPartHeader const& header,
                                           std::vector<std::byte> const& delta) {
     std::vector<std::byte> out;
-    out.reserve(k_snapshot_part_header_bytes + delta.size());
-    out.push_back(static_cast<std::byte>(MessageType::k_snapshot_part));
-    auto const put64 = [&out](std::uint64_t v) {
-        for (int i = 0; i < 8; ++i) out.push_back(static_cast<std::byte>((v >> (8 * i)) & 0xFFU));
-    };
-    put64(static_cast<std::uint64_t>(header.tick_ns));
-    out.push_back(static_cast<std::byte>(header.base_tick_ns.has_value() ? 1 : 0));
-    put64(static_cast<std::uint64_t>(header.base_tick_ns.value_or(0)));
-    put64(header.actions_received);
+    out.reserve(k_snapshot_part_header_max_bytes + delta.size());
+    appendSnapshotPartHead(out, header);
     out.push_back(static_cast<std::byte>(header.index));
     out.push_back(static_cast<std::byte>(header.count));
-    for (int i = 0; i < 4; ++i)
-        out.push_back(static_cast<std::byte>((header.map_generation >> (8 * i)) & 0xFFU));
+    appendVarint(out, header.map_generation);
     out.insert(out.end(), delta.begin(), delta.end());
     return out;
 }
 
-SnapshotPartHeader decodeSnapshotPartHeader(std::vector<std::byte> const& datagram) {
+std::size_t snapshotPartHeaderBytes(SnapshotPartHeader const& header) {
+    std::vector<std::byte> out;
+    appendSnapshotPartHead(out, header);
+    appendVarint(out, header.map_generation);
+    return out.size() + 2;
+}
+
+namespace {
+
+/// \brief Decodes a k_snapshot_part header and returns where its delta starts.
+std::pair<SnapshotPartHeader, std::size_t> readSnapshotPartHeader(
+    std::vector<std::byte> const& datagram) {
     requireType(datagram, MessageType::k_snapshot_part);
-    if (datagram.size() < k_snapshot_part_header_bytes)
-        throw std::runtime_error("net message: truncated snapshot part");
-    auto const u8_at = [&datagram](std::size_t at) {
-        return static_cast<std::uint8_t>(datagram[at]);
-    };
-    std::uint8_t const has_base = u8_at(9);
-    if (has_base > 1) throw std::runtime_error("net message: snapshot part has_base not 0 or 1");
+    std::span<std::byte const> const bytes{datagram};
+    std::size_t pos = 1;
+    if (pos >= datagram.size()) throw std::runtime_error("net message: truncated snapshot part");
+    std::uint8_t const flags = static_cast<std::uint8_t>(datagram[pos++]);
+    if ((flags & ~std::uint8_t{1}) != 0)
+        throw std::runtime_error("net message: snapshot part flags name an unknown field");
     SnapshotPartHeader header;
-    header.tick_ns = static_cast<std::int64_t>(u64At(datagram, 1));
-    std::uint64_t const base = u64At(datagram, 10);
-    if (has_base == 0 && base != 0)
-        throw std::runtime_error("net message: snapshot part without base has a base field");
-    if (has_base == 1) header.base_tick_ns = static_cast<std::int64_t>(base);
-    header.actions_received = u64At(datagram, 18);
-    header.index = u8_at(26);
-    header.count = u8_at(27);
-    for (std::size_t i = 0; i < 4; ++i)
-        header.map_generation |= static_cast<std::uint32_t>(u8_at(28 + i)) << (8 * i);
+    header.tick_ns = readZigzagVarint(bytes, pos);
+    if ((flags & 1U) != 0) {
+        std::uint64_t const back = static_cast<std::uint64_t>(readZigzagVarint(bytes, pos));
+        header.base_tick_ns =
+            static_cast<std::int64_t>(static_cast<std::uint64_t>(header.tick_ns) - back);
+    }
+    header.actions_received = readVarint(bytes, pos) - 1;
+    if (pos + 2 > datagram.size()) throw std::runtime_error("net message: truncated snapshot part");
+    header.index = static_cast<std::uint8_t>(datagram[pos++]);
+    header.count = static_cast<std::uint8_t>(datagram[pos++]);
+    std::uint64_t const generation = readVarint(bytes, pos);
+    if (generation > std::numeric_limits<std::uint32_t>::max())
+        throw std::runtime_error("net message: snapshot part map generation above u32");
+    header.map_generation = static_cast<std::uint32_t>(generation);
     if (header.count == 0) throw std::runtime_error("net message: snapshot part count 0");
     if (header.index >= header.count)
         throw std::runtime_error("net message: snapshot part index not below count");
-    return header;
+    return {header, pos};
+}
+
+}  // namespace
+
+SnapshotPartHeader decodeSnapshotPartHeader(std::vector<std::byte> const& datagram) {
+    return readSnapshotPartHeader(datagram).first;
 }
 
 std::vector<std::byte> decodeSnapshotPartDelta(std::vector<std::byte> const& datagram) {
-    (void)decodeSnapshotPartHeader(datagram);
-    return payloadOf(datagram, k_snapshot_part_header_bytes);
+    return payloadOf(datagram, readSnapshotPartHeader(datagram).second);
 }
 
 namespace {

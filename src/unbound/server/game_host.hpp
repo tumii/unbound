@@ -78,13 +78,16 @@ inline constexpr std::size_t k_reliable_restate_room = 16;
 inline constexpr int k_stale_takeover_ticks = 100;
 
 /// \brief The convergent re-broadcast cadence (2 s at the 100 Hz sim): `tick()` broadcasts
-///   k_roster, k_spawn_markers, k_stats, k_session_info, k_match_state and k_sim_rules on every
-///   tick whose count since construction is a multiple of this, so every one of the six goes out at
-///   least once in any window of this many consecutive ticks (roster and spawn markers also on
-///   change, sim rules also on a phase flip, match state also on the changes `tick()` lists). A
-///   lost datagram heals itself within this bound.
-///   k_spawn_markers goes to each peer as `spawnMarkersFor(peer)`, and to the record feed as
-///   `spawnMarkers()`.
+///   k_roster, k_spawn_markers, the stats, k_session_info, k_match_state and k_sim_rules on every
+///   tick whose count since construction (that tick included) is a multiple of this, so every one
+///   of the six goes out at least once in any window of this many consecutive ticks (roster and
+///   spawn markers also on change, sim rules also on a phase flip, match state also on the changes
+///   `tick()` lists). A lost datagram heals itself within this bound. k_spawn_markers goes to each
+///   peer as `spawnMarkersFor(peer)`, and to the record feed as `spawnMarkers()`. Stats go to the
+///   peers as the k_stats_batch datagrams of `encodeStatsBatches(scores(), set)` (scores() sampled
+///   after that tick's step), in index order, under one new set per cadence (a per-host counter
+///   starting at 1), and to the record feed as one whole k_stats
+///   (`encodeStats(scores())`); no k_stats goes to a peer.
 inline constexpr std::uint64_t k_roster_rebroadcast_ticks = 200;
 
 /// \brief The private line a refused forfeit (outside warmup) answers with.
@@ -524,7 +527,7 @@ class GameHost {
     ///   changeMap, and is newer than the joiner's current acked tick; other acks are ignored.
     ///   Every cadence snapshot is sent as the k_snapshot_part datagrams of
     ///   `encodeRecordDeltaParts(base, target, AgentEntryCoding::k_fields, memo,
-    ///   k_max_whole_payload_bytes - k_snapshot_part_header_bytes)`, in index order, each with
+    ///   k_max_whole_payload_bytes - snapshotPartHeaderBytes(header))`, in index order, each with
     ///   header {tick, base tick, actions_received, index, count, map_generation}: base is the
     ///   records of the joiner's newest counted ack as that joiner was sent it (its kind and viewer
     ///   then) when that tick is still among the host's last 64 cadence ticks, else
@@ -1079,7 +1082,7 @@ class GameHost {
     [[nodiscard]] std::vector<SpawnMarkerEntryData> spawnMarkersFor(PeerId peer) const;
 
     /// \brief Scoreboard rows (per-agent stats) from the underlying GameServer, one per id
-    ///   `GameServer::stats()` has an entry for -- what the k_stats broadcast carries.
+    ///   `GameServer::stats()` has an entry for -- what the k_stats_batch broadcast carries.
     /// \detail Each row's `name`/`present` are `GameServer::nameOf`/`isPresent` for that row's own
     ///   agent id (the name truncated to `k_max_player_name_bytes`, byte-wise). Each row's `role`
     ///   is GameServer::agentRole(id).value_or(PlayerRole::k_flex).
@@ -1119,7 +1122,8 @@ class GameHost {
     ///   - every datagram `tick()` broadcasts to all peers, whether or not any peer is connected
     ///     (so each convergent type at least once every k_roster_rebroadcast_ticks ticks), with
     ///     k_spawn_markers fed as `spawnMarkers()` whenever `tick()` sends the peers their
-    ///     `spawnMarkersFor(peer)`;
+    ///     `spawnMarkersFor(peer)`, and the stats fed as one whole k_stats in place of the
+    ///     k_stats_batch datagrams the peers get;
     ///   - per `tick()`, each k_agent_loadouts message it builds, one k_match_event per
     ///     `matchEvents()` entry, one k_match_summary per `matchSummaries()` entry, and the tick's
     ///     `toNetEvents(events())` followed by `bounceNetEvents(events().bounces)` as k_game_events
@@ -1483,6 +1487,9 @@ class GameHost {
     SpawnFactory m_spawn_factory;
     int m_snapshot_period_ticks;
     std::uint64_t m_ticks_since_start = 0;
+    // The set number of the last stats batches broadcast (row_batches.hpp); raised by one per
+    // stats cadence, never wraps within a process lifetime.
+    std::uint32_t m_stats_set = 0;
     // Incremented by every changeMap; every k_game_events batch carries it, so a joiner drops a
     // batch produced before the latest map change it has seen.
     std::uint32_t m_map_generation = 0;
