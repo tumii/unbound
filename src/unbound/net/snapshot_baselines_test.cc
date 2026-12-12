@@ -948,5 +948,50 @@ TEST(SnapshotBaselinesRoundsTest, PartsDisagreeingOnlyOnTheRoundsBaseThrow) {
     EXPECT_THROW((void)b.decodeParts(absent), std::runtime_error);
 }
 
+// --- Uplink slack (uplink_slack_ticks) ---
+
+/// \brief `parts` with every header's uplink_slack_ticks set to `slack`.
+Datagrams withSlack(Datagrams parts, std::optional<std::int8_t> slack) {
+    for (std::vector<std::byte>& dg : parts) {
+        dg = rewrapped(dg, [&](SnapshotPartHeader& h) { h.uplink_slack_ticks = slack; });
+    }
+    return parts;
+}
+
+TEST(SnapshotBaselinesUplinkSlackTest, PartsAgreeingOnTheSlackGiveItInTheSnapshot) {
+    SnapshotBaselines const baselines;
+    for (std::optional<std::int8_t> const slack :
+         {std::optional<std::int8_t>{}, std::optional<std::int8_t>{0},
+          std::optional<std::int8_t>{-5}, std::optional<std::int8_t>{127},
+          std::optional<std::int8_t>{-127}}) {
+        SCOPED_TRACE(slack ? int{*slack} : 999);
+        Datagrams const parts = withSlack(threeOrMoreParts(), slack);
+        std::optional<ReceivedSnapshot> const whole = baselines.decodeParts(parts);
+        ASSERT_TRUE(whole.has_value());
+        EXPECT_TRUE(whole->complete);
+        EXPECT_EQ(whole->uplink_slack_ticks, slack);
+        // A partial decode (part 0 alone) reports the same header value.
+        std::optional<ReceivedSnapshot> const partial =
+            baselines.decodeParts(Datagrams{parts.front()});
+        ASSERT_TRUE(partial.has_value());
+        EXPECT_FALSE(partial->complete);
+        EXPECT_EQ(partial->uplink_slack_ticks, slack);
+    }
+}
+
+TEST(SnapshotBaselinesUplinkSlackTest, PartsDisagreeingOnTheSlackThrow) {
+    SnapshotBaselines const baselines;
+    struct Pair {
+        std::optional<std::int8_t> most;
+        std::optional<std::int8_t> one;
+    };
+    for (Pair const p : {Pair{std::nullopt, 3}, Pair{3, std::nullopt}, Pair{3, 4}, Pair{-1, 1}}) {
+        Datagrams changed = withSlack(threeOrMoreParts(), p.most);
+        changed[1] =
+            rewrapped(changed[1], [&](SnapshotPartHeader& h) { h.uplink_slack_ticks = p.one; });
+        EXPECT_THROW((void)baselines.decodeParts(changed), std::runtime_error);
+    }
+}
+
 }  // namespace
 }  // namespace unbound

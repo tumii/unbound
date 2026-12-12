@@ -186,16 +186,20 @@ TEST(SettledMineLingerSmoke, ASpectatorShowsAThrownMineUntilItsDespawnOrTheLinge
     }
     ASSERT_TRUE(end_arrival.has_value()) << "the host never ended the mine round (settle despawn)";
 
+    // The settle tick the reconstructor reaches without the end event; with every event the end
+    // can arrive on that very tick, before the reconstructor shows the mine settled.
+    ReplayRun const withheld = replay(j, *round, /*withhold_end=*/true);
+    ASSERT_TRUE(withheld.settled_at.has_value());
+
     // With every event: shown from its first appearance until the end event arrives (or the
     // linger runs out first), never after.
     ReplayRun const full = replay(j, *round, /*withhold_end=*/false);
-    ASSERT_TRUE(full.settled_at.has_value()) << "the reconstructed mine never settled";
     bool appeared = false;
     for (std::size_t k = 0; k < j.deliveries.size(); ++k) {
         TickPoint const now = j.deliveries[k].now;
         if (k >= *end_arrival) {
             EXPECT_FALSE(full.shown[k]) << "shown after its despawn arrived, step " << k;
-        } else if (appeared && !pastLinger(now, *full.settled_at)) {
+        } else if (appeared && !pastLinger(now, *withheld.settled_at)) {
             EXPECT_TRUE(full.shown[k]) << "dropped before its despawn arrived, step " << k;
         }
         appeared = appeared || full.shown[k];
@@ -203,8 +207,6 @@ TEST(SettledMineLingerSmoke, ASpectatorShowsAThrownMineUntilItsDespawnOrTheLinge
     EXPECT_TRUE(appeared) << "the spectator never showed the mine";
 
     // Without the end event: still gone once the linger is past its settle tick.
-    ReplayRun const withheld = replay(j, *round, /*withhold_end=*/true);
-    ASSERT_TRUE(withheld.settled_at.has_value());
     ASSERT_TRUE(pastLinger(j.deliveries.back().now, *withheld.settled_at))
         << "test setup: the run must reach the linger's end";
     bool shown_settled = false;

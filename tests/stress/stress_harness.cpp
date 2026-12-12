@@ -53,6 +53,7 @@ struct Args {
     std::string report_path;
     bool spectate = false;
     bool tally = false;
+    int stall_uplink_ms = 0;
 };
 
 Args parseArgs(int argc, char** argv) {
@@ -78,6 +79,8 @@ Args parseArgs(int argc, char** argv) {
             args.spectate = true;
         } else if (std::strcmp(argv[i], "--tally") == 0) {
             args.tally = true;
+        } else if (std::strcmp(argv[i], "--stall-uplink") == 0 && i + 1 < argc) {
+            args.stall_uplink_ms = std::atoi(argv[++i]);
         }
     }
     return args;
@@ -174,7 +177,8 @@ void printTypeTable(char const* title, std::array<unbound::MessageTally, 256> co
     }
 }
 
-void printTrafficSummary(unbound::TrafficTally const& all, double mean_max_gap_ms, bool tally) {
+void printTrafficSummary(unbound::TrafficTally const& all, double mean_max_gap_ms, bool tally,
+                         std::string const& host_reliable_line) {
     printTypeTable("Received payload by type (all clients):", all.by_type);
     printTypeTable("Inside reliable bundles:", all.inner_by_type);
     for (std::size_t k = 0; k < unbound::k_snapshot_kind_count; ++k) {
@@ -221,6 +225,7 @@ void printTrafficSummary(unbound::TrafficTally const& all, double mean_max_gap_m
         static_cast<long long>(all.reliable_seqs),
         seqs > 0 ? static_cast<double>(all.reliable_entries) / seqs : 0.0,
         seqs > 0 ? static_cast<double>(bundles) / seqs : 0.0);
+    std::printf("%s\n", host_reliable_line.c_str());
     if (!tally) return;
     auto const& d = all.delta_part_bytes;
     std::printf(
@@ -330,6 +335,7 @@ int main(int argc, char** argv) {
         cfg.player_name = "bot_" + std::to_string(i);
         cfg.client_index = i;
         cfg.duration_ticks = duration_ticks;
+        if (i == 0) cfg.stall_uplink_ms = args.stall_uplink_ms;
         clients.emplace_back(std::move(cfg));
     }
 
@@ -454,8 +460,10 @@ int main(int argc, char** argv) {
         static_cast<long long>(input_timing_total.late_actions),
         static_cast<long long>(input_timing_total.refused_late), slack_ms(0.05).c_str(),
         slack_ms(0.5).c_str());
-    printTrafficSummary(all_traffic, gap_clients > 0 ? sum_max_gap_ms / gap_clients : 0.0,
-                        args.tally);
+    printTrafficSummary(
+        all_traffic, gap_clients > 0 ? sum_max_gap_ms / gap_clients : 0.0, args.tally,
+        "Reliable host refusals: refused=" + std::to_string(host.reliableSendsRefused()) +
+            " events_shed=" + std::to_string(host.gameEventBatchesShed()));
 
     if (!args.report_path.empty()) {
         std::printf("CSV report: %s\n", args.report_path.c_str());

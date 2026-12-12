@@ -62,6 +62,9 @@ struct StressClientConfig {
     std::string player_name = "stress";  ///< the display name sent in the player info
     int client_index = 0;                ///< spreads the spawn requests around the map
     int duration_ticks = 6000;           ///< the client stops after this many played ticks
+    /// From 10 s after run() starts, every datagram this client sends is dropped for this many ms
+    /// (0: never).
+    int stall_uplink_ms = 0;
     /// The map the host plays: the client predicts its own agent on it (GameClient) to author its
     /// actions. Shared, never copied per client.
     std::shared_ptr<GameMap const> map;
