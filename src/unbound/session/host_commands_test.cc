@@ -507,6 +507,21 @@ TEST_F(HostCommandsTest, RestartRebuildsOnTheSameMapOnly) {
     expectOneBodyPerRosterEntry();
 }
 
+TEST_F(HostCommandsTest, RestartLeavesAStoredSettingUnapplied) {
+    RuleSetting const* score = findRuleSetting("score_limit");
+    ASSERT_NE(score, nullptr);
+    ModeRules const before = m_mode_rules;
+    std::int64_t const stored = ruleSettingValue(before, *score) + 5;
+    (void)run(SetRuleSettingCommand{.key = "score_limit", .value = stored});
+    ASSERT_EQ(m_rule_overlay.at("score_limit"), stored) << "test setup: the value is stored";
+    HostCommandOutcome const o = run(RestartCommand{});
+    EXPECT_TRUE(o.world_rebuilt);
+    EXPECT_EQ(m_mode_rules, before);
+    EXPECT_EQ(m_host.match().rules, before);
+    EXPECT_EQ(m_rule_overlay.at("score_limit"), stored)
+        << "the stored value waits for the next map";
+}
+
 TEST_F(HostCommandsTest, SetModeRebuildsWithTheCommandedRules) {
     addBots(2);
     HostCommandOutcome const o = run(SetModeCommand{.kind = ModeKind::k_roam});

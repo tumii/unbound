@@ -300,5 +300,26 @@ TEST(GameServerFlagPresenceTest, TdmToDuelTouchesNoFlag) {
     EXPECT_TRUE(anyFlagCarrier(server.state()));
 }
 
+TEST(GameServerFlagPresenceTest, TdmToRoamSeedsTheNumberedFlagsAtHome) {
+    GameMap const map = allStandsMap();
+    ModeRules const tdm = rulesFor(ModeKind::k_tdm);
+    ModeRules const roam = rulesFor(ModeKind::k_roam);
+    ASSERT_NE(flagSeedFor(tdm), flagSeedFor(roam));
+    GameServer server(map, WorldState{}, 64);
+    server.setModeRules(tdm);
+    ASSERT_TRUE(server.state().flags.empty()) << "test setup: tdm seeds no flag";
+
+    server.setModeRules(roam);
+
+    std::vector<FlagState> const expected = seededFlags(map, roam);
+    ASSERT_FALSE(expected.empty()) << "test setup: roam seeds the numbered flags";
+    ASSERT_EQ(server.state().flags.size(), expected.size());
+    for (std::size_t i = 0; i < expected.size(); ++i) {
+        EXPECT_EQ(server.state().flags[i].spawn.team_id, expected[i].spawn.team_id) << i;
+        EXPECT_NE(server.state().flags[i].spawn.team_id, 0) << "no MERC flag in roam";
+        EXPECT_EQ(server.state().flags[i].live.phase, FlagPhase::k_home) << i;
+    }
+}
+
 }  // namespace
 }  // namespace unbound
