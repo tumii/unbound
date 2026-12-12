@@ -17,6 +17,7 @@
 #include "unbound/common/units.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/flag.hpp"
+#include "unbound/game/match_event.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/events.hpp"
 #include "unbound/state/flag.hpp"
@@ -95,6 +96,50 @@ TEST(FlagRespawnDropSmokeTest, ARespawnedCarrierLeavesTheFlagWhereItsOldBodyStoo
     EXPECT_FALSE(std::ranges::any_of(events, [](FlagEvent const& e) {
         return e.kind == FlagEventKind::k_grabbed && e.agent == k_carrier;
     }));
+}
+
+TEST(FlagRespawnDropSmokeTest, TheLeftFlagLiesDroppedWithItsReturnTimerAndADropEvent) {
+    GameMap const map = ctfCavern();
+    WorldState initial;
+    initial.flags = initialFlags(map);
+    ASSERT_EQ(initial.flags.size(), 2u);
+    std::size_t const enemy_flag = initial.flags[0].spawn.team_id == 2 ? 0 : 1;
+
+    PlayerState carrier = agentAt(k_carrier, 1, -1000);
+    carrier.live.arm.item = ArmItem::k_flag;
+    carrier.live.arm.items_ready = 1;
+    initial.flags[enemy_flag].live.phase = FlagPhase::k_carried;
+    initial.flags[enemy_flag].live.holder = k_carrier;
+    initial.flags[enemy_flag].live.position = carrier.live.body.position;
+    initial.agents = {carrier};
+
+    GameServer server(map, WorldState{}, 64);
+    server.resetWorld(map, initial);
+    ASSERT_EQ(server.state().flags[enemy_flag].live.phase, FlagPhase::k_carried);
+
+    ASSERT_TRUE(server.resetAgent(k_carrier, agentAt(k_carrier, 1, -5000)))
+        << "test setup: the respawn was refused";
+    server.tick();
+
+    bool drop_event = std::ranges::any_of(server.matchEvents(), [](MatchEventData const& e) {
+        return e.kind == MatchEventKind::k_flag_dropped && e.subject_agent == k_carrier &&
+               e.winner_team == 2 && e.detail == 0;
+    });
+    bool went_home = false;
+    int ticks = 1;
+    for (; ticks < 400 && server.state().flags[enemy_flag].live.phase != FlagPhase::k_dropped;
+         ++ticks) {
+        went_home = went_home || server.state().flags[enemy_flag].live.phase == FlagPhase::k_home;
+        server.tick();
+    }
+    FlagState const& flag = server.state().flags[enemy_flag];
+    EXPECT_TRUE(drop_event) << "the event log's drop line comes from this event";
+    EXPECT_FALSE(went_home) << "over-corrected: the flag returned home at once";
+    ASSERT_EQ(flag.live.phase, FlagPhase::k_dropped) << "test setup: the flag must land";
+    EXPECT_QUANTITY_NEAR(flag.live.position.x, (-1000 * mm), 1 * mm);
+    EXPECT_QUANTITY_NEAR(flag.live.position.y, (0 * mm), 1 * mm);
+    EXPECT_GT(flag.live.return_remaining_ns, 0 * ns) << "the normal return timer runs";
+    EXPECT_LE(flag.live.return_remaining_ns, server.state().rules.flag_return_ns);
 }
 
 }  // namespace
