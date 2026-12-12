@@ -4,7 +4,11 @@ load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 
 exports_files(
-    ["run_js_check.sh"],
+    [
+        "run_js_check.sh",
+        "js_test_prelude.js",
+        "js_test_lib.js",
+    ],
     visibility = ["//visibility:public"],
 )
 
