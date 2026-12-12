@@ -1,4 +1,4 @@
-Next: D17, O2
+Next: D18, O3
 
 # Playtest automation series
 
@@ -21,11 +21,13 @@ Runway: PLAN-RUNWAY-playtest-automation. Pieces in the runway's order, starting 
 - D13: PA-3a's `pickTeam` cannot confirm a joining client's team (no agent id before a body, so `server_team` stays 0); for clients it returns once the request is published and the team is asserted after `spawn` (option (a) of the coder's three), host unchanged.
 - D14: PLAN-scene-hit-marker merged into main without first merging main into the branch, since main's commits after its base touched no file of the branch (tests/loopback and docs only); the gates on main passed. Its comment-only fix round was checked from the diff, without a tester or reviewer rerun (the fix states a visual fact only).
 - D15: P-MOD-50 kept as a one-line human check of a real reconnect instead of deleted as the plan said: the test covers a fresh joiner, and nobody verified that the host never restores a reconnecting player's record.
+- D17: T2 judged against its written escalation thresholds only (none crossed), so the runway went on to wire-snapshot-a; the missed expectation is O2.
 - D16: with planner-12-11 idle for 30+ min after the duel map-clock merge and no playtest-runway plan ready, the free lane went to the netcode feels-local runway (PLAN-timing-visibility-a first, its own order); the playtest runway resumes when the planner marks a plan ready, still one lane at a time.
 
 ## Open points
 
 - O1: `configs/tester.server.cfg` (untracked, yours) sets `map_path = maps/arx_novena_ta.ubdmap`, which names no map file.
+- O2: netcode checkpoint T2 (runway file, T2 result) met no escalation threshold but missed the predicted gain: at jitter 30 coasted ticks rose at every ping and late inputs fell only at 150 ms, one 60 s run per cell. Part b stays merged and the runway continues; whether the margin factor or cap needs a second look (or the grid repeated runs) is yours.
 
 ## Plans
 
