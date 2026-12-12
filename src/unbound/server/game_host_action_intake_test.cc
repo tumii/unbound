@@ -305,6 +305,31 @@ TEST(GameHostActionIntakeTest, OneFireRunDeliveredFourTimesSpawnsOnce) {
     }
 }
 
+// k_actions is recording-only: the host takes authored actions from k_inputs alone.
+TEST(GameHostActionIntakeTest, ARawActionsDatagramIsIgnoredAndTheSameRunInInputsIsTaken) {
+    Rig rig;
+    Joiner& j = rig.joiners[0];
+    rig.join(j, k_nonce);
+    ASSERT_TRUE(j.agent_id.has_value());
+    std::optional<Rig::Acted> const fire = rig.predictUntil(j, ActionKind::k_fire, firing());
+    ASSERT_TRUE(fire.has_value());
+    rig.run(2);
+    ASSERT_FALSE(j.actions_received.empty());
+    std::uint64_t const before = j.actions_received.back();
+    ASSERT_LT(before, fire->actions.front().seq) << "test setup: the fire is not yet taken";
+
+    j.channel->send(encodeActions(fire->actions));
+    rig.run(6);
+    EXPECT_FALSE(rig.hasRound(fire->action.first_projectile_id)) << "a raw k_actions applied";
+    for (AgentAction const& a : fire->actions) EXPECT_EQ(j.verdictsFor(a.seq), 0U) << a.seq;
+    EXPECT_EQ(j.actions_received.back(), before);
+
+    j.channel->send(j.inputs(fire->actions));
+    rig.run(6);
+    EXPECT_TRUE(rig.hasRound(fire->action.first_projectile_id)) << "the k_inputs copy applied";
+    EXPECT_EQ(j.actions_received.back(), fire->actions.back().seq);
+}
+
 TEST(GameHostActionIntakeTest, ADatagramWithTwoRunsBeforeOneWithTheFirstAloneAppliesEachOnce) {
     Rig rig;
     Joiner& j = rig.joiners[0];
@@ -345,7 +370,7 @@ TEST(GameHostActionIntakeTest, ADatagramWithTwoRunsBeforeOneWithTheFirstAloneApp
         << "run B applied";
 }
 
-TEST(GameHostActionIntakeTest, ARunBelowTheWatermarkOnTheRawPathIsDroppedWithoutAVerdict) {
+TEST(GameHostActionIntakeTest, ARunBelowTheWatermarkIsDroppedWithoutAVerdict) {
     Rig rig;
     Joiner& j = rig.joiners[0];
     rig.join(j, k_nonce, 6);
