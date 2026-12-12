@@ -175,7 +175,6 @@ cc_library(
     ],
 )
 
-# Minutes of bot play on the impaired loopback; run by hand after net changes.
 cc_test(
     name = "soak_monitor_test",
     size = "small",
@@ -192,6 +191,7 @@ cc_test(
     ],
 )
 
+# Minutes of bot play on the impaired loopback; run by hand after net changes.
 cc_test(
     name = "soak_test",
     size = "enormous",

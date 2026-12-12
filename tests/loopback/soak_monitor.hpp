@@ -52,7 +52,9 @@ struct SoakCounts {
     StepHistogram ego_excess;       ///< one value per new tick with an unheld ego body
     StepHistogram remote_excess;    ///< one value per unheld remote per new tick
     std::int64_t remote_stalls = 0;
-    std::int64_t longest_remote_stall_ticks = 0;  ///< longest run that ended, counted or not
+    std::int64_t longest_remote_stall_ticks =
+        0;  ///< longest run that ended in a pair, counted or not; runs dropped by a restart, a
+            ///< non-1 advance or a missing or held agent do not count
     std::int64_t freezes = 0;
     std::int64_t longest_gap_ms = 0;
     std::int64_t first_tick_ns = 0;  ///< world tick of the first call
@@ -80,7 +82,8 @@ class SoakTally {
     ///   time of its last tick advance, the counts, a per-remote stall run and the log.
     ///
     ///   First call: records the view and sets `ticks_seen = 1`, `first_tick_ns = last_tick_ns` =
-    ///   its `local.world_tick` in ns, and `wall_ns = 0`. Nothing else is counted.
+    ///   its `local.world_tick` in ns, and `wall_ns = 0`, and sets the advance time to `now`.
+    ///   Nothing else is counted.
     ///
     ///   Same tick: a call whose `local.world_tick` equals the recorded view's changes nothing.
     ///
@@ -96,10 +99,11 @@ class SoakTally {
     ///      `EXCESS ego mm=<v> ...` or `EXCESS remote id=<id> mm=<v> ...`, while the log holds
     ///      fewer than `bounds.max_log_lines` lines.
     ///   3. Restart. When the tick is below the recorded one: `restarts += 1`, every stall run is
-    ///      cleared, the view is recorded, and the call stops here.
+    ///      cleared (dropped uncounted: it does not count toward `longest_remote_stall_ticks`),
+    ///      the view is recorded, and the call stops here.
     ///   4. Advance. `advance = (tick - recorded tick) / k_physics_tick_ns`, in whole ticks. When
-    ///      `advance != 1`: `missed_ticks += advance - 1`, every stall run is cleared, the view is
-    ///      recorded, and the call stops here.
+    ///      `advance != 1`: `missed_ticks += advance - 1`, every stall run is cleared (dropped
+    ///      uncounted, as in step 3), the view is recorded, and the call stops here.
     ///   5. Pair. `pairs += 1`. For every agent id in `others` of both views, neither of them
     ///      held: the pair is stalled when the agent's position moved 0 mm (the distance rounded
     ///      to whole mm) and its speed in the new view is above `stall_speed_mm_s`. A stalled pair
