@@ -293,6 +293,17 @@ cc_library(
     deps = ["//unbound/state:controls"],
 )
 
+cc_test(
+    name = "action_intake_test",
+    srcs = ["action_intake_test.cc"],
+    deps = [
+        ":action_intake",
+        "//unbound/state:controls",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Listen-server wrapper: GameServer + the wire protocol to serve one remote
 # joiner. Pulls in net (Channel) + net:messages; still no SDL/render.
 cc_library(
