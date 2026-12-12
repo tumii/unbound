@@ -96,6 +96,7 @@ enum class MessageType : std::uint8_t {
     k_snapshot_part = 45,  ///< server -> client: one part of a snapshot tick (record delta)
     k_poll_state = 46,     ///< server -> one client: its PollState (reliable)
     k_poll_action = 47,    ///< client -> server: one PollAction (reliable)
+    k_leave = 48,          ///< client -> server: this connection ends (u32 stream epoch), plain
     k_num_messages,        ///< always keep unnumbered at back
 };
 
@@ -318,30 +319,41 @@ struct TeamAssignedData {
 
 /// Encoders for the message set above -- each builds one complete, tagged
 /// datagram from its payload struct/args, ready for Channel::send/sendTo.
-/// \brief The Hello: the type byte, then `version` as u8 year, u8 week, u8 letter (ASCII).
-/// \detail Four bytes. This layout (type byte 1, the version at bytes 1..3) is part of the
-///   version handshake and never changes, so a build of any version can read any other's.
-///   Callers pass nothing; tests pass another version to play a mismatched client.
+/// \brief The Hello: the type byte, `version` as u8 year, u8 week, u8 letter (ASCII), then
+///   `nonce` as u32 little-endian.
+/// \detail Eight bytes. Bytes 0..3 (type byte 1, the version at bytes 1..3) are the version
+///   handshake's and never change, so a build of any version can read any other's version.
+///   `nonce` names the client's Hello episode: every Hello of one reconnect, map wait or first
+///   connect carries the same one, and the host's reliable stream for that connection takes it as
+///   its epoch. Tests pass another version to play a mismatched client.
 /// \pre `isValidGameVersion(version)`; otherwise undefined.
-std::vector<std::byte> encodeHello(GameVersion version = k_game_version);
+std::vector<std::byte> encodeHello(GameVersion version = k_game_version, std::uint32_t nonce = 0);
 /// \brief The game version a Hello names, or nullopt when it names none.
 /// \detail nullopt when fewer than 3 bytes follow the type byte (the bare one-byte Hello of a
 ///   build before the version handshake) or when bytes 1..3 do not form a valid GameVersion
 ///   (isValidGameVersion). Bytes after byte 3 are ignored.
 /// \throws std::runtime_error ("net message: unexpected type") when the datagram is not a Hello.
 std::optional<GameVersion> decodeHelloVersion(std::vector<std::byte> const& datagram);
-/// \brief The Welcome: the recipient's id, the map generation and a reduced world.
+/// \brief The nonce of a Hello (bytes 4..7, little-endian), or nullopt when the datagram has
+///   fewer than 8 bytes. Bytes after byte 7 are ignored; the version bytes are not checked.
+/// \throws std::runtime_error ("net message: unexpected type") when the datagram is not a Hello.
+std::optional<std::uint32_t> decodeHelloNonce(std::vector<std::byte> const& datagram);
+/// \brief The Welcome: the recipient's id, the map generation, the recipient's host stream epoch
+///   and a reduced world.
 /// \detail Layout: the type byte, `u64 agent_id`, `u32 map_generation` (GameHost's count of map
-///   changes: the generation every k_game_events batch for this world carries), then
-///   `serializeWorldState(reduced, k_loadouts | k_per_viewer | k_expiry_ticks, nullptr,
-///   agent_id)`, where `reduced` is `world` with only the agent whose id is `agent_id` (none when
-///   `world` has no such agent, as for k_unspawned_agent_id), no projectiles, explosions,
-///   deployables or rubber patches, and `world`'s head fields (tick, next_deployable_id, rules)
-///   and flags. So that agent is in owner form with its loadout, and the Welcome is one datagram
-///   for any world with at most 6 flags. Every other agent's loadout reaches the client as
+///   changes: the generation every k_game_events batch for this world carries), `u32
+///   stream_epoch` (the epoch of the recipient's reliable stream on the host: the nonce of the
+///   Hello that started it), all little-endian, then `serializeWorldState(reduced, k_loadouts |
+///   k_per_viewer | k_expiry_ticks, nullptr, agent_id)`, where `reduced` is `world` with only the
+///   agent whose id is `agent_id` (none when `world` has no such agent, as for
+///   k_unspawned_agent_id), no projectiles, explosions, deployables or rubber patches, and
+///   `world`'s head fields (tick, next_deployable_id, rules) and flags. So that agent is in owner
+///   form with its loadout, and the Welcome is one datagram (at most k_max_whole_payload_bytes)
+///   for any world with at most 5 flags. Every other agent's loadout reaches the client as
 ///   k_agent_loadouts.
 std::vector<std::byte> encodeWelcome(std::uint64_t agent_id, WorldState const& world,
-                                     std::uint32_t map_generation = 0);
+                                     std::uint32_t map_generation = 0,
+                                     std::uint32_t stream_epoch = 0);
 /// \brief A k_inputs datagram: the type byte, then encodeControlsBatch(controls), the redundant
 ///   batch of the client's recent stamped controls (oldest first).
 std::vector<std::byte> encodeInputs(std::vector<PlayerControls> const& controls);
@@ -528,6 +540,14 @@ VoiceDelivery decodeVoiceLine(std::vector<std::byte> const& datagram);
 /// \brief Decodes k_poll_action; throws std::runtime_error("net message: …") on a wrong type, a
 ///   missing byte or a byte that is no PollAction. Bytes after it are ignored.
 [[nodiscard]] PollAction decodePollAction(std::vector<std::byte> const& datagram);
+/// \brief A k_leave datagram (client -> server, sent plainly, not through a reliable stream): the
+///   type byte, then `stream_epoch` as u32 little-endian.
+/// \detail `stream_epoch` names the connection that ends: the epoch of the sender's reliable
+///   stream on the host.
+[[nodiscard]] std::vector<std::byte> encodeLeave(std::uint32_t stream_epoch);
+/// \brief The epoch a k_leave names. Bytes after it are ignored.
+/// \throws std::runtime_error on a type other than k_leave or fewer than 5 bytes.
+[[nodiscard]] std::uint32_t decodeLeave(std::vector<std::byte> const& datagram);
 /// GameServer's match state; see MatchStateData.
 std::vector<std::byte> encodeMatchState(MatchStateData const& state);
 /// \brief The announced sim rules; the client feeds this to
@@ -633,6 +653,8 @@ std::uint64_t decodeWelcomeAgentId(std::vector<std::byte> const& datagram);
 WorldState decodeWelcomeWorld(std::vector<std::byte> const& datagram);
 /// \brief The map generation a Welcome names (throws on a wrong type or a cut-short header).
 std::uint32_t decodeWelcomeMapGeneration(std::vector<std::byte> const& datagram);
+/// \brief The stream epoch a Welcome names (throws on a wrong type or a header cut short).
+std::uint32_t decodeWelcomeStreamEpoch(std::vector<std::byte> const& datagram);
 /// \brief Decodes k_inputs: decodeControlsBatch of the bytes after the type byte.
 /// \throws std::runtime_error on a type byte other than k_inputs or whatever decodeControlsBatch
 ///   rejects.

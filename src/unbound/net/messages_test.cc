@@ -222,11 +222,12 @@ TEST(MessagesTest, UnspawnedWelcomeCarriesNoAgent) {
     EXPECT_EQ(toNanos(got.tick), toNanos(host.tick));
 }
 
-// One datagram for a crowded world with up to 6 flags (the documented bound).
-TEST(MessagesTest, WelcomeOfACrowdedWorldIsOneDatagramUpToSixFlags) {
-    for (std::size_t const flags : {std::size_t{0}, std::size_t{2}, std::size_t{6}}) {
+// One datagram for a crowded world with up to 5 flags (the documented bound).
+TEST(MessagesTest, WelcomeOfACrowdedWorldIsOneDatagramUpToFiveFlags) {
+    for (std::size_t const flags : {std::size_t{0}, std::size_t{2}, std::size_t{5}}) {
         WorldState const host = makeCrowdedWorld(flags);
-        EXPECT_LE(encodeWelcome(64, host, 1).size(), k_max_whole_payload_bytes)
+        EXPECT_LE(encodeWelcome(64, host, 1, std::numeric_limits<std::uint32_t>::max()).size(),
+                  k_max_whole_payload_bytes)
             << flags << " flags";
     }
 }
@@ -3116,15 +3117,15 @@ std::vector<std::byte> withVersionBytes(std::vector<std::byte> dg, std::size_t a
     return dg;
 }
 
-TEST(MessagesVersionTest, AHelloCarriesItsVersionInFourBytes) {
+TEST(MessagesVersionTest, AHelloCarriesItsVersionInItsFirstFourBytes) {
     std::vector<std::byte> const current = encodeHello();
     EXPECT_EQ(messageType(current), MessageType::k_hello);
-    EXPECT_EQ(current.size(), 4U);
+    EXPECT_EQ(current.size(), 8U);
     EXPECT_TRUE(decodeHelloVersion(current) == std::optional<GameVersion>(k_game_version));
 
     std::vector<std::byte> const other = encodeHello(anotherGameVersion());
     EXPECT_EQ(messageType(other), MessageType::k_hello);
-    EXPECT_EQ(other.size(), 4U);
+    EXPECT_EQ(other.size(), 8U);
     EXPECT_TRUE(decodeHelloVersion(other) == std::optional<GameVersion>(anotherGameVersion()));
 }
 

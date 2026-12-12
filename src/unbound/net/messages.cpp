@@ -69,11 +69,23 @@ std::optional<GameVersion> gameVersionAt(std::vector<std::byte> const& datagram,
     return v;
 }
 
+void putU32le(std::vector<std::byte>& out, std::uint32_t v) {
+    for (int i = 0; i < 4; ++i) out.push_back(static_cast<std::byte>((v >> (8 * i)) & 0xFFU));
+}
+std::uint32_t getU32le(std::vector<std::byte> const& b, std::size_t* pos) {
+    if (*pos + 4 > b.size()) throw std::runtime_error("net message: truncated overview");
+    std::uint32_t v = 0;
+    for (int i = 0; i < 4; ++i) {
+        v |= static_cast<std::uint32_t>(static_cast<std::uint8_t>(b[(*pos)++])) << (8 * i);
+    }
+    return v;
+}
 }  // namespace
 
-std::vector<std::byte> encodeHello(GameVersion const version) {
+std::vector<std::byte> encodeHello(GameVersion const version, std::uint32_t const nonce) {
     std::vector<std::byte> out{static_cast<std::byte>(MessageType::k_hello)};
     putGameVersion(out, version);
+    putU32le(out, nonce);
     return out;
 }
 
@@ -83,15 +95,21 @@ std::optional<GameVersion> decodeHelloVersion(std::vector<std::byte> const& data
     return gameVersionAt(datagram, 1);
 }
 
+std::optional<std::uint32_t> decodeHelloNonce(std::vector<std::byte> const& datagram) {
+    requireType(datagram, MessageType::k_hello);
+    if (datagram.size() < 8) return std::nullopt;
+    std::size_t pos = 4;
+    return getU32le(datagram, &pos);
+}
+
 std::vector<std::byte> encodeWelcome(std::uint64_t agent_id, WorldState const& world,
-                                     std::uint32_t map_generation) {
-    std::vector<std::byte> payload(8 + 4);
+                                     std::uint32_t map_generation, std::uint32_t stream_epoch) {
+    std::vector<std::byte> payload(8);
     for (int i = 0; i < 8; ++i) {
         payload[i] = static_cast<std::byte>((agent_id >> (8 * i)) & 0xFFU);  // little-endian
     }
-    for (int i = 0; i < 4; ++i) {
-        payload[8 + i] = static_cast<std::byte>((map_generation >> (8 * i)) & 0xFFU);
-    }
+    putU32le(payload, map_generation);
+    putU32le(payload, stream_epoch);
     WorldState reduced;
     reduced.tick = world.tick;
     reduced.next_deployable_id = world.next_deployable_id;
@@ -179,18 +197,21 @@ std::uint64_t decodeWelcomeAgentId(std::vector<std::byte> const& datagram) {
 
 WorldState decodeWelcomeWorld(std::vector<std::byte> const& datagram) {
     requireType(datagram, MessageType::k_welcome);
-    return deserializeWorldState(payloadOf(datagram, 1 + 8 + 4));
+    return deserializeWorldState(payloadOf(datagram, 1 + 8 + 4 + 4));
 }
 
 std::uint32_t decodeWelcomeMapGeneration(std::vector<std::byte> const& datagram) {
     requireType(datagram, MessageType::k_welcome);
     if (datagram.size() < 1 + 8 + 4) throw std::runtime_error("net message: truncated welcome");
-    std::uint32_t generation = 0;
-    for (int i = 0; i < 4; ++i) {
-        generation |= static_cast<std::uint32_t>(static_cast<std::uint8_t>(datagram[1 + 8 + i]))
-                      << (8 * i);
-    }
-    return generation;
+    std::size_t pos = 1 + 8;
+    return getU32le(datagram, &pos);
+}
+
+std::uint32_t decodeWelcomeStreamEpoch(std::vector<std::byte> const& datagram) {
+    requireType(datagram, MessageType::k_welcome);
+    if (datagram.size() < 1 + 8 + 4 + 4) throw std::runtime_error("net message: truncated welcome");
+    std::size_t pos = 1 + 8 + 4;
+    return getU32le(datagram, &pos);
 }
 
 std::vector<PlayerControls> decodeInputs(std::vector<std::byte> const& datagram) {
@@ -470,17 +491,6 @@ std::uint16_t getU16le(std::vector<std::byte> const& b, std::size_t* pos) {
     std::uint16_t const v = static_cast<std::uint16_t>(static_cast<std::uint8_t>(b[*pos])) |
                             static_cast<std::uint16_t>(static_cast<std::uint8_t>(b[*pos + 1]) << 8);
     *pos += 2;
-    return v;
-}
-void putU32le(std::vector<std::byte>& out, std::uint32_t v) {
-    for (int i = 0; i < 4; ++i) out.push_back(static_cast<std::byte>((v >> (8 * i)) & 0xFFU));
-}
-std::uint32_t getU32le(std::vector<std::byte> const& b, std::size_t* pos) {
-    if (*pos + 4 > b.size()) throw std::runtime_error("net message: truncated overview");
-    std::uint32_t v = 0;
-    for (int i = 0; i < 4; ++i) {
-        v |= static_cast<std::uint32_t>(static_cast<std::uint8_t>(b[(*pos)++])) << (8 * i);
-    }
     return v;
 }
 }  // namespace
@@ -1082,6 +1092,19 @@ PollAction decodePollAction(std::vector<std::byte> const& datagram) {
         throw std::runtime_error("net message: poll action: bad action byte");
     }
     return static_cast<PollAction>(b);
+}
+
+std::vector<std::byte> encodeLeave(std::uint32_t const stream_epoch) {
+    std::vector<std::byte> out{static_cast<std::byte>(MessageType::k_leave)};
+    putU32le(out, stream_epoch);
+    return out;
+}
+
+std::uint32_t decodeLeave(std::vector<std::byte> const& datagram) {
+    requireType(datagram, MessageType::k_leave);
+    if (datagram.size() < 5) throw std::runtime_error("net message: truncated leave");
+    std::size_t pos = 1;
+    return getU32le(datagram, &pos);
 }
 
 std::vector<std::byte> encodeSuicideRequest() {
