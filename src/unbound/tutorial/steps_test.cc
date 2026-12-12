@@ -230,6 +230,12 @@ TEST(StepsTest, TheFireAndShieldedRowsNameTheRevolver) {
     }
 }
 
+TEST(StepsTest, TheShieldedAndDiscRowsCallTheTargetABox) {
+    for (Phase const p : {Phase::k_shielded, Phase::k_disc}) {
+        EXPECT_TRUE(mentions(step(p).message, "box")) << static_cast<int>(p);
+    }
+}
+
 TEST(StepsTest, OnlyTheMoveRightRowMentionsTheMouseWheel) {
     for (std::size_t i = 0; i < k_phase_count; ++i) {
         Phase const p = phaseAt(i);
