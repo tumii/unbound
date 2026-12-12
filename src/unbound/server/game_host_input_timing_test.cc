@@ -287,7 +287,8 @@ AgentAction predictFire(TimingRig& rig, TestJoiner& j) {
         if (!rest.empty()) others.push_back(std::move(rest));
     }
     j.channel->send(encodeInputs(batch));
-    for (std::vector<AgentAction> const& actions : others) j.channel->send(encodeActions(actions));
+    for (std::vector<AgentAction> const& actions : others)
+        j.channel->send(encodeInputs({}, actions));
     EXPECT_TRUE(fire.has_value()) << "test setup: the click predicted a shot";
     return fire.value_or(AgentAction{});
 }
@@ -303,7 +304,7 @@ TEST(GameHostInputTimingTest, AnActionForAProducedTickInsideTheLateWindowCountsA
     rig.spawn(j);
     AgentAction const shot = predictFire(rig, j);
     stepUntil(rig, shot.tick, 1);
-    rig.deliver(j, encodeActions({shot}));
+    rig.deliver(j, encodeInputs({}, std::vector<AgentAction>{shot}));
     for (int t = 0; t < 3; ++t) rig.step();
     InputTimingWindow const w = rig.take(j);
     EXPECT_EQ(w.late_actions, 1);
@@ -321,8 +322,8 @@ TEST(GameHostInputTimingTest, ActionsAtTheLateWindowOrOlderAreEachRefusedLate) {
     second.seq = shot.seq + 1;
     second.first_projectile_id = shot.first_projectile_id + 1;
     stepUntil(rig, second.tick, k_action_late_window_ticks);
-    rig.deliver(j, encodeActions({shot}));
-    rig.deliver(j, encodeActions({second}));
+    rig.deliver(j, encodeInputs({}, std::vector<AgentAction>{shot}));
+    rig.deliver(j, encodeInputs({}, std::vector<AgentAction>{second}));
     for (int t = 0; t < 3; ++t) rig.step();
     InputTimingWindow const w = rig.take(j);
     EXPECT_EQ(w.refused_late, 2);
@@ -334,7 +335,7 @@ TEST(GameHostInputTimingTest, AGateClosedRefusalIsNeitherLateNorRefusedLate) {
     TestJoiner& j = rig.joiners[0];
     rig.spawn(j);
     AgentAction const shot = predictFire(rig, j);
-    j.channel->send(encodeActions({shot}));  // in time
+    j.channel->send(encodeInputs({}, std::vector<AgentAction>{shot}));  // in time
     stepUntil(rig, shot.tick, 0);
     // A second shot claimed for the very next tick, inside the first one's cooldown.
     AgentAction again = shot;
@@ -343,7 +344,7 @@ TEST(GameHostInputTimingTest, AGateClosedRefusalIsNeitherLateNorRefusedLate) {
     again.first_projectile_id = shot.first_projectile_id + 1;
     std::ignore = rig.host.takeJoinerInputTimings();
     stepUntil(rig, again.tick, 2);
-    rig.deliver(j, encodeActions({again}));
+    rig.deliver(j, encodeInputs({}, std::vector<AgentAction>{again}));
     for (int t = 0; t < 3; ++t) rig.step();
     InputTimingWindow const w = rig.take(j);
     EXPECT_EQ(w.late_actions, 0);

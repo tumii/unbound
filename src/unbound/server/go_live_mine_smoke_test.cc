@@ -94,8 +94,7 @@ struct Joiner {
             in.intents.throw_held = t < 30;
             in.controls.aim_target = Vec3Point<ExactLength>{3000 * mm, 0 * mm, 0 * mm};
             PredictedTick const predicted = client.predict(in);
-            link.client().send(encodeInputs({predicted.controls}));
-            if (!predicted.actions.empty()) link.client().send(encodeActions(predicted.actions));
+            link.client().send(encodeInputs({predicted.controls}, predicted.actions));
             step();
         }
     }

@@ -933,8 +933,7 @@ TEST(SnapshotPerViewerSmokeTest, LossyLinkAppliesTheHostWorldAsItsViewerSeesIt) 
         PlayerInputState const input = egoInput(t);
         ASSERT_TRUE(input.controls.aim_target.has_value()) << "precondition: the client aims";
         PredictedTick const predicted = client.predict(input);
-        channel.send(encodeInputs({predicted.controls}));
-        if (!predicted.actions.empty()) channel.send(encodeActions(predicted.actions));
+        channel.send(encodeInputs({predicted.controls}, predicted.actions));
         link.advance();
         host.poll();
         host.tick();
