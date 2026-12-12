@@ -54,3 +54,24 @@ sh_test(
     ] + glob(["testdata/*"]),
     target_compatible_with = ["@platforms//os:linux"],
 )
+
+# The js_test runner contract: exit codes and output lines of qjs over the fixtures under
+# testdata/js_test/, run the way the js_test macro runs them; lib_functions.js asserts the
+# library's assertions, jsonDiff, readText/readBytes and the prelude.
+sh_test(
+    name = "js_test_lib_test",
+    size = "small",
+    srcs = ["js_test_lib_test.sh"],
+    args = [
+        "$(rootpath @quickjs-ng//:qjs)",
+        "$(rootpath :js_test_prelude.js)",
+        "$(rootpath :js_test_lib.js)",
+        "tools/js_check/testdata/js_test",
+    ],
+    data = [
+        ":js_test_lib.js",
+        ":js_test_prelude.js",
+        "@quickjs-ng//:qjs",
+    ] + glob(["testdata/js_test/*"]),
+    target_compatible_with = ["@platforms//os:linux"],
+)
