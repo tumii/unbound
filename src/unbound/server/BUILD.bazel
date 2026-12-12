@@ -301,6 +301,8 @@ cc_library(
     hdrs = ["game_host.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":action_intake",
+        "//src/unbound/sync:actions_batch",
         "//unbound/common:file_kinds",
         "//unbound/common:game_version",
         "//unbound/game:player_limit",
