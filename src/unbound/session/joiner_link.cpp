@@ -7,6 +7,9 @@
 namespace unbound {
 
 std::optional<WelcomeAdoption> adoptWelcome(JoinerLink& link, WelcomeFacts const& welcome) {
+    std::uint32_t const expected_epoch =
+        awaitsHelloAnswer(link) ? link.hello_nonce : link.stream_epoch;
+    if (welcome.stream_epoch != expected_epoch) return std::nullopt;
     bool const new_generation = welcome.map_generation != link.map_generation;
     if (!link.connection_lost && !link.awaiting_map_welcome && !new_generation &&
         welcome.world_tick_ns <= link.last_welcome_ns) {
@@ -25,8 +28,44 @@ std::optional<WelcomeAdoption> adoptWelcome(JoinerLink& link, WelcomeFacts const
         .connection_lost = false,
         .awaiting_map_welcome = false,
         .map_wait_hello_sent = false,
+        .hello_nonce = link.hello_nonce,
+        .stream_epoch = welcome.stream_epoch,
     };
     return adoption;
+}
+
+std::uint32_t beginHelloEpisode(JoinerLink& link) {
+    ++link.hello_nonce;
+    if (link.hello_nonce == link.stream_epoch) ++link.hello_nonce;
+    return link.hello_nonce;
+}
+
+bool awaitsHelloAnswer(JoinerLink const& link) { return link.hello_nonce != link.stream_epoch; }
+
+bool welcomeRestartsStream(JoinerLink const& link, std::uint32_t welcome_epoch) {
+    return awaitsHelloAnswer(link) && welcome_epoch == link.hello_nonce;
+}
+
+std::uint32_t declareConnectionLost(JoinerLink& link) {
+    if (!link.connection_lost) {
+        link.connection_lost = true;
+        static_cast<void>(beginHelloEpisode(link));
+    }
+    return link.hello_nonce;
+}
+
+std::uint32_t noteMapWaitHello(JoinerLink& link) {
+    if (!link.map_wait_hello_sent) {
+        link.map_wait_hello_sent = true;
+        static_cast<void>(beginHelloEpisode(link));
+    }
+    return link.hello_nonce;
+}
+
+std::vector<std::uint32_t> leaveEpochs(JoinerLink const& link) {
+    if (!awaitsHelloAnswer(link)) return {link.stream_epoch};
+    if (link.last_welcome_ns >= 0) return {link.hello_nonce, link.stream_epoch};
+    return {link.hello_nonce};
 }
 
 bool acceptsGameEvents(JoinerLink const& link, std::uint32_t map_generation) {

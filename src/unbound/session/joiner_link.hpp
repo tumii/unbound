@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <vector>
 
 #include "src/unbound/client/input_lead.hpp"
 #include "src/unbound/net/messages.hpp"
@@ -18,9 +19,12 @@
 
 namespace unbound {
 
-/// \brief What a joining client knows about the world it holds and why the next Welcome may
-///   replace it. The thread sets connection_lost, awaiting_map_welcome and map_wait_hello_sent;
-///   adoptWelcome clears them and sets the rest.
+/// \brief What a joining client knows about the world it holds, which host stream it holds, and
+///   why the next Welcome may replace it.
+/// \detail The thread sets awaiting_map_welcome, sets connection_lost only through
+///   declareConnectionLost and map_wait_hello_sent only through noteMapWaitHello, and steps
+///   hello_nonce through beginHelloEpisode (after seeding it once); adoptWelcome clears the three
+///   flags, keeps hello_nonce and sets the rest.
 struct JoinerLink {
     std::uint32_t map_generation = 0;               ///< the generation of the last adopted Welcome
     std::int64_t last_welcome_ns = -1;              ///< its world tick (ns); -1 before the first
@@ -28,13 +32,16 @@ struct JoinerLink {
     bool connection_lost = false;                   ///< a declared outage: the host went silent
     bool awaiting_map_welcome = false;  ///< an announced map change dropped the held world
     bool map_wait_hello_sent = false;   ///< a re-Hello went out while awaiting that Welcome
+    std::uint32_t hello_nonce = 0;      ///< the newest Hello episode's nonce
+    std::uint32_t stream_epoch = 0;  ///< the epoch of the host stream held (0 before any Welcome)
 };
 
-/// \brief The three facts of a k_welcome that decide its adoption.
+/// \brief The four facts of a k_welcome that decide its adoption.
 struct WelcomeFacts {
     std::uint64_t agent_id = k_unspawned_agent_id;  ///< decodeWelcomeAgentId
     std::uint32_t map_generation = 0;               ///< decodeWelcomeMapGeneration
     std::int64_t world_tick_ns = 0;                 ///< toNanos(decodeWelcomeWorld(...).tick)
+    std::uint32_t stream_epoch = 0;                 ///< decodeWelcomeStreamEpoch
 };
 
 /// \brief How an adopted Welcome replaces the held world.
@@ -50,8 +57,11 @@ struct WelcomeAdoption {
 
 /// \brief Decides whether `welcome` replaces the world `link` holds, and updates `link` when it
 ///   does.
-/// \detail A Welcome is stale, and nullopt is returned with `link` unchanged, exactly when all
-///   of these hold:
+/// \detail A Welcome is stale, and nullopt is returned with `link` unchanged, when
+///   `welcome.stream_epoch` differs from `link.hello_nonce` while `awaitsHelloAnswer(link)`, or
+///   from `link.stream_epoch` otherwise. This is checked before the tick rule, so an outage or a
+///   map wait accepts any tick only from the Welcome answering the newest Hello.
+///   A Welcome of the expected epoch is stale exactly when all of these hold:
 ///   - `!link.connection_lost`;
 ///   - `!link.awaiting_map_welcome`;
 ///   - `welcome.map_generation == link.map_generation`;
@@ -64,13 +74,55 @@ struct WelcomeAdoption {
 ///   - `first_real_id = link.local_id == k_unspawned_agent_id && welcome.agent_id !=
 ///     k_unspawned_agent_id`;
 ///   - `link` becomes {welcome.map_generation, welcome.world_tick_ns, welcome.agent_id, false,
-///     false, false}.
+///     false, false, link.hello_nonce (kept), welcome.stream_epoch}, so `awaitsHelloAnswer(link)`
+///     is then false.
 ///   A declared outage or a pending map Welcome accepts any tick, since a restarted host's or a
 ///   new map's clock starts near zero. So does a new generation. An unspawned-id Welcome is
-///   decided by the same rule. On a fresh link (`JoinerLink{}`, `last_welcome_ns` -1) a Welcome
-///   of generation 0 is stale only when its tick is at most -1. Pure.
+///   decided by the same rule. On a fresh link (`JoinerLink{}`: `last_welcome_ns` -1, both
+///   epochs 0, so not awaiting) a Welcome of epoch 0 and generation 0 is stale only when its tick
+///   is at most -1. Pure.
 [[nodiscard]] std::optional<WelcomeAdoption> adoptWelcome(JoinerLink& link,
                                                           WelcomeFacts const& welcome);
+
+/// \brief Copies of each k_leave a quitting client sends.
+inline constexpr int k_leave_repeats = 3;
+
+/// \brief Begins a Hello episode: `link.hello_nonce` steps by one (wrapping from UINT32_MAX to
+///   0), and once more when the result equals `link.stream_epoch`; returns the new nonce.
+/// \detail So after it `awaitsHelloAnswer(link)` is true. Changes nothing else. Pure on `link`.
+[[nodiscard]] std::uint32_t beginHelloEpisode(JoinerLink& link);
+
+/// \brief Whether the client awaits the Welcome of its newest Hello episode:
+///   `link.hello_nonce != link.stream_epoch`. Pure.
+[[nodiscard]] bool awaitsHelloAnswer(JoinerLink const& link);
+
+/// \brief Whether a Welcome carrying `welcome_epoch` starts the stream of the client's newest
+///   Hello episode: `awaitsHelloAnswer(link) && welcome_epoch == link.hello_nonce`. Pure.
+/// \detail The client resets its reliable stream to `welcome_epoch` when this holds, before it
+///   unwraps any later datagram.
+[[nodiscard]] bool welcomeRestartsStream(JoinerLink const& link, std::uint32_t welcome_epoch);
+
+/// \brief Declares an outage: sets `link.connection_lost`; when it was not set, begins a Hello
+///   episode (beginHelloEpisode). Returns `link.hello_nonce`, the nonce every outage Hello
+///   carries.
+/// \detail A second call while `connection_lost` is set changes nothing and returns the same
+///   nonce. Pure on `link`.
+[[nodiscard]] std::uint32_t declareConnectionLost(JoinerLink& link);
+
+/// \brief Notes a re-Hello sent while awaiting a map-change Welcome: sets
+///   `link.map_wait_hello_sent`; when it was not set, begins a Hello episode
+///   (beginHelloEpisode). Returns `link.hello_nonce`, the nonce that re-Hello carries.
+/// \detail A second call while `map_wait_hello_sent` is set changes nothing and returns the
+///   same nonce. Pure on `link`.
+[[nodiscard]] std::uint32_t noteMapWaitHello(JoinerLink& link);
+
+/// \brief The epochs a quitting client names in its k_leave copies, in this order:
+///   `{stream_epoch}` when `!awaitsHelloAnswer(link)`; `{hello_nonce, stream_epoch}` when it
+///   awaits an answer and a Welcome was adopted before (`link.last_welcome_ns >= 0`);
+///   `{hello_nonce}` when it awaits one and none was. Pure.
+/// \detail While awaiting, the host holds either the old stream or the new one; naming both
+///   reaches whichever it holds.
+[[nodiscard]] std::vector<std::uint32_t> leaveEpochs(JoinerLink const& link);
 
 /// \brief Whether a k_game_events batch stamped `map_generation` belongs to the world `link`
 ///   holds: `map_generation == link.map_generation`. A batch of another generation is one the
