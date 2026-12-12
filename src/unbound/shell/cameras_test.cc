@@ -230,6 +230,24 @@ TEST_F(CamerasTest, DebugSpectateFreeFlyTakesAWheelNotch) {
     EXPECT_GT(m_state.spectator_wheel_notches, 0.0);
 }
 
+// An unbound wheel notch in the side view goes to the renderer for the side view (the 2D zoom),
+// on a mouselook backend and on one without.
+TEST_F(CamerasTest, AnUnboundWheelNotchInTheSideViewGoesToTheRendererForTheSideView) {
+    ASSERT_EQ(activeViewMode(m_state), ViewMode::k_side);
+    for (bool const mouselook : {true, false}) {
+        m_context.supports_mouselook = mouselook;
+        m_in.supports_mouselook = mouselook;
+        for (float const notch : {1.0F, -1.0F}) {
+            CameraCommandOutput const out = run({Wheel{notch}});
+            ASSERT_TRUE(out.renderer_wheel.has_value()) << mouselook << notch;
+            EXPECT_EQ(out.renderer_wheel->notches, notch) << mouselook;
+            EXPECT_EQ(out.renderer_wheel->view_mode, ViewMode::k_side) << mouselook;
+            EXPECT_FALSE(out.wheel_fov_step_in) << mouselook;
+            EXPECT_FALSE(out.wheel_fov_step_out) << mouselook;
+        }
+    }
+}
+
 // --- mouselook enter/leave and the free heading ---
 
 TEST_F(CamerasTest, SessionFreeHeadingPerSessionKind) {

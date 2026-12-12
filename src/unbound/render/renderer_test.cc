@@ -958,4 +958,20 @@ TEST(RubberPatchSliceCircleTest, AlongIsTheSliceCoordinateOfTheCentre) {
     EXPECT_NEAR(c->radius_mm, rubberPatchRadius(patch).numerical_value_in(mm), 1e-9);
 }
 
+TEST(ApplyZoomTest, AnAwayNotchZoomsInATowardNotchZoomsOutAndTheBoundsHold) {
+    double const min_ppm = k_max_pixels_per_mm / 100.0;
+    Camera c;
+    c.pixels_per_mm = k_max_pixels_per_mm / 4.0;
+    double const start = c.pixels_per_mm;
+    applyZoom(&c, 1.0, min_ppm);
+    double const in = c.pixels_per_mm;
+    EXPECT_GT(in, start);
+    applyZoom(&c, -1.0, min_ppm);
+    EXPECT_LT(c.pixels_per_mm, in);
+    for (int i = 0; i < 200; ++i) applyZoom(&c, 1.0, min_ppm);
+    EXPECT_EQ(c.pixels_per_mm, k_max_pixels_per_mm);
+    for (int i = 0; i < 200; ++i) applyZoom(&c, -1.0, min_ppm);
+    EXPECT_EQ(c.pixels_per_mm, min_ppm);
+}
+
 }  // namespace unbound
