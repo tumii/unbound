@@ -51,7 +51,6 @@ cc_test(
     srcs = ["input_lead_test.cc"],
     deps = [
         ":input_lead",
-        "//unbound/kinematics:tuning",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
