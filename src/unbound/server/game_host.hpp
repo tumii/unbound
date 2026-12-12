@@ -195,7 +195,8 @@ struct JoinerInputTiming {
 ///     NOT spawn a body, and it is refused with k_join_refused once the session is at
 ///     max_players. A Hello whose game version is missing or is not k_game_version is refused
 ///     first, with k_join_refused(k_version_mismatch), whatever else holds; an admitted peer
-///     sending one is released. A SpawnRequest is what actually spawns/respawns that joiner,
+///     sending one is released. Which Hellos restart the joiner's reliable stream is the
+///     "Hello" bullet below. A SpawnRequest is what actually spawns/respawns that joiner,
 ///     server-side, via the spawn factory (which resolves ground height) and marks that agent
 ///     authored
 ///     (`GameServer::setAuthored`, again for every joiner after a map change); k_inputs controls
@@ -208,11 +209,12 @@ struct JoinerInputTiming {
 ///     the agent through its reliable stream (k_action_verdicts); a verdict for the host's own
 ///     ego (never authored) or for an agent with no connected joiner is dropped.
 ///   - Loadouts on the reliable stream: every agent's loadout of the server state as
-///     k_agent_loadouts (at most 255 rows each). At a Hello it is queued on the joiner's reliable
-///     stream and leaves with the next tick's reliable drain, after the unreliable Welcome; at a
-///     map change it is queued after the reliable Welcome. Every tick the loadouts that changed
-///     go to every joiner on its reliable stream; they are withheld from a joiner while its
-///     loadouts are owed (see "Reliable outbox"), and a refusal there makes them owed.
+///     k_agent_loadouts (at most 255 rows each). At a Hello that restarts the joiner's stream it
+///     is queued on the joiner's reliable stream and leaves with the next tick's reliable drain,
+///     after the unreliable Welcome; at a map change it is queued after the reliable Welcome. Every
+///     tick the loadouts that changed go to every joiner on its reliable stream; they are withheld
+///     from a joiner while its loadouts are owed (see "Reliable outbox"), and a refusal there makes
+///     them owed.
 ///   - tick(): advance one authoritative tick and send each joiner ITS snapshot on cadence,
 ///     per viewer (the joiner's own agent in owner form, every other agent public) --
 ///     a record delta against the newest snapshot that joiner itself acked (see
@@ -239,7 +241,8 @@ struct JoinerInputTiming {
 ///   - Command rights: a command line is run with CommandRights::k_host for k_ego_agent_id,
 ///     k_admin for a joiner held as admin, else k_player, and `admin_password` as set by
 ///     setAdminPassword. A returned GrantAdminCommand{agent} is applied at once (never queued):
-///     the joiner owning `agent` is held as admin until its next Hello or its release, and every
+///     the joiner owning `agent` is held as admin until its next Hello that restarts its stream
+///     or its release, and every
 ///     client gets the server line "<name> is admin" (deliverChat, k_server_chat_agent_id,
 ///     ChatScope::k_all, clamped to k_max_chat_text_bytes; <name> as commandPlayers() lists it);
 ///     an agent no joiner owns changes nothing and gets no line. commandPlayers() sets is_admin
@@ -283,15 +286,16 @@ struct JoinerInputTiming {
 ///     pollStateFor(its id) as one k_poll_state on its reliable stream when it differs from the
 ///     last one sent to it, compared with samePollStanding (the two countdowns left out). A joiner
 ///     that never got one since its Hello counts as last sent the empty state, so an empty state is
-///     never the first message; a Hello (join or reconnect) and changeMap reset that memory, so
-///     the first tick() after either sends the joiner its current state unless that is empty. A
-///     joiner's k_poll_action runs k_vote_yes / k_vote_no as handleVoteCommand(CastVoteCommand{its
-///     id, yes}) and k_toggle_ready as toggleReady(its id). Two guards drop an action silently (no
-///     line): a vote action equal to the joiner's standing ballot on the running vote, and an
-///     action less than k_poll_action_min_interval_ns (host time) after that joiner's last accepted
-///     one (an action exactly at the interval is accepted).
+///     never the first message; a Hello that restarts its stream (join or reconnect) and changeMap
+///     reset that memory, so the first tick() after either sends the joiner its current state
+///     unless that is empty. A joiner's k_poll_action runs k_vote_yes / k_vote_no as
+///     handleVoteCommand(CastVoteCommand{its id, yes}) and k_toggle_ready as toggleReady(its id).
+///     Two guards drop an action silently (no line): a vote action equal to the joiner's standing
+///     ballot on the running vote, and an action less than k_poll_action_min_interval_ns (host
+///     time) after that joiner's last accepted one (an action exactly at the interval is accepted).
 ///     The chat cooldown does not apply. A joiner without an agent id is ignored.
-///   - Chat backlog: a Hello gets the recent all-scope lines, plus the team lines a joiner that
+///   - Chat backlog: a Hello that restarts the joiner's stream gets the recent all-scope lines,
+///   plus the team lines a joiner that
 ///     already has an id may see (chatVisibleTo). When a joiner's agent id is first assigned (after
 ///     its pending team is applied), it gets the recent k_team lines chatVisibleTo it, oldest
 ///     first; all-scope lines are not sent again.
@@ -368,10 +372,19 @@ struct JoinerInputTiming {
 ///     placed by selectSpawn like any request and not recorded as its last request. A promotion
 ///     that gives a joiner's agent a body sends that joiner one plain k_welcome, as a
 ///     k_spawn_request does.
-///   - Hello repeat: a Hello from a peer that already holds a slot, fewer than
-///     k_hello_repeat_min_ticks host ticks after the last Hello answered for it, is ignored whole.
-///     Every answered Hello also sends that peer the current k_roster (roster()) and
-///     k_spawn_markers (spawnMarkersFor(peer)) as plain datagrams.
+///   - Hello: a Hello naming this build's version but no nonce (decodeHelloNonce nullopt) is
+///     ignored. A new peer's joiner gets a reliable stream of epoch = the nonce. A known peer's
+///     Hello within k_hello_repeat_min_ticks host ticks of the last answered one is ignored whole.
+///     One whose nonce equals the joiner's stream epoch re-sends session info, Welcome, match
+///     state, sim rules, roster and spawn markers and resets the snapshot baselines, and keeps the
+///     stream with everything queued and owed on it (no chat replay, no loadout set). One with
+///     another nonce resets everything as before and restarts the stream with epoch = the nonce.
+///     Every Welcome to a joiner carries its stream epoch. Every answered Hello sends that peer
+///     the current k_roster (roster()) and k_spawn_markers (spawnMarkersFor(peer)) as plain
+///     datagrams.
+///   - Leave: a k_leave from an admitted joiner naming its stream epoch releases it as if timed
+///     out (its k_player_left on the next tick()) and prints "[host] peer <peer> left"; one naming
+///     another epoch, or from an unadmitted peer, is ignored.
 ///   - Spawn request limit: per joiner, a reserve-only request is admitted at most once per
 ///     k_reserve_request_min_interval_ns and any other at most once per
 ///     k_spawn_request_min_interval_ns (host time, each from its own kind's last admitted one).
@@ -421,16 +434,16 @@ struct JoinerInputTiming {
 ///     of every owed summary, followed by the private line
 ///     k_network_hiccup_line, which any refusal owes. While a team or summary message is owed,
 ///     new ones of that kind join it rather than being sent. A full loadout set queued at a Hello
-///     or a map change satisfies owed loadouts (and clears them when accepted); only the per-tick
-///     loadout changes are withheld while loadouts are owed and wait for the restate.
-///     Each joiner's reliable stream uses the default ReliableStreamConfig outbox (max_outbox),
-///     bundle size (max_bundle_bytes) and payload cap (max_payload_bytes), so an owed summary of
-///     s bytes takes ReliableStream{}.chunkCount(s) seqs, and times its resends from the
+///     that restarts the stream or a map change satisfies owed loadouts (and clears them when
+///     accepted); only the per-tick loadout changes are withheld while loadouts are owed and wait
+///     for the restate. Each joiner's reliable stream uses the default ReliableStreamConfig outbox
+///     (max_outbox), bundle size (max_bundle_bytes) and payload cap (max_payload_bytes), so an owed
+///     summary of s bytes takes ReliableStream{}.chunkCount(s) seqs, and times its resends from the
 ///     joiner's measured round trip. Each restate (also one that
 ///     owes only the line) counts in reliableRestates() and prints "[host] peer <peer>: reliable
 ///     outbox overflowed, owed messages queued again". Other refused messages are lost. A Hello
-///     clears what is owed. A k_poll_state the outbox refused does not count as sent, so the next
-///     tick() tries it again.
+///     that restarts the stream clears what is owed. A k_poll_state the outbox refused does not
+///     count as sent, so the next tick() tries it again.
 ///   - Stuck release: a joiner whose oldest unacked reliable payload went out more than
 ///     k_client_timeout_ticks host ticks ago is released exactly as a timed-out one (its
 ///     k_player_left included) and "[host] peer <peer> released: reliable messages unacked for
@@ -876,7 +889,8 @@ class GameHost {
     void setAdminPassword(std::string password);
 
     /// \brief Whether `agent_id` is a joiner currently held as admin. False for the host's ego (it
-    ///   has host rights, not admin), bots, unknown ids and a joiner after its next Hello.
+    ///   has host rights, not admin), bots, unknown ids and a joiner after its next Hello that
+    ///   restarts its stream.
     [[nodiscard]] bool isAdmin(std::uint64_t agent_id) const;
 
     /// \brief Handle everything queued on the client link (join / spawn / inputs).
@@ -1009,7 +1023,8 @@ class GameHost {
     ///     from that snapshot's send to the poll that took the ack; a second ack of the same tick,
     ///     or an ack of a tick never sent to it, feeds nothing;
     ///   - an ack of reliable payloads that each went out once (ReliableStream's Karn rule).
-    ///   A joiner with no sample yet (just joined, or just reset by its Hello) is absent.
+    ///   A joiner with no sample yet (just joined, or just reset by a Hello that restarts its
+    ///   stream) is absent.
     ///   Read-only.
     [[nodiscard]] std::vector<JoinerRtt> joinerRtts() const;
     /// \brief Closes every joiner's input-timing window and returns those of the joiners that hold
@@ -1113,7 +1128,7 @@ class GameHost {
     ///     joiner's game-event stream ever carries one;
     ///   - one k_chat_line per line `deliverChat` routes, whatever its scope or recipients (never
     ///     private command replies or other `deliverPrivateChat` lines, nor the recent chat a Hello
-    ///     replays to one joiner);
+    ///     that restarts a joiner's stream replays to it);
     ///   - at the end of every `changeMap`, the convergent group again, describing the new map
     ///     (its k_session_info names it), so a recording rolled to the new map starts with that
     ///     map's state rather than the previous map's.
@@ -1210,7 +1225,7 @@ class GameHost {
         int ticks_without_traffic = 0;
         // Where this joiner's game-event backlog starts in m_cadence_events: the events from here
         // on are sent at the next snapshot cadence tick through `reliable` as k_game_events
-        // (encodeGameEventBatches). Set by onHello, 0 after every cadence tick.
+        // (encodeGameEventBatches). Set by a stream-restarting onHello, 0 after every cadence tick.
         std::size_t events_from = 0;
         // Reliable one-shot sub-stream (k_reliable): messages a single lost
         // datagram must not lose (hit confirms, chat, match events, action verdicts, game
@@ -1223,7 +1238,7 @@ class GameHost {
         PollState last_poll;
         // Host time of its last accepted k_poll_action; lives as long as its peer slot.
         std::optional<std::int64_t> last_poll_action_ns;
-        // Held as admin (a GrantAdminCommand); cleared by its next Hello.
+        // Held as admin (a GrantAdminCommand); cleared by its next Hello that restarts the stream.
         bool is_admin = false;
         // Host tick (m_ticks_since_start) of the last Hello answered for it
         // (k_hello_repeat_min_ticks).
@@ -1370,9 +1385,13 @@ class GameHost {
     // Dispatch one decoded message from `peer` (its Joiner is looked up fresh:
     // admitting a client can move the records).
     void handleDatagram(PeerId peer, std::vector<std::byte> const& datagram);
-    // Admits `peer` (opening a slot, or reusing the one it already holds) and
-    // answers its Hello -- or refuses it when the session is full.
-    void onHello(PeerId peer);
+    /// \brief Admits `peer` (opening a slot whose stream has epoch `nonce`, or reusing the one it
+    ///   already holds) and answers its Hello -- or refuses it when the session is full.
+    /// \detail A known peer's Hello within k_hello_repeat_min_ticks of its last answered one is
+    ///   ignored; one whose `nonce` equals its stream's epoch keeps the stream and what is queued
+    ///   and owed on it; any other restarts the stream with epoch `nonce` (the class's "Hello"
+    ///   bullet).
+    void onHello(PeerId peer, std::uint32_t nonce);
     /// \brief Sends one joiner its own snapshot for the current tick: full or lean on its own
     ///   cadence count, as a record delta against ITS acked tick's ring entry or raw (the rule of
     ///   k_full_snapshot_period), each datagram stamped with the joiner's own agent's
