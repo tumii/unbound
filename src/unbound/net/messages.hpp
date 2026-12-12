@@ -68,8 +68,9 @@ enum class MessageType : std::uint8_t {
     // 17 is unassigned (k_unassigned_message_types).
     k_spawn_markers = 18,  ///< server -> client: agent_id -> chosen spawn for known players
     // 19 and 20 are unassigned (k_unassigned_message_types).
-    k_reliable = 21,         ///< both ways: sequenced envelope around an inner datagram
-    k_reliable_ack = 22,     ///< both ways: highest contiguous reliable seq received
+    k_reliable = 21,  ///< both ways: a bundle of reliable payload copies with the sender's
+                      ///< cumulative ack, net/reliable_bundle.hpp
+    // 22 is unassigned (k_unassigned_message_types).
     k_match_state = 23,      ///< server -> client: mode/phase/scores/round (convergent)
     k_sim_rules = 24,        ///< server -> client: phase + friendly_fire + shockwave damage percent
     k_team_request = 25,     ///< client -> server: join a team, or spectate (reliable)
@@ -100,7 +101,7 @@ enum class MessageType : std::uint8_t {
 
 /// \brief The type bytes inside [k_hello, k_num_messages) that no MessageType names; messageType
 ///   rejects a datagram tagged with one like any other unknown type.
-inline constexpr std::array<std::uint8_t, 4> k_unassigned_message_types = {9, 17, 19, 20};
+inline constexpr std::array<std::uint8_t, 5> k_unassigned_message_types = {9, 17, 19, 20, 22};
 
 /// \brief Why a server declined a join.
 /// \detail A refusal is the answer to a Hello the server will not serve -- the
@@ -766,28 +767,6 @@ OverviewFrame decodeOverview(std::vector<std::byte> const& datagram);
 /// \detail Throws std::runtime_error on a wrong tag, cols or rows outside [1, 128], or a payload
 ///   whose length is not exactly the header plus cols*rows bytes.
 OverviewTerrain decodeOverviewTerrain(std::vector<std::byte> const& datagram);
-
-/// \brief One reliable envelope off the wire: the sender's monotonic sequence
-///   number and the inner datagram it carries.
-/// \detail The envelope layer never inspects `inner` -- it is itself a complete
-///   message, re-dispatched by the receiver.
-struct ReliableEnvelope {
-    std::uint64_t seq = 0;
-    std::vector<std::byte> inner;
-};
-
-/// \brief Bytes encodeReliable puts before the inner datagram: the k_reliable type byte and u64
-/// seq.
-inline constexpr std::size_t k_reliable_envelope_header_bytes = 9;
-
-/// \brief The reliable sub-stream's two wire messages (net/reliable_stream
-///   drives them): a sequenced envelope, and the cumulative ack naming the
-///   highest contiguous seq the peer has delivered.
-/// \detail Both directions use both.
-std::vector<std::byte> encodeReliable(std::uint64_t seq, std::vector<std::byte> const& inner);
-ReliableEnvelope decodeReliable(std::vector<std::byte> const& datagram);
-std::vector<std::byte> encodeReliableAck(std::uint64_t seq);
-std::uint64_t decodeReliableAck(std::vector<std::byte> const& datagram);
 
 /// \brief Spawn-marker join-metadata, mirroring encodePlayerInfo/encodeRoster: the known
 ///   reservation set as the server sends it to one peer (`GameHost::spawnMarkersFor`) (capped at
