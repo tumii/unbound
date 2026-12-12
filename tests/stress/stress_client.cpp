@@ -46,6 +46,8 @@ StressClient::StressClient(StressClientConfig config)
       m_down(m_config.link, m_config.input_seed),
       m_up(m_config.link, m_config.input_seed ^ 0x9e3779b9U) {
     m_link.connectTo(m_config.host_address, m_config.port);
+    m_joiner_link.hello_nonce = static_cast<std::uint32_t>(m_config.client_index);
+    static_cast<void>(beginHelloEpisode(m_joiner_link));
     m_weapon = weaponForSuit(m_config.suit);
     m_energy_max = suit::describe(m_config.suit).energy;
     m_energy = m_energy_max;
@@ -338,7 +340,7 @@ void StressClient::applySnapshotParts() {
     });
 }
 
-void StressClient::sendHello() { sendUp(encodeHello()); }
+void StressClient::sendHello() { sendUp(encodeHello(k_game_version, m_joiner_link.hello_nonce)); }
 
 void StressClient::sendSpawnRequest() {
     double const angle =
@@ -368,6 +370,12 @@ void StressClient::processDatagrams() {
                 traffic.reliable_entries +=
                     static_cast<std::int64_t>(decodeReliableBundle(raw).entries.size());
             }
+            if (first == static_cast<std::uint8_t>(MessageType::k_welcome)) {
+                std::uint32_t const epoch = decodeWelcomeStreamEpoch(raw);
+                if (welcomeRestartsStream(m_joiner_link, epoch) && m_reliable.epoch() != epoch) {
+                    m_reliable.reset(epoch);
+                }
+            }
             m_reliable.unwrap(std::move(raw), &datagrams);
         } catch (std::exception const&) {
         }
@@ -392,8 +400,9 @@ void StressClient::processDatagrams() {
                     std::uint64_t const id = decodeWelcomeAgentId(datagram);
                     WorldState world = decodeWelcomeWorld(datagram);
                     std::optional<WelcomeAdoption> const adoption = adoptWelcome(
-                        m_joiner_link, WelcomeFacts{id, decodeWelcomeMapGeneration(datagram),
-                                                    toNanos(world.tick)});
+                        m_joiner_link,
+                        WelcomeFacts{id, decodeWelcomeMapGeneration(datagram), toNanos(world.tick),
+                                     decodeWelcomeStreamEpoch(datagram)});
                     if (!adoption) break;
                     // A new map restarts the host's clock and acks: the intake's new generation
                     // forgets held parts and baselines and ignores old-map parts. Any other

@@ -154,7 +154,8 @@ class StressClient {
     // Every message m_link receives passes m_down before unwrap; every send passes m_up.
     LinkConditioner m_down;
     LinkConditioner m_up;
-    // The game client's stream (joinedClientReliableConfig): carries the authored actions.
+    // The game client's stream (joinedClientReliableConfig): carries the authored actions. Reset
+    // to the epoch of the first Welcome that answers its Hello (welcomeRestartsStream).
     ReliableStream m_reliable{joinedClientReliableConfig()};
     // m_reliable's clock: one per run() iteration, never reset (m_tick restarts at every spawn).
     std::int64_t m_reliable_now_ticks = 0;
@@ -170,8 +171,9 @@ class StressClient {
     // every rebuilt client.
     std::optional<MovementConstraint> m_constraint;
     std::optional<SimRulesData> m_sim_rules;
-    // The agent id, map generation and world tick of the last adopted Welcome: a stale Welcome
-    // and a k_game_events batch of another generation are dropped.
+    // The agent id, map generation, world tick and stream epoch of the last adopted Welcome and
+    // the nonce of its one Hello episode (seeded from client_index): a stale Welcome and a
+    // k_game_events batch of another generation are dropped.
     JoinerLink m_joiner_link;
     // The held snapshot parts and the delta baselines this client remembered and acked.
     SnapshotIntake m_intake;
