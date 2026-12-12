@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "src/unbound/client/game_client.hpp"
+#include "src/unbound/client/input_uplink.hpp"
 #include "src/unbound/net/loopback_link.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
@@ -88,6 +89,8 @@ class Joiner {
                 case MessageType::k_snapshot_part: {
                     std::optional<ReceivedSnapshot> const received = m_snapshots.receive(dg);
                     if (!received) break;
+                    m_outbox.acknowledge(received->actions_received);
+                    m_outbox.expire(received->world.tick);
                     WorldState const& snap = received->world;
                     SnapshotSections const sections = received->sections;
                     if (toNanos(snap.tick) <= m_last_applied_ns) break;
@@ -125,13 +128,15 @@ class Joiner {
         }
     }
 
-    // Predicts one tick and sends it: a redundant controls batch raw, the actions reliably.
+    // Predicts one tick and sends it: a redundant controls batch and every unacknowledged action
+    // in one k_inputs.
     std::vector<AgentAction> step(PlayerInputState const& in) {
         PredictedTick const p = m_client.predict(in);
         m_recent.push_back(p.controls);
         if (m_recent.size() > k_redundant_controls) m_recent.pop_front();
-        m_link.send(encodeInputs(std::vector<PlayerControls>(m_recent.begin(), m_recent.end())));
-        if (!p.actions.empty()) m_stream.send(encodeActions(p.actions));
+        m_outbox.add(p.actions);
+        m_link.send(encodeInputs(std::vector<PlayerControls>(m_recent.begin(), m_recent.end()),
+                                 m_outbox.held()));
         PlayerState const* self = nullptr;
         for (PlayerState const& a : m_client.state().agents) {
             if (a.spawn.agent_id == m_id) self = &a;
@@ -164,6 +169,7 @@ class Joiner {
     std::int64_t m_last_applied_ns = -1;
     TestSnapshotReceiver m_snapshots;
     std::deque<PlayerControls> m_recent;
+    ActionOutbox m_outbox;
 };
 
 PlayerState spawnFor(Loadout const& loadout, double x_mm) {
@@ -524,13 +530,13 @@ std::optional<Vec3Point<ExactLength>> boomJumpAim(WorldState const& w, std::uint
     return target;
 }
 
-// A heavy joiner on a clean link with a 4-tick one-way latency predicts one tick ahead of the host,
+// A heavy joiner on a clean link with a 5-tick one-way latency predicts one tick ahead of the host,
 // so its boom shot at the floor beside its feet is applied by the host 5 ticks after the shot's
 // tick.
 // The host applies it late, the heavy's z velocity rises above what the shot's recoil alone gives
 // within 10 ticks, and once the traffic settles the joiner's reconcile is a no-op.
 TEST(BoomJumpSmokeTest, AJoinersBoomJumpArrivingFiveTicksLateLiftsItOnTheHost) {
-    constexpr int k_one_way = 4;
+    constexpr int k_one_way = 5;
     constexpr std::int64_t k_ahead = 1;
     GameMap const map = flatFloor();
     WorldState initial;

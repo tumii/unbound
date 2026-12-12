@@ -1773,17 +1773,17 @@ cc_test(
     ],
 )
 
-# Smoke: a joined client's fire survives a burst of lost copies on the joined-client reliable
-# config exactly as on the every-tick resend: in time, late, or too late at today's boundary.
+# Smoke: a joined client's fire survives a burst of lost k_inputs copies: in time, late, or too
+# late at the late window's boundary.
 cc_test(
     name = "client_resend_smoke_test",
     srcs = ["client_resend_smoke_test.cc"],
     deps = [
         ":joiner_link",
         "//src/unbound/client:game_client",
+        "//src/unbound/client:input_uplink",
         "//src/unbound/net",
         "//src/unbound/net:messages",
-        "//src/unbound/net:reliable_bundle",
         "//src/unbound/net:reliable_stream",
         "//src/unbound/server:game_host",
         "//src/unbound/testing:map_fixtures",

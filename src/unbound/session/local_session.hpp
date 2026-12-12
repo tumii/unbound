@@ -30,6 +30,9 @@ namespace unbound {
 ///   0 or less renders the server directly and publishes `SessionView::ping` as unavailable
 ///   (the HUD's "local"); above 0 runs the predicting client over a link of half that one-way
 ///   latency and publishes `{true, simulated_ping_ms}` as the ping. Read once at thread start.
+///   On that path every predicted tick sends one k_inputs carrying its controls and its authored
+///   actions; the link delays but never drops, so every action the ego authors reaches the
+///   server's queueActions exactly once.
 ///   `constraint_buffer` is the movement-mode switch channel (ConstraintRequest,
 ///   shell/session_datums.hpp)
 ///   -- local play only; the host/client threads don't have one. The hit-marker seam

@@ -73,12 +73,10 @@ namespace {
 constexpr std::int64_t k_second_ns = 1'000'000'000;
 
 /// \brief Predicts one tick of `client` from `input` and sends what a joining client sends for it
-///   through `channel`: the stamped controls (k_inputs) and, when the tick acted, its actions
-///   (k_actions).
+///   through `channel`: one k_inputs carrying the stamped controls and the tick's actions.
 void sendPredicted(GameClient& client, PlayerInputState const& input, Channel& channel) {
     PredictedTick const predicted = client.predict(input);
-    channel.send(encodeInputs({predicted.controls}));
-    if (!predicted.actions.empty()) channel.send(encodeActions(predicted.actions));
+    channel.send(encodeInputs({predicted.controls}, predicted.actions));
 }
 
 // Fixtures (flat map, agents) come from testing/net_test_util.hpp, shared
@@ -255,7 +253,7 @@ TEST(GameHostTest, SingleTickFireClickInABatchProducesAShot) {
     // A lone click on the first tick the switch at k=0 lets the new slot fire (the switch gate,
     // `slot_switch_duration` after the switch), surrounded by held-false: the joiner's own
     // prediction of those ticks, its controls delivered as one batch and each acting tick's
-    // actions as its own k_actions message.
+    // actions as its own k_inputs message.
     suit::SuitType joiner_suit = suit::SuitType::k_light;
     for (PlayerState const& agent : host.state().agents) {
         if (agent.spawn.agent_id == my_id) joiner_suit = agent.spawn.suit_type;
@@ -272,7 +270,7 @@ TEST(GameHostTest, SingleTickFireClickInABatchProducesAShot) {
     }
     link.client().send(encodeInputs(batch));
     for (std::vector<AgentAction> const& actions : acted)
-        link.client().send(encodeActions(actions));
+        link.client().send(encodeInputs({}, actions));
 
     int max_owned_projectiles = 0;
     for (int t = 0; t < 30; ++t) {
@@ -7878,8 +7876,7 @@ class KnockReturnFireTest : public ::testing::Test {
             sent.push_back(a);
         }
         if (send) {
-            m_link.client().send(encodeInputs({predicted.controls}));
-            if (!sent.empty()) m_link.client().send(encodeActions(sent));
+            m_link.client().send(encodeInputs({predicted.controls}, sent));
         } else if (!sent.empty()) {
             m_held = sent;
         }
@@ -8014,7 +8011,7 @@ TEST_F(KnockReturnFireTest, ALateCopyAfterALossBurstKeepsTheBlindWindowOfItsTick
     ASSERT_GT(*m_newest_snapshot_ns, a_ns) << "test setup: a newer snapshot arrived";
     // The newest ack first, then the late fire, in the same poll.
     m_link.client().send(encodeSnapshotAck(*m_newest_snapshot_ns));
-    m_link.client().send(encodeActions(m_held));
+    m_link.client().send(encodeInputs({}, m_held));
     for (int t = 0; t < 3; ++t) step(true);
     ProjectileState const* r = round(shot->first_projectile_id);
     ASSERT_NE(r, nullptr) << "the late fire never spawned";

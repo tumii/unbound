@@ -35,7 +35,7 @@
 #include "unbound/state/projectile.hpp"
 #include "unbound/state/world.hpp"
 
-// GameHost's intake of authored actions from k_inputs and k_actions: each taken exactly once per
+// GameHost's intake of authored actions from k_inputs: each taken exactly once per
 // joiner (the action watermark), the Welcome's seq floor, the map generation fence and the
 // actions_received its snapshots carry.
 namespace unbound {
@@ -281,24 +281,20 @@ constexpr std::uint32_t k_other_nonce = 0xB0B0B002U;
 
 // --- Exactly once ------------------------------------------------------------------------------
 
-TEST(GameHostActionIntakeTest, OneFireRunDeliveredFourTimesOnBothPathsSpawnsOnce) {
-    for (int order = 0; order < 3; ++order) {
-        SCOPED_TRACE(order);
+TEST(GameHostActionIntakeTest, OneFireRunDeliveredFourTimesSpawnsOnce) {
+    for (int split = 0; split < 2; ++split) {
+        SCOPED_TRACE(split);
         Rig rig;
         Joiner& j = rig.joiners[0];
         rig.join(j, k_nonce);
         std::optional<Rig::Acted> const fire = rig.predictUntil(j, ActionKind::k_fire, firing());
         ASSERT_TRUE(fire.has_value());
         std::vector<std::byte> const in = j.inputs(fire->actions);
-        std::vector<std::byte> const raw = encodeActions(fire->actions);
-        // k_actions first, last, or in between, across one or two polls.
-        std::vector<std::vector<std::byte>> sends =
-            order == 0   ? std::vector<std::vector<std::byte>>{raw, in, in, in}
-            : order == 1 ? std::vector<std::vector<std::byte>>{in, in, in, raw}
-                         : std::vector<std::vector<std::byte>>{in, raw, in, in};
+        // Four copies of the k_inputs, in one poll or split across two.
+        std::vector<std::vector<std::byte>> const sends{in, in, in, in};
         for (std::size_t i = 0; i < sends.size(); ++i) {
             j.channel->send(sends[i]);
-            if (order == 2 && i == 1) rig.step();
+            if (split == 1 && i == 1) rig.step();
         }
         rig.run(6);
         EXPECT_TRUE(rig.hasRound(fire->action.first_projectile_id)) << "the fire applied";
@@ -307,6 +303,31 @@ TEST(GameHostActionIntakeTest, OneFireRunDeliveredFourTimesOnBothPathsSpawnsOnce
         ASSERT_FALSE(j.actions_received.empty());
         EXPECT_EQ(j.actions_received.back(), fire->actions.back().seq);
     }
+}
+
+// k_actions is recording-only: the host takes authored actions from k_inputs alone.
+TEST(GameHostActionIntakeTest, ARawActionsDatagramIsIgnoredAndTheSameRunInInputsIsTaken) {
+    Rig rig;
+    Joiner& j = rig.joiners[0];
+    rig.join(j, k_nonce);
+    ASSERT_TRUE(j.agent_id.has_value());
+    std::optional<Rig::Acted> const fire = rig.predictUntil(j, ActionKind::k_fire, firing());
+    ASSERT_TRUE(fire.has_value());
+    rig.run(2);
+    ASSERT_FALSE(j.actions_received.empty());
+    std::uint64_t const before = j.actions_received.back();
+    ASSERT_LT(before, fire->actions.front().seq) << "test setup: the fire is not yet taken";
+
+    j.channel->send(encodeActions(fire->actions));
+    rig.run(6);
+    EXPECT_FALSE(rig.hasRound(fire->action.first_projectile_id)) << "a raw k_actions applied";
+    for (AgentAction const& a : fire->actions) EXPECT_EQ(j.verdictsFor(a.seq), 0U) << a.seq;
+    EXPECT_EQ(j.actions_received.back(), before);
+
+    j.channel->send(j.inputs(fire->actions));
+    rig.run(6);
+    EXPECT_TRUE(rig.hasRound(fire->action.first_projectile_id)) << "the k_inputs copy applied";
+    EXPECT_EQ(j.actions_received.back(), fire->actions.back().seq);
 }
 
 TEST(GameHostActionIntakeTest, ADatagramWithTwoRunsBeforeOneWithTheFirstAloneAppliesEachOnce) {
@@ -349,7 +370,7 @@ TEST(GameHostActionIntakeTest, ADatagramWithTwoRunsBeforeOneWithTheFirstAloneApp
         << "run B applied";
 }
 
-TEST(GameHostActionIntakeTest, ARunBelowTheWatermarkOnTheRawPathIsDroppedWithoutAVerdict) {
+TEST(GameHostActionIntakeTest, ARunBelowTheWatermarkIsDroppedWithoutAVerdict) {
     Rig rig;
     Joiner& j = rig.joiners[0];
     rig.join(j, k_nonce, 6);
@@ -373,7 +394,7 @@ TEST(GameHostActionIntakeTest, ARunBelowTheWatermarkOnTheRawPathIsDroppedWithout
     ASSERT_FALSE(later.empty());
     j.channel->send(j.inputs(later));
     rig.step();
-    j.channel->send(encodeActions(early));
+    j.channel->send(j.inputs(early));
     rig.run(8);
     EXPECT_FALSE(rig.hasRound(early.front().first_projectile_id)) << "the stale run applied";
     for (AgentAction const& x : early) EXPECT_EQ(j.verdictsFor(x.seq), 0U) << x.seq;
@@ -595,7 +616,6 @@ TEST(GameHostActionIntakeTest, AJoinerWithoutAnAgentTakesNoActionAndIsToldEveryA
     PlayerControls c;
     c.tick = tickFromNanos(now + 2 * k_physics_tick_ns);
     j.channel->send(encodeInputs({c}, actions, *j.map_generation));
-    j.channel->send(encodeActions(actions));
     rig.run(static_cast<int>(k_hello_repeat_min_ticks) + 5);
     EXPECT_TRUE(j.verdicts.empty());
     ASSERT_FALSE(j.actions_received.empty());

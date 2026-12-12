@@ -77,8 +77,8 @@ inline constexpr std::int64_t k_max_authored_lead_ticks = 64;
 /// \brief The most authored actions queueActions takes for one agent and one action tick, summed
 ///   over every message for that tick; the actions of a message that would pass it are refused
 ///   `k_gate_closed`.
-/// \detail One k_actions message carries at most this many (`k_max_actions_per_message`) and an
-///   honest client sends one message per predicted tick, so honest play never reaches it. It bounds
+/// \detail One predicted tick authors at most this many (`k_max_actions_per_message`) and an
+///   honest client sends each tick's actions once, so honest play never reaches it. It bounds
 ///   what one client can make a tick simulate: each authored action can cost the server an agent
 ///   step.
 inline constexpr std::size_t k_max_authored_actions_per_tick = k_max_actions_per_message;
@@ -403,7 +403,7 @@ class GameServer {
     ///   `blind_window_ticks` (W, see blindWindowTicks) when it sent them.
     /// \pre `agent_id` was marked setAuthored; `actions` is non-empty.
     /// \detail `actions` is meant as one tick's list (all share one tick T), in author order, as
-    ///   one k_actions message carries it; a list whose actions do not all share the first one's
+    ///   one predicted tick authors it; a list whose actions do not all share the first one's
     ///   tick is rejected `k_gate_closed` as a whole. An author absent from the world gets
     ///   `k_rejected`/`k_no_body` for every action.
     ///   Whatever the outcome, the list's highest seq raises highestActionSeq(agent_id).
