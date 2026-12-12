@@ -3471,5 +3471,263 @@ TEST(MessagesVersionTest, AServerInfoWithInvalidVersionBytesNamesNone) {
     EXPECT_FALSE(decodeServerInfo(withVersionBytes(dg, at, 26, 10, 'a')).version.has_value());
     EXPECT_FALSE(decodeServerInfo(withVersionBytes(dg, at, 100, 10, 'A')).version.has_value());
 }
+// --- varint match state and match event ---
+
+void expectSameMatchState(MatchStateData const& got, MatchStateData const& want) {
+    EXPECT_EQ(got.mode, want.mode);
+    EXPECT_EQ(got.phase, want.phase);
+    EXPECT_EQ(got.phase_ends_ns, want.phase_ends_ns);
+    EXPECT_EQ(got.team_scores, want.team_scores);
+    EXPECT_EQ(got.queue, want.queue);
+    EXPECT_EQ(got.round_index, want.round_index);
+    EXPECT_EQ(got.team_count, want.team_count);
+    EXPECT_EQ(got.zone_owners, want.zone_owners);
+    EXPECT_EQ(got.mode_changes, want.mode_changes);
+    EXPECT_EQ(got.overtime, want.overtime);
+    EXPECT_EQ(got.suit_cap_thirds, want.suit_cap_thirds);
+    EXPECT_EQ(got.team_population, want.team_population);
+    EXPECT_EQ(got.shootout_lines, want.shootout_lines);
+}
+
+/// A match state whose every field sits at an extreme: lists of 255 entries.
+MatchStateData extremeMatchState(bool low) {
+    constexpr std::int64_t k_lo = std::numeric_limits<std::int64_t>::min();
+    constexpr std::int64_t k_hi = std::numeric_limits<std::int64_t>::max();
+    MatchStateData state;
+    state.mode = ModeKind::k_duel;
+    state.phase = MatchPhase::k_intermission;
+    state.phase_ends_ns = low ? k_lo : k_hi;
+    for (std::size_t i = 0; i < state.team_scores.size(); ++i) {
+        state.team_scores[i] = (i % 2 == 0) == low ? k_lo : k_hi;
+    }
+    state.round_index = low ? 0 : std::numeric_limits<std::uint32_t>::max();
+    state.mode_changes = low ? 0 : std::numeric_limits<std::uint32_t>::max();
+    state.team_count = k_max_teams;
+    state.queue.assign(255, std::numeric_limits<std::uint64_t>::max());
+    for (std::size_t i = 0; i < 255; ++i) {
+        state.zone_owners.push_back(i % 2 == 0 ? k_zone_closed
+                                               : static_cast<std::uint8_t>(i % (k_max_teams + 1)));
+    }
+    for (std::uint8_t t = 1; t <= k_max_teams; ++t) {
+        state.shootout_lines[t].assign(255, std::numeric_limits<std::uint64_t>::max());
+    }
+    state.team_population = {255, 0, 255, 1, 255};
+    state.suit_cap_thirds = {0, 3, 1};
+    state.overtime = OvertimeKind::k_flag_held;
+    return state;
+}
+
+TEST(MatchStateVarintTest, ExtremesRoundTrip) {
+    for (bool const low : {true, false}) {
+        SCOPED_TRACE(low);
+        MatchStateData const state = extremeMatchState(low);
+        expectSameMatchState(decodeMatchState(encodeMatchState(state)), state);
+    }
+}
+
+TEST(MatchStateVarintTest, LongerListsAreCutToTheirFirst255) {
+    MatchStateData state;
+    for (std::uint64_t i = 0; i < 300; ++i) state.queue.push_back(i + 1);
+    for (std::size_t i = 0; i < 300; ++i)
+        state.zone_owners.push_back(static_cast<std::uint8_t>(i % 3));
+    MatchStateData const got = decodeMatchState(encodeMatchState(state));
+    EXPECT_EQ(got.queue,
+              std::vector<std::uint64_t>(state.queue.begin(), state.queue.begin() + 255));
+    EXPECT_EQ(got.zone_owners, std::vector<std::uint8_t>(state.zone_owners.begin(),
+                                                         state.zone_owners.begin() + 255));
+}
+
+TEST(MatchStateVarintTest, ADatagramCutAtAnyByteIsRejected) {
+    MatchStateData state = extremeMatchState(false);
+    state.queue.resize(3);
+    state.zone_owners.resize(2);
+    for (auto& line : state.shootout_lines) line.resize(line.empty() ? 0 : 2);
+    std::vector<std::byte> const dg = encodeMatchState(state);
+    for (std::size_t len = 0; len < dg.size(); ++len) {
+        SCOPED_TRACE(len);
+        EXPECT_THROW((void)decodeMatchState(std::vector<std::byte>(
+                         dg.begin(), dg.begin() + static_cast<std::ptrdiff_t>(len))),
+                     std::runtime_error);
+    }
+    std::vector<std::byte> longer = dg;
+    longer.push_back(std::byte{0xAB});
+    expectSameMatchState(decodeMatchState(longer), state);
+}
+
+/// A default k_match_state built from the documented layout, with round_index and mode_changes
+/// given as raw varint bytes.
+std::vector<std::byte> rawMatchState(std::vector<std::byte> const& round_index,
+                                     std::vector<std::byte> const& mode_changes) {
+    MatchStateData const d;
+    std::vector<std::byte> dg{static_cast<std::byte>(MessageType::k_match_state),
+                              static_cast<std::byte>(d.mode), static_cast<std::byte>(d.phase)};
+    appendZigzagVarint(dg, 0);                                         // phase_ends_ns
+    for (int i = 0; i <= k_max_teams; ++i) appendZigzagVarint(dg, 0);  // team_scores
+    dg.insert(dg.end(), round_index.begin(), round_index.end());
+    dg.push_back(std::byte{0});  // team_count
+    dg.push_back(std::byte{0});  // queue count
+    dg.push_back(std::byte{0});  // zone count
+    dg.insert(dg.end(), mode_changes.begin(), mode_changes.end());
+    dg.push_back(static_cast<std::byte>(d.overtime));
+    for (std::uint8_t const cap : d.suit_cap_thirds) dg.push_back(static_cast<std::byte>(cap));
+    for (int i = 0; i <= k_max_teams; ++i) dg.push_back(std::byte{0});  // team_population
+    for (int t = 1; t <= k_max_teams; ++t) dg.push_back(std::byte{0});  // shown lines
+    return dg;
+}
+
+std::vector<std::byte> varintBytes(std::uint64_t v) {
+    std::vector<std::byte> out;
+    appendVarint(out, v);
+    return out;
+}
+
+TEST(MatchStateVarintTest, TheDocumentedLayoutIsWhatEncodeWrites) {
+    EXPECT_EQ(rawMatchState(varintBytes(0), varintBytes(0)), encodeMatchState(MatchStateData{}));
+}
+
+TEST(MatchStateVarintTest, RoundIndexOrModeChangesAboveUint32MaxIsRejected) {
+    std::uint64_t const max = std::numeric_limits<std::uint32_t>::max();
+    EXPECT_NO_THROW((void)decodeMatchState(rawMatchState(varintBytes(max), varintBytes(max))));
+    EXPECT_THROW((void)decodeMatchState(rawMatchState(varintBytes(max + 1), varintBytes(0))),
+                 std::runtime_error);
+    EXPECT_THROW((void)decodeMatchState(rawMatchState(varintBytes(0), varintBytes(max + 1))),
+                 std::runtime_error);
+}
+
+TEST(MatchStateVarintTest, AnElevenByteVarintIsRejected) {
+    std::vector<std::byte> eleven(10, std::byte{0x80});
+    eleven.push_back(std::byte{0});
+    EXPECT_THROW((void)decodeMatchState(rawMatchState(eleven, varintBytes(0))), std::runtime_error);
+    EXPECT_THROW((void)decodeMatchState(rawMatchState(varintBytes(0), eleven)), std::runtime_error);
+}
+
+/// A k_match_event built from the documented layout, with value and distance as raw varints.
+std::vector<std::byte> rawMatchEvent(MatchEventKind kind, std::vector<std::byte> const& round_index,
+                                     std::vector<std::byte> const& value,
+                                     std::vector<std::byte> const& distance) {
+    std::vector<std::byte> dg{static_cast<std::byte>(MessageType::k_match_event),
+                              static_cast<std::byte>(kind)};
+    dg.insert(dg.end(), round_index.begin(), round_index.end());
+    appendVarint(dg, 7);         // subject
+    appendVarint(dg, 8);         // other
+    dg.push_back(std::byte{1});  // winner_team
+    dg.push_back(std::byte{0});  // detail
+    dg.insert(dg.end(), value.begin(), value.end());
+    dg.insert(dg.end(), distance.begin(), distance.end());
+    return dg;
+}
+
+std::vector<std::byte> zigzagBytes(std::int64_t v) {
+    std::vector<std::byte> out;
+    appendZigzagVarint(out, v);
+    return out;
+}
+
+TEST(MatchEventVarintTest, TheDocumentedLayoutIsWhatEncodeWrites) {
+    MatchEventData const e{.kind = MatchEventKind::k_player_joined,
+                           .round_index = 300,
+                           .subject_agent = 7,
+                           .other_agent = 8,
+                           .winner_team = 1,
+                           .value = -5,
+                           .distance_mm = 9};
+    EXPECT_EQ(rawMatchEvent(e.kind, varintBytes(300), zigzagBytes(-5), varintBytes(9)),
+              encodeMatchEvent(e));
+}
+
+TEST(MatchEventVarintTest, EveryKindRoundTripsWithExtremeAllowedValues) {
+    constexpr std::uint64_t k_max_id = std::numeric_limits<std::uint64_t>::max();
+    constexpr std::int32_t k_lo = std::numeric_limits<std::int32_t>::min();
+    constexpr std::int32_t k_hi = std::numeric_limits<std::int32_t>::max();
+    for (int k = 0; k <= static_cast<int>(MatchEventKind::k_flag_denial); ++k) {
+        auto const kind = static_cast<MatchEventKind>(k);
+        SCOPED_TRACE(k);
+        for (bool const low : {true, false}) {
+            MatchEventData e{.kind = kind,
+                             .round_index = low ? 0 : std::numeric_limits<std::uint32_t>::max(),
+                             .subject_agent = low ? 0 : k_max_id,
+                             .other_agent = low ? k_max_id : 0,
+                             .winner_team = low ? std::uint8_t{0} : k_max_teams,
+                             .detail = low ? std::uint8_t{0} : std::uint8_t{1},
+                             .value = low ? k_lo : k_hi,
+                             .distance_mm = low ? 0 : k_hi};
+            if (kind == MatchEventKind::k_kill) e.value = low ? 0 : k_kill_value_midair;
+            if (kind == MatchEventKind::k_team_joined && !low) e.winner_team = k_spectator_team;
+            EXPECT_EQ(decodeMatchEvent(encodeMatchEvent(e)), e);
+        }
+    }
+}
+
+TEST(MatchEventVarintTest, BytesAfterTheDistanceAreIgnored) {
+    MatchEventData const e{.kind = MatchEventKind::k_player_left, .subject_agent = 4};
+    std::vector<std::byte> dg = encodeMatchEvent(e);
+    dg.push_back(std::byte{0x80});
+    dg.push_back(std::byte{0xFF});
+    EXPECT_EQ(decodeMatchEvent(dg), e);
+}
+
+TEST(MatchEventVarintTest, ADistanceAboveInt32MaxOrNegativeIsRejected) {
+    auto const ev = [](std::uint64_t distance) {
+        return rawMatchEvent(MatchEventKind::k_player_joined, varintBytes(0), zigzagBytes(0),
+                             varintBytes(distance));
+    };
+    std::uint64_t const max = std::numeric_limits<std::int32_t>::max();
+    EXPECT_EQ(decodeMatchEvent(ev(max)).distance_mm, std::numeric_limits<std::int32_t>::max());
+    EXPECT_THROW((void)decodeMatchEvent(ev(max + 1)), std::runtime_error);
+    // A negative distance as its 64-bit two's-complement value.
+    EXPECT_THROW((void)decodeMatchEvent(ev(static_cast<std::uint64_t>(std::int64_t{-1}))),
+                 std::runtime_error);
+}
+
+TEST(MatchEventVarintTest, AValueOutsideInt32IsRejected) {
+    std::int64_t const lo = std::numeric_limits<std::int32_t>::min();
+    std::int64_t const hi = std::numeric_limits<std::int32_t>::max();
+    for (std::int64_t const bad : {hi + 1, lo - 1}) {
+        SCOPED_TRACE(bad);
+        EXPECT_THROW(
+            (void)decodeMatchEvent(rawMatchEvent(MatchEventKind::k_player_joined, varintBytes(0),
+                                                 zigzagBytes(bad), varintBytes(0))),
+            std::runtime_error);
+    }
+}
+
+TEST(MatchEventVarintTest, ARoundIndexAboveUint32MaxIsRejected) {
+    std::uint64_t const max = std::numeric_limits<std::uint32_t>::max();
+    EXPECT_EQ(decodeMatchEvent(rawMatchEvent(MatchEventKind::k_overtime, varintBytes(max),
+                                             zigzagBytes(0), varintBytes(0)))
+                  .round_index,
+              max);
+    EXPECT_THROW(
+        (void)decodeMatchEvent(rawMatchEvent(MatchEventKind::k_overtime, varintBytes(max + 1),
+                                             zigzagBytes(0), varintBytes(0))),
+        std::runtime_error);
+}
+
+TEST(MatchEventVarintTest, AMalformedVarintIsRejected) {
+    std::vector<std::byte> eleven(10, std::byte{0x80});
+    eleven.push_back(std::byte{0});
+    EXPECT_THROW((void)decodeMatchEvent(rawMatchEvent(MatchEventKind::k_player_joined, eleven,
+                                                      zigzagBytes(0), varintBytes(0))),
+                 std::runtime_error);
+}
+
+TEST(MatchEventVarintTest, ADatagramCutAtAnyByteIsRejected) {
+    MatchEventData const e{.kind = MatchEventKind::k_flag_taken,
+                           .round_index = 70000,
+                           .subject_agent = std::numeric_limits<std::uint64_t>::max(),
+                           .other_agent = 300,
+                           .winner_team = 2,
+                           .detail = 2,
+                           .value = -123456,
+                           .distance_mm = 99999};
+    std::vector<std::byte> const dg = encodeMatchEvent(e);
+    for (std::size_t len = 0; len < dg.size(); ++len) {
+        SCOPED_TRACE(len);
+        EXPECT_THROW((void)decodeMatchEvent(std::vector<std::byte>(
+                         dg.begin(), dg.begin() + static_cast<std::ptrdiff_t>(len))),
+                     std::runtime_error);
+    }
+}
+
 }  // namespace
 }  // namespace unbound
