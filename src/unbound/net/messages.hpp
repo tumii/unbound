@@ -15,6 +15,7 @@
 #include "src/unbound/sync/varint.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
+#include "unbound/common/enum.hpp"
 #include "unbound/common/game_version.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/game_mode.hpp"
@@ -46,19 +47,23 @@ inline constexpr std::uint64_t k_unspawned_agent_id = 0xFFFFFFFFFFFFFFFFULL;
 /// \detail Just enough for a joiner to connect to a listen-server host, choose a
 ///   spawn, and exchange inputs/snapshots; who a datagram is from/for is the
 ///   transport's PeerId, never part of the message.
+///   Values are dense: every byte in [k_hello, k_num_messages) names a member. k_hello (1),
+///   k_server_info_request (12), k_server_info (13) and k_join_refused (29) are read across game
+///   versions and never change. A wire change that retires a member moves the highest-valued
+///   member into the freed value, in a change that cuts a game version.
 enum class MessageType : std::uint8_t {
     k_hello = 1,    ///< client -> server: request to join (no body yet)
     k_welcome = 2,  ///< server -> client: assigned agent id + WorldState (may arrive more than
                     ///< once per connection -- a server-administered map change re-sends it,
                     ///< keeping the id but with the body gone; see GameHost::changeMap)
     /// \todo ISSUE 26-07-06-00 Sub-tick fire offsets and late-input client lead
-    k_inputs = 3,         ///< client -> server: a redundant batch of recent inputs
-    k_snapshot = 4,       ///< server -> client: authoritative WorldState
-    k_spawn_request = 5,  ///< client -> server: spawn/respawn me here (server owns spawn)
-    k_ping = 6,           ///< client -> server: latency probe (opaque i64 stamp)
-    k_pong = 7,           ///< server -> client: the ping's stamp echoed verbatim
-    k_snapshot_ack = 8,   ///< client -> server: tick of the last snapshot it applied
-    // 9 is unassigned (k_unassigned_message_types).
+    k_inputs = 3,                ///< client -> server: a redundant batch of recent inputs
+    k_snapshot = 4,              ///< server -> client: authoritative WorldState
+    k_spawn_request = 5,         ///< client -> server: spawn/respawn me here (server owns spawn)
+    k_ping = 6,                  ///< client -> server: latency probe (opaque i64 stamp)
+    k_pong = 7,                  ///< server -> client: the ping's stamp echoed verbatim
+    k_snapshot_ack = 8,          ///< client -> server: tick of the last snapshot it applied
+    k_poll_action = 9,           ///< client -> server: one PollAction (reliable)
     k_player_info = 10,          ///< client -> server: display name + color (join metadata)
     k_roster = 11,               ///< the whole roster, in recordings and the record feed; the
                                  ///< wire carries k_roster_batch
@@ -68,14 +73,15 @@ enum class MessageType : std::uint8_t {
                                  ///< the wire carries k_stats_batch
     k_session_info = 15,         ///< server -> client: movement clamp + shared respawn delay
     k_hit_confirm = 16,          ///< server -> client: your shot damaged another agent
-    // 17 is unassigned (k_unassigned_message_types).
+    k_leave = 17,          ///< client -> server: this connection ends (u32 stream epoch), plain
     k_spawn_markers = 18,  ///< the whole spawn-marker list, in recordings and the record feed;
                            ///< the wire carries k_spawn_markers_batch
-    // 19 and 20 are unassigned (k_unassigned_message_types).
-    k_reliable = 21,  ///< both ways: a bundle of reliable payload copies with the sender's
-                      ///< cumulative ack, net/reliable_bundle.hpp
-    // 22 is unassigned (k_unassigned_message_types).
-    k_match_state = 23,      ///< server -> client: mode/phase/scores/round (convergent)
+    k_stats_batch = 19,    ///< server -> client: one batch of scoreboard rows (net/row_batches.hpp)
+    k_roster_batch = 20,   ///< server -> client: one batch of roster rows (net/row_batches.hpp)
+    k_reliable = 21,       ///< both ways: a bundle of reliable payload copies with the sender's
+                           ///< cumulative ack, net/reliable_bundle.hpp
+    k_spawn_markers_batch = 22,  ///< server -> client: one batch of spawn-marker rows
+    k_match_state = 23,          ///< server -> client: mode/phase/scores/round (convergent)
     k_sim_rules = 24,        ///< server -> client: phase + friendly_fire + shockwave damage percent
     k_team_request = 25,     ///< client -> server: join a team, or spectate (reliable)
     k_chat = 26,             ///< client -> server: scope + text (reliable)
@@ -89,27 +95,23 @@ enum class MessageType : std::uint8_t {
     k_overview_terrain_request = 34,  ///< anyone -> server: out-of-band terrain-shading query
     k_overview_terrain = 35,          ///< server -> querier: OverviewTerrain (never latches)
     k_agent_loadouts = 36,            ///< server -> client: agent_id -> loadout rows (reliable)
-    k_actions = 37,                   ///< client -> server: one predicted tick's actions (reliable)
-    k_action_verdicts = 38,           ///< server -> one client: its action verdicts (reliable)
-    k_game_events = 39,               ///< server -> client: one batch of game events (reliable)
-    k_spawn_release = 40,  ///< client -> server: release my held spawn (reliable, no payload)
-    k_damage_taken = 41,   ///< server -> the damaged joiner: DamageTakenData (reliable)
-    k_voice_call = 42,     ///< client -> server: one VoiceCall (reliable)
-    k_voice_line = 43,     ///< server -> one recipient: one VoiceDelivery (reliable)
-    k_match_summary = 44,  ///< server -> clients: one MatchSummary (reliable)
-    k_snapshot_part = 45,  ///< server -> client: one part of a snapshot tick (record delta)
-    k_poll_state = 46,     ///< server -> one client: its PollState (reliable)
-    k_poll_action = 47,    ///< client -> server: one PollAction (reliable)
-    k_leave = 48,          ///< client -> server: this connection ends (u32 stream epoch), plain
-    k_stats_batch = 49,    ///< server -> client: one batch of scoreboard rows (net/row_batches.hpp)
-    k_roster_batch = 50,   ///< server -> client: one batch of roster rows (net/row_batches.hpp)
-    k_spawn_markers_batch = 51,  ///< server -> client: one batch of spawn-marker rows
-    k_num_messages,              ///< always keep unnumbered at back
+    k_actions = 37,                   ///< own authored actions in k_high client recordings only
+                     ///< (replay::Recorder::recordOwnActions); clients send actions in k_inputs
+    k_action_verdicts = 38,  ///< server -> one client: its action verdicts (reliable)
+    k_game_events = 39,      ///< server -> client: one batch of game events (reliable)
+    k_spawn_release = 40,    ///< client -> server: release my held spawn (reliable, no payload)
+    k_damage_taken = 41,     ///< server -> the damaged joiner: DamageTakenData (reliable)
+    k_voice_call = 42,       ///< client -> server: one VoiceCall (reliable)
+    k_voice_line = 43,       ///< server -> one recipient: one VoiceDelivery (reliable)
+    k_match_summary = 44,    ///< server -> clients: one MatchSummary (reliable)
+    k_snapshot_part = 45,    ///< server -> client: one part of a snapshot tick (record delta)
+    k_poll_state = 46,       ///< server -> one client: its PollState (reliable)
+    k_num_messages,          ///< always keep unnumbered at back
 };
-
-/// \brief The type bytes inside [k_hello, k_num_messages) that no MessageType names; messageType
-///   rejects a datagram tagged with one like any other unknown type.
-inline constexpr std::array<std::uint8_t, 5> k_unassigned_message_types = {9, 17, 19, 20, 22};
+static_assert(toUnderlying(MessageType::k_hello) == 1);
+static_assert(toUnderlying(MessageType::k_server_info_request) == 12);
+static_assert(toUnderlying(MessageType::k_server_info) == 13);
+static_assert(toUnderlying(MessageType::k_join_refused) == 29);
 
 /// \brief Why a server declined a join.
 /// \detail A refusal is the answer to a Hello the server will not serve -- the
@@ -714,8 +716,8 @@ std::vector<std::byte> encodeOverviewTerrainRequest();
 std::vector<std::byte> encodeOverviewTerrain(OverviewTerrain const& terrain);
 
 /// \brief The datagram's message type.
-/// \throws std::runtime_error on an empty datagram or an unrecognized type
-///   byte.
+/// \throws std::runtime_error ("net message: empty datagram") on an empty one, ("net message:
+///   unknown type") when its first byte is 0 or at least k_num_messages.
 MessageType messageType(std::vector<std::byte> const& datagram);
 
 /// \brief Decoders for the message set above.

@@ -135,6 +135,7 @@ cc_library(
         "//unbound/game:voice_line",
         "//src/unbound/world:overview_terrain",
         "//unbound/common:angle",
+        "//unbound/common:enum",
         "//unbound/common:game_version",
         "//unbound/common:suit",
         "//unbound/game:match_phase",
