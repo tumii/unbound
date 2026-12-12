@@ -1479,6 +1479,37 @@ cc_test(
     ],
 )
 
+# Smoke test: a joiner driven like the joined client session carries its unacked actions in
+# k_inputs through ActionOutbox (loss, a lost chat line, a reconnect, a second session, a map change).
+cc_test(
+    name = "action_outbox_smoke_test",
+    srcs = ["action_outbox_smoke_test.cc"],
+    deps = [
+        ":game_host",
+        "//src/unbound/client:game_client",
+        "//src/unbound/client:input_lead",
+        "//src/unbound/client:input_uplink",
+        "//src/unbound/net",
+        "//src/unbound/net:messages",
+        "//src/unbound/net:reliable_stream",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/testing:snapshot_receiver",
+        "//src/unbound/world:chat",
+        "//src/unbound/world:map_data",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:events",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "game_host_epoch_test",
     srcs = ["game_host_epoch_test.cc"],
