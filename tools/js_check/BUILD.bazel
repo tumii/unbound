@@ -1,0 +1,26 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
+
+exports_files(
+    ["run_js_check.sh"],
+    visibility = ["//visibility:public"],
+)
+
+cc_library(
+    name = "html_scripts",
+    srcs = ["html_scripts.cpp"],
+    hdrs = ["html_scripts.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+cc_binary(
+    name = "js_check",
+    srcs = ["js_check.cpp"],
+    target_compatible_with = ["@platforms//os:linux"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":html_scripts",
+        "@quickjs-ng//:quickjs",
+    ],
+)
