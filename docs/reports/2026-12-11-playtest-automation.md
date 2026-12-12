@@ -152,6 +152,11 @@ A manual `soak_test` plays three 60 s links (clean, lossy, bursts) through the i
 MERGED 725f37f, 22 smoke pass (unit stage green), unused/dep exit 0.
 Checklist: STATUS unchanged; status/network touched: soak runs bullet; issues unchanged; PLAYTEST touched: P-NET-24 rewritten, P-NET-25 and -28 trimmed; KEYS unchanged; MAP touched: `tests/loopback/soak_monitor.hpp`; plan deleted; runway row not touched (the runway file has your uncommitted edits: PA-4 is done there); worktree removed; journals none.
 
+### PLAN-pa5a-js-check (playtest automation, PA-5a)
+`tools/js_check` compiles every served page script and editor script with QuickJS in two new suite tests; issue 26-10-28-03 closed and P-CFG-21's "first check the page parses" clause dropped. Review mergeable with nits (unrequested public visibility on `:html_scripts`, two helpers without `\brief`/`\pre`, the configure page's "1 scripts" count asserted by no test); the plan's failing-case check was run by the orchestrator (the reviewer is read-only): a `}}` inserted after line 2503 fails `page_scripts_test`, the revert passes; the reported line was not captured. quickjs-ng fetched without a network refusal; Bazel warns that three root-module pins (rules_cc, bazel_skylib, platforms) resolve higher. coder_low 13 / 2.8 min; tester 11 / 1.6 min; reviewer_low 4 / 0.9 min; 20 files changed.
+MERGED 4677226, 22 smoke pass (unit stage green), unused/dep/docs exit 0 after the PLAYTEST fix.
+Checklist: STATUS unchanged; status/maps touched: page script check bullet; issues touched: 26-10-28-03 deleted by the coder, PLAYTEST link removed; PLAYTEST touched: P-CFG-21; KEYS unchanged; MAP touched: `tools/js_check`; plan deleted; runway row not touched (your uncommitted edits); worktree removed; journals none.
+
 ## Points of attention
 - From the hit-marker merge on, the developer asked for one lane at a time to save tokens: one plan in flight, its agents in sequence.
 
