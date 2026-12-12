@@ -75,17 +75,22 @@ class RowBatchAssembler {
     explicit RowBatchAssembler(SameRow same_row) : m_same_row(same_row) {}
 
     /// \brief Takes one batch.
-    /// \detail With no set yet, or batch.set above the newest set seen: starts collecting
-    ///   batch.set with batch.count (no index arrived yet). batch.set below the newest:
-    ///   k_ignored. batch.set equal to it with another count, or with an index that already
-    ///   arrived: k_ignored. Otherwise each row replaces in place the first table row for which
+    /// \detail batch.index >= batch.count (never true of a decoded batch; a hand-built one):
+    ///   k_ignored with nothing changed. With no set yet (fresh, or after restart()), or
+    ///   batch.set above the newest set seen: starts collecting batch.set with batch.count (no
+    ///   index arrived yet). batch.set below the newest: k_ignored. batch.set equal to the newest
+    ///   when that set already completed, or with another count, or with an index that already
+    ///   arrived: k_ignored. The newest set is kept across completion; only restart() forgets
+    ///   it. Otherwise each row replaces in place the first table row for which
     ///   same_row holds, or is appended after the table's rows in batch order (k_merged); when
     ///   then every index below the count has arrived, every table row for which no row of this
     ///   set satisfies same_row is removed, the others keeping their order (k_completed).
     ///   k_ignored leaves the table unchanged.
     [[nodiscard]] RowBatchOutcome add(RowBatch<Row> const& batch) {
-        if (!m_collecting || batch.set > m_set) {
-            m_collecting = true;
+        if (batch.index >= batch.count) return RowBatchOutcome::k_ignored;
+        if (!m_has_set || batch.set > m_set) {
+            m_has_set = true;
+            m_complete = false;
             m_set = batch.set;
             m_count = batch.count;
             m_arrived.assign(batch.count, false);
@@ -93,7 +98,7 @@ class RowBatchAssembler {
         } else if (batch.set < m_set) {
             return RowBatchOutcome::k_ignored;
         }
-        if (batch.count != m_count || batch.index >= m_count || m_arrived[batch.index]) {
+        if (m_complete || batch.count != m_count || m_arrived[batch.index]) {
             return RowBatchOutcome::k_ignored;
         }
         m_arrived[batch.index] = true;
@@ -114,7 +119,7 @@ class RowBatchAssembler {
             return std::ranges::none_of(m_set_rows,
                                         [&](Row const& row) { return m_same_row(existing, row); });
         });
-        m_collecting = false;
+        m_complete = true;
         return RowBatchOutcome::k_completed;
     }
 
@@ -124,7 +129,8 @@ class RowBatchAssembler {
     /// \brief Forgets the newest set and its arrived indices; the table stays. The next batch of
     ///   any set starts collecting.
     void restart() {
-        m_collecting = false;
+        m_has_set = false;
+        m_complete = false;
         m_arrived.clear();
         m_set_rows.clear();
     }
@@ -132,7 +138,8 @@ class RowBatchAssembler {
    private:
     SameRow m_same_row;
     std::vector<Row> m_table;
-    bool m_collecting = false;
+    bool m_has_set = false;
+    bool m_complete = false;
     std::uint32_t m_set = 0;
     std::uint8_t m_count = 0;
     std::vector<bool> m_arrived;

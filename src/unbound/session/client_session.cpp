@@ -459,7 +459,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // Whether the last team pick WE sent was a spectate request, mirrored the
     // instant it is sent (this client is the only source of its own intent,
     // so there is no round trip to wait out here) -- session_team alone
-    // cannot tell a deliberate watch from "no k_stats row seen yet".
+    // cannot tell a deliberate watch from "no stats row seen yet".
     bool watching_by_choice = false;
     RequestCursor chat_cursor;
     RequestCursor voice_cursor;

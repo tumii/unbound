@@ -79,14 +79,14 @@ inline constexpr int k_stale_takeover_ticks = 100;
 
 /// \brief The convergent re-broadcast cadence (2 s at the 100 Hz sim): `tick()` broadcasts
 ///   k_roster, k_spawn_markers, the stats, k_session_info, k_match_state and k_sim_rules on every
-///   tick whose count since construction is a multiple of this, so every one of the six goes out at
-///   least once in any window of this many consecutive ticks (roster and spawn markers also on
-///   change, sim rules also on a phase flip, match state also on the changes `tick()` lists). A
-///   lost datagram heals itself within this bound.
-///   k_spawn_markers goes to each peer as `spawnMarkersFor(peer)`, and to the record feed as
-///   `spawnMarkers()`. Stats go to the peers as the k_stats_batch datagrams of
-///   `encodeStatsBatches(scores(), set)`, in index order, under one new set per cadence (a
-///   per-host counter starting at 1), and to the record feed as one whole k_stats
+///   tick whose count since construction (that tick included) is a multiple of this, so every one
+///   of the six goes out at least once in any window of this many consecutive ticks (roster and
+///   spawn markers also on change, sim rules also on a phase flip, match state also on the changes
+///   `tick()` lists). A lost datagram heals itself within this bound. k_spawn_markers goes to each
+///   peer as `spawnMarkersFor(peer)`, and to the record feed as `spawnMarkers()`. Stats go to the
+///   peers as the k_stats_batch datagrams of `encodeStatsBatches(scores(), set)` (scores() sampled
+///   after that tick's step), in index order, under one new set per cadence (a per-host counter
+///   starting at 1), and to the record feed as one whole k_stats
 ///   (`encodeStats(scores())`); no k_stats goes to a peer.
 inline constexpr std::uint64_t k_roster_rebroadcast_ticks = 200;
 
