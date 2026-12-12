@@ -12,19 +12,20 @@
 namespace unbound {
 
 /// \brief The most bytes one batch entry takes for a control whose view_pitch lies within
-///   +-k_pitch_quarter_turn_units and whose aim components lie within +-k_max_wire_coordinate_mm.
-inline constexpr std::size_t k_max_controls_entry_bytes = 34;
+///   +-k_pitch_quarter_turn_units, whose aim components lie within +-k_max_wire_coordinate_mm and
+///   whose tick meets encodeControlsBatch's precondition.
+inline constexpr std::size_t k_max_controls_entry_bytes = 30;
 
-/// \brief Encodes stamped controls (oldest first, any order and any ticks) as a batch of
-///   per-control deltas, each against the control before it.
-/// \detail Layout: `u8 k_snapshot_format_version`, unsigned varint n = controls.size(), then n
-///   entries (varints are sync/varint LEB128; "zigzag" is zigzag then LEB128). Entry i is written
-///   against its predecessor p (controls[i-1]; PlayerControls{} for i = 0: tick 0, every level
-///   false, thrust_z 0, yaw 0, pitch 0, no aim target):
+/// \brief Encodes stamped controls (oldest first, ticks in any order) as a batch of per-control
+///   deltas, each against the control before it.
+/// \detail Layout: unsigned varint n = controls.size(), then n entries (varints are sync/varint
+///   LEB128; "zigzag" is zigzag then LEB128). Entry i is written against its predecessor p
+///   (controls[i-1]; PlayerControls{} for i = 0: tick 0, every level false, thrust_z 0, yaw 0,
+///   pitch 0, no aim target):
 ///   `u8 flags`, then in this order and only when its flag bit is set:
-///   0x01 tick: zigzag d = tick - p.tick in wrapping 64-bit arithmetic (decode adds it back the
-///        same way); when clear, tick is p.tick + k_physics_tick_ns, also wrapping. Set exactly
-///        when d != k_physics_tick_ns.
+///   0x01 tick: zigzag of d = toNanos(tick) / k_physics_tick_ns - toNanos(p.tick) /
+///        k_physics_tick_ns (a count of ticks); when clear, the count is p's plus 1. Set exactly
+///        when d != 1.
 ///   0x02 levels: varint L, bits 0..9 = move_left, move_right, move_forward, move_back, jet_held,
 ///        ski_held, attach_held, laser_held, fire_held, melee_held; bits 10..11 = thrust_z
 ///        (0 for 0, 1 for +1, 2 for -1); bit 12 = aim_target present. When clear, as p's. Set
@@ -35,30 +36,27 @@ inline constexpr std::size_t k_max_controls_entry_bytes = 34;
 ///        z - b.z in mm (wrapping 64-bit arithmetic). Only with the aim present; when clear and
 ///        the aim is present, the aim is b. Set exactly when the aim is present and differs from b.
 ///   Bits 0x10..0x80 are 0.
-///   So an entry whose control equals its predecessor except a tick k_physics_tick_ns later is
-///   exactly 1 byte, an entry is at most k_max_controls_entry_bytes for a control within the
-///   ranges that constant names, and the whole batch is
-///   1 + (varint length of n) + the sum of its entries' lengths. Deterministic.
-/// \pre thrust_z of every control lies in {-1, 0, 1} (otherwise the bytes are unspecified, but
-///   memory-safe). A view_pitch outside +-k_pitch_quarter_turn_units or an aim component outside
-///   +-k_max_wire_coordinate_mm is no precondition violation: it encodes into bytes
-///   decodeControlsBatch rejects.
+///   So an entry whose control equals its predecessor except one tick later is exactly 1 byte, an
+///   entry is at most k_max_controls_entry_bytes, and the whole batch is (varint length of n) +
+///   the sum of its entries' lengths. Deterministic.
+/// \pre Every tick is a whole multiple of k_physics_tick_ns in [0, INT64_MAX] and thrust_z of
+///   every control lies in {-1, 0, 1} (otherwise the bytes are unspecified, but memory-safe). A
+///   view_pitch or aim component out of range encodes into bytes decodeControlsBatch rejects.
 [[nodiscard]] std::vector<std::byte> encodeControlsBatch(std::span<PlayerControls const> controls);
 
-/// \brief Decodes encodeControlsBatch: for every batch of controls whose thrust_z lies in
-///   {-1, 0, 1}, view_pitch within +-k_pitch_quarter_turn_units and aim components within
-///   +-k_max_wire_coordinate_mm, returns controls equal to the input field by field (any i64
-///   tick, any yaw, aim present or absent), in order.
+/// \brief Decodes encodeControlsBatch: for every batch meeting its precondition, with
+///   view_pitch within +-k_pitch_quarter_turn_units and aim components within
+///   +-k_max_wire_coordinate_mm, returns controls equal to the input field by field, in order.
 /// \detail Hostile input is expected; n is checked against the remaining bytes before anything
 ///   is allocated. Accepts non-canonical entries (a flag bit set with a zero difference) and
 ///   rebuilds them by the same rules.
-/// \throws std::runtime_error when `bytes` is empty; its first byte is not
-///   k_snapshot_format_version; n exceeds the bytes left after it; an entry has a flag bit in
-///   0x10..0x80; L has a bit above bit 12, or thrust code 3; flag 0x08 is set while the entry's
-///   aim is absent; the yaw difference lies outside [-32768, 32767]; the pitch p.view_pitch + d
-///   (exact) lies outside +-k_pitch_quarter_turn_units; an aim component lies outside
-///   +-k_max_wire_coordinate_mm; a varint runs past the end or is malformed (readVarint); bytes
-///   remain after the n-th entry.
+/// \throws std::runtime_error when `bytes` is empty; n exceeds the bytes left after it; a
+///   decoded tick count lies outside [0, INT64_MAX / k_physics_tick_ns]; an entry has a flag bit
+///   in 0x10..0x80; L has a bit above bit 12, or thrust code 3; flag 0x08 is set while the
+///   entry's aim is absent; the yaw difference lies outside [-32768, 32767]; the pitch
+///   p.view_pitch + d (exact) lies outside +-k_pitch_quarter_turn_units; an aim component lies
+///   outside +-k_max_wire_coordinate_mm; a varint runs past the end or is malformed
+///   (readVarint); bytes remain after the n-th entry.
 [[nodiscard]] std::vector<PlayerControls> decodeControlsBatch(std::span<std::byte const> bytes);
 
 }  // namespace unbound

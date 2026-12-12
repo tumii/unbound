@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -344,29 +345,55 @@ std::optional<GameVersion> decodeHelloVersion(std::vector<std::byte> const& data
 ///   fewer than 8 bytes. Bytes after byte 7 are ignored; the version bytes are not checked.
 /// \throws std::runtime_error ("net message: unexpected type") when the datagram is not a Hello.
 std::optional<std::uint32_t> decodeHelloNonce(std::vector<std::byte> const& datagram);
-/// \brief The Welcome: the recipient's id, the map generation, the recipient's host stream epoch
-///   and a reduced world.
+/// \brief The Welcome: the type byte, `u64 agent_id`, `u32 map_generation`, `u32 stream_epoch`,
+///   `varint action_seq_floor`, then the reduced world.
 /// \detail Layout: the type byte, `u64 agent_id`, `u32 map_generation` (GameHost's count of map
 ///   changes: the generation every k_game_events batch for this world carries), `u32
 ///   stream_epoch` (the epoch of the recipient's reliable stream on the host: the nonce of the
-///   Hello that started it), all little-endian, then `serializeWorldState(reduced, k_loadouts |
+///   Hello that started it), all little-endian, `varint action_seq_floor` (sync/varint LEB128),
+///   then `serializeWorldState(reduced, k_loadouts |
 ///   k_per_viewer | k_expiry_ticks, nullptr, agent_id)`, where `reduced` is `world` with only the
 ///   agent whose id is `agent_id` (none when `world` has no such agent, as for
 ///   k_unspawned_agent_id), no projectiles, explosions, deployables or rubber patches, and
 ///   `world`'s head fields (tick, next_deployable_id, rules) and flags. So that agent is in owner
-///   form with its loadout, and the Welcome is one datagram (at most k_max_whole_payload_bytes)
-///   for any world with at most 5 flags. Every other agent's loadout reaches the client as
+///   form with its loadout. `action_seq_floor` is the lowest authored-action seq the host still
+///   takes from the recipient (GameHost sends actionSeqFloor of the joiner's action watermark); a
+///   client starts its next seq at no less than it. The Welcome is one datagram (at most
+///   k_max_whole_payload_bytes) for any world with at most 5 flags, for every agent id, map
+///   generation, stream epoch and floor. Every other agent's loadout reaches the client as
 ///   k_agent_loadouts.
 std::vector<std::byte> encodeWelcome(std::uint64_t agent_id, WorldState const& world,
                                      std::uint32_t map_generation = 0,
-                                     std::uint32_t stream_epoch = 0);
-/// \brief A k_inputs datagram: the type byte, then encodeControlsBatch(controls), the redundant
-///   batch of the client's recent stamped controls (oldest first).
-std::vector<std::byte> encodeInputs(std::vector<PlayerControls> const& controls);
+                                     std::uint32_t stream_epoch = 0,
+                                     std::uint64_t action_seq_floor = 1);
+
+/// \brief One decoded k_inputs datagram.
+struct InputsMessage {
+    std::vector<PlayerControls> controls;
+    /// The sender's map generation (the generation of the Welcome it holds).
+    std::uint32_t map_generation = 0;
+    /// The carried unacked actions, oldest first.
+    std::vector<AgentAction> actions;
+};
+
+/// \brief A k_inputs datagram: the type byte, `varint c`, c bytes of
+///   encodeControlsBatch(controls) (the client's recent stamped controls, oldest first), then
+///   encodeActionsBatch(carried, map_generation).
+/// \pre `controls` meets encodeControlsBatch's precondition; `actions` meets
+///   encodeActionsBatch's precondition except its size bound, and every run of equal tick holds
+///   at most k_max_actions_per_message actions.
+/// \detail `carried` is the longest prefix of whole tickRuns(actions) (sync/actions_batch) such
+///   that the datagram stays within k_max_whole_payload_bytes and carries at most
+///   k_max_actions_per_inputs actions, but always at least the first run when `actions` is not
+///   empty. So a datagram that carries an action carries every earlier action of `actions`.
+///   Defaults: no actions, generation 0.
+std::vector<std::byte> encodeInputs(std::vector<PlayerControls> const& controls,
+                                    std::span<AgentAction const> actions = {},
+                                    std::uint32_t map_generation = 0);
 /// \brief A k_snapshot datagram: the type byte, `u64 actions_received` (little-endian: the
-///   highest action seq of the receiving joiner's own agent the server had taken when it produced
-///   this state, see GameServer::highestActionSeq; `k_every_action_received` when no author is
-///   concerned), then `world` serialized with `sections`.
+///   highest authored-action seq the host had taken from the receiving joiner when it produced
+///   this state, GameHost's action watermark of that joiner; `k_every_action_received` when no
+///   author is concerned), then `world` serialized with `sections`.
 std::vector<std::byte> encodeSnapshot(WorldState const& world,
                                       SnapshotSections sections = SnapshotSections::k_full,
                                       std::uint64_t actions_received = k_every_action_received);
@@ -692,9 +719,18 @@ WorldState decodeWelcomeWorld(std::vector<std::byte> const& datagram);
 std::uint32_t decodeWelcomeMapGeneration(std::vector<std::byte> const& datagram);
 /// \brief The stream epoch a Welcome names (throws on a wrong type or a header cut short).
 std::uint32_t decodeWelcomeStreamEpoch(std::vector<std::byte> const& datagram);
-/// \brief Decodes k_inputs: decodeControlsBatch of the bytes after the type byte.
-/// \throws std::runtime_error on a type byte other than k_inputs or whatever decodeControlsBatch
-///   rejects.
+/// \brief The action seq floor a Welcome names.
+/// \throws std::runtime_error on a type other than k_welcome, a header cut short, or a malformed
+///   floor varint.
+[[nodiscard]] std::uint64_t decodeWelcomeActionSeqFloor(std::vector<std::byte> const& datagram);
+/// \brief Decodes a whole k_inputs datagram.
+/// \throws std::runtime_error on a type byte other than k_inputs, a malformed or overlong `c`,
+///   c beyond the bytes left, whatever decodeControlsBatch rejects in the c bytes, or whatever
+///   decodeActionsBatch rejects in the rest.
+[[nodiscard]] InputsMessage decodeInputsMessage(std::vector<std::byte> const& datagram);
+/// \brief The controls of a k_inputs datagram: decodeInputsMessage(datagram).controls (the
+///   whole datagram is validated).
+/// \throws as decodeInputsMessage.
 std::vector<PlayerControls> decodeInputs(std::vector<std::byte> const& datagram);
 /// \brief Decodes a k_snapshot datagram's world (deserializeWorldState of the bytes after the
 ///   type byte and actions_received); `sections_out` and `owner_out` as deserializeWorldState's.
