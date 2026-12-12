@@ -183,6 +183,155 @@ TEST(SlopedArcOverlap, FarOutsideTheShellMissesAndLeavesTheOutputsAlone) {
     EXPECT_FALSE(arcAt(arc, 0.0, 9000.0, k_cz - k_pipe_r - 1500.0 - k_body_h).hit);
 }
 
+// --- the arc's band boundary: where a capsule stops reaching the pipe ---
+//
+// A convex half-pipe (sweep [0, pi] from below the axis toward +x, so +x at local z = 0 is mid
+// sweep) of ride radius 2000 and wall 200: its solid lies in the radial band [1800, 2000], its
+// lips centred at radius 1900 on the local z axis. Each case pairs a capsule 1 mm inside reach
+// (true) with one 1 mm out of reach (false, outputs untouched).
+
+namespace {
+
+constexpr double k_band_hi = 2000.0;
+constexpr double k_band_lo = 1800.0;
+constexpr double k_band_mid = 1900.0;
+constexpr double k_half_t = 100.0;
+constexpr double k_band_half_len = 2000.0;
+constexpr double k_reach = 300.0;
+
+StructurePrimitive bandArc(double slope, ArcEdge edge) {
+    StructurePrimitive s;
+    s.kind = StructureKind::k_arc;
+    s.radius_mm = k_band_hi;
+    s.thickness_mm = 200.0;
+    s.arc_concave = false;
+    s.sweep_start_rad = 0.0;
+    s.sweep_rad = k_pi;
+    s.length_mm = 2.0 * k_band_half_len;
+    s.slope = slope;
+    s.arc_edge = edge;
+    return s;
+}
+
+struct BandCase {
+    double slope;
+    ArcEdge edge;
+};
+std::vector<BandCase> bandCases() {
+    return {{0.0, ArcEdge::k_straight},
+            {0.0, ArcEdge::k_rounded},
+            {0.2, ArcEdge::k_straight},
+            {0.2, ArcEdge::k_rounded}};
+}
+
+// The capsule axis from local (x, y, bz) to (x, y, tz) with the given radius, the section at y
+// lifted by the arc's slope; the outputs start at sentinels.
+Hit bandAt(StructurePrimitive const& arc, double x, double y, double bz, double tz, double r) {
+    Hit h;
+    h.normal = {7.0, 7.0, 7.0};
+    h.penetration = 9.0 * mm;
+    h.contact = pos(5.0, 5.0, 5.0);
+    double const lift = arc.slope * std::clamp(y, -k_band_half_len, k_band_half_len);
+    h.hit = capsuleArcOverlap(pos(x, y, bz + lift), pos(x, y, tz + lift), r * mm, arc, &h.normal,
+                              &h.penetration, &h.contact);
+    return h;
+}
+
+void expectUntouched(Hit const& h) {
+    EXPECT_EQ(h.normal.x, 7.0);
+    EXPECT_EQ(h.normal.y, 7.0);
+    EXPECT_EQ(h.normal.z, 7.0);
+    EXPECT_QUANTITY_EQ(h.penetration, 9.0 * mm);
+    EXPECT_QUANTITY_EQ(h.contact.x, 5.0 * mm);
+    EXPECT_QUANTITY_EQ(h.contact.z, 5.0 * mm);
+}
+
+}  // namespace
+
+TEST(ArcBandBoundary, OuterShellIsReachedWithinTheCapsuleRadius) {
+    for (BandCase const& c : bandCases()) {
+        StructurePrimitive const arc = bandArc(c.slope, c.edge);
+        Hit const in = bandAt(arc, k_band_hi + k_reach - 1.0, 1000.0, 0.0, 0.0, k_reach);
+        EXPECT_TRUE(in.hit) << c.slope;
+        EXPECT_QUANTITY_NEAR(in.penetration, 1.0 * mm, 1e-6 * mm) << c.slope;
+        Hit const out = bandAt(arc, k_band_hi + k_reach + 1.0, 1000.0, 0.0, 0.0, k_reach);
+        EXPECT_FALSE(out.hit) << c.slope;
+        expectUntouched(out);
+    }
+}
+
+TEST(ArcBandBoundary, InnerShellIsReachedFromTheBoreWithinTheCapsuleRadius) {
+    for (BandCase const& c : bandCases()) {
+        StructurePrimitive const arc = bandArc(c.slope, c.edge);
+        EXPECT_TRUE(bandAt(arc, k_band_lo - k_reach + 1.0, -500.0, 0.0, 0.0, k_reach).hit)
+            << c.slope;
+        Hit const out = bandAt(arc, k_band_lo - k_reach - 1.0, -500.0, 0.0, 0.0, k_reach);
+        EXPECT_FALSE(out.hit) << c.slope;
+        expectUntouched(out);
+    }
+}
+
+TEST(ArcBandBoundary, AnAxisCrossingTheWallHits) {
+    for (BandCase const& c : bandCases()) {
+        StructurePrimitive const arc = bandArc(c.slope, c.edge);
+        EXPECT_TRUE(bandAt(arc, k_band_mid, 0.0, -500.0, 500.0, k_reach).hit) << c.slope;
+    }
+}
+
+TEST(ArcBandBoundary, AnAxisStraddlingTheBoreCentreHitsOnlyWhenItsEndsReachTheShell) {
+    // hypot(1000, 1100) ~ 1486.6 < 1800 - 300 - 1; hypot(1000, 1150) ~ 1524.0 > 1800 - 300 + 1,
+    // both ends in sweep (x > 0).
+    for (BandCase const& c : bandCases()) {
+        StructurePrimitive const arc = bandArc(c.slope, c.edge);
+        Hit const out = bandAt(arc, 1000.0, 300.0, -1100.0, 1100.0, k_reach);
+        EXPECT_FALSE(out.hit) << c.slope;
+        expectUntouched(out);
+        EXPECT_TRUE(bandAt(arc, 1000.0, 300.0, -1150.0, 1150.0, k_reach).hit) << c.slope;
+    }
+}
+
+TEST(ArcBandBoundary, PastALengthEndTheShellIsReachedWithinTheCapsuleRadius) {
+    // The axis on the outer shell's edge of the end section, offset along the length.
+    for (BandCase const& c : bandCases()) {
+        StructurePrimitive const arc = bandArc(c.slope, c.edge);
+        for (double sign : {1.0, -1.0}) {
+            Hit const out =
+                bandAt(arc, k_band_hi, sign * (k_band_half_len + k_reach + 1.0), 0.0, 0.0, k_reach);
+            EXPECT_FALSE(out.hit) << c.slope << " end " << sign;
+            expectUntouched(out);
+            EXPECT_TRUE(
+                bandAt(arc, k_band_hi, sign * (k_band_half_len + k_reach - 1.0), 0.0, 0.0, k_reach)
+                    .hit)
+                << c.slope << " end " << sign;
+        }
+    }
+}
+
+TEST(ArcBandBoundary, ARoundedLipIsReachedOutsideTheSweepWithinTheCapsuleRadius) {
+    // The sweep-pi end lies straight above the axis; its lip disc is centred at (0, 1900) and
+    // bulges into x < 0, outside the sweep.
+    for (double slope : {0.0, 0.2}) {
+        StructurePrimitive const arc = bandArc(slope, ArcEdge::k_rounded);
+        Hit const out =
+            bandAt(arc, -(k_half_t + k_reach + 1.0), 0.0, k_band_mid, k_band_mid, k_reach);
+        EXPECT_FALSE(out.hit) << slope;
+        expectUntouched(out);
+        EXPECT_TRUE(
+            bandAt(arc, -(k_half_t + k_reach - 1.0), 0.0, k_band_mid, k_band_mid, k_reach).hit)
+            << slope;
+    }
+}
+
+TEST(ArcBandBoundary, AZeroRadiusCapsuleHitsOnlyInsideTheWall) {
+    for (BandCase const& c : bandCases()) {
+        StructurePrimitive const arc = bandArc(c.slope, c.edge);
+        EXPECT_TRUE(bandAt(arc, k_band_mid, 0.0, 0.0, 0.0, 0.0).hit) << c.slope;
+        Hit const out = bandAt(arc, k_band_hi + 1.0, 0.0, 0.0, 0.0, 0.0);
+        EXPECT_FALSE(out.hit) << c.slope;
+        expectUntouched(out);
+    }
+}
+
 // --- bend ---
 
 TEST(BendOverlap, InRangeIsTheArcSolveInTheMeridianPlaneLifted) {
