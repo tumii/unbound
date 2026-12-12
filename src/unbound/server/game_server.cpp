@@ -123,6 +123,7 @@ void GameServer::resetWorld(GameMap map, WorldState initial) {
     }
     recordWorldTeams();
     m_late_controls_dropped = 0;
+    m_late_coasted_ticks.clear();
     m_late_actions_applied = 0;
     m_actions_rejected = 0;
     m_voice_rate.clear();
@@ -565,6 +566,7 @@ void GameServer::removeAgent(std::uint64_t agent_id) {
     m_round_counters.erase(agent_id);
     m_authored.erase(agent_id);
     m_highest_action_seq.erase(agent_id);
+    m_late_coasted_ticks.erase(agent_id);
     // With no live twin to fold into, the row (m_stats/m_names and the team record) stays -- only
     // the body and the input bookkeeping go. isPresent(agent_id) now reads false, matching the
     // scoreboard's grey "departed" row until a later setAgentUid folds this row into a
@@ -934,6 +936,11 @@ void GameServer::queueActions(std::uint64_t agent_id, std::vector<AgentAction> a
     }
 }
 
+std::int64_t GameServer::lateCoastedTicks(std::uint64_t agent_id) const {
+    auto const it = m_late_coasted_ticks.find(agent_id);
+    return it != m_late_coasted_ticks.end() ? it->second : 0;
+}
+
 AgentInput GameServer::authoredInput(std::uint64_t agent_id, std::int64_t produced_ns,
                                      std::int64_t* blind_window_ticks_out) {
     bool tagged = false;
@@ -950,7 +957,10 @@ AgentInput GameServer::authoredInput(std::uint64_t agent_id, std::int64_t produc
         }
     }
     // No controls tagged for this tick: the agent coasts, an input that was never applied.
-    if (!tagged) ++m_late_controls_dropped;
+    if (!tagged) {
+        ++m_late_controls_dropped;
+        if (m_controls.contains(agent_id)) ++m_late_coasted_ticks[agent_id];
+    }
     auto const applied_it = m_controls.find(agent_id);
     PlayerControls const controls =
         applied_it != m_controls.end() ? applied_it->second : PlayerControls{};
