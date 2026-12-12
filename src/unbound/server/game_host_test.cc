@@ -3140,6 +3140,7 @@ bool clientHeard(TestClient const& client, std::string const& text) {
                        [&](ChatLine const& l) { return l.text == text; });
 }
 
+// ISSUE 26-12-12-08 makeHost drops the loadout's weapons and passes y as z
 GameHost makeHost(GameMap const& map, WorldState initial, LoopbackLink& link) {
     return GameHost(
         map, std::move(initial), &link.server(),
