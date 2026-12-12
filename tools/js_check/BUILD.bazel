@@ -1,6 +1,7 @@
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
-load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
 
 exports_files(
     ["run_js_check.sh"],
@@ -23,4 +24,29 @@ cc_binary(
         ":html_scripts",
         "@quickjs-ng//:quickjs",
     ],
+)
+
+cc_test(
+    name = "html_scripts_test",
+    size = "small",
+    srcs = ["html_scripts_test.cc"],
+    deps = [
+        ":html_scripts",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+sh_test(
+    name = "js_check_cli_test",
+    size = "small",
+    srcs = ["js_check_cli_test.sh"],
+    args = [
+        "$(rootpath :js_check)",
+        "tools/js_check/testdata",
+    ],
+    data = [
+        ":js_check",
+    ] + glob(["testdata/*"]),
+    target_compatible_with = ["@platforms//os:linux"],
 )
