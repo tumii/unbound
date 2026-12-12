@@ -423,8 +423,10 @@ struct JoinerInputTiming {
 ///     new ones of that kind join it rather than being sent. A full loadout set queued at a Hello
 ///     or a map change satisfies owed loadouts (and clears them when accepted); only the per-tick
 ///     loadout changes are withheld while loadouts are owed and wait for the restate.
-///     Each joiner's reliable stream uses the default ReliableStreamConfig outbox (max_outbox)
-///     and times its resends from the joiner's measured round trip. Each restate (also one that
+///     Each joiner's reliable stream uses the default ReliableStreamConfig outbox (max_outbox),
+///     bundle size (max_bundle_bytes) and payload cap (max_payload_bytes), so an owed summary of
+///     s bytes takes ReliableStream{}.chunkCount(s) seqs, and times its resends from the
+///     joiner's measured round trip. Each restate (also one that
 ///     owes only the line) counts in reliableRestates() and prints "[host] peer <peer>: reliable
 ///     outbox overflowed, owed messages queued again". Other refused messages are lost. A Hello
 ///     clears what is owed. A k_poll_state the outbox refused does not count as sent, so the next
