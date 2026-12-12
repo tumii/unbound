@@ -78,17 +78,20 @@ struct ServeProfile {
 ///   sleeps until each next tick's absolute deadline (an overrun is caught up back to back). Every
 ///   iteration's work time and its backlog past the next deadline feed a TickLoadMeter
 ///   (session/tick_load.hpp); each completed window is logged as "[serve] <tickLoadLine>" while
-///   a player is connected, and a window with sustainedOverrun also logs "[serve] warning: falling
-///   behind the tick rate (<late> of <ticks> ticks late)", players or not.
-///   `capture`: with a non-empty `capture.out` the loop records a "serve" ThreadProfile (capture
-///   retention and warm-up, one frame per iteration with the scopes serve.poll, serve.tick,
-///   serve.record and serve.commands, the tick as its budget) and writes it with
-///   profile::writeCapture to `capture.out` after the loop ends, logging "[profile] wrote
-///   <out>/trace.json and <out>/summary.json". `capture.seconds` ends the loop that long after it
-///   started, logged as "[serve] --profile-seconds reached".
-///   Returns 0 after platform::stopRequested() or `capture.seconds`. An std::exception escaping
-///   one loop iteration (poll, tick, record or commands) ends the loop: "[serve] fatal: <what>"
-///   is printed instead of "[serve] stopping", an active recording is stopped and saved
+///   a player is connected. Each completed window also closes the host's input-timing windows
+///   (GameHost::takeJoinerInputTimings): the tick line carries their pooled slack, and each joiner
+///   whose window shows late input (inputTimingLate) is logged as "[serve] <inputTimingLine>"
+///   right after it, in join order. A window with sustainedOverrun also logs "[serve] warning:
+///   falling behind the tick rate (<late> of <ticks> ticks late)", players or not. `capture`: with
+///   a non-empty `capture.out` the loop records a "serve" ThreadProfile (capture retention and
+///   warm-up, one frame per iteration with the scopes serve.poll, serve.tick, serve.record and
+///   serve.commands, the tick as its budget) and writes it with profile::writeCapture to
+///   `capture.out` after the loop ends, logging "[profile] wrote <out>/trace.json and
+///   <out>/summary.json". `capture.seconds` ends the loop that long after it started, logged as
+///   "[serve] --profile-seconds reached". Returns 0 after platform::stopRequested() or
+///   `capture.seconds`. An std::exception escaping one loop iteration (poll, tick, record or
+///   commands) ends the loop: "[serve] fatal: <what>" is printed instead of "[serve] stopping", an
+///   active recording is stopped and saved
 ///   ("[serve] saved <name>"), the profile capture is written as on a normal stop, and 1 is
 ///   returned. Anything that is not an std::exception still terminates.
 [[nodiscard]] int runDedicatedServer(GameMap const* map, ServeSettings serve_settings,

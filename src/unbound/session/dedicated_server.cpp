@@ -26,6 +26,7 @@
 #include "src/unbound/server/bot_roster.hpp"
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/server/game_server.hpp"
+#include "src/unbound/server/input_timing.hpp"
 #include "src/unbound/session/command_rules.hpp"
 #include "src/unbound/session/host_commands.hpp"
 #include "src/unbound/session/host_port_mapping.hpp"
@@ -231,14 +232,30 @@ int runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::ui
                 std::chrono::duration_cast<std::chrono::nanoseconds>(work_end - next_tick)
                     .count())) {
             bool const behind = sustainedOverrun(*report);
+            std::vector<JoinerInputTiming> const timings = host.takeJoinerInputTimings();
+            InputSlackStats pooled_slack;
+            for (JoinerInputTiming const& timing : timings) {
+                mergeSlack(&pooled_slack, timing.window.slack);
+            }
             if (!served_ids.empty() || behind) {
+                std::vector<JoinerRtt> const rtts = host.joinerRtts();
                 std::vector<double> joiner_rtt_ms;
-                for (JoinerRtt const& rtt : host.joinerRtts()) {
+                for (JoinerRtt const& rtt : rtts) {
                     joiner_rtt_ms.push_back(rtt.estimate.srtt_ticks *
                                             static_cast<double>(k_physics_tick_ns) / 1e6);
                 }
-                std::printf("[serve] %s\n",
-                            tickLoadLine(*report, served_ids.size(), joiner_rtt_ms).c_str());
+                std::printf(
+                    "[serve] %s\n",
+                    tickLoadLine(*report, served_ids.size(), joiner_rtt_ms, pooled_slack).c_str());
+                for (JoinerInputTiming const& timing : timings) {
+                    if (!inputTimingLate(timing.window)) continue;
+                    std::optional<double> rtt_ms;
+                    for (std::size_t i = 0; i < rtts.size(); ++i) {
+                        if (rtts[i].peer == timing.peer) rtt_ms = joiner_rtt_ms[i];
+                    }
+                    std::printf("[serve] %s\n",
+                                inputTimingLine(timing.agent_id, timing.window, rtt_ms).c_str());
+                }
             }
             if (behind) {
                 std::printf("[serve] warning: falling behind the tick rate (%d of %d ticks late)\n",

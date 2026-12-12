@@ -96,6 +96,31 @@ cc_library(
     ],
 )
 
+# Uplink slack and late-input counts per window; pure leaf shared by the host, the serve log and
+# the stress harness.
+cc_library(
+    name = "input_timing",
+    srcs = ["input_timing.cpp"],
+    hdrs = ["input_timing.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//unbound/common:units",
+        "//unbound/kinematics:tuning",
+    ],
+)
+
+cc_test(
+    name = "input_timing_test",
+    srcs = ["input_timing_test.cc"],
+    deps = [
+        ":input_timing",
+        "//unbound/common:units",
+        "//unbound/kinematics:tuning",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # A token bucket over caller-supplied time; pure, header-only.
 cc_library(
     name = "token_bucket",
@@ -273,6 +298,7 @@ cc_library(
         ":ban_list",
         ":chat_commands",
         ":game_server",
+        ":input_timing",
         ":server_command",
         ":token_bucket",
         ":vote",
@@ -414,6 +440,29 @@ cc_test(
         "//src/unbound/world:chat",
         "//unbound/common:suit",
         "//unbound/state:agent",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# GameHost::takeJoinerInputTimings: per-joiner slack, late verdicts and coasts, over the loopback.
+cc_test(
+    name = "game_host_input_timing_test",
+    srcs = ["game_host_input_timing_test.cc"],
+    deps = [
+        ":game_host",
+        ":input_timing",
+        "//src/unbound/client:game_client",
+        "//src/unbound/net",
+        "//src/unbound/net:messages",
+        "//src/unbound/net:reliable_stream",
+        "//src/unbound/testing:net_test_util",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
         "//unbound/state:world",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
