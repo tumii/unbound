@@ -274,7 +274,7 @@ def moving_scene_arguments():
     at each segment start (100 ms first, then 200 ms); the column nearest the far end taps discs
     every 700 ms at ground 25 m out along its own lane; every other agent holds a chaingun from a
     staggered start. Every action time is a multiple of 10 ms and every action ends by
-    MOVING_UNTIL_MS (probe moving-scene-5, variant V16)."""
+    MOVING_UNTIL_MS."""
     until = MOVING_UNTIL_MS
     flip = {"l": "r", "r": "l"}
     starts = [0] + list(range(200, until, 400))
@@ -378,8 +378,9 @@ def render_suite(gpu, expected_device=None, baseline_name=None):
     The suite's names are the nine render_scenarios() names in their order, then core16_moving and
     core16_moving_body (moving_scenarios()).
     run_once(scene, out_dir) runs scene_viewer with --bench-frames RENDER_FRAMES (only for a scene
-    whose arguments hold no --bench-from) and the scene's arguments on the Mesa device GPUS[gpu][0], stderr saved to out_dir/log.txt. It returns the
-    summary at out_dir/bench/summary.json. A non-zero exit, a missing summary or one for which
+    whose arguments hold no --bench-from) and the scene's arguments on the Mesa device
+    GPUS[gpu][0], stderr saved to out_dir/log.txt. It returns the summary at
+    out_dir/bench/summary.json. A non-zero exit, a missing summary or one for which
     drew_every_frame is false prints why and returns None. A device in the log that does not match
     `gpu`, or, when `expected_device` is not None, differs from it, raises Refusal with code 3; so does
     a run that exits 0 without a device line (the message says "no device line"). A failing run
