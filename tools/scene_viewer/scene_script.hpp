@@ -785,7 +785,7 @@ struct SceneScript {
 ///   `--shield <pct>` (an integer in 0..100, else `"invalid --shield '<v>'"`), copied into
 ///   `agents[0].shield_pct`, and
 ///   `--ego-flag <team>` (an integer in 0..4, else `"invalid --ego-flag '<v>'"`), copied into
-///   `agents[0].flag_team` with the same meaning as `--agent flag=` (each of the three: the
+///   `agents[0].flag_team` with the same meaning as `--agent flag=` (each of the four: the
 ///   last occurrence wins), the `aim_point` action (see
 ///   `aimPointForTick`), `--trace <path>|-`, `--until <ms>`, `--fov <deg>` (0 < deg < 180),
 ///   `--agent-frac <f>` (0 <= f <= 1, see `SceneScript::agent_frac`),

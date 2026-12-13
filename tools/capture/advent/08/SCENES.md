@@ -148,15 +148,15 @@ Negative check: `s3c`'s trace has no line starting `event flag grabbed 2 `; othe
 
 ## Captures and raw lengths
 
-All 1536x1080, config `config`. Measured lengths: not yet captured.
+All 1536x1080, config `config`. `c2b` and `c3c`: not yet measured on the moved eye.
 
 | name | scene | track | rec ms | HUD | expected raw | measured raw | key moments (raw ms) |
 |---|---|---|---|---|---|---|---|
-| `c2a_pov` | `s2a` | `s2a_pov` | 4000–6200 | `keys` | 2634 | not yet captured | grab 1407 |
-| `c2a_tp` | `s2a` | `s2a_tp` | 4000–6200 | `keys` | 2634 | not yet captured | grab 1407 |
+| `c2a_pov` | `s2a` | `s2a_pov` | 4000–6200 | `keys` | 2634 | 2667 | grab 1407 |
+| `c2a_tp` | `s2a` | `s2a_tp` | 4000–6200 | `keys` | 2634 | 2667 | grab 1407 |
 | `c2b` | `s2b` | `s2b` | 5300–8700 | `no` | 3400 | not yet captured | kill 290, return 3120 |
-| `c2c` | `s2c` | `s2c` | 5300–9900 | `no` | 4600 | not yet captured | kill 1350, throw 2910, regrab 4370 |
-| `c3c_pov` | `s3c` | `s3c_pov` | 5300–7400 | `keys` | 2100 | not yet captured | slug 1 150, slug 2 1750 |
+| `c2c` | `s2c` | `s2c` | 5300–9900 | `no` | 4600 | 4617 | kill 1350, throw 2910, regrab 4370 |
+| `c3c_pov` | `s3c` | `s3c_pov` | 5300–7400 | `keys` | 2100 | 2117 | slug 1 150, slug 2 1750 |
 | `c3c` | `s3c` | `s3c` | 5300–11400 | `no` | 4466 | not yet captured | kill 1750, walk-over 4206 |
 
 ## Speed spans (raw ms, computed; ramps at their average speed)
@@ -184,21 +184,21 @@ All 1536x1080, config `config`. Measured lengths: not yet captured.
 ## Pointer rows
 
 Pixel rectangles `x,y,w,h` in the 1536x1080 frame, the row's lit label box with its anti-aliased rim, for L-08-asm:
-- flag row (`c2a_pov` at raw 1800): not yet measured.
-- rail row (`c3c_pov` at raw 400): not yet measured.
+- flag row (`c2a_pov` at raw 1800): `1344,1028,182,36`; the flag row is not lit there (the lit box stays on row 3).
+- rail row (`c3c_pov` at raw 400): `1344,1028,182,36`.
 
 ## Stills
 
 | capture | raw ms | should show | verdict |
 |---|---|---|---|
-| `c2a_pov` | 700 | the flag lying ahead on the slope | not yet viewed |
-| `c2a_pov` | 1800 | the weapons element showing the flag row | not yet viewed |
-| `c2a_tp` | 1407 | the medium in profile with the arm reaching the flag, the suit not hidden by the key caps | not yet viewed |
+| `c2a_pov` | 700 | the flag lying ahead on the slope | holds weakly: the flag cloth is mostly behind the first-person launcher |
+| `c2a_pov` | 1800 | the weapons element showing the flag row | holds (the row is not lit) |
+| `c2a_tp` | 1407 | the medium in profile with the arm reaching the flag, the suit not hidden by the key caps | holds |
 | `c2b` | 290 | the disc burst on the medium, the defender in frame | not yet viewed |
 | `c2b` | 3000 | the defender beside the flag on the ground | not yet viewed |
-| `c2c` | 1350 | the medium falling, the runner in frame | not yet viewed |
-| `c2c` | 3200 | the thrown flag in flight or on the ground beside the runner | not yet viewed |
-| `c3c_pov` | 400 | the railgun row in the weapons element, the medium ahead | not yet viewed |
+| `c2c` | 1450 | the medium falling, the runner in frame | not yet viewed |
+| `c2c` | 3200 | the thrown flag in flight or on the ground beside the runner | holds |
+| `c3c_pov` | 400 | the railgun row in the weapons element, the medium ahead | holds |
 | `c3c` | 4206 | the light standing over the flag on the ground | not yet viewed |
 
-Fallbacks applied: none yet.
+Fallbacks applied (subject cut at the frame edge; the track fov is horizontal, so at fov 70 the half-angle is 35°, not 44.9°): `s2b` eye moved 6 m back along the look line to (−167000, −134600, 115000); `s3c` eye moved 6 m back to (−163203, −146165, 116000). Look points and eye heights unchanged.

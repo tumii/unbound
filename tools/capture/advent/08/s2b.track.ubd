@@ -1,3 +1,3 @@
-# s2b.track.ubd: scene s2b from 16 m east of the line from the defender to the drop, about 10 m over
+# s2b.track.ubd: scene s2b from 22 m east of the line from the defender to the drop, about 10 m over
 # the ground: the disc kill and the defender's walk onto the dropped flag.
-pose    @0 eye -173000,-134600,115000 at -189000,-134600,108000 fov 70
+pose    @0 eye -167000,-134600,115000 at -189000,-134600,108000 fov 70
