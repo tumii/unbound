@@ -39,7 +39,7 @@ ListenerPose listener() {
 }
 
 TEST(CaptureAudioTest, AnEmptyQueueRendersSilence) {
-    VoiceSampleBank const bank{};
+    VoiceBanks const bank{};
     CaptureAudio audio(k_rate, bank, SoundKindVolumes{}, 1.0F);
     SoundQueue queue;
     audio.render(&queue, listener(), SoundScene{}, k_now, 1234);
@@ -48,7 +48,7 @@ TEST(CaptureAudioTest, AnEmptyQueueRendersSilence) {
 }
 
 TEST(CaptureAudioTest, ZeroSamplesAppendNothingButDrainTheQueue) {
-    VoiceSampleBank const bank{};
+    VoiceBanks const bank{};
     CaptureAudio audio(k_rate, bank, SoundKindVolumes{}, 1.0F);
     SoundQueue queue;
     queue.push(shotAt(k_now));
@@ -58,7 +58,7 @@ TEST(CaptureAudioTest, ZeroSamplesAppendNothingButDrainTheQueue) {
 }
 
 TEST(CaptureAudioTest, ASoundStartsAtItsPlayTimeOnTheVirtualClock) {
-    VoiceSampleBank const bank{};
+    VoiceBanks const bank{};
     CaptureAudio audio(k_rate, bank, SoundKindVolumes{}, 1.0F);
     SoundQueue queue;
     queue.push(shotAt(k_now + 100'000'000));
@@ -77,7 +77,7 @@ TEST(CaptureAudioTest, ASoundStartsAtItsPlayTimeOnTheVirtualClock) {
 }
 
 TEST(CaptureAudioTest, ZeroMasterGainIsSilent) {
-    VoiceSampleBank const bank{};
+    VoiceBanks const bank{};
     CaptureAudio audio(k_rate, bank, SoundKindVolumes{}, 0.0F);
     SoundQueue queue;
     queue.push(shotAt(k_now));
@@ -86,7 +86,7 @@ TEST(CaptureAudioTest, ZeroMasterGainIsSilent) {
 }
 
 TEST(CaptureAudioTest, EveryValueIsClippedToUnitRange) {
-    VoiceSampleBank const bank{};
+    VoiceBanks const bank{};
     CaptureAudio audio(k_rate, bank, SoundKindVolumes{}, 1000.0F);
     SoundQueue queue;
     queue.push(shotAt(k_now));
@@ -101,7 +101,7 @@ TEST(CaptureAudioTest, EveryValueIsClippedToUnitRange) {
 }
 
 TEST(CaptureAudioTest, RenderCallsAppendInOrder) {
-    VoiceSampleBank const bank{};
+    VoiceBanks const bank{};
     CaptureAudio audio(k_rate, bank, SoundKindVolumes{}, 1.0F);
     SoundQueue queue;
     audio.render(&queue, listener(), SoundScene{}, k_now, 100);

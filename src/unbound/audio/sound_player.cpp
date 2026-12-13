@@ -27,8 +27,7 @@ constexpr int k_sample_rate = 44100;
 void runSoundThread(std::stop_token stop_token, SoundQueue* queue,
                     SnapshotBuffer<ListenerPose>* listener, SoundSceneQueue* scenes,
                     SnapshotBuffer<float>* master_volume,
-                    SnapshotBuffer<SoundKindVolumes>* kind_volumes,
-                    VoiceSampleBank const* samples) {
+                    SnapshotBuffer<SoundKindVolumes>* kind_volumes, VoiceBanks const* banks) {
     if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
         SDL_Log("[sound] audio unavailable, playing silently: %s", SDL_GetError());
         return;
@@ -46,7 +45,7 @@ void runSoundThread(std::stop_token stop_token, SoundQueue* queue,
     }
     SDL_ResumeAudioStreamDevice(stream);
 
-    SoundMixer mixer(k_sample_rate, *samples);
+    SoundMixer mixer(k_sample_rate, *banks);
     constexpr int k_chunk_frames = k_sample_rate / 100;
     constexpr int k_chunk_bytes = k_chunk_frames * 2 * static_cast<int>(sizeof(float));
     constexpr int k_target_buffered_chunks = 2;

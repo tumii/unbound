@@ -15,12 +15,12 @@ constexpr std::int64_t k_ns_per_s = 1'000'000'000;
 }  // namespace
 
 CaptureRun::CaptureRun(CaptureOptions options, replay::ReplayReader reader, std::string file_name,
-                       VoiceSampleBank const& samples, SoundKindVolumes volumes, float master_gain,
+                       VoiceBanks const& banks, SoundKindVolumes volumes, float master_gain,
                        std::vector<replay::SpeedKey> speed_keys)
     : m_options(std::move(options)),
       m_remap(std::move(speed_keys), m_options.from_ns, m_options.speed_percent),
       m_feed(std::move(reader), std::move(file_name), m_remap, k_capture_epoch_base_ns),
-      m_audio(k_capture_sample_rate, samples, volumes, master_gain),
+      m_audio(k_capture_sample_rate, banks, volumes, master_gain),
       m_frame_count(0) {
     std::int64_t last = m_remap.videoNsAt(m_options.to_ns) * m_options.fps / k_ns_per_s;
     while (last > 0 && recordingNs(last) > m_options.to_ns) --last;
