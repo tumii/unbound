@@ -1,0 +1,5 @@
+# s2a_tp.track.ubd: scene s2a from the medium's right, ahead and above, watching the arm reach
+# forward to the flag; half speed around the grab at 5250.
+follow  @0 0 eye 3500,1000,1500 at 0,1500,900 fov 70
+speed   @4940 50 ramp 200
+speed   @5440 100 ramp 200

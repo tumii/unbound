@@ -242,6 +242,11 @@ SceneSetup buildSceneSetup(SceneScript const& script, GameMap const& base_map,
             state.live.vitals.energy = static_cast<decltype(state.live.vitals.energy)>(std::llround(
                 static_cast<double>(state.live.vitals.energy) * *spec.energy_pct / 100.0));
         }
+        if (spec.shield_pct.has_value()) {
+            state.live.vitals.shield = static_cast<decltype(state.live.vitals.shield)>(std::llround(
+                static_cast<double>(state.live.vitals.shield) * *spec.shield_pct / 100.0));
+            state.live.vitals.last_damage = world.tick;
+        }
         state.spawn.agent_id = static_cast<std::uint64_t>(i);
         state.spawn.team_id = static_cast<std::uint8_t>(spec.team);
         state.live.look.view_yaw = yawToQuantum(spec.yaw_deg * std::numbers::pi / 180.0);

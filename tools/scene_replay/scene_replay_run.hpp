@@ -84,7 +84,8 @@ struct SceneReplayResult {
 ///     the server seeds the map's own flags. Agent i is id i, and agent 0 is the host's ego.
 ///   - Identities from `sceneAgentIdentity`.
 ///   - Pre-roll until live (`forceReady` of the ego, then ticks).
-///   - `placeAgent` of every scene body.
+///   - `placeAgent` of every scene body; a body whose spec has `shield_pct` is placed with
+///     `live.vitals.last_damage` = the host's tick at placement.
 ///   - When any `options.team_scores` entry is set or `options.clock_left_s > 0`:
 ///     `stageLiveMatch(startingScores(sceneReplayRules(mode)) with each set entry overriding its
 ///     team, clock_left_s)`. Then, per agent i in index order with `flag_team != 0`,
@@ -122,7 +123,9 @@ struct SceneReplayResult {
 ///     and `phase_ends_ns` = the first recorded world's tick + `clock_left_s` s - 10 ms, within
 ///     one tick. Each carrier holds its flag (`k_carried`, holder i) in the first recorded world.
 ///     The first recorded world shows each agent's staged armor exactly, and its staged energy
-///     plus at most one tick of regeneration.
+///     plus at most one tick of regeneration, and each agent with `shield_pct` its staged shield
+///     exactly; that shield holds while no damage reaches the agent for the recording's first
+///     `k_shield_regen_delay` − 10 ms.
 ///
 ///   The trace is the bridge's own (the server's world and events per tick). For a scene in which
 ///   no agent reaches a flag, its `agent`, `projectile` and `event` lines equal `stepScene`'s.
