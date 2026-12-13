@@ -2887,6 +2887,10 @@ Build first: `bazel build //...`.
   - Correct: every shot shows all 16 heavies in frame, two lines facing each other, in mid-stride or gliding; chaingun tracers cross between the lines; one or two disc explosions burn beyond the far end; shield flashes on hit suits and ski effects under the gliding skiers.
   - Wrong: a suit cut off at the frame edge or missing; a shot without any tracer or explosion; suits standing still.
   - Over-corrected: explosions among the suits, or suits thrown into the air.
+- P-PERF-17 Bloom in motion (the iGPU machine, `./play` at 1920x1080 fullscreen, `glow_percent` 100, then 200; local play on `ubdev_rolling_hills` with bots on both teams as in P-REN-35; 2 minutes of fighting with chaingun and disc, jetting). The shots compared only still frames of a crowded fight, so thin single tracers, thruster flames and motion are judged here.
+  - Correct: halos sit steady on tracers, thruster flames and explosions while they move; a single tracer at 30 m still shows its glow.
+  - Wrong: tracer halos twinkle or crawl from frame to frame, or a halo jumps in steps as its source moves.
+  - Over-corrected: halos so soft that a tracer at 30 m shows no glow.
 
 ## WIN Windows and packaging
 - P-WIN-01 Windows portable build (`WINDOWS.md`): sound steps P-AUD-01, P-AUD-03, P-AUD-10 give the same result with no extra latency.
