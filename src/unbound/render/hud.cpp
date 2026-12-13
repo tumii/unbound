@@ -752,9 +752,12 @@ void drawPanelElement(HudState const& hud_state, ColorPalette const& palette,
 ///   reserved key column's edges and centred vertically across the row's full height (bar + name
 ///   together, not just the name's own line), with `key_label` centred inside it. No-op when
 ///   `key_label` is empty -- an unbound row's key column stays reserved but blank.
+/// \detail `lit` draws the cap pressed: the fill is `render::k_keycap_glow_fill` and the label is
+///   near-black whatever `text_color` is; the border is the same either way. Unlit, the cap draws
+///   in its dark fill with `text_color`.
 /// \pre `draw_list` non-null; `row_h > 0`.
 void drawWeaponKeyCap(ImDrawList* draw_list, ImVec2 row_top_left, float column_w, float row_h,
-                      ImU32 text_color, std::string_view key_label) {
+                      ImU32 text_color, std::string_view key_label, bool lit) {
     if (key_label.empty()) return;
     constexpr float k_cap_inset_px = 4.0f;
     constexpr float k_cap_h_px = 20.0f;
@@ -763,7 +766,9 @@ void drawWeaponKeyCap(ImDrawList* draw_list, ImVec2 row_top_left, float column_w
     ImVec2 const cap_min(row_top_left.x + k_cap_inset_px,
                          row_top_left.y + (row_h - k_cap_h_px) * 0.5f);
     ImVec2 const cap_max(row_top_left.x + column_w - k_cap_inset_px, cap_min.y + k_cap_h_px);
-    draw_list->AddRectFilled(cap_min, cap_max, IM_COL32(40, 40, 40, 200), k_cap_rounding_px);
+    ImU32 const fill = lit ? ImGui::ColorConvertFloat4ToU32(render::k_keycap_glow_fill)
+                           : IM_COL32(40, 40, 40, 200);
+    draw_list->AddRectFilled(cap_min, cap_max, fill, k_cap_rounding_px);
     draw_list->AddRect(cap_min, cap_max, IM_COL32(200, 200, 200, 255), k_cap_rounding_px);
     char key_text[16];
     std::snprintf(key_text, sizeof(key_text), "%.*s", static_cast<int>(key_label.size()),
@@ -771,7 +776,8 @@ void drawWeaponKeyCap(ImDrawList* draw_list, ImVec2 row_top_left, float column_w
     ImVec2 const text_size = calcTextSizeAt(key_text, k_cap_font_px);
     ImVec2 const text_pos((cap_min.x + cap_max.x - text_size.x) * 0.5f,
                           (cap_min.y + cap_max.y - text_size.y) * 0.5f);
-    addTextAt(draw_list, text_pos, text_color, key_text, k_cap_font_px);
+    addTextAt(draw_list, text_pos, lit ? IM_COL32(10, 10, 10, 255) : text_color, key_text,
+              k_cap_font_px);
 }
 
 // Every weapons row the current snapshot occupies (weapon slots not `k_none`, minus the melee
@@ -843,7 +849,7 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
     // the column's width, so it never runs over the key cap or past the row highlight.
     auto const draw_row = [&](std::size_t row_index, std::string_view name, bool is_active,
                               float fill_fraction, ImU32 bar_color, std::string_view key_label,
-                              bool overcharge_overlay = false,
+                              bool key_lit, bool overcharge_overlay = false,
                               std::span<float const> pip_fills = {},
                               std::optional<float> reload_overlay = std::nullopt,
                               std::optional<float> not_ready = std::nullopt) {
@@ -855,7 +861,7 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
             is_active ? IM_COL32(255, 255, 255, 255) : IM_COL32(165, 165, 165, 255);
         if (e.keys) {
             drawWeaponKeyCap(draw_list, ImVec2(rect.x, row_top), key_column_w, row_h, text_color,
-                             key_label);
+                             key_label, key_lit);
         }
         char name_text[48];
         std::snprintf(name_text, sizeof(name_text), "%.*s", static_cast<int>(name.size()),
@@ -967,7 +973,7 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
                                                                   0.0f, 1.0f);
             draw_row(row_index, row_name, is_active, reload_fraction,
                      arm_dead ? k_item_unavailable_color : imColorForWeapon(arm_weapon),
-                     hud_state.weapon_keys.arm,
+                     hud_state.weapon_keys.arm, hud_state.keys.arm,
                      /*overcharge_overlay=*/true, pip_fills, reload_overlay, arm_readiness);
             return;
         }
@@ -975,7 +981,8 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
         float const row_top = (rect.y + rect.h) - static_cast<float>(row_count - row_index) * row_h;
         if (e.keys) {
             drawWeaponKeyCap(draw_list, ImVec2(rect.x, row_top), key_column_w, row_h,
-                             IM_COL32(165, 165, 165, 255), hud_state.weapon_keys.arm);
+                             IM_COL32(165, 165, 165, 255), hud_state.weapon_keys.arm,
+                             hud_state.keys.arm);
         }
         std::string item_name;
         if (snap.live.arm.item == ArmItem::k_weapon) {
@@ -1097,7 +1104,7 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
             }
         }
         draw_row(i, row_name, is_active, reload_fraction, bar_color, key_label,
-                 /*overcharge_overlay=*/false, pip_fills, reload_overlay,
+                 /*key_lit=*/false, /*overcharge_overlay=*/false, pip_fills, reload_overlay,
                  render::weaponRowReadiness(snap, static_cast<InventorySlot>(slot)));
     }
     if (hud_state.hide_arm_slot) return;
