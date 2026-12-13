@@ -2,18 +2,24 @@
 
 #include "src/unbound/session/voice_feed.hpp"
 
+#include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <vector>
 
 #include "gtest/gtest.h"
 #include "src/unbound/audio/sound_mixer.hpp"
+#include "src/unbound/render/faction_style.hpp"
+#include "src/unbound/render/session_types.hpp"
 #include "src/unbound/session/sound_feed.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/ui/voice_menu.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/game/game_mode.hpp"
 #include "unbound/game/voice_line.hpp"
+#include "unbound/state/agent.hpp"
 
 // A delivered voice line as its receiver's chat line and one-shot sound.
 namespace unbound {
@@ -33,6 +39,95 @@ PlayerState movingAgent(std::uint64_t id) {
     PlayerState p = makeAgent(1'000.0 * static_cast<double>(id), 2'000.0, id);
     p.live.body.velocity = Vec3<ExactSpeed>{10 * mm / s, -20 * mm / s, 30 * mm / s};
     return p;
+}
+
+PlayerState teamAgent(std::uint64_t id, std::uint8_t team) {
+    PlayerState p = movingAgent(id);
+    p.spawn.team_id = team;
+    return p;
+}
+
+PlayerScore row(std::uint64_t id, std::uint8_t team) {
+    PlayerScore score;
+    score.agent_id = id;
+    score.team_id = team;
+    return score;
+}
+
+std::uint8_t bankOf(render::Faction faction) {
+    return static_cast<std::uint8_t>(render::factionIndex(faction));
+}
+
+TEST(VoiceSpeakerTeamTest, ARowAloneGivesTheRowsTeam) {
+    EXPECT_EQ(voiceSpeakerTeam(k_speaker, {row(2, 1), row(k_speaker, 2)}, {}), 2);
+}
+
+TEST(VoiceSpeakerTeamTest, ABodyAloneGivesItsSpawnTeam) {
+    EXPECT_EQ(voiceSpeakerTeam(k_speaker, {}, {teamAgent(2, 1), teamAgent(k_speaker, 2)}), 2);
+}
+
+TEST(VoiceSpeakerTeamTest, TheRowWinsOverADisagreeingBody) {
+    EXPECT_EQ(voiceSpeakerTeam(k_speaker, {row(k_speaker, 1)}, {teamAgent(k_speaker, 2)}), 1);
+}
+
+TEST(VoiceSpeakerTeamTest, NeitherRowNorBodyGivesZero) {
+    EXPECT_EQ(voiceSpeakerTeam(k_speaker, {}, {}), 0);
+}
+
+TEST(VoiceSpeakerTeamTest, RowsAndBodiesOfOtherIdsGiveZero) {
+    EXPECT_EQ(voiceSpeakerTeam(k_speaker, {row(2, 1)}, {teamAgent(3, 2)}), 0);
+}
+
+TEST(VoiceSpeakerTeamTest, EveryTeamComesBackUnchangedFromARow) {
+    for (std::uint8_t const team :
+         {std::uint8_t{0}, std::uint8_t{1}, std::uint8_t{2}, std::uint8_t{3}, k_spectator_team}) {
+        EXPECT_EQ(voiceSpeakerTeam(k_speaker, {row(k_speaker, team)}, {}), team)
+            << static_cast<int>(team);
+    }
+}
+
+TEST(VoiceSpeakerTeamTest, TheFirstRowAndTheFirstBodyForAnIdCount) {
+    EXPECT_EQ(voiceSpeakerTeam(k_speaker, {row(k_speaker, 1), row(k_speaker, 2)}, {}), 1);
+    EXPECT_EQ(voiceSpeakerTeam(k_speaker, {}, {teamAgent(k_speaker, 2), teamAgent(k_speaker, 1)}),
+              2);
+}
+
+TEST(VoiceLineSoundTest, TheBankIsTheFactionOfTheSpeakersTeam) {
+    struct Case {
+        std::uint8_t team;
+        render::Faction faction;
+    };
+    for (Case const c : {Case{1, render::Faction::k_core}, Case{2, render::Faction::k_deep},
+                         Case{0, render::Faction::k_merc}, Case{3, render::Faction::k_merc},
+                         Case{k_spectator_team, render::Faction::k_merc}}) {
+        std::vector<PlayerState> const agents{teamAgent(k_speaker, c.team)};
+        std::vector<PlayerScore> const scores{row(k_speaker, c.team)};
+        EXPECT_EQ(voiceLineSound(VoiceDelivery{k_speaker, k_vgs}, agents, scores, k_now, k_epoch)
+                      .voice_bank,
+                  bankOf(c.faction))
+            << static_cast<int>(c.team);
+    }
+}
+
+TEST(VoiceLineSoundTest, ADeadSpeakerKeepsTheVoiceOfItsRowAndPlaysCentred) {
+    std::vector<PlayerState> const agents{movingAgent(2)};
+    std::vector<PlayerScore> const scores{row(k_speaker, 2)};
+    SoundEvent const e =
+        voiceLineSound(VoiceDelivery{k_speaker, k_vvs}, agents, scores, k_now, k_epoch);
+    EXPECT_EQ(e.voice_bank, bankOf(render::Faction::k_deep));
+    EXPECT_FALSE(e.source_id.has_value());
+    EXPECT_DOUBLE_EQ(e.source_position.x, 0.0);
+    EXPECT_DOUBLE_EQ(e.source_position.y, 0.0);
+    EXPECT_DOUBLE_EQ(e.source_position.z, 0.0);
+    EXPECT_DOUBLE_EQ(e.source_velocity.x, 0.0);
+    EXPECT_DOUBLE_EQ(e.source_velocity.y, 0.0);
+    EXPECT_DOUBLE_EQ(e.source_velocity.z, 0.0);
+}
+
+TEST(VoiceLineSoundTest, ABodyWithoutARowGivesTheBodysFaction) {
+    SoundEvent const e = voiceLineSound(VoiceDelivery{k_speaker, k_vgs}, {teamAgent(k_speaker, 1)},
+                                        {}, k_now, k_epoch);
+    EXPECT_EQ(e.voice_bank, bankOf(render::Faction::k_core));
 }
 
 TEST(VoiceChatLineTest, ShowsTheMenuTextFromTheSpeakerScopedByAudience) {
@@ -127,6 +222,40 @@ TEST(VoiceFeedSmokeTest, AVgsDeliveryShowsItsChatLineAndSoundsCentred) {
         ASSERT_EQ(out[i], out[i + 1]) << i;
     }
     EXPECT_TRUE(audible);
+}
+
+float peakOf(std::vector<float> const& out) {
+    float peak = 0.0F;
+    for (float const v : out) {
+        peak = std::max(peak, std::abs(v));
+    }
+    return peak;
+}
+
+// The bank a received line plays from follows the speaker's scoreboard row: three banks hold the
+// same clip at three distinct levels, and the rendered level is the row's faction's.
+TEST(VoiceFeedSmokeTest, ADeliveryRendersFromTheBankOfTheSpeakersRowFaction) {
+    VoiceBanks banks;
+    auto const put = [&banks](render::Faction faction, float level) {
+        banks[render::factionIndex(faction)][static_cast<std::size_t>(VoiceLineId::k_shazbot)] =
+            PcmClip{.sample_rate = 48'000, .samples = std::vector<float>(4'800, level)};
+    };
+    put(render::Faction::k_merc, 0.1F);
+    put(render::Faction::k_core, 0.3F);
+    put(render::Faction::k_deep, 0.6F);
+    VoiceDelivery const delivery{k_speaker, k_vgs};
+    auto const render = [&](std::vector<PlayerScore> const& scores) {
+        SoundMixer mixer(48'000, banks);
+        mixer.setListener(ListenerPose{.agent_id = 1});
+        mixer.push(voiceLineSound(delivery, {}, scores, 0, 0));
+        return peakOf(mixer.renderChunk(k_now, 2'400));
+    };
+    float const merc = render({row(k_speaker, 0)});
+    float const core = render({row(k_speaker, 1)});
+    float const deep = render({row(k_speaker, 2)});
+    EXPECT_GT(merc, 0.0F);
+    EXPECT_GT(core, merc);
+    EXPECT_GT(deep, core);
 }
 
 }  // namespace
