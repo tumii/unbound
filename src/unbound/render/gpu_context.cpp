@@ -32,6 +32,16 @@ GpuContext::GpuContext(SDL_Window* window) : m_window(window) {
     if (m_device == nullptr) {
         throw std::runtime_error(std::string("SDL_CreateGPUDevice failed: ") + SDL_GetError());
     }
+    SDL_PropertiesID const properties = SDL_GetGPUDeviceProperties(m_device);
+    std::fprintf(stderr, "[render] GPU device: %s (%s)\n",
+                 SDL_GetStringProperty(properties, SDL_PROP_GPU_DEVICE_NAME_STRING, "?"),
+                 SDL_GetStringProperty(properties, SDL_PROP_GPU_DEVICE_DRIVER_NAME_STRING, "?"));
+    m_sync_frames = gpuSyncRequested(std::getenv(k_gpu_sync_env));
+    if (m_sync_frames) {
+        std::fprintf(stderr,
+                     "[render] GPU frames synchronous (UNBOUND_GPU_SYNC): each frame waits for its "
+                     "own GPU work\n");
+    }
     if (!SDL_ClaimWindowForGPUDevice(m_device, window)) {
         std::string const error = SDL_GetError();
         SDL_DestroyGPUDevice(m_device);
@@ -354,6 +364,15 @@ void GpuContext::renderFrame(SDL_FColor clear_color, float glow_strength,
             SDL_ReleaseGPUFence(m_device, fence);
         } else {
             SDL_SubmitGPUCommandBuffer(command_buffer);
+        }
+    } else if (m_sync_frames) {
+        SDL_GPUFence* fence = SDL_SubmitGPUCommandBufferAndAcquireFence(command_buffer);
+        if (fence != nullptr) {
+            {
+                profile::Scope const wait_scope("render.gpu_wait");
+                SDL_WaitForGPUFences(m_device, true, &fence, 1);
+            }
+            SDL_ReleaseGPUFence(m_device, fence);
         }
     } else {
         SDL_SubmitGPUCommandBuffer(command_buffer);

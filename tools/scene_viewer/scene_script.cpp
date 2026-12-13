@@ -902,6 +902,11 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
                 if (!ms) return "invalid --at value '" + std::string(part) + "'";
                 script.shots_ms.push_back(*ms);
             }
+        } else if (flag == "--bench-frames") {
+            auto const n = parseI64(std::string(value));
+            if (!n || *n < 1 || *n > 100000)
+                return "invalid --bench-frames '" + std::string(value) + "'";
+            script.bench_frames = static_cast<int>(*n);
         } else if (flag == "--spectator-rows") {
             auto const n = parseI64(std::string(value));
             if (!n || *n < 1 || *n > 16)

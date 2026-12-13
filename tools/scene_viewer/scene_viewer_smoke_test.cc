@@ -829,6 +829,28 @@ TEST(SceneViewerSmokeTest, MatchModeWithoutMatchExitsWithArgumentError) {
     EXPECT_EQ(runSceneViewer({"--out", out_dir, "--match-mode", "shootout", "--at", "0"}), 2);
 }
 
+// --bench-frames parses through the real binary: on a GPU machine the run exits 0 and writes its
+// capture under <out>/bench/; without one it exits 3 like every other rendering case and skips.
+TEST(SceneViewerSmokeTest, BenchFramesWritesTheBenchCapture) {
+    std::string const out_dir = testing::TempDir() + "/scene_viewer_smoke_bench";
+    std::filesystem::remove_all(out_dir);
+    int const status =
+        runSceneViewer({"--out", out_dir, "--bench-frames", "5", "--map", "flat", "--at", "100"});
+    if (status == 3) {
+        GTEST_SKIP() << "no GPU/display available here: scene_viewer exited 3 (its documented "
+                        "no-device path)";
+    }
+    ASSERT_EQ(status, 0);
+    EXPECT_TRUE(std::filesystem::exists(out_dir + "/bench/summary.json"));
+    EXPECT_TRUE(std::filesystem::exists(out_dir + "/bench/trace.json"));
+}
+
+// A bad --bench-frames is a parse error before SDL starts: never skipped.
+TEST(SceneViewerSmokeTest, InvalidBenchFramesExitsWithArgumentError) {
+    std::string const out_dir = testing::TempDir() + "/scene_viewer_smoke_bench_bad";
+    EXPECT_EQ(runSceneViewer({"--out", out_dir, "--bench-frames", "0", "--at", "0"}), 2);
+}
+
 // ---- scene_trace --expect ----------------------------------------------------------------------
 
 namespace {
