@@ -1,0 +1,4 @@
+# s4_pov.track.ubd: scene s4 in first person, double speed over the walk into the swing (rec 2600 to 4500).
+pov     @0 0
+speed   @2600 200 ramp 100
+speed   @4500 100 ramp 100
