@@ -383,3 +383,52 @@ Computed by a throwaway python check (not committed) over the trace and `maps/ub
 - `cn_b` (rec 0-8900): no structure nearer than 0.9 m anywhere on the segments, which is the light's own centre height over its support (the segment's end), so nothing is in the way; the light is at least 69 px tall at 1920x1080 and stays within 0.76 of the half-angles (35 and 21.5 degrees); the segment stays at least 36 m over the terrain.
 - `cn_d` (rec 0-9900): the same minimum of 0.9 m; at least 102 px; the light is at the view centre; the segment stays at least 1.25 m over the terrain.
 - For comparison, the previous eye `14000,-10000,5000` with `at 0,10000,0` computes to -0.23 m (inside a structure) at rec 800 for `sn_b`.
+
+# Coda: the grapple tows the thrown flag
+
+`coda.sh` runs one scene in `ctf` on `dangerous_crossing_t1`, checks it and writes two captures to `generated/advent/08/`. `CODA_CHECKS_ONLY=1 tools/capture/advent/08/coda.sh` stops after the checks. The time rule of point 1 holds: trace tick = scene ms + 3010, recording ms = scene ms - 10, raw = scene - 310.
+
+## Scene
+
+- `s_coda`: a team-2 light (ego, grapple on the arm) stands on top of the team-1 flag building at (-168375, -163277, 151500), facing yaw 125. Agent 1, a team-2 light named `thrower` carrying the team-1 flag in the +axis upper door, taps the arm key at 300 and throws the flag at 860 (it would rest at (-188190, -125507, 106810)). The ego jumps at 500 with forward, jet and lift, presses the arm key at 740, turns its view down at the flag at 1150 (`look:138.08,-74.16`), casts at 1240 and hooks the flag in the air at 1410, 14.3 m away. The rope tows the flag; the ego lands on the slope at 4260 (66 environment damage), the flag comes down at about 4500, and both creep while the rope pulls (the ego at 0.1 m/s from 5250). At 7000 the flag is 36.4 m from its untowed rest.
+
+## Checks
+
+Exact trace lines (`scene08_expect_trace`, otherwise `coda: scene s_coda: expected '<line>'`):
+
+| line | meaning |
+|---|---|
+| `event flag thrown 1 1 2` | agent 1 (team 2) throws the team-1 flag |
+| `event damage 0 0 66 environment` | the ego's landing on the slope |
+| `agent 0 2 -203137 -110640 121156 13 -38 -186 434 500 1000 2 disc_launcher_s 2 grapple 0 0 0 0 0 0 0` | the ego at the last tick |
+| `flag 0 1 flying 0 -211125 -111546 131441` | the towed flag at the last tick |
+
+The last two lines occur once, at the final tick; both still creep while the rope pulls, so there is no resting line. No flag phase is checked after 4500 (it alternates every tick). `CODA_CHECKS_ONLY=1 coda.sh` exited 0 with all four lines.
+
+## Captures and raw lengths
+
+Config `config`, HUD `no`, 1920x1080, recording 300-5300.
+
+| name | scene | track | expected raw | measured raw |
+|---|---|---|---|---|
+| `c_coda_pov` | `s_coda` | `pov` | 5000 | 5016 (301 frames at 60 fps) |
+| `c_coda_tp` | `s_coda` | `s_coda_tp` | 5000 | 5016 (301 frames at 60 fps) |
+
+Key moments (raw ms): 190 the jump; 550 the flag leaves the door; 840 the view turns down at the flag; 930 the cast; 1100 the hook on the flag; 3950 the ego hits the slope; 4190 the flag comes down; from about 4940 both nearly still.
+
+`s_coda_tp.track.ubd`: `look_at @0 0 eye -148600,-111000,150000 fov 70`, a fixed eye 45-55 m right of the flight line and about 46 m over the ground below it, aimed at the ego's centre; the ego stays 48.4-64.4 m from the eye and the flag within 17 degrees of the view axis.
+
+## Stills
+
+Viewed at 1920x1080; each row says what it shows and the verdict.
+
+| capture | raw ms | should show | verdict |
+|---|---|---|---|
+| `c_coda_pov` | 600 | the flag in the air below and ahead | partly: the flag's trail arcs across the sky ahead, the flag itself is not distinct |
+| `c_coda_pov` | 1200 | the rope from the view down to the flag | shows it |
+| `c_coda_pov` | 3000 | the flag on the rope, the slope coming up | partly: the slope and the gun only; rope and flag are out of view |
+| `c_coda_tp` | 150 | the ego on the building's top | shows it |
+| `c_coda_tp` | 1200 | the ego in the air with the rope to the flag | shows it |
+| `c_coda_tp` | 4500 | ego and flag on the slope, joined by the rope | shows it |
+
+Fallbacks, to apply if the stills need them: raise the `c_coda_tp` eye to z 165000 (x, y unchanged) if terrain or the building hides the ego at raw 150 or 4500; keep `c_coda_pov` as is if raw 1200 shows no rope or flag (the view pitched 74 degrees down sees only the body) and note it. Neither was needed.
