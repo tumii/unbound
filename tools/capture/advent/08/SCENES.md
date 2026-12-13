@@ -444,20 +444,22 @@ Fallbacks, to apply if the stills need them: raise the `c_coda_tp` eye to z 1650
 python3 tools/capture/advent/lesson.py 08
 ```
 
-- Checked with stand-in captures of the raw lengths in the table above (`lesson.py 08 --dry-run` exits 0, the panels, design card and coda card are drawn). The full render was not completed with them (ffmpeg was killed with signal 9 while assembling). No render stills were viewed yet.
+- Rendered with the 23 real captures (every raw length within 1 ms of the table): `lesson: wrote generated/advent/final/08.mp4 (94146 ms)`; ffprobe reports 94.150 s. The final ffmpeg run peaked at about 3.2 GB resident (sampled every 5 s).
 
-Stills to view from the render (extract with `ffmpeg -ss` into `generated/advent/08/stills/`):
+Stills extracted with `ffmpeg -ss` from the render:
 
-| still | should show |
-|---|---|
-| title card | "today we learn about / the arm slot / in unbound" |
-| segment 1 | green outline around the lit F badge, "1 / 4", "throw & place" |
-| segment 5 | the `x2` mark at the top right |
-| segment 10 | the pointer's arrow at the arm row and "flag replaces equipped" |
-| segment 15 | a `x2` mark |
-| segment 16 | the pointer "slugs refill like grenades" |
-| segment 18, raw 600 | the red X beside the orb, and the box |
-| segment 18, raw 1500 | the aim line ending in the orb |
-| design card | text on top, `cn_b` left and `cn_d` right |
-| summary | four rows inside the margins |
-| coda card | the green "... except shenanigans" |
+| still | render ms | what it showed |
+|---|---|---|
+| `render_title.png` | 2500 | the title card: "today we learn about / the arm slot / in unbound" in green |
+| `render_seg1.png` | 5100 | segment 1: green outline around the lit F badge, "1 / 4", "throw & place", the three body lines and "minimum windup on tap" |
+| `render_seg5.png` | 17600 | segment 5 during its mark: `x2` at the top right, "1 / 4", the note "can be held indefinitely" |
+| `render_seg10.png` | 31600 | segment 10: the `x0.5` mark, and the arrow at the weapons element's bottom row with "flag replaces equipped" |
+| `render_seg15.png` | 48664 | segment 15 during a mark: `x2`, "3 / 4", "weapon arm", the note "with ballistic guidance" |
+| `render_seg16.png` | 56164 | segment 16: the arrow at the arm row with "slugs refill like grenades" |
+| `render_seg18a.png` | 61730 | segment 18 at raw 600: the aim line ends beside the orb with a red X; the green box around the F badge |
+| `render_seg18b.png` | 62630 | segment 18 at raw 1500: the aim line ends in the orb in a magenta dot |
+| `render_design.png` | 72246 | the design card: heading and three lines on top, `cn_b` left and `cn_d` right |
+| `render_summary.png` | 81000 | the summary: "the arm slot in Unbound", four rows inside the margins |
+| `render_coda.png` | 88000 | the coda card: "no grapple cap" with the green "... except shenanigans", `c_coda_pov` left and `c_coda_tp` right |
+
+Verdicts: all shown as intended. The rail still (segment 16) shows the arm row dim, as issue 26-12-13-08 records.
