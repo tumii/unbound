@@ -1,0 +1,4 @@
+# s1a_in.track.ubd: scene s1a from inside the lower tunnel, 12 m along +axis on its centre line (2.4 m
+# inside the +axis door), 2.8 m over the floor, looking at the stand; the rounds bank in through the far
+# door and burst at the stand, and the heavy backs toward the camera and stops about 5 m in front of it.
+pose    @0 eye -178853,-157430,122300 at -168800,-163656,120200 fov 70

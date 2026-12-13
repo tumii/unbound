@@ -1,0 +1,4 @@
+# s1d_tp.track.ubd: scene s1d from a fixed eye 34 m north of the flag's landing and 40 m over the ground,
+# looking south up the slope at the upper door; the flag comes out of the door, arcs down the slope toward
+# the camera and lands in the lower part of the frame.
+pose    @0 eye -185000,-92000,155000 at -183000,-137000,128000 fov 70
