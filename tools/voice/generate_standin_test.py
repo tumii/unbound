@@ -25,7 +25,7 @@ def _fade():
 
 
 def _pad():
-    return round(g.PAD_S * RATE)
+    return int(g.PAD_S * RATE)
 
 
 class ShapeTest(unittest.TestCase):
@@ -67,6 +67,10 @@ class ShapeTest(unittest.TestCase):
         self.assertEqual(out[0], 0)
         self.assertEqual(out[-1], 0)
         self.assertLessEqual(abs(max(abs(v) for v in out) - _peak()), 1)
+
+    def test_one_sample_span_returns_zeros_unscaled(self):
+        self.assertEqual(list(g.shape([LEVEL], RATE)), [0])
+        self.assertEqual(list(g.shape([-LEVEL], RATE)), [0])
 
 
 class FactionsTest(unittest.TestCase):
