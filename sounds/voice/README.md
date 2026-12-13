@@ -2,6 +2,7 @@
 
 A voice pack is a directory of `<stem>.wav`, one clip per voice line, where the stem is the `VoiceLineId` enumerator name without `k_` (`k_dont_know` is `dont_know.wav`).
 The shipped stand-in packs are `standin_deep/`, `standin_core/` and `standin_merc/`, 47 clips each.
+The sound keys `voice_pack_deep`, `voice_pack_core` and `voice_pack_merc` choose each faction's pack; these stand-ins are their defaults and fill the lines a chosen pack lacks.
 
 ## Voices
 
