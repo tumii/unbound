@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
 """Tests lesson.py against its docstrings and LESSON.md: wrap_text, load_lesson, panel_svg,
-summary_svg, expected_length_ms, build_edit, main."""
+design_svg, summary_svg, expected_length_ms, build_edit, main."""
 
 import contextlib
 import copy
@@ -227,7 +227,7 @@ class LoadLessonTest(LoadLessonCase):
         both = self.mutated(lambda d: d["segments"][0].update(grid=grid_segment()["grid"]))
         neither = self.mutated(lambda d: d["segments"][0].pop("split"))
         for data in (both, neither):
-            self.assertEqual(self.error(data), "segments[0]: exactly one of split, grid")
+            self.assertEqual(self.error(data), "segments[0]: exactly one of split, grid, design")
 
     def test_grid_must_have_exactly_nine_tiles(self):
         tile = {"file": "a.mp4", "in_ms": 0}
@@ -1316,6 +1316,524 @@ class MainOutroTest(MainCase):
         self.assertEqual(code, 0, out)
         self.assertEqual(sum(str(self.sections / "hover.mp4") in p for p in probed), 1, probed)
 
+
+
+# Compose: pointers, boxes, design segments and the coda.
+
+# valid_lesson's panel: one keyword line at 190, one body line 64 below it (panel_svg's layout).
+PANEL_LAST = 190 + 64
+
+
+def design_segment(lines=None, heading="why it works", duration_ms=1000):
+    return {"design": {"heading": heading, "lines": lines or ["more lift near the floor"]},
+            "left": {"file": "left.mp4", "in_ms": 0}, "right": {"file": "right.mp4", "in_ms": 0},
+            "duration_ms": duration_ms}  # fmt: skip
+
+
+def longest_run(ch, fits):
+    """The most repetitions of `ch` for which fits(text) holds (fits(ch) must hold)."""
+    n = 1
+    while fits(ch * (n + 1)):
+        n += 1
+    return n
+
+
+def box(**fields):
+    b = {"x": 100, "y": 100, "w": 200, "h": 100, "from_ms": 0, "to_ms": 1000}
+    b.update(fields)
+    return b
+
+
+class LoadLessonPointersTest(LoadLessonCase):
+    def with_pointers(self, pointers):
+        return self.mutated(lambda d: d["segments"][0].update(pointers=pointers))
+
+    def test_one_and_two_pointers_load(self):
+        one = [{"y": 600, "text": "flag"}]
+        two = [{"y": 600, "text": "flag"}, {"y": 800, "text": ["slugs", "regenerate"]}]
+        for pointers in (one, two):
+            with self.subTest(n=len(pointers)):
+                data = self.with_pointers(pointers)
+                self.assertEqual(self.load(data), data)
+
+    def test_text_as_string_and_as_two_lines(self):
+        for text in ("one line", ["first", "second"]):
+            with self.subTest(text=text):
+                self.load(self.with_pointers([{"y": 600, "text": text}]))
+
+    def test_three_lines_refused(self):
+        self.assertEqual(self.error(self.with_pointers([{"y": 600, "text": ["a", "b", "c"]}])),
+                         "segments[0].pointers[0]: text must be a text or a list of 1 to 2 lines")
+
+    def test_line_width_boundary(self):
+        n = longest_run("w", lambda t: lesson.text_width(t, 26, False) <= lesson.POINTER_TEXT_W)
+        self.load(self.with_pointers([{"y": 600, "text": "w" * n}]))
+        self.load(self.with_pointers([{"y": 600, "text": ["ok", "w" * n]}]))
+        self.assertEqual(self.error(self.with_pointers([{"y": 600, "text": ["ok", "w" * (n + 1)]}])),
+                         "segments[0].pointers[0]: text line 1 is wider than 328 px")
+
+    def test_y_against_the_panel_text(self):
+        m = PANEL_LAST + 41
+        self.load(self.with_pointers([{"y": m, "text": "a"}]))
+        self.assertEqual(self.error(self.with_pointers([{"y": m - 1, "text": "a"}])),
+                         f"segments[0].pointers[0]: y must be at least {m}")
+
+    def test_last_baseline_against_the_column_bottom(self):
+        for text, extra in (("a", 0), (["a", "b"], 32)):
+            with self.subTest(text=text):
+                y = 1040 - 9 - extra
+                self.load(self.with_pointers([{"y": y, "text": text}]))
+                self.assertEqual(self.error(self.with_pointers([{"y": y + 1, "text": text}])),
+                                 "segments[0].pointers[0]: text runs past the column's bottom")
+
+    def test_second_pointer_spacing_and_order(self):
+        # Two lines: the last baseline is 600 + 9 + 32.
+        first = {"y": 600, "text": ["a", "b"]}
+        m = 600 + 9 + 32 + 41
+        self.load(self.with_pointers([first, {"y": m, "text": "c"}]))
+        for y in (m - 1, 400):
+            with self.subTest(y=y):
+                self.assertEqual(self.error(self.with_pointers([first, {"y": y, "text": "c"}])),
+                                 f"segments[0].pointers[1]: y must be at least {m}")
+
+    def test_zero_or_three_pointers_refused(self):
+        three = [{"y": 400 + 100 * k, "text": "a"} for k in range(3)]
+        for pointers in ([], three, "x"):
+            with self.subTest(pointers=pointers):
+                self.assertEqual(self.error(self.with_pointers(pointers)),
+                                 "segments[0]: pointers must be a list of 1 to 2 pointers")
+
+    def test_bad_pointer_fields(self):
+        for pointer, message in (("x", "must be an object"),
+                                 ({"y": 600}, "text is required"),
+                                 ({"y": 600, "text": "a", "z": 1}, "unknown key 'z'"),
+                                 ({"y": 600.0, "text": "a"}, "y must be an integer"),
+                                 ({"y": True, "text": "a"}, "y must be an integer")):
+            with self.subTest(pointer=pointer):
+                self.assertEqual(self.error(self.with_pointers([pointer])),
+                                 f"segments[0].pointers[0]: {message}")
+
+    def test_pointers_and_boxes_on_a_grid_refused(self):
+        for key, value in (("pointers", [{"y": 600, "text": "a"}]), ("boxes", [box()])):
+            with self.subTest(key=key):
+                data = self.mutated(lambda d: d["segments"].append(dict(grid_segment(), **{key: value})))
+                self.assertEqual(self.error(data), f"segments[1]: unknown key '{key}'")
+
+
+class LoadLessonBoxesTest(LoadLessonCase):
+    def with_boxes(self, boxes):
+        return self.mutated(lambda d: d["segments"][0].update(boxes=boxes))
+
+    def assertBoxError(self, b, message):
+        self.assertEqual(self.error(self.with_boxes([b])), f"segments[0].boxes[0]: {message}")
+
+    AREA = "must lie inside the 1536x1080 video area with w and h at least 8"
+    SPAN = "from_ms and to_ms must be integers with in_ms <= from_ms < to_ms <= out_ms"
+
+    def test_video_area_edges(self):
+        self.load(self.with_boxes([box(x=1336, w=200, y=980, h=100), box(x=0, y=0)]))
+        self.assertBoxError(box(x=1337, w=200), self.AREA)
+        self.assertBoxError(box(y=981, h=100), self.AREA)
+        self.assertBoxError(box(x=-1), self.AREA)
+        self.assertBoxError(box(y=-1), self.AREA)
+
+    def test_minimum_size(self):
+        self.load(self.with_boxes([box(w=8, h=8)]))
+        self.assertBoxError(box(w=7), self.AREA)
+        self.assertBoxError(box(h=7), self.AREA)
+
+    def test_time_span(self):
+        seg = valid_lesson()["segments"][0]
+        self.load(self.with_boxes([box(from_ms=seg["in_ms"], to_ms=seg["out_ms"])]))
+        for b in (box(from_ms=seg["in_ms"] - 1), box(to_ms=seg["out_ms"] + 1),
+                  box(from_ms=500, to_ms=500), box(from_ms=600, to_ms=500)):
+            with self.subTest(box=b):
+                self.assertBoxError(b, self.SPAN)
+
+    def test_span_relative_to_a_later_in_ms(self):
+        data = self.mutated(lambda d: d["segments"][0].update(in_ms=200, out_ms=900))
+        data["segments"][0]["boxes"] = [box(from_ms=100, to_ms=800)]
+        self.assertEqual(self.error(data), f"segments[0].boxes[0]: {self.SPAN}")
+
+    def test_overlapping_boxes_load(self):
+        self.load(self.with_boxes([box(), box(x=150, from_ms=200, to_ms=700)]))
+
+    def test_zero_or_nine_boxes_refused(self):
+        for boxes in ([], [box()] * 9):
+            with self.subTest(n=len(boxes)):
+                self.assertEqual(self.error(self.with_boxes(boxes)),
+                                 "segments[0]: boxes must be a list of 1 to 8 boxes")
+        self.load(self.with_boxes([box()] * 8))
+
+    def test_non_integer_field_refused(self):
+        for name in ("x", "y", "w", "h", "from_ms", "to_ms"):
+            for value in (1.5, "1", True):
+                with self.subTest(name=name, value=value):
+                    self.assertBoxError(box(**{name: value}), f"{name} must be an integer")
+
+    def test_missing_field_and_not_an_object(self):
+        b = box()
+        del b["h"]
+        self.assertBoxError(b, "h is required")
+        self.assertBoxError([1], "must be an object")
+
+
+class LoadLessonDesignTest(LoadLessonCase):
+    def with_design(self, seg):
+        return self.mutated(lambda d: d["segments"].append(seg))
+
+    def design_error(self, seg):
+        return self.error(self.with_design(seg))
+
+    def test_valid_design_segments_load(self):
+        lines = ["level zero", {"text": "level one", "level": 1},
+                 {"text": "with", "level": 1, "accent": "accent"}, {"text": "plain"}]
+        for seg in (design_segment(), design_segment(lines), dict(design_segment(), hold_ms=300)):
+            with self.subTest(seg=seg):
+                data = self.with_design(seg)
+                self.assertEqual(self.load(data), data)
+
+    def test_design_may_lead(self):
+        self.load(self.mutated(lambda d: d["segments"].insert(0, design_segment())))
+
+    def test_missing_keys_refused(self):
+        for key in ("left", "right", "duration_ms"):
+            with self.subTest(key=key):
+                seg = design_segment()
+                del seg[key]
+                self.assertEqual(self.design_error(seg), f"segments[1]: {key} is required")
+        for key in ("heading", "lines"):
+            with self.subTest(key=key):
+                seg = design_segment()
+                del seg["design"][key]
+                self.assertEqual(self.design_error(seg), f"segments[1].design: {key} is required")
+
+    def test_split_grid_design_exclusive(self):
+        seg = dict(design_segment(), split="a.mp4")
+        self.assertEqual(self.design_error(seg),
+                         "segments[1]: exactly one of split, grid, design")
+
+    def test_line_count(self):
+        for n in (0, 7):
+            with self.subTest(n=n):
+                seg = design_segment()
+                seg["design"]["lines"] = ["a"] * n
+                self.assertEqual(self.design_error(seg),
+                                 "segments[1].design: lines must be a list of 1 to 6 lines")
+
+    def test_six_level_zero_lines_load(self):
+        self.load(self.with_design(design_segment(["a"] * 6)))
+        self.load(self.with_design(design_segment([{"text": "a", "level": 1}] * 6)))
+
+    def test_level_refused(self):
+        for level in (2, -1, True, "1"):
+            with self.subTest(level=level):
+                seg = design_segment([{"text": "a", "level": level}])
+                self.assertEqual(self.design_error(seg),
+                                 "segments[1].design.lines[0]: level must be 0 or 1")
+
+    def test_line_object_keys(self):
+        self.assertEqual(self.design_error(design_segment([{"text": "a", "colour": "red"}])),
+                         "segments[1].design.lines[0]: unknown key 'colour'")
+        self.assertEqual(self.design_error(design_segment([{"level": 1}])),
+                         "segments[1].design.lines[0]: text is required")
+        self.assertEqual(self.design_error(design_segment(["a", 5])),
+                         "segments[1].design.lines[1]: must be a text or an object")
+
+    def test_non_ascii_text_and_accent_refused(self):
+        seg = design_segment([{"text": "a", "accent": "café"}])
+        self.assertEqual(self.design_error(seg), "segments[1].design.lines[0]: accent must be "
+                                                 "a non-empty string of printable ASCII, not only spaces")
+        message = self.design_error(design_segment(["ok", "café"]))
+        self.assertTrue(message.startswith("segments[1].design: lines[1] must be "), message)
+        message = self.design_error(design_segment(heading="   "))
+        self.assertTrue(message.startswith("segments[1].design: heading must be "), message)
+
+    def test_heading_width(self):
+        n = longest_run("w", lambda t: lesson.text_width(t, 32, False) <= 1600)
+        self.load(self.with_design(design_segment(heading="w" * n)))
+        self.assertEqual(self.design_error(design_segment(heading="w" * (n + 1))),
+                         "segments[1].design: heading is wider than 1600 px")
+
+    def accent_end(self, text, accent):
+        x = 240
+        return (x + lesson.text_width(text, 38, False) + lesson.text_width(" ", 38, False)
+                + lesson.text_width(accent, 38, False))
+
+    def test_level_one_accent_end_boundary(self):
+        text = "slugs"
+        n = longest_run("m", lambda a: self.accent_end(text, a) <= 1760)
+        ok = design_segment([{"text": text, "level": 1, "accent": "m" * n}])
+        self.load(self.with_design(ok))
+        bad = design_segment([{"text": text, "level": 1, "accent": "m" * (n + 1)}])
+        self.assertEqual(self.design_error(bad), "segments[1].design.lines[0]: ends past x 1760")
+
+    def test_level_zero_text_end_boundary(self):
+        x = 160
+        n = longest_run("m", lambda t: x + lesson.text_width(t, 48, True) <= 1760)
+        self.load(self.with_design(design_segment(["a", "m" * n])))
+        self.assertEqual(self.design_error(design_segment(["a", "m" * (n + 1)])),
+                         "segments[1].design.lines[1]: ends past x 1760")
+
+    def test_split_keys_on_a_design_segment_refused(self):
+        for key, value in (("point", 1), ("body", "b"), ("note", "n"), ("marks", []),
+                           ("pointers", [{"y": 600, "text": "a"}]), ("boxes", [box()])):
+            with self.subTest(key=key):
+                self.assertEqual(self.design_error(dict(design_segment(), **{key: value})),
+                                 f"segments[1]: unknown key '{key}'")
+
+    def test_sides_checked_as_tiles(self):
+        seg = design_segment()
+        seg["right"] = {"file": "a/b.mp4", "in_ms": 0}
+        self.assertTrue(self.design_error(seg).startswith("segments[1].right: "))
+        seg = design_segment()
+        seg["left"] = {"file": "a.mp4", "in_ms": -1}
+        self.assertTrue(self.design_error(seg).startswith("segments[1].left: "))
+
+    def test_duration_must_be_positive(self):
+        message = self.design_error(design_segment(duration_ms=0))
+        self.assertTrue(message.startswith("segments[1]: duration_ms must be "), message)
+
+
+class LoadLessonCodaTest(LoadLessonCase):
+    def test_one_and_two_entries_load(self):
+        for n in (1, 2):
+            with self.subTest(n=n):
+                data = self.mutated(lambda d: d.update(coda=[design_segment()] * n))
+                self.assertEqual(self.load(data), data)
+
+    def test_zero_three_or_not_a_list_refused(self):
+        for coda in ([], [design_segment()] * 3, design_segment()):
+            with self.subTest(coda=type(coda)):
+                self.assertEqual(self.error(self.mutated(lambda d: d.update(coda=coda))),
+                                 "lesson: coda must be a list of 1 to 2 design segments")
+
+    def test_split_or_grid_inside_the_coda_refused(self):
+        for key, value in (("split", "a.mp4"), ("grid", ["U"] * 9)):
+            with self.subTest(key=key):
+                entry = dict(design_segment(), **{key: value})
+                self.assertEqual(self.error(self.mutated(lambda d: d.update(coda=[entry]))),
+                                 f"coda[0]: unknown key '{key}'")
+        split = valid_lesson()["segments"][0]
+        self.assertTrue(self.error(self.mutated(lambda d: d.update(coda=[split])))
+                        .startswith("coda[0]: "))
+
+    def test_design_checks_apply_with_the_coda_where(self):
+        entry = design_segment([{"text": "a", "level": 2}])
+        self.assertEqual(self.error(self.mutated(lambda d: d.update(coda=[design_segment(), entry]))),
+                         "coda[1].design.lines[0]: level must be 0 or 1")
+        self.assertEqual(self.error(self.mutated(lambda d: d.update(coda=["x"]))),
+                         "coda[0]: must be an object")
+
+    def test_coda_with_outro_refused(self):
+        data = with_outro()
+        data["coda"] = [design_segment()]
+        self.assertEqual(self.error(data), "lesson: outro and coda exclude each other")
+
+
+class ShippedLessonsTest(EditCase):
+    def test_lessons_06_and_07_load_and_a_missing_coda_changes_nothing(self):
+        timing = dict(TIMING)
+        for nn in ("06", "07"):
+            with self.subTest(lesson=nn):
+                data = lesson.load_lesson(lesson.LESSON_ROOT / nn / "lesson.json")
+                spans = [(s.get("out_ms", 0) - s.get("in_ms", 0) if "split" in s
+                          else s["duration_ms"]) + s.get("hold_ms", 0) for s in data["segments"]]
+                assets = with_assets(len(spans))
+                if "outro" in data:
+                    assets.update(outro_assets(data))
+                self.assertEqual(lesson.build_edit(timing, data, spans, assets, coda_ms=()),
+                                 lesson.build_edit(timing, data, spans, assets))
+                self.assertEqual(lesson.expected_length_ms(timing, data, spans, coda_ms=()),
+                                 lesson.expected_length_ms(timing, data, spans))
+                self.assertEqual(lesson.expected_length_ms(timing, data, spans),
+                                 self.edit_length(lesson.build_edit(timing, data, spans, assets)))
+
+
+def compose_lesson(coda=0):
+    data = valid_lesson()
+    data["segments"] += [design_segment(), dict(valid_lesson()["segments"][0])]
+    if coda:
+        data["coda"] = [design_segment(duration_ms=800 + 100 * j) for j in range(coda)]
+    return data
+
+
+def compose_ms(data):
+    return [(s["out_ms"] - s["in_ms"] if "split" in s else s["duration_ms"]) + s.get("hold_ms", 0)
+            for s in data["segments"]]
+
+
+def coda_ms(data):
+    return [e["duration_ms"] + e.get("hold_ms", 0) for e in data.get("coda", [])]
+
+
+def coda_assets(data, count):
+    assets = with_assets(count)
+    assets.update({f"coda_{j}": f"/abs/coda_{j}.mp4" for j in range(1, len(coda_ms(data)) + 1)})
+    return assets
+
+
+class ComposeEditTest(EditCase):
+    def test_split_design_split_of_one_point_is_three_runs(self):
+        data = compose_lesson()
+        self.assertEqual(lesson.expected_length_ms(TIMING, data, compose_ms(data)),
+                         self.formula(TIMING, data, 3))
+
+    def test_coda_grows_the_length_by_its_entries_minus_fades(self):
+        base = compose_lesson()
+        a, b = 900, 1400
+        self.assertEqual(lesson.expected_length_ms(TIMING, base, compose_ms(base), coda_ms=[a, b]),
+                         lesson.expected_length_ms(TIMING, base, compose_ms(base))
+                         + a + b - 2 * TIMING["fade_ms"])
+
+    def test_edit_length_equals_expected_length(self):
+        two_points = valid_lesson()
+        two_points["points"].append("fuel")
+        two_points["segments"].append(dict(two_points["segments"][0], point=2))
+        cases = {"plain": valid_lesson(), "two points": two_points, "design": compose_lesson(),
+                 "design and coda": compose_lesson(coda=2), "one coda": compose_lesson(coda=1)}
+        cases["leading design"] = compose_lesson()
+        cases["leading design"]["segments"].insert(0, design_segment())
+        for name, data in cases.items():
+            for fade in (300, 0):
+                with self.subTest(case=name, fade=fade):
+                    timing = dict(TIMING, fade_ms=fade)
+                    spans, codas = compose_ms(data), coda_ms(data)
+                    result = lesson.build_edit(timing, data, spans, coda_assets(data, len(spans)),
+                                               coda_ms=codas)
+                    self.assertEqual(self.edit_length(result),
+                                     lesson.expected_length_ms(timing, data, spans, coda_ms=codas))
+
+    def test_design_starts_and_ends_a_run(self):
+        data = compose_lesson()
+        # A fourth segment of the same point after a split: joined by a cut.
+        data["segments"].append(dict(valid_lesson()["segments"][0]))
+        spans = compose_ms(data)
+        clips = self.segment_clips(lesson.build_edit(TIMING, data, spans, with_assets(len(spans))),
+                                   len(spans))
+        for k in (0, 1, 2):
+            with self.subTest(segment=k):
+                self.assertEqual(clips[k]["xfade_ms"], TIMING["fade_ms"])
+                self.assertEqual(clips[k]["transition"], "black")
+        self.assertEqual(clips[3]["xfade_ms"], 0)
+        self.assertNotIn("transition", clips[3])
+
+    def test_coda_after_summary_before_ad_each_faded(self):
+        data = compose_lesson(coda=2)
+        spans, codas = compose_ms(data), coda_ms(data)
+        result = lesson.build_edit(TIMING, data, spans, coda_assets(data, len(spans)),
+                                   coda_ms=codas)
+        names = [pathlib.Path(c.get("file") or c.get("image")).stem for c in result["clips"]]
+        self.assertEqual(names[-4:], ["summary", "coda_1", "coda_2", "ad"])
+        for j, clip in enumerate(result["clips"][-3:-1]):
+            with self.subTest(coda=j + 1):
+                self.assertEqual(clip["in_ms"], 0)
+                self.assertEqual(clip["out_ms"], codas[j])
+                self.assertTrue(clip["audio"])
+                self.assertEqual(clip["xfade_ms"], TIMING["fade_ms"])
+                self.assertEqual(clip["transition"], "black")
+
+
+class PanelPointerTest(unittest.TestCase):
+    def root(self, pointers):
+        return ET.fromstring(lesson.panel_svg(1, 2, "ground effect", "higher", None, pointers=pointers))
+
+    def test_pointer_polygon_line_and_text(self):
+        y = 700
+        root = self.root([{"y": y, "text": ["slugs", "regenerate"]}])
+        polygons = root.iter(SVG + "polygon")
+        firsts = [tuple(float(v) for v in re.findall(r"-?[\d.]+", p.get("points"))[:2])
+                  for p in polygons]
+        self.assertIn((0.0, float(y)), firsts)
+        texts = {t.text: (float(t.get("x")), float(t.get("y"))) for t in root.iter(SVG + "text")}
+        self.assertEqual(texts["slugs"][1], y + 9)
+        self.assertEqual(texts["regenerate"][1], y + 9 + 32)
+        self.assertEqual(texts["slugs"][0], texts["regenerate"][0])
+        self.assertGreater(texts["slugs"][0], 0)
+
+    def test_no_pointers_no_polygon(self):
+        self.assertEqual(list(self.root(()).iter(SVG + "polygon")), [])
+        self.assertEqual(lesson.panel_svg(1, 2, "k", "b", None),
+                         lesson.panel_svg(1, 2, "k", "b", None, pointers=()))
+
+    def test_two_pointers_in_order(self):
+        root = self.root([{"y": 500, "text": "first"}, {"y": 800, "text": "second"}])
+        self.assertEqual(len(list(root.iter(SVG + "polygon"))), 2)
+        texts = {t.text: float(t.get("y")) for t in root.iter(SVG + "text")}
+        self.assertEqual((texts["first"], texts["second"]), (509, 809))
+
+
+class DesignSvgTest(unittest.TestCase):
+    LINES = ["Zero A", {"text": "One B", "level": 1}, {"text": "One C", "level": 1, "accent": "acc"},
+             {"text": "Zero D"}, {"text": "Zero E", "accent": "acc2"}]
+
+    def texts(self, lines):
+        root = ET.fromstring(lesson.design_svg({"heading": "Head", "lines": lines}))
+        self.assertEqual(root.get("width"), "1920")
+        self.assertEqual(root.get("height"), "540")
+        return {t.text: (float(t.get("x")), float(t.get("y"))) for t in root.iter(SVG + "text")}
+
+    def test_baselines_follow_the_pitch_rule(self):
+        texts = self.texts(self.LINES)
+        first = 170
+        pitch0, pitch1 = 64, 54
+        names = ["Zero A", "One B", "One C", "Zero D", "Zero E"]
+        levels = [0, 1, 1, 0, 0]
+        self.assertEqual(texts[names[0]][1], first)
+        for k in range(1, len(names)):
+            with self.subTest(line=names[k]):
+                self.assertEqual(texts[names[k]][1] - texts[names[k - 1]][1],
+                                 pitch1 if levels[k] else pitch0)
+        self.assertLess(texts["Head"][1], first)
+
+    def test_level_one_indented_after_its_dash_and_accent_after_text(self):
+        texts = self.texts(self.LINES)
+        self.assertGreater(texts["One B"][0], texts["Zero A"][0])
+        self.assertEqual(texts["acc"][1], texts["One C"][1])
+        self.assertAlmostEqual(texts["acc"][0], texts["One C"][0] + lesson.text_width("One C", 38, False)
+                               + lesson.text_width(" ", 38, False), delta=0.01)
+        self.assertAlmostEqual(texts["acc2"][0], texts["Zero E"][0] + lesson.text_width("Zero E", 48, True)
+                               + lesson.text_width(" ", 48, True), delta=0.01)
+
+    def test_pure(self):
+        design = {"heading": "Head", "lines": self.LINES}
+        self.assertEqual(lesson.design_svg(design), lesson.design_svg(design))
+
+
+class MainCodaTest(MainCase):
+    def coda_lesson(self):
+        data = valid_lesson()
+        data["coda"] = [design_segment()]
+        data["coda"][0]["left"]["file"] = "coda_left.mp4"
+        data["coda"][0]["right"]["file"] = "coda_right.mp4"
+        self.write_lesson(data)
+        return data
+
+    def test_missing_coda_capture_exits_3_naming_it(self):
+        self.coda_lesson()
+        (self.sections / "hover.mp4").write_bytes(b"")
+        (self.sections / "coda_left.mp4").write_bytes(b"")
+        fake, calls = self.recorder()
+        code, out = self.run_main(self.argv("--dry-run"), fake)
+        self.assertEqual(code, 3, out)
+        missing = [line for line in out.splitlines() if line.startswith("lesson: missing ")]
+        self.assertEqual(missing, [f"lesson: missing {self.sections / 'coda_right.mp4'}"])
+        self.assertEqual(calls, [])
+        self.assertEqual(list(self.work.iterdir()), [])
+
+    @unittest.skipUnless(HAS_FFMPEG, "needs ffmpeg and ffprobe")
+    def test_dry_run_lists_the_coda_after_the_summary_and_before_the_ad(self):
+        for name in ("hover.mp4", "coda_left.mp4", "coda_right.mp4"):
+            make_capture(self.sections / name, seconds=2)
+        self.coda_lesson()
+        fake, calls = self.recorder()
+        code, out = self.run_main(self.argv("--dry-run"), fake)
+        self.assertEqual(code, 0, out)
+        names = [pathlib.Path(c.get("file") or c.get("image")).stem
+                 for c in json.loads(out)["clips"]]
+        self.assertEqual(names[-3:], ["summary", "coda_1", "ad"])
+        self.assertEqual(calls, [])
+        self.assertEqual(list(self.work.iterdir()), [])
 
 if __name__ == "__main__":
     unittest.main()
