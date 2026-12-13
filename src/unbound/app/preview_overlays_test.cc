@@ -804,6 +804,179 @@ TEST(PreviewOverlayCacheTest, TheGrappleAimHasAnOrbOnlyForAnAttachingCastAndAlwa
     }
 }
 
+// --- the grapple aim of a first-person follow ---
+
+void expectGrappleAimEqual(std::optional<GrappleAimOverlay> const& expected,
+                           std::optional<GrappleAimOverlay> const& actual) {
+    ASSERT_EQ(expected.has_value(), actual.has_value());
+    if (!expected) return;
+    ASSERT_EQ(expected->path_mm.size(), actual->path_mm.size());
+    for (std::size_t i = 0; i < expected->path_mm.size(); ++i) {
+        SCOPED_TRACE(i);
+        EXPECT_NEAR(expected->path_mm[i].x, actual->path_mm[i].x, k_tol_mm);
+        EXPECT_NEAR(expected->path_mm[i].y, actual->path_mm[i].y, k_tol_mm);
+        EXPECT_NEAR(expected->path_mm[i].z, actual->path_mm[i].z, k_tol_mm);
+    }
+    expectRgb(expected->path_color.r, expected->path_color.g, expected->path_color.b,
+              actual->path_color);
+    EXPECT_EQ(expected->path_color.a, actual->path_color.a);
+    ASSERT_EQ(expected->orb.has_value(), actual->orb.has_value());
+    if (!expected->orb) return;
+    EXPECT_NEAR(expected->orb->center_mm.x, actual->orb->center_mm.x, k_tol_mm);
+    EXPECT_NEAR(expected->orb->center_mm.y, actual->orb->center_mm.y, k_tol_mm);
+    EXPECT_NEAR(expected->orb->center_mm.z, actual->orb->center_mm.z, k_tol_mm);
+    EXPECT_NEAR(expected->orb->radius_mm, actual->orb->radius_mm, k_tol_mm);
+}
+
+// The documented follow relation: buildPreviewOverlays' grapple_aim with the followed agent as a
+// bodied ego holding default controls aimed at its own look's aim target.
+std::optional<GrappleAimOverlay> followedGrappleAim(PreviewFrame const& f,
+                                                    PlayerState const& followed) {
+    WorldState const world = previewWorld(f);
+    PreviewOverlayInputs in;
+    in.world = &world;
+    in.map = f.map;
+    in.constraint = f.constraint;
+    in.ego_has_body = true;
+    in.ego = followed;
+    in.held.aim_target = followed.live.look.aim_target;
+    return buildPreviewOverlays(in, egoColorScene(), k_palette).grapple_aim;
+}
+
+// A play frame of a bodiless spectator following agent 1 (5 m ahead), which charges a grapple
+// with its look aimed at `aim`.
+PreviewFrame followFrame(CacheScene& scene, std::optional<Vec3Point<ExactLength>> aim) {
+    scene.others[0] = chargingGrappler(scene.others[0]);
+    scene.others[0].live.look.aim_target = aim;
+    PreviewFrame f = scene.frame();
+    f.ego_has_body = false;
+    f.first_person_follow = 1;
+    return f;
+}
+
+TEST(PreviewOverlayCacheFollowTest, TheFollowedChargingAgentsAimIsShownForABodilessViewer) {
+    for (std::optional<Vec3Point<ExactLength>> const aim :
+         {std::optional{Vec3Point<ExactLength>{0 * mm, 3000 * mm, 900 * mm}},
+          std::optional<Vec3Point<ExactLength>>{}}) {
+        SCOPED_TRACE(aim.has_value() ? "aim target set" : "view-ray fallback");
+        CacheScene scene;
+        PreviewFrame const f = followFrame(scene, aim);
+        std::optional<GrappleAimOverlay> const expected = followedGrappleAim(f, scene.others[0]);
+        ASSERT_TRUE(expected.has_value()) << "fixture: the followed agent charges";
+        PreviewOverlayCache cache;
+        expectGrappleAimEqual(expected, cache.update(f, egoColorScene(), k_palette).grapple_aim);
+    }
+}
+
+TEST(PreviewOverlayCacheFollowTest, TheFollowedAgentsAimWinsOverAChargingBodiedEgo) {
+    CacheScene scene;
+    PreviewFrame f = followFrame(scene, Vec3Point<ExactLength>{0 * mm, 3000 * mm, 900 * mm});
+    f.ego_has_body = true;
+    f.ego = chargingGrappler(f.ego);
+    f.held.aim_target = Vec3Point<ExactLength>{2000 * mm, -2000 * mm, 0 * mm};
+    f.ego.live.look.aim_target = f.held.aim_target;
+    PreviewOverlayCache cache;
+    PreviewOverlays const out = cache.update(f, egoColorScene(), k_palette);
+    expectGrappleAimEqual(followedGrappleAim(f, scene.others[0]), out.grapple_aim);
+
+    PreviewFrame own = f;
+    own.first_person_follow.reset();
+    PreviewOverlayCache own_cache;
+    std::optional<GrappleAimOverlay> const ego_aim =
+        own_cache.update(own, egoColorScene(), k_palette).grapple_aim;
+    ASSERT_TRUE(ego_aim.has_value() && out.grapple_aim.has_value());
+    EXPECT_NE(ego_aim->path_mm.back().x, out.grapple_aim->path_mm.back().x)
+        << "fixture: the two aims differ, so the result is not the ego's";
+}
+
+TEST(PreviewOverlayCacheFollowTest, ANonChargingFollowedAgentShowsNothingEvenIfTheEgoCharges) {
+    CacheScene scene;
+    PreviewFrame f = followFrame(scene, Vec3Point<ExactLength>{0 * mm, 3000 * mm, 900 * mm});
+    f.ego_has_body = true;
+    f.ego = chargingGrappler(f.ego);
+    f.held.aim_target = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 900 * mm};
+
+    scene.others[0].live.arm.item = ArmItem::k_grenade;
+    PreviewOverlayCache cache;
+    EXPECT_FALSE(cache.update(f, egoColorScene(), k_palette).grapple_aim.has_value())
+        << "item not grapple";
+
+    scene.others[0].live.arm.item = ArmItem::k_grapple;
+    scene.others[0].live.arm.charge_ns = 0 * ns;
+    EXPECT_FALSE(cache.update(f, egoColorScene(), k_palette).grapple_aim.has_value())
+        << "grapple with no charge";
+}
+
+TEST(PreviewOverlayCacheFollowTest, AFollowedIdNoAgentHasShowsNothing) {
+    CacheScene scene;
+    PreviewFrame f = followFrame(scene, Vec3Point<ExactLength>{0 * mm, 3000 * mm, 900 * mm});
+    f.ego_has_body = true;
+    f.ego = chargingGrappler(f.ego);
+    f.first_person_follow = 42;
+    PreviewOverlayCache cache;
+    EXPECT_FALSE(cache.update(f, egoColorScene(), k_palette).grapple_aim.has_value());
+}
+
+// A third-person follow passes no id: a bodiless viewer shows nothing even while the watched agent
+// charges, and a bodied ego keeps its own aim as buildPreviewOverlays computes it.
+TEST(PreviewOverlayCacheFollowTest, WithoutAFollowIdTheEgoPathIsUnchanged) {
+    CacheScene scene;
+    PreviewFrame f = followFrame(scene, Vec3Point<ExactLength>{0 * mm, 3000 * mm, 900 * mm});
+    f.first_person_follow.reset();
+    PreviewOverlayCache cache;
+    EXPECT_FALSE(cache.update(f, egoColorScene(), k_palette).grapple_aim.has_value());
+
+    f.ego_has_body = true;
+    f.ego = chargingGrappler(f.ego);
+    f.held.aim_target = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 900 * mm};
+    WorldState const world = previewWorld(f);
+    std::optional<GrappleAimOverlay> const expected =
+        buildPreviewOverlays(inputsFor(f, world), egoColorScene(), k_palette).grapple_aim;
+    ASSERT_TRUE(expected.has_value());
+    expectGrappleAimEqual(expected, cache.update(f, egoColorScene(), k_palette).grapple_aim);
+}
+
+TEST(PreviewOverlayCacheFollowTest, AFollowIdChangesNothingButTheGrappleAim) {
+    CacheScene scene;
+    PreviewFrame with = followFrame(scene, Vec3Point<ExactLength>{0 * mm, 3000 * mm, 900 * mm});
+    with.ego_has_body = true;
+    with.show_path = true;
+    setLaser(&with.ego, true);
+    PreviewFrame without = with;
+    without.first_person_follow.reset();
+
+    PreviewOverlayCache followed;
+    PreviewOverlayCache own;
+    PreviewOverlays const a = followed.update(with, egoColorScene(), k_palette);
+    PreviewOverlays const b = own.update(without, egoColorScene(), k_palette);
+    ASSERT_TRUE(b.beam.has_value()) << "fixture: the beam shows";
+    ASSERT_EQ(b.tubes.size(), 1u) << "fixture: the path shows";
+    expectOverlaysEqual(b, a);
+    EXPECT_EQ(followed.pathBuilds(), own.pathBuilds());
+    EXPECT_EQ(followed.laserCasts(), own.laserCasts());
+}
+
+// End to end by relation: a spectator following a charging agent in first person sees a rope
+// path that starts where that agent's grapple preview starts.
+TEST(PreviewOverlayCacheFollowTest, TheFollowedRopeStartsAtTheFollowedAgentsPreviewOrigin) {
+    CacheScene scene;
+    PreviewFrame const f = followFrame(scene, Vec3Point<ExactLength>{0 * mm, 3000 * mm, 900 * mm});
+    PlayerState const& followed = scene.others[0];
+    std::optional<GrappleAimPreview> const preview =
+        previewGrappleAim(previewWorld(f), *f.map, followed, followed.live.look.aim_target);
+    ASSERT_TRUE(preview.has_value());
+    PreviewOverlayCache cache;
+    PreviewOverlays const out = cache.update(f, egoColorScene(), k_palette);
+    ASSERT_TRUE(out.grapple_aim.has_value());
+    ASSERT_GE(out.grapple_aim->path_mm.size(), 2u);
+    EXPECT_NEAR(out.grapple_aim->path_mm.front().x, preview->origin.x.numerical_value_in(mm),
+                k_tol_mm);
+    EXPECT_NEAR(out.grapple_aim->path_mm.front().y, preview->origin.y.numerical_value_in(mm),
+                k_tol_mm);
+    EXPECT_NEAR(out.grapple_aim->path_mm.front().z, preview->origin.z.numerical_value_in(mm),
+                k_tol_mm);
+}
+
 // --- markerBeamColor ---
 
 DeployableState markerTurret(std::uint64_t id, std::uint8_t team, std::uint64_t owner,
