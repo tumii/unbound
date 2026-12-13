@@ -211,3 +211,97 @@ Fallback for this eye, should the shooter or the drop be cut at an edge: move th
 Fallbacks applied:
 - `s2b`: subject cut at the frame edge (the track fov is horizontal, so at fov 70 the half-angle is 35°, not 44.9°): eye moved 6 m back along the look line to (−167000, −134600, 115000); look point unchanged.
 - `s3c`: replaced by the planner's revised geometry (the slab hid the shooter after both fallbacks).
+
+# Point 3a and 3b: the arm key selects a light weapon, ballistic guidance (scenes 3a, 3b)
+
+`weapon.sh` builds them; `WEAPON_CHECKS_ONLY=1` stops after the checks. The time rule above holds. The captures need a display and have not been made; the raw lengths below are computed from the speed keys and the stills are unseen.
+
+## Scenes
+
+- `s3a` (ctf, team 1 CORE and team 2 DEEP; MERC is not shown, as every team mode has two teams): six suits stand 4 m apart on the team-1 bridge deck at P(30), P(34), ..., P(50), facing the deck's right normal (yaw −35.36°, pitch +3°), each with a different small weapon on its arm. The ego light (agent 0) taps the arm key at 300 (`throw_hold` and `switch:5`), so the F badge lights and `chaingun_s` is current, and fires it from 900.
+
+| agent | suit | team | arm weapon | fire input | fired |
+|---|---|---|---|---|---|
+| 0 (ego) | light | 1 | `chaingun_s` | `fire_hold:4000@900` | `bullet_light` |
+| 1 | medium | 2 | `disc_launcher_s` | `fire` taps from 750, step 700 | `disc` |
+| 2 | heavy | 1 | `shuriken_launcher_s` | taps from 900 | `disc` |
+| 3 | light | 2 | `impaler_s` | `fire_hold:4000@1050` | `bolt` |
+| 4 | medium | 1 | `imploder_s` | `fire_hold:4000@1200` | `bolt` |
+| 5 | heavy | 2 | `grenade_launcher_s` | taps from 1350 | `launcher_grenade` |
+
+- `s3b` (ctf): the team-2 medium on the deck selects the arm's `grenade_launcher_s` at 0, switches the laser on at 300 and fires at 1700, 3900, 6100 and 8300. The first three shots (pitch −3.57, −2.14, −1.79) reach and touch down on their laser marks at 29.5, 49.3 and 59.1 m; the fourth (pitch 1.40) is out of reach, the crosshair shows the X, and the grenade bursts in the air 35.1 m short of the mark.
+
+## Checks
+
+Exact trace lines (`scene08_expect_trace`):
+
+| scene | line |
+|---|---|
+| `s3a` | `agent 0 1 -104642 -88532 99963 0 0 0 500 500 1000 5 chaingun_s 3 weapon 0 0 0 0 0 0 0` |
+| `s3b` | `event explosion 0 0 launcher_grenade -98239 -80091 100003` |
+| `s3b` | `event explosion 0 1 launcher_grenade -108194 -93871 100003` |
+| `s3b` | `event explosion 0 2 launcher_grenade -114744 -103059 100003` |
+| `s3b` | `event explosion 0 3 launcher_grenade -131265 -125994 110044` |
+
+Pattern checks on `s3a.trace`: `^event fire <i> [0-9]+ <body>$` for each agent (bodies `bullet_light`, `disc`, `disc`, `bolt`, `bolt`, `launcher_grenade`), otherwise `weapon: scene s3a: no <body> fire by agent <i>`. Negative check: no line starting `event damage `, otherwise `weapon: scene s3a: unexpected damage`.
+
+## Captures and raw lengths
+
+All 1536x1080, config `config`. Measured raw lengths: not measured (no display in the coder's run).
+
+| name | scene | track | rec ms | HUD | expected raw | measured raw | key moments (raw ms) |
+|---|---|---|---|---|---|---|---|
+| `c3a_pov` | `s3a` | `pov` | 0–2500 | `keys` | 2500 | not measured | F badge lit 290–439, `chaingun_s` current from 300, first round 1140 |
+| `c3a` | `s3a` | `s3a` | 500–4500 | `no` | 4000 | not measured | |
+| `c3b_pov` | `s3b` | `s3b_pov` | 400–10400 | `keys` | 7786 | not measured | low fire 874, touchdown 1304; mid fire 2358, touchdown 3088; high fire 3942, touchdown 4822; X look 4942, fire 5676, air burst 7686 |
+
+## Speed spans (`c3b_pov`, recording ms; ramps at their average speed)
+
+| recording | speed |
+|---|---|
+| 400–700 | 100 % |
+| 700–800 | ramp to 200 % |
+| 800–1500 | 200 % |
+| 1500–1600 | ramp to 100 % |
+| 1600–2300 | 100 % |
+| 2300–2400 | ramp to 200 % |
+| 2400–3700 | 200 % |
+| 3700–3800 | ramp to 100 % |
+| 3800–4700 | 100 % |
+| 4700–4800 | ramp to 200 % |
+| 4800–5900 | 200 % |
+| 5900–6000 | ramp to 100 % |
+| 6000–7100 | 100 % |
+| 7100–7200 | ramp to 200 % |
+| 7200–8000 | 200 % |
+| 8000–8100 | ramp to 100 % |
+| 8100–10400 | 100 % |
+
+## F badge
+
+`c3a_pov`'s F badge rectangle is `1324,1038,22,20`, as measured in `c1a_pov`; not re-checked on the still (no display).
+
+## Camera of `c3a`
+
+`s3a.track.ubd`: a 4 s move from P(18) to P(42) along the deck, the eye 4 m left of the deck line and 3 m over the deck, looking at a point 1 m right of the line, 12 m ahead (view axis 22.6° right of the deck, pitched −10.9°). Fov 70 is horizontal (half-angles 35° and 26.2°).
+
+Fallbacks (apply only if the still shows the fault):
+- near suits cut at the right edge: both look points 2 m further right (3 m right of the line);
+- the eye inside a bridge railing: both eyes 6 m left of the line (E(s) = P(s) + 6 L), z kept.
+
+Fallbacks applied: none; the stills were not seen.
+
+## Stills
+
+To be judged when the captures are made.
+
+| capture | raw ms | should show |
+|---|---|---|
+| `c3a_pov` | 350 | the F badge lit at `1324,1038,22,20`, the arm row current |
+| `c3a_pov` | 1800 | the chaingun firing from the arm |
+| `c3a` | 800 | at least four suits in frame, firing to the right |
+| `c3a` | 3200 | the last two suits in frame, firing |
+| `c3b_pov` | 900 | the laser beam on the deck, the crosshair tilted below centre |
+| `c3b_pov` | 1304 | the grenade at the beam's end on the deck |
+| `c3b_pov` | 5200 | the X in place of the crosshair's centre tick |
+| `c3b_pov` | 7686 | the burst in the air short of the laser's end |
