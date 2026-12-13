@@ -1,6 +1,6 @@
 # Advent learning videos
 
-`lesson.py` turns a lesson file and its captures into a learning video: logo, a three-line title card, scenes in a split view or a 3 × 3 grid with an info column on the right, a summary card and the ad card.
+`lesson.py` turns a lesson file and its captures into a learning video: logo, a three-line title card, scenes in a split view or a 3 × 3 grid with an info column on the right, design-note cards, a summary card, an optional coda of design-note cards and the ad card.
 
 ```sh
 python3 tools/capture/advent/lesson.py NN [--sections DIR] [--work DIR] [--out FILE] [--dry-run]
@@ -8,14 +8,14 @@ python3 tools/capture/advent/lesson.py NN [--sections DIR] [--work DIR] [--out F
 
 - `NN` is two decimal digits; the lesson file is `tools/capture/advent/NN/lesson.json`. `NN` need not be in `series.json`, which gives only the timing and the ad text.
 - `--sections` (default `<main>/generated/advent/NN`) holds the captures the lesson names.
-- `--work` (default `<checkout>/generated/advent/NN/lesson`) receives `logo_from.png`, `logo.png`, `title.png`, `u_tile.png` (only with a `"U"` grid tile), `panel_<k>.png`, `summary.png`, `outro_title.png` (only with an outro), `ad.png`, `segment_<k>.mp4`, `outro_<j>.mp4` (one per outro clip) and `assembly.json`.
+- `--work` (default `<checkout>/generated/advent/NN/lesson`) receives `logo_from.png`, `logo.png`, `title.png`, `u_tile.png` (only with a `"U"` grid tile), `panel_<k>.png` (split and grid segments), `design_<k>.png` (design segments), `coda_design_<j>.png` (one per coda entry), `summary.png`, `outro_title.png` (only with an outro), `ad.png`, `segment_<k>.mp4`, `outro_<j>.mp4` (one per outro clip), `coda_<j>.mp4` (one per coda entry) and `assembly.json`.
 - `--out` (default `<main>/generated/advent/final/NN.mp4`) is the finished video.
-- `--dry-run` measures the captures and prints the edit list as JSON; it writes nothing.
+- `--dry-run` measures the captures and prints the edit list as JSON (the coda clips after the summary, before the ad); it writes nothing.
 - Exit codes:
   - 0 done;
   - 1 an external tool failed (`lesson: <tool> failed`: ffprobe, ffmpeg, rsvg-convert, make_logo_anim, make_title, make_ad, edit.py);
   - 2 bad command line, bad `series.json`, no lesson file, a bad lesson file (`lesson: <message>`), or git failing while a default directory is needed (git runs only for the options not given);
-  - 3 nothing rendered because a capture is missing (`lesson: missing PATH` each), a capture (an outro clip's too) is shorter than its use, or a segment, `summary_ms` or an outro clip is not longer than `fade_ms` (`lesson: outro.clips[j] is M ms, not longer than fade_ms`).
+  - 3 nothing rendered because a capture is missing (`lesson: missing PATH` each), a capture (an outro clip's or a coda entry's too; a design side needs `in_ms + duration_ms`) is shorter than its use, or a segment, `summary_ms`, an outro clip or a coda entry is not longer than `fade_ms` (`lesson: outro.clips[j] is M ms, not longer than fade_ms`, `lesson: coda[j] is M ms, not longer than fade_ms`, j 0-based).
 
 ## The lesson file
 
@@ -44,17 +44,54 @@ python3 tools/capture/advent/lesson.py NN [--sections DIR] [--work DIR] [--out F
 - `points`: 1 to 6 keywords; a segment's `point` (1-based) picks its keyword and its counter `point / N`.
 - `segments`: each has exactly one of
   - `split`: a capture file, played over `[in_ms, out_ms)`;
-  - `grid`: exactly 9 tiles, each `"U"` (the logo's U, still) or `{"file", "in_ms"}` (plays `[in_ms, in_ms + duration_ms)`).
+  - `grid`: exactly 9 tiles, each `"U"` (the logo's U, still) or `{"file", "in_ms"}` (plays `[in_ms, in_ms + duration_ms)`);
+  - `design`: a design-note card (see "Design segments"), which takes no `point`, `body`, `note`, `marks`, `pointers` or `boxes`.
 
-  plus `body` and an optional `note` for the info panel, and an optional `hold_ms`.
+  A split or grid has `point`, `body` and an optional `note` for the info panel; every kind has an optional `hold_ms`.
 - `body` and `note` are each a text, wrapped to the panel, or a list of 1 to 6 texts, each drawn as one line in order and never wrapped; a listed line wider than 328 px is refused.
 - `hold_ms` (integer, at least 0, default 0): after the played span the segment shows its last played frame for `hold_ms` more, with the panel and silence; a grid holds each tile's own last frame. The capture only needs to cover the played span.
 - `marks` (split only, optional): a list of speed marks `{"from_ms", "to_ms", "kind", "label"}`, times in the capture's clock with `in_ms <= from_ms < to_ms <= out_ms`, each starting at or after the previous one's `to_ms`; `kind` is `fast` (two right-pointing triangles, fast-forward) or `slow` (a triangle and a bar, step); `label` is a text of at most 6 characters, e.g. `x2`, `x0.5`. While the played capture time is in `[from_ms, to_ms)` the mark shows in the video area's top-right corner; the hold never shows one.
+- `pointers` (split only, optional): 1 to 2 arrows in the info column, see "Pointers".
+- `boxes` (split only, optional): 1 to 8 outlines in the video area, see "Boxes".
 - A file is a name without `/` or `\` ending in `.mp4`.
 - Every text (`kicker`, `title`, points, bodies, notes, summary keys and bodies) is printable ASCII (space to `~`) and not only spaces.
 - `summary`: 1 to 6 rows, a `key` of at most 19 characters and 520 px, a `body` of at most 52 characters and 1000 px (widths as below).
 - `outro` (optional): a full-screen finale after the summary. `title` is a text in the logo alphabet, shown as a title card with the default tagline `in Unbound` and no kicker; `clips` is a list of 1 to 4 `{"file", "in_ms", "out_ms"}` (`in_ms` at least 0, `out_ms` above `in_ms`, in the capture's clock), each fitted to 1920 × 1080 on black with no info column, speed mark or hold, with the capture's audio or silence when it has none. Every clip must be longer than `fade_ms`.
-- No other key is allowed; `load_lesson` names the first violation (`lesson`, `segments[i]`, `segments[i].grid[j]`, `summary[i]`, `outro` or `outro.clips[j]`).
+- `coda` (optional): a list of 1 to 2 design segments, played after the summary and before the ad, each faded in. A lesson has an `outro` or a `coda`, not both (`lesson: outro and coda exclude each other`).
+- No other key is allowed; `load_lesson` names the first violation (`lesson`, `segments[i]`, `segments[i].grid[j]`, `segments[i].pointers[j]`, `segments[i].boxes[j]`, `segments[i].design`, `segments[i].design.lines[j]`, `segments[i].left`, `segments[i].right`, `summary[i]`, `outro`, `outro.clips[j]` or `coda[j]` and the same suffixes below it).
+
+### Pointers
+
+`"pointers": [{"y": 700, "text": "flag replaces equipped"}, {"y": 820, "text": ["slugs regenerate", "like grenades"]}]`
+
+- `y` is the frame row (0–1079) the arrow points at. A 1536 × 1080 capture fills the video area 1:1, so `y` is the row's centre measured on a capture still.
+- Drawn on the panel in `#8fd6a0`: a filled triangle with its tip at panel (0, y) (frame x 1536) and its base at x 14, from y − 8 to y + 8, and a 2 px line from x 0 to x 36 at y.
+- The text is `#ffffff`, 26 px regular, at x 44; first baseline y + 9, further lines at a 32 px pitch. A string is one line, a list 1 to 2 lines; a line is never wrapped and at most `POINTER_TEXT_W` = 384 − 44 − 12 = 328 px wide.
+- Checks: `y` is an integer; y ≥ the panel text's last baseline + 41 (the pointer text's top, y − 17, stays 24 px under the panel text); the pointer's last baseline is at most 1040; pointers are in increasing `y`, each at least the previous pointer's last baseline + 41.
+
+### Boxes
+
+`"boxes": [{"x": 100, "y": 600, "w": 300, "h": 200, "from_ms": 400, "to_ms": 1200}]`
+
+- Integers in frame pixels, inside the video area: x ≥ 0, y ≥ 0, w ≥ 8, h ≥ 8, x + w ≤ 1536, y + h ≤ 1080.
+- Times as for marks: `in_ms <= from_ms < to_ms <= out_ms` in the capture's clock. Boxes may overlap in time and space.
+- Each is a 4 px `#8fd6a0` outline (`drawbox ... t=4`), drawn after the area is padded and before the marks and the panel, shown while the played capture time is in `[from_ms, to_ms)` with hard cuts; the hold never shows one.
+
+### Design segments
+
+```json
+{"design": {"heading": "design note",
+            "lines": ["arm holds all advanced mobility + flagplay options",
+                      {"text": "no grapple cap", "level": 1, "accent": "... except shenanigans"}]},
+ "left":  {"file": "a.mp4", "in_ms": 100},
+ "right": {"file": "b.mp4", "in_ms": 100},
+ "duration_ms": 5000, "hold_ms": 0}
+```
+
+- `design`, `left`, `right` and `duration_ms` (a positive integer) are required, `hold_ms` optional.
+- `design` has a `heading` (a text) and `lines`: 1 to 6 entries, each a text (level 0) or `{"text", "level"?: 0 | 1 (default 0), "accent"?: text}`.
+- `left` and `right` are `{"file", "in_ms"}` like grid tiles; each plays `[in_ms, in_ms + duration_ms)`. The audio is `left`'s, or silence when it has none.
+- Checks: the last line's baseline is at most 500; every line's right end (its accent's when it has one) is at most x 1760; the heading is at most 1600 px wide.
 
 ## Layout
 
@@ -78,16 +115,28 @@ Speed mark (`mark_<k>_<j>.png`, 320 × 80, transparent): the symbol (each triang
 
 Summary card (1920 × 1080, black): heading `<title> in Unbound` in the logo lettering (`make_title.line_svg`, small outline, white glow) at the title card's tagline size (`PX_PER_UNIT_AT_1080 * TAGLINE_SCALE` px per letter unit), its visible span centred on x 960, baseline 150. Row k (0-based) of n sits at baseline `300 + k * pitch`, pitch 180 for n ≤ 4, else `floor(660 / (n - 1))`; a 1600 × 2 rule `#303840` at x 160, `round(pitch * 7 / 18)` above the baseline; the key at x 200 (48 px bold, green, one line, at most 520 px so it ends 40 px before the body), the body at x 760 (38 px white, one line, at most 1000 px, inside x 1760).
 
+Design card (1920 × 1080, black). The top half is `design_<k>.png` (1920 × 540):
+
+| Element | Size | Colour | Placement |
+|---|---|---|---|
+| heading | 32 px | `#808890` | x 160, baseline 90 |
+| level-0 line | 48 px bold | `#ffffff` | x 160 |
+| level-1 line | 38 px | dash `-` `#b0b8c0` at x 200, text `#ffffff` at x 240 |
+| accent | its line's size and weight | `#8fd6a0` | the text's x + `text_width(text)` + `text_width(" ")` |
+
+Line 0's baseline is 170; each later line's baseline is the previous one plus 64 before a level-0 line, plus 54 before a level-1 line. The heading uses the panel's plain font, not the logo lettering. The bottom half holds `left` in the cell (0, 540) and `right` in (960, 540), each fitted to 956 × 536 and centred in its 960 × 540 cell, so a 2 px black border surrounds each clip. The hold shows each clip's own last frame.
+
 Split: the capture scaled to fit 1536 × 1080 keeping its aspect, centred on black. Grid: tile i in cell (i mod 3, i div 3) at (512 · column, 360 · row), its content fitted to 508 × 356 and centred, so a 2 px black border separates the tiles. A `"U"` tile is `make_title.py U --tagline "" --size 4096x2880`, cropped around the glyph so the U fills about 80 % of the tile's height. A split takes its capture's audio, a grid that of its first file tile; silence without an audio stream or without a file tile.
 
 ## Order and length
 
-Clips: `logo_from.png` (`logo_hold_ms + logo_fade_ms`), `logo.png` (`logo_ms - logo_hold_ms`, crossfaded in over `logo_fade_ms`), `title.png` (`title_ms`), each segment, `summary.png` (`summary_ms`), with an outro `outro_title.png` (`title_ms`) and each outro clip (`out_ms - in_ms`), `ad.png` (`ad_ms`).
-The title, the first segment, every segment whose `point` differs from the previous one, the summary, the outro title card, the first outro clip and the ad join by a `fade_ms` fade through black; a segment with the previous segment's `point` and every outro clip after the first join by a cut. With `fade_ms` 0 every join is a cut.
+Clips: `logo_from.png` (`logo_hold_ms + logo_fade_ms`), `logo.png` (`logo_ms - logo_hold_ms`, crossfaded in over `logo_fade_ms`), `title.png` (`title_ms`), each segment, `summary.png` (`summary_ms`), with an outro `outro_title.png` (`title_ms`) and each outro clip (`out_ms - in_ms`), with a coda each `coda_<j>.mp4` (`duration_ms + hold_ms`), `ad.png` (`ad_ms`).
+The title, the first segment, every design segment, every segment after a design segment, every segment whose `point` differs from the previous one, the summary, the outro title card, the first outro clip, every coda entry and the ad join by a `fade_ms` fade through black; any other segment and every outro clip after the first join by a cut. With `fade_ms` 0 every join is a cut.
 
 ```
 length = logo_ms + title_ms + sum(segments) + summary_ms + ad_ms - (runs + 3) * fade_ms
 ```
 
-`runs` is the number of maximal runs of equal `point` among consecutive segments; a split lasts `out_ms - in_ms`, a grid `duration_ms`, each plus its `hold_ms`.
+`runs` is the number of segments that start a run: the first, every design segment, every segment after a design segment, and every segment whose `point` differs from the previous one (without design segments, the maximal runs of equal `point`). A split lasts `out_ms - in_ms`, a grid or design segment `duration_ms`, each plus its `hold_ms`.
 With an outro the length grows by `title_ms + sum(out_ms - in_ms over its clips) - 2 * fade_ms`.
+With a coda it grows by `sum(coda segments) - len(coda) * fade_ms`, each coda entry lasting `duration_ms + hold_ms`.
