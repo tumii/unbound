@@ -227,7 +227,7 @@ class LoadLessonTest(LoadLessonCase):
         both = self.mutated(lambda d: d["segments"][0].update(grid=grid_segment()["grid"]))
         neither = self.mutated(lambda d: d["segments"][0].pop("split"))
         for data in (both, neither):
-            self.assertEqual(self.error(data), "segments[0]: exactly one of split, grid")
+            self.assertEqual(self.error(data), "segments[0]: exactly one of split, grid, design")
 
     def test_grid_must_have_exactly_nine_tiles(self):
         tile = {"file": "a.mp4", "in_ms": 0}
