@@ -328,6 +328,12 @@ struct SceneAgentSpec {
     ///   the suit's full energy, else `"--agent: invalid energy '<v>'"` / `"invalid --energy
     ///   '<v>'"`. nullopt: full energy. buildSceneSetup applies it.
     std::optional<int> energy_pct;
+    /// `shield=<pct>` (and `--shield` for agents[0]): 0..100, the agent's starting shield as a
+    ///   percent of its spawned shield, else `"--agent: invalid shield '<v>'"` / `"invalid
+    ///   --shield '<v>'"` (the last `--shield` wins). nullopt: full shield, no damage time.
+    ///   buildSceneSetup applies it with the regen gate closed as after a hit at the setup's tick;
+    ///   runSceneReplay closes it again at placement.
+    std::optional<int> shield_pct;
 };
 
 /// \brief A fully parsed scene_viewer invocation: the scene to build (map/suit/loadout/camera/
@@ -760,7 +766,7 @@ struct SceneScript {
 ///   pairs)/ `arm`/`grenade` (`<chassis>:<payload>`
 ///   tokens)/`x`/`y`/`z`/`team`/`yaw`/`pitch`/`flag`/`slot`/ `body`/`effect`/`name`/`armor`
 ///   (1..100, else `"--agent: invalid armor '<v>'"`)/`energy` (0..100, else `"--agent: invalid
-///   energy '<v>'"`), all optional,
+///   energy '<v>'"`)/`shield` (0..100, else `"--agent: invalid shield '<v>'"`), all optional,
 ///   see `SceneAgentSpec`), `--camera free` with `--camera-at`,
 ///   `--look-at`, `--camera-frame` and `--camera-agent`, `--body-color`, `--effect-color` (see
 ///   the `SceneScript` fields of those names for their errors), `--spawn-xy <x_mm>,<y_mm>[,<z_mm>]`
@@ -775,7 +781,9 @@ struct SceneScript {
 ///   banner, so flag order does not matter),
 ///   `--killcam-label` (see the `SceneScript` fields), the ego's `--armor <pct>` (an integer in
 ///   1..100, else `"invalid --armor '<v>'"`) and `--energy <pct>` (an integer in 0..100, else
-///   `"invalid --energy '<v>'"`), copied into `agents[0].armor_pct`/`energy_pct`, and
+///   `"invalid --energy '<v>'"`), copied into `agents[0].armor_pct`/`energy_pct`, the ego's
+///   `--shield <pct>` (an integer in 0..100, else `"invalid --shield '<v>'"`), copied into
+///   `agents[0].shield_pct`, and
 ///   `--ego-flag <team>` (an integer in 0..4, else `"invalid --ego-flag '<v>'"`), copied into
 ///   `agents[0].flag_team` with the same meaning as `--agent flag=` (each of the three: the
 ///   last occurrence wins), the `aim_point` action (see

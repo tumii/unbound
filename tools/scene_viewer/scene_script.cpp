@@ -495,6 +495,12 @@ std::variant<SceneAgentSpec, std::string> parseAgentSpec(std::string_view value)
                 return "--agent: invalid energy '" + std::string(val) + "'";
             }
             spec.energy_pct = static_cast<int>(*n);
+        } else if (key == "shield") {
+            auto const n = parseI64(std::string(val));
+            if (!n || *n < 0 || *n > 100) {
+                return "--agent: invalid shield '" + std::string(val) + "'";
+            }
+            spec.shield_pct = static_cast<int>(*n);
         } else {
             return "--agent: unknown key '" + std::string(key) + "'";
         }
@@ -569,6 +575,7 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
     std::optional<std::uint8_t> ego_slot;
     std::optional<int> ego_armor_pct;
     std::optional<int> ego_energy_pct;
+    std::optional<int> ego_shield_pct;
     int ego_flag_team = 0;
     bool camera_given = false;
     std::vector<SceneAgentSpec> scripted_agents;
@@ -683,6 +690,10 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
             auto const n = parseI64(std::string(value));
             if (!n || *n < 0 || *n > 100) return "invalid --energy '" + std::string(value) + "'";
             ego_energy_pct = static_cast<int>(*n);
+        } else if (flag == "--shield") {
+            auto const n = parseI64(std::string(value));
+            if (!n || *n < 0 || *n > 100) return "invalid --shield '" + std::string(value) + "'";
+            ego_shield_pct = static_cast<int>(*n);
         } else if (flag == "--ego-flag") {
             auto const n = parseI64(std::string(value));
             if (!n || *n < 0 || *n > 4) return "invalid --ego-flag '" + std::string(value) + "'";
@@ -1215,6 +1226,7 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
     ego.name = script.name;
     ego.armor_pct = ego_armor_pct;
     ego.energy_pct = ego_energy_pct;
+    ego.shield_pct = ego_shield_pct;
     ego.flag_team = ego_flag_team;
     script.agents.clear();
     script.agents.push_back(ego);
