@@ -130,11 +130,13 @@ LiveBeam buildLiveBeam(PreviewOverlayInputs const& inputs, FrameScene const& sce
     return out;
 }
 
-/// \brief buildPreviewOverlays' grapple aim help, or nullopt when it is not shown.
-std::optional<GrappleAimOverlay> buildGrappleAimPart(PreviewOverlayInputs const& inputs) {
-    if (!inputs.ego_has_body) return std::nullopt;
+/// \brief The grapple aim help of `subject` aiming at `aim_target`, or nullopt when it is not
+///   shown (`previewGrappleAim` has no value).
+std::optional<GrappleAimOverlay> buildGrappleAimPart(
+    WorldState const& world, GameMap const& map, PlayerState const& subject,
+    std::optional<Vec3Point<ExactLength>> const& aim_target) {
     std::optional<GrappleAimPreview> const preview =
-        previewGrappleAim(*inputs.world, *inputs.map, inputs.ego, inputs.held.aim_target);
+        previewGrappleAim(world, map, subject, aim_target);
     if (!preview.has_value()) return std::nullopt;
     GrappleAimOverlay overlay;
     overlay.path_mm.reserve(preview->path.size());
@@ -255,7 +257,10 @@ RenderColor markerBeamColor(DeployableState const& turret, FrameScene const& sce
 PreviewOverlays buildPreviewOverlays(PreviewOverlayInputs const& inputs, FrameScene const& scene,
                                      ColorPalette const& palette) {
     PreviewOverlays out;
-    out.grapple_aim = buildGrappleAimPart(inputs);
+    if (inputs.ego_has_body) {
+        out.grapple_aim =
+            buildGrappleAimPart(*inputs.world, *inputs.map, inputs.ego, inputs.held.aim_target);
+    }
     std::vector<StructurePrimitive> const deployable_solids =
         deployableSolids(inputs.world->deployables);
     SolidSet const solids{*inputs.map, deployable_solids};
@@ -295,9 +300,11 @@ PreviewOverlays const& PreviewOverlayCache::update(PreviewFrame const& frame,
         m_valid && same_palette && sameEgoColors(m_ego_colors, scene.ego_colors);
     bool const path_stale = want_path && !(same_tick && same_color && m_path.has_value() &&
                                            sameMovementKeys(m_held, frame.held));
-    bool const want_grapple_aim = frame.ego_has_body &&
-                                  frame.ego.live.arm.item == ArmItem::k_grapple &&
-                                  frame.ego.live.arm.charge_ns > 0 * ns;
+    auto const charges_grapple = [](PlayerState const& agent) {
+        return agent.live.arm.item == ArmItem::k_grapple && agent.live.arm.charge_ns > 0 * ns;
+    };
+    bool const want_grapple_aim =
+        frame.first_person_follow.has_value() || (frame.ego_has_body && charges_grapple(frame.ego));
     m_overlays = PreviewOverlays{};
     if (path_stale || want_laser || want_grapple_aim) {
         WorldState const world = previewWorld(frame);
@@ -311,7 +318,21 @@ PreviewOverlays const& PreviewOverlayCache::update(PreviewFrame const& frame,
         inputs.path_subject = frame.ego;
         inputs.show_path = true;
         inputs.presentation = frame.presentation;
-        if (want_grapple_aim) m_overlays.grapple_aim = buildGrappleAimPart(inputs);
+        if (want_grapple_aim) {
+            if (frame.first_person_follow.has_value()) {
+                auto const followed =
+                    std::ranges::find_if(world.agents, [&frame](PlayerState const& agent) {
+                        return agent.spawn.agent_id == *frame.first_person_follow;
+                    });
+                if (followed != world.agents.end() && charges_grapple(*followed)) {
+                    m_overlays.grapple_aim = buildGrappleAimPart(world, *frame.map, *followed,
+                                                                 followed->live.look.aim_target);
+                }
+            } else {
+                m_overlays.grapple_aim =
+                    buildGrappleAimPart(world, *frame.map, frame.ego, frame.held.aim_target);
+            }
+        }
         if (path_stale) {
             std::vector<StructurePrimitive> const deployable_solids =
                 deployableSolids(world.deployables);
