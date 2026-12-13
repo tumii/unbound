@@ -694,7 +694,7 @@ class Renderer3d final : public Renderer {
                 render::drawFlagMarker3d(cam, ui_w, ui_h, toVec3(pose.pole_bottom),
                                          toVec3(pose.pole_top), marker_color, label);
             }
-            if (s.ego_has_body && s.grapple_aim.has_value() && !s.grapple_aim->orb.has_value() &&
+            if (s.grapple_aim.has_value() && !s.grapple_aim->orb.has_value() &&
                 s.grapple_aim->path_mm.size() >= 2) {
                 Vec3d const& end = s.grapple_aim->path_mm.back();
                 render::drawGrappleNoAttachMark3d(cam, ui_w, ui_h, Vec3{end.x, end.y, end.z});
@@ -2147,7 +2147,20 @@ class Renderer3d final : public Renderer {
             if (s.grapple_aim.has_value() && !s.grapple_aim->path_mm.empty()) {
                 Vec3 start_mm{s.grapple_aim->path_mm[0].x, s.grapple_aim->path_mm[0].y,
                               s.grapple_aim->path_mm[0].z};
-                if (s.ego_has_body && s.ego.live.arm.item == ArmItem::k_grapple) {
+                RenderAgent const* followed = nullptr;
+                if (subject == render::FirstPersonSubject::k_followed) {
+                    for (RenderAgent const& agent : s.agents) {
+                        if (isFollowedSubject(subject, s, agent.state)) {
+                            followed = &agent;
+                            break;
+                        }
+                    }
+                }
+                if (followed != nullptr && followed->state.live.arm.item == ArmItem::k_grapple) {
+                    start_mm = render::grappleLauncherFront(
+                        followed->state, followed->presentation, agentAim(s, followed->state),
+                        frame_tick, agentMotion(s, subject, followed->state));
+                } else if (s.ego_has_body && s.ego.live.arm.item == ArmItem::k_grapple) {
                     start_mm = render::grappleLauncherFront(s.ego, s.ego_presentation, ego_aim,
                                                             frame_tick, ego_motion);
                 }
