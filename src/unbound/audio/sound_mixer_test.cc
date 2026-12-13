@@ -757,6 +757,67 @@ TEST(SoundMixerVoiceLineTest, ASpeakerApproachingTheListenerRaisesThePitch) {
     EXPECT_LT(approaching, still) << "a higher pitch finishes the clip sooner";
 }
 
+// ---- voice banks --------------------------------------------------------------------
+
+VoiceBanks threeBanks(float l0, float l1, float l2) {
+    VoiceBanks banks;
+    float const levels[] = {l0, l1, l2};
+    static_assert(k_voice_bank_count == 3);
+    for (std::size_t b = 0; b < k_voice_bank_count; ++b) {
+        banks[b][static_cast<std::size_t>(VoiceLineId::k_shazbot)] =
+            constantClip(k_rate, 100 * k_ms, levels[b]);
+    }
+    return banks;
+}
+
+SoundEvent radioLineInBank(std::uint8_t bank) {
+    SoundEvent e = voiceLineEvent(VoicePlacement::k_radio, k_speaker);
+    e.voice_bank = bank;
+    return e;
+}
+
+TEST(SoundMixerVoiceBankTest, EachBankPlaysItsOwnClip) {
+    VoiceBanks const banks = threeBanks(0.1F, 0.2F, 0.4F);
+    auto const peak_of = [&](std::uint8_t bank) {
+        SoundMixer mixer(k_rate, banks);
+        mixer.push(radioLineInBank(bank));
+        return peakAbs(mixer.renderChunk(k_t0, 50 * k_ms));
+    };
+    float const p0 = peak_of(0);
+    ASSERT_GT(p0, 0.0F);
+    ASSERT_LT(peak_of(2), 1.0F);
+    EXPECT_NEAR(peak_of(1) / p0, 2.0F, 1e-3F);
+    EXPECT_NEAR(peak_of(2) / p0, 4.0F, 1e-3F);
+}
+
+TEST(SoundMixerVoiceBankTest, AnOutOfRangeBankIsDropped) {
+    VoiceBanks const banks = threeBanks(0.1F, 0.2F, 0.4F);
+    for (std::size_t bank : {k_voice_bank_count, std::size_t{255}}) {
+        SoundMixer mixer(k_rate, banks);
+        mixer.push(radioLineInBank(static_cast<std::uint8_t>(bank)));
+        EXPECT_TRUE(mixer.oneShotVoices().empty()) << bank;
+        EXPECT_TRUE(allZero(mixer.renderChunk(k_t0, 50 * k_ms))) << bank;
+    }
+}
+
+TEST(SoundMixerVoiceBankTest, ALineMissingFromItsBankDoesNotFallBackToAnother) {
+    SoundMixer mixer(k_rate, bankOf(constantClip(k_rate, 100 * k_ms)));
+    mixer.push(radioLineInBank(2));
+    EXPECT_TRUE(mixer.oneShotVoices().empty());
+    EXPECT_TRUE(allZero(mixer.renderChunk(k_t0, 50 * k_ms)));
+}
+
+TEST(SoundMixerVoiceBankTest, TheDefaultBankIsBankZero) {
+    VoiceBanks const banks = threeBanks(0.1F, 0.2F, 0.4F);
+    SoundMixer by_default(k_rate, banks);
+    by_default.push(voiceLineEvent(VoicePlacement::k_radio, k_speaker));
+    SoundMixer bank_zero(k_rate, banks);
+    bank_zero.push(radioLineInBank(0));
+    std::vector<float> const a = by_default.renderChunk(k_t0, 50 * k_ms);
+    EXPECT_FALSE(allZero(a));
+    EXPECT_EQ(a, bank_zero.renderChunk(k_t0, 50 * k_ms));
+}
+
 TEST(SoundMixerVoiceLineTest, AClipAtAnotherRatePlaysForItsResampledDuration) {
     int const clip_rate = k_rate / 2;
     std::size_t const clip_samples = static_cast<std::size_t>(clip_rate) / 10;  // 100 ms
