@@ -472,9 +472,9 @@ Args stillArgs(std::string_view until_ms, Args const& extra) {
         extra);
 }
 
-TEST(RunSceneReplay, StagedShieldsAreExactAtStartAndHoldTwoSecondsIn) {
+TEST(RunSceneReplay, StagedShieldsAreExactAtStartAndHoldUntilTheRegenDelay) {
     SceneReplayArgs const args =
-        parsed(stillArgs("2100", {"--shield", "0", "--agent",
+        parsed(stillArgs("3100", {"--shield", "0", "--agent",
                                   "suit=medium,team=2,x=6000,y=0,name=Bravo,shield=40"}));
     GameMap const map = resolveSceneMap(args.script.map_name);
     installLoadoutChoices();
@@ -485,9 +485,10 @@ TEST(RunSceneReplay, StagedShieldsAreExactAtStartAndHoldTwoSecondsIn) {
 
     SceneReplayResult const result = run(args, "staged_shield");
     replay::ReplayReader reader(replay::decodeReplay(readBytes(result.file)));
-    NanosecondI64 const later = reader.start() + fromNanos(2'000'000'000);
+    // The last recorded world the header promises the staged shield for.
+    NanosecondI64 const later =
+        reader.start() + k_shield_regen_delay - fromNanos(k_physics_tick_ns);
     ASSERT_LE(later, reader.end());
-    ASSERT_LT(later, reader.start() + k_shield_regen_delay - fromNanos(k_physics_tick_ns));
     for (NanosecondI64 const t : {reader.start(), later}) {
         WorldState const world = reader.worldAt(t);
         for (std::uint64_t id : {0U, 1U}) {
@@ -499,16 +500,18 @@ TEST(RunSceneReplay, StagedShieldsAreExactAtStartAndHoldTwoSecondsIn) {
     }
 }
 
-// Smoke: a still medium at 20 % armor with no shield records shield 0 for 4 s.
-TEST(RunSceneReplay, StillMediumWithZeroShieldRecordsZeroShieldForFourSeconds) {
+// Smoke: a still medium at 20 % armor with no shield records shield 0 through the promised
+// window, the recording's first k_shield_regen_delay - 10 ms.
+TEST(RunSceneReplay, StillMediumWithZeroShieldRecordsZeroShieldUntilTheRegenDelay) {
     SceneReplayArgs const args = parsed(with(
         {"--out", "zero_shield.replay.ubd", "--map", "t2_katabatic", "--mode", "ctf", "--spawn-xy",
-         "0,0", "--suit", "medium", "--ego-team", "1", "--name", "Alpha", "--until", "4000"},
+         "0,0", "--suit", "medium", "--ego-team", "1", "--name", "Alpha", "--until", "3100"},
         {"--armor", "20", "--shield", "0"}));
     SceneReplayResult const result = run(args, "zero_shield");
     replay::ReplayReader reader(replay::decodeReplay(readBytes(result.file)));
-    ASSERT_GE(reader.end() - reader.start(), fromNanos(3'990'000'000));
-    for (NanosecondI64 t = reader.start(); t <= reader.end(); t += fromNanos(k_physics_tick_ns)) {
+    NanosecondI64 const last = reader.start() + k_shield_regen_delay - fromNanos(k_physics_tick_ns);
+    ASSERT_LE(last, reader.end());
+    for (NanosecondI64 t = reader.start(); t <= last; t += fromNanos(k_physics_tick_ns)) {
         PlayerState const* ego = agentOf(reader.worldAt(t), 0);
         ASSERT_NE(ego, nullptr) << toNanos(t);
         ASSERT_EQ(ego->live.vitals.shield, 0) << "at " << toNanos(t);
