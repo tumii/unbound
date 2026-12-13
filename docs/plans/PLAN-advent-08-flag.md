@@ -44,7 +44,7 @@ To give the medium low health, `scene_replay` and `scene_viewer` get a starting-
   - `SceneAgentSpec` has `armor_pct` (1..100) and `energy_pct` (0..100) (`scene_script.hpp`, around line 323). `buildSceneSetup` scales the spawned value right after `makeSpawnState` (`scene_runner.cpp`, around line 237).
   - Nothing sets the shield. A spawned agent has full shield and `vitals.last_damage == nullopt`.
 - **Why `armor=` alone does not make low health:** `stepShield` (`src/unbound/physics/vitals_step.hpp`) holds a never-damaged agent's regen gate open from tick 0. A shield lowered without a damage time therefore refills within about 3.5 s.
-  - With a recorded `last_damage`, regen starts `k_shield_regen_delay` after it and ramps up.
+  - With a recorded `last_damage`, regen starts `k_shield_regen_delay` after it (`unbound/game/shield.hpp`, 3 s) and ramps up.
   - `vitals.last_damage` is `std::optional<TickPoint>`. The hurt ring (`render/hurt_ring.hpp`) reads it and fades within `k_hurt_ring_duration_ns`.
 - **`runSceneReplay`** (`tools/scene_replay/scene_replay_run.hpp`, around line 80):
   - it builds the setup, pre-rolls the host until live (about 3 s of host ticks), then calls `placeAgent` for every body of `setup.world.agents`, and then records;
@@ -182,14 +182,21 @@ Each file starts with a `#` comment line in the style of `s1b_tp.track.ubd`. Key
 - `s2a_tp.track.ubd`: `follow @0 0 eye 3500,1000,1500 at 0,1500,900 fov 70`, plus the same two speed lines. The eye is 3.5 m to the medium's right, 1 m ahead and 1.5 m up, and looks at a point 1.5 m ahead and 0.9 m up. It watches the arm reach forward to the flag from the side.
 - `s2b.track.ubd`: `pose @0 eye -173000,-134600,115000 at -189000,-134600,108000 fov 70`.
   - The eye is 16 m east of the line from the defender to the drop, about 10 m over the ground; the grid reads 101–109 m around it.
-  - The defender, 10.7 m south of centre, and the drop, 10.7 m north, sit 33.8° off centre, inside the 44.9° horizontal half-angle.
+  - The defender, 10.7 m south of centre, and the drop, 10.7 m north, sit 33.8° off centre (the half-angle is 35°, not the 44.9° first assumed; the review applied the 6 m fallback).
 - `s2c.track.ubd`: `pose @0 eye -179500,-140000,115000 at -179500,-118000,107500 fov 70`.
   - The eye is south of the action, about 14 m over the ground (the grid reads 101 m at (−180, −140)).
   - Bearings from centre: the runner at 6500, 12° left; the thrown flag's rest, 15° right; the runner's start at (−185412, −105700), 10° left, far.
 - `s3c_pov.track.ubd`: `pov @0 2`. The rail light in first person, with its weapons element.
-- `s3c.track.ubd`: `pose @0 eye -168300,-143000,116000 at -183600,-133500,108000 fov 70`, `speed @7400 200 ramp 200`, `speed @10600 100 ramp 200`.
-  - The eye is 18 m off the midpoint of the shooter–drop line, perpendicular to it. Both ends sit 37.7° off centre.
-  - The eye is 17.7 m beside the team-1 building's axis, outside it.
+- `s3c.track.ubd`: `pose @0 eye -205768,-119804,132000 at -183650,-133472,108000 fov 70`, `speed @7400 200 ramp 200`, `speed @10600 100 ramp 200`.
+  - **fov is horizontal** (`src/unbound/render/fov.hpp`). At 1536x1080 the horizontal half-angle is 35° and the vertical one 26.2°.
+  - The eye sits 26 m north-west of the midpoint M of the shooter–drop line, along its perpendicular (−0.8507, 0.5257). That is the side away from the team-1 building, so the building lies behind the shooter as background: its nearest door is 44 m from the eye, and the shooter is 29.5 m away.
+  - Bearings from the view centre (bearing −31.7°):
+    - the shooter (−190967, −145313): 28.2° right, about x 1356;
+    - the drop (−176333, −121631): 28.2° left, about x 180.
+  - The light walks from right to left across the frame, and the medium dies at the drop.
+  - Ground under the eye: about 122 m on the round-1 grid (116.4 at (−200, −120), 136.0 at (−220, −120)), so the eye is about 10 m up.
+  - Both sight lines stay at least 4 m above the grid: about 119 m over ground of 115 m toward the shooter, and 119 m over 112.5 m toward the drop.
+  - Pitch to M: −42.7°.
 
 Bearings and clearances come from the runway's round-1 terrain grid (20 m) and the building frame (round 9), not from a render. The stills below are the check.
 
@@ -269,11 +276,13 @@ They are measured the way the F badge was in `throw.sh`'s review: the row's lit 
   - `c2c` at raw 1350: the medium falling and the runner in frame;
   - `c2c` at raw 3200: the thrown flag in flight or on the ground beside the runner;
   - `c3c_pov` at raw 400: the railgun row in the weapons element and the medium ahead;
+  - `c3c` at raw 1600: the rail light in the right part of the frame and the medium in the left part, both in the open and clear of the building;
   - `c3c` at raw 4206: the light standing over the flag on the ground.
 - **Framing fallbacks** (no question needed; each one applied goes into `SCENES.md`, and no other number changes):
   - `c2a_tp` shows the arm hidden behind the body: mirror the eye to `-3500,1000,1500`.
   - `c2b`, `c2c` or `c3c` cuts a named subject at the frame edge: move the eye 6 m back along the line from the look point, keeping its z.
   - The eye is inside terrain: raise the eye z by 8000.
+  - For `c3c` (new eye), the shooter or the drop is cut at an edge: move the eye 6 m further out along (−0.8507, 0.5257) to (−210872, −116650), keeping z 132000. The hill there rises toward 136 m: if that puts the eye in terrain, use z 140000.
   - `c3c_pov` shows agent 0's weapons element instead of the rail light's: keep the capture, write "rail row: not available" in place of the rectangle, and file a low issue on `pov <id>` HUD following.
 - No file outside the six C++ files and `tools/capture/advent/08/` changes. `tools/run_tests.sh` and the three merge-gate scripts exit 0.
 
@@ -294,8 +303,8 @@ They are measured the way the F badge was in `throw.sh`'s review: the row's lit 
 `runSceneReplay` (`scene_replay_run.hpp`), any mode, a short scene with no damage:
 - With `--shield 0` (and with `shield=40` on a second agent), the first recorded world shows each staged shield exactly.
 - Both shields are unchanged at the recorded world 2 s in (gate closed: placement's tick plus `k_shield_regen_delay` lies later).
-- Without the key, the file, trace and digest equal those of today's build (the existing equality tests hold).
-- Smoke: a ctf scene of a medium with `--armor 20 --shield 0` holding still for 4 s records shield 0 for all 4 s.
+- Without the key nothing changes: the existing `runSceneReplay` tests pass unmodified.
+- Smoke: a ctf scene of a medium with `--armor 20 --shield 0` that stands still records shield 0 in every world of the recording's first `k_shield_regen_delay` − 10 ms, and armour equal to `llround(full × 20 / 100)` throughout.
 
 Do not test the hurt ring, the exact regen ramp, or the scene numbers of `flag.sh`; the script's checks pin those.
 
