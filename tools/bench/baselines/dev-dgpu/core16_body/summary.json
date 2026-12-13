@@ -1,0 +1,321 @@
+{
+ "source": "scene_viewer",
+ "threads": [
+  {
+   "name": "main",
+   "frames": 300,
+   "budget_us": null,
+   "over_budget": 0,
+   "slow_frames": 0,
+   "frame_us": {
+    "mean": 2146.25,
+    "p50": 2100.1499999999996,
+    "p95": 2440.8,
+    "p99": 2499.45,
+    "max": 2579.0
+   },
+   "scopes": [
+    {
+     "name": "render.cameras",
+     "depth": 0,
+     "calls": 300,
+     "frames_with": 300,
+     "total_us": 5552.9,
+     "share": 0.0083,
+     "per_frame_us": {
+      "mean": 17.5,
+      "p50": 16.65,
+      "p95": 22.7,
+      "p99": 25.75,
+      "max": 29.25
+     }
+    },
+    {
+     "name": "render.trails",
+     "depth": 0,
+     "calls": 300,
+     "frames_with": 300,
+     "total_us": 18.2,
+     "share": 0.0,
+     "per_frame_us": {
+      "mean": 0.1,
+      "p50": 0.1,
+      "p95": 0.1,
+      "p99": 0.1,
+      "max": 0.1
+     }
+    },
+    {
+     "name": "render.body_motion",
+     "depth": 0,
+     "calls": 300,
+     "frames_with": 300,
+     "total_us": 16595.2,
+     "share": 0.0248,
+     "per_frame_us": {
+      "mean": 53.1,
+      "p50": 50.3,
+      "p95": 66.75,
+      "p99": 75.80000000000001,
+      "max": 88.80000000000001
+     }
+    },
+    {
+     "name": "render.hud",
+     "depth": 0,
+     "calls": 300,
+     "frames_with": 300,
+     "total_us": 1842.9,
+     "share": 0.0028,
+     "per_frame_us": {
+      "mean": 5.8,
+      "p50": 5.55,
+      "p95": 7.699999999999999,
+      "p99": 9.1,
+      "max": 10.85
+     }
+    },
+    {
+     "name": "render.imgui",
+     "depth": 0,
+     "calls": 300,
+     "frames_with": 300,
+     "total_us": 295.9,
+     "share": 0.0004,
+     "per_frame_us": {
+      "mean": 0.9,
+      "p50": 0.9,
+      "p95": 1.15,
+      "p99": 1.25,
+      "max": 1.7
+     }
+    },
+    {
+     "name": "render.world",
+     "depth": 0,
+     "calls": 300,
+     "frames_with": 300,
+     "total_us": 638153.3,
+     "share": 0.9549,
+     "per_frame_us": {
+      "mean": 2051.1,
+      "p50": 2009.15,
+      "p95": 2325.1000000000004,
+      "p99": 2365.55,
+      "max": 2405.6000000000004
+     }
+    },
+    {
+     "name": "render.deployables_flags",
+     "depth": 1,
+     "calls": 300,
+     "frames_with": 300,
+     "total_us": 32.3,
+     "share": 0.0,
+     "per_frame_us": {
+      "mean": 0.1,
+      "p50": 0.1,
+      "p95": 0.1,
+      "p99": 0.2,
+      "max": 0.44999999999999996
+     }
+    },
+    {
+     "name": "render.agents",
+     "depth": 1,
+     "calls": 300,
+     "frames_with": 300,
+     "total_us": 250329.1,
+     "share": 0.3746,
+     "per_frame_us": {
+      "mean": 789.45,
+      "p50": 768.5,
+      "p95": 927.85,
+      "p99": 976.35,
+      "max": 1017.8
+     }
+    },
+    {
+     "name": "render.ego",
+     "depth": 1,
+     "calls": 600,
+     "frames_with": 300,
+     "total_us": 6749.0,
+     "share": 0.0101,
+     "per_frame_us": {
+      "mean": 21.2,
+      "p50": 20.25,
+      "p95": 25.799999999999997,
+      "p99": 28.75,
+      "max": 32.2
+     }
+    },
+    {
+     "name": "render.debris",
+     "depth": 1,
+     "calls": 300,
+     "frames_with": 300,
+     "total_us": 1580.8,
+     "share": 0.0024,
+     "per_frame_us": {
+      "mean": 4.25,
+      "p50": 4.0,
+      "p95": 5.55,
+      "p99": 6.2,
+      "max": 8.05
+     }
+    },
+    {
+     "name": "render.jet_trails",
+     "depth": 1,
+     "calls": 300,
+     "frames_with": 300,
+     "total_us": 22.3,
+     "share": 0.0,
+     "per_frame_us": {
+      "mean": 0.1,
+      "p50": 0.1,
+      "p95": 0.1,
+      "p99": 0.1,
+      "max": 0.1
+     }
+    },
+    {
+     "name": "render.overlays",
+     "depth": 1,
+     "calls": 300,
+     "frames_with": 300,
+     "total_us": 19.4,
+     "share": 0.0,
+     "per_frame_us": {
+      "mean": 0.1,
+      "p50": 0.1,
+      "p95": 0.1,
+      "p99": 0.1,
+      "max": 0.1
+     }
+    },
+    {
+     "name": "render.projectiles",
+     "depth": 1,
+     "calls": 300,
+     "frames_with": 300,
+     "total_us": 53.9,
+     "share": 0.0001,
+     "per_frame_us": {
+      "mean": 0.2,
+      "p50": 0.2,
+      "p95": 0.2,
+      "p99": 0.3,
+      "max": 0.45
+     }
+    },
+    {
+     "name": "render.explosions",
+     "depth": 1,
+     "calls": 300,
+     "frames_with": 300,
+     "total_us": 9.8,
+     "share": 0.0,
+     "per_frame_us": {
+      "mean": 0.0,
+      "p50": 0.0,
+      "p95": 0.0,
+      "p99": 0.05,
+      "max": 0.1
+     }
+    },
+    {
+     "name": "render.test_lights",
+     "depth": 1,
+     "calls": 300,
+     "frames_with": 300,
+     "total_us": 12.2,
+     "share": 0.0,
+     "per_frame_us": {
+      "mean": 0.0,
+      "p50": 0.0,
+      "p95": 0.1,
+      "p99": 0.1,
+      "max": 0.1
+     }
+    },
+    {
+     "name": "render.local_lights",
+     "depth": 1,
+     "calls": 300,
+     "frames_with": 300,
+     "total_us": 42.0,
+     "share": 0.0001,
+     "per_frame_us": {
+      "mean": 0.1,
+      "p50": 0.1,
+      "p95": 0.2,
+      "p99": 0.2,
+      "max": 0.30000000000000004
+     }
+    },
+    {
+     "name": "render.gpu",
+     "depth": 1,
+     "calls": 300,
+     "frames_with": 300,
+     "total_us": 379041.0,
+     "share": 0.5672,
+     "per_frame_us": {
+      "mean": 1235.1,
+      "p50": 1217.6,
+      "p95": 1360.8000000000002,
+      "p99": 1373.55,
+      "max": 1415.9499999999998
+     }
+    },
+    {
+     "name": "render.passes",
+     "depth": 2,
+     "calls": 300,
+     "frames_with": 300,
+     "total_us": 63927.7,
+     "share": 0.0957,
+     "per_frame_us": {
+      "mean": 185.65,
+      "p50": 168.65,
+      "p95": 307.35,
+      "p99": 325.35,
+      "max": 340.29999999999995
+     }
+    },
+    {
+     "name": "render.submit",
+     "depth": 2,
+     "calls": 300,
+     "frames_with": 300,
+     "total_us": 314459.8,
+     "share": 0.4705,
+     "per_frame_us": {
+      "mean": 1046.05,
+      "p50": 1045.95,
+      "p95": 1056.15,
+      "p99": 1063.3,
+      "max": 1070.25
+     }
+    },
+    {
+     "name": "render.gpu_wait",
+     "depth": 3,
+     "calls": 300,
+     "frames_with": 300,
+     "total_us": 308636.8,
+     "share": 0.4618,
+     "per_frame_us": {
+      "mean": 1027.8,
+      "p50": 1028.15,
+      "p95": 1035.85,
+      "p99": 1045.35,
+      "max": 1048.85
+     }
+    }
+   ]
+  }
+ ]
+}

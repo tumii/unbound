@@ -66,6 +66,7 @@ Resuming follows the same binding the other way round: a coder resumes only afte
 Two Bazel commands in one worktree restart each other's server, so the orchestrator builds there only when no agent does, and a bench criterion gets a slot of its own.
 
 CPU perf gate: after a merge that changes code under `src/` or `unbound/`, the orchestrator runs `python3 tools/bench/perf_gate.py check dev` on `main` in a slot of its own (no agent builds). Exit 0 passes. Exit 1 (a scope regressed past both thresholds on its mean) makes the regression the next task, like a red suite: fix forward through a coder or revert. Exit 3 (another CPU or a busy machine) is retried when the machine is quiet. A merge that is meant to move costs (a speed-up, or a deliberate new cost the plan accepts) re-records with `perf_gate.py record dev` and commits `tools/bench/baselines/dev/` in the same doc commit.
+GPU perf gate: after a merge that changes `src/unbound/render/`, `src/unbound/app/offscreen_renderer.*`, `tools/scene_viewer/` or `maps/`, the orchestrator runs `python3 tools/bench/perf_gate.py check dev --render igpu`, then `--render dgpu`, on `main` outside the sandbox (it needs `/dev/dri`), in a slot of its own. Exit codes as for the CPU gate; a deliberate cost change re-records `dev-igpu` and `dev-dgpu` and commits `tools/bench/baselines/dev-igpu/` and `dev-dgpu/`.
 Agents' hand-backs sometimes never arrive; the orchestrator then reads the branch and runs the gate itself instead of waiting.
 
 ## The pairs

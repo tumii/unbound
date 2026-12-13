@@ -1,0 +1,7 @@
+{
+ "cpu": "AMD Ryzen 7 7800X3D 8-Core Processor",
+ "nproc": 16,
+ "gpu": "AMD Radeon RX 7700 XT (RADV NAVI32) (radv)",
+ "frames": 300,
+ "runs": 3
+}
