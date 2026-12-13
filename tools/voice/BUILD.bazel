@@ -10,6 +10,13 @@ py_library(
     visibility = ["//visibility:public"],
 )
 
+# Generates one faction's stand-in voice pack with Kokoro; the pure parts are importable without it.
+py_library(
+    name = "generate_standin",
+    srcs = ["generate_standin.py"],
+    imports = ["."],
+)
+
 # Shipped as a plain file in the dist packages.
 exports_files(["import_t2_voices.py"])
 
