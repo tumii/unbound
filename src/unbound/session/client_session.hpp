@@ -178,15 +178,15 @@ namespace unbound {
 ///   `voice_buffer` (nullable: no voice requests) carries the player's VoiceRequests; a new
 ///   request_id is handled once. It is sent as a reliable k_voice_call; each received k_voice_line
 ///   that is voiceDeliveryShown publishes voiceChatLine through publishChatLine and pushes its
-///   voiceLineSound over the client's current world agents to the live spool's sounds; any other
-///   is dropped (no chat line, no sound).
-///   `poll_buffer` (nullable: no poll actions) carries the player's PollActionRequests; a new
-///   request_id is handled once and sent to the server as a reliable k_poll_action. Each received
-///   k_poll_state is published as `SessionView::poll` with the receive time. The handshake
-///   Welcome, a k_session_info naming a new map, and a main-loop Welcome that is a reconnect or
-///   a map change (WelcomeAdoption::was_reconnect / was_map_change) publish an empty poll until
-///   the next k_poll_state arrives; any other Welcome (a spawn or respawn) keeps the published
-///   poll and its receive time.
+///   voiceLineSound over the client's current world agents and published scoreboard rows to the
+///   live spool's sounds; any other is dropped (no chat line, no sound). `poll_buffer` (nullable:
+///   no poll actions) carries the player's PollActionRequests; a new request_id is handled once and
+///   sent to the server as a reliable k_poll_action. Each received k_poll_state is published as
+///   `SessionView::poll` with the receive time. The handshake Welcome, a k_session_info naming a
+///   new map, and a main-loop Welcome that is a reconnect or a map change
+///   (WelcomeAdoption::was_reconnect / was_map_change) publish an empty poll until the next
+///   k_poll_state arrives; any other Welcome (a spawn or respawn) keeps the published poll and its
+///   receive time.
 void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                      SnapshotBuffer<SessionView>* session_view_buffer,
                      SnapshotBuffer<RespawnRequest>* respawn_buffer,

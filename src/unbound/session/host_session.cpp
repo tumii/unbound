@@ -448,8 +448,9 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
         for (VoiceDelivery const& delivery : host.takeLocalVoiceLines()) {
             publishChatLine(voiceChatLine(delivery), host_now_ns, &chat_ring, &session_view,
                             delivery.call);
-            spool.liveSounds()->push(
-                voiceLineSound(delivery, host.state().agents, host_now_ns, spool.live_epoch_ns));
+            spool.liveSounds()->push(voiceLineSound(delivery, host.state().agents,
+                                                    *session_view.current().stats, host_now_ns,
+                                                    spool.live_epoch_ns));
         }
         // Match state + announcements for the local ego: the host never sends
         // itself a k_match_event, so it drains the server's own set.
