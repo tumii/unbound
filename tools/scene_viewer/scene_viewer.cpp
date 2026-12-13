@@ -84,6 +84,8 @@
 #include "unbound/kinematics/constraint.hpp"
 #include "unbound/kinematics/knowledge.hpp"
 #include "unbound/kinematics/presentation_fold.hpp"
+#include "unbound/profile/capture_json.hpp"
+#include "unbound/profile/thread_profile.hpp"
 #include "unbound/state/agent_identity.hpp"
 #include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/flag.hpp"
@@ -96,8 +98,9 @@
 // backend: a backend=2d build links no offscreen backend, so there it refuses every scene (exit 3)
 // with a line saying so. Exit codes: 0 success; 2 bad argument, unloadable map or unreadable hud
 // file, `--verify-determinism`, or a free camera shot skipped; 3 no 3D backend in this build, GPU
-// or window failure; 5 the trace write failed. When several failures happen, the first one's code
-// wins (a skipped free camera shot before a failed trace write exits 2).
+// or window failure; 5 the trace or the `--bench-frames` capture write failed. When several
+// failures happen, the first one's code wins (a skipped free camera shot before a failed trace
+// write exits 2).
 
 namespace {
 
@@ -617,6 +620,9 @@ int main(int argc, char** argv) {
     if (script.gpu_debug) {
         SDL_setenv_unsafe(unbound::render3d::k_gpu_debug_env, "1", 1);
     }
+    if (script.bench_frames.has_value()) {
+        SDL_setenv_unsafe(unbound::render3d::k_gpu_sync_env, "1", 1);
+    }
     bool const backend_2d = script.backend == unbound::tools::SceneBackend::k_2d;
     std::unique_ptr<unbound::app::OffscreenRenderer> offscreen =
         unbound::app::OffscreenRenderer::create("scene_viewer", map, script.width, script.height,
@@ -1120,10 +1126,40 @@ int main(int argc, char** argv) {
         }
     }
 
+    bool bench_failed = false;
+    if (script.bench_frames.has_value()) {
+        std::int64_t const bench_ms = last_tick * unbound::tools::k_scene_tick_ms;
+        for (int frame = 0; frame < unbound::tools::k_scene_bench_warmup_frames; ++frame) {
+            render_tick(last_tick, unbound::PlayerInputState{}, /*want_screenshot=*/false,
+                        bench_ms);
+        }
+        unbound::profile::ThreadProfile bench_profile(
+            unbound::profile::ThreadProfileSettings{.thread_name = "main"});
+        unbound::profile::ThreadProfile* const previous_profile =
+            unbound::profile::install(&bench_profile);
+        for (int frame = 0; frame < *script.bench_frames; ++frame) {
+            bench_profile.beginFrame(unbound::profile::nowNs());
+            render_tick(last_tick, unbound::PlayerInputState{}, /*want_screenshot=*/false,
+                        bench_ms);
+            bench_profile.endFrame(unbound::profile::nowNs());
+        }
+        unbound::profile::install(previous_profile);
+        std::string const bench_dir = script.out_dir + "/bench";
+        std::vector<unbound::profile::ThreadCapture> const captures{bench_profile.capture()};
+        if (unbound::profile::writeCapture(bench_dir, "scene_viewer", captures)) {
+            std::fprintf(stderr, "[bench] wrote %s (%d frames)\n", bench_dir.c_str(),
+                         *script.bench_frames);
+        } else {
+            std::fprintf(stderr, "scene_viewer: failed to write bench capture '%s'\n",
+                         bench_dir.c_str());
+            bench_failed = true;
+        }
+    }
+
     offscreen.reset();
     bool const trace_failed =
         !script.trace_path.empty() &&
         !unbound::tools::writeSceneTrace("scene_viewer", script.trace_path, trace);
     if (free_camera_failed) return 2;
-    return trace_failed ? 5 : 0;
+    return trace_failed || bench_failed ? 5 : 0;
 }
