@@ -4,6 +4,7 @@
 """Compare two profile summaries (summary.json from the bench or from --profile-out).
 
 usage: python3 tools/bench/compare.py BASE NEW [--threshold-percent P] [--floor-us F]
+       [--stats {p99+mean,mean}]
 
 BASE and NEW are directories holding summary.json, or the summary files themselves. P defaults
 to 10 and F to 50.
@@ -14,12 +15,14 @@ row shows the base and new `mean` and `p99` (of `per_frame_us`; `frame_us` for `
 percent change (`n/a` when the base value is 0).
 
 A row present in both is REGRESSED when new p99 > base p99 * (1 + P/100) and new p99 - base p99
->= F, or the same holds for mean. A row only in NEW is marked `new`, one only in BASE `gone`;
+>= F, or the same holds for mean (`--stats p99+mean`, the default). With `--stats mean` only the
+mean is judged; the table still shows both columns. A row only in NEW is marked `new`, one only
+in BASE `gone`;
 neither is ever REGRESSED. A thread only in NEW shows every row as `new`; a thread only in BASE is
 not shown.
 
 Exit 0 with no REGRESSED row, 1 with at least one, 2 when a file is missing or not a summary (not
-JSON, or no `threads` list of objects with `name`, `frame_us` and `scopes`), or on bad arguments.
+JSON, or no `threads` list of objects with `name`, `frame_us` and `scopes`), or on bad arguments (including an unknown `--stats` value).
 """
 
 import argparse
@@ -54,9 +57,9 @@ def thread_rows(thread):
     return rows
 
 
-def regressed(base, new, threshold_percent, floor_us):
-    """Whether `new` regressed against `base` on p99 or mean."""
-    for key in ("p99", "mean"):
+def regressed(base, new, threshold_percent, floor_us, keys=("p99", "mean")):
+    """Whether `new` regressed against `base` on any statistic named in `keys`."""
+    for key in keys:
         b, n = base[key], new[key]
         if n > b * (1.0 + threshold_percent / 100.0) and n - b >= floor_us:
             return True
@@ -70,8 +73,8 @@ def change(base_value, new_value):
     return f"{(new_value - base_value) / base_value * 100.0:+.1f}%"
 
 
-def compare(base, new, threshold_percent, floor_us):
-    """Prints the comparison; returns the number of REGRESSED rows."""
+def compare(base, new, threshold_percent, floor_us, keys=("p99", "mean")):
+    """Prints the comparison, judging the statistics named in `keys`; returns the number of REGRESSED rows."""
     base_threads = {thread["name"]: thread for thread in base["threads"]}
     count = 0
     for new_thread in new["threads"]:
@@ -85,7 +88,7 @@ def compare(base, new, threshold_percent, floor_us):
         for row, stats in new_rows:
             if row in base_map:
                 b = base_map[row]
-                mark = "REGRESSED" if regressed(b, stats, threshold_percent, floor_us) else ""
+                mark = "REGRESSED" if regressed(b, stats, threshold_percent, floor_us, keys) else ""
                 count += 1 if mark else 0
                 print(f"{row:32} {b['mean']:10.1f} {stats['mean']:10.1f} {change(b['mean'], stats['mean']):>8} "
                       f"{b['p99']:10.1f} {stats['p99']:10.1f} {change(b['p99'], stats['p99']):>8} {mark}")
@@ -104,6 +107,7 @@ def main(argv):
     parser.add_argument("new")
     parser.add_argument("--threshold-percent", type=float, default=10.0)
     parser.add_argument("--floor-us", type=float, default=50.0)
+    parser.add_argument("--stats", choices=("p99+mean", "mean"), default="p99+mean")
     try:
         args = parser.parse_args(argv)
     except SystemExit:
@@ -115,7 +119,8 @@ def main(argv):
             print(f"compare: '{path}' is missing or not a summary", file=sys.stderr)
             return 2
     try:
-        count = compare(base, new, args.threshold_percent, args.floor_us)
+        count = compare(base, new, args.threshold_percent, args.floor_us,
+                        ("mean",) if args.stats == "mean" else ("p99", "mean"))
     except (KeyError, TypeError):
         print("compare: malformed summary", file=sys.stderr)
         return 2
