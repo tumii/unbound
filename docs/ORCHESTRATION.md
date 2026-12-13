@@ -64,6 +64,8 @@ More than two is not worth the Bazel cost.
 With two plans in flight only one of them runs at a time; coders, with their own isolation, are unaffected.
 Resuming follows the same binding the other way round: a coder resumes only after `ExitWorktree` (keep), a tester, reviewer or critic only from inside its worktree.
 Two Bazel commands in one worktree restart each other's server, so the orchestrator builds there only when no agent does, and a bench criterion gets a slot of its own.
+
+CPU perf gate: after a merge that changes code under `src/` or `unbound/`, the orchestrator runs `python3 tools/bench/perf_gate.py check dev` on `main` in a slot of its own (no agent builds). Exit 0 passes. Exit 1 (a scope regressed past both thresholds on its mean) makes the regression the next task, like a red suite: fix forward through a coder or revert. Exit 3 (another CPU or a busy machine) is retried when the machine is quiet. A merge that is meant to move costs (a speed-up, or a deliberate new cost the plan accepts) re-records with `perf_gate.py record dev` and commits `tools/bench/baselines/dev/` in the same doc commit.
 Agents' hand-backs sometimes never arrive; the orchestrator then reads the branch and runs the gate itself instead of waiting.
 
 ## The pairs

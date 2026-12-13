@@ -1126,6 +1126,8 @@ int main(int argc, char** argv) {
         }
     }
 
+    // ISSUE 26-12-13-02 Bench frames draw a zero view yaw and pitch
+    // ISSUE 26-12-13-03 A free-camera bench without a pose records empty frames
     bool bench_failed = false;
     if (script.bench_frames.has_value()) {
         std::int64_t const bench_ms = last_tick * unbound::tools::k_scene_tick_ms;
