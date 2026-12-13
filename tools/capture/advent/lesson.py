@@ -92,6 +92,17 @@ LINE_LIMIT = 6
 MARK = {"w": 320, "h": 80, "x": VIDEO_W - 320 - 8, "y": 24, "label_end": 300, "label_px": 40,
         "gap": 12, "tri_w": 40, "tri_h": 48, "bar_w": 12, "bar_gap": 8, "opacity": 0.85,
         "label_chars": 6}
+POINTER = {"x": 44, "px": 26, "colour": "#ffffff", "tri_w": 14, "tri_h": 8, "line_end": 36,
+           "line_px": 2, "first": 9, "pitch": 32, "gap": 41, "limit": 2, "lines": 2}
+POINTER_TEXT_W = PANEL_W - POINTER["x"] - 12
+BOX = {"min": 8, "thickness": 4, "limit": 8}
+DESIGN_H = 540
+DESIGN_HEADING = {"x": 160, "baseline": 90, "px": 32, "colour": "#808890", "width": 1600}
+DESIGN_LINE = {"first": 170, "pitch": (64, 54), "right": 1760, "last": 500, "limit": 6}
+DESIGN_LEVEL = ({"x": 160, "px": 48, "bold": True},
+                {"dash_x": 200, "x": 240, "px": 38, "bold": False, "dash_colour": "#b0b8c0"})
+DESIGN_CELL = {"cell_w": 960, "cell_h": 540, "w": 956, "h": 536}
+CODA_LIMIT = 2
 
 
 class LessonError(Exception):
@@ -224,16 +235,170 @@ def _check_marks(segment, where):
         previous_end = end
 
 
+def _pointer_lines(pointer):
+    r"""\brief A pointer's text lines: a string as one line, a list as its entries."""
+    text = pointer["text"]
+    return list(text) if isinstance(text, list) else [text]
+
+
+def _pointer_last(pointer):
+    r"""\brief The baseline of a pointer's last text line."""
+    return pointer["y"] + POINTER["first"] + (len(_pointer_lines(pointer)) - 1) * POINTER["pitch"]
+
+
+def _check_pointers(segment, where, panel_last):
+    r"""\brief Checks a split's "pointers" list as load_lesson documents, `panel_last` being the
+    panel text's last baseline; raises LessonError on the first violation."""
+    pointers = segment["pointers"]
+    _require(isinstance(pointers, list) and 1 <= len(pointers) <= POINTER["limit"], where,
+             "pointers", f"a list of 1 to {POINTER['limit']} pointers")
+    above = panel_last
+    for j, pointer in enumerate(pointers):
+        pointer_where = f"{where}.pointers[{j}]"
+        _object(pointer, pointer_where)
+        _keys(pointer, pointer_where, ("y", "text"))
+        _require(_is_int(pointer["y"]), pointer_where, "y", "an integer")
+        text = pointer["text"]
+        _require(_text(text) or (isinstance(text, list) and 1 <= len(text) <= POINTER["lines"]
+                                 and all(_text(line) for line in text)),
+                 pointer_where, "text", f"a text or a list of 1 to {POINTER['lines']} lines")
+        for n, line in enumerate(_pointer_lines(pointer)):
+            if text_width(line, POINTER["px"], False) > POINTER_TEXT_W:
+                raise LessonError(f"{pointer_where}: text line {n} is wider than "
+                                  f"{POINTER_TEXT_W} px")
+        if pointer["y"] < above + POINTER["gap"]:
+            raise LessonError(f"{pointer_where}: y must be at least {above + POINTER['gap']}")
+        if _pointer_last(pointer) > PANEL_BOTTOM:
+            raise LessonError(f"{pointer_where}: text runs past the column's bottom")
+        above = _pointer_last(pointer)
+
+
+def _check_boxes(segment, where):
+    r"""\brief Checks a split's "boxes" list as load_lesson documents; raises LessonError on the
+    first violation."""
+    boxes = segment["boxes"]
+    _require(isinstance(boxes, list) and 1 <= len(boxes) <= BOX["limit"], where, "boxes",
+             f"a list of 1 to {BOX['limit']} boxes")
+    for j, box in enumerate(boxes):
+        box_where = f"{where}.boxes[{j}]"
+        _object(box, box_where)
+        names = ("x", "y", "w", "h", "from_ms", "to_ms")
+        _keys(box, box_where, names)
+        for name in names:
+            _require(_is_int(box[name]), box_where, name, "an integer")
+        if not (box["x"] >= 0 and box["y"] >= 0 and box["w"] >= BOX["min"]
+                and box["h"] >= BOX["min"] and box["x"] + box["w"] <= VIDEO_W
+                and box["y"] + box["h"] <= FRAME_H):
+            raise LessonError(f"{box_where}: must lie inside the {VIDEO_W}x{FRAME_H} video area "
+                              f"with w and h at least {BOX['min']}")
+        if not segment["in_ms"] <= box["from_ms"] < box["to_ms"] <= segment["out_ms"]:
+            raise LessonError(f"{box_where}: from_ms and to_ms must be integers with in_ms <= "
+                              "from_ms < to_ms <= out_ms")
+
+
+def _design_lines(design):
+    r"""\brief The design card's lines as (text, level, accent or None, baseline) by the layout
+    rule: the first baseline DESIGN_LINE first, each later one 64 below the previous before a
+    level-0 line and 54 before a level-1 line."""
+    placed = []
+    y = DESIGN_LINE["first"]
+    for k, entry in enumerate(design["lines"]):
+        if isinstance(entry, str):
+            entry = {"text": entry}
+        level = entry.get("level", 0)
+        if k > 0:
+            y += DESIGN_LINE["pitch"][level]
+        placed.append((entry["text"], level, entry.get("accent"), y))
+    return placed
+
+
+def _design_accent_x(text, level):
+    r"""\brief The x at which a line's accent starts: the text's x plus the widths of the text
+    and one space at the line's size and weight."""
+    style = DESIGN_LEVEL[level]
+    return (style["x"] + text_width(text, style["px"], style["bold"])
+            + text_width(" ", style["px"], style["bold"]))
+
+
+def _check_clip_ref(segment, key, where):
+    r"""\brief Checks segment[key] is {"file", "in_ms"} like a grid tile."""
+    clip_where = f"{where}.{key}"
+    _object(segment[key], clip_where)
+    _keys(segment[key], clip_where, ("file", "in_ms"))
+    _require(_is_file(segment[key]["file"]), clip_where, "file", "a file name ending in .mp4")
+    _require(_is_int(segment[key]["in_ms"]) and segment[key]["in_ms"] >= 0, clip_where, "in_ms",
+             "a non-negative integer")
+
+
+def _check_design(segment, where):
+    r"""\brief Checks a design segment (keys already checked) as load_lesson documents; raises
+    LessonError on the first violation."""
+    design_where = f"{where}.design"
+    design = segment["design"]
+    _object(design, design_where)
+    _keys(design, design_where, ("heading", "lines"))
+    _require(_text(design["heading"]), design_where, "heading", TEXT_WHAT)
+    if text_width(design["heading"], DESIGN_HEADING["px"], False) > DESIGN_HEADING["width"]:
+        raise LessonError(f"{design_where}: heading is wider than {DESIGN_HEADING['width']} px")
+    lines = design["lines"]
+    _require(isinstance(lines, list) and 1 <= len(lines) <= DESIGN_LINE["limit"], design_where,
+             "lines", f"a list of 1 to {DESIGN_LINE['limit']} lines")
+    for j, entry in enumerate(lines):
+        line_where = f"{design_where}.lines[{j}]"
+        if isinstance(entry, str):
+            _require(_text(entry), design_where, f"lines[{j}]", TEXT_WHAT)
+            continue
+        if not isinstance(entry, dict):
+            raise LessonError(f"{line_where}: must be a text or an object")
+        _keys(entry, line_where, ("text",), ("level", "accent"))
+        _require(_text(entry["text"]), line_where, "text", TEXT_WHAT)
+        if "level" in entry:
+            _require(_is_int(entry["level"]) and entry["level"] in (0, 1), line_where, "level",
+                     "0 or 1")
+        if "accent" in entry:
+            _require(_text(entry["accent"]), line_where, "accent", TEXT_WHAT)
+    placed = _design_lines(design)
+    if placed[-1][3] > DESIGN_LINE["last"]:
+        raise LessonError(f"{design_where}: lines run past baseline {DESIGN_LINE['last']}")
+    for j, (text, level, accent, _) in enumerate(placed):
+        style = DESIGN_LEVEL[level]
+        right = style["x"] + text_width(text, style["px"], style["bold"])
+        if accent is not None:
+            right = _design_accent_x(text, level) + text_width(accent, style["px"],
+                                                               style["bold"])
+        if right > DESIGN_LINE["right"]:
+            raise LessonError(f"{design_where}.lines[{j}]: ends past x {DESIGN_LINE['right']}")
+    _check_clip_ref(segment, "left", where)
+    _check_clip_ref(segment, "right", where)
+    _require(_is_int(segment["duration_ms"]) and segment["duration_ms"] > 0, where,
+             "duration_ms", "a positive integer")
+    _check_hold(segment, where)
+
+
+def _check_hold(segment, where):
+    r"""\brief Checks an optional hold_ms is an int >= 0."""
+    if "hold_ms" in segment:
+        hold = segment["hold_ms"]
+        if not (_is_int(hold) and hold >= 0):
+            raise LessonError(f"{where}: hold_ms must be a non-negative integer")
+
+
 def _check_segment(segment, where, points):
     _object(segment, where)
-    kind = [k for k in ("split", "grid") if k in segment]
+    kind = [k for k in ("split", "grid", "design") if k in segment]
     common = ("point", "body")
     if len(kind) != 1:
-        _keys(segment, where, (), ("split", "grid", "in_ms", "out_ms", "duration_ms", *common,
-                                   "note", "hold_ms", "marks"))
-        raise LessonError(f"{where}: exactly one of split, grid")
+        _keys(segment, where, (), ("split", "grid", "design", "left", "right", "in_ms", "out_ms",
+                                   "duration_ms", *common, "note", "hold_ms", "marks",
+                                   "pointers", "boxes"))
+        raise LessonError(f"{where}: exactly one of split, grid, design")
+    if kind[0] == "design":
+        _keys(segment, where, ("design", "left", "right", "duration_ms"), ("hold_ms",))
+        _check_design(segment, where)
+        return
     if kind[0] == "split":
-        _keys(segment, where, ("split", "in_ms", "out_ms", *common), ("note", "hold_ms", "marks"))
+        _keys(segment, where, ("split", "in_ms", "out_ms", *common),
+              ("note", "hold_ms", "marks", "pointers", "boxes"))
         _require(_is_file(segment["split"]), where, "split", "a file name ending in .mp4")
         _require(_is_int(segment["in_ms"]) and segment["in_ms"] >= 0, where, "in_ms",
                  "a non-negative integer")
@@ -261,16 +426,32 @@ def _check_segment(segment, where, points):
     _check_field(segment, where, "body", BODY)
     if "note" in segment:
         _check_field(segment, where, "note", NOTE)
-    if "hold_ms" in segment:
-        hold = segment["hold_ms"]
-        if not (_is_int(hold) and hold >= 0):
-            raise LessonError(f"{where}: hold_ms must be a non-negative integer")
+    _check_hold(segment, where)
     if "marks" in segment:
         _check_marks(segment, where)
     placed = _panel_lines(points[segment["point"] - 1], segment["body"], segment.get("note"),
                           where)
     if placed[-1][3] > PANEL_BOTTOM:
         raise LessonError(f"{where}: panel text runs past the column's bottom")
+    if "pointers" in segment:
+        _check_pointers(segment, where, placed[-1][3])
+    if "boxes" in segment:
+        _check_boxes(segment, where)
+
+
+def _check_coda(lesson):
+    r"""\brief Checks the lesson's "coda" as load_lesson documents; raises LessonError on the
+    first violation."""
+    if "outro" in lesson:
+        raise LessonError("lesson: outro and coda exclude each other")
+    coda = lesson["coda"]
+    _require(isinstance(coda, list) and 1 <= len(coda) <= CODA_LIMIT, "lesson", "coda",
+             f"a list of 1 to {CODA_LIMIT} design segments")
+    for j, entry in enumerate(coda):
+        where = f"coda[{j}]"
+        _object(entry, where)
+        _keys(entry, where, ("design", "left", "right", "duration_ms"), ("hold_ms",))
+        _check_design(entry, where)
 
 
 def _check_outro(outro):
@@ -305,14 +486,17 @@ def load_lesson(path, point_limit=POINT_LIMIT):
         {"split": file, "in_ms": int >= 0, "out_ms": int > in_ms, "point": int 1..len(points),
          "body": text or lines, "note"?: text or lines, "hold_ms"?: int >= 0,
          "marks"?: list of {"from_ms": int, "to_ms": int, "kind": "fast" | "slow",
-                            "label": text of at most 6 characters}}
+                            "label": text of at most 6 characters},
+         "pointers"?: list, "boxes"?: list (below)}
+      or {"design": ..., "left": ..., "right": ..., "duration_ms": ..., "hold_ms"?: ...} (below)
       or {"grid": list of exactly 9 entries, each "U" or {"file": file, "in_ms": int >= 0},
           "duration_ms": int > 0, "point": ..., "body": ..., "note"?: ..., "hold_ms"?: ...}
           (a grid takes no "marks": the unknown-key message),
      "summary_ms": int > 0,
      "summary": list of 1..6 {"key": text, "body": text},
      "outro"?: {"title": text, "clips": list of 1..OUTRO_CLIP_LIMIT
-                {"file": file, "in_ms": int >= 0, "out_ms": int > in_ms}}}.
+                {"file": file, "in_ms": int >= 0, "out_ms": int > in_ms}},
+     "coda"?: list of 1..2 design segments}.
     A text is a str of printable ASCII characters (space to '~') with at least one that is not a
     space; anything else gives "<where>: <key> must be a non-empty string of printable ASCII, not
     only spaces" ("lesson: points must be a list of 1 to <point_limit> texts" for points).
@@ -356,7 +540,41 @@ def load_lesson(path, point_limit=POINT_LIMIT):
     bottom", "<where>: key is longer than 19 characters", "<where>: key is wider than 520 px",
     "<where>: body is longer than 52 characters", "<where>: body is wider than 1000 px";
     <where> is "lesson", "segments[<i>]", "segments[<i>].grid[<j>]", "summary[<i>]" (0-based),
-    "outro" or "outro.clips[<j>]"."""
+    "outro" or "outro.clips[<j>]".
+    A segment has exactly one of "split", "grid", "design" (else "<where>: exactly one of
+    split, grid, design", after the unknown-key check over every key any kind takes).
+    Pointers (split only, optional, checked after the panel fit): "pointers" a list of 1..2
+    (else "<where>: pointers must be a list of 1 to 2 pointers"); per pointer, where
+    "<where>.pointers[<j>]": must be an object; keys "y" and "text"; "y must be an integer";
+    "text must be a text or a list of 1 to 2 lines"; "text line <n> is wider than 328 px"
+    (text_width at 26 px regular > POINTER_TEXT_W); "y must be at least <m>" with m the last
+    panel baseline + 41 for the first pointer and the previous pointer's last baseline + 41
+    after it (a pointer's last baseline is y + 9 + 32 per further line); "text runs past the
+    column's bottom" (last baseline > 1040).
+    Boxes (split only, optional, after pointers): "boxes" a list of 1..8 (else "<where>: boxes
+    must be a list of 1 to 8 boxes"); per box, where "<where>.boxes[<j>]": must be an object;
+    keys "x", "y", "w", "h", "from_ms", "to_ms", each "<name> must be an integer"; "must lie
+    inside the 1536x1080 video area with w and h at least 8" unless x >= 0, y >= 0, w >= 8,
+    h >= 8, x + w <= 1536, y + h <= 1080; "from_ms and to_ms must be integers with in_ms <=
+    from_ms < to_ms <= out_ms". Boxes may overlap in time and space.
+    A grid or design segment with "pointers", "boxes" (or a design segment with "point",
+    "body", "note", "marks") gives "<where>: unknown key '<k>'".
+    Design segments {"design": {"heading": text, "lines": 1..6 entries}, "left": {"file",
+    "in_ms"}, "right": {"file", "in_ms"}, "duration_ms": int > 0, "hold_ms"?: int >= 0}, checked
+    in this order: keys; "<where>.design: must be an object", its keys ("heading", "lines");
+    "<where>.design: heading must be ..." (a text); "<where>.design: heading is wider than
+    1600 px" (32 px regular); "<where>.design: lines must be a list of 1 to 6 lines"; per entry
+    j a text ("<where>.design: lines[<j>] must be ...") or an object where
+    "<where>.design.lines[<j>]" ("must be a text or an object" otherwise) with "text"
+    (required), "level" 0 or 1 ("level must be 0 or 1"), "accent" (a text); then
+    "<where>.design: lines run past baseline 500" (the layout of design_svg);
+    "<where>.design.lines[<j>]: ends past x 1760" (the text's right end, or the accent's when
+    it has one); "left", then "right", each as a grid tile with where "<where>.left" /
+    "<where>.right"; duration_ms; hold_ms.
+    Coda (top level, optional, after outro): with "outro" present "lesson: outro and coda
+    exclude each other"; "lesson: coda must be a list of 1 to 2 design segments"; each entry
+    j with where "coda[<j>]": must be an object; keys of a design segment (a "split" or
+    "grid" key is an unknown key); then the design checks above."""
     try:
         text = pathlib.Path(path).read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as error:
@@ -368,7 +586,7 @@ def load_lesson(path, point_limit=POINT_LIMIT):
     _object(lesson, "lesson")
     _keys(lesson, "lesson",
           ("logo_from", "kicker", "title", "points", "segments", "summary_ms", "summary"),
-          ("outro",))
+          ("outro", "coda"))
     _require(isinstance(lesson["logo_from"], str) and lesson["logo_from"] in assemble.LOGO_FROM,
              "lesson", "logo_from", "one of " + ", ".join(assemble.LOGO_FROM))
     for key in ("kicker", "title"):
@@ -402,6 +620,8 @@ def load_lesson(path, point_limit=POINT_LIMIT):
                 raise LessonError(f"{where}: {name} is wider than {style['width']} px")
     if "outro" in lesson:
         _check_outro(lesson["outro"])
+    if "coda" in lesson:
+        _check_coda(lesson)
     return lesson
 
 
