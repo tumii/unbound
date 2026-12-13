@@ -1,0 +1,370 @@
+{
+ "source": "skatepark_debris",
+ "threads": [
+  {
+   "name": "sim",
+   "frames": 3001,
+   "budget_us": 10000.0,
+   "over_budget": 0,
+   "slow_frames": 1,
+   "frame_us": {
+    "mean": 41.1,
+    "p50": 40.9,
+    "p95": 44.349999999999994,
+    "p99": 47.45,
+    "max": 75.85
+   },
+   "scopes": [
+    {
+     "name": "sim.step_world",
+     "depth": 0,
+     "calls": 3001,
+     "frames_with": 3001,
+     "total_us": 125214.1,
+     "share": 0.9978,
+     "per_frame_us": {
+      "mean": 41.0,
+      "p50": 40.8,
+      "p95": 44.25,
+      "p99": 47.35,
+      "max": 75.6
+     }
+    },
+    {
+     "name": "sim.solids",
+     "depth": 1,
+     "calls": 3001,
+     "frames_with": 3001,
+     "total_us": 114.2,
+     "share": 0.0009,
+     "per_frame_us": {
+      "mean": 0.0,
+      "p50": 0.0,
+      "p95": 0.1,
+      "p99": 0.1,
+      "max": 2.2
+     }
+    },
+    {
+     "name": "sim.agents",
+     "depth": 1,
+     "calls": 3001,
+     "frames_with": 3001,
+     "total_us": 111642.9,
+     "share": 0.8897,
+     "per_frame_us": {
+      "mean": 36.6,
+      "p50": 36.349999999999994,
+      "p95": 39.55,
+      "p99": 42.45,
+      "max": 66.7
+     }
+    },
+    {
+     "name": "sim.projectiles",
+     "depth": 1,
+     "calls": 3001,
+     "frames_with": 3001,
+     "total_us": 332.1,
+     "share": 0.0026,
+     "per_frame_us": {
+      "mean": 0.1,
+      "p50": 0.1,
+      "p95": 0.1,
+      "p99": 0.2,
+      "max": 1.15
+     }
+    },
+    {
+     "name": "sim.collisions",
+     "depth": 1,
+     "calls": 3001,
+     "frames_with": 3001,
+     "total_us": 12099.1,
+     "share": 0.0964,
+     "per_frame_us": {
+      "mean": 4.0,
+      "p50": 3.9,
+      "p95": 4.2,
+      "p99": 5.300000000000001,
+      "max": 10.2
+     }
+    },
+    {
+     "name": "sim.tethers_mines",
+     "depth": 1,
+     "calls": 3001,
+     "frames_with": 3001,
+     "total_us": 127.7,
+     "share": 0.001,
+     "per_frame_us": {
+      "mean": 0.0,
+      "p50": 0.0,
+      "p95": 0.1,
+      "p99": 0.1,
+      "max": 0.3
+     }
+    },
+    {
+     "name": "sim.explosions",
+     "depth": 1,
+     "calls": 3001,
+     "frames_with": 3001,
+     "total_us": 150.0,
+     "share": 0.0012,
+     "per_frame_us": {
+      "mean": 0.0,
+      "p50": 0.0,
+      "p95": 0.1,
+      "p99": 0.1,
+      "max": 0.7
+     }
+    },
+    {
+     "name": "sim.deployables",
+     "depth": 1,
+     "calls": 3001,
+     "frames_with": 3001,
+     "total_us": 55.4,
+     "share": 0.0004,
+     "per_frame_us": {
+      "mean": 0.0,
+      "p50": 0.0,
+      "p95": 0.0,
+      "p99": 0.0,
+      "max": 0.1
+     }
+    },
+    {
+     "name": "sim.flags",
+     "depth": 1,
+     "calls": 3001,
+     "frames_with": 3001,
+     "total_us": 196.5,
+     "share": 0.0016,
+     "per_frame_us": {
+      "mean": 0.1,
+      "p50": 0.1,
+      "p95": 0.1,
+      "p99": 0.1,
+      "max": 0.95
+     }
+    },
+    {
+     "name": "sim.finish",
+     "depth": 1,
+     "calls": 3001,
+     "frames_with": 3001,
+     "total_us": 63.2,
+     "share": 0.0005,
+     "per_frame_us": {
+      "mean": 0.0,
+      "p50": 0.0,
+      "p95": 0.0,
+      "p99": 0.0,
+      "max": 0.25
+     }
+    }
+   ]
+  },
+  {
+   "name": "main",
+   "frames": 3001,
+   "budget_us": 16666.7,
+   "over_budget": 0,
+   "slow_frames": 651,
+   "frame_us": {
+    "mean": 10.8,
+    "p50": 3.0,
+    "p95": 36.1,
+    "p99": 98.05000000000001,
+    "max": 539.1
+   },
+   "scopes": [
+    {
+     "name": "main.ski_lock_face",
+     "depth": 0,
+     "calls": 3001,
+     "frames_with": 3001,
+     "total_us": 1926.7,
+     "share": 0.0605,
+     "per_frame_us": {
+      "mean": 0.6,
+      "p50": 0.6,
+      "p95": 0.7,
+      "p99": 0.75,
+      "max": 4.4
+     }
+    },
+    {
+     "name": "main.knowledge",
+     "depth": 0,
+     "calls": 3001,
+     "frames_with": 3001,
+     "total_us": 530.9,
+     "share": 0.0167,
+     "per_frame_us": {
+      "mean": 0.2,
+      "p50": 0.1,
+      "p95": 1.3,
+      "p99": 1.5,
+      "max": 6.35
+     }
+    },
+    {
+     "name": "main.previews",
+     "depth": 0,
+     "calls": 3001,
+     "frames_with": 3001,
+     "total_us": 5139.7,
+     "share": 0.1614,
+     "per_frame_us": {
+      "mean": 1.7,
+      "p50": 1.6,
+      "p95": 2.1,
+      "p99": 4.05,
+      "max": 8.4
+     }
+    },
+    {
+     "name": "main.ballistic_tilt",
+     "depth": 0,
+     "calls": 3001,
+     "frames_with": 3001,
+     "total_us": 405.8,
+     "share": 0.0127,
+     "per_frame_us": {
+      "mean": 0.1,
+      "p50": 0.0,
+      "p95": 0.05,
+      "p99": 0.1,
+      "max": 248.75
+     }
+    },
+    {
+     "name": "main.debris",
+     "depth": 0,
+     "calls": 3001,
+     "frames_with": 3001,
+     "total_us": 22469.9,
+     "share": 0.7058,
+     "per_frame_us": {
+      "mean": 7.7,
+      "p50": 0.25,
+      "p95": 32.5,
+      "p99": 93.15,
+      "max": 536.25
+     }
+    }
+   ]
+  },
+  {
+   "name": "knowledge",
+   "frames": 301,
+   "budget_us": 100000.0,
+   "over_budget": 0,
+   "slow_frames": 0,
+   "frame_us": {
+    "mean": 93.9,
+    "p50": 94.94999999999999,
+    "p95": 113.2,
+    "p99": 119.8,
+    "max": 165.45
+   },
+   "scopes": [
+    {
+     "name": "knowledge.step",
+     "depth": 0,
+     "calls": 301,
+     "frames_with": 301,
+     "total_us": 28379.8,
+     "share": 0.9988,
+     "per_frame_us": {
+      "mean": 93.8,
+      "p50": 94.85,
+      "p95": 113.0,
+      "p99": 119.7,
+      "max": 165.35000000000002
+     }
+    }
+   ]
+  },
+  {
+   "name": "overlays",
+   "frames": 3001,
+   "budget_us": 16666.7,
+   "over_budget": 0,
+   "slow_frames": 39,
+   "frame_us": {
+    "mean": 0.4,
+    "p50": 0.4,
+    "p95": 0.4,
+    "p99": 0.8,
+    "max": 29.0
+   },
+   "scopes": [
+    {
+     "name": "overlays.parts",
+     "depth": 0,
+     "calls": 3001,
+     "frames_with": 3001,
+     "total_us": 400.6,
+     "share": 0.4019,
+     "per_frame_us": {
+      "mean": 0.1,
+      "p50": 0.1,
+      "p95": 0.2,
+      "p99": 0.4,
+      "max": 28.049999999999997
+     }
+    },
+    {
+     "name": "overlays.tilts",
+     "depth": 0,
+     "calls": 3001,
+     "frames_with": 3001,
+     "total_us": 257.3,
+     "share": 0.2581,
+     "per_frame_us": {
+      "mean": 0.1,
+      "p50": 0.1,
+      "p95": 0.1,
+      "p99": 0.2,
+      "max": 1.15
+     }
+    }
+   ]
+  },
+  {
+   "name": "debris",
+   "frames": 501,
+   "budget_us": 16666.7,
+   "over_budget": 0,
+   "slow_frames": 127,
+   "frame_us": {
+    "mean": 64.75,
+    "p50": 0.9,
+    "p95": 345.55,
+    "p99": 414.35,
+    "max": 460.5
+   },
+   "scopes": [
+    {
+     "name": "debris.step",
+     "depth": 0,
+     "calls": 501,
+     "frames_with": 501,
+     "total_us": 30086.5,
+     "share": 0.9985,
+     "per_frame_us": {
+      "mean": 64.65,
+      "p50": 0.8,
+      "p95": 345.45,
+      "p99": 414.20000000000005,
+      "max": 460.35
+     }
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,6 @@
+{
+ "cpu": "AMD Ryzen 7 7800X3D 8-Core Processor",
+ "nproc": 16,
+ "until_ms": 30000,
+ "runs": 3
+}

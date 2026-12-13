@@ -1,0 +1,324 @@
+{
+ "source": "skatepark_laser",
+ "threads": [
+  {
+   "name": "sim",
+   "frames": 3001,
+   "budget_us": 10000.0,
+   "over_budget": 0,
+   "slow_frames": 0,
+   "frame_us": {
+    "mean": 131.35000000000002,
+    "p50": 128.7,
+    "p95": 153.45,
+    "p99": 169.10000000000002,
+    "max": 221.4
+   },
+   "scopes": [
+    {
+     "name": "sim.step_world",
+     "depth": 0,
+     "calls": 3001,
+     "frames_with": 3001,
+     "total_us": 415729.0,
+     "share": 0.9991,
+     "per_frame_us": {
+      "mean": 131.25,
+      "p50": 128.6,
+      "p95": 153.35,
+      "p99": 168.95,
+      "max": 221.1
+     }
+    },
+    {
+     "name": "sim.solids",
+     "depth": 1,
+     "calls": 3001,
+     "frames_with": 3001,
+     "total_us": 181.3,
+     "share": 0.0004,
+     "per_frame_us": {
+      "mean": 0.05,
+      "p50": 0.0,
+      "p95": 0.1,
+      "p99": 0.2,
+      "max": 2.8
+     }
+    },
+    {
+     "name": "sim.agents",
+     "depth": 1,
+     "calls": 3001,
+     "frames_with": 3001,
+     "total_us": 126110.3,
+     "share": 0.3031,
+     "per_frame_us": {
+      "mean": 39.6,
+      "p50": 38.15,
+      "p95": 47.35,
+      "p99": 52.55,
+      "max": 75.1
+     }
+    },
+    {
+     "name": "sim.projectiles",
+     "depth": 1,
+     "calls": 3001,
+     "frames_with": 3001,
+     "total_us": 274283.5,
+     "share": 0.6592,
+     "per_frame_us": {
+      "mean": 86.80000000000001,
+      "p50": 85.69999999999999,
+      "p95": 100.9,
+      "p99": 110.94999999999999,
+      "max": 155.2
+     }
+    },
+    {
+     "name": "sim.collisions",
+     "depth": 1,
+     "calls": 3001,
+     "frames_with": 3001,
+     "total_us": 13512.5,
+     "share": 0.0325,
+     "per_frame_us": {
+      "mean": 4.3,
+      "p50": 4.1,
+      "p95": 5.1,
+      "p99": 6.85,
+      "max": 11.65
+     }
+    },
+    {
+     "name": "sim.tethers_mines",
+     "depth": 1,
+     "calls": 3001,
+     "frames_with": 3001,
+     "total_us": 196.4,
+     "share": 0.0005,
+     "per_frame_us": {
+      "mean": 0.1,
+      "p50": 0.1,
+      "p95": 0.1,
+      "p99": 0.1,
+      "max": 0.5
+     }
+    },
+    {
+     "name": "sim.explosions",
+     "depth": 1,
+     "calls": 3001,
+     "frames_with": 3001,
+     "total_us": 262.9,
+     "share": 0.0006,
+     "per_frame_us": {
+      "mean": 0.1,
+      "p50": 0.1,
+      "p95": 0.1,
+      "p99": 0.2,
+      "max": 0.7
+     }
+    },
+    {
+     "name": "sim.deployables",
+     "depth": 1,
+     "calls": 3001,
+     "frames_with": 3001,
+     "total_us": 68.8,
+     "share": 0.0002,
+     "per_frame_us": {
+      "mean": 0.0,
+      "p50": 0.0,
+      "p95": 0.0,
+      "p99": 0.05,
+      "max": 0.2
+     }
+    },
+    {
+     "name": "sim.flags",
+     "depth": 1,
+     "calls": 3001,
+     "frames_with": 3001,
+     "total_us": 326.8,
+     "share": 0.0008,
+     "per_frame_us": {
+      "mean": 0.1,
+      "p50": 0.1,
+      "p95": 0.1,
+      "p99": 0.3,
+      "max": 0.95
+     }
+    },
+    {
+     "name": "sim.finish",
+     "depth": 1,
+     "calls": 3001,
+     "frames_with": 3001,
+     "total_us": 90.4,
+     "share": 0.0002,
+     "per_frame_us": {
+      "mean": 0.0,
+      "p50": 0.0,
+      "p95": 0.0,
+      "p99": 0.1,
+      "max": 0.3
+     }
+    }
+   ]
+  },
+  {
+   "name": "main",
+   "frames": 3001,
+   "budget_us": 16666.7,
+   "over_budget": 0,
+   "slow_frames": 3,
+   "frame_us": {
+    "mean": 52.05,
+    "p50": 54.0,
+    "p95": 67.80000000000001,
+    "p99": 81.6,
+    "max": 255.1
+   },
+   "scopes": [
+    {
+     "name": "main.ski_lock_face",
+     "depth": 0,
+     "calls": 3001,
+     "frames_with": 3001,
+     "total_us": 2299.0,
+     "share": 0.0143,
+     "per_frame_us": {
+      "mean": 0.7,
+      "p50": 0.7,
+      "p95": 0.8,
+      "p99": 1.4,
+      "max": 5.9
+     }
+    },
+    {
+     "name": "main.knowledge",
+     "depth": 0,
+     "calls": 3001,
+     "frames_with": 3001,
+     "total_us": 853.9,
+     "share": 0.0053,
+     "per_frame_us": {
+      "mean": 0.2,
+      "p50": 0.1,
+      "p95": 1.25,
+      "p99": 1.85,
+      "max": 7.75
+     }
+    },
+    {
+     "name": "main.previews",
+     "depth": 0,
+     "calls": 3001,
+     "frames_with": 3001,
+     "total_us": 155922.1,
+     "share": 0.9681,
+     "per_frame_us": {
+      "mean": 50.5,
+      "p50": 52.7,
+      "p95": 66.1,
+      "p99": 78.55,
+      "max": 113.30000000000001
+     }
+    },
+    {
+     "name": "main.ballistic_tilt",
+     "depth": 0,
+     "calls": 3001,
+     "frames_with": 3001,
+     "total_us": 381.5,
+     "share": 0.0024,
+     "per_frame_us": {
+      "mean": 0.1,
+      "p50": 0.1,
+      "p95": 0.1,
+      "p99": 0.15000000000000002,
+      "max": 238.15
+     }
+    }
+   ]
+  },
+  {
+   "name": "knowledge",
+   "frames": 301,
+   "budget_us": 100000.0,
+   "over_budget": 0,
+   "slow_frames": 1,
+   "frame_us": {
+    "mean": 79.0,
+    "p50": 78.95,
+    "p95": 91.9,
+    "p99": 114.65,
+    "max": 173.75
+   },
+   "scopes": [
+    {
+     "name": "knowledge.step",
+     "depth": 0,
+     "calls": 301,
+     "frames_with": 301,
+     "total_us": 23368.8,
+     "share": 0.9975,
+     "per_frame_us": {
+      "mean": 78.80000000000001,
+      "p50": 78.8,
+      "p95": 91.65,
+      "p99": 114.3,
+      "max": 173.64999999999998
+     }
+    }
+   ]
+  },
+  {
+   "name": "overlays",
+   "frames": 3001,
+   "budget_us": 16666.7,
+   "over_budget": 0,
+   "slow_frames": 600,
+   "frame_us": {
+    "mean": 362.0,
+    "p50": 93.6,
+    "p95": 1465.4,
+    "p99": 1498.15,
+    "max": 1847.6
+   },
+   "scopes": [
+    {
+     "name": "overlays.parts",
+     "depth": 0,
+     "calls": 3001,
+     "frames_with": 3001,
+     "total_us": 1108411.2,
+     "share": 0.9992,
+     "per_frame_us": {
+      "mean": 361.8,
+      "p50": 93.35,
+      "p95": 1465.15,
+      "p99": 1497.9,
+      "max": 1847.0
+     }
+    },
+    {
+     "name": "overlays.tilts",
+     "depth": 0,
+     "calls": 3001,
+     "frames_with": 3001,
+     "total_us": 290.6,
+     "share": 0.0003,
+     "per_frame_us": {
+      "mean": 0.1,
+      "p50": 0.1,
+      "p95": 0.1,
+      "p99": 0.2,
+      "max": 0.8500000000000001
+     }
+    }
+   ]
+  }
+ ]
+}

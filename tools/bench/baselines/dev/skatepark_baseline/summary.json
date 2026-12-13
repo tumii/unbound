@@ -1,0 +1,324 @@
+{
+ "source": "skatepark_baseline",
+ "threads": [
+  {
+   "name": "sim",
+   "frames": 3001,
+   "budget_us": 10000.0,
+   "over_budget": 0,
+   "slow_frames": 0,
+   "frame_us": {
+    "mean": 190.8,
+    "p50": 188.64999999999998,
+    "p95": 200.60000000000002,
+    "p99": 251.2,
+    "max": 315.6
+   },
+   "scopes": [
+    {
+     "name": "sim.step_world",
+     "depth": 0,
+     "calls": 3001,
+     "frames_with": 3001,
+     "total_us": 571177.0,
+     "share": 0.9996,
+     "per_frame_us": {
+      "mean": 190.75,
+      "p50": 188.6,
+      "p95": 200.5,
+      "p99": 251.05,
+      "max": 315.5
+     }
+    },
+    {
+     "name": "sim.solids",
+     "depth": 1,
+     "calls": 3001,
+     "frames_with": 3001,
+     "total_us": 137.5,
+     "share": 0.0002,
+     "per_frame_us": {
+      "mean": 0.0,
+      "p50": 0.0,
+      "p95": 0.1,
+      "p99": 0.1,
+      "max": 4.0
+     }
+    },
+    {
+     "name": "sim.agents",
+     "depth": 1,
+     "calls": 3001,
+     "frames_with": 3001,
+     "total_us": 557761.1,
+     "share": 0.9761,
+     "per_frame_us": {
+      "mean": 186.25,
+      "p50": 184.0,
+      "p95": 195.85,
+      "p99": 244.05,
+      "max": 305.9
+     }
+    },
+    {
+     "name": "sim.projectiles",
+     "depth": 1,
+     "calls": 3001,
+     "frames_with": 3001,
+     "total_us": 298.9,
+     "share": 0.0005,
+     "per_frame_us": {
+      "mean": 0.1,
+      "p50": 0.1,
+      "p95": 0.1,
+      "p99": 0.3,
+      "max": 1.2999999999999998
+     }
+    },
+    {
+     "name": "sim.collisions",
+     "depth": 1,
+     "calls": 3001,
+     "frames_with": 3001,
+     "total_us": 11995.4,
+     "share": 0.021,
+     "per_frame_us": {
+      "mean": 4.1,
+      "p50": 4.0,
+      "p95": 4.35,
+      "p99": 6.9,
+      "max": 12.100000000000001
+     }
+    },
+    {
+     "name": "sim.tethers_mines",
+     "depth": 1,
+     "calls": 3001,
+     "frames_with": 3001,
+     "total_us": 122.0,
+     "share": 0.0002,
+     "per_frame_us": {
+      "mean": 0.0,
+      "p50": 0.0,
+      "p95": 0.1,
+      "p99": 0.1,
+      "max": 0.55
+     }
+    },
+    {
+     "name": "sim.explosions",
+     "depth": 1,
+     "calls": 3001,
+     "frames_with": 3001,
+     "total_us": 127.5,
+     "share": 0.0002,
+     "per_frame_us": {
+      "mean": 0.0,
+      "p50": 0.0,
+      "p95": 0.1,
+      "p99": 0.15000000000000002,
+      "max": 0.6
+     }
+    },
+    {
+     "name": "sim.deployables",
+     "depth": 1,
+     "calls": 3001,
+     "frames_with": 3001,
+     "total_us": 57.7,
+     "share": 0.0001,
+     "per_frame_us": {
+      "mean": 0.0,
+      "p50": 0.0,
+      "p95": 0.0,
+      "p99": 0.0,
+      "max": 0.1
+     }
+    },
+    {
+     "name": "sim.flags",
+     "depth": 1,
+     "calls": 3001,
+     "frames_with": 3001,
+     "total_us": 179.5,
+     "share": 0.0003,
+     "per_frame_us": {
+      "mean": 0.1,
+      "p50": 0.1,
+      "p95": 0.1,
+      "p99": 0.2,
+      "max": 1.25
+     }
+    },
+    {
+     "name": "sim.finish",
+     "depth": 1,
+     "calls": 3001,
+     "frames_with": 3001,
+     "total_us": 63.3,
+     "share": 0.0001,
+     "per_frame_us": {
+      "mean": 0.0,
+      "p50": 0.0,
+      "p95": 0.0,
+      "p99": 0.1,
+      "max": 0.2
+     }
+    }
+   ]
+  },
+  {
+   "name": "main",
+   "frames": 3001,
+   "budget_us": 16666.7,
+   "over_budget": 0,
+   "slow_frames": 144,
+   "frame_us": {
+    "mean": 5.25,
+    "p50": 4.7,
+    "p95": 9.4,
+    "p99": 12.5,
+    "max": 269.15
+   },
+   "scopes": [
+    {
+     "name": "main.ski_lock_face",
+     "depth": 0,
+     "calls": 3001,
+     "frames_with": 3001,
+     "total_us": 7593.0,
+     "share": 0.4846,
+     "per_frame_us": {
+      "mean": 2.5,
+      "p50": 2.5,
+      "p95": 2.6,
+      "p99": 4.05,
+      "max": 7.3
+     }
+    },
+    {
+     "name": "main.knowledge",
+     "depth": 0,
+     "calls": 3001,
+     "frames_with": 3001,
+     "total_us": 628.1,
+     "share": 0.0401,
+     "per_frame_us": {
+      "mean": 0.2,
+      "p50": 0.1,
+      "p95": 1.3,
+      "p99": 1.55,
+      "max": 7.9
+     }
+    },
+    {
+     "name": "main.previews",
+     "depth": 0,
+     "calls": 3001,
+     "frames_with": 3001,
+     "total_us": 5754.6,
+     "share": 0.3673,
+     "per_frame_us": {
+      "mean": 1.95,
+      "p50": 1.6,
+      "p95": 5.0,
+      "p99": 7.75,
+      "max": 12.7
+     }
+    },
+    {
+     "name": "main.ballistic_tilt",
+     "depth": 0,
+     "calls": 3001,
+     "frames_with": 3001,
+     "total_us": 356.2,
+     "share": 0.0227,
+     "per_frame_us": {
+      "mean": 0.1,
+      "p50": 0.0,
+      "p95": 0.05,
+      "p99": 0.1,
+      "max": 250.0
+     }
+    }
+   ]
+  },
+  {
+   "name": "knowledge",
+   "frames": 301,
+   "budget_us": 100000.0,
+   "over_budget": 0,
+   "slow_frames": 1,
+   "frame_us": {
+    "mean": 12.4,
+    "p50": 11.8,
+    "p95": 15.6,
+    "p99": 19.05,
+    "max": 49.95
+   },
+   "scopes": [
+    {
+     "name": "knowledge.step",
+     "depth": 0,
+     "calls": 301,
+     "frames_with": 301,
+     "total_us": 3594.9,
+     "share": 0.9883,
+     "per_frame_us": {
+      "mean": 12.25,
+      "p50": 11.7,
+      "p95": 15.3,
+      "p99": 18.9,
+      "max": 49.85
+     }
+    }
+   ]
+  },
+  {
+   "name": "overlays",
+   "frames": 3001,
+   "budget_us": 16666.7,
+   "over_budget": 0,
+   "slow_frames": 144,
+   "frame_us": {
+    "mean": 0.4,
+    "p50": 0.4,
+    "p95": 0.6499999999999999,
+    "p99": 1.3,
+    "max": 32.25
+   },
+   "scopes": [
+    {
+     "name": "overlays.parts",
+     "depth": 0,
+     "calls": 3001,
+     "frames_with": 3001,
+     "total_us": 508.9,
+     "share": 0.3964,
+     "per_frame_us": {
+      "mean": 0.2,
+      "p50": 0.1,
+      "p95": 0.25,
+      "p99": 0.6,
+      "max": 31.35
+     }
+    },
+    {
+     "name": "overlays.tilts",
+     "depth": 0,
+     "calls": 3001,
+     "frames_with": 3001,
+     "total_us": 302.9,
+     "share": 0.2359,
+     "per_frame_us": {
+      "mean": 0.1,
+      "p50": 0.1,
+      "p95": 0.15000000000000002,
+      "p99": 0.2,
+      "max": 1.0
+     }
+    }
+   ]
+  }
+ ]
+}
