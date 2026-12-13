@@ -46,14 +46,15 @@ struct BloomMipSize {
 };
 
 /// \brief The bloom chain's level sizes for a `width` x `height` scene target, largest first.
-/// \detail Level 0 is `(ceil(width / 2), ceil(height / 2))`. Each next level is the ceil-half of
-///   the previous one in both dimensions. A level is appended only while both of its sides are
+/// \detail Level 0 is a quarter of the target: `(ceil(ceil(width / 2) / 2),
+///   ceil(ceil(height / 2) / 2))`. Each next level is the ceil-half of the previous one in both
+///   dimensions. A level is appended only while both of its sides are
 ///   `>= k_bloom_min_mip_side_px`, and at most `k_bloom_max_mips` levels are returned. So the
 ///   result is empty when `width` or `height` is `<= 0`, or when level 0's shorter side is below
-///   `k_bloom_min_mip_side_px` (the renderer then skips bloom). Every window whose shorter side is
-///   at least `k_bloom_min_mip_side_px << k_bloom_max_mips` (512 px, so 1280x720 and 1920x1080)
-///   gets exactly `k_bloom_max_mips` levels, so the halo covers the same fraction of the screen at
-///   every such resolution.
+///   `k_bloom_min_mip_side_px` (the renderer then skips bloom). Every target whose shorter side
+///   is at least `k_bloom_min_mip_side_px << (k_bloom_max_mips + 1)` (512 px, so 1280x720 and
+///   1920x1080) gets exactly `k_bloom_max_mips` levels, so the halo covers the same fraction of
+///   the screen at every such resolution.
 [[nodiscard]] std::vector<BloomMipSize> bloomMipChain(int width, int height);
 
 }  // namespace unbound::render

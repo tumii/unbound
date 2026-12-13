@@ -31,9 +31,9 @@ inline constexpr float k_glow_peak_flash = 3.0f;
 inline constexpr float k_bloom_intensity = 1.0f;
 /// The smallest side, in pixels, a bloom level may have: below it a level adds no visible spread.
 inline constexpr int k_bloom_min_mip_side_px = 8;
-/// The most bloom levels: the last one at 1/64 of the window gives a halo tail of roughly 1/10 of
-/// the screen height, the same at 720p and 1080p.
-inline constexpr int k_bloom_max_mips = 6;
+/// The most bloom levels: from a quarter of the window, the fifth is at 1/64 of it, a halo tail of
+/// roughly 1/10 of the screen height, the same at 720p and 1080p.
+inline constexpr int k_bloom_max_mips = 5;
 /// Default of the graphics key `glow_percent`.
 inline constexpr int k_glow_percent_default = 100;
 /// Maximum of the graphics key `glow_percent`.
