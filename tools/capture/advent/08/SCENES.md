@@ -332,10 +332,10 @@ Config `config`. Expected raw lengths are computed from the speed keys (each 100
 
 | name | scene | track | rec ms | HUD | size | expected raw (computed) | measured raw | key moments (raw ms, computed) |
 |---|---|---|---|---|---|---|---|---|
-| `c4_pov` | `s4` | `s4_pov` | 0-7000 | `keys` | 1536x1080 | 6034 | TBD | F badge lit 190-1990, X until 1090 then orb; cast 2000, attach 2510; peak about 3814; F lit again 3924-4074, rope cut 3934; landing 5514 |
-| `c4_tp` | `s4` | `s4_tp` | 1500-7000 | `no` | 1536x1080 | 4534 | TBD | the same moments minus 1500, cast at 500 |
+| `c4_pov` | `s4` | `s4_pov` | 0-5950 | `keys` | 1536x1080 | 4984 | TBD | F badge lit 190-1990; cast 2000, attach 2510; peak about 3814; F lit again 3924-4074, rope cut 3934; ends while falling toward the roof, before the roof's "E" sign (the landing is in `c4_tp`) |
+| `c4_tp` | `s4` | `s4_tp` | 1500-7000 | `no` | 1536x1080 | 4534 | TBD | the `c4_pov` moments minus 1500, cast at 500, landing 4014 |
 | `cn_b` | `sn_b` | `sn_b` | 0-8900 | `no` | 1920x1080 | 4967 | TBD | burst 620; apex about 3152; over B about 4300 |
-| `cn_d` | `sn_d` | `sn_d` | 0-9900 | `no` | 1920x1080 | 5467 | TBD | burst 1640; bounce about 2512; apex about 4392 |
+| `cn_d` | `sn_d` | `sn_d` | 0-9900 | `no` | 1920x1080 | 5467 | TBD | burst about 1340; bounce about 2512; apex about 4392 |
 
 ## Speed spans (recording ms, computed; ramps at their average speed)
 
@@ -349,21 +349,26 @@ Config `config`. Expected raw lengths are computed from the speed keys (each 100
 
 ## F badge
 
-`c4_pov`'s F badge rectangle is `1324,1038,22,20`, as for points 1 and 3; to be re-checked on the first `c4_pov` still.
+`c4_pov`'s F badge rectangle is `1324,1038,22,20`, as for points 1 and 3; confirmed lit from raw 190 to 1990 and from 3924 to 4074.
 
 ## Stills
 
-To be filled in after the shoot; verdict `TBD`. Fallbacks (apply only if the still shows the fault): no aim help in `c4_pov` at 600 or 1500: keep the capture and note that replay captures do not draw it; `c4_tp` light under about 30 px tall at 1500: eye `200000,-40000,50000`; a follow eye in `cn_b` or `cn_d` inside a pillar or the tube: eye `14000,-10000,5000`. Fallbacks applied: none yet.
+Verdicts are filled in after the reshoot (`TBD`). Fallbacks applied:
+- no aim help in `c4_pov`: replay captures draw no aim help (no red pixels at raw 300, 600, 1100, 1500 and 1990: no X, no orb marker); the capture is kept;
+- `c4_tp`: eye `200000,-40000,50000` (the light was 31 px tall at 1500 and about 29 px dark on sky at 2500 from 61 m);
+- `cn_b` and `cn_d`: follow eye `14000,-10000,5000` (the first eye was pushed against pillar A's stopper wall, pillar D's side and C's wall);
+- `c4_pov` ends at rec 5950: from about raw 5100 the eye passed through the roof's "E" sign.
 
 | capture | raw ms | should show | verdict |
 |---|---|---|---|
 | `c4_pov` | 600 | the F badge lit; the aim line ends in a red X beside the orb | TBD |
 | `c4_pov` | 1500 | the aim line ends in the orb | TBD |
-| `c4_pov` | 2700 | the rope attached to the orb, the view swinging | TBD |
-| `c4_pov` | 5600 | on the roof, no rope | TBD |
+| `c4_pov` | 3200 | the rope attached to the orb, the view swinging (the walk starts at raw about 2733) | TBD |
+| `c4_pov` | 4900 | falling toward the roof, no rope | TBD |
 | `c4_tp` | 1500 | the light on its rope below the orb, pillar D and the roof edge in frame | TBD |
 | `c4_tp` | 2500 | the light off the rope over the roof | TBD |
 | `cn_b` | 620 | the burst under the light's feet on pillar A | TBD |
 | `cn_b` | 4300 | the light high over B's tube | TBD |
-| `cn_d` | 2512 | the light on the pad | TBD |
+| `cn_d` | 1340 | the burst on pad 1 | TBD |
+| `cn_d` | 2512 | the light on the pad (retime to the measured bounce after the reshoot) | TBD |
 | `cn_d` | 5400 | the light over or on pillar D | TBD |

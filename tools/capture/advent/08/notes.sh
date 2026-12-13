@@ -5,7 +5,7 @@
 # scene_replay scenes in ctf on ubd_tutorial and two captures under generated/advent/08/.
 # - sn_b: a light on pillar A throws an impulse grenade under its feet and jets west; the burst lifts
 #   it far above B's catch tube.
-# - sn_d: a light on pillar C throws a rubber grenade onto pad 1, drops onto it, bounces and lands on
+# - sn_d: a light on pillar C's east edge throws a rubber grenade onto pad 1, drops onto it, bounces and lands on
 #   pillar D.
 #
 # All scenes and checks run before the first capture: each scene's trace must hold the listed lines.
