@@ -216,6 +216,7 @@ GrappleFlightOutcome advanceGrappleHook(WorldState* world, std::size_t owner_ind
 ///   lasts the flag's phase alternates `k_flying` and `k_dropped` tick by tick. Then `anchor` = the
 ///   far end's live centre rounded to mm. Positions are never written. `k_idle`/`k_retracting`:
 ///   nothing. No grappling agent: byte-identical no-op.
+/// \todo ISSUE 26-12-13-12 Decide: a grapple-towed flag on the ground almost anchors the grappler
 void applyGrappleTethers(WorldState* next, GameMap const& map, SolidSet solids, SecondF64 dt);
 
 /// \brief Cuts every rope a damaging round or blast of this tick touches.
