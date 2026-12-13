@@ -9,6 +9,7 @@
 
 namespace unbound::render {
 
+// ISSUE 26-12-13-10 a camera can enter a sign and fill the frame with its glyphs
 /// \brief A glyph cell's width as a fraction of the cap height (engineering choice: the
 ///   conventional 16-segment proportions).
 inline constexpr double k_sign_glyph_aspect = 0.6;
