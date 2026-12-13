@@ -52,7 +52,7 @@ All use config dir `generated/advent/08/config` (default bindings), 1536x1080. F
 | `c1b_tp` | `s1b` | `s1b_tp` | 1500–5400 | `keys` | 2983 ms |
 | `c1c` | `s1c` | `s1c` | 0–2600 | `no` | 2617 ms |
 | `c1d_pov` | `s1d` | `pov` | 0–2500 | `keys` | 2517 ms |
-| `c1d_tp` | `s1d` | `s1d_tp` | 0–4500 | `no` | remeasured after reshoot (about 4500 ms) |
+| `c1d_tp` | `s1d` | `s1d_tp` | 0–4500 | `no` | 4517 |
 
 ## Cameras
 
@@ -101,8 +101,8 @@ The lit F badge in the `weapons` element's arm row, as a pixel rectangle `x,y,w,
 | `c1b_tp` | 2450 | the blast in the +axis lower door | holds |
 | `c1c` | 2400 | three suits and three placed deployables on the deck | holds |
 | `c1d_pov` | 900 | the flag leaving the view, the door opening ahead | holds |
-| `c1d_tp` | 200 | the upper door in the upper part of the frame and the slope below it | open |
-| `c1d_tp` | 2000 | the flag in the air between the door and the camera | open |
-| `c1d_tp` | 4400 | the flag lying on the slope in the lower part of the frame | open |
+| `c1d_tp` | 200 | the upper door in the upper part of the frame and the slope below it | holds |
+| `c1d_tp` | 2000 | the flag in the air between the door and the camera | holds |
+| `c1d_tp` | 4400 | the flag lying on the slope in the lower part of the frame | holds |
 
 In every third-person still the named suit is in frame and not hidden by the key caps.
