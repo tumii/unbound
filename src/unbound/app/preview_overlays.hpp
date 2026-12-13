@@ -82,8 +82,6 @@ struct PreviewOverlays {
 /// \pre every agent's `slots.current < k_inventory_slot_count`.
 [[nodiscard]] bool anyLaserShown(WorldState const& world);
 
-// ISSUE 26-12-13-09 the grapple aim help is built only for the ego, so replay captures never draw
-// it
 /// \brief What the frame previews.
 /// \pre `world` and `map` are non-null.
 /// \detail Tubes, in this order:
@@ -168,6 +166,11 @@ struct PreviewFrame {
     WorldPresentation const* presentation = nullptr;
     /// See PreviewOverlayInputs::knowledge; non-owning, may be null.
     TeamKnowledge const* knowledge = nullptr;
+    /// The agent a spectator camera follows in first person this frame, or nullopt for none:
+    ///   main.cpp passes `crosshairOwner(scene)` (app/ballistic_tilt.hpp) while
+    ///   `scene.follow_active`, nullopt otherwise. When set, `grapple_aim` is this agent's instead
+    ///   of the ego's (PreviewOverlayCache, `grapple_aim`).
+    std::optional<std::uint64_t> first_person_follow;
 };
 
 /// \brief The world a preview runs in, rebuilt from `frame`: `tick = frame.tick`, `agents` = the
@@ -200,8 +203,20 @@ struct PreviewFrame {
 ///     agent of the world, else empty. With the beam hidden (below the warm-up, laser off, or no
 ///     body): no beam, `lasered_agent` empty, whatever the held look. `laserCasts()` counts the
 ///     casts (one per call with the beam shown).
-///   - `grapple_aim`: as `buildPreviewOverlays` computes it, every call (shown iff ego_has_body
-///     and the ego charges a grapple).
+///   - `grapple_aim`, every call:
+///     - `frame.first_person_follow` empty: as `buildPreviewOverlays` computes it for
+///       {world = previewWorld(frame), ego, ego_has_body, held} (shown iff ego_has_body and the
+///       ego charges a grapple).
+///     - `frame.first_person_follow` set: with `f` the first agent of
+///       `previewWorld(frame).agents` whose `spawn.agent_id` equals it, `buildPreviewOverlays'`
+///       `grapple_aim` for {world = previewWorld(frame), ego = f, ego_has_body = true, held =
+///       default controls with `aim_target = f.live.look.aim_target`} (so its `previewGrappleAim`
+///       aims at `effectiveAimTarget(f, f.live.look.aim_target)`, the point the sim launches
+///       toward); empty when no agent has that id or `f` is not charging a grapple
+///       (`live.arm.item != ArmItem::k_grapple` or `live.arm.charge_ns <= 0`). Independent of
+///       `frame.ego_has_body`, the ego's own arm and `frame.held`.
+///     `first_person_follow` changes nothing else: beam, lasered agent, path, `pathBuilds()` and
+///     `laserCasts()` are as with it empty.
 ///   - `turret_beams` and `agent_beams` are empty, and `tubes` holds at most the own path.
 ///   So a held look that changes between two calls of one tick moves the beam's end, and a held
 ///   look equal to the ego's committed look gives `buildPreviewOverlays`' beam and
