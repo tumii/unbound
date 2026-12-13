@@ -1002,7 +1002,11 @@ def _segment_command(segment, sections, panel, u_tile, marks, audio_file, audio_
     last played frame and the file is never shorter than the segment. `marks` are the mark PNG
     paths of the segment's "marks" in order, each overlaid at (MARK x, MARK y) while the
     segment's clock is in [(from_ms - in_ms) / 1000, (to_ms - in_ms) / 1000) s. A split's
-    "boxes" are drawn in order after the area is padded to 1920x1080 and before the marks and
+    "spotlights" are drawn in order after the area is padded to 1920x1080 and before the boxes:
+    while the segment's clock is in [(from_ms - in_ms) / 1000, (to_ms - in_ms) / 1000) every
+    pixel outside (x, y, w, h) is gray at SPOTLIGHT["dim"] (0.4) times its Rec.601 luma
+    (0.299 R + 0.587 G + 0.114 B), and the rectangle keeps the source; outside the window the
+    frame is unchanged. A split's "boxes" are drawn in order after the area is padded to 1920x1080 and before the marks and
     the panel: a drawbox outline of thickness 4 in 0x8fd6a0 at (x, y, w, h), enabled over the
     same clock window as a mark. \pre `segment` is a split or grid segment."""
     played = _played_ms(segment) / 1000
@@ -1043,6 +1047,19 @@ def _segment_command(segment, sections, panel, u_tile, marks, audio_file, audio_
     inputs += ["-loop", "1", "-i", str(panel)]
     filters.append(f"[area]pad={FRAME_W}:{FRAME_H}:0:0:black[base]")
     base = "[base]"
+    mix = ":".join(f"{out_channel}{in_channel}={SPOTLIGHT['dim'] * weight:.4f}"
+                   for out_channel in "rgb" for in_channel, weight in zip("rgb", LUMA))
+    for j, spot in enumerate(segment.get("spotlights", ())):
+        start = (spot["from_ms"] - segment["in_ms"]) / 1000
+        end = (spot["to_ms"] - segment["in_ms"]) / 1000
+        filters.append(f"{base}split=3[sp{j}o][sp{j}g][sp{j}c]")
+        filters.append(f"[sp{j}g]colorchannelmixer={mix}[sp{j}d]")
+        filters.append(f"[sp{j}c]crop=w={spot['w']}:h={spot['h']}:x={spot['x']}:y={spot['y']}"
+                       f"[sp{j}r]")
+        filters.append(f"[sp{j}d][sp{j}r]overlay=x={spot['x']}:y={spot['y']}[sp{j}l]")
+        filters.append(f"[sp{j}o][sp{j}l]overlay=x=0:y=0:enable='gte(t,{start})*lt(t,{end})'"
+                       f"[spot{j}]")
+        base = f"[spot{j}]"
     for j, box in enumerate(segment.get("boxes", ())):
         start = (box["from_ms"] - segment["in_ms"]) / 1000
         end = (box["to_ms"] - segment["in_ms"]) / 1000
