@@ -680,6 +680,15 @@ TEST(GameConfigTest, VoicePacksDefaultToTheStandinsAndParseANameEach) {
     EXPECT_EQ(again.voice_pack_merc, "m");
 }
 
+TEST(GameConfigTest, TheOldSingleVoicePackKeyWarnsOnceAndKeepsTheThreeDefaults) {
+    std::vector<std::string> warnings;
+    GameConfig const parsed = parseGameConfig("voice_pack = mine\n", &warnings);
+    EXPECT_EQ(warnings.size(), 1U);
+    EXPECT_EQ(parsed.voice_pack_deep, GameConfig{}.voice_pack_deep);
+    EXPECT_EQ(parsed.voice_pack_core, GameConfig{}.voice_pack_core);
+    EXPECT_EQ(parsed.voice_pack_merc, GameConfig{}.voice_pack_merc);
+}
+
 TEST(GameConfigTest, VoiceLineSoundPercentIsAGraphicsIntFieldLikeTheOtherCueVolumes) {
     FieldDescriptor const* voice = nullptr;
     FieldDescriptor const* hit = nullptr;

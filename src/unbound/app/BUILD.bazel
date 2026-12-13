@@ -2455,6 +2455,8 @@ cc_test(
     deps = [
         ":voice_samples",
         "//src/unbound/audio:sound_types",
+        "//src/unbound/config",
+        "//src/unbound/render:faction_style",
         "//unbound/game:voice_line",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
