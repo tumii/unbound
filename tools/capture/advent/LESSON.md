@@ -121,7 +121,7 @@ Design card (1920 × 1080, black). The top half is `design_<k>.png` (1920 × 540
 |---|---|---|---|
 | heading | 32 px | `#808890` | x 160, baseline 90 |
 | level-0 line | 48 px bold | `#ffffff` | x 160 |
-| level-1 line | 38 px | dash `-` `#b0b8c0` at x 200, text `#ffffff` at x 240 |
+| level-1 line | 38 px | dash `-` `#b0b8c0`, text `#ffffff` | dash at x 200, text at x 240 |
 | accent | its line's size and weight | `#8fd6a0` | the text's x + `text_width(text)` + `text_width(" ")` |
 
 Line 0's baseline is 170; each later line's baseline is the previous one plus 64 before a level-0 line, plus 54 before a level-1 line. The heading uses the panel's plain font, not the logo lettering. The bottom half holds `left` in the cell (0, 540) and `right` in (960, 540), each fitted to 956 × 536 and centred in its 960 × 540 cell, so a 2 px black border surrounds each clip. The hold shows each clip's own last frame.
