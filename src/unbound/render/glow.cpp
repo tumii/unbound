@@ -48,7 +48,7 @@ std::vector<BloomMipSize> bloomMipChain(int width, int height) {
     if (width <= 0 || height <= 0) {
         return chain;
     }
-    BloomMipSize level{ceilHalf(width), ceilHalf(height)};
+    BloomMipSize level{ceilHalf(ceilHalf(width)), ceilHalf(ceilHalf(height))};
     while (static_cast<int>(chain.size()) < k_bloom_max_mips &&
            std::min(level.width, level.height) >= k_bloom_min_mip_side_px) {
         chain.push_back(level);
