@@ -667,6 +667,103 @@ TEST(ParseSceneArgsTest, BenchFramesCombinesWithMapAndAt) {
     EXPECT_EQ(script.shots_ms, std::vector<std::int64_t>{100});
 }
 
+// -- --bench-from --------------------------------------------------------
+
+using unbound::tools::k_scene_bench_warmup_frames;
+using unbound::tools::k_scene_tick_ms;
+
+namespace bench_from {
+
+// The smallest documented value: the warm-up frames as ticks, in ms.
+constexpr std::int64_t k_min_ms = std::int64_t{k_scene_bench_warmup_frames} * k_scene_tick_ms;
+
+std::variant<SceneScript, std::string> parseWith(std::vector<std::string> extra) {
+    std::vector<std::string> args{"--out", "/tmp/s"};
+    args.insert(args.end(), extra.begin(), extra.end());
+    std::vector<std::string_view> views(args.begin(), args.end());
+    return parseSceneArgs(views);
+}
+
+}  // namespace bench_from
+
+TEST(ParseSceneArgsTest, BenchFromAbsentIsNullopt) {
+    std::variant<SceneScript, std::string> const result = parseSceneArgs({"--out", "/tmp/s"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_FALSE(std::get<SceneScript>(result).bench_from_ms.has_value());
+}
+
+TEST(ParseSceneArgsTest, BenchFromAcceptsTheWarmupBoundATypicalAndALargeMultipleOfTheTick) {
+    for (std::int64_t const value :
+         {bench_from::k_min_ms, std::int64_t{1000}, 10'000'000 * k_scene_tick_ms}) {
+        std::variant<SceneScript, std::string> const result =
+            bench_from::parseWith({"--bench-from", std::to_string(value)});
+        ASSERT_TRUE(std::holds_alternative<SceneScript>(result)) << value;
+        EXPECT_EQ(std::get<SceneScript>(result).bench_from_ms, std::optional<std::int64_t>{value});
+    }
+}
+
+TEST(ParseSceneArgsTest, BenchFromBelowTheBoundOffTheTickOrNonIntegerIsAnErrorNamingTheValue) {
+    std::vector<std::string> const bad{std::to_string(bench_from::k_min_ms - k_scene_tick_ms),
+                                       std::to_string(bench_from::k_min_ms + k_scene_tick_ms / 2),
+                                       std::to_string(1000 + 1),
+                                       "-1000",
+                                       "abc",
+                                       ""};
+    for (std::string const& value : bad) {
+        std::variant<SceneScript, std::string> const result =
+            bench_from::parseWith({"--bench-from", value});
+        ASSERT_TRUE(std::holds_alternative<std::string>(result)) << value;
+        EXPECT_EQ(std::get<std::string>(result), "invalid --bench-from '" + value + "'");
+    }
+}
+
+TEST(ParseSceneArgsTest, BenchFromRepeatedTheLastOneWins) {
+    std::variant<SceneScript, std::string> const result =
+        bench_from::parseWith({"--bench-from", "2000", "--bench-from", "1000"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_EQ(std::get<SceneScript>(result).bench_from_ms, std::optional<std::int64_t>{1000});
+}
+
+TEST(ParseSceneArgsTest, BenchFromWithBenchFramesIsAnErrorInEitherOrder) {
+    for (auto const& args :
+         {std::vector<std::string>{"--bench-from", "1000", "--bench-frames", "300"},
+          std::vector<std::string>{"--bench-frames", "300", "--bench-from", "1000"}}) {
+        std::variant<SceneScript, std::string> const result = bench_from::parseWith(args);
+        ASSERT_TRUE(std::holds_alternative<std::string>(result)) << args.front();
+        EXPECT_EQ(std::get<std::string>(result), "--bench-from and --bench-frames both given");
+    }
+}
+
+TEST(ParseSceneArgsTest, BenchFromAcceptsAnAtBeforeItsWindow) {
+    std::variant<SceneScript, std::string> const result =
+        bench_from::parseWith({"--at", "990", "--bench-from", "1000"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    SceneScript const& script = std::get<SceneScript>(result);
+    EXPECT_EQ(script.bench_from_ms, std::optional<std::int64_t>{1000});
+    EXPECT_EQ(script.shots_ms, std::vector<std::int64_t>{990});
+}
+
+TEST(ParseSceneArgsTest, BenchFromRefusesAnAtEqualToItsStart) {
+    std::variant<SceneScript, std::string> const result =
+        bench_from::parseWith({"--bench-from", "1000", "--at", "1000"});
+    ASSERT_TRUE(std::holds_alternative<std::string>(result));
+    EXPECT_EQ(std::get<std::string>(result), "--at 1000 is inside the --bench-from window");
+}
+
+TEST(ParseSceneArgsTest, BenchFromWindowErrorNamesTheSmallestAtInside) {
+    std::variant<SceneScript, std::string> const result = bench_from::parseWith(
+        {"--at", "3000", "--bench-from", "1000", "--at", "500", "--at", "2000"});
+    ASSERT_TRUE(std::holds_alternative<std::string>(result));
+    EXPECT_EQ(std::get<std::string>(result), "--at 2000 is inside the --bench-from window");
+}
+
+TEST(ParseSceneArgsTest, BenchFromReportsTheBenchFramesConflictBeforeTheAtConflict) {
+    std::variant<SceneScript, std::string> const result =
+        bench_from::parseWith({"--at", "2000", "--bench-from", "1000", "--bench-frames", "300"});
+    ASSERT_TRUE(std::holds_alternative<std::string>(result));
+    EXPECT_EQ(std::get<std::string>(result), "--bench-from and --bench-frames both given");
+}
+
 // Attach:<ms> holds the ski lock's attach key, the ski:<ms> form.
 TEST(ParseSceneArgsTest, AttachParsesWithDurationAndStart) {
     std::variant<SceneScript, std::string> const result =

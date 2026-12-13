@@ -97,8 +97,9 @@
 // time. Never links net/serve; the only sim it drives is the one it steps itself. It needs the 3D
 // backend: a backend=2d build links no offscreen backend, so there it refuses every scene (exit 3)
 // with a line saying so. Exit codes: 0 success; 2 bad argument, unloadable map or unreadable hud
-// file, `--verify-determinism`, or a free camera shot skipped; 3 no 3D backend in this build, GPU
-// or window failure; 5 the trace or the `--bench-frames` capture write failed. When several
+// file, `--verify-determinism`, a `--bench-from` past the last tick, or a free camera shot skipped;
+// 3 no 3D backend in this build, GPU or window failure; 5 the trace or the `--bench-frames` or
+// `--bench-from` capture write failed. When several
 // failures happen, the first one's code wins (a skipped free camera shot before a failed trace
 // write exits 2).
 
@@ -614,13 +615,22 @@ int main(int argc, char** argv) {
         {join_funnel, script.funnel_stage == SceneFunnelStage::k_reopen, true});
 
     std::int64_t const last_tick = unbound::tools::lastSceneTick(script);
+    std::int64_t const bench_from_tick =
+        script.bench_from_ms.has_value() ? *script.bench_from_ms / unbound::tools::k_scene_tick_ms
+                                         : last_tick + 1;
+    if (script.bench_from_ms.has_value() && bench_from_tick > last_tick) {
+        std::fprintf(stderr, "scene_viewer: --bench-from %lld is past the last tick (%lld ms)\n",
+                     static_cast<long long>(*script.bench_from_ms),
+                     static_cast<long long>(last_tick * unbound::tools::k_scene_tick_ms));
+        return 2;
+    }
     std::shared_ptr<unbound::profile::LiveProfile const> const scene_profile =
         script.profile_fixture ? unbound::tools::sceneLiveProfile("main") : nullptr;
 
     if (script.gpu_debug) {
         SDL_setenv_unsafe(unbound::render3d::k_gpu_debug_env, "1", 1);
     }
-    if (script.bench_frames.has_value()) {
+    if (script.bench_frames.has_value() || script.bench_from_ms.has_value()) {
         SDL_setenv_unsafe(unbound::render3d::k_gpu_sync_env, "1", 1);
     }
     bool const backend_2d = script.backend == unbound::tools::SceneBackend::k_2d;
@@ -1095,6 +1105,8 @@ int main(int argc, char** argv) {
     // `jump@0`, ...) are stepped into the sim before the tick-0 screenshot,
     // exactly as tick 1..last_tick's are -- `0.png` is therefore one 10 ms
     // tick past the raw spawn, not the untouched spawn state.
+    unbound::profile::ThreadProfile bench_from_profile(
+        unbound::profile::ThreadProfileSettings{.thread_name = "main"});
     for (std::int64_t tick = 0; tick <= last_tick; ++tick) {
         unbound::WorldInput const world_input =
             unbound::tools::sceneInputsForTick(script, world, tick);
@@ -1117,7 +1129,15 @@ int main(int argc, char** argv) {
         }
         SDL_PumpEvents();
         std::vector<std::int64_t> const shots = unbound::tools::sceneShotsInTick(script, tick);
-        if (shots.empty()) {
+        if (shots.empty() && tick >= bench_from_tick) {
+            unbound::profile::ThreadProfile* const previous_profile =
+                unbound::profile::install(&bench_from_profile);
+            bench_from_profile.beginFrame(unbound::profile::nowNs());
+            render_tick(tick, ego_input, /*want_screenshot=*/false,
+                        tick * unbound::tools::k_scene_tick_ms);
+            bench_from_profile.endFrame(unbound::profile::nowNs());
+            unbound::profile::install(previous_profile);
+        } else if (shots.empty()) {
             render_tick(tick, ego_input, /*want_screenshot=*/false,
                         tick * unbound::tools::k_scene_tick_ms);
         }
@@ -1129,6 +1149,18 @@ int main(int argc, char** argv) {
     // ISSUE 26-12-13-02 Bench frames draw a zero view yaw and pitch
     // ISSUE 26-12-13-03 A free-camera bench without a pose records empty frames
     bool bench_failed = false;
+    auto const write_bench_capture = [&script](unbound::profile::ThreadProfile& profile,
+                                               int frames) {
+        std::string const bench_dir = script.out_dir + "/bench";
+        std::vector<unbound::profile::ThreadCapture> const captures{profile.capture()};
+        if (unbound::profile::writeCapture(bench_dir, "scene_viewer", captures)) {
+            std::fprintf(stderr, "[bench] wrote %s (%d frames)\n", bench_dir.c_str(), frames);
+            return true;
+        }
+        std::fprintf(stderr, "scene_viewer: failed to write bench capture '%s'\n",
+                     bench_dir.c_str());
+        return false;
+    };
     if (script.bench_frames.has_value()) {
         std::int64_t const bench_ms = last_tick * unbound::tools::k_scene_tick_ms;
         for (int frame = 0; frame < unbound::tools::k_scene_bench_warmup_frames; ++frame) {
@@ -1146,16 +1178,12 @@ int main(int argc, char** argv) {
             bench_profile.endFrame(unbound::profile::nowNs());
         }
         unbound::profile::install(previous_profile);
-        std::string const bench_dir = script.out_dir + "/bench";
-        std::vector<unbound::profile::ThreadCapture> const captures{bench_profile.capture()};
-        if (unbound::profile::writeCapture(bench_dir, "scene_viewer", captures)) {
-            std::fprintf(stderr, "[bench] wrote %s (%d frames)\n", bench_dir.c_str(),
-                         *script.bench_frames);
-        } else {
-            std::fprintf(stderr, "scene_viewer: failed to write bench capture '%s'\n",
-                         bench_dir.c_str());
-            bench_failed = true;
-        }
+        bench_failed = !write_bench_capture(bench_profile, *script.bench_frames);
+    }
+    if (script.bench_from_ms.has_value()) {
+        bench_failed = !write_bench_capture(bench_from_profile,
+                                            static_cast<int>(last_tick - bench_from_tick + 1)) ||
+                       bench_failed;
     }
 
     offscreen.reset();

@@ -178,6 +178,101 @@ class RenderScenariosTest(unittest.TestCase):
                 self.assertNotIn("--bench-frames", arguments)
 
 
+MOVING_ORDER = ("core16_moving", "core16_moving_body")
+HELD = ("move", "ski", "jet", "fire_hold", "thrust_z", "laser", "attach", "melee_hold")
+
+
+def do_actions(arguments):
+    """(name, fields, at) per element of every --do value; fields excludes the name and any
+    `<i>:` agent prefix. A comma inside an element (aim_point's x,y,z) does not split it: every
+    element ends in `@<ms>`."""
+    actions = []
+    for value in option_values(arguments, "--do"):
+        elements, pending = [], []
+        for piece in value.split(","):
+            pending.append(piece)
+            if "@" in piece:
+                elements.append(",".join(pending))
+                pending = []
+        if pending:
+            raise AssertionError(f"--do element without @<ms>: {','.join(pending)}")
+        for element in elements:
+            spec, at = element.rsplit("@", 1)
+            fields = spec.split(":")
+            if fields[0].isdigit():
+                fields = fields[1:]
+            actions.append((fields[0], fields[1:], int(at)))
+    return actions
+
+
+class MovingScenariosTest(unittest.TestCase):
+    def setUp(self):
+        self.scenes = perf_gate.moving_scenarios()
+
+    def test_scene_order(self):
+        self.assertEqual(tuple(self.scenes), MOVING_ORDER)
+
+    def test_one_full_hd_size_each(self):
+        for name, arguments in self.scenes.items():
+            with self.subTest(scene=name):
+                self.assertEqual(option_values(arguments, "--size"), ["1920x1080"])
+
+    def test_suit_model_mesh_then_body(self):
+        self.assertEqual([option_values(arguments, "--suit-model") for arguments in
+                          self.scenes.values()], [["mesh"], ["body"]])
+
+    def test_lists_equal_apart_from_suit_model(self):
+        mesh, body = self.scenes.values()
+        self.assertEqual(len(mesh), len(body))
+        differ = [i for i, (a, b) in enumerate(zip(mesh, body)) if a != b]
+        self.assertEqual(len(differ), 1)
+        self.assertEqual(mesh[differ[0] - 1], "--suit-model")
+
+    def test_sixteen_heavies_first_eight_team_1_last_eight_team_2(self):
+        for name, arguments in self.scenes.items():
+            with self.subTest(scene=name):
+                agents = option_values(arguments, "--agent")
+                self.assertEqual(len(agents), 16)
+                self.assertEqual([agent_field(agent, "suit") for agent in agents], ["heavy"] * 16)
+                self.assertEqual([agent_field(agent, "team") for agent in agents],
+                                 ["1"] * 8 + ["2"] * 8)
+
+    def test_one_until_and_one_bench_from(self):
+        for name, arguments in self.scenes.items():
+            with self.subTest(scene=name):
+                self.assertEqual(option_values(arguments, "--until"),
+                                 [str(perf_gate.MOVING_UNTIL_MS)])
+                self.assertEqual(option_values(arguments, "--bench-from"),
+                                 [str(perf_gate.MOVING_FROM_MS)])
+
+    def test_no_out_bench_frames_or_at(self):
+        for name, arguments in self.scenes.items():
+            with self.subTest(scene=name):
+                for option in ("--out", "--bench-frames", "--at"):
+                    self.assertNotIn(option, arguments)
+
+    def test_every_action_on_the_tick_grid_and_ended_by_until(self):
+        until = perf_gate.MOVING_UNTIL_MS
+        for name, arguments in self.scenes.items():
+            actions = do_actions(arguments)
+            self.assertTrue(actions, name)
+            for action, fields, at in actions:
+                with self.subTest(scene=name, action=action, fields=fields, at=at):
+                    self.assertEqual(at % 10, 0)
+                    self.assertLessEqual(at, until)
+                    if action in HELD:
+                        self.assertLessEqual(at + int(fields[-1]), until)
+
+    def test_timed_ticks_equal_render_frames(self):
+        self.assertEqual(
+            (perf_gate.MOVING_UNTIL_MS - perf_gate.MOVING_FROM_MS) // 10 + 1, perf_gate.RENDER_FRAMES)
+
+
+class RenderSuiteNamesTest(unittest.TestCase):
+    def test_static_scenes_then_moving_scenes(self):
+        self.assertEqual(tuple(perf_gate.render_suite("igpu").names), ORDER + MOVING_ORDER)
+
+
 RX = "AMD Radeon RX 7700 XT (RADV NAVI32) (radv)"
 IGPU = "AMD Ryzen 7 7800X3D 8-Core Processor (RADV RAPHAEL_MENDOCINO) (radv)"
 
@@ -335,6 +430,59 @@ class RenderSuiteRunOnceTest(unittest.TestCase):
         self.assertEqual(caught.exception.code, 4)
 
 
+ARGV_STUB = """#!/usr/bin/env python3
+import json, os, sys
+with open(os.environ["STUB_ARGV"], "w") as handle:
+    json.dump(sys.argv[1:], handle)
+out = sys.argv[sys.argv.index("--out") + 1]
+print("[render] GPU device: " + os.environ["STUB_DEVICE"], file=sys.stderr)
+os.makedirs(os.path.join(out, "bench"), exist_ok=True)
+scope = {"name": "render.world", "frames_with": 3, "per_frame_us": {"mean": 1.0}}
+with open(os.path.join(out, "bench", "summary.json"), "w") as handle:
+    json.dump({"threads": [{"name": "main", "frames": 3, "frame_us": {"mean": 2.0},
+                            "scopes": [scope]}]}, handle)
+"""
+
+
+class RenderSuiteArgumentsTest(unittest.TestCase):
+    """render_suite's run_once command line, recorded by a stub scene_viewer."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.dir)
+        stub = os.path.join(self.dir, "scene_viewer")
+        with open(stub, "w", encoding="utf-8") as handle:
+            handle.write(ARGV_STUB)
+        os.chmod(stub, 0o755)
+        self.argv_path = os.path.join(self.dir, "argv.json")
+        patches = [unittest.mock.patch.object(perf_gate, "SCENE_VIEWER", stub),
+                   unittest.mock.patch.dict(os.environ, {"STUB_DEVICE": IGPU,
+                                                         "STUB_ARGV": self.argv_path})]
+        for patch in patches:
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def argv_of(self, scene):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            result = perf_gate.render_suite("igpu").run_once(scene, os.path.join(self.dir, scene))
+        self.assertIsNotNone(result, err.getvalue())
+        with open(self.argv_path, encoding="utf-8") as handle:
+            return json.load(handle)
+
+    def test_static_scene_gets_bench_frames_render_frames(self):
+        argv = self.argv_of("core16_face")
+        self.assertEqual(option_values(argv, "--bench-frames"), [str(perf_gate.RENDER_FRAMES)])
+
+    def test_moving_scenes_get_no_bench_frames(self):
+        for scene in MOVING_ORDER:
+            with self.subTest(scene=scene):
+                argv = self.argv_of(scene)
+                self.assertNotIn("--bench-frames", argv)
+                self.assertEqual(option_values(argv, "--bench-from"),
+                                 [str(perf_gate.MOVING_FROM_MS)])
+
+
 class MainTest(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp()
@@ -427,13 +575,30 @@ class MainTest(unittest.TestCase):
         with open(os.path.join(root, "machine.json"), "w", encoding="utf-8") as handle:
             json.dump({"cpu": here["cpu"] + " (another CPU)", "nproc": here["nproc"], "gpu": IGPU},
                       handle)
-        for scene in perf_gate.render_scenarios():
+        for scene in perf_gate.render_suite("igpu").names:
             os.makedirs(os.path.join(root, scene))
             with open(os.path.join(root, scene, "summary.json"), "w", encoding="utf-8") as handle:
                 json.dump(render_summary(300, 300), handle)
         status, output = self.run_main("check", "m", "--render", "igpu", "--baselines", self.dir,
                                        "--no-build")
         self.assertEqual(status, 3, output)
+
+    def test_render_check_missing_a_moving_scene_exits_2_naming_it(self):
+        root = os.path.join(self.dir, "m-igpu")
+        os.makedirs(root)
+        here = perf_gate.this_machine()
+        with open(os.path.join(root, "machine.json"), "w", encoding="utf-8") as handle:
+            json.dump({"cpu": here["cpu"], "nproc": here["nproc"], "gpu": IGPU}, handle)
+        for scene in perf_gate.render_suite("igpu").names:
+            if scene == "core16_moving_body":
+                continue
+            os.makedirs(os.path.join(root, scene))
+            with open(os.path.join(root, scene, "summary.json"), "w", encoding="utf-8") as handle:
+                json.dump(render_summary(300, 300), handle)
+        status, output = self.run_main("check", "m", "--render", "igpu", "--baselines", self.dir,
+                                       "--no-build")
+        self.assertEqual(status, 2, output)
+        self.assertIn(os.path.join(root, "core16_moving_body", "summary.json"), output)
 
     def test_unknown_subcommand_exits_2(self):
         status, _ = self.run_main("measure", "dev", "--baselines", self.dir)

@@ -334,6 +334,36 @@ TEST(SceneViewerSmokeTest, VerifyDeterminismIsRefusedBeforeAnyGpuIsNeeded) {
         << fileText(err);
 }
 
+// A --bench-from after the run's last tick is refused before the renderer boots, so it runs (and
+// must pass) here. With --until 2000 and nothing later, the last tick is at 2000 ms.
+TEST(SceneViewerSmokeTest, BenchFromPastTheLastTickExitsTwoNamingTheLastTick) {
+    std::string const err = testing::TempDir() + "/scene_viewer_smoke_bench_past.err";
+    EXPECT_EQ(runRedirected(sceneViewerBinaryPath(),
+                            {"--out", testing::TempDir() + "/scene_viewer_smoke_bench_past",
+                             "--until", "2000", "--bench-from", "2010"},
+                            "/dev/null", err),
+              2);
+    EXPECT_NE(fileText(err).find("scene_viewer: --bench-from 2010 is past the last tick (2000 ms)"),
+              std::string::npos)
+        << fileText(err);
+}
+
+// A --bench-from at exactly the last tick is a one-frame window, not past it: the run goes on to
+// the renderer. Same GPU-less skip as above.
+TEST(SceneViewerSmokeTest, BenchFromAtTheLastTickIsNotRefusedAsPastIt) {
+    std::string const err = testing::TempDir() + "/scene_viewer_smoke_bench_last.err";
+    int const code = runRedirected(sceneViewerBinaryPath(),
+                                   {"--out", testing::TempDir() + "/scene_viewer_smoke_bench_last",
+                                    "--until", "2000", "--bench-from", "2000"},
+                                   "/dev/null", err);
+    EXPECT_EQ(fileText(err).find("is past the last tick"), std::string::npos) << fileText(err);
+    if (code == 3) {
+        GTEST_SKIP() << "no GPU/display available here: scene_viewer exited 3 (its documented "
+                        "\"no device\" exit code)";
+    }
+    EXPECT_EQ(code, 0) << fileText(err);
+}
+
 TEST(SceneViewerSmokeTest, TraceFlagWritesTheTraceFile) {
     std::string const out_dir = testing::TempDir() + "/scene_viewer_smoke_trace";
     std::filesystem::remove_all(out_dir);
