@@ -38,6 +38,9 @@ namespace unbound::tools {
 /// \brief Milliseconds per sim tick: the one definition the scene tools share.
 inline constexpr std::int64_t k_scene_tick_ms = k_physics_tick_ns / 1'000'000;
 
+/// \brief Frames scene_viewer renders, untimed, before the timed `--bench-frames` frames.
+inline constexpr int k_scene_bench_warmup_frames = 30;
+
 /// \brief Longest `--name` / `--agent name=` in bytes: the value of the wire's
 ///   k_max_player_name_bytes (net/messages.hpp), which the viewer cannot include.
 inline constexpr std::size_t k_scene_name_max_bytes = 32;
@@ -645,6 +648,16 @@ struct SceneScript {
     ///   before the renderer boots, so the shots run with GPU debug mode (render/gpu_debug.hpp).
     ///   Off by default.
     bool gpu_debug = false;
+    /// `--bench-frames <N>`: after the tick loop and its shots, scene_viewer renders the last
+    ///   tick's world k_scene_bench_warmup_frames times untimed, then N times, each one frame of a
+    ///   "main" thread profile, with synchronous GPU frames (it sets UNBOUND_GPU_SYNC=1 for its
+    ///   own process before the renderer boots), and writes that profile with
+    ///   profile::writeCapture to `<out>/bench/` (summary.json, trace.json; source
+    ///   "scene_viewer"). N is an integer in [1, 100000], else the parse error
+    ///   `"invalid --bench-frames '<v>'"` (exit 2). Repeated: the last one wins. nullopt (absent):
+    ///   no bench frames. scene_trace and bench parse and ignore it. A capture that cannot be
+    ///   written exits 5.
+    std::optional<int> bench_frames;
     /// `--knowledge`: the scene's HUD follows the knowledge of agents[0]'s side
     ///   (`knowledgeSideFor(true, agents[0] id, agents[0] team)`), stepped every tick over the
     ///   stepped world by a `visibility::KnowledgeTracker` and passed to the frame scene (corner
@@ -757,7 +770,7 @@ struct SceneScript {
 ///   `--tilt-percent N` (see `SceneScript::tilt_percent`), `--third-port <1|2|3>` (see
 ///   `SceneScript::third_port`), `--flag-ahead <mm>` (a positive number, else `"invalid
 ///   --flag-ahead '<v>'"`), `--verify-determinism`, `--predict <i>`, `--laser` (no value),
-///   `--gpu-debug` (no value),
+///   `--gpu-debug` (no value), `--bench-frames <N>` (see `SceneScript::bench_frames`),
 ///   `--knowledge` (no value), a `<i>:` prefix on a `--do` element (targets `agents[i]`; absent =
 ///   `agents[0]`), the `aim_at:<i>` action, the `aim_lead:<i>[:<lag_ms>]` action and `--digest
 ///   <path>|-` (see `SceneScript::digest_path`). On success, `shots_ms` comes back sorted ascending
