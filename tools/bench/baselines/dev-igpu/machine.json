@@ -1,0 +1,7 @@
+{
+ "cpu": "AMD Ryzen 7 7800X3D 8-Core Processor",
+ "nproc": 16,
+ "gpu": "AMD Ryzen 7 7800X3D 8-Core Processor (RADV RAPHAEL_MENDOCINO) (radv)",
+ "frames": 300,
+ "runs": 3
+}
