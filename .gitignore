@@ -137,3 +137,7 @@ configs/*.cfg
 # Voice packs other than the shipped stand-in are local (imported or private), never committed.
 /sounds/voice/*
 !/sounds/voice/standin/
+!/sounds/voice/standin_deep/
+!/sounds/voice/standin_core/
+!/sounds/voice/standin_merc/
+!/sounds/voice/README.md
