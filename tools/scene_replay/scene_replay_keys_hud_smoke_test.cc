@@ -11,7 +11,10 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iterator>
+#include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <variant>
@@ -104,6 +107,68 @@ TEST(SceneReplayKeysHudSmoke, FollowingAReplayedAgentLightsItsRecordedKeys) {
 
     HudState const done = hud_at(700);
     EXPECT_FALSE(done.keys.jet);
+}
+
+// Records a roam scene viewed by the ego (agent 0, medium, default loadout: a grenade arm) with
+// the extra `--do` actions, and returns the ego's followed replay keys at a scene time in ms.
+std::function<std::optional<HudKeyLevels>(std::int64_t)> egoKeysOf(
+    std::vector<std::string_view> extra, std::string const& name,
+    std::shared_ptr<replay::ReplayReader>& reader_out) {
+    std::vector<std::string_view> args = {
+        "--out",        "arm.replay.ubd", "--mode",   "roam",       "--map",
+        "t2_katabatic", "--spawn-xy",     "0,0",      "--ego-team", "0",
+        "--suit",       "medium",         "--viewer", "0",          "--until",
+        "1300"};
+    args.insert(args.end(), extra.begin(), extra.end());
+    auto const parsed = parseSceneReplayArgs(args);
+    EXPECT_TRUE(std::holds_alternative<SceneReplayArgs>(parsed)) << std::get<std::string>(parsed);
+    SceneReplayArgs const& scene = std::get<SceneReplayArgs>(parsed);
+    installLoadoutChoices();
+    GameMap const map = resolveSceneMap(scene.script.map_name);
+    GameConfig const config = loadSceneConfig(scene.script);
+    std::filesystem::path const work = std::filesystem::path(::testing::TempDir()) / name;
+    std::filesystem::remove_all(work);
+    std::filesystem::create_directories(work);
+    SceneReplayResult const result = runSceneReplay(scene, map, config, work, {});
+    reader_out =
+        std::make_shared<replay::ReplayReader>(replay::decodeReplay(readBytes(result.file)));
+    EXPECT_TRUE(reader_out->hasWorld());
+    auto reader = reader_out;
+    auto clock = std::make_shared<replay::PlaybackClock>(reader->start(), reader->end());
+    auto publisher = std::make_shared<SpoolPublisher>();
+    auto view = std::make_shared<SessionViewBuilder>();
+    auto sounds = std::make_shared<SoundQueue>();
+    auto loops = std::make_shared<SoundSceneQueue>();
+    return [=](std::int64_t ms) {
+        clock->jumpTo(reader->start() + NanosecondI64{ms * k_ms * ns});
+        publisher->publish(*reader, *clock, true, false, false, "arm", 0, view.get(), sounds.get(),
+                           loops.get());
+        PlayerState ego;
+        ego.spawn.agent_id = 0;
+        return app::followedReplayKeys(view->current(), &ego);
+    };
+}
+
+TEST(SceneReplayKeysHudSmoke, AScriptedThrowHoldLightsTheEgosArmKeyOnlyWhileHeld) {
+    std::shared_ptr<replay::ReplayReader> reader;
+    auto const keys_at =
+        egoKeysOf({"--do", "throw_hold:600@200"}, "scene_replay_arm_key_smoke", reader);
+
+    std::optional<HudKeyLevels> const held = keys_at(500);
+    ASSERT_TRUE(held.has_value());
+    EXPECT_TRUE(held->arm);
+
+    std::optional<HudKeyLevels> const released = keys_at(1000);
+    ASSERT_TRUE(released.has_value());
+    EXPECT_FALSE(released->arm);
+}
+
+TEST(SceneReplayKeysHudSmoke, WithoutAScriptedThrowTheEgosArmKeyStaysUnlit) {
+    std::shared_ptr<replay::ReplayReader> reader;
+    auto const keys_at = egoKeysOf({}, "scene_replay_arm_key_idle_smoke", reader);
+    std::optional<HudKeyLevels> const idle = keys_at(500);
+    ASSERT_TRUE(idle.has_value());
+    EXPECT_FALSE(idle->arm);
 }
 
 }  // namespace

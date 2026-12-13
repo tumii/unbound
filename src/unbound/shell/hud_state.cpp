@@ -82,6 +82,7 @@ HudKeyLevels hudKeyLevelsFromActionLevels(ActionLevels const& levels) {
     keys.fire = at(InputAction::k_fire);
     keys.reload = at(InputAction::k_reload);
     keys.mark = at(InputAction::k_marker_laser);
+    keys.arm = at(InputAction::k_throw) || at(InputAction::k_weapon_slot_arm);
     return keys;
 }
 
@@ -99,6 +100,8 @@ HudKeyLevels hudKeyLevelsFromInput(PlayerInputState const& input) {
     keys.fire = input.controls.fire_held;
     keys.reload = input.intents.reload_pressed;
     keys.mark = input.controls.laser_held;
+    keys.arm = input.intents.throw_held ||
+               input.intents.select_slot == static_cast<std::uint8_t>(InventorySlot::k_arm);
     return keys;
 }
 
