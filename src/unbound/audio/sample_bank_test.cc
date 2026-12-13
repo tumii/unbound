@@ -168,42 +168,5 @@ TEST(DecodeWavTest, RejectsAnOddDataSize) {
     EXPECT_FALSE(decode(wav({fmtChunk({}), data})).has_value());
 }
 
-TEST(ResampleLinearTest, EqualRatesAreTheIdentity) {
-    std::vector<float> const in{0.1F, -0.2F, 0.3F};
-    EXPECT_EQ(resampleLinear(in, 44'100, 44'100), in);
-}
-
-TEST(ResampleLinearTest, LengthIsTheRoundedRateRatio) {
-    std::vector<float> const in(441, 0.25F);
-    EXPECT_EQ(resampleLinear(in, 44'100, 48'000).size(), 480U);
-    std::vector<float> const back(480, 0.25F);
-    EXPECT_EQ(resampleLinear(back, 48'000, 44'100).size(), 441U);
-    std::vector<float> const odd(1'000, 0.0F);
-    EXPECT_EQ(resampleLinear(odd, 48'000, 44'100).size(),
-              static_cast<std::size_t>(std::lround(1'000.0 * 44'100.0 / 48'000.0)));
-    EXPECT_EQ(resampleLinear(std::vector<float>{0.5F}, 48'000, 8'000).size(), 1U);
-}
-
-TEST(ResampleLinearTest, ConstantStaysConstantAndTheFirstSampleIsKept) {
-    std::vector<float> const in(300, 0.375F);
-    for (float s : resampleLinear(in, 44'100, 48'000)) EXPECT_FLOAT_EQ(s, 0.375F);
-    for (float s : resampleLinear(in, 48'000, 22'050)) EXPECT_FLOAT_EQ(s, 0.375F);
-    std::vector<float> const ramp{-0.7F, 0.1F, 0.2F};
-    EXPECT_FLOAT_EQ(resampleLinear(ramp, 44'100, 48'000).front(), -0.7F);
-}
-
-TEST(ResampleLinearTest, ARampStaysMonotone) {
-    std::vector<float> ramp(500);
-    for (std::size_t i = 0; i < ramp.size(); ++i) ramp[i] = static_cast<float>(i) / 500.0F;
-    for (auto [from, to] : {std::pair{44'100, 48'000}, std::pair{48'000, 44'100}}) {
-        std::vector<float> const out = resampleLinear(ramp, from, to);
-        for (std::size_t i = 1; i < out.size(); ++i) EXPECT_GE(out[i], out[i - 1]) << i;
-    }
-}
-
-TEST(ResampleLinearTest, EmptyInGivesEmptyOut) {
-    EXPECT_TRUE(resampleLinear(std::vector<float>{}, 44'100, 48'000).empty());
-}
-
 }  // namespace
 }  // namespace unbound

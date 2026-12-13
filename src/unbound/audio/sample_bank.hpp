@@ -24,13 +24,23 @@ namespace unbound {
 ///   counts as a wrong format. Pure.
 [[nodiscard]] std::optional<PcmClip> decodeWav(std::span<std::byte const> bytes);
 
-/// \brief `samples` at `from_rate` Hz resampled to `to_rate` Hz by linear interpolation.
+/// \brief `samples` at `from_rate` Hz resampled to `to_rate` Hz by a band-limited
+///   (Kaiser-windowed sinc) kernel whose cutoff is 0.45 of the lower of the two rates.
 /// \pre from_rate > 0; to_rate > 0.
-/// \detail from_rate == to_rate returns `samples` unchanged. Otherwise the result has
-///   round(n * to_rate / from_rate) samples, at least 1 when n > 0; out[i] interpolates linearly
-///   at source position i * from_rate / to_rate, clamped to the last sample. Empty in, empty out.
-///   A constant signal stays constant; out[0] == samples[0]. Pure.
-[[nodiscard]] std::vector<float> resampleLinear(std::span<float const> samples, int from_rate,
-                                                int to_rate);
+/// \detail from_rate == to_rate returns `samples` unchanged. Empty in, empty out. Otherwise the
+///   result has round(n * to_rate / from_rate) samples, at least 1 when n > 0.
+///   out[i] is the normalised weighted sum of the input around source position
+///   x = i * from_rate / to_rate: s = max(1, from_rate / to_rate); every input index j with
+///   |x - j| < 32 * s is a tap; a j outside [0, n) reads the nearest end sample; tap weight
+///   g(|x - j| / s) with g(t) = sinc(0.9 * t) * I0(8 * sqrt(1 - (t / 32)^2)) / I0(8) for t < 32;
+///   the weights of one output sum to 1. g is tabulated once per call and interpolated.
+///   Consequences the caller may rely on: a constant signal stays that constant (within 1e-6) at
+///   every output sample, the ends included; a sine of frequency f <= 0.4 * min(from_rate,
+///   to_rate) keeps its frequency and, more than 64 * s input samples from either end, its
+///   amplitude within 0.1 %; when upsampling, the output holds less than -80 dB (relative to
+///   such a sine) of energy above from_rate / 2; when downsampling, a sine of frequency f with
+///   0.55 * to_rate <= f < from_rate / 2 comes out at least 60 dB below its input level. Pure.
+[[nodiscard]] std::vector<float> resampleBandLimited(std::span<float const> samples, int from_rate,
+                                                     int to_rate);
 
 }  // namespace unbound
