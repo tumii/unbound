@@ -253,6 +253,7 @@ class EntityRenderer {
     void addSphere(Vec3 const& center_mm, double radius_mm, SDL_FColor const& color,
                    float glow = 0.0f);
 
+    /// \todo ISSUE 26-12-13-07 Explosion dome has a stair-stepped outline and little halo
     /// \todo ISSUE 26-11-20-02 Backpedal heel wake runs along the sole
     /// \brief Submits a TRANSLUCENT sphere (explosions, trail puffs): alpha-blended, drawn after
     ///   all opaques, back-to-front. `radius_mm <= 0` is ignored.

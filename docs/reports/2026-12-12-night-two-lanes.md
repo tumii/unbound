@@ -45,5 +45,8 @@ Each planner is pinged when one of its plans merges or runs into trouble.
 - PLAN-moving-render-bench (perf lane): `scene_viewer --bench-from <ms>` times one render per tick of a moving scene; the render gate gains `core16_moving` and `core16_moving_body`. Two fix rounds: the plan's 175 ms disc stagger broke its own 10 ms grid rule (D5), then comments only (a probe citation, a split message line, a wrap), read by the orchestrator without a second review. Baselines dev-igpu and dev-dgpu re-recorded with 11 scenes outside the sandbox.
   MERGED 1066543, 1043 unit + 22 smoke.
   Checklist: STATUS unchanged; status/maps.md touched (profiling bullet: --bench-from, moving scenes); issues unchanged; PLAYTEST touched (P-PERF-16); KEYS unchanged; MAP unchanged (no new header); plan deleted; worktree and branch removed; journals none. The runway's P2c mark is the planner's (its runway file has uncommitted planner edits).
+- PLAN-bloom-cost (perf lane, Pair high): the bloom chain starts at a quarter of the window with 5 levels. reviewer_high and the art critic (8 before/after pairs, mean pixel difference under 0.25/255) both mergeable; one comment-only round for a stale downsample-shader comment. On the iGPU, render.gpu_wait drops 17.7 % on `empty` (3231 µs, bound 3400) and 10.7 % on `core16_moving_body` (5906 µs, bound 6150); all 11 scenes pass. Baselines re-recorded after the merge.
+  MERGED d72fd65, 1043 unit + 22 smoke.
+  Checklist: STATUS unchanged; status unchanged (the plan names no status change); issues touched (26-12-13-07 explosion dome aliasing, pre-existing; nameplate piles and pack blocks already filed); PLAYTEST touched (P-PERF-17); KEYS unchanged; MAP unchanged; plan deleted; worktree and branch removed; journals none.
 
 ## Points of attention
