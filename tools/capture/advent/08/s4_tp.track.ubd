@@ -1,0 +1,4 @@
+# s4_tp.track.ubd: scene s4 from a fixed eye 61 m east of the swing at 50 m height, looking west at its middle; double speed over rec 2600 to 4500.
+pose    @0 eye 213000,-40000,50000 at 152000,-38000,45000 fov 70
+speed   @2600 200 ramp 100
+speed   @4500 100 ramp 100

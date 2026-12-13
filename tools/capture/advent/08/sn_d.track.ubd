@@ -1,0 +1,3 @@
+# sn_d.track.ubd: scene sn_d from a follow camera on the light's right, 6 m behind and 3 m above it, looking 10 m ahead; double speed from rec 1000.
+follow  @0 0 eye 12000,-6000,3000 at 0,10000,0 fov 70
+speed   @1000 200 ramp 100
