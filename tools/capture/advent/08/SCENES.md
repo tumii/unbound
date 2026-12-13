@@ -253,7 +253,7 @@ All 1536x1080, config `config`. Measured raw lengths from the first shoot; `c3b_
 |---|---|---|---|---|---|---|---|
 | `c3a_pov` | `s3a` | `pov` | 0–2500 | `keys` | 2500 | 2516 | F badge unlit at raw 100 and 250, lit from about 350 through the whole capture (the arm slot's selection keeps the cap lit after the 150 ms hold); `chaingun_s` current from 300, first round 1140 |
 | `c3a` | `s3a` | `s3a` | 500–4500 | `no` | 4000 | 4016 | |
-| `c3b_pov` | `s3b` | `s3b_pov` | 400–11000 | `keys` | 8386 | 7816 for 400–10400 (first shoot; the clip ended 4 frames into the air burst, which first shows at about raw 7740) | low fire 874, touchdown 1304; mid fire 2358, touchdown 3088; high fire 3942, touchdown 4822; X look 4942, fire 5676, air burst 7686; the end was moved to 11000 so the burst grows and fades on screen, at least 600 ms after it |
+| `c3b_pov` | `s3b` | `s3b_pov` | 400–11000 | `keys` | 8386 | 8416 (the air burst shows from about raw 7740, peaks at 7950, fades by 8200) | low fire 874, touchdown 1304; mid fire 2358, touchdown 3088; high fire 3942, touchdown 4822; X look 4942, fire 5676, air burst from 7740, peak 7950 |
 
 ## Speed spans (`c3b_pov`, recording ms; ramps at their average speed)
 
@@ -293,7 +293,7 @@ Fallbacks applied: none needed (no suit cut at the right edge at raw 800 and 320
 
 ## Stills
 
-Verdicts are from the first shoot. The `c3b_pov` burst still is re-judged after the reshoot.
+Verdicts for `c3a_pov` and `c3a` are from the first shoot; `c3b_pov` from the shoot ending at rec 11000.
 
 | capture | raw ms | should show | verdict |
 |---|---|---|---|
@@ -304,4 +304,4 @@ Verdicts are from the first shoot. The `c3b_pov` burst still is re-judged after 
 | `c3b_pov` | 900 | the laser beam on the deck, the crosshair tilted below centre | holds |
 | `c3b_pov` | 1304 | the grenade at the beam's end on the deck | holds |
 | `c3b_pov` | 5200 | the X in place of the crosshair's centre tick | holds |
-| `c3b_pov` | the burst's peak, to be measured from frames after the reshoot (the burst first shows at about raw 7740) | the burst in the air short of the laser's end | re-judge after the reshoot |
+| `c3b_pov` | 7950 | the burst in the air short of the laser's end | holds: an orange ball above the X, the laser's end on the deck beyond it |
