@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
-"""Generates the stand-in voice pack (sounds/voice/standin/) with Kokoro-82M.
+"""Generates one faction's stand-in voice pack (sounds/voice/standin_<faction>/) with Kokoro-82M.
 
 Usage: generate_standin.py --model kokoro-v1.0.onnx --voices voices-v1.0.bin --out DIR
-       [--voice am_michael]
+       --faction {deep,core,merc}
 
 Needs `pip install kokoro-onnx` and the two model files of the kokoro-onnx release
 model-files-v1.0. Writes one PCM16 mono WAV at Kokoro's rate per entry of LINES, named
 <file>.wav; each clip is trimmed to its first and last sample above TRIM_LEVEL (plus PAD_S of
-the original on either side, clamped to the clip) and peak-normalized to PEAK. The model weights
+the original on either side, clamped to the clip), faded in and out over FADE_S and
+peak-normalized to PEAK. The model weights
 are Apache-2.0 (hexgrad/Kokoro-82M).
 """
 import argparse
@@ -21,6 +22,14 @@ import wave
 PEAK = 0.708  # -3 dBFS
 TRIM_LEVEL = 0.01
 PAD_S = 0.03
+FADE_S = 0.005  # seconds of linear fade at each end of a clip
+
+# Faction name to (Kokoro voice, Kokoro lang); merc is a placeholder for an Australian voice.
+FACTIONS = {
+    "deep": ("am_onyx", "en-us"),
+    "core": ("bm_george", "en-gb"),
+    "merc": ("am_santa", "en-us"),
+}
 
 # (file stem, spoken text). Stems are the VoiceLineId enumerator names without "k_"; a line
 # with arguments speaks its base phrase only.
@@ -76,14 +85,38 @@ LINES = [
 
 
 def shape(samples, rate):
-    """Trims to the loud span (plus PAD_S) and peak-normalizes to PEAK; returns int16 values."""
+    """Trims to the loud span (plus PAD_S), fades both ends and peak-normalizes to PEAK.
+
+    The loud span runs from the first to the last sample whose magnitude exceeds TRIM_LEVEL,
+    widened by int(PAD_S * rate) samples on each side (the product truncated toward zero, not
+    rounded) and clamped to the input. The first and the last round(FADE_S * rate) samples of
+    that span are scaled by a linear ramp that is 0 at the clip's
+    outer sample and reaches 1 at the fade's inner end; a span shorter than two fades ramps over
+    half its length from each end. The result is scaled so its largest magnitude is
+    PEAK * 32767 (rounded), except that a span whose samples are all exactly 0 after the fade
+    (a one-sample span, whose only sample the fade zeroes) has no peak to scale and returns that
+    many zeros. Values are int16 (clamped to [-32768, 32767]). The first
+    and last values are 0. All-quiet input (no sample above TRIM_LEVEL) returns len(samples)
+    zeros. Empty input returns []. Pure.
+    """
     loud = [i for i, s in enumerate(samples) if abs(s) > TRIM_LEVEL]
     if not loud:
         return [0] * len(samples)
     pad = int(PAD_S * rate)
     lo, hi = max(0, loud[0] - pad), min(len(samples), loud[-1] + 1 + pad)
     clip = samples[lo:hi]
-    gain = PEAK / max(abs(s) for s in clip)
+    n = len(clip)
+    if n < 2:
+        return [0] * n
+    fade = min(round(FADE_S * rate), n // 2)
+    for i in range(fade):
+        ramp = i / fade
+        clip[i] *= ramp
+        clip[n - 1 - i] *= ramp
+    peak = max(abs(s) for s in clip)
+    if peak == 0:
+        return [0] * n
+    gain = PEAK / peak
     return [max(-32768, min(32767, round(s * gain * 32767))) for s in clip]
 
 
@@ -96,19 +129,26 @@ def write_wav(path, values, rate):
 
 
 def main(argv):
+    """Writes one PCM16 mono WAV at Kokoro's rate per LINES entry to DIR/<stem>.wav.
+
+    Takes --model, --voices, --out DIR and --faction {deep,core,merc} (required); prints one line
+    per clip and returns 0. An unknown or missing --faction is an argparse error (exit 2) raised
+    before kokoro_onnx is imported.
+    """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--model", required=True)
     parser.add_argument("--voices", required=True)
     parser.add_argument("--out", required=True)
-    parser.add_argument("--voice", default="am_michael")
+    parser.add_argument("--faction", required=True, choices=sorted(FACTIONS))
     args = parser.parse_args(argv)
+    voice, lang = FACTIONS[args.faction]
     from kokoro_onnx import Kokoro
 
     kokoro = Kokoro(args.model, args.voices)
     out = pathlib.Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     for stem, text in LINES:
-        samples, rate = kokoro.create(text, voice=args.voice, speed=1.0, lang="en-us")
+        samples, rate = kokoro.create(text, voice=voice, speed=1.0, lang=lang)
         values = shape([float(s) for s in samples], rate)
         write_wav(out / f"{stem}.wav", values, rate)
         print(f"{stem}.wav {len(values) / rate:.2f}s {text}")
