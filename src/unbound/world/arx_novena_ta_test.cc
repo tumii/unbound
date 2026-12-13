@@ -171,7 +171,7 @@ TEST_F(ArxNovenaTaTest, MainBuildingWallsArePlanes) {
 TEST_F(ArxNovenaTaTest, MainBuildingDeckIsFlat) {
     // 0.1 m inside each flat edge of the back piece, the front-left and the front-right piece,
     // away from the turrets, inner buildings and towers standing on them.
-    double const pts[][2] = {{-215.48, 305}, {-122.49, 305}, {-165, 297.1},  {-169, 325.51},
+    double const pts[][2] = {{-215.48, 305}, {-122.49, 305}, {-165, 301.69}, {-169, 325.51},
                              {-205, 325.51}, {-215.48, 296}, {-181.29, 292}, {-200, 288.89},
                              {-200, 296.9},  {-156.61, 292}, {-122.49, 296}, {-140, 288.89},
                              {-140, 296.9},  {-190, 292},    {-150, 292}};
