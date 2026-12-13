@@ -1,6 +1,6 @@
 # Unattended run 2026-12-12: two lanes (perf, playtest automation)
 
-Next: D7, O6
+Next: D8, O6
 
 Lanes: perf plans from planner-12-12-perf; playtest-automation plans from planner-12-12.
 Each planner is pinged when one of its plans merges or runs into trouble.
@@ -13,13 +13,14 @@ Each planner is pinged when one of its plans merges or runs into trouble.
 
 - D5: PLAN-moving-render-bench's scene snippet staggers disc fire by 175 ms while its text and test contract require every action time on the 10 ms grid; the coder was told to use 180 ms, keeping the stagger.
 - D6: Held PLAN-advent-08-throw before merge on an art-critic blocker (c1d_tp never shows the flag landing) and a should-fix (c1b_tp crops the Clear under the key caps). Both of the plan's fallbacks would worsen the framing and the plan forbids invented numbers, so the geometry went back to planner-12-12; one fix round on the same branch follows the revised plan.
+- D7: Authorised PLAN-advent-08-throw's own c1d_tp fallback (eye z 155000, look z 128000) although its written trigger (landing hidden) did not fire: with the revised geometry the landing reads but the upper door is cut by the top edge and the arc peak is off-frame; the fallback numbers are the planner's, not invented.
 ## Open points (O)
 - O1: Re-run ISSUE 26-12-11-63's repro (`scene_replay --map ubdev_rolling_hills --spawn-xy -300000,601000,152500`) and close it if the body falls; the reviewer reads the arc change as fixing it.
 - O2: The CPU perf gate (`perf_gate.py check dev`) has not yet run after the look-ahead merge; it waits for a slot with no coder building and is logged here when it runs.
 - O3: (answered) PLAN-advent-08-keys was held as out-of-lane; the developer then gave advent learning-video plans priority on any lane (D4).
 
 - O4: The moving render scenes are far over the iGPU frame targets at 1920x1080: `core16_moving` (mesh) 12.46 ms mean against 6.94 ms, `core16_moving_body` (body) 8.58 ms against 2.78 ms (dGPU: 4.65 and 3.08 ms). The perf lane now has its measured gap.
-- O5: PLAN-advent-08-throw waits for new s1d_tp and s1b_tp camera geometry from the planner (branch worktree-agent-a25f0a4cedffa669d kept; scripts, checks and six captures are good).
+- O5: (answered, merged) PLAN-advent-08-throw waited for new s1d_tp and s1b_tp camera geometry from the planner (branch worktree-agent-a25f0a4cedffa669d kept; scripts, checks and six captures are good).
 ## Plans
 - PLAN-arc-overlap-early-out (perf lane): an exact annulus pre-test skips the arc solve for capsules that cannot reach a pipe's band. Firefight bench: sim.projectiles 1555 -> 492 us mean (0.32x, gate 0.6x), sim.step_world -68 %, no regressed row. Review mergeable after D1; contract gaps filed as ISSUE 26-12-13-01, the end-face gap was already ISSUE 26-10-11-10.
   MERGED e0946d7, 1039 unit + 22 smoke.
@@ -50,6 +51,11 @@ Each planner is pinged when one of its plans merges or runs into trouble.
 - PLAN-bloom-cost (perf lane, Pair high): the bloom chain starts at a quarter of the window with 5 levels. reviewer_high and the art critic (8 before/after pairs, mean pixel difference under 0.25/255) both mergeable; one comment-only round for a stale downsample-shader comment. On the iGPU, render.gpu_wait drops 17.7 % on `empty` (3231 µs, bound 3400) and 10.7 % on `core16_moving_body` (5906 µs, bound 6150); all 11 scenes pass. Baselines re-recorded after the merge.
   MERGED d72fd65, 1043 unit + 22 smoke.
   Checklist: STATUS unchanged; status unchanged (the plan names no status change); issues touched (26-12-13-07 explosion dome aliasing, pre-existing; nameplate piles and pack blocks already filed); PLAYTEST touched (P-PERF-17); KEYS unchanged; MAP unchanged; plan deleted; worktree and branch removed; journals none.
+
+### PLAN-advent-08-throw
+Video 08 point 1: four replay scenes on dangerous_crossing_t1 with fifteen trace checks and eight captures, measured in `08/SCENES.md`. Two art rounds reframed `c1b_tp` and `c1d_tp` with the planner's new geometry, the second with the plan's own `c1d_tp` fallback (D7); I judged the final reshoot myself.
+MERGED 4462976 (22 tests, gate green).
+Checklist: STATUS unchanged (summary holds); status/presentation touched (video 08 footage); issues unchanged (none found); PLAYTEST touched (P-REP-77); KEYS unchanged; MAP unchanged (no headers); plan deleted; worktree and branch removed; no journals.
 
 ## Points of attention
 - Capture scripts call `./play`, a git-ignored symlink in the main checkout: a worktree has none, so a capture run there fails with exit 127 until `ln -s bazel-bin/src/unbound/app/main play` and a build of `//src/unbound/app:main`.

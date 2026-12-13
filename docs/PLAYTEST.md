@@ -2064,6 +2064,10 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Wrong: the arrow drawn inside the video area or detached from the column edge; the box visible during the hold; text running past the right margin; clips stretched out of their aspect.
   - Over-corrected: the arrow or box so heavy it covers the HUD row it points at.
 
+- P-REP-77 Video 08 point 1 footage (with a display, run `tools/capture/advent/08/throw.sh` from the repo root; it ends without an error line; clips in `generated/advent/08/`):
+  - Correct: in `c1a_pov`, `c1a_tp` and `c1a_in`, four launcher shots go into the lower door, burst at the stand, and the heavy backs out of the blasts; then the F badge lights briefly and a sticky leaves the arm about half a second later while the launcher stays in hand. In `c1b_pov` and `c1b_tp` the F badge stays lit for 2 s, the throw leaves the moment the key is let go, and the blast kills the heavy in the doorway. In `c1c` the light drops a mine, the medium a marker and the heavy a protector on the deck in front of them, one after the other. In `c1d_pov` and `c1d_tp` the light throws the flag out of the upper door and it arcs down the slope and lands.
+  - Wrong: the launcher is put away for the throw; the grenade leaves at the press.
+
 ## FUNNEL Spawn screen column
 
 - P-FUNNEL-01 `./play --host`, fresh join. Correct: only SELECT TEAM bright; the map dim; the compact scoreboard over the lower two panels. Hover CORE, then DEEP: each lights its own zones only while hovered. Wrong: zones light without a hover, or the map stays bright. Over-corrected: the map so dark the zones are unreadable.
