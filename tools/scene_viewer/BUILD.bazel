@@ -458,6 +458,8 @@ cc_binary(
         "//src/unbound/ui:voice_grid",
         "//src/unbound/ui:voice_menu",
         "//src/unbound/visibility:knowledge",
+        "//unbound/profile:capture_json",
+        "//unbound/profile:thread_profile",
         "//src/unbound/world:map_data",
         "//src/unbound/world:overview_terrain",
         "//src/unbound/world:overview_terrain_build",
