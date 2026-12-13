@@ -424,9 +424,9 @@ Viewed at 1920x1080; each row says what it shows and the verdict.
 
 | capture | raw ms | should show | verdict |
 |---|---|---|---|
-| `c_coda_pov` | 600 | the flag in the air below and ahead | shows it |
+| `c_coda_pov` | 600 | the flag in the air below and ahead | partly: the flag's trail arcs across the sky ahead, the flag itself is not distinct |
 | `c_coda_pov` | 1200 | the rope from the view down to the flag | shows it |
-| `c_coda_pov` | 3000 | the flag on the rope, the slope coming up | shows it |
+| `c_coda_pov` | 3000 | the flag on the rope, the slope coming up | partly: the slope and the gun only; rope and flag are out of view |
 | `c_coda_tp` | 150 | the ego on the building's top | shows it |
 | `c_coda_tp` | 1200 | the ego in the air with the rope to the flag | shows it |
 | `c_coda_tp` | 4500 | ego and flag on the slope, joined by the rope | shows it |
