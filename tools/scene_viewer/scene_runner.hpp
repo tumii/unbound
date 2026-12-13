@@ -111,8 +111,10 @@ struct SceneSetup {
 ///   map's structure list ahead of the `script.structures` entries (base structures, `--pole`,
 ///   `--box`, then `script.structures`). Right after its spawn
 ///   state is made (before the surface clamp), an agent with `armor_pct` gets `live.vitals.armor =
-///   llround(full × armor_pct / 100)` and with `energy_pct` `live.vitals.energy = llround(full ×
-///   energy_pct / 100)`, `full` being its spawned value; without them both stay full. Finally, one
+///   llround(full × armor_pct / 100)`, with `energy_pct` `live.vitals.energy = llround(full ×
+///   energy_pct / 100)`, and with `shield_pct` `live.vitals.shield = llround(full × shield_pct /
+///   100)` and `live.vitals.last_damage = world.tick`, `full` being its spawned value; without
+///   them the three stay full and `last_damage` stays nullopt. Finally, one
 ///   carried flag per agent whose `flag_team != 0`: `arm_item` becomes `k_flag` (a release restores
 ///   `armItemForWeapon(arm_weapon)`), `arm.items_ready = 1`, and a `FlagState{k_carried, holder =
 ///   agent_id, position = stand = the agent's own spawn position}` is appended to `world.flags`.

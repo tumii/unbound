@@ -195,7 +195,10 @@ SceneReplayResult runSceneReplay(SceneReplayArgs const& args, GameMap const& bas
                                  std::to_string(k_scene_preroll_max_ticks) + " ticks");
     }
 
-    for (PlayerState const& agent : setup.world.agents) {
+    for (PlayerState agent : setup.world.agents) {
+        if (script.agents[agent.spawn.agent_id].shield_pct.has_value()) {
+            agent.live.vitals.last_damage = host.state().tick;
+        }
         if (!host.placeAgent(agent.spawn.agent_id, agent)) {
             throw std::runtime_error("agent " + std::to_string(agent.spawn.agent_id) +
                                      " could not be placed");
