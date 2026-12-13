@@ -805,6 +805,8 @@ std::size_t weaponsRowCount(HudState const& hud_state) {
 
 // ISSUE 26-10-29-14 Weapon panel empty band; Energy bar tick past its end
 // ISSUE 26-12-07-16 weapon list labels are unreadable over the first-person weapon
+// ISSUE 26-12-13-08 the arm (F) row draws its label dim when lit and stays unlit while a flag is
+// carried
 void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
                         render::HudElement const& e) {
     if (!hud_state.has_player_state) return;
