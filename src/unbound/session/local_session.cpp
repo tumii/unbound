@@ -520,9 +520,10 @@ void runPhysicsThread(
         static_cast<void>(poll_cursor.take(poll_buffer));
         if (std::optional<VoiceRequest> const voice_request = voice_cursor.take(voice_buffer)) {
             std::int64_t const now_ns = nowNs();
-            LocalVoiceOutcome const outcome = localVoiceOutcome(
-                server.admitVoiceCall(k_ego_agent_id, voice_request->call), k_ego_agent_id,
-                voice_request->call, server.state().agents, now_ns, sound_epoch_ns);
+            LocalVoiceOutcome const outcome =
+                localVoiceOutcome(server.admitVoiceCall(k_ego_agent_id, voice_request->call),
+                                  k_ego_agent_id, voice_request->call, server.state().agents,
+                                  *session_view.current().stats, now_ns, sound_epoch_ns);
             if (outcome.chat_line) {
                 publishChatLine(*outcome.chat_line, now_ns, &chat_ring, &session_view,
                                 outcome.chat_call);

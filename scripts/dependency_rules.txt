@@ -664,6 +664,8 @@ session -> platform
 session -> profile
 session -> rules
 session -> render:api
+# voice_feed voices a speaker from the bank of the faction their suit is drawn as.
+session -> render:faction_style
 # session builds the replay timeline's highlight markers (render data leaf) from replay highlights.
 session -> render:timeline_marker
 session -> replay
