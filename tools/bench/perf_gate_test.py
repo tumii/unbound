@@ -2,7 +2,8 @@
 
 """perf_gate.py against its docstrings: median_summary's per-field median in the first summary's
 shape, machine_identity's cpuinfo parsing, the busy rule, and main's refusals before any build
-(bad machine name, missing baseline, other CPU, existing --keep, unknown subcommand)."""
+(bad machine name, missing or invalid baseline, other CPU, existing --keep, unknown subcommand),
+with --keep not created by a refused check."""
 import contextlib
 import copy
 import io
@@ -134,18 +135,53 @@ class MainTest(unittest.TestCase):
         self.assertEqual(status, 2)
         self.assertIn(os.path.join(self.dir, "dev", "machine.json"), output)
 
-    def test_check_against_other_cpu_exits_3(self):
+    def write_baseline(self, cpu_suffix=" (another CPU)"):
+        """A complete baseline for machine `dev` recorded on another CPU; returns its directory."""
         root = os.path.join(self.dir, "dev")
         os.makedirs(root)
         here = perf_gate.this_machine()
         with open(os.path.join(root, "machine.json"), "w", encoding="utf-8") as handle:
-            json.dump({"cpu": here["cpu"] + " (another CPU)", "nproc": here["nproc"]}, handle)
+            json.dump({"cpu": here["cpu"] + cpu_suffix, "nproc": here["nproc"]}, handle)
         for scenario in perf_gate.SCENARIOS:
             os.makedirs(os.path.join(root, scenario))
             with open(os.path.join(root, scenario, "summary.json"), "w", encoding="utf-8") as handle:
                 json.dump(summary(100.0, [("step", 10.0)]), handle)
+        return root
+
+    def test_check_against_other_cpu_exits_3(self):
+        self.write_baseline()
         status, output = self.run_main("check", "dev", "--baselines", self.dir, "--no-build")
         self.assertEqual(status, 3, output)
+
+    def test_invalid_machine_json_exits_2_naming_it(self):
+        path = os.path.join(self.write_baseline(), "machine.json")
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write("{not json")
+        status, output = self.run_main("check", "dev", "--baselines", self.dir, "--no-build")
+        self.assertEqual(status, 2, output)
+        self.assertIn(path, output)
+
+    def test_invalid_summary_json_exits_2_naming_it(self):
+        path = os.path.join(self.write_baseline(), perf_gate.SCENARIOS[0], "summary.json")
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write("{not json")
+        status, output = self.run_main("check", "dev", "--baselines", self.dir, "--no-build")
+        self.assertEqual(status, 2, output)
+        self.assertIn(path, output)
+
+    def test_keep_directory_not_created_when_check_refuses(self):
+        self.write_baseline()
+        keep = os.path.join(self.dir, "keep")
+        status, output = self.run_main("check", "dev", "--baselines", self.dir, "--no-build",
+                                       "--keep", keep)
+        self.assertEqual(status, 3, output)
+        self.assertFalse(os.path.exists(keep))
+
+    def test_keep_directory_not_created_when_baseline_missing(self):
+        keep = os.path.join(self.dir, "keep")
+        status, output = self.run_main("check", "dev", "--baselines", self.dir, "--keep", keep)
+        self.assertEqual(status, 2, output)
+        self.assertFalse(os.path.exists(keep))
 
     def test_keep_on_existing_directory_exits_2(self):
         status, _ = self.run_main("check", "dev", "--baselines", self.dir, "--keep", self.dir)
