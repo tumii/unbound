@@ -108,10 +108,15 @@ struct PredictedExplosion {
 ///   and returns the explosions it predicts, each tagged with the detonating projectile and
 ///   how far ahead it lands.
 /// \detail `already_scheduled` dedups across ticks and against the authoritative play: an
-///   id already present is skipped, a newly predicted one is inserted. The copy is
-///   discarded -- authoritative state is never mutated. Empty when no projectiles are
-///   aloft. Pure (no clock/IO); the session wiring turns each ticks_ahead into a play_at_ns
-///   and queues the sound.
+///   id already present is skipped, a newly predicted one is inserted. Empty, and nothing
+///   stepped, when `world` holds no projectiles. Otherwise the copy omits every round that is
+///   small (`isSmall(projectileBody(p))`, physics/projectile.hpp) and has no explosion of its
+///   own (`!yieldPropertiesForWeapon(p.spawn.weapon).has_explosion`) before stepping. Those
+///   rounds cost most of a firefight's step but never explode, so the prediction equals that
+///   of the same world without them: a shoot-down or a mine kill by such a round is not led
+///   (the real blast then sounds at its own tick). The copy is discarded -- the caller's
+///   world is never mutated. Pure (no clock/IO); the session wiring turns each ticks_ahead
+///   into a play_at_ns and queues the sound.
 /// \pre already_scheduled is non-null.
 std::vector<PredictedExplosion> lookAheadExplosions(
     WorldState world, WorldInput const& held_input, GameMap const& map, int lookahead_ticks,

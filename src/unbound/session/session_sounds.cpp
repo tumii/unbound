@@ -13,8 +13,10 @@
 #include <vector>
 
 #include "src/unbound/net/game_events.hpp"
+#include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/session/sound_feed.hpp"
+#include "unbound/common/weapon/projectile_properties.hpp"
 #include "unbound/kinematics/projectile.hpp"
 #include "unbound/kinematics/tuning.hpp"
 
@@ -94,6 +96,10 @@ std::vector<PredictedExplosion> lookAheadExplosions(
     std::unordered_set<std::uint64_t>* already_scheduled) {
     std::vector<PredictedExplosion> out;
     if (world.projectiles.empty()) return out;  // nothing aloft: skip the whole sim
+    std::erase_if(world.projectiles, [](ProjectileState const& p) {
+        return isSmall(projectileBody(p)) &&
+               !yieldPropertiesForWeapon(p.spawn.weapon).has_explosion;
+    });
     for (int offset = 1; offset <= lookahead_ticks; ++offset) {
         WorldStepEvents events;
         world = stepWorld(world, held_input, map, /*timing_out=*/nullptr, &events);
@@ -190,9 +196,10 @@ void produceAuthoritativeSounds(WorldState const& world, WorldStepEvents const& 
     WorldInput const held = heldInputForEgo(world.agents, k_ego_agent_id, held_ego_input);
     for (PredictedExplosion const& pe : lookAheadExplosions(
              world, held, map, k_explosion_sound_lookahead_ticks, scheduled_explosions)) {
-        // A mispredicted lead (the projectile is later deflected and never
-        // detonates) still plays its pre-scheduled sound -- an accepted rare
-        // mistimed blip, never a sim effect.
+        // A mispredicted lead still plays its pre-scheduled sound -- an accepted
+        // rare mistimed blip, never a sim effect. Two kinds: the projectile is
+        // later deflected and never detonates, or the lead misses a shoot-down
+        // or a mine kill by a small round the look-ahead copy omits.
         queue->push(SoundEvent{
             .kind = SoundKind::k_explosion,
             .origin = SoundOrigin::k_local,
