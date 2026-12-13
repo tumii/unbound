@@ -1353,6 +1353,12 @@ Settings: 3D, 1280x720, default input bindings unless a step rebinds; `./play --
   4. Host, then joiner (as capper after switching role), then a third teammate each announce a grab time while the first two run: the box shows the two newest speakers; the first speaker's row is gone.
   5. Wrong: boxes overlapping the score or the event log, a box left after its last row faded, a timer on the other team. Over-corrected: an empty box frame, rows that skip seconds or count up.
 
+- P-VGS-14 Voice clarity (`./play`, local play on any CTF map, default sound settings, wired headphones, `voice_line_sound_percent = 100`):
+  1. Play "Shazbot!", "Cover me!", "Defend our flag!", "Spot the enemy flag capper!" from the voice menu, each twice.
+  - Correct: the s-, sh- and t-sounds are crisp, with no buzz or metallic hiss riding on them; the voice sounds like a clean recording at its bandwidth.
+  - Wrong: a fizzy, metallic or "bit-crushed" layer on sibilants; clicks at a line's start or end.
+  - Over-corrected: the voice sounds muffled, as through a wall (lost presence below about 10 kHz).
+
 ## NET Netcode
 Settings: two real machines on a LAN where possible, else `--host` + `--connect 127.0.0.1`; local `./play` runs the 60 ms simulated-ping client path. Two instances on one machine need different configs (`UNBOUND_CONFIG_DIR=/tmp/ub2 ./play --connect ...`).
 
