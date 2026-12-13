@@ -45,5 +45,5 @@ if [[ "${GRAPPLE_CHECKS_ONLY:-0}" == 1 ]]; then
     exit 0
 fi
 
-scene08_capture c4_pov s4 s4_pov 0 7000 keys 1536x1080 config
+scene08_capture c4_pov s4 s4_pov 0 5950 keys 1536x1080 config
 scene08_capture c4_tp s4 s4_tp 1500 7000 no 1536x1080 config
