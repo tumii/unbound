@@ -661,6 +661,33 @@ class BuildCommandCardsTest(_TmpCase):
         for k in range(4):
             self.assertNotIn(f"[{k}:a]", g)
 
+    def test_no_audio_clips_have_no_extra_inputs(self):
+        argv = self.cmd({"clips": [_image(), _clip("b.mp4", speed_percent=200),
+                                   _clip("c.mp4", audio=False)],
+                         "music": {"file": "m.wav"}})
+        self.assertEqual([pathlib.Path(p).name for p in _inputs(argv)][1:],
+                         ["b.mp4", "c.mp4", "m.wav"])
+        self.assertEqual(len(_inputs(argv)), 4)
+
+    def test_audio_clip_reads_audio_from_second_input_video_from_first(self):
+        # clips 0 and 2 have audio; inputs 0..2 clips, 3 music, 4 and 5 the audio copies.
+        g = _filtergraph(self.cmd({"clips": [_clip("a.mp4"), _clip("b.mp4", audio=False),
+                                             _clip("c.mp4")],
+                                   "music": {"file": "m.wav"}}))
+        for k in range(3):
+            self.assertIn(f"[{k}:v]", g)
+            self.assertNotIn(f"[{k}:a]", g)
+        self.assertIn("[3:a]", g)
+        self.assertIn("[4:a]", g)
+        self.assertIn("[5:a]", g)
+        self.assertNotIn("[4:v]", g)
+        self.assertNotIn("[5:v]", g)
+
+    def test_audio_inputs_without_music_follow_clips(self):
+        argv = self.cmd({"clips": [_clip("a.mp4"), _clip("b.mp4")]})
+        self.assertEqual([pathlib.Path(p).name for p in _inputs(argv)],
+                         ["a.mp4", "b.mp4", "a.mp4", "b.mp4"])
+
     def test_explicit_defaults_leave_demo_argv_unchanged(self):
         data = json.loads(EXAMPLE.read_text())
         before = self.cmd(data)
@@ -864,6 +891,39 @@ class CutThenCrossfadeTest(_TmpCase):
             capture_output=True, text=True, check=True,
         )  # fmt: skip
         self.assertAlmostEqual(float(probe.stdout) * 1000, edit.total_ms(loaded), delta=60)
+
+
+class FfmpegFailureTest(_TmpCase):
+    def _run_with_ffmpeg_returncode(self, returncode):
+        (self.dir / "a.mp4").write_bytes(b"")
+        src = self.write({"font": "/fonts/f.ttf", "clips": [_clip("a.mp4")]})
+
+        def run(argv, *a, **kw):
+            if pathlib.Path(argv[0]).name != "ffmpeg":
+                raise AssertionError(f"unexpected subprocess {argv[0]}")
+            return subprocess.CompletedProcess(argv, returncode)
+
+        with mock.patch.object(shutil, "which",
+                               side_effect=lambda name, *a, **kw: f"/usr/bin/{name}"), \
+                mock.patch.object(subprocess, "run", side_effect=run):
+            return _run_main([str(src), str(self.dir / "o.mp4")])
+
+    def test_nonzero_exit_reports_code_and_returns_1(self):
+        code, _, err = self._run_with_ffmpeg_returncode(3)
+        self.assertEqual(code, 1)
+        self.assertIn("edit: ffmpeg exited with code 3", err)
+        self.assertNotIn("signal", err)
+
+    def test_killed_by_signal_reports_signal_and_returns_1(self):
+        code, _, err = self._run_with_ffmpeg_returncode(-9)
+        self.assertEqual(code, 1)
+        self.assertIn("edit: ffmpeg killed by signal 9", err)
+        self.assertNotIn("exited with code", err)
+
+    def test_success_returns_0_without_failure_message(self):
+        code, _, err = self._run_with_ffmpeg_returncode(0)
+        self.assertEqual(code, 0)
+        self.assertNotIn("edit: ffmpeg", err)
 
 
 if __name__ == "__main__":
