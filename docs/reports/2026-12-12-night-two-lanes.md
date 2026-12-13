@@ -29,5 +29,10 @@ Each planner is pinged when one of its plans merges or runs into trouble.
 - PLAN-lookahead-explosive-rounds (perf lane): the listen host's explosion-sound look-ahead steps a copy of the world without small non-exploding rounds; the caller's world is untouched. Review mergeable; nits in summary only (the strike test's guard also accepts a bullet gone for another reason; the header's "most of a firefight's step" is an unmeasured cost claim). The plan's probe timings predate the arc pre-test and were not re-measured.
   MERGED 497e35d, 1040 unit + 22 smoke.
   Checklist: STATUS unchanged (no bullet describes the look-ahead); issues unchanged; PLAYTEST unchanged (no audible change intended); KEYS unchanged; MAP unchanged; plan deleted; worktree and branch removed; journals none.
+- PLAN-perf-gate (perf lane): `perf_gate.py --render dgpu|igpu` over nine GPU scenes with per-GPU baselines, and `tools/profile.sh` records user-space cycles only. One fix round (wrong-GPU message names its baseline; a run without a device line refuses with exit 3, documented); AC2 run by the orchestrator (exit 3, no /dev/dri). Render baselines and docs pending: see below.
+  MERGED 36fb7f1, 1040 unit + 22 smoke.
+- PLAN-pa8-two-process-smoke (playtest-automation lane): three `sh_test`s run the real binary as `--serve` and 2D offscreen clients; 12/12 parallel runs green in review; the coder needed `stdbuf` line buffering, which the plan had not named. Five PLAYTEST steps cut as the plan listed; ISSUE 26-09-30-42 narrowed to the replay map path.
+  MERGED 64a76ea, 1043 unit + 22 smoke.
+  Checklist: STATUS unchanged; status/network.md touched (two-process smoke bullet); issues touched (26-09-30-42 narrowed, code link reworded); PLAYTEST touched (P-NET-49, -46, -42, P-SHELL-10, P-REP-03); KEYS unchanged; MAP unchanged (tests/ only); plan deleted; worktree and branch removed; journals none.
 
 ## Points of attention

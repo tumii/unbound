@@ -1,0 +1,42 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+sh_test(
+    name = "serve_join_test",
+    size = "large",
+    srcs = ["serve_join_test.sh"],
+    args = ["$(rootpath //src/unbound/app:main)"],
+    data = [
+        "two_process_lib.sh",
+        "//src/unbound/app:main",
+    ],
+    tags = ["requires-network"],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+sh_test(
+    name = "serve_full_test",
+    size = "large",
+    srcs = ["serve_full_test.sh"],
+    args = ["$(rootpath //src/unbound/app:main)"],
+    data = [
+        "two_process_lib.sh",
+        "//src/unbound/app:main",
+    ],
+    tags = ["requires-network"],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+sh_test(
+    name = "start_errors_test",
+    size = "large",
+    srcs = ["start_errors_test.sh"],
+    args = ["$(rootpath //src/unbound/app:main)"],
+    data = [
+        "two_process_lib.sh",
+        "//src/unbound/app:main",
+    ],
+    tags = ["requires-network"],
+    target_compatible_with = ["@platforms//os:linux"],
+)
