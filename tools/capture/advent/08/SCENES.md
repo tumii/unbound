@@ -148,7 +148,7 @@ Negative check: `s3c`'s trace has no line starting `event flag grabbed 2 `; othe
 
 ## Captures and raw lengths
 
-All 1536x1080, config `config`. `c3c`: not yet measured on the moved eye.
+All 1536x1080, config `config`.
 
 | name | scene | track | rec ms | HUD | expected raw | measured raw | key moments (raw ms) |
 |---|---|---|---|---|---|---|---|
@@ -157,7 +157,7 @@ All 1536x1080, config `config`. `c3c`: not yet measured on the moved eye.
 | `c2b` | `s2b` | `s2b` | 5300–8700 | `no` | 3400 | 3417 | kill 290, return 3120 |
 | `c2c` | `s2c` | `s2c` | 5300–9900 | `no` | 4600 | 4617 | kill 1350, throw 2910, regrab 4370 |
 | `c3c_pov` | `s3c` | `s3c_pov` | 5300–7400 | `keys` | 2100 | 2117 | slug 1 150, slug 2 1750 |
-| `c3c` | `s3c` | `s3c` | 5300–11400 | `no` | 4466 | not yet captured | kill 1750, walk-over 4206 |
+| `c3c` | `s3c` | `s3c` | 5300–11400 | `no` | 4466 | 4483 | kill 1750, walk-over 4206 |
 
 ## Speed spans (raw ms, computed; ramps at their average speed)
 
@@ -199,8 +199,8 @@ Pixel rectangles `x,y,w,h` in the 1536x1080 frame, the row's lit label box with 
 | `c2c` | 1450 | the medium falling, the runner in frame | holds |
 | `c2c` | 3200 | the thrown flag in flight or on the ground beside the runner | holds |
 | `c3c_pov` | 400 | the railgun row in the weapons element, the medium ahead | holds |
-| `c3c` | 1600 | the rail light in the right part of the frame, the medium in the left part, both clear of the building | not yet viewed |
-| `c3c` | 4206 | the light standing over the flag on the ground | not yet viewed |
+| `c3c` | 1600 | the rail light in the right part of the frame, the medium in the left part, both clear of the building | holds |
+| `c3c` | 4206 | the light standing over the flag on the ground | holds |
 
 ## Camera of `c3c`
 
