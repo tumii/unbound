@@ -3,7 +3,8 @@
 """compare.py against its docstring: identical summaries exit 0; a p99 rise past the threshold and
 the floor exits 1 with REGRESSED, one below the floor exits 0; a mean-only rise exits 1; rows only
 in NEW or only in BASE are marked `new` and `gone` but never REGRESSED; a missing file exits 2; a
-directory holding summary.json and the file path itself are both accepted."""
+directory holding summary.json and the file path itself are both accepted; `--stats mean` judges
+the mean only, `--stats p99+mean` equals the default and an unknown `--stats` value exits 2."""
 import json
 import os
 import shutil
@@ -108,6 +109,42 @@ class CompareTest(unittest.TestCase):
             result = self.run_compare(base, new)
             self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
             self.assertIn("REGRESSED", self.row_line(result.stdout, "step"))
+
+    def test_stats_mean_ignores_p99_only_rise(self):
+        base = self.write("base", summary({"step": (300.0, 600.0)}))
+        new = self.write("new", summary({"step": (300.0, 1200.0)}))
+        result = self.run_compare(base, new, "--stats", "mean")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("REGRESSED", result.stdout)
+
+    def test_stats_mean_flags_mean_rise_past_threshold_and_floor(self):
+        base = self.write("base", summary({"step": (300.0, 2000.0)}))
+        new = self.write("new", summary({"step": (600.0, 2000.0)}))
+        result = self.run_compare(base, new, "--stats", "mean")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("REGRESSED", self.row_line(result.stdout, "step"))
+
+    def test_stats_mean_passes_mean_rise_past_threshold_under_floor(self):
+        base = self.write("base", summary({"step": (10.0, 2000.0)}))
+        new = self.write("new", summary({"step": (20.0, 2000.0)}))
+        result = self.run_compare(base, new, "--stats", "mean")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("REGRESSED", result.stdout)
+
+    def test_stats_p99_plus_mean_equals_default(self):
+        cases = (((300.0, 600.0), (300.0, 1200.0)), ((300.0, 2000.0), (600.0, 2000.0)),
+                 ((300.0, 600.0), (300.0, 600.0)))
+        for index, (old, rise) in enumerate(cases):
+            base = self.write(f"base{index}", summary({"step": old}))
+            new = self.write(f"new{index}", summary({"step": rise}))
+            default = self.run_compare(base, new)
+            explicit = self.run_compare(base, new, "--stats", "p99+mean")
+            self.assertEqual((explicit.returncode, explicit.stdout), (default.returncode, default.stdout))
+
+    def test_unknown_stats_value_exits_2(self):
+        data = summary({"step": (300.0, 600.0)})
+        result = self.run_compare(self.write("base", data), self.write("new", data), "--stats", "p50")
+        self.assertEqual(result.returncode, 2)
 
 
 if __name__ == "__main__":
