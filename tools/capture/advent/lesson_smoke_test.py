@@ -5,7 +5,8 @@ design segment and a coda, from generated captures and checks them with ffprobe.
 
 Skips when ffmpeg, ffprobe or rsvg-convert is not on the PATH. The finished mp4 and the work
 dir's PNGs are copied to $TEST_UNDECLARED_OUTPUTS_DIR when it is set; with LESSON_SMOKE_KEEP
-set to a directory, the run happens there and is kept.
+set to a directory, the run happens there and is kept. The compose lesson's mp4 and PNGs go to
+the compose/ subdirectory of both.
 """
 
 import contextlib
