@@ -907,6 +907,12 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
             if (!n || *n < 1 || *n > 100000)
                 return "invalid --bench-frames '" + std::string(value) + "'";
             script.bench_frames = static_cast<int>(*n);
+        } else if (flag == "--bench-from") {
+            auto const n = parseI64(std::string(value));
+            if (!n || *n < k_scene_bench_warmup_frames * k_scene_tick_ms ||
+                *n % k_scene_tick_ms != 0)
+                return "invalid --bench-from '" + std::string(value) + "'";
+            script.bench_from_ms = *n;
         } else if (flag == "--spectator-rows") {
             auto const n = parseI64(std::string(value));
             if (!n || *n < 1 || *n > 16)
@@ -1252,6 +1258,14 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
     std::sort(script.shots_ms.begin(), script.shots_ms.end());
     script.shots_ms.erase(std::unique(script.shots_ms.begin(), script.shots_ms.end()),
                           script.shots_ms.end());
+    if (script.bench_from_ms.has_value()) {
+        if (script.bench_frames.has_value()) return "--bench-from and --bench-frames both given";
+        auto const inside =
+            std::lower_bound(script.shots_ms.begin(), script.shots_ms.end(), *script.bench_from_ms);
+        if (inside != script.shots_ms.end()) {
+            return "--at " + std::to_string(*inside) + " is inside the --bench-from window";
+        }
+    }
     return script;
 }
 
