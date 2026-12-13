@@ -37,5 +37,8 @@ Each planner is pinged when one of its plans merges or runs into trouble.
 - PLAN-advent-08-compose (advent, priority): lesson videos gain pointers, attention boxes, design-note cards and a coda; reviewer and art critic both mergeable; one tests-only fix round by the tester (inline comments, internal constants), no second review. Critic should-fix items filed as issues (box contrast, pointer reach), plus the unreachable baseline-500 rule.
   MERGED db3c2ba, 1043 unit + 22 smoke.
   Checklist: STATUS unchanged; status/presentation.md touched (lesson bullet); issues touched (26-12-13-04, -05, -06 filed and linked); PLAYTEST touched (P-REP-76 added); KEYS unchanged; MAP unchanged (no header changes); plan deleted; worktree and branch removed; journals none.
+- PLAN-advent-08-keys (advent, priority): the weapons HUD's arm-row cap lights while the arm key is held; tester widened `sameKeyLevels` to the new field and narrowed one existing test; reviewer_low and art critic mergeable, no rounds. Critic's pre-existing finds (disc launcher slab, pistol over the HUD) are already ISSUE 26-09-28-03 (e) and (d).
+  MERGED 2a2cbc6, 1043 unit + 22 smoke.
+  Checklist: STATUS unchanged; status/network.md touched (replay keymap bullet); issues unchanged (pre-existing already filed); PLAYTEST unchanged (plan: none); KEYS unchanged (no binding change); MAP unchanged (no new header); plan deleted; worktree and branch removed; journals none.
 
 ## Points of attention
