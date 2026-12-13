@@ -2441,7 +2441,9 @@ cc_library(
     deps = [
         "//src/unbound/audio:sound",
         "//src/unbound/audio:sound_types",
+        "//src/unbound/config",
         "//src/unbound/platform:paths",
+        "//src/unbound/render:faction_style",
         "//unbound/game:voice_line",
     ],
 )
@@ -2452,6 +2454,7 @@ cc_test(
     data = ["//sounds:voice_samples"],
     deps = [
         ":voice_samples",
+        "//src/unbound/audio:sound_types",
         "//unbound/game:voice_line",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
