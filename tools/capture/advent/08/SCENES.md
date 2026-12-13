@@ -106,3 +106,99 @@ The lit F badge in the `weapons` element's arm row, as a pixel rectangle `x,y,w,
 | `c1d_tp` | 4400 | the flag lying on the slope in the lower part of the frame | holds |
 
 In every third-person still the named suit is in frame and not hidden by the key caps.
+
+# Point 2 and 3c: grab and return (scenes 2a–2c), the rail on the arm (scene 3c)
+
+`flag.sh` builds them; `FLAG_CHECKS_ONLY=1` stops after the checks. The time rule above holds.
+
+## Scenes
+
+Agent 0 in every scene is a team-2 medium on its default loadout (`disc_launcher_m` in hand) at (−195620, −128470), `look:21.74,0@0`, `move:f:2500@4300`, with `--shield 0` (shield 0, regen gate closed from placement) and low armour. Agent 1, "thr", is s1d's flag thrower: it throws the team-1 flag at 860, and the flag rests on the slope at (−188190, −125507, 106810).
+
+| scene | medium | agent 2 | what happens |
+|---|---|---|---|
+| `s2a` | `--armor 20`: armour 300 | none | the arm grabs the flag at 5250 at 1.47 m reach; shield 0 until regen starts |
+| `s2b` | `--armor 20` | "def", team-1 light (`loadout=1`, disc launcher) at (−190967, −145313) | one disc at 5450 kills at 5600 (27 projectile + 292 explosion); the flag rests at (−187109, −123944, 107131) from 5620; def walks onto it and returns it at 8430 |
+| `s2c` | `--armor 20` | "run", team-1 light carrying the team-2 flag, from (−185412, −105700), revolver in hand | five rounds from 5450, 300 ms apart, kill at 6660 (four of 64, one of 49); the flag rests at (−178581, −122199, 107606); run steps onto it and it stays `dropped`; run throws the team-2 flag at 8220, and the team-1 flag goes home on that tick; regrab at 9680 |
+| `s3c` | `--armor 30`: armour 450 | "rail", team-1 light with the railgun on its arm, at (−190967, −145313) | slug 1 at 5450 deals 279 (armour 176); slug 2 at 7050 kills at 7060; the flag rests at (−176333, −121631, 107982) from 7080; rail walks within 0.06 m of it at 11150, and it stays `dropped` |
+
+## Checks
+
+Exact trace lines (`scene08_expect_trace`):
+
+| scene | line |
+|---|---|
+| `s2a` | `agent 0 2 -195620 -128470 110455 38 -31 -46 300 0 2000 3 disc_launcher_m 4 grenade 0 0 0 0 0 0 0` (at 4000: shield 0 after 4 s, the gate closed at placement) |
+| `s2a` | `event flag grabbed 0 1 2` |
+| `s2b` | `event damage 2 0 292 explosion` |
+| `s2b` | `event death 2 0` |
+| `s2b` | `flag 0 1 dropped 0 -187109 -123944 107131` |
+| `s2b` | `event flag returned 2 1 1` |
+| `s2c` | `agent 0 2 -179877 -122395 107420 8104 1121 1138 49 0 2000 3 disc_launcher_m 1 flag 0 0 0 0 0 0 0` (at 6500) |
+| `s2c` | `event damage 2 0 49 projectile` |
+| `s2c` | `flag 0 1 dropped 0 -178581 -122199 107606` |
+| `s2c` | `event flag thrown 2 2 1` |
+| `s2c` | `flag 1 2 dropped 0 -175283 -124536 106775` |
+| `s2c` | `event flag grabbed 2 2 1` (the runner takes the team-2 flag again) |
+| `s3c` | `agent 0 2 -187842 -124238 107361 7394 4100 -1915 176 0 2000 3 disc_launcher_m 1 flag 0 0 0 0 0 0 0` (at 5500) |
+| `s3c` | `event damage 2 0 176 projectile` |
+| `s3c` | `flag 0 1 dropped 0 -176333 -121631 107982` |
+
+Negative check: `s3c`'s trace has no line starting `event flag grabbed 2 `; otherwise `flag: scene s3c: unexpected grab`.
+
+## Captures and raw lengths
+
+All 1536x1080, config `config`. Measured lengths: not yet captured.
+
+| name | scene | track | rec ms | HUD | expected raw | measured raw | key moments (raw ms) |
+|---|---|---|---|---|---|---|---|
+| `c2a_pov` | `s2a` | `s2a_pov` | 4000–6200 | `keys` | 2634 | not yet captured | grab 1407 |
+| `c2a_tp` | `s2a` | `s2a_tp` | 4000–6200 | `keys` | 2634 | not yet captured | grab 1407 |
+| `c2b` | `s2b` | `s2b` | 5300–8700 | `no` | 3400 | not yet captured | kill 290, return 3120 |
+| `c2c` | `s2c` | `s2c` | 5300–9900 | `no` | 4600 | not yet captured | kill 1350, throw 2910, regrab 4370 |
+| `c3c_pov` | `s3c` | `s3c_pov` | 5300–7400 | `keys` | 2100 | not yet captured | slug 1 150, slug 2 1750 |
+| `c3c` | `s3c` | `s3c` | 5300–11400 | `no` | 4466 | not yet captured | kill 1750, walk-over 4206 |
+
+## Speed spans (raw ms, computed; ramps at their average speed)
+
+`c2a_pov` and `c2a_tp`:
+
+| raw | recording | speed |
+|---|---|---|
+| 0–940 | 4000–4940 | 100 % |
+| 940–1207 | 4940–5140 | ramp to 50 % |
+| 1207–1807 | 5140–5440 | 50 % |
+| 1807–2074 | 5440–5640 | ramp to 100 % |
+| 2074–2634 | 5640–6200 | 100 % |
+
+`c3c`:
+
+| raw | recording | speed |
+|---|---|---|
+| 0–2100 | 5300–7400 | 100 % |
+| 2100–2233 | 7400–7600 | ramp to 200 % |
+| 2233–3733 | 7600–10600 | 200 % |
+| 3733–3866 | 10600–10800 | ramp to 100 % |
+| 3866–4466 | 10800–11400 | 100 % |
+
+## Pointer rows
+
+Pixel rectangles `x,y,w,h` in the 1536x1080 frame, the row's lit label box with its anti-aliased rim, for L-08-asm:
+- flag row (`c2a_pov` at raw 1800): not yet measured.
+- rail row (`c3c_pov` at raw 400): not yet measured.
+
+## Stills
+
+| capture | raw ms | should show | verdict |
+|---|---|---|---|
+| `c2a_pov` | 700 | the flag lying ahead on the slope | not yet viewed |
+| `c2a_pov` | 1800 | the weapons element showing the flag row | not yet viewed |
+| `c2a_tp` | 1407 | the medium in profile with the arm reaching the flag, the suit not hidden by the key caps | not yet viewed |
+| `c2b` | 290 | the disc burst on the medium, the defender in frame | not yet viewed |
+| `c2b` | 3000 | the defender beside the flag on the ground | not yet viewed |
+| `c2c` | 1350 | the medium falling, the runner in frame | not yet viewed |
+| `c2c` | 3200 | the thrown flag in flight or on the ground beside the runner | not yet viewed |
+| `c3c_pov` | 400 | the railgun row in the weapons element, the medium ahead | not yet viewed |
+| `c3c` | 4206 | the light standing over the flag on the ground | not yet viewed |
+
+Fallbacks applied: none yet.
