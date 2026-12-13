@@ -2062,6 +2062,10 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
 
 ## FUNNEL Spawn screen column
 
+- P-REP-76 Lesson pointers, boxes and design cards (`bazel test //tools/capture/advent:lesson_smoke_test --test_output=errors`, then open `bazel-testlogs/tools/capture/advent/lesson_smoke_test/test.outputs/compose/lesson.mp4`; the clips are test patterns):
+  - Correct: in the split with the pointer, a green arrow at the column's left edge points left into the video, with white text beside it, clear of the panel text above; the green box appears and disappears with hard cuts at its times, 4 px thick, fully inside the video area; the design card shows grey "design note" over large white text on the top half, a dashed sub-line with a green accent after it, and two clips side by side on the bottom half with thin black borders; the coda card comes after the summary and before the ad, faded in and out.
+  - Wrong: the arrow drawn inside the video area or detached from the column edge; the box visible during the hold; text running past the right margin; clips stretched out of their aspect.
+  - Over-corrected: the arrow or box so heavy it covers the HUD row it points at.
 - P-FUNNEL-01 `./play --host`, fresh join. Correct: only SELECT TEAM bright; the map dim; the compact scoreboard over the lower two panels. Hover CORE, then DEEP: each lights its own zones only while hovered. Wrong: zones light without a hover, or the map stays bright. Over-corrected: the map so dark the zones are unreadable.
 - P-FUNNEL-02 Pick CORE. Correct: SELECT TEAM collapses to a title at 60 %, SELECT LOADOUT bright, SELECT SPAWN fainter at 20 %. Each loadout row shows H/M/L and `n / m` matching the team (`n / -` where the mode caps nothing). Wrong: counts of the other team.
 - P-FUNNEL-03 Pick a loadout (click and keypad). Correct: it glows, the map brightens, SELECT SPAWN shows the drag hint. Click outside the zone: the map greys briefly and the panel says why. Press-drag-release inside: you spawn facing the drag, the screen gone at once.
