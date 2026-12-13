@@ -161,3 +161,16 @@ py_test(
     legacy_create_init = False,
     main = "compare_test.py",
 )
+
+# perf_gate.py against its docstrings: median_summary, machine_identity, busy, and main's
+# refusals before any build.
+py_test(
+    name = "perf_gate_test",
+    srcs = [
+        "perf_gate.py",
+        "perf_gate_test.py",
+    ],
+    data = ["compare.py"],
+    legacy_create_init = False,
+    main = "perf_gate_test.py",
+)
