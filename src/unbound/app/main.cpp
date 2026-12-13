@@ -1134,13 +1134,8 @@ int main(int argc, char** argv) {
     };
     unbound::SnapshotBuffer<unbound::SoundKindVolumes> kind_volumes_buffer;
     kind_volumes_buffer.publish(kind_volumes_of(config));
-    unbound::VoiceBanks const voice_banks = [&] {
-        unbound::VoiceBanks banks;
-        banks.fill(
-            unbound::app::loadVoicePack(unbound::platform::runtimeSearchRoots(), config.voice_pack)
-                .bank);
-        return banks;
-    }();
+    unbound::VoiceBanks const voice_banks = unbound::app::loadVoiceBanks(
+        unbound::platform::runtimeSearchRoots(), unbound::app::voicePacksOf(config));
     // A capture mixes its own audio offline (CaptureRun), so it starts no sound thread.
     std::jthread sound_thread;
     if (!capture_mode) {

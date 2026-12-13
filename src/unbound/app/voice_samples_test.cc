@@ -2,14 +2,19 @@
 
 #include "src/unbound/app/voice_samples.hpp"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "src/unbound/audio/sound_types.hpp"
+#include "src/unbound/config/game_config.hpp"
+#include "src/unbound/render/faction_style.hpp"
 #include "unbound/game/voice_line.hpp"
 
 namespace unbound::app {
@@ -137,11 +142,14 @@ constexpr std::size_t k_pack_len = 5;
 std::string standinWav() { return monoWav({100, -100}); }
 std::string packWav() { return monoWav({1, 2, 3, 4, 5}); }
 
-// A root whose sounds/voice/standin holds a clip for every line with a sample_file except
+// The fallback pack of these tests, a name no shipped pack has.
+constexpr std::string_view k_fb = "fb";
+
+// A root whose sounds/voice/fb holds a clip for every line with a sample_file except
 // `skip` (k_lines for none).
 fs::path standinRoot(std::string const& name, std::size_t skip = k_lines) {
     fs::path const root = freshDir(name);
-    fs::path const dir = root / "sounds" / "voice" / "standin";
+    fs::path const dir = root / "sounds" / "voice" / std::string(k_fb);
     fs::create_directories(dir);
     for (std::size_t i = 0; i < k_lines; ++i) {
         if (i != skip && !sampleFile(i).empty()) writeLine(dir, i, standinWav());
@@ -181,16 +189,17 @@ void expectSameBank(VoiceSampleBank const& actual, VoiceSampleBank const& expect
 }
 
 void expectStandinFallback(VoicePackLoad const& load, fs::path const& root) {
-    EXPECT_EQ(load.pack, "standin");
+    EXPECT_EQ(load.pack, k_fb);
     EXPECT_EQ(load.lines_from_pack, 0U);
-    expectSameBank(load.bank, loadVoiceSamples(root / "sounds" / "voice" / "standin"));
+    expectSameBank(load.bank, loadVoiceSamples(root / "sounds" / "voice" / std::string(k_fb)));
 }
 
-TEST(LoadVoicePackTest, RequestingStandinLoadsTheStandinDirectory) {
+TEST(LoadVoicePackTest, RequestingTheFallbackLoadsTheFallbackDirectory) {
     fs::path const root = standinRoot("voice_pack_standin");
-    VoicePackLoad const load = loadVoicePack({root.string()}, k_default_voice_pack);
-    VoiceSampleBank const expected = loadVoiceSamples(root / "sounds" / "voice" / "standin");
-    EXPECT_EQ(load.pack, "standin");
+    VoicePackLoad const load = loadVoicePack({root.string()}, k_fb, k_fb);
+    VoiceSampleBank const expected =
+        loadVoiceSamples(root / "sounds" / "voice" / std::string(k_fb));
+    EXPECT_EQ(load.pack, k_fb);
     expectSameBank(load.bank, expected);
     EXPECT_EQ(load.lines_from_pack, filled(expected));
     EXPECT_GT(load.lines_from_pack, 0U);
@@ -201,7 +210,7 @@ TEST(LoadVoicePackTest, APackWithSomeLinesFillsThoseAndTakesTheRestFromStandin) 
     fs::path const pack = packDir(root, "mine");
     std::vector<std::size_t> const ours = someLines();
     for (std::size_t i : ours) writeLine(pack, i, packWav());
-    VoicePackLoad const load = loadVoicePack({root.string()}, "mine");
+    VoicePackLoad const load = loadVoicePack({root.string()}, "mine", k_fb);
     EXPECT_EQ(load.pack, "mine");
     EXPECT_EQ(load.lines_from_pack, ours.size());
     for (std::size_t i = 0; i < k_lines; ++i) {
@@ -214,15 +223,15 @@ TEST(LoadVoicePackTest, APackWithSomeLinesFillsThoseAndTakesTheRestFromStandin) 
 
 TEST(LoadVoicePackTest, AnAbsentPackFallsBackToStandin) {
     fs::path const root = standinRoot("voice_pack_absent");
-    expectStandinFallback(loadVoicePack({root.string()}, "nosuchpack"), root);
+    expectStandinFallback(loadVoicePack({root.string()}, "nosuchpack", k_fb), root);
 }
 
 TEST(LoadVoicePackTest, AnInvalidNameFallsBackToStandin) {
     fs::path const root = standinRoot("voice_pack_invalid");
-    // sounds/voice/../standin exists, so accepting "../standin" would load this pack clip.
-    writeLine(root / "sounds" / "standin", someLines().front(), packWav());
-    for (std::string const name : {std::string("../standin"), std::string()}) {
-        expectStandinFallback(loadVoicePack({root.string()}, name), root);
+    // sounds/voice/../fb exists, so accepting "../fb" would load this pack clip.
+    writeLine(root / "sounds" / std::string(k_fb), someLines().front(), packWav());
+    for (std::string const name : {std::string("../fb"), std::string()}) {
+        expectStandinFallback(loadVoicePack({root.string()}, name, k_fb), root);
     }
 }
 
@@ -232,7 +241,7 @@ TEST(LoadVoicePackTest, AGarbagePackFileKeepsStandinsClipAndIsNotCounted) {
     std::vector<std::size_t> const lines = someLines();
     writeLine(pack, lines.front(), "this is not a wave file at all");
     writeLine(pack, lines.back(), packWav());
-    VoicePackLoad const load = loadVoicePack({root.string()}, "mine");
+    VoicePackLoad const load = loadVoicePack({root.string()}, "mine", k_fb);
     EXPECT_EQ(load.pack, "mine");
     EXPECT_EQ(load.lines_from_pack, 1U);
     ASSERT_TRUE(load.bank[lines.front()].has_value());
@@ -245,7 +254,7 @@ TEST(LoadVoicePackTest, ALineMissingFromPackAndStandinStaysEmpty) {
     std::size_t const gap = someLines().front();
     fs::path const root = standinRoot("voice_pack_gap", gap);
     writeLine(packDir(root, "mine"), someLines().back(), packWav());
-    VoicePackLoad const load = loadVoicePack({root.string()}, "mine");
+    VoicePackLoad const load = loadVoicePack({root.string()}, "mine", k_fb);
     EXPECT_EQ(load.pack, "mine");
     EXPECT_FALSE(load.bank[gap].has_value());
 }
@@ -255,7 +264,7 @@ TEST(LoadVoicePackTest, APackOnlyInTheSecondRootIsFound) {
     fs::path const second = freshDir("voice_pack_root2");
     std::size_t const line = someLines().front();
     writeLine(packDir(second, "mine"), line, packWav());
-    VoicePackLoad const load = loadVoicePack({first.string(), second.string()}, "mine");
+    VoicePackLoad const load = loadVoicePack({first.string(), second.string()}, "mine", k_fb);
     EXPECT_EQ(load.pack, "mine");
     EXPECT_EQ(load.lines_from_pack, 1U);
     ASSERT_TRUE(load.bank[line].has_value());
@@ -268,7 +277,7 @@ TEST(LoadVoicePackTest, ThePackInTheFirstRootWinsOverTheSecond) {
     std::size_t const line = someLines().front();
     writeLine(packDir(first, "mine"), line, packWav());
     writeLine(packDir(second, "mine"), line, monoWav({7, 7, 7, 7, 7, 7, 7, 7, 7}));
-    VoicePackLoad const load = loadVoicePack({first.string(), second.string()}, "mine");
+    VoicePackLoad const load = loadVoicePack({first.string(), second.string()}, "mine", k_fb);
     EXPECT_EQ(load.pack, "mine");
     ASSERT_TRUE(load.bank[line].has_value());
     EXPECT_EQ(load.bank[line]->samples.size(), k_pack_len);
@@ -277,18 +286,115 @@ TEST(LoadVoicePackTest, ThePackInTheFirstRootWinsOverTheSecond) {
 TEST(LoadVoicePackTest, APackNameThatIsARegularFileFallsBackToStandin) {
     fs::path const root = standinRoot("voice_pack_regular_file");
     std::ofstream(root / "sounds" / "voice" / "mine") << "not a directory";
-    expectStandinFallback(loadVoicePack({root.string()}, "mine"), root);
+    expectStandinFallback(loadVoicePack({root.string()}, "mine", k_fb), root);
 }
 
-TEST(LoadVoicePackTest, TheShippedStandinFillsEveryLineFromThePack) {
-    VoicePackLoad const load = loadVoicePack({fs::current_path().string()}, k_default_voice_pack);
-    EXPECT_EQ(load.pack, "standin");
-    EXPECT_EQ(load.lines_from_pack, k_lines);
-    ASSERT_EQ(load.bank.size(), k_lines);
-    for (std::size_t i = 0; i < load.bank.size(); ++i) {
-        ASSERT_TRUE(load.bank[i].has_value()) << i;
-        EXPECT_GT(load.bank[i]->sample_rate, 0) << i;
-        EXPECT_FALSE(load.bank[i]->samples.empty()) << i;
+// -- voicePacksOf ----------------------------------------------------
+
+TEST(VoicePacksOfTest, ReturnsTheThreeKeysInBankOrder) {
+    GameConfig config;
+    config.voice_pack_merc = "m";
+    config.voice_pack_core = "c";
+    config.voice_pack_deep = "d";
+    auto const packs = voicePacksOf(config);
+    EXPECT_EQ(packs[render::factionIndex(render::Faction::k_merc)], "m");
+    EXPECT_EQ(packs[render::factionIndex(render::Faction::k_core)], "c");
+    EXPECT_EQ(packs[render::factionIndex(render::Faction::k_deep)], "d");
+}
+
+TEST(VoicePacksOfTest, ADefaultConfigGivesTheStandinPacks) {
+    auto const packs = voicePacksOf(GameConfig{});
+    for (std::size_t b = 0; b < k_voice_bank_count; ++b) {
+        EXPECT_EQ(packs[b], k_standin_voice_packs[b]) << b;
+    }
+}
+
+// -- loadVoiceBanks --------------------------------------------------
+
+// Each bank's stand-in clips have a length of their own, distinct from k_pack_len and from each
+// other, so an entry's source shows in its length.
+std::size_t standinLen(std::size_t bank) { return k_pack_len + 1 + bank; }
+
+// A root holding all three stand-in packs, each with a clip for every line with a sample_file.
+fs::path standinsRoot(std::string const& name) {
+    fs::path const root = freshDir(name);
+    for (std::size_t b = 0; b < k_voice_bank_count; ++b) {
+        fs::path const dir = packDir(root, std::string(k_standin_voice_packs[b]));
+        std::vector<std::int16_t> const clip(standinLen(b), static_cast<std::int16_t>(100 * b + 1));
+        for (std::size_t i = 0; i < k_lines; ++i) {
+            if (!sampleFile(i).empty()) writeLine(dir, i, monoWav(clip));
+        }
+    }
+    return root;
+}
+
+std::array<std::string, k_voice_bank_count> standinRequests() {
+    std::array<std::string, k_voice_bank_count> requested;
+    for (std::size_t b = 0; b < k_voice_bank_count; ++b) {
+        requested[b] = std::string(k_standin_voice_packs[b]);
+    }
+    return requested;
+}
+
+void expectStandinBank(VoiceSampleBank const& bank, std::size_t b) {
+    for (std::size_t i = 0; i < k_lines; ++i) {
+        if (sampleFile(i).empty()) continue;
+        ASSERT_TRUE(bank[i].has_value()) << b << " " << i;
+        EXPECT_EQ(bank[i]->samples.size(), standinLen(b)) << b << " " << i;
+    }
+}
+
+TEST(LoadVoiceBanksTest, EachBankHoldsItsOwnStandinPack) {
+    fs::path const root = standinsRoot("voice_banks_standins");
+    VoiceBanks const banks = loadVoiceBanks({root.string()}, standinRequests());
+    for (std::size_t b = 0; b < k_voice_bank_count; ++b) expectStandinBank(banks[b], b);
+}
+
+TEST(LoadVoiceBanksTest, ASubsetPackForOneFactionMixesWithItsStandinAndLeavesTheOthers) {
+    fs::path const root = standinsRoot("voice_banks_subset");
+    std::vector<std::size_t> const ours = someLines();
+    for (std::size_t i : ours) writeLine(packDir(root, "mine"), i, packWav());
+    std::size_t const core = render::factionIndex(render::Faction::k_core);
+    auto requested = standinRequests();
+    requested[core] = "mine";
+    VoiceBanks const banks = loadVoiceBanks({root.string()}, requested);
+    for (std::size_t i = 0; i < k_lines; ++i) {
+        if (sampleFile(i).empty()) continue;
+        ASSERT_TRUE(banks[core][i].has_value()) << i;
+        bool const from_pack = i == ours.front() || i == ours.back();
+        if (from_pack) {
+            EXPECT_EQ(banks[core][i]->samples.size(), k_pack_len) << i;
+        } else {
+            EXPECT_EQ(banks[core][i]->samples.size(), standinLen(core)) << i;
+        }
+    }
+    for (std::size_t b = 0; b < k_voice_bank_count; ++b) {
+        if (b != core) expectStandinBank(banks[b], b);
+    }
+}
+
+TEST(LoadVoiceBanksTest, AnAbsentPackForOneFactionGivesItsStandinAndLeavesTheOthers) {
+    fs::path const root = standinsRoot("voice_banks_absent");
+    std::size_t const deep = render::factionIndex(render::Faction::k_deep);
+    auto requested = standinRequests();
+    requested[deep] = "nosuchpack";
+    VoiceBanks const banks = loadVoiceBanks({root.string()}, requested);
+    for (std::size_t b = 0; b < k_voice_bank_count; ++b) expectStandinBank(banks[b], b);
+}
+
+TEST(LoadVoiceBanksTest, TheShippedStandinsFillEveryLineOfEveryBank) {
+    std::array<std::string, k_voice_bank_count> requested;
+    for (std::size_t b = 0; b < k_voice_bank_count; ++b) {
+        requested[b] = std::string(k_standin_voice_packs[b]);
+    }
+    VoiceBanks const banks = loadVoiceBanks({fs::current_path().string()}, requested);
+    for (std::size_t b = 0; b < k_voice_bank_count; ++b) {
+        ASSERT_EQ(banks[b].size(), k_lines) << b;
+        for (std::size_t i = 0; i < k_lines; ++i) {
+            ASSERT_TRUE(banks[b][i].has_value()) << b << " " << i;
+            EXPECT_GT(banks[b][i]->sample_rate, 0) << b << " " << i;
+            EXPECT_FALSE(banks[b][i]->samples.empty()) << b << " " << i;
+        }
     }
 }
 

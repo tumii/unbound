@@ -110,13 +110,13 @@ namespace unbound {
 ///   `voice_buffer` (nullable: no voice requests) carries the player's VoiceRequests; a new
 ///   request_id is handled once. GameServer::admitVoiceCall(k_ego_agent_id, call) decides: k_said
 ///   publishes voiceChatLine of VoiceDelivery{k_ego_agent_id, call} through publishChatLine and
-///   pushes its voiceLineSound over the server's agents to `sound_queue`; k_rate_limited publishes
-///   GameServer::voiceBlockedLine(wait_ns) as a k_server_chat_agent_id chat line; k_refused does
-///   nothing.
-///   `poll_buffer` (nullable: no poll actions) carries the player's PollActionRequests; a new one
-///   is taken and dropped, and the published `SessionView::poll` stays empty.
-///   After each server tick, the spot lines (GameServer::spotLines) chatVisibleTo the ego are
-///   published to the chat overlay through publishChatLine.
+///   pushes its voiceLineSound over the server's agents and published scoreboard rows to
+///   `sound_queue`; k_rate_limited publishes GameServer::voiceBlockedLine(wait_ns) as a
+///   k_server_chat_agent_id chat line; k_refused does nothing. `poll_buffer` (nullable: no poll
+///   actions) carries the player's PollActionRequests; a new one is taken and dropped, and the
+///   published `SessionView::poll` stays empty. After each server tick, the spot lines
+///   (GameServer::spotLines) chatVisibleTo the ego are published to the chat overlay through
+///   publishChatLine.
 void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                       SnapshotBuffer<SessionView>* session_view_buffer,
                       SnapshotBuffer<RespawnRequest>* respawn_buffer,

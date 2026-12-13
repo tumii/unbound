@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "src/unbound/audio/sound_types.hpp"
+#include "src/unbound/render/session_types.hpp"
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "unbound/game/voice_line.hpp"
@@ -26,7 +27,7 @@ struct LocalVoiceOutcome {
 
 /// \brief What local play shows for `speaker`'s `call` given the server's `admission`. Pure.
 /// \detail k_said: chat_line = voiceChatLine(delivery), chat_call = `call` and sound =
-///   voiceLineSound(delivery, agents, now_ns, epoch_ns), with delivery = {speaker, call}.
+///   voiceLineSound(delivery, agents, scores, now_ns, epoch_ns), with delivery = {speaker, call}.
 ///   k_rate_limited: chat_line = {k_server_chat_agent_id, k_all,
 ///   GameServer::voiceBlockedLine(admission.wait_ns)} (the private wait line), no call, no sound.
 ///   k_refused: nothing.
@@ -34,6 +35,7 @@ struct LocalVoiceOutcome {
 [[nodiscard]] LocalVoiceOutcome localVoiceOutcome(GameServer::VoiceAdmission admission,
                                                   std::uint64_t speaker, VoiceCall const& call,
                                                   std::vector<PlayerState> const& agents,
+                                                  std::vector<PlayerScore> const& scores,
                                                   std::int64_t now_ns, std::int64_t epoch_ns);
 
 }  // namespace unbound

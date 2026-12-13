@@ -7,6 +7,8 @@
 
 #include "gtest/gtest.h"
 #include "src/unbound/audio/sound_types.hpp"
+#include "src/unbound/render/faction_style.hpp"
+#include "src/unbound/render/session_types.hpp"
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/ui/voice_menu.hpp"
@@ -28,7 +30,7 @@ TEST(LocalVoiceOutcomeTest, ASaidCallPublishesItsChatLineWithTheCallAndPlaysItsL
     std::vector<PlayerState> const agents{makeAgent(1'000.0, 2'000.0, k_speaker)};
     LocalVoiceOutcome const outcome =
         localVoiceOutcome(GameServer::VoiceAdmission{GameServer::VoiceAdmissionKind::k_said, 0},
-                          k_speaker, k_team_call, agents, k_now, k_epoch);
+                          k_speaker, k_team_call, agents, {}, k_now, k_epoch);
 
     ASSERT_TRUE(outcome.chat_line.has_value());
     EXPECT_EQ(outcome.chat_line->from_agent, k_speaker);
@@ -48,7 +50,7 @@ TEST(LocalVoiceOutcomeTest, ARateLimitedCallGetsOnlyTheServerWaitLine) {
     std::int64_t const wait_ns = 1'500'000'000;
     LocalVoiceOutcome const outcome = localVoiceOutcome(
         GameServer::VoiceAdmission{GameServer::VoiceAdmissionKind::k_rate_limited, wait_ns},
-        k_speaker, k_team_call, {}, k_now, k_epoch);
+        k_speaker, k_team_call, {}, {}, k_now, k_epoch);
 
     ASSERT_TRUE(outcome.chat_line.has_value());
     EXPECT_EQ(outcome.chat_line->from_agent, k_server_chat_agent_id);
@@ -61,11 +63,34 @@ TEST(LocalVoiceOutcomeTest, ARateLimitedCallGetsOnlyTheServerWaitLine) {
 TEST(LocalVoiceOutcomeTest, ARefusedCallPublishesNothing) {
     LocalVoiceOutcome const outcome =
         localVoiceOutcome(GameServer::VoiceAdmission{GameServer::VoiceAdmissionKind::k_refused, 0},
-                          k_speaker, k_team_call, {}, k_now, k_epoch);
+                          k_speaker, k_team_call, {}, {}, k_now, k_epoch);
 
     EXPECT_FALSE(outcome.chat_line.has_value());
     EXPECT_FALSE(outcome.chat_call.has_value());
     EXPECT_FALSE(outcome.sound.has_value());
+}
+
+TEST(LocalVoiceOutcomeTest, ASaidCallFromAnEgoOnTeamOnePlaysFromTheCoreBank) {
+    PlayerScore ego;
+    ego.agent_id = k_speaker;
+    ego.team_id = 1;
+    LocalVoiceOutcome const outcome = localVoiceOutcome(
+        GameServer::VoiceAdmission{GameServer::VoiceAdmissionKind::k_said, 0}, k_speaker,
+        k_team_call, {makeAgent(1'000.0, 2'000.0, k_speaker)}, {ego}, k_now, k_epoch);
+    ASSERT_TRUE(outcome.sound.has_value());
+    EXPECT_EQ(outcome.sound->voice_bank, render::factionIndex(render::Faction::k_core));
+}
+
+TEST(LocalVoiceOutcomeTest, ARateLimitedOrRefusedCallFromARowedEgoStillPlaysNothing) {
+    PlayerScore ego;
+    ego.agent_id = k_speaker;
+    ego.team_id = 1;
+    for (GameServer::VoiceAdmission const admission :
+         {GameServer::VoiceAdmission{GameServer::VoiceAdmissionKind::k_rate_limited, 1'000},
+          GameServer::VoiceAdmission{GameServer::VoiceAdmissionKind::k_refused, 0}}) {
+        EXPECT_FALSE(localVoiceOutcome(admission, k_speaker, k_team_call, {}, {ego}, k_now, k_epoch)
+                         .sound.has_value());
+    }
 }
 
 }  // namespace

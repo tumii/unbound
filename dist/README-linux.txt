@@ -50,10 +50,11 @@ Classic maps (Tribes 1, 2 and Ascend ports) are separate downloads,
 unbound-classic-t1.zip, -t2.zip, -ta.zip. Unzip one into this folder; its
 maps then appear in the map list.
 
-Classic voices (optional). The game ships a generated stand-in voice. If you
-have Tribes 2 installed (free from tribesnext.com), you can use its original
-voice lines locally: with Python 3 installed, run
+Classic voices (optional). The game ships a generated stand-in voice per
+faction. If you have Tribes 2 installed (free from tribesnext.com), you can
+use its original voice lines locally: with Python 3 installed, run
   python3 tools/import_t2_voices.py "<your Tribes 2 folder>/GameData/base"
-then set voice_pack = t2_male1 in the sound settings and restart. Other voice
-sets: add --set Fem1 (see --list-sets). The converted files stay on your
-machine; do not share them.
+then set voice_pack_deep, voice_pack_core or voice_pack_merc = t2_male1 in the
+sound settings (one faction or all three) and restart. Other voice sets: add
+--set Fem1 (see --list-sets). The converted files stay on your machine; do
+not share them.
