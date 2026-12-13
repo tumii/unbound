@@ -1,0 +1,5 @@
+# s1b_tp.track.ubd: scene s1b from behind the Clear's left shoulder, looking past it at the +axis lower
+# door; double speed through the sticky's fuse, back to normal speed before the kill at 4830.
+follow  @0 0 eye -1500,-4000,1800 at 1000,8000,800 fov 70
+speed   @2600 200 ramp 200
+speed   @4400 100 ramp 200
