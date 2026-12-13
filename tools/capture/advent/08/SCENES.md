@@ -45,25 +45,30 @@ All use config dir `generated/advent/08/config` (default bindings), 1536x1080. F
 
 | name | scene | track | from–to | HUD | raw length |
 |---|---|---|---|---|---|
-| `c1a_pov` | `s1a` | `pov` | 300–3800 | `keys` | not yet measured (about 3500 ms) |
-| `c1a_tp` | `s1a` | `s1a_tp` | 300–3800 | `keys` | not yet measured (about 3500 ms) |
-| `c1a_in` | `s1a` | `s1a_in` | 0–3800 | `no` | not yet measured (about 3800 ms) |
-| `c1b_pov` | `s1b` | `pov` | 0–2900 | `keys` | not yet measured (about 2900 ms) |
-| `c1b_tp` | `s1b` | `s1b_tp` | 1500–5400 | `keys` | not yet measured (about 2970 ms) |
-| `c1c` | `s1c` | `s1c` | 0–2600 | `no` | not yet measured (about 2600 ms) |
-| `c1d_pov` | `s1d` | `pov` | 0–2500 | `keys` | not yet measured (about 2500 ms) |
-| `c1d_tp` | `s1d` | `s1d_tp` | 0–4500 | `no` | not yet measured (about 4500 ms) |
+| `c1a_pov` | `s1a` | `pov` | 300–3800 | `keys` | 3517 ms |
+| `c1a_tp` | `s1a` | `s1a_tp` | 300–3800 | `keys` | 3517 ms |
+| `c1a_in` | `s1a` | `s1a_in` | 0–3800 | `no` | 3817 ms |
+| `c1b_pov` | `s1b` | `pov` | 0–2900 | `keys` | 2917 ms |
+| `c1b_tp` | `s1b` | `s1b_tp` | 1500–5400 | `keys` | remeasured after reshoot (about 2970 ms) |
+| `c1c` | `s1c` | `s1c` | 0–2600 | `no` | 2617 ms |
+| `c1d_pov` | `s1d` | `pov` | 0–2500 | `keys` | 2517 ms |
+| `c1d_tp` | `s1d` | `s1d_tp` | 0–4500 | `no` | remeasured after reshoot (about 4500 ms) |
 
 ## Cameras
 
 - **`pov`:** agent 0 in first person.
 - **`s1a_tp`:** follow agent 0, eye 1.2 m right, 3.5 m behind, 2.2 m up, looking 6 m ahead and 1.5 m up (the lower door).
 - **`s1a_in`:** a fixed eye inside the lower tunnel, 12 m along +axis on its centre line (2.4 m inside the +axis door), 2.8 m over the floor, looking at the stand.
-- **`s1b_tp`:** follow agent 0 as `s1a_tp`, looking 2.5 m up; 200 % speed through the sticky's fuse.
+- **`s1b_tp`:** follow agent 0, eye 1.5 m left, 4 m behind, 1.8 m up, looking 1 m right, 8 m ahead and 0.8 m up: past the Clear's left shoulder at the +axis lower door, the Clear right of centre; 200 % speed through the sticky's fuse.
 - **`s1c`:** a fixed eye 26 m along the deck, 4 m to its left and 3 m up, looking back at the three suits.
-- **`s1d_tp`:** a fixed eye on the slope beside the flag's landing, looking up at the upper door.
+- **`s1d_tp`:** a fixed eye 34 m north of the flag's landing and 30 m over the ground, looking south up the slope at the upper door (the door in the upper part of the frame, the landing in the lower part).
 
-Framing fallbacks applied: none yet.
+Framing fallbacks (only when a still shows the fault):
+- `c1a_tp` shows the Clear under the key caps: lower its look point's `up` from 1500 to 500; `c1b_tp`: from 800 to 0.
+- `c1d_tp`'s landing hidden behind the slope: eye z 155000, look point z 128000.
+- `c1a_in` shows the camera outside the tunnel: eye (−177107, −158404, 122300).
+
+Framing fallbacks applied: none.
 
 ## Speed spans (`c1b_tp`, raw ms, computed; ramps at their average speed)
 
@@ -79,23 +84,25 @@ The kill (recording 4830) falls at raw about 2396.
 
 ## F badge
 
-The lit F badge in the `weapons` element's arm row, as a pixel rectangle `x,y,w,h` in the 1536x1080 frame, for L-08-asm's `boxes`: not yet measured (from `c1a_pov` at raw 2350 and `c1b_pov` at raw 2000; the two must be equal).
+The lit F badge in the `weapons` element's arm row, as a pixel rectangle `x,y,w,h` in the 1536x1080 frame, for L-08-asm's `boxes`: `1324,1038,22,20` including the anti-aliased rim (white core `1325,1039,20,18`), equal in `c1a_pov` at raw 2350 and `c1b_pov` at raw 2000.
 
 ## Stills
 
-| capture | raw ms | shows |
-|---|---|---|
-| `c1a_pov` | 400 | the launcher in hand, the lower door ahead |
-| `c1a_pov` | 2350 | the F badge lit, FIRE not lit |
-| `c1a_pov` | 2950 | the sticky in flight from the left of the view while the launcher stays in hand |
-| `c1a_tp` | 2950 | the Clear with the launcher in hand and the throwing arm forward |
-| `c1a_in` | 1740 | a burst at the stand with the heavy on it |
-| `c1a_in` | 3500 | the heavy stopped nearer the camera, the stand empty |
-| `c1b_pov` | 1200 | the F badge lit |
-| `c1b_tp` | 2450 | the blast in the +axis lower door |
-| `c1c` | 2400 | three suits and three placed deployables on the deck |
-| `c1d_pov` | 900 | the flag leaving the view, the door opening ahead |
-| `c1d_tp` | 2000 | the flag in the air between the door and the camera |
-| `c1d_tp` | 4400 | the flag lying on the slope near the camera |
+| capture | raw ms | shows | verdict |
+|---|---|---|---|
+| `c1a_pov` | 400 | the launcher in hand, the lower door ahead | holds |
+| `c1a_pov` | 2350 | the F badge lit, FIRE not lit | holds |
+| `c1a_pov` | 2950 | the sticky in flight, entering from the right of the view, while the launcher stays in hand | holds |
+| `c1a_tp` | 2950 | the Clear with the launcher in hand and the throwing arm forward | holds |
+| `c1a_in` | 1740 | a burst at the stand with the heavy on it | holds |
+| `c1a_in` | 3750 | the heavy stopped nearer the camera, the stand empty (at raw 3500 the fourth burst's dome still covers it) | holds |
+| `c1b_pov` | 1200 | the F badge lit | holds |
+| `c1b_tp` | 1000 | the Clear right of centre with head and shoulders above the key caps and right of the vitals panel, the +axis lower door in frame | open |
+| `c1b_tp` | 2450 | the blast in the +axis lower door | open |
+| `c1c` | 2400 | three suits and three placed deployables on the deck | holds |
+| `c1d_pov` | 900 | the flag leaving the view, the door opening ahead | holds |
+| `c1d_tp` | 200 | the upper door in the upper part of the frame and the slope below it | open |
+| `c1d_tp` | 2000 | the flag in the air between the door and the camera | open |
+| `c1d_tp` | 4400 | the flag lying on the slope in the lower part of the frame | open |
 
-Not yet viewed.
+In every third-person still the named suit is in frame and not hidden by the key caps.
