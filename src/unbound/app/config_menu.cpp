@@ -57,7 +57,8 @@ bool fieldAppliesLive(FieldDescriptor const& field) {
         case ConfigSection::k_loadouts:
             return true;
         case ConfigSection::k_sound:
-            return field.key != "voice_pack";
+            return field.key != "voice_pack_deep" && field.key != "voice_pack_core" &&
+                   field.key != "voice_pack_merc";
         case ConfigSection::k_game:
             return field.key != "view_mode" && field.key != "simulated_ping_ms";
         case ConfigSection::k_graphics:
