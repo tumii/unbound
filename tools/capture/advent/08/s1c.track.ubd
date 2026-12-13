@@ -1,0 +1,4 @@
+# s1c.track.ubd: scene s1c from a fixed eye 26 m along the team-1 bridge deck, 4 m to its left and 3 m
+# up, looking back at the three suits; they face the camera as they place a mine, a marker and a
+# protector.
+pose    @0 eye -110215,-89482,103000 at -115055,-103214,100500 fov 70

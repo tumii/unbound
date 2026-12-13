@@ -1,0 +1,3 @@
+# s1a_tp.track.ubd: scene s1a over the Clear's right shoulder, looking where it aims (the lower door);
+# the launcher fires and the arm throws while the launcher stays in hand.
+follow  @0 0 eye 1200,-3500,2200 at 0,6000,1500 fov 70
