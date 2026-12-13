@@ -134,9 +134,8 @@ configs/*.cfg
 /.gitmodules
 /.idea
 
-# Voice packs other than the shipped stand-in are local (imported or private), never committed.
+# Voice packs other than the shipped stand-ins are local (imported or private), never committed.
 /sounds/voice/*
-!/sounds/voice/standin/
 !/sounds/voice/standin_deep/
 !/sounds/voice/standin_core/
 !/sounds/voice/standin_merc/
