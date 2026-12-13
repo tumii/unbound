@@ -1,0 +1,10 @@
+# s3b_pov.track.ubd: scene s3b in the Clear's first person; double speed between aiming and firing, normal speed through each shot's flight.
+pov     @0 0
+speed   @700 200 ramp 100
+speed   @1500 100 ramp 100
+speed   @2300 200 ramp 100
+speed   @3700 100 ramp 100
+speed   @4700 200 ramp 100
+speed   @5900 100 ramp 100
+speed   @7100 200 ramp 100
+speed   @8000 100 ramp 100
