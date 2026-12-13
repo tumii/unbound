@@ -99,6 +99,7 @@ POINTER_TEXT_W = PANEL_W - POINTER["x"] - 12
 BOX = {"min": 8, "thickness": 4, "limit": 8}
 DESIGN_H = 540
 DESIGN_HEADING = {"x": 160, "baseline": 90, "px": 32, "colour": "#808890", "width": 1600}
+# ISSUE 26-12-13-06 Design card "lines run past baseline 500" can never fire
 DESIGN_LINE = {"first": 170, "pitch": (64, 54), "right": 1760, "last": 500, "limit": 6}
 DESIGN_LEVEL = ({"x": 160, "px": 48, "bold": True},
                 {"dash_x": 200, "x": 240, "px": 38, "bold": False, "dash_colour": "#b0b8c0"})
@@ -247,6 +248,7 @@ def _pointer_last(pointer):
     return pointer["y"] + POINTER["first"] + (len(_pointer_lines(pointer)) - 1) * POINTER["pitch"]
 
 
+# ISSUE 26-12-13-05 Lesson pointers cannot reach the lowest HUD rows
 def _check_pointers(segment, where, panel_last):
     r"""\brief Checks a split's "pointers" list as load_lesson documents, `panel_last` being the
     panel text's last baseline; raises LessonError on the first violation."""
@@ -1006,6 +1008,7 @@ def _segment_command(segment, sections, panel, u_tile, marks, audio_file, audio_
     for j, box in enumerate(segment.get("boxes", ())):
         start = (box["from_ms"] - segment["in_ms"]) / 1000
         end = (box["to_ms"] - segment["in_ms"]) / 1000
+        # ISSUE 26-12-13-04 Lesson attention box vanishes on bright or green footage
         filters.append(f"{base}drawbox=x={box['x']}:y={box['y']}:w={box['w']}:h={box['h']}:"
                        f"color=0x{GREEN[1:]}:t={BOX['thickness']}:"
                        f"enable='gte(t,{start})*lt(t,{end})'[box{j}]")
