@@ -303,6 +303,7 @@ PreviewOverlays const& PreviewOverlayCache::update(PreviewFrame const& frame,
     auto const charges_grapple = [](PlayerState const& agent) {
         return agent.live.arm.item == ArmItem::k_grapple && agent.live.arm.charge_ns > 0 * ns;
     };
+    // ISSUE 26-12-13-11 A first-person follow rebuilds the preview world every frame
     bool const want_grapple_aim =
         frame.first_person_follow.has_value() || (frame.ego_has_body && charges_grapple(frame.ego));
     m_overlays = PreviewOverlays{};
