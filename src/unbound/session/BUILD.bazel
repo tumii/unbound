@@ -205,6 +205,8 @@ cc_library(
     deps = [
         ":sound_feed",
         "//src/unbound/audio:sound_types",
+        "//src/unbound/render:api",
+        "//src/unbound/render:faction_style",
         "//src/unbound/ui:voice_menu",
         "//src/unbound/world:chat",
         "//unbound/game:voice_line",
@@ -240,6 +242,7 @@ cc_library(
     deps = [
         ":voice_feed",
         "//src/unbound/audio:sound_types",
+        "//src/unbound/render:api",
         "//src/unbound/server:game_server",
         "//src/unbound/world:chat",
         "//unbound/game:voice_line",

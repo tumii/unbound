@@ -28,7 +28,7 @@ TEST(LocalVoiceOutcomeTest, ASaidCallPublishesItsChatLineWithTheCallAndPlaysItsL
     std::vector<PlayerState> const agents{makeAgent(1'000.0, 2'000.0, k_speaker)};
     LocalVoiceOutcome const outcome =
         localVoiceOutcome(GameServer::VoiceAdmission{GameServer::VoiceAdmissionKind::k_said, 0},
-                          k_speaker, k_team_call, agents, k_now, k_epoch);
+                          k_speaker, k_team_call, agents, {}, k_now, k_epoch);
 
     ASSERT_TRUE(outcome.chat_line.has_value());
     EXPECT_EQ(outcome.chat_line->from_agent, k_speaker);
@@ -48,7 +48,7 @@ TEST(LocalVoiceOutcomeTest, ARateLimitedCallGetsOnlyTheServerWaitLine) {
     std::int64_t const wait_ns = 1'500'000'000;
     LocalVoiceOutcome const outcome = localVoiceOutcome(
         GameServer::VoiceAdmission{GameServer::VoiceAdmissionKind::k_rate_limited, wait_ns},
-        k_speaker, k_team_call, {}, k_now, k_epoch);
+        k_speaker, k_team_call, {}, {}, k_now, k_epoch);
 
     ASSERT_TRUE(outcome.chat_line.has_value());
     EXPECT_EQ(outcome.chat_line->from_agent, k_server_chat_agent_id);
@@ -61,7 +61,7 @@ TEST(LocalVoiceOutcomeTest, ARateLimitedCallGetsOnlyTheServerWaitLine) {
 TEST(LocalVoiceOutcomeTest, ARefusedCallPublishesNothing) {
     LocalVoiceOutcome const outcome =
         localVoiceOutcome(GameServer::VoiceAdmission{GameServer::VoiceAdmissionKind::k_refused, 0},
-                          k_speaker, k_team_call, {}, k_now, k_epoch);
+                          k_speaker, k_team_call, {}, {}, k_now, k_epoch);
 
     EXPECT_FALSE(outcome.chat_line.has_value());
     EXPECT_FALSE(outcome.chat_call.has_value());
