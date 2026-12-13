@@ -432,3 +432,32 @@ Viewed at 1920x1080; each row says what it shows and the verdict.
 | `c_coda_tp` | 4500 | ego and flag on the slope, joined by the rope | shows it |
 
 Fallbacks, to apply if the stills need them: raise the `c_coda_tp` eye to z 165000 (x, y unchanged) if terrain or the building hides the ego at raw 150 or 4500; keep `c_coda_pov` as is if raw 1200 shows no rope or flag (the view pitched 74 degrees down sees only the body) and note it. Neither was needed.
+
+## Lesson
+
+`lesson.json` holds the title card, 20 segments (19 splits and the design card), the summary and a one-entry coda; no outro.
+
+- Expected length: 94146 ms. `edit.py --dry-run` on the assembled edit list reports `total_ms 94146` and `total_frames 5649`.
+- Render, from the main checkout after the six 08 scripts have run:
+
+```sh
+python3 tools/capture/advent/lesson.py 08
+```
+
+- Checked with stand-in captures of the raw lengths in the table above (`lesson.py 08 --dry-run` exits 0, the panels, design card and coda card are drawn). The full render was not completed with them (ffmpeg was killed with signal 9 while assembling). No render stills were viewed yet.
+
+Stills to view from the render (extract with `ffmpeg -ss` into `generated/advent/08/stills/`):
+
+| still | should show |
+|---|---|
+| title card | "today we learn about / the arm slot / in unbound" |
+| segment 1 | green outline around the lit F badge, "1 / 4", "throw & place" |
+| segment 5 | the `x2` mark at the top right |
+| segment 10 | the pointer's arrow at the arm row and "flag replaces equipped" |
+| segment 15 | a `x2` mark |
+| segment 16 | the pointer "slugs refill like grenades" |
+| segment 18, raw 600 | the red X beside the orb, and the box |
+| segment 18, raw 1500 | the aim line ending in the orb |
+| design card | text on top, `cn_b` left and `cn_d` right |
+| summary | four rows inside the margins |
+| coda card | the green "... except shenanigans" |
