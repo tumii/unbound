@@ -1,7 +1,8 @@
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
 """Builds a learning video from a lesson file: logo, a three-line title card, split and grid
-scenes with an info column, a summary card and the ad card.
+scenes with an info column, design-note cards, a summary card, an optional coda of design-note
+cards and the ad card.
 
 Usage: python3 tools/capture/advent/lesson.py NN [--sections DIR] [--work DIR] [--out FILE]
                                               [--dry-run]
@@ -10,8 +11,8 @@ Reads LESSON_ROOT/NN/lesson.json and the timing and ad of assemble.SERIES_PATH, 
 info panels and segments into --work, writes --work/assembly.json (a tools/clip_edit list) and
 runs tools/clip_edit/edit.py. LESSON.md documents the lesson file, the layout and the length.
 
-Public API: LESSON_ROOT, ADVANCE_REGULAR, ADVANCE_BOLD, LessonError, text_width, wrap_text,
-load_lesson, panel_svg, summary_svg, mark_svg, expected_length_ms, build_edit, main.
+Public API: LESSON_ROOT, ADVANCE_REGULAR, ADVANCE_BOLD, POINTER_TEXT_W, LessonError, text_width, wrap_text,
+load_lesson, panel_svg, design_svg, summary_svg, mark_svg, expected_length_ms, build_edit, main.
 """
 
 import json
@@ -92,6 +93,18 @@ LINE_LIMIT = 6
 MARK = {"w": 320, "h": 80, "x": VIDEO_W - 320 - 8, "y": 24, "label_end": 300, "label_px": 40,
         "gap": 12, "tri_w": 40, "tri_h": 48, "bar_w": 12, "bar_gap": 8, "opacity": 0.85,
         "label_chars": 6}
+POINTER = {"x": 44, "px": 26, "colour": "#ffffff", "tri_w": 14, "tri_h": 8, "line_end": 36,
+           "line_px": 2, "first": 9, "pitch": 32, "gap": 41, "limit": 2, "lines": 2}
+POINTER_TEXT_W = PANEL_W - POINTER["x"] - 12
+BOX = {"min": 8, "thickness": 4, "limit": 8}
+DESIGN_H = 540
+DESIGN_HEADING = {"x": 160, "baseline": 90, "px": 32, "colour": "#808890", "width": 1600}
+# ISSUE 26-12-13-06 Design card "lines run past baseline 500" can never fire
+DESIGN_LINE = {"first": 170, "pitch": (64, 54), "right": 1760, "last": 500, "limit": 6}
+DESIGN_LEVEL = ({"x": 160, "px": 48, "bold": True},
+                {"dash_x": 200, "x": 240, "px": 38, "bold": False, "dash_colour": "#b0b8c0"})
+DESIGN_CELL = {"cell_w": 960, "cell_h": 540, "w": 956, "h": 536}
+CODA_LIMIT = 2
 
 
 class LessonError(Exception):
@@ -224,16 +237,171 @@ def _check_marks(segment, where):
         previous_end = end
 
 
+def _pointer_lines(pointer):
+    r"""\brief A pointer's text lines: a string as one line, a list as its entries."""
+    text = pointer["text"]
+    return list(text) if isinstance(text, list) else [text]
+
+
+def _pointer_last(pointer):
+    r"""\brief The baseline of a pointer's last text line."""
+    return pointer["y"] + POINTER["first"] + (len(_pointer_lines(pointer)) - 1) * POINTER["pitch"]
+
+
+# ISSUE 26-12-13-05 Lesson pointers cannot reach the lowest HUD rows
+def _check_pointers(segment, where, panel_last):
+    r"""\brief Checks a split's "pointers" list as load_lesson documents, `panel_last` being the
+    panel text's last baseline; raises LessonError on the first violation."""
+    pointers = segment["pointers"]
+    _require(isinstance(pointers, list) and 1 <= len(pointers) <= POINTER["limit"], where,
+             "pointers", f"a list of 1 to {POINTER['limit']} pointers")
+    above = panel_last
+    for j, pointer in enumerate(pointers):
+        pointer_where = f"{where}.pointers[{j}]"
+        _object(pointer, pointer_where)
+        _keys(pointer, pointer_where, ("y", "text"))
+        _require(_is_int(pointer["y"]), pointer_where, "y", "an integer")
+        text = pointer["text"]
+        _require(_text(text) or (isinstance(text, list) and 1 <= len(text) <= POINTER["lines"]
+                                 and all(_text(line) for line in text)),
+                 pointer_where, "text", f"a text or a list of 1 to {POINTER['lines']} lines")
+        for n, line in enumerate(_pointer_lines(pointer)):
+            if text_width(line, POINTER["px"], False) > POINTER_TEXT_W:
+                raise LessonError(f"{pointer_where}: text line {n} is wider than "
+                                  f"{POINTER_TEXT_W} px")
+        if pointer["y"] < above + POINTER["gap"]:
+            raise LessonError(f"{pointer_where}: y must be at least {above + POINTER['gap']}")
+        if _pointer_last(pointer) > PANEL_BOTTOM:
+            raise LessonError(f"{pointer_where}: text runs past the column's bottom")
+        above = _pointer_last(pointer)
+
+
+def _check_boxes(segment, where):
+    r"""\brief Checks a split's "boxes" list as load_lesson documents; raises LessonError on the
+    first violation."""
+    boxes = segment["boxes"]
+    _require(isinstance(boxes, list) and 1 <= len(boxes) <= BOX["limit"], where, "boxes",
+             f"a list of 1 to {BOX['limit']} boxes")
+    for j, box in enumerate(boxes):
+        box_where = f"{where}.boxes[{j}]"
+        _object(box, box_where)
+        names = ("x", "y", "w", "h", "from_ms", "to_ms")
+        _keys(box, box_where, names)
+        for name in names:
+            _require(_is_int(box[name]), box_where, name, "an integer")
+        if not (box["x"] >= 0 and box["y"] >= 0 and box["w"] >= BOX["min"]
+                and box["h"] >= BOX["min"] and box["x"] + box["w"] <= VIDEO_W
+                and box["y"] + box["h"] <= FRAME_H):
+            raise LessonError(f"{box_where}: must lie inside the {VIDEO_W}x{FRAME_H} video area "
+                              f"with w and h at least {BOX['min']}")
+        if not segment["in_ms"] <= box["from_ms"] < box["to_ms"] <= segment["out_ms"]:
+            raise LessonError(f"{box_where}: from_ms and to_ms must be integers with in_ms <= "
+                              "from_ms < to_ms <= out_ms")
+
+
+def _design_lines(design):
+    r"""\brief The design card's lines as (text, level, accent or None, baseline) by the layout
+    rule: the first baseline DESIGN_LINE first, each later one 64 below the previous before a
+    level-0 line and 54 before a level-1 line."""
+    placed = []
+    y = DESIGN_LINE["first"]
+    for k, entry in enumerate(design["lines"]):
+        if isinstance(entry, str):
+            entry = {"text": entry}
+        level = entry.get("level", 0)
+        if k > 0:
+            y += DESIGN_LINE["pitch"][level]
+        placed.append((entry["text"], level, entry.get("accent"), y))
+    return placed
+
+
+def _design_accent_x(text, level):
+    r"""\brief The x at which a line's accent starts: the text's x plus the widths of the text
+    and one space at the line's size and weight."""
+    style = DESIGN_LEVEL[level]
+    return (style["x"] + text_width(text, style["px"], style["bold"])
+            + text_width(" ", style["px"], style["bold"]))
+
+
+def _check_clip_ref(segment, key, where):
+    r"""\brief Checks segment[key] is {"file", "in_ms"} like a grid tile."""
+    clip_where = f"{where}.{key}"
+    _object(segment[key], clip_where)
+    _keys(segment[key], clip_where, ("file", "in_ms"))
+    _require(_is_file(segment[key]["file"]), clip_where, "file", "a file name ending in .mp4")
+    _require(_is_int(segment[key]["in_ms"]) and segment[key]["in_ms"] >= 0, clip_where, "in_ms",
+             "a non-negative integer")
+
+
+def _check_design(segment, where):
+    r"""\brief Checks a design segment (keys already checked) as load_lesson documents; raises
+    LessonError on the first violation."""
+    design_where = f"{where}.design"
+    design = segment["design"]
+    _object(design, design_where)
+    _keys(design, design_where, ("heading", "lines"))
+    _require(_text(design["heading"]), design_where, "heading", TEXT_WHAT)
+    if text_width(design["heading"], DESIGN_HEADING["px"], False) > DESIGN_HEADING["width"]:
+        raise LessonError(f"{design_where}: heading is wider than {DESIGN_HEADING['width']} px")
+    lines = design["lines"]
+    _require(isinstance(lines, list) and 1 <= len(lines) <= DESIGN_LINE["limit"], design_where,
+             "lines", f"a list of 1 to {DESIGN_LINE['limit']} lines")
+    for j, entry in enumerate(lines):
+        line_where = f"{design_where}.lines[{j}]"
+        if isinstance(entry, str):
+            _require(_text(entry), design_where, f"lines[{j}]", TEXT_WHAT)
+            continue
+        if not isinstance(entry, dict):
+            raise LessonError(f"{line_where}: must be a text or an object")
+        _keys(entry, line_where, ("text",), ("level", "accent"))
+        _require(_text(entry["text"]), line_where, "text", TEXT_WHAT)
+        if "level" in entry:
+            _require(_is_int(entry["level"]) and entry["level"] in (0, 1), line_where, "level",
+                     "0 or 1")
+        if "accent" in entry:
+            _require(_text(entry["accent"]), line_where, "accent", TEXT_WHAT)
+    placed = _design_lines(design)
+    if placed[-1][3] > DESIGN_LINE["last"]:
+        raise LessonError(f"{design_where}: lines run past baseline {DESIGN_LINE['last']}")
+    for j, (text, level, accent, _) in enumerate(placed):
+        style = DESIGN_LEVEL[level]
+        right = style["x"] + text_width(text, style["px"], style["bold"])
+        if accent is not None:
+            right = _design_accent_x(text, level) + text_width(accent, style["px"],
+                                                               style["bold"])
+        if right > DESIGN_LINE["right"]:
+            raise LessonError(f"{design_where}.lines[{j}]: ends past x {DESIGN_LINE['right']}")
+    _check_clip_ref(segment, "left", where)
+    _check_clip_ref(segment, "right", where)
+    _require(_is_int(segment["duration_ms"]) and segment["duration_ms"] > 0, where,
+             "duration_ms", "a positive integer")
+    _check_hold(segment, where)
+
+
+def _check_hold(segment, where):
+    r"""\brief Checks an optional hold_ms is an int >= 0."""
+    if "hold_ms" in segment:
+        hold = segment["hold_ms"]
+        if not (_is_int(hold) and hold >= 0):
+            raise LessonError(f"{where}: hold_ms must be a non-negative integer")
+
+
 def _check_segment(segment, where, points):
     _object(segment, where)
-    kind = [k for k in ("split", "grid") if k in segment]
+    kind = [k for k in ("split", "grid", "design") if k in segment]
     common = ("point", "body")
     if len(kind) != 1:
-        _keys(segment, where, (), ("split", "grid", "in_ms", "out_ms", "duration_ms", *common,
-                                   "note", "hold_ms", "marks"))
-        raise LessonError(f"{where}: exactly one of split, grid")
+        _keys(segment, where, (), ("split", "grid", "design", "left", "right", "in_ms", "out_ms",
+                                   "duration_ms", *common, "note", "hold_ms", "marks",
+                                   "pointers", "boxes"))
+        raise LessonError(f"{where}: exactly one of split, grid, design")
+    if kind[0] == "design":
+        _keys(segment, where, ("design", "left", "right", "duration_ms"), ("hold_ms",))
+        _check_design(segment, where)
+        return
     if kind[0] == "split":
-        _keys(segment, where, ("split", "in_ms", "out_ms", *common), ("note", "hold_ms", "marks"))
+        _keys(segment, where, ("split", "in_ms", "out_ms", *common),
+              ("note", "hold_ms", "marks", "pointers", "boxes"))
         _require(_is_file(segment["split"]), where, "split", "a file name ending in .mp4")
         _require(_is_int(segment["in_ms"]) and segment["in_ms"] >= 0, where, "in_ms",
                  "a non-negative integer")
@@ -261,16 +429,32 @@ def _check_segment(segment, where, points):
     _check_field(segment, where, "body", BODY)
     if "note" in segment:
         _check_field(segment, where, "note", NOTE)
-    if "hold_ms" in segment:
-        hold = segment["hold_ms"]
-        if not (_is_int(hold) and hold >= 0):
-            raise LessonError(f"{where}: hold_ms must be a non-negative integer")
+    _check_hold(segment, where)
     if "marks" in segment:
         _check_marks(segment, where)
     placed = _panel_lines(points[segment["point"] - 1], segment["body"], segment.get("note"),
                           where)
     if placed[-1][3] > PANEL_BOTTOM:
         raise LessonError(f"{where}: panel text runs past the column's bottom")
+    if "pointers" in segment:
+        _check_pointers(segment, where, placed[-1][3])
+    if "boxes" in segment:
+        _check_boxes(segment, where)
+
+
+def _check_coda(lesson):
+    r"""\brief Checks the lesson's "coda" as load_lesson documents; raises LessonError on the
+    first violation."""
+    if "outro" in lesson:
+        raise LessonError("lesson: outro and coda exclude each other")
+    coda = lesson["coda"]
+    _require(isinstance(coda, list) and 1 <= len(coda) <= CODA_LIMIT, "lesson", "coda",
+             f"a list of 1 to {CODA_LIMIT} design segments")
+    for j, entry in enumerate(coda):
+        where = f"coda[{j}]"
+        _object(entry, where)
+        _keys(entry, where, ("design", "left", "right", "duration_ms"), ("hold_ms",))
+        _check_design(entry, where)
 
 
 def _check_outro(outro):
@@ -305,14 +489,17 @@ def load_lesson(path, point_limit=POINT_LIMIT):
         {"split": file, "in_ms": int >= 0, "out_ms": int > in_ms, "point": int 1..len(points),
          "body": text or lines, "note"?: text or lines, "hold_ms"?: int >= 0,
          "marks"?: list of {"from_ms": int, "to_ms": int, "kind": "fast" | "slow",
-                            "label": text of at most 6 characters}}
+                            "label": text of at most 6 characters},
+         "pointers"?: list, "boxes"?: list (below)}
+      or {"design": ..., "left": ..., "right": ..., "duration_ms": ..., "hold_ms"?: ...} (below)
       or {"grid": list of exactly 9 entries, each "U" or {"file": file, "in_ms": int >= 0},
           "duration_ms": int > 0, "point": ..., "body": ..., "note"?: ..., "hold_ms"?: ...}
           (a grid takes no "marks": the unknown-key message),
      "summary_ms": int > 0,
      "summary": list of 1..6 {"key": text, "body": text},
      "outro"?: {"title": text, "clips": list of 1..OUTRO_CLIP_LIMIT
-                {"file": file, "in_ms": int >= 0, "out_ms": int > in_ms}}}.
+                {"file": file, "in_ms": int >= 0, "out_ms": int > in_ms}},
+     "coda"?: list of 1..2 design segments}.
     A text is a str of printable ASCII characters (space to '~') with at least one that is not a
     space; anything else gives "<where>: <key> must be a non-empty string of printable ASCII, not
     only spaces" ("lesson: points must be a list of 1 to <point_limit> texts" for points).
@@ -356,7 +543,41 @@ def load_lesson(path, point_limit=POINT_LIMIT):
     bottom", "<where>: key is longer than 19 characters", "<where>: key is wider than 520 px",
     "<where>: body is longer than 52 characters", "<where>: body is wider than 1000 px";
     <where> is "lesson", "segments[<i>]", "segments[<i>].grid[<j>]", "summary[<i>]" (0-based),
-    "outro" or "outro.clips[<j>]"."""
+    "outro" or "outro.clips[<j>]".
+    A segment has exactly one of "split", "grid", "design" (else "<where>: exactly one of
+    split, grid, design", after the unknown-key check over every key any kind takes).
+    Pointers (split only, optional, checked after the panel fit): "pointers" a list of 1..2
+    (else "<where>: pointers must be a list of 1 to 2 pointers"); per pointer, where
+    "<where>.pointers[<j>]": must be an object; keys "y" and "text"; "y must be an integer";
+    "text must be a text or a list of 1 to 2 lines"; "text line <n> is wider than 328 px"
+    (text_width at 26 px regular > POINTER_TEXT_W); "y must be at least <m>" with m the last
+    panel baseline + 41 for the first pointer and the previous pointer's last baseline + 41
+    after it (a pointer's last baseline is y + 9 + 32 per further line); "text runs past the
+    column's bottom" (last baseline > 1040).
+    Boxes (split only, optional, after pointers): "boxes" a list of 1..8 (else "<where>: boxes
+    must be a list of 1 to 8 boxes"); per box, where "<where>.boxes[<j>]": must be an object;
+    keys "x", "y", "w", "h", "from_ms", "to_ms", each "<name> must be an integer"; "must lie
+    inside the 1536x1080 video area with w and h at least 8" unless x >= 0, y >= 0, w >= 8,
+    h >= 8, x + w <= 1536, y + h <= 1080; "from_ms and to_ms must be integers with in_ms <=
+    from_ms < to_ms <= out_ms". Boxes may overlap in time and space.
+    A grid or design segment with "pointers", "boxes" (or a design segment with "point",
+    "body", "note", "marks") gives "<where>: unknown key '<k>'".
+    Design segments {"design": {"heading": text, "lines": 1..6 entries}, "left": {"file",
+    "in_ms"}, "right": {"file", "in_ms"}, "duration_ms": int > 0, "hold_ms"?: int >= 0}, checked
+    in this order: keys; "<where>.design: must be an object", its keys ("heading", "lines");
+    "<where>.design: heading must be ..." (a text); "<where>.design: heading is wider than
+    1600 px" (32 px regular); "<where>.design: lines must be a list of 1 to 6 lines"; per entry
+    j a text ("<where>.design: lines[<j>] must be ...") or an object where
+    "<where>.design.lines[<j>]" ("must be a text or an object" otherwise) with "text"
+    (required), "level" 0 or 1 ("level must be 0 or 1"), "accent" (a text); then
+    "<where>.design: lines run past baseline 500" (the layout of design_svg);
+    "<where>.design.lines[<j>]: ends past x 1760" (the text's right end, or the accent's when
+    it has one); "left", then "right", each as a grid tile with where "<where>.left" /
+    "<where>.right"; duration_ms; hold_ms.
+    Coda (top level, optional, after outro): with "outro" present "lesson: outro and coda
+    exclude each other"; "lesson: coda must be a list of 1 to 2 design segments"; each entry
+    j with where "coda[<j>]": must be an object; keys of a design segment (a "split" or
+    "grid" key is an unknown key); then the design checks above."""
     try:
         text = pathlib.Path(path).read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as error:
@@ -368,7 +589,7 @@ def load_lesson(path, point_limit=POINT_LIMIT):
     _object(lesson, "lesson")
     _keys(lesson, "lesson",
           ("logo_from", "kicker", "title", "points", "segments", "summary_ms", "summary"),
-          ("outro",))
+          ("outro", "coda"))
     _require(isinstance(lesson["logo_from"], str) and lesson["logo_from"] in assemble.LOGO_FROM,
              "lesson", "logo_from", "one of " + ", ".join(assemble.LOGO_FROM))
     for key in ("kicker", "title"):
@@ -402,6 +623,8 @@ def load_lesson(path, point_limit=POINT_LIMIT):
                 raise LessonError(f"{where}: {name} is wider than {style['width']} px")
     if "outro" in lesson:
         _check_outro(lesson["outro"])
+    if "coda" in lesson:
+        _check_coda(lesson)
     return lesson
 
 
@@ -418,8 +641,8 @@ def _svg(width, height, body):
             f'{"".join(body)}</svg>\n')
 
 
-def panel_svg(point, count, keyword, body, note):
-    r"""\brief The 384x1080 info panel of one segment as an SVG string.
+def panel_svg(point, count, keyword, body, note, pointers=()):
+    r"""\brief The 384x1080 info panel of one split or grid segment as an SVG string.
     \detail Black background; the counter "<point> / <count>" (x 28, baseline 120, 24 px,
     #808890); the keyword wrapped at 40 px bold in #8fd6a0 (first baseline 190, 50 px pitch);
     the body wrapped at 30 px in #ffffff (first baseline 64 below the last keyword baseline,
@@ -428,11 +651,50 @@ def panel_svg(point, count, keyword, body, note):
     328 px (measured by text_width with the Noto Sans advances); a list body or note is drawn
     one <text> per entry, in list order, never wrapped, at the same places wrapped lines take.
     All lines at x 28, font-family sans-serif, in that order.
-    \pre the texts passed load_lesson's checks. Pure."""
+    Then, for each pointer {"y", "text"} of `pointers` in order: a #8fd6a0 <polygon> with the
+    points (0, y), (14, y - 8), (14, y + 8), a 2 px #8fd6a0 <line> from (0, y) to (36, y), and
+    the text's lines (one for a string, the list's entries in order) as <text> at x 44, 26 px
+    regular #ffffff, first baseline y + 9, 32 px pitch, never wrapped.
+    \pre the texts and pointers passed load_lesson's checks. Pure."""
     parts = [_svg_text(PANEL_X, COUNTER["baseline"], COUNTER, False, f"{point} / {count}")]
     for style, bold, line, y in _panel_lines(keyword, body, note, "panel"):
         parts.append(_svg_text(PANEL_X, y, style, bold, line))
+    p = POINTER
+    for pointer in pointers:
+        y = pointer["y"]
+        parts.append(f'<polygon points="0,{y} {p["tri_w"]},{y - p["tri_h"]} '
+                     f'{p["tri_w"]},{y + p["tri_h"]}" fill="{GREEN}"/>')
+        parts.append(f'<line x1="0" y1="{y}" x2="{p["line_end"]}" y2="{y}" stroke="{GREEN}" '
+                     f'stroke-width="{p["line_px"]}"/>')
+        for n, line in enumerate(_pointer_lines(pointer)):
+            parts.append(_svg_text(p["x"], y + p["first"] + n * p["pitch"], p, False, line))
     return _svg(PANEL_W, FRAME_H, parts)
+
+
+def design_svg(design):
+    r"""\brief The 1920x540 top half of a design segment as an SVG string.
+    \detail Black background; the heading at (160, 90), 32 px regular #808890; the lines from
+    baseline 170, each later baseline 64 below the previous before a level-0 line and 54 before
+    a level-1 line (a text entry is level 0); a level-0 line 48 px bold #ffffff at x 160; a
+    level-1 line a "-" at x 200 in #b0b8c0 and its text at x 240, both 38 px regular, the text
+    #ffffff; an accent in #8fd6a0, the same size and weight as its line, at the text's x +
+    text_width(text) + text_width(" "). All <text> elements, font-family sans-serif, heading
+    first, then per line the dash (level 1), the text and the accent.
+    \pre `design` passed load_lesson's checks. Pure."""
+    parts = [_svg_text(DESIGN_HEADING["x"], DESIGN_HEADING["baseline"], DESIGN_HEADING, False,
+                       design["heading"])]
+    for text, level, accent, y in _design_lines(design):
+        style = DESIGN_LEVEL[level]
+        if level == 1:
+            parts.append(_svg_text(style["dash_x"], y,
+                                   {"px": style["px"], "colour": style["dash_colour"]}, False,
+                                   "-"))
+        parts.append(_svg_text(style["x"], y, {"px": style["px"], "colour": "#ffffff"},
+                               style["bold"], text))
+        if accent is not None:
+            parts.append(_svg_text(f"{_design_accent_x(text, level):.2f}", y,
+                                   {"px": style["px"], "colour": GREEN}, style["bold"], accent))
+    return _svg(FRAME_W, DESIGN_H, parts)
 
 
 def summary_svg(title, rows):
@@ -508,43 +770,60 @@ def mark_svg(kind, label):
             f'{escape(label)}</text></g></svg>\n')
 
 
+def _starts_run(segments, k):
+    r"""\brief Whether segment k starts a run: the first, a design segment, the one after a design
+    segment, or one whose point differs from the previous one's."""
+    if k == 0 or "design" in segments[k] or "design" in segments[k - 1]:
+        return True
+    return segments[k]["point"] != segments[k - 1]["point"]
+
+
 def _runs(segments):
-    return sum(1 for k, s in enumerate(segments)
-               if k == 0 or s["point"] != segments[k - 1]["point"])
+    return sum(1 for k in range(len(segments)) if _starts_run(segments, k))
 
 
 # ISSUE 26-12-10-03 Lesson segments of a non-whole frame count may each come out one frame long
-def expected_length_ms(timing, lesson, segment_ms):
+def expected_length_ms(timing, lesson, segment_ms, coda_ms=()):
     r"""\brief logo_ms + title_ms + sum(segment_ms) + summary_ms + ad_ms - (runs + 3) * fade_ms,
-    runs = the number of maximal runs of equal "point" in lesson["segments"].
-    plus, when lesson has "outro", title_ms + sum(out_ms - in_ms over its clips) - 2 * fade_ms.
+    runs = the number of segments that start a run in lesson["segments"]: the first, every
+    design segment, every segment after a design segment, and every segment whose point
+    differs from the previous one's (without design segments: the maximal runs of equal
+    "point").
+    plus, when lesson has "outro", title_ms + sum(out_ms - in_ms over its clips) - 2 * fade_ms;
+    plus sum(coda_ms) - len(coda_ms) * fade_ms.
     \pre segment_ms[k] is segment k's full length in ms (0-based, len(segment_ms) == number of
-    segments): its played span (split out_ms - in_ms, grid duration_ms) plus its hold_ms (0
-    when absent). Pure."""
+    segments): its played span (split out_ms - in_ms, grid and design duration_ms) plus its
+    hold_ms (0 when absent). coda_ms[j] is coda entry j's duration_ms + hold_ms, empty without
+    a coda. Pure."""
     length = (timing["logo_ms"] + timing["title_ms"] + sum(segment_ms) + lesson["summary_ms"]
               + timing["ad_ms"] - (_runs(lesson["segments"]) + 3) * timing["fade_ms"])
     if "outro" in lesson:
         clips_ms = sum(c["out_ms"] - c["in_ms"] for c in lesson["outro"]["clips"])
         length += timing["title_ms"] + clips_ms - 2 * timing["fade_ms"]
+    length += sum(coda_ms) - len(coda_ms) * timing["fade_ms"]
     return length
 
 
-def build_edit(timing, lesson, segment_ms, assets):
+def build_edit(timing, lesson, segment_ms, assets, coda_ms=()):
     r"""\brief The clip_edit list {"output": assemble.OUTPUT, "clips": [...]} of the timeline.
     \pre assets maps "logo_from", "logo", "title", "summary", "ad" and "segment_<k>" (k from 1)
     to absolute paths, and also "outro_title" and "outro_<j>" (j from 1) when lesson has
-    "outro"; segment_ms as expected_length_ms.
+    "outro", and "coda_<j>" (j from 1) for every entry of coda_ms; segment_ms and coda_ms as
+    expected_length_ms.
     \detail Clips in order: logo_from (logo_hold_ms + logo_fade_ms); logo (logo_ms -
     logo_hold_ms, "xfade_ms" logo_fade_ms, "transition" "fade"); title (title_ms); each segment
     k as {"file": segment_<k>, "in_ms": 0, "out_ms": segment_ms[k-1], "audio": true}; summary
     (summary_ms); when lesson has "outro": outro_title (title_ms, an image clip, "xfade_ms"
     fade_ms, "transition" "black"), then each clip j as {"file": outro_<j>, "in_ms": 0,
     "out_ms": out_ms - in_ms, "audio": true}, clip 1 faded ("xfade_ms" fade_ms, "transition"
-    "black"), later clips cut ("xfade_ms" 0, no "transition"); ad (ad_ms). The title, the first segment, each segment whose point differs
-    from the previous segment's, the summary and the ad carry "xfade_ms" fade_ms and
-    "transition" "black"; a segment with the previous segment's point carries "xfade_ms" 0 and
-    no "transition"; with fade_ms 0 no join after the logo has a "transition". Its clip_edit
-    length equals expected_length_ms(timing, lesson, segment_ms). Pure."""
+    "black"), later clips cut ("xfade_ms" 0, no "transition"); each coda entry j as {"file":
+    coda_<j>, "in_ms": 0, "out_ms": coda_ms[j-1], "audio": true}, faded; ad (ad_ms). The title,
+    each segment that starts a run (the first, a design segment, the one after a design
+    segment, one whose point differs from the previous segment's), the summary, every coda
+    entry and the ad carry "xfade_ms" fade_ms and "transition" "black"; any other segment
+    carries "xfade_ms" 0 and no "transition"; with fade_ms 0 no join after the logo has a
+    "transition". Its clip_edit length equals expected_length_ms(timing, lesson, segment_ms,
+    coda_ms). Pure."""
     fade = timing["fade_ms"]
 
     def image(key, duration_ms):
@@ -565,7 +844,7 @@ def build_edit(timing, lesson, segment_ms, assets):
     clips[1]["transition"] = "fade"
     segments = lesson["segments"]
     for k, segment in enumerate(segments):
-        faded = k == 0 or segment["point"] != segments[k - 1]["point"]
+        faded = _starts_run(segments, k)
         clip = {"file": assets[f"segment_{k + 1}"], "in_ms": 0, "out_ms": segment_ms[k],
                 "audio": True}
         clips.append(join(clip, faded))
@@ -576,6 +855,9 @@ def build_edit(timing, lesson, segment_ms, assets):
             played = {"file": assets[f"outro_{j}"], "in_ms": 0,
                       "out_ms": clip["out_ms"] - clip["in_ms"], "audio": True}
             clips.append(join(played, j == 1))
+    for j, ms in enumerate(coda_ms, start=1):
+        clips.append(join({"file": assets[f"coda_{j}"], "in_ms": 0, "out_ms": ms, "audio": True},
+                          True))
     clips.append(join(image("ad", timing["ad_ms"]), True))
     return {"output": dict(assemble.OUTPUT), "clips": clips}
 
@@ -645,15 +927,20 @@ def _git_path(args):
 
 
 def _segment_uses(segment):
-    r"""\brief (file, end_ms) for every capture use of a segment, tiles row-major."""
+    r"""\brief (file, end_ms) for every capture use of a segment, tiles row-major, a design
+    segment's left then right."""
     if "split" in segment:
         return [(segment["split"], segment["out_ms"])]
+    if "design" in segment:
+        return [(segment[side]["file"], segment[side]["in_ms"] + segment["duration_ms"])
+                for side in ("left", "right")]
     return [(tile["file"], tile["in_ms"] + segment["duration_ms"])
             for tile in segment["grid"] if tile != "U"]
 
 
 def _played_ms(segment):
-    r"""\brief The played span in ms: a split's out_ms - in_ms, a grid's duration_ms."""
+    r"""\brief The played span in ms: a split's out_ms - in_ms, a grid's or design segment's
+    duration_ms."""
     if "split" in segment:
         return segment["out_ms"] - segment["in_ms"]
     return segment["duration_ms"]
@@ -676,7 +963,10 @@ def _segment_command(segment, sections, panel, u_tile, marks, audio_file, audio_
     cloned for hold_ms plus 1 s and the result trimmed to played + hold_ms, so the hold shows the
     last played frame and the file is never shorter than the segment. `marks` are the mark PNG
     paths of the segment's "marks" in order, each overlaid at (MARK x, MARK y) while the
-    segment's clock is in [(from_ms - in_ms) / 1000, (to_ms - in_ms) / 1000) s."""
+    segment's clock is in [(from_ms - in_ms) / 1000, (to_ms - in_ms) / 1000) s. A split's
+    "boxes" are drawn in order after the area is padded to 1920x1080 and before the marks and
+    the panel: a drawbox outline of thickness 4 in 0x8fd6a0 at (x, y, w, h), enabled over the
+    same clock window as a mark. \pre `segment` is a split or grid segment."""
     played = _played_ms(segment) / 1000
     length = _segment_ms(segment) / 1000
     hold = segment.get("hold_ms", 0) / 1000
@@ -715,6 +1005,14 @@ def _segment_command(segment, sections, panel, u_tile, marks, audio_file, audio_
     inputs += ["-loop", "1", "-i", str(panel)]
     filters.append(f"[area]pad={FRAME_W}:{FRAME_H}:0:0:black[base]")
     base = "[base]"
+    for j, box in enumerate(segment.get("boxes", ())):
+        start = (box["from_ms"] - segment["in_ms"]) / 1000
+        end = (box["to_ms"] - segment["in_ms"]) / 1000
+        # ISSUE 26-12-13-04 Lesson attention box vanishes on bright or green footage
+        filters.append(f"{base}drawbox=x={box['x']}:y={box['y']}:w={box['w']}:h={box['h']}:"
+                       f"color=0x{GREEN[1:]}:t={BOX['thickness']}:"
+                       f"enable='gte(t,{start})*lt(t,{end})'[box{j}]")
+        base = f"[box{j}]"
     for j, (mark, png) in enumerate(zip(segment.get("marks", ()), marks)):
         index = video_inputs + 1 + j
         inputs += ["-loop", "1", "-t", f"{length + 1}", "-i", str(png)]
@@ -730,6 +1028,42 @@ def _segment_command(segment, sections, panel, u_tile, marks, audio_file, audio_
         filters.append(f"[{video_inputs + 1 + len(marks)}:a]atrim=duration={length}[a]")
     else:
         filters.append(f"[{audio_index}:a]atrim=start={audio_in_ms / 1000}:duration={played},"
+                       f"asetpts=PTS-STARTPTS,aresample=48000,apad,atrim=duration={length}[a]")
+    return ["ffmpeg", "-y", "-v", "error", *inputs, "-filter_complex", ";".join(filters),
+            "-map", "[v]", "-map", "[a]", "-t", f"{length}", "-r", "60", "-c:v", "libx264",
+            "-pix_fmt", "yuv420p", "-crf", str(assemble.OUTPUT["crf"]), "-c:a", "aac",
+            "-ar", "48000", str(out)]
+
+
+def _design_command(segment, sections, top, audio_file, out):
+    r"""\brief The ffmpeg argv rendering one design segment to a 1920x1080, 60 fps mp4: the PNG
+    `top` (1920x540) above two cells of 960x540, left's capture at x 0 and right's at x 960,
+    each played over [in_ms, in_ms + duration_ms), fitted to 956x536 and padded on black, its
+    last frame held for hold_ms; audio from `audio_file` (left's capture) at left's in_ms for
+    the played span, padded with silence over the hold, or silence when it is None; H.264
+    yuv420p at assemble.OUTPUT["crf"], AAC 48 kHz; the output lasts duration_ms + hold_ms."""
+    played = _played_ms(segment) / 1000
+    length = _segment_ms(segment) / 1000
+    hold = segment.get("hold_ms", 0) / 1000
+    pad = f"tpad=stop_mode=clone:stop_duration={hold + 1},trim=duration={length}"
+    cell = DESIGN_CELL
+    inputs, filters = [], []
+    for i, side in enumerate(("left", "right")):
+        clip = segment[side]
+        inputs += ["-i", str(sections / clip["file"])]
+        filters.append(f"[{i}:v]trim=start={clip['in_ms'] / 1000}:duration={played},"
+                       f"setpts=PTS-STARTPTS,fps=60,{_fit(cell['w'], cell['h'])},"
+                       f"pad={cell['cell_w']}:{cell['cell_h']}:(ow-iw)/2:(oh-ih)/2:black,"
+                       f"{pad},format=yuv420p[{side}]")
+    inputs += ["-loop", "1", "-t", f"{length + 1}", "-i", str(top)]
+    filters.append("[left][right]hstack=inputs=2[bottom]")
+    filters.append("[2:v]fps=60,setsar=1,format=yuv420p[top]")
+    filters.append("[top][bottom]vstack=inputs=2:shortest=1,format=yuv420p[v]")
+    if audio_file is None:
+        inputs += ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]
+        filters.append(f"[3:a]atrim=duration={length}[a]")
+    else:
+        filters.append(f"[0:a]atrim=start={segment['left']['in_ms'] / 1000}:duration={played},"
                        f"asetpts=PTS-STARTPTS,aresample=48000,apad,atrim=duration={length}[a]")
     return ["ffmpeg", "-y", "-v", "error", *inputs, "-filter_complex", ";".join(filters),
             "-map", "[v]", "-map", "[a]", "-t", f"{length}", "-r", "60", "-c:v", "libx264",
@@ -759,6 +1093,16 @@ def _outro_command(clip, sections, audio_file, out):
             "-ar", "48000", str(out)]
 
 
+def _render_design(segment, sections, top, out):
+    r"""\brief _design_command's argv for a design segment after an ffprobe of left's audio
+    streams (silence when it has none), or None when that ffprobe failed."""
+    audio = _has_audio(sections / segment["left"]["file"])
+    if audio is None:
+        return None
+    return _design_command(segment, sections, top, sections / segment["left"]["file"]
+                           if audio else None, out)
+
+
 def main(argv):
     r"""\brief CLI: lesson.py NN [--sections DIR] [--work DIR] [--out FILE] [--dry-run]; returns
     the exit code.
@@ -778,14 +1122,18 @@ def main(argv):
     default directories are resolved right after the lesson file loads and before any capture
     check, so a git failure for a needed default exits 2 and no exit-3 line is printed);
     3 files missing, one "lesson: missing <path>" per file in segment order (tiles
-    row-major), then the outro's clips in order (each path once), or a capture shorter than its use ("lesson: <path> is <m> ms,
+    row-major, a design segment's left then right), then the outro's clips in order, then the
+    coda entries' left and right in order (each path once), or a capture shorter than its use ("lesson: <path> is <m> ms,
     shorter than <n> ms", one line per use; a use needs the played span only, a hold needs no
     more capture), or a segment or summary_ms not longer than fade_ms
     ("lesson: segments[<i>] is <m> ms, not longer than fade_ms", "lesson: summary_ms is <m> ms,
     not longer than fade_ms"), or an outro clip not longer than fade_ms ("lesson:
     outro.clips[<j>] is <m> ms, not longer than fade_ms", j 0-based, after the segment and
-    summary lines), nothing rendered. The outro's captures join the missing, measure and short
-    checks (the short check uses the clip's out_ms; a file used by a segment and a clip is
+    summary lines), or a coda entry not longer than fade_ms ("lesson: coda[<j>] is <m> ms, not
+    longer than fade_ms", j 0-based, its duration_ms + hold_ms, last), nothing rendered. The
+    outro's and the coda's captures join the missing, measure and short checks (the short
+    check uses the clip's out_ms, a design segment's or coda entry's in_ms + duration_ms per
+    side; a file used by a segment and a clip is
     measured and listed missing once). Those checks run in that order, each group
     stopping the run after its lines. All messages to stdout; a failed tool's own stderr passes
     through.
@@ -795,7 +1143,10 @@ def main(argv):
     <kicker>), u_tile.png (make_title U --tagline "" --size 4096x2880, only when a grid has a "U"
     tile; the grid crops it around the glyph so the U fills about 80 % of its tile's height),
     panel_<k>.png (rsvg-convert of panel_svg on stdin, 384x1080), mark_<k>_<j>.png per split
-    mark (k 1-based, j 0-based; rsvg-convert of mark_svg, 320x80), summary.png (rsvg-convert of
+    mark (k 1-based, j 0-based; rsvg-convert of mark_svg, 320x80), with the split's pointers;
+    no panel for a design segment, whose design_<k>.png (rsvg-convert of design_svg,
+    1920x540) and each coda entry's coda_design_<j>.png (j 1-based) render before the panels;
+    summary.png (rsvg-convert of
     summary_svg, 1920x1080), outro_title.png (only with an outro: make_title <outro title>,
     default tagline, no kicker), ad.png (make_ad, as assemble), then per segment k
     an ffprobe of its audio source's audio streams (a split's capture, a grid's first file tile
@@ -804,12 +1155,16 @@ def main(argv):
     no audio stream; each mark overlaid at (1536 - 328, 24) while the segment's clock t is in
     [(from_ms - in_ms) / 1000, (to_ms - in_ms) / 1000) s; a segment with hold_ms renders to
     played + hold_ms ms, its last hold_ms showing the last played frame, each tile's own for a
-    grid, with the panel and silence), outro_<j>.mp4 per outro clip (j 1-based; _outro_command; an
-    ffprobe of the clip's audio streams first, silence when none), then assembly.json, then edit.py writes OUT; prints
-    "lesson: wrote <out> (<ms> ms)" with expected_length_ms. Every tool runs through
+    grid, with the panel and silence; a split's boxes drawn as _segment_command says; a
+    design segment through _design_command after an ffprobe of left's audio streams),
+    outro_<j>.mp4 per outro clip (j 1-based; _outro_command; an ffprobe of the clip's audio
+    streams first, silence when none), coda_<j>.mp4 per coda entry (as a design segment), then
+    assembly.json, then edit.py writes OUT; prints
+    "lesson: wrote <out> (<ms> ms)" with expected_length_ms (with the coda's lengths). Every tool runs through
     subprocess.run with an argv list and no shell (the Python tools as
     [sys.executable, <repo>/tools/...]); a failed one stops the run before the next. The dry
-    run measures, prints build_edit's list (json, indent 2; it lists the outro clips) and writes
+    run measures, prints build_edit's list (json, indent 2; it lists the outro and coda clips,
+    the coda's after the summary and before the ad) and writes
     nothing."""
     parsed = _parse_args(argv)
     if parsed is None:
@@ -851,6 +1206,8 @@ def main(argv):
     uses = [use for segment in segments for use in _segment_uses(segment)]
     outro_clips = lesson["outro"]["clips"] if "outro" in lesson else []
     uses += [(clip["file"], clip["out_ms"]) for clip in outro_clips]
+    coda = lesson.get("coda", [])
+    uses += [use for entry in coda for use in _segment_uses(entry)]
     files = list(dict.fromkeys(file for file, _ in uses))
     missing = [sections / f for f in files if not (sections / f).is_file()]
     if missing:
@@ -876,6 +1233,8 @@ def main(argv):
         brief.append(f"summary_ms is {lesson['summary_ms']} ms")
     brief += [f"outro.clips[{j}] is {clip['out_ms'] - clip['in_ms']} ms"
               for j, clip in enumerate(outro_clips) if clip["out_ms"] - clip["in_ms"] <= fade]
+    coda_ms = [_segment_ms(entry) for entry in coda]
+    brief += [f"coda[{j}] is {ms} ms" for j, ms in enumerate(coda_ms) if ms <= fade]
     if brief:
         for line in brief:
             print(f"lesson: {line}, not longer than fade_ms")
@@ -890,7 +1249,9 @@ def main(argv):
         assets["outro_title"] = str(work / "outro_title.png")
         for j in range(1, len(outro_clips) + 1):
             assets[f"outro_{j}"] = str(work / f"outro_{j}.mp4")
-    edit = build_edit(timing, lesson, segment_ms, assets)
+    for j in range(1, len(coda) + 1):
+        assets[f"coda_{j}"] = str(work / f"coda_{j}.mp4")
+    edit = build_edit(timing, lesson, segment_ms, assets, coda_ms)
     if dry_run:
         print(json.dumps(edit, indent=2))
         return 0
@@ -911,9 +1272,19 @@ def main(argv):
         renders.append(("make_title", [py, title_tool, "U", str(u_tile), "--tagline", "",
                                        "--size", U_TILE_SIZE], None))
     points = lesson["points"]
+    design_pngs = [(work / f"design_{k}.png", s["design"])
+                   for k, s in enumerate(segments, start=1) if "design" in s]
+    design_pngs += [(work / f"coda_design_{j}.png", entry["design"])
+                    for j, entry in enumerate(coda, start=1)]
+    for png, design in design_pngs:
+        renders.append(("rsvg-convert",
+                        ["rsvg-convert", "-w", str(FRAME_W), "-h", str(DESIGN_H), "-o", str(png)],
+                        design_svg(design)))
     for k, segment in enumerate(segments, start=1):
+        if "design" in segment:
+            continue
         document = panel_svg(segment["point"], len(points), points[segment["point"] - 1],
-                             segment["body"], segment.get("note"))
+                             segment["body"], segment.get("note"), segment.get("pointers", ()))
         renders.append(("rsvg-convert",
                         ["rsvg-convert", "-w", str(PANEL_W), "-h", str(FRAME_H), "-o",
                          str(work / f"panel_{k}.png")], document))
@@ -940,6 +1311,12 @@ def main(argv):
             return 1
 
     for k, segment in enumerate(segments, start=1):
+        if "design" in segment:
+            command = _render_design(segment, sections, work / f"design_{k}.png",
+                                     assets[f"segment_{k}"])
+            if command is None or _run_tool("ffmpeg", command) is None:
+                return 1
+            continue
         if "split" in segment:
             source, source_in = segment["split"], segment["in_ms"]
         else:
@@ -966,13 +1343,19 @@ def main(argv):
         if _run_tool("ffmpeg", command) is None:
             return 1
 
+    for j, entry in enumerate(coda, start=1):
+        command = _render_design(entry, sections, work / f"coda_design_{j}.png",
+                                 assets[f"coda_{j}"])
+        if command is None or _run_tool("ffmpeg", command) is None:
+            return 1
+
     edit_path = work / "assembly.json"
     edit_path.write_text(json.dumps(edit, indent=2) + "\n", encoding="utf-8")
     out.parent.mkdir(parents=True, exist_ok=True)
     edit_command = [py, str(REPO / "tools/clip_edit/edit.py"), str(edit_path), str(out)]
     if _run_tool("edit.py", edit_command) is None:
         return 1
-    print(f"lesson: wrote {out} ({expected_length_ms(timing, lesson, segment_ms)} ms)")
+    print(f"lesson: wrote {out} ({expected_length_ms(timing, lesson, segment_ms, coda_ms)} ms)")
     return 0
 
 

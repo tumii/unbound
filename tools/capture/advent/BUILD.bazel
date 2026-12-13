@@ -71,8 +71,8 @@ py_test(
     ],
 )
 
-# A two-point lesson with an outro built for real from generated captures, checked with ffprobe; skips without
-# ffmpeg, ffprobe or rsvg-convert.
+# A two-point lesson with an outro, and a lesson with a pointer, a box, a design segment and a coda,
+# built for real from generated captures, checked with ffprobe; skips without ffmpeg, ffprobe or rsvg-convert.
 py_test(
     name = "lesson_smoke_test",
     srcs = ["lesson_smoke_test.py"],
