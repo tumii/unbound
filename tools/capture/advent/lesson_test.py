@@ -1320,7 +1320,8 @@ class MainOutroTest(MainCase):
 
 # Compose: pointers, boxes, design segments and the coda.
 
-PANEL_LAST = 190 + 64  # valid_lesson's panel: one keyword line, one body line (panel_svg's layout)
+# valid_lesson's panel: one keyword line at 190, one body line 64 below it (panel_svg's layout).
+PANEL_LAST = 190 + 64
 
 
 def design_segment(lines=None, heading="why it works", duration_ms=1000):
@@ -1386,7 +1387,8 @@ class LoadLessonPointersTest(LoadLessonCase):
                                  "segments[0].pointers[0]: text runs past the column's bottom")
 
     def test_second_pointer_spacing_and_order(self):
-        first = {"y": 600, "text": ["a", "b"]}  # last baseline 600 + 9 + 32
+        # Two lines: the last baseline is 600 + 9 + 32.
+        first = {"y": 600, "text": ["a", "b"]}
         m = 600 + 9 + 32 + 41
         self.load(self.with_pointers([first, {"y": m, "text": "c"}]))
         for y in (m - 1, 400):
@@ -1554,7 +1556,7 @@ class LoadLessonDesignTest(LoadLessonCase):
                          "segments[1].design: heading is wider than 1600 px")
 
     def accent_end(self, text, accent):
-        x = lesson.DESIGN_LEVEL[1]["x"]
+        x = 240
         return (x + lesson.text_width(text, 38, False) + lesson.text_width(" ", 38, False)
                 + lesson.text_width(accent, 38, False))
 
@@ -1567,7 +1569,7 @@ class LoadLessonDesignTest(LoadLessonCase):
         self.assertEqual(self.design_error(bad), "segments[1].design.lines[0]: ends past x 1760")
 
     def test_level_zero_text_end_boundary(self):
-        x = lesson.DESIGN_LEVEL[0]["x"]
+        x = 160
         n = longest_run("m", lambda t: x + lesson.text_width(t, 48, True) <= 1760)
         self.load(self.with_design(design_segment(["a", "m" * n])))
         self.assertEqual(self.design_error(design_segment(["a", "m" * (n + 1)])),
@@ -1704,7 +1706,8 @@ class ComposeEditTest(EditCase):
 
     def test_design_starts_and_ends_a_run(self):
         data = compose_lesson()
-        data["segments"].append(dict(valid_lesson()["segments"][0]))  # same point: a cut
+        # A fourth segment of the same point after a split: joined by a cut.
+        data["segments"].append(dict(valid_lesson()["segments"][0]))
         spans = compose_ms(data)
         clips = self.segment_clips(lesson.build_edit(TIMING, data, spans, with_assets(len(spans))),
                                    len(spans))
@@ -1772,8 +1775,8 @@ class DesignSvgTest(unittest.TestCase):
 
     def test_baselines_follow_the_pitch_rule(self):
         texts = self.texts(self.LINES)
-        first = lesson.DESIGN_LINE["first"]
-        pitch0, pitch1 = lesson.DESIGN_LINE["pitch"]
+        first = 170
+        pitch0, pitch1 = 64, 54
         names = ["Zero A", "One B", "One C", "Zero D", "Zero E"]
         levels = [0, 1, 1, 0, 0]
         self.assertEqual(texts[names[0]][1], first)
