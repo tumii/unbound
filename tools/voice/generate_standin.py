@@ -88,11 +88,14 @@ def shape(samples, rate):
     """Trims to the loud span (plus PAD_S), fades both ends and peak-normalizes to PEAK.
 
     The loud span runs from the first to the last sample whose magnitude exceeds TRIM_LEVEL,
-    widened by PAD_S * rate samples on each side and clamped to the input. The first and the last
-    round(FADE_S * rate) samples of that span are scaled by a linear ramp that is 0 at the clip's
+    widened by int(PAD_S * rate) samples on each side (the product truncated toward zero, not
+    rounded) and clamped to the input. The first and the last round(FADE_S * rate) samples of
+    that span are scaled by a linear ramp that is 0 at the clip's
     outer sample and reaches 1 at the fade's inner end; a span shorter than two fades ramps over
     half its length from each end. The result is scaled so its largest magnitude is
-    PEAK * 32767 (rounded) and returned as int16 values (clamped to [-32768, 32767]). The first
+    PEAK * 32767 (rounded), except that a span whose samples are all exactly 0 after the fade
+    (a one-sample span, whose only sample the fade zeroes) has no peak to scale and returns that
+    many zeros. Values are int16 (clamped to [-32768, 32767]). The first
     and last values are 0. All-quiet input (no sample above TRIM_LEVEL) returns len(samples)
     zeros. Empty input returns []. Pure.
     """
