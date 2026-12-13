@@ -179,9 +179,9 @@ follow  @0 0 eye 1200,-3500,2200 at 0,6000,1500 fov 70
 pose    @0 eye -178853,-157430,122300 at -168800,-163656,120200 fov 70
 ```
 
-`s1b_tp.track.ubd`: over the Clear's right shoulder at the +axis door. It plays at 200 % through the sticky's 2.5 s fuse and is back at 100 % before the kill at 4830.
+`s1b_tp.track.ubd`: behind the Clear's left shoulder, looking past it at the +axis lower door. It plays at 200 % through the sticky's 2.5 s fuse and is back at 100 % before the kill at 4830.
 ```
-follow  @0 0 eye 1200,-3500,2200 at 0,6000,2500 fov 70
+follow  @0 0 eye -1500,-4000,1800 at 1000,8000,800 fov 70
 speed   @2600 200 ramp 200
 speed   @4400 100 ramp 200
 ```
@@ -191,10 +191,23 @@ speed   @4400 100 ramp 200
 pose    @0 eye -110215,-89482,103000 at -115055,-103214,100500 fov 70
 ```
 
-`s1d_tp.track.ubd`: a fixed eye on the slope beside the flag's landing, looking up at the upper door. The flag comes out of the door, arcs toward the camera and lands about 9 m from it.
+`s1d_tp.track.ubd`: a fixed eye 34 m north of the flag's landing and 30 m over the ground, looking south up the slope at the upper door. The flag comes out of the door, arcs down the slope toward the camera and lands in the lower part of the frame.
 ```
-pose    @0 eye -195000,-130000,118000 at -181000,-143000,130000 fov 70
+pose    @0 eye -185000,-92000,145000 at -183000,-137000,123000 fov 70
 ```
+The geometry (the track's `fov` is vertical, `render/camera3d.hpp` `vertical_fov`; at 1536 × 1080 the horizontal half-angle is 44.9°):
+- the view points at azimuth −87.5°, pitch −26.0°;
+- the door (−177282, −158306, about 141500), 66.8 m away, is 4.1° right of centre and 22.8° above it, at about y 216 of 1080;
+- the landing (−188190, −125507, 106810), 33.7 m away, is 7.9° left of centre and 22.8° below it, at about y 864.
+
+The camera stands north because round 1's 20 m surface grid (`probes/learn08-stage-1/output.txt`, G rows) has the ground rising to 129–147 m at x −220…−240 m, west of the landing, so a camera beside the arc on that side would stand in the hill.
+- Along the sight line to the landing, the grid's ground stays under the line: 111 m at y −100 against a line at 135.8 m, and about 111.7 m at y −120 against 113.3 m.
+- The grid is coarse, hence the fallback below.
+
+`s1b_tp`'s geometry (the eye sits relative to the feet and turns with the view yaw, `render/look_at.hpp` `bodyFramePoint`):
+- the view points 11.8° right of the Clear's facing, pitched 4.6° down;
+- the Clear is about 8.8° right of centre (x about 887), spanning y 483–776;
+- the +axis lower door, about 16 m ahead, spans y 194–452.
 
 ### Captures
 
@@ -220,6 +233,7 @@ The coder records the ffprobe values in `SCENES.md`.
 L-08-asm frames the arm key's F badge with a `boxes` entry (L-08-compose), measured on a still, as the runway fixes.
 - The coder extracts `c1a_pov` at raw 2350 (recording 2650, the arm key held). It writes the pixel rectangle `x,y,w,h` of the lit F badge in the `weapons` element's arm row, in the 1536 × 1080 frame, into `SCENES.md`.
 - It does the same at raw 2000 of `c1b_pov` (the 2 s hold) and records both. They must be equal: the HUD layout does not move.
+- The first review round measured 1324,1038,22,20 in both stills (the badge's core 1325,1039,20,18). A reshoot that changes no HUD config keeps that value.
 
 ### `throw.sh`
 
@@ -251,21 +265,23 @@ None in the tree. The checks pin today's kernel and map: a combat, arm or map ch
 - Stills, extracted with `ffmpeg -ss` from the coder's captures:
   - `c1a_pov` at raw 400: the launcher in hand, the lower door ahead;
   - `c1a_pov` at raw 2350: the F badge lit, FIRE not lit;
-  - `c1a_pov` at raw 2950: the sticky in flight from the left of the view while the launcher stays in hand;
+  - `c1a_pov` at raw 2950: the sticky in flight, entering from the right of the view, while the launcher stays in hand;
   - `c1a_tp` at raw 2950: the Clear with the launcher in hand and the throwing arm forward;
   - `c1a_in` at raw 1740: a burst at the stand with the heavy on it;
-  - `c1a_in` at raw 3500: the heavy stopped nearer the camera, the stand empty;
+  - `c1a_in` at raw 3750: the heavy stopped nearer the camera, the stand empty (at raw 3500 the fourth burst's dome still covers it);
   - `c1b_pov` at raw 1200: the F badge lit;
+  - `c1b_tp` at raw 1000: the Clear right of centre with head and shoulders above the key caps and right of the vitals panel, and the +axis lower door in frame;
   - `c1b_tp` at raw 2450: the blast in the +axis lower door;
+  - `c1d_tp` at raw 200: the upper door in the upper part of the frame and the slope below it;
   - `c1c` at raw 2400: three suits and three placed deployables on the deck;
   - `c1d_pov` at raw 900: the flag leaving the view, the door opening ahead;
   - `c1d_tp` at raw 2000: the flag in the air between the door and the camera;
-  - `c1d_tp` at raw 4400: the flag lying on the slope near the camera.
+  - `c1d_tp` at raw 4400: the flag lying on the slope in the lower part of the frame.
 
   In every third-person still the named suit is in frame and not hidden by the key caps.
 - **Framing fallback** (no question needed):
-  - When `c1a_tp` or `c1b_tp` shows the Clear under the key caps, raise the follow `up` from 2200 to 3200 in that track.
-  - When `c1d_tp` shows terrain filling the lower half of the frame, or the camera underground, raise its eye z from 118000 to 128000.
+  - When `c1a_tp` shows the Clear under the key caps, lower its look point's `up` from 1500 to 500. When `c1b_tp` does, lower its look point's `up` from 800 to 0. A lower look point tilts the view down and lifts the suit in the frame.
+  - When `c1d_tp`'s landing is hidden behind the slope, change the eye z to 155000 and the look point z to 128000. The landing then sits 24° below centre and the door 19.6° above it.
   - When `c1a_in` shows the camera outside the tunnel, move its eye to 10 m along the axis: (−177107, −158404, 122300).
   - Each change is recorded in `SCENES.md`; no other number changes.
 - No file outside `tools/capture/advent/08/` changes. `tools/run_tests.sh` and the three merge-gate scripts exit 0.
