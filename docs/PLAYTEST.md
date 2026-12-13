@@ -2071,6 +2071,9 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
 - P-REP-78 Video 08 point 2 and 3c footage (with a display, run `tools/capture/advent/08/flag.sh` from the repo root; it ends without an error line; clips in `generated/advent/08/`):
   - Correct: in `c2a_pov` and `c2a_tp` the medium walks to the flag lying on the slope and the arm reaches out and takes it, in slow motion. In `c2b` a light's disc kills the medium and the light walks onto the flag, which vanishes from the slope (returned). In `c2c` a light from the north kills the medium with its revolver and stands on the flag without returning it; it throws the flag it carries, the dropped flag vanishes at that moment, and it picks its thrown flag up again. In `c3c_pov` and `c3c` two rail shots kill the medium and the light walks over the flag, which stays on the ground.
   - Wrong: a flag returns or is grabbed by a carrier; the medium survives a shot sequence.
+- P-REP-79 Video 08 point 3a and 3b footage (with a display, run `tools/capture/advent/08/weapon.sh` from the repo root; it ends without an error line; clips in `generated/advent/08/`):
+  - Correct: in `c3a_pov` the F badge lights and the arm row turns current, then FIRE lights and chaingun tracers reach the crosshair (the arm's gun itself is out of the first-person view, ISSUE 26-09-28-03 (g)). In `c3a` six suits in a row on the bridge fire different small weapons from their arms over the side as the camera moves along them. In `c3b_pov` three laser-guided grenades land where the beam meets the deck, at increasing range, the crosshair tilting lower for each; then the view lifts, the crosshair shows an X, and the last grenade bursts in the air well short of the beam's end, the burst growing and fading before the clip ends.
+  - Wrong: a grenade that reaches lands visibly off the beam's end; the X does not show on the last aim; the clip ends during the burst.
 
 ## FUNNEL Spawn screen column
 
