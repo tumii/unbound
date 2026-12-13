@@ -140,8 +140,8 @@ TEST(DecodeWavTest, RejectsAnotherFormat) {
 }
 
 TEST(DecodeWavTest, AcceptsTheShippedVoiceSample) {
-    std::ifstream file("sounds/voice/standin/shazbot.wav", std::ios::binary);
-    ASSERT_TRUE(file.good()) << "sounds/voice/standin/shazbot.wav missing from the runfiles";
+    std::ifstream file("sounds/voice/standin_deep/shazbot.wav", std::ios::binary);
+    ASSERT_TRUE(file.good()) << "sounds/voice/standin_deep/shazbot.wav missing from the runfiles";
     std::vector<char> const raw{std::istreambuf_iterator<char>(file),
                                 std::istreambuf_iterator<char>()};
     Bytes bytes(raw.size());
@@ -261,7 +261,8 @@ TEST(ResampleBandLimitedTest, APassbandSineKeepsItsFrequencyAndAmplitude) {
             sine(static_cast<std::size_t>(from), freq, from, k_amplitude), from, to);
         std::size_t const margin = endMargin(from, to);
         std::span<float const> const mid = interior(out, margin);
-        EXPECT_NEAR(rms(mid) * std::sqrt(2.0), k_amplitude, k_amplitude * 1e-3) << from << "->" << to;
+        EXPECT_NEAR(rms(mid) * std::sqrt(2.0), k_amplitude, k_amplitude * 1e-3)
+            << from << "->" << to;
         // Frequency: the interior projects onto a sine of `freq` at the output rate with the
         // full amplitude (a shifted frequency would decorrelate over the many periods).
         double re = 0.0;
@@ -279,7 +280,8 @@ TEST(ResampleBandLimitedTest, APassbandSineKeepsItsFrequencyAndAmplitude) {
 TEST(ResampleBandLimitedTest, UpsamplingLeavesNoImageAboveTheSourceNyquist) {
     constexpr int k_from = 24'000;
     constexpr int k_to = 44'100;
-    std::vector<float> const out = resampleBandLimited(sine(k_from, 9'600.0, k_from, 0.5), k_from, k_to);
+    std::vector<float> const out =
+        resampleBandLimited(sine(k_from, 9'600.0, k_from, 0.5), k_from, k_to);
     // A Blackman-Harris-windowed DFT of an interior stretch of the output.
     constexpr std::size_t k_n = 4'096;
     ASSERT_GT(out.size(), k_n + 2 * endMargin(k_from, k_to));

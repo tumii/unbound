@@ -286,7 +286,10 @@ def main(argv: list[str]) -> int:
         print("no line of set %s written" % chosen)
         return 2
     print("wrote %d of %d lines to %s" % (written, len(T2_LINES), out))
-    print("set voice_pack = t2_%s in the sound settings and restart" % chosen.lower())
+    print(
+        "set voice_pack_deep, voice_pack_core or voice_pack_merc = t2_%s in the sound settings"
+        " and restart" % chosen.lower()
+    )
     return 0
 
 
