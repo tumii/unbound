@@ -355,9 +355,9 @@ Config `config`. Expected raw lengths are computed from the speed keys (each 100
 
 Verdicts are filled in after the reshoot (`TBD`). Fallbacks applied:
 - no aim help in `c4_pov`: replay captures draw no aim help (no red pixels at raw 300, 600, 1100, 1500 and 1990: no X, no orb marker); the capture is kept;
-- `c4_tp`: eye `200000,-40000,50000` (the light was 31 px tall at 1500 and about 29 px dark on sky at 2500 from 61 m);
-- `cn_b` and `cn_d`: follow eye `14000,-10000,5000` (the first eye was pushed against pillar A's stopper wall, pillar D's side and C's wall);
-- `c4_pov` ends at rec 5950: from about raw 5100 the eye passed through the roof's "E" sign.
+- `c4_tp`: the round-1 eye `213000,-40000,50000` (61 m; the light measured 31 px tall at 1500; a 48 m eye was tried and dropped);
+- `cn_b` and `cn_d`: the follow eyes `14000,-10000,5000` (the plan's fallback) and the first eyes sat on the closed side of the stopper rings and were pushed against pillar A's stopper wall, pillar D's side and C's wall; both are replaced by the eyes under "Cameras of `cn_b` and `cn_d`" below;
+- `c4_pov` ends at rec 5950: from about raw 5100 the eye passed through the roof's "E" sign, so it cannot show the landing; `c4_tp` shows the landing.
 
 | capture | raw ms | should show | verdict |
 |---|---|---|---|
@@ -368,7 +368,18 @@ Verdicts are filled in after the reshoot (`TBD`). Fallbacks applied:
 | `c4_tp` | 1500 | the light on its rope below the orb, pillar D and the roof edge in frame | TBD |
 | `c4_tp` | 2500 | the light off the rope over the roof | TBD |
 | `cn_b` | 620 | the burst under the light's feet on pillar A | TBD |
-| `cn_b` | 4300 | the light high over B's tube | TBD |
+| `cn_b` | 4300 | the light high over B's tube, the tube's top rim in frame (computed at h -16.5, v -16.2 degrees from the view axis; the tube's foot is out of frame) | TBD |
 | `cn_d` | 1340 | the burst on pad 1 | TBD |
-| `cn_d` | 2512 | the light on the pad (retime to the measured bounce after the reshoot) | TBD |
+| `cn_d` | 2467 | the light's feet on the pad (measured) | TBD |
 | `cn_d` | 5400 | the light over or on pillar D | TBD |
+
+## Cameras of `cn_b` and `cn_d`
+
+A follow eye is (right, forward, up) in the light's view-yaw frame (yaw 180 in `sn_b`, 0 in `sn_d`), clipped against the map.
+- `sn_b.track.ubd`: eye `-30000,0,20000` (30 m south of the westbound light, 20 m above its feet), at `0,15000,-10000`. A's stopper ring is closed to the north, east and west and open to the south, so the eye stays on the open side; the tube on B is seen from its open east side.
+- `sn_d.track.ubd`: eye `-20000,-10000,10000` (20 m north of the eastbound light, 10 m behind it, 10 m up), at `0,0,900`. C's and D's rings are closed to the south; the eye stays north of them.
+
+Computed by a throwaway python check (not committed) over the trace and `maps/ubd_tutorial_source/ubd_tutorial.json`'s boxes, frustums and sphere, at every 100 ms of the captured span: the segment from the eye to the light's centre and to the look point, sampled every 1/80 of its length, against every structure.
+- `cn_b` (rec 0-8900): no structure nearer than 0.9 m anywhere on the segments, which is the light's own centre height over its support (the segment's end), so nothing is in the way; the light is at least 69 px tall at 1920x1080 and stays within 0.76 of the half-angles (35 and 21.5 degrees); the segment stays at least 36 m over the terrain.
+- `cn_d` (rec 0-9900): the same minimum of 0.9 m; at least 102 px; the light is at the view centre; the segment stays at least 1.25 m over the terrain.
+- For comparison, the previous eye `14000,-10000,5000` with `at 0,10000,0` computes to -0.23 m (inside a structure) at rec 800 for `sn_b`.
