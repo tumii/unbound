@@ -1478,6 +1478,129 @@ class LoadLessonBoxesTest(LoadLessonCase):
         self.assertBoxError([1], "must be an object")
 
 
+def spotlight(**fields):
+    s = {"x": 100, "y": 100, "w": 200, "h": 100, "from_ms": 0, "to_ms": 1000}
+    s.update(fields)
+    return s
+
+
+class LoadLessonSpotlightsTest(LoadLessonCase):
+    AREA = "must lie inside the 1536x1080 video area with w and h at least 8"
+    SPAN = "from_ms and to_ms must be integers with in_ms <= from_ms < to_ms <= out_ms"
+
+    def with_spotlights(self, spotlights, **segment):
+        def change(d):
+            d["segments"][0].update(segment)
+            d["segments"][0]["spotlights"] = spotlights
+        return self.mutated(change)
+
+    def assertSpotlightError(self, s, message, j=0, others=(), **segment):
+        entries = list(others) + [s]
+        self.assertEqual(self.error(self.with_spotlights(entries, **segment)),
+                         f"segments[0].spotlights[{j}]: {message}")
+
+    def test_one_and_four_spotlights_load(self):
+        for spotlights in ([spotlight()],
+                           [spotlight(from_ms=250 * k, to_ms=250 * k + 200) for k in range(4)]):
+            with self.subTest(n=len(spotlights)):
+                data = self.with_spotlights(spotlights)
+                self.assertEqual(self.load(data), data)
+
+    def test_touching_windows_load(self):
+        self.load(self.with_spotlights([spotlight(from_ms=0, to_ms=400),
+                                        spotlight(from_ms=400, to_ms=1000)]))
+
+    def test_list_size_and_type_refused(self):
+        for spotlights in ("x", {"x": 1}, [], [spotlight(from_ms=k * 100, to_ms=k * 100 + 50)
+                                               for k in range(5)]):
+            with self.subTest(spotlights=spotlights):
+                self.assertEqual(self.error(self.with_spotlights(spotlights)),
+                                 "segments[0]: spotlights must be a list of 1 to 4 spotlights")
+
+    def test_entry_shape_refused(self):
+        missing = spotlight()
+        del missing["w"]
+        for s, message in (([1], "must be an object"), ("x", "must be an object"),
+                           (dict(spotlight(), z=1), "unknown key 'z'"),
+                           (missing, "w is required")):
+            with self.subTest(message=message):
+                self.assertSpotlightError(s, message)
+
+    def test_non_integer_field_refused(self):
+        for name in ("x", "y", "w", "h", "from_ms", "to_ms"):
+            for value in (1.5, "1", True):
+                with self.subTest(name=name, value=value):
+                    self.assertSpotlightError(spotlight(**{name: value}),
+                                              f"{name} must be an integer")
+
+    def test_rectangle_one_pixel_past_each_limit_refused(self):
+        for s in (spotlight(x=-1), spotlight(y=-1), spotlight(w=7), spotlight(h=7),
+                  spotlight(x=1337, w=200), spotlight(y=981, h=100)):
+            with self.subTest(spotlight=s):
+                self.assertSpotlightError(s, self.AREA)
+
+    def test_rectangle_at_each_limit_loads(self):
+        for s in (spotlight(x=0, y=0, w=8, h=8), spotlight(x=1336, w=200, y=980, h=100),
+                  spotlight(x=0, w=1536, y=0, h=1080)):
+            with self.subTest(spotlight=s):
+                self.load(self.with_spotlights([s]))
+
+    def test_time_window_refused(self):
+        # The split runs from in_ms 200 to out_ms 900.
+        self.load(self.with_spotlights([spotlight(from_ms=200, to_ms=900)], in_ms=200, out_ms=900))
+        for s in (spotlight(from_ms=199, to_ms=900), spotlight(from_ms=500, to_ms=500),
+                  spotlight(from_ms=200, to_ms=901)):
+            with self.subTest(spotlight=s):
+                self.assertSpotlightError(s, self.SPAN, in_ms=200, out_ms=900)
+
+    def test_overlapping_windows_refused(self):
+        self.assertSpotlightError(spotlight(from_ms=399, to_ms=800),
+                                  "starts before the previous spotlight ends", j=1,
+                                  others=[spotlight(from_ms=0, to_ms=400)])
+
+    def test_spotlights_on_a_grid_or_design_segment_refused(self):
+        for seg in (grid_segment(), design_segment()):
+            with self.subTest(kind=next(iter(seg))):
+                data = self.mutated(
+                    lambda d: d["segments"].append(dict(seg, spotlights=[spotlight()])))
+                self.assertEqual(self.error(data), "segments[1]: unknown key 'spotlights'")
+
+
+class SegmentCommandSpotlightsTest(unittest.TestCase):
+    """The filter graph of _segment_command for a split with spotlights."""
+
+    def graph(self, segment):
+        argv = lesson._segment_command(segment, pathlib.Path("/abs/sections"),
+                                       pathlib.Path("/abs/panel.png"), pathlib.Path("/abs/u.png"),
+                                       [], None, 0, pathlib.Path("/abs/out.mp4"))
+        return " ".join(str(a) for a in argv)
+
+    def split(self):
+        return {"split": "a.mp4", "in_ms": 200, "out_ms": 1800, "point": 1, "body": "b",
+                "boxes": [box(from_ms=300, to_ms=900)],
+                "spotlights": [spotlight(x=10, y=20, w=30, h=40, from_ms=300, to_ms=700),
+                               spotlight(x=500, y=600, w=64, h=48, from_ms=700, to_ms=1500)]}
+
+    def test_each_spotlight_crops_its_rectangle_over_its_clock_window(self):
+        graph = self.graph(self.split())
+        for s in self.split()["spotlights"]:
+            with self.subTest(spotlight=s):
+                self.assertIn(f"crop=w={s['w']}:h={s['h']}:x={s['x']}:y={s['y']}", graph)
+                windows = [(float(a), float(b)) for a, b in
+                           re.findall(r"enable='gte\(t,([0-9.]+)\)\*lt\(t,([0-9.]+)\)'", graph)]
+                start, end = (s["from_ms"] - 200) / 1000, (s["to_ms"] - 200) / 1000
+                self.assertTrue(any(abs(a - start) < 1e-9 and abs(b - end) < 1e-9
+                                    for a, b in windows), windows)
+
+    def test_spotlights_come_before_the_first_drawbox(self):
+        graph = self.graph(self.split())
+        first_box = graph.index("drawbox")
+        for s in self.split()["spotlights"]:
+            with self.subTest(spotlight=s):
+                crop = f"crop=w={s['w']}:h={s['h']}:x={s['x']}:y={s['y']}"
+                self.assertLess(graph.index(crop), first_box)
+
+
 class LoadLessonDesignTest(LoadLessonCase):
     def with_design(self, seg):
         return self.mutated(lambda d: d["segments"].append(seg))

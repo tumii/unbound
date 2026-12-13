@@ -97,6 +97,8 @@ POINTER = {"x": 44, "px": 26, "colour": "#ffffff", "tri_w": 14, "tri_h": 8, "lin
            "line_px": 2, "first": 9, "pitch": 32, "gap": 41, "limit": 2, "lines": 2}
 POINTER_TEXT_W = PANEL_W - POINTER["x"] - 12
 BOX = {"min": 8, "thickness": 4, "limit": 8}
+SPOTLIGHT = {"limit": 4, "min": 8, "dim": 0.4}
+LUMA = (0.299, 0.587, 0.114)
 DESIGN_H = 540
 DESIGN_HEADING = {"x": 160, "baseline": 90, "px": 32, "colour": "#808890", "width": 1600}
 # ISSUE 26-12-13-06 Design card "lines run past baseline 500" can never fire
@@ -299,6 +301,33 @@ def _check_boxes(segment, where):
                               "from_ms < to_ms <= out_ms")
 
 
+def _check_spotlights(segment, where):
+    r"""\brief Checks a split's "spotlights" list as load_lesson documents; raises LessonError on
+    the first violation."""
+    spotlights = segment["spotlights"]
+    _require(isinstance(spotlights, list) and 1 <= len(spotlights) <= SPOTLIGHT["limit"], where,
+             "spotlights", f"a list of 1 to {SPOTLIGHT['limit']} spotlights")
+    previous_end = None
+    for j, spot in enumerate(spotlights):
+        spot_where = f"{where}.spotlights[{j}]"
+        _object(spot, spot_where)
+        names = ("x", "y", "w", "h", "from_ms", "to_ms")
+        _keys(spot, spot_where, names)
+        for name in names:
+            _require(_is_int(spot[name]), spot_where, name, "an integer")
+        if not (spot["x"] >= 0 and spot["y"] >= 0 and spot["w"] >= SPOTLIGHT["min"]
+                and spot["h"] >= SPOTLIGHT["min"] and spot["x"] + spot["w"] <= VIDEO_W
+                and spot["y"] + spot["h"] <= FRAME_H):
+            raise LessonError(f"{spot_where}: must lie inside the {VIDEO_W}x{FRAME_H} video area "
+                              f"with w and h at least {SPOTLIGHT['min']}")
+        if not segment["in_ms"] <= spot["from_ms"] < spot["to_ms"] <= segment["out_ms"]:
+            raise LessonError(f"{spot_where}: from_ms and to_ms must be integers with in_ms <= "
+                              "from_ms < to_ms <= out_ms")
+        if previous_end is not None and spot["from_ms"] < previous_end:
+            raise LessonError(f"{spot_where}: starts before the previous spotlight ends")
+        previous_end = spot["to_ms"]
+
+
 def _design_lines(design):
     r"""\brief The design card's lines as (text, level, accent or None, baseline) by the layout
     rule: the first baseline DESIGN_LINE first, each later one 64 below the previous before a
@@ -393,7 +422,7 @@ def _check_segment(segment, where, points):
     if len(kind) != 1:
         _keys(segment, where, (), ("split", "grid", "design", "left", "right", "in_ms", "out_ms",
                                    "duration_ms", *common, "note", "hold_ms", "marks",
-                                   "pointers", "boxes"))
+                                   "pointers", "boxes", "spotlights"))
         raise LessonError(f"{where}: exactly one of split, grid, design")
     if kind[0] == "design":
         _keys(segment, where, ("design", "left", "right", "duration_ms"), ("hold_ms",))
@@ -401,7 +430,7 @@ def _check_segment(segment, where, points):
         return
     if kind[0] == "split":
         _keys(segment, where, ("split", "in_ms", "out_ms", *common),
-              ("note", "hold_ms", "marks", "pointers", "boxes"))
+              ("note", "hold_ms", "marks", "pointers", "boxes", "spotlights"))
         _require(_is_file(segment["split"]), where, "split", "a file name ending in .mp4")
         _require(_is_int(segment["in_ms"]) and segment["in_ms"] >= 0, where, "in_ms",
                  "a non-negative integer")
@@ -440,6 +469,8 @@ def _check_segment(segment, where, points):
         _check_pointers(segment, where, placed[-1][3])
     if "boxes" in segment:
         _check_boxes(segment, where)
+    if "spotlights" in segment:
+        _check_spotlights(segment, where)
 
 
 def _check_coda(lesson):
@@ -560,7 +591,14 @@ def load_lesson(path, point_limit=POINT_LIMIT):
     inside the 1536x1080 video area with w and h at least 8" unless x >= 0, y >= 0, w >= 8,
     h >= 8, x + w <= 1536, y + h <= 1080; "from_ms and to_ms must be integers with in_ms <=
     from_ms < to_ms <= out_ms". Boxes may overlap in time and space.
-    A grid or design segment with "pointers", "boxes" (or a design segment with "point",
+    Spotlights (split only, optional, after boxes): "spotlights" a list of 1..4 (else "<where>:
+    spotlights must be a list of 1 to 4 spotlights"); per spotlight, where
+    "<where>.spotlights[<j>]": must be an object; keys "x", "y", "w", "h", "from_ms", "to_ms",
+    each "<name> must be an integer"; "must lie inside the 1536x1080 video area with w and h at
+    least 8" unless x >= 0, y >= 0, w >= 8, h >= 8, x + w <= 1536, y + h <= 1080; "from_ms and
+    to_ms must be integers with in_ms <= from_ms < to_ms <= out_ms"; "starts before the previous
+    spotlight ends" when from_ms < the previous entry's to_ms (touching is allowed).
+    A grid or design segment with "pointers", "boxes", "spotlights" (or a design segment with "point",
     "body", "note", "marks") gives "<where>: unknown key '<k>'".
     Design segments {"design": {"heading": text, "lines": 1..6 entries}, "left": {"file",
     "in_ms"}, "right": {"file", "in_ms"}, "duration_ms": int > 0, "hold_ms"?: int >= 0}, checked
@@ -964,7 +1002,11 @@ def _segment_command(segment, sections, panel, u_tile, marks, audio_file, audio_
     last played frame and the file is never shorter than the segment. `marks` are the mark PNG
     paths of the segment's "marks" in order, each overlaid at (MARK x, MARK y) while the
     segment's clock is in [(from_ms - in_ms) / 1000, (to_ms - in_ms) / 1000) s. A split's
-    "boxes" are drawn in order after the area is padded to 1920x1080 and before the marks and
+    "spotlights" are drawn in order after the area is padded to 1920x1080 and before the boxes:
+    while the segment's clock is in [(from_ms - in_ms) / 1000, (to_ms - in_ms) / 1000) every
+    pixel outside (x, y, w, h) is gray at SPOTLIGHT["dim"] (0.4) times its Rec.601 luma
+    (0.299 R + 0.587 G + 0.114 B), and the rectangle keeps the source; outside the window the
+    frame is unchanged. A split's "boxes" are drawn in order after the area is padded to 1920x1080 and before the marks and
     the panel: a drawbox outline of thickness 4 in 0x8fd6a0 at (x, y, w, h), enabled over the
     same clock window as a mark. \pre `segment` is a split or grid segment."""
     played = _played_ms(segment) / 1000
@@ -1005,6 +1047,19 @@ def _segment_command(segment, sections, panel, u_tile, marks, audio_file, audio_
     inputs += ["-loop", "1", "-i", str(panel)]
     filters.append(f"[area]pad={FRAME_W}:{FRAME_H}:0:0:black[base]")
     base = "[base]"
+    mix = ":".join(f"{out_channel}{in_channel}={SPOTLIGHT['dim'] * weight:.4f}"
+                   for out_channel in "rgb" for in_channel, weight in zip("rgb", LUMA))
+    for j, spot in enumerate(segment.get("spotlights", ())):
+        start = (spot["from_ms"] - segment["in_ms"]) / 1000
+        end = (spot["to_ms"] - segment["in_ms"]) / 1000
+        filters.append(f"{base}split=3[sp{j}o][sp{j}g][sp{j}c]")
+        filters.append(f"[sp{j}g]colorchannelmixer={mix}[sp{j}d]")
+        filters.append(f"[sp{j}c]crop=w={spot['w']}:h={spot['h']}:x={spot['x']}:y={spot['y']}"
+                       f"[sp{j}r]")
+        filters.append(f"[sp{j}d][sp{j}r]overlay=x={spot['x']}:y={spot['y']}[sp{j}l]")
+        filters.append(f"[sp{j}o][sp{j}l]overlay=x=0:y=0:enable='gte(t,{start})*lt(t,{end})'"
+                       f"[spot{j}]")
+        base = f"[spot{j}]"
     for j, box in enumerate(segment.get("boxes", ())):
         start = (box["from_ms"] - segment["in_ms"]) / 1000
         end = (box["to_ms"] - segment["in_ms"]) / 1000
