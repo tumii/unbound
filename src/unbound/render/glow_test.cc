@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <utility>
 #include <vector>
 
 #include "src/unbound/render/glow_tuning.hpp"
@@ -161,9 +162,13 @@ TEST(BloomMipChainTest, EmptyForZeroOrNegativeSizes) {
     EXPECT_TRUE(bloomMipChain(-1, 5).empty());
 }
 
-TEST(BloomMipChainTest, EmptyWhenLevelZeroIsBelowTheMinimumSide) {
-    int const side = 2 * k_bloom_min_mip_side_px - 2;
-    EXPECT_TRUE(bloomMipChain(side, side).empty());
+// The empty boundary: a quarter of 4m - 4 is m - 1 (empty), a quarter of 4m - 3 is m (one level).
+TEST(BloomMipChainTest, EmptyJustBelowTheQuarterBoundaryAndOneLevelAtIt) {
+    int const m = k_bloom_min_mip_side_px;
+    EXPECT_TRUE(bloomMipChain(4 * m - 4, 4 * m - 4).empty());
+    std::vector<BloomMipSize> const chain = bloomMipChain(4 * m - 3, 4 * m - 3);
+    ASSERT_EQ(chain.size(), 1U);
+    EXPECT_EQ(chain.front(), (BloomMipSize{m, m}));
 }
 
 TEST(BloomMipChainTest, LevelZeroIsTheCeilQuarterOfOddSides) {
@@ -176,7 +181,7 @@ TEST(BloomMipChainTest, LevelZeroIsTheCeilQuarterOfOddSides) {
 TEST(BloomMipChainTest, LevelsHalveRespectTheMinimumAndStopForTheDocumentedReason) {
     int const m = k_bloom_min_mip_side_px;
     int const sizes[][2] = {{1280, 720}, {1920, 1080},   {1281, 721},     {100, 60},
-                            {37, 300},   {4 * m, 4 * m}, {4 * m + 1, 97}, {3000, 4 * m + 3}};
+                            {37, 300},   {4 * m, 4 * m}, {4 * m + 1, 97}, {3000, 8 * m + 3}};
     for (auto const& wh : sizes) {
         std::vector<BloomMipSize> const chain = bloomMipChain(wh[0], wh[1]);
         SCOPED_TRACE(testing::Message() << wh[0] << "x" << wh[1]);
@@ -200,9 +205,28 @@ TEST(BloomMipChainTest, LevelsHalveRespectTheMinimumAndStopForTheDocumentedReaso
     }
 }
 
-TEST(BloomMipChainTest, CommonWindowSizesGetTheFullChain) {
+TEST(BloomMipChainTest, ShorterSideAtTheDocumentedBoundGetsTheFullChain) {
+    int const bound = k_bloom_min_mip_side_px << (k_bloom_max_mips + 1);
+    EXPECT_EQ(static_cast<int>(bloomMipChain(bound, bound).size()), k_bloom_max_mips);
     EXPECT_EQ(static_cast<int>(bloomMipChain(1280, 720).size()), k_bloom_max_mips);
     EXPECT_EQ(static_cast<int>(bloomMipChain(1920, 1080).size()), k_bloom_max_mips);
+}
+
+// The last level is the quarter of each side halved k_bloom_max_mips - 1 more times (ceil each
+// step), so the halo's reach is the same fraction of 720p and 1080p.
+TEST(BloomMipChainTest, LastLevelOfCommonWindowsIsTheQuarterHalvedToTheEnd) {
+    for (auto const& wh : {std::pair{1280, 720}, std::pair{1920, 1080}}) {
+        SCOPED_TRACE(testing::Message() << wh.first << "x" << wh.second);
+        std::vector<BloomMipSize> const chain = bloomMipChain(wh.first, wh.second);
+        ASSERT_EQ(static_cast<int>(chain.size()), k_bloom_max_mips);
+        int w = ceilHalf(ceilHalf(wh.first));
+        int h = ceilHalf(ceilHalf(wh.second));
+        for (int i = 1; i < k_bloom_max_mips; ++i) {
+            w = ceilHalf(w);
+            h = ceilHalf(h);
+        }
+        EXPECT_EQ(chain.back(), (BloomMipSize{w, h}));
+    }
 }
 
 TEST(GlowTuningTest, TheBucklerRimIsThinnerThanTheShieldRimAndNeverBlooms) {
