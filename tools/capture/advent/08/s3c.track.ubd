@@ -1,5 +1,5 @@
-# s3c.track.ubd: scene s3c from 18 m off the midpoint of the shooter-drop line; double speed through
+# s3c.track.ubd: scene s3c from 24 m off the midpoint of the shooter-drop line; double speed through
 # the walk, back to normal speed before the light passes over the flag at 11150.
-pose    @0 eye -168300,-143000,116000 at -183600,-133500,108000 fov 70
+pose    @0 eye -163203,-146165,116000 at -183600,-133500,108000 fov 70
 speed   @7400 200 ramp 200
 speed   @10600 100 ramp 200
