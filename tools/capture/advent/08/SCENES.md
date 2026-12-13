@@ -305,3 +305,65 @@ Verdicts for `c3a_pov` and `c3a` are from the first shoot; `c3b_pov` from the sh
 | `c3b_pov` | 1304 | the grenade at the beam's end on the deck | holds |
 | `c3b_pov` | 5200 | the X in place of the crosshair's centre tick | holds |
 | `c3b_pov` | 7950 | the burst in the air short of the laser's end | holds: an orange ball above the X, the laser's end on the deck beyond it |
+
+# Point 4 and the design note (ubd_tutorial)
+
+Scenes run in ctf on `ubd_tutorial` (`grapple.sh`: `s4`, `s4_miss`; `notes.sh`: `sn_b`, `sn_d`). The time rule above holds: trace tick = scene ms + 3010, recording ms = scene ms - 10.
+
+## Scenes
+
+- `s4`: a light on pillar D holds the arm key (grapple) from 200 to 2000, aimed 4 degrees beside the leg-E orb until 1100 (aim help: red X), then on the orb (aim help: orb). The cast leaves at 2010 and attaches at 2520. The light walks forward from 2800, swings north and peaks at 4860; a tap at 4900 cuts the rope (idle at 4910); it lands on the East roof at 6490 and rests at (147429, -5246, 36000).
+- `s4_miss`: check scene only, the first aim cast at 200: no attach, the light stays on D's centre.
+- `sn_b`: a light on pillar A throws an impulse grenade under its feet at 0, jumps and jets west from 350; burst at 630, apex 126.1 m at 5180, passes over B's catch tube (top 70 m) at about 7400.
+- `sn_d`: a light on C's east edge throws a rubber grenade onto pad 1 at 0; burst at 1650, bounce on the pad at 3900, peak 38.3 m at 6660, rest on pillar D from 10510.
+
+## Checks
+
+Exact trace lines (`scene08_expect_trace`):
+- `s4`: `agent 0 1 147429 -5246 36000 0 0 39 496 500 1000 2 disc_launcher_s 2 grapple 0 0 0 0 0 0 0` (the rest on the roof; only when the rope was cut and the light landed);
+- `sn_b`: `event explosion 0 0 grenade 157728 70133 36070` and the light at 5990 over B (80687, 63950, 122829);
+- `sn_d`: `event explosion 0 0 grenade 81604 -69218 2220` and the rest on D (160915, -70000, 36000).
+
+Last-line check: the last `agent 0 ` line of `s4_miss.trace` is `agent 0 1 158000 -70000 36000 0 0 0 500 500 1000 2 disc_launcher_s 2 grapple 0 0 0 0 0 0 0` (one shot spent, still standing on D).
+
+## Captures and raw lengths
+
+Config `config`. Expected raw lengths are computed from the speed keys (each 100 ms ramp at its average speed); measured raw lengths are to be filled in after the shoot.
+
+| name | scene | track | rec ms | HUD | size | expected raw (computed) | measured raw | key moments (raw ms, computed) |
+|---|---|---|---|---|---|---|---|---|
+| `c4_pov` | `s4` | `s4_pov` | 0-7000 | `keys` | 1536x1080 | 6034 | TBD | F badge lit 190-1990, X until 1090 then orb; cast 2000, attach 2510; peak about 3814; F lit again 3924-4074, rope cut 3934; landing 5514 |
+| `c4_tp` | `s4` | `s4_tp` | 1500-7000 | `no` | 1536x1080 | 4534 | TBD | the same moments minus 1500, cast at 500 |
+| `cn_b` | `sn_b` | `sn_b` | 0-8900 | `no` | 1920x1080 | 4967 | TBD | burst 620; apex about 3152; over B about 4300 |
+| `cn_d` | `sn_d` | `sn_d` | 0-9900 | `no` | 1920x1080 | 5467 | TBD | burst 1640; bounce about 2512; apex about 4392 |
+
+## Speed spans (recording ms, computed; ramps at their average speed)
+
+| capture | recording | speed |
+|---|---|---|
+| `c4_pov`, `c4_tp` | 2600-2700 | ramp to 200 % |
+| | 2700-4500 | 200 % (raw 2667-3567) |
+| | 4500-4600 | ramp to 100 % |
+| `cn_b`, `cn_d` | 1000-1100 | ramp to 200 % |
+| | 1100-end | 200 % (raw from 1067) |
+
+## F badge
+
+`c4_pov`'s F badge rectangle is `1324,1038,22,20`, as for points 1 and 3; to be re-checked on the first `c4_pov` still.
+
+## Stills
+
+To be filled in after the shoot; verdict `TBD`. Fallbacks (apply only if the still shows the fault): no aim help in `c4_pov` at 600 or 1500: keep the capture and note that replay captures do not draw it; `c4_tp` light under about 30 px tall at 1500: eye `200000,-40000,50000`; a follow eye in `cn_b` or `cn_d` inside a pillar or the tube: eye `14000,-10000,5000`. Fallbacks applied: none yet.
+
+| capture | raw ms | should show | verdict |
+|---|---|---|---|
+| `c4_pov` | 600 | the F badge lit; the aim line ends in a red X beside the orb | TBD |
+| `c4_pov` | 1500 | the aim line ends in the orb | TBD |
+| `c4_pov` | 2700 | the rope attached to the orb, the view swinging | TBD |
+| `c4_pov` | 5600 | on the roof, no rope | TBD |
+| `c4_tp` | 1500 | the light on its rope below the orb, pillar D and the roof edge in frame | TBD |
+| `c4_tp` | 2500 | the light off the rope over the roof | TBD |
+| `cn_b` | 620 | the burst under the light's feet on pillar A | TBD |
+| `cn_b` | 4300 | the light high over B's tube | TBD |
+| `cn_d` | 2512 | the light on the pad | TBD |
+| `cn_d` | 5400 | the light over or on pillar D | TBD |
