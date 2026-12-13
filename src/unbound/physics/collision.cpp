@@ -1056,6 +1056,7 @@ bool segmentClearOfAnnulus(double r_lo, double r_hi, double s, double bz, double
 // so it can neither fall through the ride surface, pass through the wall from
 // behind, nor tunnel a sweep-end lip. `arc_concave` only selects the ride face
 // for Phase 2 support; both shells are solid obstacles here.
+// ISSUE 26-12-13-01 capsuleArcOverlap Doxygen omits its hit rule and penetration
 // ISSUE 26-10-11-10 Arc end face: soft contact past an arc's end
 // ISSUE 26-12-11-63 A body straddling a closed pipe's axis hovers there
 bool capsuleArcOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& capsule_top,

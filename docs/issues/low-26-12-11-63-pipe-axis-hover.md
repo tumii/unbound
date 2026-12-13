@@ -14,3 +14,5 @@ Found by a planner probe on `ubdev_rolling_hills`'s leaky tube (axis y 601000, z
 - **Reach in play:** a rider who crosses the axis at speed passes through: a recorded tube run crossed within 47 mm of it at 57 m/s with no stop. Whether a slow or standing body can get there in play is untested, hence `low`.
 
 Done when a body spawned across the axis falls to the pipe floor and rests there.
+
+Probably resolved, unverified: the arc solve's fallback for an axis on the pipe's axis line reported a hit against the axis point, which kept the body there. A pre-test now rejects such a capsule when it cannot reach the band (inner radius 3000 mm here), so the repro body should fall; re-run the repro and close the issue if it does. The fallback still yields that spurious hit when the capsule also reaches the shell.
