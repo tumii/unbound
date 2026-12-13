@@ -2087,6 +2087,9 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
 - P-REP-80 Video 08 point 4 and design-note footage (with a display, run `tools/capture/advent/08/grapple.sh`, then `tools/capture/advent/08/notes.sh`, from the repo root; both end without an error line; clips in `generated/advent/08/`):
   - Correct: in `c4_pov` the light on the pillar holds the arm key (F badge lit) aimed beside, then onto the orb; on release the hook flies, the light swings up and forward, and a tap lets the rope go near the top; the clip ends falling toward the roof. `c4_tp` shows the same swing from the side and the drop onto the roof. In `cn_b` a grenade bursts under the light on pillar A as it lifts off, and it climbs far over the tall tube on pillar B. In `cn_d` the light throws onto the pad below, drops onto it, bounces up and lands on pillar D.
   - Wrong: the rope still attached after the tap; the light dropping off the roof's far side; the burst beside the light instead of under it; a pillar wall hiding the light.
+- P-REP-83 Grapple aim help in a first-person replay follow (`./play`, local session on ubd_tutorial, light suit with the grapple arm; record a replay; then `./play --replay <file>`, following yourself in first person):
+  - Correct: while the arm key is held the same red aim line shows as it did live, starting at the drawn launcher; aimed at a wall or an orb that holds, the line is solid and ends in an orb; aimed at nothing the hook can hold, the line is translucent with a red X at its end. In a third-person follow no line shows.
+  - Wrong: no line in the first-person follow; the line starts away from the launcher (at the body's centre or the eye) and jumps when the hook leaves; an X and an orb at once.
 
 ## FUNNEL Spawn screen column
 
