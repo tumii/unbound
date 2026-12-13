@@ -961,7 +961,10 @@ def _segment_command(segment, sections, panel, u_tile, marks, audio_file, audio_
     cloned for hold_ms plus 1 s and the result trimmed to played + hold_ms, so the hold shows the
     last played frame and the file is never shorter than the segment. `marks` are the mark PNG
     paths of the segment's "marks" in order, each overlaid at (MARK x, MARK y) while the
-    segment's clock is in [(from_ms - in_ms) / 1000, (to_ms - in_ms) / 1000) s."""
+    segment's clock is in [(from_ms - in_ms) / 1000, (to_ms - in_ms) / 1000) s. A split's
+    "boxes" are drawn in order after the area is padded to 1920x1080 and before the marks and
+    the panel: a drawbox outline of thickness 4 in 0x8fd6a0 at (x, y, w, h), enabled over the
+    same clock window as a mark. \pre `segment` is a split or grid segment."""
     played = _played_ms(segment) / 1000
     length = _segment_ms(segment) / 1000
     hold = segment.get("hold_ms", 0) / 1000
@@ -1000,6 +1003,13 @@ def _segment_command(segment, sections, panel, u_tile, marks, audio_file, audio_
     inputs += ["-loop", "1", "-i", str(panel)]
     filters.append(f"[area]pad={FRAME_W}:{FRAME_H}:0:0:black[base]")
     base = "[base]"
+    for j, box in enumerate(segment.get("boxes", ())):
+        start = (box["from_ms"] - segment["in_ms"]) / 1000
+        end = (box["to_ms"] - segment["in_ms"]) / 1000
+        filters.append(f"{base}drawbox=x={box['x']}:y={box['y']}:w={box['w']}:h={box['h']}:"
+                       f"color=0x{GREEN[1:]}:t={BOX['thickness']}:"
+                       f"enable='gte(t,{start})*lt(t,{end})'[box{j}]")
+        base = f"[box{j}]"
     for j, (mark, png) in enumerate(zip(segment.get("marks", ()), marks)):
         index = video_inputs + 1 + j
         inputs += ["-loop", "1", "-t", f"{length + 1}", "-i", str(png)]
@@ -1015,6 +1025,42 @@ def _segment_command(segment, sections, panel, u_tile, marks, audio_file, audio_
         filters.append(f"[{video_inputs + 1 + len(marks)}:a]atrim=duration={length}[a]")
     else:
         filters.append(f"[{audio_index}:a]atrim=start={audio_in_ms / 1000}:duration={played},"
+                       f"asetpts=PTS-STARTPTS,aresample=48000,apad,atrim=duration={length}[a]")
+    return ["ffmpeg", "-y", "-v", "error", *inputs, "-filter_complex", ";".join(filters),
+            "-map", "[v]", "-map", "[a]", "-t", f"{length}", "-r", "60", "-c:v", "libx264",
+            "-pix_fmt", "yuv420p", "-crf", str(assemble.OUTPUT["crf"]), "-c:a", "aac",
+            "-ar", "48000", str(out)]
+
+
+def _design_command(segment, sections, top, audio_file, out):
+    r"""\brief The ffmpeg argv rendering one design segment to a 1920x1080, 60 fps mp4: the PNG
+    `top` (1920x540) above two cells of 960x540, left's capture at x 0 and right's at x 960,
+    each played over [in_ms, in_ms + duration_ms), fitted to 956x536 and padded on black, its
+    last frame held for hold_ms; audio from `audio_file` (left's capture) at left's in_ms for
+    the played span, padded with silence over the hold, or silence when it is None; H.264
+    yuv420p at assemble.OUTPUT["crf"], AAC 48 kHz; the output lasts duration_ms + hold_ms."""
+    played = _played_ms(segment) / 1000
+    length = _segment_ms(segment) / 1000
+    hold = segment.get("hold_ms", 0) / 1000
+    pad = f"tpad=stop_mode=clone:stop_duration={hold + 1},trim=duration={length}"
+    cell = DESIGN_CELL
+    inputs, filters = [], []
+    for i, side in enumerate(("left", "right")):
+        clip = segment[side]
+        inputs += ["-i", str(sections / clip["file"])]
+        filters.append(f"[{i}:v]trim=start={clip['in_ms'] / 1000}:duration={played},"
+                       f"setpts=PTS-STARTPTS,fps=60,{_fit(cell['w'], cell['h'])},"
+                       f"pad={cell['cell_w']}:{cell['cell_h']}:(ow-iw)/2:(oh-ih)/2:black,"
+                       f"{pad},format=yuv420p[{side}]")
+    inputs += ["-loop", "1", "-t", f"{length + 1}", "-i", str(top)]
+    filters.append("[left][right]hstack=inputs=2[bottom]")
+    filters.append("[2:v]fps=60,setsar=1,format=yuv420p[top]")
+    filters.append("[top][bottom]vstack=inputs=2:shortest=1,format=yuv420p[v]")
+    if audio_file is None:
+        inputs += ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]
+        filters.append(f"[3:a]atrim=duration={length}[a]")
+    else:
+        filters.append(f"[0:a]atrim=start={segment['left']['in_ms'] / 1000}:duration={played},"
                        f"asetpts=PTS-STARTPTS,aresample=48000,apad,atrim=duration={length}[a]")
     return ["ffmpeg", "-y", "-v", "error", *inputs, "-filter_complex", ";".join(filters),
             "-map", "[v]", "-map", "[a]", "-t", f"{length}", "-r", "60", "-c:v", "libx264",
@@ -1044,6 +1090,16 @@ def _outro_command(clip, sections, audio_file, out):
             "-ar", "48000", str(out)]
 
 
+def _render_design(segment, sections, top, out):
+    r"""\brief _design_command's argv for a design segment after an ffprobe of left's audio
+    streams (silence when it has none), or None when that ffprobe failed."""
+    audio = _has_audio(sections / segment["left"]["file"])
+    if audio is None:
+        return None
+    return _design_command(segment, sections, top, sections / segment["left"]["file"]
+                           if audio else None, out)
+
+
 def main(argv):
     r"""\brief CLI: lesson.py NN [--sections DIR] [--work DIR] [--out FILE] [--dry-run]; returns
     the exit code.
@@ -1063,14 +1119,18 @@ def main(argv):
     default directories are resolved right after the lesson file loads and before any capture
     check, so a git failure for a needed default exits 2 and no exit-3 line is printed);
     3 files missing, one "lesson: missing <path>" per file in segment order (tiles
-    row-major), then the outro's clips in order (each path once), or a capture shorter than its use ("lesson: <path> is <m> ms,
+    row-major, a design segment's left then right), then the outro's clips in order, then the
+    coda entries' left and right in order (each path once), or a capture shorter than its use ("lesson: <path> is <m> ms,
     shorter than <n> ms", one line per use; a use needs the played span only, a hold needs no
     more capture), or a segment or summary_ms not longer than fade_ms
     ("lesson: segments[<i>] is <m> ms, not longer than fade_ms", "lesson: summary_ms is <m> ms,
     not longer than fade_ms"), or an outro clip not longer than fade_ms ("lesson:
     outro.clips[<j>] is <m> ms, not longer than fade_ms", j 0-based, after the segment and
-    summary lines), nothing rendered. The outro's captures join the missing, measure and short
-    checks (the short check uses the clip's out_ms; a file used by a segment and a clip is
+    summary lines), or a coda entry not longer than fade_ms ("lesson: coda[<j>] is <m> ms, not
+    longer than fade_ms", j 0-based, its duration_ms + hold_ms, last), nothing rendered. The
+    outro's and the coda's captures join the missing, measure and short checks (the short
+    check uses the clip's out_ms, a design segment's or coda entry's in_ms + duration_ms per
+    side; a file used by a segment and a clip is
     measured and listed missing once). Those checks run in that order, each group
     stopping the run after its lines. All messages to stdout; a failed tool's own stderr passes
     through.
@@ -1080,7 +1140,10 @@ def main(argv):
     <kicker>), u_tile.png (make_title U --tagline "" --size 4096x2880, only when a grid has a "U"
     tile; the grid crops it around the glyph so the U fills about 80 % of its tile's height),
     panel_<k>.png (rsvg-convert of panel_svg on stdin, 384x1080), mark_<k>_<j>.png per split
-    mark (k 1-based, j 0-based; rsvg-convert of mark_svg, 320x80), summary.png (rsvg-convert of
+    mark (k 1-based, j 0-based; rsvg-convert of mark_svg, 320x80), with the split's pointers;
+    no panel for a design segment, whose design_<k>.png (rsvg-convert of design_svg,
+    1920x540) and each coda entry's coda_design_<j>.png (j 1-based) render before the panels;
+    summary.png (rsvg-convert of
     summary_svg, 1920x1080), outro_title.png (only with an outro: make_title <outro title>,
     default tagline, no kicker), ad.png (make_ad, as assemble), then per segment k
     an ffprobe of its audio source's audio streams (a split's capture, a grid's first file tile
@@ -1089,12 +1152,16 @@ def main(argv):
     no audio stream; each mark overlaid at (1536 - 328, 24) while the segment's clock t is in
     [(from_ms - in_ms) / 1000, (to_ms - in_ms) / 1000) s; a segment with hold_ms renders to
     played + hold_ms ms, its last hold_ms showing the last played frame, each tile's own for a
-    grid, with the panel and silence), outro_<j>.mp4 per outro clip (j 1-based; _outro_command; an
-    ffprobe of the clip's audio streams first, silence when none), then assembly.json, then edit.py writes OUT; prints
-    "lesson: wrote <out> (<ms> ms)" with expected_length_ms. Every tool runs through
+    grid, with the panel and silence; a split's boxes drawn as _segment_command says; a
+    design segment through _design_command after an ffprobe of left's audio streams),
+    outro_<j>.mp4 per outro clip (j 1-based; _outro_command; an ffprobe of the clip's audio
+    streams first, silence when none), coda_<j>.mp4 per coda entry (as a design segment), then
+    assembly.json, then edit.py writes OUT; prints
+    "lesson: wrote <out> (<ms> ms)" with expected_length_ms (with the coda's lengths). Every tool runs through
     subprocess.run with an argv list and no shell (the Python tools as
     [sys.executable, <repo>/tools/...]); a failed one stops the run before the next. The dry
-    run measures, prints build_edit's list (json, indent 2; it lists the outro clips) and writes
+    run measures, prints build_edit's list (json, indent 2; it lists the outro and coda clips,
+    the coda's after the summary and before the ad) and writes
     nothing."""
     parsed = _parse_args(argv)
     if parsed is None:
@@ -1136,6 +1203,8 @@ def main(argv):
     uses = [use for segment in segments for use in _segment_uses(segment)]
     outro_clips = lesson["outro"]["clips"] if "outro" in lesson else []
     uses += [(clip["file"], clip["out_ms"]) for clip in outro_clips]
+    coda = lesson.get("coda", [])
+    uses += [use for entry in coda for use in _segment_uses(entry)]
     files = list(dict.fromkeys(file for file, _ in uses))
     missing = [sections / f for f in files if not (sections / f).is_file()]
     if missing:
@@ -1161,6 +1230,8 @@ def main(argv):
         brief.append(f"summary_ms is {lesson['summary_ms']} ms")
     brief += [f"outro.clips[{j}] is {clip['out_ms'] - clip['in_ms']} ms"
               for j, clip in enumerate(outro_clips) if clip["out_ms"] - clip["in_ms"] <= fade]
+    coda_ms = [_segment_ms(entry) for entry in coda]
+    brief += [f"coda[{j}] is {ms} ms" for j, ms in enumerate(coda_ms) if ms <= fade]
     if brief:
         for line in brief:
             print(f"lesson: {line}, not longer than fade_ms")
@@ -1175,7 +1246,9 @@ def main(argv):
         assets["outro_title"] = str(work / "outro_title.png")
         for j in range(1, len(outro_clips) + 1):
             assets[f"outro_{j}"] = str(work / f"outro_{j}.mp4")
-    edit = build_edit(timing, lesson, segment_ms, assets)
+    for j in range(1, len(coda) + 1):
+        assets[f"coda_{j}"] = str(work / f"coda_{j}.mp4")
+    edit = build_edit(timing, lesson, segment_ms, assets, coda_ms)
     if dry_run:
         print(json.dumps(edit, indent=2))
         return 0
@@ -1196,9 +1269,19 @@ def main(argv):
         renders.append(("make_title", [py, title_tool, "U", str(u_tile), "--tagline", "",
                                        "--size", U_TILE_SIZE], None))
     points = lesson["points"]
+    design_pngs = [(work / f"design_{k}.png", s["design"])
+                   for k, s in enumerate(segments, start=1) if "design" in s]
+    design_pngs += [(work / f"coda_design_{j}.png", entry["design"])
+                    for j, entry in enumerate(coda, start=1)]
+    for png, design in design_pngs:
+        renders.append(("rsvg-convert",
+                        ["rsvg-convert", "-w", str(FRAME_W), "-h", str(DESIGN_H), "-o", str(png)],
+                        design_svg(design)))
     for k, segment in enumerate(segments, start=1):
+        if "design" in segment:
+            continue
         document = panel_svg(segment["point"], len(points), points[segment["point"] - 1],
-                             segment["body"], segment.get("note"))
+                             segment["body"], segment.get("note"), segment.get("pointers", ()))
         renders.append(("rsvg-convert",
                         ["rsvg-convert", "-w", str(PANEL_W), "-h", str(FRAME_H), "-o",
                          str(work / f"panel_{k}.png")], document))
@@ -1225,6 +1308,12 @@ def main(argv):
             return 1
 
     for k, segment in enumerate(segments, start=1):
+        if "design" in segment:
+            command = _render_design(segment, sections, work / f"design_{k}.png",
+                                     assets[f"segment_{k}"])
+            if command is None or _run_tool("ffmpeg", command) is None:
+                return 1
+            continue
         if "split" in segment:
             source, source_in = segment["split"], segment["in_ms"]
         else:
@@ -1251,13 +1340,19 @@ def main(argv):
         if _run_tool("ffmpeg", command) is None:
             return 1
 
+    for j, entry in enumerate(coda, start=1):
+        command = _render_design(entry, sections, work / f"coda_design_{j}.png",
+                                 assets[f"coda_{j}"])
+        if command is None or _run_tool("ffmpeg", command) is None:
+            return 1
+
     edit_path = work / "assembly.json"
     edit_path.write_text(json.dumps(edit, indent=2) + "\n", encoding="utf-8")
     out.parent.mkdir(parents=True, exist_ok=True)
     edit_command = [py, str(REPO / "tools/clip_edit/edit.py"), str(edit_path), str(out)]
     if _run_tool("edit.py", edit_command) is None:
         return 1
-    print(f"lesson: wrote {out} ({expected_length_ms(timing, lesson, segment_ms)} ms)")
+    print(f"lesson: wrote {out} ({expected_length_ms(timing, lesson, segment_ms, coda_ms)} ms)")
     return 0
 
 
