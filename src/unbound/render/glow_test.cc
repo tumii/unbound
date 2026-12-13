@@ -166,23 +166,24 @@ TEST(BloomMipChainTest, EmptyWhenLevelZeroIsBelowTheMinimumSide) {
     EXPECT_TRUE(bloomMipChain(side, side).empty());
 }
 
-TEST(BloomMipChainTest, LevelZeroIsTheCeilHalfOfOddSides) {
+TEST(BloomMipChainTest, LevelZeroIsTheCeilQuarterOfOddSides) {
     std::vector<BloomMipSize> const chain = bloomMipChain(1281, 721);
     ASSERT_FALSE(chain.empty());
-    EXPECT_EQ(chain.front(), (BloomMipSize{ceilHalf(1281), ceilHalf(721)}));
+    EXPECT_EQ(chain.front(), (BloomMipSize{ceilHalf(ceilHalf(1281)), ceilHalf(ceilHalf(721))}));
 }
 
 // Every property of the \detail for a spread of sizes: tiny, small, large, odd, non-square.
 TEST(BloomMipChainTest, LevelsHalveRespectTheMinimumAndStopForTheDocumentedReason) {
     int const m = k_bloom_min_mip_side_px;
     int const sizes[][2] = {{1280, 720}, {1920, 1080},   {1281, 721},     {100, 60},
-                            {37, 300},   {2 * m, 2 * m}, {2 * m + 1, 97}, {3000, 4 * m + 3}};
+                            {37, 300},   {4 * m, 4 * m}, {4 * m + 1, 97}, {3000, 4 * m + 3}};
     for (auto const& wh : sizes) {
         std::vector<BloomMipSize> const chain = bloomMipChain(wh[0], wh[1]);
         SCOPED_TRACE(testing::Message() << wh[0] << "x" << wh[1]);
         ASSERT_FALSE(chain.empty());
         EXPECT_LE(static_cast<int>(chain.size()), k_bloom_max_mips);
-        EXPECT_EQ(chain.front(), (BloomMipSize{ceilHalf(wh[0]), ceilHalf(wh[1])}));
+        EXPECT_EQ(chain.front(),
+                  (BloomMipSize{ceilHalf(ceilHalf(wh[0])), ceilHalf(ceilHalf(wh[1]))}));
         for (std::size_t i = 0; i < chain.size(); ++i) {
             EXPECT_GE(chain[i].width, k_bloom_min_mip_side_px) << i;
             EXPECT_GE(chain[i].height, k_bloom_min_mip_side_px) << i;
