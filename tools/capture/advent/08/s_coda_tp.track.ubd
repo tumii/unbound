@@ -1,0 +1,2 @@
+# s_coda_tp.track.ubd: scene s_coda from a fixed eye 45-55 m right of the light's flight line and about 46 m over the ground below it, aimed at the light's centre; the flag stays within 17 degrees of the view axis.
+look_at @0 0 eye -148600,-111000,150000 fov 70
