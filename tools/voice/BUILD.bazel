@@ -10,6 +10,13 @@ py_library(
     visibility = ["//visibility:public"],
 )
 
+# Generates one faction's stand-in voice pack with Kokoro; the pure parts are importable without it.
+py_library(
+    name = "generate_standin",
+    srcs = ["generate_standin.py"],
+    imports = ["."],
+)
+
 # Shipped as a plain file in the dist packages.
 exports_files(["import_t2_voices.py"])
 
@@ -21,4 +28,15 @@ py_test(
     main = "import_t2_voices_test.py",
     target_compatible_with = ["@platforms//os:linux"],
     deps = [":import_t2_voices"],
+)
+
+# shape, FACTIONS, main's exit code without kokoro_onnx, and the three shipped faction packs.
+py_test(
+    name = "generate_standin_test",
+    srcs = ["generate_standin_test.py"],
+    data = ["//sounds:voice_samples"],
+    legacy_create_init = False,
+    main = "generate_standin_test.py",
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [":generate_standin"],
 )
