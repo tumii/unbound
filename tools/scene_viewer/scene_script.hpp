@@ -674,8 +674,8 @@ struct SceneScript {
     ///   - when any `--at` time is >= `<ms>`: `"--at <m> is inside the --bench-from window"`, with
     ///     `<m>` the smallest such time.
     ///   nullopt (absent): no per-tick bench. scene_trace and bench parse and ignore it.
-    ///   scene_viewer exits 2 with `scene_viewer: --bench-from <ms> is past the last tick (<t>
-    ///   ms)`,
+    ///   scene_viewer exits 2 with
+    ///   `scene_viewer: --bench-from <ms> is past the last tick (<t> ms)`,
     ///   `<t>` = lastSceneTick * k_scene_tick_ms, when `<ms>` / k_scene_tick_ms > lastSceneTick.
     ///   It does so before the renderer boots. A capture that cannot be written exits 5.
     std::optional<std::int64_t> bench_from_ms;
