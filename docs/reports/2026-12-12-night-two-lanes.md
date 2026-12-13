@@ -1,6 +1,6 @@
 # Unattended run 2026-12-12: two lanes (perf, playtest automation)
 
-Next: D4, O3
+Next: D5, O4
 
 Lanes: perf plans from planner-12-12-perf; playtest-automation plans from planner-12-12.
 Each planner is pinged when one of its plans merges or runs into trouble.
@@ -9,10 +9,12 @@ Each planner is pinged when one of its plans merges or runs into trouble.
 - D1: Merged PLAN-arc-overlap-early-out although it is not bit-identical in one degenerate case (capsule axis on a pipe's axis line, short of the band): the old solve's fallback reported a hit against the axis point, the pre-test now reports a miss. That spurious hit is the likely cause of ISSUE 26-12-11-63, so the change is taken as a fix; the issue stays open until its repro is re-run (scene_trace wrote no trace from this session).
 - D2: Committed the planners' ready plans and the two runway files they cite (PLAN-RUNWAY-perf, the playtest-automation runway edit) on main so coders' worktrees hold them; ran PLAN-scene-bench-frames and PLAN-pa7a-perf-gate first, since PLAN-perf-gate waits on both.
 - D3: Wrote the CPU perf gate run rule into ORCHESTRATION.md (check dev on main after a merge touching src/ or unbound/, own slot; exit 1 is the next task; deliberate cost moves re-record dev) and recorded the first dev baseline right after the merge, before the next coders started.
+- D4: On the developer's word, advent learning-video plans take priority on any free lane. PLAN-advent-08-keys started at once although the dev-dgpu render baseline was recording; that baseline is re-recorded in the next quiet slot.
 
 ## Open points (O)
 - O1: Re-run ISSUE 26-12-11-63's repro (`scene_replay --map ubdev_rolling_hills --spawn-xy -300000,601000,152500`) and close it if the body falls; the reviewer reads the arc change as fixing it.
 - O2: The CPU perf gate (`perf_gate.py check dev`) has not yet run after the look-ahead merge; it waits for a slot with no coder building and is logged here when it runs.
+- O3: (answered) PLAN-advent-08-keys was held as out-of-lane; the developer then gave advent learning-video plans priority on any lane (D4).
 
 ## Plans
 - PLAN-arc-overlap-early-out (perf lane): an exact annulus pre-test skips the arc solve for capsules that cannot reach a pipe's band. Firefight bench: sim.projectiles 1555 -> 492 us mean (0.32x, gate 0.6x), sim.step_world -68 %, no regressed row. Review mergeable after D1; contract gaps filed as ISSUE 26-12-13-01, the end-face gap was already ISSUE 26-10-11-10.
