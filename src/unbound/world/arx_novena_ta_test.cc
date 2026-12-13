@@ -380,11 +380,24 @@ TEST_F(ArxNovenaTaTest, DeckRimIsBevelledAtFortyFiveDegrees) {
         double w;
     };
     Band const bands[] = {
-        {-215.58, 292, -1, 0, 4.57}, {-215.58, 310, -1, 0, 4.57}, {-122.39, 292, 1, 0, 4.64},
-        {-122.39, 310, 1, 0, 4.64},  {-200, 288.79, 0, -1, 4.59}, {-140, 288.79, 0, -1, 4.59},
-        {-169, 325.61, 0, 1, 4.59},  {-205, 325.61, 0, 1, 4.59},  {-181.19, 292, 1, 0, 4.59},
-        {-181.19, 289, 1, 0, 4.59},  {-181.19, 296, 1, 0, 4.59},  {-156.71, 292, -1, 0, 4.59},
-        {-156.71, 289, -1, 0, 4.59}, {-156.71, 296, -1, 0, 4.59},
+        {-215.58, 292, -1, 0, 4.57},
+        {-215.58, 310, -1, 0, 4.57},
+        {-122.39, 292, 1, 0, 4.64},
+        {-122.39, 310, 1, 0, 4.64},
+        {-200, 288.79, 0, -1, 4.59},
+        {-140, 288.79, 0, -1, 4.59},
+        {-169, 325.61, 0, 1, 4.59},
+        {-205, 325.61, 0, 1, 4.59},
+        {-181.19, 292, 1, 0, 4.59},
+        {-181.19, 289, 1, 0, 4.59},
+        {-181.19, 296, 1, 0, 4.59},
+        {-156.71, 292, -1, 0, 4.59},
+        {-156.71, 289, -1, 0, 4.59},
+        {-156.71, 296, -1, 0, 4.59},
+        // The front of the flag bridge over the notch.
+        {-175.6, 301.59, 0, -1, 4.59},
+        {-169.0, 301.59, 0, -1, 4.59},
+        {-162.3, 301.59, 0, -1, 4.59},
     };
     for (int t : k_teams) {
         SCOPED_TRACE(t);
@@ -415,6 +428,20 @@ TEST_F(ArxNovenaTaTest, DeckNotchIsOpenDownToThePlate) {
             EXPECT_TRUE(solid(t, -176.7, 290, z)) << "left z " << z;
             EXPECT_TRUE(solid(t, -161.2, 290, z)) << "right z " << z;
             EXPECT_TRUE(solid(t, -176.0, 297.1, z)) << "back z " << z;
+        }
+    }
+}
+
+TEST_F(ArxNovenaTaTest, BridgeBevelEndsAtTheNotchSides) {
+    // Just above the bridge bevel line: open inside the notch width, full deck under the inner
+    // buildings on either side.
+    for (int t : k_teams) {
+        SCOPED_TRACE(t);
+        for (double x : {-176.5, -161.4}) {
+            EXPECT_FALSE(solid(t, x, 299.0, 46.5)) << "inside " << x;
+        }
+        for (double x : {-176.7, -161.2}) {
+            EXPECT_TRUE(solid(t, x, 299.0, 46.5)) << "beside " << x;
         }
     }
 }
