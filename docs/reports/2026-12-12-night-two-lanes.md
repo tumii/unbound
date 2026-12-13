@@ -1,6 +1,6 @@
 # Unattended run 2026-12-12: two lanes (perf, playtest automation)
 
-Next: D4, O2
+Next: D4, O3
 
 Lanes: perf plans from planner-12-12-perf; playtest-automation plans from planner-12-12.
 Each planner is pinged when one of its plans merges or runs into trouble.
@@ -12,6 +12,7 @@ Each planner is pinged when one of its plans merges or runs into trouble.
 
 ## Open points (O)
 - O1: Re-run ISSUE 26-12-11-63's repro (`scene_replay --map ubdev_rolling_hills --spawn-xy -300000,601000,152500`) and close it if the body falls; the reviewer reads the arc change as fixing it.
+- O2: The CPU perf gate (`perf_gate.py check dev`) has not yet run after the look-ahead merge; it waits for a slot with no coder building and is logged here when it runs.
 
 ## Plans
 - PLAN-arc-overlap-early-out (perf lane): an exact annulus pre-test skips the arc solve for capsules that cannot reach a pipe's band. Firefight bench: sim.projectiles 1555 -> 492 us mean (0.32x, gate 0.6x), sim.step_world -68 %, no regressed row. Review mergeable after D1; contract gaps filed as ISSUE 26-12-13-01, the end-face gap was already ISSUE 26-10-11-10.
@@ -23,5 +24,8 @@ Each planner is pinged when one of its plans merges or runs into trouble.
 - PLAN-pa7a-perf-gate (playtest-automation lane): `tools/bench/perf_gate.py check|record <machine>` over stored per-machine CPU baselines, `compare.py --stats mean`. One fix round (docstring gap, invalid baseline JSON exits 2, --keep created late); record x then check x passed end to end; dev baseline recorded and committed.
   MERGED 847d564, 1040 unit + 22 smoke.
   Checklist: STATUS unchanged; status/maps.md touched (gate in the bench bullet); ORCHESTRATION touched (gate run rule); issues unchanged (remaining nits: unused test parameter, summary.json shape unchecked); PLAYTEST unchanged; KEYS unchanged; MAP unchanged (tools/bench already listed); plan deleted; worktree and branch removed; journals none.
+- PLAN-lookahead-explosive-rounds (perf lane): the listen host's explosion-sound look-ahead steps a copy of the world without small non-exploding rounds; the caller's world is untouched. Review mergeable; nits in summary only (the strike test's guard also accepts a bullet gone for another reason; the header's "most of a firefight's step" is an unmeasured cost claim). The plan's probe timings predate the arc pre-test and were not re-measured.
+  MERGED 497e35d, 1040 unit + 22 smoke.
+  Checklist: STATUS unchanged (no bullet describes the look-ahead); issues unchanged; PLAYTEST unchanged (no audible change intended); KEYS unchanged; MAP unchanged; plan deleted; worktree and branch removed; journals none.
 
 ## Points of attention
