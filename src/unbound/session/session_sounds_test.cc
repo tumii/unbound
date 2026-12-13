@@ -125,6 +125,131 @@ TEST(LookAheadExplosionsTest, DoesNotMutateTheCallersWorld) {
     EXPECT_FALSE(world.projectiles[0].live.should_despawn);
 }
 
+// A bullet of `weapon` (a chaingun or a pistol round) at `position`, flying level at `velocity`.
+ProjectileState bulletAt(std::uint64_t id, weapon::WeaponType weapon,
+                         Vec3Point<ExactLength> position, Vec3<ExactSpeed> velocity) {
+    ProjectileState bullet;
+    bullet.spawn.id = id;
+    bullet.spawn.owner = 9;
+    bullet.spawn.weapon = weapon;
+    bullet.live.position = position;
+    bullet.live.prev_position = position;
+    bullet.live.velocity = velocity;
+    return bullet;
+}
+
+void expectSamePredictions(std::vector<PredictedExplosion> const& actual,
+                           std::vector<PredictedExplosion> const& expected) {
+    ASSERT_EQ(actual.size(), expected.size());
+    for (std::size_t i = 0; i < actual.size(); ++i) {
+        EXPECT_EQ(actual[i].projectile_id, expected[i].projectile_id);
+        EXPECT_EQ(actual[i].ticks_ahead, expected[i].ticks_ahead);
+        EXPECT_EQ(actual[i].weapon, expected[i].weapon);
+        EXPECT_EQ(actual[i].position.x, expected[i].position.x);
+        EXPECT_EQ(actual[i].position.y, expected[i].position.y);
+        EXPECT_EQ(actual[i].position.z, expected[i].position.z);
+    }
+}
+
+std::vector<PredictedExplosion> discAlonePrediction() {
+    GameMap const map = makeFlatMapLocal();
+    std::unordered_set<std::uint64_t> scheduled;
+    return lookAheadExplosions(worldWithImminentDisc(12345), WorldInput{}, map, 3, &scheduled);
+}
+
+TEST(LookAheadExplosionsTest, BulletsOnlyPredictNothing) {
+    GameMap const map = makeFlatMapLocal();
+    WorldState world;
+    world.tick = tickFromNanos(0);
+    world.rules.slice = Slice{};
+    world.projectiles.push_back(bulletAt(
+        1, weapon::WeaponType::k_chaingun_m, Vec3Point<ExactLength>{0 * mm, 0 * mm, 1000 * mm},
+        Vec3<ExactSpeed>{100'000 * mm / s, 0 * mm / s, 0 * mm / s}));
+    world.projectiles.push_back(bulletAt(
+        2, weapon::WeaponType::k_pistol, Vec3Point<ExactLength>{0 * mm, 5000 * mm, 1000 * mm},
+        Vec3<ExactSpeed>{0 * mm / s, 100'000 * mm / s, 0 * mm / s}));
+    std::unordered_set<std::uint64_t> scheduled;
+
+    EXPECT_TRUE(lookAheadExplosions(world, WorldInput{}, map, 3, &scheduled).empty());
+    EXPECT_TRUE(scheduled.empty());
+}
+
+TEST(LookAheadExplosionsTest, ExplosiveRoundIsPredictedAsIfAFarBulletWereAbsent) {
+    GameMap const map = makeFlatMapLocal();
+    WorldState world = worldWithImminentDisc(12345);
+    world.projectiles.push_back(bulletAt(
+        2, weapon::WeaponType::k_chaingun_m, Vec3Point<ExactLength>{50'000 * mm, 0 * mm, 1000 * mm},
+        Vec3<ExactSpeed>{100'000 * mm / s, 0 * mm / s, 0 * mm / s}));
+    std::unordered_set<std::uint64_t> scheduled;
+
+    std::vector<PredictedExplosion> const predicted =
+        lookAheadExplosions(world, WorldInput{}, map, 3, &scheduled);
+
+    ASSERT_FALSE(discAlonePrediction().empty());
+    expectSamePredictions(predicted, discAlonePrediction());
+    EXPECT_TRUE(scheduled.count(12345u) > 0);
+}
+
+// A disc sinking slowly enough to reach the ground only after the first tick (so the lone disc
+// detonates within the look-ahead, but later), plus, when `with_bullet`, a bullet crossing the
+// disc's path inside the first tick.
+WorldState worldWithSlowDisc(bool with_bullet) {
+    WorldState world = worldWithImminentDisc(12345);
+    world.projectiles[0].live.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 300 * mm};
+    world.projectiles[0].live.prev_position = world.projectiles[0].live.position;
+    world.projectiles[0].live.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -12'000 * mm / s};
+    if (with_bullet) {
+        world.projectiles.push_back(
+            bulletAt(2, weapon::WeaponType::k_chaingun_m,
+                     Vec3Point<ExactLength>{-200 * mm, 0 * mm, 290 * mm},
+                     Vec3<ExactSpeed>{200'000 * mm / s, 0 * mm / s, 0 * mm / s}));
+    }
+    return world;
+}
+
+TEST(LookAheadExplosionsTest, StrikingBulletIsOmittedFromThePrediction) {
+    GameMap const map = makeFlatMapLocal();
+    WorldState const world = worldWithSlowDisc(true);
+    std::unordered_set<std::uint64_t> alone_scheduled;
+    std::vector<PredictedExplosion> const alone =
+        lookAheadExplosions(worldWithSlowDisc(false), WorldInput{}, map, 3, &alone_scheduled);
+    ASSERT_EQ(alone.size(), 1u) << "the lone disc must land within the look-ahead";
+
+    // The case is meaningful: the real step has the bullet strike the disc, which then blows
+    // where the two meet (or the bullet despawns with it), not where the lone disc would.
+    WorldStepEvents events;
+    WorldState const stepped = stepWorld(world, WorldInput{}, map, nullptr, &events);
+    bool struck = false;
+    for (ExplosionEvent const& e : events.explosions) {
+        if (e.projectile_id == 12345u &&
+            (e.position.x != alone[0].position.x || e.position.y != alone[0].position.y ||
+             e.position.z != alone[0].position.z))
+            struck = true;
+    }
+    bool bullet_gone = true;
+    for (ProjectileState const& p : stepped.projectiles) {
+        if (p.spawn.id == 2u && !p.live.should_despawn) bullet_gone = false;
+    }
+    ASSERT_TRUE(struck || bullet_gone) << "the bullet does not reach the disc; fix the geometry";
+
+    std::unordered_set<std::uint64_t> scheduled;
+    expectSamePredictions(lookAheadExplosions(world, WorldInput{}, map, 3, &scheduled), alone);
+}
+
+TEST(LookAheadExplosionsTest, CallersBulletIsUntouched) {
+    GameMap const map = makeFlatMapLocal();
+    WorldState world = worldWithSlowDisc(true);
+    std::unordered_set<std::uint64_t> scheduled;
+
+    lookAheadExplosions(world, WorldInput{}, map, 3, &scheduled);
+
+    ASSERT_EQ(world.projectiles.size(), 2u);
+    EXPECT_EQ(world.projectiles[1].spawn.id, 2u);
+    EXPECT_EQ(world.projectiles[1].live.position.x, -200 * mm);
+    EXPECT_EQ(world.projectiles[1].live.position.z, 290 * mm);
+    EXPECT_FALSE(world.projectiles[1].live.should_despawn);
+}
+
 // ---- heldInputForEgo ---------------------------------------------------------------------
 
 // heldInputForEgo's own doc contract: the entry whose AgentSpawn::agent_id matches ego_agent_id
