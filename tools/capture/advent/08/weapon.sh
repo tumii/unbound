@@ -73,4 +73,4 @@ fi
 
 scene08_capture c3a_pov s3a pov 0 2500 keys 1536x1080 config
 scene08_capture c3a s3a s3a 500 4500 no 1536x1080 config
-scene08_capture c3b_pov s3b s3b_pov 400 11100 keys 1536x1080 config
+scene08_capture c3b_pov s3b s3b_pov 400 11000 keys 1536x1080 config

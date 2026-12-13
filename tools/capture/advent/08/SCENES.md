@@ -253,7 +253,7 @@ All 1536x1080, config `config`. Measured raw lengths from the first shoot; `c3b_
 |---|---|---|---|---|---|---|---|
 | `c3a_pov` | `s3a` | `pov` | 0–2500 | `keys` | 2500 | 2516 | F badge unlit at raw 100 and 250, lit from about 350 through the whole capture (the arm slot's selection keeps the cap lit after the 150 ms hold); `chaingun_s` current from 300, first round 1140 |
 | `c3a` | `s3a` | `s3a` | 500–4500 | `no` | 4000 | 4016 | |
-| `c3b_pov` | `s3b` | `s3b_pov` | 400–11100 | `keys` | 8486 | 7816 for 400–10400 (first shoot; the clip ended 4 frames into the air burst, which first shows at about raw 7740) | low fire 874, touchdown 1304; mid fire 2358, touchdown 3088; high fire 3942, touchdown 4822; X look 4942, fire 5676, air burst 7686; the end was moved to 11100 so the burst grows and fades on screen, at least 600 ms after it |
+| `c3b_pov` | `s3b` | `s3b_pov` | 400–11000 | `keys` | 8386 | 7816 for 400–10400 (first shoot; the clip ended 4 frames into the air burst, which first shows at about raw 7740) | low fire 874, touchdown 1304; mid fire 2358, touchdown 3088; high fire 3942, touchdown 4822; X look 4942, fire 5676, air burst 7686; the end was moved to 11000 so the burst grows and fades on screen, at least 600 ms after it |
 
 ## Speed spans (`c3b_pov`, recording ms; ramps at their average speed)
 
@@ -275,7 +275,7 @@ All 1536x1080, config `config`. Measured raw lengths from the first shoot; `c3b_
 | 7100–7200 | ramp to 200 % |
 | 7200–8000 | 200 % |
 | 8000–8100 | ramp to 100 % |
-| 8100–11100 | 100 % |
+| 8100–11000 | 100 % |
 
 ## F badge
 
