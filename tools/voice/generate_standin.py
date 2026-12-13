@@ -106,6 +106,8 @@ def shape(samples, rate):
     lo, hi = max(0, loud[0] - pad), min(len(samples), loud[-1] + 1 + pad)
     clip = samples[lo:hi]
     n = len(clip)
+    if n < 2:
+        return [0] * n
     fade = min(round(FADE_S * rate), n // 2)
     for i in range(fade):
         ramp = i / fade
