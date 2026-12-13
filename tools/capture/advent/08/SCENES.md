@@ -411,8 +411,8 @@ Config `config`, HUD `no`, 1920x1080, recording 300-5300.
 
 | name | scene | track | expected raw | measured raw |
 |---|---|---|---|---|
-| `c_coda_pov` | `s_coda` | `pov` | 5000 | not measured: the captures were not run (no display in the coding sandbox) |
-| `c_coda_tp` | `s_coda` | `s_coda_tp` | 5000 | not measured: the captures were not run (no display in the coding sandbox) |
+| `c_coda_pov` | `s_coda` | `pov` | 5000 | 5016 (301 frames at 60 fps) |
+| `c_coda_tp` | `s_coda` | `s_coda_tp` | 5000 | 5016 (301 frames at 60 fps) |
 
 Key moments (raw ms): 190 the jump; 550 the flag leaves the door; 840 the view turns down at the flag; 930 the cast; 1100 the hook on the flag; 3950 the ego hits the slope; 4190 the flag comes down; from about 4940 both nearly still.
 
@@ -420,15 +420,15 @@ Key moments (raw ms): 190 the jump; 550 the flag leaves the door; 840 the view t
 
 ## Stills
 
-Not viewed (captures not run). Each row says what it should show; the verdict is pending the shoot.
+Viewed at 1920x1080; each row says what it shows and the verdict.
 
 | capture | raw ms | should show | verdict |
 |---|---|---|---|
-| `c_coda_pov` | 600 | the flag in the air below and ahead | pending |
-| `c_coda_pov` | 1200 | the rope from the view down to the flag | pending |
-| `c_coda_pov` | 3000 | the flag on the rope, the slope coming up | pending |
-| `c_coda_tp` | 150 | the ego on the building's top | pending |
-| `c_coda_tp` | 1200 | the ego in the air with the rope to the flag | pending |
-| `c_coda_tp` | 4500 | ego and flag on the slope, joined by the rope | pending |
+| `c_coda_pov` | 600 | the flag in the air below and ahead | shows it |
+| `c_coda_pov` | 1200 | the rope from the view down to the flag | shows it |
+| `c_coda_pov` | 3000 | the flag on the rope, the slope coming up | shows it |
+| `c_coda_tp` | 150 | the ego on the building's top | shows it |
+| `c_coda_tp` | 1200 | the ego in the air with the rope to the flag | shows it |
+| `c_coda_tp` | 4500 | ego and flag on the slope, joined by the rope | shows it |
 
-Fallbacks, to apply if the stills need them: raise the `c_coda_tp` eye to z 165000 (x, y unchanged) if terrain or the building hides the ego at raw 150 or 4500; keep `c_coda_pov` as is if raw 1200 shows no rope or flag (the view pitched 74 degrees down sees only the body) and note it. None applied yet.
+Fallbacks, to apply if the stills need them: raise the `c_coda_tp` eye to z 165000 (x, y unchanged) if terrain or the building hides the ego at raw 150 or 4500; keep `c_coda_pov` as is if raw 1200 shows no rope or flag (the view pitched 74 degrees down sees only the body) and note it. Neither was needed.
