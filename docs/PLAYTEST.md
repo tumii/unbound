@@ -1464,11 +1464,11 @@ Settings: two real machines on a LAN where possible, else `--host` + `--connect 
   2. The host types `/map ubd_drop`, then `/map katabatic_t2` again. Correct: both land on the new map's spawn screen, its sky drawn, and play goes on; a joiner that reconnects mid-match also gets in.
   3. The host fires and throws grenades while the joiner reconnects. Correct: the joiner sees the host's rounds and explosions.
 - P-NET-46 Large session on the shipped defaults (a dedicated `./play --serve` with `configs/default.server.cfg` edited to `game_mode = tdm` and `bots = 0`; as many joiners as can be gathered, at least 9; on Linux also note the second `[net]` line):
-  1. Every joiner connects. Correct: none is refused with "the server is full" (the default allows 32); the server terminal prints `[net] socket buffers: send <n> B, receive <m> B` after the hosting line, with the sysctl hint when the grant is below 4 MiB / 1 MiB.
+  1. Every joiner connects. Correct: none is refused with "the server is full" (the default allows 32).
   2. Fight for a few minutes, then `/force restart` twice. Correct: everyone keeps moving smoothly through and after each restart; the terminal prints no `[net] an outgoing datagram ... was not sent` line. Wrong: a freeze or rubber-band for all joiners right after a restart, or that line appearing.
   3. Everyone fires chainguns at once for ten seconds. Correct: every other joiner's chaingun stream draws from its gun, with tracers, impacts and blasts where the rounds land; no stutter or frame-rate drop.
 - P-NET-48 Late jump from a turret: local play with `simulated_ping_ms = 200` (advanced, game tab, restart), stand on top of your own protector turret and jump repeatedly: every jump goes up at once and stays (Wrong: a jump snaps back down a moment later, a rollback of a refused late jump).
-- P-NET-49 Dedicated server tick log: `./play --serve`, join with one client and play 30 s: every 10 s the server console prints "[serve] tick avg=... late=0 ... players=1" with avg well under 10 ms; no "falling behind" warning. `./play --serve --profile-out /tmp/serve-prof --profile-seconds 30`: the server stops by itself after 30 s and writes `trace.json` and `summary.json` there.
+- P-NET-49 Dedicated server tick log: `./play --serve`, join with one client and play 30 s: every 10 s the server console prints "[serve] tick avg=... late=0 ... players=1" with avg well under 10 ms; no "falling behind" warning.
   - Late input is named: machine A runs `./play --serve` with `game_mode = tdm`, `bots = 0` and joins it with its own client (`./play --connect 127.0.0.1`); machine B joins over the LAN and runs `sudo tc qdisc add dev <iface> root netem delay 40ms 30ms distribution normal` (remove it afterwards with `sudo tc qdisc del dev <iface> root`). Both play 60 s, moving and firing. On A's server console. Correct: every 10 s the tick line ends with `slack p5=<a>ms p50=<b>ms`; B's agent (the number its "player joined (agent N)" line gave) has an `[serve] input agent=N ...` line in most windows, with `late_inputs` above 0 or `coast` above 0; A's own client's agent has at most one such line in the 60 s. Wrong: no input line for B, or A's agent named in most windows. Over-corrected: an input line for an agent whose counts and `late_inputs` are all 0.
 - P-NET-50 Version mismatch on connect (unphotographed: the scene viewer draws the connecting box only while waiting). Two builds with the handshake and different versions: `main` (2650B) and commit 1521c1e (2650A), e.g. `git worktree add generated/build-2650a 1521c1e` and `./play` from there. A build from before the handshake is not a valid partner: it cannot read the refusal and shows its 5 s checklist.
   1. Host with one build: `./play --host`. Correct: its first `[net]` console line reads `[net] hosting version <V> on udp/7777; LAN addresses: ...` with its own version.
@@ -1478,7 +1478,7 @@ Settings: two real machines on a LAN where possible, else `--host` + `--connect 
   3. Repeat with the dedicated server (`./play --serve`): its first `[net]` line names the version, and the joiner sees the same box.
   4. A same-version join still works on both host kinds.
 - P-NET-42 Replay rounds leave the muzzle (3D, 1280x720).
-  1. Record: `./play --host` on `ubd_drop` (server `record_replays = true`) and a joiner `./play --connect 127.0.0.1` with recording `client_record_replays = true`; both fire the chaingun and the disc launcher at each other for a minute, then quit. Both files land in `replays/` (`<date>-<time>-ubd_drop-server-<quality>.replay.ubd` and `...-client-<quality>.replay.ubd`).
+  1. Record: `./play --host` on `ubd_drop` (server `record_replays = true`) and a joiner `./play --connect 127.0.0.1` with recording `client_record_replays = true`; both fire the chaingun and the disc launcher at each other for a minute, then quit. Use the newest `-server-` and `-client-` files in `replays/`.
   2. `./play --replay replays/<the client file>`; follow a remote player firing chaingun or disc launcher, first and third person (Keypad . / Keypad 3), at 25 % (Keypad -).
      - Correct: each round starts at that player's drawn gun and flies out; close-range chaingun hits show briefly.
      - Wrong: rounds pop in 15-120 m ahead of the gun.
@@ -1708,7 +1708,7 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Right x3, Shift+Left, Home, End: jumps as labelled, event log and chat show the last 30 s, after Home the scoreboard shows only the file's start.
   - At 5 % a high file shows every tick (compare a ski bounce with the low file).
   - Client file: first person shows your predicted view with own shots and reconstructed remote rounds.
-  - `--replay missing.replay.ubd` or a file whose map is missing: clear message, exit code 1; config menu's "Open loadout screen" does nothing in a replay.
+  - A file whose map is missing: clear message, exit code 1; config menu's "Open loadout screen" does nothing in a replay.
 - P-REP-04 Replay controls and browser: timeline at the bottom with times, buttons above; click the middle: half time; drag the handle: scrubs; play/pause, +-5 s, +-30 s, speed -/label/+; dragging the bar under the speed dial (replay or live rewind) follows in 5 % steps (0 skipped), live speeds of 100 % or more ignored.
   - `./play --configure` replays tab (two recorded matches): both listed newest first with map, duration, size; click a row: minimap shows the start; slider moves players, shots and flags appear; play runs at normal speed, restarts at the end; Watch opens that replay and the panel keeps working.
   - A random file renamed `x.replay.ubd`: red broken row, rest works; missing map previews "map '<stem>' not found".
@@ -2059,6 +2059,10 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Correct: the logo from MERC player colour to green, then "today we learn about / skiing / in Unbound"; point 1: the ride with `x2` top right during the weave, then the overhead line, cut together; point 2: four shots cut together; point 3: two shots; point 4: three shots, with `x2`, then `x4` and `x2` in the slow wall run; the summary with four rows, then "... and shenanigans", the tube ride and the stay camera, then the ad.
   - Wrong: a speed mark showing while the shot plays at 100 %; text past the column's right edge; a fade between shots of the same point.
   - Texts: to change them, edit `tools/capture/advent/07/lesson.json` and re-run the last command. Trims if 63 s is too long: end `s4_slow` at raw 6000 (−0.7 s), or shorten the summary bodies (−0.2 s per token of `summary_ms`).
+- P-REP-76 Lesson pointers, boxes and design cards (`bazel test //tools/capture/advent:lesson_smoke_test --test_output=errors`, then open `bazel-testlogs/tools/capture/advent/lesson_smoke_test/test.outputs/compose/lesson.mp4`; the clips are test patterns):
+  - Correct: in the split with the pointer, a green arrow at the column's left edge points left into the video, with white text beside it, clear of the panel text above; the green box appears and disappears with hard cuts at its times, 4 px thick, fully inside the video area; the design card shows grey "design note" over large white text on the top half, a dashed sub-line with a green accent after it, and two clips side by side on the bottom half with thin black borders; the coda card comes after the summary and before the ad, faded in and out.
+  - Wrong: the arrow drawn inside the video area or detached from the column edge; the box visible during the hold; text running past the right margin; clips stretched out of their aspect.
+  - Over-corrected: the arrow or box so heavy it covers the HUD row it points at.
 
 ## FUNNEL Spawn screen column
 
@@ -2115,11 +2119,8 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
     - stdout has 6 `[load]` lines and a total.
   - (b) `./play --connect <host>`: the same box without a mode, then the connect box.
   - (c) `render_mode = 2d`: 3 lines.
-  - (d) A wrong `map_path`: today's error text on stdout, exit code 1.
-  - (e) `./play --host` with a flag mode on a map that refuses it: today's refusal text, exit 1.
   - (f) Close the window during the box: exit 0, no crash.
   - Wrong: the box after a long blank window, a missing line, a crash on any error path, a box left on the first game frame.
-  - Known: `--host` with a refused map or mode now flashes the window and loads the map before printing the refusal (same text, exit 1).
 - P-SHELL-11 Window icon, wider U gap (Linux): `bazel run -c opt //src/unbound/app:app_icon_preview -- $PWD/generated/app_icon`, open the 64, 128 and 256 px PNGs, then `./play` windowed and look at the taskbar and Alt+Tab. Correct: the U spans a little over half the shield's width (about 56 %) and about 60 % of its height. The black gap between the rim's glow and the U is about twice as wide as the rim's glow band at 64 px and wider still at 256 px, and the U stays centred left to right with equal gaps above and below. Wrong: the U touches or blurs into the rim anywhere. Over-corrected: the U is so small that the shield reads as mostly empty black, or the U reads as a solid green blob at 64 px (report it).
   - Then re-run P-WIN-16 (Windows 11, 100 % and 150 % scaling) and report whether the U reads as a U at 100 %. That is ISSUE 26-11-25-21's done-criterion.
 

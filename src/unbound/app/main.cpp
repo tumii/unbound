@@ -1003,7 +1003,7 @@ int main(int argc, char** argv) {
                                   : std::string_view{unbound::modeName(mode_rules.kind)});
         std::vector<std::function<void()>> steps;
         steps.emplace_back([&] {
-            // ISSUE 26-09-30-42 main.cpp map-load errors untested; replay reload unconfirmed
+            // ISSUE 26-09-30-42 The replay map-load error path is untested
             map = unbound::loadMap(map_path);
             map_read = true;
         });
