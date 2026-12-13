@@ -361,7 +361,7 @@ Verdicts from the third shoot (`c4_pov` unchanged since the second). Fallbacks a
 
 | capture | raw ms | should show | verdict |
 |---|---|---|---|
-| `c4_pov` | 600 | the F badge lit; the aim line ends in a red X beside the orb | F badge lit at 1324,1038,22,20; orb right of the crosshair; no aim help (fallback 1, ISSUE 26-12-13-09) |
+| `c4_pov` | 600 | the F badge lit; the aim line ends in a red X beside the orb | F badge lit at 1324,1038,22,20; orb right of the crosshair; no aim help (fallback 1) |
 | `c4_pov` | 1500 | the aim line ends in the orb | orb under the crosshair; no aim help (fallback 1) |
 | `c4_pov` | 3200 | the rope attached to the orb, the view swinging (the walk starts at raw about 2733) | holds: rope on the orb, view swinging, W lit |
 | `c4_pov` | 4900 | falling toward the roof, no rope | holds: mid-fall after the cut, rope gone, sky only; the clip ends before the landing, which `c4_tp` shows |
