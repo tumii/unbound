@@ -214,7 +214,7 @@ Fallbacks applied:
 
 # Point 3a and 3b: the arm key selects a light weapon, ballistic guidance (scenes 3a, 3b)
 
-`weapon.sh` builds them; `WEAPON_CHECKS_ONLY=1` stops after the checks. The time rule above holds. The captures need a display and have not been made; the raw lengths below are computed from the speed keys and the stills are unseen.
+`weapon.sh` builds them; `WEAPON_CHECKS_ONLY=1` stops after the checks. The time rule above holds. The raw lengths and stills below are measured on the captures of the first shoot, except `c3b_pov`, whose end moved afterwards (see the captures table).
 
 ## Scenes
 
@@ -247,13 +247,13 @@ Pattern checks on `s3a.trace`: `^event fire <i> [0-9]+ <body>$` for each agent (
 
 ## Captures and raw lengths
 
-All 1536x1080, config `config`. Measured raw lengths: not measured (no display in the coder's run).
+All 1536x1080, config `config`. Measured raw lengths from the first shoot; `c3b_pov` is to be re-measured after its end moved.
 
 | name | scene | track | rec ms | HUD | expected raw | measured raw | key moments (raw ms) |
 |---|---|---|---|---|---|---|---|
-| `c3a_pov` | `s3a` | `pov` | 0–2500 | `keys` | 2500 | not measured | F badge lit 290–439, `chaingun_s` current from 300, first round 1140 |
-| `c3a` | `s3a` | `s3a` | 500–4500 | `no` | 4000 | not measured | |
-| `c3b_pov` | `s3b` | `s3b_pov` | 400–10400 | `keys` | 7786 | not measured | low fire 874, touchdown 1304; mid fire 2358, touchdown 3088; high fire 3942, touchdown 4822; X look 4942, fire 5676, air burst 7686 |
+| `c3a_pov` | `s3a` | `pov` | 0–2500 | `keys` | 2500 | 2516 | F badge unlit at raw 100 and 250, lit from about 350 through the whole capture (the arm slot's selection keeps the cap lit after the 150 ms hold); `chaingun_s` current from 300, first round 1140 |
+| `c3a` | `s3a` | `s3a` | 500–4500 | `no` | 4000 | 4016 | |
+| `c3b_pov` | `s3b` | `s3b_pov` | 400–11100 | `keys` | 8486 | 7816 for 400–10400 (first shoot; the clip ended 4 frames into the air burst, which first shows at about raw 7740) | low fire 874, touchdown 1304; mid fire 2358, touchdown 3088; high fire 3942, touchdown 4822; X look 4942, fire 5676, air burst 7686; the end was moved to 11100 so the burst grows and fades on screen, at least 600 ms after it |
 
 ## Speed spans (`c3b_pov`, recording ms; ramps at their average speed)
 
@@ -275,11 +275,11 @@ All 1536x1080, config `config`. Measured raw lengths: not measured (no display i
 | 7100–7200 | ramp to 200 % |
 | 7200–8000 | 200 % |
 | 8000–8100 | ramp to 100 % |
-| 8100–10400 | 100 % |
+| 8100–11100 | 100 % |
 
 ## F badge
 
-`c3a_pov`'s F badge rectangle is `1324,1038,22,20`, as measured in `c1a_pov`; not re-checked on the still (no display).
+`c3a_pov`'s F badge rectangle is `1324,1038,22,20`, as measured in `c1a_pov`; re-checked on `c3a_pov` at raw 350 and `c3b_pov` at raw 900 and 5200: holds. The badge is lit from about raw 350 through the whole of both captures.
 
 ## Camera of `c3a`
 
@@ -289,19 +289,19 @@ Fallbacks (apply only if the still shows the fault):
 - near suits cut at the right edge: both look points 2 m further right (3 m right of the line);
 - the eye inside a bridge railing: both eyes 6 m left of the line (E(s) = P(s) + 6 L), z kept.
 
-Fallbacks applied: none; the stills were not seen.
+Fallbacks applied: none needed (no suit cut at the right edge at raw 800 and 3200; the camera is never inside a railing).
 
 ## Stills
 
-To be judged when the captures are made.
+Verdicts are from the first shoot. The `c3b_pov` burst still is re-judged after the reshoot.
 
-| capture | raw ms | should show |
-|---|---|---|
-| `c3a_pov` | 350 | the F badge lit at `1324,1038,22,20`, the arm row current |
-| `c3a_pov` | 1800 | the chaingun firing from the arm |
-| `c3a` | 800 | at least four suits in frame, firing to the right |
-| `c3a` | 3200 | the last two suits in frame, firing |
-| `c3b_pov` | 900 | the laser beam on the deck, the crosshair tilted below centre |
-| `c3b_pov` | 1304 | the grenade at the beam's end on the deck |
-| `c3b_pov` | 5200 | the X in place of the crosshair's centre tick |
-| `c3b_pov` | 7686 | the burst in the air short of the laser's end |
+| capture | raw ms | should show | verdict |
+|---|---|---|---|
+| `c3a_pov` | 350 | the F badge lit at `1324,1038,22,20`, the arm row current | holds |
+| `c3a_pov` | 1800 | FIRE lit and the tracers reaching the crosshair from the top; the chaingun itself is not in view in first person (it rides the over-shoulder arm) | differs: the chaingun is not visible in first person |
+| `c3a` | 800 | at least four suits in frame, firing to the right | holds |
+| `c3a` | 3200 | the last two suits in frame, firing | holds |
+| `c3b_pov` | 900 | the laser beam on the deck, the crosshair tilted below centre | holds |
+| `c3b_pov` | 1304 | the grenade at the beam's end on the deck | holds |
+| `c3b_pov` | 5200 | the X in place of the crosshair's centre tick | holds |
+| `c3b_pov` | the burst's peak, to be measured from frames after the reshoot (the burst first shows at about raw 7740) | the burst in the air short of the laser's end | re-judge after the reshoot |
