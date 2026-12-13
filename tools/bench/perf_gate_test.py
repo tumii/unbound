@@ -14,6 +14,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+import unittest.mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import perf_gate  # noqa: E402
@@ -239,6 +240,99 @@ class DrewEveryFrameTest(unittest.TestCase):
 
     def test_zero_frames_is_false(self):
         self.assertFalse(perf_gate.drew_every_frame(render_summary(0, 0)))
+
+
+STUB = """#!/usr/bin/env python3
+import json, os, sys
+out = sys.argv[sys.argv.index("--out") + 1]
+frames = int(sys.argv[sys.argv.index("--bench-frames") + 1])
+if os.environ.get("STUB_DEVICE"):
+    print("[render] GPU device: " + os.environ["STUB_DEVICE"], file=sys.stderr)
+os.makedirs(os.path.join(out, "bench"), exist_ok=True)
+scope = {"name": "render.world", "frames_with": frames, "per_frame_us": {"mean": 1.0}}
+with open(os.path.join(out, "bench", "summary.json"), "w") as handle:
+    json.dump({"threads": [{"name": "main", "frames": frames, "frame_us": {"mean": 2.0},
+                            "scopes": [scope]}]}, handle)
+sys.exit(int(os.environ.get("STUB_EXIT", "0")))
+"""
+
+
+class RenderSuiteRunOnceTest(unittest.TestCase):
+    """render_suite's run_once against a stub scene_viewer that prints STUB_DEVICE and exits
+    STUB_EXIT."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        stub = os.path.join(self.dir, "scene_viewer")
+        with open(stub, "w", encoding="utf-8") as handle:
+            handle.write(STUB)
+        os.chmod(stub, 0o755)
+        patches = [unittest.mock.patch.object(perf_gate, "SCENE_VIEWER", stub),
+                   unittest.mock.patch.dict(os.environ, {"STUB_DEVICE": "", "STUB_EXIT": "0"})]
+        for patch in patches:
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.addCleanup(shutil.rmtree, self.dir)
+
+    def run_once(self, suite, device, exit_code=0):
+        os.environ["STUB_DEVICE"] = device
+        os.environ["STUB_EXIT"] = str(exit_code)
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            result = suite.run_once("empty", os.path.join(self.dir, "out"))
+        return result, err.getvalue()
+
+    def test_matching_device_returns_the_summary(self):
+        result, _ = self.run_once(perf_gate.render_suite("dgpu"), RX)
+        self.assertTrue(perf_gate.drew_every_frame(result))
+
+    def test_wrong_gpu_refuses_with_3(self):
+        with self.assertRaises(perf_gate.Refusal) as caught:
+            self.run_once(perf_gate.render_suite("dgpu"), IGPU)
+        self.assertEqual(caught.exception.code, 3)
+
+    def test_device_other_than_baseline_refuses_with_3(self):
+        other = RX.replace("(radv)", "(other driver)")
+        suite = perf_gate.render_suite("dgpu", expected_device=other)
+        with self.assertRaises(perf_gate.Refusal) as caught:
+            self.run_once(suite, RX)
+        self.assertEqual(caught.exception.code, 3)
+
+    def test_baseline_mismatch_message_names_baseline_and_both_devices(self):
+        other = RX.replace("(radv)", "(other driver)")
+        suite = perf_gate.render_suite("dgpu", expected_device=other, baseline_name="dev-dgpu")
+        with self.assertRaises(perf_gate.Refusal) as caught:
+            self.run_once(suite, RX)
+        message = str(caught.exception)
+        for part in ("dev-dgpu", other, RX):
+            self.assertIn(part, message)
+
+    def test_zero_exit_without_device_line_refuses_with_3(self):
+        with self.assertRaises(perf_gate.Refusal) as caught:
+            self.run_once(perf_gate.render_suite("igpu"), "")
+        self.assertEqual(caught.exception.code, 3)
+        self.assertIn("no device line", str(caught.exception))
+
+    def test_failing_run_without_device_line_returns_none(self):
+        result, _ = self.run_once(perf_gate.render_suite("igpu"), "", exit_code=1)
+        self.assertIsNone(result)
+
+    def test_failing_run_on_right_device_returns_none(self):
+        result, _ = self.run_once(perf_gate.render_suite("igpu"), IGPU, exit_code=1)
+        self.assertIsNone(result)
+
+    def test_warm_up_returns_the_device(self):
+        os.environ["STUB_DEVICE"] = IGPU
+        work = os.path.join(self.dir, "work")
+        self.assertEqual(perf_gate.render_suite("igpu").warm_up(work), IGPU)
+
+    def test_warm_up_failure_refuses_with_4(self):
+        os.environ["STUB_DEVICE"] = IGPU
+        os.environ["STUB_EXIT"] = "1"
+        with self.assertRaises(perf_gate.Refusal) as caught, \
+                contextlib.redirect_stderr(io.StringIO()):
+            perf_gate.render_suite("igpu").warm_up(os.path.join(self.dir, "work"))
+        self.assertEqual(caught.exception.code, 4)
 
 
 class MainTest(unittest.TestCase):
