@@ -47,8 +47,8 @@ namespace unbound::app {
 ///   k_up_jump || k_up_jump_jet`; `down` = `k_down || k_ski_down`; `ski` = `k_ski || k_ski_down`;
 ///   `jet` = `k_jet || k_up_jump_jet`; `move_left/right/forward/back` = `k_move_left/
 ///   k_move_right/k_move_forward/k_move_back`; `fire` = `k_fire`; `reload` = `k_reload`; `mark` =
-///   `k_marker_laser`. Every other action (`k_attach`, `k_throw`, melee, weapon, view, FOV and
-///   trajectory keys) is ignored. Pure.
+///   `k_marker_laser`; `arm` = `k_throw || k_weapon_slot_arm`. Every other action (`k_attach`,
+///   melee, the numbered weapon slots, view, FOV and trajectory keys) is ignored. Pure.
 [[nodiscard]] HudKeyLevels hudKeyLevelsFromActionLevels(ActionLevels const& levels);
 
 /// \brief `HudKeyLevels` off a `PlayerInputState`, for a caller that drives the sim without the
@@ -56,9 +56,10 @@ namespace unbound::app {
 /// \detail By effect, as far as the input shows it: `up = controls.thrust_z > 0`, `jump =
 ///   intents.jump_pressed`, `down = controls.thrust_z < 0`, `ski = controls.ski_held`, `jet =
 ///   controls.jet_held`, `move_*` copy the same-named controls, `fire = controls.fire_held`,
-///   `reload = intents.reload_pressed`, `mark = controls.laser_held`. `attach_held`,
-///   `dash_pressed`, throw/switch edges and the view angles are ignored. A default-constructed
-///   input yields all-false levels. Pure.
+///   `reload = intents.reload_pressed`, `mark = controls.laser_held`, `arm =
+///   intents.throw_held || intents.select_slot == InventorySlot::k_arm`. `attach_held`,
+///   `dash_pressed`, a `select_slot` naming any other slot and the view angles are ignored. A
+///   default-constructed input yields all-false levels. Pure.
 [[nodiscard]] HudKeyLevels hudKeyLevelsFromInput(PlayerInputState const& input);
 
 /// \brief The followed agent's recorded keys in a replay, for the `keymap` element.
