@@ -29,3 +29,14 @@ py_test(
     target_compatible_with = ["@platforms//os:linux"],
     deps = [":import_t2_voices"],
 )
+
+# shape, FACTIONS, main's exit code without kokoro_onnx, and the three shipped faction packs.
+py_test(
+    name = "generate_standin_test",
+    srcs = ["generate_standin_test.py"],
+    data = ["//sounds:voice_samples"],
+    legacy_create_init = False,
+    main = "generate_standin_test.py",
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [":generate_standin"],
+)
