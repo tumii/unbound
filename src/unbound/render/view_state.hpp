@@ -115,6 +115,9 @@ struct HudKeyLevels {
     bool fire = false;    ///< FIRE
     bool reload = false;  ///< RELOAD
     bool mark = false;    ///< MARK: the marker laser key
+    /// The arm key: the throw key, or the key that selects the arm slot. No `keymap` cap reads it;
+    /// the `weapons` element lights its arm row's key cap from it (render/hud.hpp).
+    bool arm = false;
 };
 
 /// \brief Display names for the keys the `keymap` HUD element's caps show, one per
