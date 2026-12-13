@@ -28,10 +28,10 @@ void appendTag(std::vector<std::uint8_t>* bytes, char const (&tag)[5]) {
 
 }  // namespace
 
-CaptureAudio::CaptureAudio(int sample_rate, VoiceSampleBank const& samples,
-                           SoundKindVolumes volumes, float master_gain)
+CaptureAudio::CaptureAudio(int sample_rate, VoiceBanks const& banks, SoundKindVolumes volumes,
+                           float master_gain)
     : m_sample_rate(sample_rate),
-      m_mixer(sample_rate, samples),
+      m_mixer(sample_rate, banks),
       m_volumes(volumes),
       m_master_gain(master_gain) {}
 

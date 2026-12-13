@@ -1134,15 +1134,19 @@ int main(int argc, char** argv) {
     };
     unbound::SnapshotBuffer<unbound::SoundKindVolumes> kind_volumes_buffer;
     kind_volumes_buffer.publish(kind_volumes_of(config));
-    unbound::VoiceSampleBank const voice_samples =
-        unbound::app::loadVoicePack(unbound::platform::runtimeSearchRoots(), config.voice_pack)
-            .bank;
+    unbound::VoiceBanks const voice_banks = [&] {
+        unbound::VoiceBanks banks;
+        banks.fill(
+            unbound::app::loadVoicePack(unbound::platform::runtimeSearchRoots(), config.voice_pack)
+                .bank);
+        return banks;
+    }();
     // A capture mixes its own audio offline (CaptureRun), so it starts no sound thread.
     std::jthread sound_thread;
     if (!capture_mode) {
         sound_thread =
             std::jthread(unbound::runSoundThread, &sound_queue, &listener_buffer, &scene_queue,
-                         &master_volume_buffer, &kind_volumes_buffer, &voice_samples);
+                         &master_volume_buffer, &kind_volumes_buffer, &voice_banks);
     }
     // Mutable: tracks the last volume PUBLISHED to the sound thread (see
     // master_volume_buffer above), so the render loop can detect a config-menu
@@ -1236,7 +1240,7 @@ int main(int argc, char** argv) {
             if (capture_mode) {
                 capture_run.emplace(*capture_options, std::move(*replay_reader),
                                     std::filesystem::path(net.replay_path).filename().string(),
-                                    voice_samples, kind_volumes_of(config),
+                                    voice_banks, kind_volumes_of(config),
                                     volume_gain(config.master_volume_percent),
                                     capture_track ? capture_track->speed_keys
                                                   : std::vector<unbound::replay::SpeedKey>{});

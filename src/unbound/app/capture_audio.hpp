@@ -18,10 +18,10 @@ namespace unbound::app {
 ///   collected in memory instead of an SDL device.
 class CaptureAudio {
    public:
-    /// \brief A mixer at `sample_rate` over `samples`, with `volumes` per cue kind and
+    /// \brief A mixer at `sample_rate` over `banks`, with `volumes` per cue kind and
     ///   `master_gain` on every rendered value; nothing rendered yet.
     /// \pre sample_rate >= 100; master_gain >= 0.
-    CaptureAudio(int sample_rate, VoiceSampleBank const& samples, SoundKindVolumes volumes,
+    CaptureAudio(int sample_rate, VoiceBanks const& banks, SoundKindVolumes volumes,
                  float master_gain);
 
     /// \brief Mixes the next `samples` frames and appends them.
