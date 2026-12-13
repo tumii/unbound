@@ -32,6 +32,10 @@ class GpuContext {
     /// \pre An ImGui context already exists (`ImGui::CreateContext`).
     /// \throws std::runtime_error if the device cannot be created, the window cannot be claimed or
     ///   a bloom GPU object cannot be created.
+    /// \detail Prints `[render] GPU device: <name> (<driver>)` to stderr, the device's SDL name and
+    ///   driver properties ("?" when absent). With gpuSyncRequested(getenv(k_gpu_sync_env)) it also
+    ///   prints `[render] GPU frames synchronous (UNBOUND_GPU_SYNC): each frame waits for its own
+    ///   GPU work` and every renderFrame waits.
     explicit GpuContext(SDL_Window* window);
     ~GpuContext();
 
@@ -91,6 +95,12 @@ class GpuContext {
     ///   `scene_upload` runs on the frame's command buffer after the ImGui upload and before pass
     ///   1 begins, exactly when `scene_draw` runs (`scene_draw` non-empty and the depth texture
     ///   available); an empty `scene_upload` is skipped.
+    ///
+    ///   With synchronous frames on (constructor), a frame that submits its scene (not the
+    ///   screenshot path, which already waits, and not a skipped frame) submits with a fence and
+    ///   waits for it inside the profile scope `render.gpu_wait`, nested in `render.submit`; a null
+    ///   fence skips the wait. Without it the command buffer is submitted and the call returns at
+    ///   once.
     void renderFrame(SDL_FColor clear_color, float glow_strength, SceneDraw const& scene_draw = {},
                      std::vector<std::uint8_t>* screenshot_out = nullptr,
                      SceneUpload const& scene_upload = {});
@@ -116,6 +126,8 @@ class GpuContext {
 
     SDL_Window* m_window = nullptr;
     SDL_GPUDevice* m_device = nullptr;
+    /// \brief Whether every scene-submitting renderFrame waits for its GPU work (k_gpu_sync_env).
+    bool m_sync_frames = false;
     SDL_GPUTexture* m_depth_texture = nullptr;
     std::uint32_t m_depth_width = 0;
     std::uint32_t m_depth_height = 0;
