@@ -4,7 +4,8 @@
 # Runs a profiler around a canned bench scenario or the client, built with --config=profile
 # (symbols, frame pointers, the default -O2).
 # usage: tools/profile.sh <perf|callgrind> <out_dir> <scenario-name|play> [args...]
-#   perf      perf record -F 999 --call-graph fp; writes <out>/perf.data, <out>/perf_report.txt and
+#   perf      perf record -e cycles:u --user-callchains -F 999 --call-graph fp (user-space events and
+#             callchains only, which perf_event_paranoid 2 allows); writes <out>/perf.data, <out>/perf_report.txt and
 #             <out>/perf.script (open at https://profiler.firefox.com, or `perf report -i`).
 #   callgrind valgrind --tool=callgrind around the bench only; writes <out>/callgrind.out and
 #             <out>/callgrind_report.txt (open with kcachegrind).
@@ -55,7 +56,7 @@ fi
 mkdir -p "$out"
 
 if [[ $tool == perf ]]; then
-    prefix="perf record -F 999 --call-graph fp -o $out/perf.data --"
+    prefix="perf record -e cycles:u --user-callchains -F 999 --call-graph fp -o $out/perf.data --"
 else
     prefix="valgrind --tool=callgrind --callgrind-out-file=$out/callgrind.out"
 fi
