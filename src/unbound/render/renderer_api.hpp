@@ -502,7 +502,7 @@ struct FrameScene {
     std::vector<TrajectoryTube> trajectory_tubes;
     std::vector<MarkerBeam> marker_beams;
     // The grapple aim help, owned like trajectory_tubes: the predicted flight and hit orb while the
-    // ego charges a grapple. 3D only.
+    // ego, or the agent a spectator camera follows in first person, charges a grapple. 3D only.
     std::optional<GrappleAimOverlay> grapple_aim;
     /// The agents (ego or not) whose current shoulder weapon (large carrier or arm) is drawn tilted
     /// onto its ballistic launch this frame, at most one entry per agent id

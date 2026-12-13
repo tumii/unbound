@@ -2320,6 +2320,9 @@ int main(int argc, char** argv) {
             preview_frame.knowledge = out.frame.scene.knowledge;
             preview_frame.held = out.controls.input.controls;
             preview_frame.show_path = out.controls.trajectory_preview_on;
+            if (scene.follow_active) {
+                preview_frame.first_person_follow = unbound::app::crosshairOwner(scene);
+            }
             phase.emplace("main.previews");
             if (view->round_epoch != overlays_epoch || map_changed) {
                 overlays.reset();
