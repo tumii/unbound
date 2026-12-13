@@ -1019,6 +1019,35 @@ ArcSectionNearest arcSectionNearest(ArcSection const& sec, double s, double bz, 
     return out;
 }
 
+/// \brief How far past the capsule radius a segment must stay from an arc's annulus band before
+///   capsuleArcOverlap skips its section solve: far above the rounding of either computation
+///   (about 1e-10 mm at 1 km from the arc), far below anything a body or round can resolve.
+constexpr double k_arc_band_margin_mm = 1e-3;
+
+/// \brief Whether every point of the vertical segment at in-plane coordinate s, z over [bz, tz],
+///   at perpendicular offset w from the section's plane, lies at least `reach_mm` from the annulus
+///   band r_lo <= hypot(s, z) <= r_hi (the sweep ignored).
+/// \pre bz <= tz, r_lo <= r_hi, reach_mm >= 0.
+/// \detail hypot(s, z) over the segment runs from rho_min (at the z nearest 0) to rho_max (at the
+///   end farther from 0), so the in-plane distance to the band is rho_min - r_hi when the segment
+///   lies wholly outside, r_lo - rho_max when wholly inside the bore, else 0; w adds in quadrature.
+///   Every solid point of an arc's section (shells, straight cuts, rounded lips) lies in that band,
+///   so a true result means the section solve could only report a miss.
+bool segmentClearOfAnnulus(double r_lo, double r_hi, double s, double bz, double tz, double w,
+                           double reach_mm) {
+    double const z_min_abs = (bz <= 0.0 && tz >= 0.0) ? 0.0 : std::min(std::abs(bz), std::abs(tz));
+    double const z_max_abs = std::max(std::abs(bz), std::abs(tz));
+    double const rho_min = std::sqrt(s * s + z_min_abs * z_min_abs);
+    double const rho_max = std::sqrt(s * s + z_max_abs * z_max_abs);
+    double d = 0.0;
+    if (rho_min > r_hi) {
+        d = rho_min - r_hi;
+    } else if (rho_max < r_lo) {
+        d = r_lo - rho_max;
+    }
+    return d * d + w * w >= reach_mm * reach_mm;
+}
+
 }  // namespace
 
 // A thick-walled pipe: the annular sector between `r_lo` and `r_hi` over the
@@ -1037,12 +1066,19 @@ bool capsuleArcOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& c
     double const cy = std::clamp(a.py, -y_half, y_half);
     bool const level = arc.slope == 0.0;
     double const lift = level ? 0.0 : arc.slope * cy;
+    ArcSection const sec = arcSectionOf(arc);
+    double const radius_mm = radius.numerical_value_in(mm);
+    // Every solid point of the section lies in its annulus band, so a capsule axis that stays a
+    // radius (plus the margin) away from the band cannot touch the pipe: skip the section solve.
+    if (segmentClearOfAnnulus(sec.r_lo, sec.r_hi, a.px, a.bz - lift, a.tz - lift, a.py - cy,
+                              radius_mm + k_arc_band_margin_mm)) {
+        return false;
+    }
     ArcSectionNearest const near =
-        level ? arcSectionNearest(arcSectionOf(arc), a.px, a.bz, a.tz, a.py - cy)
-              : arcSectionNearest(arcSectionOf(arc), a.px, a.bz - lift, a.tz - lift, a.py - cy);
+        level ? arcSectionNearest(sec, a.px, a.bz, a.tz, a.py - cy)
+              : arcSectionNearest(sec, a.px, a.bz - lift, a.tz - lift, a.py - cy);
 
     double const dist = std::sqrt(near.dist2);
-    double const radius_mm = radius.numerical_value_in(mm);
     bool const inside = near.inside && std::abs(a.py) <= y_half;
     if (!inside && dist >= radius_mm) return false;
 
