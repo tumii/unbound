@@ -1,10 +1,12 @@
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
-"""Builds a two-point learning video with a two-clip outro from generated captures and checks it with ffprobe.
+"""Builds a two-point learning video with a two-clip outro, and a lesson with a pointer, a box, a
+design segment and a coda, from generated captures and checks them with ffprobe.
 
 Skips when ffmpeg, ffprobe or rsvg-convert is not on the PATH. The finished mp4 and the work
 dir's PNGs are copied to $TEST_UNDECLARED_OUTPUTS_DIR when it is set; with LESSON_SMOKE_KEEP
-set to a directory, the run happens there and is kept.
+set to a directory, the run happens there and is kept. The compose lesson's mp4 and PNGs go to
+the compose/ subdirectory of both.
 """
 
 import contextlib
@@ -120,6 +122,34 @@ def lesson_file():
     }  # fmt: skip
 
 
+COMPOSE_BOX = (300, 300, 400, 200)
+
+
+def compose_lesson_file():
+    x, y, w, h = COMPOSE_BOX
+    design = {"design": {"heading": "why it works",
+                         "lines": ["Ground effect",
+                                   {"text": "more lift", "level": 1, "accent": "near the floor"}]},
+              "left": {"file": "b.mp4", "in_ms": 0}, "right": {"file": "c.mp4", "in_ms": 200},
+              "duration_ms": 1500}
+    return {
+        "logo_from": "core.effect",
+        "kicker": "today we learn about",
+        "title": "jetting",
+        "points": ["ground effect"],
+        "segments": [
+            {"split": "a.mp4", "in_ms": 0, "out_ms": 1800, "point": 1,
+             "body": "higher near the floor",
+             "pointers": [{"y": 600, "text": ["flag replaces", "equipped"]}],
+             "boxes": [{"x": x, "y": y, "w": w, "h": h, "from_ms": 300, "to_ms": 900}]},
+            design,
+        ],
+        "summary_ms": 2000,
+        "summary": [{"key": "ground effect", "body": "more lift near the floor"}],
+        "coda": [dict(design, duration_ms=1200)],
+    }  # fmt: skip
+
+
 @unittest.skipUnless(
     shutil.which("ffmpeg") and shutil.which("ffprobe") and shutil.which("rsvg-convert"),
     "needs ffmpeg, ffprobe and rsvg-convert",
@@ -212,6 +242,85 @@ class LessonSmokeTest(unittest.TestCase):
                 for png in work.glob("*.png"):
                     shutil.copyfile(png, os.path.join(outputs, png.name))
 
+
+    def test_compose_lesson_with_pointer_box_design_and_coda(self):
+        """A split with a pointer and a box, a design segment and a one-entry coda."""
+        keep = os.environ.get("LESSON_SMOKE_KEEP")
+        with contextlib.ExitStack() as stack:
+            if keep:
+                root = pathlib.Path(keep) / "compose"
+                root.mkdir(parents=True, exist_ok=True)
+            else:
+                root = pathlib.Path(stack.enter_context(tempfile.TemporaryDirectory()))
+            sections, work, out = root / "sections", root / "work", root / "final" / "out.mp4"
+            lessons = root / "lessons"
+            for d in (sections, work, lessons / "07"):
+                d.mkdir(parents=True, exist_ok=True)
+            bx, by, bw, bh = COMPOSE_BOX
+            # Black under and around the box so its outline shows against it.
+            dark = f"drawbox=x={bx - 20}:y={by - 20}:w={bw + 40}:h={bh + 40}:color=black:t=fill"
+            make_capture(sections / "a.mp4", "1536x1080", dark)
+            for name in ("b.mp4", "c.mp4"):
+                make_capture(sections / name, "1280x720")
+            data = compose_lesson_file()
+            (lessons / "07" / "lesson.json").write_text(json.dumps(data))
+            series = root / "series.json"
+            shutil.copyfile(SERIES, series)
+            stack.enter_context(unittest.mock.patch.object(assemble, "SERIES_PATH", series))
+            stack.enter_context(unittest.mock.patch.object(lesson, "LESSON_ROOT", lessons))
+            printed = io.StringIO()
+            with contextlib.redirect_stdout(printed):
+                code = lesson.main(["07", "--sections", str(sections), "--work", str(work),
+                                    "--out", str(out)])
+            self.assertEqual(code, 0, printed.getvalue())
+
+            outputs = os.environ.get("TEST_UNDECLARED_OUTPUTS_DIR")
+            if outputs:
+                target = pathlib.Path(outputs) / "compose"
+                target.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(out, target / "lesson.mp4")
+                for png in work.glob("*.png"):
+                    shutil.copyfile(png, target / png.name)
+
+            timing = assemble.load_series(series)["timing"]
+            split, design, coda = data["segments"][0], data["segments"][1], data["coda"][0]
+            segment_ms = [split["out_ms"] - split["in_ms"], design["duration_ms"]]
+            coda_ms = [coda["duration_ms"]]
+            expected = lesson.expected_length_ms(timing, data, segment_ms, coda_ms=coda_ms)
+            self.assertGreater(expected, lesson.expected_length_ms(timing, data, segment_ms))
+            duration_ms = float(probe(out, "format=duration")[0]) * 1000
+            self.assertLessEqual(abs(duration_ms - expected), 17, (duration_ms, expected))
+            self.assertEqual(probe(out, "stream=width,height", "v:0"), ["1920", "1080"])
+            for name in ("segment_2.mp4", "coda_1.mp4"):
+                with self.subTest(clip=name):
+                    self.assertEqual(probe(work / name, "stream=width,height", "v:0"),
+                                     ["1920", "1080"])
+            self.assertTrue((work / "design_2.png").is_file())
+            self.assertTrue((work / "coda_design_1.png").is_file())
+
+            # The coda plays between the summary and the ad.
+            clips = json.loads((work / "assembly.json").read_text())["clips"]
+            names = [pathlib.Path(c.get("file") or c.get("image")).stem for c in clips]
+            self.assertEqual(names[-3:], ["summary", "coda_1", "ad"])
+
+            segment = work / "segment_1.mp4"
+            # The pointer's triangle tip sits at the panel's left edge (frame x 1536) at y.
+            y = split["pointers"][0]["y"]
+            self.assertTrue(any(v >= 100 for v in frame(segment, 0.5, (1536, y - 1, 4, 3))))
+            self.assertFalse(any(v >= 100 for v in frame(segment, 0.5, (1536, y - 40, 4, 3))))
+            # The box shows only within its span (from 300 to 900 ms of the split's clock).
+            area = (bx - 10, by - 10, bw + 20, bh + 20)
+            self.assertTrue(any(v >= 100 for v in frame(segment, 0.6, area)))
+            for t in (0.1, 1.4):
+                with self.subTest(t=t):
+                    self.assertFalse(any(v >= 100 for v in frame(segment, t, area)))
+            # The design segment: text on the top half, the two clips on the bottom half.
+            top = frame(work / "segment_2.mp4", 0.5, (0, 0, 1920, 540))
+            self.assertTrue(any(v >= 200 for v in top))
+            for x in (0, 960):
+                with self.subTest(side=x):
+                    half = frame(work / "segment_2.mp4", 0.5, (x + 100, 640, 760, 340))
+                    self.assertGreater(sum(half) / len(half), 20)
 
 if __name__ == "__main__":
     unittest.main()
