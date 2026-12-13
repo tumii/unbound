@@ -658,6 +658,27 @@ struct SceneScript {
     ///   no bench frames. scene_trace and bench parse and ignore it. A capture that cannot be
     ///   written exits 5.
     std::optional<int> bench_frames;
+    /// `--bench-from <ms>`: from the tick at `<ms>` (tick `<ms>` / k_scene_tick_ms) through the
+    ///   run's last tick (`lastSceneTick`), scene_viewer renders each stepped tick once as one
+    ///   frame of a "main" thread profile. The frame contains that tick's render_tick only: the
+    ///   sim step, the presentation fold, the knowledge tracker and the trace stay outside every
+    ///   frame. The GPU frames are synchronous (UNBOUND_GPU_SYNC=1 is set for its own process
+    ///   before the renderer boots). The profile is written with profile::writeCapture to
+    ///   `<out>/bench/` (summary.json, trace.json; source "scene_viewer"), as for
+    ///   `--bench-frames`. The ticks before `<ms>` are rendered untimed and serve as the warm-up.
+    ///   `<ms>` is an integer that is a multiple of k_scene_tick_ms and at least
+    ///   k_scene_bench_warmup_frames * k_scene_tick_ms, else the parse error
+    ///   `"invalid --bench-from '<v>'"`. Repeated: the last one wins. Checked after the whole argv,
+    ///   in this order:
+    ///   - together with `--bench-frames`: `"--bench-from and --bench-frames both given"`;
+    ///   - when any `--at` time is >= `<ms>`: `"--at <m> is inside the --bench-from window"`, with
+    ///     `<m>` the smallest such time.
+    ///   nullopt (absent): no per-tick bench. scene_trace and bench parse and ignore it.
+    ///   scene_viewer exits 2 with
+    ///   `scene_viewer: --bench-from <ms> is past the last tick (<t> ms)`,
+    ///   `<t>` = lastSceneTick * k_scene_tick_ms, when `<ms>` / k_scene_tick_ms > lastSceneTick.
+    ///   It does so before the renderer boots. A capture that cannot be written exits 5.
+    std::optional<std::int64_t> bench_from_ms;
     /// `--knowledge`: the scene's HUD follows the knowledge of agents[0]'s side
     ///   (`knowledgeSideFor(true, agents[0] id, agents[0] team)`), stepped every tick over the
     ///   stepped world by a `visibility::KnowledgeTracker` and passed to the frame scene (corner
@@ -771,6 +792,7 @@ struct SceneScript {
 ///   `SceneScript::third_port`), `--flag-ahead <mm>` (a positive number, else `"invalid
 ///   --flag-ahead '<v>'"`), `--verify-determinism`, `--predict <i>`, `--laser` (no value),
 ///   `--gpu-debug` (no value), `--bench-frames <N>` (see `SceneScript::bench_frames`),
+///   `--bench-from <ms>` (see `SceneScript::bench_from_ms`),
 ///   `--knowledge` (no value), a `<i>:` prefix on a `--do` element (targets `agents[i]`; absent =
 ///   `agents[0]`), the `aim_at:<i>` action, the `aim_lead:<i>[:<lag_ms>]` action and `--digest
 ///   <path>|-` (see `SceneScript::digest_path`). On success, `shots_ms` comes back sorted ascending
