@@ -254,6 +254,44 @@ TEST(BuildSceneSetupTest, StagingOneAgentLeavesTheOthersFull) {
     EXPECT_LT(setup.world.agents[0].live.vitals.armor, base.world.agents[0].live.vitals.armor);
 }
 
+// shield_pct: llround(spawned x pct / 100) per suit, with the regen gate closed at world.tick.
+TEST(BuildSceneSetupTest, ShieldPercentScalesEachSuitsSpawnedShieldAndStampsLastDamage) {
+    for (unbound::suit::SuitType const suit :
+         {unbound::suit::SuitType::k_light, unbound::suit::SuitType::k_medium,
+          unbound::suit::SuitType::k_heavy}) {
+        SceneScript full;
+        full.agents.resize(2);
+        full.agents[1].suit = suit;
+        SceneSetup const base = buildSceneSetup(full, flatFloor(), GameConfig{});
+        auto const& base_vitals = base.world.agents[1].live.vitals;
+        ASSERT_GT(base_vitals.shield, 0);
+        for (int const pct : {0, 37, 100}) {
+            SceneScript staged = full;
+            staged.agents[1].shield_pct = pct;
+            SceneSetup const setup = buildSceneSetup(staged, flatFloor(), GameConfig{});
+            auto const& vitals = setup.world.agents[1].live.vitals;
+            EXPECT_EQ(vitals.shield, std::llround(base_vitals.shield * pct / 100.0))
+                << static_cast<int>(suit) << " " << pct;
+            ASSERT_TRUE(vitals.last_damage.has_value()) << static_cast<int>(suit) << " " << pct;
+            EXPECT_EQ(*vitals.last_damage, setup.world.tick);
+            EXPECT_EQ(vitals.armor, base_vitals.armor);
+            EXPECT_EQ(vitals.energy, base_vitals.energy);
+        }
+    }
+}
+
+TEST(BuildSceneSetupTest, AgentWithoutShieldKeyKeepsSpawnedShieldAndNoDamageTime) {
+    SceneScript script;
+    script.agents.resize(2);
+    SceneSetup const base = buildSceneSetup(script, flatFloor(), GameConfig{});
+    EXPECT_FALSE(base.world.agents[0].live.vitals.last_damage.has_value());
+    EXPECT_FALSE(base.world.agents[1].live.vitals.last_damage.has_value());
+    script.agents[0].shield_pct = 20;
+    SceneSetup const setup = buildSceneSetup(script, flatFloor(), GameConfig{});
+    EXPECT_EQ(setup.world.agents[1].live.vitals.shield, base.world.agents[1].live.vitals.shield);
+    EXPECT_FALSE(setup.world.agents[1].live.vitals.last_damage.has_value());
+}
+
 // --ego-flag sets agents[0].flag_team: the ego carries it like any `--agent flag=` agent.
 TEST(BuildSceneSetupTest, EgoFlagSeedsACarriedFlagHeldByTheEgo) {
     std::variant<SceneScript, std::string> const parsed =
