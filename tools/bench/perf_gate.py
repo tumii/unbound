@@ -309,7 +309,7 @@ def moving_scene_arguments():
                     actions.append(f"{p}jet:{length}@{at}")
         if col == 3:
             actions += [f"{p}switch:3@0", f"{p}aim_point:25000,{y},0@0"]
-            offset = (0 if team1 else 350) + (0 if back else 175)
+            offset = (0 if team1 else 350) + (0 if back else 180)
             actions += [f"{p}fire@{at}" for at in range(500 + offset, until + 1, 700)]
         else:
             start = 500 + 10 * (k % 7)
