@@ -1,0 +1,3 @@
+# s3a.track.ubd: scene s3a from 4 m left of the deck line and 3 m over it, moving 24 m along the deck in 4 s while looking 12 m ahead at a point 1 m right of the line; the six suits fire toward the frame's right edge.
+pose    @0 eye -114847,-96005,103000 at -103826,-89111,100500 fov 70
+pose    @500 linear 4000 eye -100961,-76431,103000 at -89940,-69537,100500 fov 70
