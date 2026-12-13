@@ -1,0 +1,497 @@
+{
+  "logo_from": "core.effect",
+  "kicker": "today we learn about",
+  "title": "the arm slot",
+  "points": [
+    "throw & place",
+    "grab & return",
+    "weapon arm",
+    "grapple arm"
+  ],
+  "segments": [
+    {
+      "split": "c1a_pov.mp4",
+      "in_ms": 100,
+      "out_ms": 3500,
+      "point": 1,
+      "body": [
+        "arm key:",
+        "wind up and",
+        "throw (on release)"
+      ],
+      "note": [
+        "minimum windup on tap"
+      ],
+      "boxes": [
+        {
+          "x": 1318,
+          "y": 1032,
+          "w": 34,
+          "h": 32,
+          "from_ms": 2200,
+          "to_ms": 2900
+        }
+      ]
+    },
+    {
+      "split": "c1a_tp.mp4",
+      "in_ms": 100,
+      "out_ms": 3500,
+      "point": 1,
+      "body": [
+        "arm key:",
+        "wind up and",
+        "throw (on release)"
+      ],
+      "note": [
+        "minimum windup on tap"
+      ],
+      "boxes": [
+        {
+          "x": 1318,
+          "y": 1032,
+          "w": 34,
+          "h": 32,
+          "from_ms": 2200,
+          "to_ms": 2900
+        }
+      ]
+    },
+    {
+      "split": "c1a_in.mp4",
+      "in_ms": 100,
+      "out_ms": 3800,
+      "point": 1,
+      "body": [
+        "arm key:",
+        "wind up and",
+        "throw (on release)"
+      ],
+      "note": [
+        "minimum windup on tap"
+      ]
+    },
+    {
+      "split": "c1b_pov.mp4",
+      "in_ms": 100,
+      "out_ms": 2900,
+      "point": 1,
+      "body": [
+        "arm key:",
+        "wind up and",
+        "throw (on release)"
+      ],
+      "note": [
+        "can be held indefinitely"
+      ],
+      "boxes": [
+        {
+          "x": 1318,
+          "y": 1032,
+          "w": 34,
+          "h": 32,
+          "from_ms": 190,
+          "to_ms": 2300
+        }
+      ]
+    },
+    {
+      "split": "c1b_tp.mp4",
+      "in_ms": 100,
+      "out_ms": 2966,
+      "point": 1,
+      "body": [
+        "arm key:",
+        "wind up and",
+        "throw (on release)"
+      ],
+      "note": [
+        "can be held indefinitely"
+      ],
+      "marks": [
+        {
+          "from_ms": 1100,
+          "to_ms": 2100,
+          "kind": "fast",
+          "label": "x2"
+        }
+      ],
+      "boxes": [
+        {
+          "x": 1318,
+          "y": 1032,
+          "w": 34,
+          "h": 32,
+          "from_ms": 100,
+          "to_ms": 700
+        }
+      ]
+    },
+    {
+      "split": "c1c.mp4",
+      "in_ms": 100,
+      "out_ms": 2600,
+      "point": 1,
+      "body": [
+        "arm key:",
+        "wind up and",
+        "throw (on release)"
+      ],
+      "note": [
+        "also places deployables"
+      ]
+    },
+    {
+      "split": "c1d_pov.mp4",
+      "in_ms": 100,
+      "out_ms": 2500,
+      "point": 1,
+      "body": [
+        "arm key:",
+        "wind up and",
+        "throw (on release)"
+      ],
+      "note": [
+        "also throws the flag"
+      ]
+    },
+    {
+      "split": "c1d_tp.mp4",
+      "in_ms": 100,
+      "out_ms": 4500,
+      "point": 1,
+      "body": [
+        "arm key:",
+        "wind up and",
+        "throw (on release)"
+      ],
+      "note": [
+        "also throws the flag"
+      ]
+    },
+    {
+      "split": "c2a_pov.mp4",
+      "in_ms": 100,
+      "out_ms": 2650,
+      "point": 2,
+      "body": [
+        "grab/return flag:",
+        "reaches automatically",
+        "for the flag"
+      ],
+      "note": [
+        "can grab enemy flag"
+      ],
+      "marks": [
+        {
+          "from_ms": 940,
+          "to_ms": 1940,
+          "kind": "slow",
+          "label": "x0.5"
+        }
+      ]
+    },
+    {
+      "split": "c2a_tp.mp4",
+      "in_ms": 100,
+      "out_ms": 2650,
+      "point": 2,
+      "body": [
+        "grab/return flag:",
+        "reaches automatically",
+        "for the flag"
+      ],
+      "note": [
+        "can grab enemy flag"
+      ],
+      "marks": [
+        {
+          "from_ms": 940,
+          "to_ms": 1940,
+          "kind": "slow",
+          "label": "x0.5"
+        }
+      ],
+      "pointers": [
+        {
+          "y": 1031,
+          "text": "flag replaces equipped"
+        }
+      ]
+    },
+    {
+      "split": "c2b.mp4",
+      "in_ms": 100,
+      "out_ms": 3400,
+      "point": 2,
+      "body": [
+        "grab/return flag:",
+        "reaches automatically",
+        "for the flag"
+      ],
+      "note": [
+        "can return own flag"
+      ]
+    },
+    {
+      "split": "c2c.mp4",
+      "in_ms": 100,
+      "out_ms": 4600,
+      "point": 2,
+      "body": [
+        "grab/return flag:",
+        "reaches automatically",
+        "for the flag"
+      ],
+      "note": [
+        "not both at once"
+      ]
+    },
+    {
+      "split": "c3a_pov.mp4",
+      "in_ms": 100,
+      "out_ms": 2499,
+      "point": 3,
+      "body": [
+        "arm key:",
+        "select weapon"
+      ],
+      "note": [
+        "equip any light weapon"
+      ],
+      "boxes": [
+        {
+          "x": 1318,
+          "y": 1032,
+          "w": 34,
+          "h": 32,
+          "from_ms": 300,
+          "to_ms": 1300
+        }
+      ]
+    },
+    {
+      "split": "c3a.mp4",
+      "in_ms": 100,
+      "out_ms": 3999,
+      "point": 3,
+      "body": [
+        "arm key:",
+        "select weapon"
+      ],
+      "note": [
+        "equip any light weapon"
+      ]
+    },
+    {
+      "split": "c3b_pov.mp4",
+      "in_ms": 100,
+      "out_ms": 8300,
+      "point": 3,
+      "body": [
+        "arm key:",
+        "select weapon"
+      ],
+      "note": [
+        "with ballistic guidance"
+      ],
+      "marks": [
+        {
+          "from_ms": 300,
+          "to_ms": 750,
+          "kind": "fast",
+          "label": "x2"
+        },
+        {
+          "from_ms": 1484,
+          "to_ms": 2235,
+          "kind": "fast",
+          "label": "x2"
+        },
+        {
+          "from_ms": 3168,
+          "to_ms": 3819,
+          "kind": "fast",
+          "label": "x2"
+        },
+        {
+          "from_ms": 4952,
+          "to_ms": 5453,
+          "kind": "fast",
+          "label": "x2"
+        }
+      ]
+    },
+    {
+      "split": "c3c_pov.mp4",
+      "in_ms": 100,
+      "out_ms": 2100,
+      "point": 3,
+      "body": [
+        "arm key:",
+        "select weapon"
+      ],
+      "note": [
+        "unique weapon: rail"
+      ],
+      "pointers": [
+        {
+          "y": 1031,
+          "text": "slugs refill like grenades"
+        }
+      ]
+    },
+    {
+      "split": "c3c.mp4",
+      "in_ms": 100,
+      "out_ms": 4466,
+      "point": 3,
+      "body": [
+        "arm key:",
+        "select weapon"
+      ],
+      "note": [
+        "unique weapon: rail"
+      ],
+      "marks": [
+        {
+          "from_ms": 2100,
+          "to_ms": 3800,
+          "kind": "fast",
+          "label": "x2"
+        }
+      ]
+    },
+    {
+      "split": "c4_pov.mp4",
+      "in_ms": 100,
+      "out_ms": 4983,
+      "point": 4,
+      "body": [
+        "arm key:",
+        "wind up and",
+        "fire (on release)"
+      ],
+      "note": [
+        "with visual guidance"
+      ],
+      "marks": [
+        {
+          "from_ms": 2600,
+          "to_ms": 3600,
+          "kind": "fast",
+          "label": "x2"
+        }
+      ],
+      "boxes": [
+        {
+          "x": 1318,
+          "y": 1032,
+          "w": 34,
+          "h": 32,
+          "from_ms": 190,
+          "to_ms": 1990
+        },
+        {
+          "x": 1318,
+          "y": 1032,
+          "w": 34,
+          "h": 32,
+          "from_ms": 3900,
+          "to_ms": 4200
+        }
+      ]
+    },
+    {
+      "split": "c4_tp.mp4",
+      "in_ms": 100,
+      "out_ms": 4533,
+      "point": 4,
+      "body": [
+        "arm key:",
+        "wind up and",
+        "fire (on release)"
+      ],
+      "note": [
+        "tap to sever"
+      ],
+      "marks": [
+        {
+          "from_ms": 1100,
+          "to_ms": 2100,
+          "kind": "fast",
+          "label": "x2"
+        }
+      ]
+    },
+    {
+      "design": {
+        "heading": "design note",
+        "lines": [
+          "arm holds all advanced mobility + flagplay options",
+          {
+            "text": "no flag play without utility arm configuration => no grapple cap",
+            "level": 1
+          },
+          {
+            "text": "not an option on outbound routes: impulse grenades, rubber grenades",
+            "level": 1
+          }
+        ]
+      },
+      "left": {
+        "file": "cn_b.mp4",
+        "in_ms": 100
+      },
+      "right": {
+        "file": "cn_d.mp4",
+        "in_ms": 100
+      },
+      "duration_ms": 4800,
+      "hold_ms": 2200
+    }
+  ],
+  "summary_ms": 9000,
+  "summary": [
+    {
+      "key": "throw & place",
+      "body": "arm key: hold to wind up, release to throw"
+    },
+    {
+      "key": "grab & return",
+      "body": "the arm grabs or returns a flag, not both"
+    },
+    {
+      "key": "weapon arm",
+      "body": "any light weapon or the rail, laser-guided"
+    },
+    {
+      "key": "grapple arm",
+      "body": "release to fire, press again to let go"
+    }
+  ],
+  "coda": [
+    {
+      "design": {
+        "heading": "design note",
+        "lines": [
+          "arm holds all advanced mobility + flagplay options",
+          {
+            "text": "no grapple cap",
+            "level": 1,
+            "accent": "... except shenanigans"
+          }
+        ]
+      },
+      "left": {
+        "file": "c_coda_pov.mp4",
+        "in_ms": 100
+      },
+      "right": {
+        "file": "c_coda_tp.mp4",
+        "in_ms": 100
+      },
+      "duration_ms": 4800
+    }
+  ]
+}
