@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <limits>
 #include <string_view>
+#include <vector>
 
 namespace unbound {
 
@@ -18,6 +19,34 @@ constexpr std::size_t k_fmt_min_bytes = 16;
 constexpr std::uint16_t k_format_pcm = 1;
 constexpr std::uint16_t k_bits_per_sample = 16;
 constexpr float k_int16_scale = 32768.0F;
+
+constexpr double k_resample_cutoff = 0.45;
+constexpr int k_resample_half_width = 32;
+constexpr double k_resample_kaiser_beta = 8.0;
+constexpr int k_resample_table_per_unit = 512;
+
+/// \brief The resampling kernel g(t) sampled at t = k / k_resample_table_per_unit, k = 0 to
+///   k_resample_half_width * k_resample_table_per_unit inclusive.
+/// \detail g(t) = sinc(2 * cutoff * t) * Kaiser(t / half_width); the entry at the half width is
+///   the window's edge value.
+std::vector<double> resampleKernelTable() {
+    constexpr double k_pi = 3.14159265358979323846;
+    double const norm = std::cyl_bessel_i(0.0, k_resample_kaiser_beta);
+    std::size_t const entries =
+        static_cast<std::size_t>(k_resample_half_width) * k_resample_table_per_unit + 1;
+    std::vector<double> table(entries);
+    for (std::size_t k = 0; k < entries; ++k) {
+        double const t = static_cast<double>(k) / k_resample_table_per_unit;
+        double const u = 2.0 * k_resample_cutoff * t;
+        double const sinc = u == 0.0 ? 1.0 : std::sin(k_pi * u) / (k_pi * u);
+        double const w = t / k_resample_half_width;
+        double const window =
+            std::cyl_bessel_i(0.0, k_resample_kaiser_beta * std::sqrt(std::max(0.0, 1.0 - w * w))) /
+            norm;
+        table[k] = sinc * window;
+    }
+    return table;
+}
 
 /// \brief Whether the four bytes at `at` spell `tag`.
 /// \pre at + 4 <= bytes.size(); tag.size() == 4.
@@ -85,23 +114,37 @@ std::optional<PcmClip> decodeWav(std::span<std::byte const> bytes) {
     return std::nullopt;
 }
 
-std::vector<float> resampleLinear(std::span<float const> samples, int from_rate, int to_rate) {
+std::vector<float> resampleBandLimited(std::span<float const> samples, int from_rate, int to_rate) {
     if (from_rate == to_rate) return {samples.begin(), samples.end()};
     if (samples.empty()) return {};
     double const ratio = static_cast<double>(from_rate) / static_cast<double>(to_rate);
+    double const scale = std::max(1.0, ratio);
     auto const count = std::max<std::size_t>(
         1, static_cast<std::size_t>(
                std::llround(static_cast<double>(samples.size()) * static_cast<double>(to_rate) /
                             static_cast<double>(from_rate))));
-    std::size_t const last = samples.size() - 1;
+    std::vector<double> const table = resampleKernelTable();
+    auto const last = static_cast<std::int64_t>(samples.size()) - 1;
+    double const reach = k_resample_half_width * scale;
     std::vector<float> out(count);
     for (std::size_t i = 0; i < count; ++i) {
-        double const position = std::min(static_cast<double>(i) * ratio, static_cast<double>(last));
-        auto const below = static_cast<std::size_t>(position);
-        std::size_t const above = std::min(below + 1, last);
-        double const fraction = position - static_cast<double>(below);
-        double const from = samples[below];
-        out[i] = static_cast<float>(from + (static_cast<double>(samples[above]) - from) * fraction);
+        double const position = static_cast<double>(i) * ratio;
+        auto const first = static_cast<std::int64_t>(std::floor(position - reach)) + 1;
+        auto const stop = static_cast<std::int64_t>(std::ceil(position + reach));
+        double weight_sum = 0.0;
+        double value_sum = 0.0;
+        for (std::int64_t j = first; j < stop; ++j) {
+            double const t = std::abs(position - static_cast<double>(j)) / scale;
+            if (t >= k_resample_half_width) continue;
+            double const at = t * k_resample_table_per_unit;
+            auto const entry = static_cast<std::size_t>(at);
+            double const fraction = at - static_cast<double>(entry);
+            double const weight = table[entry] + (table[entry + 1] - table[entry]) * fraction;
+            weight_sum += weight;
+            value_sum +=
+                weight * samples[static_cast<std::size_t>(std::clamp<std::int64_t>(j, 0, last))];
+        }
+        out[i] = static_cast<float>(value_sum / weight_sum);
     }
     return out;
 }

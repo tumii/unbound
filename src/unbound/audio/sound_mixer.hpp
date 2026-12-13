@@ -39,7 +39,8 @@ struct LoopVoiceInfo {
 class SoundMixer {
    public:
     /// \pre sample_rate > 0.
-    /// \detail Each present clip of `samples` is resampleLinear'd from its rate to `sample_rate`
+    /// \detail Each present clip of `samples` is resampleBandLimited'd from its rate to
+    /// `sample_rate`
     ///   and scaled by k_voice_line_gain once, here.
     explicit SoundMixer(int sample_rate, VoiceSampleBank const& samples = {});
 
