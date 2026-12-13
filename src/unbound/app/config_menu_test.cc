@@ -537,7 +537,8 @@ TEST(MeshQualityTokensTest, ConfigChoicesAreTheRenderTokensInOrder) {
 TEST(ConfigMenuFieldAppliesLiveTest, EveryRestartFieldIsInTheDocumentedSet) {
     std::set<std::string_view> const restart = {
         "view_mode",        "simulated_ping_ms", "window_width", "window_height",
-        "ui_scale_percent", "render_mode",       "mesh_quality", "voice_pack"};
+        "ui_scale_percent", "render_mode",       "mesh_quality", "voice_pack_deep",
+        "voice_pack_core",  "voice_pack_merc"};
     for (FieldDescriptor const& field : fieldDescriptors()) {
         bool const server_restart =
             field.section == ConfigSection::k_server && field.key != "spawn_reservation_distance_m";
@@ -560,7 +561,8 @@ TEST(ConfigMenuFieldAppliesLiveTest, NamedLiveFieldsOfMixedDomainsAreLive) {
 TEST(ConfigMenuFieldAppliesLiveTest, NamedRestartFieldsAreNotLive) {
     for (std::string_view const key :
          {"view_mode", "simulated_ping_ms", "window_width", "window_height", "ui_scale_percent",
-          "render_mode", "mesh_quality", "voice_pack", "game_mode", "respawn_delay_s"}) {
+          "render_mode", "mesh_quality", "voice_pack_deep", "voice_pack_core", "voice_pack_merc",
+          "game_mode", "respawn_delay_s"}) {
         EXPECT_FALSE(fieldAppliesLive(descriptorFor(key))) << key;
     }
 }

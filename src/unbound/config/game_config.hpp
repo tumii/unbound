@@ -64,9 +64,12 @@ struct GameConfig {
     int hit_confirm_sound_percent = 100;
     int getting_hit_sound_percent = 100;
     int voice_line_sound_percent = 100;
-    // The voice pack directory under sounds/voice/ whose clips voice lines play; lines it lacks
-    // play from standin. Restart to apply.
-    std::string voice_pack = "standin";
+    // The voice pack directory under sounds/voice/ each faction's voice lines play from; lines a
+    // pack lacks play from that faction's stand-in pack (standin_deep, standin_core,
+    // standin_merc). Restart to apply.
+    std::string voice_pack_deep = "standin_deep";
+    std::string voice_pack_core = "standin_core";
+    std::string voice_pack_merc = "standin_merc";
     // Render backend: "2d" (the SDL_Renderer slice view) or "3d" (the SDL_GPU
     // path). Default "2d" pending an explicit switch-over.
     // Any other value warns and keeps the default.

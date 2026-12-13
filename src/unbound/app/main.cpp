@@ -1136,9 +1136,9 @@ int main(int argc, char** argv) {
     kind_volumes_buffer.publish(kind_volumes_of(config));
     unbound::VoiceBanks const voice_banks = [&] {
         unbound::VoiceBanks banks;
-        banks.fill(
-            unbound::app::loadVoicePack(unbound::platform::runtimeSearchRoots(), config.voice_pack)
-                .bank);
+        banks.fill(unbound::app::loadVoicePack(unbound::platform::runtimeSearchRoots(),
+                                               config.voice_pack_deep)
+                       .bank);
         return banks;
     }();
     // A capture mixes its own audio offline (CaptureRun), so it starts no sound thread.

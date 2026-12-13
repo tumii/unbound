@@ -663,13 +663,21 @@ TEST(GameConfigTest, VoiceLineSoundPercentRoundTripsItsRangeAndRejectsOutOfRange
     }
 }
 
-TEST(GameConfigTest, VoicePackDefaultsToStandinAndParsesAName) {
-    EXPECT_EQ(GameConfig{}.voice_pack, "standin");
+TEST(GameConfigTest, VoicePacksDefaultToTheStandinsAndParseANameEach) {
+    EXPECT_EQ(GameConfig{}.voice_pack_deep, "standin_deep");
+    EXPECT_EQ(GameConfig{}.voice_pack_core, "standin_core");
+    EXPECT_EQ(GameConfig{}.voice_pack_merc, "standin_merc");
     std::vector<std::string> warnings;
-    GameConfig const parsed = parseGameConfig("voice_pack = mine\n", &warnings);
-    EXPECT_EQ(parsed.voice_pack, "mine");
+    GameConfig const parsed = parseGameConfig(
+        "voice_pack_deep = d\nvoice_pack_core = c\nvoice_pack_merc = m\n", &warnings);
+    EXPECT_EQ(parsed.voice_pack_deep, "d");
+    EXPECT_EQ(parsed.voice_pack_core, "c");
+    EXPECT_EQ(parsed.voice_pack_merc, "m");
     EXPECT_TRUE(warnings.empty());
-    EXPECT_EQ(parseGameConfig(serializeGameConfig(parsed), &warnings).voice_pack, "mine");
+    GameConfig const again = parseGameConfig(serializeGameConfig(parsed), &warnings);
+    EXPECT_EQ(again.voice_pack_deep, "d");
+    EXPECT_EQ(again.voice_pack_core, "c");
+    EXPECT_EQ(again.voice_pack_merc, "m");
 }
 
 TEST(GameConfigTest, VoiceLineSoundPercentIsAGraphicsIntFieldLikeTheOtherCueVolumes) {
