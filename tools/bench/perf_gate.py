@@ -47,6 +47,10 @@ MACHINE_PATTERN = re.compile(r"[a-z0-9][a-z0-9-]*")
 # developer's box.
 GPUS = {"dgpu": ("1002:747e", "RX 7700 XT"), "igpu": ("1002:164e", "RAPHAEL_MENDOCINO")}
 
+BUILD_FAILED = {None: "perf_gate: bazel build //tools/bench failed",
+                "dgpu": "perf_gate: bazel build //tools/scene_viewer:scene_viewer failed",
+                "igpu": "perf_gate: bazel build //tools/scene_viewer:scene_viewer failed"}
+
 DEVICE_MARKER = "[render] GPU device: "
 SCENE_VIEWER = "bazel-bin/tools/scene_viewer/scene_viewer"
 
@@ -295,14 +299,17 @@ def build_scene_viewer():
                           check=False).returncode == 0
 
 
-def render_suite(gpu, expected_device=None):
-    """The Suite of the render scenes on GPU `gpu` (a key of GPUS).
+def render_suite(gpu, expected_device=None, baseline_name=None):
+    """The Suite of the render scenes on GPU `gpu` (a key of GPUS); `baseline_name` (e.g. dev-igpu)
+    names the baseline in the refusal for a device other than `expected_device`.
 
     run_once(scene, out_dir) runs scene_viewer with --bench-frames RENDER_FRAMES and the scene's
     arguments on the Mesa device GPUS[gpu][0], stderr saved to out_dir/log.txt. It returns the
     summary at out_dir/bench/summary.json. A non-zero exit, a missing summary or one for which
     drew_every_frame is false prints why and returns None. A device in the log that does not match
-    `gpu`, or, when `expected_device` is not None, differs from it, raises Refusal with code 3.
+    `gpu`, or, when `expected_device` is not None, differs from it, raises Refusal with code 3; so does
+    a run that exits 0 without a device line (the message says "no device line"). A failing run
+    without a device line is not a refusal: it returns None.
     warm_up(work) runs the first scene once into work/warmup with the same checks and returns the
     device name; a failure there raises Refusal with code 4.
     """
@@ -321,11 +328,12 @@ def render_suite(gpu, expected_device=None):
         with open(log_path, encoding="utf-8", errors="replace") as log:
             device = device_from_log(log.read())
         if device is not None or done.returncode == 0:
+            shown = "no device line" if device is None else f"'{device}'"
             if not gpu_matches(gpu, device):
-                raise Refusal(f"perf_gate: ran on '{device}', expected {gpu}", 3)
+                raise Refusal(f"perf_gate: ran on {shown}, expected {gpu}", 3)
             if expected_device is not None and device != expected_device:
-                raise Refusal(f"perf_gate: baseline was recorded on {expected_device}, this is "
-                              f"{device}", 3)
+                raise Refusal(f"perf_gate: baseline {baseline_name} was recorded on "
+                              f"{expected_device}, this is {device}", 3)
         summary_path = os.path.join(out_dir, "bench", "summary.json")
         if done.returncode != 0 or not os.path.isfile(summary_path):
             print(f"perf_gate: scene {scene} failed (exit {done.returncode}), log {log_path}",
@@ -357,7 +365,8 @@ def suite_for(args, recorded=None):
     against the GPU `recorded` names, a machine.json dict, when it is not None)."""
     if args.render is None:
         return CPU_SUITE
-    return render_suite(args.render, None if recorded is None else recorded.get("gpu"))
+    return render_suite(args.render, None if recorded is None else recorded.get("gpu"),
+                        os.path.basename(baseline_root(args)))
 
 
 def baseline_root(args):
@@ -401,7 +410,8 @@ def command_check(args):
     exits 2, a regression exits 1, otherwise 0.
     """
     base_root = baseline_root(args)
-    names = CPU_SUITE.names if args.render is None else tuple(render_scenarios())
+    suite = suite_for(args)
+    names = suite.names
     machine_path = os.path.join(base_root, "machine.json")
     if not os.path.isfile(machine_path):
         print(f"perf_gate: missing {machine_path}", file=sys.stderr)
@@ -435,7 +445,7 @@ def command_check(args):
         return 3
     suite = suite_for(args, recorded)
     if not args.no_build and not suite.build():
-        print("perf_gate: build failed", file=sys.stderr)
+        print(BUILD_FAILED[args.render], file=sys.stderr)
         return 4
     work = prepare_work(args.keep)
     try:
@@ -480,7 +490,7 @@ def command_record(args):
         return 3
     suite = suite_for(args)
     if not args.no_build and not suite.build():
-        print("perf_gate: build failed", file=sys.stderr)
+        print(BUILD_FAILED[args.render], file=sys.stderr)
         return 4
     work = prepare_work(args.keep)
     try:
