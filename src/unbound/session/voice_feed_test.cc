@@ -76,7 +76,8 @@ TEST(VoiceDeliveryShownTest, AMalformedDeliveryIsNotShown) {
 
 TEST(VoiceLineSoundTest, APresentSpeakerGivesItsBodyAsTheSource) {
     std::vector<PlayerState> const agents{movingAgent(2), movingAgent(k_speaker)};
-    SoundEvent const e = voiceLineSound(VoiceDelivery{k_speaker, k_vvs}, agents, k_now, k_epoch);
+    SoundEvent const e =
+        voiceLineSound(VoiceDelivery{k_speaker, k_vvs}, agents, {}, k_now, k_epoch);
     EXPECT_EQ(e.kind, SoundKind::k_voice_line);
     EXPECT_EQ(e.origin, SoundOrigin::k_local);
     EXPECT_EQ(e.voice_line, k_vvs.line);
@@ -97,7 +98,8 @@ TEST(VoiceLineSoundTest, APresentSpeakerGivesItsBodyAsTheSource) {
 
 TEST(VoiceLineSoundTest, AnAbsentSpeakerHasNoSource) {
     std::vector<PlayerState> const agents{movingAgent(2)};
-    SoundEvent const e = voiceLineSound(VoiceDelivery{k_speaker, k_vvs}, agents, k_now, k_epoch);
+    SoundEvent const e =
+        voiceLineSound(VoiceDelivery{k_speaker, k_vvs}, agents, {}, k_now, k_epoch);
     EXPECT_EQ(e.kind, SoundKind::k_voice_line);
     EXPECT_FALSE(e.source_id.has_value());
     EXPECT_DOUBLE_EQ(e.source_position.x, 0.0);
@@ -117,7 +119,7 @@ TEST(VoiceFeedSmokeTest, AVgsDeliveryShowsItsChatLineAndSoundsCentred) {
     SoundMixer mixer(48'000, bank);
     mixer.setListener(ListenerPose{.agent_id = 1});
     std::vector<PlayerState> const agents{movingAgent(k_speaker)};
-    mixer.push(voiceLineSound(delivery, agents, 0, 0));
+    mixer.push(voiceLineSound(delivery, agents, {}, 0, 0));
     std::vector<float> const out = mixer.renderChunk(k_now, 2'400);
     bool audible = false;
     for (std::size_t i = 0; i + 1 < out.size(); i += 2) {
