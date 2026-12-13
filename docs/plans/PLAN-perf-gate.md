@@ -1,10 +1,6 @@
 # PLAN-perf-gate: PA-7b, the render half of the perf gate (per-GPU baselines), and the `profile.sh` perf fix
 
-Status: ready
-- Coding of steps 2-3 starts when both have merged:
-  - `PLAN-pa7a-perf-gate.md`, which adds `tools/bench/perf_gate.py`, the file this plan extends;
-  - `PLAN-scene-bench-frames.md`, which adds `--bench-frames`.
-- Step 1 (`profile.sh`) may start at once.
+Status: ready (both dependencies, PA-7a's `perf_gate.py` and scene_viewer's `--bench-frames`, are on `main`)
 
 Pair: low
 Backlog source:
@@ -40,17 +36,35 @@ It also fixes `tools/profile.sh perf`, which fails on this machine.
 
 ## Current state
 
-- **PA-7a** (`PLAN-pa7a-perf-gate.md`, ready, not merged when this plan was written). Read the merged `tools/bench/perf_gate.py`. Where its names differ from the ones below, use the merged names; the behaviour stated here is the contract.
-  - `python3 tools/bench/perf_gate.py check|record <machine> [--baselines DIR] [--keep DIR] [--no-build]`;
-  - baselines `tools/bench/baselines/<machine>/machine.json` plus `<scenario>/summary.json`;
-  - `median_summary`, `machine_identity`, `busy`;
-  - `RUNS` = 3, and `record` runs 2×`RUNS` and refuses ("too noisy to record") when the two halves' medians disagree by the gate's rule;
-  - `compare.py --stats mean`;
-  - exit codes: 0 pass or recorded, 1 regressed, 2 usage or missing baseline, 3 environment refused, 4 build or run failure.
-- **`PLAN-scene-bench-frames.md`** (ready):
-  - `bazel-bin/tools/scene_viewer/scene_viewer --out D ... --bench-frames N` renders 30 warm-up frames, then N frames with synchronous GPU frames, and writes `D/bench/summary.json` (thread `main`, scopes `render.*` including `render.gpu_wait`);
-  - every 3D start prints `[render] GPU device: <name> (<driver>)` to stderr;
+- **`tools/bench/perf_gate.py`** (PA-7a, on `main`; baseline `tools/bench/baselines/dev/` committed):
+  - `main(argv)`: argparse `command` in (`check`, `record`), `machine`, `--no-build`, `--keep`, `--baselines` (default `DEFAULT_BASELINES` = `tools/bench/baselines`).
+    - argparse failures return their code (2);
+    - a name outside `MACHINE_PATTERN` (`[a-z0-9][a-z0-9-]*`) returns 2;
+    - an existing `--keep` directory returns 2.
+  - `command_check(args)` (:189), in this order:
+    1. the baseline files (`machine.json`, every `<scenario>/summary.json`) must exist and parse, else 2;
+    2. `machine.json`'s `cpu`/`nproc` must equal `this_machine()`, else 3;
+    3. `environment_refusal()` (`busy`) gives 3;
+    4. `build_bench()` (`bazel build //tools/bench`) failing gives 4;
+    5. `prepare_work`, then `run_check`.
+  - `run_check` (:243): `run_all(work, RUNS)` → `median_summary` per scenario → `run_compare(baseline dir, median dir, False)` → `PASS (<n> scenarios on <machine>)` or `REGRESSED in ...`.
+  - `command_record` / `run_record` (:266, :283):
+    - busy → 3; build failure → 4;
+    - `run_all(work, 2 * RUNS)`, then the halves compared both ways; any REGRESSED → 3 `too noisy to record`;
+    - writes the median of all runs per scenario, then `machine.json` = `{"cpu", "nproc", "until_ms", "runs"}`.
+  - These functions read the module constants directly:
+    - `run_all` loops over `SCENARIOS` and calls `run_scenario_once(scenario, out_dir)` (the bench script with `UNTIL_MS`);
+    - `run_compare` passes `THRESHOLD_PERCENT` and `FLOOR_US`;
+    - the check, PASS line and record loops use `SCENARIOS`.
+  - Helpers: `median_summary`, `machine_identity`, `busy`, `this_machine`, `read_json`, `write_json`, `prepare_work`, `environment_refusal`. `RUNS` = 3.
+- **scene_viewer** (on `main`):
+  - `--bench-frames N` (`SceneScript::bench_frames`) renders `k_scene_bench_warmup_frames` (30), then N frames with synchronous GPU frames, and writes `<out>/bench/summary.json` (thread `main`, scopes `render.*` with `render.world` and `render.gpu_wait`). It prints `[bench] wrote <dir> (<N> frames)`;
+  - `GpuContext` prints `[render] GPU device: <name> (<driver>)` to stderr at every 3D start (`gpu_context.cpp:36`);
   - without a GPU (the sandbox hides `/dev/dri`) it exits 3.
+  - The orchestrator's check after merge: RX 7700 XT, flat map, 300 frames, 447 µs mean, `render.gpu_wait` present.
+  - Two open issues on bench frames:
+    - ISSUE 26-12-13-02: bench frames draw with `PlayerInputState{}`, so `--camera first|third` views use yaw and pitch 0. This affects `drydock_third` below. Its baseline is still consistent from run to run, and probe `render-bench-1` measured it that way. When that issue is fixed, the drydock baselines are re-recorded.
+    - ISSUE 26-12-13-03: a free-camera bench without a pose at the last tick records N empty frames and exits 0. The gate refuses such a run (`drew_every_frame` below).
 - **Probe `render-bench-1`** (`probes/render-bench-1/`, BASE `4028e3c`, sanity S1-S4 passed; 56 runs outside the sandbox):
   - `MESA_VK_DEVICE_SELECT=<vendor:device>` with `MESA_VK_DEVICE_SELECT_FORCE_DEFAULT_DEVICE=1` put every run on the intended GPU.
   - Device names: `AMD Radeon RX 7700 XT (RADV NAVI32)` for `1002:747e`; `AMD Ryzen 7 7800X3D 8-Core Processor (RADV RAPHAEL_MENDOCINO)` for `1002:164e`.
@@ -65,6 +79,15 @@ It also fixes `tools/profile.sh perf`, which fails on this machine.
 - `tools/profile.sh` runs `perf record -F 999 --call-graph fp`. At `perf_event_paranoid` 2 (this machine) it fails with "Failure to open any events for recording". Probe `projectile-profile-1` recorded fine with `-e cycles:u --user-callchains`.
 
 ## Design
+
+### Suite parameter (refactor first, no behaviour change)
+
+The CPU path keeps its exact behaviour and output. Add a small immutable `Suite` value (a `collections.namedtuple` or frozen dataclass) and pass it through the measuring functions instead of reading the module constants:
+- fields: `names` (tuple of scenario names), `run_once(name, out_dir) -> summary | None`, `build() -> bool`, `threshold_percent`, `floor_us`, `label` (the PASS line's noun: `scenarios` or `scenes`);
+- `CPU_SUITE` is built from `SCENARIOS`, `run_scenario_once`, `build_bench`, `THRESHOLD_PERCENT`, `FLOOR_US`, `"scenarios"`;
+- `run_all(work, runs, suite)`, `run_compare(base, new, capture, suite)`, and `command_check`, `run_check`, `command_record`, `run_record` take the suite.
+
+PA-7a's tests must pass unchanged after this step. Where they call these functions without a suite, give the suite parameter the default `CPU_SUITE`.
 
 ### Command line (additions to PA-7a's)
 
@@ -90,7 +113,8 @@ With `--render G`:
    - command: `bazel-bin/tools/scene_viewer/scene_viewer --out <run dir> --bench-frames 300 <scene args>`;
    - environment: the current one plus `MESA_VK_DEVICE_SELECT=<GPUS[G][0]>` and `MESA_VK_DEVICE_SELECT_FORCE_DEFAULT_DEVICE=1`;
    - stderr is saved to `<run dir>/log.txt`;
-   - a non-zero exit, or no `<run dir>/bench/summary.json`, exits 4, naming the scene and the log.
+   - a non-zero exit, or no `<run dir>/bench/summary.json`, exits 4, naming the scene and the log;
+   - a summary for which `drew_every_frame` is false exits 4 with `perf_gate: scene <scene> drew nothing (ISSUE 26-12-13-03)`.
    - After the warm-up run and after every run:
      - `gpu_matches(G, device_from_log(log))` false: exit 3, `perf_gate: ran on '<device>', expected <G>`;
      - for `check`, the device not equal to `machine.json`'s `gpu`: exit 3, `perf_gate: baseline <machine>-<G> was recorded on <gpu>, this is <device>`.
@@ -161,6 +185,11 @@ def device_from_log(text: str) -> str | None:
 
 def gpu_matches(gpu: str, device: str | None) -> bool:
     """Whether `device` contains GPUS[gpu][1]; False for None. Pre: gpu is a key of GPUS."""
+
+def drew_every_frame(summary: dict) -> bool:
+    """Whether the summary's `main` thread has a scope named `render.world` whose `frames_with`
+    equals the thread's `frames` and is above 0. False when the thread or the scope is missing.
+    (A free-camera bench without a pose returns before drawing, ISSUE 26-12-13-03.)"""
 ```
 
 `main` (PA-7a's) takes `--render` as above; its docstring gains the render exit reasons:
@@ -180,7 +209,7 @@ def gpu_matches(gpu: str, device: str | None) -> bool:
   - `tools/bench/perf_gate_test.py` (tester);
   - `tools/profile.sh`.
 - No C++, so 0 dependents rebuild.
-- Size: 3 files, 1 module, about 30-50 coder turns.
+- Size: 3 files, 1 module, about 40-60 coder turns (the suite refactor touches six functions of `perf_gate.py`).
 
 ### Derived data
 
@@ -221,6 +250,13 @@ Additions to `tools/bench/perf_gate_test.py`:
   - the sign of x;
   - the team;
   - the suit model.
+- `drew_every_frame`:
+  - `main` with 300 frames and `render.world` `frames_with` 300 is True;
+  - `frames_with` 299 is False;
+  - `render.world` missing is False;
+  - `main` missing is False;
+  - 0 frames with `frames_with` 0 is False.
+- PA-7a's existing cases pass unchanged (the suite refactor keeps the CPU behaviour).
 - `main`:
   - `--render tpu` gives 2;
   - `check m --render igpu --baselines <empty temp dir>` gives 2, naming `<dir>/m-igpu/machine.json`;
@@ -243,16 +279,17 @@ Superseded once the orchestrator has committed the first render baselines:
 
 ## Sequencing
 
-1. `tools/profile.sh`: perf prefix and comment. Standalone; it may land before PA-7a.
-2. After PA-7a and `PLAN-scene-bench-frames.md` have merged: in `perf_gate.py`, `GPUS`, the render constants, `render_scenarios`, `device_from_log` and `gpu_matches`.
-3. `main`: `--render` parsing, the baseline directory `<machine>-<G>`, the GPU steps of `check` and `record`, and the render threshold.
-4. `tools/run_tests.sh`, `python3 scripts/check_docs_refs.py --check`.
-5. After merge, by the orchestrator, outside the sandbox, with no coder building or testing:
+1. `tools/profile.sh`: perf prefix and comment.
+2. `perf_gate.py`: the `Suite` refactor and `CPU_SUITE`. Check: PA-7a's `perf_gate_test` passes unchanged, and `check dev --no-build --baselines <empty dir>` still exits 2 naming `machine.json`.
+3. `GPUS`, the render constants, `render_scenarios`, `device_from_log`, `gpu_matches`, `drew_every_frame`.
+4. A render suite per G (its `run_once` runs scene_viewer with the Mesa environment, saves the log, and applies the device and `drew_every_frame` checks; its `build` builds `//tools/scene_viewer:scene_viewer`). Then `main`'s `--render`, the baseline directory `<machine>-<G>`, the `/dev/dri` refusal, the warm-up run, and render `machine.json`'s `gpu` field and its check.
+5. `tools/run_tests.sh`, `python3 scripts/check_docs_refs.py --check`.
+6. After merge, by the orchestrator, outside the sandbox, with no coder building or testing:
    - `python3 tools/bench/perf_gate.py record dev --render igpu`;
    - then `record dev --render dgpu`. A "too noisy" answer means retry when the machine is quiet;
    - commit `tools/bench/baselines/dev-igpu/` and `dev-dgpu/`;
    - the PLAYTEST changes above;
-   - a run rule in `docs/ORCHESTRATION.md`: the render gate runs, igpu first, after merges that touch `src/unbound/render/`, `src/unbound/app/offscreen_renderer.*`, `tools/scene_viewer/` or mesh assets;
+   - a run rule in `docs/ORCHESTRATION.md`, next to the CPU perf gate rule: `check dev --render igpu`, then `--render dgpu`, after merges that touch `src/unbound/render/`, `src/unbound/app/offscreen_renderer.*`, `tools/scene_viewer/` or `maps/`. Meshes are built in code under `src/unbound/render/`, so the first path covers them;
    - ping the planner (`PLAN-RUNWAY-perf.md`).
 
 Each step builds on its own.

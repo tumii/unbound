@@ -1,6 +1,6 @@
 # Unattended run 2026-12-12: two lanes (perf, playtest automation)
 
-Next: D3, O2
+Next: D5, O4
 
 Lanes: perf plans from planner-12-12-perf; playtest-automation plans from planner-12-12.
 Each planner is pinged when one of its plans merges or runs into trouble.
@@ -8,13 +8,26 @@ Each planner is pinged when one of its plans merges or runs into trouble.
 ## Decisions (D)
 - D1: Merged PLAN-arc-overlap-early-out although it is not bit-identical in one degenerate case (capsule axis on a pipe's axis line, short of the band): the old solve's fallback reported a hit against the axis point, the pre-test now reports a miss. That spurious hit is the likely cause of ISSUE 26-12-11-63, so the change is taken as a fix; the issue stays open until its repro is re-run (scene_trace wrote no trace from this session).
 - D2: Committed the planners' ready plans and the two runway files they cite (PLAN-RUNWAY-perf, the playtest-automation runway edit) on main so coders' worktrees hold them; ran PLAN-scene-bench-frames and PLAN-pa7a-perf-gate first, since PLAN-perf-gate waits on both.
+- D3: Wrote the CPU perf gate run rule into ORCHESTRATION.md (check dev on main after a merge touching src/ or unbound/, own slot; exit 1 is the next task; deliberate cost moves re-record dev) and recorded the first dev baseline right after the merge, before the next coders started.
+- D4: On the developer's word, advent learning-video plans take priority on any free lane. PLAN-advent-08-keys started at once although the dev-dgpu render baseline was recording; that baseline is re-recorded in the next quiet slot.
 
 ## Open points (O)
 - O1: Re-run ISSUE 26-12-11-63's repro (`scene_replay --map ubdev_rolling_hills --spawn-xy -300000,601000,152500`) and close it if the body falls; the reviewer reads the arc change as fixing it.
+- O2: The CPU perf gate (`perf_gate.py check dev`) has not yet run after the look-ahead merge; it waits for a slot with no coder building and is logged here when it runs.
+- O3: (answered) PLAN-advent-08-keys was held as out-of-lane; the developer then gave advent learning-video plans priority on any lane (D4).
 
 ## Plans
 - PLAN-arc-overlap-early-out (perf lane): an exact annulus pre-test skips the arc solve for capsules that cannot reach a pipe's band. Firefight bench: sim.projectiles 1555 -> 492 us mean (0.32x, gate 0.6x), sim.step_world -68 %, no regressed row. Review mergeable after D1; contract gaps filed as ISSUE 26-12-13-01, the end-face gap was already ISSUE 26-10-11-10.
   MERGED e0946d7, 1039 unit + 22 smoke.
   Checklist: STATUS unchanged (cost only, no behaviour bullet holds the pre-test); issues touched (26-12-13-01 filed and linked, 26-12-11-63 and 26-10-11-10 annotated); PLAYTEST unchanged (no visible change); KEYS unchanged; MAP unchanged (no header added or moved); plan deleted; worktree and branch removed; journals none.
+- PLAN-scene-bench-frames (perf lane): scene_viewer `--bench-frames N` renders timed synchronous GPU frames (`UNBOUND_GPU_SYNC`, `render.gpu_wait`) and writes a bench capture; the GPU device is printed at start. GPU run at merge on the RX 7700 XT: 300 frames, gpu_wait present, flat map 447 us mean. Review mergeable; its two notes filed as ISSUE 26-12-13-02 (bench view direction) and 26-12-13-03 (empty free-camera bench).
+  MERGED faa232d, 1039 unit + 22 smoke.
+  Checklist: STATUS unchanged (tooling lives in status/maps.md); status/maps.md touched (profiling and bench bullet); issues touched (26-12-13-02, -03 filed and linked); PLAYTEST unchanged; KEYS unchanged; MAP unchanged (no module added; new symbols in existing headers); plan deleted; worktree and branch removed; journals none.
+- PLAN-pa7a-perf-gate (playtest-automation lane): `tools/bench/perf_gate.py check|record <machine>` over stored per-machine CPU baselines, `compare.py --stats mean`. One fix round (docstring gap, invalid baseline JSON exits 2, --keep created late); record x then check x passed end to end; dev baseline recorded and committed.
+  MERGED 847d564, 1040 unit + 22 smoke.
+  Checklist: STATUS unchanged; status/maps.md touched (gate in the bench bullet); ORCHESTRATION touched (gate run rule); issues unchanged (remaining nits: unused test parameter, summary.json shape unchecked); PLAYTEST unchanged; KEYS unchanged; MAP unchanged (tools/bench already listed); plan deleted; worktree and branch removed; journals none.
+- PLAN-lookahead-explosive-rounds (perf lane): the listen host's explosion-sound look-ahead steps a copy of the world without small non-exploding rounds; the caller's world is untouched. Review mergeable; nits in summary only (the strike test's guard also accepts a bullet gone for another reason; the header's "most of a firefight's step" is an unmeasured cost claim). The plan's probe timings predate the arc pre-test and were not re-measured.
+  MERGED 497e35d, 1040 unit + 22 smoke.
+  Checklist: STATUS unchanged (no bullet describes the look-ahead); issues unchanged; PLAYTEST unchanged (no audible change intended); KEYS unchanged; MAP unchanged; plan deleted; worktree and branch removed; journals none.
 
 ## Points of attention
