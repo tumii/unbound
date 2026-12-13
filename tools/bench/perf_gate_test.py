@@ -427,7 +427,7 @@ class MainTest(unittest.TestCase):
         with open(os.path.join(root, "machine.json"), "w", encoding="utf-8") as handle:
             json.dump({"cpu": here["cpu"] + " (another CPU)", "nproc": here["nproc"], "gpu": IGPU},
                       handle)
-        for scene in perf_gate.render_scenarios():
+        for scene in perf_gate.render_suite("igpu").names:
             os.makedirs(os.path.join(root, scene))
             with open(os.path.join(root, scene, "summary.json"), "w", encoding="utf-8") as handle:
                 json.dump(render_summary(300, 300), handle)

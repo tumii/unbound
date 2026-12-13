@@ -34,6 +34,8 @@ UNTIL_MS = 30000
 THRESHOLD_PERCENT = 10.0
 FLOOR_US = 50.0
 RENDER_FRAMES = 300
+MOVING_FROM_MS = 1000   # first timed tick 100; ticks 0..99 are the warm-up
+MOVING_UNTIL_MS = 3990  # last tick 399: (MOVING_UNTIL_MS - MOVING_FROM_MS) // 10 + 1 == RENDER_FRAMES
 RENDER_THRESHOLD_PERCENT = 20.0
 RENDER_FLOOR_US = 200.0
 STAT_KEYS = ("mean", "p50", "p95", "p99", "max")
@@ -227,7 +229,8 @@ def environment_refusal():
 
 
 def render_scenarios():
-    """Scene name -> scene_viewer arguments (without --out and --bench-frames), in run order:
+    """Scene name -> scene_viewer arguments (without --out and --bench-frames) of the static render
+    scenes (the moving ones are moving_scenarios()), in run order:
     empty, core16_face, core16_back, core16_body, core16_far, deep16_face, core16_face_720,
     drydock_third, drydock_top. Every list holds exactly one --size: 1280x720 for core16_face_720,
     1920x1080 for the others. The six grid scenes (the names containing "16") hold 16 --agent
@@ -259,6 +262,75 @@ def render_scenarios():
         "drydock_top": ["--size", full, "--map", "ta_drydock", "--camera", "top", "--distance",
                         "80000", "--at", "100"],
     }
+
+
+def moving_scene_arguments():
+    """The 16 --agent values and the one --do value shared by the moving render scenes.
+
+    Agents 1..8 are team 1 and 9..16 team 2, all heavies, two rows of four per team facing the
+    other team across y. Every non-skier strafes in 400 ms segments (200 ms first), the whole block
+    moving the same world-x way; agents with (k - 1) % 8 in {0, 1, 5} hold ski throughout and
+    alternate 200 ms runs (100 ms first) with 200 ms glides; agents with (k - 1) % 8 in {2, 4} jet
+    at each segment start (100 ms first, then 200 ms); the column nearest the far end taps discs
+    every 700 ms at ground 25 m out along its own lane; every other agent holds a chaingun from a
+    staggered start. Every action time is a multiple of 10 ms and every action ends by
+    MOVING_UNTIL_MS (probe moving-scene-5, variant V16)."""
+    until = MOVING_UNTIL_MS
+    flip = {"l": "r", "r": "l"}
+    starts = [0] + list(range(200, until, 400))
+    agents, actions = [], []
+    for k in range(1, 17):
+        i = (k - 1) % 8
+        team1 = k <= 8
+        back = i < 4
+        col = i % 4
+        x = 9000 + 1500 * col + (0 if back else 750)
+        y = (-1 if team1 else 1) * (3500 if back else 2000)
+        agents += ["--agent",
+                   f"suit=heavy,team={1 if team1 else 2},x={x},y={y},yaw={90 if team1 else 270}"]
+        p = f"{k}:"
+        direction = "r" if team1 else "l"
+        if i in (0, 1, 5):
+            actions.append(f"{p}move:{direction}:100@0")
+            direction = flip[direction]
+            for at in range(300, until, 400):
+                actions.append(f"{p}move:{direction}:{min(200, until - at)}@{at}")
+                direction = flip[direction]
+            actions.append(f"{p}ski:{until}@0")
+        else:
+            for s, at in enumerate(starts):
+                end = starts[s + 1] if s + 1 < len(starts) else until
+                actions.append(f"{p}move:{direction}:{end - at}@{at}")
+                direction = flip[direction]
+        if i in (2, 4):
+            for s, at in enumerate(starts):
+                length = 100 if s == 0 else 200
+                if at + length <= until:
+                    actions.append(f"{p}jet:{length}@{at}")
+        if col == 3:
+            actions += [f"{p}switch:3@0", f"{p}aim_point:25000,{y},0@0"]
+            offset = (0 if team1 else 350) + (0 if back else 175)
+            actions += [f"{p}fire@{at}" for at in range(500 + offset, until + 1, 700)]
+        else:
+            start = 500 + 10 * (k % 7)
+            actions += [f"{p}switch:2@0", f"{p}fire_hold:{until - start}@{start}"]
+    return agents + ["--do", ",".join(actions)]
+
+
+def moving_scenarios():
+    """Scene name -> scene_viewer arguments (without --out) of the moving render scenes, in run
+    order: core16_moving (--suit-model mesh, the high-detail target), core16_moving_body
+    (--suit-model body, the medium-detail target). The two lists are equal except for the
+    --suit-model value. Each holds exactly one --size 1920x1080, one --until MOVING_UNTIL_MS, one
+    --bench-from MOVING_FROM_MS, the flat map with the free camera of the static flat scenes, and
+    moving_scene_arguments(); none holds --out, --bench-frames or --at."""
+    def moving(model):
+        return ["--size", "1920x1080", "--suit-model", model, "--map", "flat", "--suit", "light",
+                "--spawn-xy", "-1500,0", "--camera", "free", "--camera-frame", "world",
+                "--camera-at", "0,0,1700", "--look-at", "11000,0,1000",
+                "--until", str(MOVING_UNTIL_MS), "--bench-from", str(MOVING_FROM_MS)] \
+            + moving_scene_arguments()
+    return {"core16_moving": moving("mesh"), "core16_moving_body": moving("body")}
 
 
 def device_from_log(text):
@@ -303,8 +375,10 @@ def render_suite(gpu, expected_device=None, baseline_name=None):
     """The Suite of the render scenes on GPU `gpu` (a key of GPUS); `baseline_name` (e.g. dev-igpu)
     names the baseline in the refusal for a device other than `expected_device`.
 
-    run_once(scene, out_dir) runs scene_viewer with --bench-frames RENDER_FRAMES and the scene's
-    arguments on the Mesa device GPUS[gpu][0], stderr saved to out_dir/log.txt. It returns the
+    The suite's names are the nine render_scenarios() names in their order, then core16_moving and
+    core16_moving_body (moving_scenarios()).
+    run_once(scene, out_dir) runs scene_viewer with --bench-frames RENDER_FRAMES (only for a scene
+    whose arguments hold no --bench-from) and the scene's arguments on the Mesa device GPUS[gpu][0], stderr saved to out_dir/log.txt. It returns the
     summary at out_dir/bench/summary.json. A non-zero exit, a missing summary or one for which
     drew_every_frame is false prints why and returns None. A device in the log that does not match
     `gpu`, or, when `expected_device` is not None, differs from it, raises Refusal with code 3; so does
@@ -313,15 +387,15 @@ def render_suite(gpu, expected_device=None, baseline_name=None):
     warm_up(work) runs the first scene once into work/warmup with the same checks and returns the
     device name; a failure there raises Refusal with code 4.
     """
-    scenes = render_scenarios()
+    scenes = dict(render_scenarios(), **moving_scenarios())
 
     def run_once(scene, out_dir):
         os.makedirs(out_dir, exist_ok=True)
         log_path = os.path.join(out_dir, "log.txt")
         env = dict(os.environ, MESA_VK_DEVICE_SELECT=GPUS[gpu][0],
                    MESA_VK_DEVICE_SELECT_FORCE_DEFAULT_DEVICE="1")
-        command = [os.path.join(REPO_ROOT, SCENE_VIEWER), "--out", out_dir, "--bench-frames",
-                   str(RENDER_FRAMES)] + scenes[scene]
+        bench = [] if "--bench-from" in scenes[scene] else ["--bench-frames", str(RENDER_FRAMES)]
+        command = [os.path.join(REPO_ROOT, SCENE_VIEWER), "--out", out_dir] + bench + scenes[scene]
         with open(log_path, "w", encoding="utf-8") as log:
             done = subprocess.run(command, cwd=REPO_ROOT, env=env, check=False,
                                   stdout=subprocess.DEVNULL, stderr=log)
