@@ -2068,6 +2068,10 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Correct: in `c1a_pov`, `c1a_tp` and `c1a_in`, four launcher shots go into the lower door, burst at the stand, and the heavy backs out of the blasts; then the F badge lights briefly and a sticky leaves the arm about half a second later while the launcher stays in hand. In `c1b_pov` and `c1b_tp` the F badge stays lit for 2 s, the throw leaves the moment the key is let go, and the blast kills the heavy in the doorway. In `c1c` the light drops a mine, the medium a marker and the heavy a protector on the deck in front of them, one after the other. In `c1d_pov` and `c1d_tp` the light throws the flag out of the upper door and it arcs down the slope and lands.
   - Wrong: the launcher is put away for the throw; the grenade leaves at the press.
 
+- P-REP-78 Video 08 point 2 and 3c footage (with a display, run `tools/capture/advent/08/flag.sh` from the repo root; it ends without an error line; clips in `generated/advent/08/`):
+  - Correct: in `c2a_pov` and `c2a_tp` the medium walks to the flag lying on the slope and the arm reaches out and takes it, in slow motion. In `c2b` a light's disc kills the medium and the light walks onto the flag, which vanishes from the slope (returned). In `c2c` a light from the north kills the medium with its revolver and stands on the flag without returning it; it throws the flag it carries, the dropped flag vanishes at that moment, and it picks its thrown flag up again. In `c3c_pov` and `c3c` two rail shots kill the medium and the light walks over the flag, which stays on the ground.
+  - Wrong: a flag returns or is grabbed by a carrier; the medium survives a shot sequence.
+
 ## FUNNEL Spawn screen column
 
 - P-FUNNEL-01 `./play --host`, fresh join. Correct: only SELECT TEAM bright; the map dim; the compact scoreboard over the lower two panels. Hover CORE, then DEEP: each lights its own zones only while hovered. Wrong: zones light without a hover, or the map stays bright. Over-corrected: the map so dark the zones are unreadable.

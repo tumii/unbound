@@ -22,7 +22,7 @@ Each planner is pinged when one of its plans merges or runs into trouble.
 
 - O4: The moving render scenes are far over the iGPU frame targets at 1920x1080: `core16_moving` (mesh) 12.46 ms mean against 6.94 ms, `core16_moving_body` (body) 8.58 ms against 2.78 ms (dGPU: 4.65 and 3.08 ms). The perf lane now has its measured gap.
 - O5: (answered, merged) PLAN-advent-08-throw waited for new s1d_tp and s1b_tp camera geometry from the planner (branch worktree-agent-a25f0a4cedffa669d kept; scripts, checks and six captures are good).
-- O6: PLAN-advent-08-flag waits for new s3c camera geometry from the planner (branch worktree-agent-a52fca056bebb8e9a kept; everything else on it passes).
+- O6: (answered, merged) PLAN-advent-08-flag waited for new s3c camera geometry from the planner (branch worktree-agent-a52fca056bebb8e9a kept; everything else on it passes).
 ## Plans
 - PLAN-arc-overlap-early-out (perf lane): an exact annulus pre-test skips the arc solve for capsules that cannot reach a pipe's band. Firefight bench: sim.projectiles 1555 -> 492 us mean (0.32x, gate 0.6x), sim.step_world -68 %, no regressed row. Review mergeable after D1; contract gaps filed as ISSUE 26-12-13-01, the end-face gap was already ISSUE 26-10-11-10.
   MERGED e0946d7, 1039 unit + 22 smoke.
@@ -58,6 +58,11 @@ Each planner is pinged when one of its plans merges or runs into trouble.
 Video 08 point 1: four replay scenes on dangerous_crossing_t1 with fifteen trace checks and eight captures, measured in `08/SCENES.md`. Two art rounds reframed `c1b_tp` and `c1d_tp` with the planner's new geometry, the second with the plan's own `c1d_tp` fallback (D7); I judged the final reshoot myself.
 MERGED 4462976 (22 tests, gate green).
 Checklist: STATUS unchanged (summary holds); status/presentation touched (video 08 footage); issues unchanged (none found); PLAYTEST touched (P-REP-77); KEYS unchanged; MAP unchanged (no headers); plan deleted; worktree and branch removed; no journals.
+
+### PLAN-advent-08-flag
+Video 08 point 2 and scene 3c: a `--shield`/`shield=` scene key that closes the regen gate at placement, four replay scenes with fifteen trace checks and a no-grab check, and six captures measured in `08/SCENES.md`. Fix round 1 moved c2b and c3c 6 m back and pinned the shield tests to the 3 s the header promises; round 2 raised c3c; the planner then replaced the c3c geometry (D8), and I judged that reshoot myself.
+MERGED 6994fe7 (1043 unit, 22 smoke, gate green).
+Checklist: STATUS unchanged (summary holds); status/network touched (shield key), status/presentation touched (video 08 point 2); issues touched (26-12-13-08 arm row label, link in hud.cpp); PLAYTEST touched (P-REP-78); KEYS unchanged; MAP unchanged (no header added or moved); plan deleted; worktree and branch removed; no journals.
 
 ## Points of attention
 - Track `fov` is horizontal (`src/unbound/render/fov.hpp`): at fov 70 and 1536x1080 the horizontal half-angle is 35°. A plan that budgets bearings with the vertical reading puts subjects past the frame edge.
