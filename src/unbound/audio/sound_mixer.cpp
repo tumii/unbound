@@ -42,7 +42,7 @@ SoundMixer::SoundMixer(int sample_rate, VoiceSampleBank const& samples)
     for (std::size_t i = 0; i < samples.size(); ++i) {
         if (!samples[i].has_value()) continue;
         std::vector<float> clip =
-            resampleLinear(samples[i]->samples, samples[i]->sample_rate, sample_rate);
+            resampleBandLimited(samples[i]->samples, samples[i]->sample_rate, sample_rate);
         for (float& sample : clip) sample *= k_voice_line_gain;
         m_voice_clips[i] = std::make_shared<std::vector<float> const>(std::move(clip));
     }
