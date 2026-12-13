@@ -99,7 +99,7 @@ struct Fixture {
     replay::DecodedReplay file = oneSecondFile();
     fs::path dir;
     CaptureOptions options;
-    VoiceSampleBank bank{};
+    VoiceBanks bank{};
     SnapshotBuffer<SessionView> views;
     SoundQueue sounds;
     SoundSceneQueue scenes;

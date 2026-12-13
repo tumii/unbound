@@ -37,14 +37,15 @@ bool flybyAllowed(LoopSource const& source, ListenerPose const& listener) {
 
 }  // namespace
 
-SoundMixer::SoundMixer(int sample_rate, VoiceSampleBank const& samples)
-    : m_sample_rate(sample_rate) {
-    for (std::size_t i = 0; i < samples.size(); ++i) {
-        if (!samples[i].has_value()) continue;
-        std::vector<float> clip =
-            resampleBandLimited(samples[i]->samples, samples[i]->sample_rate, sample_rate);
-        for (float& sample : clip) sample *= k_voice_line_gain;
-        m_voice_clips[i] = std::make_shared<std::vector<float> const>(std::move(clip));
+SoundMixer::SoundMixer(int sample_rate, VoiceBanks const& banks) : m_sample_rate(sample_rate) {
+    for (std::size_t bank = 0; bank < banks.size(); ++bank) {
+        for (std::size_t i = 0; i < banks[bank].size(); ++i) {
+            if (!banks[bank][i].has_value()) continue;
+            std::vector<float> clip = resampleBandLimited(banks[bank][i]->samples,
+                                                          banks[bank][i]->sample_rate, sample_rate);
+            for (float& sample : clip) sample *= k_voice_line_gain;
+            m_voice_clips[bank][i] = std::make_shared<std::vector<float> const>(std::move(clip));
+        }
     }
 }
 
@@ -200,7 +201,8 @@ void SoundMixer::push(SoundEvent const& event) {
     if (event.tape_epoch_ns > m_epoch_ns) adoptEpoch(event.tape_epoch_ns);
     std::shared_ptr<std::vector<float> const> pcm;
     if (event.kind == SoundKind::k_voice_line) {
-        pcm = m_voice_clips[static_cast<std::size_t>(event.voice_line)];
+        if (event.voice_bank >= k_voice_bank_count) return;
+        pcm = m_voice_clips[event.voice_bank][static_cast<std::size_t>(event.voice_line)];
         if (pcm == nullptr) return;
     }
     bool const positional = isPositional(event, m_listener.agent_id);

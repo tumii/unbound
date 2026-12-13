@@ -110,6 +110,9 @@ struct SoundEvent {
     bool reversed = false;
     VoiceLineId voice_line = VoiceLineId::k_shazbot;
     VoicePlacement voice_placement = VoicePlacement::k_radio;
+    /// \brief Read by k_voice_line only: the bank whose clip of voice_line plays. A value of
+    ///   k_voice_bank_count or more plays nothing.
+    std::uint8_t voice_bank = 0;
 };
 
 /// \brief Where the sound is heard from: world mm, velocity mm/s, horizontal facing (radians,
@@ -170,5 +173,12 @@ struct PcmClip {
 /// \brief Every voice line's decoded sample, indexed by VoiceLineId; an empty entry has none.
 using VoiceSampleBank =
     std::array<std::optional<PcmClip>, static_cast<std::size_t>(VoiceLineId::k_count)>;
+
+/// \brief How many voice banks the mixer holds: one per faction a speaker is drawn as, numbered
+///   as render::factionIndex numbers the factions (0 MERC, 1 CORE, 2 DEEP).
+inline constexpr std::size_t k_voice_bank_count = 3;
+
+/// \brief Every voice bank's clips, indexed [bank][VoiceLineId]; an empty entry has none.
+using VoiceBanks = std::array<VoiceSampleBank, k_voice_bank_count>;
 
 }  // namespace unbound

@@ -111,8 +111,8 @@ TEST(VoiceFeedSmokeTest, AVgsDeliveryShowsItsChatLineAndSoundsCentred) {
     VoiceDelivery const delivery{k_speaker, k_vgs};
     EXPECT_EQ(voiceChatLine(delivery).text, "[VGS] Shazbot");
 
-    VoiceSampleBank bank;
-    bank[static_cast<std::size_t>(VoiceLineId::k_shazbot)] =
+    VoiceBanks bank;
+    bank[0][static_cast<std::size_t>(VoiceLineId::k_shazbot)] =
         PcmClip{.sample_rate = 48'000, .samples = std::vector<float>(4'800, 0.5F)};
     SoundMixer mixer(48'000, bank);
     mixer.setListener(ListenerPose{.agent_id = 1});

@@ -37,7 +37,7 @@ struct CaptureFrame {
 ///   frame.
 /// \detail Uses a TimeRemap(speed_keys, options.from_ns, options.speed_percent), a
 ///   ReplayCaptureFeed (that remap, k_capture_epoch_base_ns) and a CaptureAudio
-///   (k_capture_sample_rate, samples, volumes, master_gain). Not thread-safe; starts no thread;
+///   (k_capture_sample_rate, banks, volumes, master_gain). Not thread-safe; starts no thread;
 ///   reads no clock. "base" below is k_capture_epoch_base_ns.
 class CaptureRun {
    public:
@@ -48,7 +48,7 @@ class CaptureRun {
     ///   reader.end()); the directory options.dir exists (the caller creates it); speed_keys
     ///   satisfy replay::TimeRemap's constructor precondition (as parseCameraTrack's do).
     CaptureRun(CaptureOptions options, replay::ReplayReader reader, std::string file_name,
-               VoiceSampleBank const& samples, SoundKindVolumes volumes, float master_gain,
+               VoiceBanks const& banks, SoundKindVolumes volumes, float master_gain,
                std::vector<replay::SpeedKey> speed_keys = {});
 
     /// \brief The recording time frame `frame` shows:

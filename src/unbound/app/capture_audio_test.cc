@@ -39,7 +39,7 @@ ListenerPose listener() {
 }
 
 TEST(CaptureAudioTest, AnEmptyQueueRendersSilence) {
-    VoiceSampleBank const bank{};
+    VoiceBanks const bank{};
     CaptureAudio audio(k_rate, bank, SoundKindVolumes{}, 1.0F);
     SoundQueue queue;
     audio.render(&queue, listener(), SoundScene{}, k_now, 1234);
@@ -48,7 +48,7 @@ TEST(CaptureAudioTest, AnEmptyQueueRendersSilence) {
 }
 
 TEST(CaptureAudioTest, ZeroSamplesAppendNothingButDrainTheQueue) {
-    VoiceSampleBank const bank{};
+    VoiceBanks const bank{};
     CaptureAudio audio(k_rate, bank, SoundKindVolumes{}, 1.0F);
     SoundQueue queue;
     queue.push(shotAt(k_now));
@@ -58,7 +58,7 @@ TEST(CaptureAudioTest, ZeroSamplesAppendNothingButDrainTheQueue) {
 }
 
 TEST(CaptureAudioTest, ASoundStartsAtItsPlayTimeOnTheVirtualClock) {
-    VoiceSampleBank const bank{};
+    VoiceBanks const bank{};
     CaptureAudio audio(k_rate, bank, SoundKindVolumes{}, 1.0F);
     SoundQueue queue;
     queue.push(shotAt(k_now + 100'000'000));
@@ -77,7 +77,7 @@ TEST(CaptureAudioTest, ASoundStartsAtItsPlayTimeOnTheVirtualClock) {
 }
 
 TEST(CaptureAudioTest, ZeroMasterGainIsSilent) {
-    VoiceSampleBank const bank{};
+    VoiceBanks const bank{};
     CaptureAudio audio(k_rate, bank, SoundKindVolumes{}, 0.0F);
     SoundQueue queue;
     queue.push(shotAt(k_now));
@@ -86,7 +86,7 @@ TEST(CaptureAudioTest, ZeroMasterGainIsSilent) {
 }
 
 TEST(CaptureAudioTest, EveryValueIsClippedToUnitRange) {
-    VoiceSampleBank const bank{};
+    VoiceBanks const bank{};
     CaptureAudio audio(k_rate, bank, SoundKindVolumes{}, 1000.0F);
     SoundQueue queue;
     queue.push(shotAt(k_now));
@@ -101,12 +101,50 @@ TEST(CaptureAudioTest, EveryValueIsClippedToUnitRange) {
 }
 
 TEST(CaptureAudioTest, RenderCallsAppendInOrder) {
-    VoiceSampleBank const bank{};
+    VoiceBanks const bank{};
     CaptureAudio audio(k_rate, bank, SoundKindVolumes{}, 1.0F);
     SoundQueue queue;
     audio.render(&queue, listener(), SoundScene{}, k_now, 100);
     audio.render(&queue, listener(), SoundScene{}, k_now + 1'000'000, 300);
     EXPECT_EQ(audio.interleaved().size(), 2u * 400u);
+}
+
+TEST(CaptureAudioTest, AVoiceLineInBankOneIsHeardFromBankOne) {
+    VoiceBanks banks{};
+    banks[1][static_cast<std::size_t>(VoiceLineId::k_shazbot)] =
+        PcmClip{.sample_rate = k_rate, .samples = std::vector<float>(4'800, 0.5F)};
+    CaptureAudio audio(k_rate, banks, SoundKindVolumes{}, 1.0F);
+    SoundQueue queue;
+    SoundEvent e;
+    e.kind = SoundKind::k_voice_line;
+    e.source_id = 2;
+    e.play_at_ns = k_now;
+    e.voice_line = VoiceLineId::k_shazbot;
+    e.voice_placement = VoicePlacement::k_radio;
+    e.voice_bank = 1;
+    queue.push(e);
+    audio.render(&queue, listener(), SoundScene{}, k_now, k_rate / 20);
+    bool heard = false;
+    for (float v : audio.interleaved()) heard = heard || v != 0.0F;
+    EXPECT_TRUE(heard);
+}
+
+TEST(CaptureAudioTest, AVoiceLineInBankOneIsSilentWhenOnlyBankZeroHoldsIt) {
+    VoiceBanks banks{};
+    banks[0][static_cast<std::size_t>(VoiceLineId::k_shazbot)] =
+        PcmClip{.sample_rate = k_rate, .samples = std::vector<float>(4'800, 0.5F)};
+    CaptureAudio audio(k_rate, banks, SoundKindVolumes{}, 1.0F);
+    SoundQueue queue;
+    SoundEvent e;
+    e.kind = SoundKind::k_voice_line;
+    e.source_id = 2;
+    e.play_at_ns = k_now;
+    e.voice_line = VoiceLineId::k_shazbot;
+    e.voice_placement = VoicePlacement::k_radio;
+    e.voice_bank = 1;
+    queue.push(e);
+    audio.render(&queue, listener(), SoundScene{}, k_now, k_rate / 20);
+    for (float v : audio.interleaved()) ASSERT_EQ(v, 0.0F);
 }
 
 std::uint32_t u32At(std::vector<std::uint8_t> const& b, std::size_t at) {
