@@ -13,6 +13,8 @@
 
 #include "gtest/gtest.h"
 #include "src/unbound/audio/sound_types.hpp"
+#include "src/unbound/config/game_config.hpp"
+#include "src/unbound/render/faction_style.hpp"
 #include "unbound/game/voice_line.hpp"
 
 namespace unbound::app {
@@ -285,6 +287,99 @@ TEST(LoadVoicePackTest, APackNameThatIsARegularFileFallsBackToStandin) {
     fs::path const root = standinRoot("voice_pack_regular_file");
     std::ofstream(root / "sounds" / "voice" / "mine") << "not a directory";
     expectStandinFallback(loadVoicePack({root.string()}, "mine", k_fb), root);
+}
+
+// -- voicePacksOf ----------------------------------------------------
+
+TEST(VoicePacksOfTest, ReturnsTheThreeKeysInBankOrder) {
+    GameConfig config;
+    config.voice_pack_merc = "m";
+    config.voice_pack_core = "c";
+    config.voice_pack_deep = "d";
+    auto const packs = voicePacksOf(config);
+    EXPECT_EQ(packs[render::factionIndex(render::Faction::k_merc)], "m");
+    EXPECT_EQ(packs[render::factionIndex(render::Faction::k_core)], "c");
+    EXPECT_EQ(packs[render::factionIndex(render::Faction::k_deep)], "d");
+}
+
+TEST(VoicePacksOfTest, ADefaultConfigGivesTheStandinPacks) {
+    auto const packs = voicePacksOf(GameConfig{});
+    for (std::size_t b = 0; b < k_voice_bank_count; ++b) {
+        EXPECT_EQ(packs[b], k_standin_voice_packs[b]) << b;
+    }
+}
+
+// -- loadVoiceBanks --------------------------------------------------
+
+// Each bank's stand-in clips have a length of their own, distinct from k_pack_len and from each
+// other, so an entry's source shows in its length.
+std::size_t standinLen(std::size_t bank) { return k_pack_len + 1 + bank; }
+
+// A root holding all three stand-in packs, each with a clip for every line with a sample_file.
+fs::path standinsRoot(std::string const& name) {
+    fs::path const root = freshDir(name);
+    for (std::size_t b = 0; b < k_voice_bank_count; ++b) {
+        fs::path const dir = packDir(root, std::string(k_standin_voice_packs[b]));
+        std::vector<std::int16_t> const clip(standinLen(b), static_cast<std::int16_t>(100 * b + 1));
+        for (std::size_t i = 0; i < k_lines; ++i) {
+            if (!sampleFile(i).empty()) writeLine(dir, i, monoWav(clip));
+        }
+    }
+    return root;
+}
+
+std::array<std::string, k_voice_bank_count> standinRequests() {
+    std::array<std::string, k_voice_bank_count> requested;
+    for (std::size_t b = 0; b < k_voice_bank_count; ++b) {
+        requested[b] = std::string(k_standin_voice_packs[b]);
+    }
+    return requested;
+}
+
+void expectStandinBank(VoiceSampleBank const& bank, std::size_t b) {
+    for (std::size_t i = 0; i < k_lines; ++i) {
+        if (sampleFile(i).empty()) continue;
+        ASSERT_TRUE(bank[i].has_value()) << b << " " << i;
+        EXPECT_EQ(bank[i]->samples.size(), standinLen(b)) << b << " " << i;
+    }
+}
+
+TEST(LoadVoiceBanksTest, EachBankHoldsItsOwnStandinPack) {
+    fs::path const root = standinsRoot("voice_banks_standins");
+    VoiceBanks const banks = loadVoiceBanks({root.string()}, standinRequests());
+    for (std::size_t b = 0; b < k_voice_bank_count; ++b) expectStandinBank(banks[b], b);
+}
+
+TEST(LoadVoiceBanksTest, ASubsetPackForOneFactionMixesWithItsStandinAndLeavesTheOthers) {
+    fs::path const root = standinsRoot("voice_banks_subset");
+    std::vector<std::size_t> const ours = someLines();
+    for (std::size_t i : ours) writeLine(packDir(root, "mine"), i, packWav());
+    std::size_t const core = render::factionIndex(render::Faction::k_core);
+    auto requested = standinRequests();
+    requested[core] = "mine";
+    VoiceBanks const banks = loadVoiceBanks({root.string()}, requested);
+    for (std::size_t i = 0; i < k_lines; ++i) {
+        if (sampleFile(i).empty()) continue;
+        ASSERT_TRUE(banks[core][i].has_value()) << i;
+        bool const from_pack = i == ours.front() || i == ours.back();
+        if (from_pack) {
+            EXPECT_EQ(banks[core][i]->samples.size(), k_pack_len) << i;
+        } else {
+            EXPECT_EQ(banks[core][i]->samples.size(), standinLen(core)) << i;
+        }
+    }
+    for (std::size_t b = 0; b < k_voice_bank_count; ++b) {
+        if (b != core) expectStandinBank(banks[b], b);
+    }
+}
+
+TEST(LoadVoiceBanksTest, AnAbsentPackForOneFactionGivesItsStandinAndLeavesTheOthers) {
+    fs::path const root = standinsRoot("voice_banks_absent");
+    std::size_t const deep = render::factionIndex(render::Faction::k_deep);
+    auto requested = standinRequests();
+    requested[deep] = "nosuchpack";
+    VoiceBanks const banks = loadVoiceBanks({root.string()}, requested);
+    for (std::size_t b = 0; b < k_voice_bank_count; ++b) expectStandinBank(banks[b], b);
 }
 
 TEST(LoadVoiceBanksTest, TheShippedStandinsFillEveryLineOfEveryBank) {
