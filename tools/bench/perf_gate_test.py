@@ -3,7 +3,8 @@
 """perf_gate.py against its docstrings: median_summary's per-field median in the first summary's
 shape, machine_identity's cpuinfo parsing, the busy rule, and main's refusals before any build
 (bad machine name, missing or invalid baseline, other CPU, existing --keep, unknown subcommand),
-with --keep not created by a refused check."""
+with --keep not created by a refused check; the render scenes, device-log parsing, GPU
+matching, the drew-every-frame rule and --render refusals."""
 import contextlib
 import copy
 import io
@@ -111,6 +112,135 @@ class BusyTest(unittest.TestCase):
         self.assertFalse(perf_gate.busy(0.0, 8))
 
 
+ORDER = ("empty", "core16_face", "core16_back", "core16_body", "core16_far", "deep16_face",
+         "core16_face_720", "drydock_third", "drydock_top")
+GRID = ("core16_face", "core16_back", "core16_body", "core16_far", "deep16_face", "core16_face_720")
+FLAT = ("empty",) + GRID
+
+
+def option_values(arguments, option):
+    """Every value following `option` in an argument list."""
+    return [arguments[i + 1] for i, arg in enumerate(arguments[:-1]) if arg == option]
+
+
+def agent_field(agent, field):
+    """The value of `field` in a comma-separated key=value --agent spec."""
+    return dict(part.split("=", 1) for part in agent.split(","))[field]
+
+
+class RenderScenariosTest(unittest.TestCase):
+    def setUp(self):
+        self.scenes = perf_gate.render_scenarios()
+
+    def test_scene_order(self):
+        self.assertEqual(tuple(self.scenes), ORDER)
+
+    def test_one_size_each_720p_only_for_core16_face_720(self):
+        for name, arguments in self.scenes.items():
+            with self.subTest(scene=name):
+                expected = "1280x720" if name == "core16_face_720" else "1920x1080"
+                self.assertEqual(option_values(arguments, "--size"), [expected])
+
+    def test_sixteen_agents_in_grid_scenes_none_elsewhere(self):
+        for name, arguments in self.scenes.items():
+            with self.subTest(scene=name):
+                self.assertEqual(len(option_values(arguments, "--agent")),
+                                 16 if name in GRID else 0)
+
+    def test_agent_x_sign(self):
+        for name in GRID:
+            for agent in option_values(self.scenes[name], "--agent"):
+                with self.subTest(scene=name, agent=agent):
+                    x = float(agent_field(agent, "x"))
+                    if name == "core16_back":
+                        self.assertLess(x, 0)
+                    else:
+                        self.assertGreater(x, 0)
+
+    def test_agent_team(self):
+        for name in GRID:
+            for agent in option_values(self.scenes[name], "--agent"):
+                with self.subTest(scene=name, agent=agent):
+                    self.assertEqual(agent_field(agent, "team"),
+                                     "2" if name == "deep16_face" else "1")
+
+    def test_suit_model(self):
+        for name in FLAT:
+            with self.subTest(scene=name):
+                expected = "body" if name == "core16_body" else "mesh"
+                self.assertEqual(option_values(self.scenes[name], "--suit-model"), [expected])
+
+    def test_no_out_or_bench_frames(self):
+        for name, arguments in self.scenes.items():
+            with self.subTest(scene=name):
+                self.assertNotIn("--out", arguments)
+                self.assertNotIn("--bench-frames", arguments)
+
+
+RX = "AMD Radeon RX 7700 XT (RADV NAVI32) (radv)"
+IGPU = "AMD Ryzen 7 7800X3D 8-Core Processor (RADV RAPHAEL_MENDOCINO) (radv)"
+
+
+class DeviceFromLogTest(unittest.TestCase):
+    def test_device_line_among_others(self):
+        text = f"[app] starting\n[render] GPU device: {RX}\n[render] ready\n"
+        self.assertEqual(perf_gate.device_from_log(text), RX)
+
+    def test_two_device_lines_give_the_first(self):
+        text = f"[render] GPU device: {RX}\n[render] GPU device: {IGPU}\n"
+        self.assertEqual(perf_gate.device_from_log(text), RX)
+
+    def test_no_device_line_is_none(self):
+        self.assertIsNone(perf_gate.device_from_log("[app] starting\n[render] ready\n"))
+
+    def test_empty_text_is_none(self):
+        self.assertIsNone(perf_gate.device_from_log(""))
+
+
+class GpuMatchesTest(unittest.TestCase):
+    def test_dgpu_matches_rx(self):
+        self.assertTrue(perf_gate.gpu_matches("dgpu", RX))
+
+    def test_igpu_matches_raphael(self):
+        self.assertTrue(perf_gate.gpu_matches("igpu", IGPU))
+
+    def test_crossed_is_false(self):
+        self.assertFalse(perf_gate.gpu_matches("dgpu", IGPU))
+        self.assertFalse(perf_gate.gpu_matches("igpu", RX))
+
+    def test_none_is_false(self):
+        for gpu in ("dgpu", "igpu"):
+            with self.subTest(gpu=gpu):
+                self.assertFalse(perf_gate.gpu_matches(gpu, None))
+
+
+def render_summary(frames, frames_with=None, thread="main"):
+    """A one-thread summary with `frames`, and a render.world scope when frames_with is set."""
+    scopes = []
+    if frames_with is not None:
+        scopes.append({"name": "render.world", "frames_with": frames_with,
+                       "per_frame_us": stats(10.0)})
+    return {"threads": [{"name": thread, "frames": frames, "frame_us": stats(100.0),
+                         "scopes": scopes}]}
+
+
+class DrewEveryFrameTest(unittest.TestCase):
+    def test_every_frame_drawn_is_true(self):
+        self.assertTrue(perf_gate.drew_every_frame(render_summary(300, 300)))
+
+    def test_one_frame_short_is_false(self):
+        self.assertFalse(perf_gate.drew_every_frame(render_summary(300, 299)))
+
+    def test_missing_render_world_is_false(self):
+        self.assertFalse(perf_gate.drew_every_frame(render_summary(300)))
+
+    def test_missing_main_thread_is_false(self):
+        self.assertFalse(perf_gate.drew_every_frame(render_summary(300, 300, thread="worker")))
+
+    def test_zero_frames_is_false(self):
+        self.assertFalse(perf_gate.drew_every_frame(render_summary(0, 0)))
+
+
 class MainTest(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp()
@@ -186,6 +316,30 @@ class MainTest(unittest.TestCase):
     def test_keep_on_existing_directory_exits_2(self):
         status, _ = self.run_main("check", "dev", "--baselines", self.dir, "--keep", self.dir)
         self.assertEqual(status, 2)
+
+    def test_unknown_render_gpu_exits_2(self):
+        status, _ = self.run_main("check", "m", "--render", "tpu", "--baselines", self.dir)
+        self.assertEqual(status, 2)
+
+    def test_render_check_without_baseline_exits_2_naming_gpu_machine_json(self):
+        status, output = self.run_main("check", "m", "--render", "igpu", "--baselines", self.dir)
+        self.assertEqual(status, 2, output)
+        self.assertIn(os.path.join(self.dir, "m-igpu", "machine.json"), output)
+
+    def test_render_check_against_other_cpu_exits_3(self):
+        root = os.path.join(self.dir, "m-igpu")
+        os.makedirs(root)
+        here = perf_gate.this_machine()
+        with open(os.path.join(root, "machine.json"), "w", encoding="utf-8") as handle:
+            json.dump({"cpu": here["cpu"] + " (another CPU)", "nproc": here["nproc"], "gpu": IGPU},
+                      handle)
+        for scene in perf_gate.render_scenarios():
+            os.makedirs(os.path.join(root, scene))
+            with open(os.path.join(root, scene, "summary.json"), "w", encoding="utf-8") as handle:
+                json.dump(render_summary(300, 300), handle)
+        status, output = self.run_main("check", "m", "--render", "igpu", "--baselines", self.dir,
+                                       "--no-build")
+        self.assertEqual(status, 3, output)
 
     def test_unknown_subcommand_exits_2(self):
         status, _ = self.run_main("measure", "dev", "--baselines", self.dir)
