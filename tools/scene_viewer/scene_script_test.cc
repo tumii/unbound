@@ -3143,6 +3143,51 @@ TEST(ParseSceneArgsTest, AgentArmorAndEnergyKeysCombineWithOtherKeys) {
     EXPECT_EQ(script.agents[1].team, 2);
 }
 
+TEST(ParseSceneArgsTest, EgoShieldAcceptsZeroToHundredAndIsUnsetWithoutTheFlag) {
+    EXPECT_EQ(stagingParsed({"--shield", "0"}).agents[0].shield_pct, 0);
+    EXPECT_EQ(stagingParsed({"--shield", "100"}).agents[0].shield_pct, 100);
+    for (SceneAgentSpec const& agent : stagingParsed({"--agent", "x=1000"}).agents) {
+        EXPECT_FALSE(agent.shield_pct.has_value());
+    }
+}
+
+TEST(ParseSceneArgsTest, EgoShieldOutsideZeroToHundredOrNonIntegerIsRefused) {
+    for (std::string_view const v : {"-1", "101", "x"}) {
+        EXPECT_EQ(stagingErrorOf({"--shield", v}), "invalid --shield '" + std::string(v) + "'")
+            << v;
+    }
+}
+
+TEST(ParseSceneArgsTest, RepeatedEgoShieldLastWins) {
+    EXPECT_EQ(stagingParsed({"--shield", "10", "--shield", "70"}).agents[0].shield_pct, 70);
+}
+
+TEST(ParseSceneArgsTest, EgoShieldDoesNotReachOtherAgents) {
+    SceneScript const script = stagingParsed({"--shield", "40", "--agent", "x=1"});
+    ASSERT_EQ(script.agents.size(), 2u);
+    EXPECT_EQ(script.agents[0].shield_pct, 40);
+    EXPECT_FALSE(script.agents[1].shield_pct.has_value());
+}
+
+TEST(ParseSceneArgsTest, AgentShieldKeyAcceptsZeroToHundredOnlyOnThatAgent) {
+    EXPECT_EQ(stagingParsed({"--agent", "shield=0"}).agents[1].shield_pct, 0);
+    EXPECT_EQ(stagingParsed({"--agent", "shield=100"}).agents[1].shield_pct, 100);
+    SceneScript const script = stagingParsed({"--agent", "x=1000,shield=30", "--agent", "x=2000"});
+    ASSERT_EQ(script.agents.size(), 3u);
+    EXPECT_FALSE(script.agents[0].shield_pct.has_value());
+    EXPECT_EQ(script.agents[1].shield_pct, 30);
+    EXPECT_FALSE(script.agents[2].shield_pct.has_value());
+}
+
+TEST(ParseSceneArgsTest, AgentShieldKeyOutsideZeroToHundredOrNonIntegerIsRefused) {
+    for (std::string_view const v : {"-1", "101", "x"}) {
+        std::string const arg = "shield=" + std::string(v);
+        EXPECT_EQ(stagingErrorOf({"--agent", arg}),
+                  "--agent: invalid shield '" + std::string(v) + "'")
+            << v;
+    }
+}
+
 // -- --voice-timer ----------------------------------------------------------
 
 std::variant<SceneScript, std::string> parseVoiceTimers(std::vector<std::string_view> values) {

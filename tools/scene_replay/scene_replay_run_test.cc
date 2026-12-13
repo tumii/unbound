@@ -41,6 +41,7 @@
 #include "unbound/game/bot_name.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/match_phase.hpp"
+#include "unbound/game/shield.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
@@ -459,6 +460,59 @@ TEST(RunSceneReplay, StagedArmorIsExactAndEnergyAtLeastStagedInTheFirstWorld) {
     // Energy: the staged value plus at most one tick of regeneration (an amount not pinned).
     EXPECT_GE(first.agents[0].live.vitals.energy, want.world.agents[0].live.vitals.energy);
     EXPECT_LT(first.agents[0].live.vitals.energy, full.world.agents[0].live.vitals.energy);
+}
+
+PlayerState const* agentOf(WorldState const& world, std::uint64_t id);
+
+// A still two-agent ctf scene `until_ms` long, nobody fires; `extra` stages the vitals.
+Args stillArgs(std::string_view until_ms, Args const& extra) {
+    return with(
+        {"--out", "still.replay.ubd", "--map", "t2_katabatic", "--mode", "ctf", "--spawn-xy", "0,0",
+         "--suit", "light", "--ego-team", "1", "--name", "Alpha", "--until", until_ms},
+        extra);
+}
+
+TEST(RunSceneReplay, StagedShieldsAreExactAtStartAndHoldTwoSecondsIn) {
+    SceneReplayArgs const args =
+        parsed(stillArgs("2100", {"--shield", "0", "--agent",
+                                  "suit=medium,team=2,x=6000,y=0,name=Bravo,shield=40"}));
+    GameMap const map = resolveSceneMap(args.script.map_name);
+    installLoadoutChoices();
+    GameConfig const config = loadSceneConfig(args.script);
+    SceneSetup const want = buildSceneSetup(args.script, map, config);
+    ASSERT_EQ(want.world.agents.size(), 2U);
+    ASSERT_GT(want.world.agents[1].live.vitals.shield, 0);
+
+    SceneReplayResult const result = run(args, "staged_shield");
+    replay::ReplayReader reader(replay::decodeReplay(readBytes(result.file)));
+    NanosecondI64 const later = reader.start() + fromNanos(2'000'000'000);
+    ASSERT_LE(later, reader.end());
+    ASSERT_LT(later, reader.start() + k_shield_regen_delay - fromNanos(k_physics_tick_ns));
+    for (NanosecondI64 const t : {reader.start(), later}) {
+        WorldState const world = reader.worldAt(t);
+        for (std::uint64_t id : {0U, 1U}) {
+            PlayerState const* agent = agentOf(world, id);
+            ASSERT_NE(agent, nullptr) << id;
+            EXPECT_EQ(agent->live.vitals.shield, want.world.agents[id].live.vitals.shield)
+                << "agent " << id << " at " << toNanos(t);
+        }
+    }
+}
+
+// Smoke: a still medium at 20 % armor with no shield records shield 0 for 4 s.
+TEST(RunSceneReplay, StillMediumWithZeroShieldRecordsZeroShieldForFourSeconds) {
+    SceneReplayArgs const args = parsed(with(
+        {"--out", "zero_shield.replay.ubd", "--map", "t2_katabatic", "--mode", "ctf", "--spawn-xy",
+         "0,0", "--suit", "medium", "--ego-team", "1", "--name", "Alpha", "--until", "4000"},
+        {"--armor", "20", "--shield", "0"}));
+    SceneReplayResult const result = run(args, "zero_shield");
+    replay::ReplayReader reader(replay::decodeReplay(readBytes(result.file)));
+    ASSERT_GE(reader.end() - reader.start(), fromNanos(3'990'000'000));
+    for (NanosecondI64 t = reader.start(); t <= reader.end(); t += fromNanos(k_physics_tick_ns)) {
+        PlayerState const* ego = agentOf(reader.worldAt(t), 0);
+        ASSERT_NE(ego, nullptr) << toNanos(t);
+        ASSERT_EQ(ego->live.vitals.shield, 0) << "at " << toNanos(t);
+    }
 }
 
 TEST(RunSceneReplay, CarrierHoldsTheEnemyFlagAtTimeZero) {
