@@ -751,7 +751,7 @@ Settings: local roam, 3D, bots on, 720p and 1080p, third person (C); `suit_model
   - Turn slowly so agents leave across the left, right, top and bottom edges, at about 2 m and at about 30 m; repeat at the narrowest FOV and in third person; look down at your own body in first person; watch a planted flag and a dying agent's debris cross an edge; open the top-down map select with agents near its border; fly the spectator camera through a group.
   - Correct: every limb, backpack, pod, hand, flag and debris piece stays drawn until the last of it has left the picture, and is there again in the first frame it re-enters.
   - Wrong: a part disappears or pops in while some of it is still on screen, most likely the backpack or a leg at 2 m, or anything in the map select.
-  - Over-corrected: not applicable to the picture; that culling does anything is step P-PERF-09.
+  - Over-corrected: not applicable to the picture; that culling does anything is measured by the render perf gate (`core16_back` against `core16_face`).
 - P-REN-67 Stars only at night (`./play --host`, 3D, look at the sky on each map):
   - `/force map ubd_rabbit_hole`, then `katabatic_ta`, `dangerous_crossing_t2`, `raindance_t2`: no white points anywhere in the sky. Wrong: stars over the blue or grey sky.
   - `/force map katabatic_t2`, then `arx_novena_ta`, `skatepark`, `testbed` (`/dev_test_map testbed`): white star points over the night sky, fainter on `arx_novena_ta` (star level 0.4). Over-corrected: no stars on a night map or on a map without a skybox.
@@ -770,7 +770,7 @@ Settings: local roam, 3D, bots on, 720p and 1080p, third person (C); `suit_model
   - Watch the ground under an agent that flies just above the top edge: its shadow disc stays.
   - Correct: every part, flame, lance, rope and shadow is drawn while any of it is on screen, and is there in the first frame it re-enters.
   - Wrong: a flame, lance tip, rope, shadow or whole agent disappears or pops in at an edge.
-  - Over-corrected: not applicable to the picture; the effect is step P-PERF-10.
+  - Over-corrected: not applicable to the picture; the effect is measured by the render perf gate (`core16_back` against `core16_face`).
 - P-REN-71 CORE tubes as skins (`./play --host`, server cfg `game_mode = tdm`, `map_path = maps/ubd_skatepark.map.ubd`, graphics `suit_model = mesh`, 1920x1080, then 1280x720; chat `/force bot spawn 1 4 h`, `/force bot spawn 1 2 l`):
   - Look at the thruster stalks and the tentacle arms from 2 m, 10 m and 50 m, from the front, behind and below, while the bots jet and turn; look at your own tentacle arm in first person on a CORE suit.
   - Walk from 50 m up to 2 m toward a CORE heavy and back, and repeat at the narrowest FOV from 100 m, watching for the moment a tube changes.
