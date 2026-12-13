@@ -199,8 +199,15 @@ Pixel rectangles `x,y,w,h` in the 1536x1080 frame, the row's lit label box with 
 | `c2c` | 1450 | the medium falling, the runner in frame | holds |
 | `c2c` | 3200 | the thrown flag in flight or on the ground beside the runner | holds |
 | `c3c_pov` | 400 | the railgun row in the weapons element, the medium ahead | holds |
+| `c3c` | 1600 | the rail light in the right part of the frame, the medium in the left part, both clear of the building | not yet viewed |
 | `c3c` | 4206 | the light standing over the flag on the ground | not yet viewed |
 
+## Camera of `c3c`
+
+`s3c.track.ubd`: `pose @0 eye -205768,-119804,132000 at -183650,-133472,108000 fov 70`. The eye sits 26 m north-west of the midpoint of the shooter–drop line, along its perpendicular, about 10 m over the ground, on the side away from the team-1 building; the building lies behind the shooter as background. The fov is horizontal: at 1536x1080 the half-angles are 35° and 26.2°. The shooter is about 28.2° right of centre (x about 1356), the drop about 28.2° left (x about 180); the light walks from right to left.
+
+Fallback for this eye, should the shooter or the drop be cut at an edge: move the eye 6 m further out to (−210872, −116650), z 132000; if that puts it in terrain, z 140000.
+
 Fallbacks applied:
-- subject cut at the frame edge (the track fov is horizontal, so at fov 70 the half-angle is 35°, not 44.9°): `s2b` eye moved 6 m back along the look line to (−167000, −134600, 115000); `s3c` eye moved 6 m back to (−163203, −146165, 116000); look points unchanged.
-- eye inside terrain, applied for `s3c` because on the moved eye the building slab hid the shooter: eye z raised by 8000 to (−163203, −146165, 124000); look point unchanged.
+- `s2b`: subject cut at the frame edge (the track fov is horizontal, so at fov 70 the half-angle is 35°, not 44.9°): eye moved 6 m back along the look line to (−167000, −134600, 115000); look point unchanged.
+- `s3c`: replaced by the planner's revised geometry (the slab hid the shooter after both fallbacks).
