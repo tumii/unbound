@@ -2,6 +2,7 @@
 
 #include "src/unbound/app/voice_samples.hpp"
 
+#include <array>
 #include <cstddef>
 #include <cstdio>
 #include <fstream>
@@ -14,9 +15,18 @@
 
 #include "src/unbound/audio/sample_bank.hpp"
 #include "src/unbound/platform/paths.hpp"
+#include "src/unbound/render/faction_style.hpp"
 #include "unbound/game/voice_line.hpp"
 
 namespace unbound::app {
+
+static_assert(render::k_faction_count == k_voice_bank_count);
+static_assert(k_standin_voice_packs[render::factionIndex(render::Faction::k_merc)] ==
+              "standin_merc");
+static_assert(k_standin_voice_packs[render::factionIndex(render::Faction::k_core)] ==
+              "standin_core");
+static_assert(k_standin_voice_packs[render::factionIndex(render::Faction::k_deep)] ==
+              "standin_deep");
 
 namespace {
 
@@ -80,13 +90,14 @@ bool voicePackNameValid(std::string_view pack) {
     return true;
 }
 
-VoicePackLoad loadVoicePack(std::vector<std::string> const& roots, std::string_view requested) {
-    std::string const standin{k_default_voice_pack};
+VoicePackLoad loadVoicePack(std::vector<std::string> const& roots, std::string_view requested,
+                            std::string_view fallback) {
+    std::string const standin{fallback};
     VoicePackLoad load;
     load.bank = loadVoiceSamples(platform::resolveUnder(roots, "sounds/voice/" + standin));
     load.pack = standin;
     std::string const name{requested};
-    if (requested == k_default_voice_pack) {
+    if (requested == fallback) {
         load.lines_from_pack = filledEntries(load.bank);
         return load;
     }
@@ -119,6 +130,23 @@ VoicePackLoad loadVoicePack(std::vector<std::string> const& roots, std::string_v
                 load.lines_from_pack, static_cast<std::size_t>(VoiceLineId::k_count),
                 standin.c_str());
     return load;
+}
+
+std::array<std::string, k_voice_bank_count> voicePacksOf(GameConfig const& config) {
+    std::array<std::string, k_voice_bank_count> packs;
+    packs[render::factionIndex(render::Faction::k_merc)] = config.voice_pack_merc;
+    packs[render::factionIndex(render::Faction::k_core)] = config.voice_pack_core;
+    packs[render::factionIndex(render::Faction::k_deep)] = config.voice_pack_deep;
+    return packs;
+}
+
+VoiceBanks loadVoiceBanks(std::vector<std::string> const& roots,
+                          std::array<std::string, k_voice_bank_count> const& requested) {
+    VoiceBanks banks;
+    for (std::size_t b = 0; b < k_voice_bank_count; ++b) {
+        banks[b] = loadVoicePack(roots, requested[b], k_standin_voice_packs[b]).bank;
+    }
+    return banks;
 }
 
 }  // namespace unbound::app

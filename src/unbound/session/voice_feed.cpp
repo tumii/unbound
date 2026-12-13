@@ -4,11 +4,14 @@
 
 #include <algorithm>
 
+#include "src/unbound/render/faction_style.hpp"
 #include "src/unbound/session/sound_feed.hpp"
 #include "src/unbound/ui/voice_menu.hpp"
 #include "unbound/game/voice_rules.hpp"
 
 namespace unbound {
+
+static_assert(render::k_faction_count == k_voice_bank_count);
 
 bool voiceDeliveryShown(VoiceDelivery const& delivery) {
     return voiceCallWellFormed(delivery.call);
@@ -21,8 +24,24 @@ ChatLine voiceChatLine(VoiceDelivery const& delivery) {
         ui::voiceChatText(delivery.call)};
 }
 
+std::uint8_t voiceSpeakerTeam(std::uint64_t const speaker, std::vector<PlayerScore> const& scores,
+                              std::vector<PlayerState> const& agents) {
+    auto const row = std::ranges::find_if(
+        scores, [speaker](PlayerScore const& score) { return score.agent_id == speaker; });
+    if (row != scores.end()) {
+        return row->team_id;
+    }
+    auto const body = std::ranges::find_if(
+        agents, [speaker](PlayerState const& agent) { return agent.spawn.agent_id == speaker; });
+    if (body != agents.end()) {
+        return body->spawn.team_id;
+    }
+    return 0;
+}
+
 SoundEvent voiceLineSound(VoiceDelivery const& delivery, std::vector<PlayerState> const& agents,
-                          std::int64_t now_ns, std::int64_t epoch_ns) {
+                          std::vector<PlayerScore> const& scores, std::int64_t now_ns,
+                          std::int64_t epoch_ns) {
     SoundEvent event;
     event.kind = SoundKind::k_voice_line;
     event.origin = SoundOrigin::k_local;
@@ -33,6 +52,8 @@ SoundEvent voiceLineSound(VoiceDelivery const& delivery, std::vector<PlayerState
     event.play_at_ns = now_ns;
     event.tape_epoch_ns = epoch_ns;
     event.reversed = false;
+    event.voice_bank = render::factionIndex(
+        render::factionOfTeam(voiceSpeakerTeam(delivery.speaker, scores, agents)));
     auto const speaker = std::ranges::find_if(agents, [&delivery](PlayerState const& agent) {
         return agent.spawn.agent_id == delivery.speaker;
     });

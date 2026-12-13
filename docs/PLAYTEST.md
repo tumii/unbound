@@ -1333,19 +1333,23 @@ Settings: 3D, 1280x720, default input bindings unless a step rebinds; `./play --
   2. Host picks capper: V R shows "[R] I'll / capture!" and "[F] Clear / their stand!". Joiner picks offense: V R shows "[F] Grab time?" (one line, touching the cell's right edge is expected) and "[C] Enemy / stand clear"; V R F: chat "[VRF] What is the flag-grab time?".
   3. Joiner switches to defense, then on flag: V R shows "[F] Spot the / capper!" both times.
   4. Wrong: any of these cells ending in "...", a short label in chat. Over-corrected: other cells changed, chat shortened.
-- P-VGS-10 Stand-in voice pack: `./play`, local play on any CTF map, default sound settings, headphones.
-  - Open the voice menu and play every line of Vicinity, Global, Basics, Flag, Taunt and Compliment, then pick a role and play each role line, including one with a direction and one with a time.
-  - Correct: every line is spoken by one calm male voice, the words match the chat text (argument lines say only "Grabbing!", "Attacking!", "Roaming!", "Enemy capper incoming!" or "Incoming!"), no clip starts cut off, and none is clearly louder than the others.
-  - Wrong: a silent line, a console line `[sound] voice line '...': missing`, or a clipped start.
-  - Over-corrected: long silent gaps before or after a line.
-- P-VGS-12 Classic T2 voices (`./play` from the repo root; local play on a CTF map):
-  1. `python3 tools/voice/import_t2_voices.py generated/t2/x/vl2` (or your own `GameData/base`); it reports `wrote 37 of 37 lines`.
-  2. Set `voice_pack = t2_male1` in the sound tab and restart. The console shows `[sound] voice pack 't2_male1': 37 of 47 lines, the rest from 'standin'`.
-  3. Play the Vicinity, Flag, Taunt and Compliment lines.
-     - Correct: the classic Tribes 2 voice, clean, at about the stand-in's loudness; the role lines without a T2 clip (e.g. "Roaming") are the stand-in voice.
-     - Wrong: noise or crackle (a decoder fault), silence, or chipmunk or slow speech (a rate fault).
-  4. Repeat with `--set Fem1` and `voice_pack = t2_fem1`.
-  5. Windows portable zip: unzip it, run `py tools\import_t2_voices.py "<T2>\GameData\base"` inside the folder, and check that `sounds\voice\t2_male1\` appears and plays the same way.
+- P-VGS-15 Faction voices (`./play` from the repo root; fresh `UNBOUND_CONFIG_DIR`; default sound settings; headphones):
+  1. Local play on any CTF map; pick team DEEP in the funnel. Say "Shazbot!", "Cover me!", "Defend our flag!" and "Good game!".
+     - Correct: an American male voice, the same speaker for every line.
+  2. Switch to team CORE (spawn screen team choice) and say the same four lines.
+     - Correct: a British male voice, clearly a different speaker from step 1.
+  3. `/mode ffa` and say the same four lines.
+     - Correct: a third male voice, different from both (MERC's placeholder; American, not yet Australian).
+  4. Listen host `./play --host` (ctf, team DEEP) and `./play --connect 127.0.0.1` (team CORE). From each side say a Global line ("G" page); on both machines the line plays in its speaker's faction voice, never in the listener's.
+  - Wrong: one voice for every faction; a line in the listener's faction voice; a silent line or a `[sound] voice line '...': missing` console line.
+- P-VGS-16 Classic T2 voices for one faction (`./play` from the repo root; local play on a CTF map):
+  1. `python3 tools/voice/import_t2_voices.py generated/t2/x/vl2` (or your own `GameData/base`); it reports `wrote 37 of 37 lines` and names the three `voice_pack_*` keys.
+  2. Set `voice_pack_core = t2_male1` in the sound tab (the row shows "(restart)") and restart. The console shows `[sound] voice pack 't2_male1': 37 of 47 lines, the rest from 'standin_core'`.
+  3. On team CORE, play the Vicinity, Flag, Taunt and Compliment lines.
+     - Correct: the classic Tribes 2 voice, clean, about as loud as the stand-in; role lines without a T2 clip (e.g. "Roaming") are the British stand-in.
+     - Wrong: noise or crackle, silence, chipmunk or slow speech.
+  4. Switch to team DEEP: the lines are the American stand-in.
+  5. Windows portable zip: unzip it, run `py tools\import_t2_voices.py "<T2>\GameData\base"` inside the folder, set `voice_pack_core = t2_male1`, and check that `sounds\voice\t2_male1\` appears and plays the same way.
 - P-VGS-13 Voice timers (listen host `./play --host`, ctf, a second `./play --connect 127.0.0.1` on the same team, a third client on the other team; 3D; 1280x720 windowed, then borderless 1920x1080; fresh `UNBOUND_CONFIG_DIR` so the shipped HUD set installs):
   1. Host picks capper, presses V R W S 4. Correct: both teammates see an O box under the score with one line "O <host> back to front 20s" counting down to 0s, then fading out; the other team sees nothing.
   2. Host again V R Q 2 within those 20 s: the O row is replaced ("exit west 10s"), still one line.
