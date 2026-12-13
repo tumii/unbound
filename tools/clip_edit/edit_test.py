@@ -499,7 +499,7 @@ class BuildCommandTest(_TmpCase):
         argv = self.cmd({"clips": [_clip("a.mp4"), _clip("b.mp4"), _clip("c.mp4")],
                          "music": {"file": "m.wav"}})
         self.assertEqual([pathlib.Path(p).name for p in _inputs(argv)],
-                         ["a.mp4", "b.mp4", "c.mp4", "m.wav"])
+                         ["a.mp4", "b.mp4", "c.mp4", "m.wav", "a.mp4", "b.mp4", "c.mp4"])
 
     def test_join_kinds_follow_xfade(self):
         g = _filtergraph(self.cmd({"clips": [_clip(), _clip(), _clip(xfade_ms=300),
@@ -554,7 +554,8 @@ class BuildCommandTest(_TmpCase):
     def test_audio_false_uses_anullsrc(self):
         g = _filtergraph(self.cmd({"clips": [_clip(), _clip(audio=False)]}))
         self.assertEqual(g.count("anullsrc"), 1)
-        self.assertIn("[0:a]", g)
+        self.assertIn("[2:a]", g)
+        self.assertNotIn("[0:a]", g)
         self.assertNotIn("[1:a]", g)
 
     def test_no_anullsrc_when_all_audio(self):
@@ -655,10 +656,10 @@ class BuildCommandCardsTest(_TmpCase):
         g = _filtergraph(self.cmd({"clips": [_clip(), _image(), _clip(speed_percent=200),
                                              _clip(audio=True)]}))
         self.assertEqual(g.count("anullsrc"), 2)
-        self.assertIn("[0:a]", g)
-        self.assertNotIn("[1:a]", g)
-        self.assertNotIn("[2:a]", g)
-        self.assertIn("[3:a]", g)
+        self.assertIn("[4:a]", g)
+        self.assertIn("[5:a]", g)
+        for k in range(4):
+            self.assertNotIn(f"[{k}:a]", g)
 
     def test_explicit_defaults_leave_demo_argv_unchanged(self):
         data = json.loads(EXAMPLE.read_text())
