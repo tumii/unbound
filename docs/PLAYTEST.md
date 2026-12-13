@@ -2883,6 +2883,10 @@ Build first: `bazel build //...`.
 - P-PERF-15 Minimized window (`./play --host`, `bots = 4`; a joiner on a second machine or `./play --connect 127.0.0.1`): watch the host's CPU use in a system monitor, minimize the host window for 30 s, then restore it.
   - Correct: the host's CPU use drops clearly while minimized; the joiner keeps playing smoothly with no lag spike; on restore the host window shows the live match within a moment and sound never stopped.
   - Wrong: CPU use unchanged while minimized; the joiner stutters or times out; the restored window shows a stale frame or sound gaps.
+- P-PERF-16 Moving render scene, what the gate judges (a machine with a GPU): `bazel build //tools/scene_viewer:scene_viewer && python3 -c "import sys,subprocess; sys.path.insert(0,'tools/bench'); import perf_gate as g; a=g.moving_scenarios()['core16_moving']; i=a.index('--bench-from'); del a[i:i+2]; subprocess.run(['bazel-bin/tools/scene_viewer/scene_viewer','--out','generated/moving','--at','1000,1500,2000,2500,3000,3500']+a)"`, then open `generated/moving/{1000,...,3500}.png`.
+  - Correct: every shot shows all 16 heavies in frame, two lines facing each other, in mid-stride or gliding; chaingun tracers cross between the lines; one or two disc explosions burn beyond the far end; shield flashes on hit suits and ski effects under the gliding skiers.
+  - Wrong: a suit cut off at the frame edge or missing; a shot without any tracer or explosion; suits standing still.
+  - Over-corrected: explosions among the suits, or suits thrown into the air.
 
 ## WIN Windows and packaging
 - P-WIN-01 Windows portable build (`WINDOWS.md`): sound steps P-AUD-01, P-AUD-03, P-AUD-10 give the same result with no extra latency.

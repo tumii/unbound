@@ -1,6 +1,6 @@
 # Unattended run 2026-12-12: two lanes (perf, playtest automation)
 
-Next: D5, O4
+Next: D6, O5
 
 Lanes: perf plans from planner-12-12-perf; playtest-automation plans from planner-12-12.
 Each planner is pinged when one of its plans merges or runs into trouble.
@@ -11,11 +11,13 @@ Each planner is pinged when one of its plans merges or runs into trouble.
 - D3: Wrote the CPU perf gate run rule into ORCHESTRATION.md (check dev on main after a merge touching src/ or unbound/, own slot; exit 1 is the next task; deliberate cost moves re-record dev) and recorded the first dev baseline right after the merge, before the next coders started.
 - D4: On the developer's word, advent learning-video plans take priority on any free lane. PLAN-advent-08-keys started at once although the dev-dgpu render baseline was recording; that baseline is re-recorded in the next quiet slot.
 
+- D5: PLAN-moving-render-bench's scene snippet staggers disc fire by 175 ms while its text and test contract require every action time on the 10 ms grid; the coder was told to use 180 ms, keeping the stagger.
 ## Open points (O)
 - O1: Re-run ISSUE 26-12-11-63's repro (`scene_replay --map ubdev_rolling_hills --spawn-xy -300000,601000,152500`) and close it if the body falls; the reviewer reads the arc change as fixing it.
 - O2: The CPU perf gate (`perf_gate.py check dev`) has not yet run after the look-ahead merge; it waits for a slot with no coder building and is logged here when it runs.
 - O3: (answered) PLAN-advent-08-keys was held as out-of-lane; the developer then gave advent learning-video plans priority on any lane (D4).
 
+- O4: The moving render scenes are far over the iGPU frame targets at 1920x1080: `core16_moving` (mesh) 12.46 ms mean against 6.94 ms, `core16_moving_body` (body) 8.58 ms against 2.78 ms (dGPU: 4.65 and 3.08 ms). The perf lane now has its measured gap.
 ## Plans
 - PLAN-arc-overlap-early-out (perf lane): an exact annulus pre-test skips the arc solve for capsules that cannot reach a pipe's band. Firefight bench: sim.projectiles 1555 -> 492 us mean (0.32x, gate 0.6x), sim.step_world -68 %, no regressed row. Review mergeable after D1; contract gaps filed as ISSUE 26-12-13-01, the end-face gap was already ISSUE 26-10-11-10.
   MERGED e0946d7, 1039 unit + 22 smoke.
@@ -40,5 +42,8 @@ Each planner is pinged when one of its plans merges or runs into trouble.
 - PLAN-advent-08-keys (advent, priority): the weapons HUD's arm-row cap lights while the arm key is held; tester widened `sameKeyLevels` to the new field and narrowed one existing test; reviewer_low and art critic mergeable, no rounds. Critic's pre-existing finds (disc launcher slab, pistol over the HUD) are already ISSUE 26-09-28-03 (e) and (d).
   MERGED 2a2cbc6, 1043 unit + 22 smoke.
   Checklist: STATUS unchanged; status/network.md touched (replay keymap bullet); issues unchanged (pre-existing already filed); PLAYTEST unchanged (plan: none); KEYS unchanged (no binding change); MAP unchanged (no new header); plan deleted; worktree and branch removed; journals none.
+- PLAN-moving-render-bench (perf lane): `scene_viewer --bench-from <ms>` times one render per tick of a moving scene; the render gate gains `core16_moving` and `core16_moving_body`. Two fix rounds: the plan's 175 ms disc stagger broke its own 10 ms grid rule (D5), then comments only (a probe citation, a split message line, a wrap), read by the orchestrator without a second review. Baselines dev-igpu and dev-dgpu re-recorded with 11 scenes outside the sandbox.
+  MERGED 1066543, 1043 unit + 22 smoke.
+  Checklist: STATUS unchanged; status/maps.md touched (profiling bullet: --bench-from, moving scenes); issues unchanged; PLAYTEST touched (P-PERF-16); KEYS unchanged; MAP unchanged (no new header); plan deleted; worktree and branch removed; journals none. The runway's P2c mark is the planner's (its runway file has uncommitted planner edits).
 
 ## Points of attention
