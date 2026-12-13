@@ -3,7 +3,8 @@
 # Recorded sound assets, found at run time under platform::resolveRuntimePath("sounds")
 # (the binaries' runfiles carry them as data, the dist zip as unbound/sounds/).
 # Voice packs are laid out as voice/<pack>/<stem>.wav; only the shipped stand-in packs
-# (voice/standin/ and the faction packs voice/standin_{deep,core,merc}/) are packaged, so a local pack on disk never enters runfiles or a dist package.
+# (voice/standin/ and the faction packs voice/standin_{deep,core,merc}/)
+# are packaged, so a local pack on disk never enters runfiles or a dist package.
 filegroup(
     name = "voice_samples",
     srcs = glob([
