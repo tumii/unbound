@@ -170,11 +170,9 @@ def run_all(work, runs_per_scenario):
 
 
 def prepare_work(keep):
-    """The work directory: `keep` (created) or a fresh temporary one; None when `keep` exists."""
+    """The work directory: `keep` (created) or a fresh temporary one."""
     if keep is None:
         return tempfile.mkdtemp(prefix="perf_gate_")
-    if os.path.exists(keep):
-        return None
     os.makedirs(keep)
     return keep
 
@@ -188,8 +186,17 @@ def environment_refusal():
     return None
 
 
-def command_check(args, work):
-    """The `check` command after its argument checks; returns the exit status."""
+def command_check(args):
+    """The `check` command after its argument checks; returns the exit status.
+
+    Baseline layout: <args.baselines>/<args.machine>/machine.json and
+    <args.baselines>/<args.machine>/<scenario>/summary.json for every scenario. In order: a missing
+    baseline file exits 2 naming it, and so does one that is not valid JSON; then another CPU or
+    CPU count than machine.json records exits 3; then a busy machine exits 3; then `bazel build
+    //tools/bench` (skipped by --no-build), a failure exiting 4. Only then is the work directory
+    created and the scenarios run: a failing scenario exits 4, a compare.py exit of 2 exits 2, a
+    regression exits 1, otherwise 0.
+    """
     base_root = os.path.join(args.baselines, args.machine)
     machine_path = os.path.join(base_root, "machine.json")
     if not os.path.isfile(machine_path):
@@ -200,7 +207,18 @@ def command_check(args, work):
         if not os.path.isfile(path):
             print(f"perf_gate: missing {path}", file=sys.stderr)
             return 2
-    recorded = read_json(machine_path)
+    paths = [machine_path] + [os.path.join(base_root, scenario, "summary.json") for scenario in SCENARIOS]
+    for path in paths:
+        try:
+            parsed = read_json(path)
+        except ValueError as error:
+            print(f"perf_gate: {path} is not valid JSON: {error}", file=sys.stderr)
+            return 2
+        if path == machine_path:
+            recorded = parsed
+    if not isinstance(recorded, dict):
+        print(f"perf_gate: {machine_path} is not a JSON object", file=sys.stderr)
+        return 2
     here = this_machine()
     if recorded.get("cpu") != here["cpu"] or recorded.get("nproc") != here["nproc"]:
         print(f"perf_gate: baseline {args.machine} was recorded on {recorded.get('cpu')} "
@@ -214,6 +232,16 @@ def command_check(args, work):
     if not args.no_build and not build_bench():
         print("perf_gate: bazel build //tools/bench failed", file=sys.stderr)
         return 4
+    work = prepare_work(args.keep)
+    try:
+        return run_check(args, base_root, work)
+    finally:
+        if args.keep is None:
+            shutil.rmtree(work, ignore_errors=True)
+
+
+def run_check(args, base_root, work):
+    """The measuring half of `check` in `work`; returns the exit status."""
     runs = run_all(work, RUNS)
     if runs is None:
         return 4
@@ -235,7 +263,7 @@ def command_check(args, work):
     return 0
 
 
-def command_record(args, work):
+def command_record(args):
     """The `record` command after its argument checks; returns the exit status."""
     refusal = environment_refusal()
     if refusal:
@@ -244,6 +272,16 @@ def command_record(args, work):
     if not args.no_build and not build_bench():
         print("perf_gate: bazel build //tools/bench failed", file=sys.stderr)
         return 4
+    work = prepare_work(args.keep)
+    try:
+        return run_record(args, work)
+    finally:
+        if args.keep is None:
+            shutil.rmtree(work, ignore_errors=True)
+
+
+def run_record(args, work):
+    """The measuring half of `record` in `work`; returns the exit status."""
     runs = run_all(work, 2 * RUNS)
     if runs is None:
         return 4
@@ -292,12 +330,7 @@ def main(argv):
     if args.keep is not None and os.path.exists(args.keep):
         print(f"perf_gate: --keep directory '{args.keep}' exists", file=sys.stderr)
         return 2
-    work = prepare_work(args.keep)
-    try:
-        return command_check(args, work) if args.command == "check" else command_record(args, work)
-    finally:
-        if args.keep is None:
-            shutil.rmtree(work, ignore_errors=True)
+    return command_check(args) if args.command == "check" else command_record(args)
 
 
 if __name__ == "__main__":

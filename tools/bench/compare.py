@@ -16,7 +16,8 @@ percent change (`n/a` when the base value is 0).
 
 A row present in both is REGRESSED when new p99 > base p99 * (1 + P/100) and new p99 - base p99
 >= F, or the same holds for mean (`--stats p99+mean`, the default). With `--stats mean` only the
-mean is judged; the table still shows both columns. A row only in NEW is marked `new`, one only in BASE `gone`;
+mean is judged; the table still shows both columns. A row only in NEW is marked `new`, one only
+in BASE `gone`;
 neither is ever REGRESSED. A thread only in NEW shows every row as `new`; a thread only in BASE is
 not shown.
 
