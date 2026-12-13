@@ -624,6 +624,49 @@ TEST(ParseSceneArgsTest, GlowPercentOutOfRangeOrNonIntegerIsAnError) {
     }
 }
 
+// --bench-frames <N>: an integer in [1, 100000]; absent is nullopt; the last one wins.
+TEST(ParseSceneArgsTest, BenchFramesAbsentIsNullopt) {
+    std::variant<SceneScript, std::string> const result = parseSceneArgs({"--out", "/tmp/s"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_FALSE(std::get<SceneScript>(result).bench_frames.has_value());
+}
+
+TEST(ParseSceneArgsTest, BenchFramesAcceptsItsBoundsAndAnInteriorValue) {
+    for (int const value : {1, 300, 100000}) {
+        std::variant<SceneScript, std::string> const result =
+            parseSceneArgs({"--out", "/tmp/s", "--bench-frames", std::to_string(value)});
+        ASSERT_TRUE(std::holds_alternative<SceneScript>(result)) << value;
+        EXPECT_EQ(std::get<SceneScript>(result).bench_frames, std::optional<int>{value});
+    }
+}
+
+TEST(ParseSceneArgsTest, BenchFramesOutOfRangeOrNonIntegerIsAnErrorNamingTheValue) {
+    for (std::string_view const bad : {"0", "100001", "-5", "abc", "3.5", ""}) {
+        std::variant<SceneScript, std::string> const result =
+            parseSceneArgs({"--out", "/tmp/s", "--bench-frames", bad});
+        ASSERT_TRUE(std::holds_alternative<std::string>(result)) << bad;
+        EXPECT_EQ(std::get<std::string>(result),
+                  "invalid --bench-frames '" + std::string(bad) + "'");
+    }
+}
+
+TEST(ParseSceneArgsTest, BenchFramesRepeatedTheLastOneWins) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--bench-frames", "10", "--bench-frames", "20"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_EQ(std::get<SceneScript>(result).bench_frames, std::optional<int>{20});
+}
+
+TEST(ParseSceneArgsTest, BenchFramesCombinesWithMapAndAt) {
+    std::variant<SceneScript, std::string> const result = parseSceneArgs(
+        {"--out", "/tmp/s", "--map", "flat", "--bench-frames", "300", "--at", "100"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    SceneScript const& script = std::get<SceneScript>(result);
+    EXPECT_EQ(script.bench_frames, std::optional<int>{300});
+    EXPECT_EQ(script.map_name, "flat");
+    EXPECT_EQ(script.shots_ms, std::vector<std::int64_t>{100});
+}
+
 // Attach:<ms> holds the ski lock's attach key, the ski:<ms> form.
 TEST(ParseSceneArgsTest, AttachParsesWithDurationAndStart) {
     std::variant<SceneScript, std::string> const result =
