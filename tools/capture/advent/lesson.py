@@ -1,7 +1,8 @@
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
 """Builds a learning video from a lesson file: logo, a three-line title card, split and grid
-scenes with an info column, a summary card and the ad card.
+scenes with an info column, design-note cards, a summary card, an optional coda of design-note
+cards and the ad card.
 
 Usage: python3 tools/capture/advent/lesson.py NN [--sections DIR] [--work DIR] [--out FILE]
                                               [--dry-run]
@@ -10,8 +11,8 @@ Reads LESSON_ROOT/NN/lesson.json and the timing and ad of assemble.SERIES_PATH, 
 info panels and segments into --work, writes --work/assembly.json (a tools/clip_edit list) and
 runs tools/clip_edit/edit.py. LESSON.md documents the lesson file, the layout and the length.
 
-Public API: LESSON_ROOT, ADVANCE_REGULAR, ADVANCE_BOLD, LessonError, text_width, wrap_text,
-load_lesson, panel_svg, summary_svg, mark_svg, expected_length_ms, build_edit, main.
+Public API: LESSON_ROOT, ADVANCE_REGULAR, ADVANCE_BOLD, POINTER_TEXT_W, LessonError, text_width, wrap_text,
+load_lesson, panel_svg, design_svg, summary_svg, mark_svg, expected_length_ms, build_edit, main.
 """
 
 import json
@@ -638,8 +639,8 @@ def _svg(width, height, body):
             f'{"".join(body)}</svg>\n')
 
 
-def panel_svg(point, count, keyword, body, note):
-    r"""\brief The 384x1080 info panel of one segment as an SVG string.
+def panel_svg(point, count, keyword, body, note, pointers=()):
+    r"""\brief The 384x1080 info panel of one split or grid segment as an SVG string.
     \detail Black background; the counter "<point> / <count>" (x 28, baseline 120, 24 px,
     #808890); the keyword wrapped at 40 px bold in #8fd6a0 (first baseline 190, 50 px pitch);
     the body wrapped at 30 px in #ffffff (first baseline 64 below the last keyword baseline,
@@ -648,11 +649,50 @@ def panel_svg(point, count, keyword, body, note):
     328 px (measured by text_width with the Noto Sans advances); a list body or note is drawn
     one <text> per entry, in list order, never wrapped, at the same places wrapped lines take.
     All lines at x 28, font-family sans-serif, in that order.
-    \pre the texts passed load_lesson's checks. Pure."""
+    Then, for each pointer {"y", "text"} of `pointers` in order: a #8fd6a0 <polygon> with the
+    points (0, y), (14, y - 8), (14, y + 8), a 2 px #8fd6a0 <line> from (0, y) to (36, y), and
+    the text's lines (one for a string, the list's entries in order) as <text> at x 44, 26 px
+    regular #ffffff, first baseline y + 9, 32 px pitch, never wrapped.
+    \pre the texts and pointers passed load_lesson's checks. Pure."""
     parts = [_svg_text(PANEL_X, COUNTER["baseline"], COUNTER, False, f"{point} / {count}")]
     for style, bold, line, y in _panel_lines(keyword, body, note, "panel"):
         parts.append(_svg_text(PANEL_X, y, style, bold, line))
+    p = POINTER
+    for pointer in pointers:
+        y = pointer["y"]
+        parts.append(f'<polygon points="0,{y} {p["tri_w"]},{y - p["tri_h"]} '
+                     f'{p["tri_w"]},{y + p["tri_h"]}" fill="{GREEN}"/>')
+        parts.append(f'<line x1="0" y1="{y}" x2="{p["line_end"]}" y2="{y}" stroke="{GREEN}" '
+                     f'stroke-width="{p["line_px"]}"/>')
+        for n, line in enumerate(_pointer_lines(pointer)):
+            parts.append(_svg_text(p["x"], y + p["first"] + n * p["pitch"], p, False, line))
     return _svg(PANEL_W, FRAME_H, parts)
+
+
+def design_svg(design):
+    r"""\brief The 1920x540 top half of a design segment as an SVG string.
+    \detail Black background; the heading at (160, 90), 32 px regular #808890; the lines from
+    baseline 170, each later baseline 64 below the previous before a level-0 line and 54 before
+    a level-1 line (a text entry is level 0); a level-0 line 48 px bold #ffffff at x 160; a
+    level-1 line a "-" at x 200 in #b0b8c0 and its text at x 240, both 38 px regular, the text
+    #ffffff; an accent in #8fd6a0, the same size and weight as its line, at the text's x +
+    text_width(text) + text_width(" "). All <text> elements, font-family sans-serif, heading
+    first, then per line the dash (level 1), the text and the accent.
+    \pre `design` passed load_lesson's checks. Pure."""
+    parts = [_svg_text(DESIGN_HEADING["x"], DESIGN_HEADING["baseline"], DESIGN_HEADING, False,
+                       design["heading"])]
+    for text, level, accent, y in _design_lines(design):
+        style = DESIGN_LEVEL[level]
+        if level == 1:
+            parts.append(_svg_text(style["dash_x"], y,
+                                   {"px": style["px"], "colour": style["dash_colour"]}, False,
+                                   "-"))
+        parts.append(_svg_text(style["x"], y, {"px": style["px"], "colour": "#ffffff"},
+                               style["bold"], text))
+        if accent is not None:
+            parts.append(_svg_text(f"{_design_accent_x(text, level):.2f}", y,
+                                   {"px": style["px"], "colour": GREEN}, style["bold"], accent))
+    return _svg(FRAME_W, DESIGN_H, parts)
 
 
 def summary_svg(title, rows):
@@ -728,43 +768,60 @@ def mark_svg(kind, label):
             f'{escape(label)}</text></g></svg>\n')
 
 
+def _starts_run(segments, k):
+    r"""\brief Whether segment k starts a run: the first, a design segment, the one after a design
+    segment, or one whose point differs from the previous one's."""
+    if k == 0 or "design" in segments[k] or "design" in segments[k - 1]:
+        return True
+    return segments[k]["point"] != segments[k - 1]["point"]
+
+
 def _runs(segments):
-    return sum(1 for k, s in enumerate(segments)
-               if k == 0 or s["point"] != segments[k - 1]["point"])
+    return sum(1 for k in range(len(segments)) if _starts_run(segments, k))
 
 
 # ISSUE 26-12-10-03 Lesson segments of a non-whole frame count may each come out one frame long
-def expected_length_ms(timing, lesson, segment_ms):
+def expected_length_ms(timing, lesson, segment_ms, coda_ms=()):
     r"""\brief logo_ms + title_ms + sum(segment_ms) + summary_ms + ad_ms - (runs + 3) * fade_ms,
-    runs = the number of maximal runs of equal "point" in lesson["segments"].
-    plus, when lesson has "outro", title_ms + sum(out_ms - in_ms over its clips) - 2 * fade_ms.
+    runs = the number of segments that start a run in lesson["segments"]: the first, every
+    design segment, every segment after a design segment, and every segment whose point
+    differs from the previous one's (without design segments: the maximal runs of equal
+    "point").
+    plus, when lesson has "outro", title_ms + sum(out_ms - in_ms over its clips) - 2 * fade_ms;
+    plus sum(coda_ms) - len(coda_ms) * fade_ms.
     \pre segment_ms[k] is segment k's full length in ms (0-based, len(segment_ms) == number of
-    segments): its played span (split out_ms - in_ms, grid duration_ms) plus its hold_ms (0
-    when absent). Pure."""
+    segments): its played span (split out_ms - in_ms, grid and design duration_ms) plus its
+    hold_ms (0 when absent). coda_ms[j] is coda entry j's duration_ms + hold_ms, empty without
+    a coda. Pure."""
     length = (timing["logo_ms"] + timing["title_ms"] + sum(segment_ms) + lesson["summary_ms"]
               + timing["ad_ms"] - (_runs(lesson["segments"]) + 3) * timing["fade_ms"])
     if "outro" in lesson:
         clips_ms = sum(c["out_ms"] - c["in_ms"] for c in lesson["outro"]["clips"])
         length += timing["title_ms"] + clips_ms - 2 * timing["fade_ms"]
+    length += sum(coda_ms) - len(coda_ms) * timing["fade_ms"]
     return length
 
 
-def build_edit(timing, lesson, segment_ms, assets):
+def build_edit(timing, lesson, segment_ms, assets, coda_ms=()):
     r"""\brief The clip_edit list {"output": assemble.OUTPUT, "clips": [...]} of the timeline.
     \pre assets maps "logo_from", "logo", "title", "summary", "ad" and "segment_<k>" (k from 1)
     to absolute paths, and also "outro_title" and "outro_<j>" (j from 1) when lesson has
-    "outro"; segment_ms as expected_length_ms.
+    "outro", and "coda_<j>" (j from 1) for every entry of coda_ms; segment_ms and coda_ms as
+    expected_length_ms.
     \detail Clips in order: logo_from (logo_hold_ms + logo_fade_ms); logo (logo_ms -
     logo_hold_ms, "xfade_ms" logo_fade_ms, "transition" "fade"); title (title_ms); each segment
     k as {"file": segment_<k>, "in_ms": 0, "out_ms": segment_ms[k-1], "audio": true}; summary
     (summary_ms); when lesson has "outro": outro_title (title_ms, an image clip, "xfade_ms"
     fade_ms, "transition" "black"), then each clip j as {"file": outro_<j>, "in_ms": 0,
     "out_ms": out_ms - in_ms, "audio": true}, clip 1 faded ("xfade_ms" fade_ms, "transition"
-    "black"), later clips cut ("xfade_ms" 0, no "transition"); ad (ad_ms). The title, the first segment, each segment whose point differs
-    from the previous segment's, the summary and the ad carry "xfade_ms" fade_ms and
-    "transition" "black"; a segment with the previous segment's point carries "xfade_ms" 0 and
-    no "transition"; with fade_ms 0 no join after the logo has a "transition". Its clip_edit
-    length equals expected_length_ms(timing, lesson, segment_ms). Pure."""
+    "black"), later clips cut ("xfade_ms" 0, no "transition"); each coda entry j as {"file":
+    coda_<j>, "in_ms": 0, "out_ms": coda_ms[j-1], "audio": true}, faded; ad (ad_ms). The title,
+    each segment that starts a run (the first, a design segment, the one after a design
+    segment, one whose point differs from the previous segment's), the summary, every coda
+    entry and the ad carry "xfade_ms" fade_ms and "transition" "black"; any other segment
+    carries "xfade_ms" 0 and no "transition"; with fade_ms 0 no join after the logo has a
+    "transition". Its clip_edit length equals expected_length_ms(timing, lesson, segment_ms,
+    coda_ms). Pure."""
     fade = timing["fade_ms"]
 
     def image(key, duration_ms):
@@ -785,7 +842,7 @@ def build_edit(timing, lesson, segment_ms, assets):
     clips[1]["transition"] = "fade"
     segments = lesson["segments"]
     for k, segment in enumerate(segments):
-        faded = k == 0 or segment["point"] != segments[k - 1]["point"]
+        faded = _starts_run(segments, k)
         clip = {"file": assets[f"segment_{k + 1}"], "in_ms": 0, "out_ms": segment_ms[k],
                 "audio": True}
         clips.append(join(clip, faded))
@@ -796,6 +853,9 @@ def build_edit(timing, lesson, segment_ms, assets):
             played = {"file": assets[f"outro_{j}"], "in_ms": 0,
                       "out_ms": clip["out_ms"] - clip["in_ms"], "audio": True}
             clips.append(join(played, j == 1))
+    for j, ms in enumerate(coda_ms, start=1):
+        clips.append(join({"file": assets[f"coda_{j}"], "in_ms": 0, "out_ms": ms, "audio": True},
+                          True))
     clips.append(join(image("ad", timing["ad_ms"]), True))
     return {"output": dict(assemble.OUTPUT), "clips": clips}
 
@@ -865,15 +925,20 @@ def _git_path(args):
 
 
 def _segment_uses(segment):
-    r"""\brief (file, end_ms) for every capture use of a segment, tiles row-major."""
+    r"""\brief (file, end_ms) for every capture use of a segment, tiles row-major, a design
+    segment's left then right."""
     if "split" in segment:
         return [(segment["split"], segment["out_ms"])]
+    if "design" in segment:
+        return [(segment[side]["file"], segment[side]["in_ms"] + segment["duration_ms"])
+                for side in ("left", "right")]
     return [(tile["file"], tile["in_ms"] + segment["duration_ms"])
             for tile in segment["grid"] if tile != "U"]
 
 
 def _played_ms(segment):
-    r"""\brief The played span in ms: a split's out_ms - in_ms, a grid's duration_ms."""
+    r"""\brief The played span in ms: a split's out_ms - in_ms, a grid's or design segment's
+    duration_ms."""
     if "split" in segment:
         return segment["out_ms"] - segment["in_ms"]
     return segment["duration_ms"]
