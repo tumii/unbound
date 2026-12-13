@@ -83,7 +83,8 @@ void drawProfilePanel(HudState const& hud_state, int display_w, int display_h);
 ///   (bottom-right), and for speed only, the unit caption below -- `panel` fills `bg` and outlines
 ///   in `color` when `border` > 0, `keymap` reads `hud_state.keys`, `weapons` reads
 ///   `hud_state.weapon_keys` for each row's `keys=1` key label (`HudWeaponKeyLabels`,
-///   render/view_state.hpp). `minimap` draws
+///   render/view_state.hpp) and draws the arm row's key cap lit (fill `k_keycap_glow_fill`, label
+///   near-black) while `hud_state.keys.arm`; every other row's cap is drawn unlit. `minimap` draws
 ///   `hud_state.overview` (terrain from `hud_state.overview_terrain` when the element's `terrain`
 ///   is set) through render/minimap_layout.hpp's `minimapFrame` over `hud_state.play_field`
 ///   (minimapField), with the viewer row's position and `hud_state.viewer_heading_yaw_override`

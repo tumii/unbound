@@ -33,6 +33,7 @@
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/arm_item.hpp"
 #include "unbound/game/deployable.hpp"
+#include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/arm_pouch.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/profile/profile_data.hpp"
@@ -55,7 +56,7 @@ bool sameKeyLevels(HudKeyLevels const& a, HudKeyLevels const& b) {
     return a.up == b.up && a.jump == b.jump && a.down == b.down && a.ski == b.ski &&
            a.jet == b.jet && a.move_left == b.move_left && a.move_right == b.move_right &&
            a.move_forward == b.move_forward && a.move_back == b.move_back && a.fire == b.fire &&
-           a.reload == b.reload && a.mark == b.mark;
+           a.reload == b.reload && a.mark == b.mark && a.arm == b.arm;
 }
 
 PlayerState makeSnapshot(std::uint64_t agent_id, std::int64_t x_mm) {
@@ -125,10 +126,10 @@ TEST(HudKeyLevelsFromActionLevelsTest, UnrelatedAttachActionYieldsAllFalse) {
     EXPECT_TRUE(sameKeyLevels(hudKeyLevelsFromActionLevels(levels), HudKeyLevels{}));
 }
 
-TEST(HudKeyLevelsFromActionLevelsTest, ThrowMeleeWeaponFovAndTrajectoryActionsYieldAllFalse) {
+TEST(HudKeyLevelsFromActionLevelsTest, MeleeNumberedWeaponFovAndTrajectoryActionsYieldAllFalse) {
     for (InputAction const action :
-         {InputAction::k_throw, InputAction::k_melee_attack, InputAction::k_weapon_slot_1,
-          InputAction::k_fov_hold_in, InputAction::k_trajectory_preview}) {
+         {InputAction::k_melee_attack, InputAction::k_weapon_slot_1, InputAction::k_fov_hold_in,
+          InputAction::k_trajectory_preview}) {
         SCOPED_TRACE(static_cast<int>(action));
         ActionLevels levels{};
         levels[static_cast<std::size_t>(action)] = true;
@@ -148,6 +149,28 @@ TEST(HudKeyLevelsFromActionLevelsTest, TwoHeldActionsLightTheUnionOfTheirFields)
     overlapping[static_cast<std::size_t>(InputAction::k_jet)] = true;
     EXPECT_TRUE(sameKeyLevels(hudKeyLevelsFromActionLevels(overlapping),
                               HudKeyLevels{.up = true, .jump = true, .jet = true}));
+}
+
+TEST(HudKeyLevelsFromActionLevelsTest, ThrowAloneLightsOnlyArm) {
+    ActionLevels levels{};
+    levels[static_cast<std::size_t>(InputAction::k_throw)] = true;
+    EXPECT_TRUE(sameKeyLevels(hudKeyLevelsFromActionLevels(levels), HudKeyLevels{.arm = true}));
+}
+
+TEST(HudKeyLevelsFromActionLevelsTest, ArmSlotSelectAloneLightsOnlyArm) {
+    ActionLevels levels{};
+    levels[static_cast<std::size_t>(InputAction::k_weapon_slot_arm)] = true;
+    EXPECT_TRUE(sameKeyLevels(hudKeyLevelsFromActionLevels(levels), HudKeyLevels{.arm = true}));
+}
+
+TEST(HudKeyLevelsFromActionLevelsTest, EveryActionButThrowAndArmSlotHeldLeavesArmUnlit) {
+    ActionLevels levels{};
+    levels.fill(true);
+    levels[static_cast<std::size_t>(InputAction::k_throw)] = false;
+    levels[static_cast<std::size_t>(InputAction::k_weapon_slot_arm)] = false;
+    HudKeyLevels const keys = hudKeyLevelsFromActionLevels(levels);
+    EXPECT_FALSE(keys.arm);
+    EXPECT_TRUE(keys.fire);  // the other caps still light: the input is not ignored wholesale
 }
 
 // Lit by effect: a composite action lights every cap whose effect it includes.
@@ -212,6 +235,45 @@ TEST(HudKeyLevelsFromInputTest, EachMappedFieldAloneSetsOnlyItsOwnLevel) {
         c.set(input);
         EXPECT_TRUE(sameKeyLevels(hudKeyLevelsFromInput(input), c.expected));
     }
+}
+
+TEST(HudKeyLevelsFromInputTest, ThrowHeldAloneLightsOnlyArm) {
+    PlayerInputState input;
+    input.intents.throw_held = true;
+    EXPECT_TRUE(sameKeyLevels(hudKeyLevelsFromInput(input), HudKeyLevels{.arm = true}));
+}
+
+TEST(HudKeyLevelsFromInputTest, SelectingTheArmSlotAloneLightsOnlyArm) {
+    PlayerInputState input;
+    input.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
+    EXPECT_TRUE(sameKeyLevels(hudKeyLevelsFromInput(input), HudKeyLevels{.arm = true}));
+}
+
+TEST(HudKeyLevelsFromInputTest, SelectingAnyOtherSlotIsIgnored) {
+    for (InventorySlot const slot :
+         {InventorySlot::k_melee, InventorySlot::k_weapon_1, InventorySlot::k_weapon_2,
+          InventorySlot::k_weapon_3, InventorySlot::k_weapon_4}) {
+        SCOPED_TRACE(static_cast<int>(slot));
+        PlayerInputState input;
+        input.intents.select_slot = static_cast<std::uint8_t>(slot);
+        EXPECT_TRUE(sameKeyLevels(hudKeyLevelsFromInput(input), HudKeyLevels{}));
+    }
+}
+
+TEST(HudKeyLevelsFromInputTest, NoSelectAndNoThrowLeavesArmUnlit) {
+    PlayerInputState input;
+    input.intents.select_slot = std::nullopt;
+    input.intents.throw_held = false;
+    input.controls.jet_held = true;
+    EXPECT_TRUE(sameKeyLevels(hudKeyLevelsFromInput(input), HudKeyLevels{.jet = true}));
+}
+
+TEST(HudKeyLevelsFromInputTest, ThrowHeldWithFireHeldLightsBothArmAndFire) {
+    PlayerInputState input;
+    input.intents.throw_held = true;
+    input.controls.fire_held = true;
+    EXPECT_TRUE(
+        sameKeyLevels(hudKeyLevelsFromInput(input), HudKeyLevels{.fire = true, .arm = true}));
 }
 
 TEST(HudKeyLevelsFromInputTest, AttachHeldAndDashPressedHaveNoKeyCapAndAreIgnored) {
@@ -902,6 +964,15 @@ TEST(FollowedReplayKeysTest, AMatchingEntryGivesTheSameLevelsAsHudKeyLevelsFromI
         {[](PlayerInputState& s) { s.controls.laser_held = true; }, "laser_held"},
         {[](PlayerInputState& s) { s.intents.jump_pressed = true; }, "jump_pressed"},
         {[](PlayerInputState& s) { s.intents.reload_pressed = true; }, "reload_pressed"},
+        {[](PlayerInputState& s) { s.intents.throw_held = true; }, "throw_held"},
+        {[](PlayerInputState& s) {
+             s.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
+         },
+         "select_slot arm"},
+        {[](PlayerInputState& s) {
+             s.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+         },
+         "select_slot weapon 2"},
         {[](PlayerInputState& s) {
              s.controls.jet_held = true;
              s.controls.thrust_z = 1;
