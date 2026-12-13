@@ -82,6 +82,8 @@ struct PreviewOverlays {
 /// \pre every agent's `slots.current < k_inventory_slot_count`.
 [[nodiscard]] bool anyLaserShown(WorldState const& world);
 
+// ISSUE 26-12-13-09 the grapple aim help is built only for the ego, so replay captures never draw
+// it
 /// \brief What the frame previews.
 /// \pre `world` and `map` are non-null.
 /// \detail Tubes, in this order:
