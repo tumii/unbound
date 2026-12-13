@@ -611,9 +611,9 @@ TEST(ApplySoundPollTest, ANullSceneKeepsTheAppliedSceneAndStillPlacesEvents) {
 constexpr std::uint64_t k_listener_agent = 1;
 constexpr std::uint64_t k_speaker = 9;
 
-VoiceSampleBank bankOf(PcmClip clip) {
-    VoiceSampleBank bank;
-    bank[static_cast<std::size_t>(VoiceLineId::k_shazbot)] = std::move(clip);
+VoiceBanks bankOf(PcmClip clip) {
+    VoiceBanks bank;
+    bank[0][static_cast<std::size_t>(VoiceLineId::k_shazbot)] = std::move(clip);
     return bank;
 }
 

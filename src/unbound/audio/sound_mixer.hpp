@@ -39,10 +39,9 @@ struct LoopVoiceInfo {
 class SoundMixer {
    public:
     /// \pre sample_rate > 0.
-    /// \detail Each present clip of `samples` is resampleBandLimited'd from its rate to
-    /// `sample_rate`
-    ///   and scaled by k_voice_line_gain once, here.
-    explicit SoundMixer(int sample_rate, VoiceSampleBank const& samples = {});
+    /// \detail Each present clip of every bank of `banks` is resampleBandLimited'd from its rate
+    ///   to `sample_rate` and scaled by k_voice_line_gain once, here.
+    explicit SoundMixer(int sample_rate, VoiceBanks const& banks = {});
 
     /// \brief The listener every following placement, Doppler and fly-by filter uses.
     void setListener(ListenerPose const& listener);
@@ -94,9 +93,11 @@ class SoundMixer {
     ///   renderRecipe(cueRecipe(event with intensity clamped to [0, 1] and rounded to 1/16)) from
     ///   play_at_ns, reversed when event.reversed. Rendered cues are cached by
     ///   (kind, origin, weapon, rounded intensity); the cache is cleared when it exceeds 512
-    ///   entries. A k_voice_line plays the prepared clip of event.voice_line (never a recipe,
-    ///   never the cue cache), backwards when event.reversed; it is dropped when the bank had no
-    ///   clip for that line. Admission, epoch and positional rules are those of every one-shot.
+    ///   entries. A k_voice_line plays the prepared clip of event.voice_line in bank
+    ///   event.voice_bank (never a recipe, never the cue cache), backwards when event.reversed; it
+    ///   is dropped when voice_bank >= k_voice_bank_count or that bank had no clip for that line,
+    ///   even if another bank has one. Admission, epoch and positional rules are those of every
+    ///   one-shot.
     void push(SoundEvent const& event);
 
     /// \brief The next `samples` frames, interleaved L/R (2 x samples floats), clipped to [-1, 1].
@@ -158,8 +159,9 @@ class SoundMixer {
     std::int64_t m_scene_stamp_ns = 0;
     std::vector<SourcePose> m_scene_agents;
     bool m_newcomer_waiting = false;
-    std::array<std::shared_ptr<std::vector<float> const>,
-               static_cast<std::size_t>(VoiceLineId::k_count)>
+    std::array<std::array<std::shared_ptr<std::vector<float> const>,
+                          static_cast<std::size_t>(VoiceLineId::k_count)>,
+               k_voice_bank_count>
         m_voice_clips;
     std::int64_t m_cursor_ns = 0;
     bool m_started = false;

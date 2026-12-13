@@ -99,7 +99,7 @@ TEST(SlowmoTrackSmokeTest, ACaptureWithTheExamplesSpeedKeysRunsToTheRemappedCoun
         toNanos(reader.start()), toNanos(reader.end()));
     ASSERT_TRUE(p.options.has_value()) << p.error;
     CaptureOptions const options = *p.options;
-    VoiceSampleBank const bank{};
+    VoiceBanks const bank{};
     CaptureRun run(options, replay::ReplayReader(file), "cap.replay.ubd", bank, SoundKindVolumes{},
                    1.0F, t.speed_keys);
 
