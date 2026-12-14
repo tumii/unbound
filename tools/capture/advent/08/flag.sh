@@ -8,7 +8,7 @@
 # team-2 medium on its default loadout with low health (armour 20 % or 30 %, shield 0 with the regen
 # gate closed); it walks onto the flag from 4300.
 # - s2a: the medium looks 12 degrees right of the flag and 30 degrees down from 4000 and grabs the flag
-#   with the arm at 5250.
+#   with the arm at 5240.
 # - s2b: a team-1 light kills the medium with one disc at 5600 and walks onto the dropped flag,
 #   which returns home at 8430.
 # - s2c: team 1's own flag runner kills the medium with five revolver rounds at 6660 and stands on
