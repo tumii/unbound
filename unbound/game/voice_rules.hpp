@@ -29,7 +29,8 @@ inline namespace game {
 /// \brief The roles that may say `line`, as a bit set with bit (1 << PlayerRole value); 0 for a
 ///   line every player may say. Pure.
 /// \pre line < VoiceLineId::k_count.
-/// \detail capper: k_grab_route, k_grab_exit, k_will_capture, k_clear_enemy_stand, k_cover_me.
+/// \detail capper: k_grab_route, k_grab_exit, k_grab_time, k_will_capture, k_clear_enemy_stand,
+/// k_cover_me.
 ///   offense: k_attack_via, k_will_attack, k_grab_time_query, k_enemy_stand_clear.
 ///   defense: k_roaming, k_will_defend. on flag: k_incoming_from, k_will_stay_on_flag.
 ///   defense and on flag: k_capper_incoming, k_spot_capper, k_our_stand_clear. No line carries
@@ -59,8 +60,18 @@ inline namespace game {
 ///   {k_grab_exit, west, none, 0} -> "Grabbing, exit west";
 ///   {k_attack_via, east} -> "Attacking via east";
 ///   {k_capper_incoming, step 9} -> "Enemy capper incoming in 45 seconds!";
-///   {k_capper_incoming, step 0} -> "Enemy capper incoming!".
+///   {k_capper_incoming, step 0} -> "Enemy capper incoming!";
+///   {k_grab_time, step 4} -> "Grabbing in 20s";
+///   {k_grab_time, step 0} -> "Grabbing!".
 [[nodiscard]] std::string voiceCallText(VoiceCall const& call);
+
+/// \brief The seconds until the flag grab `call` announces: time_step * k_voice_time_step_s
+///   when voiceCallWellFormed(call), call.line is k_grab_route, k_grab_exit or k_grab_time and
+///   time_step >= 1; nullopt for every other call (another line, time_step 0, a malformed call,
+///   a line byte >= k_count). Audience and placement are not looked at. Pure.
+/// \detail The one rule for "a timed grab call": the shell's offense voice timers and the
+///   server's grab-call record both read it.
+[[nodiscard]] std::optional<std::int64_t> voiceGrabCallSeconds(VoiceCall const& call);
 
 }  // namespace game
 }  // namespace unbound
