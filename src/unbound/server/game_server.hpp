@@ -724,8 +724,18 @@ class GameServer {
     /// \detail k_refused when !acceptsVoiceCall(speaker, call) (nothing recorded); else
     ///   k_rate_limited with wait_ns = voiceRateWaitNs(speaker's state, now) when that is > 0
     ///   (nothing recorded); else k_said, and recordVoiceLine(speaker's state, now). Each speaker
-    ///   id has its own VoiceRateState, empty at first; resetWorld empties every one.
+    ///   id has its own VoiceRateState, empty at first; resetWorld empties every one. On k_said,
+    ///   when voiceGrabCallSeconds(call) is set, also records the speaker's announced grab time:
+    ///   the world tick at admission plus that many seconds, replacing the speaker's earlier one
+    ///   (grabCallZero). Refused and rate-limited calls record nothing.
     [[nodiscard]] VoiceAdmission admitVoiceCall(std::uint64_t speaker, VoiceCall call);
+
+    /// \brief `speaker`'s announced grab time, if any.
+    /// \detail Set by admitVoiceCall; erased in the step in which `speaker` grabs any enemy flag
+    ///   (a k_grabbed FlagEvent with agent == speaker, after that step's stats fold has read it),
+    ///   by resetWorld, and for everyone when a live phase begins. The stats fold reads every
+    ///   entry as StatsStepInputs::grab_calls.
+    [[nodiscard]] std::optional<TickPoint> grabCallZero(std::uint64_t speaker) const;
 
     /// \brief Whether `delivery` reaches `viewer`.
     /// \detail k_all: every viewer. k_team: exactly chatVisibleTo(ChatLine{delivery.speaker,
@@ -1151,6 +1161,9 @@ class GameServer {
     // Every speaker's admitted voice lines (admitVoiceCall), server-side metadata beside the chat;
     // cleared by resetWorld, where the world clock restarts.
     std::unordered_map<std::uint64_t, VoiceRateState> m_voice_rate;
+    // Every speaker's announced grab time (grabCallZero), server-side metadata like m_voice_rate;
+    // ordered so the stats fold reads it deterministically.
+    std::map<std::uint64_t, TickPoint> m_grab_calls;
     /// \brief Round/match boundary pouch reset: erases every pouch record (see carriedPouchFor)
     ///   and sets every live agent's (`vitals.armor > 0`) arm pouch full --
     ///   `items_ready = armCapacity(suit, item)` minus `livePlacedCountForArm` (floored at 0, the
