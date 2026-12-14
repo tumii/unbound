@@ -8248,7 +8248,8 @@ TEST(SmokeTest, StickyGrenadeKineticPayloadDealsLessDamageAndPushesHarderThanExp
 // Smoke test: an impact-chassis impulse grenade lands on flat ground 1 m from a standing suit
 // (inside half the blast radius, no direct hit), through stepWorld. The suit loses
 // llround(bluntHitpoints(J)) hitpoints in total, shield first and armor less its reduction, and
-// its velocity changes by J / suit mass away from the blast, within one tick of gravity.
+// its velocity changes by J / suit mass along the unit vector from the blast to its capsule
+// centre, within one tick of gravity.
 // ---------------------------------------------------------------------------
 
 namespace {
@@ -8257,7 +8258,7 @@ struct ImpulseBlastResult {
     bool exploded = false;
     std::int32_t hitpoints_lost = 0;
     Vec3d delta_v_mm_s{};
-    Vec3d away{};  // unit vector from the blast centre to the target's feet
+    Vec3d away{};  // unit vector from the blast centre to the target's capsule centre
 };
 
 ImpulseBlastResult runImpulseGrenadeBeside(GameMap const& map, suit::SuitType suit) {
@@ -8304,13 +8305,15 @@ ImpulseBlastResult runImpulseGrenadeBeside(GameMap const& map, suit::SuitType su
                                             .numerical_value_in(mm / s)),
                     static_cast<double>((after.live.body.velocity.z - before.live.body.velocity.z)
                                             .numerical_value_in(mm / s))};
+                double const half_height_mm = toMillimetersF64(suitCapsule(suit).heightMm()) * 0.5;
                 result.away = normalized(Vec3d{
                     static_cast<double>(
                         (before.live.body.position.x - blast.position.x).numerical_value_in(mm)),
                     static_cast<double>(
                         (before.live.body.position.y - blast.position.y).numerical_value_in(mm)),
                     static_cast<double>(
-                        (before.live.body.position.z - blast.position.z).numerical_value_in(mm))});
+                        (before.live.body.position.z - blast.position.z).numerical_value_in(mm)) +
+                        half_height_mm});
             }
         }
         world = next;
