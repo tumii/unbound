@@ -200,3 +200,33 @@ Taken with `ffmpeg -ss` at raw ms from the captures. `c3b_tp` frames as planned 
 - `c3b_pov` 2300: the doorway framed by the corridor walls with nothing in between; the protector's dome on the doorway floor just right of centre, the first burst a large yellow ball over the slope beyond it, the Clear's tag on its edge.
 - `c3b_tp` 2300: the protector in the doorway at the lower left, barrel raised; the first burst a yellow ball outside the doorway between it and the Clear, who stands on the hill with its launcher.
 - `c3b_tp` 4550: the same framing; the fourth burst at the same point, the protector's tracer running from its barrel through the burst.
+
+## Lesson
+
+`lesson.json` holds the title card, 14 segments (all splits, no outro, no coda) and the summary.
+
+- Segments: points 1 (segments 1-5, `c1a`-`c1e`), 2 (segments 6-11: `c2a_pov`, `c2a_in`, `c2b_in`, `c2c_in`, `c2d_tp`, `c2d_pov`) and 3 (segments 12-14: `c3a_pov`, `c3b_pov`, `c3b_tp`). Marks: `x2` on segment 10 (1500-3210) and segment 12 (1000-2260); `x0.25` on segment 13 (900-2400). Every raw capture length matched the table above, so no window changed.
+- Expected length: 2000 + 1500 + 41131 + 7000 + 4000 - 6 x 300 = 53831 ms.
+- Measured length: `lesson: wrote generated/advent/final/09.mp4 (53831 ms)`; ffprobe reports 53.833 s.
+- Render, from the main checkout after `chassis.sh`, `payload.sh` and `deploy.sh` have run:
+
+```sh
+python3 tools/capture/advent/lesson.py 09
+```
+
+Stills extracted with `ffmpeg -ss` from the render (`generated/advent/09/stills/final_*.png`):
+
+| still | render ms | what it shows |
+|---|---|---|
+| `final_title.png` | 2400 | the title card: "today we learn about / throwables / in unbound" in green |
+| `final_seg1.png` | 4400 | segment 1: "1 / 3", "chassis", one bullet "impact: bursts on hit", the note "same arc for all"; the impact grenade's red burst in the doorway |
+| `final_seg5.png` | 20500 | segment 5: five bullets down to "ground mine: on touch" and "armed after 3 s", all inside the column |
+| `final_seg6.png` | 22500 | segment 6: "2 / 3", "payload", "explosive: damage", the note "capper: 20 % armour"; the capper's pieces inside the red burst |
+| `final_seg10.png` | 30000 | segment 10 during its mark: `x2` at the top right, four payload bullets, "lasts 5 s"; the rubber patch magenta on the slope |
+| `final_seg12a.png` | 36532 | segment 12 during its mark: `x2`, "3 / 3", "or a deployable", "marker: spots enemies", the marker's beam running to the Clear |
+| `final_seg12b.png` | 38532 | segment 12 after its mark: the corner block's wall fills the view and the Clear's tag (name, bar, bracket) shows on it |
+| `final_seg13.png` | 40448 | segment 13 during its mark: `x0.25` at the top right, both deployable bullets, "shells, discs, grenades"; the protector in the doorway before the first shell |
+| `final_seg14.png` | 42648 | segment 14: the protector at the lower centre and shell tracers over the slope; no burst ball is in frame at this instant |
+| `final_summary.png` | 46431 | the summary: "throwables in Unbound", three rows inside the margins |
+
+Notes on the stills: `final_seg14.png` was taken 1300 ms into the segment (raw about 2500+1300), between the bursts at raw 3050 and 3750, so it shows tracers and no burst; a still at about render 43400 would show the burst outside the doorway. Issues 26-12-14-09, -10 and -11 still apply to `c3a_pov`, `c2d_tp` and `c2c_in`.
