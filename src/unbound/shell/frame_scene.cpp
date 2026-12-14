@@ -132,6 +132,7 @@ FrameScene buildFrameScene(FrameSceneInput const& input, ColorPalette const& pal
     scene.flags = input.flags;
     scene.flag_presentation = input.presentation.flags;
     scene.agent_debug = input.agent_debug;
+    // ISSUE 26-12-15-03 the scene viewer seeds no map flags, so it shows no map stands
     scene.flag_stands = standsWithFlags(input.flag_stands, input.flags);
     scene.mouse_x = input.mouse_x;
     scene.mouse_y = input.mouse_y;

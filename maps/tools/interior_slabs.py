@@ -357,6 +357,7 @@ def _mergeable(a, b):
     return (same_u and touch_v) or (same_v and touch_u)
 
 
+# ISSUE 26-12-15-04 unmerged slabs are re-emitted in the group's first frame
 def _merged(slabs, keep):
     """\\brief `slabs` (_Raw, in emission order) with coplanar box slabs merged.
     \\detail Box slabs whose normals agree to _MERGE_NORMAL_TOL per component, plane offsets to
@@ -533,6 +534,8 @@ def _strip_pieces(face, e1, e2):
             for u0, u1, v0, v1 in _strips(face.points, e1, e2)]
 
 
+# ISSUE 26-12-15-01 Scarabrae warehouse slab tabs on wall faces and a tilted plank on the inner step
+# ISSUE 26-12-15-02 strips read as teeth and hatching on curved rims and ramps
 def pool_slabs(sh, pool, keep_open=frozenset()):
     """\\brief The facet slabs covering the exposed surface of the pooled cells of shell `sh`.
     \\pre sh is an InteriorShell whose bsp has real solid leaves (interior_solid.dig_bsp or
