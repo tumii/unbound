@@ -259,10 +259,11 @@ struct GameConfig {
     // readout the next frame, no restart.
     std::string speed_unit = "kmh";
     // Whether a joined client (--connect) records its own replay from the
-    // moment the server announces its map (off by default), at which fidelity ("low" | "high";
-    // any other value is rejected at parse time), and whether this player's hosting or joined
-    // session keeps the in-memory "last 60 s" high-fidelity ring that bind_replay_save_ring
-    // saves (off by default). Read once at session start; files go to replays/ in the run tree.
+    // moment the server announces its map, and local play from its start (off by default), at
+    // which fidelity ("low" | "high"; any other value is rejected at parse time), and whether this
+    // player's local, hosting or joined session keeps the in-memory "last 60 s" high-fidelity ring
+    // that bind_replay_save_ring saves (off by default). Read once at session start; files go to
+    // replays/ in the run tree.
     bool client_record_replays = false;
     std::string client_replay_fidelity = "low";
     bool replay_ring = false;
@@ -579,8 +580,8 @@ struct GameConfig {
     Binding bind_time_slower{"Keypad -", ""};
     Binding bind_time_reset{"Keypad *", ""};
     Binding bind_time_pause{"Keypad /", ""};
-    // Start/stop replay recording (listen host and joined client; inert in
-    // local play), and save the in-memory last-minute ring (needs replay_ring).
+    // Start/stop replay recording (local play, listen host and joined client), and save the
+    // in-memory last-minute ring (needs replay_ring).
     Binding bind_replay_record{"F9", ""};
     Binding bind_replay_save_ring{"F10", ""};
     // Jumps while a replay plays (`--replay FILE`; read only then). Back and
