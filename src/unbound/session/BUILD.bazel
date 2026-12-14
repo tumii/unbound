@@ -521,7 +521,9 @@ cc_test(
         ":session_replay",
         "//src/unbound/replay:format",
         "//src/unbound/replay:recording_session",
+        "//src/unbound/replay:settings",
         "//src/unbound/replay:status",
+        "//src/unbound/server:server_command",
         "//src/unbound/shell:session_datums",
         "//src/unbound/world:chat",
         "@googletest//:gtest",
@@ -1370,6 +1372,7 @@ cc_test(
     srcs = ["local_commands_test.cc"],
     data = ["//maps:all"],
     deps = [
+        "//src/unbound/replay:format",
         ":command_rules",
         ":local_commands",
         ":session_feed",
