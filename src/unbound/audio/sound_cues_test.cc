@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "src/unbound/audio/synth.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/damage.hpp"
@@ -713,6 +714,83 @@ TEST(CueRecipeTest, ImpalerXssAreTheirFamilysSmallRecipeScaledByOneCommonFactor)
                 EXPECT_NEAR(g.layers[i].filter_hz, s.layers[i].filter_hz * factor, 1e-6) << i;
             }
         }
+    }
+}
+
+// ---- Explosion loudness over every shot ---------------------------------------
+
+constexpr int k_loudness_rate = 48'000;
+
+// 2nd-order RBJ high-pass at 100 Hz, Q 0.707 (direct form I).
+std::vector<double> highPass100(std::vector<float> const& in) {
+    double const pi = std::acos(-1.0);
+    double const w0 = 2.0 * pi * 100.0 / k_loudness_rate;
+    double const alpha = std::sin(w0) / (2.0 * 0.707);
+    double const cw = std::cos(w0);
+    double const a0 = 1.0 + alpha;
+    double const b0 = (1.0 + cw) / 2.0 / a0;
+    double const b1 = -(1.0 + cw) / a0;
+    double const b2 = b0;
+    double const a1 = -2.0 * cw / a0;
+    double const a2 = (1.0 - alpha) / a0;
+    std::vector<double> out(in.size());
+    double x1 = 0.0, x2 = 0.0, y1 = 0.0, y2 = 0.0;
+    for (std::size_t i = 0; i < in.size(); ++i) {
+        double const x = in[i];
+        double const y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+        x2 = x1;
+        x1 = x;
+        y2 = y1;
+        y1 = y;
+        out[i] = y;
+    }
+    return out;
+}
+
+// The loudest 50 ms RMS of the 100 Hz high-passed render of `event`'s cue, in dB, on a 1 ms hop.
+double loudestWindowDb(SoundEvent const& event) {
+    std::vector<float> pcm = renderRecipe(cueRecipe(event), k_loudness_rate);
+    std::size_t const window = k_loudness_rate / 20;
+    if (pcm.size() < window) pcm.resize(window, 0.0F);
+    std::vector<double> const hp = highPass100(pcm);
+    std::vector<double> prefix(hp.size() + 1, 0.0);
+    for (std::size_t i = 0; i < hp.size(); ++i) prefix[i + 1] = prefix[i] + hp[i] * hp[i];
+    double best = 0.0;
+    for (std::size_t start = 0; start + window <= hp.size(); start += k_loudness_rate / 1000) {
+        best = std::max(best, prefix[start + window] - prefix[start]);
+    }
+    return 10.0 * std::log10(std::max(best / static_cast<double>(window), 1e-30));
+}
+
+TEST(CueRecipeTest, EveryBlastingExplosionIsAtLeast2DbLouderThanEveryShot) {
+    double loudest_shot = -1e9;
+    WeaponType loudest_gun = WeaponType::k_none;
+    for (WeaponType const w : allWeapons()) {
+        double const db = loudestWindowDb(cue(SoundKind::k_fire, w));
+        if (db > loudest_shot) {
+            loudest_shot = db;
+            loudest_gun = w;
+        }
+    }
+    int blasting = 0;
+    for (WeaponType const w : allWeapons()) {
+        if (!(blastCentreHitpoints(w) > 0)) continue;
+        ++blasting;
+        EXPECT_GE(loudestWindowDb(cue(SoundKind::k_explosion, w)), loudest_shot + 2.0)
+            << "explosion of " << static_cast<int>(w) << " vs fire of "
+            << static_cast<int>(loudest_gun);
+    }
+    EXPECT_GT(blasting, 0);
+}
+
+TEST(CueRecipeTest, EveryBlastingExplosionPeaksBelowPoint95) {
+    for (WeaponType const w : allWeapons()) {
+        if (!(blastCentreHitpoints(w) > 0)) continue;
+        std::vector<float> const pcm =
+            renderRecipe(cueRecipe(cue(SoundKind::k_explosion, w)), k_loudness_rate);
+        float peak = 0.0F;
+        for (float const x : pcm) peak = std::max(peak, std::abs(x));
+        EXPECT_LT(peak, 0.95F) << static_cast<int>(w);
     }
 }
 

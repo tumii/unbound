@@ -829,5 +829,87 @@ TEST(SoundMixerVoiceLineTest, AClipAtAnotherRatePlaysForItsResampledDuration) {
     EXPECT_NEAR(static_cast<double>(played), static_cast<double>(expected), 10.0 * k_ms);
 }
 
+// ---- Explosion near radius and own-shot gain ---------------------------------
+
+constexpr std::uint64_t k_me = 7;
+constexpr std::uint64_t k_other = 8;
+
+SoundEvent localCue(SoundKind kind, std::optional<std::uint64_t> source, SoundVec3 position) {
+    return SoundEvent{.kind = kind,
+                      .origin = SoundOrigin::k_local,
+                      .weapon = WeaponType::k_pistol,
+                      .source_id = source,
+                      .source_position = position};
+}
+
+// Renders `event` alone on a fresh mixer heard by `listener`, long enough for the whole cue.
+std::vector<float> renderHeardBy(SoundEvent const& event, ListenerPose const& listener) {
+    SoundMixer mixer(k_rate);
+    mixer.setListener(listener);
+    mixer.push(event);
+    int const samples = static_cast<int>(cueDurationNs(event) / (1'000'000'000 / k_rate)) + 100;
+    return mixer.renderChunk(k_t0, samples);
+}
+
+TEST(SoundMixerTest, ExplosionIsPlacedWithTheExplosionRadiusAndOutweighsAShotAtTheSamePoint) {
+    ListenerPose const listener{.agent_id = k_me};
+    SoundVec3 const at{20'000.0, 0.0, 0.0};
+    SoundMixer mixer(k_rate);
+    mixer.setListener(listener);
+    mixer.push(localCue(SoundKind::k_explosion, k_other, at));
+    mixer.push(fireFrom(k_other, at));
+    std::vector<OneShotVoiceInfo> const voices = mixer.oneShotVoices();
+    ASSERT_EQ(voices.size(), 2u);
+    OneShotVoiceInfo const& boom = voices[0].kind == SoundKind::k_explosion ? voices[0] : voices[1];
+    OneShotVoiceInfo const& shot = voices[0].kind == SoundKind::k_explosion ? voices[1] : voices[0];
+    ASSERT_EQ(boom.kind, SoundKind::k_explosion);
+    ASSERT_EQ(shot.kind, SoundKind::k_fire);
+    EXPECT_NEAR(boom.audible_gain, spatialize(listener, at, k_explosion_near_mm).gain, 1e-9);
+    EXPECT_NEAR(shot.audible_gain, spatialize(listener, at).gain, 1e-9);
+    EXPECT_GT(boom.audible_gain, shot.audible_gain);
+}
+
+TEST(SoundMixerTest, OwnShotRendersAtTheOwnFireGainOfTheSameShotFromAnotherAgent) {
+    ListenerPose const listener{.position = {5'000.0, 1'000.0, 0.0}, .agent_id = k_me};
+    std::vector<float> const own =
+        renderHeardBy(localCue(SoundKind::k_fire, k_me, listener.position), listener);
+    std::vector<float> const other =
+        renderHeardBy(localCue(SoundKind::k_fire, k_other, listener.position), listener);
+    // The other agent's shot is positional at the listener: gain 1, pan 0, equal-power centre.
+    StereoGain const centre = stereoGainFrom(spatialize(listener, listener.position));
+    ASSERT_EQ(own.size(), other.size());
+    ASSERT_GT(peakOf(other), 0.0F);
+    for (std::size_t i = 0; i < own.size(); i += 2) {
+        ASSERT_NEAR(own[i], other[i] / centre.left * k_own_fire_gain, 1e-5F) << i;
+        ASSERT_NEAR(own[i + 1], other[i + 1] / centre.right * k_own_fire_gain, 1e-5F) << i;
+    }
+}
+
+TEST(SoundMixerTest, OwnShotIsTheRecipeTimesTheOwnFireGainOnBothChannels) {
+    ListenerPose const listener{.agent_id = k_me};
+    SoundEvent const shot = localCue(SoundKind::k_fire, k_me, {3'000.0, 2'000.0, 0.0});
+    std::vector<float> const pcm = renderRecipe(cueRecipe(shot), k_rate);
+    std::vector<float> const out = renderHeardBy(shot, listener);
+    ASSERT_GE(out.size(), 2 * pcm.size());
+    for (std::size_t i = 0; i < pcm.size(); ++i) {
+        ASSERT_NEAR(out[2 * i], pcm[i] * k_own_fire_gain, 1e-5F) << i;
+        ASSERT_NEAR(out[2 * i + 1], pcm[i] * k_own_fire_gain, 1e-5F) << i;
+    }
+}
+
+TEST(SoundMixerTest, PositionalShotIsNotScaledByTheOwnFireGain) {
+    ListenerPose const listener{.agent_id = k_me};
+    SoundVec3 const at{4'000.0, -6'000.0, 0.0};
+    SoundEvent const shot = localCue(SoundKind::k_fire, k_other, at);
+    StereoGain const placed = stereoGainFrom(spatialize(listener, at, nearRadiusMm(shot.kind)));
+    std::vector<float> const pcm = renderRecipe(cueRecipe(shot), k_rate);
+    std::vector<float> const out = renderHeardBy(shot, listener);
+    ASSERT_GE(out.size(), 2 * pcm.size());
+    for (std::size_t i = 0; i < pcm.size(); ++i) {
+        ASSERT_NEAR(out[2 * i], pcm[i] * placed.left, 1e-5F) << i;
+        ASSERT_NEAR(out[2 * i + 1], pcm[i] * placed.right, 1e-5F) << i;
+    }
+}
+
 }  // namespace
 }  // namespace unbound

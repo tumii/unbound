@@ -207,7 +207,8 @@ void SoundMixer::push(SoundEvent const& event) {
     }
     bool const positional = isPositional(event, m_listener.agent_id);
     double const audible_gain =
-        positional ? spatialize(m_listener, event.source_position).gain : 1.0;
+        positional ? spatialize(m_listener, event.source_position, nearRadiusMm(event.kind)).gain
+                   : 1.0;
     std::int64_t const started_ns = std::max(event.play_at_ns, m_cursor_ns);
     OneShotCandidate const incoming{voiceClass(event.kind), audible_gain, event.source_id,
                                     event.kind, started_ns};
@@ -262,8 +263,8 @@ std::vector<float> SoundMixer::renderChunk(std::int64_t now_ns, int samples) {
             followSource(&one_shot.event);
         }
         if (one_shot.positional) {
-            one_shot.voice->setPlacement(
-                stereoGainFrom(spatialize(m_listener, one_shot.event.source_position)));
+            one_shot.voice->setPlacement(stereoGainFrom(spatialize(
+                m_listener, one_shot.event.source_position, nearRadiusMm(one_shot.event.kind))));
             one_shot.voice->setPitch(dopplerFactor(m_listener, one_shot.event.source_position,
                                                    one_shot.event.source_velocity));
         } else {
@@ -273,7 +274,10 @@ std::vector<float> SoundMixer::renderChunk(std::int64_t now_ns, int samples) {
         int const count = samples - start;
         scratch.assign(static_cast<std::size_t>(count) * 2, 0.0F);
         one_shot.voice->render(&scratch, count, speed);
-        float const kind_volume = kindVolume(m_kind_volumes, one_shot.event.kind);
+        float const own_fire_gain = !one_shot.positional && one_shot.event.kind == SoundKind::k_fire
+                                        ? k_own_fire_gain
+                                        : 1.0F;
+        float const kind_volume = kindVolume(m_kind_volumes, one_shot.event.kind) * own_fire_gain;
         for (std::size_t i = 0; i < scratch.size(); ++i) {
             scratch[i] *= kind_volume;
             out[static_cast<std::size_t>(start) * 2 + i] += scratch[i];
