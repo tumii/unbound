@@ -15,11 +15,11 @@ Six short videos, one mechanic each, "learning nuggets" in the advent look. Numb
 | 06 | jetting | `merc.effect` | below, decided |
 | 07 | skiing | `merc.player` | below, decided; stage measurements open |
 | 08 | arm slot | `core.effect` | below, decided; stage measured |
-| 09 | target laser | `core.player` | later session |
-| 10 | weapon slots | `deep.effect` | later session |
+| 09 | throwables | `core.player` | below, decided; the three scene plans are ready, and the asm plan waits for their footage |
+| 10 | weapons | `deep.effect` | below, decided; L-10-compose plan ready, stage not measured |
 | 11 | spawning, roles and VGS | `deep.player` | later session |
 
-The batch-1 runway's "video 06 Nikolaus" no longer holds number 06 (developer).
+The batch-1 runway's "video 06 Nikolaus" no longer holds number 06 (developer). Throwables took 09 from the target laser, which left the series (developer, 2026-12-14); it comes back as 12 or later only if the developer asks.
 
 ## Where the series runs
 
@@ -564,6 +564,267 @@ Probe `learn08-stage-1`, BASE `8472790`, output in `probes/learn08-stage-1/outpu
 - 3b's out-of-reach X shot and its short grenade (a mark beyond about 190 m);
 - 3a, which is set-up and camera only (suits on the bridge firing sideways).
 
+## Video 09: throwables (storyboard decided; scene plans ready; the asm plan follows the footage)
+
+Backlog source: `docs/backlog/advent-laerning-throwables.md` (the developer's draft; its slide text is quoted below).
+
+Concept sources (no deviation or under-playtest file touches them):
+- `guidance/unbound - weapons - public summary.csv`, "grenade slot weapons":
+  - "general": "grenades are built from a chassis and a payload; all fly the same trajectory";
+  - chassis "(impact)": "explodes on impact"; "(bouncy)": "explodes 2[s] after impact (or after max time), can be bounced from surfaces"; "(sticky)": "explodes 2[s] after impact (or after max time), sticks to first surface"; "(mine)": "stays where it is (does hover), no friend or foe detection, explodes on contact or damage";
+  - payload "(default)": "does damage"; "(kinetic)": "half damage, same knockback; can force flagdrop on direct hit"; "(shock)": "overcharge enemy (see melee); can force flagdrop on direct hit (drop without extra impuls)"; "(rubber)": "makes one patch of the environment bouncy (100% return of kinetic energy) for short time";
+  - "deployables": "alternative to grenades, one takes all greande slots"; "(marker)": "has target laser, marks enemies (one at a time) within certain range"; "(protector)": "has beam gun, shoots down incoming projectiles within certain range/frequency".
+- `guidance/unbound - loadout.csv` rows "grenades" ("built modular from a chasis and the payload") and "deployables" ("an alternative to grenades and take up all grenade slots").
+
+Game rules the scenes rely on (code, read for this runway):
+- **Chassis and payload:** five chassis (`impact`, `bouncy`, `sticky`, `mine`, `ground_mine`; `unbound/common/weapon/impact_behaviors.hpp`) times four payloads (`explosive`, `impulse`, `shock`, `rubber`); every pair is its own `WeaponType` (`unbound/common/weapon/weapon_type.hpp`). Scene scripts pick one with `--grenade <chassis>:<payload>` (ego) or `grenade=` (agent).
+- **Mines** (`physics/deployable_step.hpp` `stepMine`, `mineFromProjectile`): a thrown `mine` flies and settles mid-air as a hovering mine; a `ground_mine` is placed 2.0 m ahead of the placer on the floor (`learn08-stage-9`). Both are team 0 (no friend or foe), arm `k_mine_arm_delay_ns` (3 s) after they settle, and give the placer no grace: a placer still inside the capture radius at arming sets it off by walking out. Armed, a mine bursts on contact (capsule surface within `k_mine_radius_mm`) or when the tracked nearest agent inside the capture radius (80 % of the blast radius) moves away again. An unarmed mine is inert.
+- **Shock** (`unbound/game/shock.hpp`, `physics/flag_step.hpp`): a hit removes 25 % of the target's current energy (times the blast falloff) as hitpoints and overcharges it for `k_overcharge_ns` (1 s). An overcharged agent's arm is inert: it can neither grab nor return a flag (`resolveFlagTouches`), and a direct hit drops a carried flag.
+- **Rubber** (`unbound/game/rubber_patch.hpp`): for `k_rubber_patch_lifetime_ns` (5 s) every surface within the splash that faces the burst returns a bounce at full speed; no damage or push.
+- **Marker turret** (`stepMarker`): it marks the nearest hostile agent its emitter can see within `Marker::range`, only once its beam rests on it. A marked enemy's path tube shows to the marker's side through walls (`docs/status/combat.md`), and a replay POV draws enemies by the POV agent's side's knowledge (`docs/status/presentation.md`), so the HoF's POV shows the mark.
+- **Protector turret** (`stepProtector`): it tracks and shoots the closest hostile large projectile within `Protector::track_radius`: discs, bolts, thrown grenades, the launchers' shells and the mortar shell; never bullets, the rail slug or a flying flag. Only heavies with 5 grenade slots may carry it (`validateLoadout`).
+- **Placement:** the arm key taps place a marker, protector or ground mine 2.0 m ahead of the placer (`learn08-stage-9`, any pitch −15° to −60°); `throw_hold:150@T` is a tap (video 08).
+
+**Stage (developer): `dangerous_crossing_t2`, the team-2 flag stand.** It is DEEP's stand in `ctf` (teams 1 and 2 draw as CORE and DEEP). The manifest's `"rotate_quarter_turns": 1` turns it so world (x, y) = manifest (−y, x) (`world/map_compile_lib.cpp` `rotatePointQuarterTurns`), world yaw = manifest yaw + 90°. The team-2 flag sits at world (129217, 217161), z 110772 by the manifest; the stand is a platform at z 110.8 m, entered only through two 8 m doorways on its v faces, each a corridor under a deck slab into the open centre. It has side bays at |u| 4–9.3 and a roof. Its local axes lie at world yaw 60° (manifest −30°). Geometry: "Stage measurements (L-09-stage)" below. The Clear throws from the ground off the v+ face (the developer's spot) through the v+ doorway; 1d/1e mine that same doorway; the rubber hill of 2d is the v+ side too.
+
+Cast (developer): the **HoF** is a DEEP heavy (team 2, `default.loadouts.cfg` loadout 3, its grenade set per scene) defending its stand; the **Clear** is a CORE medium (team 1, loadout 8, the grenade launcher in hand); the **capper** of point 2 is a CORE light at low health and no shield (`--shield 0`, `scene_replay`'s shield key from L-08-flag).
+
+Points (N = 3). The info column shows a **growing bullet list** within a point (developer: "one bullet point per chassis/payload"): each segment's `body` is the list of 1–6 lines so far (`LESSON.md`: a listed body line is never wrapped and must fit 328 px), and the green keyword names the current chassis or payload. No `lesson.py` change (developer: no highlight of the newest line).
+
+| scene | point | shots (stage) | keyword / new bullet (draft; final text in `09/lesson.json`) |
+|---|---|---|---|
+| 1a | 1 choose your chassis | the HoF in the v+ corridor; the Clear on the ground below the v+ face throws an `impact:explosive` up through the doorway; it bursts on the corridor wall. One over-the-shoulder shot | "impact": "impact: bursts where it hits" |
+| 1b | 1 | the same throw and camera with `bouncy:explosive`: it ricochets through the stand and bursts later in the far corridor | "bouncy": "bouncy: bounces, bursts on a timer" |
+| 1c | 1 | the same with `sticky:explosive`: it sticks to the corridor wall and bursts 2 s later | "sticky": "sticky: sticks, bursts on a timer" |
+| 1d | 1 | the HoF's POV: it throws a `mine` into the v+ doorway, where it hovers, and backs off; the Clear jets in from the hill and sets it off | "mine": "mine: hovers, bursts on contact" |
+| 1e | 1 | the same with a `ground_mine` placed on the corridor floor | "ground mine": "ground mine: on the floor, same trigger" |
+| 2a | 2 choose your payload | the HoF by the flag; the low-health, shieldless capper lands near the entrance; the HoF throws `impact:explosive` at it and it dies | "explosive": "explosive: damage" |
+| 2b | 2 | the same landing; `impact:impulse`: the light is pushed off the stand | "impulse": "impulse: half damage, full push" |
+| 2c | 2 | the same landing; `impact:shock`: the light is overcharged and skis through the flag without grabbing it | "shock": "shock: drains energy, locks the arm" |
+| 2d | 2 | the Clear throws a `impact:rubber` onto the hill near the entrance, jets up, lands on the patch and bounces into the stand; first person, then third person | "rubber": "rubber: makes a surface bouncy" |
+| 3a | 3 or take a deployable instead | the HoF places a marker on a doorway and hides in the stand; its POV sees the Clear marked through the wall | "marker": "marker: marks enemies it sees" |
+| 3b | 3 | the HoF places a protector in the doorway; the Clear switches to its grenade launcher and fires at the HoF; the protector shoots the shells down, the hits shown slowed (`marks` slow) | "protector": "protector: shoots down projectiles" |
+
+Rules fixed for the scene plans:
+- **1a–1c share one set-up and one camera**, only the chassis changes, so the difference reads by comparison. The throw needs no kill (it deals the HoF 47).
+- **Points 2 and 3 are staged** in `PLAN-advent-09-payload.md` and `PLAN-advent-09-deploy.md`.
+- **2a–2c share the capper's landing and the HoF's throw**; only the payload changes.
+  - The capper's armour differs (developer): 20 % in 2a, 40 % in 2b and 2c. On a light, the shock deals more than the explosive (140 against 100), so no single armour separates the two.
+  - Impulse shoves the capper on along its run, past the flag and out of the far doorway.
+  - The 2c ski through the flag without a grab is recorded from the probe; a grep cannot pin an absence.
+- **Bullet texts (measured with `lesson.text_width`, limit 328 px at 30 px; notes at 26 px):**
+
+  | scene | new bullet | px | note | px |
+  |---|---|---|---|---|
+  | 1a | `impact: bursts on hit` | 290 | `same arc for all` | 188 |
+  | 1b | `bouncy: bounces, 2 s` | 294 | | |
+  | 1c | `sticky: sticks, 2 s` | 227 | | |
+  | 1d | `mine: hovers, on touch` | 323 | `armed after 3 s` | 186 |
+  | 1e | `ground mine: on touch` | 324 | | |
+  | 2a | `explosive: damage` | 263 | `capper: 20 % armour` | 255 |
+  | 2b | `impulse: pushes` | 229 | `capper: 40 % armour` | 255 |
+  | 2c | `shock: drains, no grab` | 312 | `capper: 40 % armour` | 255 |
+  | 2d | `rubber: a bounce pad` | 304 | `lasts 5 s` | 96 |
+  | 3a | `marker: spots enemies` | 322 | `seen through walls` | 232 |
+  | 3b | `protector: kills shells` | 289 | `shells, discs, grenades` | 272 |
+
+  - The 2a–2c notes state the armour openly, so the difference is not hidden.
+  - The draft's longer forms ("impact: bursts where it hits", 383 px) do not fit.
+  - The summary bodies of the three rows measure 794, 633 and 560 px at 38 px, under the 1000 px limit.
+- **Mine scenes (1d, 1e)**: the HoF leaves the capture radius before the mine arms (3 s, no placer grace); the Clear arrives after arming. The trace pins the detonation.
+- **Grenade sets per scene** go through `--grenade`/`grenade=`; the HoF carries `arm=marker` or `arm=protector` in point 3.
+- **Factions:** DEEP heavy HoF, CORE medium Clear, CORE light capper; `ctf` gives the colours, both flags drawn.
+- **Summary rows (3):**
+  - "chassis": "impact, bouncy, sticky, mine or ground mine";
+  - "payload": "explosive, impulse, shock or rubber";
+  - "deployable": "a marker or a protector instead".
+- **Length:** about 55 s: logo 2 + title 1.5 + point 1 five scenes of about 3.5 s + point 2 three of 3.5 s and rubber 6 s + point 3 about 5 and 6 s + summary 2 + ad 4, less fades.
+
+### Stage measurements (L-09-stage)
+
+- Round 1: `learn09-stage-1`, BASE `0412e9a`, output in `probes/learn09-stage-1/output.txt`. Both sanity rows passed: the katabatic_t2 south roof reads z 113036, and the team-2 flag sits at world (129217, 217161), z 110772, as the frame predicts.
+  - **Local frame** used by every later round: origin the stand centre (129175, 217192); u along world (0.5, 0.8660), v along (−0.8660, 0.5). World yaw 150 faces +v, −30 faces −v; the flag is at about u 0, v 0.
+  - **Platform:** z 110772, standing from v −14 to +14 m (at u 0) and u −10 to +10 m (at v 0), with a lower ledge at z 109572 at |u| 11–12 m. Past that an agent falls on every side.
+  - **Entrances (corrected after round 6 from the manifest boxes, in the local frame):** solid corner blocks fill |u| 4–14 m, |v| 4–14 m from the floor to z 120.8 m; the u faces are closed by walls (|u| 10–14 m, |v| ≤ 4 m, to z 118.8 m). The only openings at platform level are **two doorways on the v faces, |u| ≤ 4 m, z 110.8–118.8 m**, each a corridor (4 ≤ |v| ≤ 14 m) under a deck slab (underside z 118.77 m) into the open centre (|u|, |v| ≤ 4 m) under the shaft. Round 1's "open on every side" read only whether an agent stood on the floor, not walls. On the v− side the ground is flat at z 89.9–91.8 m from v −16 m outward (about 19–21 m below the platform); on the v+ side it is 92–99 m at v +16 m and climbs to a hill (107 m at v +30, 113–119 m at v +40).
+  - **Above the platform:** upper decks at z 119.6–120.8 m on both ±u sides (u 5–12 m), with a central shaft (|u| ≤ 4 m, |v| ≤ 5 m) open down to the platform; a roof at z 128.8 m over |u| ≤ 10, |v| ≤ 14 m; a top block to z 141.8 m over about |u| ≤ 6, |v| ≤ 6 m. The ±u outer faces step down 120.8 / 110.9 / 100.9 m at |u| 12 / 14 / 16 m, too steep to walk.
+- Round 2: `learn09-stage-2`, BASE `0412e9a`. Both sanity rows passed (the roof; an agent placed at the stand centre at z 110772 stays there).
+  - **Throws from close below fail:** 243 Clear throws (impact, bouncy, sticky; ground spots u −6/0/+6 m, v −18/−22/−26 m; pitch 20–60°; tap at 300) all hit the v− face below the platform edge, at v −14.1 m and z 93.5–113.4 m, except one (u 0, v −26 m, pitch 60°: z 118.7 m at v −9.8 m, under the upper deck). The HoF at (0, −3) took no damage. The Clear has to stand farther back or jump.
+  - **Hover mine (1d):** the HoF on the platform at v0 = 8 m, `look:150,-15@0`, `throw_hold:150@300`: the mine is a deployable from 1790 ms, hovers at local (0.2, 11.4), z 111.97 m (just inside the v+ entrance, 1.2 m over the floor) and arms at 4780 ms. Pitches −30° and 0° hover at z 111.11 and 112.89 m at the same v; throws from v0 0 or 4 m stop at v 3–7.5 m.
+  - **Ground mine (1e):** `ground_mine` placed from v0 = 10 m at pitch −30 rests at local (0.0, 12.0), z 110.82 m; from v0 = 8 m at v 10.0 m (armed at 3850 ms).
+  - **Jet entry from below fails:** a medium starting on the ground at v +20 / +24 m (z 97.8 / 100.5 m) with jump, jet 800–1800 ms with `thrust_z:u` and forward peaks at z 102.4–108.0 m, hits the v+ wall and ends on the ground at v 14.5 m. The hill reaches platform height at about v +33 m (z 110–111.6 m), so the entry starts there (round 3).
+- Round 3: `learn09-stage-3`, BASE `a45ac82`. Both sanity rows passed (the roof; round 2's hover mine reproduced exactly).
+  - **The gap above the platform is short:** at u ≈ 0 an upper deck's underside at z 118.7 m spans v −6…−13 m, so the v− entrance is about 8 m tall. Of 220 impact throws (u 0/−3 m, v −28…−44 m, pitch 50–80°, with and without a jump at 400 ms), none bursts on the floor: steep ones hit the deck underside (z 118.7 m), the face above the opening (z 119–128 m) or the top block (z 135–140 m); flat ones hit the face below the edge. From v −28 m pitch 50° hits the face at z 109.4 m and 53° the deck underside at v −6.6 m, so the floor lies in a narrow band between (round 4). Pitches ≥ 71° from v −28 m leave no burst within 5 s.
+  - **Entry from the hill:** a medium on the hill at v +32/+36/+40 m (z 110.0/112.7/114.0 m), `look:-30,0`, `jump`, `jet:J`, `thrust_z:u:J/2`, `move:f:3000` all from the same time, stands on the platform for J = 900/1200/1500. Without `thrust_z` it never makes it, nor does J = 600. From v +36, J = 900 it lands at 1940 ms and stops at v −0.3 m.
+  - **Mine scenes (1d, 1e), picked:** the HoF (ego, team 2, heavy) on the platform; the Clear (agent 1, medium, team 1) on the hill at local (0, +36 m), `1:look:-30,0@0`, and at 5000 ms `1:jump`, `1:jet:900`, `1:thrust_z:u:450`, `1:move:f:3000`.
+    - Hover mine: HoF at v0 8 m, `look:150,-15@0`, `throw_hold:150@300`, `look:150,0@900`, `move:b:2000@1000` (it ends at v −8.9 m). The mine settles at 1790 ms and arms at 4780; the Clear reaches the platform at 6930 and the mine bursts at 6890, 1.03 m from it.
+    - Ground mine: HoF at v0 10 m, `look:150,-30@0`, the same tap, look and retreat (ends at v −6.9 m). Placed at 860, armed at 3850; it bursts at 6900, 1.80 m from the Clear.
+    - Both: the HoF takes no damage; the Clear takes 300 and lives. The 1000 ms retreat gives the same bursts. A Clear start at 6000 ms shifts every time by exactly 1000 ms. J = 1200 and 1500 do not trigger the mine (the Clear passes it); from v +40 m it bursts 2.6–2.7 m away.
+- Round 4: `learn09-stage-4`, BASE `a45ac82`. All three sanity rows passed (round 3's pitch-53 throw reproduced at 1710 ms, local (−0.53, −6.64, 118.70)). **No throw from below the v− face lands on the floor:** at 0.25° steps (v −26/−28/−30/−32 m) every impact clips the platform edge (v −14.07 m, z 109.1–110.8 m) or hits the deck underside (z 118.70 m); the switch between the two is a single step. So 1a–1c do not throw from below the v− face.
+- **Throw spot (developer, from play):** the Clear stands on the ground off the v+ face, at world (97060, 219476), z 101.0 m (local u −14.1, v +29.0), looking about yaw −5° (the line to the stand centre is −4.1°), and throws into the stand's opening; the grenades land "on the wall, halfway deep inside, close to the ground" (screenshots `screenshots/screenshot_20261214_095116.png`, `…095127.png`).
+- Round 5: `learn09-stage-5`, BASE `ecc4b1b`. Sanity rows passed; the spot's ground reads z 101001 (screenshot 101002). From that spot, yaw −12.1…+3.9°, pitch 2–33°: every impact bursts on the v+ face at v 14.07 m; at yaw −4.1 its z climbs steadily from 102.6 m (pitch 2) to 112.1 m (pitch 32), so the sweep stopped before the throws got in.
+- Round 6: `learn09-stage-6`, BASE `e7e05a3`. Sanity rows passed. Pitch 32–60° at yaw −8.1…−0.1°: 508 of 513 throws hit the v+ face at v 14.07 m (at yaw −4.1 z rises to 128.5 m at pitch 60, u ≈ −6.5): that is the corner block beside the doorway, so aiming at the stand centre from the developer's spot misses the doorway. Round 7 aims at the doorway (u −3…+3 m at v 14 m) and accepts a low first contact on the corridor's wall or floor, as the developer saw.
+- Round 7: `learn09-stage-7`, BASE `e7e05a3`. All sanity rows passed (rounds 5–6 reproduced; a heavy placed at the corridor point (0, 6) stands at z 110772). Aimed at doorway points u −3…+3 m, v 14 m from the developer's spot, pitch 25–45°: 39 of 287 throws make a low first contact (|u| ≤ 4.3, z ≤ 114 m), 36 of them pass with the HoF at (0, 6) too. Every one hits the corridor's +u side wall (u 3.93 m).
+  - **1a–1c pick** (most passing neighbours, then most HoF damage): Clear (team 1, medium, Clear weapons, slot 3) at (97060, 219476), `look:11.2,26.0@0`, `throw_hold:150@300`; HoF (team 2, heavy) at (123979, 220192, 110772), yaw −30 (local (0, 6)).
+    - impact bursts at 1580 ms on the corridor wall at (123384, 225074, 113290), local (3.93, 8.96, 113.29): 2.5 m up the wall, 5 m inside; HoF −47;
+    - sticky sticks there and bursts at 3580 (2 s later), HoF −47;
+    - bouncy ricochets through the centre and bursts at 2230 in the opposite corridor at (134350, 209666, 117952), local (−3.93, −8.24, 117.95); HoF −0.
+    - Margin: pitch 25.5 / 26.5 at the same aim, and aim points u −2 / 0 m at pitch 26, all pass.
+  - The probe formats `look` yaw with one decimal, so the measured yaw is 11.2 (the aim's exact bearing is 11.17).
+- `learn09-chassis-1`, BASE `e7e05a3`: the five point-1 scenes under `scene_replay --mode ctf --viewer 0` reproduce every `scene_trace` burst exactly (times + 3010 ms pre-roll). The mine scenes' Clear may start at 3500 instead of 5000 (bursts at 5390 / 5400, same distances). In 1e the Clear grabs the DEEP flag 1040 ms after the burst. The camera eye ground at local (−6, 46) is z 112364.
+- `learn09-payload-1`, BASE `35139f2` (sanity: 1d's mine burst at 5390 reproduced):
+  - **Capper run:** a light (team 1, shield 0) from local (0, 44), `1:jump`, `1:jet:700`, `1:thrust_z:u:350`, `1:move:f:3000` at 1000, then `1:ski:4000` at 1700. It lands in the v+ corridor at 3280 (v 11.7) and grabs the flag at 4160.
+  - **HoF throw:** the HoF (ego) at local (−3, −3), `look:137.0,-6`, `--grenade impact:<payload>`, `throw_hold:150@2880`. It hits the capper at 3750 (v 5.9).
+  - **No single armour separates the payloads.** On a light, shock deals at least the explosive's damage, so at armour ≤ 20 % both kill. At 40 %:
+    - explosive does not kill, and the capper grabs the flag;
+    - impulse lifts it over the flag (1.6 m) and out of the far doorway, with no grab;
+    - shock lets it pass 1.27 m from the flag, with no grab, and on out.
+  - **Margin:** press 2780 kept the impulse capper on the stand, and 2980 only grazed it (30 damage). Round 2 measures the margin.
+- `learn09-payload-2`, BASE `35139f2`. Sanity: round 1's explosive row at 2880 reproduced.
+  - **Throw sweep at pitch −6:**
+    - explosive at 20 % kills from press 2800 to 2920;
+    - impulse at 40 % passes from 2800 to 2880;
+    - shock at 40 % passes from 2860 to 2960.
+    - Pitch −7 and −5 fail at press 2880.
+  - **Pick:** press 2880, pitch −6, for 2a–2c. All three payloads hit the capper at 3750, 5.9 m into the corridor.
+    - Explosive deals 100 and kills.
+    - Impulse deals 61. It speeds the capper along its run from 12.7 to 22 m/s: 1.6 m past the flag with no grab, out of the far doorway, down onto the ground below at 6460 (15 fall damage, alive).
+    - Shock deals 140 and leaves it at 15 m/s. It passes 1.27 m from the flag with no grab, then goes out and down at 6930 (21 fall damage, alive).
+  - **Rubber (2d), first search:** 840 runs, none qualifies.
+    - Patches at the foot of the v+ face bounce the Clear at about 15 m/s, about 14 m below the platform, and that cannot reach the doorway.
+    - Patches on the hill (v 22–36) gave no bounce for a hop.
+    - Round 3 tries a high vertical fall onto the hill top (v ≈ 35, about a 28° slope). By hand, a fall at 16–20 m/s leaves the patch at about 25° up and reaches the doorway at z 111–116.
+- `learn09-payload-3` … `-7`, BASE `35139f2`, all sanity lines passed: the rubber bounce for 2d.
+  - Round 3: a jump on the slope drifts 4–7 m toward the stand, so a patch thrown at the Clear's own feet is missed.
+  - Round 4: the first bounces land on the hill top but leave at only 11 m/s, too slow for the doorway.
+  - Round 5: the landings also drift sideways, to u −2 to −6 m, so a patch thrown along u = 0 misses them.
+  - Round 6: aiming the throw's yaw at the landing gives bounces of up to 17.3 m/s at 32°. The landings at u ≈ −4.6 then carry the Clear into the corner block beside the doorway.
+  - Round 7, the pick:
+    - The Clear starts at local (2, 40), i.e. 2 m to the side. It throws `impact:rubber` at `look:-58,-34`, tap at 300. The patch bursts at 1020 at local (−0.98, 34.51).
+    - It looks back to `look:-30,0` at 1100. At 1300 it does `jump`, `jet:1100` and `thrust_z:u:1100`.
+    - At 5160 it hits the patch falling at 17.3 m/s and leaves at 17.4 m/s, 22° up.
+    - At 6460 it crosses the doorway at u −1.9, z 112224 (1.45 m over the floor), lands in the corridor at 6630 and stops at (−2.3, 8.1).
+    - Neighbours that also qualify: jets 1200 and 1300 with the same aim, and five other aim cells with jet 1100. A 1400 jet reaches the doorway at floor height.
+- `learn09-deploy-1`, BASE `35139f2`. Sanity passed: 1d's mine reproduced, and a probe-only trace line showed each deployable's mark, target and rounds.
+  - **3a, marker:**
+    - The HoF stands in the corridor at local (0, 12), `--arm-item marker`, `look:150,-30`, and taps at 300. The marker lands at exactly (0, 14), the doorway.
+    - The HoF looks to `look:150,0` at 900, does `move:b:1500` at 1000 and `move:r:800` at 2500, and ends hidden in the side bay at (6.83, −0.96).
+    - The Clear starts on the hill at (0, 44) and walks down from 3500.
+    - The marker marks the Clear from 860 to the end of the run.
+    - A longer back-off (2000 or 2500) ends at (3.3, −5…−9), not in the bay. A longer strafe stops at u 9.3.
+  - **3b, protector:**
+    - The same HoF start, `--arm-item protector`, `move:b:1500`. The protector lands at (0, 14), z 111272.
+    - The Clear stands on the hill at (0, 36), (0, 40) or (2, 32), aims at the flag 0–4 m above the floor, and fires four launcher shells at 3500, 4200, 4900 and 5600.
+    - In every run with the protector, it fires 16 rounds and destroys all four shells at v 22–23, and the HoF takes no damage.
+    - Without the protector, at aim height 0–2 m, all four shells hit the HoF for about 155 each.
+- **Capper armour (developer):** 2a's capper starts at 20 % armour, 2b's and 2c's at 40 %. The landing and the throw are the same in all three.
+- **Mine door (developer):** 1d/1e mine the v+ doorway, the one the Clear throws through, as round 3 measured ("the other entrance" of the draft is dropped).
+
+## Video 10: weapons (storyboard decided; stage not measured)
+
+Backlog source: `docs/backlog/advent-learning-weapon-slots.md` (the developer's draft; its slide text is quoted below).
+
+Concept sources (no deviation or under-playtest file touches them, except `deviation-mortar-fuse.md` for the mortar's fuse: it arms 0.5 s after launch and bounces 1 s before it bursts):
+- `guidance/unbound - weapons - public summary.csv`:
+  - "default weapons" / "general": "here we have a handful of weapons available in three alternatives: small, medium and large; those should be the bread-and-butter weapon";
+  - "chaingun": "... high rof, small spinup time, no reload, best at continuous damage"; "impaler": "... high rof but long reload; best at burst damage"; "shuriken launcher": "... best alround"; "grenade launcher": "... large splash ...; best at denial of area"; the S/M/L sub-rows of the disc and grenade launchers: "only dps increase with size";
+  - "unique weapons" / "general": "armor specific weapons that can have special effects"; heavy "(large)" "mortar" and "boom blaster";
+  - "arm slot weapons" / "railgun": "as many shots as grenade slots, shots special reeeealy fast projectile".
+- `guidance/unbound - loadout.csv`: "general" ("Slots in comon: melee, sidearm and small weapon slots"), "light" ("comes with no additional slot"), "medium" ("comes with an additional medium slot"), "heavy" ("comes with a medium and a large slot"), "specific" ("a mortar ... is only available in 'large' and thus restricted to 'heavy armor'").
+
+Game rules the scenes rely on (code, read for this runway):
+- **Categories** (`unbound/common/weapon/weapon_categories.hpp`): side arm, small, medium, large (plus melee and arm). The video uses these names; light, medium and heavy stay the suits' names (developer). The draft's gist line "side arm, light, medium, heavy" becomes "side arm, small, medium, large".
+- **Suit slots** (`unbound/common/suit/suits.hpp` `capacity`): light side arm + small; medium + medium; heavy + medium + large. A medium weapon may ride a heavy's large carrier (`capacityHolds`, `unbound/game/loadout.hpp`). Mortar and boom blaster are large, so heavy only.
+- **Main lines and their sizes** (`unbound/common/weapon/weapons.hpp`, `magazine.hpp`, `explosion.hpp`, `spinup.hpp`). Each S/M/L line differs in one attribute, as the draft says:
+  - disc launcher S/M/L: blast yield 250 / 312.5 / 375 (push 4.0 / 5.0 / 6.0 kg·m/s); shuriken (the disc variant, no splash) hits 635 / 795 / 950;
+  - grenade launcher S/M/L: pure push, ×1.0 / 1.24 / 1.5 (its damage is the push part, `bluntHitpoints`);
+  - chaingun S/M/L: a round every 66.7 / 50 / 40 ms; spin-up 250 / 500 / 750 ms;
+  - imploder S/M/L (and impaler, the variant without explosive tips): magazine 2 / 4 / 6.
+  - **The side-arm column:** the chaingun line's side arm is the **pistol** (the chaingun S bullet and rate, 16-round magazine); the grenade line's is the **thumper** (one impulse grenade, push as the GL L, 800 ms cooldown); the imploder's is the **imploder XS** (1 round). There is no side-arm disc, so that cell is the U.
+- **Unique weapons:** railgun (arm only, `fitsArmSlot`; slugs refill one per 30 s, `k_railgun_reload_ns` in `unbound/game/arm.hpp`); side arms revolver and shotgun; large mortar and boom blaster. The ball launcher is the tutorial's teaching side arm (`unbound/game/weapon_rating.hpp`) and stays out.
+- **Side-arm draw:** 50 ms (`k_sidearm_switch_divisor`, a third of the suit's 150 ms switch; `docs/status/animation.md`, side-arm link). At x0.25 that is 200 ms of video, so 1d slows to x0.1 around the draw (500 ms).
+- **Factions:** team 1 draws CORE, team 2 DEEP, team 0 MERC (`render::factionOfTeam`; `scene_script.hpp` `team` 0..4); faction styles differ in helmet and mail (`render/faction_style.hpp`).
+
+**Stage (developer): `ubd_stalactite_s`, the team-2 (DEEP) bastion** (the flag terrace; `gen_stalactite.py` `stalactite_s_layout()`, bastion rectangle [−37, 27] × [−290, −246] m with the flag at (0, −237) for the south half, the north half its 180° image). The "long side ramp" is the ramp from the west gangway's end down to the plateau (`stalactite_s` ramp row in the module docstring's contract table). Not measured yet (L-10-stage).
+
+Points (N = 5) and shots. The info column shows a growing bullet list within a point where a point has several segments, as in 09. Bullet texts are drafts, measured below; the final text lives in `10/lesson.json`.
+
+| scene | point | shots (stage) | body / new bullet (draft) |
+|---|---|---|---|
+| 1a | 1 categories | a DEEP heavy (loadout: shotgun, impaler S, disc M, mortar) on the bastion; two CORE lights come up the ramp; it fires the mortar and both die | "large: mortar" |
+| 1b | 1 | a CORE medium comes up the ramp; the heavy switches to the disc M and knocks it off the ramp | "medium: disc launcher" |
+| 1c | 1 | a CORE light disc-jumps up to the bastion's front; the heavy switches to the impaler S and hits it twice in mid-air; it dies | "small: impaler" |
+| 1d | 1 | a CORE light (capper) comes in fast from the right; the heavy turns, draws the shotgun (slowed x0.1 over the draw, a `slow` mark) and kills it at near point-blank range | "side arm: shotgun" |
+| 2a | 2 main lines | **2 × 2 grid, the tiles play in turn** (the others hold a still: the first frame before their turn, the last after it). A DEEP medium on the bastion fires at a CORE light standing near the edge: disc M (two discs kill), GL M (the second or third shell knocks it off), chaingun M (melts it), imploder M (one burst kills). One grid segment per playing tile, so the body grows by one line per tile | "disc: all-rounder", "grenades: area denial", "chaingun: sustain", "imploder: burst" (one per segment, growing) |
+| 2b | 2 | **2 × 2 grid, pairs play in sync:** top row disc M beside shuriken M, bottom row imploder M beside impaler M; the top pair plays, then the bottom pair (two segments). Body: the four 2a lines | note "shuriken: no splash", then "impaler: no splash" |
+| 3 | 3 in every size | **4 × 4 grid, all 15 tiles play at once.** Rows disc, grenades, chaingun, imploder; columns side arm, small, medium, large; the top-left (side-arm disc) is the U. No headings on the grid (developer: it shows the alternatives, not each one in detail). A DEEP heavy fires at a CORE medium from the 2a spot, one weapon per tile (side-arm column top to bottom: U, thumper, pistol, imploder XS). No kill required | body, one line per row, top to bottom: "disc: damage", "grenades: damage", "chaingun: fire rate", "imploder: magazine" |
+| 4a | 4 unique weapons | three-quarter orbit (from behind left round the front to behind right) of one model drawing the railgun (arm) and firing once | "railgun: arm only"; note "slugs regrow" |
+| 4b | 4 | the same orbit round two models side by side, a MERC and a CORE suit: one draws the revolver and fires, then the other the shotgun | + "revolver: side arm", + "shotgun: side arm" |
+| 4c | 4 | the same orbit round a DEEP heavy: it fires the mortar, then the boom blaster | + "mortar: large", + "boom blaster: large" |
+| 5a | 5 slots per suit | three-quarter orbit round the back of a MERC light, showing its mounted weapons (side arm, small) | "light: side arm, small" |
+| 5b | 5 | the same round a CORE medium | + "medium: + medium" |
+| 5c | 5 | the same round a DEEP heavy | + "heavy: + large" |
+
+Rules fixed for the scene plans:
+- **No row labels** on the 4 × 4 grid (developer); the row differences are the body list, top to bottom in row order.
+- **Grid captures:** 2 × 2 tiles fill 768 × 540 cells, so they are captured at 1536 × 1080 and scaled to half; 4 × 4 tiles fill 384 × 270 cells and are captured at 1024 × 720, as 06's 3 × 3 tiles. Every grid tile has HUD `no`.
+- **The 2a and 2b stills** are the same captures as their playing turns: a still before the turn shows the frame at the turn's `in_ms`, a still after it the frame at its last played time (L-10-compose's `still` tiles). Consecutive segments of one point join by a cut, so the grid continues without a fade.
+- **Orbits** use the track's `orbit` key (`tools/capture/advent/06/s3_orbit.track.ubd`). Point 4 orbits run from behind left round the front to behind right (270°); point 5 orbits run round the back.
+- **Factions:** CORE attackers (team 1), DEEP defenders (team 2) in `ctf`; the MERC models of points 4 and 5 are team 0 in a `roam` scene on the same map.
+- **Keywords** at 40 px bold (limit 328): "categories" 210, "main lines" 205, "in every size" 246, "unique weapons" 328 (at the limit; "uniques" if a later font change moves it), "slots per suit" 258.
+- **Bullet widths** at 30 px (limit 328), measured with `lesson.text_width`: 1a–1d 187, 320, 199, 256; 2a 228, 306, 249, 218; 3 186, 264, 260, 281; 4 241, 253, 256, 187, 276; 5 292, 276, 272. Notes at 26 px: "shuriken: no splash" 237, "impaler: no splash" 224. Replaced as too wide: "grenades: damage per shot" 390, "imploder: magazine size" 342, "railgun: arm, slugs regrow" 372, "side arms: revolver, shotgun" 401, "heavy: + medium, large" 330. Point 4's growing body reaches five lines (limit 6).
+- **Grid sync (ISSUE 26-12-11-04):** probe `learn10-grid-1` (BASE `33a6ec0`, `probes/learn10-grid-1/output.txt`) found no composer offset. Nine generated clips that turn white at source frame 60 all turn white at output frame 54 (sanity), and so do they when three of them start 50 ms late. Every video-06 grid capture starts at pts 0, 60 fps, 73 frames. The per-tile matches on the real 06 footage stay within ±1 frame of noise (low contrast). The issue's cause is not in `_segment_command`; video 10's grids rely on the composer as measured, and L-10-compose pins the alignment in a test.
+- **Summary rows (6):** the draft's four with the slots row split into three (developer: "add 3 lines, for l/m/h suit"). Measured at 48 px bold / 38 px (limits 520 / 1000 px):
+  - "categories" (252) : "side arm, small, medium, large" (551);
+  - "main lines" (246) : "disc, grenade launcher, chaingun, imploder" (775);
+  - "unique weapons" (394) : "railgun, many side arms and large weapons" (780);
+  - "light suit" (214) : "side arm and small" (338);
+  - "medium suit" (301) : "side arm, small and medium" (507);
+  - "heavy suit" (246) : "side arm, small, medium and large" (619).
+- **Length:** about 75 s: logo 2 + title 1.5 + point 1 four scenes of about 4 s + point 2 four turns of about 3 s and two pair turns of about 3 s + point 3 about 4 s + point 4 three orbits of about 3.5 s + point 5 three of about 3 s + summary 7 + ad 4, less fades.
+- **Developer's spots (from play on the team-1 side, screenshots `screenshots/screenshot_20261214_141727.png` … `141745.png`, no coordinates):** 1a the mortar is fired from the bastion's gangway end along the gangway toward the ramp head ("far but in mortar reach"); 1b the medium comes up the serpentine and is shot down; 1c the light disc-jumps up from the ramp side and comes into sight over the gangway lip beside the bastion; 1d the capper comes in from the heavy's right, behind, along the back wall. The DEEP scenes use their point images P(x, y) = (−x, −y): the ramp head is east of DEEP's bastion, the serpentine west.
+
+### Stage measurements (L-10-stage)
+
+- Round 1: `learn10-stage-1`, BASE `874c445`, output in `probes/learn10-stage-1/output.txt` (tables T1–T4: floor and ceiling of the north base from the layer PNGs). All sanity rows passed: the katabatic_t2 roof 113036; flags at (0, ±237000, 186670); `spawnOnSurface` equals the layer-0 PNG at 8 points (diff 0), pool (0, 0) 67000, plateau 70000.
+  - **North (DEEP) base, world frame:**
+    - The bastion terrace spans x −98…+37 m, y 246…290 m. Its floor rises from 183.33 m at the back (y ≥ 280) to 186.67 m from y ≤ 261 to the front edge at y ≈ 246, where the floor falls to 164 m (y 244) and below 100 m (y 238). The flag's overhang lies at x −21…+21, y 243…251, 1 m lower (185.67).
+    - The gangway floor is 183.33 m along y = 285 over the whole width x −272…+290; its cave-side lip wanders at y ≈ 270–278 (x −236…−98 and +40…+58 dip to 177–181 m at y 275). East of the bastion (x ≥ 40) the floor falls from the lip to 142 m at y 260 and 101 m at y 240: the cliff 1c climbs.
+    - The serpentine's top lies west of the bastion (x −98…−26, y 230–245, rising 135→169→186 m into the terrace).
+    - Ceiling along y = 285: 211–222 m (28–39 m over the gangway), lowest 210.9 m at x 130.
+  - **Mortar reach (1a):** the heavy (`--weapons buckler,shotgun,impaler_s,disc_launcher_m,mortar --slot 4`) fires at 1010 ms in every run.
+    - From M1 (33000, 278000), z 183440, pitch 10–17.5° the shell bursts on the gangway floor 173–235 m away: x 206186 at pitch 10 (burst 3670 ms), x 268212 at yaw 3.42 pitch 17.5 (5410 ms, on the ramp head's flat beyond x 217).
+    - From M2 (20000, 262000), z 186660, x 205793 at yaw 7.28 pitch 10 (3970 ms), 220632 at yaw 10.03 pitch 12.5 (4390 ms).
+    - Ceiling clearance stays ≥ 2.1 m up to pitch 17.5; pitches 32.5–42.5 scrape the ceiling (≤ 0.2 m). So the 1a shot is flat, pitch 10–17.5, and the decision rule's first branch holds: the two lights are met near the gangway end (x ≈ 200–270 m), the shell flies 2.7–4.4 s.
+- Round 2: `learn10-stage-2`, BASE `2af555a`, output in `probes/learn10-stage-2/output.txt`. Sanity passed (the katabatic roof; round 1's M1 pitch-10 burst reproduced exactly).
+  - **1a lights' run:** two CORE lights start on the ramp's top arc, L1 at (245280, 273280), L2 4 m behind at (248975, 271750). Both `look:157.5,0@0` and `move:f:20000@0`, then turn to `look:180,0` at 3850 (L1) and 4440 (L2), the tick each reaches y ≥ 284000. They climb at about 7.6 m/s from z 175.5 m and run west along the gangway at y 284.5 m, z 183.33.
+  - **1a pick** (most both-killed neighbours, 4 of 6, then the largest burst x): the heavy at M1, `--slot 4` (mortar), `look:3.75,11.25@0`, `fire@750`. The shell bursts at 3700 at (218461, 283591, 184191), at the gangway end as the lights top the ramp, and kills both (1000 damage each). 37 of 665 runs kill both; the fire times 1000 and 1250 at the same aim also kill both with 4 neighbours each (bursts 3910 and 4130, x 216.8 and 215.5 m).
+  - **1b, first try failed:** the heavy at (−10000, 256000) on the terrace firing the disc M with `aim_lead:1` never hit the medium on strip 0 before it reached terrace level (44 of 46 runs: no damage). The terrace's front edge hides the strip from there. Unshot, the medium walks strip 0 at y 245 from (−91.6, 169.5) at 500 ms to the terrace at x −37 (7500 ms, 7.8 m/s) and walks off the front at x ≈ −22 (9500 ms); so `off` must be judged against this baseline. Round 3 moves the heavy to the terrace edge above the strip.
+- Round 3: `learn10-stage-3`, BASE `2af555a`, output in `probes/learn10-stage-3/output.txt` (with a 1 m floor table of strip 0 and the terrace edge). Sanity passed (the katabatic roof; the unshot medium at 500 ms reproduced).
+  - 12 heavy spots on the terrace edge (x −45/−55/−65 m, y 249–251 m, all at z 186670), one disc M with `aim_lead:1@0`, fire 1000–6000. A run qualifies when the disc hits west of x −40 m and the medium then falls ≥ 5 m below the unshot baseline or leaves strip 0. 8 of 252 runs qualify, all at fire 5000–6000, when the medium is 2–7 m from the heavy's x.
+  - **1b pick** (the only run whose fire-time neighbours ±250 both qualify): heavy at (−55000, 251000), `--slot 3` (disc M), `aim_lead:1@0`, `fire@5250`. The disc hits at 5310 at x −53.9 m (1155 damage, the medium lives), and the medium leaves the strip at 7030 and falls down the cliff (z 35 m at the end).
+  - **Margin is thin:** one spot, three fire times (5000, 5250, 5500). The scene plan re-checks it under `scene_replay --mode ctf` (3010 ms pre-roll) before cutting on it.
+- **1c approach (developer, F3, played on the south side; screenshots `screenshot_20261214_151449/151454/151457.png`):** run forward, jump and jet forward, a thumper shot down for a boost, keep jet and forward, stop the jet before the ceiling. Mirrored to the north: start S = (199999, 156107), grounded at z 126495; in flight at (142788, 192155, 187765), v (−20600, 13487, 21712); then P3 = (57358, 241679, 197635), v (−28098, 15601, −12877), just before the terrace. The light carries speed lance, thumper, impaler S.
+- Round 4: `learn10-stage-4`, BASE `2af555a`. Sanity passed (S's spawn z 126494, the developer's 126495). Of 504 scripted flights from S (yaw 145/149/153, jump 500/1000, jet 1500–4500, climb 0–2000, thumper shot 100/300/600 ms after the jump at pitch −89/−60 or none) none qualifies. The thumper shot pushes (384 of 432 runs differ from their no-thumper twin); the best ten all shoot 300 ms after the jump, straight down. The closest, yaw 153, jump 500, jet 4500, climb 1000, passes 4.4 m from P3 at 6140 ms, but its apex (z 210 m) touches the ceiling, and it arrives too low and hits the terrace's east face (ends at (42.6, 265.3, 154.3)); the light takes 366 from its own thumper and lives.
+- Round 5: `learn10-stage-5`, BASE `2af555a`; sanity passed (round 4's best reproduced). A late turn `look:175,0@5000` takes that flight over the terrace edge; a late climb burst changes nothing. No run qualifies, because the apex contact comes at 4510, before any late input.
+- Round 6: `learn10-stage-6`, BASE `2af555a`; sanity passed. Measured with the light's real 1.8 m head and the ceiling bilinear between samples, round 5's flight grazes the ceiling by 29 mm at 4510 (vz 3839 → −154 in one tick: a real hit), and its "landing" is the light reaching the gangway at (37.0, 273.4) only at 13930. Of 288 lower variants (climb 600–900, thumper pitch −89/−80, turn 170–180), 193 stay clear of the ceiling, but none passes within 10 m of P3 or lands on the terrace.
+- **Decision (planner, from the draft's "midairs the offender twice, dead"):** the light dies in mid-air in front of the bastion, so 1c needs no landing. Round 7 drops it, keeps the ceiling rule and adds the heavy's two impaler S hits.
+- Round 7: `learn10-stage-7`, BASE `2af555a`; sanity passed. 9 of 36 flights stay clear of the ceiling (all with climb 800). With the heavy at three terrace spots firing impaler S (`--slot 2`, `aim_lead:1@0`, two rounds), 113 runs show two hits (401 each) and a mid-air death, but the death time did not move with the fire time.
+- Round 8: `learn10-stage-8`, BASE `2af555a`; sanity passed (round 7's pick reproduced). The damage log settles it:
+  - At default armour the light has 500 armour and 500 shield; its own thumper costs 188 shield at 850. The two rounds leave it at 10 armour, and the crash into the terrace's front face (environment damage) kills it. So at default armour the heavy does not get the kill. Without the heavy no flight dies before 9000 at any armour (the crash costs 116–150).
+  - At `armor=60` or `40` the second round kills on its own tick, in the air: 54 of 189 runs.
+  - **1c pick** (most neighbours, then highest armour, then flight order, then the earliest fire time):
+    - **light:** `suit=light,team=1,x=199999,y=156107,yaw=152,weapons=speed_lance;thumper;impaler_s,slot=1,armor=60`. Actions: `1:look:152,0@0`, `1:move:f:15000@0`, `1:jump@500`, `1:jet:4500@500`, `1:thrust_z:u:800@500`, `1:look:152,-89@780`, `1:fire@800`, `1:look:152,0@820`, `1:look:175,0@5000`.
+    - **heavy:** at spot A (25000, 252000), z 186670, `--slot 2` (impaler S), `aim_lead:1@0`, `fire@5500`, `fire@5800`.
+    - **result:** hits at 5850 (401) and 6080 (211, the kill). The light dies in the air at (41309, 228605, 192876), vz −13.3 m/s, 6 m above the terrace floor and 17 m in front of the bastion's front edge. Fire at 5250 and 5750 also qualifies.
+  - The light's apex is z 202.5 m, 2.2 m under the ceiling. Its path at 500 ms steps: (112, 194, 200) at 4000 → (78, 210, 201) at 5000 → (60, 219, 198) at 5500 → (43, 227, 193) at 6000.
+  - Armour 60 is a staging choice: at default armour the two rounds fall 10 short. **Developer: no note on screen** for it.
+- **1d (developer):** the capper needs no proper route. It spawns at the wedge behind the flag (the north wedge's apex at about (0, 285 m) points at the flag), as fast as the script can make it. `--agent` has no velocity key, so speed comes from a dash and a forward jet at start (round 9).
+- Round 9: `learn10-stage-9`, BASE `c76b531`; sanity passed. The capper (light, `weapons=speed_lance;pistol;disc_launcher_s`) at (−3000, 283000) on the gangway (z 183330), yaw −86.01 toward the flag, `move:f`, `dash@40`:
+  - on the ground it runs at 8.0–8.3 m/s (the dash adds nothing); with `jet:1500@0` it peaks at 18 m/s for 400 ms, then drops to 8.1 m/s;
+  - spawned at z 192000 with the jet, it holds about 18 m/s to 1000 ms and 13.4–14.4 m/s to 1600 ms, reaching (−1120, 257923) at 1600. This is the only fast approach.
+  - The heavy (`switch:1` = shotgun, `aim_at:1`) puts up to 8 pellets of about 33 (≤ 262) into it at about 7 m, from the right-behind (relative bearing −90…−127° at the turn), but never kills: a light has 500 armour and 500 shield, and the shotgun's cooldown is 900 ms (`weapons.hpp`: 8 pellets × 31, `k_alpha`). Armour 60 changes nothing (the shield takes the blast).
+  - Round 10 sets the capper to `shield=0` and armour 30/40 (no note on screen, as for 1c).
+
 ## Pieces
 
 Order: L-keys-data and L-compose in parallel (disjoint files), then L-keys-hud; the stage probes can run at any time; then L-06-dir and L-06-rest, then L-06-asm. Status: open / plan ready / merged.
@@ -610,7 +871,28 @@ Video 08, in order:
 | L-08-coda | The coda clips: a light jumps off the team-1 flag building's top (a real airborne swoop, developer's decision), hooks the flag thrown as in 1d in mid-air and tows it 36 m off its landing. The draft's ski-and-jet route is out: once on the ground the hooked flag almost anchors the light (developer: short tow). `coda.sh`, one track, `SCENES.md`; probes `learn08-coda-1` to `-4` (BASE `1b0b403`); no C++ (`PLAN-advent-08-coda.md`, P-REP-81); Pair low | L-08-throw | plan ready |
 | L-08-asm | `tools/capture/advent/08/lesson.json`, dry run, worktree render; `final/08.mp4` from `main` after merge; Pair low | L-08-compose, L-08-flag, L-08-weapon, L-08-grapple, L-08-coda (all merged; the grapple aim follow fix too, `c4_pov` re-checked in probe `learn08-asm-1`) | plan ready (`PLAN-advent-08-asm.md`, 94.1 s, P-REP-82) |
 
-Videos 09–11 get their storyboards in later planner sessions and add rows here. L-keys and L-compose serve them unchanged.
+Video 09, in order: the L-09-stage probes first; L-09-chassis writes 09's `scene_lib.sh`, so L-09-payload and L-09-deploy wait for it; then L-09-asm. No C++ and no `lesson.py` change is planned.
+
+| id | piece | waits for | status |
+|---|---|---|---|
+| L-09-stage | Planner probes, no plan of their own: the team-2 stand, entrances, the Clear's throw spot, mine spots, the capper's landing, the rubber hill, the marker and protector doorways ("Stage measurements (L-09-stage)"; probes `learn09-stage-1…7`, `learn09-chassis-1`, `learn09-payload-1…8`, `learn09-deploy-1…2`) | nothing | done |
+| L-09-chassis | Point 1, scenes 1a–1e: 09's `scene_lib.sh`, `chassis.sh`, two tracks (`pov`, over-the-shoulder `s1_tp`), five captures, `SCENES.md`; the throw from the developer's spot through the v+ doorway, mines on that doorway, Clear start 3500; checks pinned by probe `learn09-chassis-1` (BASE `e7e05a3`, every 1a–1c burst exact under `scene_replay` ctf) (`PLAN-advent-09-chassis.md`, P-REP-89); Pair normal | L-09-stage (point 1 done) | plan ready |
+| L-09-payload | Point 2, scenes 2a–2d: `payload.sh`, three tracks (`s2_in` stand-centre camera, `s2d_tp`, `s2d_pov`), eight captures, `SCENES.md` sections. Capper armour 20 % (2a) / 40 % (2b, 2c), the throw at press 2880 and pitch −6, the rubber run from local (2, 40) with jet 1100. Twelve checks pinned by `learn09-payload-8` (BASE `35139f2`) (`PLAN-advent-09-payload.md`, P-REP-90); Pair normal | L-09-chassis | plan ready |
+| L-09-deploy | Point 3, scenes 3a–3b: `deploy.sh`, three tracks (`s3a_pov`, `s3b_pov`, `s3b_tp`), three captures, `SCENES.md` sections. Marker in the v+ doorway, HoF hidden in the side bay (6.83, −0.96); protector shoots four launcher shells 9 m outside the doorway. Nine checks from `learn09-deploy-2` (BASE `35139f2`) (`PLAN-advent-09-deploy.md`, P-REP-91); Pair normal | L-09-chassis | plan ready |
+| L-09-asm | `tools/capture/advent/09/lesson.json`: 14 splits, the growing bullet lists, `x2`/`x0.25` marks, 3 summary rows, 53.8 s; dry run, worktree render; `final/09.mp4` from `main` after merge (`PLAN-advent-09-asm.md`, P-REP-92); Pair low | L-09-chassis, L-09-payload, L-09-deploy (all merged) | plan ready |
+
+Video 10, in order: L-10-compose (Python only) and the L-10-stage probes are independent; the scene pieces need L-10-stage, and the first one writes 10's `scene_lib.sh`; then L-10-asm, which needs L-10-compose.
+
+| id | piece | waits for | status |
+|---|---|---|---|
+| L-10-compose | `lesson.py`: grids of 4, 9 or 16 tiles (2 × 2, 3 × 3, 4 × 4), `still` tiles, a grid's audio from its first playing tile (`PLAN-advent-10-compose.md`); Pair low | nothing | plan ready |
+| L-10-stage | Planner probes on `ubd_stalactite_s`: the DEEP bastion and the ramp; 1a mortar on two lights, 1b disc M off the ramp, 1c impaler S midair twice, 1d shotgun capper; 2a's edge light (disc M two kills, GL M knock-off, chaingun M, imploder M burst); the 4 × 4 spot; orbit centres for points 4 and 5. Rounds 1–8 done (geometry, 1a mortar double kill, 1b disc knock-off, 1c thumper flight and impaler kill): "Stage measurements (L-10-stage)"; open: 1d, 2a, the 4 × 4 spot, orbit centres | nothing | open |
+| L-10-cats | Point 1, scenes 1a–1d: 10's `scene_lib.sh`, script, tracks, captures, `SCENES.md` | L-10-stage | open |
+| L-10-lines | Points 2 and 3: the 2a turns, the 2b pairs, the 15 4 × 4 tiles | L-10-cats | open |
+| L-10-orbits | Points 4 and 5: six orbit captures | L-10-cats | open |
+| L-10-asm | `10/lesson.json`, dry run, worktree render; `final/10.mp4` from `main` after merge | L-10-compose, L-10-cats, L-10-lines, L-10-orbits | open |
+
+Video 11 gets its storyboard in a later planner session and adds rows here.
 
 ## Known issues the pieces will meet
 
