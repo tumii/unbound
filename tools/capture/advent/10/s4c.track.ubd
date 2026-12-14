@@ -1,0 +1,6 @@
+# s4c.track.ubd: scene s4c, a three-quarter orbit round the east heavy (agent 0) from behind (phase 133 deg) through
+# its east side to front-left (-137 deg at 4500), 5.5 m out and 1.2 m over its centre; the boom heavy stands 1.6 m
+# west and both fire south (-90 deg). At 1300 (the mortar) theta is 55 deg, behind-east, so the round leaves away
+# from the camera over the drop. At 2800 (the boom blaster) theta is -35 deg: the line of sight is 55 deg off the
+# firing direction, so the shockwave crosses the frame and the two heavies are 0.9 m apart across it.
+orbit   @0 0 radius 5500 height 1200 rate -60 phase 133 fov 70

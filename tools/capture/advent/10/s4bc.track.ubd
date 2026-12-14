@@ -1,0 +1,4 @@
+# s4bc.track.ubd: scenes s4b and s4c, a three-quarter orbit round the east suit (agent 0) from behind-left
+# (45 deg) through the front to behind-right, 5.5 m out and 1.2 m over its centre; the partner stands 1.6 m
+# west. The first shot (1300) comes at -33 deg, the second (2800) at -123 deg.
+orbit   @0 0 radius 5500 height 1200 rate -60 phase 45 fov 70
