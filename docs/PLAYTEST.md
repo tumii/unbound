@@ -1275,7 +1275,7 @@ Settings: as COLOR unless a step says otherwise.
 ## AUD Audio
 Settings: headphones, default `master_volume_percent`, 3D view. Nothing in the sound design pass (every gain, recipe, the Doppler exaggeration) has been heard yet: judge the whole mix.
 
-- P-AUD-01 Placement: `bots = 6`, `game_mode = tdm`, `--host`. Bot shots and explosions quieter with distance and from their side; own shots centred; a far disc explodes faint. Wrong: everything equally loud and centred.
+- P-AUD-20 Blast loudness: headphones, then laptop speakers (name them), default `master_volume_percent`, `./play --host`, `bots = 6`, `game_mode = tdm`, a disc launcher. (1) Fire discs at a wall 10 m away, then 20 m, then 50 m: each blast is louder than your own shot at 10 m, about as loud at 20 m, quieter but plainly heard at 50 m, with a short bright crack on top of the boom on laptop speakers too. (2) Stand 20-40 m from bots fighting: their blasts stand out over their shots and the fly-bys, from their side. (3) Bot shots and blasts still get quieter with distance and come from their side; own shots centred. Wrong: blasts still lost under gunfire, or a blast at 50 m inaudible. Over-corrected: a blast within 10 m crackles or distorts, masks the hit pling, or blasts 80 m away are as loud as your own shot.
 - P-AUD-02 Doppler: ski over 60 m/s past a bot firing a chaingun, and stand still while a disc flies past. Pitch drops noticeably as sources pass; never a squeal or click. Over: siren-like octave jump on slow passes (tune `k_doppler_exaggeration`).
 - P-AUD-03 Chaingun: heavy L, hold fire 3 s, release, repeat; medium M, light S. Spin sound rises with the barrels (~0.75 s L, ~0.5 M, ~0.25 S), first shot where it reaches full, holds while firing, winds down with the sim; L two slightly beating rotors; per-shot a fast minigun rattle, not a smear. Same wind-up when watching another heavy on a joiner.
 - P-AUD-04 Many rounds: `bots = 7`, `max_players = 8`, plus a joiner holding a large chaingun past you; stand in the crossfire. Whiz-bys from several directions, explosions and hit sounds audible over the rattle, no crackle or dropouts.
@@ -2946,7 +2946,7 @@ Build first: `bazel build //...`.
   - Over-corrected: halos so soft that a tracer at 30 m shows no glow.
 
 ## WIN Windows and packaging
-- P-WIN-01 Windows portable build (`WINDOWS.md`): sound steps P-AUD-01, P-AUD-03, P-AUD-10 give the same result with no extra latency.
+- P-WIN-01 Windows portable build (`WINDOWS.md`): sound steps P-AUD-20, P-AUD-03, P-AUD-10 give the same result with no extra latency.
 - P-WIN-02 Windows 1920x1080, busy fight: note FPS with `glow_percent` 0 vs 100 (report both). Host with 16 bots, all heavy if the loadout allows (~50k-vertex scale-mail suits): report the frame rate against `suit_model = body` and the start-up time to the first 3D frame (clearance tables ~36 ms); judge for ISSUE 26-12-11-61.
 - P-WIN-03 NumLock on: Shift+Keypad digits are delivered so the fly variants and Shift+Keypad 1 glide are reachable.
 - P-WIN-04 Map editor `index.html` from `file://` in Edge: P-MAP-06 and the box-handle part of P-MAP-07 work (nothing to build).
