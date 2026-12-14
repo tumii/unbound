@@ -100,12 +100,12 @@ namespace unbound {
 ///   `ProjectileSpawn::owner_team`.
 /// \detail Cover (`cover_map`): with `cover_map == nullptr` every coverage is 1 and the results
 ///   are exactly the ones below without cover. Otherwise:
-///   - for each agent with f (the rule's falloff) > 0, c = blastCoverage(*cover_map,
-///   explosion.position,
-///     agentCoverColumn(agent)) (physics/explosion_cover.hpp), and f_eff = f * c replaces f in
-///     the push (f_eff * peak_impulse / suit mass), in both damage formulas (shockHitpoints
-///     receives f_eff) and in the overcharge gate (f_eff > 0). A fully covered agent (c = 0) is
-///     neither pushed, damaged nor overcharged, and gets no DamageEvent or BucklerBlockEvent.
+///   - for each agent with f (the rule's falloff) > 0, c =
+///     blastCoverage(*cover_map, explosion.position, agentCoverColumn(agent))
+///     (physics/explosion_cover.hpp), and f_eff = f * c replaces f in the push (f_eff *
+///     peak_impulse / suit mass), in both damage formulas (shockHitpoints receives f_eff) and in
+///     the overcharge gate (f_eff > 0). A fully covered agent (c = 0) is neither pushed, damaged
+///     nor overcharged, and gets no DamageEvent or BucklerBlockEvent.
 ///   - for each deployable with a nearest point, c = blastCoverage(*cover_map,
 ///     explosion.position, deployableCoverColumn(d)) and the damage is
 ///     llround(f_nearest * c * (bluntHitpoints(peak_impulse) + blast_yield)); a fully covered
