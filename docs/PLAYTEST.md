@@ -1357,13 +1357,13 @@ Settings: 3D, 1280x720, default input bindings unless a step rebinds; `./play --
      - Wrong: noise or crackle, silence, chipmunk or slow speech.
   4. Switch to team DEEP: the lines are the American stand-in.
   5. Windows portable zip: unzip it, run `py tools\import_t2_voices.py "<T2>\GameData\base"` inside the folder, set `voice_pack_core = t2_male1`, and check that `sounds\voice\t2_male1\` appears and plays the same way.
-- P-VGS-13 Voice timers (listen host `./play --host`, ctf, a second `./play --connect 127.0.0.1` on the same team, a third client on the other team; 3D; 1280x720 windowed, then borderless 1920x1080; fresh `UNBOUND_CONFIG_DIR` so the shipped HUD set installs):
-  1. Host picks capper, presses V R W S 4. Correct: both teammates see an O box under the score with one line "O <host> back to front 20s" counting down to 0s, then fading out; the other team sees nothing.
-  2. Host again V R Q 2 within those 20 s: the O row is replaced ("exit west 10s"), still one line.
-  3. Joiner picks defense, V R 3: a D box right of centre, "D <joiner> incoming 15s"; both boxes at once.
-  4. Host, then joiner (as capper after switching role), then a third teammate each announce a grab time while the first two run: the box shows the two newest speakers; the first speaker's row is gone.
-  5. Wrong: boxes overlapping the score or the event log, a box left after its last row faded, a timer on the other team. Over-corrected: an empty box frame, rows that skip seconds or count up.
-
+- P-VGS-17 Voice clock (listen host `./play --host`, ctf, a second `./play --connect 127.0.0.1` on the same team, a third client on the other team; 3D; 1280x720 windowed, then borderless 1920x1080; fresh `UNBOUND_CONFIG_DIR` so the shipped HUD set installs):
+  1. Host picks capper, presses V R 2. Correct: both teammates see a box under the score, left, with one row "<host> grab 10s", no letter before the name. Light grey for the first 5 s, then bold white; from "3s" the row blinks about twice a second until 3 s after it shows "0s", then fades out within about a second. The other team sees nothing.
+  2. Host V R W S 4, then V R Q 2 within those 20 s: the row is replaced ("exit west 10s"), still one row.
+  3. Joiner picks defense, V R 3: a box right of centre, "<joiner> incoming 15s", no letter, no mark cell; both boxes at once.
+  4. Joiner switches to capper and calls V R 4, then dies (fall or `/kill`) during the count. Correct on the host: a skull in the row's colour (grey, then white with the row) left of the joiner's name within a second of the death, blinking with the row near zero. The joiner respawns before the zero: the skull goes.
+  5. Host calls V R 6 and grabs the enemy flag before the zero. Correct on the joiner: a small flag in the enemy team's colour left of the host's name, staying until the row fades.
+  6. Wrong: an "O" or "D" anywhere in the boxes; the blink so fast or so dim the seconds cannot be read; the box frame flickering with the blink; a skull on a living capper or a flag on a capper who has none; a mark in the defense box. Over-corrected: the bold so heavy that the name runs into the call at 1280x720; the bright row as loud as the score.
 - P-VGS-14 Voice clarity (`./play`, local play on any CTF map, default sound settings, wired headphones, `voice_line_sound_percent = 100`):
   1. Play "Shazbot!", "Cover me!", "Defend our flag!", "Spot the enemy flag capper!" from the voice menu, each twice.
   - Correct: the s-, sh- and t-sounds are crisp, with no buzz or metallic hiss riding on them; the voice sounds like a clean recording at its bandwidth.
