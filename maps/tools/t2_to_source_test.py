@@ -106,7 +106,9 @@ class ParseT2InteriorsTest(unittest.TestCase):
 TERRAIN_M = 0x0A0A / 32.0
 # Flags stand 0.2 m above the flat terrain, which is their floor.
 FLAG_Z = TERRAIN_M + 0.2
-BUILDING = ("bbunk1", "-300 0 85", "0 0 1 30", ((-10.0, -8.0, -5.0), (10.0, 8.0, 10.0)))
+# The building over team 1's flag hangs about 1.2 m above its floor: inside the flag headroom,
+# not sealing the flag.
+BUILDING = ("bbunk1", "-300 0 86.5", "0 0 1 30", ((-10.0, -8.0, -5.0), (10.0, 8.0, 10.0)))
 BRIDGE = ("bbrdg1", "0 100 82", "1 0 0 0", ((-3.0, -20.0, -4.0), (3.0, 20.0, 7.0)))
 
 

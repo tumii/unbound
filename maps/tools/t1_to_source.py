@@ -23,11 +23,11 @@ from dataclasses import dataclass
 from classic_placement import STRUCTURE_OUTLINE_RGBA
 from classic_placement import (FLAG_FLOOR_ABOVE_MM, FLAG_FLOOR_BELOW_MM, MIN_CLEARED_HEIGHT_MM,
                                clear_flag_headroom, drop_buried, flag_floor, flag_objectives,
-                               interior_local_m, place_fitted, place_interior_boxes,
-                               place_interior_wedges, quarter_turns, twin_flags, unify_burial)
+                               interior_local_m, place_fitted, quarter_turns, twin_flags,
+                               unify_burial)
 from darkstar_volume import (TerrainBlock, interior_dig_names, open_volume, read_terrain_block,
                              read_terrain_index)
-from interior_fit import classic_shapes
+from interior_fit import classic_shapes, sealed_flags
 from interior_solid import dig_bsp
 from ter_to_source import (CROP_MARGIN_M, SKYBOX_FACE_SIZE, SPAWN_BOX_MIN_BEHIND_M, Z_STEP_MM,
                            classify_interior, spawn_boxes, write_png16)
@@ -377,12 +377,19 @@ def _convert(args):
     flags_mm = [(team, (x - origin[0]) * 1000.0, (y - origin[1]) * 1000.0, z * 1000.0)
                 for team, x, y, z in mission.flags]
     flag_points = {}
-    for _team, fx, fy, fz in flags_mm:
+    flag_owners = {}
+    for flag, (_team, fx, fy, fz) in zip(mission.flags, flags_mm):
         for _index, key, position, angles in copies:
             local = interior_local_m(position, angles, (fx, fy, fz), origin)
             bsp = bsps[key]
             if bsp.low[0] <= local[0] <= bsp.high[0] and bsp.low[1] <= local[1] <= bsp.high[1]:
                 flag_points.setdefault(key, []).append(local)
+                flag_owners.setdefault(key, []).append(flag)
+    for key, points in flag_points.items():
+        for sealed in sealed_flags(bsps[key], tuple(points)):
+            team, x, y, z = flag_owners[key][sealed]
+            raise ValueError("Team {} flag ({:.2f}, {:.2f}, {:.2f}) is sealed inside interior "
+                             "{}".format(team, x, y, z, key))
     shapes = {key: classic_shapes(bsp, tuple(flag_points.get(key, ())))
               for key, bsp in bsps.items()}
 
@@ -390,11 +397,7 @@ def _convert(args):
     placed = []
     for index, key, position, angles in copies:
         shape = shapes[key]
-        if shape[0] == "fit":
-            structures = place_fitted(position, angles, shape[1], origin)
-        else:
-            structures = (place_interior_boxes(position, angles[0], shape[1], origin)
-                          + place_interior_wedges(position, angles[0], shape[2], origin))
+        structures = place_fitted(position, angles, shape[1], origin)
         fragments += shape[-1]
         for piece, structure in enumerate(structures):
             cx, cy, _ = structure["center_mm"]
@@ -489,7 +492,8 @@ def main(argv=None):
     file, unreadable volume, missing .dis or .dig, a .dig that interior_solid.dig_bsp rejects,
     unsupported terrain or material list, height out of the 16-bit range, a drop point more than
     0.5 m under the terrain, a flag with no floor within 1.0 m below to 0.5 m above it (`flag ...
-    has no floor within`))."""
+    has no floor within`), a flag whose point 0.5 m up is sealed inside an interior it stands in
+    (interior_fit.sealed_flags; `flag ... is sealed inside interior`))."""
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--game-data", dest="game_data", required=True,

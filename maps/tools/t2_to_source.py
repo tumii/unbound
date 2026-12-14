@@ -26,9 +26,8 @@ from classic_placement import STRUCTURE_OUTLINE_RGBA
 from classic_placement import (FLAG_FLOOR_ABOVE_MM, FLAG_FLOOR_BELOW_MM, MIN_CLEARED_HEIGHT_MM,
                                _footprint_holds, clear_flag_headroom, drop_buried, flag_floor,
                                flag_objectives, interior_local_m, is_tilted, place_fitted,
-                               place_interior_boxes, place_interior_wedges, place_tilted_interior,
                                quarter_turns, twin_flags, unify_burial)
-from interior_fit import classic_shapes
+from interior_fit import classic_shapes, sealed_flags
 from interior_solid import dif_bsp
 from ter_to_source import (SKYBOX_FACE_SIZE, SPAWN_BOX_MIN_BEHIND_M, TER_HEIGHT_UNITS_PER_METER,
                            Z_STEP_MM, Z_ZERO_MM,
@@ -296,26 +295,27 @@ def _convert(args):
     flags_mm = [(team, (x - origin[0]) * 1000.0, (y - origin[1]) * 1000.0, z * 1000.0)
                 for team, x, y, z in mission.flags]
     flag_points = {}
-    for _team, fx, fy, fz in flags_mm:
+    flag_owners = {}
+    for flag, (_team, fx, fy, fz) in zip(mission.flags, flags_mm):
         for _index, key, position, angles, scale, _tilted in copies:
             local = interior_local_m(position, angles, (fx, fy, fz), origin, scale)
             bsp = bsps[key]
             if bsp.low[0] <= local[0] <= bsp.high[0] and bsp.low[1] <= local[1] <= bsp.high[1]:
                 flag_points.setdefault(key, []).append(local)
+                flag_owners.setdefault(key, []).append(flag)
+    for key, points in flag_points.items():
+        for sealed in sealed_flags(bsps[key], tuple(points)):
+            team, x, y, z = flag_owners[key][sealed]
+            raise ValueError("Team {} flag ({:.2f}, {:.2f}, {:.2f}) is sealed inside interior "
+                             "{}".format(team, x, y, z, key))
     shapes = {key: classic_shapes(bsp, tuple(flag_points.get(key, ())), round_ok[key])
               for key, bsp in bsps.items()}
 
     fragments = 0
     boxes = []
-    for index, key, position, angles, scale, tilted in copies:
+    for index, key, position, angles, scale, _tilted in copies:
         shape = shapes[key]
-        if shape[0] == "fit":
-            placed = place_fitted(position, angles, shape[1], origin, scale)
-        elif tilted:
-            placed = place_tilted_interior(position, angles, shape[1], shape[2], origin, scale)
-        else:
-            placed = (place_interior_boxes(position, angles[0], shape[1], origin, scale)
-                      + place_interior_wedges(position, angles[0], shape[2], origin, scale))
+        placed = place_fitted(position, angles, shape[1], origin, scale)
         fragments += shape[-1]
         for piece, box in enumerate(placed):
             cx, cy, _ = box["center_mm"]
@@ -455,7 +455,9 @@ def main(argv=None):
     .mis, .ter or .dif, a .dif that interior_solid.dif_bsp rejects, a parse_mis check
     with squareSize 8 or 9 accepted, a
     flag more than 0.5 m under the terrain, a flag with no floor within 1.0 m below to 0.5 m above
-    it (`flag ... has no floor within`), an unreadable --style-from)."""
+    it (`flag ... has no floor within`), a flag whose point 0.5 m up is sealed inside an interior
+    it stands in (interior_fit.sealed_flags; `flag ... is sealed inside interior`), an unreadable
+    --style-from)."""
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--t2-data", dest="t2_data", required=True,
