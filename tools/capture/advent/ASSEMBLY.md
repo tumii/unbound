@@ -41,8 +41,9 @@ The videos take them in this order, then the cycle repeats.
 | 03 | `core.player` | stop a capper | lance a friend | ... and shenanigans |
 | 04 | `deep.effect` | spot an enemy | rail a friend | ... and shenanigans |
 | 05 | `deep.player` | protect yourself | protect a friend | ... and shenanigans |
+| 11 | `deep.player` | message video, see below | | |
 
-Titles and the ad use the alphabet of `tools/logo/alphabet.py` (lowercase a to z, 0 to 9, `.`, `-`, space and the logo's capital `U`).
+Titles and the ad use the alphabet of `tools/logo/alphabet.py` (lowercase a to z, 0 to 9, `.`, `:`, `-`, space and the logo's capital `U`).
 Videos 3 to 5 are assembled with the same command once their feature, gameplay and shenanigans section files exist (`<section>.mp4`, or the file the video's `"sections"` names).
 
 ### The ad card
@@ -92,3 +93,26 @@ The frame number at 60 fps is `round(t_ms * 60 / 1000)`. Extract with
 | feature, gameplay, shenanigans | middle of the clip | the section |
 | ad | middle of the clip | the ad card: "Unbound", three lines, "- tumi" |
 | fade 1 to 7 | `start_k + fade_ms / 2` for k = 2 to 8 | dark |
+
+### The message video
+
+A video entry holding `"message"` instead of `"titles"` is a message video (video 11, the playtest invite): `{"logo_from": "deep.player", "message": {"lines": [...], "ms": 5000}}`.
+`lines` is 1 to 4 non-empty strings, `ms` an integer above `fade_ms`; the entry allows no `titles` and no `sections`.
+It has no section files and no sound.
+The clips are `logo_from.png`, `logo.png` (crossfade), `message.mp4` and `ad.png`, the last two each joined by a fade through black:
+
+```
+length = logo_ms + ms + ad_ms - 2 * fade_ms
+       = 2000 + 5000 + 4000 - 600 = 10400 ms   (with the committed timing)
+```
+
+`tools/logo/make_message.py` draws the message clip: all lines in one size (the title cards' size, shrunk only when the widest line would pass 85 % of the frame width), each centred, the stack centred vertically.
+The glow runs once over the clip through the same colours as the logo's pulse: green, the MERC, CORE and DEEP effect colours, green, with a key every quarter of the clip.
+`python3 tools/capture/advent/assemble.py 11` renders it; no section files are needed.
+
+Render the card alone as a still to check it at both frame sizes:
+
+```sh
+python3 tools/logo/make_message.py generated/advent/message_check/msg_1080.png --line "come play with us" --line "2026-12-15 21:00 cet" --line "Unbound discord"
+python3 tools/logo/make_message.py generated/advent/message_check/msg_720.png --size 1280x720 --line "come play with us" --line "2026-12-15 21:00 cet" --line "Unbound discord"
+```
