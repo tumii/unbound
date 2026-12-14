@@ -1,0 +1,3 @@
+# s4a.track.ubd: scene s4a, a three-quarter orbit round the light from behind-left (45 deg) through the
+# front (-90 deg at 1800, the railgun's shot) to behind-right, 4.5 m out and 1 m over its centre.
+orbit   @0 0 radius 4500 height 1000 rate -75 phase 45 fov 70

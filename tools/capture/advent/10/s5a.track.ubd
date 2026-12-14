@@ -1,0 +1,3 @@
+# s5a.track.ubd: scene s5a, a three-quarter orbit round the MERC light (agent 1) from front-left (-45 deg)
+# round the back (90 deg at 1500) to front-right, 4.5 m out and 1.2 m over its centre.
+orbit   @0 1 radius 4500 height 1200 rate 90 phase -45 fov 70
