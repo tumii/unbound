@@ -17,6 +17,7 @@
 # captures nothing. SCENES.md lists the scenes, checks, captures and their measured lengths. Each
 # capture opens a hidden window and needs a display. Everything is written under generated/advent/10/
 # of the checkout this runs in.
+# ISSUE 26-12-14-18 Decide: tighter framing for the video 10 4x4 grid
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 source tools/capture/advent/10/scene_lib.sh

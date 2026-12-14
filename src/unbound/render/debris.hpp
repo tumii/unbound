@@ -28,6 +28,8 @@
 // from `suitBodyPalette` and `mannequinPalette`, which speak `SDL_FColor`.
 namespace unbound::render {
 
+/// \todo ISSUE 26-12-14-16 A target killed by a direct hit stays standing about 5 frames before it
+/// breaks apart
 /// \brief How long a piece lives: it is removed when its age reaches this.
 inline constexpr std::int64_t k_debris_life_ns = 5'000'000'000;
 /// \brief How long a piece stays fully opaque before it fades.

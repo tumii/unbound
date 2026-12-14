@@ -157,6 +157,7 @@ enum class SceneSpawn { k_ground, k_air };
 /// \brief Largest `aim_lead` lag, ms. Engineering choice.
 inline constexpr std::int64_t k_scene_aim_lag_max_ms = 1000;
 
+/// \todo ISSUE 26-12-14-17 A scripted agent whose aim_at target dies turns away and keeps firing
 /// \brief One scripted command and when it starts.
 /// \detail `duration_ms` is the held interval for the
 /// `_hold`/`jet`/`ski`/`attach`/`laser`/`move`/`thrust_z` kinds (an instantaneous kind --

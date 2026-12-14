@@ -46,6 +46,7 @@ inline constexpr float k_hurt_ring_inner_fraction = 1.0f / 6.0f;
 /// only (see `k_hurt_ring_inner_fraction`).
 inline constexpr float k_hurt_ring_outer_fraction = 1.0f / 4.0f;
 
+/// \todo ISSUE 26-12-14-15 Bullet and shuriken hits that do not kill show no impact effect
 /// \brief The hurt ring's overall alpha at tick `now` for an agent last damaged at `last_damage`
 ///   (callers pass `vitals.last_damage`) that is `alive` (callers pass `vitals.armor > 0`): 0 when
 ///   `last_damage` is nullopt, when `!alive`, or when `now - *last_damage >=
