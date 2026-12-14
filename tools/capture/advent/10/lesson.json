@@ -369,7 +369,7 @@
           "in_ms": 300
         }
       ],
-      "duration_ms": 1000,
+      "duration_ms": 900,
       "point": 3,
       "body": [
         "disc: damage",
@@ -383,69 +383,69 @@
         "U",
         {
           "file": "c3_disc_launcher_s.mp4",
-          "in_ms": 1283,
+          "in_ms": 1183,
           "still": true
         },
         {
           "file": "c3_disc_launcher_m.mp4",
-          "in_ms": 1283,
+          "in_ms": 1183,
           "still": true
         },
         {
           "file": "c3_disc_launcher_l.mp4",
-          "in_ms": 1283,
+          "in_ms": 1183,
           "still": true
         },
         {
           "file": "c3_thumper.mp4",
-          "in_ms": 1300
+          "in_ms": 1200
         },
         {
           "file": "c3_grenade_launcher_s.mp4",
-          "in_ms": 1300
+          "in_ms": 1200
         },
         {
           "file": "c3_grenade_launcher_m.mp4",
-          "in_ms": 1300
+          "in_ms": 1200
         },
         {
           "file": "c3_grenade_launcher_l.mp4",
-          "in_ms": 1300
+          "in_ms": 1200
         },
         {
           "file": "c3_pistol.mp4",
-          "in_ms": 1300
+          "in_ms": 1200
         },
         {
           "file": "c3_chaingun_s.mp4",
-          "in_ms": 1300
+          "in_ms": 1200
         },
         {
           "file": "c3_chaingun_m.mp4",
-          "in_ms": 1300
+          "in_ms": 1200
         },
         {
           "file": "c3_chaingun_l.mp4",
-          "in_ms": 1300
+          "in_ms": 1200
         },
         {
           "file": "c3_imploder_xs.mp4",
-          "in_ms": 1300
+          "in_ms": 1200
         },
         {
           "file": "c3_imploder_s.mp4",
-          "in_ms": 1300
+          "in_ms": 1200
         },
         {
           "file": "c3_imploder_m.mp4",
-          "in_ms": 1300
+          "in_ms": 1200
         },
         {
           "file": "c3_imploder_l.mp4",
-          "in_ms": 1300
+          "in_ms": 1200
         }
       ],
-      "duration_ms": 300,
+      "duration_ms": 400,
       "point": 3,
       "body": [
         "disc: damage",
@@ -459,17 +459,17 @@
         "U",
         {
           "file": "c3_disc_launcher_s.mp4",
-          "in_ms": 1283,
+          "in_ms": 1183,
           "still": true
         },
         {
           "file": "c3_disc_launcher_m.mp4",
-          "in_ms": 1283,
+          "in_ms": 1183,
           "still": true
         },
         {
           "file": "c3_disc_launcher_l.mp4",
-          "in_ms": 1283,
+          "in_ms": 1183,
           "still": true
         },
         {
