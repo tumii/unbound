@@ -63,6 +63,7 @@ std::uint8_t voiceLineRoles(VoiceLineId line) {
     switch (line) {
         case VoiceLineId::k_grab_route:
         case VoiceLineId::k_grab_exit:
+        case VoiceLineId::k_grab_time:
         case VoiceLineId::k_will_capture:
         case VoiceLineId::k_clear_enemy_stand:
         case VoiceLineId::k_cover_me:
@@ -106,6 +107,15 @@ std::string voiceCallText(VoiceCall const& call) {
     replaceAll(text, "{d2}", voiceDirectionWord(call.direction2));
     replaceAll(text, "{s}", std::to_string(call.time_step * k_voice_time_step_s));
     return text;
+}
+
+std::optional<std::int64_t> voiceGrabCallSeconds(VoiceCall const& call) {
+    if (!voiceCallWellFormed(call)) return std::nullopt;
+    if (call.line != VoiceLineId::k_grab_route && call.line != VoiceLineId::k_grab_exit &&
+        call.line != VoiceLineId::k_grab_time)
+        return std::nullopt;
+    if (call.time_step < 1) return std::nullopt;
+    return static_cast<std::int64_t>(call.time_step) * k_voice_time_step_s;
 }
 
 }  // namespace game

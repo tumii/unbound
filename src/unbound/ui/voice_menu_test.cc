@@ -384,9 +384,34 @@ TEST(StepVoiceMenuTest, CapperRolePageDirectionsDescendAndRFCSayTheirLines) {
     EXPECT_EQ(sayOf(stepVoiceMenu("VR", 'R', a)), teamCall(L::k_will_capture));
     EXPECT_EQ(sayOf(stepVoiceMenu("VR", 'F', a)), teamCall(L::k_clear_enemy_stand));
     EXPECT_EQ(sayOf(stepVoiceMenu("VR", 'C', a)), teamCall(L::k_cover_me));
-    for (char const key : {'0', '5', '9', 'T', 'G', 'Y'}) {
+    for (char const key : {'T', 'G', 'Y'}) {
         EXPECT_TRUE(isMiss(stepVoiceMenu("VR", key, a))) << key;
     }
+}
+
+TEST(StepVoiceMenuTest, CapperRolePageDigitsSayGrabTimeWithTheirStep) {
+    VoiceMenuAvailability const a = withRole(PlayerRole::k_capper);
+    for (std::uint8_t d = 0; d <= 9; ++d) {
+        char const key = static_cast<char>('0' + d);
+        std::optional<VoiceCall> const call = sayOf(stepVoiceMenu("VR", key, a));
+        ASSERT_EQ(call, teamCall(L::k_grab_time, D::k_none, D::k_none, d)) << int{d};
+        EXPECT_EQ(voiceMenuPath(*call), std::optional<std::string>{std::string("VR") + key});
+    }
+    EXPECT_EQ(voiceChatText(teamCall(L::k_grab_time, D::k_none, D::k_none, 4)),
+              "[VR4] Grabbing in 20s");
+}
+
+TEST(VoiceMenuViewTest, CapperRolePageHasTheGrabTimeDigitRow) {
+    VoiceMenuView const view =
+        voiceMenuView("VR", withRole(PlayerRole::k_capper), defaultGridKeys());
+    std::vector<VoiceMenuRow> digit_rows;
+    for (VoiceMenuRow const& row : view.rows) {
+        if (row.letter == '0') digit_rows.push_back(row);
+    }
+    ASSERT_EQ(digit_rows.size(), 1u);
+    EXPECT_EQ(digit_rows[0].key, "0-9");
+    EXPECT_EQ(digit_rows[0].label, "Grabbing! [1-9: 5-45 s]");
+    EXPECT_EQ(view.rows.back(), digit_rows[0]);
 }
 
 TEST(StepVoiceMenuTest, CapperToPageSaysTheExitByDigitAndDescendsByAnotherDirection) {

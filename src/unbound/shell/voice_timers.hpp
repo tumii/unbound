@@ -23,8 +23,8 @@ inline constexpr std::int64_t k_voice_timer_fade_ns = 1'000'000'000;
 /// \brief Which box a timed line counts down in.
 enum class VoiceTimerSide : std::uint8_t { k_offense, k_defense };
 
-/// \brief The box of `line`: k_offense for k_grab_route and k_grab_exit, k_defense for
-///   k_capper_incoming, nullopt for every other line. Pure.
+/// \brief The box of `line`: k_offense for k_grab_route, k_grab_exit and k_grab_time,
+///   k_defense for k_capper_incoming, nullopt for every other line. Pure.
 [[nodiscard]] std::optional<VoiceTimerSide> voiceTimerSide(VoiceLineId line);
 
 /// \brief One running or fading timer.
@@ -50,22 +50,24 @@ struct VoiceTimerState {
 /// \detail Not yet folded: the tags after the first `state->at_last` tags stamped `last_ns` and
 ///   every tag stamped later than `last_ns`. When `chat`'s last tag is stamped earlier than
 ///   `last_ns`, `state` is reset to `VoiceTimerState{}` first (a ring older than the last folded
-///   tag); an empty `chat` changes nothing. A folded tag admits a timer
-///   exactly when it has `voice_call`, voiceCallWellFormed(*voice_call), voiceTimerSide(line) is
-///   set and time_step >= 1. Admitting into that side's list at s = received_at_ns: (1) every timer
-///   with end_ns <= s leaves; (2) the timer of the same speaker (from_agent) leaves; (3) if
-///   k_voice_timer_rows timers remain, the one with the smallest start_ns leaves (the earlier
-///   admitted on a tie); (4) the new timer is appended. Every other tag only advances last_ns /
-///   at_last. Folding the same ring again changes nothing.
+///   tag); an empty `chat` changes nothing. A folded tag admits an offense timer exactly when it
+///   has `voice_call` and voiceGrabCallSeconds(*voice_call) is set (duration that many seconds),
+///   a defense timer exactly when voice_call is a well-formed k_capper_incoming with
+///   time_step >= 1 (duration time_step * k_voice_time_step_s s). Admitting into that side's list
+///   at s = received_at_ns: (1) every timer with end_ns <= s leaves; (2) the timer of the same
+///   speaker (from_agent) leaves; (3) if k_voice_timer_rows timers remain, the one with the
+///   smallest start_ns leaves (the earlier admitted on a tie); (4) the new timer is appended. Every
+///   other tag only advances last_ns / at_last. Folding the same ring again changes nothing.
 void foldVoiceTimers(VoiceTimerState* state, std::vector<ChatLineTag> const& chat);
 
 /// \brief The rows of `side` at `now_ns`, soonest end first (admission order on a tie). Pure.
 /// \detail One row per timer with now_ns < end_ns + k_voice_timer_fade_ns: speaker; speaker_name
 ///   = name_of(speaker); what = "<voiceDirectionWord(direction2)> to <voiceDirectionWord
 ///   (direction)>" for k_grab_route ("back to front"), "exit <voiceDirectionWord(direction)>" for
-///   k_grab_exit, "incoming" for k_capper_incoming; remaining_ns = end_ns - now_ns; alpha 1 when
-///   remaining_ns > 0, else 1 - (now_ns - end_ns) / k_voice_timer_fade_ns (in (0, 1]). Timers
-///   past their fade give no row (the state keeps them until the next admission removes them).
+///   k_grab_exit, "grab" for k_grab_time, "incoming" for k_capper_incoming; remaining_ns = end_ns -
+///   now_ns; alpha 1 when remaining_ns > 0, else 1 - (now_ns - end_ns) / k_voice_timer_fade_ns (in
+///   (0, 1]). Timers past their fade give no row (the state keeps them until the next admission
+///   removes them).
 /// \pre now_ns and the timers' stamps are on the same clock (the session's nowNs epoch).
 [[nodiscard]] std::vector<HudVoiceTimer> voiceTimerRows(
     VoiceTimerState const& state, VoiceTimerSide side, std::int64_t now_ns,

@@ -61,6 +61,7 @@ enum class VoiceLineId : std::uint8_t {
     k_our_stand_clear,
     k_incoming_from,
     k_will_stay_on_flag,
+    k_grab_time,  ///< capper: "Grabbing in {s}s"; appended, wire byte 47
     k_count,
 };
 
@@ -146,7 +147,8 @@ struct VoiceLineDescription {
 
 /// \brief Every line by VoiceLineId; each line's sample_file is "<enumerator without k_>.wav";
 ///   k_grab_route is k_two_directions_time, k_grab_exit k_direction_time, k_attack_via,
-///   k_roaming and k_incoming_from k_direction, k_capper_incoming k_time, every other line k_none.
+///   k_roaming and k_incoming_from k_direction, k_capper_incoming and k_grab_time k_time,
+///   every other line k_none.
 inline constexpr std::array<VoiceLineDescription, static_cast<std::size_t>(VoiceLineId::k_count)>
     k_voice_lines{{
         {"Shazbot", "", VoiceArgShape::k_none, "shazbot.wav"},
@@ -199,6 +201,7 @@ inline constexpr std::array<VoiceLineDescription, static_cast<std::size_t>(Voice
         {"Our stand is clear.", "", VoiceArgShape::k_none, "our_stand_clear.wav"},
         {"Incoming from {d1}", "", VoiceArgShape::k_direction, "incoming_from.wav"},
         {"I will stay on flag!", "", VoiceArgShape::k_none, "will_stay_on_flag.wav"},
+        {"Grabbing!", "Grabbing in {s}s", VoiceArgShape::k_time, "grab_time.wav"},
     }};
 
 /// \brief k_voice_lines[line].

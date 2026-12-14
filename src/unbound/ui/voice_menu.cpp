@@ -188,7 +188,7 @@ Page rolePage(PlayerRole role) {
     switch (role) {
         case PlayerRole::k_capper:
             lines = {VoiceLineId::k_will_capture, VoiceLineId::k_clear_enemy_stand,
-                     VoiceLineId::k_cover_me, std::nullopt, std::nullopt};
+                     VoiceLineId::k_cover_me, std::nullopt, VoiceLineId::k_grab_time};
             for (DirectionKey const& to : k_direction_keys) {
                 addPage(page, to.key, "To " + std::string{voiceDirectionWord(to.direction)});
             }
