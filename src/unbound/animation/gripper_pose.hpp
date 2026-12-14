@@ -324,6 +324,31 @@ struct GripperAxes {
                        grip);
 }
 
+/// \brief `largeGripperPose(arm, state, aim, now, motion, presentation)` on already solved weapon
+///   boxes and torso: with `slot = detail::gripperCarrierSlot(state, k_large)`, when `slot` has a
+///   value and `boxes[*slot]` is engaged, `railClawPose(detail::railArmClaw(), arm.joint[2],
+///   *boxes[*slot])`; else the cradle grip on `torso`'s chest (`gripperPose(largeCarrierGripper(
+///   suit), arm.joint[2], axes.forward, axes.up, k_cradle)` with `axes = gripperAxes(arm.joint[1],
+///   arm.joint[2], nullopt, chest.right, chest.up)`). With `boxes == weaponBoxPoses(state, aim,
+///   now, motion, presentation)` and `torso == torsoSkeletonPose(state, aim.frame, motion)` it
+///   equals the overload below bit for bit and solves neither. Pure.
+/// \pre `arm` as the overload below.
+[[nodiscard]] inline GripperPose largeGripperPose(
+    LargeArmPose const& arm, PlayerState const& state,
+    std::array<std::optional<WeaponBoxPose>, k_inventory_slot_count> const& boxes,
+    SkeletonPose const& torso) {
+    std::optional<std::size_t> const slot =
+        detail::gripperCarrierSlot(state, weapon::WeaponCategoryType::k_large);
+    if (slot.has_value() && boxes[*slot].has_value()) {
+        return railClawPose(detail::railArmClaw(), arm.joint[2], *boxes[*slot]);
+    }
+    BoneFrame const& chest = torso.bones[toUnderlying(Bone::k_chest)];
+    detail::GripperAxes const axes =
+        detail::gripperAxes(arm.joint[1], arm.joint[2], std::nullopt, chest.right, chest.up);
+    return gripperPose(largeCarrierGripper(state.spawn.suit_type), arm.joint[2], axes.forward,
+                       axes.up, GripperGrip::k_cradle);
+}
+
 /// \brief The large carrier arm's gripper of `state`, on its already solved large arm `arm`.
 /// \pre `arm == *largeArmPose(state, aim, now, motion, presentation)`.
 /// \detail With `A = arm`: `grasp = A.joint[2]`,
@@ -348,21 +373,11 @@ struct GripperAxes {
                                                   WeaponAim const& aim, TickPoint now,
                                                   BodyMotion const& motion = {},
                                                   AgentPresentation const& presentation = {}) {
-    std::optional<std::size_t> const slot =
-        detail::gripperCarrierSlot(state, weapon::WeaponCategoryType::k_large);
-    if (slot.has_value()) {
-        std::array<std::optional<WeaponBoxPose>, k_inventory_slot_count> const boxes =
-            weaponBoxPoses(state, aim, now, motion, presentation);
-        if (boxes[*slot].has_value()) {
-            return railClawPose(detail::railArmClaw(), arm.joint[2], *boxes[*slot]);
-        }
+    std::array<std::optional<WeaponBoxPose>, k_inventory_slot_count> boxes{};
+    if (detail::gripperCarrierSlot(state, weapon::WeaponCategoryType::k_large).has_value()) {
+        boxes = weaponBoxPoses(state, aim, now, motion, presentation);
     }
-    SkeletonPose const torso = torsoSkeletonPose(state, aim.frame, motion);
-    BoneFrame const& chest = torso.bones[toUnderlying(Bone::k_chest)];
-    detail::GripperAxes const axes =
-        detail::gripperAxes(arm.joint[1], arm.joint[2], std::nullopt, chest.right, chest.up);
-    return gripperPose(largeCarrierGripper(state.spawn.suit_type), arm.joint[2], axes.forward,
-                       axes.up, GripperGrip::k_cradle);
+    return largeGripperPose(arm, state, boxes, torsoSkeletonPose(state, aim.frame, motion));
 }
 
 /// \brief The large carrier arm's gripper of `state`; nullopt on a suit without a large carrier

@@ -1639,11 +1639,15 @@ class Renderer3d final : public Renderer {
         render::SelfViewDraws const fp = render::selfViewDraws(s.self_view, s.suit_model);
         // ISSUE 26-09-28-03 Reduce first-person viewmodel and overlay clutter
         bool const draw_held = !first_person || fp.held_items;
+        std::optional<render::SuitPoseFrame> const poses =
+            draw_held ? std::optional<render::SuitPoseFrame>{render::suitPoseFrame(
+                            d.state, d.presentation, d.aim, frame_tick, d.motion)}
+                      : std::nullopt;
         beginSuitLighting(s.suit_model);
         if (draw_held) {
             // ISSUE 26-10-18-05 Capsule suit model: held items float outside the capsule
             render::addWeaponBoxes(*m_entity, d.state, d.presentation, d.aim, frame_tick,
-                                   weaponColor, d.motion);
+                                   weaponColor, d.motion, *poses);
             // ISSUE 26-11-03-12 The ego's arms are posed from the tick's look, its lance from the
             // frame's look
             render::addSpeedLance(*m_entity, d.look_state, d.color);
@@ -1674,7 +1678,8 @@ class Renderer3d final : public Renderer {
                                      d.motion);
             beginSuitLighting(s.suit_model);
             render::addCarrierArms(*m_entity, d.state, d.presentation, d.aim, frame_tick, d.color,
-                                   d.motion, s.suit_model, meshesFor(d.state), d.armor, d.effect);
+                                   d.motion, s.suit_model, meshesFor(d.state), d.armor, d.effect,
+                                   *poses);
             endSuitLighting();
         }
         // ISSUE 26-09-13-01 Fix grapple cord visibility, origin and colour
@@ -1956,12 +1961,14 @@ class Renderer3d final : public Renderer {
                 WeaponAim const remote_aim =
                     withBallisticTilt(s, agent.state, weaponAimOf(agent.state, s.aim_clamp));
                 BodyMotion const motion = motionOf(agent.state.spawn.agent_id);
+                render::SuitPoseFrame const poses = render::suitPoseFrame(
+                    agent.state, agent.presentation, remote_aim, frame_tick, motion);
                 bool const hide_body = cameraInsideAgent(cam.position, agent.state);
                 if (!hide_body) {
                     beginSuitLighting(s.suit_model);
                     render::addSuitBody(*m_entity, agent.state, agent.presentation, remote_aim,
                                         frame_tick, s.suit_model, meshesFor(agent.state), color,
-                                        armor, effect, motion, s.mesh_armor);
+                                        armor, effect, motion, s.mesh_armor, poses);
                     endSuitLighting();
                 }
                 addContactShadow(agent.state, s.suit_model);
@@ -1997,7 +2004,7 @@ class Renderer3d final : public Renderer {
                 render::addMeleeSwing(*m_entity, agent.state, effect);
                 beginSuitLighting(s.suit_model);
                 render::addWeaponBoxes(*m_entity, agent.state, agent.presentation, remote_aim,
-                                       frame_tick, weaponColor, motion);
+                                       frame_tick, weaponColor, motion, poses);
                 render::addSpeedLance(*m_entity, agent.state, color);
                 beginSuitEffectLighting(s.suit_model);
                 render::addBucklerProjector(*m_entity, agent.state, agent.presentation, frame_tick,
@@ -2020,7 +2027,7 @@ class Renderer3d final : public Renderer {
                 beginSuitLighting(s.suit_model);
                 render::addCarrierArms(*m_entity, agent.state, agent.presentation, remote_aim,
                                        frame_tick, color, motion, s.suit_model,
-                                       meshesFor(agent.state), armor, effect);
+                                       meshesFor(agent.state), armor, effect, poses);
                 endSuitLighting();
                 render::addGrappleLine(*m_entity, agent.state, *m_map, agent.presentation,
                                        remote_aim, frame_tick, motion, cam.position,
@@ -2055,7 +2062,9 @@ class Renderer3d final : public Renderer {
                     render::addSuitBody(*m_entity, s.ego, s.ego_presentation, ego_aim, frame_tick,
                                         s.suit_model, meshesFor(s.ego), player_color,
                                         player_armor_color, player_effect_color, ego_motion,
-                                        s.mesh_armor);
+                                        s.mesh_armor,
+                                        render::suitPoseFrame(s.ego, s.ego_presentation, ego_aim,
+                                                              frame_tick, ego_motion));
                     endSuitLighting();
                 }
                 addContactShadow(s.ego, s.suit_model);

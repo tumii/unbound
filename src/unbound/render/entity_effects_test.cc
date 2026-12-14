@@ -23,7 +23,10 @@
 #include "src/unbound/animation/buckler_pose.hpp"
 #include "src/unbound/animation/forearm_mount.hpp"
 #include "src/unbound/animation/hand_pose.hpp"
+#include "src/unbound/animation/hand_target.hpp"
 #include "src/unbound/animation/human_arm_pose.hpp"
+#include "src/unbound/animation/human_arm_types.hpp"
+#include "src/unbound/animation/sidearm_hand.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/animation/skeleton_pose.hpp"
 #include "src/unbound/animation/thruster_clearance.hpp"
@@ -3968,6 +3971,344 @@ TEST(SlewedThrusterPodPosesTest, AfterAGapOverTheSnapTimeEveryPodIsOnTargetAndLi
             }
         }
     }
+}
+
+// --- suitPoseFrame and the overloads on its poses ---
+
+void expectBitwise(Vec3<Length> const& a, Vec3<Length> const& b) {
+    EXPECT_QUANTITY_EQ(a.x, b.x);
+    EXPECT_QUANTITY_EQ(a.y, b.y);
+    EXPECT_QUANTITY_EQ(a.z, b.z);
+}
+
+void expectBitwise(Vec3<double> const& a, Vec3<double> const& b) {
+    EXPECT_EQ(a.x, b.x);
+    EXPECT_EQ(a.y, b.y);
+    EXPECT_EQ(a.z, b.z);
+}
+
+void expectBitwise(SkeletonPose const& a, SkeletonPose const& b) {
+    for (std::size_t i = 0; i < a.bones.size(); ++i) {
+        SCOPED_TRACE("bone " + std::to_string(i));
+        expectBitwise(a.bones[i].origin, b.bones[i].origin);
+        expectBitwise(a.bones[i].right, b.bones[i].right);
+        expectBitwise(a.bones[i].forward, b.bones[i].forward);
+        expectBitwise(a.bones[i].up, b.bones[i].up);
+    }
+}
+
+void expectBitwise(HumanArmPose const& a, HumanArmPose const& b) {
+    expectBitwise(a.shoulder, b.shoulder);
+    expectBitwise(a.elbow, b.elbow);
+    expectBitwise(a.wrist, b.wrist);
+    expectBitwise(a.hand_forward, b.hand_forward);
+    expectBitwise(a.hand_up, b.hand_up);
+    EXPECT_EQ(a.hold, b.hold);
+    EXPECT_EQ(a.grip, b.grip);
+    EXPECT_EQ(a.open_share, b.open_share);
+}
+
+void expectBitwise(WeaponBoxPose const& a, WeaponBoxPose const& b) {
+    expectBitwise(a.center, b.center);
+    expectBitwise(a.forward, b.forward);
+    expectBitwise(a.right, b.right);
+    expectBitwise(a.up, b.up);
+    expectBitwise(a.half_extents, b.half_extents);
+}
+
+void expectBitwise(SDL_FColor const& a, SDL_FColor const& b) {
+    EXPECT_EQ(a.r, b.r);
+    EXPECT_EQ(a.g, b.g);
+    EXPECT_EQ(a.b, b.b);
+    EXPECT_EQ(a.a, b.a);
+}
+
+void expectBitwise(std::optional<SidearmHarnessDraw> const& a,
+                   std::optional<SidearmHarnessDraw> const& b) {
+    ASSERT_EQ(a.has_value(), b.has_value());
+    if (!a.has_value()) return;
+    for (std::size_t i = 0; i < a->ring.points.size(); ++i) {
+        expectBitwise(a->ring.points[i], b->ring.points[i]);
+    }
+    EXPECT_QUANTITY_EQ(a->bar_radius, b->bar_radius);
+    expectBitwise(a->color, b->color);
+}
+
+void expectBitwise(std::optional<MeleeRailDraw> const& a, std::optional<MeleeRailDraw> const& b) {
+    ASSERT_EQ(a.has_value(), b.has_value());
+    if (!a.has_value()) return;
+    expectBitwise(a->rail, b->rail);
+    expectBitwise(a->color, b->color);
+}
+
+struct PoseCase {
+    std::string name;
+    PlayerState state;
+    AgentPresentation presentation;
+};
+
+TickPoint const k_frame_now = tickFromNanos(k_pose_ns);
+
+PoseCase settledOn(PlayerState const& base, std::size_t slot, std::string const& name) {
+    PoseCase c{name + " settled " + std::to_string(slot), base, {}};
+    c.state.live.slots.current = static_cast<std::uint8_t>(slot);
+    c.presentation.previous_slot = c.state.live.slots.current;
+    return c;
+}
+
+// `t` of the way into the switch from `from` to `to`, timed by the incoming draw (`stow` false)
+// or the outgoing stow (`stow` true).
+PoseCase switching(PlayerState const& base, std::size_t from, std::size_t to, double t, bool stow,
+                   std::string const& name) {
+    PoseCase c{
+        name + (stow ? " stow " : " switch ") + std::to_string(from) + "->" + std::to_string(to),
+        base,
+        {}};
+    c.state.live.slots.current = static_cast<std::uint8_t>(to);
+    c.presentation.previous_slot = static_cast<std::uint8_t>(from);
+    suit::SuitType const suit = base.spawn.suit_type;
+    NanosecondI64 const d =
+        stow ? slotStowDuration(suit, base.spawn.loadout.weapons, static_cast<InventorySlot>(from))
+             : slotSwitchDuration(suit, base.spawn.loadout.weapons, static_cast<InventorySlot>(to));
+    c.state.live.slots.switched_at =
+        k_frame_now - std::llround(static_cast<double>(toNanos(d)) * t) * ns;
+    return c;
+}
+
+// Every suit with its default loadout (melee, side arm and large weapon where it carries them):
+// settled on each slot, mid-switch, mid-stow, buckler up and speed lance out; each with the
+// default and a switched presentation.
+std::vector<PoseCase> suitPoseCases() {
+    std::vector<PoseCase> out;
+    auto const melee = static_cast<std::size_t>(InventorySlot::k_melee);
+    for (suit::SuitType const suit : k_mesh_suits) {
+        std::string const name(suit::name(suit));
+        PlayerState base = meshAgent(suit);
+        base.live.look.laser_on = false;
+        std::vector<std::size_t> slots;
+        for (std::size_t s = 0; s < k_inventory_slot_count; ++s) {
+            if (base.spawn.loadout.weapons[s] != weapon::WeaponType::k_none) slots.push_back(s);
+        }
+        for (std::size_t const s : slots) {
+            out.push_back(settledOn(base, s, name));
+            PoseCase dflt = settledOn(base, s, name + " default-presentation");
+            dflt.presentation = AgentPresentation{};
+            out.push_back(dflt);
+            if (s == melee) continue;
+            out.push_back(switching(base, melee, s, 0.5, false, name));
+            out.push_back(switching(base, s, melee, 0.5, true, name));
+            out.push_back(switching(base, s, melee, 0.6, false, name));
+        }
+        if (std::optional<InventorySlot> const side = sidearmSlot(base)) {
+            auto const sd = static_cast<std::size_t>(*side);
+            out.push_back(switching(base, melee, sd, 0.45, false, name + " side draw"));
+            out.push_back(switching(base, sd, melee, 0.2, true, name + " side put-away"));
+        }
+        for (weapon::WeaponType const w :
+             {weapon::WeaponType::k_buckler, weapon::WeaponType::k_speed_lance}) {
+            PlayerState s = base;
+            s.spawn.loadout.weapons[melee] = w;
+            s.live.melee.deployed = true;
+            if (w == weapon::WeaponType::k_buckler) {
+                s.live.melee.deployed_at = k_frame_now - 200'000'000 * ns;
+            } else {
+                s.live.melee.cooldown_remaining = meleeCooldown(w);
+            }
+            for (std::size_t const cur : {melee, slots.back()}) {
+                PoseCase c = settledOn(s, cur, name + " " + std::string(weapon::name(w)) + " out");
+                out.push_back(c);
+            }
+        }
+    }
+    return out;
+}
+
+TEST(SuitPoseFrameTest, EachPoseIsItsDocumentedSolveOnTheSameArguments) {
+    std::vector<PoseCase> const cases = suitPoseCases();
+    ASSERT_FALSE(cases.empty());
+    for (PoseCase const& c : cases) {
+        WeaponAim const aim = egoAim(c.state);
+        for (BodyMotion const& motion : meshMotions()) {
+            SCOPED_TRACE(c.name + (motion.torso_pitch != 0.0 ? " moved" : " still"));
+            SuitPoseFrame const f =
+                suitPoseFrame(c.state, c.presentation, aim, k_frame_now, motion);
+            expectBitwise(torsoSkeletonPose(c.state, aim.frame, motion), f.torso);
+            HumanArmPoses const arms =
+                humanArmPoses(c.state, aim, k_frame_now, motion, c.presentation);
+            {
+                SCOPED_TRACE("left");
+                expectBitwise(arms.left, f.arms.left);
+            }
+            {
+                SCOPED_TRACE("right");
+                expectBitwise(arms.right, f.arms.right);
+            }
+            auto const boxes = weaponBoxPoses(c.state, aim, k_frame_now, motion, c.presentation);
+            for (std::size_t s = 0; s < k_inventory_slot_count; ++s) {
+                SCOPED_TRACE("box " + std::to_string(s));
+                ASSERT_EQ(boxes[s].has_value(), f.weapon_boxes[s].has_value());
+                if (boxes[s].has_value()) expectBitwise(*boxes[s], *f.weapon_boxes[s]);
+            }
+            if (HasFatalFailure()) return;
+        }
+    }
+}
+
+// The harness classes: no side arm, at rest, on the draw arc, in the hand, on the put-away arc.
+std::vector<PoseCase> harnessCases() {
+    std::vector<PoseCase> out;
+    auto const melee = static_cast<std::size_t>(InventorySlot::k_melee);
+    for (suit::SuitType const suit : k_mesh_suits) {
+        std::string const name(suit::name(suit));
+        PlayerState const base = meshAgent(suit);
+        std::optional<InventorySlot> const side = sidearmSlot(base);
+        if (side.has_value()) {
+            auto const sd = static_cast<std::size_t>(*side);
+            out.push_back(settledOn(base, melee, name + " rest"));
+            out.push_back(switching(base, melee, sd, 0.45, false, name + " draw"));
+            out.push_back(settledOn(base, sd, name + " in hand"));
+            out.push_back(switching(base, sd, melee, 0.2, true, name + " put-away"));
+        }
+        PlayerState bare = base;
+        while (std::optional<InventorySlot> const s = sidearmSlot(bare)) {
+            bare.spawn.loadout.weapons[static_cast<std::size_t>(*s)] = weapon::WeaponType::k_none;
+        }
+        out.push_back(settledOn(bare, melee, name + " no side arm"));
+    }
+    return out;
+}
+
+TEST(SidearmHarnessDrawOnPosesTest, EqualsTheSolvingFormOnTheFramesTorsoAndRightArm) {
+    int engaged = 0;
+    int in_hand = 0;
+    for (PoseCase const& c : harnessCases()) {
+        WeaponAim const aim = egoAim(c.state);
+        for (BodyMotion const& motion : meshMotions()) {
+            SCOPED_TRACE(c.name + (motion.torso_pitch != 0.0 ? " moved" : " still"));
+            SuitPoseFrame const f =
+                suitPoseFrame(c.state, c.presentation, aim, k_frame_now, motion);
+            std::optional<SidearmHarnessDraw> const want =
+                sidearmHarnessDraw(c.state, c.presentation, aim, k_frame_now, motion);
+            std::optional<SidearmHarnessDraw> const got =
+                sidearmHarnessDraw(c.state, c.presentation, k_frame_now, f.torso, f.arms.right);
+            expectBitwise(want, got);
+            std::optional<double> const s = sidearmHandShare(c.state, c.presentation, k_frame_now);
+            if (got.has_value()) ++engaged;
+            if (s.has_value() && *s >= 1.0) {
+                EXPECT_FALSE(got.has_value());
+                ++in_hand;
+            }
+        }
+    }
+    EXPECT_GT(engaged, 0);
+    EXPECT_GT(in_hand, 0);
+}
+
+// On a torso from another aim the overload builds the documented harness on that torso: it solves
+// no torso itself.
+TEST(SidearmHarnessDrawOnPosesTest, AnotherAimsTorsoGivesTheFormulaOnThatTorso) {
+    int compared = 0;
+    for (PoseCase const& c : harnessCases()) {
+        WeaponAim const aim = egoAim(c.state);
+        Vec3<double> const other_frame = aimDirFromYawPitch(-0.7, 0.1);
+        for (BodyMotion const& motion : meshMotions()) {
+            SCOPED_TRACE(c.name + (motion.torso_pitch != 0.0 ? " moved" : " still"));
+            SuitPoseFrame const f =
+                suitPoseFrame(c.state, c.presentation, aim, k_frame_now, motion);
+            SkeletonPose const other = torsoSkeletonPose(c.state, other_frame, motion);
+            std::optional<SidearmHarnessDraw> const got =
+                sidearmHarnessDraw(c.state, c.presentation, k_frame_now, other, f.arms.right);
+            std::optional<double> const s = sidearmHandShare(c.state, c.presentation, k_frame_now);
+            std::optional<InventorySlot> const side = sidearmSlot(c.state);
+            if (!s.has_value() || *s >= 1.0 || !side.has_value()) {
+                EXPECT_FALSE(got.has_value());
+                continue;
+            }
+            weapon::WeaponType const w =
+                c.state.spawn.loadout.weapons[static_cast<std::size_t>(*side)];
+            SidearmSnapPose const snap = sidearmSnapPose(
+                c.state.spawn.suit_type, w, forearmBone(other, f.arms.right, BodySide::k_right),
+                f.arms.right, *s);
+            std::optional<SidearmHarnessDraw> const want = SidearmHarnessDraw{
+                snap.ring, MilliMeterF64{k_sidearm_ring_bar_radius}, k_forearm_mount_color};
+            expectBitwise(want, got);
+            ++compared;
+        }
+    }
+    EXPECT_GT(compared, 0);
+}
+
+// The melee classes: empty melee slot, occupied and settled, occupied and swinging.
+std::vector<PoseCase> railCases() {
+    std::vector<PoseCase> out;
+    auto const melee = static_cast<std::size_t>(InventorySlot::k_melee);
+    auto const first = static_cast<std::size_t>(InventorySlot::k_weapon_1);
+    for (suit::SuitType const suit : k_mesh_suits) {
+        std::string const name(suit::name(suit));
+        PlayerState base = meshAgent(suit);
+        base.spawn.loadout.weapons[melee] = weapon::WeaponType::k_sword;
+        out.push_back(settledOn(base, melee, name + " sword"));
+        out.push_back(settledOn(base, first, name + " sword"));
+        PlayerState swinging = base;
+        swinging.live.melee.cooldown_remaining = meleeCooldown(weapon::WeaponType::k_sword) -
+                                                 meleeOf(weapon::WeaponType::k_sword).swing / 2;
+        out.push_back(settledOn(swinging, first, name + " swinging"));
+        PlayerState empty = base;
+        empty.spawn.loadout.weapons[melee] = weapon::WeaponType::k_none;
+        out.push_back(settledOn(empty, first, name + " empty melee"));
+    }
+    return out;
+}
+
+TEST(MeleeRailDrawOnPosesTest, EqualsTheSolvingFormOnTheFramesTorsoAndLeftArm) {
+    int engaged = 0;
+    int empty = 0;
+    for (PoseCase const& c : railCases()) {
+        WeaponAim const aim = egoAim(c.state);
+        for (BodyMotion const& motion : meshMotions()) {
+            SCOPED_TRACE(c.name + (motion.torso_pitch != 0.0 ? " moved" : " still"));
+            SuitPoseFrame const f =
+                suitPoseFrame(c.state, c.presentation, aim, k_frame_now, motion);
+            std::optional<MeleeRailDraw> const want =
+                meleeRailDraw(c.state, c.presentation, aim, k_frame_now, motion);
+            std::optional<MeleeRailDraw> const got = meleeRailDraw(c.state, f.torso, f.arms.left);
+            expectBitwise(want, got);
+            if (got.has_value()) {
+                ++engaged;
+            } else {
+                ++empty;
+            }
+        }
+    }
+    EXPECT_GT(engaged, 0);
+    EXPECT_GT(empty, 0);
+}
+
+TEST(MeleeRailDrawOnPosesTest, AnotherAimsTorsoGivesTheFormulaOnThatTorso) {
+    int compared = 0;
+    for (PoseCase const& c : railCases()) {
+        WeaponAim const aim = egoAim(c.state);
+        for (BodyMotion const& motion : meshMotions()) {
+            SCOPED_TRACE(c.name + (motion.torso_pitch != 0.0 ? " moved" : " still"));
+            SuitPoseFrame const f =
+                suitPoseFrame(c.state, c.presentation, aim, k_frame_now, motion);
+            SkeletonPose const other =
+                torsoSkeletonPose(c.state, aimDirFromYawPitch(-0.7, 0.1), motion);
+            std::optional<MeleeRailDraw> const got = meleeRailDraw(c.state, other, f.arms.left);
+            if (c.state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] ==
+                weapon::WeaponType::k_none) {
+                EXPECT_FALSE(got.has_value());
+                continue;
+            }
+            std::optional<MeleeRailDraw> const want =
+                MeleeRailDraw{meleeRailBox(c.state.spawn.suit_type,
+                                           forearmBone(other, f.arms.left, BodySide::k_left)),
+                              k_forearm_mount_color};
+            expectBitwise(want, got);
+            ++compared;
+        }
+    }
+    EXPECT_GT(compared, 0);
 }
 
 }  // namespace

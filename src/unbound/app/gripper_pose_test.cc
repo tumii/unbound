@@ -17,15 +17,18 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <vector>
 
 #include "src/unbound/animation/arm_pose.hpp"
 #include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/flag_pose.hpp"
 #include "src/unbound/animation/large_arm_pose.hpp"
 #include "src/unbound/animation/rail_arm.hpp"
+#include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/animation/weapon_motion.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
+#include "unbound/common/enum.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
@@ -41,6 +44,7 @@
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/flag.hpp"
 #include "unbound/state/world.hpp"
@@ -818,6 +822,164 @@ TEST(UtilityGripperPoseTest, UnderBodyMotionTheClawsHoldTheMovedGrappleLauncher)
         ArmPose const arm = armPose(state, aim, k_now, {}, k_moved_body);
         GripperPose const g = utilityGripperPose(state, aim, k_now, {}, k_moved_body);
         expectClawsOn(g, arm.joint[2], armWeaponBoxPose(state, aim, k_now, k_moved_body));
+    }
+}
+
+// --- largeGripperPose on solved weapon boxes and torso ---
+
+void expectSameVec(Vec3<Length> const& a, Vec3<Length> const& b) {
+    EXPECT_QUANTITY_EQ(a.x, b.x);
+    EXPECT_QUANTITY_EQ(a.y, b.y);
+    EXPECT_QUANTITY_EQ(a.z, b.z);
+}
+
+void expectSameDir(Vec3<double> const& a, Vec3<double> const& b) {
+    EXPECT_EQ(a.x, b.x);
+    EXPECT_EQ(a.y, b.y);
+    EXPECT_EQ(a.z, b.z);
+}
+
+// Bit for bit: every double field and every flag.
+void expectSameGripper(GripperPose const& want, GripperPose const& got) {
+    expectSameVec(want.hub_center, got.hub_center);
+    EXPECT_QUANTITY_EQ(want.hub_radius, got.hub_radius);
+    ASSERT_EQ(want.count, got.count);
+    EXPECT_EQ(want.grip, got.grip);
+    for (std::size_t k = 0; k < want.count; ++k) {
+        SCOPED_TRACE("part " + std::to_string(k));
+        expectSameVec(want.parts[k].center, got.parts[k].center);
+        expectSameVec(want.parts[k].half_extents, got.parts[k].half_extents);
+        expectSameDir(want.parts[k].forward, got.parts[k].forward);
+        expectSameDir(want.parts[k].right, got.parts[k].right);
+        expectSameDir(want.parts[k].up, got.parts[k].up);
+    }
+}
+
+// The cradle grip the header documents on `torso`'s chest.
+GripperPose documentedCradle(LargeArmPose const& arm, suit::SuitType suit,
+                             SkeletonPose const& torso) {
+    BoneFrame const& chest = torso.bones[toUnderlying(Bone::k_chest)];
+    detail::GripperAxes const axes =
+        detail::gripperAxes(arm.joint[1], arm.joint[2], std::nullopt, chest.right, chest.up);
+    return gripperPose(largeCarrierGripper(suit), arm.joint[2], axes.forward, axes.up,
+                       GripperGrip::k_cradle);
+}
+
+struct SolvedCase {
+    std::string name;
+    PlayerState state;
+    AgentPresentation presentation;
+};
+
+// A heavy with its large carrier occupied: settled on melee (the claws), mid-switch onto and off
+// the large weapon; plus the heavy with an empty large carrier.
+std::vector<SolvedCase> heavyLargeCases() {
+    suit::SuitType const suit = suit::SuitType::k_heavy;
+    std::int64_t const half = toNanos(suit::describe(suit).slot_switch_duration) / 2;
+    PlayerState const base = loadoutState(suit, InventorySlot::k_melee);
+    std::optional<std::size_t> const slot = largeCarrierSlot(base);
+    std::vector<SolvedCase> out;
+    if (!slot.has_value()) return out;
+    auto const melee = static_cast<std::uint8_t>(InventorySlot::k_melee);
+    auto const large = static_cast<std::uint8_t>(*slot);
+    {
+        SolvedCase c{"settled melee", base, {}};
+        c.presentation.previous_slot = melee;
+        out.push_back(c);
+    }
+    {
+        SolvedCase c{"settled large", base, {}};
+        c.state.live.slots.current = large;
+        c.presentation.previous_slot = large;
+        out.push_back(c);
+    }
+    {
+        SolvedCase c{"onto large", base, {}};
+        c.state.live.slots.current = large;
+        c.state.live.slots.switched_at = k_now - half * ns;
+        c.presentation.previous_slot = melee;
+        out.push_back(c);
+    }
+    {
+        SolvedCase c{"off large", base, {}};
+        c.state.live.slots.switched_at = k_now - half * ns;
+        c.presentation.previous_slot = large;
+        out.push_back(c);
+    }
+    {
+        SolvedCase c{"empty large carrier", stateOf(suit), {}};
+        c.state.spawn.loadout.weapons.fill(weapon::WeaponType::k_none);
+        c.state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
+            weapon::WeaponType::k_sword;
+        c.state.live.slots.current = melee;
+        out.push_back(c);
+    }
+    return out;
+}
+
+TEST(LargeGripperPoseOnSolvedTest, EqualsTheSolvingOverloadOnTheSameArguments) {
+    std::vector<SolvedCase> const cases = heavyLargeCases();
+    ASSERT_FALSE(cases.empty());
+    for (SolvedCase const& c : cases) {
+        for (BodyMotion const& motion : {BodyMotion{}, k_moved_body}) {
+            SCOPED_TRACE(c.name + (motion.root_pitch != 0.0 ? " moved" : " still"));
+            WeaponAim const aim = aimOf(c.state, normalized(Vec3<double>{1.0, 0.4, 0.1}));
+            std::optional<LargeArmPose> const arm =
+                largeArmPose(c.state, aim, k_now, motion, c.presentation);
+            ASSERT_TRUE(arm.has_value());
+            GripperPose const want =
+                largeGripperPose(*arm, c.state, aim, k_now, motion, c.presentation);
+            GripperPose const got = largeGripperPose(
+                *arm, c.state, weaponBoxPoses(c.state, aim, k_now, motion, c.presentation),
+                torsoSkeletonPose(c.state, aim.frame, motion));
+            expectSameGripper(want, got);
+        }
+    }
+}
+
+// The large slot set but its box empty: the cradle on the given torso's chest, not the claws.
+TEST(LargeGripperPoseOnSolvedTest, AnEmptyLargeBoxGivesTheCradleOnTheGivenTorso) {
+    std::vector<SolvedCase> const cases = heavyLargeCases();
+    ASSERT_FALSE(cases.empty());
+    SolvedCase const& c = cases.front();
+    std::optional<std::size_t> const slot = largeCarrierSlot(c.state);
+    ASSERT_TRUE(slot.has_value());
+    for (BodyMotion const& motion : {BodyMotion{}, k_moved_body}) {
+        WeaponAim const aim = aimOf(c.state, Vec3<double>{1.0, 0.0, 0.0});
+        std::optional<LargeArmPose> const arm =
+            largeArmPose(c.state, aim, k_now, motion, c.presentation);
+        ASSERT_TRUE(arm.has_value());
+        auto boxes = weaponBoxPoses(c.state, aim, k_now, motion, c.presentation);
+        ASSERT_TRUE(boxes[*slot].has_value());
+        boxes[*slot].reset();
+        SkeletonPose const torso = torsoSkeletonPose(c.state, aim.frame, motion);
+        GripperPose const got = largeGripperPose(*arm, c.state, boxes, torso);
+        EXPECT_EQ(got.grip, GripperGrip::k_cradle);
+        expectSameGripper(documentedCradle(*arm, c.state.spawn.suit_type, torso), got);
+    }
+}
+
+// With every box empty the cradle sits on the torso passed in, even one from another aim: the
+// overload solves no torso of its own.
+TEST(LargeGripperPoseOnSolvedTest, AllBoxesEmptyGiveTheCradleOnAnotherAimsTorso) {
+    std::vector<SolvedCase> const cases = heavyLargeCases();
+    ASSERT_FALSE(cases.empty());
+    std::array<std::optional<WeaponBoxPose>, k_inventory_slot_count> const empty{};
+    for (SolvedCase const& c : cases) {
+        SCOPED_TRACE(c.name);
+        WeaponAim const aim = aimOf(c.state, Vec3<double>{1.0, 0.0, 0.0});
+        std::optional<LargeArmPose> const arm =
+            largeArmPose(c.state, aim, k_now, k_moved_body, c.presentation);
+        ASSERT_TRUE(arm.has_value());
+        SkeletonPose const own = torsoSkeletonPose(c.state, aim.frame, k_moved_body);
+        SkeletonPose const other =
+            torsoSkeletonPose(c.state, normalized(Vec3<double>{-0.3, 1.0, 0.0}), k_moved_body);
+        GripperPose const got = largeGripperPose(*arm, c.state, empty, other);
+        expectSameGripper(documentedCradle(*arm, c.state.spawn.suit_type, other), got);
+        // The other aim really gives another chest.
+        BoneFrame const& a = own.bones[toUnderlying(Bone::k_chest)];
+        BoneFrame const& b = other.bones[toUnderlying(Bone::k_chest)];
+        EXPECT_GT(magnitude(a.right - b.right), 1e-6);
     }
 }
 
