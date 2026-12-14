@@ -26,7 +26,7 @@ cd "$(git rev-parse --show-toplevel)"
 source tools/capture/advent/09/scene_lib.sh
 scene09_setup chassis
 
-clear=(--suit medium --ego-team 1 --weapons sword,pistol,disc_launcher_s,grenade_launcher_m --slot 3)
+clear=(--suit medium --name Clear --ego-team 1 --weapons sword,pistol,disc_launcher_s,grenade_launcher_m --slot 3)
 
 throw_scene() {
     scene09_run "$1" --mode ctf "${clear[@]}" --grenade "$2" --spawn-xy 97060,219476 --until "$3" \
