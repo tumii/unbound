@@ -140,3 +140,63 @@ Taken with `ffmpeg -ss` from the capture frames (raw ms). The green shape at the
 - `c2d_tp` 3520: the Clear standing on the patch (magenta ring) at the foot of the wall, the jet trail's cyan column beside it.
 - `c2d_tp` 4000: the Clear in the air against the stand's wall face, between the magenta patch below and the doorway above, the jet trail's cyan column beside the patch.
 - `c2d_pov` 4100: the doorway's outer frame fills most of the view, the corridor, the flag on its stand and the far (v−) doorway beyond it.
+
+# Video 09, point 3: or take a deployable (scenes 3a–3b)
+
+`deploy.sh` runs two scene_replay scenes in `ctf` on `dangerous_crossing_t2`, checks them and writes three captures to `generated/advent/09/`. `DEPLOY_CHECKS_ONLY=1 tools/capture/advent/09/deploy.sh` runs the scenes and checks and stops before the captures. Time rule and local frame as in point 1.
+
+## Scenes
+
+The HoF (team 2 heavy) is the ego. It spawns in the v+ corridor at local (0, 12), (118783, 223192, 110772), with a deployable in place of its grenades (`--arm-item`), looks yaw 150, pitch −30, taps the arm key at 300 (150 ms) and looks level at 900. A deployable is placed 2 m ahead of the placer. The Clear (team 1 medium, sword, pistol, `disc_launcher_s`, `grenade_launcher_m`, slot 3) stands on the hill, yaw −30, and looks level at 0.
+
+- **`s3a` (marker):** the HoF backs off 1500 ms from 1000, strafes right 800 ms from 2500 and turns to yaw 161 at 3300. The Clear starts at local (0, 44), (91070, 239192), and walks forward 3 s from 3500. Scene ends 8500.
+  - The marker lands at 860 at (117051, 224192, 110872), local (0, 14), in the doorway.
+  - The HoF ends in the side bay at (133418, 222627), local (6.83, −0.96), behind the corner block.
+  - The Clear walks from v 44 to v 23.4 at 6500.
+  - The mark (from the probe, not checked: today's trace has no mark field): marker 1 marks the Clear from 860 to the end. On every tick from 3300 on, the line from the HoF's eye to the Clear passes through the corner block, and the Clear stays within 3° of the view's centre.
+- **`s3b` (protector):** the HoF backs off 1500 ms from 1000 to (129789, 216785), local (0, −0.7), beside the flag. The Clear starts at local (0, 40), (94534, 237192), aims at (129175, 217192, 112000), 1.2 m over the flag's floor, from 3000 and fires at 3500, 4200, 4900 and 5600. Scene ends 8000.
+  - The protector lands at 860 at (117051, 224192, 111272), local (0, 14).
+  - Each shell is destroyed 230 ms after launch (3740, 4440, 5140, 5840) by the protector's first round, at (109228, 228585, 113796), local (−0.25, 23.0), 9 m outside the doorway. The protector fires 4 rounds per shell, 16 in all (from the probe, not checked); the HoF is untouched.
+  - Control run (from the probe, not in `deploy.sh`): the same commands without the tap; all four shells hit the HoF, for 155, 155, 155 and 151.
+
+## Checks
+
+Before any capture each trace must hold these lines, exactly as in `deploy.sh`; a failure prints `deploy: scene <name>: expected '<line>'`.
+
+| scene | line |
+|---|---|
+| `s3a` | `deployable 1 0 marker 117051 224192 110872 100 0` |
+| `s3a` | `agent 0 2 133418 222627 110772 0 0 0 3500 500 4000 4 mortar 1 marker 0 0 0 0 0 0 0` (the HoF at rest in the side bay) |
+| `s3a` | `agent 1 1 108889 228821 99926 37 -31 -41 1500 500 2000 3 grenade_launcher_m 4 grenade 0 0 0 0 0 0 0` (the Clear at the end of its walk) |
+| `s3b` | `deployable 1 0 protector 117051 224192 111272 1500 0` |
+| `s3b` | `event explosion 1 4294967296 launcher_grenade 109228 228585 113796` |
+| `s3b` | `event explosion 1 4294967297 launcher_grenade 109228 228585 113796` |
+| `s3b` | `event explosion 1 4294967298 launcher_grenade 109228 228585 113796` |
+| `s3b` | `event explosion 1 4294967299 launcher_grenade 109228 228585 113796` |
+| `s3b` | `agent 0 2 129789 216785 110772 0 0 0 3500 500 4000 4 mortar 0 protector 0 0 0 0 0 0 0` (the HoF beside the flag, full armour and shield) |
+
+## Captures
+
+All 1536x1080, config dir `generated/advent/09/config`.
+
+| name | scene | track | HUD | recording ms | speed spans | raw length |
+|---|---|---|---|---|---|---|
+| `c3a_pov` | `s3a` | `s3a_pov` | `keys` | 0–6000 | 200 % from rec 1000 (ramp 200), back to 100 % from rec 3300 (ramp 200) | 4.833 s |
+| `c3b_pov` | `s3b` | `s3b_pov` | `keys` | 2500–6300 | 25 % from rec 3400 (ramp 100), back to 100 % from rec 3800 (ramp 100) | 4.900 s |
+| `c3b_tp` | `s3b` | `s3b_tp` | `no` | 2500–6300 | as `c3b_pov` | 4.900 s |
+
+`s3b_tp` is a fixed eye in the corridor behind the protector at local (2.5, 7), z 115.5 m (124363, 222857, 115500), looking out of the doorway at local (0, 22), z 112.5 m (110122, 228192, 112500), fov 70: the protector sits 10° left of and 18° below the centre, the burst point on the centre line 5° above it. The eye is inside the corridor, under the deck slab's underside at 118.77 m. Framing fallback if the eye sits in geometry or the protector leaves the frame: eye at local (2, 8), z 115 m (123247, 222924, 115000).
+
+Raw times: `c3a_pov` marker down at raw 850, HoF in the bay at about 2180, Clear at v 33 at about 3810 (planned). `s3b` captures (measured in `c3b_tp`): the first shell leaves at raw 1060; the bursts start at about raw 2033 (light from about 1983), 3050, 3750 and 4450. The speed ramps ease along a smoothstep, so these run 50–100 ms later than an average-speed estimate.
+
+`s3b_pov` is not first person: from the HoF's place beside the flag the banner and the pole stand between its eye and the doorway. It is a fixed eye just ahead of the HoF at local (−1.5, 1.5), z 112.6 m (127126, 216643, 112600), clear of pole and banner, looking down the corridor at local (0, 22), z 112.5 m, fov 70; the protector at local (0, 14) sits about 7° right of and 6° below the centre.
+
+## Stills
+
+Taken with `ffmpeg -ss` at raw ms from the captures. `c3b_tp` frames as planned (eye clear of geometry, protector in frame), so the framing fallback is not used.
+
+- `c3a_pov` 1500: looking down the corridor out of the doorway, the first-person mortar in the upper left. The marker stands on the doorway floor at the centre, its orange beam running up the slope to the Clear, who carries its tag (name, health bar, bracket) on the hill.
+- `c3a_pov` 3800: the corner block's grey wall fills the centre of the view, the first-person mortar the upper left. The Clear's mark shows on the wall near the centre: its knowledge tag (name "Clear", health bar, bracket) is held through the wall from raw about 2200 to the end of the clip without flicker.
+- `c3b_pov` 2300: the doorway framed by the corridor walls with nothing in between; the protector's dome on the doorway floor just right of centre, the first burst a large yellow ball over the slope beyond it, the Clear's tag on its edge.
+- `c3b_tp` 2300: the protector in the doorway at the lower left, barrel raised; the first burst a yellow ball outside the doorway between it and the Clear, who stands on the hill with its launcher.
+- `c3b_tp` 4550: the same framing; the fourth burst at the same point, the protector's tracer running from its barrel through the burst.
