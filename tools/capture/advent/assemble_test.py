@@ -897,7 +897,7 @@ class MessageMainTest(unittest.TestCase):
     def test_failed_make_message_stops_with_exit_1(self):
         code, out, err, calls = self.run_stubbed(self.argv(), fail="make_message.py")
         self.assertEqual(code, 1)
-        self.assertIn("assemble: make_message failed", err)
+        self.assertIn("assemble: make_message failed", out)
         names = [pathlib.Path(c[1]).name for c in calls if len(c) > 1]
         self.assertNotIn("make_ad.py", names)
         self.assertFalse(self.out.exists())

@@ -272,7 +272,7 @@ class CheckTextTest(unittest.TestCase):
 
     def test_colon_is_supported(self):
         self.assertIn(":", a.CHARS)
-        for text in ("21:00", "2026-12-15 21:00 cet", ":"):
+        for text in ("21:00", "1-2-3 21:00 cet", ":"):
             self.assertIsNone(a.check_text(text), text)
         self.assertEqual(a.check_text("21,00"), "unsupported character ','")
         self.assertEqual(a.check_text("C:"), "unsupported character 'C'")

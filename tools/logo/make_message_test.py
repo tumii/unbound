@@ -21,7 +21,7 @@ import make_title  # noqa: E402
 TOL = 1e-6
 SIZES = ((1920, 1080), (1280, 720), (64, 64))
 ONE = ["come play with us"]
-THREE = ["come play with us", "2026-12-15 21:00 cet", "Unbound discord"]
+THREE = ["come play with us", "1-2-3 21:00 cet", "Unbound discord"]
 FOUR = THREE + ["stay tuned."]
 LONG = ["m" * 60]
 COUNT = "1 to 4 lines"
@@ -85,11 +85,8 @@ class MessageLayoutTest(unittest.TestCase):
                 self.assertLess(lay["scale"], s)
                 self.assertNear(visible(lay["lines"][0]), mm.BODY_MAX_SHARE * width)
 
-    def test_64_square_is_accepted_unless_the_stack_overflows(self):
-        try:
-            self.check_relations(["a"], 64, 64)
-        except ValueError as e:
-            self.assertRegex(str(e), r"^card is \d+ px tall, more than the frame's 64 px$")
+    def test_64_square_is_accepted(self):
+        self.check_relations(["a"], 64, 64)
 
     def test_size_below_64_is_rejected(self):
         for size in ((63, 1080), (1920, 63), (64, 63), (63, 64)):
@@ -190,6 +187,12 @@ class CycleRgbTest(unittest.TestCase):
                 mm.cycle_rgb(share, palette())
             self.assertTrue(str(cm.exception).startswith("share must be in [0, 1], got "))
 
+    def test_palette_entries_may_be_any_3_sequence(self):
+        p = palette()
+        as_lists = {k: list(v) for k, v in p.items()}
+        for share in (0.1, 0.25, 0.6, 0.75):
+            self.assertEqual(tuple(mm.cycle_rgb(share, as_lists)), tuple(mm.cycle_rgb(share, p)))
+
     def test_missing_faction_raises_key_error(self):
         p = dict(palette())
         del p["CORE"]
@@ -282,7 +285,8 @@ class MainTest(unittest.TestCase):
                 out = os.path.join(tmp, name)
                 code, err = self.run_main([out, "--line", "a", *extra], path=empty)
                 self.assertEqual(code, 1)
-                self.assertRegex(err, r"make_message: (rsvg-convert|ffmpeg) not found")
+                self.assertIn("make_message: rsvg-convert not found", err)
+                self.assertNotIn("ffmpeg", err)
                 self.assertFalse(os.path.exists(out))
 
 
