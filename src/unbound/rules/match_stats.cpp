@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "src/unbound/rules/enemy.hpp"
+#include "src/unbound/rules/grab_timing.hpp"
 #include "src/unbound/rules/match.hpp"
 #include "src/unbound/rules/role_points.hpp"
 #include "src/unbound/rules/speed_class.hpp"
@@ -281,9 +282,15 @@ void foldGrab(MatchStatsTracker& tracker, StatsStepInputs const& in, FlagEvent c
         keepLarger(row.fastest_grab, speed, now, 0);
         keepSmaller(row.slowest_grab, speed, now, 0);
     }
+    std::int64_t percent = 100;
+    if (in.grab_calls != nullptr) {
+        auto const call = in.grab_calls->find(grabber);
+        if (call != in.grab_calls->end()) percent = grabTimingPercent(now - call->second);
+    }
     credit(tracker, in, grabber,
            rolePointsMilli(RoleAction::k_stand_grab, grabSpeedMultiplier(speedClassOf(speed)),
-                           roleOf(in, grabber)));
+                           roleOf(in, grabber)) *
+               percent / 100);
     for (KillRecord& kill : memory.recent_kills) {
         if (now - kill.tick > k_grab_window) continue;
         if (kill.killer_team == grabber_team && !kill.credited_own_grab) {
