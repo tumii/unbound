@@ -67,3 +67,76 @@ Taken from the capture frames (raw ms = recording ms, 60 frames per second):
 - `c1d` 5380 (frame 323): the Clear in the doorway at the mine, the burst lighting the corridor; the flag stands beside the line of sight, clear of the Clear.
 - `c1e` 850 (frame 51): the ground mine flat on the corridor floor, centred ahead, the Clear on the hill beyond.
 - `c1e` 5390 (frame 323): the burst lighting the corridor round the Clear in the doorway; the flag beside the line of sight, clear of the Clear.
+
+# Video 09, point 2: choose your payload (scenes 2a–2d)
+
+`payload.sh` runs four scene_replay scenes in `ctf` on `dangerous_crossing_t2`, checks them and writes eight captures to `generated/advent/09/` (helpers in `scene_lib.sh`). `PAYLOAD_CHECKS_ONLY=1 tools/capture/advent/09/payload.sh` runs the scenes and checks and stops before the captures. The time rule and the local frame are those of point 1.
+
+## Scenes
+
+- **`s2a`, `s2b`, `s2c`:** the HoF (team 2 heavy) is the ego, standing at local (−3, −3), (130273, 213094, 110772), looking yaw 137.0, pitch −6 down the v+ corridor; it taps the arm key at 2880 (150 ms). Grenade `impact:explosive`, `impact:impulse`, `impact:shock`. The capper (team 1 light, shield 0) starts on the hill at local (0, 44), (91070, 239192), yaw −30, looking level, and at 1000 jumps, jets 700 ms, thrusts up 350 ms and moves forward 3 s; from 1700 it skis 4 s. Scene ends 7000. The capper's armour is 20 % in `s2a` and 40 % in `s2b` and `s2c`; the landing and the throw are identical in all three.
+  - Shared part: the capper leaves the hill at 1000, flies in through the v+ doorway at about 3100 and lands in the corridor at 3280 (v 11.7); the grenade launches at 3440 and bursts on the corridor floor at 3750 at (120444, 222149, 110842), local (−0.1, 10.0), 4.2 m behind the capper, then at local (−1.6, 5.8).
+  - `s2a` (explosive): 100 damage; the capper dies in the corridor at 3750.
+  - `s2b` (impulse): 61 damage (armour left 139); the push takes the capper from 12.7 to 22 m/s along its run; it passes 1.6 m from the flag at about 4000 without grabbing it, leaves through the v− doorway at about 4500 and lands 50 m beyond at 6460, taking 15 fall damage and staying alive.
+  - `s2c` (shock): 140 damage (armour left 60) and the capper is overcharged (no grab or return for 1 s); it skis on at 15 m/s, passes 1.27 m from the flag at about 4100 without grabbing it, leaves through the v− doorway and lands below at 6930, taking 21 fall damage and staying alive.
+  - Not checked (a grep cannot pin an absence; from the probe): no flag grab in `s2b` and `s2c`, and the flag distances 1.6 m and 1.27 m.
+- **Capper armour:** on a light the shock deals at least as much as the explosive (140 against 100), so no single armour lets the explosive kill and the shock spare; the developer chose 20 % for `s2a` and 40 % for `s2b` and `s2c`.
+- **`s2d`:** the Clear (team 1 medium, sword, pistol, `disc_launcher_s`, `grenade_launcher_m`, slot 3) is the ego at local (2, 40), (95534, 238924), looking yaw −58, pitch −34, with `impact:rubber`. It taps the arm key at 300 (150 ms), looks yaw −30 level at 1100, and at 1300 jumps, jets 1100 ms and thrusts up 1100 ms. Scene ends 7500.
+  - The grenade launches at 860; the rubber patch (2 m radius, 5 s life) bursts at 1020 at (98798, 233598, 111947), local (−1.0, 34.5).
+  - The Clear rises to z 127.3 m at 3400, falls onto the patch at 5160 at 17.3 m/s and leaves at 17.4 m/s, 22° up; it crosses the doorway at 6460 at u −1.9, z 112224 (1.45 m over the floor), lands in the corridor at 6700 and stands at local (−2.3, 7.5).
+
+## Checks
+
+Before any capture each trace must hold these lines, exactly as in `payload.sh`; a failure prints `payload: scene <name>: expected '<line>'`.
+
+| scene | line |
+|---|---|
+| `s2a` | `event fire 0 0 grenade` |
+| `s2a` | `event explosion 0 0 grenade 120444 222149 110842` |
+| `s2a` | `event damage 0 1 100 explosion` |
+| `s2a` | `event death 0 1` |
+| `s2b` | `event damage 0 1 61 explosion` |
+| `s2b` | `event damage 1 1 15 environment` |
+| `s2b` | `agent 1 1 173303 192238 95360 14512 -13370 295 124 0 1000 2 disc_launcher_s 3 grenade 0 0 0 0 0 0 0` (the capper alive below the stand, holding its grenade, not the flag) |
+| `s2c` | `event damage 0 1 140 explosion` |
+| `s2c` | `event damage 1 1 21 environment` |
+| `s2c` | `agent 1 1 163848 197574 94645 7965 -10008 795 39 0 1000 2 disc_launcher_s 3 grenade 0 0 0 0 0 0 0` (the same) |
+| `s2d` | `event explosion 0 0 grenade 98798 233598 111947` |
+| `s2d` | `agent 0 1 121488 218940 110772 0 0 19 1500 500 2000 3 grenade_launcher_m 3 grenade 0 0 0 0 0 0 0` (the Clear standing in the corridor) |
+
+## Captures
+
+All 1536x1080, config dir `generated/advent/09/config`.
+
+| name | scene | track | recording ms | HUD | raw length |
+|---|---|---|---|---|---|
+| `c2a_pov` | `s2a` | `pov` | 2300–4300 | `keys` | 2.017 s |
+| `c2a_in` | `s2a` | `s2_in` | 2800–4500 | `no` | 1.717 s |
+| `c2b_pov` | `s2b` | `pov` | 2300–4300 | `keys` | 2.017 s |
+| `c2b_in` | `s2b` | `s2_in` | 2800–4500 | `no` | 1.717 s |
+| `c2c_pov` | `s2c` | `pov` | 2300–4300 | `keys` | 2.017 s |
+| `c2c_in` | `s2c` | `s2_in` | 2800–4500 | `no` | 1.717 s |
+| `c2d_pov` | `s2d` | `s2d_pov` | 0–7000 | `keys` | 5.383 s |
+| `c2d_tp` | `s2d` | `s2d_tp` | 0–7000 | `no` | 5.383 s |
+
+`s2_in` is a fixed eye in the stand's open centre at local (3.5, −3.5), 6.2 m over the floor (eye 133956,218473,117000), looking at 124095,218393,111500, fov 70: the view points at local azimuth 120.5° and 29° down; the doorway is 19° right of centre, the burst 16° right, the flag 15° left, and the HoF outside the frame on the left. The capper comes down the corridor toward the camera and leaves on the left after the flag. It serves 2a, 2b and 2c, so those clips differ only in the payload. In the `pov` captures the burst (recording 3740) falls at raw 1440, in the `in` captures at raw 940.
+
+`s2d_tp` is a fixed eye above the hill behind the Clear at local (12, 54), z 132 m (eye 88410,254584,132000), looking down the slope at local (−1, 26), z 117 m, fov 70. `s2d_pov` is the Clear's first person. Both play recording 1500–4900 (the rise and the fall) at double speed and are back at 100 % before the bounce (recording 5150): raw length 5.383 s (planned 1500 + 133 + 1500 + 133 + 2100 ≈ 5370 ms; each 200 ms ramp between 100 and 200 % takes about 141 raw ms). The bounce falls at about raw 3500–3530 and the doorway crossing at about raw 4820–4830; the Clear's shadow is on the corridor floor from about raw 4850.
+
+No framing fallback was applied: the `s2_in` eye is clear of geometry with the doorway in frame, and `s2d_tp` sees into the doorway over the slope.
+
+## Stills
+
+Taken with `ffmpeg -ss` from the capture frames (raw ms). The green shape at the top left of the first-person frames is the HoF's mortar.
+- `c2a_pov` 400: the capper in the air over the hill, framed by the v+ doorway down the corridor, with its name tag; the flag on its stand at the right; the F badge not lit.
+- `c2a_pov` 640: the capper lower, about to come in through the doorway; the F badge lit.
+- `c2a_pov` 1440: the burst lights the corridor red, its glow on the floor behind the capper, which stands in the corridor facing the camera; the kill feed reads bot_heavy, Impact Grenade (Explosive), capper.
+- `c2a_in` 300: the capper jetting in at the top of the doorway, the flag on its stand in the foreground.
+- `c2a_in` 1000: the burst dome on the corridor floor inside the doorway; the capper, hit and still whole, about 4 m short of the flag.
+- `c2a_in` 1400: the aftermath: the corridor empty, the flag on its stand, a few of the capper's pieces near it. The body does not come down in the corridor: it breaks apart from about raw 1020, and its pieces carry past the flag (raw 1060–1300).
+- `c2b_in` 1200: the impulse dome (orange) in the corridor; the capper skiing past the flag on its left at the frame's lower left, the flag still on its stand.
+- `c2c_in` 1300: the capper, wrapped in the cyan overcharge glow, at the flag on its left side; the flag still on its stand; the shock's trail fading in the corridor.
+- `c2d_tp` 1200: the Clear on the ground on the hill, low in the frame, with the magenta rubber patch just ahead of it at the foot of the stand's wall; the doorway in the centre with the flag visible inside.
+- `c2d_tp` 3520: the Clear standing on the patch (magenta ring) at the foot of the wall, the jet trail's cyan column beside it.
+- `c2d_tp` 4000: the Clear in the air against the stand's wall face, between the magenta patch below and the doorway above, the jet trail's cyan column beside the patch.
+- `c2d_pov` 4100: the doorway's outer frame fills most of the view, the corridor, the flag on its stand and the far (v−) doorway beyond it.
