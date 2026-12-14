@@ -134,6 +134,36 @@ std::optional<std::uint8_t> parseSlot(std::string const& text) {
     return static_cast<std::uint8_t>(*n);
 }
 
+/// \brief Applies a `--voice-timer` marks field (SceneScript::offense_timers' grammar) to `row`.
+/// \return false for an empty field, an unknown or repeated token, `dead` together with a
+///   `flag<t>`, or a team out of 0..k_max_teams.
+bool parseVoiceTimerMarks(std::string_view text, HudVoiceTimer& row) {
+    if (text.empty()) return false;
+    std::vector<std::string_view> seen;
+    for (std::string_view const token : splitOnChar(text, ',')) {
+        if (std::ranges::find(seen, token) != seen.end()) return false;
+        bool const is_flag = token.size() == 5 && token.starts_with("flag");
+        if (token == "bright") {
+            row.bright = true;
+        } else if (token == "dim") {
+            row.blink_off = true;
+        } else if (token == "dead") {
+            if (row.mark != render::SpectatorStatus::k_none) return false;
+            row.mark = render::SpectatorStatus::k_dead;
+        } else if (is_flag) {
+            char const digit = token[4];
+            if (digit < '0' || digit - '0' > k_max_teams) return false;
+            if (row.mark != render::SpectatorStatus::k_none) return false;
+            row.mark = render::SpectatorStatus::k_flag;
+            row.flag_team = static_cast<std::uint8_t>(digit - '0');
+        } else {
+            return false;
+        }
+        seen.push_back(token);
+    }
+    return true;
+}
+
 /// \brief Parses one `--voice-timer` value onto `script` (SceneScript::offense_timers' grammar).
 /// \return false when `text` is malformed or its side already holds two rows.
 bool parseVoiceTimer(std::string_view text, SceneScript& script) {
@@ -145,7 +175,7 @@ bool parseVoiceTimer(std::string_view text, SceneScript& script) {
         start = colon + 1;
     }
     fields.emplace_back(text.substr(start));
-    if (fields.size() != 4) return false;
+    if (fields.size() != 4 && fields.size() != 5) return false;
     std::vector<HudVoiceTimer>* rows = nullptr;
     if (fields[0] == "offense") {
         rows = &script.offense_timers;
@@ -167,6 +197,7 @@ bool parseVoiceTimer(std::string_view text, SceneScript& script) {
     row.what = fields[2];
     row.remaining_ns = *seconds * 1'000'000'000;
     row.alpha = *seconds == 0 ? 0.5f : 1.0f;
+    if (fields.size() == 5 && !parseVoiceTimerMarks(fields[4], row)) return false;
     rows->push_back(std::move(row));
     return true;
 }
