@@ -45,14 +45,23 @@ All 1536x1080, config dir `generated/advent/09/config`, HUD `keys`.
 
 | name | scene | track | recording ms | raw length |
 |---|---|---|---|---|
-| `c1a` | `s1a` | `s1_tp` | 0–2300 | not yet measured |
-| `c1b` | `s1b` | `s1_tp` | 0–2900 | not yet measured |
-| `c1c` | `s1c` | `s1_tp` | 0–4300 | not yet measured |
-| `c1d` | `s1d` | `pov` | 0–6100 | not yet measured |
-| `c1e` | `s1e` | `pov` | 0–6100 | not yet measured |
+| `c1a` | `s1a` | `s1_tp` | 0–2300 | 2.317 s |
+| `c1b` | `s1b` | `s1_tp` | 0–2900 | 2.917 s |
+| `c1c` | `s1c` | `s1_tp` | 0–4300 | 4.317 s |
+| `c1d` | `s1d` | `pov` | 0–6100 | 6.117 s |
+| `c1e` | `s1e` | `pov` | 0–6100 | 6.117 s |
 
-`s1_tp` follows the Clear from behind its right shoulder (eye 1500,−7000,4000, look point 0,20000,8000, fov 70), looking 8.5° up at the doorway; the same track serves 1a–1c so the clips differ only in the chassis.
+`s1_tp` follows the Clear from behind its right shoulder (eye 1500,−7000,4000, look point 0,20000,8000, fov 70), looking up at the doorway; the same track serves 1a–1c so the clips differ only in the chassis. The eye is 5 m up rather than 4 m: at 4 m the Clear's shoulders sat below the frame behind the key caps (framing fallback).
 
 ## Stills
 
-To be extracted with `ffmpeg -ss` (raw ms = recording ms) once the captures exist: `c1a` 400 and 1580, `c1b` 1580, `c1c` 2500 and 3570, `c1d` 1000 and 5380, `c1e` 900 and 5390.
+Extracted with `ffmpeg -ss` from the 4 m-eye captures (raw ms = recording ms):
+- `c1a` 400: the doorway in the upper half, the F badge row lit; the Clear only as a sliver behind the key caps (hence the 5 m eye).
+- `c1a` 1580: the burst fills the doorway, inside its frame.
+- `c1b` 1580: the grenade glowing inside the doorway, no burst at the wall.
+- `c1c` 2500: the sticky grenade on the corridor wall inside the doorway, no burst.
+- `c1c` 3570: the burst on that wall, inside the doorway frame.
+- `c1d` 1000: the hovering mine just ahead in the doorway, the Clear on the hill beyond.
+- `c1d` 5380: the Clear in the doorway at the mine, the burst lighting the corridor.
+- `c1e` 900: the hill and the Clear; the ground mine is below the frame (the view is level from 900).
+- `c1e` 5390: the burst at the Clear in the doorway.
