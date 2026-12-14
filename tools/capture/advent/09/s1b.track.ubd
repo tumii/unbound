@@ -1,0 +1,5 @@
+# s1b.track.ubd: scene s1b as s1_tp until rec 1700, then a cut to a fixed eye in the stand's open centre
+# (local u -3 m, v +3 m, 2.2 m over the floor) looking down the opposite corridor at the bouncy's burst
+# point, high under its deck; the grenade crosses the centre and bursts in view.
+follow  @0 0 eye 1500,-5000,3000 at 1500,20000,5600 fov 70
+pose    @1700 eye 125077,216094,113000 at 134350,209666,117952 fov 70
