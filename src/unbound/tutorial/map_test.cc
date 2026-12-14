@@ -893,6 +893,15 @@ TEST(TutorialMapLegsTest, PillarBsTubeClosesItsWestHalfAboveTheStopperAndLeavesT
     EXPECT_FALSE(solidAt(sx, sy, k_top_z + 1.0)) << "south stays open below the stopper top";
 }
 
+TEST(TutorialMapLegsTest, PillarBsTubeRisesAtLeastTwiceAsHighOverTheTopAsItsStopper) {
+    Pillar const& b = k_pillars[1];
+    // 75 degrees lies in the stopper's sweep and outside the tube's; 180 inside the tube's.
+    double const stopper_rise = rimTopAt(b, 75.0) - k_top_z;
+    double const tube_rise = rimTopAt(b, 180.0) - k_top_z;
+    ASSERT_GT(stopper_rise, 1.0) << "setup: B has a stopper";
+    EXPECT_GE(tube_rise, 2.0 * stopper_rise);
+}
+
 TEST(TutorialMapLegsTest, NothingButPillarAStandsWithinOneAndAHalfMetresOfTheRideFace) {
     std::vector<StructurePrimitive> const walls = legAWalls();
     ASSERT_EQ(walls.size(), 1U);
