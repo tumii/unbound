@@ -70,6 +70,193 @@ Framing fallbacks (only when a still shows the fault):
 
 Framing fallbacks applied: s1d_tp eye z 155000 and look z 128000 (door clipped at the top edge with the base geometry).
 
+## Speed spans (`c1b_pov`, raw ms, computed; ramps at their average speed)
+
+| raw span | recording span | speed |
+|---|---|---|
+| 0–3300 | 0–3300 | 100 % |
+| 3300–3367 | 3300–3400 | ramp to 200 % |
+| 3367–4367 | 3400–5400 | 200 % |
+| 4367–4434 | 5400–5500 | ramp to 100 % |
+| 4434–5334 | 5500–6400 | 100 % |
+
+The release (recording 2990) falls at raw 2990, the hit (3740) at raw 3537, the kill (5740) at raw 4733.
+
+## F badge
+
+The lit F badge in the `weapons` element's arm row, as a pixel rectangle `x,y,w,h` in the 1536x1080 frame, for L-08-asm's `boxes`: `1324,1038,22,20` including the anti-aliased rim (white core `1325,1039,20,18`), equal in `c1a_pov` at raw 2350 and `c1b_pov` at raw 2000.
+
+## Stills
+
+| capture | raw ms | shows | verdict |
+|---|---|---|---|
+| `c1a_pov` | 300 | FIRE and F lit together, the frame gray except the F badge | holds (art critic, orchestrator) |
+| `c1a_pov` | 900 | the sticky leaving while the launcher stays in hand, the frame in colour | holds |
+| `c1a_tp` | 300 | the same gray-out in third person | holds |
+| `c1a_in` | 1740 | a burst at the stand with the heavy on it | holds |
+| `c1a_in` | 3750 | the heavy stopped nearer the camera, the stand empty (at raw 3500 the fourth burst's dome still covers it) | holds |
+| `c1b_pov` | 400 | the frame gray except the F badge | holds |
+| `c1b_pov` | 1500 | F held, no heavy visible through the +axis lower door | holds |
+| `c1b_pov` | 2950 | the HoF visible in or at the door, F still lit | holds |
+| `c1b_pov` | 4733 | the burst on the HoF | holds |
+| `c1c` | 2400 | three suits and three placed deployables on the deck | holds |
+| `c1d_pov` | 1600 | the flag cloth below the crosshair (the pole foot passes at about 1000) | holds |
+| `c1d_tp` | 200 | the upper door in the upper part of the frame and the slope below it | holds |
+| `c1d_tp` | 2000 | the flag in the air between the door and the camera | holds |
+| `c1d_tp` | 4400 | the flag lying on the slope in the lower part of the frame | holds |
+
+In every third-person still the named suit is in frame and not hidden by the key caps.
+
+# Point 2 and 3c: grab and return (scenes 2a–2c), the rail on the arm (scene 3c)
+
+`flag.sh` builds them; `FLAG_CHECKS_ONLY=1` stops after the checks. The time rule above holds.
+
+## Scenes
+
+Agent 0 in every scene is a team-2 medium on its default loadout (`disc_launcher_m` in hand) at (−195620, −128470), `look:21.74,0@0`, `move:f:2500@4300` (`s2a` alone adds `look:12.74,-30@4000`: the heading 9° right of the flag, the view pitched 30° down, so the flag stands about 9° left of centre; the 12° look left the flag high on the left with no claw in frame), with `--shield 0` (shield 0, regen gate closed from placement) and low armour. Agent 1, "thr", is s1d's flag thrower: it throws the team-1 flag at 860, and the flag rests on the slope at (−188190, −125507, 106810).
+
+| scene | medium | agent 2 | what happens |
+|---|---|---|---|
+| `s2a` | `--armor 20`: armour 300 | none | the arm grabs the flag at 5230 (trace tick 8240); shield 0 until regen starts |
+| `s2b` | `--armor 20` | "def", team-1 light (`loadout=1`, disc launcher) at (−190967, −145313) | one disc at 5450 kills at 5600 (27 projectile + 292 explosion); the flag rests at (−187109, −123944, 107131) from 5620; def walks onto it and returns it at 8430 |
+| `s2c` | `--armor 20` | "run", team-1 light carrying the team-2 flag, from (−185412, −105700), revolver in hand | five rounds from 5450, 300 ms apart, kill at 6660 (four of 64, one of 49); the flag rests at (−178581, −122199, 107606); run steps onto it and it stays `dropped`; run throws the team-2 flag at 8220, and the team-1 flag goes home on that tick; regrab at 9680 |
+| `s3c` | `--armor 30`: armour 450 | "rail", team-1 light with the railgun on its arm, at (−190967, −145313) | slug 1 at 5450 deals 279 (armour 176); slug 2 at 7050 kills at 7060; the flag rests at (−176333, −121631, 107982) from 7080; rail walks within 0.06 m of it at 11150, and it stays `dropped` |
+
+## Checks
+
+Exact trace lines (`scene08_expect_trace`):
+
+| scene | line |
+|---|---|
+| `s2a` | `agent 0 2 -195620 -128470 110455 38 -31 -46 300 0 2000 3 disc_launcher_m 4 grenade 0 0 0 0 0 0 0` (at 4000: shield 0 after 4 s, the gate closed at placement) |
+| `s2a` | `event flag grabbed 0 1 2` |
+| `s2b` | `event damage 2 0 292 explosion` |
+| `s2b` | `event death 2 0` |
+| `s2b` | `flag 0 1 dropped 0 -187109 -123944 107131` |
+| `s2b` | `event flag returned 2 1 1` |
+| `s2c` | `agent 0 2 -179877 -122395 107420 8104 1121 1138 49 0 2000 3 disc_launcher_m 1 flag 0 0 0 0 0 0 0` (at 6500) |
+| `s2c` | `event damage 2 0 49 projectile` |
+| `s2c` | `flag 0 1 dropped 0 -178581 -122199 107606` |
+| `s2c` | `event flag thrown 2 2 1` |
+| `s2c` | `flag 1 2 dropped 0 -175283 -124536 106775` |
+| `s2c` | `event flag grabbed 2 2 1` (the runner takes the team-2 flag again) |
+| `s3c` | `agent 0 2 -187842 -124238 107361 7394 4100 -1915 176 0 2000 3 disc_launcher_m 1 flag 0 0 0 0 0 0 0` (at 5500) |
+| `s3c` | `event damage 2 0 176 projectile` |
+| `s3c` | `flag 0 1 dropped 0 -176333 -121631 107982` |
+
+Negative check: `s3c`'s trace has no line starting `event flag grabbed 2 `; otherwise `flag: scene s3c: unexpected grab`.
+
+## Captures and raw lengths
+
+All 1536x1080, config `config`.
+
+| name | scene | track | rec ms | HUD | expected raw | measured raw | key moments (raw ms) |
+|---|---|---|---|---|---|---|---|
+| `c2a_pov` | `s2a` | `s2a_pov` | 4000–6200 | `keys` | 2634 | 2667 | grab 1407 |
+| `c2a_tp` | `s2a` | `s2a_tp` | 4000–6200 | `keys` | 2634 | 2667 | grab 1407 |
+| `c2b` | `s2b` | `s2b` | 5300–8700 | `no` | 3400 | 3417 | kill 290, return 3120 |
+| `c2c` | `s2c` | `s2c` | 5300–9900 | `no` | 4600 | 4617 | kill 1350, throw 2910, regrab 4370 |
+| `c3c_pov` | `s3c` | `s3c_pov` | 5300–7400 | `keys` | 2100 | 2117 | slug 1 150, slug 2 1750 |
+| `c3c` | `s3c` | `s3c` | 5300–11400 | `no` | 4466 | 4483 | kill 1750, walk-over 4206 |
+
+## Speed spans (raw ms, computed; ramps at their average speed)
+
+`c2a_pov` and `c2a_tp`:
+
+| raw | recording | speed |
+|---|---|---|
+| 0–940 | 4000–4940 | 100 % |
+| 940–1207 | 4940–5140 | ramp to 50 % |
+| 1207–1807 | 5140–5440 | 50 % |
+| 1807–2074 | 5440–5640 | ramp to 100 % |
+| 2074–2634 | 5640–6200 | 100 % |
+
+`c3c`:
+
+| raw | recording | speed |
+|---|---|---|
+| 0–2100 | 5300–7400 | 100 % |
+| 2100–2233 | 7400–7600 | ramp to 200 % |
+| 2233–3733 | 7600–10600 | 200 % |
+| 3733–3866 | 10600–10800 | ramp to 100 % |
+| 3866–4466 | 10800–11400 | 100 % |
+
+## Pointer rows
+
+Pixel rectangles `x,y,w,h` in the 1536x1080 frame, the row's lit label box with its anti-aliased rim, for L-08-asm:
+- flag row (`c2a_pov` at raw 1800): `1344,1028,182,36`; the flag row is not lit there (the lit box stays on row 3).
+- rail row (`c3c_pov` at raw 400): `1344,1028,182,36`.
+
+## Stills
+
+| capture | raw ms | should show | verdict |
+|---|---|---|---|
+| `c2a_pov` | 700 | the flag lying ahead on the slope | holds weakly: the flag cloth is mostly behind the first-person launcher |
+| `c2a_pov` | 1300 | the arm's claw reaching for the flag in the frame (inside the x0.5 span) | no claw with either look: the utility arm stays raised overhead at the grab and never reaches down to the flag (arm reach, outside this scene); fallback look `12.74,-30@4000` kept for the closer approach |
+| `c2a_pov` | 1800 | the weapons element showing the flag row | holds (the row is not lit) |
+| `c2a_tp` | 1407 | the medium in profile, the suit not hidden by the key caps | the arm raised overhead, not reaching the flag; flag picked up |
+| `c2b` | 290 | the disc burst on the medium, the defender in frame | holds |
+| `c2b` | 3000 | the defender beside the flag on the ground | holds |
+| `c2c` | 1450 | the medium falling, the runner in frame | holds |
+| `c2c` | 3200 | the thrown flag in flight or on the ground beside the runner | holds |
+| `c3c_pov` | 400 | the railgun row in the weapons element, the medium ahead | holds |
+| `c3c` | 1600 | the rail light in the right part of the frame, the medium in the left part, both clear of the building | holds |
+| `c3c` | 4206 | the light standing over the flag on the ground | holds |
+
+## Camera of `c3c`
+
+`s3c.track.ubd`: `pose @0 eye -205768,-119804,132000 at -183650,-133472,108000 fov 70`. The eye sits 26 m north-west of the midpoint of the shooter–drop line, along its perpendicular, about 10 m over the ground, on the side away from the team-1 building; the building lies behind the shooter as background. The fov is horizontal: at 1536x1080 the half-angles are 35° and 26.2°. The shooter is about 28.2° right of centre (x about 1356), the drop about 28.2° left (x about 180); the light walks from right to left.
+
+Fallback for this eye, should the shooter or the drop be cut at an edge: move the eye 6 m further out to (−210872, −116650), z 132000; if that puts it in terrain, z 140000.
+
+Fallbacks applied:
+- `s2b`: subject cut at the frame edge (the track fov is horizontal, so at fov 70 the half-angle is 35°, not 44.9°): eye moved 6 m back along the look line to (−167000, −134600, 115000); look point unchanged.
+- `s3c`: replaced by the planner's revised geometry (the slab hid the shooter after both fallbacks).
+
+# Point 3a and 3b: the arm key selects a light weapon, ballistic guidance (scenes 3a, 3b)
+
+`weapon.sh` builds them; `WEAPON_CHECKS_ONLY=1` stops after the checks. The time rule above holds. `c3a` is measured on the first shoot; `c3b_pov` on the shoot of the rewritten `s3b`.
+
+## Scenes
+
+- `s3a` (ctf, team 1 CORE and team 2 DEEP; MERC is not shown, as every team mode has two teams): six suits stand 4 m apart on the team-1 bridge deck at P(30), P(34), ..., P(50), facing the deck's right normal (yaw −35.36°, pitch +3°), each with a different small weapon on its arm. The ego light (agent 0) taps the arm key at 300 (`throw_hold` and `switch:5`), so the F badge lights and `chaingun_s` is current, and fires it from 900.
+
+| agent | suit | team | arm weapon | fire input | fired |
+|---|---|---|---|---|---|
+| 0 (ego) | light | 1 | `chaingun_s` | `fire_hold:4000@900` | `bullet_light` |
+| 1 | medium | 2 | `disc_launcher_s` | `fire` taps from 750, step 700 | `disc` |
+| 2 | heavy | 1 | `shuriken_launcher_s` | taps from 900 | `disc` |
+| 3 | light | 2 | `impaler_s` | `fire_hold:4000@1050` | `bolt` |
+| 4 | medium | 1 | `imploder_s` | `fire_hold:4000@1200` | `bolt` |
+| 5 | heavy | 2 | `grenade_launcher_s` | taps from 1350 | `launcher_grenade` |
+
+- `s3b` (ctf): the team-2 medium stands at the centre of bridge 2, (−88870, −66679) on the deck at z 99963, selects the arm's `grenade_launcher_s` at 0, switches the laser on at 300 and looks yaw −75, pitch −8. From 1500 to 9500 the view sweeps (`scene08_sweep`, smoothstep-eased) to yaw −35 at the same pitch, and it fires every 0.7 s from 1700 to 9400 (twelve shots, `--until 12500`). The mark recedes from 91 m to 152 m out on the ground beside the bridge and the crosshair rises. Shots 0 to 8 land on the mark 1350–1720 ms after their fire; shots 9 to 11 are out of reach and burst in the air exactly 2000 ms after their fire (the hard fuse). The medium never moves.
+
+## Checks
+
+Exact trace lines (`scene08_expect_trace`):
+
+| scene | line |
+|---|---|
+| `s3a` | `agent 0 1 -104642 -88532 99963 0 0 0 500 500 1000 5 chaingun_s 3 weapon 0 0 0 0 0 0 0` |
+| `s3b` | `event explosion 0 0 launcher_grenade -65434 -153719 89187` (first shot on the ground) |
+| `s3b` | `event explosion 0 8 launcher_grenade -5366 -142964 85971` (last shot on the ground) |
+| `s3b` | `event explosion 0 9 launcher_grenade 13111 -148339 87385` (first air burst) |
+| `s3b` | `agent 0 2 -88870 -66679 99963 0 0 0 1500 500 2000 5 grenade_launcher_s 4 weapon 0 0 0 0 0 0 0` (the medium never moves) |
+
+Timing check on `s3b.trace`: for k = 0 … 11 the scene time of `event explosion 0 k launcher_grenade` minus that of `event fire 0 k launcher_grenade` is below 2000 ms for k ≤ 8 and equal to 2000 ms for k ≥ 9 (scene time = 10 × the number of `tick` lines up to the event's block), otherwise `weapon: scene s3b: shot <k> burst at <dt> ms`.
+
+Pattern checks on `s3a.trace`: `^event fire <i> [0-9]+ <body>$` for each agent (bodies `bullet_light`, `disc`, `disc`, `bolt`, `bolt`, `launcher_grenade`), otherwise `weapon: scene s3a: no <body> fire by agent <i>`. Negative check: no line starting `event damage `, otherwise `weapon: scene s3a: unexpected damage`.
+
+## Captures and raw lengths
+
+All 1536x1080, config `config`.
+
+| name | scene | track | rec ms | HUD | expected raw | measured raw | key moments (raw ms) |
+|---|---|---|---|---|---|---|---|
+| `c3a` | `s3a` | `s3a` | 500–4500 | `no` | 4000 | 4016 | |
+| `c3b_pov` | `s3b` | `s3b_pov` | 1000–10800 | `keys` | 7784 | 7800 | shot 0 fired 700, its burst 2050; double speed 2200–4284; shot 9 (first out of reach) fired 4984; its air burst 6984; shot 10's air burst 7684 |
+
 ## Speed spans (`c3b_pov`, recording ms; ramps at their average speed)
 
 | recording | speed |
@@ -81,10 +268,6 @@ Framing fallbacks applied: s1d_tp eye z 155000 and look z 128000 (door clipped a
 | 7300–10800 | 100 % |
 
 Expected raw = (3200 − 1000) + 67 + (7200 − 3300) / 2 + 67 + (10800 − 7300) = 7784.
-
-## F badge
-
-`c3a` has no HUD and `c3b_pov` is first person with the keys HUD; no badge rectangle is measured for point 3.
 
 ## Camera of `c3a`
 
@@ -98,17 +281,19 @@ Fallbacks applied: none needed (no suit cut at the right edge at raw 800 and 320
 
 ## Stills
 
-Verdicts for `c3a` are from the first shoot; the `c3b_pov` stills are not taken.
+Verdicts for `c3a` are from the first shoot; those for `c3b_pov` are from the art critic on the real capture.
 
 | capture | raw ms | should show | verdict |
 |---|---|---|---|
 | `c3a` | 800 | at least four suits in frame, firing to the right | holds |
 | `c3a` | 3200 | the last two suits in frame, firing | holds |
-| `c3b_pov` | 600 | the laser mark on the ground off the bridge, the crosshair raised above centre with its link line | not taken |
-| `c3b_pov` | 2050 | the first burst at the laser's end | not taken |
-| `c3b_pov` | 4900 | the crosshair higher than at 600, still with its centre tick | not taken |
-| `c3b_pov` | 5000 | the X in place of the centre tick | not taken |
-| `c3b_pov` | 6984 | the burst in the air short of the laser's end | not taken |
+| `c3b_pov` | 600 | the laser mark on the ground off the bridge, the crosshair raised above centre with its link line | holds: the ladder top is 78 px above the centre tick, on the laser end |
+| `c3b_pov` | 2150 | the first burst at the laser's end (the dome shows 2100–2283) | burst beside the dot, not on it (known, see below): about 50 px right of the laser dot |
+| `c3b_pov` | 4900 | the crosshair higher than at 600, still with its centre tick | holds: the top is 30 px higher than at 600, the tick present |
+| `c3b_pov` | 5000 | the X in place of the centre tick | holds: the X is crisp at the laser end; the whole crosshair shaft pops 25 px up for 3 frames at 5000–5033 (pre-existing) |
+| `c3b_pov` | 7116 | the burst in the air short of the laser's end (the sphere shows about 7066–7266) | the sphere is about 50 px right of the X at the same height |
+
+Known (accepted by the developer): with a continuous sweep and fire all the while, each round lands where the dot was at launch, 50–150 px right of the current dot (the view turns left). Shots 7 and 8 (fired 3917 and 4284) land as ground domes after the X shows at 4984. The crosshair rises 4 px in raw 0–3267 and 32 px in 3267–4983. The view turns left (SSE to ESE), not right.
 
 # Point 4 and the design note (ubd_tutorial)
 
@@ -236,7 +421,7 @@ Fallback for `c_coda_tp`, not applied: raise the eye to z 165000 if terrain or t
 
 `lesson.json` holds the title card, 18 segments (the splits and the design card), the summary and a one-entry coda; no outro.
 
-- Expected length: 85798 ms (88797 before point 3: `c3a_pov` dropped, −2399; `c3b_pov` out_ms 8300 to 7700 with its in 100 kept, −600; 90080 after points 1 and 2 - 1283: `c4_pov` out_ms 4983 to 3000, design card 4800 to 5500). Computed from the segment spans; `lesson.py 08 --dry-run` prints no `total_ms`, so the render measures it.
+- Expected length: 85798 ms: 88797 − 2399 (`c3a_pov` dropped) − 600 (`c3b_pov` out_ms 8300 to 7700) = 85798. The 88797 is 90080 after points 1 and 2 − 1283 (`c4_pov` out_ms 4983 to 3000, design card 4800 to 5500). Computed from the segment spans; `lesson.py 08 --dry-run` prints no `total_ms`, so the render measures it.
 - Render, from the main checkout after the six 08 scripts have run:
 
 ```sh

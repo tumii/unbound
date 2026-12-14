@@ -63,7 +63,7 @@ for k in $(seq 0 11); do
         $1 == "event" && $2 == "fire" && $3 == 0 && $4 == k && $5 == "launcher_grenade" { f = n }
         $1 == "event" && $2 == "explosion" && $3 == 0 && $4 == k && $5 == "launcher_grenade" { e = n }
         END { if (f == "" || e == "") print -1; else print 10 * (e - f) }' "$scene08_out/s3b.trace")
-    if (( k <= 8 )) && (( dt < 0 || dt >= 2000 )) || (( k >= 9 )) && (( dt != 2000 )); then
+    if { (( k <= 8 )) && (( dt < 0 || dt >= 2000 )); } || { (( k >= 9 )) && (( dt != 2000 )); }; then
         echo "weapon: scene s3b: shot $k burst at $dt ms" >&2
         exit 1
     fi
@@ -80,7 +80,7 @@ if grep -q '^event damage ' "$scene08_out/s3a.trace"; then
     echo "weapon: scene s3a: unexpected damage" >&2
     exit 1
 fi
-echo "weapon: all eight exact checks, the twelve s3b burst timings, six fire checks and the no-damage check pass"
+echo "weapon: all five exact checks, the twelve s3b burst timings, six fire checks and the no-damage check pass"
 
 if [[ "${WEAPON_CHECKS_ONLY:-0}" == 1 ]]; then
     exit 0
