@@ -6,11 +6,13 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <numbers>
 #include <optional>
+#include <random>
 #include <span>
 #include <vector>
 
@@ -2027,6 +2029,159 @@ TEST(ShoulderPassClearance, EveryShoulderExhaustBetweenForwardAndForwardDownIsCl
         }
         EXPECT_EQ(shoulders, 2);
         EXPECT_EQ(failures, 0);
+    }
+}
+
+/// \brief A seeded uniform draw in `[lo, hi)` from the raw engine bits (portable across
+///   standard libraries, unlike `std::uniform_real_distribution`).
+double draw(std::mt19937_64& rng, double lo, double hi) {
+    double const u = static_cast<double>(rng() >> 11U) * 0x1.0p-53;
+    return lo + ((hi - lo) * u);
+}
+
+/// \brief `v` rotated by `angle` about the unit `axis` (Rodrigues).
+Vec3<double> rotated(Vec3<double> const& v, Vec3<double> const& axis, double angle) {
+    double const c = std::cos(angle);
+    double const s = std::sin(angle);
+    return (v * c) + (cross(axis, v) * s) + (axis * (dot(axis, v) * (1.0 - c)));
+}
+
+/// \brief A random unit vector, uniform on the sphere.
+Vec3<double> randomUnit(std::mt19937_64& rng) {
+    double const z = draw(rng, -1.0, 1.0);
+    double const a = draw(rng, 0.0, 2.0 * std::numbers::pi);
+    double const r = std::sqrt(1.0 - (z * z));
+    return {r * std::cos(a), r * std::sin(a), z};
+}
+
+/// \brief One posed case of `thrusterFiring`'s inputs.
+struct PosedCase {
+    std::vector<ThrusterPodInput> pods;
+    Vec3<double> heading;
+    Vec3<double> exhaust;
+    bool lit = true;
+};
+
+/// \brief A body yaw and tilt (up to 0.6 rad) applied to the rest pods, a bone tilt (up to
+///   0.35 rad) per pod, a small centre offset, an exhaust biased down in half the cases and unlit
+///   in about 10 %.
+PosedCase posedCase(suit::SuitType suit, std::mt19937_64& rng) {
+    double const yaw = draw(rng, -std::numbers::pi, std::numbers::pi);
+    double const tilt_dir = draw(rng, -std::numbers::pi, std::numbers::pi);
+    Vec3<double> const tilt_axis{std::cos(tilt_dir), std::sin(tilt_dir), 0.0};
+    double const tilt = draw(rng, 0.0, 0.6);
+    Vec3<double> const z_axis{0.0, 0.0, 1.0};
+    auto const body = [&](Vec3<double> const& v) {
+        return rotated(rotated(v, z_axis, yaw), tilt_axis, tilt);
+    };
+    PosedCase out;
+    out.heading = rotated(Vec3<double>{0.0, 1.0, 0.0}, z_axis, yaw);
+    for (ThrusterGeometry const& g : suitThrusters(suit)) {
+        Vec3<double> const bone_axis = randomUnit(rng);
+        double const bone = draw(rng, 0.0, 0.35);
+        auto const posed = [&](Vec3<double> const& v) { return rotated(body(v), bone_axis, bone); };
+        Vec3<double> const offset{draw(rng, -30.0, 30.0), draw(rng, -30.0, 30.0),
+                                  draw(rng, -30.0, 30.0)};
+        out.pods.push_back({.center_mm = body(centreOf(g)) + offset,
+                            .right = posed({1.0, 0.0, 0.0}),
+                            .forward = posed({0.0, 1.0, 0.0}),
+                            .up = posed({0.0, 0.0, 1.0})});
+    }
+    Vec3<double> e = randomUnit(rng);
+    if (draw(rng, 0.0, 1.0) < 0.5) e.z = -std::abs(e.z) - 1.0;
+    out.exhaust = normalized(e);
+    out.lit = draw(rng, 0.0, 1.0) >= 0.1;
+    return out;
+}
+
+/// \brief `thrusterFiring`'s result rebuilt from `thrusterPodAllows` by the header's rules 1-3.
+std::array<ThrusterFire, k_max_thrusters> firingByTheRules(suit::SuitType suit,
+                                                           ThrusterClearance const& clearance,
+                                                           PosedCase const& c,
+                                                           MilliMeterF64 length) {
+    std::array<ThrusterFire, k_max_thrusters> out{};
+    std::span<ThrusterPodInput const> const pods = c.pods;
+    std::size_t const n = pods.size();
+    auto const ok = [&](std::size_t i, Vec3<double> const& v) {
+        return thrusterPodAllows(suit, clearance, pods, i, v, length);
+    };
+    if (!c.lit) {
+        Vec3<double> const a = k_thruster_idle_axis;
+        for (std::size_t i = 0; i < n; ++i) {
+            out[i] = {(pods[i].right * a.x) + (pods[i].forward * a.y) + (pods[i].up * a.z), false};
+        }
+        return out;
+    }
+    std::array<bool, k_max_thrusters> in_e{};
+    std::size_t e_count = 0;
+    for (std::size_t i = 0; i < n; ++i) {
+        in_e[i] = ok(i, c.exhaust);
+        e_count += in_e[i] ? 1 : 0;
+    }
+    for (std::size_t i = 0; i < n; ++i) out[i] = {c.exhaust, in_e[i]};
+    if (e_count >= k_thruster_min_firing) return out;
+    Vec3<double> const hf = c.heading;
+    std::array<Vec3<double>, 3> const h = {Vec3<double>{hf.y, -hf.x, 0.0}, hf,
+                                           Vec3<double>{0.0, 0.0, 1.0}};
+    struct Member {
+        Vec3<double> m;
+        double share;
+        std::size_t cov;
+    };
+    std::vector<Member> members;
+    for (Vec3<double> const& ha : h) {
+        double const ca = dot(c.exhaust, ha);
+        if (std::abs(ca) < k_thruster_split_min_share) continue;
+        Member mem{ca < 0.0 ? ha * -1.0 : ha, std::abs(ca), 0};
+        for (std::size_t j = 0; j < n; ++j) mem.cov += ok(j, mem.m) ? 1 : 0;
+        members.push_back(mem);
+    }
+    for (std::size_t i = 0; i < n; ++i) {
+        if (in_e[i]) continue;
+        std::optional<std::size_t> best;
+        for (std::size_t a = 0; a < members.size(); ++a) {
+            if (!ok(i, members[a].m)) continue;
+            if (!best || members[a].cov < members[*best].cov ||
+                (members[a].cov == members[*best].cov && members[a].share > members[*best].share)) {
+                best = a;
+            }
+        }
+        if (best) out[i] = {members[*best].m, true};
+    }
+    return out;
+}
+
+bool bitwiseEqual(Vec3<double> const& a, Vec3<double> const& b) {
+    return std::bit_cast<std::uint64_t>(a.x) == std::bit_cast<std::uint64_t>(b.x) &&
+           std::bit_cast<std::uint64_t>(a.y) == std::bit_cast<std::uint64_t>(b.y) &&
+           std::bit_cast<std::uint64_t>(a.z) == std::bit_cast<std::uint64_t>(b.z);
+}
+
+TEST(ThrusterFiringTest, PosedInputsFollowTheRulesOverPodAllowsBitForBit) {
+    MilliMeterF64 const length{k_thruster_flame_length};
+    constexpr int k_cases = 20000;
+    for (suit::SuitType const suit : k_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        ThrusterClearance const clearance = buildThrusterClearance(suit, length);
+        std::mt19937_64 rng{0x5eedU + static_cast<std::uint64_t>(suit)};
+        int member_path = 0;
+        int mismatches = 0;
+        for (int n = 0; n < k_cases; ++n) {
+            PosedCase const c = posedCase(suit, rng);
+            auto const got =
+                thrusterFiring(suit, clearance, c.pods, c.heading, c.exhaust, c.lit, length);
+            auto const want = firingByTheRules(suit, clearance, c, length);
+            bool member = false;
+            for (std::size_t i = 0; i < k_max_thrusters; ++i) {
+                if (want[i].firing && !bitwiseEqual(want[i].axis, c.exhaust)) member = true;
+                if (got[i].firing != want[i].firing || !bitwiseEqual(got[i].axis, want[i].axis)) {
+                    if (++mismatches <= 5) ADD_FAILURE() << "case " << n << " orb " << i;
+                }
+            }
+            member_path += member ? 1 : 0;
+        }
+        EXPECT_EQ(mismatches, 0);
+        EXPECT_GT(member_path, 0) << "no case reached the member path (rule 3)";
     }
 }
 
