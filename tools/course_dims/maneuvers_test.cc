@@ -175,6 +175,35 @@ TEST(RunScriptedTest, AControllerReproducingADiscPlanGivesRunManeuversSamples) {
     EXPECT_EQ(scripted, runManeuver(map(), m));
 }
 
+TEST(RunScriptedTest, AnAirborneDiscShotAimsBehindTheFeetOfTheStateBeforeTheShot) {
+    Maneuver m;
+    m.feet_x_mm = k_platform_edge_x_mm - k_takeoff_setback_mm;
+    m.feet_z_mm = k_platform_top_mm;
+    m.max_ticks = 300;
+    m.plan.disc = true;
+    m.plan.jump_tick = 5;
+    m.plan.fire_tick = 20;
+    m.plan.aim_behind_mm = 1000;
+    std::optional<Sample> first;
+    std::vector<Sample> const scripted =
+        runScripted(map(), m, [&](std::int32_t t, Sample const& last) {
+            if (t == 0) first = last;
+            PlayerInputState in = planInput(m, t);
+            if (t == m.plan.fire_tick)
+                in.controls.aim_target = Vec3Point<ExactLength>{
+                    exactLengthFromMm(last.x_mm - m.plan.aim_behind_mm),
+                    exactLengthFromMm(last.y_mm), exactLengthFromMm(first->z_mm)};
+            in.intents.fire_pressed = t == m.plan.fire_tick;
+            in.controls.fire_held = t == m.plan.fire_tick;
+            return in;
+        });
+    std::vector<Sample> const planned = runManeuver(map(), m);
+    ASSERT_GT(planned.size(), static_cast<std::size_t>(m.plan.fire_tick));
+    EXPECT_FALSE(planned[static_cast<std::size_t>(m.plan.fire_tick)].grounded)
+        << "the shot is fired in the air";
+    EXPECT_EQ(scripted, planned);
+}
+
 TEST(RunScriptedTest, AnAirborneStartIsSampledAtThePlacedFeetAndVelocity) {
     Maneuver m;
     m.feet_x_mm = k_climb_spot_x_mm;
@@ -242,6 +271,21 @@ TEST(MeasureSuitTest, BestDiscPlanReproducesAndBeatsTheCorners) {
     }
 }
 
+TEST(MeasureSuitTest, BestDiscPlanIsOneOfTheSearchedAirborneShots) {
+    for (suit::SuitType const suit : k_suits) {
+        FlightPlan const plan = measureSuit(map(), suit).disc_plan;
+        EXPECT_TRUE(plan.disc);
+        EXPECT_GT(plan.fire_tick, plan.jump_tick);
+        std::array<std::int32_t, 5> const jumps = {0, 5, 10, 20, 30};
+        std::array<std::int32_t, 7> const delays = {5, 10, 15, 20, 25, 30, 40};
+        std::array<std::int64_t, 4> const aims = {0, 500, 1000, 1500};
+        EXPECT_NE(std::ranges::find(jumps, plan.jump_tick), jumps.end()) << plan.jump_tick;
+        EXPECT_NE(std::ranges::find(delays, plan.fire_tick - plan.jump_tick), delays.end())
+            << plan.fire_tick - plan.jump_tick;
+        EXPECT_NE(std::ranges::find(aims, plan.aim_behind_mm), aims.end()) << plan.aim_behind_mm;
+    }
+}
+
 TEST(MeasureSuitTest, JumpJetIsThePlainPlatformFlight) {
     FlightPlan plan;
     plan.disc = false;
@@ -264,6 +308,12 @@ TEST(MeasureAllTest, SmokeYieldsThreeNamedSuitsWithNonNegativeNumbers) {
     EXPECT_LT(light, medium);
     EXPECT_LT(medium, heavy);
     EXPECT_EQ(json.find('-'), std::string::npos) << json;
+}
+
+TEST(MeasureAllTest, SmokeTheShotUnderTheFeetAddsLiftForEverySuit) {
+    for (SuitDims const& dims : measureAll(probeMap()))
+        EXPECT_GT(dims.disc_jump.apex_gain_mm, dims.jump_jet.apex_gain_mm)
+            << static_cast<int>(dims.suit);
 }
 
 TEST(DimsJsonTest, DocumentedShapeAndKeyOrder) {
