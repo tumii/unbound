@@ -2240,16 +2240,18 @@ ImU32 scaleAlpha(ImU32 color, float alpha_scale) {
 ///   `defense_timers` by `e.timers`) in a box as tall as its rows, as drawHudLayout's Doxygen
 ///   describes; nothing without rows or when not one row fits in `rect.h`.
 /// \detail Row pitch `font_px + 3`, padding 4 px; the box fill and outline take the largest
-///   drawn row alpha so the box fades out with its last row. Each row right-aligns its seconds,
-///   then its call 6 px left of them, then starts the speaker's name after the side letter; the
-///   call and the name are each cut to whole characters with a trailing "..."
-///   (`render::fitTextWithEllipsis`) so the call never reaches left of the text start (over the
-///   side letter) and the name ends at least 6 px before the call.
+///   drawn row alpha so the box fades out with its last row (the blink never dims the box). Each
+///   row right-aligns its seconds, then its call 6 px left of them, then starts the speaker's
+///   name at the text start (after the offense box's mark cell, at the padding in the defense
+///   box); the call and the name are each cut to whole characters with a trailing "..."
+///   (`render::fitTextWithEllipsis`) so the call never reaches left of the text start and the
+///   name ends at least 6 px before the call. A bright row draws each text twice, 1 px apart, and
+///   counts that pixel in its widths.
 void drawVoiceTimersElement(HudState const& hud_state, ColorPalette const& palette,
                             render::HudRect const& rect, render::HudElement const& e) {
-    std::vector<HudVoiceTimer> const& rows = e.timers == render::HudTimerSide::k_defense
-                                                 ? hud_state.defense_timers
-                                                 : hud_state.offense_timers;
+    bool const offense = e.timers != render::HudTimerSide::k_defense;
+    std::vector<HudVoiceTimer> const& rows =
+        offense ? hud_state.offense_timers : hud_state.defense_timers;
     float const pad = 4.0f;
     float const gap = 6.0f;
     float const pitch = e.font_px + 3.0f;
@@ -2265,35 +2267,51 @@ void drawVoiceTimersElement(HudState const& hud_state, ColorPalette const& palet
         draw_list->AddRectFilled(box_min, box_max,
                                  scaleAlpha(bgColorU32(hud_state, palette, e), alpha));
     }
-    ImU32 const border = borderColorU32(hud_state, palette, e);
     if (e.border_px > 0.0f) {
-        draw_list->AddRect(box_min, box_max, scaleAlpha(border, alpha), 0.0f, 0, e.border_px);
+        draw_list->AddRect(box_min, box_max,
+                           scaleAlpha(borderColorU32(hud_state, palette, e), alpha), 0.0f, 0,
+                           e.border_px);
     }
-    char const* const letter = e.timers == render::HudTimerSide::k_defense ? "D" : "O";
-    ImU32 const letter_color = e.border_px > 0.0f ? border : IM_COL32(255, 255, 255, 255);
-    addTextAt(draw_list, ImVec2(rect.x + pad, rect.y + pad), scaleAlpha(letter_color, alpha),
-              letter, e.font_px);
-    float const text_x = rect.x + pad + calcTextSizeAt(letter, e.font_px).x + gap;
+    float const text_x = offense ? rect.x + pad + e.font_px + gap : rect.x + pad;
     float const right = rect.x + rect.w - pad;
-    auto const text_width = [&](std::string const& text) {
-        return calcTextSizeAt(text.c_str(), e.font_px).x;
-    };
     for (std::size_t i = 0; i < shown; ++i) {
         HudVoiceTimer const& row = rows[i];
         float const y = rect.y + pad + static_cast<float>(i) * pitch;
-        ImU32 const white = scaleAlpha(IM_COL32(255, 255, 255, 255), row.alpha);
+        float const bold = row.bright ? 1.0f : 0.0f;
+        float const text_alpha = row.alpha * (row.blink_off ? 0.3f : 1.0f);
+        ImU32 const color = scaleAlpha(
+            row.bright ? IM_COL32(255, 255, 255, 255) : IM_COL32(200, 200, 200, 255), text_alpha);
+        auto const text_width = [&](std::string const& text) {
+            return calcTextSizeAt(text.c_str(), e.font_px).x + bold;
+        };
+        auto const draw_text = [&](float x, std::string const& text) {
+            addTextAt(draw_list, ImVec2(x, y), color, text.c_str(), e.font_px);
+            if (row.bright)
+                addTextAt(draw_list, ImVec2(x + 1.0f, y), color, text.c_str(), e.font_px);
+        };
         std::int64_t const seconds =
             row.remaining_ns > 0 ? (row.remaining_ns + 999'999'999) / 1'000'000'000 : 0;
         std::string const seconds_text = std::to_string(seconds) + "s";
-        float const seconds_x = right - calcTextSizeAt(seconds_text.c_str(), e.font_px).x;
-        addTextAt(draw_list, ImVec2(seconds_x, y), white, seconds_text.c_str(), e.font_px);
+        float const seconds_x = right - text_width(seconds_text);
+        draw_text(seconds_x, seconds_text);
         std::string const what =
             render::fitTextWithEllipsis(row.what, seconds_x - gap - text_x, text_width);
-        float const what_x = seconds_x - gap - calcTextSizeAt(what.c_str(), e.font_px).x;
-        if (!what.empty()) addTextAt(draw_list, ImVec2(what_x, y), white, what.c_str(), e.font_px);
+        float const what_x = seconds_x - gap - text_width(what);
+        if (!what.empty()) draw_text(what_x, what);
         std::string const name =
             render::fitTextWithEllipsis(row.speaker_name, what_x - gap - text_x, text_width);
-        if (!name.empty()) addTextAt(draw_list, ImVec2(text_x, y), white, name.c_str(), e.font_px);
+        if (!name.empty()) draw_text(text_x, name);
+        if (!offense) continue;
+        float const cx = rect.x + pad + e.font_px * 0.5f;
+        float const cy = y + e.font_px * 0.5f;
+        if (row.mark == render::SpectatorStatus::k_dead) {
+            drawSkullSymbol(draw_list, ImVec2(cx, cy), 0.8f * e.font_px, color);
+        } else if (row.mark == render::SpectatorStatus::k_flag) {
+            float const flag_h = 0.9f * e.font_px;
+            drawOverviewFlagSymbol(draw_list, ImVec2(cx - 0.375f * flag_h, cy + 0.5f * flag_h),
+                                   flag_h, 1.0f, paletteTeam(palette, row.flag_team).effect, true,
+                                   text_alpha);
+        }
     }
 }
 

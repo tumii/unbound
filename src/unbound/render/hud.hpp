@@ -179,13 +179,21 @@ void drawProfilePanel(HudState const& hud_state, int display_w, int display_h);
 ///   `defense_timers` (by `timers`) as one-line rows top-down in their given order (soonest end
 ///   first), in a box at the rect's x, y and width as tall as its rows (`font_px + 3` per row,
 ///   4 px padding above and below, at most the rect's height: rows that do not fit are not
-///   drawn); the side letter "O" or "D" at the left of the first row in the border colour (white
-///   when `border` is 0); per row the seconds right-aligned (`ceil(remaining_ns / 1e9)` + "s"
-///   while `remaining_ns > 0`, "0s" while fading), `what` left of them 6 px apart and the speaker
-///   name from the text start (the letter's width plus 6 px); `what` is cut with "..." so it
-///   never starts left of the text start, the name cut with "..." to end at least 6 px before
-///   `what` (render::fitTextWithEllipsis, whole characters only), all
-///   white at the row's alpha; the box fill and outline at their colours' alpha times the largest
+///   drawn); no side letter in either box; the offense box keeps a mark cell `font_px` wide at
+///   the left padding and starts the text 6 px after it, the defense box starts the text at the
+///   left padding; per row the seconds right-aligned (`ceil(remaining_ns / 1e9)` + "s" while
+///   `remaining_ns > 0`, "0s" after the zero), `what` left of them 6 px apart and the speaker
+///   name from the text start; `what` is cut with "..." so it never starts left of the text
+///   start, the name cut with "..." to end at least 6 px before `what`
+///   (render::fitTextWithEllipsis, whole characters only); the text is light grey (200,200,200),
+///   or white and faux-bold (each text drawn twice, at x and x + 1 px, the extra pixel counted in
+///   its width so the bold seconds still end at the right padding) for a `bright` row, at the
+///   row's alpha times 0.3 on a `blink_off` half and times 1 otherwise; an offense row's mark
+///   in its cell at that same alpha: `k_dead` a drawSkullSymbol of size `0.8 * font_px` centred
+///   in the cell (x the cell's centre, y the row top + `font_px / 2`) in the text colour,
+///   `k_flag` a filled drawOverviewFlagSymbol of height h = `0.9 * font_px`, scale 1, base
+///   (centre x - 0.375 h, centre y + 0.5 h) in `paletteTeam(palette, flag_team).effect`;
+///   defense rows draw no mark; the box fill and outline at their colours' alpha times the largest
 ///   drawn row alpha; nothing at all without rows. A
 ///   `team_border=1` panel/minimap/score/compass/voice_timers draws its border in
 ///   `paletteTeam(palette, hud_state.local_team).effect` (RGB, at `color`'s alpha) instead of
