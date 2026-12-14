@@ -1,7 +1,8 @@
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
 """Builds a two-point learning video with a two-clip outro, and a lesson with a pointer, a box, a
-design segment and a coda, from generated captures and checks them with ffprobe.
+design segment and a coda, and a lesson of 2 x 2 and 4 x 4 grids with still tiles, from generated
+captures and checks them with ffprobe.
 
 Skips when ffmpeg, ffprobe or rsvg-convert is not on the PATH. The finished mp4 and the work
 dir's PNGs are copied to $TEST_UNDECLARED_OUTPUTS_DIR when it is set; with LESSON_SMOKE_KEEP
@@ -395,6 +396,144 @@ class LessonSmokeTest(unittest.TestCase):
             panel = (1536, 0, 384, 1080)
             self.assertLess(mean_difference(frame(segment, 0.6, panel),
                                             frame(segment, 1.4, panel)), 1)
+
+
+WHITE_FRAME = 60  # the black-to-white clips turn white on this frame (1 s at 60 fps)
+
+
+def make_flip_capture(path, frequency=None):
+    """A 2 s 60 fps 1536 x 1080 clip, black before WHITE_FRAME and white from it, with a sine of
+    `frequency` Hz or no audio stream."""
+    command = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+               "-f", "lavfi", "-i", "color=c=black:s=1536x1080:r=60:d=2,"
+               f"drawbox=x=0:y=0:w=iw:h=ih:color=white:t=fill:enable='gte(n,{WHITE_FRAME})'"]
+    if frequency:
+        command += ["-f", "lavfi", "-i", f"sine=frequency={frequency}:sample_rate=48000:duration=2"]
+    command += ["-c:v", "libx264", "-pix_fmt", "yuv420p"]
+    if frequency:
+        command += ["-c:a", "aac", "-shortest"]
+    subprocess.run(command + [str(path)], check=True)  # fmt: skip
+
+
+def dominant_hz(path, start, end):
+    """The frequency of the mono audio of `path` between `start` and `end` s, by zero
+    crossings."""
+    raw = subprocess.run(
+        ["ffmpeg", "-hide_banner", "-loglevel", "error", "-ss", f"{start:.3f}", "-to",
+         f"{end:.3f}", "-i", str(path), "-vn", "-ac", "1", "-ar", "48000", "-f", "s16le",
+         "-acodec", "pcm_s16le", "-"],
+        capture_output=True, check=True,
+    ).stdout  # fmt: skip
+    samples = struct.unpack(f"<{len(raw) // 2}h", raw[: len(raw) // 2 * 2])
+    crossings = sum(1 for a, b in zip(samples, samples[1:]) if (a < 0) != (b < 0))
+    return crossings / 2 / (len(samples) / 48000)
+
+
+TONE_STILL, TONE_PLAYING = 440, 1500
+GRID_MS, GRID_HOLD_MS = 1000, 300
+PLAYING_IN_MS = (200, 400, 600)  # 4 x 4 tiles cycle through these; white at 1000 - in_ms
+
+
+def grid_lesson_file():
+    flip = {"file": "flip.mp4", "in_ms": 0}
+    big = ["U"] + [{"file": "flip.mp4", "in_ms": PLAYING_IN_MS[k % 3]} for k in range(15)]
+    return {
+        "logo_from": "core.effect",
+        "kicker": "today we learn about",
+        "title": "jetting",
+        "points": ["ground effect"],
+        "segments": [
+            {"grid": [{"file": "tone_still.mp4", "in_ms": 1500, "still": True},
+                      {"file": "tone_playing.mp4", "in_ms": 500},
+                      {"file": "silent.mp4", "in_ms": 200, "still": True},
+                      {"file": "silent.mp4", "in_ms": 1700, "still": True}],
+             "duration_ms": GRID_MS, "point": 1, "body": "one plays", "hold_ms": GRID_HOLD_MS},
+            {"grid": big, "duration_ms": GRID_MS, "point": 1, "body": "everyone"},
+            {"grid": [{"file": "tone_still.mp4", "in_ms": 100, "still": True},
+                      {"file": "tone_playing.mp4", "in_ms": 100, "still": True},
+                      dict(flip, file="silent.mp4"), dict(flip, file="silent.mp4")],
+             "duration_ms": GRID_MS, "point": 1, "body": "stills are silent"},
+        ],
+        "summary_ms": 2000,
+        "summary": [{"key": "ground effect", "body": "more lift near the floor"}],
+    }  # fmt: skip
+
+
+class LessonGridSmokeTest(unittest.TestCase):
+    def test_grids_of_4_and_16_with_still_tiles(self):
+        keep = os.environ.get("LESSON_SMOKE_KEEP")
+        with contextlib.ExitStack() as stack:
+            if keep:
+                root = pathlib.Path(keep) / "grids"
+                root.mkdir(parents=True, exist_ok=True)
+            else:
+                root = pathlib.Path(stack.enter_context(tempfile.TemporaryDirectory()))
+            sections, work, out = root / "sections", root / "work", root / "final" / "out.mp4"
+            lessons = root / "lessons"
+            for d in (sections, work, lessons / "07"):
+                d.mkdir(parents=True, exist_ok=True)
+            make_flip_capture(sections / "tone_still.mp4", TONE_STILL)
+            make_flip_capture(sections / "tone_playing.mp4", TONE_PLAYING)
+            make_flip_capture(sections / "flip.mp4", TONE_PLAYING)
+            make_flip_capture(sections / "silent.mp4")
+            data = grid_lesson_file()
+            (lessons / "07" / "lesson.json").write_text(json.dumps(data))
+            series = root / "series.json"
+            shutil.copyfile(SERIES, series)
+            stack.enter_context(unittest.mock.patch.object(assemble, "SERIES_PATH", series))
+            stack.enter_context(unittest.mock.patch.object(lesson, "LESSON_ROOT", lessons))
+            printed = io.StringIO()
+            with contextlib.redirect_stdout(printed):
+                code = lesson.main(["07", "--sections", str(sections), "--work", str(work),
+                                    "--out", str(out)])
+            self.assertEqual(code, 0, printed.getvalue())
+
+            timing = assemble.load_series(series)["timing"]
+            expected = lesson.expected_length_ms(
+                timing, data, [GRID_MS + GRID_HOLD_MS, GRID_MS, GRID_MS])
+            duration_ms = float(probe(out, "format=duration")[0]) * 1000
+            self.assertLessEqual(abs(duration_ms - expected), 17, (duration_ms, expected))
+
+            def luma(segment, t, box):
+                x, y, w, h = box
+                raw = frame(work / segment, t, (x + w // 2 // 2 * 2, y + h // 2 // 2 * 2, 2, 2))
+                return sum(raw) / len(raw)
+
+            def is_white(v):
+                return v > 200
+
+            def is_black(v):
+                return v < 50
+
+            frame_s = 1 / 60
+            # 2 x 2: tile 1 plays from in_ms 500 and turns white at 0.5 s.
+            small = lesson.grid_tile_rects(4)
+            self.assertTrue(is_black(luma("segment_1.mp4", 0.5 - 2 * frame_s, small[1])))
+            self.assertTrue(is_white(luma("segment_1.mp4", 0.5 + 2 * frame_s, small[1])))
+            # Stills: the same from the first to the last frame (hold included), white when
+            # taken after the clip's white frame, black when taken before.
+            last = (GRID_MS + GRID_HOLD_MS) / 1000 - 2 * frame_s
+            for tile, white in ((0, True), (2, False), (3, True)):
+                with self.subTest(still=tile):
+                    first = luma("segment_1.mp4", 0, small[tile])
+                    self.assertLessEqual(abs(first - luma("segment_1.mp4", last, small[tile])), 8)
+                    self.assertTrue(is_white(first) if white else is_black(first), first)
+
+            # 4 x 4: every playing tile turns white on the frame its in_ms predicts.
+            big = lesson.grid_tile_rects(16)
+            for tile in range(1, 16):
+                flip_s = (WHITE_FRAME * 1000 / 60 - PLAYING_IN_MS[(tile - 1) % 3]) / 1000
+                with self.subTest(tile=tile):
+                    self.assertTrue(is_black(luma("segment_2.mp4", flip_s - 2 * frame_s,
+                                                  big[tile])))
+                    self.assertTrue(is_white(luma("segment_2.mp4", flip_s + 2 * frame_s,
+                                                  big[tile])))
+
+            # Audio: the first non-still file tile's, never a still's; silence without one.
+            hz = dominant_hz(work / "segment_1.mp4", 0.1, 0.9)
+            self.assertLess(abs(hz - TONE_PLAYING), abs(hz - TONE_STILL), hz)
+            self.assertGreater(rms(work / "segment_1.mp4", 0.1, 0.9), 1000)
+            self.assertLess(rms(work / "segment_3.mp4", 0.1, 0.9), 50)
 
 
 if __name__ == "__main__":

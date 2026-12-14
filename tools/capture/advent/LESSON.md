@@ -1,6 +1,6 @@
 # Advent learning videos
 
-`lesson.py` turns a lesson file and its captures into a learning video: logo, a three-line title card, scenes in a split view or a 3 × 3 grid with an info column on the right, design-note cards, a summary card, an optional coda of design-note cards and the ad card.
+`lesson.py` turns a lesson file and its captures into a learning video: logo, a three-line title card, scenes in a split view or a grid of 2 × 2, 3 × 3 or 4 × 4 tiles with an info column on the right, design-note cards, a summary card, an optional coda of design-note cards and the ad card.
 
 ```sh
 python3 tools/capture/advent/lesson.py NN [--sections DIR] [--work DIR] [--out FILE] [--dry-run]
@@ -28,7 +28,7 @@ python3 tools/capture/advent/lesson.py NN [--sections DIR] [--work DIR] [--out F
   "segments": [
     {"split": "hover.mp4", "in_ms": 0, "out_ms": 4000, "point": 1,
      "body": "higher for the same thrust near the floor", "note": "optional"},
-    {"grid": ["U", {"file": "a.mp4", "in_ms": 500}, "... 9 tiles, row-major"],
+    {"grid": ["U", {"file": "a.mp4", "in_ms": 500}, "... 4, 9 or 16 tiles, row-major"],
      "duration_ms": 3000, "point": 1, "body": "everyone does it"}
   ],
   "summary_ms": 4000,
@@ -44,7 +44,8 @@ python3 tools/capture/advent/lesson.py NN [--sections DIR] [--work DIR] [--out F
 - `points`: 1 to 6 keywords; a segment's `point` (1-based) picks its keyword and its counter `point / N`.
 - `segments`: each has exactly one of
   - `split`: a capture file, played over `[in_ms, out_ms)`;
-  - `grid`: exactly 9 tiles, each `"U"` (the logo's U, still) or `{"file", "in_ms"}` (plays `[in_ms, in_ms + duration_ms)`);
+  - `grid`: 4, 9 or 16 tiles, each `"U"` (the logo's U, still) or `{"file", "in_ms", "still"?}` (plays `[in_ms, in_ms + duration_ms)`);
+  - `still` (a tile's optional boolean, default false): the tile shows the one frame at its `in_ms` for the whole segment, played span and hold, and needs only that frame of its capture. To continue a tile that played in the previous segment, set its still's `in_ms` to the previous `in_ms + duration_ms - 17` (17 ms is one frame at 60 fps); the composer does not check it. A design segment's `left` and `right` take no `still`;
   - `design`: a design-note card (see "Design segments"), which takes no `point`, `body`, `note`, `marks`, `pointers`, `boxes` or `spotlights`.
 
   A split or grid has `point`, `body` and an optional `note` for the info panel; every kind has an optional `hold_ms`.
@@ -136,7 +137,7 @@ Design card (1920 × 1080, black). The top half is `design_<k>.png` (1920 × 540
 
 Line 0's baseline is 170; each later line's baseline is the previous one plus 64 before a level-0 line, plus 54 before a level-1 line. The heading uses the panel's plain font, not the logo lettering. The bottom half holds `left` in the cell (0, 540) and `right` in (960, 540), each fitted to 956 × 536 and centred in its 960 × 540 cell, so a 2 px black border surrounds each clip. The hold shows each clip's own last frame.
 
-Split: the capture scaled to fit 1536 × 1080 keeping its aspect, centred on black. Grid: tile i in cell (i mod 3, i div 3) at (512 · column, 360 · row), its content fitted to 508 × 356 and centred, so a 2 px black border separates the tiles. A `"U"` tile is `make_title.py U --tagline "" --size 4096x2880`, cropped around the glyph so the U fills about 80 % of the tile's height. A split takes its capture's audio, a grid that of its first file tile; silence without an audio stream or without a file tile.
+Split: the capture scaled to fit 1536 × 1080 keeping its aspect, centred on black. Grid: n = 2, 3 or 4 columns and rows for 4, 9 or 16 tiles; a cell is 1536 / n by 1080 / n (768 × 540, 512 × 360, 384 × 270), tile i sits in cell (i mod n, i div n) at (cell width · column, cell height · row), its content fitted to the cell minus 4 px in each direction (764 × 536, 508 × 356, 380 × 266) and centred, so a 2 px black border separates the tiles. A `"U"` tile is `make_title.py U --tagline "" --size 4096x2880`, cropped around the glyph so the U fills about 80 % of the tile's height. A split takes its capture's audio, a grid that of its first file tile, row-major, that is not a `still`; silence without an audio stream or without such a tile.
 
 ## Order and length
 
