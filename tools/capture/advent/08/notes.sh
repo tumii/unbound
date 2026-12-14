@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
-# Builds the two bottom clips of advent video 08's design note (tutorial legs B and D, each opening on a close-up of the throw): two
-# scene_replay scenes in ctf on ubd_tutorial and two captures under generated/advent/08/.
+# Builds the two bottom clips of advent video 08's design note (tutorial legs B and D, each opening
+# on a close-up of the throw): two scene_replay scenes in ctf on ubd_tutorial and two captures under generated/advent/08/.
 # - sn_b: a light on pillar A throws an impulse grenade under its feet and jets west for 3.3 s; the burst
 #   lifts it high above B and it is caught by B's ring and rests on pillar B.
 # - sn_d: a light on pillar C's east edge throws a rubber grenade onto pad 1, drops onto it, bounces and lands on

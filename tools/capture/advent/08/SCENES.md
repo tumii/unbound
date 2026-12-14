@@ -49,9 +49,9 @@ All use config dir `generated/advent/08/config` (default bindings), 1536x1080. F
 | `c1a_pov` | `s1a` | `pov` | 300–2400 | `keys` | 2117 ms |
 | `c1a_tp` | `s1a` | `s1a_tp` | 300–2400 | `keys` | 2117 ms |
 | `c1a_in` | `s1a` | `s1a_in` | 0–3800 | `no` | 3817 ms |
-| `c1b_pov` | `s1b` | `s1b_pov` | 0–6400 | `keys` | about 5350 ms (5334 computed, not measured) |
+| `c1b_pov` | `s1b` | `s1b_pov` | 0–6400 | `keys` | 5350 ms (5334 computed) |
 | `c1c` | `s1c` | `s1c` | 0–2600 | `no` | 2617 ms |
-| `c1d_pov` | `s1d` | `pov` | 0–1800 | `keys` | about 1800 ms (not measured) |
+| `c1d_pov` | `s1d` | `pov` | 0–1800 | `keys` | 1817 ms |
 | `c1d_tp` | `s1d` | `s1d_tp` | 0–4500 | `no` | 4517 |
 
 ## Cameras
@@ -90,17 +90,17 @@ The lit F badge in the `weapons` element's arm row, as a pixel rectangle `x,y,w,
 
 | capture | raw ms | shows | verdict |
 |---|---|---|---|
-| `c1a_pov` | 300 | FIRE and F lit together, the frame gray except the F badge | not taken (no display in the coder sandbox) |
-| `c1a_pov` | 900 | the sticky leaving while the launcher stays in hand, the frame in colour | not taken |
-| `c1a_tp` | 300 | the same gray-out in third person | not taken |
+| `c1a_pov` | 300 | FIRE and F lit together, the frame gray except the F badge | holds (art critic, orchestrator) |
+| `c1a_pov` | 900 | the sticky leaving while the launcher stays in hand, the frame in colour | holds |
+| `c1a_tp` | 300 | the same gray-out in third person | holds |
 | `c1a_in` | 1740 | a burst at the stand with the heavy on it | holds |
 | `c1a_in` | 3750 | the heavy stopped nearer the camera, the stand empty (at raw 3500 the fourth burst's dome still covers it) | holds |
-| `c1b_pov` | 400 | the frame gray except the F badge | not taken |
+| `c1b_pov` | 400 | the frame gray except the F badge | holds |
 | `c1b_pov` | 1500 | F held, no heavy visible through the +axis lower door | holds |
-| `c1b_pov` | 2950 | the HoF visible in or at the door, F still lit | not taken |
-| `c1b_pov` | 4733 | the burst on the HoF | not taken |
+| `c1b_pov` | 2950 | the HoF visible in or at the door, F still lit | holds |
+| `c1b_pov` | 4733 | the burst on the HoF | holds |
 | `c1c` | 2400 | three suits and three placed deployables on the deck | holds |
-| `c1d_pov` | 1600 | the flag cloth below the crosshair (the pole foot passes at about 1000) | not taken |
+| `c1d_pov` | 1600 | the flag cloth below the crosshair (the pole foot passes at about 1000) | holds |
 | `c1d_tp` | 200 | the upper door in the upper part of the frame and the slope below it | holds |
 | `c1d_tp` | 2000 | the flag in the air between the door and the camera | holds |
 | `c1d_tp` | 4400 | the flag lying on the slope in the lower part of the frame | holds |
@@ -331,14 +331,14 @@ Last-line check: the last `agent 0 ` line of `s4_miss.trace` is `agent 0 1 15800
 
 ## Captures and raw lengths
 
-Config `config`. Expected raw lengths are computed from the speed keys (each 100 ms ramp at its average speed); measured raw lengths are not taken yet (no display in the coding run).
+Config `config`. Expected raw lengths are computed from the speed keys (each 100 ms ramp at its average speed); measured raw lengths are from the orchestrator's shoot.
 
 | name | scene | track | rec ms | HUD | size | expected raw (computed) | measured raw | key moments (raw ms, computed) |
 |---|---|---|---|---|---|---|---|---|
-| `c4_pov` | `s4` | `pov` | 0-3000 | `keys` | 1536x1080 | 3000 | not taken | F badge lit 190-1990; sweep 390-1690; cast 2000, attach 2510; ends 2 m into the swing |
-| `c4_tp` | `s4` | `s4_tp` | 1500-7000 | `no` | 1536x1080 | 4534 | 4550 (earlier shoot, unchanged) | cast at 500, landing 4014 |
-| `cn_b` | `sn_b` | `sn_b` | 0-10200 | `no` | 1920x1080 | 5617 | not taken | burst 620; landing 5402 |
-| `cn_d` | `sn_d` | `sn_d` | 0-10200 | `no` | 1920x1080 | 5617 | not taken | burst about 1340; bounce 2467 |
+| `c4_pov` | `s4` | `pov` | 0-3000 | `keys` | 1536x1080 | 3000 | 3017 | F badge lit 190-1990; sweep 390-1690; cast 2000, attach 2510; ends 2 m into the swing |
+| `c4_tp` | `s4` | `s4_tp` | 1500-7000 | `no` | 1536x1080 | 4534 | 4550 | cast at 500, landing 4014 |
+| `cn_b` | `sn_b` | `sn_b` | 0-10200 | `no` | 1920x1080 | 5617 | 5633 | burst 620; landing 5402 |
+| `cn_d` | `sn_d` | `sn_d` | 0-10200 | `no` | 1920x1080 | 5617 | 5633 | burst about 1340; bounce 2467 |
 
 ## Speed spans (recording ms, computed; ramps at their average speed)
 
@@ -357,27 +357,29 @@ Config `config`. Expected raw lengths are computed from the speed keys (each 100
 
 ## Stills
 
-Not taken: no display in the coding run; the orchestrator's shoot fills the verdicts. Fallbacks: if `cn_b` or `cn_d` at raw 300 shows a ring wall filling the frame, change that close-up's eye to `-2500,-2500,2500`; if `c4_pov` at 300 or 1200 shows no X, keep the capture and record "no aim help at <ms>". None applied yet.
+Verdicts from the orchestrator's shoot and the art critic. The plan's fallback eye `-2500,-2500,2500` for `cn_d` was not used: its target-to-eye line is still clipped (see "Cameras"). No aim help fallback was needed for `c4_pov`.
 
 | capture | raw ms | should show | verdict |
 |---|---|---|---|
-| `c4_pov` | 300 | the aim line ending in a red X, the roof and its E ahead, the F badge lit | not taken |
-| `c4_pov` | 1200 | the view half way up, still the X | not taken |
-| `c4_pov` | 1850 | the aim line ending in the orb | not taken |
-| `c4_pov` | 2900 | the rope on the orb, the view starting to swing | not taken |
-| `cn_b` | 300 | the close-up, the light on pillar A over its throw | not taken |
-| `cn_b` | 5402 | the light at pillar B's ring | not taken |
-| `cn_b` | 5600 | the light standing on B | not taken |
-| `cn_d` | 300 | the close-up of the throw toward pad 1 | not taken |
-| `cn_d` | 2462 | the light on the pad (far camera) | not taken |
+| `c4_pov` | 300 | the aim line ending in a red X, the roof and its E ahead, the F badge lit | holds |
+| `c4_pov` | 1200 | the view half way up, still the X | holds |
+| `c4_pov` | 1850 | the aim line ending in the orb | holds (the X turns to the dot at raw about 1600-1670) |
+| `c4_pov` | 2900 | the rope on the orb, the view starting to swing | holds weakly (the swing has barely begun) |
+| `cn_b` | 300 | the close-up, the light on pillar A over its throw | to be retaken (the first eye cropped helmet and arm) |
+| `cn_b` | 5402 | the light at pillar B's ring | holds |
+| `cn_b` | 5600 | the light standing on B | holds |
+| `cn_d` | 300 | the close-up of the throw toward pad 1 | to be retaken (the first eye was clipped below the deck) |
+| `cn_d` | 2462 | the light on the pad (far camera) | holds |
 
 ## Cameras of `cn_b` and `cn_d`
 
 A follow eye is (right, forward, up) in the light's view-yaw frame (yaw 176 in `sn_b`, 0 in `sn_d`), clipped against the map. Both tracks open on a close-up key and cut to the far follow key at rec 1000, with no blend.
-- `sn_b.track.ubd`: close-up eye `-3500,-1500,1200` (3.5 m on the light's left, 1.5 m behind, 1.2 m up) at `0,1000,0`; far eye `-30000,0,20000` (30 m south of the westbound light, 20 m above its feet) at `0,15000,-10000`. A's stopper ring is closed to the north, east and west and open to the south, so both eyes stay on the open side.
-- `sn_d.track.ubd`: close-up eye `-1500,-3000,1800` (behind the light's left shoulder, north) at `0,8000,-4000`, looking down the throw toward pad 1; far eye `-20000,-10000,10000` at `0,0,900`. C's and D's rings are closed to the south; the eyes stay north of them.
+- `sn_b.track.ubd`: close-up eye `-4500,-2000,2500` (4.5 m on the light's left, 2 m behind, 2.5 m up) at `0,500,600` (0.5 m ahead, chest height); far eye `-30000,0,20000` (30 m south of the westbound light, 20 m above its feet) at `0,15000,-10000`. A's stopper ring is closed to the north, east and west and open to the south, so both eyes stay on the open side. The first close-up (`-3500,-1500,1200` at `0,1000,0`) cropped the helmet and arm and lost the grenade through the top edge.
+- `sn_d.track.ubd`: close-up eye `-1500,-3000,2500` (1.5 m behind, 3 m north, 2.5 m up) at `2000,0,500`; far eye `-20000,-10000,10000` at `0,0,900`. C's and D's rings are closed to the south; the eyes stay north of them.
 
-The close-up eyes were not checked against the map's structures; the stills decide, with the fallback above.
+Clip arithmetic for the `sn_d` close-up (the light on C's cap at x 48 m, rim x 50 m, slab z 35-36 m, feet at z 36 m; offsets are relative to the feet): the target is (50, -70, 36.5) and the eye (46.5, -67, 38.5). The target-to-eye line runs from x 50 to 46.5, so it stays inside the rim, and from z 36.5 to 38.5, so it stays above the slab's top at 36 m by at least 0.5 m. The first key's target `0,8000,-4000` sat at (56, -70, 32), 6 m past the rim and 4 m below the deck, so its line crossed x 50 at z about 35.2 inside the slab and pulled the eye outside the rim below deck level until the jump lifted the anchor. The plan's fallback eye `-2500,-2500,2500` with that target crosses at z about 35.7, still inside the slab. For `sn_b` the same reasoning: target (157.5, 70, 36.6), eye 4.5 m south and 2 m behind at z 38.5, so the line stays above the deck, on the open south side.
+
+The close-up eyes were checked by the arithmetic above, not against the map's boxes; the retaken stills decide.
 
 # Coda: the grapple tows the thrown flag
 
@@ -406,8 +408,8 @@ Config `config`, HUD `no`, 1920x1080, recording 300-5300.
 
 | name | scene | track | expected raw | measured raw |
 |---|---|---|---|---|
-| `c_coda_pov` | `s_coda` | `pov` | 5000 | not taken |
-| `c_coda_tp` | `s_coda` | `s_coda_tp` | 5000 | not taken |
+| `c_coda_pov` | `s_coda` | `pov` | 5000 | 5017 |
+| `c_coda_tp` | `s_coda` | `s_coda_tp` | 5000 | 5017 |
 
 Key moments (raw ms, computed from the scene ms): 190 the jump; 550 the flag leaves the door; 540-840 the down-sweep; 930 the cast; 1100 the hook on the flag; 1190-1990 the up-sweep; 1390-3390 the jet burst; 4030 the ego hits the slope.
 
@@ -417,13 +419,13 @@ The `s_coda_tp` rig follows the ego's longer flight; its distances above were me
 
 ## Stills
 
-Not taken: no display in the coding run. Each row's verdict is filled by the orchestrator's shoot.
+Verdicts from the orchestrator's shoot.
 
 | capture | raw ms | should show | verdict |
 |---|---|---|---|
-| `c_coda_pov` | 900 | the view turning down toward the flag | not taken |
-| `c_coda_pov` | 2500 | the view raised toward the slope ahead, below the horizon | not taken |
-| `c_coda_tp` | 1800 | thruster flames while the rope pulls the flag | not taken |
+| `c_coda_pov` | 900 | the view turning down toward the flag | holds |
+| `c_coda_pov` | 2500 | the view raised toward the slope ahead, below the horizon | holds; the first-person grapple launcher (ISSUE 26-09-28-03 (a)) fills the top-right quarter from raw 1400 to the end, accepted for this video |
+| `c_coda_tp` | 1800 | thruster flames while the rope pulls the flag | not readable: faint pale streaks, the ego about 25 px; accepted |
 
 Fallback for `c_coda_tp`, not applied: raise the eye to z 165000 if terrain or the building hides the ego.
 
@@ -431,14 +433,14 @@ Fallback for `c_coda_tp`, not applied: raise the eye to z 165000 if terrain or t
 
 `lesson.json` holds the title card, 20 segments (19 splits and the design card), the summary and a one-entry coda; no outro.
 
-- Expected length: 92863 ms (94146 - 1283: `c4_pov` out_ms 4983 to 3000, design card 4800 to 5500). Computed from the segment spans; `lesson.py 08 --dry-run` prints no `total_ms`, so the render measures it.
+- Expected length: 88797 ms (90080 after points 1 and 2 - 1283: `c4_pov` out_ms 4983 to 3000, design card 4800 to 5500). Computed from the segment spans; `lesson.py 08 --dry-run` prints no `total_ms`, so the render measures it.
 - Render, from the main checkout after the six 08 scripts have run:
 
 ```sh
 python3 tools/capture/advent/lesson.py 08
 ```
 
-- The last full render, before the point 4, design-card and coda rework, used the 23 real captures: `lesson: wrote generated/advent/final/08.mp4 (94146 ms)`; ffprobe reports 94.150 s. The final ffmpeg run peaked at about 3.2 GB resident (sampled every 5 s).
+- The last full render, before the point 4, design-card and coda rework (90080 ms after points 1 and 2), used the real captures; the 94146 ms render before them: `lesson: wrote generated/advent/final/08.mp4 (94146 ms)`; ffprobe reports 94.150 s. The final ffmpeg run peaked at about 3.2 GB resident (sampled every 5 s).
 
 Stills extracted with `ffmpeg -ss` from the render:
 
