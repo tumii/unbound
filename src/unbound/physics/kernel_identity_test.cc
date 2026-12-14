@@ -66,7 +66,7 @@
 namespace unbound {
 namespace {
 
-constexpr std::uint64_t k_kernel_identity_hash = 0x8c43565b2cb25b1fULL;
+constexpr std::uint64_t k_kernel_identity_hash = 0x07367da82f17d70aULL;
 
 constexpr std::uint64_t k_fnv_offset_basis = 0xcbf29ce484222325ULL;
 constexpr std::uint64_t k_fnv_prime = 0x100000001b3ULL;
@@ -222,7 +222,7 @@ constexpr NanosecondI64 k_flag_return_ns = 2'000'000'000 * ns;
 ///   wall, out of every round's path before `k_hostile_from_tick`. The grapple agent's hook
 ///   attaches to it over the wall; the band pulls the agent toward it and the rope wraps the wall's
 ///   near top edge on the way.
-constexpr std::int64_t k_hook_ball_x_mm = -3000;
+constexpr std::int64_t k_hook_ball_x_mm = -2500;
 constexpr std::int64_t k_hook_ball_z_mm = 5000;
 constexpr std::int64_t k_hook_ball_radius_mm = 500;
 
