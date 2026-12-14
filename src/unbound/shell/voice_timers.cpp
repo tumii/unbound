@@ -32,11 +32,18 @@ void admitTimer(std::vector<VoiceTimer>* list, VoiceTimer const& timer) {
 void foldTag(VoiceTimerState* state, ChatLineTag const& tag) {
     if (!tag.voice_call) return;
     VoiceCall const& call = *tag.voice_call;
-    if (!voiceCallWellFormed(call) || call.time_step < 1) return;
-    std::optional<VoiceTimerSide> const side = voiceTimerSide(call.line);
+    std::optional<std::int64_t> const grab_s = voiceGrabCallSeconds(call);
+    std::optional<VoiceTimerSide> side;
+    std::int64_t duration_ns = 0;
+    if (grab_s) {
+        side = voiceTimerSide(call.line);
+        duration_ns = *grab_s * k_ns_per_s;
+    } else if (voiceCallWellFormed(call) && call.line == VoiceLineId::k_capper_incoming &&
+               call.time_step >= 1) {
+        side = voiceTimerSide(call.line);
+        duration_ns = static_cast<std::int64_t>(call.time_step) * k_voice_time_step_s * k_ns_per_s;
+    }
     if (!side) return;
-    std::int64_t const duration_ns =
-        static_cast<std::int64_t>(call.time_step) * k_voice_time_step_s * k_ns_per_s;
     VoiceTimer const timer{tag.from_agent, call, tag.received_at_ns,
                            tag.received_at_ns + duration_ns};
     admitTimer(*side == VoiceTimerSide::k_offense ? &state->offense : &state->defense, timer);
@@ -50,6 +57,8 @@ std::string timerWhat(VoiceCall const& call) {
                    std::string(voiceDirectionWord(call.direction));
         case VoiceLineId::k_grab_exit:
             return "exit " + std::string(voiceDirectionWord(call.direction));
+        case VoiceLineId::k_grab_time:
+            return "grab";
         default:
             return "incoming";
     }
@@ -61,6 +70,7 @@ std::optional<VoiceTimerSide> voiceTimerSide(VoiceLineId line) {
     switch (line) {
         case VoiceLineId::k_grab_route:
         case VoiceLineId::k_grab_exit:
+        case VoiceLineId::k_grab_time:
             return VoiceTimerSide::k_offense;
         case VoiceLineId::k_capper_incoming:
             return VoiceTimerSide::k_defense;

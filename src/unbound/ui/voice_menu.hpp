@@ -33,7 +33,8 @@
 //     R you rock.
 //   "VR" the speaker's role page, every line {k_team, k_radio}; direction keys Q west, W front,
 //     E east, A left, S back, D right; digits '0'..'9' are time steps:
-//     capper: a direction key opens "VR<to>"; R will capture, F clear enemy stand, C cover me.
+//     capper: a direction key opens "VR<to>"; R will capture, F clear enemy stand, C cover me;
+//       a digit says k_grab_time {digit}.
 //       "VR<to>": every other direction key opens "VR<to><from>"; a digit says k_grab_exit
 //       {to, digit}. "VR<to><from>": a digit says k_grab_route {to, from, digit}.
 //     offense: a direction says k_attack_via; R will attack, F grab time query, C enemy stand
@@ -108,9 +109,10 @@ using VoiceMenuStep = std::variant<VoiceMenuMiss, VoiceMenuDescend, VoiceMenuSay
 ///   "VBS" {k_shazbot, k_team, k_radio}; "VFD" {k_defend_our_flag, team, radio};
 ///   "VRWS4" {k_grab_route, team, radio, front, back, 4}; "VRQ0" {k_grab_exit, team, radio,
 ///   west, -, 0}; "VRE" {k_attack_via, team, radio, east}; "VR7" {k_capper_incoming, team,
-///   radio, -, -, 7}; "VRR" for each role's R leaf. Independent of role and poll. nullopt when
-///   no leaf says `call` (a malformed call, or a line with an audience or placement its page
-///   does not use, for example a flag line to k_all or Shazbot {k_nearby, k_radio}).
+///   radio, -, -, 7}; "VR4" {k_grab_time, team, radio, -, -, 4}; "VRR" for each role's R leaf.
+///   Independent of role and poll. nullopt when no leaf says `call` (a malformed call, or a line
+///   with an audience or placement its page does not use, for example a flag line to k_all or
+///   Shazbot {k_nearby, k_radio}).
 [[nodiscard]] std::optional<std::string> voiceMenuPath(VoiceCall call);
 
 /// \brief The chat text of a delivered `call`: "[" + voiceMenuPath(call) + "] " +
