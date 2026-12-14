@@ -3860,5 +3860,21 @@ TEST(GameConfigMeshQualityTest, SchemaHasAnEntryWithBothChoices) {
     EXPECT_NE(entry.find("\"ultra\""), std::string::npos) << entry;
 }
 
+// -- Retired dev_blast_push_t2 key ---------------------------------
+
+// A config written before the key was retired still loads: the key is an unknown key, so it
+// warns once and leaves every field at its default (compared through the serialized form,
+// which writes every field).
+TEST(GameConfigRetiredKeyTest, DevBlastPushT2IsAnUnknownKeyThatWarnsOnceAndKeepsDefaults) {
+    std::vector<std::string> warnings;
+    GameConfig const parsed = parseGameConfig("dev_blast_push_t2 = true\n", &warnings);
+    EXPECT_EQ(warnings.size(), 1U);
+    EXPECT_EQ(serializeGameConfig(parsed), serializeGameConfig(GameConfig{}));
+}
+
+TEST(GameConfigRetiredKeyTest, SerializedDefaultsDoNotWriteDevBlastPushT2) {
+    EXPECT_EQ(serializeGameConfig(GameConfig{}).find("dev_blast_push_t2"), std::string::npos);
+}
+
 }  // namespace
 }  // namespace unbound
