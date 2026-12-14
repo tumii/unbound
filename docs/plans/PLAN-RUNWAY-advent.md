@@ -192,6 +192,7 @@ Probe `learn10-stage-11`, BASE `1139924` (output in `probes/learn10-stage-11/out
 - **Blast push:** the Tribes 2 agent blast push (`393a62d`) came after the 2a numbers above. Since then one disc M throws a full-health light 30 m off the edge (`learn10-lines-2`).
   - Developer: 2a and 2b stay at the edge, with the light at `shield=0`.
   - Measured (`learn10-lines-3`): the disc M and the shuriken M kill in one hit; the GL M's first shell throws the light off; the chaingun M kills it in 0.76 s; the imploder M kills it inside one magazine; the impaler M kills it in two rounds. L-10-asm's bullets follow these outcomes.
+  - Tried and rejected (`learn10-lines-4`, BASE `332bda0`): aiming the first disc at the floor 1–3 m beside or in front of the light, and moving the light 3 m back from the edge. The splash still deals 400–624 and throws a full-health light out of reach, so the second disc never hits (0 of 64 runs).
   - Point 1 under the new push: 1a, 1c and 1d keep their outcomes. 1b's climber is thrown further, and `PLAN-advent-10-cats.md` is re-pinned to `learn10-lines-2` and `-3`.
 - **Point 3:** a DEEP heavy at the shooter spot (`--weapons buckler,<weapon> --slot 1`) against a CORE medium at L1, default armour. All 15 grid weapons fire and hit within 3 s (side-arm column thumper, pistol, imploder XS included). No kill is needed.
 - **Orbit centres (points 4, 5):** 55 terrace points have floor flat within 7 m.
