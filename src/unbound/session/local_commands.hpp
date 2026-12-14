@@ -111,7 +111,8 @@ struct LocalCommandOutcome {
 ///     k_forfeit_refused_line; when it returns true, nothing more.
 ///   - Every other command (record, ready, force ready, call vote, cast vote, kickban, mute):
 ///     nothing (local play has no joiner to kickban or mute).
-///     localCommandReply keeps them from being queued.
+///     localCommandReply keeps them from being queued, except a RecordCommand of a recording
+///     session, which runPhysicsThread runs with runRecordCommand instead of this function.
 [[nodiscard]] LocalCommandOutcome executeLocalCommand(LocalCommandTarget& target,
                                                       ServerCommand const& command);
 
@@ -126,9 +127,10 @@ inline constexpr std::string_view k_local_shootout_refused_line =
     return kind != ModeKind::k_shootout;
 }
 
-/// \brief `reply` as local play answers it. Local play has no recording, no ready check and no
-///   other voter:
-///   - RecordCommand: lines {"local play does not record"}, no command.
+/// \brief `reply` as local play answers it. Local play has no ready check and no other voter, and
+///   records only when `records`:
+///   - RecordCommand: with `records`, `reply` unchanged; without it, lines
+///     {"local play does not record"}, no command.
 ///   - ReadyCommand or ForceReadyCommand: lines {"local play starts without ready"}, no
 ///     command.
 ///   - CallVoteCommand: lines {"vote passed: " + question}, and the command becomes the vote's
@@ -139,8 +141,9 @@ inline constexpr std::string_view k_local_shootout_refused_line =
 ///   Then a command (a vote's proposal included) that starts a mode local play does not run
 ///   (`localPlayRunsMode` false: a SetModeCommand of that kind, or a ChangeMapCommand whose
 ///   `mode` is set to it): lines {std::string(k_local_shootout_refused_line)}, no command.
-///   In every rewritten case the reply's previous lines are replaced, not kept. Pure.
-[[nodiscard]] CommandReply localCommandReply(CommandReply reply);
+///   In every rewritten case the reply's previous lines are replaced, not kept. `records` affects
+///   only a RecordCommand. Pure.
+[[nodiscard]] CommandReply localCommandReply(CommandReply reply, bool records = false);
 
 /// \brief The line a tutorial session answers to any command that would change the session.
 inline constexpr std::string_view k_tutorial_command_refused_line = "not in the tutorial";
