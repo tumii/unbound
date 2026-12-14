@@ -94,7 +94,7 @@
     {
       "split": "c1b_pov.mp4",
       "in_ms": 100,
-      "out_ms": 4900,
+      "out_ms": 5350,
       "point": 1,
       "body": [
         "arm key:",
@@ -150,7 +150,7 @@
     {
       "split": "c1d_pov.mp4",
       "in_ms": 100,
-      "out_ms": 1400,
+      "out_ms": 1650,
       "point": 1,
       "body": [
         "arm key:",

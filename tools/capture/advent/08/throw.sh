@@ -84,7 +84,7 @@ fi
 scene08_capture c1a_pov s1a pov 300 2400 keys 1536x1080 config
 scene08_capture c1a_tp s1a s1a_tp 300 2400 keys 1536x1080 config
 scene08_capture c1a_in s1a s1a_in 0 3800 no 1536x1080 config
-scene08_capture c1b_pov s1b s1b_pov 0 6000 keys 1536x1080 config
+scene08_capture c1b_pov s1b s1b_pov 0 6400 keys 1536x1080 config
 scene08_capture c1c s1c s1c 0 2600 no 1536x1080 config
-scene08_capture c1d_pov s1d pov 0 1500 keys 1536x1080 config
+scene08_capture c1d_pov s1d pov 0 1800 keys 1536x1080 config
 scene08_capture c1d_tp s1d s1d_tp 0 4500 no 1536x1080 config
