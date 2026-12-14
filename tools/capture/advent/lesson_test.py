@@ -229,13 +229,19 @@ class LoadLessonTest(LoadLessonCase):
         for data in (both, neither):
             self.assertEqual(self.error(data), "segments[0]: exactly one of split, grid, design")
 
-    def test_grid_must_have_exactly_nine_tiles(self):
+    def test_grid_of_4_9_or_16_tiles_loads_and_other_counts_are_refused(self):
         tile = {"file": "a.mp4", "in_ms": 0}
-        for count in (8, 10):
+        for count in (4, 9, 16):
             with self.subTest(count=count):
                 data = valid_lesson()
-                data["segments"] = [grid_segment(tiles=[dict(tile) for _ in range(count)])]
-                self.assertError(data, "segments[0]", "grid")
+                data["segments"].append(grid_segment(tiles=[dict(tile) for _ in range(count)]))
+                self.assertEqual(len(self.load(data)["segments"][1]["grid"]), count)
+        for count in (0, 3, 5, 8, 10, 15, 17):
+            with self.subTest(count=count):
+                data = valid_lesson()
+                data["segments"].append(grid_segment(tiles=[dict(tile) for _ in range(count)]))
+                self.assertEqual(self.error(data),
+                                 "segments[1]: grid must be a list of 4, 9 or 16 tiles")
 
     def test_tile_neither_u_nor_object(self):
         for bad in ("u", "X", 3, None, ["a.mp4"]):
@@ -1957,6 +1963,141 @@ class MainCodaTest(MainCase):
         self.assertEqual(names[-3:], ["summary", "coda_1", "ad"])
         self.assertEqual(calls, [])
         self.assertEqual(list(self.work.iterdir()), [])
+
+class GridTileRectsTest(unittest.TestCase):
+    def test_count_boxes_row_major_of_one_size(self):
+        for count, n in ((4, 2), (9, 3), (16, 4)):
+            with self.subTest(count=count):
+                rects = lesson.grid_tile_rects(count)
+                self.assertEqual(len(rects), count)
+                self.assertEqual(len({(w, h) for _, _, w, h in rects}), 1)
+                for i, (x, y, _, _) in enumerate(rects):
+                    self.assertEqual(x, rects[i % n][0])  # same column, same x
+                    self.assertEqual(y, rects[(i // n) * n][1])  # same row, same y
+                self.assertEqual(sorted({x for x, *_ in rects}), [r[0] for r in rects[:n]])
+                self.assertEqual(sorted({y for _, y, *_ in rects}),
+                                 [rects[k * n][1] for k in range(n)])
+
+    def test_inside_the_video_area_and_no_overlap(self):
+        for count in (4, 9, 16):
+            rects = lesson.grid_tile_rects(count)
+            for x, y, w, h in rects:
+                self.assertTrue(x >= 0 and y >= 0 and x + w <= 1536 and y + h <= 1080)
+                self.assertTrue(w > 0 and h > 0)
+            for a in range(count):
+                for b in range(a + 1, count):
+                    ax, ay, aw, ah = rects[a]
+                    bx, by, bw, bh = rects[b]
+                    with self.subTest(count=count, a=a, b=b):
+                        self.assertTrue(ax + aw <= bx or bx + bw <= ax or ay + ah <= by
+                                        or by + bh <= ay)
+
+    def test_neighbours_4_px_apart_in_a_row_and_a_column(self):
+        for count, n in ((4, 2), (9, 3), (16, 4)):
+            rects = lesson.grid_tile_rects(count)
+            for i, (x, y, w, h) in enumerate(rects):
+                with self.subTest(count=count, i=i):
+                    if i % n < n - 1:
+                        self.assertEqual(rects[i + 1][0] - (x + w), 4)
+                    if i + n < count:
+                        self.assertEqual(rects[i + n][1] - (y + h), 4)
+
+    def test_nine_tiles_are_the_3_by_3_layout(self):
+        self.assertEqual(lesson.grid_tile_rects(9),
+                         [(512 * (i % 3) + 2, 360 * (i // 3) + 2, 508, 356) for i in range(9)])
+
+    def test_other_counts_raise_value_error(self):
+        for count in (0, 1, 3, 8, 10, 15, 17, 25, True):
+            with self.subTest(count=count), self.assertRaises(ValueError):
+                lesson.grid_tile_rects(count)
+
+
+class LoadLessonStillTest(LoadLessonCase):
+    def with_tiles(self, tiles):
+        return self.mutated(lambda d: d["segments"].append(grid_segment(tiles=tiles)))
+
+    def tiles(self, count=4, **extra):
+        return [{"file": "a.mp4", "in_ms": 0, **extra} for _ in range(count)]
+
+    def test_still_true_and_false_load(self):
+        for value in (True, False):
+            with self.subTest(still=value):
+                tiles = self.tiles()
+                tiles[2]["still"] = value
+                loaded = self.load(self.with_tiles(tiles))
+                self.assertIs(loaded["segments"][1]["grid"][2]["still"], value)
+
+    def test_non_bool_still_refused_naming_the_tile(self):
+        for value in (1, 0, "true", None, []):
+            with self.subTest(still=value):
+                tiles = self.tiles()
+                tiles[3]["still"] = value
+                self.assertEqual(self.error(self.with_tiles(tiles)),
+                                 "segments[1].grid[3]: still must be true or false")
+
+    def test_unknown_key_next_to_still(self):
+        tiles = self.tiles(still=True)
+        tiles[1]["loop"] = True
+        self.assertError(self.with_tiles(tiles), "segments[1].grid[1]", "unknown key 'loop'")
+
+    def test_still_on_a_design_side_is_an_unknown_key(self):
+        for side in ("left", "right"):
+            with self.subTest(side=side):
+                seg = design_segment()
+                seg[side]["still"] = True
+                self.assertEqual(self.error(self.mutated(lambda d: d["segments"].append(seg))),
+                                 f"segments[1].{side}: unknown key 'still'")
+
+    def test_grid_without_a_playing_tile_loads(self):
+        self.load(self.with_tiles(["U"] * 16))
+        self.load(self.with_tiles(self.tiles(still=True)))
+
+
+class MainStillTest(MainCase):
+    """The exit-3 short check of grid tiles: a still needs in_ms + 17, a playing tile
+    in_ms + duration_ms."""
+
+    def short_lines(self, tiles, duration_ms):
+        data = valid_lesson()
+        data["segments"][0]["out_ms"] = 500
+        data["segments"].append(grid_segment(tiles=tiles, duration_ms=duration_ms))
+        self.write_lesson(data)
+        fake, _ = self.recorder()
+        code, out = self.run_main(self.argv("--dry-run"), fake)
+        return code, out
+
+    @unittest.skipUnless(HAS_FFMPEG, "needs ffmpeg and ffprobe")
+    def test_still_tile_needs_in_ms_plus_17(self):
+        make_capture(self.sections / "hover.mp4", seconds=1)
+        make_capture(self.sections / "s.mp4", seconds=1)
+        out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration",
+                              "-of", "csv=p=0", str(self.sections / "s.mp4")],
+                             capture_output=True, text=True, check=True).stdout
+        length = int(float(out) * 1000)  # floored to ms, as main measures
+        path = re.escape(str(self.sections / "s.mp4"))
+        for in_ms, short in ((length - 17, False), (length - 16, True)):
+            with self.subTest(in_ms=in_ms):
+                tiles = [{"file": "s.mp4", "in_ms": in_ms, "still": True} for _ in range(4)]
+                code, printed = self.short_lines(tiles, duration_ms=5000)
+                pattern = rf"lesson: {path} is {length} ms, shorter than {in_ms + 17} ms"
+                if short:
+                    self.assertEqual(code, 3, printed)
+                    self.assertRegex(printed, pattern)
+                else:
+                    self.assertNotIn("shorter", printed)
+                    self.assertEqual(code, 0, printed)
+
+    @unittest.skipUnless(HAS_FFMPEG, "needs ffmpeg and ffprobe")
+    def test_playing_tile_needs_in_ms_plus_duration(self):
+        make_capture(self.sections / "hover.mp4", seconds=1)
+        make_capture(self.sections / "p.mp4", seconds=1)
+        tiles = [{"file": "p.mp4", "in_ms": 100, "still": True} for _ in range(4)]
+        tiles[1] = {"file": "p.mp4", "in_ms": 100}
+        code, printed = self.short_lines(tiles, duration_ms=2000)
+        self.assertEqual(code, 3, printed)
+        self.assertRegex(printed, rf"lesson: {re.escape(str(self.sections / 'p.mp4'))} is \d+ ms, "
+                                  r"shorter than 2100 ms")
+
 
 if __name__ == "__main__":
     unittest.main()
