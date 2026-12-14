@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <utility>
 
 #include "unbound/game/voice_rules.hpp"
 
@@ -17,7 +18,8 @@ constexpr std::int64_t k_ns_per_s = 1'000'000'000;
 /// \brief Admits `timer` into `list` by the four rules of foldVoiceTimers.
 void admitTimer(std::vector<VoiceTimer>* list, VoiceTimer const& timer) {
     std::erase_if(*list, [&](VoiceTimer const& t) {
-        return t.end_ns <= timer.start_ns || t.speaker == timer.speaker;
+        return t.end_ns + k_voice_timer_blink_ns + k_voice_timer_fade_ns <= timer.start_ns ||
+               t.speaker == timer.speaker;
     });
     if (list->size() >= k_voice_timer_rows) {
         auto const oldest = std::ranges::min_element(
@@ -100,23 +102,47 @@ void foldVoiceTimers(VoiceTimerState* state, std::vector<ChatLineTag> const& cha
     }
 }
 
+VoiceTimerMark voiceTimerMark(bool has_body, std::span<FlagState const> flags,
+                              std::uint64_t speaker) {
+    if (!has_body) return {render::SpectatorStatus::k_dead, 0};
+    for (FlagState const& flag : flags) {
+        if (flag.live.phase == FlagPhase::k_carried && flag.live.holder == speaker) {
+            return {render::SpectatorStatus::k_flag, flag.spawn.team_id};
+        }
+    }
+    return {};
+}
+
 std::vector<HudVoiceTimer> voiceTimerRows(
     VoiceTimerState const& state, VoiceTimerSide side, std::int64_t now_ns,
-    std::function<std::string(std::uint64_t)> const& name_of) {
+    std::function<std::string(std::uint64_t)> const& name_of,
+    std::function<VoiceTimerMark(std::uint64_t)> const& mark_of) {
     std::vector<VoiceTimer> timers =
         side == VoiceTimerSide::k_offense ? state.offense : state.defense;
     std::ranges::stable_sort(timers, {}, &VoiceTimer::end_ns);
     std::vector<HudVoiceTimer> rows;
     for (VoiceTimer const& timer : timers) {
-        if (now_ns >= timer.end_ns + k_voice_timer_fade_ns) continue;
+        std::int64_t const blink_end_ns = timer.end_ns + k_voice_timer_blink_ns;
+        if (now_ns >= blink_end_ns + k_voice_timer_fade_ns) continue;
         std::int64_t const remaining_ns = timer.end_ns - now_ns;
+        std::int64_t const blink_start_ns = timer.end_ns - k_voice_timer_blink_ns;
+        bool const blink_off = now_ns >= blink_start_ns && now_ns < blink_end_ns &&
+                               ((now_ns - blink_start_ns) / k_voice_timer_blink_half_ns) % 2 == 1;
         float const alpha =
-            remaining_ns > 0
+            now_ns < blink_end_ns
                 ? 1.0f
-                : static_cast<float>(1.0 - static_cast<double>(now_ns - timer.end_ns) /
+                : static_cast<float>(1.0 - static_cast<double>(now_ns - blink_end_ns) /
                                                static_cast<double>(k_voice_timer_fade_ns));
-        rows.push_back(HudVoiceTimer{timer.speaker, name_of(timer.speaker), timerWhat(timer.call),
-                                     remaining_ns, alpha});
+        HudVoiceTimer row{timer.speaker, name_of(timer.speaker), timerWhat(timer.call),
+                          remaining_ns, alpha};
+        row.bright = remaining_ns <= k_voice_timer_bright_ns;
+        row.blink_off = blink_off;
+        if (side == VoiceTimerSide::k_offense) {
+            VoiceTimerMark const mark = mark_of(timer.speaker);
+            row.mark = mark.status;
+            row.flag_team = mark.flag_team;
+        }
+        rows.push_back(std::move(row));
     }
     return rows;
 }

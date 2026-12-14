@@ -476,14 +476,20 @@ struct SceneScript {
     ///   stagedVoiceAvailability of the script. Any other value is the parse error "unknown
     ///   --poll '<v>'" (exit 2). Absent flag: an empty state, no panel.
     PollState poll;
-    /// `--voice-timer <offense|defense>:<name>:<what>:<seconds>` (repeatable): appends a
-    ///   HudVoiceTimer{speaker 0, name, what} to that side's list, in flag order, with
+    /// `--voice-timer <offense|defense>:<name>:<what>:<seconds>[:<marks>]` (repeatable): appends
+    ///   a HudVoiceTimer{speaker 0, name, what} to that side's list, in flag order, with
     ///   `remaining_ns = seconds * 1e9` and alpha 1, or for seconds 0 `remaining_ns = 0` and
-    ///   alpha 0.5 (a fading row). `seconds` is a decimal integer 0..45. A third row on one side,
-    ///   an unknown side, a missing field (fewer than four `:`-separated fields) or a bad number
-    ///   is the parse error "invalid --voice-timer '<v>'" (exit 2); `name` and `what` may be
-    ///   empty but take no `:`. scene_viewer.cpp copies the lists into HudState::offense_timers
-    ///   and defense_timers, drawn by the `--hud` layout's voice_timers elements.
+    ///   alpha 0.5 (a row half through its fade; add `bright` to draw it as the game does after the
+    ///   zero). `seconds` is a decimal integer 0..45. `marks` is a
+    ///   comma-separated list of distinct tokens: `bright` sets `bright`, `dim` sets `blink_off`,
+    ///   `dead` sets `mark = k_dead`, `flag<t>` (t one digit 0..k_max_teams) sets `mark = k_flag`
+    ///   and `flag_team = t`; without the field a row is not bright, not dim and has no mark. A
+    ///   third row on one side, an unknown side, a missing field (fewer than four `:`-separated
+    ///   fields), more than five fields, a bad number, an empty marks field, an unknown or
+    ///   repeated token, more than one of `dead` and `flag<t>` (also two `flag<t>`) or t out of
+    ///   range is the parse error "invalid --voice-timer '<v>'" (exit 2); `name` and `what` may be
+    ///   empty but take no `:`. scene_viewer.cpp copies the lists into HudState::offense_timers and
+    ///   defense_timers, drawn by the `--hud` layout's voice_timers elements.
     std::vector<HudVoiceTimer> offense_timers;
     /// The `--voice-timer defense:...` rows; see offense_timers.
     std::vector<HudVoiceTimer> defense_timers;

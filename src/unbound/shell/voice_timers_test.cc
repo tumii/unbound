@@ -4,17 +4,22 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
 #include "src/unbound/render/session_types.hpp"
+#include "src/unbound/render/spectator_row.hpp"
 #include "src/unbound/render/view_state.hpp"
 #include "src/unbound/world/chat.hpp"
+#include "unbound/game/flag.hpp"
 #include "unbound/game/voice_line.hpp"
 #include "unbound/game/voice_rules.hpp"
+#include "unbound/state/flag.hpp"
 
 namespace unbound::shell {
 namespace {
@@ -68,6 +73,8 @@ std::vector<std::uint64_t> speakers(std::vector<VoiceTimer> const& timers) {
 }
 
 std::string nameOf(std::uint64_t id) { return "agent" + std::to_string(id); }
+
+VoiceTimerMark markOf(std::uint64_t) { return {}; }
 
 TEST(VoiceTimerSideTest, TimedLinesGiveTheirSidesEveryOtherLineNone) {
     for (std::size_t i = 0; i < static_cast<std::size_t>(VoiceLineId::k_count); ++i) {
@@ -159,8 +166,8 @@ TEST(FoldVoiceTimersTest, AThirdSpeakerPushesOutTheEarliestStarted) {
 }
 
 TEST(FoldVoiceTimersTest, AnEndedTimerLeavesBeforeARunningOne) {
-    // B ends at 1 s + one step, before C arrives; A still runs.
-    std::int64_t const c_at = k_s + k_step_ns + k_s;
+    // B's blink and fade end at 1 s + one step + blink + fade, when C arrives; A still runs.
+    std::int64_t const c_at = k_s + k_step_ns + k_voice_timer_blink_ns + k_voice_timer_fade_ns;
     VoiceTimerState const state =
         folded({tag(1, 0, route(9)), tag(2, k_s, route(1)), tag(3, c_at, route(9))});
     EXPECT_EQ(speakers(state.offense), (std::vector<std::uint64_t>{1, 3}));
@@ -228,7 +235,7 @@ TEST(FoldVoiceTimersTest, ARingOlderThanTheLastFoldedResetsAndFoldsFromScratch) 
 
 TEST(VoiceTimerRowsTest, RowsAreSortedBySoonestEnd) {
     VoiceTimerState const state = folded({tag(1, k_s, route(9)), tag(2, 2 * k_s, route(2))});
-    auto const rows = voiceTimerRows(state, VoiceTimerSide::k_offense, 3 * k_s, nameOf);
+    auto const rows = voiceTimerRows(state, VoiceTimerSide::k_offense, 3 * k_s, nameOf, markOf);
     ASSERT_EQ(rows.size(), 2u);
     EXPECT_EQ(rows[0].speaker, 2u);
     EXPECT_EQ(rows[1].speaker, 1u);
@@ -236,7 +243,7 @@ TEST(VoiceTimerRowsTest, RowsAreSortedBySoonestEnd) {
 
 TEST(VoiceTimerRowsTest, OnAnEndTieAdmissionOrderHolds) {
     VoiceTimerState const state = folded({tag(4, k_s, route(3)), tag(2, k_s, route(3))});
-    auto const rows = voiceTimerRows(state, VoiceTimerSide::k_offense, k_s, nameOf);
+    auto const rows = voiceTimerRows(state, VoiceTimerSide::k_offense, k_s, nameOf, markOf);
     ASSERT_EQ(rows.size(), 2u);
     EXPECT_EQ(rows[0].speaker, 4u);
     EXPECT_EQ(rows[1].speaker, 2u);
@@ -248,28 +255,28 @@ TEST(VoiceTimerRowsTest, WhatNamesTheRouteExitOrIncoming) {
         tag(2, k_s, exitCall(9, VoiceDirection::k_west)),
         tag(3, k_s, capper(9)),
     });
-    auto const offense = voiceTimerRows(state, VoiceTimerSide::k_offense, k_s, nameOf);
+    auto const offense = voiceTimerRows(state, VoiceTimerSide::k_offense, k_s, nameOf, markOf);
     ASSERT_EQ(offense.size(), 2u);
     EXPECT_EQ(offense[0].what, std::string(voiceDirectionWord(VoiceDirection::k_back)) + " to " +
                                    std::string(voiceDirectionWord(VoiceDirection::k_front)));
     EXPECT_EQ(offense[0].what, "back to front");
     EXPECT_EQ(offense[1].what, "exit " + std::string(voiceDirectionWord(VoiceDirection::k_west)));
-    auto const defense = voiceTimerRows(state, VoiceTimerSide::k_defense, k_s, nameOf);
+    auto const defense = voiceTimerRows(state, VoiceTimerSide::k_defense, k_s, nameOf, markOf);
     ASSERT_EQ(defense.size(), 1u);
     EXPECT_EQ(defense[0].what, "incoming");
 }
 
 TEST(VoiceTimerRowsTest, WhatIsGrabForAGrabTime) {
     VoiceTimerState const state = folded({tag(1, k_s, grabTime(3))});
-    auto const offense = voiceTimerRows(state, VoiceTimerSide::k_offense, k_s, nameOf);
+    auto const offense = voiceTimerRows(state, VoiceTimerSide::k_offense, k_s, nameOf, markOf);
     ASSERT_EQ(offense.size(), 1u);
     EXPECT_EQ(offense[0].what, "grab");
-    EXPECT_TRUE(voiceTimerRows(state, VoiceTimerSide::k_defense, k_s, nameOf).empty());
+    EXPECT_TRUE(voiceTimerRows(state, VoiceTimerSide::k_defense, k_s, nameOf, markOf).empty());
 }
 
 TEST(VoiceTimerRowsTest, TheNameComesFromNameOf) {
     VoiceTimerState const state = folded({tag(7, k_s, route(2))});
-    auto const rows = voiceTimerRows(state, VoiceTimerSide::k_offense, k_s, nameOf);
+    auto const rows = voiceTimerRows(state, VoiceTimerSide::k_offense, k_s, nameOf, markOf);
     ASSERT_EQ(rows.size(), 1u);
     EXPECT_EQ(rows[0].speaker_name, nameOf(7));
 }
@@ -280,7 +287,7 @@ class VoiceTimerRowsTimeTest : public ::testing::Test {
     std::int64_t m_end = k_s + 2 * k_step_ns;
 
     std::vector<HudVoiceTimer> at(std::int64_t now) const {
-        return voiceTimerRows(m_state, VoiceTimerSide::k_offense, now, nameOf);
+        return voiceTimerRows(m_state, VoiceTimerSide::k_offense, now, nameOf, markOf);
     }
 };
 
@@ -299,22 +306,266 @@ TEST_F(VoiceTimerRowsTimeTest, AtTheEndRemainingIsZeroAndAlphaStillFull) {
 }
 
 TEST_F(VoiceTimerRowsTimeTest, MidFadeAlphaIsBetweenZeroAndOne) {
-    auto const rows = at(m_end + k_voice_timer_fade_ns / 2);
+    std::int64_t const fade_start = m_end + k_voice_timer_blink_ns;
+    auto const rows = at(fade_start + k_voice_timer_fade_ns / 2);
     ASSERT_EQ(rows.size(), 1u);
-    EXPECT_EQ(rows[0].remaining_ns, -k_voice_timer_fade_ns / 2);
+    EXPECT_EQ(rows[0].remaining_ns, -(k_voice_timer_blink_ns + k_voice_timer_fade_ns / 2));
     EXPECT_GT(rows[0].alpha, 0.0f);
     EXPECT_LT(rows[0].alpha, 1.0f);
 }
 
 TEST_F(VoiceTimerRowsTimeTest, TheRowLastsUntilTheFadeEnds) {
-    EXPECT_EQ(at(m_end + k_voice_timer_fade_ns - 1).size(), 1u);
-    EXPECT_TRUE(at(m_end + k_voice_timer_fade_ns).empty());
+    std::int64_t const gone = m_end + k_voice_timer_blink_ns + k_voice_timer_fade_ns;
+    EXPECT_EQ(at(gone - 1).size(), 1u);
+    EXPECT_TRUE(at(gone).empty());
 }
 
 TEST_F(VoiceTimerRowsTimeTest, AlphaFallsThroughTheFade) {
-    float const early = at(m_end + k_voice_timer_fade_ns / 4)[0].alpha;
-    float const late = at(m_end + 3 * k_voice_timer_fade_ns / 4)[0].alpha;
+    std::int64_t const fade_start = m_end + k_voice_timer_blink_ns;
+    float const early = at(fade_start + k_voice_timer_fade_ns / 4)[0].alpha;
+    float const late = at(fade_start + 3 * k_voice_timer_fade_ns / 4)[0].alpha;
     EXPECT_GT(early, late);
+}
+
+// -- phases: one k_grab_time timer at E, sampled at the documented boundaries ----
+
+class VoiceTimerPhaseTest : public ::testing::Test {
+   protected:
+    std::int64_t m_start = 100 * k_s;
+    VoiceTimerState m_state = folded({tag(7, m_start, grabTime(4))});
+    std::int64_t m_end = m_state.offense.at(0).end_ns;
+
+    HudVoiceTimer at(std::int64_t now) const {
+        auto const rows = voiceTimerRows(m_state, VoiceTimerSide::k_offense, now, nameOf, markOf);
+        EXPECT_EQ(rows.size(), 1u) << now;
+        return rows.empty() ? HudVoiceTimer{} : rows[0];
+    }
+};
+
+TEST_F(VoiceTimerPhaseTest, TheTimerEndsItsCallSecondsAfterItsStart) {
+    EXPECT_EQ(m_end, m_start + *voiceGrabCallSeconds(grabTime(4)) * k_s);
+}
+
+TEST_F(VoiceTimerPhaseTest, BeforeTheBrightWindowTheRowIsPlainAndFull) {
+    HudVoiceTimer const row = at(m_end - k_voice_timer_bright_ns - 1);
+    EXPECT_FALSE(row.bright);
+    EXPECT_FALSE(row.blink_off);
+    EXPECT_EQ(row.alpha, 1.0f);
+}
+
+TEST_F(VoiceTimerPhaseTest, BrightStartsExactlyAtTheBrightWindow) {
+    EXPECT_TRUE(at(m_end - k_voice_timer_bright_ns).bright);
+}
+
+TEST_F(VoiceTimerPhaseTest, BrightHoldsThroughBlinkAndFade) {
+    EXPECT_TRUE(at(m_end + k_voice_timer_blink_ns - 1).bright);
+    EXPECT_TRUE(at(m_end + k_voice_timer_blink_ns + k_voice_timer_fade_ns / 2).bright);
+}
+
+TEST_F(VoiceTimerPhaseTest, BlinkWindowOpensOnAnOnHalf) {
+    std::int64_t const open = m_end - k_voice_timer_blink_ns;
+    EXPECT_FALSE(at(open - 1).blink_off);
+    EXPECT_FALSE(at(open).blink_off);
+    EXPECT_FALSE(at(open + k_voice_timer_blink_half_ns - 1).blink_off);
+    EXPECT_TRUE(at(open + k_voice_timer_blink_half_ns).blink_off);
+    EXPECT_FALSE(at(open + 2 * k_voice_timer_blink_half_ns).blink_off);
+}
+
+TEST_F(VoiceTimerPhaseTest, AtTheZeroTheRowIsOnBrightAndFull) {
+    HudVoiceTimer const row = at(m_end);
+    EXPECT_FALSE(row.blink_off);
+    EXPECT_EQ(row.remaining_ns, 0);
+    EXPECT_TRUE(row.bright);
+    EXPECT_EQ(row.alpha, 1.0f);
+}
+
+TEST_F(VoiceTimerPhaseTest, TheLastBlinkHalfIsOffAndTheWindowClosesOn) {
+    HudVoiceTimer const last = at(m_end + k_voice_timer_blink_ns - 1);
+    EXPECT_TRUE(last.blink_off);
+    EXPECT_EQ(last.alpha, 1.0f);
+    HudVoiceTimer const closed = at(m_end + k_voice_timer_blink_ns);
+    EXPECT_FALSE(closed.blink_off);
+    EXPECT_EQ(closed.alpha, 1.0f);
+}
+
+TEST_F(VoiceTimerPhaseTest, HalfwayThroughTheFadeAlphaIsHalf) {
+    EXPECT_NEAR(at(m_end + k_voice_timer_blink_ns + k_voice_timer_fade_ns / 2).alpha, 0.5f, 1e-6);
+}
+
+TEST_F(VoiceTimerPhaseTest, TheLastNanosecondIsAFaintRowAndThenNoRow) {
+    std::int64_t const gone = m_end + k_voice_timer_blink_ns + k_voice_timer_fade_ns;
+    HudVoiceTimer const row = at(gone - 1);
+    EXPECT_GT(row.alpha, 0.0f);
+    EXPECT_LT(row.alpha, 0.001f);
+    EXPECT_TRUE(voiceTimerRows(m_state, VoiceTimerSide::k_offense, gone, nameOf, markOf).empty());
+}
+
+TEST_F(VoiceTimerPhaseTest, OutsideTheBlinkWindowNoHalfIsOff) {
+    for (std::int64_t now = m_start; now < m_end - k_voice_timer_blink_ns;
+         now += k_voice_timer_blink_half_ns) {
+        EXPECT_FALSE(at(now).blink_off) << now;
+    }
+    for (std::int64_t now = m_end + k_voice_timer_blink_ns;
+         now < m_end + k_voice_timer_blink_ns + k_voice_timer_fade_ns;
+         now += k_voice_timer_blink_half_ns) {
+        EXPECT_FALSE(at(now).blink_off) << now;
+    }
+}
+
+TEST_F(VoiceTimerPhaseTest, DefenseRowsFollowTheSamePhases) {
+    VoiceTimerState const state = folded({tag(3, m_start, capper(2))});
+    std::int64_t const end = state.defense.at(0).end_ns;
+    auto row = [&](std::int64_t now) {
+        return voiceTimerRows(state, VoiceTimerSide::k_defense, now, nameOf, markOf).at(0);
+    };
+    EXPECT_FALSE(row(end - k_voice_timer_bright_ns - 1).bright);
+    EXPECT_TRUE(row(end - k_voice_timer_bright_ns).bright);
+    EXPECT_TRUE(row(end - k_voice_timer_blink_ns + k_voice_timer_blink_half_ns).blink_off);
+    EXPECT_FALSE(row(end).blink_off);
+    EXPECT_TRUE(voiceTimerRows(state, VoiceTimerSide::k_defense,
+                               end + k_voice_timer_blink_ns + k_voice_timer_fade_ns, nameOf, markOf)
+                    .empty());
+}
+
+// -- marks --------------------------------------------------------------------------
+
+TEST(VoiceTimerRowsMarkTest, OffenseRowsCarryMarkOfsStatusAndTeam) {
+    VoiceTimerState const state = folded({tag(1, k_s, route(9)), tag(2, k_s, route(9))});
+    auto const mark = [](std::uint64_t id) {
+        return id == 1 ? VoiceTimerMark{render::SpectatorStatus::k_flag, 3}
+                       : VoiceTimerMark{render::SpectatorStatus::k_dead, 0};
+    };
+    auto const rows = voiceTimerRows(state, VoiceTimerSide::k_offense, k_s, nameOf, mark);
+    ASSERT_EQ(rows.size(), 2u);
+    for (HudVoiceTimer const& row : rows) {
+        VoiceTimerMark const expected = mark(row.speaker);
+        EXPECT_EQ(row.mark, expected.status) << row.speaker;
+        EXPECT_EQ(row.flag_team, expected.flag_team) << row.speaker;
+    }
+}
+
+TEST(VoiceTimerRowsMarkTest, MarkOfIsCalledOncePerOffenseRowAndNeverForDefense) {
+    VoiceTimerState const state = folded({tag(1, k_s, route(9)), tag(2, k_s, exitCall(9)),
+                                          tag(3, k_s, capper(9)), tag(4, k_s, capper(9))});
+    std::vector<std::uint64_t> asked;
+    auto const counting = [&asked](std::uint64_t id) {
+        asked.push_back(id);
+        return VoiceTimerMark{render::SpectatorStatus::k_flag, 2};
+    };
+    auto const offense = voiceTimerRows(state, VoiceTimerSide::k_offense, k_s, nameOf, counting);
+    ASSERT_EQ(offense.size(), 2u);
+    EXPECT_EQ(asked.size(), 2u);
+    EXPECT_EQ(std::count(asked.begin(), asked.end(), 1u), 1);
+    EXPECT_EQ(std::count(asked.begin(), asked.end(), 2u), 1);
+    asked.clear();
+    auto const defense = voiceTimerRows(state, VoiceTimerSide::k_defense, k_s, nameOf, counting);
+    ASSERT_EQ(defense.size(), 2u);
+    EXPECT_TRUE(asked.empty());
+    for (HudVoiceTimer const& row : defense) {
+        EXPECT_EQ(row.mark, render::SpectatorStatus::k_none);
+        EXPECT_EQ(row.flag_team, 0u);
+    }
+}
+
+FlagState flagOf(std::uint8_t team, FlagPhase phase, std::uint64_t holder) {
+    FlagState f;
+    f.spawn.team_id = team;
+    f.live.phase = phase;
+    f.live.holder = holder;
+    return f;
+}
+
+TEST(VoiceTimerMarkTest, NoBodyAndNoFlagsIsDead) {
+    EXPECT_EQ(voiceTimerMark(false, {}, 7), (VoiceTimerMark{render::SpectatorStatus::k_dead, 0}));
+}
+
+TEST(VoiceTimerMarkTest, DeadWinsOverCarrying) {
+    std::vector<FlagState> const flags{flagOf(2, FlagPhase::k_carried, 7)};
+    EXPECT_EQ(voiceTimerMark(false, flags, 7),
+              (VoiceTimerMark{render::SpectatorStatus::k_dead, 0}));
+}
+
+TEST(VoiceTimerMarkTest, ABodyAndNoFlagsIsNone) {
+    EXPECT_EQ(voiceTimerMark(true, {}, 7), VoiceTimerMark{});
+}
+
+TEST(VoiceTimerMarkTest, AFlagCarriedByAnotherIdIsNone) {
+    std::vector<FlagState> const flags{flagOf(2, FlagPhase::k_carried, 8)};
+    EXPECT_EQ(voiceTimerMark(true, flags, 7), VoiceTimerMark{});
+}
+
+TEST(VoiceTimerMarkTest, AFlagNotCarriedNeverMarksWhateverItsHolder) {
+    for (FlagPhase const phase : {FlagPhase::k_home, FlagPhase::k_flying, FlagPhase::k_dropped}) {
+        std::vector<FlagState> const flags{flagOf(2, phase, 7)};
+        EXPECT_EQ(voiceTimerMark(true, flags, 7), VoiceTimerMark{}) << static_cast<int>(phase);
+    }
+}
+
+TEST(VoiceTimerMarkTest, TheCarriedFlagHeldByTheSpeakerGivesItsTeam) {
+    std::vector<FlagState> const flags{flagOf(1, FlagPhase::k_carried, 8),
+                                       flagOf(3, FlagPhase::k_carried, 7)};
+    EXPECT_EQ(voiceTimerMark(true, flags, 7), (VoiceTimerMark{render::SpectatorStatus::k_flag, 3}));
+}
+
+TEST(VoiceTimerMarkTest, TheFirstCarriedFlagInOrderWins) {
+    std::vector<FlagState> const flags{flagOf(2, FlagPhase::k_carried, 7),
+                                       flagOf(3, FlagPhase::k_carried, 7)};
+    EXPECT_EQ(voiceTimerMark(true, flags, 7), (VoiceTimerMark{render::SpectatorStatus::k_flag, 2}));
+}
+
+TEST(VoiceTimerMarkTest, HolderZeroIsAValidSpeaker) {
+    std::vector<FlagState> const flags{flagOf(2, FlagPhase::k_carried, 0)};
+    EXPECT_EQ(voiceTimerMark(true, flags, 0), (VoiceTimerMark{render::SpectatorStatus::k_flag, 2}));
+}
+
+// -- fold rule (1) at end + blink + fade -----------------------------------------------
+
+TEST(FoldVoiceTimersTest, ARowStillFadingIsNotDroppedByAnotherSpeaker) {
+    std::int64_t const a_end = k_s + 2 * k_step_ns;
+    std::int64_t const b_at = a_end + k_voice_timer_blink_ns + k_voice_timer_fade_ns - 1;
+    VoiceTimerState const state = folded({tag(1, k_s, route(2)), tag(2, b_at, route(9))});
+    EXPECT_EQ(speakers(state.offense), (std::vector<std::uint64_t>{1, 2}));
+    EXPECT_EQ(voiceTimerRows(state, VoiceTimerSide::k_offense, b_at, nameOf, markOf).size(), 2u);
+}
+
+TEST(FoldVoiceTimersTest, ARowPastItsFadeLeavesOnTheNextAdmission) {
+    std::int64_t const a_end = k_s + 2 * k_step_ns;
+    std::int64_t const b_at = a_end + k_voice_timer_blink_ns + k_voice_timer_fade_ns;
+    VoiceTimerState const state = folded({tag(1, k_s, route(2)), tag(2, b_at, route(9))});
+    EXPECT_EQ(speakers(state.offense), (std::vector<std::uint64_t>{2}));
+}
+
+// -- smoke: the app's fold-then-rows sequence with voiceTimerMark ----------------------
+
+TEST(VoiceTimersSmokeTest, AGrabTimeCallShowsBrightWithTheCappersMark) {
+    std::int64_t const start = 500 * k_s;
+    VoiceTimerState state;
+    foldVoiceTimers(&state, {tag(7, start, grabTime(1))});
+    std::vector<FlagState> flags{flagOf(1, FlagPhase::k_home, 0)};
+
+    auto const rows_at = [&](std::int64_t now, bool has_body) {
+        return voiceTimerRows(state, VoiceTimerSide::k_offense, now, nameOf, [&](std::uint64_t id) {
+            return voiceTimerMark(has_body, std::span<FlagState const>(flags), id);
+        });
+    };
+
+    auto const alive = rows_at(start + k_s, true);
+    ASSERT_EQ(alive.size(), 1u);
+    EXPECT_EQ(alive[0].speaker, 7u);
+    EXPECT_EQ(alive[0].what, "grab");
+    EXPECT_GT(alive[0].remaining_ns, 0);
+    EXPECT_TRUE(alive[0].bright);
+    EXPECT_EQ(alive[0].mark, render::SpectatorStatus::k_none);
+
+    auto const dead = rows_at(start + 2 * k_s, false);
+    ASSERT_EQ(dead.size(), 1u);
+    EXPECT_EQ(dead[0].mark, render::SpectatorStatus::k_dead);
+
+    flags.push_back(flagOf(2, FlagPhase::k_carried, 7));
+    auto const carrying = rows_at(start + 2 * k_s, true);
+    ASSERT_EQ(carrying.size(), 1u);
+    EXPECT_EQ(carrying[0].mark, render::SpectatorStatus::k_flag);
+    EXPECT_EQ(carrying[0].flag_team, 2u);
 }
 
 }  // namespace

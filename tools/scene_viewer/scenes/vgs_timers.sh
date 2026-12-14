@@ -1,14 +1,20 @@
 #!/usr/bin/env bash
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
-# The O and D voice-timer boxes over the shipped HUD on the flat map, team 1 ego, at 1280x720 and
-# 1920x1080, each to $out/<name>_<size>:
-#   two_one      O two rows ("tumi" back to front 20, "Larkspur" exit west 35), D one row
+# The offense and defense voice-timer boxes over the shipped HUD on the flat map, team 1 ego, at
+# 1280x720 and 1920x1080, each to $out/<name>_<size>:
+#   two_one      offense two rows ("tumi" back to front 20, "Larkspur" exit west 35),
+#                defense one row
 #   one_one      one row per side: one-line boxes
-#   fading       O one row at 0 (fading, half alpha)
-#   long_name    O one row with a name longer than its room (clipped before "front to right")
+#   fading       offense one bright row at 0 (fading, half alpha)
+#   long_name    offense one row with a name longer than its room (clipped before "front to right")
 #   alt_two_one  two_one with the boxes left of the right speed bar under the event log
 #   alt_one_one  one_one in that alternative place
+#   phases       offense "tumi" grab 20 (grey), "Larkspur" back to front 4 (bright, bold white),
+#                defense "Mags" incoming 15
+#   blink_dim    offense one bright row at 2 on its dim blink half
+#   marks        offense "tumi" grab 4 bright with a skull, "Larkspur" exit west 15 with the
+#                team-2 (enemy) flag, defense "Mags" incoming 15 (no mark cell)
 # Run `bazel build //tools/scene_viewer` first; this only runs the already-built binary (never
 # builds it itself; run it outside the sandbox).
 set -euo pipefail
@@ -53,7 +59,16 @@ one_one=(
 
 shoot two_one configs/default.hud.cfg "${two_one[@]}"
 shoot one_one configs/default.hud.cfg "${one_one[@]}"
-shoot fading configs/default.hud.cfg --voice-timer "offense:tumi:back to front:0"
+shoot fading configs/default.hud.cfg --voice-timer "offense:tumi:back to front:0:bright"
 shoot long_name configs/default.hud.cfg --voice-timer "offense:Bartholomew_the_Great:front to right:45"
 shoot alt_two_one "$alt_hud" "${two_one[@]}"
 shoot alt_one_one "$alt_hud" "${one_one[@]}"
+shoot phases configs/default.hud.cfg \
+    --voice-timer "offense:tumi:grab:20" \
+    --voice-timer "offense:Larkspur:back to front:4:bright" \
+    --voice-timer "defense:Mags:incoming:15"
+shoot blink_dim configs/default.hud.cfg --voice-timer "offense:tumi:grab:2:bright,dim"
+shoot marks configs/default.hud.cfg \
+    --voice-timer "offense:tumi:grab:4:bright,dead" \
+    --voice-timer "offense:Larkspur:exit west:15:flag2" \
+    --voice-timer "defense:Mags:incoming:15"

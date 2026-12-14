@@ -73,6 +73,7 @@ cc_test(
         "//src/unbound/render:mesh_quality",
         "//src/unbound/render:mesh_view",
         "//src/unbound/render:self_view",
+        "//src/unbound/render:spectator_row",
         "//src/unbound/render:suit_model",
         "//src/unbound/ui:voice_menu",
         "//unbound/common:suit",
