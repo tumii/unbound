@@ -22,10 +22,12 @@
 // pure.
 namespace unbound {
 
+/// \todo ISSUE 26-12-14-01 The flag reach keeps the claw out of the first-person view
 /// \brief How far past the grab radius (horizontal) the arm starts reaching for a flag.
 ///   Presentation only; the grab radius is unchanged.
 inline constexpr MilliMeterF64 k_flag_reach_lead_mm = 5000.0 * mm;
 
+/// \todo ISSUE 26-12-14-02 The pulled-in flag sweeps through the first-person camera
 /// \brief How far the pulled-in flag's pole clears the suit capsule while it swings around the
 ///   body (`flagPullInGrip`). Engineering.
 inline constexpr MilliMeterF64 k_flag_swing_clearance_mm = 100.0 * mm;
