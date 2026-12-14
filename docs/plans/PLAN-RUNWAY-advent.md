@@ -1,14 +1,18 @@
-# PLAN-RUNWAY-advent-learn: the advent learning series (videos 06–11), what is left
+# PLAN-RUNWAY-advent: the advent video series (02–11), what is left
 
 Status: runway (not implementable; no coder reads this as a task)
-Backlog source: the developer's brief in a planning session (no backlog file) and `docs/backlog/advent-learning-weapon-slots.md` for video 10; this runway is their record.
-Owner: planner + developer. The orchestrator may tick the "Pieces" table's status column; everything else is the planner's.
+Backlog source: `docs/backlog/short-videos.md` (human-owned; the series blueprint, videos 2–5, titles, transitions, ad still); for 06–11 the developer's brief in a planning session (no backlog file) and `docs/backlog/advent-learning-weapon-slots.md` for video 10; this runway is their record.
+Owner: planner + developer. The orchestrator may edit only the "Branch state" block and tick the "Pieces" table's status column; everything else is the planner's.
 
-The handover between planner sessions for the learning videos. A planner reads it before writing a `PLAN-advent-NN-*` plan for videos 10–11. A piece becomes its own `PLAN-<slug>.md` in the template's shape; this file shrinks as pieces land and is deleted when 11 is accepted.
+The handover between planner sessions for the advent videos. A planner reads it before writing a `PLAN-advent-NN-*` plan for videos 10–11. A piece becomes its own `PLAN-<slug>.md` in the template's shape; this file shrinks as pieces land and is deleted when 11 is accepted and batch 1 is merged back.
 
 ## The series
 
-Six short videos, one mechanic each, in the advent look. Logo start colours continue the faction cycle of `tools/capture/advent/ASSEMBLY.md`.
+Logo start colours continue the faction cycle of `tools/capture/advent/ASSEMBLY.md`; the series data is in `tools/capture/advent/series.json`, the assembly in `tools/capture/advent/assemble.py`.
+
+**Batch 1 (02–05)** is rendered and assembled (`generated/advent/final/02.mp4` 31.97 s, `03.mp4` 28.52 s, `04.mp4` 30.68 s, `05.mp4` 28.4 s, main checkout); scripts under `tools/capture/advent/02`–`05`. No plan for 02–05 is open. What is left is the developer's acceptance, any re-render it asks for, and the merge-back. Batch 1 runs on the branch (below).
+
+**Learning videos (06–11):** six short videos, one mechanic each, in the advent look; they run on `main`.
 
 | NN | topic | `logo_from` | state |
 |---|---|---|---|
@@ -21,13 +25,53 @@ Six short videos, one mechanic each, in the advent look. Logo start colours cont
 
 The target laser left the series (developer); it comes back as 12 or later only if the developer asks.
 
-## Where the series runs
+## Where the learning videos run (06 and later)
 
 - On `main`, in the normal loop: scripted `scene_replay` runs on the current kernel, no playtest replays.
 - Each scene script checks its trace or digest lines before capturing and stops with `<script>: scene: expected '<line>'`. A sim change that moves a scene shows up there and is re-tuned in a plan of its own.
 - `scene_replay --mode ctf` runs a 3010 ms pre-roll: trace times run 3010 ms ahead of the script's `--do` times.
 - Scripts and tracks: `tools/capture/advent/NN/`; intermediates `generated/advent/NN/`; finals the main checkout's `generated/advent/final/NN.mp4`, rendered from `main` after the asm plan merges.
 - Track `fov` is horizontal (`render/fov.hpp`): at 1536 × 1080 the half-angles are 35° horizontal and 26.2° vertical.
+
+## Batch 1 (02–05): branch state
+
+- Phase: **B**. `feature/advent-videos` holds the working kernel; its worktree is `.claude/worktrees/advent-videos`. Recordings made with a `main` binary do not play on the branch.
+- Working kernel (the branch): `k_kernel_identity_hash` = `0xee984015f120775c`, `k_ski_lock_identity_hash` = `0xeab0b9a4ca1916aa` (`src/unbound/physics/kernel_identity_test.cc`), `k_snapshot_format_version` = 84 (`src/unbound/sync/serialization.hpp`).
+- Fork commit: `32b0615`.
+- `main` for reference: `k_kernel_identity_hash` = `0x8c43565b2cb25b1f`, `k_ski_lock_identity_hash` = `0xee43f59fd28bb8c6`, `k_snapshot_format_version` = 86.
+
+## Branch rule (phase B)
+
+Why: the 12-01 and 12-02 playtest replays (snapshot 84, main checkout's `replays/`, git-ignored) are the only source of the gameplay and shenanigans scenes; bot routes, capture windows, camera-track times and edit-list cuts, and the scripted choreography of 03–05 are tuned to the branch kernel. `tools/capture/advent/02/feature.sh` stops when the digest differs from its edit list.
+
+- **Where advent 02–05 plans run.** On the branch only, with `Branch: feature/advent-videos` under the plan's `Status:` line.
+  - The orchestrator runs them from a session started inside the branch worktree (`cd .claude/worktrees/advent-videos && claude --agent orchestrator`), merges into the branch with `--no-ff` and runs the full merge gate there.
+  - A `main` session never spawns a branch plan, and a branch session never spawns any other plan.
+- **The branch keeps the working kernel.** `kernel_identity_test` stays green with the values above; a branch plan that would change either hash goes back to the planner.
+- **No merges from `main` into the branch.** A non-sim fix the videos need goes over with `git cherry-pick -x <commit>`, only if it does not touch `kernel_identity_test.cc` or `serialization.hpp`. A tooling fix needed first is made on the branch and reaches `main` with the merge-back.
+- **Ids.** Issues filed on the branch take `NN` from 50 up; playtest steps on the branch take area `VID`. The orchestrator keeps the branch's knowledge docs current.
+- **Recordings.** Only snapshot-84 replays play on the branch. A playtest recorded with a post-fork binary is usable only through a capture made on `main`; the plan says which checkout captures which clip.
+- **Outputs.** Intermediates go to `generated/advent/NN/` of the running checkout; a finished video is copied to the main checkout's `generated/advent/final/NN.mp4` via `$(git rev-parse --path-format=absolute --git-common-dir)/../generated/advent/final/`.
+
+## Merge-back (when the developer accepts 02–05)
+
+1. Tag the branch tip `advent-batch-1` (on `main` the 02–05 scripts no longer run; the tag is where they do).
+2. On `main`: `git merge --no-ff feature/advent-videos`. Expected conflicts are in the knowledge docs only: keep `main`'s sim facts (the version block in `STATUS.md`, `status/*.md` numbers), add the branch's tooling lines. Run the full gate on `main`.
+3. `bazel clean --expunge` in the branch worktree, `git worktree remove .claude/worktrees/advent-videos` (outside the sandbox), `git branch -d feature/advent-videos`. The tag stays.
+4. Delete the batch-1 sections of this runway (branch state, branch rule, merge-back, replays) in the merge's docs commit; name the tag in the run log.
+
+## Replays (main checkout `replays/`, snapshot 84)
+
+Spare material for a re-render; `replay_info --highlights FILE` and `--kills FILE` list midairs and kills.
+
+| file | content |
+|---|---|
+| `20261202-211148-ubd_drop-client-low.ubreplay` | 5 exact midair kills (best 90.0 m disc, fire 210100, kill 210740); used by 02 |
+| `20261202-214646-ubd_drop-client-low.ubreplay` | 115.2 m impaler S kill (fire 102870, kill 104080), the longest |
+| `20261202-212413-ubd_drop-client-low.ubreplay` | 81.6 m disc candidate at 518050 |
+| `20261202-204524-raindance_ta-client-low.ubreplay` | 47.3 m disc kill at 217390; 79.4 m candidate at 210170 |
+| `20261202-202000-arx_novena_ta-client-low.ubreplay` | two disc kills of about 22 m; 62–66 m candidates |
+| `20261202-203218-ubd_rabbit_hole-client-low.ubreplay` | two disc hits of 41.6 and 46.8 m |
 
 ## The learning-video template
 
@@ -129,16 +173,35 @@ Probes `learn10-stage-1` … `-10` (output in `probes/learn10-stage-<n>/output.t
   - heavy at H3 (3000, 257000), `--slot 3`, `look:-90,0@0`, `aim_at:1@1400`, `switch:1@1400` (shotgun, drawn in 50 ms; the x0.1 mark covers 1400–1450), `fire@1700`.
   - At the turn the capper is 5.8 m away at relative bearing −131° (right, behind); the blast at 1710, 4.0 m away, kills on that tick at (−1034, 256859, 186670). Turns 1300 and 1500 with fire at turn + 300 also kill, and so does armour 30.
 
-**Still to measure** (L-10-stage): 2a's edge light (disc M two kills, GL M knock-off, chaingun M melt, imploder M burst) and its spot, which 2b and the 4 × 4 reuse; the orbit centres for points 4 and 5.
+### Points 2–5 picks (L-10-stage)
+
+Probe `learn10-stage-11`, BASE `1139924` (output in `probes/learn10-stage-11/output.txt`); sanity passed. Each shooter fires a tap every 100 ms from 500 ms (`fire_hold` for the chaingun and pistol), with `aim_at:1@0`.
+- **Set-up L1N15** (one set-up for 2a, 2b and point 3):
+  - The target stands at L1 (−32000, 243500), on the serpentine top level with the terrace, 2 m north of a 34 m drop at y 241.5.
+  - The DEEP shooter stands 15 m north at (−32000, 258500). Both are at z 186670.
+  - L3N15, 3 m further north, gives the same outcomes. Shooters 25 m back, and the terrace-edge spot above strip 0, fail at least one weapon.
+- **2a** (CORE light at default armour; DEEP medium `--weapons sword,pistol,<weapon> --slot 2`):
+  - disc M: hits at 610 (661) and 1440 (133); the light dies on the second hit.
+  - GL M: shells hit at 710 and 1160 (159 each); the second knocks the light down the drop (3 m under its start at 1260).
+  - chaingun M: fires from 1000 after spin-up, 33 per round; the light dies at 2510, 1.5 s of melting.
+  - imploder M: rounds fire at 510–1110, one magazine of 4; the light dies at 1540 on the third implosion, before the reload (next fire 1910).
+  - Planner correction to the probe's rule: it counted the imploder's damage ticks (impacts plus implosions, 7) as "hits", so every set-up showed 3/4. Counted by rounds fired, which is what the rule meant ("one magazine"), L1N15 and L3N15 pass all four at default armour. No number changes.
+- **2b** (same set-up and armour):
+  - shuriken M: hits 831, then 169; kills at 1310.
+  - impaler M: hits 402, 401, then 197; kills at 1040 with its third round.
+- **Point 3:** a DEEP heavy at the shooter spot (`--weapons buckler,<weapon> --slot 1`) against a CORE medium at L1, default armour. All 15 grid weapons fire and hit within 3 s (side-arm column thumper, pistol, imploder XS included). No kill is needed.
+- **Orbit centres (points 4, 5):** 55 terrace points have floor flat within 7 m.
+  - Most headroom: (−82000, 256000), floor 186670, at least 32.5 m above the floor within 7 m. Neighbours (−80000…−86000, 256000) have 31–32 m.
+  - Next nearest the flag: (−44000, 256000), with 30.9 m.
 
 ## Pieces
 
-Video 10, in order: the rest of L-10-stage; L-10-cats writes 10's `scene_lib.sh`, so L-10-lines and L-10-orbits wait for it; then L-10-asm. Status: open / plan ready / merged.
+Video 10, in order: L-10-cats writes 10's `scene_lib.sh`, so L-10-lines and L-10-orbits wait for it; then L-10-asm. Status: open / plan ready / merged.
 
 | id | piece | waits for | status |
 |---|---|---|---|
 | L-10-compose | `lesson.py`: 2 × 2 / 3 × 3 / 4 × 4 grids, `still` tiles, a grid's audio from its first playing tile | nothing | merged |
-| L-10-stage | Planner probes on `ubd_stalactite_s`. Done: geometry and point 1 (above). Open: 2a, the 4 × 4 spot, orbit centres | nothing | open |
+| L-10-stage | Planner probes on `ubd_stalactite_s`: geometry, point 1 picks, points 2–5 picks (above) | nothing | done |
 | L-10-cats | Point 1, scenes 1a–1d: 10's `scene_lib.sh`, script, tracks, captures, `SCENES.md` | L-10-stage (point 1 done) | open |
 | L-10-lines | Points 2 and 3: the 2a turns, the 2b pairs, the 15 4 × 4 tiles | L-10-cats, L-10-stage | open |
 | L-10-orbits | Points 4 and 5: six orbit captures | L-10-cats, L-10-stage | open |
@@ -148,6 +211,8 @@ Video 11 gets its storyboard in a later planner session and adds rows here.
 
 ## Known issues the pieces will meet
 
+A re-render or piece that hits one names it.
+- 26-12-06-05: a slowed capture draws discs at whole ticks, no blast.
 - 26-12-06-06: the follow camera can sit inside walls; use `pose`/`orbit` keys near walls (the bastion's back wall in 1d).
 - 26-12-08-03: the still-frame rule runs short on slowed captures; event stills are measured (1d's x0.1 draw).
 - 26-12-07-16: the weapon list's grey labels are hard to read over a bright first-person weapon.
@@ -155,6 +220,8 @@ Video 11 gets its storyboard in a later planner session and adds rows here.
 
 ## Open decisions for the developer
 
+- Accept videos 02–05 (P-REP-39, P-REP-48 to 58). Acceptance triggers the merge-back; P-REP feedback that asks for a re-render runs on the branch (expected to touch only the 05 scenes).
+- Not planned, comes back only on request: animate one logo letter per video instead of the colour fade.
 - Info and summary texts are drafts; they live in each video's `lesson.json` and can be changed there without a plan.
 - Video 08 (landed): `guidance/unbound - weapons - public summary.csv` says a suit without the utility arm can still return a flag, slowly. The game refuses any return (`armCanHandleFlag`), and the video follows the game. Whether that becomes a `guidance/deviation-*.md` is the developer's call.
 - Video 11: storyboard, stage and length.
