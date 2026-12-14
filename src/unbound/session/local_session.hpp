@@ -3,11 +3,13 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <stop_token>
 #include <string>
 
 #include "src/unbound/audio/sound_queue.hpp"
 #include "src/unbound/render/session_types.hpp"  // PlayerScore/ChatLineTag/... (SDL-free)
+#include "src/unbound/replay/settings.hpp"
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/shell/time_scale.hpp"
 #include "src/unbound/sync/latched_input_buffer.hpp"
@@ -72,13 +74,30 @@ namespace unbound {
 ///   (session/dedicated_server.hpp) describes),
 ///   `/kick` removes a bot, `/spec` and `/team` move the ego (a forced move: a private "you were
 ///   moved ..." line and `forced_team_moves` incremented) or replace a bot with a same-suit bot on
-///   the new team. Local play does not record replays: a `/record` line that runChatCommand
-///   accepts (`start` or `stop`, yielding a RecordCommand) is answered with the single line "local
-///   play does not record" instead of its reply, and nothing is executed; `/record`'s other
-///   replies (status, usage, "not recording", "already recording") are shown unchanged.
+///   the new team. `replay_buffer` (nullable: no replay keys) carries F9/F10 presses
+///   (ReplayRequest; a new request_id is handled once). `replay_settings` (nullopt: this session
+///   does not record, no file is touched) records the session as replay::Role::k_server with
+///   k_ego_agent_id as the server viewer: a file per world, begun before the first publish
+///   (beginReplayMap with the stem of the map path) and on every world rebuild (`/map`,
+///   `/restart`, `/mode`: restartReplayMap), `record_on_start` and `ring` honoured. Each tick,
+///   after the server tick, RecordingSession::serverTick gets the server's world, its newest
+///   applied input, the LocalRecordFeed messages (roster = the published roster tags, session
+///   info with the server's constraint, `respawn_delay_s` and the loaded map name, the `/mode`
+///   count; chat = this iteration's posted chat line and every GameServer::spotLines entry) and
+///   the server's presentation; on the simulated-ping path too, so the recording is always the
+///   server's authoritative world. A replay key press is answered as a k_server_chat_agent_id
+///   line: runReplayRequest's line with settings, "local play does not record" without. A
+///   `/record` line runChatCommand accepts (`start` or `stop`, yielding a RecordCommand) runs
+///   runRecordCommand with settings (its non-empty line shown as a server line), and without them
+///   is answered with the single line "local play does not record" and nothing is executed;
+///   `/record`'s other replies (status, usage, "not recording", "already recording") are shown
+///   unchanged, the status read from the recording. `SessionView::replay_status` is set from the
+///   recording at start and on every published tick; without settings it is never set. Recording
+///   only reads the server, so the same ticks are simulated with and without it.
 ///   `time_scale_buffer` (nullable: `nullptr` runs at the
 ///   default scale, exactly the pacing without a time scale): read once per loop iteration, at
-///   the top. While `paused`, no tick runs, nothing is consumed and only a new live profile is
+///   the top. While `paused`, no tick runs, nothing is consumed (a replay key or `/record` is
+///   handled on resume) and only a new live profile is
 ///   published (no respawn, command, chat or tutorial handling, no input consume, and the
 ///   `SessionView` is republished only to carry a newly taken live profile -- see `profile` below;
 ///   on entering the pause one SoundScene {tape {0, the thread's sound epoch}, now, no loops} is
@@ -100,7 +119,8 @@ namespace unbound {
 ///   iteration is one frame ending before the pacing sleep, holding the scopes `session.requests`
 ///   (iteration start to the input consume), with a simulated ping `session.client_reconcile` (the
 ///   snapshot receive loop) and `session.client_predict` (the predict loop), `session.server_tick`
-///   (`GameServer::tick`, with the nine `sim.*` children from recordStepTiming), `session.profile`
+///   (`GameServer::tick`, with the nine `sim.*` children from recordStepTiming), with a recording
+///   `session.record` (the feed build and RecordingSession::serverTick), `session.profile`
 ///   (the live-profile refresh), `session.publish` (the tick-budget warning through the view
 ///   publish); a paused iteration holds only `session.requests` and republishes the view only
 ///   when it takes a new live profile. Its
@@ -134,7 +154,9 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                       SnapshotBuffer<SpawnReleaseRequest> const* spawn_release_buffer = nullptr,
                       profile::ThreadProfile* profile = nullptr,
                       SnapshotBuffer<VoiceRequest> const* voice_buffer = nullptr,
-                      SnapshotBuffer<PollActionRequest> const* poll_buffer = nullptr);
+                      SnapshotBuffer<PollActionRequest> const* poll_buffer = nullptr,
+                      SnapshotBuffer<ReplayRequest>* replay_buffer = nullptr,
+                      std::optional<replay::Settings> replay_settings = std::nullopt);
 
 /// \brief The tutor's scoreboard row: agent tutorial::k_tutor_agent_id on k_spectator_team, every
 ///   count 0 (so the chat overlay prefixes its lines "(spec)"; the scoreboard drops spectators).
