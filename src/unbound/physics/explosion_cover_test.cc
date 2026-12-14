@@ -900,6 +900,65 @@ TEST(AgentBlastPushTest, FullyCoveredAgentIsNeitherPushedNorHurt) {
     }
 }
 
+// The documented full push of `s` for the test weapon, mm/s: peak_impulse / suit mass.
+double fullPushMmS(suit::SuitType suit_type) {
+    auto const yield = yieldPropertiesForWeapon(k_explosive);
+    return (yield.explosion_peak_impulse / suit::describe(suit_type).mass)
+        .numerical_value_in(mm / s);
+}
+
+TEST(AgentBlastPushTest, BurstOnTheSurfaceOrInsideGivesTheFullPushAndTheCentreDamage) {
+    for (suit::SuitType const s : k_all_suits) {
+        PlayerState const a = target(s);
+        double const r = radiusOf(s);
+        double const mid = heightOf(s) / 2;
+        Outcome const at_feet = blast(a, V{0, 0, 0});
+        for (V const c : {V{-r, 0, mid}, V{0, -r, mid}, V{-0.5 * r, 0, mid}, V{0, 0, mid - 1.0}}) {
+            Outcome const o = blast(a, c);
+            EXPECT_NEAR(length(o.velocity), fullPushMmS(s), 1.0) << static_cast<int>(s);
+            EXPECT_EQ(o.hitpoints, at_feet.hitpoints) << static_cast<int>(s);
+            EXPECT_EQ(o.damage_events, 1u) << static_cast<int>(s);
+        }
+        EXPECT_NEAR(length(at_feet.velocity), fullPushMmS(s), 1.0) << static_cast<int>(s);
+        EXPECT_LT(at_feet.hitpoints, hitpointsOf(a)) << "setup: the burst hurts";
+    }
+}
+
+TEST(AgentBlastPushTest, BurstBesideAtExactlyRadiusPlusCapsuleRadiusDoesNothing) {
+    for (suit::SuitType const s : k_all_suits) {
+        PlayerState const a = target(s);
+        Outcome const o = blast(a, V{-(blastRadiusMm() + radiusOf(s)), 0, heightOf(s) / 2});
+        EXPECT_EQ(length(o.velocity), 0.0) << static_cast<int>(s);
+        EXPECT_EQ(o.hitpoints, hitpointsOf(a)) << static_cast<int>(s);
+        EXPECT_EQ(o.damage_events, 0u) << static_cast<int>(s);
+    }
+}
+
+TEST(AgentBlastPushTest, BurstBelowTheCapsuleCentreBesideTheBodyPushesUpAndAway) {
+    for (suit::SuitType const s : k_all_suits) {
+        double const x = radiusOf(s) + 0.25 * blastRadiusMm();
+        Outcome const o = blast(target(s), V{-x, 0, heightOf(s) / 2 - 300.0});
+        EXPECT_GT(o.velocity.x, 0.0) << static_cast<int>(s);
+        EXPECT_GT(o.velocity.z, 0.0) << static_cast<int>(s);
+    }
+}
+
+TEST(AgentBlastPushTest, PushMagnitudeIsTheFalloffAtTheCapsuleSurfaceTimesTheFullPush) {
+    double const radius = blastRadiusMm();
+    for (suit::SuitType const s : k_all_suits) {
+        for (double const frac : {0.25, 0.5, 0.75}) {
+            double const d = frac * radius;
+            V const centre{-(radiusOf(s) + d), 0, heightOf(s) / 2};
+            PlayerState const a = target(s);
+            ASSERT_NEAR(agentBlastDistanceMm(a, centre), d, 1e-6) << "setup";
+            Outcome const o = blast(a, centre);
+            double const f = explosionFalloffAt(radius * mm, d * mm);
+            EXPECT_NEAR(length(o.velocity), f * fullPushMmS(s), 1.0)
+                << static_cast<int>(s) << " at " << frac << " R";
+        }
+    }
+}
+
 }  // namespace agent_blast
 }  // namespace
 
