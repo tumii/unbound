@@ -13,3 +13,5 @@ Large solid held-item boxes in the first-person view. Done when each item below 
 - [ ] (g) [arm weapon in first person] A weapon on the over-shoulder utility arm (chaingun S, guided grenade launcher S) never shows in first person: the view shows a forearm with a small block, chaingun tracers enter from the top of the frame like a beam from the sky, and a launched grenade appears at the upper right while its laser leaves the forearm at the lower left (art critic on the video 08 3a/3b captures, 1536x1080, dangerous_crossing_t1).
 
 The first-person disc launcher draws as a huge flat blue slab over the lower right and the weapon HUD (`tools/scene_viewer/scenes/hurt_ring_a_left_chaingun.sh` at 1000 ms, `hurt_ring_c_view_turned_top.sh` at 510 ms).
+
+Also the arm-slot railgun: in first person (video 08's `c3c_pov`) it is a giant flat teal cone entering from the right edge and filling the upper-right quarter once the view lifts, with no readable muzzle; it hides the flag during the pass (art critic).
