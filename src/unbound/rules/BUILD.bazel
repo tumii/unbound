@@ -332,6 +332,7 @@ cc_library(
     hdrs = ["match_stats.hpp"],
     deps = [
         ":enemy",
+        ":grab_timing",
         ":match",
         ":role_points",
         ":speed_class",
