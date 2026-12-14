@@ -122,8 +122,8 @@ Raw times: `c3a_pov` marker down at raw 850, HoF in the bay at about 2180, Clear
 
 Taken with `ffmpeg -ss` at raw ms from the captures. `c3b_tp` frames as planned (eye clear of geometry, protector in frame), so the framing fallback is not used.
 
-- `c3a_pov` 1500: to be described from the recapture (marker placed in the doorway, its beam to the Clear).
+- `c3a_pov` 1500: looking down the corridor out of the doorway, the first-person mortar in the upper left. The marker stands on the doorway floor at the centre, its orange beam running up the slope to the Clear, who carries its tag (name, health bar, bracket) on the hill.
 - `c3a_pov` 3800: the corner block's grey wall fills the centre of the view, the first-person mortar the upper left. The Clear's mark shows on the wall near the centre: its knowledge tag (name "Clear", health bar, bracket) is held through the wall from raw about 2200 to the end of the clip without flicker.
-- `c3b_pov` 2300: to be described from the recapture (inside the first burst, outside the doorway beyond the protector).
-- `c3b_tp` 2300: to be described from the recapture (the first burst outside the doorway, protector lower left).
-- `c3b_tp` 4550: to be described from the recapture (the fourth burst at the same point).
+- `c3b_pov` 2300: the doorway framed by the corridor walls with nothing in between; the protector's dome on the doorway floor just right of centre, the first burst a large yellow ball over the slope beyond it, the Clear's tag on its edge.
+- `c3b_tp` 2300: the protector in the doorway at the lower left, barrel raised; the first burst a yellow ball outside the doorway between it and the Clear, who stands on the hill with its launcher.
+- `c3b_tp` 4550: the same framing; the fourth burst at the same point, the protector's tracer running from its barrel through the burst.
