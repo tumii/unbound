@@ -59,6 +59,25 @@ struct GameMap;
 // presentation, no history buffer.
 namespace unbound::render {
 
+/// \brief The poses every draw of one suit shares in one frame, solved once: the torso skeleton,
+///   the human arms and the weapon boxes.
+struct SuitPoseFrame {
+    unbound::SkeletonPose torso;
+    unbound::HumanArmPoses arms;
+    std::array<std::optional<unbound::WeaponBoxPose>, unbound::k_inventory_slot_count> weapon_boxes;
+};
+
+/// \brief The shared poses of `state` drawn at `now` with `aim`, `motion` and `presentation`.
+/// \pre `aim.frame` unit; `state.live.slots.current < k_inventory_slot_count`; every field of
+///   `motion` finite (as `humanArmPoses` and `weaponBoxPoses`).
+/// \detail `torso = torsoSkeletonPose(state, aim.frame, motion)`, `arms = humanArmPoses(state,
+///   aim, now, motion, presentation)`, `weapon_boxes = weaponBoxPoses(state, aim, now, motion,
+///   presentation)`, each bit for bit. Pure: equal arguments give equal frames.
+[[nodiscard]] SuitPoseFrame suitPoseFrame(unbound::PlayerState const& state,
+                                          unbound::AgentPresentation const& presentation,
+                                          unbound::WeaponAim const& aim, unbound::TickPoint now,
+                                          unbound::BodyMotion const& motion);
+
 /// \brief The protector turret's drawn dome radius: `weapon::Protector::radius`, the number the
 ///   physics solid uses.
 inline constexpr double k_protector_dome_radius_mm =
@@ -616,12 +635,12 @@ ThrusterPodPoses addThrusters(
 ///   holds the shock baton, when the trail draws in `render/visuals.hpp`'s `weaponColor` (cyan)
 ///   instead: the blade's trail personalizes to the wielder, the baton's announces the payload.
 ///   Draws nothing when no swing is in flight or fading (`meleeSwingProgress` is `nullopt`). The
-///   blade slab itself is not drawn here -- `addWeaponBoxes`' `weaponBoxPoses` already puts it at
-///   `meleeBladePose` for the melee slot during the swing's arc (`meleeSlotBox`), so drawing it
-///   again here would submit it twice; this keeps the swing's blade correct in every view (first
-///   person included, where only `addWeaponBoxes` runs) and for remote agents (who have no
-///   first-person special case). From state alone, so a joined client draws a remote swing
-///   identically.
+///   blade slab itself is not drawn here -- `addWeaponBoxes`' `poses.weapon_boxes`
+///   (`weaponBoxPoses`) already puts it at `meleeBladePose` for the melee slot during the swing's
+///   arc (`meleeSlotBox`), so drawing it again here would submit it twice; this keeps the swing's
+///   blade correct in every view (first person included, where only `addWeaponBoxes` runs) and for
+///   remote agents (who have no first-person special case). From state alone, so a joined client
+///   draws a remote swing identically.
 void addMeleeSwing(unbound::render3d::EntityRenderer& entity_renderer,
                    unbound::PlayerState const& state, SDL_FColor effect_color);
 
@@ -817,24 +836,23 @@ struct RoundedBoxSolids {
 /// \pre `0 <= part.corner_radius <= min(half_extents.x, half_extents.y)`.
 [[nodiscard]] RoundedBoxSolids roundedBoxSolids(unbound::WeaponPartPose const& part);
 
-/// \brief Every part of every entry of `animation/weapon_motion.hpp`'s `weaponBoxPoses(state,
-///   aim, now)`: mount, swap blend and melee sweep are all `weaponBoxPoses`' own decision -- this
-///   expands each returned pose through `drawnWeaponParts(pose, weapon, chaingunSpinAngle(state,
-///   slot) + crossbowSpinAngle(state, slot), 1 - weaponOpenFraction(state, now, slot),
-///   shotgunBreakRad(state, slot, now), carrierClass(state.spawn.suit_type,
-///   state.spawn.loadout.weapons, slot))` (exactly one of the two spins is ever nonzero; the fold;
-///   the shotgun's break; the carrier picks the trigger box or the rail) and draws whatever comes
-///   back (`drawnWeaponParts` is `weaponPartPoses` except the swung shock baton, which comes back
-///   as a rod and a thicker head, see `animation/baton_parts.hpp`; `k_box` parts via
-///   `addOrientedBox`, `k_cylinder` parts via `addOrientedCylinder(center, forward, half_extents.x,
-///   half_extents.z, colour)`), plus
-///   every part of `looseReloadParts(state, aim, now)` in the colour of the weapon being
-///   reloaded, `color_for_weapon(state.spawn.loadout.weapons[state.live.slots.current])`;
-///   while it is not empty,
-///   the current slot's parts are drawn through `withoutSeatedReloadPart` (the loose parts replace
-///   the seated magazine or drum, so neither is ever drawn twice). `aim`
-///   drives every hand/shoulder/side/back pose's orientation -- the caller supplies it (the ego's
-///   own `weaponAim` of its own aim point for itself; a remote agent's comes off the wire, see
+/// \brief Every part of every entry of `poses.weapon_boxes` (`animation/weapon_motion.hpp`'s
+///   `weaponBoxPoses(state, aim, now, motion, presentation)`): mount, swap blend and melee sweep
+///   are all `weaponBoxPoses`' own decision -- this expands each returned pose through
+///   `drawnWeaponParts(pose, weapon, chaingunSpinAngle(state, slot) + crossbowSpinAngle(state,
+///   slot), 1 - weaponOpenFraction(state, now, slot), shotgunBreakRad(state, slot, now),
+///   carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons, slot))` (exactly one of the
+///   two spins is ever nonzero; the fold; the shotgun's break; the carrier picks the trigger box or
+///   the rail) and draws whatever comes back (`drawnWeaponParts` is `weaponPartPoses` except the
+///   swung shock baton, which comes back as a rod and a thicker head, see
+///   `animation/baton_parts.hpp`; `k_box` parts via `addOrientedBox`, `k_cylinder` parts via
+///   `addOrientedCylinder(center, forward, half_extents.x, half_extents.z, colour)`), plus every
+///   part of `looseReloadParts(state, aim, now)` in the colour of the weapon being reloaded,
+///   `color_for_weapon(state.spawn.loadout.weapons[state.live.slots.current])`; while it is not
+///   empty, the current slot's parts are drawn through `withoutSeatedReloadPart` (the loose parts
+///   replace the seated magazine or drum, so neither is ever drawn twice). `aim` drives every
+///   hand/shoulder/side/back pose's orientation -- the caller supplies it (the ego's own
+///   `weaponAim` of its own aim point for itself; a remote agent's comes off the wire, see
 ///   `kinematics/weapon_pose.hpp`'s `weaponAimOf`). `color_for_weapon` resolves each part's colour
 ///   (the caller passes `render/visuals.hpp`'s `weaponColor` or `weaponColor` -- this file itself
 ///   stays decoupled from the colour palette, same as `effect_color` above being a parameter rather
@@ -849,13 +867,17 @@ struct RoundedBoxSolids {
 ///   graphics setting `body_motion` off), passed to every pose call.
 /// \detail `presentation` is the agent's (kinematics/presentation_fold.hpp), passed to every pose
 ///   call that reads it.
+/// \pre `poses == suitPoseFrame(state, presentation, aim, now, motion)` for this call's
+///   arguments; then the draws are those the call made with its own solves, in the same order, bit
+///   for bit, and the call solves no torso, arm or weapon box itself. Other frames: draws of
+///   those poses, no further promise.
 /// \todo ISSUE 26-11-28-12 Weapon part rendering has no test seam
 void addWeaponBoxes(unbound::render3d::EntityRenderer& entity_renderer,
                     unbound::PlayerState const& state,
                     unbound::AgentPresentation const& presentation, unbound::WeaponAim const& aim,
                     unbound::TickPoint now,
                     SDL_FColor (*color_for_weapon)(unbound::weapon::WeaponType),
-                    unbound::BodyMotion const& motion);
+                    unbound::BodyMotion const& motion, SuitPoseFrame const& poses);
 
 /// \brief The arm-held item's own box. `ArmItem::k_weapon`: `animation/arm_pose.hpp`'s
 ///   `armWeaponBoxPose(state, aim, now)` expanded through `weaponPartPoses(pose, weapon, 0, 0, 0,
@@ -1117,6 +1139,19 @@ struct SidearmHarnessDraw {
     unbound::PlayerState const& state, unbound::AgentPresentation const& presentation,
     unbound::WeaponAim const& aim, unbound::TickPoint now, unbound::BodyMotion const& motion);
 
+/// \brief `sidearmHarnessDraw(state, presentation, aim, now, motion)` on an already solved torso
+///   and right arm: with `torso == torsoSkeletonPose(state, aim.frame, motion)` and `right ==
+///   humanArmPoses(state, aim, now, motion, presentation).right` it equals that call bit for bit
+///   and solves neither. With `s = sidearmHandShare(state, presentation, now)`: nullopt when `s` is
+///   empty or `*s >= 1`, or when `state` has no side-arm slot; else `{sidearmSnapPose(suit, w,
+///   forearmBone(torso, right, k_right), right, *s).ring, k_sidearm_ring_bar_radius,
+///   k_forearm_mount_color}` with `w` the weapon in `*sidearmSlot(state)`. Pure.
+/// \pre `torso` and `right` as above for some aim, motion and the same `state`, `presentation`
+///   and `now`; other values give a harness on those poses, with no promise beyond the formula.
+[[nodiscard]] std::optional<SidearmHarnessDraw> sidearmHarnessDraw(
+    unbound::PlayerState const& state, unbound::AgentPresentation const& presentation,
+    unbound::TickPoint now, unbound::SkeletonPose const& torso, unbound::HumanArmPose const& right);
+
 /// \brief Emits `sidearmHarnessDraw(state, presentation, aim, now, motion)` when engaged: for
 ///   each `i` of the link's `n = k_sidearm_ring_point_count` points, one `addOrientedCylinder`
 ///   from `points[i]` to `points[(i + 1) % n]` (centre the midpoint, axis the unit direction,
@@ -1145,6 +1180,15 @@ struct MeleeRailDraw {
     unbound::PlayerState const& state, unbound::AgentPresentation const& presentation,
     unbound::WeaponAim const& aim, unbound::TickPoint now, unbound::BodyMotion const& motion);
 
+/// \brief `meleeRailDraw(state, presentation, aim, now, motion)` on an already solved torso and
+///   left arm: nullopt when the melee slot holds `k_none`; else `{meleeRailBox(suit,
+///   forearmBone(torso, left, k_left)), k_forearm_mount_color}`. With `torso ==
+///   torsoSkeletonPose(state, aim.frame, motion)` and `left == humanArmPoses(state, aim, now,
+///   motion, presentation).left` it equals that call bit for bit and solves neither. Pure.
+[[nodiscard]] std::optional<MeleeRailDraw> meleeRailDraw(unbound::PlayerState const& state,
+                                                         unbound::SkeletonPose const& torso,
+                                                         unbound::HumanArmPose const& left);
+
 /// \brief Emits `meleeRailDraw(state, presentation, aim, now, motion)` when engaged: one
 ///   `addOrientedBox` (the rail's centre, half extents, axes, colour); nothing otherwise. The 2D
 ///   renderer draws no rail.
@@ -1154,15 +1198,17 @@ void addMeleeRail(unbound::render3d::EntityRenderer& entity_renderer,
                   unbound::WeaponAim const& aim, unbound::TickPoint now,
                   unbound::BodyMotion const& motion);
 
-/// \brief The carrier arms of `state`: first the side arm's link (`addSidearmHarness(
-///   entity_renderer, state, presentation, aim, now, motion)`, in every `model`), then the melee
-///   rail (`addMeleeRail(entity_renderer, state, presentation, aim, now, motion)`, in every
-///   `model`), then its tubes (`addTubeArms(entity_renderer, state,
-///   presentation, aim, now, motion, model, armor_color, body_color, aux_style)`), then the heavy's
-///   large arm when the suit has one (`largeArmPose`, animation/large_arm_pose.hpp) with its
-///   gripper (`largeGripperPose`, animation/gripper_pose.hpp): in every `model` but `k_mesh` a
-///   sphere of `segment_radius * k_arm_elbow_joint_radius_scale` at `joint[0]` and `joint[1]` and a
-///   cylinder of `segment_radius` from `joint[0]` to `joint[1]` and from `joint[1]` to the
+/// \brief The carrier arms of `state`: first the side arm's link (what `addSidearmHarness(
+///   entity_renderer, state, presentation, aim, now, motion)` draws, from `sidearmHarnessDraw(
+///   state, presentation, now, poses.torso, poses.arms.right)`, in every `model`), then the melee
+///   rail (what `addMeleeRail(entity_renderer, state, presentation, aim, now, motion)` draws, from
+///   `meleeRailDraw(state, poses.torso, poses.arms.left)`, in every `model`), then its tubes
+///   (`addTubeArms(entity_renderer, state, presentation, aim, now, motion, model, armor_color,
+///   body_color, aux_style)`), then the heavy's large arm when the suit has one (`largeArmPose`,
+///   animation/large_arm_pose.hpp) with its gripper (`largeGripperPose(arm, state,
+///   poses.weapon_boxes, poses.torso)`, animation/gripper_pose.hpp): in every `model` but `k_mesh`
+///   a sphere of `segment_radius * k_arm_elbow_joint_radius_scale` at `joint[0]` and `joint[1]` and
+///   a cylinder of `segment_radius` from `joint[0]` to `joint[1]` and from `joint[1]` to the
 ///   gripper's `hub_center`, then the gripper (a sphere of `hub_radius` at `hub_center` and each of
 ///   its `count` digit boxes via `addOrientedBox`), everything in `body_color` darkened by
 ///   `k_arm_darken_scale` (`meshes` and `effect_color` not read); in `k_mesh` as `addArm`'s
@@ -1178,6 +1224,10 @@ void addMeleeRail(unbound::render3d::EntityRenderer& entity_renderer,
 ///   the graphics setting `body_motion` off), passed to every pose call.
 /// \pre `aim.frame` is a unit vector; as `largeArmPose` and `tubeCurves`; for `k_mesh`,
 ///   `meshes.arm` filled for the suit.
+/// \pre `poses == suitPoseFrame(state, presentation, aim, now, motion)` for this call's
+///   arguments; then the draws are those the call made with its own solves, in the same order, bit
+///   for bit, and the call solves no torso, arm or weapon box itself (it still solves
+///   `largeArmPose` and the tube curves). Other frames: draws of those poses, no further promise.
 /// \todo ISSUE 26-09-30-01 Fix gripper, hand and held-item art
 /// \detail `presentation` is the agent's (kinematics/presentation_fold.hpp), passed to every pose
 ///   call that reads it.
@@ -1186,7 +1236,7 @@ void addCarrierArms(unbound::render3d::EntityRenderer& entity_renderer,
                     unbound::AgentPresentation const& presentation, unbound::WeaponAim const& aim,
                     unbound::TickPoint now, SDL_FColor body_color,
                     unbound::BodyMotion const& motion, SuitModel model, SuitMeshTable const& meshes,
-                    SDL_FColor armor_color, SDL_FColor effect_color);
+                    SDL_FColor armor_color, SDL_FColor effect_color, SuitPoseFrame const& poses);
 
 /// \brief The front-face centre of the arm launcher as `addArmWeaponBox` draws it, mm world:
 ///   with pose = armWeaponBoxPose(state, aim, now, motion, presentation),
@@ -1403,12 +1453,18 @@ void addLaserHitDot(unbound::render3d::EntityRenderer& entity_renderer,
 /// \todo ISSUE 26-10-12-01 No test seam for which suit meshes the entity renderer draws
 /// \todo ISSUE 26-09-28-06 Give visor and undersuit colours their own roles
 /// \detail `presentation` is the agent's (kinematics/presentation_fold.hpp), passed to every pose
-///   call that reads it.
+///   call that reads it. The posed body is built on `poses.arms`: `posedSkeleton(state, aim,
+///   poses.arms, motion)`, its `bodyPartPosesOn` and `humanHandPoses` on `poses.arms`.
+/// \pre `poses == suitPoseFrame(state, presentation, aim, now, motion)` for this call's
+///   arguments; then the draws are those the call made with its own solves, in the same order, bit
+///   for bit, and the call solves no torso, arm or weapon box itself. Other frames: draws of
+///   those poses, no further promise.
 void addSuitBody(unbound::render3d::EntityRenderer& entity_renderer,
                  unbound::PlayerState const& state, unbound::AgentPresentation const& presentation,
                  unbound::WeaponAim const& aim, unbound::TickPoint now, SuitModel model,
                  SuitMeshTable const& meshes, SDL_FColor body_color, SDL_FColor armor_color,
-                 SDL_FColor effect_color, unbound::BodyMotion const& motion, bool mesh_armor);
+                 SDL_FColor effect_color, unbound::BodyMotion const& motion, bool mesh_armor,
+                 SuitPoseFrame const& poses);
 
 /// \brief The first-person arms of `state`, from `posedBodyPartPoses(state, aim, now, motion)`,
 ///   both sides: shoulder joint, upper arm, elbow joint, forearm and hand in every model.

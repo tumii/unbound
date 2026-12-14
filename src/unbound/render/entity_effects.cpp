@@ -1058,14 +1058,24 @@ RoundedBoxSolids roundedBoxSolids(unbound::WeaponPartPose const& part) {
     return out;
 }
 
+SuitPoseFrame suitPoseFrame(unbound::PlayerState const& state,
+                            unbound::AgentPresentation const& presentation,
+                            unbound::WeaponAim const& aim, unbound::TickPoint now,
+                            unbound::BodyMotion const& motion) {
+    return SuitPoseFrame{
+        .torso = unbound::torsoSkeletonPose(state, aim.frame, motion),
+        .arms = unbound::humanArmPoses(state, aim, now, motion, presentation),
+        .weapon_boxes = unbound::weaponBoxPoses(state, aim, now, motion, presentation)};
+}
+
 void addWeaponBoxes(unbound::render3d::EntityRenderer& entity_renderer,
                     unbound::PlayerState const& state,
                     unbound::AgentPresentation const& presentation, unbound::WeaponAim const& aim,
                     unbound::TickPoint now,
                     SDL_FColor (*color_for_weapon)(unbound::weapon::WeaponType),
-                    unbound::BodyMotion const& motion) {
-    std::array<std::optional<unbound::WeaponBoxPose>, unbound::k_inventory_slot_count> const poses =
-        unbound::weaponBoxPoses(state, aim, now, motion, presentation);
+                    unbound::BodyMotion const& motion, SuitPoseFrame const& frame) {
+    std::array<std::optional<unbound::WeaponBoxPose>, unbound::k_inventory_slot_count> const&
+        poses = frame.weapon_boxes;
     unbound::WeaponPartPoses const loose = unbound::looseReloadParts(state, aim, now);
     for (std::size_t i = 0; i < unbound::k_inventory_slot_count; ++i) {
         if (!poses[i].has_value()) continue;
@@ -1560,22 +1570,34 @@ std::optional<SidearmHarnessDraw> sidearmHarnessDraw(unbound::PlayerState const&
                                                      unbound::BodyMotion const& motion) {
     std::optional<double> const share = unbound::sidearmHandShare(state, presentation, now);
     if (!share.has_value() || *share >= 1.0) return std::nullopt;
-    std::optional<unbound::SidearmSnapPose> const pose =
-        unbound::sidearmSnapPoseOf(state, aim, now, motion, presentation);
-    if (!pose.has_value()) return std::nullopt;
+    return sidearmHarnessDraw(state, presentation, now,
+                              unbound::torsoSkeletonPose(state, aim.frame, motion),
+                              unbound::humanArmPoses(state, aim, now, motion, presentation).right);
+}
+
+std::optional<SidearmHarnessDraw> sidearmHarnessDraw(unbound::PlayerState const& state,
+                                                     unbound::AgentPresentation const& presentation,
+                                                     unbound::TickPoint now,
+                                                     unbound::SkeletonPose const& torso,
+                                                     unbound::HumanArmPose const& right) {
+    std::optional<double> const share = unbound::sidearmHandShare(state, presentation, now);
+    if (!share.has_value() || *share >= 1.0) return std::nullopt;
+    std::optional<unbound::InventorySlot> const slot = unbound::sidearmSlot(state);
+    if (!slot.has_value()) return std::nullopt;
+    unbound::SidearmSnapPose const pose = unbound::sidearmSnapPose(
+        state.spawn.suit_type, state.spawn.loadout.weapons[static_cast<std::size_t>(*slot)],
+        unbound::forearmBone(torso, right, unbound::BodySide::k_right), right, *share);
     return SidearmHarnessDraw{
-        .ring = pose->ring,
+        .ring = pose.ring,
         .bar_radius = unbound::MilliMeterF64{unbound::k_sidearm_ring_bar_radius},
         .color = k_forearm_mount_color};
 }
 
-void addSidearmHarness(unbound::render3d::EntityRenderer& entity_renderer,
-                       unbound::PlayerState const& state,
-                       unbound::AgentPresentation const& presentation,
-                       unbound::WeaponAim const& aim, unbound::TickPoint now,
-                       unbound::BodyMotion const& motion) {
-    std::optional<SidearmHarnessDraw> const draw =
-        sidearmHarnessDraw(state, presentation, aim, now, motion);
+namespace {
+
+/// \brief Emits `draw` as `addSidearmHarness` documents; nothing when `draw` is nullopt.
+void emitSidearmHarness(unbound::render3d::EntityRenderer& entity_renderer,
+                        std::optional<SidearmHarnessDraw> const& draw) {
     if (!draw.has_value()) return;
     double const radius_mm = draw->bar_radius.numerical_value_in(unbound::mm);
     auto const& points = draw->ring.points;
@@ -1589,6 +1611,26 @@ void addSidearmHarness(unbound::render3d::EntityRenderer& entity_renderer,
     }
 }
 
+/// \brief Emits `draw` as `addMeleeRail` documents; nothing when `draw` is nullopt.
+void emitMeleeRail(unbound::render3d::EntityRenderer& entity_renderer,
+                   std::optional<MeleeRailDraw> const& draw) {
+    if (!draw.has_value()) return;
+    unbound::WeaponBoxPose const& rail = draw->rail;
+    entity_renderer.addOrientedBox(toRenderVec3(rail.center), toRenderVec3(rail.half_extents),
+                                   toRenderDir(rail.forward), toRenderDir(rail.right),
+                                   toRenderDir(rail.up), draw->color);
+}
+
+}  // namespace
+
+void addSidearmHarness(unbound::render3d::EntityRenderer& entity_renderer,
+                       unbound::PlayerState const& state,
+                       unbound::AgentPresentation const& presentation,
+                       unbound::WeaponAim const& aim, unbound::TickPoint now,
+                       unbound::BodyMotion const& motion) {
+    emitSidearmHarness(entity_renderer, sidearmHarnessDraw(state, presentation, aim, now, motion));
+}
+
 std::optional<MeleeRailDraw> meleeRailDraw(unbound::PlayerState const& state,
                                            unbound::AgentPresentation const& presentation,
                                            unbound::WeaponAim const& aim, unbound::TickPoint now,
@@ -1597,10 +1639,18 @@ std::optional<MeleeRailDraw> meleeRailDraw(unbound::PlayerState const& state,
         unbound::weapon::WeaponType::k_none) {
         return std::nullopt;
     }
-    unbound::BoneFrame const forearm =
-        unbound::forearmBone(unbound::torsoSkeletonPose(state, aim.frame, motion),
-                             unbound::humanArmPoses(state, aim, now, motion, presentation).left,
-                             unbound::BodySide::k_left);
+    return meleeRailDraw(state, unbound::torsoSkeletonPose(state, aim.frame, motion),
+                         unbound::humanArmPoses(state, aim, now, motion, presentation).left);
+}
+
+std::optional<MeleeRailDraw> meleeRailDraw(unbound::PlayerState const& state,
+                                           unbound::SkeletonPose const& torso,
+                                           unbound::HumanArmPose const& left) {
+    if (state.spawn.loadout.weapons[static_cast<std::size_t>(unbound::InventorySlot::k_melee)] ==
+        unbound::weapon::WeaponType::k_none) {
+        return std::nullopt;
+    }
+    unbound::BoneFrame const forearm = unbound::forearmBone(torso, left, unbound::BodySide::k_left);
     return MeleeRailDraw{.rail = unbound::meleeRailBox(state.spawn.suit_type, forearm),
                          .color = k_forearm_mount_color};
 }
@@ -1609,12 +1659,7 @@ void addMeleeRail(unbound::render3d::EntityRenderer& entity_renderer,
                   unbound::PlayerState const& state, unbound::AgentPresentation const& presentation,
                   unbound::WeaponAim const& aim, unbound::TickPoint now,
                   unbound::BodyMotion const& motion) {
-    std::optional<MeleeRailDraw> const draw = meleeRailDraw(state, presentation, aim, now, motion);
-    if (!draw.has_value()) return;
-    unbound::WeaponBoxPose const& rail = draw->rail;
-    entity_renderer.addOrientedBox(toRenderVec3(rail.center), toRenderVec3(rail.half_extents),
-                                   toRenderDir(rail.forward), toRenderDir(rail.right),
-                                   toRenderDir(rail.up), draw->color);
+    emitMeleeRail(entity_renderer, meleeRailDraw(state, presentation, aim, now, motion));
 }
 
 void addCarrierArms(unbound::render3d::EntityRenderer& entity_renderer,
@@ -1622,16 +1667,17 @@ void addCarrierArms(unbound::render3d::EntityRenderer& entity_renderer,
                     unbound::AgentPresentation const& presentation, unbound::WeaponAim const& aim,
                     unbound::TickPoint now, SDL_FColor body_color,
                     unbound::BodyMotion const& motion, SuitModel model, SuitMeshTable const& meshes,
-                    SDL_FColor armor_color, SDL_FColor effect_color) {
-    addSidearmHarness(entity_renderer, state, presentation, aim, now, motion);
-    addMeleeRail(entity_renderer, state, presentation, aim, now, motion);
+                    SDL_FColor armor_color, SDL_FColor effect_color, SuitPoseFrame const& poses) {
+    emitSidearmHarness(entity_renderer,
+                       sidearmHarnessDraw(state, presentation, now, poses.torso, poses.arms.right));
+    emitMeleeRail(entity_renderer, meleeRailDraw(state, poses.torso, poses.arms.left));
     addTubeArms(entity_renderer, state, presentation, aim, now, motion, model, armor_color,
                 body_color, factionStyle(meshes.faction).aux_arms);
     std::optional<unbound::LargeArmPose> const arm =
         unbound::largeArmPose(state, aim, now, motion, presentation);
     if (!arm.has_value()) return;
     unbound::GripperPose const gripper =
-        unbound::largeGripperPose(*arm, state, aim, now, motion, presentation);
+        unbound::largeGripperPose(*arm, state, poses.weapon_boxes, poses.torso);
     if (model == SuitModel::k_mesh) {
         addMeshRobotArm(entity_renderer, largeArmChain(*arm, gripper), state.spawn.suit_type,
                         meshes, RobotArm::k_large, body_color, armor_color, effect_color);
@@ -2050,17 +2096,25 @@ struct SolvedBody {
     unbound::HumanHandPoses hands;
 };
 
-/// \brief `SolvedBody` of `state`: `humanArmPoses` once, then `posedSkeleton` on those arms,
+/// \brief `SolvedBody` of `state` on already solved `arms`: `posedSkeleton` on those arms,
 ///   `bodyPartPosesOn` that skeleton and `humanHandPoses` on those arms.
-/// \pre as `humanArmPoses`.
-SolvedBody solvedBody(unbound::PlayerState const& state,
-                      unbound::AgentPresentation const& presentation, unbound::WeaponAim const& aim,
-                      unbound::TickPoint now, unbound::BodyMotion const& motion) {
-    SolvedBody body{.arms = unbound::humanArmPoses(state, aim, now, motion, presentation)};
+/// \pre as `posedSkeleton`.
+SolvedBody solvedBodyOn(unbound::PlayerState const& state, unbound::HumanArmPoses const& arms,
+                        unbound::WeaponAim const& aim, unbound::BodyMotion const& motion) {
+    SolvedBody body{.arms = arms};
     body.skeleton = unbound::posedSkeleton(state, aim, body.arms, motion);
     body.parts = unbound::bodyPartPosesOn(state, body.skeleton);
     body.hands = unbound::humanHandPoses(state.spawn.suit_type, body.arms);
     return body;
+}
+
+/// \brief `SolvedBody` of `state`: `humanArmPoses` once, then `solvedBodyOn` those arms.
+/// \pre as `humanArmPoses`.
+SolvedBody solvedBody(unbound::PlayerState const& state,
+                      unbound::AgentPresentation const& presentation, unbound::WeaponAim const& aim,
+                      unbound::TickPoint now, unbound::BodyMotion const& motion) {
+    return solvedBodyOn(state, unbound::humanArmPoses(state, aim, now, motion, presentation), aim,
+                        motion);
 }
 
 }  // namespace
@@ -2334,13 +2388,14 @@ void addSuitBody(unbound::render3d::EntityRenderer& entity_renderer,
                  unbound::PlayerState const& state, unbound::AgentPresentation const& presentation,
                  unbound::WeaponAim const& aim, unbound::TickPoint now, SuitModel model,
                  SuitMeshTable const& meshes, SDL_FColor body_color, SDL_FColor armor_color,
-                 SDL_FColor effect_color, unbound::BodyMotion const& motion, bool mesh_armor) {
+                 SDL_FColor effect_color, unbound::BodyMotion const& motion, bool mesh_armor,
+                 SuitPoseFrame const& poses) {
     if (model == SuitModel::k_capsule) {
         entity_renderer.addCapsule(suitMeshIndex(state.spawn.suit_type),
                                    toRenderVec3(state.live.body.position), armor_color);
         return;
     }
-    SolvedBody const body = solvedBody(state, presentation, aim, now, motion);
+    SolvedBody const body = solvedBodyOn(state, poses.arms, aim, motion);
     unbound::SkeletonPose const& skeleton = body.skeleton;
     std::optional<SuitMeshDraw> const optics =
         model == SuitModel::k_mesh ? helmetOpticsDrawOn(state, body.parts, meshes) : std::nullopt;
