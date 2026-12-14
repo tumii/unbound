@@ -20,8 +20,8 @@ Logo start colours continue the faction cycle of `tools/capture/advent/ASSEMBLY.
 | 07 | skiing | `merc.player` | landed: `tools/capture/advent/07/`, `final/07.mp4` |
 | 08 | arm slot | `core.effect` | landed (reworked once): `tools/capture/advent/08/`, `final/08.mp4` |
 | 09 | throwables | `core.player` | landed: `tools/capture/advent/09/`, `final/09.mp4` |
-| 10 | weapons | `deep.effect` | storyboard decided; point 1 measured; scene plans not written |
-| 11 | invite: a message card ("come play with us", "2026-12-15 21:00 cet", "Unbound discord"), no lesson | `deep.player` | plan ready: `PLAN-advent-11-invite.md` |
+| 10 | weapons | `deep.effect` | merged |
+| 11 | invite: a message card ("come play with us", "2026-12-15 21:00 cet", "Unbound discord"), no lesson | `deep.player` | merged |
 
 The target laser left the series (developer); it comes back as 12 or later only if the developer asks.
 
@@ -210,7 +210,7 @@ Video 10, in order: L-10-cats writes 10's `scene_lib.sh`, so L-10-lines and L-10
 | L-10-cats | Point 1, scenes 1a–1d: 10's `scene_lib.sh`, script, tracks, captures, `SCENES.md` | L-10-stage | merged |
 | L-10-lines | Points 2 and 3: the 2a turns, the 2b pairs, the 15 4 × 4 tiles | L-10-cats, L-10-stage | merged |
 | L-10-orbits | Points 4 and 5: six orbit captures (`PLAN-advent-10-orbits.md`; 4c is two heavies, since a heavy holds one large weapon) | L-10-cats, L-10-stage | merged |
-| L-10-asm | `10/lesson.json`, dry run, worktree render; `final/10.mp4` from `main` after merge | L-10-cats, L-10-lines, L-10-orbits | plan ready (`PLAN-advent-10-asm.md`) |
+| L-10-asm | `10/lesson.json`, dry run, worktree render; `final/10.mp4` from `main` after merge | L-10-cats, L-10-lines, L-10-orbits | merged |
 
 Video 11 is a message video (logo, message card, ad), not a lesson: `PLAN-advent-11-invite.md`. The "spawning, roles and VGS" lesson is not planned.
 
