@@ -275,7 +275,17 @@ SMOKE_FLAGS = ((0, "-150 0 44.2"), (1, "150 0 10.2"))
 SMOKE_FLOORS_MM = {1: DIG_HI[2] * 1000.0, 2: FLAT_M * 1000.0}
 
 
-def build_game_data(root, drop_z="10.5", with_dig=True, flags=SMOKE_FLAGS):
+def hollow_nodes(outer, room):
+    """InteriorBsp nodes of the solid box `outer` holding the closed empty box `room`."""
+    nodes = []
+    for i, n in enumerate(box_bsp_nodes(*room)):
+        nodes.append(n[:4] + (6, i + 1 if i < 5 else -1))
+    for i, n in enumerate(box_bsp_nodes(*outer)):
+        nodes.append(n[:4] + (-1, 7 + i if i < 5 else -2))
+    return tuple(nodes)
+
+
+def build_game_data(root, drop_z="10.5", with_dig=True, flags=SMOKE_FLAGS, dig=None):
     missions = root / "missions"
     missions.mkdir(parents=True)
     (missions / "Test.mis").write_text(mission_text(flags=flags, drop_z=drop_z,
@@ -287,7 +297,7 @@ def build_game_data(root, drop_z="10.5", with_dig=True, flags=SMOKE_FLAGS):
         z.writestr("BETower2.0.dis", _itrs(["BETower2-00.dig"]))
     if with_dig:
         with zipfile.ZipFile(root / "human1DML.zip", "w") as z:
-            z.writestr("BETower2-00.dig", _dig(DIG_LO, DIG_HI))
+            z.writestr("BETower2-00.dig", dig if dig is not None else _dig(DIG_LO, DIG_HI))
 
 
 class MainSmokeTest(unittest.TestCase):
@@ -390,6 +400,17 @@ class MainSmokeTest(unittest.TestCase):
                                  and abs(s["center_mm"][0] - x) <= 1.0
                                  and abs(s["center_mm"][1] - y) <= 1.0, s)
         self.assertEqual(len(doc["structures"]), len(INTERIORS))
+
+    def test_flag_sealed_in_a_closed_room_exits_2(self):
+        # The tower is a closed room whose floor lies 0.5 m above the flat terrain; flag 1 stands
+        # on that floor, inside the room.
+        room = ((-9.5, -9.5, FLAT_M + 0.5), (9.5, 9.5, DIG_HI[2] - 0.5))
+        dig = dig_bytes(DIG_LO, DIG_HI, hollow_nodes((DIG_LO, DIG_HI), room))
+        flags = ((0, "-150 0 %.1f" % (FLAT_M + 0.7)), SMOKE_FLAGS[1])
+        build_game_data(self.root / "gd", flags=flags, dig=dig)
+        code, _, stderr = self.run_main()
+        self.assertEqual(code, 2)
+        self.assertIn("is sealed inside interior", stderr)
 
     def test_missing_dig_exits_2(self):
         build_game_data(self.root / "gd", with_dig=False)

@@ -140,6 +140,16 @@ def t2_mission(flag1_z=FLAG_Z, flag2_z=FLAG_Z):
         + '};\n')
 
 
+def hollow_nodes(outer, room):
+    """InteriorBsp nodes of the solid box `outer` holding the closed empty box `room`."""
+    nodes = []
+    for i, n in enumerate(box_bsp_nodes(*room)):
+        nodes.append(n[:4] + (6, i + 1 if i < 5 else -1))
+    for i, n in enumerate(box_bsp_nodes(*outer)):
+        nodes.append(n[:4] + (-1, 7 + i if i < 5 else -2))
+    return tuple(nodes)
+
+
 def build_t2_data(root, flag1_z=FLAG_Z, with_bridge_dif=True, flag2_z=FLAG_Z):
     for sub in ("missions", "terrains", "interiors"):
         (root / sub).mkdir(parents=True)
@@ -290,6 +300,19 @@ class MainSmokeTest(unittest.TestCase):
         code, _, stderr = self.run_main()
         self.assertEqual(code, 2)
         self.assertTrue(stderr.strip())
+
+    def test_flag_sealed_in_a_closed_room_exits_2(self):
+        # The building over team 1's flag becomes a closed room reaching below the flag, whose
+        # floor lies about 0.3 m under it.
+        build_t2_data(self.data)
+        z = float(BUILDING[1].split()[2])
+        outer = ((-10.0, -8.0, FLAG_Z - z - 2.0), (10.0, 8.0, 10.0))
+        room = ((-9.5, -7.5, FLAG_Z - z - 0.3), (9.5, 7.5, 9.5))
+        (self.data / "interiors" / "bbunk1.dif").write_bytes(
+            interior_bytes_testlib.dif_bytes(outer[0], outer[1], hollow_nodes(outer, room)))
+        code, _, stderr = self.run_main()
+        self.assertEqual(code, 2)
+        self.assertIn("is sealed inside interior", stderr)
 
     def test_flag_without_a_floor_exits_2(self):
         # Flag 2 hangs 5 m over the flat terrain with no interior under it.
@@ -968,10 +991,13 @@ class SlopeSmokeTest(unittest.TestCase):
         # The ramp's slope, rising toward yaw 30 degrees, is a wedge or a box laid on it: a box
         # whose local z is the slope normal (30 degrees off vertical, leaning toward yaw 210).
         def local_z(s):
-            r = cp._rotation(math.radians(s.get("yaw_deg", 0.0)),
-                             math.radians(s.get("pitch_deg", 0.0)),
-                             math.radians(s.get("roll_deg", 0.0)))
-            return (r[0][2], r[1][2], r[2][2])
+            # The bottom face's local x edge cross its local y edge (structureCorners order).
+            c = cp.structure_world_corners(s)
+            a = [c[1][k] - c[0][k] for k in range(3)]
+            b = [c[3][k] - c[0][k] for k in range(3)]
+            n = (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+            length = math.sqrt(sum(v * v for v in n))
+            return tuple(v / length for v in n)
 
         def on_slope(s):
             z = local_z(s)
