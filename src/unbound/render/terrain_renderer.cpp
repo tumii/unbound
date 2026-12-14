@@ -385,6 +385,7 @@ TerrainRenderer::~TerrainRenderer() {
     if (m_index_buffer != nullptr) SDL_ReleaseGPUBuffer(m_device, m_index_buffer);
 }
 
+// ISSUE 26-12-14-10 a rubber patch on a slope sinks half under the terrain
 void TerrainRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass,
                              float const mvp[16], ViewFrustum const& frustum, float camera_x_mm,
                              float camera_y_mm, float camera_z_mm, bool overview,
