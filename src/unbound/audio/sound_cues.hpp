@@ -44,7 +44,10 @@ inline constexpr double k_heavy_bullet_pitch = 0.7;
 ///   - k_explosion: by weapon::payload(weapon): explosive, impulse, shock (others as explosive);
 ///     the three differ. Within one payload a larger blastCentreHitpoints(weapon)
 ///     (unbound/game/damage.hpp, the blast load) gives nominal_hz not higher, duration not shorter
-///     and gain not lower.
+///     and gain not lower. Loudness: for every weapon w with blastCentreHitpoints(w) > 0, the
+///     local-origin k_explosion cue of w, rendered by renderRecipe at 48 kHz and high-passed at
+///     100 Hz (2nd order), has a loudest 50 ms RMS at least 2 dB above that of the local-origin
+///     k_fire cue of every weapon, and its rendered peak stays below 0.95.
 ///   - k_melee_swing: fixed.
 ///   - k_mine_armed, k_mine_alert: fixed; alert nominal_hz = 1.5 x armed; neither equals the
 ///     nominal_hz of any k_fire recipe (every weapon, either origin).
