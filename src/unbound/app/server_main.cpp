@@ -10,7 +10,6 @@
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/config/loadout_config.hpp"
 #include "src/unbound/config/server_clamp.hpp"
-#include "src/unbound/physics/blast_push_rule.hpp"
 #include "src/unbound/platform/paths.hpp"
 #include "src/unbound/platform/stop_signal.hpp"
 #include "src/unbound/replay/recording_session.hpp"
@@ -63,8 +62,6 @@ int main(int argc, char** argv) {
     for (std::string const& warning : config_warnings) {
         std::printf("[config] %s\n", warning.c_str());
     }
-    unbound::setBlastPushRule(config.dev_blast_push_t2 ? unbound::BlastPushRule::k_tribes2
-                                                       : unbound::BlastPushRule::k_feet);
 
     std::string const map_path =
         unbound::platform::resolveRuntimePath(unbound::mapFilePath(config.map_path));
