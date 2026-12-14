@@ -120,7 +120,7 @@ Agent 0 in every scene is a team-2 medium on its default loadout (`disc_launcher
 | `s2a` | `--armor 20`: armour 300 | none | the arm grabs the flag at 5230 (trace tick 8240); shield 0 until regen starts |
 | `s2b` | `--armor 20` | "def", team-1 light (`loadout=1`, disc launcher) at (−190967, −145313) | one disc at 5450 kills at 5600 (27 projectile + 292 explosion); the flag rests at (−187109, −123944, 107131) from 5620; def walks onto it and returns it at 8430 |
 | `s2c` | `--armor 20` | "run", team-1 light carrying the team-2 flag, from (−185412, −105700), revolver in hand | five rounds from 5450, 300 ms apart, kill at 6660 (four of 64, one of 49); the flag rests at (−178581, −122199, 107606); run steps onto it and it stays `dropped`; run throws the team-2 flag at 8220, and the team-1 flag goes home on that tick; regrab at 9680 |
-| `s3c` | `--armor 30`: armour 450 | "rail", team-1 light with the railgun on its arm, at (−190967, −145313) | slug 1 at 5450 deals 279 (armour 176); slug 2 at 7050 kills at 7060; the flag rests at (−176333, −121631, 107982) from 7080; rail walks within 0.06 m of it at 11150, and it stays `dropped` |
+| `s3c` | `--armor 30`: armour 450 | "rail", team-1 light with the railgun on its arm, on the slope 6 m east and 4.5 m north of the pagoda (−205000, −235000, yaw 80), feet z 150.1 m, 42.6 m above the medium | slug 1 fired at 5460 hits at 5480 for 275; the light jumps and skis down from 5700; slug 2 fired at 7110 kills at 7130 for 182; the flag drops at (−176239, −121685, 107959); from 7300 the light looks at yaw 69, lands at 9580, jets at 10500, lands at 11890 and skis through the flag at 12440, 0.96 m from it at 18.6 m/s; the flag stays `dropped`, because the arm holds the railgun |
 
 ## Checks
 
@@ -140,9 +140,11 @@ Exact trace lines (`scene08_expect_trace`):
 | `s2c` | `event flag thrown 2 2 1` |
 | `s2c` | `flag 1 2 dropped 0 -175283 -124536 106775` |
 | `s2c` | `event flag grabbed 2 2 1` (the runner takes the team-2 flag again) |
-| `s3c` | `agent 0 2 -187842 -124238 107361 7394 4100 -1915 176 0 2000 3 disc_launcher_m 1 flag 0 0 0 0 0 0 0` (at 5500) |
-| `s3c` | `event damage 2 0 176 projectile` |
-| `s3c` | `flag 0 1 dropped 0 -176333 -121631 107982` |
+| `s3c` | `event damage 2 0 275 projectile` (slug 1 from the slope) |
+| `s3c` | `event damage 2 0 182 projectile` (slug 2 while skiing) |
+| `s3c` | `event death 2 0` |
+| `s3c` | `flag 0 1 dropped 0 -176239 -121685 107959` |
+| `s3c` | `agent 2 1 -177142 -121354 108396 6407 17516 8824 420 500 470 5 railgun 1 weapon 1 0 0 0 311 855 416` (the light on the flag at 12440) |
 
 Negative check: `s3c`'s trace has no line starting `event flag grabbed 2 `; otherwise `flag: scene s3c: unexpected grab`.
 
@@ -156,8 +158,8 @@ All 1536x1080, config `config`.
 | `c2a_tp` | `s2a` | `s2a_tp` | 4000–6200 | `keys` | 2634 | 2667 | grab 1407 |
 | `c2b` | `s2b` | `s2b` | 5300–8700 | `no` | 3400 | 3417 | kill 290, return 3120 |
 | `c2c` | `s2c` | `s2c` | 5300–9900 | `no` | 4600 | 4617 | kill 1350, throw 2910, regrab 4370 |
-| `c3c_pov` | `s3c` | `s3c_pov` | 5300–7400 | `keys` | 2100 | 2117 | slug 1 150, slug 2 1750 |
-| `c3c` | `s3c` | `s3c` | 5300–11400 | `no` | 4466 | 4483 | kill 1750, walk-over 4206 |
+| `c3c_pov` | `s3c` | `s3c_pov` | 5300–12700 | `keys` | 5234 | 5250 | slug 1 150, kill 1820, flag 4964 |
+| `c3c` | `s3c` | `s3c` | 11600–13000 | `no` | 1400 | 1417 | flag pass 830 |
 
 ## Speed spans (raw ms, computed; ramps at their average speed)
 
@@ -171,15 +173,17 @@ All 1536x1080, config `config`.
 | 1807–2074 | 5440–5640 | ramp to 100 % |
 | 2074–2634 | 5640–6200 | 100 % |
 
-`c3c`:
+`c3c_pov`:
 
 | raw | recording | speed |
 |---|---|---|
 | 0–2100 | 5300–7400 | 100 % |
-| 2100–2233 | 7400–7600 | ramp to 200 % |
-| 2233–3733 | 7600–10600 | 200 % |
-| 3733–3866 | 10600–10800 | ramp to 100 % |
-| 3866–4466 | 10800–11400 | 100 % |
+| 2100–2167 | 7400–7500 | ramp to 200 % |
+| 2167–4267 | 7500–11700 | 200 % |
+| 4267–4334 | 11700–11800 | ramp to 100 % |
+| 4334–5234 | 11800–12700 | 100 % |
+
+The x2 mark spans raw 2100–4300. `c3c` runs at 100 % throughout.
 
 ## Pointer rows
 
@@ -199,19 +203,25 @@ Pixel rectangles `x,y,w,h` in the 1536x1080 frame, the row's lit label box with 
 | `c2b` | 3000 | the defender beside the flag on the ground | holds |
 | `c2c` | 1450 | the medium falling, the runner in frame | holds |
 | `c2c` | 3200 | the thrown flag in flight or on the ground beside the runner | holds |
-| `c3c_pov` | 400 | the railgun row in the weapons element, the medium ahead | holds |
-| `c3c` | 1600 | the rail light in the right part of the frame, the medium in the left part, both clear of the building | holds |
-| `c3c` | 4206 | the light standing over the flag on the ground | holds |
+| `c3c_pov` | 100 | the medium far below, the pagoda's slope underfoot | holds weakly: the carrier at about 117 m is about 10 px tall, read through its markers |
+| `c3c_pov` | 1820 | the kill, the flag dropping | holds weakly: slug 2's beam and the kill feed show; the drop itself is not visible at that range |
+| `c3c_pov` | 3800 | the flag ahead, just above the crosshair, with its CAPTURE marker | holds (frames 204–258, raw 3400–4300, inside the x2 span); raw 4900 cannot hold: the light is 64 ms before the pass, about 1.2 m short of the flag at 0.96 m side offset, so the flag stands about 40° right of the view axis |
+| `c3c` | 830 | the light on the flag, the flag still on the ground after it | to be retaken with the new eye |
 
 ## Camera of `c3c`
 
-`s3c.track.ubd`: `pose @0 eye -205768,-119804,132000 at -183650,-133472,108000 fov 70`. The eye sits 26 m north-west of the midpoint of the shooter–drop line, along its perpendicular, about 10 m over the ground, on the side away from the team-1 building; the building lies behind the shooter as background. The fov is horizontal: at 1536x1080 the half-angles are 35° and 26.2°. The shooter is about 28.2° right of centre (x about 1356), the drop about 28.2° left (x about 180); the light walks from right to left.
+`s3c.track.ubd`: `pose @0 eye -183813,-112685,113000 at -176239,-121685,108500 fov 70`. The eye sits off the flag's y line, so the dropped flag's cloth is seen three-quarter; with the eye on the line (the earlier eye (−188000, −121685), looking due east) the cloth was seen exactly edge-on and read as a bare post.
 
-Fallback for this eye, should the shooter or the drop be cut at an edge: move the eye 6 m further out to (−210872, −116650), z 132000; if that puts it in terrain, z 140000.
+Bearing arithmetic: the eye is 9000 north of the flag's y line and 7574 west of the flag, horizontal range sqrt(7574² + 9000²) = 11763, the earlier range of 11761. The view bearing from the eye to the flag is atan2(−9000, 7574) = −49.9° (east = 0°, north positive), 49.9° off the old due-east axis. The light's velocity at the pass is (6407, 17516), bearing +69.9°, so its component along the view axis (0.644, −0.765) is −0.50 of its speed (toward the eye) and along the view's right vector (−0.765, −0.644) is −0.87 (leftwards): it crosses the frame from the right to the left. The fov is horizontal, half-angle 35° and half-width about 8.2 m at 11.8 m. The light's time in frame at the new eye is not measured.
+
+At the earlier eye the light was in frame from about raw 500 to 1170 (about 0.7 s); the "about 0.9 s" estimate did not hold.
+
+Fallback for this eye, should terrain cover the light or the flag at `c3c` raw 830: raise the eye to z 118000 and keep `at` unchanged (this does not change the cloth's angle). Not applied.
+
+Known: one frame after the kill (recording about 7133) the `c3c_pov` view snaps about 300 px as `aim_lead` loses its target, before `look:69,0@7300` takes over. In the 1x span the flag slides from the top edge under the first-person railgun to the right edge, so the pass is not seen clearly in first person. Both are kept; the scene actions are unchanged, and `c3c` shows the pass.
 
 Fallbacks applied:
 - `s2b`: subject cut at the frame edge (the track fov is horizontal, so at fov 70 the half-angle is 35°, not 44.9°): eye moved 6 m back along the look line to (−167000, −134600, 115000); look point unchanged.
-- `s3c`: replaced by the planner's revised geometry (the slab hid the shooter after both fallbacks).
 
 # Point 3a and 3b: the arm key selects a light weapon, ballistic guidance (scenes 3a, 3b)
 
@@ -421,7 +431,7 @@ Fallback for `c_coda_tp`, not applied: raise the eye to z 165000 if terrain or t
 
 `lesson.json` holds the title card, 18 segments (the splits and the design card), the summary and a one-entry coda; no outro.
 
-- Expected length: 85798 ms: 88797 − 2399 (`c3a_pov` dropped) − 600 (`c3b_pov` out_ms 8300 to 7700) = 85798. The 88797 is 90080 after points 1 and 2 − 1283 (`c4_pov` out_ms 4983 to 3000, design card 4800 to 5500). Computed from the segment spans; `lesson.py 08 --dry-run` prints no `total_ms`, so the render measures it.
+- Expected length: 85812 ms: 88797 − 2399 (`c3a_pov` dropped) − 600 (`c3b_pov` out_ms 8300 to 7700) + 14 (`c3c_pov` span 2000 to 5100, `c3c` span 4366 to 1280) = 85812. The 88797 is 90080 after points 1 and 2 − 1283 (`c4_pov` out_ms 4983 to 3000, design card 4800 to 5500). Computed from the segment spans; `lesson.py 08 --dry-run` prints no `total_ms`, so the render measures it.
 - Render, from the main checkout after the six 08 scripts have run:
 
 ```sh
