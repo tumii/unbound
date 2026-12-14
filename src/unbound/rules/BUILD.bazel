@@ -363,6 +363,13 @@ cc_library(
     ],
 )
 
+# The grab-timing windows and the stand-grab percent they pay.
+cc_library(
+    name = "grab_timing",
+    hdrs = ["grab_timing.hpp"],
+    deps = ["//unbound/common:units"],
+)
+
 # The speed words of the spot line and the grab score.
 cc_library(
     name = "speed_class",
