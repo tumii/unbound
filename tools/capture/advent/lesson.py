@@ -12,7 +12,7 @@ info panels and segments into --work, writes --work/assembly.json (a tools/clip_
 runs tools/clip_edit/edit.py. LESSON.md documents the lesson file, the layout and the length.
 
 Public API: LESSON_ROOT, ADVANCE_REGULAR, ADVANCE_BOLD, POINTER_TEXT_W, LessonError, text_width, wrap_text,
-load_lesson, panel_svg, design_svg, summary_svg, mark_svg, expected_length_ms, build_edit, main.
+grid_tile_rects, load_lesson, panel_svg, design_svg, summary_svg, mark_svg, expected_length_ms, build_edit, main.
 """
 
 import json
@@ -78,7 +78,8 @@ SUMMARY_SPAN = 660
 SUMMARY_KEY = {"x": 200, "px": 48, "width": 520, "chars": 19}
 SUMMARY_BODY = {"x": 760, "px": 38, "width": 1000, "chars": 52}
 RULE = {"x": 160, "width": 1600, "height": 2, "colour": "#303840"}
-TILE = {"cell_w": 512, "cell_h": 360, "w": 508, "h": 356}
+GRID_COUNTS = (4, 9, 16)
+STILL_MS = 17
 # The U tile is make_title's "U" card at U_TILE_SIZE, cropped to the window U_CROP (shares of the
 # card's height: width, height, centre y; centred in x) before it is fitted to the tile. On the
 # 1024x720 card the glyph's lit pixels span y 285-388 (103 px, centre 336.5) and x 478-546, and
@@ -352,6 +353,28 @@ def _design_accent_x(text, level):
             + text_width(" ", style["px"], style["bold"]))
 
 
+def _grid_size(count):
+    n = {4: 2, 9: 3, 16: 4}[count]
+    return n, 1536 // n, 1080 // n
+
+
+def grid_tile_rects(count):
+    r"""\brief The content box (x, y, w, h) of every tile of a `count`-tile grid in the
+    1920x1080 frame, row-major.
+    \pre count is 4, 9 or 16; any other value (including a bool) raises ValueError.
+    \detail n = 2, 3, 4 for count 4, 9, 16; cell_w = 1536 // n, cell_h = 1080 // n; tile i has
+    x = cell_w * (i % n) + 2, y = cell_h * (i // n) + 2, w = cell_w - 4, h = cell_h - 4.
+    So 4 -> 764 x 536 boxes, 9 -> 508 x 356 (the 3 x 3 layout of LESSON.md), 16 -> 380 x 266.
+    The boxes lie inside the 1536 x 1080 video area, do not overlap, and are separated by 4 px
+    of black (2 px each side of a cell edge). A tile's content is fitted into its box keeping
+    its aspect and centred; the rest of the box is black."""
+    if isinstance(count, bool) or count not in GRID_COUNTS:
+        raise ValueError(f"grid_tile_rects: count must be 4, 9 or 16, got {count!r}")
+    n, cell_w, cell_h = _grid_size(count)
+    return [(cell_w * (i % n) + 2, cell_h * (i // n) + 2, cell_w - 4, cell_h - 4)
+            for i in range(count)]
+
+
 def _check_clip_ref(segment, key, where):
     r"""\brief Checks segment[key] is {"file", "in_ms"} like a grid tile."""
     clip_where = f"{where}.{key}"
@@ -439,18 +462,20 @@ def _check_segment(segment, where, points):
     else:
         _keys(segment, where, ("grid", "duration_ms", *common), ("note", "hold_ms"))
         grid = segment["grid"]
-        _require(isinstance(grid, list) and len(grid) == 9, where, "grid",
-                 "a list of exactly 9 tiles")
+        _require(isinstance(grid, list) and len(grid) in GRID_COUNTS, where, "grid",
+                 "a list of 4, 9 or 16 tiles")
         for j, tile in enumerate(grid):
             tile_where = f"{where}.grid[{j}]"
             if tile == "U":
                 continue
             if not isinstance(tile, dict):
                 raise LessonError(f"{tile_where}: must be \"U\" or an object")
-            _keys(tile, tile_where, ("file", "in_ms"))
+            _keys(tile, tile_where, ("file", "in_ms"), ("still",))
             _require(_is_file(tile["file"]), tile_where, "file", "a file name ending in .mp4")
             _require(_is_int(tile["in_ms"]) and tile["in_ms"] >= 0, tile_where, "in_ms",
                      "a non-negative integer")
+            _require(isinstance(tile.get("still", False), bool), tile_where, "still",
+                     "true or false")
         _require(_is_int(segment["duration_ms"]) and segment["duration_ms"] > 0, where,
                  "duration_ms", "a positive integer")
     _require(_is_int(segment["point"]) and 1 <= segment["point"] <= len(points), where,
@@ -523,9 +548,13 @@ def load_lesson(path, point_limit=POINT_LIMIT):
                             "label": text of at most 6 characters},
          "pointers"?: list, "boxes"?: list (below)}
       or {"design": ..., "left": ..., "right": ..., "duration_ms": ..., "hold_ms"?: ...} (below)
-      or {"grid": list of exactly 9 entries, each "U" or {"file": file, "in_ms": int >= 0},
-          "duration_ms": int > 0, "point": ..., "body": ..., "note"?: ..., "hold_ms"?: ...}
-          (a grid takes no "marks": the unknown-key message),
+      or {"grid": list of 4, 9 or 16 entries, each "U" or {"file": file, "in_ms": int >= 0,
+          "still"?: bool}, "duration_ms": int > 0, "point": ..., "body": ..., "note"?: ..., "hold_ms"?: ...}
+          (a grid takes no "marks": the unknown-key message; a grid that is not a list of 4, 9
+          or 16 tiles gives "<where>: grid must be a list of 4, 9 or 16 tiles"; a tile's "still"
+          that is not a bool gives "<where>.grid[<j>]: still must be true or false", after
+          in_ms; a design side with "still" gives "<where>.left: unknown key 'still'", or
+          right),
      "summary_ms": int > 0,
      "summary": list of 1..6 {"key": text, "body": text},
      "outro"?: {"title": text, "clips": list of 1..OUTRO_CLIP_LIMIT
@@ -972,7 +1001,8 @@ def _segment_uses(segment):
     if "design" in segment:
         return [(segment[side]["file"], segment[side]["in_ms"] + segment["duration_ms"])
                 for side in ("left", "right")]
-    return [(tile["file"], tile["in_ms"] + segment["duration_ms"])
+    return [(tile["file"], tile["in_ms"] + (STILL_MS if tile.get("still", False)
+                                            else segment["duration_ms"]))
             for tile in segment["grid"] if tile != "U"]
 
 
@@ -999,7 +1029,10 @@ def _segment_command(segment, sections, panel, u_tile, marks, audio_file, audio_
     None; the source audio is cut to the played span and padded with silence to played +
     hold_ms, so the hold is silent; the played span is cut, then its last frame (each tile's own) is
     cloned for hold_ms plus 1 s and the result trimmed to played + hold_ms, so the hold shows the
-    last played frame and the file is never shorter than the segment. `marks` are the mark PNG
+    last played frame and the file is never shorter than the segment. A grid of 4, 9 or 16 tiles
+    is laid out 2 x 2, 3 x 3 or 4 x 4 (xstack, each tile fitted to its grid_tile_rects box and
+    padded to its cell); a tile with "still" is its capture's frame at in_ms (the first frame
+    of trim=start=in_ms) cloned for the whole segment length instead of played and held. `marks` are the mark PNG
     paths of the segment's "marks" in order, each overlaid at (MARK x, MARK y) while the
     segment's clock is in [(from_ms - in_ms) / 1000, (to_ms - in_ms) / 1000) s. A split's
     "spotlights" are drawn in order after the area is padded to 1920x1080 and before the boxes:
@@ -1025,25 +1058,33 @@ def _segment_command(segment, sections, panel, u_tile, marks, audio_file, audio_
         # ISSUE 26-12-11-04 Lesson grids: the top row starts moving before rows 2 and 3
         names = []
         audio_index = None
+        count = len(segment["grid"])
+        n, cell_w, cell_h = _grid_size(count)
+        box_w, box_h = cell_w - 4, cell_h - 4
         for i, tile in enumerate(segment["grid"]):
+            end = pad
             if tile == "U":
                 inputs += ["-loop", "1", "-t", f"{length + 1}", "-i", str(u_tile)]
                 head = (f"[{i}:v]crop=w=ih*{U_CROP['w']}:h=ih*{U_CROP['h']}:x=(iw-ow)/2:"
                         f"y=ih*{U_CROP['cy']}-oh/2,fps=60,setpts=PTS-STARTPTS")
             else:
-                if audio_index is None:
-                    audio_index = i
                 inputs += ["-i", str(sections / tile["file"])]
-                head = (f"[{i}:v]trim=start={tile['in_ms'] / 1000}:duration={played},"
-                        f"setpts=PTS-STARTPTS,fps=60")
-            filters.append(f"{head},{_fit(TILE['w'], TILE['h'])},"
-                           f"pad={TILE['cell_w']}:{TILE['cell_h']}:(ow-iw)/2:(oh-ih)/2:black,"
-                           f"{pad}[t{i}]")
+                if tile.get("still", False):
+                    head = (f"[{i}:v]trim=start={tile['in_ms'] / 1000},"
+                            f"setpts=PTS-STARTPTS,fps=60,trim=end_frame=1")
+                    end = f"tpad=stop_mode=clone:stop_duration={length + 1},trim=duration={length}"
+                else:
+                    if audio_index is None:
+                        audio_index = i
+                    head = (f"[{i}:v]trim=start={tile['in_ms'] / 1000}:duration={played},"
+                            f"setpts=PTS-STARTPTS,fps=60")
+            filters.append(f"{head},{_fit(box_w, box_h)},"
+                           f"pad={cell_w}:{cell_h}:(ow-iw)/2:(oh-ih)/2:black,"
+                           f"{end}[t{i}]")
             names.append(f"[t{i}]")
-        layout = "|".join(f"{TILE['cell_w'] * (i % 3)}_{TILE['cell_h'] * (i // 3)}"
-                          for i in range(9))
-        filters.append(f"{''.join(names)}xstack=inputs=9:layout={layout}[area]")
-        video_inputs = 9
+        layout = "|".join(f"{cell_w * (i % n)}_{cell_h * (i // n)}" for i in range(count))
+        filters.append(f"{''.join(names)}xstack=inputs={count}:layout={layout}[area]")
+        video_inputs = count
     inputs += ["-loop", "1", "-i", str(panel)]
     filters.append(f"[area]pad={FRAME_W}:{FRAME_H}:0:0:black[base]")
     base = "[base]"
@@ -1188,7 +1229,7 @@ def main(argv):
     longer than fade_ms", j 0-based, its duration_ms + hold_ms, last), nothing rendered. The
     outro's and the coda's captures join the missing, measure and short checks (the short
     check uses the clip's out_ms, a design segment's or coda entry's in_ms + duration_ms per
-    side; a file used by a segment and a clip is
+    side, a grid tile's in_ms + duration_ms, or in_ms + 17 for a still tile; a file used by a segment and a clip is
     measured and listed missing once). Those checks run in that order, each group
     stopping the run after its lines. All messages to stdout; a failed tool's own stderr passes
     through.
@@ -1205,12 +1246,15 @@ def main(argv):
     summary_svg, 1920x1080), outro_title.png (only with an outro: make_title <outro title>,
     default tagline, no kicker), ad.png (make_ad, as assemble), then per segment k
     an ffprobe of its audio source's audio streams (a split's capture, a grid's first file tile
-    row-major; skipped for a grid without a file tile) and segment_<k>.mp4 (ffmpeg, 1920x1080,
+    row-major that is not a still; skipped for a grid without one, which is silent) and segment_<k>.mp4 (ffmpeg, 1920x1080,
     60 fps, H.264 yuv420p, crf assemble.OUTPUT["crf"], AAC 48 kHz; silence when the source has
     no audio stream; each mark overlaid at (1536 - 328, 24) while the segment's clock t is in
     [(from_ms - in_ms) / 1000, (to_ms - in_ms) / 1000) s; a segment with hold_ms renders to
     played + hold_ms ms, its last hold_ms showing the last played frame, each tile's own for a
-    grid, with the panel and silence; a split's boxes drawn as _segment_command says; a
+    grid, with the panel and silence; a 4-tile grid is laid out 2 x 2, a 9-tile grid 3 x 3 and a
+    16-tile grid 4 x 4, each tile in its grid_tile_rects box; a still tile shows the frame at
+    its in_ms for the segment's whole length (played span and hold) while every other file tile
+    plays [in_ms, in_ms + duration_ms) and holds its own last frame; a split's boxes drawn as _segment_command says; a
     design segment through _design_command after an ffprobe of left's audio streams),
     outro_<j>.mp4 per outro clip (j 1-based; _outro_command; an ffprobe of the clip's audio
     streams first, silence when none), coda_<j>.mp4 per coda entry (as a design segment), then
@@ -1375,7 +1419,8 @@ def main(argv):
         if "split" in segment:
             source, source_in = segment["split"], segment["in_ms"]
         else:
-            tiles = [tile for tile in segment["grid"] if tile != "U"]
+            tiles = [tile for tile in segment["grid"]
+                     if tile != "U" and not tile.get("still", False)]
             source, source_in = (tiles[0]["file"], tiles[0]["in_ms"]) if tiles else (None, 0)
         if source is not None:
             audio = _has_audio(sections / source)
