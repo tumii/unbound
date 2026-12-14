@@ -16,8 +16,7 @@ the whole clip. The default size is 1920x1080. The letters have the title cards'
 frame height, shrunk only when the widest line would pass BODY_MAX_SHARE of the frame width.
 
 Exit codes: 0 done; 1 rsvg-convert or ffmpeg is missing or failed (its stderr is printed); 2 a bad
-argument, an unsupported text or a card taller than the frame, the message printed after
-"make_message: ".
+argument or an unsupported text, the message printed after "make_message: ".
 """
 
 import argparse
@@ -69,9 +68,8 @@ def message_layout(lines, width, height):
       - every line's visible width (right - left) <= BODY_MAX_SHARE * width;
       - b <= s, and b == s when (widest + STROKE) * s <= BODY_MAX_SHARE * width.
     Errors, ValueError, in this order: the size; the line count; alphabet.check_text of each
-    line in order -> "line <i>: " + message (i from 1); a stack taller than the frame (line[0]
-    top < 0) -> "card is <h> px tall, more than the frame's <height> px" (<h> = height - 2 *
-    line[0] top, rounded to an int). Pure."""
+    line in order -> "line <i>: " + message (i from 1). The stack never exceeds the frame: b <= s and
+    four lines with their gaps fit the height at every size. Pure."""
     if width < MIN_SIZE or height < MIN_SIZE:
         raise ValueError(f"size must be at least {MIN_SIZE}x{MIN_SIZE}")
     if not 1 <= len(lines) <= MAX_LINES:
@@ -94,9 +92,6 @@ def message_layout(lines, width, height):
         x = (width - visible) / 2 + stroke / 2 * b
         boxes.append(make_title.line_box(x, top - make_title.BOX_TOP * b, b, total))
         top = boxes[-1]["bottom"] + gap
-    if boxes[0]["top"] < 0:
-        raise ValueError(f"card is {round(height - 2 * boxes[0]['top'])} px tall, more than "
-                         f"the frame's {height} px")
     return {"scale": b, "lines": boxes}
 
 
@@ -130,8 +125,8 @@ def message_svg(lines, width, height, colour):
 def cycle_rgb(share, palette):
     r"""\brief The glow colour at `share` of one colour run, as an (r, g, b) tuple of ints 0..255.
     \pre 0 <= share <= 1, else ValueError("share must be in [0, 1], got <share>"); palette maps
-    each of logo_anim.FACTION_ORDER to an (r, g, b) tuple (logo_anim.faction_effect_rgb's
-    result), else KeyError.
+    each of logo_anim.FACTION_ORDER to an (r, g, b) 3-sequence of ints 0..255 (any sequence type;
+    logo_anim.faction_effect_rgb's result), else KeyError.
     \detail Keys: share 0 and 1 -> make_logo.GLOW; 0.25, 0.5, 0.75 -> palette["MERC"],
     palette["CORE"], palette["DEEP"] (FACTION_ORDER in order); linear per channel between
     neighbouring keys, rounded to the nearest int. The same run as logo_anim.glow_rgb over the
@@ -217,8 +212,9 @@ def main(argv):
     --size defaults to 1920x1080 (a video needs even sides, else exit 2). Exit 2 on bad input
     before any file is written and before any tool is looked up ("make_message: <message>" on
     stderr): argparse errors (no --line included), a bad --size, every message_layout /
-    frame_colours error. Exit 1 when rsvg-convert or (for a video) ffmpeg is missing
-    ("make_message: <tool> not found") or fails (its stderr printed). Exit 0 after writing OUT.
+    frame_colours error. Exit 1 when a tool is missing, looked up in the order rsvg-convert,
+    then (for a video only) ffmpeg, stopping at the first missing one ("make_message: <tool> not
+    found"), or when a tool fails (its stderr printed). Exit 0 after writing OUT.
     Missing parent directories are created; frames live in a temporary directory that is
     removed."""
     parser = _Parser(prog="make_message.py", description="Renders the unbound message card.")

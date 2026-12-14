@@ -394,7 +394,8 @@ def main(argv):
     then ad.png (as for a titles video). --work receives logo_from.png, logo.png, message.mp4,
     ad.png and assembly.json. The dry run prints build_message_edit's list and writes nothing.
     Success prints "assemble: wrote <out> (<message_length_ms> ms)". A failed make_message prints
-    "assemble: make_message failed", exit 1."""
+    "assemble: make_message failed", exit 1. Every "assemble: ..." line, the failure lines included,
+    goes to stdout; only a failed tool's own stderr goes to stderr."""
     parsed = _parse_args(argv)
     if parsed is None:
         print(USAGE)
