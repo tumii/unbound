@@ -405,6 +405,15 @@ Settings: local or `--host` + joiner, `testbed`, bots on, unless stated.
 - P-WPN-105 Out-of-reach tilt (`./play` local, `/dev_test_map testbed`, heavy, guided, grenade launcher L on the large slot, then the mortar; first person, 1280x720). Sweep the laser from 50 m to 400 m on level ground, firing every 50 m.
   - Correct: the grenade launcher's barrel stops rising at about 130 m; beyond, grenades burst in the air at about that distance and the barrel holds a low angle (under ~10 degrees) however far the mark. The mortar hits the mark out to about 280 m, then holds a ~35 degree tilt with shells landing short.
   - Wrong: the barrel keeps rising past those distances; the barrel jumps between two angles at the edge of reach; shells land farther with a lower tilt.
+- P-WPN-106 Blast push feel: `./play` local on `raindance_t1`, disc launcher, once each as light, medium and heavy.
+  - A burst at your feet as you stand: straight up, hard.
+  - A disc into the ground 1 m beside you as you stand: you leave the ground at a clearly upward angle (a light at about 40° up), not skidding flat.
+  - A disc into a wall at head height in front of you: you are pushed back level or slightly down, never driven into the ground.
+  - Wrong: a beside-burst only slides you along the floor, or a head-height burst launches you upward.
+- P-WPN-107 Tutorial leg B catch: `./play`, start the tutorial, reach leg B on pillar A, light suit. Run west, jump, jet forward-up and fire the disc at the ground under you.
+  - Correct: you land on B, or hit B's stopper or tube and drop onto B; the stopper and tube read as one solid catch from A.
+  - Wrong: you sail over the tube.
+  - Over-corrected: the catch blocks the view of B's top from A so the target is unclear.
 
 ## ARM Arms, held weapons, body animation
 Settings: local or `--host`, `suit_model = body` or `mesh`, third person (C), side view (bind `bind_toggle_slice_view`), each suit via the loadout screen (L); slow motion Keypad - (10 % makes a switch 1.5 s), Keypad * back to normal.

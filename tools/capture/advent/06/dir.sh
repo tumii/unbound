@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+# ISSUE 26-12-14-13 Advent video 06 disc jumps were tuned under the feet blast rule
 
 # Builds the footage of advent video 06 point 1, directional jetting: 28 scene_replay scenes on the
 # katabatic_t2 team-1 base and 29 captures under generated/advent/06/.
