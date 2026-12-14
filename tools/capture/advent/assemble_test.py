@@ -683,5 +683,225 @@ class MainTest(unittest.TestCase):
         )
 
 
+def message_series(lines=("come play with us", "21:00"), ms=1000):
+    series = valid_series()
+    series["videos"]["11"] = {"logo_from": "merc.effect",
+                              "message": {"lines": list(lines), "ms": ms}}
+    return series
+
+
+class MessageSeriesTest(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+
+    def load(self, series):
+        path = pathlib.Path(self.dir.name) / "series.json"
+        path.write_text(json.dumps(series))
+        return assemble.load_series(path)
+
+    def error(self, series):
+        with self.assertRaises(assemble.SeriesError) as caught:
+            self.load(series)
+        return str(caught.exception)
+
+    def test_a_message_video_loads(self):
+        self.assertEqual(self.load(message_series()), message_series())
+
+    def test_one_and_four_lines_load(self):
+        for lines in (["a"], ["a", "b", "c", "d"]):
+            with self.subTest(lines=lines):
+                self.load(message_series(lines))
+
+    def test_message_text_is_not_checked_against_the_alphabet(self):
+        self.load(message_series(["Grab, all"]))
+
+    def test_titles_or_sections_beside_message_are_unknown(self):
+        for key, value in (("titles", ["a", "b", "c"]), ("sections", {})):
+            with self.subTest(key=key):
+                series = message_series()
+                series["videos"]["11"][key] = value
+                self.assertEqual(self.error(series), f"videos.11: unknown key '{key}'")
+
+    def test_lines_must_be_1_to_4_non_empty_strings(self):
+        want = "videos.11.message: lines must be a list of 1 to 4 non-empty strings"
+        for lines in ([], ["a"] * 5, ["a", ""], ["a", 3], "abc"):
+            with self.subTest(lines=lines):
+                series = message_series()
+                series["videos"]["11"]["message"]["lines"] = lines
+                self.assertEqual(self.error(series), want)
+
+    def test_ms_must_be_an_int_above_fade_ms(self):
+        fade = valid_series()["timing"]["fade_ms"]
+        want = "videos.11.message: ms must be an integer above fade_ms"
+        for ms in (fade, 0, -1, True, float(fade + 100), "1000"):
+            with self.subTest(ms=ms):
+                self.assertEqual(self.error(message_series(ms=ms)), want)
+        self.load(message_series(ms=fade + 1))
+
+    def test_unknown_and_missing_message_keys(self):
+        series = message_series()
+        series["videos"]["11"]["message"]["extra"] = 1
+        self.assertEqual(self.error(series), "videos.11.message: unknown key 'extra'")
+        for key in ("lines", "ms"):
+            with self.subTest(key=key):
+                series = message_series()
+                del series["videos"]["11"]["message"][key]
+                self.assertEqual(self.error(series), f"videos.11.message: {key} is required")
+
+    def test_message_keys_are_checked_before_lines_and_ms(self):
+        series = message_series(lines=[], ms=0)
+        series["videos"]["11"]["message"]["extra"] = 1
+        self.assertEqual(self.error(series), "videos.11.message: unknown key 'extra'")
+
+    def test_neither_titles_nor_message_requires_titles(self):
+        series = valid_series()
+        series["videos"]["11"] = {"logo_from": "merc.effect"}
+        self.assertEqual(self.error(series), "videos.11: titles is required")
+
+    def test_committed_series_holds_a_valid_message_video(self):
+        series = assemble.load_series(SERIES_JSON)
+        self.assertTrue(any("message" in v for v in series["videos"].values()))
+
+
+class BuildMessageEditTest(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        root = pathlib.Path(self.dir.name)
+        self.message = str(root / "message.mp4")
+        self.assets = {n: str(root / f"{n}.png") for n in ("logo_from", "logo", "ad")}
+
+    def build(self, series):
+        return assemble.build_message_edit(series, "11", self.message, self.assets)
+
+    def test_four_clips_in_documented_order(self):
+        series = message_series(ms=1500)
+        t = series["timing"]
+        built = self.build(series)
+        self.assertEqual(set(built), {"output", "clips"})
+        self.assertEqual(built["output"], assemble.OUTPUT)
+        clips = built["clips"]
+        self.assertEqual(len(clips), 4)
+        self.assertEqual(clips[0], {"image": self.assets["logo_from"],
+                                    "duration_ms": t["logo_hold_ms"] + t["logo_fade_ms"]})
+        self.assertEqual(clips[1], {"image": self.assets["logo"],
+                                    "duration_ms": t["logo_ms"] - t["logo_hold_ms"],
+                                    "xfade_ms": t["logo_fade_ms"], "transition": "fade"})
+        self.assertEqual(clips[2], {"file": self.message, "in_ms": 0, "out_ms": 1500,
+                                    "audio": False, "xfade_ms": t["fade_ms"],
+                                    "transition": "black"})
+        self.assertEqual(clips[3], {"image": self.assets["ad"], "duration_ms": t["ad_ms"],
+                                    "xfade_ms": t["fade_ms"], "transition": "black"})
+
+    def test_fade_zero_drops_the_transition_on_the_last_two(self):
+        series = message_series()
+        series["timing"]["fade_ms"] = 0
+        clips = self.build(series)["clips"]
+        for clip in clips[2:]:
+            self.assertEqual(clip["xfade_ms"], 0)
+            self.assertNotIn("transition", clip)
+        self.assertEqual(clips[1]["transition"], "fade")
+
+    def test_loads_in_clip_edit_with_the_message_length(self):
+        for fade in (300, 0):
+            with self.subTest(fade=fade):
+                series = message_series(ms=1500)
+                series["timing"]["fade_ms"] = fade
+                path = pathlib.Path(self.dir.name) / "assembly.json"
+                path.write_text(json.dumps(self.build(series)))
+                loaded = edit.load_edit(path)
+                expected = assemble.message_length_ms(series["timing"], 1500)
+                self.assertEqual(edit.total_ms(loaded), expected)
+
+    def test_length_formula(self):
+        t = valid_series()["timing"]
+        self.assertEqual(assemble.message_length_ms(t, 1000),
+                         t["logo_ms"] + 1000 + t["ad_ms"] - 2 * t["fade_ms"])
+        self.assertEqual(assemble.message_length_ms(t, 1500) - assemble.message_length_ms(t, 1000),
+                         500)
+
+
+class MessageMainTest(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        root = pathlib.Path(self.dir.name)
+        self.work, self.out = root / "work", root / "final" / "out.mp4"
+        self.empty_sections = root / "sections"
+        self.empty_sections.mkdir()
+        self.work.mkdir()
+        self.series = message_series(("come play with us", "21:00"), 1000)
+        path = root / "series.json"
+        path.write_text(json.dumps(self.series))
+        patcher = unittest.mock.patch.object(assemble, "SERIES_PATH", path)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def argv(self):
+        return ["11", "--sections", str(self.empty_sections), "--work", str(self.work),
+                "--out", str(self.out)]  # fmt: skip
+
+    def run_stubbed(self, argv, fail=None):
+        calls = []
+
+        def fake_run(command, *args, **kwargs):
+            calls.append([str(part) for part in command])
+            name = pathlib.Path(str(command[1])).name if len(command) > 1 else ""
+            code = 1 if name == fail else 0
+            return subprocess.CompletedProcess(command, code, stdout="", stderr="")
+
+        with unittest.mock.patch.object(assemble.subprocess, "run", fake_run):
+            code, out, err = run_main(argv)
+        return code, out, err, calls
+
+    def test_renders_logos_then_message_then_ad(self):
+        code, out, err, calls = self.run_stubbed(self.argv())
+        self.assertEqual(code, 0, err)
+        self.assertFalse(any("ffprobe" in pathlib.Path(c[0]).name for c in calls), calls)
+        tools = [c[1:] for c in calls if len(c) > 1 and "/tools/" in c[1]]
+        names = [pathlib.Path(c[0]).name for c in tools]
+        renders = [n for n in names if n != "edit.py"]
+        self.assertEqual(renders, ["make_logo_anim.py", "make_logo_anim.py", "make_message.py",
+                                   "make_ad.py"])
+        work = self.work.resolve()
+        message = tools[names.index("make_message.py")]
+        self.assertEqual(message[1:], [str(work / "message.mp4"),
+                                       "--line", "come play with us", "--line", "21:00",
+                                       "--duration-ms", "1000",
+                                       "--fps", str(assemble.OUTPUT["fps"])])
+        first, second = tools[0], tools[1]
+        self.assertEqual(first[first.index("--still") + 1], str(work / "logo_from.png"))
+        self.assertEqual(first[first.index("--color") + 1], "merc.effect")
+        self.assertEqual(second[second.index("--still") + 1], str(work / "logo.png"))
+        self.assertNotIn("--color", second)
+        self.assertEqual(tools[names.index("make_ad.py")][1], str(work / "ad.png"))
+        length = assemble.message_length_ms(self.series["timing"], 1000)
+        self.assertIn(f"assemble: wrote {self.out} ({length} ms)", out)
+
+    def test_empty_sections_dir_is_ignored(self):
+        code, out, err, _ = self.run_stubbed(self.argv())
+        self.assertNotEqual(code, 3)
+        self.assertNotIn("assemble: missing", out)
+
+    def test_dry_run_prints_the_message_edit_and_writes_nothing(self):
+        code, out, err, calls = self.run_stubbed(self.argv() + ["--dry-run"])
+        self.assertEqual(code, 0, err)
+        printed = json.loads(out)
+        self.assertEqual(len(printed["clips"]), 4)
+        self.assertEqual(printed["clips"][2]["out_ms"], 1000)
+        self.assertEqual(list(self.work.iterdir()), [])
+        self.assertFalse(self.out.exists())
+        self.assertFalse(any(len(c) > 1 and "/tools/" in c[1] for c in calls), calls)
+
+    def test_failed_make_message_stops_with_exit_1(self):
+        code, out, err, calls = self.run_stubbed(self.argv(), fail="make_message.py")
+        self.assertEqual(code, 1)
+        self.assertIn("assemble: make_message failed", err)
+        names = [pathlib.Path(c[1]).name for c in calls if len(c) > 1]
+        self.assertNotIn("make_ad.py", names)
+        self.assertFalse(self.out.exists())
+
+
 if __name__ == "__main__":
     unittest.main()
