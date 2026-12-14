@@ -25,6 +25,7 @@
 #include "src/unbound/rules/spawn_select.hpp"
 #include "src/unbound/server/action_intake.hpp"
 #include "src/unbound/server/chat_commands.hpp"
+#include "src/unbound/server/record_feed.hpp"
 #include "src/unbound/sync/actions_batch.hpp"
 #include "src/unbound/sync/record_delta.hpp"
 #include "src/unbound/sync/serialization.hpp"
@@ -467,24 +468,7 @@ std::vector<SpawnMarkerEntryData> GameHost::spawnMarkersFor(PeerId peer) const {
     return entries;
 }
 
-std::vector<ScoreEntryData> GameHost::scores() const {
-    std::vector<ScoreEntryData> entries;
-    entries.reserve(m_server.stats().size());
-    for (auto const& [id, s] : m_server.stats()) {
-        std::int64_t const score = m_server.scoreboardScore(id);
-        // encodeStats' own \pre: a name over k_max_player_name_bytes is truncated here, byte-wise
-        // (names are already sanitised to that limit on k_player_info decode; bot names are
-        // shorter still).
-        std::string name = m_server.nameOf(id);
-        if (name.size() > k_max_player_name_bytes) name.resize(k_max_player_name_bytes);
-        entries.push_back(ScoreEntryData{id, s.kills, s.deaths, s.damage_dealt, s.damage_taken,
-                                         s.top_speed_mm_s, s.captures, s.returns, score,
-                                         m_server.teamOf(id),
-                                         m_server.agentRole(id).value_or(PlayerRole::k_flex),
-                                         std::move(name), m_server.isPresent(id)});
-    }
-    return entries;
-}
+std::vector<ScoreEntryData> GameHost::scores() const { return scoreEntries(m_server); }
 
 MatchStateData GameHost::matchState() const {
     MatchStateData data = m_server.matchStateData();
@@ -2363,18 +2347,9 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
     if (m_record_feed_enabled) {
         for (std::vector<std::byte> const& datagram : match_event_datagrams) feedRecord(datagram);
         for (std::vector<std::byte> const& datagram : summary_datagrams) feedRecord(datagram);
-        std::vector<NetGameEvent> recorded_events = tick_events;
-        std::vector<NetGameEvent> const bounce_events = bounceNetEvents(m_server.events().bounces);
-        recorded_events.insert(recorded_events.end(), bounce_events.begin(), bounce_events.end());
-        for (std::size_t first = 0; first < recorded_events.size();
-             first += k_max_game_events_per_message) {
-            std::size_t const last =
-                std::min(first + k_max_game_events_per_message, recorded_events.size());
-            feedRecord(
-                encodeGameEvents(std::vector<NetGameEvent>(
-                                     recorded_events.begin() + static_cast<std::ptrdiff_t>(first),
-                                     recorded_events.begin() + static_cast<std::ptrdiff_t>(last)),
-                                 m_map_generation));
+        for (std::vector<std::byte> const& datagram :
+             recordedGameEventDatagrams(m_server.events(), m_map_generation)) {
+            feedRecord(datagram);
         }
     }
     // The poll's shared part once per tick; each joiner only fills in its own fields.

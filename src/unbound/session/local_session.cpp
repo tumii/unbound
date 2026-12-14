@@ -23,6 +23,7 @@
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/platform/paths.hpp"
+#include "src/unbound/replay/recording_session.hpp"
 #include "src/unbound/server/bot_roster.hpp"
 #include "src/unbound/server/chat_commands.hpp"
 #include "src/unbound/server/game_host.hpp"
@@ -33,12 +34,14 @@
 #include "src/unbound/session/live_profile.hpp"
 #include "src/unbound/session/local_commands.hpp"
 #include "src/unbound/session/local_death.hpp"
+#include "src/unbound/session/local_record.hpp"
 #include "src/unbound/session/local_respawn.hpp"
 #include "src/unbound/session/local_voice.hpp"
 #include "src/unbound/session/mine_sound_edges.hpp"
 #include "src/unbound/session/request_cursor.hpp"
 #include "src/unbound/session/session_agent.hpp"
 #include "src/unbound/session/session_feed.hpp"
+#include "src/unbound/session/session_replay.hpp"
 #include "src/unbound/session/session_sounds.hpp"
 #include "src/unbound/session/session_tuning.hpp"
 #include "src/unbound/session/session_view.hpp"
@@ -126,7 +129,6 @@ PlayerScore tutorScoreRow() {
 }
 
 // ISSUE 26-08-04-07 Simulated-ping local mode lacks the reliable event channel
-// ISSUE 26-09-30-43 Local-play recording
 void runPhysicsThread(
     std::stop_token stop_token, LatchedInputBuffer* input_buffer,
     SnapshotBuffer<SessionView>* session_view_buffer,
@@ -141,7 +143,8 @@ void runPhysicsThread(
     SnapshotBuffer<app::TimeScale> const* time_scale_buffer,
     SnapshotBuffer<SpawnReleaseRequest> const* spawn_release_buffer,
     profile::ThreadProfile* profile, SnapshotBuffer<VoiceRequest> const* voice_buffer,
-    SnapshotBuffer<PollActionRequest> const* poll_buffer) {
+    SnapshotBuffer<PollActionRequest> const* poll_buffer,
+    SnapshotBuffer<ReplayRequest>* replay_buffer, std::optional<replay::Settings> replay_settings) {
     SessionViewBuilder session_view;
     NanosecondI64 const bot_spawn_hold = spawnHoldFromDelay(respawn_delay_s);
     // A /map command's new copy: GameServer::resetWorld replaces its OWN map, but this thread's
@@ -155,13 +158,14 @@ void runPhysicsThread(
     // Single-player: the only named player is the ego; bots derive their tags
     // render-side. Re-published below whenever identity_buffer changes (a
     // config-menu edit), so name/color apply live with no restart.
+    std::vector<AgentIdentity> roster_tags;
     auto const publish_local_tag = [&] {
-        std::vector<AgentIdentity> tags = {toAgentIdentity(local_identity, k_ego_agent_id)};
+        roster_tags = {toAgentIdentity(local_identity, k_ego_agent_id)};
         if (tutorial.director != nullptr) {
             std::vector<AgentIdentity> const tutorial_tags = tutorial.director->rosterIdentities();
-            tags.insert(tags.end(), tutorial_tags.begin(), tutorial_tags.end());
+            roster_tags.insert(roster_tags.end(), tutorial_tags.begin(), tutorial_tags.end());
         }
-        session_view.setRoster(tags);
+        session_view.setRoster(roster_tags);
     };
     publish_local_tag();
     // Fixed seed so the bot layout is deterministic per session (the whole
@@ -312,6 +316,18 @@ void runPhysicsThread(
                             worldHasAgent(rendered_world(), k_ego_agent_id), watching_by_choice),
         session_team);
     session_view.setPresentation(rendered_presentation());
+    // The session's own recording, as a server would make it, with the ego as the viewer; absent
+    // when this session does not record.
+    std::optional<replay::RecordingSession> recording;
+    LocalRecordFeed record_feed;
+    std::vector<ChatLine> recorded_chat;
+    RequestCursor replay_cursor;
+    if (replay_settings) {
+        recording.emplace(replay::Role::k_server, *replay_settings);
+        recording->setServerViewer(k_ego_agent_id);
+        beginReplayMap(*recording, stemOfMapPath(loaded_map_name), "local");
+        session_view.setReplayStatus(recording->status());
+    }
     session_view.publish(session_view_buffer);
 
     auto const local_server_line = [&](std::string text) {
@@ -334,6 +350,10 @@ void runPhysicsThread(
         session_view.setSession(
             SessionInfo{!session_constraint.clamped(), respawn_delay_s, 0.0, loaded_map_name},
             mode_rules.team_count);
+        if (recording) {
+            restartReplayMap(*recording, stemOfMapPath(loaded_map_name), "local");
+            record_feed.reset();
+        }
     };
     LocalCommandTarget command_target{server,           bot_roster,         owned_map,
                                       active_map,       loaded_map_name,    mode_rules,
@@ -497,12 +517,18 @@ void runPhysicsThread(
             context.active_map_flag_modes = active_map->flag_modes;
             context.active_map_stem = stemOfMapPath(loaded_map_name);
             context.map_flag_modes = &map_catalog.flag_modes;
+            if (recording) {
+                context.recording = recording->status().recording;
+                context.replay_fidelity = replay_settings->fidelity;
+            }
             std::variant<std::monostate, ChatLine, CommandReply> result = handleChatOrCommand(
                 server, k_ego_agent_id, chat_request->scope, chat_request->text, context);
             if (auto* line = std::get_if<ChatLine>(&result)) {
+                if (recording) recorded_chat.push_back(*line);
                 publishChatLine(*line, nowNs(), &chat_ring, &session_view);
             } else if (auto* reply = std::get_if<CommandReply>(&result)) {
-                CommandReply local_reply = localCommandReply(std::move(*reply));
+                CommandReply local_reply =
+                    localCommandReply(std::move(*reply), recording.has_value());
                 if (tutorial.director != nullptr) {
                     local_reply = tutorialCommandReply(std::move(local_reply));
                 }
@@ -515,6 +541,12 @@ void runPhysicsThread(
                         PendingCommand{k_ego_agent_id, std::move(*local_reply.command)});
                 }
             }
+        }
+
+        // Replay keys (F9 toggle, F10 ring save): answered as server chat lines, like /record.
+        if (std::optional<ReplayRequest> const replay_request = replay_cursor.take(replay_buffer)) {
+            local_server_line(recording ? runReplayRequest(*recording, replay_request->kind)
+                                        : std::string("local play does not record"));
         }
 
         static_cast<void>(poll_cursor.take(poll_buffer));
@@ -541,6 +573,13 @@ void runPhysicsThread(
                         mapPathForStem(change_map.stem),
                         std::string(modeName(change_map.mode.value_or(mode_rules.kind)))});
                 session_view.publish(session_view_buffer);
+            }
+            if (auto const* record = std::get_if<RecordCommand>(&pending.command)) {
+                if (recording) {
+                    std::string line = runRecordCommand(*recording, *record);
+                    if (!line.empty()) local_server_line(std::move(line));
+                }
+                continue;
             }
             execute_local_command(pending.command);
         }
@@ -653,6 +692,20 @@ void runPhysicsThread(
             if (server.chatVisibleTo(line, k_ego_agent_id)) {
                 publishChatLine(line, nowNs(), &chat_ring, &session_view);
             }
+        }
+        if (recording) {
+            profile::Scope const record_scope("session.record");
+            recorded_chat.insert(recorded_chat.end(), server.spotLines().begin(),
+                                 server.spotLines().end());
+            LocalRecordFacts const facts{
+                roster_tags,
+                SessionInfoData{server.state().rules.constraint, respawn_delay_s, 0.0,
+                                loaded_map_name, true},
+                mode_changes};
+            recording->serverTick(server.state(), &server.history().newest().input,
+                                  record_feed.afterTick(server, facts, recorded_chat),
+                                  server.presentation());
+            recorded_chat.clear();
         }
 
         if (tutorial.director != nullptr) {
@@ -789,6 +842,7 @@ void runPhysicsThread(
         // The tick's one atomic publish: every setter this iteration called (world, roster,
         // stats, match, chat, session info, ping, session profile, hit, tutorial) lands on the
         // render thread together.
+        if (recording) session_view.setReplayStatus(recording->status());
         published_profile = live_profile;
         session_view.setSessionProfile(std::move(live_profile));
         session_view.publish(session_view_buffer);

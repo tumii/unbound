@@ -822,6 +822,10 @@ int main(int argc, char** argv) {
     // dedicated server does not).
     unbound::replay::Settings host_replay_settings = server_replay_settings;
     host_replay_settings.live_buffer = config.spectator_rewind_buffer;
+    // Local play records from the player settings like a joined client, without the spectator
+    // rewind buffer.
+    unbound::replay::Settings local_replay_settings = client_replay_settings;
+    local_replay_settings.live_buffer = false;
 
     // Dedicated server: headless, no SDL, no window -- the pure authoritative
     // side. Runs until Ctrl-C or SIGTERM asks it to stop.
@@ -1098,8 +1102,8 @@ int main(int argc, char** argv) {
     // session thread routes them through the server and shows and plays what comes back.
     unbound::SnapshotBuffer<unbound::VoiceRequest> voice_buffer;
     unbound::SnapshotBuffer<unbound::PollActionRequest> poll_buffer;
-    // Replay key channel (shell/session_datums.hpp's ReplayRequest): F9/F10 presses for the host
-    // and client threads, which own the recording; local play has no reader.
+    // Replay key channel (shell/session_datums.hpp's ReplayRequest): F9/F10 presses for the local,
+    // host and client threads, which own the recording.
     unbound::SnapshotBuffer<unbound::ReplayRequest> replay_buffer;
     unbound::SnapshotBuffer<unbound::app::TimeScale> time_scale_buffer;
     // Playback key channel (playback_command.hpp's PlaybackCommand): the speed and jump keys while
@@ -1199,7 +1203,8 @@ int main(int argc, char** argv) {
                 tutorial_front.has_value() ? tutorial_front->channels()
                                            : unbound::tutorial::TutorialChannels{},
                 &time_scale_buffer, &spawn_release_buffer, &session_profile, &voice_buffer,
-                &poll_buffer);
+                &poll_buffer, &replay_buffer,
+                tutorial_active ? std::nullopt : std::optional{local_replay_settings});
             break;
         case NetMode::k_host:
             physics_thread = std::jthread(
