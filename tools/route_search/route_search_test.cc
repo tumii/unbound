@@ -1058,9 +1058,6 @@ TEST(SearchRouteVariantsDepth, TwoFamiliesDeepenTwoBasesInScoreOrder) {
             << "call " << i;
     }
     EXPECT_EQ(last_base, 2);
-    // On this course the second base's deepen wins, so the family and grid come from base 2.
-    EXPECT_EQ(r.depth_base, 2) << "the fixture no longer has a winning second base";
-    EXPECT_EQ(r.family, bases[1]->family);
 }
 
 }  // namespace

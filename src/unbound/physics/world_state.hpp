@@ -65,29 +65,27 @@ struct WorldStepTiming {
 ///   agent-collision and tether passes run after it and may change it further.
 /// \detail Pure with respect to state: the same (prev, input, map-via-prev.rules.slice) always
 ///   yields the same result, so a recorded WorldInput stream re-simulates identically (see
-///   replay_test). The one exception is the process-wide blast push rule (`blastPushRule()`,
-///   physics/blast_push_rule.hpp), which `applyExplosionForce` reads outside these inputs. An empty
-///   `prev.deployables` reproduces byte-identical results to before deployables existed. A carried
-///   flag's own throw is spawned from the throw loop (before `armPlaces`) -- suppressed by `step()`
-///   itself (`AgentStepOutput::throw_released`) for an agent already overcharged this tick, so an
-///   overcharge that lands mid-swing never lets a throw beat the drop below to the flag. A thrown
-///   flag is a flag projectile (physics/flag_step.hpp's `launchFlagProjectile`) that takes its
-///   first `stepProjectile` this tick. After the deployable prune and before the death-attribution
-///   block, the flag pass runs: a kinetic/shock grenade's landing direct hit on a flag carrier
-///   forces the flag out, then `dropFlagsOfOverchargedCarriers` -- it reads `next`'s own
-///   post-`step()` `overcharge_remaining_ns` (not `prev`'s), so a dash or a shock hit that lands
-///   THIS tick already drops the flag by the end of THIS tick, one tick sooner than `step()`'s own
-///   prev-based arm gates -- both after every blast of the tick, so no blast of the tick pushes a
-///   flag they free; then `advanceFlags` (mirror/plant flying flags, drops of dead carriers,
-///   return timers), `unearthPlantedFlags` (this tick's blasts on planted flags) and
-///   `resolveFlagTouches` (which likewise skips any agent `isOvercharged` this same post-step
-///   tick -- neither grab nor return nor capture) -- an empty `prev.flags` reproduces
-///   byte-identical results to before flags existed.
-///   Rubber patches: `next.rubber_patches` starts as `prev.rubber_patches` minus every patch with
-///   `next.tick - spawn_tick >= k_rubber_patch_lifetime_ns`, right after the deployables are
-///   carried; that list goes to every agent `step`/`stepAuthored`, every late round's catch-up and
-///   every `stepProjectile` of the tick (each tests activity at its own tick); every explosion of
-///   the tick whose payload is `k_rubber` (a despawning round's or a mine's, chain reactions
+///   replay_test). An empty `prev.deployables` reproduces byte-identical results to before
+///   deployables existed. A carried flag's own throw is spawned from the throw loop (before
+///   `armPlaces`) -- suppressed by `step()` itself (`AgentStepOutput::throw_released`) for an agent
+///   already overcharged this tick, so an overcharge that lands mid-swing never lets a throw beat
+///   the drop below to the flag. A thrown flag is a flag projectile (physics/flag_step.hpp's
+///   `launchFlagProjectile`) that takes its first `stepProjectile` this tick. After the deployable
+///   prune and before the death-attribution block, the flag pass runs: a kinetic/shock grenade's
+///   landing direct hit on a flag carrier forces the flag out, then
+///   `dropFlagsOfOverchargedCarriers` -- it reads `next`'s own post-`step()`
+///   `overcharge_remaining_ns` (not `prev`'s), so a dash or a shock hit that lands THIS tick
+///   already drops the flag by the end of THIS tick, one tick sooner than `step()`'s own prev-based
+///   arm gates -- both after every blast of the tick, so no blast of the tick pushes a flag they
+///   free; then `advanceFlags` (mirror/plant flying flags, drops of dead carriers, return timers),
+///   `unearthPlantedFlags` (this tick's blasts on planted flags) and `resolveFlagTouches` (which
+///   likewise skips any agent `isOvercharged` this same post-step tick -- neither grab nor return
+///   nor capture) -- an empty `prev.flags` reproduces byte-identical results to before flags
+///   existed. Rubber patches: `next.rubber_patches` starts as `prev.rubber_patches` minus every
+///   patch with `next.tick - spawn_tick >= k_rubber_patch_lifetime_ns`, right after the deployables
+///   are carried; that list goes to every agent `step`/`stepAuthored`, every late round's catch-up
+///   and every `stepProjectile` of the tick (each tests activity at its own tick); every explosion
+///   of the tick whose payload is `k_rubber` (a despawning round's or a mine's, chain reactions
 ///   included) then appends one `RubberPatch{explosion.position, explosion.source_weapon,
 ///   next.tick}`; for a mine that weapon is the hover mine row of its payload
 ///   (`weapon::armThrowWeapon(k_hover, k_rubber)`), for a placed ground mine too. A rubber burst

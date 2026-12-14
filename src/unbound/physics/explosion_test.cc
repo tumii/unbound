@@ -28,6 +28,23 @@ using namespace mp_units::si::unit_symbols;
 
 double length(Vec3d const& v) { return std::sqrt(dot(v, v)); }
 
+// The feet position that puts `suit`'s capsule centre at `centre_mm`, so a burst at the origin
+// lies `|centre_mm|` from the capsule centre along `-centre_mm`.
+Vec3Point<ExactLength> feetForCentre(suit::SuitType suit, Vec3d const& centre_mm) {
+    double const half_height_mm = toMillimetersF64(suitCapsule(suit).heightMm()) * 0.5;
+    return Vec3Point<ExactLength>{
+        static_cast<Millimeters>(std::llround(centre_mm.x)) * mm,
+        static_cast<Millimeters>(std::llround(centre_mm.y)) * mm,
+        static_cast<Millimeters>(std::llround(centre_mm.z - half_height_mm)) * mm};
+}
+
+// The feet position that puts the burst at the origin level with `suit`'s capsule centre and
+// `surface_distance_mm` beside its surface (along -x).
+Vec3Point<ExactLength> feetBesideSurface(suit::SuitType suit, double surface_distance_mm) {
+    double const radius_mm = toMillimetersF64(suitCapsule(suit).radius_mm);
+    return feetForCentre(suit, Vec3d{radius_mm + surface_distance_mm, 0.0, 0.0});
+}
+
 Vec3d toVec3d(Vec3<ExactSpeed> const& v) {
     return Vec3d{static_cast<double>(v.x.numerical_value_in(mm / s)),
                  static_cast<double>(v.y.numerical_value_in(mm / s)),
@@ -75,10 +92,7 @@ TEST(ApplyExplosionForceTest, PushesRadiallyOutwardFromSeveralDirections) {
         Vec3d const unit = normalized(dir);
         double const distance_mm = 1000.0;
         PlayerState ego = freshAgent();
-        ego.live.body.position =
-            Vec3Point<ExactLength>{static_cast<Millimeters>(unit.x * distance_mm) * mm,
-                                   static_cast<Millimeters>(unit.y * distance_mm) * mm,
-                                   static_cast<Millimeters>(unit.z * distance_mm) * mm};
+        ego.live.body.position = feetForCentre(ego.spawn.suit_type, unit * distance_mm);
         std::vector<ProjectileState> projectiles;
         applyExplosionForceToEgo(explosion, k_peak_impulse, 0.0, ego, projectiles);
 
@@ -132,8 +146,7 @@ TEST(ApplyExplosionForceTest, DamageFalloffIsPlateauThenLinearTaper) {
     auto const armor_lost_at = [&](double distance_mm) {
         PlayerState ego = freshAgent();
         ego.live.vitals.shield = 0;  // drained, so damage reaches armor where this test can see it
-        ego.live.body.position =
-            Vec3Point<ExactLength>{static_cast<Millimeters>(distance_mm) * mm, 0 * mm, 0 * mm};
+        ego.live.body.position = feetBesideSurface(ego.spawn.suit_type, distance_mm);
         std::vector<ProjectileState> projectiles;
         applyExplosionForceToEgo(explosion, 0.0 * kg * mm / s, k_blast_yield, ego, projectiles);
         return ego.live.vitals.armor;
@@ -256,8 +269,7 @@ TEST(ApplyExplosionForceTest, ShockDamageMatchesShockHitpointsAtEachFalloffBand)
         PlayerState ego = freshAgent();
         ego.live.vitals.energy = k_energy;
         ego.live.vitals.shield = 0;  // drained, so damage reaches armor where this test can see it
-        ego.live.body.position =
-            Vec3Point<ExactLength>{static_cast<Millimeters>(distance_mm) * mm, 0 * mm, 0 * mm};
+        ego.live.body.position = feetBesideSurface(ego.spawn.suit_type, distance_mm);
         std::vector<ProjectileState> projectiles;
         // blast_yield is irrelevant to the shock rule (see the dedicated test below) -- passed
         // as a plainly wrong value so a bug that fell back to the ordinary formula would stand out.
@@ -704,14 +716,14 @@ Explosion blastAtOrigin(weapon::WeaponType w) {
     return explosion;
 }
 
-PlayerState agentOf(suit::SuitType suit, double x_mm, std::int32_t energy) {
+// `suit` level with a burst at the origin, `surface_distance_mm` beside its capsule surface.
+PlayerState agentOf(suit::SuitType suit, double surface_distance_mm, std::int32_t energy) {
     PlayerState state;
     state.spawn.suit_type = suit;
     state.live.vitals.energy = energy;
     state.live.vitals.armor = suit::describe(suit).armor;
     state.live.vitals.shield = k_shield_max_hitpoints;
-    state.live.body.position =
-        Vec3Point<ExactLength>{static_cast<Millimeters>(std::llround(x_mm)) * mm, 0 * mm, 0 * mm};
+    state.live.body.position = feetBesideSurface(suit, surface_distance_mm);
     return state;
 }
 
@@ -721,11 +733,11 @@ struct BlastOutcome {
     NanosecondI64 overcharge = 0 * ns;
 };
 
-BlastOutcome blastOn(weapon::WeaponType w, suit::SuitType suit, double x_mm,
+BlastOutcome blastOn(weapon::WeaponType w, suit::SuitType suit, double surface_distance_mm,
                      std::int32_t energy = 0) {
     Explosion const explosion = blastAtOrigin(w);
     auto const yield = yieldPropertiesForWeapon(w);
-    PlayerState const before = agentOf(suit, x_mm, energy);
+    PlayerState const before = agentOf(suit, surface_distance_mm, energy);
     std::vector<PlayerState> agents = {before};
     std::vector<ProjectileState> projectiles;
     applyExplosionForce(explosion, yield.explosion_peak_impulse, yield.explosion_blast_yield,
