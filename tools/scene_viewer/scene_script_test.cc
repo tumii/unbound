@@ -17,7 +17,9 @@
 #include "src/unbound/render/mesh_view.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/self_view.hpp"
+#include "src/unbound/render/spectator_row.hpp"
 #include "src/unbound/render/suit_model.hpp"
+#include "src/unbound/render/view_state.hpp"
 #include "src/unbound/ui/voice_menu.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/game_mode.hpp"
@@ -31,6 +33,7 @@
 namespace {
 
 using unbound::ArmItem;
+using unbound::HudVoiceTimer;
 using unbound::InventorySlot;
 using unbound::k_inventory_slot_count;
 using unbound::PlayerInputState;
@@ -3274,6 +3277,61 @@ TEST(ParseSceneArgsTest, VoiceTimerRejectsAnUnknownSideAndAMissingField) {
 TEST(ParseSceneArgsTest, VoiceTimerRejectsAThirdRowOnOneSide) {
     expectVoiceTimerError({"offense:a:x:1", "offense:b:y:2", "offense:c:z:3"}, "offense:c:z:3");
     expectVoiceTimerError({"defense:a:x:1", "defense:b:y:2", "defense:c:z:3"}, "defense:c:z:3");
+}
+
+TEST(ParseSceneArgsTest, VoiceTimerWithoutMarksIsPlain) {
+    std::variant<SceneScript, std::string> const result = parseVoiceTimers({"offense:a:grab:4"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result)) << std::get<std::string>(result);
+    HudVoiceTimer const& row = std::get<SceneScript>(result).offense_timers.at(0);
+    EXPECT_FALSE(row.bright);
+    EXPECT_FALSE(row.blink_off);
+    EXPECT_EQ(row.mark, unbound::render::SpectatorStatus::k_none);
+}
+
+TEST(ParseSceneArgsTest, VoiceTimerMarksBrightAndDead) {
+    std::variant<SceneScript, std::string> const result =
+        parseVoiceTimers({"offense:a:grab:4:bright,dead"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result)) << std::get<std::string>(result);
+    HudVoiceTimer const& row = std::get<SceneScript>(result).offense_timers.at(0);
+    EXPECT_EQ(row.speaker_name, "a");
+    EXPECT_EQ(row.what, "grab");
+    EXPECT_EQ(row.remaining_ns, 4'000'000'000);
+    EXPECT_TRUE(row.bright);
+    EXPECT_FALSE(row.blink_off);
+    EXPECT_EQ(row.mark, unbound::render::SpectatorStatus::k_dead);
+}
+
+TEST(ParseSceneArgsTest, VoiceTimerMarksDimAndAFlagTeam) {
+    std::variant<SceneScript, std::string> const result =
+        parseVoiceTimers({"offense:a:grab:4:dim,flag2"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result)) << std::get<std::string>(result);
+    HudVoiceTimer const& row = std::get<SceneScript>(result).offense_timers.at(0);
+    EXPECT_FALSE(row.bright);
+    EXPECT_TRUE(row.blink_off);
+    EXPECT_EQ(row.mark, unbound::render::SpectatorStatus::k_flag);
+    EXPECT_EQ(row.flag_team, 2u);
+}
+
+TEST(ParseSceneArgsTest, VoiceTimerFlagTeamTakesZeroAndMaxTeams) {
+    for (std::uint8_t const t : {std::uint8_t{0}, unbound::k_max_teams}) {
+        std::string const v = "defense:a:x:4:flag" + std::to_string(t);
+        std::variant<SceneScript, std::string> const result = parseVoiceTimers({v});
+        ASSERT_TRUE(std::holds_alternative<SceneScript>(result)) << std::get<std::string>(result);
+        HudVoiceTimer const& row = std::get<SceneScript>(result).defense_timers.at(0);
+        EXPECT_EQ(row.mark, unbound::render::SpectatorStatus::k_flag) << v;
+        EXPECT_EQ(row.flag_team, t) << v;
+    }
+}
+
+TEST(ParseSceneArgsTest, VoiceTimerRejectsBadMarks) {
+    std::string const past_max = "offense:a:grab:4:flag" + std::to_string(unbound::k_max_teams + 1);
+    for (std::string_view const bad :
+         {std::string_view{"offense:a:grab:4:"}, std::string_view{"offense:a:grab:4:shiny"},
+          std::string_view{"offense:a:grab:4:bright,bright"},
+          std::string_view{"offense:a:grab:4:dead,flag2"}, std::string_view{past_max},
+          std::string_view{"offense:a:grab:4:bright:x"}}) {
+        expectVoiceTimerError({bad}, bad);
+    }
 }
 
 // --hit-marker confirmed|blocked|predicted|both; absent = none.
