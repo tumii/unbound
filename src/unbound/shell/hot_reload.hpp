@@ -26,6 +26,9 @@ struct HotReloadState {
     std::array<std::string, 64> last_spectator_hud_lines{};
     /// The spectator HUD layout, drawn while watching or in a replay.
     render::HudLayout spectator_hud_layout;
+    /// `render::teamlessSpectatorLayout(spectator_hud_layout)`, kept in step with it: set by
+    /// `makeHotReloadState` and every re-parse of `spectator_hud_layout` in `updateHotReload`.
+    render::HudLayout teamless_spectator_hud_layout;
     /// The crosshair file name the player layout's first enabled crosshair element names.
     std::string crosshair_name;
     /// `<config_dir>/<crosshairFileName(crosshair_name)>`.
@@ -60,7 +63,8 @@ struct HotReloadOutput {
 /// \pre `dst` is non-null.
 void copyHudDomainFields(GameConfig const& src, GameConfig* dst);
 
-/// \brief The initial state: both layouts parsed from `config` (errors logged), the crosshair set
+/// \brief The initial state: both layouts parsed from `config` (errors logged) and
+///   `teamless_spectator_hud_layout` derived from the spectator layout, the crosshair set
 ///   the player layout names loaded from `config_dir` with its stamp, the active hud file
 ///   resolved with its stamp, and `last_hud_poll_ns = now_ns`.
 /// \detail A file that cannot be stat'ed keeps a default stamp; an unreadable crosshair file
@@ -84,7 +88,8 @@ void copyHudDomainFields(GameConfig const& src, GameConfig* dst);
 ///   Every call, from `config` with `hud_domain`'s hud fields copied over it when one was read
 ///   this call (so a disk edit shows in the same frame):
 ///   - changed spectator lines re-parse `spectator_hud_layout` (errors logged and kept in its
-///     `errors`) and set `spectator_layout_changed`;
+///     `errors`), re-derive `teamless_spectator_hud_layout` from it and set
+///     `spectator_layout_changed`;
 ///   - changed player lines re-parse `hud_layout` (errors logged and kept); when the crosshair
 ///     name it gives changed, `crosshair_path` is re-targeted, the set reloaded and its stamp
 ///     recorded. A layout with no enabled crosshair element gives the name "", so the watch

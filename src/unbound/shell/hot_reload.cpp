@@ -13,6 +13,7 @@
 
 #include "src/unbound/config/config_section.hpp"
 #include "src/unbound/config/game_config_fields.hpp"
+#include "src/unbound/render/spectator_hud_geometry.hpp"
 #include "src/unbound/shell/hud_state.hpp"
 
 namespace unbound::shell {
@@ -103,6 +104,8 @@ bool reparseLayouts(HotReloadState& state, GameConfig const& config,
         render::HudLayout parsed = render::parseHudLayout(state.last_spectator_hud_lines);
         logHudLayoutErrors(parsed.errors);
         state.spectator_hud_layout = std::move(parsed);
+        state.teamless_spectator_hud_layout =
+            render::teamlessSpectatorLayout(state.spectator_hud_layout);
         spectator_changed = true;
     }
     std::array<std::string, 64> const current_hud_lines = app::hudLinesFromConfig(config);
@@ -145,6 +148,8 @@ HotReloadState makeHotReloadState(GameConfig const& config, std::string const& c
     state.last_spectator_hud_lines = app::spectatorHudLinesFromConfig(config);
     state.spectator_hud_layout = render::parseHudLayout(state.last_spectator_hud_lines);
     logHudLayoutErrors(state.spectator_hud_layout.errors);
+    state.teamless_spectator_hud_layout =
+        render::teamlessSpectatorLayout(state.spectator_hud_layout);
     retargetCrosshair(state, app::crosshairNameFromLayout(state.hud_layout), config_dir);
     state.hud_file_path = activeHudFilePath(config_dir);
     state.hud_file_last_write = stampOrDefault(state.hud_file_path);

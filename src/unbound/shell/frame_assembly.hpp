@@ -96,6 +96,9 @@ struct AssemblyState {
     std::int64_t replay_saved_until_ns = 0;  ///< the SAVED label shows before this time
     /// This frame: the spectator layout replaces the player layout (set by beginAssemblyFrame).
     bool spectator_hud_active = false;
+    /// This frame: the session has no numbered teams (`view.team_count == 0`), so the spectator
+    /// layout is the teamless one (set by beginAssemblyFrame).
+    bool teamless = false;
     /// This frame: the followed agent's player layout replaces the spectator layout (set by
     /// assembleFrame; read by activeHudLayout and updateHudPointer, so they see last frame's value
     /// until assembleFrame runs).
@@ -235,13 +238,19 @@ struct ReplayLabelView {
 ///   highlight runs (view.highlight.active), or while `debug_spectate` (F5's debug spectate,
 ///   CameraState::debug_spectate) is on. `death` is read as the death module left it last frame:
 ///   this runs before updateDeath, and the same value serves the HUD pointer and assembleFrame
-///   later in the frame. hud_hidden becomes false when spectator_hud_active is false.
+///   later in the frame. hud_hidden becomes false when spectator_hud_active is false. teamless
+///   becomes `view.team_count == 0`.
 void beginAssemblyFrame(AssemblyState& state, SessionView const& view, ShellSession const& session,
                         DeathState const& death, bool debug_spectate, std::int64_t now_ns);
 
+/// \brief The spectator layout this frame: `reload.teamless_spectator_hud_layout` while
+///   `state.teamless`, else `reload.spectator_hud_layout`.
+[[nodiscard]] render::HudLayout const& spectatorHudLayout(AssemblyState const& state,
+                                                          HotReloadState const& reload);
+
 /// \brief The HUD layout this frame draws: an empty layout while hud_hidden and
-///   spectator_hud_active; else the spectator layout while spectator_hud_active and not
-///   follow_hud_active; else the player layout.
+///   spectator_hud_active; else `spectatorHudLayout(state, reload)` while spectator_hud_active and
+///   not follow_hud_active; else the player layout.
 [[nodiscard]] render::HudLayout const& activeHudLayout(AssemblyState const& state,
                                                        HotReloadState const& reload);
 

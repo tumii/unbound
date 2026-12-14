@@ -5,6 +5,7 @@
 #include <gtest/gtest.h>
 
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
@@ -15,6 +16,7 @@
 #include "src/unbound/config/config_section.hpp"
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/render/hud_layout.hpp"
+#include "src/unbound/render/spectator_hud_geometry.hpp"
 #include "src/unbound/shell/hud_state.hpp"
 
 namespace unbound::shell {
@@ -264,6 +266,69 @@ TEST(UpdateHotReload, BrokenSpectatorLineKeepsItsError) {
     cfg.spectator_element_1 = "type=nonsense anchor=center offset=0,0";
     (void)updateHotReload(s, k_t0, cfg, dir);
     EXPECT_FALSE(s.spectator_hud_layout.errors.empty());
+}
+
+// --- teamless_spectator_hud_layout ---
+
+// HudLayout has no operator==: elements compare by their serialized line (serializeHudElement
+// round-trips a parsed element) and their enabled flag, errors by index and message.
+void expectSameLayout(render::HudLayout const& got, render::HudLayout const& want) {
+    ASSERT_EQ(got.elements.size(), want.elements.size());
+    for (std::size_t i = 0; i < want.elements.size(); ++i) {
+        EXPECT_EQ(render::serializeHudElement(got.elements[i]),
+                  render::serializeHudElement(want.elements[i]))
+            << i;
+        EXPECT_EQ(got.elements[i].enabled, want.elements[i].enabled) << i;
+    }
+    ASSERT_EQ(got.errors.size(), want.errors.size());
+    for (std::size_t i = 0; i < want.errors.size(); ++i) {
+        EXPECT_EQ(got.errors[i].line_index, want.errors[i].line_index) << i;
+        EXPECT_EQ(got.errors[i].message, want.errors[i].message) << i;
+    }
+}
+
+void expectTeamlessInStep(HotReloadState const& s) {
+    expectSameLayout(s.teamless_spectator_hud_layout,
+                     render::teamlessSpectatorLayout(s.spectator_hud_layout));
+}
+
+TEST(MakeHotReloadState, TeamlessLayoutIsDerivedFromTheSpectatorLayout) {
+    std::string const dir = freshDir();
+    HotReloadState const s = makeHotReloadState(GameConfig{}, dir, k_t0);
+    ASSERT_FALSE(s.spectator_hud_layout.elements.empty());
+    expectTeamlessInStep(s);
+}
+
+TEST(UpdateHotReload, ChangedSpectatorLinesReDeriveTheTeamlessLayout) {
+    std::string const dir = freshDir();
+    GameConfig cfg;
+    HotReloadState s = makeHotReloadState(cfg, dir, k_t0);
+    cfg.spectator_element_2 =
+        "type=player_list name=moved anchor=center offset=0,0 size=300,200 team=1 team_bg=1";
+    cfg.spectator_element_3.clear();
+    ASSERT_TRUE(updateHotReload(s, k_t0 + 1, cfg, dir).spectator_layout_changed);
+    expectTeamlessInStep(s);
+    bool found = false;
+    for (render::HudElement const& e : s.teamless_spectator_hud_layout.elements) {
+        if (e.name == "moved") {
+            found = true;
+            EXPECT_TRUE(e.enabled);
+            EXPECT_EQ(e.team, 0);
+        }
+    }
+    EXPECT_TRUE(found);
+}
+
+TEST(UpdateHotReload, UnchangedSpectatorLinesLeaveTheTeamlessLayoutUntouched) {
+    std::string const dir = freshDir();
+    GameConfig cfg;
+    HotReloadState s = makeHotReloadState(cfg, dir, k_t0);
+    // A sentinel only a re-derivation would overwrite.
+    s.teamless_spectator_hud_layout.errors.push_back(render::HudParseError{99, "sentinel"});
+    cfg.hud_element_64 = k_extra_text;
+    ASSERT_FALSE(updateHotReload(s, k_t0 + 1, cfg, dir).spectator_layout_changed);
+    ASSERT_FALSE(s.teamless_spectator_hud_layout.errors.empty());
+    EXPECT_EQ(s.teamless_spectator_hud_layout.errors.back().message, "sentinel");
 }
 
 // --- updateHotReload: crosshair set ---

@@ -752,5 +752,166 @@ TEST(TimelineLabelOriginTest, AFittingLabelIsAlwaysInsideTheDisplay) {
     }
 }
 
+// -- teamlessSpectatorLayout --------------------------------------------------------------
+
+// The whole element as its serialized line: serializeHudElement round-trips every field a parse
+// produces, so equal lines mean equal elements.
+void expectSameElement(HudElement const& got, HudElement const& want, std::size_t i) {
+    EXPECT_EQ(serializeHudElement(got), serializeHudElement(want)) << "element " << i;
+}
+
+// `want` with the fields the promotion changes set as the contract says.
+HudElement promoted(HudElement want) {
+    want.team = 0;
+    want.team_bg = false;
+    want.team_border = false;
+    return want;
+}
+
+HudElement disabled(HudElement want) {
+    want.enabled = false;
+    return want;
+}
+
+HudLayout layoutOf(std::vector<std::string> const& lines) {
+    HudLayout l;
+    for (std::string const& line : lines) {
+        l.elements.push_back(parseOk(line));
+    }
+    return l;
+}
+
+void expectElements(HudLayout const& got, std::vector<HudElement> const& want) {
+    ASSERT_EQ(got.elements.size(), want.size());
+    for (std::size_t i = 0; i < want.size(); ++i) {
+        expectSameElement(got.elements[i], want[i], i);
+        EXPECT_EQ(got.elements[i].enabled, want[i].enabled) << i;
+    }
+}
+
+TEST(TeamlessSpectatorLayoutTest, DefaultLikeLayoutPromotesTheLastListAndDisablesTheFirst) {
+    HudLayout const in = layoutOf({
+        "type=score name=score anchor=top offset=0,12 size=520,40",
+        "type=player_list name=team1 anchor=left pivot=left offset=12,20 size=380,240 team=1 "
+        "bg=#00000080 border=2 team_border=1 team_bg=1",
+        "type=player_list name=team2 anchor=right pivot=right offset=-12,20 size=380,240 team=2 "
+        "bg=#00000080 border=2 team_border=1 team_bg=1 font=20",
+        "type=eventlog name=eventlog anchor=top-right offset=-12,60 size=420,180",
+        "type=timeline anchor=bottom offset=0,-12 size=900,28",
+    });
+    HudLayout const out = teamlessSpectatorLayout(in);
+    expectElements(out, {in.elements[0], disabled(in.elements[1]), promoted(in.elements[2]),
+                         in.elements[3], in.elements[4]});
+    HudElement const& list = out.elements[2];
+    EXPECT_TRUE(list.enabled);
+    EXPECT_EQ(list.team, 0);
+    EXPECT_FALSE(list.team_bg);
+    EXPECT_FALSE(list.team_border);
+    EXPECT_EQ(list.name, "team2");
+    EXPECT_EQ(list.anchor, in.elements[2].anchor);
+    EXPECT_EQ(list.offset_x, in.elements[2].offset_x);
+    EXPECT_EQ(list.width, in.elements[2].width);
+    EXPECT_EQ(list.font_px, in.elements[2].font_px);
+    EXPECT_EQ(list.bg, in.elements[2].bg);
+    EXPECT_FALSE(out.elements[1].enabled);
+}
+
+TEST(TeamlessSpectatorLayoutTest, ASingleEnabledListIsPromoted) {
+    HudLayout const in = layoutOf({
+        "type=score anchor=top offset=0,12 size=520,40",
+        "type=player_list anchor=left offset=12,20 size=380,240 team=1 team_bg=1 team_border=1",
+    });
+    expectElements(teamlessSpectatorLayout(in), {in.elements[0], promoted(in.elements[1])});
+}
+
+TEST(TeamlessSpectatorLayoutTest, ADisabledLastListLeavesTheEarlierEnabledOnePromoted) {
+    HudLayout in = layoutOf({
+        "type=player_list anchor=left offset=12,20 size=380,240 team=1 team_bg=1",
+        "type=player_list anchor=right offset=-12,20 size=380,240 team=2 team_bg=1",
+    });
+    in.elements[1].enabled = false;
+    HudLayout const out = teamlessSpectatorLayout(in);
+    expectElements(out, {promoted(in.elements[0]), in.elements[1]});
+    EXPECT_TRUE(out.elements[0].enabled);
+    EXPECT_FALSE(out.elements[1].enabled);
+}
+
+TEST(TeamlessSpectatorLayoutTest, OfThreeListsOnlyTheLastIsPromoted) {
+    HudLayout const in = layoutOf({
+        "type=player_list anchor=left offset=12,20 size=380,240 team=1 team_border=1",
+        "type=player_list anchor=center offset=0,20 size=380,240 team=2 team_border=1",
+        "type=player_list anchor=right offset=-12,20 size=380,240 team=3 team_border=1",
+    });
+    expectElements(teamlessSpectatorLayout(in),
+                   {disabled(in.elements[0]), disabled(in.elements[1]), promoted(in.elements[2])});
+}
+
+TEST(TeamlessSpectatorLayoutTest, NoListOrOnlyDisabledListsLeavesTheLayoutUnchanged) {
+    HudLayout const none = layoutOf({
+        "type=score anchor=top offset=0,12 size=520,40",
+        "type=timeline anchor=bottom offset=0,-12 size=900,28",
+    });
+    expectElements(teamlessSpectatorLayout(none), none.elements);
+
+    HudLayout off = layoutOf({
+        "type=player_list anchor=left offset=12,20 size=380,240 team=1 team_bg=1",
+        "type=player_list anchor=right offset=-12,20 size=380,240 team=2 team_bg=1",
+    });
+    off.elements[0].enabled = false;
+    off.elements[1].enabled = false;
+    expectElements(teamlessSpectatorLayout(off), off.elements);
+
+    expectElements(teamlessSpectatorLayout(HudLayout{}), {});
+}
+
+TEST(TeamlessSpectatorLayoutTest, AListAlreadyOnTeamZeroIsPromotedLikeAnyOther) {
+    HudLayout const in = layoutOf({
+        "type=player_list anchor=left offset=12,20 size=380,240 team=1",
+        "type=player_list anchor=right offset=-12,20 size=380,240 team=0 team_bg=1 team_border=1",
+    });
+    expectElements(teamlessSpectatorLayout(in),
+                   {disabled(in.elements[0]), promoted(in.elements[1])});
+}
+
+TEST(TeamlessSpectatorLayoutTest, ErrorsAreCopied) {
+    HudLayout in = layoutOf({"type=player_list anchor=left offset=12,20 size=380,240 team=1"});
+    in.errors = {HudParseError{.line_index = 3, .message = "bad"},
+                 HudParseError{.line_index = 7, .message = "worse"}};
+    HudLayout const out = teamlessSpectatorLayout(in);
+    ASSERT_EQ(out.errors.size(), 2u);
+    EXPECT_EQ(out.errors[0].line_index, 3u);
+    EXPECT_EQ(out.errors[0].message, "bad");
+    EXPECT_EQ(out.errors[1].line_index, 7u);
+    EXPECT_EQ(out.errors[1].message, "worse");
+}
+
+TEST(TeamlessSpectatorLayoutTest, PressesFollowOnThePromotedListAndMissTheDisabledOne) {
+    std::vector<SpectatorRow> rows = {row(10, 0), row(11, 0)};
+    HudState state;
+    state.spectator_rows = &rows;
+    HudLayout const out = teamlessSpectatorLayout(layoutOf({
+        "type=player_list anchor=left pivot=left offset=12,0 size=380,300 team=1",
+        "type=player_list anchor=right pivot=right offset=-12,0 size=380,300 team=2",
+    }));
+    auto rect_of = [&](std::size_t i) {
+        return resolveHudRect(out.elements[i], k_w, k_h, 0.0f, 0.0f);
+    };
+    std::vector<RowLayout> const laid =
+        playerListRows(rect_of(1), out.elements[1].font_px, rows.size());
+    ASSERT_EQ(laid.size(), 2u);
+    auto const action =
+        spectatorHudHit(out, state, k_w, k_h, centreX(laid[0].row), centreY(laid[0].row));
+    ASSERT_TRUE(action.has_value());
+    EXPECT_EQ(action->kind, SpectatorHudActionKind::k_follow);
+    EXPECT_EQ(action->agent_id, 10u);
+
+    std::vector<RowLayout> const hidden =
+        playerListRows(rect_of(0), out.elements[0].font_px, rows.size());
+    ASSERT_FALSE(hidden.empty());
+    for (RowLayout const& r : hidden) {
+        EXPECT_FALSE(spectatorHudHit(out, state, k_w, k_h, centreX(r.row), centreY(r.row)));
+    }
+}
+
 }  // namespace
 }  // namespace unbound::render
