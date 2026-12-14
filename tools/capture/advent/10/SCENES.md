@@ -302,6 +302,6 @@ Stills extracted with `ffmpeg -ss` from the render (`generated/advent/10/stills/
 | `final_seg11.png` | 24500 | segment 11: the four main-line lines and "impaler: no splash"; the imploder tile (bottom left) in its burst, the impaler tile (bottom right) frozen |
 | `final_seg12.png` | 25200 | segment 12: "3 / 5", "in every size", the 4 x 4 grid with the U top left and all 15 tiles in motion |
 | `final_seg14.png` | 27300 | segment 14: the disc and grenade rows frozen, the chaingun and imploder rows still playing |
-| `final_seg17.png` | 39000 | segment 17: five body lines down to "boom blaster: large" and "slugs regrow", all inside the panel; the two heavies with the mortar and the boom blaster on their arms |
+| `final_seg17.png` | 39000 | segment 17: five body lines down to "boom blaster: large", no note (the note "slugs regrow" is on segment 15 only), all inside the panel; the two heavies with the mortar and the boom blaster on their arms |
 | `final_seg20.png` | 47500 | segment 20: "5 / 5", "slots per suit", three lines down to "heavy: + large"; the heavy from behind |
 | `final_summary.png` | 51000 | the summary: "weapons in Unbound", six rows inside the margins |

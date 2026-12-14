@@ -555,9 +555,6 @@
         "railgun: arm only",
         "revolver: side arm",
         "shotgun: side arm"
-      ],
-      "note": [
-        "slugs regrow"
       ]
     },
     {
@@ -571,9 +568,6 @@
         "shotgun: side arm",
         "mortar: large",
         "boom blaster: large"
-      ],
-      "note": [
-        "slugs regrow"
       ]
     },
     {
