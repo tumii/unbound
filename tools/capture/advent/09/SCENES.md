@@ -57,13 +57,13 @@ All 1536x1080, config dir `generated/advent/09/config`, HUD `keys`.
 
 ## Stills
 
-Extracted with `ffmpeg -ss` from the captures (raw ms = recording ms):
-- `c1a` 400: the F badge lit; the doorway in the upper half, clear of the key caps.
-- `c1a` 1580: the burst fills the doorway, inside its frame.
-- `c1b` 1580: the grenade glowing inside the doorway with its trail, no burst at the wall.
-- `c1c` 2500: the sticky grenade on the corridor wall inside the doorway, no burst.
-- `c1c` 3570: the burst on that wall, inside the doorway frame.
-- `c1d` 1950: the mine hovering just ahead in the doorway, the Clear on the hill beyond.
-- `c1d` 5380: the Clear in the doorway at the mine, the burst lighting the corridor.
-- `c1e` 850: the ground mine flat on the corridor floor, centred ahead, the Clear on the hill beyond (from 900 the view is level and the mine is below the frame).
-- `c1e` 5390: the burst at the Clear in the doorway.
+Taken from the capture frames (raw ms = recording ms, 60 frames per second):
+- `c1a` 400 (frame 24): the F badge lit; the Clear's head, shoulders and raised orange arm at the bottom left of the frame; the doorway in the upper half, clear of the key caps.
+- `c1a` 1580 (frame 95): the burst glow fills the doorway, inside its frame, the grenade's trail leading in.
+- `c1b` 1580 (frame 95): the grenade glowing at the doorway's inner sill with its trail, no burst; the cut to the centre view follows at 1700.
+- `c1c` 2500 (frame 150): the sticky grenade glowing on the corridor wall inside the doorway, no burst.
+- `c1c` 3570 (frame 214): the burst glow fills the doorway, on that wall.
+- `c1d` 1950 (frame 117): the mine hovering in the doorway ahead, right of centre, the Clear on the hill beyond; no banner in view.
+- `c1d` 5380 (frame 323): the Clear in the doorway at the mine, the burst lighting the corridor; the flag stands beside the line of sight, clear of the Clear.
+- `c1e` 850 (frame 51): the ground mine flat on the corridor floor, centred ahead, the Clear on the hill beyond.
+- `c1e` 5390 (frame 323): the burst lighting the corridor round the Clear in the doorway; the flag beside the line of sight, clear of the Clear.
