@@ -213,10 +213,11 @@ std::optional<ModeKind> startedMode(ServerCommand const& command) {
 
 }  // namespace
 
-CommandReply localCommandReply(CommandReply reply) {
+CommandReply localCommandReply(CommandReply reply, bool records) {
     if (!reply.command) return reply;
     ServerCommand const& command = *reply.command;
     if (std::holds_alternative<RecordCommand>(command)) {
+        if (records) return reply;
         reply.lines = {"local play does not record"};
         reply.command.reset();
     } else if (std::holds_alternative<ReadyCommand>(command) ||

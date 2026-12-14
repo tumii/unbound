@@ -2,16 +2,20 @@
 
 #include "src/unbound/session/session_replay.hpp"
 
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <optional>
 #include <stdexcept>
 #include <string>
 
 #include "gtest/gtest.h"
 #include "src/unbound/replay/recording_session.hpp"
 #include "src/unbound/replay/replay_format.hpp"
+#include "src/unbound/replay/settings.hpp"
 #include "src/unbound/replay/status.hpp"
+#include "src/unbound/server/server_command.hpp"
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/world/chat.hpp"
 
@@ -87,6 +91,102 @@ TEST(RunReplayRequestTest, SaveRingWithTheRingOffReturnsTheSessionsOwnRefusalUnp
     std::string const line = runReplayRequest(session, ReplayRequestKind::k_save_ring);
 
     EXPECT_EQ(line, refusal);
+    expectChatSafe(line);
+}
+
+std::size_t filesIn(std::filesystem::path const& dir) {
+    std::size_t n = 0;
+    for (auto const& entry : std::filesystem::directory_iterator(dir)) {
+        if (entry.is_regular_file()) ++n;
+    }
+    return n;
+}
+
+RecordCommand recordStart(std::optional<replay::Fidelity> fidelity) {
+    return RecordCommand{.action = RecordCommand::Action::k_start, .fidelity = fidelity};
+}
+
+RecordCommand const k_record_stop{.action = RecordCommand::Action::k_stop, .fidelity = {}};
+
+TEST(RunRecordCommandTest, StartWhileIdleRecordsAtTheCommandsFidelity) {
+    replay::RecordingSession session(
+        replay::Role::k_server,
+        replay::Settings{.fidelity = replay::Fidelity::k_low, .directory = freshDirectory()});
+    session.beginMap("cave", 0);
+
+    std::string const line = runRecordCommand(session, recordStart(replay::Fidelity::k_high));
+
+    EXPECT_TRUE(startsWith(line, "recording to ")) << line;
+    EXPECT_EQ(session.status().recording, std::optional{replay::Fidelity::k_high});
+    expectChatSafe(line);
+}
+
+TEST(RunRecordCommandTest, StartWithoutAFidelityUsesTheConfiguredOne) {
+    replay::RecordingSession session(
+        replay::Role::k_server,
+        replay::Settings{.fidelity = replay::Fidelity::k_high, .directory = freshDirectory()});
+    session.beginMap("cave", 0);
+
+    std::string const line = runRecordCommand(session, recordStart(std::nullopt));
+
+    EXPECT_TRUE(startsWith(line, "recording to ")) << line;
+    EXPECT_EQ(session.status().recording, std::optional{replay::Fidelity::k_high});
+}
+
+TEST(RunRecordCommandTest, StartWhileRecordingNamesTheOpenFileAndOpensNoOther) {
+    std::filesystem::path const dir = freshDirectory();
+    replay::RecordingSession session(replay::Role::k_server, replay::Settings{.directory = dir});
+    session.beginMap("cave", 0);
+    std::string const first = runRecordCommand(session, recordStart(std::nullopt));
+    ASSERT_TRUE(startsWith(first, "recording to ")) << first;
+
+    std::string const second = runRecordCommand(session, recordStart(std::nullopt));
+
+    EXPECT_EQ(second, first);
+    EXPECT_TRUE(session.status().recording.has_value());
+    EXPECT_EQ(session.status().saves, 0u);
+    EXPECT_EQ(filesIn(dir), 1u);
+}
+
+TEST(RunRecordCommandTest, StopWhileRecordingSavesTheFile) {
+    replay::RecordingSession session(replay::Role::k_server,
+                                     replay::Settings{.directory = freshDirectory()});
+    session.beginMap("cave", 0);
+    std::string const started = runRecordCommand(session, recordStart(std::nullopt));
+    std::string const name = started.substr(std::string("recording to ").size());
+
+    std::string const line = runRecordCommand(session, k_record_stop);
+
+    EXPECT_EQ(line, "saved " + name);
+    EXPECT_FALSE(session.status().recording.has_value());
+    EXPECT_EQ(session.status().saves, 1u);
+    EXPECT_EQ(session.status().last_saved, name);
+    expectChatSafe(line);
+}
+
+TEST(RunRecordCommandTest, StopWhileIdleIsAnEmptyLine) {
+    replay::RecordingSession session(replay::Role::k_server,
+                                     replay::Settings{.directory = freshDirectory()});
+    session.beginMap("cave", 0);
+
+    EXPECT_EQ(runRecordCommand(session, k_record_stop), "");
+    EXPECT_FALSE(session.status().recording.has_value());
+    EXPECT_EQ(session.status().saves, 0u);
+}
+
+TEST(RunRecordCommandTest, AnUncreatableDirectoryIsAFailureLineAndNoRecording) {
+    std::filesystem::path const dir = freshDirectory();
+    std::filesystem::path const blocker = dir / "not_a_directory";
+    std::ofstream(blocker) << "a file where the directory would go";
+    replay::RecordingSession session(replay::Role::k_server,
+                                     replay::Settings{.directory = blocker / "replays"});
+    session.beginMap("cave", 0);
+
+    std::string line;
+    EXPECT_NO_THROW(line = runRecordCommand(session, recordStart(std::nullopt)));
+
+    EXPECT_TRUE(startsWith(line, "recording failed: ")) << line;
+    EXPECT_FALSE(session.status().recording.has_value());
     expectChatSafe(line);
 }
 

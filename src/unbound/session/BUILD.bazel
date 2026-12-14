@@ -486,6 +486,41 @@ cc_test(
 
 # The recording threads' replay helpers: the replay key action, the map start, the client viewer and the Unix-seconds stamp.
 cc_library(
+    name = "local_record",
+    srcs = ["local_record.cpp"],
+    hdrs = ["local_record.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/net:messages",
+        "//src/unbound/server:game_host",
+        "//src/unbound/server:game_server",
+        "//src/unbound/server:record_feed",
+        "//src/unbound/world:chat",
+        "//unbound/state:agent_identity",
+    ],
+)
+
+cc_test(
+    name = "local_record_test",
+    srcs = ["local_record_test.cc"],
+    deps = [
+        ":local_record",
+        "//src/unbound/net:messages",
+        "//src/unbound/server:game_host",
+        "//src/unbound/server:game_server",
+        "//src/unbound/server:record_feed",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world:chat",
+        "//unbound/game:game_mode",
+        "//unbound/game:match_phase",
+        "//unbound/state:agent_identity",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
     name = "session_replay",
     srcs = ["session_replay.cpp"],
     hdrs = ["session_replay.hpp"],
@@ -493,6 +528,7 @@ cc_library(
     deps = [
         "//src/unbound/net:messages",
         "//src/unbound/replay:recording_session",
+        "//src/unbound/server:server_command",
         "//src/unbound/shell:session_datums",
         "//src/unbound/world:chat",
     ],
@@ -505,7 +541,9 @@ cc_test(
         ":session_replay",
         "//src/unbound/replay:format",
         "//src/unbound/replay:recording_session",
+        "//src/unbound/replay:settings",
         "//src/unbound/replay:status",
+        "//src/unbound/server:server_command",
         "//src/unbound/shell:session_datums",
         "//src/unbound/world:chat",
         "@googletest//:gtest",
@@ -1198,8 +1236,12 @@ cc_library(
         ":session_sounds",
         ":correction_smoother",
         ":local_commands",
+        ":local_record",
         ":local_voice",
         ":session_agent",
+        ":session_replay",
+        "//src/unbound/replay:recording_session",
+        "//src/unbound/replay:settings",
         ":session_feed",
         ":command_rules",
         ":session_world",
@@ -1314,6 +1356,30 @@ cc_test(
     ],
 )
 
+cc_test(
+    name = "local_recording_smoke_test",
+    srcs = ["local_recording_smoke_test.cc"],
+    deps = [
+        ":local_session",
+        "//src/unbound/net:messages",
+        "//src/unbound/replay:codec",
+        "//src/unbound/replay:format",
+        "//src/unbound/replay:playback",
+        "//src/unbound/replay:settings",
+        "//src/unbound/rules:spawn_state",
+        "//src/unbound/shell:session_datums",
+        "//src/unbound/world:chat",
+        "//src/unbound/world:map_data",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/game:game_mode",
+        "//unbound/game:loadout",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The flag-mode gate end to end in local play: typed lines through the chat entry point and the
 # local executor on the catalogue maps; and the flags catalogue maps seed per mode.
 cc_test(
@@ -1350,6 +1416,7 @@ cc_test(
     srcs = ["local_commands_test.cc"],
     data = ["//maps:all"],
     deps = [
+        "//src/unbound/replay:format",
         ":command_rules",
         ":local_commands",
         ":session_feed",

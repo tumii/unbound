@@ -1,16 +1,15 @@
 /// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
 // Smoke scenario, through stepWorld as the server and client run it: a light agent stands still
-// on a flat floor and a disc bursts on the floor 1 m beside it. Under the feet rule the push is
-// near-horizontal; under the Tribes 2 rule (push toward the capsule centre) the agent rises.
-// Relations only: no speed or angle literal is pinned. The rule is restored to k_feet.
+// on a flat floor and a disc bursts on the floor 1 m beside it. The push runs toward the capsule
+// centre, so the agent is pushed away horizontally and rises. Relations only: no speed or angle
+// literal is pinned.
 #include <gtest/gtest.h>
 
 #include <cmath>
 #include <cstdint>
 #include <vector>
 
-#include "src/unbound/physics/blast_push_rule.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/map_data.hpp"
@@ -34,11 +33,6 @@ using weapon::WeaponType;
 constexpr std::uint64_t k_firer = 1;
 constexpr std::uint64_t k_target = 2;
 constexpr WeaponType k_round = WeaponType::k_disc_launcher_s;
-
-class BlastPushT2SmokeTest : public ::testing::Test {
-   protected:
-    void TearDown() override { setBlastPushRule(BlastPushRule::k_feet); }
-};
 
 Vec3Point<ExactLength> pointAt(double x_mm, double y_mm, double z_mm) {
     return Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)),
@@ -93,8 +87,7 @@ struct Push {
 
 // A light target settled at x = 0, the firer far off; a disc driven into the floor 1 m beside the
 // target. Returns the target's velocity after the tick in which the disc bursts.
-Push burstBeside(BlastPushRule rule) {
-    setBlastPushRule(rule);
+Push burstBeside() {
     GameMap const map = flatFloor();
     WorldState w;
     w.rules.constraint = freeHeading();
@@ -117,17 +110,11 @@ Push burstBeside(BlastPushRule rule) {
     return r;
 }
 
-TEST_F(BlastPushT2SmokeTest, FloorBurstBesideALightPushesFlatUnderFeetAndLiftsUnderTribes2) {
-    Push const feet = burstBeside(BlastPushRule::k_feet);
-    ASSERT_TRUE(feet.exploded);
-    double const feet_h = std::hypot(feet.vx, feet.vy);
-    EXPECT_LT(feet.vx, 0.0) << "pushed away from the burst";
-    EXPECT_LT(std::abs(feet.vz), feet_h) << "near-horizontal under k_feet";
-
-    Push const t2 = burstBeside(BlastPushRule::k_tribes2);
-    ASSERT_TRUE(t2.exploded);
-    EXPECT_LT(t2.vx, 0.0) << "pushed away from the burst";
-    EXPECT_GT(t2.vz, 0.0) << "rises under k_tribes2";
+TEST(BlastPushSmokeTest, FloorBurstBesideAStandingLightPushesItAwayAndUp) {
+    Push const p = burstBeside();
+    ASSERT_TRUE(p.exploded);
+    EXPECT_LT(p.vx, 0.0) << "pushed away from the burst";
+    EXPECT_GT(p.vz, 0.0) << "rises";
 }
 
 }  // namespace

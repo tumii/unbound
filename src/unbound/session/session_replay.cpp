@@ -39,6 +39,20 @@ std::string runReplayRequest(replay::RecordingSession& replay, ReplayRequestKind
     return sanitizeChatText(line);
 }
 
+std::string runRecordCommand(replay::RecordingSession& replay, RecordCommand const& command) {
+    std::string line;
+    if (command.action == RecordCommand::Action::k_start) {
+        try {
+            line = "recording to " + replay.start(command.fidelity, nowUnixSeconds());
+        } catch (std::exception const& e) {
+            line = std::string("recording failed: ") + e.what();
+        }
+    } else if (std::optional<std::string> const saved = replay.stop()) {
+        line = "saved " + *saved;
+    }
+    return line.empty() ? line : sanitizeChatText(line);
+}
+
 ChatLine clientReplayKeyLine(replay::RecordingSession& replay, ReplayRequestKind kind,
                              bool map_begun) {
     std::string text = map_begun ? runReplayRequest(replay, kind) : "no map announced yet";

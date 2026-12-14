@@ -400,7 +400,7 @@ struct SessionView {
     std::optional<ui::TutorialView> tutorial;
     ConnectProgress connect;  ///< the joining client's handshake progress (k_connecting box)
     /// The publishing thread's replay recording: idle, no saves, on a
-    /// thread that does not record (local play).
+    /// thread that does not record (local play without replay settings, the tutorial).
     replay::Status replay_status;
     /// The replay being played back; inactive on every other thread main.
     PlaybackView replay_playback;
