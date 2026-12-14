@@ -13,7 +13,7 @@
 # All scenes and checks run before the first capture: each scene's trace must hold the listed lines.
 # A moved scene stops the script with "orbits: scene <name>: expected '<line>'".
 #
-# The captures: c4a (track s4a, keys HUD), c4b and c4c (track s4bc), c5a (track s5a), c5b and c5c
+# The captures: c4a (track s4a, keys HUD), c4b (track s4bc), c4c (track s4c), c5a (track s5a), c5b and c5c
 # (track s5), all 1536x1080, c4a with the keys HUD and the rest without a HUD. With
 # ORBITS_CHECKS_ONLY=1 the script stops after the checks and captures nothing. SCENES.md lists the
 # scenes, checks, captures and their measured lengths. Each capture opens a hidden window and needs
@@ -73,7 +73,7 @@ fi
 
 scene10_capture c4a s4a s4a 0 3600 keys 1536x1080 config
 scene10_capture c4b s4b s4bc 0 4500 no 1536x1080 config
-scene10_capture c4c s4c s4bc 0 4500 no 1536x1080 config
+scene10_capture c4c s4c s4c 0 4500 no 1536x1080 config
 scene10_capture c5a s5a s5a 0 3000 no 1536x1080 config
 scene10_capture c5b s5b s5 0 3000 no 1536x1080 config
 scene10_capture c5c s5c s5 0 3000 no 1536x1080 config
