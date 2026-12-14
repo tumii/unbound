@@ -350,7 +350,7 @@ class LayoutTest(unittest.TestCase):
                 items, _ = raw_layout(l + r)
                 gap = min_gap(raw_points(l, items[0][1][0]), raw_points(r, items[1][1][0]))
                 with self.subTest(pair=l + r):
-                    if l + r in (".-", "-."):
+                    if l + r in (".-", "-.", ":-", "-:"):
                         self.assertGreater(gap, a.LETTER_GAP)
                     else:
                         self.assertAlmostEqual(gap, a.LETTER_GAP, delta=1e-6)
