@@ -108,9 +108,9 @@ All 1536x1080, config dir `generated/advent/09/config`.
 
 | name | scene | track | HUD | recording ms | speed spans | raw length |
 |---|---|---|---|---|---|---|
-| `c3a_pov` | `s3a` | `s3a_pov` | `keys` | 0–6000 | 200 % from rec 1000 (ramp 200), back to 100 % from rec 3300 (ramp 200) | expected about 4.82 s; not yet measured |
-| `c3b_pov` | `s3b` | `s3b_pov` | `keys` | 2500–6300 | 25 % from rec 3400 (ramp 100), back to 100 % from rec 3800 (ramp 100) | expected about 4.82 s; not yet measured |
-| `c3b_tp` | `s3b` | `s3b_tp` | `no` | 2500–6300 | as `c3b_pov` | expected about 4.82 s; not yet measured |
+| `c3a_pov` | `s3a` | `s3a_pov` | `keys` | 0–6000 | 200 % from rec 1000 (ramp 200), back to 100 % from rec 3300 (ramp 200) | 4.833 s |
+| `c3b_pov` | `s3b` | `s3b_pov` | `keys` | 2500–6300 | 25 % from rec 3400 (ramp 100), back to 100 % from rec 3800 (ramp 100) | 4.900 s |
+| `c3b_tp` | `s3b` | `s3b_tp` | `no` | 2500–6300 | as `c3b_pov` | 4.900 s |
 
 `s3b_tp` is a fixed eye in the corridor behind the protector at local (2.5, 7), z 115.5 m (124363, 222857, 115500), looking out of the doorway at local (0, 22), z 112.5 m (110122, 228192, 112500), fov 70: the protector sits 10° left of and 18° below the centre, the burst point on the centre line 5° above it. The eye is inside the corridor, under the deck slab's underside at 118.77 m. Framing fallback if the eye sits in geometry or the protector leaves the frame: eye at local (2, 8), z 115 m (123247, 222924, 115000).
 
@@ -118,4 +118,10 @@ Expected raw times: `c3a_pov` marker down at raw 850, HoF in the bay at about 21
 
 ## Stills
 
-Not yet taken: the captures need a display. To take, with `ffmpeg -ss`: `c3a_pov` at raw 1000 (marker in the doorway) and 3800 (the corner block's wall in the centre with the Clear's mark on it), `c3b_pov` at 1500 (protector in the doorway, shell beyond), `c3b_tp` at 1980 (first burst outside the doorway, protector lower left) and 4350 (fourth burst at the same point).
+Taken with `ffmpeg -ss` at raw ms from the captures. `c3b_tp` frames as planned (eye clear of geometry, protector in frame), so the framing fallback is not used.
+
+- `c3a_pov` 1000: the HoF backing off down the corridor; the Clear stands on the hill at the centre under its name and the HUD target bracket, the green flag banner fills the upper left. The marker in the doorway is not distinguishable in this frame.
+- `c3a_pov` 3800: the corner block's grey wall fills the centre of the view; at the centre only the HUD name "Clear" and its bracket sit on the wall. No marker mark is drawn through the wall: the mark the probe records (marker 1 marks the Clear from 860 on) does not show in the capture. The scene is unchanged.
+- `c3b_pov` 1500: looking down the corridor at the doorway; the flag's yellow banner and dark pole cover the centre and upper half, and the protector's dome shows at the doorway's floor beside the pole. No shell is visible in flight.
+- `c3b_tp` 1980: the protector in the doorway at the lower left with its barrel raised; on the hill the Clear, a yellow tracer streak running from it down toward the burst point, and a warm glow on the slope beyond the doorway at the first burst.
+- `c3b_tp` 4350: the same framing with the protector lower left; the Clear on the hill with a yellow streak at its gun and another streak at the top edge; no burst glow is visible in this frame.
