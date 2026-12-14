@@ -1257,6 +1257,7 @@ cc_binary(
         "//src/unbound/platform:stop_signal",
         "//src/unbound/platform:process",
         "//src/unbound/render:api",
+        "//src/unbound/render:depth_convention",
         "//src/unbound/render:hud_common",
         "//src/unbound/render:hud_element_style",
         "//src/unbound/render:hud_layout",

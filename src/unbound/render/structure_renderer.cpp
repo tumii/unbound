@@ -342,6 +342,7 @@ StructureRenderer::StructureRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat
     // and its back are equally visible.
     pipe.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
     pipe.rasterizer_state.front_face = SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE;
+    pipe.rasterizer_state.enable_depth_clip = k_depth_clip;
     pipe.depth_stencil_state.compare_op = k_depth_compare_op;
     pipe.depth_stencil_state.enable_depth_test = true;
     pipe.depth_stencil_state.enable_depth_write = true;
@@ -370,6 +371,8 @@ StructureRenderer::StructureRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat
     SDL_GPUGraphicsPipelineCreateInfo pipe_shadow = pipe;
     pipe_shadow.fragment_shader = depth_frag;
     pipe_shadow.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
+    pipe_shadow.rasterizer_state.enable_depth_clip =
+        false;  // the sun shadow map clamps whatever the scene uses
     pipe_shadow.target_info.color_target_descriptions = nullptr;
     pipe_shadow.target_info.num_color_targets = 0;
     pipe_shadow.target_info.depth_stencil_format = k_depth_format;

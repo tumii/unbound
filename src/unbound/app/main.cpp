@@ -80,6 +80,7 @@
 #include "src/unbound/platform/paths.hpp"
 #include "src/unbound/platform/process.hpp"
 #include "src/unbound/platform/stop_signal.hpp"
+#include "src/unbound/render/depth_convention.hpp"
 #include "src/unbound/render/hud_common.hpp"
 #include "src/unbound/render/hud_element_style.hpp"
 #include "src/unbound/render/hud_layout.hpp"
@@ -869,10 +870,13 @@ int main(int argc, char** argv) {
         window_width = capture_options->width;
         window_height = capture_options->height;
     }
+    std::string const window_title =
+        std::string("unbound poc [depth ") + (unbound::render3d::k_depth_clip ? "clip" : "clamp") +
+        ", near " + std::to_string(static_cast<int>(k_chase_near_mm)) + " mm]";
     SDL_Window* window =
         capture_mode
             ? SDL_CreateWindow("unbound capture", window_width, window_height, SDL_WINDOW_HIDDEN)
-            : SDL_CreateWindow("unbound poc", window_width, window_height, 0);
+            : SDL_CreateWindow(window_title.c_str(), window_width, window_height, 0);
     if (window == nullptr) {
         std::printf("SDL_CreateWindow failed: %s\n", SDL_GetError());
         SDL_Quit();

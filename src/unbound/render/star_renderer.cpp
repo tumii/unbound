@@ -170,6 +170,7 @@ StarRenderer::StarRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat color_for
     // Points have no facing/winding -- cull mode is moot, left NONE.
     pipe.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
     pipe.rasterizer_state.front_face = SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE;
+    pipe.rasterizer_state.enable_depth_clip = k_depth_clip;
     // Depth test ON (terrain/entities occlude stars), write OFF (stars never
     // need to occlude each other or anything drawn after) -- same
     // k_depth_compare_op / k_depth_clear convention as the other pipelines.

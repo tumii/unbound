@@ -305,6 +305,7 @@ TerrainRenderer::TerrainRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat col
     // do enable back-face culling.)
     pipe.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
     pipe.rasterizer_state.front_face = SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE;
+    pipe.rasterizer_state.enable_depth_clip = k_depth_clip;
     // Depth: reversed Z, near->1, far->0 (camera3d.hpp), so nearer fragments
     // have larger depth -> k_depth_compare_op (GREATER), cleared to
     // k_depth_clear (0) by GpuContext.
@@ -357,6 +358,8 @@ TerrainRenderer::TerrainRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat col
     SDL_GPUGraphicsPipelineCreateInfo pipe_shadow = pipe;
     pipe_shadow.fragment_shader = depth_frag;
     pipe_shadow.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
+    pipe_shadow.rasterizer_state.enable_depth_clip =
+        false;  // the sun shadow map clamps whatever the scene uses
     pipe_shadow.rasterizer_state.enable_depth_bias = false;
     pipe_shadow.target_info.color_target_descriptions = nullptr;
     pipe_shadow.target_info.num_color_targets = 0;

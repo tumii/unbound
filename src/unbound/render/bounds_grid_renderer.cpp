@@ -218,6 +218,7 @@ BoundsGridRenderer::BoundsGridRenderer(SDL_GPUDevice* device, SDL_GPUTextureForm
     pipe.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
     pipe.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
     pipe.rasterizer_state.front_face = SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE;
+    pipe.rasterizer_state.enable_depth_clip = k_depth_clip;
     // Depth test on (occluded correctly by the opaque world), write off (overlapping faces blend
     // instead of z-fighting each other out) -- same convention as entity_renderer.cpp's
     // translucent pipeline.

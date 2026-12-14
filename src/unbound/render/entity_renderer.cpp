@@ -408,6 +408,7 @@ EntityRenderer::EntityRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat color
         // pipeline passes NONE instead (see header comment).
         pipe.rasterizer_state.cull_mode = cull_mode;
         pipe.rasterizer_state.front_face = SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE;
+        pipe.rasterizer_state.enable_depth_clip = k_depth_clip;
         // Depth: reversed Z (camera3d.hpp), k_depth_compare_op and
         // k_depth_clear (depth_convention.hpp) -- same convention as the terrain pipeline.
         // Translucents test against the opaque scene but do NOT write, so

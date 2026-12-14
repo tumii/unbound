@@ -22,4 +22,11 @@ inline constexpr SDL_GPUCompareOp k_depth_compare_op = SDL_GPU_COMPAREOP_GREATER
 /// \brief The value the scene pass clears depth to: 0, the far plane under reversed Z.
 inline constexpr float k_depth_clear = 0.0f;
 
+/// \brief Whether the depth-testing scene pipelines clip fragments outside the [near, far] depth
+///   range (true) or clamp their depth into it (false, SDL's default
+///   `SDL_GPURasterizerState::enable_depth_clip`). Shadow-map pipelines always clamp.
+/// \detail Under clamp, a fragment nearer than the near plane gets depth 1 (the nearest), so among
+///   several such fragments the first one drawn wins. Under clip it is not drawn.
+inline constexpr bool k_depth_clip = false;
+
 }  // namespace unbound::render3d
