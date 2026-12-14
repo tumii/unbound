@@ -104,6 +104,7 @@ void applyExplosionForce(Explosion const& explosion, MomentumF64 peak_impulse, d
     for (PlayerState& agent : *agents) {
         KilogramF64 const agent_mass = suit::describe(agent.spawn.suit_type).mass;
         Vec3d const agent_position = toVec3d(agent.live.body.position);
+        // ISSUE 26-12-14-05 The blast push rule is process state, not a stepWorld input
         bool const tribes2 = blastPushRule() == BlastPushRule::k_tribes2;
         double const open_falloff =
             tribes2 ? explosionFalloffAt(explosionRadius(explosion),
