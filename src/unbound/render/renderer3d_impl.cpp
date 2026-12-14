@@ -656,8 +656,9 @@ class Renderer3d final : public Renderer {
                 }
             }
             // World-anchored CAPTURE/RETURN markers, gated like the nameplates above. A bodiless
-            // spectator reads as agent 0 on k_spectator_team (flagHighlights' own rule (a): every
-            // off-stand flag gets a marker, never a return one).
+            // spectator reads as agent 0 on k_spectator_team (flagHighlights' own rules: every
+            // off-stand numbered flag and every neutral flag not carried by the viewer gets a
+            // marker, never a return one).
             std::uint64_t const flag_viewer_agent_id = s.ego_has_body ? s.ego.spawn.agent_id : 0;
             std::uint8_t const flag_viewer_team =
                 s.ego_has_body ? s.ego.spawn.team_id : k_spectator_team;
