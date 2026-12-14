@@ -92,6 +92,7 @@ std::vector<PlayerRole> rolesColumn(L line) {
     switch (line) {
         case L::k_grab_route:
         case L::k_grab_exit:
+        case L::k_grab_time:
         case L::k_will_capture:
         case L::k_clear_enemy_stand:
         case L::k_cover_me:
