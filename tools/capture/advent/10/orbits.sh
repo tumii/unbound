@@ -14,10 +14,10 @@
 # A moved scene stops the script with "orbits: scene <name>: expected '<line>'".
 #
 # The captures: c4a (track s4a, keys HUD), c4b and c4c (track s4bc), c5a (track s5a), c5b and c5c
-# (track s5), all 1536x1080, c4a with the keys HUD and the rest without a HUD. With ORBITS_CHECKS_ONLY=1 the script stops
-# after the checks and captures nothing. SCENES.md lists the scenes, checks, captures and their
-# measured lengths. Each capture opens a hidden window and needs a display. Everything is written
-# under generated/advent/10/ of the checkout this runs in.
+# (track s5), all 1536x1080, c4a with the keys HUD and the rest without a HUD. With
+# ORBITS_CHECKS_ONLY=1 the script stops after the checks and captures nothing. SCENES.md lists the
+# scenes, checks, captures and their measured lengths. Each capture opens a hidden window and needs
+# a display. Everything is written under generated/advent/10/ of the checkout this runs in.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 source tools/capture/advent/10/scene_lib.sh

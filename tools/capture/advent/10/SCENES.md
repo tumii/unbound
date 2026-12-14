@@ -196,3 +196,82 @@ Taken from the capture's frame directory; frames at 60 fps (frame f is at raw ms
 | `c2_shuriken_launcher_m` | 44 | the light cut in two at the waist, no blast |
 | `c3_disc_launcher_l` | 44 | the expanding dome, the shielded medium thrown left, in the 1024x720 frame |
 | `c3_thumper` | 46 | the thumper's yellow burst on the medium's shield |
+
+# Video 10, points 4 and 5: unique weapons and slots per suit (scenes s4a–s4c, s5a–s5c)
+
+`orbits.sh` runs six scene_replay scenes in `ctf` on `ubd_stalactite_s`, checks them and writes six orbit captures to `generated/advent/10/`. `ORBITS_CHECKS_ONLY=1 tools/capture/advent/10/orbits.sh` stops before the captures. Times follow the time rule of point 1.
+
+## Scenes
+
+All suits stand at their spawn on the north terrace, yaw −90 (south, over the drop), pitch 10, floor 186670; the orbit centre is (−82000, 256000).
+
+| scene | what happens |
+|---|---|
+| `s4a` | A DEEP light carrying the railgun in the arm slot (`--arm-item weapon`, sixth `--weapons` token) switches to it at 800 and fires once at 1800. |
+| `s4b` | A MERC medium (agent 1, 1.6 m west) draws the revolver at 500 and fires at 1300; then the CORE medium (the ego) draws the shotgun at 2000 and fires at 2800. |
+| `s4c` | A DEEP heavy (the ego) fires the mortar at 1300; a second DEEP heavy (agent 1, 1.6 m west) draws the boom blaster at 2000 and fires at 2800. A heavy has one large slot, so two heavies are needed. |
+| `s5a` | A MERC light (agent 1) stands with the sword in hand. The ego is parked 120 m away at (40000, 285000) on the gangway: a team-0 ego leaves the trace after 110 ms. |
+| `s5b` | A CORE medium stands with the sword in hand (default loadout: sword, pistol, chaingun S, disc M). |
+| `s5c` | A DEEP heavy stands with the sword in hand (default loadout: sword, shotgun, chaingun S, disc M, mortar). |
+
+## Measured results (scene ms)
+
+From the planning probes; agent 0 is the ego.
+- `s4a`: the light switches to the arm at 800; the railgun fires a slug at 1810 and the light ends with the railgun in hand and 2 slugs left.
+- `s4b`: the MERC's revolver fires at 1310 (`bullet_heavy`); the CORE's shotgun fires 8 pellets at 2810. Neither suit moves; nobody is hurt.
+- `s4c`: the mortar fires at 1310, flies out over the drop and bursts 114 m south at 2810, out of the shot. The boom blaster fires 7 `shockwave` rounds at 2810; its recoil moves its heavy 0.6 m north, to (−83578, 256603). Nobody is hurt.
+- `s5a`–`s5c`: each suit stands still with the sword in hand for the whole scene.
+- Orbit clearance: every sample (every 250 ms along every orbit) has the eye at least 1.9 m over the floor and 30.6 m under the ceiling, with a clear line to the orbited suit and, in 4b and 4c, to its partner.
+
+## Checks
+
+Whole trace lines; `orbits.sh` runs all thirteen before the first capture and stops with `orbits: scene <name>: expected '<line>'`.
+
+| scene | line |
+|---|---|
+| `s4a` | `event fire 0 0 rail_slug` |
+| `s4a` | `agent 0 2 -82000 256000 186670 0 0 0 500 500 1000 5 railgun 2 weapon 0 0 0 0 0 0 0` |
+| `s4b` | `event fire 1 4294967296 bullet_heavy` |
+| `s4b` | `event fire 0 0 bullet_light` |
+| `s4b` | `agent 0 1 -82000 256000 186670 0 0 0 1500 500 2000 1 shotgun 4 grenade 0 0 0 0 0 0 0` |
+| `s4b` | `agent 1 0 -83600 256000 186670 0 0 0 1500 500 2000 1 revolver 4 grenade 0 0 0 0 0 0 0` |
+| `s4c` | `event fire 0 0 mortar` |
+| `s4c` | `event fire 1 4294967296 shockwave` |
+| `s4c` | `agent 0 2 -82000 256000 186670 0 0 0 3500 500 4000 4 mortar 5 grenade 0 0 0 0 0 0 0` |
+| `s4c` | `agent 1 2 -83578 256603 186670 0 0 45 3500 500 4000 4 boom_blaster 5 grenade 0 0 0 0 0 0 0` |
+| `s5a` | `agent 1 0 -82000 256000 186670 0 0 0 500 500 1000 0 sword 3 grenade 0 0 0 0 0 0 0` |
+| `s5b` | `agent 0 1 -82000 256000 186670 0 0 0 1500 500 2000 0 sword 4 grenade 0 0 0 0 0 0 0` |
+| `s5c` | `agent 0 2 -82000 256000 186670 0 0 0 3500 500 4000 0 sword 5 grenade 0 0 0 0 0 0 0` |
+
+All thirteen pass.
+
+## Captures
+
+All use config dir `generated/advent/10/config`, size 1536x1080 and recording ms from 0. With the suits facing south, θ = −90° is the front and 90° the back.
+
+| name | scene | track | to (recording ms) | HUD | orbit |
+|---|---|---|---|---|---|
+| `c4a` | `s4a` | `s4a` | 3600 | `keys` | 270° from behind-left (45°) through the front (−90° at 1800, the shot) to behind-right |
+| `c4b` | `s4b` | `s4bc` | 4500 | `no` | radius 5500, round the east suit; shots at θ −33° (1300) and −123° (2800) |
+| `c4c` | `s4c` | `s4bc` | 4500 | `no` | as `c4b` |
+| `c5a` | `s5a` | `s5a` | 3000 | `no` | 270° from front-left (−45°) round the back (90° at 1500), round agent 1 |
+| `c5b` | `s5b` | `s5` | 3000 | `no` | as `c5a`, round the ego |
+| `c5c` | `s5c` | `s5` | 3000 | `no` | as `c5a`, round the ego |
+
+Raw lengths: not measured. The captures need a display, and the run that wrote this had none (`SDL_Init failed: No available video device`), so no capture, length or still exists yet. Expected from the 60 fps rule of the other points: 3.617 s, 4.517 s and 3.017 s.
+
+## Stills
+
+Not taken (no display). To take: raw ms = recording ms, no speed keys.
+
+| capture | raw ms | shows |
+|---|---|---|
+| `c4a` | 900 | the light from its left front, the railgun coming out on its arm |
+| `c4a` | 1800 | the light from the front at the shot, the slug's trail leaving |
+| `c4b` | 1300 | the MERC's revolver shot, both suits in frame |
+| `c4b` | 2800 | the CORE's shotgun blast |
+| `c4c` | 1300 | the mortar leaving the first heavy |
+| `c4c` | 2800 | the boom blaster's shockwave |
+| `c5a`, `c5b`, `c5c` | 1500 | the suit from behind, its mounted weapons on its back and hips |
+
+Framing fallback, applied only when a still needs it: raise that track's radius by 1000 when a suit is cut by the frame edge; set that track's height to 2000 when the mounted weapons are hidden in a point-5 still.
