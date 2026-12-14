@@ -46,12 +46,12 @@ All use config dir `generated/advent/08/config` (default bindings), 1536x1080. F
 
 | name | scene | track | from–to | HUD | raw length |
 |---|---|---|---|---|---|
-| `c1a_pov` | `s1a` | `pov` | 300–2400 | `keys` | about 2100 ms (not measured) |
-| `c1a_tp` | `s1a` | `s1a_tp` | 300–2400 | `keys` | about 2100 ms (not measured) |
+| `c1a_pov` | `s1a` | `pov` | 300–2400 | `keys` | 2117 ms |
+| `c1a_tp` | `s1a` | `s1a_tp` | 300–2400 | `keys` | 2117 ms |
 | `c1a_in` | `s1a` | `s1a_in` | 0–3800 | `no` | 3817 ms |
-| `c1b_pov` | `s1b` | `s1b_pov` | 0–6000 | `keys` | about 4934 ms (computed, not measured) |
+| `c1b_pov` | `s1b` | `s1b_pov` | 0–6000 | `keys` | 4950 ms (4934 computed) |
 | `c1c` | `s1c` | `s1c` | 0–2600 | `no` | 2617 ms |
-| `c1d_pov` | `s1d` | `pov` | 0–1500 | `keys` | about 1500 ms (not measured) |
+| `c1d_pov` | `s1d` | `pov` | 0–1500 | `keys` | 1517 ms |
 | `c1d_tp` | `s1d` | `s1d_tp` | 0–4500 | `no` | 4517 |
 
 ## Cameras
@@ -96,7 +96,7 @@ The lit F badge in the `weapons` element's arm row, as a pixel rectangle `x,y,w,
 | `c1a_in` | 1740 | a burst at the stand with the heavy on it | holds |
 | `c1a_in` | 3750 | the heavy stopped nearer the camera, the stand empty (at raw 3500 the fourth burst's dome still covers it) | holds |
 | `c1b_pov` | 400 | the frame gray except the F badge | not taken |
-| `c1b_pov` | 1500 | F held, no heavy visible through the +axis lower door | not taken |
+| `c1b_pov` | 1500 | F held, no heavy visible through the +axis lower door | holds |
 | `c1b_pov` | 2950 | the HoF visible in or at the door, F still lit | not taken |
 | `c1b_pov` | 4674 | the burst on the HoF | not taken |
 | `c1c` | 2400 | three suits and three placed deployables on the deck | holds |
@@ -113,11 +113,11 @@ In every third-person still the named suit is in frame and not hidden by the key
 
 ## Scenes
 
-Agent 0 in every scene is a team-2 medium on its default loadout (`disc_launcher_m` in hand) at (−195620, −128470), `look:21.74,0@0`, `move:f:2500@4300` (`s2a` alone adds `look:9.74,-30@4000`: the heading 12° right of the flag, the view pitched 30° down, so the flag stands about 12° left of centre and the arm's claw can show in first person), with `--shield 0` (shield 0, regen gate closed from placement) and low armour. Agent 1, "thr", is s1d's flag thrower: it throws the team-1 flag at 860, and the flag rests on the slope at (−188190, −125507, 106810).
+Agent 0 in every scene is a team-2 medium on its default loadout (`disc_launcher_m` in hand) at (−195620, −128470), `look:21.74,0@0`, `move:f:2500@4300` (`s2a` alone adds `look:12.74,-30@4000`: the heading 9° right of the flag, the view pitched 30° down, so the flag stands about 9° left of centre; the 12° look left the flag high on the left with no claw in frame), with `--shield 0` (shield 0, regen gate closed from placement) and low armour. Agent 1, "thr", is s1d's flag thrower: it throws the team-1 flag at 860, and the flag rests on the slope at (−188190, −125507, 106810).
 
 | scene | medium | agent 2 | what happens |
 |---|---|---|---|
-| `s2a` | `--armor 20`: armour 300 | none | the arm grabs the flag at 5240 (trace tick 8250) at 1.47 m reach; shield 0 until regen starts |
+| `s2a` | `--armor 20`: armour 300 | none | the arm grabs the flag at 5230 (trace tick 8240); shield 0 until regen starts |
 | `s2b` | `--armor 20` | "def", team-1 light (`loadout=1`, disc launcher) at (−190967, −145313) | one disc at 5450 kills at 5600 (27 projectile + 292 explosion); the flag rests at (−187109, −123944, 107131) from 5620; def walks onto it and returns it at 8430 |
 | `s2c` | `--armor 20` | "run", team-1 light carrying the team-2 flag, from (−185412, −105700), revolver in hand | five rounds from 5450, 300 ms apart, kill at 6660 (four of 64, one of 49); the flag rests at (−178581, −122199, 107606); run steps onto it and it stays `dropped`; run throws the team-2 flag at 8220, and the team-1 flag goes home on that tick; regrab at 9680 |
 | `s3c` | `--armor 30`: armour 450 | "rail", team-1 light with the railgun on its arm, at (−190967, −145313) | slug 1 at 5450 deals 279 (armour 176); slug 2 at 7050 kills at 7060; the flag rests at (−176333, −121631, 107982) from 7080; rail walks within 0.06 m of it at 11150, and it stays `dropped` |
@@ -192,7 +192,7 @@ Pixel rectangles `x,y,w,h` in the 1536x1080 frame, the row's lit label box with 
 | capture | raw ms | should show | verdict |
 |---|---|---|---|
 | `c2a_pov` | 700 | the flag lying ahead on the slope | holds weakly: the flag cloth is mostly behind the first-person launcher |
-| `c2a_pov` | 1300 | the arm's claw reaching for the flag in the frame (inside the x0.5 span) | not taken; fallback if no claw shows: `look:12.74,-30@4000` |
+| `c2a_pov` | 1300 | the arm's claw reaching for the flag in the frame (inside the x0.5 span) | first look (`9.74`) failed: no claw at raw 900 to 1300; fallback `look:12.74,-30@4000` applied, still to be retaken |
 | `c2a_pov` | 1800 | the weapons element showing the flag row | holds (the row is not lit) |
 | `c2a_tp` | 1407 | the medium in profile with the arm reaching the flag, the suit not hidden by the key caps | holds |
 | `c2b` | 290 | the disc burst on the medium, the defender in frame | holds |

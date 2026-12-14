@@ -7,8 +7,8 @@
 # Every scene starts as s1d: a team-2 light throws the team-1 flag onto the slope at 860. Agent 0 is a
 # team-2 medium on its default loadout with low health (armour 20 % or 30 %, shield 0 with the regen
 # gate closed); it walks onto the flag from 4300.
-# - s2a: the medium looks 12 degrees right of the flag and 30 degrees down from 4000 and grabs the flag
-#   with the arm at 5240.
+# - s2a: the medium looks 9 degrees right of the flag and 30 degrees down from 4000 and grabs the flag
+#   with the arm at 5230.
 # - s2b: a team-1 light kills the medium with one disc at 5600 and walks onto the dropped flag,
 #   which returns home at 8430.
 # - s2c: team 1's own flag runner kills the medium with five revolver rounds at 6660 and stands on
@@ -36,7 +36,7 @@ med=(--mode ctf --suit medium --ego-team 2 --spawn-xy -195620,-128470
     --agent suit=light,team=2,x=-174488,y=-159866,z=140486,flag=1,name=thr
     --do 1:look:110.84,20@0 --do 1:throw_hold:150@300)
 
-scene08_run s2a "${med[@]}" --do look:9.74,-30@4000 --armor 20 --shield 0 --until 8000
+scene08_run s2a "${med[@]}" --do look:12.74,-30@4000 --armor 20 --shield 0 --until 8000
 
 scene08_run s2b "${med[@]}" --armor 20 --shield 0 --until 9500 \
     --agent loadout=1,team=1,slot=2,x=-190967,y=-145313,name=def \
