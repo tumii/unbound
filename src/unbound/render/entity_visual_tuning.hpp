@@ -250,6 +250,7 @@ constexpr double tracerTailRadiusScaleForProjectile(weapon::ProjectileType kind)
     }
 }
 
+/// \todo ISSUE 26-12-14-14 Shotgun pellet tracers start at the shoulder, not the muzzle
 /// \brief Whether `kind`'s own tracer draws as contiguous truncated cones (`ui::buildTracerCones`,
 ///   `EntityRenderer::addTranslucentOrientedCone`'s 6-argument overload) instead of the general
 ///   sphere streak (`ui::buildTracerStreak`, `addTranslucentSphere`). True exactly for
