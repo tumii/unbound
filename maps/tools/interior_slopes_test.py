@@ -484,6 +484,22 @@ class CutBoxesTest(unittest.TestCase):
             self.assertFalse(overlap_interior(a, b), (a, b))
 
 
+# The slot and void cases below are built for the 6 m shell opening the legacy shapes were
+# specified against; at a smaller opening their gaps are open air and stay empty.
+LEGACY_OPENING_M = 6
+
+
+def legacy_shapes(bsp):
+    """sl.interior_shapes(bsp) with its shell and box fallback at LEGACY_OPENING_M."""
+    shell, shape = sl.interior_shell, sl.interior_shape
+    sl.interior_shell = lambda b: s.interior_shell(b, LEGACY_OPENING_M)
+    sl.interior_shape = lambda b: s.interior_shape(b, s.SHELL_CELL_M, LEGACY_OPENING_M)
+    try:
+        return sl.interior_shapes(bsp)
+    finally:
+        sl.interior_shell, sl.interior_shape = shell, shape
+
+
 class InteriorShapesTest(unittest.TestCase):
 
     def test_without_slopes_equals_interior_shape(self):
@@ -505,7 +521,7 @@ class InteriorShapesTest(unittest.TestCase):
 
     def test_box_over_half_a_ramp_leaves_no_slot_under_it(self):
         bsp, planes, lid = half_lid_ramp()
-        boxes, _, _ = sl.interior_shapes(bsp)
+        boxes, _, _ = legacy_shapes(bsp)
         z_hi = lid[0][2]
         for x in (1.0, 3.0, 5.0, 7.0):
             for y in (0.5, 1.5):
@@ -520,7 +536,7 @@ class InteriorShapesTest(unittest.TestCase):
         floor = ((0.0, 0.0, z_lo - 1.0), (8.0, 2.0, z_lo))
         parts = [box_planes((0.0, 0.0, 0.0), (8.0, 4.0, 10.0)) + [under], box_planes(*floor)]
         bsp = union_bsp((0.0, 0.0, z_lo - 1.0), (8.0, 4.0, 10.0), parts)
-        _, wedges, _ = sl.interior_shapes(bsp)
+        _, wedges, _ = legacy_shapes(bsp)
         for w in wedges:
             if w.down:
                 self.assertFalse(footprints_overlap(sl.wedge_column(w), floor), w)
@@ -531,7 +547,7 @@ class InteriorShapesTest(unittest.TestCase):
         z_hi = surface_z(planes[-1], 0, high[0])
         lid = (0.0, 0.0, z_hi), (high[0], high[1], z_hi + 1.0)
         bsp = union_bsp(low, lid[1], [planes, box_planes(*lid)])
-        boxes, wedges, _ = sl.interior_shapes(bsp)
+        boxes, wedges, _ = legacy_shapes(bsp)
         self.assertEqual(wedges, [])
         # Over the slope, under the box: every point lies in a returned box.
         for x in (1.0, 4.0, 7.0):

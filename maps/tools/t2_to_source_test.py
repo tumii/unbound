@@ -106,7 +106,9 @@ class ParseT2InteriorsTest(unittest.TestCase):
 TERRAIN_M = 0x0A0A / 32.0
 # Flags stand 0.2 m above the flat terrain, which is their floor.
 FLAG_Z = TERRAIN_M + 0.2
-BUILDING = ("bbunk1", "-300 0 85", "0 0 1 30", ((-10.0, -8.0, -5.0), (10.0, 8.0, 10.0)))
+# The building over team 1's flag hangs about 1.2 m above its floor: inside the flag headroom,
+# not sealing the flag.
+BUILDING = ("bbunk1", "-300 0 86.5", "0 0 1 30", ((-10.0, -8.0, -5.0), (10.0, 8.0, 10.0)))
 BRIDGE = ("bbrdg1", "0 100 82", "1 0 0 0", ((-3.0, -20.0, -4.0), (3.0, 20.0, 7.0)))
 
 
@@ -136,6 +138,16 @@ def t2_mission(flag1_z=FLAG_Z, flag2_z=FLAG_Z):
         + interior(BRIDGE[0], BRIDGE[1], BRIDGE[2])
         + interior("brock7", "100 -100 81", "1 0 0 0")
         + '};\n')
+
+
+def hollow_nodes(outer, room):
+    """InteriorBsp nodes of the solid box `outer` holding the closed empty box `room`."""
+    nodes = []
+    for i, n in enumerate(box_bsp_nodes(*room)):
+        nodes.append(n[:4] + (6, i + 1 if i < 5 else -1))
+    for i, n in enumerate(box_bsp_nodes(*outer)):
+        nodes.append(n[:4] + (-1, 7 + i if i < 5 else -2))
+    return tuple(nodes)
 
 
 def build_t2_data(root, flag1_z=FLAG_Z, with_bridge_dif=True, flag2_z=FLAG_Z):
@@ -288,6 +300,19 @@ class MainSmokeTest(unittest.TestCase):
         code, _, stderr = self.run_main()
         self.assertEqual(code, 2)
         self.assertTrue(stderr.strip())
+
+    def test_flag_sealed_in_a_closed_room_exits_2(self):
+        # The building over team 1's flag becomes a closed room reaching below the flag, whose
+        # floor lies about 0.3 m under it.
+        build_t2_data(self.data)
+        z = float(BUILDING[1].split()[2])
+        outer = ((-10.0, -8.0, FLAG_Z - z - 2.0), (10.0, 8.0, 10.0))
+        room = ((-9.5, -7.5, FLAG_Z - z - 0.3), (9.5, 7.5, 9.5))
+        (self.data / "interiors" / "bbunk1.dif").write_bytes(
+            interior_bytes_testlib.dif_bytes(outer[0], outer[1], hollow_nodes(outer, room)))
+        code, _, stderr = self.run_main()
+        self.assertEqual(code, 2)
+        self.assertIn("is sealed inside interior", stderr)
 
     def test_flag_without_a_floor_exits_2(self):
         # Flag 2 hangs 5 m over the flat terrain with no interior under it.
@@ -947,7 +972,7 @@ class SlopeSmokeTest(unittest.TestCase):
     def tearDown(self):
         self._tmp.cleanup()
 
-    def test_ramp_gives_a_yawed_wedge_and_the_tilted_box_its_roll(self):
+    def test_ramp_gives_a_yawed_slope_and_the_tilted_box_its_roll(self):
         stdout, stderr = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
             code = m.main(["--t2-data", str(self.data), "--mission", "Test", "--name", "t2_test",
@@ -955,16 +980,35 @@ class SlopeSmokeTest(unittest.TestCase):
         self.assertEqual(code, 0, stderr.getvalue())
         doc = json.loads((self.out / "t2_test.json").read_text())
         structures = doc["structures"]
+        ramp = [s for s in structures if s["center_mm"][0] < 0.0]
+        tilt = [s for s in structures if s["center_mm"][0] > 0.0]
 
         wedges = [s for s in structures if s["kind"] == "wedge"]
-        self.assertGreaterEqual(len(wedges), 1, structures)
         for w in wedges:
             self.assertAlmostEqual(w["yaw_deg"], 30.0, places=4)
             self.assertFalse(cp.is_tilted(w))
 
-        tilted = [s for s in structures if cp.is_tilted(s)]
-        self.assertTrue(tilted, structures)
-        for s in tilted:
+        # The ramp's slope, rising toward yaw 30 degrees, is a wedge or a box laid on it: a box
+        # whose local z is the slope normal (30 degrees off vertical, leaning toward yaw 210).
+        def local_z(s):
+            # The bottom face's local x edge cross its local y edge (structureCorners order).
+            c = cp.structure_world_corners(s)
+            a = [c[1][k] - c[0][k] for k in range(3)]
+            b = [c[3][k] - c[0][k] for k in range(3)]
+            n = (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+            length = math.sqrt(sum(v * v for v in n))
+            return tuple(v / length for v in n)
+
+        def on_slope(s):
+            z = local_z(s)
+            azimuth = math.degrees(math.atan2(z[1], z[0])) % 360.0
+            return (s["kind"] == "box" and abs(math.degrees(math.acos(z[2])) - 30.0) < 1e-3
+                    and abs(azimuth - 210.0) < 1e-3)
+
+        self.assertTrue(wedges or any(on_slope(s) for s in ramp), ramp)
+
+        self.assertTrue(tilt, structures)
+        for s in tilt:
             self.assertEqual(s["kind"], "box")
             self.assertAlmostEqual(s["roll_deg"], -10.0, places=4)
             self.assertNotIn("pitch_deg", s)

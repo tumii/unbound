@@ -637,6 +637,48 @@ class PlaceFittedTest(unittest.TestCase):
                        top_inset=(1.0, 0.5, -0.5, 0.75))
         self._check_corners(piece, (math.radians(35.0), 0.0, 0.0), (1.0, 2.5, 2.0))
 
+    def _check_tilted_corners(self, piece, angles):
+        s = cp.place_fitted(POS, angles, [piece], ORIGIN)[0]
+        r = _mul(_mul(_rz(angles[0]), _ry(angles[1])), _rx(angles[2]))
+        frame = _mul(_mul(_rz(math.radians(piece.yaw_deg)), _ry(math.radians(piece.pitch_deg))),
+                     _rx(math.radians(piece.roll_deg)))
+        hu, hv, hz = piece.half
+        nu, pu, nv, pv = piece.top_inset if piece.kind == "tapered" else (0.0, 0.0, 0.0, 0.0)
+        local = [(-hu, -hv, -hz), (hu, -hv, -hz), (hu, hv, -hz), (-hu, hv, -hz),
+                 (-hu + nu, -hv + nv, hz), (hu - pu, -hv + nv, hz), (hu - pu, hv - pv, hz),
+                 (-hu + nu, hv - pv, hz)]
+        want = [_world(tuple(piece.centre[k] + _apply(frame, c)[k] for k in range(3)), r, (1.0, 1.0, 1.0))
+                for c in local]
+        got = [tuple(c) for c in cp.structure_world_corners(s)]
+        self.assertEqual(len(got), len(want))
+        for g, w in zip(got, want):
+            for k in range(3):
+                self.assertAlmostEqual(g[k], w[k], delta=1e-2, msg=(g, w))
+        return s
+
+    def test_tilted_box_corners_follow_the_piece_frame_under_the_placement(self):
+        piece = _piece("box", (1.0, -2.0, 3.0), (2.0, 1.0, 0.25), yaw_deg=30.0)
+        piece.pitch_deg, piece.roll_deg = 20.0, 0.0
+        s = self._check_tilted_corners(piece, (math.radians(10.0), 0.0, 0.0))
+        self.assertEqual(s["kind"], "box")
+
+    def test_tilted_tapered_piece_keeps_its_top_insets(self):
+        piece = _piece("tapered", (0.5, 1.0, 2.0), (3.0, 1.5, 0.4), yaw_deg=-40.0,
+                       top_inset=(0.5, 0.25, 0.0, 0.0))
+        piece.pitch_deg, piece.roll_deg = 15.0, -25.0
+        s = self._check_tilted_corners(piece, (math.radians(10.0), 0.0, 0.0))
+        self.assertEqual(s["kind"], "box")
+        for g, w in zip(s["top_inset_mm"], (500.0, 250.0, 0.0, 0.0)):
+            self.assertAlmostEqual(g, w, places=6)
+
+    def test_untilted_piece_without_pitch_and_roll_attributes_is_unchanged(self):
+        piece = _piece("box", (1.0, -2.0, 3.0), (2.0, 1.0, 0.25), yaw_deg=30.0)
+        tilted = _piece("box", (1.0, -2.0, 3.0), (2.0, 1.0, 0.25), yaw_deg=30.0)
+        tilted.pitch_deg, tilted.roll_deg = 0.0, 0.0
+        angles = (math.radians(10.0), 0.0, 0.0)
+        self.assertEqual(cp.place_fitted(POS, angles, [piece], ORIGIN),
+                         cp.place_fitted(POS, angles, [tilted], ORIGIN))
+
     def test_order_is_kept(self):
         pieces = [_piece("wedge", (0.0, 0.0, 0.0), (1.0, 1.0, 1.0)),
                   _piece("box", (0.0, 0.0, 0.0), (1.0, 1.0, 1.0)),
@@ -689,13 +731,24 @@ class FlagFloorTest(unittest.TestCase):
 
     def test_below_mm_widens_the_window_to_its_inclusive_bound(self):
         z = self.FLAG[2]
-        at_1500 = [_box(0.0, 0.0, 0.0, z - 1500.0)]
-        found = cp.flag_floor(at_1500, NOWHERE, self.FLAG, below_mm=1500.0)
+        wide = cp.FLAG_FLOOR_BELOW_MM + 500.0
+        at_wide = [_box(0.0, 0.0, 0.0, z - wide)]
+        found = cp.flag_floor(at_wide, NOWHERE, self.FLAG, below_mm=wide)
         self.assertIsNotNone(found)
-        self.assertEqual(found[0], z - 1500.0)
-        self.assertIsNone(cp.flag_floor(at_1500, NOWHERE, self.FLAG))
-        at_1501 = [_box(0.0, 0.0, 0.0, z - 1501.0)]
-        self.assertIsNone(cp.flag_floor(at_1501, NOWHERE, self.FLAG, below_mm=1500.0))
+        self.assertEqual(found[0], z - wide)
+        self.assertIsNone(cp.flag_floor(at_wide, NOWHERE, self.FLAG))
+        past_wide = [_box(0.0, 0.0, 0.0, z - wide - 1.0)]
+        self.assertIsNone(cp.flag_floor(past_wide, NOWHERE, self.FLAG, below_mm=wide))
+
+    def test_default_window_reaches_one_and_a_half_metres_down_and_half_a_metre_up(self):
+        z = self.FLAG[2]
+        self.assertEqual(self.floor([_box(0.0, 0.0, 0.0, z - 1400.0)]), z - 1400.0)
+        self.assertIsNone(self.floor([_box(0.0, 0.0, 0.0, z - 1600.0)]))
+        self.assertEqual(self.floor([_box(0.0, 0.0, 0.0, z + 400.0)]), z + 400.0)
+        self.assertIsNone(self.floor([_box(0.0, 0.0, 0.0, z + 600.0)]))
+        found = cp.flag_floor([_box(0.0, 0.0, 0.0, z - 1400.0)], NOWHERE, self.FLAG)
+        self.assertEqual(found[0], z - 1400.0)
+        self.assertIsNone(cp.flag_floor([_box(0.0, 0.0, 0.0, z - 1600.0)], NOWHERE, self.FLAG))
 
     def test_one_millimetre_outside_the_window_is_excluded(self):
         z = self.FLAG[2]

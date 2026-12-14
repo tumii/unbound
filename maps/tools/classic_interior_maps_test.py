@@ -22,15 +22,16 @@ BUDGET = {
     "t1_dangerous_crossing": 92,
     "t1_rollercoaster": 86,
     "t1_stonehenge": 102,
-    "t1_scarabrae": 164,
+    "t1_scarabrae": 1945,
     "t2_dangerous_crossing": 134,
     "t2_katabatic": 1386,
     "t2_raindance": 361,
-    "t2_riverdance": 829,
+    "t2_riverdance": 4193,
     "t2_scarabrae": 232,
 }
 # The interior structure count per map before the fitted shapes (boxes + wedges). Each map stays
-# within 1.10 x its count, and the ten maps together within half of their sum.
+# within 1.10 x its count, and the maps together within half of their sum, except the
+# SLAB_MAPS, which trade count for clean faces and are bounded by their BUDGET alone.
 BEFORE_FIT = {
     "t1_raindance": 419,
     "t1_dangerous_crossing": 233,
@@ -45,8 +46,11 @@ BEFORE_FIT = {
 }
 PER_MAP_SLACK = 1.10
 # Maps holding a file kept by the round extraction for its open round surface (README, Rule S
-# step 1), exempt from the per-map bound; the ten-map sum still bounds them.
+# step 1), exempt from the per-map bound; t2_riverdance is bounded by its BUDGET instead.
 ROUND_SURFACE_EXEMPT = ("t2_riverdance",)
+# Maps whose interiors are regenerated with the facet slab pool (README, Rule S): their slab
+# boxes may lie tilted on their faces.
+SLAB_MAPS = ("t1_scarabrae", "t2_riverdance")
 WITH_HOLES = ("t2_katabatic", "t2_raindance")
 MAY_HAVE_HOLES = ("t2_riverdance",)
 PEDESTAL_HALF_MM = (4000.0, 4000.0, 500.0)
@@ -105,6 +109,19 @@ def flags_mm(doc):
     return [(o["team"], *o["position_mm"]) for o in doc["objectives"] if o["kind"] == "flag_stand"]
 
 
+def local_z(s):
+    """The unit local z of a structure in world axes: the bottom face's local x edge cross its
+    local y edge (structure_world_corners order); world +z for a frustum (no angle keys)."""
+    if s["kind"] == "frustum":
+        return (0.0, 0.0, 1.0)
+    c = cp.structure_world_corners(s)
+    a = [c[1][k] - c[0][k] for k in range(3)]
+    b = [c[3][k] - c[0][k] for k in range(3)]
+    n = (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+    length = math.sqrt(sum(v * v for v in n))
+    return tuple(v / length for v in n)
+
+
 def interior_boxes(doc):
     """The manifest's structures (all of them are interior structures)."""
     return list(doc["structures"])
@@ -139,14 +156,16 @@ class ClassicInteriorMapsTest(unittest.TestCase):
 
     def test_count_within_the_per_map_slack_of_the_count_before_the_fit(self):
         for name, before in BEFORE_FIT.items():
-            if name in ROUND_SURFACE_EXEMPT:
+            if name in ROUND_SURFACE_EXEMPT or name in SLAB_MAPS:
                 continue
             with self.subTest(name):
                 self.assertLessEqual(len(manifest(name)["structures"]), PER_MAP_SLACK * before)
 
-    def test_ten_maps_together_stay_within_half_of_their_count_before_the_fit(self):
-        total = sum(len(manifest(name)["structures"]) for name in BEFORE_FIT)
-        self.assertLessEqual(total, sum(BEFORE_FIT.values()) // 2)
+    def test_maps_without_slabs_together_stay_within_half_of_their_count_before_the_fit(self):
+        names = [name for name in BEFORE_FIT if name not in SLAB_MAPS]
+        self.assertEqual(len(names), 8)
+        total = sum(len(manifest(name)["structures"]) for name in names)
+        self.assertLessEqual(total, sum(BEFORE_FIT[name] for name in names) // 2)
 
     def test_stonehenge_arch_is_open(self):
         boxes = interior_boxes(manifest("t1_stonehenge"))
@@ -209,19 +228,20 @@ class ClassicInteriorMapsTest(unittest.TestCase):
         self.assertGreaterEqual(len(bridge), BRIDGE_MIN_PIECES)
 
     def test_local_z_is_vertical_but_for_the_riverdance_bridge(self):
-        # Local z (third column of R) is parallel or antiparallel to world z; on RiverDance it may
-        # instead make the bridge roll with world +z or -z. Antiparallel only for a wedge.
+        # Local z is parallel or antiparallel to world z; on RiverDance it may instead make the
+        # bridge roll with world +z or -z, and on a SLAB_MAPS map a box (a facet slab) may lie
+        # tilted (its local z then may point down). Otherwise antiparallel only for a wedge.
         for name in BUDGET:
             for s in manifest(name)["structures"]:
-                r = cp._rotation(*(math.radians(s.get(k, 0.0))
-                                   for k in ("yaw_deg", "pitch_deg", "roll_deg")))
-                zz = max(-1.0, min(1.0, r[2][2]))
+                zz = max(-1.0, min(1.0, local_z(s)[2]))
                 angle = math.degrees(math.acos(abs(zz)))
+                tilted_slab = angle > 0.01 and name in SLAB_MAPS and s["kind"] == "box"
                 with self.subTest(name, structure=s):
                     if angle > 0.01:
-                        self.assertEqual(name, "t2_riverdance")
-                        self.assertLessEqual(abs(angle - abs(BRIDGE_ROLL_DEG)), 0.01)
-                    if zz < 0.0:
+                        bridge = (name == "t2_riverdance"
+                                  and abs(angle - abs(BRIDGE_ROLL_DEG)) <= 0.01)
+                        self.assertTrue(bridge or tilted_slab)
+                    if zz < 0.0 and not tilted_slab:
                         self.assertEqual(s["kind"], "wedge")
 
 
