@@ -1,0 +1,5 @@
+# s3a_pov.track.ubd: scene s3a in the HoF's first person; double speed through the walk back
+# and the strafe into the side bay (rec 1000 to 3500).
+pov     @0 0
+speed   @1000 200 ramp 200
+speed   @3300 100 ramp 200

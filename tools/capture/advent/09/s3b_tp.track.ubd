@@ -1,0 +1,7 @@
+# s3b_tp.track.ubd: scene s3b from a fixed eye in the corridor behind the protector, local
+# (2.5, 7), z 115.5 m, looking out of the doorway at local (0, 22), z 112.5 m; the protector sits
+# in the lower left and the shells burst on the centre line. The first shell plays at 25 % from
+# launch to burst (rec 3400 to 3900).
+pose    @0 eye 124363,222857,115500 at 110122,228192,112500 fov 70
+speed   @3400 25 ramp 100
+speed   @3800 100 ramp 100

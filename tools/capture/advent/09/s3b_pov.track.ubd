@@ -1,0 +1,7 @@
+# s3b_pov.track.ubd: scene s3b from just ahead of the HoF at local (-1.5, 1.5), z 112.6 m,
+# clear of the flag's pole and banner, looking down the corridor out of the doorway at local
+# (0, 22), z 112.5 m; the protector sits on the doorway floor just right of and below centre.
+# The first shell plays at 25 % from launch to burst (rec 3400 to 3900).
+pose    @0 eye 127126,216643,112600 at 110122,228192,112500 fov 70
+speed   @3400 25 ramp 100
+speed   @3800 100 ramp 100
