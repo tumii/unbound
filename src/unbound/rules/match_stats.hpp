@@ -54,6 +54,9 @@ struct StatsStepInputs {
     std::span<Spot const> spots = {};
     /// \brief This step's flag denials (GameServer::flagDenials()).
     std::span<FlagDenial const> denials = {};
+    /// \brief Each agent's announced grab time on the server's world clock
+    ///   (GameServer::grabCallZero); null = no timing bonus this step. The fold only reads it.
+    std::map<std::uint64_t, TickPoint> const* grab_calls = nullptr;
 };
 
 /// \brief Folds one world step into `tracker`: both tables and the memory, in place.
@@ -118,10 +121,13 @@ struct StatsStepInputs {
 ///         spotted_carriers += 1 and is credited. A grab of a flag of g's own team (a return by
 ///         touch reports k_returned, not this) changes nothing.
 ///      a+. Stand grab points, on that stand grab by g (team T) of a flag of team U: credit(g,
-///         rolePointsMilli(k_stand_grab, grabSpeedMultiplier(speedClassOf(speed)), role(g))).
-///         Then each `recent_kills` entry with current - tick <= k_grab_window: killer_team == T
-///         and not credited_own_grab -> credit(killer, rolePointsMilli(k_kill_around_own_grab, 1,
-///         killer_role)), credited_own_grab = true; killer_team == U and not credited_enemy_grab
+///         rolePointsMilli(k_stand_grab, grabSpeedMultiplier(speedClassOf(speed)), role(g)) * p
+///         / 100), where p = grabTimingPercent(current - (*in.grab_calls)[g]) when
+///         `in.grab_calls` is set and holds g, else 100 (exact: every stand-grab credit is a
+///         multiple of 90000). Then each `recent_kills` entry with current - tick <= k_grab_window:
+///         killer_team == T and not credited_own_grab -> credit(killer,
+///         rolePointsMilli(k_kill_around_own_grab, 1, killer_role)), credited_own_grab = true;
+///         killer_team == U and not credited_enemy_grab
 ///         -> credit(killer, rolePointsMilli(k_kill_around_enemy_grab, 1, killer_role)),
 ///         credited_enemy_grab = true.
 ///      b. k_captured by agent c: with stand_grab_tick set, conversion = current -

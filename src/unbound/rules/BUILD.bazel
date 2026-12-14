@@ -332,6 +332,7 @@ cc_library(
     hdrs = ["match_stats.hpp"],
     deps = [
         ":enemy",
+        ":grab_timing",
         ":match",
         ":role_points",
         ":speed_class",
@@ -361,6 +362,13 @@ cc_library(
         ":match",
         "//unbound/state:match",
     ],
+)
+
+# The grab-timing windows and the stand-grab percent they pay.
+cc_library(
+    name = "grab_timing",
+    hdrs = ["grab_timing.hpp"],
+    deps = ["//unbound/common:units"],
 )
 
 # The speed words of the spot line and the grab score.
@@ -433,6 +441,17 @@ cc_test(
 )
 
 cc_test(
+    name = "grab_timing_test",
+    srcs = ["grab_timing_test.cc"],
+    deps = [
+        ":grab_timing",
+        "//unbound/common:units",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "speed_class_test",
     srcs = ["speed_class_test.cc"],
     deps = [
@@ -486,6 +505,7 @@ cc_test(
     name = "match_stats_test",
     srcs = ["match_stats_test.cc"],
     deps = [
+        ":grab_timing",
         ":match_stats",
         ":role_points",
         ":speed_class",
