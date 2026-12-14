@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "src/unbound/rules/grab_timing.hpp"
 #include "src/unbound/rules/role_points.hpp"
 #include "src/unbound/rules/speed_class.hpp"
 #include "src/unbound/rules/spotting.hpp"
@@ -79,8 +80,9 @@ struct Sim {
     MatchStatsTracker tracker;
     std::map<std::uint64_t, PlayerRole> roles;  // passed while roles_on
     bool roles_on = false;
-    std::vector<Spot> spots;          // passed to the next step only
-    std::vector<FlagDenial> denials;  // passed to the next step only
+    std::vector<Spot> spots;                                         // passed to the next step only
+    std::vector<FlagDenial> denials;                                 // passed to the next step only
+    std::map<std::uint64_t, TickPoint> const* grab_calls = nullptr;  // passed to every step
 
     Sim() {
         match.teams = {{1, 1}, {2, 2}, {3, 1}, {4, 2}};
@@ -107,7 +109,7 @@ struct Sim {
         std::vector<FlagDenial> const step_denials = std::move(denials);
         denials.clear();
         foldMatchStatsStep(tracker, {world, after, events, match, roles_on ? &roles : nullptr,
-                                     step_spots, step_denials});
+                                     step_spots, step_denials, grab_calls});
         world = std::move(after);
     }
     template <typename F>
@@ -1364,6 +1366,119 @@ TEST(FoldMatchStatsRolePointsTest, AGrabOfALooseFlagIsNoStandGrabAndPaysNothing)
     sim.world.flags[1].live.phase = FlagPhase::k_dropped;
     sim.grab(1, 1, speed(30'000, 0));
     EXPECT_EQ(sim.points(1), 0);
+}
+
+// Stand grab timing (4a+ with grab_calls)
+
+// Agent 1's stand grab of team 2's flag at speed `v` (mm/s), playing `role`, with `caller`'s
+// announced grab time `offset` before the grab tick when `offset` is set (no map otherwise).
+std::int64_t timedStandGrab(R role, std::int64_t v, std::optional<NanosecondI64> offset,
+                            std::uint64_t caller = 1) {
+    RoleSim sim;
+    sim.roles[1] = role;
+    std::map<std::uint64_t, TickPoint> calls;
+    if (offset) {
+        calls[caller] = sim.world.tick + k_step_ns * ns - *offset;
+        sim.grab_calls = &calls;
+    }
+    sim.grab(1, 1, speed(v, 0));
+    return sim.points(1);
+}
+
+TEST(FoldMatchStatsGrabTimingTest, AStillCapperGrabOnTheCalledTimeTriplesTheCredit) {
+    std::int64_t const plain = timedStandGrab(R::k_capper, 0, std::nullopt);
+    ASSERT_GT(plain, 0);
+    EXPECT_EQ(timedStandGrab(R::k_capper, 0, NanosecondI64{}), 3 * plain);
+}
+
+TEST(FoldMatchStatsGrabTimingTest, EachWindowPaysItsPercentOfTheUntimedCredit) {
+    std::int64_t const plain = timedStandGrab(R::k_capper, 0, std::nullopt);
+    for (NanosecondI64 const offset :
+         {k_grab_timing_double_window, -k_grab_timing_double_window, k_grab_timing_half_window,
+          -k_grab_timing_half_window, k_grab_timing_half_window + 1 * ns,
+          -k_grab_timing_half_window - 1 * ns}) {
+        EXPECT_EQ(timedStandGrab(R::k_capper, 0, offset) * 100, plain * grabTimingPercent(offset))
+            << offset;
+    }
+    EXPECT_EQ(timedStandGrab(R::k_capper, 0, k_grab_timing_double_window), 2 * plain);
+    EXPECT_EQ(timedStandGrab(R::k_capper, 0, -k_grab_timing_half_window) * 2, 3 * plain);
+    EXPECT_EQ(timedStandGrab(R::k_capper, 0, k_grab_timing_half_window + 1 * ns), plain)
+        << "beyond the half window the call adds nothing";
+}
+
+TEST(FoldMatchStatsGrabTimingTest, TheTimingFactorStacksOnTheSpeedMultiplier) {
+    std::int64_t const fast = timedStandGrab(R::k_capper, 30'000, std::nullopt);
+    ASSERT_EQ(fast, pointsOf(RoleAction::k_stand_grab, R::k_capper,
+                             grabSpeedMultiplier(SpeedClass::k_fast)))
+        << "setup: 30 m/s is a fast grab";
+    EXPECT_EQ(timedStandGrab(R::k_capper, 30'000, NanosecondI64{}), 3 * fast);
+}
+
+TEST(FoldMatchStatsGrabTimingTest, OffenseAndFlexHoldersGetTheFactorOnTheirShare) {
+    for (R const role : {R::k_offense, R::k_flex}) {
+        std::int64_t const share = pointsOf(RoleAction::k_stand_grab, role);
+        ASSERT_GT(share, 0) << static_cast<int>(role);
+        EXPECT_EQ(timedStandGrab(role, 0, std::nullopt), share) << static_cast<int>(role);
+        EXPECT_EQ(timedStandGrab(role, 0, NanosecondI64{}), 3 * share) << static_cast<int>(role);
+    }
+    std::int64_t const flex_ludicrous = timedStandGrab(R::k_flex, 90'000, std::nullopt);
+    EXPECT_EQ(timedStandGrab(R::k_flex, 90'000, k_grab_timing_half_window) * 2, 3 * flex_ludicrous)
+        << "1.5x stays exact on a flex share";
+}
+
+TEST(FoldMatchStatsGrabTimingTest, AnotherAgentsCallOrAnEmptyMapChangesNothing) {
+    std::int64_t const plain = timedStandGrab(R::k_capper, 0, std::nullopt);
+    EXPECT_EQ(timedStandGrab(R::k_capper, 0, NanosecondI64{}, 3), plain);
+    RoleSim sim;
+    sim.roles[1] = R::k_capper;
+    std::map<std::uint64_t, TickPoint> const empty;
+    sim.grab_calls = &empty;
+    sim.grab(1, 1);
+    EXPECT_EQ(sim.points(1), plain);
+}
+
+TEST(FoldMatchStatsGrabTimingTest, AGrabOfALooseFlagWithACallPaysNothing) {
+    RoleSim sim;
+    sim.roles[1] = R::k_capper;
+    sim.world.flags[1].live.phase = FlagPhase::k_dropped;
+    std::map<std::uint64_t, TickPoint> const calls{{1, sim.world.tick + k_step_ns * ns}};
+    sim.grab_calls = &calls;
+    sim.grab(1, 1);
+    EXPECT_EQ(sim.points(1), 0);
+}
+
+TEST(FoldMatchStatsGrabTimingTest, WithoutRolesACalledStandGrabPaysNothing) {
+    Sim sim;
+    sim.roles[1] = R::k_capper;
+    std::map<std::uint64_t, TickPoint> const calls{{1, sim.world.tick + k_step_ns * ns}};
+    sim.grab_calls = &calls;
+    sim.grab(1, 1);
+    EXPECT_EQ(sim.row(1).grabs, 1) << "setup: a stand grab";
+    EXPECT_EQ(sim.row(1).extra_points_milli, 0);
+    EXPECT_EQ(sim.tracker.map.rows.at(1).extra_points_milli, 0);
+}
+
+TEST(FoldMatchStatsGrabTimingTest, KillAroundGrabCreditsIgnoreTheCall) {
+    std::int64_t without = 0;
+    for (bool const called : {false, true}) {
+        RoleSim sim;
+        sim.roles[3] = R::k_offense;
+        sim.roles[4] = R::k_defense;
+        sim.kill(3, 2);
+        sim.kill(4, 3);
+        TickPoint const grab_tick = sim.world.tick + k_step_ns * ns;
+        std::map<std::uint64_t, TickPoint> const calls{
+            {1, grab_tick}, {3, grab_tick}, {4, grab_tick}};
+        if (called) sim.grab_calls = &calls;
+        sim.grabAt(grab_tick, 1, 1);
+        std::int64_t const kills = sim.points(3) + sim.points(4);
+        if (!called) {
+            ASSERT_GT(kills, 0) << "setup: both kills are around the grab";
+            without = kills;
+        } else {
+            EXPECT_EQ(kills, without);
+        }
+    }
 }
 
 // Kills before a stand grab (4a+ over recent_kills)
