@@ -185,7 +185,7 @@ Deviation made on the art critic's blocker (point 3 disc and grenade rows) and f
 
 ## Stills
 
-Taken from the capture's frame directory; frames at 60 fps (frame f is at raw ms 1000 f / 60 - 17), no speed keys. Shooter on the right, target on the left; neither is cut by the frame edge in any still, so no framing fallback was needed (`fov 70` stands). Every still is at least four frames after the hit (the scene times are 10 ms later than the recording times, and the effects need a few frames to read), so each shows the weapon's effect on the target and not the round in flight.
+Taken from the capture's frame directory; frames at 60 fps (frame f is at raw ms 1000 f / 60), no speed keys. Shooter on the right, target on the left; neither is cut by the frame edge in any still, so no framing fallback was needed (`fov 70` stands). Every still is at least four frames after the hit (the scene times are 10 ms later than the recording times, and the effects need a few frames to read), so each shows the weapon's effect on the target and not the round in flight.
 
 | capture | frame | shows |
 |---|---|---|
