@@ -189,6 +189,10 @@ Probe `learn10-stage-11`, BASE `1139924` (output in `probes/learn10-stage-11/out
 - **2b** (same set-up and armour):
   - shuriken M: hits 831, then 169; kills at 1310.
   - impaler M: hits 402, 401, then 197; kills at 1040 with its third round.
+- **Blast push:** the Tribes 2 agent blast push (`393a62d`) came after the 2a numbers above. Since then one disc M throws a full-health light 30 m off the edge (`learn10-lines-2`).
+  - Developer: 2a and 2b stay at the edge, with the light at `shield=0`.
+  - Measured (`learn10-lines-3`): the disc M and the shuriken M kill in one hit; the GL M's first shell throws the light off; the chaingun M kills it in 0.76 s; the imploder M kills it inside one magazine; the impaler M kills it in two rounds. L-10-asm's bullets follow these outcomes.
+  - Point 1 under the new push: 1a, 1c and 1d keep their outcomes. 1b's climber is thrown further, and `PLAN-advent-10-cats.md` is re-pinned to `learn10-lines-2` and `-3`.
 - **Point 3:** a DEEP heavy at the shooter spot (`--weapons buckler,<weapon> --slot 1`) against a CORE medium at L1, default armour. All 15 grid weapons fire and hit within 3 s (side-arm column thumper, pistol, imploder XS included). No kill is needed.
 - **Orbit centres (points 4, 5):** 55 terrace points have floor flat within 7 m.
   - Most headroom: (−82000, 256000), floor 186670, at least 32.5 m above the floor within 7 m. Neighbours (−80000…−86000, 256000) have 31–32 m.
@@ -202,8 +206,8 @@ Video 10, in order: L-10-cats writes 10's `scene_lib.sh`, so L-10-lines and L-10
 |---|---|---|---|
 | L-10-compose | `lesson.py`: 2 × 2 / 3 × 3 / 4 × 4 grids, `still` tiles, a grid's audio from its first playing tile | nothing | merged |
 | L-10-stage | Planner probes on `ubd_stalactite_s`: geometry, point 1 picks, points 2–5 picks (above) | nothing | done |
-| L-10-cats | Point 1, scenes 1a–1d: 10's `scene_lib.sh`, script, tracks, captures, `SCENES.md` | L-10-stage (point 1 done) | open |
-| L-10-lines | Points 2 and 3: the 2a turns, the 2b pairs, the 15 4 × 4 tiles | L-10-cats, L-10-stage | open |
+| L-10-cats | Point 1, scenes 1a–1d: 10's `scene_lib.sh`, script, tracks, captures, `SCENES.md` (`PLAN-advent-10-cats.md`) | L-10-stage | plan ready |
+| L-10-lines | Points 2 and 3: the 2a turns, the 2b pairs, the 15 4 × 4 tiles (`PLAN-advent-10-lines.md`) | L-10-cats, L-10-stage | plan ready |
 | L-10-orbits | Points 4 and 5: six orbit captures | L-10-cats, L-10-stage | open |
 | L-10-asm | `10/lesson.json`, dry run, worktree render; `final/10.mp4` from `main` after merge | L-10-cats, L-10-lines, L-10-orbits | open |
 
