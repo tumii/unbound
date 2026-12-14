@@ -22,6 +22,7 @@
 // read snapshots, never the sim.
 namespace unbound::render {
 
+/// \todo ISSUE 26-12-14-08 Nameplates and the arm-row label are low-contrast on light backgrounds
 /// \brief Draws the nameplate + health/shield bar above an agent, anchored via worldToScreen; the
 ///   name (when non-empty) in `name_color`'s RGB (the agent's resolved player colour), opaque. The
 ///   shield overlay over the bar is `effect_color`'s RGB (the agent's resolved effect colour) at
