@@ -22,17 +22,20 @@ cd "$(git rev-parse --show-toplevel)"
 source tools/capture/advent/08/scene_lib.sh
 scene08_setup coda
 
+mapfile -t coda_down < <(scene08_sweep 125 0 138.08 -74.16 850 1150)
+mapfile -t coda_up < <(scene08_sweep 138.08 -74.16 125 -15 1500 2300)
 scene08_run s_coda --mode ctf --suit light --ego-team 2 --arm-item grapple \
     --spawn-xy -168375,-163277,151500 --until 7000 \
     --do look:125,0@0 --do jump@500 --do move:f:4000@500 --do jet:1500@500 \
-    --do thrust_z:u:600@500 --do throw_hold:150@740 --do look:138.08,-74.16@1150 \
+    --do thrust_z:u:600@500 --do throw_hold:150@740 "${coda_down[@]}" "${coda_up[@]}" \
+    --do jet:2000@1700 --do thrust_z:u:2000@1700 \
     --agent suit=light,team=2,x=-174488,y=-159866,z=140486,flag=1,name=thrower \
     --do 1:look:110.84,20@0 --do 1:throw_hold:150@300
 
 scene08_expect_trace s_coda "event flag thrown 1 1 2"
-scene08_expect_trace s_coda "event damage 0 0 66 environment"
-scene08_expect_trace s_coda "agent 0 2 -203137 -110640 121156 13 -38 -186 434 500 1000 2 disc_launcher_s 2 grapple 0 0 0 0 0 0 0"
-scene08_expect_trace s_coda "flag 0 1 flying 0 -211125 -111546 131441"
+scene08_expect_trace s_coda "event damage 0 0 30 environment"
+scene08_expect_trace s_coda "agent 0 2 -216224 -88733 134818 48 4 14 470 500 1000 2 disc_launcher_s 2 grapple 0 0 0 0 0 0 0"
+scene08_expect_trace s_coda "flag 0 1 dropped 0 -217965 -103967 140334"
 echo "coda: all checks pass"
 
 if [[ "${CODA_CHECKS_ONLY:-0}" == 1 ]]; then

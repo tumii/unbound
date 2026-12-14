@@ -45,7 +45,7 @@ python3 tools/capture/advent/lesson.py NN [--sections DIR] [--work DIR] [--out F
 - `segments`: each has exactly one of
   - `split`: a capture file, played over `[in_ms, out_ms)`;
   - `grid`: exactly 9 tiles, each `"U"` (the logo's U, still) or `{"file", "in_ms"}` (plays `[in_ms, in_ms + duration_ms)`);
-  - `design`: a design-note card (see "Design segments"), which takes no `point`, `body`, `note`, `marks`, `pointers` or `boxes`.
+  - `design`: a design-note card (see "Design segments"), which takes no `point`, `body`, `note`, `marks`, `pointers`, `boxes` or `spotlights`.
 
   A split or grid has `point`, `body` and an optional `note` for the info panel; every kind has an optional `hold_ms`.
 - `body` and `note` are each a text, wrapped to the panel, or a list of 1 to 6 texts, each drawn as one line in order and never wrapped; a listed line wider than 328 px is refused.
@@ -53,6 +53,7 @@ python3 tools/capture/advent/lesson.py NN [--sections DIR] [--work DIR] [--out F
 - `marks` (split only, optional): a list of speed marks `{"from_ms", "to_ms", "kind", "label"}`, times in the capture's clock with `in_ms <= from_ms < to_ms <= out_ms`, each starting at or after the previous one's `to_ms`; `kind` is `fast` (two right-pointing triangles, fast-forward) or `slow` (a triangle and a bar, step); `label` is a text of at most 6 characters, e.g. `x2`, `x0.5`. While the played capture time is in `[from_ms, to_ms)` the mark shows in the video area's top-right corner; the hold never shows one.
 - `pointers` (split only, optional): 1 to 2 arrows in the info column, see "Pointers".
 - `boxes` (split only, optional): 1 to 8 outlines in the video area, see "Boxes".
+- `spotlights` (split only, optional): 1 to 4 gray-out windows with one lit rectangle each, see "Spotlights".
 - A file is a name without `/` or `\` ending in `.mp4`.
 - Every text (`kicker`, `title`, points, bodies, notes, summary keys and bodies) is printable ASCII (space to `~`) and not only spaces.
 - `summary`: 1 to 6 rows, a `key` of at most 19 characters and 520 px, a `body` of at most 52 characters and 1000 px (widths as below).
@@ -76,6 +77,15 @@ python3 tools/capture/advent/lesson.py NN [--sections DIR] [--work DIR] [--out F
 - Integers in frame pixels, inside the video area: x ≥ 0, y ≥ 0, w ≥ 8, h ≥ 8, x + w ≤ 1536, y + h ≤ 1080.
 - Times as for marks: `in_ms <= from_ms < to_ms <= out_ms` in the capture's clock. Boxes may overlap in time and space.
 - Each is a 4 px `#8fd6a0` outline (`drawbox ... t=4`), drawn after the area is padded and before the marks and the panel, shown while the played capture time is in `[from_ms, to_ms)` with hard cuts; the hold never shows one.
+
+### Spotlights
+
+`"spotlights": [{"x": 1302, "y": 1018, "w": 66, "h": 60, "from_ms": 100, "to_ms": 700}]`
+
+- One to 4 entries, in increasing time with no overlap: each `from_ms` is at least the previous entry's `to_ms` (touching is allowed).
+- Integers in frame pixels, inside the video area: x ≥ 0, y ≥ 0, w ≥ 8, h ≥ 8, x + w ≤ 1536, y + h ≤ 1080. Times as for boxes: `in_ms <= from_ms < to_ms <= out_ms` in the capture's clock.
+- While the played capture time is in `[from_ms, to_ms)`, every pixel of the 1920 × 1080 frame outside the rectangle is gray at 0.4 of its Rec.601 luma (0.299 R + 0.587 G + 0.114 B); the rectangle keeps the source pixels. The edge is hard. The panel is overlaid afterwards and never dims.
+- Drawing order: area padded to 1920 × 1080, spotlights, boxes, marks, panel. A box drawn around the lit rectangle therefore stays in colour.
 
 ### Design segments
 
