@@ -1,0 +1,240 @@
+{
+  "logo_from": "core.player",
+  "kicker": "today we learn about",
+  "title": "throwables",
+  "points": [
+    "chassis",
+    "payload",
+    "or a deployable"
+  ],
+  "summary_ms": 7000,
+  "summary": [
+    {
+      "key": "chassis",
+      "body": "impact, bouncy, sticky, mine or ground mine"
+    },
+    {
+      "key": "payload",
+      "body": "explosive, impulse, shock or rubber"
+    },
+    {
+      "key": "deployable",
+      "body": "a marker or a protector instead"
+    }
+  ],
+  "segments": [
+    {
+      "split": "c1a.mp4",
+      "in_ms": 100,
+      "out_ms": 2300,
+      "point": 1,
+      "body": [
+        "impact: bursts on hit"
+      ],
+      "note": [
+        "same arc for all"
+      ]
+    },
+    {
+      "split": "c1b.mp4",
+      "in_ms": 100,
+      "out_ms": 2900,
+      "point": 1,
+      "body": [
+        "impact: bursts on hit",
+        "bouncy: bounces, 2 s"
+      ],
+      "note": [
+        "same arc for all"
+      ]
+    },
+    {
+      "split": "c1c.mp4",
+      "in_ms": 100,
+      "out_ms": 4300,
+      "point": 1,
+      "body": [
+        "impact: bursts on hit",
+        "bouncy: bounces, 2 s",
+        "sticky: sticks, 2 s"
+      ],
+      "note": [
+        "same arc for all"
+      ]
+    },
+    {
+      "split": "c1d.mp4",
+      "in_ms": 1500,
+      "out_ms": 6100,
+      "point": 1,
+      "body": [
+        "impact: bursts on hit",
+        "bouncy: bounces, 2 s",
+        "sticky: sticks, 2 s",
+        "mine: hovers, on touch"
+      ],
+      "note": [
+        "armed after 3 s"
+      ]
+    },
+    {
+      "split": "c1e.mp4",
+      "in_ms": 1500,
+      "out_ms": 6100,
+      "point": 1,
+      "body": [
+        "impact: bursts on hit",
+        "bouncy: bounces, 2 s",
+        "sticky: sticks, 2 s",
+        "mine: hovers, on touch",
+        "ground mine: on touch"
+      ],
+      "note": [
+        "armed after 3 s"
+      ]
+    },
+    {
+      "split": "c2a_pov.mp4",
+      "in_ms": 100,
+      "out_ms": 2000,
+      "point": 2,
+      "body": [
+        "explosive: damage"
+      ],
+      "note": [
+        "capper: 20 % armour"
+      ]
+    },
+    {
+      "split": "c2a_in.mp4",
+      "in_ms": 100,
+      "out_ms": 1700,
+      "point": 2,
+      "body": [
+        "explosive: damage"
+      ],
+      "note": [
+        "capper: 20 % armour"
+      ]
+    },
+    {
+      "split": "c2b_in.mp4",
+      "in_ms": 100,
+      "out_ms": 1700,
+      "point": 2,
+      "body": [
+        "explosive: damage",
+        "impulse: pushes"
+      ],
+      "note": [
+        "capper: 40 % armour"
+      ]
+    },
+    {
+      "split": "c2c_in.mp4",
+      "in_ms": 100,
+      "out_ms": 1700,
+      "point": 2,
+      "body": [
+        "explosive: damage",
+        "impulse: pushes",
+        "shock: drains, no grab"
+      ],
+      "note": [
+        "capper: 40 % armour"
+      ]
+    },
+    {
+      "split": "c2d_tp.mp4",
+      "in_ms": 100,
+      "out_ms": 5366,
+      "point": 2,
+      "body": [
+        "explosive: damage",
+        "impulse: pushes",
+        "shock: drains, no grab",
+        "rubber: a bounce pad"
+      ],
+      "note": [
+        "lasts 5 s"
+      ],
+      "marks": [
+        {
+          "from_ms": 1500,
+          "to_ms": 3210,
+          "kind": "fast",
+          "label": "x2"
+        }
+      ]
+    },
+    {
+      "split": "c2d_pov.mp4",
+      "in_ms": 3300,
+      "out_ms": 5366,
+      "point": 2,
+      "body": [
+        "explosive: damage",
+        "impulse: pushes",
+        "shock: drains, no grab",
+        "rubber: a bounce pad"
+      ],
+      "note": [
+        "lasts 5 s"
+      ]
+    },
+    {
+      "split": "c3a_pov.mp4",
+      "in_ms": 300,
+      "out_ms": 4816,
+      "point": 3,
+      "body": [
+        "marker: spots enemies"
+      ],
+      "note": [
+        "seen through walls"
+      ],
+      "marks": [
+        {
+          "from_ms": 1000,
+          "to_ms": 2260,
+          "kind": "fast",
+          "label": "x2"
+        }
+      ]
+    },
+    {
+      "split": "c3b_pov.mp4",
+      "in_ms": 700,
+      "out_ms": 2500,
+      "point": 3,
+      "body": [
+        "marker: spots enemies",
+        "protector: kills shells"
+      ],
+      "note": [
+        "shells, discs, grenades"
+      ],
+      "marks": [
+        {
+          "from_ms": 900,
+          "to_ms": 2400,
+          "kind": "slow",
+          "label": "x0.25"
+        }
+      ]
+    },
+    {
+      "split": "c3b_tp.mp4",
+      "in_ms": 2500,
+      "out_ms": 4883,
+      "point": 3,
+      "body": [
+        "marker: spots enemies",
+        "protector: kills shells"
+      ],
+      "note": [
+        "shells, discs, grenades"
+      ]
+    }
+  ]
+}
