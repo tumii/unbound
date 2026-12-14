@@ -101,6 +101,10 @@ inline constexpr SDL_FColor colorForProjectile(weapon::WeaponType fired_by) {
 
 // --- Weapon box palette ----------------------------------------------------
 
+/// \todo ISSUE 26-12-14-19 The boom blaster's shot barely reads, and the weapon vanishes on a dark
+/// heavy
+/// \todo ISSUE 26-12-14-20 Several weapon boxes do not read: revolver and shotgun alike, sword
+/// invisible, disc launcher covers the pack
 /// \brief The weapon box's colour per `weapon::WeaponType` -- also the HUD reload bar's and
 ///   the melee swing trail's colour for that weapon: `weapon::color(type)`, the same colour its
 ///   rounds fly in (the sword light grey, the shock baton cyan, the speed lance white, a disc
