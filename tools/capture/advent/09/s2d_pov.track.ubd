@@ -1,0 +1,5 @@
+# s2d_pov.track.ubd: scene s2d in the Clear's first person, double speed through the rise and the fall
+# (as s2d_tp), back at normal speed before the bounce off the rubber patch.
+pov     @0 0
+speed   @1500 200 ramp 200
+speed   @4700 100 ramp 200

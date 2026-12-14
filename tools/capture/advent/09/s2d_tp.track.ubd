@@ -1,0 +1,6 @@
+# s2d_tp.track.ubd: scene s2d from a fixed eye above the hill behind the Clear, looking down the slope
+# at DEEP's v+ doorway; the rubber grenade bursts on the slope, the Clear rises and falls back onto the
+# patch (double speed through the rise and the fall), and the bounce throws it through the doorway.
+pose    @0 eye 88410,254584,132000 at 106158,229326,117000 fov 70
+speed   @1500 200 ramp 200
+speed   @4700 100 ramp 200
