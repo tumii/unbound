@@ -163,8 +163,8 @@ All use config dir `generated/advent/10/config`, track `s2` and HUD `no`, record
 
 | names | scenes | size | to (recording ms) | raw length |
 |---|---|---|---|---|
-| `c2_<w>` (6) | `s2_<w>` | 1536x1080 | 2400 | to be measured |
-| `c3_<w>` (15) | `s3_<w>` | 1024x720 | 3900 | to be measured |
+| `c2_<w>` (6) | `s2_<w>` | 1536x1080 | 2400 | 2.417 s (145 frames at 60 fps) |
+| `c3_<w>` (15) | `s3_<w>` | 1024x720 | 3900 | 3.917 s (235 frames at 60 fps) |
 
 The track `s2.track.ubd` is one fixed eye at (−14000, 251000, 190000), 4.3 m over the flag's overhang, looking west at (−32000, 251000, 186500), fov 70, side-on to the line of fire: the shooter is on the right and the target on the left, both slightly above the frame's centre. The thrown light in `c2_grenade_launcher_m` leaves the frame between 750 and 1000.
 
@@ -174,4 +174,14 @@ Played spans for L-10-asm (capture ms, from `in_ms` for `duration_ms`):
 
 ## Stills
 
-Not yet taken (they need the captures). Planned (raw ms = recording ms, no speed keys): `c2_disc_launcher_m` 600, `c2_grenade_launcher_m` 800, `c2_chaingun_m` 1500, `c2_imploder_m` 1130, `c2_shuriken_launcher_m` 600, `c3_disc_launcher_l` 590, `c3_thumper` 700. If a suit is cut by the frame edge in a still, the pose's `fov 70` becomes `fov 80`.
+Taken from the capture's frame directory; frames at 60 fps, raw ms = recording ms (no speed keys). Shooter on the right, target on the left; neither is cut by the frame edge in any still, so no framing fallback was needed (`fov 70` stands). The captures' impact frames lie one frame after the two stills that sit at the hit time (the scene times are 10 ms later than the recording times), so those two show the round on its last frame before the hit.
+
+| capture | raw | frame | shows |
+|---|---|---|---|
+| `c2_disc_launcher_m` | 600 | 36 | the disc, a blue glow, one frame before it hits the standing light at the edge |
+| `c2_grenade_launcher_m` | 800 | 48 | the shell's yellow burst dome at the edge, the light thrown up and left above it, the shooter's orange tracer line |
+| `c2_chaingun_m` | 1500 | 90 | the shooter's yellow tracer line to the light, which is still standing at the edge |
+| `c2_imploder_m` | 1130 | 68 | the red bolt's tracer line and red glow at the light, one frame before the implosion; the light still standing |
+| `c2_shuriken_launcher_m` | 600 | 36 | the shuriken's tracer line to the standing light, one frame before the hit, no blast |
+| `c3_disc_launcher_l` | 590 | 35 | the medium (shield bubble up) with the disc's blue glow and tracer from the heavy, one frame before the burst, both in the 1024x720 frame |
+| `c3_thumper` | 700 | 42 | the thumper's orange tracer and shell at the medium (shield bubble up), one frame before the burst |
