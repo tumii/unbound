@@ -458,6 +458,7 @@ inline constexpr SDL_FColor k_mine_alert_color{1.0f, 0.12f, 0.12f, 1.0f};  // re
 inline constexpr double k_mine_core_radius_scale = 0.5;
 inline constexpr double k_mine_core_cap_half_thickness_mm = 8.0;
 
+// ISSUE 26-12-14-11 the shock payload is the same cyan as CORE's emissive
 /// \brief A `k_mine` deployable's payload core colour: `opaqueSdlColor(payloadColor(payload))`
 ///   (`unbound/common/weapon/projectile_palette.hpp`) -- explosive red, kinetic orange or
 ///   `k_shock_color` cyan, drawn at `k_mine_core_radius_scale` of the mine's own radius, ON TOP of

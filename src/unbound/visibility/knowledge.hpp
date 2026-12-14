@@ -62,6 +62,7 @@ inline constexpr int k_vision_rays_per_agent = 4;
 [[nodiscard]] bool visionRayClear(GameMap const& map, Vec3<double> const& from_mm,
                                   Vec3<double> const& to_mm);
 
+// ISSUE 26-12-14-09 a marked enemy shows only the knowledge tag a remembered enemy also gets
 /// \brief Ids of the enemies a laser of `side` rests on in `world`, ascending, no duplicates.
 /// \detail (a) every non-subject agent with `armor > 0`: its `look.laser_mark`; (b) every
 ///   `k_marker_turret` deployable with `hitpoints > 0`, `marked_agent` set and belonging to the
