@@ -343,6 +343,8 @@ TEST(VoiceCallTextTest, TheDocumentedExamples) {
               "Enemy capper incoming in 45 seconds!");
     EXPECT_EQ(voiceCallText(argsCall(L::k_capper_incoming, D::k_none, D::k_none, 0)),
               "Enemy capper incoming!");
+    EXPECT_EQ(voiceCallText(argsCall(L::k_grab_time, D::k_none, D::k_none, 4)), "Grabbing in 20s");
+    EXPECT_EQ(voiceCallText(argsCall(L::k_grab_time, D::k_none, D::k_none, 0)), "Grabbing!");
 }
 
 TEST(VoiceCallTextTest, ALineWithoutArgumentsGivesItsTextUnchanged) {
@@ -408,6 +410,97 @@ TEST(VoiceCallTextTest, EveryDirectionBearingLineShowsEachDirectionsWord) {
                     EXPECT_NE(voiceCallText(c).find(voiceDirectionWord(d)), std::string::npos)
                         << i << " direction2: " << voiceCallText(c);
                 }
+            }
+        }
+    }
+}
+
+// ---- k_grab_time ------------------------------------------------------------------------------
+
+TEST(VoiceGrabTimeTest, IsATimedLineWithoutDirections) {
+    EXPECT_EQ(voiceLineDescription(L::k_grab_time).shape, VoiceArgShape::k_time);
+    for (std::uint8_t step = 0; step <= k_voice_time_steps; ++step) {
+        expectWellFormed(argsCall(L::k_grab_time, D::k_none, D::k_none, step), true, "step");
+    }
+    expectWellFormed(argsCall(L::k_grab_time, D::k_none, D::k_none, k_voice_time_steps + 1), false,
+                     "step max + 1");
+    expectWellFormed(argsCall(L::k_grab_time, D::k_front, D::k_none, 1), false, "direction");
+    expectWellFormed(argsCall(L::k_grab_time, D::k_none, D::k_back, 1), false, "direction2");
+}
+
+TEST(VoiceGrabTimeTest, AllowedForTheCapperOnly) {
+    VoiceCall const call = argsCall(L::k_grab_time, D::k_none, D::k_none, 4);
+    EXPECT_TRUE(voiceCallAllowed(call, PlayerRole::k_capper));
+    for (PlayerRole const role : {PlayerRole::k_offense, PlayerRole::k_defense,
+                                  PlayerRole::k_on_flag, PlayerRole::k_flex}) {
+        EXPECT_FALSE(voiceCallAllowed(call, role)) << static_cast<int>(role);
+    }
+    EXPECT_FALSE(voiceCallAllowed(call, std::nullopt));
+}
+
+// ---- voiceGrabCallSeconds ---------------------------------------------------------------------
+
+// The three grab lines, each well formed with its own directions (route: two different ones).
+std::vector<VoiceCall> grabCalls(std::uint8_t step) {
+    return {argsCall(L::k_grab_route, D::k_front, D::k_back, step),
+            argsCall(L::k_grab_route, D::k_west, D::k_east, step),
+            argsCall(L::k_grab_exit, D::k_left, D::k_none, step),
+            argsCall(L::k_grab_time, D::k_none, D::k_none, step)};
+}
+
+TEST(VoiceGrabCallSecondsTest, AGrabCallAtStepNGivesNTimesTheStepLength) {
+    for (std::uint8_t step = 1; step <= k_voice_time_steps; ++step) {
+        for (VoiceCall const& call : grabCalls(step)) {
+            EXPECT_EQ(voiceGrabCallSeconds(call),
+                      std::optional<std::int64_t>{std::int64_t{step} * k_voice_time_step_s})
+                << static_cast<int>(call.line) << " step " << int{step};
+        }
+    }
+}
+
+TEST(VoiceGrabCallSecondsTest, StepZeroAndStepPastTheMaximumGiveNullopt) {
+    for (std::uint8_t const step :
+         {std::uint8_t{0}, static_cast<std::uint8_t>(k_voice_time_steps + 1)}) {
+        for (VoiceCall const& call : grabCalls(step)) {
+            EXPECT_EQ(voiceGrabCallSeconds(call), std::nullopt)
+                << static_cast<int>(call.line) << " step " << int{step};
+        }
+    }
+}
+
+TEST(VoiceGrabCallSecondsTest, EveryOtherLineGivesNullopt) {
+    EXPECT_EQ(voiceGrabCallSeconds(argsCall(L::k_capper_incoming, D::k_none, D::k_none, 3)),
+              std::nullopt);
+    for (std::size_t i = 0; i < k_line_count; ++i) {
+        L const line = lineAt(i);
+        if (line == L::k_grab_route || line == L::k_grab_exit || line == L::k_grab_time) continue;
+        VoiceCall call = wellFormedCall(line);
+        if (hasTime(voiceLineDescription(line).shape)) call.time_step = 3;
+        EXPECT_EQ(voiceGrabCallSeconds(call), std::nullopt) << i;
+    }
+}
+
+TEST(VoiceGrabCallSecondsTest, ALineAtCountOrAMalformedShapeGivesNullopt) {
+    VoiceCall at_count = argsCall(L::k_grab_time, D::k_none, D::k_none, 3);
+    at_count.line = L::k_count;
+    EXPECT_EQ(voiceGrabCallSeconds(at_count), std::nullopt);
+    EXPECT_EQ(voiceGrabCallSeconds(argsCall(L::k_grab_time, D::k_front, D::k_none, 3)),
+              std::nullopt);
+    EXPECT_EQ(voiceGrabCallSeconds(argsCall(L::k_grab_route, D::k_front, D::k_front, 3)),
+              std::nullopt);
+    EXPECT_EQ(voiceGrabCallSeconds(argsCall(L::k_grab_exit, D::k_none, D::k_none, 3)),
+              std::nullopt);
+}
+
+TEST(VoiceGrabCallSecondsTest, AudienceAndPlacementDoNotChangeTheResult) {
+    for (std::uint8_t const step : {std::uint8_t{0}, std::uint8_t{3}}) {
+        for (VoiceCall const& call : grabCalls(step)) {
+            std::optional<std::int64_t> const expected = voiceGrabCallSeconds(call);
+            for (VoiceCall const& variant : everyAudienceAndPlacement(call)) {
+                EXPECT_EQ(voiceGrabCallSeconds(variant), expected)
+                    << static_cast<int>(variant.line) << " audience "
+                    << static_cast<int>(variant.audience) << " placement "
+                    << static_cast<int>(variant.placement);
             }
         }
     }
