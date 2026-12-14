@@ -81,6 +81,7 @@ LINES = [
     ("our_stand_clear", "Our stand is clear."),
     ("incoming_from", "Incoming!"),
     ("will_stay_on_flag", "I will stay on flag!"),
+    ("grab_time", "Grabbing!"),
 ]
 
 
