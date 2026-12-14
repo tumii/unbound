@@ -21,7 +21,9 @@
 // heightRangeMm(map).max + k_bounds_overview_ring_height_mm -- the map-select camera looks
 // straight down (render/view_tuning.hpp's k_map_cam_pitch), exactly edge-on to a vertical face
 // (zero projected area, never rasterized there), so it needs its own flat geometry instead.
-// render() picks which one to draw from its own `overview` flag. Drawn after every opaque pass
+// render() picks which one to draw from its own `overview` flag; the in-game wall records nothing
+// when no wall can show a pixel for the fade focus (boundsGridInReach), the overview ring is always
+// drawn. Drawn after every opaque pass
 // (structures, terrain, entities): depth test on (so terrain/structures occlude it correctly) but
 // depth write off (so overlapping faces blend rather than z-fighting each other out),
 // straight-alpha blend -- the same state entity_renderer.cpp's translucent pipeline uses.
@@ -59,6 +61,25 @@ static_assert(sizeof(BoundsGridFragUniforms) == 80);
     float camera_x_mm, float camera_y_mm, float camera_z_mm, PlayBoundsMm const& bounds,
     double draw_distance_mm);
 
+/// \brief Slack added to the draw distance before the in-game boundary wall is skipped, in world
+///   millimetres: covers the circle wall's chords lying inside the circle and float rounding in
+///   the shader (engineering choice).
+inline constexpr double k_bounds_grid_reach_margin_mm = 1000.0;
+
+/// \brief True when the in-game boundary wall of `bounds` may show any pixel for a fade focus at
+///   plan-view (focus_x_mm, focus_y_mm) and draw distance `draw_distance_mm`: `draw_distance_mm >
+///   0` and d < draw_distance_mm + k_bounds_grid_reach_margin_mm, where d is the plan-view distance
+///   from the focus to the outline of `bounds`.
+/// \detail d is unsigned and measured to the outline, not to the area: a rectangle focus inside
+///   gives the distance to its nearest side, one outside the Euclidean distance to the rectangle;
+///   a circle gives |distance to the centre - radius| (so the centre of a circle of radius r has
+///   d = r). When false, every wall fragment lies at least draw_distance_mm from the focus, where
+///   bounds_grid.frag's distance fade is exactly 0, so not drawing the wall is pixel-identical.
+///   Ignores the focus height. Pure.
+/// \pre A well-formed `bounds` (see PlayBoundsMm).
+[[nodiscard]] bool boundsGridInReach(PlayBoundsMm const& bounds, double focus_x_mm,
+                                     double focus_y_mm, double draw_distance_mm);
+
 class BoundsGridRenderer {
    public:
     /// \brief Builds both geometries of insetBounds(effectivePlayBounds(map),
@@ -91,7 +112,9 @@ class BoundsGridRenderer {
     ///   for the in-game near-camera fade (ignored when `overview`). `draw_distance_mm` is the
     ///   in-game draw distance (render::boundsGridDrawDistanceMm); when `overview` is false and it
     ///   is <= 0, nothing is recorded (no uniform push, no draw); with `overview` set it is
-    ///   ignored.
+    ///   ignored. When `overview` is false and `boundsGridInReach(inset bounds, focus_x_mm,
+    ///   focus_y_mm, draw_distance_mm)` is false, nothing is recorded either (no uniform push, no
+    ///   draw).
     void render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, float const mvp[16],
                 float focus_x_mm, float focus_y_mm, float focus_z_mm, bool overview,
                 float camera_x_mm, float camera_y_mm, float camera_z_mm, float draw_distance_mm);
