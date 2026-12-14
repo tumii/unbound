@@ -1349,6 +1349,7 @@ cc_binary(
         "//src/unbound/config:server_clamp",
         "//src/unbound/config",
         "//src/unbound/platform:paths",
+        "//src/unbound/physics:blast_push_rule",
         "//src/unbound/platform:stop_signal",
         "//src/unbound/replay:format",
         "//src/unbound/replay:recording_session",
