@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <memory>
 #include <optional>
 #include <string>
@@ -274,6 +275,49 @@ TEST_F(FrameAssemblyTest, TeamlessWatcherGetsTheTeamlessSpectatorHud) {
     begin();
     EXPECT_TRUE(m_state.teamless);
     EXPECT_EQ(&activeHudLayout(m_state, m_reload), &m_reload.teamless_spectator_hud_layout);
+}
+
+TEST_F(FrameAssemblyTest, TeamlessIsTrueOnlyWithoutNumberedTeams) {
+    m_view->team_count = 0;
+    begin();
+    EXPECT_TRUE(m_state.teamless);
+    m_view->team_count = 2;
+    begin();
+    EXPECT_FALSE(m_state.teamless);
+    m_view->team_count = 4;
+    begin();
+    EXPECT_FALSE(m_state.teamless);
+}
+
+TEST_F(FrameAssemblyTest, SpectatorHudLayoutIsTheTeamlessOneOnlyWhileTeamless) {
+    m_session.replay_mode = true;
+    m_view->team_count = 0;
+    begin();
+    EXPECT_EQ(&spectatorHudLayout(m_state, m_reload), &m_reload.teamless_spectator_hud_layout);
+    m_view->team_count = 2;
+    begin();
+    EXPECT_EQ(&spectatorHudLayout(m_state, m_reload), &m_reload.spectator_hud_layout);
+    EXPECT_EQ(&activeHudLayout(m_state, m_reload), &m_reload.spectator_hud_layout);
+}
+
+TEST_F(FrameAssemblyTest, TeamlessHiddenSpectatorHudIsEmpty) {
+    m_view->team_count = 0;
+    m_reload.teamless_spectator_hud_layout =
+        render::teamlessSpectatorLayout(m_reload.spectator_hud_layout);
+    m_view->local.has_body = false;
+    m_view->local.bodiless_kind = ui::BodilessKind::k_watching;
+    begin();
+    m_state.hud_hidden = true;
+    render::HudLayout const& active = activeHudLayout(m_state, m_reload);
+    EXPECT_TRUE(active.elements.empty());
+}
+
+TEST_F(FrameAssemblyTest, TeamlessPlayerWithABodyKeepsThePlayerHud) {
+    m_view->team_count = 0;
+    m_view->local.has_body = true;
+    begin();
+    EXPECT_FALSE(m_state.spectator_hud_active);
+    EXPECT_EQ(&activeHudLayout(m_state, m_reload), &m_reload.hud_layout);
 }
 
 TEST_F(FrameAssemblyTest, FunnelOwedBodilessPlayerKeepsThePlayerHud) {
@@ -1308,6 +1352,26 @@ TEST_F(FollowHudTest, AWatcherInFreelookKeepsTheSpectatorLayout) {
     expectSpectatorLayout(assemble(), "freelook");
 }
 
+TEST_F(FollowHudTest, ATeamlessWatcherInFreelookGetsTheTeamlessSpectatorLayout) {
+    m_view->team_count = 0;
+    watcher();
+    begin();
+    following(ui::FollowView::k_freelook);
+    FrameAssembly const a = assemble();
+    EXPECT_FALSE(m_state.follow_hud_active);
+    EXPECT_EQ(a.hud.layout, &m_reload.teamless_spectator_hud_layout);
+    EXPECT_TRUE(a.hud.spectator_layout);
+    EXPECT_EQ(&activeHudLayout(m_state, m_reload), &m_reload.teamless_spectator_hud_layout);
+}
+
+TEST_F(FollowHudTest, ATeamlessWatcherInFirstPersonGetsThePlayerLayout) {
+    m_view->team_count = 0;
+    watcher();
+    begin();
+    following(ui::FollowView::k_first);
+    expectPlayerLayout(assemble(), "teamless first");
+}
+
 TEST_F(FollowHudTest, AReplayInFirstPersonGetsThePlayerLayout) {
     m_session.replay_mode = true;
     m_view->local.has_body = true;
@@ -1893,6 +1957,67 @@ TEST_F(FrameAssemblyTest, SmokeZeroBoundsGridDistanceReachesTheFrameScene) {
     m_config.bounds_grid_distance_m = 0;
     begin();
     EXPECT_EQ(buildAssembledScene(assemble(), ColorPalette{}).bounds_grid_distance_m, 0);
+}
+
+// -- smoke: a teamless replay lists every player in one list ------------------------------------
+
+// A replay with two agents and their stats rows, the HUD reloaded from the default config the
+// way the app builds it; `teams` decides the session's team count and the agents' teams.
+class TeamlessReplaySmokeTest : public FrameAssemblyTest {
+   protected:
+    void replayWith(std::uint8_t team_count, std::uint8_t team_a, std::uint8_t team_b) {
+        char const* tmp = std::getenv("TEST_TMPDIR");
+        m_reload = makeHotReloadState(GameConfig{}, tmp != nullptr ? tmp : ".", m_in.now_ns);
+        m_session.replay_mode = true;
+        m_view->team_count = team_count;
+        PlayerState a = bot(7, suit::SuitType::k_light);
+        PlayerState b = bot(8, suit::SuitType::k_heavy);
+        a.spawn.team_id = team_a;
+        b.spawn.team_id = team_b;
+        a.live.vitals.armor = 500;
+        b.live.vitals.armor = 500;
+        m_view->others =
+            std::make_shared<std::vector<PlayerState> const>(std::vector<PlayerState>{a, b});
+        PlayerScore sa;
+        sa.agent_id = 7;
+        PlayerScore sb;
+        sb.agent_id = 8;
+        m_view->stats =
+            std::make_shared<std::vector<PlayerScore> const>(std::vector<PlayerScore>{sa, sb});
+        begin();
+    }
+
+    static bool lists(std::vector<render::SpectatorRow> const& rows, std::uint64_t id) {
+        return std::ranges::any_of(
+            rows, [id](render::SpectatorRow const& r) { return r.agent_id == id; });
+    }
+};
+
+TEST_F(TeamlessReplaySmokeTest, SmokeATeamlessReplayListsBothPlayersInTheOneEnabledList) {
+    replayWith(0, 0, 0);
+    FrameAssembly const a = assemble();
+    EXPECT_EQ(a.hud.layout, &m_reload.teamless_spectator_hud_layout);
+    ASSERT_NE(a.hud.spectator_rows, nullptr);
+    EXPECT_TRUE(lists(*a.hud.spectator_rows, 7));
+    EXPECT_TRUE(lists(*a.hud.spectator_rows, 8));
+
+    std::vector<render::HudElement const*> enabled_lists;
+    for (render::HudElement const& e : a.hud.layout->elements) {
+        if (e.type == render::HudElementType::k_player_list && e.enabled) {
+            enabled_lists.push_back(&e);
+        }
+    }
+    ASSERT_EQ(enabled_lists.size(), 1U);
+    std::vector<render::SpectatorRow> const shown =
+        render::rowsForTeam(*a.hud.spectator_rows, enabled_lists[0]->team);
+    EXPECT_TRUE(lists(shown, 7));
+    EXPECT_TRUE(lists(shown, 8));
+}
+
+TEST_F(TeamlessReplaySmokeTest, SmokeATwoTeamReplayDrawsTheParsedLayout) {
+    replayWith(2, 1, 2);
+    FrameAssembly const a = assemble();
+    EXPECT_EQ(a.hud.layout, &m_reload.spectator_hud_layout);
 }
 
 }  // namespace
