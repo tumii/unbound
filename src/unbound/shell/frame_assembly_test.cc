@@ -93,6 +93,7 @@ class FrameAssemblyTest : public ::testing::Test {
         m_in.display_height = k_h;
         m_in.held_keys.assign(512, false);
         m_view = std::make_shared<SessionView>();
+        m_view->team_count = 2;
         m_in.view = m_view;
         m_context.match = &m_match;
         m_reload.spectator_hud_layout.elements = {
@@ -258,11 +259,21 @@ TEST_F(FrameAssemblyTest, PlayerWithABodyGetsThePlayerHud) {
 }
 
 TEST_F(FrameAssemblyTest, WatcherGetsTheSpectatorHud) {
+    m_view->team_count = 2;
     m_view->local.has_body = false;
     m_view->local.bodiless_kind = ui::BodilessKind::k_watching;
     begin();
     EXPECT_TRUE(m_state.spectator_hud_active);
     EXPECT_EQ(&activeHudLayout(m_state, m_reload), &m_reload.spectator_hud_layout);
+}
+
+TEST_F(FrameAssemblyTest, TeamlessWatcherGetsTheTeamlessSpectatorHud) {
+    m_view->team_count = 0;
+    m_view->local.has_body = false;
+    m_view->local.bodiless_kind = ui::BodilessKind::k_watching;
+    begin();
+    EXPECT_TRUE(m_state.teamless);
+    EXPECT_EQ(&activeHudLayout(m_state, m_reload), &m_reload.teamless_spectator_hud_layout);
 }
 
 TEST_F(FrameAssemblyTest, FunnelOwedBodilessPlayerKeepsThePlayerHud) {
@@ -1212,6 +1223,7 @@ class FollowHudTest : public FrameAssemblyTest {
 
     // Two live agents (ui::followedAgent drops a dead target).
     FollowHudTest() {
+        m_view->team_count = 2;
         PlayerState a = bot(k_followed, suit::SuitType::k_light);
         PlayerState b = bot(6, suit::SuitType::k_heavy);
         a.live.vitals.armor = 500;
