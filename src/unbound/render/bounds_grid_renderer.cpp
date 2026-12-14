@@ -243,11 +243,35 @@ BoundsGridRenderer::~BoundsGridRenderer() {
     if (m_index_buffer != nullptr) SDL_ReleaseGPUBuffer(m_device, m_index_buffer);
 }
 
+bool boundsGridInReach(PlayBoundsMm const& bounds, double focus_x_mm, double focus_y_mm,
+                       double draw_distance_mm) {
+    if (draw_distance_mm <= 0.0) return false;
+    double distance_mm = 0.0;
+    if (bounds.shape == PlayBoundsShape::k_circle) {
+        distance_mm =
+            std::abs(std::hypot(focus_x_mm - bounds.center_x_mm, focus_y_mm - bounds.center_y_mm) -
+                     bounds.radius_mm);
+    } else if (boundsContain(bounds, focus_x_mm, focus_y_mm)) {
+        distance_mm = std::min({focus_x_mm - bounds.min_x_mm, bounds.max_x_mm - focus_x_mm,
+                                focus_y_mm - bounds.min_y_mm, bounds.max_y_mm - focus_y_mm});
+    } else {
+        distance_mm =
+            std::hypot(std::max({bounds.min_x_mm - focus_x_mm, 0.0, focus_x_mm - bounds.max_x_mm}),
+                       std::max({bounds.min_y_mm - focus_y_mm, 0.0, focus_y_mm - bounds.max_y_mm}));
+    }
+    return distance_mm < draw_distance_mm + k_bounds_grid_reach_margin_mm;
+}
+
 void BoundsGridRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass,
                                 float const mvp[16], float focus_x_mm, float focus_y_mm,
                                 float focus_z_mm, bool overview, float camera_x_mm,
                                 float camera_y_mm, float camera_z_mm, float draw_distance_mm) {
     if (!overview && draw_distance_mm <= 0.0f) return;
+    if (!overview && !boundsGridInReach(m_inset_bounds, static_cast<double>(focus_x_mm),
+                                        static_cast<double>(focus_y_mm),
+                                        static_cast<double>(draw_distance_mm))) {
+        return;
+    }
     DrawRange const& range = overview ? m_overview : m_tall;
     if (m_pipeline == nullptr || range.num_indices == 0) return;
 
