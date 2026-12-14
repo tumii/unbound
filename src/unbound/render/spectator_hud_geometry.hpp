@@ -163,6 +163,17 @@ struct SpeedDialLayout {
 [[nodiscard]] std::vector<SpectatorRow> rowsForTeam(std::vector<SpectatorRow> const& rows,
                                                     std::uint8_t team);
 
+/// \brief The spectator layout of a teamless session (every player on team 0): `layout` with its
+///   `player_list` elements reduced to one list of every player.
+/// \detail Let L be the last element of `layout.elements` (in order) with `type ==
+///   HudElementType::k_player_list` and `enabled == true`. In the result, L has `team = 0`,
+///   `team_bg = false` and `team_border = false`, every other field as in `layout`; every other
+///   `k_player_list` element has `enabled = false`, every other field as in `layout`; every other
+///   element is equal to its input. The result has the same number of elements in the same order,
+///   and `errors` equal to `layout.errors`. With no enabled `k_player_list` the result equals
+///   `layout`. Pure.
+[[nodiscard]] HudLayout teamlessSpectatorLayout(HudLayout const& layout);
+
 /// \brief How many rows a `player_list` at `rect` lays out: `floor(rect.h / row_h) - 1` with
 ///   `row_h = font_px * k_player_row_height_em` (the title band takes one), 0 when `rect.h <
 ///   2 * row_h` or `font_px <= 0`. Equals `playerListRows(rect, font_px, n).size()` for any

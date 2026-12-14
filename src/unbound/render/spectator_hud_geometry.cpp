@@ -240,6 +240,31 @@ std::vector<SpectatorRow> shownListRows(std::vector<SpectatorRow> const& rows, s
     return listed;
 }
 
+HudLayout teamlessSpectatorLayout(HudLayout const& layout) {
+    HudLayout result = layout;
+    HudElement* promoted = nullptr;
+    for (HudElement& e : result.elements) {
+        if (e.type != HudElementType::k_player_list) {
+            continue;
+        }
+        if (e.enabled) {
+            promoted = &e;
+        }
+    }
+    if (promoted == nullptr) {
+        return result;
+    }
+    for (HudElement& e : result.elements) {
+        if (e.type == HudElementType::k_player_list && &e != promoted) {
+            e.enabled = false;
+        }
+    }
+    promoted->team = 0;
+    promoted->team_bg = false;
+    promoted->team_border = false;
+    return result;
+}
+
 std::vector<SpectatorRow> rowsForTeam(std::vector<SpectatorRow> const& rows, std::uint8_t team) {
     std::vector<SpectatorRow> out;
     std::ranges::copy_if(rows, std::back_inserter(out),
