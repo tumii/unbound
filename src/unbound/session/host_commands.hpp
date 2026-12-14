@@ -127,13 +127,9 @@ struct HostCommandOutcome {
 ///     - for a roster bot, its entry is erased, `host.kickAgent(agent_id)` runs (its result
 ///       ignored), and one bot of the same suit is added with requested team `team` under a
 ///       newly minted id; the roster size is unchanged and no flag is set.
-///   - RecordCommand{action, fidelity}:
-///     - k_start gives "recording to <name>" (`replay.start(fidelity, nowUnixSeconds())`), or
-///       "recording failed: <what>" when that throws a std::exception;
-///     - k_stop gives "saved <name>" when `replay.stop()` returned a name, else (nothing was
-///       recording) no line.
-///     A line is printed as "[<log_tag>] <line>" and sent privately (chat-sanitized) to the
-///     sender.
+///   - RecordCommand{action, fidelity}: `runRecordCommand(replay, command)`; a non-empty line is
+///     printed as "[<log_tag>] <line>" and sent privately (chat-sanitized) to the sender, an
+///     empty one (k_stop while nothing was recording) is not.
 ///   - ForfeitCommand: `host.requestForfeit(agent_id)` (result ignored). ReadyCommand:
 ///     `host.toggleReady(agent_id)`. ForceReadyCommand: `host.forceReady(agent_id)`. No flag is
 ///     set.

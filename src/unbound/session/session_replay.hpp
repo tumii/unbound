@@ -2,13 +2,14 @@
 
 #pragma once
 
-// The recording threads' replay helpers: the replay key action and its client chat line, the map
-// start, the client viewer and the Unix-seconds stamp.
+// The recording threads' replay helpers: the replay key action and its client chat line, the
+// `/record` command, the map start, the client viewer and the Unix-seconds stamp.
 
 #include <cstdint>
 #include <string>
 
 #include "src/unbound/replay/recording_session.hpp"
+#include "src/unbound/server/server_command.hpp"
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/world/chat.hpp"
 
@@ -26,6 +27,15 @@ namespace unbound {
 /// \pre `replay.beginMap` was called.
 [[nodiscard]] std::string runReplayRequest(replay::RecordingSession& replay,
                                            ReplayRequestKind kind);
+
+/// \brief Runs one accepted `/record` command and returns the line reporting it.
+/// \detail k_start: `replay.start(command.fidelity, nowUnixSeconds())` -> "recording to <name>", or
+///   "recording failed: <what>" when that throws a std::exception. k_stop: `replay.stop()` ->
+///   "saved <name>", or "" when nothing was recording. A non-empty line is chat-sanitized like
+///   runReplayRequest's.
+/// \pre `replay.beginMap` was called.
+[[nodiscard]] std::string runRecordCommand(replay::RecordingSession& replay,
+                                           RecordCommand const& command);
 
 /// \brief A joined client's answer to one replay key press, as the local chat line it shows.
 /// \detail With `map_begun`, the line is runReplayRequest(replay, kind) (a failure included, e.g.

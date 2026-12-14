@@ -184,20 +184,10 @@ HostCommandOutcome executeHostCommand(HostCommandTarget& target, PendingCommand 
                     addRosterBots(target, {BotEntry{0, command.team, suit}});
                 }
             } else if constexpr (std::is_same_v<Command, RecordCommand>) {
-                std::string line;
-                if (command.action == RecordCommand::Action::k_start) {
-                    try {
-                        line = "recording to " +
-                               target.replay.start(command.fidelity, nowUnixSeconds());
-                    } catch (std::exception const& e) {
-                        line = std::string("recording failed: ") + e.what();
-                    }
-                } else if (std::optional<std::string> const saved = target.replay.stop()) {
-                    line = "saved " + *saved;
-                }
+                std::string const line = runRecordCommand(target.replay, command);
                 if (!line.empty()) {
                     std::printf("[%s] %s\n", target.log_tag, line.c_str());
-                    std::array<std::string, 1> const lines{sanitizeChatText(line)};
+                    std::array<std::string, 1> const lines{line};
                     target.host.deliverPrivateChat(pending.from_agent, lines);
                 }
             } else if constexpr (std::is_same_v<Command, ForfeitCommand>) {
