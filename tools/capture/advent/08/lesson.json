@@ -254,29 +254,6 @@
       ]
     },
     {
-      "split": "c3a_pov.mp4",
-      "in_ms": 100,
-      "out_ms": 2499,
-      "point": 3,
-      "body": [
-        "arm key:",
-        "select weapon"
-      ],
-      "note": [
-        "equip any light weapon"
-      ],
-      "boxes": [
-        {
-          "x": 1318,
-          "y": 1032,
-          "w": 34,
-          "h": 32,
-          "from_ms": 300,
-          "to_ms": 1300
-        }
-      ]
-    },
-    {
       "split": "c3a.mp4",
       "in_ms": 100,
       "out_ms": 3999,
@@ -292,7 +269,7 @@
     {
       "split": "c3b_pov.mp4",
       "in_ms": 100,
-      "out_ms": 8300,
+      "out_ms": 7700,
       "point": 3,
       "body": [
         "arm key:",
@@ -303,26 +280,8 @@
       ],
       "marks": [
         {
-          "from_ms": 300,
-          "to_ms": 750,
-          "kind": "fast",
-          "label": "x2"
-        },
-        {
-          "from_ms": 1484,
-          "to_ms": 2235,
-          "kind": "fast",
-          "label": "x2"
-        },
-        {
-          "from_ms": 3168,
-          "to_ms": 3819,
-          "kind": "fast",
-          "label": "x2"
-        },
-        {
-          "from_ms": 4952,
-          "to_ms": 5453,
+          "from_ms": 2200,
+          "to_ms": 4284,
           "kind": "fast",
           "label": "x2"
         }
