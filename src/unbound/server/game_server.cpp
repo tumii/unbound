@@ -128,6 +128,7 @@ void GameServer::resetWorld(GameMap map, WorldState initial) {
     m_late_actions_applied = 0;
     m_actions_rejected = 0;
     m_voice_rate.clear();
+    m_grab_calls.clear();
     m_stats.clear();
     m_match_stats = MatchStatsTracker{};
     m_map_table_summarized = false;
@@ -494,7 +495,16 @@ GameServer::VoiceAdmission GameServer::admitVoiceCall(std::uint64_t speaker, Voi
     std::int64_t const wait_ns = voiceRateWaitNs(rate, now_ns);
     if (wait_ns > 0) return {VoiceAdmissionKind::k_rate_limited, wait_ns};
     recordVoiceLine(rate, now_ns);
+    if (std::optional<std::int64_t> const seconds = voiceGrabCallSeconds(call)) {
+        m_grab_calls[speaker] = m_world.tick + fromNanos(*seconds * 1'000'000'000);
+    }
     return {VoiceAdmissionKind::k_said, 0};
+}
+
+std::optional<TickPoint> GameServer::grabCallZero(std::uint64_t speaker) const {
+    auto const it = m_grab_calls.find(speaker);
+    if (it == m_grab_calls.end()) return std::nullopt;
+    return it->second;
 }
 
 bool GameServer::voiceReaches(VoiceDelivery const& delivery, std::uint64_t viewer) const {
@@ -1048,11 +1058,14 @@ WorldState const& GameServer::tick(WorldStepTiming* timing_out,
             for (auto const& [id, record] : m_roles) roles[id] = record.role;
         }
         m_flag_denials = findFlagDenials(m_map, m_world, next, events, m_match);
-        foldMatchStatsStep(m_match_stats,
-                           StatsStepInputs{m_world, next, events, m_match,
-                                           with_roles ? &roles : nullptr, m_spots, m_flag_denials});
+        foldMatchStatsStep(m_match_stats, StatsStepInputs{m_world, next, events, m_match,
+                                                          with_roles ? &roles : nullptr, m_spots,
+                                                          m_flag_denials, &m_grab_calls});
     } else {
         m_flag_denials.clear();
+    }
+    for (FlagEvent const& flag : events.flags) {
+        if (flag.kind == FlagEventKind::k_grabbed) m_grab_calls.erase(flag.agent);
     }
     m_world = std::move(next);
     for (FireEvent const& fire : events.fires) {
@@ -1149,6 +1162,7 @@ WorldState const& GameServer::tick(WorldStepTiming* timing_out,
             for (auto& row : m_stats) row.second = PlayerStats{};
         }
         clearStatsLivesAndWindows(m_match_stats.memory);
+        m_grab_calls.clear();
     }
     m_match_summaries.clear();
     for (MatchEventData& event : m_match_events) {
