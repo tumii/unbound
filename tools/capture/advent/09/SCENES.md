@@ -110,19 +110,32 @@ All 1536x1080, config dir `generated/advent/09/config`.
 
 | name | scene | track | recording ms | HUD | raw length |
 |---|---|---|---|---|---|
-| `c2a_pov` | `s2a` | `pov` | 2300–4300 | `keys` | not yet measured |
-| `c2a_in` | `s2a` | `s2_in` | 2800–4500 | `no` | not yet measured |
-| `c2b_pov` | `s2b` | `pov` | 2300–4300 | `keys` | not yet measured |
-| `c2b_in` | `s2b` | `s2_in` | 2800–4500 | `no` | not yet measured |
-| `c2c_pov` | `s2c` | `pov` | 2300–4300 | `keys` | not yet measured |
-| `c2c_in` | `s2c` | `s2_in` | 2800–4500 | `no` | not yet measured |
-| `c2d_pov` | `s2d` | `s2d_pov` | 0–7000 | `keys` | not yet measured |
-| `c2d_tp` | `s2d` | `s2d_tp` | 0–7000 | `no` | not yet measured |
+| `c2a_pov` | `s2a` | `pov` | 2300–4300 | `keys` | 2.017 s |
+| `c2a_in` | `s2a` | `s2_in` | 2800–4500 | `no` | 1.717 s |
+| `c2b_pov` | `s2b` | `pov` | 2300–4300 | `keys` | 2.017 s |
+| `c2b_in` | `s2b` | `s2_in` | 2800–4500 | `no` | 1.717 s |
+| `c2c_pov` | `s2c` | `pov` | 2300–4300 | `keys` | 2.017 s |
+| `c2c_in` | `s2c` | `s2_in` | 2800–4500 | `no` | 1.717 s |
+| `c2d_pov` | `s2d` | `s2d_pov` | 0–7000 | `keys` | 5.383 s |
+| `c2d_tp` | `s2d` | `s2d_tp` | 0–7000 | `no` | 5.383 s |
 
 `s2_in` is a fixed eye in the stand's open centre at local (3.5, −3.5), 6.2 m over the floor (eye 133956,218473,117000), looking at 124095,218393,111500, fov 70: the view points at local azimuth 120.5° and 29° down; the doorway is 19° right of centre, the burst 16° right, the flag 15° left, and the HoF outside the frame on the left. The capper comes down the corridor toward the camera and leaves on the left after the flag. It serves 2a, 2b and 2c, so those clips differ only in the payload. In the `pov` captures the burst (recording 3740) falls at raw 1440, in the `in` captures at raw 940.
 
-`s2d_tp` is a fixed eye above the hill behind the Clear at local (12, 54), z 132 m (eye 88410,254584,132000), looking down the slope at local (−1, 26), z 117 m, fov 70. `s2d_pov` is the Clear's first person. Both play recording 1500–4900 (the rise and the fall) at double speed and are back at 100 % before the bounce (recording 5150): expected raw length 1500 + 133 + 1500 + 133 + 2100 ≈ 5370 ms, bounce at raw about 3520, doorway crossing at raw about 4820.
+`s2d_tp` is a fixed eye above the hill behind the Clear at local (12, 54), z 132 m (eye 88410,254584,132000), looking down the slope at local (−1, 26), z 117 m, fov 70. `s2d_pov` is the Clear's first person. Both play recording 1500–4900 (the rise and the fall) at double speed and are back at 100 % before the bounce (recording 5150): planned raw length 1500 + 133 + 1500 + 133 + 2100 ≈ 5370 ms, measured 5.383 s. The plan put the bounce at raw about 3520 and the doorway crossing at about 4820 assuming linear ramps; the ramps follow a smoothstep (`src/unbound/replay/time_remap.hpp`), and the stills at raw 4600 and 4700 already show the Clear inside the corridor, so both events fall earlier in raw time than planned.
+
+No framing fallback was applied: the `s2_in` eye is clear of geometry with the doorway in frame, and `s2d_tp` sees into the doorway over the slope.
 
 ## Stills
 
-Not yet taken: the captures need a display. To take, with `ffmpeg -ss`: `c2a_pov` 400, 640, 1440; `c2a_in` 300, 1100; `c2b_in` 1200; `c2c_in` 1300; `c2d_tp` 1200, 3520, 4600; `c2d_pov` 4700.
+Taken with `ffmpeg -ss` from the capture frames (raw ms). The green shape at the top left of the first-person frames is the HoF's mortar.
+- `c2a_pov` 400: the capper in the air over the hill, framed by the v+ doorway down the corridor, with its name tag; the flag on its stand at the right; the F badge not lit.
+- `c2a_pov` 640: the capper lower, about to come in through the doorway; the F badge lit.
+- `c2a_pov` 1440: the burst lights the corridor red, its glow on the floor behind the capper, which stands in the corridor facing the camera; the kill feed reads bot_heavy, Impact Grenade (Explosive), capper.
+- `c2a_in` 300: the capper jetting in at the top of the doorway, the flag on its stand in the foreground.
+- `c2a_in` 1100: the burst dome on the corridor floor inside the doorway and the capper breaking apart at the corridor's inner end. Misses the plan: the plan expected "no capper near the flag", but the dead capper's pieces are a couple of metres from the flag (it was at local (−1.6, 5.8) when the grenade burst, close to the open centre).
+- `c2b_in` 1200: the impulse dome (orange) in the corridor; the capper skiing past the flag on its left at the frame's lower left, the flag still on its stand.
+- `c2c_in` 1300: the capper, wrapped in the cyan overcharge glow, at the flag on its left side; the flag still on its stand; the shock's trail fading in the corridor.
+- `c2d_tp` 1200: the Clear on the ground on the hill, low in the frame, with the magenta rubber patch just ahead of it at the foot of the stand's wall; the doorway in the centre with the flag visible inside.
+- `c2d_tp` 3520: the Clear standing on the patch (magenta ring) at the foot of the wall, the jet trail's cyan column beside it.
+- `c2d_tp` 4600: the Clear already inside the corridor at its right wall, beyond the doorway. Misses the plan: the plan expected it in the air between the patch and the doorway; the smoothstep ramp brings the bounce and the crossing earlier in raw time, so the flight lies before raw 4600.
+- `c2d_pov` 4700: the view down the corridor from inside it, across the stand's centre with the flag to the opposite (v−) doorway. Misses the plan: the plan expected the v+ doorway filling the view; the Clear has already crossed it (same cause).
