@@ -321,6 +321,23 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "record_feed_test",
+    srcs = ["record_feed_test.cc"],
+    deps = [
+        ":game_server",
+        ":record_feed",
+        "//src/unbound/net:game_events",
+        "//src/unbound/net:messages",
+        "//src/unbound/testing:net_test_util",
+        "//unbound/game:player_role",
+        "//unbound/state:events",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_library(
     name = "game_host",
     srcs = ["game_host.cpp"],
