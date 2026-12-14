@@ -130,7 +130,7 @@ Trace runOf(Scenario const& r) {
 
 // B aims the disc at the floor short of A: a whole disc on the body breaks a full shield, so the
 // splash alone is what keeps run 2's shield standing (no armour reduction hides the demand).
-constexpr double k_disc_pitch_rad = -0.3;
+constexpr double k_disc_pitch_rad = -0.35;
 
 TEST(BucklerBlockSmokeTest, AFacingBucklerPaysTwiceTheHitpointsTheSwordRunLosesInEnergy) {
     Trace const run0 = runOf(
