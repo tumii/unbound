@@ -34,6 +34,10 @@ struct LoopVoiceInfo {
     std::array<double, 2> spin_levels{0.0, 0.0};
 };
 
+/// \brief The factor a non-positional k_fire one-shot (the listener's own shot) is rendered
+///   with, on top of its kind volume; every other one-shot renders at 1.
+inline constexpr float k_own_fire_gain = 0.9F;
+
 /// \brief The sound thread's whole state: one-shot and loop voices, the tape, the listener.
 ///   Pure (no SDL, no clock of its own; the caller passes now_ns); not thread-safe.
 class SoundMixer {
@@ -86,14 +90,14 @@ class SoundMixer {
     /// \brief Offers one one-shot.
     /// \detail Dropped when event.tape_epoch_ns < epochNs(); a newer epoch is adopted first (as in
     ///   setScene). Placement: isPositional(event, listener.agent_id) ? stereoGainFrom(
-    ///   spatialize(listener, event.source_position)) : StereoGain{1, 1}; audible gain = the
-    ///   spatialize gain (1 when not positional). admitOneShot with voiceClass(event.kind),
-    ///   started_ns = max(play_at_ns, cursorNs()), against the admitted voices that are not
-    ///   stopping, decides; a stolen voice stops with a 5 ms fade. An admitted voice plays
-    ///   renderRecipe(cueRecipe(event with intensity clamped to [0, 1] and rounded to 1/16)) from
-    ///   play_at_ns, reversed when event.reversed. Rendered cues are cached by
-    ///   (kind, origin, weapon, rounded intensity); the cache is cleared when it exceeds 512
-    ///   entries. A k_voice_line plays the prepared clip of event.voice_line in bank
+    ///   spatialize(listener, event.source_position, nearRadiusMm(event.kind))) : StereoGain{1, 1};
+    ///   audible gain = the spatialize gain with that near radius (1 when not positional).
+    ///   admitOneShot with voiceClass(event.kind), started_ns = max(play_at_ns, cursorNs()),
+    ///   against the admitted voices that are not stopping, decides; a stolen voice stops with a 5
+    ///   ms fade. An admitted voice plays renderRecipe(cueRecipe(event with intensity clamped to
+    ///   [0, 1] and rounded to 1/16)) from play_at_ns, reversed when event.reversed. Rendered cues
+    ///   are cached by (kind, origin, weapon, rounded intensity); the cache is cleared when it
+    ///   exceeds 512 entries. A k_voice_line plays the prepared clip of event.voice_line in bank
     ///   event.voice_bank (never a recipe, never the cue cache), backwards when event.reversed; it
     ///   is dropped when voice_bank >= k_voice_bank_count or that bank had no clip for that line,
     ///   even if another bank has one. Admission, epoch and positional rules are those of every
@@ -108,7 +112,10 @@ class SoundMixer {
     ///   pitched by dopplerFactor with their push velocity (non-positional: {1, 1}, pitch 1); loops
     ///   are placed at extrapolatePosition(source position, velocity, tape rate, cursor - scene
     ///   stamp) (k_flyby gain flybyGain of that position's distance), pitched by |tapeSpeed(rate)|
-    ///   x dopplerFactor; one-shots read at tapeSpeed(rate). Finished voices are removed. A
+    ///   x dopplerFactor; one-shots read at tapeSpeed(rate);
+    ///   positional one-shots are placed with nearRadiusMm(kind). Every one-shot sample is
+    ///   multiplied by its kind volume, and a non-positional k_fire one-shot also by
+    ///   k_own_fire_gain. Finished voices are removed. A
     ///   positional k_voice_line whose source_id names a pose of the last adopted scene is placed
     ///   at extrapolatePosition(pose.position, pose.velocity, tape rate, cursor - scene stamp) and
     ///   pitched by dopplerFactor with pose.velocity, and that becomes its last pose; without such

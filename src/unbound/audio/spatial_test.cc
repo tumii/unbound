@@ -2,6 +2,7 @@
 
 #include "src/unbound/audio/spatial.hpp"
 
+#include <algorithm>
 #include <cmath>
 
 #include "gtest/gtest.h"
@@ -48,6 +49,96 @@ TEST(StereoGainTest, CenterIsEqualPower) {
     StereoGain const g = stereoGainFrom({1.0, 0.0});
     EXPECT_NEAR(g.left, 0.70710678F, 1e-4F);
     EXPECT_NEAR(g.right, 0.70710678F, 1e-4F);
+}
+
+// ---- Near radius -------------------------------------------------------------
+
+// The listener sits at the origin facing +x; sources are placed dead ahead at `d` mm.
+double gainAt(double d, double near_mm) {
+    return spatialize({}, SoundVec3{d, 0.0, 0.0}, near_mm).gain;
+}
+
+// The documented curve: clamp to 1 within near_mm, near_mm / d beyond, times a linear taper to 0
+// over the last 40 m before 150 m.
+double documentedGain(double d, double near_mm) {
+    double const inverse = d <= near_mm ? 1.0 : near_mm / d;
+    double const taper = std::clamp((150'000.0 - d) / 40'000.0, 0.0, 1.0);
+    return inverse * taper;
+}
+
+TEST(SpatializeNearRadiusTest, GainFollowsTheDocumentedCurveForBothRadii) {
+    for (double const near_mm : {k_sound_near_mm, k_explosion_near_mm}) {
+        for (double const d : {0.0, near_mm - 1.0, near_mm, near_mm + 1.0, 20'000.0, 50'000.0,
+                               120'000.0, 140'000.0}) {
+            EXPECT_NEAR(gainAt(d, near_mm), documentedGain(d, near_mm), 1e-9)
+                << "near " << near_mm << " d " << d;
+        }
+    }
+}
+
+TEST(SpatializeNearRadiusTest, FullGainUpToTheRadiusAndInverseBeyond) {
+    EXPECT_DOUBLE_EQ(gainAt(0.0, k_explosion_near_mm), 1.0);
+    EXPECT_DOUBLE_EQ(gainAt(k_explosion_near_mm - 1.0, k_explosion_near_mm), 1.0);
+    EXPECT_LT(gainAt(k_explosion_near_mm + 1'000.0, k_explosion_near_mm), 1.0);
+    EXPECT_NEAR(gainAt(20'000.0, k_explosion_near_mm), k_explosion_near_mm / 20'000.0, 1e-9);
+    EXPECT_NEAR(gainAt(20'000.0, k_sound_near_mm), k_sound_near_mm / 20'000.0, 1e-9);
+}
+
+TEST(SpatializeNearRadiusTest, SilentAtAndBeyondTheCutoffWhateverTheRadius) {
+    for (double const near_mm : {k_sound_near_mm, k_explosion_near_mm}) {
+        EXPECT_DOUBLE_EQ(gainAt(150'000.0, near_mm), 0.0) << near_mm;
+        EXPECT_DOUBLE_EQ(gainAt(151'000.0, near_mm), 0.0) << near_mm;
+        EXPECT_DOUBLE_EQ(gainAt(400'000.0, near_mm), 0.0) << near_mm;
+    }
+}
+
+TEST(SpatializeNearRadiusTest, GainIsNonDecreasingInTheRadius) {
+    for (double const d : {0.0, 2'000.0, 5'000.0, 20'000.0, 50'000.0, 120'000.0, 150'000.0}) {
+        double prev = 0.0;
+        for (double const near_mm : {500.0, 3'000.0, 6'000.0, 10'000.0, 30'000.0}) {
+            double const g = gainAt(d, near_mm);
+            EXPECT_GE(g, prev) << "d " << d << " near " << near_mm;
+            prev = g;
+        }
+    }
+    EXPECT_GT(gainAt(20'000.0, k_explosion_near_mm), gainAt(20'000.0, k_sound_near_mm));
+}
+
+TEST(SpatializeNearRadiusTest, PanDoesNotDependOnTheRadius) {
+    ListenerPose const listener{.position = {1'000.0, -2'000.0, 0.0}, .facing_yaw = 0.7};
+    for (SoundVec3 const at :
+         {SoundVec3{20'000.0, 9'000.0, 1'000.0}, SoundVec3{-4'000.0, -30'000.0, 0.0},
+          SoundVec3{1'500.0, -2'000.0, 0.0}}) {
+        EXPECT_DOUBLE_EQ(spatialize(listener, at, k_sound_near_mm).pan,
+                         spatialize(listener, at, k_explosion_near_mm).pan);
+        EXPECT_DOUBLE_EQ(spatialize(listener, at, k_sound_near_mm).pan,
+                         spatialize(listener, at, 777.0).pan);
+    }
+}
+
+TEST(SpatializeNearRadiusTest, DefaultRadiusIsTheSoundNearRadius) {
+    ListenerPose const listener{.facing_yaw = 0.3};
+    for (double const d : {0.0, 2'000.0, 4'000.0, 20'000.0, 120'000.0, 200'000.0}) {
+        SoundVec3 const at{d, d / 3.0, 0.0};
+        Spatialization const implicit = spatialize(listener, at);
+        Spatialization const explicit_near = spatialize(listener, at, k_sound_near_mm);
+        EXPECT_DOUBLE_EQ(implicit.gain, explicit_near.gain) << d;
+        EXPECT_DOUBLE_EQ(implicit.pan, explicit_near.pan) << d;
+    }
+}
+
+TEST(NearRadiusMmTest, ExplosionHasTheExplosionRadiusEveryOtherKindTheDefault) {
+    for (SoundKind const kind :
+         {SoundKind::k_fire, SoundKind::k_explosion, SoundKind::k_melee_swing,
+          SoundKind::k_mine_armed, SoundKind::k_mine_alert, SoundKind::k_bounce,
+          SoundKind::k_hit_local, SoundKind::k_hit_confirmed, SoundKind::k_hurt, SoundKind::k_crash,
+          SoundKind::k_flag_grab, SoundKind::k_flag_drop, SoundKind::k_flag_capture,
+          SoundKind::k_hit_midair, SoundKind::k_death, SoundKind::k_kill,
+          SoundKind::k_buckler_block, SoundKind::k_hit_blocked, SoundKind::k_voice_line}) {
+        double const expected =
+            kind == SoundKind::k_explosion ? k_explosion_near_mm : k_sound_near_mm;
+        EXPECT_DOUBLE_EQ(nearRadiusMm(kind), expected) << static_cast<int>(kind);
+    }
 }
 
 // ---- Doppler -----------------------------------------------------------------
