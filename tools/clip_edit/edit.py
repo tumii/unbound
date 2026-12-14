@@ -7,8 +7,8 @@ Usage: python3 tools/clip_edit/edit.py EDIT.json OUT.mp4 [--dry-run]
 The edit list names video clips to trim (optionally sped up, silent) and still images to show,
 joined by hard cut, crossfade or fade through black, titles drawn over the joined video and an
 optional music bed mixed under the game audio. The tool validates the list, builds one ffmpeg
-command and runs it without a shell. Exit codes: 0 done, 1 ffmpeg failed,
-2 bad input.
+command and runs it without a shell. Exit codes: 0 done, 1 ffmpeg failed (its return code or
+the signal that killed it goes to stderr), 2 bad input.
 """
 
 import json
@@ -393,7 +393,12 @@ def build_command(edit: dict, out_path: pathlib.Path, font: str) -> list[str]:
     (inputs, -filter_complex graph, maps, encoder flags, -y out_path). Pure: equal inputs give
     equal argv; title text files are referenced as <out_path>.edit/title_<k>.txt, k from 0.
 
-    \\detail Inputs are one -i per clip in order, then the music file when present; an image
+    \\detail Inputs are one -i per clip in order, then the music file when present, then one more
+    -i of the same file for every video clip whose "audio" is true, in clip order; that clip's
+    audio is read from this second input and its video from the first, so the audio side of
+    the graph, which runs far ahead of the video side, never pulls later clips' video frames
+    into the graph before the video side reaches them (without the split, a long edit buffers
+    its later clips' decoded frames until memory is exhausted). An image
     clip's -i is preceded by "-loop", "1", "-framerate", "<fps>", "-t", "<length_ms as seconds,
     three decimals>". A video clip at speed_percent 100 is trimmed to in_ms..out_ms with
     setpts=PTS-STARTPTS; a sped-up clip's chain is trim=start..end,
@@ -425,6 +430,11 @@ def build_command(edit: dict, out_path: pathlib.Path, font: str) -> list[str]:
     music = edit["music"]
     if music is not None:
         argv += ["-i", music["file"]]
+    audio_input = {}
+    for k, clip in enumerate(clips):
+        if clip["audio"]:
+            audio_input[k] = len(clips) + (music is not None) + len(audio_input)
+            argv += ["-i", clip["file"]]
 
     chains = []
     frame = (
@@ -446,7 +456,8 @@ def build_command(edit: dict, out_path: pathlib.Path, font: str) -> list[str]:
             chains.append(f"[{k}:v]trim=start={start}:end={end},setpts=PTS-STARTPTS,{frame}[v{k}]")
         if clip["audio"]:
             chains.append(
-                f"[{k}:a]atrim=start={start}:end={end},asetpts=PTS-STARTPTS,aresample=48000[a{k}]"
+                f"[{audio_input[k]}:a]atrim=start={start}:end={end},"
+                f"asetpts=PTS-STARTPTS,aresample=48000[a{k}]"
             )
         else:
             chains.append(f"anullsrc=r=48000:cl=stereo,atrim=duration={length}[a{k}]")
@@ -554,11 +565,18 @@ def _run(argv):
     for k, title in enumerate(edit["titles"]):
         (text_dir / f"title_{k}.txt").write_text(title["text"], encoding="utf-8")
     result = subprocess.run(build_command(edit, out_path, font), check=False)
-    return 0 if result.returncode == 0 else 1
+    if result.returncode != 0:
+        if result.returncode < 0:
+            print(f"edit: ffmpeg killed by signal {-result.returncode}", file=sys.stderr)
+        else:
+            print(f"edit: ffmpeg exited with code {result.returncode}", file=sys.stderr)
+        return 1
+    return 0
 
 
 def main(argv: list[str]) -> int:
-    """CLI: EDIT.json OUT.mp4 [--dry-run]; returns the exit code (0, 1 ffmpeg failed, 2 bad
+    """CLI: EDIT.json OUT.mp4 [--dry-run]; returns the exit code (0, 1 ffmpeg failed with
+    `edit: ffmpeg exited with code N` or `edit: ffmpeg killed by signal N` on stderr, 2 bad
     input). Wrong argument count prints usage to stderr and returns 2.
 
     \\detail A bad, missing or unreadable edit list (messages of load_edit), a missing input file

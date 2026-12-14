@@ -123,6 +123,8 @@ def lesson_file():
 
 
 COMPOSE_BOX = (300, 300, 400, 200)
+SPOT = (400, 300, 400, 300)  # the smoke spotlight's (x, y, w, h)
+SOURCE_HEX = "d02020"  # a saturated red capture
 
 
 def compose_lesson_file():
@@ -321,6 +323,79 @@ class LessonSmokeTest(unittest.TestCase):
                 with self.subTest(side=x):
                     half = frame(work / "segment_2.mp4", 0.5, (x + 100, 640, 760, 340))
                     self.assertGreater(sum(half) / len(half), 20)
+    def test_spotlight_grays_outside_its_rectangle_within_its_window(self):
+        """A solid red split with one spotlight and a box inside its rectangle."""
+        keep = os.environ.get("LESSON_SMOKE_KEEP")
+        with contextlib.ExitStack() as stack:
+            if keep:
+                root = pathlib.Path(keep) / "spotlight"
+                root.mkdir(parents=True, exist_ok=True)
+            else:
+                root = pathlib.Path(stack.enter_context(tempfile.TemporaryDirectory()))
+            sections, work, out = root / "sections", root / "work", root / "final" / "out.mp4"
+            lessons = root / "lessons"
+            for d in (sections, work, lessons / "07"):
+                d.mkdir(parents=True, exist_ok=True)
+            make_capture(sections / "a.mp4", "1536x1080",
+                         f"drawbox=x=0:y=0:w=iw:h=ih:color=0x{SOURCE_HEX}:t=fill")
+            sx, sy, sw, sh = SPOT
+            data = {
+                "logo_from": "core.effect",
+                "kicker": "today we learn about",
+                "title": "jetting",
+                "points": ["ground effect"],
+                "segments": [
+                    {"split": "a.mp4", "in_ms": 0, "out_ms": 1800, "point": 1,
+                     "body": "higher near the floor",
+                     "boxes": [{"x": sx + 20, "y": sy + 20, "w": sw - 40, "h": sh - 40,
+                                "from_ms": 300, "to_ms": 900}],
+                     "spotlights": [{"x": sx, "y": sy, "w": sw, "h": sh,
+                                     "from_ms": 300, "to_ms": 900}]}],
+                "summary_ms": 2000,
+                "summary": [{"key": "ground effect", "body": "more lift near the floor"}],
+            }  # fmt: skip
+            (lessons / "07" / "lesson.json").write_text(json.dumps(data))
+            series = root / "series.json"
+            shutil.copyfile(SERIES, series)
+            stack.enter_context(unittest.mock.patch.object(assemble, "SERIES_PATH", series))
+            stack.enter_context(unittest.mock.patch.object(lesson, "LESSON_ROOT", lessons))
+            printed = io.StringIO()
+            with contextlib.redirect_stdout(printed):
+                code = lesson.main(["07", "--sections", str(sections), "--work", str(work),
+                                    "--out", str(out)])
+            self.assertEqual(code, 0, printed.getvalue())
+
+            segment = work / "segment_1.mp4"
+            source = [int(SOURCE_HEX[k:k + 2], 16) for k in (0, 2, 4)]
+
+            def luma(rgb):
+                return 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]
+
+            def pixel(t, x, y):
+                """The mean RGB of the 2 x 2 block at (x, y) (4:2:0 needs even crops)."""
+                raw = frame(segment, t, (x, y, 2, 2))
+                return [sum(raw[c::3]) / 4 for c in range(3)]
+
+            outside = (sx - 40, sy - 40)  # well over 8 px outside the rectangle
+            inside = (sx + 10, sy + sh // 2)  # 10 px in, 10 px left of the box outline
+            # Inside the window (300 to 900 ms of the split's clock).
+            dimmed = pixel(0.6, *outside)
+            self.assertLessEqual(max(dimmed) - min(dimmed), 10, dimmed)
+            self.assertLessEqual(luma(dimmed), luma(source) / 2, dimmed)
+            lit = pixel(0.6, *inside)
+            for got, want in zip(lit, source):
+                self.assertLessEqual(abs(got - want), 16, (lit, source))
+            # Outside the window the frame keeps the source colour.
+            for t in (0.1, 1.4):
+                with self.subTest(t=t):
+                    kept = pixel(t, *outside)
+                    for got, want in zip(kept, source):
+                        self.assertLessEqual(abs(got - want), 16, (kept, source))
+            # The panel never dims: the same inside and outside the window.
+            panel = (1536, 0, 384, 1080)
+            self.assertLess(mean_difference(frame(segment, 0.6, panel),
+                                            frame(segment, 1.4, panel)), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

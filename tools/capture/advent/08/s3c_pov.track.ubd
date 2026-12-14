@@ -1,2 +1,5 @@
-# s3c_pov.track.ubd: scene s3c in the rail light's first person, with its weapons element.
+# s3c_pov.track.ubd: scene s3c in the rail light's first person; double speed through the ski,
+# back to normal speed 0.6 s before it skis through the flag.
 pov     @0 2
+speed   @7400 200 ramp 100
+speed   @11700 100 ramp 100
