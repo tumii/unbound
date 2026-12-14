@@ -1,0 +1,84 @@
+# Video 10, point 1: the four weapon categories (scenes 1a–1d)
+
+`cats.sh` runs four scene_replay scenes in `ctf` on `ubd_stalactite_s`, checks them and writes four captures to `generated/advent/10/` (helpers in `scene_lib.sh`; `scene10_map` selects another map). `CATS_CHECKS_ONLY=1 tools/capture/advent/10/cats.sh` runs the scenes and checks and stops before the captures.
+
+## Time rule
+
+`--do` times are scene ms. In `ctf` the trace starts after the pre-roll: its first `tick` line reads 3020000000, and a world at scene time P carries `tick` (P + 3010) ms. Captures (`--capture-from/to`) and track keys take recording ms = scene ms − 10. "At P" below is scene time P.
+
+## Map frame
+
+World mm on the north (DEEP, team 2) bastion. The flag sits at (0, 237000), z 186670. The terrace spans x −98…+37 m, y 246…290 m; its floor is 186.67 m from the front edge back to y 261, falling to 183.33 m at the back. The gangway runs along y = 285 m (floor 183.33 m, ceiling 211–222 m) to the ramp head at x ≈ 217–270 m. The serpentine's top strip runs west of the terrace (y 241–249 m), with a drop of more than 30 m south of it.
+
+## Scenes
+
+The DEEP heavy "Bastion" (team 2, agent 0, the viewer) carries buckler, shotgun (slot 1), impaler S (2), disc launcher M (3) and mortar (4). Its CORE (team 1) attackers are agent 1, and agent 2 in `s1a`.
+
+- **`s1a`, large:** the Bastion stands at the terrace's back at the gangway's west end (33000, 278000) with the mortar, looks yaw 3.75, pitch 11.25 and fires at 750 east along the gangway. Two lights (Runner1, Runner2) climb the ramp and turn west onto the gangway (at 3850 and 4440). The mortar fires at 760; at 1300 the runners are still on the ramp (z 176–178 m); at 3700 the shell bursts at (218461, 283591, 184191) beside both, each takes 1000 and dies.
+- **`s1b`, medium:** the Bastion stands at the terrace's west edge (−55000, 251000) with the disc M, leading its aim on the climber, a medium walking east along the strip from (−95000, 245000). The disc fires at 5260 and hits at 5310 at (−53947, 245000): 31 projectile plus 623 explosion; the climber survives. The push throws it south-east off the strip by about 5800; at 7000 it is at (−47316, 229276), z 173.6 m, and at 9000 at (−40293, 211738), z 129.6 m, 57 m under the terrace, falling. Its fall damage comes at 10270, after the scene's end.
+- **`s1c`, small:** the Bastion stands near the terrace's front (25000, 252000) with the impaler S, leading its aim on the light (60 % armour) that runs, jumps at 500, jets and thrusts up, and fires its thumper straight down at 800 to boost up the cliff. The thumper fires at 810; the light reaches its apex of 202.5 m at 4660. The impaler rounds fire at 5510 and 5810; the first hits at 5850 (401), the second at 6070 (211) and kills the light in mid-air, about 17 m in front of the terrace edge (at 6000 it is at (43330, 228651), about 194 m).
+- **`s1d`, side arm:** the Bastion stands at (3000, 257000) facing south (yaw −90) with the disc M. The capper (light, 40 % armour, shield 0) spawns 9 m over the gangway at (−3000, 283000, 192000) and jets and dashes forward toward the flag. At 1400 the Bastion turns to it and switches to the shotgun (in hand from 1450); at 1390 the capper is 5.8 m away at 14.4 m/s. At 1710 all 8 pellets fire, six hit for 32 and one for 8, and the capper, 4.0 m away at (−1034, 256859), dies on that tick.
+
+The staged health (1c's 60 % armour, 1d's 40 % armour and zero shield) is not stated on screen.
+
+Margins (each variant reaches the same outcome): 1b fire 5000 and 5500; 1c first round 5250 and 5750, each with a second 300 ms later; 1d turn 1300 and 1500, firing 300 ms later.
+
+## Checks
+
+Before any capture each trace must hold these lines, exactly as in `cats.sh`; a failure prints `cats: scene <name>: expected '<line>'`. `s1b`'s agent line is the climber at 9000, 57 m under the terrace and falling; `s1d`'s first agent line is the Bastion holding the shotgun, its second the capper 4 m from it the tick before the blast.
+
+| scene | line |
+|---|---|
+| `s1a` | `event fire 0 0 mortar` |
+| `s1a` | `event explosion 0 0 mortar 218461 283591 184191` |
+| `s1a` | `event death 0 1` |
+| `s1a` | `event death 0 2` |
+| `s1b` | `event fire 0 0 disc` |
+| `s1b` | `event explosion 0 0 disc -54008 245567 182806` |
+| `s1b` | `event damage 0 1 623 explosion` |
+| `s1b` | `agent 1 1 -40293 211738 129601 3412 -8533 -31062 1346 0 2000 3 disc_launcher_m 4 grenade 0 0 0 0 0 0 0` |
+| `s1c` | `event fire 0 0 bolt` |
+| `s1c` | `event fire 0 1 bolt` |
+| `s1c` | `event damage 0 1 401 projectile` |
+| `s1c` | `event damage 0 1 211 projectile` |
+| `s1c` | `event death 0 1` |
+| `s1d` | `event fire 0 0 bullet_light` |
+| `s1d` | `event death 0 1` |
+| `s1d` | `agent 0 2 3000 257000 186670 0 0 0 3500 500 4000 1 shotgun 5 grenade 0 0 0 0 0 0 0` |
+| `s1d` | `agent 1 1 -1034 256859 186670 702 -8605 6 200 0 225 2 disc_launcher_s 3 grenade 0 0 0 0 0 0 0` |
+
+## Captures
+
+All use config dir `generated/advent/10/config`, size 1536x1080 and HUD `keys`.
+
+| name | scene | track | from–to (recording ms) | raw length |
+|---|---|---|---|---|
+| `c1a` | `s1a` | `s1a` | 0–4400 | 4.417 s |
+| `c1b` | `s1b` | `s1b` | 3800–7600 | 3.817 s |
+| `c1c` | `s1c` | `s1c` | 3500–6050 | about 2.567 s (expected; 3.317 s at 3500–6800 before the change below) |
+| `c1d` | `s1d` | `s1d` | 0–2400 | 3.200 s (slowed) |
+
+- `s1a`: over the Bastion's right shoulder, then at rec 1300 a cut to a fov-20 telephoto from (40000, 283000, 190000) down the gangway at the burst point; Runner1 comes into sight from about 2900, Runner2 from about 3500.
+- `s1b`: a fixed eye over the drop east of the strip at (−20000, 232000, 193000), looking west; the climber is thrown off the strip and falls toward the frame's lower left.
+- `s1c`: over the Bastion's right shoulder, its view yaw following the light.
+- `s1d`: a fixed eye south-west of the Bastion at (−4000, 249000, 188500), 1.8 m over the flag's overhang, slowed to 10 % from rec 1350 (ramp 40) back to 100 % at rec 1460 (ramp 40). Its 10 % stretch, as L-10-asm's `slow` mark needs it, runs from raw frame 89 (1483 ms at 60 fps), the first with the Bastion turned to the capper, to raw frame 118 (about 1967 ms), the frame after the draw (done at rec 1440, about 500 raw ms after the turn at 10 %). The playback stays at 10 % to rec 1460 (about raw 2150) and ramps back to 100 % over 40 rec ms (to about raw 2250); the ramp is not part of the stretch.
+
+## Stills
+
+Extracted with `ffmpeg -ss` (`c1a`–`c1c`) or taken from the capture's frame directory (`c1d`); frames at 60 fps. In `c1a`–`c1c` raw ms = recording ms − from; in `c1d` the frames are found by stepping (ISSUE 26-12-08-03).
+
+| capture | raw | shows | frame |
+|---|---|---|---|
+| `c1a` | 800 | the Bastion's shoulder and raised mortar low in the frame, the gangway ahead, the shell leaving | 48 |
+| `c1a` | 3290 | the telephoto down the gangway, Runner1 near its far end | 197 |
+| `c1a` | 3830 | the burst's dome filling the far end of the gangway at the runners | 230 |
+| `c1b` | 1500 | the disc's burst at the climber on the strip, the Bastion on the terrace edge above | 90 |
+| `c1b` | 3200 | the climber in the air over the drop | 192 |
+| `c1c` | 2340 | the light ahead of and above the Bastion at the first hit | 140 |
+| `c1c` | 2520 | the second hit, the light in mid-air in front of the terrace edge | 151 |
+| `c1d` | 1833 | the Bastion turned toward the capper, the shotgun half drawn | 110 |
+| `c1d` | 2533 | the blast at the capper 4 m in front of the Bastion | 152 |
+
+`c1c` deviates from the planned capture window: it ends at rec 6050 (last raw frame 153) instead of 6800. When the light dies, `aim_lead` loses its target and from raw frame 154 the follow camera snaps about 90° to the gangway wall and holds there, so the old window spent its last 0.75 s away from the death. The capture now ends on the kill. For the same reason the second-hit still is at raw 2520 (frame 151, the kill-feed line's first frame, the light still in frame), not 2560.
+
+No framing fallback was needed: Runner1 is visible at `c1a` raw 3290, the light is in frame at `c1c` raw 2340, and the Bastion hides the capper in neither `c1d` still.
