@@ -193,7 +193,7 @@ None of these has a probe yet. Each feature plan is its own plan with its own pr
 - **Next fork trigger: `PLAN-projectile-origin`** (snapshot 84 → 85, both hashes). Developer instruction (12-08, relayed by the orchestrator) is to run that chain after video 05 and let it fork the videos. So the orchestrator runs "The fork" before that merge, and the runway enters phase B.
 - From then on, a re-render that P-REP feedback asks for runs on the branch. The developer expects that to touch only the 05 scenes.
 - The runway is deleted at the merge-back, once the developer has accepted 02–05 (see "Merge-back").
-- Video 06 ("Nikolaus", longer) and later videos are a second batch with their own runway or plans, made when the developer brings the draft. They do not keep this runway open.
+- Videos 06–11 are the learning series, run on `main` under `PLAN-RUNWAY-advent-learn.md`; this branch rule covers 02–05 only. The "Nikolaus" video no longer holds 06. Later videos get their own runway or plans and do not keep this runway open.
 
 ## Open decisions for the developer
 
