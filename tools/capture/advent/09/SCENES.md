@@ -226,7 +226,7 @@ Stills extracted with `ffmpeg -ss` from the render (`generated/advent/09/stills/
 | `final_seg12a.png` | 36532 | segment 12 during its mark: `x2`, "3 / 3", "or a deployable", "marker: spots enemies", the marker's beam running to the Clear |
 | `final_seg12b.png` | 38532 | segment 12 after its mark: the corner block's wall fills the view and the Clear's tag (name, bar, bracket) shows on it |
 | `final_seg13.png` | 40448 | segment 13 during its mark: `x0.25` at the top right, both deployable bullets, "shells, discs, grenades"; the protector in the doorway before the first shell |
-| `final_seg14.png` | 42648 | segment 14: the protector at the lower centre and shell tracers over the slope; no burst ball is in frame at this instant |
+| `final_seg14.png` | 42450 | segment 14: a burst outside the doorway, with the protector at the lower centre and shell tracers over the slope |
 | `final_summary.png` | 46431 | the summary: "throwables in Unbound", three rows inside the margins |
 
-Notes on the stills: `final_seg14.png` was taken 1300 ms into the segment and a second still at render 42100 shows the same framing; neither frame shows a burst ball outside the doorway, only shell tracers, so the burst frame the plan asks for was not found; a still at the burst times (raw 3050, 3750, 4450 in `c3b_tp`) is open. Issues 26-12-14-09, -10 and -11 still apply to `c3a_pov`, `c2d_tp` and `c2c_in`.
+Notes on the stills: the segment 14 still is at render 42450 ms, on a burst; frames at 42100 and 42648 fall between bursts and show only tracers. Issues 26-12-14-09, -10 and -11 still apply to `c3a_pov`, `c2d_tp` and `c2c_in`.
