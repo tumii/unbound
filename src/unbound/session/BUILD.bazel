@@ -486,6 +486,21 @@ cc_test(
 
 # The recording threads' replay helpers: the replay key action, the map start, the client viewer and the Unix-seconds stamp.
 cc_library(
+    name = "local_record",
+    srcs = ["local_record.cpp"],
+    hdrs = ["local_record.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/net:messages",
+        "//src/unbound/server:game_host",
+        "//src/unbound/server:game_server",
+        "//src/unbound/server:record_feed",
+        "//src/unbound/world:chat",
+        "//unbound/state:agent_identity",
+    ],
+)
+
+cc_library(
     name = "session_replay",
     srcs = ["session_replay.cpp"],
     hdrs = ["session_replay.hpp"],
