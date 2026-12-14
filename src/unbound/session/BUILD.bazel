@@ -493,6 +493,7 @@ cc_library(
     deps = [
         "//src/unbound/net:messages",
         "//src/unbound/replay:recording_session",
+        "//src/unbound/server:server_command",
         "//src/unbound/shell:session_datums",
         "//src/unbound/world:chat",
     ],
