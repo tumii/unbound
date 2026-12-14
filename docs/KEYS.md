@@ -58,7 +58,7 @@ Two mechanisms exist:
 | Voice grid, top row (positions Q W E R T of the open voice menu) | `bind_voice_top_1` .. `bind_voice_top_5` | Q, W, E, R, T |
 | Voice grid, middle row (positions A S D F G) | `bind_voice_mid_1` .. `bind_voice_mid_5` | A, S, D, F, G |
 | Voice grid, bottom row (positions Z X C V B) | `bind_voice_bot_1` .. `bind_voice_bot_5` | Z, X, C, V, B |
-| Replay: start / stop recording (host, dedicated server via `/record`, joined client; inert in local play) | `bind_replay_record` | F9 |
+| Replay: start / stop recording (local play, host, dedicated server via `/record`, joined client) | `bind_replay_record` | F9 |
 | Replay: save the last 60 s ring (needs player setting `replay_ring = true`) | `bind_replay_save_ring` | F10 |
 | Replay playback (`--replay FILE`, or watching live with `spectator_rewind_buffer`): back 5 s (Shift: 30 s) / forward 5 s (Shift: 30 s) | `bind_replay_back` / `bind_replay_forward` | Left / Right |
 | Replay with `--camera-track FILE`: any spectator key, view toggle or view select, a HUD player-row follow, or a faster/slower/reset speed key releases the track for the rest of the session (jump and pause keep it) | (the keys above) | |
@@ -180,8 +180,8 @@ settings: /vote|/force <setting> <value>
 /y /yes or /n /no  vote
 ```
 
-`/record` reports, starts or stops a recording on the host; local play answers
-"local play does not record". `/ready` and `/force ready` work in warmup only; every
+`/record` reports, starts or stops a recording on the host and in local play (the
+tutorial answers "local play does not record"). `/ready` and `/force ready` work in warmup only; every
 ready change is broadcast with the tally; local play answers "local play starts
 without ready". One vote runs at a time: the caller counts as yes; it
 passes when more than half of all human players say yes, fails once yes cannot
