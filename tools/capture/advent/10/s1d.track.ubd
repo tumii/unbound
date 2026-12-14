@@ -1,0 +1,6 @@
+# s1d.track.ubd: scene s1d from a fixed eye south-west of the Bastion, 1.8 m over the flag's overhang,
+# looking north-east; slowed to 10 % over the turn and the shotgun draw, back at normal speed for
+# the blast at the capper.
+pose    @0 eye -4000,249000,188500 at 1000,259000,187500 fov 70
+speed   @1350 10 ramp 40
+speed   @1460 100 ramp 40
