@@ -215,7 +215,7 @@ Fallbacks applied:
 
 # Point 3a and 3b: the arm key selects a light weapon, ballistic guidance (scenes 3a, 3b)
 
-`weapon.sh` builds them; `WEAPON_CHECKS_ONLY=1` stops after the checks. The time rule above holds. The raw lengths and stills below are measured on the captures of the first shoot, except `c3b_pov`, whose end moved afterwards (see the captures table).
+`weapon.sh` builds them; `WEAPON_CHECKS_ONLY=1` stops after the checks. The time rule above holds. `c3a` is measured on the first shoot; `c3b_pov` on the shoot of the rewritten `s3b`.
 
 ## Scenes
 
@@ -230,7 +230,7 @@ Fallbacks applied:
 | 4 | medium | 1 | `imploder_s` | `fire_hold:4000@1200` | `bolt` |
 | 5 | heavy | 2 | `grenade_launcher_s` | taps from 1350 | `launcher_grenade` |
 
-- `s3b` (ctf): the team-2 medium on the deck selects the arm's `grenade_launcher_s` at 0, switches the laser on at 300 and fires at 1700, 3900, 6100 and 8300. The first three shots (pitch −3.57, −2.14, −1.79) reach and touch down on their laser marks at 29.5, 49.3 and 59.1 m; the fourth (pitch 1.40) is out of reach, the crosshair shows the X, and the grenade bursts in the air 35.1 m short of the mark.
+- `s3b` (ctf): the team-2 medium stands at the centre of bridge 2, (−88870, −66679) on the deck at z 99963, selects the arm's `grenade_launcher_s` at 0, switches the laser on at 300 and looks yaw −75, pitch −8. From 1500 to 9500 the view sweeps (`scene08_sweep`, smoothstep-eased) to yaw −35 at the same pitch, and it fires every 0.7 s from 1700 to 9400 (twelve shots, `--until 12500`). The mark recedes from 91 m to 152 m out on the ground beside the bridge and the crosshair rises. Shots 0 to 8 land on the mark 1350–1720 ms after their fire; shots 9 to 11 are out of reach and burst in the air exactly 2000 ms after their fire (the hard fuse). The medium never moves.
 
 ## Checks
 
@@ -239,48 +239,35 @@ Exact trace lines (`scene08_expect_trace`):
 | scene | line |
 |---|---|
 | `s3a` | `agent 0 1 -104642 -88532 99963 0 0 0 500 500 1000 5 chaingun_s 3 weapon 0 0 0 0 0 0 0` |
-| `s3b` | `event explosion 0 0 launcher_grenade -98239 -80091 100003` |
-| `s3b` | `event explosion 0 1 launcher_grenade -108194 -93871 100003` |
-| `s3b` | `event explosion 0 2 launcher_grenade -114744 -103059 100003` |
-| `s3b` | `event explosion 0 3 launcher_grenade -131265 -125994 110044` |
+| `s3b` | `event explosion 0 0 launcher_grenade -65434 -153719 89187` (first shot on the ground) |
+| `s3b` | `event explosion 0 8 launcher_grenade -5366 -142964 85971` (last shot on the ground) |
+| `s3b` | `event explosion 0 9 launcher_grenade 13111 -148339 87385` (first air burst) |
+| `s3b` | `agent 0 2 -88870 -66679 99963 0 0 0 1500 500 2000 5 grenade_launcher_s 4 weapon 0 0 0 0 0 0 0` (the medium never moves) |
+
+Timing check on `s3b.trace`: for k = 0 … 11 the scene time of `event explosion 0 k launcher_grenade` minus that of `event fire 0 k launcher_grenade` is below 2000 ms for k ≤ 8 and equal to 2000 ms for k ≥ 9 (scene time = 10 × the number of `tick` lines up to the event's block), otherwise `weapon: scene s3b: shot <k> burst at <dt> ms`.
 
 Pattern checks on `s3a.trace`: `^event fire <i> [0-9]+ <body>$` for each agent (bodies `bullet_light`, `disc`, `disc`, `bolt`, `bolt`, `launcher_grenade`), otherwise `weapon: scene s3a: no <body> fire by agent <i>`. Negative check: no line starting `event damage `, otherwise `weapon: scene s3a: unexpected damage`.
 
 ## Captures and raw lengths
 
-All 1536x1080, config `config`. Measured raw lengths from the first shoot; `c3b_pov` is to be re-measured after its end moved.
+All 1536x1080, config `config`.
 
 | name | scene | track | rec ms | HUD | expected raw | measured raw | key moments (raw ms) |
 |---|---|---|---|---|---|---|---|
-| `c3a_pov` | `s3a` | `pov` | 0–2500 | `keys` | 2500 | 2516 | F badge unlit at raw 100 and 250, lit from about 350 through the whole capture (the arm slot's selection keeps the cap lit after the 150 ms hold); `chaingun_s` current from 300, first round 1140 |
 | `c3a` | `s3a` | `s3a` | 500–4500 | `no` | 4000 | 4016 | |
-| `c3b_pov` | `s3b` | `s3b_pov` | 400–11000 | `keys` | 8386 | 8416 (the air burst shows from about raw 7740, peaks at 7950, fades by 8200) | low fire 874, touchdown 1304; mid fire 2358, touchdown 3088; high fire 3942, touchdown 4822; X look 4942, fire 5676, air burst from 7740, peak 7950 |
+| `c3b_pov` | `s3b` | `s3b_pov` | 1000–10800 | `keys` | 7784 | 7800 | shot 0 fired 700, its burst 2050; double speed 2200–4284; shot 9 (first out of reach) fired 4984; its air burst 6984; shot 10's air burst 7684 |
 
 ## Speed spans (`c3b_pov`, recording ms; ramps at their average speed)
 
 | recording | speed |
 |---|---|
-| 400–700 | 100 % |
-| 700–800 | ramp to 200 % |
-| 800–1500 | 200 % |
-| 1500–1600 | ramp to 100 % |
-| 1600–2300 | 100 % |
-| 2300–2400 | ramp to 200 % |
-| 2400–3700 | 200 % |
-| 3700–3800 | ramp to 100 % |
-| 3800–4700 | 100 % |
-| 4700–4800 | ramp to 200 % |
-| 4800–5900 | 200 % |
-| 5900–6000 | ramp to 100 % |
-| 6000–7100 | 100 % |
-| 7100–7200 | ramp to 200 % |
-| 7200–8000 | 200 % |
-| 8000–8100 | ramp to 100 % |
-| 8100–11000 | 100 % |
+| 1000–3200 | 100 % |
+| 3200–3300 | ramp to 200 % |
+| 3300–7200 | 200 % |
+| 7200–7300 | ramp to 100 % |
+| 7300–10800 | 100 % |
 
-## F badge
-
-`c3a_pov`'s F badge rectangle is `1324,1038,22,20`, as measured in `c1a_pov`; re-checked on `c3a_pov` at raw 350 and `c3b_pov` at raw 900 and 5200: holds. The badge is lit from about raw 350 through the whole of both captures.
+Expected raw = (3200 − 1000) + 67 + (7200 − 3300) / 2 + 67 + (10800 − 7300) = 7784.
 
 ## Camera of `c3a`
 
@@ -294,18 +281,19 @@ Fallbacks applied: none needed (no suit cut at the right edge at raw 800 and 320
 
 ## Stills
 
-Verdicts for `c3a_pov` and `c3a` are from the first shoot; `c3b_pov` from the shoot ending at rec 11000.
+Verdicts for `c3a` are from the first shoot; those for `c3b_pov` are from the art critic on the real capture.
 
 | capture | raw ms | should show | verdict |
 |---|---|---|---|
-| `c3a_pov` | 350 | the F badge lit at `1324,1038,22,20`, the arm row current | holds |
-| `c3a_pov` | 1800 | FIRE lit and the tracers reaching the crosshair from the top; the chaingun itself is not in view in first person (it rides the over-shoulder arm) | differs: the chaingun is not visible in first person |
 | `c3a` | 800 | at least four suits in frame, firing to the right | holds |
 | `c3a` | 3200 | the last two suits in frame, firing | holds |
-| `c3b_pov` | 900 | the laser beam on the deck, the crosshair tilted below centre | holds |
-| `c3b_pov` | 1304 | the grenade at the beam's end on the deck | holds |
-| `c3b_pov` | 5200 | the X in place of the crosshair's centre tick | holds |
-| `c3b_pov` | 7950 | the burst in the air short of the laser's end | holds: an orange ball above the X, the laser's end on the deck beyond it |
+| `c3b_pov` | 600 | the laser mark on the ground off the bridge, the crosshair raised above centre with its link line | holds: the ladder top is 78 px above the centre tick, on the laser end |
+| `c3b_pov` | 2150 | the first burst at the laser's end (the dome shows 2100–2283) | burst beside the dot, not on it (known, see below): about 50 px right of the laser dot |
+| `c3b_pov` | 4900 | the crosshair higher than at 600, still with its centre tick | holds: the top is 30 px higher than at 600, the tick present |
+| `c3b_pov` | 5000 | the X in place of the centre tick | holds: the X is crisp at the laser end; the whole crosshair shaft pops 25 px up for 3 frames at 5000–5033 (pre-existing) |
+| `c3b_pov` | 7116 | the burst in the air short of the laser's end (the sphere shows about 7066–7266) | the sphere is about 50 px right of the X at the same height |
+
+Known (accepted by the developer): with a continuous sweep and fire all the while, each round lands where the dot was at launch, 50–150 px right of the current dot (the view turns left). Shots 7 and 8 (fired 3917 and 4284) land as ground domes after the X shows at 4984. The crosshair rises 4 px in raw 0–3267 and 32 px in 3267–4983. The view turns left (SSE to ESE), not right.
 
 # Point 4 and the design note (ubd_tutorial)
 
@@ -431,9 +419,9 @@ Fallback for `c_coda_tp`, not applied: raise the eye to z 165000 if terrain or t
 
 ## Lesson
 
-`lesson.json` holds the title card, 20 segments (19 splits and the design card), the summary and a one-entry coda; no outro.
+`lesson.json` holds the title card, 18 segments (the splits and the design card), the summary and a one-entry coda; no outro.
 
-- Expected length: 88797 ms (90080 after points 1 and 2 - 1283: `c4_pov` out_ms 4983 to 3000, design card 4800 to 5500). Computed from the segment spans; `lesson.py 08 --dry-run` prints no `total_ms`, so the render measures it.
+- Expected length: 85798 ms: 88797 − 2399 (`c3a_pov` dropped) − 600 (`c3b_pov` out_ms 8300 to 7700) = 85798. The 88797 is 90080 after points 1 and 2 − 1283 (`c4_pov` out_ms 4983 to 3000, design card 4800 to 5500). Computed from the segment spans; `lesson.py 08 --dry-run` prints no `total_ms`, so the render measures it.
 - Render, from the main checkout after the six 08 scripts have run:
 
 ```sh
