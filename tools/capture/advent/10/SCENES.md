@@ -55,13 +55,13 @@ All use config dir `generated/advent/10/config`, size 1536x1080 and HUD `keys`.
 |---|---|---|---|---|
 | `c1a` | `s1a` | `s1a` | 0–4400 | 4.417 s |
 | `c1b` | `s1b` | `s1b` | 3800–7600 | 3.817 s |
-| `c1c` | `s1c` | `s1c` | 3500–6800 | 3.317 s |
+| `c1c` | `s1c` | `s1c` | 3500–6050 | about 2.567 s (expected; 3.317 s at 3500–6800 before the change below) |
 | `c1d` | `s1d` | `s1d` | 0–2400 | 3.200 s (slowed) |
 
 - `s1a`: over the Bastion's right shoulder, then at rec 1300 a cut to a fov-20 telephoto from (40000, 283000, 190000) down the gangway at the burst point; Runner1 comes into sight from about 2900, Runner2 from about 3500.
-- `s1b`: a fixed eye over the drop east of the strip at (−20000, 232000, 193000), looking west.
+- `s1b`: a fixed eye over the drop east of the strip at (−20000, 232000, 193000), looking west; the climber is thrown off the strip and falls toward the frame's lower left.
 - `s1c`: over the Bastion's right shoulder, its view yaw following the light.
-- `s1d`: a fixed eye south-west of the Bastion at (−4000, 249000, 188500), 1.8 m over the flag's overhang, slowed to 10 % from rec 1350 (ramp 40) back to 100 % at rec 1460 (ramp 40). Its 10 % stretch runs from raw frame 89 (1483 ms at 60 fps), the first with the Bastion turned to the capper, to raw frame 138 (2300 ms), the first after the draw where the capper visibly moves again.
+- `s1d`: a fixed eye south-west of the Bastion at (−4000, 249000, 188500), 1.8 m over the flag's overhang, slowed to 10 % from rec 1350 (ramp 40) back to 100 % at rec 1460 (ramp 40). Its 10 % stretch, as L-10-asm's `slow` mark needs it, runs from raw frame 89 (1483 ms at 60 fps), the first with the Bastion turned to the capper, to raw frame 118 (about 1967 ms), the frame after the draw (done at rec 1440, about 500 raw ms after the turn at 10 %). The playback stays at 10 % to rec 1460 (about raw 2150) and ramps back to 100 % over 40 rec ms (to about raw 2250); the ramp is not part of the stretch.
 
 ## Stills
 
@@ -71,7 +71,7 @@ Extracted with `ffmpeg -ss` (`c1a`–`c1c`) or taken from the capture's frame di
 |---|---|---|---|
 | `c1a` | 800 | the Bastion's shoulder and raised mortar low in the frame, the gangway ahead, the shell leaving | 48 |
 | `c1a` | 3290 | the telephoto down the gangway, Runner1 near its far end | 197 |
-| `c1a` | 3690 | the burst at the far end of the gangway at the runners | 221 |
+| `c1a` | 3830 | the burst's dome filling the far end of the gangway at the runners | 230 |
 | `c1b` | 1500 | the disc's burst at the climber on the strip, the Bastion on the terrace edge above | 90 |
 | `c1b` | 3200 | the climber in the air over the drop | 192 |
 | `c1c` | 2340 | the light ahead of and above the Bastion at the first hit | 140 |
@@ -79,6 +79,6 @@ Extracted with `ffmpeg -ss` (`c1a`–`c1c`) or taken from the capture's frame di
 | `c1d` | 1833 | the Bastion turned toward the capper, the shotgun half drawn | 110 |
 | `c1d` | 2533 | the blast at the capper 4 m in front of the Bastion | 152 |
 
-`c1c`'s second-hit still is taken at raw 2520, not 2560: the kill-feed line appears at raw frame 151 (2517 ms), the light's body is gone two frames later and the follow camera swings away from frame 154, so raw 2560 shows no light.
+`c1c` deviates from the planned capture window: it ends at rec 6050 (last raw frame 153) instead of 6800. When the light dies, `aim_lead` loses its target and from raw frame 154 the follow camera snaps about 90° to the gangway wall and holds there, so the old window spent its last 0.75 s away from the death. The capture now ends on the kill. For the same reason the second-hit still is at raw 2520 (frame 151, the kill-feed line's first frame, the light still in frame), not 2560.
 
 No framing fallback was needed: Runner1 is visible at `c1a` raw 3290, the light is in frame at `c1c` raw 2340, and the Bastion hides the capper in neither `c1d` still.
