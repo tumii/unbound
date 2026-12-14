@@ -207,9 +207,9 @@ Video 10, in order: L-10-cats writes 10's `scene_lib.sh`, so L-10-lines and L-10
 |---|---|---|---|
 | L-10-compose | `lesson.py`: 2 × 2 / 3 × 3 / 4 × 4 grids, `still` tiles, a grid's audio from its first playing tile | nothing | merged |
 | L-10-stage | Planner probes on `ubd_stalactite_s`: geometry, point 1 picks, points 2–5 picks (above) | nothing | done |
-| L-10-cats | Point 1, scenes 1a–1d: 10's `scene_lib.sh`, script, tracks, captures, `SCENES.md` (`PLAN-advent-10-cats.md`) | L-10-stage | plan ready |
-| L-10-lines | Points 2 and 3: the 2a turns, the 2b pairs, the 15 4 × 4 tiles (`PLAN-advent-10-lines.md`) | L-10-cats, L-10-stage | plan ready |
-| L-10-orbits | Points 4 and 5: six orbit captures | L-10-cats, L-10-stage | open |
+| L-10-cats | Point 1, scenes 1a–1d: 10's `scene_lib.sh`, script, tracks, captures, `SCENES.md` | L-10-stage | merged |
+| L-10-lines | Points 2 and 3: the 2a turns, the 2b pairs, the 15 4 × 4 tiles | L-10-cats, L-10-stage | merged |
+| L-10-orbits | Points 4 and 5: six orbit captures (`PLAN-advent-10-orbits.md`; 4c is two heavies, since a heavy holds one large weapon) | L-10-cats, L-10-stage | plan ready |
 | L-10-asm | `10/lesson.json`, dry run, worktree render; `final/10.mp4` from `main` after merge | L-10-cats, L-10-lines, L-10-orbits | open |
 
 Video 11 gets its storyboard in a later planner session and adds rows here.
