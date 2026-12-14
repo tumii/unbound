@@ -1,15 +1,14 @@
 # PLAN-RUNWAY-visual-fidelity: what is left of the visual fidelity work
 
 Status: runway (not implementable; no coder reads this as a task)
-Related: docs/backlog/MAJOR3-render-mesh-lod.md, docs/plans/PLAN-mesh-lod.md (draft), docs/plans/PLAN-core-head-ultra-socket.md (draft), docs/plans/PLAN-backside-leftovers.md (umbrella)
+Related: docs/backlog/MAJOR3-render-mesh-lod.md, docs/plans/PLAN-mesh-lod.md (draft), docs/plans/PLAN-core-head-ultra-socket.md (draft)
 Art sources: docs/background/suit.md, core.md, deep.md, merc.md
 Owner: planner + developer.
 
-The series is merged: mesh inspection and exposure, mesh quality and the round parts, the CORE head and beard, the MERC head, DEEP's boot, straps and mail, the seat form, tassets, neck fillets and the thruster roots, trunks and flight pose, the arm, hand and tube-switch followers, the look-down neck and hips, ground lean, terrain refinement (1 m cells, classic maps from 8 m samples), scene light, star level, local lights from explosions, rounds and thrusters, and the sun shadow of terrain and structures.
+The series so far (meshes, heads, forms, thrusters and their back-of-suit leftovers, followers, look-down, ground lean, terrain refinement, scene and local lights, sun shadows of terrain and structures) has landed.
 Its current state is in `docs/STATUS.md` and `docs/status/presentation.md`, `animation.md`, `maps.md`; what a human still has to judge is in `docs/PLAYTEST.md`.
 No plan is ready. Every piece below waits for a session with the developer, for a measurement, or for another piece.
-A piece becomes its own `PLAN-<slug>.md` in the template's shape; this file shrinks as they land.
-The thruster-root, tube-root, shading-blob and switch-path leftovers of the back of the suits are `PLAN-backside-leftovers.md`'s, not this file's.
+A piece becomes its own `PLAN-<slug>.md` in the template's shape.
 
 ## Decisions that still bind
 
@@ -53,14 +52,14 @@ Decided by the developer; not planned.
 ### The outer mains swing out
 
 See the decision above; not planned.
-- Start from what is on main: the slide table (`thrusterSlideMm`, an orb slid along a jet where its rest position is blocked), the main fields and the heel-orb rule. Measure what is still refused before designing anything: ISSUE 26-11-25-19 (mains blocked between jets by an orb of their own cluster: medium `k_main_upper` 510 of 3240 directions, heavy `k_main_upper` 225 and `k_main_rear` 56; probe `probes/rf-4/` found no slide row that clears them) and ISSUE 26-11-16-13 (firing positions with the seat form: the mains fire through it, up to `k_seat_column_overlap_mm`).
+- Start from what is on main: the slide table (`thrusterSlideMm`, an orb slid along a jet where its rest position is blocked), the main fields and the heel-orb rule. Measure what is still refused before designing anything, including ISSUE 26-11-16-13 (firing positions with the seat form: the mains fire through it, up to `k_seat_column_overlap_mm`).
 - Earlier probes (`probes/firing-table-1` to `-4`, `thruster-layout-1` to `-3`): upright every pod may fire along every direction its role allows; a main shifted out to about 230 mm from the mid-plane (light, medium) or 340 to 390 mm (heavy) fires straight down at any lean to 60 degrees and its physically open share rises from 34 to 55 % to about 80 %, but the role's cones then cap it at 40 to 50 %, so the cones are re-cut for the swung station. These predate the slide and field work; re-run before trusting the figures.
 - Not checked: swung pods against stowed guns, tube rest ends, arms and each other; the trunks' reach and path past the stow; how it reads from behind.
 - Touches `animation/thruster_firing.hpp`, `thruster_exhaust.hpp`, `modelling/suit/thruster_field.hpp`, the pack carve, trunks. Pair: high (a rule across several tables). Ask the developer first about light and medium.
 
 ### Sun shadows: edges, the key, entities
 
-Stage 1 (terrain and structures) is merged; the developer, after playing it: the shadows look good, no large defects, except SAWTOOTH EDGES on shadow boundaries.
+Terrain and structures cast; the developer's verdict: good, except sawtooth edges on shadow boundaries.
 - Edges (ISSUE 26-11-22-17 for far cameras). Read, not measured: `render/shadow_fit.hpp` targets 250 mm per texel and caps the map at 4096 texels (`k_shadow_sizes` 1024, 2048, 4096); at 4096 the texel is 0.02 to 0.64 m over the 22 maps, 0.96 m at worst (a sun 8 degrees up; probe `sun-shadow-1`). The lookup is four comparisons half a texel apart, each bilinear over 2 x 2 texels (`terrain.frag` `sunShadow`), so an edge is about two texels soft and steps at the texel size. Measure first: which maps show it, and whether bias contributes. Done when a 600 m free view of `katabatic_t2` reads smooth at 720p and near shadows are unchanged.
 - The `sun_shadows` key: a small plan (config, app, shell, serve, as `local_lights`), with the frame-time measurement.
 - Stage 2, entities cast, replacing the contact disc (ISSUE 26-09-07-06): after the mesh detail-level work (`PLAN-mesh-lod`). Stage 3, entities take the sun shadow: after stage 2. Both in this series.
@@ -73,7 +72,7 @@ Stage 1 (terrain and structures) is merged; the developer, after playing it: the
 
 ### Mesh detail by distance
 
-`PLAN-mesh-lod.md` is a draft with its own findings and open decisions (draw count first, then triangle levels, which wait for P-PERF-09 to P-PERF-12). Stage 2 of the sun shadows waits for it.
+`PLAN-mesh-lod.md` is a draft with its own findings and open decisions (draw count first, then triangle levels). The perf series parks it as not needed for any frame target (`PLAN-RUNWAY-perf.md`, P5). Stage 2 of the sun shadows waits for it.
 
 ### CORE head recess at `ultra`
 
@@ -107,7 +106,6 @@ Mechanism and numbers are merged (neck share 0.5, head limit 75 degrees, hip shi
 - Light and medium in the swing of the outer mains: covered or not (fewer mains per side).
 - ISSUE 26-07-16-00 (a): weigh a Filament backend if lighting work exceeds a couple of weeks.
 - ISSUE 26-11-14-15 (b): suit-owned held items (gun, pack, the box at the head) draw with the suit lighting and so are 1.2 to 1.4 times brighter than before the exposure gain; keep, or draw them flat. Whether the suit exposure is re-tuned against the scene light (P-REN-113) is the same look.
-- Heavy main-thruster taste points were accepted by `PLAN-backside-leftovers` (the heavy's bundle look, ISSUE 26-11-16-01 closed there); nothing is held here.
 - Developer action: `docs/background/` (human-owned) does not yet say that the MERC head has a brow edge and ear stumps, that CORE's chin tentacles grow with suit size, or where the main thrusters root.
 
 ## Open issues touching this work
@@ -118,31 +116,29 @@ Light and shading:
 - 26-07-16-00 scene lighting contrast (and the Filament call); 26-11-14-15 suit-lit colour (DEEP undersuit near-black, held-item exposure, CORE heavy highlights, thruster and chevron hues).
 - 26-11-22-17 shadow edges stair-step under far cameras; 26-09-07-06 the contact disc.
 - 26-11-21-03, 26-11-22-13, 26-11-23-06 structure faces away from the sun, in flat ambient, sunlit tilted stripes.
-- 26-11-18-14 skatepark moonlight contrast; 26-11-18-16 distant ridges black; 26-11-19-01 height fade reads grey at distance; 26-11-25-02 feature highlight dims all local lights; 26-11-25-03 crystal light leaks through a cliff; 26-11-25-23 openings vanish in shadow.
+- 26-11-18-14 skatepark moonlight contrast; 26-11-18-16 distant ridges black; 26-11-19-01 height fade reads grey at distance; 26-11-25-02 feature highlight dims all local lights; 26-11-25-23 openings vanish in shadow.
 
 Meshes and forms:
-- 26-11-15-03 mesh seams; 26-11-14-16 inspection views; 26-11-16-06, 26-11-16-11, 26-11-16-20 DEEP feet, hip and shoulder shot leftovers; 26-11-16-09 upper-arm mail fan; 26-11-16-10 neck mail plates a third of nominal size; 26-11-16-15 seat form; 26-11-17-03 tasset plates; 26-11-18-06 neck fillet (double ridge from behind); 26-11-16-07 structure roundness shots.
+- 26-11-15-03 mesh seams; 26-11-14-16 inspection views; 26-11-16-06, 26-11-16-11, 26-11-16-20 DEEP feet, hip and shoulder shot leftovers; 26-11-16-09 upper-arm mail fan; 26-11-16-15 seat form; 26-11-17-03 tasset plates; 26-11-18-06 neck fillet (double ridge from behind); 26-11-16-07 structure roundness shots.
 - 26-10-20-07 pack ridge look; 26-10-12-02 back and up-jet read; 26-10-24-00 chevron lips and wing ends; 26-10-24-04 arm armour look.
 - 26-07-19-01 terrain renderer polish; 26-11-14-18 terrain refinement leftovers.
 
 Thrusters and flames:
-- 26-11-25-16 flames pass the legs and heel orbs (leg animation, out of scope of the backside plan); 26-11-25-19 mains blocked by their own cluster; 26-11-16-13 firing positions with the seat form; 26-10-01-15 flames through arms and guns; 26-10-01-16 raised mains; 26-11-14-17 slew leftovers.
+- 26-11-25-16 flames pass the legs and heel orbs (leg animation); 26-11-16-13 firing positions with the seat form; 26-10-01-15 flames through arms and guns; 26-10-01-16 raised mains; 26-11-14-17 slew leftovers.
 - 26-11-17-05 jet visuals; 26-11-16-03 `addThrusters` piece counts untestable; 26-10-01-04 pod lighting; 26-10-10-03 thruster layout leftovers.
 
 Poses:
 - 26-10-19-00 interrupted carry paths (above); 26-11-14-19 backward ground lean capped by a gun clash; 26-11-17-13 and 26-11-17-14 hand followers; 26-11-18-00 and 26-11-18-05 look-down leftovers; 26-10-19-03 tubes read as rails.
 
-In `PLAN-backside-leftovers`: 26-11-24-11, 26-11-25-06, 26-11-25-07, 26-11-26-01, 26-11-24-19, 26-11-16-18, 26-11-17-02, 26-11-29-02, 26-11-28-01, 26-11-17-12, 26-11-26-02.
 In `PLAN-RUNWAY-sidearms`: the side-arm items.
 
-## Probe lessons
+## Probe rules
 
-- A probe's sanity line must prove the data is compiled in and reproduce the previous round's numbers; patches stack, so state the base. A wrong sanity expectation is the probe's finding, not a reason to bend the result.
-- Fix the decision rule before the run; print rejection reasons per criterion from the first round.
+- A probe's sanity line proves the data is compiled in and reproduces the previous round's numbers; state the base. Fix the decision rule before the run.
 - The prober cannot render (no video device). Pictures come from the scene viewer outside the sandbox and the art critic.
 - Targets tagged `manual` (`pack_ridge_test`, `mount_mesh_test`, `suit_mesh_test` and others in `render`) are skipped by `//...`: a brief names them or runs `//:smoke`.
 - A search tool run at a wall-time budget is a snapshot of an unfinished descent; judge a body change by the deterministic report, not by the search's counts.
-- A clearance rule over a geometry that moved (roots, seat form, tuck) is re-measured on the merged code; the earlier figures in a note are history.
+- A clearance rule over a geometry that moved (roots, seat form, tuck) is re-measured on the merged code.
 
 ## For the orchestrator
 
