@@ -109,5 +109,119 @@ TEST(MakeBoundsGridFragUniformsTest, PacksTheDrawDistanceAndItsFullDistance) {
     }
 }
 
+// boundsGridInReach: R is the reach D + M; every case is stated relative to it.
+constexpr double k_m = k_bounds_grid_reach_margin_mm;
+constexpr double k_r = k_d + k_m;
+// Wide enough that a focus R + 1 inside one side is farther than R from the other three.
+constexpr PlayBoundsMm k_rect{-4.0 * k_r, 4.0 * k_r, -3.0 * k_r, 3.0 * k_r};
+// A rectangle that does not contain the origin.
+constexpr PlayBoundsMm k_far_rect{10.0 * k_r, 14.0 * k_r, -9.0 * k_r, -5.0 * k_r};
+
+TEST(BoundsGridInReachTest, ZeroOrNegativeDrawDistanceIsNeverInReach) {
+    for (double const d : {0.0, -1.0, -k_d}) {
+        EXPECT_FALSE(boundsGridInReach(k_rect, 0.0, 0.0, d)) << d;
+        EXPECT_FALSE(boundsGridInReach(k_rect, k_rect.min_x_mm, 0.0, d)) << d;
+        EXPECT_FALSE(boundsGridInReach(k_rect, k_rect.max_x_mm, k_rect.max_y_mm, d)) << d;
+        EXPECT_FALSE(boundsGridInReach(circleBounds(0.0, 0.0, k_r), k_r, 0.0, d)) << d;
+    }
+}
+
+TEST(BoundsGridInReachTest, RectangleInsideMeasuresToEachNearestSide) {
+    for (double const off : {k_r - 1.0, k_r + 1.0}) {
+        bool const expected = off < k_r;
+        EXPECT_EQ(boundsGridInReach(k_rect, k_rect.min_x_mm + off, 0.0, k_d), expected) << off;
+        EXPECT_EQ(boundsGridInReach(k_rect, k_rect.max_x_mm - off, 0.0, k_d), expected) << off;
+        EXPECT_EQ(boundsGridInReach(k_rect, 0.0, k_rect.min_y_mm + off, k_d), expected) << off;
+        EXPECT_EQ(boundsGridInReach(k_rect, 0.0, k_rect.max_y_mm - off, k_d), expected) << off;
+    }
+}
+
+TEST(BoundsGridInReachTest, RectangleOutsidePastASideMeasuresAlongOneAxis) {
+    EXPECT_TRUE(boundsGridInReach(k_rect, k_rect.max_x_mm + k_r - 1.0, 0.0, k_d));
+    EXPECT_FALSE(boundsGridInReach(k_rect, k_rect.max_x_mm + k_r + 1.0, 0.0, k_d));
+    EXPECT_TRUE(boundsGridInReach(k_rect, 0.0, k_rect.min_y_mm - (k_r - 1.0), k_d));
+    EXPECT_FALSE(boundsGridInReach(k_rect, 0.0, k_rect.min_y_mm - (k_r + 1.0), k_d));
+}
+
+TEST(BoundsGridInReachTest, RectangleOutsidePastACornerMeasuresEuclidean) {
+    // Diagonal offset: each axis alone is under R, the Euclidean distance decides.
+    for (double const dist : {k_r - 1.0, k_r + 1.0}) {
+        double const a = dist / std::numbers::sqrt2;
+        EXPECT_EQ(boundsGridInReach(k_rect, k_rect.max_x_mm + a, k_rect.max_y_mm + a, k_d),
+                  dist < k_r)
+            << dist;
+        EXPECT_EQ(boundsGridInReach(k_rect, k_rect.min_x_mm - a, k_rect.min_y_mm - a, k_d),
+                  dist < k_r)
+            << dist;
+    }
+}
+
+TEST(BoundsGridInReachTest, FocusOnTheRectangleOutlineIsInReachForAnyPositiveDistance) {
+    for (double const d : {1.0, k_d}) {
+        EXPECT_TRUE(boundsGridInReach(k_rect, k_rect.min_x_mm, 0.0, d)) << d;
+        EXPECT_TRUE(boundsGridInReach(k_rect, 0.0, k_rect.max_y_mm, d)) << d;
+        EXPECT_TRUE(boundsGridInReach(k_rect, k_rect.max_x_mm, k_rect.min_y_mm, d)) << d;
+    }
+}
+
+TEST(BoundsGridInReachTest, CircleMeasuresToTheRingInsideAndOutside) {
+    double const r = 3.0 * k_r;
+    PlayBoundsMm const c = circleBounds(0.0, 0.0, r);
+    EXPECT_FALSE(boundsGridInReach(c, r - k_r - 1.0, 0.0, k_d));
+    EXPECT_TRUE(boundsGridInReach(c, r - k_r + 1.0, 0.0, k_d));
+    EXPECT_TRUE(boundsGridInReach(c, 0.0, -(r + k_r - 1.0), k_d));
+    EXPECT_FALSE(boundsGridInReach(c, 0.0, -(r + k_r + 1.0), k_d));
+}
+
+TEST(BoundsGridInReachTest, CircleCentreIsTheRadiusAwayFromTheRing) {
+    EXPECT_FALSE(boundsGridInReach(circleBounds(0.0, 0.0, k_r + 1.0), 0.0, 0.0, k_d));
+    EXPECT_TRUE(boundsGridInReach(circleBounds(0.0, 0.0, k_r - 1.0), 0.0, 0.0, k_d));
+}
+
+TEST(BoundsGridInReachTest, OffCentreBoundsMeasureTheOutlineNotTheOrigin) {
+    // Origin is far from k_far_rect; its own left side is near.
+    EXPECT_FALSE(boundsGridInReach(k_far_rect, 0.0, 0.0, k_d));
+    double const mid_y = (k_far_rect.min_y_mm + k_far_rect.max_y_mm) / 2.0;
+    EXPECT_TRUE(boundsGridInReach(k_far_rect, k_far_rect.min_x_mm + k_r - 1.0, mid_y, k_d));
+    EXPECT_FALSE(boundsGridInReach(k_far_rect, k_far_rect.min_x_mm + k_r + 1.0, mid_y, k_d));
+
+    double const cx = 7.0 * k_r;
+    double const cy = -5.0 * k_r;
+    double const r = 2.0 * k_r;
+    PlayBoundsMm const c = circleBounds(cx, cy, r);
+    EXPECT_FALSE(boundsGridInReach(c, cx, cy, k_d));  // its own centre: d = r > R
+    EXPECT_FALSE(boundsGridInReach(c, 0.0, 0.0, k_d));
+    EXPECT_TRUE(boundsGridInReach(c, cx + r + k_r - 1.0, cy, k_d));
+    EXPECT_FALSE(boundsGridInReach(c, cx + r + k_r + 1.0, cy, k_d));
+    EXPECT_TRUE(boundsGridInReach(c, cx, cy - r + k_r - 1.0, k_d));
+}
+
+TEST(BoundsGridInReachTest, InReachIsMonotoneInTheDrawDistance) {
+    PlayBoundsMm const c = circleBounds(1000.0, -2000.0, 3.0 * k_r);
+    double const foci[][2] = {{0.0, 0.0}, {k_r, -k_r}, {6.0 * k_r, 2.0 * k_r}, {-9.0 * k_r, 0.0}};
+    for (PlayBoundsMm const& b : {k_rect, k_far_rect, c}) {
+        for (auto const& f : foci) {
+            bool seen = false;
+            for (double d = 0.0; d <= 20.0 * k_r; d += k_r / 8.0) {
+                bool const in = boundsGridInReach(b, f[0], f[1], d);
+                if (seen) {
+                    EXPECT_TRUE(in) << f[0] << " " << f[1] << " " << d;
+                }
+                seen = seen || in;
+            }
+        }
+    }
+}
+
+TEST(BoundsGridInReachTest, FlatScenePlayAreaSmoke) {
+    // The flat judging scene: a rectangle of half extent 200 m, the ego at (-1500, 0) mm.
+    PlayBoundsMm const flat{-200000.0, 200000.0, -200000.0, 200000.0};
+    double const d50 = unbound::render::boundsGridDrawDistanceMm(50);
+    EXPECT_FALSE(boundsGridInReach(flat, -1500.0, 0.0, d50));
+    EXPECT_TRUE(boundsGridInReach(flat, flat.max_x_mm - 30000.0, 0.0, d50));
+    EXPECT_TRUE(
+        boundsGridInReach(flat, -1500.0, 0.0, unbound::render::boundsGridDrawDistanceMm(200)));
+}
+
 }  // namespace
 }  // namespace unbound::render3d
