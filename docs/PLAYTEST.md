@@ -405,6 +405,15 @@ Settings: local or `--host` + joiner, `testbed`, bots on, unless stated.
 - P-WPN-105 Out-of-reach tilt (`./play` local, `/dev_test_map testbed`, heavy, guided, grenade launcher L on the large slot, then the mortar; first person, 1280x720). Sweep the laser from 50 m to 400 m on level ground, firing every 50 m.
   - Correct: the grenade launcher's barrel stops rising at about 130 m; beyond, grenades burst in the air at about that distance and the barrel holds a low angle (under ~10 degrees) however far the mark. The mortar hits the mark out to about 280 m, then holds a ~35 degree tilt with shells landing short.
   - Wrong: the barrel keeps rising past those distances; the barrel jumps between two angles at the edge of reach; shells land farther with a lower tilt.
+- P-WPN-106 Blast push feel: `./play` local on `raindance_t1`, disc launcher, once each as light, medium and heavy.
+  - A burst at your feet as you stand: straight up, hard.
+  - A disc into the ground 1 m beside you as you stand: you leave the ground at a clearly upward angle (a light at about 40° up), not skidding flat.
+  - A disc into a wall at head height in front of you: you are pushed back level or slightly down, never driven into the ground.
+  - Wrong: a beside-burst only slides you along the floor, or a head-height burst launches you upward.
+- P-WPN-107 Tutorial leg B catch: `./play`, start the tutorial, reach leg B on pillar A, light suit. Run west, jump, jet forward-up and fire the disc at the ground under you.
+  - Correct: you land on B, or hit B's stopper or tube and drop onto B; the stopper and tube read as one solid catch from A.
+  - Wrong: you sail over the tube.
+  - Over-corrected: the catch blocks the view of B's top from A so the target is unclear.
 
 ## ARM Arms, held weapons, body animation
 Settings: local or `--host`, `suit_model = body` or `mesh`, third person (C), side view (bind `bind_toggle_slice_view`), each suit via the loadout screen (L); slow motion Keypad - (10 % makes a switch 1.5 s), Keypad * back to normal.
@@ -1704,7 +1713,6 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
 - P-REP-01 Recording: `--host` with `bots = 4`: red "REC low" under the time-label position within a second; after 60 s `replays/<date>-<map>-server-low.replay.ubd` exists and grows.
   - F9: "SAVED <name>" amber ~3 s, file stops growing; F9 again: "REC low", new file with a later timestamp.
   - Chat: `/record` -> "recording (low)"; `/record stop` -> "stopping the recording" then "saved <name>"; `/record start high` -> "starting a high recording", "recording to <name>", "REC high"; `/record start` -> "already recording (high)"; `/record fast` -> usage line.
-  - Local play `/record start`: exactly "local play does not record".
   - Label readable at both sizes, alone and with the TIME label, overlapping neither score nor announce line.
 - P-REP-02 Files: `bazel run //src/unbound/replay:replay_info -- $PWD/replays/<file>` on a low and a high file (~60 s, 4 bots + you): report `bytes_per_min` (estimate ~2 and 5-6 MB/min at 8 players). Wrong: error, `truncated: yes` on a cleanly stopped file, `orphan_deltas` > 0.
   - Joiner with `client_record_replays = true`, play 60 s, quit: `-client-low` file; `replay_info` shows `world_key`/`world_delta`, `viewer`, `message 16` after a hit.
@@ -2106,6 +2114,7 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Correct: in the first two shots the Clear fires the launcher and presses F at the same moment, while everything but the F badge is gray for about half a second; in the 1b shot F stays lit for about three seconds with no heavy in sight, the heavy backs into the doorway, F goes dark as the sticky flies onto it, and after a double-speed stretch it bursts and the HoF dies in shot; the flag-throw first-person shot ends shortly after the flag cloth drops below the crosshair; the grab first-person shot walks in looking down at the flag (no claw shows: ISSUE 26-12-14-01).
   - Wrong: the gray-out covering the F key or the right-hand panel; the heavy visible before F is released; a box or gray-out on the wrong spot; the shot cutting before the HoF dies.
   - Over-corrected: the gray-out lingering so long after the press that the frame reads as a fault (it runs about 600 ms; the press itself about 170 ms in 1a).
+- P-REP-93 Local-play demo (`./play`, player config `client_record_replays = false`, `replay_ring = true`, `bots = 4`, 3D, 1280x720): spawn, press F9, fight for a minute with disc and chaingun, die once, press F10, press F9; then `./play --replay replays/<file>` on both files. Correct: "REC low" while recording, "SAVED <name>" after each save; playback shows your view, your own name, projectiles, explosions, kill feed and scoreboard, and runs at the speed you played. Wrong: no file, a free camera instead of your view, missing effects or names, or a replay that will not open.
 
 ## FUNNEL Spawn screen column
 

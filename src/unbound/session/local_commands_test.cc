@@ -15,6 +15,7 @@
 #include <variant>
 #include <vector>
 
+#include "src/unbound/replay/replay_format.hpp"
 #include "src/unbound/server/bot_roster.hpp"
 #include "src/unbound/server/chat_commands.hpp"
 #include "src/unbound/server/game_host.hpp"
@@ -605,6 +606,54 @@ TEST(LocalCommandReplyTest, RecordIsAnsweredLocallyAndNotQueued) {
         replyWith(RecordCommand{.action = RecordCommand::Action::k_start, .fidelity = {}}));
     EXPECT_EQ(r.lines, std::vector<std::string>{"local play does not record"});
     EXPECT_FALSE(r.command.has_value());
+}
+
+TEST(LocalCommandReplyTest, RecordWithoutRecordsIsAnsweredLocallyForStartAndStop) {
+    for (RecordCommand const& command :
+         {RecordCommand{.action = RecordCommand::Action::k_start,
+                        .fidelity = replay::Fidelity::k_high},
+          RecordCommand{.action = RecordCommand::Action::k_stop, .fidelity = std::nullopt}}) {
+        CommandReply const r = localCommandReply(replyWith(command), /*records=*/false);
+        EXPECT_EQ(r.lines, std::vector<std::string>{"local play does not record"});
+        EXPECT_FALSE(r.command.has_value());
+    }
+}
+
+TEST(LocalCommandReplyTest, RecordWithRecordsIsReturnedUnchanged) {
+    for (RecordCommand const& command :
+         {RecordCommand{.action = RecordCommand::Action::k_start,
+                        .fidelity = replay::Fidelity::k_high},
+          RecordCommand{.action = RecordCommand::Action::k_stop, .fidelity = std::nullopt}}) {
+        CommandReply const r = localCommandReply(replyWith(command), /*records=*/true);
+        EXPECT_EQ(r.lines, std::vector<std::string>{"earlier line"});
+        ASSERT_TRUE(r.command.has_value());
+        auto const* record = std::get_if<RecordCommand>(&*r.command);
+        ASSERT_NE(record, nullptr);
+        EXPECT_EQ(record->action, command.action);
+        EXPECT_EQ(record->fidelity, command.fidelity);
+    }
+}
+
+TEST(LocalCommandReplyTest, RecordsChangesNothingButARecordCommand) {
+    std::vector<CommandReply> const replies = {
+        replyWith(ReadyCommand{.agent_id = k_ego_agent_id}),
+        replyWith(CastVoteCommand{.agent_id = k_ego_agent_id, .yes = true}),
+        replyWith(CallVoteCommand{.caller = k_ego_agent_id,
+                                  .proposal = KickCommand{.agent_id = 42},
+                                  .question = "kick?"}),
+        replyWith(SetModeCommand{.kind = ModeKind::k_shootout, .preset = {}}),
+        replyWith(RestartCommand{}),
+        CommandReply{.lines = {"a listing"}, .command = std::nullopt},
+    };
+    for (std::size_t i = 0; i < replies.size(); ++i) {
+        CommandReply const without = localCommandReply(replies[i], /*records=*/false);
+        CommandReply const with = localCommandReply(replies[i], /*records=*/true);
+        EXPECT_EQ(with.lines, without.lines) << "reply " << i;
+        ASSERT_EQ(with.command.has_value(), without.command.has_value()) << "reply " << i;
+        if (with.command.has_value()) {
+            EXPECT_EQ(with.command->index(), without.command->index()) << "reply " << i;
+        }
+    }
 }
 
 TEST(LocalCommandReplyTest, ReadyAndForceReadyAreAnsweredLocallyAndNotQueued) {
