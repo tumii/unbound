@@ -1,3 +1,4 @@
-# s3c.track.ubd: scene s3c from 11.8 m west of the dropped flag, a few metres over the ground,
-# looking east: the rail light skis in from the right and through the flag.
-pose    @0 eye -188000,-121685,113000 at -176239,-121685,108500 fov 70
+# s3c.track.ubd: scene s3c from 9 m north of the dropped flag's y line and 7.6 m west of it, a few metres
+# over the ground, looking south-east at the flag: the cloth shows three-quarter, and the rail light skis
+# in from the right and through the flag.
+pose    @0 eye -183813,-112685,113000 at -176239,-121685,108500 fov 70

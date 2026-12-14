@@ -158,8 +158,8 @@ All 1536x1080, config `config`.
 | `c2a_tp` | `s2a` | `s2a_tp` | 4000–6200 | `keys` | 2634 | 2667 | grab 1407 |
 | `c2b` | `s2b` | `s2b` | 5300–8700 | `no` | 3400 | 3417 | kill 290, return 3120 |
 | `c2c` | `s2c` | `s2c` | 5300–9900 | `no` | 4600 | 4617 | kill 1350, throw 2910, regrab 4370 |
-| `c3c_pov` | `s3c` | `s3c_pov` | 5300–12700 | `keys` | 5234 | not taken | slug 1 150, kill 1820, flag 4964 |
-| `c3c` | `s3c` | `s3c` | 11600–13000 | `no` | 1400 | not taken | flag pass 830 |
+| `c3c_pov` | `s3c` | `s3c_pov` | 5300–12700 | `keys` | 5234 | 5250 | slug 1 150, kill 1820, flag 4964 |
+| `c3c` | `s3c` | `s3c` | 11600–13000 | `no` | 1400 | 1417 | flag pass 830 |
 
 ## Speed spans (raw ms, computed; ramps at their average speed)
 
@@ -203,16 +203,22 @@ Pixel rectangles `x,y,w,h` in the 1536x1080 frame, the row's lit label box with 
 | `c2b` | 3000 | the defender beside the flag on the ground | holds |
 | `c2c` | 1450 | the medium falling, the runner in frame | holds |
 | `c2c` | 3200 | the thrown flag in flight or on the ground beside the runner | holds |
-| `c3c_pov` | 100 | the medium far below, the pagoda's slope underfoot | not taken |
-| `c3c_pov` | 1820 | the kill, the flag dropping | not taken |
-| `c3c_pov` | 4900 | the flag ahead near the crosshair | not taken |
-| `c3c` | 830 | the light on the flag, the flag still on the ground after it | not taken |
+| `c3c_pov` | 100 | the medium far below, the pagoda's slope underfoot | holds weakly: the carrier at about 117 m is about 10 px tall, read through its markers |
+| `c3c_pov` | 1820 | the kill, the flag dropping | holds weakly: slug 2's beam and the kill feed show; the drop itself is not visible at that range |
+| `c3c_pov` | 3800 | the flag ahead, just above the crosshair, with its CAPTURE marker | holds (frames 204–258, raw 3400–4300, inside the x2 span); raw 4900 cannot hold: the light is 64 ms before the pass, about 1.2 m short of the flag at 0.96 m side offset, so the flag stands about 40° right of the view axis |
+| `c3c` | 830 | the light on the flag, the flag still on the ground after it | to be retaken with the new eye |
 
 ## Camera of `c3c`
 
-`s3c.track.ubd`: `pose @0 eye -188000,-121685,113000 at -176239,-121685,108500 fov 70`. The eye sits 11.8 m west of the dropped flag, a few metres over the ground, looking east; the light skis in from the right and through the flag. The fov is horizontal: at 11.8 m the half-width is 8.3 m (half-angle 35°), so the light at 18 m/s stays in frame for about 0.9 s around the pass.
+`s3c.track.ubd`: `pose @0 eye -183813,-112685,113000 at -176239,-121685,108500 fov 70`. The eye sits off the flag's y line, so the dropped flag's cloth is seen three-quarter; with the eye on the line (the earlier eye (−188000, −121685), looking due east) the cloth was seen exactly edge-on and read as a bare post.
 
-Fallback for this eye, should terrain cover the light or the flag at `c3c` raw 830: raise the eye to z 118000 and keep `at` unchanged. Not applied.
+Bearing arithmetic: the eye is 9000 north of the flag's y line and 7574 west of the flag, horizontal range sqrt(7574² + 9000²) = 11763, the earlier range of 11761. The view bearing from the eye to the flag is atan2(−9000, 7574) = −49.9° (east = 0°, north positive), 49.9° off the old due-east axis. The light's velocity at the pass is (6407, 17516), bearing +69.9°, so its component along the view axis (0.644, −0.765) is −0.50 of its speed (toward the eye) and along the view's right vector (−0.765, −0.644) is −0.87 (leftwards): it crosses the frame from the right to the left. The fov is horizontal, half-angle 35° and half-width about 8.2 m at 11.8 m. The light's time in frame at the new eye is not measured.
+
+At the earlier eye the light was in frame from about raw 500 to 1170 (about 0.7 s); the "about 0.9 s" estimate did not hold.
+
+Fallback for this eye, should terrain cover the light or the flag at `c3c` raw 830: raise the eye to z 118000 and keep `at` unchanged (this does not change the cloth's angle). Not applied.
+
+Known: one frame after the kill (recording about 7133) the `c3c_pov` view snaps about 300 px as `aim_lead` loses its target, before `look:69,0@7300` takes over. In the 1x span the flag slides from the top edge under the first-person railgun to the right edge, so the pass is not seen clearly in first person. Both are kept; the scene actions are unchanged, and `c3c` shows the pass.
 
 Fallbacks applied:
 - `s2b`: subject cut at the frame edge (the track fov is horizontal, so at fov 70 the half-angle is 35°, not 44.9°): eye moved 6 m back along the look line to (−167000, −134600, 115000); look point unchanged.
