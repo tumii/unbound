@@ -11,7 +11,6 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import interior_fit as f
-import interior_slopes
 import interior_solid
 from interior_bytes_testlib import dif_bytes
 
@@ -443,17 +442,15 @@ class ClassicShapesTest(unittest.TestCase):
             self.assertEqual(result[0], "fit")
             self.assertEqual(len(result), 3)
 
-    def test_without_flags_the_smaller_count_wins_ties_to_fit(self):
+    def test_without_flags_always_the_slab_fit(self):
         for b in (box_bsp((-3.0, -2.0, 0.0), (5.0, 4.0, 3.0)), arch_bsp(), pyramid_bsp(),
                   cylinder_bsp()):
             result = f.classic_shapes(b)
-            pieces, _ = f.fit_pieces(interior_solid.interior_shell(b), True, frozenset())
-            boxes, wedges, dropped = interior_slopes.interior_shapes(b)
-            if len(pieces) <= len(boxes) + len(wedges):
-                self.assertEqual(result[0], "fit")
-                self.assertEqual(repr(result[1]), repr(pieces))
-            else:
-                self.assertEqual(result, ("legacy", boxes, wedges, dropped))
+            pieces, dropped = f.fit_pieces(interior_solid.interior_shell(b), True, frozenset(),
+                                           slab_pool=True)
+            self.assertEqual(len(result), 3)
+            self.assertEqual(result[0], "fit")
+            self.assertEqual(repr(result[1:]), repr((pieces, dropped)))
 
     def test_flag_space_cells_are_never_covered(self):
         b = arch_bsp()

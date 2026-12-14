@@ -3,19 +3,20 @@
 """Top-down primitive fit of classic Tribes interiors: the outer shell of an interior (with the
 empty space around its flags kept open) as a few big pieces (axis or yawed boxes, tapered boxes
 for pyramids and inverted pyramids, frustums for round shapes, wedges) in the interior's
-dominant wall yaws, with the detail no piece fits pooled into tightened 2 m boxes, in the
-interior's local frame (metres, unscaled). Stdlib only; every function is pure."""
+dominant wall yaws, with the detail no piece fits pooled into tightened 2 m boxes or laid as
+facet slabs on the exact faces (interior_slabs), in the interior's local frame (metres,
+unscaled). Stdlib only; every function is pure."""
 import bisect
 import math
 from dataclasses import dataclass
 
+import interior_slabs
 import interior_slopes
 import interior_solid
 
 FIT_IOU_MIN = 0.90
 PLANE_IOU_MIN = 0.80
 SPLIT_MIN_M3 = 64
-# ISSUE 26-11-22-09 curved walls and off-frame sloped facets stay 2 m pool steps
 SPLIT_MAX_DEPTH = 8
 SUBSAMPLE_MAX_CELLS = 4096
 SUBSAMPLE_OFFSETS_M = (-0.25, 0.25)
@@ -56,6 +57,7 @@ FLAG_OPEN_RADIUS_M = 8.0
 FLAG_OPEN_HEIGHT_M = 12.0
 FLAG_SEED_RISE_M = 1.0
 FLAG_OPEN_BELOW_M = 0.5
+FLAG_REACH_RISE_M = 0.5
 _CUT_GAIN_MIN = 1e-6
 _CUT_GAIN_EPS = 1e-9
 _VARIANCE_EPS = 1e-12
@@ -77,7 +79,9 @@ class FitPiece:
     > 0 at centre z - half z, top_radius >= 0 at centre z + half z. wedge: the bottom rectangle
     with its sloped face rising from the low edge at u = -half u (z = centre z - half z) to the
     high edge along the frame's +u (z = centre z + half z), as a manifest wedge whose yaw is
-    yaw_deg. A box from the pool has yaw_deg 0."""
+    yaw_deg. pitch_deg, roll_deg (default 0): the piece frame is Rz(yaw)·Ry(pitch)·Rx(roll) in the
+    local frame (u, v, z its columns; with no tilt u = (cos yaw, sin yaw, 0)); non-zero only on
+    "box" and "tapered" (facet slabs). A box from the 2 m pool has yaw_deg 0 and no tilt."""
     kind: str
     centre: tuple
     half: tuple
@@ -85,6 +89,8 @@ class FitPiece:
     top_inset: tuple = (0.0, 0.0, 0.0, 0.0)
     bottom_radius: float = 0.0
     top_radius: float = 0.0
+    pitch_deg: float = 0.0
+    roll_deg: float = 0.0
 
 
 def _cell_index(grid, p):
@@ -1231,7 +1237,10 @@ def _piece(kind, shape):
 
 
 def _piece_bounds(piece):
-    """\\brief ((x0, y0, z0), (x1, y1, z1)): the local axis-aligned bounds of a FitPiece."""
+    """\\brief ((x0, y0, z0), (x1, y1, z1)): the local axis-aligned bounds of a FitPiece.
+    \\detail A frustum: its centre +- half. Otherwise the bounds of its eight corners (the
+    bottom rectangle at -half z, the top one with the insets applied at +half z) in the piece
+    frame Rz(yaw)·Ry(pitch)·Rx(roll)."""
     cx, cy, cz = piece.centre
     hx, hy, hz = piece.half
     if piece.kind == "frustum":
@@ -1240,6 +1249,13 @@ def _piece_bounds(piece):
     corners = [(-hx, -hy), (hx, -hy), (hx, hy), (-hx, hy)]
     corners += [(-hx + n_u, -hy + n_v), (hx - p_u, -hy + n_v), (hx - p_u, hy - p_v),
                 (-hx + n_u, hy - p_v)]
+    if piece.pitch_deg != 0.0 or piece.roll_deg != 0.0:
+        axes = interior_slabs._axes(piece)
+        points = [tuple(piece.centre[k] + u * axes[0][k] + v * axes[1][k]
+                        + (hz if index >= 4 else -hz) * axes[2][k] for k in range(3))
+                  for index, (u, v) in enumerate(corners)]
+        return (tuple(min(p[k] for p in points) for k in range(3)),
+                tuple(max(p[k] for p in points) for k in range(3)))
     points = [_to_local(u, v, piece.yaw_deg) for u, v in corners]
     xs = [cx + p[0] for p in points]
     ys = [cy + p[1] for p in points]
@@ -1371,16 +1387,19 @@ def _pool_pieces(sh, pool, keep_open):
     return result
 
 
-def fit_pieces(sh, allow_round=True, keep_open=frozenset(), keep_all_groups=False):
+def fit_pieces(sh, allow_round=True, keep_open=frozenset(), keep_all_groups=False,
+               slab_pool=False):
     """\\brief (pieces, dropped): the fitted pieces of shell `sh` (an InteriorShell) and the number
     of detached pieces dropped.
     \\pre keep_open: 1 m cell indices into sh.shell of empty cells (shell 0), as
-    flag_space_cells gives.
+    flag_space_cells gives. With slab_pool, as interior_slabs.pool_slabs (a BSP with real solid
+    leaves).
     \\detail The fit reads only the occupancy grid sh.shell, the source planes sh.bsp.nodes (each
     (nx, ny, nz, d, ...), plane n·p + d = 0), the bounds sh.bsp.low / high and, for pool boxes,
-    tighten_box(sh). With allow_round the fit first runs with the round extraction (step 1)
-    and keeps that result when the extracted frustums put at least ROUND_MIN_SURFACE_M2 of round
-    surface in open air (stepped round faces replaced, whatever it costs in pieces around them);
+    tighten_box(sh) (with slab_pool, the pool's slabs read the BSP's leaves instead). With
+    allow_round the fit first runs with the round extraction (step 1) and keeps that result
+    when the extracted frustums put at least ROUND_MIN_SURFACE_M2 of round surface in open air
+    (stepped round faces replaced, whatever it costs in pieces around them);
     otherwise, and without allow_round, it runs without step 1.
     1. Round extraction: the cones and cylinders the source planes outline (_round_axes) whose
        layers are solid inside and open air just outside (_extract_round) become frustums, and
@@ -1404,9 +1423,12 @@ def fit_pieces(sh, allow_round=True, keep_open=frozenset(), keep_all_groups=Fals
        of _cut_options (per axis the largest extent-profile break and the largest slab-count
        jump) whose halves fit best (_best_cut), and each half's components are pushed; a region
        under SPLIT_MIN_M3 cells, at SPLIT_MAX_DEPTH cuts deep or without a cut goes to the pool.
-    4. The pool is coarsened to 2 m (1 m in the 2 m cells that hold a keep_open cell), merged
-       best-of-six and each box tightened against the shell (tighten_box, faces shared with
-       another pool box or touching solid beyond kept) and clipped to the BSP bounds.
+    4. Without slab_pool the pool is coarsened to 2 m (1 m in the 2 m cells that hold a
+       keep_open cell), merged best-of-six and each box tightened against the shell
+       (tighten_box, faces shared with another pool box or touching solid beyond kept) and
+       clipped to the BSP bounds. With slab_pool the pool's pieces are
+       interior_slabs.pool_slabs(sh, pool, keep_open) as FitPieces in the same order ("box" or
+       "tapered", with their yaw, pitch, roll and insets), and step 5 leaves them unmoved.
     5. Faces of accepted pieces (only those with no shell-solid cell just beyond them): a prism
        side takes the source plane that best fits the region's surface points on that side
        (_Planes.fit_side: azimuth within SIDE_AZIMUTH_TOL_DEG, slope within SIDE_TILT_TOL_DEG of
@@ -1424,7 +1446,7 @@ def fit_pieces(sh, allow_round=True, keep_open=frozenset(), keep_all_groups=Fals
        bounds touch (WEDGE_CONTACT_EPS_M) is kept; the others are counted in `dropped`. With
        keep_all_groups every piece is kept and dropped is 0. Output order is the same either
        way: extracted frustums, accepted pieces in acceptance order, then pool boxes (2 m, then
-       1 m).
+       1 m) or pool slabs. Groups are formed with the slabs' tilted bounds.
     Round gate (step 2): >= ROUND_MIN_CELLS (50) cells, 1 m z layers of >= ROUND_LAYER_MIN_CELLS
     (8) cells numbering at least max(1, layers // 2), and in each such layer the farthest cell
     centre from the region's centroid (x, y) within ROUND_RADIUS_FACTOR (1.25) r +
@@ -1433,7 +1455,8 @@ def fit_pieces(sh, allow_round=True, keep_open=frozenset(), keep_all_groups=Fals
     Properties: every shell cell lies in an extracted frustum's rim, a region that was accepted
     (its piece reaching FIT_IOU_MIN against the region before the face moves, so about 1 - IoU of
     the region's cells may lie outside it), a pool box, the up-to-half-a-cell margin a pool box
-    tightens away, or a dropped group; no accepted piece covers a through-passage of empty cells
+    tightens away, or a dropped group (with slab_pool a pool cell is represented only by the
+    slabs on its exposed faces); no accepted piece covers a through-passage of empty cells
     (passage rule); no piece holds the centre of a keep_open cell, except by the TAPER_MIN_TOP_M
     widening of a tapered top or bottom (at most TAPER_MIN_TOP_M / 2 per side) or a frustum's
     bottom radius; deterministic for equal input. Shapes (BSPs as interior_bytes_testlib writes
@@ -1449,15 +1472,16 @@ def fit_pieces(sh, allow_round=True, keep_open=frozenset(), keep_all_groups=Fals
     frustum when allow_round is False.
     """
     if allow_round:
-        rounded, surface = _fit(sh, allow_round, keep_open, True, keep_all_groups)
+        rounded, surface = _fit(sh, allow_round, keep_open, True, keep_all_groups, slab_pool)
         if surface >= ROUND_MIN_SURFACE_M2:
             return rounded
-    return _fit(sh, allow_round, keep_open, False, keep_all_groups)[0]
+    return _fit(sh, allow_round, keep_open, False, keep_all_groups, slab_pool)[0]
 
 
-def _fit(sh, allow_round, keep_open, extract, keep_all_groups=False):
+def _fit(sh, allow_round, keep_open, extract, keep_all_groups=False, slab_pool=False):
     """\\brief ((pieces, dropped), open round surface m2 of step 1): fit_pieces' steps 1 (only
-    when `extract`; the surface is 0 otherwise) to 6 (step 6 skipped with keep_all_groups)."""
+    when `extract`; the surface is 0 otherwise) to 6 (step 6 skipped with keep_all_groups), the
+    pool as slabs with slab_pool."""
     grid = sh.shell
     ids = [c for c in range(len(grid.cells)) if grid.cells[c]]
     yaws = _yaw_candidates(sh.bsp)
@@ -1528,29 +1552,45 @@ def _fit(sh, allow_round, keep_open, extract, keep_all_groups=False):
         for half in (left, right):
             for comp in _components(grid, half):
                 stack.append((comp, depth + 1))
-    pieces = accepted + (_pool_pieces(sh, pool, keep_open) if pool else [])
+    if not pool:
+        pooled = []
+    elif slab_pool:
+        # ISSUE 26-11-22-09 curved walls and off-frame sloped facets stay 2 m pool steps
+        pooled = [FitPiece(s.kind, s.centre, s.half, s.yaw_deg, s.top_inset, pitch_deg=s.pitch_deg,
+                           roll_deg=s.roll_deg)
+                  for s in interior_slabs.pool_slabs(sh, pool, keep_open)]
+    else:
+        pooled = _pool_pieces(sh, pool, keep_open)
+    pieces = accepted + pooled
     if keep_all_groups:
         return (pieces, 0), surface
     return _main_pieces(pieces), surface
 
 
+def sealed_flags(bsp, flag_points):
+    """\\brief The indices, ascending, of the flag points sealed inside interior `bsp`.
+    \\detail sh = interior_shell(bsp) (opening SHELL_OPENING_M). Point p is sealed when the 1 m
+    cell holding (p.x, p.y, p.z + FLAG_REACH_RISE_M) lies in the grid and is 1 in sh.raw or in
+    sh.shell. A cell outside the grid is never sealed. flag_points are local (x, y, z) metres;
+    () gives []."""
+    if not flag_points:
+        return []
+    sh = interior_solid.interior_shell(bsp)
+    result = []
+    for index, (px, py, pz) in enumerate(flag_points):
+        c = _cell_index(sh.raw, (px, py, pz + FLAG_REACH_RISE_M))
+        if c is not None and (sh.raw.cells[c] or sh.shell.cells[c]):
+            result.append(index)
+    return result
+
+
 def classic_shapes(bsp, flag_points=(), allow_round=True):
-    """\\brief ("fit", pieces, dropped) or ("legacy", boxes, wedges, dropped) for one interior file.
-    \\detail sh = open_flag_space(interior_shell(bsp), flag_points). Fitted = fit_pieces(sh,
-    allow_round, flag_space_cells(sh, flag_points)), so no accepted piece covers the centre of a
-    cell of the flags' open space and the pool there is merged at 1 m. When flag_points is
-    non-empty the result is always "fit". Otherwise legacy =
-    interior_slopes.interior_shapes(bsp); "fit" when len(pieces) <= len(legacy boxes) + len(legacy
-    wedges) (ties go to the fit) or when a fitted piece is a frustum or a tapered box (a round or
-    sloped form the legacy shapes can only step), else "legacy". flag_points are local (x, y, z)
-    metres."""
+    """\\brief ("fit", pieces, dropped) for one interior file.
+    \\detail sh = open_flag_space(interior_shell(bsp), flag_points); pieces, dropped =
+    fit_pieces(sh, allow_round, flag_space_cells(sh, flag_points), slab_pool=True), so no piece
+    covers the centre of a cell of the flags' open space. Always "fit" (there is no legacy
+    alternative). flag_points are local (x, y, z) metres."""
     sh = open_flag_space(interior_solid.interior_shell(bsp), tuple(flag_points))
     keep_open = frozenset(flag_space_cells(sh, tuple(flag_points)))
-    pieces, dropped = fit_pieces(sh, allow_round, keep_open)
-    if flag_points:
-        return "fit", pieces, dropped
-    boxes, wedges, legacy_dropped = interior_slopes.interior_shapes(bsp)
-    if (len(pieces) <= len(boxes) + len(wedges)
-            or any(piece.kind in ("frustum", "tapered") for piece in pieces)):
-        return "fit", pieces, dropped
-    return "legacy", boxes, wedges, legacy_dropped
+    pieces, dropped = fit_pieces(sh, allow_round, keep_open, slab_pool=True)
+    return "fit", pieces, dropped

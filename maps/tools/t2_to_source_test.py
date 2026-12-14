@@ -947,7 +947,7 @@ class SlopeSmokeTest(unittest.TestCase):
     def tearDown(self):
         self._tmp.cleanup()
 
-    def test_ramp_gives_a_yawed_wedge_and_the_tilted_box_its_roll(self):
+    def test_ramp_gives_a_yawed_slope_and_the_tilted_box_its_roll(self):
         stdout, stderr = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
             code = m.main(["--t2-data", str(self.data), "--mission", "Test", "--name", "t2_test",
@@ -955,16 +955,32 @@ class SlopeSmokeTest(unittest.TestCase):
         self.assertEqual(code, 0, stderr.getvalue())
         doc = json.loads((self.out / "t2_test.json").read_text())
         structures = doc["structures"]
+        ramp = [s for s in structures if s["center_mm"][0] < 0.0]
+        tilt = [s for s in structures if s["center_mm"][0] > 0.0]
 
         wedges = [s for s in structures if s["kind"] == "wedge"]
-        self.assertGreaterEqual(len(wedges), 1, structures)
         for w in wedges:
             self.assertAlmostEqual(w["yaw_deg"], 30.0, places=4)
             self.assertFalse(cp.is_tilted(w))
 
-        tilted = [s for s in structures if cp.is_tilted(s)]
-        self.assertTrue(tilted, structures)
-        for s in tilted:
+        # The ramp's slope, rising toward yaw 30 degrees, is a wedge or a box laid on it: a box
+        # whose local z is the slope normal (30 degrees off vertical, leaning toward yaw 210).
+        def local_z(s):
+            r = cp._rotation(math.radians(s.get("yaw_deg", 0.0)),
+                             math.radians(s.get("pitch_deg", 0.0)),
+                             math.radians(s.get("roll_deg", 0.0)))
+            return (r[0][2], r[1][2], r[2][2])
+
+        def on_slope(s):
+            z = local_z(s)
+            azimuth = math.degrees(math.atan2(z[1], z[0])) % 360.0
+            return (s["kind"] == "box" and abs(math.degrees(math.acos(z[2])) - 30.0) < 1e-3
+                    and abs(azimuth - 210.0) < 1e-3)
+
+        self.assertTrue(wedges or any(on_slope(s) for s in ramp), ramp)
+
+        self.assertTrue(tilt, structures)
+        for s in tilt:
             self.assertEqual(s["kind"], "box")
             self.assertAlmostEqual(s["roll_deg"], -10.0, places=4)
             self.assertNotIn("pitch_deg", s)

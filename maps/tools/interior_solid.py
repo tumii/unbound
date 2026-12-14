@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
 """Solid shapes of classic Tribes interiors: decodes the solid/empty BSP of a Tribes 1 ITRGeometry
-(.dig) or a Tribes 2 interior (.dif), voxelizes it, fills it to the outer shell a 6 m cube can
+(.dig) or a Tribes 2 interior (.dif), voxelizes it, fills it to the outer shell a 3 m cube can
 reach, and merges the shell into tight axis-aligned boxes in the interior's local frame (metres,
 unscaled). Stdlib only; every function is pure."""
 import math
@@ -10,7 +10,7 @@ from dataclasses import dataclass
 
 VOXEL_PAD_CELLS = 8
 SHELL_CELL_M = 2
-SHELL_OPENING_M = 6
+SHELL_OPENING_M = 3
 TIGHTEN_STEP_M = 0.25
 MERGE_ORDERS = ((0, 1, 2), (0, 2, 1), (1, 0, 2), (1, 2, 0), (2, 0, 1), (2, 1, 0))
 

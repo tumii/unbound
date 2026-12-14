@@ -358,17 +358,20 @@ def place_fitted(position_m, angles_rad, pieces, origin_m, scale=(1.0, 1.0, 1.0)
     false).
     \\pre scale components > 0; a frustum piece only with zero pitch and roll; |pitch| < pi/2;
     pieces as interior_fit.FitPiece (read through the attributes kind, centre, half, yaw_deg,
-    top_inset, bottom_radius, top_radius); S_x == S_y unless every box, tapered box and wedge
-    piece has a yaw_deg that is a multiple of 90 degrees and no piece is a frustum (a scale that
-    differs across x and y cannot be written for other pieces; it is then undefined).
+    top_inset, bottom_radius, top_radius, and pitch_deg and roll_deg when present, absent = 0);
+    S_x == S_y unless every box, tapered box and wedge piece has a yaw_deg that is a multiple of
+    90 degrees and no piece is a frustum (a scale that differs across x and y cannot be written
+    for other pieces; it is then undefined); a piece with non-zero pitch_deg or roll_deg only
+    with S_x == S_y == S_z (else undefined).
     \\detail angles_rad = (yaw, pitch, roll), R = Rz(yaw)·Ry(pitch)·Rx(roll) (the engine's
     structureAxes rule), S = scale per axis. centre_mm = (position + R·(S * piece.centre) - origin
     (x, y only)) * 1000. The piece's u axis is local x and v local y when its yaw_deg is an even
     multiple of 90 degrees, and swapped (u along local y, v along local x) at an odd multiple, so
     (s_u, s_v) = (S_x, S_y), else (S_y, S_x) at an odd quarter turn (within 1e-9 degrees). box
     and tapered: {"kind": "box", "center_mm", "half_mm": [s_u * half_u, s_v * half_v, S_z *
-    half_z] * 1000, "ground_relative": False} with the orientation R·Rz(piece.yaw_deg) written as
-    yaw_deg, pitch_deg, roll_deg (decomposed and rounded as place_tilted_interior does, each
+    half_z] * 1000, "ground_relative": False} with the orientation
+    R·Rz(piece.yaw_deg)·Ry(piece.pitch_deg)·Rx(piece.roll_deg) written as yaw_deg, pitch_deg,
+    roll_deg (decomposed and rounded as place_tilted_interior does, each
     omitted when it rounds to 0 at 1e-6 degrees); a tapered piece adds "top_inset_mm" = [neg_u,
     pos_u, neg_v, pos_v] with u scaled by s_u and v by s_v, * 1000. wedge: {"kind": "wedge", ...}
     likewise (without insets). frustum: {"kind": "frustum", "center_mm", "bottom_radius_mm": S_x
@@ -403,8 +406,10 @@ def place_fitted(position_m, angles_rad, pieces, origin_m, scale=(1.0, 1.0, 1.0)
                         scale[2] * piece.half[2] * 1000.0],
             "ground_relative": False,
         }
-        _set_angles(structure,
-                    _angles(_matmul(r, _rotation(math.radians(piece.yaw_deg), 0.0, 0.0))))
+        tilt = _rotation(math.radians(piece.yaw_deg),
+                         math.radians(getattr(piece, "pitch_deg", 0.0)),
+                         math.radians(getattr(piece, "roll_deg", 0.0)))
+        _set_angles(structure, _angles(_matmul(r, tilt)))
         if piece.kind == "tapered":
             n_u, p_u, n_v, p_v = piece.top_inset
             structure["top_inset_mm"] = [s_u * n_u * 1000.0, s_u * p_u * 1000.0,
