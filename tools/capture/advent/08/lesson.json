@@ -290,7 +290,7 @@
     {
       "split": "c3c_pov.mp4",
       "in_ms": 100,
-      "out_ms": 2100,
+      "out_ms": 5200,
       "point": 3,
       "body": [
         "arm key:",
@@ -304,12 +304,20 @@
           "y": 1031,
           "text": "slugs refill like grenades"
         }
+      ],
+      "marks": [
+        {
+          "from_ms": 2100,
+          "to_ms": 4300,
+          "kind": "fast",
+          "label": "x2"
+        }
       ]
     },
     {
       "split": "c3c.mp4",
       "in_ms": 100,
-      "out_ms": 4466,
+      "out_ms": 1380,
       "point": 3,
       "body": [
         "arm key:",
@@ -317,14 +325,6 @@
       ],
       "note": [
         "unique weapon: rail"
-      ],
-      "marks": [
-        {
-          "from_ms": 2100,
-          "to_ms": 3800,
-          "kind": "fast",
-          "label": "x2"
-        }
       ]
     },
     {

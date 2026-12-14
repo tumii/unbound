@@ -14,8 +14,9 @@
 # - s2c: team 1's own flag runner kills the medium with five revolver rounds at 6660 and stands on
 #   the dropped flag without returning it; it throws the team-2 flag it carries at 8220, which
 #   returns its own flag, and grabs the thrown flag again at 9680.
-# - s3c: a team-1 light with the railgun on its arm kills the medium with its second slug at 7060
-#   and walks over the dropped flag, which stays dropped.
+# - s3c: a team-1 light with the railgun on its arm shoots the medium from the slope by the pagoda,
+#   skis down, kills it with its second slug at 7130, and skis through the dropped flag at 12440
+#   without taking it.
 #
 # All scenes and checks run before the first capture: each scene's trace must hold the listed lines,
 # and s3c's light must never grab. A moved scene stops the script with
@@ -50,10 +51,11 @@ scene08_run s2c "${med[@]}" --armor 20 --shield 0 --until 10500 \
     --do 2:look:-31.01,-30@7660 --do 2:throw_hold:150@7660 \
     --do 2:look:-33.14,0@9320 --do 2:move:f:4000@9320
 
-scene08_run s3c "${med[@]}" --armor 30 --shield 0 --until 12000 \
-    --agent suit=light,team=1,x=-190967,y=-145313,yaw=82.02,weapons=speed_lance\;pistol\;disc_launcher_s\;none\;none\;railgun,arm=weapon,slot=5,name=rail \
-    --do 2:look:82.02,0@0 --do 2:aim_lead:0@5250 --do 2:fire@5450 --do 2:fire@7050 \
-    --do 2:look:58.29,0@7260 --do 2:move:f:5000@7260
+scene08_run s3c "${med[@]}" --armor 30 --shield 0 --until 13500 \
+    --agent suit=light,team=1,x=-205000,y=-235000,yaw=80,weapons=speed_lance\;pistol\;disc_launcher_s\;none\;none\;railgun,arm=weapon,slot=5,name=rail \
+    --do 2:aim_lead:0@4500 --do 2:fire@5450 \
+    --do 2:jump@5700 --do 2:ski:7000@5700 --do 2:move:f:10000@5700 --do 2:jet:800@5700 \
+    --do 2:fire@7100 --do 2:look:69,0@7300 --do 2:jet:1000@10500
 
 scene08_expect_trace s2a "agent 0 2 -195620 -128470 110455 38 -31 -46 300 0 2000 3 disc_launcher_m 4 grenade 0 0 0 0 0 0 0"
 scene08_expect_trace s2a "event flag grabbed 0 1 2"
@@ -67,14 +69,16 @@ scene08_expect_trace s2c "flag 0 1 dropped 0 -178581 -122199 107606"
 scene08_expect_trace s2c "event flag thrown 2 2 1"
 scene08_expect_trace s2c "flag 1 2 dropped 0 -175283 -124536 106775"
 scene08_expect_trace s2c "event flag grabbed 2 2 1"
-scene08_expect_trace s3c "agent 0 2 -187842 -124238 107361 7394 4100 -1915 176 0 2000 3 disc_launcher_m 1 flag 0 0 0 0 0 0 0"
-scene08_expect_trace s3c "event damage 2 0 176 projectile"
-scene08_expect_trace s3c "flag 0 1 dropped 0 -176333 -121631 107982"
+scene08_expect_trace s3c "event damage 2 0 275 projectile"
+scene08_expect_trace s3c "event damage 2 0 182 projectile"
+scene08_expect_trace s3c "event death 2 0"
+scene08_expect_trace s3c "flag 0 1 dropped 0 -176239 -121685 107959"
+scene08_expect_trace s3c "agent 2 1 -177142 -121354 108396 6407 17516 8824 420 500 470 5 railgun 1 weapon 1 0 0 0 311 855 416"
 if grep -q '^event flag grabbed 2 ' "$scene08_out/s3c.trace"; then
     echo "flag: scene s3c: unexpected grab" >&2
     exit 1
 fi
-echo "flag: all fifteen checks and the no-grab check pass"
+echo "flag: all seventeen checks and the no-grab check pass"
 
 if [[ "${FLAG_CHECKS_ONLY:-0}" == 1 ]]; then
     exit 0
@@ -84,5 +88,5 @@ scene08_capture c2a_pov s2a s2a_pov 4000 6200 keys 1536x1080 config
 scene08_capture c2a_tp s2a s2a_tp 4000 6200 keys 1536x1080 config
 scene08_capture c2b s2b s2b 5300 8700 no 1536x1080 config
 scene08_capture c2c s2c s2c 5300 9900 no 1536x1080 config
-scene08_capture c3c_pov s3c s3c_pov 5300 7400 keys 1536x1080 config
-scene08_capture c3c s3c s3c 5300 11400 no 1536x1080 config
+scene08_capture c3c_pov s3c s3c_pov 5300 12700 keys 1536x1080 config
+scene08_capture c3c s3c s3c 11600 13000 no 1536x1080 config
