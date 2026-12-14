@@ -1,0 +1,3 @@
+# s1b.track.ubd: scene s1b from a fixed eye over the drop east of the serpentine's top strip, looking
+# west at the strip, the Bastion on the terrace edge above it and the climber thrown off into the drop.
+pose    @0 eye -20000,232000,193000 at -48000,238000,178000 fov 70

@@ -1,0 +1,5 @@
+# s1a.track.ubd: scene s1a over the Bastion's right shoulder as it fires the mortar east along the
+# gangway, then a cut at rec 1300 to a telephoto from the gangway's west end down to the ramp head,
+# where the runners come up into view and the shell bursts beside them.
+follow  @0 0 eye 1200,-3500,2200 at 0,6000,1500 fov 70
+pose    @1300 eye 40000,283000,190000 at 218461,283591,185000 fov 20
