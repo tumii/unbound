@@ -16,6 +16,7 @@
 // and the development grid of test lights. Pure.
 namespace unbound::render {
 
+/// \todo ISSUE 26-12-14-04 An explosion's light shows before its blast
 /// \brief An explosion's light radius per blast radius.
 inline constexpr double k_explosion_light_reach = 2.0;
 /// \brief An explosion's light colour at age 0, as a multiple of its hue.

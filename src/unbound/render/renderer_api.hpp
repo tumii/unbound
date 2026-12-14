@@ -510,6 +510,7 @@ struct FrameScene {
     /// 3D backend reads it: an agent listed here is posed with `aim.launch_frame` set toward its
     /// moved `aim_point_mm` (see `BallisticTilt`).
     std::vector<BallisticTilt> ballistic_tilts;
+    /// \todo ISSUE 26-12-14-03 The ballistic crosshair pops when the X appears
     /// The launch elevation of the crosshair's owner (the ego, or the agent followed in first
     /// person) when it has a `ballistic_tilts` entry, else nullopt
     /// (`app::crosshairLaunchElevation`). While set, the 3D backend draws the crosshair
