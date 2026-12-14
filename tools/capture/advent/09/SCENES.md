@@ -51,7 +51,7 @@ All 1536x1080, config dir `generated/advent/09/config`, HUD `keys`.
 | `c1d` | `s1d` | `pov` | 0–6100 | 6.117 s |
 | `c1e` | `s1e` | `pov` | 0–6100 | 6.117 s |
 
-`s1_tp` follows the Clear from behind its right shoulder (eye 1500,−7000,4000, look point 0,20000,8000, fov 70), looking up at the doorway; the same track serves 1a–1c so the clips differ only in the chassis. The eye is 5 m up rather than 4 m: at 4 m the Clear's shoulders sat below the frame behind the key caps (framing fallback).
+`s1_tp` follows the Clear from behind its right shoulder (eye 1500,−7000,5000, look point 0,20000,8000, fov 70), looking up at the doorway; the same track serves 1a–1c so the clips differ only in the chassis. The eye is 5 m up rather than 4 m: at 4 m the Clear's shoulders sat below the frame behind the key caps (framing fallback).
 
 ## Stills
 
