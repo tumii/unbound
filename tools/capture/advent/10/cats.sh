@@ -77,5 +77,5 @@ fi
 
 scene10_capture c1a s1a s1a 0 4400 keys 1536x1080 config
 scene10_capture c1b s1b s1b 3800 7600 keys 1536x1080 config
-scene10_capture c1c s1c s1c 3500 6800 keys 1536x1080 config
+scene10_capture c1c s1c s1c 3500 6050 keys 1536x1080 config
 scene10_capture c1d s1d s1d 0 2400 keys 1536x1080 config
