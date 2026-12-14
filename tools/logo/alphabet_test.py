@@ -78,7 +78,7 @@ class GlyphTest(unittest.TestCase):
                 self.assertTrue(a.glyph_points(ch))
 
     def test_widths_follow_the_documented_classes(self):
-        for ch in "i.":
+        for ch in "i.:":
             self.assertEqual(a.glyph_width(ch), 0.0, ch)
         for ch in "jl":
             self.assertAlmostEqual(a.glyph_width(ch), a.SMALL_R, msg=ch)
@@ -269,6 +269,13 @@ class CheckTextTest(unittest.TestCase):
     def test_supported_texts(self):
         for text in ("unbound U", "grab a flag", "... and shenanigans", "U", "."):
             self.assertIsNone(a.check_text(text), text)
+
+    def test_colon_is_supported(self):
+        self.assertIn(":", a.CHARS)
+        for text in ("21:00", "2026-12-15 21:00 cet", ":"):
+            self.assertIsNone(a.check_text(text), text)
+        self.assertEqual(a.check_text("21,00"), "unsupported character ','")
+        self.assertEqual(a.check_text("C:"), "unsupported character 'C'")
 
     def test_digits_and_dash_are_supported(self):
         for text in ("2013", "- tumi", "0123456789", "in 2013."):
