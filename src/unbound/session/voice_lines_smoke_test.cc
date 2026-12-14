@@ -43,6 +43,7 @@ struct CtfVoiceSession {
     GameHost host;
     Joiner capper;
     Joiner offense;
+    Joiner enemy;
 
     CtfVoiceSession()
         : host(
@@ -55,11 +56,14 @@ struct CtfVoiceSession {
         host.setModeRules(rules);
         capper.link = &link.client();
         offense.link = &link.addClient();
+        enemy.link = &link.addClient();
         join(capper, PlayerRole::k_capper);
         join(offense, PlayerRole::k_offense);
+        join(enemy, PlayerRole::k_offense, 2);
         pump(4);
         capper.voice.clear();
         offense.voice.clear();
+        enemy.voice.clear();
     }
 
     static GameMap mapWithStands() {
@@ -69,10 +73,10 @@ struct CtfVoiceSession {
         return map;
     }
 
-    // Hello, a team-1 pick with `role`, then spawn requests until the Welcome names an id.
-    void join(Joiner& j, PlayerRole role) {
+    // Hello, a `team` pick with `role`, then spawn requests until the Welcome names an id.
+    void join(Joiner& j, PlayerRole role, std::uint8_t team = 1) {
         j.link->send(encodeHello());
-        j.stream.send(encodeTeamRequest({TeamRequestKind::k_join_team, 1, role}));
+        j.stream.send(encodeTeamRequest({TeamRequestKind::k_join_team, team, role}));
         for (int t = 0; t < 200 && j.agent_id == k_unspawned_agent_id; ++t) {
             for (std::vector<std::byte>& out : j.stream.drainOutgoing(++j.now_ticks)) {
                 j.link->send(std::move(out));
@@ -119,7 +123,7 @@ struct CtfVoiceSession {
 
     void pump(int ticks) {
         for (int i = 0; i < ticks; ++i) {
-            for (Joiner* j : {&capper, &offense}) {
+            for (Joiner* j : {&capper, &offense, &enemy}) {
                 for (std::vector<std::byte>& out : j->stream.drainOutgoing(++j->now_ticks)) {
                     j->link->send(std::move(out));
                 }
@@ -130,6 +134,7 @@ struct CtfVoiceSession {
             link.advance();
             (void)receive(capper);
             (void)receive(offense);
+            (void)receive(enemy);
         }
     }
 };
@@ -165,6 +170,45 @@ TEST(VoiceLinesSmokeTest, TheOffensesIdenticalCallReachesNobody) {
 
     EXPECT_TRUE(s.capper.voice.empty());
     EXPECT_TRUE(s.offense.voice.empty());
+}
+
+constexpr VoiceCall k_grab_in_20s{VoiceLineId::k_grab_time, VoiceAudience::k_team,
+                                  VoicePlacement::k_radio,  VoiceDirection::k_none,
+                                  VoiceDirection::k_none,   4};
+
+TEST(VoiceLinesSmokeTest, ACappersGrabTimeReachesTheTeammateAndNotTheEnemy) {
+    CtfVoiceSession s;
+    ASSERT_NE(s.capper.agent_id, k_unspawned_agent_id);
+    ASSERT_NE(s.offense.agent_id, k_unspawned_agent_id);
+    ASSERT_NE(s.enemy.agent_id, k_unspawned_agent_id);
+    ASSERT_EQ(s.rowRole(s.capper.agent_id), PlayerRole::k_capper) << "test setup";
+
+    s.host.routeVoiceCall(s.capper.agent_id, k_grab_in_20s);
+    s.pump(8);
+
+    EXPECT_EQ(s.offense.voice,
+              std::vector<VoiceDelivery>{(VoiceDelivery{s.capper.agent_id, k_grab_in_20s})});
+    EXPECT_TRUE(s.enemy.voice.empty());
+
+    // The enemy is connected: a call to everyone reaches it.
+    VoiceCall const shazbot{VoiceLineId::k_shazbot, VoiceAudience::k_all, VoicePlacement::k_radio};
+    s.host.routeVoiceCall(s.capper.agent_id, shazbot);
+    s.pump(8);
+    EXPECT_EQ(s.enemy.voice,
+              std::vector<VoiceDelivery>{(VoiceDelivery{s.capper.agent_id, shazbot})});
+}
+
+TEST(VoiceLinesSmokeTest, TheOffensesGrabTimeReachesNobody) {
+    CtfVoiceSession s;
+    ASSERT_NE(s.offense.agent_id, k_unspawned_agent_id);
+    ASSERT_EQ(s.rowRole(s.offense.agent_id), PlayerRole::k_offense) << "test setup";
+
+    s.host.routeVoiceCall(s.offense.agent_id, k_grab_in_20s);
+    s.pump(8);
+
+    EXPECT_TRUE(s.capper.voice.empty());
+    EXPECT_TRUE(s.offense.voice.empty());
+    EXPECT_TRUE(s.enemy.voice.empty());
 }
 
 }  // namespace
