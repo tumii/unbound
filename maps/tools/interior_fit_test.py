@@ -11,6 +11,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import interior_fit as f
+import interior_slabs
 import interior_solid
 from interior_bytes_testlib import dif_bytes
 
@@ -433,6 +434,98 @@ class FlagSpaceAfterSnappingTest(unittest.TestCase):
 
     def test_under_an_overhanging_top(self):
         self.check(inverted_pyramid_bsp(0.0, 6.0, 9.0), (5.5, 0.5, 0.0))
+
+class FitPieceDefaultsTest(unittest.TestCase):
+
+    def test_pitch_and_roll_default_to_zero(self):
+        piece = f.FitPiece("box", (0.0, 0.0, 0.0), (1.0, 1.0, 1.0), 0.0)
+        self.assertEqual((piece.pitch_deg, piece.roll_deg), (0.0, 0.0))
+
+
+def as_slab(piece):
+    """The FitPiece's solid as an interior_slabs.Slab (same frame and inset order)."""
+    return interior_slabs.Slab(piece.kind, piece.centre, piece.half, piece.yaw_deg,
+                               piece.pitch_deg, piece.roll_deg, piece.top_inset)
+
+
+class SlabPoolTest(unittest.TestCase):
+
+    # Two walls 0.5 m thick meeting in an L, 6 m long and 4 m high.
+    WALLS = [((0.0, 0.0, 0.0), (6.0, 0.5, 4.0)), ((0.0, 0.0, 0.0), (0.5, 6.0, 4.0))]
+
+    def l_walls(self):
+        return bsp((0.0, 0.0, 0.0), (6.0, 6.0, 4.0), union_nodes([box_planes(*w) for w in self.WALLS]))
+
+    def test_without_slab_pool_the_default_output_is_kept(self):
+        for b in (box_bsp((-3.0, -2.0, 0.0), (5.0, 4.0, 3.0)), arch_bsp(), self.l_walls()):
+            sh = shell(b)
+            self.assertEqual(repr(f.fit_pieces(sh, True, frozenset(), slab_pool=False)),
+                             repr(f.fit_pieces(sh)))
+
+    def test_slab_pool_tilts_only_boxes_and_keeps_open_cells_free(self):
+        sh = shell(self.l_walls())
+        g = sh.shell
+        keep_open = frozenset(cell_of(g, (1.5 + i, 1.5 + j, 0.5 + k))
+                              for i in range(2) for j in range(2) for k in range(2))
+        for c in keep_open:
+            self.assertEqual(g.cells[c], 0)
+        pieces, _ = f.fit_pieces(sh, True, keep_open, slab_pool=True)
+        self.assertTrue(pieces)
+        for p in pieces:
+            if p.kind != "frustum" and (p.pitch_deg or p.roll_deg):
+                self.assertIn(p.kind, ("box", "tapered"), p)
+            if p.kind in ("box", "tapered"):
+                for c in keep_open:
+                    self.assertFalse(interior_slabs.slab_holds(as_slab(p), cell_centre(g, c), eps=-1e-6),
+                                     (p, cell_centre(g, c)))
+
+
+def carved_bsp(outer, holes):
+    """The solid box `outer` with the empty axis-aligned boxes `holes` cut out of it."""
+    nodes = []
+    hole_planes = [box_planes(*h) for h in holes]
+    n_holes = sum(len(p) for p in hole_planes)
+    for h, planes in enumerate(hole_planes):
+        start = len(nodes)
+        nxt = start + len(planes) if h + 1 < len(hole_planes) else n_holes
+        for i, p in enumerate(planes):
+            nodes.append(list(p) + [nxt, start + i + 1 if i + 1 < len(planes) else EMPTY])
+    for i, p in enumerate(box_planes(*outer)):
+        nodes.append(list(p) + [EMPTY, n_holes + i + 1 if i + 1 < 6 else SOLID])
+    return bsp(outer[0], outer[1], nodes)
+
+
+class SealedFlagsTest(unittest.TestCase):
+
+    OUTER = ((0.0, 0.0, 0.0), (8.0, 8.0, 6.0))
+    ROOM = ((0.5, 0.5, 0.5), (7.5, 7.5, 5.5))
+    DOOR = ((0.0, 2.0, 0.5), (0.5, 6.0, 5.0))  # 4 m wide through the -x wall
+    ON_FLOOR = (4.0, 4.0, 0.5)
+    IN_WALL = (0.25, 1.0, 2.0)  # inside the -x wall, off the door
+
+    def test_point_in_a_closed_room_is_sealed(self):
+        self.assertEqual(f.sealed_flags(carved_bsp(self.OUTER, [self.ROOM]), [self.ON_FLOOR]), [0])
+
+    def test_the_same_room_with_a_wide_door_is_not_sealed(self):
+        self.assertEqual(f.sealed_flags(carved_bsp(self.OUTER, [self.ROOM, self.DOOR]), [self.ON_FLOOR]),
+                         [])
+
+    def test_point_above_the_bsp_is_not_sealed(self):
+        b = carved_bsp(self.OUTER, [self.ROOM])
+        self.assertEqual(f.sealed_flags(b, [(4.0, 4.0, b.high[2] + 1.0)]), [])
+
+    def test_point_inside_solid_is_sealed(self):
+        b = box_bsp((0.0, 0.0, 0.0), (6.0, 6.0, 6.0))
+        self.assertEqual(f.sealed_flags(b, [(3.0, 3.0, 2.0)]), [0])
+
+    def test_indices_ascend_over_several_points(self):
+        b = carved_bsp(self.OUTER, [self.ROOM])
+        points = [self.ON_FLOOR, (4.0, 4.0, b.high[2] + 1.0), self.IN_WALL, (100.0, 0.0, 0.0)]
+        self.assertEqual(f.sealed_flags(b, points), [0, 2])
+
+    def test_no_points_give_none(self):
+        self.assertEqual(f.sealed_flags(carved_bsp(self.OUTER, [self.ROOM]), ()), [])
+
 
 class ClassicShapesTest(unittest.TestCase):
 
