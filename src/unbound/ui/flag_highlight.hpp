@@ -19,8 +19,9 @@
 namespace unbound::ui {
 
 /// \brief Which word a flag marker shows: the player should go pick this flag up (k_capture,
-///   drawn either on an off-stand enemy flag or on the viewer's own empty stand while the viewer
-///   already carries a flag), or should touch it to send it home (k_return, the viewer's own
+///   drawn either on an off-stand enemy flag, on a neutral (team 0) flag anywhere but in the
+///   viewer's own hands, or on the viewer's own empty stand while the viewer already carries a
+///   flag), or should touch it to send it home (k_return, the viewer's own
 ///   off-stand flag).
 enum class FlagHighlightWord : std::uint8_t { k_capture, k_return };
 
@@ -32,15 +33,19 @@ struct FlagHighlight {
     FlagHighlightWord word = FlagHighlightWord::k_capture;
 };
 
-/// \brief Which flags a viewer (`viewer_agent_id` on `viewer_team`) gets a marker for:
-///   (a) every flag of ANOTHER team that is not k_home and is
-///   not held by the viewer -> k_capture on the flag; (b) every flag of the viewer's OWN team that
-///   is not k_home -> k_return on the flag; (c) while the viewer holds a flag
+/// \brief Which flags a viewer (`viewer_agent_id` on `viewer_team`) gets a marker for. Neutral
+///   flags (`spawn.team_id` not a numbered team, i.e. team 0): (n) a k_capture marker on the flag
+///   in every phase (k_home, k_dropped, k_flying, k_carried), for every viewer, except a k_carried
+///   flag whose `holder == viewer_agent_id` while `viewer_team != k_spectator_team` (the viewer
+///   carries it: no marker). Numbered flags: (a) every flag of ANOTHER team that is not k_home and
+///   is not held by the viewer -> k_capture on the flag; (b) every flag of the viewer's OWN team
+///   that is not k_home -> k_return on the flag; (c) while the viewer holds a flag
 ///   (`flagIndexHeldBy(flags, viewer_agent_id)`), the viewer's own team's flag that IS k_home ->
 ///   k_capture at its stand. A viewer on no numbered team (0 / spectator) gets (a) for every
-///   off-stand flag and never (b)/(c). Output in `flags` index order, (c) last.
-/// \detail Pure. Team 0 flags count as "another team" for everyone -- rule (b)/(c)'s "own team"
-///   match can never fire for them since a numbered viewer's team is in [1, k_max_teams].
+///   off-stand numbered flag and never (b)/(c). Every (n) and (a)/(b) marker has `at_stand ==
+///   false`. Output in `flags` index order, (c) last.
+/// \detail Pure. A bodiless spectator is passed as agent 0 on `k_spectator_team`; agent 0 is
+///   also the listen host, so the spectator test keeps (n) from hiding the host's carried flag.
 [[nodiscard]] inline std::vector<FlagHighlight> flagHighlights(std::vector<FlagState> const& flags,
                                                                std::uint64_t viewer_agent_id,
                                                                std::uint8_t viewer_team) {
@@ -48,6 +53,15 @@ struct FlagHighlight {
     std::vector<FlagHighlight> out;
     for (std::size_t i = 0; i < flags.size(); ++i) {
         FlagState const& flag = flags[i];
+        if (!isNumberedTeam(flag.spawn.team_id)) {
+            bool const carried_by_viewer = flag.live.phase == FlagPhase::k_carried &&
+                                           flag.live.holder == viewer_agent_id &&
+                                           viewer_team != k_spectator_team;
+            if (!carried_by_viewer) {
+                out.push_back(FlagHighlight{i, false, FlagHighlightWord::k_capture});
+            }
+            continue;
+        }
         bool const off_stand = flag.live.phase != FlagPhase::k_home;
         if (!numbered_viewer) {
             if (off_stand) out.push_back(FlagHighlight{i, false, FlagHighlightWord::k_capture});
