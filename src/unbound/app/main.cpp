@@ -2299,12 +2299,19 @@ int main(int argc, char** argv) {
         hud_state.spot_pings =
             unbound::shell::spotPingsFrom(*view->chat, *view->stats, hud_state.local_team, scene,
                                           shell.palette, frame.epoch_now_ns);
+        auto const timer_mark_for = [&](std::uint64_t id) {
+            bool const has_body = (local_view.has_body && snapshot.spawn.agent_id == id) ||
+                                  std::ranges::any_of(bots, [id](unbound::PlayerState const& bot) {
+                                      return bot.spawn.agent_id == id;
+                                  });
+            return unbound::shell::voiceTimerMark(has_body, flags, id);
+        };
         hud_state.offense_timers = unbound::shell::voiceTimerRows(
             shell.voice_timers, unbound::shell::VoiceTimerSide::k_offense, frame.epoch_now_ns,
-            name_for);
+            name_for, timer_mark_for);
         hud_state.defense_timers = unbound::shell::voiceTimerRows(
             shell.voice_timers, unbound::shell::VoiceTimerSide::k_defense, frame.epoch_now_ns,
-            name_for);
+            name_for, timer_mark_for);
         bool const ego_in_world = out.frame.ego_in_world;
         phase.reset();
 

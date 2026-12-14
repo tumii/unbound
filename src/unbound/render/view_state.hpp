@@ -232,9 +232,14 @@ struct HudSpotPing {
 struct HudVoiceTimer {
     std::uint64_t speaker = 0;
     std::string speaker_name;       ///< the roster name; may be empty
-    std::string what;               ///< "back to front", "exit west", "incoming"
-    std::int64_t remaining_ns = 0;  ///< end - now: > 0 counting, <= 0 fading
-    float alpha = 1.0f;             ///< 1 while counting, then down to 0 over the fade
+    std::string what;               ///< "back to front", "exit west", "grab", "incoming"
+    std::int64_t remaining_ns = 0;  ///< end - now: > 0 counting, <= 0 after the zero
+    float alpha = 1.0f;             ///< 1 until the fade, then down to 0 over the fade
+    bool bright = false;            ///< drawn bold and white (the last seconds and after)
+    bool blink_off = false;         ///< this blink half draws the row's text dimmed
+    render::SpectatorStatus mark =
+        render::SpectatorStatus::k_none;  ///< the speaker's skull or carried flag
+    std::uint8_t flag_team = 0;           ///< the carried flag's team; meaningful only for k_flag
     bool operator==(HudVoiceTimer const&) const = default;
 };
 
@@ -492,10 +497,10 @@ struct HudState {
     ///   hold pings past render::k_spot_ping_duration_ns -- the minimap draws only active ones.
     ///   Left empty by buildHudState; the app fills it once the frame's scene exists.
     std::vector<HudSpotPing> spot_pings;
-    /// \brief This frame's offense (O) voice-timer rows (shell::voiceTimerRows), soonest end
+    /// \brief This frame's offense voice-timer rows (shell::voiceTimerRows), soonest end
     ///   first; empty: the box draws nothing. Filled by the app.
     std::vector<HudVoiceTimer> offense_timers;
-    /// \brief This frame's defense (D) voice-timer rows (shell::voiceTimerRows), soonest end
+    /// \brief This frame's defense voice-timer rows (shell::voiceTimerRows), soonest end
     ///   first; empty: the box draws nothing. Filled by the app.
     std::vector<HudVoiceTimer> defense_timers;
 };

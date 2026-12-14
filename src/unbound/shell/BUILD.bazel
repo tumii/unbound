@@ -261,8 +261,10 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//src/unbound/render:api",
+        "//src/unbound/render:spectator_row",
         "//unbound/game:voice_line",
         "//unbound/game:voice_rules",
+        "//unbound/state:flag",
     ],
 )
 
@@ -272,9 +274,12 @@ cc_test(
     deps = [
         ":voice_timers",
         "//src/unbound/render:api",
+        "//src/unbound/render:spectator_row",
         "//src/unbound/world:chat",
+        "//unbound/game:flag",
         "//unbound/game:voice_line",
         "//unbound/game:voice_rules",
+        "//unbound/state:flag",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
