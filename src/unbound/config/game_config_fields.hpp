@@ -91,7 +91,7 @@ struct FieldDescriptor {
     // click away from being edited into a collision.
     bool hidden = false;
     // True for a field both EDITORS show only while their "advanced options" tick is on
-    // (fine-tuning and bookkeeping). Exactly these 56 keys, no others:
+    // (fine-tuning and bookkeeping). Exactly these 57 keys, no others:
     // tutorial_completed, auto_close_spawn_screen, simulated_ping_ms, spectator_fly_speed_mps,
     // spectator_fly_boost, spectator_flyto_max_speed_mps, spectator_flyto_accel_mps2,
     // spectator_flyto_turn_dps, glow_percent, third_1_distance_m, third_1_height_m, third_1_side_m,
@@ -100,10 +100,10 @@ struct FieldDescriptor {
     // spawn_reservation_distance_m, ctf_overtime_min, bot_team, upnp, net_port, admin_password,
     // server_clamp, team_count, bots, respawn_delay_s, suit_cap_light, suit_cap_medium,
     // suit_cap_heavy, flag_return_s, flag_kill_holder, flag_kill_others, flag_hold_score,
-    // replay_fidelity, and the 16 colour overrides color_own_team, color_own_team_percent,
-    // color_own_player, color_own_player_percent, color_own_effect, color_own_effect_percent,
-    // color_own_projectile, color_own_projectile_percent, color_enemy_team,
-    // color_enemy_team_percent, color_enemy_player, color_enemy_player_percent,
+    // replay_fidelity, dev_blast_push_t2, and the 16 colour overrides color_own_team,
+    // color_own_team_percent, color_own_player, color_own_player_percent, color_own_effect,
+    // color_own_effect_percent, color_own_projectile, color_own_projectile_percent,
+    // color_enemy_team, color_enemy_team_percent, color_enemy_player, color_enemy_player_percent,
     // color_enemy_effect, color_enemy_effect_percent, color_enemy_projectile,
     // color_enemy_projectile_percent.
     // Parsing, serialization and the files are unaffected; configSchemaJson marks it
