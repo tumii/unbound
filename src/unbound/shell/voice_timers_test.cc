@@ -69,6 +69,8 @@ std::vector<std::uint64_t> speakers(std::vector<VoiceTimer> const& timers) {
 
 std::string nameOf(std::uint64_t id) { return "agent" + std::to_string(id); }
 
+VoiceTimerMark markOf(std::uint64_t) { return {}; }
+
 TEST(VoiceTimerSideTest, TimedLinesGiveTheirSidesEveryOtherLineNone) {
     for (std::size_t i = 0; i < static_cast<std::size_t>(VoiceLineId::k_count); ++i) {
         auto const line = static_cast<VoiceLineId>(i);
@@ -159,8 +161,8 @@ TEST(FoldVoiceTimersTest, AThirdSpeakerPushesOutTheEarliestStarted) {
 }
 
 TEST(FoldVoiceTimersTest, AnEndedTimerLeavesBeforeARunningOne) {
-    // B ends at 1 s + one step, before C arrives; A still runs.
-    std::int64_t const c_at = k_s + k_step_ns + k_s;
+    // B's blink and fade end at 1 s + one step + blink + fade, when C arrives; A still runs.
+    std::int64_t const c_at = k_s + k_step_ns + k_voice_timer_blink_ns + k_voice_timer_fade_ns;
     VoiceTimerState const state =
         folded({tag(1, 0, route(9)), tag(2, k_s, route(1)), tag(3, c_at, route(9))});
     EXPECT_EQ(speakers(state.offense), (std::vector<std::uint64_t>{1, 3}));
@@ -228,7 +230,7 @@ TEST(FoldVoiceTimersTest, ARingOlderThanTheLastFoldedResetsAndFoldsFromScratch) 
 
 TEST(VoiceTimerRowsTest, RowsAreSortedBySoonestEnd) {
     VoiceTimerState const state = folded({tag(1, k_s, route(9)), tag(2, 2 * k_s, route(2))});
-    auto const rows = voiceTimerRows(state, VoiceTimerSide::k_offense, 3 * k_s, nameOf);
+    auto const rows = voiceTimerRows(state, VoiceTimerSide::k_offense, 3 * k_s, nameOf, markOf);
     ASSERT_EQ(rows.size(), 2u);
     EXPECT_EQ(rows[0].speaker, 2u);
     EXPECT_EQ(rows[1].speaker, 1u);
@@ -236,7 +238,7 @@ TEST(VoiceTimerRowsTest, RowsAreSortedBySoonestEnd) {
 
 TEST(VoiceTimerRowsTest, OnAnEndTieAdmissionOrderHolds) {
     VoiceTimerState const state = folded({tag(4, k_s, route(3)), tag(2, k_s, route(3))});
-    auto const rows = voiceTimerRows(state, VoiceTimerSide::k_offense, k_s, nameOf);
+    auto const rows = voiceTimerRows(state, VoiceTimerSide::k_offense, k_s, nameOf, markOf);
     ASSERT_EQ(rows.size(), 2u);
     EXPECT_EQ(rows[0].speaker, 4u);
     EXPECT_EQ(rows[1].speaker, 2u);
@@ -248,28 +250,28 @@ TEST(VoiceTimerRowsTest, WhatNamesTheRouteExitOrIncoming) {
         tag(2, k_s, exitCall(9, VoiceDirection::k_west)),
         tag(3, k_s, capper(9)),
     });
-    auto const offense = voiceTimerRows(state, VoiceTimerSide::k_offense, k_s, nameOf);
+    auto const offense = voiceTimerRows(state, VoiceTimerSide::k_offense, k_s, nameOf, markOf);
     ASSERT_EQ(offense.size(), 2u);
     EXPECT_EQ(offense[0].what, std::string(voiceDirectionWord(VoiceDirection::k_back)) + " to " +
                                    std::string(voiceDirectionWord(VoiceDirection::k_front)));
     EXPECT_EQ(offense[0].what, "back to front");
     EXPECT_EQ(offense[1].what, "exit " + std::string(voiceDirectionWord(VoiceDirection::k_west)));
-    auto const defense = voiceTimerRows(state, VoiceTimerSide::k_defense, k_s, nameOf);
+    auto const defense = voiceTimerRows(state, VoiceTimerSide::k_defense, k_s, nameOf, markOf);
     ASSERT_EQ(defense.size(), 1u);
     EXPECT_EQ(defense[0].what, "incoming");
 }
 
 TEST(VoiceTimerRowsTest, WhatIsGrabForAGrabTime) {
     VoiceTimerState const state = folded({tag(1, k_s, grabTime(3))});
-    auto const offense = voiceTimerRows(state, VoiceTimerSide::k_offense, k_s, nameOf);
+    auto const offense = voiceTimerRows(state, VoiceTimerSide::k_offense, k_s, nameOf, markOf);
     ASSERT_EQ(offense.size(), 1u);
     EXPECT_EQ(offense[0].what, "grab");
-    EXPECT_TRUE(voiceTimerRows(state, VoiceTimerSide::k_defense, k_s, nameOf).empty());
+    EXPECT_TRUE(voiceTimerRows(state, VoiceTimerSide::k_defense, k_s, nameOf, markOf).empty());
 }
 
 TEST(VoiceTimerRowsTest, TheNameComesFromNameOf) {
     VoiceTimerState const state = folded({tag(7, k_s, route(2))});
-    auto const rows = voiceTimerRows(state, VoiceTimerSide::k_offense, k_s, nameOf);
+    auto const rows = voiceTimerRows(state, VoiceTimerSide::k_offense, k_s, nameOf, markOf);
     ASSERT_EQ(rows.size(), 1u);
     EXPECT_EQ(rows[0].speaker_name, nameOf(7));
 }
@@ -280,7 +282,7 @@ class VoiceTimerRowsTimeTest : public ::testing::Test {
     std::int64_t m_end = k_s + 2 * k_step_ns;
 
     std::vector<HudVoiceTimer> at(std::int64_t now) const {
-        return voiceTimerRows(m_state, VoiceTimerSide::k_offense, now, nameOf);
+        return voiceTimerRows(m_state, VoiceTimerSide::k_offense, now, nameOf, markOf);
     }
 };
 
@@ -299,21 +301,24 @@ TEST_F(VoiceTimerRowsTimeTest, AtTheEndRemainingIsZeroAndAlphaStillFull) {
 }
 
 TEST_F(VoiceTimerRowsTimeTest, MidFadeAlphaIsBetweenZeroAndOne) {
-    auto const rows = at(m_end + k_voice_timer_fade_ns / 2);
+    std::int64_t const fade_start = m_end + k_voice_timer_blink_ns;
+    auto const rows = at(fade_start + k_voice_timer_fade_ns / 2);
     ASSERT_EQ(rows.size(), 1u);
-    EXPECT_EQ(rows[0].remaining_ns, -k_voice_timer_fade_ns / 2);
+    EXPECT_EQ(rows[0].remaining_ns, -(k_voice_timer_blink_ns + k_voice_timer_fade_ns / 2));
     EXPECT_GT(rows[0].alpha, 0.0f);
     EXPECT_LT(rows[0].alpha, 1.0f);
 }
 
 TEST_F(VoiceTimerRowsTimeTest, TheRowLastsUntilTheFadeEnds) {
-    EXPECT_EQ(at(m_end + k_voice_timer_fade_ns - 1).size(), 1u);
-    EXPECT_TRUE(at(m_end + k_voice_timer_fade_ns).empty());
+    std::int64_t const gone = m_end + k_voice_timer_blink_ns + k_voice_timer_fade_ns;
+    EXPECT_EQ(at(gone - 1).size(), 1u);
+    EXPECT_TRUE(at(gone).empty());
 }
 
 TEST_F(VoiceTimerRowsTimeTest, AlphaFallsThroughTheFade) {
-    float const early = at(m_end + k_voice_timer_fade_ns / 4)[0].alpha;
-    float const late = at(m_end + 3 * k_voice_timer_fade_ns / 4)[0].alpha;
+    std::int64_t const fade_start = m_end + k_voice_timer_blink_ns;
+    float const early = at(fade_start + k_voice_timer_fade_ns / 4)[0].alpha;
+    float const late = at(fade_start + 3 * k_voice_timer_fade_ns / 4)[0].alpha;
     EXPECT_GT(early, late);
 }
 
