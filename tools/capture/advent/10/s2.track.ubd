@@ -1,0 +1,4 @@
+# s2.track.ubd: scenes s2_* and s3_* from a fixed eye east of the pair, 4.3 m over the flag's overhang,
+# looking west and side-on to the line of fire: the shooter stands on the right, the target on the
+# left, both slightly above the frame's centre.
+pose    @0 eye -14000,251000,190000 at -32000,251000,186500 fov 70

@@ -82,3 +82,117 @@ Extracted with `ffmpeg -ss` (`c1a`–`c1c`) or taken from the capture's frame di
 `c1c` deviates from the planned capture window: it ends at rec 6050 (last raw frame 153) instead of 6800. When the light dies, `aim_lead` loses its target and from raw frame 154 the follow camera snaps about 90° to the gangway wall and holds there, so the old window spent its last 0.75 s away from the death. The capture now ends on the kill. For the same reason the second-hit still is at raw 2520 (frame 151, the kill-feed line's first frame, the light still in frame), not 2560.
 
 No framing fallback was needed: Runner1 is visible at `c1a` raw 3290, the light is in frame at `c1c` raw 2340, and the Bastion hides the capper in neither `c1d` still.
+
+# Video 10, points 2 and 3: the main lines in every size (scenes s2_*, s3_*)
+
+`lines.sh` runs 21 scene_replay scenes in `ctf` on `ubd_stalactite_s`, checks them and writes 21 captures to `generated/advent/10/`. `LINES_CHECKS_ONLY=1 tools/capture/advent/10/lines.sh` runs the scenes and checks and stops before the captures. The time rule above holds.
+
+## Set-up
+
+All scenes stand on the north (DEEP, team 2) bastion. The target (CORE, team 1, agent 1, yaw 90) stands at (−32000, 243500), z 186670, on the serpentine's top, 2 m north of a 34 m drop (y 241.5 m). The shooter (DEEP, agent 0, the viewer) stands 15 m north of it at (−32000, 258500). Every shooter first runs `aim_at:1@0`.
+
+Fire pattern: `fire` taps every 100 ms from 500 (to 500 + length − 100); the chainguns (S, M, L) and the pistol use one `fire_hold` of the full length at 500.
+
+## Scenes
+
+- **Point 2, `s2_<w>`:** a DEEP medium "Keeper" (sword, pistol, `<w>`, slot 2, `--until 6500`, fire length 5000) shoots at a CORE light "Runner" with `shield=0` (500 armour). `w` is `disc_launcher_m`, `grenade_launcher_m`, `chaingun_m`, `imploder_m`, `shuriken_launcher_m` or `impaler_m`.
+- **Point 3, `s3_<w>`:** a DEEP heavy "Bastion" (buckler, `<w>`, slot 1, `--until 4000`, fire length 3000) shoots at a full-health CORE medium "Climber". `w` is one of the 15 grid weapons, row-major (rows disc, grenades, chaingun, imploder; columns side arm, small, medium, large): U (no scene), `disc_launcher_s`, `disc_launcher_m`, `disc_launcher_l`; `thumper`, `grenade_launcher_s`, `grenade_launcher_m`, `grenade_launcher_l`; `pistol`, `chaingun_s`, `chaingun_m`, `chaingun_l`; `imploder_xs`, `imploder_s`, `imploder_m`, `imploder_l`.
+
+Since the blast push, one disc M blast throws a full-health light 30 m off the edge, so the point 2 light has no shield.
+
+## Measured results (scene ms)
+
+Point 2:
+- `s2_disc_launcher_m`: fires at 510; at 610 it hits for 36 + 464 and the light dies on the spot.
+- `s2_grenade_launcher_m`: the first shell bursts at the light at 710 (3 + 154) and throws it south, off the edge and up over the drop. It leaves the frame by 1000 and is alive at the end of the scene (not checked by the script).
+- `s2_chaingun_m`: spins up and fires from 1000, 32 per round; the light dies in place at 1760 after 16 hits.
+- `s2_imploder_m`: fires at 510, 710, 910 and 1110; the light dies at 1240 on the fifth damage tick (the first round's implosion at 1140 deals 299), inside one magazine.
+- `s2_shuriken_launcher_m`: hits 500 at 610 with no blast; the light dies.
+- `s2_impaler_m`: hits 401 at 640 and 99 at 840; the light dies.
+
+Point 3 (every weapon fires and hits within 3 s; first damage):
+
+| row | side arm | small | medium | large |
+|---|---|---|---|---|
+| disc | — | 600: 31 + 498 | 600: 38 + 623 | 600: 45 + 748 |
+| grenades | 710: 4 + 188 | 710: 4 + 125 | 710: 4 + 155 | 710: 4 + 188 |
+| chaingun | 520: 33 | 760: 33 | 1010: 33 | 1260: 33 |
+| imploder | 640: 52 | 640: 52 | 640: 52 | 640: 52 |
+
+The medium dies to the imploder S, M and L (at 3140, 2740 and 2150) and survives the other twelve. The bigger blasts throw it; no kill is required.
+
+These figures come from the planning probes; `lines.sh` pins the lines below.
+
+## Checks
+
+Before any capture each trace must hold these lines, exactly as in `lines.sh`; a failure prints `lines: scene <name>: expected '<line>'`.
+
+| scene | line |
+|---|---|
+| `s2_disc_launcher_m` | `event damage 0 1 464 explosion` |
+| `s2_disc_launcher_m` | `event death 0 1` |
+| `s2_grenade_launcher_m` | `event explosion 0 0 launcher_grenade -32010 243747 187366` |
+| `s2_grenade_launcher_m` | `event damage 0 1 154 explosion` |
+| `s2_chaingun_m` | `event damage 0 1 32 projectile` |
+| `s2_chaingun_m` | `event death 0 1` |
+| `s2_imploder_m` | `event explosion 0 0 bolt -31999 243791 187489` |
+| `s2_imploder_m` | `event death 0 1` |
+| `s2_shuriken_launcher_m` | `event damage 0 1 500 projectile` |
+| `s2_shuriken_launcher_m` | `event death 0 1` |
+| `s2_impaler_m` | `event damage 0 1 401 projectile` |
+| `s2_impaler_m` | `event death 0 1` |
+| `s3_thumper` | `event damage 0 1 188 explosion` |
+| `s3_pistol` | `event damage 0 1 33 projectile` |
+| `s3_imploder_xs` | `event damage 0 1 52 projectile` |
+| `s3_disc_launcher_s` | `event damage 0 1 498 explosion` |
+| `s3_grenade_launcher_s` | `event damage 0 1 125 explosion` |
+| `s3_chaingun_s` | `event damage 0 1 33 projectile` |
+| `s3_imploder_s` | `event damage 0 1 52 projectile` |
+| `s3_disc_launcher_m` | `event damage 0 1 623 explosion` |
+| `s3_grenade_launcher_m` | `event damage 0 1 155 explosion` |
+| `s3_chaingun_m` | `event damage 0 1 33 projectile` |
+| `s3_imploder_m` | `event damage 0 1 52 projectile` |
+| `s3_disc_launcher_l` | `event damage 0 1 748 explosion` |
+| `s3_grenade_launcher_l` | `event damage 0 1 188 explosion` |
+| `s3_chaingun_l` | `event damage 0 1 33 projectile` |
+| `s3_imploder_l` | `event damage 0 1 52 projectile` |
+
+## Captures
+
+All use config dir `generated/advent/10/config`, track `s2` and HUD `no`, recording ms from 0.
+
+| names | scenes | size | to (recording ms) | raw length |
+|---|---|---|---|---|
+| `c2_<w>` (6) | `s2_<w>` | 1536x1080 | 2400 | 2.417 s (145 frames at 60 fps) |
+| `c3_<w>` (15) | `s3_<w>` | 1024x720 | 3900 | 3.917 s (235 frames at 60 fps) |
+
+The track `s2.track.ubd` is one fixed eye at (−14000, 251000, 190000), 4.3 m over the flag's overhang, looking west at (−32000, 251000, 186500), fov 70, side-on to the line of fire: the shooter is on the right and the target on the left, both slightly above the frame's centre. The thrown light in `c2_grenade_launcher_m` leaves the frame between 750 and 1000.
+
+Played spans for L-10-asm (capture ms, from `in_ms` for `duration_ms`; the captures themselves are unchanged):
+
+| tiles | in_ms | duration_ms | ends | why |
+|---|---|---|---|---|
+| `c2_disc_launcher_m`, `c2_shuriken_launcher_m` | 300 | 800 | 1100 | the kill is at 600; the Keeper turns toward the camera and fires out of frame from about 1170 |
+| `c2_grenade_launcher_m` | 300 | 1200 | 1500 | the burst is at 700 and the thrown light leaves the frame by 1000 |
+| `c2_chaingun_m` | 300 | 2000 | 2300 | the kill is at 1750 |
+| `c2_imploder_m` | 300 | 2000 | 2300 | the kill is at 1230; the Keeper turns out of frame at about 2400 |
+| `c2_impaler_m` | 300 | 650 | 950 | the kill is at 830; the Keeper turns out of frame from about 970 |
+| `c3_disc_launcher_s/m/l` | 300 | 1000 | 1300 | the hit is at 590; the medium is thrown out of frame by about 1000 |
+| `c3_thumper`, `c3_grenade_launcher_s/m/l` | 300 | 1300 | 1600 | the burst is at 700; the medium leaves the frame at about 1170 to 1500 |
+| `c3_pistol`, `c3_chaingun_s/m/l`, `c3_imploder_xs/s/m/l` | 300 | 3500 | 3800 | the medium stays in frame; the imploder S, M and L kill it by 3130 |
+
+Deviation made on the art critic's blocker (point 3 disc and grenade rows) and finding (point 2): the first captures showed, past the spans above, the medium gone from frame while the heavy kept firing at its own feet (self-damage 1299, 1549 and 1451 in the disc row; the thumper's fourth shell bursts at its own feet) and the Keeper turning and firing out of frame after the kill. The spans are cut per row rather than stopping the fire, so no scene, check or capture window changed and no check line moved. A single span for the whole grid is not possible: the medium stays in frame against the chaingun and imploder rows for the full 3500 ms but leaves in the disc and grenade rows within about 1.5 s.
+
+## Stills
+
+Taken from the capture's frame directory; frames at 60 fps (frame f is at raw ms 1000 f / 60), no speed keys. Shooter on the right, target on the left; neither is cut by the frame edge in any still, so no framing fallback was needed (`fov 70` stands). Every still is at least four frames after the hit (the scene times are 10 ms later than the recording times, and the effects need a few frames to read), so each shows the weapon's effect on the target and not the round in flight.
+
+| capture | frame | shows |
+|---|---|---|
+| `c2_disc_launcher_m` | 44 | the disc's blue dome with the light breaking at its rim |
+| `c2_grenade_launcher_m` | 48 | the yellow burst dome at the edge, the light thrown up and left |
+| `c2_chaingun_m` | 110 | the tracer on, the light splitting at the waist |
+| `c2_imploder_m` | 80 | the red implosion sphere at full size, the light in fragments |
+| `c2_shuriken_launcher_m` | 44 | the light cut in two at the waist, no blast |
+| `c3_disc_launcher_l` | 44 | the expanding dome, the shielded medium thrown left, in the 1024x720 frame |
+| `c3_thumper` | 46 | the thumper's yellow burst on the medium's shield |
