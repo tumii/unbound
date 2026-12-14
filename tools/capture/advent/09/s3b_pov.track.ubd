@@ -1,0 +1,4 @@
+# s3b_pov.track.ubd: scene s3b in the HoF's first person, looking down the corridor at the protector in the doorway; the first shell plays at 25 % from launch to burst (rec 3400 to 3900).
+pov     @0 0
+speed   @3400 25 ramp 100
+speed   @3800 100 ramp 100
