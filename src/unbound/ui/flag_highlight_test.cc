@@ -4,6 +4,8 @@
 
 #include <gtest/gtest.h>
 
+#include <cstddef>
+#include <cstdint>
 #include <vector>
 
 #include "unbound/game/flag.hpp"
@@ -125,6 +127,90 @@ TEST(FlagHighlightsTest, SpectatorSentinelViewerBehavesLikeATeamlessViewer) {
         EXPECT_EQ(spectator[i].at_stand, teamless[i].at_stand) << i;
         EXPECT_EQ(spectator[i].word, teamless[i].word) << i;
     }
+}
+
+// Rule (n): the neutral (team 0) flag, for each viewer class the Doxygen names.
+constexpr std::uint8_t k_viewer_classes[] = {0, 1, k_spectator_team};
+
+FlagState neutralFlag(FlagPhase phase) {
+    FlagState flag;
+    flag.spawn.team_id = 0;
+    flag.live.phase = phase;
+    return flag;
+}
+
+void expectSingleCaptureOnFlag(std::vector<FlagHighlight> const& highlights, std::size_t index) {
+    ASSERT_EQ(highlights.size(), 1u);
+    EXPECT_EQ(highlights[0].flag_index, index);
+    EXPECT_FALSE(highlights[0].at_stand);
+    EXPECT_EQ(highlights[0].word, FlagHighlightWord::k_capture);
+}
+
+TEST(FlagHighlightsTest, NeutralFlagHomeDroppedOrFlyingGetsACaptureMarkerForEveryViewer) {
+    for (FlagPhase const phase : {FlagPhase::k_home, FlagPhase::k_dropped, FlagPhase::k_flying}) {
+        for (std::uint8_t const team : k_viewer_classes) {
+            SCOPED_TRACE(::testing::Message() << "phase " << static_cast<int>(phase) << " team "
+                                              << static_cast<int>(team));
+            expectSingleCaptureOnFlag(flagHighlights({neutralFlag(phase)}, k_viewer, team), 0);
+        }
+    }
+}
+
+TEST(FlagHighlightsTest, NeutralFlagCarriedBySomeoneElseGetsACaptureMarkerForEveryViewer) {
+    FlagState flag = neutralFlag(FlagPhase::k_carried);
+    flag.live.holder = k_other;
+    for (std::uint8_t const team : k_viewer_classes) {
+        SCOPED_TRACE(static_cast<int>(team));
+        expectSingleCaptureOnFlag(flagHighlights({flag}, k_viewer, team), 0);
+    }
+}
+
+TEST(FlagHighlightsTest, NeutralFlagCarriedByTheViewerGetsNoMarker) {
+    FlagState flag = neutralFlag(FlagPhase::k_carried);
+    flag.live.holder = k_viewer;
+    EXPECT_TRUE(flagHighlights({flag}, k_viewer, 0).empty());
+    EXPECT_TRUE(flagHighlights({flag}, k_viewer, 1).empty());
+}
+
+// A bodiless spectator is passed as agent 0, which is also the listen host: the host carrying the
+// neutral flag must still be marked for the spectator.
+TEST(FlagHighlightsTest, SpectatorSharingTheCarriersIdStillSeesTheNeutralFlagMarker) {
+    FlagState flag = neutralFlag(FlagPhase::k_carried);
+    flag.live.holder = 0;
+    expectSingleCaptureOnFlag(flagHighlights({flag}, 0, k_spectator_team), 0);
+}
+
+TEST(FlagHighlightsTest, AllFlagsHomeMarksOnlyTheNeutralFlagForANumberedViewer) {
+    std::vector<FlagState> flags = makeFlags();
+    flags.push_back(neutralFlag(FlagPhase::k_home));
+    expectSingleCaptureOnFlag(flagHighlights(flags, k_viewer, k_viewer_team), 2);
+}
+
+TEST(FlagHighlightsTest, CarryingTheEnemyFlagKeepsTheNeutralMarkerInIndexOrderBeforeTheStand) {
+    std::vector<FlagState> flags = makeFlags();
+    flags.push_back(neutralFlag(FlagPhase::k_home));
+    flags[1].live.phase = FlagPhase::k_carried;
+    flags[1].live.holder = k_viewer;
+
+    std::vector<FlagHighlight> const highlights = flagHighlights(flags, k_viewer, k_viewer_team);
+    ASSERT_EQ(highlights.size(), 2u);
+    EXPECT_EQ(highlights[0].flag_index, 2u);
+    EXPECT_FALSE(highlights[0].at_stand);
+    EXPECT_EQ(highlights[0].word, FlagHighlightWord::k_capture);
+    EXPECT_EQ(highlights[1].flag_index, 0u);
+    EXPECT_TRUE(highlights[1].at_stand);
+    EXPECT_EQ(highlights[1].word, FlagHighlightWord::k_capture);
+}
+
+TEST(FlagHighlightsTest, TwoNeutralFlagsAtHomeAreMarkedInIndexOrder) {
+    std::vector<FlagState> const flags = {neutralFlag(FlagPhase::k_home),
+                                          neutralFlag(FlagPhase::k_home)};
+    std::vector<FlagHighlight> const highlights = flagHighlights(flags, k_viewer, k_viewer_team);
+    ASSERT_EQ(highlights.size(), 2u);
+    EXPECT_EQ(highlights[0].flag_index, 0u);
+    EXPECT_EQ(highlights[1].flag_index, 1u);
+    EXPECT_EQ(highlights[0].word, FlagHighlightWord::k_capture);
+    EXPECT_EQ(highlights[1].word, FlagHighlightWord::k_capture);
 }
 
 }  // namespace
