@@ -1,0 +1,4 @@
+# s2_in.track.ubd: scenes s2a, s2b and s2c from inside DEEP's stand, 6.2 m over the floor at the open
+# centre's corner, looking down into the v+ corridor; the capper comes in through the doorway, the
+# grenade bursts behind it, and it leaves the frame on the left after the flag.
+pose    @0 eye 133956,218473,117000 at 124095,218393,111500 fov 70
