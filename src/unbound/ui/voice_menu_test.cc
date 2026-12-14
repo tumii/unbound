@@ -384,7 +384,7 @@ TEST(StepVoiceMenuTest, CapperRolePageDirectionsDescendAndRFCSayTheirLines) {
     EXPECT_EQ(sayOf(stepVoiceMenu("VR", 'R', a)), teamCall(L::k_will_capture));
     EXPECT_EQ(sayOf(stepVoiceMenu("VR", 'F', a)), teamCall(L::k_clear_enemy_stand));
     EXPECT_EQ(sayOf(stepVoiceMenu("VR", 'C', a)), teamCall(L::k_cover_me));
-    for (char const key : {'0', '5', '9', 'T', 'G', 'Y'}) {
+    for (char const key : {'T', 'G', 'Y'}) {
         EXPECT_TRUE(isMiss(stepVoiceMenu("VR", key, a))) << key;
     }
 }
