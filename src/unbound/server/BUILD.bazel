@@ -1100,6 +1100,28 @@ cc_test(
     ],
 )
 
+# GameServer's grab-call record (grabCallZero) and the timed stand-grab smoke.
+cc_test(
+    name = "game_server_grab_call_test",
+    srcs = ["game_server_grab_call_test.cc"],
+    deps = [
+        ":game_server",
+        "//src/unbound/rules:role_points",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world:map_data",
+        "//unbound/common:units",
+        "//unbound/game:game_mode",
+        "//unbound/game:match_phase",
+        "//unbound/game:player_role",
+        "//unbound/game:voice_line",
+        "//unbound/game:voice_rate",
+        "//unbound/game:voice_rules",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # GameServer's voice-line admission, rate limit and recipients.
 cc_test(
     name = "game_server_voice_test",
