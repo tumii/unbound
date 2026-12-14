@@ -237,8 +237,9 @@ struct HudVoiceTimer {
     float alpha = 1.0f;             ///< 1 until the fade, then down to 0 over the fade
     bool bright = false;            ///< drawn bold and white (the last seconds and after)
     bool blink_off = false;         ///< this blink half draws the row's text dimmed
-    SpectatorStatus mark = SpectatorStatus::k_none;  ///< the speaker's skull or carried flag
-    std::uint8_t flag_team = 0;  ///< the carried flag's team; meaningful only for k_flag
+    render::SpectatorStatus mark =
+        render::SpectatorStatus::k_none;  ///< the speaker's skull or carried flag
+    std::uint8_t flag_team = 0;           ///< the carried flag's team; meaningful only for k_flag
     bool operator==(HudVoiceTimer const&) const = default;
 };
 
