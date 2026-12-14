@@ -49,9 +49,9 @@ All use config dir `generated/advent/08/config` (default bindings), 1536x1080. F
 | `c1a_pov` | `s1a` | `pov` | 300–2400 | `keys` | 2117 ms |
 | `c1a_tp` | `s1a` | `s1a_tp` | 300–2400 | `keys` | 2117 ms |
 | `c1a_in` | `s1a` | `s1a_in` | 0–3800 | `no` | 3817 ms |
-| `c1b_pov` | `s1b` | `s1b_pov` | 0–6000 | `keys` | 4950 ms (4934 computed) |
+| `c1b_pov` | `s1b` | `s1b_pov` | 0–6400 | `keys` | about 5350 ms (5334 computed, not measured) |
 | `c1c` | `s1c` | `s1c` | 0–2600 | `no` | 2617 ms |
-| `c1d_pov` | `s1d` | `pov` | 0–1500 | `keys` | 1517 ms |
+| `c1d_pov` | `s1d` | `pov` | 0–1800 | `keys` | about 1800 ms (not measured) |
 | `c1d_tp` | `s1d` | `s1d_tp` | 0–4500 | `no` | 4517 |
 
 ## Cameras
@@ -78,9 +78,9 @@ Framing fallbacks applied: s1d_tp eye z 155000 and look z 128000 (door clipped a
 | 3300–3367 | 3300–3400 | ramp to 200 % |
 | 3367–4367 | 3400–5400 | 200 % |
 | 4367–4434 | 5400–5500 | ramp to 100 % |
-| 4434–4934 | 5500–6000 | 100 % |
+| 4434–5334 | 5500–6400 | 100 % |
 
-The release (recording 2990) falls at raw 2990, the hit (3740) at raw 3537, the kill (5740) at raw 4674.
+The release (recording 2990) falls at raw 2990, the hit (3740) at raw 3537, the kill (5740) at raw 4733.
 
 ## F badge
 
@@ -98,9 +98,9 @@ The lit F badge in the `weapons` element's arm row, as a pixel rectangle `x,y,w,
 | `c1b_pov` | 400 | the frame gray except the F badge | not taken |
 | `c1b_pov` | 1500 | F held, no heavy visible through the +axis lower door | holds |
 | `c1b_pov` | 2950 | the HoF visible in or at the door, F still lit | not taken |
-| `c1b_pov` | 4674 | the burst on the HoF | not taken |
+| `c1b_pov` | 4733 | the burst on the HoF | not taken |
 | `c1c` | 2400 | three suits and three placed deployables on the deck | holds |
-| `c1d_pov` | 1300 | the flag below the crosshair | not taken |
+| `c1d_pov` | 1600 | the flag cloth below the crosshair (the pole foot passes at about 1000) | not taken |
 | `c1d_tp` | 200 | the upper door in the upper part of the frame and the slope below it | holds |
 | `c1d_tp` | 2000 | the flag in the air between the door and the camera | holds |
 | `c1d_tp` | 4400 | the flag lying on the slope in the lower part of the frame | holds |
@@ -192,9 +192,9 @@ Pixel rectangles `x,y,w,h` in the 1536x1080 frame, the row's lit label box with 
 | capture | raw ms | should show | verdict |
 |---|---|---|---|
 | `c2a_pov` | 700 | the flag lying ahead on the slope | holds weakly: the flag cloth is mostly behind the first-person launcher |
-| `c2a_pov` | 1300 | the arm's claw reaching for the flag in the frame (inside the x0.5 span) | first look (`9.74`) failed: no claw at raw 900 to 1300; fallback `look:12.74,-30@4000` applied, still to be retaken |
+| `c2a_pov` | 1300 | the arm's claw reaching for the flag in the frame (inside the x0.5 span) | no claw with either look: the utility arm stays raised overhead at the grab and never reaches down to the flag (arm reach, outside this scene); fallback look `12.74,-30@4000` kept for the closer approach |
 | `c2a_pov` | 1800 | the weapons element showing the flag row | holds (the row is not lit) |
-| `c2a_tp` | 1407 | the medium in profile with the arm reaching the flag, the suit not hidden by the key caps | holds |
+| `c2a_tp` | 1407 | the medium in profile, the suit not hidden by the key caps | the arm raised overhead, not reaching the flag; flag picked up |
 | `c2b` | 290 | the disc burst on the medium, the defender in frame | holds |
 | `c2b` | 3000 | the defender beside the flag on the ground | holds |
 | `c2c` | 1450 | the medium falling, the runner in frame | holds |
