@@ -354,6 +354,7 @@ cc_library(
         ":hud_state",
         "//src/unbound/config",
         "//src/unbound/render:hud_layout",
+        "//src/unbound/render:spectator_hud_geometry",
     ],
 )
 
@@ -365,6 +366,7 @@ cc_test(
         ":hud_state",
         "//src/unbound/config",
         "//src/unbound/render:hud_layout",
+        "//src/unbound/render:spectator_hud_geometry",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

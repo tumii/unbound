@@ -127,13 +127,20 @@ void beginAssemblyFrame(AssemblyState& state, SessionView const& view, ShellSess
         session.replay_mode || death.killcam_on || death.death_zoom.has_value() ||
         view.highlight.active || debug_spectate;
     if (!state.spectator_hud_active) state.hud_hidden = false;
+    state.teamless = view.team_count == 0;
+}
+
+render::HudLayout const& spectatorHudLayout(AssemblyState const& state,
+                                            HotReloadState const& reload) {
+    return state.teamless ? reload.teamless_spectator_hud_layout : reload.spectator_hud_layout;
 }
 
 render::HudLayout const& activeHudLayout(AssemblyState const& state, HotReloadState const& reload) {
     static render::HudLayout const k_empty_layout;
     if (state.hud_hidden && state.spectator_hud_active) return k_empty_layout;
-    return state.spectator_hud_active && !state.follow_hud_active ? reload.spectator_hud_layout
-                                                                  : reload.hud_layout;
+    return state.spectator_hud_active && !state.follow_hud_active
+               ? spectatorHudLayout(state, reload)
+               : reload.hud_layout;
 }
 
 HudPointerOutput updateHudPointer(AssemblyState& state, FrameInputs const& in,
