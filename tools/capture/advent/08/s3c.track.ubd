@@ -1,7 +1,4 @@
-# s3c.track.ubd: scene s3c from 26 m north-west of the midpoint of the shooter-drop line, about 10 m
-# over the ground, on the side away from the team-1 building: the rail light on the right, the drop
-# on the left; double speed through the walk, back to normal speed before the light passes over the
-# flag at 11150.
-pose    @0 eye -205768,-119804,132000 at -183650,-133472,108000 fov 70
-speed   @7400 200 ramp 200
-speed   @10600 100 ramp 200
+# s3c.track.ubd: scene s3c from 9 m north of the dropped flag's y line and 7.6 m west of it, a few metres
+# over the ground, looking south-east at the flag: the cloth shows three-quarter, and the rail light skis
+# in from the right and through the flag.
+pose    @0 eye -183813,-112685,113000 at -176239,-121685,108500 fov 70
