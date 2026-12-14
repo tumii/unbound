@@ -22,14 +22,27 @@ struct StereoGain {
     float right = 1.0F;
 };
 
+/// \brief Full-gain radius of the default distance curve, mm.
+inline constexpr double k_sound_near_mm = 3'000.0;
+/// \brief Full-gain radius of an explosion's distance curve, mm.
+inline constexpr double k_explosion_near_mm = 10'000.0;
+
 /// \brief Distance attenuation + stereo pan of `source` heard from `listener` (reads its
 ///   position and facing_yaw only).
-/// \detail Gain is an inverse-distance curve with a near-clamp (full inside 3 m) and a linear
-///   taper to exactly 0 at 150 m (nothing pops at the cutoff); pan is the source bearing projected
-///   onto the listener's right vector (+1 right, -1 left, 0 straight ahead/behind/above). Pure and
-///   total (a source coincident with the listener gives gain 1, pan 0).
+/// \detail Gain is an inverse-distance curve with a near-clamp (1 within `near_mm`, near_mm / d
+///   beyond) times a linear taper to exactly 0 at 150 m over its last 40 m (nothing pops at the
+///   cutoff); 0 at and beyond 150 m whatever `near_mm`. Pan is the source bearing projected onto
+///   the listener's right vector (+1 right, -1 left, 0 straight ahead/behind/above). Pure and
+///   total (a source coincident with the listener gives gain 1, pan 0). Gain is non-decreasing in
+///   `near_mm` at every distance.
+/// \pre near_mm > 0.
 /// \todo ISSUE 26-07-09-03 Sound design follow-ups: samples and occlusion
-[[nodiscard]] Spatialization spatialize(ListenerPose const& listener, SoundVec3 const& source);
+[[nodiscard]] Spatialization spatialize(ListenerPose const& listener, SoundVec3 const& source,
+                                        double near_mm = k_sound_near_mm);
+
+/// \brief The full-gain radius a one-shot of `kind` is placed with: k_explosion_near_mm for
+///   k_explosion, k_sound_near_mm for every other kind. Pure.
+[[nodiscard]] double nearRadiusMm(SoundKind kind);
 
 /// \brief Equal-power pan law: maps a Spatialization to per-channel gains so total power is
 ///   constant across the pan sweep (centre = 0.707 * gain each, hard sides = one channel silent).

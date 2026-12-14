@@ -14,7 +14,6 @@ namespace {
 
 constexpr double k_pi = 3.14159265358979323846;
 
-constexpr double k_sound_near_mm = 3'000.0;
 constexpr double k_sound_max_mm = 150'000.0;
 constexpr double k_sound_taper_mm = 40'000.0;
 static_assert(k_sound_max_mm == static_cast<double>(k_voice_hearing_radius_mm),
@@ -30,11 +29,11 @@ SoundVec3 minus(SoundVec3 const& a, SoundVec3 const& b) {
 
 }  // namespace
 
-Spatialization spatialize(ListenerPose const& listener, SoundVec3 const& source) {
+Spatialization spatialize(ListenerPose const& listener, SoundVec3 const& source, double near_mm) {
     SoundVec3 const d = minus(source, listener.position);
     double const dist = std::sqrt(dot(d, d));
     if (dist >= k_sound_max_mm) return {0.0, 0.0};
-    double const atten = dist <= k_sound_near_mm ? 1.0 : k_sound_near_mm / dist;
+    double const atten = dist <= near_mm ? 1.0 : near_mm / dist;
     double const taper = std::clamp((k_sound_max_mm - dist) / k_sound_taper_mm, 0.0, 1.0);
     double const horiz = std::sqrt(d.x * d.x + d.y * d.y);
     double pan = 0.0;
@@ -44,6 +43,10 @@ Spatialization spatialize(ListenerPose const& listener, SoundVec3 const& source)
         pan = std::clamp((d.x * rx + d.y * ry) / horiz, -1.0, 1.0);
     }
     return {atten * taper, pan};
+}
+
+double nearRadiusMm(SoundKind kind) {
+    return kind == SoundKind::k_explosion ? k_explosion_near_mm : k_sound_near_mm;
 }
 
 StereoGain stereoGainFrom(Spatialization placement) {
