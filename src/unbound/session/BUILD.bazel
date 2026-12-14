@@ -500,6 +500,26 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "local_record_test",
+    srcs = ["local_record_test.cc"],
+    deps = [
+        ":local_record",
+        "//src/unbound/net:messages",
+        "//src/unbound/server:game_host",
+        "//src/unbound/server:game_server",
+        "//src/unbound/server:record_feed",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world:chat",
+        "//unbound/game:game_mode",
+        "//unbound/game:match_phase",
+        "//unbound/state:agent_identity",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_library(
     name = "session_replay",
     srcs = ["session_replay.cpp"],
