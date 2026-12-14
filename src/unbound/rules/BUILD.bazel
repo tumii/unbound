@@ -441,6 +441,17 @@ cc_test(
 )
 
 cc_test(
+    name = "grab_timing_test",
+    srcs = ["grab_timing_test.cc"],
+    deps = [
+        ":grab_timing",
+        "//unbound/common:units",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "speed_class_test",
     srcs = ["speed_class_test.cc"],
     deps = [
@@ -494,6 +505,7 @@ cc_test(
     name = "match_stats_test",
     srcs = ["match_stats_test.cc"],
     deps = [
+        ":grab_timing",
         ":match_stats",
         ":role_points",
         ":speed_class",
