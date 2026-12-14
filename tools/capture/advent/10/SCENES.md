@@ -168,20 +168,31 @@ All use config dir `generated/advent/10/config`, track `s2` and HUD `no`, record
 
 The track `s2.track.ubd` is one fixed eye at (−14000, 251000, 190000), 4.3 m over the flag's overhang, looking west at (−32000, 251000, 186500), fov 70, side-on to the line of fire: the shooter is on the right and the target on the left, both slightly above the frame's centre. The thrown light in `c2_grenade_launcher_m` leaves the frame between 750 and 1000.
 
-Played spans for L-10-asm (capture ms, from `in_ms` for `duration_ms`):
-- 2a and 2b tiles: 300 for 2000. The disc and shuriken kills are at recording 600, the GL burst at 700, the chaingun kill at 1750, the imploder kill at 1230 and the impaler kill at 830, so every outcome lies inside the span.
-- Point 3 tiles: 300 for 3500.
+Played spans for L-10-asm (capture ms, from `in_ms` for `duration_ms`; the captures themselves are unchanged):
+
+| tiles | in_ms | duration_ms | ends | why |
+|---|---|---|---|---|
+| `c2_disc_launcher_m`, `c2_shuriken_launcher_m` | 300 | 800 | 1100 | the kill is at 600; the Keeper turns toward the camera and fires out of frame from about 1170 |
+| `c2_grenade_launcher_m` | 300 | 1200 | 1500 | the burst is at 700 and the thrown light leaves the frame by 1000 |
+| `c2_chaingun_m` | 300 | 2000 | 2300 | the kill is at 1750 |
+| `c2_imploder_m` | 300 | 2000 | 2300 | the kill is at 1230; the Keeper turns out of frame at about 2400 |
+| `c2_impaler_m` | 300 | 650 | 950 | the kill is at 830; the Keeper turns out of frame from about 970 |
+| `c3_disc_launcher_s/m/l` | 300 | 1000 | 1300 | the hit is at 590; the medium is thrown out of frame by about 1000 |
+| `c3_thumper`, `c3_grenade_launcher_s/m/l` | 300 | 1300 | 1600 | the burst is at 700; the medium leaves the frame at about 1170 to 1500 |
+| `c3_pistol`, `c3_chaingun_s/m/l`, `c3_imploder_xs/s/m/l` | 300 | 3500 | 3800 | the medium stays in frame; the imploder S, M and L kill it by 3130 |
+
+Deviation made on the art critic's blocker (point 3 disc and grenade rows) and finding (point 2): the first captures showed, past the spans above, the medium gone from frame while the heavy kept firing at its own feet (self-damage 1299, 1549 and 1451 in the disc row; the thumper's fourth shell bursts at its own feet) and the Keeper turning and firing out of frame after the kill. The spans are cut per row rather than stopping the fire, so no scene, check or capture window changed and no check line moved. A single span for the whole grid is not possible: the medium stays in frame against the chaingun and imploder rows for the full 3500 ms but leaves in the disc and grenade rows within about 1.5 s.
 
 ## Stills
 
-Taken from the capture's frame directory; frames at 60 fps, raw ms = recording ms (no speed keys). Shooter on the right, target on the left; neither is cut by the frame edge in any still, so no framing fallback was needed (`fov 70` stands). The captures' impact frames lie one frame after the two stills that sit at the hit time (the scene times are 10 ms later than the recording times), so those two show the round on its last frame before the hit.
+Taken from the capture's frame directory; frames at 60 fps (frame f is at raw ms 1000 f / 60 - 17), no speed keys. Shooter on the right, target on the left; neither is cut by the frame edge in any still, so no framing fallback was needed (`fov 70` stands). Every still is at least four frames after the hit (the scene times are 10 ms later than the recording times, and the effects need a few frames to read), so each shows the weapon's effect on the target and not the round in flight.
 
-| capture | raw | frame | shows |
-|---|---|---|---|
-| `c2_disc_launcher_m` | 600 | 36 | the disc, a blue glow, one frame before it hits the standing light at the edge |
-| `c2_grenade_launcher_m` | 800 | 48 | the shell's yellow burst dome at the edge, the light thrown up and left above it, the shooter's orange tracer line |
-| `c2_chaingun_m` | 1500 | 90 | the shooter's yellow tracer line to the light, which is still standing at the edge |
-| `c2_imploder_m` | 1130 | 68 | the red bolt's tracer line and red glow at the light, one frame before the implosion; the light still standing |
-| `c2_shuriken_launcher_m` | 600 | 36 | the shuriken's tracer line to the standing light, one frame before the hit, no blast |
-| `c3_disc_launcher_l` | 590 | 35 | the medium (shield bubble up) with the disc's blue glow and tracer from the heavy, one frame before the burst, both in the 1024x720 frame |
-| `c3_thumper` | 700 | 42 | the thumper's orange tracer and shell at the medium (shield bubble up), one frame before the burst |
+| capture | frame | shows |
+|---|---|---|
+| `c2_disc_launcher_m` | 44 | the disc's blue dome with the light breaking at its rim |
+| `c2_grenade_launcher_m` | 48 | the yellow burst dome at the edge, the light thrown up and left |
+| `c2_chaingun_m` | 110 | the tracer on, the light splitting at the waist |
+| `c2_imploder_m` | 80 | the red implosion sphere at full size, the light in fragments |
+| `c2_shuriken_launcher_m` | 44 | the light cut in two at the waist, no blast |
+| `c3_disc_launcher_l` | 44 | the expanding dome, the shielded medium thrown left, in the 1024x720 frame |
+| `c3_thumper` | 46 | the thumper's yellow burst on the medium's shield |
