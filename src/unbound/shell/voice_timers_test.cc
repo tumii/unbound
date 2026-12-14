@@ -34,6 +34,11 @@ VoiceCall exitCall(std::uint8_t step, VoiceDirection dir = VoiceDirection::k_wes
                      VoiceDirection::k_none,   step};
 }
 
+VoiceCall grabTime(std::uint8_t step) {
+    return VoiceCall{VoiceLineId::k_grab_time, VoiceAudience::k_team,  VoicePlacement::k_radio,
+                     VoiceDirection::k_none,   VoiceDirection::k_none, step};
+}
+
 VoiceCall capper(std::uint8_t step) {
     return VoiceCall{VoiceLineId::k_capper_incoming, VoiceAudience::k_team,
                      VoicePlacement::k_radio,        VoiceDirection::k_none,
@@ -91,6 +96,22 @@ TEST(FoldVoiceTimersTest, ATimedGrabRouteAdmitsOneOffenseTimerEndingAfterItsStep
 TEST(FoldVoiceTimersTest, ATimedGrabExitAdmitsAnOffenseTimer) {
     VoiceTimerState const state = folded({tag(7, k_s, exitCall(2))});
     ASSERT_EQ(state.offense.size(), 1u);
+    EXPECT_TRUE(state.defense.empty());
+}
+
+TEST(FoldVoiceTimersTest, ATimedGrabTimeAdmitsAnOffenseTimerOfItsSeconds) {
+    VoiceTimerState const state = folded({tag(4, 50 * k_s, grabTime(2))});
+    ASSERT_EQ(state.offense.size(), 1u);
+    EXPECT_TRUE(state.defense.empty());
+    EXPECT_EQ(state.offense[0].speaker, 4u);
+    EXPECT_EQ(state.offense[0].end_ns - state.offense[0].start_ns,
+              *voiceGrabCallSeconds(grabTime(2)) * k_s);
+    EXPECT_EQ(state.offense[0].end_ns - state.offense[0].start_ns, 2 * k_step_ns);
+}
+
+TEST(FoldVoiceTimersTest, AnUntimedGrabTimeAdmitsNothing) {
+    VoiceTimerState const state = folded({tag(4, 50 * k_s, grabTime(0))});
+    EXPECT_TRUE(state.offense.empty());
     EXPECT_TRUE(state.defense.empty());
 }
 
@@ -236,6 +257,14 @@ TEST(VoiceTimerRowsTest, WhatNamesTheRouteExitOrIncoming) {
     auto const defense = voiceTimerRows(state, VoiceTimerSide::k_defense, k_s, nameOf);
     ASSERT_EQ(defense.size(), 1u);
     EXPECT_EQ(defense[0].what, "incoming");
+}
+
+TEST(VoiceTimerRowsTest, WhatIsGrabForAGrabTime) {
+    VoiceTimerState const state = folded({tag(1, k_s, grabTime(3))});
+    auto const offense = voiceTimerRows(state, VoiceTimerSide::k_offense, k_s, nameOf);
+    ASSERT_EQ(offense.size(), 1u);
+    EXPECT_EQ(offense[0].what, "grab");
+    EXPECT_TRUE(voiceTimerRows(state, VoiceTimerSide::k_defense, k_s, nameOf).empty());
 }
 
 TEST(VoiceTimerRowsTest, TheNameComesFromNameOf) {
