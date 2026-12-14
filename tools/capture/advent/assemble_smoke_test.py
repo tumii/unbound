@@ -1,6 +1,7 @@
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
-"""Assembles three generated 1 s sections end to end and checks the mp4 length with ffprobe.
+"""Assembles three generated 1 s sections, and a message video, end to end and checks the mp4
+length with ffprobe.
 
 Skips when ffmpeg, ffprobe or rsvg-convert is not on the PATH.
 """
@@ -11,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import json
 import unittest
 
 import assemble
@@ -60,6 +62,34 @@ class AssembleSmokeTest(unittest.TestCase):
             self.assertTrue((work / "logo_from.png").is_file())
             self.assertTrue((work / "logo.png").is_file())
             self.assertTrue((work / "ad.png").is_file())
+
+    def test_message_video_lasts_its_length_at_full_hd(self):
+        series = assemble.load_series(SCRIPT.parent / "series.json")
+        series["videos"] = {"11": {"logo_from": "merc.effect",
+                                   "message": {"lines": ["come play", "21:00"], "ms": 1000}}}
+        with tempfile.TemporaryDirectory() as d:
+            root = pathlib.Path(d)
+            path, work, out = root / "series.json", root / "work", root / "final" / "out.mp4"
+            path.write_text(json.dumps(series))
+            code = (
+                "import pathlib, sys, assemble; "
+                f"assemble.SERIES_PATH = pathlib.Path({str(path)!r}); "
+                "sys.exit(assemble.main(sys.argv[1:]))"
+            )
+            result = subprocess.run(
+                [sys.executable, "-c", code, "11", "--work", str(work), "--out", str(out)],
+                capture_output=True, text=True, cwd=SCRIPT.parent,
+            )  # fmt: skip
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            expected = assemble.message_length_ms(series["timing"], 1000)
+            self.assertLessEqual(abs(probe_ms(out) - expected), 20)
+            probe = subprocess.run(
+                ["ffprobe", "-v", "error", "-select_streams", "v:0",
+                 "-show_entries", "stream=width,height", "-of", "csv=p=0", str(out)],
+                capture_output=True, text=True, check=True,
+            )  # fmt: skip
+            self.assertEqual(probe.stdout.strip(), "1920,1080")
+            self.assertTrue((work / "message.mp4").is_file())
 
 
 if __name__ == "__main__":

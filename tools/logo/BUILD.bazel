@@ -143,3 +143,22 @@ py_test(
     # incompatible rather than failing `bazel test //...`.
     target_compatible_with = ["@platforms//os:linux"],
 )
+
+# The message card's layout, SVG, colour run and CLI, tested from their docstrings.
+py_test(
+    name = "make_message_test",
+    srcs = [
+        "alphabet.py",
+        "logo_anim.py",
+        "make_logo.py",
+        "make_message.py",
+        "make_message_test.py",
+        "make_title.py",
+    ],
+    data = ["//src/unbound/world:team_palette.hpp"],
+    legacy_create_init = False,
+    main = "make_message_test.py",
+    # A Linux-side authoring tool: the Windows box (no Python) skips it as
+    # incompatible rather than failing `bazel test //...`.
+    target_compatible_with = ["@platforms//os:linux"],
+)

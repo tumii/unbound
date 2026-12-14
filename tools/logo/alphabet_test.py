@@ -78,7 +78,7 @@ class GlyphTest(unittest.TestCase):
                 self.assertTrue(a.glyph_points(ch))
 
     def test_widths_follow_the_documented_classes(self):
-        for ch in "i.":
+        for ch in "i.:":
             self.assertEqual(a.glyph_width(ch), 0.0, ch)
         for ch in "jl":
             self.assertAlmostEqual(a.glyph_width(ch), a.SMALL_R, msg=ch)
@@ -89,7 +89,7 @@ class GlyphTest(unittest.TestCase):
             self.assertAlmostEqual(a.glyph_width(ch), 2 * a.W, msg=ch)
         self.assertAlmostEqual(a.glyph_width("-"), 0.6 * a.W)
         self.assertAlmostEqual(a.glyph_width("1"), a.ONE_WIDTH)
-        special = set("i.jlsfrtmw -1")
+        special = set("i.:jlsfrtmw -1")
         for ch in a.CHARS:
             if ch not in special:
                 with self.subTest(ch=ch):
@@ -270,6 +270,13 @@ class CheckTextTest(unittest.TestCase):
         for text in ("unbound U", "grab a flag", "... and shenanigans", "U", "."):
             self.assertIsNone(a.check_text(text), text)
 
+    def test_colon_is_supported(self):
+        self.assertIn(":", a.CHARS)
+        for text in ("21:00", "1-2-3 21:00 cet", ":"):
+            self.assertIsNone(a.check_text(text), text)
+        self.assertEqual(a.check_text("21,00"), "unsupported character ','")
+        self.assertEqual(a.check_text("C:"), "unsupported character 'C'")
+
     def test_digits_and_dash_are_supported(self):
         for text in ("2013", "- tumi", "0123456789", "in 2013."):
             self.assertIsNone(a.check_text(text), text)
@@ -350,7 +357,7 @@ class LayoutTest(unittest.TestCase):
                 items, _ = raw_layout(l + r)
                 gap = min_gap(raw_points(l, items[0][1][0]), raw_points(r, items[1][1][0]))
                 with self.subTest(pair=l + r):
-                    if l + r in (".-", "-."):
+                    if l + r in (".-", "-.", ":-", "-:"):
                         self.assertGreater(gap, a.LETTER_GAP)
                     else:
                         self.assertAlmostEqual(gap, a.LETTER_GAP, delta=1e-6)

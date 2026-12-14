@@ -40,7 +40,7 @@ python3 tools/capture/advent/lesson.py NN [--sections DIR] [--work DIR] [--out F
 ```
 
 - `logo_from`: the logo's start colour, a token of `assemble.LOGO_FROM`.
-- `kicker`, `title`: the title card's small top line and big title, in the logo alphabet (lowercase a to z, 0 to 9, `.`, `-`, space, capital `U`), checked when the lesson loads; the tagline is `in Unbound`, its right end under the end of the wider of title and kicker.
+- `kicker`, `title`: the title card's small top line and big title, in the logo alphabet (lowercase a to z, 0 to 9, `.`, `:`, `-`, space, capital `U`), checked when the lesson loads; the tagline is `in Unbound`, its right end under the end of the wider of title and kicker.
 - `points`: 1 to 6 keywords; a segment's `point` (1-based) picks its keyword and its counter `point / N`.
 - `segments`: each has exactly one of
   - `split`: a capture file, played over `[in_ms, out_ms)`;

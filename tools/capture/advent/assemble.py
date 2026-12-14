@@ -1,6 +1,7 @@
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
-"""Assembles an advent video from its three sections: logo, titles, ad still and fades.
+"""Assembles an advent video from its three sections (logo, titles, ad still and fades) or, for a
+message video, from a logo, a message clip and the ad still.
 
 Usage: python3 tools/capture/advent/assemble.py NN [--sections DIR] [--work DIR] [--out FILE]
                                                 [--dry-run]
@@ -18,8 +19,11 @@ Defaults: --sections is <main>/generated/advent/NN, --work is <checkout>/generat
 checkout the command runs in. Every tool runs without a shell as [sys.executable, <repo>/tools/...]
 with <repo> the checkout the script lies in.
 
+A message video (series.json "message" instead of "titles") has no section files: --sections is
+ignored, make_message.py renders its message clip and the edit is logo_from, logo, message, ad.
+
 Public API: SECTIONS, OUTPUT, LOGO_FROM, SERIES_PATH, SeriesError, load_series, expected_length_ms,
-build_edit, main.
+build_edit, message_length_ms, build_message_edit, main.
 """
 
 import json
@@ -38,6 +42,7 @@ REPO = pathlib.Path(__file__).resolve().parents[3]
 LOGO_FROM = ("core.effect", "core.player", "deep.effect", "deep.player", "merc.effect",
              "merc.player")
 TIMING_KEYS = ("logo_ms", "logo_hold_ms", "logo_fade_ms", "title_ms", "ad_ms", "fade_ms")
+MESSAGE_MAX_LINES = 4
 VIDEO_RE = re.compile(r"[0-9]{2}")
 
 
@@ -83,6 +88,18 @@ def _check_object(value, where):
         raise SeriesError(f"{where}: must be an object")
 
 
+def _check_message(message, where, fade_ms):
+    _check_object(message, where)
+    _check_keys(message, where, ("lines", "ms"))
+    lines = message["lines"]
+    if (not isinstance(lines, list) or not 1 <= len(lines) <= MESSAGE_MAX_LINES
+            or not all(isinstance(line, str) and line for line in lines)):
+        raise SeriesError(f"{where}: lines must be a list of 1 to {MESSAGE_MAX_LINES} "
+                          "non-empty strings")
+    if not _is_int(message["ms"]) or message["ms"] <= fade_ms:
+        raise SeriesError(f"{where}: ms must be an integer above fade_ms")
+
+
 def load_series(path):
     r"""\brief The series file at `path`, checked, as a dict with exactly the keys "timing",
     "ad" and "videos" of the format below.
@@ -111,7 +128,16 @@ def load_series(path):
     <name> must be a file name ending in .mp4". A bad video key gives "videos: key '<key>' must
     be two decimal digits"; an empty "videos" gives "videos: must not be empty". Title and ad
     text are not checked against the alphabet here (make_title and make_ad refuse it at render
-    time)."""
+    time).
+    A video is either a titles video (above) or a message video {logo_from, message}: an entry
+    holding "message" allows no other key but logo_from ("videos.<NN>: unknown key 'titles'" /
+    "'sections'"). "message" is an object with exactly the keys "lines" and "ms": lines a list
+    of 1 to 4 non-empty strings, else "videos.<NN>.message: lines must be a list of 1 to 4
+    non-empty strings"; ms an int above timing.fade_ms, else "videos.<NN>.message: ms must be an
+    integer above fade_ms"; unknown or missing keys give the existing "<where>: unknown key" /
+    "<where>: <key> is required" with where "videos.<NN>.message", checked before lines and ms.
+    An entry with neither titles nor message gives "videos.<NN>: titles is required". Message
+    text is not checked against the alphabet here (make_message refuses it at render time)."""
     try:
         text = pathlib.Path(path).read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as error:
@@ -159,12 +185,18 @@ def load_series(path):
             raise SeriesError(f"videos: key '{number}' must be two decimal digits")
         where = f"videos.{number}"
         _check_object(video, where)
-        _check_keys(
-            {k: v for k, v in video.items() if k != "sections"}, where, ("logo_from", "titles")
-        )
+        if "message" in video:
+            _check_keys({k: v for k, v in video.items() if k != "message"}, where, ("logo_from",))
+        else:
+            _check_keys(
+                {k: v for k, v in video.items() if k != "sections"}, where, ("logo_from", "titles")
+            )
         logo_from = video["logo_from"]
         if not isinstance(logo_from, str) or logo_from not in LOGO_FROM:
             raise SeriesError(f"{where}: logo_from must be one of {', '.join(LOGO_FROM)}")
+        if "message" in video:
+            _check_message(video["message"], f"{where}.message", timing["fade_ms"])
+            continue
         titles = video["titles"]
         if (
             not isinstance(titles, list)
@@ -234,6 +266,38 @@ def build_edit(series, video, section_ms, section_files, assets):
     ]
     clips[1]["xfade_ms"] = timing["logo_fade_ms"]
     clips[1]["transition"] = "fade"
+    for clip in clips[2:]:
+        clip["xfade_ms"] = timing["fade_ms"]
+        if timing["fade_ms"] > 0:
+            clip["transition"] = "black"
+    return {"output": dict(OUTPUT), "clips": clips}
+
+
+def message_length_ms(timing, message_ms):
+    r"""\brief A message video's timeline length: logo_ms + message_ms + ad_ms - 2 * fade_ms.
+    \pre timing is load_series's "timing"; message_ms > fade_ms. Pure."""
+    return timing["logo_ms"] + message_ms + timing["ad_ms"] - 2 * timing["fade_ms"]
+
+
+def build_message_edit(series, video, message_file, assets):
+    r"""\brief The clip_edit list of a message video: {"output": OUTPUT, "clips": [4 clips]}.
+    \pre series["videos"][video] holds "message"; message_file is an absolute path string;
+    assets maps "logo_from", "logo", "ad" to absolute path strings.
+    \detail Clips: {"image": logo_from, "duration_ms": logo_hold_ms + logo_fade_ms}; {"image":
+    logo, "duration_ms": logo_ms - logo_hold_ms, "xfade_ms": logo_fade_ms, "transition":
+    "fade"}; {"file": message_file, "in_ms": 0, "out_ms": message.ms, "audio": false};
+    {"image": ad, "duration_ms": ad_ms}. The last two carry "xfade_ms": fade_ms and
+    "transition": "black", or with fade_ms 0 "xfade_ms": 0 and no "transition" (build_edit's
+    rule). Its clip_edit length equals message_length_ms(timing, message.ms). Pure."""
+    timing = series["timing"]
+    clips = [
+        {"image": assets["logo_from"], "duration_ms": timing["logo_hold_ms"] + timing["logo_fade_ms"]},
+        {"image": assets["logo"], "duration_ms": timing["logo_ms"] - timing["logo_hold_ms"],
+         "xfade_ms": timing["logo_fade_ms"], "transition": "fade"},
+        {"file": message_file, "in_ms": 0, "out_ms": series["videos"][video]["message"]["ms"],
+         "audio": False},
+        {"image": assets["ad"], "duration_ms": timing["ad_ms"]},
+    ]
     for clip in clips[2:]:
         clip["xfade_ms"] = timing["fade_ms"]
         if timing["fade_ms"] > 0:
@@ -322,7 +386,16 @@ def main(argv):
     logo_from.png, logo.png, title_1.png to title_3.png, ad.png and assembly.json. Every tool
     runs through subprocess.run with an argv list and no shell, as [sys.executable,
     <repo>/tools/...]; that call is the seam a test stubs. A failed render stops the run with
-    exit 1 before the next one starts."""
+    exit 1 before the next one starts.
+    For a message video: --sections is accepted and ignored; no section file is looked up or
+    measured (no exit 3, no ffprobe). Renders, when not a dry run, in order: logo_from.png and
+    logo.png (as for a titles video), then message.mp4 via make_message as [<work>/message.mp4,
+    "--line", <line> per line in order, "--duration-ms", str(ms), "--fps", str(OUTPUT["fps"])],
+    then ad.png (as for a titles video). --work receives logo_from.png, logo.png, message.mp4,
+    ad.png and assembly.json. The dry run prints build_message_edit's list and writes nothing.
+    Success prints "assemble: wrote <out> (<message_length_ms> ms)". A failed make_message prints
+    "assemble: make_message failed", exit 1. Every "assemble: ..." line, the failure lines included,
+    goes to stdout; only a failed tool's own stderr goes to stderr."""
     parsed = _parse_args(argv)
     if parsed is None:
         print(USAGE)
@@ -343,39 +416,45 @@ def main(argv):
     work = pathlib.Path(options["work"] or checkout / "generated/advent" / video / "asm")
     out = pathlib.Path(options["out"] or main_checkout / "generated/advent/final" / f"{video}.mp4")
 
-    video_sections = series["videos"][video].get("sections", {})
-    files = {
-        name: sections_dir.resolve() / video_sections.get(name, f"{name}.mp4") for name in SECTIONS
-    }
-    missing = [path for path in files.values() if not path.is_file()]
-    if missing:
-        for path in missing:
-            print(f"assemble: missing {path}")
-        return 3
-
-    section_ms = {}
-    for name in SECTIONS:
-        measured = _measure_ms(files[name])
-        if measured is None:
-            return 1
-        section_ms[name] = measured
-
+    info = series["videos"][video]
+    is_message = "message" in info
     work = work.resolve()
     assets = {
         "logo_from": str(work / "logo_from.png"),
         "logo": str(work / "logo.png"),
-        "title_1": str(work / "title_1.png"),
-        "title_2": str(work / "title_2.png"),
-        "title_3": str(work / "title_3.png"),
         "ad": str(work / "ad.png"),
     }
-    edit = build_edit(series, video, section_ms, {k: str(v) for k, v in files.items()}, assets)
+    if is_message:
+        assets["message"] = str(work / "message.mp4")
+        edit = build_message_edit(series, video, assets["message"], assets)
+        length_ms = message_length_ms(series["timing"], info["message"]["ms"])
+    else:
+        video_sections = info.get("sections", {})
+        files = {
+            name: sections_dir.resolve() / video_sections.get(name, f"{name}.mp4")
+            for name in SECTIONS
+        }
+        missing = [path for path in files.values() if not path.is_file()]
+        if missing:
+            for path in missing:
+                print(f"assemble: missing {path}")
+            return 3
+
+        section_ms = {}
+        for name in SECTIONS:
+            measured = _measure_ms(files[name])
+            if measured is None:
+                return 1
+            section_ms[name] = measured
+        for index in (1, 2, 3):
+            assets[f"title_{index}"] = str(work / f"title_{index}.png")
+        edit = build_edit(series, video, section_ms, {k: str(v) for k, v in files.items()}, assets)
+        length_ms = expected_length_ms(series["timing"], section_ms)
     if dry_run:
         print(json.dumps(edit, indent=2))
         return 0
 
     work.mkdir(parents=True, exist_ok=True)
-    info = series["videos"][video]
     logo_tool = str(REPO / "tools/logo/make_logo_anim.py")
     title_tool = str(REPO / "tools/logo/make_title.py")
     py = sys.executable
@@ -384,8 +463,16 @@ def main(argv):
          [py, logo_tool, "--still", assets["logo_from"], "--color", info["logo_from"]]),
         ("make_logo_anim", [py, logo_tool, "--still", assets["logo"]]),
     ]
-    for index, title in enumerate(info["titles"], start=1):
-        renders.append(("make_title", [py, title_tool, title, assets[f"title_{index}"]]))
+    if is_message:
+        message_command = [py, str(REPO / "tools/logo/make_message.py"), assets["message"]]
+        for line in info["message"]["lines"]:
+            message_command += ["--line", line]
+        message_command += ["--duration-ms", str(info["message"]["ms"]), "--fps",
+                            str(OUTPUT["fps"])]
+        renders.append(("make_message", message_command))
+    else:
+        for index, title in enumerate(info["titles"], start=1):
+            renders.append(("make_title", [py, title_tool, title, assets[f"title_{index}"]]))
     ad = series["ad"]
     ad_command = [py, str(REPO / "tools/logo/make_ad.py"), assets["ad"], "--heading", ad["heading"]]
     for line in ad["lines"]:
@@ -403,7 +490,7 @@ def main(argv):
     edit_command = [py, str(REPO / "tools/clip_edit/edit.py"), str(edit_path), str(out)]
     if _run_tool("edit.py", edit_command) is None:
         return 1
-    print(f"assemble: wrote {out} ({expected_length_ms(series['timing'], section_ms)} ms)")
+    print(f"assemble: wrote {out} ({length_ms} ms)")
     return 0
 
 
