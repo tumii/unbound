@@ -68,7 +68,8 @@ TEST(VoiceTimerSideTest, TimedLinesGiveTheirSidesEveryOtherLineNone) {
     for (std::size_t i = 0; i < static_cast<std::size_t>(VoiceLineId::k_count); ++i) {
         auto const line = static_cast<VoiceLineId>(i);
         std::optional<VoiceTimerSide> expected;
-        if (line == VoiceLineId::k_grab_route || line == VoiceLineId::k_grab_exit) {
+        if (line == VoiceLineId::k_grab_route || line == VoiceLineId::k_grab_exit ||
+            line == VoiceLineId::k_grab_time) {
             expected = VoiceTimerSide::k_offense;
         } else if (line == VoiceLineId::k_capper_incoming) {
             expected = VoiceTimerSide::k_defense;
