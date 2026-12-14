@@ -1,0 +1,4 @@
+# s1b_pov.track.ubd: scene s1b in the Clear's first person; double speed through the sticky's fuse (rec 3300 to 5500).
+pov     @0 0
+speed   @3300 200 ramp 100
+speed   @5400 100 ramp 100

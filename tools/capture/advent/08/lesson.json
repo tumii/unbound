@@ -12,7 +12,7 @@
     {
       "split": "c1a_pov.mp4",
       "in_ms": 100,
-      "out_ms": 3500,
+      "out_ms": 2100,
       "point": 1,
       "body": [
         "arm key:",
@@ -28,15 +28,25 @@
           "y": 1032,
           "w": 34,
           "h": 32,
-          "from_ms": 2200,
-          "to_ms": 2900
+          "from_ms": 150,
+          "to_ms": 900
+        }
+      ],
+      "spotlights": [
+        {
+          "x": 1302,
+          "y": 1018,
+          "w": 66,
+          "h": 60,
+          "from_ms": 150,
+          "to_ms": 750
         }
       ]
     },
     {
       "split": "c1a_tp.mp4",
       "in_ms": 100,
-      "out_ms": 3500,
+      "out_ms": 2100,
       "point": 1,
       "body": [
         "arm key:",
@@ -52,8 +62,18 @@
           "y": 1032,
           "w": 34,
           "h": 32,
-          "from_ms": 2200,
-          "to_ms": 2900
+          "from_ms": 150,
+          "to_ms": 900
+        }
+      ],
+      "spotlights": [
+        {
+          "x": 1302,
+          "y": 1018,
+          "w": 66,
+          "h": 60,
+          "from_ms": 150,
+          "to_ms": 750
         }
       ]
     },
@@ -74,7 +94,7 @@
     {
       "split": "c1b_pov.mp4",
       "in_ms": 100,
-      "out_ms": 2900,
+      "out_ms": 5350,
       "point": 1,
       "body": [
         "arm key:",
@@ -91,39 +111,25 @@
           "w": 34,
           "h": 32,
           "from_ms": 190,
-          "to_ms": 2300
+          "to_ms": 2990
         }
-      ]
-    },
-    {
-      "split": "c1b_tp.mp4",
-      "in_ms": 100,
-      "out_ms": 2966,
-      "point": 1,
-      "body": [
-        "arm key:",
-        "wind up and",
-        "throw (on release)"
-      ],
-      "note": [
-        "can be held indefinitely"
       ],
       "marks": [
         {
-          "from_ms": 1100,
-          "to_ms": 2100,
+          "from_ms": 3300,
+          "to_ms": 4434,
           "kind": "fast",
           "label": "x2"
         }
       ],
-      "boxes": [
+      "spotlights": [
         {
-          "x": 1318,
-          "y": 1032,
-          "w": 34,
-          "h": 32,
-          "from_ms": 100,
-          "to_ms": 700
+          "x": 1302,
+          "y": 1018,
+          "w": 66,
+          "h": 60,
+          "from_ms": 190,
+          "to_ms": 790
         }
       ]
     },
@@ -144,7 +150,7 @@
     {
       "split": "c1d_pov.mp4",
       "in_ms": 100,
-      "out_ms": 2500,
+      "out_ms": 1650,
       "point": 1,
       "body": [
         "arm key:",
