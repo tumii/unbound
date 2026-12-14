@@ -26,6 +26,7 @@ The T1/T2 converters turn an interior into clean pieces that keep its rooms: roo
   - The other eight T1/T2 sources are not regenerated, and `interior_slopes.interior_shapes`, `place_interior_boxes`, `place_interior_wedges`, `place_tilted_interior` and `_pool_pieces` are not deleted (CX-4).
   - No change to `open_flag_space`, round extraction, the top-down fit or its snapping.
   - No rock features for T2 `brock*.dif` interiors (CX-4 decides).
+  - No count reduction of the slab route (merging coplanar slabs across faces, larger strips): the counts below (about 2× the probed estimate) are accepted for clean faces; a reduction is a follow-up of the series (`PLAN-RUNWAY-classic-extract.md`).
 
 ## Current state
 
@@ -44,7 +45,9 @@ The T1/T2 converters turn an interior into clean pieces that keep its rooms: roo
 - `probes/brush-a-1/`: today's converters reproduce the checked-in sources exactly (157 and 790 structures). Flag cell 0.5 m above each flag empty in raw and shell: at opening 6 both `awarehouse-00.dig` flags (Scarabrae) are sealed; at openings 3, 2 and 1 every flag of both maps is reachable. At opening 3 the 2 m pool holds most of the room-bearing interiors (awarehouse 53,860 of 248,705 raw cells, bbase6 38,472 of 51,206) in a few components no primitive fits (IoU < 0.6).
 - `probes/brush-a-2/` … `brush-a-4/`: slabs from exposed exact leaf faces of pooled solid. Area-weighted coverage of the exposed pooled surface 0.9998 (awarehouse) and 0.9988 (bbase6). One box per face spills 284 m3 and 466 m3 into open air (rectangles over non-rectangular faces); the shaped variant (box for rectangular faces, tapered slab for triangles and trapezoids with an axis-parallel pair, 0.5 m strips otherwise, largest faces first with coverage dedupe, coplanar box merge) spills 0.4 m3 and 6.4 m3, giving accepted + slabs = 340 (awarehouse; 285 boxes, 29 tapered) and 826 (bbase6; 596 boxes, 134 tapered) pieces per copy. Run time about 1 s per interior.
 - `probes/brush-a-5/`: per-map estimate (sum over files of copies × (fit pieces − pool pieces + slabs)) 747 for `t1_scarabrae` and 1885 for `t2_riverdance`, against 515 and 1204 by the same sum for today's opening-3 fit.
-- `probes/brush-a-6/`: open air = "a 1 m cube reaches it from outside" instead of "outside the opening-3 shell", so rooms behind doors narrower than 3 m get their floors and inner walls slabbed: awarehouse 388 slabs (414 pieces per copy, coverage 0.9998, spill 0.4 m3), bbase6 755 slabs (851 pieces, coverage 0.9987, spill 7.6 m3); per-map estimate 895 (`t1_scarabrae`) and 1957 (`t2_riverdance`). This is the rule the plan adopts.
+- `probes/brush-a-6/`: open air = "a 1 m cube reaches it from outside" instead of "outside the opening-3 shell", so rooms behind doors narrower than 3 m get their floors and inner walls slabbed: awarehouse 388 slabs (414 pieces per copy), bbase6 755 slabs (851 pieces); its coverage (0.9998 / 0.9987) was measured only over faces that already passed the centroid exposure test, so it overstated what the rule covers.
+- First coder round (branch `worktree-agent-a5d1d52e0edcc622e`, commits `0d8b281`, `f53601c`, `ab4a567`; measurement scripts in that worktree's `.handover/classic-rooms-t12-probe/var2.py`): a raw 1 m cell is solid when any of its 8 sub-points is, so the air side of every face off the 1 m lattice lies in a raw-solid cell, and the centroid test (c + 0.05 n open air) misses it. Coverage of the surface exposed by the march rule (step 2 below), area-weighted, slabs per copy (bbase6 / awarehouse): centroid test 598 / 365 at 0.511 / 0.548; centroid test on any sample point 861 / 378 at 0.651 / 0.658; march, centroid only 1417 / 841 at 0.830 / 0.852; march on any sample point 1739 / 863 at 0.998 / 0.997. The plan adopts the last (committed in `0d8b281`). With it `t2_to_source` on Riverdance writes 3994 structures (summary "boxes 3983, wedges 0, frusta 11, fitted 6, carves 31, fragments dropped 56") and awarehouse gives 889 pieces per copy.
+- Same round: Scarabrae's team 2 flag (local (−16.63, −0.85, 30.79) in `awarehouse-00.dig`) stands 1.054 m over the exact BSP floor (local top 29.74), team 1's 0.95 m; today's map passed only because the tightened 2 m pool box top sat 0.79 m below the stand. Any rule that lays a slab on the exact face needs a flag window deeper than 1.0 m.
 
 ## Design
 
@@ -93,7 +96,7 @@ Constants (engineering choices measured by brush-a-2..6; no CSV row):
 `pool_slabs(sh, pool, keep_open)` (API below) does, in order:
 
 1. **Open air.** `reach = outer_shell(sh.raw, 1)` (empty cells a 1 m cube reaches from outside: every surface a suit can reach, rooms behind doors narrower than 3 m included; closed cavities excluded). A point q is open air iff `point_solid(sh.bsp, q)` is false and the cell of q is outside the grid or empty in `reach`.
-2. **Faces.** From `interior_slopes.leaf_faces(sh.bsp)`, keep faces with area >= `SLAB_MIN_AREA_M2` whose centroid c satisfies: c + 0.05 n is open air, and the 1 m cell of c − 0.05 n is in `pool`. Sort by area descending, ties by `leaf_faces` order.
+2. **Faces.** From `interior_slopes.leaf_faces(sh.bsp)` (centroid c = vertex mean, outward normal n), a face is exposed when the points c + (`SLAB_EXPOSE_EPS_M` + i `SLAB_DEPTH_STEP_M`) n, i = 0, 1, … up to `SLAB_DEPTH_CAP_M`, pass only through non-solid points of raw-solid (partly solid) 1 m cells before the first one that is open air; a solid point, a raw-empty cell that is not open air, or the end of the march first means not exposed (so a face off the 1 m lattice counts as its neighbouring cell does). The face's sample points are c and the points 80 % of the way from c to each vertex. Keep the exposed faces of area >= `SLAB_MIN_AREA_M2` with some sample point p whose p − `SLAB_EXPOSE_EPS_M` n lies in a `pool` cell (a thin face the 1 m sampling misses at its centroid still counts by its other samples). Sort by area descending, ties by `leaf_faces` order. This is the rule committed in `0d8b281` (`pool_slabs` Doxygen); it stays as committed.
 3. **Frame.** n the outward normal. If |(n.x, n.y)| > 1e-3: e1 = (−n.y, n.x, 0)/|(n.x, n.y)|; else e1 = the horizontal unit vector at the polygon edge angle (mod 90°) whose (e1, e2) bounding rectangle of the polygon has the least area (ties: smallest angle in [0°, 90°)). e2 = n × e1. The polygon is taken to 2D (u, v) = (p·e1, p·e2), consecutive points closer than 1e-4 m merged and collinear vertices (cross <= `SLAB_PARALLEL_SIN` × edge lengths) removed.
 4. **Dedupe.** The face's sample points are its centroid and the points 80 % of the way from the centroid to each vertex, each moved `SLAB_DEDUPE_PULL_M` behind the face (−n). If every sample point lies in an already emitted slab (`slab_holds`), the face emits nothing (the far side of a wall thinner than the cap).
 5. **Shape.** Area >= `SLAB_RECT_FILL` × frame-rectangle area: one box slab over the rectangle. Else a triangle with exactly one edge parallel to e1 or e2, or a quadrilateral with exactly two such edges parallel to the same axis at different levels: one tapered slab whose taper axis t is the other frame axis and whose two parallel ends are the polygon's (an apex end widened to `SLAB_TAPER_MIN_M` about its midpoint; v checked before u). Else strips: the polygon is cut into ceil(L / `SLAB_STRIP_M`) equal strips along its longer frame axis (L its extent there), each strip one box slab over the bounding rectangle of the clipped polygon.
@@ -115,6 +118,10 @@ Output order: slabs in face order (step 2), each face's slabs in strip order, th
 ### `place_fitted`
 
 Orientation R·Rz(piece.yaw_deg)·Ry(piece.pitch_deg)·Rx(piece.roll_deg), decomposed as today. Precondition added: a piece with non-zero pitch or roll needs S_x == S_y == S_z.
+
+### Flag window
+
+`classic_placement.FLAG_FLOOR_BELOW_MM = 1500.0` (was 1000): the T1/T2 converters look for a flag's floor from 1.5 m below the stand to 0.5 m above it, as `ta_to_source` already does with its own 1500. Source: the first coder round (Scarabrae's stands sit 0.95 m and 1.054 m over the exact awarehouse floor; 1.5 m leaves 0.45 m). The flag then stands on that floor (objective z = floor), as the rule already does. `flag_floor`'s Doxygen ("1000 mm for T1 and T2; ta_to_source passes 1500") becomes "1500 mm"; `ta_to_source` keeps its own constant (CX-2 edits that file). The eight T1/T2 sources not regenerated keep their checked-in flags.
 
 ### Converters
 
@@ -158,10 +165,12 @@ def pool_slabs(sh, pool, keep_open=frozenset()):
     dif_bsp; a plane list such as mesh_fit's is undefined); pool and keep_open are 1 m cell
     indices into sh.shell (pool: shell-solid cells; keep_open: empty cells as
     interior_fit.flag_space_cells gives).
-    \\detail Steps 1-9 of the plan's "Facet slabs": a leaf face of area >= SLAB_MIN_AREA_M2 whose
-    centroid + SLAB_EXPOSE_EPS_M n is open air (not point_solid, and outside the grid or empty in
-    outer_shell(sh.raw, 1)) and whose centroid - SLAB_EXPOSE_EPS_M n lies in a pool cell gives a
-    slab lying behind its plane: a box over its frame rectangle when it fills >= SLAB_RECT_FILL of
+    \\detail Steps 1-9 of the plan's "Facet slabs" (the committed Doxygen of `0d8b281` states
+    them in full): a leaf face is exposed when a march from its centroid along n, through
+    non-solid points of partly solid 1 m cells, reaches open air (not point_solid, and outside the
+    grid or empty in outer_shell(sh.raw, 1)) within SLAB_DEPTH_CAP_M; an exposed face of area >=
+    SLAB_MIN_AREA_M2 with some sample point p (centroid, 80 % to each vertex) whose
+    p - SLAB_EXPOSE_EPS_M n lies in a pool cell gives a slab lying behind its plane: a box over its frame rectangle when it fills >= SLAB_RECT_FILL of
     it, one tapered slab when it is a triangle with one, or a quadrilateral with two, edges
     parallel to one frame axis, else SLAB_STRIP_M strips; depth = the least solid run behind five
     sample points (SLAB_DEPTH_STEP_M march, last step bisected to SLAB_DEPTH_TOL_M), capped at
@@ -245,10 +254,11 @@ def place_fitted(position_m, angles_rad, pieces, origin_m, scale=(1.0, 1.0, 1.0)
 
 - In scope: `maps/t1_scarabrae_source/t1_scarabrae.json`, `maps/t2_riverdance_source/t2_riverdance.json` (regenerated; `_layer0.png` bytes unchanged expected).
 - Tests to rewrite (tester), named so nobody re-pins blindly:
-  - `classic_interior_maps_test.py`: `BUDGET["t1_scarabrae"]` and `BUDGET["t2_riverdance"]` from the regenerated counts + 5 % (the file's rule); the per-map 1.10 slack keeps `t1_scarabrae` (its bound 1.10 × 1041 = 1145 stays above the expected count, at most 984); the ten-map sum test becomes an eight-map test without `t1_scarabrae` and `t2_riverdance` (sum of their eight `BEFORE_FIT` = 10299 − 1041 − 676 = 8582, bound 8582 // 2 = 4291; today those eight hold 2465), because the slab route trades count for clean faces (brush-a-6: 895 + 1957 + 2465 = 5317 > 5149) and the two maps stay bounded by their own `BUDGET`; `test_local_z_is_vertical_but_for_the_riverdance_bridge` keeps its rule for the eight sources not regenerated, and on `t1_scarabrae` and `t2_riverdance` accepts a structure whose local z is not vertical when it is a box (kind "box", a slab) or, on `t2_riverdance`, when its local z makes the bridge roll as today (any kind); every other test unchanged.
+  - `classic_interior_maps_test.py`: `BUDGET["t1_scarabrae"]` and `BUDGET["t2_riverdance"]` from the regenerated counts + 5 % (the file's rule); the per-map 1.10 slack test (`test_count_within_the_per_map_slack_of_the_count_before_the_fit`) and the ten-map sum test both skip `t1_scarabrae` and `t2_riverdance` (the sum test becomes an eight-map test: sum of their eight `BEFORE_FIT` = 10299 − 1041 − 676 = 8582, bound 8582 // 2 = 4291; today those eight hold 2465), because the slab route trades count for clean faces (expected about 1845 and 3994 against `BEFORE_FIT` 1041 and 676) and the two maps stay bounded by their own `BUDGET`; `test_local_z_is_vertical_but_for_the_riverdance_bridge` keeps its rule for the eight sources not regenerated, and on `t1_scarabrae` and `t2_riverdance` accepts a structure whose local z is not vertical when it is a box (kind "box", a slab) or, on `t2_riverdance`, when its local z makes the bridge roll as today (any kind); every other test unchanged.
   - `interior_fit_test.py`: `ClassicShapesTest.test_without_flags_the_smaller_count_wins_ties_to_fit` becomes "always fit"; new cases per the test contract.
   - `t1_to_source_test.py`, `t2_to_source_test.py`: the sealed-flag exit; any assertion that relied on a legacy-shaped file follows the fit-only rule.
-  - `classic_placement_test.py`: tilted pieces in `place_fitted`.
+  - `classic_placement_test.py`: tilted pieces in `place_fitted`; any case pinning the 1.0 m default window of `flag_floor` follows 1.5 m.
+  - Already rewritten by the first coder round and accepted as they stand: `interior_slopes_test.py`'s three cases that depend on the old opening now pass `opening_m=6` explicitly (they pin the legacy shapes, which keep their 6 m behaviour until CX-4 deletes them); `t2_to_source_test.py`'s synthetic building moved up 1.5 m because the old fixture sealed team 1's flag (the new check caught a fixture defect).
 - Not touched: TA sources and packs, the other eight T1/T2 sources, kernel hash, snapshot version, STATUS (the orchestrator updates `docs/status/maps.md` and the README-derived lines).
 
 ## Acceptance criteria
@@ -256,7 +266,8 @@ def place_fitted(position_m, angles_rad, pieces, origin_m, scale=(1.0, 1.0, 1.0)
 1. `maps/tools/interior_slabs.py` exists with the API above; `interior_fit.fit_pieces` defaults to `slab_pool=False` and `mesh_fit.py` passes no `slab_pool`, so `ta_to_source_test`, `mesh_fit_test` and `classic_ta_maps_test` pass unchanged.
 2. `interior_solid.SHELL_OPENING_M == 3`.
 3. The two regenerated sources are exactly what the README commands write (the regeneration commit message names the inputs and both summary lines).
-4. Structure counts of the regenerated sources: `t1_scarabrae` in [716, 984] and `t2_riverdance` in [1565, 2152] ([0.8, 1.1] × brush-a-6's estimates 895 and 1957; burial and the flag passes only remove structures). A count outside the range is a defect to explain in the hand-off, not a number to re-pin.
+4. Structure counts of the regenerated sources: `t2_riverdance` in [3794, 4194] (the first coder round's 3994 ± 5 %; the deeper flag window does not move a Riverdance floor that the 1.0 m window already found) and `t1_scarabrae` in [1476, 2030] ([0.8, 1.1] × 1845, the estimate 895 − 2 × 414 + 2 × 889 from brush-a-6's map total and per-copy awarehouse count, with the coder round's 889 awarehouse pieces per copy). A count outside the range is a defect to explain in the hand-off, not a number to re-pin.
+4a. `classic_placement.FLAG_FLOOR_BELOW_MM == 1500.0`; both Scarabrae flags stand on the awarehouse floor (their objective z is the floor's top, `ClassicFlagReachTest` passes).
 5. Every flag of both maps passes `ClassicFlagReachTest` (support, headroom, terrain below) on the baked maps, and `classic_interior_maps_test` passes after the rewrite above.
 6. Both converters exit 2 with "is sealed inside interior" on a synthetic mission whose flag stands in a closed room (test contract).
 7. On both regenerated maps, every structure whose local z is not vertical is a box (`kind` "box"), or on `t2_riverdance` a piece of a bridge copy whose local z makes the mission's bridge roll (`BRIDGE_ROLL_DEG`), as the rewritten `test_local_z_is_vertical...` asserts.
@@ -271,12 +282,14 @@ def place_fitted(position_m, angles_rad, pieces, origin_m, scale=(1.0, 1.0, 1.0)
   - a box whose cells are not in `pool` → [];
   - two boxes, one pooled: slabs only on the pooled one (every slab's centre inside the pooled box's bounds widened by `SLAB_DEPTH_CAP_M`);
   - a closed cavity (a hollow cube, walls 0.5 m, no opening): no slab on the cavity's inner faces (no slab centre inside the cavity), every outer face covered;
+  - a floor whose top lies off the 1 m lattice (top at z = k + 0.74 for a whole k): it gets a slab whose top is the floor's top within 2 `SLAB_DEPTH_TOL_M` (the case the centroid test missed);
   - a room behind a door 2 m wide and 2.5 m high on whole-metre coordinates (narrower than `SHELL_OPENING_M`, wider than one 1 m cell): the room's floor and inner walls are covered by slabs (sample points 0.02 m behind the inner faces lie in some slab);
   - keep_open: with the cells of a 2 m cube of air next to a wall face in `keep_open`, no slab holds any of their centres;
   - determinism: equal input twice gives equal output.
 - `slab_holds`: box at its face ± eps (inside/outside one unit inside and outside 1e-6); tapered slab: a point just inside the narrowing side at mid-height inside, just outside it outside.
 - `fit_pieces`: `slab_pool=False` returns exactly today's output on the existing fixtures (the existing tests pass unchanged); `slab_pool=True` on a BSP the top-down fit cannot match (a thin L-shaped wall pair) returns pieces of which every non-frustum piece with non-zero tilt is a box or tapered box, and no piece holds a keep_open centre.
 - `FitPiece`: default pitch_deg and roll_deg are 0.
+- `flag_floor` default window: a floor 1.4 m below the stand is found, one 1.6 m below is not (and one 0.4 m above is found, 0.6 m above not, as today).
 - `sealed_flags`: a point in a closed room (box shell, 0.5 m walls, no door) → [0]; the same room with a 4 m door → []; a point above the BSP's high z → []; a point inside solid → [0]; indices ascending for several points.
 - `classic_shapes`: always "fit" and three elements, with and without flag points.
 - `place_fitted`: a box piece with pitch 20° and yaw 30° placed with angles (yaw 10°, 0, 0): world corners (`structure_world_corners`) equal position − origin + Rz(10°)·Rz(30°)·Ry(20°)·(local corners) to 1e-6 mm up to angle rounding; a tilted tapered piece keeps `top_inset_mm`.
@@ -297,11 +310,14 @@ Art critic (scene batch after step 4 of Sequencing; viewer `bazel-bin/tools/scen
 
 ## Sequencing
 
+Steps 1-3 are done on branch `worktree-agent-a5d1d52e0edcc622e` (`0d8b281`, `f53601c`, `ab4a567`, all gates green); the coder continues there with step 3a.
+
 1. `interior_slabs.py` with `Slab`, `slab_holds`, `pool_slabs`; add it to the `srcs` of every py target that lists `interior_fit.py` in `maps/tools/BUILD.bazel`. Builds alone; nothing calls it.
 2. `interior_fit.py`: `FitPiece` tilt fields, tilt-aware `_piece_bounds`, `fit_pieces(slab_pool)`, `sealed_flags`, `classic_shapes` fit-only with slabs; `classic_placement.place_fitted` tilt. `interior_solid.SHELL_OPENING_M = 3`. Existing tests stay green except `ClassicShapesTest.test_without_flags_the_smaller_count_wins_ties_to_fit` (rewrite with the behaviour change, list it under "Tests I rewrote").
 3. Converters: sealed-flag error, legacy branches removed. The existing converter tests stay green (their synthetic interiors are fitted today already).
+3a. `classic_placement.FLAG_FLOOR_BELOW_MM = 1500.0` and the `flag_floor` Doxygen. Converter and placement tests stay green (synthetic stands sit well inside either window); a test that pins the 1.0 m bound is the tester's to follow.
 4. Regenerate `t1_scarabrae` and `t2_riverdance` with the README commands (inputs: T1 `--game-data /ai/unbound/generated/probe/classic-t1-3/src`; T2 `--t2-data` a temporary folder of symlinks to `/ai/unbound/generated/probe/classic-t2-1/src` with the `int_` prefix stripped from `.dif` names, `--style-from` the map's own manifest as the README says). Expect under 2 minutes for both. From here `classic_interior_maps_test` fails until the tester rewrites it as listed under Derived data; the orchestrator runs the tester right after this step.
-5. `maps/tools/README.md`: Rule S (opening 3 m, sealed flags, slab pool, fit-only `classic_shapes`), the summary line.
+5. `maps/tools/README.md`: Rule S (opening 3 m, sealed flags, slab pool with the march exposure rule, fit-only `classic_shapes`, flag window 1.5 m below for T1/T2), the summary line.
 
 Not parallel with any plan that edits `maps/tools/interior_fit.py`, `classic_placement.py`, the T1/T2 converters or these two sources (CX-2 and CX-3 edit `ta_to_source.py`/`mesh_fit.py` and `ta_drydock`, disjoint from this plan except `BUILD.bazel` srcs lines).
 
