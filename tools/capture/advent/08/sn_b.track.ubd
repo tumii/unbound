@@ -1,4 +1,4 @@
-# sn_b.track.ubd: scene sn_b from a close-up 3.5 m on the light's left, 1.5 m behind and 1.2 m up, looking at the throw under its feet, the lift-off and the burst; a cut at rec 1000 to a follow camera 30 m south of the light's line and 20 m above it, looking at a point 15 m ahead and 10 m below its feet; double speed from rec 1000.
-follow  @0 0 eye -3500,-1500,1200 at 0,1000,0 fov 70
+# sn_b.track.ubd: scene sn_b from a close-up 4.5 m on the light's left, 2 m behind and 2.5 m up, looking at a point 0.5 m ahead at chest height so the arm and the grenade's arc stay in frame, the lift-off and the burst; a cut at rec 1000 to a follow camera 30 m south of the light's line and 20 m above it, looking at a point 15 m ahead and 10 m below its feet; double speed from rec 1000.
+follow  @0 0 eye -4500,-2000,2500 at 0,500,600 fov 70
 follow  @1000 0 eye -30000,0,20000 at 0,15000,-10000 fov 70
 speed   @1000 200 ramp 100
