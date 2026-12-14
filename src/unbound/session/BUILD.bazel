@@ -1356,6 +1356,30 @@ cc_test(
     ],
 )
 
+cc_test(
+    name = "local_recording_smoke_test",
+    srcs = ["local_recording_smoke_test.cc"],
+    deps = [
+        ":local_session",
+        "//src/unbound/net:messages",
+        "//src/unbound/replay:codec",
+        "//src/unbound/replay:format",
+        "//src/unbound/replay:playback",
+        "//src/unbound/replay:settings",
+        "//src/unbound/rules:spawn_state",
+        "//src/unbound/shell:session_datums",
+        "//src/unbound/world:chat",
+        "//src/unbound/world:map_data",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/game:game_mode",
+        "//unbound/game:loadout",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The flag-mode gate end to end in local play: typed lines through the chat entry point and the
 # local executor on the catalogue maps; and the flags catalogue maps seed per mode.
 cc_test(
