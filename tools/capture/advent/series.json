@@ -12,6 +12,9 @@
     "04": {"logo_from": "deep.effect", "titles": ["spot an enemy", "rail a friend", "... and shenanigans"],
            "sections": {"gameplay": "gameplay_pov.mp4"}},
     "05": {"logo_from": "deep.player", "titles": ["protect yourself", "protect a friend", "... and shenanigans"],
-           "sections": {"gameplay": "gameplay_scripted.mp4"}}
+           "sections": {"gameplay": "gameplay_scripted.mp4"}},
+    "11": {"logo_from": "deep.player",
+           "message": {"lines": ["come play with us", "2026-12-15 21:00 cet", "Unbound discord"],
+                       "ms": 5000}}
   }
 }
