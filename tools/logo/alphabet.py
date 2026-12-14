@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
 r"""The lowercase unbound alphabet: the centre lines of a-z, the digits 0-9, the period, the
-dash and the logo's capital U in make_logo's letter space and piece format, and the layout of one
+colon, the dash and the logo's capital U in make_logo's letter space and piece format, and the layout of one
 line of text.
 
 Letter space: baseline at y = 0, x-height at y = -W, ascender top at y = -ASCENDER, descender
@@ -29,7 +29,7 @@ SMALL_R = 0.3 * W
 DESCENDER = W
 LETTER_GAP = 0.42 * W
 SPACE = 0.6 * W
-CHARS = "abcdefghijklmnopqrstuvwxyzU.-0123456789 "
+CHARS = "abcdefghijklmnopqrstuvwxyzU.:-0123456789 "
 
 LOGO_LETTERS = "onubdU"
 DOT_Y = -1.5 * W
@@ -41,7 +41,7 @@ SMALL_TOP_Y = -(ASCENDER - SMALL_R)
 SMALL_LOW_Y = -(W + SMALL_R)
 OPEN_END = 0.75 * math.pi
 
-_WIDTHS = {"i": 0.0, ".": 0.0, "j": SMALL_R, "l": SMALL_R, "s": 2 * SMALL_R, "f": 0.75 * W,
+_WIDTHS = {"i": 0.0, ".": 0.0, ":": 0.0, "j": SMALL_R, "l": SMALL_R, "s": 2 * SMALL_R, "f": 0.75 * W,
            "r": 0.75 * W, "t": 0.75 * W, "m": 2 * W, "w": 2 * W, " ": SPACE,
            "-": DASH_WIDTH, "1": ONE_WIDTH}
 
@@ -132,6 +132,7 @@ _PIECES = {
     "y": lambda: make_logo.glyph_pieces("u") + _tail(-R),
     "z": lambda: [_line(0.0, -W, W, -W), _line(W, -W, 0.0, 0.0), _line(0.0, 0.0, W, 0.0)],
     ".": lambda: [_dot(0.0, 0.0)],
+    ":": lambda: [_dot(0.0, 0.0), _dot(0.0, -W)],
     "-": lambda: [_line(0.0, -R, DASH_WIDTH, -R)],
     "0": lambda: [_arc(R, TOP_Y, R, math.pi, 2 * math.pi), _line(W, TOP_Y, W, -R),
                   _arc(R, -R, R, 0.0, math.pi), _line(0.0, -R, 0.0, TOP_Y)],
@@ -169,7 +170,8 @@ def glyph_pieces(ch):
     cap height, y = -make_logo.CAP_LEFT; letters "bdfhkl" reach y = -ASCENDER and "gjpqy"
     reach y = DESCENDER (a sample within SAMPLE_STEP of it); "acemnorsuvwxz" stay within
     -W <= y <= 0; "i" and "j" carry a dot (a zero-length line piece) at y = -1.5 W; "." is one
-    dot at (0, 0). Shapes: the stems of "j" and "l" end in a quarter arc of radius SMALL_R (the
+    dot at (0, 0); ":" is exactly two dots (zero-length line pieces), at (0, 0) and at (0, -W).
+    Shapes: the stems of "j" and "l" end in a quarter arc of radius SMALL_R (the
     arc is "l"'s last piece; "j"'s last piece is its dot); "j"'s arc ends at (0, DESCENDER),
     "l"'s at (SMALL_R, 0); "s" uses only radius SMALL_R and otherwise
     horizontal and vertical lines; "g" and "y" end in a half arc of radius R about
@@ -195,7 +197,7 @@ def glyph_pieces(ch):
 
 
 def glyph_width(ch):
-    r"""\brief The advance box width of `ch`: 0 for "i", "."; SMALL_R for "j", "l"; 2 SMALL_R
+    r"""\brief The advance box width of `ch`: 0 for "i", ".", ":"; SMALL_R for "j", "l"; 2 SMALL_R
     for "s"; 0.75 W for "f", "r", "t"; 2 W for "m", "w"; SPACE for " "; 0.6 W for "-";
     ONE_WIDTH (0.4 W, the reach of its flag left of the stem) for "1"; W for every other char of
     CHARS, so for "0" and "2"-"9".
@@ -220,7 +222,7 @@ def check_text(text):
     \detail Checked in this order: "" -> "empty text"; a first or last char " " -> "leading or
     trailing space"; the first char, left to right, not in CHARS -> "unsupported character
     '<c>'" (so "Grab" -> "unsupported character 'G'" and "a,b" -> "unsupported character ','";
-    "U", the digits and "-" are supported)."""
+    "U", the digits, ":" and "-" are supported)."""
     if text == "":
         return "empty text"
     if text[0] == " " or text[-1] == " ":

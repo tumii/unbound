@@ -89,7 +89,7 @@ class GlyphTest(unittest.TestCase):
             self.assertAlmostEqual(a.glyph_width(ch), 2 * a.W, msg=ch)
         self.assertAlmostEqual(a.glyph_width("-"), 0.6 * a.W)
         self.assertAlmostEqual(a.glyph_width("1"), a.ONE_WIDTH)
-        special = set("i.jlsfrtmw -1")
+        special = set("i.:jlsfrtmw -1")
         for ch in a.CHARS:
             if ch not in special:
                 with self.subTest(ch=ch):
