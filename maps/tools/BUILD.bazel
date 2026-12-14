@@ -98,6 +98,7 @@ py_test(
         "darkstar_volume.py",
         "interior_bytes_testlib.py",
         "interior_fit.py",
+        "interior_slabs.py",
         "interior_solid.py",
         "interior_slopes.py",
         "t1_to_source.py",
@@ -119,6 +120,7 @@ py_test(
         "classic_placement.py",
         "interior_bytes_testlib.py",
         "interior_fit.py",
+        "interior_slabs.py",
         "interior_solid.py",
         "interior_slopes.py",
         "t2_to_source.py",
@@ -201,6 +203,7 @@ py_test(
     name = "mesh_fit_test",
     srcs = [
         "interior_fit.py",
+        "interior_slabs.py",
         "interior_slopes.py",
         "interior_solid.py",
         "mesh_fit.py",
@@ -256,6 +259,7 @@ py_test(
     srcs = [
         "classic_placement.py",
         "interior_fit.py",
+        "interior_slabs.py",
         "interior_slopes.py",
         "interior_solid.py",
         "mesh_fit.py",
@@ -283,6 +287,7 @@ py_test(
     srcs = [
         "interior_bytes_testlib.py",
         "interior_fit.py",
+        "interior_slabs.py",
         "interior_fit_test.py",
         "interior_slopes.py",
         "interior_solid.py",
