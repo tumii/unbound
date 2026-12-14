@@ -2771,7 +2771,7 @@ void drawSkullSymbol(ImDrawList* draw_list, ImVec2 center, float size_px, ImU32 
     ImVec2 const cranium(center.x, center.y - r * 0.15f);
     float const cranium_r = r * 0.75f;
     draw_list->AddCircleFilled(cranium, cranium_r, color);
-    ImU32 const hole = IM_COL32(0, 0, 0, 255);
+    ImU32 const hole = IM_COL32(0, 0, 0, 0) | (color & IM_COL32_A_MASK);
     float const eye_r = cranium_r * 0.28f;
     draw_list->AddCircleFilled(ImVec2(cranium.x - cranium_r * 0.38f, cranium.y + cranium_r * 0.1f),
                                eye_r, hole);

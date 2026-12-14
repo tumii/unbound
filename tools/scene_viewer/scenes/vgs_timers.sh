@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
-# The offense and defense voice-timer boxes over the shipped HUD on the flat map, team 1 ego, at 1280x720 and
-# 1920x1080, each to $out/<name>_<size>:
-#   two_one      offense two rows ("tumi" back to front 20, "Larkspur" exit west 35), D one row
+# The offense and defense voice-timer boxes over the shipped HUD on the flat map, team 1 ego, at
+# 1280x720 and 1920x1080, each to $out/<name>_<size>:
+#   two_one      offense two rows ("tumi" back to front 20, "Larkspur" exit west 35),
+#                defense one row
 #   one_one      one row per side: one-line boxes
-#   fading       offense one row at 0 (fading, half alpha)
+#   fading       offense one bright row at 0 (fading, half alpha)
 #   long_name    offense one row with a name longer than its room (clipped before "front to right")
 #   alt_two_one  two_one with the boxes left of the right speed bar under the event log
 #   alt_one_one  one_one in that alternative place
@@ -58,7 +59,7 @@ one_one=(
 
 shoot two_one configs/default.hud.cfg "${two_one[@]}"
 shoot one_one configs/default.hud.cfg "${one_one[@]}"
-shoot fading configs/default.hud.cfg --voice-timer "offense:tumi:back to front:0"
+shoot fading configs/default.hud.cfg --voice-timer "offense:tumi:back to front:0:bright"
 shoot long_name configs/default.hud.cfg --voice-timer "offense:Bartholomew_the_Great:front to right:45"
 shoot alt_two_one "$alt_hud" "${two_one[@]}"
 shoot alt_one_one "$alt_hud" "${one_one[@]}"

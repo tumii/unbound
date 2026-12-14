@@ -187,7 +187,8 @@ void drawProfilePanel(HudState const& hud_state, int display_w, int display_h);
 ///   start, the name cut with "..." to end at least 6 px before `what`
 ///   (render::fitTextWithEllipsis, whole characters only); the text is light grey (200,200,200),
 ///   or white and faux-bold (each text drawn twice, at x and x + 1 px, the extra pixel counted in
-///   its width so the bold seconds still end at the right padding) for a `bright` row, at the
+///   every width it fits or aligns, so the bold seconds still end at the right padding and the
+///   ellipsis cuts of `what` and the name include it) for a `bright` row, at the
 ///   row's alpha times 0.3 on a `blink_off` half and times 1 otherwise; an offense row's mark
 ///   in its cell at that same alpha: `k_dead` a drawSkullSymbol of size `0.8 * font_px` centred
 ///   in the cell (x the cell's centre, y the row top + `font_px / 2`) in the text colour,
@@ -268,7 +269,8 @@ void drawOverviewAgentSymbol(ImDrawList* draw_list, ImVec2 center, float radius_
                              bool sparse);
 
 /// \brief Draws a skull glyph centred at `center`, `size_px` across, in `color`: a round cranium
-///   with two black eye holes and a jaw bar below (the spectator HUD's dead status).
+///   with two black eye holes at `color`'s alpha and a jaw bar below (the spectator HUD's dead
+///   status).
 void drawSkullSymbol(ImDrawList* draw_list, ImVec2 center, float size_px, ImU32 color);
 
 /// \brief Draws `text` one character per cell of `render::monospaceCellWidth(font_px)`, each
