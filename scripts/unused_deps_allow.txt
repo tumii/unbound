@@ -118,3 +118,5 @@
 //src/unbound/route:follow -> //src/unbound/physics:sim  # link: stepWorld, which its :types headers declare, is defined in :sim
 //src/unbound/app:leg_swing_smoke_test -> //src/unbound/physics:sim  # link: stepWorld
 //src/unbound/sync:spawn_keys_smoke_test -> //src/unbound/physics:sim  # link: stepWorld, which its :types headers declare, is defined in :sim
+//src/unbound/physics:blast_push_rule_test -> //src/unbound/physics:sim  # link: applyExplosionForce, which its :types header declares, is defined in :sim
+//src/unbound/physics:blast_push_t2_smoke_test -> //src/unbound/physics:sim  # link: stepWorld is declared in :types headers and defined in :sim; stepWorld in the smoke test

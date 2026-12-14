@@ -65,15 +65,16 @@ struct WorldStepTiming {
 ///   agent-collision and tether passes run after it and may change it further.
 /// \detail Pure with respect to state: the same (prev, input, map-via-prev.rules.slice) always
 ///   yields the same result, so a recorded WorldInput stream re-simulates identically (see
-///   replay_test). An empty `prev.deployables` reproduces byte-identical results to before
-///   deployables existed. A carried flag's own throw is spawned from the throw loop (before
-///   `armPlaces`) -- suppressed by `step()` itself (`AgentStepOutput::throw_released`) for an agent
-///   already overcharged this tick, so an overcharge that lands mid-swing never lets a throw beat
-///   the drop below to the flag. A thrown flag is a flag projectile (physics/flag_step.hpp's
-///   `launchFlagProjectile`) that takes its first `stepProjectile` this tick. After the deployable
-///   prune and before the death-attribution block, the flag pass runs: a kinetic/shock grenade's
-///   landing direct hit on a flag carrier forces the flag out, then
-///   `dropFlagsOfOverchargedCarriers` -- it reads `next`'s own
+///   replay_test). The one exception is the process-wide blast push rule (`blastPushRule()`,
+///   physics/blast_push_rule.hpp), which `applyExplosionForce` reads outside these inputs. An empty
+///   `prev.deployables` reproduces byte-identical results to before deployables existed. A carried
+///   flag's own throw is spawned from the throw loop (before `armPlaces`) -- suppressed by `step()`
+///   itself (`AgentStepOutput::throw_released`) for an agent already overcharged this tick, so an
+///   overcharge that lands mid-swing never lets a throw beat the drop below to the flag. A thrown
+///   flag is a flag projectile (physics/flag_step.hpp's `launchFlagProjectile`) that takes its
+///   first `stepProjectile` this tick. After the deployable prune and before the death-attribution
+///   block, the flag pass runs: a kinetic/shock grenade's landing direct hit on a flag carrier
+///   forces the flag out, then `dropFlagsOfOverchargedCarriers` -- it reads `next`'s own
 ///   post-`step()` `overcharge_remaining_ns` (not `prev`'s), so a dash or a shock hit that lands
 ///   THIS tick already drops the flag by the end of THIS tick, one tick sooner than `step()`'s own
 ///   prev-based arm gates -- both after every blast of the tick, so no blast of the tick pushes a

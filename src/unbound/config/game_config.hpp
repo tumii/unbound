@@ -148,6 +148,11 @@ struct GameConfig {
     double third_3_distance_m = 2.5;
     double third_3_height_m = -0.2;
     double third_3_side_m = 1.0;
+    // Development toggle: true plays agent blast pushes by the Tribes 2 rule (falloff at the
+    // capsule surface, push toward the capsule centre), false by the feet rule. Read once at
+    // startup (restart to apply); every process of one match (host and joiners) must set the
+    // same value, or joiners mispredict blasts until the server corrects them.
+    bool dev_blast_push_t2 = false;
     // The window's display mode (config/window_mode.hpp's WindowMode, by token): "borderless"
     // (desktop-size, no title bar -- fills the screen with an instant alt-tab), "fullscreen"
     // (exclusive fullscreen at the display's own desktop resolution) or "windowed" (a plain,
