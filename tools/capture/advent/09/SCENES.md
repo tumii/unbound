@@ -229,4 +229,4 @@ Stills extracted with `ffmpeg -ss` from the render (`generated/advent/09/stills/
 | `final_seg14.png` | 42648 | segment 14: the protector at the lower centre and shell tracers over the slope; no burst ball is in frame at this instant |
 | `final_summary.png` | 46431 | the summary: "throwables in Unbound", three rows inside the margins |
 
-Notes on the stills: `final_seg14.png` was taken 1300 ms into the segment (raw about 2500+1300), between the bursts at raw 3050 and 3750, so it shows tracers and no burst; a still at about render 43400 would show the burst outside the doorway. Issues 26-12-14-09, -10 and -11 still apply to `c3a_pov`, `c2d_tp` and `c2c_in`.
+Notes on the stills: `final_seg14.png` was taken 1300 ms into the segment and a second still at render 42100 shows the same framing; neither frame shows a burst ball outside the doorway, only shell tracers, so the burst frame the plan asks for was not found; a still at the burst times (raw 3050, 3750, 4450 in `c3b_tp`) is open. Issues 26-12-14-09, -10 and -11 still apply to `c3a_pov`, `c2d_tp` and `c2c_in`.
