@@ -1,0 +1,5 @@
+# s1_tp.track.ubd: scenes s1a, s1b and s1c from 5 m behind the Clear's right shoulder, 3 m up, looking
+# up at the flag stand's doorway; the Clear's head and shoulders sit at the bottom of the frame, the
+# grenade leaves the arm and flies into the doorway, and the impact and sticky bursts are on the
+# corridor's far wall inside the doorway's frame.
+follow  @0 0 eye 1500,-5000,3000 at 1500,20000,5600 fov 70
