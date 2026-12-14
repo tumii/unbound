@@ -14,9 +14,9 @@ The DEEP (team 2) flag sits at (129217, 217161), z 110772, on a stand whose door
   - `s1a`: bursts at 1580 at (123384, 225074, 113290) on the corridor's +u side wall, 2.5 m up and 5 m inside the doorway; the HoF takes 47 (shield 500 → 453).
   - `s1b`: bounces off that wall through the stand's centre and bursts at 2230 at (134350, 209666, 117952), high in the opposite corridor; no damage (from the probe, not checked).
   - `s1c`: sticks at the impact point and bursts there at 3580; the HoF takes 47.
-- **`s1d`, `s1e`:** the HoF (team 2 heavy) is the ego, spawned at local (0, 8) (122247, 221192, 110772), pitch −15, with `mine:explosive` (`s1d`), or at local (0, 10) (120515, 222192, 110772), pitch −30, with `ground_mine:explosive` (`s1e`); yaw 150. It taps the arm key at 300, looks level at 900 and backs off 2 s from 1000. The Clear (team 1 medium) starts on the hill at local (0, 36), (97998, 235192), yaw −30, and at 3500 jumps, jets 900 ms, thrusts up 450 ms and moves forward 3 s. Scene ends 7500.
-  - `s1d`: the mine settles at 1790 hovering at (119359, 223051, 111971), 1.2 m over the floor just inside the doorway, and arms at 4780; the HoF stands at (136853, 212685); the mine bursts at 5390, 1.07 m from the Clear: 300 damage, Clear alive, HoF untouched (from the probe, not checked).
-  - `s1e`: the mine lands at 860 flat on the corridor floor at (118783, 223192, 110822) and arms at 3850; the HoF stands at (135121, 213685); the mine bursts at 5400, 1.1 m from the Clear (300 damage, Clear alive, HoF untouched). At 6440 the Clear grabs the DEEP flag, after the capture's end.
+- **`s1d`, `s1e`:** the HoF (team 2 heavy) is the ego, spawned at local (0, 8) (122247, 221192, 110772), pitch −15, with `mine:explosive` (`s1d`), or at local (0, 10) (120515, 222192, 110772), pitch −30, with `ground_mine:explosive` (`s1e`); yaw 150. It taps the arm key at 300, looks level at 900, steps left 400 ms from 1000 to local u −3.1 m and backs off 2 s from 1400. The flag stands at the stand's origin with its banner on the +u side, so the retreat passes the pole 3 m to the HoF's left of the banner side and the line from the retreat point to the doorway stays clear of the flag. The Clear (team 1 medium) starts on the hill at local (0, 36), (97998, 235192), yaw −30, and at 3500 jumps, jets 900 ms, thrusts up 450 ms and moves forward 3 s. Scene ends 7500.
+  - `s1d`: the mine settles at 1790 hovering at (119359, 223051, 111971), 1.2 m over the floor just inside the doorway, and arms at 4780; the HoF stands at (135308, 210084), local (−3.1, −8.9); the mine bursts at 5390, 1.07 m from the Clear: 300 damage, Clear alive, HoF untouched (from the probe, not checked).
+  - `s1e`: the mine lands at 860 flat on the corridor floor at (118783, 223192, 110822) and arms at 3850; the HoF stands at (133566, 211083), local (−3.1, −6.9); the mine bursts at 5400, 1.1 m from the Clear (300 damage, Clear alive, HoF untouched; from the probe, not checked). At 6440 the Clear grabs the DEEP flag, after the capture's end.
 
 ## Checks
 
@@ -33,11 +33,11 @@ Before any capture each trace must hold these lines, exactly as in `chassis.sh`;
 | `s1d` | `deployable 1 0 mine 119359 223051 111971 1 1` (armed) |
 | `s1d` | `event explosion 0 9223372041149743104 mine 119359 223051 111971` |
 | `s1d` | `event damage 0 1 300 explosion` |
-| `s1d` | `agent 0 2 136853 212685 110772 0 0 0 3500 500 4000 4 mortar 4 grenade 0 0 0 0 0 0 0` (the HoF at its retreat point, unhurt) |
+| `s1d` | `agent 0 2 135308 210084 110772 0 0 0 3500 500 4000 4 mortar 4 grenade 0 0 0 0 0 0 0` (the HoF at its retreat point, unhurt) |
 | `s1e` | `deployable 1 0 mine 118783 223192 110822 1 1` (armed) |
 | `s1e` | `event explosion 0 9223372041149743104 mine 118783 223192 110822` |
 | `s1e` | `event damage 0 1 300 explosion` |
-| `s1e` | `agent 0 2 135121 213685 110772 0 0 0 3500 500 4000 4 mortar 4 grenade 0 0 0 0 0 0 0` |
+| `s1e` | `agent 0 2 133566 211083 110772 0 0 0 3500 500 4000 4 mortar 4 grenade 0 0 0 0 0 0 0` |
 
 ## Captures
 
@@ -46,22 +46,24 @@ All 1536x1080, config dir `generated/advent/09/config`, HUD `keys`.
 | name | scene | track | recording ms | raw length |
 |---|---|---|---|---|
 | `c1a` | `s1a` | `s1_tp` | 0–2300 | 2.317 s |
-| `c1b` | `s1b` | `s1_tp` | 0–2900 | 2.917 s |
+| `c1b` | `s1b` | `s1b` | 0–2900 | 2.917 s |
 | `c1c` | `s1c` | `s1_tp` | 0–4300 | 4.317 s |
 | `c1d` | `s1d` | `pov` | 0–6100 | 6.117 s |
 | `c1e` | `s1e` | `pov` | 0–6100 | 6.117 s |
 
-`s1_tp` follows the Clear from behind its right shoulder (eye 1500,−7000,5000, look point 0,20000,8000, fov 70), looking up at the doorway; the same track serves 1a–1c so the clips differ only in the chassis. The eye is 5 m up rather than 4 m (framing fallback: at 4 m only a sliver of the Clear showed behind the key caps). At 5 m no part of the Clear's body is in frame either; the throw is seen from the grenade's trail onward.
+`s1_tp` follows the Clear from 5 m behind and 1.5 m right of it, 3 m over its feet (eye 1500,−5000,3000), looking at 1500,20000,5600, fov 70: the Clear's head and shoulders sit at the bottom of the frame and the doorway in the upper half. The ground at that eye offset is about 1.9 m over the Clear's feet, so the eye clears it by about 1.1 m. The same track serves 1a and 1c, so those clips differ only in the chassis.
+
+`s1b` is `s1_tp` until rec 1700, then cuts to a fixed eye in the stand's open centre at local (−3, 3), z 113000 (125077, 216094), looking at the bouncy's burst point (134350, 209666, 117952) down the opposite corridor. From any eye behind the Clear the burst is hidden by the stand's corner block (the line from the Clear to it crosses the doorway plane at u about −7 m), so the clip cuts inside to show the grenade crossing the centre and the delayed burst; the throw up to the bounce is framed as in 1a and 1c.
 
 ## Stills
 
-Extracted with `ffmpeg -ss` from the captures (raw ms = recording ms; `c1a`–`c1c` with the 5 m eye):
-- `c1a` 400: the doorway in the upper half, clear of the key caps; no part of the Clear is in frame; the F badge row is not clearly readable as lit at this size.
+Extracted with `ffmpeg -ss` from the captures (raw ms = recording ms):
+- `c1a` 400: the F badge lit; the doorway in the upper half, clear of the key caps.
 - `c1a` 1580: the burst fills the doorway, inside its frame.
 - `c1b` 1580: the grenade glowing inside the doorway with its trail, no burst at the wall.
 - `c1c` 2500: the sticky grenade on the corridor wall inside the doorway, no burst.
 - `c1c` 3570: the burst on that wall, inside the doorway frame.
-- `c1d` 1000: the hovering mine just ahead in the doorway, the Clear on the hill beyond.
+- `c1d` 1950: the mine hovering just ahead in the doorway, the Clear on the hill beyond.
 - `c1d` 5380: the Clear in the doorway at the mine, the burst lighting the corridor.
-- `c1e` 850: the ground mine flat on the corridor floor, centred ahead, the Clear on the hill beyond (at 900 the view has already turned level and the mine is below the frame).
+- `c1e` 850: the ground mine flat on the corridor floor, centred ahead, the Clear on the hill beyond (from 900 the view is level and the mine is below the frame).
 - `c1e` 5390: the burst at the Clear in the doorway.
