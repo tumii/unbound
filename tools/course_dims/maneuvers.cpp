@@ -35,7 +35,8 @@ constexpr std::uint32_t k_probe_grid_points = 201;
 constexpr double k_probe_cell_mm = 10000.0;
 constexpr double k_platform_half_x_mm = 50000.0;
 constexpr double k_platform_half_y_mm = 50000.0;
-constexpr std::array<std::int32_t, 6> k_search_jump_ticks = {0, 2, 4, 6, 8, 10};
+constexpr std::array<std::int32_t, 5> k_search_jump_ticks = {0, 5, 10, 20, 30};
+constexpr std::array<std::int32_t, 7> k_search_fire_delays = {5, 10, 15, 20, 25, 30, 40};
 constexpr std::array<std::int64_t, 4> k_search_aim_behind_mm = {0, 500, 1000, 1500};
 
 Sample sampleOf(GameServer const& server) {
@@ -140,12 +141,14 @@ std::vector<Sample> runManeuver(GameMap const& map, Maneuver const& m) {
     double const heading_rad = yawFromQuantum(m.yaw);
     double const behind_mm = static_cast<double>(m.plan.aim_behind_mm);
     std::optional<Vec3Point<ExactLength>> aim_target;
+    std::int64_t start_z_mm = 0;
     Controller const controller = [&](std::int32_t t, Sample const& last) {
-        if (t == 0) {
+        if (t == 0) start_z_mm = last.z_mm;
+        if (t == m.plan.fire_tick) {
             aim_target = Vec3Point<ExactLength>{
                 exactLengthFromMm(last.x_mm - std::llround(behind_mm * std::cos(heading_rad))),
                 exactLengthFromMm(last.y_mm - std::llround(behind_mm * std::sin(heading_rad))),
-                exactLengthFromMm(last.z_mm)};
+                exactLengthFromMm(start_z_mm)};
         }
         PlayerInputState input;
         input.controls.view_yaw = m.yaw;
@@ -208,17 +211,19 @@ SuitDims measureSuit(GameMap const& map, suit::SuitType suit) {
     dims.suit = suit;
     bool have_best = false;
     for (std::int32_t jump_tick : k_search_jump_ticks) {
-        for (std::int64_t aim_behind : k_search_aim_behind_mm) {
-            FlightPlan plan;
-            plan.disc = true;
-            plan.jump_tick = jump_tick;
-            plan.fire_tick = 0;
-            plan.aim_behind_mm = aim_behind;
-            FlightResult const flight = flyFromPlatform(map, suit, plan);
-            if (!have_best || flight.reach_mm > dims.disc_jump.reach_mm) {
-                have_best = true;
-                dims.disc_jump = flight;
-                dims.disc_plan = plan;
+        for (std::int32_t delay : k_search_fire_delays) {
+            for (std::int64_t aim_behind : k_search_aim_behind_mm) {
+                FlightPlan plan;
+                plan.disc = true;
+                plan.jump_tick = jump_tick;
+                plan.fire_tick = jump_tick + delay;
+                plan.aim_behind_mm = aim_behind;
+                FlightResult const flight = flyFromPlatform(map, suit, plan);
+                if (!have_best || flight.reach_mm > dims.disc_jump.reach_mm) {
+                    have_best = true;
+                    dims.disc_jump = flight;
+                    dims.disc_plan = plan;
+                }
             }
         }
     }

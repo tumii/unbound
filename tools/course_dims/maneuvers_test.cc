@@ -227,13 +227,16 @@ TEST(MeasureSuitTest, BestDiscPlanReproducesAndBeatsTheCorners) {
         EXPECT_EQ(dims.suit, suit);
         EXPECT_EQ(flyFromPlatform(map(), suit, dims.disc_plan), dims.disc_jump);
         EXPECT_GT(dims.jet_climb_mm, 0);
-        for (std::int32_t const jump_tick : {0, 10}) {
-            for (std::int64_t const aim : {std::int64_t{0}, std::int64_t{1500}}) {
-                FlightPlan plan;
-                plan.disc = true;
-                plan.jump_tick = jump_tick;
-                plan.aim_behind_mm = aim;
-                EXPECT_GE(dims.disc_jump.reach_mm, flyFromPlatform(map(), suit, plan).reach_mm);
+        for (std::int32_t const jump_tick : {0, 30}) {
+            for (std::int32_t const delay : {5, 40}) {
+                for (std::int64_t const aim : {std::int64_t{0}, std::int64_t{1500}}) {
+                    FlightPlan plan;
+                    plan.disc = true;
+                    plan.jump_tick = jump_tick;
+                    plan.fire_tick = jump_tick + delay;
+                    plan.aim_behind_mm = aim;
+                    EXPECT_GE(dims.disc_jump.reach_mm, flyFromPlatform(map(), suit, plan).reach_mm);
+                }
             }
         }
     }
