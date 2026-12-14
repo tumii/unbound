@@ -338,7 +338,7 @@ class Frame {
             hit_state.spectator_rows = &m_s.assembly.spectator_rows;
             hit_state.playback = m_view.replay_playback.active ? &m_view.replay_playback : nullptr;
             context.over_hud_action =
-                render::spectatorHudHit(m_s.reload.spectator_hud_layout, hit_state,
+                render::spectatorHudHit(spectatorHudLayout(m_s.assembly, m_s.reload), hit_state,
                                         std::max(1, static_cast<int>(m_in.display_width)),
                                         std::max(1, static_cast<int>(m_in.display_height)),
                                         press->x / m_in.ui_scale, press->y / m_in.ui_scale)
