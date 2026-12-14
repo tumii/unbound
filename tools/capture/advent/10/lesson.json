@@ -1,0 +1,604 @@
+{
+  "logo_from": "deep.effect",
+  "kicker": "today we learn about",
+  "title": "weapons",
+  "points": [
+    "categories",
+    "main lines",
+    "in every size",
+    "unique weapons",
+    "slots per suit"
+  ],
+  "summary_ms": 7000,
+  "summary": [
+    {
+      "key": "categories",
+      "body": "side arm, small, medium, large"
+    },
+    {
+      "key": "main lines",
+      "body": "disc, grenade launcher, chaingun, imploder"
+    },
+    {
+      "key": "unique weapons",
+      "body": "railgun, many side arms and large weapons"
+    },
+    {
+      "key": "light suit",
+      "body": "side arm and small"
+    },
+    {
+      "key": "medium suit",
+      "body": "side arm, small and medium"
+    },
+    {
+      "key": "heavy suit",
+      "body": "side arm, small, medium and large"
+    }
+  ],
+  "segments": [
+    {
+      "split": "c1a.mp4",
+      "in_ms": 100,
+      "out_ms": 4400,
+      "point": 1,
+      "body": [
+        "large: mortar"
+      ]
+    },
+    {
+      "split": "c1b.mp4",
+      "in_ms": 100,
+      "out_ms": 3800,
+      "point": 1,
+      "body": [
+        "large: mortar",
+        "medium: disc launcher"
+      ]
+    },
+    {
+      "split": "c1c.mp4",
+      "in_ms": 100,
+      "out_ms": 2550,
+      "point": 1,
+      "body": [
+        "large: mortar",
+        "medium: disc launcher",
+        "small: impaler"
+      ]
+    },
+    {
+      "split": "c1d.mp4",
+      "in_ms": 100,
+      "out_ms": 3183,
+      "point": 1,
+      "body": [
+        "large: mortar",
+        "medium: disc launcher",
+        "small: impaler",
+        "side arm: shotgun"
+      ],
+      "marks": [
+        {
+          "from_ms": 1350,
+          "to_ms": 2200,
+          "kind": "slow",
+          "label": "x0.1"
+        }
+      ]
+    },
+    {
+      "grid": [
+        {
+          "file": "c2_disc_launcher_m.mp4",
+          "in_ms": 300
+        },
+        {
+          "file": "c2_grenade_launcher_m.mp4",
+          "in_ms": 300,
+          "still": true
+        },
+        {
+          "file": "c2_chaingun_m.mp4",
+          "in_ms": 300,
+          "still": true
+        },
+        {
+          "file": "c2_imploder_m.mp4",
+          "in_ms": 300,
+          "still": true
+        }
+      ],
+      "duration_ms": 800,
+      "point": 2,
+      "body": [
+        "disc: all-rounder"
+      ]
+    },
+    {
+      "grid": [
+        {
+          "file": "c2_disc_launcher_m.mp4",
+          "in_ms": 1083,
+          "still": true
+        },
+        {
+          "file": "c2_grenade_launcher_m.mp4",
+          "in_ms": 300
+        },
+        {
+          "file": "c2_chaingun_m.mp4",
+          "in_ms": 300,
+          "still": true
+        },
+        {
+          "file": "c2_imploder_m.mp4",
+          "in_ms": 300,
+          "still": true
+        }
+      ],
+      "duration_ms": 1200,
+      "point": 2,
+      "body": [
+        "disc: all-rounder",
+        "grenades: area denial"
+      ]
+    },
+    {
+      "grid": [
+        {
+          "file": "c2_disc_launcher_m.mp4",
+          "in_ms": 1083,
+          "still": true
+        },
+        {
+          "file": "c2_grenade_launcher_m.mp4",
+          "in_ms": 1483,
+          "still": true
+        },
+        {
+          "file": "c2_chaingun_m.mp4",
+          "in_ms": 300
+        },
+        {
+          "file": "c2_imploder_m.mp4",
+          "in_ms": 300,
+          "still": true
+        }
+      ],
+      "duration_ms": 2000,
+      "point": 2,
+      "body": [
+        "disc: all-rounder",
+        "grenades: area denial",
+        "chaingun: sustain"
+      ]
+    },
+    {
+      "grid": [
+        {
+          "file": "c2_disc_launcher_m.mp4",
+          "in_ms": 1083,
+          "still": true
+        },
+        {
+          "file": "c2_grenade_launcher_m.mp4",
+          "in_ms": 1483,
+          "still": true
+        },
+        {
+          "file": "c2_chaingun_m.mp4",
+          "in_ms": 2283,
+          "still": true
+        },
+        {
+          "file": "c2_imploder_m.mp4",
+          "in_ms": 300
+        }
+      ],
+      "duration_ms": 2000,
+      "point": 2,
+      "body": [
+        "disc: all-rounder",
+        "grenades: area denial",
+        "chaingun: sustain",
+        "imploder: burst"
+      ]
+    },
+    {
+      "grid": [
+        {
+          "file": "c2_disc_launcher_m.mp4",
+          "in_ms": 300
+        },
+        {
+          "file": "c2_shuriken_launcher_m.mp4",
+          "in_ms": 300
+        },
+        {
+          "file": "c2_imploder_m.mp4",
+          "in_ms": 300,
+          "still": true
+        },
+        {
+          "file": "c2_impaler_m.mp4",
+          "in_ms": 300,
+          "still": true
+        }
+      ],
+      "duration_ms": 800,
+      "point": 2,
+      "body": [
+        "disc: all-rounder",
+        "grenades: area denial",
+        "chaingun: sustain",
+        "imploder: burst"
+      ],
+      "note": [
+        "shuriken: no splash"
+      ]
+    },
+    {
+      "grid": [
+        {
+          "file": "c2_disc_launcher_m.mp4",
+          "in_ms": 1083,
+          "still": true
+        },
+        {
+          "file": "c2_shuriken_launcher_m.mp4",
+          "in_ms": 1083,
+          "still": true
+        },
+        {
+          "file": "c2_imploder_m.mp4",
+          "in_ms": 300
+        },
+        {
+          "file": "c2_impaler_m.mp4",
+          "in_ms": 300
+        }
+      ],
+      "duration_ms": 650,
+      "point": 2,
+      "body": [
+        "disc: all-rounder",
+        "grenades: area denial",
+        "chaingun: sustain",
+        "imploder: burst"
+      ],
+      "note": [
+        "impaler: no splash"
+      ]
+    },
+    {
+      "grid": [
+        {
+          "file": "c2_disc_launcher_m.mp4",
+          "in_ms": 1083,
+          "still": true
+        },
+        {
+          "file": "c2_shuriken_launcher_m.mp4",
+          "in_ms": 1083,
+          "still": true
+        },
+        {
+          "file": "c2_imploder_m.mp4",
+          "in_ms": 950
+        },
+        {
+          "file": "c2_impaler_m.mp4",
+          "in_ms": 933,
+          "still": true
+        }
+      ],
+      "duration_ms": 1350,
+      "point": 2,
+      "body": [
+        "disc: all-rounder",
+        "grenades: area denial",
+        "chaingun: sustain",
+        "imploder: burst"
+      ],
+      "note": [
+        "impaler: no splash"
+      ]
+    },
+    {
+      "grid": [
+        "U",
+        {
+          "file": "c3_disc_launcher_s.mp4",
+          "in_ms": 300
+        },
+        {
+          "file": "c3_disc_launcher_m.mp4",
+          "in_ms": 300
+        },
+        {
+          "file": "c3_disc_launcher_l.mp4",
+          "in_ms": 300
+        },
+        {
+          "file": "c3_thumper.mp4",
+          "in_ms": 300
+        },
+        {
+          "file": "c3_grenade_launcher_s.mp4",
+          "in_ms": 300
+        },
+        {
+          "file": "c3_grenade_launcher_m.mp4",
+          "in_ms": 300
+        },
+        {
+          "file": "c3_grenade_launcher_l.mp4",
+          "in_ms": 300
+        },
+        {
+          "file": "c3_pistol.mp4",
+          "in_ms": 300
+        },
+        {
+          "file": "c3_chaingun_s.mp4",
+          "in_ms": 300
+        },
+        {
+          "file": "c3_chaingun_m.mp4",
+          "in_ms": 300
+        },
+        {
+          "file": "c3_chaingun_l.mp4",
+          "in_ms": 300
+        },
+        {
+          "file": "c3_imploder_xs.mp4",
+          "in_ms": 300
+        },
+        {
+          "file": "c3_imploder_s.mp4",
+          "in_ms": 300
+        },
+        {
+          "file": "c3_imploder_m.mp4",
+          "in_ms": 300
+        },
+        {
+          "file": "c3_imploder_l.mp4",
+          "in_ms": 300
+        }
+      ],
+      "duration_ms": 900,
+      "point": 3,
+      "body": [
+        "disc: damage",
+        "grenades: damage",
+        "chaingun: fire rate",
+        "imploder: magazine"
+      ]
+    },
+    {
+      "grid": [
+        "U",
+        {
+          "file": "c3_disc_launcher_s.mp4",
+          "in_ms": 1183,
+          "still": true
+        },
+        {
+          "file": "c3_disc_launcher_m.mp4",
+          "in_ms": 1183,
+          "still": true
+        },
+        {
+          "file": "c3_disc_launcher_l.mp4",
+          "in_ms": 1183,
+          "still": true
+        },
+        {
+          "file": "c3_thumper.mp4",
+          "in_ms": 1200
+        },
+        {
+          "file": "c3_grenade_launcher_s.mp4",
+          "in_ms": 1200
+        },
+        {
+          "file": "c3_grenade_launcher_m.mp4",
+          "in_ms": 1200
+        },
+        {
+          "file": "c3_grenade_launcher_l.mp4",
+          "in_ms": 1200
+        },
+        {
+          "file": "c3_pistol.mp4",
+          "in_ms": 1200
+        },
+        {
+          "file": "c3_chaingun_s.mp4",
+          "in_ms": 1200
+        },
+        {
+          "file": "c3_chaingun_m.mp4",
+          "in_ms": 1200
+        },
+        {
+          "file": "c3_chaingun_l.mp4",
+          "in_ms": 1200
+        },
+        {
+          "file": "c3_imploder_xs.mp4",
+          "in_ms": 1200
+        },
+        {
+          "file": "c3_imploder_s.mp4",
+          "in_ms": 1200
+        },
+        {
+          "file": "c3_imploder_m.mp4",
+          "in_ms": 1200
+        },
+        {
+          "file": "c3_imploder_l.mp4",
+          "in_ms": 1200
+        }
+      ],
+      "duration_ms": 400,
+      "point": 3,
+      "body": [
+        "disc: damage",
+        "grenades: damage",
+        "chaingun: fire rate",
+        "imploder: magazine"
+      ]
+    },
+    {
+      "grid": [
+        "U",
+        {
+          "file": "c3_disc_launcher_s.mp4",
+          "in_ms": 1183,
+          "still": true
+        },
+        {
+          "file": "c3_disc_launcher_m.mp4",
+          "in_ms": 1183,
+          "still": true
+        },
+        {
+          "file": "c3_disc_launcher_l.mp4",
+          "in_ms": 1183,
+          "still": true
+        },
+        {
+          "file": "c3_thumper.mp4",
+          "in_ms": 1583,
+          "still": true
+        },
+        {
+          "file": "c3_grenade_launcher_s.mp4",
+          "in_ms": 1583,
+          "still": true
+        },
+        {
+          "file": "c3_grenade_launcher_m.mp4",
+          "in_ms": 1583,
+          "still": true
+        },
+        {
+          "file": "c3_grenade_launcher_l.mp4",
+          "in_ms": 1583,
+          "still": true
+        },
+        {
+          "file": "c3_pistol.mp4",
+          "in_ms": 1600
+        },
+        {
+          "file": "c3_chaingun_s.mp4",
+          "in_ms": 1600
+        },
+        {
+          "file": "c3_chaingun_m.mp4",
+          "in_ms": 1600
+        },
+        {
+          "file": "c3_chaingun_l.mp4",
+          "in_ms": 1600
+        },
+        {
+          "file": "c3_imploder_xs.mp4",
+          "in_ms": 1600
+        },
+        {
+          "file": "c3_imploder_s.mp4",
+          "in_ms": 1600
+        },
+        {
+          "file": "c3_imploder_m.mp4",
+          "in_ms": 1600
+        },
+        {
+          "file": "c3_imploder_l.mp4",
+          "in_ms": 1600
+        }
+      ],
+      "duration_ms": 2200,
+      "point": 3,
+      "body": [
+        "disc: damage",
+        "grenades: damage",
+        "chaingun: fire rate",
+        "imploder: magazine"
+      ]
+    },
+    {
+      "split": "c4a.mp4",
+      "in_ms": 100,
+      "out_ms": 3600,
+      "point": 4,
+      "body": [
+        "railgun: arm only"
+      ],
+      "note": [
+        "slugs regrow"
+      ]
+    },
+    {
+      "split": "c4b.mp4",
+      "in_ms": 100,
+      "out_ms": 4500,
+      "point": 4,
+      "body": [
+        "railgun: arm only",
+        "revolver: side arm",
+        "shotgun: side arm"
+      ]
+    },
+    {
+      "split": "c4c.mp4",
+      "in_ms": 100,
+      "out_ms": 4500,
+      "point": 4,
+      "body": [
+        "railgun: arm only",
+        "revolver: side arm",
+        "shotgun: side arm",
+        "mortar: large",
+        "boom blaster: large"
+      ]
+    },
+    {
+      "split": "c5a.mp4",
+      "in_ms": 100,
+      "out_ms": 3000,
+      "point": 5,
+      "body": [
+        "light: side arm, small"
+      ]
+    },
+    {
+      "split": "c5b.mp4",
+      "in_ms": 100,
+      "out_ms": 3000,
+      "point": 5,
+      "body": [
+        "light: side arm, small",
+        "medium: + medium"
+      ]
+    },
+    {
+      "split": "c5c.mp4",
+      "in_ms": 100,
+      "out_ms": 3000,
+      "point": 5,
+      "body": [
+        "light: side arm, small",
+        "medium: + medium",
+        "heavy: + large"
+      ]
+    }
+  ]
+}

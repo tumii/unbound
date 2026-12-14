@@ -275,3 +275,33 @@ Frames at 60 fps (frame f is at raw ms 1000 f / 60), no speed keys. Every suit i
 | `c5a`, `c5b`, `c5c` | 90 | 1500 | the suit from behind, its mounted weapons on its back and hips |
 
 The first `c4c` used the `s4bc` track, which faced the boom blaster's shot head-on at 2800 against the darkest cave wall; it has its own track `s4c.track.ubd` now (angles in the captures table).
+
+## Lesson
+
+`lesson.json` holds the title card, 20 segments (all splits and grids, no outro, no coda) and the summary.
+
+- Segments: point 1 (segments 1-4: `c1a`-`c1d`, a `x0.1` slow mark 1350-2200 on segment 4), point 2 (segments 5-8: the 2 x 2 grid whose tiles play in turn; segments 9-11: the 2 x 2 grid whose pairs play together, the impaler frozen from segment 11), point 3 (segments 12-14: the 4 x 4 grid with the U top left), point 4 (segments 15-17: `c4a`-`c4c`) and point 5 (segments 18-20: `c5a`-`c5c`).
+- Raw capture lengths (ffprobe) matched the table above; `c1c` is 2567 ms, so segment 3 ends at 2550. Every `c2_<w>` is 2417 ms and every `c3_<w>` 3917 ms.
+- Point 3 timing: a segment must be longer than `fade_ms` (300 ms), so the 300 ms middle segment of the first design is 400 ms. Segment 12 plays 300-1200 (900 ms), segment 13 plays the grenade, chaingun and imploder rows 1200-1600 (400 ms) with the disc row frozen at 1183, segment 14 plays the chaingun and imploder rows 1600-3800 (2200 ms) with the grenade row frozen at 1583. The disc row freezes 100 ms earlier than its usable span; the total stays 3500 ms.
+- Expected length: 2000 + 1500 + 46833 + 7000 + 4000 - 8 x 300 = 58933 ms.
+- Measured length: `lesson: wrote generated/advent/final/10.mp4 (58933 ms)`; ffprobe reports 58.933 s.
+- Render, from the main checkout after `cats.sh`, `lines.sh` and `orbits.sh` have run:
+
+```sh
+python3 tools/capture/advent/lesson.py 10
+```
+
+Stills extracted with `ffmpeg -ss` from the render (`generated/advent/10/stills/final_*.png`):
+
+| still | render ms | what it shows |
+|---|---|---|
+| `final_title.png` | 2400 | the title card: "today we learn about / weapons / in unbound" in green |
+| `final_seg1.png` | 4400 | segment 1: "1 / 5", "categories", one line "large: mortar"; the mortar's trail arcing over the corridor |
+| `final_seg4.png` | 15100 | segment 4 during its mark: `x0.1` with the slow icon at the top right, four category lines down to "side arm: shotgun"; the heavy with the shotgun half drawn |
+| `final_seg6.png` | 17700 | segment 6: "2 / 5", "main lines", two lines; the grenade tile (top right) playing with the shooter's tracer, the disc tile (top left) frozen on its last frame, the bottom two on their first |
+| `final_seg11.png` | 24500 | segment 11: the four main-line lines and "impaler: no splash"; the imploder tile (bottom left) in its burst, the impaler tile (bottom right) frozen |
+| `final_seg12.png` | 25200 | segment 12: "3 / 5", "in every size", the 4 x 4 grid with the U top left and all 15 tiles in motion |
+| `final_seg14.png` | 27300 | segment 14: the disc and grenade rows frozen, the chaingun and imploder rows still playing |
+| `final_seg17.png` | 39000 | segment 17: five body lines down to "boom blaster: large", no note (the note "slugs regrow" is on segment 15 only), all inside the panel; the two heavies with the mortar and the boom blaster on their arms |
+| `final_seg20.png` | 47500 | segment 20: "5 / 5", "slots per suit", three lines down to "heavy: + large"; the heavy from behind |
+| `final_summary.png` | 51000 | the summary: "weapons in Unbound", six rows inside the margins |
