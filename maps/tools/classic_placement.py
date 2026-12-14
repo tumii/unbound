@@ -17,7 +17,7 @@ FLAG_HEADROOM_MM = 3000.0
 FOOTPRINT_TOLERANCE_MM = 1.0
 MIN_CLEARED_HEIGHT_MM = 500.0
 BURIAL_STEP_MM = 1000.0
-FLAG_FLOOR_BELOW_MM = 1000.0
+FLAG_FLOOR_BELOW_MM = 1500.0
 FLAG_FLOOR_ABOVE_MM = 500.0
 FLAG_STAND_RADIUS_MM = 1500.0
 STAND_DISC_RINGS = 3
@@ -488,7 +488,7 @@ def flag_floor(structures, terrain_mm, flag_mm, below_mm=FLAG_FLOOR_BELOW_MM):
     always carries the disc. Wedges and tilted structures are never floors. Of the heights that
     carry the disc the highest wins; the structure returned is the earliest candidate holding
     (x, y) at that height, and a structure height wins a tie with the terrain. below_mm defaults
-    to FLAG_FLOOR_BELOW_MM (1000 mm) for T1 and T2; ta_to_source passes 1500.
+    to FLAG_FLOOR_BELOW_MM (1500 mm) for T1 and T2; ta_to_source passes its own 1500.
     \\pre below_mm >= 0."""
     x, y, z = flag_mm
     low, high = z - below_mm, z + FLAG_FLOOR_ABOVE_MM

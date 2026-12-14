@@ -454,7 +454,7 @@ def main(argv=None):
     \\return 0 on success, 2 with a message on stderr on any input or validation error (missing
     .mis, .ter or .dif, a .dif that interior_solid.dif_bsp rejects, a parse_mis check
     with squareSize 8 or 9 accepted, a
-    flag more than 0.5 m under the terrain, a flag with no floor within 1.0 m below to 0.5 m above
+    flag more than 0.5 m under the terrain, a flag with no floor within 1.5 m below to 0.5 m above
     it (`flag ... has no floor within`), a flag whose point 0.5 m up is sealed inside an interior
     it stands in (interior_fit.sealed_flags; `flag ... is sealed inside interior`), an unreadable
     --style-from)."""

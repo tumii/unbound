@@ -689,13 +689,14 @@ class FlagFloorTest(unittest.TestCase):
 
     def test_below_mm_widens_the_window_to_its_inclusive_bound(self):
         z = self.FLAG[2]
-        at_1500 = [_box(0.0, 0.0, 0.0, z - 1500.0)]
-        found = cp.flag_floor(at_1500, NOWHERE, self.FLAG, below_mm=1500.0)
+        wide = cp.FLAG_FLOOR_BELOW_MM + 500.0
+        at_wide = [_box(0.0, 0.0, 0.0, z - wide)]
+        found = cp.flag_floor(at_wide, NOWHERE, self.FLAG, below_mm=wide)
         self.assertIsNotNone(found)
-        self.assertEqual(found[0], z - 1500.0)
-        self.assertIsNone(cp.flag_floor(at_1500, NOWHERE, self.FLAG))
-        at_1501 = [_box(0.0, 0.0, 0.0, z - 1501.0)]
-        self.assertIsNone(cp.flag_floor(at_1501, NOWHERE, self.FLAG, below_mm=1500.0))
+        self.assertEqual(found[0], z - wide)
+        self.assertIsNone(cp.flag_floor(at_wide, NOWHERE, self.FLAG))
+        past_wide = [_box(0.0, 0.0, 0.0, z - wide - 1.0)]
+        self.assertIsNone(cp.flag_floor(past_wide, NOWHERE, self.FLAG, below_mm=wide))
 
     def test_one_millimetre_outside_the_window_is_excluded(self):
         z = self.FLAG[2]
