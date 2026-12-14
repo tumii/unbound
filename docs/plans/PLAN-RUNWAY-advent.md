@@ -21,7 +21,7 @@ Logo start colours continue the faction cycle of `tools/capture/advent/ASSEMBLY.
 | 08 | arm slot | `core.effect` | landed (reworked once): `tools/capture/advent/08/`, `final/08.mp4` |
 | 09 | throwables | `core.player` | landed: `tools/capture/advent/09/`, `final/09.mp4` |
 | 10 | weapons | `deep.effect` | storyboard decided; point 1 measured; scene plans not written |
-| 11 | spawning, roles and VGS | `deep.player` | later session |
+| 11 | invite: a message card ("come play with us", "2026-12-15 21:00 cet", "Unbound discord"), no lesson | `deep.player` | plan ready: `PLAN-advent-11-invite.md` |
 
 The target laser left the series (developer); it comes back as 12 or later only if the developer asks.
 
@@ -212,7 +212,7 @@ Video 10, in order: L-10-cats writes 10's `scene_lib.sh`, so L-10-lines and L-10
 | L-10-orbits | Points 4 and 5: six orbit captures (`PLAN-advent-10-orbits.md`; 4c is two heavies, since a heavy holds one large weapon) | L-10-cats, L-10-stage | plan ready |
 | L-10-asm | `10/lesson.json`, dry run, worktree render; `final/10.mp4` from `main` after merge | L-10-cats, L-10-lines, L-10-orbits | open |
 
-Video 11 gets its storyboard in a later planner session and adds rows here.
+Video 11 is a message video (logo, message card, ad), not a lesson: `PLAN-advent-11-invite.md`. The "spawning, roles and VGS" lesson is not planned.
 
 ## Known issues the pieces will meet
 
@@ -229,4 +229,3 @@ A re-render or piece that hits one names it.
 - Not planned, comes back only on request: animate one logo letter per video instead of the colour fade.
 - Info and summary texts are drafts; they live in each video's `lesson.json` and can be changed there without a plan.
 - Video 08 (landed): `guidance/unbound - weapons - public summary.csv` says a suit without the utility arm can still return a flag, slowly. The game refuses any return (`armCanHandleFlag`), and the video follows the game. Whether that becomes a `guidance/deviation-*.md` is the developer's call.
-- Video 11: storyboard, stage and length.

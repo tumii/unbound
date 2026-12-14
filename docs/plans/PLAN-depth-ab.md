@@ -1,6 +1,6 @@
 # PLAN-depth-ab: four test builds for the NVIDIA near-geometry cutoff
 
-Status: ready
+Status: waiting-nvidia
 Pair: low
 Backlog source: docs/backlog/ZZZ-housekeeping.md ("generate A/B test for nvidia for near clipping"); continues `PLAN-view-through-geometry` part B (draft), whose "Next steps" names depth clip vs clamp and the near plane as the two suspects.
 Concept sources: none.

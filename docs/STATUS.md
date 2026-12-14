@@ -62,6 +62,7 @@ Each heading names its detail file. The bullets here are the map of the area; th
 
 ### Rendering, HUD, UI, audio: `docs/status/presentation.md`
 - 2D draws every suit as a capsule. 3D (SDL_GPU): conventions in `render/camera3d.hpp`; frustum culling, instanced entity draws (`render/entity_instances.hpp`), reversed-Z, bloom; sun shadows, scene light from the map's `skybox.sun`, local point lights, jet trails; mesh suits by faction and mesh quality; camera boom and first-person rules.
+- NVIDIA near cutoff: A/B branches `ab/depth-*` pushed, awaiting the NVIDIA session.
 - Colour roles `world/team_palette.hpp`; only the shell builds `ShellState::palette`.
 - HUD is data (`render/hud_layout.hpp`, `configs/default.hud.cfg`); crosshair `render/crosshair_weapon.hpp`; enemy knowledge `visibility/knowledge.hpp`; join funnel `ui/join_flow.hpp`; config menu `app/config_menu.*`; voice menu `ui/voice_menu.hpp`.
 - Audio: own thread fed by `session/sound_feed.hpp`; no device = silent.
