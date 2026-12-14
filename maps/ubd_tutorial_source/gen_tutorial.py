@@ -8,9 +8,8 @@ only through a leaky pipe from the East roof, and the tunnel from the SW buildin
 north into the crater's bottom. The SW building carves its site: the ground keeps its height up
 to the north and east walls. Leg A's wall runs from the East roof's north edge along pillar A's
 east rim, standing on the pillar top and joined to the ring's east end; A's ring is open from
-there round the south. Pillar B's stopper is as tall as a light disc jump's apex (rounded up) and
-carries a catch tube from 6 to 12 o'clock above it, twice as tall over the pillar top as that
-apex plus a light suit and a margin, the rubber pads are plain
+there round the south. Pillar B's stopper stands 41 m over the pillar top and carries a catch tube
+from 6 to 12 o'clock above it, 88 m over the pillar top; the rubber pads are plain
 grey and leg E has one grapple orb between pillar D and the roof.
 
 Layers (layer_m): layer 0 is the ground everywhere and the tunnel's floor, layer 1 the tunnel's
@@ -264,16 +263,12 @@ STOPPER_T = 0.5
 STOPPER_SEGMENTS = 12
 STOPPER_SWEEP_DEG = 180.0
 STOPPER_OVERLAP = 0.15
-# course_dims' light disc_jump_apex_mm / 1000 (tools/course_dims, probeMap); the map test
-# checks TUBE_TOP against the live measure.
-LIGHT_DISC_APEX = 13.036
-# unbound/common/suit/suits.hpp light height.
-LIGHT_H = 1.8
 PILLARS = [
     {"name": "pillar_a", "center": (X_A, Y_N), "cap": False, "from_clock": 10, "to_clock": 4,
      "stopper_h": 10.0, "open_deg": (-7.5, 22.5)},
+    # B's stopper: 41 m over the pillar top (design size).
     {"name": "pillar_b", "center": (X_B, Y_N), "cap": True, "from_clock": 7, "to_clock": 1,
-     "stopper_h": float(math.ceil(LIGHT_DISC_APEX)), "tube_from_clock": 6},
+     "stopper_h": 41.0, "tube_from_clock": 6},
     {"name": "pillar_c", "center": (X_B, -Y_N), "cap": True, "from_clock": 4, "to_clock": 10,
      "stopper_h": 10.0},
     {"name": "pillar_d", "center": (X_A, -Y_N), "cap": False, "from_clock": 1, "to_clock": 7,
@@ -312,10 +307,9 @@ SPAWN_RADIUS = 2.0
 WALLS = [{"x": (X_A + R_A - STOPPER_T / 2, X_A + R_A + STOPPER_T / 2),
           "y": (ROOF_HALF_Y, Y_N + R_A * math.sin(math.radians(15.0)) + STOPPER_OVERLAP)}]
 WALL_Z = (TOP_Z, TOP_Z + PILLARS[0]["stopper_h"])
-TUBE_MARGIN = 1.0
-# Twice a light's best disc jump (rounded up) plus its height and a margin: the catch tube's
-# height over the pillar top.
-TUBE_H = 2 * (math.ceil(LIGHT_DISC_APEX) + math.ceil(LIGHT_H) + TUBE_MARGIN)
+# The catch tube's height over the pillar top (design size): it closes B's west half above the
+# stopper so a light's disc jump from A that overshoots is caught.
+TUBE_H = 88.0
 TUBE_TOP = TOP_Z + TUBE_H
 # ISSUE 26-12-06-32 The tutorial's B letter is cut off by the tube rim seen from the closed side
 ORB_R = 2.5

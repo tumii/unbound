@@ -793,7 +793,7 @@ std::pair<double, double> rimPoint(Pillar const& p, double deg) {
 /// \brief The top (metres) of the solid on pillar `p`'s rim band at bearing `deg`.
 double rimTopAt(Pillar const& p, double deg) {
     auto const [x, y] = rimPoint(p, deg);
-    return surface(x, y, k_top_z + 60.0);
+    return surface(x, y, k_top_z + 100.0);
 }
 
 /// \brief Pillar A's stopper top, metres: the rim's top at A's north (inside its sweep).
