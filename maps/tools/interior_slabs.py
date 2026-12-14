@@ -597,6 +597,9 @@ def pool_slabs(sh, pool, keep_open=frozenset()):
     keep = _KeepOpen(grid, keep_open)
 
     def exposed(c, n):
+        """\\brief Whether the face with centroid c and outward normal n is exposed: the march
+        from c along n through non-solid points of raw-solid cells reaches open air within
+        SLAB_DEPTH_CAP_M."""
         steps = int(round(SLAB_DEPTH_CAP_M / SLAB_DEPTH_STEP_M))
         for i in range(steps + 1):
             q = _add(c, n, SLAB_EXPOSE_EPS_M + i * SLAB_DEPTH_STEP_M)

@@ -46,7 +46,7 @@ BEFORE_FIT = {
 }
 PER_MAP_SLACK = 1.10
 # Maps holding a file kept by the round extraction for its open round surface (README, Rule S
-# step 1), exempt from the per-map bound; the ten-map sum still bounds them.
+# step 1), exempt from the per-map bound; t2_riverdance is bounded by its BUDGET instead.
 ROUND_SURFACE_EXEMPT = ("t2_riverdance",)
 # Maps whose interiors are regenerated with the facet slab pool (README, Rule S): their slab
 # boxes may lie tilted on their faces.

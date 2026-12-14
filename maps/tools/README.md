@@ -197,7 +197,7 @@ Gotchas:
 
 ### Hand-edited content
 
-These live only in the checked-in classic sources (the default variants inherit them) and are lost by a re-conversion. The T1, T2 and T:A classic sources have none: every T1, T2 and T:A source is exactly what its conversion command writes (the T2 and T:A colours and sun are carried over by `--style-from`). The T2 bake orientation is the converter's `rotate_quarter_turns` (team 1 south), applied on purpose.
+These live only in the checked-in classic sources (the default variants inherit them) and are lost by a re-conversion. The T1, T2 and T:A classic sources have none. `t1_scarabrae`, `t2_riverdance` and the T:A sources are exactly what today's conversion commands write (the T2 and T:A colours and sun are carried over by `--style-from`); the other eight T1 and T2 sources stay as checked in, written by the earlier rules of these converters, until they are regenerated. The T2 bake orientation is the converter's `rotate_quarter_turns` (team 1 south), applied on purpose.
 
 - `rotate_quarter_turns` on `rolling_hills`.
 - `raindance_t1` has its own source, `maps/raindance_t1_source/`: the `t1_raindance` conversion with each base as one block running into a round back of its width without foundation, each flag tower as one tapered box from the ground to its top with a room and a door cut in at balcony level, a flat balcony and a railing round it, the pagodas as a roof over a 45° bevelled base, and each bridge pillar as one piece under the roof's slant. A re-conversion of `t1_raindance` does not reach it.

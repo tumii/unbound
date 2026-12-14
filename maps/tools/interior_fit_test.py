@@ -499,9 +499,11 @@ class SealedFlagsTest(unittest.TestCase):
 
     OUTER = ((0.0, 0.0, 0.0), (8.0, 8.0, 6.0))
     ROOM = ((0.5, 0.5, 0.5), (7.5, 7.5, 5.5))
-    DOOR = ((0.0, 2.0, 0.5), (0.5, 6.0, 5.0))  # 4 m wide through the -x wall
+    # 4 m wide through the -x wall.
+    DOOR = ((0.0, 2.0, 0.5), (0.5, 6.0, 5.0))
     ON_FLOOR = (4.0, 4.0, 0.5)
-    IN_WALL = (0.25, 1.0, 2.0)  # inside the -x wall, off the door
+    # Inside the -x wall, off the door.
+    IN_WALL = (0.25, 1.0, 2.0)
 
     def test_point_in_a_closed_room_is_sealed(self):
         self.assertEqual(f.sealed_flags(carved_bsp(self.OUTER, [self.ROOM]), [self.ON_FLOOR]), [0])

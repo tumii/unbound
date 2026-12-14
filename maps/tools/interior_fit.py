@@ -1555,11 +1555,11 @@ def _fit(sh, allow_round, keep_open, extract, keep_all_groups=False, slab_pool=F
     if not pool:
         pooled = []
     elif slab_pool:
-        # ISSUE 26-11-22-09 curved walls and off-frame sloped facets stay 2 m pool steps
         pooled = [FitPiece(s.kind, s.centre, s.half, s.yaw_deg, s.top_inset, pitch_deg=s.pitch_deg,
                            roll_deg=s.roll_deg)
                   for s in interior_slabs.pool_slabs(sh, pool, keep_open)]
     else:
+        # ISSUE 26-11-22-09 curved walls and off-frame sloped facets stay 2 m pool steps
         pooled = _pool_pieces(sh, pool, keep_open)
     pieces = accepted + pooled
     if keep_all_groups:
