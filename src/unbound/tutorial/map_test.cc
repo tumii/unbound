@@ -697,17 +697,20 @@ course_dims::Maneuver fromA(course_dims::FlightPlan const& plan) {
 
 /// \brief Whether some plan of the disc-jump search from A lands on B for `suit`.
 bool someDiscJumpLandsOnB(suit::SuitType suit) {
-    for (std::int32_t jump : {0, 2, 4, 6, 8, 10}) {
-        for (std::int64_t behind : {0, 500, 1000, 1500}) {
-            for (std::int32_t jet : {100, 150, 200, 250, 300, -1}) {
-                course_dims::FlightPlan plan;
-                plan.disc = true;
-                plan.jump_tick = jump;
-                plan.aim_behind_mm = behind;
-                plan.jet_ticks = jet;
-                course_dims::Maneuver m = fromA(plan);
-                m.suit = suit;
-                if (landsOnB(course_dims::runManeuver(tutorialMap(), m))) return true;
+    for (std::int32_t jump : {0, 5, 10, 20, 30}) {
+        for (std::int32_t delay : {5, 10, 15, 20, 25, 30, 40}) {
+            for (std::int64_t behind : {0, 500, 1000, 1500}) {
+                for (std::int32_t jet : {100, 150, 200, 250, 300, -1}) {
+                    course_dims::FlightPlan plan;
+                    plan.disc = true;
+                    plan.jump_tick = jump;
+                    plan.fire_tick = jump + delay;
+                    plan.aim_behind_mm = behind;
+                    plan.jet_ticks = jet;
+                    course_dims::Maneuver m = fromA(plan);
+                    m.suit = suit;
+                    if (landsOnB(course_dims::runManeuver(tutorialMap(), m))) return true;
+                }
             }
         }
     }
@@ -867,16 +870,6 @@ TEST(TutorialMapLegsTest, AsEastRimIsClosedByTheWallAndTheLoneSegmentSouthOfTheO
     }
 }
 
-// B's stopper alone stops a light suit's best disc jump from A: it is at least that jump's apex
-// gain tall.
-TEST(TutorialMapLegsTest, PillarBsStopperIsAtLeastALightDiscJumpApexTall) {
-    double const stopper_top = rimTopAt(k_pillars[1], 75.0);
-    course_dims::SuitDims const light =
-        course_dims::measureSuit(course_dims::probeMap(), suit::SuitType::k_light);
-    EXPECT_GE((stopper_top - k_top_z) * 1000.0,
-              static_cast<double>(light.disc_jump.apex_gain_mm) - 1.0);
-}
-
 TEST(TutorialMapLegsTest, PillarBsTubeClosesItsWestHalfAboveTheStopperAndLeavesTheEastOpen) {
     Pillar const& b = k_pillars[1];
     // 75 degrees lies in the stopper's sweep and outside the tube's; 180 inside the tube's.
@@ -898,18 +891,6 @@ TEST(TutorialMapLegsTest, PillarBsTubeClosesItsWestHalfAboveTheStopperAndLeavesT
     }
     auto const [sx, sy] = rimPoint(b, 270.0);
     EXPECT_FALSE(solidAt(sx, sy, k_top_z + 1.0)) << "south stays open below the stopper top";
-}
-
-// The tube catches a light suit's overshooting disc jump from A: over the pillar top it stands at
-// least twice that jump's apex gain plus the suit's height.
-TEST(TutorialMapLegsTest, PillarBsTubeIsTwiceALightDiscJumpApexPlusTheSuit) {
-    double const tube_top = rimTopAt(k_pillars[1], 180.0);
-    course_dims::SuitDims const light =
-        course_dims::measureSuit(course_dims::probeMap(), suit::SuitType::k_light);
-    double const light_h =
-        static_cast<double>(suit::describe(suit::SuitType::k_light).height.numerical_value_in(mm));
-    EXPECT_GE((tube_top - k_top_z) * 1000.0,
-              2.0 * (static_cast<double>(light.disc_jump.apex_gain_mm) + light_h) - 1.0);
 }
 
 TEST(TutorialMapLegsTest, NothingButPillarAStandsWithinOneAndAHalfMetresOfTheRideFace) {

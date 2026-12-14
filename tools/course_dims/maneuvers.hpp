@@ -52,9 +52,10 @@ inline constexpr std::array<weapon::WeaponType, k_inventory_slot_count> k_probe_
 ///   a jet-held tick fires too). `jet_ticks`: the jet is held from the tick after `jump_tick` for
 ///   `jet_ticks` ticks (0: never held), or to the end of the run when -1 (default). `forward`:
 ///   move_forward on every tick. `disc`: on `fire_tick` only, fire_pressed and fire_held are
-///   set and aim_target is the point `aim_behind_mm` behind sample 0's feet along the heading,
-///   at sample 0's feet z (no aim_target on any other tick). Every tick: view_yaw = the
-///   manoeuvre's yaw, view_pitch 0.
+///   set and aim_target is the point `aim_behind_mm` behind the feet of the state before
+///   `fire_tick` (result[fire_tick]) along the heading, at sample 0's feet z (the take-off
+///   surface); no aim_target on any other tick. With fire_tick 0 that is sample 0's feet. Every
+///   tick: view_yaw = the manoeuvre's yaw, view_pitch 0.
 struct FlightPlan {
     bool disc = false;
     std::int32_t jump_tick = 0;
@@ -147,9 +148,11 @@ struct FlightResult {
 
 /// \brief The probes' measures for one suit.
 /// \detail `disc_jump` / `disc_plan`: the best platform flight over the search
-///   {disc true, fire_tick 0, jump_tick in {0,2,4,6,8,10}, aim_behind_mm in {0,500,1000,1500},
-///   thrust_z 1, forward true}, best = largest reach, ties to the earlier run in jump_tick-major,
-///   aim-ascending order; flyFromPlatform(map, suit, disc_plan) reproduces disc_jump exactly.
+///   {disc true, jump_tick in {0,5,10,20,30}, fire_tick = jump_tick + d with d in
+///   {5,10,15,20,25,30,40}, aim_behind_mm in {0,500,1000,1500}, thrust_z 1, forward true}: run,
+///   jump, jet forward-up and fire at the ground under the feet while airborne. Best = largest
+///   reach, ties to the earlier run in jump_tick-major, then d, then aim-ascending order;
+///   flyFromPlatform(map, suit, disc_plan) reproduces disc_jump exactly.
 ///   `jump_jet`: the platform flight {disc false, jump_tick 0}. `jet_climb_mm`: highest feet z
 ///   minus start feet z of a standing jump plus straight-up jet {disc false, jump_tick 0,
 ///   thrust_z 1, forward false} at the climb spot.

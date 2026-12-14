@@ -1316,42 +1316,44 @@ TEST(TutorialDirectorLegsTest, ARealDiscJumpFromAToBCompletesLegB) {
     RegionAabbMm const a_box = planShapeAabbMm(a.footprint, tutorialMap().region_points);
     RegionPoint const a_centre = planShapeAnchorMm(a.footprint, tutorialMap().region_points);
     std::uint16_t const yaw = yawToQuantum(std::numbers::pi);
-    for (std::int32_t jump : {0, 2, 4, 6, 8, 10}) {
-        for (std::int64_t behind : {0, 500, 1000, 1500}) {
-            for (std::int32_t jet : {100, 150, 200, 250, 300, -1}) {
-                PlayerState start =
-                    groundedEgoAt(a_box.min_x_mm + 2000.0, a_centre.y_mm, tutorial::Phase::k_leg_b);
-                h.server.resetAgent(k_ego_agent_id, start);
-                h.tick();  // grounded outside B: the latch is clear before the flight
-                std::optional<PlayerState> const feet = h.ego();
-                ASSERT_TRUE(feet.has_value());
-                for (std::int32_t t = 0; t < 900 && h.director.phase() == tutorial::Phase::k_leg_b;
-                     ++t) {
-                    PlayerInputState in;
-                    in.controls.view_yaw = yaw;
-                    in.controls.move_forward = true;
-                    in.intents.jump_pressed = t == jump;
-                    bool const jetting = t > jump && (jet == -1 || t <= jump + jet);
-                    in.controls.jet_held = jetting;
-                    in.controls.thrust_z = jetting ? 1 : 0;
-                    if (t == 0) {
-                        in.intents.fire_pressed = true;
-                        in.controls.fire_held = true;
-                        in.controls.aim_target = Vec3Point<ExactLength>{
-                            feet->live.body.position.x + exactLengthFromMm(behind),
-                            feet->live.body.position.y, feet->live.body.position.z};
+    for (std::int32_t jump : {0, 5, 10, 20, 30}) {
+        for (std::int32_t delay : {5, 10, 15, 20, 25, 30, 40}) {
+            for (std::int64_t behind : {0, 500, 1000, 1500}) {
+                for (std::int32_t jet : {100, 150, 200, 250, 300, -1}) {
+                    PlayerState start = groundedEgoAt(a_box.min_x_mm + 2000.0, a_centre.y_mm,
+                                                      tutorial::Phase::k_leg_b);
+                    h.server.resetAgent(k_ego_agent_id, start);
+                    h.tick();  // grounded outside B: the latch is clear before the flight
+                    std::optional<PlayerState> const feet = h.ego();
+                    ASSERT_TRUE(feet.has_value());
+                    for (std::int32_t t = 0;
+                         t < 900 && h.director.phase() == tutorial::Phase::k_leg_b; ++t) {
+                        PlayerInputState in;
+                        in.controls.view_yaw = yaw;
+                        in.controls.move_forward = true;
+                        in.intents.jump_pressed = t == jump;
+                        bool const jetting = t > jump && (jet == -1 || t <= jump + jet);
+                        in.controls.jet_held = jetting;
+                        in.controls.thrust_z = jetting ? 1 : 0;
+                        std::optional<PlayerState> const now = h.ego();
+                        if (t == jump + delay && now.has_value()) {
+                            in.intents.fire_pressed = true;
+                            in.controls.fire_held = true;
+                            in.controls.aim_target = Vec3Point<ExactLength>{
+                                now->live.body.position.x + exactLengthFromMm(behind),
+                                now->live.body.position.y, feet->live.body.position.z};
+                        }
+                        h.tick(in);
+                        if (!h.ego().has_value()) break;
                     }
-                    h.tick(in);
-                    std::optional<PlayerState> const ego = h.ego();
-                    if (!ego.has_value()) break;
-                }
-                if (h.director.phase() != tutorial::Phase::k_leg_b) {
-                    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_leg_c);
-                    return;
-                }
-                if (!h.ego().has_value()) {
-                    h.tick();
-                    h.tick();
+                    if (h.director.phase() != tutorial::Phase::k_leg_b) {
+                        EXPECT_EQ(h.director.phase(), tutorial::Phase::k_leg_c);
+                        return;
+                    }
+                    if (!h.ego().has_value()) {
+                        h.tick();
+                        h.tick();
+                    }
                 }
             }
         }
