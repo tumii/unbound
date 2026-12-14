@@ -313,36 +313,39 @@ Scenes run in ctf on `ubd_tutorial` (`grapple.sh`: `s4`, `s4_miss`; `notes.sh`: 
 
 ## Scenes
 
-- `s4`: a light on pillar D holds the arm key (grapple) from 200 to 2000, aimed 4 degrees beside the leg-E orb until 1100 (aim help: red X), then on the orb (aim help: orb). The cast leaves at 2010 and attaches at 2520. The light walks forward from 2800, swings north and peaks at 4860; a tap at 4900 cuts the rope (idle at 4910); it lands on the East roof at 6490 and rests at (147429, -5246, 36000).
-- `s4_miss`: check scene only, the first aim cast at 200: no attach, the light stays on D's centre.
-- `sn_b`: a light on pillar A throws an impulse grenade under its feet at 0, jumps and jets west from 350; burst at 630, apex 126.1 m at 5180, passes over B's catch tube (top 70 m) at about 7400.
+- `s4`: a light on pillar D looks at the roof's E (`look:99.15,5.5`, from its eye 1665 mm over its feet) and holds the arm key (grapple) from 200 to 2000. From 400 to 1700 `scene08_sweep` turns the view to today's cast pose (`98.28,49.46`) with an ease in and out, one `look` per 10 ms. The aim help shows the red X until the view nears the orb and the orb from at most 1700. The cast leaves at 2010 and attaches at 2520. The light walks forward from 2800, swings north and peaks at 4860; a tap at 4900 cuts the rope (idle at 4910); it lands on the East roof at 6490 and rests at (147429, -5246, 36000).
+- `s4_miss`: check scene only, the cast at 200 from the sweep's pose at pitch 48 (`look:98.31,48`, 1.46 degrees below the orb): no attach, the light stays on D's centre.
+- `sn_b`: a light on pillar A (yaw 176) throws an impulse grenade under its feet at 0, jumps and jets west from 350 for 3300 ms; burst at 630 (125 damage), apex 128.3 m at 5300, crosses B's east rim (x 50 m) at 9660 at z 40.4 m, so B's stopper ring catches it, lands at 9780 (161 environment damage) and rests on B at (42162, 67331, 36000), 3.4 m from B's centre. At yaw 180 the light drifts 10-15 m south of B. A 3200 ms burn falls short (rest at x 55.2 m, off the pillar); 3400 ms lands 8.2 m from B's centre, still on B (radius 10 m).
 - `sn_d`: a light on C's east edge throws a rubber grenade onto pad 1 at 0; burst at 1650, bounce on the pad at 3900, peak 38.3 m at 6660, rest on pillar D from 10510.
 
 ## Checks
 
 Exact trace lines (`scene08_expect_trace`):
 - `s4`: `agent 0 1 147429 -5246 36000 0 0 39 496 500 1000 2 disc_launcher_s 2 grapple 0 0 0 0 0 0 0` (the rest on the roof; only when the rope was cut and the light landed);
-- `sn_b`: `event explosion 0 0 grenade 157728 70133 36070` and the light at 5990 over B (80687, 63950, 122829);
+- `sn_b`: `event explosion 0 0 grenade 157734 70157 36070` and the rest on B `agent 0 1 42162 67331 36000 0 0 0 339 500 1000 2 disc_launcher_s 3 grenade 0 0 0 0 0 0 0`;
 - `sn_d`: `event explosion 0 0 grenade 81604 -69218 2220` and the rest on D (160915, -70000, 36000).
 
 Last-line check: the last `agent 0 ` line of `s4_miss.trace` is `agent 0 1 158000 -70000 36000 0 0 0 500 500 1000 2 disc_launcher_s 2 grapple 0 0 0 0 0 0 0` (one shot spent, still standing on D).
 
+`GRAPPLE_CHECKS_ONLY=1`, `NOTES_CHECKS_ONLY=1` and `CODA_CHECKS_ONLY=1` each exited 0 with all lines.
+
 ## Captures and raw lengths
 
-Config `config`. Expected raw lengths are computed from the speed keys (each 100 ms ramp at its average speed); measured raw lengths are to be filled in after the shoot.
+Config `config`. Expected raw lengths are computed from the speed keys (each 100 ms ramp at its average speed); measured raw lengths are not taken yet (no display in the coding run).
 
 | name | scene | track | rec ms | HUD | size | expected raw (computed) | measured raw | key moments (raw ms, computed) |
 |---|---|---|---|---|---|---|---|---|
-| `c4_pov` | `s4` | `s4_pov` | 0-5950 | `keys` | 1536x1080 | 4984 | 5000 | F badge lit 190-1990; cast 2000, attach 2510; peak about 3814; F lit again 3924-4074, rope cut 3934; ends while falling toward the roof, before the roof's "E" sign (the landing is in `c4_tp`) |
-| `c4_tp` | `s4` | `s4_tp` | 1500-7000 | `no` | 1536x1080 | 4534 | 4550 | the `c4_pov` moments minus 1500, cast at 500, landing 4014 |
-| `cn_b` | `sn_b` | `sn_b` | 0-8900 | `no` | 1920x1080 | 4967 | 4983 | burst 620; apex about 3152; over B about 4300 |
-| `cn_d` | `sn_d` | `sn_d` | 0-9900 | `no` | 1920x1080 | 5467 | 5483 | burst about 1340; bounce 2467; apex about 4392 |
+| `c4_pov` | `s4` | `pov` | 0-3000 | `keys` | 1536x1080 | 3000 | not taken | F badge lit 190-1990; sweep 390-1690; cast 2000, attach 2510; ends 2 m into the swing |
+| `c4_tp` | `s4` | `s4_tp` | 1500-7000 | `no` | 1536x1080 | 4534 | 4550 (earlier shoot, unchanged) | cast at 500, landing 4014 |
+| `cn_b` | `sn_b` | `sn_b` | 0-10200 | `no` | 1920x1080 | 5617 | not taken | burst 620; landing 5402 |
+| `cn_d` | `sn_d` | `sn_d` | 0-10200 | `no` | 1920x1080 | 5617 | not taken | burst about 1340; bounce 2467 |
 
 ## Speed spans (recording ms, computed; ramps at their average speed)
 
 | capture | recording | speed |
 |---|---|---|
-| `c4_pov`, `c4_tp` | 2600-2700 | ramp to 200 % |
+| `c4_pov` | 0-3000 | 100 % |
+| `c4_tp` | 2600-2700 | ramp to 200 % |
 | | 2700-4500 | 200 % (raw 2667-3567) |
 | | 4500-4600 | ramp to 100 % |
 | `cn_b`, `cn_d` | 1000-1100 | ramp to 200 % |
@@ -350,40 +353,31 @@ Config `config`. Expected raw lengths are computed from the speed keys (each 100
 
 ## F badge
 
-`c4_pov`'s F badge rectangle is `1324,1038,22,20`, as for points 1 and 3; confirmed lit from raw 190 to 1990 and from 3924 to 4074.
+`c4_pov`'s F badge rectangle is `1324,1038,22,20`, as for points 1 and 3; lit from raw 190 to 1990.
 
 ## Stills
 
-Verdicts from the third shoot (`c4_pov` unchanged since the second). Fallbacks applied:
-- no aim help in `c4_pov`: replay captures draw no aim help (no red pixels at raw 300, 600, 1100, 1500 and 1990: no X, no orb marker); the capture is kept;
-- `c4_tp`: the round-1 eye `213000,-40000,50000` (61 m; the light measured 31 px tall at 1500; a 48 m eye was tried and dropped);
-- `cn_b` and `cn_d`: the follow eyes `14000,-10000,5000` (the plan's fallback) and the first eyes sat on the closed side of the stopper rings and were pushed against pillar A's stopper wall, pillar D's side and C's wall; both are replaced by the eyes under "Cameras of `cn_b` and `cn_d`" below;
-- `c4_pov` ends at rec 5950: from about raw 5100 the eye passed through the roof's "E" sign, so it cannot show the landing; `c4_tp` shows the landing.
+Not taken: no display in the coding run; the orchestrator's shoot fills the verdicts. Fallbacks: if `cn_b` or `cn_d` at raw 300 shows a ring wall filling the frame, change that close-up's eye to `-2500,-2500,2500`; if `c4_pov` at 300 or 1200 shows no X, keep the capture and record "no aim help at <ms>". None applied yet.
 
 | capture | raw ms | should show | verdict |
 |---|---|---|---|
-| `c4_pov` | 600 | the F badge lit; the aim line ends in a red X beside the orb | F badge lit at 1324,1038,22,20; orb right of the crosshair; no aim help (fallback 1) |
-| `c4_pov` | 1500 | the aim line ends in the orb | orb under the crosshair; no aim help (fallback 1) |
-| `c4_pov` | 3200 | the rope attached to the orb, the view swinging (the walk starts at raw about 2733) | holds: rope on the orb, view swinging, W lit |
-| `c4_pov` | 4900 | falling toward the roof, no rope | holds: mid-fall after the cut, rope gone, sky only; the clip ends before the landing, which `c4_tp` shows |
-| `c4_tp` | 1500 | the light on its rope below the orb, pillar D and the roof edge in frame | holds: light about 31 px on its rope below the orb; pillar D and the roof in frame |
-| `c4_tp` | 2500 | the light off the rope over the roof | holds: light off the rope heading for the roof; low contrast against the sky |
-| `cn_b` | 620 | the burst under the light's feet on pillar A | holds: the burst on A's top under the light's feet |
-| `cn_b` | 4300 | the light high over B's tube, the tube's top rim in frame (computed at h -16.5, v -16.2 degrees from the view axis; the tube's foot is out of frame) | holds: light high over B's tube, the tube in frame below |
-| `cn_d` | 1340 | the burst on pad 1 | differs: the light falls from C toward the pad; the pad and its burst are out of frame |
-| `cn_d` | 2467 | the light's feet on the pad (measured) | holds: light on the pad at the bounce |
-| `cn_d` | 5400 | the light over or on pillar D | holds: light standing on D's top |
+| `c4_pov` | 300 | the aim line ending in a red X, the roof and its E ahead, the F badge lit | not taken |
+| `c4_pov` | 1200 | the view half way up, still the X | not taken |
+| `c4_pov` | 1850 | the aim line ending in the orb | not taken |
+| `c4_pov` | 2900 | the rope on the orb, the view starting to swing | not taken |
+| `cn_b` | 300 | the close-up, the light on pillar A over its throw | not taken |
+| `cn_b` | 5402 | the light at pillar B's ring | not taken |
+| `cn_b` | 5600 | the light standing on B | not taken |
+| `cn_d` | 300 | the close-up of the throw toward pad 1 | not taken |
+| `cn_d` | 2462 | the light on the pad (far camera) | not taken |
 
 ## Cameras of `cn_b` and `cn_d`
 
-A follow eye is (right, forward, up) in the light's view-yaw frame (yaw 180 in `sn_b`, 0 in `sn_d`), clipped against the map.
-- `sn_b.track.ubd`: eye `-30000,0,20000` (30 m south of the westbound light, 20 m above its feet), at `0,15000,-10000`. A's stopper ring is closed to the north, east and west and open to the south, so the eye stays on the open side; the tube on B is seen from its open east side.
-- `sn_d.track.ubd`: eye `-20000,-10000,10000` (20 m north of the eastbound light, 10 m behind it, 10 m up), at `0,0,900`. C's and D's rings are closed to the south; the eye stays north of them.
+A follow eye is (right, forward, up) in the light's view-yaw frame (yaw 176 in `sn_b`, 0 in `sn_d`), clipped against the map. Both tracks open on a close-up key and cut to the far follow key at rec 1000, with no blend.
+- `sn_b.track.ubd`: close-up eye `-3500,-1500,1200` (3.5 m on the light's left, 1.5 m behind, 1.2 m up) at `0,1000,0`; far eye `-30000,0,20000` (30 m south of the westbound light, 20 m above its feet) at `0,15000,-10000`. A's stopper ring is closed to the north, east and west and open to the south, so both eyes stay on the open side.
+- `sn_d.track.ubd`: close-up eye `-1500,-3000,1800` (behind the light's left shoulder, north) at `0,8000,-4000`, looking down the throw toward pad 1; far eye `-20000,-10000,10000` at `0,0,900`. C's and D's rings are closed to the south; the eyes stay north of them.
 
-Computed by a throwaway python check (not committed) over the trace and `maps/ubd_tutorial_source/ubd_tutorial.json`'s boxes, frustums and sphere, at every 100 ms of the captured span: the segment from the eye to the light's centre and to the look point, sampled every 1/80 of its length, against every structure.
-- `cn_b` (rec 0-8900): no structure nearer than 0.9 m anywhere on the segments, which is the light's own centre height over its support (the segment's end), so nothing is in the way; the light is at least 69 px tall at 1920x1080 and stays within 0.76 of the half-angles (35 and 21.5 degrees); the segment stays at least 36 m over the terrain.
-- `cn_d` (rec 0-9900): the same minimum of 0.9 m; at least 102 px; the light is at the view centre; the segment stays at least 1.25 m over the terrain.
-- For comparison, the previous eye `14000,-10000,5000` with `at 0,10000,0` computes to -0.23 m (inside a structure) at rec 800 for `sn_b`.
+The close-up eyes were not checked against the map's structures; the stills decide, with the fallback above.
 
 # Coda: the grapple tows the thrown flag
 
@@ -391,7 +385,7 @@ Computed by a throwaway python check (not committed) over the trace and `maps/ub
 
 ## Scene
 
-- `s_coda`: a team-2 light (ego, grapple on the arm) stands on top of the team-1 flag building at (-168375, -163277, 151500), facing yaw 125. Agent 1, a team-2 light named `thrower` carrying the team-1 flag in the +axis upper door, taps the arm key at 300 and throws the flag at 860 (it would rest at (-188190, -125507, 106810)). The ego jumps at 500 with forward, jet and lift, presses the arm key at 740, turns its view down at the flag at 1150 (`look:138.08,-74.16`), casts at 1240 and hooks the flag in the air at 1410, 14.3 m away. The rope tows the flag; the ego lands on the slope at 4260 (66 environment damage), the flag comes down at about 4500, and both creep while the rope pulls (the ego at 0.1 m/s from 5250). At 7000 the flag is 36.4 m from its untowed rest.
+- `s_coda`: a team-2 light (ego, grapple on the arm) stands on top of the team-1 flag building at (-168375, -163277, 151500), facing yaw 125. Agent 1, a team-2 light named `thrower` carrying the team-1 flag in the +axis upper door, taps the arm key at 300 and throws the flag at 860 (it would rest at (-188190, -125507, 106810)). The ego jumps at 500 with forward, jet and lift, presses the arm key at 740, turns its view down at the flag with `scene08_sweep` from 850 to 1150 (to `138.08,-74.16`, eased), casts at 1240 and hooks the flag in the air at 1410, 14.3 m away. From 1500 to 2300 a second sweep turns the view up to `125,-15`, about 18 degrees below the horizon toward the landing site. A 2 s jet with lift burns from 1700. The rope tows the flag; the ego lands on the slope at 4340 (30 environment damage, 65 without the burst). At the last tick the flag is 36.7 m from its untowed rest.
 
 ## Checks
 
@@ -400,11 +394,11 @@ Exact trace lines (`scene08_expect_trace`, otherwise `coda: scene s_coda: expect
 | line | meaning |
 |---|---|
 | `event flag thrown 1 1 2` | agent 1 (team 2) throws the team-1 flag |
-| `event damage 0 0 66 environment` | the ego's landing on the slope |
-| `agent 0 2 -203137 -110640 121156 13 -38 -186 434 500 1000 2 disc_launcher_s 2 grapple 0 0 0 0 0 0 0` | the ego at the last tick |
-| `flag 0 1 flying 0 -211125 -111546 131441` | the towed flag at the last tick |
+| `event damage 0 0 30 environment` | the ego's softer landing on the slope |
+| `agent 0 2 -216224 -88733 134818 48 4 14 470 500 1000 2 disc_launcher_s 2 grapple 0 0 0 0 0 0 0` | the ego at the last tick |
+| `flag 0 1 dropped 0 -217965 -103967 140334` | the towed flag at the last tick |
 
-The last two lines occur once, at the final tick; both still creep while the rope pulls, so there is no resting line. No flag phase is checked after 4500 (it alternates every tick). `CODA_CHECKS_ONLY=1 coda.sh` exited 0 with all four lines.
+The last two lines occur once, at the final tick. `CODA_CHECKS_ONLY=1 coda.sh` exited 0 with all four lines.
 
 ## Captures and raw lengths
 
@@ -412,40 +406,39 @@ Config `config`, HUD `no`, 1920x1080, recording 300-5300.
 
 | name | scene | track | expected raw | measured raw |
 |---|---|---|---|---|
-| `c_coda_pov` | `s_coda` | `pov` | 5000 | 5016 (301 frames at 60 fps) |
-| `c_coda_tp` | `s_coda` | `s_coda_tp` | 5000 | 5016 (301 frames at 60 fps) |
+| `c_coda_pov` | `s_coda` | `pov` | 5000 | not taken |
+| `c_coda_tp` | `s_coda` | `s_coda_tp` | 5000 | not taken |
 
-Key moments (raw ms): 190 the jump; 550 the flag leaves the door; 840 the view turns down at the flag; 930 the cast; 1100 the hook on the flag; 3950 the ego hits the slope; 4190 the flag comes down; from about 4940 both nearly still.
+Key moments (raw ms, computed from the scene ms): 190 the jump; 550 the flag leaves the door; 540-840 the down-sweep; 930 the cast; 1100 the hook on the flag; 1190-1990 the up-sweep; 1390-3390 the jet burst; 4030 the ego hits the slope.
+
+The `s_coda_tp` rig follows the ego's longer flight; its distances above were measured on the earlier flight and are not re-checked.
 
 `s_coda_tp.track.ubd`: `look_at @0 0 eye -148600,-111000,150000 fov 70`, a fixed eye 45-55 m right of the flight line and about 46 m over the ground below it, aimed at the ego's centre; the ego stays 48.4-64.4 m from the eye and the flag within 17 degrees of the view axis.
 
 ## Stills
 
-Viewed at 1920x1080; each row says what it shows and the verdict.
+Not taken: no display in the coding run. Each row's verdict is filled by the orchestrator's shoot.
 
 | capture | raw ms | should show | verdict |
 |---|---|---|---|
-| `c_coda_pov` | 600 | the flag in the air below and ahead | partly: the flag's trail arcs across the sky ahead, the flag itself is not distinct |
-| `c_coda_pov` | 1200 | the rope from the view down to the flag | shows it |
-| `c_coda_pov` | 3000 | the flag on the rope, the slope coming up | partly: the slope and the gun only; rope and flag are out of view |
-| `c_coda_tp` | 150 | the ego on the building's top | shows it |
-| `c_coda_tp` | 1200 | the ego in the air with the rope to the flag | shows it |
-| `c_coda_tp` | 4500 | ego and flag on the slope, joined by the rope | shows it |
+| `c_coda_pov` | 900 | the view turning down toward the flag | not taken |
+| `c_coda_pov` | 2500 | the view raised toward the slope ahead, below the horizon | not taken |
+| `c_coda_tp` | 1800 | thruster flames while the rope pulls the flag | not taken |
 
-Fallbacks, to apply if the stills need them: raise the `c_coda_tp` eye to z 165000 (x, y unchanged) if terrain or the building hides the ego at raw 150 or 4500; keep `c_coda_pov` as is if raw 1200 shows no rope or flag (the view pitched 74 degrees down sees only the body) and note it. Neither was needed.
+Fallback for `c_coda_tp`, not applied: raise the eye to z 165000 if terrain or the building hides the ego.
 
 ## Lesson
 
 `lesson.json` holds the title card, 20 segments (19 splits and the design card), the summary and a one-entry coda; no outro.
 
-- Expected length: 94146 ms. `edit.py --dry-run` on the assembled edit list reports `total_ms 94146` and `total_frames 5649`.
+- Expected length: 92863 ms (94146 - 1283: `c4_pov` out_ms 4983 to 3000, design card 4800 to 5500). Computed from the segment spans; `lesson.py 08 --dry-run` prints no `total_ms`, so the render measures it.
 - Render, from the main checkout after the six 08 scripts have run:
 
 ```sh
 python3 tools/capture/advent/lesson.py 08
 ```
 
-- Rendered with the 23 real captures (every raw length within 1 ms of the table): `lesson: wrote generated/advent/final/08.mp4 (94146 ms)`; ffprobe reports 94.150 s. The final ffmpeg run peaked at about 3.2 GB resident (sampled every 5 s).
+- The last full render, before the point 4, design-card and coda rework, used the 23 real captures: `lesson: wrote generated/advent/final/08.mp4 (94146 ms)`; ffprobe reports 94.150 s. The final ffmpeg run peaked at about 3.2 GB resident (sampled every 5 s).
 
 Stills extracted with `ffmpeg -ss` from the render:
 
@@ -463,4 +456,4 @@ Stills extracted with `ffmpeg -ss` from the render:
 | `render_summary.png` | 81000 | the summary: "the arm slot in Unbound", four rows inside the margins |
 | `render_coda.png` | 88000 | the coda card: "no grapple cap" with the green "... except shenanigans", `c_coda_pov` left and `c_coda_tp` right |
 
-Verdicts: all shown as intended. The rail still (segment 16) shows the arm row dim, as issue 26-12-13-08 records.
+Stills and verdicts of that render (not repeated for the reworked clips): all shown as intended. The rail still (segment 16) shows the arm row dim, as issue 26-12-13-08 records.
