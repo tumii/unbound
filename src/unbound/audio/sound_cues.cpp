@@ -26,7 +26,11 @@ constexpr double k_remote_gain_scale = 0.7;
 constexpr double k_chaingun_cue_share = 0.6;
 constexpr double k_chaingun_cue_margin_ms = 0.01;
 constexpr double k_explosion_reference_load = 500.0;
-constexpr double k_explosion_gain_cap = 0.6;
+constexpr double k_explosion_base_gain_explosive = 1.3;
+constexpr double k_explosion_base_gain_impulse = 0.45;
+constexpr double k_explosion_base_gain_shock = 0.95;
+constexpr double k_explosion_load_share = 0.05;
+constexpr double k_explosion_crack_hz = 1500.0;
 constexpr double k_mine_alert_scale = 1.5;
 constexpr double k_mine_armed_hz = 740.0;
 constexpr double k_kill_ratio = 0.75;
@@ -245,28 +249,33 @@ SynthRecipe explosionRecipe(WeaponType w) {
         std::clamp(blastCentreHitpoints(w) / k_explosion_reference_load, 0.25, 2.5);
     double const pitch = 1.0 / std::sqrt(scale);
     double const length = 0.6 + 0.7 * scale;
-    double const gain = std::min(k_explosion_gain_cap, 0.3 * (0.5 + 0.5 * scale));
+    double const load_factor = (1.0 - k_explosion_load_share) + k_explosion_load_share * scale;
+    SynthLayer const crack = noise(FilterKind::k_bandpass, k_explosion_crack_hz,
+                                   k_explosion_crack_hz, 0.0, 100.0, 1.0, 0.9, 0.5);
     SynthRecipe recipe;
     switch (weapon::payload(w)) {
         case weapon::PayloadType::k_impulse:
-            recipe = SynthRecipe{{tone(Waveform::k_sine, 90.0, 40.0, 200.0, 240.0, 1.0, 3.0),
-                                  noise(FilterKind::k_lowpass, 300.0, 300.0, 0.0, 200.0, 0.4)},
-                                 gain,
-                                 90.0};
+            recipe =
+                SynthRecipe{{tone(Waveform::k_sine, 90.0, 40.0, 200.0, 240.0, 1.0, 3.0),
+                             noise(FilterKind::k_lowpass, 300.0, 300.0, 0.0, 200.0, 0.4), crack},
+                            k_explosion_base_gain_impulse * load_factor,
+                            90.0};
             break;
         case weapon::PayloadType::k_shock: {
             SynthLayer crackle = noise(FilterKind::k_highpass, 3000.0, 3000.0, 0.0, 200.0, 0.6);
             crackle.tremolo_hz = 40.0;
             crackle.tremolo_depth = 0.8;
-            recipe = SynthRecipe{
-                {crackle, tone(Waveform::k_saw, 220.0, 220.0, 0.0, 200.0, 0.4)}, gain, 220.0};
+            recipe = SynthRecipe{{crackle, tone(Waveform::k_saw, 220.0, 220.0, 0.0, 200.0, 0.4)},
+                                 k_explosion_base_gain_shock * load_factor,
+                                 220.0};
             break;
         }
         default:
-            recipe = SynthRecipe{{noise(FilterKind::k_lowpass, 2000.0, 300.0, 220.0, 220.0, 0.8),
-                                  tone(Waveform::k_sine, 60.0, 35.0, 220.0, 220.0, 0.6, 3.0)},
-                                 gain,
-                                 150.0};
+            recipe =
+                SynthRecipe{{noise(FilterKind::k_lowpass, 2000.0, 300.0, 220.0, 220.0, 0.8),
+                             tone(Waveform::k_sine, 60.0, 35.0, 220.0, 220.0, 0.2, 3.0), crack},
+                            k_explosion_base_gain_explosive * load_factor,
+                            150.0};
             break;
     }
     for (SynthLayer& layer : recipe.layers) {
