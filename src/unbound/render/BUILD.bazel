@@ -877,6 +877,7 @@ cc_test(
         "//src/unbound/animation:forearm_mount",
         "//src/unbound/animation:hand",
         "//src/unbound/animation:human_arm",
+        "//src/unbound/animation:human_arm_types",
         "//src/unbound/animation:pose",
         "//src/unbound/animation:skeleton",
         "//src/unbound/animation:skeleton_frame",
