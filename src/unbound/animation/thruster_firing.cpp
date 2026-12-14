@@ -178,30 +178,56 @@ bool flameClearsOrb(Vec3<double> const& center, MilliMeterI32 radius, Vec3<doubl
            mmOf(orb_radius) + (k_pod_outlet_radius_share * r) + k_thruster_clearance_margin_mm;
 }
 
-bool thrusterPodAllows(suit::SuitType suit, ThrusterClearance const& clearance,
-                       std::span<ThrusterPodInput const> pods, std::size_t index,
-                       Vec3<double> const& v, MilliMeterF64 length) {
+namespace {
+
+/// \brief Pod `j`'s centre slid for world direction `v`, as `thrusterPodAllows` places it.
+Vec3<double> slidPodCenter(suit::SuitType suit, std::span<ThrusterGeometry const> specs,
+                           std::span<ThrusterPodInput const> pods, std::size_t j,
+                           Vec3<double> const& v) {
+    ThrusterPodInput const& p = pods[j];
+    Vec3<double> const s =
+        thrusterSlideMm(suit, specs[j].role, specs[j].side,
+                        Vec3<double>{dot(p.right, v), dot(p.forward, v), dot(p.up, v)});
+    return p.center_mm + (p.right * s.x) + (p.forward * s.y) + (p.up * s.z);
+}
+
+/// \brief The slid centres of one direction, each computed on first use.
+struct SlidCenters {
+    std::array<std::optional<Vec3<double>>, k_max_thrusters> at{};
+};
+
+/// \brief `thrusterPodAllows` with the slid centres of `v` read from and stored in `slid`.
+/// \pre `slid` holds only centres computed for this `v`, `suit` and `pods`.
+bool podAllows(suit::SuitType suit, ThrusterClearance const& clearance,
+               std::span<ThrusterPodInput const> pods, std::size_t index, Vec3<double> const& v,
+               MilliMeterF64 length, SlidCenters& slid) {
     std::span<ThrusterGeometry const> const specs = suitThrusters(suit);
     ThrusterPodInput const& pod = pods[index];
     Vec3<double> const b{dot(pod.right, v), dot(pod.forward, v), dot(pod.up, v)};
     if (thrusterForbidden(suit, specs[index].role, specs[index].side, b)) return false;
     if (!clearance.clear[index].test(thrusterClearanceCell(b))) return false;
-    auto const slid = [&](std::size_t j) {
-        ThrusterPodInput const& p = pods[j];
-        Vec3<double> const s =
-            thrusterSlideMm(suit, specs[j].role, specs[j].side,
-                            Vec3<double>{dot(p.right, v), dot(p.forward, v), dot(p.up, v)});
-        return p.center_mm + (p.right * s.x) + (p.forward * s.y) + (p.up * s.z);
+    auto const centre = [&](std::size_t j) -> Vec3<double> const& {
+        if (!slid.at[j].has_value()) slid.at[j] = slidPodCenter(suit, specs, pods, j, v);
+        return *slid.at[j];
     };
-    Vec3<double> const center = slid(index);
+    Vec3<double> const center = centre(index);
     for (std::size_t j = 0; j < pods.size(); ++j) {
         if (j == index) continue;
         if (!isThrusterOrbObstacle(specs[index].role, specs[j].role, b)) continue;
-        if (!flameClearsOrb(center, specs[index].radius, v, length, slid(j), specs[j].radius)) {
+        if (!flameClearsOrb(center, specs[index].radius, v, length, centre(j), specs[j].radius)) {
             return false;
         }
     }
     return true;
+}
+
+}  // namespace
+
+bool thrusterPodAllows(suit::SuitType suit, ThrusterClearance const& clearance,
+                       std::span<ThrusterPodInput const> pods, std::size_t index,
+                       Vec3<double> const& v, MilliMeterF64 length) {
+    SlidCenters slid;
+    return podAllows(suit, clearance, pods, index, v, length, slid);
 }
 
 std::array<ThrusterFire, k_max_thrusters> thrusterFiring(suit::SuitType suit,
@@ -220,13 +246,11 @@ std::array<ThrusterFire, k_max_thrusters> thrusterFiring(suit::SuitType suit,
         }
         return fires;
     }
-    auto const ok = [&](std::size_t i, Vec3<double> const& v) {
-        return thrusterPodAllows(suit, clearance, pods, i, v, length);
-    };
+    SlidCenters exhaust_slid;
     std::array<bool, k_max_thrusters> exact{};
     std::size_t exact_count = 0;
     for (std::size_t i = 0; i < pods.size(); ++i) {
-        exact[i] = ok(i, exhaust);
+        exact[i] = podAllows(suit, clearance, pods, i, exhaust, length, exhaust_slid);
         if (exact[i]) ++exact_count;
         fires[i] = {.axis = exhaust, .firing = exact[i]};
     }
@@ -235,6 +259,7 @@ std::array<ThrusterFire, k_max_thrusters> thrusterFiring(suit::SuitType suit,
         Vec3<double> direction;
         double share;
         std::size_t coverage;
+        std::array<bool, k_max_thrusters> allows{};
     };
     std::array<Vec3<double>, 3> const axes{Vec3<double>{heading_forward.y, -heading_forward.x, 0.0},
                                            heading_forward, Vec3<double>{0.0, 0.0, 1.0}};
@@ -244,8 +269,11 @@ std::array<ThrusterFire, k_max_thrusters> thrusterFiring(suit::SuitType suit,
         if (std::fabs(c) < k_thruster_split_min_share) continue;
         Member member{
             .direction = h * (c < 0.0 ? -1.0 : 1.0), .share = std::fabs(c), .coverage = 0};
+        SlidCenters member_slid;
         for (std::size_t j = 0; j < pods.size(); ++j) {
-            if (ok(j, member.direction)) ++member.coverage;
+            member.allows[j] =
+                podAllows(suit, clearance, pods, j, member.direction, length, member_slid);
+            if (member.allows[j]) ++member.coverage;
         }
         members.push_back(member);
     }
@@ -253,7 +281,7 @@ std::array<ThrusterFire, k_max_thrusters> thrusterFiring(suit::SuitType suit,
         if (exact[i]) continue;
         std::optional<std::size_t> best;
         for (std::size_t m = 0; m < members.size(); ++m) {
-            if (!ok(i, members[m].direction)) continue;
+            if (!members[m].allows[i]) continue;
             if (!best.has_value() || members[m].coverage < members[*best].coverage ||
                 (members[m].coverage == members[*best].coverage &&
                  members[m].share > members[*best].share)) {
