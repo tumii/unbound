@@ -2096,6 +2096,10 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
 - P-REP-83 Grapple aim help in a first-person replay follow (`./play`, local session on ubd_tutorial, light suit with the grapple arm; record a replay; then `./play --replay <file>`, following yourself in first person):
   - Correct: while the arm key is held the same red aim line shows as it did live, starting at the drawn launcher; aimed at a wall or an orb that holds, the line is solid and ends in an orb; aimed at nothing the hook can hold, the line is translucent with a red X at its end. In a third-person follow no line shows.
   - Wrong: no line in the first-person follow; the line starts away from the launcher (at the body's centre or the eye) and jumps when the hook leaves; an X and an orb at once.
+- P-REP-84 Video 08 points 1 and 2 footage (with a display, from the repo root, run `tools/capture/advent/08/throw.sh` and `flag.sh`, then `python3 tools/capture/advent/lesson.py 08`; watch the first 30 s of `generated/advent/final/08.mp4` at 1080p):
+  - Correct: in the first two shots the Clear fires the launcher and presses F at the same moment, while everything but the F badge is gray for about half a second; in the 1b shot F stays lit for about three seconds with no heavy in sight, the heavy backs into the doorway, F goes dark as the sticky flies onto it, and after a double-speed stretch it bursts and the HoF dies in shot; the flag-throw first-person shot ends shortly after the flag cloth drops below the crosshair; the grab first-person shot walks in looking down at the flag (no claw shows: ISSUE 26-12-14-01).
+  - Wrong: the gray-out covering the F key or the right-hand panel; the heavy visible before F is released; a box or gray-out on the wrong spot; the shot cutting before the HoF dies.
+  - Over-corrected: the gray-out lingering so long after the press that the frame reads as a fault (it runs about 600 ms; the press itself about 170 ms in 1a).
 
 ## FUNNEL Spawn screen column
 
