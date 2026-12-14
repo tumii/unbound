@@ -15,7 +15,8 @@
 # All scenes and checks run before the first capture: each scene's trace must hold the listed lines.
 # A moved scene stops the script with "deploy: scene <name>: expected '<line>'".
 #
-# The captures: c3a_pov (track s3a_pov), c3b_pov (track s3b_pov) with the keys HUD and c3b_tp
+# The captures: c3a_pov (track s3a_pov, first person), c3b_pov (track s3b_pov, a fixed eye just
+# ahead of the HoF, clear of the flag) with the keys HUD and c3b_tp
 # (track s3b_tp) without a HUD, all 1536x1080 under the default bindings. With DEPLOY_CHECKS_ONLY=1
 # the script stops after the checks and captures nothing. SCENES.md lists the scenes, checks,
 # captures and their measured lengths. Each capture opens a hidden window and needs a display.
