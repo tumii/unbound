@@ -43,7 +43,14 @@ The videos take them in this order, then the cycle repeats.
 | 05 | `deep.player` | protect yourself | protect a friend | ... and shenanigans |
 | 11 | `deep.player` | message video, see below | | |
 
-Titles and the ad use the alphabet of `tools/logo/alphabet.py` (lowercase a to z, 0 to 9, `.`, `:`, `-`, space and the logo's capital `U`).
+Titles and the ad use the alphabet of `tools/logo/alphabet.py` (lowercase a to z, 0 to 9, the logo's capital `U`, `D`, `.`, `:`, `,`, `?`, `-`, `_`, `¯`, `\`, `/`, `(`, `)`, `♥`, `⚡`, `ツ` and space).
+
+Glyph check: from the worktree, with `MAIN` the main checkout, render every symbol at both sizes and look at the PNGs.
+
+```sh
+python3 tools/logo/make_message.py "$MAIN/generated/advent/glyph_check/glyphs_1080.png" --line 'what is the origin story of Unbound?' --line 'tribes ♥ t:a ♥ fps ⚡ :D' --line '¯\_(ツ)_/¯ zero-ping feel' --line 'why are you doing this, there is'
+python3 tools/logo/make_message.py "$MAIN/generated/advent/glyph_check/glyphs_720.png" --size 1280x720 --line 'what is the origin story of Unbound?' --line 'tribes ♥ t:a ♥ fps ⚡ :D' --line '¯\_(ツ)_/¯ zero-ping feel' --line 'why are you doing this, there is'
+```
 Videos 3 to 5 are assembled with the same command once their feature, gameplay and shenanigans section files exist (`<section>.mp4`, or the file the video's `"sections"` names).
 
 ### The ad card
