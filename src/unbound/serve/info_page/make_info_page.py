@@ -76,6 +76,18 @@ SHEET_ORDER = (
     'menus', 'spectating', 'gametypes', 'progression', 'armors - public summary',
     'weapons - public summary', 'numbers - armors', 'numbers - weapons')
 COLUMN_BANDS = {'numbers - weapons': 'grenades / the "arm-slot"'}
+NOT_PLANNED_TAG = 'currently not planned to be adopted'
+# Parts of the sheets the game does not plan to adopt, drawn greyed with NOT_PLANNED_TAG.
+# Rows: a data row whose first cell after the margin that is not a slot label `(...)` equals a
+# listed name, or starts with it followed by ` (`. Headings: a heading and every row up to the
+# next heading. Sections: a whole section, by its label.
+NOT_PLANNED_ROWS = {
+    'numbers - weapons': ('beamgun', 'blaster', 'energy rifle', 'unstable matter gun'),
+    'weapons - public summary': ('beamgun', 'blaster', 'energy rifle', 'unstable matter gun'),
+}
+NOT_PLANNED_HEADINGS = {'loadout': ('packs',)}
+NOT_PLANNED_SECTIONS = {'numbers - weapons': ('pack',)}
+SLOT_LABEL = re.compile(r'\([^()]{1,20}\)')
 SIZE_LABELS = {'small': 'S', 'medium': 'M', 'large': 'L'}
 
 
@@ -228,15 +240,33 @@ def split_sheet(name, rows):
     return sections
 
 
+def not_planned_tag():
+    return f'<span class="np-tag">{NOT_PLANNED_TAG}</span>'
+
+
+def row_not_planned(sheet, row):
+    """Whether a data row names one of NOT_PLANNED_ROWS[sheet]: its first cell after the margin
+    that is neither empty nor a slot label `(...)` equals a listed name or starts with it
+    followed by ` (`."""
+    names = NOT_PLANNED_ROWS.get(sheet, ())
+    text = next((c for c in row[1:] if c and not SLOT_LABEL.fullmatch(c)), '')
+    text = normalise(text)
+    return any(text == name or text.startswith(name + ' (') for name in names)
+
+
 def render_section(sheet, section, deviations, matched):
     """One section as HTML: its title, then headings, notes and tables in file order. A row a
-    deviation pins carries a marker that opens the deviation's text below it. Returns the HTML and
-    the [(deviation, note id)] of every pinned row."""
+    deviation pins carries a marker that opens the deviation's text below it. A section, heading
+    block or row the NOT_PLANNED tables name is drawn greyed with NOT_PLANNED_TAG. A cell that is
+    only a slot label `(...)` gets class `slot`; a cell after the head followed only by empty cells
+    spans them. Returns the HTML and the [(deviation, note id)] of
+    every pinned row."""
     rows = section['rows']
     width = max((max((i for i, c in enumerate(r) if c), default=0) for r in rows), default=0) + 1
     out = []
     pinned = []
     table_open = False
+    block_open = False
     for row in rows:
         kind = classify(row)
         if kind != 'data' and table_open:
@@ -247,6 +277,13 @@ def render_section(sheet, section, deviations, matched):
         if kind == 'heading':
             text = next(c for c in row if c)
             if text in ('...', '.'):
+                continue
+            if block_open:
+                out.append('</div>')
+                block_open = False
+            if text in NOT_PLANNED_HEADINGS.get(sheet, ()):
+                out.append(f'<div class="not-planned"><h4>{cell_html(text)} {not_planned_tag()}</h4>')
+                block_open = True
                 continue
             out.append(f'<h4>{cell_html(text)}</h4>')
             continue
@@ -262,9 +299,21 @@ def render_section(sheet, section, deviations, matched):
         tds = []
         for index, cell in enumerate(cells[1:], start=1):
             tag = 'th' if index == 1 else 'td'
-            tds.append(f'<{tag}>{cell_html(cell)}</{tag}>')
+            cls = ' class="slot"' if tag == 'td' and SLOT_LABEL.fullmatch(cell) else ''
+            tds.append(f'<{tag}{cls}>{cell_html(cell)}</{tag}>')
+        last = max((i for i, c in enumerate(cells[1:]) if c), default=0)
+        if 0 < last < len(tds) - 1:
+            span = len(tds) - last
+            tds[last] = tds[last].replace('<td', f'<td colspan="{span}"', 1)
+            del tds[last + 1:]
         if lead:
             tds[0] = tds[0].replace('>', f'><span class="margin-note">{esc(lead)}</span> ', 1)
+        not_planned = row_not_planned(sheet, row)
+        if not_planned:
+            # The tag goes into the cell that names the row, so an empty head cell keeps its width.
+            at = next((i for i, c in enumerate(cells[1:]) if c and not SLOT_LABEL.fullmatch(c)), 0)
+            at = min(at, len(tds) - 1)
+            tds[at] = tds[at].replace('>', '>' + not_planned_tag(), 1)
         marks = []
         for hit in hits:
             matched.setdefault(hit['id'], set()).add(sheet)
@@ -274,7 +323,8 @@ def render_section(sheet, section, deviations, matched):
                          f'aria-expanded="false" title="{esc(hit["title"])}">deviation</button>')
         if marks:
             tds[0] = tds[0].replace('>', '>' + ''.join(marks), 1)
-        cls = ' class="deviated"' if hits else ''
+        classes = (['deviated'] if hits else []) + (['not-planned'] if not_planned else [])
+        cls = f' class="{" ".join(classes)}"' if classes else ''
         out.append(f'<tr{cls}>{"".join(tds)}</tr>')
         for hit in hits:
             note_id = f'dev-{hit["id"]}-{section["key"]}'
@@ -282,9 +332,15 @@ def render_section(sheet, section, deviations, matched):
                        f'<td colspan="{width - 1}">{deviation_html(hit)}</td></tr>')
     if table_open:
         out.append('</tbody></table></div>')
+    if block_open:
+        out.append('</div>')
     cls = 'sheet sub' if section['sub'] else 'sheet'
+    tag = ''
+    if section['label'] in NOT_PLANNED_SECTIONS.get(sheet, ()):
+        cls += ' not-planned'
+        tag = ' ' + not_planned_tag()
     head = [f'<section class="{cls}" id="sheet-{section["key"]}">',
-            f'<h3>{esc(section["label"])}</h3>']
+            f'<h3>{esc(section["label"])}{tag}</h3>']
     if section['title'] != section['label']:
         head.append(f'<p class="sheet-title">{esc(section["title"])}</p>')
     return '\n'.join(head + out + ['</section>']), pinned
@@ -306,7 +362,9 @@ def render_design(sheet_paths, deviation_paths, strict):
                 f'<a class="dev-dot" href="#design/deviation/{note_id}" '
                 f'title="deviation: {esc(d["title"])}" aria-label="deviation: {esc(d["title"])}"></a>'
                 for d, note_id in pinned)
-            cls = ' class="sub"' if section['sub'] else ''
+            classes = (['sub'] if section['sub'] else []) + (
+                ['not-planned'] if section['label'] in NOT_PLANNED_SECTIONS.get(name, ()) else [])
+            cls = f' class="{" ".join(classes)}"' if classes else ''
             toc.append(f'<div class="toc-item"><a{cls} href="#design/{section["key"]}" '
                        f'data-target="sheet-{section["key"]}">{esc(section["label"])}</a>'
                        f'{marks}</div>')

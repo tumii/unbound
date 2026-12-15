@@ -196,6 +196,14 @@ ol.timeline p { margin:0.3em 0; max-width:70ch; color:#c6c6d6; }
 .sheet th { color:var(--accent); font-weight:600; font-family:var(--mono); font-size:0.95em;
             width:1%; min-width:9em; }
 .sheet td:empty { padding:0; }
+.sheet td.slot { width:1%; min-width:7em; white-space:nowrap; }
+.sheet.not-planned h3, .not-planned h4, tr.not-planned > *, .sheet.not-planned .sheet-note,
+.not-planned table th, .not-planned table td { color:#6c6c7c; }
+.design-toc a.not-planned { color:#6c6c7c; }
+.np-tag { display:inline-block; margin:0 0.5em 0.3em 0; font:600 0.68em/1 var(--mono);
+          text-transform:uppercase; letter-spacing:0.06em; padding:0.35em 0.55em; border-radius:3px;
+          vertical-align:middle; background:#26262e; color:#9a9aaa; border:1px solid #44444f; }
+tr.not-planned .np-tag { display:block; width:max-content; }
 .margin-note { font:0.75em var(--mono); color:var(--warn); }
 tr.deviated > * { background:rgba(255,180,84,0.08); }
 tr.deviated > th { box-shadow:inset 3px 0 0 var(--warn); }
@@ -213,7 +221,8 @@ tr.deviation-row td { background:var(--warn-bg); border-bottom:1px solid #6b4a1c
 .faction .aka { color:var(--dim); font-family:var(--mono); font-size:0.85em; margin:0 0 0.8em; }
 .swatches { display:flex; gap:0.5em; margin:0.4em 0; flex-wrap:wrap; }
 .swatch { display:flex; align-items:center; gap:0.4em; font:0.8em var(--mono); color:var(--dim); }
-.swatch i { display:inline-block; width:22px; height:22px; border-radius:4px; border:1px solid #fff2; }
+.swatches .swatch { width:auto; height:auto; border:0; }
+.swatch i { display:inline-block; flex:none; width:22px; height:22px; border-radius:4px; border:1px solid #fff2; }
 .stub { border-style:dashed; }
 .stub-note { font:0.78em var(--mono); color:var(--plan); }
 
@@ -743,7 +752,8 @@ html.embedded #game-version { display:none; }
   <p class="lead">These are the original design sheets from 2013, rendered as written. Where the
     game knowingly does something else, the sheet carries a
     <span class="dev-mark" style="display:inline-block;margin:0">deviation</span> marker; click it
-    to read what the game does and why.</p>
+    to read what the game does and why. Parts the game does not plan to adopt are greyed and
+    tagged <span class="np-tag" style="margin:0">currently not planned to be adopted</span>.</p>
   <div class="design-layout">
     <nav class="design-toc" aria-label="design sheets">
       <!--__DESIGN_TOC__-->
