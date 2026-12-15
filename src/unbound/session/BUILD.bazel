@@ -371,6 +371,7 @@ cc_library(
         "//src/unbound/net:messages",
         "//src/unbound/render:api",
         "//src/unbound/replay:playback",
+        "//src/unbound/replay:round_sightings",
         "//src/unbound/shell:killcam",
         "//src/unbound/shell:playback_command",
         "//src/unbound/ui:bodiless_kind",

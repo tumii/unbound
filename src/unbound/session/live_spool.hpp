@@ -81,11 +81,12 @@ struct LiveSpool {
 ///   replay status, ping, connect progress, timing and local deaths are copied onto `spool->view`;
 ///   then
 ///   `SpoolPublisher::publish` (jumped on entering or when the clock's jumps() changed, live,
-///   not at live), after which the live session info and team count replace the recorded ones
-///   (the render thread reloads the map and re-reads the clamp from them), and `spool->view` is
-///   published; `live_scene` is dropped. Live: on returning, `spool->live_epoch_ns` becomes now and
-///   `live_view->resetRoundsAbove(<the spooled view's round_epoch>)` (so the renderer
-///   always sees a new epoch at the switch and drops the spooled trails); the PlaybackView is
+///   not at live, `&replay.liveSightings()`), after which the live session info and team count
+///   replace the recorded ones (the render thread reloads the map and re-reads the clamp from
+///   them), and `spool->view` is published; `live_scene` is dropped. Live: on returning,
+///   `spool->live_epoch_ns` becomes now and `live_view->resetRoundsAbove(<the spooled view's
+///   round_epoch>)` (so the renderer always sees a new epoch at the switch and drops the spooled
+///   trails); the PlaybackView is
 ///   `{true, "live", reader start, head, head, 100, false, viewerAt(head), live, at live}` while
 ///   `watching` with a reader, inactive otherwise; `live_scene` is published with tape {1,
 ///   `spool->live_epoch_ns`} and `live_view` is published. The iteration's held sounds are

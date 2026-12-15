@@ -17,6 +17,7 @@
 #include "src/unbound/render/session_types.hpp"
 #include "src/unbound/replay/playback_clock.hpp"
 #include "src/unbound/replay/reader.hpp"
+#include "src/unbound/replay/round_sightings.hpp"
 #include "src/unbound/session/replay_rounds.hpp"
 #include "src/unbound/session/session_view.hpp"
 #include "src/unbound/session/spool_state.hpp"
@@ -133,7 +134,19 @@ class SpoolPublisher {
     /// \detail In order:
     ///   1. The world is `reader.worldAt(p)`, with `constraint` from the latest k_session_info and
     ///      `friendly_fire` from the latest k_sim_rules among `reader.convergentAt(p)`
-    ///      (neither rides a world record). Every agent and projectile that was in the previously
+    ///      (neither rides a world record). Rounds step, only when this publish decoded its world
+    ///      (a failed decode keeps the previous world): (a) when `jumped`, the speed is negative,
+    ///      or the world tick is earlier than the last one observed since the last reset, the
+    ///      round queue (ReplayRoundQueue) and its read position are reset; (b) at a positive
+    ///      speed (paused included) the queue notes the decoded world (`noteWorld`), then reads
+    ///      the `k_game_events` of `oneShotsBetween(from, to)`, with `to` = min(p +
+    ///      k_replay_round_lookahead_ns, clock.end()) and `from` = the end of the last read, or
+    ///      p - k_replay_round_backscan_ns when nothing was read since the last reset or
+    ///      construction; it reads only when from < to, through `addEvents(decodeGameEvents(..),
+    ///      world.agents)`, and skips undecodable batches; then `applyGhosts(&world, sightings)`,
+    ///      so a non-beam round a world holds late or never flies from its muzzle. (c) The
+    ///      prev-position chaining below sees the ghosts like every other projectile. Every agent
+    ///      and projectile that was in the previously
     ///      published world under the same id gets `prev_position` = its previously published
     ///      position, unless `jumped` (or nothing was published since construction or `reset`);
     ///      otherwise `prev_position` = `position`. A world that fails to decode keeps the
@@ -168,27 +181,28 @@ class SpoolPublisher {
     ///      (always published to `scene_queue`): `collectSoundScene(world, tape, now_ns)` with its
     ///      loops emptied while `clock.paused()`.
     ///   4. Trails: `resetRounds()` when `jumped`, the speed is negative, or the world tick is
-    ///      earlier than the last one observed since the last reset (the beam queue is reset with
-    ///      it); otherwise `observeRounds(world)`, then the beam queue (ReplayRoundQueue) notes the
-    ///      world, and, when a previous position is remembered and p is greater than it, reads the
-    ///      `k_game_events` of `oneShotsBetween(from, min(p + k_replay_round_lookahead_ns,
-    ///      clock.end()))`, with `from` the later of the previous position and the end of the last
-    ///      read. Undecodable batches are skipped. It then adds `takeDue(world.tick)` through
-    ///      `addEndedRounds`, so a beam round no world record held is drawn as ended at its own end
-    ///      tick, from its fire position.
+    ///      earlier than the last one observed since the last reset; otherwise
+    ///      `observeRounds(world)` (the world with its ghosts), then the queue's
+    ///      `takeDue(world.tick)` through `addEndedRounds` when non-empty, so a beam round no world
+    ///      record held is drawn as ended at its own end tick, from its fire position.
     ///   5. `setReplayPlayback({true, file_name, clock.start(), clock.end(), p, percent, paused,
     ///      viewerAt(p), live, at_live})`.
     /// \pre `reader.hasWorld()`; the pointers are non-null.
     void publish(replay::ReplayReader& reader, replay::PlaybackClock const& clock, bool jumped,
                  bool live, bool at_live, std::string const& file_name, std::int64_t now_ns,
-                 SessionViewBuilder* view, SoundQueue* sound_queue, SoundSceneQueue* scene_queue);
+                 SessionViewBuilder* view, SoundQueue* sound_queue, SoundSceneQueue* scene_queue,
+                 replay::RoundSightings const* sightings = nullptr);
     /// \brief Forgets the previously published world and position, the last observed world
     ///   tick, the remembered agent positions, the tape epoch and direction, the decode-failure
-    ///   state, and the beam queue and its read position, as if default-constructed (the next
+    ///   state, and the round queue and its read position, as if default-constructed (the next
     ///   publish has no prev_position continuity and pushes no sounds).
     void reset();
 
    private:
+    /// \brief publish's rounds step (a) and (b) on the freshly decoded `world`.
+    void applyRoundGhosts(replay::ReplayReader& reader, replay::PlaybackClock const& clock,
+                          bool jumped, replay::RoundSightings const* sightings, WorldState* world);
+
     std::optional<WorldState> m_previous_world;
     std::optional<NanosecondI64> m_previous_position;
     std::optional<TickPoint> m_last_observed_tick;
@@ -196,8 +210,8 @@ class SpoolPublisher {
     bool m_decode_failing = false;
     std::optional<std::int64_t> m_epoch_ns;
     std::optional<bool> m_forward;
-    ReplayRoundQueue m_beams;
-    std::optional<NanosecondI64> m_beam_scanned_to;
+    ReplayRoundQueue m_rounds;
+    std::optional<NanosecondI64> m_rounds_read_to;
 };
 
 /// \brief Holds a live thread's sounds of one iteration until that iteration's spool state is
