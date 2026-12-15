@@ -1031,6 +1031,7 @@ def _rounded(structure):
 
 
 # ISSUE 26-11-23-07 Decide: Drydock's central hull stays a stepped voxel shell
+# ISSUE 26-12-15-25 TA classic conversions without --style-from get the default olive terrain and sun
 def _convert(args):
     """\\brief Runs every conversion rule for parsed CLI `args`; returns the summary line.
     \\throws ValueError (and KeyError, OSError, TypeError, IndexError on a malformed bundle) on any

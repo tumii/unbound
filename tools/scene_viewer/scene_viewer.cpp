@@ -447,6 +447,7 @@ int main(int argc, char** argv) {
     // The map's own flag-stand objectives plus one synthetic stand per `k_home` flag
     // `buildSceneSetup` seeded (--flags): the disc/socket still draw on the flat scene, which has
     // no real map objectives of its own.
+    // ISSUE 26-12-15-27 Scene viewer draws no flag stand on classic maps
     std::vector<unbound::MapObjective> scene_flag_stands = flagStandObjectives(map);
     for (unbound::FlagState const& f : world.flags) {
         if (f.live.phase != unbound::FlagPhase::k_home) continue;
