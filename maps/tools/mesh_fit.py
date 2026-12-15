@@ -256,7 +256,8 @@ def _fit_tile(key):
     keep_open = frozenset(interior_fit.flag_space_cells(sh, points))
     opened = interior_fit.open_flag_space(sh, points)
     fit_sh = InteriorShell(bsp, VoxelGrid(origin, dims, 1, bytearray(count)), opened.shell)
-    pieces, _dropped = interior_fit.fit_pieces(fit_sh, True, keep_open, keep_all_groups=True)
+    pieces, _dropped = interior_fit.fit_pieces(fit_sh, True, keep_open, keep_all_groups=True,
+                                                raster_judge=True)
     x0, y0 = core
     return [p for p in pieces if x0 <= p.centre[0] < x0 + TILE_CORE_M
             and y0 <= p.centre[1] < y0 + TILE_CORE_M]
@@ -287,14 +288,17 @@ def fit_world(groups, flag_points, open_boxes=(), open_cell=None):
     - The bounds are (least cell, greatest cell + 1). keep_open = flag_space_cells and the shell
       = open_flag_space for the flag points inside the grid's x/y extent.
     - The fit runs on InteriorShell(bsp, an all-zero raw grid, that shell) with
-      fit_pieces(..., True, keep_open, keep_all_groups=True). The all-zero raw grid makes
+      fit_pieces(..., True, keep_open, keep_all_groups=True, raster_judge=True). The all-zero raw grid makes
       shell_solid read the shell for pool boxes.
     - The tile keeps the pieces whose centre (x, y) lies in its core.
     Tiles run in a process pool of min(os.cpu_count(), tile count) workers (fork start method)
     in increasing (tx, ty), and the output follows that order, then fit_pieces' order. It does
     not depend on the worker count. So an axis-aligned 10 x 6 x 4 m box mesh, alone, gives
     exactly one box piece within 0.25 m of its half extents, also when it straddles a core edge;
-    turned 45° about z, it gives one box with yaw 45 (mod 90). No piece holds the centre of a
+    turned 45° about z, it gives one box with yaw 45 (mod 90). A solid box mesh 20 m x T x 6 m,
+    T in 2..4 m, turned by 15°, 30° or 60° about z, alone, gives exactly one box piece with yaw
+    within 0.5° of the turn (mod 90) and half extents within 0.5 m of the true ones (horizontal
+    halves compared sorted). No piece holds the centre of a
     keep_open cell (fit_pieces' rule)."""
     groups = [list(g) for g in groups]
     solid = set()
