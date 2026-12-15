@@ -20,11 +20,14 @@
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/replay/replay_codec.hpp"
 #include "src/unbound/replay/replay_format.hpp"
+#include "src/unbound/replay/round_sightings.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "unbound/common/file_kinds.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/common/vec3.hpp"
 #include "unbound/kinematics/tuning.hpp"
+#include "unbound/state/projectile.hpp"
 #include "unbound/state/world.hpp"
 #include "unbound/test_support/quantity_matchers.hpp"
 
@@ -653,6 +656,78 @@ TEST(RecordingSessionLiveTest, ClearLiveWhenOffDoesNothing) {
     serverTicks(session, 2);
     session.clearLive();
     EXPECT_EQ(session.liveReader(), nullptr);
+}
+
+// --- RecordingSession: live round sightings -----------------------------------------------------
+
+constexpr std::uint64_t k_late_round = 41;
+
+// worldAt(n) at tick n, holding k_late_round spawned two ticks earlier.
+WorldState worldWithLateRound(std::int64_t n) {
+    WorldState w = worldAt(n);
+    w.tick = tickFromNanos(n * k_physics_tick_ns);
+    ProjectileState p;
+    p.spawn.id = k_late_round;
+    p.spawn.spawn_timestamp = tickFromNanos((n - 2) * k_physics_tick_ns);
+    p.live.position = Vec3Point<ExactLength>{1000 * mm, 2000 * mm, 3000 * mm};
+    p.live.prev_position = p.live.position;
+    w.projectiles.push_back(p);
+    return w;
+}
+
+TEST(RecordingSessionLiveSightingsTest, AServerTickWorldsLateRoundIsSightedUntilClearLive) {
+    fs::path const dir = scratch();
+    RecordingSession session(Role::k_server, liveIn(dir));
+    session.beginMap("cave", k_now);
+    serverTicks(session, 2);
+    EXPECT_FALSE(session.liveSightings().find(k_late_round).has_value());
+    session.serverTick(worldWithLateRound(10), nullptr, {});
+    std::optional<RoundSighting> const s = session.liveSightings().find(k_late_round);
+    ASSERT_TRUE(s.has_value());
+    EXPECT_EQ(s->tick, tickFromNanos(10 * k_physics_tick_ns));
+    EXPECT_QUANTITY_EQ(1000 * mm, s->position.x);
+    EXPECT_QUANTITY_EQ(2000 * mm, s->position.y);
+    EXPECT_QUANTITY_EQ(3000 * mm, s->position.z);
+    session.clearLive();
+    EXPECT_FALSE(session.liveSightings().find(k_late_round).has_value());
+}
+
+TEST(RecordingSessionLiveSightingsTest, AClientWorldsLateRoundIsSightedUntilClearLive) {
+    fs::path const dir = scratch();
+    RecordingSession session(Role::k_client, liveIn(dir));
+    session.beginMap("cave", k_now);
+    session.clientWorld(worldAt(0));
+    session.clientTick();
+    session.clientWorld(worldWithLateRound(10));
+    std::optional<RoundSighting> const s = session.liveSightings().find(k_late_round);
+    ASSERT_TRUE(s.has_value());
+    EXPECT_EQ(s->tick, tickFromNanos(10 * k_physics_tick_ns));
+    EXPECT_QUANTITY_EQ(1000 * mm, s->position.x);
+    session.clearLive();
+    EXPECT_FALSE(session.liveSightings().find(k_late_round).has_value());
+}
+
+TEST(RecordingSessionLiveSightingsTest, ANewStemClearsThem) {
+    fs::path const dir = scratch();
+    RecordingSession session(Role::k_server, liveIn(dir));
+    session.beginMap("cave", k_now);
+    session.serverTick(worldWithLateRound(10), nullptr, {});
+    ASSERT_TRUE(session.liveSightings().find(k_late_round).has_value());
+    session.beginMap("testbed", k_now + 10);
+    EXPECT_FALSE(session.liveSightings().find(k_late_round).has_value());
+}
+
+TEST(RecordingSessionLiveSightingsTest, WithTheLiveBufferOffNothingIsEverSighted) {
+    fs::path const dir = scratch();
+    RecordingSession server(Role::k_server, settingsIn(dir));
+    server.beginMap("cave", k_now);
+    server.serverTick(worldWithLateRound(10), nullptr, {});
+    EXPECT_FALSE(server.liveSightings().find(k_late_round).has_value());
+
+    RecordingSession client(Role::k_client, settingsIn(dir));
+    client.beginMap("cave", k_now);
+    client.clientWorld(worldWithLateRound(10));
+    EXPECT_FALSE(client.liveSightings().find(k_late_round).has_value());
 }
 
 // --- RecordingSession: restartMap and liveClears ------------------------------------------------
