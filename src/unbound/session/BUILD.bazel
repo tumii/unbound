@@ -299,9 +299,9 @@ cc_test(
 )
 
 cc_library(
-    name = "replay_beams",
-    srcs = ["replay_beams.cpp"],
-    hdrs = ["replay_beams.hpp"],
+    name = "replay_rounds",
+    srcs = ["replay_rounds.cpp"],
+    hdrs = ["replay_rounds.hpp"],
     visibility = ["//visibility:public"],
     deps = [
         "//src/unbound/net:game_events",
@@ -314,10 +314,10 @@ cc_library(
 )
 
 cc_test(
-    name = "replay_beams_test",
-    srcs = ["replay_beams_test.cc"],
+    name = "replay_rounds_test",
+    srcs = ["replay_rounds_test.cc"],
     deps = [
-        ":replay_beams",
+        ":replay_rounds",
         "//src/unbound/net:game_events",
         "//unbound/common:units",
         "//unbound/common:vec3",
@@ -353,7 +353,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//unbound/common:file_kinds",
-        ":replay_beams",
+        ":replay_rounds",
         ":session_view",
         ":sound_feed",
         ":spool_state",

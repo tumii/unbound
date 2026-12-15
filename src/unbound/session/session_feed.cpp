@@ -391,7 +391,7 @@ void SpoolPublisher::publish(replay::ReplayReader& reader, replay::PlaybackClock
         m_beams.noteWorld(world);
         if (m_previous_position && position > *m_previous_position) {
             NanosecondI64 const scan_to =
-                std::min(position + k_replay_beam_lookahead_ns * ns, clock.end());
+                std::min(position + k_replay_round_lookahead_ns * ns, clock.end());
             NanosecondI64 const scan_from =
                 std::max(m_beam_scanned_to.value_or(*m_previous_position), *m_previous_position);
             if (scan_to > scan_from) {

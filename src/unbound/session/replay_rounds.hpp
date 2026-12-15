@@ -17,11 +17,11 @@ namespace unbound {
 /// \brief How far ahead of the playback position SpoolPublisher reads a replay's game events to
 ///   rebuild beam rounds (1 s): more than a client recording's input lead plus round trip, the
 ///   delay between a shot in the presented world and the arrival of its events.
-inline constexpr std::int64_t k_replay_beam_lookahead_ns = 1'000'000'000;
+inline constexpr std::int64_t k_replay_round_lookahead_ns = 1'000'000'000;
 
 /// \brief Rebuilds the beam rounds of a replay from its recorded game events, for the rounds no
 ///   world record held. Not thread-safe; one per publisher.
-class ReplayBeamQueue {
+class ReplayRoundQueue {
    public:
     /// \brief Takes one decoded `k_game_events` batch, in event order.
     /// \detail A `k_fire` whose body is a beam kind

@@ -17,7 +17,7 @@
 #include "src/unbound/render/session_types.hpp"
 #include "src/unbound/replay/playback_clock.hpp"
 #include "src/unbound/replay/reader.hpp"
-#include "src/unbound/session/replay_beams.hpp"
+#include "src/unbound/session/replay_rounds.hpp"
 #include "src/unbound/session/session_view.hpp"
 #include "src/unbound/session/spool_state.hpp"
 #include "src/unbound/shell/playback_command.hpp"
@@ -169,9 +169,9 @@ class SpoolPublisher {
     ///      loops emptied while `clock.paused()`.
     ///   4. Trails: `resetRounds()` when `jumped`, the speed is negative, or the world tick is
     ///      earlier than the last one observed since the last reset (the beam queue is reset with
-    ///      it); otherwise `observeRounds(world)`, then the beam queue (ReplayBeamQueue) notes the
+    ///      it); otherwise `observeRounds(world)`, then the beam queue (ReplayRoundQueue) notes the
     ///      world, and, when a previous position is remembered and p is greater than it, reads the
-    ///      `k_game_events` of `oneShotsBetween(from, min(p + k_replay_beam_lookahead_ns,
+    ///      `k_game_events` of `oneShotsBetween(from, min(p + k_replay_round_lookahead_ns,
     ///      clock.end()))`, with `from` the later of the previous position and the end of the last
     ///      read. Undecodable batches are skipped. It then adds `takeDue(world.tick)` through
     ///      `addEndedRounds`, so a beam round no world record held is drawn as ended at its own end
@@ -196,7 +196,7 @@ class SpoolPublisher {
     bool m_decode_failing = false;
     std::optional<std::int64_t> m_epoch_ns;
     std::optional<bool> m_forward;
-    ReplayBeamQueue m_beams;
+    ReplayRoundQueue m_beams;
     std::optional<NanosecondI64> m_beam_scanned_to;
 };
 

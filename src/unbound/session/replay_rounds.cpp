@@ -1,6 +1,6 @@
 /// \copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
-#include "src/unbound/session/replay_beams.hpp"
+#include "src/unbound/session/replay_rounds.hpp"
 
 #include <algorithm>
 #include <utility>
@@ -11,8 +11,8 @@
 
 namespace unbound {
 
-void ReplayBeamQueue::addEvents(std::span<NetGameEvent const> events,
-                                std::span<PlayerState const> agents) {
+void ReplayRoundQueue::addEvents(std::span<NetGameEvent const> events,
+                                 std::span<PlayerState const> agents) {
     for (NetGameEvent const& event : events) {
         if (event.kind == NetEventKind::k_fire) {
             if (isBeamProjectile(weapon::projectile(event.weapon))) {
@@ -35,13 +35,13 @@ void ReplayBeamQueue::addEvents(std::span<NetGameEvent const> events,
     }
 }
 
-void ReplayBeamQueue::noteWorld(WorldState const& world) {
+void ReplayRoundQueue::noteWorld(WorldState const& world) {
     for (ProjectileState const& projectile : world.projectiles) {
         m_seen.insert_or_assign(projectile.spawn.id, world.tick);
     }
 }
 
-std::vector<EndedRound> ReplayBeamQueue::takeDue(TickPoint tick) {
+std::vector<EndedRound> ReplayRoundQueue::takeDue(TickPoint tick) {
     std::vector<EndedRound> due;
     std::vector<EndedRound> kept;
     for (EndedRound const& round : m_queued) {
@@ -66,7 +66,7 @@ std::vector<EndedRound> ReplayBeamQueue::takeDue(TickPoint tick) {
     return due;
 }
 
-void ReplayBeamQueue::reset() {
+void ReplayRoundQueue::reset() {
     m_fires.clear();
     m_queued.clear();
     m_seen.clear();
