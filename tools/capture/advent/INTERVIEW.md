@@ -69,7 +69,7 @@ length = logo_ms + Q + A + ad_ms − 3 · fade_ms = 5100 + Q + A     (series tim
 
 `ceil50` rounds up to a multiple of 50 ms (a whole number of frames at 60 fps); `wav_ms = floor(frames · 1000 / rate)`.
 The speech of each segment starts 600 ms in, after the fade through black.
-Both segments' audio is normalised to −16 LUFS with a −1.5 dBTP ceiling, so the interviewer and the developer play at the same loudness.
+Both segments' audio is normalised by two loudnorm passes (measure, then apply the measured values) to −16 LUFS with a −1.5 dBTP ceiling, so the interviewer and the developer play at the same loudness.
 
 | NN | `logo_from` | question wav | Q | answer wav | max until | A | length |
 |---|---|---|---|---|---|---|---|

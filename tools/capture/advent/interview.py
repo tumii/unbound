@@ -540,26 +540,59 @@ def _git_path(args):
     return pathlib.Path(result.stdout.strip())
 
 
-def _audio_chain():
-    r"""\brief The ffmpeg filter graph that delays input 1's audio by LEAD_MS and normalises it."""
-    return (f"[1:a]aresample=48000,aformat=channel_layouts=stereo,"
-            f"adelay={LEAD_MS}:all=1,apad,loudnorm=I=-16:TP=-1.5:LRA=11,aresample=48000[a]")
+_PREPARE = "aresample=48000,aformat=channel_layouts=stereo"
+_LOUDNORM = "loudnorm=I=-16:TP=-1.5:LRA=11"
 
 
-def _question_command(card, wav, length_ms, out):
+def _measure_loudness(wav):
+    r"""\brief The first loudnorm pass over `wav`: the dict loudnorm prints (input_i, input_tp,
+    input_lra, input_thresh, target_offset, ...), or None after printing "interview: ffmpeg
+    failed" (and ffmpeg's stderr) when ffmpeg fails or prints no such dict."""
+    command = ["ffmpeg", "-hide_banner", "-nostats", "-i", str(wav), "-af",
+               f"{_PREPARE},{_LOUDNORM}:print_format=json", "-f", "null", "-"]
+    result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                            check=False)
+    text = result.stderr.decode(errors="replace") if isinstance(result.stderr, bytes) else (
+        result.stderr or "")
+    measured = None
+    start, end = text.rfind("{"), text.rfind("}")
+    if result.returncode == 0 and 0 <= start < end:
+        try:
+            measured = json.loads(text[start:end + 1])
+        except json.JSONDecodeError:
+            measured = None
+    keys = ("input_i", "input_tp", "input_lra", "input_thresh", "target_offset")
+    if not isinstance(measured, dict) or any(k not in measured for k in keys):
+        sys.stderr.write(text)
+        print("interview: ffmpeg failed")
+        return None
+    return measured
+
+
+def _audio_chain(measured):
+    r"""\brief The ffmpeg filter graph of a segment: input 1's audio brought to -16 LUFS
+    integrated with a -1.5 dBTP ceiling by loudnorm's second pass over the first pass's
+    `measured` values, then delayed by LEAD_MS and padded with silence."""
+    second = (f"{_LOUDNORM}:measured_I={measured['input_i']}:measured_TP={measured['input_tp']}"
+              f":measured_LRA={measured['input_lra']}:measured_thresh={measured['input_thresh']}"
+              f":offset={measured['target_offset']}:linear=true")
+    return f"[1:a]{_PREPARE},{second},aresample=48000,adelay={LEAD_MS}:all=1,apad[a]"
+
+
+def _question_command(card, wav, measured, length_ms, out):
     r"""\brief The ffmpeg argv of the question segment: the card held length_ms with the speech."""
     fps = str(assemble.OUTPUT["fps"])
     return ["ffmpeg", "-y", "-loglevel", "error", "-loop", "1", "-framerate", fps, "-i",
-            str(card), "-i", str(wav), "-filter_complex", _audio_chain(), "-map", "0:v",
+            str(card), "-i", str(wav), "-filter_complex", _audio_chain(measured), "-map", "0:v",
             "-map", "[a]", "-t", f"{length_ms / 1000:.3f}", "-c:v", "libx264", "-crf",
             str(assemble.OUTPUT["crf"]), "-pix_fmt", "yuv420p", "-r", fps, "-c:a", "aac",
             "-b:a", "192k", str(out)]
 
 
-def _answer_command(frames, wav, length_ms, out):
+def _answer_command(frames, wav, measured, length_ms, out):
     r"""\brief The ffmpeg argv of the answer segment from the numbered frames in `frames`."""
     return ["ffmpeg", "-y", "-loglevel", "error", "-framerate", str(assemble.OUTPUT["fps"]),
-            "-i", f"{frames}/frame_%05d.png", "-i", str(wav), "-filter_complex", _audio_chain(),
+            "-i", f"{frames}/frame_%05d.png", "-i", str(wav), "-filter_complex", _audio_chain(measured),
             "-map", "0:v", "-map", "[a]", "-t", f"{length_ms / 1000:.3f}", "-c:v", "libx264",
             "-crf", str(assemble.OUTPUT["crf"]), "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a",
             "192k", str(out)]
@@ -590,7 +623,7 @@ def _frame_document(k):
     return digest
 
 
-def _render_answer(interview, length_ms, wav, out):
+def _render_answer(interview, length_ms, wav, measured, out):
     r"""\brief Renders the answer frames into a temporary directory and encodes answer.mp4;
     returns True on success.
     \detail The documents are built in a pool of os.cpu_count() processes (building one takes
@@ -627,7 +660,7 @@ def _render_answer(interview, length_ms, wav, out):
         for k, digest in enumerate(digests):
             if first[digest] != k:
                 os.link(frames / f"frame_{first[digest]:05d}.png", frames / f"frame_{k:05d}.png")
-        return _run_tool("ffmpeg", _answer_command(frames, wav, length_ms, out))
+        return _run_tool("ffmpeg", _answer_command(frames, wav, measured, length_ms, out))
 
 
 def main(argv):
@@ -648,14 +681,17 @@ def main(argv):
     then prints build_edit's list (json.dumps, indent 2) and returns 0, writing nothing.
     Renders into --work, in order, stopping at the first failure with "interview: <tool>
     failed", exit 1: logo_from.png and logo.png (make_logo_anim, as assemble does), card.png
-    (message_svg in QUESTION_COLOUR through rsvg-convert, the document on stdin), question.mp4
-    (ffmpeg), the answer frames (documents built in a pool of os.cpu_count() processes, each
+    (message_svg in QUESTION_COLOUR through rsvg-convert, the document on stdin), the loudness
+    of question.wav (ffmpeg, loudnorm's first pass with print_format=json, read from ffmpeg's
+    stderr; no such JSON counts as a failure), question.mp4 (ffmpeg), the loudness of
+    answer.wav (as for the question), the answer frames (documents built in a pool of os.cpu_count() processes, each
     distinct document rendered once by rsvg-convert, the SVG file as its last argument, in a
     pool of os.cpu_count() threads and hard-linked under every frame that shows it, in a
     temporary directory removed afterwards) and
     answer.mp4 (ffmpeg), ad.png (make_ad with series ad), assembly.json, then tools/clip_edit/
-    edit.py. Both ffmpeg calls start the speech at LEAD_MS, bring it to -16 LUFS integrated
-    with a -1.5 dBTP ceiling (loudnorm), cut the segment at its length and encode H.264 yuv420p
+    edit.py. Both segment ffmpeg calls bring the speech to -16 LUFS integrated with a -1.5 dBTP
+    ceiling (loudnorm's second pass over the measured values), start it at LEAD_MS, cut the
+    segment at its length and encode H.264 yuv420p
     at OUTPUT's fps and crf with AAC 192 kbit/s. Prints "interview: wrote <out>
     (<interview_length_ms> ms)" and returns 0.
     Exit 2 also for a bad command line ("usage: interview.py NN [--sections DIR] [--work DIR]
@@ -742,12 +778,18 @@ def main(argv):
         ("make_logo_anim", [py, logo_tool, "--still", assets["logo"]], None),
         ("rsvg-convert", ["rsvg-convert", "-w", str(width), "-h", str(height), "-o", str(card)],
          card_document),
-        ("ffmpeg", _question_command(card, question_wav, question_len, assets["question"]), None),
     ]
     for name, command, document in steps:
         if not _run_tool(name, command, document):
             return 1
-    if not _render_answer(interview, answer_len, answer_wav, assets["answer"]):
+    measured = _measure_loudness(question_wav)
+    if measured is None or not _run_tool(
+            "ffmpeg", _question_command(card, question_wav, measured, question_len,
+                                        assets["question"])):
+        return 1
+    measured = _measure_loudness(answer_wav)
+    if measured is None or not _render_answer(interview, answer_len, answer_wav, measured,
+                                              assets["answer"]):
         return 1
     ad = series["ad"]
     ad_command = [py, str(REPO / "tools/logo/make_ad.py"), assets["ad"], "--heading", ad["heading"]]
