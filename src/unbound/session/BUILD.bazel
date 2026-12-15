@@ -326,6 +326,8 @@ cc_test(
     deps = [
         ":replay_rounds",
         "//src/unbound/net:game_events",
+        "//src/unbound/replay:round_backfill",
+        "//src/unbound/replay:round_sightings",
         "//unbound/common:units",
         "//unbound/common:vec3",
         "//unbound/common:weapon",

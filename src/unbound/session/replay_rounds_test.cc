@@ -8,6 +8,8 @@
 #include <vector>
 
 #include "src/unbound/net/game_events.hpp"
+#include "src/unbound/replay/round_backfill.hpp"
+#include "src/unbound/replay/round_sightings.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/common/weapon/projectile_properties.hpp"
@@ -329,6 +331,380 @@ TEST(ReplayRoundQueueTest, AFireWithinTheRetentionStillMatchesItsEnd) {
     std::vector<NetGameEvent> const ends{end(7, later, at(1, 0, 0))};
     q.addEvents(ends, {});
     EXPECT_EQ(q.takeDue(tickAt(later)).size(), 1u);
+}
+
+// --- Non-beam rounds: applyGhosts ---------------------------------------------------------------
+
+constexpr weapon::WeaponType k_round_weapon = weapon::WeaponType::k_disc_launcher_m;
+constexpr std::int64_t k_fire_tick = 10;
+constexpr std::int64_t k_end_tick = 14;
+
+/// The first weapon whose round body is `type`, or k_none.
+weapon::WeaponType weaponFiring(weapon::ProjectileType type) {
+    for (auto i = 1; i < static_cast<int>(weapon::WeaponType::k_count); ++i) {
+        auto const w = static_cast<weapon::WeaponType>(i);
+        if (weapon::projectile(w) == type) return w;
+    }
+    return weapon::WeaponType::k_none;
+}
+
+NetGameEvent roundFire(std::uint64_t id, std::int64_t tick, Vec3Point<ExactLength> pos,
+                       std::uint64_t owner = 3, weapon::WeaponType w = k_round_weapon) {
+    return fire(id, tick, pos, owner, w);
+}
+
+NetGameEvent roundEnd(std::uint64_t id, std::int64_t tick, Vec3Point<ExactLength> pos,
+                      NetEventKind kind = NetEventKind::k_despawn) {
+    return end(id, tick, pos, kind, 3, k_round_weapon);
+}
+
+WorldState emptyWorldAt(TickPoint tick) {
+    WorldState w;
+    w.tick = tick;
+    return w;
+}
+
+WorldState emptyWorldAtTick(std::int64_t tick) { return emptyWorldAt(tickAt(tick)); }
+
+std::vector<ProjectileState const*> withId(WorldState const& w, std::uint64_t id) {
+    std::vector<ProjectileState const*> out;
+    for (ProjectileState const& p : w.projectiles) {
+        if (p.spawn.id == id) out.push_back(&p);
+    }
+    return out;
+}
+
+/// A queue that knows disc round 7 fired by agent 3 (team 2) at tick 10 from the origin and,
+/// unless `with_end` is false, despawned at tick 14 at (4000, 0, 0).
+ReplayRoundQueue roundQueue(bool with_end = true) {
+    ReplayRoundQueue q;
+    std::vector<PlayerState> const agents{agent(3, 2)};
+    std::vector<NetGameEvent> batch{roundFire(7, k_fire_tick, at(0, 0, 0))};
+    if (with_end) batch.push_back(roundEnd(7, k_end_tick, at(4000, 0, 0)));
+    q.addEvents(batch, agents);
+    return q;
+}
+
+/// A RoundSightings that sighted round `id` (spawned at `spawn_tick`) at `tick`, at `pos`.
+replay::RoundSightings sightedAt(std::uint64_t id, std::int64_t spawn_tick, std::int64_t tick,
+                                 Vec3Point<ExactLength> pos) {
+    replay::RoundSightings s;
+    WorldState w = emptyWorldAtTick(tick);
+    ProjectileState p;
+    p.spawn.id = id;
+    p.spawn.spawn_timestamp = tickAt(spawn_tick);
+    p.live.position = pos;
+    w.projectiles.push_back(p);
+    s.observe(w);
+    return s;
+}
+
+TEST(ReplayRoundQueueGhostTest, AFireWithoutAnyAnchorChangesNothing) {
+    ReplayRoundQueue q = roundQueue(/*with_end=*/false);
+    replay::RoundSightings const unrelated = sightedAt(8, k_fire_tick, 12, at(5, 5, 5));
+    for (replay::RoundSightings const* s :
+         {static_cast<replay::RoundSightings const*>(nullptr), &unrelated}) {
+        WorldState w = worldHoldingAt(99, 12);
+        q.applyGhosts(&w, s);
+        ASSERT_EQ(w.projectiles.size(), 1u);
+        EXPECT_EQ(w.projectiles[0].spawn.id, 99u);
+    }
+}
+
+TEST(ReplayRoundQueueGhostTest, BeforeItsFireTheWorldIsUnchanged) {
+    ReplayRoundQueue q = roundQueue();
+    WorldState w = emptyWorldAtTick(k_fire_tick - 1);
+    q.applyGhosts(&w, nullptr);
+    EXPECT_TRUE(w.projectiles.empty());
+}
+
+TEST(ReplayRoundQueueGhostTest, AtItsFireTickOneCopySitsAtTheMuzzle) {
+    ReplayRoundQueue q = roundQueue();
+    WorldState w = emptyWorldAtTick(k_fire_tick);
+    q.applyGhosts(&w, nullptr);
+    ASSERT_EQ(w.projectiles.size(), 1u);
+    EXPECT_EQ(w.projectiles[0].spawn.id, 7u);
+    expectSamePoint(at(0, 0, 0), w.projectiles[0].live.position);
+    EXPECT_FALSE(w.projectiles[0].live.should_despawn);
+}
+
+TEST(ReplayRoundQueueGhostTest, InFlightTheCopyIsOnTheChordWithTheFiresIdentity) {
+    ReplayRoundQueue q = roundQueue();
+    WorldState w = emptyWorldAtTick(12);  // halfway from tick 10 to tick 14
+    q.applyGhosts(&w, nullptr);
+    ASSERT_EQ(w.projectiles.size(), 1u);
+    ProjectileState const& p = w.projectiles[0];
+    EXPECT_EQ(p.spawn.id, 7u);
+    EXPECT_EQ(p.spawn.owner, 3u);
+    EXPECT_EQ(p.spawn.owner_team, 2);
+    EXPECT_EQ(p.spawn.weapon, k_round_weapon);
+    EXPECT_EQ(p.spawn.spawn_timestamp, tickAt(k_fire_tick));
+    expectSamePoint(at(0, 0, 0), p.spawn.origin);
+    expectSamePoint(at(2000, 0, 0), p.live.position);
+    expectSamePoint(p.live.position, p.live.prev_position);
+    // (4000 mm - 0) over 4 ticks.
+    ExactSpeed const vx = ExactSpeed{(4000 * 1'000'000'000LL) / (4 * k_physics_tick_ns) * (mm / s)};
+    EXPECT_QUANTITY_EQ(vx, p.live.velocity.x);
+    EXPECT_QUANTITY_EQ(ExactSpeed{0 * (mm / s)}, p.live.velocity.y);
+    EXPECT_QUANTITY_EQ(ExactSpeed{0 * (mm / s)}, p.live.velocity.z);
+    EXPECT_EQ(p.live.motion, ProjectileMotion::k_free);
+    EXPECT_FALSE(p.live.should_despawn);
+}
+
+TEST(ReplayRoundQueueGhostTest, AtItsEndADespawningCopyAtTheEndIsAppendedOnce) {
+    ReplayRoundQueue q = roundQueue();
+    WorldState w = emptyWorldAtTick(k_end_tick);
+    q.applyGhosts(&w, nullptr);
+    ASSERT_EQ(w.projectiles.size(), 1u);
+    EXPECT_EQ(w.projectiles[0].spawn.id, 7u);
+    expectSamePoint(at(4000, 0, 0), w.projectiles[0].live.position);
+    expectSamePoint(at(4000, 0, 0), w.projectiles[0].live.prev_position);
+    expectSamePoint(at(0, 0, 0), w.projectiles[0].spawn.origin);
+    EXPECT_TRUE(w.projectiles[0].live.should_despawn);
+
+    WorldState again = emptyWorldAtTick(k_end_tick);
+    q.applyGhosts(&again, nullptr);
+    EXPECT_TRUE(again.projectiles.empty()) << "the same tick again";
+    WorldState later = emptyWorldAt(
+        tickFromNanos((k_end_tick * k_physics_tick_ns) + k_replay_round_end_window_ns - 1));
+    q.applyGhosts(&later, nullptr);
+    EXPECT_TRUE(later.projectiles.empty()) << "later within the window";
+}
+
+TEST(ReplayRoundQueueGhostTest, AFirstFrameAtOrPastTheEndWindowShowsNothing) {
+    ReplayRoundQueue q = roundQueue();
+    WorldState w = emptyWorldAt(
+        tickFromNanos((k_end_tick * k_physics_tick_ns) + k_replay_round_end_window_ns));
+    q.applyGhosts(&w, nullptr);
+    EXPECT_TRUE(w.projectiles.empty());
+}
+
+TEST(ReplayRoundQueueGhostTest, WithinTheEndWindowAWorldHoldingTheRoundIsLeftAlone) {
+    ReplayRoundQueue q = roundQueue();
+    WorldState w = worldHoldingAt(7, k_end_tick);
+    w.projectiles[0].live.position = at(3900, 0, 0);
+    q.applyGhosts(&w, nullptr);
+    ASSERT_EQ(w.projectiles.size(), 1u);
+    expectSamePoint(at(3900, 0, 0), w.projectiles[0].live.position);
+    EXPECT_FALSE(w.projectiles[0].live.should_despawn);
+}
+
+TEST(ReplayRoundQueueGhostTest, AnEndNotAfterItsFireIsNoAnchor) {
+    for (std::int64_t const te : {k_fire_tick, k_fire_tick - 1}) {
+        ReplayRoundQueue q;
+        std::vector<NetGameEvent> const batch{roundFire(7, k_fire_tick, at(0, 0, 0)),
+                                              roundEnd(7, te, at(4000, 0, 0))};
+        q.addEvents(batch, {});
+        for (std::int64_t x : {k_fire_tick, k_fire_tick + 1}) {
+            WorldState w = emptyWorldAtTick(x);
+            q.applyGhosts(&w, nullptr);
+            EXPECT_TRUE(w.projectiles.empty()) << "end " << te << " frame " << x;
+        }
+    }
+}
+
+TEST(ReplayRoundQueueGhostTest, AnEndBeforeItsFireLeavesTheRoundOpenForALaterEnd) {
+    ReplayRoundQueue q;
+    std::vector<NetGameEvent> const batch{roundFire(7, k_fire_tick, at(0, 0, 0)),
+                                          roundEnd(7, k_fire_tick - 2, at(-50, 0, 0)),
+                                          roundEnd(7, k_end_tick, at(4000, 0, 0))};
+    q.addEvents(batch, {});
+    WorldState w = emptyWorldAtTick(12);
+    q.applyGhosts(&w, nullptr);
+    ASSERT_EQ(w.projectiles.size(), 1u);
+    expectSamePoint(at(2000, 0, 0), w.projectiles[0].live.position);
+}
+
+TEST(ReplayRoundQueueGhostTest, AnExplosionEndsARoundLikeADespawn) {
+    ReplayRoundQueue q;
+    std::vector<NetGameEvent> const batch{
+        roundFire(7, k_fire_tick, at(0, 0, 0)),
+        roundEnd(7, k_end_tick, at(4000, 0, 0), NetEventKind::k_explosion)};
+    q.addEvents(batch, {});
+    WorldState w = emptyWorldAtTick(12);
+    q.applyGhosts(&w, nullptr);
+    ASSERT_EQ(w.projectiles.size(), 1u);
+    expectSamePoint(at(2000, 0, 0), w.projectiles[0].live.position);
+}
+
+TEST(ReplayRoundQueueGhostTest, ASightingAnchorPutsOneCopyOnTheChordToTheSighting) {
+    ReplayRoundQueue q = roundQueue(/*with_end=*/false);
+    replay::RoundSightings const s = sightedAt(7, k_fire_tick, 13, at(3000, 300, -600));
+    WorldState w = worldHoldingAt(7, 11);  // a copy the world already holds is replaced
+    w.projectiles.push_back(w.projectiles[0]);
+    w.projectiles[0].live.position = at(77, 77, 77);
+    q.applyGhosts(&w, &s);
+    std::vector<ProjectileState const*> const r = withId(w, 7);
+    ASSERT_EQ(r.size(), 1u);
+    expectSamePoint(at(1000, 100, -200), r[0]->live.position);
+    EXPECT_EQ(r[0]->spawn.spawn_timestamp, tickAt(k_fire_tick));
+    expectSamePoint(at(0, 0, 0), r[0]->spawn.origin);
+}
+
+TEST(ReplayRoundQueueGhostTest, FromTheSightingOnTheWorldIsUnchangedEvenWithAnEnd) {
+    ReplayRoundQueue q = roundQueue();
+    replay::RoundSightings const s = sightedAt(7, k_fire_tick, 12, at(2000, 0, 0));
+    for (std::int64_t x : {std::int64_t{12}, k_end_tick}) {
+        WorldState w = emptyWorldAtTick(x);
+        q.applyGhosts(&w, &s);
+        EXPECT_TRUE(w.projectiles.empty()) << x;
+    }
+}
+
+TEST(ReplayRoundQueueGhostTest, TheSightingWinsOverTheEnd) {
+    ReplayRoundQueue q = roundQueue();
+    replay::RoundSightings const s = sightedAt(7, k_fire_tick, 12, at(0, 800, 0));
+    WorldState w = emptyWorldAtTick(11);
+    q.applyGhosts(&w, &s);
+    ASSERT_EQ(w.projectiles.size(), 1u);
+    expectSamePoint(at(0, 400, 0), w.projectiles[0].live.position);
+}
+
+TEST(ReplayRoundQueueGhostTest, ASightingNotAfterTheFireFallsBackToTheEnd) {
+    ReplayRoundQueue q = roundQueue();
+    // A world spawn stamp earlier than the fire: the sighting's tick is the fire tick.
+    replay::RoundSightings const s = sightedAt(7, k_fire_tick - 3, k_fire_tick, at(0, 800, 0));
+    ASSERT_TRUE(s.find(7).has_value());
+    WorldState w = emptyWorldAtTick(12);
+    q.applyGhosts(&w, &s);
+    ASSERT_EQ(w.projectiles.size(), 1u);
+    expectSamePoint(at(2000, 0, 0), w.projectiles[0].live.position);
+}
+
+TEST(ReplayRoundQueueGhostTest, AnAnchorOneSpanAfterTheFireFillsAndOneNanosecondMoreDoesNot) {
+    std::int64_t const t0_ns = k_fire_tick * k_physics_tick_ns;
+    std::int64_t const span_ns = replay::k_backfill_max_span_ticks * k_physics_tick_ns;
+    for (std::int64_t const extra : {std::int64_t{0}, std::int64_t{1}}) {
+        ReplayRoundQueue q;
+        NetGameEvent e = roundEnd(7, 0, at(4000, 0, 0));
+        e.tick = tickFromNanos(t0_ns + span_ns + extra);
+        std::vector<NetGameEvent> const batch{roundFire(7, k_fire_tick, at(0, 0, 0)), e};
+        q.addEvents(batch, {});
+        WorldState w = emptyWorldAtTick(k_fire_tick + 1);
+        q.applyGhosts(&w, nullptr);
+        EXPECT_EQ(w.projectiles.size(), extra == 0 ? 1u : 0u) << extra;
+    }
+}
+
+TEST(ReplayRoundQueueGhostTest, BeamNoneAndFlagFiresAreNeverGhosted) {
+    weapon::WeaponType const flag = weaponFiring(weapon::ProjectileType::k_flag);
+    ASSERT_NE(flag, weapon::WeaponType::k_none) << "no weapon throws a flag";
+    for (weapon::WeaponType const w : {beamWeapon(), weapon::WeaponType::k_none, flag}) {
+        ReplayRoundQueue q;
+        std::vector<NetGameEvent> const batch{
+            fire(7, k_fire_tick, at(0, 0, 0), 3, w),
+            end(7, k_end_tick, at(4000, 0, 0), NetEventKind::k_despawn, 3, w)};
+        q.addEvents(batch, {});
+        for (std::int64_t x : {k_fire_tick, std::int64_t{12}, k_end_tick}) {
+            WorldState world = emptyWorldAtTick(x);
+            q.applyGhosts(&world, nullptr);
+            EXPECT_TRUE(world.projectiles.empty()) << static_cast<int>(w) << " at " << x;
+        }
+    }
+}
+
+TEST(ReplayRoundQueueGhostTest, ABeamFireStillFollowsTheBeamRule) {
+    ReplayRoundQueue q;
+    std::vector<NetGameEvent> const batch{fire(7, k_fire_tick, at(0, 0, 0)),
+                                          end(7, k_end_tick, at(4000, 0, 0))};
+    q.addEvents(batch, {});
+    WorldState w = emptyWorldAtTick(12);
+    q.applyGhosts(&w, nullptr);
+    EXPECT_TRUE(w.projectiles.empty());
+    EXPECT_EQ(q.takeDue(tickAt(k_end_tick)).size(), 1u);
+}
+
+TEST(ReplayRoundQueueGhostTest, ASecondFireWithTheSameIdDoesNotMoveTheFirst) {
+    ReplayRoundQueue q;
+    std::vector<NetGameEvent> const batch{roundFire(7, k_fire_tick, at(0, 0, 0)),
+                                          roundFire(7, k_fire_tick + 1, at(900, 900, 900)),
+                                          roundEnd(7, k_end_tick, at(4000, 0, 0))};
+    q.addEvents(batch, {});
+    WorldState w = emptyWorldAtTick(k_fire_tick);
+    q.applyGhosts(&w, nullptr);
+    ASSERT_EQ(w.projectiles.size(), 1u);
+    expectSamePoint(at(0, 0, 0), w.projectiles[0].spawn.origin);
+    expectSamePoint(at(0, 0, 0), w.projectiles[0].live.position);
+}
+
+TEST(ReplayRoundQueueGhostTest, AnEndReadBeforeItsFireIsIgnored) {
+    ReplayRoundQueue q;
+    std::vector<NetGameEvent> const ends{roundEnd(7, k_end_tick, at(4000, 0, 0))};
+    std::vector<NetGameEvent> const fires{roundFire(7, k_fire_tick, at(0, 0, 0))};
+    q.addEvents(ends, {});
+    q.addEvents(fires, {});
+    WorldState w = emptyWorldAtTick(12);
+    q.applyGhosts(&w, nullptr);
+    EXPECT_TRUE(w.projectiles.empty());
+}
+
+TEST(ReplayRoundQueueGhostTest, ASecondEndIsIgnored) {
+    ReplayRoundQueue q;
+    std::vector<NetGameEvent> const batch{roundFire(7, k_fire_tick, at(0, 0, 0)),
+                                          roundEnd(7, k_end_tick, at(4000, 0, 0)),
+                                          roundEnd(7, k_end_tick + 4, at(0, 9000, 0))};
+    q.addEvents(batch, {});
+    WorldState w = emptyWorldAtTick(12);
+    q.applyGhosts(&w, nullptr);
+    ASSERT_EQ(w.projectiles.size(), 1u);
+    expectSamePoint(at(2000, 0, 0), w.projectiles[0].live.position);
+}
+
+TEST(ReplayRoundQueueGhostTest, TheOwnerTeamComesFromTheAgentsOrIsZero) {
+    std::vector<PlayerState> const with_owner{agent(1, 1), agent(3, 2)};
+    std::vector<PlayerState> const without_owner{agent(1, 1)};
+    for (bool const present : {true, false}) {
+        ReplayRoundQueue q;
+        std::vector<NetGameEvent> const batch{roundFire(7, k_fire_tick, at(0, 0, 0), 3),
+                                              roundEnd(7, k_end_tick, at(4000, 0, 0))};
+        q.addEvents(batch, present ? with_owner : without_owner);
+        WorldState w = emptyWorldAtTick(12);
+        q.applyGhosts(&w, nullptr);
+        ASSERT_EQ(w.projectiles.size(), 1u);
+        EXPECT_EQ(w.projectiles[0].spawn.owner, 3u);
+        EXPECT_EQ(w.projectiles[0].spawn.owner_team, present ? 2 : 0);
+    }
+}
+
+TEST(ReplayRoundQueueGhostTest, SeveralGhostsFollowTheWorldsProjectilesInAscendingId) {
+    ReplayRoundQueue q;
+    std::vector<NetGameEvent> const batch{
+        roundFire(9, k_fire_tick, at(0, 0, 0)), roundFire(4, k_fire_tick, at(0, 0, 0)),
+        roundEnd(9, k_end_tick, at(4000, 0, 0)), roundEnd(4, k_end_tick, at(0, 4000, 0))};
+    q.addEvents(batch, {});
+    WorldState w = worldHoldingAt(100, 12);
+    q.applyGhosts(&w, nullptr);
+    ASSERT_EQ(w.projectiles.size(), 3u);
+    EXPECT_EQ(w.projectiles[0].spawn.id, 100u);
+    EXPECT_EQ(w.projectiles[1].spawn.id, 4u);
+    EXPECT_EQ(w.projectiles[2].spawn.id, 9u);
+}
+
+TEST(ReplayRoundQueueGhostTest, AfterResetNothingIsGhostedUntilNewEvents) {
+    ReplayRoundQueue q = roundQueue();
+    q.reset();
+    WorldState w = emptyWorldAtTick(12);
+    q.applyGhosts(&w, nullptr);
+    EXPECT_TRUE(w.projectiles.empty());
+
+    std::vector<NetGameEvent> const batch{roundFire(7, k_fire_tick, at(0, 0, 0)),
+                                          roundEnd(7, k_end_tick, at(4000, 0, 0))};
+    q.addEvents(batch, {});
+    WorldState again = emptyWorldAtTick(12);
+    q.applyGhosts(&again, nullptr);
+    EXPECT_EQ(again.projectiles.size(), 1u);
+}
+
+TEST(ReplayRoundQueueGhostTest, NothingElseInTheWorldChanges) {
+    ReplayRoundQueue q = roundQueue();
+    WorldState w = worldHoldingAt(100, 12);
+    w.agents = {agent(3, 2)};
+    q.applyGhosts(&w, nullptr);
+    EXPECT_EQ(w.tick, tickAt(12));
+    ASSERT_EQ(w.agents.size(), 1u);
+    EXPECT_EQ(w.agents[0].spawn.agent_id, 3u);
+    ASSERT_EQ(w.projectiles.size(), 2u);
+    EXPECT_EQ(w.projectiles[0].spawn.id, 100u);
 }
 
 }  // namespace
