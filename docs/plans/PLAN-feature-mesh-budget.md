@@ -44,9 +44,11 @@ Each feature gets its own cell, 150 mm for small features and coarser for large 
 | `k_feature_cell_mm` | 150.0 (unchanged) | the finest cell, every small feature |
 | `k_feature_cell_budget` | 20000.0 | probe ta-rock-6 (rule above) |
 | seat depth at cell c | `k_feature_seat_depth_mm + (c - k_feature_cell_mm) / 2` = 80 + (c − 150)/2 | keeps "seat depth > c / 2" (it equals c/2 + 5) for every c >= 150 |
-| vertex bound at cell c | `k_feature_relief_mm + k_feature_blend_mm / 4 + c / 2` = 87.5 + c/2 | today's budget with the feature's cell |
+| vertex bound at cell c | `k_feature_relief_mm + k_feature_blend_mm / 4 + c / 2 + (c - k_feature_cell_mm) / 2` = c + 12.5 | today's budget at 150 mm; covers a vertex half a cell beyond a seated bottom (below) |
 
-Checks (recomputed): at c = 150 the seat depth is 80 and the bound 162.5, today's values. For every c >= 150: bound − seat depth = 87.5 + c/2 − (c/2 + 5) = 82.5 > (25/64)·150 = 58.6 (the seat static_assert holds at every cell); relief + (25/64)·blend = 108.6 < 87.5 + c/2 for every c >= 150 (the other two hold too).
+Why: a seated bottom is drawn `featureSeatDepthMm(c)` = c/2 + 5 below the collision bottom, and a surface-nets vertex may lie up to half a cell beyond the drawn surface, so the worst case under a seated bottom is c/2 + 5 + c/2 = c + 5. The bound c + 12.5 keeps 7.5 mm over it at every cell (`featureMeshBoundMm(c) >= featureSeatDepthMm(c) + c / 2`). The tester's 120 × 80 × 60 m case (cell 1469.7 mm) measured a vertex at 844.07 mm, 104 mm below the drawn bottom; its bound is 1482.2 mm.
+
+Checks (recomputed): at c = 150 the seat depth is 80 and the bound 162.5, today's values. For every c >= 150: bound − seat depth = c + 12.5 − (c/2 + 5) = c/2 + 7.5 >= 82.5 > (25/64)·150 = 58.6 (the seat static_assert holds at every cell); relief + (25/64)·blend = 108.6 < 162.5 <= bound (the other two hold too). Values: c = 500 → bound 512.5, seat 255; c = 1469.7 → 1482.2, 739.85; c = 3000 → 3012.5, 1505.
 
 A_f is the sum, over every block of the feature's run (all kinds, crystal capsules included), of 2(dx·dy + dy·dz + dx·dz), (dx, dy, dz) the extents of `structureBounds(block)`, in mm². It over-counts a tilted or overlapping block's drawn surface, so the mesh stays under the budget: triangles ≈ drawn area / c² <= A_f / c² = `k_feature_cell_budget` once c > 150.
 
@@ -80,10 +82,12 @@ inline constexpr double k_feature_cell_budget = 20000.0;
 [[nodiscard]] constexpr double featureSeatDepthMm(double cell_mm);
 
 /// \brief How far a rock or cliff mesh vertex may lie from its collision surface for a feature
-///   mesh of cell `cell_mm`: k_feature_relief_mm + k_feature_blend_mm / 4 + cell_mm / 2.
+///   mesh of cell `cell_mm`: k_feature_relief_mm + k_feature_blend_mm / 4 + cell_mm / 2 +
+///   (cell_mm - k_feature_cell_mm) / 2 (= cell_mm + 12.5 mm).
 /// \pre cell_mm >= k_feature_cell_mm.
 /// \detail k_feature_mesh_bound_mm == featureMeshBoundMm(k_feature_cell_mm) (162.5 mm). A budget,
-///   as k_feature_mesh_bound_mm's Doxygen explains.
+///   as k_feature_mesh_bound_mm's Doxygen explains. Always at least featureSeatDepthMm(cell_mm) +
+///   cell_mm / 2: a vertex may lie half a cell beyond a seated bottom drawn at the seat depth.
 [[nodiscard]] constexpr double featureMeshBoundMm(double cell_mm);
 
 /// \brief (as today, with these changes) ... the surface-nets mesh (buildSurfaceNetsBand, cell
@@ -119,7 +123,7 @@ void appendFeatureMeshes(GameMap const& map, StructureMesh* mesh);
 ## Test contract
 
 - `featureCellMm` (threshold A_f = 20000 × 150² mm² = 450 m²): an untilted cube of side 8.6 m (A_f 443.76 m²) → exactly `k_feature_cell_mm`; a cube of side 8.7 m (A_f 454.14 m²) → sqrt(4.5414e8 / 20000) = 150.69 mm, above `k_feature_cell_mm`; a cube of side 100 m (A_f = 6e10 mm²) → sqrt(3e6) = 1732.05 mm within 1e-6 relative; adding a block never lowers it; a tilted box gets the area of its `structureBounds` (larger than its own surface), so its cell is at least the untilted box's.
-- `featureSeatDepthMm(150) == 80`, `featureMeshBoundMm(150) == 162.5`; for c in {150, 151, 500, 3000}: `featureSeatDepthMm(c) > c / 2` and `featureMeshBoundMm(c) - featureSeatDepthMm(c) > (25/64) k_feature_blend_mm`.
+- `featureSeatDepthMm(150) == 80`, `featureMeshBoundMm(150) == 162.5`, `featureMeshBoundMm(500) == 512.5`, `featureMeshBoundMm(3000) == 3012.5` (within 1e-9); for c in {150, 151, 500, 3000}: `featureSeatDepthMm(c) > c / 2`, `featureMeshBoundMm(c) - featureSeatDepthMm(c) > (25/64) k_feature_blend_mm` and `featureMeshBoundMm(c) >= featureSeatDepthMm(c) + c / 2`. The large-rock case keeps its tolerance: every vertex within `featureMeshBoundMm(cell)`, no widening.
 - `appendFeatureMeshes`: the existing cases keep their expectations with bound and seat depth taken from the feature's cell (their small shapes stay at 150 mm, so their numbers do not move); a new case with one large rock (a box 120 × 80 × 60 m standing on its lowest face, A_f = 43,200 m², cell sqrt(4.32e10 / 20000) = 1469.7 mm): triangle count <= 2 × `k_feature_cell_budget`, every vertex within `featureMeshBoundMm(cell)` of the collision surface, a seated bottom drawn `featureSeatDepthMm(cell)` below within half a cell.
 - Smoke (extend `feature_mesh_smoke_test` or a sibling over `//maps:all`): acceptance criterion 4 on every shipped map with features.
 - Do not test: exact triangle counts, timings, `k_feature_cell_budget`'s value, which shipped features change cell.
