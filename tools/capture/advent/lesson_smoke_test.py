@@ -1,8 +1,8 @@
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
 """Builds a two-point learning video with a two-clip outro, and a lesson with a pointer, a box, a
-design segment and a coda, and a lesson of 2 x 2 and 4 x 4 grids with still tiles, from generated
-captures and checks them with ffprobe.
+design segment and a coda, a lesson of 2 x 2 and 4 x 4 grids with still tiles, and a two-tile
+grid lesson, from generated captures and checks them with ffprobe.
 
 Skips when ffmpeg, ffprobe or rsvg-convert is not on the PATH. The finished mp4 and the work
 dir's PNGs are copied to $TEST_UNDECLARED_OUTPUTS_DIR when it is set; with LESSON_SMOKE_KEEP
@@ -534,6 +534,58 @@ class LessonGridSmokeTest(unittest.TestCase):
             self.assertLess(abs(hz - TONE_PLAYING), abs(hz - TONE_STILL), hz)
             self.assertGreater(rms(work / "segment_1.mp4", 0.1, 0.9), 1000)
             self.assertLess(rms(work / "segment_3.mp4", 0.1, 0.9), 50)
+
+
+class LessonPairGridSmokeTest(unittest.TestCase):
+    def test_two_tile_grid_letterboxes_each_capture_in_its_half(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            sections, work, out = root / "sections", root / "work", root / "final" / "out.mp4"
+            lessons = root / "lessons"
+            for d in (sections, work, lessons / "07"):
+                d.mkdir(parents=True, exist_ok=True)
+            for name in ("left.mp4", "right.mp4"):
+                subprocess.run(
+                    ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi",
+                     "-i", "color=c=white:s=1536x1080:r=60:d=2", "-c:v", "libx264",
+                     "-pix_fmt", "yuv420p", str(sections / name)],
+                    check=True,
+                )  # fmt: skip
+            data = {
+                "logo_from": "core.effect",
+                "kicker": "today we learn about",
+                "title": "jetting",
+                "points": ["ground effect"],
+                "segments": [
+                    {"grid": [{"file": "left.mp4", "in_ms": 0},
+                              {"file": "right.mp4", "in_ms": 0, "still": True}],
+                     "duration_ms": 1000, "point": 1, "body": ["one", "", "two"]},
+                ],
+                "summary_ms": 2000,
+                "summary": [{"key": "ground effect", "body": "more lift near the floor"}],
+            }  # fmt: skip
+            (lessons / "07" / "lesson.json").write_text(json.dumps(data))
+            series = root / "series.json"
+            shutil.copyfile(SERIES, series)
+            printed = io.StringIO()
+            with (unittest.mock.patch.object(assemble, "SERIES_PATH", series),
+                  unittest.mock.patch.object(lesson, "LESSON_ROOT", lessons),
+                  contextlib.redirect_stdout(printed)):
+                code = lesson.main(["07", "--sections", str(sections), "--work", str(work),
+                                    "--out", str(out)])
+            self.assertEqual(code, 0, printed.getvalue())
+
+            for tile, (x, y, w, h) in enumerate(lesson.grid_tile_rects(2)):
+                with self.subTest(tile=tile):
+                    column = frame(work / "segment_1.mp4", 0.5, (x + w // 2 // 2 * 2, y, 2, h))
+                    rows = [sum(column[r * 6:(r + 1) * 6]) / 6 for r in range(h)]
+                    bright = [r for r, v in enumerate(rows) if v > 200]
+                    self.assertTrue(bright, "no content in the box")
+                    top, bottom = bright[0], bright[-1]
+                    self.assertTrue(all(v < 50 for v in rows[:top - 2]), "not black above")
+                    self.assertTrue(all(v < 50 for v in rows[bottom + 3:]), "not black below")
+                    self.assertLessEqual(abs(top - (h - 1 - bottom)), 2, (top, bottom))
+                    self.assertLessEqual(abs(bottom - top + 1 - 537), 2, (top, bottom))
 
 
 if __name__ == "__main__":
