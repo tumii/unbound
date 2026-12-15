@@ -2012,6 +2012,113 @@ class GridTileRectsTest(unittest.TestCase):
                 lesson.grid_tile_rects(count)
 
 
+class GridOfTwoTest(unittest.TestCase):
+    def test_two_boxes_side_by_side_inside_the_video_area(self):
+        rects = lesson.grid_tile_rects(2)
+        self.assertEqual(len(rects), 2)
+        (ax, ay, aw, ah), (bx, by, bw, bh) = rects
+        self.assertEqual(ay, by)
+        self.assertLess(ax, bx)  # row-major: tile 0 on the left
+        self.assertEqual(bx - (ax + aw), 4)
+        for x, y, w, h in rects:
+            self.assertTrue(x >= 0 and y >= 0 and x + w <= 1536 and y + h <= 1080)
+
+    def test_two_boxes_are_full_height_and_half_width_minus_4(self):
+        for _, _, w, h in lesson.grid_tile_rects(2):
+            self.assertEqual(h, 1080 - 4)
+            self.assertEqual(w, 1536 // 2 - 4)
+
+    def test_five_raises_value_error(self):
+        with self.assertRaises(ValueError):
+            lesson.grid_tile_rects(5)
+
+
+class LoadLessonPairGridTest(LoadLessonCase):
+    GRID_MSG = "segments[1]: grid must be a list of 2, 4, 9 or 16 tiles"
+
+    def with_tiles(self, tiles):
+        return self.mutated(lambda d: d["segments"].append(grid_segment(tiles=tiles)))
+
+    def test_grid_lengths_one_to_four(self):
+        tile = {"file": "a.mp4", "in_ms": 0}
+        for count in (2, 4):
+            with self.subTest(count=count):
+                loaded = self.load(self.with_tiles([dict(tile) for _ in range(count)]))
+                self.assertEqual(len(loaded["segments"][1]["grid"]), count)
+        for count in (1, 3):
+            with self.subTest(count=count):
+                self.assertEqual(self.error(self.with_tiles([dict(tile) for _ in range(count)])),
+                                 self.GRID_MSG)
+
+    def test_two_tiles_with_a_u_or_a_still(self):
+        for tiles in (["U", {"file": "a.mp4", "in_ms": 0}],
+                      [{"file": "a.mp4", "in_ms": 0, "still": True},
+                       {"file": "b.mp4", "in_ms": 100}]):
+            with self.subTest(tiles=tiles):
+                self.assertEqual(self.load(self.with_tiles(tiles))["segments"][1]["grid"], tiles)
+
+
+class BlankLineTest(LoadLessonCase):
+    FIELD = "must be a text or a list of 1 to 6 lines, blank lines only between texts"
+
+    def seg(self, **fields):
+        return self.mutated(lambda d: d["segments"][0].update(**fields))
+
+    def test_blank_in_the_middle_loads_as_given(self):
+        for key in ("body", "note"):
+            with self.subTest(key=key):
+                lines = ["a", "", "b"]
+                self.assertEqual(self.load(self.seg(**{key: lines}))["segments"][0][key], lines)
+
+    def test_blank_first_last_all_or_spaces_only_refused(self):
+        for key in ("body", "note"):
+            for value in (["", "a"], ["a", ""], [""], ["", ""], ["a", " ", "b"]):
+                with self.subTest(key=key, value=value):
+                    self.assertEqual(self.error(self.seg(**{key: value})),
+                                     f"segments[0]: {key} {self.FIELD}")
+
+    def test_six_entries_with_a_blank_load_and_seven_refused(self):
+        six = ["a", "b", "", "c", "d", "e"]
+        for key in ("body", "note"):
+            with self.subTest(key=key):
+                self.assertEqual(self.load(self.seg(**{key: six}))["segments"][0][key], six)
+                self.assertEqual(self.error(self.seg(**{key: six + ["f"]})),
+                                 f"segments[0]: {key} {self.FIELD}")
+
+    def test_blank_line_on_a_two_tile_grid(self):
+        seg = dict(grid_segment(tiles=["U", "U"]), body=["a", "", "b"], note=["c", "", "d"])
+        self.load(self.mutated(lambda d: d["segments"].append(seg)))
+
+    def test_blank_never_trips_the_width_check(self):
+        for key, px in (("body", 30), ("note", 26)):
+            fits = "w" * longest("w", px, False)
+            with self.subTest(key=key):
+                self.load(self.seg(**{key: [fits, "", fits]}))
+                self.assertEqual(self.error(self.seg(**{key: ["a", "", fits + "w"]})),
+                                 f"segments[0]: {key} line 2 is wider than {PANEL_TEXT_W} px")
+
+
+class PanelSvgBlankTest(unittest.TestCase):
+    def test_blank_entry_draws_nothing_and_keeps_its_pitch(self):
+        for key in ("body", "note"):
+            with self.subTest(key=key):
+                body = ["a", "", "b"] if key == "body" else "x"
+                note = ["a", "", "b"] if key == "note" else None
+                gapless = ["a", "b"]
+                root = ET.fromstring(lesson.panel_svg(1, 1, "fuel", body, note))
+                ref = ET.fromstring(lesson.panel_svg(
+                    1, 1, "fuel", gapless if key == "body" else "x",
+                    gapless if key == "note" else None))
+                shown = [e for e in texts(root) if text_of(e) in ("a", "b")]
+                ref_shown = [e for e in texts(ref) if text_of(e) in ("a", "b")]
+                self.assertEqual([text_of(e) for e in shown], ["a", "b"])
+                self.assertEqual(len(texts(root)), len(texts(ref)))
+                pitch = baseline(ref_shown[1]) - baseline(ref_shown[0])
+                self.assertGreater(pitch, 0)
+                self.assertEqual(baseline(shown[0]), baseline(ref_shown[0]))
+                self.assertEqual(baseline(shown[1]) - baseline(shown[0]), 2 * pitch)
+
+
 class LoadLessonStillTest(LoadLessonCase):
     def with_tiles(self, tiles):
         return self.mutated(lambda d: d["segments"].append(grid_segment(tiles=tiles)))
