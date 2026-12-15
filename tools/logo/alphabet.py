@@ -338,8 +338,10 @@ def layout(text, origin_x, baseline_y):
     Consequences: inside a word the smallest sampled centre-line distance from a glyph to all
     earlier glyphs of its word is LETTER_GAP (within 1e-6), so the clear gap is
     LETTER_GAP - STROKE (4.6); the one exception is a glyph with no sample within LETTER_GAP
-    vertically of the earlier glyphs, which among two-glyph words is only "-" beside "." or ":"
-    (".-", "-.", ":-", "-:"): it takes the box rule and sits farther away than LETTER_GAP. "unbound" is placed at origin_x + i * (W + LETTER_GAP) within
+    vertically of the earlier glyphs, which among two-glyph words is a pair whose samples are all at
+    least LETTER_GAP apart vertically (for example "-" beside "." or ":", "¯" beside a glyph confined to the
+    x-height band or to the baseline marks, "-" or "_" beside ","): it takes the box rule and
+    sits farther away than LETTER_GAP. "unbound" is placed at origin_x + i * (W + LETTER_GAP) within
     i * 0.005 + 0.005 (kerning works on samples, each kerned glyph loses at most 0.005 of
     the exact distance, and the transform text rounds x to two decimals), and its total is
     7 W + 6 LETTER_GAP = 285.6 within 0.035.

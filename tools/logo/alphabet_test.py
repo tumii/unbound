@@ -17,7 +17,7 @@ GLYPHS = [c for c in a.CHARS if c != " "]
 ASCENDING = "bdfhkl"
 DESCENDING = "gjpqy"
 X_HEIGHT = "acemnorsuvwxz"
-UNSUPPORTED = ("G", "A", ";", ",", "", "ab")
+UNSUPPORTED = ("G", "A", ";", "", "ab")
 DIGITS = "0123456789"
 def placed_points(ch, tf):
     return make_logo.apply_transform(a.glyph_points(ch), tf)
@@ -83,13 +83,18 @@ class GlyphTest(unittest.TestCase):
         for ch in "jl":
             self.assertAlmostEqual(a.glyph_width(ch), a.SMALL_R, msg=ch)
         self.assertAlmostEqual(a.glyph_width("s"), 2 * a.SMALL_R)
-        for ch in "frt":
+        for ch in "frt\\/":
             self.assertAlmostEqual(a.glyph_width(ch), 0.75 * a.W, msg=ch)
-        for ch in "mw":
+        for ch in "mw♥":
             self.assertAlmostEqual(a.glyph_width(ch), 2 * a.W, msg=ch)
-        self.assertAlmostEqual(a.glyph_width("-"), 0.6 * a.W)
+        for ch in "-_¯":
+            self.assertAlmostEqual(a.glyph_width(ch), 0.6 * a.W, msg=ch)
+        self.assertAlmostEqual(a.glyph_width(","), 0.25 * a.W)
+        for ch in "()":
+            self.assertAlmostEqual(a.glyph_width(ch), a.R, msg=ch)
+        self.assertAlmostEqual(a.glyph_width("ツ"), 1.2 * a.W)
         self.assertAlmostEqual(a.glyph_width("1"), a.ONE_WIDTH)
-        special = set("i.:jlsfrtmw -1")
+        special = set("i.:jlsfrtmw -1,_¯\\/()♥ツ")
         for ch in a.CHARS:
             if ch not in special:
                 with self.subTest(ch=ch):
@@ -274,7 +279,7 @@ class CheckTextTest(unittest.TestCase):
         self.assertIn(":", a.CHARS)
         for text in ("21:00", "1-2-3 21:00 cet", ":"):
             self.assertIsNone(a.check_text(text), text)
-        self.assertEqual(a.check_text("21,00"), "unsupported character ','")
+        self.assertEqual(a.check_text("21;00"), "unsupported character ';'")
         self.assertEqual(a.check_text("C:"), "unsupported character 'C'")
 
     def test_digits_and_dash_are_supported(self):
@@ -294,7 +299,7 @@ class CheckTextTest(unittest.TestCase):
     def test_unsupported_names_the_first_offender(self):
         self.assertEqual(a.check_text("aGb"), "unsupported character 'G'")
         self.assertEqual(a.check_text("Grab"), "unsupported character 'G'")
-        self.assertEqual(a.check_text("a,b"), "unsupported character ','")
+        self.assertEqual(a.check_text("a;b"), "unsupported character ';'")
 
 
 class LayoutTest(unittest.TestCase):
@@ -357,7 +362,9 @@ class LayoutTest(unittest.TestCase):
                 items, _ = raw_layout(l + r)
                 gap = min_gap(raw_points(l, items[0][1][0]), raw_points(r, items[1][1][0]))
                 with self.subTest(pair=l + r):
-                    if l + r in (".-", "-.", ":-", "-:"):
+                    apart = min(abs(p[1] - q[1]) for p in a.glyph_points(l)
+                                for q in a.glyph_points(r))
+                    if apart >= a.LETTER_GAP:
                         self.assertGreater(gap, a.LETTER_GAP)
                     else:
                         self.assertAlmostEqual(gap, a.LETTER_GAP, delta=1e-6)

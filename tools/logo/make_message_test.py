@@ -99,15 +99,15 @@ class MessageLayoutTest(unittest.TestCase):
 
     def test_bad_text_names_its_line(self):
         self.assertEqual(
-            self.error(["ok", "a,b", "C"], 1920, 1080), "line 2: unsupported character ','"
+            self.error(["ok", "a;b", "C"], 1920, 1080), "line 2: unsupported character ';'"
         )
         self.assertEqual(self.error(["Grab"], 1920, 1080), "line 1: unsupported character 'G'")
         self.assertEqual(self.error(["ok", ""], 1920, 1080), "line 2: empty text")
 
     def test_errors_in_documented_order(self):
-        self.assertEqual(self.error(["a,b"] * 5, 63, 1080), "size must be at least 64x64")
-        self.assertEqual(self.error(["a,b"] * 5, 1920, 1080), "1 to 4 lines, got 5")
-        self.assertEqual(self.error(["a,b", "C"], 1920, 1080), "line 1: unsupported character ','")
+        self.assertEqual(self.error(["a;b"] * 5, 63, 1080), "size must be at least 64x64")
+        self.assertEqual(self.error(["a;b"] * 5, 1920, 1080), "1 to 4 lines, got 5")
+        self.assertEqual(self.error(["a;b", "C"], 1920, 1080), "line 1: unsupported character ';'")
 
     def test_four_lines_fit_a_frame_of_any_aspect(self):
         for size in ((1920, 64), (64, 1080), (64, 64)):
@@ -152,7 +152,7 @@ class MessageSvgTest(unittest.TestCase):
             self.assertEqual(str(cm.exception), f"colour must be #rrggbb, got '{colour}'")
 
     def test_layout_errors_come_before_the_colour(self):
-        for args in ((ONE, 63, 1080), ([], 1920, 1080), (["a,b"], 1920, 1080)):
+        for args in ((ONE, 63, 1080), ([], 1920, 1080), (["a;b"], 1920, 1080)):
             with self.subTest(args=args):
                 with self.assertRaises(ValueError) as l_cm:
                     mm.message_layout(*args)

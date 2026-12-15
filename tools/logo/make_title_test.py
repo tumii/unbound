@@ -74,7 +74,7 @@ class TitleLayoutTest(unittest.TestCase):
                     self.assertLessEqual(tg["bottom"], height)
 
     def test_size_is_checked_before_text(self):
-        for args in (("Grab", "", 63, 1080), ("a", "in ,", 1920, 63), (LONG, "", 63, 63)):
+        for args in (("Grab", "", 63, 1080), ("a", "in ;", 1920, 63), (LONG, "", 63, 63)):
             with self.subTest(args=args):
                 with self.assertRaises(ValueError) as cm:
                     t.title_layout(*args)
@@ -110,8 +110,8 @@ class TitleLayoutTest(unittest.TestCase):
 
     def test_bad_tagline_message(self):
         with self.assertRaises(ValueError) as cm:
-            t.title_layout("grab", "in ,", 1920, 1080)
-        self.assertEqual(str(cm.exception), "tagline: unsupported character ','")
+            t.title_layout("grab", "in ;", 1920, 1080)
+        self.assertEqual(str(cm.exception), "tagline: unsupported character ';'")
 
     def test_title_too_wide_message(self):
         w = visible(t.title_layout(LONG, "", 8000, 1080)["title"])
@@ -131,8 +131,8 @@ class TitleLayoutTest(unittest.TestCase):
 
     def test_check_order(self):
         cases = (
-            (("Grab", "in ,", 1920, 1080), "unsupported character 'G'"),
-            ((LONG, "in ,", 1920, 1080), "tagline: unsupported character ','"),
+            (("Grab", "in ;", 1920, 1080), "unsupported character 'G'"),
+            ((LONG, "in ;", 1920, 1080), "tagline: unsupported character ';'"),
             ((LONG, LONG_TAG, 1920, 1080), "title is "),
         )
         for args, prefix in cases:
@@ -375,8 +375,8 @@ class KickerTest(unittest.TestCase):
 
     def test_bad_kicker_message(self):
         with self.assertRaises(ValueError) as cm:
-            t.title_layout("grab", "in unbound", 1920, 1080, kicker="to,day")
-        self.assertEqual(str(cm.exception), "kicker: unsupported character ','")
+            t.title_layout("grab", "in unbound", 1920, 1080, kicker="to;day")
+        self.assertEqual(str(cm.exception), "kicker: unsupported character ';'")
 
     def test_kicker_too_wide_message(self):
         w = visible(t.title_layout("a", "", 8000, 1080, kicker=LONG_KICKER)["kicker"])
@@ -388,10 +388,10 @@ class KickerTest(unittest.TestCase):
 
     def test_check_order_with_kicker(self):
         cases = (
-            (("grab", "in unbound", 63, 1080, ","), "size must be at least 64x64"),
-            (("Grab", "in unbound", 1920, 1080, ","), "unsupported character 'G'"),
-            (("grab", "in ,", 1920, 1080, ","), "tagline: unsupported character ','"),
-            ((LONG, "in unbound", 1920, 1080, ","), "kicker: unsupported character ','"),
+            (("grab", "in unbound", 63, 1080, ";"), "size must be at least 64x64"),
+            (("Grab", "in unbound", 1920, 1080, ";"), "unsupported character 'G'"),
+            (("grab", "in ;", 1920, 1080, ";"), "tagline: unsupported character ';'"),
+            ((LONG, "in unbound", 1920, 1080, ";"), "kicker: unsupported character ';'"),
             ((LONG, LONG_TAG, 1920, 1080, LONG_KICKER), "title is "),
             (("a", LONG_TAG, 1920, 1080, LONG_KICKER), "tagline is "),
         )
@@ -431,7 +431,7 @@ class KickerTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             err = io.StringIO()
             with contextlib.redirect_stderr(err):
-                code = t.main(["jetting", os.path.join(tmp, "t.png"), "--kicker", "X,"])
+                code = t.main(["jetting", os.path.join(tmp, "t.png"), "--kicker", "X;"])
             self.assertEqual(code, 2)
             self.assertTrue(err.getvalue().startswith("make_title: kicker: "), err.getvalue())
             self.assertEqual(os.listdir(tmp), [])

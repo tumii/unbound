@@ -125,17 +125,17 @@ class AdLayoutTest(unittest.TestCase):
         size = "size must be at least 64x64"
         self.assertEqual(self.error("Grab", ["a"], "", 63, 1080), size)
         self.assertEqual(self.error("grab", [], "", 1920, 63), size)
-        self.assertEqual(self.error("Grab", [], "x,", 1920, 1080), "no body line")
+        self.assertEqual(self.error("Grab", [], "x;", 1920, 1080), "no body line")
         self.assertEqual(
-            self.error("Grab", ["a,b"], "x,", 1920, 1080), "heading: unsupported character 'G'"
+            self.error("Grab", ["a;b"], "x;", 1920, 1080), "heading: unsupported character 'G'"
         )
         self.assertEqual(
-            self.error("grab", ["ok", "a,b", "c;"], "x,", 1920, 1080),
-            "line 2: unsupported character ','",
+            self.error("grab", ["ok", "a;b", "c;"], "x;", 1920, 1080),
+            "line 2: unsupported character ';'",
         )
         self.assertEqual(
-            self.error(LONG_HEADING, ["ok"], "x,", 1920, 1080),
-            "signature: unsupported character ','",
+            self.error(LONG_HEADING, ["ok"], "x;", 1920, 1080),
+            "signature: unsupported character ';'",
         )
         self.assertRegex(
             self.error(LONG_HEADING, ["ok"], "", 1920, 1080),
@@ -188,7 +188,7 @@ class AdSvgTest(unittest.TestCase):
 
     def test_same_errors_as_layout(self):
         for args in (("Grab", ["a"], "", 63, 1080), ("grab", [], "", 1920, 1080),
-                     ("grab", ["a,b"], "", 1920, 1080), ("grab", ["a"], "x,", 1920, 1080)):
+                     ("grab", ["a;b"], "", 1920, 1080), ("grab", ["a"], "x;", 1920, 1080)):
             with self.subTest(args=args):
                 with self.assertRaises(ValueError) as l_cm:
                     ad.ad_layout(*args)
@@ -258,8 +258,8 @@ class MainTest(unittest.TestCase):
             ["--heading", "unbound"],
             ["--line", "a"],
             ["--heading", "Grab", "--line", "a"],
-            ["--heading", "a", "--line", "a,b"],
-            good + ["--signature", "x,"],
+            ["--heading", "a", "--line", "a;b"],
+            good + ["--signature", "x;"],
             ["--heading", LONG_HEADING, "--line", "a"],
             good + ["--size", "63x1080"],
             good + ["--size", "1920x"],

@@ -490,10 +490,10 @@ class LoadLessonTest(LoadLessonCase):
     def test_kicker_and_title_alphabet_checks(self):
         self.load(self.mutated(lambda d: d.update(title="midair Unbound")))
         self.load(self.mutated(lambda d: d.update(kicker="today in Unbound")))
-        message = self.error(self.mutated(lambda d: d.update(title="a,b")))
+        message = self.error(self.mutated(lambda d: d.update(title="a;b")))
         self.assertTrue(message.startswith("lesson: title: "), message)
-        self.assertIn("','", message)
-        both = self.mutated(lambda d: d.update(kicker="a,b", title="c,d"))
+        self.assertIn("';'", message)
+        both = self.mutated(lambda d: d.update(kicker="a;b", title="c;d"))
         message = self.error(both)
         self.assertTrue(message.startswith("lesson: kicker: "), message)
 
