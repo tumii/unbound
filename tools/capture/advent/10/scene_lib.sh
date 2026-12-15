@@ -1,6 +1,6 @@
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
-# Sourced by the advent video-10 capture scripts; defines six functions and runs nothing.
+# Sourced by the advent video-10 capture scripts; defines seven functions and runs nothing.
 #
 # scene10_setup SCRIPT: prepares a video-10 script run.
 #   cds to the repo root, sources tools/capture/advent/config.sh, sets scene10_script=SCRIPT (the
@@ -29,6 +29,23 @@
 #   pitch = P0 + (P1 - P0) w, w = s^2 (3 - 2 s), s = (t - FROM) / (TO - FROM) (s = 1 when
 #   FROM == TO), both printed %.2f. FROM and TO are multiples of 10 with FROM <= TO. For mapfile -t.
 #   The turn eases in and out; the yaw goes from Y0 to Y1 the way the numbers run (no wrap).
+#
+# scene10_frag_looks NAME VICTIM HALF_MM YAW0 PITCH0 EYE_X EYE_Y EYE_Z DUR_MS BLEND_MS: prints, two
+#   lines per action for mapfile -t, the actions that make the viewer's first-person view follow
+#   VICTIM's falling pieces after its death in $scene10_out/NAME.trace.
+#   K = the scene ms (tick ns / 1e6 - 3010) of the first tick holding "event death <any> VICTIM";
+#   the last "agent VICTIM" line at or before K gives tl (its tick's scene ms), x y z (fields 4-6)
+#   and vx vy vz (fields 7-9, mm/s). Without such a death or line it prints
+#   "SCRIPT: scene NAME: no death of VICTIM" to stderr and exits 1.
+#   c(t) = (x + vx u, y + vy u, z + HALF_MM + vz u - 4905 u^2), u = (t + 10 - tl) / 1000 (one tick
+#   ahead: a look key shows one tick later; 4905 = k_gravity / 2 in mm/s^2).
+#   First "--do" "aim_point:<cx>,<cy>,<cz>@<K+10>" with c(K + 10) truncated to integer mm (it
+#   releases the post-kill aim hold); then for t = K+10, K+20, ..., K+DUR_MS: "--do"
+#   "look:<yaw>,<pitch>@<t>" with yc, pc the yaw and pitch in degrees from (EYE_X, EYE_Y, EYE_Z) to
+#   c(t) (yaw atan2(dy, dx), pitch atan2(dz, hypot(dx, dy))), s = min(1, (t - K) / BLEND_MS),
+#   w = s^2 (3 - 2 s), yaw = YAW0 + w * d with d = yc - YAW0 wrapped to (-180, 180], the result
+#   wrapped to (-180, 180]; pitch = PITCH0 + w (pc - PITCH0); both printed %.2f.
+#   YAW0/PITCH0 are the viewer's held view at K and EYE_* its eye point (measured for the scene).
 
 scene10_setup() {
     cd "$(git rev-parse --show-toplevel)"
@@ -78,4 +95,39 @@ scene10_sweep() {
             s = (t1 == t0) ? 1 : (t - t0) / (t1 - t0); w = s * s * (3 - 2 * s)
             printf "--do\n%slook:%.2f,%.2f@%d\n", pre, y0 + (y1 - y0) * w, p0 + (p1 - p0) * w, t
         } }'
+}
+
+scene10_frag_looks() {
+    if ! awk -v victim="$2" -v half="$3" -v y0="$4" -v p0="$5" -v ex="$6" -v ey="$7" -v ez="$8" \
+        -v dur="$9" -v blend="${10}" '
+        function wrap(a) {
+            while (a > 180) a -= 360
+            while (a <= -180) a += 360
+            return a
+        }
+        function at(t) {
+            u = (t + 10 - tl) / 1000
+            cx = x + vx * u; cy = y + vy * u; cz = z + half + vz * u - 4905 * u * u
+        }
+        done { next }
+        $1 == "tick" { ms = $2 / 1e6 - 3010 }
+        $1 == "agent" && $2 == victim { tl = ms; x = $4; y = $5; z = $6; vx = $7; vy = $8; vz = $9; seen = 1 }
+        $1 == "event" && $2 == "death" && $4 == victim && seen { k = ms; done = 1 }
+        END {
+            if (!done) exit 1
+            at(k + 10)
+            printf "--do\naim_point:%d,%d,%d@%d\n", int(cx), int(cy), int(cz), k + 10
+            pi = atan2(0, -1)
+            for (t = k + 10; t <= k + dur; t += 10) {
+                at(t)
+                dx = cx - ex; dy = cy - ey; dz = cz - ez
+                yc = atan2(dy, dx) * 180 / pi; pc = atan2(dz, sqrt(dx * dx + dy * dy)) * 180 / pi
+                s = (t - k) / blend; if (s > 1) s = 1
+                w = s * s * (3 - 2 * s)
+                printf "--do\nlook:%.2f,%.2f@%d\n", wrap(y0 + w * wrap(yc - y0)), p0 + w * (pc - p0), t
+            }
+        }' "$scene10_out/$1.trace"; then
+        echo "$scene10_script: scene $1: no death of $2" >&2
+        exit 1
+    fi
 }

@@ -5,12 +5,10 @@
 # lines in every size): 23 scene_replay scenes in ctf on ubd_stalactite_s and 23 captures under
 # generated/advent/10/. All stand on DEEP's bastion.
 # - s2_<w> (4, w = disc_launcher_m, grenade_launcher_m, chaingun_m, imploder_m): a DEEP medium
-#   "Keeper" leading its aim fires w at a full-health CORE light 8 m away. For the disc the Keeper
-#   stands at (-60000, 280500) and the light at (-60000, 288500), its back to the terrace's back wall,
-#   so the first disc slams it into the wall instead of off the bastion; for the others the Keeper
-#   stands at (-32000, 258500) and the light 8 m south at (-32000, 250500). No shot comes after the
-#   kill: the taps end before it, and the chaingun's hold ends on the kill's tick (the grenade
-#   launcher's light survives; its last shell flies at 1310).
+#   "Keeper" at (-32000, 258500) leading its aim fires w at a full-health CORE light 8 m south at
+#   (-32000, 250500). For the disc, the first throws the light off the bastion and the second
+#   kills it in mid-air at 1380. No shot comes after the kill: the taps end before it, and the chaingun's hold
+#   ends on the kill's tick (the grenade launcher's light survives; its last shell flies at 1310).
 # - s2x_<w> (4, w = disc_launcher_m, shuriken_launcher_m, imploder_m, impaler_m): the same Keeper fires
 #   w at a full-health CORE medium from (-32000, 258500) at (-32000, 250500) until it dies.
 # - s3_<w> (15, the grid weapons): a DEEP heavy fires w at a full-health CORE medium 15 m south, at
@@ -81,12 +79,8 @@ for w in "${point2[@]}"; do
     else
         mapfile -t fire < <(taps "${point2_last[$w]}")
     fi
-    if [[ "$w" == disc_launcher_m ]]; then
-        spot=(--spawn-xy -60000,280500 --agent suit=light,team=1,x=-60000,y=288500,yaw=-90,name=Runner)
-    else
-        spot=(--spawn-xy -32000,258500 --agent suit=light,team=1,x=-32000,y=250500,yaw=90,name=Runner)
-    fi
-    scene10_run "s2_$w" "${keeper[@]}" --weapons "sword,pistol,$w" "${fire[@]}" "${spot[@]}"
+    scene10_run "s2_$w" "${keeper[@]}" --weapons "sword,pistol,$w" "${fire[@]}" \
+        --spawn-xy -32000,258500 --agent suit=light,team=1,x=-32000,y=250500,yaw=90,name=Runner
 done
 
 for w in "${alts[@]}"; do
@@ -103,11 +97,12 @@ for w in "${point3[@]}"; do
 done
 
 scene10_expect_trace s2_disc_launcher_m "event damage 0 1 37 projectile"
-scene10_expect_trace s2_disc_launcher_m "event damage 0 1 36 projectile"
-scene10_expect_trace s2_disc_launcher_m "event damage 1 1 223 environment"
+scene10_expect_trace s2_disc_launcher_m "event damage 0 1 31 projectile"
+scene10_expect_trace s2_disc_launcher_m "event damage 0 1 308 explosion"
 scene10_expect_trace s2_disc_launcher_m "event death 0 1"
+scene10_expect_trace s2_disc_launcher_m "agent 1 1 -31760 233490 185231 220 -15713 -5240 339 0 1000 2 disc_launcher_s 3 grenade 0 0 0 0 0 0 0"
 hits_count s2_disc_launcher_m "event damage 0 1 [0-9]* projectile" 2
-scene10_no_fire_after s2_disc_launcher_m 1260
+scene10_no_fire_after s2_disc_launcher_m 1380
 scene10_expect_trace s2_grenade_launcher_m "event explosion 0 0 launcher_grenade -32009 250755 187596"
 scene10_expect_trace s2_grenade_launcher_m "event damage 0 1 155 explosion"
 scene10_no_fire_after s2_grenade_launcher_m 1500
@@ -146,7 +141,7 @@ scene10_expect_trace s3_disc_launcher_l "event damage 0 1 748 explosion"
 scene10_expect_trace s3_grenade_launcher_l "event damage 0 1 188 explosion"
 scene10_expect_trace s3_chaingun_l "event damage 0 1 33 projectile"
 scene10_expect_trace s3_imploder_l "event damage 0 1 52 projectile"
-echo "lines: all forty-four checks pass"
+echo "lines: all forty-five checks pass"
 
 if [[ "${LINES_CHECKS_ONLY:-}" == 1 ]]; then
     exit 0

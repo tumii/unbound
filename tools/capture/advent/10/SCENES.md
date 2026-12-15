@@ -1,6 +1,6 @@
 # Video 10, point 1: the four weapon categories (scenes 1a–1d)
 
-`cats.sh` runs four scene_replay scenes in `ctf` on `ubd_stalactite_s`, checks them and writes eight captures (per scene a first-person shot and a third-person repeat) to `generated/advent/10/` (helpers in `scene_lib.sh`; `scene10_map` selects another map). `CATS_CHECKS_ONLY=1 tools/capture/advent/10/cats.sh` runs the scenes and checks and stops before the captures.
+`cats.sh` runs four scene_replay scenes in `ctf` on `ubd_stalactite_s`, checks them and writes five captures (one camera per category, both for the large one) to `generated/advent/10/` (helpers in `scene_lib.sh`; `scene10_map` selects another map). `CATS_CHECKS_ONLY=1 tools/capture/advent/10/cats.sh` runs the scenes and checks and stops before the captures.
 
 ## Time rule
 
@@ -15,17 +15,17 @@ World mm on the north (DEEP, team 2) bastion. The flag sits at (0, 237000), z 18
 The DEEP heavy "Bastion" (team 2, agent 0, the viewer) carries buckler, shotgun (slot 1), impaler S (2), disc launcher M (3) and mortar (4). Its CORE (team 1) attackers are agent 1, and agent 2 in `s1a`.
 
 - **`s1a`, large:** the Bastion stands at the terrace's back at the gangway's west end (33000, 278000) with the mortar, looks yaw 3.75, pitch 11.25 and fires at 750 east along the gangway. Two lights (Runner1, Runner2) climb the ramp and turn west onto the gangway (at 3850 and 4440). The mortar fires at 760; at 1300 the runners are still on the ramp (z 176–178 m); at 3700 the shell bursts at (218461, 283591, 184191) beside both, each takes 1000 and dies.
-- **`s1b`, medium:** the Bastion stands at the terrace's back (30000, 270000), between 1a's and 1c's spots, with the disc M, leading its aim (`aim_lead:1@0`) on the climber, a medium spawned on the gangway at (70000, 284500, z 183340) walking west. The disc fires at 2510 and hits at 2670 at (48451, 284114, 184403), about 24 m out: 40 projectile plus 623 explosion; the climber survives (no `event death 0 1`). The push shoves it north-east along the gangway floor (it does not leave the floor: z stays 183330); at 2700 it moves at (5305, 9661) mm/s, by 3100 its velocity is back to its walk (−8265, 783), and from then on it walks west; at 4170 it is at (38897, 286398), 10.0 m west of the hit.
-- **`s1c`, small:** the Bastion stands near the terrace's front (25000, 252000) with the impaler S, leading its aim on the light (60 % armour) that runs, jumps at 500, jets and thrusts up, and fires its thumper straight down at 800 to boost up the cliff. The thumper fires at 810; the light reaches its apex of 202.5 m at 4660. The impaler rounds fire at 5510 and 5810; the first hits at 5850 (401), the second at 6070 (211) and kills the light in mid-air, about 17 m in front of the terrace edge (at 6000 it is at (43330, 228651), about 194 m).
+- **`s1b`, medium:** the Bastion stands at the terrace's back (30000, 270000) with the disc M, looking east along the gangway (yaw 3.75, pitch 0). From 2500 to 3300 it turns about 160° to the right toward the flag side (`scene10_sweep 3.75 0 -158.98 0.65 2500 3300`), at 3310 leads its aim on the climber (`aim_lead:1:60@3310`) and fires at 3500. The climber, a CORE medium spawned at (−60000, 245000) on strip 0 of the serpentine walking east (yaw 0), reaches the terrace top at x −37 m at 3000. The disc fires at 3510 and hits at 3960 at (−29625, 245000, 186670), 64.7 m out: 34 projectile plus 623 explosion. At 4460 the climber is at (−30025, 239391, 190645), thrown past the front edge (the floor at y 241 m falls to 152 m there) and rising; it lands far below (z 67.9 m by 9000) and survives (no `event death 0 1`). Unshot, it would walk off the front by itself at x ≈ −21.5 m from about 5000, 1 s after the hit.
+- **`s1c`, small:** the Bastion stands near the terrace's front (25000, 252000) with the impaler S, leading its aim on the light (60 % armour) that runs, jumps at 500, jets and thrusts up, and fires its thumper straight down at 800 to boost up the cliff. The thumper fires at 810; the light reaches its apex of 202.5 m at 4660. The impaler rounds fire at 5510 and 5810; the first hits at 5850 (401), the second at 6070 (211) and kills the light in mid-air, about 17 m in front of the terrace edge; its last agent line (6060) is at (41311, 229619, 192992), v (−33592, 16119, −13214). The scene runs twice to `--until 8000`: pass 1 as described, then `scene10_frag_looks s1c 1 900 -63.49 7.339 25034 251932 188695 1500 200` reads pass 1's trace and pass 2 adds its actions, so after the kill the Bastion's view follows the pieces' ballistic centre (the body's middle, feet + 900 mm, under gravity) for 1.5 s: `aim_point:40303,230102,193491@6080` releases the post-kill aim hold, then 150 `look` keys from 6080 to 7570 blend in from the held view (yaw −63.49, pitch 7.339, eye (25034, 251932, 188695)) over 200 ms and end at yaw 176.40, pitch −36.96. Pass 2's trace up to the kill is pass 1's; it is the one checked and captured.
 - **`s1d`, side arm:** the Bastion stands at (3000, 257000) facing south (yaw −90) with the disc M. The capper (light, 40 % armour, shield 0) spawns 9 m over the gangway at (−3000, 283000, 192000) and jets and dashes forward toward the flag. At 1400 the Bastion turns to it and switches to the shotgun (in hand from 1450); at 1390 the capper is 5.8 m away at 14.4 m/s. At 1710 all 8 pellets fire, six hit for 32 and one for 8, and the capper, 4.0 m away at (−1034, 256859), dies on that tick.
 
 The staged health (1c's 60 % armour, 1d's 40 % armour and zero shield) is not stated on screen.
 
-Margins (each variant reaches the same outcome): 1b fire 1500 and 3500 (planning probe, at 30.5 m and 18.2 m); 1c first round 5250 and 5750, each with a second 300 ms later; 1d turn 1300 and 1500, firing 300 ms later.
+Margins (planning probes): 1b turn start 3000 (fire 1000 ms later) also throws the climber off (falling at 4940), 2000 hits but leaves it on the floor; 1c first round 5250 and 5750, each with a second 300 ms later; 1d turn 1300 and 1500, firing 300 ms later.
 
 ## Checks
 
-Before any capture each trace must hold these lines, exactly as in `cats.sh`; a failure prints `cats: scene <name>: expected '<line>'`. `s1b` must also hold no `event death 0 1` (else `cats: scene s1b: unexpected 'event death 0 1'`); its agent line is the climber alive at 4170, 1500 ms after the hit, walking west again; `s1d`'s first agent line is the Bastion holding the shotgun, its second the capper 4 m from it the tick before the blast.
+Before any capture each trace must hold these lines, exactly as in `cats.sh`; a failure prints `cats: scene <name>: expected '<line>'`. `s1b` must also hold no `event death 0 1` (else `cats: scene s1b: unexpected 'event death 0 1'`); its agent line is the climber alive at 4460, 500 ms after the hit, past the front edge and rising, and it must hold no `event fire 0 ...` after scene 3510 (`cats: scene s1b: fire after 3510`); `s1c`'s agent line is the light's last before the kill, checked on pass 2's trace; `s1d`'s first agent line is the Bastion holding the shotgun, its second the capper 4 m from it the tick before the blast.
 
 | scene | line |
 |---|---|
@@ -34,87 +34,76 @@ Before any capture each trace must hold these lines, exactly as in `cats.sh`; a 
 | `s1a` | `event death 0 1` |
 | `s1a` | `event death 0 2` |
 | `s1b` | `event fire 0 0 disc` |
-| `s1b` | `event explosion 0 0 disc 48451 284114 184403` |
-| `s1b` | `event damage 0 1 40 projectile` |
+| `s1b` | `event damage 0 1 34 projectile` |
 | `s1b` | `event damage 0 1 623 explosion` |
-| `s1b` | `agent 1 1 38897 286398 183330 -8333 7 5 1337 0 2000 3 disc_launcher_m 4 grenade 0 0 0 0 0 0 0` |
+| `s1b` | `agent 1 1 -30025 239391 190645 -775 -11186 5507 1343 0 2000 3 disc_launcher_m 4 grenade 0 0 0 0 0 0 0` |
+| `s1b` | no `event death 0 1` |
+| `s1b` | no fire after 3510 |
 | `s1c` | `event fire 0 0 bolt` |
 | `s1c` | `event fire 0 1 bolt` |
 | `s1c` | `event damage 0 1 401 projectile` |
 | `s1c` | `event damage 0 1 211 projectile` |
 | `s1c` | `event death 0 1` |
+| `s1c` | `agent 1 1 41311 229619 192992 -33592 16119 -13214 211 0 630 1 thumper 3 grenade 0 0 0 0 0 0 0` |
 | `s1d` | `event fire 0 0 bullet_light` |
 | `s1d` | `event death 0 1` |
 | `s1d` | `agent 0 2 3000 257000 186670 0 0 0 3500 500 4000 1 shotgun 5 grenade 0 0 0 0 0 0 0` |
 | `s1d` | `agent 1 1 -1034 256859 186670 702 -8605 6 200 0 225 2 disc_launcher_s 3 grenade 0 0 0 0 0 0 0` |
 
-All nineteen pass under the post-kill aim hold; no line of `s1a`, `s1c` or `s1d` moved.
+All twenty pass.
 
 ## Captures
 
-All use config dir `generated/advent/10/config`, size 1536x1080 and HUD `keys`. Track `pov` is agent 0 (the Bastion) in first person; `s1d_pov` is the same with `s1d`'s two speed keys.
+All use config dir `generated/advent/10/config`, size 1536x1080 and HUD `keys`. Track `pov` is agent 0 (the Bastion) in first person.
 
 | name | scene | track | from–to (recording ms) | raw length |
 |---|---|---|---|---|
 | `c1a_fp` | `s1a` | `pov` | 0–4400 | expected 4.417 s |
 | `c1a` | `s1a` | `s1a` | 0–4400 | 4.417 s |
-| `c1b_fp` | `s1b` | `pov` | 1500–4400 | expected 2.917 s |
-| `c1b` | `s1b` | `s1b` | 2000–4400 | expected 2.417 s |
-| `c1c_fp` | `s1c` | `pov` | 3500–6050 | expected 2.567 s |
-| `c1c` | `s1c` | `s1c` | 3500–6050 | 2.567 s |
-| `c1d_fp` | `s1d` | `s1d_pov` | 0–2400 | expected 3.200 s (slowed) |
+| `c1b_fp` | `s1b` | `pov` | 2000–6000 | 4.017 s |
+| `c1c_fp` | `s1c` (pass 2) | `pov` | 3500–7560 | expected 4.067 s |
 | `c1d` | `s1d` | `s1d` | 0–2400 | 3.200 s (slowed) |
 
 "Expected" lengths follow from the windows and have not been measured on a capture yet.
 
 - `s1a`: over the Bastion's right shoulder, then at rec 1300 a cut to a fov-20 telephoto from (40000, 283000, 190000) down the gangway at the burst point; Runner1 comes into sight from about 2900, Runner2 from about 3500.
-- `s1b`: over the Bastion's right shoulder (the `s1a` follow line), its view yaw following the climber on the gangway.
-- `s1c`: over the Bastion's right shoulder, its view yaw following the light.
-- `c1d_fp` uses the same speed keys as `c1d`, so its 10 % stretch is expected at the same raw frames; it has not been measured on the capture.
 - `s1d`: a fixed eye south-west of the Bastion at (−4000, 249000, 188500), 1.8 m over the flag's overhang, slowed to 10 % from rec 1350 (ramp 40) back to 100 % at rec 1460 (ramp 40). Its 10 % stretch, as L-10-asm's `slow` mark needs it, runs from raw frame 89 (1483 ms at 60 fps), the first with the Bastion turned to the capper, to raw frame 118 (about 1967 ms), the frame after the draw (done at rec 1440, about 500 raw ms after the turn at 10 %). The playback stays at 10 % to rec 1460 (about raw 2150) and ramps back to 100 % over 40 rec ms (to about raw 2250); the ramp is not part of the stretch.
 
 ## Spans
 
-Played spans for the lesson (capture raw ms = recording ms − from; recording ms = scene ms − 10). Each first-person shot is followed by its third-person repeat, the pair joined by a cut.
+Played spans for the lesson (capture raw ms = recording ms − from; recording ms = scene ms − 10). The large category plays its first-person shot and its third-person repeat, joined by a cut; medium and small play in first person only, the side arm in third person only.
 
 | capture | in_ms | out_ms | why |
 |---|---|---|---|
 | `c1a_fp` | 100 | 4400 | the mortar shot to the burst at the runners (rec 3690) |
 | `c1a` | 1300 | 4400 | from the telephoto cut at rec 1300 |
-| `c1b_fp` | 700 | 1900 | rec 2200–3400: the shot (rec 2500), the hit (rec 2660, raw 1160) and the shove, until the climber walks again (scene 3100) plus 300 ms |
-| `c1b` | 200 | 1400 | the same rec 2200–3400 |
-| `c1c_fp`, `c1c` | 100 | 2550 | to the kill |
-| `c1d_fp`, `c1d` | 100 | 3183 | with the `x0.1` slow mark 1350–2200 |
+| `c1b_fp` | 400 | 4000 | rec 2400–6000: the Bastion looking east, the turn (rec 2490–3290), the shot (rec 3500), the hit (rec 3950, raw 1950) and the climber thrown off and falling |
+| `c1c_fp` | 100 | 2950 | rec 3600–6450: the light's flight, the kill (rec 6060, raw 2560) and about 0.4 s of falling pieces |
+| `c1d` | 100 | 3183 | with the `x0.1` slow mark 1350–2200 |
 
-The `s1b` spans are derived from the trace (the hit at scene 2670, the climber's velocity back to its walk by 3100), not yet checked on the captures.
+The `c1c_fp` span ends at raw 2950: the frag follow pitches down about 37° from the Bastion's eye, and from about raw 3000 the view runs into the Bastion's own body (pack and impaler at raw 3200, a shoulder at 3600, the suit's inside at 4000) and the pieces leave the frame from about raw 3200. The capture keeps the full 1.5 s follow; the cut uses its first 0.4 s.
 
 ## Stills
 
-Extracted with `ffmpeg -ss` (`c1a`–`c1c`) or taken from the capture's frame directory (`c1d`); frames at 60 fps. In `c1a`–`c1c` raw ms = recording ms − from; in `c1d` the frames are found by stepping (ISSUE 26-12-08-03).
+Extracted with `ffmpeg -ss` (`c1a`) or taken from the capture's frame directory (`c1d`); frames at 60 fps. In `c1a` raw ms = recording ms − from; in `c1d` the frames are found by stepping (ISSUE 26-12-08-03).
 
 | capture | raw | shows | frame |
 |---|---|---|---|
 | `c1a` | 800 | the Bastion's shoulder and raised mortar low in the frame, the gangway ahead, the shell leaving | 48 |
 | `c1a` | 3290 | the telephoto down the gangway, Runner1 near its far end | 197 |
 | `c1a` | 3830 | the burst's dome filling the far end of the gangway at the runners | 230 |
-| `c1c` | 2340 | the light ahead of and above the Bastion at the first hit | 140 |
-| `c1c` | 2520 | the second hit, the light in mid-air in front of the terrace edge | 151 |
 | `c1d` | 1833 | the Bastion turned toward the capper, the shotgun half drawn | 110 |
 | `c1d` | 2533 | the blast at the capper 4 m in front of the Bastion | 152 |
 
-`c1c` deviates from the planned capture window: it ends at rec 6050 (last raw frame 153) instead of 6800. When the light dies, `aim_lead` loses its target and from raw frame 154 the follow camera snaps about 90° to the gangway wall and holds there, so the old window spent its last 0.75 s away from the death. The capture now ends on the kill. For the same reason the second-hit still is at raw 2520 (frame 151, the kill-feed line's first frame, the light still in frame), not 2560.
-
-Stills of the first-person captures, one per capture at its shot, each with the target drawn in view (the frame is raw ms × 60 / 1000). Confirmed on the captures: `c1b_fp` raw 1160 (the Climber under the crosshair), `c1c_fp` raw 2340 (the Jumper), `c1d_fp` frame 150 (the capper at the blast).
+Stills of the first-person captures (the frame is raw ms × 60 / 1000), checked on the captures.
 
 | capture | raw | should show |
 |---|---|---|
 | `c1a_fp` | 3690 | the mortar's burst far down the gangway at the runners |
-| `c1b_fp` | 1160 | the disc's burst at the climber on the gangway, 24 m ahead |
-| `c1b` | 660 | the same hit over the Bastion's shoulder; the dome shows at frames 44–58 |
-| `c1c_fp` | 2340 | the light ahead and above at the first hit |
-| `c1d_fp` | frame 150 | the capper in front at the blast |
+| `c1b_fp` | 2130 | the disc's burst at the climber on the switchback's top (first shows at raw about 1983, peaks 2130–2230) |
+| `c1c_fp` | 2900 | the light's pieces in the frame's middle third, falling below the terrace edge (confirmed) |
 
-No framing fallback was needed: Runner1 is visible at `c1a` raw 3290, the light is in frame at `c1c` raw 2340, and the Bastion hides the capper in neither `c1d` still.
+Failed still, recorded rather than retuned: in `c1b_fp` the knock-off does not read. The turn (raw 490–1290) is smooth, but the climber is about 10 px at 65 m against dark rock, the aim lead keeps it centred, and at the segment's end (scene 6010) it is still at terrace height (z about 187 m), so no fall is visible.
 
 # Video 10, points 2 to 4: the main lines, their alternatives, the main lines in every size (scenes s2_*, s2x_*, s3_*)
 
@@ -124,7 +113,7 @@ No framing fallback was needed: Runner1 is visible at `c1a` raw 3290, the light 
 
 All scenes stand on the north (DEEP, team 2) bastion with the shooter (agent 0, the viewer) at (−32000, 258500); the target is CORE (team 1, agent 1, yaw 90).
 
-- **Point 2, `s2_<w>`:** a DEEP medium "Keeper" (sword, pistol, `<w>`, slot 2, `--until 3500`, `aim_lead:1@0`) shoots at a full-health CORE light "Runner" 8 m away. For the disc the Keeper stands at (−60000, 280500) and the light at (−60000, 288500, z 183330), facing it with its back to the terrace's back wall, so the first disc slams it into the wall instead of throwing it off the bastion (in the open the first disc throws the light about 10 m, off the south edge or 18 m along the terrace). The others stand as the alternatives below: the Keeper at (−32000, 258500), the light 8 m south at (−32000, 250500). `w` is `disc_launcher_m`, `grenade_launcher_m`, `chaingun_m` or `imploder_m`. Fire: `fire` taps every 100 ms from 500 to 1300 (disc), 1400 (grenade launcher, imploder); the chaingun one `fire_hold:2000@500`. 8 m is the closest distance at which the disc does not damage its shooter.
+- **Point 2, `s2_<w>`:** a DEEP medium "Keeper" (sword, pistol, `<w>`, slot 2, `--until 3500`, `aim_lead:1@0`) shoots at a full-health CORE light "Runner" 8 m away. All four stand as the alternatives below: the Keeper at (−32000, 258500), the light 8 m south at (−32000, 250500). The first disc throws the light off the bastion and the second kills it in mid-air. `w` is `disc_launcher_m`, `grenade_launcher_m`, `chaingun_m` or `imploder_m`. Fire: `fire` taps every 100 ms from 500 to 1300 (disc), 1400 (grenade launcher, imploder); the chaingun one `fire_hold:2000@500`. 8 m is the closest distance at which the disc does not damage its shooter.
 - **Point 3, `s2x_<w>`:** the same Keeper shoots at a full-health CORE medium "Climber" from (−32000, 258500) at (−32000, 250500). `w` is `disc_launcher_m`, `shuriken_launcher_m`, `imploder_m` or `impaler_m`; taps every 100 ms from 500 to 2700, 1900, 2600 and 1900.
 - **Point 4, `s3_<w>`:** a DEEP heavy "Bastion" (buckler, `<w>`, slot 1, `--until 4000`, `aim_at:1@0`, fire length 3000: taps every 100 ms from 500 to 3400, the chainguns and the pistol one `fire_hold:3000@500`) shoots at a full-health CORE medium "Climber" 15 m south at (−32000, 243500), z 186670, on the serpentine's top, 2 m north of a 34 m drop (y 241.5 m). `w` is one of the 15 grid weapons, row-major (rows disc, grenades, chaingun, imploder; columns side arm, small, medium, large): U (no scene), `disc_launcher_s`, `disc_launcher_m`, `disc_launcher_l`; `thumper`, `grenade_launcher_s`, `grenade_launcher_m`, `grenade_launcher_l`; `pistol`, `chaingun_s`, `chaingun_m`, `chaingun_l`; `imploder_xs`, `imploder_s`, `imploder_m`, `imploder_l`.
 
@@ -135,7 +124,7 @@ No tap of `s2_*` or `s2x_*` comes after its kill: each weapon's next shot after 
 From the traces of this tree (with the post-kill aim hold).
 
 Point 2:
-- `s2_disc_launcher_m`: fires at 510 and 1210; the first disc hits at 560 (37 + 624) and slams the light into the back wall at 590 (223 environment); it bounces about 1.5 m off the wall and stays within 1.4 m of the floor (z at most 184681). The second disc hits at 1260 (36 + 80) and the light dies on it at (−60512, 288668), 8.2 m from the Keeper. Two direct hits, no self-damage.
+- `s2_disc_launcher_m`: fires at 510 and 1210; the first disc hits at 560 (37 + 624) and throws the light off the bastion's front edge. The second disc hits at 1380 (31 + 308) and the light dies on it in mid-air, 25.1 m from the Keeper; at 1370 it is at (−31760, 233490, 185231), 12.5 m south of the edge, falling at 5240 mm/s. Two direct hits, no self-damage; the next disc would fire at 1910, after the death.
 - `s2_grenade_launcher_m`: shells at 510, 910 and 1310 hit at 610, 1060 and 1540 (4 + 155 each); the light survives. No shot after 1500.
 - `s2_chaingun_m`: fires from 1000, 33 per round (the last 32); the light dies at 2500 after 31 hits. The hold's last round fires on the death's tick (2500), none after.
 - `s2_imploder_m`: fires at 510, 710, 910 and 1110 (52, 52, 52, 51); implosions at 1070 (300) and 1270 (299), and the third at 1470 (194) kills the light.
@@ -165,11 +154,12 @@ Before any capture each trace must hold these lines, exactly as in `lines.sh`; a
 | scene | check |
 |---|---|
 | `s2_disc_launcher_m` | `event damage 0 1 37 projectile` |
-| `s2_disc_launcher_m` | `event damage 0 1 36 projectile` |
-| `s2_disc_launcher_m` | `event damage 1 1 223 environment` |
+| `s2_disc_launcher_m` | `event damage 0 1 31 projectile` |
+| `s2_disc_launcher_m` | `event damage 0 1 308 explosion` |
 | `s2_disc_launcher_m` | `event death 0 1` |
+| `s2_disc_launcher_m` | `agent 1 1 -31760 233490 185231 220 -15713 -5240 339 0 1000 2 disc_launcher_s 3 grenade 0 0 0 0 0 0 0` |
 | `s2_disc_launcher_m` | 2 projectile hits |
-| `s2_disc_launcher_m` | no fire after 1260 |
+| `s2_disc_launcher_m` | no fire after 1380 |
 | `s2_grenade_launcher_m` | `event explosion 0 0 launcher_grenade -32009 250755 187596` |
 | `s2_grenade_launcher_m` | `event damage 0 1 155 explosion` |
 | `s2_grenade_launcher_m` | no fire after 1500 |
@@ -209,7 +199,7 @@ Before any capture each trace must hold these lines, exactly as in `lines.sh`; a
 | `s3_chaingun_l` | `event damage 0 1 33 projectile` |
 | `s3_imploder_l` | `event damage 0 1 52 projectile` |
 
-All forty-four pass.
+All forty-five pass.
 
 ## Captures
 
@@ -229,7 +219,9 @@ Capture raw ms = scene ms − 10. Point 2 splits end about 300 ms after the kill
 
 | tiles | in_ms | out_ms or duration_ms | why |
 |---|---|---|---|
-| `c2_disc_launcher_m` | 300 | out 1550 | the kill on the second hit at 1250 |
+| `c2_disc_launcher_m` | 300 | out 2300 | the kill on the second hit in mid-air at raw 1370, then about 0.9 s of the pieces falling |
+
+Still, confirmed on the capture: `c2_disc_launcher_m` raw 1370, the second disc's burst at the airborne light (kill feed "midair 25 m"); exactly two discs fire.
 | `c2_grenade_launcher_m` | 300 | out 1500 | the second burst at 1050; the light survives |
 | `c2_chaingun_m` | 300 | out 2790 | the kill at 2490 |
 | `c2_imploder_m` | 300 | out 1760 | the kill at 1460 |
@@ -350,16 +342,16 @@ The first `c4c` used the `s4bc` track, which faced the boom blaster's shot head-
 
 ## Lesson
 
-`lesson.json` holds the title card, 23 segments (splits and grids, no outro, no coda) and the summary, in six points: "categories", "main lines", "main line alts", "in every size", "unique weapons", "slots per suit".
+`lesson.json` holds the title card, 20 segments (splits and grids, no outro, no coda) and the summary, in six points: "categories", "main lines", "main line alts", "in every size", "unique weapons", "slots per suit".
 
-- Point 1 (segments 1–8): per category a first-person split and its third-person repeat, joined by a cut: `c1a_fp`, `c1a`, `c1b_fp`, `c1b`, `c1c_fp`, `c1c`, `c1d_fp`, `c1d` (spans in point 1's table; the `x0.1` slow mark 1350–2200 on both `c1d` segments). Bodies grow by one category per pair, the repeat showing its shot's body: "large", then "medium", "small", "side arm".
-- Point 2 (segments 9–12): splits `c2_disc_launcher_m`, `c2_grenade_launcher_m`, `c2_chaingun_m`, `c2_imploder_m`; bodies grow "disc: all-rounder", "grenades: area denial", "chaingun: sustain", "imploder: burst".
-- Point 3 (segments 13–14): 2-tile grids `[c2x_disc_launcher_m, c2x_shuriken_launcher_m]` (body "shuriken") and `[c2x_imploder_m, c2x_impaler_m]` (body "impaler"), each with the note "no splash", "more dps". A 1536x1080 capture in a 2-tile cell is fitted to 764 x 536.
-- Point 4 (segments 15–17): the 4 x 4 grid as before; body "main-line weapons", "exist in every size", "=> pick your priorities"; note "discs scale damage", "grenades scale damage", "chaingun scales RoF", "imploder scales burst", a blank line, "other stats remain".
-- Point 5 (segments 18–20): `c4a`–`c4c`, bodies "railgun (arm only)", then "revolver (side arm)", "shotgun (side arm)", then "mortar (large)", "boom blaster (large)"; the note "slugs regrow" on segment 18.
-- Point 6 (segments 21–23): `c5_merc`, `c5_core`, `c5_deep` (100–3000), each with "light: side arm, small", "medium: + medium", "heavy: + large".
+- Point 1 (segments 1–5): `c1a_fp` and its third-person repeat `c1a` joined by a cut, then `c1b_fp`, `c1c_fp` (first person only) and `c1d` (third person only; the `x0.1` slow mark 1350–2200); spans in point 1's table. Bodies grow by one category per category: "large", then "medium", "small", "side arm".
+- Point 2 (segments 6–9): splits `c2_disc_launcher_m`, `c2_grenade_launcher_m`, `c2_chaingun_m`, `c2_imploder_m`; bodies grow "disc: all-rounder", "grenades: area denial", "chaingun: sustain", "imploder: burst".
+- Point 3 (segments 10–11): 2-tile grids `[c2x_disc_launcher_m, c2x_shuriken_launcher_m]` (body "shuriken") and `[c2x_imploder_m, c2x_impaler_m]` (body "impaler"), each with the note "no splash", "more dps". A 1536x1080 capture in a 2-tile cell is fitted to 764 x 536.
+- Point 4 (segments 12–14): the 4 x 4 grid as before; body "main-line weapons", "exist in every size", "=> pick your priorities"; note "discs scale damage", "grenades scale damage", "chaingun scales RoF", "imploder scales burst", a blank line, "other stats remain".
+- Point 5 (segments 15–17): `c4a`–`c4c`, bodies "railgun (arm only)", then "revolver (side arm)", "shotgun (side arm)", then "mortar (large)", "boom blaster (large)"; the note "slugs regrow" on segment 15.
+- Point 6 (segments 18–20): `c5_merc`, `c5_core`, `c5_deep` (100–3000), each with "light: side arm, small", "medium: + medium", "heavy: + large".
 - Summary rows: "categories", "main lines", "unique weapons", "slots (light)", "slots (medium)", "slots (heavy)".
-- Expected length: 2000 + 1500 + 57126 + 7000 + 4000 − 9 x 300 = 68926 ms (`lesson.expected_length_ms` over this `lesson.json` gives the same). The cut before the disc re-staging and the longer chaingun span measured 68855 ms against an expected 68856.
+- Expected length: 2000 + 1500 + 53943 + 7000 + 4000 − 9 x 300 = 65743 ms (`lesson.expected_length_ms` over this `lesson.json` gives the same). The cut with `c1c_fp` to 4050 measured 66850 ms against an expected 66843.
 - `python3 tools/capture/advent/lesson.py 10 --dry-run` passes its load checks; until the new captures exist it stops with `lesson: missing ...` (exit 3) for each.
 - Render, from the main checkout after `cats.sh`, `lines.sh` and `orbits.sh` have run:
 
