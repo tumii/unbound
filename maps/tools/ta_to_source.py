@@ -4,9 +4,11 @@
 """Converts one extracted Tribes: Ascend level bundle (<level>.ta.json and <level>.heights.f32,
 written by ta_dump.ts) into this engine's map source: a 16-bit grayscale PNG heightmap layer and a
 JSON manifest (terrain hole carves, flag stands on their floor, spawn zones, play bounds, building
-solids (buildings as fitted boxes, tapered boxes, wedges and frustums; terrain sculpt meshes,
-band-cut groups and load-bearing rocks as voxel boxes; open around the flags, team 2's base copied
-from team 1's on a symmetric map), ship cylinders and the aqueduct ride's troughs and bends).
+solids (buildings as fitted boxes, tapered boxes, wedges and frustums; a terrain sculpt mesh the
+merge gate refuses and band-cut groups as voxel boxes; open around the flags, team 2's base copied
+from team 1's on a symmetric map), rocks and cliffs as terrain features, ship cylinders and the
+aqueduct ride's troughs and bends). A terrain sculpt mesh that caps the terrain is merged into the
+heightmap.
 
 Usage:
     python3 maps/tools/ta_to_source.py --ta-data maps/classic_import/ta/extract \\
@@ -27,13 +29,15 @@ import struct
 import sys
 
 import mesh_fit
-from classic_placement import STRUCTURE_OUTLINE_RGBA
-from classic_placement import (MIN_CLEARED_HEIGHT_MM, clear_flag_headroom, drop_buried,
+import ta_rocks
+from classic_placement import STRUCTURE_OUTLINE_RGBA, structure_rotation
+from classic_placement import (MIN_CLEARED_HEIGHT_MM, clear_flag_headroom, drop_buried, flag_pad,
                                flag_floor, flag_objectives, place_fitted, quarter_turns)
 from mesh_solid import fit_cylinder, fit_trough, surface_cells, tiled_shell_boxes
 from ta_ride import (CARVE_GROW_M, CARVE_MARGIN_M, TROUGH_RADIUS_M, RideSection, arc_fit,
                      arc_structure, bend_carves, bend_structure, ride_network, section_pairs)
 from t2_to_source import _style, hole_carve, terrain_height_m
+from ta_rocks import ROCK_FEATURE_MIN_RISE_M, ROCK_REST_GAP_M, importer_to_ours
 from ter_to_source import (SKYBOX_FACE_SIZE, SPAWN_BOX_MIN_BEHIND_M, Z_STEP_MM, spawn_boxes,
                            write_png16)
 
@@ -47,7 +51,6 @@ TROUGH_MAX_THICKNESS_M = 16.0
 TROUGH_SUPPORT_SAMPLE_M = 2.0
 BEND_THICKNESS_GAP_M = 0.01
 BEND_SPLIT_M = 4.0
-ROCK_REST_GAP_M = 1.0
 ROCK_FOOTPRINT_TOLERANCE_M = 0.5
 LOW_PATCH_MM = 1500.0
 CONTACT_MM = 1.0
@@ -64,6 +67,7 @@ NEAR_FLAG_BELOW_M = 5.0
 NEAR_FLAG_ABOVE_M = 20.0
 NEAR_OPENING_M = 0
 NEAR_MERGE_CELL_M = 1
+CARRY_SAMPLES = 4
 BASE_SQUARE_HALF_M = 60.0
 SYMMETRY_RADIUS_M = 60.0
 SYMMETRY_TOLERANCE_M = 0.5
@@ -86,11 +90,6 @@ RIDE_FAMILY_RE = re.compile(r"_WW", re.IGNORECASE)
 BSP_RE = re.compile(r"_bsp$", re.IGNORECASE)
 
 
-def importer_to_ours(p):
-    """\\brief (x, y, z) importer map frame (metres, y up) -> (x, -z, y), this engine's frame."""
-    return (p[0], -p[2], p[1])
-
-
 def instance_class(name, hidden, force_field, centre_xy, extent_m, bounds):
     """\\brief "skip" | "half_pipe" | "hull" | "ride_ramp" | "ride_section" | "building" by the
     first matching rule: hidden or force_field -> skip; centre outside bounds -> skip; extent_m <
@@ -99,7 +98,7 @@ def instance_class(name, hidden, force_field, centre_xy, extent_m, bounds):
     RIDE_FAMILY_RE (`_WW` anywhere) -> ride_section; else building. HALF_PIPE_RE matches `_HP`
     followed by a digit, `_` or the end, except in names containing `aquaduct` (Arx Novena's
     aqueduct bodies are buildings), so `SM_ArxNovena_WW_HP_01` is a half pipe. A skipped rock can
-    still be voxelized by the converter's load-bearing rule (main).
+    still become a rock feature (main).
     \\detail extent_m: the largest AABB extent; centre_xy in our frame; bounds = (bx0, bx1, by0,
     by1) as tiled_shell_boxes takes them. A centre on a bound counts as inside. Every pattern is
     case-insensitive."""
@@ -189,60 +188,201 @@ def _column_bottoms(cells):
     return bottoms
 
 
-# ISSUE 26-11-22-04 ta_drydock carries 24,310 solids, mostly voxelized rocks
 # ISSUE 26-11-22-03 ta_katabatic ice-tunnel mouths filled by the hole rule
-def _load_bearing_rocks(rocks, supported, hole_squares, cell):
-    """\\brief Indices (ascending) of the rocks (triangles, lo, hi) that bear a load.
-    \\detail supported: (lo, hi, bottoms) per building instance, its AABB and _column_bottoms of
-    its surface_cells. A rock bears a load when (a) a supported item rests on it: their x/y AABBs
-    overlap (each grown by ROCK_FOOTPRINT_TOLERANCE_M), the rock's bottom lies below the item's
-    bottom, and in some 1 m column (ix, iy) a surface cell of the rock lies at iz with
-    0 <= bottom - iz <= 1 + ROCK_REST_GAP_M, bottom being the item's lowest surface cell in that
-    column (so the rock touches the item's underside within ROCK_REST_GAP_M); every load-bearing
-    rock is itself a supported item, with its own AABB and column bottoms, so rocks under it are
-    found the same way; or (b) a hole square (x, y, terrain z in our frame, side `cell`) overlaps
-    its x/y AABB and its bottom lies below that terrain z + ROCK_REST_GAP_M. A rock chosen by (b)
-    becomes solid boxes that fill the hole: hole_carve finds solid reaching the surface there and
-    writes no carve for that square."""
-    tol = ROCK_FOOTPRINT_TOLERANCE_M
+def _hole_closed(square, cell, raised, res_x, rocks):
+    """\\brief Whether hole square `square` = (i, j, x, y, ground) gets no carve: one of its corner
+    nodes (i, j), (i + 1, j), (i, j + 1), (i + 1, j + 1) is in `raised` (flat indices j * res_x +
+    i of the nodes the sculpt merge raised), or some rock (lo, hi) of `rocks` has an x/y AABB
+    overlapping the square (side `cell` about (x, y), touching counts) and its bottom lo z below
+    ground + ROCK_REST_GAP_M.
+    \\detail ground is the terrain at the square's centre in our frame. A rock reaching into a hole
+    fills it, as the terrain sculpt does over a raised node, so the carve would open a hole
+    nothing covers."""
+    i, j, x, y, ground = square
+    if any((j + dj) * res_x + i + di in raised for di in (0, 1) for dj in (0, 1)):
+        return True
     half = cell / 2.0
+    return any(lo[0] <= x + half and x - half <= hi[0] and lo[1] <= y + half and y - half <= hi[1]
+               and lo[2] < ground + ROCK_REST_GAP_M for lo, hi in rocks)
+
+
+def _rock_features(rocks, buildings, manifest_xyz):
+    """\\brief [(look, blocks)] of the feature rocks, in their order: each rock's cover placed by
+    its instance (ta_rocks.place_cover), then its support blocks.
+    \\pre rocks: (mesh index, mesh, m, triangles, lo, hi) per feature rock in instance order;
+    buildings: (triangles, lo, hi) per building instance; manifest_xyz maps a point in our frame
+    (metres) to manifest [x, y, z] mm.
+    \\detail look is "cliff" when ta_rocks.CLIFF_RE finds the mesh name, else "rock". One
+    ta_rocks.asset_cover per mesh index, with s_max the largest instance_frame scale among the
+    feature rocks of that mesh. Support: a building B and rock F form a pair when their x/y AABBs
+    overlap with each grown by ROCK_FOOTPRINT_TOLERANCE_M, F's bottom lies below B's and F's top >=
+    B's bottom - ROCK_REST_GAP_M; contact_columns of B's column bottoms (_column_bottoms of its
+    surface_cells) and F's surface_cells; support_boxes of F's placed cover plus the support
+    blocks F already got from earlier buildings; each support box becomes an untilted box (yaw_deg
+    0, no pitch_deg or roll_deg, ground_relative false), appended to F's blocks in building
+    order, so a feature's blocks are its cover first, then its support blocks. Building bottoms
+    and support tops are whole-metre cell indices (the floor of surface_cells), so a support top
+    can lie up to 1 m below the building's real lowest face. Blocks are dicts as place_cover
+    writes."""
+    s_max = {}
+    for index, _mesh, m, _tris, _lo, _hi in rocks:
+        s_max[index] = max(s_max.get(index, 0.0), max(ta_rocks.instance_frame(m)[0]))
+    covers = {}
     rock_cells = {}
-
-    def cells_of(index):
-        if index not in rock_cells:
-            rock_cells[index] = surface_cells(rocks[index][0])
-        return rock_cells[index]
-
-    def overlaps(lo_a, hi_a, lo_b, hi_b, grow):
-        return all(lo_a[k] - grow <= hi_b[k] and lo_b[k] - grow <= hi_a[k] for k in range(2))
-
-    chosen = set()
-    queue = list(supported)
-    for index, (_tris, lo, hi) in enumerate(rocks):
-        for hx, hy, ground in hole_squares:
-            if (overlaps(lo, hi, (hx - half, hy - half), (hx + half, hy + half), 0.0)
-                    and lo[2] < ground + ROCK_REST_GAP_M):
-                chosen.add(index)
-                queue.append((lo, hi, _column_bottoms(cells_of(index))))
-                break
-    reach = int(math.floor(1 + ROCK_REST_GAP_M))
-    while queue:
-        s_lo, s_hi, bottoms = queue.pop()
-        for index, (_tris, lo, hi) in enumerate(rocks):
-            if index in chosen:
+    building_bottoms = {}
+    tol = ROCK_FOOTPRINT_TOLERANCE_M
+    features = []
+    for number, (index, mesh, m, tris, lo, hi) in enumerate(rocks):
+        if index not in covers:
+            covers[index] = ta_rocks.asset_cover(mesh["positions"], mesh["indices"],
+                                                 s_max[index])
+        boxes = ta_rocks.placed_boxes(covers[index], m)
+        blocks = ta_rocks.place_cover(covers[index], m, manifest_xyz)
+        for b_index, (b_tris, b_lo, b_hi) in enumerate(buildings):
+            if not (all(lo[k] - 2.0 * tol <= b_hi[k] and b_lo[k] - 2.0 * tol <= hi[k]
+                        for k in range(2))
+                    and lo[2] < b_lo[2] and hi[2] >= b_lo[2] - ROCK_REST_GAP_M):
                 continue
-            if not (overlaps(lo, hi, s_lo, s_hi, 2.0 * tol) and lo[2] < s_lo[2]
-                    and hi[2] >= s_lo[2] - ROCK_REST_GAP_M):
-                continue
-            rc = cells_of(index)
-            x0, x1 = math.floor(lo[0] - tol), math.floor(hi[0] + tol)
-            y0, y1 = math.floor(lo[1] - tol), math.floor(hi[1] + tol)
-            if any(x0 <= ix <= x1 and y0 <= iy <= y1
-                   and any((ix, iy, bottom - d) in rc for d in range(reach + 1))
-                   for (ix, iy), bottom in bottoms.items()):
-                chosen.add(index)
-                queue.append((lo, hi, _column_bottoms(rc)))
-    return sorted(chosen)
+            if b_index not in building_bottoms:
+                building_bottoms[b_index] = _column_bottoms(surface_cells(b_tris))
+            if number not in rock_cells:
+                rock_cells[number] = surface_cells(tris)
+            contacts = ta_rocks.contact_columns(building_bottoms[b_index], rock_cells[number])
+            for s_lo, s_hi in ta_rocks.support_boxes(boxes, contacts):
+                centre = tuple((s_lo[k] + s_hi[k]) / 2.0 for k in range(3))
+                half = tuple((s_hi[k] - s_lo[k]) / 2.0 for k in range(3))
+                boxes.append((centre, ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)), half))
+                blocks.append({
+                    "kind": "box",
+                    "center_mm": manifest_xyz(centre),
+                    "half_mm": [_mm(h * 1000.0) for h in half],
+                    "yaw_deg": 0.0,
+                    "ground_relative": False,
+                })
+        look = "cliff" if ta_rocks.CLIFF_RE.search(mesh["name"]) else "rock"
+        features.append((look, blocks))
+    return features
+
+
+def _oriented(box):
+    """\\brief The manifest box dict `box` as a ta_rocks oriented box (centre, axes, half) in
+    manifest metres: axes the columns of classic_placement.structure_rotation of its yaw_deg,
+    pitch_deg and roll_deg (absent = 0)."""
+    r = structure_rotation(*(box.get(key, 0.0) for key in ("yaw_deg", "pitch_deg", "roll_deg")))
+    return (tuple(v / 1000.0 for v in box["center_mm"]),
+            tuple(tuple(r[row][col] for row in range(3)) for col in range(3)),
+            tuple(v / 1000.0 for v in box["half_mm"]))
+
+
+def _surface_points(box):
+    """\\brief Sample points (x, y, z), manifest metres, on the six faces of oriented box `box`
+    (as _oriented returns): per face a (CARRY_SAMPLES + 1)^2 lattice, edges and corners
+    included."""
+    centre, axes, half = box
+    n = CARRY_SAMPLES
+    points = []
+    for face in range(3):
+        u, v = [a for a in range(3) if a != face]
+        for sign in (-1.0, 1.0):
+            for i in range(n + 1):
+                for j in range(n + 1):
+                    local = [0.0, 0.0, 0.0]
+                    local[face] = sign * half[face]
+                    local[u] = (2.0 * i / n - 1.0) * half[u]
+                    local[v] = (2.0 * j / n - 1.0) * half[v]
+                    points.append(tuple(centre[k] + sum(local[a] * axes[a][k] for a in range(3))
+                                        for k in range(3)))
+    return points
+
+
+def carried_features(entries, structures, terrain_mm):
+    """\\brief The feature entries that touch the terrain or another solid, in order: a rock that
+    touches nothing is dropped.
+    \\pre entries: manifest feature dicts with box blocks; structures: manifest structure dicts;
+    terrain_mm(x_mm, y_mm) the carved terrain height.
+    \\detail The samples of an entry are the _surface_points of all its blocks. An entry is
+    grounded when some sample (x, y, z) lies at most ROCK_REST_GAP_M (in metres) above the
+    terrain at (x, y), or below it (a block sunk into a slope is grounded). Then, repeated until
+    nothing changes, an entry is carried when some sample (x, y, z) lies on the vertical line
+    through (x, y) inside, or at most ROCK_REST_GAP_M (in metres) above, the z-span
+    (ta_rocks.column_span: z0 <= z <= z1 + ROCK_REST_GAP_M) of a box structure (any tilt) or of a
+    block of a grounded or carried entry; a higher box on the same line never hides a lower one.
+    Every other entry (a rock that rested only on a mesh this converter does not route) is
+    dropped. Structures of other kinds never carry."""
+    gap = ROCK_REST_GAP_M
+    blocks = [[_oriented(b) for b in e["blocks"]] for e in entries]
+    points = [[p for b in bl for p in _surface_points(b)] for bl in blocks]
+    solids = [_oriented(s) for s in structures if s["kind"] == "box" and "half_mm" in s]
+    kept = set(i for i, pts in enumerate(points)
+               if any(z - terrain_mm(x * 1000.0, y * 1000.0) / 1000.0 <= gap for x, y, z in pts))
+
+    def near(pts, boxes):
+        lo = [min(p[k] for p in pts) - gap for k in range(3)]
+        hi = [max(p[k] for p in pts) + gap for k in range(3)]
+        return [b for b in boxes
+                if all(lo[k] - sum(b[2]) <= b[0][k] <= hi[k] + sum(b[2]) for k in range(3))]
+
+    def touches(pts, boxes):
+        for box in near(pts, boxes):
+            for x, y, z in pts:
+                span = ta_rocks.column_span(box, x, y)
+                if span is not None and span[0] <= z <= span[1] + gap:
+                    return True
+        return False
+
+    changed = True
+    while changed:
+        changed = False
+        for i, pts in enumerate(points):
+            if i not in kept and touches(pts, solids + [b for j in kept for b in blocks[j]]):
+                kept.add(i)
+                changed = True
+    return [e for i, e in enumerate(entries) if i in kept]
+
+
+def seat_on_merged(structures, raised_mm, cell_mm, terrain_mm):
+    """\\brief structures with every box left hanging over the merged sculpt reaching down to
+    the terrain: a list of new dicts, in order (inputs are not modified).
+    \\pre raised_mm: (x, y) manifest mm of the terrain nodes the sculpt merge raised; cell_mm the
+    node spacing; terrain_mm(x_mm, y_mm) the carved terrain height.
+    \\detail Only an untilted, untapered box (kind "box", no non-zero pitch_deg or roll_deg, no
+    top_inset_mm) whose axis-aligned footprint rectangle (its yawed footprint's bounds), grown by
+    cell_mm, holds a raised node is judged. Its footprint rectangle is sampled every cell_mm / 2
+    (edges included); with t the least terrain height over the samples, a box whose bottom lies
+    above t by more than 0 and at most ROCK_REST_GAP_M (in metres) gets its bottom lowered to t,
+    its top kept (centre z and half z recomputed); a box whose bottom is already at or below t
+    is left unchanged. The merge lowers the ground under what stood on the sculpt's voxel floor
+    (its top on a 1 m lattice above the sculpt's surface); this seats it again. Other structures
+    are returned unchanged."""
+    gap_mm = ROCK_REST_GAP_M * 1000.0
+    result = []
+    for s in structures:
+        if (s["kind"] != "box" or s.get("pitch_deg", 0.0) or s.get("roll_deg", 0.0)
+                or "top_inset_mm" in s):
+            result.append(s)
+            continue
+        yaw = math.radians(s.get("yaw_deg", 0.0))
+        hx, hy, hz = s["half_mm"]
+        ex = abs(hx * math.cos(yaw)) + abs(hy * math.sin(yaw))
+        ey = abs(hx * math.sin(yaw)) + abs(hy * math.cos(yaw))
+        x, y, z = s["center_mm"]
+        if not any(abs(px - x) <= ex + cell_mm and abs(py - y) <= ey + cell_mm
+                   for px, py in raised_mm):
+            result.append(s)
+            continue
+        nx = max(1, math.ceil(2.0 * ex / (cell_mm / 2.0)))
+        ny = max(1, math.ceil(2.0 * ey / (cell_mm / 2.0)))
+        low = min(terrain_mm(x - ex + 2.0 * ex * a / nx, y - ey + 2.0 * ey * b / ny)
+                  for a in range(nx + 1) for b in range(ny + 1))
+        bottom, top = z - hz, z + hz
+        if not 0.0 < bottom - low <= gap_mm:
+            result.append(s)
+            continue
+        seated = dict(s)
+        seated["center_mm"] = [x, y, _mm((top + low) / 2.0)]
+        seated["half_mm"] = [hx, hy, _mm((top - low) / 2.0)]
+        result.append(seated)
+    return result
 
 
 def _trough_thickness(fit, cells):
@@ -905,19 +1045,15 @@ def _convert(args):
     cx = ox + (res_x - 1) * cell / 2.0
     cy = -(oz + (res_z - 1) * cell / 2.0)
     z_off = -math.floor(min(heights))
-    grid = []
-    for r in range(res_z):
-        j = res_z - 1 - r
-        row = [int(round((h + z_off) * HEIGHT_UNITS_PER_METER))
-               for h in heights[j * res_x:(j + 1) * res_x]]
-        grid.append(row)
-    top_unit = max(max(row) for row in grid)
-    if top_unit > MAX_HEIGHT_UNIT:
-        raise ValueError("height unit {} exceeds {}".format(top_unit, MAX_HEIGHT_UNIT))
 
     def manifest_xyz(p):
         return [_mm((p[0] - cx) * 1000.0), _mm((p[1] - cy) * 1000.0),
                 _mm((p[2] + z_off) * 1000.0)]
+
+    def height_grid(values):
+        return [[int(round((h + z_off) * HEIGHT_UNITS_PER_METER))
+                 for h in values[j * res_x:(j + 1) * res_x]]
+                for j in range(res_z - 1, -1, -1)]
 
     meshes = bundle["meshes"]
     placed = []
@@ -935,6 +1071,27 @@ def _convert(args):
         raise ValueError("{} creativity walls, expected exactly 4".format(len(walls)))
     bounds = (min(w[0] for w in walls), max(w[0] for w in walls),
               min(w[1] for w in walls), max(w[1] for w in walls))
+    classes = []
+    sculpt_triangles = []
+    for _inst, mesh, triangles, lo, hi in placed:
+        centre_xy = ((lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0)
+        extent = max(hi[k] - lo[k] for k in range(3))
+        kind = instance_class(mesh["name"], mesh["hidden"], mesh["force_field"], centre_xy,
+                              extent, bounds)
+        is_rock = (kind == "skip" and ROCK_RE.search(mesh["name"])
+                   and not FOLIAGE_RE.search(mesh["name"])
+                   and instance_class("", mesh["hidden"], mesh["force_field"], centre_xy, extent,
+                                      bounds) == "building")
+        classes.append((kind, is_rock))
+        if kind == "building" and BSP_RE.search(mesh["name"]):
+            sculpt_triangles.extend(triangles)
+    merged, raised = ta_rocks.sculpt_merge(heights, res_x, res_z, (ox, oz), cell, bounds,
+                                           sculpt_triangles)
+    unmerged_grid = height_grid(heights)
+    grid = unmerged_grid if merged is None else height_grid(merged)
+    top_unit = max(max(row) for row in grid)
+    if top_unit > MAX_HEIGHT_UNIT:
+        raise ValueError("height unit {} exceeds {}".format(top_unit, MAX_HEIGHT_UNIT))
 
     def terrain_mm(x_mm, y_mm):
         return 1000.0 * terrain_height_m(grid, (cx, cy), cell, x_mm / 1000.0 + cx,
@@ -949,18 +1106,19 @@ def _convert(args):
     ramps = []
     sections = []
     rocks = []
-    supported = []
+    feature_rocks = []
+    supports = []
     instances = []
-    for inst, mesh, triangles, lo, hi in placed:
-        centre_xy = ((lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0)
-        extent = max(hi[k] - lo[k] for k in range(3))
-        kind = instance_class(mesh["name"], mesh["hidden"], mesh["force_field"], centre_xy,
-                              extent, bounds)
-        if (kind == "skip" and ROCK_RE.search(mesh["name"])
-                and not FOLIAGE_RE.search(mesh["name"])
-                and instance_class("", mesh["hidden"], mesh["force_field"], centre_xy, extent,
-                                   bounds) == "building"):
-            rocks.append((triangles, lo, hi))
+    for (inst, mesh, triangles, lo, hi), (kind, is_rock) in zip(placed, classes):
+        if is_rock:
+            rocks.append((lo, hi))
+            ground = max(terrain_height_m(unmerged_grid, (cx, cy), cell, x, y)
+                         for x in (lo[0], (lo[0] + hi[0]) / 2.0, hi[0])
+                         for y in (lo[1], (lo[1] + hi[1]) / 2.0, hi[1])) - z_off
+            if hi[2] - ground >= ROCK_FEATURE_MIN_RISE_M:
+                feature_rocks.append((inst["mesh"], mesh, inst["m"], triangles, lo, hi))
+        if kind == "building" and merged is not None and BSP_RE.search(mesh["name"]):
+            continue
         if kind == "building":
             building_triangles.extend(triangles)
             if BSP_RE.search(mesh["name"]):
@@ -969,7 +1127,7 @@ def _convert(args):
                 fit_groups.append(triangles)
             building_instances += 1
             instances.append((inst["mesh"], mesh["name"], lo, hi))
-            supported.append((lo, hi, _column_bottoms(surface_cells(triangles))))
+            supports.append((triangles, lo, hi))
         elif kind == "hull":
             hulls.append((triangles, lo, hi))
         elif kind == "half_pipe":
@@ -1044,11 +1202,9 @@ def _convert(args):
         i, j = k % res_x, k // res_x
         hx, hy = ox + (i + 0.5) * cell, -(oz + (j + 0.5) * cell)
         ground = terrain_mm((hx - cx) * 1000.0, (hy - cy) * 1000.0) / 1000.0 - z_off
-        hole_squares.append((hx, hy, ground))
-    for index in _load_bearing_rocks(rocks, supported, hole_squares, cell):
-        building_triangles.extend(rocks[index][0])
-        voxel_triangles.extend(rocks[index][0])
-        building_instances += 1
+        if not _hole_closed((i, j, hx, hy, ground), cell, raised, res_x, rocks):
+            hole_squares.append((hx, hy, ground))
+    features = _rock_features(feature_rocks, supports, manifest_xyz)
 
     cells = surface_cells(building_triangles)
     for arc, fit in ramp_fits:
@@ -1144,6 +1300,7 @@ def _convert(args):
     fitted = drop_buried_twins(fitted, twins, carved_terrain_mm)
     structures = voxel + fitted
     floors_mm = []
+    pads = []
     for team, x, y, z in flags_mm:
         floor = flag_floor(structures, carved_terrain_mm, (x, y, z),
                            below_mm=FLAG_FLOOR_BELOW_MM)
@@ -1152,9 +1309,30 @@ def _convert(args):
                              "below to 0.5 m above it".format(team, x / 1000.0, y / 1000.0,
                                                                z / 1000.0,
                                                                FLAG_FLOOR_BELOW_MM / 1000.0))
+        if floor[1] is None:
+            pad = flag_pad(carved_terrain_mm, x, y)
+            pads.append(pad)
+            floor = (pad["center_mm"][2] + pad["half_mm"][2], pad)
         floors_mm.append((team, x, y, floor[0]))
     cleared_fitted = clear_flag_headroom(fitted, floors_mm, MIN_CLEARED_HEIGHT_MM)
-    cleared = clear_flag_headroom(voxel, floors_mm, MIN_CLEARED_HEIGHT_MM) + cleared_fitted
+    cleared = (clear_flag_headroom(voxel, floors_mm, MIN_CLEARED_HEIGHT_MM) + cleared_fitted
+               + [_rounded(pad) for pad in pads])
+    raised_mm = [((ox + (k % res_x) * cell - cx) * 1000.0,
+                  (-(oz + (k // res_x) * cell) - cy) * 1000.0) for k in raised]
+    if raised_mm:
+        cleared = seat_on_merged(cleared, raised_mm, cell * 1000.0, carved_terrain_mm)
+    buried = []
+    for look, blocks in features:
+        kept = drop_buried(blocks, carved_terrain_mm)
+        if raised_mm:
+            kept = seat_on_merged(kept, raised_mm, cell * 1000.0, carved_terrain_mm)
+        if kept:
+            buried.append({"look": look, "blocks": kept})
+    feature_entries = []
+    for entry in carried_features(buried, cleared + arcs, carved_terrain_mm):
+        kept = clear_flag_headroom(entry["blocks"], floors_mm, MIN_CLEARED_HEIGHT_MM)
+        if kept:
+            feature_entries.append({"look": entry["look"], "blocks": kept})
     objectives = flag_objectives(floors_mm)
     flags_m = [(team, x / 1000.0, y / 1000.0, z / 1000.0) for team, x, y, z in floors_mm]
     bx0, bx1, by0, by1 = bounds
@@ -1186,6 +1364,8 @@ def _convert(args):
                         "x_mm": [_mm((bx0 - cx) * 1000.0), _mm((bx1 - cx) * 1000.0)],
                         "y_mm": [_mm((by0 - cy) * 1000.0), _mm((by1 - cy) * 1000.0)]},
     }
+    if feature_entries:
+        manifest["features"] = feature_entries
     if regions:
         manifest["regions"] = regions
     manifest["modes"] = ["two_flag"]
@@ -1196,38 +1376,60 @@ def _convert(args):
         handle.write("\n")
     write_png16(os.path.join(args.out, "{}_layer0.png".format(args.name)), grid)
     return ("ta_to_source: grid {}x{}, bounds {:.0f} x {:.0f} m, buildings {} instances, solids {} "
-            "(fitted {}), cylinders {}, troughs {}, bends {}, carves {}".format(
+            "(fitted {}), features {} (blocks {}), cylinders {}, troughs {}, bends {}, "
+            "carves {}".format(
                 res_x, res_z, bx1 - bx0, by1 - by0, building_instances, len(cleared),
-                len(cleared_fitted), cylinders, len(troughs) + len(ramp_fits), len(bends),
+                len(cleared_fitted), len(feature_entries),
+                sum(len(e["blocks"]) for e in feature_entries), cylinders,
+                len(troughs) + len(ramp_fits), len(bends),
                 len(regions)))
 
 
 def main(argv=None):
     """\\brief The CLI: converts --level from --ta-data into --out/<name>.json and
     --out/<name>_layer0.png and prints one summary line `ta_to_source: grid CxR, bounds X x Y m,
-    buildings B instances, solids N (fitted F), cylinders K, troughs T, bends E, carves H` (B
-    counts building instances, hull instances of short clusters, half pipes and section pairs with
-    kept viaduct triangles, and load-bearing rocks; N the building solids after drop_buried
-    (drop_buried_twins for fitted solids), drop_low_patches and clear_flag_headroom, F those of them from the fit path; K the ship
-    cylinders; T the trough arcs: ride network arcs plus ramp arcs; E the ride network bends; H the
-    carve regions: hole carves plus the network arc and bend carves).
-    \\detail Manifest content as maps/tools/README.md states (frame, terrain grid, play bounds,
-    instance classes, load-bearing rocks, ships, half pipes, buildings, flags, hole carves,
-    assembly), written with indent 2 and a trailing newline. Building solids take one of two
+    buildings B instances, solids N (fitted F), features G (blocks L), cylinders K, troughs T,
+    bends E, carves H` (B counts building instances (a merged terrain sculpt mesh not among them),
+    hull instances of short clusters, half pipes and section pairs with kept viaduct triangles; N
+    the building solids after drop_buried (drop_buried_twins for fitted solids), drop_low_patches
+    and clear_flag_headroom, F those of them from the fit path; G the manifest's feature entries
+    and L their blocks, both counted after burial, seat_on_merged, carried_features and headroom;
+    K the ship cylinders; T the trough arcs: ride network arcs plus ramp arcs; E the ride network
+    bends; H the carve regions: hole carves plus the network arc and bend carves).
+    \\detail Manifest content as maps/tools/README.md states (frame, terrain grid, terrain sculpt
+    merge, play bounds, instance classes, rock features, ships, half pipes, buildings, flags, hole
+    carves, assembly), written with indent 2 and a trailing newline. Terrain sculpt: the
+    triangles of every building-class instance whose mesh name matches BSP_RE go to
+    ta_rocks.sculpt_merge with the bundle's heights; when it merges, the merged heights make the
+    terrain grid (png, terrain heights, burial, carves and flag floors all read it) and those
+    instances take no building route (no fit, no voxel, not counted in B, not in symmetry_mode);
+    else the heights stay and the sculpt instances are buildings on the voxel path. Building
+    solids take one of two
     paths. The fit path takes one triangle group per building instance whose mesh name does not
     match BSP_RE, per short hull cluster, and per half pipe's and section pair's kept viaduct
     triangles, unless meets_band finds a cylinder, network arc or bend band within
     GROUP_BAND_MARGIN_M of the group's AABB; those groups are fitted together by
     mesh_fit.fit_world (open regions: near_flag's box about each stand) into boxes, tapered boxes,
     wedges and frustums, placed with classic_placement.place_fitted and every float rounded to
-    MM_DECIMALS. The voxel path takes the BSP_RE instances (terrain sculpt meshes), the band-cut
-    groups and the load-bearing rocks, through building_boxes: cells near a flag (near_flag) get
+    MM_DECIMALS. The voxel path takes the BSP_RE instances (terrain sculpt meshes the merge left
+    out) and the band-cut groups, through building_boxes: cells near a flag (near_flag) get
     an open shell, the others the 6 m shell. When symmetry_mode finds a reflection pairing the
     building instances near the flags, copy_base replaces team 2's base square by the image of
     team 1's in the voxel boxes before any band or carve, and copy_base_pieces does the same for
-    the fitted pieces by piece centre. A rock or cliff instance (ROCK_RE) that passes the hidden,
-    bounds and size tests is voxelized as a building when a building rests on it or a hole carve
-    opens under or into it (_load_bearing_rocks). Ship cylinder arcs:
+    the fitted pieces by piece centre. A rock is an instance whose mesh name matches ROCK_RE and
+    not FOLIAGE_RE and that passes the hidden, force field, bounds and size tests; it is never a
+    building solid. A rock whose AABB top rises at least ROCK_FEATURE_MIN_RISE_M above the highest
+    terrain height of the unmerged grid at the nine points {lo, mid, hi} x {lo, mid, hi} of its
+    x/y AABB becomes one manifest `features` entry, in instance order (_rock_features: look, then
+    blocks: the cover first, then the support blocks under resting buildings in building order); a
+    lower rock gives nothing. Each feature's
+    blocks go through drop_buried against the carved terrain, then (when the sculpt merged)
+    seat_on_merged, then carried_features drops every feature that touches neither the terrain nor a
+    box structure nor another kept feature, then clear_flag_headroom with the flag floors
+    (features are never floors); a feature left without blocks is dropped, and `features` is
+    absent when none is left. When the sculpt merged, seat_on_merged also lowers to the carved
+    terrain the bottom of every untilted building box left hanging up to ROCK_REST_GAP_M over the
+    merged ground (after clear_flag_headroom). Ship cylinder arcs:
     yaw_deg = fit yaw - 90, length_mm and radius_mm from fit_cylinder, sweep_deg 360, concave
     false, thickness_mm = radius - CYLINDER_CORE_M (1 m), ground_relative false. Water meshes are
     skipped. The half pipes and the mirrored pairs of waterway half sections (_ride_section,
@@ -1242,8 +1444,10 @@ def main(argv=None):
     fitted solids, cylinder arcs, network arcs (line order, then increasing position), bends, ramp
     arcs. The space of every cylinder and of every network arc's open segment is cut out of the
     voxel boxes, a box passing through it split in two (_arc_band), and so is every bend's
-    (bend_band). Hole carves (hole_carve) read the banded voxel boxes and the fitted boxes without
-    top insets. A solid is kept iff its top lies above the carved terrain (terrain lowered to
+    (bend_band). A hole square gets no carve when _hole_closed finds a sculpt-raised corner node or
+    a rock reaching into it; the others' carves (hole_carve) read the banded voxel boxes and the
+    fitted boxes without top insets. A solid is kept iff its top lies above the carved terrain
+    (terrain lowered to
     each carve's z_min_mm inside its square) somewhere under its footprint
     (classic_placement.drop_buried), except that a fitted piece copied into team 2's base square
     and its original go together, both kept unless both are buried (drop_buried_twins); then
@@ -1251,7 +1455,9 @@ def main(argv=None):
     point under them is dropped (drop_low_patches,
     sampled every half cell; fitted solids are not judged); then each flag stands on its floor
     among all solids: flag_floor with a window from FLAG_FLOOR_BELOW_MM (1.5 m) below to 0.5 m
-    above the bundle's stand, no pedestal, and clear_flag_headroom opens the headroom column over
+    above the bundle's stand, no pedestal; a flag whose floor is the terrain gets a
+    classic_placement.flag_pad (appended to the building solids after headroom, counted in N) and
+    stands on its top; clear_flag_headroom opens the headroom column over
     each floor; the objectives and spawn zones use the floor. After the hole carves, each
     network arc adds the void z_span regions of _trough_carves and each bend those of
     ta_ride.bend_carves, so the terrain inside the ride stays below its ride surface; the carved

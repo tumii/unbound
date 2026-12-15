@@ -1035,5 +1035,81 @@ class TwinFlagsTest(unittest.TestCase):
                 self.assertEqual(cp.twin_flags(flags, copies), flags)
 
 
+class StructureRotationTest(unittest.TestCase):
+
+    def test_is_rz_ry_rx_of_the_degrees(self):
+        for angles in ((0.0, 0.0, 0.0), (30.0, -20.0, 75.0), (-120.0, 89.0, -10.0)):
+            got = cp.structure_rotation(*angles)
+            want = cp._rotation(*(math.radians(a) for a in angles))
+            for i in range(3):
+                for j in range(3):
+                    self.assertAlmostEqual(got[i][j], want[i][j], delta=1e-12)
+
+    def test_columns_are_the_local_axes(self):
+        rot = cp.structure_rotation(90.0, 0.0, 0.0)   # local x points along map +y
+        for want, i in zip((0.0, 1.0, 0.0), range(3)):
+            self.assertAlmostEqual(rot[i][0], want, delta=1e-12)
+        rot = cp.structure_rotation(0.0, 0.0, 90.0)   # roll: local y points up
+        for want, i in zip((0.0, 0.0, 1.0), range(3)):
+            self.assertAlmostEqual(rot[i][1], want, delta=1e-12)
+
+
+class FlagPadTest(unittest.TestCase):
+    """flag_pad: the pad a flag whose floor is the terrain stands on."""
+
+    X, Y = 5000.0, -7000.0
+    R = cp.FLAG_STAND_RADIUS_MM
+
+    def points(self):
+        return list(cp.stand_disc_samples(self.X, self.Y)) + [
+            (self.X + dx, self.Y + dy) for dx in (-self.R, self.R) for dy in (-self.R, self.R)]
+
+    def test_flat_terrain_gives_an_untilted_pad_from_rise_above_to_seat_below(self):
+        h = 1234.4
+        pad = cp.flag_pad(lambda _x, _y: h, self.X, self.Y)
+        self.assertEqual(pad["kind"], "box")
+        self.assertIs(pad["ground_relative"], False)
+        for key in ("yaw_deg", "pitch_deg", "roll_deg"):
+            self.assertNotIn(key, pad)
+        self.assertEqual(pad["center_mm"][:2], [self.X, self.Y])
+        self.assertEqual(pad["half_mm"][:2], [self.R, self.R])
+        bottom, top = _bottom_top(pad)
+        self.assertEqual(top, math.ceil(h + cp.FLAG_PAD_RISE_MM))
+        self.assertEqual(bottom, math.floor(h - cp.FLAG_PAD_SEAT_MM))
+
+    def test_sloped_terrain_takes_the_top_from_the_highest_point_and_the_bottom_from_the_lowest(self):
+        def terrain(x, _y):
+            return 2000.0 + 0.1 * x
+        bottom, top = _bottom_top(cp.flag_pad(terrain, self.X, self.Y))
+        self.assertEqual(top, math.ceil(terrain(self.X + self.R, 0.0) + cp.FLAG_PAD_RISE_MM))
+        self.assertEqual(bottom, math.floor(terrain(self.X - self.R, 0.0) - cp.FLAG_PAD_SEAT_MM))
+
+    def test_pad_rises_and_seats_at_every_disc_sample_and_corner(self):
+        def terrain(x, y):
+            return 3000.0 + 0.1 * x - 0.07 * y + 40.0 * math.sin(x / 700.0)
+        bottom, top = _bottom_top(cp.flag_pad(terrain, self.X, self.Y))
+        for x, y in self.points():
+            with self.subTest(x=x, y=y):
+                self.assertLessEqual(terrain(x, y) + cp.FLAG_PAD_RISE_MM, top)
+                self.assertGreaterEqual(terrain(x, y) - cp.FLAG_PAD_SEAT_MM, bottom)
+
+    def test_flag_floor_at_the_pad_top_is_the_pad(self):
+        def terrain(x, _y):
+            return 2000.0 + 0.1 * x
+        pad = cp.flag_pad(terrain, self.X, self.Y)
+        _bottom, top = _bottom_top(pad)
+        elsewhere = _box(self.X + 40000.0, self.Y, 0.0, top)
+        floor = cp.flag_floor([elsewhere, pad], terrain, (self.X, self.Y, top))
+        self.assertIsNotNone(floor)
+        self.assertEqual(floor[0], top)
+        self.assertIs(floor[1], pad)
+
+    def test_drop_buried_keeps_the_pad(self):
+        def terrain(x, _y):
+            return 2000.0 + 0.1 * x
+        pad = cp.flag_pad(terrain, self.X, self.Y)
+        self.assertEqual(cp.drop_buried([pad], terrain), [pad])
+
+
 if __name__ == "__main__":
     unittest.main()

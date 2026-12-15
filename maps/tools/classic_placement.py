@@ -20,6 +20,8 @@ BURIAL_STEP_MM = 1000.0
 FLAG_FLOOR_BELOW_MM = 1500.0
 FLAG_FLOOR_ABOVE_MM = 500.0
 FLAG_STAND_RADIUS_MM = 1500.0
+FLAG_PAD_RISE_MM = 300.0
+FLAG_PAD_SEAT_MM = 1000.0
 STAND_DISC_RINGS = 3
 STAND_DISC_SAMPLES = 16
 QUARTER_TURN_EPS_DEG = 1e-9
@@ -75,6 +77,13 @@ def _rotation(yaw_rad, pitch_rad, roll_rad):
     return ((cy * cp, cy * sp * sr - sy * cr, cy * sp * cr + sy * sr),
             (sy * cp, sy * sp * sr + cy * cr, sy * sp * cr - cy * sr),
             (-sp, cp * sr, cp * cr))
+
+
+def structure_rotation(yaw_deg, pitch_deg, roll_deg):
+    """\\brief The rotation of a manifest structure with these yaw_deg, pitch_deg and roll_deg
+    (degrees): R = Rz(yaw)·Ry(pitch)·Rx(roll) as rows, the engine's structureAxes rule; its
+    columns are the structure's local x, y and z axes in the map frame."""
+    return _rotation(math.radians(yaw_deg), math.radians(pitch_deg), math.radians(roll_deg))
 
 
 def _apply(r, v):
@@ -521,6 +530,27 @@ def _level_top(structure):
     if structure.get("kind") == "box" and not is_tilted(structure):
         return structure["center_mm"][2] + structure["half_mm"][2]
     return None
+
+
+def flag_pad(terrain_mm, x_mm, y_mm):
+    """\\brief The pad box a flag standing on the terrain gets: an untilted manifest box dict
+    {"kind": "box", "center_mm": [x, y, cz], "half_mm": [R, R, hz], "ground_relative": False},
+    R = FLAG_STAND_RADIUS_MM.
+    \\pre terrain_mm(x_mm, y_mm) gives the terrain height (mm) at local mm.
+    \\detail Points: stand_disc_samples(x_mm, y_mm) and the corners (x +- R, y +- R). top =
+    ceil(max terrain over the points + FLAG_PAD_RISE_MM), bottom = floor(min terrain over the points
+    - FLAG_PAD_SEAT_MM), both whole mm; cz = (top + bottom) / 2, hz = (top - bottom) / 2. So the
+    top lies at least FLAG_PAD_RISE_MM above the terrain at every point and its bottom at least
+    FLAG_PAD_SEAT_MM below it; the pad carries the whole stand disc (flag_floor at the top returns
+    the pad). No yaw_deg, pitch_deg or roll_deg key. The caller stands the flag at cz + hz. Pure."""
+    r = FLAG_STAND_RADIUS_MM
+    points = list(stand_disc_samples(x_mm, y_mm)) + [(x_mm + dx, y_mm + dy) for dx in (-r, r)
+                                                      for dy in (-r, r)]
+    heights = [terrain_mm(px, py) for px, py in points]
+    top = math.ceil(max(heights) + FLAG_PAD_RISE_MM)
+    bottom = math.floor(min(heights) - FLAG_PAD_SEAT_MM)
+    return {"kind": "box", "center_mm": [x_mm, y_mm, (top + bottom) / 2.0],
+            "half_mm": [r, r, (top - bottom) / 2.0], "ground_relative": False}
 
 
 def flag_floor_mm(structures, terrain_mm, flag_mm):
