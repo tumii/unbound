@@ -83,6 +83,7 @@ if [[ "${CATS_CHECKS_ONLY:-}" == 1 ]]; then
     exit 0
 fi
 
+# ISSUE 26-12-15-10 Advent video 10: the first-person mortar shot's targets are a few pixels
 scene10_capture c1a_fp s1a pov 0 4400 keys 1536x1080 config
 scene10_capture c1a s1a s1a 0 4400 keys 1536x1080 config
 scene10_capture c1b_fp s1b pov 1500 4400 keys 1536x1080 config
