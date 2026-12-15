@@ -40,3 +40,11 @@ py_test(
     target_compatible_with = ["@platforms//os:linux"],
     deps = [":generate_standin"],
 )
+
+# Speaks one text with one Kokoro voice into a shaped WAV; needs kokoro_onnx only when it runs.
+py_library(
+    name = "speak",
+    srcs = ["speak.py"],
+    imports = ["."],
+    deps = [":generate_standin"],
+)
