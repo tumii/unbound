@@ -2138,6 +2138,17 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
     - the medium falling off before the disc hits it;
     - a disc fired after either kill.
 
+- P-REP-100 Advent interview videos 12, 13 and 14. From the main checkout, with the inputs of `tools/capture/advent/INTERVIEW.md` in place:
+  - run `python3 tools/capture/advent/interview.py 12` (then 13 and 14; no display needed);
+  - watch `generated/advent/final/12.mp4`, `13.mp4` and `14.mp4` at 1080p with sound.
+  - Correct:
+    - a female American voice reads the question over the white question card, then your answer plays at the same loudness, with no clipped or distorted speech;
+    - each point pops up within about half a second of the words it stands for (12: "movement-based shooters", "tribes 1 and 2", "tribes ascent", "frame rate … ping", "writing down some concepts"; 13: "zero-ping feel" at "The core of the game", "all the fps" at "Also, it should run rather smoothly"; 14: ":D" at "That's a really good point", the shrug at "but I, well", "sharing is caring" at "other projects might like some of the ideas");
+    - each strike lands on its words: 12's heart after "t:a" at "though I did not like"; 13's "one prompt" at "but a work of" with "software engineering" popping under it at "software architecture", and "graphics engine with game" at "a game that has" with "game with graphics engine" at "graphics engine attached";
+    - a pulsing point runs smoothly through the colours and settles green; "hubris" pops after the last word of 12.
+  - Wrong: a point or strike a second or more early or late; one voice clearly louder than the other; a pulse that flickers.
+  - Over-corrected: points appear only after the sentence about them has finished.
+
 ## FUNNEL Spawn screen column
 
 - P-FUNNEL-01 `./play --host`, fresh join. Correct: only SELECT TEAM bright; the map dim; the compact scoreboard over the lower two panels. Hover CORE, then DEEP: each lights its own zones only while hovered. Wrong: zones light without a hover, or the map stays bright. Over-corrected: the map so dark the zones are unreadable.

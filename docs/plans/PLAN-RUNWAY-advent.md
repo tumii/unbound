@@ -22,6 +22,7 @@ Logo start colours continue the faction cycle of `tools/capture/advent/ASSEMBLY.
 | 09 | throwables | `core.player` | landed: `tools/capture/advent/09/`, `final/09.mp4` |
 | 10 | weapons | `deep.effect` | merged |
 | 11 | invite: a message card ("come play with us", "2026-12-15 21:00 cet", "Unbound discord"), no lesson | `deep.player` | merged |
+| 12–14 | interviews: origin story, what differentiates Unbound, why this project (`interview.py`) | `merc.effect`, `merc.player`, `core.effect` | merged |
 
 The target laser left the series (developer); it comes back as 12 or later only if the developer asks.
 
