@@ -6,7 +6,12 @@ RUNWAY
 
 * monday:
   * playtest-12-02 findings!
-    * local play record? high flag ignored?
+  * plan to default to t2 behavior and remove toggle.
+  * local play record? high flag ignored?
+  * default hud bug (see screenshot)
+  * investigate: are explosions very silent, or is there still a bug in local play/local host
+  * investigate rendering bug on left screen half (stepped gray ladder: screenshot_20261214_095127)
+
 * tuesday:
   * map improvements t2_riverdance and add to the playtest pool
   * revamp map: cave -> 4 similar quarters mirrored, colored holes, round highway around, vision blockers around central arena, ball in middle crater (with flag for team-0 flag modes); interesting "outside highway" area -> correct scale houses?, rock gardens? becomes default ftdm map.
