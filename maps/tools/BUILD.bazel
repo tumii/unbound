@@ -266,6 +266,7 @@ py_test(
         "mesh_solid.py",
         "t2_to_source.py",
         "ta_ride.py",
+        "ta_rocks.py",
         "ta_to_source.py",
         "ta_to_source_test.py",
         "ter_to_source.py",
