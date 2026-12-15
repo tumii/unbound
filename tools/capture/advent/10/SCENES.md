@@ -102,6 +102,7 @@ Stills of the first-person captures (the frame is raw ms × 60 / 1000). Not yet 
 | `c1a_fp` | 3690 | the mortar's burst far down the gangway at the runners |
 | `c1b_fp` | 1950 | the disc's burst at the climber on the switchback's top |
 | `c1c_fp` | 2900 | the light's pieces in the frame's middle third, falling below the terrace edge |
+| `c2_disc_launcher_m` | 1370 | the second disc's burst at the airborne light |
 
 # Video 10, points 2 to 4: the main lines, their alternatives, the main lines in every size (scenes s2_*, s2x_*, s3_*)
 
