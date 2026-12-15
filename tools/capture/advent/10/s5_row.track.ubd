@@ -1,0 +1,4 @@
+# s5_row.track.ubd: scenes s5_core and s5_deep, a three-quarter orbit round the ego (the medium in the
+# middle of the row) from front-left (-45 deg) round the back (90 deg at 1500) to front-right, 6 m out
+# and 1.5 m over its centre; the light stands 2 m east and the heavy 2 m west.
+orbit   @0 0 radius 6000 height 1500 rate 90 phase -45 fov 70

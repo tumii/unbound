@@ -1,0 +1,5 @@
+# s1d_pov.track.ubd: scene s1d in the Bastion's first person; slowed to 10 % over the turn and the
+# shotgun draw, back at normal speed for the blast at the capper (the speed keys of s1d.track.ubd).
+pov     @0 0
+speed   @1350 10 ramp 40
+speed   @1460 100 ramp 40

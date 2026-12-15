@@ -1,6 +1,6 @@
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
-# Sourced by the advent video-10 capture scripts; defines five functions and runs nothing.
+# Sourced by the advent video-10 capture scripts; defines six functions and runs nothing.
 #
 # scene10_setup SCRIPT: prepares a video-10 script run.
 #   cds to the repo root, sources tools/capture/advent/config.sh, sets scene10_script=SCRIPT (the
@@ -14,6 +14,10 @@
 #
 # scene10_expect_trace NAME LINE: exits 1 unless $scene10_out/NAME.trace has the line LINE.
 #   On failure it prints "SCRIPT: scene NAME: expected 'LINE'" to stderr.
+#
+# scene10_no_fire_after NAME MS: exits 1 unless no "event fire 0 ..." line of
+#   $scene10_out/NAME.trace comes after a "tick" line with scene ms (ns / 1e6 - 3010) above MS.
+#   On failure it prints "SCRIPT: scene NAME: fire after MS" to stderr.
 #
 # scene10_capture NAME SCENE TRACK FROM TO HUD SIZE CONFIG: removes $scene10_out/cap_NAME, captures
 #   the replay of scene SCENE through $scene10_here/TRACK.track.ubd from FROM to TO ms with HUD set
@@ -47,6 +51,15 @@ scene10_run() {
 scene10_expect_trace() {
     if ! grep -qxF -- "$2" "$scene10_out/$1.trace"; then
         echo "$scene10_script: scene $1: expected '$2'" >&2
+        exit 1
+    fi
+}
+
+scene10_no_fire_after() {
+    if ! awk -v ms="$2" '$1 == "tick" { late = ($2 / 1e6 - 3010 > ms) }
+        late && $1 == "event" && $2 == "fire" && $3 == "0" { bad = 1 }
+        END { exit bad }' "$scene10_out/$1.trace"; then
+        echo "$scene10_script: scene $1: fire after $2" >&2
         exit 1
     fi
 }

@@ -6,18 +6,21 @@
 # "Bastion" (shotgun, impaler S, disc launcher M, mortar) on DEEP's bastion kills CORE attackers.
 # - s1a (large): the mortar, fired east down the gangway at 760, bursts at 3700 beside two lights
 #   coming up the ramp and kills both.
-# - s1b (medium): the disc launcher M hits a medium on the serpentine's top strip at 5310; the push
-#   throws it off the strip, and at 9000 it falls 57 m under the terrace.
+# - s1b (medium): from the terrace's back at (30000, 270000) the disc launcher M hits a medium walking
+#   west along the gangway at about 2670, 24 m out; the medium survives, is shoved along the gangway
+#   floor and walks on.
 # - s1c (small): a light at 60 % armour jumps, jets and thumps itself up the cliff; two impaler S
 #   rounds hit it at 5850 and 6070 and kill it in mid-air in front of the terrace edge.
 # - s1d (side arm): a capper at 40 % armour and no shield comes in fast from behind; the Bastion
 #   turns and draws the shotgun at 1400 and kills it with one blast at 4 m at 1710.
 #
 # All scenes and checks run before the first capture: each scene's trace must hold the listed lines.
-# A moved scene stops the script with "cats: scene <name>: expected '<line>'".
+# A moved scene stops the script with "cats: scene <name>: expected '<line>'"; a death in s1b stops it
+# with "cats: scene s1b: unexpected 'event death 0 1'".
 #
-# The captures: c1a, c1b, c1c, c1d through tracks s1a ... s1d, all 1536x1080 under the default
-# bindings with the keys HUD; c1d is slowed to 10 % over the draw. With CATS_CHECKS_ONLY=1 the
+# The captures, all 1536x1080 under the default bindings with the keys HUD: per scene a first-person
+# capture c1a_fp ... c1d_fp (track pov, s1d_pov for c1d_fp) and a third-person repeat c1a ... c1d
+# through tracks s1a ... s1d; c1d and c1d_fp are slowed to 10 % over the draw. With CATS_CHECKS_ONLY=1 the
 # script stops after the checks and captures nothing. SCENES.md lists the scenes, checks, captures
 # and their measured lengths. Each capture opens a hidden window and needs a display. Everything is
 # written under generated/advent/10/ of the checkout this runs in.
@@ -35,10 +38,10 @@ scene10_run s1a --mode ctf "${heavy[@]}" --slot 4 --spawn-xy 33000,278000 --unti
     --agent suit=light,team=1,x=248975,y=271750,yaw=157.5,name=Runner2 \
     --do 2:look:157.5,0@0 --do 2:move:f:20000@0 --do 2:look:180,0@4440
 
-scene10_run s1b --mode ctf "${heavy[@]}" --slot 3 --spawn-xy -55000,251000 --until 9000 \
-    --do aim_lead:1@0 --do fire@5250 \
-    --agent suit=medium,team=1,x=-95000,y=245000,yaw=0,name=Climber \
-    --do 1:look:0,0@0 --do 1:move:f:20000@0
+scene10_run s1b --mode ctf "${heavy[@]}" --slot 3 --spawn-xy 30000,270000 --until 5000 \
+    --do aim_lead:1@0 --do fire@2500 \
+    --agent suit=medium,team=1,x=70000,y=284500,z=183340,yaw=180,name=Climber \
+    --do 1:look:180,0@0 --do 1:move:f:20000@0
 
 scene10_run s1c --mode ctf "${heavy[@]}" --slot 2 --spawn-xy 25000,252000 --until 7000 \
     --do aim_lead:1@0 --do fire@5500 --do fire@5800 \
@@ -57,9 +60,14 @@ scene10_expect_trace s1a "event explosion 0 0 mortar 218461 283591 184191"
 scene10_expect_trace s1a "event death 0 1"
 scene10_expect_trace s1a "event death 0 2"
 scene10_expect_trace s1b "event fire 0 0 disc"
-scene10_expect_trace s1b "event explosion 0 0 disc -54008 245567 182806"
+scene10_expect_trace s1b "event explosion 0 0 disc 48451 284114 184403"
+scene10_expect_trace s1b "event damage 0 1 40 projectile"
 scene10_expect_trace s1b "event damage 0 1 623 explosion"
-scene10_expect_trace s1b "agent 1 1 -40293 211738 129601 3412 -8533 -31062 1346 0 2000 3 disc_launcher_m 4 grenade 0 0 0 0 0 0 0"
+scene10_expect_trace s1b "agent 1 1 38897 286398 183330 -8333 7 5 1337 0 2000 3 disc_launcher_m 4 grenade 0 0 0 0 0 0 0"
+if grep -qxF "event death 0 1" "$scene10_out/s1b.trace"; then
+    echo "cats: scene s1b: unexpected 'event death 0 1'" >&2
+    exit 1
+fi
 scene10_expect_trace s1c "event fire 0 0 bolt"
 scene10_expect_trace s1c "event fire 0 1 bolt"
 scene10_expect_trace s1c "event damage 0 1 401 projectile"
@@ -69,13 +77,17 @@ scene10_expect_trace s1d "event fire 0 0 bullet_light"
 scene10_expect_trace s1d "event death 0 1"
 scene10_expect_trace s1d "agent 0 2 3000 257000 186670 0 0 0 3500 500 4000 1 shotgun 5 grenade 0 0 0 0 0 0 0"
 scene10_expect_trace s1d "agent 1 1 -1034 256859 186670 702 -8605 6 200 0 225 2 disc_launcher_s 3 grenade 0 0 0 0 0 0 0"
-echo "cats: all seventeen checks pass"
+echo "cats: all nineteen checks pass"
 
 if [[ "${CATS_CHECKS_ONLY:-}" == 1 ]]; then
     exit 0
 fi
 
+scene10_capture c1a_fp s1a pov 0 4400 keys 1536x1080 config
 scene10_capture c1a s1a s1a 0 4400 keys 1536x1080 config
-scene10_capture c1b s1b s1b 3800 7600 keys 1536x1080 config
+scene10_capture c1b_fp s1b pov 1500 4400 keys 1536x1080 config
+scene10_capture c1b s1b s1b 2000 4400 keys 1536x1080 config
+scene10_capture c1c_fp s1c pov 3500 6050 keys 1536x1080 config
 scene10_capture c1c s1c s1c 3500 6050 keys 1536x1080 config
+scene10_capture c1d_fp s1d s1d_pov 0 2400 keys 1536x1080 config
 scene10_capture c1d s1d s1d 0 2400 keys 1536x1080 config
