@@ -739,3 +739,22 @@ scene_trace_test(
     name = "trace_p_wall_lock_look_expect_test",
     scene = "scenes/trace_p_wall_lock_look.sh",
 )
+
+cc_test(
+    name = "scene_aim_hold_test",
+    srcs = ["scene_aim_hold_test.cc"],
+    deps = [
+        ":scene_aim_lead",
+        ":scene_runner",
+        ":scene_script",
+        "//src/unbound/config",
+        "//src/unbound/testing:map_fixtures",
+        "//unbound/common:units",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:world",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)

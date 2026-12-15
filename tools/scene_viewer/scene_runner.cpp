@@ -459,6 +459,17 @@ WorldInput sceneInputsForTick(SceneScript const& script, WorldState const& world
             input.controls.view_yaw = aim.view_yaw;
             input.controls.view_pitch = aim.view_pitch;
             input.controls.aim_target = aim.aim_target;
+        } else if (aim_lead.has_value() || aim_target_agent.has_value()) {
+            double const alpha = 10.0 / static_cast<double>(k_scene_aim_hold_level_ms + 10);
+            std::int16_t const held_pitch = agent.live.look.view_pitch;
+            std::int16_t const band_pitch =
+                std::clamp(held_pitch, static_cast<std::int16_t>(-k_scene_aim_hold_pitch_band),
+                           k_scene_aim_hold_pitch_band);
+            input.controls.view_yaw = agent.live.look.view_yaw;
+            input.controls.view_pitch = static_cast<std::int16_t>(
+                held_pitch + std::llround(alpha * static_cast<double>(band_pitch - held_pitch)));
+            input.controls.aim_target =
+                aimTargetFor(agent, input.controls.view_yaw, input.controls.view_pitch);
         } else {
             input.controls.aim_target =
                 aimTargetFor(agent, input.controls.view_yaw, input.controls.view_pitch);
