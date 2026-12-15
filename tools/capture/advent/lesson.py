@@ -1030,8 +1030,12 @@ def _segment_ms(segment):
     return _played_ms(segment) + segment.get("hold_ms", 0)
 
 
-def _fit(width, height):
-    return (f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
+def _fit(width, height, even=False):
+    r"""\brief The filter fitting a clip into width x height keeping its aspect, centred on black.
+    \detail With `even` the scaled size is rounded down to even width and height, so the pad
+    offsets stay even and the chroma-subsampled encode does not shift the content off centre."""
+    divisible = ":force_divisible_by=2" if even else ""
+    return (f"scale={width}:{height}:force_original_aspect_ratio=decrease{divisible},"
             f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:black,setsar=1")
 
 
@@ -1042,8 +1046,9 @@ def _segment_command(segment, sections, panel, u_tile, marks, audio_file, audio_
     hold_ms, so the hold is silent; the played span is cut, then its last frame (each tile's own) is
     cloned for hold_ms plus 1 s and the result trimmed to played + hold_ms, so the hold shows the
     last played frame and the file is never shorter than the segment. A grid of 2, 4, 9 or 16 tiles
-    is laid out 2 x 2, 3 x 3 or 4 x 4 (xstack, each tile fitted to its grid_tile_rects box and
-    padded to its cell); a tile with "still" is its capture's frame at in_ms (the first frame
+    is laid out 2 x 1, 2 x 2, 3 x 3 or 4 x 4 (xstack, each tile fitted to its grid_tile_rects box and
+    padded to its cell; in the 2-tile grid the fitted size is rounded down to even, 764 x 536 for a
+    1536 x 1080 capture, so the encode keeps it centred); a tile with "still" is its capture's frame at in_ms (the first frame
     of trim=start=in_ms) cloned for the whole segment length instead of played and held. `marks` are the mark PNG
     paths of the segment's "marks" in order, each overlaid at (MARK x, MARK y) while the
     segment's clock is in [(from_ms - in_ms) / 1000, (to_ms - in_ms) / 1000) s. A split's
@@ -1090,7 +1095,7 @@ def _segment_command(segment, sections, panel, u_tile, marks, audio_file, audio_
                         audio_index = i
                     head = (f"[{i}:v]trim=start={tile['in_ms'] / 1000}:duration={played},"
                             f"setpts=PTS-STARTPTS,fps=60")
-            filters.append(f"{head},{_fit(box_w, box_h)},"
+            filters.append(f"{head},{_fit(box_w, box_h, count == 2)},"
                            f"pad={cell_w}:{cell_h}:(ow-iw)/2:(oh-ih)/2:black,"
                            f"{end}[t{i}]")
             names.append(f"[t{i}]")
