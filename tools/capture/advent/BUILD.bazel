@@ -24,6 +24,20 @@ py_library(
     ],
 )
 
+# Builds an interview video (question card with the interviewer's voice, the recorded answer
+# with popping bullet points) from an interview file, reusing assemble's series timing.
+py_library(
+    name = "interview",
+    srcs = ["interview.py"],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":assemble",
+        "//tools/logo:make_message",
+        "//tools/logo:make_title",
+    ],
+)
+
 # Draws growing path lines from tools/path_project's points over a fixed-camera capture.
 py_library(
     name = "path_overlay",
