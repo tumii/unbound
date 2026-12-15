@@ -264,6 +264,10 @@ def _style(style_from):
     return layer_style, skybox_style
 
 
+# ISSUE 26-12-15-15 Quagmire: base footing tips stick out of the slope
+# ISSUE 26-12-15-17 T2 missions whose flag lies under the terrain
+# ISSUE 26-12-15-18 T2 missions whose flag has no floor
+# ISSUE 26-12-15-19 T2 boxes written rolled by 180 degrees
 def _convert(args):
     """\\brief Runs every Design step for parsed CLI `args`; returns the summary line.
     \\throws ValueError on any input or validation error."""

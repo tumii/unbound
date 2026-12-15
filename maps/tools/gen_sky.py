@@ -79,6 +79,7 @@ def gradient_pixel(zenith_rgb, horizon_rgb):
 # their pre-existing katabatic_sky.png/raindance_sky.png names, see
 # main()/_target_path). t2_dangerous_crossing is deliberately absent -- it
 # keeps its fetched Poly Haven photo.
+# ISSUE 26-12-15-13 Classic night and dark-sky maps: no stars, lit as day
 SKIES = {
     "t2_raindance": raindance_pixel,
     "t2_riverdance": raindance_pixel,
