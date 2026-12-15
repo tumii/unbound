@@ -236,6 +236,29 @@ class FitWorldTest(unittest.TestCase):
         p = self.one_box(box_tris(BOX_LO, BOX_HI, yaw_deg=45.0))
         self.assertAlmostEqual(p.yaw_deg % 90.0, 45.0, delta=0.5)
 
+    def assert_yawed_wall(self, yaw, thickness):
+        cx, cy, cz = 100.3, 200.7, 50.4
+        lo = (cx - 10.0, cy - thickness / 2.0, cz - 3.0)
+        hi = (cx + 10.0, cy + thickness / 2.0, cz + 3.0)
+        pieces = mf.fit_world([box_tris(lo, hi, yaw_deg=yaw)], [])
+        self.assertEqual(len(pieces), 1, pieces)
+        p = pieces[0]
+        self.assertEqual(p.kind, "box")
+        d = (p.yaw_deg - yaw) % 90.0
+        self.assertLessEqual(min(d, 90.0 - d), 0.5, p)
+        horizontal = sorted(p.half[:2])
+        for got, want in zip(horizontal + [p.half[2]], sorted((10.0, thickness / 2.0)) + [3.0]):
+            self.assertAlmostEqual(got, want, delta=0.5, msg=p)
+
+    def test_wall_turned_30_degrees_two_metres_thick_gives_one_box_in_its_yaw(self):
+        self.assert_yawed_wall(30.0, 2.0)
+
+    def test_wall_turned_15_degrees_four_metres_thick_gives_one_box_in_its_yaw(self):
+        self.assert_yawed_wall(15.0, 4.0)
+
+    def test_wall_turned_60_degrees_three_metres_thick_gives_one_box_in_its_yaw(self):
+        self.assert_yawed_wall(60.0, 3.0)
+
     def test_thin_slab_gives_one_thin_piece(self):
         pieces = mf.fit_world([box_tris(SLAB_LO, SLAB_HI)], [])
         self.assertEqual(len(pieces), 1, pieces)
