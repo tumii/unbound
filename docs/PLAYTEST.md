@@ -2123,22 +2123,20 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   3. As the joiner, spectate (8 on the spawn screen), rewind 10 s in the live timeline (spooling) while the host fires the chaingun at 10 m at a wall, and play at 25 % (Keypad -). Correct and Wrong as in step 1.
 - P-REP-93 Local-play demo (`./play`, player config `client_record_replays = false`, `replay_ring = true`, `bots = 4`, 3D, 1280x720): spawn, press F9, fight for a minute with disc and chaingun, die once, press F10, press F9; then `./play --replay replays/<file>` on both files. Correct: "REC low" while recording, "SAVED <name>" after each save; playback shows your view, your own name, projectiles, explosions, kill feed and scoreboard, and runs at the speed you played. Wrong: no file, a free camera instead of your view, missing effects or names, or a replay that will not open.
 - P-REP-95 Advent video 11, the invite: from the main checkout run `python3 tools/capture/advent/assemble.py 11` (no display needed), then watch `generated/advent/final/11.mp4` (10.4 s) at 1080p. Correct: the logo opens in the DEEP player colour and turns green; a dip to black; three lines in one size, each centred, "come play with us", the date and time line, "Unbound discord", the colon read as a colon; their glow starts green, passes through the MERC, CORE and DEEP colours in turn at an even pace; a dip to black; the ad card to the end. Wrong: a line clipped or wider than the frame, lines of different size, a colour jump between frames, the colon read as a dot or an "i". Over-corrected: the colour run so fast it flickers, or the colours so pale the faction colours cannot be told apart.
-- P-REP-98 Advent video 10, "weapons", re-cut. From the main checkout, with a display, run `tools/capture/advent/10/cats.sh`, `lines.sh` and `orbits.sh`, then `python3 tools/capture/advent/lesson.py 10`, and watch `generated/advent/final/10.mp4` at 1080p.
+- P-REP-99 Advent video 10, "weapons". From the main checkout, with a display:
+  - run `tools/capture/advent/10/cats.sh`, `lines.sh` and `orbits.sh`, then `python3 tools/capture/advent/lesson.py 10`;
+  - watch `generated/advent/final/10.mp4` at 1080p.
   - Correct:
-    - point 1: four first-person shots, each followed by its third-person repeat. The heavy stands at the bastion's back and moves only a few metres toward the flag between categories. The list reads "large", "medium", "small", "side arm" with no weapon names;
-    - point 2: four first-person shots in turn. The disc needs exactly two discs, and no weapon fires after its target dies;
-    - point 3: two side-by-side first-person pairs, 16:9 with black above and below, both tiles starting together. The gray note reads "no splash / more dps";
-    - point 4: the 4×4 grid with the three white lines and the gray list, which has a blank line before "other stats remain";
-    - point 5: names written as "railgun (arm only)" and so on;
-    - point 6: three rows of light, medium and heavy, one per faction, each suit carrying different weapons on its back;
-    - the summary: rows "slots (light)", "slots (medium)" and "slots (heavy)".
+    - point 1 plays five shots: the mortar in first person, then its telephoto repeat; the medium in first person only; the small in first person only; the side arm in third person only.
+    - In the medium shot the heavy looks along the gangway, turns smoothly about 160° to the right toward the flag side, and fires one disc, which bursts on the CORE medium at the top of the switchback. Known: the medium is a small figure there and is not seen to fall within the shot (ISSUE 26-12-15-21).
+    - In the small shot the light breaks apart in mid-air and the view follows its pieces for about 0.4 s, the pieces near the middle of the frame, until the cut.
+    - Point 2's disc shot: the first disc throws the light off the bastion, the second hits it in the air and it breaks apart, and no third disc follows.
+    - The list on the right reads "large", "medium", "small", "side arm".
   - Wrong:
-    - a shooter's view jumping when its target dies;
-    - a round fired after a kill;
-    - the heavy visibly teleporting across the terrace between categories;
-    - a fade between the first-person shot and its repeat;
-    - a suit in a row cut by the frame edge during the orbit.
-  - Texts: edit `tools/capture/advent/10/lesson.json` and re-run the last command.
+    - the view jumping at the kill or at the start of the turn;
+    - the pieces leaving the frame while the view tracks, or the view showing the heavy's own body;
+    - the medium falling off before the disc hits it;
+    - a disc fired after either kill.
 
 ## FUNNEL Spawn screen column
 

@@ -93,6 +93,7 @@ fi
 
 scene10_capture c1a_fp s1a pov 0 4400 keys 1536x1080 config
 scene10_capture c1a s1a s1a 0 4400 keys 1536x1080 config
+# ISSUE 26-12-15-21 Advent video 10: the medium category's knock-off does not show
 scene10_capture c1b_fp s1b pov 2000 6000 keys 1536x1080 config
 scene10_capture c1c_fp s1c pov 3500 7560 keys 1536x1080 config
 scene10_capture c1d s1d s1d 0 2400 keys 1536x1080 config
