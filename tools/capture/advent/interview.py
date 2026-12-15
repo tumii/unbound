@@ -18,6 +18,7 @@ answer_svg, ceil50, question_length_ms, answer_length_ms, interview_length_ms, b
 """
 
 import concurrent.futures
+import hashlib
 import json
 import os
 import pathlib
@@ -564,37 +565,68 @@ def _answer_command(frames, wav, length_ms, out):
             "192k", str(out)]
 
 
+_FRAME_JOB = {}
+
+
+def _frame_init(job):
+    r"""\brief Stores the frame job (interview, palette, size, fps, directory) in a pool worker."""
+    _FRAME_JOB.update(job)
+
+
+def _frame_document(k):
+    r"""\brief Builds answer frame k's document in a pool worker, writes it once per distinct
+    document as <directory>/<digest>.svg (the first worker to claim the digest writes it) and
+    returns the digest."""
+    job = _FRAME_JOB
+    document = answer_svg(job["interview"], k * 1000 / job["fps"] - LEAD_MS, job["width"],
+                          job["height"], job["palette"])
+    digest = hashlib.sha256(document.encode()).hexdigest()
+    folder = pathlib.Path(job["directory"])
+    try:
+        os.close(os.open(folder / f"{digest}.claim", os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+    except FileExistsError:
+        return digest
+    (folder / f"{digest}.svg").write_text(document, encoding="utf-8")
+    return digest
+
+
 def _render_answer(interview, length_ms, wav, out):
-    r"""\brief Renders the answer frames in a pool of os.cpu_count() threads (equal documents
-    once, hard-linked under each frame name) into a temporary directory and encodes answer.mp4;
-    returns True on success."""
+    r"""\brief Renders the answer frames into a temporary directory and encodes answer.mp4;
+    returns True on success.
+    \detail The documents are built in a pool of os.cpu_count() processes (building one takes
+    most of a second, mostly the alphabet's kerning); each distinct document is rendered once by
+    rsvg-convert in a pool of os.cpu_count() threads and hard-linked under every frame name that
+    shows it."""
     width, height, fps = (assemble.OUTPUT["width"], assemble.OUTPUT["height"],
                           assemble.OUTPUT["fps"])
     palette = logo_anim.faction_effect_rgb(logo_anim.PALETTE_HEADER.read_text())
     count = length_ms * fps // 1000
-    documents = [answer_svg(interview, k * 1000 / fps - LEAD_MS, width, height, palette)
-                 for k in range(count)]
-    first = {}
-    for k, document in enumerate(documents):
-        first.setdefault(document, k)
     with tempfile.TemporaryDirectory() as tmp:
         frames = pathlib.Path(tmp)
+        job = {"interview": interview, "palette": palette, "width": width, "height": height,
+               "fps": fps, "directory": tmp}
+        with concurrent.futures.ProcessPoolExecutor(max_workers=os.cpu_count(),
+                                                    initializer=_frame_init,
+                                                    initargs=(job,)) as pool:
+            digests = list(pool.map(_frame_document, range(count), chunksize=8))
+        first = {}
+        for k, digest in enumerate(digests):
+            first.setdefault(digest, k)
 
-        def render(k):
+        def render(item):
+            digest, k = item
             command = ["rsvg-convert", "-w", str(width), "-h", str(height), "-o",
-                       str(frames / f"frame_{k:05d}.png")]
-            result = subprocess.run(command, input=documents[k].encode(),
-                                    stdout=subprocess.PIPE, check=False)
-            return result.returncode == 0
+                       str(frames / f"frame_{k:05d}.png"), str(frames / f"{digest}.svg")]
+            return subprocess.run(command, stdout=subprocess.PIPE, check=False).returncode == 0
 
         with concurrent.futures.ThreadPoolExecutor(max_workers=os.cpu_count()) as pool:
-            done = list(pool.map(render, sorted(first.values())))
+            done = list(pool.map(render, first.items()))
         if not all(done):
             print("interview: rsvg-convert failed")
             return False
-        for k, document in enumerate(documents):
-            if first[document] != k:
-                os.link(frames / f"frame_{first[document]:05d}.png", frames / f"frame_{k:05d}.png")
+        for k, digest in enumerate(digests):
+            if first[digest] != k:
+                os.link(frames / f"frame_{first[digest]:05d}.png", frames / f"frame_{k:05d}.png")
         return _run_tool("ffmpeg", _answer_command(frames, wav, length_ms, out))
 
 
@@ -617,8 +649,10 @@ def main(argv):
     Renders into --work, in order, stopping at the first failure with "interview: <tool>
     failed", exit 1: logo_from.png and logo.png (make_logo_anim, as assemble does), card.png
     (message_svg in QUESTION_COLOUR through rsvg-convert, the document on stdin), question.mp4
-    (ffmpeg), the answer frames (rsvg-convert in a pool of os.cpu_count() threads, equal
-    documents rendered once and hard-linked, in a temporary directory removed afterwards) and
+    (ffmpeg), the answer frames (documents built in a pool of os.cpu_count() processes, each
+    distinct document rendered once by rsvg-convert, the SVG file as its last argument, in a
+    pool of os.cpu_count() threads and hard-linked under every frame that shows it, in a
+    temporary directory removed afterwards) and
     answer.mp4 (ffmpeg), ad.png (make_ad with series ad), assembly.json, then tools/clip_edit/
     edit.py. Both ffmpeg calls start the speech at LEAD_MS, bring it to -16 LUFS integrated
     with a -1.5 dBTP ceiling (loudnorm), cut the segment at its length and encode H.264 yuv420p
