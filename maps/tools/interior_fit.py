@@ -566,7 +566,42 @@ def _layers(fp):
     return by
 
 
-def _fit_candidates(pts, yaw_deg, allow_round):
+def _raster_iou(pts, yaw_deg):
+    """\\brief The raster IoU of a region's box in the frame of `yaw_deg`: len(pts) / (C * nz).
+    \\pre pts non-empty cell centres on one 1 m lattice (every x congruent to pts[0] x and every
+    y to pts[0] y mod 1, z values an integer apart).
+    \\detail With (u, v) the frame coordinates (_frame), U = [min u - 1e-6, max u + 1e-6] and V
+    likewise, C is the number of lattice points (x, y) of pts' lattice whose frame coordinates
+    lie in U x V, and nz = round(max z - min z) + 1. Counted per lattice column x, whose y range
+    inside U x V is one interval. At yaw 0 it equals cells / volume of the box around the cell
+    bounds."""
+    fp = _frame(pts, yaw_deg)
+    us, vs, zs = [p[0] for p in fp], [p[1] for p in fp], [p[2] for p in fp]
+    u0, u1 = min(us) - 1e-6, max(us) + 1e-6
+    v0, v1 = min(vs) - 1e-6, max(vs) + 1e-6
+    nz = int(round(max(zs) - min(zs))) + 1
+    c, s = math.cos(math.radians(yaw_deg)), math.sin(math.radians(yaw_deg))
+    xs = [_to_local(u, v, yaw_deg)[0] for u in (u0, u1) for v in (v0, v1)]
+    fx = pts[0][0] - math.floor(pts[0][0])
+    fy = pts[0][1] - math.floor(pts[0][1])
+    count = 0
+    for i in range(math.floor(min(xs) - fx), math.ceil(max(xs) - fx) + 1):
+        x = i + fx
+        lo, hi, ok = -1e18, 1e18, True
+        for a, b, c_lo, c_hi in ((s, x * c, u0, u1), (c, -x * s, v0, v1)):
+            if abs(a) < 1e-12:
+                if not c_lo <= b <= c_hi:
+                    ok = False
+                    break
+                continue
+            y1, y2 = sorted(((c_lo - b) / a, (c_hi - b) / a))
+            lo, hi = max(lo, y1), min(hi, y2)
+        if ok and hi >= lo:
+            count += max(0, math.floor(hi - fy) - math.ceil(lo - fy) + 1)
+    return len(pts) / float(count * nz)
+
+
+def _fit_candidates(pts, yaw_deg, allow_round, raster_judge=False):
     """\\brief [(iou, kind, shape)] of one region's 1 m cell centres in the frame of `yaw_deg`.
     \\detail Hits are counted on the 8 sub-sample points (offsets SUBSAMPLE_OFFSETS_M per axis,
     weight 1/8) of every cell for regions of <= SUBSAMPLE_MAX_CELLS cells, else on the centres;
@@ -575,7 +610,9 @@ def _fit_candidates(pts, yaw_deg, allow_round):
     the 1 m z layers of the layer's extreme centre plus half a cell; frustum ("frustum", cx, cy,
     rb, rt, z0, z1) when the region passes the round gate (only with allow_round); wedge
     ("wedge", yaw, axis, rising, u0, u1, v0, v1, z0, z1) rising along u or v either way. A
-    prism's sides are (a, b) lines s(z) = a + b z for u low, u high, v low, v high."""
+    prism's sides are (a, b) lines s(z) = a + b z for u low, u high, v low, v high. The box's
+    IoU is cells / its volume, or _raster_iou(pts, yaw_deg) with raster_judge; the other
+    candidates are scored the same either way."""
     n = len(pts)
     if n <= SUBSAMPLE_MAX_CELLS:
         probe = [(x + a, y + b, z + c) for x, y, z in pts for a in SUBSAMPLE_OFFSETS_M
@@ -593,7 +630,7 @@ def _fit_candidates(pts, yaw_deg, allow_round):
     du, dv, dz = u1 - u0, v1 - v0, z1 - z0
     out = []
     vbox = du * dv * dz
-    out.append((n / vbox, "box",
+    out.append((_raster_iou(pts, yaw_deg) if raster_judge else n / vbox, "box",
                 ("prism", yaw_deg, ((u0, 0.0), (u1, 0.0), (v0, 0.0), (v1, 0.0)), z0, z1)))
     lay = _layers(fp)
     ks = sorted(lay)
@@ -744,10 +781,10 @@ def _cut_options(pts, yaw_deg):
     return options
 
 
-def _best_cut(pts, yaw_deg, allow_round):
+def _best_cut(pts, yaw_deg, allow_round, raster_judge=False):
     """\\brief The cut of _cut_options whose halves fit best: the largest sum over both halves of
-    cells * best candidate IoU (_fit_candidates in the frame of `yaw_deg`), ties to the earliest;
-    None without an option that leaves cells on both sides."""
+    cells * best candidate IoU (_fit_candidates in the frame of `yaw_deg`, with raster_judge),
+    ties to the earliest; None without an option that leaves cells on both sides."""
     fp = _frame(pts, yaw_deg)
     best = None
     for axis, at in _cut_options(pts, yaw_deg):
@@ -755,7 +792,8 @@ def _best_cut(pts, yaw_deg, allow_round):
                   [p for p, f in zip(pts, fp) if f[axis] >= at])
         if not halves[0] or not halves[1]:
             continue
-        score = sum(len(h) * max(c[0] for c in _fit_candidates(h, yaw_deg, allow_round))
+        score = sum(len(h) * max(c[0] for c in _fit_candidates(h, yaw_deg, allow_round,
+                                                                raster_judge))
                     for h in halves)
         if best is None or score > best[0] + _CUT_GAIN_EPS:
             best = (score, axis, at)
@@ -1388,7 +1426,7 @@ def _pool_pieces(sh, pool, keep_open):
 
 
 def fit_pieces(sh, allow_round=True, keep_open=frozenset(), keep_all_groups=False,
-               slab_pool=False):
+               slab_pool=False, raster_judge=False):
     """\\brief (pieces, dropped): the fitted pieces of shell `sh` (an InteriorShell) and the number
     of detached pieces dropped.
     \\pre keep_open: 1 m cell indices into sh.shell of empty cells (shell 0), as
@@ -1418,7 +1456,11 @@ def fit_pieces(sh, allow_round=True, keep_open=frozenset(), keep_all_groups=Fals
        blocked when the centre of a keep_open cell lies in it, or by the passage rule: the
        empty shell cells with centre inside it form a 6-connected component touching both the
        lowest and the highest 1 m layer of its covered cells along its frame's u axis, or along
-       its v axis.
+       its v axis. With raster_judge, a box candidate's IoU here and in the cut score (step 3)
+       is the raster IoU: the region's cell count over the number of cells of the region's 1 m
+       lattice whose centres lie in the tight frame-aligned box around the region's centres
+       (frame extents grown by 1e-6 m), times its layer count. At yaw 0 both judges give the
+       same value, so a region whose best yaw is 0 fits the same either way.
     3. Otherwise the region is cut, in the frame of its best box candidate's yaw, at the option
        of _cut_options (per axis the largest extent-profile break and the largest slab-count
        jump) whose halves fit best (_best_cut), and each half's components are pushed; a region
@@ -1472,16 +1514,18 @@ def fit_pieces(sh, allow_round=True, keep_open=frozenset(), keep_all_groups=Fals
     frustum when allow_round is False.
     """
     if allow_round:
-        rounded, surface = _fit(sh, allow_round, keep_open, True, keep_all_groups, slab_pool)
+        rounded, surface = _fit(sh, allow_round, keep_open, True, keep_all_groups, slab_pool,
+                                raster_judge)
         if surface >= ROUND_MIN_SURFACE_M2:
             return rounded
-    return _fit(sh, allow_round, keep_open, False, keep_all_groups, slab_pool)[0]
+    return _fit(sh, allow_round, keep_open, False, keep_all_groups, slab_pool, raster_judge)[0]
 
 
-def _fit(sh, allow_round, keep_open, extract, keep_all_groups=False, slab_pool=False):
+def _fit(sh, allow_round, keep_open, extract, keep_all_groups=False, slab_pool=False,
+         raster_judge=False):
     """\\brief ((pieces, dropped), open round surface m2 of step 1): fit_pieces' steps 1 (only
     when `extract`; the surface is 0 otherwise) to 6 (step 6 skipped with keep_all_groups), the
-    pool as slabs with slab_pool."""
+    pool as slabs with slab_pool, box candidates scored by the raster IoU with raster_judge."""
     grid = sh.shell
     ids = [c for c in range(len(grid.cells)) if grid.cells[c]]
     yaws = _yaw_candidates(sh.bsp)
@@ -1505,7 +1549,7 @@ def _fit(sh, allow_round, keep_open, extract, keep_all_groups=False, slab_pool=F
                                      >= YAW_MIN_SEPARATION_DEG for r in region_yaws):
             region_yaws.append(local)
         for index, yaw in enumerate(region_yaws):
-            cands.extend(_fit_candidates(pts, yaw, allow_round and index == 0))
+            cands.extend(_fit_candidates(pts, yaw, allow_round and index == 0, raster_judge))
         order = sorted(range(len(cands)), key=lambda i: (-cands[i][0], i))
         chosen = None
         for i in order:
@@ -1538,7 +1582,7 @@ def _fit(sh, allow_round, keep_open, extract, keep_all_groups=False, slab_pool=F
             continue
         box_best = max((c for c in cands if c[1] == "box"), key=lambda c: c[0])
         yaw = box_best[2][1]
-        cut = _best_cut(pts, yaw, allow_round)
+        cut = _best_cut(pts, yaw, allow_round, raster_judge)
         if cut is None:
             pool.extend(region)
             continue
