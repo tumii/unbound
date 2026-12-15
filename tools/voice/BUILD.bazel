@@ -48,3 +48,13 @@ py_library(
     imports = ["."],
     deps = [":generate_standin"],
 )
+
+# main's documented exit codes and the shaped WAV, with a stub kokoro_onnx module.
+py_test(
+    name = "speak_test",
+    srcs = ["speak_test.py"],
+    legacy_create_init = False,
+    main = "speak_test.py",
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [":speak"],
+)
