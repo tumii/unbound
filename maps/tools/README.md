@@ -532,11 +532,13 @@ flag sealed inside an interior (`flag ... is sealed inside interior`, Rule F).
   face that fills at least 95 % of its rectangle in the face frame (one axis
   horizontal along the face) gives one box; a triangle or trapezoid with
   edges parallel to a frame axis gives one tapered box (ends at least
-  0.1 m wide); any other face is cut into 0.5 m strips, each a box. Depth:
+  0.1 m wide); any other face is cut at each of its vertex levels along the frame's
+  vertical axis into trapezoid slices, each a box (equal spans at both ends)
+  or a tapered box with the slice's exact outline. Depth:
   the least solid run behind five points of the outline (0.1 m march, last
   step bisected to 1 mm), at most 3 m, at least 0.05 m. A slab holding the
   centre of a cell of the flags' open space is replaced by the face's
-  strips, and a strip still holding one is dropped. Coplanar boxes that
+  0.5 m strips (the only use of strips), and a strip still holding one is dropped. Coplanar boxes that
   share a span and touch merge. A box's local z is its most vertical axis
   turned up, so floors, ceilings and vertical walls carry no pitch or roll;
   ramps and roofs are tilted boxes, triangular faces tapered boxes.
@@ -708,9 +710,12 @@ inside an interior (Rule F).
   structure). `hole_carve` then makes it a void
   `z_span` polygon region of the square, from the highest box top under the
   terrain (bilinear, `terrain_height_m`) up to the highest crop height plus
-  1 m (the bake's carve sky margin). No region is made when a box there
-  reaches through the terrain surface, when no box top lies under it, or
-  when the open depth is under `HOLE_MIN_DEPTH_M` 0.5 m. Regions go to the
+  1 m (the bake's carve sky margin). When a box there reaches through the
+  terrain surface, the carve instead goes down to the lowest bottom of such
+  boxes (`carve_through`, T2 only; the TA converter makes no region there).
+  No region is made when no box top lies under it and no box reaches through,
+  or when the open depth to the highest box top under it is under
+  `HOLE_MIN_DEPTH_M` 0.5 m. Regions go to the
   manifest's `regions` in square order, the key only when there is one.
 - Burial drop as in `t1_to_source.py`, against the bilinear terrain lowered
   inside every carve square to the carve's floor; a tilted structure is kept
