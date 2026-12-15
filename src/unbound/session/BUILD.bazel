@@ -305,10 +305,17 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//src/unbound/net:game_events",
+        "//src/unbound/replay:round_backfill",
+        "//src/unbound/replay:round_sightings",
+        "//src/unbound/sync:serialization",
+        "//unbound/common:interp",
         "//unbound/common:units",
+        "//unbound/common:vec3",
         "//unbound/common:weapon",
+        "//unbound/kinematics:tuning",
         "//unbound/state:agent",
         "//unbound/state:ended_round",
+        "//unbound/state:projectile",
         "//unbound/state:world",
     ],
 )
