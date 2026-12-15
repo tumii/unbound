@@ -214,6 +214,15 @@ class AssetCoverTest(unittest.TestCase):
         cover = r.asset_cover(*joined(cube, sheet), 1.0)
         self.assertGreaterEqual(self.cube_cover_volume(cover), 0.85 * 1000.0, cover)
 
+    def test_open_sheet_beside_a_closed_cube_still_fills_the_cube(self):
+        # The column fill runs over the whole asset, closed components included.
+        cube = box_mesh((0.0, 0.0, 0.0), (10.0, 10.0, 10.0))
+        sheet = ([12.0, 5.0, 0.0, 14.0, 5.0, 0.0, 14.0, 5.0, 2.0, 12.0, 5.0, 2.0],
+                 [0, 1, 2, 0, 2, 3])
+        cover = r.asset_cover(*joined(cube, sheet), 1.0)
+        in_cube = [(c, h) for c, h in cover if c[0] < 11.0]   # sheet boxes centre at x >= 12
+        self.assertGreaterEqual(self.cube_cover_volume(in_cube), 0.85 * 1000.0, cover)
+
     def test_is_deterministic(self):
         self.assertEqual(r.asset_cover(*self.l_mesh(), 1.0), r.asset_cover(*self.l_mesh(), 1.0))
 
