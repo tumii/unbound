@@ -274,6 +274,7 @@ cc_library(
         ":playback",
         ":recorder",
         ":ring",
+        ":round_sightings",
         ":settings",
         ":status",
         "//unbound/common:file_kinds",
