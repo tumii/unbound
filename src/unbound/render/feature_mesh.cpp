@@ -381,6 +381,7 @@ double featureCollisionDistanceMm(GameMap const& map, MapFeature const& feature,
     return distance;
 }
 
+// ISSUE 26-12-15-05 possible lip under a tilted block on a coarse-cell Katabatic TA rock heap
 double featureCellMm(GameMap const& map, MapFeature const& feature) {
     double area_mm2 = 0.0;
     for (std::uint32_t i = 0; i < feature.structure_count; ++i) {
