@@ -1810,5 +1810,124 @@ class TaToSourceFitTest(TaToSourceMainTest):
         self.assertAlmostEqual(z, pad_top_mm(x, y), delta=1.0)
 
 
+# The rock rules on the synthetic bundle plus: a cliff, a rock too low to show, a cliff building,
+# a rock spire through team 2's flag headroom and a terrain sculpt mesh with caves (not merged).
+CLIFF_XY = (-60.0, -100.0)
+LOW_ROCK_XY = (-60.0, -150.0)
+CLIFF_BLDG_XY = (60.0, -150.0)
+SPIRE_XY = (TERRAIN_FLAG_XY[0], TERRAIN_FLAG_XY[1] + 1.0)   # its 4 x 4 m footprint holds the flag
+
+
+def rock_bundle():
+    b = bundle()
+    hx, hy, _hz = BLOCK_HALF_M
+    cave_bsp = box_mesh("SM_Test_Ter_bsp", (-hx, 0.0, -hy), (hx, 1.0, hy))
+    upper = box_mesh("", (-hx, 1.0 + ta_rocks.SCULPT_CAVE_GAP_M + 0.5, -hy),
+                     (hx, 2.0 + ta_rocks.SCULPT_CAVE_GAP_M + 0.5, hy))
+    cave_bsp["indices"] += [i + len(cave_bsp["positions"]) // 3 for i in upper["indices"]]
+    cave_bsp["positions"] += upper["positions"]
+    base = len(b["meshes"])
+    b["meshes"] += [box_mesh("SM_Cliff_Face_01", (-5.0, 0.0, -5.0), (5.0, 3.0, 5.0)),
+                    box_mesh("SM_Rock_Low_01", (-3.0, 0.0, -3.0), (3.0, 0.4, 3.0)),
+                    box_mesh("SM_CliffBldg_01", (-4.0, 0.0, -4.0), (4.0, 8.0, 4.0)),
+                    box_mesh("SM_Rock_Spire_01", (-2.0, 0.0, -2.0), (2.0, 10.0, 2.0)),
+                    cave_bsp]
+    b["instances"] += [at_xy(base, CLIFF_XY), at_xy(base + 1, LOW_ROCK_XY),
+                       at_xy(base + 2, CLIFF_BLDG_XY), at_xy(base + 3, SPIRE_XY),
+                       at_xy(base + 4, BSP_BLOCK_XY)]
+    return b
+
+
+class TaToSourceRockTest(TaToSourceMainTest):
+    """One conversion of rock_bundle()."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp_cls = tempfile.TemporaryDirectory()
+        root = Path(cls.tmp_cls.name)
+        data = root / "data"
+        data.mkdir()
+        (data / "TrCTF-Test.ta.json").write_text(json.dumps(rock_bundle()))
+        h = heights()
+        (data / "TrCTF-Test.heights.f32").write_bytes(struct.pack(f"<{len(h)}f", *h))
+        cls.out = root / "ta_test_source"
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            cls.code = m.main(["--ta-data", str(data), "--level", "TrCTF-Test", "--name", "ta_test",
+                               "--out", str(cls.out), "--skybox", "skybox/ta_test_sky.png"])
+        cls.stdout, cls.stderr = stdout.getvalue(), stderr.getvalue()
+        manifest = cls.out / "ta_test.json"
+        cls.manifest = json.loads(manifest.read_text()) if manifest.exists() else None
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp_cls.cleanup()
+
+    setUp = TaToSourceEndToEndTest.setUp
+    tearDown = TaToSourceEndToEndTest.tearDown
+    flags = TaToSourceEndToEndTest.flags
+    boxes = TaToSourceEndToEndTest.boxes
+    boxes_at = TaToSourceEndToEndTest.boxes_at
+    box_contains = TaToSourceEndToEndTest.box_contains
+    features = TaToSourceEndToEndTest.features
+    features_at = TaToSourceEndToEndTest.features_at
+    near = TaToSourceFitTest.near
+
+    def test_cliff_name_gives_a_cliff_feature(self):
+        found = self.features_at(CLIFF_XY, 1.5)
+        self.assertEqual(len(found), 1)
+        self.assertEqual(found[0]["look"], "cliff")
+        self.assertFalse(self.boxes_at(CLIFF_XY, 1.5))
+
+    def test_rock_rising_less_than_the_feature_margin_gives_nothing(self):
+        x, y = LOW_ROCK_XY[0] * 1000.0, LOW_ROCK_XY[1] * 1000.0
+        for f in self.features():
+            for b in f["blocks"]:
+                self.assertFalse(abs(b["center_mm"][0] - x) < 3000.0
+                                 and abs(b["center_mm"][1] - y) < 3000.0, f)
+        self.assertFalse(self.near(LOW_ROCK_XY, 3.0))
+
+    def test_cliff_building_stays_a_building(self):
+        self.assertTrue(self.boxes_at(CLIFF_BLDG_XY, 4.0))
+        self.assertFalse(self.features_at(CLIFF_BLDG_XY, 4.0))
+
+    def test_feature_block_in_a_flag_headroom_column_is_cleared(self):
+        x, y, z = self.flags()[2]
+        spire = self.features_at(SPIRE_XY, 9.0)
+        self.assertEqual(len(spire), 1)   # the spire above the headroom stays a feature
+        for f in self.features():
+            for b in f["blocks"]:
+                if not block_contains(b, x, y, b["center_mm"][2]):
+                    continue
+                bottom = b["center_mm"][2] - b["half_mm"][2]
+                top = b["center_mm"][2] + b["half_mm"][2]
+                self.assertFalse(top > z + 1.0 and bottom < z + cp.FLAG_HEADROOM_MM - 1.0, b)
+
+    def test_bsp_with_caves_over_the_gate_becomes_lattice_boxes(self):
+        near = self.near(BSP_BLOCK_XY)
+        self.assertTrue(near)
+        residues = {0: set(), 1: set(), 2: set()}
+        for s in near:
+            with self.subTest(s=s):
+                self.assertEqual(s["kind"], "box")
+                self.assertNotIn("yaw_deg", s)
+                self.assertNotIn("top_inset_mm", s)
+                for a in range(3):
+                    for sign in (-1.0, 1.0):
+                        face = s["center_mm"][a] + sign * s["half_mm"][a]
+                        residues[a].add(round(face) % 1000)
+                    self.assertAlmostEqual((2.0 * s["half_mm"][a]) % 1000.0, 0.0, delta=1.0)
+        for a in range(3):
+            self.assertEqual(len(residues[a]), 1, residues)
+
+    def test_bsp_with_caves_leaves_the_terrain_rows(self):
+        hx, hy, _hz = BLOCK_HALF_M
+        grid = TaToSourceFitTest.png(self)
+        nodes = TaToSourceFitTest.nodes_under(self, BSP_BLOCK_XY, hx, hy)
+        self.assertTrue(nodes)
+        for i, j in nodes:
+            self.assertEqual(png_unit(grid, i, j), round(Z_OFF_M * 32), (i, j))
+
+
 if __name__ == "__main__":
     unittest.main()
