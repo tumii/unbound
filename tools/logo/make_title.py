@@ -168,16 +168,38 @@ def _stroke_mask_part(ch, tf, outer, outline):
     return f'<g transform="{tf}">{body}</g>'
 
 
-def line_svg(text, uid, box, scale, outline, colour=make_logo.GLOW):
+def _extra_mask_part(pieces, outer, outline):
+    r"""\brief Mask content for the extra pieces of a line: their full stroke (white) when
+    `outer`, else the stroke less its outline (black), in one group without a transform."""
+    stroke = make_logo.STROKE if outer else make_logo.STROKE - 2 * outline
+    colour = "#fff" if outer else "#000"
+    body = "".join(
+        f'<path d="{make_logo.piece_d(p)}" fill="none" stroke="{colour}" '
+        f'stroke-width="{make_logo.f(stroke)}" stroke-linecap="round"/>'
+        for p in pieces
+    )
+    return f"<g>{body}</g>"
+
+
+def line_svg(text, uid, box, scale, outline, colour=make_logo.GLOW, extra=()):
     r"""\brief One line of text as SVG (defs, body), drawn as make_logo.lettering draws, its glow
-    rect filled `colour` (any SVG colour string, default make_logo.GLOW).
+    rect filled `colour` (any SVG colour string, default make_logo.GLOW), with optional extra
+    strokes.
     \detail The glyphs stay in letter units inside a group translated to the line's origin
     (box["x"], box["baseline"]) and scaled by `scale`. The mask is the full stroke of every glyph
     minus the stroke less 2 * outline, so each letter shows as the outline of its stroke; "U"
     takes make_logo.cap_u_outline() instead. The mask and the glowing rect cover the line box
     plus GLOW_MARGIN letter units on every side. Ids start with `uid` and do not depend on
     `colour`; the glow filter referenced is "title-glow", which the document holding the body
-    must define (make_logo.glow_filter("title"))."""
+    must define (make_logo.glow_filter("title")). `extra` is a sequence of make_logo pieces
+    ("line" or "arc") in the line's letter space (the space of alphabet.layout(text, 0, 0); the
+    line's origin is (0, 0)). Each is drawn into the mask as a glyph piece is: its full stroke
+    (white, make_logo.STROKE, round caps) after every glyph's full stroke and its reduced stroke
+    (black, STROKE - 2 * outline) after every glyph's reduced stroke, so in the mask's markup each
+    extra piece's full stroke precedes the first reduced stroke and its reduced stroke follows the
+    last glyph's reduced stroke. The mask area and the glow rect do not depend on `extra`. With
+    extra empty (the default) the result equals, character for character, the result without the
+    parameter. Ids do not depend on `extra`."""
     items, total = alphabet.layout(text, 0.0, 0.0)
     defs = []
     outer, inner, outlines = [], [], []
@@ -190,6 +212,9 @@ def line_svg(text, uid, box, scale, outline, colour=make_logo.GLOW):
         else:
             outer.append(_stroke_mask_part(ch, tf, True, outline))
             inner.append(_stroke_mask_part(ch, tf, False, outline))
+    if extra:
+        outer.append(_extra_mask_part(extra, True, outline))
+        inner.append(_extra_mask_part(extra, False, outline))
     f = make_logo.f
     top = min(BOX_TOP, -make_logo.CAP_LEFT - make_logo.STROKE)
     area = (f'x="{f(-GLOW_MARGIN)}" y="{f(top - GLOW_MARGIN)}" '
