@@ -126,3 +126,36 @@ py_test(
     target_compatible_with = ["@platforms//os:linux"],
     deps = [":path_overlay"],
 )
+
+py_test(
+    name = "interview_test",
+    srcs = ["interview_test.py"],
+    legacy_create_init = False,
+    main = "interview_test.py",
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        ":assemble",
+        ":interview",
+        "//tools/clip_edit:edit",
+        "//tools/logo:make_message",
+        "//tools/logo:make_title",
+    ],
+)
+
+# A two-point interview with a strike and a then line, built for real from generated 1 s sine
+# recordings, checked with ffprobe; skips without ffmpeg, ffprobe or rsvg-convert.
+py_test(
+    name = "interview_smoke_test",
+    srcs = ["interview_smoke_test.py"],
+    legacy_create_init = False,
+    main = "interview_smoke_test.py",
+    tags = [
+        "manual",
+        "smoke",
+    ],
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        ":assemble",
+        ":interview",
+    ],
+)
