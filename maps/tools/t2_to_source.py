@@ -178,6 +178,7 @@ def terrain_height_m(grid, origin_m, cell_m, x_m, y_m):
     return height / TER_HEIGHT_UNITS_PER_METER
 
 
+# ISSUE 26-12-15-11 Riverdance: terrain still shows through the team-1 base floor
 def hole_carve(center_mm, square_mm, boxes, terrain_mm, z_max_mm, carve_through=False):
     """\\brief The void z-span region a T2 hole square becomes, or None.
     \\pre center_mm: the square's centre (x, y) in manifest mm; square_mm > 0 its side; boxes: the

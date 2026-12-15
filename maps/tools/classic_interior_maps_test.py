@@ -17,6 +17,7 @@ import classic_placement as cp
 
 # Interior structure ceiling per map (every structure is an interior's): the map's structure
 # count with the fitted interior shapes (Rule S), plus 5 %, rounded down.
+# ISSUE 26-12-15-12 Interior map BUDGET comment does not match its slab-map values
 BUDGET = {
     "t1_raindance": 197,
     "t1_dangerous_crossing": 92,
