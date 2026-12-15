@@ -79,6 +79,13 @@ def _rotation(yaw_rad, pitch_rad, roll_rad):
             (-sp, cp * sr, cp * cr))
 
 
+def structure_rotation(yaw_deg, pitch_deg, roll_deg):
+    """\\brief The rotation of a manifest structure with these yaw_deg, pitch_deg and roll_deg
+    (degrees): R = Rz(yaw)·Ry(pitch)·Rx(roll) as rows, the engine's structureAxes rule; its
+    columns are the structure's local x, y and z axes in the map frame."""
+    return _rotation(math.radians(yaw_deg), math.radians(pitch_deg), math.radians(roll_deg))
+
+
 def _apply(r, v):
     """\\brief The 3x3 matrix r (rows) times the 3-vector v."""
     return tuple(r[row][0] * v[0] + r[row][1] * v[1] + r[row][2] * v[2] for row in range(3))

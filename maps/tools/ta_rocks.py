@@ -198,29 +198,34 @@ def place_cover(cover, m, to_manifest_mm):
     }, **tilt, ground_relative=False) for centre, _axes, half in placed_boxes(cover, m)]
 
 
+def column_span(box, x, y):
+    """\\brief (z0, z1), z0 <= z1, the part of the vertical line through (x, y) inside the
+    oriented box `box` (centre, axes, half) as placed_boxes returns, or None when the line misses
+    it. Inclusive at the faces.
+    \\detail Slab intersection per local axis; a horizontal local axis (|z component| < 1e-12)
+    whose slab the line lies outside misses the box."""
+    centre, axes, half = box
+    d = (x - centre[0], y - centre[1], -centre[2])
+    t0, t1 = -math.inf, math.inf
+    for a, h in zip(axes, half):
+        p = d[0] * a[0] + d[1] * a[1] + d[2] * a[2]
+        if abs(a[2]) < DEGENERATE_EPS:
+            if abs(p) > h:
+                return None
+            continue
+        lo_t, hi_t = (-h - p) / a[2], (h - p) / a[2]
+        t0, t1 = max(t0, min(lo_t, hi_t)), min(t1, max(lo_t, hi_t))
+        if t0 > t1:
+            return None
+    return t0, t1
+
+
 def column_top(boxes, x, y):
     """\\brief The highest z of the vertical line through (x, y) inside any of `boxes` (as
     placed_boxes returns), or None when the line misses them all. Inclusive at the faces.
-    \\detail Exact for oriented boxes (slab intersection per local axis); a box with a horizontal
-    local axis (|z component| < 1e-12) whose slab the line lies outside is missed."""
-    best = None
-    for centre, axes, half in boxes:
-        d = (x - centre[0], y - centre[1], -centre[2])
-        t0, t1 = -math.inf, math.inf
-        for a, h in zip(axes, half):
-            p = d[0] * a[0] + d[1] * a[1] + d[2] * a[2]
-            if abs(a[2]) < DEGENERATE_EPS:
-                if abs(p) > h:
-                    t0, t1 = 1.0, 0.0
-                    break
-                continue
-            lo_t, hi_t = (-h - p) / a[2], (h - p) / a[2]
-            t0, t1 = max(t0, min(lo_t, hi_t)), min(t1, max(lo_t, hi_t))
-            if t0 > t1:
-                break
-        if t0 <= t1 and (best is None or t1 > best):
-            best = t1
-    return best
+    \\detail The largest z1 of column_span over the boxes; exact for oriented boxes."""
+    tops = [span[1] for span in (column_span(box, x, y) for box in boxes) if span is not None]
+    return max(tops) if tops else None
 
 
 def contact_columns(bottoms, rock_cells):
