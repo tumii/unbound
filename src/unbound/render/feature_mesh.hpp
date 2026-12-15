@@ -71,12 +71,15 @@ inline constexpr double k_feature_cell_budget = 20000.0;
 }
 
 /// \brief How far a rock or cliff mesh vertex may lie from its collision surface for a feature
-///   mesh of cell `cell_mm`: k_feature_relief_mm + k_feature_blend_mm / 4 + cell_mm / 2.
+///   mesh of cell `cell_mm`: k_feature_relief_mm + k_feature_blend_mm / 4 + cell_mm / 2 +
+///   (cell_mm - k_feature_cell_mm) / 2 (= cell_mm + 12.5 mm).
 /// \pre cell_mm >= k_feature_cell_mm.
 /// \detail k_feature_mesh_bound_mm == featureMeshBoundMm(k_feature_cell_mm) (162.5 mm). A budget,
-///   as k_feature_mesh_bound_mm's Doxygen explains.
+///   as k_feature_mesh_bound_mm's Doxygen explains. Always at least featureSeatDepthMm(cell_mm) +
+///   cell_mm / 2: a vertex may lie half a cell beyond a seated bottom drawn at the seat depth.
 [[nodiscard]] constexpr double featureMeshBoundMm(double cell_mm) {
-    return k_feature_relief_mm + (k_feature_blend_mm / 4.0) + (cell_mm / 2.0);
+    return k_feature_relief_mm + (k_feature_blend_mm / 4.0) + (cell_mm / 2.0) +
+           ((cell_mm - k_feature_cell_mm) / 2.0);
 }
 
 /// \brief How far a rock or cliff mesh vertex may lie from its collision surface at the finest
@@ -100,6 +103,8 @@ static_assert(k_feature_relief_mm + (25.0 / 64.0) * k_feature_edge_round_mm <
 static_assert(featureSeatDepthMm(k_feature_cell_mm) + (25.0 / 64.0) * k_feature_blend_mm <
               k_feature_mesh_bound_mm);
 static_assert(featureSeatDepthMm(k_feature_cell_mm) > k_feature_cell_mm / 2.0);
+static_assert(featureMeshBoundMm(k_feature_cell_mm) >=
+              featureSeatDepthMm(k_feature_cell_mm) + k_feature_cell_mm / 2.0);
 
 /// \brief How far a crystal prism's rim corners and apexes lie inside its capsule's surface, in
 ///   mm: more than a float position's rounding at any map coordinate, so every stored vertex is
