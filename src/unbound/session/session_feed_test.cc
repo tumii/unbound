@@ -1725,7 +1725,7 @@ TEST(SpoolPublisherGhostTest, BeforeItsSightingAHeldRoundIsOneCopyOnTheChord) {
     EXPECT_EQ(checked, 3);
 }
 
-TEST(SpoolPublisherGhostTest, AfterAJumpTheNextForwardPublishShowsARoundFiredBeforeIt) {
+TEST(SpoolPublisherGhostTest, AJumpedPublishAndTheNextShowARoundFiredBeforeTheJump) {
     GhostScript g;
     g.fire_tick = 10;
     g.end_tick = 40;
@@ -1733,6 +1733,10 @@ TEST(SpoolPublisherGhostTest, AfterAJumpTheNextForwardPublishShowsARoundFiredBef
     GhostSpool f(g);
     f.clock.jumpTo(NanosecondI64{(k_t0 + (30 * k_tick)) * ns});  // 200 ms after the fire
     f.publish(true);
+    ASSERT_EQ(f.tick(), tickFromNanos(30 * k_tick));
+    std::vector<ProjectileState> const in_jump = f.ghosts();
+    ASSERT_EQ(in_jump.size(), 1u) << "the jumped publish itself back-scans";
+    expectPoint(mmPoint(2000, 0, 0), in_jump[0].live.position);
     f.step();
     ASSERT_EQ(f.tick(), tickFromNanos(31 * k_tick));
     std::vector<ProjectileState> const r = f.ghosts();

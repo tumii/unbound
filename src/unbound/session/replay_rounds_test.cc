@@ -479,6 +479,17 @@ TEST(ReplayRoundQueueGhostTest, AFirstFrameAtOrPastTheEndWindowShowsNothing) {
     EXPECT_TRUE(w.projectiles.empty());
 }
 
+TEST(ReplayRoundQueueGhostTest, InFlightUnderAnEndAnchorAWorldHoldingTheRoundIsLeftAlone) {
+    ReplayRoundQueue q = roundQueue();
+    for (std::int64_t x : {k_fire_tick, std::int64_t{12}, k_end_tick - 1}) {
+        WorldState w = worldHoldingAt(7, x);
+        w.projectiles[0].live.position = at(55, 66, 77);
+        q.applyGhosts(&w, nullptr);
+        ASSERT_EQ(w.projectiles.size(), 1u) << x;
+        expectSamePoint(at(55, 66, 77), w.projectiles[0].live.position);
+    }
+}
+
 TEST(ReplayRoundQueueGhostTest, WithinTheEndWindowAWorldHoldingTheRoundIsLeftAlone) {
     ReplayRoundQueue q = roundQueue();
     WorldState w = worldHoldingAt(7, k_end_tick);

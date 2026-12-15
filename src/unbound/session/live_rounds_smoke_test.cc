@@ -123,6 +123,9 @@ TEST(LiveRoundsSmokeTest, ALateRoundInTheLiveBufferFliesFromTheMuzzleOnItsPath) 
             ASSERT_EQ(rounds.size(), 1u) << "frame at tick " << chord_frames;
             ++chord_frames;
         }
+        if (x >= ta) {
+            EXPECT_EQ(rounds.size(), 1u) << "the recorded round is published from its sighting on";
+        }
         if (x < t0) continue;
         std::int64_t const flown_ns = (x - t0).numerical_value_in(ns);
         Vec3Point<ExactLength> const want{(flown_ns * k_mm_per_tick / k_physics_tick_ns) * mm,
