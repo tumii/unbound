@@ -95,7 +95,7 @@ terrain density with no `refine` key, named by a generation prefix:
 |---|---|---|
 | `:classic_t1` | `t1_raindance`, `t1_dangerous_crossing`, `t1_rollercoaster`, `t1_stonehenge`, `t1_scarabrae`, `t1_ice_ridge`, `t1_snowblind` | 8 m Torque triangles (`cell_size_mm` 8000) |
 | `:classic_t2` | `t2_katabatic`, `t2_dangerous_crossing`, `t2_raindance`, `t2_riverdance`, `t2_scarabrae`, `t2_slapdash`, `t2_reversion`, `t2_quagmire`, `t2_firestorm`, `t2_desiccator`, `t2_death_birds_fly`, `t2_damnation`, `t2_sanctuary` | the mission's Torque square: 8 m (`cell_size_mm` 8000), `t2_scarabrae` 9 m (`cell_size_mm` 9000) |
-| `:classic_ta` | `ta_katabatic`, `ta_raindance`, `ta_dangerous_crossing`, `ta_arx_novena`, `ta_drydock` | every terrain sample of the extracted level at 5.12 m (`cell_size_mm` 5120) |
+| `:classic_ta` | `ta_katabatic`, `ta_raindance`, `ta_dangerous_crossing`, `ta_arx_novena`, `ta_drydock`, `ta_bella_omega`, `ta_permafrost`, `ta_sun_star`, `ta_terminus` | every terrain sample of the extracted level at 5.12 m (`cell_size_mm` 5120) |
 
 The default playtest set (`:default`, the only maps `//dist` ships)
 keeps the smoothed postfix maps, each baked from a source folder of its own
@@ -192,12 +192,17 @@ done
 # "ta_to_source.py"). --style-from names the map's own manifest, read before it is overwritten.
 A=$I/ta/extract
 for m in Katabatic:ta_katabatic Raindance:ta_raindance DangerousCrossing:ta_dangerous_crossing \
-         ArxNovena:ta_arx_novena Drydock:ta_drydock; do
+         ArxNovena:ta_arx_novena Drydock:ta_drydock \
+         BellaOmega:ta_bella_omega Permafrost:ta_permafrost \
+         SunStar:ta_sun_star Terminus:ta_terminus; do
   python3 maps/tools/ta_to_source.py --ta-data $A --level TrCTF-${m%%:*} --name ${m#*:} \
       --out maps/${m#*:}_source --skybox skybox/${m#*:}_sky.png \
       --style-from maps/${m#*:}_source/${m#*:}.json
 done
 ```
+
+The TA fit runs a pool of `os.cpu_count()` workers; on a machine with under 16 GB free, prefix the
+conversion command with `PYTHON_CPU_COUNT=4` (Bella Omega then needs about 6.5 GB).
 
 Gotchas:
 
@@ -261,7 +266,8 @@ left out, and so are rocks rising less than 0.5 m above the terrain.
 
 `ta_dump.ts` runs inside the Tribes_Ascend_Reborn importer (`tools/ta-import`,
 Apache-2.0): copy it into that importer's `src` folder and run
-`node --import tsx tools/ta-import/src/ta_dump.ts <TribesGame/CookedPC> maps/classic_import/ta/extract TrCTF-ArxNovena TrCTF-Drydock TrCTF-Katabatic TrCTF-DangerousCrossing TrCTF-Raindance`.
+`node --import tsx tools/ta-import/src/ta_dump.ts <TribesGame/CookedPC> maps/classic_import/ta/extract TrCTF-ArxNovena TrCTF-Drydock TrCTF-Katabatic TrCTF-DangerousCrossing TrCTF-Raindance TrCTF-BellaOmega TrCTF-Permafrost TrCTF-Stonehenge2 TrCTF-SunStar TrCTF-Terminus`.
+`TrCTF-Stonehenge2` dumps but does not convert to a shipped map: its bases come out hanging off the slope.
 Per level it writes `<level>.heights.f32` (float32 little-endian metres, index
 `j * res_x + i`) and `<level>.ta.json` (terrain grid and hole vertices, gameplay
 entities, every colliding mesh once and its placed instances as 3x4 matrices),

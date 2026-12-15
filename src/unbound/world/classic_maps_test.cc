@@ -237,7 +237,8 @@ INSTANTIATE_TEST_SUITE_P(
                       "ta_dangerous_crossing", "ta_arx_novena", "ta_drydock", "t1_rollercoaster",
                       "t1_stonehenge", "t1_scarabrae", "t2_scarabrae", "t1_ice_ridge",
                       "t1_snowblind", "t2_slapdash", "t2_reversion", "t2_quagmire", "t2_firestorm",
-                      "t2_desiccator", "t2_death_birds_fly", "t2_damnation", "t2_sanctuary"),
+                      "t2_desiccator", "t2_death_birds_fly", "t2_damnation", "t2_sanctuary",
+                      "ta_bella_omega", "ta_permafrost", "ta_sun_star", "ta_terminus"),
     [](::testing::TestParamInfo<std::string> const& info) { return info.param; });
 
 // Classic flag reach: on every T1, T2 and TA map and their defaults each flag stands on a
@@ -324,7 +325,8 @@ INSTANTIATE_TEST_SUITE_P(
                       "katabatic_ta", "raindance_ta", "dangerous_crossing_ta", "arx_novena_ta",
                       "t1_ice_ridge", "t1_snowblind", "t2_slapdash", "t2_reversion", "t2_quagmire",
                       "t2_firestorm", "t2_desiccator", "t2_death_birds_fly", "t2_damnation",
-                      "t2_sanctuary"),
+                      "t2_sanctuary", "ta_bella_omega", "ta_permafrost", "ta_sun_star",
+                      "ta_terminus"),
     [](::testing::TestParamInfo<std::string> const& info) { return info.param; });
 
 // The default/classic pair: each default postfix map is its classic source baked again, refined

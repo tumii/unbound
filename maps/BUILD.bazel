@@ -373,14 +373,22 @@ filegroup(
         "t2_slapdash_source/t2_slapdash_layer0.png",
         "ta_arx_novena_source/ta_arx_novena.json",
         "ta_arx_novena_source/ta_arx_novena_layer0.png",
+        "ta_bella_omega_source/ta_bella_omega.json",
+        "ta_bella_omega_source/ta_bella_omega_layer0.png",
         "ta_dangerous_crossing_source/ta_dangerous_crossing.json",
         "ta_dangerous_crossing_source/ta_dangerous_crossing_layer0.png",
         "ta_drydock_source/ta_drydock.json",
         "ta_drydock_source/ta_drydock_layer0.png",
         "ta_katabatic_source/ta_katabatic.json",
         "ta_katabatic_source/ta_katabatic_layer0.png",
+        "ta_permafrost_source/ta_permafrost.json",
+        "ta_permafrost_source/ta_permafrost_layer0.png",
         "ta_raindance_source/ta_raindance.json",
         "ta_raindance_source/ta_raindance_layer0.png",
+        "ta_sun_star_source/ta_sun_star.json",
+        "ta_sun_star_source/ta_sun_star_layer0.png",
+        "ta_terminus_source/ta_terminus.json",
+        "ta_terminus_source/ta_terminus_layer0.png",
         "ubd_skatepark_source/ubd_skatepark.json",
         "ubd_skatepark_source/ubd_skatepark_layer0.png",
     ],
@@ -416,16 +424,20 @@ filegroup(
     visibility = ["//maps/tools:__pkg__"],
 )
 
-# The five converted Tribes: Ascend manifests, for maps/tools' checks over the
+# The nine converted Tribes: Ascend manifests, for maps/tools' checks over the
 # converter's committed output.
 filegroup(
     name = "classic_ta_manifests",
     srcs = [
         "ta_arx_novena_source/ta_arx_novena.json",
+        "ta_bella_omega_source/ta_bella_omega.json",
         "ta_dangerous_crossing_source/ta_dangerous_crossing.json",
         "ta_drydock_source/ta_drydock.json",
         "ta_katabatic_source/ta_katabatic.json",
+        "ta_permafrost_source/ta_permafrost.json",
         "ta_raindance_source/ta_raindance.json",
+        "ta_sun_star_source/ta_sun_star.json",
+        "ta_terminus_source/ta_terminus.json",
     ],
     visibility = ["//maps/tools:__pkg__"],
 )
@@ -783,10 +795,14 @@ filegroup(
     name = "classic_ta",
     srcs = [
         ":ta_arx_novena.map.ubd",
+        ":ta_bella_omega.map.ubd",
         ":ta_dangerous_crossing.map.ubd",
         ":ta_drydock.map.ubd",
         ":ta_katabatic.map.ubd",
+        ":ta_permafrost.map.ubd",
         ":ta_raindance.map.ubd",
+        ":ta_sun_star.map.ubd",
+        ":ta_terminus.map.ubd",
     ],
     visibility = ["//visibility:public"],
 )
