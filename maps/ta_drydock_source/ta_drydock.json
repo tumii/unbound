@@ -117466,6 +117466,34 @@
       "ground_relative": false
     },
     {
+      "kind": "box",
+      "center_mm": [
+        -10242.769,
+        332823.711,
+        27181.5
+      ],
+      "half_mm": [
+        1500.0,
+        1500.0,
+        650.5
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -10252.675,
+        -332793.125,
+        27181.5
+      ],
+      "half_mm": [
+        1500.0,
+        1500.0,
+        650.5
+      ],
+      "ground_relative": false
+    },
+    {
       "kind": "arc",
       "center_mm": [
         344611.743,
@@ -117549,7 +117577,7 @@
       "position_mm": [
         -10242.769,
         332823.711,
-        27531.25
+        27832.0
       ],
       "ground_relative": false
     },
@@ -117559,7 +117587,7 @@
       "position_mm": [
         -10252.675,
         -332793.125,
-        27531.25
+        27832.0
       ],
       "ground_relative": false
     }
