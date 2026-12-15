@@ -60,8 +60,8 @@ All use config dir `generated/advent/10/config`, size 1536x1080 and HUD `keys`. 
 |---|---|---|---|---|
 | `c1a_fp` | `s1a` | `pov` | 0–4400 | expected 4.417 s |
 | `c1a` | `s1a` | `s1a` | 0–4400 | 4.417 s |
-| `c1b_fp` | `s1b` | `pov` | 2000–6000 | expected 4.017 s |
-| `c1c_fp` | `s1c` (pass 2) | `pov` | 3500–7560 | expected 4.077 s |
+| `c1b_fp` | `s1b` | `pov` | 2000–6000 | 4.017 s |
+| `c1c_fp` | `s1c` (pass 2) | `pov` | 3500–7560 | expected 4.067 s |
 | `c1d` | `s1d` | `s1d` | 0–2400 | 3.200 s (slowed) |
 
 "Expected" lengths follow from the windows and have not been measured on a capture yet.
@@ -78,10 +78,10 @@ Played spans for the lesson (capture raw ms = recording ms − from; recording m
 | `c1a_fp` | 100 | 4400 | the mortar shot to the burst at the runners (rec 3690) |
 | `c1a` | 1300 | 4400 | from the telephoto cut at rec 1300 |
 | `c1b_fp` | 400 | 4000 | rec 2400–6000: the Bastion looking east, the turn (rec 2490–3290), the shot (rec 3500), the hit (rec 3950, raw 1950) and the climber thrown off and falling |
-| `c1c_fp` | 100 | 4050 | rec 3600–7550: the light's flight, the kill (rec 6060, raw 2560) and 1.5 s of falling pieces |
+| `c1c_fp` | 100 | 2950 | rec 3600–6450: the light's flight, the kill (rec 6060, raw 2560) and about 0.4 s of falling pieces |
 | `c1d` | 100 | 3183 | with the `x0.1` slow mark 1350–2200 |
 
-The `s1b` and `s1c` spans are derived from the traces, not yet checked on the captures.
+The `c1c_fp` span ends at raw 2950: the frag follow pitches down about 37° from the Bastion's eye, and from about raw 3000 the view runs into the Bastion's own body (pack and impaler at raw 3200, a shoulder at 3600, the suit's inside at 4000) and the pieces leave the frame from about raw 3200. The capture keeps the full 1.5 s follow; the cut uses its first 0.4 s.
 
 ## Stills
 
@@ -95,14 +95,15 @@ Extracted with `ffmpeg -ss` (`c1a`) or taken from the capture's frame directory 
 | `c1d` | 1833 | the Bastion turned toward the capper, the shotgun half drawn | 110 |
 | `c1d` | 2533 | the blast at the capper 4 m in front of the Bastion | 152 |
 
-Stills of the first-person captures (the frame is raw ms × 60 / 1000). Not yet confirmed on the captures: the scripts' scenes and checks were run, the captures were not.
+Stills of the first-person captures (the frame is raw ms × 60 / 1000), checked on the captures.
 
 | capture | raw | should show |
 |---|---|---|
 | `c1a_fp` | 3690 | the mortar's burst far down the gangway at the runners |
-| `c1b_fp` | 1950 | the disc's burst at the climber on the switchback's top |
-| `c1c_fp` | 2900 | the light's pieces in the frame's middle third, falling below the terrace edge |
-| `c2_disc_launcher_m` | 1370 | the second disc's burst at the airborne light |
+| `c1b_fp` | 2130 | the disc's burst at the climber on the switchback's top (first shows at raw about 1983, peaks 2130–2230) |
+| `c1c_fp` | 2900 | the light's pieces in the frame's middle third, falling below the terrace edge (confirmed) |
+
+Failed still, recorded rather than retuned: in `c1b_fp` the knock-off does not read. The turn (raw 490–1290) is smooth, but the climber is about 10 px at 65 m against dark rock, the aim lead keeps it centred, and at the segment's end (scene 6010) it is still at terrace height (z about 187 m), so no fall is visible.
 
 # Video 10, points 2 to 4: the main lines, their alternatives, the main lines in every size (scenes s2_*, s2x_*, s3_*)
 
@@ -219,6 +220,8 @@ Capture raw ms = scene ms − 10. Point 2 splits end about 300 ms after the kill
 | tiles | in_ms | out_ms or duration_ms | why |
 |---|---|---|---|
 | `c2_disc_launcher_m` | 300 | out 2300 | the kill on the second hit in mid-air at raw 1370, then about 0.9 s of the pieces falling |
+
+Still, confirmed on the capture: `c2_disc_launcher_m` raw 1370, the second disc's burst at the airborne light (kill feed "midair 25 m"); exactly two discs fire.
 | `c2_grenade_launcher_m` | 300 | out 1500 | the second burst at 1050; the light survives |
 | `c2_chaingun_m` | 300 | out 2790 | the kill at 2490 |
 | `c2_imploder_m` | 300 | out 1760 | the kill at 1460 |
@@ -348,7 +351,7 @@ The first `c4c` used the `s4bc` track, which faced the boom blaster's shot head-
 - Point 5 (segments 15–17): `c4a`–`c4c`, bodies "railgun (arm only)", then "revolver (side arm)", "shotgun (side arm)", then "mortar (large)", "boom blaster (large)"; the note "slugs regrow" on segment 15.
 - Point 6 (segments 18–20): `c5_merc`, `c5_core`, `c5_deep` (100–3000), each with "light: side arm, small", "medium: + medium", "heavy: + large".
 - Summary rows: "categories", "main lines", "unique weapons", "slots (light)", "slots (medium)", "slots (heavy)".
-- Expected length: 2000 + 1500 + 55043 + 7000 + 4000 − 9 x 300 = 66843 ms (`lesson.expected_length_ms` over this `lesson.json` gives the same). Not yet measured on a render.
+- Expected length: 2000 + 1500 + 53943 + 7000 + 4000 − 9 x 300 = 65743 ms (`lesson.expected_length_ms` over this `lesson.json` gives the same). The cut with `c1c_fp` to 4050 measured 66850 ms against an expected 66843.
 - `python3 tools/capture/advent/lesson.py 10 --dry-run` passes its load checks; until the new captures exist it stops with `lesson: missing ...` (exit 3) for each.
 - Render, from the main checkout after `cats.sh`, `lines.sh` and `orbits.sh` have run:
 

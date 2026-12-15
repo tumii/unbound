@@ -69,7 +69,7 @@
     {
       "split": "c1c_fp.mp4",
       "in_ms": 100,
-      "out_ms": 4050,
+      "out_ms": 2950,
       "point": 1,
       "body": [
         "large",

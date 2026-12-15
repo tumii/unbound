@@ -105,7 +105,7 @@ scene10_frag_looks() {
             while (a <= -180) a += 360
             return a
         }
-        function at(t, i) {
+        function at(t) {
             u = (t + 10 - tl) / 1000
             cx = x + vx * u; cy = y + vy * u; cz = z + half + vz * u - 4905 * u * u
         }

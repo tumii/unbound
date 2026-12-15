@@ -6,8 +6,8 @@
 # generated/advent/10/. All stand on DEEP's bastion.
 # - s2_<w> (4, w = disc_launcher_m, grenade_launcher_m, chaingun_m, imploder_m): a DEEP medium
 #   "Keeper" at (-32000, 258500) leading its aim fires w at a full-health CORE light 8 m south at
-#   (-32000, 250500). The first disc throws the light off the bastion and the second kills it in
-#   mid-air at 1380. No shot comes after the kill: the taps end before it, and the chaingun's hold
+#   (-32000, 250500). For the disc, the first throws the light off the bastion and the second
+#   kills it in mid-air at 1380. No shot comes after the kill: the taps end before it, and the chaingun's hold
 #   ends on the kill's tick (the grenade launcher's light survives; its last shell flies at 1310).
 # - s2x_<w> (4, w = disc_launcher_m, shuriken_launcher_m, imploder_m, impaler_m): the same Keeper fires
 #   w at a full-health CORE medium from (-32000, 258500) at (-32000, 250500) until it dies.
