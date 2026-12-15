@@ -7,6 +7,7 @@
 No Tribes data is needed.
 """
 import contextlib
+import copy
 import io
 import json
 import math
@@ -1665,6 +1666,107 @@ class DropBuriedTwinsTest(unittest.TestCase):
             self.assertIs(got, w)
 
 
+GAP_MM = ta_rocks.ROCK_REST_GAP_M * 1000.0
+
+
+def ubox(x, y, bottom, top, half=2000.0, **extra):
+    b = {"kind": "box", "center_mm": [x, y, (bottom + top) / 2],
+         "half_mm": [half, half, (top - bottom) / 2], "ground_relative": False}
+    b.update(extra)
+    return b
+
+
+def feature(*blocks):
+    return {"look": "rock", "blocks": list(blocks)}
+
+
+def flat_mm(_x, _y):
+    return 0.0
+
+
+class CarriedFeaturesTest(unittest.TestCase):
+
+    def test_grounded_feature_is_kept(self):
+        f = feature(ubox(0.0, 0.0, GAP_MM - 100.0, 5000.0))
+        self.assertEqual(m.carried_features([f], [], flat_mm), [f])
+
+    def test_feature_floating_over_nothing_is_dropped(self):
+        f = feature(ubox(0.0, 0.0, GAP_MM + 500.0, 5000.0))
+        self.assertEqual(m.carried_features([f], [], flat_mm), [])
+
+    def test_feature_on_a_box_structure_is_kept(self):
+        f = feature(ubox(0.0, 0.0, 8000.0, 10000.0))
+        under = ubox(0.0, 0.0, 0.0, 8000.0 - GAP_MM + 100.0, half=5000.0)
+        self.assertEqual(m.carried_features([f], [under], flat_mm), [f])
+
+    def test_box_topping_out_beyond_the_gap_does_not_carry(self):
+        f = feature(ubox(0.0, 0.0, 8000.0, 10000.0))
+        under = ubox(0.0, 0.0, 0.0, 8000.0 - GAP_MM - 500.0, half=5000.0)
+        self.assertEqual(m.carried_features([f], [under], flat_mm), [])
+
+    def test_structures_other_than_boxes_never_carry(self):
+        f = feature(ubox(0.0, 0.0, 8000.0, 10000.0))
+        under = ubox(0.0, 0.0, 0.0, 8000.0, half=5000.0)
+        under["kind"] = "wedge"
+        self.assertEqual(m.carried_features([f], [under], flat_mm), [])
+
+    def test_chain_of_features_on_a_grounded_one_is_kept_in_order(self):
+        top = feature(ubox(0.0, 0.0, 8000.0, 10000.0))
+        mid = feature(ubox(0.0, 0.0, 4000.0, 8000.0, half=3000.0))
+        ground = feature(ubox(0.0, 0.0, 0.0, 4000.0, half=4000.0))
+        self.assertEqual(m.carried_features([top, mid, ground], [], flat_mm), [top, mid, ground])
+
+    def test_feature_resting_only_on_a_dropped_feature_is_dropped(self):
+        top = feature(ubox(0.0, 0.0, 30000.0, 32000.0))
+        floating = feature(ubox(0.0, 0.0, 20000.0, 30000.0, half=3000.0))
+        self.assertEqual(m.carried_features([top, floating], [], flat_mm), [])
+
+
+class SeatOnMergedTest(unittest.TestCase):
+    CELL = 5120.0
+    RAISED = [(0.0, 0.0)]
+
+    def seat(self, structures, terrain=flat_mm, raised=None):
+        return m.seat_on_merged(structures, self.RAISED if raised is None else raised,
+                                self.CELL, terrain)
+
+    def test_box_hanging_within_the_gap_is_lowered_to_the_terrain_keeping_its_top(self):
+        b = ubox(1000.0, 0.0, 600.0, 5000.0)
+        before = copy.deepcopy(b)
+        out = self.seat([b])
+        self.assertEqual(b, before)   # inputs not modified
+        self.assertAlmostEqual(out[0]["center_mm"][2] - out[0]["half_mm"][2], 0.0, delta=1e-6)
+        self.assertAlmostEqual(out[0]["center_mm"][2] + out[0]["half_mm"][2], 5000.0, delta=1e-6)
+        self.assertEqual(out[0]["center_mm"][:2], b["center_mm"][:2])
+
+    def test_bottom_goes_to_the_least_terrain_under_the_footprint(self):
+        def slope(x, _y):
+            return 0.1 * x
+        b = ubox(1000.0, 0.0, 400.0, 5000.0)   # terrain 100..300 under it
+        out = self.seat([b], slope)
+        self.assertAlmostEqual(out[0]["center_mm"][2] - out[0]["half_mm"][2], 0.1 * -1000.0,
+                               delta=1.0)
+
+    def test_box_hanging_beyond_the_gap_is_unchanged(self):
+        b = ubox(1000.0, 0.0, GAP_MM + 500.0, 5000.0)
+        self.assertEqual(self.seat([b]), [b])
+
+    def test_box_far_from_any_raised_node_is_unchanged(self):
+        b = ubox(1000.0, 0.0, 600.0, 5000.0)
+        self.assertEqual(self.seat([b], raised=[(50000.0, 0.0)]), [b])
+
+    def test_tilted_and_tapered_boxes_are_unchanged(self):
+        tilted = ubox(1000.0, 0.0, 600.0, 5000.0, pitch_deg=10.0)
+        tapered = ubox(1000.0, 0.0, 600.0, 5000.0, top_inset_mm=[100.0, 100.0, 100.0, 100.0])
+        self.assertEqual(self.seat([tilted, tapered]), [tilted, tapered])
+
+    def test_order_is_kept(self):
+        a, b = ubox(1000.0, 0.0, GAP_MM + 500.0, 5000.0), ubox(-1000.0, 0.0, 600.0, 4000.0)
+        out = self.seat([a, b])
+        self.assertEqual(out[0], a)
+        self.assertAlmostEqual(out[1]["center_mm"][2] + out[1]["half_mm"][2], 4000.0, delta=1e-6)
+
+
 # A 9.6 x 5.7 x 4.4 m block (off whole metres) on flat ground, once as a building and once as a
 # terrain sculpt mesh (no caves: merged); team 1's flag 1.4 m over the bunker roof. A second sculpt
 # plate 3 m over the terrain holds a rock buried under its top and a hole square under its nodes.
@@ -1678,6 +1780,7 @@ SCULPT_XY = (-100.0, -150.0)          # a 30 x 30 m plate, top 3 m over the flat
 SCULPT_TOP_M = 3.0
 SCULPT_ROCK_XY = (-107.0, -157.0)     # a 2 m rock under the plate's top
 SCULPT_HOLE_XY = (-92.0, -142.0)      # a hole square under the plate, a cave floor below it
+SCULPT_SHED_XY = (-108.0, -141.0)     # a 4 x 4 x 3 m shed standing on the plate's top
 
 
 def at_xy(mesh, xy):
@@ -1691,10 +1794,12 @@ def fit_bundle():
     b["meshes"] += [box_mesh("SM_Test_Block", (-hx, 0.0, -hy), (hx, 2 * hz, hy)),
                     box_mesh("SM_Test_Ter_bsp", (-hx, 0.0, -hy), (hx, 2 * hz, hy)),
                     box_mesh("SM_Test_Plate_bsp", (-15.0, -1.0, -15.0), (15.0, SCULPT_TOP_M, 15.0)),
-                    box_mesh("SM_Rock_Buried", (-5.0, 0.0, -5.0), (5.0, 2.0, 5.0))]
+                    box_mesh("SM_Rock_Buried", (-5.0, 0.0, -5.0), (5.0, 2.0, 5.0)),
+                    box_mesh("SM_Test_Shed", (-2.0, SCULPT_TOP_M, -2.0),
+                             (2.0, SCULPT_TOP_M + 3.0, 2.0))]
     b["instances"] += [at_xy(base, BLOCK_XY), at_xy(base + 1, BSP_BLOCK_XY),
                        at_xy(base + 2, SCULPT_XY), at_xy(base + 3, SCULPT_ROCK_XY),
-                       at_xy(13, SCULPT_HOLE_XY)]
+                       at_xy(13, SCULPT_HOLE_XY), at_xy(base + 4, SCULPT_SHED_XY)]
     b["terrain"]["holes"].append(hole_vertex(SCULPT_HOLE_XY))
     b["entities"][0]["y"] = FITTED_FLAG_Y
     return b
@@ -1768,7 +1873,19 @@ class TaToSourceFitTest(TaToSourceMainTest):
 
     def test_bsp_cap_gives_no_structure(self):
         self.assertFalse(self.near(BSP_BLOCK_XY))
-        self.assertFalse(self.near(SCULPT_XY, 15.0))
+        shed_x, shed_y = SCULPT_SHED_XY[0] * 1000.0, SCULPT_SHED_XY[1] * 1000.0
+        self.assertFalse([st for st in self.near(SCULPT_XY, 15.0)
+                          if not block_contains(st, shed_x, shed_y, st["center_mm"][2])])
+
+    def test_box_standing_on_the_merged_sculpt_sits_on_the_new_terrain(self):
+        x, y = SCULPT_SHED_XY[0] * 1000.0, SCULPT_SHED_XY[1] * 1000.0
+        z = (SCULPT_TOP_M + 1.5 + Z_OFF_M) * 1000.0
+        shed = [s for s in self.manifest["structures"] if s["kind"] == "box"
+                and block_contains(s, x, y, z)]
+        self.assertTrue(shed)
+        ground_mm = (SCULPT_TOP_M + Z_OFF_M) * 1000.0   # the merged terrain, a height unit exact
+        self.assertAlmostEqual(min(s["center_mm"][2] - s["half_mm"][2] for s in shed), ground_mm,
+                               delta=32.0)
 
     def test_rock_buried_under_the_merged_sculpt_gives_no_feature(self):
         x, y = SCULPT_ROCK_XY[0] * 1000.0, SCULPT_ROCK_XY[1] * 1000.0
@@ -1816,6 +1933,7 @@ CLIFF_XY = (-60.0, -100.0)
 LOW_ROCK_XY = (-60.0, -150.0)
 CLIFF_BLDG_XY = (60.0, -150.0)
 SPIRE_XY = (TERRAIN_FLAG_XY[0], TERRAIN_FLAG_XY[1] + 1.0)   # its 4 x 4 m footprint holds the flag
+FLOAT_ROCK_XY = (60.0, -100.0)        # a rock 20 m over open terrain, nothing under it
 
 
 def rock_bundle():
@@ -1831,10 +1949,11 @@ def rock_bundle():
                     box_mesh("SM_Rock_Low_01", (-3.0, 0.0, -3.0), (3.0, 0.4, 3.0)),
                     box_mesh("SM_CliffBldg_01", (-4.0, 0.0, -4.0), (4.0, 8.0, 4.0)),
                     box_mesh("SM_Rock_Spire_01", (-2.0, 0.0, -2.0), (2.0, 10.0, 2.0)),
-                    cave_bsp]
+                    cave_bsp,
+                    box_mesh("SM_Rock_Floating_01", (-3.0, 20.0, -3.0), (3.0, 23.0, 3.0))]
     b["instances"] += [at_xy(base, CLIFF_XY), at_xy(base + 1, LOW_ROCK_XY),
                        at_xy(base + 2, CLIFF_BLDG_XY), at_xy(base + 3, SPIRE_XY),
-                       at_xy(base + 4, BSP_BLOCK_XY)]
+                       at_xy(base + 4, BSP_BLOCK_XY), at_xy(base + 5, FLOAT_ROCK_XY)]
     return b
 
 
@@ -1886,6 +2005,10 @@ class TaToSourceRockTest(TaToSourceMainTest):
                 self.assertFalse(abs(b["center_mm"][0] - x) < 3000.0
                                  and abs(b["center_mm"][1] - y) < 3000.0, f)
         self.assertFalse(self.near(LOW_ROCK_XY, 3.0))
+
+    def test_rock_floating_over_nothing_is_dropped(self):
+        self.assertFalse(self.features_at(FLOAT_ROCK_XY, 21.5))
+        self.assertFalse(self.boxes_at(FLOAT_ROCK_XY, 21.5))
 
     def test_cliff_building_stays_a_building(self):
         self.assertTrue(self.boxes_at(CLIFF_BLDG_XY, 4.0))
