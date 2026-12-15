@@ -465,6 +465,25 @@ class StrikePieceTest(unittest.TestCase):
         self.assertAlmostEqual(piece[1][0], heart_x - o, delta=EPS)
         self.assertAlmostEqual(piece[2][0], heart_x + alphabet.glyph_width("♥") + o, delta=EPS)
 
+    def test_heart_strike_grows_along_the_diagonal(self):
+        strike = {"from": 4, "to": 5, "at_ms": 0}
+        full = interview.strike_piece("t:a ♥", strike, 10**6)
+        half = interview.strike_piece("t:a ♥", strike, interview.STRIKE_MS / 2)
+        (x0, y0), (x1, y1) = full[1], full[2]
+        self.assertEqual(half[1], (x0, y0))
+        self.assertAlmostEqual(half[2][0], x0 + (x1 - x0) * 0.5, delta=EPS)
+        self.assertAlmostEqual(half[2][1], y0 + (y1 - y0) * 0.5, delta=EPS)
+
+    def test_heart_strike_runs_past_the_heart(self):
+        self.assertGreater(interview.HEART_STRIKE_OVERHANG, 0)
+        self.assertAlmostEqual(interview.HEART_STRIKE_LOW, -alphabet.W / 2, delta=EPS)
+        self.assertAlmostEqual(interview.HEART_STRIKE_HIGH, -alphabet.ASCENDER, delta=EPS)
+
+    def test_mixed_range_with_a_heart_stays_horizontal(self):
+        piece = interview.strike_piece("t:a ♥", {"from": 2, "to": 5, "at_ms": 0}, 10**6)
+        self.assertAlmostEqual(piece[1][1], -alphabet.W / 2, delta=EPS)
+        self.assertAlmostEqual(piece[2][1], -alphabet.W / 2, delta=EPS)
+
     def test_word_strike_on_letter_middle(self):
         text = "one prompt"
         piece = interview.strike_piece(text, {"from": 0, "to": 10, "at_ms": 0}, 10**6)
@@ -542,15 +561,36 @@ class AnswerSvgTest(unittest.TestCase):
         self.assertNotIn("p0t", self.ids(self.svg(899)))
         self.assertIn("p0t", self.ids(self.svg(900)))
 
-    def test_popping_line_wrapped_settled_not(self):
-        def wrappers(tau):
-            g, parent = self.group(self.svg(tau), "p1")
-            return [e for e in [parent, *g.iter(SVG + "g")] if e.get("opacity") is not None]
+    def wrappers(self, tau, gid):
+        """The opacity groups that are direct children of g#gid, or None when gid is absent."""
+        root = ET.fromstring(self.svg(tau))
+        for g in root.iter(SVG + "g"):
+            if g.get("id") == gid:
+                return [c for c in g if c.tag == SVG + "g" and c.get("opacity") is not None]
+        return None
 
-        popping = wrappers(2000 + interview.POP_MS // 2)
+    def test_popping_line_wrapped_inside_its_id_group_settled_not(self):
+        popping = self.wrappers(2000 + interview.POP_MS // 2, "p1")
         self.assertEqual(len(popping), 1)
         self.assertIn("scale(", popping[0].get("transform"))
-        self.assertEqual(wrappers(2000 + interview.POP_MS), [])
+        self.assertEqual(self.wrappers(2000 + interview.POP_MS, "p1"), [])
+        root = ET.fromstring(self.svg(2000 + interview.POP_MS // 2))
+        parents = {child: parent for parent in root.iter() for child in parent}
+        for g in root.iter(SVG + "g"):
+            if g.get("id") == "p1":
+                self.assertIsNone(parents[g].get("opacity"))
+
+    def test_popping_then_line_wrapped_inside_its_id_group(self):
+        self.assertEqual(len(self.wrappers(900 + interview.POP_MS // 2, "p0t")), 1)
+        self.assertEqual(self.wrappers(900 + interview.POP_MS, "p0t"), [])
+
+    def test_top_lines_never_pop(self):
+        for tau in (0, 1, interview.POP_MS // 2, 100, 2000):
+            with self.subTest(tau=tau):
+                root = ET.fromstring(self.svg(tau))
+                for g in root.iter(SVG + "g"):
+                    if g.get("id") == "top0":
+                        self.assertEqual([e for e in g.iter() if e.get("opacity")], [])
 
     def test_strike_adds_one_white_and_one_black_mask_stroke(self):
         data = valid_interview()
