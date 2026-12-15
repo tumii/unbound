@@ -117,8 +117,11 @@ def asset_cover(positions, indices, s_max):
     \\pre positions (flat x, y, z importer floats) and indices (triangles) form a mesh with at
     least one triangle; s_max > 0 is the largest axis scale among the instances that use it.
     \\detail cell = min(E / ROCK_CELLS_PER_EXTENT, ROCK_MAX_CELL_M / s_max), E the largest local
-    extent; cells = mesh_fit.parity_cells of the triangles in cell units from the local minimum
-    lo, or mesh_fit.mesh_cells when that is empty (an open mesh); candidates = the boxes of
+    extent; with the triangles in cell units from the local minimum lo, cells: when
+    mesh_fit.mesh_components of them has an open component, the column fill of S =
+    mesh_fit.mesh_cells(triangles): for each (i, j) holding a cell of S, every (i, j, k) with k
+    from the least to the greatest k of S in that column; otherwise mesh_fit.parity_cells, or
+    mesh_fit.mesh_cells when that is empty; candidates = the boxes of
     interior_solid.merge_boxes over every MERGE_ORDERS entry, in absolute cell indices,
     deduplicated and sorted ascending as (i0, i1, j0, j1, k0, k1); greedy: while the covered cells
     are fewer than ROCK_COVER_FRACTION x |cells|, take the candidate covering the most uncovered
@@ -128,8 +131,8 @@ def asset_cover(positions, indices, s_max):
     cells' union; boxes do not repeat; the covered cell count >= ROCK_COVER_FRACTION x |cells|
     unless the candidates run out; deterministic. A cell counts when its centre is inside, so a
     box can reach up to cell / 2 past the mesh face on each side. A closed axis-aligned cube mesh
-    gives one box
-    equal to the cube's cell-rounded interior. A mesh whose cells are empty under both rules gives
+    gives one box equal to the cube's cell-rounded interior; the same cube with one vertical face
+    removed gives a cover of at least ROCK_COVER_FRACTION of its cells. A mesh whose cells are empty under both rules gives
     []."""
     points = [importer_to_ours((positions[i], positions[i + 1], positions[i + 2]))
               for i in range(0, len(positions) - 2, 3)]
@@ -139,9 +142,16 @@ def asset_cover(positions, indices, s_max):
     triangles = [tuple(tuple((points[indices[i + v]][k] - lo[k]) / cell for k in range(3))
                        for v in range(3))
                  for i in range(0, len(indices) - 2, 3)]
-    cells = set(mesh_fit.parity_cells(triangles))
-    if not cells:
-        cells = set(mesh_fit.mesh_cells(triangles))
+    if mesh_fit.mesh_components(triangles)[1]:
+        span = {}
+        for i, j, k in mesh_fit.mesh_cells(triangles):
+            k0, k1 = span.get((i, j), (k, k))
+            span[(i, j)] = (min(k0, k), max(k1, k))
+        cells = {(i, j, k) for (i, j), (k0, k1) in span.items() for k in range(k0, k1 + 1)}
+    else:
+        cells = set(mesh_fit.parity_cells(triangles))
+        if not cells:
+            cells = set(mesh_fit.mesh_cells(triangles))
     if not cells:
         return []
     grid, off = _one_layer_grid(cells)
