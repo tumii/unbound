@@ -49,6 +49,9 @@ POP_MS = 250
 POP_FROM = 0.6
 STRIKE_MS = 300
 STRIKE_OVERHANG = 0.3 * alphabet.W
+HEART_STRIKE_OVERHANG = 0.6 * alphabet.W
+HEART_STRIKE_LOW = -alphabet.W / 2
+HEART_STRIKE_HIGH = -alphabet.ASCENDER
 MARGIN = 40
 POINT_SCALE = 1.2
 POINT_GAP = 16.0
@@ -359,10 +362,14 @@ def strike_piece(text, strike, tau_ms):
     (alphabet.layout(text, 0, 0)), or None while it has no length.
     \pre text passes alphabet.check_text; strike as in load_interview for that text.
     \detail None for tau_ms <= strike.at_ms. Else q = min(1, (tau_ms - at_ms) / STRIKE_MS) and
-    ("line", (x0, y), (x0 + (x1 - x0) * q, y)) with x0 = the x of the first non-space glyph in
-    text[from:to] - STRIKE_OVERHANG, x1 = the x of the last such glyph + alphabet.glyph_width of
-    it + STRIKE_OVERHANG (a glyph's x read from its layout transform), y = -ASCENDER / 2 when
-    every non-space char of text[from:to] is "♥", else -W / 2. Pure."""
+    ("line", (x0, y0), (x0 + (x1 - x0) * q, y0 + (y1 - y0) * q)). With left = the x of the first
+    non-space glyph in text[from:to] and right = the x of the last such glyph +
+    alphabet.glyph_width of it (a glyph's x read from its layout transform): when every
+    non-space char of text[from:to] is "♥", a diagonal rising to the right, x0 = left -
+    HEART_STRIKE_OVERHANG, y0 = HEART_STRIKE_LOW (-W / 2), x1 = right + HEART_STRIKE_OVERHANG,
+    y1 = HEART_STRIKE_HIGH (-ASCENDER), so it crosses the heart's outline away from its widest
+    row and runs past it on both sides; otherwise a horizontal line at y0 = y1 = -W / 2 with
+    x0 = left - STRIKE_OVERHANG, x1 = right + STRIKE_OVERHANG. Pure."""
     at = strike["at_ms"]
     if tau_ms <= at:
         return None
@@ -373,11 +380,14 @@ def strike_piece(text, strike, tau_ms):
               if text[i] != " "]
     first_x = float(_X_RE.match(chosen[0][1]).group(1))
     last_ch, last_tf = chosen[-1]
-    x0 = first_x - STRIKE_OVERHANG
-    x1 = float(_X_RE.match(last_tf).group(1)) + alphabet.glyph_width(last_ch) + STRIKE_OVERHANG
-    hearts = all(ch == "♥" for ch, _ in chosen)
-    y = -alphabet.ASCENDER / 2 if hearts else -alphabet.W / 2
-    return ("line", (x0, y), (x0 + (x1 - x0) * q, y))
+    last_right = float(_X_RE.match(last_tf).group(1)) + alphabet.glyph_width(last_ch)
+    if all(ch == "♥" for ch, _ in chosen):
+        x0, y0 = first_x - HEART_STRIKE_OVERHANG, HEART_STRIKE_LOW
+        x1, y1 = last_right + HEART_STRIKE_OVERHANG, HEART_STRIKE_HIGH
+    else:
+        x0, x1 = first_x - STRIKE_OVERHANG, last_right + STRIKE_OVERHANG
+        y0 = y1 = -alphabet.W / 2
+    return ("line", (x0, y0), (x0 + (x1 - x0) * q, y0 + (y1 - y0) * q))
 
 
 def _wrapped(body, box, state, uid):
@@ -403,10 +413,11 @@ def answer_svg(interview, tau_ms, width, height, palette):
     extra=[that piece]; its then line, id "p<i>t", in the same colour once tau_ms >= then.at_ms.
     A line whose pop_state is not (1.0, 1.0) is wrapped in <g opacity="<o>" transform=
     "translate(<cx> <cy>) scale(<k>) translate(<-cx> <-cy>)"> with (cx, cy) its box centre;
-    otherwise it is not wrapped. Indices j and i are 0-based; each id names a group (<g
-    id="...">) holding the line, and the line's own defs ids start with the same id followed by
-    "-". Ids are unique. Two times at which every colour, pop state and strike piece are equal
-    give equal documents. Pure."""
+    otherwise it is not wrapped. The wrapper sits inside the line's id group (<g id="p<i>"><g
+    opacity=...>...</g></g>, likewise for "p<i>t"); top lines never pop. Indices j and i are
+    0-based; each id names a group (<g id="...">) holding the line, and the line's own defs ids
+    start with the same id followed by "-". Ids are unique. Two times at which every colour, pop
+    state and strike piece are equal give equal documents. Pure."""
     points = interview["points"]
     layout = answer_layout(interview["top"],
                            [(p["text"], p["then"]["text"] if "then" in p else None)
@@ -592,8 +603,9 @@ def _question_command(card, wav, measured, length_ms, out):
 def _answer_command(frames, wav, measured, length_ms, out):
     r"""\brief The ffmpeg argv of the answer segment from the numbered frames in `frames`."""
     return ["ffmpeg", "-y", "-loglevel", "error", "-framerate", str(assemble.OUTPUT["fps"]),
-            "-i", f"{frames}/frame_%05d.png", "-i", str(wav), "-filter_complex", _audio_chain(measured),
-            "-map", "0:v", "-map", "[a]", "-t", f"{length_ms / 1000:.3f}", "-c:v", "libx264",
+            "-i", f"{frames}/frame_%05d.png", "-i", str(wav), "-filter_complex",
+            _audio_chain(measured), "-map", "0:v", "-map", "[a]", "-t",
+            f"{length_ms / 1000:.3f}", "-c:v", "libx264",
             "-crf", str(assemble.OUTPUT["crf"]), "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a",
             "192k", str(out)]
 
@@ -626,10 +638,9 @@ def _frame_document(k):
 def _render_answer(interview, length_ms, wav, measured, out):
     r"""\brief Renders the answer frames into a temporary directory and encodes answer.mp4;
     returns True on success.
-    \detail The documents are built in a pool of os.cpu_count() processes (building one takes
-    most of a second, mostly the alphabet's kerning); each distinct document is rendered once by
-    rsvg-convert in a pool of os.cpu_count() threads and hard-linked under every frame name that
-    shows it."""
+    \detail The documents are built in a pool of os.cpu_count() processes; each distinct
+    document is rendered once by rsvg-convert in a pool of os.cpu_count() threads and
+    hard-linked under every frame name that shows it."""
     width, height, fps = (assemble.OUTPUT["width"], assemble.OUTPUT["height"],
                           assemble.OUTPUT["fps"])
     palette = logo_anim.faction_effect_rgb(logo_anim.PALETTE_HEADER.read_text())
@@ -684,11 +695,11 @@ def main(argv):
     (message_svg in QUESTION_COLOUR through rsvg-convert, the document on stdin), the loudness
     of question.wav (ffmpeg, loudnorm's first pass with print_format=json, read from ffmpeg's
     stderr; no such JSON counts as a failure), question.mp4 (ffmpeg), the loudness of
-    answer.wav (as for the question), the answer frames (documents built in a pool of os.cpu_count() processes, each
-    distinct document rendered once by rsvg-convert, the SVG file as its last argument, in a
-    pool of os.cpu_count() threads and hard-linked under every frame that shows it, in a
-    temporary directory removed afterwards) and
-    answer.mp4 (ffmpeg), ad.png (make_ad with series ad), assembly.json, then tools/clip_edit/
+    answer.wav (as for the question), the answer frames (documents built in a pool of
+    os.cpu_count() processes, each distinct document rendered once by rsvg-convert, the SVG
+    file as its last argument, in a pool of os.cpu_count() threads and hard-linked under every
+    frame that shows it, in a temporary directory removed afterwards) and answer.mp4 (ffmpeg),
+    ad.png (make_ad with series ad), assembly.json, then tools/clip_edit/
     edit.py. Both segment ffmpeg calls bring the speech to -16 LUFS integrated with a -1.5 dBTP
     ceiling (loudnorm's second pass over the measured values), start it at LEAD_MS, cut the
     segment at its length and encode H.264 yuv420p

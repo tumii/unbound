@@ -45,7 +45,7 @@ Only `timing` and `ad` of `series.json` are read; an interview video need not be
 
 Texts use the unbound alphabet (`tools/logo/alphabet.py`): lower case, `U`, `D`, digits and the symbols `. : , ? - _ ¯ \ / ( ) ♥ ⚡ ツ`.
 No other key is allowed; the composer names the first violation.
-A `.` right after `-` tucks under the dash (an open alphabet issue); avoid that sequence.
+A `.` right after `-` tucks under the dash (`ISSUE 26-12-15-22`); avoid that sequence.
 
 ## The answer screen
 
@@ -55,7 +55,7 @@ Every length scales with `u = height / 1080`.
 - The points at 1.2 u px per letter unit, top to bottom, 16 letter units apart; a `then` line sits `LINE_GAP` under its point, indented 4 W (120 units). The column shares one left edge, its widest extent is centred, and it is centred vertically in the space between the question (plus 40 u) and 40 u above the bottom. Every point's place is fixed from the start.
 - Colour: while `at_ms <= τ < until_ms` a point runs the colour cycle green, MERC, CORE, DEEP, green `n = max(1, round((until − at) / pulse_ms))` times; afterwards it is the logo's green. Its `then` line and strike share the colour.
 - Pop: over 250 ms a line fades in and scales from 0.6 to 1 about its centre (ease-out cubic).
-- Strike: from `strike.at_ms` a stroke grows left to right over 300 ms through the struck chars, 9 units beyond the first and last struck glyph, at half the x-height (at half the heart's height when only hearts are struck).
+- Strike: from `strike.at_ms` a stroke grows left to right over 300 ms through the struck chars, 9 units beyond the first and last struck glyph, at half the x-height. When only hearts are struck, the stroke is a diagonal rising to the right from half the x-height 18 units left of the heart to the ascender 18 units right of it, so it crosses the outline away from its widest row and the heart stays readable.
 
 The composer refuses a layout whose top line or point column is wider than 85 % of the frame or whose points do not fit below the question.
 

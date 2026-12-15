@@ -453,13 +453,15 @@ class StrikePieceTest(unittest.TestCase):
         self.assertAlmostEqual(half[2][0], x0 + (x1 - x0) * 0.5, delta=EPS)
         self.assertEqual(half[2][1], y0)
 
-    def test_heart_strike_on_ascender_half(self):
+    def test_heart_strike_is_a_rising_diagonal_past_the_heart(self):
         text = "t:a ♥"
         piece = interview.strike_piece(text, {"from": 4, "to": 5, "at_ms": 0}, 10**6)
         heart_x = dict(glyph_xs(text))["♥"]
-        o = interview.STRIKE_OVERHANG
+        o = interview.HEART_STRIKE_OVERHANG
         self.assertEqual(piece[0], "line")
-        self.assertAlmostEqual(piece[1][1], -alphabet.ASCENDER / 2, delta=EPS)
+        self.assertAlmostEqual(piece[1][1], interview.HEART_STRIKE_LOW, delta=EPS)
+        self.assertAlmostEqual(piece[2][1], interview.HEART_STRIKE_HIGH, delta=EPS)
+        self.assertLess(piece[2][1], piece[1][1])
         self.assertAlmostEqual(piece[1][0], heart_x - o, delta=EPS)
         self.assertAlmostEqual(piece[2][0], heart_x + alphabet.glyph_width("♥") + o, delta=EPS)
 
