@@ -2769,6 +2769,12 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Wrong: a sealed flag, a voxel heap, a base sunk into or floating over the terrain, terrain inside a room.
   - Known: Firestorm has no stars and the night and dark maps are lit as day (ISSUE 26-12-15-13); the ice ground reads as rock (ISSUE 26-12-15-14); Quagmire shows footing tips on its slopes (ISSUE 26-12-15-15).
   - Note the stem and what is wrong.
+- P-MAP-132 New TA classics (`bazel build //maps:all //src/unbound/app:main && cp -f bazel-bin/maps/*.map.ubd maps/`, `./play --host`, chat `bots 0`, 3D, 1280x720, medium suit, then heavy). Do this for each of `ta_bella_omega`, `ta_permafrost`, `ta_sun_star` and `ta_terminus` (`/force map <stem>`):
+  - Fly once around both bases, then walk from outside to each flag with the heavy suit.
+  - Correct: each base reads as its original (towers, generator rooms, flag stands, bridges); each flag stand is visible and reachable from outside on foot or by jet; the terrain never pokes through a base floor; rocks are solid.
+  - Wrong: a sealed or invisible flag stand, a voxel heap, a base sunk into or floating over the terrain, terrain inside a room, a hollow rock.
+  - Known: Permafrost and Sun Star have the default olive terrain (ISSUE 26-12-15-25); rocks and stepped tower faces draw as dense outlines near the flags (ISSUE 26-12-15-26).
+  - Note the stem and what is wrong.
 - P-MAP-80 Classic shape fit (`bazel build //maps:all && cp -f bazel-bin/maps/*.map.ubd maps/`, `./play --host`, 3D, 1280x720, medium suit).
   1. `t1_scarabrae`, heavy suit: walk from the warehouse door to each flag and into every room you can see from the floor. Correct: every room a heavy suit fits into is open, each flag stands on the floor with no gap under its disc, you slide along walls and up the inner steps without snagging at slab seams. Wrong: a sealed room, a floating or buried flag, a snag. `t2_scarabrae`: fly around both keeps. Correct: pyramid roofs and flared lower walls read as straight sloped faces, no stair teeth, no comb at the corners (ISSUE 26-11-22-06). Wrong: stairs or teeth remain. Over-corrected: a keep became one block and lost its towers. Also check against the original whether the round slab in the T1 Scarabrae keep's recessed band (it cuts into a wall corner and overhangs the skirt) belongs there.
   2. `t2_katabatic`, `t2_raindance`, `t1_raindance`, `t1_scarabrae`: compare the two bases side by side. Correct: same-file buildings identical, block for block. Wrong: one base has extra or missing blocks.

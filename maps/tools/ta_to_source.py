@@ -1070,6 +1070,7 @@ def _convert(args):
         if WALL_RE.search(mesh["name"]):
             walls.append(((lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0))
     if len(walls) != 4:
+        # ISSUE 26-12-15-28 TA levels without creativity walls do not convert
         raise ValueError("{} creativity walls, expected exactly 4".format(len(walls)))
     bounds = (min(w[0] for w in walls), max(w[0] for w in walls),
               min(w[1] for w in walls), max(w[1] for w in walls))
@@ -1307,6 +1308,7 @@ def _convert(args):
         floor = flag_floor(structures, carved_terrain_mm, (x, y, z),
                            below_mm=FLAG_FLOOR_BELOW_MM)
         if floor is None:
+            # ISSUE 26-12-15-29 ta_crossfire: team 1 flag has no floor
             raise ValueError("Team {} flag ({:.2f}, {:.2f}, {:.2f}) has no floor within {:.1f} m "
                              "below to 0.5 m above it".format(team, x / 1000.0, y / 1000.0,
                                                                z / 1000.0,

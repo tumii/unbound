@@ -348,6 +348,7 @@ def fit_world(groups, flag_points, open_boxes=(), open_cell=None):
             results = [_fit_tile(key) for key in keys]
         else:
             context = multiprocessing.get_context("fork")
+            # ISSUE 26-12-15-30 TA conversion runs out of memory on three levels
             with concurrent.futures.ProcessPoolExecutor(workers, mp_context=context) as pool:
                 results = list(pool.map(_fit_tile, keys))
     finally:
