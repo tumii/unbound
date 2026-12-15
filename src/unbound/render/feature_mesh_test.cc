@@ -836,11 +836,17 @@ TEST(FeatureSeatDepthTest, IsMoreThanHalfACellAndLeavesTheBlendInsideTheBound) {
     }
 }
 
-TEST(FeatureMeshBoundTest, GrowsByHalfTheCell) {
+TEST(FeatureMeshBoundTest, IsTheCellPlusTwelveAndAHalf) {
     for (double const c : {150.0, 151.0, 500.0, 3000.0}) {
-        EXPECT_NEAR(featureMeshBoundMm(c) - featureMeshBoundMm(k_feature_cell_mm),
-                    (c - k_feature_cell_mm) / 2, 1e-9)
-            << c;
+        EXPECT_NEAR(featureMeshBoundMm(c), c + 12.5, 1e-9) << c;
+    }
+    EXPECT_NEAR(featureMeshBoundMm(500.0), 512.5, 1e-9);
+    EXPECT_NEAR(featureMeshBoundMm(3000.0), 3012.5, 1e-9);
+}
+
+TEST(FeatureMeshBoundTest, CoversHalfACellBeyondASeatedBottom) {
+    for (double const c : {150.0, 151.0, 500.0, 3000.0}) {
+        EXPECT_GE(featureMeshBoundMm(c), featureSeatDepthMm(c) + (c / 2)) << c;
     }
 }
 
