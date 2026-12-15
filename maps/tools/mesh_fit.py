@@ -288,8 +288,8 @@ def fit_world(groups, flag_points, open_boxes=(), open_cell=None):
     - The bounds are (least cell, greatest cell + 1). keep_open = flag_space_cells and the shell
       = open_flag_space for the flag points inside the grid's x/y extent.
     - The fit runs on InteriorShell(bsp, an all-zero raw grid, that shell) with
-      fit_pieces(..., True, keep_open, keep_all_groups=True, raster_judge=True). The all-zero raw grid makes
-      shell_solid read the shell for pool boxes.
+      fit_pieces(..., True, keep_open, keep_all_groups=True, raster_judge=True). The all-zero
+      raw grid makes shell_solid read the shell for pool boxes.
     - The tile keeps the pieces whose centre (x, y) lies in its core.
     Tiles run in a process pool of min(os.cpu_count(), tile count) workers (fork start method)
     in increasing (tx, ty), and the output follows that order, then fit_pieces' order. It does
@@ -298,8 +298,7 @@ def fit_world(groups, flag_points, open_boxes=(), open_cell=None):
     turned 45° about z, it gives one box with yaw 45 (mod 90). A solid box mesh 20 m x T x 6 m,
     T in 2..4 m, turned by 15°, 30° or 60° about z, alone, gives exactly one box piece with yaw
     within 0.5° of the turn (mod 90) and half extents within 0.5 m of the true ones (horizontal
-    halves compared sorted). No piece holds the centre of a
-    keep_open cell (fit_pieces' rule)."""
+    halves compared sorted). No piece holds the centre of a keep_open cell (fit_pieces' rule)."""
     groups = [list(g) for g in groups]
     solid = set()
     for g in groups:

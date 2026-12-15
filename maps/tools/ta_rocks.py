@@ -117,23 +117,28 @@ def asset_cover(positions, indices, s_max):
     \\pre positions (flat x, y, z importer floats) and indices (triangles) form a mesh with at
     least one triangle; s_max > 0 is the largest axis scale among the instances that use it.
     \\detail cell = min(E / ROCK_CELLS_PER_EXTENT, ROCK_MAX_CELL_M / s_max), E the largest local
-    extent; with the triangles in cell units from the local minimum lo, cells: when
-    mesh_fit.mesh_components of them has an open component, the column fill of S =
-    mesh_fit.mesh_cells(triangles): for each (i, j) holding a cell of S, every (i, j, k) with k
-    from the least to the greatest k of S in that column; otherwise mesh_fit.parity_cells, or
-    mesh_fit.mesh_cells when that is empty; candidates = the boxes of
+    extent; the triangles are taken in cell units from the local minimum lo. cells: when
+    mesh_fit.mesh_components of the whole asset's triangles has at least one open component,
+    the column fill of S = mesh_fit.mesh_cells(triangles) over the whole asset (closed
+    components included): for each (i, j) holding a cell of S, every (i, j, k) with k from the
+    least to the greatest k of S in that column; when every component is closed,
+    mesh_fit.parity_cells, or mesh_fit.mesh_cells when that is empty. Candidates = the boxes of
     interior_solid.merge_boxes over every MERGE_ORDERS entry, in absolute cell indices,
-    deduplicated and sorted ascending as (i0, i1, j0, j1, k0, k1); greedy: while the covered cells
-    are fewer than ROCK_COVER_FRACTION x |cells|, take the candidate covering the most uncovered
-    cells (the first in sorted order on ties), stopping when none adds a cell. Box (i0, i1, ...)
-    becomes centre lo + cell ((i0 + i1) / 2, (j0 + j1) / 2, (k0 + k1) / 2), half cell ((i1 - i0)
-    / 2, (j1 - j0) / 2, (k1 - k0) / 2); boxes in pick order. Properties: every box lies inside the
-    cells' union; boxes do not repeat; the covered cell count >= ROCK_COVER_FRACTION x |cells|
-    unless the candidates run out; deterministic. A cell counts when its centre is inside, so a
-    box can reach up to cell / 2 past the mesh face on each side. A closed axis-aligned cube mesh
-    gives one box equal to the cube's cell-rounded interior; the same cube with one vertical face
-    removed gives a cover of at least ROCK_COVER_FRACTION of its cells. A mesh whose cells are empty under both rules gives
-    []."""
+    deduplicated and sorted ascending as (i0, i1, j0, j1, k0, k1); greedy: while the covered
+    cells are fewer than ROCK_COVER_FRACTION x |cells|, take the candidate covering the most
+    uncovered cells (the first in sorted order on ties), stopping when none adds a cell. Box
+    (i0, i1, ...) becomes centre lo + cell ((i0 + i1) / 2, (j0 + j1) / 2, (k0 + k1) / 2), half
+    cell ((i1 - i0) / 2, (j1 - j0) / 2, (k1 - k0) / 2); boxes in pick order.
+    Properties: every box lies inside the cells' union; boxes do not repeat; the covered cell
+    count >= ROCK_COVER_FRACTION x |cells| unless the candidates run out; deterministic. A cell
+    counts when its centre is inside, so a box can reach up to cell / 2 past the mesh face on
+    each side. A closed axis-aligned cube mesh gives one box equal to the cube's cell-rounded
+    interior. The same cube with one vertical face removed fills every cell column of the cube,
+    so its boxes' total volume is at least 0.85 of the cube's volume and one box holds the
+    cube's centre. A closed cube plus an open horizontal sheet inside it (over part of its
+    footprint) likewise fills every column of the cube, giving a total box volume of at least
+    0.85 of the cube's volume. An empty cells set gives [] (only possible on the closed-only
+    path, when parity and mesh_cells both give no cell)."""
     points = [importer_to_ours((positions[i], positions[i + 1], positions[i + 2]))
               for i in range(0, len(positions) - 2, 3)]
     lo = [min(p[k] for p in points) for k in range(3)]
