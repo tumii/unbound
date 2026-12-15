@@ -58,18 +58,8 @@
     },
     {
       "split": "c1b_fp.mp4",
-      "in_ms": 700,
-      "out_ms": 1900,
-      "point": 1,
-      "body": [
-        "large",
-        "medium"
-      ]
-    },
-    {
-      "split": "c1b.mp4",
-      "in_ms": 200,
-      "out_ms": 1400,
+      "in_ms": 400,
+      "out_ms": 4000,
       "point": 1,
       "body": [
         "large",
@@ -79,43 +69,12 @@
     {
       "split": "c1c_fp.mp4",
       "in_ms": 100,
-      "out_ms": 2550,
+      "out_ms": 4050,
       "point": 1,
       "body": [
         "large",
         "medium",
         "small"
-      ]
-    },
-    {
-      "split": "c1c.mp4",
-      "in_ms": 100,
-      "out_ms": 2550,
-      "point": 1,
-      "body": [
-        "large",
-        "medium",
-        "small"
-      ]
-    },
-    {
-      "split": "c1d_fp.mp4",
-      "in_ms": 100,
-      "out_ms": 3183,
-      "point": 1,
-      "body": [
-        "large",
-        "medium",
-        "small",
-        "side arm"
-      ],
-      "marks": [
-        {
-          "from_ms": 1350,
-          "to_ms": 2200,
-          "kind": "slow",
-          "label": "x0.1"
-        }
       ]
     },
     {
@@ -141,7 +100,7 @@
     {
       "split": "c2_disc_launcher_m.mp4",
       "in_ms": 300,
-      "out_ms": 1550,
+      "out_ms": 2300,
       "point": 2,
       "body": [
         "disc: all-rounder"
