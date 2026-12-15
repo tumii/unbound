@@ -22,11 +22,11 @@ BUDGET = {
     "t1_dangerous_crossing": 92,
     "t1_rollercoaster": 86,
     "t1_stonehenge": 102,
-    "t1_scarabrae": 1945,
+    "t1_scarabrae": 1506,
     "t2_dangerous_crossing": 134,
     "t2_katabatic": 1386,
     "t2_raindance": 361,
-    "t2_riverdance": 4193,
+    "t2_riverdance": 3076,
     "t2_scarabrae": 232,
 }
 # The interior structure count per map before the fitted shapes (boxes + wedges). Each map stays
