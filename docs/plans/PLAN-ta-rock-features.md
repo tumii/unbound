@@ -52,6 +52,7 @@ After this plan the TA converter writes every rock and cliff that shows above th
 |---|---|
 | `maps/tools/ta_rocks.py` (new) | constants, `asset_cover`, `instance_frame`, `place_cover`, `sculpt_merge` |
 | `maps/tools/ta_to_source.py` | rock features, sculpt merge, hole closing, burial/headroom on blocks, summary line; `_load_bearing_rocks` and what only it used removed |
+| `maps/tools/classic_placement.py` | `FLAG_PAD_RISE_MM`, `FLAG_PAD_SEAT_MM`, `flag_pad` (added after the first coder round; additive, the T1/T2 converters do not call it) |
 | `maps/tools/BUILD.bazel` | `ta_rocks.py` in the `srcs` of `ta_to_source_test` (and the tester's `ta_rocks_test`) |
 | `maps/tools/README.md` | TA intro paragraph, rules 4, 5, 8 (voxel path), 10, 12, summary line |
 | `maps/ta_drydock_source/ta_drydock.json`, `ta_drydock_layer0.png` | regenerated |
@@ -77,7 +78,7 @@ After this plan the TA converter writes every rock and cliff that shows above th
 1. **Which rocks.** An instance is a rock as today (kind skip, `ROCK_RE`, not `FOLIAGE_RE`, passes the first three tests). Its rise = AABB top z − the highest terrain height, from the bundle's own heights (before the sculpt merge), at the 9 points x ∈ {lo, mid, hi} × y ∈ {lo, mid, hi} of its AABB (bilinear `terrain_height_m` on the unmerged grid). Rise >= `ROCK_FEATURE_MIN_RISE_M` → feature; else nothing (no structure, no voxel).
 2. **Per-asset cover (`asset_cover`)**, once per mesh index over its feature instances: local points = `importer_to_ours` of the mesh positions; lo = their minimum per axis, E = largest extent; s_max = the largest column norm of any of those instances' 3×3 matrix; cell = min(E / 12, 4 / s_max). Cells = `mesh_fit.parity_cells` of the local triangles mapped by (p − lo) / cell; if empty (an open mesh), `mesh_fit.mesh_cells` of the same. Candidates = the boxes of `interior_solid.merge_boxes` over the six `MERGE_ORDERS` on a grid of those cells, deduplicated, in absolute cell indices, sorted ascending as (i0, i1, j0, j1, k0, k1). Greedy: while covered < 0.9 × |cells|, pick the candidate covering the most uncovered cells (the first in sorted order on ties); stop early if none adds a cell. A box (i0, i1, …) is the local box with centre lo + cell · ((i0 + i1)/2, (j0 + j1)/2, (k0 + k1)/2) and half extents cell · ((i1 − i0)/2, …).
 3. **Instance frame (`instance_frame`)**: with world(p) = `importer_to_ours`(M · `ours_to_importer`(p) + t), `ours_to_importer`(x, y, z) = (x, z, −y), M the 3×3 and t the translation of the row-major 3×4 matrix: L e_k = world(e_k) − world(0); s_k = |L e_k|; R's columns L e_k / s_k; if det R < 0 (mirrored), the first column is negated (a box is symmetric). Angles of R = Rz(yaw)·Ry(pitch)·Rx(roll): pitch = asin(−R[2][0]); if |R[2][0]| > 1 − 1e-9, yaw = atan2(−R[0][1], R[1][1]) and roll = 0, else yaw = atan2(R[1][0], R[0][0]) and roll = atan2(R[2][1], R[2][2]).
-4. **Blocks (`place_cover`)**: per local box: centre = world(local centre), mapped to manifest mm as every converter point (`manifest_xyz`); half = (s_0 h_0, s_1 h_1, s_2 h_2) in mm; `kind` "box", `yaw_deg`/`pitch_deg`/`roll_deg` the instance angles in degrees; `ground_relative` false; every float rounded to three decimals. Same order as the cover.
+4. **Blocks (`place_cover`)**: per local box: centre = world(local centre), mapped to manifest mm as every converter point (`manifest_xyz`); half = (s_0 h_0, s_1 h_1, s_2 h_2) in mm; `kind` "box", `yaw_deg`/`pitch_deg`/`roll_deg` the instance angles in degrees, each key omitted when its angle is 0 (the editor round trip drops zero tilts); `ground_relative` false; every float rounded to three decimals. Same order as the cover.
 5. **Feature entry**: `{"look": "cliff" if CLIFF_RE matches the mesh name else "rock", "blocks": [...]}`, no `seed` (the index), no colours. Entries in instance order.
 6. **Burial and headroom**: each feature's blocks go through `classic_placement.drop_buried` with the carved terrain, then `clear_flag_headroom` with the flag floors (after the floors are found among the building solids, as today; features are not floors). A feature left without blocks is dropped.
 7. Rocks no longer join `building_triangles` or `voxel_triangles`; `_load_bearing_rocks`, the `supported` list and `_column_bottoms` go if nothing else uses them.
@@ -95,6 +96,16 @@ After this plan the TA converter writes every rock and cliff that shows above th
 - Gate: caves / raised, both counted over nodes inside the play bounds, <= `SCULPT_MERGE_MAX_CAVE_FRACTION` (and at least one raised node). Pass: every raised node (in or out of the bounds) takes height = top, the sculpt instances leave the building routes (no voxel, no fit, not in `building_triangles`), and the hole rule above applies. Fail: heights unchanged, the sculpt keeps today's voxel route.
 - The merged heights feed the grid (so the png, `terrain_mm`, burial and flag floors all see them). The rise test of rock features uses the unmerged heights.
 - `_convert` builds `placed` and the bounds before the grid for this (they do not depend on it).
+
+### Flag pad (added after the first coder round)
+
+On Drydock the merged sculpt raises the terrain under both flags to 27.52 m, the sculpt's own top (before the merge a voxel box with its top at 28.0 m carried them). `flag_floor` then returns the terrain, the flag stands exactly on it, and `ClassicFlagReachTest` fails ("no structure under the flag", terrain not below the flag). Every classic map keeps "each flag stands on a structure, the terrain below it", so the converter gives such a flag a pad:
+
+- In `_convert`'s flag loop: when `flag_floor` returns (z, None) (the terrain is the floor), the converter calls `classic_placement.flag_pad(carved_terrain_mm, x, y)`, appends the pad to the structures after `clear_flag_headroom` (it lies under the floor, so headroom never touches it), and the flag's floor z is the pad's top. A flag whose floor is a structure is unchanged.
+- `flag_pad` (new, `classic_placement.py`, next to `flag_floor`): points = `stand_disc_samples(x, y)` plus the four corners (x ± R, y ± R), R = `FLAG_STAND_RADIUS_MM`; top = ceil(max terrain over the points + `FLAG_PAD_RISE_MM`), bottom = floor(min terrain over the points − `FLAG_PAD_SEAT_MM`) (whole mm, so centre and half are exact after `_rounded`); an untilted box `{"kind": "box", "center_mm": [x, y, (top + bottom) / 2], "half_mm": [R, R, (top − bottom) / 2], "ground_relative": False}`.
+- Constants (`classic_placement.py`): `FLAG_PAD_RISE_MM = 300.0` (a plinth the eye reads as a stand; > the 0 the reach test needs), `FLAG_PAD_SEAT_MM = 1000.0` (reaches into the ground on a slope).
+- Why not the alternatives: relaxing `ClassicFlagReachTest` for TA terrain floors would drop a rule every other classic map meets; keeping the sculpt's voxel boxes near the flags (or excluding the flags' surroundings from the merge) puts the stepped voxel blocks back at the most-seen spot of the map.
+- Expected on Drydock: two pads, structures 8141 + 2 (inside acceptance item 3's range).
 
 ### Support of buildings on rocks
 
@@ -149,8 +160,8 @@ def place_cover(cover, m, to_manifest_mm):
     \\pre cover as asset_cover returns; m as instance_frame takes; to_manifest_mm maps a point
     in our frame (metres) to manifest [x, y, z] mm.
     \\detail Per box, in order: kind "box", center_mm = to_manifest_mm(world(centre)), half_mm =
-    (s_0 h_0, s_1 h_1, s_2 h_2) x 1000, yaw_deg/pitch_deg/roll_deg = instance_frame(m)'s angles,
-    ground_relative false, floats rounded to three decimals. For every box and every local point q
+    (s_0 h_0, s_1 h_1, s_2 h_2) x 1000, yaw_deg/pitch_deg/roll_deg = instance_frame(m)'s angles
+    (a key is omitted when its angle is 0), ground_relative false, floats rounded to three decimals. For every box and every local point q
     with |q_k| < 0.999 h_k, the placed box contains world(centre + q) (engine rule
     structureContainsPoint), and a point at local (1.001 h_0, 0, 0) is outside."""
 
@@ -202,6 +213,24 @@ def sculpt_merge(heights, res_x, res_z, origin, cell, bounds, triangles):
     (None, empty) when no node inside the bounds is raised or caves / raised inside the bounds >
     SCULPT_MERGE_MAX_CAVE_FRACTION; else a copy of heights with every raised node (anywhere) set
     to its top, and the set of raised node indices. Pure."""
+
+
+# classic_placement.py
+FLAG_PAD_RISE_MM = 300.0
+FLAG_PAD_SEAT_MM = 1000.0
+
+
+def flag_pad(terrain_mm, x_mm, y_mm):
+    """\\brief The pad box a flag standing on the terrain gets: an untilted manifest box dict
+    {"kind": "box", "center_mm": [x, y, cz], "half_mm": [R, R, hz], "ground_relative": False},
+    R = FLAG_STAND_RADIUS_MM.
+    \\pre terrain_mm(x_mm, y_mm) gives the terrain height (mm) at local mm.
+    \\detail Points: stand_disc_samples(x_mm, y_mm) and the corners (x ± R, y ± R). top =
+    ceil(max terrain over the points + FLAG_PAD_RISE_MM), bottom = floor(min terrain over the points
+    - FLAG_PAD_SEAT_MM), both whole mm; cz = (top + bottom) / 2, hz = (top - bottom) / 2. So the
+    top lies at least FLAG_PAD_RISE_MM above the terrain at every point and its bottom at least
+    FLAG_PAD_SEAT_MM below it; the pad carries the whole stand disc (flag_floor at the top returns
+    the pad). The caller stands the flag at cz + hz. Pure."""
 ```
 
 ### Blast radius
@@ -238,12 +267,15 @@ Synthetic meshes and bundles as `ta_to_source_test.py` builds them (closed boxes
 - `contact_columns` (integer cell indices, `ROCK_REST_GAP_M` 1): bottom − iz in {0, 1, 2} → in; 3 → out; −1 (the rock cell above the bottom) → out; iz_r the highest qualifying iz.
 - `support_boxes`: rock boxes whose top lies 0.4 m under every contact bottom → []; 0.6 m under → one box per merged rectangle, top = the least bottom, bottom = min(iz_r, top − 1); no rock box at all → the same boxes; an L of needing columns → two rectangles (merge order (0, 1, 2)); after adding them, `column_top` on every contact column >= bottom − 0.5.
 - `sculpt_merge`: a flat sculpt plate 3 m over flat terrain covering some nodes → those nodes raised to the plate top, others unchanged, raised set exact; a plate 0.4 m over the terrain → (None, empty); a sculpt with a 3 m tall cave under its top on more than 2 % of the raised in-bounds nodes → (None, empty); at exactly the boundary (cave fraction 2 % of 50 raised nodes = 1 cave) → merged; nodes outside the bounds are raised too but do not count in the gate.
+- `flag_pad` (`classic_placement_test.py`): flat terrain at h → top = ceil(h + 300), bottom = floor(h − 1000), centre (x, y), half [R, R, ·], no yaw/pitch/roll keys; terrain sloped 1:10 along x → top = ceil(terrain at x + R plus 300) (the highest point), bottom from the lowest; for every stand-disc sample and corner, terrain + `FLAG_PAD_RISE_MM` <= top and terrain − `FLAG_PAD_SEAT_MM` >= bottom; `flag_floor(structures + [pad], terrain, (x, y, top))` returns (top, pad); `drop_buried([pad], terrain)` keeps it.
 - Converter (`_convert` end to end on the synthetic bundle):
   - a rock instance rising 3 m above the terrain → one feature with look "rock" and at least one block, no structure from it; a rock named with "Cliff" → look "cliff"; a rock rising 0.4 m → nothing; a "CliffBldg" mesh stays a building;
   - a hut on a rock plinth (`ROCK_UNDER_HUT_XY`) whose plinth top the cover misses → the rock's feature holds support blocks and every contact column has a block top within 0.5 m under the hut's lowest cell;
   - a hole square overlapped by a rock reaching under ground + 1 m → no carve there; a hole square under a raised sculpt node → no carve; another hole square → its carve as today;
   - a `_bsp` cap over the terrain → the png rows hold the raised heights; no voxel box from it; a `_bsp` with caves over the gate → today's voxel boxes;
   - a feature block in a flag's headroom column → dropped by `clear_flag_headroom`; a feature whose blocks are all buried → no entry;
+  - a flag whose only floor in its window is the terrain → one pad structure holding the flag's (x, y), the objective's z equals the pad's top, the terrain at the flag lies below it, and nothing of the structures lies in the flag's headroom column; a flag standing on a building floor → no pad, its z unchanged;
+  - `TaToSourceFitTest.test_bsp_mesh_becomes_lattice_boxes` is rewritten (its synthetic `_bsp` now passes the merge gate): it becomes the two `_bsp` cases above (merged: raised png rows, no voxel box; caves over the gate: today's lattice boxes);
   - summary line format as above, `features G (blocks K)` equal to the manifest.
 - Smoke: `ta_to_source_test`'s end-to-end runs (tagged `smoke`).
 - Do not test: the constants' values, block counts on real levels, the exact cover layout beyond the properties above, Drydock numbers.
@@ -266,6 +298,7 @@ Depends on `PLAN-feature-mesh-budget` (merged first; without it the regenerated 
 1. `ta_rocks.py`: constants, `asset_cover`, `instance_frame`, `placed_boxes`, `place_cover`, `column_top`, `contact_columns`, `support_boxes`, `sculpt_merge`; `ta_rocks.py` in `ta_to_source_test`'s srcs. Builds alone; nothing calls it.
 2. `ta_to_source.py`: `placed`/bounds before the grid; sculpt merge and the hole rules; rock features with cover, support, burial and headroom; `features` in the manifest; summary line; `_load_bearing_rocks` and its leftovers removed; the ISSUE 26-11-22-04 code link removed. `ta_to_source_test` fails on the rewritten rock cases until the tester follows (list them in the hand-off).
 3. `maps/tools/README.md`: TA intro paragraph, rules 4, 5 (rock features and support instead of load-bearing rocks), 8 (voxel path: no rocks), 10 (hole squares closed under the sculpt and rocks), 12 (`_bsp`: merged when the gate passes, else voxel), summary line; delete `docs/issues/low-26-11-22-04-ta-drydock-box-count.md` is the orchestrator's (the coder removes the code link only).
+3a. (After the first coder round; steps 1-4 are done on branch `worktree-agent-a746d9e9f2a848e3e`.) `classic_placement.py`: `FLAG_PAD_RISE_MM`, `FLAG_PAD_SEAT_MM`, `flag_pad`; `ta_to_source.py`: the flag loop gives a terrain-floored flag its pad (section "Flag pad"); README TA rule on flag floors gains one sentence on the pad. Then repeat step 4 (regenerate).
 4. Regenerate `ta_drydock` with the README command: `python3 maps/tools/ta_to_source.py --ta-data /ai/unbound/probes/ta-extract-5/data --level TrCTF-Drydock --name ta_drydock --out maps/ta_drydock_source --skybox skybox/ta_drydock_sky.png --style-from maps/ta_drydock_source/ta_drydock.json` (expect about 8 minutes; ta-rock-3 took 431 s). Commit message: the input and the summary line.
 
 Not parallel with `PLAN-ta-kit-fit` (same file). Parallel with `PLAN-classic-rooms-t12` (disjoint files).
