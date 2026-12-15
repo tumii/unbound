@@ -178,30 +178,38 @@ def terrain_height_m(grid, origin_m, cell_m, x_m, y_m):
     return height / TER_HEIGHT_UNITS_PER_METER
 
 
-def hole_carve(center_mm, square_mm, boxes, terrain_mm, z_max_mm):
+# ISSUE 26-12-15-11 Riverdance: terrain still shows through the team-1 base floor
+def hole_carve(center_mm, square_mm, boxes, terrain_mm, z_max_mm, carve_through=False):
     """\\brief The void z-span region a T2 hole square becomes, or None.
     \\pre center_mm: the square's centre (x, y) in manifest mm; square_mm > 0 its side; boxes: the
     map's upright untapered interior boxes after the crop skip, before drop_buried and
-    clear_flag_headroom; terrain_mm:
-    terrain height at the centre.
-    \\detail Among boxes whose yawed footprint holds the centre (FOOTPRINT_TOLERANCE_MM): if one
-    has bottom < terrain_mm < top, None (solid reaches the surface); floor = max top of those with
-    top <= terrain_mm; None if there is none or terrain_mm - floor < HOLE_MIN_DEPTH_M * 1000.
-    Else {"shape": "polygon", "points_mm": the square's four corners counter-clockwise starting at
-    (cx - s/2, cy - s/2), "sign": "void", "extent": "z_span", "base_layer": 0, "z_min_mm": floor,
-    "z_max_mm": z_max_mm}. The converter passes z_max_mm = highest crop-grid height (mm) + 1000."""
+    clear_flag_headroom; terrain_mm: terrain height at the centre.
+    \\detail Holders: the boxes whose yawed footprint holds the centre (FOOTPRINT_TOLERANCE_MM).
+    If a holder has bottom < terrain_mm < top: with carve_through False, None (solid reaches the
+    surface); with carve_through True, floor = the lowest bottom among such holders (no minimum
+    depth). Else floor = max top of the holders with top <= terrain_mm; None if there is none or
+    terrain_mm - floor < HOLE_MIN_DEPTH_M * 1000. Region: {"shape": "polygon", "points_mm": the
+    square's four corners counter-clockwise starting at (cx - s/2, cy - s/2), "sign": "void",
+    "extent": "z_span", "base_layer": 0, "z_min_mm": floor, "z_max_mm": z_max_mm}. The T2
+    converter passes carve_through True and z_max_mm = highest crop-grid height (mm) + 1000; the
+    TA converter passes carve_through False."""
     cx, cy = center_mm
     floor = None
+    through = None
     for box in boxes:
         if not _footprint_holds(box, cx, cy):
             continue
         bottom = box["center_mm"][2] - box["half_mm"][2]
         top = box["center_mm"][2] + box["half_mm"][2]
         if bottom < terrain_mm < top:
-            return None
-        if top <= terrain_mm and (floor is None or top > floor):
+            if not carve_through:
+                return None
+            through = bottom if through is None else min(through, bottom)
+        elif top <= terrain_mm and (floor is None or top > floor):
             floor = top
-    if floor is None or terrain_mm - floor < HOLE_MIN_DEPTH_M * 1000.0:
+    if through is not None:
+        floor = through
+    elif floor is None or terrain_mm - floor < HOLE_MIN_DEPTH_M * 1000.0:
         return None
     half = square_mm / 2.0
     return {
@@ -256,6 +264,10 @@ def _style(style_from):
     return layer_style, skybox_style
 
 
+# ISSUE 26-12-15-15 Quagmire: base footing tips stick out of the slope
+# ISSUE 26-12-15-17 T2 missions whose flag lies under the terrain
+# ISSUE 26-12-15-18 T2 missions whose flag has no floor
+# ISSUE 26-12-15-19 T2 boxes written rolled by 180 degrees
 def _convert(args):
     """\\brief Runs every Design step for parsed CLI `args`; returns the summary line.
     \\throws ValueError on any input or validation error."""
@@ -348,7 +360,8 @@ def _convert(args):
             break
         else:
             continue
-        region = hole_carve((x_mm, y_mm), square_mm, upright, terrain_mm(x_mm, y_mm), z_max_mm)
+        region = hole_carve((x_mm, y_mm), square_mm, upright, terrain_mm(x_mm, y_mm), z_max_mm,
+                            carve_through=True)
         if region is not None:
             regions.append(region)
 

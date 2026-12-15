@@ -38,6 +38,7 @@ TILT_WARN_RAD = 1e-3
 INTERIOR_KEY = "_interior"
 FILE_KEY = "_file"
 PIECE_KEY = "_piece"
+# ISSUE 26-12-15-14 Classic ice terrain reads as grey rock
 LAYER_STYLES = {
     "lush.dml": {
         "fill_color": [0.42, 0.46, 0.4, 0.5],
@@ -48,6 +49,16 @@ LAYER_STYLES = {
         "fill_color": [0.55, 0.36, 0.27, 0.5],
         "grid_color": [0.78, 0.55, 0.42, 0.25],
         "height_line_color": [0.3, 0.18, 0.12, 0.4],
+    },
+    "desert.dml": {
+        "fill_color": [0.6, 0.5, 0.36, 0.5],
+        "grid_color": [0.82, 0.72, 0.55, 0.25],
+        "height_line_color": [0.32, 0.25, 0.16, 0.4],
+    },
+    "ice.dml": {
+        "fill_color": [0.72, 0.76, 0.8, 0.5],
+        "grid_color": [0.88, 0.92, 0.96, 0.25],
+        "height_line_color": [0.35, 0.4, 0.48, 0.4],
     },
 }
 SUN_COLOR = [1.0, 1.0, 1.0]
@@ -77,6 +88,7 @@ class T1Mission:
     has_snowfall: bool
 
 
+# ISSUE 26-12-15-16 T1 missions whose flag is sealed inside an interior
 def _vector(text, count):
     """\\brief `count` floats from a space-separated mission value.
     \\throws ValueError when the value does not hold exactly `count` numbers."""

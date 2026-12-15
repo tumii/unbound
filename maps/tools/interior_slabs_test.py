@@ -195,6 +195,57 @@ def inclined_slab_bsp():
     return convex_bsp(planes, low, high)
 
 
+# A gable prism: a rectangle x in [-2.5, 2.5], z in [0, 3] under a triangle up to an apex at
+# z = 5.5, extruded y in [0, 5]; its pentagon faces lie in y = 0 and y = 5.
+PENT_W, PENT_WALL, PENT_APEX, PENT_L = 2.5, 3.0, 5.5, 5.0
+
+
+def pentagon_prism_bsp():
+    rise = PENT_APEX - PENT_WALL
+    planes = [plane_through((0.0, 0.0, -1.0), (0.0, 0.0, 0.0)),
+              plane_through((0.0, -1.0, 0.0), (0.0, 0.0, 0.0)),
+              plane_through((0.0, 1.0, 0.0), (0.0, PENT_L, 0.0)),
+              plane_through((-1.0, 0.0, 0.0), (-PENT_W, 0.0, 0.0)),
+              plane_through((1.0, 0.0, 0.0), (PENT_W, 0.0, 0.0)),
+              plane_through((rise, 0.0, PENT_W), (PENT_W, 0.0, PENT_WALL)),
+              plane_through((-rise, 0.0, PENT_W), (-PENT_W, 0.0, PENT_WALL))]
+    return convex_bsp(planes, (-PENT_W, 0.0, 0.0), (PENT_W, PENT_L, PENT_APEX))
+
+
+def pentagon_roof_z(x):
+    return PENT_APEX - abs(x) * (PENT_APEX - PENT_WALL) / PENT_W
+
+
+# A wall 0.5 m thick (y in [0, 0.5]) whose face is the convex pentagon (x, z) (0, 0), (5, 0),
+# (5, 3), (2, 5), (0, 4): not a rectangle, no frame-parallel pair as a trapezoid; vertex levels
+# z = 0, 3, 4, 5.
+WALL_PENT = ((0.0, 0.0), (5.0, 0.0), (5.0, 3.0), (2.0, 5.0), (0.0, 4.0))
+WALL_PENT_LEVELS = 4
+
+
+def wall_pentagon_bsp():
+    planes = [plane_through((0.0, -1.0, 0.0), (0.0, 0.0, 0.0)),
+              plane_through((0.0, 1.0, 0.0), (0.0, 0.5, 0.0))]
+    for (ax, az), (bx, bz) in zip(WALL_PENT, WALL_PENT[1:] + WALL_PENT[:1]):
+        # counter-clockwise in (x, z): the outward normal is (dz, -dx)
+        planes.append(plane_through((bz - az, 0.0, -(bx - ax)), (ax, 0.0, az)))
+    return convex_bsp(planes, (0.0, 0.0, 0.0), (5.0, 0.5, 5.0))
+
+
+def y_normal_slabs(slabs, y_face, depth_max):
+    """The slabs whose local frame contains the world y axis, lying behind the face y = y_face
+    (towards +y) within depth_max of it."""
+    tol = 1e-6
+    out = []
+    for x in slabs:
+        if not any(abs(abs(axis(x, k)[1]) - 1.0) < 1e-6 for k in range(3)):
+            continue
+        lo, hi = bounds(x)
+        if abs(lo[1] - y_face) <= TOL2 and hi[1] <= y_face + depth_max + tol:
+            out.append(x)
+    return out
+
+
 class SlabHoldsTest(unittest.TestCase):
 
     BOX = s.Slab("box", (1.0, 2.0, 3.0), (1.0, 2.0, 0.5), 0.0, 0.0, 0.0)
@@ -285,6 +336,32 @@ class PoolSlabsShapesTest(unittest.TestCase):
         slabs = slabs_of(inclined_slab_bsp())
         boxes = [x for x in slabs if x.kind == "box"]
         self.assertTrue(any(angle_deg(axis(x, 2), incline_normal()) <= 1.0 for x in boxes), slabs)
+
+
+    def test_gable_pentagon_gives_one_box_and_one_tapered_slab_covering_it(self):
+        slabs = slabs_of(pentagon_prism_bsp())
+        face = y_normal_slabs(slabs, 0.0, s.SLAB_DEPTH_CAP_M)
+        self.assertEqual(sorted(x.kind for x in face), ["box", "tapered"], slabs)
+        tol = s.SLAB_TAPER_MIN_M
+        steps = 20
+        for i in range(steps + 1):
+            px = -PENT_W + tol + (2.0 * (PENT_W - tol)) * i / steps
+            for j in range(steps + 1):
+                pz = tol + (pentagon_roof_z(px) - 2.0 * tol) * j / steps
+                self.assertTrue(held(face, (px, 0.01, pz)), (px, pz, face))
+        for x in face:
+            for c in corners(x):
+                self.assertGreaterEqual(c[1], -TOL2)
+                self.assertLessEqual(c[2], pentagon_roof_z(c[0]) + tol)
+                self.assertLessEqual(abs(c[0]), PENT_W + tol)
+
+    def test_wall_pentagon_gives_at_most_one_untilted_slab_per_level_gap(self):
+        slabs = slabs_of(wall_pentagon_bsp())
+        face = y_normal_slabs(slabs, 0.0, 0.5)
+        self.assertTrue(face, slabs)
+        self.assertLessEqual(len(face), WALL_PENT_LEVELS - 1, face)
+        for x in face:
+            self.assertEqual(x.pitch_deg, 0.0, x)
 
 
 class PoolSlabsTest(unittest.TestCase):

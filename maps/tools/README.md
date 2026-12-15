@@ -93,8 +93,8 @@ terrain density with no `refine` key, named by a generation prefix:
 
 | pack (`//maps` filegroup) | stems | source density |
 |---|---|---|
-| `:classic_t1` | `t1_raindance`, `t1_dangerous_crossing`, `t1_rollercoaster`, `t1_stonehenge`, `t1_scarabrae` | 8 m Torque triangles (`cell_size_mm` 8000) |
-| `:classic_t2` | `t2_katabatic`, `t2_dangerous_crossing`, `t2_raindance`, `t2_riverdance`, `t2_scarabrae` | the mission's Torque square: 8 m (`cell_size_mm` 8000), `t2_scarabrae` 9 m (`cell_size_mm` 9000) |
+| `:classic_t1` | `t1_raindance`, `t1_dangerous_crossing`, `t1_rollercoaster`, `t1_stonehenge`, `t1_scarabrae`, `t1_ice_ridge`, `t1_snowblind` | 8 m Torque triangles (`cell_size_mm` 8000) |
+| `:classic_t2` | `t2_katabatic`, `t2_dangerous_crossing`, `t2_raindance`, `t2_riverdance`, `t2_scarabrae`, `t2_slapdash`, `t2_reversion`, `t2_quagmire`, `t2_firestorm`, `t2_desiccator`, `t2_death_birds_fly`, `t2_damnation`, `t2_sanctuary` | the mission's Torque square: 8 m (`cell_size_mm` 8000), `t2_scarabrae` 9 m (`cell_size_mm` 9000) |
 | `:classic_ta` | `ta_katabatic`, `ta_raindance`, `ta_dangerous_crossing`, `ta_arx_novena`, `ta_drydock` | every terrain sample of the extracted level at 5.12 m (`cell_size_mm` 5120) |
 
 The default playtest set (`:default`, the only maps `//dist` ships)
@@ -172,10 +172,18 @@ python3 maps/tools/t2_to_source.py --t2-data $T --mission RiverDance --name t2_r
     --style-from maps/t2_riverdance_source/t2_riverdance.json
 python3 maps/tools/t2_to_source.py --t2-data $T --mission Scarabrae_nef --name t2_scarabrae \
     --out maps/t2_scarabrae_source --skybox skybox/t2_scarabrae_sky.png
+# T2 base-game missions: $T is the flat folder staged under "t2_to_source.py", "Inputs".
+for m in Slapdash:t2_slapdash Reversion:t2_reversion Quagmire:t2_quagmire \
+         Firestorm:t2_firestorm Desiccator:t2_desiccator DeathBirdsFly:t2_death_birds_fly \
+         Damnation:t2_damnation Sanctuary:t2_sanctuary; do
+  python3 maps/tools/t2_to_source.py --t2-data $T --mission ${m%%:*} --name ${m#*:} \
+      --out maps/${m#*:}_source --skybox skybox/${m#*:}_sky.png
+done
 
 # T1: the original missions and terrains, converted by t1_to_source.py.
 for m in Raindance:t1_raindance DangerousCrossing:t1_dangerous_crossing \
-         Rollercoaster:t1_rollercoaster Stonehenge:t1_stonehenge Scarabrae:t1_scarabrae; do
+         Rollercoaster:t1_rollercoaster Stonehenge:t1_stonehenge Scarabrae:t1_scarabrae \
+         IceRidge:t1_ice_ridge Snowblind:t1_snowblind; do
   python3 maps/tools/t1_to_source.py --game-data $I/t1gd --mission ${m%%:*} --name ${m#*:} \
       --out maps/${m#*:}_source --skybox skybox/${m#*:}_sky.png
 done
@@ -337,10 +345,11 @@ volume), `missions/<Map>.zip` (the map's `.dis` interior shapes), and
 ```sh
 GD=https://raw.githubusercontent.com/shaykbake/Tribes-1.41-Server/HEAD/GameData
 mkdir -p maps/classic_import/t1gd/missions
-for m in Raindance.MIS DangerousCrossing.mis Rollercoaster.mis Stonehenge.mis Scarabrae.mis; do
+for m in Raindance.MIS DangerousCrossing.mis Rollercoaster.mis Stonehenge.mis Scarabrae.mis \
+         IceRidge.mis Snowblind.mis; do
   curl -fsSL -o maps/classic_import/t1gd/missions/$m $GD/missions/$m
 done
-for m in Raindance DangerousCrossing Rollercoaster Stonehenge Scarabrae; do
+for m in Raindance DangerousCrossing Rollercoaster Stonehenge Scarabrae IceRidge Snowblind; do
   curl -fsSL -o maps/classic_import/t1gd/missions/$m.ted $GD/missions/$m.ted
   curl -fsSL -o maps/classic_import/t1gd/missions/$m.zip $GD/missions/$m.zip
 done
@@ -532,11 +541,13 @@ flag sealed inside an interior (`flag ... is sealed inside interior`, Rule F).
   face that fills at least 95 % of its rectangle in the face frame (one axis
   horizontal along the face) gives one box; a triangle or trapezoid with
   edges parallel to a frame axis gives one tapered box (ends at least
-  0.1 m wide); any other face is cut into 0.5 m strips, each a box. Depth:
+  0.1 m wide); any other face is cut at each of its vertex levels along the frame's
+  vertical axis into trapezoid slices, each a box (equal spans at both ends)
+  or a tapered box with the slice's exact outline. Depth:
   the least solid run behind five points of the outline (0.1 m march, last
   step bisected to 1 mm), at most 3 m, at least 0.05 m. A slab holding the
   centre of a cell of the flags' open space is replaced by the face's
-  strips, and a strip still holding one is dropped. Coplanar boxes that
+  0.5 m strips (the only use of strips), and a strip still holding one is dropped. Coplanar boxes that
   share a span and touch merge. A box's local z is its most vertical axis
   turned up, so floors, ceilings and vertical walls carry no pitch or roll;
   ramps and roofs are tilted boxes, triangular faces tapered boxes.
@@ -641,6 +652,17 @@ curl -fsSL -o maps/classic_import/t2/terrains/Katabatic.ter $B/missions.vl2/terr
 curl -fsSL -o maps/classic_import/t2/interiors/sbunk2.dif $B/<pack>.vl2/interiors/sbunk2.dif
 ```
 
+The base-game missions (`t2_slapdash`, `t2_reversion`, `t2_quagmire`, `t2_firestorm`,
+`t2_desiccator`, `t2_death_birds_fly`, `t2_damnation`, `t2_sanctuary`) are staged instead from a
+Tribes 2 install's `missions.vl2` (`missions/`, `terrains/`) and `interiors.vl2` (`interiors/`),
+flattened into one folder that is passed as `--t2-data`:
+
+```sh
+T=$(mktemp -d)
+unzip -j -o -q missions.vl2 'missions/*.mis' 'terrains/*.ter' -d "$T"
+unzip -j -o -q interiors.vl2 'interiors/*.dif' -d "$T"
+```
+
 ### CLI
 
 ```sh
@@ -708,9 +730,12 @@ inside an interior (Rule F).
   structure). `hole_carve` then makes it a void
   `z_span` polygon region of the square, from the highest box top under the
   terrain (bilinear, `terrain_height_m`) up to the highest crop height plus
-  1 m (the bake's carve sky margin). No region is made when a box there
-  reaches through the terrain surface, when no box top lies under it, or
-  when the open depth is under `HOLE_MIN_DEPTH_M` 0.5 m. Regions go to the
+  1 m (the bake's carve sky margin). When a box there reaches through the
+  terrain surface, the carve instead goes down to the lowest bottom of such
+  boxes (`carve_through`, T2 only; the TA converter makes no region there).
+  No region is made when no box top lies under it and no box reaches through,
+  or when the open depth to the highest box top under it is under
+  `HOLE_MIN_DEPTH_M` 0.5 m. Regions go to the
   manifest's `regions` in square order, the key only when there is one.
 - Burial drop as in `t1_to_source.py`, against the bilinear terrain lowered
   inside every carve square to the carve's floor; a tilted structure is kept

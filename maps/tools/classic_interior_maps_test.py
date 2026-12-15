@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
-"""Checks over the ten committed T1/T2 classic manifests (//maps:classic_t12_manifests): the
+"""Checks over the twenty committed T1/T2 classic manifests (//maps:classic_t12_manifests): the
 interior structures stay within their budget with no flag pedestal, keep the known arches open,
 carry hole carves only where the missions have holes, and leave no thin sliver over a flag."""
 import json
@@ -17,17 +17,28 @@ import classic_placement as cp
 
 # Interior structure ceiling per map (every structure is an interior's): the map's structure
 # count with the fitted interior shapes (Rule S), plus 5 %, rounded down.
+# ISSUE 26-12-15-12 Interior map BUDGET comment does not match its slab-map values
 BUDGET = {
     "t1_raindance": 197,
     "t1_dangerous_crossing": 92,
     "t1_rollercoaster": 86,
     "t1_stonehenge": 102,
-    "t1_scarabrae": 1945,
+    "t1_scarabrae": 1506,
     "t2_dangerous_crossing": 134,
     "t2_katabatic": 1386,
     "t2_raindance": 361,
-    "t2_riverdance": 4193,
+    "t2_riverdance": 3076,
     "t2_scarabrae": 232,
+    "t1_ice_ridge": 197,
+    "t1_snowblind": 180,
+    "t2_slapdash": 1251,
+    "t2_reversion": 2322,
+    "t2_quagmire": 2841,
+    "t2_firestorm": 956,
+    "t2_desiccator": 2156,
+    "t2_death_birds_fly": 3026,
+    "t2_damnation": 3332,
+    "t2_sanctuary": 3456,
 }
 # The interior structure count per map before the fitted shapes (boxes + wedges). Each map stays
 # within 1.10 x its count, and the maps together within half of their sum, except the
@@ -50,8 +61,12 @@ PER_MAP_SLACK = 1.10
 ROUND_SURFACE_EXEMPT = ("t2_riverdance",)
 # Maps whose interiors are regenerated with the facet slab pool (README, Rule S): their slab
 # boxes may lie tilted on their faces.
-SLAB_MAPS = ("t1_scarabrae", "t2_riverdance")
-WITH_HOLES = ("t2_katabatic", "t2_raindance")
+SLAB_MAPS = (
+    "t1_scarabrae", "t2_riverdance", "t1_ice_ridge", "t1_snowblind", "t2_slapdash", "t2_reversion",
+    "t2_quagmire", "t2_firestorm", "t2_desiccator", "t2_death_birds_fly", "t2_damnation",
+    "t2_sanctuary")
+WITH_HOLES = (
+    "t2_katabatic", "t2_raindance", "t2_desiccator", "t2_death_birds_fly", "t2_damnation")
 MAY_HAVE_HOLES = ("t2_riverdance",)
 PEDESTAL_HALF_MM = (4000.0, 4000.0, 500.0)
 # The RiverDance mission tilts its bridge interiors about local x; the source's roll, in the

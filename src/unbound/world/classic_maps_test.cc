@@ -227,18 +227,18 @@ TEST_P(ClassicMapsTest, EveryStructureDrawsABlackOutline) {
     }
 }
 
-INSTANTIATE_TEST_SUITE_P(ClassicMaps, ClassicMapsTest,
-                         ::testing::Values("katabatic_t2", "dangerous_crossing_t2", "raindance_t2",
-                                           "raindance_t1", "dangerous_crossing_t1", "katabatic_ta",
-                                           "raindance_ta", "dangerous_crossing_ta", "arx_novena_ta",
-                                           "t1_raindance", "t1_dangerous_crossing", "t2_katabatic",
-                                           "t2_dangerous_crossing", "t2_raindance", "t2_riverdance",
-                                           "ta_katabatic", "ta_raindance", "ta_dangerous_crossing",
-                                           "ta_arx_novena", "ta_drydock", "t1_rollercoaster",
-                                           "t1_stonehenge", "t1_scarabrae", "t2_scarabrae"),
-                         [](::testing::TestParamInfo<std::string> const& info) {
-                             return info.param;
-                         });
+INSTANTIATE_TEST_SUITE_P(
+    ClassicMaps, ClassicMapsTest,
+    ::testing::Values("katabatic_t2", "dangerous_crossing_t2", "raindance_t2", "raindance_t1",
+                      "dangerous_crossing_t1", "katabatic_ta", "raindance_ta",
+                      "dangerous_crossing_ta", "arx_novena_ta", "t1_raindance",
+                      "t1_dangerous_crossing", "t2_katabatic", "t2_dangerous_crossing",
+                      "t2_raindance", "t2_riverdance", "ta_katabatic", "ta_raindance",
+                      "ta_dangerous_crossing", "ta_arx_novena", "ta_drydock", "t1_rollercoaster",
+                      "t1_stonehenge", "t1_scarabrae", "t2_scarabrae", "t1_ice_ridge",
+                      "t1_snowblind", "t2_slapdash", "t2_reversion", "t2_quagmire", "t2_firestorm",
+                      "t2_desiccator", "t2_death_birds_fly", "t2_damnation", "t2_sanctuary"),
+    [](::testing::TestParamInfo<std::string> const& info) { return info.param; });
 
 // Classic flag reach: on every T1, T2 and TA map and their defaults each flag stands on a
 // structure, has standing headroom clear of every structure, and the terrain under it lies below it
@@ -321,7 +321,10 @@ INSTANTIATE_TEST_SUITE_P(
                       "t2_dangerous_crossing", "t2_raindance", "t2_riverdance", "t2_scarabrae",
                       "katabatic_t2", "dangerous_crossing_t2", "raindance_t2", "ta_katabatic",
                       "ta_raindance", "ta_dangerous_crossing", "ta_arx_novena", "ta_drydock",
-                      "katabatic_ta", "raindance_ta", "dangerous_crossing_ta", "arx_novena_ta"),
+                      "katabatic_ta", "raindance_ta", "dangerous_crossing_ta", "arx_novena_ta",
+                      "t1_ice_ridge", "t1_snowblind", "t2_slapdash", "t2_reversion", "t2_quagmire",
+                      "t2_firestorm", "t2_desiccator", "t2_death_birds_fly", "t2_damnation",
+                      "t2_sanctuary"),
     [](::testing::TestParamInfo<std::string> const& info) { return info.param; });
 
 // The default/classic pair: each default postfix map is its classic source baked again, refined

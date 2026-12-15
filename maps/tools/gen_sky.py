@@ -79,6 +79,7 @@ def gradient_pixel(zenith_rgb, horizon_rgb):
 # their pre-existing katabatic_sky.png/raindance_sky.png names, see
 # main()/_target_path). t2_dangerous_crossing is deliberately absent -- it
 # keeps its fetched Poly Haven photo.
+# ISSUE 26-12-15-13 Classic night and dark-sky maps: no stars, lit as day
 SKIES = {
     "t2_raindance": raindance_pixel,
     "t2_riverdance": raindance_pixel,
@@ -94,6 +95,16 @@ SKIES = {
     "ta_dangerous_crossing": gradient_pixel((110, 120, 135), (170, 178, 190)),
     "ta_arx_novena": gradient_pixel((60, 70, 110), (200, 150, 110)),
     "ta_drydock": gradient_pixel((70, 110, 180), (190, 200, 210)),
+    "t2_slapdash": gradient_pixel((90, 130, 190), (190, 205, 225)),
+    "t2_quagmire": gradient_pixel((90, 130, 190), (190, 205, 225)),
+    "t2_damnation": gradient_pixel((90, 130, 190), (190, 205, 225)),
+    "t2_reversion": gradient_pixel((40, 50, 80), (110, 120, 140)),
+    "t2_sanctuary": gradient_pixel((40, 50, 80), (110, 120, 140)),
+    "t2_firestorm": gradient_pixel((10, 12, 30), (50, 60, 90)),
+    "t2_desiccator": gradient_pixel((70, 110, 180), (215, 200, 170)),
+    "t2_death_birds_fly": gradient_pixel((120, 90, 60), (215, 180, 140)),
+    "t1_ice_ridge": gradient_pixel((150, 170, 200), (225, 232, 240)),
+    "t1_snowblind": gradient_pixel((150, 170, 200), (225, 232, 240)),
     "ubd_rabbit_hole": gradient_pixel((40, 95, 200), (150, 195, 240)),
 }
 

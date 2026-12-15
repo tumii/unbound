@@ -512,7 +512,7 @@ def slab_holds(slab, point, eps=1e-6):
 
 def _face_pieces(face, q, area, e1, e2):
     """\\brief (kind, k, lo, hi, span_lo, span_hi, strip) tuples of step 5 for one face: one box
-    over the frame rectangle, one tapered slab, or the strips."""
+    over the frame rectangle, one tapered slab, or the trapezoid slices of _slices."""
     us = [p[0] for p in q]
     vs = [p[1] for p in q]
     rect = (max(us) - min(us)) * (max(vs) - min(vs))
@@ -525,7 +525,41 @@ def _face_pieces(face, q, area, e1, e2):
     if trap is not None:
         k, lo, hi, s0, s1 = trap
         return [("tapered", k, lo, hi, _widened(s0), _widened(s1), False)]
-    return _strip_pieces(face, e1, e2)
+    return _slices(q)
+
+
+def _slices(q):
+    """\\brief The convex face polygon q, points (u, v) in the frame, cut at each of its distinct
+    vertex v levels into trapezoid slices, as _face_pieces tuples in increasing v.
+    \\detail Between two consecutive levels a < b with b - a > _EDGE_MIN_M, the two polygon edges
+    crossing the band bound the slice (the one with the smaller u at the band's middle is the left
+    one). A slice whose spans at a and at b agree within _AXIS_TIE is a box (k = 1, strip False);
+    any other is a tapered slab (k = 1, taper axis e2, each end widened to SLAB_TAPER_MIN_M)."""
+    levels = sorted({p[1] for p in q})
+    edges = [(q[i], q[(i + 1) % len(q)]) for i in range(len(q))]
+    edges = [(p, r) for p, r in edges if p[1] != r[1]]
+
+    def u_at(edge, t):
+        p, r = edge
+        return p[0] + (t - p[1]) * (r[0] - p[0]) / (r[1] - p[1])
+
+    result = []
+    for a, b in zip(levels, levels[1:]):
+        if b - a <= _EDGE_MIN_M:
+            continue
+        mid = (a + b) / 2.0
+        crossing = [e for e in edges if min(e[0][1], e[1][1]) <= a and max(e[0][1], e[1][1]) >= b]
+        if len(crossing) < 2:
+            continue
+        crossing.sort(key=lambda e: u_at(e, mid))
+        left, right = crossing[0], crossing[-1]
+        span_a = (u_at(left, a), u_at(right, a))
+        span_b = (u_at(left, b), u_at(right, b))
+        if abs(span_a[0] - span_b[0]) <= _AXIS_TIE and abs(span_a[1] - span_b[1]) <= _AXIS_TIE:
+            result.append(("box", 1, a, b, span_a, span_a, False))
+        else:
+            result.append(("tapered", 1, a, b, _widened(span_a), _widened(span_b), False))
+    return result
 
 
 def _strip_pieces(face, e1, e2):
@@ -561,13 +595,15 @@ def pool_slabs(sh, pool, keep_open=frozenset()):
     far side of a wall thinner than the cap). Otherwise: a box over its frame rectangle when it
     fills >= SLAB_RECT_FILL of it; one tapered slab when it is a triangle with one, or a
     quadrilateral with two, edges parallel to one frame axis (taper axis the other, e2 checked
-    first; an apex end widened to SLAB_TAPER_MIN_M); else SLAB_STRIP_M strips along its longer frame
-    axis, each a box over the clipped polygon's rectangle. Depth = the least solid run behind the
+    first; an apex end widened to SLAB_TAPER_MIN_M); else the face cut at each of its
+    vertex levels along e2 into slices; each slice is one box (equal spans at both ends) or one
+    tapered slab (taper axis e2, spans along e1, an end narrower than SLAB_TAPER_MIN_M widened to
+    it) whose outline is the face between the two levels. Depth = the least solid run behind the
     outline's centre and its four 10 %/90 % points (SLAB_DEPTH_STEP_M march, last step bisected to
     SLAB_DEPTH_TOL_M), capped at SLAB_DEPTH_CAP_M, at least SLAB_DEPTH_MIN_M (also when no sample is
     solid behind). A box or tapered slab holding the centre of a keep_open cell is replaced by the
-    face's strips, and a strip still holding one is dropped. Coplanar box slabs (normals to 1e-3,
-    plane offsets to SLAB_MERGE_TOL_M, same e1) merge while two share one axis span within
+    face's strips (SLAB_STRIP_M strips along its longer frame axis), and a strip still holding one is
+    dropped. Coplanar box slabs (normals to 1e-3, plane offsets to SLAB_MERGE_TOL_M, same e1) merge while two share one axis span within
     SLAB_MERGE_TOL_M and touch on the other (the smaller depth; never into a slab holding a
     keep_open centre); tapered slabs never merge. Piece frame: a box's local z is the one of (n, e2,
     e1) with the largest |world z| component (ties in that order) turned up, local x the remaining
@@ -576,8 +612,8 @@ def pool_slabs(sh, pool, keep_open=frozenset()):
     one, local x whichever of span axis and n has the smaller |world z| component (ties the span
     axis), its bottom face the lower end and top_inset the higher end's span (0 on the two sides
     along n).
-    Output: slabs in face order, a face's strips in strip order, a merged box in its first
-    member's place.
+    Output: slabs in face order, a face's slices in increasing e2 (strips in strip order), a
+    merged box in its first member's place.
     Properties: no slab holds the centre of a keep_open cell; every slab's solid lies behind its
     face's plane (local -n side) and within SLAB_DEPTH_CAP_M of it; an empty pool gives [];
     deterministic for equal input. Floor, ceiling and vertical-wall box slabs have pitch_deg ==
@@ -589,7 +625,11 @@ def pool_slabs(sh, pool, keep_open=frozenset()):
     2 SLAB_DEPTH_TOL_M of 0.5 m; the same wall yawed 30 degrees gives one box slab whose long
     horizontal axis is at 30 degrees (mod 180); a solid triangular prism (a gable: vertical
     triangle of base >= 4 m extruded >= 4 m) gives at least one tapered slab whose outline
-    matches the triangle within SLAB_TAPER_MIN_M; a slab 0.5 m thick inclined 20 degrees gives a
+    matches the triangle within SLAB_TAPER_MIN_M; a solid gable prism (a vertical pentagon face: a
+    rectangle of width W >= 4 m and height >= 3 m under a triangle of apex height >= 2 m, extruded
+    >= 4 m) gives, among the slabs whose local frame contains the pentagon's normal, exactly one
+    box (the rectangle) and one tapered slab (the triangle) lying behind the pentagon face,
+    together covering it within SLAB_TAPER_MIN_M; a slab 0.5 m thick inclined 20 degrees gives a
     box slab whose local z is the slab normal within 1 degree (its cut ends may add others)."""
     pool = set(pool)
     if not pool:

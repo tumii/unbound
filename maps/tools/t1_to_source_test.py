@@ -300,6 +300,30 @@ def build_game_data(root, drop_z="10.5", with_dig=True, flags=SMOKE_FLAGS, dig=N
             z.writestr("BETower2-00.dig", dig if dig is not None else _dig(DIG_LO, DIG_HI))
 
 
+class LayerStylesTest(unittest.TestCase):
+
+    def test_keys_are_lower_case_material_lists(self):
+        for key in m.LAYER_STYLES:
+            with self.subTest(key):
+                self.assertEqual(key, key.lower())
+                self.assertTrue(key.endswith(".dml"))
+
+    def test_every_style_has_three_rgba_colours_in_the_unit_range(self):
+        for key, style in m.LAYER_STYLES.items():
+            with self.subTest(key):
+                self.assertEqual(set(style),
+                                 {"fill_color", "grid_color", "height_line_color"})
+                for colour in style.values():
+                    self.assertEqual(len(colour), 4)
+                    for c in colour:
+                        self.assertIsInstance(c, float)
+                        self.assertTrue(0.0 <= c <= 1.0, colour)
+
+    def test_ice_and_desert_material_lists_have_a_style(self):
+        self.assertIn("ice.dml", m.LAYER_STYLES)
+        self.assertIn("desert.dml", m.LAYER_STYLES)
+
+
 class MainSmokeTest(unittest.TestCase):
 
     def setUp(self):
