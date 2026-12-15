@@ -129,7 +129,7 @@ TEST(SceneInputsAimLeadTest, WithMeleeHeldItFacesTheTargetAsAimAtDoes) {
     EXPECT_EQ(controls.aim_target->z, centre.z);
 }
 
-TEST(SceneInputsAimLeadTest, APrunedTargetTakesTheLookRay) {
+TEST(SceneInputsAimLeadTest, APrunedTargetHoldsTheAgentsView) {
     SceneScript const script =
         parsed({"--suit", "medium", "--weapons", "sword,disc_launcher_m", "--slot", "1", "--agent",
                 "suit=medium,x=30000,y=4000,yaw=180", "--do", "aim_lead:1@0"});
@@ -137,12 +137,12 @@ TEST(SceneInputsAimLeadTest, APrunedTargetTakesTheLookRay) {
     ASSERT_EQ(setup.world.agents.size(), 2u);
     WorldState pruned = setup.world;
     pruned.agents.pop_back();
+    pruned.agents[0].live.look.view_yaw = 12345;
     WorldInput const input = sceneInputsForTick(script, pruned, 0);
     ASSERT_EQ(input.agent_inputs.size(), 1u);
     PlayerControls const& controls = controlsOf(input, 0);
-    unbound::PlayerInputState const plain = unbound::tools::inputForTick(script, 0, 0);
-    EXPECT_EQ(controls.view_yaw, plain.controls.view_yaw);
-    EXPECT_EQ(controls.view_pitch, plain.controls.view_pitch);
+    EXPECT_EQ(controls.view_yaw, pruned.agents[0].live.look.view_yaw);
+    EXPECT_EQ(controls.view_pitch, pruned.agents[0].live.look.view_pitch);
     auto const ray =
         unbound::tools::aimTargetFor(pruned.agents[0], controls.view_yaw, controls.view_pitch);
     ASSERT_TRUE(controls.aim_target.has_value());
