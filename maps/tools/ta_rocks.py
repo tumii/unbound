@@ -7,6 +7,7 @@ apart from mesh_fit and interior_solid. Lengths are metres in this engine's fram
 horizontal, z up) unless a name says mm."""
 import collections
 import math
+import re
 
 import interior_solid
 import mesh_fit
@@ -18,6 +19,7 @@ ROCK_COVER_FRACTION = 0.9
 ROCK_REST_GAP_M = 1.0
 SUPPORT_TOLERANCE_M = 0.5
 SCULPT_RAISE_MIN_M = 0.5
+CLIFF_RE = re.compile(r"cliff(?!bldg)", re.IGNORECASE)
 SCULPT_CAVE_GAP_M = 2.5
 SCULPT_MERGE_MAX_CAVE_FRACTION = 0.02
 SCULPT_LAYER_MERGE_M = 1e-3
