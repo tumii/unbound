@@ -117,6 +117,21 @@ cc_library(
     ],
 )
 
+# The first sightings of late rounds in a stream of worlds (the live buffer's round anchors).
+cc_library(
+    name = "round_sightings",
+    srcs = ["round_sightings.cpp"],
+    hdrs = ["round_sightings.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":round_backfill",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:world",
+    ],
+)
+
 # The highlights of a replay: midair kills and rebuilt midair candidates, captures, multi-kills
 # and long passes, read from the recorded kill feed and game events.
 cc_library(
