@@ -295,6 +295,7 @@ def _surface_points(box):
     return points
 
 
+# ISSUE 26-12-15-06 TA rock features that rested on a rock or beside a building are dropped
 def carried_features(entries, structures, terrain_mm):
     """\\brief The feature entries that touch the terrain or another solid, in order: a rock that
     touches nothing is dropped.
