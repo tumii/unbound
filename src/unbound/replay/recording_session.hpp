@@ -15,6 +15,7 @@
 #include "src/unbound/replay/recorder.hpp"
 #include "src/unbound/replay/replay_format.hpp"
 #include "src/unbound/replay/ring.hpp"
+#include "src/unbound/replay/round_sightings.hpp"
 #include "src/unbound/replay/settings.hpp"
 #include "src/unbound/replay/status.hpp"
 #include "src/unbound/replay/stream_memory.hpp"
@@ -102,9 +103,9 @@ class RecordingSession {
     ///   ring holds no world key yet ("replay ring is empty"), or on an I/O failure.
     std::string saveRing(std::int64_t now_unix_s);
 
-    /// \brief Server role: the memory observes every datagram of `messages`, then
-    ///   Recorder::recordServerTick on each recorder (with `presentation`, the world's folded
-    ///   presentation; empty by default).
+    /// \brief Server role: the memory observes every datagram of `messages`, the live sightings
+    ///   observe `world` (see liveSightings), then Recorder::recordServerTick on each recorder
+    ///   (with `presentation`, the world's folded presentation; empty by default).
     void serverTick(WorldState const& world, WorldInput const* applied_input,
                     std::span<std::vector<std::byte> const> messages,
                     WorldPresentation const& presentation = {});
@@ -114,8 +115,9 @@ class RecordingSession {
     void setServerViewer(std::optional<std::uint64_t> agent_id);
     /// \brief Client role: Recorder::beginClientTick on each recorder.
     void clientTick();
-    /// \brief Client role: Recorder::recordPresentedWorld on each recorder (with `presentation`,
-    ///   the presented world's folded presentation; empty by default).
+    /// \brief Client role: the live sightings observe `world` (see liveSightings), then
+    ///   Recorder::recordPresentedWorld on each recorder (with `presentation`, the presented
+    ///   world's folded presentation; empty by default).
     void clientWorld(WorldState const& world, WorldPresentation const& presentation = {});
     /// \brief Client role: the memory observes it, then Recorder::recordReceivedMessage. Valid
     ///   before any clientTick (a file or ring opened by then has already begun its first tick;
@@ -149,8 +151,14 @@ class RecordingSession {
     [[nodiscard]] NanosecondI64 liveHead() const;
     /// \brief Empties the live buffer: a fresh live recorder (so the next feed starts a new
     ///   buffer at recording time 0; in the client role it has already begun its first tick, like
-    ///   a fresh ring recorder) and no live reader. Nothing when `settings.live_buffer` is off.
+    ///   a fresh ring recorder), no live reader and cleared live sightings. Nothing when
+    ///   `settings.live_buffer` is off.
     void clearLive();
+    /// \brief The live buffer's round sightings: every world fed through `serverTick` or
+    ///   `clientWorld` while `settings.live_buffer` is on is observed (RoundSightings::observe)
+    ///   before the recorders get it; `clearLive` (and so `beginMap`'s change of stem and
+    ///   `restartMap`) clears them. Empty when `settings.live_buffer` is off.
+    [[nodiscard]] RoundSightings const& liveSightings() const;
     /// \brief How many times the live buffer was emptied since construction: each clearLive call,
     ///   including the ones beginMap (on a change of stem) and restartMap (after the first map)
     ///   make. Always 0 when `settings.live_buffer` is off.
@@ -195,6 +203,7 @@ class RecordingSession {
     std::optional<Recorder> m_live_recorder;
     std::vector<Record> m_live_pending;
     std::optional<ReplayReader> m_live_reader;
+    RoundSightings m_live_sightings;
     std::uint64_t m_live_clears = 0;
     std::uint64_t m_session_id = 0;
     std::uint32_t m_saves = 0;

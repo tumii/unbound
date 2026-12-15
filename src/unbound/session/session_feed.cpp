@@ -307,8 +307,13 @@ void applyViewMessage(std::vector<std::byte> const& datagram, std::int64_t stamp
 void SpoolPublisher::publish(replay::ReplayReader& reader, replay::PlaybackClock const& clock,
                              bool jumped, bool live, bool at_live, std::string const& file_name,
                              std::int64_t now_ns, SessionViewBuilder* view, SoundQueue* sound_queue,
-                             SoundSceneQueue* scene_queue) {
+                             SoundSceneQueue* scene_queue,
+                             replay::RoundSightings const* sightings) {
     NanosecondI64 const position = clock.position();
+    if (jumped) {
+        m_rounds.reset();
+        m_rounds_read_to.reset();
+    }
     double const rate = static_cast<double>(clock.percent()) / 100.0;
 
     std::vector<std::vector<std::byte>> const convergent = reader.convergentAt(position);
@@ -318,6 +323,7 @@ void SpoolPublisher::publish(replay::ReplayReader& reader, replay::PlaybackClock
         world = reader.worldAt(position);
         presentation = reader.presentationAt(position);
         applyStreamRules(convergent, &world);
+        applyRoundGhosts(reader, clock, sightings, &world);
         chainPrevPositions(jumped ? std::nullopt : m_previous_world, &world);
         m_decode_failing = false;
     } catch (std::exception const& e) {
@@ -383,30 +389,10 @@ void SpoolPublisher::publish(replay::ReplayReader& reader, replay::PlaybackClock
     if (jumped || clock.percent() < 0 || tick_went_back) {
         view->resetRounds();
         m_last_observed_tick.reset();
-        m_beams.reset();
-        m_beam_scanned_to.reset();
     } else {
         view->observeRounds(world);
         m_last_observed_tick = world.tick;
-        m_beams.noteWorld(world);
-        if (m_previous_position && position > *m_previous_position) {
-            NanosecondI64 const scan_to =
-                std::min(position + k_replay_beam_lookahead_ns * ns, clock.end());
-            NanosecondI64 const scan_from =
-                std::max(m_beam_scanned_to.value_or(*m_previous_position), *m_previous_position);
-            if (scan_to > scan_from) {
-                for (replay::TimedMessage const& message :
-                     reader.oneShotsBetween(scan_from, scan_to)) {
-                    try {
-                        if (messageType(message.datagram) != MessageType::k_game_events) continue;
-                        m_beams.addEvents(decodeGameEvents(message.datagram), world.agents);
-                    } catch (std::exception const&) {
-                    }
-                }
-                m_beam_scanned_to = scan_to;
-            }
-        }
-        std::vector<EndedRound> const due = m_beams.takeDue(world.tick);
+        std::vector<EndedRound> const due = m_rounds.takeDue(world.tick);
         if (!due.empty()) view->addEndedRounds(due);
     }
 
@@ -418,6 +404,34 @@ void SpoolPublisher::publish(replay::ReplayReader& reader, replay::PlaybackClock
     m_previous_world = std::move(world);
 }
 
+void SpoolPublisher::applyRoundGhosts(replay::ReplayReader& reader,
+                                      replay::PlaybackClock const& clock,
+                                      replay::RoundSightings const* sightings, WorldState* world) {
+    bool const tick_went_back = m_last_observed_tick && world->tick < *m_last_observed_tick;
+    if (clock.percent() < 0 || tick_went_back) {
+        m_rounds.reset();
+        m_rounds_read_to.reset();
+    }
+    if (clock.percent() <= 0) return;
+    m_rounds.noteWorld(*world);
+    NanosecondI64 const position = clock.position();
+    NanosecondI64 const read_to =
+        std::min(position + k_replay_round_lookahead_ns * ns, clock.end());
+    NanosecondI64 const read_from =
+        m_rounds_read_to.value_or(position - k_replay_round_backscan_ns * ns);
+    if (read_from < read_to) {
+        for (replay::TimedMessage const& message : reader.oneShotsBetween(read_from, read_to)) {
+            try {
+                if (messageType(message.datagram) != MessageType::k_game_events) continue;
+                m_rounds.addEvents(decodeGameEvents(message.datagram), world->agents);
+            } catch (std::exception const&) {
+            }
+        }
+        m_rounds_read_to = read_to;
+    }
+    m_rounds.applyGhosts(world, sightings);
+}
+
 void SpoolPublisher::reset() {
     m_previous_world.reset();
     m_previous_position.reset();
@@ -426,8 +440,8 @@ void SpoolPublisher::reset() {
     m_decode_failing = false;
     m_epoch_ns.reset();
     m_forward.reset();
-    m_beams.reset();
-    m_beam_scanned_to.reset();
+    m_rounds.reset();
+    m_rounds_read_to.reset();
 }
 
 SoundQueue* LiveSoundGate::sink() { return &m_held; }

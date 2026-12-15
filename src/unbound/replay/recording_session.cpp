@@ -209,6 +209,7 @@ void RecordingSession::serverTick(WorldState const& world, WorldInput const* app
                                   std::span<std::vector<std::byte> const> messages,
                                   WorldPresentation const& presentation) {
     for (std::vector<std::byte> const& datagram : messages) m_memory.observeMessage(datagram);
+    if (m_live_recorder) m_live_sightings.observe(world);
     TickBytes bytes(world, presentation, applied_input);
     if (m_file) m_file->recorder.recordServerTick(bytes, messages, m_memory);
     if (m_ring_recorder) m_ring_recorder->recordServerTick(bytes, messages, m_memory);
@@ -230,6 +231,7 @@ void RecordingSession::clientTick() {
 }
 
 void RecordingSession::clientWorld(WorldState const& world, WorldPresentation const& presentation) {
+    if (m_live_recorder) m_live_sightings.observe(world);
     TickBytes bytes(world, presentation);
     if (m_file) m_file->recorder.recordPresentedWorld(bytes, m_memory);
     if (m_ring_recorder) m_ring_recorder->recordPresentedWorld(bytes, m_memory);
@@ -291,8 +293,11 @@ void RecordingSession::clearLive() {
     m_live_recorder = freshRecorder(Fidelity::k_low);
     m_live_pending.clear();
     m_live_reader.reset();
+    m_live_sightings.clear();
     ++m_live_clears;
 }
+
+RoundSightings const& RecordingSession::liveSightings() const { return m_live_sightings; }
 
 std::uint64_t RecordingSession::liveClears() const { return m_live_clears; }
 

@@ -21,6 +21,7 @@
 #include "src/unbound/replay/playback_clock.hpp"
 #include "src/unbound/replay/reader.hpp"
 #include "src/unbound/replay/replay_format.hpp"
+#include "src/unbound/replay/round_sightings.hpp"
 #include "src/unbound/session/session_view.hpp"
 #include "src/unbound/shell/killcam.hpp"
 #include "src/unbound/shell/playback_command.hpp"
@@ -38,6 +39,7 @@
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent_identity.hpp"
 #include "unbound/state/controls.hpp"
+#include "unbound/state/ended_round.hpp"
 #include "unbound/state/match_stats.hpp"
 #include "unbound/state/projectile.hpp"
 #include "unbound/state/rules.hpp"
@@ -1551,6 +1553,212 @@ TEST(MakeMatchViewTest, CopiesTheShootoutLines) {
     EXPECT_EQ(view.shootout_lines, state.shootout_lines);
     MatchViewState const empty = makeMatchView(MatchStateData{}, 0, 11, 1, {});
     for (auto const& line : empty.shootout_lines) EXPECT_TRUE(line.empty());
+}
+
+// --- SpoolPublisher: rebuilt round flight (ghosts) ---------------------------------------------
+
+constexpr std::uint64_t k_ghost = 501;
+constexpr weapon::WeaponType k_ghost_weapon = weapon::WeaponType::k_disc_launcher_m;
+constexpr std::int64_t k_ghost_last_tick = 60;
+
+Vec3Point<ExactLength> mmPoint(std::int64_t x, std::int64_t y, std::int64_t z) {
+    return Vec3Point<ExactLength>{x * mm, y * mm, z * mm};
+}
+
+/// Round k_ghost fired by k_shooter at `fire_tick` from `muzzle`; ends at `end_tick` (when set) at
+/// `end_pos`; held by the world records from `held_from` (when set) at `held_pos` plus 1 m per
+/// tick along x.
+struct GhostScript {
+    std::int64_t fire_tick = 7;
+    Vec3Point<ExactLength> muzzle = mmPoint(0, 0, 0);
+    std::optional<std::int64_t> end_tick;
+    Vec3Point<ExactLength> end_pos = mmPoint(0, 0, 0);
+    std::optional<std::int64_t> held_from;
+    Vec3Point<ExactLength> held_pos = mmPoint(0, 0, 0);
+};
+
+ProjectileState ghostHeldAt(GhostScript const& g, std::int64_t tick) {
+    ProjectileState p;
+    p.spawn.id = k_ghost;
+    p.spawn.owner = k_shooter;
+    p.spawn.weapon = k_ghost_weapon;
+    p.spawn.spawn_timestamp = tickFromNanos(g.fire_tick * k_tick);
+    p.spawn.origin = g.muzzle;
+    p.live.position = g.held_pos;
+    p.live.position.x += (tick - *g.held_from) * 1000 * mm;
+    p.live.prev_position = p.live.position;
+    return p;
+}
+
+/// The world record of tick `n` of `g`'s reader.
+WorldState ghostWorld(GhostScript const& g, std::int64_t n) {
+    WorldState world;
+    world.tick = tickFromNanos(n * k_tick);
+    world.agents = {makeAgent(0.0, 5000.0, k_shooter)};
+    if (g.held_from && n >= *g.held_from) world.projectiles.push_back(ghostHeldAt(g, n));
+    return world;
+}
+
+std::vector<std::byte> ghostEvent(NetEventKind kind, std::int64_t tick,
+                                  Vec3Point<ExactLength> pos) {
+    NetGameEvent e;
+    e.kind = kind;
+    e.tick = tickFromNanos(tick * k_tick);
+    e.owner = k_shooter;
+    e.projectile_id = k_ghost;
+    e.weapon = k_ghost_weapon;
+    e.position = pos;
+    return encodeGameEvents({e});
+}
+
+/// A k_low-like reader: world keys every 5 ticks over [0, k_ghost_last_tick] and `g`'s events.
+replay::ReplayReader ghostReader(GhostScript const& g) {
+    std::vector<replay::Record> records;
+    for (std::int64_t n = 0; n <= k_ghost_last_tick; ++n) {
+        if (n % 5 == 0) {
+            records.push_back(
+                record(replay::RecordKind::k_world_key, k_t0 + (n * k_tick),
+                       serializeWorldState(ghostWorld(g, n), SnapshotSections::k_full)));
+        }
+        if (n == g.fire_tick) {
+            records.push_back(record(replay::RecordKind::k_message, k_t0 + (n * k_tick),
+                                     ghostEvent(NetEventKind::k_fire, n, g.muzzle)));
+        }
+        if (g.end_tick && n == *g.end_tick) {
+            records.push_back(record(replay::RecordKind::k_message, k_t0 + (n * k_tick),
+                                     ghostEvent(NetEventKind::k_despawn, n, g.end_pos)));
+        }
+    }
+    replay::ReplayReader reader(replay::Header{});
+    reader.append(std::move(records));
+    return reader;
+}
+
+struct GhostSpool {
+    explicit GhostSpool(GhostScript const& g) : reader(ghostReader(g)) {}
+
+    replay::ReplayReader reader;
+    replay::PlaybackClock clock{NanosecondI64{k_t0 * ns},
+                                NanosecondI64{(k_t0 + (k_ghost_last_tick * k_tick)) * ns}};
+    SessionViewBuilder view;
+    SoundQueue sounds;
+    SoundSceneQueue loops;
+    SpoolPublisher publisher;
+
+    void publish(bool jumped, replay::RoundSightings const* sightings = nullptr) {
+        publisher.publish(reader, clock, jumped, false, false, "t", 0, &view, &sounds, &loops,
+                          sightings);
+        (void)sounds.drain();
+    }
+    /// One tick of wall time, then a forward publish.
+    void step(replay::RoundSightings const* sightings = nullptr) {
+        clock.advance(NanosecondI64{k_tick * ns});
+        publish(false, sightings);
+    }
+    [[nodiscard]] std::vector<ProjectileState> ghosts() const {
+        std::vector<ProjectileState> out;
+        for (ProjectileState const& p : *view.current().projectiles) {
+            if (p.spawn.id == k_ghost) out.push_back(p);
+        }
+        return out;
+    }
+    [[nodiscard]] TickPoint tick() const { return view.current().world_tick; }
+};
+
+void expectPoint(Vec3Point<ExactLength> const& want, Vec3Point<ExactLength> const& got) {
+    EXPECT_QUANTITY_EQ(want.x, got.x);
+    EXPECT_QUANTITY_EQ(want.y, got.y);
+    EXPECT_QUANTITY_EQ(want.z, got.z);
+}
+
+TEST(SpoolPublisherGhostTest, ARoundNoWorldHeldFliesFromTheMuzzleAndEndsWithItsTrail) {
+    GhostScript g;
+    g.fire_tick = 7;
+    g.muzzle = mmPoint(100, 200, 300);
+    g.end_tick = 9;
+    g.end_pos = mmPoint(4100, 200, 300);
+    GhostSpool f(g);
+    f.publish(false);
+    bool seen_at_fire = false;
+    std::optional<EndedRound> ended;
+    for (std::int64_t n = 1; n <= 30; ++n) {
+        f.step();
+        if (f.tick() == tickFromNanos(g.fire_tick * k_tick)) {
+            std::vector<ProjectileState> const r = f.ghosts();
+            ASSERT_EQ(r.size(), 1u);
+            expectPoint(g.muzzle, r[0].live.position);
+            seen_at_fire = true;
+        }
+        SnapshotBuffer<SessionView> buffer;
+        f.view.publish(&buffer);
+        for (EndedRound const& e : *buffer.read().ended_rounds) {
+            if (e.id == k_ghost && !ended) ended = e;
+        }
+    }
+    EXPECT_TRUE(seen_at_fire);
+    ASSERT_TRUE(ended.has_value()) << "the round never reached the ended rounds";
+    expectPoint(g.muzzle, ended->muzzle);
+    expectPoint(g.end_pos, ended->end_position);
+}
+
+TEST(SpoolPublisherGhostTest, BeforeItsSightingAHeldRoundIsOneCopyOnTheChord) {
+    GhostScript g;
+    g.fire_tick = 7;
+    g.held_from = 10;
+    g.held_pos = mmPoint(3000, 0, 0);
+    replay::RoundSightings sightings;
+    sightings.observe(ghostWorld(g, 10));
+    ASSERT_TRUE(sightings.find(k_ghost).has_value());
+    GhostSpool f(g);
+    f.publish(false, &sightings);
+    int checked = 0;
+    for (std::int64_t n = 1; n <= 20; ++n) {
+        f.step(&sightings);
+        TickPoint const x = f.tick();
+        if (x < tickFromNanos(7 * k_tick) || x >= tickFromNanos(10 * k_tick)) continue;
+        std::int64_t const flown = (x - tickFromNanos(7 * k_tick)).numerical_value_in(ns) / k_tick;
+        std::vector<ProjectileState> const r = f.ghosts();
+        ASSERT_EQ(r.size(), 1u) << flown;
+        expectPoint(mmPoint(1000 * flown, 0, 0), r[0].live.position);
+        ++checked;
+    }
+    EXPECT_EQ(checked, 3);
+}
+
+TEST(SpoolPublisherGhostTest, AJumpedPublishAndTheNextShowARoundFiredBeforeTheJump) {
+    GhostScript g;
+    g.fire_tick = 10;
+    g.end_tick = 40;
+    g.end_pos = mmPoint(3000, 0, 0);
+    GhostSpool f(g);
+    f.clock.jumpTo(NanosecondI64{(k_t0 + (30 * k_tick)) * ns});  // 200 ms after the fire
+    f.publish(true);
+    ASSERT_EQ(f.tick(), tickFromNanos(30 * k_tick));
+    std::vector<ProjectileState> const in_jump = f.ghosts();
+    ASSERT_EQ(in_jump.size(), 1u) << "the jumped publish itself back-scans";
+    expectPoint(mmPoint(2000, 0, 0), in_jump[0].live.position);
+    f.step();
+    ASSERT_EQ(f.tick(), tickFromNanos(31 * k_tick));
+    std::vector<ProjectileState> const r = f.ghosts();
+    ASSERT_EQ(r.size(), 1u);
+    expectPoint(mmPoint(2100, 0, 0), r[0].live.position);
+}
+
+TEST(SpoolPublisherGhostTest, PlayingBackwardsShowsNoGhost) {
+    GhostScript g;
+    g.fire_tick = 10;
+    g.end_tick = 40;
+    g.end_pos = mmPoint(3000, 0, 0);
+    GhostSpool f(g);
+    setPercent(&f.clock, -100);
+    ASSERT_LT(f.clock.percent(), 0);
+    f.clock.jumpTo(NanosecondI64{(k_t0 + (45 * k_tick)) * ns});
+    f.publish(true);
+    EXPECT_TRUE(f.ghosts().empty());
+    for (std::int64_t n = 1; n <= 40; ++n) {
+        f.step();
+        EXPECT_TRUE(f.ghosts().empty()) << n;
+    }
 }
 
 }  // namespace
