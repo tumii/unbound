@@ -96,6 +96,9 @@ void ReplayRoundQueue::noteWorld(WorldState const& world) {
     }
 }
 
+// ISSUE 26-12-15-08 A live round sighted per tick but ending between k_low records stops at its
+// sighting ISSUE 26-12-15-09 Live-buffer ghost handover steps up to 20 m for a few chaingun-L
+// rounds
 void ReplayRoundQueue::applyGhosts(WorldState* world, replay::RoundSightings const* sightings) {
     std::int64_t const x_ns = toNanos(world->tick);
     std::int64_t const max_span_ns = replay::k_backfill_max_span_ticks * k_physics_tick_ns;
