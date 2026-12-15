@@ -1,0 +1,11 @@
+{
+  "logo_from": "core.effect",
+  "card": ["why are you doing this project,", "there is like zero chance", "that this becomes popular?"],
+  "top": ["why are you doing this project,", "there is like zero chance", "that this becomes popular?"],
+  "pulse_ms": 3000,
+  "points": [
+    {"text": ":D", "at_ms": 2360, "until_ms": 8780},
+    {"text": "¯\\_(ツ)_/¯", "at_ms": 8780, "until_ms": 41680},
+    {"text": "sharing is caring", "at_ms": 41680, "until_ms": 48520}
+  ]
+}
