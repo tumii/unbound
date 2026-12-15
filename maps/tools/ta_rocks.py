@@ -111,6 +111,7 @@ def _cell_set(box):
 
 
 # ISSUE 26-12-15-07 Large TA cliffs still read as stacked boxes
+# ISSUE 26-12-15-20 Drydock frame cost regressed after the diagonal fit regeneration
 def asset_cover(positions, indices, s_max):
     """\\brief The box cover of one rock mesh asset in its own frame: [(centre, half)] in metres,
     local axes = importer_to_ours of the mesh's axes.
