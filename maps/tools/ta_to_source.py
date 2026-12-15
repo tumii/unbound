@@ -30,7 +30,7 @@ import sys
 
 import mesh_fit
 import ta_rocks
-from classic_placement import STRUCTURE_OUTLINE_RGBA
+from classic_placement import STRUCTURE_OUTLINE_RGBA, _rotation
 from classic_placement import (MIN_CLEARED_HEIGHT_MM, clear_flag_headroom, drop_buried, flag_pad,
                                flag_floor, flag_objectives, place_fitted, quarter_turns)
 from mesh_solid import fit_cylinder, fit_trough, surface_cells, tiled_shell_boxes
@@ -218,8 +218,11 @@ def _rock_features(rocks, buildings, manifest_xyz):
     B's bottom - ROCK_REST_GAP_M; contact_columns of B's column bottoms (_column_bottoms of its
     surface_cells) and F's surface_cells; support_boxes of F's placed cover plus the support
     blocks F already got from earlier buildings; each support box becomes an untilted box (yaw_deg
-    0, no pitch_deg or roll_deg, ground_relative false), appended to F's blocks in building order. Blocks are
-    dicts as place_cover writes."""
+    0, no pitch_deg or roll_deg, ground_relative false), appended to F's blocks in building
+    order, so a feature's blocks are its cover first, then its support blocks. Building bottoms
+    and support tops are whole-metre cell indices (the floor of surface_cells), so a support top
+    can lie up to 1 m below the building's real lowest face. Blocks are dicts as place_cover
+    writes."""
     s_max = {}
     for index, _mesh, m, _tris, _lo, _hi in rocks:
         s_max[index] = max(s_max.get(index, 0.0), max(ta_rocks.instance_frame(m)[0]))
@@ -258,6 +261,115 @@ def _rock_features(rocks, buildings, manifest_xyz):
         look = "cliff" if ta_rocks.CLIFF_RE.search(mesh["name"]) else "rock"
         features.append((look, blocks))
     return features
+
+
+def _oriented(box):
+    """\\brief The manifest box dict `box` as a ta_rocks oriented box (centre, axes, half) in
+    manifest metres: axes the columns of classic_placement._rotation of its yaw_deg, pitch_deg and
+    roll_deg (absent = 0)."""
+    r = _rotation(*(math.radians(box.get(key, 0.0)) for key in ("yaw_deg", "pitch_deg",
+                                                                 "roll_deg")))
+    return (tuple(v / 1000.0 for v in box["center_mm"]),
+            tuple(tuple(r[row][col] for row in range(3)) for col in range(3)),
+            tuple(v / 1000.0 for v in box["half_mm"]))
+
+
+def _bottom_points(box):
+    """\\brief The (x, y, z) manifest-metre corners of oriented box `box` (as _oriented returns)
+    lying within SPLIT_EPS_M of its lowest corner's z."""
+    centre, axes, half = box
+    corners = [tuple(centre[k] + sum(sign[a] * half[a] * axes[a][k] for a in range(3))
+                     for k in range(3))
+               for sign in [(sx, sy, sz) for sx in (-1, 1) for sy in (-1, 1) for sz in (-1, 1)]]
+    low = min(c[2] for c in corners)
+    return [c for c in corners if c[2] <= low + SPLIT_EPS_M]
+
+
+def carried_features(entries, structures, terrain_mm):
+    """\\brief The feature entries that rest on something, in order: a rock that neither the
+    terrain nor another solid carries is dropped.
+    \\pre entries: manifest feature dicts with box blocks; structures: manifest structure dicts;
+    terrain_mm(x_mm, y_mm) the carved terrain height.
+    \\detail A block's bottom points are the corners at its lowest z (_bottom_points). An entry is
+    grounded when some bottom point of its blocks lies at most ROCK_REST_GAP_M above the terrain
+    under it. Then, repeated until nothing changes, an entry is carried when at some bottom point
+    (x, y, z) of its blocks a box structure (any tilt) or a block of a grounded or carried entry
+    has its column_top through (x, y) within ROCK_REST_GAP_M of z (above or below). Every other
+    entry (a rock that rested on a mesh this converter does not route, or on a rock whose cover
+    left its top out) is dropped. Structures of other kinds never carry."""
+    gap = ROCK_REST_GAP_M
+    blocks = [[_oriented(b) for b in e["blocks"]] for e in entries]
+    points = [[p for b in bl for p in _bottom_points(b)] for bl in blocks]
+    solids = [_oriented(s) for s in structures if s["kind"] == "box" and "half_mm" in s]
+    kept = set(i for i, pts in enumerate(points)
+               if any(z - terrain_mm(x * 1000.0, y * 1000.0) / 1000.0 <= gap for x, y, z in pts))
+
+    def rests_on(pts, boxes):
+        for x, y, z in pts:
+            top = ta_rocks.column_top(boxes, x, y)
+            if top is not None and abs(top - z) <= gap:
+                return True
+        return False
+
+    for i, pts in enumerate(points):
+        if i not in kept:
+            near = [b for b in solids
+                    if any(abs(b[0][0] - x) <= sum(b[2]) and abs(b[0][1] - y) <= sum(b[2])
+                           for x, y, _z in pts)]
+            if rests_on(pts, near):
+                kept.add(i)
+    changed = True
+    while changed:
+        changed = False
+        for i, pts in enumerate(points):
+            if i not in kept and rests_on(pts, [b for j in kept for b in blocks[j]]):
+                kept.add(i)
+                changed = True
+    return [e for i, e in enumerate(entries) if i in kept]
+
+
+def seat_on_merged(structures, raised_mm, cell_mm, terrain_mm):
+    """\\brief structures with every box left hanging over the merged sculpt reaching down to
+    the terrain: a list of new dicts, in order (inputs are not modified).
+    \\pre raised_mm: (x, y) manifest mm of the terrain nodes the sculpt merge raised; cell_mm the
+    node spacing; terrain_mm(x_mm, y_mm) the carved terrain height.
+    \\detail Only an untilted, untapered box (kind "box", no non-zero pitch_deg or roll_deg, no
+    top_inset_mm) whose axis-aligned footprint rectangle (its yawed footprint's bounds), grown by
+    cell_mm, holds a raised node is judged. Its footprint rectangle is sampled every cell_mm / 2
+    (edges included); with t the least terrain height over the samples, a box whose bottom lies
+    above t by at most ROCK_REST_GAP_M gets its bottom lowered to t, its top kept (centre z and
+    half z recomputed). The merge lowers the ground under what stood on the sculpt's voxel floor
+    (its top on a 1 m lattice above the sculpt's surface); this seats it again. Other structures
+    are returned unchanged."""
+    gap_mm = ROCK_REST_GAP_M * 1000.0
+    result = []
+    for s in structures:
+        if (s["kind"] != "box" or s.get("pitch_deg", 0.0) or s.get("roll_deg", 0.0)
+                or "top_inset_mm" in s):
+            result.append(s)
+            continue
+        yaw = math.radians(s.get("yaw_deg", 0.0))
+        hx, hy, hz = s["half_mm"]
+        ex = abs(hx * math.cos(yaw)) + abs(hy * math.sin(yaw))
+        ey = abs(hx * math.sin(yaw)) + abs(hy * math.cos(yaw))
+        x, y, z = s["center_mm"]
+        if not any(abs(px - x) <= ex + cell_mm and abs(py - y) <= ey + cell_mm
+                   for px, py in raised_mm):
+            result.append(s)
+            continue
+        nx = max(1, math.ceil(2.0 * ex / (cell_mm / 2.0)))
+        ny = max(1, math.ceil(2.0 * ey / (cell_mm / 2.0)))
+        low = min(terrain_mm(x - ex + 2.0 * ex * a / nx, y - ey + 2.0 * ey * b / ny)
+                  for a in range(nx + 1) for b in range(ny + 1))
+        bottom, top = z - hz, z + hz
+        if not 0.0 < bottom - low <= gap_mm:
+            result.append(s)
+            continue
+        seated = dict(s)
+        seated["center_mm"] = [x, y, _mm((top + low) / 2.0)]
+        seated["half_mm"] = [hx, hy, _mm((top - low) / 2.0)]
+        result.append(seated)
+    return result
 
 
 def _trough_thickness(fit, cells):
@@ -1192,12 +1304,22 @@ def _convert(args):
     cleared_fitted = clear_flag_headroom(fitted, floors_mm, MIN_CLEARED_HEIGHT_MM)
     cleared = (clear_flag_headroom(voxel, floors_mm, MIN_CLEARED_HEIGHT_MM) + cleared_fitted
                + [_rounded(pad) for pad in pads])
-    feature_entries = []
+    raised_mm = [((ox + (k % res_x) * cell - cx) * 1000.0,
+                  (-(oz + (k // res_x) * cell) - cy) * 1000.0) for k in raised]
+    if raised_mm:
+        cleared = seat_on_merged(cleared, raised_mm, cell * 1000.0, carved_terrain_mm)
+    buried = []
     for look, blocks in features:
-        kept = clear_flag_headroom(drop_buried(blocks, carved_terrain_mm), floors_mm,
-                                   MIN_CLEARED_HEIGHT_MM)
+        kept = drop_buried(blocks, carved_terrain_mm)
+        if raised_mm:
+            kept = seat_on_merged(kept, raised_mm, cell * 1000.0, carved_terrain_mm)
         if kept:
-            feature_entries.append({"look": look, "blocks": kept})
+            buried.append({"look": look, "blocks": kept})
+    feature_entries = []
+    for entry in carried_features(buried, cleared + arcs, carved_terrain_mm):
+        kept = clear_flag_headroom(entry["blocks"], floors_mm, MIN_CLEARED_HEIGHT_MM)
+        if kept:
+            feature_entries.append({"look": entry["look"], "blocks": kept})
     objectives = flag_objectives(floors_mm)
     flags_m = [(team, x / 1000.0, y / 1000.0, z / 1000.0) for team, x, y, z in floors_mm]
     bx0, bx1, by0, by1 = bounds
@@ -1245,7 +1367,8 @@ def _convert(args):
             "carves {}".format(
                 res_x, res_z, bx1 - bx0, by1 - by0, building_instances, len(cleared),
                 len(cleared_fitted), len(feature_entries),
-                sum(len(e["blocks"]) for e in feature_entries), cylinders, len(troughs) + len(ramp_fits), len(bends),
+                sum(len(e["blocks"]) for e in feature_entries), cylinders,
+                len(troughs) + len(ramp_fits), len(bends),
                 len(regions)))
 
 
@@ -1257,7 +1380,8 @@ def main(argv=None):
     hull instances of short clusters, half pipes and section pairs with kept viaduct triangles; N
     the building solids after drop_buried (drop_buried_twins for fitted solids), drop_low_patches
     and clear_flag_headroom, F those of them from the fit path; G the manifest's feature entries
-    and L their blocks after burial and headroom; K the ship cylinders; T the trough arcs: ride network arcs plus ramp arcs; E the ride network bends; H the
+    and L their blocks after burial and headroom; K the ship cylinders; T the trough arcs: ride
+    network arcs plus ramp arcs; E the ride network bends; H the
     carve regions: hole carves plus the network arc and bend carves).
     \\detail Manifest content as maps/tools/README.md states (frame, terrain grid, terrain sculpt
     merge, play bounds, instance classes, rock features, ships, half pipes, buildings, flags, hole
@@ -1266,7 +1390,8 @@ def main(argv=None):
     ta_rocks.sculpt_merge with the bundle's heights; when it merges, the merged heights make the
     terrain grid (png, terrain heights, burial, carves and flag floors all read it) and those
     instances take no building route (no fit, no voxel, not counted in B, not in symmetry_mode);
-    else the heights stay and the sculpt instances are buildings on the voxel path. Building solids take one of two
+    else the heights stay and the sculpt instances are buildings on the voxel path. Building
+    solids take one of two
     paths. The fit path takes one triangle group per building instance whose mesh name does not
     match BSP_RE, per short hull cluster, and per half pipe's and section pair's kept viaduct
     triangles, unless meets_band finds a cylinder, network arc or bend band within
@@ -1282,11 +1407,16 @@ def main(argv=None):
     not FOLIAGE_RE and that passes the hidden, force field, bounds and size tests; it is never a
     building solid. A rock whose AABB top rises at least ROCK_FEATURE_MIN_RISE_M above the highest
     terrain height of the unmerged grid at the nine points {lo, mid, hi} x {lo, mid, hi} of its
-    x/y AABB becomes one manifest `features` entry, in instance order (_rock_features: look, cover
-    blocks, support blocks under resting buildings); a lower rock gives nothing. Each feature's
-    blocks go through drop_buried against the carved terrain and then clear_flag_headroom with the
-    flag floors (features are never floors); a feature left without blocks is dropped, and
-    `features` is absent when none is left. Ship cylinder arcs:
+    x/y AABB becomes one manifest `features` entry, in instance order (_rock_features: look, then
+    blocks: the cover first, then the support blocks under resting buildings in building order); a
+    lower rock gives nothing. Each feature's
+    blocks go through drop_buried against the carved terrain, then (when the sculpt merged)
+    seat_on_merged, then carried_features drops every feature that neither the terrain nor a box
+    structure nor another kept feature carries, then clear_flag_headroom with the flag floors
+    (features are never floors); a feature left without blocks is dropped, and `features` is
+    absent when none is left. When the sculpt merged, seat_on_merged also lowers to the carved
+    terrain the bottom of every untilted building box left hanging up to ROCK_REST_GAP_M over the
+    merged ground (after clear_flag_headroom). Ship cylinder arcs:
     yaw_deg = fit yaw - 90, length_mm and radius_mm from fit_cylinder, sweep_deg 360, concave
     false, thickness_mm = radius - CYLINDER_CORE_M (1 m), ground_relative false. Water meshes are
     skipped. The half pipes and the mirrored pairs of waterway half sections (_ride_section,
@@ -1303,7 +1433,8 @@ def main(argv=None):
     voxel boxes, a box passing through it split in two (_arc_band), and so is every bend's
     (bend_band). A hole square gets no carve when _hole_closed finds a sculpt-raised corner node or
     a rock reaching into it; the others' carves (hole_carve) read the banded voxel boxes and the
-    fitted boxes without top insets. A solid is kept iff its top lies above the carved terrain (terrain lowered to
+    fitted boxes without top insets. A solid is kept iff its top lies above the carved terrain
+    (terrain lowered to
     each carve's z_min_mm inside its square) somewhere under its footprint
     (classic_placement.drop_buried), except that a fitted piece copied into team 2's base square
     and its original go together, both kept unless both are buried (drop_buried_twins); then

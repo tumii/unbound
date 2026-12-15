@@ -125,7 +125,9 @@ def asset_cover(positions, indices, s_max):
     becomes centre lo + cell ((i0 + i1) / 2, (j0 + j1) / 2, (k0 + k1) / 2), half cell ((i1 - i0)
     / 2, (j1 - j0) / 2, (k1 - k0) / 2); boxes in pick order. Properties: every box lies inside the
     cells' union; boxes do not repeat; the covered cell count >= ROCK_COVER_FRACTION x |cells|
-    unless the candidates run out; deterministic. A closed axis-aligned cube mesh gives one box
+    unless the candidates run out; deterministic. A cell counts when its centre is inside, so a
+    box can reach up to cell / 2 past the mesh face on each side. A closed axis-aligned cube mesh
+    gives one box
     equal to the cube's cell-rounded interior. A mesh whose cells are empty under both rules gives
     []."""
     points = [importer_to_ours((positions[i], positions[i + 1], positions[i + 2]))
@@ -181,8 +183,9 @@ def place_cover(cover, m, to_manifest_mm):
     \\detail Per box of placed_boxes, in order: kind "box", center_mm = to_manifest_mm(centre),
     half_mm = (s_0 h_0, s_1 h_1, s_2 h_2) x 1000, yaw_deg/pitch_deg/roll_deg = instance_frame(m)'s
     angles (pitch_deg and roll_deg left out when they round to 0, the manifest default, as the
-    map editor writes them), ground_relative false, every float rounded to three decimals. For every box and every
-    local point q with |q_k| < 0.999 h_k, the placed box contains world(centre + q) (engine rule
+    map editor writes them), ground_relative false, every float rounded to three decimals. For
+    every box and every local point q with |q_k| < 0.999 h_k, the placed box contains
+    world(centre + q) (engine rule
     structureContainsPoint), and a point at local (1.001 h_0, 0, 0) is outside."""
     _scales, angles, _mirrored = instance_frame(m)
     yaw, pitch, roll = (round(a, MM_DECIMALS) for a in angles)
@@ -225,7 +228,9 @@ def contact_columns(bottoms, rock_cells):
     \\pre bottoms: {(ix, iy): lowest z index of the building's surface cells}; rock_cells: the
     rock's 1 m surface cells (mesh_solid.surface_cells).
     \\detail A column is in the result when some rock cell (ix, iy, iz) has 0 <= bottom - iz <= 1 +
-    ROCK_REST_GAP_M; iz_r is the largest such iz. A rock cell above the bottom never counts. Pure."""
+    ROCK_REST_GAP_M; iz_r is the largest such iz. A rock cell above the bottom never counts.
+    bottom and iz_r are whole-metre cell indices (the floor of the surface sample's z), so a
+    bottom can lie up to 1 m under the building's real lowest face. Pure."""
     column_zs = collections.defaultdict(list)
     for ix, iy, iz in rock_cells:
         column_zs[(ix, iy)].append(iz)
@@ -248,7 +253,9 @@ def support_boxes(boxes, contacts):
     (ix0, iy0, z0), hi = (ix1, iy1, z1), z1 = the least bottom over its columns, z0 = min(least
     iz_r over its columns, z1 - 1). No contact needing support gives []. Every support box's top
     equals the least building bottom of its columns, and after adding them every contact column
-    has a block top >= bottom - SUPPORT_TOLERANCE_M. Pure."""
+    has a block top >= bottom - SUPPORT_TOLERANCE_M. bottom and iz_r are whole-metre cell
+    indices (contact_columns), so a support top can lie up to 1 m below the building's real
+    lowest face. Pure."""
     needing = {}
     for (ix, iy), (bottom, iz_r) in contacts.items():
         top = column_top(boxes, ix + 0.5, iy + 0.5)
@@ -289,7 +296,8 @@ def _node_layers(triangles, res_x, res_z, origin, cell):
                 y = -(oz + j * cell)
                 l1 = ((x - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (y - a[1])) / det
                 l2 = ((b[0] - a[0]) * (y - a[1]) - (x - a[0]) * (b[1] - a[1])) / det
-                if l1 < -BARYCENTRIC_EPS or l2 < -BARYCENTRIC_EPS or l1 + l2 > 1.0 + BARYCENTRIC_EPS:
+                if (l1 < -BARYCENTRIC_EPS or l2 < -BARYCENTRIC_EPS
+                        or l1 + l2 > 1.0 + BARYCENTRIC_EPS):
                     continue
                 hits[(i, j)].append(a[2] + l1 * (b[2] - a[2]) + l2 * (c[2] - a[2]))
     layers = {}
