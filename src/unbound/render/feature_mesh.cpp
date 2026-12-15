@@ -76,10 +76,11 @@ BlockFrame blockFrame(StructurePrimitive const& block) {
 /// \brief The frames of the blocks of `feature`'s run, in run order, each marked `seated` or not.
 /// \detail A feature is assumed to rest on the ground with its lowest blocks. A block is seated
 ///   when it is a box, wedge or frustum, the cosine between its local z axis and world up is at
-///   least k_seated_upright, and its bottom face lies at most k_feature_cell_mm above the lowest
+///   least k_seated_upright, and its bottom face lies at most `cell_mm` above the lowest
 ///   point of the feature's blocks (the least structureBounds z): it stands at the feature's
 ///   base, as an upright or an altar does and a lintel does not.
-std::vector<BlockFrame> featureFrames(GameMap const& map, MapFeature const& feature) {
+std::vector<BlockFrame> featureFrames(GameMap const& map, MapFeature const& feature,
+                                      double cell_mm) {
     constexpr double k_seated_upright = 0.99;
     std::vector<BlockFrame> frames;
     frames.reserve(feature.structure_count);
@@ -94,7 +95,7 @@ std::vector<BlockFrame> featureFrames(GameMap const& map, MapFeature const& feat
         bool const has_bottom = kind == StructureKind::k_box || kind == StructureKind::k_wedge ||
                                 kind == StructureKind::k_frustum;
         frame.seated = has_bottom && frame.z.z >= k_seated_upright &&
-                       frame.center.z - frame.block->half_z_mm <= base + k_feature_cell_mm;
+                       frame.center.z - frame.block->half_z_mm <= base + cell_mm;
     }
     return frames;
 }
@@ -188,13 +189,14 @@ double blockDistance(BlockFrame const& frame, Vec3d const& p, double round_mm) {
 /// \brief One block's part of a feature's drawn field at `p`, `relief_mm` being the relief there.
 /// \detail A block that is not seated: its distance with every face rounded over
 ///   k_feature_edge_round_mm, plus the relief. A seated block: the larger of its body (rounded,
-///   plus the relief) and its bottom face moved k_feature_seat_depth_mm down, neither rounded
+///   plus the relief) and its bottom face moved featureSeatDepthMm(cell_mm) down, neither rounded
 ///   into the body nor moved by the relief, so its sides run straight into the ground it stands
 ///   on and the mesh's bottom edge lies under it.
-double drawnBlockDistance(BlockFrame const& frame, Vec3d const& p, double relief_mm) {
+double drawnBlockDistance(BlockFrame const& frame, Vec3d const& p, double relief_mm,
+                          double cell_mm) {
     if (!frame.seated) return blockDistance(frame, p, k_feature_edge_round_mm) + relief_mm;
     BlockFaces const faces = blockFaces(frame, p - frame.center, k_feature_edge_round_mm);
-    return std::max(faces.body + relief_mm, faces.bottom - k_feature_seat_depth_mm);
+    return std::max(faces.body + relief_mm, faces.bottom - featureSeatDepthMm(cell_mm));
 }
 
 /// \brief A hash of a lattice point and a seed, all 32 bits mixed.
@@ -253,9 +255,9 @@ double relief(Vec3d const& p, std::uint32_t seed, double bed_stretch) {
 
 /// \brief Appends the surface-nets mesh of `blocks` (not empty) to `mesh`: the zero set of the
 ///   blocks' drawnBlockDistance (with the relief of `seed` and `bed_stretch`) folded by smoothMin
-///   over k_feature_blend_mm.
+///   over k_feature_blend_mm, on a grid of cell `cell_mm` (>= k_feature_cell_mm).
 void appendWeatheredSolid(std::vector<BlockFrame> const& blocks, std::uint32_t seed,
-                          double bed_stretch, StructureMesh* mesh) {
+                          double bed_stretch, double cell_mm, StructureMesh* mesh) {
     constexpr double k_inf = std::numeric_limits<double>::infinity();
     std::array<double, 3> lo{k_inf, k_inf, k_inf};
     std::array<double, 3> hi{-k_inf, -k_inf, -k_inf};
@@ -268,20 +270,19 @@ void appendWeatheredSolid(std::vector<BlockFrame> const& blocks, std::uint32_t s
             hi[a] = std::max(hi[a], block_hi[a]);
         }
     }
-    double const margin = 2.0 * k_feature_cell_mm + k_feature_relief_mm + k_feature_blend_mm;
+    double const margin = 2.0 * cell_mm + k_feature_relief_mm + k_feature_blend_mm;
     SurfaceNetsGrid grid;
-    grid.cell_mm = k_feature_cell_mm;
+    grid.cell_mm = cell_mm;
     for (std::size_t a = 0; a < 3; ++a) {
         grid.min_mm[a] = lo[a] - margin;
-        grid.cells[a] =
-            static_cast<int>(std::ceil((hi[a] - lo[a] + 2.0 * margin) / k_feature_cell_mm));
+        grid.cells[a] = static_cast<int>(std::ceil((hi[a] - lo[a] + 2.0 * margin) / cell_mm));
     }
     auto const field = [&](std::array<double, 3> point) {
         Vec3d const p{point[0], point[1], point[2]};
         double const relief_mm = relief(p, seed, bed_stretch);
-        double distance = drawnBlockDistance(blocks.front(), p, relief_mm);
+        double distance = drawnBlockDistance(blocks.front(), p, relief_mm, cell_mm);
         for (std::size_t i = 1; i < blocks.size(); ++i) {
-            distance = smoothMin(distance, drawnBlockDistance(blocks[i], p, relief_mm),
+            distance = smoothMin(distance, drawnBlockDistance(blocks[i], p, relief_mm, cell_mm),
                                  k_feature_blend_mm);
         }
         return distance;
@@ -380,10 +381,23 @@ double featureCollisionDistanceMm(GameMap const& map, MapFeature const& feature,
     return distance;
 }
 
+double featureCellMm(GameMap const& map, MapFeature const& feature) {
+    double area_mm2 = 0.0;
+    for (std::uint32_t i = 0; i < feature.structure_count; ++i) {
+        StructureBounds const bounds = structureBounds(map.structures[feature.first_structure + i]);
+        double const dx = bounds.max_mm.x - bounds.min_mm.x;
+        double const dy = bounds.max_mm.y - bounds.min_mm.y;
+        double const dz = bounds.max_mm.z - bounds.min_mm.z;
+        area_mm2 += 2.0 * (dx * dy + dy * dz + dx * dz);
+    }
+    return std::max(k_feature_cell_mm, std::sqrt(area_mm2 / k_feature_cell_budget));
+}
+
 void appendFeatureMeshes(GameMap const& map, StructureMesh* mesh) {
     for (MapFeature const& feature : map.features) {
+        double const cell_mm = featureCellMm(map, feature);
         auto const first_index = static_cast<std::uint32_t>(mesh->indices.size());
-        std::vector<BlockFrame> const frames = featureFrames(map, feature);
+        std::vector<BlockFrame> const frames = featureFrames(map, feature, cell_mm);
         bool const crystal = feature.look == FeatureLook::k_crystal;
         std::vector<BlockFrame> weathered;
         for (BlockFrame const& frame : frames) {
@@ -394,7 +408,8 @@ void appendFeatureMeshes(GameMap const& map, StructureMesh* mesh) {
         if (!weathered.empty()) {
             appendWeatheredSolid(
                 weathered, feature.seed,
-                feature.look == FeatureLook::k_cliff ? k_feature_cliff_bed_stretch : 1.0, mesh);
+                feature.look == FeatureLook::k_cliff ? k_feature_cliff_bed_stretch : 1.0, cell_mm,
+                mesh);
         }
         if (crystal) {
             for (BlockFrame const& frame : frames) {

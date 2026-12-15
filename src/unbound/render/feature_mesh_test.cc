@@ -353,7 +353,8 @@ void expectWeatheredSolid(GameMap const& map, StructureMesh const& mesh, std::si
     for (std::uint32_t const vi : batchVertices(mesh, b)) {
         StructureVertex const& v = mesh.vertices[vi];
         double const d = featureCollisionDistanceMm(map, f, toD(v.position));
-        ASSERT_LE(std::abs(d), k_feature_mesh_bound_mm + k_float_slack_mm) << name;
+        ASSERT_LE(std::abs(d), featureMeshBoundMm(featureCellMm(map, f)) + k_float_slack_mm)
+            << name;
         ASSERT_NEAR(length(toD(v.normal)), 1.0, 1e-4) << name;
         for (int i = 0; i < 3; ++i) {
             ASSERT_EQ(v.local_position[i], v.position[i]) << name;
@@ -395,7 +396,8 @@ TEST(FeatureCollisionDistanceTest, APointInsideOneBlockOfTwoIsNegative) {
 
 TEST(FeatureCollisionDistanceTest, IsOneLipschitzOverARocksGridBox) {
     GameMap const map = singleFeatureMap(FeatureLook::k_rock, trilithon());
-    double const grow = (2 * k_feature_cell_mm) + k_feature_relief_mm + k_feature_blend_mm;
+    double const grow =
+        (2 * featureCellMm(map, map.features[0])) + k_feature_relief_mm + k_feature_blend_mm;
     Vec3d lo{1e18, 1e18, 1e18};
     Vec3d hi{-1e18, -1e18, -1e18};
     for (StructurePrimitive const& s : map.structures) {
@@ -625,17 +627,19 @@ TEST(AppendFeatureMeshesTest, ASeatedBlocksBottomIsFlatBelowTheGroundAndARaisedO
     appendFeatureMeshes(map, &mesh);
     ASSERT_EQ(mesh.batches.size(), 1u);
     StructureBatch const& b = mesh.batches[0];
-    double const inset = k_feature_cell_mm;
-    double const slack = k_feature_cell_mm / 2;
+    double const cell = featureCellMm(map, map.features[0]);
+    double const seat_depth = featureSeatDepthMm(cell);
+    double const inset = cell;
+    double const slack = cell / 2;
     for (StructurePrimitive const& post : {map.structures[0], map.structures[1]}) {
         double const bottom = post.center_z_mm - post.half_z_mm;
         BottomStats const s = bottomStats(mesh, b, post.center_x_mm, post.half_x_mm - inset,
                                           post.half_y_mm - inset, bottom, post.center_z_mm);
         ASSERT_GT(s.count, 0);
-        // Drawn flat k_feature_seat_depth_mm under the collision bottom, unmoved by relief: the
+        // Drawn flat featureSeatDepthMm(cell) under the collision bottom, unmoved by relief: the
         // vertices sit within half a cell of that plane, all below the collision bottom.
-        EXPECT_GE(s.min, -k_feature_seat_depth_mm - slack) << post.center_x_mm;
-        EXPECT_LE(s.max, -k_feature_seat_depth_mm + slack) << post.center_x_mm;
+        EXPECT_GE(s.min, -seat_depth - slack) << post.center_x_mm;
+        EXPECT_LE(s.max, -seat_depth + slack) << post.center_x_mm;
         EXPECT_LT(s.max, 0.0) << post.center_x_mm;
     }
     StructurePrimitive const& lintel = map.structures[2];
@@ -646,8 +650,8 @@ TEST(AppendFeatureMeshesTest, ASeatedBlocksBottomIsFlatBelowTheGroundAndARaisedO
                                       lintel_bottom, lintel.center_z_mm);
     ASSERT_GT(s.count, 0);
     // Not seated: no seat-depth drop, only the rounded, relieved surface near the bottom.
-    EXPECT_GT(s.mean, -k_feature_seat_depth_mm / 2);
-    EXPECT_GE(s.min, -k_feature_mesh_bound_mm - k_float_slack_mm);
+    EXPECT_GT(s.mean, -seat_depth / 2);
+    EXPECT_GE(s.min, -featureMeshBoundMm(cell) - k_float_slack_mm);
 }
 
 TEST(AppendFeatureMeshesTest, AFlyingBlockHigherThanACellAboveTheLowestIsNotSeated) {
@@ -658,7 +662,9 @@ TEST(AppendFeatureMeshesTest, AFlyingBlockHigherThanACellAboveTheLowestIsNotSeat
     StructureMesh mesh;
     appendFeatureMeshes(map, &mesh);
     ASSERT_EQ(mesh.batches.size(), 1u);
-    double const inset = 2 * k_feature_cell_mm;
+    double const cell = featureCellMm(map, map.features[0]);
+    double const seat_depth = featureSeatDepthMm(cell);
+    double const inset = 2 * cell;
     BottomStats const low =
         bottomStats(mesh, mesh.batches[0], 0.0, 1000 - inset, 1000 - inset, 0.0, 1000.0);
     BottomStats const high =
@@ -666,8 +672,182 @@ TEST(AppendFeatureMeshesTest, AFlyingBlockHigherThanACellAboveTheLowestIsNotSeat
     ASSERT_GT(low.count, 0);
     ASSERT_GT(high.count, 0);
     EXPECT_LT(low.max, 0.0);
-    EXPECT_LT(low.mean, -k_feature_seat_depth_mm / 2);
-    EXPECT_GT(high.mean, -k_feature_seat_depth_mm / 2);
+    EXPECT_LT(low.mean, -seat_depth / 2);
+    EXPECT_GT(high.mean, -seat_depth / 2);
+}
+
+// One large rock: a box 120 x 80 x 60 m standing on its lowest face, far above the cell budget.
+GameMap largeRockMap() {
+    return singleFeatureMap(FeatureLook::k_rock, {box(0, 0, 30000, 60000, 40000, 30000)});
+}
+
+TEST(AppendFeatureMeshesTest, ALargeRockStaysWithinTheTriangleBudgetAndItsCellsBound) {
+    GameMap const map = largeRockMap();
+    double const cell = featureCellMm(map, map.features[0]);
+    ASSERT_GT(cell, k_feature_cell_mm);
+    StructureMesh mesh;
+    appendFeatureMeshes(map, &mesh);
+    ASSERT_EQ(mesh.batches.size(), 1u);
+    StructureBatch const& b = mesh.batches[0];
+    EXPECT_LE(b.index_count / 3, 2 * k_feature_cell_budget);
+    expectWeatheredSolid(map, mesh, 0, b, "large rock");
+}
+
+TEST(AppendFeatureMeshesTest, ALargeSeatedRocksBottomLiesTheSeatDepthOfItsCellBelow) {
+    GameMap const map = largeRockMap();
+    StructurePrimitive const& rock = map.structures[0];
+    double const cell = featureCellMm(map, map.features[0]);
+    double const seat_depth = featureSeatDepthMm(cell);
+    StructureMesh mesh;
+    appendFeatureMeshes(map, &mesh);
+    ASSERT_EQ(mesh.batches.size(), 1u);
+    double const bottom = rock.center_z_mm - rock.half_z_mm;
+    BottomStats const s =
+        bottomStats(mesh, mesh.batches[0], rock.center_x_mm, rock.half_x_mm - cell,
+                    rock.half_y_mm - cell, bottom, rock.center_z_mm);
+    ASSERT_GT(s.count, 0);
+    EXPECT_GE(s.min, -seat_depth - (cell / 2));
+    EXPECT_LE(s.max, -seat_depth + (cell / 2));
+    EXPECT_LT(s.max, 0.0);
+}
+
+// --- featureCellMm -----------------------------------------------------------------------------
+
+// The A_f of featureCellMm's Doxygen: the summed surface area of the blocks' structureBounds.
+double boundsAreaMm2(std::vector<StructurePrimitive> const& blocks) {
+    double area = 0.0;
+    for (StructurePrimitive const& s : blocks) {
+        StructureBounds const b = structureBounds(s);
+        double const dx = b.max_mm.x - b.min_mm.x;
+        double const dy = b.max_mm.y - b.min_mm.y;
+        double const dz = b.max_mm.z - b.min_mm.z;
+        area += 2 * ((dx * dy) + (dy * dz) + (dx * dz));
+    }
+    return area;
+}
+
+StructurePrimitive cube(double side_mm) {
+    double const h = side_mm / 2;
+    return box(0, 0, h, h, h, h);
+}
+
+double cubeCellMm(double side_mm) {
+    GameMap const map = singleFeatureMap(FeatureLook::k_rock, {cube(side_mm)});
+    return featureCellMm(map, map.features[0]);
+}
+
+TEST(FeatureCellTest, ACubeUnderTheBudgetGetsTheFinestCell) {
+    ASSERT_LT(boundsAreaMm2({cube(8600.0)}),
+              k_feature_cell_budget * k_feature_cell_mm * k_feature_cell_mm);
+    EXPECT_EQ(cubeCellMm(8600.0), k_feature_cell_mm);
+}
+
+TEST(FeatureCellTest, ACubeJustOverTheBudgetGetsACoarserCell) {
+    double const area = boundsAreaMm2({cube(8700.0)});
+    ASSERT_GT(area, k_feature_cell_budget * k_feature_cell_mm * k_feature_cell_mm);
+    double const cell = cubeCellMm(8700.0);
+    EXPECT_GT(cell, k_feature_cell_mm);
+    EXPECT_NEAR(cell, std::sqrt(area / k_feature_cell_budget), 1e-6 * cell);
+}
+
+TEST(FeatureCellTest, AHundredMetreCubeGetsTheSquareRootOfItsAreaOverTheBudget) {
+    double const expected = std::sqrt(boundsAreaMm2({cube(100000.0)}) / k_feature_cell_budget);
+    EXPECT_NEAR(cubeCellMm(100000.0), expected, 1e-6 * expected);
+}
+
+TEST(FeatureCellTest, AddingABlockNeverLowersIt) {
+    std::vector<StructurePrimitive> blocks;
+    double previous = 0.0;
+    for (StructurePrimitive const& s :
+         {box(0, 0, 500, 500, 500, 500), box(0, 0, 4000, 4000, 4000, 4000),
+          box(20000, 0, 2000, 2000, 2000, 2000), box(0, 30000, 10000, 10000, 10000, 10000),
+          sphere()}) {
+        blocks.push_back(s);
+        GameMap const map = singleFeatureMap(FeatureLook::k_rock, blocks);
+        double const cell = featureCellMm(map, map.features[0]);
+        EXPECT_GE(cell, previous) << blocks.size();
+        EXPECT_GE(cell, k_feature_cell_mm) << blocks.size();
+        previous = cell;
+    }
+    EXPECT_GT(previous, k_feature_cell_mm);
+}
+
+TEST(FeatureCellTest, ATiltedBoxGetsTheAreaOfItsBoundsAtLeastTheUntiltedOnes) {
+    StructurePrimitive const flat = box(0, 0, 10000, 12000, 8000, 10000);
+    StructurePrimitive tilted = flat;
+    tilted.yaw_rad = 0.5;
+    tilted.pitch_rad = 0.4;
+    tilted.roll_rad = 0.3;
+    GameMap const flat_map = singleFeatureMap(FeatureLook::k_rock, {flat});
+    GameMap const tilted_map = singleFeatureMap(FeatureLook::k_rock, {tilted});
+    double const flat_cell = featureCellMm(flat_map, flat_map.features[0]);
+    double const tilted_cell = featureCellMm(tilted_map, tilted_map.features[0]);
+    ASSERT_GT(flat_cell, k_feature_cell_mm);
+    EXPECT_GT(tilted_cell, flat_cell);
+    double const expected = std::sqrt(boundsAreaMm2({tilted}) / k_feature_cell_budget);
+    EXPECT_NEAR(tilted_cell, expected, 1e-6 * expected);
+}
+
+TEST(FeatureCellTest, EveryBlockKindCountsItsBoundsArea) {
+    std::vector<StructurePrimitive> blocks;
+    for (NamedBlock const& nb : everyKind()) {
+        StructurePrimitive s = nb.block;
+        // Scaled up so the run is over the budget.
+        s.half_x_mm *= 10;
+        s.half_y_mm *= 10;
+        s.half_z_mm *= 10;
+        s.radius_mm *= 10;
+        s.top_radius_mm *= 10;
+        s.top_inset_neg_x_mm *= 10;
+        s.top_inset_pos_x_mm *= 10;
+        s.top_inset_neg_y_mm *= 10;
+        s.top_inset_pos_y_mm *= 10;
+        blocks.push_back(s);
+    }
+    GameMap const map = singleFeatureMap(FeatureLook::k_crystal, blocks);
+    double const expected = std::sqrt(boundsAreaMm2(blocks) / k_feature_cell_budget);
+    ASSERT_GT(expected, k_feature_cell_mm);
+    EXPECT_NEAR(featureCellMm(map, map.features[0]), expected, 1e-6 * expected);
+}
+
+TEST(FeatureCellTest, IsDeterministic) {
+    GameMap const map = singleFeatureMap(FeatureLook::k_cliff, fourPointCliff());
+    EXPECT_EQ(featureCellMm(map, map.features[0]), featureCellMm(map, map.features[0]));
+}
+
+// --- featureSeatDepthMm and featureMeshBoundMm -------------------------------------------------
+
+TEST(FeatureSeatDepthTest, AtTheFinestCellItIsTheSeatDepthConstant) {
+    EXPECT_EQ(featureSeatDepthMm(k_feature_cell_mm), k_feature_seat_depth_mm);
+    EXPECT_EQ(featureSeatDepthMm(150.0), 80.0);
+}
+
+TEST(FeatureMeshBoundTest, AtTheFinestCellItIsTheBoundConstant) {
+    EXPECT_EQ(featureMeshBoundMm(k_feature_cell_mm), k_feature_mesh_bound_mm);
+    EXPECT_EQ(featureMeshBoundMm(150.0), 162.5);
+}
+
+TEST(FeatureSeatDepthTest, IsMoreThanHalfACellAndLeavesTheBlendInsideTheBound) {
+    for (double const c : {150.0, 151.0, 500.0, 3000.0}) {
+        EXPECT_GT(featureSeatDepthMm(c), c / 2) << c;
+        EXPECT_NEAR(featureSeatDepthMm(c), (c / 2) + 5.0, 1e-9) << c;
+        EXPECT_GT(featureMeshBoundMm(c) - featureSeatDepthMm(c), (25.0 / 64.0) * k_feature_blend_mm)
+            << c;
+    }
+}
+
+TEST(FeatureMeshBoundTest, IsTheCellPlusTwelveAndAHalf) {
+    for (double const c : {150.0, 151.0, 500.0, 3000.0}) {
+        EXPECT_NEAR(featureMeshBoundMm(c), c + 12.5, 1e-9) << c;
+    }
+    EXPECT_NEAR(featureMeshBoundMm(500.0), 512.5, 1e-9);
+    EXPECT_NEAR(featureMeshBoundMm(3000.0), 3012.5, 1e-9);
+}
+
+TEST(FeatureMeshBoundTest, CoversHalfACellBeyondASeatedBottom) {
+    for (double const c : {150.0, 151.0, 500.0, 3000.0}) {
+        EXPECT_GE(featureMeshBoundMm(c), featureSeatDepthMm(c) + (c / 2)) << c;
+    }
 }
 
 // --- featureLights -----------------------------------------------------------------------------
