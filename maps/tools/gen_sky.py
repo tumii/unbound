@@ -97,7 +97,6 @@ SKIES = {
     "ta_drydock": gradient_pixel((70, 110, 180), (190, 200, 210)),
     "ta_bella_omega": gradient_pixel((150, 110, 80), (225, 190, 150)),
     "ta_permafrost": gradient_pixel((150, 170, 200), (225, 232, 240)),
-    "ta_stonehenge": gradient_pixel((110, 120, 135), (170, 178, 190)),
     "ta_sun_star": gradient_pixel((70, 110, 180), (215, 200, 170)),
     "ta_terminus": gradient_pixel((90, 130, 190), (190, 205, 225)),
     "t2_slapdash": gradient_pixel((90, 130, 190), (190, 205, 225)),

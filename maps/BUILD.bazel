@@ -385,8 +385,6 @@ filegroup(
         "ta_permafrost_source/ta_permafrost_layer0.png",
         "ta_raindance_source/ta_raindance.json",
         "ta_raindance_source/ta_raindance_layer0.png",
-        "ta_stonehenge_source/ta_stonehenge.json",
-        "ta_stonehenge_source/ta_stonehenge_layer0.png",
         "ta_sun_star_source/ta_sun_star.json",
         "ta_sun_star_source/ta_sun_star_layer0.png",
         "ta_terminus_source/ta_terminus.json",
@@ -426,7 +424,7 @@ filegroup(
     visibility = ["//maps/tools:__pkg__"],
 )
 
-# The ten converted Tribes: Ascend manifests, for maps/tools' checks over the
+# The nine converted Tribes: Ascend manifests, for maps/tools' checks over the
 # converter's committed output.
 filegroup(
     name = "classic_ta_manifests",
@@ -438,7 +436,6 @@ filegroup(
         "ta_katabatic_source/ta_katabatic.json",
         "ta_permafrost_source/ta_permafrost.json",
         "ta_raindance_source/ta_raindance.json",
-        "ta_stonehenge_source/ta_stonehenge.json",
         "ta_sun_star_source/ta_sun_star.json",
         "ta_terminus_source/ta_terminus.json",
     ],
@@ -804,7 +801,6 @@ filegroup(
         ":ta_katabatic.map.ubd",
         ":ta_permafrost.map.ubd",
         ":ta_raindance.map.ubd",
-        ":ta_stonehenge.map.ubd",
         ":ta_sun_star.map.ubd",
         ":ta_terminus.map.ubd",
     ],

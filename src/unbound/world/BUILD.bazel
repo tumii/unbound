@@ -1077,7 +1077,6 @@ cc_test(
         "//maps:ta_katabatic",
         "//maps:ta_permafrost",
         "//maps:ta_raindance",
-        "//maps:ta_stonehenge",
         "//maps:ta_sun_star",
         "//maps:ta_terminus",
     ],
