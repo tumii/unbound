@@ -308,7 +308,7 @@ filegroup(
     ],
 )
 
-# The 25 two-team manifests whose spawn zones widen_spawn_zones.py governs, with
+# The 35 two-team manifests whose spawn zones widen_spawn_zones.py governs, with
 # each layer-0 PNG its play-area fallback reads, for maps/tools' check over them.
 filegroup(
     name = "widened_spawn_manifests",
@@ -333,24 +333,44 @@ filegroup(
         "raindance_ta_source/raindance_ta_layer0.png",
         "t1_dangerous_crossing_source/t1_dangerous_crossing.json",
         "t1_dangerous_crossing_source/t1_dangerous_crossing_layer0.png",
+        "t1_ice_ridge_source/t1_ice_ridge.json",
+        "t1_ice_ridge_source/t1_ice_ridge_layer0.png",
         "t1_raindance_source/t1_raindance.json",
         "t1_raindance_source/t1_raindance_layer0.png",
         "t1_rollercoaster_source/t1_rollercoaster.json",
         "t1_rollercoaster_source/t1_rollercoaster_layer0.png",
         "t1_scarabrae_source/t1_scarabrae.json",
         "t1_scarabrae_source/t1_scarabrae_layer0.png",
+        "t1_snowblind_source/t1_snowblind.json",
+        "t1_snowblind_source/t1_snowblind_layer0.png",
         "t1_stonehenge_source/t1_stonehenge.json",
         "t1_stonehenge_source/t1_stonehenge_layer0.png",
+        "t2_damnation_source/t2_damnation.json",
+        "t2_damnation_source/t2_damnation_layer0.png",
         "t2_dangerous_crossing_source/t2_dangerous_crossing.json",
         "t2_dangerous_crossing_source/t2_dangerous_crossing_layer0.png",
+        "t2_death_birds_fly_source/t2_death_birds_fly.json",
+        "t2_death_birds_fly_source/t2_death_birds_fly_layer0.png",
+        "t2_desiccator_source/t2_desiccator.json",
+        "t2_desiccator_source/t2_desiccator_layer0.png",
+        "t2_firestorm_source/t2_firestorm.json",
+        "t2_firestorm_source/t2_firestorm_layer0.png",
         "t2_katabatic_source/t2_katabatic.json",
         "t2_katabatic_source/t2_katabatic_layer0.png",
+        "t2_quagmire_source/t2_quagmire.json",
+        "t2_quagmire_source/t2_quagmire_layer0.png",
         "t2_raindance_source/t2_raindance.json",
         "t2_raindance_source/t2_raindance_layer0.png",
+        "t2_reversion_source/t2_reversion.json",
+        "t2_reversion_source/t2_reversion_layer0.png",
         "t2_riverdance_source/t2_riverdance.json",
         "t2_riverdance_source/t2_riverdance_layer0.png",
+        "t2_sanctuary_source/t2_sanctuary.json",
+        "t2_sanctuary_source/t2_sanctuary_layer0.png",
         "t2_scarabrae_source/t2_scarabrae.json",
         "t2_scarabrae_source/t2_scarabrae_layer0.png",
+        "t2_slapdash_source/t2_slapdash.json",
+        "t2_slapdash_source/t2_slapdash_layer0.png",
         "ta_arx_novena_source/ta_arx_novena.json",
         "ta_arx_novena_source/ta_arx_novena_layer0.png",
         "ta_dangerous_crossing_source/ta_dangerous_crossing.json",
@@ -367,7 +387,7 @@ filegroup(
     visibility = ["//maps/tools:__pkg__"],
 )
 
-# The ten converted T1/T2 classic manifests, for maps/tools' checks over the
+# The twenty converted T1/T2 classic manifests, for maps/tools' checks over the
 # converters' committed output.
 filegroup(
     name = "classic_t12_manifests",
@@ -377,11 +397,21 @@ filegroup(
         "t1_rollercoaster_source/t1_rollercoaster.json",
         "t1_stonehenge_source/t1_stonehenge.json",
         "t1_scarabrae_source/t1_scarabrae.json",
+        "t1_ice_ridge_source/t1_ice_ridge.json",
+        "t1_snowblind_source/t1_snowblind.json",
         "t2_dangerous_crossing_source/t2_dangerous_crossing.json",
         "t2_katabatic_source/t2_katabatic.json",
         "t2_raindance_source/t2_raindance.json",
         "t2_riverdance_source/t2_riverdance.json",
         "t2_scarabrae_source/t2_scarabrae.json",
+        "t2_damnation_source/t2_damnation.json",
+        "t2_death_birds_fly_source/t2_death_birds_fly.json",
+        "t2_desiccator_source/t2_desiccator.json",
+        "t2_firestorm_source/t2_firestorm.json",
+        "t2_quagmire_source/t2_quagmire.json",
+        "t2_reversion_source/t2_reversion.json",
+        "t2_sanctuary_source/t2_sanctuary.json",
+        "t2_slapdash_source/t2_slapdash.json",
     ],
     visibility = ["//maps/tools:__pkg__"],
 )
@@ -719,9 +749,11 @@ filegroup(
     name = "classic_t1",
     srcs = [
         ":t1_dangerous_crossing.map.ubd",
+        ":t1_ice_ridge.map.ubd",
         ":t1_raindance.map.ubd",
         ":t1_rollercoaster.map.ubd",
         ":t1_scarabrae.map.ubd",
+        ":t1_snowblind.map.ubd",
         ":t1_stonehenge.map.ubd",
     ],
     visibility = ["//visibility:public"],
@@ -730,11 +762,19 @@ filegroup(
 filegroup(
     name = "classic_t2",
     srcs = [
+        ":t2_damnation.map.ubd",
         ":t2_dangerous_crossing.map.ubd",
+        ":t2_death_birds_fly.map.ubd",
+        ":t2_desiccator.map.ubd",
+        ":t2_firestorm.map.ubd",
         ":t2_katabatic.map.ubd",
+        ":t2_quagmire.map.ubd",
         ":t2_raindance.map.ubd",
+        ":t2_reversion.map.ubd",
         ":t2_riverdance.map.ubd",
+        ":t2_sanctuary.map.ubd",
         ":t2_scarabrae.map.ubd",
+        ":t2_slapdash.map.ubd",
     ],
     visibility = ["//visibility:public"],
 )
