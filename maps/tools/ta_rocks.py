@@ -180,20 +180,19 @@ def place_cover(cover, m, to_manifest_mm):
     in our frame (metres) to manifest [x, y, z] mm.
     \\detail Per box of placed_boxes, in order: kind "box", center_mm = to_manifest_mm(centre),
     half_mm = (s_0 h_0, s_1 h_1, s_2 h_2) x 1000, yaw_deg/pitch_deg/roll_deg = instance_frame(m)'s
-    angles, ground_relative false, every float rounded to three decimals. For every box and every
+    angles (pitch_deg and roll_deg left out when they round to 0, the manifest default, as the
+    map editor writes them), ground_relative false, every float rounded to three decimals. For every box and every
     local point q with |q_k| < 0.999 h_k, the placed box contains world(centre + q) (engine rule
     structureContainsPoint), and a point at local (1.001 h_0, 0, 0) is outside."""
     _scales, angles, _mirrored = instance_frame(m)
     yaw, pitch, roll = (round(a, MM_DECIMALS) for a in angles)
-    return [{
+    tilt = {key: value for key, value in (("pitch_deg", pitch), ("roll_deg", roll)) if value != 0.0}
+    return [dict({
         "kind": "box",
         "center_mm": [round(v, MM_DECIMALS) for v in to_manifest_mm(centre)],
         "half_mm": [round(h * 1000.0, MM_DECIMALS) for h in half],
         "yaw_deg": yaw,
-        "pitch_deg": pitch,
-        "roll_deg": roll,
-        "ground_relative": False,
-    } for centre, _axes, half in placed_boxes(cover, m)]
+    }, **tilt, ground_relative=False) for centre, _axes, half in placed_boxes(cover, m)]
 
 
 def column_top(boxes, x, y):

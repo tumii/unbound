@@ -217,8 +217,8 @@ def _rock_features(rocks, buildings, manifest_xyz):
     overlap with each grown by ROCK_FOOTPRINT_TOLERANCE_M, F's bottom lies below B's and F's top >=
     B's bottom - ROCK_REST_GAP_M; contact_columns of B's column bottoms (_column_bottoms of its
     surface_cells) and F's surface_cells; support_boxes of F's placed cover plus the support
-    blocks F already got from earlier buildings; each support box becomes an untilted box (yaw,
-    pitch and roll 0, ground_relative false), appended to F's blocks in building order. Blocks are
+    blocks F already got from earlier buildings; each support box becomes an untilted box (yaw_deg
+    0, no pitch_deg or roll_deg, ground_relative false), appended to F's blocks in building order. Blocks are
     dicts as place_cover writes."""
     s_max = {}
     for index, _mesh, m, _tris, _lo, _hi in rocks:
@@ -253,8 +253,6 @@ def _rock_features(rocks, buildings, manifest_xyz):
                     "center_mm": manifest_xyz(centre),
                     "half_mm": [_mm(h * 1000.0) for h in half],
                     "yaw_deg": 0.0,
-                    "pitch_deg": 0.0,
-                    "roll_deg": 0.0,
                     "ground_relative": False,
                 })
         look = "cliff" if ta_rocks.CLIFF_RE.search(mesh["name"]) else "rock"
