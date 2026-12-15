@@ -353,6 +353,40 @@ class ColumnTopTest(unittest.TestCase):
         self.assertIsNone(r.column_top(boxes, 11.5, 20.0))
 
 
+class ColumnSpanTest(unittest.TestCase):
+
+    def test_untilted_box_gives_its_bottom_and_top(self):
+        box = untilted((2.0, 2.0, 1.0), (4.0, 6.0, 5.0))
+        z0, z1 = r.column_span(box, 3.0, 4.0)
+        self.assertAlmostEqual(z0, 1.0, delta=EPS)
+        self.assertAlmostEqual(z1, 5.0, delta=EPS)
+
+    def test_line_outside_misses_and_a_face_is_inclusive(self):
+        box = untilted((2.0, 2.0, 1.0), (4.0, 6.0, 5.0))
+        self.assertIsNone(r.column_span(box, 4.5, 4.0))
+        self.assertIsNotNone(r.column_span(box, 4.0, 6.0))
+
+    def test_rolled_box_gives_its_rotated_extent(self):
+        m = instance_matrix(rotation(0, 0, 90), r.ours_to_importer((10.0, 20.0, 5.0)))
+        box = r.placed_boxes([((0.0, 0.0, 0.0), (1.0, 2.0, 3.0))], m)[0]
+        z0, z1 = r.column_span(box, 10.5, 22.5)
+        self.assertAlmostEqual(z0, 3.0, delta=1e-9)
+        self.assertAlmostEqual(z1, 7.0, delta=1e-9)
+        self.assertIsNone(r.column_span(box, 10.0, 23.5))
+
+    def test_pitched_box_spans_the_slant_through_it(self):
+        m = instance_matrix(rotation(0, 45, 0))
+        box = r.placed_boxes([((0.0, 0.0, 0.0), (1.0, 1.0, 1.0))], m)[0]
+        z0, z1 = r.column_span(box, 0.0, 0.0)
+        self.assertAlmostEqual(z1, math.sqrt(2.0), delta=1e-9)
+        self.assertAlmostEqual(z0, -math.sqrt(2.0), delta=1e-9)
+
+    def test_column_top_is_the_largest_span_top(self):
+        boxes = [untilted((0.0, 0.0, 0.0), (4.0, 4.0, 2.0)), untilted((1.0, 1.0, 5.0), (2.0, 2.0, 7.0))]
+        self.assertEqual(r.column_top(boxes, 1.5, 1.5),
+                         max(r.column_span(b, 1.5, 1.5)[1] for b in boxes))
+
+
 class ContactColumnsTest(unittest.TestCase):
 
     def test_rock_cells_up_to_the_rest_gap_under_the_bottom_count(self):

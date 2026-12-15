@@ -1694,6 +1694,41 @@ class CarriedFeaturesTest(unittest.TestCase):
         f = feature(ubox(0.0, 0.0, GAP_MM + 500.0, 5000.0))
         self.assertEqual(m.carried_features([f], [], flat_mm), [])
 
+    def test_feature_wholly_below_the_terrain_is_grounded(self):
+        f = feature(ubox(0.0, 0.0, -5000.0, -3000.0))
+        self.assertEqual(m.carried_features([f], [], flat_mm), [f])
+
+    def test_tilted_block_sunk_into_a_slope_with_its_lowest_corner_downhill_is_grounded(self):
+        def slope(x, _y):
+            return -2.0 * x   # downhill toward +x
+        b = ubox(0.0, 0.0, -500.0, 500.0, pitch_deg=20.0)
+        rot = cp.structure_rotation(0.0, 20.0, 0.0)
+        corners = [[sum(rot[i][k] * q[k] for k in range(3)) for i in range(3)]
+                   for q in [(sx * 2000.0, sy * 2000.0, sz * 500.0)
+                             for sx in (-1, 1) for sy in (-1, 1) for sz in (-1, 1)]]
+        lowest = min(corners, key=lambda c: c[2])
+        self.assertGreater(lowest[0], 0.0)   # the lowest corner lies downhill
+        self.assertGreater(lowest[2] - slope(lowest[0], 0.0), GAP_MM)   # and far over the ground
+        self.assertTrue(any(c[2] < slope(c[0], 0.0) for c in corners))   # sunk uphill
+        f = feature(b)
+        self.assertEqual(m.carried_features([f], [], slope), [f])
+
+    def test_rock_on_a_lower_box_under_a_roof_box_is_carried(self):
+        def deep(_x, _y):
+            return -50000.0
+        rock = feature(ubox(0.0, 0.0, 4000.0, 5500.0))
+        lower = ubox(0.0, 0.0, 0.0, 4000.0 - GAP_MM / 2, half=5000.0)
+        roof = ubox(0.0, 0.0, 6000.0, 7000.0, half=5000.0)
+        self.assertEqual(m.carried_features([rock], [roof, lower], deep), [rock])
+        self.assertEqual(m.carried_features([rock], [roof], deep), [])
+
+    def test_rock_inside_a_box_is_carried(self):
+        def deep(_x, _y):
+            return -50000.0
+        rock = feature(ubox(0.0, 0.0, 2000.0, 3000.0, half=1000.0))
+        self.assertEqual(m.carried_features([rock], [ubox(0.0, 0.0, 0.0, 9000.0, half=5000.0)],
+                                            deep), [rock])
+
     def test_feature_on_a_box_structure_is_kept(self):
         f = feature(ubox(0.0, 0.0, 8000.0, 10000.0))
         under = ubox(0.0, 0.0, 0.0, 8000.0 - GAP_MM + 100.0, half=5000.0)

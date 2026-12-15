@@ -1035,6 +1035,25 @@ class TwinFlagsTest(unittest.TestCase):
                 self.assertEqual(cp.twin_flags(flags, copies), flags)
 
 
+class StructureRotationTest(unittest.TestCase):
+
+    def test_is_rz_ry_rx_of_the_degrees(self):
+        for angles in ((0.0, 0.0, 0.0), (30.0, -20.0, 75.0), (-120.0, 89.0, -10.0)):
+            got = cp.structure_rotation(*angles)
+            want = cp._rotation(*(math.radians(a) for a in angles))
+            for i in range(3):
+                for j in range(3):
+                    self.assertAlmostEqual(got[i][j], want[i][j], delta=1e-12)
+
+    def test_columns_are_the_local_axes(self):
+        rot = cp.structure_rotation(90.0, 0.0, 0.0)   # local x points along map +y
+        for want, i in zip((0.0, 1.0, 0.0), range(3)):
+            self.assertAlmostEqual(rot[i][0], want, delta=1e-12)
+        rot = cp.structure_rotation(0.0, 0.0, 90.0)   # roll: local y points up
+        for want, i in zip((0.0, 0.0, 1.0), range(3)):
+            self.assertAlmostEqual(rot[i][1], want, delta=1e-12)
+
+
 class FlagPadTest(unittest.TestCase):
     """flag_pad: the pad a flag whose floor is the terrain stands on."""
 
