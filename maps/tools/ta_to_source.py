@@ -31,7 +31,7 @@ import sys
 import mesh_fit
 import ta_rocks
 from classic_placement import STRUCTURE_OUTLINE_RGBA
-from classic_placement import (MIN_CLEARED_HEIGHT_MM, clear_flag_headroom, drop_buried,
+from classic_placement import (MIN_CLEARED_HEIGHT_MM, clear_flag_headroom, drop_buried, flag_pad,
                                flag_floor, flag_objectives, place_fitted, quarter_turns)
 from mesh_solid import fit_cylinder, fit_trough, surface_cells, tiled_shell_boxes
 from ta_ride import (CARVE_GROW_M, CARVE_MARGIN_M, TROUGH_RADIUS_M, RideSection, arc_fit,
@@ -1175,6 +1175,7 @@ def _convert(args):
     fitted = drop_buried_twins(fitted, twins, carved_terrain_mm)
     structures = voxel + fitted
     floors_mm = []
+    pads = []
     for team, x, y, z in flags_mm:
         floor = flag_floor(structures, carved_terrain_mm, (x, y, z),
                            below_mm=FLAG_FLOOR_BELOW_MM)
@@ -1183,9 +1184,14 @@ def _convert(args):
                              "below to 0.5 m above it".format(team, x / 1000.0, y / 1000.0,
                                                                z / 1000.0,
                                                                FLAG_FLOOR_BELOW_MM / 1000.0))
+        if floor[1] is None:
+            pad = flag_pad(carved_terrain_mm, x, y)
+            pads.append(pad)
+            floor = (pad["center_mm"][2] + pad["half_mm"][2], pad)
         floors_mm.append((team, x, y, floor[0]))
     cleared_fitted = clear_flag_headroom(fitted, floors_mm, MIN_CLEARED_HEIGHT_MM)
-    cleared = clear_flag_headroom(voxel, floors_mm, MIN_CLEARED_HEIGHT_MM) + cleared_fitted
+    cleared = (clear_flag_headroom(voxel, floors_mm, MIN_CLEARED_HEIGHT_MM) + cleared_fitted
+               + [_rounded(pad) for pad in pads])
     feature_entries = []
     for look, blocks in features:
         kept = clear_flag_headroom(drop_buried(blocks, carved_terrain_mm), floors_mm,
@@ -1305,7 +1311,9 @@ def main(argv=None):
     point under them is dropped (drop_low_patches,
     sampled every half cell; fitted solids are not judged); then each flag stands on its floor
     among all solids: flag_floor with a window from FLAG_FLOOR_BELOW_MM (1.5 m) below to 0.5 m
-    above the bundle's stand, no pedestal, and clear_flag_headroom opens the headroom column over
+    above the bundle's stand, no pedestal; a flag whose floor is the terrain gets a
+    classic_placement.flag_pad (appended to the building solids after headroom, counted in N) and
+    stands on its top; clear_flag_headroom opens the headroom column over
     each floor; the objectives and spawn zones use the floor. After the hole carves, each
     network arc adds the void z_span regions of _trough_carves and each bend those of
     ta_ride.bend_carves, so the terrain inside the ride stays below its ride surface; the carved
