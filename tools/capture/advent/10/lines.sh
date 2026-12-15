@@ -3,12 +3,16 @@
 
 # Builds the footage of advent video 10 points 2 to 4 (the main lines, their alternatives, the main
 # lines in every size): 23 scene_replay scenes in ctf on ubd_stalactite_s and 23 captures under
-# generated/advent/10/. All stand on DEEP's bastion with the shooter at (-32000, 258500).
+# generated/advent/10/. All stand on DEEP's bastion.
 # - s2_<w> (4, w = disc_launcher_m, grenade_launcher_m, chaingun_m, imploder_m): a DEEP medium
-#   "Keeper" leading its aim fires w at a full-health CORE light 8 m south, at (-32000, 250500). The
-#   taps stop before the kill (the grenade launcher's light survives; its last shell flies at 1310).
+#   "Keeper" leading its aim fires w at a full-health CORE light 8 m away. For the disc the Keeper
+#   stands at (-60000, 280500) and the light at (-60000, 288500), its back to the terrace's back wall,
+#   so the first disc slams it into the wall instead of off the bastion; for the others the Keeper
+#   stands at (-32000, 258500) and the light 8 m south at (-32000, 250500). No shot comes after the
+#   kill: the taps end before it, and the chaingun's hold ends on the kill's tick (the grenade
+#   launcher's light survives; its last shell flies at 1310).
 # - s2x_<w> (4, w = disc_launcher_m, shuriken_launcher_m, imploder_m, impaler_m): the same Keeper fires
-#   w at a full-health CORE medium at the same spot until it dies.
+#   w at a full-health CORE medium from (-32000, 258500) at (-32000, 250500) until it dies.
 # - s3_<w> (15, the grid weapons): a DEEP heavy fires w at a full-health CORE medium 15 m south, at
 #   (-32000, 243500) on the serpentine's top, 2 m north of a 34 m drop, for 3 s.
 #
@@ -17,7 +21,7 @@
 # its kill. A moved scene stops the script with "lines: scene <name>: expected '<line>'",
 # "lines: scene <name>: expected <n> hits" or "lines: scene <name>: fire after <ms>".
 #
-# The captures: c2_<w> (recording 0 to 2600) and c2x_<w> (0 to 3000) at 1536x1080 in the Keeper's
+# The captures: c2_<w> (recording 0 to 2900) and c2x_<w> (0 to 3000) at 1536x1080 in the Keeper's
 # first person (track pov) with the keys HUD, and c3_<w> at 1024x720 (0 to 3900) through track s2 with
 # HUD no. With LINES_CHECKS_ONLY=1 the script stops after the checks and captures nothing. SCENES.md
 # lists the scenes, checks, captures and their measured lengths. Each capture opens a hidden window and
@@ -69,8 +73,7 @@ point3=(disc_launcher_s disc_launcher_m disc_launcher_l
     thumper grenade_launcher_s grenade_launcher_m grenade_launcher_l
     pistol chaingun_s chaingun_m chaingun_l
     imploder_xs imploder_s imploder_m imploder_l)
-keeper=(--mode ctf --suit medium --name Keeper --ego-team 2 --slot 2 --spawn-xy -32000,258500 --until 3500
-    --do aim_lead:1@0)
+keeper=(--mode ctf --suit medium --name Keeper --ego-team 2 --slot 2 --until 3500 --do aim_lead:1@0)
 
 for w in "${point2[@]}"; do
     if [[ "$w" == chaingun_m ]]; then
@@ -78,13 +81,17 @@ for w in "${point2[@]}"; do
     else
         mapfile -t fire < <(taps "${point2_last[$w]}")
     fi
-    scene10_run "s2_$w" "${keeper[@]}" --weapons "sword,pistol,$w" "${fire[@]}" \
-        --agent suit=light,team=1,x=-32000,y=250500,yaw=90,name=Runner
+    if [[ "$w" == disc_launcher_m ]]; then
+        spot=(--spawn-xy -60000,280500 --agent suit=light,team=1,x=-60000,y=288500,yaw=-90,name=Runner)
+    else
+        spot=(--spawn-xy -32000,258500 --agent suit=light,team=1,x=-32000,y=250500,yaw=90,name=Runner)
+    fi
+    scene10_run "s2_$w" "${keeper[@]}" --weapons "sword,pistol,$w" "${fire[@]}" "${spot[@]}"
 done
 
 for w in "${alts[@]}"; do
     mapfile -t fire < <(taps "${alts_last[$w]}")
-    scene10_run "s2x_$w" "${keeper[@]}" --weapons "sword,pistol,$w" "${fire[@]}" \
+    scene10_run "s2x_$w" "${keeper[@]}" --spawn-xy -32000,258500 --weapons "sword,pistol,$w" "${fire[@]}" \
         --agent suit=medium,team=1,x=-32000,y=250500,yaw=90,name=Climber
 done
 
@@ -96,10 +103,11 @@ for w in "${point3[@]}"; do
 done
 
 scene10_expect_trace s2_disc_launcher_m "event damage 0 1 37 projectile"
-scene10_expect_trace s2_disc_launcher_m "event damage 0 1 31 projectile"
+scene10_expect_trace s2_disc_launcher_m "event damage 0 1 36 projectile"
+scene10_expect_trace s2_disc_launcher_m "event damage 1 1 223 environment"
 scene10_expect_trace s2_disc_launcher_m "event death 0 1"
 hits_count s2_disc_launcher_m "event damage 0 1 [0-9]* projectile" 2
-scene10_no_fire_after s2_disc_launcher_m 1380
+scene10_no_fire_after s2_disc_launcher_m 1260
 scene10_expect_trace s2_grenade_launcher_m "event explosion 0 0 launcher_grenade -32009 250755 187596"
 scene10_expect_trace s2_grenade_launcher_m "event damage 0 1 155 explosion"
 scene10_no_fire_after s2_grenade_launcher_m 1500
@@ -138,14 +146,14 @@ scene10_expect_trace s3_disc_launcher_l "event damage 0 1 748 explosion"
 scene10_expect_trace s3_grenade_launcher_l "event damage 0 1 188 explosion"
 scene10_expect_trace s3_chaingun_l "event damage 0 1 33 projectile"
 scene10_expect_trace s3_imploder_l "event damage 0 1 52 projectile"
-echo "lines: all forty-three checks pass"
+echo "lines: all forty-four checks pass"
 
 if [[ "${LINES_CHECKS_ONLY:-}" == 1 ]]; then
     exit 0
 fi
 
 for w in "${point2[@]}"; do
-    scene10_capture "c2_$w" "s2_$w" pov 0 2600 keys 1536x1080 config
+    scene10_capture "c2_$w" "s2_$w" pov 0 2900 keys 1536x1080 config
 done
 for w in "${alts[@]}"; do
     scene10_capture "c2x_$w" "s2x_$w" pov 0 3000 keys 1536x1080 config

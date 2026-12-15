@@ -141,7 +141,7 @@
     {
       "split": "c2_disc_launcher_m.mp4",
       "in_ms": 300,
-      "out_ms": 1670,
+      "out_ms": 1550,
       "point": 2,
       "body": [
         "disc: all-rounder"
@@ -160,7 +160,7 @@
     {
       "split": "c2_chaingun_m.mp4",
       "in_ms": 300,
-      "out_ms": 2600,
+      "out_ms": 2790,
       "point": 2,
       "body": [
         "disc: all-rounder",

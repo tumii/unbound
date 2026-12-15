@@ -104,15 +104,15 @@ Extracted with `ffmpeg -ss` (`c1a`–`c1c`) or taken from the capture's frame di
 
 `c1c` deviates from the planned capture window: it ends at rec 6050 (last raw frame 153) instead of 6800. When the light dies, `aim_lead` loses its target and from raw frame 154 the follow camera snaps about 90° to the gangway wall and holds there, so the old window spent its last 0.75 s away from the death. The capture now ends on the kill. For the same reason the second-hit still is at raw 2520 (frame 151, the kill-feed line's first frame, the light still in frame), not 2560.
 
-Stills still to be taken from the new captures, one per first-person capture at its shot, each to show the target drawn in view (the frame is raw ms × 60 / 1000):
+Stills of the first-person captures, one per capture at its shot, each with the target drawn in view (the frame is raw ms × 60 / 1000). Confirmed on the captures: `c1b_fp` raw 1160 (the Climber under the crosshair), `c1c_fp` raw 2340 (the Jumper), `c1d_fp` frame 150 (the capper at the blast).
 
 | capture | raw | should show |
 |---|---|---|
 | `c1a_fp` | 3690 | the mortar's burst far down the gangway at the runners |
 | `c1b_fp` | 1160 | the disc's burst at the climber on the gangway, 24 m ahead |
-| `c1b` | 1160 | the same hit over the Bastion's shoulder |
+| `c1b` | 660 | the same hit over the Bastion's shoulder; the dome shows at frames 44–58 |
 | `c1c_fp` | 2340 | the light ahead and above at the first hit |
-| `c1d_fp` | to be found by stepping, as for `c1d` | the capper in front at the blast |
+| `c1d_fp` | frame 150 | the capper in front at the blast |
 
 No framing fallback was needed: Runner1 is visible at `c1a` raw 3290, the light is in frame at `c1c` raw 2340, and the Bastion hides the capper in neither `c1d` still.
 
@@ -124,8 +124,8 @@ No framing fallback was needed: Runner1 is visible at `c1a` raw 3290, the light 
 
 All scenes stand on the north (DEEP, team 2) bastion with the shooter (agent 0, the viewer) at (−32000, 258500); the target is CORE (team 1, agent 1, yaw 90).
 
-- **Point 2, `s2_<w>`:** a DEEP medium "Keeper" (sword, pistol, `<w>`, slot 2, `--until 3500`, `aim_lead:1@0`) shoots at a full-health CORE light "Runner" 8 m south at (−32000, 250500). `w` is `disc_launcher_m`, `grenade_launcher_m`, `chaingun_m` or `imploder_m`. Fire: `fire` taps every 100 ms from 500 to 1300 (disc), 1400 (grenade launcher, imploder); the chaingun one `fire_hold:2000@500`. 8 m is the closest distance at which the disc does not damage its shooter.
-- **Point 3, `s2x_<w>`:** the same Keeper shoots at a full-health CORE medium "Climber" at the same spot. `w` is `disc_launcher_m`, `shuriken_launcher_m`, `imploder_m` or `impaler_m`; taps every 100 ms from 500 to 2700, 1900, 2600 and 1900.
+- **Point 2, `s2_<w>`:** a DEEP medium "Keeper" (sword, pistol, `<w>`, slot 2, `--until 3500`, `aim_lead:1@0`) shoots at a full-health CORE light "Runner" 8 m away. For the disc the Keeper stands at (−60000, 280500) and the light at (−60000, 288500, z 183330), facing it with its back to the terrace's back wall, so the first disc slams it into the wall instead of throwing it off the bastion (in the open the first disc throws the light about 10 m, off the south edge or 18 m along the terrace). The others stand as the alternatives below: the Keeper at (−32000, 258500), the light 8 m south at (−32000, 250500). `w` is `disc_launcher_m`, `grenade_launcher_m`, `chaingun_m` or `imploder_m`. Fire: `fire` taps every 100 ms from 500 to 1300 (disc), 1400 (grenade launcher, imploder); the chaingun one `fire_hold:2000@500`. 8 m is the closest distance at which the disc does not damage its shooter.
+- **Point 3, `s2x_<w>`:** the same Keeper shoots at a full-health CORE medium "Climber" from (−32000, 258500) at (−32000, 250500). `w` is `disc_launcher_m`, `shuriken_launcher_m`, `imploder_m` or `impaler_m`; taps every 100 ms from 500 to 2700, 1900, 2600 and 1900.
 - **Point 4, `s3_<w>`:** a DEEP heavy "Bastion" (buckler, `<w>`, slot 1, `--until 4000`, `aim_at:1@0`, fire length 3000: taps every 100 ms from 500 to 3400, the chainguns and the pistol one `fire_hold:3000@500`) shoots at a full-health CORE medium "Climber" 15 m south at (−32000, 243500), z 186670, on the serpentine's top, 2 m north of a 34 m drop (y 241.5 m). `w` is one of the 15 grid weapons, row-major (rows disc, grenades, chaingun, imploder; columns side arm, small, medium, large): U (no scene), `disc_launcher_s`, `disc_launcher_m`, `disc_launcher_l`; `thumper`, `grenade_launcher_s`, `grenade_launcher_m`, `grenade_launcher_l`; `pistol`, `chaingun_s`, `chaingun_m`, `chaingun_l`; `imploder_xs`, `imploder_s`, `imploder_m`, `imploder_l`.
 
 No tap of `s2_*` or `s2x_*` comes after its kill: each weapon's next shot after its last kill-relevant one falls after the death (the disc's cooldown after its 1210 shot, the imploder's reload).
@@ -135,7 +135,7 @@ No tap of `s2_*` or `s2x_*` comes after its kill: each weapon's next shot after 
 From the traces of this tree (with the post-kill aim hold).
 
 Point 2:
-- `s2_disc_launcher_m`: fires at 510 and 1210; the first disc hits at 560 (37 + 624), the second at 1380 (31 + 308) and the light dies on it. Two direct hits, no self-damage.
+- `s2_disc_launcher_m`: fires at 510 and 1210; the first disc hits at 560 (37 + 624) and slams the light into the back wall at 590 (223 environment); it bounces about 1.5 m off the wall and stays within 1.4 m of the floor (z at most 184681). The second disc hits at 1260 (36 + 80) and the light dies on it at (−60512, 288668), 8.2 m from the Keeper. Two direct hits, no self-damage.
 - `s2_grenade_launcher_m`: shells at 510, 910 and 1310 hit at 610, 1060 and 1540 (4 + 155 each); the light survives. No shot after 1500.
 - `s2_chaingun_m`: fires from 1000, 33 per round (the last 32); the light dies at 2500 after 31 hits. The hold's last round fires on the death's tick (2500), none after.
 - `s2_imploder_m`: fires at 510, 710, 910 and 1110 (52, 52, 52, 51); implosions at 1070 (300) and 1270 (299), and the third at 1470 (194) kills the light.
@@ -165,10 +165,11 @@ Before any capture each trace must hold these lines, exactly as in `lines.sh`; a
 | scene | check |
 |---|---|
 | `s2_disc_launcher_m` | `event damage 0 1 37 projectile` |
-| `s2_disc_launcher_m` | `event damage 0 1 31 projectile` |
+| `s2_disc_launcher_m` | `event damage 0 1 36 projectile` |
+| `s2_disc_launcher_m` | `event damage 1 1 223 environment` |
 | `s2_disc_launcher_m` | `event death 0 1` |
 | `s2_disc_launcher_m` | 2 projectile hits |
-| `s2_disc_launcher_m` | no fire after 1380 |
+| `s2_disc_launcher_m` | no fire after 1260 |
 | `s2_grenade_launcher_m` | `event explosion 0 0 launcher_grenade -32009 250755 187596` |
 | `s2_grenade_launcher_m` | `event damage 0 1 155 explosion` |
 | `s2_grenade_launcher_m` | no fire after 1500 |
@@ -208,7 +209,7 @@ Before any capture each trace must hold these lines, exactly as in `lines.sh`; a
 | `s3_chaingun_l` | `event damage 0 1 33 projectile` |
 | `s3_imploder_l` | `event damage 0 1 52 projectile` |
 
-All forty-three pass.
+All forty-four pass.
 
 ## Captures
 
@@ -216,7 +217,7 @@ All use config dir `generated/advent/10/config`, recording ms from 0.
 
 | names | scenes | track | HUD | size | to (recording ms) | raw length |
 |---|---|---|---|---|---|---|
-| `c2_<w>` (4) | `s2_<w>` | `pov` | `keys` | 1536x1080 | 2600 | expected 2.617 s |
+| `c2_<w>` (4) | `s2_<w>` | `pov` | `keys` | 1536x1080 | 2900 | expected 2.917 s |
 | `c2x_<w>` (4) | `s2x_<w>` | `pov` | `keys` | 1536x1080 | 3000 | expected 3.017 s |
 | `c3_<w>` (15) | `s3_<w>` | `s2` | `no` | 1024x720 | 3900 | 3.917 s (235 frames at 60 fps) |
 
@@ -224,13 +225,13 @@ All use config dir `generated/advent/10/config`, recording ms from 0.
 
 ## Spans
 
-Capture raw ms = scene ms − 10. Point 2 splits end about 300 ms after the kill; the chaingun's at the capture's end (its kill is at raw 2490). Point 3 grids play both tiles from `in_ms` 300 for `duration_ms`, covering the slower kill; the disc pair ends 280 ms after the disc's kill so that it fits the 3017 ms capture. These are derived from the traces and not yet checked on the captures.
+Capture raw ms = scene ms − 10. Point 2 splits end about 300 ms after the kill. Point 3 grids play both tiles from `in_ms` 300 for `duration_ms`, covering the slower kill; the disc pair ends 280 ms after the disc's kill so that it fits the 3017 ms capture. These are derived from the traces and not yet checked on the captures.
 
 | tiles | in_ms | out_ms or duration_ms | why |
 |---|---|---|---|
-| `c2_disc_launcher_m` | 300 | out 1670 | the kill on the second hit at 1370 |
+| `c2_disc_launcher_m` | 300 | out 1550 | the kill on the second hit at 1250 |
 | `c2_grenade_launcher_m` | 300 | out 1500 | the second burst at 1050; the light survives |
-| `c2_chaingun_m` | 300 | out 2600 | the kill at 2490 |
+| `c2_chaingun_m` | 300 | out 2790 | the kill at 2490 |
 | `c2_imploder_m` | 300 | out 1760 | the kill at 1460 |
 | `c2x_disc_launcher_m`, `c2x_shuriken_launcher_m` | 300 | duration 2700 | the disc's kill at 2720 (the shuriken's at 1950) |
 | `c2x_imploder_m`, `c2x_impaler_m` | 300 | duration 2660 | the imploder's kill at 2660 (the impaler's at 1960) |
@@ -358,7 +359,7 @@ The first `c4c` used the `s4bc` track, which faced the boom blaster's shot head-
 - Point 5 (segments 18–20): `c4a`–`c4c`, bodies "railgun (arm only)", then "revolver (side arm)", "shotgun (side arm)", then "mortar (large)", "boom blaster (large)"; the note "slugs regrow" on segment 18.
 - Point 6 (segments 21–23): `c5_merc`, `c5_core`, `c5_deep` (100–3000), each with "light: side arm, small", "medium: + medium", "heavy: + large".
 - Summary rows: "categories", "main lines", "unique weapons", "slots (light)", "slots (medium)", "slots (heavy)".
-- Expected length: 2000 + 1500 + 57056 + 7000 + 4000 − 9 x 300 = 68856 ms (`lesson.expected_length_ms` over this `lesson.json` gives the same).
+- Expected length: 2000 + 1500 + 57126 + 7000 + 4000 − 9 x 300 = 68926 ms (`lesson.expected_length_ms` over this `lesson.json` gives the same). The cut before the disc re-staging and the longer chaingun span measured 68855 ms against an expected 68856.
 - `python3 tools/capture/advent/lesson.py 10 --dry-run` passes its load checks; until the new captures exist it stops with `lesson: missing ...` (exit 3) for each.
 - Render, from the main checkout after `cats.sh`, `lines.sh` and `orbits.sh` have run:
 

@@ -7,7 +7,8 @@
 # - s1a (large): the mortar, fired east down the gangway at 760, bursts at 3700 beside two lights
 #   coming up the ramp and kills both.
 # - s1b (medium): from the terrace's back at (30000, 270000) the disc launcher M hits a medium walking
-#   west along the gangway at about 2670, 24 m out; the medium survives and is thrown.
+#   west along the gangway at about 2670, 24 m out; the medium survives, is shoved along the gangway
+#   floor and walks on.
 # - s1c (small): a light at 60 % armour jumps, jets and thumps itself up the cliff; two impaler S
 #   rounds hit it at 5850 and 6070 and kill it in mid-air in front of the terrace edge.
 # - s1d (side arm): a capper at 40 % armour and no shield comes in fast from behind; the Bastion
