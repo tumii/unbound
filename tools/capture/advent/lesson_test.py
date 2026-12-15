@@ -241,7 +241,7 @@ class LoadLessonTest(LoadLessonCase):
                 data = valid_lesson()
                 data["segments"].append(grid_segment(tiles=[dict(tile) for _ in range(count)]))
                 self.assertEqual(self.error(data),
-                                 "segments[1]: grid must be a list of 4, 9 or 16 tiles")
+                                 "segments[1]: grid must be a list of 2, 4, 9 or 16 tiles")
 
     def test_tile_neither_u_nor_object(self):
         for bad in ("u", "X", 3, None, ["a.mp4"]):
@@ -361,7 +361,7 @@ class LoadLessonTest(LoadLessonCase):
 
     def test_texts_must_be_printable_ascii_and_not_only_spaces(self):
         msg = "must be a non-empty string of printable ASCII, not only spaces"
-        field_msg = "must be a text or a list of 1 to 6 lines"
+        field_msg = "must be a text or a list of 1 to 6 lines, blank lines only between texts"
         cases = (
             (lambda d: d.update(title="   "), "lesson: title", msg),
             (lambda d: d.update(kicker="caf\u00e9"), "lesson: kicker", msg),
@@ -415,7 +415,7 @@ class LoadLessonTest(LoadLessonCase):
         )
 
 
-    FIELD = "must be a text or a list of 1 to 6 lines"
+    FIELD = "must be a text or a list of 1 to 6 lines, blank lines only between texts"
 
     def seg(self, **fields):
         return self.mutated(lambda d: d["segments"][0].update(**fields))

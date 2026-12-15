@@ -1,6 +1,6 @@
 # Advent learning videos
 
-`lesson.py` turns a lesson file and its captures into a learning video: logo, a three-line title card, scenes in a split view or a grid of 2 × 2, 3 × 3 or 4 × 4 tiles with an info column on the right, design-note cards, a summary card, an optional coda of design-note cards and the ad card.
+`lesson.py` turns a lesson file and its captures into a learning video: logo, a three-line title card, scenes in a split view or a grid of 2 × 1, 2 × 2, 3 × 3 or 4 × 4 tiles with an info column on the right, design-note cards, a summary card, an optional coda of design-note cards and the ad card.
 
 ```sh
 python3 tools/capture/advent/lesson.py NN [--sections DIR] [--work DIR] [--out FILE] [--dry-run]
@@ -28,7 +28,7 @@ python3 tools/capture/advent/lesson.py NN [--sections DIR] [--work DIR] [--out F
   "segments": [
     {"split": "hover.mp4", "in_ms": 0, "out_ms": 4000, "point": 1,
      "body": "higher for the same thrust near the floor", "note": "optional"},
-    {"grid": ["U", {"file": "a.mp4", "in_ms": 500}, "... 4, 9 or 16 tiles, row-major"],
+    {"grid": ["U", {"file": "a.mp4", "in_ms": 500}, "... 2, 4, 9 or 16 tiles, row-major"],
      "duration_ms": 3000, "point": 1, "body": "everyone does it"}
   ],
   "summary_ms": 4000,
@@ -44,12 +44,12 @@ python3 tools/capture/advent/lesson.py NN [--sections DIR] [--work DIR] [--out F
 - `points`: 1 to 6 keywords; a segment's `point` (1-based) picks its keyword and its counter `point / N`.
 - `segments`: each has exactly one of
   - `split`: a capture file, played over `[in_ms, out_ms)`;
-  - `grid`: 4, 9 or 16 tiles, each `"U"` (the logo's U, still) or `{"file", "in_ms", "still"?}` (plays `[in_ms, in_ms + duration_ms)`);
+  - `grid`: 2, 4, 9 or 16 tiles, each `"U"` (the logo's U, still) or `{"file", "in_ms", "still"?}` (plays `[in_ms, in_ms + duration_ms)`);
   - `still` (a tile's optional boolean, default false): the tile shows the one frame at its `in_ms` for the whole segment, played span and hold, and needs only that frame of its capture. To continue a tile that played in the previous segment, set its still's `in_ms` to the previous `in_ms + duration_ms - 17` (17 ms is one frame at 60 fps); the composer does not check it. A design segment's `left` and `right` take no `still`;
   - `design`: a design-note card (see "Design segments"), which takes no `point`, `body`, `note`, `marks`, `pointers`, `boxes` or `spotlights`.
 
   A split or grid has `point`, `body` and an optional `note` for the info panel; every kind has an optional `hold_ms`.
-- `body` and `note` are each a text, wrapped to the panel, or a list of 1 to 6 texts, each drawn as one line in order and never wrapped; a listed line wider than 328 px is refused.
+- `body` and `note` are each a text, wrapped to the panel, or a list of 1 to 6 entries, each a text drawn as one line in order and never wrapped, or exactly `""`, a blank line that takes a line's place and draws nothing; the first and the last entry must be texts, and a listed text wider than 328 px is refused.
 - `hold_ms` (integer, at least 0, default 0): after the played span the segment shows its last played frame for `hold_ms` more, with the panel and silence; a grid holds each tile's own last frame. The capture only needs to cover the played span.
 - `marks` (split only, optional): a list of speed marks `{"from_ms", "to_ms", "kind", "label"}`, times in the capture's clock with `in_ms <= from_ms < to_ms <= out_ms`, each starting at or after the previous one's `to_ms`; `kind` is `fast` (two right-pointing triangles, fast-forward) or `slow` (a triangle and a bar, step); `label` is a text of at most 6 characters, e.g. `x2`, `x0.5`. While the played capture time is in `[from_ms, to_ms)` the mark shows in the video area's top-right corner; the hold never shows one.
 - `pointers` (split only, optional): 1 to 2 arrows in the info column, see "Pointers".
@@ -137,7 +137,7 @@ Design card (1920 × 1080, black). The top half is `design_<k>.png` (1920 × 540
 
 Line 0's baseline is 170; each later line's baseline is the previous one plus 64 before a level-0 line, plus 54 before a level-1 line. The heading uses the panel's plain font, not the logo lettering. The bottom half holds `left` in the cell (0, 540) and `right` in (960, 540), each fitted to 956 × 536 and centred in its 960 × 540 cell, so a 2 px black border surrounds each clip. The hold shows each clip's own last frame.
 
-Split: the capture scaled to fit 1536 × 1080 keeping its aspect, centred on black. Grid: n = 2, 3 or 4 columns and rows for 4, 9 or 16 tiles; a cell is 1536 / n by 1080 / n (768 × 540, 512 × 360, 384 × 270), tile i sits in cell (i mod n, i div n) at (cell width · column, cell height · row), its content fitted to the cell minus 4 px in each direction (764 × 536, 508 × 356, 380 × 266) and centred, so a 2 px black border separates the tiles. A `"U"` tile is `make_title.py U --tagline "" --size 4096x2880`, cropped around the glyph so the U fills about 80 % of the tile's height. A split takes its capture's audio, a grid that of its first file tile, row-major, that is not a `still`; silence without an audio stream or without such a tile.
+Split: the capture scaled to fit 1536 × 1080 keeping its aspect, centred on black. Grid: 2 × 1, 2 × 2, 3 × 3 or 4 × 4 columns and rows for 2, 4, 9 or 16 tiles; a cell is 1536 / columns by 1080 / rows (768 × 1080, 768 × 540, 512 × 360, 384 × 270), tile i sits in cell (i mod columns, i div columns) at (cell width · column, cell height · row), its content fitted to the cell minus 4 px in each direction (764 × 1076, 764 × 536, 508 × 356, 380 × 266; a 1536 × 1080 capture in the 2-tile grid becomes 764 × 537, centred vertically with black above and below) and centred, so a 2 px black border separates the tiles. A `"U"` tile is `make_title.py U --tagline "" --size 4096x2880`, cropped around the glyph so the U fills about 80 % of the tile's height. A split takes its capture's audio, a grid that of its first file tile, row-major, that is not a `still`; silence without an audio stream or without such a tile.
 
 ## Order and length
 

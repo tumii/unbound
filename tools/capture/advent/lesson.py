@@ -78,7 +78,7 @@ SUMMARY_SPAN = 660
 SUMMARY_KEY = {"x": 200, "px": 48, "width": 520, "chars": 19}
 SUMMARY_BODY = {"x": 760, "px": 38, "width": 1000, "chars": 52}
 RULE = {"x": 160, "width": 1600, "height": 2, "colour": "#303840"}
-GRID_COUNTS = (4, 9, 16)
+GRID_COUNTS = (2, 4, 9, 16)
 STILL_MS = 17
 # The U tile is make_title's "U" card at U_TILE_SIZE, cropped to the window U_CROP (shares of the
 # card's height: width, height, centre y; centred in x) before it is fitted to the tile. On the
@@ -203,17 +203,21 @@ def _require(ok, where, key, what):
 
 
 def _check_field(segment, where, key, style):
-    r"""\brief Checks segment[key] (body or note) is a text or a list of 1..LINE_LIMIT texts each
-    no wider than PANEL_TEXT_W at style's size, regular; raises LessonError otherwise."""
+    r"""\brief Checks segment[key] (body or note) is a text or a list of 1..LINE_LIMIT entries,
+    each a text no wider than PANEL_TEXT_W at style's size, regular, or exactly "" (a blank
+    line), the first and the last a text; raises LessonError otherwise."""
     value = segment[key]
     if isinstance(value, list):
-        _require(1 <= len(value) <= LINE_LIMIT and all(_text(line) for line in value), where,
-                 key, f"a text or a list of 1 to {LINE_LIMIT} lines")
+        _require(1 <= len(value) <= LINE_LIMIT
+                 and all(line == "" or _text(line) for line in value)
+                 and _text(value[0]) and _text(value[-1]), where, key,
+                 f"a text or a list of 1 to {LINE_LIMIT} lines, blank lines only between texts")
         for j, line in enumerate(value):
-            if text_width(line, style["px"], False) > PANEL_TEXT_W:
+            if line != "" and text_width(line, style["px"], False) > PANEL_TEXT_W:
                 raise LessonError(f"{where}: {key} line {j} is wider than {PANEL_TEXT_W} px")
     else:
-        _require(_text(value), where, key, f"a text or a list of 1 to {LINE_LIMIT} lines")
+        _require(_text(value), where, key,
+                 f"a text or a list of 1 to {LINE_LIMIT} lines, blank lines only between texts")
 
 
 def _check_marks(segment, where):
@@ -354,24 +358,26 @@ def _design_accent_x(text, level):
 
 
 def _grid_size(count):
-    n = {4: 2, 9: 3, 16: 4}[count]
-    return n, 1536 // n, 1080 // n
+    r"""\brief (cols, rows, cell_w, cell_h) of a `count`-tile grid, count in GRID_COUNTS."""
+    cols, rows = {2: (2, 1), 4: (2, 2), 9: (3, 3), 16: (4, 4)}[count]
+    return cols, rows, 1536 // cols, 1080 // rows
 
 
 def grid_tile_rects(count):
     r"""\brief The content box (x, y, w, h) of every tile of a `count`-tile grid in the
     1920x1080 frame, row-major.
-    \pre count is 4, 9 or 16; any other value (including a bool) raises ValueError.
-    \detail n = 2, 3, 4 for count 4, 9, 16; cell_w = 1536 // n, cell_h = 1080 // n; tile i has
-    x = cell_w * (i % n) + 2, y = cell_h * (i // n) + 2, w = cell_w - 4, h = cell_h - 4.
-    So 4 -> 764 x 536 boxes, 9 -> 508 x 356 (the 3 x 3 layout of LESSON.md), 16 -> 380 x 266.
+    \pre count is 2, 4, 9 or 16; any other value (including a bool) raises ValueError.
+    \detail (cols, rows) = (2, 1), (2, 2), (3, 3), (4, 4) for count 2, 4, 9, 16;
+    cell_w = 1536 // cols, cell_h = 1080 // rows; tile i has x = cell_w * (i % cols) + 2,
+    y = cell_h * (i // cols) + 2, w = cell_w - 4, h = cell_h - 4. So 2 -> 764 x 1076 boxes side
+    by side, 4 -> 764 x 536, 9 -> 508 x 356 (the 3 x 3 layout of LESSON.md), 16 -> 380 x 266.
     The boxes lie inside the 1536 x 1080 video area, do not overlap, and are separated by 4 px
     of black (2 px each side of a cell edge). A tile's content is fitted into its box keeping
     its aspect and centred; the rest of the box is black."""
     if isinstance(count, bool) or count not in GRID_COUNTS:
-        raise ValueError(f"grid_tile_rects: count must be 4, 9 or 16, got {count!r}")
-    n, cell_w, cell_h = _grid_size(count)
-    return [(cell_w * (i % n) + 2, cell_h * (i // n) + 2, cell_w - 4, cell_h - 4)
+        raise ValueError(f"grid_tile_rects: count must be 2, 4, 9 or 16, got {count!r}")
+    cols, _, cell_w, cell_h = _grid_size(count)
+    return [(cell_w * (i % cols) + 2, cell_h * (i // cols) + 2, cell_w - 4, cell_h - 4)
             for i in range(count)]
 
 
@@ -463,7 +469,7 @@ def _check_segment(segment, where, points):
         _keys(segment, where, ("grid", "duration_ms", *common), ("note", "hold_ms"))
         grid = segment["grid"]
         _require(isinstance(grid, list) and len(grid) in GRID_COUNTS, where, "grid",
-                 "a list of 4, 9 or 16 tiles")
+                 "a list of 2, 4, 9 or 16 tiles")
         for j, tile in enumerate(grid):
             tile_where = f"{where}.grid[{j}]"
             if tile == "U":
@@ -548,10 +554,10 @@ def load_lesson(path, point_limit=POINT_LIMIT):
                             "label": text of at most 6 characters},
          "pointers"?: list, "boxes"?: list (below)}
       or {"design": ..., "left": ..., "right": ..., "duration_ms": ..., "hold_ms"?: ...} (below)
-      or {"grid": list of 4, 9 or 16 entries, each "U" or {"file": file, "in_ms": int >= 0,
+      or {"grid": list of 2, 4, 9 or 16 entries, each "U" or {"file": file, "in_ms": int >= 0,
           "still"?: bool}, "duration_ms": int > 0, "point": ..., "body": ..., "note"?: ..., "hold_ms"?: ...}
-          (a grid takes no "marks": the unknown-key message; a grid that is not a list of 4, 9
-          or 16 tiles gives "<where>: grid must be a list of 4, 9 or 16 tiles"; a tile's "still"
+          (a grid takes no "marks": the unknown-key message; a grid that is not a list of 2, 4,
+          9 or 16 tiles gives "<where>: grid must be a list of 2, 4, 9 or 16 tiles"; a tile's "still"
           that is not a bool gives "<where>.grid[<j>]: still must be true or false", after
           in_ms; a design side with "still" gives "<where>.left: unknown key 'still'", or
           right),
@@ -563,9 +569,12 @@ def load_lesson(path, point_limit=POINT_LIMIT):
     A text is a str of printable ASCII characters (space to '~') with at least one that is not a
     space; anything else gives "<where>: <key> must be a non-empty string of printable ASCII, not
     only spaces" ("lesson: points must be a list of 1 to <point_limit> texts" for points).
-    Lines are a list of 1..6 texts, each drawn as one panel line, in order, never wrapped; a
-    body or note that is neither a text nor such a list (a list entry that is not a text
-    counts) gives "<where>: <key> must be a text or a list of 1 to 6 lines", and a line whose
+    Lines are a list of 1..6 entries, each a text drawn as one panel line, in order, never
+    wrapped, or exactly "" (a blank line that takes a line's place and draws nothing), the first
+    and the last a text; a body or note that is neither a text nor such a list (a list entry
+    that is neither a text nor "" counts, and so does a blank first or last entry) gives
+    "<where>: <key> must be a text or a list of 1 to 6 lines, blank lines only between texts",
+    and a text line whose
     text_width (regular, at the field's size: body 30 px, note 26 px) exceeds 328 px gives
     "<where>: <key> line <j> is wider than 328 px" (j 0-based). hold_ms that is not an int >= 0
     gives "<where>: hold_ms must be a non-negative integer". Marks: "<where>: marks must be a
@@ -716,7 +725,8 @@ def panel_svg(point, count, keyword, body, note, pointers=()):
     42 px pitch); the note, when not None, wrapped at 26 px in #b0b8c0 (first baseline 72 below
     the last body baseline, 36 px pitch). A text body or note is wrapped by wrap_text at
     328 px (measured by text_width with the Noto Sans advances); a list body or note is drawn
-    one <text> per entry, in list order, never wrapped, at the same places wrapped lines take.
+    one <text> per entry, in list order, never wrapped, at the same places wrapped lines take; a ""
+    entry takes its line's place and pitch and emits no <text>.
     All lines at x 28, font-family sans-serif, in that order.
     Then, for each pointer {"y", "text"} of `pointers` in order: a #8fd6a0 <polygon> with the
     points (0, y), (14, y - 8), (14, y + 8), a 2 px #8fd6a0 <line> from (0, y) to (36, y), and
@@ -725,6 +735,8 @@ def panel_svg(point, count, keyword, body, note, pointers=()):
     \pre the texts and pointers passed load_lesson's checks. Pure."""
     parts = [_svg_text(PANEL_X, COUNTER["baseline"], COUNTER, False, f"{point} / {count}")]
     for style, bold, line, y in _panel_lines(keyword, body, note, "panel"):
+        if line == "":
+            continue
         parts.append(_svg_text(PANEL_X, y, style, bold, line))
     p = POINTER
     for pointer in pointers:
@@ -1029,7 +1041,7 @@ def _segment_command(segment, sections, panel, u_tile, marks, audio_file, audio_
     None; the source audio is cut to the played span and padded with silence to played +
     hold_ms, so the hold is silent; the played span is cut, then its last frame (each tile's own) is
     cloned for hold_ms plus 1 s and the result trimmed to played + hold_ms, so the hold shows the
-    last played frame and the file is never shorter than the segment. A grid of 4, 9 or 16 tiles
+    last played frame and the file is never shorter than the segment. A grid of 2, 4, 9 or 16 tiles
     is laid out 2 x 2, 3 x 3 or 4 x 4 (xstack, each tile fitted to its grid_tile_rects box and
     padded to its cell); a tile with "still" is its capture's frame at in_ms (the first frame
     of trim=start=in_ms) cloned for the whole segment length instead of played and held. `marks` are the mark PNG
@@ -1059,7 +1071,7 @@ def _segment_command(segment, sections, panel, u_tile, marks, audio_file, audio_
         names = []
         audio_index = None
         count = len(segment["grid"])
-        n, cell_w, cell_h = _grid_size(count)
+        cols, _, cell_w, cell_h = _grid_size(count)
         box_w, box_h = cell_w - 4, cell_h - 4
         for i, tile in enumerate(segment["grid"]):
             end = pad
@@ -1082,7 +1094,7 @@ def _segment_command(segment, sections, panel, u_tile, marks, audio_file, audio_
                            f"pad={cell_w}:{cell_h}:(ow-iw)/2:(oh-ih)/2:black,"
                            f"{end}[t{i}]")
             names.append(f"[t{i}]")
-        layout = "|".join(f"{cell_w * (i % n)}_{cell_h * (i // n)}" for i in range(count))
+        layout = "|".join(f"{cell_w * (i % cols)}_{cell_h * (i // cols)}" for i in range(count))
         filters.append(f"{''.join(names)}xstack=inputs={count}:layout={layout}[area]")
         video_inputs = count
     inputs += ["-loop", "1", "-i", str(panel)]
