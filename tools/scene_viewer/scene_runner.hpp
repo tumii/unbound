@@ -125,6 +125,12 @@ struct SceneSetup {
 [[nodiscard]] SceneSetup buildSceneSetup(SceneScript const& script, GameMap const& base_map,
                                          GameConfig const& config);
 
+/// \brief Pitch half-band, in angle quanta (10 degrees), inside which a held aim keeps its pitch.
+///   Engineering choice.
+inline constexpr std::int16_t k_scene_aim_hold_pitch_band = 1820;
+/// \brief Time constant, ms, of a held aim's pitch easing toward the band. Engineering choice.
+inline constexpr std::int64_t k_scene_aim_hold_level_ms = 300;
+
 /// \brief The `WorldInput` for `tick`: `world.agents.size()` entries, entry `k` for the agent at
 ///   index `k` of `world.agents` (looked up by `agent_id` into `script.agents`; an agent id with
 ///   no spec -- never the case for a scene built by `buildSceneSetup` -- gets a default input).
@@ -136,7 +142,7 @@ struct SceneSetup {
 ///   whatever `inputForTick` itself already resolved from a scripted `look`), unless
 ///   `aimPointForTick` has a value, which is consulted first: then `aim_target` is that point
 ///   rounded to whole mm, `view_yaw`/`view_pitch` as `inputForTick` gave them, whatever an earlier
-///   `aim_at` names. A winning `aim_at` on an absent agent takes the look-ray rule. The facing
+///   `aim_at` names. The facing
 ///   convention, with `(dx, dy, dz)` the target point minus `eyePoint(agent)` (mm, as doubles):
 ///   `view_yaw = yawToQuantum(atan2(dy, dx))`, `view_pitch = pitchToQuantum(atan2(dz, hypot(dx,
 ///   dy)))` -- `common/angle.hpp`'s own quantization, the same pair
@@ -157,8 +163,17 @@ struct SceneSetup {
 ///   overriding a scripted `laser` hold and the `script.laser` rule: one press on the next tick
 ///   the key is up, which switches a guided agent to unguided (`AgentLook::guided` cleared) so the
 ///   game's ballistic aim no longer re-aims the round onto the laser mark; from then on the gate is
-///   false and no more taps happen, and the latch outlives slot switches. A winning `aim_lead`
-///   whose target is dead or absent takes the look-ray rule, as `aim_at` does.
+///   false and no more taps happen, and the latch outlives slot switches. Held aim: when the
+///   winning aim action (`aimLeadForTick` or `aimAtTargetForTick` has a value) names an agent
+///   absent from `world.agents` (dead and pruned, or never spawned), the entry keeps the acting
+///   agent's own current view instead of the look ray of the scripted `look`: `view_yaw =
+///   agent.live.look.view_yaw`; with `p0 = agent.live.look.view_pitch`, `b =
+///   k_scene_aim_hold_pitch_band` and `α = 10 / (k_scene_aim_hold_level_ms + 10)`, `view_pitch =
+///   p0 + llround(α (clamp(p0, -b, b) - p0))`, so a pitch with `|p0| <= b` is kept exactly and a
+///   steeper one moves toward the nearer band edge by α of its excess per tick, never crossing
+///   it; `aim_target = aimTargetFor(agent, view_yaw, view_pitch)`. A later scripted `look` does
+///   not override a held aim, just as it never overrides a live `aim_at`. `controls.laser_held`
+///   follows the `script.laser` rule only. An `aim_point` that wins is unaffected.
 /// \pre `world.agents` non-empty.
 [[nodiscard]] WorldInput sceneInputsForTick(SceneScript const& script, WorldState const& world,
                                             std::int64_t tick);
