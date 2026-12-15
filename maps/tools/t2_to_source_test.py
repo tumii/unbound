@@ -786,6 +786,62 @@ def _footprint_holds(box, x, y):
     return abs(u) <= box["half_mm"][0] + 1.0 and abs(v) <= box["half_mm"][1] + 1.0
 
 
+class HoleCarveThroughTest(unittest.TestCase):
+
+    TERRAIN = 10000.0
+    Z_MAX = 50000.0
+
+    def _carve(self, boxes, carve_through):
+        return m.hole_carve((1000.0, -2000.0), 8000.0, boxes, self.TERRAIN, self.Z_MAX,
+                            carve_through=carve_through)
+
+    def test_one_straddling_box_carves_down_to_its_bottom(self):
+        boxes = [_zbox(0.0, 0.0, 5000.0, 12000.0)]
+        region = self._carve(boxes, True)
+        self.assertIsNotNone(region)
+        self.assertAlmostEqual(region["z_min_mm"], 5000.0)
+        self.assertEqual(region["z_max_mm"], self.Z_MAX)
+        self.assertIsNone(self._carve(boxes, False))
+        self.assertIsNone(m.hole_carve((1000.0, -2000.0), 8000.0, boxes, self.TERRAIN, self.Z_MAX))
+
+    def test_two_straddling_boxes_carve_to_the_lower_bottom(self):
+        boxes = [_zbox(0.0, 0.0, 5000.0, 12000.0), _zbox(500.0, 0.0, 3000.0, 11000.0)]
+        self.assertAlmostEqual(self._carve(boxes, True)["z_min_mm"], 3000.0)
+
+    def test_box_wholly_below_does_not_set_the_through_floor(self):
+        boxes = [_zbox(0.0, 0.0, 6000.0, 12000.0), _zbox(0.0, 0.0, 0.0, 4000.0)]
+        self.assertAlmostEqual(self._carve(boxes, True)["z_min_mm"], 6000.0)
+
+    def test_shallow_straddling_box_still_carves(self):
+        bottom = self.TERRAIN - 100.0
+        region = self._carve([_zbox(0.0, 0.0, bottom, 12000.0)], True)
+        self.assertIsNotNone(region)
+        self.assertAlmostEqual(region["z_min_mm"], bottom)
+
+    def test_no_holder_gives_none_with_either_flag(self):
+        for boxes in ([], [_zbox(50000.0, 0.0, 5000.0, 12000.0)]):
+            for flag in (False, True):
+                self.assertIsNone(self._carve(boxes, flag))
+
+    def test_without_a_straddling_holder_the_flag_changes_nothing(self):
+        deep = self.TERRAIN - (m.HOLE_MIN_DEPTH_M * 1000.0 + 10.0)
+        shallow = self.TERRAIN - (m.HOLE_MIN_DEPTH_M * 1000.0 - 10.0)
+        for top in (deep, shallow):
+            boxes = [_zbox(0.0, 0.0, 0.0, top), _zbox(0.0, 0.0, 14000.0, 20000.0)]
+            self.assertEqual(self._carve(boxes, True), self._carve(boxes, False))
+        self.assertIsNotNone(self._carve([_zbox(0.0, 0.0, 0.0, deep)], True))
+        self.assertIsNone(self._carve([_zbox(0.0, 0.0, 0.0, shallow)], True))
+
+    def test_through_region_has_the_documented_shape(self):
+        region = self._carve([_zbox(0.0, 0.0, 5000.0, 12000.0)], True)
+        self.assertEqual(set(region), {"shape", "points_mm", "sign", "extent", "base_layer",
+                                       "z_min_mm", "z_max_mm"})
+        self.assertEqual((region["shape"], region["sign"], region["extent"], region["base_layer"]),
+                         ("polygon", "void", "z_span", 0))
+        self.assertEqual([tuple(p) for p in region["points_mm"]],
+                         [(-3000.0, -6000.0), (5000.0, -6000.0), (5000.0, 2000.0), (-3000.0, 2000.0)])
+
+
 class HoleSmokeTest(unittest.TestCase):
 
     def setUp(self):
@@ -803,7 +859,7 @@ class HoleSmokeTest(unittest.TestCase):
     def tearDown(self):
         self._tmp.cleanup()
 
-    def test_arch_mission_gets_its_boxes_and_one_carve_over_the_tunnel(self):
+    def test_arch_mission_gets_its_boxes_and_one_floored_carve_over_the_tunnel(self):
         stdout, stderr = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
             code = m.main(["--t2-data", str(self.data), "--mission", "Test", "--name", "t2_test",
@@ -829,19 +885,29 @@ class HoleSmokeTest(unittest.TestCase):
         self.assertEqual(sorted(map(box_key, doc["structures"])), sorted(map(box_key, kept)))
 
         regions = doc.get("regions", [])
-        self.assertGreaterEqual(len(regions), 1, regions)
-        region = regions[0]
-        self.assertEqual((region["sign"], region["extent"]), ("void", "z_span"))
-        cx = sum(p[0] for p in region["points_mm"]) / 4.0
-        cy = sum(p[1] for p in region["points_mm"]) / 4.0
-        self.assertLess(abs(cx - (ARCH_POS[0] - ox) * 1000.0), ARCH_GAP_X * 1000.0)
-        under = [b for b in boxes if _footprint_holds(b, cx, cy)
-                 and b["center_mm"][2] + b["half_mm"][2] <= terrain_mm]
-        self.assertTrue(under)
-        self.assertAlmostEqual(region["z_min_mm"],
-                               max(b["center_mm"][2] + b["half_mm"][2] for b in under), places=3)
-        self.assertLess(region["z_min_mm"], terrain_mm - m.HOLE_MIN_DEPTH_M * 1000.0)
-        self.assertAlmostEqual(region["z_max_mm"], terrain_mm + m.CARVE_SKY_MARGIN_MM, places=3)
+        self.assertTrue(regions)
+        tunnel = []
+        for region in regions:
+            self.assertEqual((region["sign"], region["extent"]), ("void", "z_span"))
+            self.assertAlmostEqual(region["z_max_mm"], terrain_mm + m.CARVE_SKY_MARGIN_MM, places=3)
+            cx = sum(p[0] for p in region["points_mm"]) / 4.0
+            cy = sum(p[1] for p in region["points_mm"]) / 4.0
+            holders = [b for b in boxes if _footprint_holds(b, cx, cy)]
+            through = [b for b in holders if b["center_mm"][2] - b["half_mm"][2] < terrain_mm
+                       < b["center_mm"][2] + b["half_mm"][2]]
+            under = [b for b in holders if b["center_mm"][2] + b["half_mm"][2] <= terrain_mm]
+            if through:  # the converter carves through: down to the lowest straddling bottom
+                self.assertAlmostEqual(
+                    region["z_min_mm"],
+                    min(b["center_mm"][2] - b["half_mm"][2] for b in through), places=3)
+                continue
+            self.assertTrue(under)
+            self.assertAlmostEqual(region["z_min_mm"],
+                                   max(b["center_mm"][2] + b["half_mm"][2] for b in under), places=3)
+            self.assertLess(region["z_min_mm"], terrain_mm - m.HOLE_MIN_DEPTH_M * 1000.0)
+            if abs(cx - (ARCH_POS[0] - ox) * 1000.0) < ARCH_GAP_X * 1000.0:
+                tunnel.append(region)
+        self.assertEqual(len(tunnel), 1, regions)
 
         summary = stdout.getvalue().strip()
         self.assertEqual(len(summary.splitlines()), 1, summary)
