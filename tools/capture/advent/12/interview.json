@@ -1,0 +1,15 @@
+{
+  "logo_from": "merc.effect",
+  "card": ["what is the origin story", "of Unbound?"],
+  "top": ["what is the origin story of Unbound?"],
+  "pulse_ms": 3000,
+  "points": [
+    {"text": "freedom of movement", "at_ms": 1540, "until_ms": 6700},
+    {"text": "tribes ♥", "at_ms": 6700, "until_ms": 10380},
+    {"text": "t:a ♥", "at_ms": 10380, "until_ms": 30120,
+     "strike": {"from": 4, "to": 5, "at_ms": 12760}},
+    {"text": "fps ⚡ ping ⚡", "at_ms": 30120, "until_ms": 44800},
+    {"text": "design docs 2013", "at_ms": 44800, "until_ms": 57100},
+    {"text": "hubris", "at_ms": 58200, "until_ms": 61200}
+  ]
+}

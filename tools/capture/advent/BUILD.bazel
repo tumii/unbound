@@ -24,6 +24,20 @@ py_library(
     ],
 )
 
+# Builds an interview video (question card with the interviewer's voice, the recorded answer
+# with popping bullet points) from an interview file, reusing assemble's series timing.
+py_library(
+    name = "interview",
+    srcs = ["interview.py"],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":assemble",
+        "//tools/logo:make_message",
+        "//tools/logo:make_title",
+    ],
+)
+
 # Draws growing path lines from tools/path_project's points over a fixed-camera capture.
 py_library(
     name = "path_overlay",
@@ -111,4 +125,37 @@ py_test(
     ],
     target_compatible_with = ["@platforms//os:linux"],
     deps = [":path_overlay"],
+)
+
+py_test(
+    name = "interview_test",
+    srcs = ["interview_test.py"],
+    legacy_create_init = False,
+    main = "interview_test.py",
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        ":assemble",
+        ":interview",
+        "//tools/clip_edit:edit",
+        "//tools/logo:make_message",
+        "//tools/logo:make_title",
+    ],
+)
+
+# A two-point interview with a strike and a then line, built for real from generated 1 s sine
+# recordings, checked with ffprobe; skips without ffmpeg, ffprobe or rsvg-convert.
+py_test(
+    name = "interview_smoke_test",
+    srcs = ["interview_smoke_test.py"],
+    legacy_create_init = False,
+    main = "interview_smoke_test.py",
+    tags = [
+        "manual",
+        "smoke",
+    ],
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        ":assemble",
+        ":interview",
+    ],
 )
