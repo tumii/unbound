@@ -559,5 +559,26 @@ class ClassicShapesTest(unittest.TestCase):
                 self.assertFalse(piece_holds(p, cell_centre(sh.shell, c)), p)
 
 
+
+class RasterJudgeTest(unittest.TestCase):
+
+    def two_boxes(self):
+        return KeepAllGroupsTest().two_boxes()
+
+    def test_default_is_raster_judge_off(self):
+        for name, sh, kw in (("arch", shell(arch_bsp()), {}),
+                             ("two boxes", self.two_boxes(), {"keep_all_groups": True})):
+            with self.subTest(fixture=name):
+                default = f.fit_pieces(sh, **kw)
+                self.assertGreaterEqual(len(default[0]), 2, default)
+                self.assertEqual(repr(f.fit_pieces(sh, raster_judge=False, **kw)), repr(default))
+
+    def test_axis_aligned_region_gives_equal_pieces_with_and_without_raster_judge(self):
+        for name, sh, kw in (("box", shell(box_bsp((-3.0, -2.0, 0.0), (5.0, 4.0, 3.0))), {}),
+                             ("two boxes", self.two_boxes(), {"keep_all_groups": True})):
+            with self.subTest(fixture=name):
+                self.assertEqual(repr(f.fit_pieces(sh, raster_judge=True, **kw)),
+                                 repr(f.fit_pieces(sh, raster_judge=False, **kw)))
+
 if __name__ == "__main__":
     unittest.main()

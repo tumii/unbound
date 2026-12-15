@@ -194,6 +194,35 @@ class AssetCoverTest(unittest.TestCase):
         cover = r.asset_cover(positions, [0, 1, 2, 0, 2, 3], 1.0)
         self.assertTrue(cover)
 
+    def cube_cover_volume(self, cover):
+        return sum(8.0 * h[0] * h[1] * h[2] for _c, h in cover)
+
+    def test_open_cube_gives_a_cover_of_most_of_its_volume_holding_its_centre(self):
+        positions, indices = box_mesh((0.0, 0.0, 0.0), (10.0, 10.0, 10.0))
+        cover = r.asset_cover(positions, indices[6:], 1.0)   # x = 0 face removed: open
+        self.assertTrue(cover)
+        self.assertGreaterEqual(self.cube_cover_volume(cover), 0.85 * 1000.0, cover)
+        centre = r.importer_to_ours((5.0, 5.0, 5.0))
+        self.assertTrue(any(all(abs(centre[k] - c[k]) <= h[k] + EPS for k in range(3))
+                            for c, h in cover), cover)
+
+    def test_closed_cube_with_an_open_sheet_inside_keeps_most_of_its_volume(self):
+        cube = box_mesh((0.0, 0.0, 0.0), (10.0, 10.0, 10.0))
+        # Open horizontal sheet (importer y up) at 52 % of the height over the low-x half.
+        sheet = ([0.0, 5.2, 0.0, 5.0, 5.2, 0.0, 5.0, 5.2, 10.0, 0.0, 5.2, 10.0],
+                 [0, 1, 2, 0, 2, 3])
+        cover = r.asset_cover(*joined(cube, sheet), 1.0)
+        self.assertGreaterEqual(self.cube_cover_volume(cover), 0.85 * 1000.0, cover)
+
+    def test_open_sheet_beside_a_closed_cube_still_fills_the_cube(self):
+        # The column fill runs over the whole asset, closed components included.
+        cube = box_mesh((0.0, 0.0, 0.0), (10.0, 10.0, 10.0))
+        sheet = ([12.0, 5.0, 0.0, 14.0, 5.0, 0.0, 14.0, 5.0, 2.0, 12.0, 5.0, 2.0],
+                 [0, 1, 2, 0, 2, 3])
+        cover = r.asset_cover(*joined(cube, sheet), 1.0)
+        in_cube = [(c, h) for c, h in cover if c[0] < 11.0]   # sheet boxes centre at x >= 12
+        self.assertGreaterEqual(self.cube_cover_volume(in_cube), 0.85 * 1000.0, cover)
+
     def test_is_deterministic(self):
         self.assertEqual(r.asset_cover(*self.l_mesh(), 1.0), r.asset_cover(*self.l_mesh(), 1.0))
 
