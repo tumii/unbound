@@ -134,23 +134,25 @@ class SpoolPublisher {
     /// \detail In order:
     ///   1. The world is `reader.worldAt(p)`, with `constraint` from the latest k_session_info and
     ///      `friendly_fire` from the latest k_sim_rules among `reader.convergentAt(p)`
-    ///      (neither rides a world record). Rounds step, only when this publish decoded its world
-    ///      (a failed decode keeps the previous world): (a) when `jumped`, the speed is negative,
-    ///      or the world tick is earlier than the last one observed since the last reset, the
-    ///      round queue (ReplayRoundQueue) and its read position are reset; (b) at a positive
-    ///      speed (paused included) the queue notes the decoded world (`noteWorld`), then reads
-    ///      the `k_game_events` of `oneShotsBetween(from, to)`, with `to` = min(p +
+    ///      (neither rides a world record). Rounds step: (a) when `jumped`, the round queue
+    ///      (ReplayRoundQueue) and its read position are reset, also when the world fails to
+    ///      decode; the rest runs only when this publish decoded its world (a failed decode keeps
+    ///      the previous world): when the speed is negative or the world tick is earlier than the
+    ///      last one observed since the last reset, the queue and read position are reset; (b) at a
+    ///      positive speed (paused included) the queue notes the decoded world (`noteWorld`), then
+    ///      reads the `k_game_events` of `oneShotsBetween(from, to)`, with `to` = min(p +
     ///      k_replay_round_lookahead_ns, clock.end()) and `from` = the end of the last read, or
     ///      p - k_replay_round_backscan_ns when nothing was read since the last reset or
     ///      construction; it reads only when from < to, through `addEvents(decodeGameEvents(..),
     ///      world.agents)`, and skips undecodable batches; then `applyGhosts(&world, sightings)`,
-    ///      so a non-beam round a world holds late or never flies from its muzzle. (c) The
-    ///      prev-position chaining below sees the ghosts like every other projectile. Every agent
-    ///      and projectile that was in the previously
-    ///      published world under the same id gets `prev_position` = its previously published
-    ///      position, unless `jumped` (or nothing was published since construction or `reset`);
-    ///      otherwise `prev_position` = `position`. A world that fails to decode keeps the
-    ///      previously published world (an empty one before the first) and prints
+    ///      so a non-beam round a world holds late or never flies from its muzzle. A publish that
+    ///      is itself `jumped` already shows ghosts: it resets, then reads from p -
+    ///      k_replay_round_backscan_ns in the same call. (c) The prev-position chaining below sees
+    ///      the ghosts like every other projectile. Every agent and projectile that was in the
+    ///      previously published world under the same id gets `prev_position` = its previously
+    ///      published position, unless `jumped` (or nothing was published since construction or
+    ///      `reset`); otherwise `prev_position` = `position`. A world that fails to decode keeps
+    ///      the previously published world (an empty one before the first) and prints
     ///      "[replay] <file_name>: cannot decode the world at <p> ns: <what>" once each time
     ///      decoding starts failing. Then `setReplayInputs` gets
     ///      `reader.inputsAt(p, k_replay_input_edge_hold_ns)`, each entry copied into a
@@ -199,9 +201,10 @@ class SpoolPublisher {
     void reset();
 
    private:
-    /// \brief publish's rounds step (a) and (b) on the freshly decoded `world`.
+    /// \brief publish's rounds step (a) after the jump reset, and (b), on the freshly decoded
+    /// `world`.
     void applyRoundGhosts(replay::ReplayReader& reader, replay::PlaybackClock const& clock,
-                          bool jumped, replay::RoundSightings const* sightings, WorldState* world);
+                          replay::RoundSightings const* sightings, WorldState* world);
 
     std::optional<WorldState> m_previous_world;
     std::optional<NanosecondI64> m_previous_position;

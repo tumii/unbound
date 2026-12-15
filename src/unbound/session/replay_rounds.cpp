@@ -132,6 +132,7 @@ void ReplayRoundQueue::applyGhosts(WorldState* world, replay::RoundSightings con
                                                chordSpeed(pa.z - round.muzzle.z, span_ns)};
         ghost.live.motion = ProjectileMotion::k_free;
         if (x_ns >= t0_ns && x_ns < ta_ns) {
+            if (end_anchor && holdsProjectile(*world, id)) continue;
             std::erase_if(world->projectiles,
                           [id](ProjectileState const& p) { return p.spawn.id == id; });
             ghost.live.position = lerpPoint(

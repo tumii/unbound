@@ -310,6 +310,10 @@ void SpoolPublisher::publish(replay::ReplayReader& reader, replay::PlaybackClock
                              SoundSceneQueue* scene_queue,
                              replay::RoundSightings const* sightings) {
     NanosecondI64 const position = clock.position();
+    if (jumped) {
+        m_rounds.reset();
+        m_rounds_read_to.reset();
+    }
     double const rate = static_cast<double>(clock.percent()) / 100.0;
 
     std::vector<std::vector<std::byte>> const convergent = reader.convergentAt(position);
@@ -319,7 +323,7 @@ void SpoolPublisher::publish(replay::ReplayReader& reader, replay::PlaybackClock
         world = reader.worldAt(position);
         presentation = reader.presentationAt(position);
         applyStreamRules(convergent, &world);
-        applyRoundGhosts(reader, clock, jumped, sightings, &world);
+        applyRoundGhosts(reader, clock, sightings, &world);
         chainPrevPositions(jumped ? std::nullopt : m_previous_world, &world);
         m_decode_failing = false;
     } catch (std::exception const& e) {
@@ -401,10 +405,10 @@ void SpoolPublisher::publish(replay::ReplayReader& reader, replay::PlaybackClock
 }
 
 void SpoolPublisher::applyRoundGhosts(replay::ReplayReader& reader,
-                                      replay::PlaybackClock const& clock, bool jumped,
+                                      replay::PlaybackClock const& clock,
                                       replay::RoundSightings const* sightings, WorldState* world) {
     bool const tick_went_back = m_last_observed_tick && world->tick < *m_last_observed_tick;
-    if (jumped || clock.percent() < 0 || tick_went_back) {
+    if (clock.percent() < 0 || tick_went_back) {
         m_rounds.reset();
         m_rounds_read_to.reset();
     }

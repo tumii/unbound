@@ -67,12 +67,16 @@ class ReplayRoundQueue {
     ///   position); else its end when set with Te > T0 ("end anchor", Ta = Te, pa = pe); else none,
     ///   and the round is skipped. A round with Ta - T0 > k_backfill_max_span_ticks ticks is
     ///   skipped. For each remaining round, in ascending id order:
-    ///   - T0 <= X < Ta: every projectile with that id is removed from `world->projectiles`, and
-    ///     one copy is appended: `spawn` = {id, owner, owner_team, weapon, spawn_timestamp = T0,
-    ///     origin = p0}; `live.position` = lerpPoint(p0, pa, (X - T0) / (Ta - T0)) (each axis
-    ///     rounded to the mm); `prev_position` = that position; `velocity` per axis
-    ///     round((pa - p0) / (Ta - T0)) in mm/s, clamped to +-k_max_wire_speed_mm_s; `motion`
-    ///     k_free; `should_despawn` false; every other field default (as backfillRounds' copy).
+    ///   - Sighting anchor, T0 <= X < Ta: every projectile with that id is removed from
+    ///     `world->projectiles` (a late recorded copy is replaced), and one copy is appended:
+    ///     `spawn` = {id, owner, owner_team, weapon, spawn_timestamp = T0, origin = p0};
+    ///     `live.position` = lerpPoint(p0, pa, (X - T0) / (Ta - T0)) (each axis rounded to the mm);
+    ///     `prev_position` = that position; `velocity` per axis round((pa - p0) / (Ta - T0)) in
+    ///     mm/s, clamped to +-k_max_wire_speed_mm_s; `motion` k_free; `should_despawn` false; every
+    ///     other field default (as backfillRounds' copy).
+    ///   - End anchor, T0 <= X < Ta: the same copy is appended only when `world` holds no
+    ///     projectile with that id; a world that holds the round is left untouched (its recorded
+    ///     flight, curved or bounced, is kept, as backfillRounds skips such a record).
     ///   - End anchor, Ta <= X < Ta + k_replay_round_end_window_ns, no projectile with that id in
     ///     `world`, and this round's despawning copy not yet appended since it was remembered: the
     ///     same copy with `position` = `prev_position` = pe and `should_despawn` true is appended
@@ -84,9 +88,9 @@ class ReplayRoundQueue {
     void applyGhosts(WorldState* world, replay::RoundSightings const* sightings);
 
     /// \brief Beams: removes every queued beam round with `end_tick <= tick` and returns those
-    /// whose
-    ///   id is not a remembered seen id, in queue order. Rounds whose id was seen are dropped,
-    ///   because the ledger already observes them. Rounds with a later end_tick stay queued.
+    ///   whose id is not a remembered seen id, in queue order. Rounds whose id was seen are
+    ///   dropped, because the ledger already observes them. Rounds with a later end_tick stay
+    ///   queued.
     /// \detail Then forgets, so memory stays bounded over a long replay: every seen id last seen
     ///   more than k_trail_history_retention_ns before `tick` that no still-queued round has, and
     ///   every remembered beam fire and non-beam round whose fire tick lies more than

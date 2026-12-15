@@ -86,15 +86,14 @@ struct LiveSpool {
 ///   them), and `spool->view` is published; `live_scene` is dropped. Live: on returning,
 ///   `spool->live_epoch_ns` becomes now and `live_view->resetRoundsAbove(<the spooled view's
 ///   round_epoch>)` (so the renderer always sees a new epoch at the switch and drops the spooled
-///   trails); the PlaybackView is
-///   `{true, "live", reader start, head, head, 100, false, viewerAt(head), live, at live}` while
-///   `watching` with a reader, inactive otherwise; `live_scene` is published with tape {1,
-///   `spool->live_epoch_ns`} and `live_view` is published. The iteration's held sounds are
-///   settled after the step (and after the live epoch is renewed on a return to live):
-///   `spool->gate.settle(live, spool->live_epoch_ns, sound_queue)`. Before the step and only with a
-///   live reader: a pending `k_killed` kill-cam waits (stays pending) while `head < death +
-///   k_killcam_round_end_slack_ns`, so the fatal round's end is in the buffer. Then it starts, as
-///   `startKillCam(reader start, head, death time, lead, shot)` with the shot
+///   trails); the PlaybackView is `{true, "live", reader start, head, head, 100, false,
+///   viewerAt(head), live, at live}` while `watching` with a reader, inactive otherwise;
+///   `live_scene` is published with tape {1, `spool->live_epoch_ns`} and `live_view` is published.
+///   The iteration's held sounds are settled after the step (and after the live epoch is renewed on
+///   a return to live): `spool->gate.settle(live, spool->live_epoch_ns, sound_queue)`. Before the
+///   step and only with a live reader: a pending `k_killed` kill-cam waits (stays pending) while
+///   `head < death + k_killcam_round_end_slack_ns`, so the fatal round's end is in the buffer. Then
+///   it starts, as `startKillCam(reader start, head, death time, lead, shot)` with the shot
 ///   `fatalShotTime(oneShotsBetween(death - k_killcam_shot_search_ns, death +
 ///   k_killcam_round_end_slack_ns), ...)` for `k_killed` and the death for every other cause,
 ///   when its viewer has a body in the buffer at the kill-cam's start
