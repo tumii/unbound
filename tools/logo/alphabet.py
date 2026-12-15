@@ -1,7 +1,9 @@
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
-r"""The lowercase unbound alphabet: the centre lines of a-z, the digits 0-9, the period, the
-colon, the dash and the logo's capital U in make_logo's letter space and piece format, and the layout of one
+r"""The unbound alphabet: the centre lines of a-z, the digits 0-9, the capitals U and D, the
+period, the colon, the comma, the question mark, the dash, the underscore, the macron, the
+slashes, the parentheses, the heart, the lightning bolt and the katakana tsu in make_logo's
+letter space and piece format, and the layout of one
 line of text.
 
 Letter space: baseline at y = 0, x-height at y = -W, ascender top at y = -ASCENDER, descender
@@ -29,7 +31,7 @@ SMALL_R = 0.3 * W
 DESCENDER = W
 LETTER_GAP = 0.42 * W
 SPACE = 0.6 * W
-CHARS = "abcdefghijklmnopqrstuvwxyzU.:-0123456789 "
+CHARS = "abcdefghijklmnopqrstuvwxyzUD.:,?-_¯\\/()0123456789♥⚡ツ "
 
 LOGO_LETTERS = "onubdU"
 DOT_Y = -1.5 * W
@@ -43,7 +45,8 @@ OPEN_END = 0.75 * math.pi
 
 _WIDTHS = {"i": 0.0, ".": 0.0, ":": 0.0, "j": SMALL_R, "l": SMALL_R, "s": 2 * SMALL_R, "f": 0.75 * W,
            "r": 0.75 * W, "t": 0.75 * W, "m": 2 * W, "w": 2 * W, " ": SPACE,
-           "-": DASH_WIDTH, "1": ONE_WIDTH}
+           "-": DASH_WIDTH, "1": ONE_WIDTH, ",": 0.25 * W, "_": DASH_WIDTH, "¯": DASH_WIDTH,
+           "\\": 0.75 * W, "/": 0.75 * W, "(": R, ")": R, "♥": 2 * W, "ツ": 1.2 * W}
 
 
 def _line(x0, y0, x1, y1):
@@ -82,6 +85,21 @@ def _two():
     tx, ty = along * math.cos(heading), along * math.sin(heading)
     end = 2 * math.pi + math.atan2(ty - TOP_Y, tx - R)
     return [_arc(R, TOP_Y, R, math.pi, end), _line(tx, ty, 0.0, 0.0), _line(0.0, 0.0, W, 0.0)]
+
+
+def _heart():
+    r"""\brief The pieces of "♥": a line from the tip (W, 0) to the point where it touches the
+    left lobe (radius R about (R, TOP_Y)) on the lobe's outer side, that lobe's arc clockwise to
+    the dip (W, TOP_Y), the right lobe's arc (radius R about (3R, TOP_Y)) from the dip to the
+    mirror image of the left touch point, and the line from there back to the tip."""
+    reach = math.hypot(W - R, -TOP_Y)
+    base = math.atan2(-TOP_Y, W - R)
+    spread = math.acos(R / reach)
+    theta = min((base + spread, base - spread), key=lambda a: R + R * math.cos(a))
+    theta %= 2 * math.pi
+    tx, ty = R + R * math.cos(theta), TOP_Y + R * math.sin(theta)
+    return [_line(W, 0.0, tx, ty), _arc(R, TOP_Y, R, theta, 2 * math.pi),
+            _arc(3 * R, TOP_Y, R, math.pi, 3 * math.pi - theta), _line(2 * W - tx, ty, W, 0.0)]
 
 
 def _low_bowl():
@@ -156,6 +174,30 @@ _PIECES = {
         _line(R - SMALL_R, SMALL_LOW_Y, R - SMALL_R, SMALL_TOP_Y)],
     "9": lambda: make_logo.circle_pieces(R, TOP_Y, R) + [
         _line(W, TOP_Y, W, -R), _arc(R, -R, R, 0.0, 0.5 * math.pi + math.pi / 6)],
+    "D": lambda: [_line(0.0, 0.0, 0.0, -ASCENDER), _line(0.0, -ASCENDER, R, -ASCENDER),
+                  _arc(R, TOP_Y, R, 1.5 * math.pi, 2 * math.pi), _line(W, TOP_Y, W, -R),
+                  _arc(R, -R, R, 0.0, 0.5 * math.pi), _line(R, 0.0, 0.0, 0.0)],
+    ",": lambda: [_line(0.25 * W, 0.0, 0.0, 0.5 * W)],
+    "?": lambda: [_arc(R, TOP_Y, R, math.pi, 2.5 * math.pi),
+                  _line(R, TOP_Y + R, R, -0.5 * W), _dot(R, 0.0)],
+    "_": lambda: [_line(0.0, 0.0, DASH_WIDTH, 0.0)],
+    "¯": lambda: [_line(0.0, -ASCENDER, DASH_WIDTH, -ASCENDER)],
+    "\\": lambda: [_line(0.0, -ASCENDER, 0.75 * W, 0.0)],
+    "/": lambda: [_line(0.0, 0.0, 0.75 * W, -ASCENDER)],
+    "(": lambda: [_arc(R, TOP_Y, R, math.pi, 1.5 * math.pi),
+                  _line(0.0, TOP_Y, 0.0, DESCENDER - R),
+                  _arc(R, DESCENDER - R, R, 0.5 * math.pi, math.pi)],
+    ")": lambda: [_arc(0.0, TOP_Y, R, 1.5 * math.pi, 2 * math.pi),
+                  _line(R, TOP_Y, R, DESCENDER - R),
+                  _arc(0.0, DESCENDER - R, R, 0.0, 0.5 * math.pi)],
+    "♥": _heart,
+    "⚡": lambda: [_line(0.75 * W, -ASCENDER, 0.0, -0.8 * W), _line(0.0, -0.8 * W, W, -W),
+                  _line(W, -W, 0.25 * W, 0.0)],
+    "ツ": lambda: [_line(0.0, -1.15 * W, 0.2 * W, -0.8 * W),
+                  _line(0.45 * W, -1.3 * W, 0.65 * W, -0.95 * W),
+                  _line(1.2 * W, -1.4 * W, 1.2 * W, -R),
+                  _arc(1.2 * W - R, -R, R, 0.0, 0.5 * math.pi),
+                  _line(1.2 * W - R, 0.0, 0.3 * W, 0.3 * W)],
     " ": lambda: [],
 }
 
@@ -190,17 +232,35 @@ def glyph_pieces(ch):
     (0, -R) and a crossbar at y = -R; "6" is the bowl of "o" with a stem that hooks to the right
     at the ascender line, "9" the same turned half round; "7" is a top bar and a diagonal to
     (SMALL_R, 0); "8" is the bowl of "o" carrying an upright oval of radius SMALL_R.
-    "-" is exactly one line piece from (0, -W/2) to (0.6 W, -W/2)."""
+    "-" is exactly one line piece from (0, -W/2) to (0.6 W, -W/2).
+    Symbols: "D" is a stem at x = 0 from the baseline to y = -ASCENDER, bars along y = -ASCENDER
+    and y = 0 from x = 0 to x = R, and the right side of "0" (two quarter arcs of radius R
+    about (R, TOP_Y) and (R, -R) joined by a stem at x = W); "," is one line from (0.25 W, 0) to
+    (0, 0.5 W); "?" is an arc of radius R about (R, TOP_Y) from pi to 2.5 pi, a line from
+    (R, TOP_Y + R) to (R, -0.5 W) and a dot at (R, 0); "_" and "¯" are one line of length
+    0.6 W along y = 0 and y = -ASCENDER, from x = 0; "\\" runs from (0, -ASCENDER) to (0.75 W, 0)
+    and "/" from (0, 0) to (0.75 W, -ASCENDER); "(" and ")" are mirror images about x = R / 2:
+    a quarter arc of radius R into a stem at x = 0 (resp. x = R) from y = TOP_Y to
+    y = DESCENDER - R and a quarter arc out, reaching y = -ASCENDER and y = DESCENDER;
+    "♥" (heart) has two arcs of radius R about (R, TOP_Y) and (3R, TOP_Y), which meet at
+    (W, TOP_Y), and two lines from the tip (W, 0), each tangent to its arc at the arc's other
+    end (the line's direction is perpendicular to the radius there, within 1e-9); its pieces are
+    mirror-symmetric about x = W (within 1e-9) and reach y = -ASCENDER; "⚡" (lightning) is
+    three lines through (0.75 W, -ASCENDER), (0, -0.8 W), (W, -W), (0.25 W, 0) in that order;
+    "ツ" is two lines of the ticks (0, -1.15 W)-(0.2 W, -0.8 W) and (0.45 W, -1.3 W)-
+    (0.65 W, -0.95 W), a stem at x = 1.2 W from y = -1.4 W to y = -R, a quarter arc of radius R
+    about (1.2 W - R, -R) from 0 to 0.5 pi and a line from (1.2 W - R, 0) to (0.3 W, 0.3 W)."""
     if ch in LOGO_LETTERS and len(ch) == 1:
         return make_logo.glyph_pieces(ch)
     return _PIECES[ch]()
 
 
 def glyph_width(ch):
-    r"""\brief The advance box width of `ch`: 0 for "i", ".", ":"; SMALL_R for "j", "l"; 2 SMALL_R
-    for "s"; 0.75 W for "f", "r", "t"; 2 W for "m", "w"; SPACE for " "; 0.6 W for "-";
-    ONE_WIDTH (0.4 W, the reach of its flag left of the stem) for "1"; W for every other char of
-    CHARS, so for "0" and "2"-"9".
+    r"""\brief The advance box width of `ch`: 0 for "i", ".", ":"; 0.25 W for ","; SMALL_R for
+    "j", "l"; R for "(", ")"; 2 SMALL_R for "s"; 0.6 W for "-", "_", "¯"; 0.75 W for "f",
+    "r", "t", "\\", "/"; 1.2 W for "ツ"; 2 W for "m", "w", "♥"; ONE_WIDTH (0.4 W, the reach of
+    its flag left of the stem) for "1"; SPACE for " "; W for every other char of CHARS (so "D",
+    "?", "⚡", "0" and "2"-"9").
     \pre ch is one character of CHARS; anything else raises KeyError."""
     if len(ch) != 1 or ch not in CHARS:
         raise KeyError(ch)
@@ -221,8 +281,9 @@ def check_text(text):
     r"""\brief None when `text` can be laid out, else the first violation as a message.
     \detail Checked in this order: "" -> "empty text"; a first or last char " " -> "leading or
     trailing space"; the first char, left to right, not in CHARS -> "unsupported character
-    '<c>'" (so "Grab" -> "unsupported character 'G'" and "a,b" -> "unsupported character ','";
-    "U", the digits, ":" and "-" are supported)."""
+    '<c>'" (so "Grab" -> "unsupported character 'G'" and "a;b" -> "unsupported character ';'";
+    "U", "D", the digits and every symbol of CHARS (":", ",", "?", "-", "_", "¯", "\\", "/",
+    "(", ")", "♥", "⚡", "ツ") are supported)."""
     if text == "":
         return "empty text"
     if text[0] == " " or text[-1] == " ":
