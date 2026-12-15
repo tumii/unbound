@@ -17,7 +17,7 @@ GLYPHS = [c for c in a.CHARS if c != " "]
 ASCENDING = "bdfhkl"
 DESCENDING = "gjpqy"
 X_HEIGHT = "acemnorsuvwxz"
-UNSUPPORTED = ("G", "A", ";", ",", "", "ab")
+UNSUPPORTED = ("G", "A", ";", "", "ab")
 DIGITS = "0123456789"
 def placed_points(ch, tf):
     return make_logo.apply_transform(a.glyph_points(ch), tf)
@@ -83,13 +83,18 @@ class GlyphTest(unittest.TestCase):
         for ch in "jl":
             self.assertAlmostEqual(a.glyph_width(ch), a.SMALL_R, msg=ch)
         self.assertAlmostEqual(a.glyph_width("s"), 2 * a.SMALL_R)
-        for ch in "frt":
+        for ch in "frt\\/":
             self.assertAlmostEqual(a.glyph_width(ch), 0.75 * a.W, msg=ch)
-        for ch in "mw":
+        for ch in "mw♥":
             self.assertAlmostEqual(a.glyph_width(ch), 2 * a.W, msg=ch)
-        self.assertAlmostEqual(a.glyph_width("-"), 0.6 * a.W)
+        for ch in "-_¯":
+            self.assertAlmostEqual(a.glyph_width(ch), 0.6 * a.W, msg=ch)
+        self.assertAlmostEqual(a.glyph_width(","), 0.25 * a.W)
+        for ch in "()":
+            self.assertAlmostEqual(a.glyph_width(ch), a.R, msg=ch)
+        self.assertAlmostEqual(a.glyph_width("ツ"), 1.2 * a.W)
         self.assertAlmostEqual(a.glyph_width("1"), a.ONE_WIDTH)
-        special = set("i.:jlsfrtmw -1")
+        special = set("i.:jlsfrtmw -1,_¯\\/()♥ツ")
         for ch in a.CHARS:
             if ch not in special:
                 with self.subTest(ch=ch):
@@ -257,6 +262,68 @@ class GlyphTest(unittest.TestCase):
             expected = [p for piece in a.glyph_pieces(ch) for p in make_logo.sample_piece(piece)]
             self.assertEqual(a.glyph_points(ch), expected, ch)
 
+    def test_heart_lobes_are_two_r_arcs_meeting_above_the_tip(self):
+        centres = sorted((round(arc[1][0], 9), round(arc[1][1], 9)) for arc in arcs("♥"))
+        self.assertEqual(centres, sorted([(round(a.R, 9), round(a.TOP_Y, 9)),
+                                          (round(3 * a.R, 9), round(a.TOP_Y, 9))]))
+        for arc in arcs("♥"):
+            self.assertAlmostEqual(arc[2], a.R, delta=EPS)
+            ends = [arc_point(arc, arc[3]), arc_point(arc, arc[4])]
+            self.assertTrue(any(math.hypot(x - a.W, y - a.TOP_Y) < 1e-9 for x, y in ends), ends)
+
+    def test_heart_lines_run_from_the_tip_tangent_to_their_lobe(self):
+        lines = [p for p in a.glyph_pieces("♥") if p[0] == "line"]
+        self.assertEqual(len(lines), 2)
+        arc_ends = [(arc, arc_point(arc, ang)) for arc in arcs("♥") for ang in (arc[3], arc[4])]
+        for _, s, e in lines:
+            ends = [s, e]
+            tips = [p for p in ends if math.hypot(p[0] - a.W, p[1]) < 1e-9]
+            self.assertEqual(len(tips), 1, ends)
+            touch = e if tips[0] is s else s
+            matches = [arc for arc, pt in arc_ends
+                       if math.hypot(pt[0] - touch[0], pt[1] - touch[1]) < 1e-9]
+            self.assertTrue(matches, touch)
+            cx, cy = matches[0][1]
+            dx, dy = touch[0] - a.W, touch[1]
+            n = math.hypot(dx, dy)
+            dot = (dx / n) * (touch[0] - cx) / a.R + (dy / n) * (touch[1] - cy) / a.R
+            self.assertAlmostEqual(dot, 0.0, delta=1e-9)
+
+    def test_heart_is_mirror_symmetric_about_w(self):
+        pts = a.glyph_points("♥")
+        for x, y in pts:
+            mx = 2 * a.W - x
+            self.assertTrue(any(math.hypot(mx - px, y - py) <= make_logo.SAMPLE_STEP
+                                for px, py in pts), (x, y))
+
+    def test_heart_reaches_the_ascender_line(self):
+        ys = [y for _, y in a.glyph_points("♥")]
+        self.assertTrue(any(abs(y + a.ASCENDER) <= make_logo.SAMPLE_STEP for y in ys))
+
+    def test_question_mark_ends_in_a_dot_on_the_baseline(self):
+        dots = [p for p in a.glyph_pieces("?") if is_dot(p)]
+        self.assertEqual(len(dots), 1)
+        self.assertAlmostEqual(dots[0][1][0], a.R, delta=EPS)
+        self.assertAlmostEqual(dots[0][1][1], 0.0, delta=EPS)
+
+    def test_parentheses_span_ascender_to_descender_and_mirror_each_other(self):
+        for ch in "()":
+            ys = [y for _, y in a.glyph_points(ch)]
+            with self.subTest(ch=ch):
+                self.assertLessEqual(min(ys), -a.ASCENDER + make_logo.SAMPLE_STEP)
+                self.assertGreaterEqual(max(ys), a.DESCENDER - make_logo.SAMPLE_STEP)
+        for src, dst in ("()", ")("):
+            other = a.glyph_points(dst)
+            for x, y in a.glyph_points(src):
+                mx = a.R - x
+                with self.subTest(src=src):
+                    self.assertTrue(any(math.hypot(mx - px, y - py) <= make_logo.SAMPLE_STEP
+                                        for px, py in other), (x, y))
+
+    def test_comma_and_tsu_reach_below_the_baseline(self):
+        for ch in ",ツ":
+            self.assertGreater(max(y for _, y in a.glyph_points(ch)), EPS, ch)
+
     def test_unsupported_input_raises_key_error(self):
         for fn in (a.glyph_pieces, a.glyph_width, a.glyph_points):
             for ch in UNSUPPORTED:
@@ -274,7 +341,7 @@ class CheckTextTest(unittest.TestCase):
         self.assertIn(":", a.CHARS)
         for text in ("21:00", "1-2-3 21:00 cet", ":"):
             self.assertIsNone(a.check_text(text), text)
-        self.assertEqual(a.check_text("21,00"), "unsupported character ','")
+        self.assertEqual(a.check_text("21;00"), "unsupported character ';'")
         self.assertEqual(a.check_text("C:"), "unsupported character 'C'")
 
     def test_digits_and_dash_are_supported(self):
@@ -294,7 +361,17 @@ class CheckTextTest(unittest.TestCase):
     def test_unsupported_names_the_first_offender(self):
         self.assertEqual(a.check_text("aGb"), "unsupported character 'G'")
         self.assertEqual(a.check_text("Grab"), "unsupported character 'G'")
-        self.assertEqual(a.check_text("a,b"), "unsupported character ','")
+        self.assertEqual(a.check_text("a;b"), "unsupported character ';'")
+
+    def test_acceptance_texts_are_supported(self):
+        for text in ("what is the origin story of Unbound?",
+                     "why are you doing this project, there is", "tribes ♥", "t:a ♥",
+                     "fps ⚡ ping ⚡", ":D", "¯\\_(ツ)_/¯"):
+            self.assertIsNone(a.check_text(text), text)
+
+    def test_still_unsupported_chars_are_refused(self):
+        for ch in ("G", "T", ";", "!"):
+            self.assertEqual(a.check_text(ch), f"unsupported character '{ch}'")
 
 
 class LayoutTest(unittest.TestCase):
@@ -357,7 +434,9 @@ class LayoutTest(unittest.TestCase):
                 items, _ = raw_layout(l + r)
                 gap = min_gap(raw_points(l, items[0][1][0]), raw_points(r, items[1][1][0]))
                 with self.subTest(pair=l + r):
-                    if l + r in (".-", "-.", ":-", "-:"):
+                    apart = min(abs(p[1] - q[1]) for p in a.glyph_points(l)
+                                for q in a.glyph_points(r))
+                    if apart >= a.LETTER_GAP:
                         self.assertGreater(gap, a.LETTER_GAP)
                     else:
                         self.assertAlmostEqual(gap, a.LETTER_GAP, delta=1e-6)
@@ -371,6 +450,17 @@ class LayoutTest(unittest.TestCase):
                 self.assertGreaterEqual(g0, a.LETTER_GAP - EPS)
                 self.assertGreaterEqual(g1, a.LETTER_GAP - EPS)
                 self.assertAlmostEqual(min(g0, g1), a.LETTER_GAP, delta=1e-6)
+
+    def test_parenthesised_word_keeps_the_gap(self):
+        items, _ = raw_layout("(a)")
+        self.assertEqual([ch for ch, _ in items], list("(a)"))
+        pts = [raw_points(ch, x) for ch, (x, _, _) in items]
+        for i in range(1, 3):
+            gaps = [min_gap(pts[j], pts[i]) for j in range(i)]
+            with self.subTest(index=i):
+                for g in gaps:
+                    self.assertGreaterEqual(g, a.LETTER_GAP - EPS)
+                self.assertAlmostEqual(min(gaps), a.LETTER_GAP, delta=1e-6)
 
     def test_each_digit_of_2013_is_letter_gap_from_the_earlier_digits(self):
         items, _ = raw_layout("2013")

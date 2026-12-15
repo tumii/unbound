@@ -74,7 +74,7 @@ class TitleLayoutTest(unittest.TestCase):
                     self.assertLessEqual(tg["bottom"], height)
 
     def test_size_is_checked_before_text(self):
-        for args in (("Grab", "", 63, 1080), ("a", "in ,", 1920, 63), (LONG, "", 63, 63)):
+        for args in (("Grab", "", 63, 1080), ("a", "in ;", 1920, 63), (LONG, "", 63, 63)):
             with self.subTest(args=args):
                 with self.assertRaises(ValueError) as cm:
                     t.title_layout(*args)
@@ -110,8 +110,8 @@ class TitleLayoutTest(unittest.TestCase):
 
     def test_bad_tagline_message(self):
         with self.assertRaises(ValueError) as cm:
-            t.title_layout("grab", "in ,", 1920, 1080)
-        self.assertEqual(str(cm.exception), "tagline: unsupported character ','")
+            t.title_layout("grab", "in ;", 1920, 1080)
+        self.assertEqual(str(cm.exception), "tagline: unsupported character ';'")
 
     def test_title_too_wide_message(self):
         w = visible(t.title_layout(LONG, "", 8000, 1080)["title"])
@@ -131,8 +131,8 @@ class TitleLayoutTest(unittest.TestCase):
 
     def test_check_order(self):
         cases = (
-            (("Grab", "in ,", 1920, 1080), "unsupported character 'G'"),
-            ((LONG, "in ,", 1920, 1080), "tagline: unsupported character ','"),
+            (("Grab", "in ;", 1920, 1080), "unsupported character 'G'"),
+            ((LONG, "in ;", 1920, 1080), "tagline: unsupported character ';'"),
             ((LONG, LONG_TAG, 1920, 1080), "title is "),
         )
         for args, prefix in cases:
@@ -246,6 +246,66 @@ class LineSvgColourTest(unittest.TestCase):
         self.assertTrue(ids)
         self.assertTrue(all(i.startswith("ln") for i in ids))
         self.assertEqual(self.ids(*self.line("#ffffff")), ids)
+
+
+class LineSvgExtraTest(unittest.TestCase):
+    TEXTS = ("grab a flag", "in unbound", "in Unbound")
+    PIECE = ("line", (0.0, 10.0), (40.0, 10.0))
+
+    def line(self, text, *args, **kwargs):
+        box = t.line_box(100.0, 200.0, 2.0, alphabet.layout(text, 0.0, 0.0)[1])
+        return t.line_svg(text, "ln", box, 2.0, make_logo.SMALL_OUTLINE, *args, **kwargs)
+
+    def mask_strokes(self, defs):
+        doc = f'<svg xmlns="http://www.w3.org/2000/svg"><defs>{"".join(defs)}</defs></svg>'
+        mask = next(ET.fromstring(doc).iter(SVG + "mask"))
+        white = ("#fff", "#ffffff", "white")
+        black = ("#000", "#000000", "black")
+        out = []
+        for e in mask.iter():
+            stroke = (e.get("stroke") or "").lower()
+            if stroke in white:
+                out.append(("w", ET.tostring(e)))
+            elif stroke in black:
+                out.append(("b", ET.tostring(e)))
+        return out
+
+    def ids(self, defs, body):
+        doc = f'<svg xmlns="http://www.w3.org/2000/svg"><defs>{"".join(defs)}</defs>{body}</svg>'
+        return sorted(e.get("id") for e in ET.fromstring(doc).iter() if e.get("id"))
+
+    def rects(self, body):
+        root = ET.fromstring(f'<svg xmlns="http://www.w3.org/2000/svg">{body}</svg>')
+        return [dict(r.attrib) for r in root.iter(SVG + "rect")]
+
+    def test_empty_extra_equals_no_extra(self):
+        for text in self.TEXTS:
+            with self.subTest(text=text):
+                self.assertEqual(self.line(text, extra=()), self.line(text))
+
+    def test_one_extra_piece_adds_one_white_and_one_black_stroke_in_place(self):
+        base = self.mask_strokes(self.line("grab a flag")[0])
+        more = self.mask_strokes(self.line("grab a flag", extra=[self.PIECE])[0])
+        self.assertEqual(len(more), len(base) + 2)
+        self.assertEqual(sum(k == "w" for k, _ in more), sum(k == "w" for k, _ in base) + 1)
+        self.assertEqual(sum(k == "b" for k, _ in more), sum(k == "b" for k, _ in base) + 1)
+        first_black = [k for k, _ in more].index("b")
+        new = [i for i, item in enumerate(more) if item not in base]
+        self.assertEqual(len(new), 2)
+        white_i, black_i = sorted(new, key=lambda i: more[i][0] != "w")
+        self.assertEqual(more[white_i][0], "w")
+        self.assertLess(white_i, first_black)
+        self.assertEqual(more[black_i][0], "b")
+        last_glyph_black = max(i for i, (k, _) in enumerate(more) if k == "b" and i != black_i)
+        self.assertGreater(black_i, last_glyph_black)
+
+    def test_extra_keeps_ids_and_glow_rect(self):
+        for text in self.TEXTS:
+            plain = self.line(text)
+            more = self.line(text, extra=[self.PIECE])
+            with self.subTest(text=text):
+                self.assertEqual(self.ids(*more), self.ids(*plain))
+                self.assertEqual(self.rects(more[1]), self.rects(plain[1]))
 
 
 class MainTest(unittest.TestCase):
@@ -375,8 +435,8 @@ class KickerTest(unittest.TestCase):
 
     def test_bad_kicker_message(self):
         with self.assertRaises(ValueError) as cm:
-            t.title_layout("grab", "in unbound", 1920, 1080, kicker="to,day")
-        self.assertEqual(str(cm.exception), "kicker: unsupported character ','")
+            t.title_layout("grab", "in unbound", 1920, 1080, kicker="to;day")
+        self.assertEqual(str(cm.exception), "kicker: unsupported character ';'")
 
     def test_kicker_too_wide_message(self):
         w = visible(t.title_layout("a", "", 8000, 1080, kicker=LONG_KICKER)["kicker"])
@@ -388,10 +448,10 @@ class KickerTest(unittest.TestCase):
 
     def test_check_order_with_kicker(self):
         cases = (
-            (("grab", "in unbound", 63, 1080, ","), "size must be at least 64x64"),
-            (("Grab", "in unbound", 1920, 1080, ","), "unsupported character 'G'"),
-            (("grab", "in ,", 1920, 1080, ","), "tagline: unsupported character ','"),
-            ((LONG, "in unbound", 1920, 1080, ","), "kicker: unsupported character ','"),
+            (("grab", "in unbound", 63, 1080, ";"), "size must be at least 64x64"),
+            (("Grab", "in unbound", 1920, 1080, ";"), "unsupported character 'G'"),
+            (("grab", "in ;", 1920, 1080, ";"), "tagline: unsupported character ';'"),
+            ((LONG, "in unbound", 1920, 1080, ";"), "kicker: unsupported character ';'"),
             ((LONG, LONG_TAG, 1920, 1080, LONG_KICKER), "title is "),
             (("a", LONG_TAG, 1920, 1080, LONG_KICKER), "tagline is "),
         )
@@ -431,7 +491,7 @@ class KickerTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             err = io.StringIO()
             with contextlib.redirect_stderr(err):
-                code = t.main(["jetting", os.path.join(tmp, "t.png"), "--kicker", "X,"])
+                code = t.main(["jetting", os.path.join(tmp, "t.png"), "--kicker", "X;"])
             self.assertEqual(code, 2)
             self.assertTrue(err.getvalue().startswith("make_title: kicker: "), err.getvalue())
             self.assertEqual(os.listdir(tmp), [])
