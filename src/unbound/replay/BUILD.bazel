@@ -367,6 +367,23 @@ cc_test(
 )
 
 cc_test(
+    name = "round_sightings_test",
+    srcs = ["round_sightings_test.cc"],
+    deps = [
+        ":round_backfill",
+        ":round_sightings",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:projectile",
+        "//unbound/state:world",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "recording_session_test",
     srcs = ["recording_session_test.cc"],
     deps = [
