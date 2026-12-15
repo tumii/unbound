@@ -302,6 +302,7 @@ def _bucket(points):
     return buckets
 
 
+# ISSUE 26-12-15-22 Logo lettering: a dot after a dash slides under the dash
 def _kern(placed, ch_buckets):
     r"""\brief The smallest x of a glyph with sample buckets `ch_buckets` that keeps every sample
     LETTER_GAP from every sample of the glyphs in `placed` ((x, buckets) pairs); None when no
