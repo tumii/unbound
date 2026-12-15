@@ -302,6 +302,7 @@ def _bucket(points):
     return buckets
 
 
+# ISSUE 26-12-15-23 Logo lettering: a dash after a t fuses with the crossbar and touches the next letter
 # ISSUE 26-12-15-22 Logo lettering: a dot after a dash slides under the dash
 def _kern(placed, ch_buckets):
     r"""\brief The smallest x of a glyph with sample buckets `ch_buckets` that keeps every sample

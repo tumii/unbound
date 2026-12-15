@@ -244,5 +244,161 @@
     "title": "Leaner snapshots",
     "tags": ["netcode"],
     "body": "The server now sends each player only what changed for them, in small packets. With 32 players that comes to about 41 KB/s per player."
+  },
+  {
+    "date": "2026-11-06",
+    "title": "Every round has a mass",
+    "tags": ["simulation", "gameplay"],
+    "body": "Bullets, discs and shurikens now carry a real mass, and every hit is a contact between two bodies plus the weapon's yield. Light and medium dashes got stronger, and the melee weapons got their names: the sword and the shock baton."
+  },
+  {
+    "date": "2026-11-07",
+    "title": "The buckler",
+    "tags": ["gameplay"],
+    "body": "A fourth melee choice: raise the buckler and a dome catches frontal hits, paid for from your energy. A block flashes and sounds, the attacker sees a blocked hit marker, and firing or throwing drops the guard."
+  },
+  {
+    "date": "2026-11-08",
+    "title": "Shootout",
+    "tags": ["gameplay"],
+    "body": "A team duel played one fighter at a time. Whoever waits for their turn watches their team's fighter, and the shootout line shows in the scoreboard and between rounds."
+  },
+  {
+    "date": "2026-11-09",
+    "title": "Rabbit Hole",
+    "tags": ["maps"],
+    "body": "A new map built around tunnels: oval mouths, banked grooves, sunken skate bowls and a field ringed by a fading border. It doubled in size within a week."
+  },
+  {
+    "date": "2026-11-11",
+    "title": "Linux builds and votes on the HUD",
+    "tags": ["portability", "gameplay"],
+    "body": "A Linux playtest tarball joins the Windows zip, and a Linux dedicated server follows two days later. Polls now show on the HUD: V Y and V N vote, V R marks you ready. A map change is announced with a 3 s countdown and a loading box."
+  },
+  {
+    "date": "2026-11-14",
+    "title": "Leaning into the run",
+    "tags": ["art", "rendering"],
+    "body": "Bodies lean into running, strafing and turns on foot. Terrain is baked at 1 m cells and can carry painted patches, and third-person cameras no longer clip into rock."
+  },
+  {
+    "date": "2026-11-17",
+    "title": "Roles and callouts",
+    "tags": ["gameplay"],
+    "body": "Pick one of five CTF roles in the spawn funnel. Your role shows on the scoreboard and earns its own points. Spotted enemies are called out in team chat by named map areas, and a spot pings its target on the minimap."
+  },
+  {
+    "date": "2026-11-18",
+    "title": "Sun, moon and contrails",
+    "tags": ["rendering"],
+    "body": "Every map has a sun or moon that lights the suits, terrain and buildings and casts shadows. Explosions, rounds and firing thrusters light their surroundings, and every jet lays a fading contrail. Low edges became steps you walk up."
+  },
+  {
+    "date": "2026-11-19",
+    "title": "The classic map packs",
+    "tags": ["maps"],
+    "body": "Tribes 1, Tribes 2 and Tribes Ascend maps are converted from their original missions at original density, each pack a download of its own. Since then the converted maps have been hand-edited base by base."
+  },
+  {
+    "date": "2026-11-22",
+    "title": "Faster spawn screens and a better minimap",
+    "tags": ["customization", "gameplay"],
+    "body": "F1 opens the map screen and F2 the loadout screen, and team, role and spawn picks sit on the digit keys. The minimap frames the play field, can turn heading-up, and uses plain suit symbols."
+  },
+  {
+    "date": "2026-11-24",
+    "title": "Commands for hosts and admins",
+    "tags": ["gameplay"],
+    "body": "A chat command language with host, admin and vote rights: /list, kick, kickban, mute, and rule settings such as the rabbit and ftdm presets. The chat field remembers what you typed and completes it with Tab."
+  },
+  {
+    "date": "2026-11-25",
+    "title": "Rocks, cliffs and crystals",
+    "tags": ["maps", "tools"],
+    "body": "The map editor can place weathered rocks, cliffs and glowing crystals. Every classic map gets crisp black outlines, and the client window gets the unbound icon."
+  },
+  {
+    "date": "2026-11-28",
+    "title": "Side arms: pistol and revolver",
+    "tags": ["gameplay", "art"],
+    "body": "The light pistol goes automatic with 16 rounds, and a six-shot revolver fires a heavy bullet. Both have their own models and reloads. Mines and turrets dropped in flight now fall to the ground, and every spot scores."
+  },
+  {
+    "date": "2026-11-29",
+    "title": "Stalactite",
+    "tags": ["maps"],
+    "body": "A cave CTF map: floor, ceiling, three ways out of each base and a central plateau under a giant stalactite. A smaller 600 m version followed."
+  },
+  {
+    "date": "2026-11-30",
+    "title": "Hover, loading and renamed crossbows",
+    "tags": ["mobility", "gameplay"],
+    "body": "A hover now brakes you to a standstill and costs only the thrust it uses. Map changes show a progress checklist. The wrist crossbows became Impaler XS and Imploder XS, and the ex-tip impalers became the Imploder S, M and L."
+  },
+  {
+    "date": "2026-12-01",
+    "title": "The logo comes alive",
+    "tags": ["art"],
+    "body": "The configure page opens with the logo assembling itself."
+  },
+  {
+    "date": "2026-12-04",
+    "title": "A full voice menu",
+    "tags": ["presentation", "gameplay"],
+    "body": "The voice menu is now a 3x5 key grid of 47 lines with role pages, directions and timings. Timed offense and defense calls show as boxes under the score, and you can import a Tribes 2 voice set as your voice pack."
+  },
+  {
+    "date": "2026-12-06",
+    "title": "Better spectating and replays",
+    "tags": ["watchability"],
+    "body": "Free fly uses your movement keys, Q, E, X and Z set the speed, and following a player in first person shows their weapon and HUD. The replay timeline marks midairs, captures, multi-kills and long passes. Touching a flag now needs a clear line to it."
+  },
+  {
+    "date": "2026-12-07",
+    "title": "The advent videos",
+    "tags": ["project"],
+    "body": "A series of short videos counts down to the first open playtest, from gameplay clips to lessons on jetting, skiing, the arm slot, throwables and weapons. Flag denials also get their own line, replay mark and award."
+  },
+  {
+    "date": "2026-12-08",
+    "title": "Cover from blasts",
+    "tags": ["gameplay"],
+    "body": "Solid map geometry between an explosion and its target now reduces the splash. Rounds are tinted by team."
+  },
+  {
+    "date": "2026-12-10",
+    "title": "Game versions and guided aim",
+    "tags": ["gameplay", "netcode"],
+    "body": "Every build has a game version, shown on the HUD and the pages and checked when you connect. Shoulder weapons start unguided; V toggles the laser-guided aim, and the crosshair shows whether the mark is in reach."
+  },
+  {
+    "date": "2026-12-12",
+    "title": "A netcode overhaul",
+    "tags": ["netcode"],
+    "body": "Corrections blend in smoothly instead of snapping, your own shots give instant provisional hit markers, late jumps and dashes act on their own tick, and lost packets are resent on an adaptive schedule. The server was hardened too: it ships no admin password, and spawn requests are rate-limited."
+  },
+  {
+    "date": "2026-12-13",
+    "title": "Every faction its own voice",
+    "tags": ["presentation"],
+    "body": "Each faction has its own voice pack, and a line plays in the voice of whoever said it."
+  },
+  {
+    "date": "2026-12-14",
+    "title": "The Tribes 2 blast push",
+    "tags": ["simulation", "gameplay"],
+    "body": "Explosions push by the Tribes 2 rule, measured to the nearest point of your body, which makes disc jumps feel the classic way. Explosions are louder, a flag-grab call starts a clock on the HUD, and a well-timed grab earns more credit."
+  },
+  {
+    "date": "2026-12-15",
+    "title": "More Tribes 2 maps",
+    "tags": ["maps"],
+    "body": "Ice Ridge, Snowblind and eight more Tribes 2 base missions join the classic packs."
+  },
+  {
+    "date": "2026-12-15",
+    "title": "Playtest night",
+    "tags": ["project"],
+    "body": "The first open playtest, at 21:00 CET on the unbound Discord. Come and play with us."
   }
 ]
