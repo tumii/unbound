@@ -35,6 +35,13 @@ bool flybyAllowed(LoopSource const& source, ListenerPose const& listener) {
     return hasFlyby(source.weapon);
 }
 
+/// \brief Whether `source` is the listener's own loop: `listener.agent_id` is set and equals
+///   `source.owner`, and the kind is not k_flyby.
+bool isOwnLoop(LoopSource const& source, ListenerPose const& listener) {
+    return source.kind != LoopKind::k_flyby && listener.agent_id &&
+           *listener.agent_id == source.owner;
+}
+
 }  // namespace
 
 SoundMixer::SoundMixer(int sample_rate, VoiceBanks const& banks) : m_sample_rate(sample_rate) {
@@ -84,6 +91,8 @@ void SoundMixer::setScene(SoundScene const& scene) {
             SoundVec3 const ahead = extrapolatePosition(source.position, source.velocity,
                                                         scene.tape.rate, k_flyby_lookahead_ns);
             gain = flybyGain(closestApproachMm(m_listener.position, source.position, ahead));
+        } else if (isOwnLoop(source, m_listener)) {
+            gain = 1.0;
         } else {
             gain = spatialize(m_listener, source.position).gain;
         }
@@ -132,7 +141,9 @@ void SoundMixer::setScene(SoundScene const& scene) {
             ++voices_of_kind;
             if (loop.voice->releasing() || released_in_pass) ++releasing_of_kind;
             if (picked_keys.contains(key) || loop.voice->releasing()) continue;
-            double const gain = spatialize(m_listener, loop.source.position).gain;
+            double const gain = isOwnLoop(loop.source, m_listener)
+                                    ? 1.0
+                                    : spatialize(m_listener, loop.source.position).gain;
             if (quietest == nullptr || gain < quietest_gain) {
                 quietest = &loop;
                 quietest_gain = gain;
@@ -289,6 +300,14 @@ std::vector<float> SoundMixer::renderChunk(std::int64_t now_ns, int samples) {
     std::int64_t const elapsed_ns = m_cursor_ns - m_scene_stamp_ns;
     for (auto& [key, loop] : m_loops) {
         LoopSource const& source = loop.source;
+        if (isOwnLoop(source, m_listener)) {
+            double const pan =
+                source.kind == LoopKind::k_jet ? ownJetPan(m_listener, source.thrust_dir) : 0.0;
+            loop.voice->setPlacement(stereoGainFrom(Spatialization{1.0, pan}));
+            loop.voice->setPitchFactor(std::abs(speed));
+            loop.voice->render(&out, samples);
+            continue;
+        }
         SoundVec3 const position =
             extrapolatePosition(source.position, source.velocity, m_tape.rate, elapsed_ns);
         Spatialization placement = spatialize(m_listener, position);
