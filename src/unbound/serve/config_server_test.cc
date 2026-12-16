@@ -3963,6 +3963,31 @@ TEST(ConfigServerTest, GameSaveWithAnInOrderFovTrioCarriesNoOrderWarning) {
     });
 }
 
+// config_server.hpp's POST /configs/<domain>/<name>: the check runs on the posted game file
+// parsed over the defaults, so a missing FOV key counts as its GameConfig default.
+TEST(ConfigServerTest, GameSaveFovCheckFillsMissingKeysFromTheDefaults) {
+    std::string const config_dir = tempConfigDir("config_server_test_fov_partial");
+    GameConfig const defaults;
+    int const min = defaults.fov_max_deg + 1;
+    std::optional<std::string> const warning =
+        fovOrderWarning(min, defaults.fov_deg, defaults.fov_max_deg);
+    ASSERT_TRUE(warning.has_value());
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const saved = httpRequest(port, "POST", "/configs/game/fovpartial",
+                                       "fov_min_deg = " + std::to_string(min) + "\n");
+        ASSERT_TRUE(saved.has_value());
+        EXPECT_TRUE(hasStatus(*saved, "200")) << *saved;
+        EXPECT_NE(responseBody(*saved).find(*warning), std::string::npos) << *saved;
+
+        auto const in_order =
+            httpRequest(port, "POST", "/configs/game/fovpartialok",
+                        "fov_deg = " + std::to_string(defaults.fov_min_deg) + "\n");
+        ASSERT_TRUE(in_order.has_value());
+        EXPECT_TRUE(hasStatus(*in_order, "200")) << *in_order;
+        EXPECT_EQ(in_order->find("does not hold"), std::string::npos) << *in_order;
+    });
+}
+
 // The FOV order line belongs to the game domain only: a save of another domain never carries it.
 TEST(ConfigServerTest, NonGameDomainSaveNeverCarriesTheFovOrderWarning) {
     std::string const config_dir = tempConfigDir("config_server_test_fov_other_domain");
