@@ -163,6 +163,31 @@ TEST(SweptStructureContactsTest, CatchesAWallTheEndPositionOvershot) {
     EXPECT_LT(hit_t, 1.0);
 }
 
+TEST(SweptStructureContactsTest, ASkippedSolidIsNeverTestedNorReturned) {
+    std::vector<StructurePrimitive> const structures = {box(2000, 0, 0, 100, 1000, 1000)};
+    std::vector<std::size_t> const skipped = {0};
+    double hit_t = -1.0;
+    std::vector<SurfaceContact> const contacts =
+        sweptStructureContacts(structures, pos(0, 0, 0), pos(0, 0, 0), pos(4000, 0, 0),
+                               pos(4000, 0, 0), 100.0 * mm, &hit_t, skipped);
+    EXPECT_TRUE(contacts.empty());
+    EXPECT_EQ(-1.0, hit_t);
+}
+
+TEST(SweptStructureContactsTest, SkippingOneSolidStillFindsTheOther) {
+    std::vector<StructurePrimitive> const structures = {box(1000, 0, 0, 100, 1000, 1000),
+                                                        box(3000, 0, 0, 100, 1000, 1000)};
+    std::vector<std::size_t> const skipped = {0};
+    double hit_t = -1.0;
+    std::vector<SurfaceContact> const contacts =
+        sweptStructureContacts(structures, pos(0, 0, 0), pos(0, 0, 0), pos(4000, 0, 0),
+                               pos(4000, 0, 0), 100.0 * mm, &hit_t, skipped);
+    ASSERT_FALSE(contacts.empty());
+    for (SurfaceContact const& c : contacts) EXPECT_EQ(1u, c.solid_index);
+    EXPECT_GT(hit_t, 0.5);
+    EXPECT_LT(hit_t, 1.0);
+}
+
 TEST(StepStructureTest, WalkingIntoABoxStopsAtItsFace) {
     GameMap map = flatMap();
     // Box resting on the ground ahead: near (-x) face at x=4000.

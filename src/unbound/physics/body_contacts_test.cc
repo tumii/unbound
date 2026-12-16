@@ -495,6 +495,97 @@ TEST(BodyContactsTest, FloorSlideStillLiftsOntoAStepOnTheTop) {
     }
 }
 
+TEST(BodyContactsTest, StartTouchOnAConvexNonBoxTopSlides) {
+    GameMap const map = flatFloor();
+    StructurePrimitive drum;
+    drum.kind = StructureKind::k_frustum;
+    drum.radius_mm = 5000.0;
+    drum.top_radius_mm = 5000.0;
+    drum.half_z_mm = k_top_mm / 2.0;
+    drum.center_z_mm = k_top_mm / 2.0;
+    std::vector<StructurePrimitive> const solids{drum};
+    for (suit::SuitType const t : k_all_suits) {
+        SCOPED_TRACE(::testing::Message() << "suit " << static_cast<int>(t));
+        Vec3<Length> const start = feetMm(-2000.0, 0.0, k_top_mm);
+        double const advance = 2.0 * radiusOf(t);
+        double const v = msForTickMm(advance);
+        BodyContacts const r = resolveSuit(t, map, start, ms(v, 0.0, -k_press_ms), solids);
+        EXPECT_QUANTITY_NEAR(start.x + advance * mm, r.feet.x, k_slide_tol_mm * mm);
+        EXPECT_QUANTITY_NEAR(k_top_mm * mm, r.feet.z, k_slide_tol_mm * mm);
+        EXPECT_QUANTITY_NEAR(v * m / s, r.velocity.x, relTol(v * m / s));
+    }
+}
+
+TEST(BodyContactsTest, FloorSlideCrossesAFlushSeamBetweenTwoTops) {
+    GameMap const map = flatFloor();
+    for (suit::SuitType const t : k_all_suits) {
+        SCOPED_TRACE(::testing::Message() << "suit " << static_cast<int>(t));
+        double const r_mm = radiusOf(t);
+        double const seam = r_mm;
+        std::vector<StructurePrimitive> const solids{boxTop(-6000.0, seam, k_top_mm),
+                                                     boxTop(seam, 6000.0, k_top_mm)};
+        Vec3<Length> const start = feetMm(0.0, 0.0, k_top_mm);
+        double const advance = 4.0 * r_mm;
+        double const v = msForTickMm(advance);
+        BodyContacts const r = resolveSuit(t, map, start, ms(v, 0.0, -k_press_ms), solids);
+        EXPECT_QUANTITY_NEAR(advance * mm, r.feet.x, k_slide_tol_mm * mm);
+        EXPECT_QUANTITY_NEAR(k_top_mm * mm, r.feet.z, k_slide_tol_mm * mm);
+        EXPECT_QUANTITY_NEAR(v * m / s, r.velocity.x, relTol(v * m / s));
+    }
+}
+
+TEST(BodyContactsTest, StartTouchOnAWallIsAnOverlapThatTakesTheEndPose) {
+    GameMap const map = flatFloor();
+    for (suit::SuitType const t : k_all_suits) {
+        SCOPED_TRACE(::testing::Message() << "suit " << static_cast<int>(t));
+        double const r_mm = radiusOf(t);
+        StructurePrimitive wall;
+        wall.kind = StructureKind::k_box;
+        wall.half_x_mm = 6000.0;
+        wall.half_y_mm = 500.0;
+        wall.half_z_mm = 3000.0;
+        wall.center_y_mm = r_mm + wall.half_y_mm;  // -y face touches the capsule at the start
+        wall.center_z_mm = 3000.0;
+        std::vector<StructurePrimitive> const solids{wall};
+        Vec3<Length> const start = feetMm(0.0, 0.0, 1000.0);
+        double const advance = 2.0 * r_mm;
+        BodyContacts const r =
+            resolveSuit(t, map, start, ms(msForTickMm(advance), 0.0, 0.0), solids);
+        // Not stopped at the start pose (hit_t == 0): the end pose along the wall is kept.
+        EXPECT_QUANTITY_NEAR(advance * mm, r.feet.x, k_slide_tol_mm * mm);
+        EXPECT_LE(xyMm(r.feet, 1), 1e-3);  // not pushed into the wall
+    }
+}
+
+TEST(BodyContactsTest, StartTouchOnAnArcFloorIsAnOverlapThatTakesTheEndPose) {
+    GameMap const map = flatFloor();
+    double const axis_z = 6000.0;
+    double const ride = 5000.0;
+    StructurePrimitive pipe;
+    pipe.kind = StructureKind::k_arc;
+    pipe.radius_mm = ride;
+    pipe.thickness_mm = 300.0;
+    pipe.sweep_start_rad = -0.5;
+    pipe.sweep_rad = 1.0;
+    pipe.length_mm = 12000.0;
+    pipe.arc_concave = true;
+    pipe.center_z_mm = axis_z;
+    std::vector<StructurePrimitive> const solids{pipe};
+    double const bottom = axis_z - ride;
+    for (suit::SuitType const t : k_all_suits) {
+        SCOPED_TRACE(::testing::Message() << "suit " << static_cast<int>(t));
+        // Along the extrusion axis (local y) the ride surface is flat, so the end pose is the
+        // free move, resting on the bottom line.
+        Vec3<Length> const start = feetMm(0.0, -2000.0, bottom);
+        double const advance = 2.0 * radiusOf(t);
+        double const v = msForTickMm(advance);
+        BodyContacts const r = resolveSuit(t, map, start, ms(0.0, v, -k_press_ms), solids);
+        EXPECT_QUANTITY_NEAR(start.y + advance * mm, r.feet.y, k_slide_tol_mm * mm);
+        EXPECT_QUANTITY_NEAR(bottom * mm, r.feet.z, k_slide_tol_mm * mm);
+        EXPECT_QUANTITY_NEAR(v * m / s, r.velocity.y, relTol(v * m / s));
+    }
+}
+
 // A wedge on the floor over x = [-hx, hx] whose top rises along +x from z = 0 to 2 * hz.
 StructurePrimitive rampWedge(double hx_mm, double hz_mm) {
     StructurePrimitive w;
