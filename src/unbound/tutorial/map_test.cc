@@ -1856,6 +1856,18 @@ TEST(TutorialMapArmoryTest, ThePipeHoleZoneHoldsTheFloorOfTheOpenSegments) {
     }
 }
 
+TEST(TutorialMapArmoryTest, TheCoursesPipeHoleZoneHoldsTheFloorOfTheFirstSegment) {
+    std::vector<StructurePrimitive> const arcs = pipeArcs();
+    ASSERT_EQ(arcs.size(), k_pipe_segments);
+    tutorial::CourseMap const course = tutorial::resolveCourseMap(tutorialMap());
+    ASSERT_LT(course.pipe_hole_zone, tutorialMap().zones.size());
+    MapZone const& zone = tutorialMap().zones[course.pipe_hole_zone];
+    EXPECT_EQ(zone.name, tutorial::k_pipe_hole_zone_name);
+    double const floor_z = arcs[0].center_z_mm / 1000.0 - k_pipe_r + 0.5;
+    EXPECT_TRUE(mapZoneContains(tutorialMap(), zone, static_cast<double>(arcs[0].center_x_mm),
+                                static_cast<double>(arcs[0].center_y_mm), floor_z * 1000.0));
+}
+
 /// \brief A rider of `suit` placed on the pipe floor at plan fraction `t0`, moving along the axis
 ///   at `speed_mm_s`, holding forward and ski; when `dash_at` is set, it dashes (forward + jet +
 ///   the dash intent, no ski) on the first tick its feet reach plan fraction *dash_at.

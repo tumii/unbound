@@ -324,14 +324,16 @@ class GenTutorialArmoryTest(unittest.TestCase):
         self.assertEqual(zone["name"], "pipe_hole")
         self.assertIn(zone, g.zones())
         arcs = g.leaky_pipe()
-        first, last = g.PIPE_HOLE_ZONE_SEGMENTS
-        for i in range(first, last + 1):
+        self.assertEqual(len(arcs), g.PIPE_SEGMENTS)
+        for i in range(g.PIPE_SEGMENTS):
             cx, cy, cz = arcs[i]["center_mm"]
             floor = cz - g.mm(g.PIPE_R) + 500
             self.assertTrue(point_in_zone(zone, cx, cy, floor), i)
-        for i in (first - 1, last + 1):
-            cx, cy, cz = arcs[i]["center_mm"]
-            self.assertFalse(point_in_zone(zone, cx, cy, cz), i)
+        plan = math.hypot(g.PIPE_B[0] - g.PIPE_A[0], g.PIPE_B[1] - g.PIPE_A[1])
+        ux, uy = (g.PIPE_B[0] - g.PIPE_A[0]) / plan, (g.PIPE_B[1] - g.PIPE_A[1]) / plan
+        for (ex, ey, ez), sign in ((g.PIPE_A, -1.0), (g.PIPE_B, 1.0)):
+            self.assertFalse(
+                point_in_zone(zone, g.mm(ex + sign * ux), g.mm(ey + sign * uy), g.mm(ez)), sign)
 
     def test_pipe_catch_ramp_ends_at_the_catch_segment_flush_with_its_floor_below_the_pipe(self):
         g = gen_tutorial
