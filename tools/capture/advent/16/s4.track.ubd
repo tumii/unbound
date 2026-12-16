@@ -1,6 +1,6 @@
 # Dangerous crossing 12-15 22:06, Peero 10 standing discs imot 8 from 368.4 m: fire 173400, round end 176050; imot stays in the world.
 # First person to the fire, the bullet cam on the disc, then an orbit on imot.
-pov   @171800 10
+pov   @170800 10
 speed @173100 30 ramp 200
 chase @173420 10 eye 0,-2500,600 at 0,4000,0 fov 70
 speed @173450 100 ramp 200
