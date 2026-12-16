@@ -36,6 +36,16 @@ cc_library(
     visibility = ["//visibility:public"],
 )
 
+cc_test(
+    name = "fov_order_test",
+    srcs = ["fov_order_test.cc"],
+    deps = [
+        ":fov_order",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # What the server_clamp value means for the allowed views: header-only pure predicates for both
 # binaries.
 cc_library(
