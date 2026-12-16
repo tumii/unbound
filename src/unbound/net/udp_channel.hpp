@@ -97,6 +97,19 @@ class UdpChannel : public Channel {
     ///   window, a verified query from an untracked address is dropped unanswered.
     static constexpr std::size_t k_query_limit_addresses = 256;
 
+    /// \brief New peers admitted per (address, port) within one k_admission_window; further
+    ///   admissions from that pair are dropped (no peer, no reply) until its window ends.
+    /// \detail A window starts at the pair's first admission after its previous window ended. Up
+    ///   to k_admission_limit_entries pairs are tracked; when all of them are inside their window
+    ///   a new pair is dropped too. Only server-side admissions count (a connectTo channel admits
+    ///   nobody). Keyed by port as well as address, so players behind one NAT are never limited
+    ///   together.
+    static constexpr std::size_t k_admissions_per_window = 3;
+    /// \brief The window k_admissions_per_window counts over.
+    static constexpr std::chrono::milliseconds k_admission_window{10'000};
+    /// \brief (address, port) pairs the admission limit tracks at once.
+    static constexpr std::size_t k_admission_limit_entries = 256;
+
     /// \brief Binds a non-blocking UDP socket on all interfaces to `local_port`
     ///   (0 = OS-assigned ephemeral).
     /// \throws std::runtime_error on failure.
@@ -134,8 +147,14 @@ class UdpChannel : public Channel {
     ///   spaces. Pure; opens no socket.
     [[nodiscard]] static bool isIpv4Literal(std::string const& host);
 
-    /// \brief When on, receive() prints one "[net] first datagram from a.b.c.d:port" line per
-    ///   newly admitted peer. Default off.
+    /// \brief When on, receive() prints "[net] first datagram from a.b.c.d:port" for a newly
+    ///   admitted peer. Default off.
+    /// \detail The line prints for the first admission of a pair's k_admission_window only; later
+    ///   admissions in the same window print nothing. When that pair's previous window ended with
+    ///   admissions dropped by the limit, "[net] a.b.c.d:port: <n> joins dropped by the rate
+    ///   limit" prints first, <n> being exactly that previous window's drop count. A pair whose
+    ///   expired window was evicted to make room in the full table (k_admission_limit_entries)
+    ///   prints no drop line; its drops still count in admissionDrops().
     void setLogNewPeers(bool on) { m_log_new_peers = on; }
 
     /// \brief Client side (connectTo): whether receive() consumes a token challenge from the peer.
@@ -203,6 +222,11 @@ class UdpChannel : public Channel {
     ///   A broadcast counts once, however many peers it targeted.
     [[nodiscard]] std::uint64_t oversizeDrops() const { return m_oversize_drops; }
 
+    /// \brief New peers admitted since construction.
+    [[nodiscard]] std::uint64_t admissions() const { return m_admissions; }
+    /// \brief Admissions refused by the k_admissions_per_window limit since construction.
+    [[nodiscard]] std::uint64_t admissionDrops() const { return m_admission_drops; }
+
     /// \brief Outgoing datagrams (sendTo, broadcast, sendQuery, query replies and challenges) the
     ///   socket refused, a full send buffer among the reasons, since construction.
     /// \detail Each counts once per datagram (a fragmented payload's fragments count apart). The
@@ -260,6 +284,23 @@ class UdpChannel : public Channel {
     };
     // See k_query_answers_per_window: per source address (network byte order).
     std::unordered_map<std::uint32_t, QueryWindow> m_query_windows;
+    struct AdmissionWindow {
+        std::chrono::steady_clock::time_point start;
+        std::size_t admitted = 0;
+        std::size_t dropped = 0;
+    };
+    struct AdmissionDecision {
+        bool admit = false;
+        bool first_of_window = false;    ///< the first admission of the pair's window
+        std::size_t dropped_before = 0;  ///< drops of the pair's previous window, if this is first
+    };
+    /// \brief Whether a new peer at (`addr`, `port`) may be admitted now under
+    ///   k_admissions_per_window; counts the admission or the drop.
+    AdmissionDecision admitNewPeer(std::uint32_t addr, std::uint16_t port);
+    // See k_admissions_per_window: keyed on (address << 16 | port), network byte order.
+    std::unordered_map<std::uint64_t, AdmissionWindow> m_admission_windows;
+    std::uint64_t m_admissions = 0;       ///< see admissions
+    std::uint64_t m_admission_drops = 0;  ///< see admissionDrops
     // See setQueryResponder: one responder per request first byte, keyed on it.
     std::unordered_map<std::uint8_t, std::function<std::vector<std::byte>()>> m_query_responders;
     // The per-session secret admission tokens are derived from (see the class
