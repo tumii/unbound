@@ -347,6 +347,7 @@ cc_test(
         ":route_view",
         ":serve",
         "//src/unbound/config",
+        "//src/unbound/config:fov_order",
         "//src/unbound/config:window_mode",
         "//src/unbound/net",
         "//src/unbound/net:messages",

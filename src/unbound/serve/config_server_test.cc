@@ -24,6 +24,7 @@
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "src/unbound/config/fov_order.hpp"
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/config/game_config_fields.hpp"
 #include "src/unbound/config/loadout_config.hpp"
@@ -3924,6 +3925,56 @@ TEST(ConfigServerTest, ServedSchemaModesAndServerDomainSaveRoundTrip) {
         ASSERT_TRUE(read_back.has_value());
         EXPECT_TRUE(hasStatus(*read_back, "200")) << *read_back;
         EXPECT_EQ(responseBody(*read_back), body);
+    });
+}
+
+// -- FOV order warning on a game save -------------------------------
+
+// config_server.hpp's POST /configs/<domain>/<name>: a game save whose FOV trio is out of order
+// still saves (200) and carries fovOrderWarning's line; the file is written regardless.
+TEST(ConfigServerTest, GameSaveWithAnOutOfOrderFovTrioWarnsAndSaves) {
+    std::string const config_dir = tempConfigDir("config_server_test_fov_out_of_order");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        std::string const body = "fov_min_deg = 100\nfov_deg = 90\nfov_max_deg = 80\n";
+        auto const saved = httpRequest(port, "POST", "/configs/game/fovbad", body);
+        ASSERT_TRUE(saved.has_value());
+        EXPECT_TRUE(hasStatus(*saved, "200")) << *saved;
+        EXPECT_NE(saved->find("saved"), std::string::npos) << *saved;
+        std::optional<std::string> const warning = fovOrderWarning(100, 90, 80);
+        ASSERT_TRUE(warning.has_value());
+        EXPECT_NE(responseBody(*saved).find(*warning), std::string::npos) << *saved;
+
+        auto const read_back = httpRequest(port, "GET", "/configs/game/fovbad");
+        ASSERT_TRUE(read_back.has_value());
+        EXPECT_TRUE(hasStatus(*read_back, "200")) << *read_back;
+        EXPECT_NE(read_back->find("fov_min_deg = 100"), std::string::npos) << *read_back;
+    });
+}
+
+// An in-order game save carries no FOV order line.
+TEST(ConfigServerTest, GameSaveWithAnInOrderFovTrioCarriesNoOrderWarning) {
+    std::string const config_dir = tempConfigDir("config_server_test_fov_in_order");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        std::string const body = "fov_min_deg = 60\nfov_deg = 90\nfov_max_deg = 110\n";
+        auto const saved = httpRequest(port, "POST", "/configs/game/fovgood", body);
+        ASSERT_TRUE(saved.has_value());
+        EXPECT_TRUE(hasStatus(*saved, "200")) << *saved;
+        EXPECT_EQ(saved->find("does not hold"), std::string::npos) << *saved;
+    });
+}
+
+// The FOV order line belongs to the game domain only: a save of another domain never carries it.
+TEST(ConfigServerTest, NonGameDomainSaveNeverCarriesTheFovOrderWarning) {
+    std::string const config_dir = tempConfigDir("config_server_test_fov_other_domain");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        for (char const* domain : {"input", "graphics", "hud", "loadouts"}) {
+            auto const saved =
+                httpRequest(port, "POST", std::string("/configs/") + domain + "/fovother", "");
+            ASSERT_TRUE(saved.has_value()) << domain;
+            EXPECT_TRUE(hasStatus(*saved, "200")) << domain << ": " << *saved;
+            EXPECT_EQ(saved->find("fov_min_deg <= fov_deg"), std::string::npos)
+                << domain << ": " << *saved;
+        }
     });
 }
 
