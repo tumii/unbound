@@ -12,65 +12,66 @@ namespace unbound::shell {
 namespace {
 
 // The documented rounding: 1e9 / cap + 0.5 truncated to whole ns (round half up).
-std::int64_t targetNs(double cap) { return static_cast<std::int64_t>(1e9 / cap + 0.5); }
+std::int64_t periodNs(double cap) { return static_cast<std::int64_t>(1e9 / cap + 0.5); }
 
-TEST(FramePacingTest, ZeroElapsedWaitsTheWholeTarget) {
+std::int64_t firstDeadline(double cap, std::int64_t start) {
+    FramePacer pacer;
+    return frameDeadlineNs(&pacer, cap, start);
+}
+
+TEST(FramePacingTest, FirstCallAnchorsAtTheFrameStart) {
     for (double const cap : {k_min_render_fps, 144.0, k_max_render_fps}) {
-        EXPECT_EQ(frameWaitNs(cap, 0), targetNs(cap)) << cap;
+        FramePacer pacer;
+        EXPECT_EQ(frameDeadlineNs(&pacer, cap, 5'000), 5'000 + periodNs(cap)) << cap;
+        EXPECT_EQ(pacer.planned_start_ns, 5'000 + periodNs(cap)) << cap;
     }
 }
 
-TEST(FramePacingTest, WaitPlusElapsedIsTheTargetBelowIt) {
+TEST(FramePacingTest, AFrameUpToOnePeriodLateKeepsTheSchedule) {
     double const cap = 100.0;
-    std::int64_t const target = targetNs(cap);
-    for (std::int64_t const elapsed : {std::int64_t{1}, target / 2, target - 1}) {
-        EXPECT_EQ(frameWaitNs(cap, elapsed) + elapsed, target) << elapsed;
+    std::int64_t const period = periodNs(cap);
+    for (std::int64_t const late : {std::int64_t{0}, std::int64_t{1}, period - 1, period}) {
+        FramePacer pacer;
+        std::int64_t const planned = frameDeadlineNs(&pacer, cap, 0);
+        EXPECT_EQ(frameDeadlineNs(&pacer, cap, planned + late), planned + period) << late;
     }
-    EXPECT_GT(frameWaitNs(cap, target - 1), 0);
 }
 
-TEST(FramePacingTest, ElapsedAtOrAboveTheTargetNeverWaits) {
+TEST(FramePacingTest, AFrameMoreThanOnePeriodLateReAnchors) {
     double const cap = 60.0;
-    std::int64_t const target = targetNs(cap);
-    EXPECT_EQ(frameWaitNs(cap, target), 0);
-    EXPECT_EQ(frameWaitNs(cap, target + 1), 0);
-    EXPECT_EQ(frameWaitNs(cap, target * 10), 0);
+    std::int64_t const period = periodNs(cap);
+    FramePacer pacer;
+    std::int64_t const planned = frameDeadlineNs(&pacer, cap, 0);
+    std::int64_t const start = planned + period + 1;
+    EXPECT_EQ(frameDeadlineNs(&pacer, cap, start), start + period);
 }
 
-TEST(FramePacingTest, AHigherCapGivesAShorterTarget) {
-    EXPECT_GT(frameWaitNs(k_min_render_fps, 0), frameWaitNs(144.0, 0));
-    EXPECT_GT(frameWaitNs(144.0, 0), frameWaitNs(k_max_render_fps, 0));
+TEST(FramePacingTest, AHigherCapGivesAShorterPeriod) {
+    EXPECT_GT(firstDeadline(k_min_render_fps, 0), firstDeadline(144.0, 0));
+    EXPECT_GT(firstDeadline(144.0, 0), firstDeadline(k_max_render_fps, 0));
 }
 
 TEST(FramePacingTest, CapsOutsideTheRangeBehaveAsTheNearestBound) {
-    for (std::int64_t const elapsed : {std::int64_t{0}, std::int64_t{1'000'000}}) {
-        EXPECT_EQ(frameWaitNs(k_min_render_fps - 20.0, elapsed),
-                  frameWaitNs(k_min_render_fps, elapsed));
-        EXPECT_EQ(frameWaitNs(0.0, elapsed), frameWaitNs(k_min_render_fps, elapsed));
-        EXPECT_EQ(frameWaitNs(k_max_render_fps + 140.0, elapsed),
-                  frameWaitNs(k_max_render_fps, elapsed));
-    }
+    EXPECT_EQ(firstDeadline(k_min_render_fps - 20.0, 0), firstDeadline(k_min_render_fps, 0));
+    EXPECT_EQ(firstDeadline(0.0, 0), firstDeadline(k_min_render_fps, 0));
+    EXPECT_EQ(firstDeadline(k_max_render_fps + 140.0, 0), firstDeadline(k_max_render_fps, 0));
 }
 
 TEST(FramePacingTest, ANonFiniteCapCountsAsTheTopBound) {
     double const inf = std::numeric_limits<double>::infinity();
     for (double const cap : {std::numeric_limits<double>::quiet_NaN(), inf, -inf}) {
-        for (std::int64_t const elapsed : {std::int64_t{0}, std::int64_t{1'000'000}}) {
-            EXPECT_EQ(frameWaitNs(cap, elapsed), frameWaitNs(k_max_render_fps, elapsed)) << cap;
-        }
+        EXPECT_EQ(firstDeadline(cap, 0), firstDeadline(k_max_render_fps, 0)) << cap;
     }
-}
-
-TEST(FramePacingTest, IsUsableInConstantExpressions) {
-    static_assert(frameWaitNs(60.0, 0) > 0);
-    static_assert(frameWaitNs(60.0, 1'000'000'000) == 0);
 }
 
 }  // namespace
 TEST(FramePacingTest, AWindowShowingNothingPacesAtTheLowestCap) {
     for (double const cap : {k_min_render_fps, 144.0, k_max_render_fps}) {
-        EXPECT_EQ(frameRateCap(cap, true), k_min_render_fps) << cap;
-        EXPECT_EQ(frameRateCap(cap, false), cap) << cap;
+        for (bool const vsync : {false, true}) {
+            EXPECT_EQ(frameRateCap(cap, vsync, true), k_min_render_fps) << cap;
+        }
+        EXPECT_EQ(frameRateCap(cap, false, false), cap) << cap;
+        EXPECT_EQ(frameRateCap(cap, true, false), std::nullopt) << cap;
     }
 }
 

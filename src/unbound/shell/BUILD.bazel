@@ -1076,6 +1076,7 @@ cc_library(
         ":cameras",
         ":death",
         ":frame_inputs",
+        ":frame_pacing",
         ":frame_scene",
         ":funnel",
         ":funnel_state",

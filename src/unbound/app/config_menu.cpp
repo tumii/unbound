@@ -553,12 +553,14 @@ void drawDevelopmentSection(TimeScale* time_scale, bool allowed) {
 /// \brief Draws one field row: the label at x 0, the value widget at k_label_column_px and, when
 ///   the field is not fieldAppliesLive, "(restart)" after it. Width-taking widgets (int, double,
 ///   string, enum) stop short of a column reserved for the tag on every row, so the tag never
-///   overlaps the value.
+///   overlaps the value. The `max_render_fps` widget is disabled while `config->vsync` is on (the
+///   display then paces the frames and the cap is not used).
 void drawFieldRow(FieldDescriptor const& field, ConfigMenuState* menu, GameConfig* config) {
     ImGui::PushID(field.key.data(), field.key.data() + field.key.size());
     ImGui::TextUnformatted(field.key.data(), field.key.data() + field.key.size());
     ImGui::SameLine(k_label_column_px);
     float const reserved = ImGui::CalcTextSize("(restart)").x + ImGui::GetStyle().ItemSpacing.x;
+    ImGui::BeginDisabled(field.key == "max_render_fps" && config->vsync);
     std::visit(
         [&](auto const& f) {
             using Field = std::decay_t<decltype(f)>;
@@ -584,6 +586,7 @@ void drawFieldRow(FieldDescriptor const& field, ConfigMenuState* menu, GameConfi
             }
         },
         field.spec);
+    ImGui::EndDisabled();
     if (!fieldAppliesLive(field)) {
         ImGui::SameLine();
         ImGui::TextDisabled("(restart)");
