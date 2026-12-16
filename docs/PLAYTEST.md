@@ -2176,6 +2176,21 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
     - a cut lands on a first-person view of an unrelated player (a key named an absent agent);
     - the victim is invisible at the fire;
     - a slow-motion stretch drags on after the hit.
+- P-REP-102 Advent video 16, "highlights II". From the main checkout, with a display: run `tools/capture/advent/16/gameplay.sh`, then `python3 tools/capture/advent/assemble.py 16`; watch `generated/advent/final/16.mp4` at 1080p.
+  - Correct:
+    - five scenes on three maps;
+    - s2's fast-forward reads as one quick jump between two kills, not as a glitch;
+    - in s3 the flag carrier's capture plays at normal speed between two slowed midairs;
+    - imot's three bounces play at normal speed and the climbs between them fast, each bounce reaching higher;
+    - s4's bullet ride shows the disc crossing the map for about 2 s before it slows at imot;
+    - s5's instant replay follows at once.
+  - Wrong: a cut lands on an unrelated first-person view; a victim is invisible at the fire; s2's 400 % stretch drags longer than about 2 s.
+- P-REP-103 Advent video 17, "highlights III". From the main checkout, with a display: run `tools/capture/advent/17/gameplay.sh`, then `python3 tools/capture/advent/assemble.py 17`; watch `generated/advent/final/17.mp4` at 1080p.
+  - Correct:
+    - six scenes on three maps;
+    - in s5 the flag is visible in the air from Busch's first person before the catch, and the capture follows within about 2 s at normal speed;
+    - the mortar ride ends on tumi without the camera jumping to another player.
+  - Wrong: a cut lands on an unrelated first-person view; the flag is never on screen in s5; the slowed stretches drag past the hit.
 
 ## FUNNEL Spawn screen column
 

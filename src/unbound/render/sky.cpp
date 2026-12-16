@@ -2,6 +2,8 @@
 
 #include "src/unbound/render/sky.hpp"
 
+// ISSUE 26-12-17-04 Concentric banding in the grey sky gradient near the zenith
+
 #include <cmath>
 
 namespace unbound::render {

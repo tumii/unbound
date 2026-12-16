@@ -2,6 +2,8 @@
 
 #include "src/unbound/render/flag_mesh.hpp"
 
+// ISSUE 26-12-17-03 A carried flag hides its carrier from a camera behind
+
 #include <array>
 #include <cmath>
 #include <numbers>

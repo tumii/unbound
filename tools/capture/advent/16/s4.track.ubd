@@ -1,4 +1,5 @@
 # Dangerous crossing 12-15 22:06, Peero 10 standing at (-136.0, -190.2, 121.1) m discs imot 8 from 368.4 m: fire 173400, round end 176050; imot stays in the world.
+# ISSUE 26-12-17-01 camera leftovers after the art review
 # Over Peero's shoulder, imot high above, to the fire, the bullet cam ahead of the disc looking back down its path, then an orbit on imot.
 pose  @171800 eye -136030,-193100,123000 at -114300,-115200,181800 fov 120
 speed @173100 30 ramp 200
