@@ -203,7 +203,11 @@ struct ModelRenderResult {
 //                                 file; 400 on a cross-domain key, else 200
 //                                 "saved <path>" plus one line per parse
 //                                 warning (a game save also warns when the FOV
-//                                 trio is out of order, fovOrderWarning; a hud
+//                                 trio is out of order, fovOrderWarning, checked
+//                                 on the posted file parsed over the defaults: a
+//                                 FOV key missing from the file counts as its
+//                                 default, so a file holding only
+//                                 fov_min_deg = 100 warns with (100, 90, 110); a hud
 //                                 save also lists both layouts' grammar errors;
 //                                 the file is saved regardless)
 //   POST /configs/active          body is active.cfg text (domain = name per

@@ -554,6 +554,7 @@ void drawDevelopmentSection(TimeScale* time_scale, bool allowed) {
 /// \brief After the int field `key` changed, keeps fov_min_deg <= fov_deg <= fov_max_deg in
 ///   `config` by moving the other two FOV settings to the edited one (pushFovNeighbours); any
 ///   other key leaves `config` unchanged.
+/// \pre config non-null.
 void pushFovOrder(std::string_view key, GameConfig* config) {
     FovField edited{};
     if (key == "fov_min_deg") {
