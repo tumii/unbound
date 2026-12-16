@@ -3542,6 +3542,59 @@ TEST(GameHostVersionTest, AnAdmittedJoinerSendingAMismatchedHelloIsReleased) {
     EXPECT_EQ(host.joinerCount(), admitted - 1);
 }
 
+// Each refused Hello counts once; the take reports the last refused version, then resets.
+TEST(GameHostVersionTest, TakeVersionRefusalsCountsEachRefusalAndResets) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    GameHost host = makeHost(map, initial, link);
+    EXPECT_EQ(host.takeVersionRefusals().count, 0U);
+
+    HelloReplies const replies =
+        helloFor(host, link, link.client(), encodeHello(anotherGameVersion()), 4);
+    VersionRefusals const taken = host.takeVersionRefusals();
+    EXPECT_EQ(taken.count, replies.refusals.size());
+    EXPECT_GT(taken.count, 0U);
+    ASSERT_TRUE(taken.last_version.has_value());
+    EXPECT_TRUE(*taken.last_version == anotherGameVersion());
+
+    VersionRefusals const again = host.takeVersionRefusals();
+    EXPECT_EQ(again.count, 0U);
+    EXPECT_FALSE(again.last_version.has_value());
+}
+
+// A version-less (bare one-byte) Hello refused last leaves last_version empty.
+TEST(GameHostVersionTest, TakeVersionRefusalsLastIsNoneForAVersionlessHello) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    GameHost host = makeHost(map, initial, link);
+
+    HelloReplies const versioned =
+        helloFor(host, link, link.client(), encodeHello(anotherGameVersion()), 2);
+    HelloReplies const bare = helloFor(host, link, link.client(), {encodeHello()[0]}, 2);
+    VersionRefusals const taken = host.takeVersionRefusals();
+    EXPECT_EQ(taken.count, versioned.refusals.size() + bare.refusals.size());
+    EXPECT_FALSE(taken.last_version.has_value());
+}
+
+// A Hello naming the server's own version is never counted.
+TEST(GameHostVersionTest, AMatchingHelloIsNotCountedAsARefusal) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    GameHost host = makeHost(map, initial, link);
+
+    HelloReplies const after = helloFor(host, link, link.client(), encodeHello(), 3);
+    ASSERT_TRUE(after.welcomed);
+    VersionRefusals const taken = host.takeVersionRefusals();
+    EXPECT_EQ(taken.count, 0U);
+    EXPECT_FALSE(taken.last_version.has_value());
+}
+
 // Smoke: a mismatched client Helloing for a while next to a served one gets only version
 // refusals, and the served client keeps its agent and its snapshot stream.
 TEST(GameHostVersionTest, SmokeAMismatchedClientNeverDisturbsAServedOne) {

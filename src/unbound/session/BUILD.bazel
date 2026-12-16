@@ -1129,6 +1129,18 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "net_stats_test",
+    srcs = ["net_stats_test.cc"],
+    deps = [
+        ":net_stats",
+        "//src/unbound/server:game_host",
+        "//unbound/common:game_version",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The dedicated server's tick-load window: work time, overruns and backlog per 1000 ticks.
 cc_library(
     name = "tick_load",
