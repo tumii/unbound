@@ -36,9 +36,11 @@ inline constexpr double k_own_jet_pan_max = 0.5;
 ///   position and facing_yaw only).
 /// \detail Gain is an inverse-distance curve with a near-clamp (1 within `near_mm`, near_mm / d
 ///   beyond) times a linear taper to exactly 0 at 150 m over its last 40 m (nothing pops at the
-///   cutoff); 0 at and beyond 150 m whatever `near_mm`. Pan is the source bearing projected onto
-///   the listener's right vector (+1 right, -1 left, 0 straight ahead/behind/above), multiplied by
-///   min(1, distance / k_pan_full_mm) with the 3D distance: a source at the listener pans 0, one
+///   cutoff); 0 at and beyond 150 m whatever `near_mm`. Pan is the horizontal bearing (the unit
+///   vector of the source direction projected onto the listener's horizontal plane) dotted with
+///   the listener's right vector (+1 right, -1 left, 0 straight ahead/behind/above), multiplied
+///   by min(1, distance / k_pan_full_mm) with the 3D distance (a source 1 m right and 1 m up pans
+///   1414 / 3000): a source at the listener pans 0, one
 ///   at k_pan_full_mm or farther by its full bearing; `near_mm` does not change the pan. Pure and
 ///   total (a source coincident with the listener gives gain 1, pan 0). Gain is non-decreasing in
 ///   `near_mm` at every distance.
