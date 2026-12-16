@@ -142,6 +142,9 @@ struct LoopSource {
     std::uint64_t owner = 0;
     SoundVec3 position;
     SoundVec3 velocity;
+    /// The jet thrust direction of the agent (unit, world frame) for k_jet; zero for every other
+    /// kind. The exhaust points the opposite way.
+    SoundVec3 thrust_dir;
     double carve_work = 0.0;
     std::array<double, 2> spin_levels{0.0, 0.0};
 };

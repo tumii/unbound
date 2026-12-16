@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 
 #include "gtest/gtest.h"
 
@@ -303,6 +304,134 @@ TEST(ReverseLeadTest, BelowTheBandLeadsLess) {
 }
 
 TEST(ReverseLeadTest, ZeroDurationLeadsZero) { EXPECT_EQ(reverseLeadNs(0, -1.0), 0); }
+
+// ---- Near-field pan fade -------------------------------------------------------
+
+// Listener at the origin facing +x: its right vector is -y, so a source at (0, -d, 0) bears
+// fully right and pans min(1, d / k_pan_full_mm).
+double panRightAt(double d, double near_mm = k_sound_near_mm) {
+    return spatialize({}, SoundVec3{0.0, -d, 0.0}, near_mm).pan;
+}
+
+TEST(SpatializePanFadeTest, ASourceAtTheListenerIsCentredAndFull) {
+    Spatialization const s = spatialize({}, SoundVec3{});
+    EXPECT_DOUBLE_EQ(s.pan, 0.0);
+    EXPECT_DOUBLE_EQ(s.gain, 1.0);
+}
+
+TEST(SpatializePanFadeTest, ASourceUnderAMillimetreAwayIsAlmostCentredAndFull) {
+    double const d = 0.5;
+    Spatialization const s = spatialize({}, SoundVec3{0.0, -d, 0.0});
+    EXPECT_GE(s.pan, 0.0);
+    EXPECT_LE(s.pan, d / k_pan_full_mm + 1e-12);
+    EXPECT_DOUBLE_EQ(s.gain, 1.0);
+}
+
+TEST(SpatializePanFadeTest, NearerThanTheFullPanDistanceScalesTheBearingByDistance) {
+    for (double const d : {1'000.0, k_pan_full_mm / 2.0, k_pan_full_mm - 1.0}) {
+        EXPECT_NEAR(panRightAt(d), d / k_pan_full_mm, 1e-9) << d;
+        EXPECT_NEAR(spatialize({}, SoundVec3{0.0, d, 0.0}).pan, -d / k_pan_full_mm, 1e-9) << d;
+    }
+    EXPECT_LT(panRightAt(k_pan_full_mm - 1.0), 1.0);
+}
+
+TEST(SpatializePanFadeTest, AtAndBeyondTheFullPanDistanceTheBearingPansFully) {
+    for (double const d : {k_pan_full_mm, k_pan_full_mm + 1.0, 10'000.0, 100'000.0}) {
+        EXPECT_NEAR(panRightAt(d), 1.0, 1e-9) << d;
+    }
+}
+
+TEST(SpatializePanFadeTest, PanGrowsWithDistanceUpToTheFullPanDistance) {
+    double previous = panRightAt(0.0);
+    for (double d = 100.0; d <= 2.0 * k_pan_full_mm; d += 100.0) {
+        double const pan = panRightAt(d);
+        EXPECT_GE(pan, previous) << d;
+        previous = pan;
+    }
+}
+
+TEST(SpatializePanFadeTest, AheadBehindAndAboveStayCentredAtEveryDistance) {
+    for (double const d : {500.0, 1'000.0, k_pan_full_mm, 10'000.0}) {
+        EXPECT_NEAR(spatialize({}, SoundVec3{d, 0.0, 0.0}).pan, 0.0, 1e-9) << d;
+        EXPECT_NEAR(spatialize({}, SoundVec3{-d, 0.0, 0.0}).pan, 0.0, 1e-9) << d;
+        EXPECT_NEAR(spatialize({}, SoundVec3{0.0, 0.0, d}).pan, 0.0, 1e-9) << d;
+    }
+}
+
+TEST(SpatializePanFadeTest, ARaisedSourceToTheRightPansRightWithinTheBand) {
+    // The horizontal bearing is fully right (1); the fade uses the 3D distance 1000 sqrt2.
+    double const pan = spatialize({}, SoundVec3{0.0, -1'000.0, 1'000.0}).pan;
+    EXPECT_NEAR(pan, 1'000.0 * std::sqrt(2.0) / k_pan_full_mm, 1e-9);
+}
+
+TEST(SpatializePanFadeTest, TheNearRadiusDoesNotChangeThePan) {
+    for (double const d : {0.0, 1'000.0, k_pan_full_mm - 1.0, k_pan_full_mm, 20'000.0}) {
+        double const base = panRightAt(d);
+        EXPECT_DOUBLE_EQ(panRightAt(d, k_explosion_near_mm), base) << d;
+        EXPECT_DOUBLE_EQ(panRightAt(d, 1.0), base) << d;
+    }
+}
+
+TEST(SpatializePanFadeTest, FacingRotatesTheBearing) {
+    // Facing +y (yaw pi/2): right vector (1, 0), so a source at +x, 1 m away, pans +1/3 of full.
+    ListenerPose const listener{.facing_yaw = std::numbers::pi / 2.0};
+    EXPECT_NEAR(spatialize(listener, SoundVec3{1'000.0, 0.0, 0.0}).pan, 1'000.0 / k_pan_full_mm,
+                1e-9);
+}
+
+// ---- ownJetPan -------------------------------------------------------------------
+
+// Facing yaw 0: right vector (0, -1, 0). Thrust +y (to the left) puts the exhaust to the right.
+TEST(OwnJetPanTest, ThrustToTheLeftPansRightByTheMaximum) {
+    EXPECT_NEAR(ownJetPan({}, SoundVec3{0.0, 1.0, 0.0}), k_own_jet_pan_max, 1e-9);
+}
+
+TEST(OwnJetPanTest, ThrustToTheRightPansLeftByTheMaximum) {
+    EXPECT_NEAR(ownJetPan({}, SoundVec3{0.0, -1.0, 0.0}), -k_own_jet_pan_max, 1e-9);
+}
+
+TEST(OwnJetPanTest, ForwardBackUpAndZeroThrustAreCentred) {
+    for (SoundVec3 const thrust :
+         {SoundVec3{1.0, 0.0, 0.0}, SoundVec3{-1.0, 0.0, 0.0}, SoundVec3{0.0, 0.0, 1.0},
+          SoundVec3{0.0, 0.0, -1.0}, SoundVec3{}}) {
+        EXPECT_NEAR(ownJetPan({}, thrust), 0.0, 1e-9)
+            << thrust.x << "," << thrust.y << "," << thrust.z;
+    }
+}
+
+TEST(OwnJetPanTest, ATiltedThrustPansByItsHorizontalShare) {
+    EXPECT_NEAR(ownJetPan({}, SoundVec3{0.0, 0.6, 0.8}), 0.6 * k_own_jet_pan_max, 1e-9);
+    EXPECT_NEAR(ownJetPan({}, SoundVec3{0.0, -0.6, 0.8}), -0.6 * k_own_jet_pan_max, 1e-9);
+}
+
+TEST(OwnJetPanTest, RotatingTheFacingRotatesThePan) {
+    // Facing +y (yaw pi/2): right vector (1, 0, 0). Thrust -x has its exhaust to the right.
+    ListenerPose const facing_y{.facing_yaw = std::numbers::pi / 2.0};
+    EXPECT_NEAR(ownJetPan(facing_y, SoundVec3{-1.0, 0.0, 0.0}), k_own_jet_pan_max, 1e-9);
+    EXPECT_NEAR(ownJetPan(facing_y, SoundVec3{1.0, 0.0, 0.0}), -k_own_jet_pan_max, 1e-9);
+    EXPECT_NEAR(ownJetPan(facing_y, SoundVec3{0.0, 1.0, 0.0}), 0.0, 1e-9);
+}
+
+TEST(OwnJetPanTest, ReadsOnlyTheFacing) {
+    SoundVec3 const thrust{0.3, 0.7, 0.2};
+    ListenerPose const elsewhere{
+        .position = {5'000.0, -7'000.0, 900.0}, .velocity = {1'000.0, 2'000.0, 0.0}, .agent_id = 9};
+    EXPECT_DOUBLE_EQ(ownJetPan(elsewhere, thrust), ownJetPan({}, thrust));
+}
+
+TEST(OwnJetPanTest, NeverExceedsTheMaximum) {
+    for (double yaw = -4.0; yaw <= 4.0; yaw += 0.37) {
+        ListenerPose const listener{.facing_yaw = yaw};
+        for (SoundVec3 const thrust :
+             {SoundVec3{0.0, 5.0, 0.0}, SoundVec3{-3.0, 4.0, 0.0}, SoundVec3{0.0, -9.0, 2.0},
+              SoundVec3{0.7071, 0.7071, 0.0}, SoundVec3{1.0, 0.0, 0.0}}) {
+            double const pan = ownJetPan(listener, thrust);
+            EXPECT_LE(pan, k_own_jet_pan_max + 1e-12) << yaw;
+            EXPECT_GE(pan, -k_own_jet_pan_max - 1e-12) << yaw;
+        }
+    }
+    EXPECT_NEAR(ownJetPan({}, SoundVec3{0.0, 5.0, 0.0}), k_own_jet_pan_max, 1e-9);
+}
 
 }  // namespace
 }  // namespace unbound

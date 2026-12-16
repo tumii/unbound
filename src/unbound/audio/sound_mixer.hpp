@@ -60,7 +60,8 @@ class SoundMixer {
     ///   equals the listener's agent_id or whose weapon has no fly-by (hasFlyby), and minus k_spin
     ///   sources whose spin levels are all 0 (whether or not they have a voice: such a voice is not
     ///   picked and sustains its grace, then releases); audible gain = spatialize
-    ///   gain (for k_flyby: flybyGain of closestApproachMm from the listener to the source's path
+    ///   gain (1 for an own loop: owner equals the listener's agent_id, set, and kind not k_flyby;
+    ///   for k_flyby: flybyGain of closestApproachMm from the listener to the source's path
     ///   from its position to extrapolatePosition(position, velocity, rate, 10 ms)); selectLoops
     ///   picks; a picked source gets or keeps its voice (attack(), carve work, spin levels). A
     ///   voice whose source is absent or not picked keeps sustaining for k_loop_grace_ns of
@@ -70,7 +71,7 @@ class SoundMixer {
     ///   through their grace and releasing voices count against loopCap(kind): at most
     ///   loopCap(kind) unfinished voices of a kind ever exist. A newly picked source of a kind at
     ///   its cap gets no voice in this scene; instead, while fewer voices of that kind are
-    ///   releasing than newcomers of that kind wait in this scene, the quietest (spatialize gain of
+    ///   releasing than newcomers of that kind wait in this scene, the quietest (audible gain of
     ///   its last source) grace voice of that kind that is neither picked nor releasing is
     ///   released; re-applying the same scene therefore releases no further voice while one release
     ///   per waiting newcomer is under way. The newcomer gets a voice on a later scene once a slot
@@ -112,7 +113,11 @@ class SoundMixer {
     ///   pitched by dopplerFactor with their push velocity (non-positional: {1, 1}, pitch 1); loops
     ///   are placed at extrapolatePosition(source position, velocity, tape rate, cursor - scene
     ///   stamp) (k_flyby gain flybyGain of that position's distance), pitched by |tapeSpeed(rate)|
-    ///   x dopplerFactor; one-shots read at tapeSpeed(rate);
+    ///   x dopplerFactor; a loop whose source.owner equals listener.agent_id (set) and whose kind
+    ///   is not k_flyby is the listener's own: it is placed with gain 1 and pan
+    ///   ownJetPan(listener, source.thrust_dir) for k_jet, 0 for the other kinds, whatever its
+    ///   extrapolated position, and pitched by |tapeSpeed(rate)| alone (no Doppler); one-shots
+    ///   read at tapeSpeed(rate);
     ///   positional one-shots are placed with nearRadiusMm(kind). Every one-shot sample is
     ///   multiplied by its kind volume, and a non-positional k_fire one-shot also by
     ///   k_own_fire_gain. Finished voices are removed. A

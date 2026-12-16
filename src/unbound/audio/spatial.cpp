@@ -42,7 +42,15 @@ Spatialization spatialize(ListenerPose const& listener, SoundVec3 const& source,
         double const ry = -std::cos(listener.facing_yaw);
         pan = std::clamp((d.x * rx + d.y * ry) / horiz, -1.0, 1.0);
     }
+    pan *= std::min(1.0, dist / k_pan_full_mm);
     return {atten * taper, pan};
+}
+
+double ownJetPan(ListenerPose const& listener, SoundVec3 const& thrust_dir) {
+    double const rx = std::sin(listener.facing_yaw);
+    double const ry = -std::cos(listener.facing_yaw);
+    double const pan = -k_own_jet_pan_max * (thrust_dir.x * rx + thrust_dir.y * ry);
+    return std::clamp(pan, -k_own_jet_pan_max, k_own_jet_pan_max);
 }
 
 double nearRadiusMm(SoundKind kind) {

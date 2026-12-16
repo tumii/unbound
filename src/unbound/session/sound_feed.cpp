@@ -77,7 +77,12 @@ SoundScene collectSoundScene(WorldState const& world, TapeState tape, std::int64
     scene.tape = tape;
     scene.stamp_ns = stamp_ns;
     for (PlayerState const& agent : world.agents) {
-        if (agent.live.body.jetting) scene.loops.push_back(agentLoop(agent, LoopKind::k_jet));
+        if (agent.live.body.jetting) {
+            LoopSource jet = agentLoop(agent, LoopKind::k_jet);
+            Vec3<double> const thrust = agent.live.body.jet_thrust_dir;
+            jet.thrust_dir = SoundVec3{thrust.x, thrust.y, thrust.z};
+            scene.loops.push_back(jet);
+        }
         if (agent.live.body.ski_locked) {
             LoopSource attach = agentLoop(agent, LoopKind::k_attach);
             attach.carve_work = attachCarveLevel(agent.live.body.attach_work_mm_s);

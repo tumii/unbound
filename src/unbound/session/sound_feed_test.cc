@@ -1491,5 +1491,70 @@ TEST(SoundFeedSmokeTest, ABusyWorldRendersBoundedAudioWithinEveryCap) {
     EXPECT_TRUE(any);
 }
 
+// ---- Jet thrust direction ------------------------------------------------------------
+
+TEST(CollectSoundSceneTest, TheJetLoopCarriesTheBodysThrustDirectionAndOtherLoopsZero) {
+    WorldState world;
+    PlayerState a = agentWith(4, WeaponType::k_chaingun_m);
+    a.live.body.jetting = true;
+    a.live.body.ski_locked = true;
+    a.live.body.skiing = true;
+    a.live.vitals.overcharge_remaining_ns = 1'000'000 * ns;
+    a.live.body.jet_thrust_dir = Vec3<double>{0.0, 0.6, 0.8};
+    world.agents.push_back(a);
+    SoundScene const scene = collectSoundScene(world, TapeState{}, 0);
+    ASSERT_FALSE(scene.loops.empty());
+    bool saw_jet = false;
+    for (LoopSource const& l : scene.loops) {
+        if (l.kind == LoopKind::k_jet) {
+            saw_jet = true;
+            expectVecEq(l.thrust_dir, SoundVec3{0.0, 0.6, 0.8});
+        } else {
+            expectVecEq(l.thrust_dir, k_zero);
+        }
+    }
+    EXPECT_TRUE(saw_jet);
+}
+
+// Smoke: the local agent jets to its left at 10 m/s, facing +x. Its scene, collected and polled
+// into a mixer as the sound thread does, places the jet right of centre in every 10 ms chunk by
+// exactly stereoGainFrom({1, ownJetPan}) (thrust +y at yaw 0 gives the full own-jet pan).
+TEST(OwnJetPanSmokeTest, TheLocalAgentJettingLeftIsHeardRightOfCentreThroughout) {
+    std::uint64_t const me = 3;
+    PlayerState a = agentWith(me, WeaponType::k_disc_launcher_m);
+    a.live.body.jetting = true;
+    a.live.body.velocity = speedMm(0, 10'000, 0);
+    a.live.body.jet_thrust_dir = Vec3<double>{0.0, 1.0, 0.0};
+    WorldState world;
+    world.agents.push_back(a);
+
+    ListenerPose const listener{.position = toSoundVec3(a.live.body.position),
+                                .velocity = toSoundVelocity(a.live.body.velocity),
+                                .facing_yaw = 0.0,
+                                .agent_id = me};
+    StereoGain const expected = stereoGainFrom({1.0, ownJetPan(listener, {0.0, 1.0, 0.0})});
+    ASSERT_GT(expected.right, expected.left);
+
+    constexpr int k_rate = 48'000;
+    constexpr int k_chunk = k_rate / 100;  // 10 ms
+    SoundMixer mixer(k_rate);
+    for (int c = 0; c < 20; ++c) {
+        std::int64_t const now = k_now + c * 10 * k_ms_ns;
+        SoundScene const scene = collectSoundScene(world, TapeState{}, now);
+        applySoundPoll(&mixer, {}, listener, &scene, SoundKindVolumes{});
+        std::vector<float> const out = mixer.renderChunk(now, k_chunk);
+        double left = 0.0;
+        double right = 0.0;
+        for (std::size_t i = 0; 2 * i + 1 < out.size(); ++i) {
+            left += static_cast<double>(out[2 * i]) * out[2 * i];
+            right += static_cast<double>(out[2 * i + 1]) * out[2 * i + 1];
+        }
+        ASSERT_GT(right, left) << "chunk " << c;
+        double const want = (static_cast<double>(expected.left) * expected.left) /
+                            (static_cast<double>(expected.right) * expected.right);
+        EXPECT_NEAR(left / right, want, 1e-3) << "chunk " << c;
+    }
+}
+
 }  // namespace
 }  // namespace unbound
