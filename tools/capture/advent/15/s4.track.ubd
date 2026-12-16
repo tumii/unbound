@@ -1,9 +1,8 @@
 # Dangerous crossing 12-15 22:06, vorpalkitty 9's fast grab at 598430 and capture at 611130.
-# The runner from behind, first person through the run, from behind again at the capture.
-follow @596900 9 eye 0,-5000,1800 at 0,8000,0 fov 75
+# tumi's miss is s4_tumi; vorpalkitty's first person from before the grab to the capture approach, from behind at the capture.
+pov    @596240 9
 speed  @597900 50 ramp 200
 speed  @598700 300 ramp 300
-pov    @599000 9
 speed  @610300 50 ramp 300
 follow @610800 9 eye 0,-5000,1800 at 0,8000,0 fov 75
 speed  @611500 100 ramp 200

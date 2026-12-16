@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
-# Builds generated/advent/15/gameplay.mp4, the playtest highlights of video 15 (about 43 s,
-# 1920x1080, 60 fps), from four server recordings of the 12-15 playtest, in 15 captures joined
+# Builds generated/advent/15/gameplay.mp4, the playtest highlights of video 15 (about 45 s,
+# 1920x1080, 60 fps), from four server recordings of the 12-15 playtest, in 14 captures joined
 # by gameplay_edit.json (hard cuts within a map, a 200 ms fade through black on a map change):
 # - s1, rabbit hole: imot's disc meets tumi head-on;
 # - s2, drop: Katar discs vorpalkitty out of the air from 40.3 m;
 # - s3, arx novena: Busch hits Katar's flight from 50.8 m, first person, then the bullet cam;
-# - s4, dangerous crossing: three quick cuts of tumi midairing vorpalkitty, then vorpalkitty's
-#   fast grab and capture;
+# - s4, dangerous crossing: three quick cuts of tumi midairing vorpalkitty, tumi's miss, then
+#   vorpalkitty's grab in first person and the capture;
 # - s5, arx novena: imot and tumi trade kills 170 ms apart, then an instant replay;
-# - s6, rabbit hole: tumi's 131.6 m midair disc on Busch, the bullet cam and an instant replay.
+# - s6, rabbit hole: tumi's 131.6 m midair disc on Busch, the bullet cam, then a fixed camera on Busch.
 #
 # First-person captures use the HUD set ego, all others killfeed (tools/capture/advent/config.sh).
 # The replays are not tracked: they are read from replays/ of the main checkout, also when this
@@ -49,14 +49,13 @@ capture s3_tp "$r_arx" 2545510 2546900 s3 killfeed
 capture s4_m1 "$r_dc" 149590 152300 s4_m1 ego
 capture s4_m2 "$r_dc" 199720 202500 s4_m2 ego
 capture s4_m3 "$r_dc" 282690 285400 s4_m3 ego
-capture s4_grab "$r_dc" 596900 599000 s4 killfeed
-capture s4_pov "$r_dc" 599000 610800 s4 ego
+capture s4_tumi "$r_dc" 594880 597240 s4_tumi ego
+capture s4_pov "$r_dc" 596240 610800 s4 ego
 capture s4_cap "$r_dc" 610800 612000 s4 killfeed
 capture s5 "$r_arx" 2873500 2875980 s5 ego
-capture s5_replay "$r_arx" 2875400 2875980 s5_replay killfeed
+capture s5_replay "$r_arx" 2875400 2876400 s5_replay killfeed
 capture s6_pov "$r_rabbit" 2399000 2401390 s6 ego
-capture s6_tp "$r_rabbit" 2401390 2403400 s6 killfeed
-capture s6_replay "$r_rabbit" 2401390 2402210 s6_replay killfeed
+capture s6_tp "$r_rabbit" 2401390 2403000 s6 killfeed
 
 python3 tools/clip_edit/edit.py "$here/gameplay_edit.json" "$out/gameplay.mp4"
 
@@ -68,8 +67,9 @@ still s3_tp 55 s3_tp_2545800
 still s4_m1 137 m1_151880
 still s4_m2 141 m2_202070
 still s4_m3 138 m3_284990
-still s4_grab 116 s4_grab_598430
+still s4_tumi 150 s4_tumi_597040
+still s4_pov 156 s4_pov_598430
 still s5 278 s5_2875960
 still s5_replay 120 s5_replay_2875900
-still s6_tp 89 s6_tp_2402200
-still s6_replay 49 s6_replay_2401800
+still s5_replay 192 s5_replay_2876200
+still s6_tp 88 s6_tp_2402200

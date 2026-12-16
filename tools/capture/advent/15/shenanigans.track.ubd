@@ -1,7 +1,46 @@
 # Drop 12-15 21:55, imot 8 grapples tumi 6 at 243400; both sprint with speed lances out; at 264550 the rope wraps a pillar.
-# Behind and above imot with tumi ahead on the rope: the attach at 100 %, the sprint at 400 %, the pillar catch at 40 %.
-# ISSUE 26-12-16-07 the follow rig loses tumi during the sprint
-follow @242800 8 eye 0,-6000,2500 at 0,12000,0 fov 75
+# The eye circles inside the pair's route (centre 25,6 m, radius 110 m, 80 m up, 15 degrees behind them) looking at imot,
+# one key every 500 ms; it stops at 263300 and holds through the pillar catch. Attach at 100 %, sprint at 400 %, catch at 40 %.
+look_at @242800 8 eye 133871,-9716,80000 fov 75
+look_at @243800 linear 500 8 eye 133997,-8824,80000 fov 75
+look_at @244300 linear 500 8 eye 134186,-7354,80000 fov 75
+look_at @244800 linear 500 8 eye 134463,-4858,80000 fov 75
+look_at @245300 linear 500 8 eye 134702,-2098,80000 fov 75
+look_at @245800 linear 500 8 eye 134907,1481,80000 fov 75
+look_at @246300 linear 500 8 eye 134997,5212,80000 fov 75
+look_at @246800 linear 500 8 eye 134955,9159,80000 fov 75
+look_at @247300 linear 500 8 eye 134782,12924,80000 fov 75
+look_at @247800 linear 500 8 eye 134440,17082,80000 fov 75
+look_at @248300 linear 500 8 eye 133747,22553,80000 fov 75
+look_at @248800 linear 500 8 eye 132451,29543,80000 fov 75
+look_at @249300 linear 500 8 eye 130410,37444,80000 fov 75
+look_at @249800 linear 500 8 eye 127659,45510,80000 fov 75
+look_at @250300 linear 500 8 eye 124312,53298,80000 fov 75
+look_at @250800 linear 500 8 eye 120437,60696,80000 fov 75
+look_at @251300 linear 500 8 eye 116243,67438,80000 fov 75
+look_at @251800 linear 500 8 eye 111741,73645,80000 fov 75
+look_at @252300 linear 500 8 eye 106859,79479,80000 fov 75
+look_at @252800 linear 500 8 eye 101235,85298,80000 fov 75
+look_at @253300 linear 500 8 eye 94441,91311,80000 fov 75
+look_at @253800 linear 500 8 eye 86297,97338,80000 fov 75
+look_at @254300 linear 500 8 eye 76815,103032,80000 fov 75
+look_at @254800 linear 500 8 eye 66175,108003,80000 fov 75
+look_at @255300 linear 500 8 eye 54400,111998,80000 fov 75
+look_at @255800 linear 500 8 eye 41786,114712,80000 fov 75
+look_at @256300 linear 500 8 eye 28584,115942,80000 fov 75
+look_at @256800 linear 500 8 eye 15218,115564,80000 fov 75
+look_at @257300 linear 500 8 eye 2042,113578,80000 fov 75
+look_at @257800 linear 500 8 eye -10472,110124,80000 fov 75
+look_at @258300 linear 500 8 eye -22268,105326,80000 fov 75
+look_at @258800 linear 500 8 eye -33492,99159,80000 fov 75
+look_at @259300 linear 500 8 eye -44343,91390,80000 fov 75
+look_at @259800 linear 500 8 eye -54285,82249,80000 fov 75
+look_at @260300 linear 500 8 eye -62872,72170,80000 fov 75
+look_at @260800 linear 500 8 eye -69927,61578,80000 fov 75
+look_at @261300 linear 500 8 eye -75556,50592,80000 fov 75
+look_at @261800 linear 500 8 eye -79907,39085,80000 fov 75
+look_at @262300 linear 500 8 eye -82966,27054,80000 fov 75
+look_at @262800 linear 500 8 eye -84666,14564,80000 fov 75
 speed  @243800 400 ramp 300
 speed  @263300 100 ramp 300
 speed  @264200 40 ramp 200
