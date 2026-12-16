@@ -1003,6 +1003,73 @@ TEST(SoundMixerOwnLoopTest, OwnJetBeyondTheAudibleRangeStillPlaysAtFullGain) {
     EXPECT_GT(peakOf(own), 0.0F);
 }
 
+TEST(SoundMixerOwnLoopTest, AnInaudiblyFarOwnJetWinsAFullCapAtGainOne) {
+    // cap remote jets close enough to be audible but below gain 1, plus the own jet at 200 m
+    // (spatialize gain 0): the own jet's audible gain is 1, so it is picked and the quietest
+    // remote is not.
+    std::size_t const cap = loopCap(LoopKind::k_jet);
+    ListenerPose const listener{.agent_id = k_me};
+    auto remote_at = [](std::uint64_t i) {
+        return SoundVec3{5'000.0 + 1'000.0 * static_cast<double>(i), 0.0, 0.0};
+    };
+    std::vector<LoopSource> loops;
+    for (std::uint64_t i = 1; i <= cap; ++i) {
+        ASSERT_LT(spatialize(listener, remote_at(i)).gain, 1.0);
+        ASSERT_GT(spatialize(listener, remote_at(i)).gain, 0.0);
+        loops.push_back(loopOf(100 + i, LoopKind::k_jet, remote_at(i)));
+    }
+    SoundVec3 const far{200'000.0, 0.0, 0.0};
+    ASSERT_DOUBLE_EQ(spatialize(listener, far).gain, 0.0);
+    loops.push_back(loopOf(k_me, LoopKind::k_jet, far, k_thrust_left));
+
+    SoundMixer mixer(k_rate);
+    mixer.setListener(listener);
+    mixer.setScene(sceneOf(loops, k_t0));
+    EXPECT_TRUE(voiceOf(mixer, k_me, LoopKind::k_jet).has_value());
+    EXPECT_FALSE(voiceOf(mixer, 100 + cap, LoopKind::k_jet).has_value());
+    EXPECT_EQ(countKind(mixer, LoopKind::k_jet), cap);
+}
+
+TEST(SoundMixerOwnLoopTest, AGraceOwnJetIsNotTheQuietestVoiceANewcomerSteals) {
+    // A full cap of voices; the own jet (200 m away, gain 1) and the nearest remote both go into
+    // grace and a newcomer arrives: the remote, not the own jet, is the quietest and releases.
+    std::size_t const cap = loopCap(LoopKind::k_jet);
+    ASSERT_GE(cap, 2u);
+    ListenerPose const listener{.agent_id = k_me};
+    SoundVec3 const far{200'000.0, 0.0, 0.0};
+    std::vector<LoopSource> all;
+    all.push_back(loopOf(k_me, LoopKind::k_jet, far, k_thrust_left));
+    for (std::uint64_t i = 1; i < cap; ++i) {
+        all.push_back(loopOf(100 + i, LoopKind::k_jet, {1'000.0 * static_cast<double>(i), 0, 0}));
+    }
+    SoundMixer mixer(k_rate);
+    mixer.setListener(listener);
+    mixer.setScene(sceneOf(all, k_t0));
+    ASSERT_EQ(countKind(mixer, LoopKind::k_jet), cap);
+    ASSERT_TRUE(voiceOf(mixer, k_me, LoopKind::k_jet).has_value());
+    (void)mixer.renderChunk(k_t0, 10 * k_ms);
+
+    // Remote 101 sits at 1 m (gain 1, a tie with the own jet): move it to 60 m first so its last
+    // source is clearly quieter, then drop it and the own jet.
+    std::vector<LoopSource> moved = all;
+    moved[1].position = {60'000.0, 0.0, 0.0};
+    ASSERT_LT(spatialize(listener, moved[1].position).gain, 1.0);
+    mixer.setScene(sceneOf(moved, k_t0 + 5 * k_ms_ns));
+    (void)mixer.renderChunk(k_t0 + 10 * k_ms_ns, 10 * k_ms);
+
+    constexpr std::uint64_t k_newcomer = 1'000;
+    std::vector<LoopSource> next(moved.begin() + 2, moved.end());
+    next.push_back(loopOf(k_newcomer, LoopKind::k_jet, {500.0, 0.0, 0.0}));
+    mixer.setScene(sceneOf(next, k_t0 + 20 * k_ms_ns));
+
+    std::optional<LoopVoiceInfo> const remote = voiceOf(mixer, 101, LoopKind::k_jet);
+    ASSERT_TRUE(remote.has_value());
+    EXPECT_TRUE(remote->releasing);
+    std::optional<LoopVoiceInfo> const own = voiceOf(mixer, k_me, LoopKind::k_jet);
+    ASSERT_TRUE(own.has_value());
+    EXPECT_FALSE(own->releasing);
+}
+
 TEST(SoundMixerOwnLoopTest, OwnJetIsNotDopplerShifted) {
     // A fast own jet renders exactly as one at rest: no Doppler, no placement by position.
     ListenerPose const listener{.agent_id = k_me};

@@ -359,10 +359,9 @@ TEST(SpatializePanFadeTest, AheadBehindAndAboveStayCentredAtEveryDistance) {
 }
 
 TEST(SpatializePanFadeTest, ARaisedSourceToTheRightPansRightWithinTheBand) {
-    // How the bearing treats height is not spelled out; only the side and the band are asserted.
+    // The horizontal bearing is fully right (1); the fade uses the 3D distance 1000 sqrt2.
     double const pan = spatialize({}, SoundVec3{0.0, -1'000.0, 1'000.0}).pan;
-    EXPECT_GT(pan, 0.0);
-    EXPECT_LE(pan, 1.0);
+    EXPECT_NEAR(pan, 1'000.0 * std::sqrt(2.0) / k_pan_full_mm, 1e-9);
 }
 
 TEST(SpatializePanFadeTest, TheNearRadiusDoesNotChangeThePan) {
