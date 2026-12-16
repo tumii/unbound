@@ -1672,5 +1672,37 @@ TEST_F(StepShellKnowledgeTest, TheReplacementLivesInTheSceneNotInTheCallersInput
     EXPECT_EQ(in.knowledge_for, &knowledge_for);
 }
 
+// --- the launch view on join ---
+
+// A joined client launched in first person on a 3D backend: bodiless for a second, then with a
+// body, in a session that is unclamped and allows the slice view.
+TEST_F(StepShellTest, AJoinedClientEntersTheFirstPersonLaunchViewWithoutAConstraint) {
+    m_session.net_mode = ShellNetMode::k_joined_client;
+    m_config.view_mode = "first";
+    m_state = makeShellState(m_session, m_config);
+
+    auto joined = [&](bool has_body) {
+        auto v = view(has_body);
+        v->session.unclamped = true;
+        v->session.slice_view_allowed = true;
+        FrameInputs in = inputs(v);
+        in.backend_3d = true;
+        in.supports_mouselook = true;
+        return step(in);
+    };
+
+    ShellOutputs const first = joined(false);
+    EXPECT_EQ(m_state.cameras.view_mode, ViewMode::k_first);
+    EXPECT_FALSE(first.requests.constraint.has_value());
+    for (std::int64_t t = k_frame_ns; t < 1'000'000'000; t += k_frame_ns) {
+        EXPECT_FALSE(joined(false).requests.constraint.has_value());
+    }
+    for (int i = 0; i < 10; ++i) {
+        EXPECT_FALSE(joined(true).requests.constraint.has_value());
+    }
+    EXPECT_EQ(m_state.cameras.view_mode, ViewMode::k_first);
+    EXPECT_FALSE(m_state.cameras.launch_view_pending);
+}
+
 }  // namespace
 }  // namespace unbound::shell
