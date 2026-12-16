@@ -306,6 +306,22 @@ class GlyphTest(unittest.TestCase):
         self.assertAlmostEqual(dots[0][1][0], a.R, delta=EPS)
         self.assertAlmostEqual(dots[0][1][1], 0.0, delta=EPS)
 
+    def test_exclamation_mark_is_a_line_down_to_half_w_and_a_dot_at_origin(self):
+        pieces = a.glyph_pieces("!")
+        self.assertEqual(len(pieces), 2)
+        lines = [p for p in pieces if not is_dot(p)]
+        dots = [p for p in pieces if is_dot(p)]
+        self.assertEqual((len(lines), len(dots)), (1, 1))
+        kind, start, end = lines[0]
+        self.assertEqual(kind, "line")
+        self.assertAlmostEqual(start[0], 0.0, delta=EPS)
+        self.assertAlmostEqual(start[1], -a.ASCENDER, delta=EPS)
+        self.assertAlmostEqual(end[0], 0.0, delta=EPS)
+        self.assertAlmostEqual(end[1], -0.5 * a.W, delta=EPS)
+        self.assertAlmostEqual(dots[0][1][0], 0.0, delta=EPS)
+        self.assertAlmostEqual(dots[0][1][1], 0.0, delta=EPS)
+        self.assertEqual(a.glyph_width("!"), 0.0)
+
     def test_parentheses_span_ascender_to_descender_and_mirror_each_other(self):
         for ch in "()":
             ys = [y for _, y in a.glyph_points(ch)]
@@ -367,6 +383,10 @@ class CheckTextTest(unittest.TestCase):
         for text in ("what is the origin story of Unbound?",
                      "why are you doing this project, there is", "tribes ♥", "t:a ♥",
                      "fps ⚡ ping ⚡", ":D", "¯\\_(ツ)_/¯"):
+            self.assertIsNone(a.check_text(text), text)
+
+    def test_exclamation_mark_is_supported(self):
+        for text in ("!", "guys!"):
             self.assertIsNone(a.check_text(text), text)
 
     def test_still_unsupported_chars_are_refused(self):
