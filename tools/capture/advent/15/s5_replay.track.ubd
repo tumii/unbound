@@ -1,3 +1,5 @@
 # Instant replay of the arx novena kill trade: an orbit round imot 8 at 25 %, tumi's impaler round arriving.
+# Frozen at 2875960, 10 ms before imot dies, so the impaler hit and both kill lines show.
 speed @2875400 25
 orbit @2875400 8 radius 8000 height 2000 rate 60 phase 90 fov 70
+pose  @2875960 eye 116834,-16022,13578 at 121186,-22572,11612 fov 70
