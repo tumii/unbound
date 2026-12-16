@@ -75,17 +75,29 @@ struct BodyContacts {
 ///   assist, friction, drag) contributes.
 ///   Structure ledges (step 4): every structure contact is classified by classifyLedgeContact
 ///   (step_up.hpp) against `volume`, with base feet = the pose the contacts were found at (the
-///   hit pose of a mid-sweep hit, else the end pose) with z raised to max(that z, start_feet.z).
-///   A mid-sweep hit (sweptStructureContacts `hit_t > 0`) whose contacts are all k_step, and for
-///   which `steppedSweepLift(solids, start_feet, integrated feet, volume)` has a value, keeps the
+///   hit pose of a mid-sweep hit, else the end pose) with z raised to max(that z, the sweep's
+///   start z). Step 4 sweeps at most twice; the first sweep runs from `start_feet` to the
+///   integrated feet.
+///   (a) A mid-sweep hit (sweptStructureContacts `hit_t > 0`) whose contacts are all k_step, and
+///   for which `steppedSweepLift(solids, sweep start, sweep end, volume)` has a value, keeps the
 ///   whole move (no stop at the hit), lifts the feet by that value and resolves a contact along
-///   (0, 0, 1) when it is > 0. Otherwise the body stops at the hit pose (or stays at the end pose
-///   when it overlapped at the start) and the contacts resolve in `solids` order by kind:
+///   (0, 0, 1) when it is > 0.
+///   (b) Floor slide, first sweep only: a mid-sweep hit that is not (a), whose contacts are each
+///   k_step or a k_face with `normal.z >= k_walk_support_cos`, does not stop the body. From the
+///   hit pose, each k_face contact in contact order pushes the feet along its normal by its
+///   penetration and resolves along that normal; the rest of the move, `(1 - hit_t)` of it, loses
+///   its component into each of those normals (only where `dot(rest, normal) < 0`). A second
+///   sweep then runs from the pushed pose over that rest under (a), (b) excluded, and (c). So a
+///   body pressed onto a walkable top keeps its whole move along it, at any speed and for every
+///   suit, while a wall, a too-high edge or a steeper face met later in the same tick still stops
+///   it and a step met later still lifts it.
+///   (c) Otherwise the body stops at the hit pose (or stays at the end pose when it overlapped at
+///   the sweep's start) and the contacts resolve in `solids` order by kind:
 ///   k_face pushes along the contact normal by its penetration and resolves along that normal;
 ///   k_wall pushes along the unit horizontal part `out` of the normal by
 ///   `wallSeparation(solid, feet, volume, out)` and resolves along `out`; k_step is deferred.
 ///   After them, when any k_step contact was seen, the feet are lifted by
-///   `stepLift(solids, feet, volume, k_step_height_mm + max(start_feet.z - feet.z, 0))` with a
+///   `stepLift(solids, feet, volume, k_step_height_mm + max(sweep start z - feet.z, 0))` with a
 ///   contact along (0, 0, 1) when the lift is > 0; when stepLift gives std::nullopt (no
 ///   headroom), every k_step contact resolves as a k_wall instead. A step contact's response is
 ///   `resolveContactVelocity(velocity, (0, 0, 1), k_impact_bounce_fraction)`: a body moving down
