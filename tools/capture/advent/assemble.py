@@ -1,7 +1,8 @@
 # Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
 
 """Assembles an advent video from its three sections (logo, titles, ad still and fades) or, for a
-message video, from a logo, a message clip and the ad still.
+message video, from a logo, a message clip and the ad still, or, for a reel video, from a logo, an
+ordered list of footage files, title cards and message cards, and the ad still.
 
 Usage: python3 tools/capture/advent/assemble.py NN [--sections DIR] [--work DIR] [--out FILE]
                                                 [--dry-run]
@@ -22,8 +23,12 @@ with <repo> the checkout the script lies in.
 A message video (series.json "message" instead of "titles") has no section files: --sections is
 ignored, make_message.py renders its message clip and the edit is logo_from, logo, message, ad.
 
+A reel video (series.json "reel" instead of "titles") lists items, each a footage file in --sections,
+a title card (make_title.py) or a message card (make_message.py); the edit is logo_from, logo, the
+items in list order, ad.
+
 Public API: SECTIONS, OUTPUT, LOGO_FROM, SERIES_PATH, SeriesError, load_series, expected_length_ms,
-build_edit, message_length_ms, build_message_edit, main.
+build_edit, message_length_ms, build_message_edit, reel_length_ms, build_reel_edit, main.
 """
 
 import json
@@ -63,6 +68,16 @@ def _check_keys(block, where, allowed):
             raise SeriesError(f"{where}: {key} is required")
 
 
+def _is_file_name(file):
+    return (
+        isinstance(file, str)
+        and file.endswith(".mp4")
+        and "/" not in file
+        and "\\" not in file
+        and file not in (".", "..")
+    )
+
+
 def _check_sections(video, where):
     if "sections" not in video:
         return
@@ -73,13 +88,7 @@ def _check_sections(video, where):
     for name, file in sections.items():
         if name not in SECTIONS:
             raise SeriesError(f"{where}: unknown key '{name}'")
-        if (
-            not isinstance(file, str)
-            or not file.endswith(".mp4")
-            or "/" in file
-            or "\\" in file
-            or file in (".", "..")
-        ):
+        if not _is_file_name(file):
             raise SeriesError(f"{where}: {name} must be a file name ending in .mp4")
 
 
@@ -98,6 +107,26 @@ def _check_message(message, where, fade_ms):
                           "non-empty strings")
     if not _is_int(message["ms"]) or message["ms"] <= fade_ms:
         raise SeriesError(f"{where}: ms must be an integer above fade_ms")
+
+
+def _check_reel(reel, where, fade_ms):
+    if not isinstance(reel, list) or not reel:
+        raise SeriesError(f"{where}: reel must be a non-empty list")
+    for index, item in enumerate(reel, start=1):
+        item_where = f"{where}.reel.{index}"
+        bad = SeriesError(
+            f"{item_where}: must be a file name ending in .mp4, a title or a message"
+        )
+        if isinstance(item, str):
+            if not _is_file_name(item):
+                raise bad
+        elif isinstance(item, dict) and list(item) == ["title"]:
+            if not isinstance(item["title"], str) or not item["title"]:
+                raise SeriesError(f"{item_where}: title must be a non-empty string")
+        elif isinstance(item, dict) and list(item) == ["message"]:
+            _check_message(item["message"], f"{item_where}.message", fade_ms)
+        else:
+            raise bad
 
 
 def load_series(path):
@@ -137,7 +166,19 @@ def load_series(path):
     integer above fade_ms"; unknown or missing keys give the existing "<where>: unknown key" /
     "<where>: <key> is required" with where "videos.<NN>.message", checked before lines and ms.
     An entry with neither titles nor message gives "videos.<NN>: titles is required". Message
-    text is not checked against the alphabet here (make_message refuses it at render time)."""
+    text is not checked against the alphabet here (make_message refuses it at render time).
+    A video holding "reel" (and no "message") is a reel video {logo_from, reel}: no other key is
+    allowed ("videos.<NN>: unknown key 'titles'" / "'sections'" / ...), and an entry holding both
+    "message" and "reel" gives "videos.<NN>: unknown key 'reel'". The classification order is
+    message, then reel, then titles. logo_from is checked before reel. "reel" is a non-empty
+    list, else "videos.<NN>: reel must be a non-empty list". Each item, in list order with <i> its
+    1-based position, is a file name (a string ending in ".mp4" without "/" or "\\", not "." or
+    ".."), {"title": a non-empty string} or {"message": {lines, ms}}. A string that is no file
+    name, and any other value (another type, {}, other keys, both keys), gives "videos.<NN>.reel.<i>:
+    must be a file name ending in .mp4, a title or a message"; a bad title gives
+    "videos.<NN>.reel.<i>: title must be a non-empty string"; a bad message gives
+    _check_message's messages with where "videos.<NN>.reel.<i>.message" (ms above fade_ms). The
+    same file may appear more than once."""
     try:
         text = pathlib.Path(path).read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as error:
@@ -187,6 +228,8 @@ def load_series(path):
         _check_object(video, where)
         if "message" in video:
             _check_keys({k: v for k, v in video.items() if k != "message"}, where, ("logo_from",))
+        elif "reel" in video:
+            _check_keys({k: v for k, v in video.items() if k != "reel"}, where, ("logo_from",))
         else:
             _check_keys(
                 {k: v for k, v in video.items() if k != "sections"}, where, ("logo_from", "titles")
@@ -196,6 +239,9 @@ def load_series(path):
             raise SeriesError(f"{where}: logo_from must be one of {', '.join(LOGO_FROM)}")
         if "message" in video:
             _check_message(video["message"], f"{where}.message", timing["fade_ms"])
+            continue
+        if "reel" in video:
+            _check_reel(video["reel"], where, timing["fade_ms"])
             continue
         titles = video["titles"]
         if (
@@ -305,6 +351,56 @@ def build_message_edit(series, video, message_file, assets):
     return {"output": dict(OUTPUT), "clips": clips}
 
 
+def reel_length_ms(timing, item_ms):
+    r"""\brief A reel video's timeline length: logo_ms + sum(item_ms) + ad_ms
+    - (len(item_ms) + 1) * fade_ms.
+    \pre timing is load_series's "timing"; item_ms is a non-empty list of ints, each > fade_ms.
+    Pure."""
+    return (
+        timing["logo_ms"]
+        + sum(item_ms)
+        + timing["ad_ms"]
+        - (len(item_ms) + 1) * timing["fade_ms"]
+    )
+
+
+def build_reel_edit(series, video, item_ms, item_paths, assets):
+    r"""\brief The clip_edit list of a reel video: {"output": OUTPUT, "clips": [n + 3 clips]}.
+    \pre series["videos"][video] holds "reel" with n items (load_series-checked); item_ms and
+    item_paths are lists of length n in reel order: item_ms[i] the file's measured ms, title_ms
+    for a title, the message's ms for a message; item_paths[i] the absolute path string of the
+    file, of <work>/reel_<i+1>.png (title) or of <work>/reel_<i+1>.mp4 (message); assets maps
+    "logo_from", "logo", "ad" to absolute path strings.
+    \detail Clips: {"image": logo_from, "duration_ms": logo_hold_ms + logo_fade_ms}; {"image":
+    logo, "duration_ms": logo_ms - logo_hold_ms, "xfade_ms": logo_fade_ms, "transition":
+    "fade"}; then per item: a file {"file": path, "in_ms": 0, "out_ms": item_ms[i], "audio":
+    true}; a title {"image": path, "duration_ms": item_ms[i]}; a message {"file": path,
+    "in_ms": 0, "out_ms": item_ms[i], "audio": false}; last {"image": ad, "duration_ms":
+    ad_ms}. Every clip after the second carries "xfade_ms": fade_ms and "transition": "black",
+    or with fade_ms 0 "xfade_ms": 0 and no "transition" (build_edit's rule). Its clip_edit
+    length equals reel_length_ms(timing, item_ms). Pure."""
+    timing = series["timing"]
+    clips = [
+        {"image": assets["logo_from"],
+         "duration_ms": timing["logo_hold_ms"] + timing["logo_fade_ms"]},
+        {"image": assets["logo"], "duration_ms": timing["logo_ms"] - timing["logo_hold_ms"],
+         "xfade_ms": timing["logo_fade_ms"], "transition": "fade"},
+    ]
+    for item, ms, path in zip(series["videos"][video]["reel"], item_ms, item_paths):
+        if isinstance(item, str):
+            clips.append({"file": path, "in_ms": 0, "out_ms": ms, "audio": True})
+        elif "title" in item:
+            clips.append({"image": path, "duration_ms": ms})
+        else:
+            clips.append({"file": path, "in_ms": 0, "out_ms": ms, "audio": False})
+    clips.append({"image": assets["ad"], "duration_ms": timing["ad_ms"]})
+    for clip in clips[2:]:
+        clip["xfade_ms"] = timing["fade_ms"]
+        if timing["fade_ms"] > 0:
+            clip["transition"] = "black"
+    return {"output": dict(OUTPUT), "clips": clips}
+
+
 def _git_path(args):
     result = subprocess.run(
         ["git", *args],
@@ -395,7 +491,17 @@ def main(argv):
     ad.png and assembly.json. The dry run prints build_message_edit's list and writes nothing.
     Success prints "assemble: wrote <out> (<message_length_ms> ms)". A failed make_message prints
     "assemble: make_message failed", exit 1. Every "assemble: ..." line, the failure lines included,
-    goes to stdout; only a failed tool's own stderr goes to stderr."""
+    goes to stdout; only a failed tool's own stderr goes to stderr.
+    For a reel video: the path of a file item is <sections dir>/<name>. Missing files print
+    "assemble: missing <path>" in list order, once per file item, and return 3 before anything
+    is measured or rendered. Each file is measured with ffprobe; a title item is title_ms long,
+    a message item its ms. The dry run prints build_reel_edit's list after the measuring and
+    writes no file. Renders, when not a dry run, in order: logo_from.png and logo.png (as for a
+    titles video), then per item in list order a title via make_title as [text,
+    <work>/reel_<i>.png] and a message via make_message as [<work>/reel_<i>.mp4, "--line", <line>
+    per line in order, "--duration-ms", str(ms), "--fps", str(OUTPUT["fps"])] (<i> the 1-based
+    position; a file renders nothing), then ad.png. Success prints "assemble: wrote <out>
+    (<reel_length_ms> ms)"."""
     parsed = _parse_args(argv)
     if parsed is None:
         print(USAGE)
@@ -418,6 +524,7 @@ def main(argv):
 
     info = series["videos"][video]
     is_message = "message" in info
+    is_reel = "reel" in info
     work = work.resolve()
     assets = {
         "logo_from": str(work / "logo_from.png"),
@@ -428,6 +535,36 @@ def main(argv):
         assets["message"] = str(work / "message.mp4")
         edit = build_message_edit(series, video, assets["message"], assets)
         length_ms = message_length_ms(series["timing"], info["message"]["ms"])
+    elif is_reel:
+        paths = []
+        for index, item in enumerate(info["reel"], start=1):
+            if isinstance(item, str):
+                paths.append(str(sections_dir.resolve() / item))
+            elif "title" in item:
+                paths.append(str(work / f"reel_{index}.png"))
+            else:
+                paths.append(str(work / f"reel_{index}.mp4"))
+        missing = [
+            path for item, path in zip(info["reel"], paths)
+            if isinstance(item, str) and not pathlib.Path(path).is_file()
+        ]
+        if missing:
+            for path in missing:
+                print(f"assemble: missing {path}")
+            return 3
+        item_ms = []
+        for item, path in zip(info["reel"], paths):
+            if isinstance(item, str):
+                measured = _measure_ms(path)
+                if measured is None:
+                    return 1
+                item_ms.append(measured)
+            elif "title" in item:
+                item_ms.append(series["timing"]["title_ms"])
+            else:
+                item_ms.append(item["message"]["ms"])
+        edit = build_reel_edit(series, video, item_ms, paths, assets)
+        length_ms = reel_length_ms(series["timing"], item_ms)
     else:
         video_sections = info.get("sections", {})
         files = {
@@ -470,6 +607,22 @@ def main(argv):
         message_command += ["--duration-ms", str(info["message"]["ms"]), "--fps",
                             str(OUTPUT["fps"])]
         renders.append(("make_message", message_command))
+    elif is_reel:
+        title_command = [py, title_tool]
+        for index, item in enumerate(info["reel"], start=1):
+            if isinstance(item, str):
+                continue
+            if "title" in item:
+                renders.append(
+                    ("make_title", [*title_command, item["title"], str(work / f"reel_{index}.png")]))
+            else:
+                command = [py, str(REPO / "tools/logo/make_message.py"),
+                           str(work / f"reel_{index}.mp4")]
+                for line in item["message"]["lines"]:
+                    command += ["--line", line]
+                command += ["--duration-ms", str(item["message"]["ms"]), "--fps",
+                            str(OUTPUT["fps"])]
+                renders.append(("make_message", command))
     else:
         for index, title in enumerate(info["titles"], start=1):
             renders.append(("make_title", [py, title_tool, title, assets[f"title_{index}"]]))
