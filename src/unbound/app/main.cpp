@@ -2450,6 +2450,7 @@ int main(int argc, char** argv) {
         bool const window_shows_nothing =
             !capture_mode &&
             (SDL_GetWindowFlags(window) & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_OCCLUDED)) != 0;
+        // ISSUE 26-12-16-01 Capture mode runs uncapped when the config has vsync on
         std::optional<double> const frame_cap =
             unbound::shell::frameRateCap(config.max_render_fps, config.vsync, window_shows_nothing);
         if (frame_cap.has_value()) {

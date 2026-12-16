@@ -2974,10 +2974,13 @@ Build first: `bazel build //...`.
   - Acceptable: a piece dipping a few cm into a surface for a frame before it bounces.
   - Then set `death_debris = false` live: the pieces vanish and the "debris" section disappears. Set it back on: new deaths fall apart again. Switch to `suit_model = capsule` or to 2D: no debris and no "debris" section.
 - P-PERF-08 Frame cap and vsync (`./play` local on `testbed`, 1280x720 window, F3 Timing):
-  - Linux, menu: `vsync` on, `max_render_fps` 360: fps at the monitor's refresh rate; `vsync` off: fps rises above refresh (towards 360 if the machine can), no relaunch; cap 60: about 60 fps within a second.
-  - Windows (clang-cl build): the same; additionally `vsync` off with cap 100 gives a steady ~100 fps (not jumping between 64 and 100).
+  - Linux, menu: `vsync` on: fps at the monitor's refresh rate and `max_render_fps` greyed out; `vsync` off, `max_render_fps` 1000: fps rises above refresh, no relaunch; cap 60: 59-61 fps within a second.
+  - Windows (clang-cl build): the same; additionally `vsync` off with cap 100 gives a steady 98-101 fps (not jumping between 64 and 100).
   - Tutorial 2D section: toggle `vsync` and the cap, fps follows; switch to 3D with the view key: the setting holds.
-  - Wrong: fps does not move until a relaunch. Over-corrected: tearing with `vsync` on, or new stutter at a cap below the refresh rate.
+  - Wrong: fps does not move until a relaunch. Over-corrected: tearing with `vsync` on, or stutter at a cap below the refresh rate.
+- P-PERF-18 Frame cap on a fast monitor (a monitor of refresh R, at least 144 Hz; `./play --host`, `bots 2`, F3 HUD fps readout, a fresh config dir: `./play --config-dir $(mktemp -d)`):
+  - Defaults (vsync on): the readout sits at R minus at most 2 % and is white. Wrong: about 100, or about 240 on a faster monitor.
+  - Escape > graphics: untick `vsync`, set `max_render_fps` to R: the readout sits within 2 % of R. Set it to 1000 on a machine that renders the scene faster: the readout exceeds R and F3's main.sleep share falls toward 0. Wrong: the readout settles 5 % or more under the cap while main.sleep shows idle time.
 - P-PERF-12 Entity draws batched, visual check (1920x1080, server cfg as P-REN-70, `suit_model = mesh`; chat `/force bot spawn 1 16 h`):
   - Correct: every suit part drawn in its colour in the normal, glow, clay and wireframe views; on the map-select screen the spawn zones, veil and outlines drawn.
   - Wrong: any suit part missing, black or in the wrong colour; spawn zones missing on the map-select screen.
