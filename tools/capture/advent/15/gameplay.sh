@@ -45,6 +45,7 @@ capture s1 "$r_rabbit" 3257600 3261200 s1 ego
 capture s2 "$r_drop2" 54400 57980 s2 ego
 capture s3_pov "$r_arx" 2543600 2545510 s3 ego
 capture s3_tp "$r_arx" 2545510 2546900 s3 killfeed
+# ISSUE 26-12-16-08 m1 shows vorpalkitty already carrying the flag
 capture s4_m1 "$r_dc" 149590 152300 s4_m1 ego
 capture s4_m2 "$r_dc" 199720 202500 s4_m2 ego
 capture s4_m3 "$r_dc" 282690 285400 s4_m3 ego

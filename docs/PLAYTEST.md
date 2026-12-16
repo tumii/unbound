@@ -2162,6 +2162,20 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
     - a pulsing point runs smoothly through the colours and settles green; "hubris" pops after the last word of 12.
   - Wrong: a point or strike a second or more early or late; one voice clearly louder than the other; a pulse that flickers.
   - Over-corrected: points appear only after the sentence about them has finished.
+- P-REP-101 Advent video 15, "highlights I". From the main checkout, with a display: run `tools/capture/advent/15/gameplay.sh` and `tools/capture/advent/15/shenanigans.sh`, then `python3 tools/capture/advent/assemble.py 15`. Watch `generated/advent/final/15.mp4` at 1080p.
+  - Correct:
+    - the card "thanks for the playtest, guys!" follows the logo, the "!" sits on the baseline like the other letters;
+    - six scenes on four maps;
+    - each kill's slow motion starts before the shot and is back to normal speed within half a second after the hit;
+    - the three tumi cuts read as one quick sequence before vorpalkitty's grab;
+    - the two bullet rides keep the round near the frame centre;
+    - the instant replays follow their scene at once;
+    - in the shenanigans clip the sprint is fast and the pillar catch plays slowed;
+    - nothing stutters at a speed change.
+  - Wrong:
+    - a cut lands on a first-person view of an unrelated player (a key named an absent agent);
+    - the victim is invisible at the fire;
+    - a slow-motion stretch drags on after the hit.
 
 ## FUNNEL Spawn screen column
 

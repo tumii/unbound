@@ -2,6 +2,10 @@
 
 #pragma once
 
+// ISSUE 26-12-16-09 kill feed: older entries drawn twice with an offset in captures
+// ISSUE 26-12-16-10 kill feed: the killfeed HUD set cuts off the left end of long lines at
+// 1920x1080
+
 #include <cmath>
 #include <cstdint>
 #include <optional>
