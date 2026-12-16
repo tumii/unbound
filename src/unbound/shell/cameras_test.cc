@@ -5,6 +5,7 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -1148,6 +1149,154 @@ TEST(FirstPersonFollowTargetTest, AFirstPersonFlightBeforeArrivalNamesNoOne) {
     state.spectator_camera.flyToAgent(7, ui::FollowView::k_first);
     ASSERT_NE(state.spectator_camera.mode(), ui::SpectatorMode::k_follow);
     EXPECT_EQ(firstPersonFollowTarget(state), std::nullopt);
+}
+
+// --- the launch view ---
+
+class LaunchViewTest : public CamerasTest {
+   protected:
+    // A joined client launched with `view_mode`, fresh cameras.
+    void launchJoined(char const* view_mode) {
+        m_session.net_mode = ShellNetMode::k_joined_client;
+        m_config.view_mode = view_mode;
+        m_state = makeCameraState(m_session, m_config, Vec3d{});
+    }
+
+    CameraEffects begin(bool unclamped, bool slice_view_allowed = true) {
+        SessionView view;
+        view.session.unclamped = unclamped;
+        view.session.slice_view_allowed = slice_view_allowed;
+        return beginCameraFrame(m_state, view, m_session, m_context, m_ids, m_requests);
+    }
+};
+
+TEST_F(LaunchViewTest, LaunchViewIsPendingForFirstAndThirdOnly) {
+    for (char const* mode : {"first", "third"}) {
+        m_config.view_mode = mode;
+        EXPECT_TRUE(makeCameraState(m_session, m_config, Vec3d{}).launch_view_pending) << mode;
+    }
+    m_config.view_mode = "side";
+    EXPECT_FALSE(makeCameraState(m_session, m_config, Vec3d{}).launch_view_pending);
+}
+
+TEST_F(LaunchViewTest, FirstEntersFirstPersonOnTheFirstUnclampedFrame) {
+    launchJoined("first");
+    (void)begin(true);
+    EXPECT_EQ(m_state.view_mode, ViewMode::k_first);
+    EXPECT_EQ(m_state.mouselook_view, 0);
+    EXPECT_FALSE(m_state.launch_view_pending);
+}
+
+TEST_F(LaunchViewTest, ThirdEntersTheFirstEnabledPort) {
+    m_config.third_1_enabled = false;
+    launchJoined("third");
+    int const port = m_state.last_mouselook_view;
+    ASSERT_GE(port, 1);
+    ASSERT_TRUE(thirdPortsEnabled(m_config)[static_cast<std::size_t>(port - 1)]);
+    (void)begin(true);
+    EXPECT_EQ(m_state.view_mode, ViewMode::k_third);
+    EXPECT_EQ(m_state.mouselook_view, port);
+    EXPECT_FALSE(m_state.launch_view_pending);
+}
+
+TEST_F(LaunchViewTest, SideStaysInSide) {
+    launchJoined("side");
+    (void)begin(true);
+    EXPECT_EQ(m_state.view_mode, ViewMode::k_side);
+}
+
+TEST_F(LaunchViewTest, AClampedSessionWaitsThenTheLaunchViewAppliesOnUnclamp) {
+    launchJoined("first");
+    (void)begin(false);
+    EXPECT_EQ(m_state.view_mode, ViewMode::k_side);
+    EXPECT_TRUE(m_state.launch_view_pending);
+    (void)begin(false);
+    EXPECT_EQ(m_state.view_mode, ViewMode::k_side);
+    (void)begin(true);
+    EXPECT_EQ(m_state.view_mode, ViewMode::k_first);
+    EXPECT_FALSE(m_state.launch_view_pending);
+}
+
+TEST_F(LaunchViewTest, SpectatingHoldsTheLaunchViewUntilItEnds) {
+    launchJoined("first");
+    m_state.spectating = true;
+    (void)begin(true);
+    EXPECT_EQ(m_state.view_mode, ViewMode::k_side);
+    EXPECT_TRUE(m_state.launch_view_pending);
+    m_state.spectating = false;
+    (void)begin(true);
+    EXPECT_EQ(m_state.view_mode, ViewMode::k_first);
+    EXPECT_FALSE(m_state.launch_view_pending);
+}
+
+TEST_F(LaunchViewTest, APendingBackendSwapHoldsTheLaunchView) {
+    launchJoined("first");
+    m_state.pending_backend_swap = true;
+    (void)begin(true);
+    EXPECT_EQ(m_state.view_mode, ViewMode::k_side);
+    EXPECT_TRUE(m_state.launch_view_pending);
+}
+
+TEST_F(LaunchViewTest, WithoutAMouselookBackendTheViewStaysSideAndNothingSwaps) {
+    m_context.supports_mouselook = false;
+    m_in.supports_mouselook = false;
+    m_in.backend_3d = false;
+    launchJoined("first");
+    (void)begin(true);
+    EXPECT_EQ(m_state.view_mode, ViewMode::k_side);
+    EXPECT_FALSE(m_state.pending_backend_swap);
+    EXPECT_FALSE(m_state.launch_view_pending);
+    (void)begin(true);
+    EXPECT_EQ(m_state.view_mode, ViewMode::k_side);
+    EXPECT_FALSE(m_state.pending_backend_swap);
+}
+
+TEST_F(LaunchViewTest, AViewKeyBeforeTheUnclampCancelsTheLaunchView) {
+    std::vector<std::vector<ShellCommand>> const keys = {
+        {ToggleView{}}, {SelectView{0}}, {SideView{}}};
+    for (std::vector<ShellCommand> const& key : keys) {
+        launchJoined("first");
+        (void)begin(false);
+        (void)run(key);
+        EXPECT_FALSE(m_state.launch_view_pending);
+        (void)begin(true);
+        EXPECT_EQ(m_state.view_mode, ViewMode::k_side);
+    }
+}
+
+TEST_F(LaunchViewTest, AViewOtherThanSideClearsThePendingLaunchView) {
+    launchJoined("third");
+    m_state.client_session_unclamped = true;
+    (void)enterMouselook(m_state, 0, m_context, m_session, m_ids, m_requests);
+    ASSERT_TRUE(m_state.launch_view_pending);
+    (void)begin(true);
+    EXPECT_FALSE(m_state.launch_view_pending);
+    EXPECT_EQ(m_state.view_mode, ViewMode::k_first);
+}
+
+TEST_F(LaunchViewTest, AForcedSessionEndsInFirstPersonWithNothingPending) {
+    launchJoined("first");
+    (void)begin(true, false);
+    EXPECT_EQ(m_state.view_mode, ViewMode::k_first);
+    EXPECT_FALSE(m_state.launch_view_pending);
+}
+
+TEST_F(LaunchViewTest, AJoinedClientEntersTheLaunchViewWithoutAConstraint) {
+    launchJoined("first");
+    (void)begin(true);
+    ASSERT_EQ(m_state.view_mode, ViewMode::k_first);
+    EXPECT_FALSE(m_requests.constraint.has_value());
+}
+
+TEST_F(LaunchViewTest, LocalPlayEntersFirstPersonOnTheFirstFrameWithTheFreeHeading) {
+    m_config.view_mode = "first";
+    m_state = makeCameraState(m_session, m_config, Vec3d{});
+    ASSERT_EQ(m_state.view_mode, ViewMode::k_side);
+    (void)begin(false);  // local play ignores the announced clamp
+    EXPECT_EQ(m_state.view_mode, ViewMode::k_first);
+    EXPECT_FALSE(m_state.launch_view_pending);
+    ASSERT_TRUE(m_requests.constraint.has_value());
+    EXPECT_FALSE(m_requests.constraint->constraint.plane.has_value());
 }
 
 }  // namespace

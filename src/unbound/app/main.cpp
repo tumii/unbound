@@ -1367,32 +1367,6 @@ int main(int argc, char** argv) {
     // same top-of-frame block re-applies whenever that token no longer matches
     // local_window_mode_token.
     bool pending_window_mode_apply = false;
-    // view_mode = third/first at launch, validated at the same gates as the live toggles. A
-    // joining client may not know the session's clamp yet (the announcement arrives shortly after
-    // connecting); it stays in side view and the player presses the toggle once connected.
-    if (config.view_mode == "third" || config.view_mode == "first") {
-        if (!renderer->supportsMouselook()) {
-            std::printf("[view] view_mode = %s needs render_mode = 3d -- staying in side view\n",
-                        config.view_mode.c_str());
-        } else if (!unbound::shell::sessionFreeHeading(shell.cameras, shell_session)) {
-            std::printf(
-                "[view] view_mode = %s needs a free-heading session -- staying in side view\n",
-                config.view_mode.c_str());
-        } else {
-            unbound::shell::CameraContext context;
-            context.app_mode = shell.screen.app_mode;
-            context.awaiting_respawn = shell.death.awaiting_respawn;
-            context.active_slice = shell.active_slice;
-            context.supports_mouselook = true;
-            context.can_hot_swap = k_can_hot_swap;
-            unbound::shell::ShellRequests startup_requests;
-            static_cast<void>(unbound::shell::enterMouselook(
-                shell.cameras, shell.cameras.last_mouselook_view, context, shell_session,
-                shell.request_ids, startup_requests));
-            publish_requests(startup_requests);
-        }
-    }
-
     unbound::profile::ThreadProfile main_profile(unbound::profile::ThreadProfileSettings{
         "main", profile_retain_ns, profile_warmup_ns, unbound::profile::k_main_frame_budget_ns});
     auto const profile_start = std::chrono::steady_clock::now();

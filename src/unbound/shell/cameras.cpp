@@ -269,6 +269,7 @@ CameraState makeCameraState(ShellSession const& session, GameConfig const& confi
     CameraState state;
     int const launch_port = app::launchThirdPort(thirdPortsEnabled(config));
     state.last_mouselook_view = config.view_mode == "first" ? 0 : launch_port;
+    state.launch_view_pending = config.view_mode == "first" || config.view_mode == "third";
     state.spectate_port = launch_port;
     state.spectator_camera = ui::SpectatorCamera{session.free_camera_start_pose};
     state.last_ego_pos_mm = ego_start_mm;
@@ -349,6 +350,18 @@ CameraEffects beginCameraFrame(CameraState& state, SessionView const& view,
                                ShellSession const& session, CameraContext const& context,
                                RequestState& ids, ShellRequests& requests) {
     state.client_session_unclamped = view.session.unclamped;
+    if (state.view_mode != ViewMode::k_side) {
+        state.launch_view_pending = false;
+    } else if (state.launch_view_pending && !state.spectating && !state.pending_backend_swap &&
+               sessionFreeHeading(state, session)) {
+        state.launch_view_pending = false;
+        if (context.supports_mouselook) {
+            return enterMouselook(state, state.last_mouselook_view, context, session, ids,
+                                  requests);
+        }
+        std::printf(
+            "[view] view_mode = first/third needs render_mode = 3d -- staying in side view\n");
+    }
     app::ViewPolicyInputs const policy{session.net_mode != ShellNetMode::k_local,
                                        !sessionFreeHeading(state, session),
                                        view.session.slice_view_allowed};
@@ -393,6 +406,7 @@ CameraCommandOutput applyCameraCommands(CameraState& state, FrameInputs const& i
                 } else if constexpr (std::is_same_v<T, SpectatorKey>) {
                     state.pending_spectator_commands.push_back(c.command);
                 } else if constexpr (std::is_same_v<T, ToggleView>) {
+                    state.launch_view_pending = false;
                     if (spectatorCamerasOn(state) && !state.debug_spectate &&
                         state.spectator_camera.mode() == ui::SpectatorMode::k_free_fly) {
                         state.pending_spectator_commands.push_back(
@@ -412,8 +426,10 @@ CameraCommandOutput applyCameraCommands(CameraState& state, FrameInputs const& i
                         requested_view = state.last_mouselook_view;
                     }
                 } else if constexpr (std::is_same_v<T, SelectView>) {
+                    state.launch_view_pending = false;
                     requested_view = c.view;
                 } else if constexpr (std::is_same_v<T, SideView>) {
+                    state.launch_view_pending = false;
                     if (state.view_mode == ViewMode::k_side) {
                         if (context.can_hot_swap) state.pending_backend_swap = true;
                     } else {

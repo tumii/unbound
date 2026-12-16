@@ -65,6 +65,9 @@ struct CameraState {
     bool mouselook_swap_failed = false;     ///< a 2D -> 3D swap for a no-slice session failed
     bool client_session_unclamped = false;  ///< the announced session has a free heading
     bool pending_backend_swap = false;      ///< the app swaps the backend at the next frame top
+    /// The configured launch view (view_mode "first" or "third") has not been applied yet:
+    /// beginCameraFrame enters it once the session gives a free heading.
+    bool launch_view_pending = false;
     std::vector<SpectatorCommand> pending_spectator_commands;  ///< this frame's spectator keys
     bool moved_to_free_fly = false;  ///< the last spectator step left a follow, flight or top view
     ui::WaitingFollowState waiting_follow;  ///< the shootout auto-follow (ui/waiting_follow.hpp)
@@ -193,6 +196,7 @@ void refillSpectatorTargets(CameraState const& state, SessionView const& view,
 ///   when `config.view_mode` is "first", else the first enabled port (app::launchThirdPort),
 ///   which `spectate_port` also takes; the spectator camera at
 ///   `session.free_camera_start_pose`; `last_ego_pos_mm` at `ego_start_mm`; nothing toggled.
+///   launch_view_pending is true when `config.view_mode` is "first" or "third".
 [[nodiscard]] CameraState makeCameraState(ShellSession const& session, GameConfig const& config,
                                           Vec3d const& ego_start_mm);
 
@@ -243,7 +247,14 @@ void followTutorialRespawn(CameraState& state, ui::TutorialView const& view);
                                              ShellRequests& requests);
 
 /// \brief The cameras at the top of a frame, after the session view `view` is read.
-/// \detail client_session_unclamped takes `view.session.unclamped`. The view policy is
+/// \detail client_session_unclamped takes `view.session.unclamped`. Then, before the view policy:
+///   a view other than k_side clears launch_view_pending. In k_side, with launch_view_pending, not
+///   spectating, pending_backend_swap false and sessionFreeHeading(state, session) (for a joined
+///   client: `view.session.unclamped` of this frame), launch_view_pending clears; with
+///   context.supports_mouselook the result is enterMouselook(last_mouselook_view) (first person
+///   for view_mode "first", the first enabled third port for "third"); without it a line is
+///   printed, the view stays k_side and no backend swap is requested. Otherwise the flag stays
+///   set for a later frame. The view policy is
 ///   app::forcesMouselook with networked = session.net_mode != k_local,
 ///   clamped = !sessionFreeHeading (after that update) and `view.session.slice_view_allowed`. When
 ///   it does not force mouselook, mouselook_swap_failed clears. While it forces it and view_mode is
@@ -260,6 +271,8 @@ void followTutorialRespawn(CameraState& state, ui::TutorialView const& view);
 /// \brief Performs the camera commands of one routing step, in order; other commands are ignored.
 /// \pre `in.config`, `in.input_bindings` and `in.session` are non-null.
 /// \detail
+///   - A ToggleView, SelectView or SideView command clears launch_view_pending (the player's own
+///     choice wins).
 ///   - ToggleDebugOverlay flips its flag unconditionally. ToggleDebugSpectate (gated by routing's
 ///     k_fly stage: 3D backend, k_playing, no panel open, not spectating) flips debug_spectate and
 ///     resets the follow: turned on, the spectator camera follows the ego (`in.view->local.state`'s
