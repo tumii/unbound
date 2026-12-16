@@ -310,6 +310,23 @@ cc_library(
     ],
 )
 
+# What the held move keys add to a suit's lean (flightLean, skiSteerLean, skiLeanDrop).
+cc_library(
+    name = "steer_lean",
+    hdrs = ["steer_lean.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":body_motion",
+        ":skeleton_frame",
+        "//unbound/common:enum",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/modelling:suit",
+        "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
+    ],
+)
+
 # The body frame's mapping to world space (bodyPoint), shared by the weapon, arm, thruster and
 # body poses.
 cc_library(
