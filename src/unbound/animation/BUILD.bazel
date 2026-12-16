@@ -1667,6 +1667,28 @@ cc_test(
     ],
 )
 
+# steer_lean.hpp against its Doxygen.
+cc_test(
+    name = "steer_lean_test",
+    srcs = ["steer_lean_test.cc"],
+    deps = [
+        ":body_motion",
+        ":skeleton_frame",
+        ":steer_lean",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/modelling:suit",
+        "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # leg_swing.hpp against its Doxygen, and the swung core mannequin's thigh-overlap bound.
 cc_test(
     name = "leg_swing_test",
