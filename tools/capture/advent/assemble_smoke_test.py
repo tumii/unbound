@@ -92,5 +92,40 @@ class AssembleSmokeTest(unittest.TestCase):
             self.assertTrue((work / "message.mp4").is_file())
 
 
+    def test_reel_of_a_clip_and_a_title_lasts_its_length(self):
+        series = assemble.load_series(SCRIPT.parent / "series.json")
+        series["videos"] = {"15": {"logo_from": "core.player",
+                                   "reel": ["clip.mp4", {"title": "fun"}]}}
+        with tempfile.TemporaryDirectory() as d:
+            root = pathlib.Path(d)
+            path, sections = root / "series.json", root / "sections"
+            work, out = root / "work", root / "final" / "out.mp4"
+            sections.mkdir()
+            subprocess.run(
+                ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+                 "-f", "lavfi", "-i", "color=c=red:size=640x360:rate=60:duration=1",
+                 "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-t", "1",
+                 "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest",
+                 str(sections / "clip.mp4")],
+                check=True,
+            )  # fmt: skip
+            path.write_text(json.dumps(series))
+            code = (
+                "import pathlib, sys, assemble; "
+                f"assemble.SERIES_PATH = pathlib.Path({str(path)!r}); "
+                "sys.exit(assemble.main(sys.argv[1:]))"
+            )
+            result = subprocess.run(
+                [sys.executable, "-c", code, "15", "--sections", str(sections),
+                 "--work", str(work), "--out", str(out)],
+                capture_output=True, text=True, cwd=SCRIPT.parent,
+            )  # fmt: skip
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            item_ms = [round(probe_ms(sections / "clip.mp4")), series["timing"]["title_ms"]]
+            expected = assemble.reel_length_ms(series["timing"], item_ms)
+            self.assertLess(abs(probe_ms(out) - expected), 100)
+            self.assertTrue((work / "reel_2.png").is_file())
+
+
 if __name__ == "__main__":
     unittest.main()

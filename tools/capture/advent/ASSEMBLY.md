@@ -123,3 +123,29 @@ Render the card alone as a still to check it at both frame sizes:
 python3 tools/logo/make_message.py generated/advent/message_check/msg_1080.png --line "come play with us" --line "2026-12-15 21:00 cet" --line "Unbound discord"
 python3 tools/logo/make_message.py generated/advent/message_check/msg_720.png --size 1280x720 --line "come play with us" --line "2026-12-15 21:00 cet" --line "Unbound discord"
 ```
+
+### The reel video
+
+A video entry holding `"reel"` instead of `"titles"` is a reel video (videos 15 to 17, playtest highlights): `{"logo_from": "core.player", "reel": [<item>, ...]}`.
+The entry allows no `titles`, no `sections` and no `message`; `reel` is a non-empty list.
+An item is one of:
+
+- a footage file: a string ending in `.mp4` without a path, read from `--sections` and played with its sound;
+- a title card: `{"title": "text"}`, drawn by `make_title.py` and shown for `title_ms`;
+- a message card: `{"message": {"lines": [...], "ms": 2500}}`, drawn by `make_message.py` as in the message video, silent.
+
+The same file may appear twice.
+The clips are `logo_from.png`, `logo.png` (crossfade), the items in list order and `ad.png`, each after the logo joined by a fade through black, so n items have n + 1 fades:
+
+```
+length = logo_ms + sum(item_ms) + ad_ms - (n + 1) * fade_ms
+       = 2000 + 40000 + 4000 - 2 * 300 = 45400 ms   (one file of 40000 ms, committed timing)
+```
+
+`--work` receives `logo_from.png`, `logo.png`, `reel_<i>.png` for the title at list position i, `reel_<i>.mp4` for a message, `ad.png` and `assembly.json`.
+Missing footage files print `assemble: missing <path>` in list order and exit 3 before anything is rendered.
+
+```sh
+python3 tools/capture/advent/assemble.py 15
+python3 tools/capture/advent/assemble.py 15 --dry-run --sections DIR
+```

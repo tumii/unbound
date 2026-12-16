@@ -903,5 +903,285 @@ class MessageMainTest(unittest.TestCase):
         self.assertFalse(self.out.exists())
 
 
+def reel_series(reel=None, **extra):
+    series = valid_series()
+    if reel is None:
+        reel = [{"message": {"lines": ["thanks"], "ms": 2500}}, "gameplay.mp4", {"title": "fun"},
+                "gameplay.mp4"]  # fmt: skip
+    series["videos"]["15"] = {"logo_from": "core.player", "reel": reel, **extra}
+    return series
+
+
+ITEM_MESSAGE = "videos.15.reel.{}: must be a file name ending in .mp4, a title or a message"
+NEEDS_FFMPEG = unittest.skipUnless(
+    shutil.which("ffmpeg") and shutil.which("ffprobe"), "needs ffmpeg and ffprobe"
+)
+
+
+def make_clip(path):
+    """Writes a 1 s lavfi colour clip with a silent audio track to `path`."""
+    subprocess.run(
+        ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+         "-f", "lavfi", "-i", "color=c=red:size=640x360:rate=60:duration=1",
+         "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-t", "1",
+         "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", str(path)],
+        check=True,
+    )  # fmt: skip
+
+
+class ReelSeriesTest(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+
+    def load(self, series):
+        path = pathlib.Path(self.dir.name) / "series.json"
+        path.write_text(json.dumps(series))
+        return assemble.load_series(path)
+
+    def error(self, series):
+        with self.assertRaises(assemble.SeriesError) as caught:
+            self.load(series)
+        return str(caught.exception)
+
+    def test_reels_of_one_file_and_of_four_mixed_items_load(self):
+        for reel in (["a.mp4"], None):
+            with self.subTest(reel=reel):
+                series = reel_series(reel)
+                self.assertEqual(self.load(series), series)
+
+    def test_reel_must_be_a_non_empty_list(self):
+        for reel in ([], "a.mp4"):
+            with self.subTest(reel=reel):
+                self.assertEqual(self.error(reel_series(reel)),
+                                 "videos.15: reel must be a non-empty list")
+
+    def test_items_that_are_no_file_title_or_message_are_refused(self):
+        bad = ("a/b.mp4", "x.mov", "", 3, {}, {"file": "a.mp4"},
+               {"title": "a", "message": {"lines": ["a"], "ms": 1000}})
+        for item in bad:
+            with self.subTest(item=item):
+                self.assertEqual(self.error(reel_series([item])), ITEM_MESSAGE.format(1))
+
+    def test_error_in_the_second_item_is_numbered_2(self):
+        self.assertEqual(self.error(reel_series(["a.mp4", "x.mov"])), ITEM_MESSAGE.format(2))
+        self.assertEqual(self.error(reel_series(["a.mp4", {"title": ""}])),
+                         "videos.15.reel.2: title must be a non-empty string")
+
+    def test_title_must_be_a_non_empty_string(self):
+        for title in ("", 3):
+            with self.subTest(title=title):
+                self.assertEqual(self.error(reel_series([{"title": title}])),
+                                 "videos.15.reel.1: title must be a non-empty string")
+
+    def test_bad_message_items_give_the_message_errors_under_the_item(self):
+        fade = valid_series()["timing"]["fade_ms"]
+        cases = (
+            ({"lines": ["a"] * 5, "ms": 1000},
+             "videos.15.reel.1.message: lines must be a list of 1 to 4 non-empty strings"),
+            ({"lines": ["a"], "ms": fade},
+             "videos.15.reel.1.message: ms must be an integer above fade_ms"),
+        )  # fmt: skip
+        for message, want in cases:
+            with self.subTest(message=message):
+                self.assertEqual(self.error(reel_series([{"message": message}])), want)
+
+    def test_titles_or_sections_beside_reel_are_unknown(self):
+        for key, value in (("titles", ["a", "b", "c"]), ("sections", {})):
+            with self.subTest(key=key):
+                self.assertEqual(self.error(reel_series(["a.mp4"], **{key: value})),
+                                 f"videos.15: unknown key '{key}'")
+
+    def test_message_beside_reel_makes_reel_unknown(self):
+        series = reel_series(["a.mp4"], message={"lines": ["a"], "ms": 1000})
+        self.assertEqual(self.error(series), "videos.15: unknown key 'reel'")
+
+    def test_logo_from_is_checked_before_reel(self):
+        series = reel_series([])
+        series["videos"]["15"]["logo_from"] = "nope"
+        self.assertEqual(
+            self.error(series),
+            "videos.15: logo_from must be one of core.effect, core.player, deep.effect, "
+            "deep.player, merc.effect, merc.player",
+        )
+
+
+class ReelLengthTest(unittest.TestCase):
+    def test_one_item_subtracts_two_fades(self):
+        t = valid_series()["timing"]
+        self.assertEqual(assemble.reel_length_ms(t, [1000]),
+                         t["logo_ms"] + 1000 + t["ad_ms"] - 2 * t["fade_ms"])
+
+    def test_three_items_subtract_four_fades(self):
+        t = valid_series()["timing"]
+        self.assertEqual(assemble.reel_length_ms(t, [1000, 2000, 1500]),
+                         t["logo_ms"] + 4500 + t["ad_ms"] - 4 * t["fade_ms"])
+
+
+class BuildReelEditTest(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.root = pathlib.Path(self.dir.name)
+        self.assets = {n: str(self.root / f"{n}.png") for n in ("logo_from", "logo", "ad")}
+        self.file = str(self.root / "gameplay.mp4")
+
+    def cases(self):
+        """(series, item_ms, item_paths, expected item clips) for n = 1 and n = 3."""
+        t = valid_series()["timing"]
+        one = (reel_series(["gameplay.mp4"]), [4000], [self.file],
+               [{"file": self.file, "in_ms": 0, "out_ms": 4000, "audio": True}])
+        message, title = str(self.root / "reel_1.mp4"), str(self.root / "reel_3.png")
+        three = (
+            reel_series([{"message": {"lines": ["a"], "ms": 2500}}, "gameplay.mp4",
+                         {"title": "fun"}]),
+            [2500, 4000, t["title_ms"]], [message, self.file, title],
+            [{"file": message, "in_ms": 0, "out_ms": 2500, "audio": False},
+             {"file": self.file, "in_ms": 0, "out_ms": 4000, "audio": True},
+             {"image": title, "duration_ms": t["title_ms"]}],
+        )  # fmt: skip
+        return (one, three)
+
+    def build(self, series, item_ms, item_paths):
+        return assemble.build_reel_edit(series, "15", item_ms, item_paths, self.assets)
+
+    def test_n_plus_three_clips_in_documented_order_and_shape(self):
+        for series, item_ms, item_paths, items in self.cases():
+            t = series["timing"]
+            with self.subTest(n=len(items)):
+                built = self.build(series, item_ms, item_paths)
+                self.assertEqual(set(built), {"output", "clips"})
+                self.assertEqual(built["output"], assemble.OUTPUT)
+                clips = built["clips"]
+                self.assertEqual(len(clips), len(items) + 3)
+                self.assertEqual(clips[0], {"image": self.assets["logo_from"],
+                                            "duration_ms": t["logo_hold_ms"] + t["logo_fade_ms"]})
+                self.assertEqual(clips[1], {"image": self.assets["logo"],
+                                            "duration_ms": t["logo_ms"] - t["logo_hold_ms"],
+                                            "xfade_ms": t["logo_fade_ms"], "transition": "fade"})
+                join = {"xfade_ms": t["fade_ms"], "transition": "black"}
+                for clip, item in zip(clips[2:-1], items):
+                    self.assertEqual(clip, {**item, **join})
+                self.assertEqual(clips[-1], {"image": self.assets["ad"],
+                                             "duration_ms": t["ad_ms"], **join})
+
+    def test_fade_zero_gives_hard_joins_after_the_logo(self):
+        for series, item_ms, item_paths, _ in self.cases():
+            series["timing"]["fade_ms"] = 0
+            with self.subTest(n=len(item_ms)):
+                clips = self.build(series, item_ms, item_paths)["clips"]
+                self.assertEqual(clips[1]["transition"], "fade")
+                for clip in clips[2:]:
+                    self.assertEqual(clip["xfade_ms"], 0)
+                    self.assertNotIn("transition", clip)
+
+    def test_loads_in_clip_edit_with_the_reel_length(self):
+        for fade in (300, 0):
+            for series, item_ms, item_paths, _ in self.cases():
+                series["timing"]["fade_ms"] = fade
+                with self.subTest(fade=fade, n=len(item_ms)):
+                    path = self.root / "assembly.json"
+                    path.write_text(json.dumps(self.build(series, item_ms, item_paths)))
+                    loaded = edit.load_edit(path)
+                    self.assertEqual(edit.total_ms(loaded),
+                                     assemble.reel_length_ms(series["timing"], item_ms))
+
+    def test_is_pure(self):
+        series, item_ms, item_paths, _ = self.cases()[1]
+        before = copy.deepcopy((series, item_ms, item_paths, self.assets))
+        first = self.build(series, item_ms, item_paths)
+        self.assertEqual(self.build(series, item_ms, item_paths), first)
+        self.assertEqual((series, item_ms, item_paths, self.assets), before)
+
+
+class ReelMainTest(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        root = pathlib.Path(self.dir.name)
+        self.work, self.out = root / "work", root / "final" / "out.mp4"
+        self.sections = root / "sections"
+        self.sections.mkdir()
+        self.work.mkdir()
+        self.path = root / "series.json"
+        self.use(reel_series([{"message": {"lines": ["thanks", "guys!"], "ms": 2500}},
+                              "gameplay.mp4", {"title": "fun"}]))
+        patcher = unittest.mock.patch.object(assemble, "SERIES_PATH", self.path)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def use(self, series):
+        self.series = series
+        self.path.write_text(json.dumps(series))
+
+    def argv(self):
+        return ["15", "--sections", str(self.sections), "--work", str(self.work),
+                "--out", str(self.out)]  # fmt: skip
+
+    def run_stubbed(self, argv):
+        """Runs main with every tools/ call stubbed; ffprobe and anything else run for real."""
+        calls, real_run = [], subprocess.run
+
+        def fake_run(command, *args, **kwargs):
+            calls.append([str(part) for part in command])
+            if len(command) > 1 and "/tools/" in str(command[1]):
+                return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
+            return real_run(command, *args, **kwargs)
+
+        with unittest.mock.patch.object(assemble.subprocess, "run", fake_run):
+            code, out, err = run_main(argv)
+        return code, out, err, calls
+
+    def test_missing_files_exit_3_one_line_each_in_list_order_nothing_rendered(self):
+        self.use(reel_series(["zeta.mp4", {"title": "fun"}, "alpha.mp4"]))
+        code, out, _, calls = self.run_stubbed(self.argv())
+        self.assertEqual(code, 3)
+        missing = [line for line in out.splitlines() if line.startswith("assemble: missing")]
+        self.assertEqual(missing, [f"assemble: missing {self.sections / 'zeta.mp4'}",
+                                   f"assemble: missing {self.sections / 'alpha.mp4'}"])
+        self.assertFalse(any(len(c) > 1 and "/tools/" in c[1] for c in calls), calls)
+        self.assertFalse(self.out.exists())
+
+    @NEEDS_FFMPEG
+    def test_renders_logos_then_items_in_list_order_then_ad(self):
+        make_clip(self.sections / "gameplay.mp4")
+        code, out, err, calls = self.run_stubbed(self.argv())
+        self.assertEqual(code, 0, out + err)
+        tools = [c[1:] for c in calls if len(c) > 1 and "/tools/" in c[1]]
+        names = [pathlib.Path(c[0]).name for c in tools]
+        renders = [(n, t) for n, t in zip(names, tools) if n != "edit.py"]
+        self.assertEqual([n for n, _ in renders],
+                         ["make_logo_anim.py", "make_logo_anim.py", "make_message.py",
+                          "make_title.py", "make_ad.py"])  # fmt: skip
+        work = self.work.resolve()
+        first, second = renders[0][1], renders[1][1]
+        self.assertEqual(first[first.index("--still") + 1], str(work / "logo_from.png"))
+        self.assertEqual(first[first.index("--color") + 1], "core.player")
+        self.assertEqual(second[second.index("--still") + 1], str(work / "logo.png"))
+        self.assertNotIn("--color", second)
+        self.assertEqual(renders[2][1][1:], [str(work / "reel_1.mp4"),
+                                             "--line", "thanks", "--line", "guys!",
+                                             "--duration-ms", "2500",
+                                             "--fps", str(assemble.OUTPUT["fps"])])
+        self.assertEqual(renders[3][1][1:], ["fun", str(work / "reel_3.png")])
+        self.assertEqual(renders[4][1][1], str(work / "ad.png"))
+        self.assertIn(f"assemble: wrote {self.out} (", out)
+
+    @NEEDS_FFMPEG
+    def test_dry_run_prints_the_reel_edit_and_renders_nothing(self):
+        make_clip(self.sections / "gameplay.mp4")
+        code, out, err, calls = self.run_stubbed(self.argv() + ["--dry-run"])
+        self.assertEqual(code, 0, out + err)
+        clips = json.loads(out)["clips"]
+        self.assertEqual(len(clips), 6)
+        self.assertEqual(clips[2]["out_ms"], 2500)
+        self.assertIs(clips[2]["audio"], False)
+        self.assertEqual(clips[3]["file"], str(self.sections / "gameplay.mp4"))
+        self.assertEqual(clips[4]["duration_ms"], self.series["timing"]["title_ms"])
+        self.assertEqual(list(self.work.iterdir()), [])
+        self.assertFalse(self.out.exists())
+        self.assertFalse(any(len(c) > 1 and "/tools/" in c[1] for c in calls), calls)
+
+
 if __name__ == "__main__":
     unittest.main()

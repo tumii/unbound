@@ -31,7 +31,7 @@ SMALL_R = 0.3 * W
 DESCENDER = W
 LETTER_GAP = 0.42 * W
 SPACE = 0.6 * W
-CHARS = "abcdefghijklmnopqrstuvwxyzUD.:,?-_¯\\/()0123456789♥⚡ツ "
+CHARS = "abcdefghijklmnopqrstuvwxyzUD.:,?!-_¯\\/()0123456789♥⚡ツ "
 
 LOGO_LETTERS = "onubdU"
 DOT_Y = -1.5 * W
@@ -43,7 +43,7 @@ SMALL_TOP_Y = -(ASCENDER - SMALL_R)
 SMALL_LOW_Y = -(W + SMALL_R)
 OPEN_END = 0.75 * math.pi
 
-_WIDTHS = {"i": 0.0, ".": 0.0, ":": 0.0, "j": SMALL_R, "l": SMALL_R, "s": 2 * SMALL_R, "f": 0.75 * W,
+_WIDTHS = {"i": 0.0, ".": 0.0, ":": 0.0, "!": 0.0, "j": SMALL_R, "l": SMALL_R, "s": 2 * SMALL_R, "f": 0.75 * W,
            "r": 0.75 * W, "t": 0.75 * W, "m": 2 * W, "w": 2 * W, " ": SPACE,
            "-": DASH_WIDTH, "1": ONE_WIDTH, ",": 0.25 * W, "_": DASH_WIDTH, "¯": DASH_WIDTH,
            "\\": 0.75 * W, "/": 0.75 * W, "(": R, ")": R, "♥": 2 * W, "ツ": 1.2 * W}
@@ -180,6 +180,7 @@ _PIECES = {
     ",": lambda: [_line(0.25 * W, 0.0, 0.0, 0.5 * W)],
     "?": lambda: [_arc(R, TOP_Y, R, math.pi, 2.5 * math.pi),
                   _line(R, TOP_Y + R, R, -0.5 * W), _dot(R, 0.0)],
+    "!": lambda: [_line(0.0, -ASCENDER, 0.0, -0.5 * W), _dot(0.0, 0.0)],
     "_": lambda: [_line(0.0, 0.0, DASH_WIDTH, 0.0)],
     "¯": lambda: [_line(0.0, -ASCENDER, DASH_WIDTH, -ASCENDER)],
     "\\": lambda: [_line(0.0, -ASCENDER, 0.75 * W, 0.0)],
@@ -237,7 +238,8 @@ def glyph_pieces(ch):
     and y = 0 from x = 0 to x = R, and the right side of "0" (two quarter arcs of radius R
     about (R, TOP_Y) and (R, -R) joined by a stem at x = W); "," is one line from (0.25 W, 0) to
     (0, 0.5 W); "?" is an arc of radius R about (R, TOP_Y) from pi to 2.5 pi, a line from
-    (R, TOP_Y + R) to (R, -0.5 W) and a dot at (R, 0); "_" and "¯" are one line of length
+    (R, TOP_Y + R) to (R, -0.5 W) and a dot at (R, 0); "!" is a line from (0, -ASCENDER) to
+    (0, -0.5 W) and a dot at (0, 0); "_" and "¯" are one line of length
     0.6 W along y = 0 and y = -ASCENDER, from x = 0; "\\" runs from (0, -ASCENDER) to (0.75 W, 0)
     and "/" from (0, 0) to (0.75 W, -ASCENDER); "(" and ")" are mirror images about x = R / 2:
     a quarter arc of radius R into a stem at x = 0 (resp. x = R) from y = TOP_Y to
@@ -256,7 +258,7 @@ def glyph_pieces(ch):
 
 
 def glyph_width(ch):
-    r"""\brief The advance box width of `ch`: 0 for "i", ".", ":"; 0.25 W for ","; SMALL_R for
+    r"""\brief The advance box width of `ch`: 0 for "i", ".", ":", "!"; 0.25 W for ","; SMALL_R for
     "j", "l"; R for "(", ")"; 2 SMALL_R for "s"; 0.6 W for "-", "_", "¯"; 0.75 W for "f",
     "r", "t", "\\", "/"; 1.2 W for "ツ"; 2 W for "m", "w", "♥"; ONE_WIDTH (0.4 W, the reach of
     its flag left of the stem) for "1"; SPACE for " "; W for every other char of CHARS (so "D",
@@ -282,7 +284,7 @@ def check_text(text):
     \detail Checked in this order: "" -> "empty text"; a first or last char " " -> "leading or
     trailing space"; the first char, left to right, not in CHARS -> "unsupported character
     '<c>'" (so "Grab" -> "unsupported character 'G'" and "a;b" -> "unsupported character ';'";
-    "U", "D", the digits and every symbol of CHARS (":", ",", "?", "-", "_", "¯", "\\", "/",
+    "U", "D", the digits and every symbol of CHARS (":", ",", "?", "!", "-", "_", "¯", "\\", "/",
     "(", ")", "♥", "⚡", "ツ") are supported)."""
     if text == "":
         return "empty text"
