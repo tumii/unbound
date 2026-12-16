@@ -1,4 +1,5 @@
 # Drop 12-15 21:55, imot 8 grapples tumi 6 at 243400; both sprint with speed lances out; at 264550 the rope wraps a pillar.
+# ISSUE 26-12-17-05 leftovers after the refine review
 # The eye circles inside the pair's route (centre 25,6 m, radius 110 m, 80 m up, 15 degrees behind them) looking at imot,
 # one key every 500 ms; it stops at 263300 and holds through the pillar catch. Attach at 100 %, sprint at 400 %, catch at 40 %.
 look_at @242800 8 eye 133871,-9716,80000 fov 75
