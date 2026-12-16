@@ -3114,7 +3114,8 @@ TEST(GameConfigTest, MaxRenderFpsAcceptsBothBoundsAndRejectsAboveTheTop) {
         EXPECT_TRUE(warnings.empty()) << edge;
     }
     std::vector<std::string> warnings;
-    GameConfig const config = parseGameConfig("max_render_fps = 500\n", &warnings);
+    GameConfig const config = parseGameConfig(
+        "max_render_fps = " + std::to_string(k_max_render_fps + 1.0) + "\n", &warnings);
     EXPECT_EQ(config.max_render_fps, GameConfig{}.max_render_fps);
     EXPECT_EQ(warnings.size(), 1u);
 }

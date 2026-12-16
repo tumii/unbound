@@ -13,10 +13,10 @@
 
 namespace unbound {
 
-/// \brief The frame cap's bounds: the `max_render_fps` descriptor's range and frameWaitNs's
+/// \brief The frame cap's bounds: the `max_render_fps` descriptor's range and frameDeadlineNs's
 ///   clamp.
 inline constexpr double k_min_render_fps = 30.0;
-inline constexpr double k_max_render_fps = 360.0;
+inline constexpr double k_max_render_fps = 1000.0;
 
 /// \brief The `ui_scale_percent` descriptor's range (render::uiViewport's `scale_percent`).
 inline constexpr int k_min_ui_scale_percent = 50;
@@ -39,8 +39,8 @@ struct GameConfig {
     int window_width = 1280;
     int window_height = 720;
     double max_render_fps = 240.0;
-    // Vertical sync for presentation; off lets max_render_fps exceed the display's refresh rate.
-    // Applies live.
+    // On: the display's refresh paces the frames and max_render_fps is not used. Off:
+    // max_render_fps caps the frame rate (presents without waiting for the display). Applies live.
     bool vsync = true;
     // Percent of the automatic UI scale; restart-to-apply. It cannot raise the scale above the one
     // that keeps a 1280x720 logical viewport, so at 1280x720 values above 100 change nothing. Not
