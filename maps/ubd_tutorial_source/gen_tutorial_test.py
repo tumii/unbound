@@ -324,8 +324,8 @@ class GenTutorialArmoryTest(unittest.TestCase):
         self.assertEqual(zone["name"], "pipe_hole")
         self.assertIn(zone, g.zones())
         arcs = g.leaky_pipe()
-        first, last = g.PIPE_HOLE_ZONE_SEGMENTS
-        for i in range(first, last + 1):
+        self.assertEqual(len(arcs), g.PIPE_SEGMENTS)
+        for i in range(g.PIPE_SEGMENTS):
             cx, cy, cz = arcs[i]["center_mm"]
             floor = cz - g.mm(g.PIPE_R) + 500
             self.assertTrue(point_in_zone(zone, cx, cy, floor), i)

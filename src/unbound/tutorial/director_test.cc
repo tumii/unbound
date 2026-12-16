@@ -1428,6 +1428,69 @@ TEST(TutorialDirectorLegsTest, ARespawnAfterTheTechniqueClearsIt) {
     EXPECT_EQ(h.director.phase(), tutorial::Phase::k_leg_b);
 }
 
+// The ego standing grounded outside leg B's target (at leg A's anchor) for `ticks` real ticks.
+void standOutsideLegB(Harness& h, std::int32_t ticks) {
+    MapZone const& a = targetZone(tutorial::Phase::k_leg_a);
+    landIn(h, a, tutorial::Phase::k_leg_b);
+    for (std::int32_t i = 1; i < ticks; ++i) h.tick();
+    ASSERT_TRUE(h.ego().has_value());
+    ASSERT_TRUE(h.ego()->live.body.grounded) << "test setup: grounded outside the target";
+    ASSERT_FALSE(insideFootprint(targetZone(tutorial::Phase::k_leg_b).footprint, *h.ego()))
+        << "test setup: outside leg B's target";
+}
+
+// The ego arriving airborne in leg B's target zone for one tick.
+void arriveInLegB(Harness& h) {
+    h.server.resetAgent(k_ego_agent_id,
+                        egoInZone(targetZone(tutorial::Phase::k_leg_b), tutorial::Phase::k_leg_b));
+    h.tick();
+}
+
+TEST(TutorialDirectorLegsTest, GroundOutsideOneTickShortOfTheConstantKeepsTheLatch) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_leg_b);
+    if (HasFatalFailure()) return;
+    injectSelfBlast(h);
+    standOutsideLegB(h, tutorial::k_technique_clear_ground_ticks - 1);
+    if (HasFatalFailure()) return;
+    arriveInLegB(h);
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_leg_c);
+}
+
+TEST(TutorialDirectorLegsTest, GroundOutsideForTheConstantClearsTheLatch) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_leg_b);
+    if (HasFatalFailure()) return;
+    injectSelfBlast(h);
+    standOutsideLegB(h, tutorial::k_technique_clear_ground_ticks);
+    if (HasFatalFailure()) return;
+    arriveInLegB(h);
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_leg_b);
+}
+
+TEST(TutorialDirectorLegsTest, AnAirborneTickRestartsTheGroundCount) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_leg_b);
+    if (HasFatalFailure()) return;
+    injectSelfBlast(h);
+    standOutsideLegB(h, tutorial::k_technique_clear_ground_ticks - 1);
+    if (HasFatalFailure()) return;
+    std::optional<PlayerState> const ego = h.ego();
+    h.server.resetAgent(
+        k_ego_agent_id,
+        egoBodyAt(xMm(*ego), yMm(*ego),
+                  static_cast<double>(toMillimeters(ego->live.body.position.z)) + 5000.0,
+                  tutorial::Phase::k_leg_b));
+    h.tick();
+    ASSERT_TRUE(h.ego().has_value());
+    ASSERT_FALSE(h.ego()->live.body.grounded) << "test setup: one airborne tick";
+    standOutsideLegB(h, tutorial::k_technique_clear_ground_ticks - 1);
+    if (HasFatalFailure()) return;
+    arriveInLegB(h);
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_leg_c)
+        << "the airborne tick restarted the count, so it never reached the constant";
+}
+
 // -- The armory row: a dash over the pipe hole -------------------------------------------------
 
 MapZone const& pipeHole() { return tutorialMap().zones[tutorialCourse().pipe_hole_zone]; }
