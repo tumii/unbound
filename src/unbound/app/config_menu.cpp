@@ -18,6 +18,7 @@
 #include <variant>
 
 #include "src/unbound/app/binding_capture.hpp"
+#include "src/unbound/config/fov_order.hpp"
 
 namespace unbound::app {
 
@@ -550,11 +551,29 @@ void drawDevelopmentSection(TimeScale* time_scale, bool allowed) {
     ImGui::EndDisabled();
 }
 
+/// \brief After the int field `key` changed, keeps fov_min_deg <= fov_deg <= fov_max_deg in
+///   `config` by moving the other two FOV settings to the edited one (pushFovNeighbours); any
+///   other key leaves `config` unchanged.
+void pushFovOrder(std::string_view key, GameConfig* config) {
+    FovField edited{};
+    if (key == "fov_min_deg") {
+        edited = FovField::k_min;
+    } else if (key == "fov_deg") {
+        edited = FovField::k_rest;
+    } else if (key == "fov_max_deg") {
+        edited = FovField::k_max;
+    } else {
+        return;
+    }
+    pushFovNeighbours(&config->fov_min_deg, &config->fov_deg, &config->fov_max_deg, edited);
+}
+
 /// \brief Draws one field row: the label at x 0, the value widget at k_label_column_px and, when
 ///   the field is not fieldAppliesLive, "(restart)" after it. Width-taking widgets (int, double,
 ///   string, enum) stop short of a column reserved for the tag on every row, so the tag never
 ///   overlaps the value. The `max_render_fps` widget is disabled while `config->vsync` is on (the
-///   display then paces the frames and the cap is not used).
+///   display then paces the frames and the cap is not used). An edit of `fov_min_deg`, `fov_deg` or
+///   `fov_max_deg` pushes the other two along (pushFovOrder), so the trio stays in order.
 void drawFieldRow(FieldDescriptor const& field, ConfigMenuState* menu, GameConfig* config) {
     ImGui::PushID(field.key.data(), field.key.data() + field.key.size());
     ImGui::TextUnformatted(field.key.data(), field.key.data() + field.key.size());
@@ -566,7 +585,7 @@ void drawFieldRow(FieldDescriptor const& field, ConfigMenuState* menu, GameConfi
             using Field = std::decay_t<decltype(f)>;
             if constexpr (std::is_same_v<Field, IntField>) {
                 ImGui::SetNextItemWidth(-reserved);
-                drawIntField(f, config);
+                if (drawIntField(f, config)) pushFovOrder(field.key, config);
             } else if constexpr (std::is_same_v<Field, BoolField>) {
                 drawBoolField(f, config);
             } else if constexpr (std::is_same_v<Field, DoubleField>) {
