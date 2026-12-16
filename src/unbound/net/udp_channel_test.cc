@@ -2,6 +2,7 @@
 
 #include "src/unbound/net/udp_channel.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -1162,6 +1163,191 @@ TEST(UdpChannelTest, VerifiedQueriesAreAnsweredAtMostTheWindowLimitPerAddress) {
 
     std::this_thread::sleep_for(UdpChannel::k_query_window);
     EXPECT_EQ(exchange(*server, raw, query), reply) << "the next window answers again";
+}
+
+// --- Admission limit per (address, port) -----------------------------------
+
+// The tokened Hello for `raw`'s own (address, port), learned from the server's challenge.
+std::optional<std::vector<std::byte>> tokenedHello(UdpChannel& server, RawSocket& raw) {
+    std::optional<std::vector<std::byte>> const challenge =
+        exchange(server, raw, {std::byte{k_hello_byte}});
+    if (!isChallenge(challenge)) return std::nullopt;
+    return withTrailer(k_hello_byte, trailerOf(*challenge));
+}
+
+enum class HelloOutcome { k_admitted, k_dropped, k_nothing };
+
+// Sends `hello` from `raw` and pumps `server` until the Hello is admitted (its peer is then
+// disconnected, as a host does after a refusal) or counted as an admission drop.
+HelloOutcome helloOnce(UdpChannel& server, RawSocket& raw, std::vector<std::byte> const& hello) {
+    std::uint64_t const admitted_before = server.admissions();
+    std::uint64_t const dropped_before = server.admissionDrops();
+    raw.sendTo(server.localPort(), hello);
+    for (int i = 0; i < 500; ++i) {
+        for (Datagram const& d : server.receive()) server.disconnect(d.from);
+        if (server.admissions() > admitted_before) {
+            EXPECT_EQ(server.peerCount(), 0U);
+            return HelloOutcome::k_admitted;
+        }
+        if (server.admissionDrops() > dropped_before) return HelloOutcome::k_dropped;
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    return HelloOutcome::k_nothing;
+}
+
+std::unique_ptr<UdpChannel> latchedServer() {
+    auto server = std::make_unique<UdpChannel>(0);
+    server->setLatchFilter(k_hello_byte);
+    return server;
+}
+
+// One pair is admitted k_admissions_per_window times; the next Hello is dropped with no peer and
+// no reply, and only counted.
+TEST(UdpChannelAdmissionTest, APairIsAdmittedUpToTheWindowLimitThenDropped) {
+    std::unique_ptr<UdpChannel> server;
+    try {
+        server = latchedServer();
+    } catch (std::exception const& e) {
+        GTEST_SKIP() << "no loopback UDP available here: " << e.what();
+    }
+    RawSocket raw;
+    ASSERT_TRUE(raw.open());
+    std::optional<std::vector<std::byte>> const hello = tokenedHello(*server, raw);
+    ASSERT_TRUE(hello.has_value());
+    EXPECT_EQ(server->admissions(), 0U) << "a challenged Hello is no admission";
+    EXPECT_EQ(server->admissionDrops(), 0U);
+
+    for (std::size_t i = 0; i < UdpChannel::k_admissions_per_window; ++i) {
+        ASSERT_EQ(helloOnce(*server, raw, *hello), HelloOutcome::k_admitted) << "admission " << i;
+    }
+    EXPECT_EQ(server->admissions(), UdpChannel::k_admissions_per_window);
+
+    for (int extra = 1; extra <= 3; ++extra) {
+        ASSERT_EQ(helloOnce(*server, raw, *hello), HelloOutcome::k_dropped) << "extra " << extra;
+        EXPECT_EQ(server->admissionDrops(), static_cast<std::uint64_t>(extra));
+    }
+    EXPECT_EQ(server->peerCount(), 0U) << "a dropped admission opened a slot";
+    EXPECT_FALSE(raw.recv().has_value()) << "a dropped admission drew a reply";
+    EXPECT_EQ(server->admissions(), UdpChannel::k_admissions_per_window);
+}
+
+// Another port of the same address has its own window.
+TEST(UdpChannelAdmissionTest, AnotherPortOfTheSameAddressIsLimitedIndependently) {
+    std::unique_ptr<UdpChannel> server;
+    try {
+        server = latchedServer();
+    } catch (std::exception const& e) {
+        GTEST_SKIP() << "no loopback UDP available here: " << e.what();
+    }
+    RawSocket first;
+    RawSocket second;
+    ASSERT_TRUE(first.open());
+    ASSERT_TRUE(second.open());
+    std::optional<std::vector<std::byte>> const hello_first = tokenedHello(*server, first);
+    std::optional<std::vector<std::byte>> const hello_second = tokenedHello(*server, second);
+    ASSERT_TRUE(hello_first.has_value());
+    ASSERT_TRUE(hello_second.has_value());
+
+    for (std::size_t i = 0; i < UdpChannel::k_admissions_per_window; ++i) {
+        ASSERT_EQ(helloOnce(*server, first, *hello_first), HelloOutcome::k_admitted);
+    }
+    ASSERT_EQ(helloOnce(*server, first, *hello_first), HelloOutcome::k_dropped);
+
+    for (std::size_t i = 0; i < UdpChannel::k_admissions_per_window; ++i) {
+        EXPECT_EQ(helloOnce(*server, second, *hello_second), HelloOutcome::k_admitted)
+            << "second port, admission " << i;
+    }
+    EXPECT_EQ(helloOnce(*server, second, *hello_second), HelloOutcome::k_dropped);
+    EXPECT_EQ(server->admissions(), 2 * UdpChannel::k_admissions_per_window);
+    EXPECT_EQ(server->admissionDrops(), 2U);
+}
+
+// An admitted peer's further datagrams, Hellos included, are its own traffic, not admissions.
+TEST(UdpChannelAdmissionTest, AnAdmittedPeersFurtherDatagramsAreNoAdmissions) {
+    std::unique_ptr<UdpChannel> server;
+    std::unique_ptr<UdpChannel> client;
+    try {
+        server = latchedServer();
+        client = std::make_unique<UdpChannel>(0);
+        client->connectTo("127.0.0.1", server->localPort());
+    } catch (std::exception const& e) {
+        GTEST_SKIP() << "no loopback UDP available here: " << e.what();
+    }
+    ASSERT_NE(admit(*server, *client), PeerId::k_none);
+    EXPECT_EQ(server->admissions(), 1U);
+
+    std::size_t const sent = UdpChannel::k_admissions_per_window + 3;
+    for (std::size_t i = 0; i < sent; ++i) client->send({std::byte{k_hello_byte}});
+    EXPECT_EQ(collect(*server, sent).size(), sent);
+    EXPECT_EQ(server->admissions(), 1U);
+    EXPECT_EQ(server->admissionDrops(), 0U);
+    EXPECT_EQ(server->peerCount(), 1U);
+}
+
+// A connectTo channel admits nobody, so its admission counters stay at zero.
+TEST(UdpChannelAdmissionTest, AClientChannelCountsNoAdmissions) {
+    std::unique_ptr<UdpChannel> server;
+    std::unique_ptr<UdpChannel> client;
+    try {
+        server = latchedServer();
+        client = std::make_unique<UdpChannel>(0);
+        client->connectTo("127.0.0.1", server->localPort());
+    } catch (std::exception const& e) {
+        GTEST_SKIP() << "no loopback UDP available here: " << e.what();
+    }
+    ASSERT_NE(admit(*server, *client), PeerId::k_none);
+    server->broadcast({std::byte{k_hello_byte}});
+    EXPECT_EQ(collect(*client, 1).size(), 1U);
+    EXPECT_EQ(client->admissions(), 0U);
+    EXPECT_EQ(client->admissionDrops(), 0U);
+}
+
+// With k_admission_limit_entries pairs inside their window, a new pair is dropped too.
+TEST(UdpChannelAdmissionTest, ANewPairIsDroppedWhileTheTableIsFullOfLiveWindows) {
+    std::unique_ptr<UdpChannel> server;
+    try {
+        server = latchedServer();
+    } catch (std::exception const& e) {
+        GTEST_SKIP() << "no loopback UDP available here: " << e.what();
+    }
+    std::size_t const pairs = UdpChannel::k_admission_limit_entries + 1;
+    std::vector<std::unique_ptr<RawSocket>> sockets;
+    for (std::size_t i = 0; i < pairs; ++i) {
+        sockets.push_back(std::make_unique<RawSocket>());
+        ASSERT_TRUE(sockets.back()->open()) << "socket " << i;
+    }
+    // Every pair learns its token in one burst.
+    for (auto const& s : sockets) s->sendTo(server->localPort(), {std::byte{k_hello_byte}});
+    for (int i = 0; i < 200; ++i) {
+        (void)server->receive();
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    std::vector<std::vector<std::byte>> hellos;
+    for (auto const& s : sockets) {
+        std::optional<std::vector<std::byte>> const challenge = s->recv();
+        ASSERT_TRUE(isChallenge(challenge));
+        hellos.push_back(withTrailer(k_hello_byte, trailerOf(*challenge)));
+    }
+
+    // Fill the table, in batches below k_max_peers, releasing every admitted peer.
+    std::size_t const batch = UdpChannel::k_max_peers / 2;
+    for (std::size_t start = 0; start < UdpChannel::k_admission_limit_entries; start += batch) {
+        std::size_t const end = std::min(start + batch, UdpChannel::k_admission_limit_entries);
+        for (std::size_t i = start; i < end; ++i) {
+            sockets[i]->sendTo(server->localPort(), hellos[i]);
+        }
+        for (int i = 0; i < 1000 && server->admissions() < end; ++i) {
+            for (Datagram const& d : server->receive()) server->disconnect(d.from);
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        for (Datagram const& d : server->receive()) server->disconnect(d.from);
+        ASSERT_EQ(server->admissions(), end);
+    }
+    ASSERT_EQ(server->admissionDrops(), 0U);
+
+    EXPECT_EQ(helloOnce(*server, *sockets.back(), hellos.back()), HelloOutcome::k_dropped);
+    EXPECT_EQ(server->admissions(), UdpChannel::k_admission_limit_entries);
+    EXPECT_EQ(server->peerCount(), 0U);
 }
 
 }  // namespace

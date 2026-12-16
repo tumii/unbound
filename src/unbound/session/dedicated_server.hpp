@@ -81,7 +81,10 @@ struct ServeProfile {
 ///   a player is connected. Each completed window also closes the host's input-timing windows
 ///   (GameHost::takeJoinerInputTimings): the tick line carries their pooled slack, and each joiner
 ///   whose window shows late input (inputTimingLate) is logged as "[serve] <inputTimingLine>"
-///   right after it, in join order. A window with sustainedOverrun also logs "[serve] warning:
+///   right after it, in join order. Each completed window also logs "[serve] <netStatsLine>"
+///   (session/net_stats.hpp) with the window's channel deltas and
+///   GameHost::takeVersionRefusals(), when a player is connected or the window admitted, dropped
+///   or refused anyone. A window with sustainedOverrun also logs "[serve] warning:
 ///   falling behind the tick rate (<late> of <ticks> ticks late)", players or not. `capture`: with
 ///   a non-empty `capture.out` the loop records a "serve" ThreadProfile (capture retention and
 ///   warm-up, one frame per iteration with the scopes serve.poll, serve.tick, serve.record and

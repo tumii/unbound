@@ -1642,10 +1642,15 @@ void GameHost::flushDeferredRequests() {
     for (PeerId const twin : stale_uid_twins) releaseJoinerByPeer(twin);
 }
 
+VersionRefusals GameHost::takeVersionRefusals() { return std::exchange(m_version_refusals, {}); }
+
 void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagram) {
     MessageType const type = messageType(datagram);
     if (type == MessageType::k_hello) {
-        if (decodeHelloVersion(datagram) != k_game_version) {
+        std::optional<GameVersion> const hello_version = decodeHelloVersion(datagram);
+        if (hello_version != k_game_version) {
+            ++m_version_refusals.count;
+            m_version_refusals.last_version = hello_version;
             m_link->sendTo(peer, encodeJoinRefused(JoinRefusalReason::k_version_mismatch));
             if (joinerFor(peer) != nullptr) {
                 releaseJoinerByPeer(peer);

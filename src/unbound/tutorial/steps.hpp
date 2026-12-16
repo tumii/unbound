@@ -84,24 +84,24 @@ inline constexpr std::size_t k_phase_count = 38;
 ///   k_in_zone_after_rubber_bounce / k_in_zone_after_grapple: the ego's feet lie in the step's
 ///   target zone AND the technique latch is set. The latch is false on the step's entry and after
 ///   every director (re)spawn of the ego; each tick it becomes nextTechniqueLatch(latch,
-///   techniqueUsed(rule, ...), ego grounded and outside the target zone) (tutorial/course.hpp) --
-///   "the technique was used on the flight that lands". k_jumped: a grounded->airborne
-///   transition with vz >= 3000 mm/s. k_ski_ticks: >= k_ski_ticks_to_advance skiing ticks counted
-///   over the whole run. k_fired: an ego FireEvent. k_group_cleared: every block of `blocker_group`
-///   destroyed. k_group_hit_or_cleared: a DeployableDamageEvent on a block of `blocker_group` while
-///   this step is active, or the group cleared. k_boss_dead: the boss's DeathEvent.
-///   k_view_not_side_2d / k_view_first: TutorialAppState::view. k_view_third: every port enabled
-///   in TutorialAppState::third_ports_enabled has been on screen (view k_third with that
-///   third_port) on some tick since the step's entry; no enabled port at all holds at once.
-///   k_group_meleed: every block of `blocker_group` destroyed;
-///   while the step is active, each ego MeleeSwingEvent that meleeReachesBlock reports for a live
-///   block of that group marks it, and the next beforeTick removes it
-///   (GameServer::removeDeployable) and marks it destroyed -- the tutor acting outside the rules,
-///   the sim never damages a block by melee. k_spawn_picked: the director accepted a pick
-///   (TutorialDirector::notePick) since this step's entry. k_booth_used: the director applied a
-///   booth (weapon or armour) since this step's entry. k_bots_destroyed: every bot of
-///   k_scripted_agents with RespawnPolicy::k_after_delay (tutorial/bots.hpp) died at least once
-///   since the bots spawned (EntryEffect::k_spawn_bots). k_loadout_visited:
+///   techniqueUsed(rule, ...), the ego grounded outside the target zone for
+///   k_technique_clear_ground_ticks ticks) (tutorial/course.hpp) -- "the technique was used on the
+///   flight that lands". k_jumped: a grounded->airborne transition with vz >= 3000 mm/s.
+///   k_ski_ticks: >= k_ski_ticks_to_advance skiing ticks counted over the whole run. k_fired: an
+///   ego FireEvent. k_group_cleared: every block of `blocker_group` destroyed.
+///   k_group_hit_or_cleared: a DeployableDamageEvent on a block of `blocker_group` while this step
+///   is active, or the group cleared. k_boss_dead: the boss's DeathEvent. k_view_not_side_2d /
+///   k_view_first: TutorialAppState::view. k_view_third: every port enabled in
+///   TutorialAppState::third_ports_enabled has been on screen (view k_third with that third_port)
+///   on some tick since the step's entry; no enabled port at all holds at once. k_group_meleed:
+///   every block of `blocker_group` destroyed; while the step is active, each ego MeleeSwingEvent
+///   that meleeReachesBlock reports for a live block of that group marks it, and the next
+///   beforeTick removes it (GameServer::removeDeployable) and marks it destroyed -- the tutor
+///   acting outside the rules, the sim never damages a block by melee. k_spawn_picked: the director
+///   accepted a pick (TutorialDirector::notePick) since this step's entry. k_booth_used: the
+///   director applied a booth (weapon or armour) since this step's entry. k_bots_destroyed: every
+///   bot of k_scripted_agents with RespawnPolicy::k_after_delay (tutorial/bots.hpp) died at least
+///   once since the bots spawned (EntryEffect::k_spawn_bots). k_loadout_visited:
 ///   TutorialAppState::loadout_screen_visited. k_flag_grabbed: a FlagEvent of kind k_grabbed with
 ///   agent 0 (the ego) on a k_core_team flag since this step's entry. k_flag_captured: a FlagEvent
 ///   of kind k_captured with agent 0 since this step's entry.
@@ -138,9 +138,10 @@ enum class CompletionRule : std::uint8_t {
     /// An ego (agent 0) k_captured FlagEvent since this step's entry.
     k_flag_captured,
     /// The ego's feet lie in the step's target zone AND the dash latch is set: a tick on which the
-    /// ego dashed (techniqueUsed) with its feet inside the "pipe_hole" course zone, since the
-    /// step's entry or the last director (re)spawn (every K respawn and death respawn is one).
-    /// Unlike the other technique rules, grounding outside the target does not clear the latch.
+    /// ego dashed (techniqueUsed) with its feet inside the "pipe_hole" course zone (the whole leaky
+    /// pipe), since the step's entry or the last director (re)spawn (every K respawn and death
+    /// respawn is one). Unlike the other technique rules, grounding outside the target does not
+    /// clear the latch.
     k_in_zone_after_dash,
 };
 
@@ -587,8 +588,8 @@ inline constexpr std::array<Step, k_phase_count> k_steps = {{
      .pickable = true,
      .weapons = steps_detail::k_w4,
      .spawn_slot = 2,
-     .hint = "You crossed the pipe without a dash over the hole. Press {respawn} to try again "
-             "from the roof.",
+     .hint = "You rode the pipe without a dash. Press {respawn} to try again from the "
+             "roof.",
      .sign = "F"},
     {.phase = Phase::k_booths,
      .task = "Take a weapon from a booth",

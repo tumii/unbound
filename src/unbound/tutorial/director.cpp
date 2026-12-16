@@ -494,6 +494,7 @@ void TutorialDirector::spawnEgo(GameServer& server, PlayerState const& spawn) {
     (void)server.setAgentWeapons(0, tools.weapons, tools.spawn_slot);
     (void)server.setAgentArm(0, tools.weapons[k_arm_slot]);
     m_technique_latch = false;
+    m_grounded_outside_ticks = 0;
     m_booth_inside.assign(booths().size(), false);
     ++m_respawn_generation;
     m_respawn_yaw = std::nullopt;
@@ -659,6 +660,7 @@ bool TutorialDirector::phaseComplete(std::optional<PlayerState> const& ego) cons
 
 void TutorialDirector::advancePhase() {
     m_technique_latch = false;
+    m_grounded_outside_ticks = 0;
     m_third_ports_seen = 0;
     m_row_hint_shown = false;
     m_group_hit_this_phase = false;
@@ -739,8 +741,16 @@ void TutorialDirector::afterTick(GameServer const& server, WorldStepEvents const
             bool const used = techniqueUsed(row.rule, m_prev_ego, *ego, events.damage,
                                             state.rubber_patches, state.tick) &&
                               (!dash_rule || egoInZone(*ego, m_course.pipe_hole_zone));
-            m_technique_latch =
-                nextTechniqueLatch(m_technique_latch, used, !dash_rule && grounded && !in_target);
+            if (used) {
+                m_grounded_outside_ticks = 0;
+            } else if (grounded && !in_target) {
+                ++m_grounded_outside_ticks;
+            } else {
+                m_grounded_outside_ticks = 0;
+            }
+            m_technique_latch = nextTechniqueLatch(
+                m_technique_latch, used,
+                !dash_rule && m_grounded_outside_ticks >= k_technique_clear_ground_ticks);
             if (grounded && in_target && !m_technique_latch) m_row_hint_shown = true;
         }
         if (m_phase == Phase::k_leg_c && ego->live.body.grounded &&

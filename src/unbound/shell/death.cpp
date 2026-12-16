@@ -2,6 +2,7 @@
 
 #include "src/unbound/shell/death.hpp"
 
+#include <cstdio>
 #include <type_traits>
 #include <variant>
 
@@ -120,6 +121,7 @@ void forgetSpawnPicks(FunnelState& funnel, DeathState& death) {
     death.death_respawn_published = false;
     death.had_real_spawn = false;
     death.killcam_grace_until_ns.reset();
+    death.bodiless_wait_since_ns.reset();
 }
 
 void openSpawnScreen(DeathState& state, ScreenState& screen, FunnelState& funnel) {
@@ -323,6 +325,27 @@ CameraRequest updateDeath(DeathState& state, ScreenState& screen, FunnelState& f
                !state.killcam_on && !state.killcam_grace_until_ns.has_value() &&
                !state.death_zoom.has_value() && !state.pending_crater_zoom.has_value()) {
         openSpawnScreen(state, screen, funnel);
+    }
+
+    bool const stalled = !session.tutorial_active && screen.app_mode == AppMode::k_playing &&
+                         (state.awaiting_respawn || state.automatic_respawn_in_flight) &&
+                         !watching && !state.killcam_on &&
+                         !state.killcam_grace_until_ns.has_value() &&
+                         !state.pending_crater_zoom.has_value() && !local.has_body && !waiting_turn;
+    if (!stalled) {
+        state.bodiless_wait_since_ns.reset();
+    } else {
+        if (!state.bodiless_wait_since_ns.has_value()) state.bodiless_wait_since_ns = now_ns;
+        if (now_ns - *state.bodiless_wait_since_ns >= k_respawn_arrival_timeout_ns) {
+            state.awaiting_respawn = false;
+            state.automatic_respawn_in_flight = false;
+            state.spawn_release_latched = false;
+            state.bodiless_wait_since_ns.reset();
+            openSpawnScreen(state, screen, funnel);
+            funnel.reopen_with_spot =
+                ui::reopenWithSpot(funnel.join_funnel, funnel.remembered_spawn.has_value());
+            std::printf("[funnel] the re-spawn did not arrive within 2 s -- spawn screen opened\n");
+        }
     }
 
     if (state.killcam_grace_until_ns.has_value() && !state.killcam_on &&

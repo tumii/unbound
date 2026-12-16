@@ -80,7 +80,7 @@ inline constexpr std::string_view k_crater_glow_zone_name = "crater_glow";
 /// \brief The crater glow's colour, red, green, blue in [0, 1] (engineering choice: a lava
 ///   orange).
 inline constexpr std::array<float, 3> k_crater_glow_rgb = {1.0F, 0.45F, 0.1F};
-/// \brief The course zone a dash must happen in for k_in_zone_after_dash: the leaky pipe's hole.
+/// \brief The course zone a dash must happen in for k_in_zone_after_dash: the whole leaky pipe.
 inline constexpr std::string_view k_pipe_hole_zone_name = "pipe_hole";
 /// \brief The course zone about the CORE flag stand (a respawn facing target).
 inline constexpr std::string_view k_core_stand_zone_name = "core_stand";
@@ -171,6 +171,11 @@ inline constexpr std::int32_t k_shielded_block_shield = 500;
 [[nodiscard]] bool techniqueUsed(CompletionRule rule, std::optional<PlayerState> const& prev,
                                  PlayerState const& ego, std::span<DamageEvent const> damage,
                                  std::span<RubberPatch const> patches, TickPoint now);
+
+/// \brief How many consecutive ticks the ego must stand grounded outside a technique row's
+///   target zone before the technique latch clears (a release from a wall or a bounce on
+///   landing is shorter).
+inline constexpr std::int32_t k_technique_clear_ground_ticks = 50;
 
 /// \brief The technique latch after one tick: true when `used_now`; else false when
 ///   `grounded_outside_target`; else `latch`. Pure.

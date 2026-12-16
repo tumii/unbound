@@ -869,6 +869,7 @@ cc_library(
         ":host_port_mapping",
         ":hosting",
         ":live_profile",
+        ":net_stats",
         ":session_replay",
         ":session_tuning",
         ":session_world",
@@ -1112,6 +1113,29 @@ cc_test(
     deps = [
         ":step_timing_scopes",
         "//unbound/profile:thread_profile",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The dedicated server's per-window network summary line.
+cc_library(
+    name = "net_stats",
+    srcs = ["net_stats.cpp"],
+    hdrs = ["net_stats.hpp"],
+    deps = [
+        "//src/unbound/server:game_host",
+        "//unbound/common:game_version",
+    ],
+)
+
+cc_test(
+    name = "net_stats_test",
+    srcs = ["net_stats_test.cc"],
+    deps = [
+        ":net_stats",
+        "//src/unbound/server:game_host",
+        "//unbound/common:game_version",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

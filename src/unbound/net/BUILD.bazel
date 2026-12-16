@@ -252,6 +252,25 @@ cc_test(
     ],
 )
 
+# Smoke: a retrying (address, port) across two admission windows; waits one window out.
+cc_test(
+    name = "udp_admission_smoke_test",
+    srcs = ["udp_admission_smoke_test.cc"],
+    tags = [
+        "manual",
+        "requires-network",
+        "smoke",
+    ],
+    deps = [
+        ":net",
+        "//src/unbound/platform:socket",
+        "//src/unbound/platform:socket_os",
+        "//src/unbound/platform:socket_types",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The real transport: a non-blocking UDP socket behind the same Channel
 # interface. Kept in the same target as the loopback so callers depend on one
 # "net" library regardless of which Channel they wire up.

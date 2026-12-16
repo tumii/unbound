@@ -141,6 +141,9 @@ UdpChannel::UdpChannel(UdpChannel&& other) noexcept
       m_latch_first_byte(other.m_latch_first_byte),
       m_log_new_peers(other.m_log_new_peers),
       m_query_windows(std::move(other.m_query_windows)),
+      m_admission_windows(std::move(other.m_admission_windows)),
+      m_admissions(other.m_admissions),
+      m_admission_drops(other.m_admission_drops),
       m_query_responders(std::move(other.m_query_responders)),
       m_session_secret(other.m_session_secret),
       m_learned_token(other.m_learned_token),
@@ -167,6 +170,9 @@ UdpChannel& UdpChannel::operator=(UdpChannel&& other) noexcept {
         m_latch_first_byte = other.m_latch_first_byte;
         m_log_new_peers = other.m_log_new_peers;
         m_query_windows = std::move(other.m_query_windows);
+        m_admission_windows = std::move(other.m_admission_windows);
+        m_admissions = other.m_admissions;
+        m_admission_drops = other.m_admission_drops;
         m_query_responders = std::move(other.m_query_responders);
         m_session_secret = other.m_session_secret;
         m_learned_token = other.m_learned_token;
@@ -315,6 +321,40 @@ bool UdpChannel::admitQueryAnswer(std::uint32_t addr) {
     return true;
 }
 
+UdpChannel::AdmissionDecision UdpChannel::admitNewPeer(std::uint32_t addr, std::uint16_t port) {
+    auto const now = std::chrono::steady_clock::now();
+    auto const expired = [&](AdmissionWindow const& window) {
+        return now - window.start >= k_admission_window;
+    };
+    std::uint64_t const key = (static_cast<std::uint64_t>(addr) << 16) | port;
+    AdmissionDecision decision;
+    auto it = m_admission_windows.find(key);
+    if (it == m_admission_windows.end()) {
+        if (m_admission_windows.size() >= k_admission_limit_entries) {
+            std::erase_if(m_admission_windows,
+                          [&](auto const& entry) { return expired(entry.second); });
+            if (m_admission_windows.size() >= k_admission_limit_entries) {
+                ++m_admission_drops;
+                return decision;
+            }
+        }
+        it = m_admission_windows.emplace(key, AdmissionWindow{now, 0, 0}).first;
+    } else if (expired(it->second)) {
+        decision.dropped_before = it->second.dropped;
+        it->second = AdmissionWindow{now, 0, 0};
+    }
+    if (it->second.admitted >= k_admissions_per_window) {
+        ++it->second.dropped;
+        ++m_admission_drops;
+        return AdmissionDecision{};
+    }
+    decision.first_of_window = it->second.admitted == 0;
+    ++it->second.admitted;
+    ++m_admissions;
+    decision.admit = true;
+    return decision;
+}
+
 std::vector<Datagram> UdpChannel::receive() {
     // On Windows, a sendto to a since-closed peer's port comes back as an ICMP port-unreachable
     // that surfaces on the NEXT recvfrom as WSAECONNRESET/WSAENETRESET (k_connection_reset) --
@@ -432,11 +472,18 @@ std::vector<Datagram> UdpChannel::receive() {
                 payload_len = un - k_token_bytes;
             }
             if (m_peers.size() >= k_max_peers) continue;  // slot bound, see the header
+            AdmissionDecision const decision = admitNewPeer(src.sin_addr.s_addr, src.sin_port);
+            if (!decision.admit) continue;
             from = PeerId{m_next_peer_id++};
             m_peers.push_back(Peer{from, src.sin_addr.s_addr, src.sin_port, {}});
-            if (m_log_new_peers) {
+            if (m_log_new_peers && decision.first_of_window) {
                 char address_text[INET_ADDRSTRLEN] = {};
                 ::inet_ntop(AF_INET, &src.sin_addr, address_text, sizeof(address_text));
+                if (decision.dropped_before > 0) {
+                    std::printf("[net] %s:%u: %zu joins dropped by the rate limit\n", address_text,
+                                static_cast<unsigned>(ntohs(src.sin_port)),
+                                decision.dropped_before);
+                }
                 std::printf("[net] first datagram from %s:%u\n", address_text,
                             static_cast<unsigned>(ntohs(src.sin_port)));
             }

@@ -1371,8 +1371,12 @@ Settings: 3D, 1280x720, default input bindings unless a step rebinds; `./play --
   - Over-corrected: the voice sounds muffled, as through a wall (lost presence below about 10 kHz).
 
 ## NET Netcode
+
 Settings: two real machines on a LAN where possible, else `--host` + `--connect 127.0.0.1`; local `./play` runs the 60 ms simulated-ping client path. Two instances on one machine need different configs (`UNBOUND_CONFIG_DIR=/tmp/ub2 ./play --connect ...`).
 
+- P-NET-57 Old build hammering a server (a build from before the version handshake, which keeps retrying: `git worktree add generated/build-prehandshake 7f618361a` and build there; on one machine `./play --serve` from `main`, on another the old build `./play --connect <ip>`, left trying for one minute):
+  - Correct: the server's console shows at most 3 `[net] first datagram` lines for that client per 10 s, a `[serve] net ...` line every 10 s with `version_refused` above 0 and `(last none)`, and a client on the current build joins and plays normally meanwhile.
+  - Wrong: one "first datagram" line per second, or no net line while nobody plays. Over-corrected: the current-build client is refused or delayed more than 10 s.
 - P-NET-01 Real-link play, 10+ minutes of mixed combat: agents glide sub-tick in both render paths, capsule/nameplate/effects stay together; remote projectiles render at full rate with right trajectories and endings (no ghosts, no double own-shots); own predicted shots do not flicker; every remote shot/blast makes a sound; reconnect/rejoin converges; remote interpolation and own-shot prediction feel right.
 - P-NET-02 Correction smoothing: simulated ping on, or a jittery link/host under load for 30 s of jump+dash spam on uneven ground: reconciles ease the ego (~60 ms half-life) instead of snapping, no visible lag, no dash undone beyond an occasional tiny nudge; tune `k_decay_per_tick` / `k_snap_mm` in `src/unbound/session/correction_smoother.hpp` by feel.
   - Die, respawn, press another slot at once: selection sticks (Wrong: flips to spawn default/old slot).
@@ -1531,7 +1535,7 @@ Settings: two real machines on a LAN where possible, else `--host` + `--connect 
 - P-MOD-14 Tutorial map (`./play --config-dir $(mktemp -d)`, the wizard's tutorial, to "complete"): the 2D lessons up to the gap play through and the gap flight lands on the building's west balcony; a box fills the first doorway and E (melee) breaks it, fire before that does nothing, and the melee row shows from that step; room 1 gives the revolver (health bars appear); the next box is shot down; the shielded box takes a hit, then the SHIELDS popup, then the disc; room 3: two targets behind the 3 m wall, cleared by grenades thrown over it (they read as targets, not as plates across the room), then the last door opens; room 4: the boss; after it C to 3D, third, first, keys, "complete". The suit wears DEEP's colour, the boss CORE's; no team score on the HUD and Tab shows one table until completion; in 3D the side-view key does nothing; a death never asks for a team pick; tutor and boss names keep their colours; saved keys and `tutorial_completed = true` land in the new player set. Wrong: a phase that never completes, a missing popup or tutor line, a gate open too early, a team pick on respawn, the name dialog for a player with their own set.
 - P-MOD-15 Tutorial legs (`./play --tutorial`, light suit; 1080p, then 720p for the hint lines), after P-MOD-14's key setup:
   - Room 4's north door: the balcony target completes, then the marker hangs over the roof edge and is visible from the balcony; jet onto the roof (Wrong: no marker visible from the balcony).
-  - Leg A: jet straight to A without touching the wall: hint, task stays open, K back to the roof. Ride the wall from the roof to A (hold ski and forward, right side key) and land on A: completes. Wall placement itself: P-MAP-118.
+  - Leg A: jet straight to A without touching the wall: hint, task stays open, K back to the roof. Ride the wall from the roof to A (hold ski and forward, right side key) and land on A: completes. Wall placement itself: P-MAP-118. Ride the wall, let go where it ends, touch the wall's foot or A's rim on the way and drop onto A: completes. Wrong: you must ride the wall again inside A's box.
   - Leg B: fly to B without the disc: hint; disc-jump (fire at your feet as you jump, then hold jet): B's tube catches you on B, completes.
   - Leg C: ski into the valley, carry the speed up the far side, jet the last metres onto C; run dry on purpose: the energy hint appears.
   - Leg D: the arm row shows the rubber grenade; throw onto the flat band, drop from C onto the patch, bounce, jet onto D: completes; jetting onto D directly shows the hint; after K the pouch is full; weapon next/prev never selects the arm slot.
@@ -1690,6 +1694,9 @@ Settings: two real machines on a LAN where possible, else `--host` + `--connect 
   - Ride the pipe: halfway down its floor is open over 10 m. Ski around the hole on the left wall to the top floor (steer back toward the middle after the hole): the tutor says to retry with a dash; the step stays open.
   - K, ride again, hold W and double-tap jet over the hole: you clear it and land on the ramp or the next segment; the step completes on the top floor (Wrong: completing without a dash, or a dash over the hole not counting; Over: the hole impossible for the heavy).
   - Can you see the hole coming from 20 m, and tell it from the pipe's turning gaps? (P-MAP-60)
+- P-MOD-98 Tutorial pipe dash anywhere (tutorial from the pipe step, 3D, light suit):
+  - Dash once in the first third of the pipe, then ski around the hole on the wall to the top floor: the step completes on the top floor. Wrong: the retry hint.
+  - K, ride again, dash only in the last third, after the hole: completes as well. Over-corrected: a ride with no dash at all completes (P-MOD-25 expects the hint).
 - P-MOD-26 Tutorial signs (tutorial from k_roof, 3D, 720p and 1080p):
   - On the roof: a big A high above pillar A (look up about 36 degrees), glowing; the target box's edges glow. At pillar A, A turns black and B glows blue (Wrong: letters missing, all glowing; Over: glow hiding the pillar). Do you find the A without being told to look up (issue 26-10-27-10 (g))?
   - The pipe: an F over its middle glows during the pipe steps.
