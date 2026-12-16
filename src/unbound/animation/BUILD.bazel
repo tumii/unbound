@@ -1557,6 +1557,7 @@ cc_test(
         ":leg_swing",
         ":pose",
         ":skeleton_frame",
+        ":steer_lean",
         ":weapon",
         "//unbound/common:suit",
         "//unbound/common:units",
