@@ -64,6 +64,10 @@ WindowPixelSize applyWindowMode(SDL_Window* window, WindowMode mode, int windowe
     }
     if (applied != nullptr) *applied = result_mode;
 
+    if (!SDL_SetWindowMouseGrab(window, confinesCursor(result_mode))) {
+        std::printf("[window] cursor confinement failed: %s\n", SDL_GetError());
+    }
+
     SDL_SyncWindow(window);
     WindowPixelSize size;
     SDL_GetWindowSizeInPixels(window, &size.width, &size.height);
