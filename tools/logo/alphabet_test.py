@@ -78,7 +78,7 @@ class GlyphTest(unittest.TestCase):
                 self.assertTrue(a.glyph_points(ch))
 
     def test_widths_follow_the_documented_classes(self):
-        for ch in "i.:":
+        for ch in "i.:!":
             self.assertEqual(a.glyph_width(ch), 0.0, ch)
         for ch in "jl":
             self.assertAlmostEqual(a.glyph_width(ch), a.SMALL_R, msg=ch)
@@ -94,7 +94,7 @@ class GlyphTest(unittest.TestCase):
             self.assertAlmostEqual(a.glyph_width(ch), a.R, msg=ch)
         self.assertAlmostEqual(a.glyph_width("ツ"), 1.2 * a.W)
         self.assertAlmostEqual(a.glyph_width("1"), a.ONE_WIDTH)
-        special = set("i.:jlsfrtmw -1,_¯\\/()♥ツ")
+        special = set("i.:!jlsfrtmw -1,_¯\\/()♥ツ")
         for ch in a.CHARS:
             if ch not in special:
                 with self.subTest(ch=ch):
@@ -370,7 +370,7 @@ class CheckTextTest(unittest.TestCase):
             self.assertIsNone(a.check_text(text), text)
 
     def test_still_unsupported_chars_are_refused(self):
-        for ch in ("G", "T", ";", "!"):
+        for ch in ("G", "T", ";"):
             self.assertEqual(a.check_text(ch), f"unsupported character '{ch}'")
 
 
