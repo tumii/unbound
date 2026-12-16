@@ -1,0 +1,9 @@
+# Rabbit hole 12-15 19:29, tumi 1's 131.6 m midair disc on Busch 2: fire 2401370, round end 2402220, Busch last 2402240.
+# First person to the fire, the bullet cam on the disc, then behind and above the shooter.
+pov    @2399000 1
+speed  @2401070 30 ramp 200
+chase  @2401390 1 eye 0,-2500,600 at 0,4000,0 fov 70
+speed  @2401400 100 ramp 200
+speed  @2401900 25 ramp 200
+follow @2402220 1 eye 0,-4000,1500 at 0,12000,0 fov 70
+speed  @2402220 100 ramp 300

@@ -1,0 +1,4 @@
+# Rabbit hole 12-15 19:29, imot 4's disc on tumi 1 head-on: fire 3259900, round end 3260070, tumi last 3260090.
+pov   @3257600 4
+speed @3259600 30 ramp 200
+speed @3260370 100 ramp 300

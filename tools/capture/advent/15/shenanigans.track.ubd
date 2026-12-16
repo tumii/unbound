@@ -1,0 +1,7 @@
+# Drop 12-15 21:55, imot 8 grapples tumi 6 at 243400; both sprint with speed lances out; at 264550 the rope wraps a pillar.
+# Behind and above imot with tumi ahead on the rope: the attach at 100 %, the sprint at 400 %, the pillar catch at 40 %.
+follow @242800 8 eye 0,-6000,2500 at 0,12000,0 fov 75
+speed  @243800 400 ramp 300
+speed  @263300 100 ramp 300
+speed  @264200 40 ramp 200
+speed  @265200 100 ramp 300
