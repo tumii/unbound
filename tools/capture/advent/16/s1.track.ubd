@@ -1,0 +1,7 @@
+# Drop 12-15 20:27, tumi 1 at 35.6 m/s chips Busch 2 with two pistol rounds from 64 m, then discs him: fire 492600, round end 492760, Busch last 492790.
+# First person throughout.
+pov   @490400 1
+speed @491460 50 ramp 200
+speed @491900 100 ramp 200
+speed @492300 30 ramp 200
+speed @493060 100 ramp 300

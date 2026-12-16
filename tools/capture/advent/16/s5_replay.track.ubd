@@ -1,0 +1,3 @@
+# Instant replay of imot 4's disc on tumi 1 at 50 %: the bullet cam from the fire to the hit.
+speed @353290 50
+chase @353290 4 eye 0,-2500,600 at 0,4000,0 fov 70

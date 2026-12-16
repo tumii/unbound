@@ -1,0 +1,8 @@
+# Arx novena 12-15 20:44, imot 8's shuriken launcher kills Busch 7 twice: last 2775940 and 2786340; the gap plays at 400 %.
+# First person throughout.
+pov   @2773600 8
+speed @2775400 40 ramp 200
+speed @2776100 400 ramp 300
+speed @2784000 100 ramp 300
+speed @2785900 40 ramp 200
+speed @2786500 100 ramp 300
