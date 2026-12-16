@@ -28,6 +28,14 @@ cc_library(
     ],
 )
 
+# The order of the FOV trio (fov_min_deg <= fov_deg <= fov_max_deg): the editors' push rule and the
+# save warning. Header-only leaf.
+cc_library(
+    name = "fov_order",
+    hdrs = ["fov_order.hpp"],
+    visibility = ["//visibility:public"],
+)
+
 # What the server_clamp value means for the allowed views: header-only pure predicates for both
 # binaries.
 cc_library(
