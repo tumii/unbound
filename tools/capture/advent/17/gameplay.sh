@@ -7,10 +7,11 @@
 # - s1, drop: imot's two impaler M rounds into tumi from about 40 m;
 # - s2, arx novena: vorpalkitty in first person through his 100.5 m/s peak, at half speed;
 # - s3, dangerous crossing: Busch's disc kills Katar from 37.5 m, a short bullet cam, then
-#   Busch's first person until his own death;
+#   Busch's first person through his own death;
 # - s4, arx novena: tumi's impaler S pair stops vorpalkitty's 30 m/s run;
 # - s5, arx novena: tumi's 3.66 s flag pass to Busch, Busch's catch and capture;
-# - s6, drop: Busch's 65.7 m midair mortar on tumi, the bullet cam and an instant replay.
+# - s6, drop: Busch's 65.7 m midair mortar on tumi, the bullet cam, a fixed camera on the blast
+#   and an instant replay.
 #
 # First-person captures use the HUD set ego, all others killfeed (tools/capture/advent/config.sh).
 # The replays are not tracked: they are read from replays/ of the main checkout, also when this
@@ -44,13 +45,13 @@ capture s1 "$r_drop1" 932400 935800 s1 ego
 capture s2 "$r_arx" 3670600 3674800 s2 ego
 capture s3_pov1 "$r_dc" 803600 805390 s3 ego
 capture s3_ride "$r_dc" 805390 805620 s3 killfeed
-capture s3_pov2 "$r_dc" 805620 806400 s3 ego
+capture s3_pov2 "$r_dc" 805620 807140 s3 ego
 capture s4 "$r_arx" 4063600 4066800 s4 ego
-capture s5_throw "$r_arx" 3605400 3608800 s5 killfeed
-capture s5_catch "$r_arx" 3608800 3613300 s5 ego
+capture s5_throw "$r_arx" 3605400 3607250 s5 killfeed
+capture s5_catch "$r_arx" 3607250 3612830 s5 ego
 capture s6_pov "$r_drop1" 660600 662840 s6 ego
 capture s6_tp "$r_drop1" 662840 664700 s6 killfeed
-capture s6_replay "$r_drop1" 662840 663530 s6_replay killfeed
+capture s6_replay "$r_drop1" 662840 663900 s6_replay killfeed
 
 python3 tools/clip_edit/edit.py "$here/gameplay_edit.json" "$out/gameplay.mp4"
 
@@ -61,11 +62,15 @@ still s1 213 s1_934630
 still s2 162 s2_3673100
 still s3_pov1 128 s3_pov1_805370
 still s3_ride 42 s3_ride_805600
+still s3_pov2 101 s3_pov2_807100
 still s4 129 s4_4065380
 still s4 187 s4_4065670
 still s5_throw 108 s5_throw_3606900
-still s5_catch 126 s5_catch_3610520
-still s5_catch 300 s5_catch_3612690
+still s5_catch 0 s5_catch_3607250
+still s5_catch 233 s5_catch_3610520
+still s5_catch 412 s5_catch_3612780
 still s6_pov 155 s6_pov_662820
 still s6_tp 88 s6_tp_663500
+still s6_tp 112 s6_tp_663620
 still s6_replay 43 s6_replay_663200
+still s6_replay 93 s6_replay_663620

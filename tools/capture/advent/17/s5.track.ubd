@@ -3,6 +3,6 @@
 follow @3605400 6 eye 0,-5000,1800 at 0,8000,0 fov 75
 speed  @3606570 40 ramp 200
 speed  @3607300 100 ramp 300
-pov    @3608800 7
+pov    @3607250 7
 speed  @3610130 40 ramp 200
 speed  @3610900 100 ramp 300
