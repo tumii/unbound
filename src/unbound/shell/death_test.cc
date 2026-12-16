@@ -1218,6 +1218,12 @@ TEST_F(DeathTest, ForgetSpawnPicksClearsEveryPickAndPendingRespawn) {
     EXPECT_FALSE(m_state.killcam_grace_until_ns.has_value());
 }
 
+TEST_F(DeathTest, ForgetSpawnPicksEndsTheBodilessWait) {
+    m_state.bodiless_wait_since_ns = m_in.now_ns;
+    forgetSpawnPicks(m_funnel, m_state);
+    EXPECT_FALSE(m_state.bodiless_wait_since_ns.has_value());
+}
+
 TEST_F(DeathTest, ForgetSpawnPicksKeepsTheLoadout) {
     m_funnel.pending_loadout = defaultLoadout(suit::SuitType::k_heavy);
     m_funnel.pending_loadout_index = 2;
@@ -1228,6 +1234,229 @@ TEST_F(DeathTest, ForgetSpawnPicksKeepsTheLoadout) {
     EXPECT_EQ(m_funnel.pending_loadout.weapons, before.weapons);
     EXPECT_EQ(m_funnel.pending_loadout_index, std::optional<int>{2});
     EXPECT_EQ(m_funnel.loadout_picks, 7U);
+}
+
+// --- the re-spawn arrival fallback ---
+
+class RespawnArrivalTest : public DeathTest {
+   protected:
+    // A death that lands in play awaiting the held re-spawn; returns when the bodiless wait began.
+    std::int64_t dieAwaiting(app::DeathCause cause = app::DeathCause::k_killed) {
+        (void)die(cause);
+        EXPECT_EQ(m_screen.app_mode, AppMode::k_playing);
+        EXPECT_TRUE(m_state.awaiting_respawn);
+        EXPECT_TRUE(m_state.bodiless_wait_since_ns.has_value());
+        return m_state.bodiless_wait_since_ns.value_or(0);
+    }
+
+    // Bodiless frames until the next one would be at or past `until_ns`; each must stay in play.
+    void bodilessFramesBefore(std::int64_t until_ns) {
+        while (m_in.now_ns < until_ns) {
+            ASSERT_EQ(m_screen.app_mode, AppMode::k_playing) << "at " << m_in.now_ns;
+            if (m_in.now_ns + k_frame_ns >= until_ns) return;
+            (void)frame();
+        }
+    }
+};
+
+TEST_F(RespawnArrivalTest, BodilessAwaitedRespawnOpensTheSpawnScreenAtTheTimeoutNotBefore) {
+    std::int64_t const since = dieAwaiting();
+    std::int64_t const deadline = since + k_respawn_arrival_timeout_ns;
+    m_in.now_ns = deadline - k_frame_ns;
+    (void)frame();
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_playing) << "one frame before the timeout";
+    EXPECT_EQ(m_state.bodiless_wait_since_ns, std::optional<std::int64_t>{since});
+    m_in.now_ns = deadline;
+    (void)frame();
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_birds_eye_select_spawn);
+    EXPECT_FALSE(m_state.awaiting_respawn);
+    EXPECT_FALSE(m_state.automatic_respawn_in_flight);
+    EXPECT_FALSE(m_state.bodiless_wait_since_ns.has_value());
+    EXPECT_TRUE(m_funnel.map_view_reset_pending) << "opened through openSpawnScreen";
+}
+
+TEST_F(RespawnArrivalTest, ConsecutiveFramesReachTheSpawnScreenExactlyAtTheTimeout) {
+    std::int64_t const since = dieAwaiting();
+    std::int64_t const deadline = since + k_respawn_arrival_timeout_ns;
+    bodilessFramesBefore(deadline);
+    ASSERT_LT(m_in.now_ns, deadline);
+    (void)frame();
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_playing) << "the last stalled frame before the timeout";
+    m_in.now_ns = deadline;
+    (void)frame();
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_birds_eye_select_spawn);
+}
+
+TEST_F(RespawnArrivalTest, ABodyArrivingBeforeTheTimeoutStaysInPlayAndEndsTheWait) {
+    std::int64_t const since = dieAwaiting();
+    m_in.now_ns = since + k_respawn_arrival_timeout_ns - k_frame_ns;
+    setLiveBody();
+    (void)frame();
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_playing);
+    EXPECT_FALSE(m_state.bodiless_wait_since_ns.has_value());
+    EXPECT_FALSE(m_state.awaiting_respawn);
+    m_in.now_ns = since + 2 * k_respawn_arrival_timeout_ns;
+    (void)frame();
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_playing);
+}
+
+TEST_F(RespawnArrivalTest, AHeldBodyArrivingEndsTheWait) {
+    std::int64_t const since = dieAwaiting();
+    m_in.now_ns = since + k_respawn_arrival_timeout_ns - k_frame_ns;
+    setHeldBody(false);
+    (void)frame();
+    EXPECT_FALSE(m_state.bodiless_wait_since_ns.has_value());
+    m_in.now_ns = since + 2 * k_respawn_arrival_timeout_ns;
+    (void)frame();
+    EXPECT_NE(m_screen.app_mode, AppMode::k_birds_eye_select_spawn);
+}
+
+TEST_F(RespawnArrivalTest, SuicideZoomOutCountsAndTheFallbackEndsIt) {
+    std::int64_t const since = dieAwaiting(app::DeathCause::k_suicide);
+    ASSERT_TRUE(m_state.death_zoom.has_value());
+    m_in.now_ns = since + k_respawn_arrival_timeout_ns - k_frame_ns;
+    (void)frame();
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_playing);
+    m_in.now_ns = since + k_respawn_arrival_timeout_ns;
+    (void)frame();
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_birds_eye_select_spawn);
+    EXPECT_FALSE(m_state.death_zoom.has_value());
+}
+
+TEST_F(RespawnArrivalTest, AKillCamOnDoesNotCountAndItsLeavingRestartsTheWait) {
+    (void)dieAwaiting();
+    killcamOn(7, 123);
+    for (int i = 0; i < 3; ++i) {
+        (void)frame();
+        EXPECT_FALSE(m_state.bodiless_wait_since_ns.has_value()) << "frame " << i;
+    }
+    m_in.now_ns += 2 * k_respawn_arrival_timeout_ns;
+    (void)frame();
+    EXPECT_NE(m_screen.app_mode, AppMode::k_birds_eye_select_spawn);
+    EXPECT_FALSE(m_state.bodiless_wait_since_ns.has_value());
+
+    killcamEndsOnItsOwn();
+    std::int64_t const left_ns = m_in.now_ns;
+    (void)frame();
+    ASSERT_EQ(m_screen.app_mode, AppMode::k_playing) << "the held re-spawn lands in play";
+    ASSERT_TRUE(m_state.awaiting_respawn || m_state.automatic_respawn_in_flight);
+    ASSERT_TRUE(m_state.bodiless_wait_since_ns.has_value());
+    EXPECT_GE(*m_state.bodiless_wait_since_ns, left_ns);
+    std::int64_t const since = *m_state.bodiless_wait_since_ns;
+    m_in.now_ns = since + k_respawn_arrival_timeout_ns - k_frame_ns;
+    (void)frame();
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_playing);
+    m_in.now_ns = since + k_respawn_arrival_timeout_ns;
+    (void)frame();
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_birds_eye_select_spawn);
+}
+
+TEST_F(RespawnArrivalTest, TheStartGraceDoesNotCount) {
+    m_session.killcam_possible = true;
+    m_context.respawn_hold = 5 * k_second_ns * ns;
+    ASSERT_GT(app::killCamLead(m_context.respawn_hold), 0 * ns);
+    (void)die();
+    ASSERT_TRUE(m_state.killcam_grace_until_ns.has_value());
+    std::int64_t const grace_end = *m_state.killcam_grace_until_ns;
+    while (m_in.now_ns <= grace_end) {
+        EXPECT_FALSE(m_state.bodiless_wait_since_ns.has_value()) << "at " << m_in.now_ns;
+        EXPECT_EQ(m_screen.app_mode, AppMode::k_playing);
+        (void)frame();
+    }
+    // The first frame past the grace ends it and lands in play; the wait counts only from here.
+    (void)frame();
+    ASSERT_FALSE(m_state.killcam_grace_until_ns.has_value());
+    (void)frame();
+    ASSERT_TRUE(m_state.bodiless_wait_since_ns.has_value());
+    EXPECT_GT(*m_state.bodiless_wait_since_ns, grace_end);
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_playing);
+}
+
+enum class NeverFallsBack : std::uint8_t { k_watching, k_tutorial, k_waiting_turn };
+
+std::ostream& operator<<(std::ostream& os, NeverFallsBack c) {
+    switch (c) {
+        case NeverFallsBack::k_watching:
+            return os << "watching";
+        case NeverFallsBack::k_tutorial:
+            return os << "tutorial";
+        case NeverFallsBack::k_waiting_turn:
+            return os << "waiting_turn";
+    }
+    return os;
+}
+
+class RespawnArrivalNeverTest : public RespawnArrivalTest,
+                                public ::testing::WithParamInterface<NeverFallsBack> {};
+
+TEST_P(RespawnArrivalNeverTest, NeverOpensTheSpawnScreenNorCounts) {
+    (void)die();
+    switch (GetParam()) {
+        case NeverFallsBack::k_watching:
+            m_funnel.join_funnel.watching = true;
+            break;
+        case NeverFallsBack::k_tutorial:
+            m_session.tutorial_active = true;
+            break;
+        case NeverFallsBack::k_waiting_turn:
+            setBodiless(ui::BodilessKind::k_waiting_turn);
+            break;
+    }
+    m_screen.app_mode = AppMode::k_playing;
+    for (int i = 0; i < 4; ++i) {
+        m_state.awaiting_respawn = true;
+        (void)frame();
+        EXPECT_NE(m_screen.app_mode, AppMode::k_birds_eye_select_spawn) << "frame " << i;
+        EXPECT_FALSE(m_state.bodiless_wait_since_ns.has_value()) << "frame " << i;
+        m_in.now_ns += k_respawn_arrival_timeout_ns;
+    }
+}
+
+INSTANTIATE_TEST_SUITE_P(Cases, RespawnArrivalNeverTest,
+                         ::testing::Values(NeverFallsBack::k_watching, NeverFallsBack::k_tutorial,
+                                           NeverFallsBack::k_waiting_turn));
+
+TEST_F(RespawnArrivalTest, AReleaseLatchedBeforeTheTimeoutClearsWithTheSpawnScreen) {
+    std::int64_t const since = dieAwaiting();
+    command(LatchSpawnRelease{});
+    (void)frame();
+    ASSERT_TRUE(m_state.spawn_release_latched) << "the automatic re-spawn is in flight";
+    m_in.now_ns = since + k_respawn_arrival_timeout_ns;
+    (void)frame();
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_birds_eye_select_spawn);
+    EXPECT_FALSE(m_state.spawn_release_latched);
+}
+
+TEST_F(RespawnArrivalTest, AfterTheFallbackReopenWithSpotIsWhatTheMapKeySets) {
+    for (bool const spot : {true, false}) {
+        SCOPED_TRACE(spot ? "with a remembered spot" : "without one");
+        m_state = {};
+        m_screen = {};
+        m_funnel.reopen_with_spot = !spot;
+        std::int64_t const since = dieAwaiting();
+        if (!spot) {
+            m_funnel.remembered_spawn.reset();
+            m_state.awaiting_respawn = true;
+        }
+        m_in.now_ns = since + k_respawn_arrival_timeout_ns - k_frame_ns;
+        (void)frame();
+        ASSERT_EQ(m_screen.app_mode, AppMode::k_playing);
+
+        DeathState map_death = m_state;
+        ScreenState map_screen = m_screen;
+        FunnelState map_funnel = m_funnel;
+        RequestState map_ids = m_ids;
+        ShellRequests map_requests;
+        applyDeathCommand(map_death, map_screen, map_funnel, KillCamMapKey{}, *m_in.view, map_ids,
+                          map_requests);
+
+        m_in.now_ns = since + k_respawn_arrival_timeout_ns;
+        (void)frame();
+        ASSERT_EQ(m_screen.app_mode, AppMode::k_birds_eye_select_spawn);
+        EXPECT_EQ(m_funnel.reopen_with_spot, map_funnel.reopen_with_spot);
+        EXPECT_EQ(m_funnel.reopen_with_spot, spot);
+        m_funnel.remembered_spawn = Slice{Vec3d{0.0, 0.0, 0.0}, Vec3d{1.0, 0.0, 0.0}};
+    }
 }
 
 }  // namespace

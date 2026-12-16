@@ -1484,6 +1484,8 @@ cc_test(
         ":camera_track",
         ":cameras",
         ":color_settings",
+        ":death",
+        ":death_cause",
         ":frame_assembly",
         ":frame_inputs",
         ":frame_scene",

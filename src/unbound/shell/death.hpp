@@ -28,6 +28,10 @@ struct DeathZoom {
     bool body_gone = false;
 };
 
+/// \brief How long the shell waits in play, bodiless, for a published re-spawn before it gives
+///   up and opens the spawn screen.
+inline constexpr std::int64_t k_respawn_arrival_timeout_ns = 2'000'000'000;
+
 /// \brief The death state carried from frame to frame.
 /// \detail The death module and the funnel (shell/funnel.hpp) write each other's state; this is
 ///   the accepted design, unlike a single writer per state datum. The death module writes into
@@ -44,7 +48,6 @@ struct DeathZoom {
 ///   spawn_release_latched (a release asked for before the body is ready), and
 ///   killcam_grace_until_ns, death_zoom and pending_crater_zoom (releaseSpawn and openSpawnScreen,
 ///   which it calls for K, M, SPAWN NOW and the release).
-/// \todo ISSUE 26-10-03-07 Spawn loop and kill-cam: refused respawn, zoom, grace
 struct DeathState {
     /// A respawn was published and its body has not arrived alive yet: the stale dead snapshots
     /// of the window between publishing and the first live one do not count as a death.
@@ -58,6 +61,9 @@ struct DeathState {
     /// The pending respawn is the automatic held re-spawn a death or K published (the server may
     /// refuse it). Cleared by any later publish and by the next live body.
     bool automatic_respawn_in_flight = false;
+    /// When the current bodiless wait for a published re-spawn began (see updateDeath); unset
+    /// while no such wait runs.
+    std::optional<std::int64_t> bodiless_wait_since_ns;
     bool ego_had_body_last_frame = false;  ///< the death edge's memory
     /// The kill-cam (by its death time) the shell left itself (skipped or released), whose
     /// published view may still read active for a frame or two.
@@ -131,8 +137,8 @@ void openSpawnScreen(DeathState& state, ScreenState& screen, FunnelState& funnel
 ///   map_edit_mode false; spawn_pick_refused k_none. In `death`: awaiting_respawn,
 ///   automatic_respawn_in_flight, spawn_release_latched, loadout_repick_pending,
 ///   loadout_reservation_pending, death_respawn_published and had_real_spawn false;
-///   killcam_grace_until_ns unset. Nothing else changes (pending_loadout, its row and loadout_picks
-///   stay).
+///   killcam_grace_until_ns and bodiless_wait_since_ns unset. Nothing else changes
+///   (pending_loadout, its row and loadout_picks stay).
 void forgetSpawnPicks(FunnelState& funnel, DeathState& death);
 
 /// \brief SPAWN NOW: issues a SpawnReleaseRequest and returns to play at once.
@@ -236,6 +242,17 @@ void applyDeathCommand(DeathState& state, ScreenState& screen, FunnelState& funn
 ///     Otherwise, while waiting, those two and spawn_release_latched are cleared; else, outside a
 ///     tutorial, in play, with nothing awaited, not watching, and no kill-cam,
 ///     grace, zoom-out or crater zoom, the spawn screen opens.
+///     Else, outside a tutorial, in play, with a respawn awaited or in flight
+///     (awaiting_respawn or automatic_respawn_in_flight), no body, not waiting, not watching and
+///     no kill-cam, grace or waiting crater zoom (a running zoom-out counts: without a body it
+///     never ends by itself): the first such frame sets
+///     bodiless_wait_since_ns to in.now_ns; a frame at or past bodiless_wait_since_ns +
+///     k_respawn_arrival_timeout_ns clears awaiting_respawn, automatic_respawn_in_flight,
+///     spawn_release_latched and bodiless_wait_since_ns, opens the spawn screen
+///     (openSpawnScreen) and sets funnel.reopen_with_spot to ui::reopenWithSpot(join_funnel,
+///     whether a spot is remembered), as the map key does. Any frame outside that state clears
+///     bodiless_wait_since_ns, so the 2 s count only consecutive such frames (a kill-cam, a grace
+///     or a waiting crater zoom restarts it). openSpawnScreen ends a running zoom-out.
 ///   - A grace past `in.now_ns` with no kill-cam on ends, landing when in play.
 ///   - A waiting crater zoom with no kill-cam or grace, in play, starts (k_start_death_zoom).
 ///   - The zoom-out ends off k_playing, without in.supports_mouselook (in.backend_3d is never
