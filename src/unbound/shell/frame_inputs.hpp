@@ -235,7 +235,8 @@ struct FrameInputs {
         0.0F;                 ///< render::uiViewport(drawable size).height: the logical UI height
     float ui_scale = 1.0F;    ///< render::uiViewport(drawable size).scale: window px per logical px
     bool backend_3d = false;  ///< the 3D backend draws this frame
-    bool supports_mouselook = false;           ///< the backend can draw the mouselook views
+    double display_refresh_hz = 0.0;  ///< the window's display refresh rate, Hz; 0 when unknown
+    bool supports_mouselook = false;  ///< the backend can draw the mouselook views
     double third_person_distance_scale = 1.0;  ///< the backend's wheel scale of the rig distances
     std::optional<BackendSwap> backend_swap;   ///< the swap the app ran at this frame's top
     bool map_changed = false;  ///< the app loaded the session's new map at this frame's top
