@@ -392,7 +392,9 @@ struct GameConfig {
     // Mouse look sensitivity, expressed the way players compare it across
     // games: how far the hand travels for one full turn. mouse_dpi is the
     // device's counts per inch; mouse_cm_per_360 the centimetres of physical
-    // movement for a 360 deg turn (LOWER = more sensitive). The app derives
+    // movement for a 360 deg turn (LOWER = more sensitive). With
+    // mouse_fov_scaling on this holds at the rest FOV fov_deg; a zoomed FOV
+    // scales it (see below). The app derives
     // radians-per-pixel from the pair (shell/mouse_sensitivity.hpp) and reads it
     // per frame, so both apply live.
     int mouse_dpi = 800;
