@@ -202,8 +202,10 @@ struct ModelRenderResult {
 //   POST /configs/<domain>/<name>   validate name/domain/body, write the
 //                                 file; 400 on a cross-domain key, else 200
 //                                 "saved <path>" plus one line per parse
-//                                 warning (a hud save also lists both layouts'
-//                                 grammar errors, the file is saved regardless)
+//                                 warning (a game save also warns when the FOV
+//                                 trio is out of order, fovOrderWarning; a hud
+//                                 save also lists both layouts' grammar errors;
+//                                 the file is saved regardless)
 //   POST /configs/active          body is active.cfg text (domain = name per
 //                                 line); writes the active-selection file
 //   GET  /maps                   JSON {"maps":[stem...]}: mapListJson of

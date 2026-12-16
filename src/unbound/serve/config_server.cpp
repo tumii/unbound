@@ -25,6 +25,7 @@
 #include <variant>
 #include <vector>
 
+#include "src/unbound/config/fov_order.hpp"
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/config/game_config_fields.hpp"
 #include "src/unbound/config/loadout_config.hpp"
@@ -1522,6 +1523,12 @@ void ConfigServer::servePanel(std::string const& config_dir,
                         file << request.body;
                         std::string report = "saved " + path + "\n";
                         for (std::string const& warning : result.warnings) report += warning + "\n";
+                        if (*domain == ConfigSection::k_game) {
+                            std::optional<std::string> const fov_warning =
+                                fovOrderWarning(result.config.fov_min_deg, result.config.fov_deg,
+                                                result.config.fov_max_deg);
+                            if (fov_warning) report += *fov_warning + "\n";
+                        }
                         if (*domain == ConfigSection::k_hud)
                             report += hudLayoutReport(result.config);
                         respond(fd, "200 OK", "text/plain", report);
