@@ -911,5 +911,122 @@ TEST(SoundMixerTest, PositionalShotIsNotScaledByTheOwnFireGain) {
     }
 }
 
+// ---- Own loops: placement by exhaust, gain 1, no Doppler ---------------------------
+
+// A loop of `kind` owned by `owner`, at `position` moving at `velocity`, thrusting `thrust`.
+LoopSource loopOf(std::uint64_t owner, LoopKind kind, SoundVec3 position, SoundVec3 thrust = {},
+                  SoundVec3 velocity = {}) {
+    return LoopSource{.source_id = owner,
+                      .kind = kind,
+                      .owner = owner,
+                      .position = position,
+                      .velocity = velocity,
+                      .thrust_dir = thrust};
+}
+
+// 100 ms of `loop` alone on a fresh mixer heard by `listener`.
+std::vector<float> renderLoopHeardBy(LoopSource const& loop, ListenerPose const& listener) {
+    SoundMixer mixer(k_rate);
+    mixer.setListener(listener);
+    mixer.setScene(sceneOf({loop}, k_t0));
+    return mixer.renderChunk(k_t0, 100 * k_ms);
+}
+
+// Every frame of `out` is one mono signal times `gain` per channel: L * gain.right == R *
+// gain.left, and the chunk is audible on the louder channel.
+void expectChannelsFollow(std::vector<float> const& out, StereoGain gain) {
+    float peak = 0.0F;
+    for (std::size_t i = 0; 2 * i + 1 < out.size(); ++i) {
+        ASSERT_NEAR(out[2 * i] * gain.right, out[2 * i + 1] * gain.left, 1e-5F) << i;
+        peak = std::max({peak, std::abs(out[2 * i]), std::abs(out[2 * i + 1])});
+    }
+    EXPECT_GT(peak, 0.0F);
+}
+
+// 5 cm along the listener's right (yaw 0: right is -y).
+SoundVec3 const k_just_right{0.0, -50.0, 0.0};
+SoundVec3 const k_thrust_left{0.0, 1.0, 0.0};
+
+TEST(SoundMixerOwnLoopTest, OwnJetIsPlacedByItsExhaustNotItsPosition) {
+    ListenerPose const listener{.agent_id = k_me};
+    std::vector<float> const out =
+        renderLoopHeardBy(loopOf(k_me, LoopKind::k_jet, k_just_right, k_thrust_left), listener);
+    expectChannelsFollow(out, stereoGainFrom({1.0, ownJetPan(listener, k_thrust_left)}));
+}
+
+TEST(SoundMixerOwnLoopTest, RemoteJetAtTheSamePointIsPlacedBySpatialize) {
+    ListenerPose const listener{.agent_id = k_me};
+    std::vector<float> const out =
+        renderLoopHeardBy(loopOf(k_other, LoopKind::k_jet, k_just_right, k_thrust_left), listener);
+    expectChannelsFollow(out, stereoGainFrom(spatialize(listener, k_just_right)));
+}
+
+TEST(SoundMixerOwnLoopTest, OwnJetPlacementIgnoresWhereItIs) {
+    ListenerPose const listener{.agent_id = k_me};
+    SoundVec3 const thrust_right{0.0, -1.0, 0.0};
+    StereoGain const expected = stereoGainFrom({1.0, ownJetPan(listener, thrust_right)});
+    for (SoundVec3 const at : {SoundVec3{0.0, 2'000.0, 0.0}, SoundVec3{0.0, -8'000.0, 0.0},
+                               SoundVec3{-5'000.0, 0.0, 3'000.0}}) {
+        expectChannelsFollow(
+            renderLoopHeardBy(loopOf(k_me, LoopKind::k_jet, at, thrust_right), listener), expected);
+    }
+}
+
+TEST(SoundMixerOwnLoopTest, WithoutAListenerAgentEveryJetIsRemote) {
+    ListenerPose const listener{};
+    std::vector<float> const out =
+        renderLoopHeardBy(loopOf(k_me, LoopKind::k_jet, k_just_right, k_thrust_left), listener);
+    expectChannelsFollow(out, stereoGainFrom(spatialize(listener, k_just_right)));
+}
+
+TEST(SoundMixerOwnLoopTest, OwnLoopsOfOtherKindsRenderCentred) {
+    ListenerPose const listener{.agent_id = k_me};
+    SoundVec3 const left_2m{0.0, 2'000.0, 0.0};
+    for (LoopKind const kind : {LoopKind::k_ski, LoopKind::k_overcharge}) {
+        expectChannelsFollow(
+            renderLoopHeardBy(loopOf(k_me, kind, left_2m, k_thrust_left), listener),
+            stereoGainFrom({1.0, 0.0}));
+    }
+}
+
+TEST(SoundMixerOwnLoopTest, OwnJetBeyondTheAudibleRangeStillPlaysAtFullGain) {
+    // spatialize gives 0 at 200 m; the own jet's audible gain is 1 regardless.
+    ListenerPose const listener{.agent_id = k_me};
+    SoundVec3 const far{200'000.0, 0.0, 0.0};
+    ASSERT_DOUBLE_EQ(spatialize(listener, far).gain, 0.0);
+    std::vector<float> const own =
+        renderLoopHeardBy(loopOf(k_me, LoopKind::k_jet, far, k_thrust_left), listener);
+    std::vector<float> const near =
+        renderLoopHeardBy(loopOf(k_me, LoopKind::k_jet, {}, k_thrust_left), listener);
+    ASSERT_EQ(own.size(), near.size());
+    for (std::size_t i = 0; i < own.size(); ++i) ASSERT_NEAR(own[i], near[i], 1e-6F) << i;
+    EXPECT_GT(peakOf(own), 0.0F);
+}
+
+TEST(SoundMixerOwnLoopTest, OwnJetIsNotDopplerShifted) {
+    // A fast own jet renders exactly as one at rest: no Doppler, no placement by position.
+    ListenerPose const listener{.agent_id = k_me};
+    SoundVec3 const fast{-60'000.0, 0.0, 0.0};
+    std::vector<float> const moving = renderLoopHeardBy(
+        loopOf(k_me, LoopKind::k_jet, {3'000.0, 0.0, 0.0}, k_thrust_left, fast), listener);
+    std::vector<float> const resting = renderLoopHeardBy(
+        loopOf(k_me, LoopKind::k_jet, {3'000.0, 0.0, 0.0}, k_thrust_left), listener);
+    ASSERT_EQ(moving.size(), resting.size());
+    for (std::size_t i = 0; i < moving.size(); ++i) ASSERT_NEAR(moving[i], resting[i], 1e-6F) << i;
+}
+
+TEST(SoundMixerOwnLoopTest, RemoteJetClosingFastIsDopplerShifted) {
+    // The contrast of the test above: the same motion on a remote jet changes the rendering.
+    ListenerPose const listener{.agent_id = k_me};
+    SoundVec3 const fast{-60'000.0, 0.0, 0.0};
+    std::vector<float> const moving = renderLoopHeardBy(
+        loopOf(k_other, LoopKind::k_jet, {3'000.0, 0.0, 0.0}, k_thrust_left, fast), listener);
+    std::vector<float> const resting = renderLoopHeardBy(
+        loopOf(k_other, LoopKind::k_jet, {3'000.0, 0.0, 0.0}, k_thrust_left), listener);
+    bool differs = false;
+    for (std::size_t i = 0; i < moving.size(); ++i) differs = differs || moving[i] != resting[i];
+    EXPECT_TRUE(differs);
+}
+
 }  // namespace
 }  // namespace unbound
