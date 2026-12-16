@@ -147,7 +147,10 @@ class TutorialDirector {
     ///   k_leg_e (the technique rules) in their target zones with the technique latch set, where
     ///   each tick of such a row the latch becomes nextTechniqueLatch(latch,
     ///   techniqueUsed(rule, previous ego state, ego, events.damage, state.rubber_patches,
-    ///   state.tick), ego grounded and outside the target zone); for k_in_zone_after_dash a tick
+    ///   state.tick), the ego has been grounded outside the target zone for at least
+    ///   k_technique_clear_ground_ticks consecutive ticks, counted from the last tick the
+    ///   technique was used, reset on every spawn and phase entry); a tick grounded inside the
+    ///   zone or airborne restarts that count; for k_in_zone_after_dash a tick
     ///   counts as used only with the ego's feet inside the pipe_hole zone, and grounding outside
     ///   the target never clears the latch; k_map (k_spawn_picked) once
     ///   notePick accepted a pick since its entry; k_pipe in its target zone
@@ -443,6 +446,9 @@ class TutorialDirector {
     /// \brief The technique latch of the active technique row (see CompletionRule), false on
     ///   every phase entry.
     bool m_technique_latch = false;
+    /// \brief Consecutive ticks of the active technique row the ego stood grounded outside the
+    ///   target zone without using the technique, 0 on every spawn and phase entry.
+    std::int32_t m_grounded_outside_ticks = 0;
     /// \brief Set once the active row's hint condition was met (see afterTick), false on every
     ///   phase entry.
     bool m_row_hint_shown = false;

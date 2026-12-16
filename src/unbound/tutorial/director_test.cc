@@ -1403,6 +1403,7 @@ TEST(TutorialDirectorLegsTest, GroundOutsideTheZoneAfterTheTechniqueClearsIt) {
     if (HasFatalFailure()) return;
     injectSelfBlast(h);
     landIn(h, targetZone(tutorial::Phase::k_leg_a), tutorial::Phase::k_leg_b);
+    for (std::int32_t i = 0; i < tutorial::k_technique_clear_ground_ticks; ++i) h.tick();
     h.server.resetAgent(k_ego_agent_id,
                         egoInZone(targetZone(tutorial::Phase::k_leg_b), tutorial::Phase::k_leg_b));
     h.tick();
