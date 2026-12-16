@@ -31,6 +31,7 @@
 #include "src/unbound/session/host_commands.hpp"
 #include "src/unbound/session/host_port_mapping.hpp"
 #include "src/unbound/session/live_profile.hpp"
+#include "src/unbound/session/net_stats.hpp"
 #include "src/unbound/session/session_replay.hpp"
 #include "src/unbound/session/session_tuning.hpp"
 #include "src/unbound/session/session_world.hpp"
@@ -171,6 +172,7 @@ int runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::ui
     app::ProfileInstall const profile_install(serve_profile ? &*serve_profile : nullptr);
     platform::TimerResolutionRequest const timer_resolution;
     TickLoadMeter tick_load;
+    NetWindowStats net_previous;
 
     std::vector<std::uint64_t> served_ids;
     auto const loop_start = std::chrono::steady_clock::now();
@@ -256,6 +258,26 @@ int runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::ui
                     std::printf("[serve] %s\n",
                                 inputTimingLine(timing.agent_id, timing.window, rtt_ms).c_str());
                 }
+            }
+            VersionRefusals const refusals = host.takeVersionRefusals();
+            NetWindowStats const net_window{
+                .seconds = report->ticks * static_cast<double>(k_physics_tick_ns) / 1e9,
+                .bytes_in = link.bytesReceived() - net_previous.bytes_in,
+                .bytes_out = link.bytesSent() - net_previous.bytes_out,
+                .peers = link.peerCount(),
+                .admitted = link.admissions() - net_previous.admitted,
+                .admit_drops = link.admissionDrops() - net_previous.admit_drops,
+                .send_failures = link.sendFailures() - net_previous.send_failures,
+                .refusals = refusals,
+            };
+            net_previous = NetWindowStats{.bytes_in = link.bytesReceived(),
+                                          .bytes_out = link.bytesSent(),
+                                          .admitted = link.admissions(),
+                                          .admit_drops = link.admissionDrops(),
+                                          .send_failures = link.sendFailures()};
+            if (!served_ids.empty() || net_window.admitted > 0 || net_window.admit_drops > 0 ||
+                refusals.count > 0) {
+                std::printf("[serve] %s\n", netStatsLine(net_window).c_str());
             }
             if (behind) {
                 std::printf("[serve] warning: falling behind the tick rate (%d of %d ticks late)\n",

@@ -869,6 +869,7 @@ cc_library(
         ":host_port_mapping",
         ":hosting",
         ":live_profile",
+        ":net_stats",
         ":session_replay",
         ":session_tuning",
         ":session_world",
