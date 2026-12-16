@@ -5,5 +5,5 @@ speed  @352970 30 ramp 200
 chase  @353290 4 eye 0,-2500,600 at 0,4000,0 fov 70
 speed  @353300 100 ramp 200
 speed  @353600 25 ramp 200
-follow @353940 4 eye 0,-4000,1500 at 0,12000,0 fov 70
+follow @353940 4 eye 2500,-4000,1500 at 0,12000,0 fov 70
 speed  @353950 100 ramp 300

@@ -8,7 +8,7 @@
 # - s2, arx novena: imot's shuriken launcher kills Busch twice, the gap at 400 %;
 # - s3, dangerous crossing: Katar carrying the flag midairs Busch, captures, then midairs imot;
 # - s4, dangerous crossing: imot's sped-up climb on three rubber grenade bounces, then Peero's
-#   368.4 m disc hit on him, first person, then the bullet cam;
+#   368.4 m disc hit on him, over his shoulder, then the bullet cam;
 # - s5, drop: imot's 82.2 m disc on tumi, the bullet cam and an instant replay.
 #
 # First-person captures use the HUD set ego, all others killfeed (tools/capture/advent/config.sh).
@@ -43,9 +43,9 @@ capture s1 "$r_drop1" 490400 493900 s1 ego
 capture s2 "$r_arx" 2773600 2787100 s2 ego
 capture s3 "$r_dc" 317200 325000 s3 ego
 capture s4_climb "$r_dc" 129700 171000 s4_climb killfeed
-capture s4_pov "$r_dc" 170800 173420 s4 ego
+capture s4_pov "$r_dc" 171800 173420 s4 killfeed
 capture s4_tp "$r_dc" 173420 177300 s4 killfeed
-capture s5_pov "$r_drop1" 351000 353290 s5 ego
+capture s5_pov "$r_drop1" 352270 353290 s5 ego
 capture s5_tp "$r_drop1" 353290 355000 s5 killfeed
 capture s5_replay "$r_drop1" 353290 353940 s5_replay killfeed
 
@@ -64,13 +64,15 @@ still s3 136 s3_318970
 still s3 279 s3_320610
 still s3 508 s3_324040
 still s3 518 s3_324090
-still s4_pov 179 s4_pov_173400
+still s4_pov 119 s4_pov_173400
 still s4_climb 96 s4_climb_131300
 still s4_climb 330 s4_climb_141950
 still s4_climb 652 s4_climb_158750
 still s4_climb 498 s4_climb_152000
+still s4_climb 808 s4_climb_168000
 still s4_tp 90 s4_tp_174700
 still s4_tp 229 s4_tp_176100
-still s5_pov 159 s5_pov_353270
+still s5_pov 83 s5_pov_353270
 still s5_tp 82 s5_tp_353930
+still s5_tp 109 s5_tp_354100
 still s5_replay 37 s5_replay_353600
