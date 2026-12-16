@@ -39,6 +39,27 @@ bool clearOfSolid(GameMap const& map, Vec3 const& p, double clearance_mm) {
     return true;
 }
 
+/// \brief Whether `q` lies inside `o`'s structure, surface inclusive: structureContainsPoint,
+///   with the axes cached on a tilted untapered box.
+/// \detail For `o.tilted_box` the local point is structureLocalPoint's sum, written term for
+///   term in its order with `o.axes`, and the test is boxContains's untapered branch, so the
+///   answer equals structureContainsPoint(*o.structure, q) bit for bit.
+bool obstacleContains(CameraObstacle const& o, Vec3 const& q) {
+    if (!o.tilted_box) {
+        return structureContainsPoint(*o.structure, unbound::Vec3<double>{q.x, q.y, q.z});
+    }
+    StructurePrimitive const& s = *o.structure;
+    double const dx = q.x - s.center_x_mm;
+    double const dy = q.y - s.center_y_mm;
+    double const dz = q.z - s.center_z_mm;
+    StructureAxes const& a = o.axes;
+    double const lx = a.x.x * dx + a.x.y * dy + a.x.z * dz;
+    double const ly = a.y.x * dx + a.y.y * dy + a.y.z * dz;
+    double const lz = a.z.x * dx + a.z.y * dy + a.z.z * dz;
+    return std::abs(lx) <= s.half_x_mm && std::abs(ly) <= s.half_y_mm &&
+           std::abs(lz) <= s.half_z_mm;
+}
+
 /// \brief Whether `q` lies inside the map volume or inside any of `obstacles`.
 bool boomPointSolid(GameMap const& map, std::vector<CameraObstacle> const& obstacles,
                     Vec3 const& q) {
@@ -50,7 +71,7 @@ bool boomPointSolid(GameMap const& map, std::vector<CameraObstacle> const& obsta
             q.y > o.bounds.max_mm.y || q.z < o.bounds.min_mm.z || q.z > o.bounds.max_mm.z) {
             continue;
         }
-        if (structureContainsPoint(*o.structure, unbound::Vec3<double>{q.x, q.y, q.z})) return true;
+        if (obstacleContains(o, q)) return true;
     }
     return false;
 }
