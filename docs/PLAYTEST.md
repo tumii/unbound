@@ -125,6 +125,9 @@ Settings: local roam on `maps/ubdev_rolling_hills.map.ubd` (NW speed park), `ren
   - Wrong: a return time worse than the `--depth-bases 0` run's; a return waypoint that sends the carrier away from home without a visible gain in speed; stderr silent for more than a minute during the depth stage.
   - Over-corrected: every winner detours behind the enemy stand or through a side gate although a direct line was faster on that map.
 
+- P-MOV-41 Jet along a structure top (`./play --host`, map `dangerous_crossing_ta`, `bots 0`, 3D, HUD `speed_unit kmh`; light, then heavy): ski onto the bridge deck from either end ramp, then hold ski + forward + jet along the middle of the deck until the energy is empty, release the jet, keep skiing.
+  - Correct: the deck and the rail posts stream past at a rate that matches the HUD speed throughout, with one continuous rise in speed while jetting and no change in motion at the moment the jet ends.
+  - Wrong: the scenery slows to running pace while the HUD still shows well over 100 km/h, then lurches forward when the jet ends.
 ## WPN Weapons, projectiles, deployables, grapple, flag physics
 Settings: local or `--host` + joiner, `testbed`, bots on, unless stated.
 
@@ -2363,7 +2366,7 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
 - P-CFG-51 `map_path` as a bare stem (`./play --configure`, Host tab): (1) the map dropdown shows `ubd_drop` for the default set; pick `ubd_cave`, save as a new set `stemtest`; `configs/<set>.server.cfg` (set `stemtest`) holds `map_path = ubd_cave` (wrong: `maps/ubd_cave.map.ubd`). (2) `./play --host` with that set loads the cave. (3) Hand-edit it to `map_path = maps/<stem>.ubdmap` (stem `ubd_cave`): `./play --host` prints `Failed to load map 'maps/maps/<stem>.ubdmap.map.ubd' ... check map_path` and does not crash. (4) Hand-edit it to `map_path = maps/ubd_cave.map.ubd`: it loads, and the panel shows `ubd_cave` selected. Unphotographed (the scene viewer shows no browser panel).
   1. Pick each map in the map filter: that map's routes are listed and drawn over the overview, spawn to the enemy stand solid, back to the own stand dashed, stands as team pennants. A broken file shows as a red line.
   2. Untick routes and change the team, suit and minimum-tier filters: the drawing follows.
-  3. Press rollout on the katabatic_ta route, then play: the marker runs along a path near the waypoint lines, white while carrying; the plot's cursor moves with it; play from the end starts again at 0. On arx_novena_ta, over the deck, height over ground stays small while the absolute height is about 49 m.
+  3. Press rollout on the raindance_t1 route, then play: the marker runs along a path near the waypoint lines, white while carrying; the plot's cursor moves with it; play from the end starts again at 0. On arx_novena_ta, over the deck, height over ground stays small while the absolute height is about 49 m.
   4. Record > replays: preview a replay with explosions in it; it draws blast rings, agents and flags throughout.
   - Correct: drawings in the right place (north up, the same orientation as the replay preview), marker and cursor in step.
   - Wrong: mirrored or offset routes, a cursor out of step with the marker, a replay preview that stops drawing agents when something explodes.

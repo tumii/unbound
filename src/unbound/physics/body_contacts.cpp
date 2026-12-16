@@ -27,6 +27,8 @@ namespace {
 ///   capsule; false for arcs and bends (pipe cross-sections).
 /// \detail A capsule touching a face of a convex solid and moving along that face or away from
 ///   it never enters the solid, so a sweep along that face need not test it again.
+/// \todo ISSUE 26-12-16-06 a body resting on an arc or bend top tunnels through a wall later in the
+/// tick
 bool isConvexSolid(StructurePrimitive const& solid) {
     switch (solid.kind) {
         case StructureKind::k_box:
@@ -201,6 +203,8 @@ BodyContacts resolveBodyContacts(Vec3<Length> const& start_feet, Vec3<Speed> con
     if (!solids.empty()) {
         Vec3<Length> sweep_from = start_feet;
         std::vector<std::size_t> rested_solids;
+        // ISSUE 26-12-16-04 a second flush seam in one tick can stop a body sliding along structure
+        // tops
         bool mid_slide_left = true;
         while (true) {
             Vec3<Length> bottom_start{};
@@ -275,6 +279,8 @@ BodyContacts resolveBodyContacts(Vec3<Length> const& start_feet, Vec3<Speed> con
                     slide_from = slide_from + n * contacts[i].penetration;
                     new_pos = slide_from;
                     resolve_contact(n);
+                    // ISSUE 26-12-16-05 a floor slide against two faces can leave the move pointing
+                    // into a skipped solid
                     Length const into = dot(rest, n);
                     if (into < Length{}) rest = rest - n * into;
                     if (isConvexSolid(solids[contacts[i].solid_index])) {
