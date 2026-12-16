@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -561,44 +562,71 @@ bool oraclePointClear(GameMap const& map, Vec3 const& p, double c) {
     return true;
 }
 
-// One leg of the boom as resolveCameraBoom's \detail describes it, tested with the oracle.
-Vec3 oracleLeg(GameMap const& map, Vec3 const& a, Vec3 const& b, double c, double step) {
+// One leg of the boom as resolveCameraBoom's \detail states it, tested with the oracle. When the
+// leg is stopped, `*stop` receives the last blocked point of the bisection.
+Vec3 oracleLeg(GameMap const& map, Vec3 const& a, Vec3 const& b, double c, double step,
+               std::optional<Vec3>* stop) {
     if (!oraclePointClear(map, a, c)) return a;
     double const len = distance(a, b);
     if (len < 1e-6) return a;
     step = std::max(step, 1.0);
-    Vec3 const dir{(b.x - a.x) / len, (b.y - a.y) / len, (b.z - a.z) / len};
+    double const inv = 1.0 / len;
+    Vec3 const dir{(b.x - a.x) * inv, (b.y - a.y) * inv, (b.z - a.z) * inv};
     auto at = [&](double t) { return Vec3{a.x + dir.x * t, a.y + dir.y * t, a.z + dir.z * t}; };
-    double last_clear = 0.0;
-    double blocked = -1.0;
-    for (int k = 1; k * step < len; ++k) {
-        // a + dir * k * step_mm, evaluated as written in the contract.
-        Vec3 const sample{a.x + dir.x * k * step, a.y + dir.y * k * step, a.z + dir.z * k * step};
-        if (!oraclePointClear(map, sample, c)) {
-            blocked = k * step;
+    double lo = 0.0;
+    double hi = -1.0;
+    for (double t = step; t < len; t += step) {
+        if (!oraclePointClear(map, at(t), c)) {
+            hi = t;
             break;
         }
-        last_clear = k * step;
+        lo = t;
     }
-    if (blocked < 0.0) {
+    if (hi < 0.0) {
         if (oraclePointClear(map, b, c)) return b;
-        blocked = len;
+        hi = len;
     }
     for (int i = 0; i < k_camera_arm_refine_iterations; ++i) {
-        double const mid = 0.5 * (last_clear + blocked);
-        (oraclePointClear(map, at(mid), c) ? last_clear : blocked) = mid;
+        double const mid = 0.5 * (lo + hi);
+        (oraclePointClear(map, at(mid), c) ? lo : hi) = mid;
     }
-    return at(last_clear);
+    *stop = at(hi);
+    return at(lo);
 }
 
+// The boom per the contract; `*stop` as oracleLeg, set when a leg was stopped.
 Vec3 oracleBoom(GameMap const& map, Vec3 const& base, Vec3 const& pivot, Vec3 const& desired,
-                double c, double step) {
-    Vec3 const p1 = oracleLeg(map, base, pivot, c, step);
+                double c, double step, std::optional<Vec3>* stop) {
+    Vec3 const p1 = oracleLeg(map, base, pivot, c, step, stop);
     bool const at_pivot = p1.x == pivot.x && p1.y == pivot.y && p1.z == pivot.z;
     Vec3 const end = at_pivot ? desired
-                              : Vec3{p1.x + desired.x - pivot.x, p1.y + desired.y - pivot.y,
-                                     p1.z + desired.z - pivot.z};
-    return oracleLeg(map, p1, end, c, step);
+                              : Vec3{p1.x + (desired.x - pivot.x), p1.y + (desired.y - pivot.y),
+                                     p1.z + (desired.z - pivot.z)};
+    return oracleLeg(map, p1, end, c, step, stop);
+}
+
+// Whether a stencil point of `p` (cameraPointClear's 15) lies in an untapered tilted box.
+bool stencilMeetsUntaperedTiltedBox(GameMap const& map, Vec3 const& p, double c) {
+    double const d = c / std::sqrt(3.0);
+    std::vector<Vec3> pts{p,
+                          {p.x + c, p.y, p.z},
+                          {p.x - c, p.y, p.z},
+                          {p.x, p.y + c, p.z},
+                          {p.x, p.y - c, p.z},
+                          {p.x, p.y, p.z + c},
+                          {p.x, p.y, p.z - c}};
+    for (double sx : {-1.0, 1.0})
+        for (double sy : {-1.0, 1.0})
+            for (double sz : {-1.0, 1.0}) pts.push_back({p.x + sx * d, p.y + sy * d, p.z + sz * d});
+    for (Vec3 const& q : pts) {
+        for (StructurePrimitive const& s : map.structures) {
+            if (s.kind == StructureKind::k_box && structureTilted(s) && !boxIsTapered(s) &&
+                structureContainsPoint(s, unbound::Vec3<double>{q.x, q.y, q.z})) {
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 TEST(CameraObstacles, OnlyUntaperedTiltedBoxesCarryTheirAxes) {
@@ -722,13 +750,14 @@ TEST(CameraPointClear, TiltedBoxSurfacePointsAnswerLikeTheStencilOracle) {
     EXPECT_GT(tested, 0);
 }
 
-// Booms through tilted boxes end where a leg march with the oracle puts them: bit for bit when
-// unobstructed (the contract's (1)); a blocked one within far less than the bisection's
-// resolution (step / 2^20), since the contract does not fix the rounding of a bisected point.
+// Booms through tilted boxes end bit for bit where the contract's leg march, tested with the
+// oracle, puts them; at least one is stopped by an untapered tilted box (the first point past its
+// result meets one).
 TEST(CameraBoom, TiltedBoxesGiveTheSameBoomAsTheOracleMarch) {
     GameMap const map = makeTiltedBoxMap();
     int shortened = 0;
     int full = 0;
+    int stopped_by_tilted_box = 0;
     for (int i = 0; i < 32; ++i) {
         double const u = std::fmod(i * 0.6180339887, 1.0);
         double const v = std::fmod(i * 0.4142135623, 1.0);
@@ -739,15 +768,16 @@ TEST(CameraBoom, TiltedBoxesGiveTheSameBoomAsTheOracleMarch) {
         Vec3 const desired{pivot.x - 6'000.0 * std::cos(yaw), pivot.y - 6'000.0 * std::sin(yaw),
                            pivot.z};
         Vec3 const r = resolveCameraBoom(map, base, pivot, desired, k_clearance_mm, k_step_mm);
-        Vec3 const expected = oracleBoom(map, base, pivot, desired, k_clearance_mm, k_step_mm);
-        EXPECT_NEAR(r.x, expected.x, 1e-6) << i;
-        EXPECT_NEAR(r.y, expected.y, 1e-6) << i;
-        EXPECT_NEAR(r.z, expected.z, 1e-6) << i;
-        if (expected.x == desired.x && expected.y == desired.y && expected.z == desired.z) {
-            expectBitEqual(r, desired);
-        }
+        std::optional<Vec3> stop;
+        Vec3 const expected =
+            oracleBoom(map, base, pivot, desired, k_clearance_mm, k_step_mm, &stop);
+        expectBitEqual(r, expected);
         (r.x == desired.x && r.y == desired.y && r.z == desired.z ? full : shortened) += 1;
+        if (stop && stencilMeetsUntaperedTiltedBox(map, *stop, k_clearance_mm)) {
+            ++stopped_by_tilted_box;
+        }
     }
+    EXPECT_GT(stopped_by_tilted_box, 0);
     EXPECT_GT(shortened, 0);
     EXPECT_GT(full, 0);
 }
