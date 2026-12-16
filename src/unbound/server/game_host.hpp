@@ -37,6 +37,7 @@
 #include "src/unbound/world/chat_rate.hpp"
 #include "src/unbound/world/map_catalog.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/common/game_version.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/match_event.hpp"
@@ -197,6 +198,14 @@ struct JoinerInputTiming {
     std::uint64_t agent_id = 0;
     /// \brief Its counts and slack samples since the previous take (or since its slot opened).
     InputTimingWindow window;
+};
+
+/// \brief Version-mismatch refusals since the last take.
+struct VersionRefusals {
+    std::uint32_t count = 0;
+    /// The game version of the last refused Hello; nullopt when it carried none (a build from
+    /// before the handshake) or when count is 0.
+    std::optional<GameVersion> last_version;
 };
 
 /// \brief A listen-server host that serves N remote joiners over a Channel while the host also
@@ -1099,6 +1108,10 @@ class GameHost {
     ///   A joiner released before the take loses its open window. The host's own ego and bots are
     ///   never listed.
     [[nodiscard]] std::vector<JoinerInputTiming> takeJoinerInputTimings();
+    /// \brief The version-mismatch refusals counted since the last call, then resets them.
+    /// \detail Every Hello refused with encodeJoinRefused(k_version_mismatch) counts once and
+    ///   becomes the last one; a Hello with the matching version is never counted.
+    [[nodiscard]] VersionRefusals takeVersionRefusals();
     /// \brief Restates since construction: ticks on which a joiner's owed messages (see the class
     ///   doc, "Reliable outbox": state, the hiccup line, or only the line) were queued again,
     ///   released joiners included.
@@ -1224,6 +1237,7 @@ class GameHost {
     ServerInfoData serverInfo() const;
 
    private:
+    VersionRefusals m_version_refusals;  ///< see takeVersionRefusals
     // One cadence snapshot as sent to one joiner: its tick, its kind (true = full), the agent id
     // whose record it carried in owner form (empty: every agent public), the host tick it was sent
     // at (m_ticks_since_start after tick() advanced it), whether an ack of it already fed a
