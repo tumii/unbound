@@ -14,6 +14,7 @@
 #include "src/unbound/render/speed_unit.hpp"
 #include "src/unbound/render/suit_model.hpp"
 #include "src/unbound/rules/spawn_select.hpp"
+#include "src/unbound/shell/frame_pacing.hpp"
 #include "src/unbound/shell/funnel.hpp"
 #include "src/unbound/shell/keys.hpp"
 #include "src/unbound/shell/playback_command.hpp"
@@ -312,7 +313,7 @@ FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
     hud.app_mode = screen.app_mode;
     hud.pending_suit_type = funnel.pending_loadout.suit;
     hud.fps = state.fps;
-    hud.max_fps = config.max_render_fps;
+    hud.max_fps = fpsReference(config.vsync, config.max_render_fps, in.display_refresh_hz);
     hud.layout = &activeHudLayout(state, reload);
     hud.spectator_layout = spectator_layout_active;
     if (spectator_layout_active) {

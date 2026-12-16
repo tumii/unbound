@@ -267,8 +267,9 @@ struct HudState {
     AppMode app_mode = AppMode::k_playing;
     suit::SuitType pending_suit_type = suit::SuitType::k_light;
     double fps = 0.0;
-    double max_fps = 240.0;  // the render-fps cap (config.max_render_fps), the
-                             // reference the fps overlay colors against
+    /// The rate the fps overlay colors against (shell::fpsReference): the display refresh
+    /// while vsync is on, else config.max_render_fps; 0 (unknown refresh) leaves it white.
+    double max_fps = 240.0;
     /// \brief The main thread's live profile (main.cpp); null when not profiled (tools).
     std::shared_ptr<profile::LiveProfile const> main_profile;
     /// \brief The build stamp's first line (app/build_stamp_text.hpp's buildStampLine), drawn by

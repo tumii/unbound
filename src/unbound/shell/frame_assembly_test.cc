@@ -206,6 +206,23 @@ TEST_F(FrameAssemblyTest, FpsIsTheFrameCountOverTheWindowOnceASecondHasPassed) {
     EXPECT_EQ(m_state.fps_window_start_ns, 2 * k_second_ns);
 }
 
+TEST_F(FrameAssemblyTest, MaxFpsIsTheRefreshUnderVsyncElseTheConfiguredCap) {
+    m_config.max_render_fps = 200.0;
+    m_in.display_refresh_hz = 144.0;
+    m_config.vsync = true;
+    begin();
+    EXPECT_EQ(assemble().hud.max_fps, 144.0);
+    m_config.vsync = false;
+    EXPECT_EQ(assemble().hud.max_fps, 200.0);
+}
+
+TEST_F(FrameAssemblyTest, MaxFpsIsZeroUnderVsyncWhenTheRefreshIsUnknown) {
+    m_config.vsync = true;
+    m_in.display_refresh_hz = 0.0;
+    begin();
+    EXPECT_EQ(assemble().hud.max_fps, 0.0);
+}
+
 TEST_F(FrameAssemblyTest, FpsDividesByTheElapsedSecondsNotByOne) {
     // From a window start at 1 s: a frame at 1.5 s (0.5 s elapsed, open), then one at 2.5 s
     // closes the window at 1.5 s elapsed with 2 frames: 2 / 1.5, not 2 / 1.

@@ -1408,6 +1408,7 @@ int main(int argc, char** argv) {
                 view->local.agent_id.value_or(unbound::k_ego_agent_id), knowledge_pov);
         };
     unbound::ui::MatchSummaryLayoutCache match_summary_layouts;
+    unbound::shell::FramePacer frame_pacer;
     while (running) {
         unbound::profile::FrameScope const main_frame;
         std::optional<unbound::profile::Scope> phase;
@@ -1708,6 +1709,10 @@ int main(int argc, char** argv) {
                                        frame_start.time_since_epoch())
                                        .count();
         if (capture_frame.has_value()) frame.sub_tick_override = capture_frame->sub_tick;
+        SDL_DisplayMode const* display_mode =
+            SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(window));
+        frame.display_refresh_hz =
+            display_mode != nullptr ? static_cast<double>(display_mode->refresh_rate) : 0.0;
         frame.levels = unbound::sampleActions(bindings, unbound::WheelNotches{});
         bool const debug_spectate_flying =
             shell.cameras.debug_spectate &&
@@ -2445,13 +2450,21 @@ int main(int argc, char** argv) {
         bool const window_shows_nothing =
             !capture_mode &&
             (SDL_GetWindowFlags(window) & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_OCCLUDED)) != 0;
-        std::int64_t const frame_wait_ns = unbound::shell::frameWaitNs(
-            unbound::shell::frameRateCap(config.max_render_fps, window_shows_nothing),
-            std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() -
-                                                                 frame_start)
-                .count());
-        if (frame_wait_ns > 0) {
-            SDL_DelayPrecise(static_cast<Uint64>(frame_wait_ns));
+        // ISSUE 26-12-16-01 Capture mode runs uncapped when the config has vsync on
+        std::optional<double> const frame_cap =
+            unbound::shell::frameRateCap(config.max_render_fps, config.vsync, window_shows_nothing);
+        if (frame_cap.has_value()) {
+            std::int64_t const deadline_ns = unbound::shell::frameDeadlineNs(
+                &frame_pacer, *frame_cap,
+                std::chrono::duration_cast<std::chrono::nanoseconds>(frame_start.time_since_epoch())
+                    .count());
+            std::int64_t const wait_ns =
+                deadline_ns - std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                  std::chrono::steady_clock::now().time_since_epoch())
+                                  .count();
+            if (wait_ns > 0) SDL_DelayPrecise(static_cast<Uint64>(wait_ns));
+        } else {
+            frame_pacer = unbound::shell::FramePacer{};
         }
     }
 
