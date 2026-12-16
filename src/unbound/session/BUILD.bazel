@@ -1117,6 +1117,17 @@ cc_test(
     ],
 )
 
+# The dedicated server's per-window network summary line.
+cc_library(
+    name = "net_stats",
+    srcs = ["net_stats.cpp"],
+    hdrs = ["net_stats.hpp"],
+    deps = [
+        "//src/unbound/server:game_host",
+        "//unbound/common:game_version",
+    ],
+)
+
 # The dedicated server's tick-load window: work time, overruns and backlog per 1000 ticks.
 cc_library(
     name = "tick_load",
