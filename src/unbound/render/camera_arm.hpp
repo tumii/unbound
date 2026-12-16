@@ -6,6 +6,7 @@
 
 #include "src/unbound/render/camera3d.hpp"
 #include "src/unbound/world/structure_bounds.hpp"
+#include "src/unbound/world/structure_frame.hpp"
 #include "unbound/structure/structure_primitive.hpp"
 
 // Camera placement against the map's solid volume. resolveCameraBoom places
@@ -75,9 +76,17 @@ struct SpringArmResult {
 [[nodiscard]] bool cameraPointClear(GameMap const& map, Vec3 const& p, double clearance_mm);
 
 /// \brief A structure of the map a camera test may meet, with its `structureBounds`.
+/// \detail `tilted_box` is true iff `structure->kind == StructureKind::k_box`,
+///   `structureTilted(*structure)` and `!boxIsTapered(*structure)`; then `axes` equals
+///   `structureAxes(*structure)` exactly (each component), and a camera point test against this
+///   obstacle uses those axes instead of recomputing them, with the arithmetic of
+///   `structureLocalPoint` and the untapered branch of the box test, so it answers exactly as
+///   `structureContainsPoint` does. When `tilted_box` is false, `axes` is unspecified.
 struct CameraObstacle {
     StructurePrimitive const* structure = nullptr;
     StructureBounds bounds;
+    StructureAxes axes{};
+    bool tilted_box = false;
 };
 
 /// \brief Every structure a `cameraPointClear` test with `clearance_mm` or less can meet for a
@@ -87,7 +96,7 @@ struct CameraObstacle {
 /// \pre `map.structure_grid` was built over `map.structures` as they are now, or does not cover
 ///   their count (then every structure is visited); `lo <= hi` on each axis.
 /// \detail Gathering once lets a caller test many points of one box without visiting the map's
-///   structures per point. Pure.
+///   structures per point. Every obstacle's `tilted_box` and `axes` follow CameraObstacle. Pure.
 [[nodiscard]] std::vector<CameraObstacle> cameraObstacles(GameMap const& map, Vec3 const& lo,
                                                           Vec3 const& hi, double clearance_mm);
 

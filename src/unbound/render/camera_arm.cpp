@@ -8,9 +8,11 @@
 #include <limits>
 #include <vector>
 
+#include "src/unbound/world/box_section.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/structure_bounds.hpp"
 #include "src/unbound/world/structure_contains.hpp"
+#include "src/unbound/world/structure_frame.hpp"
 #include "src/unbound/world/structure_grid.hpp"
 #include "src/unbound/world/volume_sample.hpp"
 
@@ -84,7 +86,12 @@ std::vector<CameraObstacle> boomObstacles(GameMap const& map, Vec3 const& lo, Ve
             b.max_mm.z + pad_mm < lo.z || b.min_mm.z - pad_mm > hi.z) {
             return;
         }
-        out.push_back({&s, b});
+        CameraObstacle o{&s, b};
+        if (s.kind == StructureKind::k_box && structureTilted(s) && !boxIsTapered(s)) {
+            o.axes = structureAxes(s);
+            o.tilted_box = true;
+        }
+        out.push_back(o);
     };
     if (!structureGridCovers(map.structure_grid, map.structures.size())) {
         for (StructurePrimitive const& s : map.structures) keep(s);
