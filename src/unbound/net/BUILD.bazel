@@ -252,9 +252,6 @@ cc_test(
     ],
 )
 
-# The real transport: a non-blocking UDP socket behind the same Channel
-# interface. Kept in the same target as the loopback so callers depend on one
-# "net" library regardless of which Channel they wire up.
 # Smoke: a retrying (address, port) across two admission windows; waits one window out.
 cc_test(
     name = "udp_admission_smoke_test",
@@ -274,6 +271,9 @@ cc_test(
     ],
 )
 
+# The real transport: a non-blocking UDP socket behind the same Channel
+# interface. Kept in the same target as the loopback so callers depend on one
+# "net" library regardless of which Channel they wire up.
 cc_test(
     name = "udp_channel_test",
     srcs = ["udp_channel_test.cc"],

@@ -152,7 +152,9 @@ class UdpChannel : public Channel {
     /// \detail The line prints for the first admission of a pair's k_admission_window only; later
     ///   admissions in the same window print nothing. When that pair's previous window ended with
     ///   admissions dropped by the limit, "[net] a.b.c.d:port: <n> joins dropped by the rate
-    ///   limit" prints first.
+    ///   limit" prints first, <n> being exactly that previous window's drop count. A pair whose
+    ///   expired window was evicted to make room in the full table (k_admission_limit_entries)
+    ///   prints no drop line; its drops still count in admissionDrops().
     void setLogNewPeers(bool on) { m_log_new_peers = on; }
 
     /// \brief Client side (connectTo): whether receive() consumes a token challenge from the peer.
