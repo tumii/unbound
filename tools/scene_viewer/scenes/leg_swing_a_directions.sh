@@ -7,9 +7,10 @@
 # - up_forward (side view): jet, up and forward from 0 ms, sampled at 400 and 800 ms. Correct: the
 #   straight legs trail down and back, lined up with the flame. Wrong: knees bent; feet forward
 #   while the flame goes back.
-# - flat_right (front view): jet and right from 0 ms, sampled at 400 ms. Correct: the straight legs
-#   out to the suit's left, about 35 degrees while the flame leans further (the side limit; the
-#   upper thighs may touch). Wrong: legs flung horizontal, splits.
+# - flat_right (front view): jet and right from 0 ms, sampled at 400 ms. Correct: the body rolls
+#   about 10 degrees toward the key, the straight legs out to the suit's left, about 35 degrees from
+#   the body (the side limit), about 45 from vertical when hovering, along the flame (the upper
+#   thighs may touch). Wrong: legs flung horizontal, splits.
 # - flat_forward (side view): jet and forward, no up, sampled at 400 ms. Correct: the legs back
 #   about 55 degrees from the body. Wrong: legs flung horizontal.
 # - up_back (side view): jet, up and back, sampled at 400 ms. Correct: the straight legs down and
