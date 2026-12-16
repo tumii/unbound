@@ -1,0 +1,8 @@
+# Arx novena 12-15 20:44, tumi 6 throws the flag at 3606870, it hangs 3.66 s, Busch 7 catches it at 3610530 and captures at 3612690.
+# Behind tumi for the throw, then Busch's first person for the catch and the capture.
+follow @3605400 6 eye 0,-5000,1800 at 0,8000,0 fov 75
+speed  @3606570 40 ramp 200
+speed  @3607300 100 ramp 300
+pov    @3607250 7
+speed  @3610130 40 ramp 200
+speed  @3610900 100 ramp 300

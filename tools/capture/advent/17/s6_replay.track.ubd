@@ -1,0 +1,4 @@
+# Instant replay of s6: the bullet cam on Busch 2's mortar shell at half speed, then a fixed camera on tumi 1 from the shell's incoming side through the blast.
+speed @662840 50
+chase @662840 2 eye 0,-3000,800 at 0,4000,0 fov 70
+pose  @663530 eye 54500,129400,19000 at 68600,103000,9000 fov 70
