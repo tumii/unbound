@@ -1,0 +1,8 @@
+# Arx novena 12-15 20:44, Busch 7's disc on Katar 5's flight from 50.8 m: fire 2545490, round end 2545850, Katar last 2545840.
+# First person to the fire, the bullet cam on the disc, then behind and above the shooter.
+pov    @2543600 7
+speed  @2545190 40 ramp 200
+chase  @2545510 7 eye 0,-2500,600 at 0,4000,0 fov 70
+speed  @2545550 25 ramp 200
+follow @2545840 7 eye 0,-4000,1500 at 0,12000,0 fov 70
+speed  @2545850 100 ramp 300

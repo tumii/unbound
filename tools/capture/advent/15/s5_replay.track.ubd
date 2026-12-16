@@ -1,0 +1,3 @@
+# Instant replay of the arx novena kill trade: an orbit round imot 8 at 25 %, tumi's impaler round arriving.
+speed @2875400 25
+orbit @2875400 8 radius 8000 height 2000 rate 60 phase 90 fov 70
