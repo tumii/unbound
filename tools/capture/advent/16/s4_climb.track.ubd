@@ -1,0 +1,8 @@
+# Dangerous crossing 12-15 22:06, imot 8 climbs with three rubber grenade bounces: kicks 131300, 141950 and 158750, last apex about 658 m at 172000.
+# An orbit on imot; each bounce at 100 %, the climbs and falls between them at 400 %.
+orbit @129700 8 radius 12000 height 4000 rate 10 fov 75
+speed @131600 400 ramp 300
+speed @140480 100 ramp 300
+speed @142250 400 ramp 300
+speed @157350 100 ramp 300
+speed @159050 400 ramp 300

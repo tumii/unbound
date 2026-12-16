@@ -1,0 +1,9 @@
+# Drop 12-15 20:27, imot 4 at 33.5 m/s discs tumi 1 from 82.2 m: fire 353270, round end 353950, tumi last 353940.
+# First person to the fire, the bullet cam on the disc, then behind and above the shooter.
+pov    @351000 4
+speed  @352970 30 ramp 200
+chase  @353290 4 eye 0,-2500,600 at 0,4000,0 fov 70
+speed  @353300 100 ramp 200
+speed  @353600 25 ramp 200
+follow @353940 4 eye 0,-4000,1500 at 0,12000,0 fov 70
+speed  @353950 100 ramp 300
