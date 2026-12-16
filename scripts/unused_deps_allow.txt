@@ -119,3 +119,4 @@
 //src/unbound/app:leg_swing_smoke_test -> //src/unbound/physics:sim  # link: stepWorld
 //src/unbound/sync:spawn_keys_smoke_test -> //src/unbound/physics:sim  # link: stepWorld, which its :types headers declare, is defined in :sim
 //src/unbound/physics:blast_push_smoke_test -> //src/unbound/physics:sim  # link: stepWorld is declared in :types headers and defined in :sim; stepWorld in the smoke test
+//src/unbound/physics:structure_floor_slide_smoke_test -> //src/unbound/physics:sim  # link: stepWorld, declared in :types' world_state.hpp, is defined in :sim
