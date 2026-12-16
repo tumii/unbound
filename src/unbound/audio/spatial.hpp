@@ -26,19 +26,34 @@ struct StereoGain {
 inline constexpr double k_sound_near_mm = 3'000.0;
 /// \brief Full-gain radius of an explosion's distance curve, mm.
 inline constexpr double k_explosion_near_mm = 10'000.0;
+/// \brief Distance, mm, from which a source pans by its full bearing; nearer sources pan by
+///   distance / k_pan_full_mm of it.
+inline constexpr double k_pan_full_mm = 3'000.0;
+/// \brief The largest pan of the listener's own jet loop.
+inline constexpr double k_own_jet_pan_max = 0.5;
 
 /// \brief Distance attenuation + stereo pan of `source` heard from `listener` (reads its
 ///   position and facing_yaw only).
 /// \detail Gain is an inverse-distance curve with a near-clamp (1 within `near_mm`, near_mm / d
 ///   beyond) times a linear taper to exactly 0 at 150 m over its last 40 m (nothing pops at the
 ///   cutoff); 0 at and beyond 150 m whatever `near_mm`. Pan is the source bearing projected onto
-///   the listener's right vector (+1 right, -1 left, 0 straight ahead/behind/above). Pure and
+///   the listener's right vector (+1 right, -1 left, 0 straight ahead/behind/above), multiplied by
+///   min(1, distance / k_pan_full_mm) with the 3D distance: a source at the listener pans 0, one
+///   at k_pan_full_mm or farther by its full bearing; `near_mm` does not change the pan. Pure and
 ///   total (a source coincident with the listener gives gain 1, pan 0). Gain is non-decreasing in
 ///   `near_mm` at every distance.
 /// \pre near_mm > 0.
 /// \todo ISSUE 26-07-09-03 Sound design follow-ups: samples and occlusion
 [[nodiscard]] Spatialization spatialize(ListenerPose const& listener, SoundVec3 const& source,
                                         double near_mm = k_sound_near_mm);
+
+/// \brief The pan of the listener's own jet loop: the exhaust (-thrust_dir) projected onto the
+///   listener's right vector (sin facing_yaw, -cos facing_yaw), times k_own_jet_pan_max,
+///   clamped to [-k_own_jet_pan_max, k_own_jet_pan_max].
+/// \detail Thrust to the listener's left (exhaust right) pans right (> 0); thrust straight up,
+///   forward, back or zero pans 0; the horizontal part is not renormalised, so a thrust tilted
+///   up pans by its horizontal share. Reads listener.facing_yaw only. Pure.
+[[nodiscard]] double ownJetPan(ListenerPose const& listener, SoundVec3 const& thrust_dir);
 
 /// \brief The full-gain radius a one-shot of `kind` is placed with: k_explosion_near_mm for
 ///   k_explosion, k_sound_near_mm for every other kind. Pure.
