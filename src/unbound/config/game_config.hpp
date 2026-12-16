@@ -78,9 +78,10 @@ struct GameConfig {
     // (third-person mouselook, free heading) or "first" (first-person eye view,
     // free heading). Any other value warns and keeps the default. CLIENT
     // presentation, toggled live via bind_toggle_view / bind_toggle_slice_view
-    // below. "third"/"first" additionally require render_mode = 3d AND local
-    // (non-networked) play -- otherwise the app ignores it with a printed
-    // reason.
+    // below. "third"/"first" require render_mode = 3d (otherwise the
+    // view stays side with a printed reason); in a joined session they apply
+    // once the server announces a free heading, and a clamped session stays in
+    // the side view.
     std::string view_mode = "side";
     // How suits are drawn: "body" (the primitive body: head, torso, backpack, two-segment arms
     // and legs), "capsule" (the low-fidelity option: the collision capsule) or "mesh" (the
