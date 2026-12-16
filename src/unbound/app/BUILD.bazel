@@ -1152,6 +1152,17 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "window_mode_apply_test",
+    srcs = ["window_mode_apply_test.cc"],
+    deps = [
+        ":window_mode_apply",
+        "//src/unbound/config:window_mode",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The app shell: SDL/ImGui window, input sampling, event loop, and the
 # per-frame FrameScene it hands to the abstract render:api Renderer. It names
 # ONLY the interface (render:api) + the select()ed concrete backend(s) -- never
