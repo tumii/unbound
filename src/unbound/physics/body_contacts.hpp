@@ -75,17 +75,39 @@ struct BodyContacts {
 ///   assist, friction, drag) contributes.
 ///   Structure ledges (step 4): every structure contact is classified by classifyLedgeContact
 ///   (step_up.hpp) against `volume`, with base feet = the pose the contacts were found at (the
-///   hit pose of a mid-sweep hit, else the end pose) with z raised to max(that z, start_feet.z).
-///   A mid-sweep hit (sweptStructureContacts `hit_t > 0`) whose contacts are all k_step, and for
-///   which `steppedSweepLift(solids, start_feet, integrated feet, volume)` has a value, keeps the
-///   whole move (no stop at the hit), lifts the feet by that value and resolves a contact along
-///   (0, 0, 1) when it is > 0. Otherwise the body stops at the hit pose (or stays at the end pose
-///   when it overlapped at the start) and the contacts resolve in `solids` order by kind:
+///   hit pose, else the end pose) with z raised to max(that z, the sweep's start z). The first
+///   sweep runs from `start_feet` to the integrated feet; at most one more sweep follows a
+///   mid-sweep floor slide (b), and every start touch (b) sweeps again without counting.
+///   Terms: a sweep's hit pose is `sweep start + (sweep end - sweep start) * hit_t`, with
+///   `hit_t` from sweptStructureContacts (0 when the capsule touches a solid at the sweep's
+///   start). A floor face is a k_face contact with `normal.z >= k_walk_support_cos`. A set of
+///   contacts is floor-only when each is k_step or a floor face and at least one is a floor face.
+///   A sweep whose contacts at `hit_t == 0` are floor-only and whose floor faces all belong to
+///   convex solids (box, wedge, frustum, sphere, capsule; not arc or bend) is a start touch, not
+///   an overlap; any other contact at `hit_t == 0` is an overlap.
+///   (a) A mid-sweep hit (`hit_t > 0`) whose contacts are all k_step, and for which
+///   `steppedSweepLift(solids, sweep start, sweep end, volume)` has a value, keeps the whole move
+///   (no stop at the hit), lifts the feet by that value and resolves a contact along (0, 0, 1)
+///   when it is > 0.
+///   (b) Floor slide: a start touch, or a floor-only mid-sweep hit that is not (a) on the first
+///   mid-sweep slide of the tick, does not stop the body. From the hit pose, each k_face contact
+///   in contact order pushes the feet along its normal by its penetration and resolves along
+///   that normal; the rest of the move, `(1 - hit_t)` of it, loses its component into each of
+///   those normals (only where `dot(rest, normal) < 0`). The next sweep runs from the pushed pose
+///   over that rest and no longer tests the convex solids of those k_face contacts (a body
+///   moving along or away from a convex solid's face cannot enter it); a later mid-sweep hit
+///   follows (a), (b) when no mid-sweep slide happened yet, else (c). So a body pressed onto or
+///   resting on a walkable top keeps its whole move along it, at any speed and for every suit,
+///   while a wall, a too-high edge or a steeper face met later in the same tick still stops it
+///   and a step met later still lifts it.
+///   (c) Otherwise the body stops at the hit pose (or, after an overlap, stays at the end pose
+///   and takes the contacts queryStructureContacts finds there) and the contacts resolve in
+///   `solids` order by kind:
 ///   k_face pushes along the contact normal by its penetration and resolves along that normal;
 ///   k_wall pushes along the unit horizontal part `out` of the normal by
 ///   `wallSeparation(solid, feet, volume, out)` and resolves along `out`; k_step is deferred.
 ///   After them, when any k_step contact was seen, the feet are lifted by
-///   `stepLift(solids, feet, volume, k_step_height_mm + max(start_feet.z - feet.z, 0))` with a
+///   `stepLift(solids, feet, volume, k_step_height_mm + max(sweep start z - feet.z, 0))` with a
 ///   contact along (0, 0, 1) when the lift is > 0; when stepLift gives std::nullopt (no
 ///   headroom), every k_step contact resolves as a k_wall instead. A step contact's response is
 ///   `resolveContactVelocity(velocity, (0, 0, 1), k_impact_bounce_fraction)`: a body moving down

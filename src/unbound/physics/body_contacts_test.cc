@@ -12,6 +12,7 @@
 
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/rubber_patch.hpp"
+#include "src/unbound/physics/step_up.hpp"
 #include "src/unbound/physics/volume_contact.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/map_data.hpp"
@@ -361,6 +362,297 @@ TEST(BodyContactsTest, EndContactIsTheEndColumnClassifiedAtStartZAndStartFace) {
     ASSERT_EQ(expected.ceiling.has_value(), r.end_contact.ceiling.has_value());
     if (expected.ceiling) {
         EXPECT_QUANTITY_EQ(expected.ceiling->height_mm, r.end_contact.ceiling->height_mm);
+    }
+}
+
+// --- structure floor slide: a body pressed onto a walkable structure top keeps its move ---
+
+constexpr suit::SuitType k_all_suits[] = {suit::SuitType::k_light, suit::SuitType::k_medium,
+                                          suit::SuitType::k_heavy};
+constexpr double k_top_mm = 1000.0;
+constexpr double k_press_ms = 0.1;  // about one tick of gravity
+constexpr double k_slide_tol_mm = 1.0;
+
+double tickMm(double v_ms) { return v_ms * k_physics_tick.numerical_value_in(s) * 1000.0; }
+double msForTickMm(double d_mm) { return d_mm / 1000.0 / k_physics_tick.numerical_value_in(s); }
+double radiusOf(suit::SuitType t) { return suitCapsule(t).radiusMm().numerical_value_in(mm); }
+
+BodyContacts resolveSuit(suit::SuitType t, GameMap const& map, Vec3<Length> const& feet,
+                         Vec3<Speed> const& v, std::span<StructurePrimitive const> solids) {
+    Capsule const c = suitCapsule(t);
+    std::optional<FaceId> const face =
+        classifyVolumeContact(map, FootprintDisc{feet.x.in(mm), feet.y.in(mm), c.radiusMm()},
+                              feet.z.in(mm))
+            .face;
+    return resolveBodyContacts(feet, v, c, k_mass, face, now(), map, freeHeading(), solids, {});
+}
+
+// A box on the floor whose top is at `top_mm`, spanning x = [x0, x1], y = [-3000, 3000].
+StructurePrimitive boxTop(double x0_mm, double x1_mm, double top_mm) {
+    StructurePrimitive b;
+    b.kind = StructureKind::k_box;
+    b.half_x_mm = (x1_mm - x0_mm) / 2.0;
+    b.half_y_mm = 3000.0;
+    b.half_z_mm = top_mm / 2.0;
+    b.center_x_mm = (x0_mm + x1_mm) / 2.0;
+    b.center_z_mm = top_mm / 2.0;
+    return b;
+}
+
+void expectFloorSlide(suit::SuitType t, double advance_mm) {
+    SCOPED_TRACE(::testing::Message()
+                 << "suit " << static_cast<int>(t) << " advance " << advance_mm);
+    GameMap const map = flatFloor();
+    std::vector<StructurePrimitive> const solids{boxTop(-6000.0, 6000.0, k_top_mm)};
+    Vec3<Length> const start = feetMm(-2000.0, 0.0, k_top_mm);
+    double const v = msForTickMm(advance_mm);
+    BodyContacts const r = resolveSuit(t, map, start, ms(v, 0.0, -k_press_ms), solids);
+    EXPECT_QUANTITY_NEAR(start.x + advance_mm * mm, r.feet.x, k_slide_tol_mm * mm);
+    EXPECT_QUANTITY_NEAR(k_top_mm * mm, r.feet.z, k_slide_tol_mm * mm);
+    EXPECT_QUANTITY_NEAR(v * m / s, r.velocity.x, relTol(v * m / s));
+    EXPECT_GE(r.velocity.z, 0.0 * m / s);
+}
+
+TEST(BodyContactsTest, FloorSlideKeepsTheWholeMoveAtOneSubstepForEverySuit) {
+    for (suit::SuitType const t : k_all_suits) expectFloorSlide(t, radiusOf(t) / 4.0);
+}
+
+TEST(BodyContactsTest, FloorSlideKeepsTheWholeMoveAtSeveralSubstepsForEverySuit) {
+    for (suit::SuitType const t : k_all_suits) expectFloorSlide(t, 2.0 * radiusOf(t));
+}
+
+TEST(BodyContactsTest, FloorSlideKeepsTheWholeMoveEitherSideOfHalfTheRadius) {
+    for (suit::SuitType const t : k_all_suits) {
+        expectFloorSlide(t, radiusOf(t) / 2.0 - 1.0);
+        expectFloorSlide(t, radiusOf(t) / 2.0 + 1.0);
+    }
+}
+
+TEST(BodyContactsTest, FloorSlideResolvesTheFloorContactExactlyOnce) {
+    GameMap const map = flatFloor();
+    std::vector<StructurePrimitive> const solids{boxTop(-6000.0, 6000.0, k_top_mm)};
+    Vec3<Length> const start = feetMm(-2000.0, 0.0, k_top_mm);
+    double const safe = k_contact_safe_speed.numerical_value_in(m / s);
+    for (suit::SuitType const t : k_all_suits) {
+        for (double const w_ms : {k_press_ms, safe + 1.0}) {
+            SCOPED_TRACE(::testing::Message() << "suit " << static_cast<int>(t) << " w " << w_ms);
+            Speed const w = w_ms * m / s;
+            double const v = msForTickMm(2.0 * radiusOf(t));
+            BodyContacts const r = resolveSuit(t, map, start, ms(v, 0.0, -w_ms), solids);
+            EXPECT_QUANTITY_NEAR(w, r.removed_normal_speed, k_speed_tol + relTol(w));
+            double const demand = contactHitpoints(k_mass, k_impact_bounce_fraction, w);
+            EXPECT_NEAR(demand, r.impact_demand, demand * 1e-9);
+        }
+    }
+}
+
+TEST(BodyContactsTest, FloorSlideStillStopsAtAThinWallOnTheTop) {
+    GameMap const map = flatFloor();
+    for (suit::SuitType const t : {suit::SuitType::k_light, suit::SuitType::k_heavy}) {
+        for (double const gap_mm : {0.0, 0.5}) {
+            SCOPED_TRACE(::testing::Message()
+                         << "suit " << static_cast<int>(t) << " gap " << gap_mm);
+            double const r_mm = radiusOf(t);
+            double const near_face = r_mm + 100.0;
+            StructurePrimitive wall;
+            wall.kind = StructureKind::k_box;
+            wall.half_x_mm = 25.0;
+            wall.half_y_mm = 3000.0;
+            wall.half_z_mm = 1000.0;
+            wall.center_x_mm = near_face + wall.half_x_mm;
+            wall.center_z_mm = k_top_mm + wall.half_z_mm;
+            ASSERT_GT(2.0 * wall.half_z_mm, k_step_height_mm);
+            std::vector<StructurePrimitive> const solids{boxTop(-6000.0, 6000.0, k_top_mm), wall};
+            Vec3<Length> const start = feetMm(0.0, 0.0, k_top_mm + gap_mm);
+            // At ski speed or faster: the free move carries the axis past the wall's far face.
+            double const v =
+                std::max(k_ski_speed_ms, msForTickMm(near_face + 2.0 * wall.half_x_mm + 100.0));
+            BodyContacts const r = resolveSuit(t, map, start, ms(v, 0.0, -k_press_ms), solids);
+            EXPECT_LE(xyMm(r.feet, 0) + r_mm, near_face + 1e-3);
+            EXPECT_LE(r.velocity.x, k_speed_tol);
+        }
+    }
+}
+
+TEST(BodyContactsTest, FloorSlideStillLiftsOntoAStepOnTheTop) {
+    GameMap const map = flatFloor();
+    double const high_top = k_top_mm + k_step_height_mm / 2.0;
+    for (suit::SuitType const t : k_all_suits) {
+        SCOPED_TRACE(::testing::Message() << "suit " << static_cast<int>(t));
+        double const r_mm = radiusOf(t);
+        double const near_face = r_mm + 50.0;
+        std::vector<StructurePrimitive> const solids{boxTop(-6000.0, 6000.0, k_top_mm),
+                                                     boxTop(near_face, 6000.0, high_top)};
+        for (double const gap_mm : {0.0, 0.5}) {
+            SCOPED_TRACE(::testing::Message() << "gap " << gap_mm);
+            Vec3<Length> const start = feetMm(0.0, 0.0, k_top_mm + gap_mm);
+            double const v = msForTickMm(near_face + 2.0 * r_mm);
+            BodyContacts const r = resolveSuit(t, map, start, ms(v, 0.0, -k_press_ms), solids);
+            EXPECT_QUANTITY_NEAR(high_top * mm, r.feet.z, k_slide_tol_mm * mm);
+            EXPECT_QUANTITY_NEAR(v * m / s, r.velocity.x, relTol(v * m / s));
+            EXPECT_GT(r.step_lift, 0.0 * mm);
+        }
+    }
+}
+
+TEST(BodyContactsTest, StartTouchOnAConvexNonBoxTopSlides) {
+    GameMap const map = flatFloor();
+    StructurePrimitive drum;
+    drum.kind = StructureKind::k_frustum;
+    drum.radius_mm = 5000.0;
+    drum.top_radius_mm = 5000.0;
+    drum.half_z_mm = k_top_mm / 2.0;
+    drum.center_z_mm = k_top_mm / 2.0;
+    std::vector<StructurePrimitive> const solids{drum};
+    for (suit::SuitType const t : k_all_suits) {
+        SCOPED_TRACE(::testing::Message() << "suit " << static_cast<int>(t));
+        Vec3<Length> const start = feetMm(-2000.0, 0.0, k_top_mm);
+        double const advance = 2.0 * radiusOf(t);
+        double const v = msForTickMm(advance);
+        BodyContacts const r = resolveSuit(t, map, start, ms(v, 0.0, -k_press_ms), solids);
+        EXPECT_QUANTITY_NEAR(start.x + advance * mm, r.feet.x, k_slide_tol_mm * mm);
+        EXPECT_QUANTITY_NEAR(k_top_mm * mm, r.feet.z, k_slide_tol_mm * mm);
+        EXPECT_QUANTITY_NEAR(v * m / s, r.velocity.x, relTol(v * m / s));
+    }
+}
+
+TEST(BodyContactsTest, FloorSlideCrossesAFlushSeamBetweenTwoTops) {
+    GameMap const map = flatFloor();
+    for (suit::SuitType const t : k_all_suits) {
+        SCOPED_TRACE(::testing::Message() << "suit " << static_cast<int>(t));
+        double const r_mm = radiusOf(t);
+        double const seam = r_mm;
+        std::vector<StructurePrimitive> const solids{boxTop(-6000.0, seam, k_top_mm),
+                                                     boxTop(seam, 6000.0, k_top_mm)};
+        Vec3<Length> const start = feetMm(0.0, 0.0, k_top_mm);
+        double const advance = 4.0 * r_mm;
+        double const v = msForTickMm(advance);
+        BodyContacts const r = resolveSuit(t, map, start, ms(v, 0.0, -k_press_ms), solids);
+        EXPECT_QUANTITY_NEAR(advance * mm, r.feet.x, k_slide_tol_mm * mm);
+        EXPECT_QUANTITY_NEAR(k_top_mm * mm, r.feet.z, k_slide_tol_mm * mm);
+        EXPECT_QUANTITY_NEAR(v * m / s, r.velocity.x, relTol(v * m / s));
+    }
+}
+
+TEST(BodyContactsTest, StartTouchOnAWallIsAnOverlapThatTakesTheEndPose) {
+    GameMap const map = flatFloor();
+    for (suit::SuitType const t : k_all_suits) {
+        SCOPED_TRACE(::testing::Message() << "suit " << static_cast<int>(t));
+        double const r_mm = radiusOf(t);
+        StructurePrimitive wall;
+        wall.kind = StructureKind::k_box;
+        wall.half_x_mm = 6000.0;
+        wall.half_y_mm = 500.0;
+        wall.half_z_mm = 3000.0;
+        wall.center_y_mm = r_mm + wall.half_y_mm;  // -y face touches the capsule at the start
+        wall.center_z_mm = 3000.0;
+        std::vector<StructurePrimitive> const solids{wall};
+        Vec3<Length> const start = feetMm(0.0, 0.0, 1000.0);
+        double const advance = 2.0 * r_mm;
+        BodyContacts const r =
+            resolveSuit(t, map, start, ms(msForTickMm(advance), 0.0, 0.0), solids);
+        // Not stopped at the start pose (hit_t == 0): the end pose along the wall is kept.
+        EXPECT_QUANTITY_NEAR(advance * mm, r.feet.x, k_slide_tol_mm * mm);
+        EXPECT_LE(xyMm(r.feet, 1), 1e-3);  // not pushed into the wall
+    }
+}
+
+TEST(BodyContactsTest, StartTouchOnAnArcFloorIsAnOverlapThatTakesTheEndPose) {
+    GameMap const map = flatFloor();
+    double const axis_z = 6000.0;
+    double const ride = 5000.0;
+    StructurePrimitive pipe;
+    pipe.kind = StructureKind::k_arc;
+    pipe.radius_mm = ride;
+    pipe.thickness_mm = 300.0;
+    pipe.sweep_start_rad = -0.5;
+    pipe.sweep_rad = 1.0;
+    pipe.length_mm = 12000.0;
+    pipe.arc_concave = true;
+    pipe.center_z_mm = axis_z;
+    std::vector<StructurePrimitive> const solids{pipe};
+    double const bottom = axis_z - ride;
+    for (suit::SuitType const t : k_all_suits) {
+        SCOPED_TRACE(::testing::Message() << "suit " << static_cast<int>(t));
+        // Along the extrusion axis (local y) the ride surface is flat, so the end pose is the
+        // free move, resting on the bottom line.
+        Vec3<Length> const start = feetMm(0.0, -2000.0, bottom);
+        double const advance = 2.0 * radiusOf(t);
+        double const v = msForTickMm(advance);
+        BodyContacts const r = resolveSuit(t, map, start, ms(0.0, v, -k_press_ms), solids);
+        EXPECT_QUANTITY_NEAR(start.y + advance * mm, r.feet.y, k_slide_tol_mm * mm);
+        EXPECT_QUANTITY_NEAR(bottom * mm, r.feet.z, k_slide_tol_mm * mm);
+        EXPECT_QUANTITY_NEAR(v * m / s, r.velocity.y, relTol(v * m / s));
+    }
+}
+
+// A wedge on the floor over x = [-hx, hx] whose top rises along +x from z = 0 to 2 * hz.
+StructurePrimitive rampWedge(double hx_mm, double hz_mm) {
+    StructurePrimitive w;
+    w.kind = StructureKind::k_wedge;
+    w.half_x_mm = hx_mm;
+    w.half_y_mm = 3000.0;
+    w.half_z_mm = hz_mm;
+    w.center_z_mm = hz_mm;
+    return w;
+}
+
+TEST(BodyContactsTest, FloorSlideKeepsTheMoveDownAWalkableStructureSlope) {
+    GameMap const map = flatFloor();
+    double const hx = 4000.0;
+    double const hz = 1000.0;
+    double const slope = hz / hx;  // dz/dx of the face
+    double const len = std::sqrt(1.0 + slope * slope);
+    double const nx = -slope / len;
+    double const nz = 1.0 / len;
+    ASSERT_GE(nz, k_walk_support_cos) << "setup: the face must be walkable";
+    std::vector<StructurePrimitive> const solids{rampWedge(hx, hz)};
+    auto const face_z = [&](double x) { return hz + slope * x; };
+    for (suit::SuitType const t : k_all_suits) {
+        SCOPED_TRACE(::testing::Message() << "suit " << static_cast<int>(t));
+        double const r_mm = radiusOf(t);
+        // The capsule's bottom sphere tangent to the face: feet sit r(1/nz - 1) above it.
+        double const rest = r_mm * (1.0 / nz - 1.0);
+        double const x0 = 2000.0;
+        Vec3<Length> const start = feetMm(x0, 0.0, face_z(x0) + rest);
+        double const speed = msForTickMm(2.0 * r_mm);
+        // Down the slope (-x), plus a small press into the face.
+        double const vx = -speed / len - k_press_ms * nx;
+        double const vz = -speed * slope / len - k_press_ms * nz;
+        BodyContacts const r = resolveSuit(t, map, start, ms(vx, 0.0, vz), solids);
+        double const free_advance = tickMm(speed / len);
+        double const advance = x0 - xyMm(r.feet, 0);
+        EXPECT_GE(advance, 0.99 * free_advance);
+        EXPECT_NEAR(face_z(xyMm(r.feet, 0)) + rest, r.feet.z.numerical_value_in(mm),
+                    k_slide_tol_mm);
+    }
+}
+
+TEST(BodyContactsTest, ASteepStructureFaceHitMidSweepStillStopsTheBody) {
+    GameMap const map = flatFloor();
+    double const hx = 1000.0;
+    double const hz = 2000.0;
+    double const slope = hz / hx;
+    double const len = std::sqrt(1.0 + slope * slope);
+    ASSERT_LT(1.0 / len, k_walk_support_cos) << "setup: the face must not be walkable";
+    std::vector<StructurePrimitive> const solids{rampWedge(hx, hz)};
+    double const feet_z = 1000.0;
+    for (suit::SuitType const t : k_all_suits) {
+        SCOPED_TRACE(::testing::Message() << "suit " << static_cast<int>(t));
+        double const r_mm = radiusOf(t);
+        // The axis' lowest point first touches the face at this feet x.
+        double const hit_x = -hx + (feet_z + r_mm - r_mm * len) / slope;
+        double const x0 = hit_x - 100.0;
+        double const free_end = x0 + 4.0 * r_mm;
+        Vec3<Length> const start = feetMm(x0, 0.0, feet_z);
+        BodyContacts const r =
+            resolveSuit(t, map, start, ms(msForTickMm(free_end - x0), 0.0, 0.0), solids);
+        // The sweep's hit pose is not promised to the millimetre, so the stop is asserted as a
+        // loss of at least half the travel past the first touch, against the full move a floor
+        // slide would keep.
+        double const advance = xyMm(r.feet, 0) - x0;
+        EXPECT_LE(advance, (free_end - x0) - (free_end - hit_x) / 2.0);
+        EXPECT_LE(r.velocity.x, msForTickMm(free_end - x0) * m / s * (1.0 / len) + k_speed_tol);
     }
 }
 

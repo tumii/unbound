@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <optional>
+#include <span>
 #include <vector>
 
 #include "src/unbound/physics/collision.hpp"
@@ -147,7 +148,8 @@ NearestSurface nearestStructureSurface(std::span<StructurePrimitive const> solid
 
 std::vector<SurfaceContact> sweptStructureContacts(
     SolidSet solids, Vec3<Length> const& bottom_start, Vec3<Length> const& top_start,
-    Vec3<Length> const& bottom_end, Vec3<Length> const& top_end, Length radius, double* hit_t) {
+    Vec3<Length> const& bottom_end, Vec3<Length> const& top_end, Length radius, double* hit_t,
+    std::span<std::size_t const> skipped) {
     if (solids.empty()) return {};
 
     // One broad phase for the whole sweep. Each sample's body sphere has its centre on the segment
@@ -184,6 +186,7 @@ std::vector<SurfaceContact> sweptStructureContacts(
     Vec3<double> const seg = c1 - c0;
     double const seg_len_sq = dot(seg, seg);
     forEachSolidCandidate(solids, hull, [&](std::size_t i) {
+        if (std::ranges::find(skipped, i) != skipped.end()) return;
         BoundingSphere const bound = boundingSphere(solids[i]);
         Vec3<double> const p{bound.center.x.numerical_value_in(mm),
                              bound.center.y.numerical_value_in(mm),

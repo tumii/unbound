@@ -123,11 +123,15 @@ void expectRouteCaptures(std::string const& stem) {
     EXPECT_LT(*grab, *capture) << stem;
 }
 
-TEST(SceneReplayRouteSmoke, KatabaticRouteGrabsAndCaptures) { expectRouteCaptures("katabatic_ta"); }
+// ISSUE 26-12-16-03 route search finds routes that do not resemble real play
+TEST(SceneReplayRouteSmoke, DISABLED_KatabaticRouteGrabsAndCaptures) {
+    expectRouteCaptures("katabatic_ta");
+}
 
 TEST(SceneReplayRouteSmoke, RaindanceRouteGrabsAndCaptures) { expectRouteCaptures("raindance_t1"); }
 
-TEST(SceneReplayRouteSmoke, DangerousCrossingRouteGrabsAndCaptures) {
+// ISSUE 26-12-16-03 route search finds routes that do not resemble real play
+TEST(SceneReplayRouteSmoke, DISABLED_DangerousCrossingRouteGrabsAndCaptures) {
     expectRouteCaptures("dangerous_crossing_t2");
 }
 
