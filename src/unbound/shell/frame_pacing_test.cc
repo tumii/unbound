@@ -64,7 +64,45 @@ TEST(FramePacingTest, ANonFiniteCapCountsAsTheTopBound) {
     }
 }
 
-}  // namespace
+// Runs `frames` frames of `work_ns` each, sleeping until the deadline plus `overshoot_ns` when the
+// deadline lies ahead of the end of the work, and returns the mean start-to-start time in ns.
+double meanFramePeriodNs(double cap, std::int64_t work_ns, std::int64_t overshoot_ns, int frames) {
+    FramePacer pacer;
+    std::int64_t const first = 1'000'000;
+    std::int64_t start = first;
+    for (int i = 0; i < frames; ++i) {
+        std::int64_t const deadline = frameDeadlineNs(&pacer, cap, start);
+        std::int64_t const work_end = start + work_ns;
+        start = deadline > work_end ? deadline + overshoot_ns : work_end;
+    }
+    return static_cast<double>(start - first) / frames;
+}
+
+TEST(FramePacingTest, TheMeanPeriodEqualsThePeriodWhenWorkPlusOvershootFits) {
+    for (double const cap : {60.0, 240.0, 360.0}) {
+        std::int64_t const period = periodNs(cap);
+        double const mean = meanFramePeriodNs(cap, 1'000'000, 200'000, 1000);
+        // One frame's overshoot spread over the run is the only allowed slack.
+        EXPECT_NEAR(mean, static_cast<double>(period), 200'000.0 / 1000 + 1.0) << cap;
+    }
+}
+
+TEST(FramePacingTest, WorkFillingThePeriodNeitherBeatsThePeriodNorExceedsWorkPlusOvershoot) {
+    double const cap = k_max_render_fps;
+    std::int64_t const work = periodNs(cap);
+    std::int64_t const overshoot = work / 5;
+    double const mean = meanFramePeriodNs(cap, work, overshoot, 1000);
+    EXPECT_GE(mean, static_cast<double>(periodNs(cap)) - 1.0);
+    EXPECT_LE(mean, static_cast<double>(work + overshoot) + 1.0);
+}
+
+TEST(FramePacingTest, FpsReferenceIsTheRefreshUnderVsyncElseTheCap) {
+    EXPECT_EQ(fpsReference(true, 240.0, 144.0), 144.0);
+    EXPECT_EQ(fpsReference(false, 240.0, 144.0), 240.0);
+    EXPECT_EQ(fpsReference(true, 240.0, 0.0), 0.0);
+    static_assert(fpsReference(false, 60.0, 0.0) == 60.0);
+}
+
 TEST(FramePacingTest, AWindowShowingNothingPacesAtTheLowestCap) {
     for (double const cap : {k_min_render_fps, 144.0, k_max_render_fps}) {
         for (bool const vsync : {false, true}) {
@@ -75,4 +113,5 @@ TEST(FramePacingTest, AWindowShowingNothingPacesAtTheLowestCap) {
     }
 }
 
+}  // namespace
 }  // namespace unbound::shell
