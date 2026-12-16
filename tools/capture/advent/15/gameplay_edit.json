@@ -9,11 +9,11 @@
     {"file": "../../../../generated/advent/15/s4_m2.mp4", "in_ms": 1000, "out_ms": 2760, "audio": true},
     {"file": "../../../../generated/advent/15/s4_m3.mp4", "in_ms": 1000, "out_ms": 2690, "audio": true},
     {"file": "../../../../generated/advent/15/s4_tumi.mp4", "in_ms": 1000, "out_ms": 2990, "audio": true},
-    {"file": "../../../../generated/advent/15/s4_pov.mp4", "in_ms": 1000, "out_ms": 7750, "audio": true},
+    {"file": "../../../../generated/advent/15/s4_pov.mp4", "in_ms": 1000, "out_ms": 7780, "audio": true},
     {"file": "../../../../generated/advent/15/s4_cap.mp4", "in_ms": 0, "out_ms": 1960, "audio": true},
     {"file": "../../../../generated/advent/15/s5.mp4", "in_ms": 0, "out_ms": 4710, "audio": true, "xfade_ms": 200, "transition": "black"},
-    {"file": "../../../../generated/advent/15/s5_replay.mp4", "in_ms": 0, "out_ms": 3980, "audio": true},
+    {"file": "../../../../generated/advent/15/s5_replay.mp4", "in_ms": 0, "out_ms": 3990, "audio": true},
     {"file": "../../../../generated/advent/15/s6_pov.mp4", "in_ms": 0, "out_ms": 2810, "audio": true, "xfade_ms": 200, "transition": "black"},
-    {"file": "../../../../generated/advent/15/s6_tp.mp4", "in_ms": 0, "out_ms": 3410, "audio": true}
+    {"file": "../../../../generated/advent/15/s6_tp.mp4", "in_ms": 0, "out_ms": 3480, "audio": true}
   ]
 }
