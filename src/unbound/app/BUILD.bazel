@@ -866,6 +866,7 @@ cc_library(
     deps = [
         ":binding_capture",
         "//src/unbound/config",
+        "//src/unbound/config:fov_order",
         "//src/unbound/render:hud_layout",
         "//src/unbound/shell:time_scale",
         "//third_party/sdl3",
