@@ -4,8 +4,6 @@
 // UdpChannel over a whole k_admission_window and into the next one, its peer released after each
 // admission as a host does after a refusal. Waits out one admission window, hence `smoke`.
 
-#include <unistd.h>
-
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -19,6 +17,10 @@
 #include <string>
 #include <thread>
 #include <vector>
+
+#ifndef _WIN32
+#include <unistd.h>
+#endif
 
 #include "gtest/gtest.h"
 #include "src/unbound/net/udp_channel.hpp"
@@ -100,6 +102,10 @@ std::size_t occurrences(std::string const& text, std::string const& needle) {
     return n;
 }
 
+#ifndef _WIN32
+// Whether this platform can capture stdout for the log checks.
+constexpr bool k_can_capture = true;
+
 // Captures this process's stdout into a file under TEST_TMPDIR (gtest's own capture wants /tmp).
 class StdoutCapture {
    public:
@@ -136,6 +142,15 @@ class StdoutCapture {
     std::string m_path;
     int m_saved = -1;
 };
+#else
+constexpr bool k_can_capture = false;
+
+// No capture on Windows: the log checks are skipped.
+class StdoutCapture {
+   public:
+    std::string take() { return {}; }
+};
+#endif
 
 // Sends `hello` every 100 ms for `duration`, releasing admitted peers in between.
 void helloEvery100ms(UdpChannel& server, RawSocket const& raw, std::vector<std::byte> const& hello,
@@ -182,8 +197,10 @@ TEST(UdpAdmissionSmokeTest,
     EXPECT_EQ(first_admissions, UdpChannel::k_admissions_per_window);
     EXPECT_GT(first_drops, 0U);
     EXPECT_EQ(server->peerCount(), 0U);
-    EXPECT_EQ(occurrences(first_log, "first datagram"), 1U) << first_log;
-    EXPECT_EQ(occurrences(first_log, "joins dropped by the rate limit"), 0U) << first_log;
+    if (k_can_capture) {
+        EXPECT_EQ(occurrences(first_log, "first datagram"), 1U) << first_log;
+        EXPECT_EQ(occurrences(first_log, "joins dropped by the rate limit"), 0U) << first_log;
+    }
 
     // Past the window's end the pair is admitted again, k_admissions_per_window more times.
     pumpReleasing(*server, 1500);
@@ -193,10 +210,13 @@ TEST(UdpAdmissionSmokeTest,
 
     EXPECT_EQ(server->admissions(), 2 * UdpChannel::k_admissions_per_window);
     EXPECT_GT(server->admissionDrops(), first_drops);
+    if (!k_can_capture) GTEST_SKIP() << "no stdout capture on this platform: log lines unchecked";
     EXPECT_EQ(occurrences(second_log, "first datagram"), 1U) << second_log;
+    // <n> is exactly the drop count of the pair's previous window.
     std::string const port = std::to_string(raw.port());
     std::string const dropped_line = "127.0.0.1:" + port + ": " + std::to_string(first_drops) +
                                      " joins dropped by the rate limit";
+    EXPECT_EQ(occurrences(second_log, "joins dropped by the rate limit"), 1U) << second_log;
     std::size_t const dropped_at = second_log.find(dropped_line);
     ASSERT_NE(dropped_at, std::string::npos) << second_log;
     EXPECT_LT(dropped_at, second_log.find("first datagram"))
