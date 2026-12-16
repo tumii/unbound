@@ -13,6 +13,7 @@
 #include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/gait.hpp"
 #include "src/unbound/animation/leg_swing.hpp"
+#include "src/unbound/animation/steer_lean.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
@@ -44,14 +45,19 @@
 //   body `k_ski_lock_body_lean` away from its face and rolls the feet `k_ski_lock_foot_lean` so
 //   their soles face it. The held gun stays on the shot line, so while
 //   `body.ski_locked` promises B and D are not made: a hand may leave its grip and a gun may enter
-//   the body. A suit riding a face is skiing (the ski field), so it neither leans (it is grounded
-//   within the layer) nor strides, and B covers it. A suit standing on
+//   the body. A suit riding a face is skiing (the ski field), so it takes no flight lean (it is
+//   grounded within the layer) and does not stride; with no key held B covers it, with a key J.
+//   A suit standing on
 //   a walkable structure top strides as on terrain (`walksOnFoot`); A, D and E cover such a
-//   walker exactly as on terrain (its motion is the terrain walker's). C. Airborne at any
-//   horizontal velocity, view pitches -45 to +45 degrees: every gun is clear. C also holds with
-//   the legs swung by any `legSwingOf` swing (`k_leg_swing_max`, `k_leg_swing_side_max`); a
-//   sideways swing puts each thigh with its hip ball into the other side's, up to the bound of
-//   `leg_swing_test` (accepted). D. In A, B and C the
+//   walker exactly as on terrain (its motion is the terrain walker's).
+//   C. Airborne at any horizontal velocity and any held keys (the flight lean of `flightLean`,
+//      length at most k_air_lean_max), view pitches -45 to +45 degrees: every gun is clear on the
+//      light; on the medium and the heavy a gun may enter the body by at most 2.5 mm on diagonal
+//      leans (measured 2.26 mm, medium impaler M into the right thigh at -45; 1.95 mm, heavy
+//      chaingun M into the head at +45; ISSUE 26-10-01-11). C also holds with the legs swung by
+//      any `legSwingOf` swing; a sideways swing puts each thigh with its hip ball into the other
+//      side's, up to the bound of `leg_swing_test` (accepted).
+//   D. In A, B and C the
 //   right hand reaches the grip of every gun. D (and the reach half of E) is measured, not
 //      promised, on every suit. Measured at the promises' pitches (5-degree grid and the ends,
 //      view yaws 0 and 125) on the shipped hold rows the right hand reaches the grip everywhere,
@@ -106,6 +112,20 @@
 //      it), every gun is clear on every suit, both feet stand on their targets and the right hand
 //      reaches the grip of every gun with at least 20 mm to spare (measured: at least 176 mm, the
 //      light leaning right 8 degrees; on the diagonals at least 186 mm).
+//   J. Ski key lean (`skiLeans`; the lean of `skiSteerLean` for each of the eight key
+//      directions; the drop of `bodyMotionTarget`), every suit and hand-held gun, view yaw 0,
+//      view pitches -45 to +45 (5-degree grid and ends): every gun is clear, both feet stand on
+//      their targets within 1 mm, the right hand reaches the grip with at least 20 mm to spare
+//      (measured at least 30 mm, the medium), and no torso part (head, jaw, neck, yoke, chest,
+//      abdomen, pelvis, backpack) lies further from the capsule axis, horizontally, than the
+//      larger of the capsule radius and its unleaned ski reach at the same aim by more than the
+//      on-foot lean of length k_ground_lean_max (forward, left, right, both forward diagonals,
+//      standing still, same grid) moves it, and never further at all on a suit whose on-foot
+//      lean keeps the torso inside (medium and heavy). Measured: light 18.1 mm against the
+//      on-foot lean's 23.5 (its head is already 42 mm outside its 300 mm radius looking down);
+//      medium and heavy at least 96 mm inside. The feet may leave the capsule (light up to 455 mm
+//      from the axis at radius 300); they stay on the board, whose long axis is the held
+//      direction.
 // E and A/D for walkers, measured (weapon_clearance_test's walking sweeps: speeds 2 mm/s above
 // `k_walk_min_speed` and `k_run_top_speed`, view yaw 0; E forward, backward, both sideways and
 // diagonally at gait phases in 1/16 steps and view pitches -45 to +45 in 15-degree steps, A/D
@@ -557,20 +577,21 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
 /// \detail With `theta = asin(clamp(aim.frame.z, -1, 1))`, `h =
 ///   detail::headingBasis(aim.frame)`, `v = state.live.body.velocity` (mm/s) and "airborne" meaning
 ///   neither `body.grounded` nor `presentation.structure_supported` is set:
-///   - `root_pitch = k_air_lean_max * clamp(dot(v, h.horizontal) / k_air_lean_full_speed, -1, 1)`
-///     when airborne, else 0 (also against a structure: the body does not lean onto a face; on
-///     foot the on-foot lean below takes this 0's place); `root_roll` the same with `h.right`.
-///     Vertical velocity has no effect. This is the rule when none of the three cases below
-///     applies; then `foot_pitch = foot_roll = board_roll = 0`. With that `root_pitch` (the flight
-///     rule only: not locked, not preparing, not on foot) both feet are
+///   - Flight rule (none of the cases below applies): with `V = {k_air_lean_max * clamp(dot(v,
+///     h.horizontal) / k_air_lean_full_speed, -1, 1), the same with h.right}` when airborne, else
+///     zero, and `K = steerShareOf(leg_swing.steer, h.horizontal, h.right)` when airborne, else
+///     `SteerShare{}`: `(root_pitch, root_roll) = flightLean(V, K, k_air_lean_max)`. So the body
+///     leans toward the held keys (`k_air_steer_lean` hovering) on top of the speed lean, never
+///     longer than `k_air_lean_max` in any direction. Vertical velocity has no effect; against a
+///     structure (not airborne) the body does not lean onto a face. Then `foot_pitch = foot_roll =
+///     board_roll = 0`, and with that `root_pitch` both feet are
 ///     `flightTuckStep(suit, flightTuck(root_pitch))`: the legs come forward into a seated pose
 ///     with a forward lean; a backward or sideways lean leaves them straight -- unless
 ///     `!body.skiing` and `S = legSwingOf(leg_swing, T)` has a value, `T` the root axes (the
 ///     heading basis `(h.right, h.horizontal, (0, 0, 1))` pitched by `root_pitch` about its right,
 ///     then rolled by `root_roll` about the pitched forward: `torsoSkeletonPose`'s root). Then both
 ///     feet are `legSwingStep(suit, *S)` and `foot_roll = legSwingFootRoll(*S)`: the straight legs
-///     swing into the plume, replacing the tuck. In every other case `leg_swing` has no effect,
-///     and the default `LegSwingInput{}` gives today's motion bit for bit.
+///     swing into the plume, replacing the tuck.
 ///   - Locked (`u = skiLockLeanUp(state, k_ski_lock_body_lean)`, `l = skiLockLeanUp(state,
 ///     k_ski_lock_foot_lean)` and `b = skiLockBoardUp(state)` have values): `root_roll =
 ///     asin(clamp(dot(u, h.right), -1, 1))`, `root_pitch = atan2(dot(u, h.horizontal), u.z)`; with
@@ -587,16 +608,21 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
 ///     equals `u` within 1e-9, `F.up` equals `b` within 1e-9, and `board_roll` is `l`'s roll in
 ///     the heading basis (a steer tilts the board, not the first-person view). Looking along the
 ///     face gives a pure roll, looking at it a pure pitch.
-///   - Preparing (`presentation.ski_preparing` and not locked): `root_pitch = root_roll = 0`, also
-///     when
-///     airborne (no flight lean); `foot_pitch = foot_roll = board_roll = 0`.
+///   - Ski stance (`skiLeans(state, presentation)`, after the lock and on-foot cases): with
+///     `L = skiSteerLean(steerShareOf(leg_swing.steer, h.horizontal, h.right))`: `root_pitch =
+///     L.pitch`, `root_roll = L.roll`, `feet_level = 1`, both feet the zero step, `foot_pitch =
+///     foot_roll = board_roll = 0`; `drop = skiLeanDrop(state, aim.frame, m, crouchDrop(suit))`
+///     (`m` the motion so far), then raised to `levelStanceDrop` like every `feet_level` state.
+///     This replaces the old preparing case and the grounded skier's zero lean: with no
+///     horizontal steer the ski motion is the old one except `feet_level == 1`.
 ///   - On foot (`leansOnFoot(state, presentation)`): with `G = groundLean(v, w, h.horizontal,
 ///     h.right, theta)`, `w = lagged_velocity` or `v` when it is empty: `root_pitch = G.pitch`,
 ///     `root_roll = G.roll`, `feet_level = 1`; after the feet and the walking drop are set,
 ///     `drop = max(drop, levelStanceDrop(state, aim.frame, m))` with `m` the motion so far. This
-///     replaces "else 0" of the flight-lean rule for a body on foot (also one standing on a
-///     structure top). In every other case `feet_level = 0` and `lagged_velocity` has no effect.
-///   - `drop = crouchDrop(state.spawn.suit_type)` when `body.skiing` or
+///     replaces the zero lean of the flight rule for a body on foot (also one standing on a
+///     structure top). In every case but this and the ski stance `feet_level = 0`;
+///     `lagged_velocity` has no effect outside this case.
+///   - `drop` outside the ski stance: `crouchDrop(state.spawn.suit_type)` when `body.skiing` or
 ///     `presentation.ski_preparing`,
 ///     `walkDrop(state.spawn.suit_type) *
 ///     walkLookScale(theta)` when walking (below), else 0.
@@ -613,6 +639,9 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
 ///     feet are the flight rule's (zero without a forward flight lean or a swing). `stride_phase`
 ///     has no other effect. The feet stay within `legSweepRadius(suit)` of their rest places, the
 ///     disc `walkDrop` is searched against.
+///   `leg_swing` has no effect in the on-foot and lock cases; `LegSwingInput{}` gives the old
+///   motion bit for bit except `feet_level` in the ski stance and a speed lean longer than
+///   `k_air_lean_max` (a diagonal), which is now shortened to it.
 ///   `foot_lift` is always 0 and `utility_arm` unset (the renderer sets both). A level aim standing
 ///   still on the ground without skis still gives the zero motion but for `feet_level == 1`.
 ///   Depends on `state` only through `suit_type`, `body.velocity`, the body flags `grounded`,
@@ -632,7 +661,6 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
         static_cast<double>(state.live.body.velocity.z.numerical_value_in(mm / s))};
     bool const airborne = !state.live.body.grounded && !presentation.structure_supported;
     auto const lean = [&](Vec3<double> const& axis) {
-        if (!airborne) return 0.0;
         return k_air_lean_max *
                std::clamp(dot(velocity, axis) / k_air_lean_full_speed.numerical_value_in(mm / s),
                           -1.0, 1.0);
@@ -662,9 +690,22 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
         motion.root_pitch = ground.pitch;
         motion.root_roll = ground.roll;
         motion.feet_level = 1.0;
-    } else if (!presentation.ski_preparing) {
-        motion.root_pitch = lean(heading.horizontal);
-        motion.root_roll = lean(heading.right);
+    } else if (skiLeans(state, presentation)) {
+        SteerLean const ski =
+            skiSteerLean(steerShareOf(leg_swing.steer, heading.horizontal, heading.right));
+        motion.root_pitch = ski.pitch;
+        motion.root_roll = ski.roll;
+        motion.feet_level = 1.0;
+        motion.drop = skiLeanDrop(state, aim.frame, motion, crouchDrop(state.spawn.suit_type));
+    } else {
+        SteerLean flight;
+        if (airborne) {
+            flight = flightLean(
+                SteerLean{.pitch = lean(heading.horizontal), .roll = lean(heading.right)},
+                steerShareOf(leg_swing.steer, heading.horizontal, heading.right), k_air_lean_max);
+        }
+        motion.root_pitch = flight.pitch;
+        motion.root_roll = flight.roll;
         FootStep feet = flightTuckStep(state.spawn.suit_type, flightTuck(motion.root_pitch));
         if (!state.live.body.skiing) {
             BoneFrame const root = detail::rolledFrame(
@@ -682,9 +723,9 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
         motion.left_foot = feet;
         motion.right_foot = feet;
     }
-    motion.drop = state.live.body.skiing || presentation.ski_preparing
-                      ? crouchDrop(state.spawn.suit_type)
-                      : Length{};
+    if (!skiLeans(state, presentation) && (state.live.body.skiing || presentation.ski_preparing)) {
+        motion.drop = crouchDrop(state.spawn.suit_type);
+    }
     double const speed = std::hypot(velocity.x, velocity.y);
     double const look_scale = walkLookScale(theta);
     if (walksOnFoot(state) && look_scale > 0.0) {
@@ -758,7 +799,7 @@ struct BodyMotionHoldEntry {
     GaitState gait{};
     double gait_share = 0.0;
     /// The flight rule's seated foot step (`flightTuckStep`), smoothed like the motion; zero on
-    /// foot, locked and preparing.
+    /// foot, locked and in the ski stance.
     FootStep flight_feet{};
     /// The horizontal velocity (mm/s, z 0) lagged by `k_ground_lean_lag_ns`, the on-foot lean's
     /// push reference.

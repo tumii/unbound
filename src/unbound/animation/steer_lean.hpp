@@ -156,7 +156,7 @@ struct SteerLean {
     double const drop_mm =
         std::max(leg_drop_mm(Bone::k_left_thigh, Bone::k_left_foot, motion.left_foot),
                  leg_drop_mm(Bone::k_right_thigh, Bone::k_right_foot, motion.right_foot));
-    return std::max(crouch_drop, drop_mm * mm);
+    return std::max(crouch_drop, Length{drop_mm * mm});
 }
 
 }  // namespace unbound

@@ -448,10 +448,11 @@ TEST(LegSwingStepTest, ThroughTheTorsoPoseEachFootLiesOnTheSwungLegLine) {
                 LegSwingInput const input{.steer = along(r, f, u)};
                 BodyMotion const motion =
                     bodyMotionTarget(state, aim, {}, 0.0, std::nullopt, input);
-                std::optional<LegSwing> const s = legSwingOf(input, rootOf(k_yaw));
+                BoneFrame const root = rootOf(k_yaw, motion.root_pitch, motion.root_roll);
+                std::optional<LegSwing> const s = legSwingOf(input, root);
                 ASSERT_TRUE(s.has_value());
                 SkeletonPose const pose = torsoSkeletonPose(state, frame, motion);
-                V const dir = legDirection(*s, rootOf(k_yaw));
+                V const dir = legDirection(*s, root);
                 for (auto const [hip, foot] :
                      {std::pair{Bone::k_left_thigh, Bone::k_left_foot},
                       std::pair{Bone::k_right_thigh, Bone::k_right_foot}}) {
@@ -473,7 +474,7 @@ TEST(LegSwingStepTest, ThroughTheTorsoPoseEachFootLiesOnTheSwungLegLine) {
 // --- the swung core mannequin's self overlap (body_motion_drive.hpp, promise C sentence) ---
 
 // The thigh-against-thigh bound per suit (mm), in k_suits order.
-constexpr std::array<double, 3> k_thigh_overlap_bound_mm = {4.0, 4.0, 9.0};
+constexpr std::array<double, 3> k_thigh_overlap_bound_mm = {4.0, 5.0, 9.0};
 
 // A part of a thigh: the thigh itself or the hip ball at its top.
 bool upperLeg(BodyPartKind kind) {

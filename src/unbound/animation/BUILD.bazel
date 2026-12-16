@@ -298,6 +298,7 @@ cc_library(
         ":body_motion",
         ":gait",
         ":leg_swing",
+        ":steer_lean",
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/common:vec3",

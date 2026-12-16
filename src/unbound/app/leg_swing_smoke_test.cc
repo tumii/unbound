@@ -129,8 +129,9 @@ TEST(LegSwingSmokeTest, ClimbingTheLegsTrailThePlumeAndTheyAreDownByTouchdown) {
                 break;
             }
             approached = approached || input.near_surface;
-            // The flight rule without any swing: the tuck the legs must be back in by touchdown.
-            last_air_target = bodyMotionTarget(b, aim);
+            // The flight target under the held keys (their lean included): the pose the legs must
+            // be back in by touchdown.
+            last_air_target = bodyMotionTarget(b, aim, {}, 0.0, std::nullopt, input);
         }
         EXPECT_TRUE(landed);
         EXPECT_TRUE(approached);
