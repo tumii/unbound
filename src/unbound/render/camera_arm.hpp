@@ -115,10 +115,14 @@ struct CameraObstacle {
 /// \detail Leg 1 runs from `base` to `pivot` and gives `p1`. Leg 2 runs from `p1` to `desired`
 ///   when `p1 == pivot`, else from `p1` to `p1 + (desired - pivot)`. A leg from `a` to `b`:
 ///   if `a` is not clear the leg returns `a`; otherwise it tests the samples
-///   `a + dir * k * step_mm` (k = 1, 2, …, while shorter than |b - a|) and then `b`. At the first
-///   sample that is not clear it bisects `k_camera_arm_refine_iterations` times between the last
-///   clear distance and that sample and returns the last clear point found; if all are clear it
-///   returns `b` exactly. A leg of length below 1e-6 mm returns `a`. So:
+///   `a + dir * t` (k = 1, 2, …, while shorter than |b - a|) and then `b`, with
+///   `dir = (b - a) * (1.0 / |b - a|)` and `t` the distance along the leg: the samples use
+///   `t = step_mm`, then `t` increased by `step_mm` once per sample (repeated addition in double,
+///   not `k * step_mm`), the last sample being `b` itself. At the first sample that is not clear
+///   it bisects `k_camera_arm_refine_iterations` times between the last clear distance and that
+///   sample's distance (`|b - a|` for the last sample), testing `a + dir * t` at
+///   `t = 0.5 * (lo + hi)`, and returns `a + dir * lo` for the last clear distance `lo`; if all
+///   are clear it returns `b` exactly. A leg of length below 1e-6 mm returns `a`. So:
 ///   (1) when every tested point is clear, the result equals `desired` bit for bit;
 ///   (2) the result is `cameraPointClear` unless `base` is not clear, in which case it is `base`;
 ///   (3) the result lies on leg 1 or on leg 2;
