@@ -1,0 +1,3 @@
+# Instant replay of s6: the bullet cam on Busch 2's mortar shell at half speed.
+speed @662840 50
+chase @662840 2 eye 0,-3000,800 at 0,4000,0 fov 70
