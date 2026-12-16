@@ -1371,6 +1371,9 @@ Settings: 3D, 1280x720, default input bindings unless a step rebinds; `./play --
   - Over-corrected: the voice sounds muffled, as through a wall (lost presence below about 10 kHz).
 
 ## NET Netcode
+- P-NET-57 Old build hammering a server (a build from before the version handshake, which keeps retrying: `git worktree add generated/build-prehandshake 7f618361a` and build there; on one machine `./play --serve` from `main`, on another the old build `./play --connect <ip>`, left trying for one minute):
+  - Correct: the server's console shows at most 3 `[net] first datagram` lines for that client per 10 s, a `[serve] net ...` line every 10 s with `version_refused` above 0 and `(last none)`, and a client on the current build joins and plays normally meanwhile.
+  - Wrong: one "first datagram" line per second, or no net line while nobody plays. Over-corrected: the current-build client is refused or delayed more than 10 s.
 Settings: two real machines on a LAN where possible, else `--host` + `--connect 127.0.0.1`; local `./play` runs the 60 ms simulated-ping client path. Two instances on one machine need different configs (`UNBOUND_CONFIG_DIR=/tmp/ub2 ./play --connect ...`).
 
 - P-NET-01 Real-link play, 10+ minutes of mixed combat: agents glide sub-tick in both render paths, capsule/nameplate/effects stay together; remote projectiles render at full rate with right trajectories and endings (no ghosts, no double own-shots); own predicted shots do not flicker; every remote shot/blast makes a sound; reconnect/rejoin converges; remote interpolation and own-shot prediction feel right.

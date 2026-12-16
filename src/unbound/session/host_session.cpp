@@ -105,6 +105,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
     // Open port on all interfaces: only a Hello may open a peer slot; every
     // other stranger datagram is dropped at the transport.
     link.setLatchFilter(static_cast<std::uint8_t>(MessageType::k_hello));
+    // ISSUE 26-12-16-02 Net line for the listen host; socket receive-overflow counts
     link.setLogNewPeers(true);
     printHostingBanner(
         port, link.socketBuffers(),
