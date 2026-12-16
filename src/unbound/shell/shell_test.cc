@@ -25,6 +25,8 @@
 #include "src/unbound/shell/camera_track.hpp"
 #include "src/unbound/shell/cameras.hpp"
 #include "src/unbound/shell/color_settings.hpp"
+#include "src/unbound/shell/death.hpp"
+#include "src/unbound/shell/death_cause.hpp"
 #include "src/unbound/shell/frame_assembly.hpp"
 #include "src/unbound/shell/frame_inputs.hpp"
 #include "src/unbound/shell/frame_scene.hpp"
@@ -602,6 +604,47 @@ TEST_F(StepShellTest, MapKeyFromPlayOpensTheSpawnScreenAndResetsTheMapView) {
     EXPECT_EQ(m_state.screen.app_mode, AppMode::k_birds_eye_select_spawn);
     EXPECT_TRUE(hasRendererOp<ResetMapView>(out));
     EXPECT_FALSE(out.requests.respawn.has_value());
+}
+
+// A crater death whose held re-spawn never arrives: the spawn screen opens once the arrival
+// timeout passes, and a spot pick there respawns as usual.
+TEST_F(StepShellTest, SmokeRespawnThatNeverArrivesOpensTheSpawnScreenAndAPickRespawns) {
+    pickAndSpawn();
+    for (int i = 0; i < 3; ++i) frame(view(true));
+    ASSERT_EQ(m_state.screen.app_mode, AppMode::k_playing);
+
+    auto dead = view(false);
+    dead->local_death.count = 1;
+    dead->local_death.cause = app::DeathCause::k_crater;
+    FrameInputs death = inputs(dead);
+    death.supports_mouselook = true;
+    ShellOutputs const death_out = step(death);
+    EXPECT_TRUE(death_out.requests.respawn.has_value()) << "the held re-spawn is published";
+    std::int64_t const died_ns = m_now_ns;
+    EXPECT_EQ(m_state.screen.app_mode, AppMode::k_playing);
+
+    while (m_now_ns + k_frame_ns < died_ns + k_respawn_arrival_timeout_ns) {
+        FrameInputs in = inputs(dead);
+        in.supports_mouselook = true;
+        (void)step(in);
+        ASSERT_EQ(m_state.screen.app_mode, AppMode::k_playing) << "at " << m_now_ns - died_ns;
+    }
+    for (int i = 0; i < 3 && m_state.screen.app_mode == AppMode::k_playing; ++i) {
+        FrameInputs in = inputs(dead);
+        in.supports_mouselook = true;
+        (void)step(in);
+    }
+    ASSERT_EQ(m_state.screen.app_mode, AppMode::k_birds_eye_select_spawn);
+    EXPECT_LE(m_now_ns - died_ns, k_respawn_arrival_timeout_ns + 2 * k_frame_ns);
+
+    auto held = view(true);
+    held->local.state.live.vitals.spawn_hold_remaining_ns = 1'000'000'000 * ns;
+    held->local.state.spawn.hold_until_release = true;
+    (void)frame(held);
+    MouseButtonEvent press{k_button_left, true, 600.0F, 300.0F, 1, k_pick, std::nullopt};
+    MouseButtonEvent release{k_button_left, false, 600.0F, 300.0F, 1, k_pick, std::nullopt};
+    ShellOutputs const pick = frame(held, {press, release});
+    EXPECT_TRUE(pick.requests.respawn.has_value()) << "a spot pick respawns as normal";
 }
 
 // The spawn screen's gates: map presses and keys 1-9 follow the active panel.
