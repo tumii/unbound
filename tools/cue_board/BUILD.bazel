@@ -1,0 +1,54 @@
+# Copyright (c) 2026 Benjamin `tumi` Heinrich. All rights reserved.
+
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
+load("@rules_python//python:defs.bzl", "py_test")
+
+# Every synthesized cue, the chaingun spin loops and short bursts of fire, built in memory as
+# stereo PCM files and listening sheets.
+cc_library(
+    name = "board",
+    srcs = ["board.cpp"],
+    hdrs = ["board.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/audio:sound",
+        "//src/unbound/audio:sound_types",
+        "//unbound/common:extension",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+    ],
+)
+
+# Writes the board to a directory as WAV files plus INDEX.txt, for judging recipes by ear.
+cc_binary(
+    name = "cue_board",
+    srcs = ["main.cpp"],
+    deps = [
+        ":board",
+        "//src/unbound/app:capture_audio",
+    ],
+)
+
+cc_test(
+    name = "board_test",
+    srcs = ["board_test.cc"],
+    deps = [
+        ":board",
+        "//src/unbound/audio:sound",
+        "//src/unbound/audio:sound_types",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Runs the real binary: --out writes the board, usage and write failures exit 2 and 1.
+py_test(
+    name = "cue_board_test",
+    srcs = ["cue_board_test.py"],
+    data = [":cue_board"],
+    legacy_create_init = False,
+    main = "cue_board_test.py",
+    target_compatible_with = ["@platforms//os:linux"],
+)
