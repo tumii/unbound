@@ -66,6 +66,22 @@ FB-2 may run beside FB-3 (disjoint files).
 
 This replaces the earlier FB-3 (data and mannequin) and FB-4 (undersuit). FB-3c was split, because as one plan it would have touched about 18 files.
 
+### FB-3e Female look pass (planner writing it; before FB-5)
+
+The art critic's verdict on FB-3d (orchestrator, 26-12-17):
+- An underbust ledge from the front (issue 26-12-17-14).
+- The glutes read heavier than "slightly larger" from the side: a hanging egg with a hard crease at the thigh. The look probes blended the seat into the thigh; the shipped undersuit joins it only to the pelvis and the hip ball, and the thigh is its own mesh.
+- The breasts are weak from the side and nearly gone at 9 m.
+- From the back the genders barely differ.
+- DEEP's near-black undersuit shows the forms only as a silhouette.
+
+The developer chose a look pass before the armour and judged comparison images (probes `female-look-4`, `female-look-5`, BASE `59352489b`).
+- **Not taken:** a larger or narrower bust; a softer bust underside (it blurs the breasts into one mass and makes the side step larger); smaller glutes with a thigh fillet; an 8 % flare.
+- **Chosen:** the chest bottom and abdomen top at 88 % of the male widths (was 91.6 %).
+- **The "underbust ledge" (issue 26-12-17-14):** it is the breasts' underside, and the developer accepted it as intended.
+
+That is `PLAN-female-look-pass.md` (ready, Pair low). It does not touch the seat join, so issue 26-12-17-12 stays open. The DEEP undersuit colour is not a form question: ISSUE 26-09-28-06 (visor and undersuit colour roles) covers it.
+
 ### FB-5 MERC faceted plates over the female body; FB-6 DEEP scale plates and the heavy's chest shell; FB-7 CORE grown muscle (after FB-3; one plan each, Pair art-ultra)
 
 Each fits its faction's chest and pelvis armour over the breast, glute and hip forms so the breasts read clearly on every suit, the heavy included, and keeps that faction's envelope and clearance clauses in `buildSuitMeshes`' contract (or lists the measured exceptions). Until then the armour is the male one: the breasts show through or under the male chest plates, and CORE's grown skin hides the female undersuit.
@@ -85,6 +101,13 @@ None for FB-2 and FB-3.
 ## For the orchestrator
 
 Run nothing from this file as a task. Implement the plans marked `Status: ready` on `feature/female` and ping the planner on each merge.
+
+Planner reply to the FB-3b/3c/3d merge note (26-12-17):
+- **Art critic's findings:** they went into FB-3e (above), the look pass the developer chose before FB-5 … FB-7. Its plan `PLAN-female-look-pass.md` is ready (Pair low) and closes issue 26-12-17-14 as intended. Issue 26-12-17-12 stays open.
+- **Issue 26-12-17-13 (`addDebris` not testable):** it stays a standalone issue, not in this series.
+- **No key in the scene viewer for "no arm item" or "rest pose":** noted for the next scene-viewer plan. FB-3e's art-critic shots keep `female_a_bodies.sh` as it is, MERC only.
+- **P-REN-149 and P-AUD-22 held until the main merge:** agreed. FB-3e leaves P-REN-149 as written: it already expects "a narrower waist".
+- After FB-3e, the next pieces are FB-5 … FB-7 (armour, not yet planned; the planner writes them on the developer's word).
 
 ### Playtest steps held for the merge into main
 
