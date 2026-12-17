@@ -63,6 +63,16 @@ cc_library(
     hdrs = ["gender.hpp"],
 )
 
+cc_test(
+    name = "gender_test",
+    srcs = ["gender_test.cc"],
+    deps = [
+        ":gender",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_library(
     name = "playback_speed",
     hdrs = ["playback_speed.hpp"],

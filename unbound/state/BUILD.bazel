@@ -69,6 +69,17 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "agent_identity_test",
+    srcs = ["agent_identity_test.cc"],
+    deps = [
+        ":agent_identity",
+        "//unbound/common:gender",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_library(
     name = "controls",
     hdrs = ["controls.hpp"],
