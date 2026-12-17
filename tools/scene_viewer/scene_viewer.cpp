@@ -768,6 +768,14 @@ int main(int argc, char** argv) {
 
         unbound::FrameScene scene = unbound::app::buildFrameScene(scene_input, palette);
         if (script.match) scene.match = scripted_match;
+        // Every scripted agent's gender is its own spec's, set here rather than through the roster
+        // so the roster's botGender fallback never reaches a scripted agent.
+        scene.ego_gender = script.agents[0].gender;
+        for (unbound::RenderAgent& agent : scene.agents) {
+            std::size_t const id = agent.state.spawn.agent_id;
+            agent.gender =
+                id < script.agents.size() ? script.agents[id].gender : unbound::Gender::k_male;
+        }
         std::vector<unbound::StructurePrimitive> const deployable_solids =
             unbound::deployableSolids(world.deployables);
         unbound::SolidSet const solids{map, deployable_solids};
