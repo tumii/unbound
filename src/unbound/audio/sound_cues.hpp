@@ -23,24 +23,31 @@ inline constexpr double k_heavy_bullet_pitch = 0.7;
 
 /// \brief The recipe of `event`.
 /// \detail By kind:
-///   - k_fire: by weapon family. Families: pistol (k_pistol); heavy pistol (k_revolver); shotgun;
-///   thumper; ball launcher; chaingun
-///     (s, m, l); disc launcher (s, m, l); shuriken launcher (s, m, l); impaler (wrist
-///     crossbow, s, m, l); imploder (imploder XS, s, m, l); grenade launcher (s, m, l);
-///     mortar; boom blaster (the loudest fire cue, played once per shot whatever its pellet count);
-///     railgun; grapple; marker; protector; arm throw (every k_grenade_*, k_mine_*,
-///     k_ground_mine_*, k_flag_throw); other (k_none, k_sword, k_shock_baton,
-///     k_speed_lance, k_buckler). Recipes of two
-///     families differ; within a sized family nominal_hz strictly falls s > m > l. In the two
-///     impaler families it strictly falls from the impaler XS through s, m, l; the wrist
-///     crossbow is the family's s recipe with each layer's start_hz, end_hz and filter_hz, and
-///     nominal_hz, scaled by one common factor above 1. The heavy pistol's recipe is the
-///     pistol's with every layer's start_hz, end_hz and filter_hz, and nominal_hz, times
-///     k_heavy_bullet_pitch, plus at least one further layer: its nominal_hz is strictly below the
-///     pistol's for either origin, and it differs from every other weapon's recipe. A chaingun's
-///     recipeDurationNs <= 0.6 x weapon::describe(w).cooldown. The chaingun family's first layer is
-///     a k_sine whose end_hz < start_hz (a falling thump), and every chaingun's nominal_hz is below
-///     the pistol's (local origin).
+///   - k_fire: by weapon family. Families: pistol (k_pistol); heavy pistol (k_revolver);
+///     shotgun; ball launcher; chaingun (s, m, l); disc launcher (s, m, l); shuriken launcher
+///     (s, m, l); impaler (impaler XS, s, m, l); imploder (imploder XS, s, m, l); grenade
+///     launcher (thumper, s, m, l); mortar; boom blaster (played once per shot whatever its
+///     pellet count); railgun; grapple; marker; protector; arm throw (every k_grenade_*,
+///     k_mine_*, k_ground_mine_*, k_flag_throw); other (k_none, k_sword, k_shock_baton,
+///     k_speed_lance, k_buckler). Recipes of two families differ.
+///     The scale: in the chaingun, disc, shuriken, impaler, imploder and grenade-launcher
+///     families the medium size's nominal_hz is the small's divided by 2^(5/12) (a fourth), the
+///     large's the small's divided by 2^(10/12); the impaler XS, imploder XS and thumper are
+///     their family's small nominal_hz times 2^(5/12). The small sizes play 110 Hz (chaingun,
+///     grenade launcher), 220 Hz (disc, shuriken) and 440 Hz (impaler, imploder); the mortar
+///     plays 110 / 2^(5/12) Hz and the boom blaster half the mortar's. Within one of these
+///     families every size's recipe has the same layer count, the same wave, filter, filter_q,
+///     filter_hz, filter_end_hz, drive and pluck_damping per layer, the same k_noise start_hz
+///     and end_hz, and the same recipe gain (the thumper's gain is its own); each non-noise
+///     layer's start_hz and end_hz divided by nominal_hz are equal across the sizes; envelope
+///     times are equal across the sizes except in the chaingun family.
+///     The heavy pistol's recipe is the pistol's with every layer's start_hz, end_hz and
+///     filter_hz, and nominal_hz, times k_heavy_bullet_pitch, plus at least one further layer:
+///     its nominal_hz is strictly below the pistol's for either origin, and it differs from
+///     every other weapon's recipe. A chaingun's recipeDurationNs <= 0.6 x
+///     weapon::describe(w).cooldown. The chaingun family's first layer is a k_sine whose
+///     end_hz < start_hz (a falling thump), and every chaingun's nominal_hz is below the
+///     pistol's (local origin).
 ///   - k_explosion: by weapon::payload(weapon): explosive, impulse, shock (others as explosive);
 ///     the three differ. Within one payload a larger blastCentreHitpoints(weapon)
 ///     (unbound/game/damage.hpp, the blast load) gives nominal_hz not higher, duration not shorter
@@ -79,8 +86,13 @@ inline constexpr double k_heavy_bullet_pitch = 0.7;
 ///     call); 500 ms < recipeDurationNs <= 1000 ms.
 ///   - k_death: differs from every other kind's recipe; every layer's end_hz <= its start_hz and
 ///     at least one layer's end_hz < its start_hz (falling).
-///   origin k_remote on k_fire, k_explosion, k_melee_swing, k_bounce: nominal_hz and gain strictly
-///   below the k_local recipe's; origin ignored for every other kind. intensity is clamped to
+///   origin k_remote on k_fire, k_explosion, k_melee_swing, k_bounce: the k_local recipe with
+///   the same nominal_hz and the same start_hz and end_hz on every non-noise layer, recipe gain
+///   0.7 x the local's, and darker: a filtered k_noise layer's start_hz and end_hz halved, an
+///   unfiltered k_noise layer low-passed with start_hz = end_hz = 4000, a filtered non-noise
+///   layer's filter_hz and filter_end_hz halved, an unfiltered non-noise layer low-passed at
+///   filter_hz = 2 x max(start_hz, end_hz), filter_q 0.707; every other field unchanged.
+///   Origin is ignored for every other kind. intensity is clamped to
 ///   [0, 1] (so -1 equals 0, 2 equals 1) and ignored where it has no meaning; weapon is ignored
 ///   for kinds that do not name one. Every result has 1..k_max_synth_layers layers and
 ///   0 < recipeDurationNs <= k_max_cue_duration_ns. Pure.
