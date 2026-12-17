@@ -38,8 +38,13 @@ constexpr double k_overcharge_freq_hz = 100.0;
 constexpr double k_overcharge_cutoff_hz = 1200.0;
 constexpr double k_overcharge_flutter_hz = 7.0;
 constexpr double k_overcharge_gain = 0.12;
-constexpr double k_spin_cutoff_hz = 1500.0;
-constexpr double k_spin_gain = 0.12;
+constexpr double k_spin_motor_cutoff_hz = 250.0;
+constexpr double k_spin_motor_q = 0.9;
+constexpr double k_spin_click_cutoff_hz = 900.0;
+constexpr double k_spin_click_decay_s = 0.004;
+constexpr double k_spin_motor_share = 0.8;
+constexpr double k_spin_click_share = 0.4;
+constexpr double k_spin_gain = 0.143;
 constexpr double k_spin_detune = 1.03;
 constexpr double k_spin_silent = 1e-4;
 constexpr double k_flyby_gain = 0.2;
@@ -60,15 +65,20 @@ double advance(double phase, double hz, int sample_rate) {
     return std::fmod(phase + k_two_pi * hz / sample_rate, k_two_pi);
 }
 
-/// \brief The spin rotor base frequency of a chaingun size.
-double spinBaseHz(weapon::WeaponType weapon) {
+/// \brief A chaingun size's spin voicing at full spin: the motor's frequency and the barrel-pass
+///   rate (revolutions per second x barrels) of the rattle.
+struct SpinVoicing {
+    double motor_hz;
+    double barrel_pass_hz;
+};
+SpinVoicing spinVoicing(weapon::WeaponType weapon) {
     switch (weapon) {
         case weapon::WeaponType::k_chaingun_s:
-            return 330.0;
+            return {70.0, 36.0};
         case weapon::WeaponType::k_chaingun_m:
-            return 260.0;
+            return {55.0, 40.0};
         default:
-            return 220.0;
+            return {45.0, 28.0};
     }
 }
 
@@ -219,18 +229,31 @@ double LoopVoice::nextSample(double smooth) {
                    flutter * k_overcharge_gain;
         }
         case LoopKind::k_spin: {
+            SpinVoicing const voicing = spinVoicing(m_weapon);
+            double const click_decay = std::exp(-1.0 / (k_spin_click_decay_s * m_sample_rate));
             double sum = 0.0;
             for (int r = 0; r < m_rotors; ++r) {
                 auto const i = static_cast<std::size_t>(r);
                 m_spin[i] += (m_spin_target[i] - m_spin[i]) * smooth;
                 double const detune = r == 1 ? k_spin_detune : 1.0;
-                double const hz =
-                    spinBaseHz(m_weapon) * detune * (0.25 + 0.75 * m_spin[i]) * m_pitch;
-                m_rotor_phase[i] = advance(m_rotor_phase[i], hz, m_sample_rate);
+                double const rate = (0.25 + 0.75 * m_spin[i]) * detune * m_pitch;
+                m_rotor_phase[i] =
+                    advance(m_rotor_phase[i], voicing.motor_hz * rate, m_sample_rate);
+                m_click_phase[i] += voicing.barrel_pass_hz * rate / m_sample_rate;
+                if (m_click_phase[i] >= 1.0) {
+                    m_click_phase[i] -= 1.0;
+                    m_click_env[i] = 1.0;
+                }
+                m_click_env[i] *= click_decay;
                 double const saw = m_rotor_phase[i] / k_pi - 1.0;
-                sum += m_rotor_filter[i].process(FilterKind::k_lowpass, saw, k_spin_cutoff_hz,
-                                                 0.707, m_sample_rate) *
-                       k_spin_gain * m_spin[i];
+                double const motor =
+                    m_rotor_filter[i].process(FilterKind::k_lowpass, saw, k_spin_motor_cutoff_hz,
+                                              k_spin_motor_q, m_sample_rate);
+                double const click = m_click_filter[i].process(
+                    FilterKind::k_lowpass, nextNoise(&m_click_noise[i]) * m_click_env[i],
+                    k_spin_click_cutoff_hz, 0.707, m_sample_rate);
+                sum += (motor * k_spin_motor_share + click * k_spin_click_share) * k_spin_gain *
+                       m_spin[i];
             }
             return sum;
         }
