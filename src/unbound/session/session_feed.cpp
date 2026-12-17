@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <exception>
 #include <functional>
+#include <memory>
 #include <stdexcept>
 #include <unordered_map>
 #include <utility>
@@ -15,6 +16,7 @@
 #include "src/unbound/audio/sound_cues.hpp"
 #include "src/unbound/net/game_events.hpp"
 #include "src/unbound/session/sound_feed.hpp"
+#include "src/unbound/session/voice_feed.hpp"
 #include "src/unbound/shell/killcam.hpp"
 #include "src/unbound/ui/bodiless_kind.hpp"
 #include "unbound/common/file_kinds.hpp"
@@ -291,6 +293,14 @@ void applyViewMessage(std::vector<std::byte> const& datagram, std::int64_t stamp
             case MessageType::k_chat_line:
                 publishChatLine(decodeChatLine(datagram), stamp_ns, &state->chat_ring, view);
                 break;
+            case MessageType::k_voice_line: {
+                VoiceDelivery const delivery = decodeVoiceLine(datagram);
+                if (voiceDeliveryShown(delivery)) {
+                    publishChatLine(voiceChatLine(delivery), stamp_ns, &state->chat_ring, view,
+                                    delivery.call);
+                }
+                break;
+            }
             case MessageType::k_match_event:
                 pushMatchEvent(decodeMatchEvent(datagram), stamp_ns, &state->match_event_ring);
                 break;
@@ -377,9 +387,17 @@ void SpoolPublisher::publish(replay::ReplayReader& reader, replay::PlaybackClock
     if (jumped) m_last_positions.clear();
     if (!jumped && m_previous_position && position != *m_previous_position) {
         NanosecondI64 const query_to = forward ? position : position - k_max_cue_duration_ns * ns;
-        for (SoundEvent const& event : playbackSoundEvents(
-                 reader.oneShotsBetween(*m_previous_position, query_to), *m_previous_position,
-                 position, viewer, world.agents, m_last_positions, tape, now_ns)) {
+        std::vector<replay::TimedMessage> const messages =
+            reader.oneShotsBetween(*m_previous_position, query_to);
+        for (SoundEvent const& event :
+             playbackSoundEvents(messages, *m_previous_position, position, viewer, world.agents,
+                                 m_last_positions, tape, now_ns)) {
+            sound_queue->push(event);
+        }
+        std::shared_ptr<std::vector<PlayerScore> const> const stats = view->current().stats;
+        for (SoundEvent const& event :
+             playbackVoiceSounds(messages, *m_previous_position, position, world.agents,
+                                 stats ? *stats : std::vector<PlayerScore>{}, tape, now_ns)) {
             sound_queue->push(event);
         }
     }

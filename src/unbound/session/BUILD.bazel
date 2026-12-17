@@ -205,8 +205,10 @@ cc_library(
     deps = [
         ":sound_feed",
         "//src/unbound/audio:sound_types",
+        "//src/unbound/net:messages",
         "//src/unbound/render:api",
         "//src/unbound/render:faction_style",
+        "//src/unbound/replay:playback",
         "//src/unbound/ui:voice_menu",
         "//src/unbound/world:chat",
         "//unbound/game:voice_line",
@@ -366,6 +368,7 @@ cc_library(
         ":session_view",
         ":sound_feed",
         ":spool_state",
+        ":voice_feed",
         "//src/unbound/audio:sound",
         "//src/unbound/audio:sound_queue",
         "//src/unbound/audio:sound_types",
