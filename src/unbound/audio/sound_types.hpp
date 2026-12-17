@@ -36,6 +36,8 @@ enum class SoundKind : std::uint8_t {
                       ///< wielder (source_id)
     k_hit_blocked,    ///< the listener's shot was absorbed whole by another agent's buckler: plays
                       ///< instead of the hit duo
+    k_flag_alarm,     ///< the listener's own flag was taken from its stand: plays instead of
+                      ///< k_flag_grab for the flag's team (session/sound_feed.hpp flagCueFor)
 };
 
 /// \brief Per-cue one-shot volumes, linear [0,1], multiplied into the mix before the master gain.
