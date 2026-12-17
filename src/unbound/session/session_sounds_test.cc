@@ -831,13 +831,13 @@ TEST(PushAuthoritativeFeedbackTest, AFlagEventsCueSoundsAtNowAndEveryAgentIsObse
     MatchEventData taken;
     taken.kind = MatchEventKind::k_flag_taken;
     taken.subject_agent = 3;
-    std::optional<SoundKind> const want = flagCueFor(taken);
+    std::optional<SoundKind> const want = flagCueFor(taken, 0);
     ASSERT_TRUE(want.has_value()) << "test setup: a flag grab has a cue";
 
     std::map<std::uint64_t, SoundVec3> last_positions;
     SoundQueue queue;
-    pushAuthoritativeFeedback(WorldStepEvents{}, world, {taken}, k_now, k_epoch, &last_positions,
-                              &queue);
+    pushAuthoritativeFeedback(WorldStepEvents{}, world, {taken}, {}, k_now, k_epoch,
+                              &last_positions, &queue);
     std::vector<SoundEvent> const out = queue.drain();
 
     bool found = false;
@@ -884,7 +884,7 @@ TEST(SessionSoundsSmokeTest, OneDiscShotSoundsOneFireAndOneExplosion) {
         server.tick();
         produceAuthoritativeSounds(server.state(), server.events(), in, server.map(), now, k_epoch,
                                    &scheduled, &queue);
-        pushAuthoritativeFeedback(server.events(), server.state(), {}, now, k_epoch,
+        pushAuthoritativeFeedback(server.events(), server.state(), {}, {}, now, k_epoch,
                                   &last_positions, &queue);
         for (SoundEvent const& e : queue.drain()) heard.push_back(e);
         if (!server.events().explosions.empty()) detonated = true;

@@ -14,6 +14,7 @@
 #include "src/unbound/audio/sound_types.hpp"
 #include "src/unbound/client/remote_explosion_feed.hpp"
 #include "src/unbound/net/game_events.hpp"
+#include "src/unbound/render/session_types.hpp"
 #include "src/unbound/replay/reader.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/common/units.hpp"
@@ -257,27 +258,43 @@ struct OwnStepCues {
                                                         SoundOrigin origin, std::int64_t now_ns,
                                                         std::int64_t epoch_ns);
 
-/// \brief k_flag_taken -> k_flag_grab, k_flag_dropped -> k_flag_drop (dropped or thrown),
-///   k_flag_captured -> k_flag_capture, every other kind -> nullopt. Pure.
-[[nodiscard]] std::optional<SoundKind> flagCueFor(MatchEventData const& event);
+/// \brief The team `agent` is counted on: the team_id of the first row of `scores` whose
+///   agent_id == agent; else the spawn.team_id of the first agent of `agents` whose
+///   spawn.agent_id == agent; else 0. Pure.
+/// \detail The row wins over the body, so a dead player (whose body carries no team) and a
+///   player whose body disagrees with the server's row both take the row's team. The one home of
+///   this rule: voiceSpeakerTeam and the flag alarm's listener read it.
+[[nodiscard]] std::uint8_t agentTeam(std::uint64_t agent, std::vector<PlayerScore> const& scores,
+                                     std::vector<PlayerState> const& agents);
+
+/// \brief The flag cue of `event` for a listener on `listener_team`: k_flag_taken ->
+///   k_flag_alarm when event.detail == 0 (taken from the stand), listener_team is a numbered
+///   team (1..k_max_teams, world/team_palette.hpp isNumberedTeam) and listener_team ==
+///   event.winner_team (the flag's own team); every other k_flag_taken -> k_flag_grab;
+///   k_flag_dropped -> k_flag_drop (dropped or thrown); k_flag_captured -> k_flag_capture; every
+///   other kind -> nullopt. Pure.
+/// \detail MERC (0), the spectator sentinel and any team above k_max_teams never hear the alarm.
+[[nodiscard]] std::optional<SoundKind> flagCueFor(MatchEventData const& event,
+                                                  std::uint8_t listener_team);
 
 /// \brief The playback one-shots due while the tape moved from `from` to `to` (recording ns).
 /// \detail Empty when tape.rate == 0 or from == to. Sources: each k_game_events datagram's
 ///   k_fire, k_explosion, k_bounce (source rules as authoritativeEventSounds and
 ///   bounceSoundEvents, origin k_local when the event's owner == viewer, else k_remote), its
 ///   k_melee_swing (same origin rule; source rules as meleeSwingSounds) and each k_match_event
-///   datagram's flagCueFor cue (origin k_local, no source) followed by its killSoundEvents(event,
-///   viewer, last_positions, ...); undecodable
-///   datagrams and other types and kinds are skipped. Each event is timed at its datagram's
-///   recording time t (TimedMessage::time): forward (from < to) it is due when from < t <= to,
-///   play_at = now_ns + (t - from) / |tape.rate|; reverse (to < from) it is due when
-///   to <= t + lead < from with lead = reverseLeadNs(cueDurationNs(event), tape.rate), play_at =
-///   now_ns + (from - (t + lead)) / |tape.rate| (so a reversed cue ends when the tape passes t).
-///   tape_epoch_ns = tape.epoch_ns; reversed = (tape.rate < 0). Order: messages order, then events
-///   order. Pure.
+///   datagram's flagCueFor(event, listener team) cue (origin k_local, no source; the listener
+///   team being agentTeam(*viewer, scores, agents) when viewer is set, else 0) followed by its
+///   killSoundEvents(event, viewer, last_positions, ...); undecodable datagrams and other types and
+///   kinds are skipped. Each event is timed at its datagram's recording time t
+///   (TimedMessage::time): forward (from < to) it is due when from < t <= to, play_at = now_ns + (t
+///   - from) / |tape.rate|; reverse (to < from) it is due when to <= t + lead < from with lead =
+///   reverseLeadNs(cueDurationNs(event), tape.rate), play_at = now_ns + (from - (t + lead)) /
+///   |tape.rate| (so a reversed cue ends when the tape passes t). tape_epoch_ns = tape.epoch_ns;
+///   reversed = (tape.rate < 0). Order: messages order, then events order. Pure.
 [[nodiscard]] std::vector<SoundEvent> playbackSoundEvents(
     std::vector<replay::TimedMessage> const& messages, NanosecondI64 from, NanosecondI64 to,
     std::optional<std::uint64_t> viewer, std::vector<PlayerState> const& agents,
+    std::vector<PlayerScore> const& scores,
     std::map<std::uint64_t, SoundVec3> const& last_positions, TapeState tape, std::int64_t now_ns);
 
 /// \brief How critical a hit was, in [0, 1]: amount <= 0 -> 0; else pool_after <= 0 -> 1;

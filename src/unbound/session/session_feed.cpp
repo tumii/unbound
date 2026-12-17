@@ -389,14 +389,14 @@ void SpoolPublisher::publish(replay::ReplayReader& reader, replay::PlaybackClock
         NanosecondI64 const query_to = forward ? position : position - k_max_cue_duration_ns * ns;
         std::vector<replay::TimedMessage> const messages =
             reader.oneShotsBetween(*m_previous_position, query_to);
-        for (SoundEvent const& event :
-             playbackSoundEvents(messages, *m_previous_position, position, viewer, world.agents,
-                                 m_last_positions, tape, now_ns)) {
-            sound_queue->push(event);
-        }
         std::shared_ptr<std::vector<PlayerScore> const> const stats = view->current().stats;
         std::vector<PlayerScore> const no_scores;
         std::vector<PlayerScore> const& scores = stats ? *stats : no_scores;
+        for (SoundEvent const& event :
+             playbackSoundEvents(messages, *m_previous_position, position, viewer, world.agents,
+                                 scores, m_last_positions, tape, now_ns)) {
+            sound_queue->push(event);
+        }
         for (SoundEvent const& event : playbackVoiceSounds(messages, *m_previous_position, position,
                                                            world.agents, scores, tape, now_ns)) {
             sound_queue->push(event);

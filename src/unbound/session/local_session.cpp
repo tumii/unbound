@@ -822,7 +822,8 @@ void runPhysicsThread(
         // hit confirmation reads its events directly, regardless of networked.
         publishHitConfirmation(server.events(), k_ego_agent_id, sound_now_ns, &session_view);
         pushAuthoritativeFeedback(server.events(), server.state(), server.matchEvents(),
-                                  sound_now_ns, sound_epoch_ns, &kill_positions, sound_queue);
+                                  *session_view.current().stats, sound_now_ns, sound_epoch_ns,
+                                  &kill_positions, sound_queue);
         // Mines are this machine's own truth regardless of networked (see mine_sound_edges' own
         // declaration comment) -- one edge-detector pass over the server's own deployables, once
         // per tick.

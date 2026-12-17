@@ -703,16 +703,16 @@ TEST(BounceSoundEventsTest, OnePerBounceWithTheGivenOrigin) {
 // ---- flagCueFor -------------------------------------------------------------------------
 
 TEST(FlagCueForTest, FlagKindsMapToTheirCues) {
-    EXPECT_EQ(flagCueFor({.kind = MatchEventKind::k_flag_taken}), SoundKind::k_flag_grab);
-    EXPECT_EQ(flagCueFor({.kind = MatchEventKind::k_flag_dropped, .detail = 0}),
+    EXPECT_EQ(flagCueFor({.kind = MatchEventKind::k_flag_taken}, 0), SoundKind::k_flag_grab);
+    EXPECT_EQ(flagCueFor({.kind = MatchEventKind::k_flag_dropped, .detail = 0}, 0),
               SoundKind::k_flag_drop);
-    EXPECT_EQ(flagCueFor({.kind = MatchEventKind::k_flag_dropped, .detail = 1}),
+    EXPECT_EQ(flagCueFor({.kind = MatchEventKind::k_flag_dropped, .detail = 1}, 0),
               SoundKind::k_flag_drop);
-    EXPECT_EQ(flagCueFor({.kind = MatchEventKind::k_flag_captured}), SoundKind::k_flag_capture);
+    EXPECT_EQ(flagCueFor({.kind = MatchEventKind::k_flag_captured}, 0), SoundKind::k_flag_capture);
     for (MatchEventKind const other :
          {MatchEventKind::k_round_start, MatchEventKind::k_flag_returned, MatchEventKind::k_kill,
           MatchEventKind::k_overtime}) {
-        EXPECT_EQ(flagCueFor({.kind = other}), std::nullopt) << static_cast<int>(other);
+        EXPECT_EQ(flagCueFor({.kind = other}, 0), std::nullopt) << static_cast<int>(other);
     }
 }
 
@@ -747,7 +747,7 @@ TEST(PlaybackSoundEventsTest, ForwardPlaysEventsInTheHalfOpenWindowAtTheirTapeTi
     };
     TapeState const tape{.rate = 0.5, .epoch_ns = 31};
     std::vector<SoundEvent> const out =
-        playbackSoundEvents(messages, 1 * k_s * ns, 2 * k_s * ns, 7, agents, {}, tape, k_now);
+        playbackSoundEvents(messages, 1 * k_s * ns, 2 * k_s * ns, 7, agents, {}, {}, tape, k_now);
     ASSERT_EQ(out.size(), 5U);
     for (SoundEvent const& e : out) EXPECT_EQ(e.tape_epoch_ns, 31);
 
@@ -783,8 +783,8 @@ TEST(PlaybackSoundEventsTest, AnUndecodableDatagramIsSkipped) {
         replay::TimedMessage{.time = 1'200 * k_ms_ns * ns, .datagram = broken},
         gameEventsAt(1'300 * k_ms_ns, {netEvent(NetEventKind::k_fire, 2, 8)}),
     };
-    std::vector<SoundEvent> const out =
-        playbackSoundEvents(messages, 1 * k_s * ns, 2 * k_s * ns, std::nullopt, {}, {}, {}, k_now);
+    std::vector<SoundEvent> const out = playbackSoundEvents(messages, 1 * k_s * ns, 2 * k_s * ns,
+                                                            std::nullopt, {}, {}, {}, {}, k_now);
     ASSERT_EQ(out.size(), 1U);
     EXPECT_EQ(out[0].origin, SoundOrigin::k_remote);
 }
@@ -792,10 +792,10 @@ TEST(PlaybackSoundEventsTest, AnUndecodableDatagramIsSkipped) {
 TEST(PlaybackSoundEventsTest, PausedOrStillTapeIsEmpty) {
     std::vector<replay::TimedMessage> const messages{
         gameEventsAt(1'500 * k_ms_ns, {netEvent(NetEventKind::k_fire, 2, 8)})};
-    EXPECT_TRUE(playbackSoundEvents(messages, 1 * k_s * ns, 2 * k_s * ns, std::nullopt, {}, {},
+    EXPECT_TRUE(playbackSoundEvents(messages, 1 * k_s * ns, 2 * k_s * ns, std::nullopt, {}, {}, {},
                                     TapeState{.rate = 0.0}, k_now)
                     .empty());
-    EXPECT_TRUE(playbackSoundEvents(messages, 1 * k_s * ns, 1 * k_s * ns, std::nullopt, {}, {},
+    EXPECT_TRUE(playbackSoundEvents(messages, 1 * k_s * ns, 1 * k_s * ns, std::nullopt, {}, {}, {},
                                     TapeState{.rate = 1.0}, k_now)
                     .empty());
 }
@@ -805,7 +805,7 @@ TEST(PlaybackSoundEventsTest, ReverseLeadsEachCueByItsReversedLength) {
         netEvent(NetEventKind::k_explosion, 1, 8, WeaponType::k_grenade_impact_explosive);
     std::vector<SoundEvent> const probe =
         playbackSoundEvents({gameEventsAt(1 * k_s, {blast})}, 0 * ns, 1 * k_s * ns, std::nullopt,
-                            {}, {}, TapeState{.rate = 1.0}, k_now);
+                            {}, {}, {}, TapeState{.rate = 1.0}, k_now);
     ASSERT_EQ(probe.size(), 1U);
     double const rate = -1.0;
     std::int64_t const lead = reverseLeadNs(cueDurationNs(probe[0]), rate);
@@ -816,7 +816,7 @@ TEST(PlaybackSoundEventsTest, ReverseLeadsEachCueByItsReversedLength) {
     TapeState const tape{.rate = rate, .epoch_ns = 9};
     auto at = [&](std::int64_t t_ns) {
         return playbackSoundEvents({gameEventsAt(t_ns, {blast})}, from * ns, to * ns, std::nullopt,
-                                   {}, {}, tape, k_now);
+                                   {}, {}, {}, tape, k_now);
     };
     std::vector<SoundEvent> const at_to = at(to - lead);
     ASSERT_EQ(at_to.size(), 1U);
@@ -1369,7 +1369,7 @@ TEST(PlaybackSoundEventsTest, SwingsTakeTheirOriginFromTheViewer) {
         netEvent(NetEventKind::k_melee_swing, 2, 8, WeaponType::k_none)};
     std::vector<replay::TimedMessage> const messages{gameEventsAt(1'500 * k_ms_ns, swings)};
     std::vector<SoundEvent> const out = playbackSoundEvents(
-        messages, 1 * k_s * ns, 2 * k_s * ns, 7, agents, {}, TapeState{.rate = 1.0}, k_now);
+        messages, 1 * k_s * ns, 2 * k_s * ns, 7, agents, {}, {}, TapeState{.rate = 1.0}, k_now);
     ASSERT_EQ(out.size(), 2U);
     SoundOrigin const origins[] = {SoundOrigin::k_local, SoundOrigin::k_remote};
     for (std::size_t i = 0; i < 2; ++i) {
@@ -1388,7 +1388,7 @@ TEST(PlaybackSoundEventsTest, AKillMatchEventPlaysItsKillCuesForTheViewer) {
     std::map<std::uint64_t, SoundVec3> const positions{{8, at}};
     std::vector<replay::TimedMessage> const messages{killAt(1'500 * k_ms_ns, 8, 7)};
     std::vector<SoundEvent> const out = playbackSoundEvents(
-        messages, 1 * k_s * ns, 2 * k_s * ns, 7, {}, positions, TapeState{.rate = 1.0}, k_now);
+        messages, 1 * k_s * ns, 2 * k_s * ns, 7, {}, {}, positions, TapeState{.rate = 1.0}, k_now);
     std::vector<SoundEvent> const expected =
         killSoundEvents(killOf(8, 7), 7, positions, k_now + 500 * k_ms_ns, 0);
     ASSERT_EQ(out.size(), expected.size());
@@ -1412,10 +1412,11 @@ TEST(PlaybackSoundEventsTest, EveryEventIsReversedAtANegativeRateOnly) {
         matchEventAt(1'600 * k_ms_ns, MatchEventKind::k_flag_captured),
         killAt(1'700 * k_ms_ns, 8, 7),
     };
-    std::vector<SoundEvent> const forward = playbackSoundEvents(
-        messages, 1 * k_s * ns, 10 * k_s * ns, 7, agents, positions, TapeState{.rate = 1.0}, k_now);
+    std::vector<SoundEvent> const forward =
+        playbackSoundEvents(messages, 1 * k_s * ns, 10 * k_s * ns, 7, agents, {}, positions,
+                            TapeState{.rate = 1.0}, k_now);
     std::vector<SoundEvent> const backward =
-        playbackSoundEvents(messages, 10 * k_s * ns, 1 * k_s * ns, 7, agents, positions,
+        playbackSoundEvents(messages, 10 * k_s * ns, 1 * k_s * ns, 7, agents, {}, positions,
                             TapeState{.rate = -1.0}, k_now);
     ASSERT_EQ(forward.size(), 6U);
     ASSERT_EQ(backward.size(), 6U);

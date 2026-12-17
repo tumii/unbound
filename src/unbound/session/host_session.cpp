@@ -487,8 +487,9 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
         }
         // The host's own ego is k_ego_agent_id too (GameHost::setLocalInput).
         publishHitConfirmation(host.events(), k_ego_agent_id, host_now_ns, &session_view);
-        pushAuthoritativeFeedback(host.events(), host.state(), host.matchEvents(), host_now_ns,
-                                  spool.live_epoch_ns, &kill_positions, spool.liveSounds());
+        pushAuthoritativeFeedback(host.events(), host.state(), host.matchEvents(),
+                                  *session_view.current().stats, host_now_ns, spool.live_epoch_ns,
+                                  &kill_positions, spool.liveSounds());
         pushMineSoundCues(mine_sound_edges.update(host.state().deployables, host.state().tick),
                           SoundOrigin::k_local, host_now_ns, spool.live_epoch_ns,
                           spool.liveSounds());

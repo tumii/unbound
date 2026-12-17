@@ -941,7 +941,11 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         // death and may start a kill-cam at the buffer's current head.
                         MatchEventData const event = decodeMatchEvent(datagram);
                         pushMatchEvent(event, nowNs(), &match_event_ring);
-                        if (std::optional<SoundKind> const cue = flagCueFor(event)) {
+                        if (std::optional<SoundKind> const cue =
+                                flagCueFor(event, agentTeam(joiner_link.local_id,
+                                                            *session_view.current().stats,
+                                                            client ? client->state().agents
+                                                                   : std::vector<PlayerState>{}))) {
                             spool.liveSounds()->push(
                                 SoundEvent{.kind = *cue,
                                            .play_at_ns = nowNs(),
