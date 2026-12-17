@@ -232,6 +232,40 @@ TEST(LoopVoiceSpinTest, NonSpinKindsReportZero) {
     EXPECT_DOUBLE_EQ(voice.spinLevel(1), 0.0);
 }
 
+// A k_spin voice of each chaingun at level 1 sounds once spun up; at level 0 every rotor is
+// silent.
+std::vector<float> renderSpin(weapon::WeaponType w, double level) {
+    LoopVoice voice(LoopKind::k_spin, k_rate, w);
+    voice.setPlacement({1.0F, 1.0F});
+    voice.setSpinLevels({level, level});
+    std::vector<float> out(2u * 100u * k_ms, 0.0F);
+    voice.render(&out, 100 * k_ms);
+    return out;
+}
+
+TEST(LoopVoiceSpinTest, FullLevelSoundsAfter50Ms) {
+    for (weapon::WeaponType const w :
+         {weapon::WeaponType::k_chaingun_s, weapon::WeaponType::k_chaingun_m,
+          weapon::WeaponType::k_chaingun_l}) {
+        std::vector<float> const out = renderSpin(w, 1.0);
+        float peak = 0.0F;
+        for (std::size_t i = 2u * 50u * k_ms; i < out.size(); ++i) {
+            peak = std::max(peak, std::abs(out[i]));
+        }
+        EXPECT_GT(peak, 0.0F) << static_cast<int>(w);
+    }
+}
+
+TEST(LoopVoiceSpinTest, ZeroLevelIsExactlySilent) {
+    for (weapon::WeaponType const w :
+         {weapon::WeaponType::k_chaingun_s, weapon::WeaponType::k_chaingun_m,
+          weapon::WeaponType::k_chaingun_l}) {
+        std::vector<float> const out = renderSpin(w, 0.0);
+        EXPECT_TRUE(std::ranges::all_of(out, [](float x) { return x == 0.0F; }))
+            << static_cast<int>(w);
+    }
+}
+
 // ---- One-shot voices -------------------------------------------------------------
 
 std::shared_ptr<std::vector<float> const> rampPcm(std::size_t n) {

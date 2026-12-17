@@ -385,7 +385,13 @@ TEST(CueRecipeTest, RemoteIsTheLocalRecipeDarkerAndQuieterForTheFourWorldKinds) 
         local_cues.push_back(cue(SoundKind::k_bounce, w));
     }
     local_cues.push_back(cue(SoundKind::k_melee_swing));
+    std::array<bool, 4> classes{};  // filtered noise, unfiltered noise, filtered, unfiltered tonal
     for (SoundEvent const& local : local_cues) {
+        for (SynthLayer const& layer : cueRecipe(local).layers) {
+            bool const noise = layer.wave == Waveform::k_noise;
+            bool const filtered = layer.filter != FilterKind::k_none;
+            classes[(noise ? 0 : 2) + (filtered ? 0 : 1)] = true;
+        }
         SoundEvent remote = local;
         remote.origin = SoundOrigin::k_remote;
         SynthRecipe const l = cueRecipe(local);
@@ -416,6 +422,21 @@ TEST(CueRecipeTest, RemoteIsTheLocalRecipeDarkerAndQuieterForTheFourWorldKinds) 
                 expected.filter_q = 0.707;
             }
             EXPECT_EQ(r.layers[i], expected) << where << " layer " << i;
+        }
+    }
+    for (std::size_t c = 0; c < classes.size(); ++c) EXPECT_TRUE(classes[c]) << "class " << c;
+}
+
+TEST(CueRecipeTest, OriginIsIgnoredForEveryNonWorldKindAndWeapon) {
+    for (SoundKind const kind : k_all_kinds) {
+        if (kind == SoundKind::k_fire || kind == SoundKind::k_explosion ||
+            kind == SoundKind::k_melee_swing || kind == SoundKind::k_bounce) {
+            continue;
+        }
+        for (WeaponType const w : allWeapons()) {
+            EXPECT_EQ(cueRecipe(cue(kind, w, SoundOrigin::k_local, 0.5)),
+                      cueRecipe(cue(kind, w, SoundOrigin::k_remote, 0.5)))
+                << static_cast<int>(kind) << "/" << static_cast<int>(w);
         }
     }
 }
@@ -810,8 +831,8 @@ TEST(CueRecipeTest, SizedFireFamiliesPlayTheFourthScale) {
         SynthRecipe const m = cueRecipe(cue(SoundKind::k_fire, f.m));
         SynthRecipe const l = cueRecipe(cue(SoundKind::k_fire, f.l));
         EXPECT_NEAR(s.nominal_hz, f.small_hz, f.small_hz * 1e-9);
-        EXPECT_NEAR(m.nominal_hz / s.nominal_hz, 1.0 / fourth, 1e-9);
-        EXPECT_NEAR(l.nominal_hz / s.nominal_hz, 1.0 / (fourth * fourth), 1e-9);
+        EXPECT_NEAR(m.nominal_hz / s.nominal_hz, std::pow(2.0, -5.0 / 12.0), 1e-9);
+        EXPECT_NEAR(l.nominal_hz / s.nominal_hz, std::pow(2.0, -10.0 / 12.0), 1e-9);
         std::vector<SynthRecipe> members = {m, l};
         if (f.extra) {
             SynthRecipe const x = cueRecipe(cue(SoundKind::k_fire, *f.extra));
@@ -819,6 +840,11 @@ TEST(CueRecipeTest, SizedFireFamiliesPlayTheFourthScale) {
             members.push_back(x);
         }
         bool const chaingun = f.s == WeaponType::k_chaingun_s;
+        EXPECT_EQ(m.gain, s.gain) << static_cast<int>(f.s);
+        EXPECT_EQ(l.gain, s.gain) << static_cast<int>(f.s);
+        if (f.extra && *f.extra != WeaponType::k_thumper) {
+            EXPECT_EQ(members.back().gain, s.gain) << static_cast<int>(*f.extra);
+        }
         for (SynthRecipe const& o : members) {
             ASSERT_EQ(o.layers.size(), s.layers.size());
             for (std::size_t i = 0; i < s.layers.size(); ++i) {
