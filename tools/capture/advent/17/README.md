@@ -69,6 +69,39 @@ In `generated/advent/17/stills/`, named by capture and recording ms:
 - `s6_tp_663620`: the fixed camera, the blast centred on tumi;
 - `gameplay_mark_x0.3`, `gameplay_mark_x4`: frames 180 and 720 of `gameplay.mp4`, the speed mark at the top centre.
 
+## Statistics
+
+`stats.sh` writes `generated/advent/17/stats.mp4`, the statistics card between the gameplay and the
+shenanigans (9 s, 1920x1080, 60 fps, a silent audio track; no display needed). It runs
+`replay_info --facts` on the six server recordings of the 12-15 evening, all from `replays/` of the
+main checkout, into `generated/advent/17/facts/`, and `playtest_stats.py` on those facts:
+
+- `20261215-192925-ubd_rabbit_hole-server-low.replay.ubd`
+- `20261215-202700-ubd_drop-server-low.replay.ubd`
+- `20261215-204411-arx_novena_ta-server-low.replay.ubd`
+- `20261215-215501-ubd_drop-server-low.replay.ubd`
+- `20261215-220625-dangerous_crossing_t1-server-low.replay.ubd`
+- `20261215-231945-dangerous_crossing_ta-server-low.replay.ubd`
+
+Weapons are the share of kills by another agent, per weapon family (S/M/L sizes are one family;
+a tie at third place lists every tied family); suits are the share of spawns, sampled every
+100 ms. The longest midair counts kills, not hits; a pass is a thrown flag caught in the air by
+another agent while it flew the whole way. The rows `playtest_stats.py` printed:
+
+| key | body |
+|---|---|
+| top weapons | disc/chaingun/pistol/speed lance (48%/16%/7%/7%) |
+| top suits | light/medium/heavy (49%/26%/26%) |
+| chaingun rounds | 19,151 fired |
+| longest midair | 131.9 m, tumi |
+| fastest grab | 64.1 m/s (231 km/h, 143 mph), vorpalkitty |
+| longest pass | 3.66 s, tumi -> Busch |
+
+Below them "we can do better!" in the logo lettering. Rows 1-3 show from the start; rows 4-6 and
+the brag line fade in one after another from 1500 ms, the brag line's glow running through the
+faction colours back to green by 5100 ms. Stills: `stats_1000` (three rows), `stats_4000` (five
+rows, the brag line mid-run), `stats_8983` (all six, the brag line green).
+
 ## Shenanigans
 
 `shenanigans.sh` writes `generated/advent/17/shenanigans.mp4`, the "... and shenanigans" scene, from R_ARX: tumi (player 6, light) carries team 2's flag in from the south-west to Busch (player 7, heavy) standing on team 1's stand at (171.5, -311.0, 49.0) m, throws it at 3606870 and asks him to take it; Busch fires the boom blaster at tumi at 3607120 and thanks him; tumi flies south at about 47 m/s and craters at 3608990 at (164.6, -397.1, 46.5) m; Busch catches the flag in the air at 3610530 and captures at 3612690. Three captures joined by hard cuts in `shenanigans_edit.json`:

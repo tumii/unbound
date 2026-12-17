@@ -32,6 +32,20 @@ py_library(
     deps = [":lesson"],
 )
 
+# The playtest statistics card of video 17: aggregates `replay_info --facts` output into six rows
+# and renders them as a 9 s clip with a silent audio track.
+py_library(
+    name = "playtest_stats",
+    srcs = ["playtest_stats.py"],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":lesson",
+        "//tools/logo:make_message",
+        "//tools/logo:make_title",
+    ],
+)
+
 py_test(
     name = "speed_mark_test",
     srcs = ["speed_mark_test.py"],
@@ -191,4 +205,33 @@ py_test(
         ":assemble",
         ":interview",
     ],
+)
+
+py_test(
+    name = "playtest_stats_test",
+    srcs = ["playtest_stats_test.py"],
+    legacy_create_init = False,
+    main = "playtest_stats_test.py",
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        ":lesson",
+        ":playtest_stats",
+        "//tools/logo:make_title",
+    ],
+)
+
+# Two small facts files rendered for real into the 9 s card clip, checked with ffprobe; skips
+# without rsvg-convert, ffmpeg or ffprobe.
+py_test(
+    name = "playtest_stats_smoke_test",
+    srcs = ["playtest_stats_smoke_test.py"],
+    legacy_create_init = False,
+    main = "playtest_stats_smoke_test.py",
+    tags = [
+        "manual",
+        "smoke",
+    ],
+    target_compatible_with = ["@platforms//os:linux"],
+    timeout = "long",
+    deps = [":playtest_stats"],
 )
