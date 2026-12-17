@@ -28,7 +28,9 @@ namespace unbound {
 ///   `launchSpeedMmPerSecond(weapon::k_default_arm_throw) * sqrt(grenade body mass / flag body
 ///   mass)`, both masses from `weapon::describe(ProjectileType)` (`k_grenade`, `k_flag`). Lower
 ///   than the arm's own throw speed whenever the flag body is heavier than the grenade body.
-/// \detail Pure.
+/// \detail Pure. With the k_flag body, a flag thrown from standstill at 45 deg above the horizontal
+///   on level ground comes to rest at least 39 832 mm (twice the 19 916 mm of the 10 kg, 1e-5/mm,
+///   41'667 mm/s flag) from the thrower's feet, for every suit.
 [[nodiscard]] inline Speed flagThrowSpeed() {
     double const grenade_mass_kg =
         weapon::describe(weapon::ProjectileType::k_grenade).mass.numerical_value_in(kg);

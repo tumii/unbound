@@ -113,7 +113,7 @@ void advanceFlags(WorldState* next, GameMap const& map, NanosecondI64 dt,
 
 /// \brief How long after a flag's launch its launcher (the flying flag projectile's `spawn.owner`)
 ///   cannot catch or intercept it: 1.1 s. Every launch starts at the launcher's own position, and a
-///   conc'd flag's flight on level ground lasts about 1.02 s next to a carrier the hit barely
+///   conc'd flag's flight on level ground lasts about 1.03 s next to a carrier the hit barely
 ///   moved, so a shorter grace hands the flag straight back. A planted flag is not covered.
 inline constexpr NanosecondI64 k_flag_owner_catch_grace_ns = 1'100'000'000 * ns;
 
