@@ -105,6 +105,7 @@ cc_test(
     srcs = ["game_config_test.cc"],
     deps = [
         "//unbound/common:file_kinds",
+        "//unbound/common:gender",
         ":config",
         "//src/unbound/render:hud_layout",
         "//unbound/game:bot_limit",
