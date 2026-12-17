@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "src/unbound/config/window_mode.hpp"
+#include "unbound/common/gender.hpp"
 #include "unbound/game/bot_limit.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/offered_modes.hpp"
@@ -523,6 +524,9 @@ std::vector<FieldDescriptor>& mutableFieldDescriptors() {
         {"effect_color", ConfigSection::k_player,
          ColorField{&GameConfig::effect_color_r, &GameConfig::effect_color_g,
                     &GameConfig::effect_color_b}},
+        {"player_gender", ConfigSection::k_player,
+         EnumField{&GameConfig::player_gender,
+                   {genderName(Gender::k_male), genderName(Gender::k_female)}}},
         {"color_scheme", ConfigSection::k_game,
          EnumField{&GameConfig::color_scheme, {"default", "canonical", "override"}}},
         {"color_own_team", ConfigSection::k_game,

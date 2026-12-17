@@ -17,6 +17,7 @@
 #include "src/unbound/ui/bodiless_kind.hpp"
 #include "src/unbound/ui/tutorial_view.hpp"
 #include "src/unbound/world/chat.hpp"
+#include "unbound/common/gender.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
@@ -249,7 +250,9 @@ struct LocalPlayerView {
 ///   metadata, never sim state.
 /// \detail In networked play the client announces it to the host (k_player_info) and the
 ///   host broadcasts the known set (as k_roster_batch row batches; the whole k_roster only in
-///   recordings and the record feed), so every screen shows the same names/colors.
+///   recordings and the record feed), so every screen shows the same names/colors. `gender` is
+///   `genderFromName(player_gender)`, `k_male` when the config holds no valid token. Two
+///   identities are equal when every member is.
 struct PlayerIdentity {
     std::string name;
     int color_r = 0;
@@ -262,6 +265,8 @@ struct PlayerIdentity {
     // unparseable -- see toAgentIdentity in session/session_agent.hpp). Lets the server's
     // stats accumulator re-attach a reconnect to its existing row.
     std::uint64_t uid = 0;
+    Gender gender = Gender::k_male;
+    friend bool operator==(PlayerIdentity const&, PlayerIdentity const&) = default;
 };
 
 /// \brief Sent from the main thread to the session thread when the player edits their

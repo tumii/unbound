@@ -547,6 +547,10 @@ TEST(ConfigMenuFieldAppliesLiveTest, EveryRestartFieldIsInTheDocumentedSet) {
     }
 }
 
+TEST(ConfigMenuFieldAppliesLiveTest, PlayerGenderAppliesLive) {
+    EXPECT_TRUE(fieldAppliesLive(descriptorFor("player_gender")));
+}
+
 // descriptorFor fails on a missing key, so a renamed key cannot slip past the table test above.
 TEST(ConfigMenuFieldAppliesLiveTest, NamedLiveFieldsOfMixedDomainsAreLive) {
     for (std::string_view const key :

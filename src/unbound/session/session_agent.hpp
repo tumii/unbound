@@ -42,8 +42,8 @@ namespace unbound {
                                                    bool has_body, bool watching_by_choice);
 
 /// \brief `identity` (int 0-255 channels) as the `AgentIdentity` of `agent_id`: name, both
-///   colours (each channel cast to a byte, alpha 255) and uid. Shared by every site that hands an
-///   identity to GameHost::setLocalIdentity, encodePlayerInfo or the roster.
+///   colours (each channel cast to a byte, alpha 255), uid and gender. Shared by every site that
+///   hands an identity to GameHost::setLocalIdentity, encodePlayerInfo or the roster.
 [[nodiscard]] AgentIdentity toAgentIdentity(PlayerIdentity const& identity, std::uint64_t agent_id);
 
 }  // namespace unbound

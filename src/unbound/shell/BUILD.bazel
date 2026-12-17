@@ -112,6 +112,7 @@ cc_library(
         "//src/unbound/ui:bodiless_kind",
         "//src/unbound/ui:tutorial_view",
         "//src/unbound/world:chat",
+        "//unbound/common:gender",
         "//unbound/common:types",
         "//unbound/common:units",
         "//unbound/common:vec3",
@@ -1625,6 +1626,18 @@ cc_test(
         "//unbound/kinematics:tuning",
         "//unbound/state:agent",
         "//unbound/state:projectile",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# PlayerIdentity: the gender default and member-wise equality.
+cc_test(
+    name = "player_identity_test",
+    srcs = ["player_identity_test.cc"],
+    deps = [
+        ":session_datums",
+        "//unbound/common:gender",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
