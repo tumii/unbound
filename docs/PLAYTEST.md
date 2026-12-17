@@ -2188,21 +2188,33 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Correct: at each call's moment the chat shows "[<path>] <text>" and the call's voice sample plays once, in the speaking faction's voice. The timed grab call shows its offense timer counting down as it did live. Rewinding past a call and playing forward again plays it again. Scrubbing backward over it plays no voice.
   - Wrong: no chat line or no voice; a call plays twice at once; voice plays while the tape runs backward.
   - Repeat with a joined client (`./play --connect 127.0.0.1`) recording with F9 on its side: its file holds its own calls and the team calls it heard.
-- P-REP-102 Advent video 16, "highlights II". From the main checkout, with a display: run `tools/capture/advent/16/gameplay.sh`, then `python3 tools/capture/advent/assemble.py 16`; watch `generated/advent/final/16.mp4` at 1080p.
+- P-REP-106 Advent video 16, "highlights II". From the main checkout, with a display: run `tools/capture/advent/16/gameplay.sh`, then `python3 tools/capture/advent/assemble.py 16`; watch `generated/advent/final/16.mp4` at 1080p.
   - Correct:
     - five scenes on three maps;
-    - s2's fast-forward reads as one quick jump between two kills, not as a glitch;
+    - in s2, tumi's dive reads as a chase of the flag carrier;
+    - the bullet ride on the grenade ends at Katar;
+    - on the fixed camera, the burst knocks the flag loose, Katar visibly skis on and is gone at the crater while the flag is still settling, and tumi's walk to the flag reads as one unhurried stretch under 2 s;
+    - the return plays at normal speed with the return line in the killfeed;
     - in s3 the flag carrier's capture plays at normal speed between two slowed midairs;
     - imot's three bounces play at normal speed and the climbs between them fast, each bounce reaching higher;
     - s4's bullet ride shows the disc crossing the map for about 2 s before it slows at imot;
     - s5's instant replay follows at once.
-  - Wrong: a cut lands on an unrelated first-person view; a victim is invisible at the fire; s2's 400 % stretch drags longer than about 2 s.
-- P-REP-103 Advent video 17, "highlights III". From the main checkout, with a display: run `tools/capture/advent/17/gameplay.sh`, then `python3 tools/capture/advent/assemble.py 17`; watch `generated/advent/final/17.mp4` at 1080p.
+  - Wrong:
+    - a cut lands on an unrelated first-person view;
+    - a victim is invisible at the fire;
+    - the grenade ride jumps to another round;
+    - on the fixed camera, Katar's crater is too small or too far to notice.
+- P-REP-107 Advent video 17, "highlights III". From the main checkout, with a display: run `tools/capture/advent/17/gameplay.sh`, then `python3 tools/capture/advent/assemble.py 17`; watch `generated/advent/final/17.mp4` at 1080p.
   - Correct:
     - six scenes on three maps;
+    - in s2 the grab reads as taken in flight at speed, both hits land at normal speed, the run home reads as fast travel rather than a blur, and the capture plays at normal speed;
     - in s5 the flag is visible in the air from Busch's first person before the catch, and the capture follows within about 2 s at normal speed;
     - the mortar ride ends on tumi without the camera jumping to another player.
-  - Wrong: a cut lands on an unrelated first-person view; the flag is never on screen in s5; the slowed stretches drag past the hit.
+  - Wrong:
+    - a cut lands on an unrelated first-person view;
+    - in s2 the 400 % stretch is too long to watch (it lasts about 7 s);
+    - the flag is never on screen in s5;
+    - the slowed stretches drag past the hit.
 
 ## FUNNEL Spawn screen column
 
