@@ -661,6 +661,7 @@ Datagram rawRosterBatch(Datagram const& agent_id, std::size_t name_length) {
     for (int c = 1; c <= 6; ++c) dg.push_back(static_cast<std::byte>(c));  // body, effect rgb
     dg.push_back(static_cast<std::byte>(name_length));
     for (std::size_t i = 0; i < name_length; ++i) dg.push_back(std::byte{'n'});
+    dg.push_back(std::byte{0});  // gender
     return dg;
 }
 
