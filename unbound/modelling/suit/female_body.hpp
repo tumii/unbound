@@ -29,10 +29,9 @@ inline constexpr I32 k_female_limb_permille = 900;
 /// \brief The share (per mille) of the male shoulder ball, yoke half width (top and bottom) and
 ///   chest top half width a female body keeps: the narrower shoulder.
 inline constexpr I32 k_female_shoulder_permille = 920;
-/// \todo ISSUE 26-12-17-14 Female underbust ledge
 /// \brief The share (per mille) of the male chest bottom and abdomen top half widths a female body
-///   keeps: the upper waist.
-inline constexpr I32 k_female_chest_waist_permille = 916;
+///   keeps: the ribcage tapering into the waist.
+inline constexpr I32 k_female_chest_waist_permille = 880;
 /// \brief The share (per mille) of the male abdomen bottom and pelvis top half widths a female body
 ///   keeps: the waist.
 inline constexpr I32 k_female_waist_permille = 860;
@@ -50,7 +49,7 @@ namespace female_body_detail {
 ///   `neck_radius`, `upper_arm_radius` (both ends), `forearm_radius` (both ends),
 ///   `thigh_radius.end`, `shin_radius` (both ends), `ankle_joint_radius` = `s(male, 900)`;
 ///   `shoulder_joint_radius`, `yoke_half.right`, `yoke_bottom_half_right`, `chest.top_half_right`
-///   = `s(male, 920)`; `chest.bottom_half_right`, `abdomen.top_half_right` = `s(male, 916)`;
+///   = `s(male, 920)`; `chest.bottom_half_right`, `abdomen.top_half_right` = `s(male, 880)`;
 ///   `abdomen.bottom_half_right`, `pelvis.top_half_right` = `s(male, 860)`; `elbow_joint_radius =
 ///   max(upper_arm_radius.end, forearm_radius.start) + 6` and `knee_joint_radius =
 ///   max(thigh_radius.end, shin_radius.start) + 6` on the female values. Pure, constexpr.
