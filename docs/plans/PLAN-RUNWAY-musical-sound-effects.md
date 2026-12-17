@@ -85,7 +85,17 @@ None for MS-0, MS-1 and MS-4. MS-2 and MS-3 wait for the ear rounds.
 
 ## For the orchestrator
 
-Run nothing from this file as a task. Create `feature/musical-sound-effects` from `main`, implement the plans marked `Status: ready` on it, and ping the planner when MS-0 and MS-1 have merged (the ear rounds of MS-2 need both).
+Run nothing from this file as a task. Implement the plans marked `Status: ready` on `feature/musical-sound-effects` and ping the planner on each merge.
+- MS-0, MS-1, MS-4 merged (head `0825a6a84`). The MS-1 review notes are in "Ear rounds and review notes" below.
+- MS-2 `PLAN-musical-fire-cues.md` is ready (Pair low). Its code is the step-B hunks of `/ai/unbound/probes/musical-fire-3/probe.patch`; its playtest steps P-AUD-23 and P-AUD-24 are held with P-AUD-22 for the main merge and supersede P-AUD-03 and P-AUD-11. MS-3 (explosions) follows after MS-2 merges.
+
+### Ear rounds and review notes
+
+- Synth as landed: a `k_pluck` line's starting noise has its mean removed; damping 0 has no loop-filter loss, but the linear fractional-delay read still damps high partials, most where sr/f has a fractional part near one half. A plan cannot push an arbitrary recipe through `SoundMixer` (`push` plays only `cueRecipe(event)`); tests use `renderRecipe`.
+- Round 1 (`probes/musical-fire-1/`, BASE `0825a6a84`; candidates level-matched to today's cue by loudest 50 ms RMS), developer's picks 26-12-18: chaingun kick `a_punch` and spin loop `b_motor`; disc `a_power_chord`; shuriken `c_chorus`; impaler and wrist crossbow `a_synth_pluck`; imploder `c_brass_stab`; mortar big tom `a_round`; boom blaster `a_808`; shock blast cymbal `c_crash` (MS-3). Pistol, revolver and shotgun keep today's cues (the drums leave the draft's scope). Railgun keeps today's cue in MS-2.
+- Round 2 (`probes/musical-fire-2/`, BASE `0825a6a84`), picks 26-12-18: grenade launcher and thumper `c_grit_synth` (a driven square bass with a short pluck and a click); disc blast in the style of `a_chord_low` (the power chord an octave down with a falling noise boom and the crack), grenade blast in the style of `a_bass_low` (the bass an octave down, driven, with a falling sub and the crack) — both for MS-3.
+- Probe `musical-fire-3` (BASE `0825a6a84`): the MS-2 change on production code. Blast-over-shot margin 2.74 dB (today 2.86; loudest shot the boom blaster −20.14 dB, quietest blast −17.40 dB, `loudestWindowDb`); largest fire peak 0.415; only the two rewritten contract tests fail. MS-3's new blasts must keep the margin against these shots.
+- Follow-up MS-5, railgun rework (developer, 26-12-18): one fire sound at the shot, then the beam hums that sound one or two octaves lower for as long as it shows (`render/visuals.hpp` `k_beam_hold_ns` 1.3 s + `k_beam_fade_ns` 0.2 s), audible only within a short distance of the beam. The developer liked round 2's held violins `a_legato` and `b_marcato` as material. A beam loop is a new loop source (`LoopKind`) placed along the beam, not a one-shot; planned after MS-3.
 
 ### Playtest steps held for the merge into main
 
