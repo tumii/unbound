@@ -1376,6 +1376,17 @@ Settings: 3D, 1280x720, default input bindings unless a step rebinds; `./play --
   4. Joiner switches to capper and calls V R 4, then dies (a fall from height) during the count. Correct on the host: a skull in the row's colour (grey, then white with the row) left of the joiner's name within a second of the death, blinking with the row near zero. The joiner respawns before the zero: the skull goes.
   5. Host calls V R 6 and grabs the enemy flag before the zero. Correct on the joiner: a small flag in the enemy team's colour left of the host's name, staying until the row fades.
   6. Wrong: an "O" or "D" anywhere in the boxes; the blink so fast or so dim the seconds cannot be read; the box frame flickering with the blink; a skull on a living capper or a flag on a capper who has none; a mark in the defense box. Over-corrected: the bold so heavy that the name runs into the call at 1280x720; the bright row as loud as the score.
+- P-VGS-18 Female faction voices (`./play` from the repo root; fresh `UNBOUND_CONFIG_DIR`; default sound settings; headphones; in the config menu's player tab set `player_gender = female` before joining):
+  1. Local play on any CTF map; pick team DEEP in the funnel. Say "Shazbot!", "Cover me!", "Defend our flag!" and "Good game!".
+     - Correct: an American female voice, the same speaker for every line.
+  2. Switch to team CORE and say the same four lines.
+     - Correct: a British female voice, clearly a different speaker from step 1.
+  3. `/mode ffa` and say the same four lines.
+     - Correct: a third female voice (American), clearly different from step 1's.
+  4. Set `player_gender = male` in the player tab without restarting and say "Shazbot!" on any team: the male voice of that faction.
+  5. Listen host `./play --host` (ctf, team DEEP, `player_gender = female`) and `./play --connect 127.0.0.1` (team CORE, `player_gender = male`). From each side say a Global line: on both machines the host's line is the American female voice and the joiner's the British male voice.
+  6. In local play as female on team DEEP: `/record start`, say two voice lines, `/record stop`, quit, then `./play --replay replays/<file>`: the lines play in the American female voice.
+  - Wrong: a male voice for a female player or the reverse; a line in the listener's faction or gender; a silent line or a `[sound] voice line '...': missing` console line.
 - P-VGS-14 Voice clarity (`./play`, local play on any CTF map, default sound settings, wired headphones, `voice_line_sound_percent = 100`):
   1. Play "Shazbot!", "Cover me!", "Defend our flag!", "Spot the enemy flag capper!" from the voice menu, each twice.
   - Correct: the s-, sh- and t-sounds are crisp, with no buzz or metallic hiss riding on them; the voice sounds like a clean recording at its bandwidth.
