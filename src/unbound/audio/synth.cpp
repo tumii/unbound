@@ -35,6 +35,17 @@ double glideHz(SynthLayer const& layer, double t_ms) {
     return start * std::pow(end / start, std::max(0.0, t_ms) / layer.sweep_ms);
 }
 
+/// \brief The layer's tonal filter cutoff `t_ms` into its own clock: filter_hz, or with
+///   filter_end_hz > 0 the exponential glide from filter_hz to filter_end_hz over filter_sweep_ms
+///   (filter_end_hz after; filter_sweep_ms <= 0 = filter_end_hz throughout).
+double filterCutoffHz(SynthLayer const& layer, double t_ms) {
+    if (layer.filter_end_hz <= 0.0) return layer.filter_hz;
+    if (layer.filter_sweep_ms <= 0.0 || t_ms >= layer.filter_sweep_ms) return layer.filter_end_hz;
+    double const start = std::max(k_min_hz, layer.filter_hz);
+    return start *
+           std::pow(layer.filter_end_hz / start, std::max(0.0, t_ms) / layer.filter_sweep_ms);
+}
+
 /// \brief The layer's envelope `t_ms` into its own clock (after its delay).
 double envelope(SynthLayer const& layer, double t_ms) {
     if (t_ms < 0.0) return 0.0;
@@ -60,6 +71,8 @@ double oscillator(Waveform wave, double phase, std::uint32_t* noise_state) {
             return 2.0 * unit - 1.0;
         case Waveform::k_noise:
             return nextNoise(noise_state);
+        case Waveform::k_pluck:
+            return 0.0;
     }
     return 0.0;
 }
@@ -121,14 +134,22 @@ std::vector<float> renderRecipe(SynthRecipe const& recipe, int sample_rate) {
             double const t_ms = static_cast<double>(i) * dt_ms - layer.delay_ms;
             if (t_ms < 0.0) continue;
             double const env = envelope(layer, t_ms);
-            double const hz = glideHz(layer, t_ms);
+            double hz = glideHz(layer, t_ms);
+            if (layer.vibrato_hz > 0.0 && layer.vibrato_cents != 0.0 &&
+                layer.wave != Waveform::k_noise) {
+                hz *= std::pow(2.0, layer.vibrato_cents / 1200.0 *
+                                        std::sin(k_two_pi * layer.vibrato_hz * t_ms / 1000.0));
+            }
             double modulated = phase;
             if (layer.fm_index != 0.0) modulated += layer.fm_index * std::sin(fm_phase);
             modulated = std::fmod(modulated, k_two_pi);
             if (modulated < 0.0) modulated += k_two_pi;
             double sample = oscillator(layer.wave, modulated, &noise_state);
+            if (layer.drive > 0.0)
+                sample = std::tanh(layer.drive * sample) / std::tanh(layer.drive);
             if (layer.filter != FilterKind::k_none) {
-                double const cutoff = layer.wave == Waveform::k_noise ? hz : layer.filter_hz;
+                double const cutoff =
+                    layer.wave == Waveform::k_noise ? hz : filterCutoffHz(layer, t_ms);
                 sample = filter.process(layer.filter, sample, cutoff, layer.filter_q, sample_rate);
             }
             double tremolo = 1.0;
