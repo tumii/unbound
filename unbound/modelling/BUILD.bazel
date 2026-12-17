@@ -404,9 +404,11 @@ cc_test(
     deps = [
         ":anatomy",
         ":body_solid",
+        ":female_body",
         ":frame_offset",
         ":suit",
         "//unbound/common:enum",
+        "//unbound/common:gender",
         "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -420,8 +422,10 @@ cc_library(
     hdrs = ["suit/anatomy.hpp"],
     deps = [
         ":body_solid",
+        ":female_body",
         ":suit",
         "//unbound/common:fundamental_types",
+        "//unbound/common:gender",
         "//unbound/common:suit",
         "//unbound/common:units",
     ],

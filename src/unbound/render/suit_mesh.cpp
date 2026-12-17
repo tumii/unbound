@@ -32,12 +32,14 @@
 #include "src/unbound/render/spine_foot.hpp"
 #include "src/unbound/render/surface_nets.hpp"
 #include "unbound/common/enum.hpp"
+#include "unbound/common/gender.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/anatomy.hpp"
 #include "unbound/modelling/suit/armor.hpp"
 #include "unbound/modelling/suit/body_solid.hpp"
+#include "unbound/modelling/suit/female_body.hpp"
 #include "unbound/modelling/suit/forearm_hull.hpp"
 #include "unbound/modelling/suit/skeleton.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
@@ -2779,6 +2781,73 @@ DomeShellShape coreDomeShape(suit::SuitType suit, std::span<BodyPart const> body
 
 }  // namespace
 
+std::array<EntityMeshData, k_body_part_max> anatomyBaseMeshes(suit::SuitType suit, Gender gender,
+                                                              render::SuitMeshStyle const& style) {
+    bool const grown = style.armour == render::ArmourStyle::k_grown_muscle;
+    std::span<BodyPart const> const body =
+        grown ? suitCoreBody(suit) : genderCoreBody(suit, gender);
+    Skeleton const& skeleton = suitSkeleton(suit);
+    bool const skin = skinOnSuit(style.skin, armorLayout(suit).scale_mail);
+    std::array<EntityMeshData, k_body_part_max> bases{};
+    auto const joint_of = [&](BodyPart const& part) {
+        return skeleton.joint[toUnderlying(bodyPartBones(part.kind, part.side).bone)];
+    };
+    for (std::size_t i = 0; i < body.size() && i < bases.size(); ++i) {
+        BodyPart const& part = body[i];
+        if (part.side == BodySide::k_left || !hasAnatomy(part.kind)) continue;
+        FrameOffsetMm const joint = joint_of(part);
+        bases[i] = grown ? buildCoreSkinPartMesh(suit, i) : buildUndersuitPartMesh(suit, gender, i);
+        if (skin && scaleMailCovers(part.kind)) {
+            std::uint32_t const tone = mailTone(MeshTone::k_undersuit, mailAxis(part, joint));
+            for (EntityVertex& vertex : bases[i].vertices) vertex.tone = tone;
+            bakeSkinRing(bases[i], mailAxis(part, joint));
+            if (grown && part.kind == BodyPartKind::k_forearm) {
+                clearSkinPastEnd(bases[i], localPoint(part.a, joint), localPoint(part.b, joint));
+            }
+        }
+    }
+    auto const join_kinds = [&](std::initializer_list<BodyPartKind> kinds) {
+        std::vector<SkinLink> links;
+        for (std::size_t i = 0; i < body.size() && i < bases.size(); ++i) {
+            BodyPart const& part = body[i];
+            if (part.side == BodySide::k_left) continue;
+            if (std::ranges::find(kinds, part.kind) == kinds.end()) continue;
+            if (!skin || !scaleMailCovers(part.kind)) continue;
+            FrameOffsetMm const joint = joint_of(part);
+            MeshAxis const along = mailAxis(part, joint);
+            P3 const shift = localPoint(part.a, FrameOffsetMm{}) - localPoint(part.a, joint);
+            std::array<float, 3> const a = meshAxisVector(along);
+            links.push_back(
+                SkinLink{std::ref(bases[i]), along,
+                         static_cast<float>(shift.x * a[0] + shift.y * a[1] + shift.z * a[2])});
+        }
+        joinSkinChain(std::move(links));
+    };
+    join_kinds({BodyPartKind::k_neck, BodyPartKind::k_yoke, BodyPartKind::k_chest,
+                BodyPartKind::k_abdomen, BodyPartKind::k_pelvis});
+    if (!grown) join_kinds({BodyPartKind::k_thigh, BodyPartKind::k_shin});
+    std::optional<SkinBox> const anvil_box = anvilSkinBox(suit);
+    for (std::size_t i = 0; i < body.size() && i < bases.size(); ++i) {
+        BodyPart const& part = body[i];
+        bool const torso = part.kind == BodyPartKind::k_neck || part.kind == BodyPartKind::k_yoke ||
+                           part.kind == BodyPartKind::k_chest ||
+                           part.kind == BodyPartKind::k_abdomen ||
+                           part.kind == BodyPartKind::k_pelvis;
+        if ((!torso && part.kind != BodyPartKind::k_upper_arm) || part.side == BodySide::k_left) {
+            continue;
+        }
+        if (!skin || !scaleMailCovers(part.kind)) continue;
+        // ISSUE 26-12-01-04 DEEP light: the torso draws no scale pattern
+        planeMapSkin(bases[i], joint_of(part),
+                     part.kind == BodyPartKind::k_chest ? anvil_box : std::optional<SkinBox>{});
+    }
+    for (std::size_t i = 0; i < body.size() && i < bases.size(); ++i) {
+        if (body[i].side != BodySide::k_left || !hasAnatomy(body[i].kind)) continue;
+        bases[i] = mirroredPart(bases[rightTwin(body, i)]);
+    }
+    return bases;
+}
+
 std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
                                                             render::SuitMeshStyle const& style,
                                                             render::MeshQuality quality) {
@@ -2835,6 +2904,8 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
                                   bodyPartBones(BodyPartKind::k_abdomen, BodySide::k_center).bone)],
                               .heel_pods = std::move(heel_pods)};
     bool const grown = style.armour == render::ArmourStyle::k_grown_muscle;
+    std::array<EntityMeshData, k_body_part_max> anatomy_bases =
+        anatomyBaseMeshes(suit, Gender::k_male, style);
     std::array<SuitPartMeshes, k_body_part_max> meshes{};
     for (std::size_t i = 0; i < body.size() && i < meshes.size(); ++i) {
         BodyPart const& part = body[i];
@@ -2844,19 +2915,7 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
         bool const carved_boot =
             part.kind == BodyPartKind::k_foot && footCarved(part, joint, context);
         meshes[i] = partMesh(part, joint, context, carved_boot);
-        if (hasAnatomy(part.kind)) {
-            meshes[i].base =
-                grown ? buildCoreSkinPartMesh(suit, i) : buildUndersuitPartMesh(suit, i);
-            if (skinOnSuit(style.skin, layout.scale_mail) && scaleMailCovers(part.kind)) {
-                std::uint32_t const tone = mailTone(MeshTone::k_undersuit, mailAxis(part, joint));
-                for (EntityVertex& vertex : meshes[i].base.vertices) vertex.tone = tone;
-                bakeSkinRing(meshes[i].base, mailAxis(part, joint));
-                if (grown && part.kind == BodyPartKind::k_forearm) {
-                    clearSkinPastEnd(meshes[i].base, localPoint(part.a, joint),
-                                     localPoint(part.b, joint));
-                }
-            }
-        }
+        if (hasAnatomy(part.kind)) meshes[i].base = std::move(anatomy_bases[i]);
         if (part.kind == BodyPartKind::k_head) {
             meshes[i].base = buildHelmetStyleMeshes(suit, style.helmet, quality).shell;
         }
@@ -2878,44 +2937,7 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
             meshes[i].shell = buildDomeShell(coreDomeShape(suit, body, i, joint, context));
         }
     }
-    auto const join_kinds = [&](std::initializer_list<BodyPartKind> kinds) {
-        std::vector<SkinLink> links;
-        for (std::size_t i = 0; i < body.size() && i < meshes.size(); ++i) {
-            BodyPart const& part = body[i];
-            if (part.side == BodySide::k_left) continue;
-            if (std::ranges::find(kinds, part.kind) == kinds.end()) continue;
-            if (!skinOnSuit(style.skin, layout.scale_mail) || !scaleMailCovers(part.kind)) continue;
-            FrameOffsetMm const joint =
-                skeleton.joint[toUnderlying(bodyPartBones(part.kind, part.side).bone)];
-            MeshAxis const along = mailAxis(part, joint);
-            P3 const shift = localPoint(part.a, FrameOffsetMm{}) - localPoint(part.a, joint);
-            std::array<float, 3> const a = meshAxisVector(along);
-            links.push_back(
-                SkinLink{std::ref(meshes[i].base), along,
-                         static_cast<float>(shift.x * a[0] + shift.y * a[1] + shift.z * a[2])});
-        }
-        joinSkinChain(std::move(links));
-    };
-    join_kinds({BodyPartKind::k_neck, BodyPartKind::k_yoke, BodyPartKind::k_chest,
-                BodyPartKind::k_abdomen, BodyPartKind::k_pelvis});
-    if (!grown) join_kinds({BodyPartKind::k_thigh, BodyPartKind::k_shin});
     std::optional<SkinBox> const anvil_box = anvilSkinBox(suit);
-    for (std::size_t i = 0; i < body.size() && i < meshes.size(); ++i) {
-        BodyPart const& part = body[i];
-        bool const torso = part.kind == BodyPartKind::k_neck || part.kind == BodyPartKind::k_yoke ||
-                           part.kind == BodyPartKind::k_chest ||
-                           part.kind == BodyPartKind::k_abdomen ||
-                           part.kind == BodyPartKind::k_pelvis;
-        if ((!torso && part.kind != BodyPartKind::k_upper_arm) || part.side == BodySide::k_left) {
-            continue;
-        }
-        if (!skinOnSuit(style.skin, layout.scale_mail) || !scaleMailCovers(part.kind)) continue;
-        FrameOffsetMm const joint =
-            skeleton.joint[toUnderlying(bodyPartBones(part.kind, part.side).bone)];
-        // ISSUE 26-12-01-04 DEEP light: the torso draws no scale pattern
-        planeMapSkin(meshes[i].base, joint,
-                     part.kind == BodyPartKind::k_chest ? anvil_box : std::optional<SkinBox>{});
-    }
     FrameOffsetMm const chest_joint = skeleton.joint[toUnderlying(Bone::k_chest)];
     for (std::size_t i = 0; i < body.size() && i < meshes.size(); ++i) {
         if (body[i].kind != BodyPartKind::k_backpack) continue;

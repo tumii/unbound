@@ -46,6 +46,7 @@
 #include "src/unbound/render/skin_plane.hpp"
 #include "src/unbound/render/spine_foot.hpp"
 #include "src/unbound/render/surface_hit.hpp"
+#include "unbound/common/gender.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
@@ -55,6 +56,7 @@
 #include "unbound/modelling/suit/armor.hpp"
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/body_solid.hpp"
+#include "unbound/modelling/suit/female_body.hpp"
 #include "unbound/modelling/suit/forearm_hull.hpp"
 #include "unbound/modelling/suit/skeleton.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
@@ -8893,6 +8895,131 @@ TEST(ChestArmourTest, AFullSpanCascadeOnATaperedChestOverhangsTheBreastplateAndD
         EXPECT_GT(full_overhang, shipped_overhang) << suit::name(suit);
     }
     EXPECT_GT(tapered, 0) << "test premise: some suit with a chest cascade has a tapered chest";
+}
+
+// --- anatomyBaseMeshes ---
+
+constexpr std::array<render::Faction, 3> k_base_factions = {
+    render::Faction::k_merc, render::Faction::k_core, render::Faction::k_deep};
+
+class AnatomyBaseMeshesTest : public ::testing::TestWithParam<suit::SuitType> {};
+
+INSTANTIATE_TEST_SUITE_P(EverySuit, AnatomyBaseMeshesTest,
+                         ::testing::Values(suit::SuitType::k_light, suit::SuitType::k_medium,
+                                           suit::SuitType::k_heavy));
+
+// Rounded (0.01 mm) positions of a mesh, x negated when `mirror`, sorted.
+std::vector<std::tuple<long long, long long, long long>> positionKeys(EntityMeshData const& m,
+                                                                      bool mirror) {
+    std::vector<std::tuple<long long, long long, long long>> out;
+    out.reserve(m.vertices.size());
+    for (EntityVertex const& v : m.vertices) {
+        double const x = mirror ? -static_cast<double>(v.position[0]) : v.position[0];
+        out.emplace_back(std::llround(x * 100.0), std::llround(v.position[1] * 100.0),
+                         std::llround(v.position[2] * 100.0));
+    }
+    std::sort(out.begin(), out.end());
+    return out;
+}
+
+// `left` is `right` mirrored exactly as `anatomyBaseMeshes` states: the same vertices in order with
+// position and normal x, skin_ring[1] negated and the mail x axis swapped, every other field equal,
+// and each triangle's second and third index swapped.
+void expectExactMirror(EntityMeshData const& left, EntityMeshData const& right) {
+    ASSERT_EQ(left.vertices.size(), right.vertices.size());
+    ASSERT_EQ(left.indices.size(), right.indices.size());
+    for (std::size_t v = 0; v < left.vertices.size(); ++v) {
+        EntityVertex const& a = left.vertices[v];
+        EntityVertex const& b = right.vertices[v];
+        ASSERT_EQ(a.position[0], -b.position[0]) << v;
+        ASSERT_EQ(a.position[1], b.position[1]) << v;
+        ASSERT_EQ(a.position[2], b.position[2]) << v;
+        ASSERT_EQ(a.normal[0], -b.normal[0]) << v;
+        ASSERT_EQ(a.normal[1], b.normal[1]) << v;
+        ASSERT_EQ(a.normal[2], b.normal[2]) << v;
+        ASSERT_EQ(a.tone, mirroredTone(b.tone)) << v;
+        ASSERT_EQ(a.skin_ring[0], b.skin_ring[0]) << v;
+        ASSERT_EQ(a.skin_ring[1], -b.skin_ring[1]) << v;
+        ASSERT_EQ(a.skin_girth_mm, b.skin_girth_mm) << v;
+        ASSERT_EQ(a.skin_t_mm, b.skin_t_mm) << v;
+    }
+    for (std::size_t t = 0; t + 2 < left.indices.size(); t += 3) {
+        ASSERT_EQ(left.indices[t], right.indices[t]) << t;
+        ASSERT_EQ(left.indices[t + 1], right.indices[t + 2]) << t;
+        ASSERT_EQ(left.indices[t + 2], right.indices[t + 1]) << t;
+    }
+}
+
+TEST_P(AnatomyBaseMeshesTest, TheMaleBasesAreBuildSuitMeshesBasesForEveryFactionStyle) {
+    std::span<BodyPart const> const core = suitCoreBody(GetParam());
+    for (render::Faction const faction : k_base_factions) {
+        SCOPED_TRACE(static_cast<int>(faction));
+        render::SuitMeshStyle const style = render::factionStyle(faction).mesh;
+        std::array<EntityMeshData, k_body_part_max> const bases =
+            anatomyBaseMeshes(GetParam(), Gender::k_male, style);
+        std::array<SuitPartMeshes, k_body_part_max> const layers =
+            buildSuitMeshes(GetParam(), style, render::MeshQuality::k_high);
+        for (std::size_t i = 0; i < k_body_part_max; ++i) {
+            if (!hasAnatomy(core[i].kind)) continue;
+            SCOPED_TRACE(i);
+            expectSameMesh(bases[i], layers[i].base);
+        }
+    }
+}
+
+TEST_P(AnatomyBaseMeshesTest, TheFemaleBasesFillExactlyTheAnatomyPartsAndMirrorRightToLeft) {
+    std::span<BodyPart const> const core = suitCoreBody(GetParam());
+    for (render::Faction const faction : {render::Faction::k_merc, render::Faction::k_deep}) {
+        SCOPED_TRACE(static_cast<int>(faction));
+        std::array<EntityMeshData, k_body_part_max> const bases =
+            anatomyBaseMeshes(GetParam(), Gender::k_female, render::factionStyle(faction).mesh);
+        int filled = 0;
+        for (std::size_t i = 0; i < k_body_part_max; ++i) {
+            SCOPED_TRACE(i);
+            bool const anatomy = hasAnatomy(core[i].kind);
+            EXPECT_EQ(!bases[i].vertices.empty(), anatomy);
+            EXPECT_EQ(!bases[i].indices.empty(), anatomy);
+            filled += bases[i].vertices.empty() ? 0 : 1;
+        }
+        EXPECT_EQ(filled, 13);
+        int pairs = 0;
+        for (std::size_t l = 0; l < k_body_part_max; ++l) {
+            if (core[l].side != BodySide::k_left || !hasAnatomy(core[l].kind)) continue;
+            for (std::size_t r = 0; r < k_body_part_max; ++r) {
+                if (core[r].side != BodySide::k_right || core[r].kind != core[l].kind) continue;
+                ++pairs;
+                SCOPED_TRACE(l);
+                expectExactMirror(bases[l], bases[r]);
+            }
+        }
+        EXPECT_GT(pairs, 0);
+    }
+}
+
+TEST_P(AnatomyBaseMeshesTest, TheFemaleBasesDifferFromTheMaleOnTheChestAndPelvis) {
+    std::span<BodyPart const> const core = suitCoreBody(GetParam());
+    render::SuitMeshStyle const style = render::factionStyle(render::Faction::k_merc).mesh;
+    std::array<EntityMeshData, k_body_part_max> const male =
+        anatomyBaseMeshes(GetParam(), Gender::k_male, style);
+    std::array<EntityMeshData, k_body_part_max> const female =
+        anatomyBaseMeshes(GetParam(), Gender::k_female, style);
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        if (core[i].kind != BodyPartKind::k_chest && core[i].kind != BodyPartKind::k_pelvis) {
+            continue;
+        }
+        EXPECT_NE(positionKeys(male[i], false), positionKeys(female[i], false)) << i;
+    }
+}
+
+TEST_P(AnatomyBaseMeshesTest, WithTheGrownStyleTheFemaleBasesAreTheMale) {
+    std::array<EntityMeshData, k_body_part_max> const male =
+        anatomyBaseMeshes(GetParam(), Gender::k_male, grownStyle());
+    std::array<EntityMeshData, k_body_part_max> const female =
+        anatomyBaseMeshes(GetParam(), Gender::k_female, grownStyle());
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        SCOPED_TRACE(i);
+        expectSameMesh(female[i], male[i]);
+    }
 }
 
 }  // namespace

@@ -10,6 +10,7 @@
 #include "unbound/common/units.hpp"
 #include "unbound/modelling/suit/armor.hpp"
 #include "unbound/modelling/suit/body_solid.hpp"
+#include "unbound/modelling/suit/female_body.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 
 namespace unbound {
@@ -39,9 +40,9 @@ double smoothMin(double x, double y, double k) {
 
 }  // namespace
 
-BodyPart anatomyHost(suit::SuitType suit, std::size_t part_index) {
-    BodyPart part = suitCoreBody(suit)[part_index];
-    BodyProportions const& p = suitGeometry(suit).body_proportions;
+BodyPart anatomyHost(suit::SuitType suit, Gender gender, std::size_t part_index) {
+    BodyPart part = genderCoreBody(suit, gender)[part_index];
+    BodyProportions const& p = genderProportions(suit, gender);
     if (part.kind == BodyPartKind::k_neck) {
         part.end_radius = std::min(
             part.end_radius, p.helmet_half.right * k_neck_end_numerator / k_neck_end_denominator);
@@ -55,9 +56,18 @@ BodyPart anatomyHost(suit::SuitType suit, std::size_t part_index) {
     return part;
 }
 
+BodyPart anatomyHost(suit::SuitType suit, std::size_t part_index) {
+    return anatomyHost(suit, Gender::k_male, part_index);
+}
+
+double undersuitOutsideMm(suit::SuitType suit, Gender gender, std::size_t part_index, double right,
+                          double forward, double up) {
+    return bodyPartOutsideMm(anatomyHost(suit, gender, part_index), right, forward, up);
+}
+
 double undersuitOutsideMm(suit::SuitType suit, std::size_t part_index, double right, double forward,
                           double up) {
-    return bodyPartOutsideMm(anatomyHost(suit, part_index), right, forward, up);
+    return undersuitOutsideMm(suit, Gender::k_male, part_index, right, forward, up);
 }
 
 namespace {

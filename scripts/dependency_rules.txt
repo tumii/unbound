@@ -1186,6 +1186,10 @@ render:entity_effects -> render:thruster_root
 render:seat_form -> modelling
 render:seat_form -> common
 render:anatomy_mesh -> render:seat_form
+# The female forms read the female body tables and reuse the seat form's hip blend and bounds.
+render:female_form -> modelling
+render:female_form -> render:seat_form
+render:anatomy_mesh -> render:female_form
 render:core_muscle -> render:seat_form
 render:suit_mesh -> render:seat_form
 render:thruster_root -> render:seat_form
