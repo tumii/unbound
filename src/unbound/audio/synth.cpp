@@ -55,7 +55,9 @@ struct PluckString {
 };
 
 /// \brief Fills the string's line with one period (at `start_hz`, at least 20 Hz) of noise from
-///   `noise_state`, the older samples zero; the line holds the lowest supported period.
+///   `noise_state`, less the mean of its newest ceil(sample_rate / hz) samples (the span the loop
+///   reads, so the string carries no DC), the older samples zero; the line holds the lowest
+///   supported period.
 void startString(PluckString* string, double start_hz, int sample_rate,
                  std::uint32_t* noise_state) {
     double const sr = static_cast<double>(sample_rate);
@@ -64,6 +66,11 @@ void startString(PluckString* string, double start_hz, int sample_rate,
         static_cast<std::size_t>(std::ceil(sr / std::max(k_min_string_hz, start_hz))) + 2;
     string->line.assign(capacity, 0.0);
     for (std::size_t k = 0; k < period; ++k) string->line[k] = nextNoise(noise_state);
+    std::size_t const read_span = period - 2;
+    double sum = 0.0;
+    for (std::size_t k = 2; k < period; ++k) sum += string->line[k];
+    double const mean = sum / static_cast<double>(read_span);
+    for (std::size_t k = 0; k < period; ++k) string->line[k] -= mean;
     string->write = period % capacity;
     string->started = true;
 }

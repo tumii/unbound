@@ -29,11 +29,13 @@ enum class FilterKind : std::uint8_t { k_none, k_lowpass, k_bandpass, k_highpass
 /// \detail The glide, the vibrato, the oscillator phase, the string and the tremolo run on the
 ///   layer's own clock, which starts after delay_ms. k_pluck is a Karplus-Strong string: its
 ///   delay line starts as one period (at the frequency at t = 0, at least 20 Hz) of the layer's
-///   deterministic noise, and each sample is the line read at one period (the current frequency,
-///   at least 20 Hz) through a two-tap averaging loop filter whose weight on the older tap is
-///   0.5 x clamp(pluck_damping, 0, 1); 1 is the classic string whose high partials fade first, 0
-///   has no loop-filter loss (a note rings longer). Its fundamental is within 1 % of the layer's
-///   frequency for frequencies in [40, 2000] Hz at sample rates 44100 and 48000.
+///   deterministic noise with its mean removed, and each sample is the line read at one period (the
+///   current frequency, at least 20 Hz) through a two-tap averaging loop filter whose weight on the
+///   older tap is 0.5 x clamp(pluck_damping, 0, 1); 1 is the classic string whose high partials
+///   fade first, 0 has no loop-filter loss (a note rings longer), though the fractional-delay read
+///   still damps high partials (most where the period's fractional part is near half a sample). Its
+///   fundamental is within 1 % of the layer's frequency for frequencies in [40, 2000] Hz at sample
+///   rates 44100 and 48000.
 struct SynthLayer {
     Waveform wave = Waveform::k_sine;
     double start_hz = 440.0;
