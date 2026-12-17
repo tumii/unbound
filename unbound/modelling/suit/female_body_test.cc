@@ -4,8 +4,6 @@
 // (computed from the male row and the shares, plus a synthetic half-way rounding row), the kept
 // skeleton, genderProportions / genderCoreBody / genderBody per gender, the silhouette relations,
 // the thinner limbs, and every female part well formed for bodyPartOutsideMm.
-// female_body.hpp comes after body_solid.hpp: its `modelling::detail` hides `unbound::detail`
-// from body_solid.hpp otherwise (ISSUE reported to the coder).
 #include "unbound/modelling/suit/female_body.hpp"
 
 #include <gtest/gtest.h>
