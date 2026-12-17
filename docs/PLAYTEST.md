@@ -2184,6 +2184,10 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
     - the s6 fixed camera shows no disc before the burst;
     - the shenanigans camera swings wildly or loses both players for longer than a blink outside the pillar catch;
     - a slow-motion stretch drags on after the hit outside the two held hits.
+- P-REP-105 Voice in recordings: `./play --host`, ctf, one bot per team, F9 to start a file recording. Pick the capper role in the spawn funnel. From the voice menu (V), say three calls: a Basics line, a Flag line, and on the role page (R) the timed grab call with a digit ("Grabbing in Ns"). F9 again, then open the file from the config page's replays tab.
+  - Correct: at each call's moment the chat shows "[<path>] <text>" and the call's voice sample plays once, in the speaking faction's voice. The timed grab call shows its offense timer counting down as it did live. Rewinding past a call and playing forward again plays it again. Scrubbing backward over it plays no voice.
+  - Wrong: no chat line or no voice; a call plays twice at once; voice plays while the tape runs backward.
+  - Repeat with a joined client (`./play --connect 127.0.0.1`) recording with F9 on its side: its file holds its own calls and the team calls it heard.
 - P-REP-102 Advent video 16, "highlights II". From the main checkout, with a display: run `tools/capture/advent/16/gameplay.sh`, then `python3 tools/capture/advent/assemble.py 16`; watch `generated/advent/final/16.mp4` at 1080p.
   - Correct:
     - five scenes on three maps;
