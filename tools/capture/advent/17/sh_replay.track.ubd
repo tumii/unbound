@@ -1,0 +1,6 @@
+# A fixed camera 47 m north of the stand and 30 m up, looking south over it at the midpoint of stand and crater:
+# tumi's throw 3606870, Busch's boom blaster 3607120, tumi's crater 3608990 at (164.6, -397.1, 46.5) m,
+# Busch's catch 3610530 and capture 3612690. Half speed over the throw and the blast.
+pose  @3606500 eye 166773,-264108,78215 at 166773,-354108,48215 fov 60
+speed @3606700 50 ramp 200
+speed @3607500 100 ramp 200
