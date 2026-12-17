@@ -1289,3 +1289,7 @@ render:structure_outline -> render:detail_level
 render:structure_renderer -> render:detail_level
 render:structure_renderer -> render:structure_outline
 render:structure_renderer -> render:structure_outline_surface_frag
+
+# tools/cue_board: dev tool that renders every cue to WAV files for listening.
+tools/cue_board -> app
+tools/cue_board -> audio
