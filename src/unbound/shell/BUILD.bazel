@@ -112,6 +112,7 @@ cc_library(
         "//src/unbound/ui:bodiless_kind",
         "//src/unbound/ui:tutorial_view",
         "//src/unbound/world:chat",
+        "//unbound/common:gender",
         "//unbound/common:types",
         "//unbound/common:units",
         "//unbound/common:vec3",
