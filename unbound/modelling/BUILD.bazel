@@ -404,9 +404,11 @@ cc_test(
     deps = [
         ":anatomy",
         ":body_solid",
+        ":female_body",
         ":frame_offset",
         ":suit",
         "//unbound/common:enum",
+        "//unbound/common:gender",
         "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
